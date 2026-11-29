@@ -374,10 +374,7 @@ defineExpose({ toggleFromArtifactIcon, openAtDefault, hidePanel, close })
 .conversation-panel-toggle, .conversation-close { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; gap: 7px; overflow: visible; border: 1px solid transparent; border-radius: 9px; padding: 0 10px; color: rgb(var(--c-txt2)); font-size: 12px; transition: background var(--dur-ui), color var(--dur-ui), border-color var(--dur-ui); }
 .conversation-panel-toggle:hover, .conversation-close:hover { background: rgb(var(--c-txt) / .05); color: rgb(var(--c-txt)); }
 .conversation-panel-toggle[aria-expanded="true"] { border-color: rgb(var(--c-accent) / .12); background: rgb(var(--c-accent-dim)); color: rgb(var(--c-accent-2)); }
-.conversation-panel-toggle:focus-visible, .conversation-close:focus-visible, .conversation-mode-toggle:focus-visible { outline: 2px solid rgb(var(--c-accent) / .5); outline-offset: 2px; }
-.conversation-mode-toggle { display: inline-flex; width: 32px; height: 32px; flex: none; align-items: center; justify-content: center; padding: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: rgb(var(--c-txt3)); transition: background var(--dur-ui), color var(--dur-ui), border-color var(--dur-ui); }
-.conversation-mode-toggle:hover { background: rgb(var(--c-txt) / .04); color: rgb(var(--c-txt)); }
-.conversation-mode-toggle[aria-pressed="true"] { border-color: rgb(var(--c-line)); background: rgb(var(--c-base)); color: rgb(var(--c-txt)); }
+.conversation-panel-toggle:focus-visible, .conversation-close:focus-visible { outline: 2px solid rgb(var(--c-accent) / .5); outline-offset: 2px; }
 .conversation-body { display: flex; position: relative; min-width: 0; min-height: 0; flex: 1; overflow: hidden; }
 .conversation-chat-column { display: flex; min-width: 0; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; }
 .conversation-masthead { flex: none; min-width: 0; }
@@ -394,10 +391,9 @@ defineExpose({ toggleFromArtifactIcon, openAtDefault, hidePanel, close })
 .is-compact .conversation-panel { position: absolute; z-index: 20; inset: 0; width: 100%; border-left: 0; }
 .is-compact .conversation-panel-heading { padding-inline: 12px; }
 .is-compact .conversation-close, .is-compact .conversation-panel-toggle { min-height: 44px; }
-.is-compact .conversation-mode-toggle { width: 44px; height: 44px; }
 @keyframes conversation-panel-reveal { from { opacity: .4; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .conversation-panel-toggle, .conversation-close, .conversation-mode-toggle { transition: none; }
+  .conversation-panel-toggle, .conversation-close { transition: none; }
   .conversation-panel { animation: none; }
 }
 </style>
