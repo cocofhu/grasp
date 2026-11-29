@@ -267,6 +267,9 @@ func latestRecoveryPoint(row *models.Sandbox) (models.SandboxRecoveryPoint, bool
 }
 
 func (s *SandboxService) recordReclaimFailure(ctx context.Context, row *models.Sandbox, cause error) {
+	if errors.Is(cause, sandbox.ErrPausePending) {
+		return // The existing release intent will confirm the same pause.
+	}
 	status, probeErr := s.mgr.ProbeStatus(ctx, row.Name)
 	next := "saving"
 	if probeErr == nil && status == "running" && row.RecoveryPhase != "releasing" {
@@ -390,6 +393,10 @@ func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*san
 	}
 	if err == nil && kind == "files" && hasPoint {
 		err = s.restoreWorkspace(ctx, sb, point)
+	}
+	if errors.Is(err, sandbox.ErrPausePending) {
+		keepReservation = false // the provider is still saving, no resume admitted
+		return nil, false, err
 	}
 	if err != nil {
 		observed, probeErr := s.mgr.ProbeStatus(ctx, row.Name)

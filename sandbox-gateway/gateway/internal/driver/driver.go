@@ -11,6 +11,10 @@ import (
 // other/future drivers may still return this error.
 var ErrLogsUnsupported = errors.New("sandbox logs not supported by this driver")
 
+const PausePendingCode = "pause_pending"
+
+var ErrPausePending = errors.New("sandbox snapshot is still being saved")
+
 // Sandbox lifecycle statuses reported by drivers.
 type Status string
 

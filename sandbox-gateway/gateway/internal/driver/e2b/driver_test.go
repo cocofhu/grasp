@@ -39,6 +39,7 @@ type lifecycleProvider struct {
 	connectFailures                                                                                                             int
 	publishFailures                                                                                                             int
 	createStatus, getStatus, deleteStatus, uploadStatus, processStatus, pauseStatus, connectStatus, healthStatus, publishStatus int
+	pauseErrorBody                                                                                                              string
 	ready                                                                                                                       bool
 	capacity                                                                                                                    int64
 	marker                                                                                                                      string
@@ -293,6 +294,7 @@ func (f *lifecycleProvider) serve(w http.ResponseWriter, r *http.Request) {
 			}
 			if f.pauseStatus != 0 {
 				w.WriteHeader(f.pauseStatus)
+				_, _ = io.WriteString(w, f.pauseErrorBody)
 				return
 			}
 			s.State = "paused"
@@ -949,6 +951,57 @@ func TestDriverOptionValidationAndShellEnvironment(t *testing.T) {
 		if validTemplateRef(ref) {
 			t.Fatal("invalid template reference accepted")
 		}
+	}
+}
+
+func TestDriverConfirmsPendingNativePauseAfterRestart(t *testing.T) {
+	f := newLifecycleProvider(t)
+	opts := lifecycleOptions(t, f)
+	d := openLifecycleDriver(t, opts)
+	const id = "slow-pause"
+	if _, err := d.Create(t.Context(), lifecycleSpec(id)); err != nil {
+		t.Fatal(err)
+	}
+
+	f.mu.Lock()
+	f.pauseStatus = http.StatusServiceUnavailable
+	f.pauseErrorBody = `{"error_code":"pause_pending"}`
+	f.mu.Unlock()
+	if err := d.Stop(t.Context(), id); !errors.Is(err, driver.ErrPausePending) {
+		t.Fatalf("initial pause: %v", err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	f.mu.Lock()
+	f.sandboxes["guest-1"].State = "paused" // GET can say paused before the save finishes.
+	f.mu.Unlock()
+	d = openLifecycleDriver(t, opts)
+	if err := d.Stop(t.Context(), id); !errors.Is(err, driver.ErrPausePending) {
+		t.Fatalf("accepted pending pause reported as saved after restart: %v", err)
+	}
+
+	f.mu.Lock()
+	f.pauseStatus = http.StatusConflict
+	f.pauseErrorBody = `{"message":"pause options conflict"}`
+	f.mu.Unlock()
+	if err := d.Stop(t.Context(), id); err == nil {
+		t.Fatal("an unrelated conflict confirmed the pause")
+	}
+	f.mu.Lock()
+	f.pauseErrorBody = `{"message":"Error pausing sandbox - sandbox 'guest-1' is already paused"}`
+	f.mu.Unlock()
+	if err := d.Stop(t.Context(), id); err != nil {
+		t.Fatalf("completed pause was not accepted: %v", err)
+	}
+	if err := d.Start(t.Context(), id); err != nil {
+		t.Fatalf("resume of saved sandbox: %v", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.created != 1 || f.deleted != 0 || f.connected != 1 {
+		t.Fatalf("resume changed identity: created=%d deleted=%d connected=%d", f.created, f.deleted, f.connected)
 	}
 }
 

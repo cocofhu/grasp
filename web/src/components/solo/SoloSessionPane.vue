@@ -409,13 +409,18 @@ async function doStop() {
   if (ok) confirmStop.value = false
 }
 
+const savingSandboxSession = ref('')
 async function doWake() {
   if (sandboxWaking.value) return
+  const id = props.sessionId
+  savingSandboxSession.value = ''
   try {
     const v = await chat.wake()
     if (v) store.upsert(v)
   } catch (e) {
-    if (isSandboxLimitError(e)) {
+    if ((e as { code?: string } | null)?.code === 'pause_pending') {
+      savingSandboxSession.value = id
+    } else if (isSandboxLimitError(e)) {
       limitOpen.value = true
       void store.refresh()
     } else actionError.value = soloErrorText(e, t, te, locale.value)
@@ -723,6 +728,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       <div v-else class="chat-pane-composer shrink-0 py-3">
         <div class="chat-pane-column">
           <p v-if="actionError" class="mb-2 text-[12px] text-err" role="alert">{{ actionError }}</p>
+          <p v-if="sandboxPaused && savingSandboxSession === props.sessionId" class="mb-2 text-[12px] text-txt2" role="status">{{ t('pages.solo.pausedStage.saving') }}</p>
           <p v-if="selectionInvalid && canSend" class="mb-2 text-[12px] text-warn" role="status" data-testid="solo-model-invalid-notice">{{ t('pages.solo.modelSelect.unavailableSelection') }}</p>
           <p v-if="modelCatalogBlocked && canSend" class="mb-2 text-[12px] text-txt2" role="status" data-testid="solo-model-catalog-notice">{{ t('pages.solo.modelSelect.catalogFailed') }}</p>
           <WorkspaceChangesEntry

@@ -243,6 +243,25 @@ func TestSoloWake(t *testing.T) {
 			t.Fatalf("err = %v", err)
 		}
 	})
+	t.Run("waits for an accepted pause without marking the sandbox failed", func(t *testing.T) {
+		f := newPausedFixture(t, models.SoloStatusRunning)
+		f.ds.setStatus(f.row.Name, "stopped")
+		f.ds.fg.Driver, f.ds.fg.PausePending = "e2b", true
+		_, err := f.solo.Wake(t.Context(), "session", "alice")
+		var se *SoloError
+		if !errors.As(err, &se) || se.Status != http.StatusServiceUnavailable || se.Code != sandbox.PausePendingCode {
+			t.Fatalf("wake should report pending: %v", err)
+		}
+		row, err := f.svc.Get(f.row.ID)
+		if err != nil || row.Error != "" || row.Status != "running" {
+			t.Fatalf("wake changed the original sandbox: row=%+v err=%v", row, err)
+		}
+		f.ds.fg.PausePending = false
+		v, err := f.solo.Wake(t.Context(), "session", "alice")
+		if err != nil || v.Sandbox == nil || v.Sandbox.ID != f.row.ID || v.Sandbox.Paused {
+			t.Fatalf("retry changed the original sandbox: view=%+v err=%v", v, err)
+		}
+	})
 	t.Run("reports resume failures", func(t *testing.T) {
 		f := newPausedFixture(t, models.SoloStatusRunning)
 		f.ds.setStatus(f.row.Name, "stopped")

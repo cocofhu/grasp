@@ -403,6 +403,10 @@ func (h *Handler) LastExit(c *gin.Context) {
 }
 
 func (h *Handler) notFoundOr500(c *gin.Context, err error) {
+	if errors.Is(err, driver.ErrPausePending) {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": driver.ErrPausePending.Error(), "error_code": driver.PausePendingCode})
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "sandbox not found"})
 		return

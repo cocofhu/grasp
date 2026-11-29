@@ -68,6 +68,27 @@ func TestInterruptedSnapshotResumeObservesPauseWithoutCreatingSnapshot(t *testin
 	}
 }
 
+func TestConfirmedPendingPauseKeepsSoloSaving(t *testing.T) {
+	f := newStopFixture(t)
+	row := f.recovery(t)
+	f.fg.Driver, f.fg.PausePending = "e2b", true
+	if err := f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Update("status", models.SoloStatusStopping).Error; err != nil {
+		t.Fatal(err)
+	}
+	f.solo.finishStop(f.row(t))
+	if fresh := f.recovery(t); fresh.Status != "saving" || fresh.RecoveryPhase != "releasing" || fresh.Error != "" {
+		t.Fatalf("pending pause lost its save intent: status=%s phase=%s error=%q", fresh.Status, fresh.RecoveryPhase, fresh.Error)
+	}
+	if session := f.row(t); session.Status != models.SoloStatusStopping || session.SandboxID != row.ID || session.Error != "" {
+		t.Fatalf("pending pause reported a failure or changed the session: status=%s sandbox=%d error=%q", session.Status, session.SandboxID, session.Error)
+	}
+	f.fg.PausePending = false
+	f.sbx.RetryRecoveryCleanup(t.Context())
+	if session := f.row(t); session.Status != models.SoloStatusStopped || session.SandboxID != row.ID {
+		t.Fatalf("completed pause changed the session: status=%s sandbox=%d", session.Status, session.SandboxID)
+	}
+}
+
 func TestSnapshotReleaseRetryDoesNotAnnounceSuccessfulManualStopEarly(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.recovery(t)

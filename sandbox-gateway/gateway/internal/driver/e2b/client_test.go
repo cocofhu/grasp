@@ -10,8 +10,11 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"sandbox-gateway/internal/driver"
 )
 
 const testProviderSecret = "synthetic-secret-never-in-errors"
@@ -25,6 +28,37 @@ func newControlTestClient(t *testing.T, handler http.HandlerFunc) (*Client, *htt
 		t.Fatal(err)
 	}
 	return client, server
+}
+
+func TestConnectKeepsPendingDistinctFromAnOrdinary503(t *testing.T) {
+	for _, tc := range []struct {
+		code        string
+		wantPending bool
+		wantCalls   int32
+	}{
+		{code: "pause_pending", wantPending: true, wantCalls: 1},
+		{code: "sandbox_capacity_unavailable", wantCalls: resumeConnectAttempts},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			var calls atomic.Int32
+			client, _ := newControlTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+				calls.Add(1)
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_ = json.NewEncoder(w).Encode(map[string]string{"error_code": tc.code})
+			})
+			d := Driver{client: client, opts: Options{Lease: time.Minute}}
+			_, err := d.connectForResume(t.Context(), "guest-1")
+			if err == nil || errors.Is(err, driver.ErrPausePending) != tc.wantPending || calls.Load() != tc.wantCalls {
+				t.Fatalf("connect err=%v calls=%d", err, calls.Load())
+			}
+			if !tc.wantPending {
+				var apiErr *APIError
+				if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusServiceUnavailable {
+					t.Fatalf("ordinary provider error changed: %v", err)
+				}
+			}
+		})
+	}
 }
 
 func writeControlSandbox(w http.ResponseWriter, status int, id string) {
