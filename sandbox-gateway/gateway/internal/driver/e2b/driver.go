@@ -85,7 +85,7 @@ func (d *Driver) connectForResume(ctx context.Context, providerID string) (*Sand
 		}
 		var apiErr *APIError
 		retry := true
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, driver.ErrPausePending) {
 			retry = false
 		} else if errors.As(err, &apiErr) {
 			retry = apiErr.HTTPStatus >= http.StatusInternalServerError && apiErr.HTTPStatus <= 599
@@ -822,7 +822,7 @@ func (d *Driver) PauseSnapshot(ctx context.Context, id string, keep int) error {
 		return d.finishSnapshotRelease(ctx, r, keep)
 	}
 	current, err := d.client.Get(ctx, r.Provider.ID)
-	if errors.Is(err, ErrNotFound) && r.Phase == "paused" && latestRecoveryPoint(r) != nil {
+	if errors.Is(err, ErrNotFound) && !r.PausePending && r.Phase == "paused" && latestRecoveryPoint(r) != nil {
 		r.BackupKeep = keep
 		return d.pruneSnapshots(ctx, r, keep)
 	}
@@ -833,7 +833,7 @@ func (d *Driver) PauseSnapshot(ctx context.Context, id string, keep int) error {
 		return errors.New("E2B provider ownership mismatch")
 	}
 	paused := current.State == "paused" || current.State == "stopped"
-	if !paused && keep > 1 {
+	if !paused && keep > 1 && !r.PausePending {
 		if r.CaptureName == "" {
 			var nonce [16]byte
 			if _, err := rand.Read(nonce[:]); err != nil {
@@ -861,11 +861,24 @@ func (d *Driver) PauseSnapshot(ctx context.Context, id string, keep int) error {
 	}
 	// keep1, or an independently paused guest: trust the native snapshot.
 	// Do not resume it solely to manufacture historical recovery points.
-	if !paused {
-		if err := d.client.Pause(ctx, r.Provider.ID); err != nil {
-			return err
+	// E2B can report "paused" from GET while an accepted capture is still
+	// saving. Confirm the same native pause before completing this stop.
+	if !paused || r.PausePending {
+		err := d.client.Pause(ctx, r.Provider.ID)
+		if errors.Is(err, driver.ErrPausePending) && !r.PausePending {
+			r.PausePending = true
+			if saveErr := d.save(r); saveErr != nil {
+				return saveErr
+			}
+		}
+		if err != nil {
+			var failure *APIError
+			if !r.PausePending || !paused || !errors.As(err, &failure) || !failure.alreadyPaused {
+				return err
+			}
 		}
 	}
+	r.PausePending = false
 	r.Phase, r.CaptureName, r.LatestSnapshotID, r.BackupKeep = "paused", "", "", keep
 	d.tunnels.Suspend(r.Provider.ID)
 	if err := d.save(r); err != nil {
@@ -960,6 +973,7 @@ func (d *Driver) Start(ctx context.Context, id string) error {
 	if err = d.convergeResumed(ctx, &e.record); err != nil {
 		return err
 	}
+	e.record.PausePending = false
 	e.record.Phase, e.record.LatestSnapshotID = "running", ""
 	return d.save(&e.record)
 }

@@ -40,6 +40,10 @@ type GatewayHTTPError struct {
 // route must never be mistaken for a missing data-bearing sandbox record.
 var ErrGatewayTransport = errors.New("sandbox gateway transport unavailable")
 
+const PausePendingCode = "pause_pending"
+
+var ErrPausePending = errors.New("沙箱正在保存快照，请稍后重试")
+
 func (e *GatewayHTTPError) Error() string { return e.message }
 
 // GatewayRecordMissing identifies a missing control-plane record. That alone
@@ -171,6 +175,14 @@ func (g *GatewayClient) doDirect(ctx context.Context, method, path string, body 
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return fmt.Errorf("read %s %s response: %w", method, path, err)
+	}
+	if resp.StatusCode == http.StatusServiceUnavailable {
+		var failure struct {
+			Code string `json:"error_code"`
+		}
+		if json.Unmarshal(data, &failure) == nil && failure.Code == PausePendingCode {
+			return ErrPausePending
+		}
 	}
 	if resp.StatusCode >= 300 {
 		return &GatewayHTTPError{StatusCode: resp.StatusCode,

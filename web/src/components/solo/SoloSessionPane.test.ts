@@ -574,6 +574,35 @@ describe('SoloSessionPane', () => {
     queuedState.value = []
   })
 
+  it('shows a pending snapshot as saving and lets the original session retry', async () => {
+    turns.value = []
+    statusState.value = 'running'
+    sandboxPaused.value = true
+    actionError.value = ''
+    box.wake.mockReset()
+    box.wake.mockRejectedValueOnce(Object.assign(new Error('pending'), { code: 'pause_pending' }))
+    const wrapper = mountPane(pages)
+    try {
+      await flushPromises()
+      await wrapper.get('[data-testid="solo-wake-sandbox"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain(pages.pages.solo.pausedStage.saving)
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+
+      box.wake.mockImplementationOnce(async () => {
+        sandboxPaused.value = false
+        return sessionState.value
+      })
+      await wrapper.get('[data-testid="solo-wake-sandbox"]').trigger('click')
+      await flushPromises()
+      expect(box.wake).toHaveBeenCalledTimes(2)
+      expect(wrapper.text()).not.toContain(pages.pages.solo.pausedStage.saving)
+    } finally {
+      wrapper.unmount()
+      sandboxPaused.value = false
+    }
+  })
+
   it('shows resume failures in the composer error line and opens the limit modal', async () => {
     turns.value = []
     statusState.value = 'running'

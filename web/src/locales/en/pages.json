@@ -3539,6 +3539,7 @@
       "pausedStage": {
         "title": "Sandbox paused",
         "waking": "Resuming the sandbox…",
+        "saving": "Saving the snapshot. Try again in this session in a moment.",
         "hint": "The environment is paused, so the browser, terminal and IDE are temporarily disconnected. Resume or send a message to reconnect and continue."
       },
       "stoppedBar": {

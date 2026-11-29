@@ -69,6 +69,9 @@ func (s *SoloService) finishStop(row models.SoloSession) {
 	ctx, cancel := context.WithTimeout(context.Background(), soloStopTimeout)
 	defer cancel()
 	if err := s.sbx.Reclaim(ctx, row.SandboxID); err != nil {
+		if errors.Is(err, sandbox.ErrPausePending) {
+			return // Keep the existing saving view while release is reconciled.
+		}
 		status := models.SoloStatusStopping
 		if sb, getErr := s.sbx.Get(row.SandboxID); getErr == nil {
 			if sb.Status == "stopped" && sb.RecoveryPhase == "" {
@@ -140,6 +143,9 @@ func (s *SoloService) Wake(ctx context.Context, id, user string) (*SoloSessionVi
 		return nil, errors.New("solo unavailable")
 	}
 	if err := s.sbx.EnsureSoloRunning(ctx, row.SandboxID); err != nil {
+		if errors.Is(err, sandbox.ErrPausePending) {
+			return nil, soloErr(http.StatusServiceUnavailable, sandbox.PausePendingCode, "%s", sandbox.ErrPausePending)
+		}
 		return nil, soloErr(http.StatusBadGateway, "wake_failed", "%s", truncErr(err))
 	}
 	return s.Get(ctx, id, user)

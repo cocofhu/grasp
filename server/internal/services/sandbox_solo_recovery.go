@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -91,6 +92,9 @@ func (s *SandboxService) recordSoloRecovered(row *models.Sandbox, sb *sandbox.Sa
 }
 
 func (s *SandboxService) recordSoloRecoveryFailure(id uint, err error) {
+	if errors.Is(err, sandbox.ErrPausePending) {
+		return
+	}
 	s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
 		// A user-facing error must not erase a durable save/resume intent or
 		// reacquire quota for a workload whose release was already confirmed.

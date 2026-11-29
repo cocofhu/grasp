@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm/clause"
 )
@@ -108,7 +109,7 @@ func (c *soloChat) waitSandbox(ctx context.Context) (uint, *models.SoloSession, 
 			if row.Status == models.SoloStatusRunning && s.modelAlign == nil {
 				if err := s.sbx.EnsureSoloRunning(ctx, row.SandboxID); err != nil {
 					wakeFailures++
-					if wakeFailures >= soloWakeAttempts || ctx.Err() != nil {
+					if wakeFailures >= soloWakeAttempts || ctx.Err() != nil || errors.Is(err, sandbox.ErrPausePending) {
 						return 0, nil, err
 					}
 					log.Warn().Err(err).Str("session", c.id).Int("attempt", wakeFailures).Msg("solo sandbox wake failed; retrying")

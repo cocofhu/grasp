@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"sandbox-gateway/internal/driver"
 )
 
 // ErrNotFound identifies an absent provider sandbox without exposing its body.
@@ -23,6 +25,8 @@ var ErrNotFound = errors.New("E2B sandbox not found")
 type APIError struct {
 	Operation  string
 	HTTPStatus int
+
+	alreadyPaused bool
 }
 
 func (e *APIError) Error() string {
@@ -411,7 +415,7 @@ func (c *Client) control(ctx context.Context, operation, method, path string, qu
 		ok = ok || status == response.StatusCode
 	}
 	if !ok {
-		return nil, &APIError{Operation: operation, HTTPStatus: response.StatusCode}
+		return nil, controlError(operation, path, response.StatusCode, response.Body)
 	}
 	if output != nil {
 		data, readErr := io.ReadAll(io.LimitReader(response.Body, maxControlResponseBytes+1))
@@ -423,6 +427,37 @@ func (c *Client) control(ctx context.Context, operation, method, path string, qu
 		}
 	}
 	return response.Header.Clone(), nil
+}
+
+// An ordinary 503 is also used by official E2B for a busy node. Recognize
+// a pending snapshot only when the provider explicitly identifies it.
+func controlError(operation, path string, status int, body io.Reader) error {
+	failure := &APIError{Operation: operation, HTTPStatus: status}
+	if operation != "pause" && operation != "connect" {
+		return failure
+	}
+	if status != http.StatusServiceUnavailable && (operation != "pause" || status != http.StatusConflict) {
+		return failure
+	}
+	const maxErrorBytes = 4096
+	data, err := io.ReadAll(io.LimitReader(body, maxErrorBytes+1))
+	var wire struct {
+		Code    string `json:"error_code"`
+		Message string `json:"message"`
+	}
+	if err != nil || len(data) > maxErrorBytes || json.Unmarshal(data, &wire) != nil {
+		return failure
+	}
+	if status == http.StatusServiceUnavailable && wire.Code == driver.PausePendingCode {
+		return driver.ErrPausePending
+	}
+	if status == http.StatusConflict {
+		id := strings.TrimSuffix(strings.TrimPrefix(path, "/sandboxes/"), "/pause")
+		// An already saved native snapshot can answer 409 to a repeated Pause.
+		// Other conflicts, such as different pause options, do not prove a save.
+		failure.alreadyPaused = wire.Message == fmt.Sprintf("Error pausing sandbox - sandbox '%s' is already paused", id)
+	}
+	return failure
 }
 
 func safeTransportError(ctx context.Context, operation string, err error) error {

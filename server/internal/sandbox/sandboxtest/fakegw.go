@@ -55,6 +55,8 @@ type FakeGateway struct {
 	FailStart  bool // POST /sandboxes/:id/start returns 500
 	FailStop   bool // POST /sandboxes/:id/stop returns 500
 	FailDelete bool // DELETE /sandboxes/:id returns 500 without removing its status
+
+	PausePending bool // stop and start return a confirmed pending pause
 	// FailStartTimes makes the next N POST /sandboxes/:id/start calls return 500.
 	FailStartTimes int
 	// Driver is reported by GET /healthz (empty -> "docker").
@@ -330,6 +332,12 @@ func (fg *FakeGateway) status(w http.ResponseWriter, id string) {
 }
 
 func (fg *FakeGateway) stopStart(w http.ResponseWriter, r *http.Request, id, action string) {
+	if fg.PausePending {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error_code":"pause_pending"}`))
+		return
+	}
 	if action == "stop" && fg.OnStop != nil {
 		fg.OnStop()
 	}
