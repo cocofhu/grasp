@@ -11,6 +11,8 @@ export async function installWorkspaceApiDefaults(page: Page) {
     let body: unknown = pageResult
     if (path === '/api/workspace') body = { name: '工作区', description: '', variables: [] }
     else if (path === '/api/auth/me') body = { username: 'workspace-config-test', expires_at: '2099-01-01T00:00:00Z', is_admin: true }
+    else if (path === '/api/auth/setup') body = { required: false }
+    else if (path === '/api/admin/accounts') body = []
     else if (path === '/api/health') body = { status: 'ok', accepting: true }
     else if (path === '/api/settings/brand') body = { productName: 'Grasp' }
     else if (path === '/api/workflows' || path === '/api/workflows/catalog' || path === '/api/agents') body = []

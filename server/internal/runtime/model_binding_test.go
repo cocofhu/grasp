@@ -200,8 +200,9 @@ func TestCodexConnectionAuthErrorDoesNotRequestPlatformLogin(t *testing.T) {
 func TestSpecResolvesBindingAfterAllUserEnvironmentSources(t *testing.T) {
 	root := writeAgent(t, "bound", `{"acpBackend":"codex","modelBinding":{"kind":"configuration","configurationId":"selected"},"env":{"GRASP_MODEL_CONNECTION":"forged-agent"}}`)
 	p := newBaseACPProvider(mcp.NewHost(newMemStore()), Options{
-		ProfilesRoot: root,
-		Env:          map[string]string{EnvModelConnection: "forged-platform"},
+		InstallationID: testInstallationID,
+		ProfilesRoot:   root,
+		Env:            map[string]string{EnvModelConnection: "forged-platform"},
 		RunSandboxEnvForRun: func(string) []models.EnvEntry {
 			return []models.EnvEntry{{Key: EnvModelConnection, Value: "forged-run"}, {Key: EnvModelAPIKey, Value: "forged-run-key"}}
 		},
@@ -241,7 +242,7 @@ func TestSpecRequiresExplicitNamedConfiguration(t *testing.T) {
 	} {
 		root := writeAgent(t, "unconfigured", raw)
 		called := false
-		p := newBaseACPProvider(mcp.NewHost(newMemStore()), Options{ProfilesRoot: root, ModelBinding: func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
+		p := newBaseACPProvider(mcp.NewHost(newMemStore()), Options{InstallationID: testInstallationID, ProfilesRoot: root, ModelBinding: func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
 			called = true
 			return modelrouting.Resolved{}, nil
 		}}, BackendOpenCode).(*acpProvider)
@@ -256,7 +257,8 @@ func TestSpecNamedConfigurationResolvesCurrentModelAndRejectsMissingConfiguratio
 	root := writeAgent(t, "named", `{"acpBackend":"codex","modelBinding":{"kind":"configuration","configurationId":"daily"}}`)
 	selected := "vendor/main"
 	p := newBaseACPProvider(mcp.NewHost(newMemStore()), Options{
-		ProfilesRoot: root,
+		InstallationID: testInstallationID,
+		ProfilesRoot:   root,
 		ModelBinding: func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
 			if backend != "codex" || binding.Kind != "configuration" || binding.ConfigurationID != "daily" {
 				t.Fatal("named model reference lost before resolution")

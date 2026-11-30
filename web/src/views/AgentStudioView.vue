@@ -146,7 +146,7 @@ async function focusCliModel() {
 }
 
 /* ── Agent 默认配置 lives in the same list as the Agents (pinned first item), so there is no
- *    second page to switch to. The old /settings/shared-agent link redirects here. ── */
+ *    second page to switch to. ── */
 const DEFAULTS_KEY = '__workspace_defaults__'
 const pinnedNodes = computed(() => [{ id: DEFAULTS_KEY, label: t('nav.sharedAgent'), icon: 'skills' }])
 const sharedPanelRef = ref<{ dirty: boolean; save: () => Promise<boolean> } | null>(null)
@@ -397,7 +397,7 @@ const agentChatSkills = computed(() => configuredSkillNames(
         />
       </div>
 
-      <!-- workspace defaults (was /settings/shared-agent) -->
+      <!-- workspace defaults -->
       <div v-else-if="showDefaults" class="flex min-h-0 min-w-0 flex-col overflow-hidden" data-testid="studio-defaults-pane">
         <div data-test="studio-name-bar" class="toolbar-inline-row flex items-center gap-2 border-b border-line px-4">
           <Icon name="skills" :size="15" class="shrink-0 text-accent-2" />

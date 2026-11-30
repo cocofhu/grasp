@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/sshgateway"
 	"golang.org/x/crypto/ssh"
@@ -82,7 +83,8 @@ func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 	endpoints["ssh"] = startEchoSSHD(t)
 	f.fg.SetEndpoints(row.Name, endpoints)
 
-	cfg := &config.Config{Auth: config.AuthConfig{Users: []config.AuthUser{{Username: "alice", PasswordHash: "h"}}}}
+	cfg := &config.Config{}
+	authtest.SeedAccount(t, f.db, "alice", "fixture-password", false)
 	keys := NewSSHKeyService(f.db, func() *config.Config { return cfg })
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
 	signer, _ := ssh.NewSignerFromKey(priv)

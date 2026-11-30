@@ -1,4 +1,5 @@
 # Optional browser entry point. Replace the class, hostname and TLS secret.
+# Set server.trusted_proxies in stack.example.yaml to the actual proxy peers.
 # Configure WebSocket support and long-lived connection timeouts on your
 # chosen controller; those settings are controller-specific.
 apiVersion: networking.k8s.io/v1

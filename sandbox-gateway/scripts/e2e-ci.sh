@@ -36,10 +36,12 @@ CLEANUP_IDS=()
 cleanup() {
   set +e
   for id in "${CLEANUP_IDS[@]:-}"; do
-    [ -n "$id" ] && curl -sS -m10 -X DELETE "$GW/api/v1/sandboxes/$id" >/dev/null || true
+    if [ -n "$id" ]; then
+      curl -sS -m10 -X DELETE "$GW/api/v1/sandboxes/$id" >/dev/null || true
+      docker ps -aq --filter "label=sandbox-gateway.io/id=$id" | xargs -r docker rm -fv >/dev/null 2>&1 || true
+    fi
   done
   docker rm -f e2e-gw e2e-inject >/dev/null 2>&1 || true
-  docker ps -aq --filter name=sbx- | xargs -r docker rm -f >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -79,7 +81,6 @@ ports:
 docker:
   image: ${STUB_TAG}
   bindIP: "${BIND_IP}"
-  namePrefix: "sbx-"
   shmSize: "64m"
 auth:
   apiKeys: []
@@ -94,7 +95,6 @@ docker build -t "$GW_CFG_TAG" "$CFGDIR" >/dev/null
 
 echo "==> start gateway (host-network gw=${GW} bindIP=${BIND_IP})"
 docker rm -f e2e-gw e2e-inject >/dev/null 2>&1 || true
-docker ps -aq --filter name=sbx- | xargs -r docker rm -f >/dev/null 2>&1 || true
 # Free :8080 on the daemon host if a prior run left something bound.
 if [ -z "${CI:-}" ]; then
   fuser -k 8080/tcp >/dev/null 2>&1 || true
@@ -149,6 +149,9 @@ RESP=$(curl -sS -m60 -X POST "$GW/api/v1/sandboxes" -H 'Content-Type: applicatio
 echo "    create response: $RESP"
 ID=$(printf '%s' "$RESP" | python3 -c "import sys,json; d=json.load(sys.stdin); assert 'id' in d, d; print(d['id'])")
 CLEANUP_IDS+=("$ID")
+get_container() {
+  docker ps -a --filter "label=sandbox-gateway.io/id=$ID" --format '{{.Names}}'
+}
 
 for i in $(seq 1 40); do
   ST=$(curl -sS -m10 "$GW/api/v1/sandboxes/$ID" | python3 -c "import sys,json; print(json.load(sys.stdin)['status'])")
@@ -156,12 +159,15 @@ for i in $(seq 1 40); do
   if [ "$ST" = error ]; then
     echo "sandbox entered error:"
     curl -sS "$GW/api/v1/sandboxes/$ID" || true
-    docker logs "sbx-$ID" 2>&1 | tail -40 || true
+    CONTAINER=$(get_container)
+    [ -z "$CONTAINER" ] || docker logs "$CONTAINER" 2>&1 | tail -40 || true
     exit 1
   fi
   sleep 1
 done
 [ "$ST" = running ]
+CONTAINER=$(get_container)
+[ -n "$CONTAINER" ]
 
 SESS=$(curl -sS "$GW/api/v1/sandboxes/$ID" | python3 -c "import sys,json; print(json.load(sys.stdin)['endpoints']['session'])")
 SESS_URL="http://${SESS}/"
@@ -177,14 +183,14 @@ fi
 
 # CAPA A8: MCP health = file exists AND content smoke (mcpServers + grasp-tool).
 # Do not treat `test -f mcp.json` alone as healthy.
-docker exec "sbx-$ID" bash -c 'test -f /root/.cursor/mcp.json && grep -q mcpServers /root/.cursor/mcp.json && grep -q grasp-tool /root/.cursor/mcp.json'
-docker exec "sbx-$ID" test -f /root/.cursor/rules/r.md
+docker exec "$CONTAINER" bash -c 'test -f /root/.cursor/mcp.json && grep -q mcpServers /root/.cursor/mcp.json && grep -q grasp-tool /root/.cursor/mcp.json'
+docker exec "$CONTAINER" test -f /root/.cursor/rules/r.md
 
 curl -sS -o /dev/null -w "%{http_code}" "$GW/api/v1/sandboxes/$ID/hosts/8765" | grep -q 200
 curl -sS -o /dev/null -w "%{http_code}" "$GW/api/v1/sandboxes/$ID/hosts/12345" | grep -q 404
 
 echo "==> reinstall re-inject"
-docker exec "sbx-$ID" touch /root/.cursor/MARKER
+docker exec "$CONTAINER" touch /root/.cursor/MARKER
 curl -sS -m30 -X POST "$GW/api/v1/sandboxes/$ID/reinstall" \
   -H 'Content-Type: application/json' -d '{"preserveData":true}' >/dev/null
 for i in $(seq 1 40); do
@@ -192,9 +198,9 @@ for i in $(seq 1 40); do
   [ "$ST" = running ] && break
   sleep 1
 done
-docker exec "sbx-$ID" sh -c '! test -f /root/.cursor/MARKER'
+docker exec "$CONTAINER" sh -c '! test -f /root/.cursor/MARKER'
 # CAPA A8: re-inject must also restore mcpServers content, not merely the file.
-docker exec "sbx-$ID" bash -c 'test -f /root/.cursor/mcp.json && grep -q mcpServers /root/.cursor/mcp.json && grep -q grasp-tool /root/.cursor/mcp.json'
+docker exec "$CONTAINER" bash -c 'test -f /root/.cursor/mcp.json && grep -q mcpServers /root/.cursor/mcp.json && grep -q grasp-tool /root/.cursor/mcp.json'
 
 curl -sS -X POST "$GW/api/v1/sandboxes/$ID/stop" | grep -q stopped
 curl -sS -X POST "$GW/api/v1/sandboxes/$ID/start" >/dev/null

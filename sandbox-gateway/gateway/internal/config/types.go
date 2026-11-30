@@ -110,13 +110,12 @@ type ResourceConfig struct {
 }
 
 type DockerConfig struct {
-	Image      string                   `yaml:"image"`
-	Profiles   map[string]ProfileConfig `yaml:"profiles,omitempty"`
-	BindIP     string                   `yaml:"bindIP"`
-	Network    string                   `yaml:"network"`
-	NamePrefix string                   `yaml:"namePrefix"`
-	ShmSize    string                   `yaml:"shmSize"`
-	Resources  ResourceConfig           `yaml:"resources"`
+	Image     string                   `yaml:"image"`
+	Profiles  map[string]ProfileConfig `yaml:"profiles,omitempty"`
+	BindIP    string                   `yaml:"bindIP"`
+	Network   string                   `yaml:"network"`
+	ShmSize   string                   `yaml:"shmSize"`
+	Resources ResourceConfig           `yaml:"resources"`
 }
 
 type KubernetesConfig struct {
@@ -125,7 +124,6 @@ type KubernetesConfig struct {
 	InCluster          bool                     `yaml:"inCluster"`
 	Kubeconfig         string                   `yaml:"kubeconfig"`
 	Namespace          string                   `yaml:"namespace"`
-	NamePrefix         string                   `yaml:"namePrefix"`
 	StorageClass       string                   `yaml:"storageClass"`
 	PVCAnnotations     map[string]string        `yaml:"pvcAnnotations,omitempty"`
 	ImagePullSecret    string                   `yaml:"imagePullSecret"`
@@ -145,7 +143,6 @@ type E2BConfig struct {
 	APIURL               string                       `yaml:"apiURL"`
 	SandboxURL           string                       `yaml:"sandboxURL"`
 	APIKey               string                       `yaml:"apiKey" json:"-"`
-	OwnerID              string                       `yaml:"ownerID"`
 	StateDir             string                       `yaml:"stateDir"`
 	BootTimeoutSeconds   int                          `yaml:"bootTimeoutSeconds"`
 	LeaseSeconds         int                          `yaml:"leaseSeconds"`

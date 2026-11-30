@@ -4,6 +4,14 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 全新安装版改用数据库账号。通过一次性安装码创建首位管理员，支持账号管理和密码修改。Grasp 与 Gateway 需要各自的空数据库和空数据卷，旧库在启动时会被拒绝。两层沙箱清理都按数据库安装 ID 限定范围，Gateway 自动生成 Docker 和 Kubernetes 工作负载前缀与 E2B 归属标识。
+
+- 修复两个 Grasp 进程同时首次打开 SQLite 数据库时偶发的锁冲突。
+
+- 工作流沙箱沿用 Grasp 安装 ID，纳入状态同步与孤儿清理。已有本版本数据库启动时会补齐 schema。会话令牌仅存哈希，WebSocket 遇到数据库短暂不可用时继续复核。
+
+- 登录与密码修改按来源 IP 及其账号组合限流，避免一个客户端的尝试锁住其他客户端的同一账号。Kubernetes 和 Docker 部署指南补齐了可信代理设置。
+
 - 修复在应用预览页打开产物弹窗时 PDF 无法加载、只显示破损文件图标的问题。
 
 - 配置了浏览器 MCP 的 Solo 会话和支持预览的工作流，Agent 可通过沙箱浏览器选文件、提交并核实页面结果。测试 Agent 根据实际页面操作和断言验收上传，支持 Playwright。云桌面 MCP 新增鼠标移动和可取消的短时等待，截图可选取指定区域。

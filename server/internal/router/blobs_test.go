@@ -8,11 +8,11 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/auth"
+	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/handlers"
-	"golang.org/x/crypto/bcrypt"
 )
 
 func TestBlobRangesRequireExistingLogin(t *testing.T) {
@@ -20,11 +20,8 @@ func TestBlobRangesRequireExistingLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte("attachment-test"), bcrypt.MinCost)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg := &config.Config{Auth: config.AuthConfig{Users: []config.AuthUser{{Username: "admin", PasswordHash: string(hash)}}, SessionTTL: "1h"}}
+	authtest.SeedAccount(t, db, "admin", "attachment-test", false)
+	cfg := &config.Config{Auth: config.AuthConfig{SessionTTL: "1h"}}
 	store := blob.NewMemory()
 	ref, err := store.Put(context.Background(), strings.NewReader("attachment"), blob.Meta{MimeType: "audio/mpeg", Name: "voice.mp3"})
 	if err != nil {

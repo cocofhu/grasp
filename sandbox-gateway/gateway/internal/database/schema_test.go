@@ -1,0 +1,221 @@
+package database
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"sandbox-gateway/internal/config"
+	"sandbox-gateway/internal/models"
+
+	"gorm.io/gorm"
+)
+
+func TestKnownSQLiteBaselineAppliesAdditiveSchemaChanges(t *testing.T) {
+	cfg := config.DBConfig{Path: filepath.Join(t.TempDir(), "gateway.db")}
+	db, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := InstallationID(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&models.Sandbox{ID: "fixture", Status: models.StatusRunning}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("ALTER TABLE sandboxes DROP COLUMN namespace").Error; err != nil {
+		t.Fatal(err)
+	}
+	closeDB(db)
+	db, err = Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB(db)
+	if !db.Migrator().HasColumn(&models.Sandbox{}, "namespace") {
+		t.Fatal("reopen did not restore the additive sandbox field")
+	}
+	var row models.Sandbox
+	if err := db.Take(&row, "id = ?", "fixture").Error; err != nil || row.Status != models.StatusRunning {
+		t.Fatalf("reopen changed the existing sandbox: %v", err)
+	}
+	if got, err := InstallationID(db); err != nil || got != id {
+		t.Fatalf("reopen changed the Gateway installation ID: %v", err)
+	}
+}
+
+func TestInstallationIdentityPersistsAndSeparatesDatabases(t *testing.T) {
+	dir := t.TempDir()
+	getIdentity := func(name string) string {
+		t.Helper()
+		db, err := Open(config.DBConfig{Path: filepath.Join(dir, name)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer closeDB(db)
+		id, err := InstallationID(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	first := getIdentity("first.db")
+	if first != getIdentity("first.db") || first == getIdentity("second.db") {
+		t.Fatal("reopen changed the installation identity or two databases share one identity")
+	}
+}
+
+func TestSQLiteFreshSchemaSerializesStartup(t *testing.T) {
+	cfg := config.DBConfig{Driver: "sqlite", Path: filepath.Join(t.TempDir(), "gateway.db")}
+	var opens sync.WaitGroup
+	for range 2 {
+		opens.Go(func() {
+			db, err := Open(cfg)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer closeDB(db)
+			var rows int64
+			if err := db.Model(&models.Sandbox{}).Count(&rows).Error; err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	opens.Wait()
+}
+
+func TestStartupResumesIncompleteBaseline(t *testing.T) {
+	cfg := config.DBConfig{Path: filepath.Join(t.TempDir(), "gateway.db")}
+	dialector, err := dialectorFor(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := gorm.Open(dialector)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrator().CreateTable(&schemaBaseline{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InstallationID(db); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("partial bootstrap had an identity: %v", err)
+	}
+	closeDB(db)
+
+	reopened, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB(reopened)
+	var baseline schemaBaseline
+	if err := reopened.First(&baseline, 1).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !reopened.Migrator().HasTable(&models.Sandbox{}) {
+		t.Fatal("sandbox table missing after resuming bootstrap")
+	}
+	if err := reopened.Model(&baseline).UpdateColumn("installation_id", "invalid").Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InstallationID(reopened); err == nil {
+		t.Fatal("accepted an invalid installation identity")
+	}
+}
+
+func TestSQLiteRollsBackBootstrapWhenSandboxSchemaFails(t *testing.T) {
+	dialector, err := dialectorFor(config.DBConfig{Path: filepath.Join(t.TempDir(), "gateway.db")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := gorm.Open(dialector)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB(db)
+	err = withSchemaLock(db, func(tx *gorm.DB) error {
+		// GetTables ignores views. A view with the target name makes schema
+		// creation fail after the baseline table has been written.
+		if err := tx.Exec("CREATE VIEW sandboxes AS SELECT 1").Error; err != nil {
+			return err
+		}
+		return initializeSchema(tx, nil)
+	})
+	if err == nil || !strings.Contains(err.Error(), "sandboxes") {
+		t.Fatalf("expected sandbox schema creation to fail, got %v", err)
+	}
+	if db.Migrator().HasTable(&schemaBaseline{}) {
+		t.Fatal("failed SQLite bootstrap left a baseline table")
+	}
+}
+
+func TestStartupLeavesPreviousSchemaAndE2BStateIntact(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.DBConfig{Path: filepath.Join(dir, "gateway.db")}
+	dialector, err := dialectorFor(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := gorm.Open(dialector)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB(db)
+	state := filepath.Join(dir, "e2b")
+	if err := os.Mkdir(state, 0700); err != nil {
+		t.Fatal(err)
+	}
+	previousState := filepath.Join(state, "existing.json")
+	if err := os.WriteFile(previousState, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(cfg, state); err == nil || !strings.Contains(err.Error(), "empty E2B state directory") {
+		t.Fatalf("unexpected result for a directory with previous state: %v", err)
+	}
+	if _, err := Open(cfg, previousState); err == nil {
+		t.Fatal("bootstrap accepted a file as an E2B state directory")
+	}
+	if db.Migrator().HasTable(&schemaBaseline{}) {
+		t.Fatal("schema marker created before validating state")
+	}
+	if err := db.Exec("CREATE TABLE previous (id INT PRIMARY KEY)").Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(cfg); err == nil || !strings.Contains(err.Error(), "empty sandbox-gateway database") {
+		t.Fatalf("unexpected result for a previous schema: %v", err)
+	}
+	if !db.Migrator().HasTable("previous") || db.Migrator().HasTable(&schemaBaseline{}) {
+		t.Fatal("previous schema was changed")
+	}
+	if got, err := os.ReadFile(previousState); err != nil || string(got) != "fixture" {
+		t.Fatalf("previous E2B state was changed: %q, %v", got, err)
+	}
+}
+
+func TestSQLiteInternalTablesDoNotCountAsPreviousSchema(t *testing.T) {
+	cfg := config.DBConfig{Path: filepath.Join(t.TempDir(), "gateway.db")}
+	dialector, err := dialectorFor(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := gorm.Open(dialector)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("CREATE TABLE discarded (id INTEGER PRIMARY KEY AUTOINCREMENT)").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("DROP TABLE discarded").Error; err != nil {
+		t.Fatal(err)
+	}
+	closeDB(db)
+	reopened, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeDB(reopened)
+}

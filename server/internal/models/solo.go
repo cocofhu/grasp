@@ -72,13 +72,6 @@ type SoloSession struct {
 	UserID    string `gorm:"index" json:"userId"`
 	Title     string `json:"title"`
 	AgentName string `gorm:"index" json:"agentName"`
-	// ProjectID is the single repository of a legacy session. New multi-repo
-	// sessions leave it empty; usage is the Repos list. A new single-repo
-	// session still fills it so older readers keep working.
-	ProjectID string `gorm:"index" json:"projectId,omitempty"`
-	// ProjectSnapshot freezes the single project of a legacy session.
-	ProjectSnapshot *Project `gorm:"serializer:json" json:"project,omitempty"`
-	Branch          string   `json:"branch,omitempty"`
 	// InitialModelID is the model chosen for this session's first chat.
 	// Empty follows the Agent configuration's primary model and does not change it.
 	// Switching models later does not rewrite this value.
@@ -119,8 +112,7 @@ type SoloSession struct {
 	// ContextResetPending asks the next turn to open a fresh native session.
 	ContextResetPending string `json:"-"`
 	// Repos is the ordered repository snapshot. Empty means an empty workspace
-	// when ProjectSnapshot is also empty. Legacy rows leave this empty and are
-	// read as a one-element list built from ProjectSnapshot.
+	// when the list is empty.
 	Repos     []SessionRepo `gorm:"serializer:json" json:"repos,omitempty"`
 	SandboxID uint          `gorm:"index" json:"sandboxId,omitempty"`
 	Status    string        `gorm:"index" json:"status"`
@@ -140,28 +132,8 @@ type SoloSession struct {
 	NeedsPreamble bool       `json:"-"`
 	LastActiveAt  *time.Time `json:"lastActiveAt,omitempty"`
 	ClosedAt      *time.Time `json:"closedAt,omitempty"`
-	// BackupStore/Key/SHA256 are migration inputs from older releases.
-	// BackupSize/At summarize the latest file recovery point for the UI.
-	BackupStore  string     `json:"-"`
-	BackupKey    string     `json:"-"`
-	BackupSHA256 string     `json:"-"`
-	BackupSize   int64      `json:"backupSize,omitempty"`
-	BackupAt     *time.Time `json:"backupAt,omitempty"`
-	CreatedAt    time.Time  `json:"createdAt"`
-	UpdatedAt    time.Time  `json:"updatedAt"`
-}
-
-// SoloBackup is retained only to migrate archives saved by older releases.
-// New recovery points belong to models.Sandbox, independently of purpose.
-type SoloBackup struct {
-	ID        uint      `gorm:"primaryKey" json:"id"`
-	SessionID string    `gorm:"index" json:"-"`
-	Store     string    `json:"-"`
-	ObjectKey string    `json:"-"`
-	SHA256    string    `json:"-"`
-	Size      int64     `json:"size"`
-	Reason    string    `json:"reason"`
-	CreatedAt time.Time `json:"createdAt"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	UpdatedAt     time.Time  `json:"updatedAt"`
 }
 
 // Reference kinds a Solo user turn may attach.

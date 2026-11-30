@@ -1,12 +1,15 @@
 package auth
 
 import (
+	"errors"
 	"net/http"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
 )
 
 // LoginRequest is the JSON body for POST /api/auth/login.
@@ -23,30 +26,120 @@ type MeResponse struct {
 	IsAdmin   bool   `json:"is_admin"`
 }
 
-// Login handles POST /api/auth/login.
+// LoginHandler handles POST /api/auth/login.
 func (s *Service) LoginHandler(c *gin.Context) {
 	var body LoginRequest
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+	if !bindAuthJSON(c, &body) || !s.allowAttempt(c, body.Username) {
 		return
 	}
-
 	sess, err := s.Login(body.Username, body.Password)
 	if err != nil {
-		// Audit failed credentials (username only, never the password) so
-		// brute-force attempts are visible server-side.
-		log.Warn().Str("client_ip", c.ClientIP()).Str("username", body.Username).Msg("login failed: invalid credentials")
-		c.JSON(http.StatusUnauthorized, gin.H{"error": ErrInvalidCred})
+		if errors.Is(err, errInvalidCredentials) {
+			log.Warn().Str("client_ip", c.ClientIP()).Msg("login failed: invalid credentials")
+		}
+		authError(c, err)
 		return
 	}
+	writeLogin(c, http.StatusOK, sess, s.IsAdmin(sess.Username), body.Redirect)
+}
 
-	SetSessionCookie(c, sess.ID, sess.ExpiresAt)
-	c.JSON(http.StatusOK, gin.H{
-		"username":   sess.Username,
-		"expires_at": sess.ExpiresAt.UTC().Format(timeRFC3339),
-		"is_admin":   s.IsAdmin(sess.Username),
-		"redirect":   ValidateRedirect(body.Redirect),
+func (s *Service) SetupStatusHandler(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	state, err := s.installation()
+	if err != nil {
+		authError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"required": state.InitializedAt == nil})
+}
+
+func (s *Service) SetupHandler(c *gin.Context) {
+	var body struct {
+		LoginRequest
+		Code string `json:"setup_code"`
+	}
+	if !bindAuthJSON(c, &body) || !s.allowAttempt(c, "") {
+		return
+	}
+	sess, err := s.setup(body.Code, body.Username, body.Password)
+	if err != nil {
+		authError(c, err)
+		return
+	}
+	writeLogin(c, http.StatusCreated, sess, true, body.Redirect)
+}
+
+func writeLogin(c *gin.Context, status int, sess *IssuedSession, admin bool, redirect string) {
+	c.Header("Cache-Control", "no-store")
+	SetSessionCookie(c, sess.Token, sess.ExpiresAt)
+	c.JSON(status, gin.H{
+		"username": sess.Username, "expires_at": sess.ExpiresAt.UTC().Format(timeRFC3339),
+		"is_admin": admin, "redirect": ValidateRedirect(redirect),
 	})
+}
+
+func bindAuthJSON(c *gin.Context, dst any) bool {
+	const maxAuthBody = 4 << 10
+	if c.Request.ContentLength > maxAuthBody {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"code": "body_too_large", "error": "request body too large"})
+		return false
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxAuthBody)
+	if err := c.ShouldBindJSON(dst); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"code": "body_too_large", "error": "request body too large"})
+		} else {
+			c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_body", "error": "invalid body"})
+		}
+		return false
+	}
+	return true
+}
+
+func (s *Service) allowAttempt(c *gin.Context, username string) bool {
+	username = normalizeUsername(username)
+	if !usernamePattern.MatchString(username) {
+		username = ""
+	}
+	clientIP := c.ClientIP()
+	if s.attempts.allow(clientIP, username, time.Now()) {
+		return true
+	}
+	if clientIP != "" && clientIP == c.RemoteIP() &&
+		(c.GetHeader("X-Forwarded-For") != "" || c.GetHeader("X-Real-IP") != "") {
+		s.warnedUnresolvedIP.Do(func() {
+			log.Warn().Str("peer_ip", clientIP).
+				Msg("auth rate limit used the connection IP despite a forwarded IP header. Check server.trusted_proxies and the proxy headers")
+		})
+	}
+	c.Header("Retry-After", "60")
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusTooManyRequests, gin.H{"code": "rate_limited", "error": "too many attempts"})
+	return false
+}
+
+func authError(c *gin.Context, err error) {
+	status, code, message := http.StatusServiceUnavailable, "auth_unavailable", "authentication unavailable"
+	switch {
+	case errors.Is(err, errInvalidCredentials):
+		status, code, message = http.StatusUnauthorized, "invalid_credentials", ErrInvalidCred
+	case errors.Is(err, errSetupCode):
+		status, code, message = http.StatusUnauthorized, err.Error(), "invalid or expired setup code"
+	case errors.Is(err, errInvalidUsername), errors.Is(err, errInvalidPassword):
+		status, code, message = http.StatusBadRequest, err.Error(), err.Error()
+	case errors.Is(err, errSetupComplete), errors.Is(err, errAccountExists), errors.Is(err, errLastAdmin):
+		status, code, message = http.StatusConflict, err.Error(), err.Error()
+	case errors.Is(err, errForbidden):
+		status, code, message = http.StatusForbidden, "forbidden", "forbidden"
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		status, code, message = http.StatusNotFound, "account_not_found", "account not found"
+	default:
+		// The statement may contain credential material on some drivers.
+		log.Error().Str("path", c.FullPath()).Msg("authentication storage operation failed")
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(status, gin.H{"code": code, "error": message})
 }
 
 // LogoutHandler handles POST /api/auth/logout (idempotent).

@@ -179,10 +179,6 @@ const editTargets = computed(() => {
     seen.add(id)
     out.push({ id, name: repo.name })
   }
-  if (!out.length) {
-    const id = session.value?.projectId?.trim()
-    if (id) out.push({ id, name: session.value?.project?.name || '' })
-  }
   return out
 })
 const sandboxId = computed(() => session.value?.sandboxId || session.value?.sandbox?.id || 0)

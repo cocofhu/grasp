@@ -4,9 +4,31 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
+
+func TestTrustedProxyConfiguration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "grasp.yaml")
+	if err := os.WriteFile(path, []byte("server:\n  trusted_proxies: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GRASP_TRUSTED_PROXIES", "")
+	cfg, err := parse(path)
+	if err != nil || len(cfg.Server.TrustedProxyRanges()) != 0 {
+		t.Fatalf("could not disable forwarded client IP headers: %v", err)
+	}
+	t.Setenv("GRASP_TRUSTED_PROXIES", "192.0.2.10, 2001:db8:42::/64")
+	cfg, err = parse(path)
+	if err != nil || !slices.Equal(cfg.Server.TrustedProxyRanges(), []string{"192.0.2.10", "2001:db8:42::/64"}) {
+		t.Fatalf("did not load the explicit proxy addresses: %v", err)
+	}
+	t.Setenv("GRASP_TRUSTED_PROXIES", "invalid-name")
+	if _, err := parse(path); err == nil {
+		t.Fatal("accepted an invalid proxy address")
+	}
+}
 
 func TestDatabaseDriverDefaults(t *testing.T) {
 	for _, tc := range []struct {
@@ -53,9 +75,6 @@ func TestSetDefaults(t *testing.T) {
 	}
 	if c.Storage.BlobsRoot != "data/blobs" {
 		t.Errorf("default storage.blobs_root = %q", c.Storage.BlobsRoot)
-	}
-	if c.Sandbox.AgentChatTimeoutSeconds != 0 {
-		t.Errorf("deprecated turn timeout must not get a default, got %d", c.Sandbox.AgentChatTimeoutSeconds)
 	}
 	if c.Sandbox.ChatIdleTimeoutSeconds != 1200 {
 		t.Errorf("default idle timeout = %d, want 1200", c.Sandbox.ChatIdleTimeoutSeconds)
@@ -134,9 +153,6 @@ func TestApplyEnvOverrides(t *testing.T) {
 
 	if c.Server.Port != 7000 {
 		t.Errorf("GRASP_PORT not applied: %d", c.Server.Port)
-	}
-	if c.Sandbox.RetiredImage != "" {
-		t.Errorf("retired GRASP_SANDBOX_IMAGE applied: %q", c.Sandbox.RetiredImage)
 	}
 }
 

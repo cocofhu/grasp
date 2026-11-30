@@ -133,7 +133,7 @@ func (d *Driver) load() error {
 			return errors.New("cannot read E2B recovery record")
 		}
 		var r record
-		if json.Unmarshal(data, &r) != nil || (r.Version != 1 && r.Version != 2) || r.Owner != d.opts.OwnerID || !providerIDPattern.MatchString(r.ID) || f.Name() != r.ID+".json" {
+		if json.Unmarshal(data, &r) != nil || r.Version != 2 || r.Owner != d.opts.OwnerID || !providerIDPattern.MatchString(r.ID) || f.Name() != r.ID+".json" {
 			return errors.New("invalid E2B recovery record or owner mismatch")
 		}
 		if r.Provider.ID != "" && !d.owns(&r.Provider, r.ID) {

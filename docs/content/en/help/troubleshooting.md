@@ -19,7 +19,7 @@ Open the run detail, inbox, or Solo sandbox information. Note the failing stage,
 | Capacity error or a queued run | Live usage, limit, and environments still releasing | Stop unused sessions or adjust capacity. Docker and Kubernetes retain slots until an explicit release. [Capacity](/en/help/settings/#sandbox-capacity) |
 | Preview unavailable | Listening app, preview registration, and transport policy | Check the service from a terminal, then the exposure policy. [Preview settings](/en/help/gateway/#preview) |
 | Saved setting seems ineffective | Source, lock state, and whether it applies at boot or runtime | Check precedence and verify with a new environment if appropriate. [Precedence](/en/help/configuration/#precedence) |
-| Attachments missing after migration | Database and attachment storage backup versions | Restore the same recovery set and verify any custom blob path. [Backups](/en/guide/quick-start/#backup) |
+| Attachments missing after restoring a backup | Database and attachment storage backup versions | Restore the same recovery set and verify any custom blob path. [Backups](/en/guide/quick-start/#backup) |
 
 ## A turn stalls or ends {#timeouts}
 

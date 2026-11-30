@@ -128,7 +128,7 @@ func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedT
 	env["GRASP_THREAD_ID"] = threadID
 	env["GRASP_RUN_ID"] = runID
 	sandbox.ApplyPasswords(env, sharedToken)
-	if extra.Restore != nil {
+	if extra.Recovering {
 		// The restored archive already holds the clones and their authors.
 		repos = nil
 	}

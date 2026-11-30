@@ -4,7 +4,7 @@ import { turnsFromMessages } from './acpTurn'
 import { draftFromProject, draftProblems, emptyDraft, inputFromDraft, isRepoUrl, repoNameFromUrl } from './projectForm'
 import { repoShort } from './soloPrefs'
 import { soloErrorText } from './soloErrors'
-import { repoTriggerLabel, sessionRepoLabel, sessionRepos, soloCreateChoices } from './sessionRepos'
+import { repoTriggerLabel, sessionRepoLabel, soloCreateChoices } from './sessionRepos'
 
 const label = () => ''
 const chunk = (kind: string, text: string) => ({ op: 'event', data: { type: 'session_update', update: { sessionUpdate: kind, content: { type: 'text', text } } } })
@@ -77,15 +77,7 @@ describe('session repos', () => {
     expect(sessionRepoLabel({})).toBe('')
   })
 
-  it('reads a legacy single project as one frozen repository', () => {
-    const repos = sessionRepos({
-      projectId: 'p1',
-      branch: 'release',
-      project: { id: 'p1', name: 'app', repoUrl: 'https://github.com/acme/app.git', repoDirName: 'app', defaultBranch: 'main', createdAt: '', updatedAt: '' },
-    })
-    expect(repos).toHaveLength(1)
-    expect(repos[0]).toMatchObject({ name: 'app', branch: 'release', repoDirName: 'app' })
-  })
+
 
   it('sends branch overrides only when they are non-empty', () => {
     expect(soloCreateChoices([' a ', 'b'], { a: ' feat ', b: '  ' })).toEqual([

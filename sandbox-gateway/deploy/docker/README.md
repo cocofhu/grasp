@@ -8,7 +8,7 @@
 
 ## 前提与拓扑
 
-- 安装 Git、Docker Engine、Compose v2；部署账号能访问 Docker socket。准备域名、TLS 反向代理及有足够空间的持久磁盘。密码哈希可在安装了项目所需 Go 的管理机上生成。
+- 安装 Git、Docker Engine、Compose v2；部署账号能访问 Docker socket。准备域名、TLS 反向代理及有足够空间的持久磁盘。
 - Grasp 和 gateway 使用 `network_mode: host`。`GRASP_PORT` 默认 8080，gateway 默认 8899；端口不能与已有进程冲突。这里不使用 Compose `ports:` 映射。
 - gateway 挂载 `/var/run/docker.sock`，沙箱支持 privileged / DinD。主机应专用于受信任的工作负载；Docker socket 权限等同宿主管理权限。
 - 本指南启用带鉴权的 `gateway` transport，浏览器通过 Grasp 使用终端、IDE、预览和 noVNC。gateway 与沙箱的宿主映射监听 loopback；CDP/noVNC 保留在容器网络中。
@@ -25,12 +25,11 @@ cp sandbox-gateway/deploy/docker/compose.production.example.yaml \
 umask 077
 ```
 
-首次安装生成一个 gateway key、一个固定的加密主密钥及自有账号的 bcrypt 哈希。已有部署须沿用原 `GRASP_SECRETS_KEY`，不要重新生成：
+首次安装生成一个 Gateway key 和一个固定的加密主密钥。
 
 ```bash
 openssl rand -hex 32       # SANDBOX_GATEWAY_API_KEY
 openssl rand -base64 32    # GRASP_SECRETS_KEY，32 字节密钥的 base64 表示
-./server/scripts/gen-auth-hash.sh --username admin  # 交互输入密码
 ```
 
 在 `$grasp_deploy_dir/production.env` 写入以下内容，替换所有占位值。三个镜像应使用同一次经过验收的发布，生产固定到实际 digest；下列 tag 是示例，不代表自动升级到最新版本。
@@ -43,12 +42,12 @@ GRASP_PORT=8080
 GRASP_GATEWAY_PORT=8899
 SANDBOX_GATEWAY_API_KEY=REPLACE_WITH_GENERATED_GATEWAY_KEY
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
-GRASP_AUTH_USERS='[{"username":"admin","password_hash":"REPLACE_WITH_BCRYPT_HASH","is_admin":true}]'
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
+GRASP_TRUSTED_PROXIES=127.0.0.1,::1
 GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 ```
 
-`GRASP_AUTH_USERS` 外层单引号必须保留，避免 Compose 将 bcrypt 中的 `$` 当作插值。不要使用示例密码或把该文件提交到 Git。限制读取权限：
+限制部署环境文件的读取权限。
 
 ```bash
 chmod 600 "$grasp_deploy_dir/production.env"
@@ -63,6 +62,7 @@ chmod 600 "$grasp_deploy_dir/production.env"
 | 配置/方向 | 必须满足 |
 |---|---|
 | `GRASP_PUBLIC_ADVERTISE` | 浏览器能访问的 Grasp 基址，含实际协议和非默认端口，不带 `/api` 后缀 |
+| `GRASP_TRUSTED_PROXIES` | 反向代理部署时必须配置实际连接 Grasp 的代理 IP 或专用网段，多个值用逗号分隔。示例适用于通过回环地址连接 Grasp 的代理 |
 | `GRASP_MCP_ADVERTISE` | **沙箱内部**能解析并访问的 Grasp API 基址，用于 runtime/config 下载、MCP、模型和 Git 代理等回连；不能填仅托管 SPA 的前端地址 |
 | Grasp → gateway | 同机 `http://127.0.0.1:8899`，控制面 key 必须匹配 |
 | gateway → sandbox | 宿主机能访问沙箱 bridge IP 和本地映射端口 |
@@ -71,6 +71,8 @@ chmod 600 "$grasp_deploy_dir/production.env"
 `10.20.30.10` 只是示例，替换为沙箱可达的宿主内网地址或受控回连代理地址。容器内 `127.0.0.1` 指向容器自身；宿主 `curl` 成功不能证明沙箱连通。Docker 没有 E2B 的 `ALLOW_SANDBOX_INTERNAL_CIDRS`，内网访问应检查 Docker daemon/DNS、路由、防火墙与 VPN 的转发规则。自定义 Docker network 要先创建，并在 override 中给 gateway 设置 `SBGW_DOCKER_NETWORK`。
 
 反向代理对用户提供 HTTPS，转发到 Grasp 的 8080，保留原始 Host（含端口，例如 nginx `proxy_set_header Host $http_host`）和 WebSocket Upgrade，按长连接配置超时。所有 Grasp UI/API/终端/IDE/预览路径应正确转发；预览走 `/preview/...`，不需要单独预览域名。若另设只供沙箱回连的代理，仅允许 `/mcp/`、`/sandbox-inject/` 与 GET `/embed-api/origin/<runID>`，具体边界见 [E2B 指南中的回连说明](../e2b/README.md#部署边界)。
+
+代理需按自身的信任边界设置真实客户端 IP 头，以便 Grasp 按客户端分别计算登录额度。修改后重新创建 Grasp 容器，使环境变量生效。
 
 由于 host 网络下 Grasp 监听宿主端口，须用宿主防火墙限制 8080 的来源为边缘代理及所需的沙箱回连网络。只开放用户 HTTPS 入口；不要为排障公开 Docker socket、gateway、CDP 或 noVNC。
 
@@ -91,6 +93,8 @@ docker pull ghcr.io/cocofhu/universal-sandbox:4.0.4
 curl --fail --silent http://127.0.0.1:8080/api/health
 curl --fail --silent http://127.0.0.1:8899/healthz
 ```
+
+服务就绪后，运行 `"${grasp_compose[@]}" exec -T grasp /app/grasp-server setup-code`。在网页输入安装码、用户名和密码创建首位管理员。新实例使用空库、空应用和 Gateway 数据卷，以及独立的沙箱资源范围。
 
 如改过端口，替换最后两个地址。`pull` 只拉 Compose 服务镜像，沙箱镜像可预拉或首次创建时按需拉取。已有栈须沿用原项目名，避免同时启动两套服务抢占端口和数据。
 
@@ -122,7 +126,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | Grasp SQLite | `.localdata/db/` |
 | 附件 blobs、Agent/工作区配置等应用数据 | `.localdata/app-data/` |
 | gateway 沙箱清单、连接状态 | `.localdata/gateway/` |
-| 账号哈希、gateway key、固定加密主密钥和部署参数 | 仓库外 `production.env` 及 override；`start.sh` 部署则还包括原 `.env` |
+| gateway key、固定加密主密钥和部署参数 | 仓库外 `production.env` 及 override；`start.sh` 部署则还包括原 `.env` |
 | 沙箱内未提交文件 | 默认在沙箱容器可写层，**不在上述 `.localdata` 中** |
 
 备份前让活动任务结束并阻止新任务，在维护窗口暂停 Grasp/gateway 写入，再成套备份三个数据目录和部署配置。只复制正在写入的 SQLite 单文件不保证一致；也可使用经过验证的 SQLite 在线备份或存储快照流程。自定义附件目录一并备份。`GRASP_SECRETS_KEY` 丢失或改变会使已有加密凭据无法解密；本地非生产模式自动生成的 `secrets.key` 也要保留。

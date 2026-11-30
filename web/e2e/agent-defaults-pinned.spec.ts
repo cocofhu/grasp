@@ -6,7 +6,6 @@ import { dismissOnboardingIfOpen } from './helpers/onboarding'
 /**
  * Agent 默认配置 lives in the Agent switcher list (pinned first item):
  * switching to it stays on the same page, switching back keeps the Agent's tab,
- * and the old /settings/shared-agent link lands on it.
  */
 const AGENTS = ['alpha', 'beta'].map((name) => ({
   name,
@@ -91,13 +90,7 @@ test('switching back from Agent 默认配置 keeps the Agent tab', async ({ page
   await expect(page.locator('[data-test="mcp-custom-name"]').first()).toHaveValue('alpha-fs')
 })
 
-test('old /settings/shared-agent link opens Agent 默认配置 in Agent Studio', async ({ page }) => {
-  await openStudio(page, '/settings/shared-agent')
-  await expect(page.getByTestId('studio-defaults-pane')).toBeVisible()
-  await openSwitcher(page)
-  await expect(pinned(page)).toHaveAttribute('aria-current', 'true')
-  await expect(page.getByTestId('agent-resource-sidebar')).toBeVisible()
-})
+
 
 test('with no Agents the empty state still opens Agent 默认配置, and the old link lands there', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -114,7 +107,7 @@ test('with no Agents the empty state still opens Agent 默认配置, and the old
   await expect(page.getByTestId('agent-resource-sidebar').getByTestId('resource-list-empty')).toHaveCount(0)
   await expect(page.getByTestId('workspace-shared-agent-panel')).toBeVisible()
 
-  await page.goto(`/workspace-config.html?view=${encodeURIComponent('/settings/shared-agent')}`)
+  await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents?view=defaults')}`)
   await dismissOnboardingIfOpen(page)
   await expect(page.getByTestId('studio-defaults-pane')).toBeVisible()
   await expect(page.getByTestId('agent-studio-empty-team')).toHaveCount(0)

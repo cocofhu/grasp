@@ -45,11 +45,5 @@ describe('unknown routes', () => {
     expect(router.currentRoute.value.name).toBe('public-gate-approval')
   })
 
-  it('sends the retired workspace info address to general settings', async () => {
-    const router = createAppRouter(createMemoryHistory())
-    await router.push('/settings/workspace?integrations=1')
-    expect(router.currentRoute.value.name).toBe('settings')
-    expect(router.currentRoute.value.path).toBe('/settings')
-    expect(router.currentRoute.value.query).toEqual({})
-  })
+
 })

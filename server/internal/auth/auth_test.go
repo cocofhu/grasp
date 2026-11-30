@@ -5,23 +5,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/auth"
-	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/models"
-
-	"golang.org/x/crypto/bcrypt"
 )
-
-func testConfig(users []config.AuthUser) func() *config.Config {
-	cfg := &config.Config{
-		Auth: config.AuthConfig{
-			Users:      users,
-			SessionTTL: "168h",
-		},
-	}
-	config.StoreConfig(cfg)
-	return config.GetConfig
-}
 
 func TestValidateRedirect(t *testing.T) {
 	cases := map[string]string{
@@ -39,17 +25,12 @@ func TestValidateRedirect(t *testing.T) {
 }
 
 func TestLoginLogoutSession(t *testing.T) {
-	hash, _ := bcrypt.GenerateFromPassword([]byte("secret"), bcrypt.DefaultCost)
 	db, err := database.OpenSQLiteTest(t.TempDir() + "/auth.db")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.Session{}); err != nil {
-		t.Fatal(err)
-	}
-	svc := auth.NewService(db, testConfig([]config.AuthUser{
-		{Username: "admin", PasswordHash: string(hash)},
-	}))
+	authtest.SeedAccount(t, db, "admin", "secret", false)
+	svc := auth.NewService(db, nil)
 
 	sess, err := svc.Login("admin", "secret")
 	if err != nil {
@@ -62,22 +43,25 @@ func TestLoginLogoutSession(t *testing.T) {
 		t.Fatalf("expires too soon: %v", sess.ExpiresAt)
 	}
 
-	got, err := svc.ValidateSession(sess.ID)
+	got, err := svc.ValidateSession(sess.Token)
 	if err != nil {
 		t.Fatalf("validate: %v", err)
 	}
-	if got.ID != sess.ID {
-		t.Fatalf("token mismatch")
+	if got.ID != sess.ID || got.ID == sess.Token {
+		t.Fatal("the stored session ID is not a separate token digest")
+	}
+	if _, err := svc.ValidateSession(got.ID); err == nil {
+		t.Fatal("accepted a database digest as a bearer token")
 	}
 
 	if _, err := svc.Login("admin", "wrong"); err == nil {
 		t.Fatal("expected login failure")
 	}
 
-	if err := svc.DeleteSession(sess.ID); err != nil {
+	if err := svc.DeleteSession(sess.Token); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ValidateSession(sess.ID); err == nil {
+	if _, err := svc.ValidateSession(sess.Token); err == nil {
 		t.Fatal("expected expired session")
 	}
 }

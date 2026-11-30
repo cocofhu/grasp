@@ -88,36 +88,3 @@ func (s *SoloService) defaultConfigurationID(name string) string {
 	}
 	return agent.ModelBinding.ConfigurationID
 }
-
-// pinLegacyConfigurationIDs initializes only the newly introduced route fields.
-// Old sessions used the Agent's one default group. Freeze that reference at
-// startup so later editing the default cannot silently change their account.
-func (s *SoloService) pinLegacyConfigurationIDs() error {
-	if s.db == nil || s.agents == nil {
-		return nil
-	}
-	var rows []models.SoloSession
-	if err := s.db.Select("id", "agent_name", "initial_configuration_id", "current_configuration_id", "applied_configuration_id").
-		Where("COALESCE(initial_configuration_id, '') = '' OR COALESCE(current_configuration_id, '') = '' OR COALESCE(applied_configuration_id, '') = ''").Find(&rows).Error; err != nil {
-		return err
-	}
-	return s.db.Transaction(func(tx *gorm.DB) error {
-		for _, row := range rows {
-			initial := row.InitialConfigurationID
-			if initial == "" {
-				initial = s.defaultConfigurationID(row.AgentName)
-			}
-			if initial == "" {
-				continue
-			}
-			// When current/applied model markers were absent, both followed the
-			// opening route. Explicit group IDs are always preserved.
-			for _, column := range []string{"initial_configuration_id", "current_configuration_id", "applied_configuration_id"} {
-				if err := tx.Model(&models.SoloSession{}).Where("id = ? AND COALESCE("+column+", '') = ''", row.ID).UpdateColumn(column, initial).Error; err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	})
-}

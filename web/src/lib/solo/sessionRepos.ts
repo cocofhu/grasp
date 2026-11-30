@@ -1,23 +1,9 @@
 import type { SessionRepo, RepoChoice, SoloSession } from '@/lib/api/apiTypes'
 
-type RepoSource = Pick<SoloSession, 'repos' | 'project' | 'projectId' | 'branch'> | null | undefined
+type RepoSource = Pick<SoloSession, 'repos'> | null | undefined
 
-/** Frozen repositories for display. Legacy sessions that only stored one project become a one-item list. */
 export function sessionRepos(session: RepoSource): SessionRepo[] {
-  if (!session) return []
-  if (session.repos?.length) return session.repos
-  const project = session.project
-  if (!project?.repoUrl) return []
-  return [
-    {
-      position: 0,
-      projectId: session.projectId || project.id,
-      name: project.name,
-      repoUrl: project.repoUrl,
-      repoDirName: project.repoDirName || '',
-      branch: session.branch || project.defaultBranch || '',
-    },
-  ]
+  return session?.repos ?? []
 }
 
 /** First repository name, or "name +N" when more than one is frozen. */

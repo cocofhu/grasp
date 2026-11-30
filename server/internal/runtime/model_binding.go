@@ -3,7 +3,6 @@ package runtime
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/envauth"
@@ -166,30 +165,6 @@ func configuredModelsJSON(resolved modelrouting.Resolved) (string, error) {
 		return "", fmt.Errorf("encode configured models: %w", err)
 	}
 	return string(data), nil
-}
-
-// LegacyOpenAIModelBindingEnv reconstructs the environment used for a binding
-// fingerprint before official Responses connections advertised speed tiers.
-// Return nil when this connection has no derived capabilities to migrate.
-func LegacyOpenAIModelBindingEnv(env map[string]string) map[string]string {
-	var conn sandboxModelConnection
-	if json.Unmarshal([]byte(env[EnvModelConnection]), &conn) != nil || len(conn.ModelServiceTiers) == 0 {
-		return nil
-	}
-	var catalog []sandboxConfiguredModel
-	if json.Unmarshal([]byte(env[EnvConfiguredModels]), &catalog) != nil {
-		return nil
-	}
-	conn.ModelServiceTiers = nil
-	for i := range catalog {
-		catalog[i].ServiceTiers = nil
-	}
-	// These concrete structs have no custom marshalers or unsupported fields.
-	rawConnection, _ := json.Marshal(conn)
-	rawCatalog, _ := json.Marshal(catalog)
-	legacy := maps.Clone(env)
-	legacy[EnvModelConnection], legacy[EnvConfiguredModels] = string(rawConnection), string(rawCatalog)
-	return legacy
 }
 
 // ClearModelRoutingEnv removes only coding authentication and derived model

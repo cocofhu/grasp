@@ -20,6 +20,9 @@ import (
 
 const managedLabel = "grasp.managed"
 
+// InstallationID is the owner of workloads pre-seeded with SetStatus.
+const InstallationID = "fixture-installation"
+
 // DefaultImage is the image the fake gateway owns and reports.
 const DefaultImage = "fake-gateway-default:test"
 
@@ -138,7 +141,7 @@ func (fg *FakeGateway) SetStatus(id, status string) {
 	}
 	r := fg.recs[id]
 	if r == nil {
-		r = &record{id: id, labels: map[string]string{managedLabel: "1"}, endpoints: fg.endpointsFor()}
+		r = &record{id: id, labels: map[string]string{managedLabel: InstallationID}, endpoints: fg.endpointsFor()}
 		fg.recs[id] = r
 	}
 	r.status = status
@@ -251,12 +254,8 @@ func (fg *FakeGateway) create(w http.ResponseWriter, r *http.Request) {
 	fg.mu.Lock()
 	fg.seq++
 	id := fmt.Sprintf("gw-sb-%03d", fg.seq)
-	labels := map[string]string{managedLabel: "1"}
-	for k, v := range req.Labels {
-		labels[k] = v
-	}
 	rec := &record{
-		id: id, status: "running", image: DefaultImage, labels: labels,
+		id: id, status: "running", image: DefaultImage, labels: req.Labels,
 		env: req.Env, endpoints: fg.endpointsFor(), workspace: req.WorkspaceDir,
 	}
 	fg.recs[id] = rec

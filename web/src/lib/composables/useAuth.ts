@@ -12,7 +12,7 @@ const state = reactive<{ user: AuthUser | null; ready: boolean }>({
 })
 
 export function authRedirectPath(raw: string): string {
-  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return '/'
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\') || [...raw].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) return '/'
   return raw
 }
 

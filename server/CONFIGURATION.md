@@ -12,6 +12,7 @@ configured as workspace credentials, not in this platform config table.
 | Environment variable | YAML path | Type | Default | Property | Description |
 | --- | --- | --- | --- | --- | --- |
 | `GRASP_PORT` | `server.port` | integer | `8080` | Public | HTTP listen port |
+| `GRASP_TRUSTED_PROXIES` | `server.trusted_proxies` | IP/CIDR list | `127.0.0.1, ::1` | Public | Proxy IPs or CIDRs trusted to forward client IPs. Separate environment values with commas. An empty YAML list disables forwarded client IP headers |
 | `GRASP_DEPLOYMENT_MODE` | `server.deployment_mode` | string | `development` | Public | Deployment trust boundary; local-demo is loopback-only |
 | `GRASP_MCP_ADVERTISE` | `server.mcp_advertise` | URL | `derived` | Public | API base URL used by sandboxes for grasp-tool MCP |
 | `GRASP_PUBLIC_ADVERTISE` | `server.public_advertise` | URL | `derived` | Public | Public base URL for the browser preview proxy (not used to mint gate share URLs) |
@@ -31,7 +32,6 @@ configured as workspace credentials, not in this platform config table.
 | `GRASP_SANDBOX_PRIVATE_ENDPOINTS` | `sandbox.private_endpoints` | boolean | `false` | Public | Explicitly marks sandbox endpoints as server-only; affects auto preview exposure expansion and legacy private startup waits without being overwritten by gateway transport |
 | `GRASP_OPENCODE_CATALOG_URL` | `sandbox.opencode_catalog_url` | URL | `https://models.dev/api.json` | Public | OpenCode model catalog URL; point at a mirror when egress is restricted |
 | `GRASP_SANDBOX_ENV` | `sandbox.env` | key-value list | `Not set` | Sensitive | Generic environment injected into every sandbox |
-| `GRASP_AGENT_TIMEOUT_SEC` | `sandbox.agent_chat_timeout_seconds` | integer | `Not set` | Public | Deprecated and ignored: Agent turns no longer have a per-turn limit; set the node time limit on the canvas |
 | `GRASP_CHAT_IDLE_SEC` | `sandbox.chat_idle_timeout_seconds` | integer | `1200` | Public | Agent no-activity limit in seconds: after this long with no output, CPU or IO the turn is resumed once, then stopped; locks the settings page value |
 | `GRASP_AGENT_NODE_HARD_CAP_HOURS` | `sandbox.agent_node_hard_cap_hours` | integer | `24` | Public | Total limit in hours for an Agent node whose canvas time limit is empty |
 | `GRASP_SANDBOX_MAX_ATTEMPTS` | `sandbox.sandbox_max_attempts` | integer | `3` | Public | Maximum attempts for retryable sandbox faults |
@@ -44,7 +44,6 @@ configured as workspace credentials, not in this platform config table.
 | `GRASP_SANDBOX_WORK_DIR` | `sandbox.work_dir` | path | `Not set` | Public | Host work directory for ConfigHome |
 | `GRASP_SANDBOX_RUNTIME_BUNDLE` | `sandbox.runtime_bundle` | path | `/app/sandbox-runtime/sandbox-runtime.tgz` | Public | Runtime bundle served to sandboxes (built by scripts/build-sandbox-runtime.sh) |
 | `GRASP_AUTH_SESSION_TTL` | `auth.session_ttl` | duration | `168h` | Public | Session lifetime |
-| `GRASP_AUTH_USERS` | `auth.users` | YAML/JSON | `Not set` | Sensitive | Static user array; required explicitly outside local mode |
 | `GRASP_SECRETS_KEY` | `security.secrets_key` | string | `Not set` | Sensitive | Master AES key for encrypting credentials at rest (base64 32 bytes); treat as a fixed salt, do not rotate. When unset, non-production modes generate secrets.key next to the SQLite database |
 | `GRASP_STORAGE_DRIVER` | `storage.driver` | enum | `local` | Public | Attachment storage driver: local (cos reserved) |
 | `GRASP_MAX_FILE_BYTES` | `storage.max_file_bytes` | int | `134217728` | Public | Maximum bytes per Agent file import |

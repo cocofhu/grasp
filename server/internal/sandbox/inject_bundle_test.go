@@ -93,6 +93,7 @@ func TestManagerCreateUsesSANDBOXInject(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	store := NewBundleStore()
 	m := NewManager(gw, ManagerOptions{
+		InstallationID:  testInstallationID,
 		WorkspaceDir:    "/root/workspace",
 		InstallHelpers:  false, // no SSH; inject only
 		InjectStore:     store,
@@ -161,6 +162,7 @@ func TestManagerCreateGitCatalogAndConfigMultiInject(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	store := NewBundleStore()
 	m := NewManager(gw, ManagerOptions{
+		InstallationID:  testInstallationID,
 		WorkspaceDir:    "/root/workspace",
 		InstallHelpers:  false,
 		InjectStore:     store,

@@ -182,7 +182,7 @@ func (p payloadSerializer) Scan(ctx context.Context, field *schema.Field, dst re
 		} else {
 			raw = string(data)
 		}
-	} else if strings.HasPrefix(raw, Prefix) {
+	} else if raw != "" {
 		return errors.New("invalid stored file reference")
 	}
 	if p.bytes {

@@ -19,7 +19,6 @@ e2b:
   apiURL: https://api.e2b.example.com # your E2B control API; no implicit cloud URL
   sandboxURL: https://sandbox.e2b.example.com # your private sandbox proxy origin
   # apiKey: injected using E2B_API_KEY in Compose / SBGW_E2B_API_KEY in the process
-  ownerID: replace-with-stable-unique-deployment-id
   stateDir: /data/e2b # persistent; keep with the gateway DB
   bootTimeoutSeconds: 600
   leaseSeconds: 3600

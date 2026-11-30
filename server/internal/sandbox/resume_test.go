@@ -25,13 +25,13 @@ func TestProbeStatusPreservesObservationFailures(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tc.code); _, _ = w.Write([]byte(tc.body)) }))
 			defer srv.Close()
-			mgr := NewManager(NewGatewayClient(srv.URL, ""), ManagerOptions{})
+			mgr := NewManager(NewGatewayClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID})
 			if status, err := mgr.ProbeStatus(context.Background(), "resident"); err == nil || status == "not_found" {
 				t.Fatalf("observation failure became resource absence: %q %v", status, err)
 			}
 		})
 	}
-	if _, err := NewManager(nil, ManagerOptions{}).ProbeStatus(context.Background(), ""); err == nil {
+	if _, err := NewManager(nil, ManagerOptions{InstallationID: testInstallationID}).ProbeStatus(context.Background(), ""); err == nil {
 		t.Fatal("missing gateway must fail")
 	}
 }
@@ -42,7 +42,7 @@ func TestStatusReportsObservationFailureAsUnknown(t *testing.T) {
 		want string
 	}{{503, "unknown"}, {404, "not_found"}} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tc.code) }))
-		mgr := NewManager(NewGatewayClient(srv.URL, ""), ManagerOptions{})
+		mgr := NewManager(NewGatewayClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID})
 		if got := mgr.Status(context.Background(), "resident"); got != tc.want {
 			t.Errorf("HTTP %d: Status = %q, want %q", tc.code, got, tc.want)
 		}
@@ -80,7 +80,7 @@ func TestResumePreparesExistingContainerAndRetainsItOnFailure(t *testing.T) {
 			defer srv.Close()
 			path := filepath.Join(t.TempDir(), "rt.tgz")
 			data := writeRuntime(t, path, testVersion('a'), 2)
-			mgr := NewManager(NewGatewayClient(srv.URL, ""), ManagerOptions{Runtime: NewRuntimeBundle(path), InjectStore: store, InjectAdvertise: "http://server", CreateTimeout: time.Second})
+			mgr := NewManager(NewGatewayClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, Runtime: NewRuntimeBundle(path), InjectStore: store, InjectAdvertise: "http://server", CreateTimeout: time.Second})
 			sb, err := mgr.Resume(context.Background(), "original-id")
 			if (err != nil) != fail {
 				t.Fatalf("resume=%+v %v", sb, err)
@@ -104,12 +104,12 @@ func TestResumePreparesExistingContainerAndRetainsItOnFailure(t *testing.T) {
 }
 
 func TestResumeRejectsMissingPrerequisitesWithoutStarting(t *testing.T) {
-	if _, err := NewManager(nil, ManagerOptions{}).Resume(context.Background(), "resident"); err == nil {
+	if _, err := NewManager(nil, ManagerOptions{InstallationID: testInstallationID}).Resume(context.Background(), "resident"); err == nil {
 		t.Fatal("missing gateway")
 	}
 	gw, _ := newInlineGW(t)
 	path := filepath.Join(t.TempDir(), "missing.tgz")
-	mgr := NewManager(gw, ManagerOptions{Runtime: NewRuntimeBundle(path)})
+	mgr := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, Runtime: NewRuntimeBundle(path)})
 	if _, err := mgr.Resume(context.Background(), "resident"); err == nil {
 		t.Fatal("missing runtime")
 	}

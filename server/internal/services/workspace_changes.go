@@ -13,7 +13,7 @@ import (
 func SoloWorkspaceChangeScope(row *models.SoloSession) workspacechanges.Scope {
 	return workspacechanges.Scope{
 		Kind: models.WorkspaceChangesSolo, OwnerID: row.ID, Generation: row.Restarts,
-		Repos: effectiveSessionRepos(row),
+		Repos: row.Repos,
 	}
 }
 

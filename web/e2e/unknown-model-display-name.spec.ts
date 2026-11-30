@@ -136,7 +136,7 @@ test.describe('未知模型显示名', () => {
       await route.fulfill({ json: [] })
     })
 
-    await page.goto('/workspace-config.html?view=/settings/workspace')
+    await page.goto('/workspace-config.html?view=/settings')
     await dismissOnboardingIfOpen(page)
     await expect(page.getByRole('heading', { name: '常规', exact: true })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByTestId('settings-save-actions')).toBeVisible()

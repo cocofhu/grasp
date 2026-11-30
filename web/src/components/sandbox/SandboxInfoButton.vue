@@ -117,7 +117,8 @@ const repos = computed(() => sessionRepos(props.session))
 const repoText = computed(() => {
   if (!repos.value.length) return t('pages.solo.sandboxInfo.details.emptyRepo')
   const names = repos.value.map((r) => r.name).join(', ')
-  return props.session.branch ? `${names} · ${props.session.branch}` : names
+  const branch = repos.value.length === 1 ? repos.value[0]?.branch : undefined
+  return branch ? `${names} · ${branch}` : names
 })
 
 const ssh = computed(() => gateway.info.value)

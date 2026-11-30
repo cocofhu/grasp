@@ -525,6 +525,12 @@ export interface AuthLoginResponse {
   redirect?: string
 }
 
+export interface Account {
+  username: string
+  is_admin: boolean
+  disabled: boolean
+}
+
 /** One inbox row from GET /api/notifications. Unread is computed on the server. */
 export interface NotificationListItem {
   runId: string
@@ -665,10 +671,6 @@ export interface SoloSession {
   userId: string
   title: string
   agentName: string
-  projectId?: string
-  /** Project config frozen when a single-repo session started. */
-  project?: Project
-  branch?: string
   /** Opening model. Empty follows the Agent configuration's primary model. */
   initialModelId?: string
   initialConfigurationId?: string
@@ -754,8 +756,6 @@ export interface RepoChoice {
 
 export interface SoloCreateBody {
   agentName: string
-  projectId?: string
-  branch?: string
   /** Ordered selection. An empty list starts an empty workspace. */
   repos?: RepoChoice[]
   /** Empty follows the Agent configuration's primary model. */

@@ -52,7 +52,7 @@ func TestKeepalivePortExecUsesSetsidScript(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
 	fg.Seed("sb-ka")
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{WorkspaceDir: "/root/workspace"})
+	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := NewPreviewService(db, mgr)
 
 	var sawScript string
@@ -84,7 +84,7 @@ func TestKeepalivePortErrorKeepsScriptReason(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
 	fg.Seed("sb-ka")
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{WorkspaceDir: "/root/workspace"})
+	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := NewPreviewService(db, mgr)
 
 	restore := sandbox.SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
@@ -115,7 +115,7 @@ func TestListenAddrs(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
 	fg.Seed("sb-ls")
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{WorkspaceDir: "/root/workspace"})
+	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := NewPreviewService(db, mgr)
 
 	var sawScript string

@@ -290,9 +290,9 @@ func TestSoloHistoryReadFailureBlocksFreshModelUntilContextCanBeLoaded(t *testin
 	}
 }
 
-func TestSoloStartupPinsLegacyRouteBeforeAgentDefaultChanges(t *testing.T) {
+func TestSoloKeepsRouteWhenAgentDefaultChanges(t *testing.T) {
 	base, _, _, db := newSoloFixture(t, 0, 3)
-	old := models.SoloSession{ID: "old-before-groups", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning, CurrentModelSet: true, AppliedModelSet: true}
+	old := models.SoloSession{ID: "fixed-model-group", InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning, CurrentModelSet: true, AppliedModelSet: true}
 	if err := db.Create(&old).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +303,7 @@ func TestSoloStartupPinsLegacyRouteBeforeAgentDefaultChanges(t *testing.T) {
 	solo := NewSoloService(db, nil, base.agents, NewProjectService(db))
 	pinned, err := solo.Require(old.ID, "alice")
 	if err != nil || pinned.InitialConfigurationID != "sandbox-fixture" || pinned.CurrentConfigurationID != "sandbox-fixture" || pinned.AppliedConfigurationID != "sandbox-fixture" {
-		t.Fatalf("legacy route was not pinned: %+v %v", pinned, err)
+		t.Fatalf("stored route changed: %+v %v", pinned, err)
 	}
 	qualified, _ := solo.Require(explicit.ID, "alice")
 	if qualified.InitialConfigurationID != explicit.InitialConfigurationID || qualified.CurrentConfigurationID != explicit.CurrentConfigurationID || qualified.AppliedConfigurationID != explicit.AppliedConfigurationID {

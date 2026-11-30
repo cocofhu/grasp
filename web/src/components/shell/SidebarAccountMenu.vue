@@ -178,6 +178,17 @@ onBeforeUnmount(() => {
             <span>{{ t('nav.settings') }}</span>
           </RouterLink>
           <RouterLink
+            to="/settings/account"
+            data-testid="sidebar-account-settings-profile"
+            class="sidebar-account-action"
+            role="menuitem"
+            tabindex="-1"
+            @click="closeMenu()"
+          >
+            <Icon name="user" :size="16" aria-hidden="true" />
+            <span>{{ t('nav.account') }}</span>
+          </RouterLink>
+          <RouterLink
             to="/settings/ssh-keys"
             class="sidebar-account-action"
             data-testid="sidebar-account-ssh-keys"

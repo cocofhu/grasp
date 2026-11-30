@@ -76,9 +76,7 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 	if lateConc.max != 8 || lateSbx.max != 8 || lateSbx.idleTTL != 45*time.Minute {
 		t.Fatalf("bind: conc=%+v sbx=%+v", lateConc, lateSbx)
 	}
-	if err := svc.ApplyOnBoot(); err != nil {
-		t.Fatal(err)
-	}
+	svc.apply()
 	if _, err := svc.UpdateWithBrand(map[string]int{KeyAgentIdleMin: 121}, BrandPatch{}); err == nil || !strings.Contains(err.Error(), "不能大于 120") {
 		t.Fatalf("expected agent idle max validation error, got %v", err)
 	}
@@ -94,9 +92,7 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 	if _, err := svc.UpdateWithBrand(map[string]int{KeySandboxMemoryMB: 0}, BrandPatch{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.ApplyOnBoot(); err != nil {
-		t.Fatal(err)
-	}
+	svc.apply()
 	if sandbox.DefaultMemoryMB() != 0 {
 		t.Fatal("saved zero did not clear the memory override on update and restart")
 	}
@@ -146,9 +142,7 @@ func TestSettingsServiceAgentIdleFromConfigKeepsSeconds(t *testing.T) {
 			t.Fatalf("idle item: %+v", it)
 		}
 	}
-	if err := svc.ApplyOnBoot(); err != nil {
-		t.Fatal(err)
-	}
+	svc.apply()
 	if got := sandbox.AgentIdleTimeout(); got != 90*time.Second {
 		t.Fatalf("agent idle: got %s, want 90s", got)
 	}

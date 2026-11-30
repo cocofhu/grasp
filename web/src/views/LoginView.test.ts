@@ -11,6 +11,8 @@ import { markAuthReady, useAuth } from '@/lib/composables/useAuth'
 
 const authApiMocks = vi.hoisted(() => ({
   login: vi.fn(),
+  setupStatus: vi.fn(),
+  setup: vi.fn(),
 }))
 
 vi.mock('@/lib/api/api', async () => {
@@ -19,7 +21,7 @@ vi.mock('@/lib/api/api', async () => {
     ...actual,
     authApi: {
       ...actual.authApi,
-      login: authApiMocks.login,
+      ...authApiMocks,
     },
   }
 })
@@ -58,6 +60,7 @@ async function mountLogin(locale: 'zh-CN' | 'en' = 'zh-CN', redirect?: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  authApiMocks.setupStatus.mockResolvedValue({ required: false })
   useAuth().clearUser()
   markAuthReady()
 })
@@ -221,4 +224,20 @@ describe('LoginView redirect hint (plan g1.1 / g1.2 / g1.3)', () => {
     expect(wrapper.get('[data-testid="login-redirect-path"]').text()).toBe(longPath)
     wrapper.unmount()
   })
+})
+
+it('creates the first administrator and enters the workspace', async () => {
+  authApiMocks.setupStatus.mockResolvedValue({ required: true })
+  authApiMocks.setup.mockResolvedValue({ username: 'owner', expires_at: '2030-01-01', is_admin: true })
+  const wrapper = await mountLogin('en')
+  await flushPromises()
+  await wrapper.get('#setup-code').setValue('setup-code')
+  await wrapper.get('#username').setValue('owner')
+  await wrapper.get('#password').setValue('a long password')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(authApiMocks.setup).toHaveBeenCalledWith('owner', 'a long password', 'setup-code', '/')
+  expect(authApiMocks.login).not.toHaveBeenCalled()
+  expect(useAuth().user.value?.isAdmin).toBe(true)
+  wrapper.unmount()
 })

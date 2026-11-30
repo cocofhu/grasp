@@ -94,7 +94,7 @@ func TestRegistryInheritedModelUsesCurrentDefaultCLI(t *testing.T) {
 	writeProfileInto(t, root, "inherits", `{"acpBackend":"cursor","modelBinding":{"kind":"configuration","configurationId":"local"}}`)
 	writeProfileInto(t, root, "local", `{"inheritModel":false,"acpBackend":"cursor"}`)
 	shared := SharedAgentView{AcpBackend: "opencode", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "default"}}
-	registry := NewProviderRegistry(mcp.NewHost(newMemStore()), Options{ProfilesRoot: root, SharedAgent: func() SharedAgentView { return shared }})
+	registry := NewProviderRegistry(mcp.NewHost(newMemStore()), Options{InstallationID: testInstallationID, ProfilesRoot: root, SharedAgent: func() SharedAgentView { return shared }})
 	if got, err := registry.backendFor(reqFor("inherits")); err != nil || got != BackendOpenCode {
 		t.Fatalf("inherited route=%s err=%v", got, err)
 	}

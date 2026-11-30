@@ -156,7 +156,7 @@ func TestParseGitChangesCRLFAndPartialCOMMIT(t *testing.T) {
 func TestGitChangesViaExecHook(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	fg.seed("gw-git", "running")
-	m := NewManager(gw, ManagerOptions{WorkspaceDir: "/root/workspace"})
+	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
 
 	report := "VCS\tgit\nHEAD\th1\nBRANCH\tfeat\nBASEBRANCH\tmain\nBASE\tb1\nDIRTY\t0\nPUSHED\t1\nREMOTESHA\th1\nUNPUSHED\t0\nAHEAD\t1\n"
 	restore := SetExecHook(func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {

@@ -667,6 +667,45 @@ func TestListAndLoadBalancerHostname(t *testing.T) {
 	}
 }
 
+func TestInventorySeparatesGatewayInstallationsInTheSameNamespace(t *testing.T) {
+	ctx := t.Context()
+	client := fake.NewSimpleClientset()
+	first := NewFromClient(client, Options{NamePrefix: "gw-first-", InstallationID: "first"})
+	second := NewFromClient(client, Options{NamePrefix: "gw-second-", InstallationID: "second"})
+	if _, err := client.AppsV1().Deployments(first.opts.Namespace).Create(ctx, &appsv1.Deployment{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "sbx-old",
+			Labels: map[string]string{
+				"app.kubernetes.io/managed-by": "sandbox-gateway",
+				"sandbox-gateway.io/id":        "old",
+			},
+		},
+	}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []*Driver{first, second} {
+		if _, err := d.Create(ctx, driver.Spec{ID: "shared", Image: "img", Ports: []int{443}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := client.AppsV1().Deployments(second.opts.Namespace).Delete(ctx, second.resourceName("shared"), metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []*Driver{first, second} {
+		list, err := d.List(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(list) != 1 || list[0].ID != "shared" || list[0].Name != d.resourceName("shared") {
+			t.Fatalf("unexpected inventory for %s: %+v", d.opts.InstallationID, list)
+		}
+	}
+	old, err := client.AppsV1().Deployments(first.opts.Namespace).List(ctx, metav1.ListOptions{LabelSelector: "app.kubernetes.io/managed-by=sandbox-gateway"})
+	if err != nil || len(old.Items) != 1 || old.Items[0].Name != "sbx-old" {
+		t.Fatal("previous gateway would see the new resources")
+	}
+}
+
 func TestWithDefaults(t *testing.T) {
 	o := withDefaults(Options{})
 	if o.Namespace != "sandboxes" || o.NamePrefix != "sbx-" || o.ImagePullPolicy != "IfNotPresent" {

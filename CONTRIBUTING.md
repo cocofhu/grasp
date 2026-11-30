@@ -239,6 +239,9 @@ export SANDBOX_IMAGE='ghcr.io/cocofhu/universal-sandbox@sha256:...'
 ./release-smoke.sh
 ```
 
+The smoke script creates a temporary Compose project with empty SQLite data
+directories. It checks first-admin setup with Python 3 before running the demo.
+
 Optional future: a weekly/nightly `schedule` for maintainers — not required for
 merge quality gates today.
 

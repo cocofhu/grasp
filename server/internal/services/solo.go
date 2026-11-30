@@ -17,7 +17,6 @@ import (
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/solobackup"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 
 	"github.com/google/uuid"
@@ -57,12 +56,9 @@ const (
 )
 
 // SoloCreateInput starts a session. Repos is the ordered selection; an empty
-// list starts an empty workspace. When Repos is omitted, ProjectID and Branch
-// are read as a one-item list.
+// list starts an empty workspace.
 type SoloCreateInput struct {
 	AgentName              string               `json:"agentName"`
-	ProjectID              string               `json:"projectId"`
-	Branch                 string               `json:"branch"`
 	Repos                  []SoloRepoChoice     `json:"repos"`
 	Title                  string               `json:"title"`
 	Text                   string               `json:"text"`
@@ -118,9 +114,11 @@ type SoloSessionView struct {
 	// never releases; keep-alive does not apply to them.
 	IdleReclaimExempt bool `json:"idleReclaimExempt,omitempty"`
 	// Backend and Model describe the Agent CLI for display.
-	Backend string   `json:"backend,omitempty"`
-	Model   string   `json:"model,omitempty"`
-	Skills  []string `json:"skills,omitempty"`
+	Backend    string     `json:"backend,omitempty"`
+	Model      string     `json:"model,omitempty"`
+	Skills     []string   `json:"skills,omitempty"`
+	BackupSize int64      `json:"backupSize,omitempty"`
+	BackupAt   *time.Time `json:"backupAt,omitempty"`
 }
 
 // SoloEnvEntry is one injected env key and where it came from.
@@ -137,9 +135,9 @@ type soloChatter interface {
 // SoloService runs Solo sessions: one Agent, an optional project, a resident
 // sandbox and a FIFO of chat turns per session.
 type SoloService struct {
-	blobs    blob.Store
-	backups  solobackup.Store
-	db       *gorm.DB
+	blobs blob.Store
+	db    *gorm.DB
+
 	sbx      *SandboxService
 	agents   *AgentService
 	projects *ProjectService
@@ -235,12 +233,6 @@ func NewSoloService(db *gorm.DB, sbx *SandboxService, agents *AgentService, proj
 			s.restoreMu.Unlock()
 			return pending
 		}
-	}
-	if err := s.pinLegacyConfigurationIDs(); err != nil {
-		log.Error().Err(err).Msg("pin existing Solo model group selections")
-	}
-	if err := s.adoptLegacyBackups(); err != nil {
-		log.Error().Err(err).Msg("list existing Solo workspace backups")
 	}
 	// In-flight stops are reconciled by the common recovery worker after the
 	// backup store is wired; never assume that a paused snapshot is durable.
@@ -353,9 +345,6 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 		defer cancel()
 	}
 	v := SoloSessionView{SoloSession: *row, ReasoningEfforts: []string{}, ServiceTiers: s.ServiceTiers(row)}
-	if len(v.Repos) == 0 {
-		v.Repos = legacySessionRepos(row)
-	}
 	v.Backend, v.Model = s.agentMeta(row.AgentName)
 	if s.agents != nil {
 		if agent, ok := s.agents.Get(row.AgentName); ok {
@@ -403,6 +392,9 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 		return v
 	}
 	v.ArtifactRunID = sb.RunID
+	if point, ok := latestRecoveryPoint(sb); ok {
+		v.BackupSize, v.BackupAt = point.Size, &point.CreatedAt
+	}
 	v.IdleReclaimExempt = s.sbx.knownIdleReclaimExempt(sb)
 	info := &SoloSandboxInfo{
 		ID: sb.ID, Name: sb.Name, Status: sb.Status, Error: sb.Error,
@@ -489,7 +481,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	if strings.TrimSpace(s.sbx.effectiveAgent(agent).AcpBackend) == "" {
 		return nil, soloErr(http.StatusBadRequest, "agent_no_backend", "Agent %q 未配置 CLI 类型", agentName)
 	}
-	snaps, projects, err := s.resolveSessionRepos(in)
+	snaps, err := s.projects.Snapshot(in.Repos)
 	if err != nil {
 		return nil, err
 	}
@@ -532,13 +524,6 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 		CurrentReasoningEffort: effort, AppliedReasoningEffort: effort,
 		CurrentServiceTier: serviceTier, AppliedServiceTier: serviceTier,
 	}
-	// One repository keeps the legacy columns so a single-repo session still
-	// reads the same as sessions created before multi-select.
-	if len(snaps) == 1 && len(projects) == 1 {
-		row.ProjectID = projects[0].ID
-		row.ProjectSnapshot = projects[0]
-		row.Branch = snaps[0].Branch
-	}
 	// Checked before anything is created so a bad pick costs no sandbox.
 	references, err := s.prepareReferences(ctx, row, in.References)
 	if err != nil {
@@ -558,8 +543,8 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 		}
 		return nil, err
 	}
-	for _, p := range projects {
-		s.projects.Touch(p.ID)
+	for _, repo := range snaps {
+		s.projects.Touch(repo.ProjectID)
 	}
 	if strings.TrimSpace(in.Text) != "" || len(in.Images) > 0 || len(references) > 0 {
 		first.References = references
@@ -623,7 +608,7 @@ func (s *SoloService) Close(ctx context.Context, id, user string) (*SoloSessionV
 		c.sess.Cancel(true)
 	}
 	s.clearDeferredQueue(id)
-	cleanupErr := errors.Join(s.destroySandbox(ctx, row.SandboxID), s.discardBackup(ctx, row))
+	cleanupErr := s.destroySandbox(ctx, row.SandboxID)
 	if cleanupErr != nil {
 		s.db.Model(&models.SoloSession{}).Where("id = ?", id).Update("error", "会话已取消，资源清理未完成，将自动重试："+truncErr(cleanupErr))
 		s.appendSystem(id, "会话已取消，资源正在清理")
@@ -647,7 +632,7 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 	if _, ok := s.agents.Get(row.AgentName); !ok {
 		return nil, soloErr(http.StatusBadRequest, "agent_not_found", "Agent %q 已不存在，无法重新启动", row.AgentName)
 	}
-	if err := errors.Join(s.destroySandbox(ctx, row.SandboxID), s.discardBackup(ctx, row)); err != nil {
+	if err := s.destroySandbox(ctx, row.SandboxID); err != nil {
 		return nil, err
 	}
 	var msgCount int64
@@ -682,7 +667,7 @@ func (s *SoloService) Delete(ctx context.Context, id, user string) error {
 	if row.Status == models.SoloStatusStarting || row.Status == models.SoloStatusRunning || row.Status == models.SoloStatusStopping {
 		return soloErr(http.StatusConflict, "session_active", "请先关闭会话再删除")
 	}
-	if err := errors.Join(s.destroySandbox(ctx, row.SandboxID), s.discardBackup(ctx, row)); err != nil {
+	if err := s.destroySandbox(ctx, row.SandboxID); err != nil {
 		return err
 	}
 	s.mu.Lock()

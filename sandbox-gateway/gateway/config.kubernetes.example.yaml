@@ -19,7 +19,6 @@ kubernetes:
   inCluster: false # true when using the gateway pod's service account
   kubeconfig: "" # empty: normal kubeconfig/in-cluster discovery
   namespace: sandboxes
-  namePrefix: sbx-
   storageClass: "" # use the cluster's default StorageClass
   pvcAnnotations: {}
   imagePullSecret: ""

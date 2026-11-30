@@ -354,7 +354,7 @@ for the agent execution event log.
 - **Docker driver**: `docker logs --tail` (combined stdout+stderr).
 - **Kubernetes driver**: client-go `Pods.GetLogs` on the sandbox pod's
   `sandbox` container (combined stdout+stderr, non-follow). Pods are located by
-  labels `sandbox-gateway.io/id` + `app.kubernetes.io/managed-by=sandbox-gateway`;
+  labels `sandbox-gateway.io/id` and `app.kubernetes.io/managed-by=grasp-gateway-<installation-id>`;
   when multiple pods match, prefer `Running`, else the newest by creation time.
 - Missing sandbox (store / no matching workload) → `404` or driver not-found
   mapped by handlers. Driver / API / CLI failure → `500` with `error`.

@@ -1,5 +1,6 @@
 {
   "nav": {
+    "account": "账号",
     "dashboard": "新需求",
     "workspace": "工作区导航",
     "runningRuns": "正在执行",

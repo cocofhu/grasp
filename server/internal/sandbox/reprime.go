@@ -77,12 +77,6 @@ func (m *Manager) SwitchTool(ctx context.Context, sb *Sandbox, spec Spec, prevKe
 	return m.reprime(ctx, sb, spec, prevKeys, "--tool-only")
 }
 
-// RefreshModelCapabilities updates derived model settings and restarts the
-// backend with the sandbox's existing environment, config home and workspace.
-func (m *Manager) RefreshModelCapabilities(ctx context.Context, sb *Sandbox, env map[string]string) error {
-	return m.reprime(ctx, sb, Spec{Env: env}, nil, "--model-capabilities")
-}
-
 func (m *Manager) reprime(ctx context.Context, sb *Sandbox, spec Spec, prevKeys []string, mode string) error {
 	if sb == nil {
 		return fmt.Errorf("reprime: no sandbox")

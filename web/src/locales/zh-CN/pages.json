@@ -1,5 +1,43 @@
 {
   "pages": {
+    "account": {
+      "title": "账号",
+      "setupTitle": "创建首位管理员",
+      "setupHint": "在部署终端运行对应的命令以获取安装码。",
+      "setupCode": "安装码",
+      "setupSubmit": "创建管理员",
+      "passwordHint": "密码至少 12 个字符，最多 72 字节。",
+      "changePassword": "修改密码",
+      "currentPassword": "当前密码",
+      "newPassword": "新密码",
+      "manage": "管理账号",
+      "create": "创建账号",
+      "loading": "正在加载账号…",
+      "retry": "重试",
+      "admin": "管理员",
+      "member": "成员",
+      "disabled": "已停用",
+      "enabled": "已启用",
+      "makeMember": "设为成员",
+      "makeAdmin": "设为管理员",
+      "enable": "启用",
+      "disable": "停用",
+      "reset": "重置密码",
+      "resetFor": "重置 {username} 的密码",
+      "saved": "已保存。",
+      "errors": {
+        "unavailable": "账号服务暂不可用，请重试。",
+        "setup_complete": "安装已完成，请直接登录。",
+        "invalid_setup_code": "安装码无效或已过期，请重新签发。",
+        "invalid_username": "用户名须为 3–32 位英文字母、数字、点、下划线或连字符。",
+        "invalid_password": "密码至少 12 个字符，最多 72 字节。",
+        "invalid_credentials": "当前密码错误。",
+        "account_exists": "用户名已存在。",
+        "last_admin": "至少保留一名启用的管理员。",
+        "forbidden": "当前账号无权执行此操作。",
+        "rate_limited": "尝试次数过多，请一分钟后重试。"
+      }
+    },
     "artifactFiles": {
       "loading": "正在读取文件…",
       "unavailable": "文件暂时无法预览，可能已删除或当前格式不受支持。",

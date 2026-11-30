@@ -5,8 +5,13 @@ import (
 	"github.com/cocofhu/grasp/internal/modelrouting"
 )
 
-// withTestModelBinding supplies a named-model resolver for fake CLI tests.
-func withTestModelBinding(opts Options) Options {
+const testInstallationID = "fixture-installation"
+
+// withTestProviderDefaults supplies the installation and model fixtures.
+func withTestProviderDefaults(opts Options) Options {
+	if opts.InstallationID == "" {
+		opts.InstallationID = testInstallationID
+	}
 	if opts.ModelBinding == nil {
 		opts.ModelBinding = testModelBinding
 	}
@@ -16,7 +21,7 @@ func withTestModelBinding(opts Options) Options {
 // newACPProvider builds a Cursor-backend ACP provider for tests.
 // Production wiring uses NewProviderRegistry → newBaseACPProvider.
 func newACPProvider(host *mcp.Host, opts Options) ExecProvider {
-	return newBaseACPProvider(host, withTestModelBinding(opts), BackendCursor)
+	return newBaseACPProvider(host, withTestProviderDefaults(opts), BackendCursor)
 }
 
 // testModelBinding supplies an explicit saved model fixture for each test CLI.

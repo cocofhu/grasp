@@ -330,7 +330,6 @@ export interface TokenAccountingStatus {
   incomplete: boolean
   incompleteTurns: number
   pendingReports: number
-  legacyUnverified?: boolean
 }
 export type TokenLedgerStatus = 'ok' | 'failed' | 'cancelled'
 

@@ -8,7 +8,7 @@ import (
 
 func TestListCliBackendModels(t *testing.T) {
 	hn := newHarness(t)
-	enableAdmin(t)
+	enableAdmin(t, hn.db)
 	hn.cookie = hn.login(t)
 	w := hn.do(http.MethodGet, "/api/acp-backends/claude_code/models", nil)
 	if w.Code != http.StatusOK {
@@ -39,7 +39,7 @@ func TestListCliBackendModels(t *testing.T) {
 // An unconfigured OpenCode catalog and unknown tools keep the picker usable.
 func TestListCliBackendModelsUnlisted(t *testing.T) {
 	hn := newHarness(t)
-	enableAdmin(t)
+	enableAdmin(t, hn.db)
 	hn.cookie = hn.login(t)
 	for _, b := range []string{"opencode", "nope"} {
 		w := hn.do(http.MethodGet, "/api/acp-backends/"+b+"/models", nil)

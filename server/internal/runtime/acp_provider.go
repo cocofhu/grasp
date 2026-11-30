@@ -343,6 +343,7 @@ func newBaseACPProvider(host *mcp.Host, opts Options, backend AcpBackend) ExecPr
 		gw = sandbox.NewGatewayClient(opts.GatewayURL, opts.GatewayAPIKey)
 	}
 	mgr := sandbox.NewManager(gw, sandbox.ManagerOptions{
+		InstallationID:    opts.InstallationID,
 		WorkspaceDir:      "/root/workspace",
 		InstallHelpers:    true,
 		InjectStore:       opts.InjectStore,

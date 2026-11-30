@@ -13,6 +13,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
+	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
 )
 
 func TestSoloReconcileRetainsResidentData(t *testing.T) {
@@ -247,7 +248,7 @@ func TestSoloCloseDuringRecoveryDoesNotResurrectSession(t *testing.T) {
 	}))
 	defer proxy.Close()
 	defer unblock()
-	svc.mgr = sandbox.NewManager(sandbox.NewGatewayClient(proxy.URL, ""), sandbox.ManagerOptions{})
+	svc.mgr = sandbox.NewManager(sandbox.NewGatewayClient(proxy.URL, ""), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	recovered, closed := make(chan error, 1), make(chan error, 1)

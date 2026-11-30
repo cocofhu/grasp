@@ -153,11 +153,11 @@ install_one() {
   local provider="$1"
   log "安装 provider=$provider"
   case "$provider" in
-    cursor|cursor_acp)
+    cursor)
       install_cursor ;;
-    claude_code|claude_code_acp)
+    claude_code)
       install_claude_native ;;
-    codebuddy|codebuddy_acp)
+    codebuddy)
       npm_global @tencent-ai/codebuddy-code ;;
     trae)
       install_trae ;;

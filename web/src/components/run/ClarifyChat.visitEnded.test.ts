@@ -373,17 +373,7 @@ describe('ClarifyChat: reply refused because the run ended (clarify_visit_ended)
     for (let i = 0; i < localStorage.length; i++) expect(localStorage.key(i)).not.toMatch(/^grasp-clarify-/)
   })
 
-  it('B4: a stash left in localStorage by an earlier build is removed, never refilled', async () => {
-    localStorage.setItem(
-      'grasp-clarify-stash:anon:old-tab:run-1:react-1',
-      JSON.stringify({ text: '旧版本留下的', images: [], annotations: [], at: Date.now() }),
-    )
-    sweepClarifyStash(Date.now(), true)
-    const { draft } = mountHost()
-    await flushPromises()
-    expect(draft.value).toBe('')
-    expect(localStorage.getItem('grasp-clarify-stash:anon:old-tab:run-1:react-1')).toBeNull()
-  })
+
 
   it('B4 + LeaderBot: once sent, a refresh does not bring the text back', async () => {
     const { wrapper, chat } = mountHost()

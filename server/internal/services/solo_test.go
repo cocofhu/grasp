@@ -68,7 +68,7 @@ func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxS
 	}
 	fg := sandboxtest.New(t)
 	fg.ACPPort = acpPort
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{WorkspaceDir: "/root/workspace", InjectStore: sandbox.NewBundleStore(), InjectAdvertise: "http://mcp.local"})
+	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: sandbox.NewBundleStore(), InjectAdvertise: "http://mcp.local"})
 	root := t.TempDir()
 	skills := NewAgentService(root)
 	if err := skills.Save(Agent{
@@ -146,11 +146,11 @@ func TestSoloSessionLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	v, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", ProjectID: p.ID, Text: "hello there"})
+	v, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", Repos: []SoloRepoChoice{{ProjectID: p.ID}}, Text: "hello there"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if v.Title != "hello there" || v.Branch != "main" || v.ProjectSnapshot == nil {
+	if v.Title != "hello there" {
 		t.Fatalf("created view: %+v", v.SoloSession)
 	}
 	if len(v.Repos) != 1 || v.Repos[0].Name != "app" || v.Repos[0].Branch != "main" || v.Repos[0].RepoDirName != "app" {
@@ -296,11 +296,8 @@ func TestSoloCreateValidation(t *testing.T) {
 	if _, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "nope"}); err == nil {
 		t.Fatal("unknown agent should fail")
 	}
-	if _, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", ProjectID: "missing"}); err == nil {
+	if _, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", Repos: []SoloRepoChoice{{ProjectID: "missing"}}}); err == nil {
 		t.Fatal("unknown project should fail")
-	}
-	if _, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", Branch: "a b"}); err == nil {
-		t.Fatal("invalid branch should fail")
 	}
 }
 
@@ -348,9 +345,6 @@ func TestSoloMultiRepoCreate(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("create: %v", err)
-	}
-	if v.ProjectID != "" || v.ProjectSnapshot != nil || v.Branch != "" {
-		t.Fatalf("multi-repo session should not keep a single project column: %+v", v.SoloSession)
 	}
 	if len(v.Repos) != 2 || v.Repos[0].ProjectID != app.ID || v.Repos[0].Branch != "main" || v.Repos[1].Branch != "feat/pay" {
 		t.Fatalf("snapshot: %+v", v.Repos)
@@ -480,7 +474,7 @@ func TestSoloCreateRejectsConflicts(t *testing.T) {
 	}
 }
 
-func TestSoloLegacySessionRestart(t *testing.T) {
+func TestSoloSingleRepoSessionRestart(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	solo, _, fg, db := newSoloFixture(t, port, 3)
@@ -493,7 +487,7 @@ func TestSoloLegacySessionRestart(t *testing.T) {
 	}
 	row := &models.SoloSession{
 		ID: "old-session", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusClosed,
-		ProjectID: p.ID, ProjectSnapshot: p, Branch: "release",
+		Repos: []models.SessionRepo{SessionRepoFromProject(p, "release", 0)},
 	}
 	if err := db.Create(row).Error; err != nil {
 		t.Fatal(err)
@@ -507,7 +501,7 @@ func TestSoloLegacySessionRestart(t *testing.T) {
 		t.Fatalf("restart: %v", err)
 	}
 	want := "app|https://github.com/acme/app.git|release"
-	waitFor(t, "legacy clone", func() bool {
+	waitFor(t, "frozen clone", func() bool {
 		return fg.LastCreateEnv()["GIT_REPOS"] == want && fg.LastCreateEnv()["APP_ENV"] == ""
 	})
 	got, err := solo.Get(ctx, row.ID, "alice")
@@ -532,7 +526,7 @@ func TestSoloActiveSessionsCountsEverySnapshotRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := db.Create(&models.SoloSession{
-		ID: "legacy", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusStarting, ProjectID: "legacy",
+		ID: "starting", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusStarting, Repos: []models.SessionRepo{{ProjectID: "starting"}},
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -546,8 +540,8 @@ func TestSoloActiveSessionsCountsEverySnapshotRepo(t *testing.T) {
 	if err != nil || len(second) != 1 || second[0].ID != "multi" {
 		t.Fatalf("second: %+v %v", second, err)
 	}
-	legacy, err := ps.ActiveSessions("legacy")
-	if err != nil || len(legacy) != 1 || legacy[0].ID != "legacy" {
+	legacy, err := ps.ActiveSessions("starting")
+	if err != nil || len(legacy) != 1 || legacy[0].ID != "starting" {
 		t.Fatalf("legacy: %+v %v", legacy, err)
 	}
 	if got, err := ps.ActiveSessions("missing"); err != nil || len(got) != 0 {
@@ -565,7 +559,7 @@ func TestSoloEmptyWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(v.Repos) != 0 || v.ProjectID != "" {
+	if len(v.Repos) != 0 {
 		t.Fatalf("empty workspace: %+v", v.SoloSession)
 	}
 	waitFor(t, "empty GIT_REPOS", func() bool {

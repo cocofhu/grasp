@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
+	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
 )
 
 func TestGatewayTransportRefreshesPersistedPortsAndNeverFallsBackWhenUnavailable(t *testing.T) {
@@ -34,7 +35,7 @@ func TestGatewayTransportRefreshesPersistedPortsAndNeverFallsBackWhenUnavailable
 	}
 	t.Cleanup(func() { _ = g.Close() })
 	s := newSandboxService(t, newTestDB(t), &dockerState{})
-	s.mgr = sandbox.NewManager(g, sandbox.ManagerOptions{})
+	s.mgr = sandbox.NewManager(g, sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID})
 	row := models.Sandbox{Status: "running", Name: "retained", Token: "persisted-token", Host: "127.0.0.1", ACPPort: 9, CodeServerPort: 9}
 	if err := s.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
