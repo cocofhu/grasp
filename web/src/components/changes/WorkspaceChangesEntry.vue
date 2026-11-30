@@ -14,7 +14,7 @@ const props = defineProps<{
 const { t, locale } = useI18n()
 const cardOpen = ref(false)
 const cardId = useId()
-const cardAnchor = ref<HTMLElement>()
+const cardAnchor = ref<HTMLButtonElement>()
 const card = ref<HTMLElement>()
 const cardStyle = ref<CSSProperties>()
 const open = ref(false)
@@ -102,7 +102,7 @@ function placeCard() {
 
 function closeCard(restoreFocus = false) {
   cardOpen.value = false
-  if (restoreFocus) cardAnchor.value?.querySelector('button')?.focus({ preventScroll: true })
+  if (restoreFocus) cardAnchor.value?.focus({ preventScroll: true })
 }
 
 async function toggleCard() {
@@ -222,19 +222,21 @@ onBeforeUnmount(() => {
     </span>
     <Icon name="chevron-right" :size="14" class="ml-1 shrink-0 text-txt3" />
   </button>
-  <span v-else-if="!turn && view?.status !== 'no_repositories'" ref="cardAnchor" class="inline-flex shrink-0">
-    <AppButton
-      type="button"
-      :variant="cardOpen ? 'subtle' : 'ghost'"
-      size="sm"
-      icon="branch"
-      aria-haspopup="dialog"
-      :aria-expanded="cardOpen"
-      :aria-controls="cardOpen ? cardId : undefined"
-      data-testid="workspace-changes"
-      @click="toggleCard"
-    >{{ label }}</AppButton>
-  </span>
+  <button
+    v-else-if="!turn && view?.status !== 'no_repositories'"
+    ref="cardAnchor"
+    type="button"
+    class="conversation-mode-toggle"
+    data-testid="workspace-changes"
+    :aria-label="label"
+    :title="label"
+    aria-haspopup="dialog"
+    :aria-expanded="cardOpen"
+    :aria-controls="cardOpen ? cardId : undefined"
+    @click="toggleCard"
+  >
+    <Icon name="branch" :size="16" aria-hidden="true" />
+  </button>
 
   <Teleport to="body">
     <div

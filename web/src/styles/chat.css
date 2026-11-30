@@ -18,6 +18,28 @@ html.light :is(.chat-thread, .chat-composer) {
   accent-color: rgb(var(--c-accent));
 }
 
+.conversation-mode-toggle {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: rgb(var(--c-txt3));
+  transition: background var(--dur-ui), color var(--dur-ui), border-color var(--dur-ui);
+}
+.conversation-mode-toggle:hover { background: rgb(var(--c-txt) / .04); color: rgb(var(--c-txt)); }
+.conversation-mode-toggle[aria-expanded="true"] { border-color: rgb(var(--c-line)); background: rgb(var(--c-base)); color: rgb(var(--c-txt)); }
+.conversation-mode-toggle:focus-visible { outline: 2px solid rgb(var(--c-accent) / .5); outline-offset: 2px; }
+.conversation-workspace.is-compact .conversation-mode-toggle { width: 44px; height: 44px; }
+@media (prefers-reduced-motion: reduce) {
+  .conversation-mode-toggle { transition: none; }
+}
+
 :root { --chat-message-rail-width: 26px; }
 
 /* The absolute rail sits beside the transcript. Reserve its hit area and a gutter. */
