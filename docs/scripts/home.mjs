@@ -32,15 +32,18 @@ const copy = {
       ["应用预览", "指给 Agent 看。", "在运行的页面上标注要改的位置。", "预览指南"],
       ["本地 IDE", "用自己的 IDE 接手。", "通过 SSH 继续编辑同一份代码。", "连接指南"],
     ],
-    request: "给设置页加上深色模式。", seeResult: "查看这次请求的页面预览",
+    request: "给设置页加上深色模式。", agentSteps: ["读取设置页代码", "加入深色主题与切换开关", "运行测试，12 项通过"], seeResult: "查看这次请求的页面预览",
     soloAlt: "Grasp Solo 界面中的诊断结果和修复选项。", previewAlt: "Grasp 预览中的外观设置和页面标注工具。",
     focus: [["设置页", "检查 Agent 交付的主题设置。"], ["标注", "选中页面上的位置，发回给 Agent。"]],
     ssh: ["本地 IDE", "Grasp SSH 网关", "云端工作区"], close: "关闭大图",
-    integrations: "连接你的基础设施。", bridge: "命名网关", control: "控制面", choose: "选择运行环境",
+    integrations: "连接你的基础设施。", bridge: "沙箱网关", control: "控制面", choose: "选择运行环境",
+    bridgeRole: "创建、连接、回收沙箱", bridgeNote: "每个网关运行一种驱动，可登记多个",
+    drivers: ["E2B 驱动", "Kubernetes 驱动", "Docker 驱动", "厂商适配"], links: ["控制 API", "会话与预览"],
     config: "配置示例", boot: "启动服务", register: "网关配置", setupTabs: "部署示例",
     switchRuntime: "运行环境", changeRuntime: "更换运行环境",
     setup: "适用于已安装 Docker 和 Compose 的 Linux 主机。", envNote: "替换网关地址，并在 Grasp 服务环境中设置对应密钥。",
-    lookup: "帮助与配置", lookupHint: "搜索配置或功能", handbook: "帮助中心",
+    lookupHint: "搜索配置或功能", handbook: "帮助中心",
+    toolsTitle: "接入你常用的编程 Agent。", closing: ["在自己的云上，", "跑起第一个 Agent。"], closingNote: "一条命令启动 Grasp，快速开始、配置索引和故障排查都在帮助中心。",
   },
   en: {
     title: "Grasp · Self-hosted infrastructure for cloud coding agents",
@@ -58,15 +61,18 @@ const copy = {
       ["App preview", "Point to the change.", "Mark the exact spot on the running page.", "Preview guide"],
       ["Local IDE", "Take over in your IDE.", "Connect over SSH to the same working copy.", "Connection guide"],
     ],
-    request: "Add a dark mode setting.", seeResult: "See the page preview for this request",
+    request: "Add a dark mode setting.", agentSteps: ["Read the settings page", "Add a dark theme and toggle", "Run tests · 12 passed"], seeResult: "See the page preview for this request",
     soloAlt: "Performance findings and proposed fixes in the Grasp Solo interface.", previewAlt: "The Appearance settings and annotation tools in Grasp preview.",
     focus: [["Appearance", "Inspect the theme choices the agent delivered."], ["Annotate", "Pick a spot on the page to send back to the agent."]],
     ssh: ["Local IDE", "Grasp SSH gateway", "Cloud workspace"], close: "Close image",
-    integrations: "Your infrastructure, connected.", bridge: "Named gateway", control: "Control plane", choose: "Choose a runtime",
+    integrations: "Your infrastructure, connected.", bridge: "Sandbox gateway", control: "Control plane", choose: "Choose a runtime",
+    bridgeRole: "Creates, connects, and reclaims sandboxes", bridgeNote: "One driver per gateway. Register as many as you need.",
+    drivers: ["E2B driver", "Kubernetes driver", "Docker driver", "Vendor adapter"], links: ["Control API", "Sessions and previews"],
     config: "Configuration examples", boot: "Start Grasp", register: "Gateway settings", setupTabs: "Deployment examples",
     switchRuntime: "Runtime", changeRuntime: "Change runtime",
     setup: "For Linux hosts with Docker and Compose installed.", envNote: "Replace the gateway URL and set its key in the Grasp server environment.",
-    lookup: "Help and configuration", lookupHint: "Search settings or features", handbook: "Help center",
+    lookupHint: "Search settings or features", handbook: "Help center",
+    toolsTitle: "Bring the coding agent you already use.", closing: ["Run your first agent", "on your own cloud."], closingNote: "Start Grasp with one command. Quick start, configuration and troubleshooting live in the help center.",
   },
 };
 
@@ -97,7 +103,12 @@ function infrastructure(c, url, guides) {
         ${gatewayTraces()}${gatewayTraces(true)}
         <div class="network-origin"><img src="${url("/assets/logo-mark.svg")}" width="118" height="118" alt="">
           <strong>Grasp</strong><span>${c.control}</span></div>
-        <span class="gate-caption">${c.bridge}</span>
+        <span class="link-label link-label--in">${c.links[0]}</span><span class="link-label link-label--out">${c.links[1]}</span>
+        <div class="gateway-card"><strong>${c.bridge}</strong>
+          ${providers.map((id, i) => `<span class="gateway-driver" data-driver="${id}">${c.drivers[i]}</span>`).join("")}
+          <small>${c.bridgeRole}</small>
+        </div>
+        <span class="gate-caption">${c.bridgeNote}</span>
         <div class="network-output" aria-live="polite">${providers.map((id,i) => `<div class="provider-note" data-note="${id}">
           ${runtimeArt(id)}<strong>${c.backends[i][0]}</strong><a href="${guides[i]}">${c.backends[i][1]} <span aria-hidden="true">↗</span></a>
         </div>`).join("")}</div>
@@ -129,23 +140,24 @@ function inspection(c, image) {
 function access(c, href, url) {
   const composer = `<div class="composer-scene"><div class="composer-mark">
     <img src="${url("/assets/logo-mark.svg")}" width="98" height="98" alt="Grasp"><i aria-hidden="true"></i></div>
-    <div class="composer-request"><p>${c.request}</p><div><span><img src="${url("/assets/coding-tools/claude.svg")}" width="18" height="18" alt=""> Claude Code</span>
-    <a href="#case-preview" aria-label="${c.seeResult}" title="${c.seeResult}">↑</a></div></div></div>`;
+    <div class="composer-request"><p><span class="sr-only">${c.request}</span><span aria-hidden="true" data-typed>${c.request}</span><i class="composer-caret" aria-hidden="true"></i></p><div><span><img src="${url("/assets/coding-tools/claude.svg")}" width="18" height="18" alt=""> Claude Code</span>
+    <a href="#case-preview" aria-label="${c.seeResult}" title="${c.seeResult}">↑</a></div></div>
+    <ol class="composer-steps">${c.agentSteps.map((step, i) => `<li style="--at:${.4 + i * .1}">${step}</li>`).join("")}</ol></div>`;
   const graphics = [composer, inspection(c, url("/assets/home-preview.webp")), sshDrawing(c.ssh, url("/assets/logo-mark.svg"))];
   const links = [url("/assets/home-solo.webp"), href("/help/gateway/#preview"), href("/help/local-ide/")];
   return `<section class="evidence-band" id="solo" aria-label="${c.access}" data-access><div class="home-wrap access">
-    <div class="story-flow" data-story>
+    <div class="story-flow" data-story><div class="story-stage">
       <div class="story-screen" data-screen hidden>
         <div class="story-screen__window" data-window></div>
         <nav class="story-nav" aria-label="${c.access}">${storyModes.map((id, i) =>
           `<a href="#case-${id}">${c.scenes[i][0]}</a>`).join("")}</nav>
       </div>
       <div class="story-chapters">${storyModes.map((id, i) => `<article id="case-${id}" data-interface="${id}" class="story-step" aria-labelledby="title-${id}">
-        <header><p class="story-role">${c.scenes[i][0]}</p><h2 id="title-${id}">${c.scenes[i][1]}</h2></header>
+        <header><p class="story-role"><span class="story-index">0${i + 1}</span>${c.scenes[i][0]}</p><h2 id="title-${id}">${c.scenes[i][1]}</h2></header>
         <div class="case-visual" data-visual="${id}">${graphics[i]}</div>
         <div class="case-detail">${i ? `<p>${c.scenes[i][2]}</p>` : ""}<a class="text-link" href="${links[i]}"${i ? "" : ` data-enlarge data-image-alt="${c.soloAlt}" aria-label="${c.scenes[i][3]}"`}>${c.scenes[i][3]}</a></div>
       </article>`).join("")}</div>
-    </div>
+    </div></div>
     <dialog class="product-dialog" data-image-dialog aria-label="${c.access}"><button type="button" data-close-image>${c.close}</button><img alt="" width="1600" height="1000"></dialog>
   </div></section>`;
 }
@@ -185,18 +197,19 @@ function deployment(c) {
 }
 
 function helpLookup(c, href) {
-  return `<section class="reference-band" id="reference"><div class="home-wrap lookup">
-    <h2>${c.lookup}</h2><div><button type="button" class="search-trigger lookup__search" data-search-open hidden>
+  return `<section class="reference-band" id="reference"><div class="home-wrap"><div class="lookup">
+    <div class="lookup__copy"><h2>${c.closing.map(line => `<span>${line}</span>`).join(" ")}</h2><p>${c.closingNote}</p></div>
+    <div class="lookup__actions"><a class="button hero-deploy" href="${href("/guide/quick-start/")}">${c.deploy}<span aria-hidden="true">↗</span></a>
+      <button type="button" class="search-trigger lookup__search" data-search-open>
       <span class="search-icon" aria-hidden="true"></span>${c.lookupHint}<kbd aria-hidden="true">/</kbd>
     </button><a class="text-link" href="${href("/help/")}">${c.handbook} ↗</a></div>
-  </div></section>`;
+  </div></div></section>`;
 }
 
 export function renderHome(locale, url) {
   const c = copy[locale];
   const href = route => url(localized(locale, route));
-  const gatewayGuides = ["e2b", "k8s", "docker"].map(id => `${repository}/blob/main/sandbox-gateway/deploy/${id}/README.md`);
-  gatewayGuides.push(href("/help/gateway/#cloud"));
+  const gatewayGuides = ["e2b", "kubernetes", "docker", "cloud"].map(id => href(`/help/deploy-${id}/`));
   const main = `<main id="main" class="home-main">${graphicDefs()}
     <section class="hero" aria-labelledby="hero-title"><div class="home-wrap">
       <header class="hero-intro">
@@ -208,9 +221,9 @@ export function renderHome(locale, url) {
       ${runtimeDeck(c, gatewayGuides)}
     </div></section>
     <section class="tool-rail" id="coding-tools" aria-labelledby="tools-title"><div class="home-wrap tool-rail__inner">
-      <h2 id="tools-title">${c.tools}</h2>
-      <ul class="tool-logos">${codingTools.map(([file, name]) => `<li><img${file === "kimi" ? ' class="color-mark"' : ""} src="${url("/assets/coding-tools/" + file + ".svg")}" width="25" height="25" alt="">${name}</li>`).join("")}</ul>
-      <div class="tool-links"><a href="${href("/help/agents-models/#model-groups")}">${c.toolGuide}</a><details class="tool-adapters"><summary>${c.moreTools}</summary><p>${c.adapterNote}</p><ul>${runtimeAdapters.map(name => `<li>${name}</li>`).join("")}</ul><a href="${repository}/blob/main/sandbox-gateway/sandbox/docs/BACKEND.md">${c.adapterGuide}</a></details></div>
+      <header class="tool-rail__head"><p class="eyebrow">${c.tools}</p><h2 id="tools-title">${c.toolsTitle}</h2></header>
+      <div class="tool-marquee">${[0, 1, 2, 3].map(copy => `<ul class="tool-logos"${copy ? ' aria-hidden="true"' : ""}>${codingTools.map(([file, name]) => `<li><img${file === "kimi" ? ' class="color-mark"' : ""} src="${url("/assets/coding-tools/" + file + ".svg")}" width="25" height="25" alt="">${name}</li>`).join("")}</ul>`).join("")}</div>
+      <div class="tool-links"><a href="${href("/help/agents-models/#model-groups")}">${c.toolGuide}</a><details class="tool-adapters"><summary>${c.moreTools}</summary><div class="tool-adapters__panel"><p>${c.adapterNote}</p><ul>${runtimeAdapters.map(name => `<li>${name}</li>`).join("")}</ul><a href="${repository}/blob/main/sandbox-gateway/sandbox/docs/BACKEND.md">${c.adapterGuide} ↗</a></div></details></div>
     </div></section>
     ${access(c, href, url)}
     ${infrastructure(c, url, gatewayGuides)}

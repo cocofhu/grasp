@@ -9,6 +9,8 @@ keywords: [onboarding, setup, model group, API account, run]
 
 Start Grasp with [Quick start](/en/guide/quick-start/). Have an account for a supported coding tool or a model service with a compatible API.
 
+![Animation: the first-run guide walks through preferences, credentials, tools and models, Git, the Agent team and publishing, then publishes the default workflows so you can open Solo or start a first run.](/assets/help/video/firstrun-en.mp4)
+
 ## Set up a credential and model group {#model}
 
 1. In the setup prompt, choose **Coding tool authorization** or **Model API**. You can also add an account under Settings → Credentials.

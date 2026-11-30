@@ -80,6 +80,23 @@ for (const figure of access.querySelectorAll("[data-inspection]")) {
 
 mountStory(access.querySelector("[data-story]"), motion);
 
+// Content is only hidden once the observer exists, so nothing stays invisible without it.
+if (!motion.matches && "IntersectionObserver" in window) {
+  const reveal = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add("is-visible");
+      reveal.unobserve(entry.target);
+    }
+  }, { rootMargin: "0px 0px -8% 0px" });
+  const targets = ".tool-rail__head, .tool-marquee, .tool-links, .story-step header, .case-detail, .network-heading, .network__plot, .deploy-section, .lookup";
+  for (const element of document.querySelectorAll(targets)) {
+    element.dataset.reveal = "";
+    reveal.observe(element);
+  }
+  document.documentElement.classList.add("reveal-ready");
+}
+
 // Zoom from the actual thumbnail. Native dialog drives focus, Escape and modality.
 function imageMotion(shrink) {
   if (motion.matches || !fullImage.animate) return null;

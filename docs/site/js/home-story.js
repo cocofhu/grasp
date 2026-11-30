@@ -12,6 +12,9 @@ export function mountStory(root, motion) {
     link, section: document.getElementById(link.dataset.section),
   }));
   const reference = document.getElementById("reference");
+  const typed = root.querySelector("[data-typed]");
+  const request = typed.textContent;
+  const handover = .64;
   let active = -1;
   let frame = 0;
   let lastBlend;
@@ -30,11 +33,9 @@ export function mountStory(root, motion) {
       visual.toggleAttribute("data-incoming", blending && i === to);
       visual.toggleAttribute("data-outgoing", blending && i === from);
     });
-    if (blending) {
-      viewport.style.setProperty("--curtain", (100 - progress * 100).toFixed(1) + "%");
-      viewport.style.setProperty("--recede", (1 - progress * .035).toFixed(4));
-    }
+    if (blending) viewport.style.setProperty("--blend", progress.toFixed(3));
     if (active !== index) {
+      steps.forEach((step, i) => step.toggleAttribute("data-current", i === index));
       links.forEach((link, i) => {
         if (i === index) link.setAttribute("aria-current", "step");
         else link.removeAttribute("aria-current");
@@ -43,33 +44,41 @@ export function mountStory(root, motion) {
     }
   }
 
+  // The Solo request types itself out over the first part of its chapter.
+  function setProgress(visual, progress) {
+    visual.style.setProperty("--scene-progress", progress.toFixed(3));
+    if (visual !== visuals[0]) return;
+    const length = Math.round(Math.min(1, progress / .34) * request.length);
+    if (typed.textContent.length !== length) typed.textContent = request.slice(0, length);
+    typed.parentElement.toggleAttribute("data-typing", length < request.length);
+  }
+
   function update() {
     frame = 0;
     const headerBottom = header.getBoundingClientRect().bottom;
     const marker = headerBottom + (innerHeight - headerBottom) * .44;
     if (wide.matches) {
-      const boxes = steps.map(step => step.getBoundingClientRect());
-      const distance = Math.min(264, innerHeight * .32);
-      const start = marker + distance / 2;
-      const next = Math.max(0, boxes.findLastIndex(box => box.top <= start));
-      const fraction = Math.min(1, (start - boxes[next].top) / distance);
-      if (next && fraction < 1) show(next - 1, next, fraction);
-      else show(next, next, 1);
-      const fill = Math.max(.18, Math.min(1, (marker - boxes[active].top) / boxes[active].height));
-      screen.style.setProperty("--chapter-fill", fill.toFixed(3));
-      // The composer lifts into view, the preview moves closer, and the SSH
+      // The stage stays pinned while the section scrolls past. Each chapter
+      // owns an equal share of that distance and hands over in its last part.
+      const box = root.getBoundingClientRect();
+      const runway = box.height - (innerHeight - headerBottom);
+      const position = Math.max(0, Math.min(.9999, (headerBottom - box.top) / runway)) * steps.length;
+      const index = Math.floor(position);
+      const local = position - index;
+      if (index < steps.length - 1 && local > handover) show(index, index + 1, (local - handover) / (1 - handover));
+      else show(index, index, 1);
+      screen.style.setProperty("--chapter-fill", Math.max(.12, Math.min(1, local / handover)).toFixed(3));
+      // The composer types and runs, the preview moves closer, and the SSH
       // route draws from the IDE to the workspace. Scrolling back retraces it.
       visuals.forEach((visual, i) => {
         if (visual.hidden) return;
-        const progress = Math.max(0, Math.min(1, (marker - boxes[i].top) / (boxes[i].height * .72)));
-        visual.style.setProperty("--scene-progress", progress.toFixed(3));
+        setProgress(visual, i < index ? 1 : i > index ? 0 : Math.min(1, local / (handover * .9)));
       });
     } else if (!motion.matches) {
       for (const visual of visuals) {
         const box = visual.getBoundingClientRect();
         if (box.bottom < 0 || box.top > innerHeight) continue;
-        const progress = Math.min(1, Math.max(0, (innerHeight - box.top) / (box.height + innerHeight * .26)));
-        visual.style.setProperty("--scene-progress", progress.toFixed(3));
+        setProgress(visual, Math.min(1, Math.max(0, (innerHeight - box.top) / (box.height + innerHeight * .26))));
       }
     }
     const current = reference.getBoundingClientRect().top <= marker ? null :
@@ -95,6 +104,8 @@ export function mountStory(root, motion) {
       root.removeAttribute("data-pinned");
       visuals.forEach((visual, i) => {
         visual.style.removeProperty("--scene-progress");
+        typed.textContent = request;
+        typed.parentElement.removeAttribute("data-typing");
         visual.hidden = false;
         visual.inert = false;
         visual.removeAttribute("data-incoming");
@@ -106,6 +117,20 @@ export function mountStory(root, motion) {
     update();
   }
 
+  // Chapters share one place on the pinned stage, so their anchors scroll to
+  // the chapter's share of the section instead.
+  root.addEventListener("click", event => {
+    const link = event.target.closest('a[href^="#case-"]');
+    if (!wide.matches || !link) return;
+    const index = steps.findIndex(step => "#" + step.id === link.getAttribute("href"));
+    if (index < 0) return;
+    event.preventDefault();
+    const headerBottom = header.getBoundingClientRect().bottom;
+    const box = root.getBoundingClientRect();
+    const runway = box.height - (innerHeight - headerBottom);
+    scrollTo({ top: scrollY + box.top - headerBottom + runway * (index + .3) / steps.length });
+    history.replaceState(null, "", link.getAttribute("href"));
+  });
   root.addEventListener("focusin", event => {
     const step = event.target.closest(".story-step");
     if (wide.matches && step) {

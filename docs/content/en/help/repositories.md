@@ -6,6 +6,8 @@ order: 40
 keywords: [Git, GitHub, GitLab, SSH, token, PAT, clone, repository, OAuth, device flow]
 ---
 
+![Animation: a GitHub token and an SSH key are saved in Settings and two repositories registered. When the sandbox starts, the token and key go into a root-only credential directory and Git and gh pick an identity per repository URL. Both repositories clone into the workspace with their own commit identity, and the Agent runs git push and gh pr create to open a PR.](/assets/help/video/gitauth-en.mp4)
+
 ## Register a repository {#register}
 
 1. Save a GitHub or GitLab token or an SSH key in Settings → Credentials. For GitHub and GitLab, choose the official host or a self-hosted domain. For SSH, configure the trusted host too.
@@ -31,6 +33,15 @@ git status --short --branch
 git config --get user.name
 git config --get user.email
 ```
+
+### How access reaches the sandbox {#injection}
+
+Each time a sandbox starts or resumes, it first clears the credentials, gh / glab logins and Git user settings left by the previous node, then writes them again for this run's repositories:
+
+- Tokens, SSH keys and known_hosts go to `~/.grasp/git-credentials/`, with mode 700 on the directory and 600 on files. There are no global token environment variables in the sandbox.
+- Git's `credential.helper` and `core.sshCommand` point at one helper, and `gh` and `glab` are configured by the same rules. Each request picks exactly one identity by repository URL: an **exact repository URL** match first, then a **host** match, then an SSH key with no host scope. A failed authentication never retries with another account.
+- SSH requires known_hosts; unknown hosts are never accepted automatically. HTTPS token injection isn't supported for hosts such as Gitea or Bitbucket, so use SSH there.
+- Repositories clone into `<workspace>/<repository name>/`, and the commit name and email go into each repository's own Git config, so repositories in one sandbox can sign commits differently.
 
 For a failed clone, check the clone URL, credential host and protocol, and repository permissions. After updating a credential, follow the session prompt to reopen or retry initialization.
 

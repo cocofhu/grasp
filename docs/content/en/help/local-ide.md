@@ -9,9 +9,7 @@ keywords: [SSH, Remote-SSH, IDE, 2222, public key]
 
 With the built-in SSH gateway enabled, you can open any sandbox (E2B, Docker or Kubernetes) from VS Code, Cursor (Remote-SSH) or a terminal on your own machine. You only need the IDE and the OpenSSH client that ships with your OS.
 
-```
-VS Code / Cursor ──SSH──> Grasp SSH gateway (port 2222 by default) ──> sandbox sshd
-```
+![Animation: a local IDE connects to the SSH gateway as sbx-<id>; the gateway checks the registered key and logs into the sandbox sshd as root.](/assets/help/video/ssh-en.mp4)
 
 The SSH user name selects the sandbox: `sbx-<sandbox id>`. The gateway authenticates the public key you registered in Grasp, then logs into the sandbox as root. Keys stay in Grasp and are never written into sandboxes; deleting a key closes every connection that used it.
 

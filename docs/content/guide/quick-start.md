@@ -7,6 +7,8 @@ order: 10
 keywords: [安装, 自托管, start.sh, Docker, 登录, doctor]
 ---
 
+![动画：准备 Linux 主机，克隆仓库，执行 ./start.sh -d 启动网关和 Grasp，再用 ./start.sh setup-code 签发的安装码在 8080 创建首位管理员。](/assets/help/video/quickstart-zh.mp4)
+
 ## 准备主机 {#prerequisites}
 
 需要一台安装了 Git、Docker 和 Docker Compose 的 Linux 主机。默认脚本会拉取发布镜像，并在本机启动 Grasp 和 Docker 网关。在共享主机、生产环境或 Kubernetes、E2B 上部署时，先阅读[部署与配置](/help/configuration/)。
@@ -53,4 +55,4 @@ curl -fsS http://localhost:8899/healthz
 | `.localdata/gateway` | 网关记录。 |
 | 部署配置和原 `GRASP_SECRETS_KEY` | 恢复配置并解密已有凭据。 |
 
-沙箱工作文件使用自己的[保存和恢复策略](/help/sandbox-lifecycle/)。备份应用数据时暂停写入或使用一致性快照。如果恢复后附图显示 `blob:` 或 404，先检查数据库与附件目录是否来自同一个备份。
+沙箱工作文件使用自己的[保存和恢复策略](/help/sandbox-lifecycle/)。备份应用数据时暂停写入或使用一致性快照。如果恢复后附图显示 `blob:` 或 404，先检查数据库与附件目录是否来自同一个备份。换用 MySQL、PostgreSQL 或把工作区归档放到 S3，见[存储与备份](/help/storage/)。

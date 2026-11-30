@@ -7,6 +7,8 @@ order: 10
 keywords: [install, self-host, start.sh, Docker, sign in, doctor]
 ---
 
+![Animation: prepare a Linux host, clone the repository, run ./start.sh -d to start the gateway and Grasp, then create the first admin on port 8080 with the code from ./start.sh setup-code.](/assets/help/video/quickstart-en.mp4)
+
 ## Prepare a host {#prerequisites}
 
 Use a Linux host with Git, Docker, and Docker Compose. The startup script pulls published images and runs Grasp and its Docker gateway on the host. For a shared or production host, Kubernetes, or E2B, start with [Deployment and configuration](/en/help/configuration/).
@@ -53,4 +55,4 @@ Keep the database, app data, gateway state, and original deployment key in one r
 | `.localdata/gateway` | Gateway records. |
 | Deployment configuration and original `GRASP_SECRETS_KEY` | Restore deployment settings and decrypt existing credentials. |
 
-Sandbox working files follow their own [save and restore policy](/en/help/sandbox-lifecycle/). Pause writes or take a consistent snapshot when backing up application data. If restored attachments show `blob:` errors or return 404, check that the database and attachment directory came from the same backup.
+Sandbox working files follow their own [save and restore policy](/en/help/sandbox-lifecycle/). Pause writes or take a consistent snapshot when backing up application data. If restored attachments show `blob:` errors or return 404, check that the database and attachment directory came from the same backup. To switch to MySQL or PostgreSQL, or keep workspace archives in S3, see [Storage and backups](/en/help/storage/).

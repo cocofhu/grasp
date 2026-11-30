@@ -14,6 +14,8 @@ processes keep running until Stop, closing the session or cancelling the run.
 The capacity limit covers every backend and purpose and defaults to
 **15 sandboxes**. The same setting supplies the workflow concurrency limit.
 
+![Animation: Docker / Kubernetes save an archive and delete the container on stop, then rebuild and restore; E2B pauses with a snapshot on idle expiry and resumes with memory.](/assets/help/video/lifecycle-en.mp4)
+
 | Behavior | Docker | Kubernetes | E2B |
 | --- | --- | --- | --- |
 | Idle timeout | Not reclaimed; the environment and its processes keep running | Same | Counts once the model turn ended and no request is queued; regular terminal use, background processes, and page access leave the timer alone. A local IDE via the Grasp SSH gateway defers reclaim. Native pause when it expires |
@@ -79,7 +81,7 @@ solo_backup:
   keep: 1
 ```
 
-The existing `solo_backup.keep` name applies to all sandbox recovery points.
+The existing `solo_backup.keep` name applies to all sandbox recovery points. File archives go to a local directory by default; to use S3-compatible storage, see [Storage and backups](/en/help/storage/#s3).
 It defaults to 1 and accepts larger positive counts. Pruning follows a
 successful new save. Restore always selects the newest successful point, with
 no version picker or silent fallback from a corrupt archive.

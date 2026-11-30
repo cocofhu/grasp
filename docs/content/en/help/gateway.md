@@ -9,7 +9,9 @@ keywords: [gateway, preview, direct, subdomain, private_endpoints, E2B, healthz,
 
 ## Connect Grasp and the gateway {#connect}
 
-1. Configure the Docker, Kubernetes, or E2B gateway with its example. The gateway owns image, template, and resource selection.
+![Animation: in direct mode Grasp dials sandbox endpoints; in gateway mode all data goes through the gateway's authenticated v2 channel.](/assets/help/video/transport-en.mp4)
+
+1. Configure the gateway with the [Docker](/en/help/deploy-docker/), [Kubernetes](/en/help/deploy-kubernetes/), or [E2B](/en/help/deploy-e2b/) deployment tutorial. The gateway owns image, template, and resource selection.
 2. Set `sandbox.gateway_url` in Grasp and provide the matching gateway API key. Verify that gateway `/healthz` is ready.
 3. Select `sandbox.gateway_transport`. The default `direct` requires callers to reach the relevant endpoints. `gateway` sends traffic through the authenticated gateway and suits server-only endpoints. With multiple named connections, new sandboxes use the connection selected by `sandbox.default_gateway`. Existing sandboxes keep the connection they were created with.
 
@@ -17,12 +19,11 @@ See the [deployment reference](https://github.com/cocofhu/grasp/blob/main/CONFIG
 
 ## Connect a public-cloud sandbox {#cloud}
 
-Grasp registers execution environments as named gateways. The repository ships E2B, Kubernetes, and Docker drivers. Each gateway deployment runs one driver, and a single Grasp control plane can register multiple gateways.
-
-- **E2B-compatible services.** Configure the provider’s `e2b.apiURL`, `e2b.sandboxURL`, credentials, and template in the E2B gateway. The template must include the Grasp bootstrap and reach the control plane to fetch its runtime bundle. See the [E2B template and deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md).
-- **Other cloud sandbox APIs.** Implement a gateway adapter that maps create, inspect, delete, and endpoint discovery to the provider’s API. The environment must support the Grasp runtime bootstrap and session endpoint. Private networks can use authenticated v2 transport. Check the required capabilities, then validate an actual create, connection, and cleanup. See the [minimum gateway contract](https://github.com/cocofhu/grasp/blob/main/GATEWAY.md#minimum-compatible-api) and [data channel protocol](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md#authenticated-tcp-transport-v2).
+Grasp registers execution environments as named gateways. Each gateway deployment runs one driver, and one Grasp can register several. E2B Cloud and compatible services use the [E2B driver](/en/help/deploy-e2b/); other cloud sandbox APIs need an adapter gateway that implements the minimum contract, see [Public cloud sandboxes](/en/help/deploy-cloud/).
 
 ## Configure app previews {#preview}
+
+This decides how previews reach the browser. For how an Agent registers a preview and how to annotate and share it, see [App preview and annotation](/en/help/preview/).
 
 | Policy | Effect |
 | --- | --- |
@@ -35,7 +36,7 @@ For production subdomains, use HTTPS and a root domain separate from the applica
 
 ## Check network reachability {#network}
 
-Verify reachability from Grasp and from the sandbox. For Docker, check container DNS, host forwarding, and firewall rules. For Kubernetes, check pod DNS, network policies, and target ACLs. E2B applies its own private network access policy. Use the [deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md) to configure the required destinations.
+Verify reachability from Grasp and from the sandbox. For Docker, check container DNS, host forwarding, and firewall rules. For Kubernetes, check pod DNS, network policies, and target ACLs. E2B applies its own private network access policy. Use [E2B deployment](/en/help/deploy-e2b/#internal-network) to configure the required destinations.
 
 ## Diagnose creation and restore {#diagnose}
 

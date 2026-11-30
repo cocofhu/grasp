@@ -6,6 +6,8 @@ order: 40
 keywords: [Git, GitHub, GitLab, SSH, Token, PAT, clone, 仓库, OAuth, device flow]
 ---
 
+![动画：在设置里保存 GitHub Token 和 SSH 密钥并登记两个仓库；沙箱启动时 Token 和 SSH 密钥写入仅 root 可读的凭据目录，Git 和 gh 按仓库地址选用身份；两个仓库克隆到工作区并各自设置提交身份；Agent 最后 git push 并用 gh pr create 开出 PR。](/assets/help/video/gitauth-zh.mp4)
+
 ## 登记仓库 {#register}
 
 1. 在「设置 → 凭据」保存 GitHub、GitLab Token 或 SSH 密钥。GitHub 与 GitLab 的 Host 可填官方站点或自己的域名。用 SSH 时一并配置可信主机。
@@ -31,6 +33,15 @@ git status --short --branch
 git config --get user.name
 git config --get user.email
 ```
+
+### 授权如何进入沙箱 {#injection}
+
+沙箱每次启动或恢复时，先清掉上一个节点留下的凭据、gh / glab 登录和 Git 用户信息，再按本次运行的仓库重新写入：
+
+- Token、SSH 私钥和 known_hosts 写入 `~/.grasp/git-credentials/`，目录权限 700，文件 600。沙箱里没有全局的 Token 环境变量。
+- Git 的 `credential.helper` 和 `core.sshCommand` 指向同一个助手，`gh` 和 `glab` 也按同样的规则配置。每次请求按仓库地址只选一个身份：**仓库 URL 完全匹配**的优先，其次是**主机**匹配，最后是不限主机的 SSH 密钥。认证失败不会换另一个账号重试。
+- SSH 必须配置 known_hosts，不会自动接受未知主机。Gitea、Bitbucket 等的 HTTPS 不支持 Token 注入，请改用 SSH。
+- 仓库克隆到 `<工作区>/<仓库名>/`，提交用户名和邮箱写进各仓库自己的 Git 配置，同一个沙箱里的多个仓库可以用不同署名。
 
 如果无法克隆，先检查地址、凭据的 Host 和协议，再确认账号能访问该仓库。修改凭据后，按界面提示重开会话或重试初始化。
 

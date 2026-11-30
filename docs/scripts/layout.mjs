@@ -88,7 +88,7 @@ function displayTitle(title) {
 }
 
 function searchButton(t, variant = "") {
-  return `<button type="button" class="search-trigger ${variant}" data-search-open hidden>
+  return `<button type="button" class="search-trigger ${variant}" data-search-open>
     <span class="search-icon" aria-hidden="true"></span>
     <span>${escape(variant ? t.searchPlaceholder : t.search)}</span>
     <kbd aria-hidden="true">/</kbd>
@@ -151,6 +151,12 @@ function searchDialog(t, index) {
   </dialog>`;
 }
 
+// Latin interface fonts are fetched with the HTML so they are ready for the first paint.
+function preloadFonts(url) {
+  return ["inter-latin-400-normal", "inter-latin-600-normal", "geist-latin", "fredoka-latin-600-normal"]
+    .map(name => `<link rel="preload" href="${url(`/assets/fonts/${name}.woff2`)}" as="font" type="font/woff2" crossorigin>`).join("\n  ");
+}
+
 export function layout(page, url, main) {
   const { locale, route } = page;
   const t = strings[locale];
@@ -170,9 +176,11 @@ export function layout(page, url, main) {
   <link rel="alternate" hreflang="en" href="${origin}${pair.en}">
   <link rel="alternate" hreflang="x-default" href="${origin}${pair["zh-CN"]}">
   <link rel="icon" href="${url("/assets/logo-mark.svg")}" type="image/svg+xml">
+  ${preloadFonts(url)}
   <link rel="stylesheet" href="${url("/css/tokens.css")}">
   <link rel="stylesheet" href="${url("/css/site.css")}">
   <link rel="stylesheet" href="${url(home ? "/css/home.css" : "/css/page.css")}">
+  <noscript><style>[data-search-open] { display: none; }</style></noscript>
   <script src="${url("/js/locale.js")}" defer></script>
   <script src="${url("/js/docs.js")}" defer></script>
   ${home ? `<script type="module" src="${url("/js/home.js")}"></script>` : ""}

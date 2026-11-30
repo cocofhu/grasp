@@ -13,6 +13,8 @@ The bilingual Grasp homepage and help center build to static files in `public/` 
 | `scripts/layout.mjs` | Header, page layouts, navigation, outline, and search dialog |
 | `content/` | Help / guide Markdown (`*.md` with YAML front matter). Rendered into `public/` |
 | `scripts/build.mjs` | Build HTML and search indexes, then verify local routes, anchors, and assets |
+| `motion/` | Remotion sources for the help-center motion figures. `npm ci && npm run render` writes MP4s and WebP posters to `site/assets/help/video/`; a Markdown image pointing at an `.mp4` renders as a looping video |
+| `motion/` | Remotion sources for the help-center motion figures. `npm ci && npm run render` writes MP4s and WebP posters to `site/assets/help/video/`; a Markdown image pointing at an `.mp4` renders as a looping video |
 | `reference/` | Localized descriptions for configuration tables. Keys and defaults come from the checked-in configuration references |
 | `public/` | Build output (gitignored) |
 | `agent/` | In-repo agent handbook ([`agent/README.md`](agent/README.md)). Not published to `public/` |

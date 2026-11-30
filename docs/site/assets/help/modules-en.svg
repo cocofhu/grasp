@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 920" width="1280" height="920" font-family="Inter, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" role="img" aria-label="Grasp module architecture">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7a5cf2"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5b8ff3"/></marker></defs>
+<rect width="1280" height="920" fill="#fbfcff"/>
+<text x="150" y="48" font-size="17" font-weight="650" fill="#26334c" text-anchor="middle">web/src (Vue 3)</text>
+<rect x="30" y="70" width="240" height="778" rx="16" fill="#fff" stroke="#d9d3f1"/>
+<rect x="46" y="86" width="208" height="112" rx="10" fill="#f7f5ff" stroke="#e4def8"/>
+<text x="150" y="134" font-size="15" font-weight="600" fill="#4a35b5" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">views/</text>
+<text x="150" y="162" font-size="13" font-weight="400" fill="#56627a" text-anchor="middle">Pages behind each route</text>
+<rect x="46" y="212" width="208" height="112" rx="10" fill="#f7f5ff" stroke="#e4def8"/>
+<text x="150" y="260" font-size="15" font-weight="600" fill="#4a35b5" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">components/</text>
+<text x="150" y="288" font-size="13" font-weight="400" fill="#56627a" text-anchor="middle">Components by domain</text>
+<rect x="46" y="338" width="208" height="112" rx="10" fill="#f7f5ff" stroke="#e4def8"/>
+<text x="150" y="386" font-size="15" font-weight="600" fill="#4a35b5" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">lib/</text>
+<text x="150" y="414" font-size="13" font-weight="400" fill="#56627a" text-anchor="middle">API clients and domain logic</text>
+<rect x="46" y="464" width="208" height="112" rx="10" fill="#f7f5ff" stroke="#e4def8"/>
+<text x="150" y="512" font-size="15" font-weight="600" fill="#4a35b5" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">data/</text>
+<text x="150" y="540" font-size="13" font-weight="400" fill="#56627a" text-anchor="middle">Node manifest generated from Go</text>
+<rect x="46" y="590" width="208" height="112" rx="10" fill="#f7f5ff" stroke="#e4def8"/>
+<text x="150" y="638" font-size="15" font-weight="600" fill="#4a35b5" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">liveoverlay/ pagecontrol/</text>
+<text x="150" y="666" font-size="13" font-weight="400" fill="#56627a" text-anchor="middle">Scripts injected into previews</text>
+<rect x="46" y="716" width="208" height="112" rx="10" fill="#f7f5ff" stroke="#e4def8"/>
+<text x="150" y="764" font-size="15" font-weight="600" fill="#4a35b5" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">locales/</text>
+<text x="150" y="792" font-size="13" font-weight="400" fill="#56627a" text-anchor="middle">zh-CN and en copy</text>
+<text x="600" y="48" font-size="17" font-weight="650" fill="#26334c" text-anchor="middle">server/internal (Go)</text>
+<rect x="300" y="70" width="600" height="194" rx="14" fill="#f5f3ff" stroke="#c9bdf7"/>
+<text x="322" y="100" font-size="16" font-weight="650" fill="#26334c" text-anchor="start">Entry and access</text>
+<text x="878" y="100" font-size="13" font-weight="400" fill="#687591" text-anchor="end">HTTP · WebSocket · SSH · proxies</text>
+<rect x="321" y="116" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="387" y="139" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">router</text>
+<rect x="463" y="116" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="529" y="139" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">handlers</text>
+<rect x="605" y="116" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="671" y="139" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">auth</text>
+<rect x="747" y="116" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="813" y="139" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">gateshare</text>
+<rect x="321" y="160" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="387" y="183" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">embed</text>
+<rect x="463" y="160" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="529" y="183" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">sshgateway</text>
+<rect x="605" y="160" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="671" y="183" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">browser</text>
+<rect x="747" y="160" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="813" y="183" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">previewexpose</text>
+<rect x="321" y="204" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="387" y="227" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">pagebridge</text>
+<rect x="300" y="294" width="600" height="194" rx="14" fill="#eef2ff" stroke="#c9d6f3"/>
+<text x="322" y="324" font-size="16" font-weight="650" fill="#26334c" text-anchor="start">Orchestration and sessions</text>
+<text x="878" y="324" font-size="13" font-weight="400" fill="#687591" text-anchor="end">Workflows · dialogue · agents · MCP</text>
+<rect x="321" y="340" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="387" y="363" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">engine</text>
+<rect x="463" y="340" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="529" y="363" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">nodereg</text>
+<rect x="605" y="340" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="671" y="363" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">chatsession</text>
+<rect x="747" y="340" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="813" y="363" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">handoff</text>
+<rect x="321" y="384" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="387" y="407" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">chatcmd</text>
+<rect x="463" y="384" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="529" y="407" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">runtime</text>
+<rect x="605" y="384" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="671" y="407" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">modelrouting</text>
+<rect x="747" y="384" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="813" y="407" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">mcp</text>
+<rect x="321" y="428" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="387" y="451" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">clicatalog</text>
+<rect x="300" y="518" width="600" height="106" rx="14" fill="#eef6f4" stroke="#b9d8d2"/>
+<text x="322" y="548" font-size="16" font-weight="650" fill="#26334c" text-anchor="start">Sandbox and workspace</text>
+<text x="878" y="548" font-size="13" font-weight="400" fill="#687591" text-anchor="end">Gateway client · ACP · SSH · archives</text>
+<rect x="321" y="564" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="387" y="587" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">sandbox</text>
+<rect x="463" y="564" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="529" y="587" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">workspacechanges</text>
+<rect x="605" y="564" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="671" y="587" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">solobackup</text>
+<rect x="300" y="654" width="600" height="194" rx="14" fill="#f4f6fa" stroke="#d6dce8"/>
+<text x="322" y="684" font-size="16" font-weight="650" fill="#26334c" text-anchor="start">Data and foundation</text>
+<text x="878" y="684" font-size="13" font-weight="400" fill="#687591" text-anchor="end">Queries · models · storage · config</text>
+<rect x="321" y="700" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="387" y="723" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">services</text>
+<rect x="463" y="700" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="529" y="723" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">models</text>
+<rect x="605" y="700" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="671" y="723" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">database</text>
+<rect x="747" y="700" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="813" y="723" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">filestore</text>
+<rect x="321" y="744" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="387" y="767" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">blob</text>
+<rect x="463" y="744" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="529" y="767" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">crypto</text>
+<rect x="605" y="744" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="671" y="767" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">tokenledger</text>
+<rect x="747" y="744" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="813" y="767" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">config</text>
+<rect x="321" y="788" width="132" height="36" rx="8" fill="#fff" stroke="#ddd6f6"/>
+<text x="387" y="811" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">logging</text>
+<path d="M600 266V290" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M600 490V514" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M600 626V650" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M272 160H296" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<text x="284" y="150" font-size="11" font-weight="500" fill="#6b55d6" text-anchor="middle">HTTP</text>
+<text x="1090" y="48" font-size="15" font-weight="650" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">sandbox-gateway/gateway</text>
+<rect x="930" y="70" width="320" height="300" rx="16" fill="#fff" stroke="#cfc7f4"/>
+<rect x="946" y="86" width="288" height="58" rx="10" fill="#f7f5ff" stroke="#e4def8"/>
+<text x="1090" y="111" font-size="14" font-weight="600" fill="#4a35b5" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">api</text>
+<text x="1090" y="131" font-size="12.5" font-weight="400" fill="#56627a" text-anchor="middle">Routes · bearer · v2 channel</text>
+<rect x="946" y="156" width="288" height="58" rx="10" fill="#f7f5ff" stroke="#e4def8"/>
+<text x="1090" y="181" font-size="14" font-weight="600" fill="#4a35b5" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">service</text>
+<text x="1090" y="201" font-size="12.5" font-weight="400" fill="#56627a" text-anchor="middle">Lifecycle · startup reconcile</text>
+<rect x="946" y="226" width="288" height="58" rx="10" fill="#f7f5ff" stroke="#e4def8"/>
+<text x="1090" y="251" font-size="14" font-weight="600" fill="#4a35b5" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">driver</text>
+<text x="1090" y="271" font-size="12.5" font-weight="400" fill="#56627a" text-anchor="middle">docker · kubernetes · e2b</text>
+<rect x="946" y="296" width="288" height="58" rx="10" fill="#f7f5ff" stroke="#e4def8"/>
+<text x="1090" y="321" font-size="14" font-weight="600" fill="#4a35b5" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">store / database</text>
+<text x="1090" y="341" font-size="12.5" font-weight="400" fill="#56627a" text-anchor="middle">Sandbox records</text>
+<text x="1090" y="404" font-size="15" font-weight="650" fill="#26334c" text-anchor="middle">In-sandbox backend and runtime</text>
+<rect x="930" y="420" width="320" height="428" rx="16" fill="#eef6f4" stroke="#b9d8d2"/>
+<rect x="946" y="438" width="150" height="36" rx="8" fill="#fff" stroke="#c6e0da"/>
+<text x="1021" y="461" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">router</text>
+<path d="M1021 475V486" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<rect x="946" y="488" width="150" height="36" rx="8" fill="#fff" stroke="#c6e0da"/>
+<text x="1021" y="511" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">handler</text>
+<path d="M1021 525V536" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<rect x="946" y="538" width="150" height="36" rx="8" fill="#fff" stroke="#c6e0da"/>
+<text x="1021" y="561" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">service</text>
+<path d="M1021 575V586" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<rect x="946" y="588" width="150" height="36" rx="8" fill="#fff" stroke="#c6e0da"/>
+<text x="1021" y="611" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">agents</text>
+<path d="M1021 625V636" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<rect x="946" y="638" width="150" height="36" rx="8" fill="#fff" stroke="#c6e0da"/>
+<text x="1021" y="661" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">provider</text>
+<path d="M1021 675V686" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<rect x="946" y="688" width="150" height="36" rx="8" fill="#fff" stroke="#c6e0da"/>
+<text x="1021" y="711" font-size="13.5" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">acp</text>
+<path d="M1021 726V742" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<rect x="946" y="744" width="150" height="40" rx="8" fill="#2b2172" stroke="#2b2172"/>
+<text x="1021" y="769" font-size="14" font-weight="600" fill="#fff" text-anchor="middle">Agent CLI</text>
+<rect x="1112" y="438" width="122" height="36" rx="8" fill="#fff" stroke="#c6e0da"/>
+<text x="1173" y="461" font-size="13" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">auth</text>
+<rect x="1112" y="488" width="122" height="36" rx="8" fill="#fff" stroke="#c6e0da"/>
+<text x="1173" y="511" font-size="13" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">previewinject</text>
+<rect x="1112" y="538" width="122" height="36" rx="8" fill="#fff" stroke="#c6e0da"/>
+<text x="1173" y="561" font-size="13" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">desktop</text>
+<rect x="1112" y="588" width="122" height="36" rx="8" fill="#fff" stroke="#c6e0da"/>
+<text x="1173" y="611" font-size="13" font-weight="500" fill="#26334c" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">vncws</text>
+<path d="M902 548H912V220H926" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M902 580H926" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M928 640H920V391.0H904" stroke="#5b8ff3" stroke-width="1.8" fill="none" marker-end="url(#b)" stroke-dasharray="6 5"/>
+<path d="M300 890H336" stroke="#7a5cf2" stroke-width="2"/>
+<text x="346" y="895" font-size="13" font-weight="400" fill="#56627a" text-anchor="start">Calls and dependency direction</text>
+<path d="M630 890H666" stroke="#5b8ff3" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="676" y="895" font-size="13" font-weight="400" fill="#56627a" text-anchor="start">Sandbox callbacks: MCP and runtime bundle</text>
+</svg>

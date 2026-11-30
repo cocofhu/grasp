@@ -260,7 +260,6 @@
 .doc-content td { min-width: 6.4rem; }
 .reference-label { display: none; }
 .reference-table td:first-child, .reference-table td:last-child { min-width: 13rem; }
-.doc-content img { border-radius: .7rem; border: 1px solid var(--line); }
 .doc-edit { font-size: .9rem; margin: 2.6rem 0 1.2rem; }
 .doc-edit a { color: var(--subtle); }
 .doc-next { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
@@ -337,3 +336,20 @@
 }
 .docs-nav__mobile summary, .mobile-outline summary { padding: .61rem .9rem; cursor: pointer; color: var(--accent-hover); font-weight: 680; }
 .docs-nav__mobile nav, .mobile-outline ul { padding: 0 .8rem .75rem; }
+.doc-content img { display: block; max-width: 100%; height: auto; margin: 1.4rem 0; border: 1px solid var(--line); border-radius: .7rem; background: #fbfcff; cursor: zoom-in; transition: box-shadow .2s, border-color .2s; }
+.doc-content img:hover { border-color: #c9bdf7; box-shadow: 0 14px 34px -22px #3b2d8c80; }
+.doc-content img:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+.figure-viewer { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; }
+.figure-viewer::backdrop { background: rgb(26 22 58 / 82%); backdrop-filter: blur(6px); }
+.figure-viewer[open] { display: grid; }
+.figure-viewer__stage { display: grid; place-items: center; overflow: auto; padding: clamp(1rem, 4vw, 3rem); }
+.doc-content video.doc-motion { display: block; width: 100%; height: auto; margin: 1.4rem 0; border: 1px solid var(--line); border-radius: .9rem; background: #f6f5fd; box-shadow: 0 22px 50px -34px #3b2d8c80; cursor: zoom-in; }
+.doc-content video.doc-motion:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+.figure-viewer__stage video { display: none; width: min(100%, 1600px); max-height: calc(100dvh - 6rem); border-radius: .8rem; background: #f6f5fd; box-shadow: 0 30px 80px -30px #000c; }
+.figure-viewer[data-video] .figure-viewer__stage video { display: block; }
+.figure-viewer[data-video] .figure-viewer__stage img { display: none; }
+.figure-viewer__stage img { width: min(100%, 1400px); max-height: calc(100dvh - 6rem); object-fit: contain; border-radius: .8rem; background: #fbfcff; box-shadow: 0 30px 80px -30px #000c; cursor: zoom-in; }
+.figure-viewer[data-zoomed] .figure-viewer__stage { place-items: start; }
+.figure-viewer[data-zoomed] .figure-viewer__stage img { width: max(200%, 1800px); max-width: none; max-height: none; cursor: zoom-out; }
+.figure-viewer__close { position: fixed; z-index: 1; top: 1rem; right: 1rem; padding: .45rem .9rem; border: 1px solid #ffffff40; border-radius: .55rem; color: #fff; background: #ffffff1f; font: 500 .9rem var(--font); cursor: pointer; }
+.figure-viewer__close:hover { background: #ffffff33; }

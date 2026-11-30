@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodeHTMLAttribute } from "entities";
@@ -20,6 +21,23 @@ if (base && !/^\/[\w/-]+$/.test(base)) throw new Error("Invalid BASE_PATH");
 const siteUrl = route => base + route;
 const md = new MarkdownIt({ html: false, linkify: true, typographer: true });
 const languages = ["zh-CN", "en"];
+// A Markdown image whose source is an .mp4 is a looping motion figure with a WebP poster beside it.
+const renderImage = md.renderer.rules.image;
+md.renderer.rules.image = (tokens, i, options, env, renderer) => {
+  const token = tokens[i];
+  const src = token.attrGet("src");
+  if (!src.endsWith(".mp4")) {
+    // Local SVG figures carry their intrinsic size so the page does not jump when they load.
+    if (src.startsWith(base + "/") && src.endsWith(".svg")) {
+      const svg = readFileSync(path.join(root, "site", src.slice(base.length)), "utf8").slice(0, 600);
+      const width = svg.match(/<svg[^>]*\bwidth="(\d+)"/)?.[1], height = svg.match(/<svg[^>]*\bheight="(\d+)"/)?.[1];
+      if (width && height) { token.attrSet("width", width); token.attrSet("height", height); }
+    }
+    return renderImage(tokens, i, options, env, renderer);
+  }
+  const label = escape(renderer.renderInlineAsText(token.children, options, env));
+  return `<video class="doc-motion" src="${escape(src)}" poster="${escape(src.replace(/\.mp4$/, ".webp"))}" width="1920" height="1080" muted loop playsinline controls preload="none" aria-label="${label}" title="${label}"></video>`;
+};
 md.renderer.rules.table_open = (tokens, i, options, env, renderer) =>
   '<div class="table-scroll" tabindex="0">' + renderer.renderToken(tokens, i, options);
 md.renderer.rules.table_close = () => "</table></div>\n";
@@ -183,7 +201,7 @@ async function validateOutput() {
 
   const errors = [];
   for (const [file, page] of pages) {
-    for (const match of page.html.matchAll(/\b(?:href|src)="([^"]+)"/g)) {
+    for (const match of page.html.matchAll(/\b(?:href|src|poster)="([^"]+)"/g)) {
       const href = decodeHTMLAttribute(match[1]);
       if (href.startsWith("//") || /^[a-z][a-z\d+.-]*:/i.test(href)) continue;
       const url = new URL(href, "https://grasp.invalid" + siteUrl(file));

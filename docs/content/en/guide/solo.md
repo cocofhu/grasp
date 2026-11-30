@@ -7,6 +7,8 @@ order: 10
 keywords: [Solo, chat, terminal, IDE, preview, switch model, restore, attachments]
 ---
 
+![Animation: in a Solo session you send a message, the agent works in the sandbox, asks with cards, you check the preview and changes, and switch models next turn.](/assets/help/video/solo-en.mp4)
+
 ## Create a session {#create}
 
 Choose Solo from the home page. Pick an agent, a model, and any repositories you need, then send your first message. A conversation can start without a repository. For a new installation, [create a model group](/en/guide/first-run/#model) first.
@@ -25,6 +27,20 @@ A turn in progress finishes with its existing choice. Your new selection applies
 - Use the **preview** after the agent registers an app. Proxy and subdomain availability depend on [gateway and preview settings](/en/help/gateway/#preview).
 - Use a **local IDE** after an admin enables the SSH gateway and you add a public key. Follow [Connect a local IDE](/en/help/local-ide/).
 - Drag or paste **attachments** into the composer. Each file can be up to 50 MiB. Workflow chat and agent tests use the same attachment controls.
+
+Type `@` to reference other sessions, GitHub issues, PRs, and Discussions, or workspace artifacts; see [@ references](/en/guide/concepts/#references). Changes in the top-right corner shows workspace edits; see [Review workspace changes](/en/guide/concepts/#workspace-changes).
+
+## Chat commands {#commands}
+
+Send these on their own in the composer:
+
+| Command | Effect |
+| --- | --- |
+| `/new` | Start a new context. Later turns no longer carry the earlier conversation, which stays visible on the page. The workspace and files are unaffected |
+| `/compact` | Compact the context. The next turn restarts the coding tool's session with only a platform excerpt of the conversation, useful when a long conversation makes the model forget |
+| `/skill <name> [task]` | Use the skill defined in `skills/<name>/SKILL.md` in the agent's working directory for this turn; the task can follow the name |
+
+Send `/new` and `/compact` alone, without attachments, references, or annotations. They take effect at the start of the next turn and stay pending until that turn succeeds. Shared guest preview conversations cannot reset context. An unknown skill name is reported; manage skills in [Agent Studio](/en/help/agent-studio/#files).
 
 ## Stop, restore, or close {#lifecycle}
 
