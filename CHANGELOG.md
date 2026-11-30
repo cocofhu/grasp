@@ -12,6 +12,8 @@ All notable public-release changes are documented here.
 
 - 登录与密码修改按来源 IP 及其账号组合限流，避免一个客户端的尝试锁住其他客户端的同一账号。Kubernetes 和 Docker 部署指南补齐了可信代理设置。
 
+- 修复在应用预览页打开产物弹窗时 PDF 无法加载、只显示破损文件图标的问题。
+
 - 配置了浏览器 MCP 的 Solo 会话和支持预览的工作流，Agent 可通过沙箱浏览器选文件、提交并核实页面结果。测试 Agent 根据实际页面操作和断言验收上传，支持 Playwright。云桌面 MCP 新增鼠标移动和可取消的短时等待，截图可选取指定区域。
 
 - Solo 和工作流运行详情顶栏的「更改」入口改用分支图标，悬停时显示名称。

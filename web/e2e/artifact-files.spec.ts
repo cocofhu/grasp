@@ -76,7 +76,8 @@ test('attachments retain versions, preview common files and download originals',
     await page.keyboard.press('Escape')
   }
   await preview(page, '文档.pdf')
-  await expect(page.getByTestId('artifact-file-preview').locator('iframe')).toHaveAttribute('src', /pdf\/raw\?revision=1$/)
+  await expect(page.getByTestId('artifact-file-preview').locator('iframe')).toHaveAttribute('src', /^blob:/)
+  expect(seen).toContain('/api/artifacts/pdf/raw?revision=1')
   await page.keyboard.press('Escape')
 
   await expect(chip(page, '资料.zip').getByRole('button')).toBeDisabled()
