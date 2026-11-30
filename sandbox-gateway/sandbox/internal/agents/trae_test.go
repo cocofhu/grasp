@@ -7,12 +7,12 @@ import (
 	"backend/internal/envutil"
 )
 
-func TestTraeArgv(t *testing.T) {
-	if got := traeArgv(""); !slices.Equal(got, []string{"traecli", "acp", "serve", "--model", "auto"}) {
-		t.Fatalf("default model argv = %q", got)
+func TestTraeArgs(t *testing.T) {
+	if got := traeArgs(""); !slices.Equal(got, []string{"acp", "serve", "--model", "auto"}) {
+		t.Fatalf("default model args = %q", got)
 	}
-	if got := traeArgv("doubao"); got[len(got)-1] != "doubao" {
-		t.Fatalf("model not on argv: %q", got)
+	if got := traeArgs("doubao"); !slices.Equal(got, []string{"acp", "serve", "--model", "doubao"}) {
+		t.Fatalf("selected model args = %q", got)
 	}
 }
 

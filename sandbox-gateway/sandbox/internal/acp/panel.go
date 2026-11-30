@@ -131,7 +131,8 @@ type PromptResult struct {
 
 // PanelSpec describes the agent subprocess and the session a Panel opens.
 type PanelSpec struct {
-	Argv, Env   []string
+	Bin         string // Executable selected by the provider.
+	Args, Env   []string
 	Cwd, FSRoot string
 	// MCPServers is a JSON array (nil or "null" for none).
 	MCPServers  json.RawMessage
@@ -154,7 +155,7 @@ type PanelSpec struct {
 // rpcCtx 仅用于握手阶段 Call 的超时/取消（例如 WithTimeout 子 context）。
 // Callers may select an advertised model after startup with SetConfigOption.
 func NewPanel(procCtx, rpcCtx context.Context, spec PanelSpec) (*Panel, error) {
-	argv, cwd, fsRoot := spec.Argv, spec.Cwd, spec.FSRoot
+	cwd, fsRoot := spec.Cwd, spec.FSRoot
 	if fsRoot == "" {
 		fsRoot = cwd
 	}
@@ -168,12 +169,12 @@ func NewPanel(procCtx, rpcCtx context.Context, spec PanelSpec) (*Panel, error) {
 	}
 	log.Printf("acp: 路径已规范化 cwd=%q fsRoot=%q", cwd, fsRoot)
 
-	conn, err := StartAgent(procCtx, argv, spec.Env)
+	conn, err := StartAgent(procCtx, spec.Bin, spec.Args, spec.Env)
 	if err != nil {
 		return nil, err
 	}
 	if proc := conn.Process(); proc != nil {
-		log.Printf("acp: 子进程已启动 pid=%d argv0=%q", proc.Pid, argv[0])
+		log.Printf("acp: 子进程已启动 pid=%d argv0=%q", proc.Pid, spec.Bin)
 	}
 	p := &Panel{
 		conn:        conn,

@@ -38,13 +38,6 @@ func BaseURL(region string) (string, error) {
 	}
 }
 
-// LaunchArgv is the ACP process. kimi acp does not accept -m; a chosen model
-// is written into config instead, and an empty model is omitted entirely.
-func LaunchArgv(model string) []string {
-	_ = model
-	return []string{"kimi", "acp"}
-}
-
 // canonicalModel preserves the three saved K3 aliases while sending only the
 // exact IDs supported by the Coding Plan API. Unknown IDs must not reach the
 // vendor, which can silently fall back to a different model.

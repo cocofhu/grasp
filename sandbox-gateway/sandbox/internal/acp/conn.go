@@ -70,12 +70,12 @@ func pumpAgentStderr(r *os.File, pid int) {
 	}
 }
 
-// StartAgent launches argv[0] with argv[1:] and wires stdio for ACP.
-func StartAgent(ctx context.Context, argv []string, env []string) (*Conn, error) {
-	if len(argv) == 0 {
-		return nil, errors.New("empty agent argv")
+// StartAgent wires the provider's executable and arguments to ACP over stdio.
+func StartAgent(ctx context.Context, bin string, args, env []string) (*Conn, error) {
+	if bin == "" {
+		return nil, errors.New("empty agent executable")
 	}
-	c := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	c := exec.CommandContext(ctx, bin, args...)
 	c.Env = env
 	stdin, err := c.StdinPipe()
 	if err != nil {

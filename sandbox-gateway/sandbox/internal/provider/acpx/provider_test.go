@@ -10,7 +10,7 @@ import (
 	"backend/internal/provider/modelconnection"
 )
 
-func TestAgentArgvUsesCatalogIDAndLiteralProgram(t *testing.T) {
+func TestAgentArgsUseCatalogID(t *testing.T) {
 	const foreign = "request-body-not-in-catalog"
 	catalog := modelconnection.Connection{
 		ConnectionID:    "connection-team-a",
@@ -24,26 +24,20 @@ func TestAgentArgvUsesCatalogIDAndLiteralProgram(t *testing.T) {
 
 	t.Run("codex args hit", func(t *testing.T) {
 		prepared := prepareConnection(t, provider.Codex, catalog, "beta")
-		argv := agentArgv([]string{"kimi", "acp"}, prepared, nil)
-		if argv[0] != "kimi" {
-			t.Fatalf("program = %q argv=%q", argv[0], argv)
+		args := agentArgs([]string{"app-server"}, prepared, nil)
+		if !hasArgPair(args, "-c", "model="+strconv.Quote("beta")) {
+			t.Fatalf("catalog model missing: %q", args)
 		}
-		if !hasArgPair(argv, "-c", "model="+strconv.Quote("beta")) {
-			t.Fatalf("catalog model missing: %q", argv)
-		}
-		assertArgvOmits(t, argv, foreign)
+		assertArgsOmit(t, args, foreign)
 	})
 
 	t.Run("codex args miss", func(t *testing.T) {
 		prepared := prepareConnection(t, provider.Codex, catalog, foreign)
-		argv := agentArgv([]string{"kimi", "acp"}, prepared, nil)
-		if argv[0] != "kimi" {
-			t.Fatalf("program = %q argv=%q", argv[0], argv)
+		args := agentArgs([]string{"app-server"}, prepared, nil)
+		if !hasArgPair(args, "-c", "model="+strconv.Quote("alpha")) {
+			t.Fatalf("primary model missing: %q", args)
 		}
-		if !hasArgPair(argv, "-c", "model="+strconv.Quote("alpha")) {
-			t.Fatalf("primary model missing: %q", argv)
-		}
-		assertArgvOmits(t, argv, foreign)
+		assertArgsOmit(t, args, foreign)
 	})
 
 }
@@ -76,11 +70,11 @@ func hasArgPair(args []string, flag, value string) bool {
 	return false
 }
 
-func assertArgvOmits(t *testing.T, argv []string, forbidden string) {
+func assertArgsOmit(t *testing.T, args []string, forbidden string) {
 	t.Helper()
-	for _, arg := range argv {
+	for _, arg := range args {
 		if strings.Contains(arg, forbidden) {
-			t.Fatalf("argv contains %q: %q", forbidden, argv)
+			t.Fatalf("args contain %q: %q", forbidden, args)
 		}
 	}
 }

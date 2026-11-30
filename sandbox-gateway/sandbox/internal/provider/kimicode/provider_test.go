@@ -147,6 +147,9 @@ func TestKimiACPProcess(t *testing.T) {
 	if os.Getenv("GRASP_KIMI_TEST_HELPER") != "1" {
 		return
 	}
+	if len(os.Args) != 4 || os.Args[2] != "--" || os.Args[3] != "acp" {
+		t.Fatalf("unexpected Kimi invocation %q", os.Args)
+	}
 	for _, item := range os.Environ() {
 		if strings.HasPrefix(item, "KIMI_MODEL_") {
 			os.Exit(2)

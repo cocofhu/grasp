@@ -245,7 +245,8 @@ func TestBridgeRecoversAfterACPProtocolFailure(t *testing.T) {
 	b.testConnect = func(string, string, json.RawMessage, *bool) (provider.Session, error) {
 		ctx, cancel := context.WithCancel(context.Background())
 		p, err := acp.NewPanel(ctx, ctx, acp.PanelSpec{
-			Argv: []string{exe, "-test.run=^TestBridgeACPHelperProcess$"},
+			Bin:  exe,
+			Args: []string{"-test.run=^TestBridgeACPHelperProcess$"},
 			Env:  append(os.Environ(), "GRASP_BRIDGE_ACP_HELPER="+mode),
 			Cwd:  t.TempDir(),
 			OnEvent: func(ev json.RawMessage) {

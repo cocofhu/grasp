@@ -18,8 +18,9 @@ type Spec struct {
 	AgentName  provider.Name
 	Runtime    string
 	ConfigRoot string
-	// ArgvFn builds the subprocess argv for the given model.
-	ArgvFn func(model string) []string
+	Bin        string
+	// ArgsFn builds the options passed to Bin for the given model.
+	ArgsFn func(model string) []string
 	// AuthEnvFn normalizes credentials into the CLI's native env (may be nil).
 	AuthEnvFn func(env []string) []string
 	// ModelsFn optionally returns a model catalog (nil => auto).
@@ -66,18 +67,16 @@ func (p *Provider) ListModels(ctx context.Context) ([]provider.Model, error) {
 	return p.spec.ModelsFn(ctx)
 }
 
-// agentArgv is the vector passed to StartAgent. The program name stays the
-// provider literal from ArgvFn. When a connection is active, extra arguments
-// come from Prepared (catalog ids only) and are not the raw request model.
-func agentArgv(base []string, prepared modelconnection.Prepared, custom []string) []string {
+// agentArgs adds connection options using the catalog model resolved by Prepare.
+func agentArgs(base []string, prepared modelconnection.Prepared, custom []string) []string {
 	if prepared.Connection == nil {
 		return base
 	}
-	argv := make([]string, 0, len(base)+len(custom)+len(prepared.Args))
-	argv = append(argv, base...)
-	argv = append(argv, custom...)
-	argv = append(argv, prepared.Args...)
-	return argv
+	args := make([]string, 0, len(base)+len(custom)+len(prepared.Args))
+	args = append(args, base...)
+	args = append(args, custom...)
+	args = append(args, prepared.Args...)
+	return args
 }
 
 // Open spawns the CLI, performs the ACP handshake and opens (or reloads) the
@@ -98,13 +97,13 @@ func (p *Provider) Open(procCtx, handshakeCtx context.Context, opts provider.Ope
 			return nil, err
 		}
 	}
-	argv := agentArgv(p.spec.ArgvFn(prepared.Model), prepared, opts.CustomArgs)
+	args := agentArgs(p.spec.ArgsFn(prepared.Model), prepared, opts.CustomArgs)
 	var failed *turnFailure
 	if p.spec.FailureText != nil {
 		onEvent, failed = watchFailures(onEvent, p.spec.FailureText)
 	}
 	spec := acp.PanelSpec{
-		Argv: argv, Env: prepared.Env, Cwd: opts.Cwd, FSRoot: opts.FSRoot, MCPServers: opts.McpServers,
+		Bin: p.spec.Bin, Args: args, Env: prepared.Env, Cwd: opts.Cwd, FSRoot: opts.FSRoot, MCPServers: opts.McpServers,
 		OnEvent: onEvent, Permissions: acp.PermissionChooser(perm), ResumeSessionID: opts.ResumeSessionID,
 	}
 	if p.spec.AuthMethodFn != nil {
