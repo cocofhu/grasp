@@ -16,3 +16,11 @@
 ## 备注
 
 调研中发现早先笔记里「Token 写入 `~/.git-credentials`」是单独运行镜像时的旧路径，平台运行时走 Git catalog 与凭据助手，动画和文档按后者编写。
+
+## 部署教程页
+
+首页「连接你的基础设施」和运行时卡片的部署链接原来指向 GitHub 上的 README，改为站内帮助页：
+
+- 新增 `help/deploy-{docker,kubernetes,e2b,cloud}.md`（中英），按部署前确认 → 配置 → 启动 → 网络 → 验收 → 数据与升级组织，末尾保留仓库完整指南的链接。
+- 新 Remotion 场景 `Deploy.tsx`：同一套版式（配置文件 → 终端 → 拓扑 → 验收清单）按驱动填内容，渲染为 `deploy-{docker,k8s,e2b,cloud}-{zh,en}.mp4`。
+- `home.mjs` 的 `gatewayGuides` 改为站内路由；`gateway.md`、`configuration.md` 里的 README 链接一并改到新页面。

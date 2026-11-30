@@ -11,7 +11,7 @@ keywords: [Gateway, 网关, preview, 预览, direct, subdomain, private_endpoint
 
 ![动画：direct 模式下 Grasp 直连沙箱端点；gateway 模式下所有数据经网关的 v2 认证通道。](/assets/help/video/transport-zh.mp4)
 
-1. 用对应示例配置 Docker、Kubernetes 或 E2B 网关。网关负责镜像、模板和资源规格。
+1. 按 [Docker](/help/deploy-docker/)、[Kubernetes](/help/deploy-kubernetes/) 或 [E2B](/help/deploy-e2b/) 部署教程配置网关。网关负责镜像、模板和资源规格。
 2. 在 Grasp 配置 `sandbox.gateway_url`，并提供与网关匹配的 API Key。访问 `/healthz` 确认网关服务已就绪。
 3. 选择 `sandbox.gateway_transport`。默认 `direct` 需要客户端和服务端访问对应端点。`gateway` 通过鉴权后的网关传输，适合端点只在服务端可达的部署。配置了多个命名连接时，新沙箱使用 `sandbox.default_gateway` 指定的默认连接。已有沙箱沿用创建时的连接。
 
@@ -19,10 +19,7 @@ keywords: [Gateway, 网关, preview, 预览, direct, subdomain, private_endpoint
 
 ## 接入公有云沙箱 {#cloud}
 
-Grasp 通过命名网关连接执行环境。仓库提供 E2B、Kubernetes 和 Docker 三种驱动，每个网关部署运行一种驱动。可以在同一个 Grasp 控制面登记多个网关。
-
-- **E2B 兼容服务**。在 E2B 网关配置中填写服务的 `e2b.apiURL`、`e2b.sandboxURL`、访问凭据和模板。模板需要包含 Grasp 的引导程序，并能从沙箱回连控制面获取运行时包。参见 [E2B 模板与网关部署](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md)。
-- **其他云厂商的沙箱 API**。为服务实现适配网关，将创建、查询、销毁和端口发现映射到厂商 API。执行环境需要支持 Grasp 运行时引导与会话端点。私有网络可以通过带鉴权的 v2 通道转发连接。适配前核对平台所需能力，并用一次实际创建、连接和清理验证。参见[最小网关契约](https://github.com/cocofhu/grasp/blob/main/GATEWAY.md#minimum-compatible-api)和[数据通道协议](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md#authenticated-tcp-transport-v2)。
+Grasp 通过命名网关连接执行环境，每个网关部署运行一种驱动，一个 Grasp 可以登记多个网关。E2B Cloud 或兼容服务直接用 [E2B 驱动](/help/deploy-e2b/)；其他云厂商的沙箱 API 需要写一个实现最小契约的适配网关，见[接入公有云沙箱](/help/deploy-cloud/)。
 
 ## 配置应用预览 {#preview}
 
@@ -39,7 +36,7 @@ Grasp 通过命名网关连接执行环境。仓库提供 E2B、Kubernetes 和 D
 
 ## 核对网络可达性 {#network}
 
-分别从 Grasp 和从沙箱验证访问。Docker 检查容器 DNS、宿主转发和防火墙。Kubernetes 检查 Pod DNS、网络策略和目标 ACL。E2B 对内网访问有独立策略，按[部署文档](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md)配置必要的目标范围。
+分别从 Grasp 和从沙箱验证访问。Docker 检查容器 DNS、宿主转发和防火墙。Kubernetes 检查 Pod DNS、网络策略和目标 ACL。E2B 对内网访问有独立策略，按 [E2B 部署](/help/deploy-e2b/#internal-network)配置必要的目标范围。
 
 ## 检查创建和恢复 {#diagnose}
 

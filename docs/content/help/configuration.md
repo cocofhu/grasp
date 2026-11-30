@@ -29,7 +29,7 @@ Grasp 通过 `CONFIG_PATH` 指定 YAML，默认路径为 `config.yaml`。Gateway
 | Kubernetes | 通过现有集群管理沙箱 | 集群访问、命名空间、调度、存储类和资源。默认每沙箱 2 CPU、4096 MiB、25 GiB。 |
 | E2B | 使用模板与快照的环境 | API 地址和已构建的模板 ID，规格由实际模板决定。 |
 
-按你的后端使用最新版部署示例。[Docker](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/docker/README.md) · [Kubernetes](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/k8s/README.md) · [E2B](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md)
+按你的后端跟着部署教程操作：[Docker](/help/deploy-docker/) · [Kubernetes](/help/deploy-kubernetes/) · [E2B](/help/deploy-e2b/) · [公有云沙箱](/help/deploy-cloud/)
 
 镜像和模板在 Gateway 配置。发布 Compose 的 `SANDBOX_IMAGE` 会映射到 Docker 网关镜像配置。Grasp 自身的 `sandbox.image` 和 `GRASP_SANDBOX_IMAGE` 已废弃。Docker 和 Kubernetes 的沙箱会保留到手动停止、关闭或取消。E2B 空闲回收默认 360 分钟，见[沙箱生命周期](/help/sandbox-lifecycle/)。
 

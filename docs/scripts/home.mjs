@@ -209,8 +209,7 @@ function helpLookup(c, href) {
 export function renderHome(locale, url) {
   const c = copy[locale];
   const href = route => url(localized(locale, route));
-  const gatewayGuides = ["e2b", "k8s", "docker"].map(id => `${repository}/blob/main/sandbox-gateway/deploy/${id}/README.md`);
-  gatewayGuides.push(href("/help/gateway/#cloud"));
+  const gatewayGuides = ["e2b", "kubernetes", "docker", "cloud"].map(id => href(`/help/deploy-${id}/`));
   const main = `<main id="main" class="home-main">${graphicDefs()}
     <section class="hero" aria-labelledby="hero-title"><div class="home-wrap">
       <header class="hero-intro">

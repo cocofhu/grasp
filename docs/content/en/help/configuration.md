@@ -29,7 +29,7 @@ Grasp uses `CONFIG_PATH` to select its YAML, defaulting to `config.yaml`. The ga
 | Kubernetes | You run sandboxes in an existing cluster | Cluster access, namespace, scheduling, storage class, and resources. Defaults per sandbox are 2 CPU, 4096 MiB, and 25 GiB. |
 | E2B | You use templates and snapshots | API address and built template IDs. The actual template determines its resources. |
 
-Use the current deployment examples for your backend. [Docker](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/docker/README.md) · [Kubernetes](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/k8s/README.md) · [E2B](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md)
+Follow the deployment tutorial for your backend: [Docker](/en/help/deploy-docker/) · [Kubernetes](/en/help/deploy-kubernetes/) · [E2B](/en/help/deploy-e2b/) · [Public cloud sandboxes](/en/help/deploy-cloud/)
 
 The gateway owns image and template selection. Release Compose maps `SANDBOX_IMAGE` to the Docker gateway image setting. Grasp-level `sandbox.image` and `GRASP_SANDBOX_IMAGE` are retired. Docker and Kubernetes environments stay available until an explicit stop, close, or cancellation. E2B idle reclaim defaults to 360 minutes. See [Sandbox lifecycle](/en/help/sandbox-lifecycle/).
 

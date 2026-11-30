@@ -9,7 +9,7 @@ import path from "node:path";
 const OUT = path.resolve("../site/assets/help/video");
 // Scenes are timed at 30 fps; the final encode plays them at 40 fps, a 4/3 speed-up with every frame kept.
 const PLAYBACK_FPS = 40;
-const POSTER = { quickstart: 300, workflow: 520, solo: 470, turn: 520, transport: 420, lifecycle: 400, ssh: 430, references: 300, changes: 230, s3backup: 250, api: 340, preview: 300, gitauth: 300, modelchain: 330, firstrun: 350 };
+const POSTER = { quickstart: 300, workflow: 520, solo: 470, turn: 520, transport: 420, lifecycle: 400, ssh: 430, references: 300, changes: 230, s3backup: 250, api: 340, preview: 300, gitauth: 300, modelchain: 330, firstrun: 350, "deploy-docker": 370, "deploy-k8s": 370, "deploy-e2b": 370, "deploy-cloud": 370 };
 const only = process.argv[2] ?? "";
 mkdirSync(OUT, { recursive: true });
 const serveUrl = await bundle({ entryPoint: path.resolve("src/index.ts"), publicDir: path.resolve("public") });
