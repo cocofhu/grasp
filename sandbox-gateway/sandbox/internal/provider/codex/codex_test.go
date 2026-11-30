@@ -22,7 +22,7 @@ func TestAuthEnvDropsPlatformKeys(t *testing.T) {
 	}
 }
 
-func TestAppServerArgv(t *testing.T) {
+func TestAppServerArgs(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		opts      provider.OpenOptions
@@ -41,18 +41,18 @@ func TestAppServerArgv(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(envReasoningEffort, tc.env[envReasoningEffort])
 			t.Setenv(envServiceTier, tc.env[envServiceTier])
-			argv := strings.Join(appServerArgv("/bin/codex", tc.opts, []string{"-c", "model=\"m\""}), " ")
-			if !strings.HasPrefix(argv, `/bin/codex app-server -c model="m"`) {
-				t.Fatalf("argv = %q", argv)
+			args := strings.Join(appServerArgs(tc.opts, []string{"-c", "model=\"m\""}), " ")
+			if !strings.HasPrefix(args, `app-server -c model="m"`) {
+				t.Fatalf("args = %q", args)
 			}
 			for _, w := range tc.want {
-				if !strings.Contains(argv, w) {
-					t.Fatalf("argv %q lacks %q", argv, w)
+				if !strings.Contains(args, w) {
+					t.Fatalf("args %q lack %q", args, w)
 				}
 			}
 			for _, n := range tc.not {
-				if strings.Contains(argv, n) {
-					t.Fatalf("argv %q must not contain %q", argv, n)
+				if strings.Contains(args, n) {
+					t.Fatalf("args %q must not contain %q", args, n)
 				}
 			}
 		})

@@ -23,16 +23,17 @@ func traeProvider() provider.Provider {
 		AgentName:  provider.Trae,
 		Runtime:    "trae-acp",
 		ConfigRoot: "/root/.trae",
-		ArgvFn:     traeArgv,
+		Bin:        "traecli",
+		ArgsFn:     traeArgs,
 		AuthEnvFn:  traeAuthEnv,
 	})
 }
 
-func traeArgv(model string) []string {
+func traeArgs(model string) []string {
 	if model == "" {
 		model = "auto"
 	}
-	return []string{"traecli", "acp", "serve", "--model", model}
+	return []string{"acp", "serve", "--model", model}
 }
 
 // traeAuthEnv normalizes the token alias and maps an international

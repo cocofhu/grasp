@@ -134,8 +134,9 @@ func (p *Provider) Open(procCtx, handshakeCtx context.Context, opts provider.Ope
 	if onEvent != nil {
 		wrapped = func(ev json.RawMessage) { onEvent(RewriteEvent(ev, secret)) }
 	}
+	// Kimi reads the selected model from the config written above.
 	panel, err := acp.NewPanel(procCtx, handshakeCtx, acp.PanelSpec{
-		Argv: LaunchArgv(model), Env: cleanEnv, Cwd: opts.Cwd, FSRoot: opts.FSRoot, MCPServers: opts.McpServers,
+		Bin: "kimi", Args: []string{"acp"}, Env: cleanEnv, Cwd: opts.Cwd, FSRoot: opts.FSRoot, MCPServers: opts.McpServers,
 		OnEvent: wrapped, Permissions: acp.PermissionChooser(perm), ResumeSessionID: opts.ResumeSessionID,
 	})
 	if err != nil {

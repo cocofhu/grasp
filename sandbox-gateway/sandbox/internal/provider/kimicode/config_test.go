@@ -8,18 +8,6 @@ import (
 	"testing"
 )
 
-func TestLaunchArgvIgnoresModel(t *testing.T) {
-	argv := LaunchArgv("kimi-k3.1-pro")
-	if strings.Join(argv, " ") != "kimi acp" {
-		t.Fatal(argv)
-	}
-	for _, flag := range argv {
-		if flag == "-m" || flag == "--model" || flag == "--login" || strings.HasPrefix(flag, "-m") {
-			t.Fatalf("acp argv must not select a model or log in: %v", argv)
-		}
-	}
-}
-
 func TestReasoningConfigUsesExactK3CapabilitiesAndNativeDefault(t *testing.T) {
 	for _, model := range []string{"k3", "k3.1-pro", "k3.1-pro-highspeed", "k3-256k", "kimi-for-coding", "kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"} {
 		if !reflect.DeepEqual(ReasoningEfforts(model), []string{"low", "high", "max"}) {

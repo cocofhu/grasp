@@ -159,9 +159,9 @@ var registry = map[Name]provider.Provider{
 	provider.DeepSeekHarness: deepseek.New(),
 	provider.KimiCode:        kimicode.New(),
 	provider.Trae:            traeProvider(),
-	provider.Hermes:          acpSpec(provider.Hermes, "hermes-acp", "/root/.hermes", []string{"hermes", "acp"}, "HERMES_API_KEY"),
-	provider.Kiro:            acpSpec(provider.Kiro, "kiro-acp", "/root/.kiro", []string{"kiro-cli", "acp", "--trust-all-tools"}, "KIRO_API_KEY"),
-	provider.Qoder:           acpSpec(provider.Qoder, "qoder-acp", "/root/.qoder", []string{"qodercli", "--yolo", "--acp"}, "QODER_PERSONAL_ACCESS_TOKEN"),
+	provider.Hermes:          acpSpec(provider.Hermes, "hermes-acp", "/root/.hermes", "hermes", []string{"acp"}, "HERMES_API_KEY"),
+	provider.Kiro:            acpSpec(provider.Kiro, "kiro-acp", "/root/.kiro", "kiro-cli", []string{"acp", "--trust-all-tools"}, "KIRO_API_KEY"),
+	provider.Qoder:           acpSpec(provider.Qoder, "qoder-acp", "/root/.qoder", "qodercli", []string{"--yolo", "--acp"}, "QODER_PERSONAL_ACCESS_TOKEN"),
 	provider.Grok:            grokProvider(),
 	provider.Antigravity:     antigravityProvider(),
 }
@@ -169,13 +169,14 @@ var registry = map[Name]provider.Provider{
 // acpSpec builds a long-lived ACP provider for a CLI without a bespoke backend
 // package. Model selection for ACP CLIs is negotiated in-session (session/new /
 // session/set_model), so the model is not appended to argv here.
-func acpSpec(name provider.Name, runtime, configRoot string, argv []string, apiKeyVar string) provider.Provider {
+func acpSpec(name provider.Name, runtime, configRoot, bin string, args []string, apiKeyVar string) provider.Provider {
 	return acpx.New(acpx.Spec{
 		AgentName:  name,
 		Runtime:    runtime,
 		ConfigRoot: configRoot,
-		ArgvFn: func(string) []string {
-			return append([]string(nil), argv...)
+		Bin:        bin,
+		ArgsFn: func(string) []string {
+			return append([]string(nil), args...)
 		},
 		AuthEnvFn: genericAuthEnv(apiKeyVar, "ACP_"+strings.ToUpper(string(name))+"_API_KEY"),
 	})
@@ -188,8 +189,9 @@ func grokProvider() provider.Provider {
 		AgentName:  provider.Grok,
 		Runtime:    "grok-acp",
 		ConfigRoot: "/root/.grok",
-		ArgvFn: func(string) []string {
-			return []string{"grok", "--no-auto-update", "agent", "--always-approve", "stdio"}
+		Bin:        "grok",
+		ArgsFn: func(string) []string {
+			return []string{"--no-auto-update", "agent", "--always-approve", "stdio"}
 		},
 		AuthEnvFn:   genericAuthEnv("XAI_API_KEY", "ACP_GROK_API_KEY"),
 		ResultUsage: true,
@@ -205,7 +207,8 @@ func antigravityProvider() provider.Provider {
 		AgentName:  provider.Antigravity,
 		Runtime:    "antigravity-acp",
 		ConfigRoot: "/root/.antigravity",
-		ArgvFn:     func(string) []string { return []string{"agy", "acp"} },
+		Bin:        "agy",
+		ArgsFn:     func(string) []string { return []string{"acp"} },
 		AuthEnvFn:  genericAuthEnv("GEMINI_API_KEY", "ANTIGRAVITY_API_KEY", "GOOGLE_API_KEY"),
 		AuthMethodFn: func(env []string) string {
 			if envutil.Get(env, "GEMINI_API_KEY") != "" {

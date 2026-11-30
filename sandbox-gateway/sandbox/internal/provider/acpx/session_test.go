@@ -110,7 +110,8 @@ func openHelper(t *testing.T, spec Spec, opts provider.OpenOptions) (provider.Se
 	spec.AgentName = "helper"
 	spec.Runtime = "helper-acp"
 	spec.ConfigRoot = t.TempDir()
-	spec.ArgvFn = func(string) []string { return []string{exe, "-test.run=^TestACPXAgentHelperProcess$"} }
+	spec.Bin = exe
+	spec.ArgsFn = func(string) []string { return []string{"-test.run=^TestACPXAgentHelperProcess$"} }
 	opts.Cwd = t.TempDir()
 	run := &helperRun{}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

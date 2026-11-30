@@ -123,7 +123,7 @@ func (p *Provider) Open(procCtx, handshakeCtx context.Context, opts provider.Ope
 		return nil, fmt.Errorf("dsh startup overlay: %w", err)
 	}
 	panel, err := acp.NewPanel(procCtx, handshakeCtx, acp.PanelSpec{
-		Argv: []string{"dsh", "--profile", "acp", "--patch", patchPath}, Env: prepared.Env,
+		Bin: "dsh", Args: []string{"--profile", "acp", "--patch", patchPath}, Env: prepared.Env,
 		Cwd: opts.Cwd, FSRoot: opts.FSRoot, MCPServers: mcp,
 		OnEvent: onEvent, Permissions: acp.PermissionChooser(perm), ResumeSessionID: opts.ResumeSessionID,
 	})
