@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -307,6 +308,27 @@ func TestRestartAgentAndNewContextNeverResume(t *testing.T) {
 	}
 }
 
+func TestBrowserUploadPromptUsesMaterializedAttachment(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	b, sess := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
+	msg := "用网页上传附件"
+	files := []PromptImage{{Name: "report.txt", MimeType: "text/plain", Data: "aGk=", Ref: "blob:browser-upload"}}
+	if err := b.ChatWithLimits(msg, "upload", "chat", files, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	prompt := awaitPrompt(t, sess)
+	file := filepath.Join(tmp, "sbx-attach", "browser-upload", "report.txt")
+	if !strings.HasPrefix(prompt, msg) || !strings.Contains(prompt, file) ||
+		!strings.Contains(prompt, "upload_file") || !strings.Contains(prompt, "page_state") {
+		t.Fatalf("missing attachment path or browser upload instructions: %q", prompt)
+	}
+	if data, err := os.ReadFile(file); err != nil || string(data) != "hi" {
+		t.Fatalf("materialized file = %q, err = %v", data, err)
+	}
+	close(sess.release)
+}
+
 func TestAgentExitRevivesOnTheSameSessionAndKeepsTheQueue(t *testing.T) {
 	agent := &lifeAgent{transport: provider.LongLived}
 	b, first := lifeBridge(t, agent)
@@ -324,7 +346,7 @@ func TestAgentExitRevivesOnTheSameSessionAndKeepsTheQueue(t *testing.T) {
 	if opens[1].ResumeSessionID != first.id {
 		t.Fatalf("revival resumed %q, want %q", opens[1].ResumeSessionID, first.id)
 	}
-	if got := awaitPrompt(t, sessions[1]); got != "queued" {
+	if got := awaitPrompt(t, sessions[1]); got != "queued"+browserUploadContext {
 		t.Fatalf("revived session ran %q, want the queued prompt", got)
 	}
 	close(sessions[1].release)
@@ -384,7 +406,7 @@ func TestPromptDuringRevivalWaitsForTheRevivedAgent(t *testing.T) {
 	}
 	close(agent.hold)
 	_, sessions := awaitOpens(t, agent, 2)
-	if got := awaitPrompt(t, sessions[1]); got != "while reviving" {
+	if got := awaitPrompt(t, sessions[1]); got != "while reviving"+browserUploadContext {
 		t.Fatalf("revived agent ran %q", got)
 	}
 	if isReviving(b) {
@@ -522,7 +544,7 @@ func runOnReplacement(t *testing.T, b *Bridge, agent *lifeAgent, first *lifeSess
 	if opens[1].ResumeSessionID != first.id {
 		t.Fatalf("recycle resumed %q, want %q", opens[1].ResumeSessionID, first.id)
 	}
-	if got := awaitPrompt(t, sessions[1]); got != "after" {
+	if got := awaitPrompt(t, sessions[1]); got != "after"+browserUploadContext {
 		t.Fatalf("turn ran %q on the replacement", got)
 	}
 	select {

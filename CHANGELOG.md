@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Solo 和工作流中的网页上传通过沙箱浏览器选文件、提交并确认页面结果。测试 Agent 根据选文件动作和页面反馈验收上传。云桌面 MCP 新增鼠标移动和可取消的短时等待，截图可选取指定区域。
+
 - Solo 和工作流运行详情顶栏的「更改」入口改用分支图标，悬停时显示名称。
 
 - E2B 明确返回快照仍在保存时，Solo 会提示稍后在原会话重试，并在确认保存完成后更新状态。
