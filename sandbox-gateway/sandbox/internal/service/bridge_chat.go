@@ -247,15 +247,19 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 		images = nil
 	}
 
-	text = b.prependCompactContext(text)
-	var introduceBrowserUpload bool
-	if item.Action == soloChatAction {
-		b.mu.Lock()
-		introduceBrowserUpload = b.sess == p && b.browserUploadPending
-		b.mu.Unlock()
-		if introduceBrowserUpload {
-			text = soloBrowserUploadIntro + "\n\n本轮用户消息：\n" + text
-		}
+	b.mu.Lock()
+	introduceBrowserUpload := item.Action == soloChatAction && b.sess == p && b.browserUploadPending
+	compactPreamble := b.compactPreamble
+	b.mu.Unlock()
+	var promptContext string
+	if introduceBrowserUpload {
+		promptContext = soloBrowserUploadIntro + "\n\n"
+	}
+	if compactPreamble != "" {
+		promptContext += "此前对话（节选）：\n" + compactPreamble + "\n\n"
+	}
+	if promptContext != "" {
+		text = promptContext + "本轮用户消息：\n" + text
 	}
 	idle, max := b.turnLimits(item)
 	stopWatch := b.watchTurn(p, th, idle, max)

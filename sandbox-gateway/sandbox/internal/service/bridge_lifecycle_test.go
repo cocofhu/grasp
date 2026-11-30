@@ -355,14 +355,17 @@ func TestSoloBrowserUploadIntroUsesMCPAndRunsOncePerSession(t *testing.T) {
 		t.Fatalf("follow-up prompt = %q", prompt)
 	}
 
-	native, err = b.RestartChatContext()
+	const excerpt = "用户：先准备报告\nAgent：报告已就绪"
+	native, err = b.restartChatContext(excerpt, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	fresh := native.(*lifeSess)
 	close(fresh.release)
-	if prompt := send(fresh, soloChatAction, "fresh context", nil); !strings.HasPrefix(prompt, soloBrowserUploadIntro) {
-		t.Fatalf("fresh context prompt = %q", prompt)
+	const followUp = "继续上传报告"
+	want := soloBrowserUploadIntro + "\n\n此前对话（节选）：\n" + excerpt + "\n\n本轮用户消息：\n" + followUp
+	if prompt := send(fresh, soloChatAction, followUp, nil); prompt != want {
+		t.Fatalf("first prompt after compaction = %q, want %q", prompt, want)
 	}
 }
 
