@@ -9,6 +9,8 @@ keywords: [gateway, preview, direct, subdomain, private_endpoints, E2B, healthz,
 
 ## Connect Grasp and the gateway {#connect}
 
+![Animation: in direct mode Grasp dials sandbox endpoints; in gateway mode all data goes through the gateway's authenticated v2 channel.](/assets/help/video/transport-en.mp4)
+
 1. Configure the Docker, Kubernetes, or E2B gateway with its example. The gateway owns image, template, and resource selection.
 2. Set `sandbox.gateway_url` in Grasp and provide the matching gateway API key. Verify that gateway `/healthz` is ready.
 3. Select `sandbox.gateway_transport`. The default `direct` requires callers to reach the relevant endpoints. `gateway` sends traffic through the authenticated gateway and suits server-only endpoints. With multiple named connections, new sandboxes use the connection selected by `sandbox.default_gateway`. Existing sandboxes keep the connection they were created with.
@@ -23,6 +25,8 @@ Grasp registers execution environments as named gateways. The repository ships E
 - **Other cloud sandbox APIs.** Implement a gateway adapter that maps create, inspect, delete, and endpoint discovery to the provider’s API. The environment must support the Grasp runtime bootstrap and session endpoint. Private networks can use authenticated v2 transport. Check the required capabilities, then validate an actual create, connection, and cleanup. See the [minimum gateway contract](https://github.com/cocofhu/grasp/blob/main/GATEWAY.md#minimum-compatible-api) and [data channel protocol](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md#authenticated-tcp-transport-v2).
 
 ## Configure app previews {#preview}
+
+This decides how previews reach the browser. For how an Agent registers a preview and how to annotate and share it, see [App preview and annotation](/en/help/preview/).
 
 | Policy | Effect |
 | --- | --- |

@@ -9,6 +9,8 @@ keywords: [首次引导, onboarding, 模型组, API 账号, 运行]
 
 先按[快速开始](/guide/quick-start/)启动 Grasp。你需要一个支持的编码工具账号，或者一个提供兼容 API 的模型服务账号。
 
+![动画：首次引导依次经过偏好、凭据、工具与模型、Git、Agent 团队和发布六步，最后发布默认工作流，进入 Solo 或启动第一次运行。](/assets/help/video/firstrun-zh.mp4)
+
 ## 保存凭据与模型组 {#model}
 
 1. 登录后的引导中选择**编码工具授权**或**通用模型 API**。也可以从「设置 → 凭据」添加。

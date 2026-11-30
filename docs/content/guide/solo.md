@@ -7,6 +7,8 @@ order: 10
 keywords: [Solo, 对话, 终端, IDE, 预览, 切换模型, 恢复, 附件]
 ---
 
+![动画：Solo 会话中发送消息、Agent 在沙箱里工作、用卡片提问、检查预览与改动、下一轮切换模型。](/assets/help/video/solo-zh.mp4)
+
 ## 创建会话 {#create}
 
 在首页选择 Solo，挑选 Agent、模型及任务需要的仓库，然后发送第一条消息。没有仓库也能开始对话。如果这是第一次使用，先[配置模型组](/guide/first-run/#model)。
@@ -25,6 +27,20 @@ keywords: [Solo, 对话, 终端, IDE, 预览, 切换模型, 恢复, 附件]
 - **预览**用于打开 Agent 已登记的应用。启用代理或子域名等方式取决于[网关与预览配置](/help/gateway/#preview)。
 - **本地 IDE**在管理员启用 SSH 网关且你登记公钥后可用。按[本地 IDE 指南](/help/local-ide/)连接。
 - **附件**可拖入或粘贴到输入区域。单文件上限 50 MiB。工作流聊天和 Agent 测试也能使用同套附件操作。
+
+输入 `@` 可以引用其他会话、GitHub issue / PR / Discussion 和工作区产物，见 [@ 引用](/guide/concepts/#references)；右上角的「更改」查看工作区改动，见[查看工作区改动](/guide/concepts/#workspace-changes)。
+
+## 对话命令 {#commands}
+
+在输入框单独发送以下命令：
+
+| 命令 | 作用 |
+| --- | --- |
+| `/new` | 开始新的上下文。之后的回合不再带入之前的对话，原记录仍保留在页面上。工作目录和文件不受影响 |
+| `/compact` | 压缩上下文。下一回合重开编码工具的会话，只带入平台整理的对话摘录，适合对话很长、模型开始遗忘时使用 |
+| `/skill <名称> [本轮任务]` | 本轮使用 Agent 工作目录里 `skills/<名称>/SKILL.md` 定义的 skill，名称后面可以接这一轮的任务 |
+
+`/new` 和 `/compact` 要单独发送，不能带附件、引用或标注；它们在下一回合开始时生效，那一轮成功之前状态保持「待生效」。在分享给访客的预览对话里不能重设上下文。skill 名称不存在时会提示，可用的 skill 在 [Agent Studio](/help/agent-studio/#files) 里管理。
 
 ## 停止、恢复与关闭 {#lifecycle}
 

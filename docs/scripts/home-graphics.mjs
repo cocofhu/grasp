@@ -10,25 +10,15 @@ export function glyph(name) {
   return `<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#graphic-${name}"></use></svg>`;
 }
 
-// Each strand is one continuous route through the drawn gateway. The smaller
-// composition is diagonal so the three endpoints retain their scale on a phone.
+// One route runs from Grasp through the gateway card to the runtime. On a
+// phone it turns a corner so the three endpoints retain their scale.
 export function gatewayTraces(compact = false) {
   const prefix = compact ? "mobile" : "wide";
-  const strands = Array.from({ length: 23 }, (_, i) => {
-    const t = i - 11;
-    const d = compact
-      ? `M88 ${89+t*.35} C163 ${87+t*3.8} 112 ${144+t*4.5} 188 ${181+t*.7} S252 ${268+t*3.8} 321 ${267+t*.4}`
-      : `M164 ${166+t*.6} C292 ${166+t*1.5} 363 ${69+t*7.2} 485 ${119+t*3.8} S564 ${166+t*1.1} 594 ${166+t*.83} C705 ${165+t*4.5} 766 ${256+t*5.6} 878 ${206+t*1.9} S988 ${166+t*.8} 1042 ${166+t*.6}`;
-    return `<path d="${d}" pathLength="100"/>`;
-  }).join("");
-  const gate = compact ? "translate(188 181) rotate(-28) scale(.67)" : "translate(594 166) rotate(-11)";
-  const rings = Array.from({ length: 6 }, (_, i) => `<ellipse cx="${i*5-12.5}" cy="0" rx="24" ry="88"/>`).join("");
+  const route = compact ? "M92 134V276H200" : "M236 166H812";
   return `<svg class="gateway-art gateway-art--${prefix}" viewBox="0 0 ${compact ? "420 380" : "1200 358"}" aria-hidden="true" focusable="false">
-    <defs><linearGradient id="flow-${prefix}" x1="0" y1="0" x2="1" y2=".15" gradientUnits="objectBoundingBox"><stop stop-color="#94b8ee"/><stop offset=".48" stop-color="#7962dc"/><stop offset="1" stop-color="#8dacf2"/></linearGradient>
-      <g id="strands-${prefix}">${strands}</g></defs>
-    <g class="gateway-rings" transform="${gate}">${rings}</g>
-    <use href="#strands-${prefix}" class="gateway-wire" stroke="url(#flow-${prefix})"/>
-    <use href="#strands-${prefix}" class="gateway-signal"/>
+    <path class="gateway-wire" d="${route}" pathLength="100"/>
+    <path class="gateway-pulse" d="${route}" pathLength="100"/><path class="gateway-pulse" d="${route}" pathLength="100"/>
+    <path class="gateway-signal" d="${route}" pathLength="100"/>
   </svg>`;
 }
 

@@ -7,6 +7,8 @@ order: 30
 keywords: [model group, inheritance, credential, API Base URL, API key, Codex, primary, auxiliary, agent]
 ---
 
+![Animation: an account is added in Credentials, then a tool, account, main model, auxiliary models and reasoning are saved as a model group. An agent either inherits the defaults or picks several groups with one marked as default. At run time this chain decides the actual model, and the run information beside the reply records the tool, model and usage.](/assets/help/video/modelchain-en.mp4)
+
 ## Add an account {#credentials}
 
 Open Settings → Credentials and add a tool authorization or API account. Some tools use their own login. Tools with a compatible protocol can also use a model service. The form shows the options for the tool you choose.
@@ -43,3 +45,11 @@ Open Settings → Agents, then the agent's model settings. The shared defaults a
 - **Disable or delete a group** to make its references unavailable. Pick an available group on the affected agent before running again.
 
 After a group is saved, other tabs in the same browser refresh their choices. A selection made in a session applies to the next turn. To verify a turn, open the run information beside the reply for its tool, model, reasoning effort, and usage.
+
+## Which model a turn actually uses {#resolution}
+
+1. An agent set to inherit takes the default configuration's groups and default group.
+2. Automated workflow runs use the default group's main model and reasoning settings.
+3. In Solo and chats you can switch group, model and reasoning effort within what the agent allows, starting with the next turn.
+
+Changing the model or reasoning within one group only updates chat settings. Switching to another group, especially one with a different tool, updates the tool configuration and environment in the same sandbox and restarts the Agent process. The workspace, uncommitted changes and Git access stay as they are and nothing is cloned again; if the switch fails, the previous configuration is restored.

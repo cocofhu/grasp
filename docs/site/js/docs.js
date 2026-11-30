@@ -127,10 +127,7 @@
   }
 
   if (typeof dialog.showModal === "function") {
-    for (const trigger of triggers) {
-      trigger.hidden = false;
-      trigger.addEventListener("click", openSearch);
-    }
+    for (const trigger of triggers) trigger.addEventListener("click", openSearch);
     dialog.querySelector("[data-search-close]").addEventListener("click", closeSearch);
     dialog.addEventListener("cancel", event => {
       event.preventDefault();
@@ -164,6 +161,8 @@
         openSearch();
       }
     });
+  } else {
+    for (const trigger of triggers) trigger.hidden = true;
   }
 
   async function copyCode(text) {
@@ -247,4 +246,91 @@
     }, { passive: true });
     updateOutline();
   }
+})();
+
+// Help figures open full size in a viewer; clicking an enlarged image toggles 2× for dense diagrams.
+// Motion figures play only while on screen and stay paused with controls when reduced motion is requested.
+(() => {
+  const images = [...document.querySelectorAll(".doc-content img")];
+  const motions = [...document.querySelectorAll(".doc-content video.doc-motion")];
+  if (!images.length && !motions.length) return;
+  const zh = document.documentElement.lang.startsWith("zh");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+  if (motions.length && "IntersectionObserver" in window) {
+    const seen = new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (still.matches) continue;
+        if (isIntersecting) target.play().catch(() => {});
+        else target.pause();
+      }
+    }, { threshold: 0.35 });
+    const apply = () => motions.forEach(video => {
+      video.controls = still.matches;
+      if (still.matches) video.pause();
+    });
+    motions.forEach(video => { video.preload = "metadata"; seen.observe(video); });
+    still.addEventListener("change", apply);
+    apply();
+  }
+  if (typeof HTMLDialogElement !== "function") return;
+
+  const viewer = document.createElement("dialog");
+  viewer.className = "figure-viewer";
+  viewer.innerHTML = `<button type="button" class="figure-viewer__close">${zh ? "关闭" : "Close"}</button><div class="figure-viewer__stage"><img alt=""><video muted loop playsinline controls></video></div>`;
+  document.body.append(viewer);
+  const stage = viewer.querySelector(".figure-viewer__stage");
+  const large = viewer.querySelector("img");
+  const film = viewer.querySelector("video");
+  let origin;
+
+  function open(figure) {
+    origin = figure;
+    const moving = figure.tagName === "VIDEO";
+    viewer.toggleAttribute("data-video", moving);
+    viewer.removeAttribute("data-zoomed");
+    if (moving) {
+      figure.pause();
+      film.src = figure.currentSrc || figure.src;
+      film.poster = figure.poster;
+      film.setAttribute("aria-label", figure.getAttribute("aria-label") || "");
+      film.currentTime = figure.currentTime;
+      if (!still.matches) film.play().catch(() => {});
+    } else {
+      large.src = figure.currentSrc || figure.src;
+      large.alt = figure.alt;
+    }
+    viewer.showModal();
+  }
+  for (const figure of [...images, ...motions]) {
+    figure.tabIndex = 0;
+    if (figure.tagName === "IMG") figure.setAttribute("role", "button");
+    figure.title = zh ? "点击放大" : "Click to enlarge";
+    figure.addEventListener("click", event => {
+      if (figure.controls) return;
+      event.preventDefault();
+      open(figure);
+    });
+    figure.addEventListener("keydown", event => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      open(figure);
+    });
+  }
+  large.addEventListener("click", event => {
+    const zoomed = viewer.toggleAttribute("data-zoomed");
+    if (!zoomed) return;
+    const box = large.getBoundingClientRect();
+    const x = (event.clientX - box.left) / box.width, y = (event.clientY - box.top) / box.height;
+    requestAnimationFrame(() => stage.scrollTo(x * stage.scrollWidth - stage.clientWidth / 2, y * stage.scrollHeight - stage.clientHeight / 2));
+  });
+  viewer.querySelector(".figure-viewer__close").addEventListener("click", () => viewer.close());
+  viewer.addEventListener("click", event => { if (event.target === viewer || event.target === stage) viewer.close(); });
+  viewer.addEventListener("close", () => {
+    film.pause();
+    film.removeAttribute("src");
+    film.load();
+    if (origin?.tagName === "VIDEO" && !still.matches) origin.play().catch(() => {});
+    origin?.focus({ preventScroll: true });
+  });
 })();

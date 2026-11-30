@@ -51,9 +51,26 @@ The gateway owns image and template selection. Release Compose maps `SANDBOX_IMA
 
 ## Credentials, access, and backups {#secrets}
 
-Configure explicit users and `GRASP_SECRETS_KEY` for a production deployment. Keep the key with your deployment and database backups so existing credentials can be decrypted. When setting advertised URLs and proxies, check reachability separately from a browser and from a sandbox.
+Configure explicit accounts and `GRASP_SECRETS_KEY` for production, and confirm that browsers reach `public_advertise` and sandboxes reach `mcp_advertise`. Topic guides:
 
-To offer GitHub device login, set `GRASP_GITHUB_OAUTH_CLIENT_ID` and restart. Add model credentials and repository tokens in the application. For local IDE access, follow the [SSH gateway guide](/en/help/local-ide/).
+- [Storage and backups](/en/help/storage/): SQLite, MySQL, PostgreSQL, the credential encryption key, attachment storage, workspace archives and S3, backup and restore.
+- [Accounts and security](/en/help/security/): deployment mode, login accounts and admins, addresses, page embedding, preview and share links.
+- [Local IDE](/en/help/local-ide/): SSH gateway settings and path.
+
+## Other platform options {#other-options}
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `engine.node_auto_retry_max` / `GRASP_NODE_AUTO_RETRY` | `3` | Automatic retries when a node hits a retryable fault |
+| `sandbox.sandbox_max_attempts` / `sandbox.sandbox_retry_backoff_seconds` (`GRASP_SANDBOX_MAX_ATTEMPTS` / `GRASP_SANDBOX_RETRY_BACKOFF_SEC`) | `3` / `2` s | Attempts and base backoff for retryable sandbox faults |
+| `sandbox.env` / `GRASP_SANDBOX_ENV` | empty | Generic environment for every sandbox; the environment form is `K=V,K2=V2`. Keep secrets in credentials, not here |
+| `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` | `https://models.dev/api.json` | OpenCode model catalog; point at a mirror when egress is restricted |
+| `github.oauth_client_id` / `GRASP_GITHUB_OAUTH_CLIENT_ID` | empty | Client ID of a GitHub OAuth App with Device Flow enabled; turns on Sign in with GitHub, see [Repositories](/en/help/repositories/#github-login) |
+| `codex_login.refresh_lead` / `check_interval` | `96h` / `10m` | How long before expiry Codex ChatGPT logins renew, and how often to check. The platform alone holds refresh tokens; sandboxes get a copy without them |
+| `codex_login.auth_base_url` | `https://auth.openai.com` | Auth server for Codex renewal and device-code sign-in; requests honor `HTTPS_PROXY` |
+| `browser.max_tabs` and related | `16` | Concurrent sandbox desktop preview tabs and idle reclaim; see the [full Grasp example](https://github.com/cocofhu/grasp/blob/main/server/config.example.yaml) |
+
+All fields are in the [configuration index](/en/help/configuration-reference/).
 
 ## Verify the deployment {#verify}
 

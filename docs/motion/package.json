@@ -1,0 +1,21 @@
+{
+  "name": "grasp-docs-motion",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Remotion sources for the help-center motion graphics",
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "node render.mjs"
+  },
+  "dependencies": {
+    "@remotion/bundler": "^4.0.548",
+    "@remotion/cli": "^4.0.548",
+    "@remotion/renderer": "^4.0.548",
+    "@types/react": "^18.3.12",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.548",
+    "typescript": "^5.6.3"
+  }
+}

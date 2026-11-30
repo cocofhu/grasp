@@ -26,8 +26,8 @@ export function mountGatewayMap(root, motion) {
     ];
   }
 
-  root.addEventListener("change", () => {
-    document.querySelector('[name="deploy-example"][value="gateway"]').checked = true;
+  root.addEventListener("change", event => {
+    if (!event.detail?.auto) document.querySelector('[name="deploy-example"][value="gateway"]').checked = true;
     sync(true);
   });
   select.addEventListener("change", () => inputs.find(input => input.value === select.value)?.click());

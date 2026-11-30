@@ -51,9 +51,26 @@ Grasp 通过 `CONFIG_PATH` 指定 YAML，默认路径为 `config.yaml`。Gateway
 
 ## 凭据、入口和备份 {#secrets}
 
-生产部署时设置明确的用户和 `GRASP_SECRETS_KEY`。密钥用于解密已保存的凭据，与部署配置和数据库成套备份。配置平台代理与沙箱回连地址时，确认浏览器与沙箱分别可以访问对应端点。
+生产部署时设置明确的账号和 `GRASP_SECRETS_KEY`，并确认浏览器与沙箱分别能访问 `public_advertise` 和 `mcp_advertise`。专题说明：
 
-如需 GitHub 设备登录，设置 `GRASP_GITHUB_OAUTH_CLIENT_ID` 并重启。模型凭据与仓库 Token 通过应用的凭据管理添加。启用本地 IDE 连接时，参阅[SSH 网关](/help/local-ide/)的配置和链路。
+- [存储与备份](/help/storage/)：SQLite、MySQL、PostgreSQL，凭据加密主密钥，附件目录，工作区归档与 S3，备份恢复。
+- [账号与安全](/help/security/)：部署模式、登录账号与管理员、访问地址、页面嵌入、预览与分享链接。
+- [本地 IDE](/help/local-ide/)：SSH 网关的配置和链路。
+
+## 其他平台选项 {#other-options}
+
+| 配置 | 默认 | 作用 |
+| --- | --- | --- |
+| `engine.node_auto_retry_max` / `GRASP_NODE_AUTO_RETRY` | `3` | 节点遇到可重试故障时的自动重试次数 |
+| `sandbox.sandbox_max_attempts` / `sandbox.sandbox_retry_backoff_seconds`（`GRASP_SANDBOX_MAX_ATTEMPTS` / `GRASP_SANDBOX_RETRY_BACKOFF_SEC`） | `3` / `2` 秒 | 沙箱可重试故障的尝试次数和退避基数 |
+| `sandbox.env` / `GRASP_SANDBOX_ENV` | 空 | 注入所有沙箱的通用环境变量，环境变量写法为 `K=V,K2=V2`；密钥放在凭据里，不放这里 |
+| `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` | `https://models.dev/api.json` | OpenCode 模型目录，出网受限时指向镜像 |
+| `github.oauth_client_id` / `GRASP_GITHUB_OAUTH_CLIENT_ID` | 空 | 勾选了 Device Flow 的 GitHub OAuth App 的 Client ID，启用「用 GitHub 登录」，见[仓库](/help/repositories/#github-login) |
+| `codex_login.refresh_lead` / `check_interval` | `96h` / `10m` | Codex ChatGPT 登录在令牌到期前多久续期、多久检查一次。平台是唯一持有刷新令牌的一方，沙箱只拿到去掉刷新令牌的副本 |
+| `codex_login.auth_base_url` | `https://auth.openai.com` | Codex 登录续期和设备码登录使用的认证服务，请求遵循 `HTTPS_PROXY` |
+| `browser.max_tabs` 等 | `16` | 沙箱桌面预览的并发标签页上限与空闲回收，见 [Grasp 完整示例](https://github.com/cocofhu/grasp/blob/main/server/config.example.yaml) |
+
+全部字段见[配置索引](/help/configuration-reference/)。
 
 ## 检查是否生效 {#verify}
 

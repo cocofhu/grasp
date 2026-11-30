@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 840" width="1280" height="840" font-family="Inter, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" role="img" aria-label="Grasp 系统架构">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7a5cf2"/></marker>
+<defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5b8ff3"/></marker></defs>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f6f4ff"/><stop offset="1" stop-color="#eef2ff"/></linearGradient></defs>
+<rect width="1280" height="840" fill="#fbfcff"/>
+<rect x="160" y="30" width="300" height="80" rx="12" fill="#fff" stroke="#d9d3f1"/>
+<text x="310" y="64" font-size="20" font-weight="600" fill="#26334c" text-anchor="middle">浏览器</text>
+<text x="310" y="88" font-size="15" font-weight="400" fill="#56627a" text-anchor="middle">Web 界面 · 审批页</text>
+<rect x="490" y="30" width="300" height="80" rx="12" fill="#fff" stroke="#d9d3f1"/>
+<text x="640" y="64" font-size="20" font-weight="600" fill="#26334c" text-anchor="middle">本地 IDE</text>
+<text x="640" y="88" font-size="15" font-weight="400" fill="#56627a" text-anchor="middle">VS Code / Cursor Remote-SSH</text>
+<rect x="820" y="30" width="300" height="80" rx="12" fill="#fff" stroke="#d9d3f1"/>
+<text x="970" y="64" font-size="20" font-weight="600" fill="#26334c" text-anchor="middle">外部系统</text>
+<text x="970" y="88" font-size="15" font-weight="400" fill="#56627a" text-anchor="middle">/v1 API · 工作流 API Key</text>
+<path d="M310 112L310 166" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<text x="322" y="144" font-size="14" font-weight="500" fill="#6b55d6" text-anchor="start">HTTPS · WebSocket</text>
+<path d="M640 112L640 166" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<text x="652" y="144" font-size="14" font-weight="500" fill="#6b55d6" text-anchor="start">SSH :2222</text>
+<path d="M970 112L970 166" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<text x="982" y="144" font-size="14" font-weight="500" fill="#6b55d6" text-anchor="start">/v1 · API Key</text>
+<rect x="100" y="170" width="1080" height="250" rx="18" fill="url(#g)" stroke="#c9bdf7"/>
+<text x="132" y="206" font-size="22" font-weight="650" fill="#26334c" text-anchor="start">Grasp 控制面</text>
+<text x="132" y="228" font-size="15" font-weight="400" fill="#56627a" text-anchor="start">server（Go）+ web（Vue 3）· 默认端口 8080</text>
+<rect x="132" y="246" width="156" height="66" rx="10" fill="#fff" stroke="#ddd6f6"/><text x="210.0" y="275.0" font-size="16" font-weight="600" fill="#26334c" text-anchor="middle">工作流引擎</text><text x="210.0" y="294.0" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">FSM · 门禁 · 回滚</text>
+<rect x="304" y="246" width="156" height="66" rx="10" fill="#fff" stroke="#ddd6f6"/><text x="382.0" y="275.0" font-size="16" font-weight="600" fill="#26334c" text-anchor="middle">会话控制</text><text x="382.0" y="294.0" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">Solo · 回合队列</text>
+<rect x="476" y="246" width="156" height="66" rx="10" fill="#fff" stroke="#ddd6f6"/><text x="554.0" y="275.0" font-size="16" font-weight="600" fill="#26334c" text-anchor="middle">Agent 执行</text><text x="554.0" y="294.0" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">按模型组路由 CLI</text>
+<rect x="648" y="246" width="156" height="66" rx="10" fill="#fff" stroke="#ddd6f6"/><text x="726.0" y="275.0" font-size="16" font-weight="600" fill="#26334c" text-anchor="middle">Artifact MCP</text><text x="726.0" y="294.0" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">按运行隔离的令牌</text>
+<rect x="820" y="246" width="156" height="66" rx="10" fill="#fff" stroke="#ddd6f6"/><text x="898.0" y="275.0" font-size="16" font-weight="600" fill="#26334c" text-anchor="middle">浏览器代理</text><text x="898.0" y="294.0" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">IDE · 预览 · 桌面</text>
+<rect x="992" y="246" width="156" height="66" rx="10" fill="#fff" stroke="#ddd6f6"/><text x="1070.0" y="275.0" font-size="16" font-weight="600" fill="#26334c" text-anchor="middle">SSH 网关</text><text x="1070.0" y="294.0" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">本地 IDE 接入</text>
+<rect x="132" y="330" width="328" height="64" rx="10" fill="#eef3ff" stroke="#c9d6f3"/><text x="296.0" y="358.0" font-size="16" font-weight="600" fill="#26334c" text-anchor="middle">数据库</text><text x="296.0" y="377.0" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">SQLite / MySQL / PostgreSQL</text>
+<rect x="478" y="330" width="328" height="64" rx="10" fill="#eef3ff" stroke="#c9d6f3"/><text x="642.0" y="358.0" font-size="16" font-weight="600" fill="#26334c" text-anchor="middle">附件与产物文件</text><text x="642.0" y="377.0" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">storage.blobs_root</text>
+<rect x="824" y="330" width="328" height="64" rx="10" fill="#eef3ff" stroke="#c9d6f3"/><text x="988.0" y="358.0" font-size="16" font-weight="600" fill="#26334c" text-anchor="middle">工作区归档</text><text x="988.0" y="377.0" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">本地目录或 S3</text>
+<path d="M310 422L310 486" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M640 422L640 486" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M970 422L970 486" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<text x="652" y="460" font-size="14" font-weight="500" fill="#6b55d6" text-anchor="start">生命周期 API · /api/v1 · Bearer key</text>
+<rect x="160" y="490" width="300" height="80" rx="12" fill="#fff" stroke="#cfc7f4"/>
+<text x="310" y="525" font-size="18" font-weight="600" fill="#26334c" text-anchor="middle">Docker 驱动</text>
+<text x="310" y="548" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">sandbox-gateway 部署</text>
+<rect x="490" y="490" width="300" height="80" rx="12" fill="#fff" stroke="#cfc7f4"/>
+<text x="640" y="525" font-size="18" font-weight="600" fill="#26334c" text-anchor="middle">Kubernetes 驱动</text>
+<text x="640" y="548" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">sandbox-gateway 部署</text>
+<rect x="820" y="490" width="300" height="80" rx="12" fill="#fff" stroke="#cfc7f4"/>
+<text x="970" y="525" font-size="18" font-weight="600" fill="#26334c" text-anchor="middle">E2B 驱动</text>
+<text x="970" y="548" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">sandbox-gateway 部署</text>
+<path d="M310 572L310 626" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M640 572L640 626" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M970 572L970 626" stroke="#7a5cf2" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<text x="652" y="604" font-size="14" font-weight="500" fill="#6b55d6" text-anchor="start">创建 · 停止 · 启动 · 端口发现</text>
+<rect x="100" y="630" width="1080" height="180" rx="18" fill="#eef6f4" stroke="#b9d8d2"/>
+<text x="132" y="666" font-size="22" font-weight="650" fill="#26334c" text-anchor="start">沙箱</text>
+<text x="132" y="688" font-size="15" font-weight="400" fill="#56627a" text-anchor="start">universal-sandbox 镜像提供环境 · Grasp 运行时包提供逻辑</text>
+<rect x="133" y="712" width="190" height="70" rx="10" fill="#fff" stroke="#c6e0da"/><text x="228.0" y="743.0" font-size="16" font-weight="600" fill="#26334c" text-anchor="middle">backend :8765</text><text x="228.0" y="762.0" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">ACP 桥接 → Agent CLI</text>
+<rect x="339" y="712" width="190" height="70" rx="10" fill="#fff" stroke="#c6e0da"/><text x="434.0" y="743.0" font-size="16" font-weight="600" fill="#26334c" text-anchor="middle">sshd :22</text><text x="434.0" y="762.0" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">命令 · 文件 · git</text>
+<rect x="545" y="712" width="190" height="70" rx="10" fill="#fff" stroke="#c6e0da"/><text x="640.0" y="743.0" font-size="16" font-weight="600" fill="#26334c" text-anchor="middle">code-server :8744</text><text x="640.0" y="762.0" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">浏览器 IDE</text>
+<rect x="751" y="712" width="190" height="70" rx="10" fill="#fff" stroke="#c6e0da"/><text x="846.0" y="743.0" font-size="16" font-weight="600" fill="#26334c" text-anchor="middle">Chromium CDP :9222</text><text x="846.0" y="762.0" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">预览与浏览器 MCP</text>
+<rect x="957" y="712" width="190" height="70" rx="10" fill="#fff" stroke="#c6e0da"/><text x="1052.0" y="743.0" font-size="16" font-weight="600" fill="#26334c" text-anchor="middle">noVNC :6080</text><text x="1052.0" y="762.0" font-size="14" font-weight="400" fill="#687591" text-anchor="middle">远程桌面画面</text>
+<path d="M98 290H58V745H98" stroke="#7a5cf2" stroke-width="1.8" fill="none" stroke-dasharray="5 5" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="46" y="518" font-size="14" font-weight="500" fill="#6b55d6" text-anchor="middle" transform="rotate(-90 46 518)">SSH · 会话 · IDE · 浏览器（直连或 v2 通道）</text>
+<path d="M1182 745H1222V290H1182" stroke="#5b8ff3" stroke-width="1.8" fill="none" marker-end="url(#b)"/>
+<text x="1238" y="518" font-size="14" font-weight="500" fill="#4b74d1" text-anchor="middle" transform="rotate(90 1238 518)">MCP · 运行时包 · 回调（mcp_advertise）</text>
+</svg>

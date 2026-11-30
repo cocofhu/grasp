@@ -17,7 +17,7 @@ A workflow is a graph of steps and transitions. You can start a published versio
 
 ## Solo and sandboxes {#sandboxes}
 
-Solo is a task session where you can continue a conversation. Both Solo and workflows execute in sandboxes managed by the gateway. A sandbox provides a workspace, terminal, and optional IDE and app preview. The gateway selects an image or template. Grasp requests environments for sessions and runs as needed. See [Solo sessions](/en/guide/solo/) and [Sandbox lifecycle](/en/help/sandbox-lifecycle/).
+Solo is a task session where you can continue a conversation. Both Solo and workflows execute in sandboxes managed by the gateway. A sandbox provides a workspace, terminal, and optional IDE and [app preview](/en/help/preview/). The gateway selects an image or template. Grasp requests environments for sessions and runs as needed. See [Solo sessions](/en/guide/solo/) and [Sandbox lifecycle](/en/help/sandbox-lifecycle/).
 
 ### Paste into a remote desktop {#desktop-clipboard}
 
@@ -27,11 +27,15 @@ You can also enter text in the toolbar’s Clipboard dialog and select **Paste i
 
 ## Review workspace changes {#workspace-changes}
 
+![Animation: open Changes in Solo to see branches and line counts per repository, open a file for a highlighted diff, view only this turn, and switch to an archived workspace.](/assets/help/video/changes-en.mp4)
+
 Open **Changes** in the toolbar of a Solo session or workflow run to see the branch and line counts for each repository. Select a repository to open its file diffs. The cumulative view compares against the initial checkout and includes changes after the agent commits them. The last archived view remains available after the workflow releases its sandbox. When multiple workspaces are available, use **Workspace** next to the file counts to switch which files and line totals are shown.
 
 Open **Turn changes** above the composer to see what changed between the start and end of the last turn. Diffs show syntax highlighting and line markers for recognized code files. The viewer offers read-only source and rendered Markdown. For deleted files, it shows the version before deletion.
 
 ## @ references in Solo {#references}
+
+![Animation: type @ in the Solo composer, reference a GitHub issue with #128, add a session and an artifact, then the agent reads them with read_reference and gh, frozen at the turn's snapshot.](/assets/help/video/references-en.mp4)
 
 Type `@` to search in the Solo composer, including when starting a session from the home page. You can also choose a reference type from the **+** menu.
 

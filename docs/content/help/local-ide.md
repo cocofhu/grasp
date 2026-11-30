@@ -9,9 +9,7 @@ keywords: [SSH, Remote-SSH, IDE, 2222, 公钥]
 
 开启内置 SSH 网关后，可以用本地的 VS Code、Cursor（Remote-SSH）或任意终端直接打开沙箱，E2B、Docker、Kubernetes 用同一种方式。本地只需要 IDE 和系统自带的 OpenSSH，不用安装其他程序。
 
-```
-VS Code / Cursor ──SSH──> Grasp SSH 网关（默认 2222 端口）──> 沙箱 sshd
-```
+![动画：本地 IDE 用 sbx-<沙箱 ID> 连接 SSH 网关，网关校验登记的公钥后以 root 连入沙箱 sshd。](/assets/help/video/ssh-zh.mp4)
 
 SSH 用户名决定连哪个沙箱：`sbx-<沙箱 ID>`。网关用你在 Grasp 登记的公钥认证，再以 root 身份连进沙箱。公钥只保存在 Grasp，不会写入沙箱；删除公钥后，使用它的连接会立即断开。
 

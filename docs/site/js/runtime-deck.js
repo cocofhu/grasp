@@ -68,4 +68,49 @@ export function mountRuntimeDeck(deck, network, motion) {
   });
   render();
   deck.setAttribute("data-stacked", "");
+  autoplay(deck, network, routes, motion);
+}
+
+// Cycle through the runtimes while the cover is on screen. Any direct
+// choice by the visitor ends the tour for the rest of the visit.
+function autoplay(deck, network, routes, motion) {
+  const interval = 5000;
+  const visible = new Set();
+  let timer = 0;
+  let stopped = motion.matches || !("IntersectionObserver" in window);
+
+  function pause() {
+    clearInterval(timer);
+    timer = 0;
+    deck.removeAttribute("data-autoplay");
+  }
+  function resume() {
+    if (stopped || timer || !visible.size || document.hidden) return;
+    deck.style.setProperty("--deck-interval", `${interval}ms`);
+    deck.setAttribute("data-autoplay", "");
+    timer = setInterval(advance, interval);
+  }
+  function advance() {
+    const next = routes[(routes.findIndex(input => input.checked) + 1) % routes.length];
+    next.checked = true;
+    next.dispatchEvent(new CustomEvent("change", { bubbles: true, detail: { auto: true } }));
+    deck.removeAttribute("data-autoplay");
+    void deck.offsetWidth;
+    deck.setAttribute("data-autoplay", "");
+  }
+  function stop() {
+    stopped = true;
+    pause();
+  }
+  if (stopped) return;
+  for (const root of [deck, network]) {
+    root.addEventListener("pointerdown", stop);
+    root.addEventListener("change", event => { if (!event.detail?.auto) stop(); });
+  }
+  motion.addEventListener("change", stop);
+  document.addEventListener("visibilitychange", () => document.hidden ? pause() : resume());
+  new IntersectionObserver(entries => {
+    for (const entry of entries) entry.isIntersecting ? visible.add(entry.target) : visible.delete(entry.target);
+    visible.size ? resume() : pause();
+  }, { threshold: .45 }).observe(deck);
 }
