@@ -8,6 +8,8 @@ All notable public-release changes are documented here.
 
 - 修复两个 Grasp 进程同时首次打开 SQLite 数据库时偶发的锁冲突。
 
+- 工作流沙箱沿用 Grasp 安装 ID，纳入状态同步与孤儿清理。已有本版本数据库启动时会补齐 schema。登录按来源 IP 和用户名限流，会话令牌仅存哈希，WebSocket 遇到数据库短暂不可用时继续复核。
+
 - 配置了浏览器 MCP 的 Solo 会话和支持预览的工作流，Agent 可通过沙箱浏览器选文件、提交并核实页面结果。测试 Agent 根据实际页面操作和断言验收上传，支持 Playwright。云桌面 MCP 新增鼠标移动和可取消的短时等待，截图可选取指定区域。
 
 - Solo 和工作流运行详情顶栏的「更改」入口改用分支图标，悬停时显示名称。

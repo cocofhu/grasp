@@ -214,7 +214,7 @@ func TestSessionBrowserOriginCompatibility(t *testing.T) {
 				target = "http://grasp.test:8080/api/protected"
 			}
 			req := httptest.NewRequest(http.MethodGet, target, nil)
-			req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: session.ID})
+			req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: session.Token})
 			req.Header.Set("Origin", tc.origin)
 			req.Header.Set("Sec-Fetch-Site", tc.site)
 			w := httptest.NewRecorder()
@@ -246,14 +246,14 @@ func TestSessionIgnoresPlantedCookies(t *testing.T) {
 		return w
 	}
 
-	if w := request("/api/protected", "planted-invalid", victim.ID); w.Code != http.StatusOK {
+	if w := request("/api/protected", "planted-invalid", victim.Token); w.Code != http.StatusOK {
 		t.Fatalf("an invalid planted cookie hid the real session: %d", w.Code)
 	}
-	if w := request("/api/protected", victim.ID, victim.ID); w.Code != http.StatusOK {
+	if w := request("/api/protected", victim.Token, victim.Token); w.Code != http.StatusOK {
 		t.Fatalf("a repeated cookie value was treated as two sessions: %d", w.Code)
 	}
 
-	w := request("/api/protected", other.ID, victim.ID)
+	w := request("/api/protected", other.Token, victim.Token)
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("two valid sessions must not authenticate: %d", w.Code)
 	}
@@ -269,10 +269,10 @@ func TestSessionIgnoresPlantedCookies(t *testing.T) {
 		}
 	}
 
-	if w := request("/sandbox/1/", other.ID, victim.ID); w.Code != http.StatusFound {
+	if w := request("/sandbox/1/", other.Token, victim.Token); w.Code != http.StatusFound {
 		t.Fatalf("sandbox proxy accepted two sessions: %d", w.Code)
 	}
-	if w := request("/ws", other.ID, victim.ID); w.Code != http.StatusUnauthorized {
+	if w := request("/ws", other.Token, victim.Token); w.Code != http.StatusUnauthorized {
 		t.Fatalf("websocket accepted two sessions: %d", w.Code)
 	}
 }
@@ -288,10 +288,10 @@ func TestLogoutDeletesEverySessionCookie(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/logout", nil)
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: first.ID})
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: second.ID})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: first.Token})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: second.Token})
 	r.ServeHTTP(httptest.NewRecorder(), req)
-	for _, id := range []string{first.ID, second.ID} {
+	for _, id := range []string{first.Token, second.Token} {
 		if _, err := svc.ValidateSession(id); err == nil {
 			t.Fatal("logout left a session alive")
 		}
@@ -349,7 +349,7 @@ func TestLogoutAndMeHandler(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/me", nil)
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.Token})
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("me without middleware: %d", w.Code)
@@ -358,7 +358,7 @@ func TestLogoutAndMeHandler(t *testing.T) {
 	// MeHandler with session in context (simulating middleware).
 	gin.SetMode(gin.TestMode)
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	c.Set("auth_session", sess)
+	c.Set("auth_session", sess.Session)
 	svc.MeHandler(c)
 	if c.Writer.Status() != http.StatusOK {
 		t.Fatalf("me with session: %d", c.Writer.Status())
@@ -366,7 +366,7 @@ func TestLogoutAndMeHandler(t *testing.T) {
 
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/logout", nil)
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.Token})
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("logout: %d", w.Code)
@@ -389,7 +389,7 @@ func TestAPIMiddleware(t *testing.T) {
 
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/protected", nil)
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.Token})
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("auth: %d %s", w.Code, w.Body.String())
@@ -411,7 +411,7 @@ func TestSandboxRedirectMiddleware(t *testing.T) {
 	sess, _ := svc.CreateSession("admin")
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/sandbox/1/", nil)
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.Token})
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("authed sandbox: %d", w.Code)
@@ -430,7 +430,7 @@ func TestRequireSession(t *testing.T) {
 	sess, _ := svc.CreateSession("admin")
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/ws", nil)
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.Token})
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("ws authed: %d", w.Code)
@@ -495,12 +495,14 @@ func TestValidateSessionExpired(t *testing.T) {
 	}
 	authtest.SeedAccount(t, db, "admin", "secret", false)
 	svc := auth.NewService(db, nil)
-	if err := db.Create(&models.Session{
-		ID: "expired", Username: "admin", AccountVersion: 1, ExpiresAt: time.Now().Add(-time.Hour),
-	}).Error; err != nil {
+	session, err := svc.CreateSession("admin")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ValidateSession("expired"); err == nil {
+	if err := db.Model(session.Session).UpdateColumn("expires_at", time.Now().Add(-time.Hour)).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ValidateSession(session.Token); err == nil {
 		t.Fatal("expected expired session error")
 	}
 }
@@ -546,24 +548,24 @@ func TestDisabledUserSessionRejected(t *testing.T) {
 		return w.Code
 	}
 
-	if code := do("/api/protected", keptSess.ID); code != http.StatusOK {
+	if code := do("/api/protected", keptSess.Token); code != http.StatusOK {
 		t.Fatalf("kept user api: %d", code)
 	}
-	if code := do("/api/protected", removedSess.ID); code != http.StatusUnauthorized {
+	if code := do("/api/protected", removedSess.Token); code != http.StatusUnauthorized {
 		t.Fatalf("removed user api: %d", code)
 	}
-	if code := do("/sandbox/x", removedSess.ID); code != http.StatusFound {
+	if code := do("/sandbox/x", removedSess.Token); code != http.StatusFound {
 		t.Fatalf("removed user sandbox: %d", code)
 	}
-	if code := do("/ws", removedSess.ID); code != http.StatusUnauthorized {
+	if code := do("/ws", removedSess.Token); code != http.StatusUnauthorized {
 		t.Fatalf("removed user ws: %d", code)
 	}
 
 	restarted := auth.NewService(db, nil)
-	if _, err := restarted.ValidateSession(removedSess.ID); err == nil {
+	if _, err := restarted.ValidateSession(removedSess.Token); err == nil {
 		t.Fatal("removed user session valid after restart")
 	}
-	if _, err := restarted.ValidateSession(keptSess.ID); err != nil {
+	if _, err := restarted.ValidateSession(keptSess.Token); err != nil {
 		t.Fatalf("kept user session after restart: %v", err)
 	}
 }

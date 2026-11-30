@@ -16,7 +16,7 @@ func TestBundleIDFromURLAndBuildInject(t *testing.T) {
 		t.Fatalf("no slash: %q", got)
 	}
 
-	m := NewManager(nil, ManagerOptions{})
+	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
 	if m.buildInjectConfig("", "/cfg") != nil {
 		t.Fatal("empty hostDir")
 	}
@@ -42,7 +42,7 @@ func TestManagerAttachDestroyStatusBranches(t *testing.T) {
 		rec["endpoints"] = map[string]string{"session": "10.0.0.9:1"}
 	}
 	fg.mu.Unlock()
-	m := NewManager(gw, ManagerOptions{WorkspaceDir: "/ws"})
+	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/ws"})
 	ctx := context.Background()
 
 	sb, err := m.Attach(ctx, "att-1")
@@ -77,7 +77,7 @@ func TestManagerAttachDestroyStatusBranches(t *testing.T) {
 	_ = m.DestroyByName(ctx, "")
 	_ = m.DestroyByName(ctx, "   ")
 
-	mNil := NewManager(nil, ManagerOptions{})
+	mNil := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
 	if _, err := mNil.Attach(ctx, "x"); err == nil {
 		t.Fatal("nil gw Attach")
 	}
@@ -90,7 +90,7 @@ func TestManagerAttachDestroyStatusBranches(t *testing.T) {
 }
 
 func TestConfigHomePresentWithoutHelpers(t *testing.T) {
-	m := NewManager(nil, ManagerOptions{})
+	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
 	if !m.configHomePresent(context.Background(), nil, "/cfg") {
 		t.Fatal("without installHelpers should short-circuit true")
 	}
@@ -101,7 +101,7 @@ func TestConfigHomePresentWithoutHelpers(t *testing.T) {
 }
 
 func TestSandboxFromGWAndCreds(t *testing.T) {
-	m := NewManager(nil, ManagerOptions{WorkspaceDir: "/ws", SSHUser: "u"})
+	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/ws", SSHUser: "u"})
 	gw := &GWSandbox{
 		ID: "id1", Status: "running",
 		Endpoints: map[string]string{"session": "1.2.3.4:9", "ssh": "1.2.3.4:22"},

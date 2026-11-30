@@ -27,7 +27,7 @@ func TestSandboxVNCRequiresSessionWhenAuthEnabled(t *testing.T) {
 	authtest.SeedAccount(t, db, "admin", "fixture-password", false)
 	authSvc := auth.NewService(db, nil)
 	fg := sandboxtest.New(t)
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{WorkspaceDir: "/root/workspace"})
+	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := services.NewAgentService(t.TempDir())
 	hostMCP := mcp.NewHost(services.NewArtifactService(db))
 	sbx := services.NewSandboxService(db, mgr, skills, hostMCP, services.SandboxOptions{Max: 2, IdleTTL: time.Minute})

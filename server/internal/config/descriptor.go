@@ -17,6 +17,7 @@ type OptionDescriptor struct {
 func OptionDescriptors() []OptionDescriptor {
 	return []OptionDescriptor{
 		{Env: "GRASP_PORT", YAML: "server.port", Type: "integer", Default: "8080", ZH: "HTTP 监听端口", EN: "HTTP listen port"},
+		{Env: "GRASP_TRUSTED_PROXIES", YAML: "server.trusted_proxies", Type: "IP/CIDR list", Default: "127.0.0.1, ::1", ZH: "允许转发客户端 IP 的代理地址，环境变量用逗号分隔。YAML 空列表关闭转发头信任", EN: "Proxy IPs or CIDRs trusted to forward client IPs. Separate environment values with commas. An empty YAML list disables forwarded client IP headers"},
 		{Env: "GRASP_DEPLOYMENT_MODE", YAML: "server.deployment_mode", Type: "string", Default: "development", ZH: "部署信任边界；local-demo 仅限 loopback", EN: "Deployment trust boundary; local-demo is loopback-only"},
 		{Env: "GRASP_MCP_ADVERTISE", YAML: "server.mcp_advertise", Type: "URL", Default: "derived", ZH: "沙箱回连 grasp-tool MCP 的 API 基址", EN: "API base URL used by sandboxes for grasp-tool MCP"},
 		{Env: "GRASP_PUBLIC_ADVERTISE", YAML: "server.public_advertise", Type: "URL", Default: "derived", ZH: "浏览器预览代理的公开基址（不用于门禁分享铸造）", EN: "Public base URL for the browser preview proxy (not used to mint gate share URLs)"},

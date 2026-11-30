@@ -57,7 +57,7 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 	fg.FailCreate = ds.failRun
 	fg.FailList = ds.failPs
 	ds.fg = fg
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{WorkspaceDir: "/root/workspace"})
+	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skillsRoot := t.TempDir()
 	skills := NewAgentService(skillsRoot)
 	// Create an agent so Open can resolve a profile.
@@ -127,7 +127,7 @@ func sandboxTestModelResolver(backend string, binding *modelrouting.Binding) (mo
 func TestSandboxServiceDefaults(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{})
+	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID})
 	skills := NewAgentService(t.TempDir())
 	host := mcp.NewHost(NewArtifactService(db))
 	// Zero options -> defaults filled in.

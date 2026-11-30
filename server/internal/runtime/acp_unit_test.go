@@ -130,7 +130,7 @@ func TestBuildAgentPromptOmitsFeedbackLedger(t *testing.T) {
 
 func TestProviderWiringAndAbort(t *testing.T) {
 	host := mcp.NewHost(newMemStore())
-	p := NewProvider(host, Options{})
+	p := NewProvider(host, Options{InstallationID: testInstallationID})
 	if p.Name() != "registry" {
 		t.Errorf("Name = %q", p.Name())
 	}

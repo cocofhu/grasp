@@ -68,7 +68,7 @@ func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxS
 	}
 	fg := sandboxtest.New(t)
 	fg.ACPPort = acpPort
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{WorkspaceDir: "/root/workspace", InjectStore: sandbox.NewBundleStore(), InjectAdvertise: "http://mcp.local"})
+	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: sandbox.NewBundleStore(), InjectAdvertise: "http://mcp.local"})
 	root := t.TempDir()
 	skills := NewAgentService(root)
 	if err := skills.Save(Agent{

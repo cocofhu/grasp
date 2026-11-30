@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/auth/apikey"
+	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/handlers"
 
 	"github.com/gin-gonic/gin"
@@ -26,14 +27,14 @@ func newPlatform(h *handlers.Handlers) *gin.Engine {
 	r.Use(gin.Recovery())
 	r.Use(errorLogger())
 	r.Use(cors())
-	// Trust common private-network proxies so ClientIP reads X-Forwarded-For
-	// correctly behind K8s Ingress.
-	_ = r.SetTrustedProxies([]string{
-		"10.0.0.0/8",
-		"172.16.0.0/12",
-		"192.168.0.0/16",
-		"127.0.0.1",
-	})
+	var server config.ServerConfig
+	if cfg := config.GetConfig(); cfg != nil {
+		server = cfg.Server
+	}
+	if err := r.SetTrustedProxies(server.TrustedProxyRanges()); err != nil {
+		_ = r.SetTrustedProxies(nil)
+		log.Error().Msg("invalid trusted proxy configuration, forwarded client IP headers disabled")
+	}
 
 	// Vite-built SPA assets and self-hosted fonts, baked into the image at
 	// ./web/dist (see server/Dockerfile). Served from the filesystem, not

@@ -30,6 +30,7 @@ func TestCompatLiveGatewayCreate(t *testing.T) {
 
 	gw := NewGatewayClient(base, os.Getenv("GRASP_SANDBOX_GATEWAY_API_KEY"))
 	m := NewManager(gw, ManagerOptions{
+		InstallationID: testInstallationID,
 		WorkspaceDir:   "/root/workspace",
 		InstallHelpers: true,
 		CreateTimeout:  20 * time.Minute,

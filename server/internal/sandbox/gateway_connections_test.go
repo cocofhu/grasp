@@ -130,7 +130,7 @@ func TestNamedGatewayBindingSurvivesDefaultSwitchAndRestart(t *testing.T) {
 		if logs, err := g2.Logs(ctx, id, 12); err != nil || logs != want {
 			t.Fatalf("logs: %s %v", logs, err)
 		}
-		mgr := NewManager(g2, ManagerOptions{})
+		mgr := NewManager(g2, ManagerOptions{InstallationID: testInstallationID})
 		if addr, err := mgr.HostForPort(ctx, id, 5173); err != nil || addr != want+":5173" {
 			t.Fatalf("host: %s %v", addr, err)
 		}

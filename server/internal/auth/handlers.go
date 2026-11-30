@@ -29,7 +29,7 @@ type MeResponse struct {
 // LoginHandler handles POST /api/auth/login.
 func (s *Service) LoginHandler(c *gin.Context) {
 	var body LoginRequest
-	if !s.allowAttempt(c) || !bindAuthJSON(c, &body) {
+	if !bindAuthJSON(c, &body) || !s.allowAttempt(c, body.Username) {
 		return
 	}
 	sess, err := s.Login(body.Username, body.Password)
@@ -58,7 +58,7 @@ func (s *Service) SetupHandler(c *gin.Context) {
 		LoginRequest
 		Code string `json:"setup_code"`
 	}
-	if !s.allowAttempt(c) || !bindAuthJSON(c, &body) {
+	if !bindAuthJSON(c, &body) || !s.allowAttempt(c, "") {
 		return
 	}
 	sess, err := s.setup(body.Code, body.Username, body.Password)
@@ -69,9 +69,9 @@ func (s *Service) SetupHandler(c *gin.Context) {
 	writeLogin(c, http.StatusCreated, sess, true, body.Redirect)
 }
 
-func writeLogin(c *gin.Context, status int, sess *models.Session, admin bool, redirect string) {
+func writeLogin(c *gin.Context, status int, sess *IssuedSession, admin bool, redirect string) {
 	c.Header("Cache-Control", "no-store")
-	SetSessionCookie(c, sess.ID, sess.ExpiresAt)
+	SetSessionCookie(c, sess.Token, sess.ExpiresAt)
 	c.JSON(status, gin.H{
 		"username": sess.Username, "expires_at": sess.ExpiresAt.UTC().Format(timeRFC3339),
 		"is_admin": admin, "redirect": ValidateRedirect(redirect),
@@ -97,25 +97,18 @@ func bindAuthJSON(c *gin.Context, dst any) bool {
 	return true
 }
 
-func (s *Service) allowAttempt(c *gin.Context) bool {
-	client := c.ClientIP()
-	s.attemptMu.Lock()
-	now := time.Now()
-	if now.Sub(s.attemptStart) >= time.Minute {
-		s.attemptStart = now
-		s.attempts = make(map[string]int)
+func (s *Service) allowAttempt(c *gin.Context, username string) bool {
+	username = normalizeUsername(username)
+	if !usernamePattern.MatchString(username) {
+		username = ""
 	}
-	count := s.attempts[client]
-	allowed := count < 10 && (count > 0 || len(s.attempts) < 4096)
-	if allowed {
-		s.attempts[client] = count + 1
+	if s.attempts.allow(c.ClientIP(), username, time.Now()) {
+		return true
 	}
-	s.attemptMu.Unlock()
-	if !allowed {
-		c.Header("Retry-After", "60")
-		c.JSON(http.StatusTooManyRequests, gin.H{"code": "rate_limited", "error": "too many attempts"})
-	}
-	return allowed
+	c.Header("Retry-After", "60")
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusTooManyRequests, gin.H{"code": "rate_limited", "error": "too many attempts"})
+	return false
 }
 
 func authError(c *gin.Context, err error) {

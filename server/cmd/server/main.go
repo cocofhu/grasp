@@ -244,6 +244,7 @@ func main() {
 	changes := workspacechanges.New(db, cfg.Storage.MaxFileBytes)
 	provider := runtime.NewProvider(host, runtime.Options{
 		WorkspaceChanges: changes,
+		InstallationID:   installation.Identity,
 		RecordUsage: func(req runtime.NodeReq, result *sandbox.ChatResult, err error) {
 			phase := req.UsagePhase
 			if phase == "" {

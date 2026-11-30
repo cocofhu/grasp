@@ -166,7 +166,7 @@ func TestSSHPasswordRecoversMismatchedKey(t *testing.T) {
 func TestAttachWithTokenSetsDataPlanePassword(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	fg.seed("gw-a", "running")
-	m := NewManager(gw, ManagerOptions{WorkspaceDir: "/ws", SSHUser: "root"})
+	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/ws", SSHUser: "root"})
 	const token = "persisted-sandbox-token"
 	sb, err := m.attach(context.Background(), "gw-a", token, true)
 	if err != nil {
@@ -183,7 +183,7 @@ func TestAttachWithTokenSetsDataPlanePassword(t *testing.T) {
 		t.Fatal("attach without a token used a password")
 	}
 
-	looked := NewManager(gw, ManagerOptions{DataPlanePassword: func(id string) string {
+	looked := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, DataPlanePassword: func(id string) string {
 		if id == "gw-a" {
 			return token
 		}
@@ -266,7 +266,7 @@ func TestManagerExecUsesLookedUpToken(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	fg.seed("gw-exec", "running")
 	const token = "exec-sandbox-token"
-	m := NewManager(gw, ManagerOptions{DataPlanePassword: func(id string) string {
+	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, DataPlanePassword: func(id string) string {
 		if id == "gw-exec" {
 			return token
 		}

@@ -35,9 +35,9 @@ func InstallationID(db *gorm.DB) (string, error) {
 
 func initializeSchema(db *gorm.DB, stateDirs []string) error {
 	baseline := &schemaBaseline{ID: 1}
+	var count int64
 	if db.Migrator().HasTable(baseline) {
-		var count int64
-		if err := db.Model(baseline).Where("id = 1").Count(&count).Error; err != nil || count == 1 {
+		if err := db.Model(baseline).Where("id = 1").Count(&count).Error; err != nil {
 			return err
 		}
 	} else {
@@ -66,6 +66,9 @@ func initializeSchema(db *gorm.DB, stateDirs []string) error {
 	}
 	if err := db.AutoMigrate(&models.Sandbox{}); err != nil {
 		return err
+	}
+	if count == 1 {
+		return nil
 	}
 	var identity [12]byte
 	rand.Read(identity[:])

@@ -32,7 +32,7 @@ func reqFor(profile string) NodeReq {
 // provider per known backend, each stamped with its own backend identity.
 func TestNewProviderRegistryBuildsAllBackends(t *testing.T) {
 	host := mcp.NewHost(newMemStore())
-	reg := NewProviderRegistry(host, Options{})
+	reg := NewProviderRegistry(host, Options{InstallationID: testInstallationID})
 	if reg.Name() != "registry" {
 		t.Fatalf("Name = %q, want registry", reg.Name())
 	}
@@ -67,7 +67,7 @@ func TestProviderRegistryRouting(t *testing.T) {
 	writeProfileInto(t, root, "broken", `{not-json`)
 
 	host := mcp.NewHost(newMemStore())
-	reg := NewProviderRegistry(host, Options{ProfilesRoot: root})
+	reg := NewProviderRegistry(host, Options{InstallationID: testInstallationID, ProfilesRoot: root})
 
 	cases := []struct {
 		profile string
@@ -106,7 +106,7 @@ func TestProviderRegistryRouting(t *testing.T) {
 // read agent.json, so routing fails instead of guessing a backend.
 func TestProviderRegistryNoProfilesRoot(t *testing.T) {
 	host := mcp.NewHost(newMemStore())
-	reg := NewProviderRegistry(host, Options{}) // no ProfilesRoot
+	reg := NewProviderRegistry(host, Options{InstallationID: testInstallationID}) // no ProfilesRoot
 	if _, err := reg.backendFor(reqFor("anything")); err == nil {
 		t.Fatal("no ProfilesRoot must fail routing")
 	}
@@ -116,7 +116,7 @@ func TestProviderRegistryNoProfilesRoot(t *testing.T) {
 // error rather than a silent reroute.
 func TestProviderRegistryProviderForMissingBackend(t *testing.T) {
 	host := mcp.NewHost(newMemStore())
-	reg := NewProviderRegistry(host, Options{})
+	reg := NewProviderRegistry(host, Options{InstallationID: testInstallationID})
 	delete(reg.providers, BackendTrae)
 	root := t.TempDir()
 	writeProfileInto(t, root, "tr", `{"inheritModel":false,"acpBackend":"trae"}`)
@@ -130,7 +130,7 @@ func TestProviderRegistryProviderForMissingBackend(t *testing.T) {
 // fan out to every wrapped provider.
 func TestProviderRegistrySinkPropagation(t *testing.T) {
 	host := mcp.NewHost(newMemStore())
-	reg := NewProviderRegistry(host, Options{})
+	reg := NewProviderRegistry(host, Options{InstallationID: testInstallationID})
 	reg.SetEventSink(func(string, string, []models.AcpEvent, bool) {})
 	regStore := &countingRegistry{}
 	reg.SetSandboxRegistry(regStore)
@@ -149,7 +149,7 @@ func TestProviderRegistrySinkPropagation(t *testing.T) {
 // ok=false when no wrapped provider has a matching live node.
 func TestProviderRegistryLiveEventsNoLive(t *testing.T) {
 	host := mcp.NewHost(newMemStore())
-	reg := NewProviderRegistry(host, Options{})
+	reg := NewProviderRegistry(host, Options{InstallationID: testInstallationID})
 	if _, ok, err := reg.LiveNodeEvents(context.Background(), "r", "n"); ok || err != nil {
 		t.Errorf("LiveNodeEvents should be ok=false err=nil with no live nodes, got ok=%v err=%v", ok, err)
 	}
@@ -163,7 +163,7 @@ func TestProviderRegistryLiveEventsNoLive(t *testing.T) {
 // fan out HasLiveSession/RetireSession, and route ReviseInPlace by profile.
 func TestProviderRegistryReviewProviderForwarding(t *testing.T) {
 	host := mcp.NewHost(newMemStore())
-	reg := NewProviderRegistry(host, Options{})
+	reg := NewProviderRegistry(host, Options{InstallationID: testInstallationID})
 	var _ ReviewProvider = reg
 
 	if reg.HasLiveSession("r", "n") {

@@ -259,6 +259,9 @@ func (a AuthConfig) SessionTTLDuration() time.Duration {
 
 type ServerConfig struct {
 	Port int `yaml:"port"`
+	// TrustedProxies are the IP addresses or CIDRs allowed to set forwarded
+	// client IP headers. An explicit empty list disables header trust.
+	TrustedProxies []string `yaml:"trusted_proxies"`
 	// DeploymentMode controls deployment defaults, including secret key storage.
 	DeploymentMode string `yaml:"deployment_mode"`
 	// MCPAdvertise is the base URL the in-container Cursor agent uses to reach
@@ -271,6 +274,13 @@ type ServerConfig struct {
 	// FrameAncestors lists the origins (space or comma separated) that may
 	// embed workspace pages in an iframe. Empty forbids embedding.
 	FrameAncestors string `yaml:"frame_ancestors"`
+}
+
+func (s ServerConfig) TrustedProxyRanges() []string {
+	if s.TrustedProxies == nil {
+		return []string{"127.0.0.1", "::1"}
+	}
+	return s.TrustedProxies
 }
 
 // PreviewConfig configures global defaults for browser-facing app previews.
@@ -516,6 +526,13 @@ func parse(path string) (*Config, error) {
 
 	applyEnvOverrides(c)
 	setDefaults(c)
+	for _, address := range c.Server.TrustedProxyRanges() {
+		if net.ParseIP(address) == nil {
+			if _, _, err := net.ParseCIDR(address); err != nil {
+				return nil, fmt.Errorf("server.trusted_proxies must contain IP addresses or CIDRs")
+			}
+		}
+	}
 	if c.Sandbox.MemoryMB < 0 || (c.Sandbox.MemoryMB > 0 && c.Sandbox.MemoryMB < 1024) {
 		return nil, fmt.Errorf("sandbox.sandbox_memory_mb must be 0 (follow gateway) or at least 1024 MiB")
 	}
@@ -613,6 +630,9 @@ func rejectSandboxSecretEnv(c *Config) error {
 func applyEnvOverrides(c *Config) {
 	if v := envInt("GRASP_PORT"); v != 0 {
 		c.Server.Port = v
+	}
+	if v := env("GRASP_TRUSTED_PROXIES"); v != "" {
+		c.Server.TrustedProxies = strings.Fields(strings.ReplaceAll(v, ",", " "))
 	}
 	if v := env("GRASP_DEPLOYMENT_MODE"); v != "" {
 		c.Server.DeploymentMode = v

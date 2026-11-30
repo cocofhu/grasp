@@ -146,7 +146,7 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
 	fg.Seed("sb-prev")
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{WorkspaceDir: "/root/workspace"})
+	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := NewPreviewService(db, mgr)
 
 	ip, err := svc.ContainerIP(context.Background(), "sb-prev")

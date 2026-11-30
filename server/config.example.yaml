@@ -16,6 +16,9 @@
 
 server:
   port: 8080
+  # Specify the IP addresses or CIDRs of the proxies that set client IP headers.
+  # Use [] to disable forwarded client IP headers.
+  trusted_proxies: ["127.0.0.1", "::1"]
   # 共享或正式部署使用 production。
   deployment_mode: local-demo
   # 沙箱内 agent / MCP 客户端回连宿主 run 级 grasp-tool MCP 的 base URL。

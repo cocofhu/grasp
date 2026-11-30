@@ -75,7 +75,7 @@ func (s *Service) ChangePasswordHandler(c *gin.Context) {
 		Current string `json:"current_password"`
 		Next    string `json:"new_password"`
 	}
-	if !bindAuthJSON(c, &body) {
+	if !bindAuthJSON(c, &body) || !s.allowAttempt(c, session.Username) {
 		return
 	}
 	if err := s.changePassword(session, body.Current, body.Next); err != nil {

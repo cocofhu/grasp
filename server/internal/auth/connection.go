@@ -3,12 +3,14 @@ package auth
 import (
 	"bufio"
 	"context"
+	"errors"
 	"net"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+	"gorm.io/gorm"
 )
 
 func (s *Service) bindSession(c *gin.Context, sess *models.Session) {
@@ -20,16 +22,17 @@ func (s *Service) bindSession(c *gin.Context, sess *models.Session) {
 	if _, ok := c.Writer.(*sessionWriter); ok {
 		return
 	}
-	c.Writer = &sessionWriter{ResponseWriter: c.Writer, ctx: c.Request.Context(), service: s, token: sess.ID}
+	c.Writer = &sessionWriter{ResponseWriter: c.Writer, ctx: c.Request.Context(), service: s, sessionID: sess.ID, expiresAt: sess.ExpiresAt}
 }
 
 // Wrapping the hijack covers Gorilla handlers and WebSockets forwarded by
 // net/http's reverse proxy. Normal HTTP requests use the original writer.
 type sessionWriter struct {
 	gin.ResponseWriter
-	ctx     context.Context
-	service *Service
-	token   string
+	ctx       context.Context
+	service   *Service
+	sessionID string
+	expiresAt time.Time
 }
 
 func (w *sessionWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
@@ -50,10 +53,14 @@ func (w *sessionWriter) checkSession(ctx context.Context, conn net.Conn, interva
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+			if !time.Now().Before(w.expiresAt) {
+				_ = conn.Close()
+				return
+			}
 			check, cancel := context.WithTimeout(ctx, interval)
-			_, err := validateSession(w.service.db.WithContext(check), w.token)
+			_, err := findActiveSession(w.service.db.WithContext(check), w.sessionID)
 			cancel()
-			if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
 				_ = conn.Close()
 				return
 			}

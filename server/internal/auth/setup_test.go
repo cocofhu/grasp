@@ -3,8 +3,10 @@ package auth
 import (
 	"errors"
 	"net"
+	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -101,37 +103,37 @@ func TestAccountChangesPreserveLastAdminAndRevokeSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.createAccount(admin, "member", initial, false); err != nil {
+	if _, err := s.createAccount(admin.Session, "member", initial, false); err != nil {
 		t.Fatal(err)
 	}
 	member, err := s.Login("MEMBER", initial)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.createAccount(member, "denied", initial, true); !errors.Is(err, errForbidden) {
+	if _, err := s.createAccount(member.Session, "denied", initial, true); !errors.Is(err, errForbidden) {
 		t.Fatalf("member created an administrator: %v", err)
 	}
 	disabled := true
-	if _, err := s.updateAccount(admin, admin.Username, accountPatch{Disabled: &disabled}); !errors.Is(err, errLastAdmin) {
+	if _, err := s.updateAccount(admin.Session, admin.Username, accountPatch{Disabled: &disabled}); !errors.Is(err, errLastAdmin) {
 		t.Fatalf("last admin disabled: %v", err)
 	}
-	if err := s.resetPassword(admin, member.Username, replacement); err != nil {
+	if err := s.resetPassword(admin.Session, member.Username, replacement); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ValidateSession(member.ID); err == nil {
+	if _, err := s.ValidateSession(member.Token); err == nil {
 		t.Fatal("reset did not revoke existing session")
 	}
 	member, err = s.Login(member.Username, replacement)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.changePassword(member, replacement, initial); err != nil {
+	if err := s.changePassword(member.Session, replacement, initial); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ValidateSession(member.ID); err == nil {
+	if _, err := s.ValidateSession(member.Token); err == nil {
 		t.Fatal("password change did not revoke existing session")
 	}
-	if _, err := s.createAccount(admin, "backup", initial, true); err != nil {
+	if _, err := s.createAccount(admin.Session, "backup", initial, true); err != nil {
 		t.Fatal(err)
 	}
 	backup, err := s.Login("backup", initial)
@@ -140,7 +142,7 @@ func TestAccountChangesPreserveLastAdminAndRevokeSessions(t *testing.T) {
 	}
 	results := make(chan error, 2)
 	var workers sync.WaitGroup
-	for _, actor := range []*models.Session{admin, backup} {
+	for _, actor := range []*models.Session{admin.Session, backup.Session} {
 		workers.Go(func() {
 			_, err := s.updateAccount(actor, actor.Username, accountPatch{Disabled: &disabled})
 			results <- err
@@ -176,15 +178,41 @@ func TestConnectionClosesWhenSessionIsRevoked(t *testing.T) {
 	}
 	server, client := net.Pipe()
 	defer func() { _ = server.Close(); _ = client.Close() }()
-	writer := sessionWriter{service: s, token: sess.ID}
+	writer := sessionWriter{service: s, sessionID: sess.ID, expiresAt: sess.ExpiresAt}
+	var unavailable atomic.Bool
+	unavailable.Store(true)
+	checked := make(chan struct{}, 1)
+	if err := db.Callback().Query().Before("gorm:query").Register("test:transient-outage", func(tx *gorm.DB) {
+		if unavailable.Load() {
+			_ = tx.AddError(errors.New("temporary database outage"))
+			select {
+			case checked <- struct{}{}:
+			default:
+			}
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
 	go writer.checkSession(t.Context(), server, 15*time.Millisecond)
-	if err := db.Delete(sess).Error; err != nil {
+	select {
+	case <-checked:
+	case <-time.After(time.Second):
+		t.Fatal("the connection did not recheck the session")
+	}
+	if err := client.SetReadDeadline(time.Now().Add(50 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	var b [1]byte
+	if _, err := client.Read(b[:]); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("a transient database error disconnected the session: %v", err)
+	}
+	unavailable.Store(false)
+	if err := db.Delete(sess.Session).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := client.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	var b [1]byte
 	if _, err := client.Read(b[:]); err == nil {
 		t.Fatal("connection stayed open")
 	} else if nerr, ok := err.(net.Error); ok && nerr.Timeout() {
@@ -222,6 +250,9 @@ func TestNetworkDatabaseSetupAndRestart(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if err := db.Exec("ALTER TABLE workspaces DROP COLUMN description").Error; err != nil {
+				t.Fatal(err)
+			}
 			if err := database.Close(db); err != nil {
 				t.Fatal(err)
 			}
@@ -230,8 +261,11 @@ func TestNetworkDatabaseSetupAndRestart(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = database.Close(reopened) }()
+			if !reopened.Migrator().HasColumn(&models.Workspace{}, "description") {
+				t.Fatal("reopen did not update the recognized schema")
+			}
 			restarted := NewService(reopened, nil)
-			if _, err := restarted.ValidateSession(session.ID); err != nil || !restarted.IsAdmin("owner") {
+			if _, err := restarted.ValidateSession(session.Token); err != nil || !restarted.IsAdmin("owner") {
 				t.Fatalf("administrator session did not survive restart: %v", err)
 			}
 			if _, err := restarted.Login("owner", "fixture-setup-password"); err != nil {

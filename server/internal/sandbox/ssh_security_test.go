@@ -70,7 +70,7 @@ func TestExecRejectsUnvalidatedArgv(t *testing.T) {
 	t.Parallel()
 	gw, fg := newInlineGW(t)
 	fg.seed("gw-safe", "running")
-	m := NewManager(gw, ManagerOptions{WorkspaceDir: "/root/workspace"})
+	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
 	restore := SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
 		t.Fatal("exec hook must not run for rejected argv")
 		return nil, nil

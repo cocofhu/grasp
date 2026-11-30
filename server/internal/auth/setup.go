@@ -1,9 +1,7 @@
 package auth
 
 import (
-	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/hex"
 	"errors"
 	"strings"
 	"time"
@@ -32,7 +30,7 @@ func (s *Service) IssueSetupCode() (string, error) {
 		return "", err
 	}
 	result := s.db.Model(&models.Installation{}).Where("id = ? AND initialized_at IS NULL", models.InstallationRowID).
-		Updates(map[string]any{"setup_code_hash": setupCodeHash(code), "setup_expires_at": time.Now().Add(setupCodeLifetime)})
+		Updates(map[string]any{"setup_code_hash": tokenDigest(code), "setup_expires_at": time.Now().Add(setupCodeLifetime)})
 	if result.Error != nil {
 		return "", result.Error
 	}
@@ -42,7 +40,7 @@ func (s *Service) IssueSetupCode() (string, error) {
 	return code, nil
 }
 
-func (s *Service) setup(code, username, password string) (*models.Session, error) {
+func (s *Service) setup(code, username, password string) (*IssuedSession, error) {
 	state, err := s.installation()
 	if err != nil {
 		return nil, err
@@ -59,7 +57,7 @@ func (s *Service) setup(code, username, password string) (*models.Session, error
 		return nil, err
 	}
 
-	var session *models.Session
+	var session *IssuedSession
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		now := time.Now()
 		result := tx.Model(&models.Installation{}).
@@ -85,11 +83,6 @@ func (s *Service) setup(code, username, password string) (*models.Session, error
 	return session, err
 }
 
-func setupCodeHash(code string) string {
-	sum := sha256.Sum256([]byte(code))
-	return hex.EncodeToString(sum[:])
-}
-
 func matchesCode(hash, code string) bool {
-	return len(code) == 64 && subtle.ConstantTimeCompare([]byte(hash), []byte(setupCodeHash(code))) == 1
+	return len(code) == 64 && subtle.ConstantTimeCompare([]byte(hash), []byte(tokenDigest(code))) == 1
 }

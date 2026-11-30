@@ -81,7 +81,7 @@ func TestSeedHelpersFailureIsNonfatalAndHeals(t *testing.T) {
 	for _, failAt := range []int{1, 2} {
 		t.Run(fmt.Sprintf("command-%d", failAt), func(t *testing.T) {
 			gw, _ := newInlineGW(t)
-			m := NewManager(gw, ManagerOptions{InstallHelpers: true})
+			m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, InstallHelpers: true})
 			calls := 0
 			restore := SetExecHook(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 				calls++

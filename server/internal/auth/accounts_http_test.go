@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -117,7 +118,7 @@ func TestWebSocketUpgradeUsesSessionConnection(t *testing.T) {
 	})
 	server := httptest.NewServer(r)
 	defer server.Close()
-	headers := http.Header{"Cookie": {(&http.Cookie{Name: CookieName, Value: session.ID}).String()}}
+	headers := http.Header{"Cookie": {(&http.Cookie{Name: CookieName, Value: session.Token}).String()}}
 	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/events", headers)
 	if err != nil {
 		t.Fatal(err)
@@ -126,4 +127,25 @@ func TestWebSocketUpgradeUsesSessionConnection(t *testing.T) {
 	if _, message, err := conn.ReadMessage(); err != nil || string(message) != "connected" {
 		t.Fatalf("upgrade did not forward event: %q %v", message, err)
 	}
+}
+
+func TestPasswordChangeIsRateLimited(t *testing.T) {
+	s, _ := freshAuth(t)
+	code, err := s.IssueSetupCode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := s.setup(code, "owner", "fixture-owner-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie := &http.Cookie{Name: CookieName, Value: session.Token}
+	now := time.Now()
+	for range attemptsPerIP {
+		if !s.attempts.allow("192.0.2.1", session.Username, now) {
+			t.Fatal("fixture reached the address limit early")
+		}
+	}
+	authRequest(t, accountRoutes(s), http.MethodPut, "/api/auth/password",
+		`{"current_password":"fixture-owner-password","new_password":"fixture-next-password"}`, cookie, 429, "rate_limited")
 }

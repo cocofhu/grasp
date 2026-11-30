@@ -11,6 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
+	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
 )
 
 func TestSoloRecoveryLeavesNewSandboxCreationAlone(t *testing.T) {
@@ -35,7 +36,7 @@ func TestSoloRecoveryLeavesNewSandboxCreationAlone(t *testing.T) {
 			}))
 			defer proxy.Close()
 			defer unblock()
-			sbx.mgr = sandbox.NewManager(sandbox.NewGatewayClient(proxy.URL, ""), sandbox.ManagerOptions{WorkspaceDir: "/root/workspace"})
+			sbx.mgr = sandbox.NewManager(sandbox.NewGatewayClient(proxy.URL, ""), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 			view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", Text: "evaluate this plan"})
 			if err != nil {
 				t.Fatal(err)

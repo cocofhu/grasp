@@ -46,7 +46,7 @@ func TestSwitchInjectUpstreamRunsMarkedScript(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
 	fg.Seed("sb-sw")
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{WorkspaceDir: "/root/workspace"})
+	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := NewPreviewService(db, mgr)
 
 	var saw string
@@ -75,7 +75,7 @@ func TestSwitchInjectUpstreamErrors(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
 	fg.Seed("sb-sw")
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{WorkspaceDir: "/root/workspace"})
+	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := NewPreviewService(db, mgr)
 
 	restore := sandbox.SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
@@ -92,7 +92,7 @@ func TestProbeInjectUpstreamChecksHeader(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
 	fg.Seed("sb-pi")
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{WorkspaceDir: "/root/workspace"})
+	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := NewPreviewService(db, mgr)
 
 	served := "5173"

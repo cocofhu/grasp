@@ -327,8 +327,11 @@ type Sandbox struct {
 	hostKeys *hostKeyCache
 }
 
-// NewManager builds a gateway-backed manager.
+// NewManager builds a gateway-backed manager for a known installation.
 func NewManager(gw *GatewayClient, opts ManagerOptions) *Manager {
+	if strings.TrimSpace(opts.InstallationID) == "" {
+		panic("sandbox manager requires an installation ID")
+	}
 	ws := opts.WorkspaceDir
 	if ws == "" {
 		ws = "/root/workspace"
@@ -342,9 +345,6 @@ func NewManager(gw *GatewayClient, opts ManagerOptions) *Manager {
 	}
 	if path := strings.TrimSpace(opts.SSHKeyFile); path != "" {
 		SetDataPlaneKeyFile(path)
-	}
-	if opts.InstallationID == "" {
-		opts.InstallationID = "standalone"
 	}
 	return &Manager{
 		installationID:          opts.InstallationID,

@@ -34,6 +34,7 @@ services:
     network_mode: host
     environment:
       GRASP_PORT: ${GRASP_PORT:-8080}
+      GRASP_TRUSTED_PROXIES: ${GRASP_TRUSTED_PROXIES:-}
       GRASP_DB: /data/grasp.db
       GRASP_DB_DRIVER: ${GRASP_DB_DRIVER:-}
       GRASP_DB_DSN: ${GRASP_DB_DSN:-}

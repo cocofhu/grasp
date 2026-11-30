@@ -14,6 +14,40 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestKnownSQLiteBaselineAppliesAdditiveSchemaChanges(t *testing.T) {
+	cfg := config.DBConfig{Path: filepath.Join(t.TempDir(), "gateway.db")}
+	db, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := InstallationID(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&models.Sandbox{ID: "fixture", Status: models.StatusRunning}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("ALTER TABLE sandboxes DROP COLUMN namespace").Error; err != nil {
+		t.Fatal(err)
+	}
+	closeDB(db)
+	db, err = Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB(db)
+	if !db.Migrator().HasColumn(&models.Sandbox{}, "namespace") {
+		t.Fatal("reopen did not restore the additive sandbox field")
+	}
+	var row models.Sandbox
+	if err := db.Take(&row, "id = ?", "fixture").Error; err != nil || row.Status != models.StatusRunning {
+		t.Fatalf("reopen changed the existing sandbox: %v", err)
+	}
+	if got, err := InstallationID(db); err != nil || got != id {
+		t.Fatalf("reopen changed the Gateway installation ID: %v", err)
+	}
+}
+
 func TestInstallationIdentityPersistsAndSeparatesDatabases(t *testing.T) {
 	dir := t.TempDir()
 	getIdentity := func(name string) string {

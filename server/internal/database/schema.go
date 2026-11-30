@@ -30,11 +30,11 @@ func schemaReady(db *gorm.DB) (bool, error) {
 
 func initializeSchema(db *gorm.DB, freshDirs []string) error {
 	ready, err := schemaReady(db)
-	if ready || err != nil {
+	if err != nil {
 		return err
 	}
 	baseline := &schemaBaseline{ID: 1}
-	if !db.Migrator().HasTable(baseline) {
+	if !ready && !db.Migrator().HasTable(baseline) {
 		tables, err := db.Migrator().GetTables()
 		if err != nil {
 			return err
@@ -55,7 +55,10 @@ func initializeSchema(db *gorm.DB, freshDirs []string) error {
 	// MySQL may leave a partially created schema if its connection dies during
 	// DDL. The baseline table is created first and sealed only after all seeds.
 	if err := db.AutoMigrate(models.AllModels()...); err != nil {
-		return fmt.Errorf("initialize Grasp schema: %w", err)
+		return fmt.Errorf("apply Grasp schema: %w", err)
+	}
+	if ready {
+		return nil
 	}
 	if err := ensureWorkspace(db); err != nil {
 		return err

@@ -12,6 +12,35 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestKnownSQLiteBaselineAppliesAdditiveSchemaChanges(t *testing.T) {
+	cfg := config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "grasp.db")}
+	db, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("UPDATE workspaces SET name = 'Existing workspace'").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("ALTER TABLE workspaces DROP COLUMN description").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := Close(db); err != nil {
+		t.Fatal(err)
+	}
+	db, err = Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = Close(db) }()
+	if !db.Migrator().HasColumn(&models.Workspace{}, "description") {
+		t.Fatal("reopen did not restore the additive workspace field")
+	}
+	var workspace models.Workspace
+	if err := db.Take(&workspace).Error; err != nil || workspace.Name != "Existing workspace" {
+		t.Fatalf("reopen changed the existing workspace: %v", err)
+	}
+}
+
 func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 	dir := t.TempDir()
 	cfg := config.DatabaseConfig{Path: filepath.Join(dir, "grasp.db")}

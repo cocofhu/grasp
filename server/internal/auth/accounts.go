@@ -56,7 +56,7 @@ func (s *Service) changeAccounts(actor *models.Session, admin bool, change func(
 		if lock.RowsAffected != 1 {
 			return gorm.ErrRecordNotFound
 		}
-		session, err := validateSession(tx, actor.ID)
+		session, err := findActiveSession(tx, actor.ID)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return errForbidden
 		}
@@ -145,6 +145,9 @@ func (s *Service) changePassword(actor *models.Session, current, next string) er
 		return err
 	}
 	return s.changeAccounts(actor, false, func(tx *gorm.DB, currentAccount models.Account) error {
+		if currentAccount.PasswordHash != account.PasswordHash {
+			return errInvalidCredentials
+		}
 		currentAccount.PasswordHash = hash
 		return saveAndRevoke(tx, &currentAccount)
 	})

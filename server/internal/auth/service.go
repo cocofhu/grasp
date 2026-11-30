@@ -3,10 +3,10 @@ package auth
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
@@ -28,18 +28,22 @@ var errInvalidCredentials = errors.New(ErrInvalidCred)
 
 // Service handles accounts, login and session revocation.
 type Service struct {
-	db           *gorm.DB
-	cfg          func() *config.Config
-	attemptMu    sync.Mutex
-	attemptStart time.Time
-	attempts     map[string]int
+	db       *gorm.DB
+	cfg      func() *config.Config
+	attempts attemptLimiter
+}
+
+// IssuedSession carries the bearer token only when issuing a cookie.
+type IssuedSession struct {
+	*models.Session
+	Token string `json:"-"`
 }
 
 func NewService(db *gorm.DB, cfg func() *config.Config) *Service {
 	return &Service{db: db, cfg: cfg}
 }
 
-func (s *Service) Login(username, password string) (*models.Session, error) {
+func (s *Service) Login(username, password string) (*IssuedSession, error) {
 	user, err := findAccount(s.db, normalizeUsername(username))
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
@@ -55,7 +59,7 @@ func (s *Service) Login(username, password string) (*models.Session, error) {
 	return s.createSession(s.db, user)
 }
 
-func (s *Service) createSession(db *gorm.DB, user models.Account) (*models.Session, error) {
+func (s *Service) createSession(db *gorm.DB, user models.Account) (*IssuedSession, error) {
 	token, err := newToken()
 	if err != nil {
 		return nil, err
@@ -68,24 +72,27 @@ func (s *Service) createSession(db *gorm.DB, user models.Account) (*models.Sessi
 	}
 	now := time.Now()
 	sess := &models.Session{
-		ID: token, Username: user.Username, AccountVersion: user.Version,
+		ID: tokenDigest(token), Username: user.Username, AccountVersion: user.Version,
 		ExpiresAt: now.Add(cfg.SessionTTLDuration()), CreatedAt: now,
 	}
-	return sess, db.Create(sess).Error
+	if err := db.Create(sess).Error; err != nil {
+		return nil, err
+	}
+	return &IssuedSession{Session: sess, Token: token}, nil
 }
 
 func (s *Service) ValidateSession(token string) (*models.Session, error) {
-	return validateSession(s.db, token)
-}
-
-func validateSession(db *gorm.DB, token string) (*models.Session, error) {
 	if token == "" {
 		return nil, gorm.ErrRecordNotFound
 	}
+	return findActiveSession(s.db, tokenDigest(token))
+}
+
+func findActiveSession(db *gorm.DB, id string) (*models.Session, error) {
 	var sess models.Session
 	err := db.Select("sessions.*").
 		Joins("JOIN accounts ON accounts.username = sessions.username AND accounts.version = sessions.account_version").
-		Where("sessions.id = ? AND sessions.expires_at > ? AND accounts.disabled = ?", token, time.Now(), false).
+		Where("sessions.id = ? AND sessions.expires_at > ? AND accounts.disabled = ?", id, time.Now(), false).
 		Take(&sess).Error
 	return &sess, err
 }
@@ -94,7 +101,7 @@ func (s *Service) DeleteSession(token string) error {
 	if token == "" {
 		return nil
 	}
-	return s.db.Delete(&models.Session{}, "id = ?", token).Error
+	return s.db.Delete(&models.Session{}, "id = ?", tokenDigest(token)).Error
 }
 
 func (s *Service) IsAdmin(username string) bool {
@@ -114,6 +121,11 @@ func newToken() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
+}
+
+func tokenDigest(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
 }
 
 // ValidateRedirect returns a same-origin path.

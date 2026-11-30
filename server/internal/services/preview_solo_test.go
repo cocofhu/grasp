@@ -183,7 +183,7 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	fg := sandboxtest.New(t)
 	fg.Seed("sb-solo")
 	fg.SetEndpoints("sb-solo", map[string]string{"session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222", "18081": app.Listener.Addr().String()})
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{WorkspaceDir: "/root/workspace"})
+	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := NewPreviewService(db, mgr)
 	svc.SetAgents(agents)
 	host := mcp.NewHost(NewArtifactService(db))

@@ -4,9 +4,31 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
+
+func TestTrustedProxyConfiguration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "grasp.yaml")
+	if err := os.WriteFile(path, []byte("server:\n  trusted_proxies: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GRASP_TRUSTED_PROXIES", "")
+	cfg, err := parse(path)
+	if err != nil || len(cfg.Server.TrustedProxyRanges()) != 0 {
+		t.Fatalf("could not disable forwarded client IP headers: %v", err)
+	}
+	t.Setenv("GRASP_TRUSTED_PROXIES", "192.0.2.10, 2001:db8:42::/64")
+	cfg, err = parse(path)
+	if err != nil || !slices.Equal(cfg.Server.TrustedProxyRanges(), []string{"192.0.2.10", "2001:db8:42::/64"}) {
+		t.Fatalf("did not load the explicit proxy addresses: %v", err)
+	}
+	t.Setenv("GRASP_TRUSTED_PROXIES", "invalid-name")
+	if _, err := parse(path); err == nil {
+		t.Fatal("accepted an invalid proxy address")
+	}
+}
 
 func TestDatabaseDriverDefaults(t *testing.T) {
 	for _, tc := range []struct {

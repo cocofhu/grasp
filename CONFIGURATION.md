@@ -87,7 +87,7 @@ SBGW_DB_DSN='postgresql://gateway:PASSWORD@db.example.com:5432/grasp_gateway?ssl
 
 YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支持 URI 或 `host=… dbname=…` 形式。Grasp 使用 PostgreSQL 时通过 `GRASP_SECRETS_KEY` 或 `security.secrets_key` 提供稳定的凭据加密密钥。
 
-首次启动时，两个服务各自在空库中创建当前表和索引。备份时同时保存两份数据库、应用数据（含附件）和 `GRASP_SECRETS_KEY`。[文件存储与恢复](server/FILE_STORAGE.md)
+首次启动时，两个服务各自在空库中创建当前表和索引。后续启动识别到本安装系列的数据库标记后，在 schema 锁内补齐当前模型缺少的表、列和索引。备份时同时保存两份数据库、应用数据（含附件）和 `GRASP_SECRETS_KEY`。[文件存储与恢复](server/FILE_STORAGE.md)
 
 ## Grasp 平台配置
 
@@ -100,6 +100,7 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 | `server.port` | `GRASP_PORT` | `8080` | Grasp HTTP 监听端口 |
 | `server.deployment_mode` | `GRASP_DEPLOYMENT_MODE` | `development` | 部署模式；发布脚本使用 `local-demo`，共享部署配置 `production` |
 | `server.public_advertise` | `GRASP_PUBLIC_ADVERTISE` | `http://localhost:<port>` | 用户浏览器可访问的平台来源 |
+| `server.trusted_proxies` | `GRASP_TRUSTED_PROXIES` | `127.0.0.1, ::1` | 可以提供客户端 IP 的反向代理地址或 CIDR，环境变量用逗号分隔 |
 | `server.mcp_advertise` | `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:<port>` | 沙箱回连 MCP、下载运行时与配置包的 API 基址，必须从沙箱内可达 |
 | `server.frame_ancestors` | `GRASP_FRAME_ANCESTORS` | 空 | 允许嵌入平台页面的门户来源；空表示不允许嵌入 |
 | `database.driver` | `GRASP_DB_DRIVER` | `sqlite` | 支持 `sqlite`、`mysql` 和 `postgres`。省略驱动时，PostgreSQL URI 推导为 `postgres`，其他非空 DSN 推导为 `mysql` |
@@ -120,6 +121,8 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 ## 首次创建管理员
 
 使用空的 Grasp 数据库、Gateway 数据库和持久卷部署。各部署使用自己的 Gateway 资源范围。以发布镜像启动后，运行 `./start.sh setup-code` 获取安装码。源码栈使用 `./start.sh dev setup-code`。在登录页填入安装码、用户名和密码。安装码有效期为 30 分钟，创建首位管理员后即失效。登录后在账号设置修改密码，管理员可管理其他账号。
+
+反向代理部署时，配置实际代理的地址或 CIDR，并由受信代理设置客户端 IP 头。设置 `server.trusted_proxies: []` 可只使用直接连接的来源地址。修改后需重启 Grasp。
 
 ### 连接 gateway 与选择环境
 

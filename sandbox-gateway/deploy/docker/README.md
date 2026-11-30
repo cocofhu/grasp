@@ -61,6 +61,7 @@ chmod 600 "$grasp_deploy_dir/production.env"
 | 配置/方向 | 必须满足 |
 |---|---|
 | `GRASP_PUBLIC_ADVERTISE` | 浏览器能访问的 Grasp 基址，含实际协议和非默认端口，不带 `/api` 后缀 |
+| `GRASP_TRUSTED_PROXIES` | 反向代理的 IP 或 CIDR，多个值用逗号分隔。默认仅信任回环地址 |
 | `GRASP_MCP_ADVERTISE` | **沙箱内部**能解析并访问的 Grasp API 基址，用于 runtime/config 下载、MCP、模型和 Git 代理等回连；不能填仅托管 SPA 的前端地址 |
 | Grasp → gateway | 同机 `http://127.0.0.1:8899`，控制面 key 必须匹配 |
 | gateway → sandbox | 宿主机能访问沙箱 bridge IP 和本地映射端口 |

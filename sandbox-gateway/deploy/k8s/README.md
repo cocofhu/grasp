@@ -120,6 +120,8 @@ curl --fail --silent https://grasp.example.com/api/health
 
 按所用 controller 配置 WebSocket Upgrade、长连接超时、附件大小，并保留含端口的 Host；不要照抄其他 controller 的 annotations。Ingress 只暴露 Grasp，gateway、沙箱 CDP/noVNC 和动态端口保持内部访问。预览走 Grasp `/preview/...`，无需额外预览域名。
 
+如需按客户端地址限流，在 Grasp 的 `server.trusted_proxies` 中填写 Ingress controller 连接 Grasp 所用的实际 IP 或 CIDR，并让受信代理设置客户端 IP 头。修改后重启 Grasp。
+
 临时排障可执行 `kubectl -n grasp-system port-forward service/grasp 8080:8080`，访问 `http://localhost:8080/api/health`。端口转发只用于检查；正式登录/预览仍使用配置的公开来源，沙箱回连继续使用集群 Service DNS。
 
 ## 4. 网络、内网访问与验收
