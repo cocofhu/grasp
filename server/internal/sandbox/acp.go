@@ -101,6 +101,13 @@ func WithUserChatCommand(ctx context.Context) context.Context {
 	return context.WithValue(ctx, userChatCommandKey{}, true)
 }
 
+type soloChatKey struct{}
+
+// WithSoloChat marks an ordinary Solo turn for the bridge's session guidance.
+func WithSoloChat(ctx context.Context) context.Context {
+	return context.WithValue(ctx, soloChatKey{}, true)
+}
+
 // turnLimitFields adds the per-turn limits the bridge enforces: idleSec (the
 // no-activity limit N) and deadlineSec (the turn's hard stop, a minute past
 // ctx's deadline so the platform reports the node budget first).

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -304,6 +305,67 @@ func TestRestartAgentAndNewContextNeverResume(t *testing.T) {
 		if o.ResumeSessionID != "" {
 			t.Fatalf("a new conversation resumed %q", o.ResumeSessionID)
 		}
+	}
+}
+
+func TestSoloBrowserUploadIntroUsesMCPAndRunsOncePerSession(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	b, first := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
+	t.Cleanup(b.closeAgent)
+	close(first.release)
+	send := func(sess *lifeSess, action, text string, files []PromptImage) string {
+		t.Helper()
+		if err := b.ChatWithLimits(text, text, action, files, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		prompt := awaitPrompt(t, sess)
+		waitIdle(t, b)
+		return prompt
+	}
+	if prompt := send(first, soloChatAction, "no browser", nil); prompt != "no browser" {
+		t.Fatalf("Solo prompt without browser MCP = %q", prompt)
+	}
+
+	native, err := b.connect(openSpec{
+		cwd: first.CWD(),
+		mcp: json.RawMessage(`[{"name":"chrome-devtools","command":"chrome-devtools-mcp"}]`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := native.(*lifeSess)
+	close(sess.release)
+	if prompt := send(sess, "chat", "skill prompt", nil); prompt != "skill prompt" {
+		t.Fatalf("unmarked prompt = %q", prompt)
+	}
+
+	msg := "用网页上传附件"
+	files := []PromptImage{{Name: "report.txt", MimeType: "text/plain", Data: "aGk=", Ref: "blob:browser-upload"}}
+	prompt := send(sess, soloChatAction, msg, files)
+	file := filepath.Join(tmp, "sbx-attach", "browser-upload", "report.txt")
+	if !strings.HasPrefix(prompt, soloBrowserUploadIntro) ||
+		!strings.Contains(prompt, msg) || !strings.Contains(prompt, file) {
+		t.Fatalf("missing attachment path or browser upload instructions: %q", prompt)
+	}
+	if data, err := os.ReadFile(file); err != nil || string(data) != "hi" {
+		t.Fatalf("materialized file = %q, err = %v", data, err)
+	}
+	if prompt := send(sess, soloChatAction, "next message", nil); prompt != "next message" {
+		t.Fatalf("follow-up prompt = %q", prompt)
+	}
+
+	const excerpt = "用户：先准备报告\nAgent：报告已就绪"
+	native, err = b.restartChatContext(excerpt, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := native.(*lifeSess)
+	close(fresh.release)
+	const followUp = "继续上传报告"
+	want := soloBrowserUploadIntro + "\n\n此前对话（节选）：\n" + excerpt + "\n\n本轮用户消息：\n" + followUp
+	if prompt := send(fresh, soloChatAction, followUp, nil); prompt != want {
+		t.Fatalf("first prompt after compaction = %q, want %q", prompt, want)
 	}
 }
 

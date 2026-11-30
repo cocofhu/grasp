@@ -89,15 +89,6 @@ func (b *Bridge) finishChatCommand(sessionID, opID, status string, err error) {
 	b.Broadcast(eventEnvelope(map[string]any{"type": "prompt_done", "sessionId": sessionID, "stopReason": stop, "opId": opID}, opID))
 }
 
-func (b *Bridge) prependCompactContext(text string) string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.compactPreamble == "" {
-		return text
-	}
-	return "此前对话（节选）：\n" + b.compactPreamble + "\n\n本轮用户消息：\n" + text
-}
-
 func consoleSkillPrompt(name, task string) (string, error) {
 	if name == "" {
 		return "", errors.New("请输入 /skill 和 skill 名称")

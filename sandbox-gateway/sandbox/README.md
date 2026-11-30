@@ -124,7 +124,8 @@ sandbox/
 
 - 新工作区的共享 Agent 默认带 `chrome-devtools` 条目（`command: chrome-devtools-mcp`，`args: ["--browser-url=http://127.0.0.1:9222"]`），所有 Agent 继承；单个 Agent 可同名覆盖或在 MCP 页签删除。
 - 平台把合并后的 MCP 列表写进 `$CONFIG_ROOT/mcp.json`（以及 OpenCode 的 `opencode.json`、Codex 的 `config.toml`）；`startup.sh` 不改写这些文件。
-- 预装的 **`chrome-devtools-mcp`**（Google 官方）以 `--browser-url` **attach 到预览栈的那个 Chromium**——即 agent 驱动的正是 noVNC 里人能看到的同一个浏览器；attach 而非自起 Chrome，是因为容器内自起 Chrome 有 sandbox 权限问题。
+- 镜像预装 **`chrome-devtools-mcp@1.14.0`**，通过 `--browser-url` 接入预览栈中的 Chromium。用户可在 noVNC 中看到 Agent 操作的浏览器。
+- 网页上传时，Agent 在当前标签页用 `take_snapshot` 定位文件输入框或打开文件选择器的按钮，用 `upload_file` 选择沙箱内可读的聊天附件或工作区文件，再按页面流程提交并确认结果。操作用户的直连预览页时，由用户选文件，Agent 读取最新页面状态后继续。
 - 存量工作区升级后不会自动获得该条目：在共享 Agent 的 MCP 页签点「快捷添加 → 浏览器」。
 
 ## 桌面镜像（可选）
@@ -133,7 +134,8 @@ sandbox/
 
 - `vnc-preview.sh` 检测到标记后调用 `desktop-session.sh` 起桌面壳（Grasp 壁纸、半透明底部 Dock、启动台 launcher），失败时记录原因到 `/run/grasp-desktop/state` 并回落 browser 模式。
 - 启动台是 Chromium 的新标签页：运行时包里的 `share/desktop/newtab` 扩展用 iframe 嵌入 `127.0.0.1:6091`，地址栏保持空白。Dock 图标、启动台里浏览器 / 终端 / 文件的图标和 Dock 主题来自 `share/desktop/{icons,plank}`；其余应用用镜像构建时复制的图标（浏览器显示不了的 XPM 会被跳过）。
-- `grasp-desktop` 随运行时包分发（`/opt/grasp-runtime/current/bin/grasp-desktop`）：`launcher` 子命令在 `127.0.0.1:6091` 提供启动台页面与 `POST /launch`（应用白名单 + Origin 校验）；`mcp` 子命令是 desktop MCP（截图、列出窗口与应用、点击、拖拽、输入、按键、滚动、聚焦窗口、启动应用）。
+- `grasp-desktop` 随运行时包分发（`/opt/grasp-runtime/current/bin/grasp-desktop`）：`launcher` 子命令在 `127.0.0.1:6091` 提供启动台页面与 `POST /launch`（应用白名单 + Origin 校验）；`mcp` 子命令是 desktop MCP（截图、列出窗口与应用、移动鼠标、点击、拖拽、输入、按键、等待、滚动、聚焦窗口、启动应用）。
+- `screenshot` 可传入 `region`（`x`、`y`、`width`、`height`）截取整屏的一部分，键鼠始终用整屏像素坐标。`move` 可触发悬停，遵守接管互锁。`wait` 可等待 1 到 5000 毫秒，支持 MCP 取消通知。
 - 桌面 MCP 与 Blender MCP 不会自动注册：在 MCP 页签「快捷添加 → 桌面控制 / Blender」。Blender 官方 MCP 插件监听 `127.0.0.1:6092`。
 - 软互锁：用户在 Grasp 接管画面时，平台经 `PUT /api/desktop/control` 上报 `holder=user`（每 10 秒续期，30 秒未续自动回到 `agent`）；此期间 desktop MCP 的键鼠类工具返回「用户正在控制」，截图与列表类工具照常可用。Blender MCP 不受限。
 - 选用：Docker / K8s 把沙箱镜像换成桌面镜像 tag（`ghcr.io/cocofhu/universal-sandbox:<版本>-desktop`，滚动 tag `desktop`）；E2B 见 `sandbox-gateway/deploy/e2b/README.md`。建议规格 ≥ 4 vCPU / 8 GiB 内存 / 30 GiB 磁盘。

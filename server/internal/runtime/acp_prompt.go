@@ -27,6 +27,11 @@ func (c *acpProvider) buildAgentPrompt(req NodeReq, seeded []string, sb *sandbox
 		b.WriteString(models.StuckRetryNoteFor(note.(string)))
 	}
 	b.WriteString(capabilityContracts(req.Caps))
+	if req.Caps.CanPreview() && slices.ContainsFunc(c.resolvedMCPSpecs(req), func(spec sandbox.MCPServerSpec) bool {
+		return strings.TrimSpace(spec.Name) == "chrome-devtools"
+	}) {
+		b.WriteString(models.BrowserUploadContract)
+	}
 	// A clarify Agent must not see the outcome contract before the human
 	// confirms; the confirm turn introduces node_complete.
 	if !req.Caps.Clarify() {

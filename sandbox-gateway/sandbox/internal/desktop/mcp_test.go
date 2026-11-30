@@ -3,8 +3,12 @@ package desktop
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/color"
+	"image/png"
 	"strings"
 	"testing"
 	"time"
@@ -69,7 +73,7 @@ func TestMCPServeProtocol(t *testing.T) {
 		} `json:"result"`
 	}
 	_ = json.Unmarshal([]byte(lines[2]), &list)
-	if len(list.Result.Tools) != 10 {
+	if len(list.Result.Tools) != 12 {
 		t.Fatalf("tools = %d", len(list.Result.Tools))
 	}
 	if !strings.Contains(lines[4], "blender -b") {
@@ -97,6 +101,77 @@ func TestMCPServeWriteErrors(t *testing.T) {
 	}
 }
 
+func TestMCPServeWaitCancellation(t *testing.T) {
+	s, _, _ := newMCP(t, true)
+	in := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":"wait\u002d1","method":"tools/call","params":{"name":"wait","arguments":{"milliseconds":5000}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"wait-1"}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wait","arguments":{"milliseconds":1}}}`,
+	}, "\n")
+	var out bytes.Buffer
+	if err := s.Serve(context.Background(), strings.NewReader(in), &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(out.String()); strings.Contains(got, "\n") ||
+		!strings.Contains(got, `"id":2`) || !strings.Contains(got, "已等待 1 毫秒") {
+		t.Fatalf("expected a response only to the uncancelled request: %s", got)
+	}
+}
+
+func TestMCPServeDuplicateWaitKeepsOriginalCancellation(t *testing.T) {
+	s, _, _ := newMCP(t, true)
+	in := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wait","arguments":{"milliseconds":5000}}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wait","arguments":{"milliseconds":5000}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}`,
+	}, "\n")
+	var out bytes.Buffer
+	if err := s.Serve(context.Background(), strings.NewReader(in), &out); err != nil {
+		t.Fatal(err)
+	}
+	var resp rpcResponse
+	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
+		t.Fatalf("expected only a duplicate-request error: %s", out.String())
+	}
+	if string(resp.ID) != "1" || resp.Error == nil || resp.Error.Code != -32600 ||
+		resp.Error.Message != "duplicate request ID" {
+		t.Fatalf("expected only a duplicate-request error: %s", out.String())
+	}
+}
+
+func TestMCPScreenshotRegion(t *testing.T) {
+	s, fr, _ := newMCP(t, true)
+	full := image.NewNRGBA(image.Rect(0, 0, 5, 4))
+	pixel := color.NRGBA{R: 255, G: 100, A: 255}
+	full.SetNRGBA(2, 1, pixel)
+	var data bytes.Buffer
+	if err := png.Encode(&data, full); err != nil {
+		t.Fatal(err)
+	}
+	fr.out["import -silent"] = data.Bytes()
+
+	got := callTool(s, "screenshot", `{"region":{"x":2,"y":1,"width":2,"height":3}}`)
+	if got.IsError || !strings.Contains(text(got), "屏幕 5x4") ||
+		!strings.Contains(text(got), "x=2, y=1, width=2, height=3") {
+		t.Fatalf("region screenshot: %s", text(got))
+	}
+	raw, err := base64.StdEncoding.DecodeString(got.Content[0]["data"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	crop, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if crop.Bounds() != image.Rect(0, 0, 2, 3) || color.NRGBAModel.Convert(crop.At(0, 0)) != pixel {
+		t.Fatalf("crop = %v with first pixel %v", crop.Bounds(), crop.At(0, 0))
+	}
+	got = callTool(s, "screenshot", `{"region":{"x":4,"y":1,"width":2,"height":3}}`)
+	if !got.IsError || !strings.Contains(text(got), "超出") {
+		t.Fatalf("out of bounds region: %s", text(got))
+	}
+}
+
 func TestMCPNoDesktopImage(t *testing.T) {
 	s, fr, _ := newMCP(t, false)
 	for _, name := range []string{"screenshot", "click", "list_apps"} {
@@ -119,6 +194,7 @@ func TestMCPSoftInterlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ name, args string }{
+		{"move", `{"x":10,"y":10}`},
 		{"click", `{"x":10,"y":10}`},
 		{"drag", `{"from_x":1,"from_y":1,"to_x":2,"to_y":2}`},
 		{"type_text", `{"text":"你好"}`},
@@ -134,6 +210,9 @@ func TestMCPSoftInterlock(t *testing.T) {
 	}
 	if len(fr.started) != 0 {
 		t.Fatalf("nothing may start: %+v", fr.started)
+	}
+	if len(fr.calls) != 0 {
+		t.Fatalf("no X11 calls while the user holds control: %+v", fr.calls)
 	}
 	for _, name := range []string{"screenshot", "list_windows", "list_apps"} {
 		if r := callTool(s, name, `{}`); r.IsError {
@@ -173,6 +252,7 @@ func TestMCPToolsDriveX(t *testing.T) {
 	}
 
 	ok := []struct{ name, args, want string }{
+		{"move", `{"x":5,"y":6}`, "mousemove --sync 5 6"},
 		{"click", `{"x":100,"y":200}`, "mousemove --sync 100 200 click 1"},
 		{"click", `{"x":1,"y":2,"button":"right","double":true}`, "mousemove --sync 1 2 click --repeat 2 --delay 120 3"},
 		{"drag", `{"from_x":1,"from_y":2,"to_x":3,"to_y":4}`, "mousemove --sync 1 2 mousedown 1 mousemove --sync 3 4 mouseup 1"},
@@ -203,6 +283,10 @@ func TestMCPToolsDriveX(t *testing.T) {
 func TestMCPArgumentErrors(t *testing.T) {
 	s, fr, _ := newMCP(t, true)
 	bad := []struct{ name, args, want string }{
+		{"screenshot", `{"region":null}`, "必须是 JSON 对象"},
+		{"screenshot", `{"region":{"x":0,"y":null,"width":10,"height":10}}`, "必须是整数"},
+		{"screenshot", `{"region":{"x":0,"y":0,"width":0,"height":10}}`, "必须大于 0"},
+		{"wait", `{"milliseconds":5001}`, "超出范围"},
 		{"nope", `{}`, "未知工具"},
 		{"click", `[1]`, "JSON 对象"},
 		{"click", `{"y":1}`, "缺少参数 x"},

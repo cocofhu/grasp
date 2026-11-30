@@ -2,14 +2,19 @@ package desktop
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/draw"
+	"image/png"
 	"io"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -19,11 +24,10 @@ const (
 	MsgUserControl = "用户正在控制桌面，键鼠操作已被拒绝。请稍后重试；截图与列表类工具仍可使用。"
 )
 
-const mcpInstructions = `Grasp 云电脑（desktop MCP）。按以下优先顺序完成任务：
-1. 命令行优先：先 list_apps，应用有 cli 字段时直接在终端用命令行（如 blender -b、inkscape --export-filename、kicad-cli）完成；
-2. 有专属 MCP 的应用（Blender MCP）用它操作运行中的应用；
-3. 只有以上都不行时才用本 MCP 的键鼠工具：先 screenshot 看清坐标（单位为屏幕像素），再 click / type_text / key，操作后再截图确认。
-用户在 Grasp 中接管电脑时，键鼠类工具会返回「用户正在控制」，请等待后重试；screenshot、list_windows、list_apps 始终可用。`
+const mcpInstructions = `Grasp 云电脑（desktop MCP）。
+- 用户要求使用桌面界面或验证系统文件选择器时，先 screenshot 确认位置，再用 move / click / type_text / key 操作并验证结果。
+- 其他任务命令行优先，可用 list_apps 查看应用的 cli 字段。有专属 MCP 的应用（如 Blender）可用其工具操作。需要键鼠时用本 MCP。
+- 截图和键鼠使用整屏像素坐标。局部截图会标明它在整屏中的位置。用户接管时键鼠类工具会返回「用户正在控制」。此时仍可截图、列出窗口和应用。`
 
 // MCPServer is the desktop MCP (stdio, newline-delimited JSON-RPC 2.0).
 type MCPServer struct {
@@ -45,6 +49,11 @@ type rpcRequest struct {
 type rpcError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
+}
+
+type rpcToolCall struct {
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments"`
 }
 
 type rpcResponse struct {
@@ -75,6 +84,25 @@ func (s *MCPServer) Serve(ctx context.Context, in io.Reader, out io.Writer) erro
 	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 0, 64<<10), 8<<20)
 	enc := json.NewEncoder(out)
+	var writeMu sync.Mutex
+	var writeErr error
+	write := func(resp rpcResponse) error {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		if writeErr == nil {
+			writeErr = enc.Encode(resp)
+		}
+		return writeErr
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+	var waits sync.Map // Request ID to context.CancelFunc.
+	var activeWaits sync.WaitGroup
+	defer func() {
+		cancel()
+		activeWaits.Wait()
+	}()
+
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" {
@@ -82,20 +110,73 @@ func (s *MCPServer) Serve(ctx context.Context, in io.Reader, out io.Writer) erro
 		}
 		var req rpcRequest
 		if err := json.Unmarshal([]byte(line), &req); err != nil {
-			if err := enc.Encode(rpcResponse{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{Code: -32700, Message: "parse error"}}); err != nil {
+			if err := write(rpcResponse{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{Code: -32700, Message: "parse error"}}); err != nil {
 				return err
 			}
+			continue
+		}
+		if req.Method == "notifications/cancelled" && len(req.ID) == 0 {
+			var p struct {
+				RequestID json.RawMessage `json:"requestId"`
+			}
+			if json.Unmarshal(req.Params, &p) == nil {
+				if stop, ok := waits.Load(waitRequestKey(p.RequestID)); ok {
+					stop.(context.CancelFunc)()
+				}
+			}
+			continue
+		}
+		// Waiting has no side effects. Handle it separately so stdin stays
+		// readable for cancellation while keyboard and mouse calls stay ordered.
+		if isWaitRequest(req) {
+			key := waitRequestKey(req.ID)
+			waitCtx, stop := context.WithCancel(ctx)
+			if _, duplicate := waits.LoadOrStore(key, stop); duplicate {
+				stop()
+				if err := write(rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32600, Message: "duplicate request ID"}}); err != nil {
+					return err
+				}
+				continue
+			}
+			activeWaits.Go(func() {
+				defer stop()
+				defer waits.Delete(key)
+				resp, _ := s.handle(waitCtx, req)
+				if waitCtx.Err() == nil {
+					_ = write(resp)
+				}
+			})
 			continue
 		}
 		resp, ok := s.handle(ctx, req)
 		if !ok {
 			continue
 		}
-		if err := enc.Encode(resp); err != nil {
+		if err := write(resp); err != nil {
 			return err
 		}
 	}
-	return sc.Err()
+	if err := sc.Err(); err != nil {
+		return err
+	}
+	activeWaits.Wait()
+	return writeErr
+}
+
+func isWaitRequest(req rpcRequest) bool {
+	var call rpcToolCall
+	return len(req.ID) != 0 && req.Method == "tools/call" &&
+		json.Unmarshal(req.Params, &call) == nil && call.Name == "wait"
+}
+
+func waitRequestKey(id json.RawMessage) string {
+	if len(id) > 0 && id[0] == '"' {
+		var value string
+		if json.Unmarshal(id, &value) == nil {
+			return "string:" + value
+		}
+	}
+	return string(id)
 }
 
 func (s *MCPServer) handle(ctx context.Context, req rpcRequest) (rpcResponse, bool) {
@@ -124,10 +205,7 @@ func (s *MCPServer) handle(ctx context.Context, req rpcRequest) (rpcResponse, bo
 	case "tools/list":
 		resp.Result = map[string]any{"tools": toolDefs()}
 	case "tools/call":
-		var p struct {
-			Name      string          `json:"name"`
-			Arguments json.RawMessage `json:"arguments"`
-		}
+		var p rpcToolCall
 		if err := json.Unmarshal(req.Params, &p); err != nil {
 			resp.Error = &rpcError{Code: -32602, Message: "invalid params"}
 			break
@@ -141,7 +219,7 @@ func (s *MCPServer) handle(ctx context.Context, req rpcRequest) (rpcResponse, bo
 
 // mutating tools drive the keyboard / mouse and are refused while a user holds control.
 var mutating = map[string]bool{
-	"click": true, "drag": true, "type_text": true, "key": true,
+	"move": true, "click": true, "drag": true, "type_text": true, "key": true,
 	"scroll": true, "focus_window": true, "launch_app": true,
 }
 
@@ -166,9 +244,22 @@ func toolDefs() []map[string]any {
 		return map[string]any{"name": name, "description": desc, "inputSchema": schema}
 	}
 	return []map[string]any{
-		tool("screenshot", "截取整个桌面（PNG）。返回图像与屏幕尺寸，点击坐标使用同一像素坐标。", obj(map[string]any{})),
+		tool("screenshot", "截取整个桌面或指定区域（PNG）。返回屏幕尺寸和所截区域的位置，键鼠使用整屏坐标。", obj(map[string]any{
+			"region": obj(map[string]any{
+				"x":      intProp("区域左上角 x 像素"),
+				"y":      intProp("区域左上角 y 像素"),
+				"width":  map[string]any{"type": "integer", "minimum": 1, "description": "区域宽度"},
+				"height": map[string]any{"type": "integer", "minimum": 1, "description": "区域高度"},
+			}, "x", "y", "width", "height"),
+		})),
 		tool("list_windows", "列出桌面窗口：窗口 id、位置、尺寸与标题。", obj(map[string]any{})),
-		tool("list_apps", "列出已安装的桌面应用及其命令行用法（cli）。优先用命令行完成任务。", obj(map[string]any{})),
+		tool("list_apps", "列出已安装的桌面应用及其命令行用法（cli）。", obj(map[string]any{})),
+		tool("move", "将鼠标指针移到屏幕坐标，可触发悬停。用户接管时拒绝。", obj(map[string]any{
+			"x": intProp("屏幕 x 像素"), "y": intProp("屏幕 y 像素"),
+		}, "x", "y")),
+		tool("wait", "短暂等待界面更新，最长 5 秒，可取消。", obj(map[string]any{
+			"milliseconds": map[string]any{"type": "integer", "minimum": 1, "maximum": maxWaitMilliseconds},
+		}, "milliseconds")),
 		tool("click", "在屏幕坐标处点击。用户接管时拒绝。", obj(map[string]any{
 			"x": intProp("屏幕 x 像素"), "y": intProp("屏幕 y 像素"),
 			"button": map[string]any{"type": "string", "enum": []string{"left", "middle", "right"}},
@@ -191,7 +282,10 @@ func toolDefs() []map[string]any {
 	}
 }
 
-const maxCoord = 16384
+const (
+	maxCoord            = 16384
+	maxWaitMilliseconds = 5000
+)
 
 var (
 	keysRe     = regexp.MustCompile(`^[A-Za-z0-9_+\-]+( [A-Za-z0-9_+\-]+)*$`)
@@ -208,11 +302,11 @@ func (a toolArgs) intArg(name string, required bool, def int) (int, error) {
 		}
 		return def, nil
 	}
-	var f float64
-	if err := json.Unmarshal(raw, &f); err != nil || f != float64(int(f)) {
+	var f *float64
+	if err := json.Unmarshal(raw, &f); err != nil || f == nil || *f != float64(int(*f)) {
 		return 0, fmt.Errorf("参数 %s 必须是整数", name)
 	}
-	n := int(f)
+	n := int(*f)
 	if n < 0 || n > maxCoord {
 		return 0, fmt.Errorf("参数 %s 超出范围 0–%d", name, maxCoord)
 	}
@@ -290,13 +384,42 @@ func (s *MCPServer) xdo(ctx context.Context, args ...string) error {
 func (s *MCPServer) dispatch(ctx context.Context, name string, a toolArgs) (toolResult, error) {
 	switch name {
 	case "screenshot":
-		return s.screenshot(ctx)
+		return s.screenshot(ctx, a["region"])
 	case "list_windows":
 		return s.listWindows(ctx)
 	case "list_apps":
 		apps := InstalledApps(LoadApps(s.Paths.Apps), s.LookPath)
 		b, _ := json.MarshalIndent(apps, "", "  ")
 		return textResult(string(b)), nil
+	case "move":
+		x, err := a.intArg("x", true, 0)
+		if err != nil {
+			return toolResult{}, err
+		}
+		y, err := a.intArg("y", true, 0)
+		if err != nil {
+			return toolResult{}, err
+		}
+		if err := s.xdo(ctx, "mousemove", "--sync", strconv.Itoa(x), strconv.Itoa(y)); err != nil {
+			return toolResult{}, err
+		}
+		return textResult(fmt.Sprintf("鼠标已移到 (%d, %d)", x, y)), nil
+	case "wait":
+		ms, err := a.intArg("milliseconds", true, 0)
+		if err != nil {
+			return toolResult{}, err
+		}
+		if ms < 1 || ms > maxWaitMilliseconds {
+			return toolResult{}, fmt.Errorf("参数 milliseconds 超出范围 1–%d", maxWaitMilliseconds)
+		}
+		timer := time.NewTimer(time.Duration(ms) * time.Millisecond)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return toolResult{}, fmt.Errorf("等待已取消：%w", ctx.Err())
+		case <-timer.C:
+			return textResult(fmt.Sprintf("已等待 %d 毫秒", ms)), nil
+		}
 	case "click":
 		x, err := a.intArg("x", true, 0)
 		if err != nil {
@@ -450,15 +573,64 @@ func (s *MCPServer) screenSize(ctx context.Context) (int, int) {
 	return 1920, 1080
 }
 
-func (s *MCPServer) screenshot(ctx context.Context) (toolResult, error) {
-	png, err := s.Runner.Output(ctx, "import", "-silent", "-window", "root", "png:-")
-	if err != nil || len(png) == 0 {
+func screenshotRegion(raw json.RawMessage) (image.Rectangle, error) {
+	if len(raw) == 0 {
+		return image.Rectangle{}, nil
+	}
+	var a toolArgs
+	if err := json.Unmarshal(raw, &a); err != nil || a == nil {
+		return image.Rectangle{}, fmt.Errorf("参数 region 必须是 JSON 对象")
+	}
+	var values [4]int
+	for i, key := range []string{"x", "y", "width", "height"} {
+		v, err := a.intArg(key, true, 0)
+		if err != nil {
+			return image.Rectangle{}, fmt.Errorf("region: %w", err)
+		}
+		values[i] = v
+	}
+	x, y, w, h := values[0], values[1], values[2], values[3]
+	if w == 0 || h == 0 {
+		return image.Rectangle{}, fmt.Errorf("参数 region 的 width 和 height 必须大于 0")
+	}
+	return image.Rect(x, y, x+w, y+h), nil
+}
+
+func (s *MCPServer) screenshot(ctx context.Context, rawRegion json.RawMessage) (toolResult, error) {
+	region, err := screenshotRegion(rawRegion)
+	if err != nil {
+		return toolResult{}, err
+	}
+	data, err := s.Runner.Output(ctx, "import", "-silent", "-window", "root", "png:-")
+	if err != nil || len(data) == 0 {
 		return toolResult{}, fmt.Errorf("截图失败：%v", err)
 	}
-	w, h := s.screenSize(ctx)
+	var detail string
+	if region.Empty() {
+		w, h := s.screenSize(ctx)
+		detail = fmt.Sprintf("屏幕 %dx%d 像素；click 等工具使用同一坐标。", w, h)
+	} else {
+		img, err := png.Decode(bytes.NewReader(data))
+		if err != nil {
+			return toolResult{}, fmt.Errorf("读取截图失败：%w", err)
+		}
+		screen := img.Bounds()
+		if !region.In(screen) {
+			return toolResult{}, fmt.Errorf("截图区域超出 %dx%d 像素的屏幕", screen.Dx(), screen.Dy())
+		}
+		crop := image.NewNRGBA(image.Rect(0, 0, region.Dx(), region.Dy()))
+		draw.Draw(crop, crop.Bounds(), img, region.Min, draw.Src)
+		var out bytes.Buffer
+		if err := png.Encode(&out, crop); err != nil {
+			return toolResult{}, fmt.Errorf("编码局部截图失败：%w", err)
+		}
+		data = out.Bytes()
+		detail = fmt.Sprintf("屏幕 %dx%d 像素。截图区域 x=%d, y=%d, width=%d, height=%d。键鼠使用整屏坐标。",
+			screen.Dx(), screen.Dy(), region.Min.X, region.Min.Y, region.Dx(), region.Dy())
+	}
 	return toolResult{Content: []map[string]any{
-		{"type": "image", "data": base64.StdEncoding.EncodeToString(png), "mimeType": "image/png"},
-		{"type": "text", "text": fmt.Sprintf("屏幕 %dx%d 像素；click 等工具使用同一坐标。", w, h)},
+		{"type": "image", "data": base64.StdEncoding.EncodeToString(data), "mimeType": "image/png"},
+		{"type": "text", "text": detail},
 	}}, nil
 }
 

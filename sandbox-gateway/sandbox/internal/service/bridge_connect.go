@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -327,6 +328,7 @@ func (b *Bridge) connect(spec openSpec) (provider.Session, error) {
 	}
 	b.sess, b.reviving, b.opened = sess, false, true
 	b.sessHistory = spec.resumeHistory && spec.resumeID != "" && sess.SessionID() == spec.resumeID
+	b.browserUploadPending = slices.Contains(names, "chrome-devtools")
 	b.sessConfig = configStamp(sess)
 	b.sessOpened, b.sessThaw = time.Now(), thawCount()
 	if len(mcp) > 0 && string(mcp) != "null" {
