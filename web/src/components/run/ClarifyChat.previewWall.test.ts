@@ -716,7 +716,7 @@ describe('ClarifyChat option preview window', () => {
   })
 
   it('places the window above the drawer and outside the chat scroller', async () => {
-    const chatSrc = readFileSync(join(here, 'ClarifyChat.vue'), 'utf8')
+    const chatSrc = readFileSync(join(here, 'ClarifyDemoWindow.vue'), 'utf8')
     const drawerSrc = readFileSync(join(here, '../ui/AppDrawer.vue'), 'utf8')
     const windowZ = Number(chatSrc.match(/data-testid="clarify-demo-window"[\s\S]{0,240}\bz-(\d+)\b/)?.[1]
       ?? chatSrc.match(/\bz-(\d+)\b[\s\S]{0,240}data-testid="clarify-demo-window"/)?.[1])

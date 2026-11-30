@@ -17,6 +17,7 @@ import ReactArtifactStage from '@/components/run/ReactArtifactStage.vue'
 import ComposerPrimaryAction from '@/components/run/ComposerPrimaryAction.vue'
 import ClarifyQuestionDeck from '@/components/run/ClarifyQuestionDeck.vue'
 import ClarifyFormCard from '@/components/run/ClarifyFormCard.vue'
+import ClarifyDemoWindow from '@/components/run/ClarifyDemoWindow.vue'
 import type { soloEmbedClient } from '@/lib/solo/soloEmbedClient'
 import { appendPreviewPick, readPreviewMessage, type AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
 import ReviewShell from '@/components/run/ReviewShell.vue'
@@ -36,7 +37,7 @@ import { api } from '@/lib/api/api'
 import { githubRepoOf } from '@/lib/solo/referenceDisplay'
 import { inlineReferences, referenceLabel } from '@/lib/solo/referenceTokens'
 import { attachmentDisplayName, isImageAttachment } from '@/lib/shared/attachments'
-import type { ClarifyImage, ReactAnnotation } from '@/lib/shared/types'
+import type { ClarifyImage, ReactAnnotation, ReactQuestion } from '@/lib/shared/types'
 import { chatImageSrc } from '@/lib/shared/compositeText'
 import { lastMessageText } from '@/lib/chat/messagePreview'
 import { useChatImagePreview } from '@/lib/composables/useChatImagePreview'
@@ -321,6 +322,17 @@ function submitAskChoices() {
   askDeck.reset()
   void answerAsk(text)
 }
+const askDemoFocus = ref<{ questionId: string; optionId: string } | null>(null)
+const askDemo = computed(() => {
+  const focus = askDemoFocus.value
+  if (!focus) return null
+  const option = askQuestions.value.find(q => q.id === focus.questionId)?.options.find(o => o.id === focus.optionId)
+  return option?.demoHtml?.trim() ? { ...focus, label: option.label, html: option.demoHtml } : null
+})
+function openAskDemo(question: ReactQuestion, optionId: string) {
+  askDemoFocus.value = { questionId: question.id, optionId }
+}
+watch(() => `${askTurn.value?.id ?? ''}@${askDeck.step.value}`, () => { askDemoFocus.value = null })
 function submitAskForms() {
   if (askBusy.value || !askDraft.filled.value) return
   const text = askDraft.summary(t('pages.clarify.formPrefix'))
@@ -647,7 +659,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
               />
               <ArtifactFileAttachments :files="turn.files" />
               <div v-if="turn.id === askTurn?.id" class="space-y-3" data-testid="solo-ask-card">
-                <ClarifyQuestionDeck v-if="askQuestions.length" :deck="askDeck" :busy="askBusy" @submit="submitAskChoices" />
+                <ClarifyQuestionDeck v-if="askQuestions.length" :deck="askDeck" :busy="askBusy" @submit="submitAskChoices" @enlarge="openAskDemo" />
                 <ClarifyFormCard v-if="askForms.length" :forms="askForms" :draft="askDraft" :busy="askBusy" @submit="submitAskForms" />
               </div>
               <div v-if="turn.plan.length" class="border-l border-line/70 pl-3 text-[12px] leading-6">
@@ -811,6 +823,15 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
         </div>
       </div>
 
+      <ClarifyDemoWindow
+        v-if="askDemo"
+        :title="`${t('common.htmlPreview.enlargeTitle')} · ${askDemo.label}`"
+        :label="askDemo.label"
+        :html="askDemo.html"
+        :option-id="askDemo.optionId"
+        :highlighted="askDeck.isSelected(askDemo.questionId, askDemo.optionId)"
+        @close="askDemoFocus = null"
+      />
       <AppModal :open="confirmStop" :title="t('pages.solo.stop.title')" :width="440" close-on-esc @close="confirmStop = false">
         <div class="space-y-2 text-[13px] text-txt2" data-testid="solo-stop-modal">
           <p>{{ t('pages.solo.stop.body') }}</p>
