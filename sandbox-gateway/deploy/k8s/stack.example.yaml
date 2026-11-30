@@ -128,9 +128,10 @@ data:
       deployment_mode: production
       public_advertise: https://grasp.example.com
       mcp_advertise: http://grasp.grasp-system.svc.cluster.local:8080
-      # For Ingress, replace this documentation address with the controller's
-      # actual source IPs or dedicated CIDRs as seen by Grasp. Use [] for direct access.
-      trusted_proxies: ["192.0.2.10/32"]
+      # For Ingress, replace this documentation range with the CIDR the
+      # controller pods connect from, such as their dedicated pod subnet.
+      # Pod IPs change on restart, so avoid single /32 addresses. Use [] for direct access.
+      trusted_proxies: ["192.0.2.0/24"]
     database:
       path: /data/grasp.db
     sandbox:
