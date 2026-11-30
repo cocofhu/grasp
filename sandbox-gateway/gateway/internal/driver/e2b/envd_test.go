@@ -93,10 +93,11 @@ func TestEnvdStartDetachedUsesConnectFramesAndReturnsAfterFirstPID(t *testing.T)
 			Process struct {
 				Cmd  string   `json:"cmd"`
 				Args []string `json:"args"`
+				Cwd  string   `json:"cwd"`
 			} `json:"process"`
 			Stdin *bool `json:"stdin"`
 		}
-		if json.Unmarshal(payload, &body) != nil || body.Process.Cmd != "/bin/bash" || len(body.Process.Args) != 3 ||
+		if json.Unmarshal(payload, &body) != nil || body.Process.Cwd != "/" || body.Process.Cmd != "/bin/bash" || len(body.Process.Args) != 3 ||
 			body.Process.Args[0] != "-l" || body.Process.Args[1] != "-c" || body.Process.Args[2] != command || body.Stdin == nil || *body.Stdin {
 			t.Error("process config or explicit closed stdin is wrong")
 		}
@@ -183,6 +184,35 @@ func TestEnvdRequiresVersionSupportingExplicitClosedStdin(t *testing.T) {
 		if err := validateCredentials(sb); err != nil {
 			t.Fatalf("rejected supported bootstrap envd version %q: %v", version, err)
 		}
+	}
+}
+
+func TestTencentAGSDialectIgnoresReportedEnvdVersionOnly(t *testing.T) {
+	ags := &Client{dialect: DialectTencentAGS}
+	sb := bootstrapTestSandbox()
+	sb.EnvdVersion = "0.2.10"
+	if err := ags.validateCredentials(sb); err != nil {
+		t.Fatalf("AGS dialect rejected its fixed reported envd version: %v", err)
+	}
+	if (&Client{}).validateCredentials(sb) == nil {
+		t.Fatal("default dialect accepted envd 0.2.10")
+	}
+	for name, mutate := range map[string]func(*Sandbox){
+		"empty version": func(s *Sandbox) { s.EnvdVersion = "" },
+		"bad id":        func(s *Sandbox) { s.ID = "bad id" },
+		"no envd token": func(s *Sandbox) { s.EnvdAccessToken = "" },
+		"no traffic":    func(s *Sandbox) { s.TrafficAccessToken = "" },
+		"header inject": func(s *Sandbox) { s.TrafficAccessToken = "a\nb" },
+	} {
+		s := bootstrapTestSandbox()
+		s.EnvdVersion = "0.2.10"
+		mutate(s)
+		if ags.validateCredentials(s) == nil {
+			t.Fatalf("AGS dialect accepted %s", name)
+		}
+	}
+	if _, err := NewClient(ClientOptions{APIURL: "https://api.example.com", APIKey: "k", Dialect: "other"}); err == nil {
+		t.Fatal("unknown dialect accepted")
 	}
 }
 

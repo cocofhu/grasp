@@ -19,6 +19,7 @@ services:
       SBGW_E2B_API_KEY: ${E2B_API_KEY:?Set E2B_API_KEY}
       SBGW_E2B_API_URL: ${E2B_API_URL:-}
       SBGW_E2B_SANDBOX_URL: ${E2B_SANDBOX_URL:-}
+      SBGW_E2B_DIALECT: ${E2B_DIALECT:-}
       SBGW_API_KEYS: ${SANDBOX_GATEWAY_API_KEY:?Set SANDBOX_GATEWAY_API_KEY}
     volumes:
       - ${E2B_GATEWAY_CONFIG:?Set E2B_GATEWAY_CONFIG to the prepared profile YAML}:/etc/sandbox-gateway/config.yaml:ro

@@ -93,6 +93,9 @@ func (c *Config) validateE2B() error {
 	if !filepath.IsAbs(e.StateDir) || filepath.Clean(e.StateDir) == "/" || strings.ContainsRune(e.StateDir, '\x00') {
 		return fmt.Errorf("e2b.stateDir must be an explicit absolute persistent directory")
 	}
+	if e.Dialect != "" && e.Dialect != E2BDialectTencentAGS {
+		return fmt.Errorf("e2b.dialect must be empty or %q", E2BDialectTencentAGS)
+	}
 	if e.APIURL == "" {
 		return fmt.Errorf("e2b.apiURL is required; specify your self-hosted API or https://api.e2b.app")
 	}

@@ -4,7 +4,7 @@ navTitle: E2B 部署
 description: 从固定镜像构建 E2B 模板，配置 E2B 网关并与 Grasp 同机启动，处理内网访问、暂停恢复和验收。
 section: deploy
 order: 18
-keywords: [E2B, Embed, 模板, prepare-template, templateID, compose.e2b.yaml, 暂停, 恢复, 快照, ALLOW_SANDBOX_INTERNAL_CIDRS, 部署]
+keywords: [E2B, Embed, AGS, 腾讯云, 模板, prepare-template, templateID, compose.e2b.yaml, 暂停, 恢复, 快照, ALLOW_SANDBOX_INTERNAL_CIDRS, 部署]
 ---
 
 ![动画：网关 YAML 指向 E2B 并按名称登记模板；用 @sha256 固定的镜像构建模板，临时探针 guest 核对依赖和空间，再用 compose.e2b.yaml 启动；Grasp 与网关同机 host 网络，guest 端口转成宿主 loopback；最后验收创建、暂停恢复和各个连接。](/assets/help/video/deploy-e2b-zh.mp4)
@@ -48,6 +48,8 @@ python3 -m venv /tmp/grasp-e2b-builder
 构建后，工具用返回的 `templateID` 起一个禁止公网入站和出网、300 秒后自动销毁的**探针 guest**，核对 CPU、内存、引导程序摘要、`IMAGE_LEVEL`、各个 CLI 和实际可用空间，然后删除它。成功的结果里有可以直接复制的 `gatewayTemplates`。只想校验计划时加 `--dry-run`。
 
 需要桌面镜像时，用桌面镜像的 digest 加 `--desktop` 另建一份模板（至少 4 CPU、8192 MiB、30 GiB），再在命名连接里写 `profile: desktop` 选用。
+
+**腾讯云 Agent Sandbox（AGS）** 不走上面的构建。先用 `ags.Dockerfile` 给环境镜像加上腾讯修改版 envd 并推到 TCR/CCR，再用 `prepare-ags-template.py` 预热镜像、创建沙箱工具，并起探针 guest 验证。结果里的 `templateID` 是沙箱工具 ID，网关 YAML 另加 `e2b.dialect: tencent-ags`。AGS 磁盘最大 20 GiB，`diskGi` 最多填 19。完整步骤和所需 CAM 权限见 [E2B 部署指南的 AGS 一节](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md)。
 
 ## 2. 配置并启动 {#start}
 

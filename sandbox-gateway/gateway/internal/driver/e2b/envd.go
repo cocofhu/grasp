@@ -18,7 +18,7 @@ const maxBootstrapFileBytes = 16 << 20
 const maxProcessFrameBytes = 1 << 20
 
 func (c *Client) envdRequest(ctx context.Context, sb *Sandbox, method, route string, body io.Reader) (*http.Request, error) {
-	if err := validateCredentials(sb); err != nil {
+	if err := c.validateCredentials(sb); err != nil {
 		return nil, err
 	}
 	u, headers, err := c.SandboxEndpoint(sb, bootstrapEnvdPort)
@@ -96,16 +96,20 @@ func (c *Client) StartDetached(ctx context.Context, sb *Sandbox, command string)
 	if strings.TrimSpace(command) == "" || strings.ContainsRune(command, '\x00') {
 		return 0, errors.New("invalid E2B bootstrap command")
 	}
+	// An explicit cwd keeps bootstrap independent of the provider's default
+	// workdir; Tencent AGS sets /workspace via /init whenever envVars are sent.
 	body, err := json.Marshal(struct {
 		Process struct {
 			Cmd  string   `json:"cmd"`
 			Args []string `json:"args"`
+			Cwd  string   `json:"cwd"`
 		} `json:"process"`
 		Stdin bool `json:"stdin"`
 	}{Process: struct {
 		Cmd  string   `json:"cmd"`
 		Args []string `json:"args"`
-	}{Cmd: "/bin/bash", Args: []string{"-l", "-c", command}}, Stdin: false})
+		Cwd  string   `json:"cwd"`
+	}{Cmd: "/bin/bash", Args: []string{"-l", "-c", command}, Cwd: "/"}, Stdin: false})
 	if err != nil {
 		return 0, errors.New("E2B bootstrap process encoding failed")
 	}

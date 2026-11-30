@@ -209,7 +209,7 @@ func buildDriver(cfg *config.Config, installationID string) (driver.Driver, erro
 		return e2bdriver.New(e2bdriver.Options{
 			ClientOptions: e2bdriver.ClientOptions{
 				APIURL: cfg.E2B.APIURL, SandboxURL: cfg.E2B.SandboxURL,
-				APIKey: cfg.E2B.APIKey,
+				APIKey: cfg.E2B.APIKey, Dialect: cfg.E2B.Dialect,
 			},
 			OwnerID: installationID, StateDir: cfg.E2B.StateDir, Profiles: profiles,
 			BootTimeout:   time.Duration(cfg.E2B.BootTimeoutSeconds) * time.Second,

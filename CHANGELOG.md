@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- E2B 网关支持腾讯云 Agent Sandbox（AGS）：设置 `e2b.dialect: tencent-ags`（或 `SBGW_E2B_DIALECT`），用新增的 `ags.Dockerfile` 与 `prepare-ags-template.py` 把 Grasp 环境镜像预热并发布为沙箱工具。网关启动引导进程时显式使用根目录作为工作目录，不再依赖 provider 的默认工作目录。
+
 - 修复澄清节点使用 Cursor 时，点击「确认并流转」后 Agent 找不到 `node_complete`、节点失败的问题。
 
 - 对话中的引导（Steer）图片改为与普通消息一致的缩略图，可点击放大；图片和文字左上角显示「引导」角标，只发图片时不再出现空气泡。

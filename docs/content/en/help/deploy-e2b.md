@@ -4,7 +4,7 @@ navTitle: E2B deployment
 description: Build an E2B template from a pinned image, configure the E2B gateway on the same host as Grasp, and handle internal networking, pause and resume, and acceptance.
 section: deploy
 order: 18
-keywords: [E2B, Embed, template, prepare-template, templateID, compose.e2b.yaml, pause, resume, snapshot, ALLOW_SANDBOX_INTERNAL_CIDRS, deployment]
+keywords: [E2B, Embed, AGS, Tencent Cloud, template, prepare-template, templateID, compose.e2b.yaml, pause, resume, snapshot, ALLOW_SANDBOX_INTERNAL_CIDRS, deployment]
 ---
 
 ![Animation: the gateway YAML points at E2B and lists templates by name. A template is built from an @sha256-pinned image, a temporary probe guest checks dependencies and space, and compose.e2b.yaml starts the stack. Grasp and the gateway share host networking and guest ports become host loopback ports. Finally create, pause and resume, and every connection are checked.](/assets/help/video/deploy-e2b-en.mp4)
@@ -48,6 +48,8 @@ python3 -m venv /tmp/grasp-e2b-builder
 After building, the tool starts a **probe guest** from the returned `templateID`, with no public ingress or egress and a 300-second expiry. It checks CPU, memory, the bootstrap digest, `IMAGE_LEVEL`, every CLI and the actual free space, then deletes the guest. A successful result includes `gatewayTemplates` ready to copy. Add `--dry-run` to validate the plan only.
 
 For a desktop image, build another template from the desktop image digest with `--desktop` (at least 4 CPU, 8192 MiB, 30 GiB), and select it with `profile: desktop` in a named connection.
+
+**Tencent Cloud Agent Sandbox (AGS)** skips the build above. Add Tencent's envd to the environment image with `ags.Dockerfile`, push it to TCR/CCR, then run `prepare-ags-template.py` to precache the image, create a sandbox tool and verify it with a probe guest. The resulting `templateID` is the sandbox tool ID, and the gateway YAML also sets `e2b.dialect: tencent-ags`. AGS disks top out at 20 GiB, so `diskGi` can be at most 19. See the [AGS section of the E2B deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md) for the full steps and required CAM permissions.
 
 ## 2. Configure and start {#start}
 

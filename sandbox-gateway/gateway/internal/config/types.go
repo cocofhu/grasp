@@ -137,9 +137,15 @@ type KubernetesConfig struct {
 	MemoryRequestRatio float64 `yaml:"memoryRequestRatio"`
 }
 
+// E2BDialectTencentAGS selects Tencent Cloud Agent Sandbox (AGS).
+const E2BDialectTencentAGS = "tencent-ags"
+
 // E2BConfig has explicit provider addresses and named prepared templates.
 // One template is selected automatically; multiple templates require a default.
 type E2BConfig struct {
+	// Dialect names an E2B-compatible provider with documented protocol
+	// differences; empty means standard E2B / Embed behavior.
+	Dialect              string                       `yaml:"dialect,omitempty"`
 	APIURL               string                       `yaml:"apiURL"`
 	SandboxURL           string                       `yaml:"sandboxURL"`
 	APIKey               string                       `yaml:"apiKey" json:"-"`

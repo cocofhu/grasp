@@ -293,6 +293,7 @@ e2b:
 
 | `e2b` 字段 | 环境变量 | 默认值 / 要求 | 含义 |
 | --- | --- | --- | --- |
+| `dialect` | `SBGW_E2B_DIALECT` | 空 | 空为标准 E2B / Embed；腾讯云 Agent Sandbox 填 `tencent-ags`，模板用 `prepare-ags-template.py` 准备，见 E2B 部署指南 |
 | `apiURL` | `SBGW_E2B_API_URL` | 必填，无默认 | 你的 E2B 控制 API；自建填写自建地址，云服务填写 `https://api.e2b.app` |
 | `sandboxURL` | `SBGW_E2B_SANDBOX_URL` | 空 | 自建沙箱代理来源；留空使用 provider 返回的每个沙箱域名，返回为空则报错 |
 | `apiKey` | `SBGW_E2B_API_KEY` | 必填 | E2B API key，建议仅环境变量 |

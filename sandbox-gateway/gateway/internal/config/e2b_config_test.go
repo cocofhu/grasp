@@ -66,6 +66,7 @@ func TestE2BValidation(t *testing.T) {
 		"API": func(e *E2BConfig) { e.APIURL = "" }, "origin": func(e *E2BConfig) { e.APIURL = "https://user:secret@api.example/path" }, "port": func(e *E2BConfig) { e.SandboxURL = "http://proxy:65536" },
 		"boot": func(e *E2BConfig) { e.BootTimeoutSeconds = 0 }, "overflow": func(e *E2BConfig) { e.LeaseSeconds = math.MaxInt }, "lease": func(e *E2BConfig) { e.LeaseSeconds = 29 }, "renewal": func(e *E2BConfig) { e.RenewIntervalSeconds = e.LeaseSeconds / 2 },
 		"missing": func(e *E2BConfig) { e.Templates = nil }, "default": func(e *E2BConfig) { e.DefaultTemplate = "missing" },
+		"dialect": func(e *E2BConfig) { e.Dialect = "tencent" },
 		"template": func(e *E2BConfig) {
 			e.Templates["bad"] = E2BTemplateConfig{TemplateID: "x", CPUCores: .5, MemoryMB: 1, DiskGi: 1}
 		},
@@ -96,5 +97,25 @@ func TestE2BEnvironmentAndCloudOrigins(t *testing.T) {
 	c.E2B.SandboxURL = ""
 	if err := c.validate(); err != nil {
 		t.Fatal("provider-returned domain must be supported")
+	}
+}
+
+func TestE2BTencentAGSDialect(t *testing.T) {
+	agsYAML := strings.Replace(e2bYAML, "e2b:\n", "e2b:\n  dialect: tencent-ags\n", 1)
+	c, err := loadYAML(t, agsYAML)
+	if err != nil || c.E2B.Dialect != E2BDialectTencentAGS {
+		t.Fatalf("tencent-ags dialect rejected: %v", err)
+	}
+	// Compose passes an empty SBGW_E2B_DIALECT when E2B_DIALECT is unset.
+	t.Setenv("SBGW_E2B_DIALECT", "")
+	if c, err = loadYAML(t, agsYAML); err != nil || c.E2B.Dialect != E2BDialectTencentAGS {
+		t.Fatalf("empty override must keep the YAML dialect: %v", err)
+	}
+	if c, err = loadYAML(t, e2bYAML); err != nil || c.E2B.Dialect != "" {
+		t.Fatalf("standard dialect must stay the default: %v", err)
+	}
+	t.Setenv("SBGW_E2B_DIALECT", "tencent-ags")
+	if c, err = loadYAML(t, e2bYAML); err != nil || c.E2B.Dialect != E2BDialectTencentAGS {
+		t.Fatalf("SBGW_E2B_DIALECT not applied: %v", err)
 	}
 }
