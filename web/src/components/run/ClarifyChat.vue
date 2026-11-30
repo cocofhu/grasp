@@ -67,6 +67,7 @@ import ChatImageThumb from '../ui/ChatImageThumb.vue'
 import ChatImagePreviewModal from '../ui/ChatImagePreviewModal.vue'
 import ComposerShell from './ComposerShell.vue'
 import ClarifyDemoFrame from './ClarifyDemoFrame.vue'
+import ClarifyDemoWindow from './ClarifyDemoWindow.vue'
 import ClarifyQuestionDeck from './ClarifyQuestionDeck.vue'
 import ClarifyFormCard from './ClarifyFormCard.vue'
 import ThoughtSummaryStatus from './ThoughtSummaryStatus.vue'
@@ -86,16 +87,6 @@ import { lastMessageText } from '@/lib/chat/messagePreview'
 import { createClarifyChatAnchors, priorRailItems, revealRailTarget } from './clarifyChatAnchors'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { choiceEchoRows } from '@/lib/inbox/clarifyDemo'
-import {
-  clampDemoWindow,
-  isClarifyDemoEscapeMessage,
-  moveDemoWindow,
-  placeClarifyDemoWindow,
-  resizeDemoWindow,
-  withDemoEscapeBridge,
-  type DemoWindowBox,
-  type DemoWindowEdge,
-} from '@/lib/inbox/clarifyDemoWindow'
 import { EMBED_DEMO_PREVIEW_KEY } from '@/lib/inbox/embedDemoPreview'
 import { EMBED_IMAGE_PREVIEW_KEY } from '@/lib/inbox/embedImagePreview'
 import { EMBED_PAGE_PICK_KEY } from '@/lib/inbox/embedChat'
@@ -706,13 +697,6 @@ type PreviewFocus = {
 /** One enlarged frame. Opening or closing it does not change the draft selection. */
 const previewFocus = ref<PreviewFocus | null>(null)
 const chatRoot = ref<HTMLElement | null>(null)
-const demoWindowEl = ref<HTMLElement | null>(null)
-const demoBox = ref<DemoWindowBox | null>(null)
-/** True after the title bar or an edge has actually moved this open. */
-const demoUserAdjusted = ref(false)
-let demoPointerCleanup: (() => void) | null = null
-const demoResizeEdges: DemoWindowEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
-const demoWindowTitleId = `clarify-demo-window-title-${useId().replace(/:/g, '')}`
 
 function hasDemoHtml(o: { demoHtml?: string } | undefined): boolean {
   return !!o?.demoHtml?.trim()
@@ -759,172 +743,12 @@ const focusedTitle = computed(() => {
 /** Main-app window only. CoCo draws its own host window and must not get a second layer here. */
 const showDemoWindow = computed(() => !!focusedOption.value && !embedDemoPreview)
 
-const windowDemoHtml = computed(() => withDemoEscapeBridge(focusedOption.value?.demoHtml || ''))
-
-const demoWindowStyle = computed(() => {
-  const box = demoBox.value
-  if (!box) return undefined
-  return {
-    left: `${box.x}px`,
-    top: `${box.y}px`,
-    width: `${box.w}px`,
-    height: `${box.h}px`,
-  }
-})
-
-function viewportSize() {
-  return {
-    w: window.innerWidth || document.documentElement?.clientWidth || 0,
-    h: window.innerHeight || document.documentElement?.clientHeight || 0,
-  }
-}
-
-function layoutDemoWindow() {
-  const viewport = viewportSize()
-  if (demoUserAdjusted.value && demoBox.value) {
-    demoBox.value = clampDemoWindow(demoBox.value, viewport)
-    return
-  }
-  demoBox.value = placeClarifyDemoWindow(viewport)
-}
-
-function stopDemoPointer() {
-  demoPointerCleanup?.()
-  demoPointerCleanup = null
-}
-
-function trackDemoPointer(pointerId: number, onMove: (event: PointerEvent) => void) {
-  stopDemoPointer()
-  const move = (event: PointerEvent) => {
-    if (event.pointerId !== pointerId) return
-    onMove(event)
-  }
-  const up = (event: PointerEvent) => {
-    if (event.pointerId !== pointerId) return
-    stopDemoPointer()
-  }
-  window.addEventListener('pointermove', move)
-  window.addEventListener('pointerup', up)
-  window.addEventListener('pointercancel', up)
-  demoPointerCleanup = () => {
-    window.removeEventListener('pointermove', move)
-    window.removeEventListener('pointerup', up)
-    window.removeEventListener('pointercancel', up)
-  }
-}
-
-function capturePointer(event: PointerEvent) {
-  const host = event.currentTarget
-  if (!(host instanceof HTMLElement) || typeof host.setPointerCapture !== 'function') return
-  try {
-    host.setPointerCapture(event.pointerId)
-  } catch {
-    /* Detached nodes and some test DOMs reject capture. */
-  }
-}
-
-function onTitlePointerDown(event: PointerEvent) {
-  if (event.button !== 0) return
-  const target = event.target
-  if (target instanceof Element && target.closest('[data-testid="clarify-demo-window-close"]')) return
-  const origin = demoBox.value
-  if (!origin) return
-  event.preventDefault()
-  capturePointer(event)
-  const startX = event.clientX
-  const startY = event.clientY
-  trackDemoPointer(event.pointerId, (ev) => {
-    const dx = ev.clientX - startX
-    const dy = ev.clientY - startY
-    if (dx === 0 && dy === 0) return
-    demoUserAdjusted.value = true
-    demoBox.value = moveDemoWindow(origin, dx, dy, viewportSize())
-  })
-}
-
-function onResizePointerDown(edge: DemoWindowEdge, event: PointerEvent) {
-  if (event.button !== 0) return
-  const origin = demoBox.value
-  if (!origin) return
-  event.preventDefault()
-  event.stopPropagation()
-  capturePointer(event)
-  const startX = event.clientX
-  const startY = event.clientY
-  trackDemoPointer(event.pointerId, (ev) => {
-    const dx = ev.clientX - startX
-    const dy = ev.clientY - startY
-    if (dx === 0 && dy === 0) return
-    demoUserAdjusted.value = true
-    demoBox.value = resizeDemoWindow(origin, edge, dx, dy, viewportSize())
-  })
-}
-
-function resizeHandleClass(edge: DemoWindowEdge): string {
-  const base = 'absolute z-20 touch-none'
-  switch (edge) {
-    case 'n':
-      return `${base} inset-x-3 top-0 h-2 cursor-ns-resize`
-    case 's':
-      return `${base} inset-x-3 bottom-0 h-2 cursor-ns-resize`
-    case 'e':
-      return `${base} inset-y-3 right-0 w-2 cursor-ew-resize`
-    case 'w':
-      return `${base} inset-y-3 left-0 w-2 cursor-ew-resize`
-    case 'nw':
-      return `${base} left-0 top-0 h-3 w-3 cursor-nwse-resize`
-    case 'ne':
-      return `${base} right-0 top-0 h-3 w-3 cursor-nesw-resize`
-    case 'sw':
-      return `${base} bottom-0 left-0 h-3 w-3 cursor-nesw-resize`
-    case 'se':
-      return `${base} bottom-0 right-0 h-3 w-3 cursor-nwse-resize`
-  }
-}
-
-function onDemoKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape' && event.key !== 'Esc') return
-  event.preventDefault()
-  closePreviewFocus()
-}
-
-function onDemoEscapeMessage(event: MessageEvent) {
-  if (!isClarifyDemoEscapeMessage(event.data)) return
-  const frame = demoWindowEl.value?.querySelector('iframe')
-  if (frame && event.source !== frame.contentWindow) return
-  closePreviewFocus()
-}
-
-function onDemoWindowResize() {
-  if (showDemoWindow.value) layoutDemoWindow()
-}
-
-function attachDemoWindowListeners() {
-  window.addEventListener('keydown', onDemoKeydown)
-  window.addEventListener('message', onDemoEscapeMessage)
-  window.addEventListener('resize', onDemoWindowResize)
-}
-
-function detachDemoWindowListeners() {
-  window.removeEventListener('keydown', onDemoKeydown)
-  window.removeEventListener('message', onDemoEscapeMessage)
-  window.removeEventListener('resize', onDemoWindowResize)
-}
-
 /** Open this one frame. A later open replaces the content and keeps a user-moved box. */
 function openPreviewFocus(q: ReactQuestion, optionId: string, readonly: boolean, turnIndex: number) {
   const option = q.options.find((o) => o.id === optionId)
   if (!hasDemoHtml(option)) return
-  const alreadyOpen = showDemoWindow.value
   previewFocus.value = { question: q, optionId, readonly, turnIndex }
-  if (embedDemoPreview) {
-    embedDemoPreview.open(option!.demoHtml || '', option!.label)
-    return
-  }
-  if (!alreadyOpen) {
-    demoUserAdjusted.value = false
-    layoutDemoWindow()
-  }
+  embedDemoPreview?.open(option!.demoHtml || '', option!.label)
 }
 
 function closePreviewFocus() {
@@ -940,25 +764,8 @@ watch(
   },
 )
 
-watch(showDemoWindow, (open) => {
-  if (!open) {
-    stopDemoPointer()
-    detachDemoWindowListeners()
-    demoBox.value = null
-    demoUserAdjusted.value = false
-    return
-  }
-  if (!demoBox.value) layoutDemoWindow()
-  attachDemoWindowListeners()
-  void nextTick(() => {
-    demoWindowEl.value?.querySelector<HTMLElement>('[data-testid="clarify-demo-window-close"]')?.focus()
-  })
-})
-
 /** The newest request keeps only a loading headline until the agent stops working on it. */
 onBeforeUnmount(() => {
-  stopDemoPointer()
-  detachDemoWindowListeners()
   if (previewFocus.value) closePreviewFocus()
 })
 
@@ -1858,60 +1665,16 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
     </div>
   </div>
 
-  <Teleport to="body">
-    <div
-      v-if="showDemoWindow && focusedOption && previewFocus"
-      ref="demoWindowEl"
-      class="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-card"
-      role="dialog"
-      :aria-labelledby="demoWindowTitleId"
-      data-testid="clarify-demo-window"
-      :style="demoWindowStyle"
-    >
-      <div
-        v-for="edge in demoResizeEdges"
-        :key="edge"
-        :class="resizeHandleClass(edge)"
-        :data-testid="`clarify-demo-window-resize-${edge}`"
-        @pointerdown="onResizePointerDown(edge, $event)"
-      />
-      <div
-        class="relative z-10 flex h-14 shrink-0 cursor-grab select-none items-center gap-2 border-b border-line px-5 active:cursor-grabbing"
-        data-testid="clarify-demo-window-titlebar"
-        @pointerdown="onTitlePointerDown"
-      >
-        <div :id="demoWindowTitleId" class="min-w-0 flex-1 truncate text-[15px] font-semibold text-txt">
-          {{ focusedTitle }}
-        </div>
-        <button
-          type="button"
-          class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-txt3 hover:bg-elevated hover:text-txt"
-          data-testid="clarify-demo-window-close"
-          @pointerdown.stop
-          @click="closePreviewFocus"
-        >
-          <Icon name="close" :size="18" />
-        </button>
-      </div>
-      <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div
-          class="flex min-h-0 min-w-0 flex-1 flex-col"
-          :data-preview-option="focusedOption.id"
-          data-testid="clarify-preview-wall"
-        >
-          <ClarifyDemoFrame
-            class="min-h-0 flex-1"
-            :label="focusedOption.label"
-            :html="windowDemoHtml"
-            :highlighted="focusedHighlighted"
-            :selected="previewFocus.readonly && focusedHighlighted"
-            :enlargeable="false"
-            expanded
-          />
-        </div>
-      </div>
-    </div>
-  </Teleport>
+  <ClarifyDemoWindow
+    v-if="showDemoWindow && focusedOption && previewFocus"
+    :title="focusedTitle"
+    :label="focusedOption.label"
+    :html="focusedOption.demoHtml || ''"
+    :option-id="focusedOption.id"
+    :highlighted="focusedHighlighted"
+    :selected="previewFocus.readonly && focusedHighlighted"
+    @close="closePreviewFocus"
+  />
 
   <!-- Human history attachment image preview (single slot; no gallery / Esc) -->
   <ChatImagePreviewModal

@@ -232,6 +232,41 @@ describe('SoloSessionPane', () => {
     }
   })
 
+  it('enlarges the selected option demo in the page window and closes it without changing the choice', async () => {
+    const question = {
+      id: 'q1',
+      prompt: '选哪个版式?',
+      options: [
+        { id: 'a', label: '便当格', recommended: true, demoHtml: '<!doctype html><p>A</p>' },
+        { id: 'b', label: '杂志封面', demoHtml: '<!doctype html><p>B</p>' },
+      ],
+    }
+    turns.value = [turn('u:u0', 'user', 'hi'), { ...turn('a:a1', 'agent', 'pick'), questions: [question] }]
+    const wrapper = mountPane(pages, { HtmlPreview: { props: ['html'], template: '<iframe :srcdoc="html" />' } })
+    const windowEl = () => document.body.querySelector('[data-testid="clarify-demo-window"]')
+    try {
+      await flushPromises()
+      expect(windowEl()).toBeNull()
+      await wrapper.get('[data-testid="clarify-demo-enlarge"]').trigger('click')
+      await flushPromises()
+      expect(windowEl()?.textContent).toContain('便当格')
+      expect(windowEl()?.querySelector('[data-testid="clarify-demo-window-titlebar"]')).toBeTruthy()
+      ;(windowEl()!.querySelector('[data-testid="clarify-demo-window-close"]') as HTMLButtonElement).click()
+      await flushPromises()
+      expect(windowEl()).toBeNull()
+
+      await wrapper.get('[data-testid="clarify-demo-enlarge"]').trigger('click')
+      await flushPromises()
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await flushPromises()
+      expect(windowEl()).toBeNull()
+      expect(wrapper.get('[data-testid="clarify-inline-demos"]').text()).toContain('便当格')
+    } finally {
+      wrapper.unmount()
+      turns.value = []
+    }
+  })
+
   it('passes only the current sandbox generation’s preview resources to the stage', async () => {
     const initial = sessionState.value
     let finishOld!: (value: SoloResources) => void
