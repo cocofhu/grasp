@@ -149,6 +149,10 @@ func (s *session) ConfigFiles() []string {
 	return []string{filepath.Join(dir, "mcp.json"), filepath.Join(dir, "cli-config.json")}
 }
 
+// LoadsToolsAtStart: the agent keeps the MCP tool lists it loaded when it
+// opened, so a tool a server adds later stays unknown to it.
+func (s *session) LoadsToolsAtStart() bool { return true }
+
 // Prompt runs one turn. A cancelled ctx cancels the run and waits for it to
 // stop; a bridge that does not stop in time is killed.
 func (s *session) Prompt(ctx context.Context, text string, images []provider.PromptImage) (provider.TurnResult, error) {

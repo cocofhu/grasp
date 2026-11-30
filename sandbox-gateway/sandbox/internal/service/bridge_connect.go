@@ -330,6 +330,7 @@ func (b *Bridge) connect(spec openSpec) (provider.Session, error) {
 	b.sessHistory = spec.resumeHistory && spec.resumeID != "" && sess.SessionID() == spec.resumeID
 	b.browserUploadPending = slices.Contains(names, "chrome-devtools")
 	b.sessConfig = configStamp(sess)
+	b.sessToolsGen = b.toolsGen
 	b.sessOpened, b.sessThaw = time.Now(), thawCount()
 	if len(mcp) > 0 && string(mcp) != "null" {
 		b.lastMCP = append(json.RawMessage(nil), mcp...)

@@ -278,9 +278,7 @@ func (c *acpProvider) reuseSharedSandbox(ctx context.Context, req NodeReq, ss *s
 		})
 	}
 	c.syncSharedBranches(ctx, sb, req)
-	acp := sb.ACP().
-		WithSession(sb.WorkspaceDir, c.mcpServers(req)).
-		WithIdleTimeoutFunc(c.agentIdle).
+	acp := c.runSession(sb.ACP(), sb, req).
 		WithBridgeModel(spec.Env["ACP_BRIDGE_MODEL"]).
 		WithExecution(c.executionForEnvironment(req, spec.Env))
 	if err := acp.Connect(ctx); err != nil {

@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 修复澄清节点使用 Cursor 时，点击「确认并流转」后 Agent 找不到 `node_complete`、节点失败的问题。
+
 - 全新安装版改用数据库账号。通过一次性安装码创建首位管理员，支持账号管理和密码修改。Grasp 与 Gateway 需要各自的空数据库和空数据卷，旧库在启动时会被拒绝。两层沙箱清理都按数据库安装 ID 限定范围，Gateway 自动生成 Docker 和 Kubernetes 工作负载前缀与 E2B 归属标识。
 
 - 修复两个 Grasp 进程同时首次打开 SQLite 数据库时偶发的锁冲突。

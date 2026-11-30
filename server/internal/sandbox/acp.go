@@ -173,6 +173,11 @@ type ACPClient struct {
 	idleTimeout time.Duration
 	idleFn      func() time.Duration
 
+	// toolsGenFn, when set, supplies the run's MCP tool-list generation sent
+	// with connect and every chat, so the bridge can restart an Agent that
+	// only reads its tools at start once the list changed.
+	toolsGenFn func() int
+
 	// bridgeModel is the session ACP_BRIDGE_MODEL string used at ingest to
 	// backfill weak usage keys (default/unknown/empty). Empty disables backfill.
 	bridgeModel string
@@ -256,6 +261,20 @@ func (c *ACPClient) WithIdleTimeout(d time.Duration) *ACPClient {
 func (c *ACPClient) WithIdleTimeoutFunc(f func() time.Duration) *ACPClient {
 	c.idleFn = f
 	return c
+}
+
+// WithToolsGeneration reads the run's MCP tool-list generation at connect and
+// at the start of every turn.
+func (c *ACPClient) WithToolsGeneration(f func() int) *ACPClient {
+	c.toolsGenFn = f
+	return c
+}
+
+// toolsGenerationField adds mcpToolsGeneration to a connect or chat frame.
+func (c *ACPClient) toolsGenerationField(msg map[string]any) {
+	if c.toolsGenFn != nil {
+		msg["mcpToolsGeneration"] = c.toolsGenFn()
+	}
 }
 
 func (c *ACPClient) agentIdle() time.Duration {
@@ -504,6 +523,7 @@ func (c *ACPClient) connectOnce(ctx context.Context) error {
 	if len(c.mcpServers) > 0 {
 		connectMsg["mcpServers"] = c.mcpServers
 	}
+	c.toolsGenerationField(connectMsg)
 	if err := c.send(connectMsg); err != nil {
 		return fmt.Errorf("send connect: %w", err)
 	}

@@ -128,9 +128,7 @@ func (c *acpProvider) openVisitorLane(ctx context.Context, req NodeReq, lane str
 	if err != nil {
 		return nil, err
 	}
-	acp := sb.ACP().WithChat(chatID).
-		WithSession(sb.WorkspaceDir, c.mcpServers(req)).
-		WithIdleTimeoutFunc(c.agentIdle).
+	acp := c.runSession(sb.ACP().WithChat(chatID), sb, req).
 		WithBridgeModel(parked.acp.BridgeModel()).
 		WithExecution(parked.acp.Execution())
 	if err := acp.Connect(ctx); err != nil {

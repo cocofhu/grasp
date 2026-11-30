@@ -68,6 +68,7 @@ type fakeBridge struct {
 	legacy    bool     // connect omits resumed, as bridges before the field did
 	prompts   []string // every chat prompt received (for rehydrate-prime assertions)
 	images    []int    // image attachment count per chat turn
+	toolGens  []string // "op=mcpToolsGeneration" for every connect and chat
 }
 
 var fakeUpgrader = websocket.Upgrader{
@@ -113,6 +114,12 @@ func (b *fakeBridge) promptAt(i int) string {
 	return b.prompts[i]
 }
 
+func (b *fakeBridge) toolGenerations() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]string(nil), b.toolGens...)
+}
+
 func (b *fakeBridge) imageCountAt(i int) int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -136,6 +143,11 @@ func (b *fakeBridge) serveWS(w http.ResponseWriter, r *http.Request) {
 		var m map[string]any
 		if json.Unmarshal(msg, &m) != nil {
 			continue
+		}
+		if op := fmt.Sprint(m["op"]); op == "connect" || op == "chat" {
+			b.mu.Lock()
+			b.toolGens = append(b.toolGens, fmt.Sprintf("%s=%v", op, m["mcpToolsGeneration"]))
+			b.mu.Unlock()
 		}
 		switch fmt.Sprint(m["op"]) {
 		case "connect":

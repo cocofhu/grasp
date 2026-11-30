@@ -380,6 +380,17 @@ func (c *acpProvider) mcpServers(req NodeReq) json.RawMessage {
 	return MCPServersJSON(c.resolvedMCPSpecs(req))
 }
 
+// runSession wires a sandbox ACP client to the run: its workspace, MCP
+// servers, idle limit and MCP tool-list generation.
+func (c *acpProvider) runSession(acp *sandbox.ACPClient, sb *sandbox.Sandbox, req NodeReq) *sandbox.ACPClient {
+	acp = acp.WithSession(sb.WorkspaceDir, c.mcpServers(req)).WithIdleTimeoutFunc(c.agentIdle)
+	if c.host != nil {
+		runID := req.RunID
+		acp = acp.WithToolsGeneration(func() int { return c.host.ToolsListGeneration(runID) })
+	}
+	return acp
+}
+
 // MCPServersJSON builds the ACP session/new mcpServers array from resolved
 // specs. Returns nil when no spec has a URL or command.
 func MCPServersJSON(specs []sandbox.MCPServerSpec) json.RawMessage {

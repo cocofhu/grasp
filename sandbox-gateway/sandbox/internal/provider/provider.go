@@ -184,6 +184,15 @@ type ConfigReader interface {
 	ConfigFiles() []string
 }
 
+// StartupToolLoader is implemented by sessions whose process reads its MCP
+// servers' tool lists only when it starts and ignores
+// notifications/tools/list_changed. Once the platform announces a new tool
+// list generation, the bridge replaces the process before the next turn,
+// resuming the native session, so the agent can call the current tools.
+type StartupToolLoader interface {
+	LoadsToolsAtStart() bool
+}
+
 // Steerer delivers input into the running turn of a session whose
 // Capabilities report Steer.
 type Steerer interface {

@@ -59,6 +59,12 @@ type Bridge struct {
 	browserUploadPending bool
 	// sessConfig stamps the files sess read at start (provider.ConfigReader).
 	sessConfig string
+	// toolsGen is the MCP tool-list generation the platform last announced
+	// (-1 until it announces one); sessToolsGen is what it was when sess
+	// opened. A provider.StartupToolLoader session is replaced once they
+	// differ. Guarded by mu.
+	toolsGen     int64
+	sessToolsGen int64
 	// pointer persists the native session across backend restarts; nil keeps
 	// it in memory only.
 	pointer        *pointerFile
@@ -207,6 +213,8 @@ func NewBridge() *Bridge {
 		turnIdle:        idle,
 		turnMax:         max,
 		maxAgentAge:     agentMaxAgeFromEnv(),
+		toolsGen:        -1,
+		sessToolsGen:    -1,
 	}
 }
 

@@ -38,15 +38,16 @@ func (b *Bridge) agent() provider.Provider {
 }
 
 // recycleStaleAgent replaces a long-lived Agent process before the next turn
-// when it may hold dead connections (the sandbox was frozen since it started)
-// or has served longer than maxAgentAge. Only Agents that resume their native
-// session are recycled: for the others a new process would lose the
-// conversation.
+// when it may hold dead connections (the sandbox was frozen since it started),
+// has served longer than maxAgentAge, or no longer matches the files or MCP
+// tools it read at start. Only Agents that resume their native session are
+// recycled: for the others a new process would lose the conversation.
 func (b *Bridge) recycleStaleAgent() {
 	b.mu.Lock()
-	sess, opened, thaw, config := b.sess, b.sessOpened, b.sessThaw, b.sessConfig
+	open := openedSession{sess: b.sess, at: b.sessOpened, thaw: b.sessThaw, config: b.sessConfig, toolsGen: b.sessToolsGen, announcedToolsGen: b.toolsGen}
 	b.mu.Unlock()
-	why := b.staleReason(sess, opened, thaw, config)
+	sess := open.sess
+	why := b.staleReason(open)
 	if why == "" {
 		return
 	}
@@ -83,18 +84,33 @@ func (b *Bridge) recycleStaleAgent() {
 	b.Broadcast(b.ConnectedPayload(next))
 }
 
-func (b *Bridge) staleReason(sess provider.Session, opened time.Time, thaw int64, config string) string {
-	if !sessionUsable(sess) || b.agent().Transport() == provider.OneShot || resumePointer(sess) == "" {
+// openedSession is what the bridge recorded when sess opened, next to the
+// MCP tool-list generation announced since.
+type openedSession struct {
+	sess              provider.Session
+	at                time.Time
+	thaw              int64
+	config            string
+	toolsGen          int64
+	announcedToolsGen int64
+}
+
+// staleReason says why the session should be replaced, or "" to keep it.
+func (b *Bridge) staleReason(o openedSession) string {
+	if !sessionUsable(o.sess) || b.agent().Transport() == provider.OneShot || resumePointer(o.sess) == "" {
 		return ""
 	}
-	if thawCount() != thaw {
+	if thawCount() != o.thaw {
 		return "沙箱从休眠中恢复"
 	}
-	if b.maxAgentAge > 0 && !opened.IsZero() && time.Since(opened) >= b.maxAgentAge {
+	if b.maxAgentAge > 0 && !o.at.IsZero() && time.Since(o.at) >= b.maxAgentAge {
 		return fmt.Sprintf("Agent 进程已运行超过 %s", b.maxAgentAge)
 	}
-	if configStamp(sess) != config {
+	if configStamp(o.sess) != o.config {
 		return "Agent 的登录或配置文件已更新"
+	}
+	if o.announcedToolsGen != o.toolsGen && loadsToolsAtStart(o.sess) {
+		return "MCP 服务的工具列表已变化"
 	}
 	return ""
 }
