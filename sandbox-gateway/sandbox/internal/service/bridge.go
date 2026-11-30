@@ -54,6 +54,9 @@ type Bridge struct {
 	// continues a session that had. A resumed session that never took one
 	// knows nothing the platform would otherwise replay.
 	sessHistory bool
+	// browserUploadPending seeds the first ordinary Solo turn after a provider
+	// session opens with chrome-devtools. Guarded by mu.
+	browserUploadPending bool
 	// sessConfig stamps the files sess read at start (provider.ConfigReader).
 	sessConfig string
 	// pointer persists the native session across backend restarts; nil keeps

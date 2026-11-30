@@ -152,6 +152,14 @@ const (
 	loopContinuePrompt  = "上一段在反复执行同一个工具调用（参数完全相同），已被终止。工作区里已经写好的文件都还在。不要再重复这个调用：先看清它为什么没有达到预期，换一种做法，再从中断的地方接着做完。"
 )
 
+// soloChatAction marks a normal Solo message from the platform. Skills and
+// workflow prompts use the plain chat action.
+const soloChatAction = "solo_chat"
+
+const soloBrowserUploadIntro = `## 沙箱浏览器网页上传
+在沙箱的有头 Chromium 中操作网页上传时,用 chrome-devtools 的 take_snapshot 定位目标页的文件框或选择文件按钮。确认用户指定的沙箱文件存在且可读,再把其绝对路径交给 upload_file。聊天附件路径见 attached_files。
+通过页面控件完成提交或等待自动上传,核实页面上的文件名与结果。结果未知时先读取页面状态再决定是否重试。文件不明确时询问用户,受阻时说明原因。验证系统文件选择器时用桌面键鼠和截图。`
+
 func (b *Bridge) continueAfterStall(p provider.Session, item queuedPrompt, th *promptTurn) (provider.TurnResult, error) {
 	th.continued.Store(true)
 	th.recover.Store(false)
@@ -239,7 +247,20 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 		images = nil
 	}
 
-	text = b.prependCompactContext(text)
+	b.mu.Lock()
+	introduceBrowserUpload := item.Action == soloChatAction && b.sess == p && b.browserUploadPending
+	compactPreamble := b.compactPreamble
+	b.mu.Unlock()
+	var promptContext string
+	if introduceBrowserUpload {
+		promptContext = soloBrowserUploadIntro + "\n\n"
+	}
+	if compactPreamble != "" {
+		promptContext += "此前对话（节选）：\n" + compactPreamble + "\n\n"
+	}
+	if promptContext != "" {
+		text = promptContext + "本轮用户消息：\n" + text
+	}
 	idle, max := b.turnLimits(item)
 	stopWatch := b.watchTurn(p, th, idle, max)
 	res, err := p.Prompt(turnCtx, text, images)
@@ -247,6 +268,9 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 	b.mu.Lock()
 	if b.sess == p {
 		b.sessHistory = true
+		if introduceBrowserUpload && err == nil {
+			b.browserUploadPending = false
+		}
 	}
 	b.mu.Unlock()
 	if err == nil && res.StopReason == "end_turn" {

@@ -63,6 +63,28 @@ func TestBuildAgentPromptClarify(t *testing.T) {
 	}
 }
 
+func TestBuildAgentPromptBrowserUploadRequiresPreviewAndBrowserMCP(t *testing.T) {
+	root := writeAgent(t, "browser", `{"mcp":[{"name":"chrome-devtools","command":"chrome-devtools-mcp"}]}`)
+	p := newACPProvider(mcp.NewHost(newMemStore()), Options{ProfilesRoot: root}).(*acpProvider)
+	for _, tc := range []struct {
+		name, profile string
+		caps          *models.AgentCapabilities
+		want          bool
+	}{
+		{"preview with browser", "browser", testImplementCaps, true},
+		{"preview without browser", "missing", testImplementCaps, false},
+		{"browser without preview", "browser", testPlainCaps, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := NodeReq{Caps: tc.caps, Config: map[string]any{"agent_profile": tc.profile}}
+			prompt := p.buildAgentPrompt(req, nil, nil)
+			if got := strings.Contains(prompt, strings.TrimSpace(models.BrowserUploadContract)); got != tc.want {
+				t.Errorf("browser upload contract present = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestCapabilityContractsEmpty(t *testing.T) {
 	if got := capabilityContracts(nil); got != "" {
 		t.Errorf("nil caps contracts = %q", got)

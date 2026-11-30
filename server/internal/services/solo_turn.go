@@ -182,6 +182,9 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 	}
 	in := c.svc.buildTurnInput(c.id, q, userMsg.References, prep)
 	finishChanges := c.svc.beginWorkspaceChanges(ctx, prep, q.ID)
+	if q.Command.Name == "" {
+		ctx = sandbox.WithSoloChat(ctx)
+	}
 	out := c.runAgent(ctx, prep, in)
 	finishChanges(out.err != nil || ctx.Err() != nil)
 	c.saveTurnResult(q.ID, started, prep, in, out)

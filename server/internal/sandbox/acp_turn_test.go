@@ -31,6 +31,37 @@ func queueStateFrame(busy bool, runningOpID string, waiting int) map[string]any 
 	return f
 }
 
+func TestChatActionMarksOnlyOrdinarySoloTurns(t *testing.T) {
+	actions := make(chan string, 2)
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
+		switch op {
+		case "connect":
+			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+		case "chat":
+			action, _ := msg["action"].(string)
+			actions <- action
+			opID, _ := msg["opId"].(string)
+			_ = conn.WriteJSON(tagged(doneFrame(), opID))
+		}
+	})
+	c := connectAndClient(t, h, p)
+	ctx := context.Background()
+	for _, turn := range []struct {
+		ctx    context.Context
+		action string
+	}{
+		{WithSoloChat(ctx), "solo_chat"},
+		{ctx, ""},
+	} {
+		if _, err := c.ChatStructured(turn.ctx, "upload", nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := <-actions; got != turn.action {
+			t.Fatalf("action = %q, want %q", got, turn.action)
+		}
+	}
+}
+
 // A tagging bridge still streaming a stale turn: frames of the other opId must
 // neither leak into this turn nor end it.
 func TestRunTurnIgnoresOtherOpFrames(t *testing.T) {

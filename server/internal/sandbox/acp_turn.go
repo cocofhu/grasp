@@ -193,6 +193,8 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 	msg := chatMessage(text, images, opID)
 	if ctx.Value(userChatCommandKey{}) == true {
 		msg["op"] = "chat_command"
+	} else if ctx.Value(soloChatKey{}) == true {
+		msg["action"] = "solo_chat"
 	}
 	turnLimitFields(msg, ctx, idle)
 	if err := c.send(msg); err != nil {

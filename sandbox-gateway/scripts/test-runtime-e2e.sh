@@ -105,6 +105,15 @@ cmp -s "$work/overlay.js" "$repo/sandbox-gateway/sandbox/internal/previewinject/
   die "/__grasp/live-overlay.js 与运行时包源码不一致"
 log "2. 直连预览注入：通过"
 
+deadline=$((SECONDS + ready_timeout))
+until in_box curl -fsS --max-time 2 http://127.0.0.1:9222/json/version -o /dev/null 2>/dev/null; do
+  [ "$SECONDS" -lt "$deadline" ] || die "Chromium 调试端口未就绪"
+  sleep 1
+done
+docker exec -i "$name" node --input-type=module <"$here/test-browser-upload.mjs" ||
+  die "Chromium 页面文件上传验收失败"
+log "2a. 浏览器 MCP 页面上传：通过"
+
 # --- 2b. 应用不在 PREVIEW_PORT：set-upstream 把对外入口接过去（走真实 iptables） ---
 # entry_upstream: which port the injector proxied for the public PREVIEW_PORT entry.
 entry_upstream() {
