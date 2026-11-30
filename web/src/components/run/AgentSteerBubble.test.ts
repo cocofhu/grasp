@@ -1,19 +1,23 @@
 // @vitest-environment happy-dom
 import { createI18n } from 'vue-i18n'
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
+import { EMBED_IMAGE_PREVIEW_KEY } from '@/lib/inbox/embedImagePreview'
+import ChatImagePreviewModal from '../ui/ChatImagePreviewModal.vue'
 import AgentSteerBubble from './AgentSteerBubble.vue'
 
-function mountBubble(props: Record<string, unknown>) {
+function mountBubble(props: Record<string, unknown>, provide: Record<symbol, unknown> = {}) {
   const i18n = createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...common, ...pages } } })
   return mount(AgentSteerBubble, {
     props: { label: '引导', text: '', ...props },
     global: {
       plugins: [i18n],
+      provide,
       stubs: {
         Icon: true,
+        ChatImagePreviewModal: true,
       },
     },
   })
@@ -28,19 +32,63 @@ describe('AgentSteerBubble', () => {
     expect(w.get('.agent-steer-body').classes()).toContain('agent-steer-body-block')
   })
 
-  it('shows image attachments carried by a steer event', () => {
+  it('shows an image-only steer as badged thumbnails without an empty bubble', () => {
     const w = mountBubble({
       text: '[附件] 图片 ×1',
       imageUrls: ['data:image/png;base64,AAAA'],
     })
-    const image = w.get('[data-testid="agent-steer-image-0"] img')
-    expect(image.attributes('src')).toBe('data:image/png;base64,AAAA')
-    expect(w.get('[data-testid="agent-steer-attachments"]').exists()).toBe(true)
-    expect(w.get('.agent-steer-markdown').text()).toBe('')
+    const image = w.get('[data-testid="agent-steer-image-0"]')
+    expect(image.get('[data-testid="agent-steer-image-thumb"] img').attributes('src')).toBe('data:image/png;base64,AAAA')
+    expect(image.get('[data-testid="agent-steer-image-badge"]').text()).toBe('引导')
+    expect(w.find('[data-testid="agent-steer-bubble"]').exists()).toBe(false)
+    expect(w.find('[data-testid="agent-steer-text-badge"]').exists()).toBe(false)
+    expect(w.get('[data-testid="agent-timeline-steer"]').text()).not.toMatch(/附件|图片 ×/u)
+  })
+
+  it('badges both the images and the text bubble, without an inline prefix', () => {
+    const w = mountBubble({
+      text: '按钮换成蓝色、图片 ×2',
+      imageUrls: ['https://example.com/a.png', 'data:image/png;base64,BBBB'],
+    })
+    expect(w.findAll('[data-testid="agent-steer-image-badge"]').map((badge) => badge.text())).toEqual(['引导', '引导'])
+    expect(w.get('[data-testid="agent-steer-text-badge"]').text()).toBe('引导')
+    expect(w.get('.agent-steer-markdown').text()).toBe('按钮换成蓝色')
+    expect(w.find('.agent-steer-label').exists()).toBe(false)
+  })
+
+  it('opens a clicked thumbnail in the image preview', async () => {
+    const w = mountBubble({ text: '', imageUrls: ['https://example.com/a.png'] })
+    const modal = w.getComponent(ChatImagePreviewModal)
+    expect(modal.props('open')).toBe(false)
+    await w.get('[data-testid="agent-steer-image-thumb"]').trigger('click')
+    expect(modal.props('open')).toBe(true)
+    expect(modal.props('src')).toBe('https://example.com/a.png')
+    expect(modal.props('label')).toBe('引导 1')
+    modal.vm.$emit('close')
+    await w.vm.$nextTick()
+    expect(modal.props('open')).toBe(false)
+  })
+
+  it('hands the preview to the embed window when one is provided', async () => {
+    const embed = { open: vi.fn(), close: vi.fn() }
+    const w = mountBubble({ text: '', imageUrls: ['https://example.com/a.png'] }, { [EMBED_IMAGE_PREVIEW_KEY as symbol]: embed })
+    expect(w.findComponent(ChatImagePreviewModal).exists()).toBe(false)
+    await w.get('[data-testid="agent-steer-image-thumb"]').trigger('click')
+    expect(embed.open).toHaveBeenCalledWith('https://example.com/a.png', '引导 1')
+  })
+
+  it('drops duplicate and unsupported image URLs', () => {
+    const w = mountBubble({
+      text: '看这里',
+      imageUrls: [' https://example.com/a.png ', 'https://example.com/a.png', 'javascript:alert(1)', 'file:///etc/passwd', ''],
+    })
+    expect(w.findAll('[data-testid="agent-steer-image-thumb"] img').map((img) => img.attributes('src'))).toEqual(['https://example.com/a.png'])
+    expect(w.findComponent(ChatImagePreviewModal).exists()).toBe(true)
   })
 
   it('renders an image embedded in Markdown', () => {
     const w = mountBubble({ text: '![diagram](data:image/png;base64,AAAA)' })
     expect(w.get('.agent-steer-markdown img').attributes('src')).toBe('data:image/png;base64,AAAA')
+    expect(w.get('[data-testid="agent-steer-text-badge"]').text()).toBe('引导')
   })
 })
