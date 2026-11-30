@@ -6,27 +6,32 @@ import (
 	"time"
 )
 
-func TestAttemptLimiterBoundsBothAddressAndAccount(t *testing.T) {
+func TestAttemptLimiterScopesAccountToSourceAddress(t *testing.T) {
 	var limiter attemptLimiter
 	now := time.Now()
-	for range attemptsPerIP {
+	for range attemptsPerAccountPerIP {
 		if !limiter.allow("first-peer", "owner", now) {
-			t.Fatal("blocked an attempt within the address quota")
+			t.Fatal("blocked an attempt within the address and account quota")
 		}
 	}
-	if limiter.allow("first-peer", "different-account", now) {
-		t.Fatal("address quota reset for a different account")
-	}
-	for n := attemptsPerIP; n < attemptsPerUser; n++ {
-		if !limiter.allow(fmt.Sprintf("peer-%d", n), "owner", now) {
-			t.Fatal("blocked an attempt within the account quota")
+	for range attemptsPerIP {
+		if limiter.allow("first-peer", "owner", now) {
+			t.Fatal("accepted an attempt above the address and account quota")
 		}
 	}
-	if limiter.allow("another-peer", "owner", now) {
-		t.Fatal("account quota reset for a different address")
+	if !limiter.allow("another-peer", "owner", now) {
+		t.Fatal("exhausting the account quota at one address blocked another address")
 	}
-	if !limiter.allow("another-peer", "owner", now.Add(attemptWindow)) {
-		t.Fatal("expired account quota was retained")
+	for range attemptsPerIP - attemptsPerAccountPerIP {
+		if !limiter.allow("first-peer", "another-user", now) {
+			t.Fatal("rejected attempts spent the shared address quota")
+		}
+	}
+	if limiter.allow("first-peer", "", now) {
+		t.Fatal("accepted a setup attempt above the shared address quota")
+	}
+	if !limiter.allow("first-peer", "owner", now.Add(attemptWindow)) {
+		t.Fatal("expired quotas were retained")
 	}
 }
 
@@ -38,10 +43,11 @@ func TestAttemptLimiterAdmitsNewClientsAtCapacity(t *testing.T) {
 			t.Fatal("full rate-limit tables blocked a new client")
 		}
 	}
-	if len(limiter.ip.entries) != attemptCapacity || len(limiter.account.entries) != attemptCapacity {
+	if len(limiter.byIP.entries) != attemptCapacity || len(limiter.byIPAndAccount.entries) != attemptCapacity {
 		t.Fatal("rate-limit tables did not stay bounded")
 	}
-	if limiter.ip.entries["peer-0"] != nil || limiter.account.entries["owner-0"] != nil {
+	if limiter.byIP.entries[attemptKey{ip: "peer-0"}] != nil ||
+		limiter.byIPAndAccount.entries[attemptKey{ip: "peer-0", username: "owner-0"}] != nil {
 		t.Fatal("the oldest entries were not evicted")
 	}
 }

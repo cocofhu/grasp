@@ -321,22 +321,42 @@ func TestLoginHandlerWrongPassword(t *testing.T) {
 	}
 }
 
-func TestLoginHandlerThrottlesRepeatedFailures(t *testing.T) {
-	_, r := setupAuthHTTP(t)
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "wrong"})
-	for i := 0; i < 11; i++ {
-		w := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/login", bytes.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Forwarded-For", "10.0.0.99")
-		r.ServeHTTP(w, req)
-		want := http.StatusUnauthorized
-		if i == 10 {
-			want = http.StatusTooManyRequests
-		}
-		if w.Code != want {
-			t.Fatalf("attempt %d: %d", i+1, w.Code)
-		}
+func TestLoginHandlerSeparatesClientsOfTrustedProxy(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		proxies []string
+		want    int
+	}{
+		{name: "trusted proxy", proxies: []string{"192.0.2.10/32"}, want: http.StatusOK},
+		{name: "untrusted proxy", want: http.StatusTooManyRequests},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, r := setupAuthHTTP(t)
+			if err := r.SetTrustedProxies(tt.proxies); err != nil {
+				t.Fatal(err)
+			}
+			login := func(username, password, forwardedIP string) int {
+				body, _ := json.Marshal(map[string]string{"username": username, "password": password})
+				req := httptest.NewRequest(http.MethodPost, "/login", bytes.NewReader(body))
+				req.RemoteAddr = "192.0.2.10:1234"
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("X-Forwarded-For", forwardedIP)
+				w := httptest.NewRecorder()
+				r.ServeHTTP(w, req)
+				return w.Code
+			}
+			for attempt := range 5 {
+				if got := login(" ADMIN ", "wrong", "198.51.100.20"); got != http.StatusUnauthorized {
+					t.Fatalf("attempt %d: got status %d", attempt+1, got)
+				}
+			}
+			if got := login("admin", "wrong", "198.51.100.20"); got != http.StatusTooManyRequests {
+				t.Fatalf("same client after reaching the quota: got status %d", got)
+			}
+			if got := login("admin", "secret", "198.51.100.21"); got != tt.want {
+				t.Fatalf("same account with a different forwarded IP: got status %d, want %d", got, tt.want)
+			}
+		})
 	}
 }
 

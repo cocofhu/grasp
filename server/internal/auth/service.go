@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
@@ -28,9 +29,10 @@ var errInvalidCredentials = errors.New(ErrInvalidCred)
 
 // Service handles accounts, login and session revocation.
 type Service struct {
-	db       *gorm.DB
-	cfg      func() *config.Config
-	attempts attemptLimiter
+	db                 *gorm.DB
+	cfg                func() *config.Config
+	attempts           attemptLimiter
+	warnedUnresolvedIP sync.Once
 }
 
 // IssuedSession carries the bearer token only when issuing a cookie.

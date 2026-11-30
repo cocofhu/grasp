@@ -122,7 +122,9 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 
 使用空的 Grasp 数据库、Gateway 数据库和持久卷部署。各部署使用自己的 Gateway 资源范围。以发布镜像启动后，运行 `./start.sh setup-code` 获取安装码。源码栈使用 `./start.sh dev setup-code`。在登录页填入安装码、用户名和密码。安装码有效期为 30 分钟，创建首位管理员后即失效。登录后在账号设置修改密码，管理员可管理其他账号。
 
-反向代理部署时，配置实际代理的地址或 CIDR，并由受信代理设置客户端 IP 头。设置 `server.trusted_proxies: []` 可只使用直接连接的来源地址。修改后需重启 Grasp。
+通过反向代理部署时，必须在 `server.trusted_proxies` 或 `GRASP_TRUSTED_PROXIES` 中配置 Grasp 实际看到的代理 IP 或专用网段，并由代理设置可信客户端 IP 头。否则代理后的用户会共用来源 IP 的登录额度。直连部署可设置 `server.trusted_proxies: []`。修改后需重启 Grasp。
+
+限流窗口为 1 分钟。首次设置、登录和密码修改共用每个来源 IP 的 10 次额度。同一来源对同一账号的登录和密码修改最多 5 次。
 
 ### 连接 gateway 与选择环境
 

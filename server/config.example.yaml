@@ -16,7 +16,7 @@
 
 server:
   port: 8080
-  # Specify the IP addresses or CIDRs of the proxies that set client IP headers.
+  # Behind a reverse proxy, list the actual source IPs or CIDRs that forward client IPs.
   # Use [] to disable forwarded client IP headers.
   trusted_proxies: ["127.0.0.1", "::1"]
   # 共享或正式部署使用 production。

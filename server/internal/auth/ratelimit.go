@@ -7,59 +7,71 @@ import (
 )
 
 const (
-	attemptWindow   = time.Minute
-	attemptCapacity = 4096
-	attemptsPerIP   = 10
-	attemptsPerUser = 30
+	attemptWindow           = time.Minute
+	attemptCapacity         = 4096
+	attemptsPerIP           = 10
+	attemptsPerAccountPerIP = 5
 )
 
 type attemptLimiter struct {
-	mu      sync.Mutex
-	ip      attemptTable
-	account attemptTable
+	mu             sync.Mutex
+	byIP           attemptTable
+	byIPAndAccount attemptTable
 }
 
 func (l *attemptLimiter) allow(ip, username string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if !l.ip.allow(ip, now, attemptsPerIP) {
+
+	source := l.byIP.entry(attemptKey{ip: ip}, now)
+	if source.count >= attemptsPerIP {
 		return false
 	}
-	return username == "" || l.account.allow(username, now, attemptsPerUser)
+	if username != "" {
+		account := l.byIPAndAccount.entry(attemptKey{ip: ip, username: username}, now)
+		if account.count >= attemptsPerAccountPerIP {
+			return false
+		}
+		account.count++
+	}
+	source.count++
+	return true
+}
+
+type attemptKey struct {
+	ip       string
+	username string
 }
 
 type attemptEntry struct {
-	key   string
+	key   attemptKey
 	start time.Time
 	count int
 }
 
 type attemptTable struct {
 	recent  list.List
-	entries map[string]*list.Element
+	entries map[attemptKey]*list.Element
 }
 
-func (t *attemptTable) allow(key string, now time.Time, limit int) bool {
+func (t *attemptTable) entry(key attemptKey, now time.Time) *attemptEntry {
 	if element := t.entries[key]; element != nil {
 		entry := element.Value.(*attemptEntry)
 		if now.Sub(entry.start) >= attemptWindow {
 			entry.start, entry.count = now, 0
 		}
 		t.recent.MoveToFront(element)
-		if entry.count >= limit {
-			return false
-		}
-		entry.count++
-		return true
+		return entry
 	}
 	if t.entries == nil {
-		t.entries = make(map[string]*list.Element)
+		t.entries = make(map[attemptKey]*list.Element)
 	}
 	if len(t.entries) == attemptCapacity {
 		oldest := t.recent.Back()
 		delete(t.entries, oldest.Value.(*attemptEntry).key)
 		t.recent.Remove(oldest)
 	}
-	t.entries[key] = t.recent.PushFront(&attemptEntry{key: key, start: now, count: 1})
-	return true
+	entry := &attemptEntry{key: key, start: now}
+	t.entries[key] = t.recent.PushFront(entry)
+	return entry
 }

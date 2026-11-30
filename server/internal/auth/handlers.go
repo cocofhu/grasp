@@ -102,8 +102,16 @@ func (s *Service) allowAttempt(c *gin.Context, username string) bool {
 	if !usernamePattern.MatchString(username) {
 		username = ""
 	}
-	if s.attempts.allow(c.ClientIP(), username, time.Now()) {
+	clientIP := c.ClientIP()
+	if s.attempts.allow(clientIP, username, time.Now()) {
 		return true
+	}
+	if clientIP != "" && clientIP == c.RemoteIP() &&
+		(c.GetHeader("X-Forwarded-For") != "" || c.GetHeader("X-Real-IP") != "") {
+		s.warnedUnresolvedIP.Do(func() {
+			log.Warn().Str("peer_ip", clientIP).
+				Msg("auth rate limit used the connection IP despite a forwarded IP header. Check server.trusted_proxies and the proxy headers")
+		})
 	}
 	c.Header("Retry-After", "60")
 	c.Header("Cache-Control", "no-store")

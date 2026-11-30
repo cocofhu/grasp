@@ -141,9 +141,9 @@ func TestPasswordChangeIsRateLimited(t *testing.T) {
 	}
 	cookie := &http.Cookie{Name: CookieName, Value: session.Token}
 	now := time.Now()
-	for range attemptsPerIP {
+	for range attemptsPerAccountPerIP {
 		if !s.attempts.allow("192.0.2.1", session.Username, now) {
-			t.Fatal("fixture reached the address limit early")
+			t.Fatal("fixture reached the account limit early")
 		}
 	}
 	authRequest(t, accountRoutes(s), http.MethodPut, "/api/auth/password",
