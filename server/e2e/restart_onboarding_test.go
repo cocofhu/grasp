@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -22,6 +23,18 @@ import (
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
+
+func TestRestartReattachComposeReadsOnlyStdout(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte("#!/bin/sh\nprintf 'fixture stdout\\n'\nprintf 'fixture diagnostic\\n' >&2\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	s := &stack{t: t, root: dir, env: os.Environ()}
+	if got := s.compose("exec", "-T", "grasp", "/app/grasp-server", "setup-code"); got != "fixture stdout\n" {
+		t.Fatalf("compose stdout = %q", got)
+	}
+}
 
 // TestRestartReattachOnboardingContract drives the real restart fixture through current
 // HTTP handlers and persistence without Docker or a real model API key.

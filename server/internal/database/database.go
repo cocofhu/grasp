@@ -242,7 +242,7 @@ func closeGorm(db *gorm.DB) error {
 }
 
 func connect(cfg config.DatabaseConfig) (*gorm.DB, error) {
-	options := &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)}
+	options := gorm.Config{Logger: logger.Default.LogMode(logger.Silent)}
 	var dialector gorm.Dialector
 	switch cfg.Driver {
 	case "", "sqlite":
@@ -271,11 +271,8 @@ func connect(cfg config.DatabaseConfig) (*gorm.DB, error) {
 	default:
 		return nil, fmt.Errorf("unsupported database.driver %q (want sqlite, mysql, or postgres)", cfg.Driver)
 	}
-	db, err := gorm.Open(dialector, options)
+	db, err := openWithSQLiteRetry(dialector, options)
 	if err != nil {
-		if db != nil {
-			_ = closeGorm(db)
-		}
 		return nil, err
 	}
 	pool, err := db.DB()
@@ -290,6 +287,27 @@ func connect(cfg config.DatabaseConfig) (*gorm.DB, error) {
 		pool.SetConnMaxLifetime(time.Hour)
 	}
 	return db, nil
+}
+
+func openWithSQLiteRetry(dialector gorm.Dialector, config gorm.Config) (*gorm.DB, error) {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		options := config
+		db, err := gorm.Open(dialector, &options)
+		if err == nil {
+			return db, nil
+		}
+		if db != nil {
+			_ = closeGorm(db)
+		}
+		// On a new SQLite file, concurrent opens can conflict while the
+		// driver enables WAL, before the schema transaction takes its lock.
+		// SQLite may return immediately if waiting would deadlock.
+		if dialector.Name() != "sqlite" || !sqliteBusy(err) || time.Now().After(deadline) {
+			return nil, err
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
 }
 
 // ensureWorkspace seeds the singleton workspace row.
