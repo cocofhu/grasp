@@ -81,13 +81,16 @@ const (
 	MergeRequestContract         = "\n\n## 产物:合并请求 merge_request\n对每个有改动的仓库(位于 `/root/workspace/<name>/`)先把目标分支合入工作分支并推送,再创建或复用 MR/PR,最后调用 `set_merge_request` 写入 `merge_request.json`:`summary` 必填;`items[]` 每仓一条,含 `repo`、`sourceBranch`、`targetBranch`、`provider`(github|gitlab|other)、`state`(created|reused|merged|unsupported)、`url`、`note`。`state` 不是 `unsupported` 时 `url` 必填;平台无法调用 API 时写 `unsupported` 并在 `note` 说明原因与手动操作方式。如实记录,不得编造链接。\n"
 	PreflightContract            = "\n\n## 产物:环境确认 preflight\n调用 `set_preflight` 写入 `preflight.json`:对照计划/仓库/已有变量推断运行所需环境项(地址、账号、密码、密钥、端口等)。\n**必填**:`summary`(非空)、`confirmed=true`;`fields[]` 每项 `name`+`value` 明文;`unresolved` 必须为空。`fields` 可为空数组。可选 `label`、`verified`、`verification`(sandbox_probe|user_attested|mixed)、`source`(form|choice|chat)、`notes`。\n缺口用 `ask_question`(有限选项)或 `ask_form`(需键入,type 仅 text|url)采集,尽量在沙箱核验。表单提交不能代替 set_preflight;禁止用 `write_artifact` 写 `preflight.json`。完成后平台把 fields 写入运行变量。\n"
 	PageContract                 = "\n\n## 产物:页面稿 page.html\n用 `write_artifact(name=\"page.html\", kind=\"html\")` 写入**单文件、自包含**的网页(以 `<!doctype html>` 开头,CSS/JS 全部内联,不引用外部资源,图形用内联 SVG/CSS),写完 `set_artifact_preview(\"page.html\")` 钉到预览。不要在仓库里写这个文件。\n需求指向已有页面时,先只读定位目标路由、组件、全局样式与设计令牌,在真实页面骨架中呈现改后目标态,复用现有信息架构与视觉风格;不得编造与业务无关的通用 demo,不得写入密钥或凭据。\n运行环境:sandbox iframe(无 allow-same-origin),禁止 localStorage/sessionStorage/cookie;需要真实浏览器能力时改用 `set_preview` 登记运行中的应用。\n"
-	TestResultContract           = "\n\n## 产物:测试结果 test_result(判定产物)\n" +
+	BrowserUploadContract        = "\n\n## 沙箱浏览器网页上传\n" +
+		"在沙箱的有头 Chromium 中操作网页上传时,用 chrome-devtools 的 `take_snapshot` 在目标标签页定位文件框或选择文件按钮。确认用户指定的沙箱文件存在且可读,再将绝对路径交给 `upload_file`。\n" +
+		"通过页面控件提交或等待自动上传,核实文件名和页面结果。结果未知时先读取页面状态再决定是否重试。工具或文件不可用时说明卡点。验证系统文件选择器时使用桌面键鼠和截图。\n"
+	TestResultContract = "\n\n## 产物:测试结果 test_result(判定产物)\n" +
 		"调用 `set_test_result` 写入结构化测试总结(总体结论 + 用例结果 + 缺陷/偏差/评估)。如实记录通过与失败,不要粉饰。\n" +
 		"**判定**:只要有用例 status=failed,平台判定本节点未通过,流程走 fail 出口。只有实际执行并通过的用例才写 passed;没执行的写 skipped,并在 `detail` 写明原因(必填)。\n" +
 		"**计划覆盖(plan_coverage)**:本次运行存在计划且叶子非空时,必须提交 `plan_coverage[]`,逐叶子填写 `plan_id`、`passed`、非空 `evidence`,以及 `cases`(验证该叶子的用例名,须与 `cases[].name` 一致);须覆盖全部叶子、全部 passed=true,且引用的用例全部 passed,否则判定未通过。叶子关联的用例被 skipped 即视为该叶子未验证。先 `get_plan` 再逐项填写。\n" +
 		"**仓库测试布局**:在各仓子目录分别执行测试,汇总到**单一** `set_test_result.cases[]`;用例 `name` 建议加仓名前缀,如「[backend] API 测试」。\n" +
 		"**浏览器 E2E**:沙箱已预装无头 Chromium 与 Playwright 依赖(`PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`)。需要验证前端行为时自行启动被测应用(绑定 `127.0.0.1:<port>`)后执行,不得以「无法做浏览器验收」为由跳过。截图(最多 10 张)先存 PNG,再用 `artifact-upload <文件> --caption \"说明\"` 上传,在 `screenshots` 里用 `{artifact, caption}` 引用;不支持内联 base64。\n" +
-		"**网页上传验收**要求同一轮工具记录里有通过文件控件或系统选择器选文件的动作，并在页面核实所选文件名和提交后的结果，才写 passed。在 `detail` 写明文件名和页面结果。接口验证按接口用例记录。缺少工具、文件或权限导致用例无法执行时写 skipped 和具体原因。\n"
+		"**网页上传验收**以实际运行的界面操作和页面断言为据。可用浏览器 MCP、系统文件选择器或 Playwright 的 `setInputFiles` 选文件,按页面流程提交并核实文件名和最终状态。通过时在 `detail` 记录操作方式和页面结果。接口验证按接口用例记录。\n"
 )
 
 var schemaContracts = map[string]string{

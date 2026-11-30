@@ -118,6 +118,27 @@ func TestMCPServeWaitCancellation(t *testing.T) {
 	}
 }
 
+func TestMCPServeDuplicateWaitKeepsOriginalCancellation(t *testing.T) {
+	s, _, _ := newMCP(t, true)
+	in := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wait","arguments":{"milliseconds":5000}}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wait","arguments":{"milliseconds":5000}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}`,
+	}, "\n")
+	var out bytes.Buffer
+	if err := s.Serve(context.Background(), strings.NewReader(in), &out); err != nil {
+		t.Fatal(err)
+	}
+	var resp rpcResponse
+	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
+		t.Fatalf("expected only a duplicate-request error: %s", out.String())
+	}
+	if string(resp.ID) != "1" || resp.Error == nil || resp.Error.Code != -32600 ||
+		resp.Error.Message != "duplicate request ID" {
+		t.Fatalf("expected only a duplicate-request error: %s", out.String())
+	}
+}
+
 func TestMCPScreenshotRegion(t *testing.T) {
 	s, fr, _ := newMCP(t, true)
 	full := image.NewNRGBA(image.Rect(0, 0, 5, 4))
@@ -231,7 +252,7 @@ func TestMCPToolsDriveX(t *testing.T) {
 	}
 
 	ok := []struct{ name, args, want string }{
-		{"move", `{"x":5,"y":6}`, "mousemove 5 6"},
+		{"move", `{"x":5,"y":6}`, "mousemove --sync 5 6"},
 		{"click", `{"x":100,"y":200}`, "mousemove --sync 100 200 click 1"},
 		{"click", `{"x":1,"y":2,"button":"right","double":true}`, "mousemove --sync 1 2 click --repeat 2 --delay 120 3"},
 		{"drag", `{"from_x":1,"from_y":2,"to_x":3,"to_y":4}`, "mousemove --sync 1 2 mousedown 1 mousemove --sync 3 4 mouseup 1"},

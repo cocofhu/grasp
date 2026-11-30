@@ -152,17 +152,13 @@ const (
 	loopContinuePrompt  = "上一段在反复执行同一个工具调用（参数完全相同），已被终止。工作区里已经写好的文件都还在。不要再重复这个调用：先看清它为什么没有达到预期，换一种做法，再从中断的地方接着做完。"
 )
 
-// Browser uploads use the same guidance across providers, including Solo and
-// workflow turns. The bridge adds it after it resolves local attachment paths.
-const browserUploadContext = `
+// soloChatAction marks a normal Solo message from the platform. Skills and
+// workflow prompts use the plain chat action.
+const soloChatAction = "solo_chat"
 
-<grasp_browser_upload>
-（平台操作约定，仅用于把文件上传到网页的任务。）
-- 在用户可见的沙箱浏览器当前标签页用 chrome-devtools 的 take_snapshot 定位文件框或打开文件选择器的按钮。先确认用户指定的文件在当前沙箱中存在且可读，再把其绝对路径按工具参数传给 upload_file。聊天附件路径见 attached_files，工作区文件用其实际路径。文件不明确时先问用户。
-- 文件选择和提交须使用页面已有的界面交互。页面有提交按钮时点击提交，自动上传时等待结果。确认页面显示的文件名和最终结果后再报告完成。提交结果未知时先看最新页面状态，再决定是否重试。
-- 工具缺失或文件不可读时说明卡在哪一步。缺少 chrome-devtools 时提示在 Agent 的「MCP → 快捷添加 → 浏览器」启用。需要验证系统文件选择器时用 desktop 的键鼠和截图工具。
-- 若用户要求操作其直连预览标签页，请用户在页面里选择文件，等用户回来后用 page_state 查看最新状态并继续。
-</grasp_browser_upload>`
+const soloBrowserUploadIntro = `## 沙箱浏览器网页上传
+在沙箱的有头 Chromium 中操作网页上传时,用 chrome-devtools 的 take_snapshot 定位目标页的文件框或选择文件按钮。确认用户指定的沙箱文件存在且可读,再把其绝对路径交给 upload_file。聊天附件路径见 attached_files。
+通过页面控件完成提交或等待自动上传,核实页面上的文件名与结果。结果未知时先读取页面状态再决定是否重试。文件不明确时询问用户,受阻时说明原因。验证系统文件选择器时用桌面键鼠和截图。`
 
 func (b *Bridge) continueAfterStall(p provider.Session, item queuedPrompt, th *promptTurn) (provider.TurnResult, error) {
 	th.continued.Store(true)
@@ -199,7 +195,7 @@ func (b *Bridge) continueAfterStall(p provider.Session, item queuedPrompt, th *p
 
 	idle, max := b.turnLimits(item)
 	stopWatch := b.watchTurn(p, th, idle, max)
-	res, err := p.Prompt(turnCtx, prompt+browserUploadContext, nil)
+	res, err := p.Prompt(turnCtx, prompt, nil)
 	stopWatch()
 	return res, err
 }
@@ -252,13 +248,25 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 	}
 
 	text = b.prependCompactContext(text)
+	var introduceBrowserUpload bool
+	if item.Action == soloChatAction {
+		b.mu.Lock()
+		introduceBrowserUpload = b.sess == p && b.browserUploadPending
+		b.mu.Unlock()
+		if introduceBrowserUpload {
+			text = soloBrowserUploadIntro + "\n\n本轮用户消息：\n" + text
+		}
+	}
 	idle, max := b.turnLimits(item)
 	stopWatch := b.watchTurn(p, th, idle, max)
-	res, err := p.Prompt(turnCtx, text+browserUploadContext, images)
+	res, err := p.Prompt(turnCtx, text, images)
 	stopWatch()
 	b.mu.Lock()
 	if b.sess == p {
 		b.sessHistory = true
+		if introduceBrowserUpload && err == nil {
+			b.browserUploadPending = false
+		}
 	}
 	b.mu.Unlock()
 	if err == nil && res.StopReason == "end_turn" {

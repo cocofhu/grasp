@@ -308,25 +308,62 @@ func TestRestartAgentAndNewContextNeverResume(t *testing.T) {
 	}
 }
 
-func TestBrowserUploadPromptUsesMaterializedAttachment(t *testing.T) {
+func TestSoloBrowserUploadIntroUsesMCPAndRunsOncePerSession(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
-	b, sess := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
-	msg := "用网页上传附件"
-	files := []PromptImage{{Name: "report.txt", MimeType: "text/plain", Data: "aGk=", Ref: "blob:browser-upload"}}
-	if err := b.ChatWithLimits(msg, "upload", "chat", files, 0, 0); err != nil {
+	b, first := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
+	t.Cleanup(b.closeAgent)
+	close(first.release)
+	send := func(sess *lifeSess, action, text string, files []PromptImage) string {
+		t.Helper()
+		if err := b.ChatWithLimits(text, text, action, files, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		prompt := awaitPrompt(t, sess)
+		waitIdle(t, b)
+		return prompt
+	}
+	if prompt := send(first, soloChatAction, "no browser", nil); prompt != "no browser" {
+		t.Fatalf("Solo prompt without browser MCP = %q", prompt)
+	}
+
+	native, err := b.connect(openSpec{
+		cwd: first.CWD(),
+		mcp: json.RawMessage(`[{"name":"chrome-devtools","command":"chrome-devtools-mcp"}]`),
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	prompt := awaitPrompt(t, sess)
+	sess := native.(*lifeSess)
+	close(sess.release)
+	if prompt := send(sess, "chat", "skill prompt", nil); prompt != "skill prompt" {
+		t.Fatalf("unmarked prompt = %q", prompt)
+	}
+
+	msg := "用网页上传附件"
+	files := []PromptImage{{Name: "report.txt", MimeType: "text/plain", Data: "aGk=", Ref: "blob:browser-upload"}}
+	prompt := send(sess, soloChatAction, msg, files)
 	file := filepath.Join(tmp, "sbx-attach", "browser-upload", "report.txt")
-	if !strings.HasPrefix(prompt, msg) || !strings.Contains(prompt, file) ||
-		!strings.Contains(prompt, "upload_file") || !strings.Contains(prompt, "page_state") {
+	if !strings.HasPrefix(prompt, soloBrowserUploadIntro) ||
+		!strings.Contains(prompt, msg) || !strings.Contains(prompt, file) {
 		t.Fatalf("missing attachment path or browser upload instructions: %q", prompt)
 	}
 	if data, err := os.ReadFile(file); err != nil || string(data) != "hi" {
 		t.Fatalf("materialized file = %q, err = %v", data, err)
 	}
-	close(sess.release)
+	if prompt := send(sess, soloChatAction, "next message", nil); prompt != "next message" {
+		t.Fatalf("follow-up prompt = %q", prompt)
+	}
+
+	native, err = b.RestartChatContext()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := native.(*lifeSess)
+	close(fresh.release)
+	if prompt := send(fresh, soloChatAction, "fresh context", nil); !strings.HasPrefix(prompt, soloBrowserUploadIntro) {
+		t.Fatalf("fresh context prompt = %q", prompt)
+	}
 }
 
 func TestAgentExitRevivesOnTheSameSessionAndKeepsTheQueue(t *testing.T) {
@@ -346,7 +383,7 @@ func TestAgentExitRevivesOnTheSameSessionAndKeepsTheQueue(t *testing.T) {
 	if opens[1].ResumeSessionID != first.id {
 		t.Fatalf("revival resumed %q, want %q", opens[1].ResumeSessionID, first.id)
 	}
-	if got := awaitPrompt(t, sessions[1]); got != "queued"+browserUploadContext {
+	if got := awaitPrompt(t, sessions[1]); got != "queued" {
 		t.Fatalf("revived session ran %q, want the queued prompt", got)
 	}
 	close(sessions[1].release)
@@ -406,7 +443,7 @@ func TestPromptDuringRevivalWaitsForTheRevivedAgent(t *testing.T) {
 	}
 	close(agent.hold)
 	_, sessions := awaitOpens(t, agent, 2)
-	if got := awaitPrompt(t, sessions[1]); got != "while reviving"+browserUploadContext {
+	if got := awaitPrompt(t, sessions[1]); got != "while reviving" {
 		t.Fatalf("revived agent ran %q", got)
 	}
 	if isReviving(b) {
@@ -544,7 +581,7 @@ func runOnReplacement(t *testing.T, b *Bridge, agent *lifeAgent, first *lifeSess
 	if opens[1].ResumeSessionID != first.id {
 		t.Fatalf("recycle resumed %q, want %q", opens[1].ResumeSessionID, first.id)
 	}
-	if got := awaitPrompt(t, sessions[1]); got != "after"+browserUploadContext {
+	if got := awaitPrompt(t, sessions[1]); got != "after" {
 		t.Fatalf("turn ran %q on the replacement", got)
 	}
 	select {

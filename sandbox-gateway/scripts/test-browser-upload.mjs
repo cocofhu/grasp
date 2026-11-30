@@ -104,18 +104,14 @@ async function verifyBrowserUpload(origin, filePath) {
     }
   }
 
-  async function tool(name, args) {
+  async function call(name, args) {
     const result = await rpc('tools/call', {name, arguments: args})
     const text = result.content.filter((part) => part.type === 'text').map((part) => part.text).join('\n')
-    return {text, isError: result.isError === true}
-  }
-
-  async function call(name, args) {
-    const {text, isError} = await tool(name, args)
-    assert.ok(!isError, `${name}: ${text}`)
+    assert.ok(result.isError !== true, `${name}: ${text}`)
     return text
   }
 
+  let pageId
   try {
     const {serverInfo} = await rpc('initialize', {
       protocolVersion: '2025-06-18',
@@ -129,8 +125,9 @@ async function verifyBrowserUpload(origin, filePath) {
 
     const pages = await call('new_page', {url: origin + '/input'})
     const pageLine = pages.split('\n').find((line) => line.includes(origin + '/input'))
-    const pageId = Number(pageLine?.match(/^(\d+):/)?.[1])
-    assert.ok(Number.isInteger(pageId), `Fixture tab is missing: ${pages}`)
+    const discoveredId = Number(pageLine?.match(/^(\d+):/)?.[1])
+    assert.ok(Number.isInteger(discoveredId), `Fixture tab is missing: ${pages}`)
+    pageId = discoveredId
 
     for (const [route, label] of fixtures) {
       await call('navigate_page', {pageId, type: 'url', url: origin + route})
@@ -147,16 +144,19 @@ async function verifyBrowserUpload(origin, filePath) {
 
     await call('navigate_page', {pageId, type: 'url', url: origin + '/input'})
     const uid = elementId(await call('take_snapshot', {pageId}), 'Upload fixture')
-    const missing = await tool('upload_file', {pageId, uid, filePaths: [filePath + '.missing']})
-    // The attached browser owns the filesystem. A successful MCP response
-    // can still point to a file that the page cannot read.
-    const unavailable = missing.isError ? 'No file selected' : 'File unavailable'
-    await call('wait_for', {pageId, text: [unavailable]})
+    // With a CDP attachment, the pinned MCP selects the path, then Chromium
+    // reports a read failure to the page.
+    await call('upload_file', {pageId, uid, filePaths: [filePath + '.missing']})
+    await call('wait_for', {pageId, text: ['File unavailable']})
     assert.match(await call('take_snapshot', {pageId}), /button "Submit fixture"[^\n]*\bdisabled\b/)
     assert.deepEqual(uploaded, [...fixtures.keys()])
     console.log('[browser-upload] missing file could not be submitted')
-    await call('close_page', {pageId})
   } finally {
+    if (pageId !== undefined) {
+      await call('close_page', {pageId}).catch((error) => {
+        console.error('[browser-upload] could not close fixture tab:', error.message)
+      })
+    }
     lines.close()
     mcp.stdin.end()
     mcp.kill()

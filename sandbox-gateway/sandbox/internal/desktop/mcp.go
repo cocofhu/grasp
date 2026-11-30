@@ -25,7 +25,7 @@ const (
 )
 
 const mcpInstructions = `Grasp 云电脑（desktop MCP）。
-- 网页上传用沙箱浏览器的 chrome-devtools 选择文件并验证页面结果。用户要求使用桌面界面或验证系统文件选择器时，先 screenshot 确认位置，再用 move / click / type_text / key 操作并验证结果。
+- 用户要求使用桌面界面或验证系统文件选择器时，先 screenshot 确认位置，再用 move / click / type_text / key 操作并验证结果。
 - 其他任务命令行优先，可用 list_apps 查看应用的 cli 字段。有专属 MCP 的应用（如 Blender）可用其工具操作。需要键鼠时用本 MCP。
 - 截图和键鼠使用整屏像素坐标。局部截图会标明它在整屏中的位置。用户接管时键鼠类工具会返回「用户正在控制」。此时仍可截图、列出窗口和应用。`
 
@@ -131,7 +131,13 @@ func (s *MCPServer) Serve(ctx context.Context, in io.Reader, out io.Writer) erro
 		if isWaitRequest(req) {
 			key := waitRequestKey(req.ID)
 			waitCtx, stop := context.WithCancel(ctx)
-			waits.Store(key, stop)
+			if _, duplicate := waits.LoadOrStore(key, stop); duplicate {
+				stop()
+				if err := write(rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32600, Message: "duplicate request ID"}}); err != nil {
+					return err
+				}
+				continue
+			}
 			activeWaits.Go(func() {
 				defer stop()
 				defer waits.Delete(key)
@@ -394,7 +400,7 @@ func (s *MCPServer) dispatch(ctx context.Context, name string, a toolArgs) (tool
 		if err != nil {
 			return toolResult{}, err
 		}
-		if err := s.xdo(ctx, "mousemove", strconv.Itoa(x), strconv.Itoa(y)); err != nil {
+		if err := s.xdo(ctx, "mousemove", "--sync", strconv.Itoa(x), strconv.Itoa(y)); err != nil {
 			return toolResult{}, err
 		}
 		return textResult(fmt.Sprintf("鼠标已移到 (%d, %d)", x, y)), nil

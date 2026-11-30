@@ -57,14 +57,14 @@ func TestConsoleCommandsReuseWorkspaceAndKeepQueue(t *testing.T) {
 		t.Fatalf("resets=%d, provider prompts=%d", restarts.Load(), len(initial.prompts))
 	}
 	<-initial.prompts
-	if prompt := <-initial.prompts; !strings.Contains(prompt, "old requirement") || !strings.HasSuffix(prompt, "continue"+browserUploadContext) {
+	if prompt := <-initial.prompts; !strings.Contains(prompt, "old requirement") || !strings.HasSuffix(prompt, "continue") {
 		t.Fatalf("compacted prompt = %q", prompt)
 	}
 	if prompt := <-initial.prompts; !strings.Contains(prompt, filepath.Join(skill, "SKILL.md")) ||
-		strings.Contains(prompt, "old requirement") || !strings.HasSuffix(prompt, "check draft"+browserUploadContext) {
+		strings.Contains(prompt, "old requirement") || !strings.HasSuffix(prompt, "check draft") {
 		t.Fatalf("skill prompt = %q", prompt)
 	}
-	if prompt := <-initial.prompts; prompt != "plain"+browserUploadContext {
+	if prompt := <-initial.prompts; prompt != "plain" {
 		t.Fatalf("ordinary prompt = %q", prompt)
 	}
 	if _, total, _ := b.EventLogRecentTurns(10); total != 6 {
