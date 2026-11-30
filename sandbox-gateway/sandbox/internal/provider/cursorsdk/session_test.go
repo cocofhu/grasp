@@ -185,6 +185,9 @@ func TestOpenRejectsAConfigRootTheSDKDoesNotRead(t *testing.T) {
 	if got := s.ConfigFiles(); len(got) != 2 || got[0] != filepath.Join(home, ".cursor", "mcp.json") {
 		t.Fatalf("config files %v", got)
 	}
+	if l, ok := any(s).(provider.StartupToolLoader); !ok || !l.LoadsToolsAtStart() {
+		t.Fatal("the SDK agent keeps the tools it loaded at open; the bridge must know")
+	}
 }
 
 func TestOpenRejectsAnUnofferedModel(t *testing.T) {

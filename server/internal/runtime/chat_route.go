@@ -304,10 +304,7 @@ func (c *acpProvider) switchSessionTool(ctx context.Context, req NodeReq, sess *
 	if err := sandbox.WaitForACPReady(ctx, sess.sb.Host, sess.sb.Port, sess.sb.Password, reprimeReadyWait); err != nil {
 		return err
 	}
-	next := sess.sb.ACP().
-		WithChat(chat).
-		WithSession(sess.sb.WorkspaceDir, c.mcpServers(req)).
-		WithIdleTimeoutFunc(c.agentIdle).
+	next := c.runSession(sess.sb.ACP().WithChat(chat), sess.sb, req).
 		WithBridgeModel(want.Env[EnvACPBridgeModel]).
 		WithExecution(c.executionForEnvironment(req, want.Env))
 	if err := next.Connect(ctx); err != nil {

@@ -83,7 +83,7 @@ func (c *acpProvider) restoreReactEnvironment(ctx context.Context, req NodeReq, 
 	}
 	req.workspaceTurn.capture(ctx, sb)
 	routeEnv := readSandboxRouteEnv(ctx, sb)
-	acp := sb.ACP().WithSession(sb.WorkspaceDir, c.mcpServers(req)).WithIdleTimeoutFunc(c.agentIdle).
+	acp := c.runSession(sb.ACP(), sb, req).
 		WithBridgeModel(routeEnv[EnvACPBridgeModel]).WithExecution(c.executionForEnvironment(req, routeEnv))
 	if err := acp.Connect(ctx); err != nil {
 		acp.Close()

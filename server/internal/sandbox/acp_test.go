@@ -126,6 +126,49 @@ func TestACPConnectAndChatStructured(t *testing.T) {
 	}
 }
 
+// The bridge restarts Agents that read MCP tools only at start when the
+// generation a chat carries differs from the one it connected with.
+func TestACPSendsTheToolsGenerationWithConnectAndChat(t *testing.T) {
+	var mu sync.Mutex
+	seen := map[string]any{}
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
+		mu.Lock()
+		seen[op] = msg["mcpToolsGeneration"]
+		mu.Unlock()
+		switch op {
+		case "connect":
+			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "sess-1"})
+		case "chat":
+			_ = conn.WriteJSON(doneFrame())
+		}
+	})
+	var gen atomic.Int32
+	c := NewACPClient(h, p).WithPassword(testBridgePassword).WithToolsGeneration(func() int { return int(gen.Load()) })
+	if err := c.Connect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	gen.Store(2)
+	if _, err := c.ChatStructured(context.Background(), "hi", nil); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	if seen["connect"] != float64(0) || seen["chat"] != float64(2) {
+		t.Errorf("generations sent: %v", seen)
+	}
+	mu.Unlock()
+
+	plain := connectAndClient(t, h, p)
+	if _, err := plain.ChatStructured(context.Background(), "hi", nil); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if seen["connect"] != nil || seen["chat"] != nil {
+		t.Fatalf("a client without a generation source sent %v", seen)
+	}
+}
+
 // Another request's connected frame, broadcast to every socket while this
 // connect is pending, is not its answer.
 func TestACPConnectTakesOnlyItsOwnAnswer(t *testing.T) {

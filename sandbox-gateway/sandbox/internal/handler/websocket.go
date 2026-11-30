@@ -172,6 +172,7 @@ func handleConnect(cid string, conn *websocket.Conn, bridge *service.Bridge, pay
 	if err != nil {
 		return err
 	}
+	noteToolsGeneration(bridge, payload)
 	// 全局单例：由 agents.Current() 决定 provider/argv，不使用浏览器 JSON 里的 argv。
 	// 始终走 EnsureAgent：已有会话且 MCP 无需升级时复用；空 MCP→非空时重建。
 	log.Printf("ws cid=%s: connect 将 EnsureAgent cwd=%q fsRoot=%q", cid, cwd, fsRoot)
@@ -192,6 +193,17 @@ func handleConnect(cid string, conn *websocket.Conn, bridge *service.Bridge, pay
 	}
 	bridge.BroadcastQueueState()
 	return nil
+}
+
+// noteToolsGeneration hands the platform's MCP tool-list generation to the
+// bridge; frames from the browser carry none.
+func noteToolsGeneration(bridge *service.Bridge, payload []byte) {
+	var body struct {
+		Generation *int64 `json:"mcpToolsGeneration"`
+	}
+	if json.Unmarshal(payload, &body) == nil && body.Generation != nil {
+		bridge.NoteToolsGeneration(*body.Generation)
+	}
 }
 
 const maxChatClientOpIDLen = 128
@@ -215,6 +227,7 @@ func handleChat(bridge *service.Bridge, payload []byte) (opID string, err error)
 	if err := json.Unmarshal(payload, &body); err != nil {
 		return "", err
 	}
+	noteToolsGeneration(bridge, payload)
 	text := strings.TrimSpace(body.Text)
 	if text == "" {
 		text = strings.TrimSpace(body.Content)

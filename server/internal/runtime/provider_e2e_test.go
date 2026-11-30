@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -992,6 +993,13 @@ func TestReactApproveForceCompletesWithOutcome(t *testing.T) {
 	}
 	if !host.OutcomeAllowed(req.RunID) {
 		t.Fatal("force path must leave outcome tool allowed")
+	}
+	// Agents that read MCP tools only at start (Cursor) are restarted by the
+	// bridge when the confirm turn carries a newer generation than connect.
+	// Event-log readers connect without one, which the bridge ignores.
+	sent := slices.DeleteFunc(mgr.bridge(0).toolGenerations(), func(s string) bool { return strings.HasSuffix(s, "=<nil>") })
+	if !slices.Equal(sent, []string{"connect=0", "chat=0", "chat=1"}) {
+		t.Fatalf("tool generations sent = %v", sent)
 	}
 	for _, name := range []string{mcp.ClarifiedRequirementArtifactName, mcp.PlanArtifactName} {
 		if _, ok := store.Get("run-r", name); !ok {

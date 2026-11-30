@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
+import { useChatImagePreview } from '@/lib/composables/useChatImagePreview'
+import { EMBED_IMAGE_PREVIEW_KEY } from '@/lib/inbox/embedImagePreview'
 import { renderChatMarkdown } from '@/lib/shared/markdown'
+import ChatImagePreviewModal from '../ui/ChatImagePreviewModal.vue'
+import ChatImageThumb from '../ui/ChatImageThumb.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -33,34 +37,73 @@ const bodyText = computed(() => {
     .replace(/(?:^|\n)\[附件\]\s*$/u, '')
     .trim()
 })
+const hasBody = computed(() => bodyText.value.trim() !== '')
 const html = computed(() => renderChatMarkdown(bodyText.value))
 const hasBlockMarkdown = computed(() => /<\/p>\s*<p|<(?:ul|ol|pre|blockquote|table|hr|h[1-6])\b/i.test(html.value))
+
+// The embed chat opens images in its page-level window instead of a modal.
+const embedImagePreview = inject(EMBED_IMAGE_PREVIEW_KEY, null)
+const imagePreview = useChatImagePreview()
+
+function openPreview(image: { url: string; name: string }) {
+  if (embedImagePreview) embedImagePreview.open(image.url, image.name)
+  else imagePreview.openChatImagePreview(image.url, image.name)
+}
 </script>
 
 <template>
-  <div v-if="images.length" class="agent-steer-attachments" data-testid="agent-steer-attachments">
-    <div
-      v-for="(image, index) in images"
-      :key="image.url"
-      class="agent-steer-image"
-      :data-testid="`agent-steer-image-${index}`"
-    >
-      <img :src="image.url" :alt="image.name" loading="lazy" />
+  <div class="agent-steer-group" data-testid="agent-timeline-steer">
+    <div v-if="images.length" class="agent-steer-attachments" data-testid="agent-steer-attachments">
+      <div
+        v-for="(image, index) in images"
+        :key="image.url"
+        class="agent-steer-image"
+        :data-testid="`agent-steer-image-${index}`"
+      >
+        <span class="agent-steer-badge agent-steer-image-badge" data-testid="agent-steer-image-badge">{{ label }}</span>
+        <ChatImageThumb
+          mode="previewable"
+          size="md"
+          fit="contain"
+          thumb-class="rounded-md"
+          :src="image.url"
+          :label="image.name"
+          :alt="image.name"
+          test-id="agent-steer-image-thumb"
+          @preview="openPreview(image)"
+        />
+      </div>
     </div>
-  </div>
-  <div class="agent-steer" data-testid="agent-timeline-steer">
-    <div class="agent-steer-body chat-prose md" :class="{ 'agent-steer-body-block': hasBlockMarkdown }">
-      <span class="agent-steer-label">{{ label }}</span>
-      <span class="agent-steer-markdown" v-html="html" />
+    <div v-if="hasBody" class="agent-steer" data-testid="agent-steer-bubble">
+      <span class="agent-steer-badge agent-steer-text-badge" data-testid="agent-steer-text-badge">{{ label }}</span>
+      <div class="agent-steer-body chat-prose md" :class="{ 'agent-steer-body-block': hasBlockMarkdown }">
+        <span class="agent-steer-markdown" v-html="html" />
+      </div>
     </div>
+    <ChatImagePreviewModal
+      v-if="!embedImagePreview && images.length"
+      :open="!!imagePreview.preview.value"
+      :src="imagePreview.preview.value?.src || ''"
+      :label="imagePreview.preview.value?.label || ''"
+      test-id-prefix="agent-steer-image-preview"
+      @close="imagePreview.closeChatImagePreview"
+    />
   </div>
 </template>
 
 <style scoped>
-.agent-steer {
+.agent-steer-group {
   align-self: flex-end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
   max-width: 88%;
-  margin: 0 0 8px;
+  margin: 10px 0 8px;
+}
+.agent-steer {
+  position: relative;
+  max-width: 100%;
   border-radius: 18px 18px 7px 18px;
   padding: 11px 16px;
   background: rgb(var(--c-elevated) / .8);
@@ -70,33 +113,43 @@ const hasBlockMarkdown = computed(() => /<\/p>\s*<p|<(?:ul|ol|pre|blockquote|tab
   overflow-wrap: anywhere;
 }
 .agent-steer-attachments {
-  align-self: flex-end;
-  max-width: 88%;
+  max-width: 100%;
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
-  margin: 0 0 6px;
 }
 .agent-steer-image {
+  position: relative;
   max-width: 100%;
-  overflow: hidden;
-  border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
 }
-.agent-steer-image img {
-  display: block;
-  max-height: 240px;
-  max-width: 100%;
-  object-fit: contain;
+.agent-steer-badge {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.agent-steer-image-badge {
+  top: 4px;
+  left: 4px;
+  background: rgb(0 0 0 / .6);
+  color: #fff;
+}
+.agent-steer-text-badge {
+  top: -8px;
+  left: 12px;
+  border: 1px solid rgb(var(--c-line-strong));
+  background: rgb(var(--c-surface));
+  color: rgb(var(--c-txt2));
 }
 .agent-steer-body {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.agent-steer-label {
-  margin-right: 6px;
-  color: rgb(var(--c-txt3));
-  font-size: 11px;
 }
 .agent-steer-markdown {
   display: inline;
@@ -104,10 +157,6 @@ const hasBlockMarkdown = computed(() => /<\/p>\s*<p|<(?:ul|ol|pre|blockquote|tab
 .agent-steer-body .agent-steer-markdown :deep(p) {
   display: inline;
   margin: 0;
-}
-.agent-steer-body-block .agent-steer-label {
-  display: inline-block;
-  margin-bottom: 4px;
 }
 .agent-steer-body-block .agent-steer-markdown {
   display: block;
@@ -120,7 +169,7 @@ const hasBlockMarkdown = computed(() => /<\/p>\s*<p|<(?:ul|ol|pre|blockquote|tab
 .agent-steer-markdown :deep(img) {
   display: block;
   max-width: 100%;
-  max-height: 240px;
+  max-height: 12rem;
   border-radius: 8px;
 }
 .agent-steer-markdown :deep(pre) {

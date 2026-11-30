@@ -31,7 +31,9 @@ type lifeAgent struct {
 	// failOpens fails that many opens first.
 	failOpens int
 	// config is what sessions report as provider.ConfigReader files.
-	config       []string
+	config []string
+	// loadsTools makes sessions a provider.StartupToolLoader.
+	loadsTools   bool
 	openedSignal chan struct{}
 	// emitOnClose makes Close report one last event, like a process that
 	// flushes its cancelled run while shutting down.
@@ -78,7 +80,7 @@ func (a *lifeAgent) Open(ctx, _ context.Context, opts provider.OpenOptions, onEv
 	if opts.ResumeSessionID != "" && !a.forget {
 		id = opts.ResumeSessionID
 	}
-	s := &lifeSess{stubSess: stubSess{id: id}, cwd: opts.Cwd, config: a.config, resume: !a.noResume, onEvent: onEvent,
+	s := &lifeSess{stubSess: stubSess{id: id}, cwd: opts.Cwd, config: a.config, loadsTools: a.loadsTools, resume: !a.noResume, onEvent: onEvent,
 		done: make(chan struct{}), started: make(chan string, 8), release: make(chan struct{}),
 		ctx: ctx, emitOnClose: a.emitOnClose}
 	a.sess = append(a.sess, s)
@@ -94,10 +96,11 @@ func (a *lifeAgent) opened() ([]provider.OpenOptions, []*lifeSess) {
 // lifeSess runs a turn until released or until its process "dies".
 type lifeSess struct {
 	stubSess
-	cwd     string
-	config  []string
-	resume  bool
-	onEvent func(json.RawMessage)
+	cwd        string
+	config     []string
+	loadsTools bool
+	resume     bool
+	onEvent    func(json.RawMessage)
 
 	done      chan struct{}
 	closeOnce sync.Once
@@ -114,9 +117,10 @@ type lifeSess struct {
 func (s *lifeSess) Capabilities() provider.Capabilities {
 	return provider.Capabilities{Resume: s.resume}
 }
-func (s *lifeSess) CWD() string           { return s.cwd }
-func (s *lifeSess) ConfigFiles() []string { return s.config }
-func (s *lifeSess) Done() <-chan struct{} { return s.done }
+func (s *lifeSess) CWD() string             { return s.cwd }
+func (s *lifeSess) ConfigFiles() []string   { return s.config }
+func (s *lifeSess) LoadsToolsAtStart() bool { return s.loadsTools }
+func (s *lifeSess) Done() <-chan struct{}   { return s.done }
 func (s *lifeSess) Close() error {
 	s.closing.Do(func() {
 		s.killedFirst = s.ctx != nil && s.ctx.Err() != nil

@@ -437,9 +437,7 @@ func (c *acpProvider) openNodeSandbox(ctx context.Context, req NodeReq) (*sandbo
 	}
 	c.opts.WorkspaceChanges.Initialize(ctx, sb, workspaceChangeScope(req, sb.Name))
 	req.workspaceTurn.capture(ctx, sb)
-	acp := sb.ACP().
-		WithSession(sb.WorkspaceDir, c.mcpServers(req)).
-		WithIdleTimeoutFunc(c.agentIdle).
+	acp := c.runSession(sb.ACP(), sb, req).
 		WithBridgeModel(spec.Env["ACP_BRIDGE_MODEL"]).
 		WithExecution(c.executionForEnvironment(req, spec.Env))
 	if err := acp.Connect(ctx); err != nil {
@@ -484,9 +482,7 @@ func (c *acpProvider) attachSandbox(ctx context.Context, req NodeReq) (*sandbox.
 	sb.Password = req.Token
 	sb.ConfigRoot = c.agentLayout(models.AgentProfile(req.Config), c.effectiveAgent(req)).ConfigRoot
 	routeEnv := readSandboxRouteEnv(ctx, sb)
-	acp := sb.ACP().
-		WithSession(sb.WorkspaceDir, c.mcpServers(req)).
-		WithIdleTimeoutFunc(c.agentIdle).
+	acp := c.runSession(sb.ACP(), sb, req).
 		WithBridgeModel(routeEnv[EnvACPBridgeModel]).
 		WithExecution(c.executionForEnvironment(req, routeEnv))
 	if err := acp.Connect(ctx); err != nil {
