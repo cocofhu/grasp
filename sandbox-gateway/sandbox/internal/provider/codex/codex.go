@@ -95,7 +95,7 @@ func (p codexProvider) Open(procCtx, handshakeCtx context.Context, opts provider
 		}
 	}
 	tier, tierSet := requestedServiceTier(opts)
-	argv := appServerArgv(path, opts, prepared.Args)
+	args := appServerArgs(opts, prepared.Args)
 	cleanup := prepared.Cleanup
 	if c := prepared.Connection; tierSet && c != nil && slices.Contains(c.ModelServiceTiers[prepared.ChatModelID()], "fast") {
 		wireTier := "default"
@@ -108,14 +108,14 @@ func (p codexProvider) Open(procCtx, handshakeCtx context.Context, opts provider
 			return nil, fmt.Errorf("start Codex Responses tier proxy: %w", err)
 		}
 		prefix := "model_providers." + prepared.RouteID + "."
-		argv = append(argv, "-c", prefix+"base_url="+quoteTOML(localURL), "-c", prefix+"supports_websockets=false")
+		args = append(args, "-c", prefix+"base_url="+quoteTOML(localURL), "-c", prefix+"supports_websockets=false")
 		prepared.Env = withLoopbackNoProxy(prepared.Env)
 		cleanup = func() {
 			closeProxy()
 			prepared.Cleanup()
 		}
 	}
-	conn, err := acp.StartAgent(procCtx, argv, prepared.Env)
+	conn, err := acp.StartAgent(procCtx, path, args, prepared.Env)
 	if err != nil {
 		cleanup()
 		return nil, fmt.Errorf("start codex app-server: %w", err)
@@ -132,19 +132,19 @@ func (p codexProvider) Open(procCtx, handshakeCtx context.Context, opts provider
 	return s, nil
 }
 
-// appServerArgv is the process command line. Everything the session needs
+// appServerArgs builds the CLI arguments. Everything the session needs
 // for its whole life (model routing, reasoning effort, speed tier) is a -c
 // override; per-thread settings travel in thread/start.
-func appServerArgv(path string, opts provider.OpenOptions, connectionArgs []string) []string {
-	argv := []string{path, "app-server"}
-	argv = append(argv, connectionArgs...)
-	argv = append(argv, opts.CustomArgs...)
+func appServerArgs(opts provider.OpenOptions, connectionArgs []string) []string {
+	args := []string{"app-server"}
+	args = append(args, connectionArgs...)
+	args = append(args, opts.CustomArgs...)
 	effort := strings.TrimSpace(opts.ReasoningEffort)
 	if !opts.ReasoningEffortSet && effort == "" {
 		effort = strings.TrimSpace(os.Getenv(envReasoningEffort))
 	}
 	if effort != "" && effort != "auto" {
-		argv = append(argv, "-c", "model_reasoning_effort="+quoteTOML(effort))
+		args = append(args, "-c", "model_reasoning_effort="+quoteTOML(effort))
 	}
 	tier, tierSet := requestedServiceTier(opts)
 	if tierSet {
@@ -153,10 +153,10 @@ func appServerArgv(path string, opts provider.OpenOptions, connectionArgs []stri
 			settings = []string{"service_tier=\"default\""}
 		}
 		for _, setting := range settings {
-			argv = append(argv, "-c", setting)
+			args = append(args, "-c", setting)
 		}
 	}
-	return argv
+	return args
 }
 
 func requestedServiceTier(opts provider.OpenOptions) (string, bool) {

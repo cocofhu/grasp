@@ -139,7 +139,8 @@ func openHelperPanelSpec(t *testing.T, spec PanelSpec, mode string, env ...strin
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	t.Cleanup(cancel)
 	run := &panelRun{}
-	spec.Argv = []string{exe, "-test.run=^TestPanelAgentHelperProcess$"}
+	spec.Bin = exe
+	spec.Args = []string{"-test.run=^TestPanelAgentHelperProcess$"}
 	spec.Env = append(append(os.Environ(), "GRASP_ACP_PANEL_HELPER="+mode), env...)
 	spec.Cwd = t.TempDir()
 	spec.OnEvent = func(ev json.RawMessage) {
@@ -273,7 +274,8 @@ func TestPanelWithoutAuthMethodIsRefusedByAnAgentThatNeedsOne(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_, err = NewPanel(context.Background(), ctx, PanelSpec{
-		Argv: []string{exe, "-test.run=^TestPanelAgentHelperProcess$"},
+		Bin:  exe,
+		Args: []string{"-test.run=^TestPanelAgentHelperProcess$"},
 		Env:  append(os.Environ(), "GRASP_ACP_PANEL_HELPER=none", "GRASP_ACP_PANEL_AUTH=1"),
 		Cwd:  t.TempDir(),
 	})
