@@ -3,7 +3,7 @@
 // before opening one. A reference is never an authorization credential.
 //
 // Bytes live in an objectstore backend; this package owns the reference format,
-// serialization and migration. payloadstore chooses and verifies the backend.
+// serialization. payloadstore chooses and verifies the backend.
 package filestore
 
 import (
@@ -22,7 +22,7 @@ import (
 const Prefix = "fileref:v1/"
 
 // Encoding describes the in-memory representation, not the file bytes. Images
-// are stored as their original bytes; legacy readers receive base64 on demand.
+// are stored as their original bytes; image models receive base64 on demand.
 const (
 	Text   = "text"
 	JSON   = "json"

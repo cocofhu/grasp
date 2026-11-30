@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/auth"
+	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/embed"
@@ -139,15 +140,8 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		eng.Close()
 		_ = database.Close(db)
 	})
-	cfg := &config.Config{
-		Auth: config.AuthConfig{
-			Users: []config.AuthUser{
-				{Username: "admin", PasswordHash: "$2a$10$EY.SdHq0p6drMz6U9JVrz.Kq0jNkg7TWmsVUFLtB1dL1yIelDkITi"},
-			},
-			SessionTTL: "168h",
-		},
-	}
-	config.StoreConfig(cfg)
+	authtest.SeedAccount(t, db, "admin", "fixture-password", false)
+	config.StoreConfig(&config.Config{})
 	authSvc := auth.NewService(db, config.GetConfig)
 	workspaceSvc := services.NewWorkspaceService(db)
 	wfSvc := services.NewWorkflowService(db)
@@ -187,7 +181,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 func (hn *harness) login(t *testing.T) string {
 	t.Helper()
 	w := httptest.NewRecorder()
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "demo1234"})
+	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "fixture-password"})
 	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	hn.r.ServeHTTP(w, req)

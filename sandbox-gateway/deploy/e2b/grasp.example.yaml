@@ -19,7 +19,7 @@ sandbox:
   idle_ttl_minutes: 360
   memory_trim_idle_minutes: 10 # return idle guests' page cache to the hugepage pool
   max_sandboxes: 15
-# Auth users, encryption key and gateway key are injected via Compose environment.
+# Inject the encryption key and Gateway key through the Compose environment.
 
 solo_backup:
   keep: 1

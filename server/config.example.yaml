@@ -16,8 +16,7 @@
 
 server:
   port: 8080
-  # 本文件仅用于 loopback 本地演示。非本地部署改为 production，并通过
-  # GRASP_AUTH_USERS 注入自有账号哈希。
+  # 共享或正式部署使用 production。
   deployment_mode: local-demo
   # 沙箱内 agent / MCP 客户端回连宿主 run 级 grasp-tool MCP 的 base URL。
   # 留空默认 http://host.docker.internal:<port>(本地 Docker / DinD 预览可用)。
@@ -109,8 +108,7 @@ sandbox:
 # Always enabled; Settings max_preview_tabs overrides max_tabs at runtime.
 # Users connect via /sandbox-vnc/:sandboxId/ws (one desktop and one active app
 # preview per sandbox) — never host:6080 / host:9222.
-# When auth users are configured (always on outside local-demo), that WS
-# path requires a valid Session cookie. Preview HTTP /preview/:runId/...
+# That WebSocket path requires a valid session cookie. Preview HTTP /preview/:runId/...
 # stays session-free (iframe credential is runId+nodeId+port).
 browser:
   # Global LRU cap on concurrent preview tabs (one per viewer session).
@@ -124,17 +122,11 @@ browser:
   # its screen state) for the sandbox's lifetime.
   desktop_idle_ttl_seconds: 0
 
-# 静态账号登录（鉴权始终启用，无 auth.enabled 开关）。下列账号只允许 loopback
-# 本地 demo；任何共享、远程或生产部署都必须通过 GRASP_AUTH_USERS 显式替换。
-# username 可放 ConfigMap；password_hash 必须经 K8s Secret 注入环境变量
-# GRASP_AUTH_USERS（JSON 数组），禁止明文密码进 git / 配置中心。
-# 账号变更后需重启 Pod 生效（config 热加载不刷新内存账号表）。
+# 网页首次安装使用部署终端签发的一次性安装码。账号保存在数据库中。
 auth:
   session_ttl: 168h
-  # 用 scripts/gen-auth-hash.sh 生成自有 bcrypt 哈希；公开示例不携带可登录账号。
-  users: []
 
-# 至此静态安全项。secrets_key 是存储加密主密钥(AES-256),用于加密工作区凭据
+# secrets_key 是存储加密主密钥(AES-256),用于加密工作区凭据
 # 在 DB 里的密文。视作固定盐:设一次后保持不变,轮换会导致已存
 # 密文无法解密。生成:`head -c 32 /dev/urandom | base64`。生产建议经 K8s Secret
 # 注入环境变量 GRASP_SECRETS_KEY 覆盖本值,不要把真实密钥提交进 git。

@@ -90,9 +90,6 @@ func (c *Config) validateE2B() error {
 	if strings.TrimSpace(e.APIKey) == "" || strings.ContainsAny(e.APIKey, "\r\n") {
 		return fmt.Errorf("e2b.apiKey is required and must be a valid header value")
 	}
-	if strings.TrimSpace(e.OwnerID) == "" || strings.ContainsAny(e.OwnerID, "\r\n\x00") {
-		return fmt.Errorf("e2b.ownerID is required and must be stable for this deployment")
-	}
 	if !filepath.IsAbs(e.StateDir) || filepath.Clean(e.StateDir) == "/" || strings.ContainsRune(e.StateDir, '\x00') {
 		return fmt.Errorf("e2b.stateDir must be an explicit absolute persistent directory")
 	}

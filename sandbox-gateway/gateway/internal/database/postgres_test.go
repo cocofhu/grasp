@@ -126,6 +126,9 @@ func TestPostgresSandboxPersistence(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].ID != sb.ID || rows[0].Status != models.StatusRunning || rows[0].Endpoints()[22] != "127.0.0.1:2222" {
 		t.Fatalf("sandbox metadata after restart: rows=%+v err=%v", rows, err)
 	}
+	if _, err := conn.Exec(ctx, "DROP TABLE gateway_schema_v1"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := conn.Exec(ctx, "ALTER TABLE sandboxes ADD COLUMN purpose text"); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +138,7 @@ func TestPostgresSandboxPersistence(t *testing.T) {
 		_ = pool.Close()
 		t.Fatal("opened a schema containing Grasp's sandbox column")
 	}
-	if !strings.Contains(err.Error(), "separate sandbox-gateway database") {
+	if !strings.Contains(err.Error(), "empty sandbox-gateway database") {
 		t.Fatalf("unexpected error for a shared database: %v", err)
 	}
 }

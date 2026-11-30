@@ -31,8 +31,7 @@ function session(patch: Partial<SoloSession> = {}): SoloSession {
     id: 's1', userId: 'alice', title: 't', agentName: 'claude', status: 'running', restarts: 0,
     createdAt: '2026-11-25T10:00:00Z', updatedAt: '2026-11-25T10:00:00Z', busy: false, waiting: 0,
     sandboxId: 12,
-    repos: [{ position: 0, projectId: 'p', name: 'cocofhu/grasp', repoUrl: 'https://github.com/cocofhu/grasp', repoDirName: 'grasp' }],
-    branch: 'main',
+    repos: [{ position: 0, projectId: 'p', name: 'cocofhu/grasp', repoUrl: 'https://github.com/cocofhu/grasp', repoDirName: 'grasp', branch: 'main' }],
     sandbox: {
       id: 12, name: 'grasp-solo-7f3a', status: 'running', connected: true, hasCodeServer: true,
       recoveryKind: 'snapshot', destroyAt: new Date(Date.now() + 2 * 3600_000).toISOString(),

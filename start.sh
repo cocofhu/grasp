@@ -61,11 +61,6 @@ set +a
 : "${SANDBOX_IMAGE:=ghcr.io/cocofhu/universal-sandbox:4.0.4}"
 # Release compose pins the Docker gateway image; Grasp follows that default.
 
-# Demo account (admin / demo1234). Set outside the .env file so `$` in the
-# bcrypt hash is not eaten by shell/compose env parsing.
-if [[ -z "${GRASP_AUTH_USERS:-}" ]]; then
-  GRASP_AUTH_USERS='[{"username":"admin","password_hash":"$2a$10$EY.SdHq0p6drMz6U9JVrz.Kq0jNkg7TWmsVUFLtB1dL1yIelDkITi","is_admin":true}]'
-fi
 
 # Credential encryption key: generated once and kept in .env so saved
 # credentials stay readable across restarts.
@@ -81,7 +76,7 @@ fi
 
 export GRASP_PORT GRASP_GATEWAY_PORT GRASP_SANDBOX_GATEWAY_URL
 export GRASP_DEPLOYMENT_MODE GRASP_IMAGE SANDBOX_GATEWAY_IMAGE
-export SANDBOX_IMAGE SANDBOX_GATEWAY_API_KEY GRASP_AUTH_USERS GRASP_DOCTOR_TOKEN GRASP_SECRETS_KEY
+export SANDBOX_IMAGE SANDBOX_GATEWAY_API_KEY GRASP_DOCTOR_TOKEN GRASP_SECRETS_KEY
 # Grasp client uses the dedicated env name; keep it in sync with the gateway.
 export GRASP_SANDBOX_GATEWAY_API_KEY="${GRASP_SANDBOX_GATEWAY_API_KEY:-$SANDBOX_GATEWAY_API_KEY}"
 export SBGW_API_KEYS="${SBGW_API_KEYS:-$SANDBOX_GATEWAY_API_KEY}"
@@ -126,7 +121,7 @@ print_release_endpoints() {
   echo "—— UI/API  http://localhost:${GRASP_PORT}"
   echo "—— health  http://localhost:${GRASP_PORT}/api/health"
   echo "—— gateway http://127.0.0.1:${GRASP_GATEWAY_PORT}/healthz"
-  echo "—— login   admin / demo1234  (local-demo)"
+  echo "—— first installation: ./start.sh setup-code"
   echo "—— gateway token  ${SANDBOX_GATEWAY_API_KEY}"
   echo "—— images  ${GRASP_IMAGE}"
   echo "           ${SANDBOX_GATEWAY_IMAGE}"
@@ -261,7 +256,7 @@ up_dev() {
     echo "started (dev/source)"
     echo "—— API http://localhost:${GRASP_PORT}/api/health  UI http://localhost:5173"
     echo "—— gateway http://127.0.0.1:${GRASP_GATEWAY_PORT}/healthz"
-    echo "—— login   admin / demo1234  (local-demo)"
+    echo "—— first installation: ./start.sh dev setup-code"
   else
     echo "starting dev stack (foreground) — UI http://localhost:5173"
     "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" up --build
@@ -299,6 +294,9 @@ case "$cmd" in
     "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" down --remove-orphans || true
     "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" down --remove-orphans || true
     ;;
+  setup-code)
+    "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" exec -T grasp /app/grasp-server setup-code
+    ;;
   restart)
     "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" down --remove-orphans || true
     up_release 1
@@ -308,8 +306,9 @@ case "$cmd" in
     case "$sub" in
       -d|up-d|detach) up_dev 1 ;;
       up|"") up_dev 0 ;;
+      setup-code) "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" exec -T server go run ./cmd/server setup-code ;;
       *)
-        echo "usage: ./start.sh dev [-d]" >&2
+        echo "usage: ./start.sh dev [-d|setup-code]" >&2
         exit 1
         ;;
     esac
@@ -334,7 +333,7 @@ case "$cmd" in
     ;;
   *)
     echo "unknown: $cmd" >&2
-    echo "usage: ./start.sh [up|-d|pull|logs|gw-logs|down|restart|dev|sandbox|gateway|runtime]" >&2
+    echo "usage: ./start.sh [up|-d|pull|logs|gw-logs|down|restart|setup-code|dev|sandbox|gateway|runtime]" >&2
     exit 1
     ;;
 esac

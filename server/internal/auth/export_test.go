@@ -6,8 +6,9 @@ import "github.com/cocofhu/grasp/internal/models"
 // without exporting production API surface.
 
 func (s *Service) CreateSession(username string) (*models.Session, error) {
-	s.cleanupExpired()
-	user, _ := s.findUser(username)
-	user.Username = username
-	return s.createSession(user)
+	user, err := findAccount(s.db, username)
+	if err != nil {
+		return nil, err
+	}
+	return s.createSession(s.db, user)
 }

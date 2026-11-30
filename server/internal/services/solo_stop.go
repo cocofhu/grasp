@@ -2,13 +2,8 @@ package services
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -23,7 +18,6 @@ const soloStopTimeout = 60 * time.Minute
 
 // SetBackupStore wires where stopped workspaces are archived.
 func (s *SoloService) SetBackupStore(store solobackup.Store) {
-	s.backups = store
 	if s.sbx != nil {
 		s.sbx.SetBackupStore(store)
 	}
@@ -91,12 +85,6 @@ func (s *SoloService) finishStop(row models.SoloSession) {
 	s.db.Model(&models.SoloSession{}).Where("id = ? AND status IN ?", row.ID, []string{models.SoloStatusRunning, models.SoloStatusStopping, models.SoloStatusStopped}).Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
 	s.appendSystem(row.ID, "环境已停止，恢复点已保存")
 	s.publishStatus(row.ID)
-}
-
-// discardBackup cleans migrated file archives only. Current recovery points
-// are owned by SandboxService and follow its durable cancellation queue.
-func (s *SoloService) discardBackup(ctx context.Context, row *models.SoloSession) error {
-	return discardLegacyBackups(ctx, s.db, s.backups, row)
 }
 
 // Resume always restores the newest successful recovery point.
@@ -170,25 +158,8 @@ func (s *SoloService) finishResume(row models.SoloSession) {
 			return
 		}
 	}
-	// One-time compatibility for archives saved by the old release after its
-	// sandbox row disappeared. New releases keep the stable row/spec.
-	backup, err := s.legacyRestorePoint(row.ID)
-	if err != nil || s.backups == nil {
-		s.failResume(row.ID, errors.New("沙箱已不存在，且没有可用的恢复点"))
-		return
-	}
-	if backup.Store != s.backups.Kind() {
-		s.failResume(row.ID, fmt.Errorf("工作区备份存储 %s 未配置", backup.Store))
-		return
-	}
-	s.db.Model(&models.SoloSession{}).Where("id = ?", row.ID).Updates(map[string]any{"restarts": row.Restarts + 1, "needs_preamble": s.hasDialogue(row.ID), "sandbox_id": 0})
-	row.Restarts++
-	if err := s.openSandboxWith(ctx, &row, s.restoreFromBackup(backup)); err != nil {
-		s.failResume(row.ID, err)
-		return
-	}
-	s.appendSystem(row.ID, "正在恢复最近一次工作区备份；依赖目录需重新安装")
-	s.publishStatus(row.ID)
+
+	s.failResume(row.ID, errors.New("沙箱已不存在，且没有可用的恢复点"))
 }
 
 func (s *SoloService) failResume(id string, err error) {
@@ -203,28 +174,4 @@ func (s *SoloService) hasDialogue(id string) bool {
 	var n int64
 	s.db.Model(&models.SoloMessage{}).Where("session_id = ? AND role <> ?", id, "system").Count(&n)
 	return n > 0
-}
-
-// restoreFromBackup extracts the archive and then checks it is the one the
-// stop recorded. Gzip already rejects corrupted bytes during extraction.
-func (s *SoloService) restoreFromBackup(b models.SoloBackup) func(context.Context, *sandbox.Sandbox) error {
-	key, want := b.ObjectKey, strings.ToLower(b.SHA256)
-	return func(ctx context.Context, sb *sandbox.Sandbox) error {
-		rc, err := s.backups.Open(ctx, key)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = rc.Close() }()
-		h := sha256.New()
-		if err := sb.RestoreWorkspace(ctx, io.TeeReader(rc, h)); err != nil {
-			return err
-		}
-		if _, err := io.Copy(h, rc); err != nil {
-			return err
-		}
-		if want != "" && hex.EncodeToString(h.Sum(nil)) != want {
-			return errors.New("workspace archive checksum mismatch")
-		}
-		return nil
-	}
 }

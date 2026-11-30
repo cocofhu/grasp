@@ -1,5 +1,6 @@
 {
   "nav": {
+    "account": "Account",
     "dashboard": "New request",
     "workspace": "Workspace navigation",
     "runningRuns": "Running",

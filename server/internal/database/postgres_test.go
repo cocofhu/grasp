@@ -107,6 +107,9 @@ func TestPostgresPersistence(t *testing.T) {
 	if total != 1 || len(list) != 1 || list[0].Name != "Report_final.md" {
 		t.Fatalf("artifact search: rows=%+v total=%d", list, total)
 	}
+	if err := db.Exec("DROP TABLE grasp_schema_v1").Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Exec("ALTER TABLE sandboxes ADD COLUMN workload_released boolean").Error; err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +118,7 @@ func TestPostgresPersistence(t *testing.T) {
 		_ = database.Close(wrongDB)
 		t.Fatal("opened a schema containing the gateway's sandbox column")
 	}
-	if !strings.Contains(err.Error(), "separate Grasp database") {
+	if !strings.Contains(err.Error(), "empty Grasp database") {
 		t.Fatalf("unexpected error for a shared database: %v", err)
 	}
 }

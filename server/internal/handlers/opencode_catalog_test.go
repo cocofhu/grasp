@@ -19,7 +19,7 @@ const catalogBody = `{
 func catalogHarness(t *testing.T, body string, status int) *harness {
 	t.Helper()
 	hn := newHarness(t)
-	enableAdmin(t)
+	enableAdmin(t, hn.db)
 	hn.cookie = hn.login(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(status)
@@ -114,7 +114,7 @@ func TestListOpenCodeProvidersUpstreamFailure(t *testing.T) {
 
 func TestOpenCodeCatalogUnconfigured(t *testing.T) {
 	hn := newHarness(t)
-	enableAdmin(t)
+	enableAdmin(t, hn.db)
 	hn.cookie = hn.login(t)
 	hn.h.OpenCodeCatalog = nil
 	if w := hn.do(http.MethodGet, "/api/opencode/providers", nil); w.Code != http.StatusServiceUnavailable {

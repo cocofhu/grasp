@@ -213,7 +213,6 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 | `GRASP_SANDBOX_GATEWAY_TRANSPORT` | `direct` | 数据面直连；`gateway` 通过带鉴权的网关通道，预览使用 Grasp 路径代理 |
 | `GRASP_SANDBOX_MEMORY_MB` | `0`（跟随网关） | 新沙箱内存覆盖；环境变量 > 设置页保存值 > YAML > 默认。E2B 须匹配模板内存 |
 | `GRASP_SANDBOX_ENV` | — | 通用 `K=V,K2=V2` 环境变量,注入每个沙箱(厂商无关;含密钥键时启动失败) |
-| `GRASP_AGENT_TIMEOUT_SEC` | 已废弃并忽略 | 使用画布节点总时限与 Agent 无动作时限 |
 | `GRASP_CHAT_IDLE_SEC` | `1200` 秒 | 无输出且无 CPU/IO 活动的时限，续跑一次仍无活动则中断；设置后设置页只读 |
 | `GRASP_SANDBOX_CREATE_TIMEOUT_SEC` | `1200` 秒 | 等待沙箱创建就绪的时限，应不小于 gateway finalize 时限 |
 | `GRASP_SANDBOX_RUNTIME_BUNDLE` | `/app/sandbox-runtime/sandbox-runtime.tgz` | 下发给沙箱的运行时包，服务端镜像已内置；直接运行二进制时提供实际构建路径 |
@@ -226,7 +225,7 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 
 ## 配置与存储
 
-产物与消息负载的正文位于持久文件目录，数据库保存引用。部署升级、迁移和备份要求见 [文件存储与历史迁移](FILE_STORAGE.md)。
+产物与消息负载的正文位于持久文件目录，数据库保存引用。备份与恢复要求见 [文件存储](FILE_STORAGE.md)。
 
 默认使用 SQLite，也可配置 [PostgreSQL](../CONFIGURATION.md#使用-postgresql) 或 MySQL。
 运行时通过环境变量和 `CONFIG_PATH` 指向的单个 YAML 文件提供配置。

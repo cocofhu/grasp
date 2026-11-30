@@ -64,7 +64,7 @@ func TestRenameAgentBranches(t *testing.T) {
 
 func TestDeleteAgent(t *testing.T) {
 	hn := newHarness(t)
-	enableAdmin(t)
+	enableAdmin(t, hn.db)
 	seedAgent(t, hn, "DelAgent")
 	w := hn.do(http.MethodDelete, "/api/agents/DelAgent", nil)
 	if w.Code != http.StatusOK {

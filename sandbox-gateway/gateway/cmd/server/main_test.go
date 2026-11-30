@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"io"
 	"net"
@@ -15,6 +16,8 @@ import (
 	"time"
 
 	"sandbox-gateway/internal/config"
+
+	_ "github.com/glebarez/go-sqlite"
 )
 
 func healthTestConfig(server *httptest.Server) *config.Config {
@@ -171,7 +174,6 @@ func TestHealthcheckMainExitsWithoutConstructingE2BDriver(t *testing.T) {
 	cfg := healthTestConfig(server)
 	cfg.E2B.DefaultTemplate = "approved-image"
 	cfg.E2B.APIKey = "synthetic-provider-key"
-	cfg.E2B.OwnerID = "test-owner"
 	// This is syntactically valid configuration, but initializing a driver's
 	// recovery directory here always fails, including when tests run as root.
 	file := filepath.Join(t.TempDir(), "regular-file")
@@ -181,7 +183,7 @@ func TestHealthcheckMainExitsWithoutConstructingE2BDriver(t *testing.T) {
 	cfg.E2B.StateDir = filepath.Join(file, "cannot-create-state")
 	cfg.E2B.Templates = map[string]config.E2BTemplateConfig{"approved-image": {TemplateID: "prepared-template", CPUCores: 2, MemoryMB: 3072, DiskGi: 20}}
 	// Config uses YAML tags, so build the public YAML/JSON names explicitly.
-	configJSON := fmt.Sprintf(`{"driver":"e2b","server":{"listen":%q},"e2b":{"apiURL":"https://api.example","apiKey":"synthetic-provider-key","ownerID":"test-owner","stateDir":%q,"templates":{"approved-image":{"templateID":"prepared-template","cpuCores":2,"memoryMB":3072,"diskGi":20}}}}`, cfg.Server.Listen, cfg.E2B.StateDir)
+	configJSON := fmt.Sprintf(`{"driver":"e2b","server":{"listen":%q},"e2b":{"apiURL":"https://api.example","apiKey":"synthetic-provider-key","stateDir":%q,"templates":{"approved-image":{"templateID":"prepared-template","cpuCores":2,"memoryMB":3072,"diskGi":20}}}}`, cfg.Server.Listen, cfg.E2B.StateDir)
 	filename := filepath.Join(t.TempDir(), "healthcheck.json")
 	if err := os.WriteFile(filename, []byte(configJSON), 0600); err != nil {
 		t.Fatal(err)
@@ -191,6 +193,48 @@ func TestHealthcheckMainExitsWithoutConstructingE2BDriver(t *testing.T) {
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("healthcheck initialized a driver or failed local readiness: %v; output=%s", err, output)
+	}
+}
+
+func TestMainRejectsPreviousDatabaseBeforeOpeningE2BState(t *testing.T) {
+	if filename := os.Getenv("GRASP_GATEWAY_STARTUP_TEST_CONFIG"); filename != "" {
+		os.Args = []string{"sandbox-gateway", "-config", filename}
+		main()
+		os.Exit(0)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "gateway.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.Exec("CREATE TABLE previous (id INTEGER PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(dir, "previous-state")
+	if err := os.Mkdir(state, 0700); err != nil {
+		t.Fatal(err)
+	}
+	journal := filepath.Join(state, "old-guest.json")
+	if err := os.WriteFile(journal, []byte("previous recovery journal"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	filename := filepath.Join(dir, "gateway.json")
+	input := fmt.Sprintf(`{"driver":"e2b","database":{"path":%q},"e2b":{"apiURL":"https://api.example","apiKey":"synthetic-provider-key","stateDir":%q,"templates":{"approved-image":{"templateID":"prepared-template","cpuCores":2,"memoryMB":3072,"diskGi":20}}}}`, path, state)
+	if err := os.WriteFile(filename, []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestMainRejectsPreviousDatabaseBeforeOpeningE2BState$")
+	cmd.Env = append(os.Environ(), "GRASP_GATEWAY_STARTUP_TEST_CONFIG="+filename)
+	output, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(output), "an empty sandbox-gateway database is required") {
+		t.Fatalf("startup did not reject the previous database: %v, %s", err, output)
+	}
+	if _, err := os.Stat(filepath.Join(state, ".lock")); !os.IsNotExist(err) {
+		t.Fatal("startup touched the previous recovery state")
 	}
 }
 

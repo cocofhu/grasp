@@ -6,10 +6,9 @@
 # Grasp calls it over SSH with a tar.gz on stdin for shared workflow node
 # handoffs or, with --tool-only, user tool switches. startup.sh is not run.
 #
-# Usage: reprime.sh [--tool-only | --model-capabilities] < bundle.tgz
+# Usage: reprime.sh [--tool-only] < bundle.tgz
 # --tool-only updates a user's tool without reinitializing Git/SSH credentials
 # or preparing repositories. Shared workflow node handoffs omit the flag.
-# --model-capabilities only overlays the model connection and model catalog.
 # Bundle:
 #   env      required. NAME=base64(value) lines: the Grasp spec env of the next node.
 #   unset    optional. One env name per line: Grasp spec env of the previous node.
@@ -30,13 +29,11 @@ SERVICES="${GRASP_REPRIME_SERVICES:-$SCRIPT_DIR/services.sh}"
 HOME_DIR="${GRASP_REPRIME_HOME:-/root}"
 
 reprime_tool_only=0
-reprime_model_capabilities=0
 case "${1:-}" in
   --tool-only) reprime_tool_only=1; shift ;;
-  --model-capabilities) reprime_model_capabilities=1; shift ;;
 esac
-readonly reprime_tool_only reprime_model_capabilities
-[ $# -eq 0 ] || { echo "usage: reprime.sh [--tool-only | --model-capabilities] < bundle.tgz" >&2; exit 2; }
+readonly reprime_tool_only
+[ $# -eq 0 ] || { echo "usage: reprime.sh [--tool-only] < bundle.tgz" >&2; exit 2; }
 
 umask 077
 STAGE="$(mktemp -d)"
@@ -56,24 +53,6 @@ valid_name() {
   esac
   return 0
 }
-
-if [ "$reprime_model_capabilities" = 1 ]; then
-  # Keep the installed tool, its session files and all existing grants.
-  for name in GRASP_MODEL_CONNECTION GRASP_CONFIGURED_MODELS; do
-    encoded="$(sed -n "s/^$name=//p" "$STAGE/env")"
-    if [ -z "$encoded" ] || ! value="$(printf '%s' "$encoded" | base64 -d 2>/dev/null)"; then
-      echo "reprime: missing or invalid value for $name" >&2
-      exit 2
-    fi
-    export "$name=$value"
-  done
-  {
-    sed -E '/^declare -x (GRASP_MODEL_CONNECTION|GRASP_CONFIGURED_MODELS)=/d' "$ENV_FILE" &&
-      declare -p GRASP_MODEL_CONNECTION GRASP_CONFIGURED_MODELS
-  } >"$ENV_FILE.tmp" && mv -f "$ENV_FILE.tmp" "$ENV_FILE" || exit 1
-  "$SERVICES" restart backend --if-idle || exit $?
-  exit 0
-fi
 
 # --- previous node -----------------------------------------------------------
 # Stop the previous node's backend before wiping its state: a turn it is still
@@ -141,10 +120,6 @@ done <"$STAGE/env"
 
 # Same provider → CONFIG_ROOT mapping as startup.sh.
 AGENT_PROVIDER=${AGENT_PROVIDER:-cursor}
-# 旧取值 *_acp 是同一工具的旧 transport 名，沿用对应工具与配置目录。
-case "$AGENT_PROVIDER" in
-  cursor_acp|claude_code_acp|codebuddy_acp) AGENT_PROVIDER=${AGENT_PROVIDER%_acp} ;;
-esac
 case "$AGENT_PROVIDER" in
   cursor)                      CONFIG_ROOT=${CONFIG_ROOT:-$HOME_DIR/.cursor} ;;
   claude_code)                 CONFIG_ROOT=${CONFIG_ROOT:-$HOME_DIR/.claude} ;;

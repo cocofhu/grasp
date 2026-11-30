@@ -1,5 +1,6 @@
 {
   "route": {
+    "account": "Account",
     "dashboard": "New request",
     "stats": "Token usage",
     "workflows": "Workflows",

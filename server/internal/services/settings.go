@@ -227,17 +227,7 @@ func validateBrandPatch(patch BrandPatch) error {
 	return nil
 }
 
-// ApplyOnBoot pushes the persisted (DB) overrides onto the runtime components
-// at startup, so UI-configured values survive a restart.
-func (s *SettingsService) ApplyOnBoot() error {
-	if err := s.migrateSandboxSettings(); err != nil {
-		return err
-	}
-	s.apply()
-	return nil
-}
-
-// Bind attaches runtime components built after ApplyOnBoot and pushes the
+// Bind attaches runtime components after startup and pushes the
 // effective values onto them.
 func (s *SettingsService) Bind(conc ConcurrencyController, sbx SandboxTuner) {
 	s.conc, s.sbx = conc, sbx

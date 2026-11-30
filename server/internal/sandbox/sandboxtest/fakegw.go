@@ -138,7 +138,7 @@ func (fg *FakeGateway) SetStatus(id, status string) {
 	}
 	r := fg.recs[id]
 	if r == nil {
-		r = &record{id: id, labels: map[string]string{managedLabel: "1"}, endpoints: fg.endpointsFor()}
+		r = &record{id: id, labels: map[string]string{managedLabel: "standalone"}, endpoints: fg.endpointsFor()}
 		fg.recs[id] = r
 	}
 	r.status = status
@@ -251,7 +251,7 @@ func (fg *FakeGateway) create(w http.ResponseWriter, r *http.Request) {
 	fg.mu.Lock()
 	fg.seq++
 	id := fmt.Sprintf("gw-sb-%03d", fg.seq)
-	labels := map[string]string{managedLabel: "1"}
+	labels := map[string]string{managedLabel: "standalone"}
 	for k, v := range req.Labels {
 		labels[k] = v
 	}

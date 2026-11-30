@@ -79,19 +79,11 @@ kubectl auth can-i get namespaces/grasp-sandboxes \
   openssl rand -hex 32 > "$grasp_k8s_dir/gateway-api-key"
   openssl rand -base64 32 > "$grasp_k8s_dir/secrets-key"
 )
-./server/scripts/gen-auth-hash.sh --username admin
-```
-
-将生成的 bcrypt 哈希写到 `$grasp_k8s_dir/auth-users.json`，内容为 JSON 数组，替换占位值：
-
-```json
-[{"username":"admin","password_hash":"REPLACE_WITH_BCRYPT_HASH","is_admin":true}]
 ```
 
 创建 Secret（文件末尾的换行在导入前去掉，避免 API key 带换行）：
 
 ```bash
-chmod 600 "$grasp_k8s_dir/auth-users.json"
 for key_file in gateway-api-key secrets-key; do
   tr -d '\r\n' < "$grasp_k8s_dir/$key_file" > "$grasp_k8s_dir/$key_file.tmp"
   chmod 600 "$grasp_k8s_dir/$key_file.tmp"
@@ -99,8 +91,7 @@ for key_file in gateway-api-key secrets-key; do
 done
 kubectl -n grasp-system create secret generic grasp-secrets \
   --from-file=gateway-api-key="$grasp_k8s_dir/gateway-api-key" \
-  --from-file=secrets-key="$grasp_k8s_dir/secrets-key" \
-  --from-file=auth-users="$grasp_k8s_dir/auth-users.json"
+  --from-file=secrets-key="$grasp_k8s_dir/secrets-key"
 ```
 
 该命令用于首次创建，已存在会失败而不覆盖。后续凭据更新按本地 Secret 管理流程执行，保持 `secrets-key` 稳定，并重启相关 Deployment 以加载环境变量。Secret 的 base64 表示不等于加密，应使用集群既有的 Secret 访问控制与备份机制。
@@ -114,6 +105,8 @@ kubectl -n grasp-system rollout status deployment/sandbox-gateway --timeout=5m
 kubectl -n grasp-system rollout status deployment/grasp --timeout=5m
 kubectl -n grasp-system get pods,pvc,services
 ```
+
+全新部署使用空 PVC、各自的数据库与独立沙箱命名空间。Grasp 就绪后运行 `kubectl -n grasp-system exec deployment/grasp -- /app/grasp-server setup-code`，在网页用签发的码创建首位管理员。
 
 两个控制面 PVC 应为 `Bound`。尚无沙箱 PVC 是正常的，首次创建沙箱时才申请。镜像首次下载较慢时先看 Pod Events，不要因等待超时反复删除卷。
 

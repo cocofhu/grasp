@@ -9,7 +9,6 @@ services:
   grasp:
     environment:
       GRASP_DEPLOYMENT_MODE: production
-      GRASP_AUTH_USERS: ${GRASP_AUTH_USERS:?set your own bcrypt accounts}
       GRASP_SECRETS_KEY: ${GRASP_SECRETS_KEY:?set and back up a stable encryption key}
       GRASP_SANDBOX_GATEWAY_API_KEY: ${SANDBOX_GATEWAY_API_KEY:?set a private gateway key}
       GRASP_SANDBOX_GATEWAY_TRANSPORT: gateway

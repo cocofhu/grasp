@@ -112,6 +112,7 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 	// Without it startup.sh fails unless SKIP_INNER_DOCKER=1.
 	args := []string{
 		"run", "-d", "--name", name, "--privileged",
+		"--label", "sandbox-gateway.io/id=" + spec.ID,
 		"--add-host", "host.docker.internal:host-gateway",
 		"--shm-size=" + d.shmSize,
 	}
@@ -273,10 +274,10 @@ func (d *Driver) List(ctx context.Context) ([]*driver.Handle, error) {
 			continue
 		}
 		name := strings.TrimSpace(parts[0])
-		if name == "" {
+		id, owned := strings.CutPrefix(name, d.namePrefix)
+		if !owned || id == "" {
 			continue
 		}
-		id := strings.TrimPrefix(name, d.namePrefix)
 		h := &driver.Handle{
 			ID:     id,
 			Name:   name,

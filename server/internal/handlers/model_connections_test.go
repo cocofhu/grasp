@@ -102,7 +102,7 @@ func TestModelConnectionHandlerLifecycle(t *testing.T) {
 func TestModelConnectionDiscoveryMetadataAndSafeRetryError(t *testing.T) {
 	t.Setenv(crypto.SecretsKeyEnv, base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 32))))
 	hn := newHarness(t)
-	enableAdmin(t)
+	enableAdmin(t, hn.db)
 	hn.cookie = hn.login(t)
 	service := services.NewModelConnectionService(hn.db)
 	// Build the normal authenticated routes with their real model service.

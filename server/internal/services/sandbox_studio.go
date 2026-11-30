@@ -81,7 +81,7 @@ func (s *SandboxService) Open(ctx context.Context, profile string, repos []model
 	if len(repos) == 0 {
 		if row := s.findReusable(ctx, profile); row != nil {
 			s.mu.Lock()
-			refresh, bindingErr := checkAppliedBindings(bindings, row, s.live[row.ID])
+			bindingErr := checkAppliedBindings(bindings, row, s.live[row.ID])
 			s.mu.Unlock()
 			if bindingErr != nil && !(row.RecoveryKind == "files" && row.Status == "stopped") {
 				return nil, bindingErr
@@ -94,11 +94,6 @@ func (s *SandboxService) Open(ctx context.Context, profile string, repos []model
 				defer unlock()
 				if _, _, err := s.ensureRunningLocked(ctx, row.ID); err != nil {
 					return nil, err
-				}
-				if refresh {
-					if _, _, err := s.ensureConnected(ctx, row.ID); err != nil {
-						return nil, err
-					}
 				}
 				return s.Get(row.ID)
 			}
@@ -520,34 +515,25 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 		return nil, nil, err
 	}
 	s.mu.Lock()
-	refresh, err := checkAppliedBindings(bindings, &row, ls)
+	err = checkAppliedBindings(bindings, &row, ls)
 	s.mu.Unlock()
 	if err != nil {
 		return nil, nil, err
 	}
 	agent = effective
-	if !refresh && ls != nil && ls.acp != nil && ls.acp.IsConnected() {
+	if ls != nil && ls.acp != nil && ls.acp.IsConnected() {
 		return ls, &row, nil
 	}
 	if s.mgr.Status(ctx, row.Name) != "running" {
 		return nil, nil, fmt.Errorf("sandbox container 不在运行(状态:%s)", row.Status)
 	}
-	attach := s.mgr.Attach
-	if refresh {
-		attach = s.mgr.AttachNoEnsure
-	}
-	sb, err := attach(ctx, row.Name)
+	sb, err := s.mgr.Attach(ctx, row.Name)
 	if err != nil {
 		return nil, nil, fmt.Errorf("attach: %w", err)
 	}
 	// Attach rebuilds the handle from the gateway record, which carries no env;
 	// restore the acp-bridge secret so ACP() can log in before dialing /ws.
 	sb.Password = row.Token
-	if refresh {
-		if err := s.refreshSandboxModelCapabilities(ctx, &row, sb, ls, bindings); err != nil {
-			return nil, nil, err
-		}
-	}
 	// The gateway retains the original workspace even if the Agent's current
 	// default layout changed while it was asleep.
 	if agent.Layout.ConfigRoot != "" {
@@ -775,10 +761,6 @@ func (s *SandboxService) sweepRows(ctx context.Context, rows []models.Sandbox) {
 // sandbox-gateway orphanGC.minAge (10m default).
 const reconcileCreatingGrace = 10 * time.Minute
 
-// retiredSandboxPurposes mark sandboxes of the removed assistant, channel and
-// scheduled-task chats. Startup reconcile destroys any that remain.
-var retiredSandboxPurposes = map[string]bool{"agent": true, "pm": true}
-
 // ReconcileOnStartup syncs DB rows with live gateway state after a restart and
 // drops orphan managed sandboxes not tracked in the DB. Dropping a local row
 // always Destroy()s the gateway instance first so sandbox_gateway.sandboxes
@@ -801,10 +783,6 @@ func (s *SandboxService) ReconcileOnStartup(ctx context.Context, adopted map[str
 	protectedCorr := map[string]bool{}
 	for i := range rows {
 		row := &rows[i]
-		if retiredSandboxPurposes[row.Purpose] {
-			s.destroyLocalSandbox(ctx, row)
-			continue
-		}
 		if row.CleanupPending || row.RecoveryKind != "" || len(row.RecoveryPoints) > 0 || row.Status == "stopped" || row.Status == "saving" || row.Status == "resuming" {
 			tracked[row.Name] = true
 			continue

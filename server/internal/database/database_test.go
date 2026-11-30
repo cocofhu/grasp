@@ -9,7 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-func TestOpenFileAndMigrate(t *testing.T) {
+func TestOpenFileInitializesSchema(t *testing.T) {
 	db, err := OpenSQLite(filepath.Join(t.TempDir(), "x.db"))
 	if err != nil {
 		t.Fatalf("open: %v", err)
@@ -45,7 +45,7 @@ func TestConfiguredPayloadRootSurvivesDatabaseReopen(t *testing.T) {
 	}
 }
 
-func TestOpenSQLiteTestClonesMigratedSchema(t *testing.T) {
+func TestOpenSQLiteTestClonesSchema(t *testing.T) {
 	db, err := OpenSQLiteTest(filepath.Join(t.TempDir(), "clone.db"))
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
@@ -57,59 +57,6 @@ func TestOpenSQLiteTestClonesMigratedSchema(t *testing.T) {
 	}
 	if err := db.Create(&models.Run{ID: "r-clone", WorkflowID: "w", Status: "running"}).Error; err != nil {
 		t.Fatalf("insert into cloned schema: %v", err)
-	}
-}
-
-func TestMigrateLegacyPreviewStorageKeepsNewestPerNodeAndSandbox(t *testing.T) {
-	db, err := openSQLiteConn(":memory:", "")
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := db.Exec(`
-CREATE TABLE run_preview_ports (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  run_id TEXT NOT NULL,
-  node_id TEXT NOT NULL,
-  item_key TEXT NOT NULL,
-  sandbox_name TEXT,
-  registered_at DATETIME NOT NULL
-)`).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Exec("CREATE UNIQUE INDEX idx_preview_run_node_item ON run_preview_ports(run_id, node_id, item_key)").Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Exec(`INSERT INTO run_preview_ports(run_id, node_id, item_key, sandbox_name, registered_at) VALUES
-  ('r1', 'n1', 'p:3000', 'sb-1', '2026-11-22 10:00:00'),
-  ('r1', 'n1', 'p:4000', 'sb-1', '2026-11-22 11:00:00'),
-  ('r1', 'n2', 'p:5000', 'sb-1', '2026-11-22 12:00:00'),
-  ('r2', 'n1', 'u:https://example.test', NULL, '2026-11-22 09:00:00'),
-  ('r2', 'n2', 'p:3000', 'sb-2', '2026-11-22 08:00:00')`).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := migrateLegacyPreviewStorage(db); err != nil {
-		t.Fatal(err)
-	}
-	var ids []uint
-	if err := db.Table("run_preview_ports").Order("id").Pluck("id", &ids).Error; err != nil {
-		t.Fatal(err)
-	}
-	if len(ids) != 3 || ids[0] != 3 || ids[1] != 4 || ids[2] != 5 {
-		t.Fatalf("legacy rows after collapse=%v, want newest per node and sandbox [3 4 5]", ids)
-	}
-	if db.Migrator().HasIndex(&models.RunPreviewPort{}, "idx_preview_run_node_item") {
-		t.Fatal("legacy multi-preview index still exists")
-	}
-	if err := db.AutoMigrate(&models.RunPreviewPort{}); err != nil {
-		t.Fatalf("active preview schema migration: %v", err)
-	}
-	if !db.Migrator().HasIndex(&models.RunPreviewPort{}, "idx_preview_run_node") {
-		t.Fatal("active preview unique index missing")
 	}
 }
 

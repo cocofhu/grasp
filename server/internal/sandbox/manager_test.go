@@ -47,7 +47,7 @@ func (fg *inlineGW) seed(id, status string) {
 	defer fg.mu.Unlock()
 	fg.recs[id] = map[string]any{
 		"id": id, "name": id, "status": status,
-		"endpoints": fg.endpoints(), "labels": map[string]string{managedByLabel: "1"},
+		"endpoints": fg.endpoints(), "labels": map[string]string{managedByLabel: "standalone"},
 	}
 }
 
@@ -68,7 +68,7 @@ func (fg *inlineGW) handle(w http.ResponseWriter, r *http.Request) {
 		fg.lastCreate = body
 		fg.seq++
 		id := "gw-" + itoa(fg.seq)
-		labels := map[string]string{managedByLabel: "1"}
+		labels := map[string]string{managedByLabel: "standalone"}
 		if bl, ok := body["labels"].(map[string]any); ok {
 			for k, v := range bl {
 				if s, ok := v.(string); ok {
@@ -179,7 +179,7 @@ func TestManagerCreateInjectsEnvAndLabels(t *testing.T) {
 		t.Errorf("GIT_REPOS not passed through: %v", env["GIT_REPOS"])
 	}
 	labels, _ := fg.lastCreate["labels"].(map[string]any)
-	if labels[managedByLabel] != "1" || labels[cfNameLabel] != "grasp-sb-abc" {
+	if labels[managedByLabel] != m.installationID || labels[cfNameLabel] != "grasp-sb-abc" {
 		t.Errorf("labels = %v", labels)
 	}
 }

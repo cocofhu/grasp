@@ -1,7 +1,6 @@
 package services
 
 import (
-	"context"
 	"errors"
 	"fmt"
 
@@ -29,7 +28,7 @@ func (s *SandboxService) prepareRecoveryInputs(row *models.Sandbox) (sandbox.Spe
 		return sandbox.Spec{}, fmt.Errorf("recovery agent %q is unavailable", row.Profile)
 	}
 	agent = s.effectiveAgent(agent)
-	extra := agentContainerExtra{Repos: row.Repos, Restore: func(context.Context, *sandbox.Sandbox) error { return nil }}
+	extra := agentContainerExtra{Repos: row.Repos, Recovering: true}
 	var specs []sandbox.MCPServerSpec
 	switch row.Purpose {
 	case SandboxPurposeSolo:

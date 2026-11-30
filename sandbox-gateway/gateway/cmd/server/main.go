@@ -52,10 +52,6 @@ func main() {
 		return
 	}
 
-	drv, err := buildDriver(cfg)
-	if err != nil {
-		log.Fatal().Err(err).Str("driver", cfg.Driver).Msg("build driver failed")
-	}
 	log.Info().
 		Str("driver", cfg.Driver).
 		Str("db_driver", cfg.Database.Driver).
@@ -66,9 +62,21 @@ func main() {
 		Str("listen", cfg.Server.Listen).
 		Msg("gateway starting")
 
-	db, err := database.Open(cfg.Database)
+	var stateDirs []string
+	if cfg.Driver == "e2b" {
+		stateDirs = append(stateDirs, cfg.E2B.StateDir)
+	}
+	db, err := database.Open(cfg.Database, stateDirs...)
 	if err != nil {
 		log.Fatal().Err(err).Str("db_driver", cfg.Database.Driver).Msg("open database failed")
+	}
+	installationID, err := database.InstallationID(db)
+	if err != nil {
+		log.Fatal().Err(err).Msg("load Gateway installation identity")
+	}
+	drv, err := buildDriver(cfg, installationID)
+	if err != nil {
+		log.Fatal().Err(err).Str("driver", cfg.Driver).Msg("build driver failed")
 	}
 	st := store.New(db)
 
@@ -156,13 +164,14 @@ func checkGatewayHealth(ctx context.Context, cfg *config.Config) error {
 	return nil
 }
 
-func buildDriver(cfg *config.Config) (driver.Driver, error) {
+func buildDriver(cfg *config.Config, installationID string) (driver.Driver, error) {
+	prefix := "gw-" + installationID + "-"
 	switch cfg.Driver {
 	case "docker":
 		return dockerdriver.New(dockerdriver.Options{
 			BindIP:        cfg.Docker.BindIP,
 			Network:       cfg.Docker.Network,
-			NamePrefix:    cfg.Docker.NamePrefix,
+			NamePrefix:    prefix,
 			ShmSize:       cfg.Docker.ShmSize,
 			InternalPorts: cfg.Ports.Internal(),
 		}), nil
@@ -171,7 +180,8 @@ func buildDriver(cfg *config.Config) (driver.Driver, error) {
 			InCluster:          cfg.Kubernetes.InCluster,
 			Kubeconfig:         cfg.Kubernetes.Kubeconfig,
 			Namespace:          cfg.Kubernetes.Namespace,
-			NamePrefix:         cfg.Kubernetes.NamePrefix,
+			NamePrefix:         prefix,
+			InstallationID:     installationID,
 			StorageClass:       cfg.Kubernetes.StorageClass,
 			DataDiskGi:         cfg.Kubernetes.Resources.Default.DiskGi,
 			PVCAnnotations:     cfg.Kubernetes.PVCAnnotations,
@@ -201,7 +211,7 @@ func buildDriver(cfg *config.Config) (driver.Driver, error) {
 				APIURL: cfg.E2B.APIURL, SandboxURL: cfg.E2B.SandboxURL,
 				APIKey: cfg.E2B.APIKey,
 			},
-			OwnerID: cfg.E2B.OwnerID, StateDir: cfg.E2B.StateDir, Profiles: profiles,
+			OwnerID: installationID, StateDir: cfg.E2B.StateDir, Profiles: profiles,
 			BootTimeout:   time.Duration(cfg.E2B.BootTimeoutSeconds) * time.Second,
 			Lease:         time.Duration(cfg.E2B.LeaseSeconds) * time.Second,
 			RenewInterval: time.Duration(cfg.E2B.RenewIntervalSeconds) * time.Second,

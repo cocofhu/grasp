@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 全新安装版改用数据库账号。通过一次性安装码创建首位管理员，支持账号管理和密码修改。Grasp 与 Gateway 需要各自的空数据库和空数据卷，旧库在启动时会被拒绝。两层沙箱清理都按数据库安装 ID 限定范围，Gateway 自动生成 Docker 和 Kubernetes 工作负载前缀与 E2B 归属标识。
+
 - Solo 和工作流运行详情顶栏的「更改」入口改用分支图标，悬停时显示名称。
 
 - E2B 明确返回快照仍在保存时，Solo 会提示稍后在原会话重试，并在确认保存完成后更新状态。

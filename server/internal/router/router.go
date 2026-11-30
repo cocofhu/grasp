@@ -56,6 +56,15 @@ func newPlatform(h *handlers.Handlers) *gin.Engine {
 			api.POST("/auth/login", h.Auth.LoginHandler)
 			api.POST("/auth/logout", h.Auth.LogoutHandler)
 			api.GET("/auth/me", h.Auth.MeHandler)
+			api.GET("/auth/setup", h.Auth.SetupStatusHandler)
+			api.POST("/auth/setup", h.Auth.SetupHandler)
+			api.PUT("/auth/password", h.Auth.ChangePasswordHandler)
+
+			accounts := api.Group("/admin/accounts")
+			accounts.GET("", h.Auth.ListAccountsHandler)
+			accounts.POST("", h.Auth.CreateAccountHandler)
+			accounts.PATCH("/:username", h.Auth.UpdateAccountHandler)
+			accounts.PUT("/:username/password", h.Auth.ResetPasswordHandler)
 		}
 
 		api.GET("/health", h.Health)

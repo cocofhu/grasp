@@ -10,32 +10,24 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/auth"
+	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/bcrypt"
 )
 
-func setupAuthHTTP(t *testing.T) (*auth.Service, *gin.Engine) {
+func setupAuthHTTP(t *testing.T, admins ...bool) (*auth.Service, *gin.Engine) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	hash, err := bcrypt.GenerateFromPassword([]byte("secret"), bcrypt.DefaultCost)
-	if err != nil {
-		t.Fatal(err)
-	}
 	db, err := database.OpenSQLiteTest(t.TempDir() + "/auth.db")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := &config.Config{
-		Auth: config.AuthConfig{
-			Users:      []config.AuthUser{{Username: "admin", PasswordHash: string(hash)}},
-			SessionTTL: "168h",
-		},
-	}
-	config.StoreConfig(cfg)
+
+	authtest.SeedAccount(t, db, "admin", "secret", len(admins) > 0 && admins[0])
+	config.StoreConfig(&config.Config{})
 	svc := auth.NewService(db, config.GetConfig)
 
 	r := gin.New()
@@ -91,10 +83,7 @@ func TestLoginHandlerSuccess(t *testing.T) {
 
 func TestLoginHandlerReportsAdminRole(t *testing.T) {
 	for _, admin := range []bool{true, false} {
-		svc, r := setupAuthHTTP(t)
-		cfg := *config.GetConfig()
-		cfg.Auth.Users = []config.AuthUser{{Username: "admin", PasswordHash: cfg.Auth.Users[0].PasswordHash, IsAdmin: admin}}
-		config.StoreConfig(&cfg)
+		svc, r := setupAuthHTTP(t, admin)
 
 		body, _ := json.Marshal(map[string]string{"username": "admin", "password": "secret"})
 		w := httptest.NewRecorder()
@@ -332,16 +321,20 @@ func TestLoginHandlerWrongPassword(t *testing.T) {
 	}
 }
 
-func TestLoginHandlerRepeatedFailuresStayUnauthorized(t *testing.T) {
+func TestLoginHandlerThrottlesRepeatedFailures(t *testing.T) {
 	_, r := setupAuthHTTP(t)
 	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "wrong"})
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 11; i++ {
 		w := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodPost, "/login", bytes.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Forwarded-For", "10.0.0.99")
 		r.ServeHTTP(w, req)
-		if w.Code != http.StatusUnauthorized {
+		want := http.StatusUnauthorized
+		if i == 10 {
+			want = http.StatusTooManyRequests
+		}
+		if w.Code != want {
 			t.Fatalf("attempt %d: %d", i+1, w.Code)
 		}
 	}
@@ -496,21 +489,14 @@ func TestGetSession(t *testing.T) {
 }
 
 func TestValidateSessionExpired(t *testing.T) {
-	hash, _ := bcrypt.GenerateFromPassword([]byte("secret"), bcrypt.DefaultCost)
 	db, err := database.OpenSQLiteTest(t.TempDir() + "/exp.db")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := &config.Config{
-		Auth: config.AuthConfig{
-			Users:      []config.AuthUser{{Username: "admin", PasswordHash: string(hash)}},
-			SessionTTL: "168h",
-		},
-	}
-	config.StoreConfig(cfg)
-	svc := auth.NewService(db, config.GetConfig)
+	authtest.SeedAccount(t, db, "admin", "secret", false)
+	svc := auth.NewService(db, nil)
 	if err := db.Create(&models.Session{
-		ID: "expired", Username: "admin", ExpiresAt: time.Now().Add(-time.Hour),
+		ID: "expired", Username: "admin", AccountVersion: 1, ExpiresAt: time.Now().Add(-time.Hour),
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -519,27 +505,15 @@ func TestValidateSessionExpired(t *testing.T) {
 	}
 }
 
-func TestRemovedUserSessionRejected(t *testing.T) {
+func TestDisabledUserSessionRejected(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	hash, _ := bcrypt.GenerateFromPassword([]byte("secret"), bcrypt.MinCost)
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/removed.db")
+	db, err := database.OpenSQLiteTest(t.TempDir() + "/disabled.db")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.Session{}); err != nil {
-		t.Fatal(err)
-	}
-	cfg := &config.Config{
-		Auth: config.AuthConfig{
-			Users: []config.AuthUser{
-				{Username: "removed", PasswordHash: string(hash)},
-				{Username: "kept", PasswordHash: string(hash), IsAdmin: true},
-			},
-			SessionTTL: "168h",
-		},
-	}
-	live := func() *config.Config { return cfg }
-	svc := auth.NewService(db, live)
+	authtest.SeedAccount(t, db, "removed", "secret", false)
+	authtest.SeedAccount(t, db, "kept", "secret", true)
+	svc := auth.NewService(db, nil)
 	removedSess, err := svc.Login("removed", "secret")
 	if err != nil {
 		t.Fatal(err)
@@ -548,7 +522,9 @@ func TestRemovedUserSessionRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Auth.Users = cfg.Auth.Users[1:]
+	if err := db.Model(&models.Account{}).Where("username = ?", "removed").Update("disabled", true).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	r := gin.New()
 	r.GET("/api/protected", svc.APIMiddleware(), func(c *gin.Context) {
@@ -583,76 +559,11 @@ func TestRemovedUserSessionRejected(t *testing.T) {
 		t.Fatalf("removed user ws: %d", code)
 	}
 
-	restarted := auth.NewService(db, live)
+	restarted := auth.NewService(db, nil)
 	if _, err := restarted.ValidateSession(removedSess.ID); err == nil {
 		t.Fatal("removed user session valid after restart")
 	}
 	if _, err := restarted.ValidateSession(keptSess.ID); err != nil {
 		t.Fatalf("kept user session after restart: %v", err)
-	}
-}
-
-func TestPasswordChangeEndsSessions(t *testing.T) {
-	oldHash, _ := bcrypt.GenerateFromPassword([]byte("old"), bcrypt.MinCost)
-	newHash, _ := bcrypt.GenerateFromPassword([]byte("new"), bcrypt.MinCost)
-	otherHash, _ := bcrypt.GenerateFromPassword([]byte("other"), bcrypt.MinCost)
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/password.db")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AutoMigrate(&models.Session{}); err != nil {
-		t.Fatal(err)
-	}
-	cfg := &config.Config{
-		Auth: config.AuthConfig{
-			Users: []config.AuthUser{
-				{Username: "changed", PasswordHash: string(oldHash)},
-				{Username: "other", PasswordHash: string(otherHash)},
-			},
-			SessionTTL: "168h",
-		},
-	}
-	live := func() *config.Config { return cfg }
-	svc := auth.NewService(db, live)
-	oldSess, err := svc.Login("changed", "old")
-	if err != nil {
-		t.Fatal(err)
-	}
-	otherSess, err := svc.Login("other", "other")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.ValidateSession(oldSess.ID); err != nil {
-		t.Fatalf("session before password change: %v", err)
-	}
-
-	cfg.Auth.Users[0].PasswordHash = string(newHash)
-	if _, err := svc.ValidateSession(oldSess.ID); err == nil {
-		t.Fatal("session survived password change")
-	}
-	cfg.Auth.Users[0].PasswordHash = string(oldHash)
-	if _, err := svc.ValidateSession(oldSess.ID); err == nil {
-		t.Fatal("rejected session came back after restoring the password")
-	}
-	cfg.Auth.Users[0].PasswordHash = string(newHash)
-
-	newSess, err := svc.Login("changed", "new")
-	if err != nil {
-		t.Fatal(err)
-	}
-	restarted := auth.NewService(db, live)
-	if _, err := restarted.ValidateSession(newSess.ID); err != nil {
-		t.Fatalf("session with current password: %v", err)
-	}
-	if _, err := restarted.ValidateSession(otherSess.ID); err != nil {
-		t.Fatalf("other user's session: %v", err)
-	}
-	if err := db.Create(&models.Session{
-		ID: "legacy", Username: "other", ExpiresAt: time.Now().Add(time.Hour),
-	}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if _, err := restarted.ValidateSession("legacy"); err == nil {
-		t.Fatal("session without a password fingerprint accepted")
 	}
 }

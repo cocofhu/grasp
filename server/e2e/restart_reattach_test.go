@@ -39,9 +39,7 @@ const (
 	e2ePort      = "18080"
 	e2eGateway   = "18899"
 	sleepSeconds = 97
-	// Demo account from start.sh: admin / demo1234.
-	demoUsers    = `[{"username":"admin","password_hash":"$2a$10$EY.SdHq0p6drMz6U9JVrz.Kq0jNkg7TWmsVUFLtB1dL1yIelDkITi","is_admin":true}]`
-	demoPassword = "demo1234"
+	e2ePassword  = "fixture-restart-test-password"
 )
 
 type stack struct {
@@ -164,7 +162,6 @@ func newStack(t *testing.T) *stack {
 			"GRASP_GATEWAY_PORT="+e2eGateway,
 			"GRASP_SECRETS_KEY="+base64.StdEncoding.EncodeToString(secret),
 			"GRASP_DOCTOR_TOKEN="+randHex(32),
-			"GRASP_AUTH_USERS="+demoUsers,
 		),
 	}
 	jar, _ := cookiejar.New(nil)
@@ -189,12 +186,15 @@ func (s *stack) compose(args ...string) string {
 func (s *stack) up() {
 	s.t.Helper()
 	s.compose("up", "-d", "--wait")
-	s.login()
+	code := strings.TrimSpace(s.compose("exec", "-T", "grasp", "/app/grasp-server", "setup-code"))
+	s.mustDo(http.MethodPost, "/api/auth/setup", map[string]any{
+		"username": "admin", "password": e2ePassword, "setup_code": code,
+	}, nil)
 }
 
 func (s *stack) login() {
 	s.t.Helper()
-	s.mustDo(http.MethodPost, "/api/auth/login", map[string]any{"username": "admin", "password": demoPassword}, nil)
+	s.mustDo(http.MethodPost, "/api/auth/login", map[string]any{"username": "admin", "password": e2ePassword}, nil)
 }
 
 func (s *stack) down() {

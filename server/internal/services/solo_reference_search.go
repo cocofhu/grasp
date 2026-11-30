@@ -72,7 +72,7 @@ func (s *SoloService) SearchLaunchReferences(ctx context.Context, user, agentNam
 			choices = append(choices, SoloRepoChoice{ProjectID: id})
 		}
 	}
-	repos, _, err := s.resolveSessionRepos(SoloCreateInput{Repos: choices})
+	repos, err := s.projects.Snapshot(choices)
 	if err != nil {
 		return ReferenceSearchResult{}, err
 	}
@@ -131,7 +131,7 @@ func (s *SoloService) searchGitHubReferences(ctx context.Context, row *models.So
 		return t
 	}
 	req := githubSearchRequest{
-		Query: q.Query, Kinds: q.Kinds, State: q.State, Page: q.Page, Repos: sessionGitHubRepos(effectiveSessionRepos(row)), TokenOf: tokenOf,
+		Query: q.Query, Kinds: q.Kinds, State: q.State, Page: q.Page, Repos: sessionGitHubRepos(row.Repos), TokenOf: tokenOf,
 	}
 	client := s.githubClient()
 	search := client.Search

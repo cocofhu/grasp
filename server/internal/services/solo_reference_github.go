@@ -689,7 +689,7 @@ func (s *SoloService) githubToken(row *models.SoloSession, owner, repo string) s
 	if s.sbx == nil || s.sbx.gitCredential == nil {
 		return ""
 	}
-	_, repoCreds := s.sbx.repoGit(effectiveSessionRepos(row))
+	_, repoCreds := s.sbx.repoGit(row.Repos)
 	var credentials []sandbox.GitCredential
 	for _, rc := range repoCreds {
 		if resolved, err := runtime.ResolveRepoCredentials([]runtime.RepoCredential{rc}, s.sbx.gitCredential); err == nil {

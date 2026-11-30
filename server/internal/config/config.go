@@ -244,18 +244,9 @@ func (c *Config) DesktopIdleTTL() time.Duration {
 	return time.Duration(c.Browser.DesktopIdleTTLSeconds) * time.Second
 }
 
-// AuthUser is one static login account (username + bcrypt password hash).
-type AuthUser struct {
-	Username     string `yaml:"username"`
-	PasswordHash string `yaml:"password_hash"`
-	IsAdmin      bool   `yaml:"is_admin"`
-}
-
-// AuthConfig holds static-account login settings. password_hash values are
-// secrets — inject via K8s Secret env in production, not git.
+// AuthConfig controls the lifetime of database-backed login sessions.
 type AuthConfig struct {
-	Users      []AuthUser `yaml:"users"`
-	SessionTTL string     `yaml:"session_ttl"` // e.g. "168h" or "7d"
+	SessionTTL string `yaml:"session_ttl"`
 }
 
 // SessionTTLDuration returns the fixed session lifetime (default 7 days).
@@ -268,8 +259,7 @@ func (a AuthConfig) SessionTTLDuration() time.Duration {
 
 type ServerConfig struct {
 	Port int `yaml:"port"`
-	// DeploymentMode describes the trust boundary. "local-demo" is restricted
-	// to loopback development; other values trigger warnings when auth is empty.
+	// DeploymentMode controls deployment defaults, including secret key storage.
 	DeploymentMode string `yaml:"deployment_mode"`
 	// MCPAdvertise is the base URL the in-container Cursor agent uses to reach
 	// the run-scoped grasp-tool MCP. Empty defaults to
@@ -374,12 +364,6 @@ type SandboxConfig struct {
 	// AcpEnv is the vendor-neutral map of ACP backend options merged into
 	// every sandbox container's environment (after Env).
 	AcpEnv map[string]string `yaml:"acp_env"`
-	// Deprecated: the gateway owns the sandbox image (gateway image/profiles,
-	// E2B defaultTemplate/templates). Ignored with a startup warning when set.
-	RetiredImage  string            `yaml:"image"`
-	RetiredImages map[string]string `yaml:"images"`
-	// Deprecated: Agent turns no longer have a per-turn wall-clock limit; a
-	// node's total limit is its canvas `timeout` and a stuck Agent is caught by
 	// ChatIdleTimeoutSeconds. Ignored with a startup warning when set.
 	AgentChatTimeoutSeconds int `yaml:"agent_chat_timeout_seconds"`
 	// ChatIdleTimeoutSeconds is the Agent no-activity limit: the sandbox bridge
@@ -684,9 +668,6 @@ func applyEnvOverrides(c *Config) {
 	if v := env("GRASP_SANDBOX_ENV"); v != "" {
 		mergeEnvList(c, v)
 	}
-	if v := envInt("GRASP_AGENT_TIMEOUT_SEC"); v != 0 {
-		c.Sandbox.AgentChatTimeoutSeconds = v
-	}
 	if v := envInt("GRASP_CHAT_IDLE_SEC"); v != 0 {
 		c.Sandbox.ChatIdleTimeoutSeconds = v
 	}
@@ -722,12 +703,6 @@ func applyEnvOverrides(c *Config) {
 	}
 	if v := env("GRASP_AUTH_SESSION_TTL"); v != "" {
 		c.Auth.SessionTTL = v
-	}
-	if v := env("GRASP_AUTH_USERS"); v != "" {
-		var users []AuthUser
-		if err := yaml.Unmarshal([]byte(v), &users); err == nil && len(users) > 0 {
-			c.Auth.Users = users
-		}
 	}
 	if v := env("GRASP_SECRETS_KEY"); v != "" {
 		c.Security.SecretsKey = v
@@ -912,39 +887,8 @@ func setDefaults(c *Config) {
 	if c.Server.PublicAdvertise == "" {
 		c.Server.PublicAdvertise = fmt.Sprintf("http://localhost:%d", c.Server.Port)
 	}
-	warnUnsafeAuth(c)
-	warnDeprecated(c)
 	if _, invalid := c.Server.FrameAncestorOrigins(); len(invalid) > 0 {
 		log.Warn().Strs("frame_ancestors", invalid).Msg("ignoring frame_ancestors entries that are not http(s) origins")
-	}
-}
-
-func warnDeprecated(c *Config) {
-	if c.Sandbox.AgentChatTimeoutSeconds != 0 {
-		log.Warn().Int("agent_chat_timeout_seconds", c.Sandbox.AgentChatTimeoutSeconds).
-			Msg("GRASP_AGENT_TIMEOUT_SEC / sandbox.agent_chat_timeout_seconds is deprecated and ignored: Agent turns have no per-turn limit; set the node time limit on the canvas and the no-activity limit on the settings page")
-	}
-	if keys := retiredSandboxImageKeys(c); len(keys) > 0 {
-		log.Warn().Strs("keys", keys).
-			Msg("sandbox image settings are retired and ignored: configure the image in sandbox-gateway (docker/kubernetes image or profiles, e2b defaultTemplate or templates); Grasp reads it from GET /api/v1/capabilities")
-	}
-}
-
-func warnUnsafeAuth(c *Config) {
-	if len(c.Auth.Users) > 0 {
-		return
-	}
-	mode := strings.ToLower(strings.TrimSpace(c.Server.DeploymentMode))
-	publicHost := ""
-	if u, err := url.Parse(c.Server.PublicAdvertise); err == nil {
-		publicHost = strings.ToLower(u.Hostname())
-	}
-	loopback := publicHost == "" || publicHost == "localhost" || publicHost == "127.0.0.1" || publicHost == "::1"
-	if mode != "local-demo" && (mode == "production" || !loopback) {
-		log.Warn().
-			Str("deployment_mode", c.Server.DeploymentMode).
-			Str("public_advertise", c.Server.PublicAdvertise).
-			Msg("no auth users configured for a non-local deployment; set GRASP_AUTH_USERS before exposing Grasp")
 	}
 }
 

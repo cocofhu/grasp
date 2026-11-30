@@ -20,7 +20,6 @@ data:
       image: ghcr.io/cocofhu/universal-sandbox:4.0.4
       inCluster: true
       namespace: grasp-sandboxes
-      namePrefix: sbx-
       storageClass: replace-with-your-storage-class
       imagePullSecret: ""  # optional Secret in grasp-sandboxes
       imagePullPolicy: IfNotPresent
@@ -184,11 +183,6 @@ spec:
           env:
             - name: CONFIG_PATH
               value: /etc/grasp/config.yaml
-            - name: GRASP_AUTH_USERS
-              valueFrom:
-                secretKeyRef:
-                  name: grasp-secrets
-                  key: auth-users
             - name: GRASP_SECRETS_KEY
               valueFrom:
                 secretKeyRef:

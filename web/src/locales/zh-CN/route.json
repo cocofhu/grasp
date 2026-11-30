@@ -1,5 +1,6 @@
 {
   "route": {
+    "account": "账号",
     "dashboard": "新需求",
     "stats": "用量统计",
     "workflows": "工作流",

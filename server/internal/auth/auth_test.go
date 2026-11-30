@@ -5,23 +5,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/auth"
-	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/models"
-
-	"golang.org/x/crypto/bcrypt"
 )
-
-func testConfig(users []config.AuthUser) func() *config.Config {
-	cfg := &config.Config{
-		Auth: config.AuthConfig{
-			Users:      users,
-			SessionTTL: "168h",
-		},
-	}
-	config.StoreConfig(cfg)
-	return config.GetConfig
-}
 
 func TestValidateRedirect(t *testing.T) {
 	cases := map[string]string{
@@ -39,17 +25,12 @@ func TestValidateRedirect(t *testing.T) {
 }
 
 func TestLoginLogoutSession(t *testing.T) {
-	hash, _ := bcrypt.GenerateFromPassword([]byte("secret"), bcrypt.DefaultCost)
 	db, err := database.OpenSQLiteTest(t.TempDir() + "/auth.db")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.Session{}); err != nil {
-		t.Fatal(err)
-	}
-	svc := auth.NewService(db, testConfig([]config.AuthUser{
-		{Username: "admin", PasswordHash: string(hash)},
-	}))
+	authtest.SeedAccount(t, db, "admin", "secret", false)
+	svc := auth.NewService(db, nil)
 
 	sess, err := svc.Login("admin", "secret")
 	if err != nil {

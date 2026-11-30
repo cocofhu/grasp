@@ -1,9 +1,7 @@
-// Package database opens the configured store, runs migrations, and seeds
-// the singleton workspace.
+// Package database opens the store and initializes the fresh-install schema.
 package database
 
 import (
-	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,31 +25,84 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// Open opens the database for the configured driver and migrates the schema.
+// Open opens the configured database and file store.
 func Open(cfg config.DatabaseConfig) (*gorm.DB, error) {
 	return openDatabase(cfg, "")
 }
 
-// OpenWithFiles binds payload storage before any application writes. All
-// replicas must use the same persistent root as the database they share.
-func OpenWithFiles(cfg config.DatabaseConfig, root string) (*gorm.DB, error) {
+// OpenWithFiles validates application directories before adopting an empty database.
+func OpenWithFiles(cfg config.DatabaseConfig, root string, freshDirs ...string) (*gorm.DB, error) {
 	if strings.TrimSpace(root) == "" {
 		return nil, fmt.Errorf("file storage root is required")
 	}
-	return openDatabase(cfg, root)
+	return openDatabase(cfg, root, freshDirs...)
 }
 
-func openDatabase(cfg config.DatabaseConfig, root string) (*gorm.DB, error) {
-	switch cfg.Driver {
-	case "", "sqlite":
-		return openSQLite(cfg.Path, root)
-	case "mysql":
-		return openMySQL(cfg.DSN, root)
-	case "postgres":
-		return openPostgres(cfg.DSN, root)
-	default:
-		return nil, fmt.Errorf("unsupported database.driver %q (want sqlite, mysql, or postgres)", cfg.Driver)
+func openDatabase(cfg config.DatabaseConfig, root string, freshDirs ...string) (*gorm.DB, error) {
+	var backupPath string
+	if cfg.Driver == "" || cfg.Driver == "sqlite" {
+		if info, err := os.Stat(cfg.Path); err == nil && info.Size() > 0 {
+			backupPath = cfg.Path
+		}
 	}
+	db, err := connect(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if root == "" {
+		if db.Name() == "sqlite" {
+			path := strings.SplitN(cfg.Path, "?", 2)[0]
+			if path == ":memory:" || strings.HasPrefix(path, "file:") {
+				root, err = os.MkdirTemp("", "grasp-payloads-*")
+			} else {
+				root = filepath.Join(filepath.Dir(path), "payloads")
+			}
+		} else {
+			root = "data/payloads"
+		}
+	}
+	if err == nil {
+		err = withSchemaLock(db, func(tx *gorm.DB) error {
+			return initializeSchema(tx, append(freshDirs, root))
+		})
+	}
+	if err == nil {
+		err = filestore.Attach(db, root)
+	}
+	if err != nil {
+		_ = Close(db)
+		return nil, err
+	}
+	if backupPath != "" {
+		backupSQLite(db, backupPath, time.Now())
+	}
+	return db, nil
+}
+
+// OpenExisting is used by deployment commands. It opens a ready installation
+// without creating tables or attaching the file store.
+func OpenExisting(cfg config.DatabaseConfig) (*gorm.DB, error) {
+	if cfg.Driver == "" || cfg.Driver == "sqlite" {
+		path, query, _ := strings.Cut(cfg.Path, "?")
+		info, err := os.Stat(strings.TrimPrefix(path, "file:"))
+		if err != nil || info.IsDir() {
+			return nil, fmt.Errorf("start Grasp before issuing an installation code")
+		}
+		if query != "" {
+			query += "&"
+		}
+		cfg.Path = "file:" + strings.TrimPrefix(path, "file:") + "?" + query + "mode=rw&_busy_timeout=5000"
+	}
+	db, err := connect(cfg)
+	if err != nil {
+		return nil, err
+	}
+	ready, err := schemaReady(db)
+	if err != nil || !ready {
+		_ = Close(db)
+		return nil, fmt.Errorf("start a Grasp installation with the current database schema first")
+	}
+	return db, nil
 }
 
 // Close fences file publications before releasing the database. Background
@@ -68,58 +119,37 @@ func Close(db *gorm.DB) error {
 	return conn.Close()
 }
 
-// OpenSQLite opens (or creates) the SQLite database at path. WAL + a busy
-// timeout plus a single writer connection keep the concurrent FSM goroutines
-// and API readers from tripping over SQLite write locks. Exported so tests can
-// spin up a file/memory DB without constructing a full DatabaseConfig.
+// OpenSQLite opens a SQLite database and its sibling payload directory.
 func OpenSQLite(path string) (*gorm.DB, error) {
-	return openSQLite(path, "")
-}
-
-func openSQLite(path, root string) (*gorm.DB, error) {
-	existing := false
-	if path != "" && path != ":memory:" && !strings.HasPrefix(path, "file:") {
-		display := path
-		if abs, absErr := filepath.Abs(path); absErr == nil {
-			display = abs
-		}
-		_, err := os.Stat(path)
-		status := "new"
-		if err == nil {
-			status = "existing"
-			existing = true
-		}
-		log.Info().Str("path", display).Str("database", status).Msg("opening sqlite database")
-	}
-	db, err := openSQLiteConn(path, root)
-	if err != nil {
-		return nil, err
-	}
-	if existing {
-		backupSQLite(db, path, time.Now())
-	}
-	if err := finalize(db); err != nil {
-		_ = Close(db)
-		return nil, err
-	}
-	return db, nil
+	return Open(config.DatabaseConfig{Driver: "sqlite", Path: path})
 }
 
 const sqliteBackupKeep = 3
 
-// backupSQLite snapshots an existing database into <dir>/backup before
-// migrations touch it, keeping the newest sqliteBackupKeep copies. Failures
+// backupSQLite snapshots an existing installation into <dir>/backup, keeping
+// the newest sqliteBackupKeep copies. Failures
 // only warn: a broken backup must not block startup.
 func backupSQLite(db *gorm.DB, path string, now time.Time) {
 	dir := filepath.Join(filepath.Dir(path), "backup")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		log.Warn().Err(err).Str("dir", dir).Msg("sqlite backup skipped")
 		return
 	}
-	dest := filepath.Join(dir, "grasp-"+now.Format("20060102-150405")+".db")
-	_ = os.Remove(dest)
-	if err := db.Exec("VACUUM INTO ?", dest).Error; err != nil {
-		_ = os.Remove(dest)
+	tmp, err := os.CreateTemp(dir, ".snapshot-")
+	if err != nil {
+		log.Warn().Err(err).Msg("sqlite backup skipped")
+		return
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if err = tmp.Close(); err == nil {
+		err = db.Exec("VACUUM INTO ?", tmp.Name()).Error
+	}
+	dest := filepath.Join(dir, "grasp-"+now.UTC().Format("20060102-150405.000000000")+
+		"-"+strings.TrimPrefix(filepath.Base(tmp.Name()), ".snapshot-")+".db")
+	if err == nil {
+		err = os.Rename(tmp.Name(), dest)
+	}
+	if err != nil {
 		log.Warn().Err(err).Str("dest", dest).Msg("sqlite backup failed")
 		return
 	}
@@ -162,7 +192,15 @@ func OpenSQLiteTest(path string) (*gorm.DB, error) {
 	if err := os.WriteFile(path, sqliteTemplate, 0o644); err != nil {
 		return nil, err
 	}
-	return openSQLiteConn(path, "")
+	db, err := connect(config.DatabaseConfig{Driver: "sqlite", Path: path})
+	if err != nil {
+		return nil, err
+	}
+	if err := filestore.Attach(db, filepath.Join(filepath.Dir(path), "payloads")); err != nil {
+		_ = Close(db)
+		return nil, err
+	}
+	return db, nil
 }
 
 func ensureSQLiteTemplate() error {
@@ -176,12 +214,12 @@ func ensureSQLiteTemplate() error {
 		path := filepath.Join(dir, "template.db")
 		// Build the template with DELETE journal so the schema lives in a single
 		// file (no -wal/-shm) and a byte-for-byte copy is a complete DB.
-		db, err := openSQLiteConn(path+"?_journal_mode=DELETE&_busy_timeout=5000&_foreign_keys=on", "")
+		db, err := connect(config.DatabaseConfig{Driver: "sqlite", Path: path + "?_journal_mode=DELETE&_busy_timeout=5000&_foreign_keys=on"})
 		if err != nil {
 			sqliteTemplateErr = err
 			return
 		}
-		if err := finalize(db); err != nil {
+		if err := initializeSchema(db, nil); err != nil {
 			sqliteTemplateErr = err
 			_ = closeGorm(db)
 			return
@@ -203,127 +241,55 @@ func closeGorm(db *gorm.DB) error {
 	return sqlDB.Close()
 }
 
-func openSQLiteConn(path, root string) (*gorm.DB, error) {
-	dsn := path
-	if !strings.Contains(dsn, "?") {
-		dsn += "?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on"
-	}
-	db, err := gorm.Open(sqlite.Open(dsn), gormConfig())
-	if err != nil {
-		return nil, err
-	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		return nil, err
-	}
-	// Serialize writes: SQLite allows only one writer; a single connection
-	// avoids "database is locked" stalls under concurrent runs.
-	sqlDB.SetMaxOpenConns(1)
-	if root == "" {
-		root = filepath.Join(filepath.Dir(strings.Split(path, "?")[0]), "payloads")
-		if path == ":memory:" || strings.HasPrefix(path, "file:") {
-			root, err = os.MkdirTemp("", "grasp-payloads-*")
-			if err != nil {
-				_ = sqlDB.Close()
-				return nil, err
-			}
+func connect(cfg config.DatabaseConfig) (*gorm.DB, error) {
+	options := &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)}
+	var dialector gorm.Dialector
+	switch cfg.Driver {
+	case "", "sqlite":
+		dsn := cfg.Path
+		if !strings.Contains(dsn, "?") {
+			dsn += "?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on"
 		}
-	}
-	if err = filestore.Attach(db, root); err != nil {
-		_ = sqlDB.Close()
-		return nil, err
-	}
-	return db, nil
-}
-
-func openMySQL(dsn, root string) (*gorm.DB, error) {
-	if strings.TrimSpace(dsn) == "" {
-		return nil, fmt.Errorf("mysql driver selected but database.dsn is empty")
-	}
-	return openNetworkDB(mysql.Open(dsn), root)
-}
-
-func openPostgres(dsn, root string) (*gorm.DB, error) {
-	dsn = strings.TrimSpace(dsn)
-	if dsn == "" {
-		return nil, fmt.Errorf("postgres driver selected but database.dsn is empty")
-	}
-	cfg, err := pgx.ParseConfig(dsn)
-	if err != nil {
-		// Malformed DSNs can contain credentials in the parse error.
-		return nil, fmt.Errorf("invalid PostgreSQL database.dsn")
-	}
-	return openNetworkDB(postgres.New(postgres.Config{Conn: stdlib.OpenDB(*cfg)}), root)
-}
-
-func openNetworkDB(dialector gorm.Dialector, root string) (*gorm.DB, error) {
-	options := gormConfig()
-	if dialector.Name() == "postgres" {
+		dialector = sqlite.Open(dsn)
+	case "mysql":
+		if strings.TrimSpace(cfg.DSN) == "" {
+			return nil, fmt.Errorf("mysql driver selected but database.dsn is empty")
+		}
+		dialector = mysql.Open(cfg.DSN)
+	case "postgres":
+		dsn := strings.TrimSpace(cfg.DSN)
+		if dsn == "" {
+			return nil, fmt.Errorf("postgres driver selected but database.dsn is empty")
+		}
+		conn, err := pgx.ParseConfig(dsn)
+		if err != nil {
+			return nil, fmt.Errorf("invalid PostgreSQL database.dsn")
+		}
+		dialector = postgres.New(postgres.Config{Conn: stdlib.OpenDB(*conn)})
 		// Use the precision PostgreSQL can round-trip for persisted timestamps.
 		options.NowFunc = func() time.Time { return time.Now().Truncate(time.Microsecond) }
+	default:
+		return nil, fmt.Errorf("unsupported database.driver %q (want sqlite, mysql, or postgres)", cfg.Driver)
 	}
 	db, err := gorm.Open(dialector, options)
 	if err != nil {
+		if db != nil {
+			_ = closeGorm(db)
+		}
 		return nil, err
 	}
-	sqlDB, err := db.DB()
+	pool, err := db.DB()
 	if err != nil {
 		return nil, err
 	}
-	sqlDB.SetMaxOpenConns(20)
-	sqlDB.SetMaxIdleConns(10)
-	sqlDB.SetConnMaxLifetime(time.Hour)
-	if root == "" {
-		root = "data/payloads"
-	}
-	if err = filestore.Attach(db, root); err != nil {
-		_ = sqlDB.Close()
-		return nil, err
-	}
-	if db.Name() == "postgres" {
-		// Read committed lets the ownership check see the previous lock holder's schema.
-		err = db.Transaction(func(tx *gorm.DB) error {
-			// The gateway uses the same database- and schema-scoped advisory lock.
-			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext('grasp.schema.startup'), hashtext(current_schema()::text))").Error; err != nil {
-				return fmt.Errorf("lock PostgreSQL schema: %w", err)
-			}
-			if tx.Migrator().HasColumn("sandboxes", "workload_released") {
-				return fmt.Errorf("database contains sandbox-gateway records; configure a separate Grasp database")
-			}
-			return finalize(tx)
-		}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if db.Name() == "sqlite" {
+		pool.SetMaxOpenConns(1)
 	} else {
-		err = finalize(db)
-	}
-	if err != nil {
-		_ = Close(db)
-		return nil, err
+		pool.SetMaxOpenConns(20)
+		pool.SetMaxIdleConns(10)
+		pool.SetConnMaxLifetime(time.Hour)
 	}
 	return db, nil
-}
-
-func gormConfig() *gorm.Config {
-	return &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)}
-}
-
-// finalize runs the shared post-open steps (migrate + initial seed) for any driver.
-func finalize(db *gorm.DB) error {
-	if err := migrateLegacyPreviewStorage(db); err != nil {
-		return err
-	}
-	if err := db.AutoMigrate(models.AllModels()...); err != nil {
-		return err
-	}
-	if err := stripProjectRuntimeConfig(db); err != nil {
-		return err
-	}
-	if err := deleteRetiredSSHKnownHosts(db); err != nil {
-		return err
-	}
-	if err := retireRemovedFeatures(db); err != nil {
-		return err
-	}
-	return ensureWorkspace(db)
 }
 
 // ensureWorkspace seeds the singleton workspace row.

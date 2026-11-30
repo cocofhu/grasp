@@ -25,12 +25,11 @@ cp sandbox-gateway/deploy/docker/compose.production.example.yaml \
 umask 077
 ```
 
-首次安装生成一个 gateway key、一个固定的加密主密钥及自有账号的 bcrypt 哈希。已有部署须沿用原 `GRASP_SECRETS_KEY`，不要重新生成：
+首次安装生成一个 Gateway key 和一个固定的加密主密钥。
 
 ```bash
 openssl rand -hex 32       # SANDBOX_GATEWAY_API_KEY
 openssl rand -base64 32    # GRASP_SECRETS_KEY，32 字节密钥的 base64 表示
-./server/scripts/gen-auth-hash.sh --username admin  # 交互输入密码
 ```
 
 在 `$grasp_deploy_dir/production.env` 写入以下内容，替换所有占位值。三个镜像应使用同一次经过验收的发布，生产固定到实际 digest；下列 tag 是示例，不代表自动升级到最新版本。
@@ -43,12 +42,11 @@ GRASP_PORT=8080
 GRASP_GATEWAY_PORT=8899
 SANDBOX_GATEWAY_API_KEY=REPLACE_WITH_GENERATED_GATEWAY_KEY
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
-GRASP_AUTH_USERS='[{"username":"admin","password_hash":"REPLACE_WITH_BCRYPT_HASH","is_admin":true}]'
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 ```
 
-`GRASP_AUTH_USERS` 外层单引号必须保留，避免 Compose 将 bcrypt 中的 `$` 当作插值。不要使用示例密码或把该文件提交到 Git。限制读取权限：
+限制部署环境文件的读取权限。
 
 ```bash
 chmod 600 "$grasp_deploy_dir/production.env"
@@ -91,6 +89,8 @@ docker pull ghcr.io/cocofhu/universal-sandbox:4.0.4
 curl --fail --silent http://127.0.0.1:8080/api/health
 curl --fail --silent http://127.0.0.1:8899/healthz
 ```
+
+服务就绪后，运行 `"${grasp_compose[@]}" exec -T grasp /app/grasp-server setup-code`。在网页输入安装码、用户名和密码创建首位管理员。新实例使用空库、空应用和 Gateway 数据卷，以及独立的沙箱资源范围。
 
 如改过端口，替换最后两个地址。`pull` 只拉 Compose 服务镜像，沙箱镜像可预拉或首次创建时按需拉取。已有栈须沿用原项目名，避免同时启动两套服务抢占端口和数据。
 

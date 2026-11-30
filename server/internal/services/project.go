@@ -262,7 +262,7 @@ func (s *ProjectService) Delete(id string) error {
 }
 
 // ActiveSessions lists sessions still holding a sandbox for the project.
-// A session counts when the id is its legacy project_id or any frozen repo.
+// A session counts when the id is in its frozen repository list.
 func (s *ProjectService) ActiveSessions(id string) ([]models.SoloSession, error) {
 	id = strings.TrimSpace(id)
 	var rows []models.SoloSession
@@ -283,12 +283,6 @@ func (s *ProjectService) ActiveSessions(id string) ([]models.SoloSession, error)
 func sessionUsesProject(row *models.SoloSession, id string) bool {
 	if id == "" {
 		return false
-	}
-	if row.ProjectID == id {
-		return true
-	}
-	if row.ProjectSnapshot != nil && row.ProjectSnapshot.ID == id {
-		return true
 	}
 	for _, repo := range row.Repos {
 		if repo.ProjectID == id {

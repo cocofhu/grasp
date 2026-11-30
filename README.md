@@ -89,12 +89,11 @@ cd grasp
 | Web UI / API | <http://localhost:8080> |
 | API health | <http://localhost:8080/api/health> |
 | Gateway health | <http://localhost:8899/healthz> |
-| Default login | `admin` / `demo1234` (local evaluation only) |
 
 The sandbox runtime image is pulled when the first sandbox is created, or ahead of time with `./start.sh pull`.
 
 > [!IMPORTANT]
-> This release requires a fresh install: an empty database and an empty data directory.
+> This release requires empty Grasp and Gateway databases and data volumes. Use `./start.sh dev -d` to try this checkout before its release images are published.
 
 ### What you need
 
@@ -106,7 +105,7 @@ The sandbox runtime image is pulled when the first sandbox is created, or ahead 
 
 ### Your first run
 
-1. **Sign in.** The first visit opens the setup wizard: preferences, credentials, coding tool and model, Git (optional), and the agent team. It previews the default workflow, `Clarify → Implement → Test & review → Deliver`, before publishing it.
+1. **Create the first administrator.** Run `./start.sh setup-code` and enter the installation code, username, and password in the browser. The first visit opens the setup wizard: preferences, credentials, coding tool and model, Git (optional), and the agent team. It previews the default workflow, `Clarify → Implement → Test & review → Deliver`, before publishing it.
 
    <img src="media/screenshots/setup-wizard.webp" alt="First-time setup wizard previewing the default workflow" width="100%" />
 
@@ -274,7 +273,7 @@ Grasp doesn't replace them; it runs them. Each agent node and each Solo turn is 
 Those are general-purpose AI and automation builders. Grasp is built for **software delivery with coding agents**: sandboxes with real repositories, clarification with page mocks, test-and-review loops, human gates and Git delivery.
 
 **Is it safe to expose on the internet?**
-Not with the defaults. Replace the demo account, put HTTPS in front, and read [SECURITY.md](SECURITY.md) first. Report vulnerabilities privately through the security policy.
+For remote deployments, use HTTPS, configure a unique gateway key, and read [SECURITY.md](SECURITY.md) first. Report vulnerabilities privately through the security policy.
 
 ## Documentation
 

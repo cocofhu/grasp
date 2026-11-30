@@ -42,7 +42,6 @@ func applyEnv(c *Config) error {
 		stringsByKey["SBGW_E2B_API_KEY"] = &e.APIKey
 		stringsByKey["SBGW_E2B_API_URL"] = &e.APIURL
 		stringsByKey["SBGW_E2B_SANDBOX_URL"] = &e.SandboxURL
-		stringsByKey["SBGW_E2B_OWNER_ID"] = &e.OwnerID
 		stringsByKey["SBGW_E2B_STATE_DIR"] = &e.StateDir
 		intsByKey["SBGW_E2B_BOOT_TIMEOUT_SEC"] = &e.BootTimeoutSeconds
 		intsByKey["SBGW_E2B_LEASE_SEC"] = &e.LeaseSeconds

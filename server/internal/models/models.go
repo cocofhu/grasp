@@ -967,15 +967,13 @@ type SandboxLog struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// Session is a server-side login session persisted in SQLite/MySQL.
+// Session is a server-side login session bound to an account revision.
 type Session struct {
-	ID        string    `gorm:"primaryKey" json:"id"`
-	Username  string    `gorm:"index" json:"username"`
-	ExpiresAt time.Time `gorm:"index" json:"expiresAt"`
-	CreatedAt time.Time `json:"createdAt"`
-	// PasswordFingerprint is the SHA-256 hex of the account's password hash at
-	// login; a changed password no longer matches and ends the session.
-	PasswordFingerprint string `gorm:"size:64;not null;default:''" json:"-"`
+	ID             string    `gorm:"size:64;primaryKey" json:"id"`
+	Username       string    `gorm:"size:32;not null;index" json:"username"`
+	AccountVersion uint64    `gorm:"not null" json:"-"`
+	ExpiresAt      time.Time `gorm:"not null;index" json:"expiresAt"`
+	CreatedAt      time.Time `json:"createdAt"`
 }
 
 // WorkflowAPIKey is a per-workflow external API credential. Plaintext is shown
@@ -1057,7 +1055,7 @@ func AllModels() []any {
 		&Workspace{},
 		&WorkflowDef{}, &WorkflowVersion{}, &Run{}, &StateRun{},
 		&RunVariable{}, &Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{}, &Gate{}, &ReactConversation{}, &RunReference{},
-		&Sandbox{}, &SandboxLog{}, &Setting{}, &Session{}, &WorkflowAPIKey{},
+		&Sandbox{}, &SandboxLog{}, &Setting{}, &Installation{}, &Account{}, &Session{}, &WorkflowAPIKey{},
 		&WorkspaceChangeBaseline{}, &WorkspaceChangeSnapshot{}, &WorkspaceChangeContent{}, &WorkspaceChangeGarbage{},
 		&RunPreviewPort{}, &PreviewIssue{},
 		&AuditEvent{},
@@ -1075,7 +1073,7 @@ func AllModels() []any {
 		&LiveSession{},
 		&TokenUsageEvent{},
 		&TokenUsageReport{},
-		&Project{}, &SoloSession{}, &SoloMessage{}, &SoloBackup{},
+		&Project{}, &SoloSession{}, &SoloMessage{},
 		&ChatPendingTurn{},
 		&UserSSHKey{},
 	}

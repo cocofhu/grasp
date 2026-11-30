@@ -89,12 +89,11 @@ cd grasp
 | Web UI / API | <http://localhost:8080> |
 | API 健康检查 | <http://localhost:8080/api/health> |
 | Gateway 健康检查 | <http://localhost:8899/healthz> |
-| 默认账号 | `admin` / `demo1234`（仅限本地试用） |
 
 沙箱镜像会在首次创建沙箱时拉取，也可执行 `./start.sh pull` 提前拉取。
 
 > [!IMPORTANT]
-> 当前版本需要全新安装：使用空数据库和空的数据目录。
+> 当前版本需要空数据库和空数据目录。启动后执行 `./start.sh setup-code`，在网页登录页使用安装码创建首位管理员。源码栈使用 `./start.sh dev -d` 启动，再运行 `./start.sh dev setup-code`。
 
 ### 你需要准备什么
 
@@ -266,7 +265,7 @@ Grasp 不替代它们，而是调度它们。每个 Agent 节点、每轮 Solo �
 它们是通用的 AI / 自动化流程搭建工具。Grasp 专为**用 Coding Agent 交付软件**而做：带真实仓库的沙箱、带页面原型的需求澄清、测试评审回路、人工门禁和 Git 交付。
 
 **可以直接暴露到公网吗？**
-默认配置下不行。先替换演示账号、加上 HTTPS，并阅读 [SECURITY.md](SECURITY.md)。安全漏洞请按安全策略私下报告。
+默认配置下不行。先创建管理员、加上 HTTPS，并阅读 [SECURITY.md](SECURITY.md)。安全漏洞请按安全策略私下报告。
 
 ## 文档
 

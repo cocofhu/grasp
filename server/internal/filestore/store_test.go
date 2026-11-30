@@ -117,55 +117,29 @@ func TestPayloadsOnlyPersistReferencesAndKeepReadSemantics(t *testing.T) {
 	}
 }
 
-func TestLegacyMigrationPreservesVersionsAndRawImageBytes(t *testing.T) {
+func TestImageBytesAndVersionsRoundTrip(t *testing.T) {
 	db := fileDB(t)
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	image := []byte("\x89PNG\r\n\x1a\nlegacy bytes")
+	image := []byte("\x89PNG\r\n\x1a\nimage bytes")
 	encoded := base64.StdEncoding.EncodeToString(image)
-	if err := db.Table("artifacts").Create(map[string]any{"id": "image", "name": "shot.png", "kind": "image", "content": encoded, "revision": 7, "updated_at": at}).Error; err != nil {
-		t.Fatal(err)
+	item := models.Artifact{ID: "image", Name: "shot.png", Kind: "image", Content: encoded, Revision: 7, UpdatedAt: at}
+	version := models.ArtifactVersion{ArtifactID: "image", Kind: "image", Content: encoded, Revision: 2, NodeID: "writer", CreatedAt: at}
+	for _, value := range []any{&item, &version} {
+		if err := db.Create(value).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := db.Table("artifact_versions").Create(map[string]any{"artifact_id": "image", "kind": "image", "content": encoded, "revision": 2, "node_id": "old-writer", "created_at": at}).Error; err != nil {
-		t.Fatal(err)
+	var got models.Artifact
+	if err := db.Take(&got, "id = ?", item.ID).Error; err != nil || got.Content != encoded || got.Revision != 7 || !got.UpdatedAt.Equal(at) {
+		t.Fatalf("image record=%+v err=%v", got, err)
 	}
-	var before models.Artifact
-	if err := db.First(&before, "id = ?", "image").Error; err != nil || before.Content != encoded {
-		t.Fatalf("legacy read=%+v err=%v", before, err)
-	}
-	r, err := filestore.Migrate(context.Background(), db, &models.Artifact{}, &models.ArtifactVersion{})
-	if err != nil || r.Migrated != 2 || len(r.Failures) != 0 {
-		t.Fatalf("report=%+v err=%v", r, err)
-	}
-	var after models.Artifact
-	if err = db.First(&after, "id = ?", "image").Error; err != nil {
-		t.Fatal(err)
-	}
-	if after.Content != encoded || after.Revision != 7 || !after.UpdatedAt.Equal(at) {
-		t.Fatalf("migration changed logical record: %+v", after)
-	}
-	s, _ := filestore.FromDB(db)
-	raw, err := s.Read(context.Background(), after.PathRef)
+	store, _ := filestore.FromDB(db)
+	raw, err := store.Read(context.Background(), got.PathRef)
 	if err != nil || !bytes.Equal(raw, image) {
 		t.Fatalf("image bytes=%q err=%v", raw, err)
 	}
-	var old models.ArtifactVersion
-	if err = db.First(&old).Error; err != nil || old.Content != encoded || old.Revision != 2 || old.NodeID != "old-writer" || !old.CreatedAt.Equal(at) {
-		t.Fatalf("version=%+v err=%v", old, err)
-	}
-	r, err = filestore.Migrate(context.Background(), db, &models.Artifact{}, &models.ArtifactVersion{})
-	if err != nil || r.Migrated != 0 || r.Verified != 2 {
-		t.Fatalf("second migration=%+v err=%v", r, err)
-	}
-	f, err := s.Open(context.Background(), after.PathRef)
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := f.Name()
-	_ = f.Close()
-	if err = os.Remove(path); err != nil {
-		t.Fatal(err)
-	}
-	if err = db.First(&after, "id = ?", "image").Error; err == nil {
-		t.Fatal("missing file silently returned empty content")
+	var stored models.ArtifactVersion
+	if err = db.First(&stored).Error; err != nil || stored.Content != encoded || stored.Revision != 2 || stored.NodeID != "writer" || !stored.CreatedAt.Equal(at) {
+		t.Fatalf("version=%+v err=%v", stored, err)
 	}
 }

@@ -1989,7 +1989,7 @@ describe('AgentStudio pinned Agent 默认配置', () => {
     expect(router.currentRoute.value.query).toEqual({ view: 'defaults' })
   })
 
-  it('opens the defaults pane from ?view=defaults (old /settings/shared-agent link target)', async () => {
+  it('opens the defaults pane from ?view=defaults (canonical URL)', async () => {
     mocks.listAgents.mockResolvedValue(agents())
     const { wrapper, router } = await mountWithDefaults({ view: 'defaults' })
     expect(wrapper.find('[data-testid="studio-defaults-pane"]').exists()).toBe(true)
@@ -2076,7 +2076,6 @@ describe('AgentStudio Agent 默认配置 — empty workspace, unsaved defaults, 
       history: createMemoryHistory(),
       routes: [
         { path: '/agents', component: { render: () => h('div') } },
-        { path: '/settings/shared-agent', redirect: { path: '/agents', query: { view: 'defaults' } } },
       ],
     })
     const seen: string[] = []
@@ -2134,9 +2133,9 @@ describe('AgentStudio Agent 默认配置 — empty workspace, unsaved defaults, 
     expect(wrapper.get('[data-test="sidebar-stub"]').attributes('data-active')).toBe(DEFAULTS)
   })
 
-  it('old /settings/shared-agent link reaches the defaults with no Agents', async () => {
+  it('direct URL reaches the defaults with no Agents', async () => {
     mocks.listAgents.mockResolvedValue([])
-    const { wrapper } = await mountAt('/settings/shared-agent')
+    const { wrapper } = await mountAt('/agents?view=defaults')
     expect(pane(wrapper)).toBe(true)
   })
 
@@ -2273,7 +2272,7 @@ describe('AgentStudio Agent 默认配置 — empty workspace, unsaved defaults, 
     mocks.listAgents.mockResolvedValue(agents())
     const { wrapper, router } = await mountAt('/agents?agent=alpha&studioTab=mcp')
     expect(pane(wrapper)).toBe(false)
-    await router.push('/settings/shared-agent')
+    await router.push('/agents?view=defaults')
     await flushPromises()
     expect(pane(wrapper)).toBe(true)
     router.back()

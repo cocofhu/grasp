@@ -4,22 +4,13 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
 func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) error {
-	return s.openSandboxWith(ctx, row, nil)
-}
-
-// openSandboxWith opens a sandbox whose workspace comes from restore instead
-// of cloning. A failed restore returns the session to stopped, keeping its
-// archive for another attempt.
-func (s *SoloService) openSandboxWith(ctx context.Context, row *models.SoloSession, restore func(context.Context, *sandbox.Sandbox) error) error {
 	sid := row.ID
 	model := chatModelID(row)
 	sb, err := s.sbx.OpenSoloSandbox(ctx, SoloSandboxOpts{
-		Restore: restore,
-		Profile: row.AgentName, SessionID: sid, Repos: effectiveSessionRepos(row), InitialModelID: model,
+		Profile: row.AgentName, SessionID: sid, Repos: row.Repos, InitialModelID: model,
 		InitialConfigurationID: chatConfigurationID(row),
 		ReasoningEffort:        row.CurrentReasoningEffort,
 		ServiceTier:            row.CurrentServiceTier,
@@ -37,10 +28,6 @@ func (s *SoloService) openSandboxWith(ctx context.Context, row *models.SoloSessi
 		},
 		OnFail: func(sandboxID uint, err error) {
 			updates := map[string]any{"status": models.SoloStatusError, "error": truncErr(err)}
-			if restore != nil {
-				updates = map[string]any{"status": models.SoloStatusStopped, "sandbox_id": 0,
-					"error": "恢复失败，工作区备份仍保留，可重试：" + truncErr(err)}
-			}
 			res := s.db.Model(&models.SoloSession{}).
 				Where("id = ? AND sandbox_id = ? AND status IN ?", sid, sandboxID,
 					[]string{models.SoloStatusStarting, models.SoloStatusRunning}).
@@ -124,12 +111,6 @@ func (s *SoloService) onSandboxGone(sandboxID uint) {
 		[]string{models.SoloStatusStarting, models.SoloStatusRunning}).Find(&rows)
 	for _, r := range rows {
 		updates := map[string]any{"status": models.SoloStatusError, "sandbox_id": 0, "error": "沙箱已被销毁，可重新启动会话"}
-		if s.backups != nil {
-			if _, err := s.legacyRestorePoint(r.ID); err == nil {
-				// Resume restores the newest archive into a new sandbox.
-				updates["status"], updates["error"] = models.SoloStatusStopped, "沙箱已不存在，可从工作区备份恢复"
-			}
-		}
 		result := s.db.Model(&models.SoloSession{}).Where("id = ? AND sandbox_id = ? AND status IN ?", r.ID, sandboxID,
 			[]string{models.SoloStatusStarting, models.SoloStatusRunning}).
 			Updates(updates)

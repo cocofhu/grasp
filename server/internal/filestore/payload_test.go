@@ -35,7 +35,7 @@ func TestBoundedImportDoesNotPublishOversizeOrFailedInput(t *testing.T) {
 	}
 }
 
-func TestBinaryPendingPayloadAndInvalidLegacyRecords(t *testing.T) {
+func TestBinaryPendingPayloadAndInvalidStoredReferences(t *testing.T) {
 	db := fileDB(t)
 	if err := db.AutoMigrate(&models.ChatPendingTurn{}, &models.AuditEvent{}); err != nil {
 		t.Fatal(err)
@@ -53,25 +53,12 @@ func TestBinaryPendingPayloadAndInvalidLegacyRecords(t *testing.T) {
 	if err := db.First(&got, "id = ?", row.ID).Error; err != nil || !bytes.Equal(got.Payload, payload) {
 		t.Fatalf("payload=%v err=%v", got.Payload, err)
 	}
-	// Raw SQL deliberately simulates data written by the previous release.
-	if err := db.Table("artifacts").Create(map[string]any{"id": "bad-image", "kind": "image", "content": "invalid base64"}).Error; err != nil {
+	// A current database should contain file references or empty values.
+	if err := db.Exec("UPDATE chat_pending_turns SET payload = ? WHERE id = ?", "inline", row.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Table("audit_events").Create(map[string]any{"id": "bad-json", "payload": "{broken"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Table("artifacts").Create(map[string]any{"id": "bad-reference", "kind": "text", "content": "fileref:v1/text/invalid"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Table("artifacts").Create(map[string]any{"id": "literal-null", "kind": "text", "content": "null"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	r, err := filestore.Migrate(context.Background(), db, &models.ChatPendingTurn{}, &models.Artifact{}, &models.AuditEvent{})
-	if err != nil || r.Verified != 1 || len(r.Failures) != 3 || r.Migrated != 1 {
-		t.Fatalf("report=%+v err=%v", r, err)
-	}
-	if err = db.Table("artifacts").Select("content").Where("id = ?", "bad-image").Row().Scan(&stored); err != nil || stored != "invalid base64" {
-		t.Fatalf("damaged legacy record was cleared: %q %v", stored, err)
+	if err := db.First(&got, "id = ?", row.ID).Error; err == nil {
+		t.Fatal("unexpected inline file payload accepted")
 	}
 }
 
@@ -119,8 +106,7 @@ func TestReferencesSurviveRestartAndCannotBeInjectedByImageInput(t *testing.T) {
 	name := f.Name()
 	_ = f.Close()
 	_ = os.Remove(name)
-	r, err := filestore.Migrate(context.Background(), db, &models.Artifact{})
-	if err != nil || len(r.Failures) != 1 {
-		t.Fatalf("missing file report=%+v err=%v", r, err)
+	if err := db.Take(&got, "id = ?", "text").Error; err == nil {
+		t.Fatal("missing payload accepted")
 	}
 }

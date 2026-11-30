@@ -179,7 +179,6 @@ driver: e2b
 e2b:
   apiURL: https://api.e2b.example.com
   sandboxURL: https://sandbox.e2b.example.com
-  ownerID: my-grasp-deployment
   stateDir: /data/e2b
   templates:
     standard:
@@ -211,15 +210,13 @@ Grasp **不填写 `image`，内存覆盖保持 `sandbox_memory_mb: 0`**。这样
 GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.e2b.yaml
 E2B_API_KEY=replace-with-provider-key
-E2B_GATEWAY_OWNER_ID=my-grasp-deployment
 SANDBOX_GATEWAY_API_KEY=replace-with-shared-gateway-key
-GRASP_AUTH_USERS=admin:replace-with-password-hash
 GRASP_SECRETS_KEY=replace-with-stable-encryption-key
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp.example.com
 ```
 
-在 gateway YAML 填好实际 `apiURL`、`sandboxURL` 和模板。Compose 可通过 `E2B_API_URL` / `E2B_SANDBOX_URL` 覆盖文件地址；不设时保留 YAML。上述两个 key 用途不同：`E2B_API_KEY` 用于 gateway 调用 provider，`SANDBOX_GATEWAY_API_KEY` 是 Grasp 和 gateway 共享的鉴权 key。密码散列与加密密钥的生成见 [Grasp 配置示例](../../../server/config.example.yaml)。不要提交部署文件或密钥。
+在 gateway YAML 填好实际 `apiURL`、`sandboxURL` 和模板。Compose 可通过 `E2B_API_URL` / `E2B_SANDBOX_URL` 覆盖文件地址；不设时保留 YAML。上述两个 key 用途不同：`E2B_API_KEY` 用于 gateway 调用 provider，`SANDBOX_GATEWAY_API_KEY` 是 Grasp 和 gateway 共享的鉴权 key。加密密钥的生成见 [Grasp 配置示例](../../../server/config.example.yaml)。不要提交部署文件或密钥。
 
 Compose 固定使用 host network，网关监听 `127.0.0.1:8899`，Grasp 使用 `direct` transport 和 private endpoints。`GRASP_PORT` 默认 `8080`，`GRASP_GATEWAY_PORT` 默认 `8899`，`GRASP_DATA_DIR` 默认 `./data`。`/data/e2b` 与两个服务的数据库由命名卷持久化。沙箱模板只由网关的 `e2b.defaultTemplate` / `e2b.templates` 决定，Grasp 不再读取 `GRASP_SANDBOX_IMAGE`；`GRASP_SANDBOX_MEMORY_MB` 仅作为可选显式覆盖。
 
@@ -228,13 +225,16 @@ docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml co
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml up -d --build
 ```
 
-直接部署二进制时，使用 `-config gateway.e2b.yaml` 和 `CONFIG_PATH=grasp.yaml`。provider 环境变量改用 `SBGW_E2B_API_KEY`、`SBGW_E2B_API_URL`、`SBGW_E2B_SANDBOX_URL`、`SBGW_E2B_OWNER_ID`、`SBGW_E2B_STATE_DIR`；完整字段、默认值和优先级见 [配置总览](../../../CONFIGURATION.md#e2b-字段与默认值)。
+Grasp 就绪后，使用相同的 Compose 环境文件和配置文件，执行 `exec -T server /app/grasp-server setup-code`。在网页使用安装码创建首位管理员。新部署使用空卷。Gateway 从自己的数据库获取 E2B 资源归属。
+
+
+直接部署二进制时，使用 `-config gateway.e2b.yaml` 和 `CONFIG_PATH=grasp.yaml`。可用的 provider 环境变量有 `SBGW_E2B_API_KEY`、`SBGW_E2B_API_URL`、`SBGW_E2B_SANDBOX_URL` 和 `SBGW_E2B_STATE_DIR`。完整字段、默认值和优先级见 [配置总览](../../../CONFIGURATION.md#e2b-字段与默认值)。
 
 首次部署应在目标 provider 上验证创建、暂停/恢复、SSH、文件、Agent/MCP 往返、IDE、预览及 CDP/noVNC。模板构建探针不替代这些运行验证。
 
 ## 状态与生命周期
 
-`e2b-gateway-data` 保存 gateway DB 与 `/data/e2b` 私有恢复记录；`e2b-server-data` 保存 Grasp DB。恢复记录包含连接 private guest 所需的 envd、traffic 和 relay 凭据，目录权限是 `0700`、记录是 `0600`，须作为凭据备份与保护。不要公开挂载、提交到仓库、输出内容，或用 `docker compose down -v` 删除后期待恢复。gateway 重启会恢复同一批 loopback 端口；端口被其他进程占用时会报错，不会悄悄换端口。恢复卷、稳定 ownerID 和平台 DB 应一并保留。
+`e2b-gateway-data` 保存 Gateway DB 和 `/data/e2b` 私有恢复记录。`e2b-server-data` 保存 Grasp DB。恢复记录包含连接 private guest 所需的 envd、traffic 和 relay 凭据，目录权限是 `0700`、记录是 `0600`，须作为凭据备份与保护。不要公开挂载、提交到仓库、输出内容，或用 `docker compose down -v` 删除后期待恢复。Gateway 重启会恢复同一批 loopback 端口。端口被其他进程占用时会报错。恢复卷与两个数据库应一并保留。
 
 gateway 恢复 guest、连接凭据和本地端口，Grasp 保留原沙箱记录。等待人工的 workflow 可以释放空闲环境，回复时先恢复最新成功状态再继续；不会因为空闲策略改变工作流的 `waiting_human` 状态。内存快照不等于网络连接快照，终端、模型请求和 Agent 控制连接仍需重建，不承诺正在进行的网络请求无缝继续。
 

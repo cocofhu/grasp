@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
 	"golang.org/x/crypto/ssh"
@@ -46,11 +47,11 @@ func rsaLine(t *testing.T, bits int) string {
 
 func newSSHKeyFixture(t *testing.T) (*SSHKeyService, *config.Config) {
 	t.Helper()
-	cfg := &config.Config{Auth: config.AuthConfig{Users: []config.AuthUser{
-		{Username: "alice", PasswordHash: "h"},
-		{Username: "root-admin", PasswordHash: "h", IsAdmin: true},
-	}}}
-	return NewSSHKeyService(newTestDB(t), func() *config.Config { return cfg }), cfg
+	cfg := &config.Config{}
+	db := newTestDB(t)
+	authtest.SeedAccount(t, db, "alice", "fixture-password", false)
+	authtest.SeedAccount(t, db, "root-admin", "fixture-password", true)
+	return NewSSHKeyService(db, func() *config.Config { return cfg }), cfg
 }
 
 func TestSSHKeyAddListDelete(t *testing.T) {
@@ -206,7 +207,9 @@ func TestSSHKeyAuthorize(t *testing.T) {
 	}
 	cfg.SSHGateway.AdminsOnly = false
 
-	cfg.Auth.Users = cfg.Auth.Users[1:]
+	if err := s.db.Model(&models.Account{}).Where("username = ?", "alice").Update("disabled", true).Error; err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.AuthorizeKey(key); err == nil {
 		t.Fatal("key of a removed account authorized")
 	}

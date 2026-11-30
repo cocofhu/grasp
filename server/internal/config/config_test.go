@@ -54,9 +54,6 @@ func TestSetDefaults(t *testing.T) {
 	if c.Storage.BlobsRoot != "data/blobs" {
 		t.Errorf("default storage.blobs_root = %q", c.Storage.BlobsRoot)
 	}
-	if c.Sandbox.AgentChatTimeoutSeconds != 0 {
-		t.Errorf("deprecated turn timeout must not get a default, got %d", c.Sandbox.AgentChatTimeoutSeconds)
-	}
 	if c.Sandbox.ChatIdleTimeoutSeconds != 1200 {
 		t.Errorf("default idle timeout = %d, want 1200", c.Sandbox.ChatIdleTimeoutSeconds)
 	}
@@ -134,9 +131,6 @@ func TestApplyEnvOverrides(t *testing.T) {
 
 	if c.Server.Port != 7000 {
 		t.Errorf("GRASP_PORT not applied: %d", c.Server.Port)
-	}
-	if c.Sandbox.RetiredImage != "" {
-		t.Errorf("retired GRASP_SANDBOX_IMAGE applied: %q", c.Sandbox.RetiredImage)
 	}
 }
 

@@ -184,15 +184,7 @@ func (s *SandboxService) saveWorkspace(ctx context.Context, row *models.Sandbox,
 		return err
 	}
 	row.RecoveryPoints[0].Deleting = false
-	if err := s.persistRecoveryPoints(row); err != nil {
-		return err
-	}
-	if row.Purpose == SandboxPurposeSolo {
-		if err := s.db.Model(&models.SoloSession{}).Where("sandbox_id = ?", row.ID).Updates(map[string]any{"backup_size": point.Size, "backup_at": point.CreatedAt}).Error; err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.persistRecoveryPoints(row)
 }
 
 func (s *SandboxService) verifyRecoveryPoint(ctx context.Context, p models.SandboxRecoveryPoint) error {
@@ -472,7 +464,6 @@ func (s *SandboxService) recheckBeforeRelease(ctx context.Context, row *models.S
 // RetryRecoveryCleanup handles only cleanup already authorized by cancellation
 // or successful retention pruning; it never creates periodic backups.
 func (s *SandboxService) RetryRecoveryCleanup(ctx context.Context) {
-	s.retryLegacyBackupCleanup(ctx)
 	var rows []models.Sandbox
 	if s.db.Find(&rows).Error != nil {
 		return

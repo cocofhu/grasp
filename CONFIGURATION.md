@@ -87,7 +87,7 @@ SBGW_DB_DSN='postgresql://gateway:PASSWORD@db.example.com:5432/grasp_gateway?ssl
 
 YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支持 URI 或 `host=… dbname=…` 形式。Grasp 使用 PostgreSQL 时通过 `GRASP_SECRETS_KEY` 或 `security.secrets_key` 提供稳定的凭据加密密钥。
 
-首次启动时，两个服务会在各自的数据库里自动建表。备份时同时保存两份数据库、应用数据（含附件）和 `GRASP_SECRETS_KEY`。[文件存储与恢复](server/FILE_STORAGE.md)
+首次启动时，两个服务各自在空库中创建当前表和索引。备份时同时保存两份数据库、应用数据（含附件）和 `GRASP_SECRETS_KEY`。[文件存储与恢复](server/FILE_STORAGE.md)
 
 ## Grasp 平台配置
 
@@ -105,7 +105,6 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 | `database.driver` | `GRASP_DB_DRIVER` | `sqlite` | 支持 `sqlite`、`mysql` 和 `postgres`。省略驱动时，PostgreSQL URI 推导为 `postgres`，其他非空 DSN 推导为 `mysql` |
 | `database.path` | `GRASP_DB` | `grasp.db` | SQLite 文件；容器部署通常覆盖为 `/data/grasp.db` |
 | `database.dsn` | `GRASP_DB_DSN` | 空 | MySQL 或 PostgreSQL 连接串 |
-| `auth.users` | `GRASP_AUTH_USERS` | 空 | 平台登录账号与密码散列；生产部署显式提供 |
 | `auth.session_ttl` | `GRASP_AUTH_SESSION_TTL` | `168h` | 登录会话有效期 |
 | `security.secrets_key` | `GRASP_SECRETS_KEY` | 空 | 固定的凭据加密主密钥。非 production 的 SQLite 文件部署可自动生成在库旁，其他部署显式提供并随数据库备份 |
 | `engine.profiles_root` | `GRASP_PROFILES_ROOT` | `data/profiles` | Agent 配置目录，与 gateway 的环境 `profiles` 是不同概念 |
@@ -117,6 +116,10 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 | `solo_backup.keep` | `GRASP_SOLO_BACKUP_KEEP` | `1` | 每个沙箱保留的成功恢复点，文件备份和 E2B 快照共用；取消运行删除全部 |
 
 `GRASP_PUBLIC_ADVERTISE` 与 `GRASP_MCP_ADVERTISE` 可以不同：前者给浏览器使用，后者给沙箱使用。选择 gateway transport 不会替代沙箱到 Grasp 的 MCP / 运行时下载回连路径。
+
+## 首次创建管理员
+
+使用空的 Grasp 数据库、Gateway 数据库和持久卷部署。各部署使用自己的 Gateway 资源范围。以发布镜像启动后，运行 `./start.sh setup-code` 获取安装码。源码栈使用 `./start.sh dev setup-code`。在登录页填入安装码、用户名和密码。安装码有效期为 30 分钟，创建首位管理员后即失效。登录后在账号设置修改密码，管理员可管理其他账号。
 
 ### 连接 gateway 与选择环境
 
@@ -163,11 +166,10 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 | `sandbox.sandbox_create_timeout_seconds` | `GRASP_SANDBOX_CREATE_TIMEOUT_SEC` | `1200 秒` | Grasp 等待沙箱创建就绪的时限，应不小于 gateway 的 finalize 时限 |
 | `sandbox.sandbox_max_attempts` | `GRASP_SANDBOX_MAX_ATTEMPTS` | `3` | 可重试沙箱故障的最大尝试次数 |
 | `sandbox.sandbox_retry_backoff_seconds` | `GRASP_SANDBOX_RETRY_BACKOFF_SEC` | `2 秒` | 沙箱重试基础退避时长 |
-| `sandbox.agent_chat_timeout_seconds` | `GRASP_AGENT_TIMEOUT_SEC` | 已废弃并忽略 | 不再控制单轮总时长；使用节点总时限和 Agent 无动作时限 |
 
 Grasp 默认不覆盖 CPU、内存或磁盘。设置页将内存填回 `0` 会清除覆盖，后续创建跟随网关；已存在的沙箱不会调整规格。E2B 的非零内存必须等于选中模板的规格，Docker/K8s 则受各自的 `resources.max` 限制。
 
-空闲时长和容量在设置页统一配置，不再按测试、Solo 或 workflow 区分。已有数据库分类容量取较大值迁移一次，已配置的新值优先；旧的分类超时、硬保留上限和手动续期入口移除。同一全局值也用于工作流并发限制，沙箱占用与工作流运行数各自计数。迁移不会主动中断当前工作；后台探测失败时保留资源。
+空闲时长和容量在设置页统一配置，不再按测试、Solo 或 workflow 区分。同一全局值也用于工作流并发限制，沙箱占用与工作流运行数各自计数。后台探测失败时保留资源。
 
 Docker/K8s 只在手动停止时保存并校验工作区归档，再删除运行资源（K8s 包括 PVC），空闲不回收；E2B 空闲到期或停止时等完整快照持久化后暂停，不重复打包文件。`solo_backup.keep` 默认 1；运行中无周期备份，恢复始终使用最新成功版本。完整失败、恢复和取消语义见 [沙箱生命周期](docs/content/help/sandbox-lifecycle.md)。
 
@@ -221,7 +223,9 @@ GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录�
 | `image` | `SBGW_DOCKER_IMAGE` | `universal-sandbox:local` | 真实 OCI 镜像 |
 | `bindIP` | `SBGW_DOCKER_BIND_IP` | `127.0.0.1` | 发布端口的宿主地址 |
 | `network` | `SBGW_DOCKER_NETWORK` | 空 | Docker 网络 |
-| `namePrefix` / `shmSize` | — | `sbx-` / `1g` | 容器名称前缀及共享内存 |
+| `shmSize` | — | `1g` | 沙箱容器共享内存 |
+
+Gateway 首次启动时生成安装 ID 并写入数据库。Docker 容器、Kubernetes 工作负载和 E2B 恢复记录使用该 ID 确定归属。重启时应保留 Gateway 数据库。
 | `resources.default` | — | CPU `0`、memory `0`、disk `0` | 请求省略资源时采用；`0` 表示不限制；字段为 `cpuCores/memoryMB/diskGi` |
 | `resources.max` | — | CPU `8`、memory `16384`、disk `500` | API 请求上限；不等于 Docker 磁盘配额 |
 | `profiles` | — | `{}` | 可选 `名称: {image: OCI镜像}`，供 Grasp 命名连接选择 |
@@ -236,7 +240,6 @@ GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录�
 | `inCluster` | `SBGW_K8S_IN_CLUSTER` | `false` | 使用 Pod service account |
 | `kubeconfig` | `SBGW_K8S_KUBECONFIG` | 空 | 留空使用标准 kubeconfig / in-cluster 发现 |
 | `namespace` | `SBGW_K8S_NAMESPACE` | `sandboxes` | 沙箱所在 namespace |
-| `namePrefix` | — | `sbx-` | 工作负载名称前缀 |
 | `storageClass` | `SBGW_K8S_STORAGE_CLASS` | 空 | 使用集群默认 StorageClass |
 | `pvcAnnotations` | — | `{}` | 新建 PVC 的注解 |
 | `imagePullSecret` | — | 空 | 私有镜像仓库 Secret |
@@ -256,7 +259,6 @@ driver: e2b
 e2b:
   apiURL: https://api.e2b.example.com
   sandboxURL: https://sandbox.e2b.example.com
-  ownerID: my-grasp-deployment
   stateDir: /data/e2b
   templates:
     standard:
@@ -289,7 +291,6 @@ e2b:
 | `apiURL` | `SBGW_E2B_API_URL` | 必填，无默认 | 你的 E2B 控制 API；自建填写自建地址，云服务填写 `https://api.e2b.app` |
 | `sandboxURL` | `SBGW_E2B_SANDBOX_URL` | 空 | 自建沙箱代理来源；留空使用 provider 返回的每个沙箱域名，返回为空则报错 |
 | `apiKey` | `SBGW_E2B_API_KEY` | 必填 | E2B API key，建议仅环境变量 |
-| `ownerID` | `SBGW_E2B_OWNER_ID` | 必填 | 稳定、唯一的部署标识，限制管理范围 |
 | `stateDir` | `SBGW_E2B_STATE_DIR` | 必填，绝对路径且不能为 `/` | 私有连接恢复记录，须持久化 |
 | `bootTimeoutSeconds` | `SBGW_E2B_BOOT_TIMEOUT_SEC` | `600` | guest 启动及私有连接准备期限 |
 | `leaseSeconds` | `SBGW_E2B_LEASE_SEC` | `3600` | 请求的 provider 租约，至少 `30` |
