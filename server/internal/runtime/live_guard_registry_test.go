@@ -42,7 +42,7 @@ func TestProviderRegistryLiveGuardRoutesToParkedBackend(t *testing.T) {
 		return cmd.CombinedOutput()
 	})
 	t.Cleanup(restore)
-	reg := NewProviderRegistry(mcp.NewHost(newMemStore()), Options{})
+	reg := NewProviderRegistry(mcp.NewHost(newMemStore()), Options{InstallationID: testInstallationID})
 	acp := sandbox.NewACPClient("127.0.0.1", 9)
 	acp.SeedBridgeForTest(sandbox.BridgeState{}, "", "")
 	provider := reg.providers[BackendOpenCode].(*acpProvider)
@@ -90,7 +90,7 @@ func TestProviderRegistryLiveGuardRoutesToParkedBackend(t *testing.T) {
 
 func TestProviderRegistryLiveGuardMissingOrUnavailableWorkspace(t *testing.T) {
 	ctx := context.Background()
-	reg := NewProviderRegistry(mcp.NewHost(newMemStore()), Options{})
+	reg := NewProviderRegistry(mcp.NewHost(newMemStore()), Options{InstallationID: testInstallationID})
 	if err := reg.PrepareLiveBaseline(ctx, "run", "missing"); err == nil {
 		t.Fatal("baseline preparation must not create a replacement sandbox")
 	}

@@ -31,7 +31,7 @@ type agentContainerExtra struct {
 	OnReady func()
 	// Restore fills the workspace once SSH and ACP are ready, before the
 	// chat session opens. A failure destroys the new sandbox.
-	Restore func(ctx context.Context, sb *sandbox.Sandbox) error
+	Recovering bool
 	// InitialChatModel selects only the sandbox's first chat. Empty follows the primary model.
 	InitialChatModel           string
 	InitialChatReasoningEffort *string
@@ -122,15 +122,7 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 		fail(fmt.Errorf("acp not ready: %w", err))
 		return
 	}
-	if extra.Restore != nil {
-		if err := extra.Restore(ctx, sb); err != nil {
-			sb.Destroy(context.Background())
-			_ = os.RemoveAll(home)
-			fail(fmt.Errorf("restore workspace: %w", err))
-			return
-		}
-	}
-	if extra.Resident && extra.Restore == nil {
+	if extra.Resident {
 		s.initializeSoloWorkspaceChanges(ctx, sb, threadID)
 	}
 	acp := sb.ACP().WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs))
@@ -179,8 +171,7 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 }
 
 // filterAgentPlatformMCP drops grasp-tool entries so they are not
-// double-injected from Agent mcp[] (platform appends real endpoints), and
-// entries of retired platform MCPs.
+// double-injected from Agent mcp[] when the platform appends its endpoint.
 func filterAgentPlatformMCP(in []sandbox.MCPServerSpec) []sandbox.MCPServerSpec {
 	if len(in) == 0 {
 		return nil
@@ -188,7 +179,7 @@ func filterAgentPlatformMCP(in []sandbox.MCPServerSpec) []sandbox.MCPServerSpec 
 	out := make([]sandbox.MCPServerSpec, 0, len(in))
 	for _, sp := range in {
 		name := strings.ToLower(strings.TrimSpace(sp.Name))
-		if name == GraspToolMCP || strings.Contains(sp.URL, "/mcp/runs/") || runtime.IsRetiredPlatformMCP(sp.Name, sp.URL) {
+		if name == GraspToolMCP || strings.Contains(sp.URL, "/mcp/runs/") {
 			continue
 		}
 		out = append(out, sp)

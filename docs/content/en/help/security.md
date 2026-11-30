@@ -4,7 +4,7 @@ navTitle: Accounts and security
 description: Configure login accounts and admins, deployment mode, browser and sandbox addresses, page embedding, and the security boundary of preview and share links.
 section: deploy
 order: 14
-keywords: [accounts, login, auth.users, bcrypt, admin, is_admin, deployment_mode, production, local-demo, public_advertise, mcp_advertise, frame_ancestors, embedding, security]
+keywords: [accounts, login, setup code, setup-code, admin, trusted_proxies, rate limit, deployment_mode, production, local-demo, public_advertise, mcp_advertise, frame_ancestors, embedding, security]
 ---
 
 ## Deployment mode {#deployment-mode}
@@ -13,34 +13,41 @@ keywords: [accounts, login, auth.users, bcrypt, admin, is_admin, deployment_mode
 
 | Value | For | Behavior |
 | --- | --- | --- |
-| `development` (default) | Source development | Warns at startup when no accounts are configured and the public address is not local |
-| `local-demo` | The `./start.sh` release stack | Local trials only, with a demo admin account |
-| `production` | Shared or public deployments | Requires an explicit credential encryption key; warns when no accounts are configured; subdomain previews require HTTPS on a different registrable domain |
+| `development` (default) | Source development | The default |
+| `local-demo` | The `./start.sh` release stack | Local trials only, loopback only |
+| `production` | Shared or public deployments | Requires an explicit credential encryption key; subdomain previews require HTTPS on a different registrable domain |
 
-Use `production` for any shared, remote, or production deployment, and replace the demo account.
+Use `production` for any shared, remote, or production deployment.
 
 ## Login accounts {#accounts}
 
-Grasp uses static accounts in `auth.users`; in production inject them as a JSON array through `GRASP_AUTH_USERS`. Only bcrypt hashes are stored:
+Accounts live in the Grasp database, and web login, the API and the SSH gateway share them.
 
-```bash
-./server/scripts/gen-auth-hash.sh --username admin   # prompts for a password, prints the hash and a snippet
-```
+1. Start a fresh deployment with an empty database, then issue a one-time installation code from the deploy terminal:
 
-```json
-[
-  {"username": "admin", "password_hash": "$2a$10$…", "is_admin": true},
-  {"username": "alice", "password_hash": "$2a$10$…"}
-]
-```
+   | Deployment | Command |
+   | --- | --- |
+   | `./start.sh` release stack | `./start.sh setup-code` |
+   | Source stack | `./start.sh dev setup-code` |
+   | [Docker](/en/help/deploy-docker/) | `docker compose … exec -T grasp /app/grasp-server setup-code` |
+   | [Kubernetes](/en/help/deploy-kubernetes/) | `kubectl -n grasp-system exec deployment/grasp -- /app/grasp-server setup-code` |
+   | [E2B](/en/help/deploy-e2b/) | `docker compose … exec -T server /app/grasp-server setup-code` |
 
-- Treat hashes as secrets: keep them in a secret or environment variable, never in the repository.
-- Restart after changing accounts. Config hot reload does not refresh the in-memory account table.
-- `auth.session_ttl` / `GRASP_AUTH_SESSION_TTL` sets the login lifetime, default `168h`; values like `7d` also work.
+2. On the login page, enter the installation code, a username and a password to create the first admin. The code is valid for 30 minutes and expires once used.
+3. After signing in, change your password under "Account". Admins use "Manage accounts" to create accounts, make them admins or members, disable them and reset passwords; at least one enabled admin must remain.
+
+- Usernames are 3–32 letters, digits, dots, underscores or hyphens; passwords are at least 12 characters and at most 72 bytes.
+- `auth.session_ttl` / `GRASP_AUTH_SESSION_TTL` sets how long a login lasts, `168h` by default; forms like `7d` work too.
+
+### Login rate limits {#rate-limit}
+
+The window is one minute: first-time setup, login and password changes share 10 attempts per source IP, and at most 5 per account from the same source.
+
+Behind a reverse proxy, set `server.trusted_proxies` / `GRASP_TRUSTED_PROXIES` to the proxy IPs or private ranges Grasp actually sees, and have the proxy set a trusted client IP header. Otherwise everyone behind the proxy shares one allowance and concurrent logins get 429. Kubernetes Ingress Pod IPs change, so use a range rather than a single `/32`. Direct deployments use `[]`. Restart Grasp after changing it.
 
 ### What admins can do {#admins}
 
-Accounts with `is_admin: true` can also:
+Admin accounts can also:
 
 - save Settings → General, see [General settings](/en/help/settings/);
 - edit model prices in usage analytics;
@@ -69,7 +76,7 @@ Other sites cannot embed Grasp in an iframe by default. To allow it, list origin
 
 ## Before going live {#checklist}
 
-1. `GRASP_DEPLOYMENT_MODE=production` and the demo account is replaced.
+1. `GRASP_DEPLOYMENT_MODE=production`, the first admin was created with an installation code, and `trusted_proxies` matches the real proxy.
 2. `GRASP_SECRETS_KEY` is set and backed up; see [Storage and backups](/en/help/storage/#secrets-key).
 3. Grasp and the gateway share a long random API key, and the gateway is not exposed to the internet.
 4. `public_advertise` uses HTTPS and `mcp_advertise` is reachable from inside sandboxes.

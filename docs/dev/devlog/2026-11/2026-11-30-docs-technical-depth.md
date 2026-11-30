@@ -24,3 +24,11 @@
 - 新增 `help/deploy-{docker,kubernetes,e2b,cloud}.md`（中英），按部署前确认 → 配置 → 启动 → 网络 → 验收 → 数据与升级组织，末尾保留仓库完整指南的链接。
 - 新 Remotion 场景 `Deploy.tsx`：同一套版式（配置文件 → 终端 → 拓扑 → 验收清单）按驱动填内容，渲染为 `deploy-{docker,k8s,e2b,cloud}-{zh,en}.mp4`。
 - `home.mjs` 的 `gatewayGuides` 改为站内路由；`gateway.md`、`configuration.md` 里的 README 链接一并改到新页面。
+
+## 合并 main：改用数据库账号
+
+main 合入「数据库账号与全新安装」后，静态账号 `GRASP_AUTH_USERS` 与 E2B `ownerID` 已删除。同步修改：
+
+- `help/security.md`：账号改为安装码 `setup-code` 创建首位管理员、「管理账号」、登录限流与 `trusted_proxies`。
+- 三篇部署教程去掉密码哈希和 `auth-users`，加入签发安装码和 `trusted_proxies`、429 排障；E2B 去掉 `ownerID`。
+- 快速开始动画第 4 步改为用安装码创建管理员；Docker、Kubernetes、E2B 动画同步更新并重新渲染。

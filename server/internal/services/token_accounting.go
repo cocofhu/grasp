@@ -11,12 +11,11 @@ import (
 
 // TokenAccountingStatus makes unavailable or provisional measurements explicit.
 // Counts cover receipts created since this accounting version was installed;
-// legacy totals alone cannot establish historical reporting completeness.
+// report completeness is tracked separately from token totals.
 type TokenAccountingStatus struct {
-	Incomplete       bool  `json:"incomplete"`
-	IncompleteTurns  int64 `json:"incompleteTurns"`
-	PendingReports   int   `json:"pendingReports"`
-	LegacyUnverified bool  `json:"legacyUnverified"`
+	Incomplete      bool  `json:"incomplete"`
+	IncompleteTurns int64 `json:"incompleteTurns"`
+	PendingReports  int   `json:"pendingReports"`
 }
 
 func loadTokenAccountingStatus(ctx context.Context, db *gorm.DB, filter GlobalTokenStatsQuery, window windowSlice) (TokenAccountingStatus, error) {
@@ -43,11 +42,6 @@ func loadTokenAccountingStatus(ctx context.Context, db *gorm.DB, filter GlobalTo
 	if err := q.Count(&out.IncompleteTurns).Error; err != nil {
 		return out, err
 	}
-	var legacy int64
-	if err := apply(db.WithContext(ctx).Model(&models.TokenUsageEvent{})).Where("(report_id IS NULL OR report_id = ?)", "").Count(&legacy).Error; err != nil {
-		return out, err
-	}
-	out.LegacyUnverified = legacy > 0
-	out.Incomplete = out.IncompleteTurns > 0 || out.PendingReports > 0 || out.LegacyUnverified
+	out.Incomplete = out.IncompleteTurns > 0 || out.PendingReports > 0
 	return out, nil
 }

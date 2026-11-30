@@ -21,6 +21,8 @@ import (
 // Options configures the execution providers (mainly the sandbox backend).
 type Options struct {
 	WorkspaceChanges *workspacechanges.Service
+	// InstallationID scopes workflow sandboxes to this Grasp installation.
+	InstallationID string
 	// RecordUsage receives each actual turn before result aggregation or retry.
 	// Implementations must use the operation id to make replay idempotent.
 	RecordUsage  func(NodeReq, *sandbox.ChatResult, error)

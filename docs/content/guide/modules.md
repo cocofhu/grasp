@@ -42,7 +42,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | --- | --- |
 | `router` | 注册所有 HTTP 路由：`/api` 会话接口、`/v1` 外部接口、`/mcp/runs/:runId`，以及沙箱代理和公开审批路由 |
 | `handlers` | REST 与 WebSocket 处理函数，把服务层和工作流引擎绑定到 HTTP。返回结构与前端类型对齐 |
-| `auth`、`auth/apikey` | 静态账号登录与服务端会话；`/v1` 使用的工作流 API Key 鉴权 |
+| `auth`、`auth/apikey` | 数据库账号、安装码与服务端会话；`/v1` 使用的工作流 API Key 鉴权 |
 | `gateshare` | 门禁的公开分享链接：权限预设（回复、取消、决定、实时）、一次性随机数、预览票据和公开事件流 |
 | `embed` | 预览页聊天抽屉的凭证：一次性、短时有效的票据，只能从 Grasp 源换成绑定到单个运行节点的会话 |
 | `sshgateway` | 本地 IDE 的 SSH 入口，按 `sbx-<id>` 用户名选择沙箱，用登记的公钥认证 |

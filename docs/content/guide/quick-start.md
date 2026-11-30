@@ -1,13 +1,13 @@
 ---
 title: 启动 Grasp
 navTitle: 快速开始
-description: 用 Docker Compose 启动本地演示，并检查 Grasp 和沙箱网关是否就绪。
+description: 用 Docker Compose 安装 Grasp 并创建首位管理员。
 section: start
 order: 10
 keywords: [安装, 自托管, start.sh, Docker, 登录, doctor]
 ---
 
-![动画：准备 Linux 主机，克隆仓库，执行 ./start.sh -d 启动网关和 Grasp，然后在浏览器打开 8080。](/assets/help/video/quickstart-zh.mp4)
+![动画：准备 Linux 主机，克隆仓库，执行 ./start.sh -d 启动网关和 Grasp，再用 ./start.sh setup-code 签发的安装码在 8080 创建首位管理员。](/assets/help/video/quickstart-zh.mp4)
 
 ## 准备主机 {#prerequisites}
 
@@ -15,7 +15,7 @@ keywords: [安装, 自托管, start.sh, Docker, 登录, doctor]
 
 ## 启动发布镜像 {#start}
 
-发布栈使用宿主机网络。Grasp 和 Docker 网关默认在主机的所有网络接口上监听，端口分别为 8080 和 8899。启动演示前，请用防火墙或安全组限制这两个端口，只允许本机访问。网络上的其他设备如果能连到 8080，也能使用演示管理员账号登录。
+发布栈使用宿主机网络。Grasp 和 Docker 网关默认在主机的所有网络接口上监听，端口分别为 8080 和 8899。仅在本机使用时，请用防火墙或安全组限制这两个端口，只允许本机访问。
 
 ```bash
 git clone https://github.com/cocofhu/grasp.git
@@ -23,7 +23,7 @@ cd grasp
 ./start.sh -d
 ```
 
-在主机上打开 [http://localhost:8080](http://localhost:8080)。本地演示登录为 `admin` / `demo1234`。正式部署请配置独立用户和凭据加密密钥。
+在主机上打开 [http://localhost:8080](http://localhost:8080)。执行 `./start.sh setup-code` 签发一次性安装码，在网页创建首位管理员。源码栈使用 `./start.sh dev setup-code`。全新部署使用空数据库、空数据卷和独立的沙箱资源。
 
 在主机上检查两个服务。
 
@@ -55,4 +55,4 @@ curl -fsS http://localhost:8899/healthz
 | `.localdata/gateway` | 网关记录。 |
 | 部署配置和原 `GRASP_SECRETS_KEY` | 恢复配置并解密已有凭据。 |
 
-沙箱工作文件使用自己的[保存和恢复策略](/help/sandbox-lifecycle/)。备份应用数据时暂停写入或使用一致性快照。如果迁移后附图显示 `blob:` 或 404，先检查数据库与附件目录是否来自同一个备份。换用 MySQL、PostgreSQL 或把工作区归档放到 S3，见[存储与备份](/help/storage/)。
+沙箱工作文件使用自己的[保存和恢复策略](/help/sandbox-lifecycle/)。备份应用数据时暂停写入或使用一致性快照。如果恢复后附图显示 `blob:` 或 404，先检查数据库与附件目录是否来自同一个备份。换用 MySQL、PostgreSQL 或把工作区归档放到 S3，见[存储与备份](/help/storage/)。

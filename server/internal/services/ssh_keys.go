@@ -165,7 +165,7 @@ func (s *SSHKeyService) Delete(username string, id uint) error {
 }
 
 // AuthorizeKey implements sshgateway.Authorizer. The owning account must
-// still exist in auth.users (and be an admin when admins_only is set).
+// be active in the database (and be an admin when admins_only is set).
 func (s *SSHKeyService) AuthorizeKey(key ssh.PublicKey) (sshgateway.Identity, error) {
 	fingerprint := ssh.FingerprintSHA256(key)
 	var row models.UserSSHKey
@@ -175,11 +175,18 @@ func (s *SSHKeyService) AuthorizeKey(key ssh.PublicKey) (sshgateway.Identity, er
 	if row.PublicKey != strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))) {
 		return sshgateway.Identity{}, errors.New("key not registered")
 	}
-	user, ok := s.account(row.Username)
-	if !ok {
-		return sshgateway.Identity{}, errors.New("account no longer exists")
+	var user models.Account
+	if err := s.db.Select("is_admin").Where("username = ? AND disabled = ?", row.Username, false).Take(&user).Error; err != nil {
+		return sshgateway.Identity{}, errors.New("account is unavailable")
 	}
-	if s.cfg != nil && s.cfg().SSHGateway.AdminsOnly && !user.IsAdmin {
+	if s.cfg == nil {
+		return sshgateway.Identity{}, errors.New("SSH gateway is unconfigured")
+	}
+	cfg := s.cfg()
+	if cfg == nil {
+		return sshgateway.Identity{}, errors.New("SSH gateway is unconfigured")
+	}
+	if cfg.SSHGateway.AdminsOnly && !user.IsAdmin {
 		return sshgateway.Identity{}, errors.New("the SSH gateway is limited to admins")
 	}
 	now := s.now()
@@ -187,16 +194,4 @@ func (s *SSHKeyService) AuthorizeKey(key ssh.PublicKey) (sshgateway.Identity, er
 		_ = s.db.Model(&models.UserSSHKey{}).Where("id = ?", row.ID).Update("last_used_at", now).Error
 	}
 	return sshgateway.Identity{Username: row.Username, Fingerprint: fingerprint}, nil
-}
-
-func (s *SSHKeyService) account(username string) (config.AuthUser, bool) {
-	if s.cfg == nil {
-		return config.AuthUser{}, false
-	}
-	for _, u := range s.cfg().Auth.Users {
-		if u.Username == username && u.PasswordHash != "" {
-			return u, true
-		}
-	}
-	return config.AuthUser{}, false
 }

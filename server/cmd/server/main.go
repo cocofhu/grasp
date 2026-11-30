@@ -69,13 +69,37 @@ func main() {
 	if cfgPath == "" {
 		cfgPath = "config.yaml"
 	}
-	if len(os.Args) > 1 {
-		cfgPath = os.Args[1]
+	args := os.Args[1:]
+	setupCode := len(args) > 0 && args[0] == "setup-code"
+	if setupCode {
+		args = args[1:]
+	}
+	if len(args) > 0 {
+		cfgPath = args[0]
 	}
 	if err := config.Load(cfgPath); err != nil {
 		log.Fatal().Err(err).Str("path", cfgPath).Msg("load config failed")
 	}
 	cfg := config.GetConfig()
+	if setupCode {
+		if err := printSetupCode(cfg); err != nil {
+			log.Fatal().Err(err).Msg("issue installation code")
+		}
+		return
+	}
+	freshDirs := []string{cfg.Storage.BlobsRoot, cfg.Engine.ProfilesRoot, services.DefaultSharedAgentRoot(cfg.Engine.ProfilesRoot)}
+	if !cfg.SoloBackup.S3.Enabled() {
+		freshDirs = append(freshDirs, cfg.SoloBackup.LocalDir)
+	}
+	db, err := database.OpenWithFiles(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), freshDirs...)
+	if err != nil {
+		log.Fatal().Err(err).Msg("open database failed")
+	}
+	defer func() { _ = database.Close(db) }()
+	var installation models.Installation
+	if err := db.Take(&installation, models.InstallationRowID).Error; err != nil || installation.Identity == "" {
+		log.Fatal().Err(err).Msg("load Grasp installation identity")
+	}
 	sbxGateway, err := sandbox.NewConfiguredGatewayClient(cfg.Sandbox)
 	if err != nil {
 		log.Fatal().Err(err).Msg("invalid sandbox gateway configuration")
@@ -91,7 +115,7 @@ func main() {
 		}
 	} else if cfg.Sandbox.PrivateEndpoints {
 		// E2B restores private endpoints before the gateway starts listening.
-		// Wait before opening the DB/engine: startup reconciliation must never
+		// Wait before starting the engine: startup reconciliation must never
 		// mistake an unavailable gateway for destroyed provider guests.
 		log.Info().Msg("waiting for private sandbox gateway readiness")
 		ctx, cancel := context.WithTimeout(context.Background(), cfg.SandboxCreateTimeout())
@@ -125,11 +149,6 @@ func main() {
 
 	gin.SetMode(gin.ReleaseMode)
 
-	db, err := database.OpenWithFiles(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"))
-	if err != nil {
-		log.Fatal().Err(err).Msg("open database failed")
-	}
-	defer func() { _ = database.Close(db) }()
 	ledgerRecorder, err := tokenledger.Start(db, filepath.Join(cfg.Storage.BlobsRoot, "token-ledger"))
 	if err != nil {
 		log.Fatal().Err(err).Msg("open token ledger journal failed")
@@ -225,6 +244,7 @@ func main() {
 	changes := workspacechanges.New(db, cfg.Storage.MaxFileBytes)
 	provider := runtime.NewProvider(host, runtime.Options{
 		WorkspaceChanges: changes,
+		InstallationID:   installation.Identity,
 		RecordUsage: func(req runtime.NodeReq, result *sandbox.ChatResult, err error) {
 			phase := req.UsagePhase
 			if phase == "" {
@@ -292,9 +312,6 @@ func main() {
 	// runtime-tunable scheduling params. Persisted values must be effective
 	// before the engine dispatcher starts admitting queued runs.
 	settingsSvc := services.NewSettingsService(db, nil, nil)
-	if err := settingsSvc.ApplyOnBoot(); err != nil {
-		log.Fatal().Err(err).Msg("migrate sandbox policy settings")
-	}
 	maxSandboxes := settingsSvc.Value(services.KeyMaxSandboxes)
 	eng := engine.New(db, provider, host, artifactSvc, maxSandboxes)
 	if err := eng.InitDialogueEpoch(); err != nil {
@@ -385,6 +402,7 @@ func main() {
 	})
 	eng.SetAgents(agentSvc)
 	sbxMgr := sandbox.NewManager(sbxGateway, sandbox.ManagerOptions{
+		InstallationID:    installation.Identity,
 		WorkspaceDir:      "/root/workspace",
 		InstallHelpers:    true,
 		InjectStore:       injectStore,
@@ -439,7 +457,6 @@ func main() {
 	sbxSvc.ReconcileOnStartup(context.Background(), eng.AdoptedSandboxes())
 	soloSvc.ReconcileSandboxReferences()
 	sweeperCtx, stopSweeper := context.WithCancel(context.Background())
-	go migrateFilePayloads(sweeperCtx, db)
 	go sbxSvc.RunSweeper(sweeperCtx)
 	go changes.RunCleanup(sweeperCtx)
 	codexLoginMgr.Start(sweeperCtx)

@@ -15,6 +15,7 @@ async function render(username = 'preview') {
     routes: [
       { path: '/dashboard', component: { template: '<div />' } },
       { path: '/settings', component: { template: '<div />' } },
+      { path: '/settings/account', component: { template: '<div />' } },
       { path: '/settings/ssh-keys', component: { template: '<div />' } },
     ],
   })
@@ -109,7 +110,11 @@ describe('SidebarAccountMenu', () => {
     const sshKeys = item('sidebar-account-ssh-keys')
     const logout = item('sidebar-logout')
     expect(document.activeElement).toBe(settings)
+    const account = item('sidebar-account-settings-profile')
     await key(settings, 'ArrowDown')
+    expect(document.activeElement).toBe(account)
+    expect(account.getAttribute('href')).toBe('/settings/account')
+    await key(account, 'ArrowDown')
     expect(document.activeElement).toBe(sshKeys)
     expect(sshKeys.getAttribute('href')).toBe('/settings/ssh-keys')
     await key(sshKeys, 'ArrowDown')

@@ -11,47 +11,6 @@ import (
 // SoloRepoChoice is one repository selected when a Solo session starts.
 type SoloRepoChoice = models.RepoChoice
 
-// soloChoices prefers an explicit repos list (including an empty one, which
-// means an empty workspace). A missing list falls back to the legacy single
-// projectId and branch.
-func soloChoices(in SoloCreateInput) []SoloRepoChoice {
-	if in.Repos != nil {
-		return in.Repos
-	}
-	if pid := strings.TrimSpace(in.ProjectID); pid != "" {
-		return []SoloRepoChoice{{ProjectID: pid, Branch: in.Branch}}
-	}
-	return nil
-}
-
-func (s *SoloService) resolveSessionRepos(in SoloCreateInput) ([]models.SessionRepo, []*models.Project, error) {
-	choices := soloChoices(in)
-	if len(choices) == 0 {
-		if strings.ContainsAny(strings.TrimSpace(in.Branch), " |,") {
-			return nil, nil, soloErr(http.StatusBadRequest, "branch_invalid", "分支名不能包含空格、| 或 ,")
-		}
-		return nil, nil, nil
-	}
-	snaps := make([]models.SessionRepo, 0, len(choices))
-	projects := make([]*models.Project, 0, len(choices))
-	for i, choice := range choices {
-		id := strings.TrimSpace(choice.ProjectID)
-		if id == "" {
-			return nil, nil, soloErr(http.StatusNotFound, "project_not_found", "仓库不存在")
-		}
-		p, err := s.projects.Get(id)
-		if err != nil {
-			return nil, nil, err
-		}
-		projects = append(projects, p)
-		snaps = append(snaps, SessionRepoFromProject(p, choice.Branch, i))
-	}
-	if err := ValidateSessionRepos(snaps); err != nil {
-		return nil, nil, err
-	}
-	return snaps, projects, nil
-}
-
 // SessionRepoFromProject freezes a repository at a position, on branch or its
 // default branch.
 func SessionRepoFromProject(p *models.Project, branch string, position int) models.SessionRepo {
@@ -119,24 +78,4 @@ func validateRepoBranches(repos []models.SessionRepo) error {
 		}
 	}
 	return nil
-}
-
-// effectiveSessionRepos returns the frozen list. Legacy rows that only stored
-// one project snapshot are read as a single-element list.
-func effectiveSessionRepos(row *models.SoloSession) []models.SessionRepo {
-	if row == nil {
-		return nil
-	}
-	if len(row.Repos) > 0 {
-		return row.Repos
-	}
-	return legacySessionRepos(row)
-}
-
-func legacySessionRepos(row *models.SoloSession) []models.SessionRepo {
-	p := row.ProjectSnapshot
-	if p == nil || strings.TrimSpace(p.RepoURL) == "" {
-		return nil
-	}
-	return []models.SessionRepo{SessionRepoFromProject(p, row.Branch, 0)}
 }

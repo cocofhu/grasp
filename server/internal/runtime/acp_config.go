@@ -323,9 +323,6 @@ func SubstSlice(s []string, vars map[string]string) []string {
 // substituting the run-scoped template vars into every string field. A server
 // whose URL/command resolves to empty (e.g. grasp-tool while the MCP
 // endpoint is disabled) is dropped.
-//
-// Workflow ACP never auto-injects live memory/context/scheduler endpoints;
-// declared entries for those names (or URL paths) are dropped here.
 func (c *acpProvider) resolvedMCPSpecs(req NodeReq) []sandbox.MCPServerSpec {
 	mcp := c.effectiveAgent(req).MCP
 	if len(mcp) == 0 {
@@ -334,7 +331,7 @@ func (c *acpProvider) resolvedMCPSpecs(req NodeReq) []sandbox.MCPServerSpec {
 	vars := c.templateVars(req)
 	out := make([]sandbox.MCPServerSpec, 0, len(mcp))
 	for _, m := range mcp {
-		if m.Name == "" || IsRetiredPlatformMCP(m.Name, m.URL) {
+		if m.Name == "" {
 			continue
 		}
 		url := config.RewriteMisconfiguredMCPAdvertise(SubstVars(m.URL, vars))
@@ -352,27 +349,6 @@ func (c *acpProvider) resolvedMCPSpecs(req NodeReq) []sandbox.MCPServerSpec {
 		})
 	}
 	return out
-}
-
-// IsRetiredPlatformMCP reports whether an Agent mcp[] entry points at a removed
-// platform MCP (memory, context, scheduler, assistant or workspace). Saved
-// Agents may still list them; their endpoints no longer exist, so they are
-// never injected.
-func IsRetiredPlatformMCP(name, url string) bool {
-	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "memory-store", "context-store", "task-scheduler",
-		"pm-progress", "pm-workflow-read", "pm-workflow-write", "pm-agent-fs":
-		return true
-	}
-	for _, marker := range []string{
-		"/mcp/memory-store", "/mcp/context-store", "/mcp/task-scheduler/", "/mcp/pm/", "/mcp/workspace",
-		"${GRASP_MEMORY_", "${GRASP_CONTEXT_", "${GRASP_SCHEDULER_", "${GRASP_PM_",
-	} {
-		if strings.Contains(url, marker) {
-			return true
-		}
-	}
-	return false
 }
 
 // hasGraspTool reports whether a server named grasp-tool survived

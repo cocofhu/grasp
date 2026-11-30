@@ -39,9 +39,7 @@ const (
 	e2ePort      = "18080"
 	e2eGateway   = "18899"
 	sleepSeconds = 97
-	// Demo account from start.sh: admin / demo1234.
-	demoUsers    = `[{"username":"admin","password_hash":"$2a$10$EY.SdHq0p6drMz6U9JVrz.Kq0jNkg7TWmsVUFLtB1dL1yIelDkITi","is_admin":true}]`
-	demoPassword = "demo1234"
+	e2ePassword  = "fixture-restart-test-password"
 )
 
 type stack struct {
@@ -164,7 +162,6 @@ func newStack(t *testing.T) *stack {
 			"GRASP_GATEWAY_PORT="+e2eGateway,
 			"GRASP_SECRETS_KEY="+base64.StdEncoding.EncodeToString(secret),
 			"GRASP_DOCTOR_TOKEN="+randHex(32),
-			"GRASP_AUTH_USERS="+demoUsers,
 		),
 	}
 	jar, _ := cookiejar.New(nil)
@@ -179,9 +176,11 @@ func (s *stack) compose(args ...string) string {
 	cmd := exec.Command("docker", full...)
 	cmd.Dir = s.root
 	cmd.Env = s.env
-	out, err := cmd.CombinedOutput()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		s.t.Fatalf("docker compose %s: %v\n%s", strings.Join(args, " "), err, out)
+		s.t.Fatalf("docker compose %s: %v\n%s", strings.Join(args, " "), err, stderr.String())
 	}
 	return string(out)
 }
@@ -189,12 +188,18 @@ func (s *stack) compose(args ...string) string {
 func (s *stack) up() {
 	s.t.Helper()
 	s.compose("up", "-d", "--wait")
-	s.login()
+	code := strings.TrimSpace(s.compose("exec", "-T", "grasp", "/app/grasp-server", "setup-code"))
+	if decoded, err := hex.DecodeString(code); err != nil || len(decoded) != 32 {
+		s.t.Fatal("setup-code did not return a valid installation code on stdout")
+	}
+	s.mustDo(http.MethodPost, "/api/auth/setup", map[string]any{
+		"username": "admin", "password": e2ePassword, "setup_code": code,
+	}, nil)
 }
 
 func (s *stack) login() {
 	s.t.Helper()
-	s.mustDo(http.MethodPost, "/api/auth/login", map[string]any{"username": "admin", "password": demoPassword}, nil)
+	s.mustDo(http.MethodPost, "/api/auth/login", map[string]any{"username": "admin", "password": e2ePassword}, nil)
 }
 
 func (s *stack) down() {
@@ -206,12 +211,16 @@ func (s *stack) down() {
 	// The gateway knows every sandbox it created, including ones the control
 	// plane already let go of.
 	for _, id := range gatewaySandboxes() {
-		c := "sbx-" + id
-		if out, err := exec.Command("docker", "logs", "--timestamps", c).CombinedOutput(); err == nil {
-			_ = os.WriteFile(filepath.Join(s.artifact, "sandbox-"+id+".log"), out, 0o644)
+		c := container(id)
+		if c != "" {
+			if out, err := exec.Command("docker", "logs", "--timestamps", c).CombinedOutput(); err == nil {
+				_ = os.WriteFile(filepath.Join(s.artifact, "sandbox-"+id+".log"), out, 0o644)
+			}
 		}
 		gatewayDelete(id)
-		_ = exec.Command("docker", "rm", "-f", c).Run()
+		if c != "" {
+			_ = exec.Command("docker", "rm", "-f", c).Run()
+		}
 	}
 	cmd = exec.Command("docker", "compose", "-f", "compose.release.yaml", "-f", "server/e2e/compose.e2e.yaml", "down", "--volumes", "--remove-orphans", "-t", "5")
 	cmd.Dir, cmd.Env = s.root, s.env
@@ -572,17 +581,15 @@ func (s *stack) waitSandboxRunning(runID string, timeout time.Duration) string {
 	return ""
 }
 
-// container resolves the Docker container of a gateway sandbox (the gateway
-// prefixes its own name to the sandbox name).
+// container resolves a sandbox without depending on its installation prefix.
 func container(sandbox string) string {
-	out, err := exec.Command("docker", "ps", "--filter", "name="+sandbox, "--format", "{{.Names}}").Output()
+	out, err := exec.Command("docker", "ps", "-aq", "--filter", "label=sandbox-gateway.io/id="+sandbox).Output()
 	if err != nil {
 		return ""
 	}
-	for _, name := range strings.Fields(string(out)) {
-		if strings.HasSuffix(name, sandbox) {
-			return name
-		}
+	ids := strings.Fields(string(out))
+	if len(ids) == 1 {
+		return ids[0]
 	}
 	return ""
 }

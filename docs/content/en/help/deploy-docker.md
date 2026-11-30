@@ -30,12 +30,11 @@ cp sandbox-gateway/deploy/docker/compose.production.example.yaml \
 umask 077
 ```
 
-On first install, generate the gateway key, the encryption key and an admin password hash. Existing deployments must keep their `GRASP_SECRETS_KEY`; changing it makes saved credentials unreadable.
+On first install, generate the gateway key and the encryption key. Never change `GRASP_SECRETS_KEY` once set; changing it makes saved credentials unreadable.
 
 ```bash
 openssl rand -hex 32       # SANDBOX_GATEWAY_API_KEY
 openssl rand -base64 32    # GRASP_SECRETS_KEY
-./server/scripts/gen-auth-hash.sh --username admin
 ```
 
 Write `$grasp_deploy_dir/production.env`, replace every placeholder, then `chmod 600` it:
@@ -48,13 +47,13 @@ GRASP_PORT=8080
 GRASP_GATEWAY_PORT=8899
 SANDBOX_GATEWAY_API_KEY=REPLACE_WITH_GENERATED_GATEWAY_KEY
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
-GRASP_AUTH_USERS='[{"username":"admin","password_hash":"REPLACE_WITH_BCRYPT_HASH","is_admin":true}]'
+GRASP_TRUSTED_PROXIES=127.0.0.1,::1
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 ```
 
 - Use the three images from one accepted release, pinned to digests in production.
-- Keep the single quotes around `GRASP_AUTH_USERS`, or Compose treats the `$` in bcrypt as a variable.
+- Set `GRASP_TRUSTED_PROXIES` to the reverse proxy IPs or ranges that actually connect to Grasp; the example fits a proxy forwarding over loopback. Without it, everyone behind the proxy shares one login allowance, see [Login rate limits](/en/help/security/#rate-limit).
 - The env file only feeds Compose variables; it doesn't reach containers by itself. The bundled override forwards the variables above explicitly. Add other settings to the service `environment` or mount a config file.
 - The sandbox image goes only to the gateway. Sandbox CPU and memory are unlimited by default; to limit them, set `docker.resources.default/max` in the gateway YAML and keep Grasp's memory override at `0`.
 
@@ -86,7 +85,13 @@ curl --fail --silent http://127.0.0.1:8080/api/health
 curl --fail --silent http://127.0.0.1:8899/healthz
 ```
 
-`config --quiet` validates without printing expanded secrets. Data stays in `.localdata` at the repository root. Don't manage this stack with `./start.sh` afterwards, since it doesn't carry the override.
+Once the services are ready, issue an installation code and enter it with a username and password on the web page to create the first admin:
+
+```bash
+"${grasp_compose[@]}" exec -T grasp /app/grasp-server setup-code
+```
+
+The code is valid for 30 minutes. A fresh instance needs an empty database and empty app and gateway volumes. `config --quiet` validates without printing expanded secrets. Data stays in `.localdata` at the repository root. Don't manage this stack with `./start.sh` afterwards, since it doesn't carry the override.
 
 ## 4. Acceptance {#verify}
 
@@ -106,6 +111,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | Symptom | Check first |
 | --- | --- |
 | Gateway returns 401 | API keys on both sides, `gateway` transport |
+| Concurrent logins return 429 | `GRASP_TRUSTED_PROXIES` and the client IP header the proxy sets |
 | Container keeps exiting, runtime download fails | Gateway and sandbox logs; DNS, routes and TLS from the sandbox to `GRASP_MCP_ADVERTISE` |
 | UI works, terminal, IDE or noVNC drops | Reverse proxy WebSocket, timeouts and Host |
 | Blank preview | App listens on `0.0.0.0`, port registered, page uses relative paths |
@@ -114,7 +120,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 
 | Content | Location |
 | --- | --- |
-| Grasp database | `.localdata/db/` |
+| Grasp database (including accounts) | `.localdata/db/` |
 | Attachments and app data | `.localdata/app-data/` |
 | Gateway sandbox inventory | `.localdata/gateway/` |
 | Secrets and deploy settings | `production.env` and the override, outside the repo |

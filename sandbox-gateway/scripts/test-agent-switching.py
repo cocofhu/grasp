@@ -26,7 +26,6 @@ import urllib.request
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-DEMO_HASH = '$2a$10$EY.SdHq0p6drMz6U9JVrz.Kq0jNkg7TWmsVUFLtB1dL1yIelDkITi'
 
 
 def directed_walk(names):
@@ -177,12 +176,19 @@ class E2E:
         self.wait(lambda: self.request('/healthz', base=self.gateway) is not None, 'sandbox gateway')
         env.update({'GRASP_BLOBS_ROOT': str(self.data/'blobs'), 'GIT_ASKPASS': '/bin/false', 'GIT_TERMINAL_PROMPT': '0'})
         port = int(self.base.rsplit(':', 1)[1])
-        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base}, 'database': {'path': str(self.data/'grasp.db')}, 'engine': {'profiles_root': str(self.data/'profiles')}, 'sandbox': {'gateway_url': self.gateway, 'gateway_api_key': self.gateway_key, 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}, 'auth': {'users': [{'username': 'admin', 'password_hash': DEMO_HASH, 'is_admin': True}]}}
+        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base}, 'database': {'path': str(self.data/'grasp.db')}, 'engine': {'profiles_root': str(self.data/'profiles')}, 'sandbox': {'gateway_url': self.gateway, 'gateway_api_key': self.gateway_key, 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}}
+        config['solo_backup'] = {'local_dir': str(self.data/'solo-backups')}
         config_path = self.data/'config.json'
         config_path.write_text(json.dumps(config)); config_path.chmod(0o600)
         self.launch([str(Path(self.args.server).resolve()), str(config_path)], env, 'server')
         self.wait(lambda: self.request('/api/health').get('ready'), 'Grasp readiness')
-        self.request('/api/auth/login', {'username': 'admin', 'password': 'demo1234'})
+        code = subprocess.check_output(
+            [str(Path(self.args.server).resolve()), 'setup-code', str(config_path)],
+            cwd=ROOT, env=env, text=True,
+        ).strip()
+        self.request('/api/auth/setup', {
+            'username': 'e2e-admin', 'password': 'fixture-agent-test-password', 'setup_code': code,
+        })
         validate_inventory(self.tools, self.request('/api/workspace/tool-capabilities')['items'])
         if self.args.tools:
             wanted = self.args.tools.split(',')

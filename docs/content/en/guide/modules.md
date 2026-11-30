@@ -42,7 +42,7 @@ The code lives in `server/`: a Go service using Gin for HTTP and GORM for data a
 | --- | --- |
 | `router` | Registers every HTTP route: the `/api` session API, the external `/v1` API, `/mcp/runs/:runId`, sandbox proxies and public approval routes |
 | `handlers` | REST and WebSocket handlers that bind services and the workflow engine to HTTP. Response shapes mirror the front-end types |
-| `auth`, `auth/apikey` | Static-account login with server-side sessions; workflow API key authentication for `/v1` |
+| `auth`, `auth/apikey` | Database accounts, installation codes and server-side sessions; workflow API key authentication for `/v1` |
 | `gateshare` | Public share links for gates: permission presets (reply, cancel, decide, live), one-time nonces, preview tickets and public event streams |
 | `embed` | Credentials for the preview-page chat drawer: short-lived, single-use tickets redeemable only from the Grasp origin for a session bound to one run node |
 | `sshgateway` | SSH entry for local IDEs. The `sbx-<id>` user name selects the sandbox and registered public keys authenticate |

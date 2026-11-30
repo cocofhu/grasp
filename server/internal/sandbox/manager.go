@@ -20,11 +20,9 @@ import (
 // reconciled apart from any other tenants sharing the gateway.
 const containerPrefix = "grasp-sb-"
 
-// managedByLabel/managedByValue tag every sandbox approving creates on the
-// gateway, so List/reconcile only ever touch our own sandboxes.
+// managedByLabel records the installation that owns a gateway sandbox.
 const (
 	managedByLabel = "grasp.managed"
-	managedByValue = "1"
 	cfNameLabel    = "grasp.name" // client correlation id (pre-allocated)
 )
 
@@ -39,9 +37,10 @@ func NewContainerName() string {
 // terminal). It no longer talks to Docker directly — the gateway owns the
 // container/pod lifecycle and image.
 type Manager struct {
-	gw           *GatewayClient
-	WorkspaceDir string // default WORKSPACE_DIR inside the sandbox
-	SSHUser      string // ssh login user (default root)
+	installationID string
+	gw             *GatewayClient
+	WorkspaceDir   string // default WORKSPACE_DIR inside the sandbox
+	SSHUser        string // ssh login user (default root)
 	// dataPlanePassword returns one sandbox's saved token, used only as that
 	// sandbox's SSH password after publickey is refused. It is not a
 	// process-wide password.
@@ -76,8 +75,9 @@ type Manager struct {
 
 // ManagerOptions configures a gateway-backed Manager.
 type ManagerOptions struct {
-	WorkspaceDir string
-	SSHUser      string
+	InstallationID string
+	WorkspaceDir   string
+	SSHUser        string
 	// SSHKeyFile is the persistent data-plane private key. Empty keeps an
 	// in-memory key (tests). The first non-empty path wins for the process.
 	SSHKeyFile string
@@ -327,8 +327,11 @@ type Sandbox struct {
 	hostKeys *hostKeyCache
 }
 
-// NewManager builds a gateway-backed manager.
+// NewManager builds a gateway-backed manager for a known installation.
 func NewManager(gw *GatewayClient, opts ManagerOptions) *Manager {
+	if strings.TrimSpace(opts.InstallationID) == "" {
+		panic("sandbox manager requires an installation ID")
+	}
 	ws := opts.WorkspaceDir
 	if ws == "" {
 		ws = "/root/workspace"
@@ -344,6 +347,7 @@ func NewManager(gw *GatewayClient, opts ManagerOptions) *Manager {
 		SetDataPlaneKeyFile(path)
 	}
 	return &Manager{
+		installationID:          opts.InstallationID,
 		gw:                      gw,
 		WorkspaceDir:            ws,
 		SSHUser:                 opts.SSHUser,
@@ -445,13 +449,14 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 		return nil, fmt.Errorf("prepare sandbox ssh key: %w", err)
 	}
 
-	labels := map[string]string{managedByLabel: managedByValue}
+	labels := make(map[string]string, len(spec.Labels)+2)
 	if spec.Name != "" {
 		labels[cfNameLabel] = spec.Name
 	}
 	for k, v := range spec.Labels {
 		labels[k] = v
 	}
+	labels[managedByLabel] = m.installationID
 
 	req := GWCreateRequest{
 		Env:          env,
@@ -800,9 +805,6 @@ func (m *Manager) ProbeStatus(ctx context.Context, id string) (string, error) {
 	return normalizeGWStatus(st), nil
 }
 
-// managedLabelFilter is the gateway ?label= filter for approving sandboxes.
-func managedLabelFilter() string { return managedByLabel + ":" + managedByValue }
-
 // CorrelationNameKey is the label that binds a gateway sandbox to the
 // pre-allocated local placeholder name (see NewContainerName / Spec.Name).
 func CorrelationNameKey() string { return cfNameLabel }
@@ -825,7 +827,17 @@ func (m *Manager) ListManaged(ctx context.Context) ([]GWSandbox, error) {
 	if m.gw == nil {
 		return nil, nil
 	}
-	return m.gw.List(ctx, managedLabelFilter())
+	rows, err := m.gw.List(ctx, managedByLabel+":"+m.installationID)
+	if err != nil {
+		return nil, err
+	}
+	owned := rows[:0]
+	for _, row := range rows {
+		if row.Labels[managedByLabel] == m.installationID {
+			owned = append(owned, row)
+		}
+	}
+	return owned, nil
 }
 
 // ListStatuses returns an id→status map for all approving-managed sandboxes.

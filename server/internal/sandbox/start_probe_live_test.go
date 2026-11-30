@@ -46,7 +46,8 @@ func TestLiveStartWithPasswordsAndInject(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(home, "rules", "base.md"), []byte("x"), 0644)
 
 	m := NewManager(NewGatewayClient(base, os.Getenv("GRASP_SANDBOX_GATEWAY_API_KEY")), ManagerOptions{
-		WorkspaceDir: "/root/workspace", InstallHelpers: true,
+		InstallationID: testInstallationID,
+		WorkspaceDir:   "/root/workspace", InstallHelpers: true,
 		InjectStore: store, InjectAdvertise: advertise,
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)

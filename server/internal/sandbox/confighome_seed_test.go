@@ -53,6 +53,7 @@ func tarNames(t *testing.T, payload []byte) map[string]bool {
 func TestManagerCreateSSHFallbackWhenNoInject(t *testing.T) {
 	gw, _ := newInlineGW(t)
 	m := NewManager(gw, ManagerOptions{
+		InstallationID: testInstallationID,
 		WorkspaceDir:   "/root/workspace",
 		InstallHelpers: true,
 		// no InjectStore → Create falls back to SSH EnsureConfigHome
@@ -119,7 +120,7 @@ func TestManagerCreateSSHFallbackWhenNoInject(t *testing.T) {
 func TestEnsureConfigHomeNoopWithoutHelpers(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	fg.seed("gw-n", "running")
-	m := NewManager(gw, ManagerOptions{InstallHelpers: false})
+	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, InstallHelpers: false})
 	called := false
 	restore := SetExecHook(func(_ context.Context, _ string, _ int, _ string, _ io.Reader) ([]byte, error) {
 		called = true

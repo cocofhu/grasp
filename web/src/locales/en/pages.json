@@ -1,5 +1,43 @@
 {
   "pages": {
+    "account": {
+      "title": "Account",
+      "setupTitle": "Create the first administrator",
+      "setupHint": "Run the command for your deployment to get an installation code.",
+      "setupCode": "Installation code",
+      "setupSubmit": "Create administrator",
+      "passwordHint": "Use at least 12 characters and at most 72 bytes.",
+      "changePassword": "Change password",
+      "currentPassword": "Current password",
+      "newPassword": "New password",
+      "manage": "Manage accounts",
+      "create": "Create account",
+      "loading": "Loading accounts…",
+      "retry": "Retry",
+      "admin": "Administrator",
+      "member": "Member",
+      "disabled": "Disabled",
+      "enabled": "Active",
+      "makeMember": "Make member",
+      "makeAdmin": "Make administrator",
+      "enable": "Enable",
+      "disable": "Disable",
+      "reset": "Reset password",
+      "resetFor": "Reset password for {username}",
+      "saved": "Changes saved.",
+      "errors": {
+        "unavailable": "The account service is unavailable. Try again.",
+        "setup_complete": "Installation is complete. Sign in to continue.",
+        "invalid_setup_code": "The installation code is invalid or expired. Generate a new one and try again.",
+        "invalid_username": "Use 3–32 letters, digits, dots, underscores, or hyphens.",
+        "invalid_password": "Use at least 12 characters and at most 72 bytes.",
+        "invalid_credentials": "The current password is incorrect.",
+        "account_exists": "That username is already in use.",
+        "last_admin": "At least one administrator must remain active.",
+        "forbidden": "You don’t have permission to perform this action.",
+        "rate_limited": "Too many attempts. Try again in a minute."
+      }
+    },
     "artifactFiles": {
       "loading": "Loading file…",
       "unavailable": "Preview unavailable. The file may have been deleted or its format is unsupported.",

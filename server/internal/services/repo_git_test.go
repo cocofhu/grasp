@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
+	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
 )
 
 func serviceRepoLookup(projects ...models.Project) func(string) (*models.Project, bool) {
@@ -70,7 +71,7 @@ func TestRepoCredentialsInteractiveAndTestStartsStageEachRepository(t *testing.T
 			config.StoreConfig(&config.Config{Server: config.ServerConfig{MCPAdvertise: "http://control.example"}})
 			defer config.StoreConfig(previous)
 			store := sandbox.NewBundleStore()
-			s.mgr = sandbox.NewManager(ds.fg.Client(), sandbox.ManagerOptions{InjectStore: store, InjectAdvertise: "http://control.example", WorkspaceDir: "/root/workspace"})
+			s.mgr = sandbox.NewManager(ds.fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, InjectStore: store, InjectAdvertise: "http://control.example", WorkspaceDir: "/root/workspace"})
 			agent := Agent{Name: "agentA", AcpBackend: "cursor", ModelBinding: sandboxTestModelBinding(), Env: map[string]string{"GITLAB_TOKEN": "unselected"}}
 			row := models.Sandbox{Name: "git-stage", Profile: agent.Name, Purpose: "test", Status: "creating", Token: "test-password"}
 			if err := db.Create(&row).Error; err != nil {

@@ -22,7 +22,7 @@ export function blobContentUrl(ref: string): string {
   return `${BASE}/blobs/${encodeURIComponent(id)}`
 }
 
-const AUTH_WHITELIST = new Set(['/auth/login', '/auth/logout', '/auth/me', '/health', '/live'])
+const AUTH_WHITELIST = new Set(['/auth/login', '/auth/logout', '/auth/me', '/auth/setup', '/health', '/live'])
 
 export function redirectToLogin() {
   if (typeof window === 'undefined') return
@@ -147,7 +147,7 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
     throw Object.assign(new Error(msg), { status: res.status, ...extra })
   }
   apiState.online = true
-  const result = (await res.json()) as T
+  const result = (res.status === 204 ? undefined : await res.json()) as T
   if (writesWorkflowCatalog(method, path)) invalidateWorkflowCatalog()
   if (isMutationMethod(method) && /^(?:\/workspace\/(?:model-configurations|model-connections|credentials)(?:\/|$)|\/workspace\/(?:shared-agent-config|bootstrap-onboarding)$|\/agents(?:$|\/[^/]+$|\/[^/]+\/rename$)|\/agent-teams\/bootstrap$)/.test(path)) invalidateModelCatalog()
   return result

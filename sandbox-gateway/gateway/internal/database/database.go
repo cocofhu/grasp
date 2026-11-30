@@ -1,12 +1,10 @@
 package database
 
 import (
-	"database/sql"
 	"fmt"
 	"strings"
 
 	"sandbox-gateway/internal/config"
-	"sandbox-gateway/internal/models"
 
 	"github.com/glebarez/sqlite"
 	"github.com/jackc/pgx/v5"
@@ -17,8 +15,8 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// Open opens the configured database and migrates the gateway schema.
-func Open(cfg config.DBConfig) (*gorm.DB, error) {
+// Open opens the configured database and initializes the gateway schema.
+func Open(cfg config.DBConfig, stateDir ...string) (*gorm.DB, error) {
 	dialector, err := dialectorFor(cfg)
 	if err != nil {
 		return nil, err
@@ -30,24 +28,12 @@ func Open(cfg config.DBConfig) (*gorm.DB, error) {
 		closeDB(db)
 		return nil, fmt.Errorf("open %s: %w", cfg.Driver, err)
 	}
-	if db.Name() == "postgres" {
-		// Read committed lets the ownership check see the previous lock holder's schema.
-		err = db.Transaction(func(tx *gorm.DB) error {
-			// Grasp uses the same database- and schema-scoped advisory lock.
-			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext('grasp.schema.startup'), hashtext(current_schema()::text))").Error; err != nil {
-				return fmt.Errorf("lock PostgreSQL schema: %w", err)
-			}
-			if tx.Migrator().HasColumn("sandboxes", "purpose") {
-				return fmt.Errorf("database contains Grasp records; configure a separate sandbox-gateway database")
-			}
-			return tx.AutoMigrate(&models.Sandbox{})
-		}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
-	} else {
-		err = db.AutoMigrate(&models.Sandbox{})
-	}
+	err = withSchemaLock(db, func(tx *gorm.DB) error {
+		return initializeSchema(tx, stateDir)
+	})
 	if err != nil {
 		closeDB(db)
-		return nil, fmt.Errorf("migrate: %w", err)
+		return nil, fmt.Errorf("initialize gateway database: %w", err)
 	}
 	return db, nil
 }

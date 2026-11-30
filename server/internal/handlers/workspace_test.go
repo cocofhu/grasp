@@ -37,7 +37,7 @@ func TestWorkspaceMaintenanceReportsPendingDrain(t *testing.T) {
 	if called || w.Code != 403 {
 		t.Fatalf("maintenance requires administrator: %d %s", w.Code, w.Body)
 	}
-	enableAdmin(t)
+	enableAdmin(t, h.db)
 	w = h.do("POST", "/api/workspace/maintenance", nil)
 	if !called || w.Code != 409 || !strings.Contains(w.Body.String(), `"chatThreads":1`) || !strings.Contains(w.Body.String(), `"safeToStop":false`) {
 		t.Fatalf("drain=%d %s", w.Code, w.Body)

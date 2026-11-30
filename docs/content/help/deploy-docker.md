@@ -30,12 +30,11 @@ cp sandbox-gateway/deploy/docker/compose.production.example.yaml \
 umask 077
 ```
 
-首次安装生成网关 key、加密主密钥和管理员密码哈希。已有部署必须沿用原来的 `GRASP_SECRETS_KEY`，换掉会让已保存的凭据无法解密。
+首次安装生成网关 key 和加密主密钥。`GRASP_SECRETS_KEY` 设好后不要再换，换掉会让已保存的凭据无法解密。
 
 ```bash
 openssl rand -hex 32       # SANDBOX_GATEWAY_API_KEY
 openssl rand -base64 32    # GRASP_SECRETS_KEY
-./server/scripts/gen-auth-hash.sh --username admin
 ```
 
 写入 `$grasp_deploy_dir/production.env`，替换所有占位值，然后 `chmod 600`：
@@ -48,13 +47,13 @@ GRASP_PORT=8080
 GRASP_GATEWAY_PORT=8899
 SANDBOX_GATEWAY_API_KEY=REPLACE_WITH_GENERATED_GATEWAY_KEY
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
-GRASP_AUTH_USERS='[{"username":"admin","password_hash":"REPLACE_WITH_BCRYPT_HASH","is_admin":true}]'
+GRASP_TRUSTED_PROXIES=127.0.0.1,::1
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 ```
 
 - 三个镜像用同一次验收过的发布，生产环境固定到 digest。
-- `GRASP_AUTH_USERS` 外层的单引号要保留，否则 Compose 会把 bcrypt 里的 `$` 当成变量。
+- `GRASP_TRUSTED_PROXIES` 填实际连接 Grasp 的反向代理 IP 或网段，示例适用于经回环地址转发的代理。不填时代理后的所有用户共用一份登录额度，见[登录限流](/help/security/#rate-limit)。
 - 环境文件只是 Compose 的变量输入，不会自动进入容器。附带的 override 显式转发了上面这些变量；其他配置要加到服务的 `environment`，或挂载配置文件。
 - 沙箱镜像只传给网关。默认不限制沙箱的 CPU 和内存；需要限制时在网关 YAML 的 `docker.resources.default/max` 配置，Grasp 的内存覆盖保持 `0`。
 
@@ -86,7 +85,13 @@ curl --fail --silent http://127.0.0.1:8080/api/health
 curl --fail --silent http://127.0.0.1:8899/healthz
 ```
 
-`config --quiet` 只校验，不打印展开后的密钥。数据仍在仓库根目录的 `.localdata`。之后不要再用不带这份 override 的 `./start.sh` 管理这套服务。
+服务就绪后签发安装码，在网页填入安装码、用户名和密码创建首位管理员：
+
+```bash
+"${grasp_compose[@]}" exec -T grasp /app/grasp-server setup-code
+```
+
+安装码 30 分钟内有效。全新实例要用空数据库、空的应用和网关数据卷。`config --quiet` 只校验，不打印展开后的密钥。数据仍在仓库根目录的 `.localdata`。之后不要再用不带这份 override 的 `./start.sh` 管理这套服务。
 
 ## 4. 验收 {#verify}
 
@@ -106,6 +111,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | 现象 | 先查 |
 | --- | --- |
 | 网关返回 401 | 两端 API key、`gateway` transport |
+| 多人同时登录返回 429 | `GRASP_TRUSTED_PROXIES` 和代理设置的客户端 IP 头 |
 | 容器反复退出、运行时下载失败 | 网关和沙箱日志，沙箱到 `GRASP_MCP_ADVERTISE` 的 DNS、路由和 TLS |
 | UI 正常，终端、IDE 或 noVNC 断开 | 反向代理的 WebSocket、超时和 Host |
 | 预览空白 | 应用监听 `0.0.0.0`、端口已登记、页面使用相对路径 |
@@ -114,7 +120,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 
 | 内容 | 位置 |
 | --- | --- |
-| Grasp 数据库 | `.localdata/db/` |
+| Grasp 数据库（含账号） | `.localdata/db/` |
 | 附件和应用数据 | `.localdata/app-data/` |
 | 网关沙箱清单 | `.localdata/gateway/` |
 | 密钥与部署参数 | 仓库外的 `production.env` 和 override |

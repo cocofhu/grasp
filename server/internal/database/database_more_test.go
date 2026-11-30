@@ -3,6 +3,7 @@ package database
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,8 +41,14 @@ func TestOpenSQLiteBacksUpExistingDBAndKeepsThree(t *testing.T) {
 	if len(matches) != 3 {
 		t.Fatalf("want 3 backups kept, got %v", matches)
 	}
-	if filepath.Base(matches[0]) != "grasp-20260101-000002.db" {
+	if !strings.HasPrefix(filepath.Base(matches[0]), "grasp-20260101-000002.") {
 		t.Fatalf("oldest backups must be pruned first, got %v", matches)
+	}
+	for _, path := range matches {
+		info, err := os.Stat(path)
+		if err != nil || info.Mode().Perm() != 0o600 {
+			t.Fatalf("backup permissions for %s: %v", path, err)
+		}
 	}
 	restored, err := OpenSQLite(matches[2])
 	if err != nil {

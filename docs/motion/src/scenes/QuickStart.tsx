@@ -4,23 +4,23 @@ import { Badge, Beam, C, Caret, Card, Cursor, FONT, Hud, Icon, Lang, Logo, MONO,
 
 const T = {
   zh: {
-    label: "Grasp · 快速开始", term: "终端 · Linux 主机", browser: "localhost:8080", user: "用户名", pass: "密码", login: "登录", welcome: "让 Coding Agent 在自己的云上运行。", signed: "已登录",
+    label: "Grasp · 快速开始", term: "终端 · Linux 主机", browser: "localhost:8080", code: "安装码", user: "用户名", pass: "密码", login: "创建管理员", setupTitle: "创建首位管理员", codeNote: "30 分钟内有效", welcome: "让 Coding Agent 在自己的云上运行。", signed: "已登录",
     healthy: "健康", firewall: "先用防火墙限制 8080 与 8899",
     steps: [
       ["准备主机", "一台装好 Git、Docker 和 Docker Compose 的 Linux 主机。", "准备"],
       ["克隆仓库", "从 GitHub 克隆 Grasp。", "克隆"],
       ["启动发布镜像", "./start.sh -d 拉取镜像，启动沙箱网关和 Grasp。", "启动"],
-      ["打开界面", "访问 localhost:8080，本地演示账号 admin / demo1234。", "登录"],
+      ["创建首位管理员", "./start.sh setup-code 签发一次性安装码，在 localhost:8080 用它创建管理员。", "登录"],
     ],
   },
   en: {
-    label: "Grasp · Quick start", term: "Terminal · Linux host", browser: "localhost:8080", user: "Username", pass: "Password", login: "Sign in", welcome: "Coding agents, on your own cloud.", signed: "Signed in",
+    label: "Grasp · Quick start", term: "Terminal · Linux host", browser: "localhost:8080", code: "Installation code", user: "Username", pass: "Password", login: "Create admin", setupTitle: "Create the first admin", codeNote: "valid for 30 minutes", welcome: "Coding agents, on your own cloud.", signed: "Signed in",
     healthy: "healthy", firewall: "Firewall 8080 and 8899 first",
     steps: [
       ["Prepare the host", "A Linux host with Git, Docker and Docker Compose.", "Prepare"],
       ["Clone the repository", "Clone Grasp from GitHub.", "Clone"],
       ["Start the release images", "./start.sh -d pulls the images and starts the gateway and Grasp.", "Start"],
-      ["Open the interface", "Visit localhost:8080; the local demo account is admin / demo1234.", "Sign in"],
+      ["Create the first admin", "./start.sh setup-code issues a one-time code; use it at localhost:8080 to create the admin.", "Sign in"],
     ],
   },
 };
@@ -59,6 +59,8 @@ export const QuickStart: React.FC<{ lang: Lang }> = ({ lang }) => {
           {line(S[2] + 60, <span style={{ color: "#8ee6b5" }}>✓ gateway  {t.healthy}  :8899</span>, "gw")}
           {line(S[2] + 78, <span style={{ color: "#8ee6b5" }}>✓ grasp    {t.healthy}  :8080</span>, "gr")}
           {line(S[2] + 96, <span style={{ color: "#ffd479" }}>! {t.firewall}</span>, "fw")}
+          {line(S[3] + 2, <><span style={{ color: "#8ee6b5" }}>$</span> ./start.sh setup-code</>, "sc")}
+          {line(S[3] + 14, <span style={{ color: "#b8a6ff" }}>3f9a7c0e5d…f18b52c41e · {t.codeNote}</span>, "code")}
         </div>
       </Window>
       <Beam pts={curve([1120, 640], [1260, 470])} start={S[2] + 56} dur={24} comets={2} cometEvery={14} />
@@ -81,10 +83,10 @@ export const QuickStart: React.FC<{ lang: Lang }> = ({ lang }) => {
       <Window x={1200} y={380} w={680} h={560} start={S[3] + 4} title={t.browser} glow={lit(f, S[3] + 10, 510)}>
         {f < clicked + 8 ? (
           <div style={{ display: "grid", justifyItems: "center", paddingTop: 34 }}>
-            <Logo name="grasp" size={84} />
-            <div style={{ marginTop: 12, fontFamily: FONT, fontSize: 32, fontWeight: 600, color: C.ink }}>Grasp</div>
-            {[[t.user, typed(f, "admin", S[3] + 30, 14)], [t.pass, "•".repeat(Math.min(8, Math.max(0, Math.floor((f - S[3] - 54) / 3))))]].map(([label, value]) => (
-              <div key={label as string} style={{ width: 440, marginTop: 18 }}>
+            <Logo name="grasp" size={56} />
+            <div style={{ marginTop: 12, fontFamily: FONT, fontSize: 26, fontWeight: 600, color: C.ink }}>{t.setupTitle}</div>
+            {[[t.code, f >= S[3] + 30 ? "3f9a7c0e…8b52c41e" : ""], [t.user, typed(f, "admin", S[3] + 50, 14)], [t.pass, "•".repeat(Math.min(12, Math.max(0, Math.floor((f - S[3] - 66) / 2))))]].map(([label, value]) => (
+              <div key={label as string} style={{ width: 440, marginTop: 14 }}>
                 <div style={{ fontSize: 17, color: C.sub, marginBottom: 6 }}>{label}</div>
                 <div style={{ height: 50, borderRadius: 12, border: "1.5px solid #e2ddf5", background: "#fff", padding: "0 16px", display: "flex", alignItems: "center", fontFamily: MONO, fontSize: 20, color: C.ink }}>{value}</div>
               </div>
@@ -99,7 +101,7 @@ export const QuickStart: React.FC<{ lang: Lang }> = ({ lang }) => {
           </div>
         )}
       </Window>
-      <Cursor show={[S[3] + 60, clicked + 30]} keys={[{ at: S[3] + 60, x: 1700, y: 950 }, { at: clicked - 2, x: 1560, y: 850 }]} clicks={[clicked]} />
+      <Cursor show={[S[3] + 60, clicked + 30]} keys={[{ at: S[3] + 60, x: 1700, y: 990 }, { at: clicked - 2, x: 1560, y: 900 }]} clicks={[clicked]} />
       <Ripple x={1540} y={660} at={clicked + 8} color={C.mint} size={320} />
     </Scene>
   );

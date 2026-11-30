@@ -39,7 +39,6 @@ const STASH_PREFIX = 'grasp-clarify-stash:'
 const OUTBOX_PREFIX = 'grasp-clarify-outbox:'
 const TAB_ID_KEY = 'grasp-clarify-tab-id'
 /** Earlier builds kept these in localStorage (shared by tabs); swept on load. */
-const LEGACY_LOCAL_PREFIXES = ['grasp-clarify-stash:', 'grasp-clarify-tab-alive:']
 const TAB_CHANNEL = 'grasp-clarify-tab'
 /** How long a starting tab waits for another tab to claim the same id. */
 const TAB_CHECK_MS = 150
@@ -133,15 +132,6 @@ let swept = false
 export function sweepClarifyStash(now = Date.now(), force = false): void {
   if (swept && !force) return
   swept = true
-  const ls = storage('local')
-  if (ls) {
-    const legacy: string[] = []
-    for (let i = 0; i < ls.length; i++) {
-      const k = ls.key(i)
-      if (k && LEGACY_LOCAL_PREFIXES.some((p) => k.startsWith(p))) legacy.push(k)
-    }
-    for (const k of legacy) ls.removeItem(k)
-  }
   for (const [kind, prefix] of [['session', STASH_PREFIX], ['session', OUTBOX_PREFIX]] as const) {
     const store = storage(kind)
     if (!store) continue

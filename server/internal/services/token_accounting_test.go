@@ -72,20 +72,3 @@ func TestPlatformStatusReturnsDatabaseError(t *testing.T) {
 		t.Fatal("database failure must not become zero activity or missing token values")
 	}
 }
-
-func TestLegacyAccountingRemainsVisibleWithoutClaimingVerification(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "legacy.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now().UTC()
-	seedLedger(t, db, models.TokenUsageEvent{Source: models.TokenLedgerSourceSolo, CreatedAt: now, InputTokens: 11})
-	d := NewDashboardService(db, NewWorkspaceService(db))
-	status, err := d.PlatformStatus(context.Background(), PlatformStatusQuery{Now: now})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if status.CumulativeTokens == nil || *status.CumulativeTokens != 11 || !status.Accounting.LegacyUnverified || !status.Accounting.Incomplete {
-		t.Fatalf("legacy usage was lost or declared verified: %+v", status)
-	}
-}

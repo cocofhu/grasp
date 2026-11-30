@@ -10,7 +10,7 @@ const MOBILE_VIEWS = [
   '/workflows',
   '/solo',
   '/settings/projects',
-  '/settings/shared-agent',
+  '/settings/account',
   '/artifacts',
   '/notifications',
   '/agents',

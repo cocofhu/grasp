@@ -38,7 +38,7 @@ func newDesktopFixture(t *testing.T) *desktopFixture {
 		t.Fatal(err)
 	}
 	fg := sandboxtest.New(t)
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{WorkspaceDir: "/root/workspace"})
+	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	agents := services.NewAgentService(t.TempDir())
 	sbx := services.NewSandboxService(db, mgr, agents, mcp.NewHost(services.NewArtifactService(db)), services.SandboxOptions{Max: 2, IdleTTL: time.Minute})
 	f := &desktopFixture{db: db, clipboard: make(chan string, 1)}

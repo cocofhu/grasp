@@ -96,6 +96,8 @@ for i in $(seq 1 30); do
   sleep 2
 done
 [ "$ST" = running ]
+CONTAINER=$(docker ps -a --filter "label=sandbox-gateway.io/id=$ID" --format '{{.Names}}')
+[ -n "$CONTAINER" ]
 
 SESS=$(curl -sS -m10 "$GW/api/v1/sandboxes/$ID" | python3 -c "import sys,json; print(json.load(sys.stdin)['endpoints']['session'])")
 IDE=$(curl -sS -m10 "$GW/api/v1/sandboxes/$ID" | python3 -c "import sys,json; print(json.load(sys.stdin)['endpoints']['ide'])")
@@ -119,15 +121,15 @@ wait_http "http://$SESS/" '^(200)$'
 wait_http "http://$IDE/" '^(200|302)$'
 
 echo "==> inject files (CAPA A8: content smoke, not only test -f)"
-docker exec "sbx-$ID" bash -c 'test -f /root/.cursor/mcp.json && test -f /root/.cursor/rules/e2e.md'
-docker exec "sbx-$ID" bash -c 'grep -q mcpServers /root/.cursor/mcp.json && grep -q e2e /root/.cursor/mcp.json'
+docker exec "$CONTAINER" bash -c 'test -f /root/.cursor/mcp.json && test -f /root/.cursor/rules/e2e.md'
+docker exec "$CONTAINER" bash -c 'grep -q mcpServers /root/.cursor/mcp.json && grep -q e2e /root/.cursor/mcp.json'
 
 echo "==> hosts/:port"
 curl -sS -m10 -o /dev/null -w "%{http_code}" "$GW/api/v1/sandboxes/$ID/hosts/8765" | grep -q 200
 curl -sS -m10 -o /dev/null -w "%{http_code}" "$GW/api/v1/sandboxes/$ID/hosts/12345" | grep -q 404
 
 echo "==> reinstall (preserveData) must re-inject"
-docker exec "sbx-$ID" bash -c 'touch /root/.cursor/MARKER'
+docker exec "$CONTAINER" bash -c 'touch /root/.cursor/MARKER'
 curl -sS -m30 -X POST "$GW/api/v1/sandboxes/$ID/reinstall" \
   -H 'Content-Type: application/json' -d '{"preserveData":true}' | grep -q reinstall
 for i in $(seq 1 30); do
@@ -136,9 +138,9 @@ for i in $(seq 1 30); do
   [ "$ST" = error ] && exit 1
   sleep 2
 done
-docker exec "sbx-$ID" bash -c '! test -f /root/.cursor/MARKER'
+docker exec "$CONTAINER" bash -c '! test -f /root/.cursor/MARKER'
 # CAPA A8: re-inject restores mcpServers content (not file-existence alone).
-docker exec "sbx-$ID" bash -c 'test -f /root/.cursor/mcp.json && grep -q mcpServers /root/.cursor/mcp.json && grep -q e2e /root/.cursor/mcp.json'
+docker exec "$CONTAINER" bash -c 'test -f /root/.cursor/mcp.json && grep -q mcpServers /root/.cursor/mcp.json && grep -q e2e /root/.cursor/mcp.json'
 
 echo "==> stop/start/delete"
 curl -sS -m20 -X POST "$GW/api/v1/sandboxes/$ID/stop" | grep -q stopped

@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	managedByLabel   = "sandbox-gateway"
+	managedByLabel   = "grasp-gateway"
 	sandboxContainer = "sandbox"
 	defaultLogsTail  = 5000
 )
@@ -40,6 +40,7 @@ type Options struct {
 	Kubeconfig         string
 	Namespace          string
 	NamePrefix         string
+	InstallationID     string
 	StorageClass       string
 	DataDiskGi         int64 // default PVC size fallback
 	PVCAnnotations     map[string]string
@@ -164,9 +165,16 @@ func (d *Driver) pvcName(id string) string      { return d.opts.NamePrefix + id 
 
 func (d *Driver) selector(id string) map[string]string {
 	return map[string]string{
-		"app.kubernetes.io/managed-by": managedByLabel,
+		"app.kubernetes.io/managed-by": d.managedBy(),
 		"sandbox-gateway.io/id":        id,
 	}
+}
+
+func (d *Driver) managedBy() string {
+	if d.opts.InstallationID == "" {
+		return managedByLabel
+	}
+	return managedByLabel + "-" + d.opts.InstallationID
 }
 
 func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, error) {
@@ -832,7 +840,7 @@ func (d *Driver) Get(ctx context.Context, id string) (*driver.Handle, error) {
 }
 
 func (d *Driver) List(ctx context.Context) ([]*driver.Handle, error) {
-	sel := fmt.Sprintf("app.kubernetes.io/managed-by=%s", managedByLabel)
+	sel := "app.kubernetes.io/managed-by=" + d.managedBy()
 	ns := d.opts.Namespace
 	opts := metav1.ListOptions{LabelSelector: sel}
 

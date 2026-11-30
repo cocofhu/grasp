@@ -36,7 +36,7 @@ func TestExplainLoss(t *testing.T) {
 	shrinkExitProbe(t)
 	ctx := context.Background()
 	gw, fg := newGatewayFake(t, "")
-	m := NewManager(gw, ManagerOptions{})
+	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID})
 	fg.recs["sb1"] = map[string]any{"id": "sb1"}
 	sb := &Sandbox{ID: "sb1", mgr: m}
 	lost := fmt.Errorf("agent chat: %w: not connected", ErrConnClosed)

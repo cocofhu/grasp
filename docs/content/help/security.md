@@ -4,7 +4,7 @@ navTitle: 账号与安全
 description: 配置登录账号与管理员、部署模式、浏览器与沙箱访问地址、页面嵌入和预览链接的安全边界。
 section: deploy
 order: 14
-keywords: [账号, 登录, auth.users, bcrypt, 管理员, is_admin, deployment_mode, production, local-demo, public_advertise, mcp_advertise, frame_ancestors, 嵌入, 安全]
+keywords: [账号, 登录, 安装码, setup-code, 管理员, trusted_proxies, 限流, deployment_mode, production, local-demo, public_advertise, mcp_advertise, frame_ancestors, 嵌入, 安全]
 ---
 
 ## 部署模式 {#deployment-mode}
@@ -13,34 +13,41 @@ keywords: [账号, 登录, auth.users, bcrypt, 管理员, is_admin, deployment_m
 
 | 值 | 用于 | 行为 |
 | --- | --- | --- |
-| `development`，默认 | 源码开发 | 未配置账号且对外地址不是本机时，启动日志会警告 |
-| `local-demo` | `./start.sh` 发布栈 | 只用于本机试用，附带演示管理员账号 |
-| `production` | 共享或对外部署 | 必须显式配置凭据加密主密钥；未配置账号时启动日志警告；子域名预览要求 HTTPS 且与平台不同根域 |
+| `development`，默认 | 源码开发 | 默认值 |
+| `local-demo` | `./start.sh` 发布栈 | 只用于本机试用，仅限 loopback |
+| `production` | 共享或对外部署 | 必须显式配置凭据加密主密钥；子域名预览要求 HTTPS 且与平台不同根域 |
 
-任何共享、远程或生产部署都要设为 `production`，并替换演示账号。
+任何共享、远程或生产部署都要设为 `production`。
 
 ## 登录账号 {#accounts}
 
-Grasp 使用静态账号，配置在 `auth.users`，生产环境通过 `GRASP_AUTH_USERS` 注入 JSON 数组。密码只保存 bcrypt 哈希：
+账号保存在 Grasp 数据库里，网页登录、API 和 SSH 网关用同一套账号。
 
-```bash
-./server/scripts/gen-auth-hash.sh --username admin   # 提示输入密码，输出哈希和可粘贴的片段
-```
+1. 全新部署用空数据库启动，然后在部署终端签发一次性安装码：
 
-```json
-[
-  {"username": "admin", "password_hash": "$2a$10$…", "is_admin": true},
-  {"username": "alice", "password_hash": "$2a$10$…"}
-]
-```
+   | 部署方式 | 命令 |
+   | --- | --- |
+   | `./start.sh` 发布栈 | `./start.sh setup-code` |
+   | 源码栈 | `./start.sh dev setup-code` |
+   | [Docker](/help/deploy-docker/) | `docker compose … exec -T grasp /app/grasp-server setup-code` |
+   | [Kubernetes](/help/deploy-kubernetes/) | `kubectl -n grasp-system exec deployment/grasp -- /app/grasp-server setup-code` |
+   | [E2B](/help/deploy-e2b/) | `docker compose … exec -T server /app/grasp-server setup-code` |
 
-- 哈希属于密钥，放在 Secret 或环境变量里，不要提交到仓库。
-- 修改账号后重启服务。配置热加载不会刷新内存里的账号表。
+2. 在登录页填入安装码、用户名和密码，创建首位管理员。安装码 30 分钟内有效，创建后立即失效。
+3. 登录后在「账号」修改密码。管理员在「管理账号」里创建账号、设为管理员或成员、停用和重置密码，至少要保留一名启用的管理员。
+
+- 用户名为 3–32 位英文字母、数字、点、下划线或连字符；密码至少 12 个字符，最多 72 字节。
 - `auth.session_ttl` / `GRASP_AUTH_SESSION_TTL` 控制登录有效期，默认 `168h`，也接受 `7d` 这类写法。
+
+### 登录限流 {#rate-limit}
+
+限流窗口为 1 分钟：首次设置、登录和修改密码共用每个来源 IP 的 10 次额度，同一来源对同一账号最多 5 次。
+
+通过反向代理部署时，在 `server.trusted_proxies` / `GRASP_TRUSTED_PROXIES` 填写 Grasp 实际看到的代理 IP 或专用网段，并让代理设置可信的客户端 IP 头；否则代理后的所有用户共用一份额度，多人同时登录会收到 429。Kubernetes 的 Ingress Pod IP 会变，填网段而不是单个 `/32`。直连部署设为 `[]`。修改后重启 Grasp。
 
 ### 管理员能做什么 {#admins}
 
-`is_admin: true` 的账号额外可以：
+管理员账号额外可以：
 
 - 保存「设置 → 常规」，见[常规设置](/help/settings/)；
 - 修改用量统计里的模型单价；
@@ -69,7 +76,7 @@ Grasp 使用静态账号，配置在 `auth.users`，生产环境通过 `GRASP_AU
 
 ## 上线前检查 {#checklist}
 
-1. `GRASP_DEPLOYMENT_MODE=production`，演示账号已替换。
+1. `GRASP_DEPLOYMENT_MODE=production`，首位管理员已用安装码创建，`trusted_proxies` 与实际代理一致。
 2. 已配置并备份 `GRASP_SECRETS_KEY`，见[存储与备份](/help/storage/#secrets-key)。
 3. Grasp 和网关之间的 API Key 相同且足够随机，网关不对公网开放。
 4. `public_advertise` 是 HTTPS 地址，`mcp_advertise` 从沙箱内可达。

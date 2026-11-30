@@ -21,7 +21,7 @@ func TestManagerNetworkHelpers(t *testing.T) {
 		rec["endpoints"] = eps
 	}
 	fg.mu.Unlock()
-	m := NewManager(gw, ManagerOptions{WorkspaceDir: "/root/workspace"})
+	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
 	ctx := context.Background()
 
 	if m.Gateway() == nil {
@@ -61,7 +61,7 @@ func TestManagerNetworkHelpers(t *testing.T) {
 		t.Fatalf("Logs content: %q %v", logs, err)
 	}
 
-	m2 := NewManager(nil, ManagerOptions{})
+	m2 := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
 	if _, err := m2.HostForPort(ctx, "x", 1); err == nil {
 		t.Fatal("nil gw HostForPort")
 	}
@@ -75,7 +75,7 @@ func TestManagerNetworkHelpers(t *testing.T) {
 	// HostForPort falls back to /hosts/:port when numeric endpoint is absent.
 	gw3, fg3 := newInlineGW(t)
 	fg3.seed("net-2", "running")
-	m3 := NewManager(gw3, ManagerOptions{WorkspaceDir: "/root/workspace"})
+	m3 := NewManager(gw3, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
 	addr2, err := m3.HostForPort(ctx, "net-2", 5173)
 	if err != nil || addr2 != "127.0.0.1:5173" {
 		t.Fatalf("hosts fallback: %q %v", addr2, err)

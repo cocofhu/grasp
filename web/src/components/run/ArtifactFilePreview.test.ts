@@ -14,9 +14,22 @@ function preview(over: Partial<ArtifactAttachment> = {}) {
     stubs: { HtmlPreview: { props: ['html'], template: '<div data-testid="html">{{ html }}</div>' } },
   } })
 }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 describe('versioned file previews', () => {
-  it.each([['image', 'img'], ['video', 'video'], ['audio', 'audio'], ['pdf', 'iframe']] as const)('uses the authorized raw URL for %s without reading a body', async (kind, tag) => {
+  it('frames PDFs from a same-origin blob so embedded previews are not blocked', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:pdf-1')
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const fetcher = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(['%PDF'], { type: 'application/pdf' }) })
+    vi.stubGlobal('fetch', fetcher)
+    const wrapper = preview()
+    await flushPromises()
+    expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('/file-id/raw?revision=2'), expect.objectContaining({ method: 'GET', credentials: 'include' }))
+    expect(wrapper.get('iframe').attributes('src')).toBe('blob:pdf-1')
+    expect(wrapper.get('[data-testid="artifact-file-download"]').attributes('href')).toContain('/file-id/download?revision=2')
+    wrapper.unmount()
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:pdf-1')
+  })
+  it.each([['image', 'img'], ['video', 'video'], ['audio', 'audio']] as const)('uses the authorized raw URL for %s without reading a body', async (kind, tag) => {
     const fetcher = vi.fn().mockResolvedValue({ ok: true })
     vi.stubGlobal('fetch', fetcher)
     const wrapper = preview({ kind })

@@ -3,27 +3,16 @@ package handlers_test
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"gorm.io/gorm"
 )
 
-func enableAdmin(t *testing.T) {
+func enableAdmin(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	cfg := config.GetConfig()
-	if cfg == nil {
-		t.Fatal("no config")
+	if err := db.Model(&models.Account{}).Where("username = ?", "admin").Update("is_admin", true).Error; err != nil {
+		t.Fatal(err)
 	}
-	users := make([]config.AuthUser, len(cfg.Auth.Users))
-	copy(users, cfg.Auth.Users)
-	for i := range users {
-		if users[i].Username == "admin" {
-			users[i].IsAdmin = true
-		}
-	}
-	cfg.Auth.Users = users
-	config.StoreConfig(cfg)
 }
 
 func seedAgent(t *testing.T, hn *harness, name string) {

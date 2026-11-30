@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/auth"
+	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -39,12 +40,12 @@ func setupSSHKeyHandlers(t *testing.T, gateway *SSHGatewayInfo) (*gin.Engine, *H
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.UserSSHKey{}, &models.Session{}); err != nil {
+	if err := db.AutoMigrate(&models.UserSSHKey{}, &models.Account{}, &models.Session{}); err != nil {
 		t.Fatal(err)
 	}
-	cfg := &config.Config{Auth: config.AuthConfig{Users: []config.AuthUser{
-		{Username: "alice", PasswordHash: "h"}, {Username: "admin", PasswordHash: "h", IsAdmin: true},
-	}}}
+	cfg := &config.Config{}
+	authtest.SeedAccount(t, db, "alice", "fixture-password", false)
+	authtest.SeedAccount(t, db, "admin", "fixture-password", true)
 	getCfg := func() *config.Config { return cfg }
 	h := &Handlers{SSHKeys: services.NewSSHKeyService(db, getCfg), SSHGateway: gateway, Auth: auth.NewService(db, getCfg)}
 	r := gin.New()

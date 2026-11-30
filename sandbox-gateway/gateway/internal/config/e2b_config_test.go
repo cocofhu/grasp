@@ -11,7 +11,6 @@ e2b:
   apiURL: https://api.example.test
   sandboxURL: https://sandbox.example.test
   apiKey: test-key
-  ownerID: test-owner
   stateDir: /var/lib/gateway/e2b
   templates:
     standard: {templateID: template-one, cpuCores: 2, memoryMB: 3072, diskGi: 20}
@@ -63,7 +62,7 @@ func TestE2BSelectedTemplateResources(t *testing.T) {
 func TestE2BValidation(t *testing.T) {
 	for name, change := range map[string]func(*E2BConfig){
 		"api key": func(e *E2BConfig) { e.APIKey = "" }, "header": func(e *E2BConfig) { e.APIKey = "secret\nvalue" },
-		"owner": func(e *E2BConfig) { e.OwnerID = "" }, "state": func(e *E2BConfig) { e.StateDir = "relative" }, "root": func(e *E2BConfig) { e.StateDir = "/" },
+		"state": func(e *E2BConfig) { e.StateDir = "relative" }, "root": func(e *E2BConfig) { e.StateDir = "/" },
 		"API": func(e *E2BConfig) { e.APIURL = "" }, "origin": func(e *E2BConfig) { e.APIURL = "https://user:secret@api.example/path" }, "port": func(e *E2BConfig) { e.SandboxURL = "http://proxy:65536" },
 		"boot": func(e *E2BConfig) { e.BootTimeoutSeconds = 0 }, "overflow": func(e *E2BConfig) { e.LeaseSeconds = math.MaxInt }, "lease": func(e *E2BConfig) { e.LeaseSeconds = 29 }, "renewal": func(e *E2BConfig) { e.RenewIntervalSeconds = e.LeaseSeconds / 2 },
 		"missing": func(e *E2BConfig) { e.Templates = nil }, "default": func(e *E2BConfig) { e.DefaultTemplate = "missing" },
@@ -84,14 +83,14 @@ func TestE2BValidation(t *testing.T) {
 	}
 }
 func TestE2BEnvironmentAndCloudOrigins(t *testing.T) {
-	for k, v := range map[string]string{"SBGW_E2B_API_URL": "https://api.e2b.app", "SBGW_E2B_SANDBOX_URL": "https://proxy.example", "SBGW_E2B_API_KEY": "test-key", "SBGW_E2B_OWNER_ID": "new-owner", "SBGW_E2B_STATE_DIR": "/var/lib/e2b", "SBGW_E2B_BOOT_TIMEOUT_SEC": "120", "SBGW_E2B_LEASE_SEC": "1800", "SBGW_E2B_RENEW_INTERVAL_SEC": "60", "SBGW_E2B_AUTO_PAUSE": "false"} {
+	for k, v := range map[string]string{"SBGW_E2B_API_URL": "https://api.e2b.app", "SBGW_E2B_SANDBOX_URL": "https://proxy.example", "SBGW_E2B_API_KEY": "test-key", "SBGW_E2B_STATE_DIR": "/var/lib/e2b", "SBGW_E2B_BOOT_TIMEOUT_SEC": "120", "SBGW_E2B_LEASE_SEC": "1800", "SBGW_E2B_RENEW_INTERVAL_SEC": "60", "SBGW_E2B_AUTO_PAUSE": "false"} {
 		t.Setenv(k, v)
 	}
 	c, err := loadYAML(t, e2bYAML)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.E2B.APIURL != "https://api.e2b.app" || c.E2B.AutoPause || c.E2B.LeaseSeconds != 1800 || c.E2B.OwnerID != "new-owner" {
+	if c.E2B.APIURL != "https://api.e2b.app" || c.E2B.AutoPause || c.E2B.LeaseSeconds != 1800 || c.E2B.StateDir != "/var/lib/e2b" {
 		t.Fatal("overrides not applied")
 	}
 	c.E2B.SandboxURL = ""

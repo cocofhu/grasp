@@ -58,7 +58,6 @@ driver: e2b
 e2b:
   apiURL: https://api.e2b.example.com
   sandboxURL: https://sandbox.e2b.example.com
-  ownerID: my-grasp-deployment
   stateDir: /data/e2b
   templates:
     standard:
@@ -82,9 +81,7 @@ Keep a protected env file outside the repository, for example `/absolute/private
 GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.e2b.yaml
 E2B_API_KEY=replace-with-provider-key
-E2B_GATEWAY_OWNER_ID=my-grasp-deployment
 SANDBOX_GATEWAY_API_KEY=replace-with-shared-gateway-key
-GRASP_AUTH_USERS=admin:replace-with-password-hash
 GRASP_SECRETS_KEY=replace-with-stable-encryption-key
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp.example.com
@@ -97,7 +94,13 @@ docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml co
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml up -d --build
 ```
 
-The gateway listens on `127.0.0.1:8899` and Grasp on 8080 by default.
+Once Grasp is ready, issue an installation code with the same env file and use it on the web page to create the first admin:
+
+```bash
+docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
+```
+
+A fresh deployment uses empty volumes, and the gateway takes E2B resource ownership from its own database. The gateway listens on `127.0.0.1:8899` and Grasp on 8080 by default.
 
 ## 3. Internal network access {#internal-network}
 

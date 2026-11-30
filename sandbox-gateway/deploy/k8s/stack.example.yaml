@@ -20,7 +20,6 @@ data:
       image: ghcr.io/cocofhu/universal-sandbox:4.0.4
       inCluster: true
       namespace: grasp-sandboxes
-      namePrefix: sbx-
       storageClass: replace-with-your-storage-class
       imagePullSecret: ""  # optional Secret in grasp-sandboxes
       imagePullPolicy: IfNotPresent
@@ -129,6 +128,10 @@ data:
       deployment_mode: production
       public_advertise: https://grasp.example.com
       mcp_advertise: http://grasp.grasp-system.svc.cluster.local:8080
+      # For Ingress, replace this documentation range with the CIDR the
+      # controller pods connect from, such as their dedicated pod subnet.
+      # Pod IPs change on restart, so avoid single /32 addresses. Use [] for direct access.
+      trusted_proxies: ["192.0.2.0/24"]
     database:
       path: /data/grasp.db
     sandbox:
@@ -184,11 +187,6 @@ spec:
           env:
             - name: CONFIG_PATH
               value: /etc/grasp/config.yaml
-            - name: GRASP_AUTH_USERS
-              valueFrom:
-                secretKeyRef:
-                  name: grasp-secrets
-                  key: auth-users
             - name: GRASP_SECRETS_KEY
               valueFrom:
                 secretKeyRef:

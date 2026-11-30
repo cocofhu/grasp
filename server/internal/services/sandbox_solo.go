@@ -35,7 +35,6 @@ type SoloSandboxOpts struct {
 	OnReady                func(sandboxID uint)
 	OnFail                 func(sandboxID uint, err error)
 	// Restore replaces the repository clone with a stopped workspace archive.
-	Restore func(ctx context.Context, sb *sandbox.Sandbox) error
 }
 
 // SetSoloSandboxDestroyHook registers a callback for purpose=solo teardown,
@@ -132,7 +131,7 @@ func (s *SandboxService) OpenSoloSandbox(ctx context.Context, opts SoloSandboxOp
 	if s.host != nil {
 		s.host.SetActiveNode(runID, "solo", agent.Capabilities.Clone())
 	}
-	extra := agentContainerExtra{Repos: snapshots, Resident: true, LaunchKind: "solo", OnEnv: opts.OnEnv, InitialChatModel: strings.TrimSpace(opts.InitialModelID), InitialChatReasoningEffort: &opts.ReasoningEffort, InitialChatServiceTier: &opts.ServiceTier, Restore: opts.Restore}
+	extra := agentContainerExtra{Repos: snapshots, Resident: true, LaunchKind: "solo", OnEnv: opts.OnEnv, InitialChatModel: strings.TrimSpace(opts.InitialModelID), InitialChatReasoningEffort: &opts.ReasoningEffort, InitialChatServiceTier: &opts.ServiceTier}
 	id := row.ID
 	if opts.OnReady != nil {
 		extra.OnReady = func() { opts.OnReady(id) }

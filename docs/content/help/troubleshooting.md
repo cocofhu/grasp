@@ -19,7 +19,7 @@ keywords: [401, 403, 404, clone failed, timeout, capacity, OOM, failed, 找不�
 | 容量不足或排队 | 当前占用与上限、是否有待释放的环境 | 停止不用的会话或调大容量。Docker/Kubernetes 会持续占用直到显式释放。[常规设置](/help/settings/#sandbox-capacity) |
 | 预览入口不可用 | 应用是否监听、是否已登记预览、后端传输策略 | 用终端验证服务，再查预览暴露规则。[预览配置](/help/gateway/#preview) |
 | 设置保存后结果不符 | 来源、锁定状态、修改的是运行时还是启动配置 | 对照覆盖规则和生效时机，必要时用新环境验证。[覆盖顺序](/help/configuration/#precedence) |
-| 迁移后附件无法显示 | 数据库与附件目录的备份版本 | 从同一恢复集恢复并核对自定义附件存储。[备份](/guide/quick-start/#backup) |
+| 恢复备份后附件无法显示 | 数据库与附件目录的备份版本 | 从同一恢复集恢复并核对自定义附件存储。[备份](/guide/quick-start/#backup) |
 
 ## Agent 回合卡住或结束 {#timeouts}
 

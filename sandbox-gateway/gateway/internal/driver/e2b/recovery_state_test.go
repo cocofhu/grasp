@@ -18,41 +18,31 @@ func checkpointStateRecord() record {
 	return r
 }
 
-func TestRecoveryStateReadsLegacyV1AndPersistsV2(t *testing.T) {
+func TestRecoveryStateRejectsPreviousJournal(t *testing.T) {
 	d := privateStateDriver(t)
 	r := privateStateRecord()
-	r.Phase = "paused"
+	r.Version = 1
+	data, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(d.statePath(r.ID), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.load(); err == nil {
+		t.Fatal("opened a journal from a previous release")
+	}
+}
+
+func TestRecoveryStateRejectsJournalFromAnotherGateway(t *testing.T) {
+	d := privateStateDriver(t)
+	r := privateStateRecord()
 	if err := d.save(&r); err != nil {
 		t.Fatal(err)
 	}
-	r.Version = 1
-	legacy, err := json.Marshal(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(d.statePath(r.ID), legacy, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.load(); err != nil {
-		t.Fatalf("existing native-pause journal no longer loads: %v", err)
-	}
-	loaded := &d.entries[r.ID].record
-	if loaded.Version != 1 || loaded.Phase != "paused" || loaded.Provider.ID != r.Provider.ID || loaded.Provider.EnvdAccessToken != r.Provider.EnvdAccessToken || loaded.Provider.TrafficAccessToken != r.Provider.TrafficAccessToken || !reflect.DeepEqual(loaded.Ports, r.Ports) || len(loaded.RecoveryPoints) != 0 {
-		t.Fatal("legacy load changed the existing sandbox or its credentials/endpoints")
-	}
-	if err := d.save(loaded); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(d.statePath(r.ID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var persisted record
-	if err := json.Unmarshal(data, &persisted); err != nil {
-		t.Fatal(err)
-	}
-	if persisted.Version != 2 || persisted.ID != r.ID || persisted.Provider.ID != r.Provider.ID || persisted.EnvdToken != r.EnvdToken || persisted.TrafficToken != r.TrafficToken {
-		t.Fatal("next journal update did not preserve identity while writing v2")
+	d.opts.OwnerID = "another-gateway"
+	if err := d.load(); err == nil || len(d.entries) != 0 {
+		t.Fatal("another Gateway's recovery journal was accepted")
 	}
 }
 

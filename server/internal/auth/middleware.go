@@ -15,6 +15,7 @@ import (
 var apiWhitelist = map[string]struct{}{
 	"/api/auth/login":  {},
 	"/api/auth/logout": {},
+	"/api/auth/setup":  {},
 }
 
 // APIMiddleware validates cf_session for /api/* except whitelisted paths.
@@ -38,8 +39,7 @@ func (s *Service) APIMiddleware() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		c.Set("auth_session", sess)
-		c.Set("auth_username", sess.Username)
+		s.bindSession(c, sess)
 		c.Next()
 	}
 }
@@ -51,12 +51,14 @@ func (s *Service) SandboxRedirectMiddleware() gin.HandlerFunc {
 		if !topLevelNavigation && rejectCrossOrigin(c) {
 			return
 		}
-		if _, err := s.SessionFromRequest(c); err != nil {
+		sess, err := s.SessionFromRequest(c)
+		if err != nil {
 			redirect := ValidateRedirect(c.Request.URL.RequestURI())
 			c.Redirect(http.StatusFound, "/login?redirect="+url.QueryEscape(redirect))
 			c.Abort()
 			return
 		}
+		s.bindSession(c, sess)
 		c.Next()
 	}
 }
@@ -72,7 +74,7 @@ func (s *Service) RequireSession(c *gin.Context) (*models.Session, bool) {
 		c.Abort()
 		return nil, false
 	}
-	c.Set("auth_session", sess)
+	s.bindSession(c, sess)
 	return sess, true
 }
 

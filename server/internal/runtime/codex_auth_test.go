@@ -181,8 +181,9 @@ func TestCodexSpecInstallsLoginFile(t *testing.T) {
 	}
 	host := mcp.NewHost(newMemStore())
 	p := newBaseACPProvider(host, Options{
-		ProfilesRoot: root,
-		ModelBinding: testModelBinding,
+		InstallationID: testInstallationID,
+		ProfilesRoot:   root,
+		ModelBinding:   testModelBinding,
 	}, BackendCodex).(*acpProvider)
 	req := NodeReq{
 		RunID: "run-codex-spec", NodeID: "n", WorkflowID: "wf", Token: "tkn",
@@ -221,7 +222,8 @@ func TestCodexSpecInstallsLoginFile(t *testing.T) {
 	}
 
 	missing := newBaseACPProvider(host, Options{
-		ProfilesRoot: root,
+		InstallationID: testInstallationID,
+		ProfilesRoot:   root,
 		ModelBinding: func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
 			return modelrouting.Resolved{}, errors.New("selected model credential is unavailable")
 		},

@@ -75,7 +75,7 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(GWSandbox{ID: "retained", Status: "running", WorkspaceDir: "/original/workspace", EnvKeys: []string{"OLD_CUSTOM_KEY", "CURSOR_API_KEY", "SANDBOX_INJECT", "SSH_KEY", "WORKSPACE_DIR"}, Endpoints: map[string]string{"session": "127.0.0.1:8765"}})
 	}))
 	defer server.Close()
-	mgr := NewManager(NewGatewayClient(server.URL, ""), ManagerOptions{WorkspaceDir: "/different/default", InjectStore: store, InjectAdvertise: "http://control", Runtime: NewRuntimeBundle(runtimePath), CreateTimeout: time.Second})
+	mgr := NewManager(NewGatewayClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/different/default", InjectStore: store, InjectAdvertise: "http://control", Runtime: NewRuntimeBundle(runtimePath), CreateTimeout: time.Second})
 	sb, err := mgr.ResumePrepared(context.Background(), "retained", Spec{ConfigHome: home, ConfigRoot: "/root/.codex", WorkspaceDir: "/new/profile/workspace", Env: map[string]string{"AGENT_PROVIDER": "codex", "CONFIG_ROOT": "/root/.codex", "WORKSPACE_DIR": "/new/profile/workspace"}, GitCredentials: []GitCredential{{ID: "selected", Kind: RepoCredentialGitHubHTTPS, Secret: "fresh-private-token"}}})
 	if err != nil || started != 1 || sb.WorkspaceDir != "/original/workspace" || sb.ConfigRoot != "/root/.codex" {
 		t.Fatalf("restored=%+v starts=%d err=%v", sb, started, err)
@@ -99,7 +99,7 @@ func TestColdResumeMissingInputsNeverStartsOrDiscardsSavedGuest(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(GWSandbox{ID: "saved"})
 	}))
 	defer server.Close()
-	mgr := NewManager(NewGatewayClient(server.URL, ""), ManagerOptions{InjectStore: NewBundleStore(), InjectAdvertise: "http://control"})
+	mgr := NewManager(NewGatewayClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: NewBundleStore(), InjectAdvertise: "http://control"})
 	for _, home := range []string{"", filepath.Join(t.TempDir(), "missing")} {
 		if _, err := mgr.ResumePrepared(context.Background(), "saved", Spec{ConfigHome: home}); err == nil {
 			t.Fatal("missing configuration was accepted")

@@ -1,12 +1,18 @@
 package database
 
 import (
+	"crypto/rand"
+	"database/sql"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"sandbox-gateway/internal/config"
+	"sandbox-gateway/internal/models"
+
+	"github.com/go-sql-driver/mysql"
 )
 
 func TestOpenSQLite(t *testing.T) {
@@ -131,10 +137,59 @@ func TestDialectorForSQLiteEmptyPath(t *testing.T) {
 	}
 }
 
-func TestOpenMySQLSkipped(t *testing.T) {
-	t.Skip("mysql Open requires a live server; dialector/DSN paths are covered separately")
-	_, _ = Open(config.DBConfig{
-		Driver: "mysql",
-		DSN:    "user:pass@tcp(127.0.0.1:1)/db?parseTime=true",
-	})
+func TestMySQLBaselineResumesAndReopens(t *testing.T) {
+	dsn := os.Getenv("TEST_MYSQL_DSN")
+	if dsn == "" {
+		t.Skip("set TEST_MYSQL_DSN to a MySQL test server with CREATE DATABASE privileges")
+	}
+	options, err := mysql.ParseDSN(dsn)
+	if err != nil {
+		t.Fatal("invalid TEST_MYSQL_DSN")
+	}
+	options.DBName = ""
+	admin, err := sql.Open("mysql", options.FormatDSN())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = admin.Close() }()
+	name := "gateway_test_" + strings.ToLower(rand.Text())
+	if _, err := admin.Exec("CREATE DATABASE " + name); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, err := admin.Exec("DROP DATABASE " + name); err != nil {
+			t.Error(err)
+		}
+	}()
+	options.DBName, options.ParseTime = name, true
+	cfg := config.DBConfig{Driver: "mysql", DSN: options.FormatDSN()}
+	if _, err := admin.Exec("CREATE TABLE " + name + ".gateway_schema_v1 (id BIGINT UNSIGNED PRIMARY KEY, installation_id VARCHAR(24) NOT NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&models.Sandbox{ID: "fixture", Name: "fixture", Status: models.StatusRunning}).Error; err != nil {
+		closeDB(db)
+		t.Fatal(err)
+	}
+	identity, err := InstallationID(db)
+	if err != nil {
+		closeDB(db)
+		t.Fatal(err)
+	}
+	closeDB(db)
+	db, err = Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB(db)
+	var row models.Sandbox
+	if err := db.Take(&row, "id = ?", "fixture").Error; err != nil || row.Status != models.StatusRunning {
+		t.Fatalf("sandbox state unavailable after restart: %v", err)
+	}
+	if got, err := InstallationID(db); err != nil || got != identity {
+		t.Fatalf("Gateway identity changed after restart: %q, %v", got, err)
+	}
 }

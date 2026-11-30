@@ -128,7 +128,7 @@ func referenceFixture(t *testing.T) (*SoloService, *gorm.DB, *fakeGitHub, string
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", ProjectID: p.ID})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", Repos: []SoloRepoChoice{{ProjectID: p.ID}}})
 	if err != nil {
 		t.Fatal(err)
 	}

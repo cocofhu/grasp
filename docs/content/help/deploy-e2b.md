@@ -58,7 +58,6 @@ driver: e2b
 e2b:
   apiURL: https://api.e2b.example.com
   sandboxURL: https://sandbox.e2b.example.com
-  ownerID: my-grasp-deployment
   stateDir: /data/e2b
   templates:
     standard:
@@ -82,9 +81,7 @@ e2b:
 GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.e2b.yaml
 E2B_API_KEY=replace-with-provider-key
-E2B_GATEWAY_OWNER_ID=my-grasp-deployment
 SANDBOX_GATEWAY_API_KEY=replace-with-shared-gateway-key
-GRASP_AUTH_USERS=admin:replace-with-password-hash
 GRASP_SECRETS_KEY=replace-with-stable-encryption-key
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp.example.com
@@ -97,7 +94,13 @@ docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml co
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml up -d --build
 ```
 
-网关监听 `127.0.0.1:8899`，Grasp 默认 8080。
+Grasp 就绪后，用同一份环境文件签发安装码，在网页用它创建首位管理员：
+
+```bash
+docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
+```
+
+全新部署使用空卷，网关从自己的数据库获取 E2B 资源归属。网关监听 `127.0.0.1:8899`，Grasp 默认 8080。
 
 ## 3. 内网访问 {#internal-network}
 

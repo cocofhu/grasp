@@ -10,32 +10,24 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/auth"
+	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/bcrypt"
 )
 
-func setupAuthHTTP(t *testing.T) (*auth.Service, *gin.Engine) {
+func setupAuthHTTP(t *testing.T, admins ...bool) (*auth.Service, *gin.Engine) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	hash, err := bcrypt.GenerateFromPassword([]byte("secret"), bcrypt.DefaultCost)
-	if err != nil {
-		t.Fatal(err)
-	}
 	db, err := database.OpenSQLiteTest(t.TempDir() + "/auth.db")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := &config.Config{
-		Auth: config.AuthConfig{
-			Users:      []config.AuthUser{{Username: "admin", PasswordHash: string(hash)}},
-			SessionTTL: "168h",
-		},
-	}
-	config.StoreConfig(cfg)
+
+	authtest.SeedAccount(t, db, "admin", "secret", len(admins) > 0 && admins[0])
+	config.StoreConfig(&config.Config{})
 	svc := auth.NewService(db, config.GetConfig)
 
 	r := gin.New()
@@ -91,10 +83,7 @@ func TestLoginHandlerSuccess(t *testing.T) {
 
 func TestLoginHandlerReportsAdminRole(t *testing.T) {
 	for _, admin := range []bool{true, false} {
-		svc, r := setupAuthHTTP(t)
-		cfg := *config.GetConfig()
-		cfg.Auth.Users = []config.AuthUser{{Username: "admin", PasswordHash: cfg.Auth.Users[0].PasswordHash, IsAdmin: admin}}
-		config.StoreConfig(&cfg)
+		svc, r := setupAuthHTTP(t, admin)
 
 		body, _ := json.Marshal(map[string]string{"username": "admin", "password": "secret"})
 		w := httptest.NewRecorder()
@@ -225,7 +214,7 @@ func TestSessionBrowserOriginCompatibility(t *testing.T) {
 				target = "http://grasp.test:8080/api/protected"
 			}
 			req := httptest.NewRequest(http.MethodGet, target, nil)
-			req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: session.ID})
+			req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: session.Token})
 			req.Header.Set("Origin", tc.origin)
 			req.Header.Set("Sec-Fetch-Site", tc.site)
 			w := httptest.NewRecorder()
@@ -257,14 +246,14 @@ func TestSessionIgnoresPlantedCookies(t *testing.T) {
 		return w
 	}
 
-	if w := request("/api/protected", "planted-invalid", victim.ID); w.Code != http.StatusOK {
+	if w := request("/api/protected", "planted-invalid", victim.Token); w.Code != http.StatusOK {
 		t.Fatalf("an invalid planted cookie hid the real session: %d", w.Code)
 	}
-	if w := request("/api/protected", victim.ID, victim.ID); w.Code != http.StatusOK {
+	if w := request("/api/protected", victim.Token, victim.Token); w.Code != http.StatusOK {
 		t.Fatalf("a repeated cookie value was treated as two sessions: %d", w.Code)
 	}
 
-	w := request("/api/protected", other.ID, victim.ID)
+	w := request("/api/protected", other.Token, victim.Token)
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("two valid sessions must not authenticate: %d", w.Code)
 	}
@@ -280,10 +269,10 @@ func TestSessionIgnoresPlantedCookies(t *testing.T) {
 		}
 	}
 
-	if w := request("/sandbox/1/", other.ID, victim.ID); w.Code != http.StatusFound {
+	if w := request("/sandbox/1/", other.Token, victim.Token); w.Code != http.StatusFound {
 		t.Fatalf("sandbox proxy accepted two sessions: %d", w.Code)
 	}
-	if w := request("/ws", other.ID, victim.ID); w.Code != http.StatusUnauthorized {
+	if w := request("/ws", other.Token, victim.Token); w.Code != http.StatusUnauthorized {
 		t.Fatalf("websocket accepted two sessions: %d", w.Code)
 	}
 }
@@ -299,10 +288,10 @@ func TestLogoutDeletesEverySessionCookie(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/logout", nil)
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: first.ID})
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: second.ID})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: first.Token})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: second.Token})
 	r.ServeHTTP(httptest.NewRecorder(), req)
-	for _, id := range []string{first.ID, second.ID} {
+	for _, id := range []string{first.Token, second.Token} {
 		if _, err := svc.ValidateSession(id); err == nil {
 			t.Fatal("logout left a session alive")
 		}
@@ -332,18 +321,42 @@ func TestLoginHandlerWrongPassword(t *testing.T) {
 	}
 }
 
-func TestLoginHandlerRepeatedFailuresStayUnauthorized(t *testing.T) {
-	_, r := setupAuthHTTP(t)
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "wrong"})
-	for i := 0; i < 10; i++ {
-		w := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/login", bytes.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Forwarded-For", "10.0.0.99")
-		r.ServeHTTP(w, req)
-		if w.Code != http.StatusUnauthorized {
-			t.Fatalf("attempt %d: %d", i+1, w.Code)
-		}
+func TestLoginHandlerSeparatesClientsOfTrustedProxy(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		proxies []string
+		want    int
+	}{
+		{name: "trusted proxy", proxies: []string{"192.0.2.10/32"}, want: http.StatusOK},
+		{name: "untrusted proxy", want: http.StatusTooManyRequests},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, r := setupAuthHTTP(t)
+			if err := r.SetTrustedProxies(tt.proxies); err != nil {
+				t.Fatal(err)
+			}
+			login := func(username, password, forwardedIP string) int {
+				body, _ := json.Marshal(map[string]string{"username": username, "password": password})
+				req := httptest.NewRequest(http.MethodPost, "/login", bytes.NewReader(body))
+				req.RemoteAddr = "192.0.2.10:1234"
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("X-Forwarded-For", forwardedIP)
+				w := httptest.NewRecorder()
+				r.ServeHTTP(w, req)
+				return w.Code
+			}
+			for attempt := range 5 {
+				if got := login(" ADMIN ", "wrong", "198.51.100.20"); got != http.StatusUnauthorized {
+					t.Fatalf("attempt %d: got status %d", attempt+1, got)
+				}
+			}
+			if got := login("admin", "wrong", "198.51.100.20"); got != http.StatusTooManyRequests {
+				t.Fatalf("same client after reaching the quota: got status %d", got)
+			}
+			if got := login("admin", "secret", "198.51.100.21"); got != tt.want {
+				t.Fatalf("same account with a different forwarded IP: got status %d, want %d", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -356,7 +369,7 @@ func TestLogoutAndMeHandler(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/me", nil)
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.Token})
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("me without middleware: %d", w.Code)
@@ -365,7 +378,7 @@ func TestLogoutAndMeHandler(t *testing.T) {
 	// MeHandler with session in context (simulating middleware).
 	gin.SetMode(gin.TestMode)
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	c.Set("auth_session", sess)
+	c.Set("auth_session", sess.Session)
 	svc.MeHandler(c)
 	if c.Writer.Status() != http.StatusOK {
 		t.Fatalf("me with session: %d", c.Writer.Status())
@@ -373,7 +386,7 @@ func TestLogoutAndMeHandler(t *testing.T) {
 
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/logout", nil)
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.Token})
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("logout: %d", w.Code)
@@ -396,7 +409,7 @@ func TestAPIMiddleware(t *testing.T) {
 
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/protected", nil)
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.Token})
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("auth: %d %s", w.Code, w.Body.String())
@@ -418,7 +431,7 @@ func TestSandboxRedirectMiddleware(t *testing.T) {
 	sess, _ := svc.CreateSession("admin")
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/sandbox/1/", nil)
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.Token})
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("authed sandbox: %d", w.Code)
@@ -437,7 +450,7 @@ func TestRequireSession(t *testing.T) {
 	sess, _ := svc.CreateSession("admin")
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/ws", nil)
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.Token})
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("ws authed: %d", w.Code)
@@ -496,50 +509,33 @@ func TestGetSession(t *testing.T) {
 }
 
 func TestValidateSessionExpired(t *testing.T) {
-	hash, _ := bcrypt.GenerateFromPassword([]byte("secret"), bcrypt.DefaultCost)
 	db, err := database.OpenSQLiteTest(t.TempDir() + "/exp.db")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := &config.Config{
-		Auth: config.AuthConfig{
-			Users:      []config.AuthUser{{Username: "admin", PasswordHash: string(hash)}},
-			SessionTTL: "168h",
-		},
-	}
-	config.StoreConfig(cfg)
-	svc := auth.NewService(db, config.GetConfig)
-	if err := db.Create(&models.Session{
-		ID: "expired", Username: "admin", ExpiresAt: time.Now().Add(-time.Hour),
-	}).Error; err != nil {
+	authtest.SeedAccount(t, db, "admin", "secret", false)
+	svc := auth.NewService(db, nil)
+	session, err := svc.CreateSession("admin")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ValidateSession("expired"); err == nil {
+	if err := db.Model(session.Session).UpdateColumn("expires_at", time.Now().Add(-time.Hour)).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ValidateSession(session.Token); err == nil {
 		t.Fatal("expected expired session error")
 	}
 }
 
-func TestRemovedUserSessionRejected(t *testing.T) {
+func TestDisabledUserSessionRejected(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	hash, _ := bcrypt.GenerateFromPassword([]byte("secret"), bcrypt.MinCost)
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/removed.db")
+	db, err := database.OpenSQLiteTest(t.TempDir() + "/disabled.db")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.Session{}); err != nil {
-		t.Fatal(err)
-	}
-	cfg := &config.Config{
-		Auth: config.AuthConfig{
-			Users: []config.AuthUser{
-				{Username: "removed", PasswordHash: string(hash)},
-				{Username: "kept", PasswordHash: string(hash), IsAdmin: true},
-			},
-			SessionTTL: "168h",
-		},
-	}
-	live := func() *config.Config { return cfg }
-	svc := auth.NewService(db, live)
+	authtest.SeedAccount(t, db, "removed", "secret", false)
+	authtest.SeedAccount(t, db, "kept", "secret", true)
+	svc := auth.NewService(db, nil)
 	removedSess, err := svc.Login("removed", "secret")
 	if err != nil {
 		t.Fatal(err)
@@ -548,7 +544,9 @@ func TestRemovedUserSessionRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Auth.Users = cfg.Auth.Users[1:]
+	if err := db.Model(&models.Account{}).Where("username = ?", "removed").Update("disabled", true).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	r := gin.New()
 	r.GET("/api/protected", svc.APIMiddleware(), func(c *gin.Context) {
@@ -570,89 +568,24 @@ func TestRemovedUserSessionRejected(t *testing.T) {
 		return w.Code
 	}
 
-	if code := do("/api/protected", keptSess.ID); code != http.StatusOK {
+	if code := do("/api/protected", keptSess.Token); code != http.StatusOK {
 		t.Fatalf("kept user api: %d", code)
 	}
-	if code := do("/api/protected", removedSess.ID); code != http.StatusUnauthorized {
+	if code := do("/api/protected", removedSess.Token); code != http.StatusUnauthorized {
 		t.Fatalf("removed user api: %d", code)
 	}
-	if code := do("/sandbox/x", removedSess.ID); code != http.StatusFound {
+	if code := do("/sandbox/x", removedSess.Token); code != http.StatusFound {
 		t.Fatalf("removed user sandbox: %d", code)
 	}
-	if code := do("/ws", removedSess.ID); code != http.StatusUnauthorized {
+	if code := do("/ws", removedSess.Token); code != http.StatusUnauthorized {
 		t.Fatalf("removed user ws: %d", code)
 	}
 
-	restarted := auth.NewService(db, live)
-	if _, err := restarted.ValidateSession(removedSess.ID); err == nil {
+	restarted := auth.NewService(db, nil)
+	if _, err := restarted.ValidateSession(removedSess.Token); err == nil {
 		t.Fatal("removed user session valid after restart")
 	}
-	if _, err := restarted.ValidateSession(keptSess.ID); err != nil {
+	if _, err := restarted.ValidateSession(keptSess.Token); err != nil {
 		t.Fatalf("kept user session after restart: %v", err)
-	}
-}
-
-func TestPasswordChangeEndsSessions(t *testing.T) {
-	oldHash, _ := bcrypt.GenerateFromPassword([]byte("old"), bcrypt.MinCost)
-	newHash, _ := bcrypt.GenerateFromPassword([]byte("new"), bcrypt.MinCost)
-	otherHash, _ := bcrypt.GenerateFromPassword([]byte("other"), bcrypt.MinCost)
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/password.db")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AutoMigrate(&models.Session{}); err != nil {
-		t.Fatal(err)
-	}
-	cfg := &config.Config{
-		Auth: config.AuthConfig{
-			Users: []config.AuthUser{
-				{Username: "changed", PasswordHash: string(oldHash)},
-				{Username: "other", PasswordHash: string(otherHash)},
-			},
-			SessionTTL: "168h",
-		},
-	}
-	live := func() *config.Config { return cfg }
-	svc := auth.NewService(db, live)
-	oldSess, err := svc.Login("changed", "old")
-	if err != nil {
-		t.Fatal(err)
-	}
-	otherSess, err := svc.Login("other", "other")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.ValidateSession(oldSess.ID); err != nil {
-		t.Fatalf("session before password change: %v", err)
-	}
-
-	cfg.Auth.Users[0].PasswordHash = string(newHash)
-	if _, err := svc.ValidateSession(oldSess.ID); err == nil {
-		t.Fatal("session survived password change")
-	}
-	cfg.Auth.Users[0].PasswordHash = string(oldHash)
-	if _, err := svc.ValidateSession(oldSess.ID); err == nil {
-		t.Fatal("rejected session came back after restoring the password")
-	}
-	cfg.Auth.Users[0].PasswordHash = string(newHash)
-
-	newSess, err := svc.Login("changed", "new")
-	if err != nil {
-		t.Fatal(err)
-	}
-	restarted := auth.NewService(db, live)
-	if _, err := restarted.ValidateSession(newSess.ID); err != nil {
-		t.Fatalf("session with current password: %v", err)
-	}
-	if _, err := restarted.ValidateSession(otherSess.ID); err != nil {
-		t.Fatalf("other user's session: %v", err)
-	}
-	if err := db.Create(&models.Session{
-		ID: "legacy", Username: "other", ExpiresAt: time.Now().Add(time.Hour),
-	}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if _, err := restarted.ValidateSession("legacy"); err == nil {
-		t.Fatal("session without a password fingerprint accepted")
 	}
 }

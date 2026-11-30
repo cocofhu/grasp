@@ -100,6 +100,8 @@ window.fetch = async (input, init) => {
   else if (path.startsWith('/workspace/')) data = { items: [], total: 0, page: 1, pageSize: 20 }
   else if (path === '/auth/me' && view === '/login') return new Response(null, { status: 401 })
   else if (path === '/auth/me') data = { username: 'workspace-preview', expires_at: '2099-01-01T00:00:00Z', is_admin: true }
+  else if (path === '/auth/setup') data = { required: false }
+  else if (path === '/admin/accounts') data = [{ username: 'workspace-preview', is_admin: true, disabled: false }]
   else if (path === '/health') data = { status: 'ok', accepting: true }
   return new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } })
 }

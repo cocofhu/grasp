@@ -1,13 +1,13 @@
 ---
 title: Start Grasp
 navTitle: Quick start
-description: Launch the local demo with Docker Compose and verify that Grasp and the sandbox gateway are ready.
+description: Install Grasp with Docker Compose and create the first administrator.
 section: start
 order: 10
 keywords: [install, self-host, start.sh, Docker, sign in, doctor]
 ---
 
-![Animation: prepare a Linux host, clone the repository, run ./start.sh -d to start the gateway and Grasp, then open port 8080.](/assets/help/video/quickstart-en.mp4)
+![Animation: prepare a Linux host, clone the repository, run ./start.sh -d to start the gateway and Grasp, then create the first admin on port 8080 with the code from ./start.sh setup-code.](/assets/help/video/quickstart-en.mp4)
 
 ## Prepare a host {#prerequisites}
 
@@ -15,7 +15,7 @@ Use a Linux host with Git, Docker, and Docker Compose. The startup script pulls 
 
 ## Start the published stack {#start}
 
-The published stack uses host networking. By default, Grasp and the Docker gateway listen on every host interface, on ports 8080 and 8899 respectively. Before starting the demo, use firewall or security group rules to restrict both ports to local access. Anyone who can reach port 8080 can sign in with the demo administrator account.
+The published stack uses host networking. By default, Grasp and the Docker gateway listen on every host interface, on ports 8080 and 8899 respectively. For a local installation, use firewall or security group rules to restrict both ports to local access.
 
 ```bash
 git clone https://github.com/cocofhu/grasp.git
@@ -23,7 +23,7 @@ cd grasp
 ./start.sh -d
 ```
 
-Open [http://localhost:8080](http://localhost:8080) on the host. The local demo login is `admin` / `demo1234`. Set up dedicated users and a credential encryption key for a production deployment.
+Open [http://localhost:8080](http://localhost:8080) on the host. Run `./start.sh setup-code` and use the one-time code to create the first administrator. Use `./start.sh dev setup-code` for the source stack. Start with empty databases and data volumes and give each installation its own sandbox resources.
 
 Check both services from the host.
 
@@ -55,4 +55,4 @@ Keep the database, app data, gateway state, and original deployment key in one r
 | `.localdata/gateway` | Gateway records. |
 | Deployment configuration and original `GRASP_SECRETS_KEY` | Restore deployment settings and decrypt existing credentials. |
 
-Sandbox working files follow their own [save and restore policy](/en/help/sandbox-lifecycle/). Pause writes or take a consistent snapshot when backing up application data. If migrated attachments show `blob:` errors or return 404, check that the database and attachment directory came from the same backup. To switch to MySQL or PostgreSQL, or keep workspace archives in S3, see [Storage and backups](/en/help/storage/).
+Sandbox working files follow their own [save and restore policy](/en/help/sandbox-lifecycle/). Pause writes or take a consistent snapshot when backing up application data. If restored attachments show `blob:` errors or return 404, check that the database and attachment directory came from the same backup. To switch to MySQL or PostgreSQL, or keep workspace archives in S3, see [Storage and backups](/en/help/storage/).

@@ -389,8 +389,8 @@ func TestGetRunningAndStopped(t *testing.T) {
 
 func TestListParsing(t *testing.T) {
 	m := newMock()
-	m.on("ps", "sbx-aaa\trunning\t2024-01-02 03:04:05 +0000 UTC\nsbx-bbb\texited\t\n  \nbadline\nsbx-ccc\tcreated\t2024-01-02 03:04:05 +0000 UTC\n", nil)
-	d := New(Options{NamePrefix: "sbx-"})
+	m.on("ps", "gw-fixture-aaa\trunning\t2024-01-02 03:04:05 +0000 UTC\ngw-fixture-bbb\texited\t\n  \nbadline\ngw-fixture-ccc\tcreated\t2024-01-02 03:04:05 +0000 UTC\nsbx-old\trunning\nforeign-gw-fixture-outside\trunning\ngw-fixture-\trunning\n", nil)
+	d := New(Options{NamePrefix: "gw-fixture-"})
 	d.run = m.run
 	list, err := d.List(context.Background())
 	if err != nil {
@@ -412,7 +412,7 @@ func TestListParsing(t *testing.T) {
 		}
 	}
 	ps := m.callsWith("ps")[0]
-	if !containsPair(ps, "--filter", "name=sbx-") {
+	if !containsPair(ps, "--filter", "name=gw-fixture-") {
 		t.Fatalf("filter: %v", ps)
 	}
 }

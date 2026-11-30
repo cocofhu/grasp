@@ -172,7 +172,7 @@ func TestGatewayTransportHTTPWebSocketCDPAndPreview(t *testing.T) {
 				t.Fatal(err)
 			}
 			_ = ws.Close()
-			mgr := NewManager(g, ManagerOptions{})
+			mgr := NewManager(g, ManagerOptions{InstallationID: testInstallationID})
 			preview, err := mgr.HostForPort(ctx, "sb-one", 5173)
 			if err != nil {
 				t.Fatal(err)

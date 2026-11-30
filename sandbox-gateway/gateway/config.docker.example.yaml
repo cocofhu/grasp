@@ -20,7 +20,6 @@ docker:
   image: universal-sandbox:local # real OCI image, built from ../sandbox
   bindIP: "127.0.0.1"
   network: ""
-  namePrefix: sbx-
   shmSize: 1g
   resources:
     default: {cpuCores: 0, memoryMB: 0, diskGi: 0} # 0 = no limit, sandboxes share the host

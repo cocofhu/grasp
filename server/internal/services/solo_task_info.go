@@ -61,7 +61,6 @@ func soloTaskUsage(db *gorm.DB, id string) (SoloTaskUsage, error) {
 	var buckets []struct {
 		models.ModelTokenUsage
 		ModelKey string
-		Legacy   int64
 	}
 	scope := db.Where("source = ? AND thread_id = ?", models.TokenLedgerSourceSolo, id)
 	// Group by the exact key even when the database uses a case-insensitive collation.
@@ -75,8 +74,7 @@ func soloTaskUsage(db *gorm.DB, id string) (SoloTaskUsage, error) {
 		        COALESCE(SUM(output_tokens), 0) AS output_tokens,
 		        COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
 		        COALESCE(SUM(cache_write_tokens), 0) AS cache_write_tokens,
-		        MAX(CASE WHEN model_filled = ? OR model_source = ? THEN 1 ELSE 0 END) AS filled,
-		        MAX(CASE WHEN report_id IS NULL OR report_id = '' THEN 1 ELSE 0 END) AS legacy`,
+		        MAX(CASE WHEN model_filled = ? OR model_source = ? THEN 1 ELSE 0 END) AS filled`,
 			true, models.TokenUsageSourceBridge).
 		Group(modelKeyGroup).Scan(&buckets).Error; err != nil {
 		return SoloTaskUsage{}, err
@@ -97,7 +95,6 @@ func soloTaskUsage(db *gorm.DB, id string) (SoloTaskUsage, error) {
 	usage := SoloTaskUsage{Currency: pricing.Currency, Incomplete: reports.Incomplete > 0}
 	var cost float64
 	for _, bucket := range buckets {
-		usage.Incomplete = usage.Incomplete || bucket.Legacy > 0
 		part := bucket.AsTokenUsage()
 		models.AddTokenUsage(&usage.TokenUsage, &part)
 		total := part.Total()

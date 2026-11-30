@@ -44,6 +44,7 @@ cp sandbox-gateway/deploy/k8s/*.example.yaml "$grasp_k8s_dir/"
 | --- | --- |
 | `server.public_advertise` | `https://grasp.example.com`，浏览器实际访问的入口 |
 | `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`，沙箱 Pod 回连 Grasp |
+| `server.trusted_proxies` | `192.0.2.0/24` 是占位值，换成 Ingress controller Pod 连接 Grasp 时所在的网段。Pod IP 会变，不要只填单个 `/32`；只用直连时填 `[]` |
 | `sandbox.gateway_url` | `http://sandbox-gateway.grasp-system.svc.cluster.local:8080` |
 | `sandbox.gateway_transport` | `gateway`，由网关转发沙箱连接，不要求直连 Pod IP |
 | `kubernetes.enableLoadBalancer` | `false`，沙箱只需要 ClusterIP，不为每个沙箱申请外部 IP |
@@ -71,16 +72,14 @@ kubectl auth can-i get pods --subresource=log -n grasp-sandboxes \
   openssl rand -hex 32 > "$grasp_k8s_dir/gateway-api-key"
   openssl rand -base64 32 > "$grasp_k8s_dir/secrets-key"
 )
-./server/scripts/gen-auth-hash.sh --username admin
 ```
 
-把哈希写入 `auth-users.json`（`[{"username":"admin","password_hash":"…","is_admin":true}]`），去掉 key 文件末尾的换行后创建 Secret：
+去掉 key 文件末尾的换行后创建 Secret：
 
 ```bash
 kubectl -n grasp-system create secret generic grasp-secrets \
   --from-file=gateway-api-key="$grasp_k8s_dir/gateway-api-key" \
-  --from-file=secrets-key="$grasp_k8s_dir/secrets-key" \
-  --from-file=auth-users="$grasp_k8s_dir/auth-users.json"
+  --from-file=secrets-key="$grasp_k8s_dir/secrets-key"
 ```
 
 ## 3. 部署与入口 {#deploy}
@@ -94,7 +93,13 @@ kubectl apply -f "$grasp_k8s_dir/ingress.example.yaml"
 curl --fail --silent https://grasp.example.com/api/health
 ```
 
-控制面两个 PVC 应为 `Bound`；沙箱 PVC 在首次创建沙箱时才申请。Ingress 要支持 WebSocket Upgrade、长连接超时和附件大小，并保留含端口的 Host。只暴露 Grasp，网关、CDP、noVNC 保持在集群内部。
+Grasp 就绪后签发安装码，在网页用它创建首位管理员（30 分钟内有效）：
+
+```bash
+kubectl -n grasp-system exec deployment/grasp -- /app/grasp-server setup-code
+```
+
+全新部署使用空 PVC、各自的数据库和独立的沙箱命名空间。控制面两个 PVC 应为 `Bound`；沙箱 PVC 在首次创建沙箱时才申请。Ingress 要支持 WebSocket Upgrade、长连接超时和附件大小，并保留含端口的 Host。只暴露 Grasp，网关、CDP、noVNC 保持在集群内部。
 
 ## 4. 网络 {#network}
 
@@ -125,6 +130,7 @@ kubectl -n grasp-system logs deployment/sandbox-gateway --tail=100
 | Pod 被准入拒绝 | 沙箱命名空间是否允许 privileged |
 | `ImagePullBackOff`、`exec format error` | 拉取 Secret、镜像和节点架构 |
 | 引导超时 | 沙箱到 Grasp Service 的 DNS 和网络策略 |
+| 多人同时登录返回 429 | `server.trusted_proxies` 和 Ingress 设置的客户端 IP 头 |
 
 ## 数据与升级 {#data}
 

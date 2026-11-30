@@ -44,6 +44,7 @@ Replace the domain, Ingress class, image digests, storage class and sizes. The k
 | --- | --- |
 | `server.public_advertise` | `https://grasp.example.com`, the address browsers use |
 | `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`, for sandbox Pods to call Grasp |
+| `server.trusted_proxies` | `192.0.2.0/24` is a placeholder; use the range Ingress controller Pods connect to Grasp from. Pod IPs change, so don't use a single `/32`; use `[]` for direct access only |
 | `sandbox.gateway_url` | `http://sandbox-gateway.grasp-system.svc.cluster.local:8080` |
 | `sandbox.gateway_transport` | `gateway`, so the gateway carries sandbox connections and nothing dials Pod IPs |
 | `kubernetes.enableLoadBalancer` | `false`; sandboxes need only ClusterIP, no external IP each |
@@ -71,16 +72,14 @@ Generate secrets on first install (when migrating, restore the original encrypti
   openssl rand -hex 32 > "$grasp_k8s_dir/gateway-api-key"
   openssl rand -base64 32 > "$grasp_k8s_dir/secrets-key"
 )
-./server/scripts/gen-auth-hash.sh --username admin
 ```
 
-Write the hash to `auth-users.json` (`[{"username":"admin","password_hash":"…","is_admin":true}]`), strip trailing newlines from the key files, and create the Secret:
+Strip trailing newlines from the key files and create the Secret:
 
 ```bash
 kubectl -n grasp-system create secret generic grasp-secrets \
   --from-file=gateway-api-key="$grasp_k8s_dir/gateway-api-key" \
-  --from-file=secrets-key="$grasp_k8s_dir/secrets-key" \
-  --from-file=auth-users="$grasp_k8s_dir/auth-users.json"
+  --from-file=secrets-key="$grasp_k8s_dir/secrets-key"
 ```
 
 ## 3. Deploy and expose {#deploy}
@@ -94,7 +93,13 @@ kubectl apply -f "$grasp_k8s_dir/ingress.example.yaml"
 curl --fail --silent https://grasp.example.com/api/health
 ```
 
-Both control-plane PVCs should be `Bound`; sandbox PVCs appear when the first sandbox is created. The Ingress must support WebSocket upgrades, long timeouts and attachment sizes, and keep the Host with port. Expose only Grasp; keep the gateway, CDP and noVNC inside the cluster.
+Once Grasp is ready, issue an installation code and use it on the web page to create the first admin (valid for 30 minutes):
+
+```bash
+kubectl -n grasp-system exec deployment/grasp -- /app/grasp-server setup-code
+```
+
+A fresh deployment uses empty PVCs, its own databases and a separate sandbox namespace. Both control-plane PVCs should be `Bound`; sandbox PVCs appear when the first sandbox is created. The Ingress must support WebSocket upgrades, long timeouts and attachment sizes, and keep the Host with port. Expose only Grasp; keep the gateway, CDP and noVNC inside the cluster.
 
 ## 4. Networking {#network}
 
@@ -125,6 +130,7 @@ Configure model and Git credentials in Grasp and create a test session. Once the
 | Pod rejected by admission | Whether the sandbox namespace allows privileged |
 | `ImagePullBackOff`, `exec format error` | Pull Secret, image and node architecture |
 | Bootstrap timeout | DNS and network policy from the sandbox to the Grasp Service |
+| Concurrent logins return 429 | `server.trusted_proxies` and the client IP header the Ingress sets |
 
 ## Data and upgrades {#data}
 
