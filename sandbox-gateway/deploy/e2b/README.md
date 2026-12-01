@@ -218,7 +218,7 @@ e2b:
 
 每次发布使用新的 `--tool-name`，保留上一个 Tool 用于回滚。探针失败时 Tool 仍然保留，结果里的 `toolID` 供排查，确认后在 AGS 控制台删除。一个 gateway 对应一个地域；多地域、灰度和回滚通过多个 gateway 或多个模板名，加上 Grasp 命名连接的 `profile` 实现。
 
-尚未在 AGS 上验收的项：沙箱内 Docker、`keep > 1` 的独立快照、VPC 网络模式和桌面模板。
+桌面模板已在 AGS 上验收：Openbox 桌面、noVNC、桌面 MCP 截图与启动应用、Blender MCP 建模，暂停恢复后窗口和场景保持。尚未在 AGS 上验收的项：沙箱内 Docker、`keep > 1` 的独立快照和 VPC 网络模式。
 
 ## 两份配置文件
 

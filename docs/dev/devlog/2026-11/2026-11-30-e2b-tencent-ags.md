@@ -15,4 +15,5 @@
 - 如何验证：
   - 离线：gateway `golangci-lint`、`go vet`、`cover-check.sh gateway 90`；`python3 -m unittest discover -s sandbox-gateway/deploy/e2b -p 'test_*.py'`（32 项）。
   - 真机（广州，`universal-sandbox:4.0.4` + `ags.Dockerfile`，4C/8G/20Gi）：`prepare-ags-template.py` 冷预热约 4 分钟，探针测得 envd 0.5.14、工作区 21,052,461,056 字节。用其输出的 Tool 跑本仓库 E2B 驱动的完整生命周期（临时 `agslive` 测试，未提交）：Create 加 bootstrap 13 秒就绪，SSH/8765/8744 可用，CDP 约 20 秒内可用，动态发布 5173 预览返回 200，原生暂停 10.6 秒，恢复加就绪 3.4 秒后各服务与预览正常，销毁后 provider 返回 404。测试资源已全部删除。
-  - 尚未在 AGS 验收：Grasp Server 回连链路（真机测试用 `file://` 运行时包代替）、沙箱内 Docker、`keep > 1` 独立快照、VPC 网络、桌面模板。
+  - 桌面真机（`universal-sandbox:4.0.4-desktop` + `ags.Dockerfile`，4C/8G/20Gi，`--desktop --minimum-workspace-gib 10`）：冷预热约 6 分钟，缓存 15.9 GB。驱动 Create 加 bootstrap 10 秒就绪；`/api/capabilities` 显示 `desktop.available`，`/api/desktop/status` 为 `shellReady`；noVNC 握手返回 `RFB 003.008`。按产品 MCP 预设通过 stdio 驱动：桌面 MCP 能列应用、截图（1920x1080）、`launch_app blender`，3 秒内出现窗口；Blender 插件 6 秒内监听 6092，`blender-mcp` 的 `execute_blender_code` 新建立方体并读回。暂停 9.6 秒，恢复加就绪 4.1 秒，之后 Blender 窗口和场景对象仍在，截图与暂停前一致。
+  - 尚未在 AGS 验收：Grasp Server 回连链路（真机测试用 `file://` 运行时包代替）、沙箱内 Docker、`keep > 1` 独立快照、VPC 网络。
