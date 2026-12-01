@@ -53,6 +53,10 @@ server/config.yaml
 #   platform-rules/ 是首启动从 server 内嵌 skills_embed/rules 落地的副本(供 UI 覆盖)
 /data/
 
+# --- Python bytecode (local test and script runs) ---
+__pycache__/
+*.py[cod]
+
 # --- editor / OS ---
 .DS_Store
 Thumbs.db
