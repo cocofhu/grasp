@@ -13,4 +13,4 @@
   - textarea 拿不到松手位置对应的字符位置，所以引用插在当前光标处。
   - 把已发送的消息恢复到输入框（`load`）时，产物仍按当前版本重新解析，行为和以前一样。
   - `insert` 不走 `applyEdit` 的文本比较：新的 `@label` 紧贴在另一个 `@` 引用前面时，比较结果有歧义，会误删已有引用。
-- 如何验证：`go test ./internal/services/ ./internal/handlers/ -run Reference`，`go vet`；`npm run lint`，`npx vue-tsc --noEmit`，`npm test -- --coverage`，`npm run build`。新增 `referenceDrag.test.ts`、`useReferenceComposer.test.ts`、`ReferenceChip.test.ts`，并补充 `AttachmentDropZone`、`ArtifactFileAttachments`、`ArtifactList` 和 `referenceTokens` 的用例。
+- 如何验证：`go test ./internal/services/ ./internal/handlers/ -run Reference`，`go vet`；`npm run lint`，`npx vue-tsc --noEmit`，`npm test -- --coverage`，`npm run build`。新增 `referenceDrag.test.ts`、`useReferenceComposer.test.ts`、`ReferenceChip.test.ts`，并补充 `AttachmentDropZone`、`ArtifactFileAttachments`、`ArtifactList` 和 `referenceTokens` 的用例。Playwright 新增 `e2e/reference-drag.spec.ts`（已加入 `test:e2e:ci`）：在真实 Chromium 里用原生 HTML5 拖拽，把产物卡片和会话标签拖进 `ClarifyChat`，验证引用插在光标处、重复拖入有提示、拖到上方时显示“松开以引用”，以及发出的引用带有 `revision`。
