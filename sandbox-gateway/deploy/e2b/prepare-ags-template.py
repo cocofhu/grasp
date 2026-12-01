@@ -86,16 +86,15 @@ def validate(args: argparse.Namespace) -> dict[str, Any]:
         raise PreparationError("--memory-mb must be a positive multiple of 1024")
     if min(args.precache_timeout, args.tool_timeout) <= 0:
         raise PreparationError("precache and tool timeouts must be positive")
-    if args.minimum_workspace_gib is None:
-        args.minimum_workspace_gib = args.storage_gib - 1
+    minimum = args.storage_gib - 1 if args.minimum_workspace_gib is None else args.minimum_workspace_gib
     if args.desktop and args.storage_gib <= DESKTOP_MIN_WORKSPACE_GIB:
         raise PreparationError("--desktop needs --storage-gib 20: its " + str(DESKTOP_MIN_WORKSPACE_GIB)
                                + " GiB minimum workspace must stay below the disk tier")
-    if not 0 < args.minimum_workspace_gib < args.storage_gib:
+    if not 0 < minimum < args.storage_gib:
         raise PreparationError("--minimum-workspace-gib must be positive and below --storage-gib (filesystem overhead)")
     plan = base.validate(argparse.Namespace(
         image=image["repository"] + "@" + image["digest"], alias=args.tool_name, name=args.name,
-        cpu_count=args.cpu_count, memory_mb=args.memory_mb, minimum_workspace_gib=args.minimum_workspace_gib,
+        cpu_count=args.cpu_count, memory_mb=args.memory_mb, minimum_workspace_gib=minimum,
         min_free_disk_mb=None, desktop=args.desktop, repo_root=args.repo_root, request_timeout=args.request_timeout),
         desktop_min_workspace_gib=DESKTOP_MIN_WORKSPACE_GIB)
     plan.pop("alias")
@@ -219,7 +218,7 @@ def probe(sandbox_class: Any, args: argparse.Namespace, plan: dict[str, Any], to
             or found.get("desktop") is not plan["desktop"]
             or not isinstance(found.get("envdVersion"), str)
             or type(found.get("workspaceAvailableBytes")) is not int
-            or found["workspaceAvailableBytes"] < args.minimum_workspace_gib * (1 << 30)):
+            or found["workspaceAvailableBytes"] < plan["minimumInitialWorkspaceGiB"] * (1 << 30)):
         raise PreparationError("the private guest did not confirm required environment, envd and initial disk capacity")
     return found
 
@@ -239,7 +238,7 @@ def prepare(args: argparse.Namespace, ags: Any, sandbox_class: Any,
                       envdVersion=found["envdVersion"],
                       gatewayE2B={"dialect": DIALECT, "apiURL": plan["apiURL"]},
                       gatewayTemplates={args.name: {"templateID": tool_id, "cpuCores": args.cpu_count,
-                                                    "memoryMB": args.memory_mb, "diskGi": args.minimum_workspace_gib}})
+                                                    "memoryMB": args.memory_mb, "diskGi": plan["minimumInitialWorkspaceGiB"]}})
     except Exception as exc:
         report["errorClass"] = type(exc).__name__
         if isinstance(exc, PreparationError):

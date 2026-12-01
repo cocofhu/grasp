@@ -135,6 +135,13 @@ class PrepareAGSTemplateTest(unittest.TestCase):
             tool.validate(self.args(desktop=True, storage_gib=10))
         self.assertIn("--storage-gib 20", str(caught.exception))
         self.assertEqual(tool.validate(self.args(desktop=True))["minimumInitialWorkspaceGiB"], 19)
+        args = self.args()
+        tool.validate(args)
+        self.assertIsNone(args.minimum_workspace_gib)
+        report = self.prepare(args=self.args(storage_gib=10))
+        self.assertEqual(report["status"], "passed", report)
+        self.assertEqual(report["gatewayTemplates"]["standard"]["diskGi"], 9)
+        self.assertEqual(self.ags.request("CreateSandboxTool")["CustomConfiguration"]["Resources"]["Storage"], "10Gi")
 
     def test_cloud_credential_supports_temporary_tokens(self):
         made = []
