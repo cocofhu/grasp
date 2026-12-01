@@ -481,6 +481,17 @@ func TestResumeOfAMissingThreadStartsFresh(t *testing.T) {
 	}
 }
 
+func TestNewThreadsAreUserSourced(t *testing.T) {
+	for _, resume := range []string{"", "thread-gone"} {
+		record := filepath.Join(t.TempDir(), "source")
+		t.Setenv("GRASP_FAKE_CODEX_START_SOURCE", record)
+		open(t, provider.OpenOptions{ResumeSessionID: resume})
+		if got, _ := os.ReadFile(record); string(got) != "user" {
+			t.Fatalf("resume %q: thread/start threadSource = %q, want user", resume, got)
+		}
+	}
+}
+
 func TestResumeThatFailsOtherwiseIsReported(t *testing.T) {
 	installFake(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

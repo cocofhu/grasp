@@ -114,6 +114,8 @@ func (s *session) handshake(ctx context.Context, opts provider.OpenOptions) erro
 		// A fresh thread reports a new SessionID, which tells the bridge.
 		log.Printf("codex: thread/resume %s 被拒绝，改用新线程: %v", opts.ResumeSessionID, err)
 	}
+	// Codex usage analytics group threads by source; an unset one counts as unknown.
+	params["threadSource"] = "user"
 	return s.openThread(ctx, "thread/start", params)
 }
 
