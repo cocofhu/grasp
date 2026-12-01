@@ -193,31 +193,14 @@ describe('HomeYumeCharacter', () => {
   })
 
   const mood = (root: DOMWrapper<Element>) => root.attributes('data-mood')
-  const SEQUENCE: [string, number][] = [
-    ['idle', 3200],
-    ['happy', 2400],
-    ['laugh', 2500],
-    ['surprised', 1800],
-    ['sleepy', 2800],
-    ['angry', 2160],
-    ['worried', 2400],
-    ['think', 2800],
-    ['wave', 2400],
-    ['jump', 2700],
-    ['run', 2520],
-    ['peek', 2600],
-  ]
-
-  it('performs every expression and action of sheet A in order, then loops', async () => {
+  it('keeps the idle expression instead of cycling through moods on its own', async () => {
     const wrapper = mount(HomeYumeCharacter, { attachTo: document.body })
     await flushPromises()
     const root = wrapper.get('[data-testid="home-yume"]')
-    for (const [name, hold] of [...SEQUENCE, SEQUENCE[0]]) {
-      expect(mood(root)).toBe(name)
-      expect(root.classes()).toContain(`mood-${name}`)
-      await vi.advanceTimersByTimeAsync(hold - 1)
-      expect(mood(root)).toBe(name)
-      await vi.advanceTimersByTimeAsync(1)
+    for (let i = 0; i < 10; i++) {
+      expect(mood(root)).toBe('idle')
+      expect(root.classes()).toContain('mood-idle')
+      await vi.advanceTimersByTimeAsync(4000)
     }
     wrapper.unmount()
     expect(vi.getTimerCount()).toBe(0)
@@ -229,9 +212,9 @@ describe('HomeYumeCharacter', () => {
     const shown = () => wrapper.findAll('.c-part.on').length
     expect(shown()).toBeGreaterThan(0)
     const root = wrapper.get('[data-testid="home-yume"]')
-    await vi.advanceTimersByTimeAsync(3200)
-    expect(mood(root)).toBe('happy')
-    expect(wrapper.findAll('.c-dot.on')).toHaveLength(0)
+    await root.trigger('pointerenter')
+    expect(mood(root)).toBe('wave')
+    expect(wrapper.findAll('.c-dot.on')).toHaveLength(1)
     expect(wrapper.find('.c-mouth-open').element.parentElement?.classList.contains('on')).toBe(true)
     expect(wrapper.findAll('.fx.on')).toHaveLength(1)
     const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'HomeYumeCharacter.vue'), 'utf8')
@@ -240,7 +223,7 @@ describe('HomeYumeCharacter', () => {
     wrapper.unmount()
   })
 
-  it('waves while hovered, settles while the composer is focused, and resumes the same mood after', async () => {
+  it('waves while hovered, settles while the composer is focused, and returns to idle after', async () => {
     const wrapper = mount(HomeYumeCharacter, { attachTo: document.body })
     await flushPromises()
     const root = wrapper.get('[data-testid="home-yume"]')
@@ -258,7 +241,7 @@ describe('HomeYumeCharacter', () => {
     expect(mood(root)).toBe('idle')
     await wrapper.setProps({ attentive: false })
     await vi.advanceTimersByTimeAsync(3200)
-    expect(mood(root)).toBe('happy')
+    expect(mood(root)).toBe('idle')
     wrapper.unmount()
   })
 
@@ -315,7 +298,7 @@ describe('HomeYumeCharacter', () => {
     wrapper.unmount()
   })
 
-  it('pauses idle and dozing while the page is hidden', async () => {
+  it('pauses dozing while the page is hidden', async () => {
     let hidden = false
     vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
     const wrapper = mount(HomeYumeCharacter, { attachTo: document.body })
@@ -331,7 +314,7 @@ describe('HomeYumeCharacter', () => {
     hidden = false
     document.dispatchEvent(new Event('visibilitychange'))
     document.dispatchEvent(new Event('visibilitychange'))
-    expect(vi.getTimerCount()).toBe(2)
+    expect(vi.getTimerCount()).toBe(1)
     wrapper.unmount()
   })
 

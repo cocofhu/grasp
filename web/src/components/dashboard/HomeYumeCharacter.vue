@@ -34,23 +34,6 @@ interface Heart {
   delay: number
 }
 
-/** Ambient performance order. Each hold is a whole number of that mood's loop, so loops end at rest. */
-const MOOD_HOLD_MS: Record<Mood, number> = {
-  idle: 3200,
-  happy: 2400,
-  laugh: 2500,
-  surprised: 1800,
-  sleepy: 2800,
-  angry: 2160,
-  worried: 2400,
-  think: 2800,
-  wave: 2400,
-  jump: 2700,
-  run: 2520,
-  peek: 2600,
-}
-const MOODS = Object.keys(MOOD_HOLD_MS) as Mood[]
-
 interface Face {
   eyes: 'dot' | 'arc' | 'x' | 'shut' | 'wink' | 'glare'
   mouth: 'w' | 'open' | 'o' | 'tiny' | 'wavy' | 'frown' | 'hm'
@@ -96,18 +79,17 @@ const sleeping = ref(false)
 const waking = ref(false)
 const nodding = ref(false)
 const cheering = ref(false)
-const mood = ref<Mood>('idle')
 const hearts = ref<Heart[]>([])
 const reducedMotion = ref(false)
 
-/** Live states win over the ambient performance; transitions between them stay continuous. */
+/** The expression follows live state only; it never cycles on its own. */
 const shownMood = computed<Mood>(() => {
   if (reducedMotion.value) return 'idle'
   if (sleeping.value) return 'sleepy'
   if (cheering.value) return 'jump'
   if (props.attentive) return 'idle'
   if (hovering.value) return 'wave'
-  return mood.value
+  return 'idle'
 })
 const face = computed(() => FACES[shownMood.value])
 
@@ -176,7 +158,6 @@ function stopAll() {
   waking.value = false
   nodding.value = false
   cheering.value = false
-  mood.value = 'idle'
   hearts.value = []
   resetEyes()
 }
@@ -184,19 +165,7 @@ function stopAll() {
 function startAmbient() {
   if (!motionAllowed() || pageHidden()) return
   lastActivityAt = Date.now()
-  scheduleMood()
   scheduleSleep()
-}
-
-function scheduleMood() {
-  later('mood', MOOD_HOLD_MS[mood.value], advanceMood)
-}
-
-/** Hover, focus and sleep hold the performance in place; it resumes from the same mood. */
-function advanceMood() {
-  const held = hovering.value || sleeping.value || cheering.value || props.attentive || pageHidden()
-  if (!held) mood.value = MOODS[(MOODS.indexOf(mood.value) + 1) % MOODS.length]
-  scheduleMood()
 }
 
 function scheduleSleep(delay = SLEEP_AFTER_MS) {
@@ -360,7 +329,6 @@ watch(() => props.cheerTick, cheer)
 function onVisibilityChange() {
   if (!motionAllowed()) return
   if (pageHidden()) {
-    cancel('mood')
     cancel('sleep')
   } else {
     startAmbient()
