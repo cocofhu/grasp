@@ -11,6 +11,7 @@ import { emptyAgentTurn, turnsFromMessages, type SoloTurn } from './acpTurn'
 import { soloErrorText } from './soloErrors'
 import { defaultReasoningEffort, listedEfforts } from './configuredModels'
 import { useSoloSessions } from './useSoloSessions'
+import { toReferenceInput } from './referenceTokens'
 
 export type SoloQueueItem = { id: string; text: string; images: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: MessageReference[]; local?: boolean; steer?: QueueSteerMark }
 type SoloPhase = '' | 'preparing' | 'running'
@@ -967,7 +968,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     try {
       await transport.sendSoloTurn(id, {
         text: body, images,
-        ...(refs ? { references: refs.map(({ kind, target }) => ({ kind, target })) } : {}),
+        ...(refs ? { references: refs.map(toReferenceInput) } : {}),
         ...(annotations.length ? { annotations } : {}),
       })
       return !disposed && epoch === chatEpoch && id === sessionId.value

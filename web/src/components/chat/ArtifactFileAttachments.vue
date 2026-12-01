@@ -8,6 +8,7 @@ import AppModal from '@/components/ui/AppModal.vue'
 import Icon from '@/components/ui/Icon.vue'
 import ArtifactFilePreview from '@/components/run/ArtifactFilePreview.vue'
 import FileTypeIcon from './FileTypeIcon.vue'
+import { startReferenceDrag } from '@/lib/solo/referenceDrag'
 
 defineProps<{ files?: ArtifactAttachment[] }>()
 const { t } = useI18n()
@@ -25,6 +26,9 @@ function onImageLoad(file: ArtifactAttachment, event: Event) {
   const img = event.target as HTMLImageElement
   if (img.naturalWidth && img.naturalHeight) natural.set(keyOf(file), { width: img.naturalWidth, height: img.naturalHeight })
 }
+function onDragStart(file: ArtifactAttachment, event: DragEvent) {
+  startReferenceDrag(event, { kind: 'artifact', target: file.artifactId, title: file.name, revision: file.revision })
+}
 /** Small images may scale up to 2× their natural size, never further. */
 function imageStyle(file: ArtifactAttachment) {
   const size = natural.get(keyOf(file))
@@ -40,7 +44,9 @@ function imageStyle(file: ArtifactAttachment) {
       class="artifact-chip"
       :title="tooltip(file)"
       :data-kind="file.kind"
+      draggable="true"
       data-testid="artifact-file-chip"
+      @dragstart="onDragStart(file, $event)"
     >
       <button
         type="button"
@@ -55,6 +61,7 @@ function imageStyle(file: ArtifactAttachment) {
             <img
               :src="api.artifactRawUrl(file.artifactId, file.revision)"
               alt=""
+              draggable="false"
               loading="lazy"
               decoding="async"
               class="h-full w-full object-contain"
@@ -85,6 +92,7 @@ function imageStyle(file: ArtifactAttachment) {
       <a
         :href="api.artifactDownloadUrl(file.artifactId, file.revision)"
         class="artifact-chip__download"
+        draggable="false"
         :class="{ 'artifact-chip__download--always': file.kind === 'file' }"
         :aria-label="t('pages.artifactFiles.download')"
         :title="t('pages.artifactFiles.download')"

@@ -12,6 +12,7 @@ import { soloPrefs } from './soloPrefs'
 import { isSandboxLimitError, soloErrorText } from './soloErrors'
 import { soloCreateChoices } from './sessionRepos'
 import { useSoloSessions } from './useSoloSessions'
+import { toReferenceInput } from './referenceTokens'
 import { ONBOARDING_SOLO_AGENT_NAME } from '@/lib/onboarding/onboardingWizard'
 import { firstInstallCompletedAt } from '@/lib/onboarding/firstInstall'
 
@@ -192,7 +193,7 @@ export function useSoloLauncher() {
         title: title.trim() || undefined,
         text: text.trim() || undefined,
         images: images.length ? images : undefined,
-        references: references.length ? references.map(({ kind, target }) => ({ kind, target })) : undefined,
+        references: references.length ? references.map(toReferenceInput) : undefined,
       })
       soloPrefs.setLastProjects(projectIds.value)
       store.upsert(s)

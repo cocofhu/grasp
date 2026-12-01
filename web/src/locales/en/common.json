@@ -1,5 +1,13 @@
 {
   "common": {
+    "referenceDrop": {
+      "hint": "Drop to reference",
+      "off": "References can't be added right now",
+      "taken": "Already referenced",
+      "full": "Up to {n} references per message",
+      "self": "A session can't reference itself",
+      "unsupported": "This kind of reference isn't supported here"
+    },
     "attachments": {
       "image": "Image",
       "audio": "Audio",

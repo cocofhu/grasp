@@ -12,6 +12,8 @@ import { useChatImagePreview } from '@/lib/composables/useChatImagePreview'
 import { useImageAttachments } from '@/lib/composables/useImageAttachments'
 import { attachmentDisplayName, isImageAttachment } from '@/lib/shared/attachments'
 import type { ClarifyImage } from '@/lib/shared/types'
+import type { MessageReference } from '@/lib/api/apiTypes'
+import type { ReferenceDropOutcome } from '@/lib/solo/referenceDrag'
 import {
   applyComposerAutoGrow,
   PARAGRAPH_AUTO_GROW_MAX,
@@ -32,6 +34,8 @@ const props = defineProps<{
   embedded?: boolean
   /** Height-constrained hosts (mobile gate drawer): start at two lines, still auto-grows. */
   compact?: boolean
+  /** Accepts dragged references; see AttachmentDropZone. */
+  acceptReference?: (ref: MessageReference) => ReferenceDropOutcome
 }>()
 
 const { t } = useI18n()
@@ -110,7 +114,7 @@ defineExpose({ pickFiles, textarea: textareaRef })
 </script>
 
 <template>
-  <AttachmentDropZone data-testid="paragraph-input-root" :data-text-only="textOnly ? '1' : '0'" :disabled="disabled || textOnly" @files="addFiles">
+  <AttachmentDropZone data-testid="paragraph-input-root" :data-text-only="textOnly ? '1' : '0'" :disabled="disabled" :no-files="textOnly" :accept-reference="acceptReference" @files="addFiles">
     <div
       v-if="!textOnly && notice?.kind === 'error'"
       class="mb-2 rounded-lg border border-err/40 bg-err/10 px-2.5 py-1.5 text-[12px] text-err"

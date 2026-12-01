@@ -14,6 +14,7 @@ import { useToast } from '@/lib/composables/useToast'
 import { isFeedbackArtifactName } from '@/lib/run/reactArtifactPreview'
 import type { Artifact } from '@/lib/shared/types'
 import type { RunSection } from '@/lib/run/artifactGroups'
+import { startReferenceDrag } from '@/lib/solo/referenceDrag'
 
 const props = withDefaults(
   defineProps<{
@@ -55,6 +56,11 @@ const artFilter = ref('')
 const collapsedRuns = ref<Set<string>>(new Set())
 const packingRuns = ref<Set<string>>(new Set())
 const scrollEl = ref<HTMLElement | null>(null)
+
+/** Rows drag as a reference to the revision they show. */
+function onDragStart(a: Artifact, event: DragEvent) {
+  startReferenceDrag(event, { kind: 'artifact', target: a.id, title: a.name, revision: a.revision })
+}
 
 function listedItems(items: Artifact[]): Artifact[] {
   return items.filter((a) => !isFeedbackArtifactName(a.name))
@@ -328,7 +334,9 @@ watch(
               :data-artifact-id="a.id"
               :aria-current="activeId === a.id ? 'true' : undefined"
               :class="{ 'is-active': activeId === a.id }"
+              draggable="true"
               @click="emit('select', a)"
+              @dragstart="onDragStart(a, $event)"
             >
               <div class="artifact-file-icon">
                 <Icon :name="kindIcon[a.kind] || 'doc'" :size="16" />
@@ -355,7 +363,9 @@ watch(
               :data-artifact-id="a.id"
               :aria-current="activeId === a.id ? 'true' : undefined"
           :class="{ 'is-active': activeId === a.id }"
+          draggable="true"
           @click="emit('select', a)"
+          @dragstart="onDragStart(a, $event)"
         >
           <div class="artifact-file-icon">
             <Icon :name="kindIcon[a.kind] || 'doc'" :size="16" />

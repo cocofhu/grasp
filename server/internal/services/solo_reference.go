@@ -29,6 +29,9 @@ const (
 type ReferenceInput struct {
 	Kind   string `json:"kind"`
 	Target string `json:"target"`
+	// Revision pins an artifact reference to one stored version; 0 means the
+	// current version. Other kinds ignore it.
+	Revision int `json:"revision,omitempty"`
 }
 
 func newReferenceID() string {
@@ -57,7 +60,7 @@ func (s *SoloService) prepareReferences(ctx context.Context, row *models.SoloSes
 		case models.ReferenceKindGitHubIssue, models.ReferenceKindGitHubPR, models.ReferenceKindGitHubDiscussion:
 			ref, err = s.prepareGitHubReference(ctx, row, kind, target)
 		case models.ReferenceKindArtifact:
-			ref, err = (&ArtifactService{db: s.db}).prepareArtifactReference(ctx, target)
+			ref, err = (&ArtifactService{db: s.db}).prepareArtifactReference(ctx, target, in.Revision)
 		default:
 			return nil, soloErr(http.StatusBadRequest, "reference_kind_invalid", "不支持的引用类型 %q", kind)
 		}

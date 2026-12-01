@@ -4,11 +4,13 @@ import { nextTick } from 'vue'
 import { describe, expect, it } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import common from '@/locales/zh-CN/common.json'
+import type { MessageReference } from '@/lib/api/apiTypes'
+import { REFERENCE_DRAG_TYPE, type ReferenceDropOutcome } from '@/lib/solo/referenceDrag'
 import AttachmentDropZone from './AttachmentDropZone.vue'
 
-function mountZone(disabled = false) {
+function mountZone(disabled = false, extra: { noFiles?: boolean; acceptReference?: (ref: MessageReference) => ReferenceDropOutcome } = {}) {
   return mount(AttachmentDropZone, {
-    props: { disabled },
+    props: { disabled, ...extra },
     slots: { default: '<textarea /><button><span>attach</span></button>' },
     global: { plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': common } })] },
   })
@@ -81,5 +83,56 @@ describe('AttachmentDropZone', () => {
     expect(w.emitted('files')).toEqual([[[file]]])
     expect(w.get('[role="alert"]').text()).toContain('文件夹')
     w.unmount()
+  })
+
+  describe('references', () => {
+    const payload = JSON.stringify({ kind: 'solo', target: 's1', title: '登录' })
+    const refData = (raw = payload) => ({ types: [REFERENCE_DRAG_TYPE, 'text/plain'], dropEffect: 'none', getData: (type: string) => (type === REFERENCE_DRAG_TYPE ? raw : '') }) as unknown as DataTransfer
+
+    it('shows the reference hint and hands the dropped reference over', async () => {
+      const seen: MessageReference[] = []
+      const w = mountZone(false, { acceptReference: (ref) => (seen.push(ref), 'ok') })
+      const data = refData()
+      await drag(w.element, 'dragenter', data)
+      await drag(w.element, 'dragover', data)
+      expect(data.dropEffect).toBe('copy')
+      expect(w.get('[data-testid="attachment-drop-hint"]').attributes('data-kind')).toBe('reference')
+      expect(w.get('[data-testid="attachment-drop-hint"]').text()).toContain('松开以引用')
+      expect((await drag(w.get('textarea').element, 'drop', data)).defaultPrevented).toBe(true)
+      expect(seen).toEqual([{ kind: 'solo', target: 's1', title: '登录' }])
+      expect(w.find('[data-testid="attachment-drop-notice"]').exists()).toBe(false)
+      expect(w.emitted('files')).toBeUndefined()
+      w.unmount()
+    })
+
+    it('explains a refused or malformed reference', async () => {
+      const w = mountZone(false, { acceptReference: () => 'full' })
+      await drag(w.element, 'drop', refData())
+      expect(w.get('[data-testid="attachment-drop-notice"]').text()).toContain('5')
+      await drag(w.element, 'drop', refData('{'))
+      expect(w.get('[data-testid="attachment-drop-notice"]').text()).toBe(common.common.referenceDrop.unsupported)
+      w.unmount()
+    })
+
+    it('leaves reference drags to the editor when the host does not accept them', async () => {
+      const w = mountZone()
+      expect((await drag(w.element, 'dragover', refData())).defaultPrevented).toBe(false)
+      expect((await drag(w.element, 'drop', refData())).defaultPrevented).toBe(false)
+      w.unmount()
+    })
+
+    it('refuses files but still takes references when files are off', async () => {
+      const seen: MessageReference[] = []
+      const w = mountZone(false, { noFiles: true, acceptReference: (ref) => (seen.push(ref), 'ok') })
+      const files = { types: ['Files'], files: [new File(['a'], 'a.txt')], dropEffect: 'copy' } as unknown as DataTransfer
+      await drag(w.element, 'dragover', files)
+      expect(files.dropEffect).toBe('none')
+      expect(w.find('[data-testid="attachment-drop-hint"]').exists()).toBe(false)
+      expect((await drag(w.element, 'drop', files)).defaultPrevented).toBe(true)
+      expect(w.emitted('files')).toBeUndefined()
+      await drag(w.element, 'drop', refData())
+      expect(seen).toHaveLength(1)
+      w.unmount()
+    })
   })
 })

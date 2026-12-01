@@ -20,7 +20,12 @@ export function parseGitHubReference(text: string): ReferenceInput | null {
   const kind = segment === 'discussions' ? 'github_discussion' : segment === 'pull' ? 'github_pr' : 'github_issue'
   return { kind, target: `${match[1]}/${match[2]}#${number}` }
 }
-type ReferenceInput = Pick<MessageReference, 'kind' | 'target'>
+type ReferenceInput = Pick<MessageReference, 'kind' | 'target' | 'revision'>
+
+/** The part of a reference the server accepts; everything else it resolves itself. */
+export function toReferenceInput({ kind, target, revision }: ReferenceInput): ReferenceInput {
+  return kind === 'artifact' && revision && revision > 0 ? { kind, target, revision } : { kind, target }
+}
 
 export function referenceTargetKey(ref: ReferenceInput): string {
   if (ref.kind === 'github_discussion') return `discussion:${ref.target.toLowerCase()}`

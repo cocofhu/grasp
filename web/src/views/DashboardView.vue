@@ -42,6 +42,8 @@ import ReferencePlusMenu from '@/components/solo/ReferencePlusMenu.vue'
 import { useReferenceComposer } from '@/lib/solo/useReferenceComposer'
 import { githubRepoOf } from '@/lib/solo/referenceDisplay'
 import type { ReferenceScope, ReferenceTab } from '@/lib/solo/useReferenceSearch'
+import type { MessageReference } from '@/lib/api/apiTypes'
+import { blockedReferenceDrop } from '@/lib/solo/referenceDrag'
 
 const { preview: imagePreview, openChatImagePreview, closeChatImagePreview } = useChatImagePreview()
 
@@ -168,6 +170,7 @@ const mentionPicker = mention.picker
 const mentionScope = computed<ReferenceScope>(() =>
   soloMode.value ? { agent: soloAgentName.value, projects: soloProjectIds.value } : { workflowId: workflowId.value },
 )
+const dropReference = (ref: MessageReference) => blockedReferenceDrop(ref, mentionScope.value) ?? mention.insert(ref)
 const plusOpen = ref(false)
 // References are validated against the scope they were picked in, so a
 // switch keeps the text and drops the references.
@@ -846,7 +849,7 @@ onBeforeUnmount(() => {
         <p class="home-hero-copy" data-testid="home-hero-copy">{{ heroCopy }}</p>
       </div>
 
-      <AttachmentDropZone class="home-composer-wrap w-full" :disabled="composerBusy" @files="addFiles">
+      <AttachmentDropZone class="home-composer-wrap w-full" :disabled="composerBusy" :accept-reference="dropReference" @files="addFiles">
         <div class="mb-3 flex justify-center">
           <HomeModeSwitch v-model="homeMode" />
         </div>

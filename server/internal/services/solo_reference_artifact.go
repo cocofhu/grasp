@@ -62,7 +62,12 @@ func (s *ArtifactService) artifactReferenceRecord(ctx context.Context, id string
 	return a, err
 }
 
-func (s *ArtifactService) prepareArtifactReference(ctx context.Context, id string) (models.MessageReference, error) {
+// prepareArtifactReference pins the requested revision, or the current one
+// when revision is 0.
+func (s *ArtifactService) prepareArtifactReference(ctx context.Context, id string, revision int) (models.MessageReference, error) {
+	if revision < 0 {
+		return models.MessageReference{}, soloErr(http.StatusBadRequest, "reference_target_invalid", "无效的产物版本 %d", revision)
+	}
 	a, err := s.artifactReferenceRecord(ctx, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return models.MessageReference{}, soloErr(http.StatusNotFound, "reference_not_found", "引用的产物不存在")
@@ -70,7 +75,18 @@ func (s *ArtifactService) prepareArtifactReference(ctx context.Context, id strin
 	if err != nil {
 		return models.MessageReference{}, err
 	}
-	return models.MessageReference{Kind: models.ReferenceKindArtifact, Target: a.ID, Title: a.Name, Anchor: strconv.Itoa(max(a.Revision, 1))}, nil
+	current := max(a.Revision, 1)
+	if revision > 0 && revision != current {
+		var count int64
+		if err := s.db.WithContext(ctx).Model(&models.ArtifactVersion{}).Where("artifact_id = ? AND revision = ?", a.ID, revision).Count(&count).Error; err != nil {
+			return models.MessageReference{}, err
+		}
+		if count == 0 {
+			return models.MessageReference{}, soloErr(http.StatusNotFound, "reference_not_found", "引用的产物版本 v%d 不存在", revision)
+		}
+		current = revision
+	}
+	return models.MessageReference{Kind: models.ReferenceKindArtifact, Target: a.ID, Title: a.Name, Anchor: strconv.Itoa(current)}, nil
 }
 
 func renderArtifactReference(ref models.MessageReference) string {

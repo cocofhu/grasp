@@ -30,6 +30,14 @@ function render(...args: [ArtifactAttachment[] | undefined] | []) {
     },
   })
 }
+function dragStart(el: Element) {
+  const store = new Map<string, string>()
+  const dataTransfer = { effectAllowed: 'all', setData: (k: string, v: string) => void store.set(k, v), getData: (k: string) => store.get(k) ?? '', clearData: () => store.clear() }
+  const event = new Event('dragstart', { bubbles: true })
+  Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+  el.dispatchEvent(event)
+  return JSON.parse(store.get('application/x-grasp-reference') || 'null')
+}
 const chip = (w: ReturnType<typeof render>, index: number) => w.findAll('[data-testid="artifact-file-chip"]')[index]
 
 describe('ArtifactFileAttachments', () => {
@@ -117,5 +125,13 @@ describe('ArtifactFileAttachments', () => {
     expect(chip(w, 0).attributes('title')).toBe('Fast-透明背景.png\n控制面实拍')
     expect(chip(w, 0).text()).not.toContain('控制面实拍')
     expect(chip(w, 1).attributes('title')).toBe('报告.md')
+  })
+
+  it('drags a chip as a reference to the revision it shows', () => {
+    const w = render()
+    expect(chip(w, 0).attributes('draggable')).toBe('true')
+    expect(chip(w, 0).get('img').attributes('draggable')).toBe('false')
+    expect(chip(w, 0).get('[data-testid="artifact-file-chip-download"]').attributes('draggable')).toBe('false')
+    expect(dragStart(chip(w, 0).element)).toEqual({ kind: 'artifact', target: 'img', title: 'Fast-透明背景.png', revision: 3 })
   })
 })

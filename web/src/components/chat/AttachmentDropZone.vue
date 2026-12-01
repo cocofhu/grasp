@@ -2,36 +2,53 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
+import type { MessageReference } from '@/lib/api/apiTypes'
+import { hasReferenceDrag, readReferenceDrag, type ReferenceDropOutcome } from '@/lib/solo/referenceDrag'
 
-const props = defineProps<{ disabled?: boolean }>()
+const props = defineProps<{
+  disabled?: boolean
+  /** Files are refused (dropEffect none) while dragged references still land. */
+  noFiles?: boolean
+  /** Set to accept dragged references (sessions, artifacts) as well as files. */
+  acceptReference?: (ref: MessageReference) => ReferenceDropOutcome
+}>()
 const emit = defineEmits<{ files: [files: File[]] }>()
 const { t } = useI18n()
 const depth = ref(0)
+const dragging = ref<'files' | 'reference'>('files')
 const notice = ref('')
 const reset = () => { depth.value = 0 }
+const blocked = (kind: 'files' | 'reference') => props.disabled || (kind === 'files' && props.noFiles)
 
-function hasFiles(e: DragEvent) {
-  return Array.from(e.dataTransfer?.types || []).includes('Files')
+function dragKind(e: DragEvent): 'files' | 'reference' | null {
+  if (props.acceptReference && hasReferenceDrag(e)) return 'reference'
+  return Array.from(e.dataTransfer?.types || []).includes('Files') ? 'files' : null
 }
 function enter(e: DragEvent) {
-  if (!hasFiles(e)) return
+  const kind = dragKind(e)
+  if (!kind) return
   e.preventDefault()
-  if (!props.disabled) depth.value++
+  dragging.value = kind
+  if (!blocked(kind)) depth.value++
 }
 function over(e: DragEvent) {
-  if (!hasFiles(e)) return
+  const kind = dragKind(e)
+  if (!kind) return
   e.preventDefault()
-  if (e.dataTransfer) e.dataTransfer.dropEffect = props.disabled ? 'none' : 'copy'
-  if (!props.disabled) depth.value = Math.max(1, depth.value)
+  if (e.dataTransfer) e.dataTransfer.dropEffect = blocked(kind) ? 'none' : 'copy'
+  dragging.value = kind
+  if (!blocked(kind)) depth.value = Math.max(1, depth.value)
 }
 function leave() { depth.value = Math.max(0, depth.value - 1) }
 function drop(e: DragEvent) {
-  if (!hasFiles(e)) return
+  const kind = dragKind(e)
+  if (!kind) return
   e.preventDefault()
   e.stopPropagation()
   reset()
-  if (props.disabled) return
+  if (blocked(kind)) return
   notice.value = ''
+  if (kind === 'reference') return dropReference(e)
   const items = Array.from(e.dataTransfer?.items || [])
   const directories = items.filter(item => item.kind === 'file' && item.webkitGetAsEntry?.()?.isDirectory)
   const fileItems = items.filter(item => item.kind === 'file')
@@ -40,6 +57,11 @@ function drop(e: DragEvent) {
     : Array.from(e.dataTransfer?.files || [])
   if (directories.length) notice.value = t('common.attachments.noDirectories')
   if (files.length) emit('files', files)
+}
+function dropReference(e: DragEvent) {
+  const reference = readReferenceDrag(e)
+  const outcome = reference ? props.acceptReference!(reference) : 'unsupported'
+  if (outcome !== 'ok') notice.value = t(`common.referenceDrop.${outcome}`, { n: 5 })
 }
 function keydown(e: KeyboardEvent) { if (e.key === 'Escape') reset() }
 watch(() => props.disabled, reset)
@@ -60,14 +82,16 @@ onBeforeUnmount(() => {
 <template>
   <div class="relative min-w-0" data-attachment-drop-zone @dragenter="enter" @dragover="over" @dragleave="leave" @drop="drop">
     <slot />
-    <p v-if="notice" class="mt-1 text-xs text-err" role="alert">{{ notice }}</p>
+    <p v-if="notice" class="mt-1 text-xs text-err" role="alert" data-testid="attachment-drop-notice">{{ notice }}</p>
     <div
       v-if="depth > 0 && !disabled"
       class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-accent bg-surface/95 px-3 py-4 text-sm font-medium text-accent"
       role="status"
       data-testid="attachment-drop-hint"
+      :data-kind="dragging"
     >
-      <Icon name="paperclip" :size="20" />{{ t('common.attachments.dropHere') }}
+      <template v-if="dragging === 'reference'"><Icon name="chat-artifacts" :size="20" />{{ t('common.referenceDrop.hint') }}</template>
+      <template v-else><Icon name="paperclip" :size="20" />{{ t('common.attachments.dropHere') }}</template>
     </div>
   </div>
 </template>

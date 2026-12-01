@@ -86,6 +86,25 @@ export function useReferenceComposer(opts: {
     addToken(at.start, at.start + 1 + at.query.length, ref)
   }
 
+  /** Add a reference at the caret (a dropped one); the outcome says why it was not added. */
+  function insert(ref: MessageReference): 'ok' | 'off' | 'taken' | 'full' {
+    if (!enabled()) return 'off'
+    if (targets.value.includes(referenceTargetKey(ref))) return 'taken'
+    if (full.value) return 'full'
+    trigger.value = null
+    const text = input.value
+    let caret = Math.min(textarea.value?.selectionEnd ?? text.length, text.length)
+    const inside = tokens.value.find((t) => caret > t.start && caret < t.end)
+    if (inside) caret = inside.end
+    // The edit point is known, so shift tokens by it: diffing the texts is
+    // ambiguous when the new `@label` lands right before another one.
+    const res = insertToken(text, caret, caret, ref, referenceLabel(ref, defaultRepo.value))
+    const delta = res.text.length - text.length
+    const kept = tokens.value.map((t) => (t.start >= caret ? { ...t, start: t.start + delta, end: t.end + delta } : t))
+    set(res.text, [...kept, res.token].sort((a, b) => a.start - b.start), res.caret)
+    return 'ok'
+  }
+
   function drop(index: number) {
     const res = removeToken(input.value, tokens.value, index)
     set(res.text, res.tokens)
@@ -184,5 +203,5 @@ export function useReferenceComposer(opts: {
     return () => set(text, saved)
   }
 
-  return { tokens, trigger, pickerTab, picker, refs, targets, full, set, clear, load, updateTrigger, pick, drop, open, onPaste, onKeydown, snapshot }
+  return { tokens, trigger, pickerTab, picker, refs, targets, full, set, clear, load, updateTrigger, pick, insert, drop, open, onPaste, onKeydown, snapshot }
 }
