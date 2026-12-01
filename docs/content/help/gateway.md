@@ -19,7 +19,7 @@ keywords: [Gateway, 网关, preview, 预览, direct, subdomain, private_endpoint
 
 ## 接入公有云沙箱 {#cloud}
 
-Grasp 通过命名网关连接执行环境，每个网关部署运行一种驱动，一个 Grasp 可以登记多个网关。E2B Cloud 或兼容服务（包括[腾讯云 Agent Sandbox](/help/deploy-e2b/#ags)）直接用 [E2B 驱动](/help/deploy-e2b/)；其他云厂商的沙箱 API 需要写一个实现最小契约的适配网关，见[接入公有云沙箱](/help/deploy-cloud/)。
+Grasp 通过命名网关连接执行环境，每个网关部署运行一种驱动，一个 Grasp 可以登记多个网关。E2B Cloud 或兼容服务（包括[腾讯云 Agent Sandbox](/help/deploy-ags/)）直接用 [E2B 驱动](/help/deploy-e2b/)；其他云厂商的沙箱 API 需要写一个实现最小契约的适配网关，见[接入公有云沙箱](/help/deploy-cloud/)。
 
 ## 配置应用预览 {#preview}
 

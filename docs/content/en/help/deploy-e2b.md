@@ -9,7 +9,7 @@ keywords: [E2B, Embed, AGS, Tencent Cloud, template, prepare-template, templateI
 
 ![Animation: the gateway YAML points at E2B and lists templates by name. A template is built from an @sha256-pinned image, a temporary probe guest checks dependencies and space, and compose.e2b.yaml starts the stack. Grasp and the gateway share host networking and guest ports become host loopback ports. Finally create, pause and resume, and every connection are checked.](/assets/help/video/deploy-e2b-en.mp4)
 
-The E2B driver connects to E2B Cloud, self-hosted E2B / Embed, and Tencent Cloud Agent Sandbox (AGS, see [below](#ags)). Unlike Docker and Kubernetes, its sandboxes can **pause and resume with memory**, and idle reclaim applies only to E2B. Full end-to-end acceptance targets self-hosted E2B / Embed; with Cloud, run the same product checks below.
+The E2B driver connects to E2B Cloud, self-hosted E2B / Embed, and Tencent Cloud Agent Sandbox (AGS, see [Connect Tencent Cloud Agent Sandbox](/en/help/deploy-ags/)). Unlike Docker and Kubernetes, its sandboxes can **pause and resume with memory**, and idle reclaim applies only to E2B. Full end-to-end acceptance targets self-hosted E2B / Embed; with Cloud, run the same product checks below.
 
 ## Deployment boundary {#boundary}
 
@@ -49,7 +49,7 @@ After building, the tool starts a **probe guest** from the returned `templateID`
 
 For a desktop image, build another template from the desktop image digest with `--desktop` (at least 4 CPU, 8192 MiB, 30 GiB), and select it with `profile: desktop` in a named connection.
 
-Tencent Cloud Agent Sandbox (AGS) skips the build above and uses sandbox tools instead; see [Tencent Cloud Agent Sandbox](#ags).
+Tencent Cloud Agent Sandbox (AGS) skips the build above and uses sandbox tools instead; see [Connect Tencent Cloud Agent Sandbox](/en/help/deploy-ags/).
 
 ## 2. Configure and start {#start}
 
@@ -142,45 +142,10 @@ The template probe is not a run check. Create a session through Grasp on the tar
 
 The provider showing running is not a pass on its own.
 
-
 ## Tencent Cloud Agent Sandbox (AGS) {#ags}
 
-AGS exposes E2B-compatible APIs and uses the same E2B gateway driver. Starting the stack, pause and resume, and acceptance match the steps above; only template preparation and the gateway settings differ. The internal-network setting above applies only to self-hosted E2B.
+AGS exposes E2B-compatible APIs and uses the same E2B gateway driver with `e2b.dialect: tencent-ags` in the gateway YAML. Templates become AGS sandbox tools: add envd to the environment image with `ags.Dockerfile`, then run `prepare-ags-template.py` to precache the image, create the sandbox tool and probe it. Disks top out at 20 GiB, so `diskGi` can be at most 19, and desktop templates need 10 GiB of workspace.
 
-1. **Prepare the image.** AGS runs the image directly, so it must contain envd. Build `sandbox-gateway/deploy/e2b/ags.Dockerfile` on top of the pinned environment image to add Tencent's envd, push it to TCR Enterprise or CCR Personal in the same region, and note the digest printed by the push.
-2. **Publish a sandbox tool.** `prepare-ags-template.py` precaches the image and checks the digest, creates the sandbox tool, then starts a probe guest to check dependencies, the envd version and free space. Tencent Cloud API credentials and the AGS API key come from the environment.
-
-   ```bash
-   python3 -m venv /tmp/grasp-ags-builder
-   /tmp/grasp-ags-builder/bin/python -m pip install -r sandbox-gateway/deploy/e2b/requirements-ags.txt
-   /tmp/grasp-ags-builder/bin/python sandbox-gateway/deploy/e2b/prepare-ags-template.py \
-     --image "<registry>/<image>:<tag>@sha256:<digest>" \
-     --registry-type enterprise \
-     --role-arn "qcs::cam::uin/<owner UIN>:roleName/<role>" \
-     --tool-name grasp-standard-v1 \
-     --name standard --cpu-count 4 --memory-mb 8192 \
-     --output /tmp/grasp-ags-template.json
-   ```
-
-3. **Configure the gateway.** Copy `gatewayE2B` and `gatewayTemplates` from the result into the gateway YAML. `templateID` is the sandbox tool ID:
-
-   ```yaml
-   driver: e2b
-   e2b:
-     dialect: tencent-ags
-     apiURL: https://api.ap-guangzhou.tencentags.com
-     stateDir: /data/e2b
-     templates:
-       standard: {templateID: sdt-xxxxxxxx, cpuCores: 4, memoryMB: 8192, diskGi: 19}
-   ```
-
-Requirements and limits:
-
-- The pull role uses the "Agent Runtime" carrier and needs `QcloudTCRReadOnlyAccess`, even for CCR Personal. The operator account needs `cam:PassRole` on that role.
-- Disks top out at 20 GiB with about 19.6 GiB usable, so `diskGi` can be at most 19. Desktop templates add `--desktop` and need at least 10 GiB of workspace on AGS (30 GiB on E2B).
-- Leave `sandboxURL` empty to use the sandbox domain AGS returns. The network mode is public.
-- Every new image tag is precached again: about 4 minutes for the standard image and 6 for the desktop image. Use a new `--tool-name` per release and keep the previous sandbox tool for rollback.
-
-Tested on AGS: create, pause and resume, SSH, IDE, app preview, CDP, noVNC, and the desktop and Blender MCP. Inner Docker, multiple snapshots and VPC networking are not yet accepted.
+For registry, role and permission setup, plus publishing, configuration, verification and troubleshooting, see [Connect Tencent Cloud Agent Sandbox](/en/help/deploy-ags/).
 
 The full guide is the repository's [E2B deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md).

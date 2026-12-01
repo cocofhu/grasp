@@ -14,7 +14,7 @@ Grasp 不直接调用云厂商的 API，而是通过**网关**创建和连接沙
 | 你的服务 | 做法 |
 | --- | --- |
 | E2B Cloud 或 E2B 兼容服务 | 直接用仓库里的 E2B 驱动，见 [E2B 部署](/help/deploy-e2b/) |
-| 腾讯云 Agent Sandbox（AGS） | 用 E2B 驱动并设置 `e2b.dialect: tencent-ags`，镜像发布为沙箱工具，见 [E2B 部署中的 AGS 一节](/help/deploy-e2b/#ags) |
+| 腾讯云 Agent Sandbox（AGS） | 用 E2B 驱动并设置 `e2b.dialect: tencent-ags`，镜像发布为沙箱工具，见[接入腾讯云 Agent Sandbox](/help/deploy-ags/) |
 | 其他云厂商的沙箱 API | 写一个适配网关，实现下面的最小契约，把请求翻译成厂商 API |
 
 ## 最小网关契约 {#contract}

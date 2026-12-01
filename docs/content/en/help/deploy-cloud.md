@@ -14,7 +14,7 @@ Grasp never calls a cloud vendor's API directly; it creates and connects sandbox
 | Your service | Approach |
 | --- | --- |
 | E2B Cloud or an E2B-compatible service | Use the repository's E2B driver, see [E2B deployment](/en/help/deploy-e2b/) |
-| Tencent Cloud Agent Sandbox (AGS) | Use the E2B driver with `e2b.dialect: tencent-ags` and publish the image as a sandbox tool, see [AGS in E2B deployment](/en/help/deploy-e2b/#ags) |
+| Tencent Cloud Agent Sandbox (AGS) | Use the E2B driver with `e2b.dialect: tencent-ags` and publish the image as a sandbox tool, see [Connect Tencent Cloud Agent Sandbox](/en/help/deploy-ags/) |
 | Another vendor's sandbox API | Write an adapter gateway that implements the minimum contract below and translates to the vendor API |
 
 ## Minimum gateway contract {#contract}

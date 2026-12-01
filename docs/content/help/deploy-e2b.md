@@ -9,7 +9,7 @@ keywords: [E2B, Embed, AGS, 腾讯云, 模板, prepare-template, templateID, com
 
 ![动画：网关 YAML 指向 E2B 并按名称登记模板；用 @sha256 固定的镜像构建模板，临时探针 guest 核对依赖和空间，再用 compose.e2b.yaml 启动；Grasp 与网关同机 host 网络，guest 端口转成宿主 loopback；最后验收创建、暂停恢复和各个连接。](/assets/help/video/deploy-e2b-zh.mp4)
 
-E2B 驱动连接 E2B Cloud、自托管 E2B / Embed，以及腾讯云 Agent Sandbox（AGS，见[下文](#ags)）。与 Docker、Kubernetes 相比，它的沙箱可以**连内存一起暂停和恢复**，空闲回收也只对 E2B 生效。完整的真机验收针对自托管 E2B / Embed；接入 Cloud 时同样要做下面的产品验收。
+E2B 驱动连接 E2B Cloud、自托管 E2B / Embed，以及腾讯云 Agent Sandbox（AGS，见[接入腾讯云 Agent Sandbox](/help/deploy-ags/)）。与 Docker、Kubernetes 相比，它的沙箱可以**连内存一起暂停和恢复**，空闲回收也只对 E2B 生效。完整的真机验收针对自托管 E2B / Embed；接入 Cloud 时同样要做下面的产品验收。
 
 ## 部署边界 {#boundary}
 
@@ -49,7 +49,7 @@ python3 -m venv /tmp/grasp-e2b-builder
 
 需要桌面镜像时，用桌面镜像的 digest 加 `--desktop` 另建一份模板（至少 4 CPU、8192 MiB、30 GiB），再在命名连接里写 `profile: desktop` 选用。
 
-腾讯云 Agent Sandbox（AGS）不走上面的构建，改用沙箱工具，见[腾讯云 Agent Sandbox](#ags)。
+腾讯云 Agent Sandbox（AGS）不走上面的构建，改用沙箱工具，见[接入腾讯云 Agent Sandbox](/help/deploy-ags/)。
 
 ## 2. 配置并启动 {#start}
 
@@ -144,42 +144,8 @@ services:
 
 ## 腾讯云 Agent Sandbox（AGS） {#ags}
 
-AGS 提供 E2B 兼容的接口，沿用同一个 E2B 网关驱动。启动服务、暂停恢复和验收与上文相同，区别在模板准备和网关配置。上文的「内网访问」设置只适用于自托管 E2B。
+AGS 提供 E2B 兼容的接口，沿用同一个 E2B 网关驱动，在网关 YAML 设置 `e2b.dialect: tencent-ags`。模板换成 AGS 沙箱工具：先用 `ags.Dockerfile` 给环境镜像加上 envd，再用 `prepare-ags-template.py` 预热镜像、创建沙箱工具并探针验证。磁盘最大 20 GiB，`diskGi` 最多 19；桌面模板的工作区要求为 10 GiB。
 
-1. **准备镜像。** AGS 直接运行镜像，镜像里要有 envd。用 `sandbox-gateway/deploy/e2b/ags.Dockerfile` 在固定 digest 的环境镜像上加入腾讯修改版 envd，推到同地域的 TCR 企业版或 CCR 个人版，记下 push 输出的 digest。
-2. **发布沙箱工具。** `prepare-ags-template.py` 依次预热镜像并核对 digest，创建沙箱工具，再起一个探针 guest 检查依赖、envd 版本和可用空间。腾讯云 API 密钥和 AGS API Key 都从环境变量提供。
-
-   ```bash
-   python3 -m venv /tmp/grasp-ags-builder
-   /tmp/grasp-ags-builder/bin/python -m pip install -r sandbox-gateway/deploy/e2b/requirements-ags.txt
-   /tmp/grasp-ags-builder/bin/python sandbox-gateway/deploy/e2b/prepare-ags-template.py \
-     --image "<仓库>/<镜像>:<tag>@sha256:<digest>" \
-     --registry-type enterprise \
-     --role-arn "qcs::cam::uin/<主账号 UIN>:roleName/<角色名>" \
-     --tool-name grasp-standard-v1 \
-     --name standard --cpu-count 4 --memory-mb 8192 \
-     --output /tmp/grasp-ags-template.json
-   ```
-
-3. **配置网关。** 把结果里的 `gatewayE2B` 和 `gatewayTemplates` 填进网关 YAML，`templateID` 是沙箱工具 ID：
-
-   ```yaml
-   driver: e2b
-   e2b:
-     dialect: tencent-ags
-     apiURL: https://api.ap-guangzhou.tencentags.com
-     stateDir: /data/e2b
-     templates:
-       standard: {templateID: sdt-xxxxxxxx, cpuCores: 4, memoryMB: 8192, diskGi: 19}
-   ```
-
-前提与限制：
-
-- 拉取镜像的 CAM 角色以「Agent Runtime」为载体，挂 `QcloudTCRReadOnlyAccess`（CCR 个人版也需要）；执行账号需要该角色的 `cam:PassRole`。
-- 磁盘最大 20 GiB，实际可用约 19.6 GiB，所以 `diskGi` 最多 19。桌面模板加 `--desktop`，在 AGS 上工作区至少 10 GiB（E2B 为 30 GiB）。
-- `sandboxURL` 留空，使用 AGS 返回的沙箱域名；网络模式为公网。
-- 每个新镜像 tag 都要重新预热：标准镜像约 4 分钟，桌面镜像约 6 分钟。每次发布用新的 `--tool-name`，保留上一个沙箱工具用于回滚。
-
-已在 AGS 上实测创建、暂停恢复、SSH、IDE、应用预览、CDP、noVNC，以及桌面 MCP 和 Blender MCP。沙箱内 Docker、多份快照和 VPC 网络尚未验收。
+仓库、角色和权限准备，发布、配置、验收和排障的完整步骤见[接入腾讯云 Agent Sandbox](/help/deploy-ags/)。
 
 完整说明见仓库中的 [E2B 部署指南](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md)。
