@@ -4,16 +4,17 @@ navTitle: 公有云沙箱
 description: 用 E2B 兼容服务或自写的适配网关接入云厂商沙箱，了解最小网关契约、运行时引导、数据通道和多网关登记。
 section: deploy
 order: 19
-keywords: [公有云, 云沙箱, 适配网关, 网关契约, E2B, 命名连接, gateways, default_gateway, v2, grasp doctor]
+keywords: [腾讯云, AGS, 公有云, 云沙箱, 适配网关, 网关契约, E2B, 命名连接, gateways, default_gateway, v2, grasp doctor]
 ---
 
 ![动画：适配网关对 Grasp 暴露健康、创建、查询、列表、日志、删除和可选的 v2 连接接口；grasp doctor --run-demo 经运行时注入创建沙箱并清理；网关把请求翻译成厂商 API；最后逐项验收。](/assets/help/video/deploy-cloud-zh.mp4)
 
-Grasp 不直接调用云厂商的 API，而是通过**网关**创建和连接沙箱。每个网关部署运行一种驱动，一个 Grasp 可以登记多个网关。接入云沙箱有两条路：
+Grasp 不直接调用云厂商的 API，而是通过**网关**创建和连接沙箱。每个网关部署运行一种驱动，一个 Grasp 可以登记多个网关。按你的服务选择接入方式：
 
 | 你的服务 | 做法 |
 | --- | --- |
 | E2B Cloud 或 E2B 兼容服务 | 直接用仓库里的 E2B 驱动，见 [E2B 部署](/help/deploy-e2b/) |
+| 腾讯云 Agent Sandbox（AGS） | 用 E2B 驱动并设置 `e2b.dialect: tencent-ags`，镜像发布为沙箱工具，见 [E2B 部署中的 AGS 一节](/help/deploy-e2b/#ags) |
 | 其他云厂商的沙箱 API | 写一个适配网关，实现下面的最小契约，把请求翻译成厂商 API |
 
 ## 最小网关契约 {#contract}

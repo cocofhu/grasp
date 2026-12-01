@@ -1,7 +1,7 @@
 # 2026-11-30（E2B 网关接入腾讯云 Agent Sandbox）
 
 - 日期：2026-11-30
-- 范围：`sandbox-gateway/gateway/internal/driver/e2b/`（`client.go`、`envd.go`）、`sandbox-gateway/gateway/internal/config/`、`sandbox-gateway/gateway/cmd/server/`、`sandbox-gateway/deploy/e2b/`（`ags.Dockerfile`、`prepare-ags-template.py`、`prepare-template.py`、`requirements-ags.txt`、README、示例配置）、`compose.e2b.yaml`、`CONFIGURATION.md`、`docs/content/{,en/}help/gateway.md`
+- 范围：`sandbox-gateway/gateway/internal/driver/e2b/`（`client.go`、`envd.go`）、`sandbox-gateway/gateway/internal/config/`、`sandbox-gateway/gateway/cmd/server/`、`sandbox-gateway/deploy/e2b/`（`ags.Dockerfile`、`prepare-ags-template.py`、`prepare-template.py`、`requirements-ags.txt`、README、示例配置）、`compose.e2b.yaml`、`CONFIGURATION.md`、帮助中心（`docs/content/{,en/}help/{deploy-e2b,deploy-cloud,gateway}.md`）与首页（`docs/scripts/home.mjs`）
 - 做了什么：
   - E2B 配置新增 `dialect`（`SBGW_E2B_DIALECT`），目前只接受空值或 `tencent-ags`，未知值在配置校验和驱动构造时都会被拒绝。`tencent-ags` 下只跳过 provider 上报的 envdVersion 门槛；沙箱 ID、envd/traffic 令牌和所有权校验不变。
   - `StartDetached` 显式传 `cwd: "/"`，这是 envd 进程接口的标准字段，对所有 provider 生效。

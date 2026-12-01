@@ -4,16 +4,17 @@ navTitle: Public cloud sandboxes
 description: Connect a cloud vendor's sandboxes through an E2B-compatible service or your own adapter gateway, with the minimum gateway contract, runtime bootstrap, data channel and named connections.
 section: deploy
 order: 19
-keywords: [public cloud, cloud sandbox, adapter gateway, gateway contract, E2B, named connections, gateways, default_gateway, v2, grasp doctor]
+keywords: [Tencent Cloud, AGS, public cloud, cloud sandbox, adapter gateway, gateway contract, E2B, named connections, gateways, default_gateway, v2, grasp doctor]
 ---
 
 ![Animation: an adapter gateway exposes health, create, get, list, logs, delete and an optional v2 connect endpoint to Grasp. grasp doctor --run-demo creates a sandbox through runtime injection and cleans up. The gateway translates requests to the vendor API, and each item is checked at the end.](/assets/help/video/deploy-cloud-en.mp4)
 
-Grasp never calls a cloud vendor's API directly; it creates and connects sandboxes through a **gateway**. Each gateway deployment runs one driver, and one Grasp can register several gateways. There are two ways to connect cloud sandboxes:
+Grasp never calls a cloud vendor's API directly; it creates and connects sandboxes through a **gateway**. Each gateway deployment runs one driver, and one Grasp can register several gateways. Pick the approach that fits your service:
 
 | Your service | Approach |
 | --- | --- |
 | E2B Cloud or an E2B-compatible service | Use the repository's E2B driver, see [E2B deployment](/en/help/deploy-e2b/) |
+| Tencent Cloud Agent Sandbox (AGS) | Use the E2B driver with `e2b.dialect: tencent-ags` and publish the image as a sandbox tool, see [AGS in E2B deployment](/en/help/deploy-e2b/#ags) |
 | Another vendor's sandbox API | Write an adapter gateway that implements the minimum contract below and translates to the vendor API |
 
 ## Minimum gateway contract {#contract}
