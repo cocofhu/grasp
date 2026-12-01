@@ -63,10 +63,10 @@ type fakePreviewOps struct {
 	// probeSeq, when set, answers successive probes before falling back to healthy.
 	probeSeq     []bool
 	probes       int
-	keepaliveErr error
-	keepalives   int
-	// keepaliveProbes records the probe count when keepalive ran.
-	keepaliveProbes int
+	detachErr    error
+	detachChecks int
+	// detachProbes records the probe count when the detach check ran.
+	detachProbes int
 }
 
 func (f *fakePreviewOps) SandboxForRunNode(string, string) (string, bool) { return f.name, f.ok }
@@ -77,11 +77,11 @@ func (f *fakePreviewOps) ProbeHTTPPort(context.Context, string, int) bool {
 	}
 	return f.healthy
 }
-func (f *fakePreviewOps) KeepalivePort(context.Context, string, int) (int, error) {
-	f.keepalives++
-	f.keepaliveProbes = f.probes
-	if f.keepaliveErr != nil {
-		return 0, f.keepaliveErr
+func (f *fakePreviewOps) DetachedListener(context.Context, string, int) (int, error) {
+	f.detachChecks++
+	f.detachProbes = f.probes
+	if f.detachErr != nil {
+		return 0, f.detachErr
 	}
 	return 4242, nil
 }
@@ -104,7 +104,7 @@ func fastPreviewProbe(t *testing.T) {
 	t.Cleanup(func() { previewProbeInterval = prev })
 }
 
-func TestSetPreviewProbesBeforeKeepalive(t *testing.T) {
+func TestSetPreviewProbesBeforeDetachCheck(t *testing.T) {
 	fastPreviewProbe(t)
 	h := NewHost(&memStore{})
 	ops := &fakePreviewOps{name: "sb", ok: true, healthy: true, probeSeq: []bool{false, false}, up: "http://10.0.0.1:1"}
@@ -112,15 +112,15 @@ func TestSetPreviewProbesBeforeKeepalive(t *testing.T) {
 	if _, err := h.setPreviewPort("r", "n", 3000, ""); err != nil {
 		t.Fatalf("app that binds on the third probe should register: %v", err)
 	}
-	if ops.keepalives != 1 || ops.keepaliveProbes != 3 {
-		t.Fatalf("keepalive must run after a successful probe: keepalives=%d probesBefore=%d", ops.keepalives, ops.keepaliveProbes)
+	if ops.detachChecks != 1 || ops.detachProbes != 3 {
+		t.Fatalf("detach check must run after a successful probe: checks=%d probesBefore=%d", ops.detachChecks, ops.detachProbes)
 	}
-	if ops.probes != 4 {
-		t.Fatalf("want a confirming probe after keepalive, probes=%d", ops.probes)
+	if ops.probes != 3 {
+		t.Fatalf("the check leaves the listener alone, so no re-probe: probes=%d", ops.probes)
 	}
 }
 
-func TestSetPreviewUnreachableSkipsKeepalive(t *testing.T) {
+func TestSetPreviewUnreachableSkipsDetachCheck(t *testing.T) {
 	fastPreviewProbe(t)
 	h := NewHost(&memStore{})
 	ops := &fakePreviewOps{name: "sb", ok: true, healthy: false}
@@ -129,8 +129,8 @@ func TestSetPreviewUnreachableSkipsKeepalive(t *testing.T) {
 	if err == nil {
 		t.Fatal("unreachable port should fail")
 	}
-	if ops.keepalives != 0 {
-		t.Fatalf("keepalive must not run on an unreachable port, got %d", ops.keepalives)
+	if ops.detachChecks != 0 {
+		t.Fatalf("detach check must not run on an unreachable port, got %d", ops.detachChecks)
 	}
 	if ops.probes != previewProbeAttempts {
 		t.Fatalf("probes=%d want %d", ops.probes, previewProbeAttempts)
@@ -172,14 +172,38 @@ func TestSetPreviewUnreachableNamesListenAddress(t *testing.T) {
 	}
 }
 
-func TestSetPreviewKeepaliveErrorCarriesReason(t *testing.T) {
+func TestSetPreviewDetachCheckErrorCarriesReason(t *testing.T) {
 	fastPreviewProbe(t)
 	h := NewHost(&memStore{})
-	ops := &fakePreviewOps{name: "sb", ok: true, healthy: true, keepaliveErr: errors.New("keepalive: cannot read cmdline for pid 7 (exit status 1)")}
+	ops := &fakePreviewOps{name: "sb", ok: true, healthy: true, detachErr: errors.New("preview: cannot see the process listening on port 3000 (exit status 1)")}
 	h.SetPreviewSandboxOps(ops)
 	_, err := h.setPreviewPort("r", "n", 3000, "")
-	if err == nil || !strings.Contains(err.Error(), "cannot read cmdline") || !strings.Contains(err.Error(), "可以访问") {
-		t.Fatalf("keepalive failure should keep the script reason: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "cannot see the process") || !strings.Contains(err.Error(), "可以访问") {
+		t.Fatalf("check failure should keep the script reason: %v", err)
+	}
+}
+
+func TestSetPreviewRefusesListenerAttachedToAgent(t *testing.T) {
+	fastPreviewProbe(t)
+	store := &memPreviewStore{}
+	h := NewHost(&memStore{})
+	h.SetPreviewStore(store)
+	attached := &AttachedListenerError{Port: 3000, PID: 41, Cwd: "/root/workspace", Cmd: "npm run dev"}
+	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, detachErr: attached})
+	_, err := h.setPreviewPort("r", "n", 3000, "")
+	if err == nil || err.Error() != attached.Error() {
+		t.Fatalf("the Agent must get the relaunch hint verbatim: %v", err)
+	}
+	for _, want := range []string{"本轮结束时会被一起关掉", "kill 41;", "(cd /root/workspace && setsid nohup npm run dev </dev/null >/tmp/preview-3000.log 2>&1 &)"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("hint missing %q: %s", want, err)
+		}
+	}
+	if len(store.ports) != 0 {
+		t.Fatalf("an attached listener must not be registered: %+v", store.ports)
+	}
+	if _, ok := h.ActivePreview("r", "n"); ok {
+		t.Fatal("no active preview expected")
 	}
 }
 

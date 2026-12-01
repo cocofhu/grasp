@@ -207,7 +207,7 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	if err := db.Create(&models.SoloSession{ID: "session", SandboxID: sb.ID, AgentName: agent.Name, Status: models.SoloStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
-	var switched, keptAlive bool
+	var switched, checked bool
 	t.Cleanup(sandbox.SetExecHook(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 		script, err := io.ReadAll(stdin)
 		if err != nil {
@@ -217,9 +217,9 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 			switched = true
 			return []byte("result=ok preview_port=18081 upstream=3080\n"), nil
 		}
-		if strings.Contains(string(script), "port=3080") && strings.Contains(string(script), "setsid") {
-			keptAlive = true
-			return []byte("OK pid=4242 detached=1\n"), nil
+		if strings.Contains(string(script), "port=3080\n") && strings.Contains(string(script), "ATTACHED pid=") {
+			checked = true
+			return []byte("OK pid=4242\n"), nil
 		}
 		t.Errorf("unexpected sandbox script: %s", script)
 		return nil, nil
@@ -242,8 +242,8 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	if isError, text := call(); isError || !strings.Contains(text, "已注入取点脚本") {
 		t.Fatalf("set_preview: isError=%v text=%s", isError, text)
 	}
-	if !switched || !keptAlive {
-		t.Fatalf("preview did not switch injector and preserve listener: switched=%v keptAlive=%v", switched, keptAlive)
+	if !switched || !checked {
+		t.Fatalf("preview did not switch injector and check the listener: switched=%v checked=%v", switched, checked)
 	}
 	rec, ok := svc.GetPreviewPort(runID, "solo", 3080)
 	if !ok || !rec.Healthy || rec.Host != app.URL || rec.SandboxName != sb.Name || rec.KeepalivePID != 4242 || rec.InjectorPort != 18081 {

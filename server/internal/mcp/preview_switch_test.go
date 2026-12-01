@@ -87,11 +87,11 @@ func TestSetPreviewSwitchesInjectorToAppPort(t *testing.T) {
 	if ops.probes != 0 {
 		t.Fatalf("switched path must probe through PREVIEW_PORT, not the app port: ProbeHTTPPort calls=%d", ops.probes)
 	}
-	if len(ops.injectCalls) != 2 || ops.injectCalls[0] != 18081*100000+5173 {
+	if len(ops.injectCalls) != 1 || ops.injectCalls[0] != 18081*100000+5173 {
 		t.Fatalf("inject probes=%v", ops.injectCalls)
 	}
-	if ops.keepalives != 1 {
-		t.Fatalf("keepalives=%d", ops.keepalives)
+	if ops.detachChecks != 1 {
+		t.Fatalf("detachChecks=%d", ops.detachChecks)
 	}
 	if len(ops.published) != 1 || ops.published[0] != 18081 {
 		t.Fatalf("only PREVIEW_PORT may be published, got %v", ops.published)
@@ -122,19 +122,19 @@ func TestSetPreviewSwitchProbeFailureResetsInjector(t *testing.T) {
 	if len(ops.switches) != 2 || ops.switches[1] != 18081 {
 		t.Fatalf("a failed switch must reset the injector to PREVIEW_PORT: %v", ops.switches)
 	}
-	if ops.keepalives != 0 {
-		t.Fatalf("keepalive must not run, got %d", ops.keepalives)
+	if ops.detachChecks != 0 {
+		t.Fatalf("detach check must not run, got %d", ops.detachChecks)
 	}
 }
 
-func TestSetPreviewSwitchKeepaliveFailureResetsInjector(t *testing.T) {
+func TestSetPreviewSwitchAttachedListenerResetsInjector(t *testing.T) {
 	fastPreviewProbe(t)
 	h := NewHost(&memStore{})
 	ops := newSwitchOps(InjectSwitch{Result: InjectSwitched, PreviewPort: 18081})
-	ops.keepaliveErr = errors.New("keepalive: no listener on port 5173")
+	ops.detachErr = &AttachedListenerError{Port: 5173, PID: 9}
 	h.SetPreviewSandboxOps(ops)
 
-	if _, err := h.setPreviewPort("r", "n", 5173, ""); err == nil || !strings.Contains(err.Error(), "保活失败") {
+	if _, err := h.setPreviewPort("r", "n", 5173, ""); err == nil || !strings.Contains(err.Error(), "还挂在 Agent 的终端里") {
 		t.Fatalf("err=%v", err)
 	}
 	if len(ops.switches) != 2 || ops.switches[1] != 18081 {
@@ -327,8 +327,8 @@ func TestSetPreviewSwitchDeniedAndNoListen(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("%s: err=%v", tc.res, err)
 		}
-		if ops.keepalives != 0 || ops.probes != 0 {
-			t.Fatalf("%s: must stop before probe/keepalive", tc.res)
+		if ops.detachChecks != 0 || ops.probes != 0 {
+			t.Fatalf("%s: must stop before probe/detach check", tc.res)
 		}
 	}
 }
@@ -343,8 +343,8 @@ func TestSetPreviewRejectsSandboxServicePorts(t *testing.T) {
 			t.Fatalf("port %d: err=%v", p, err)
 		}
 	}
-	if len(ops.switches) != 0 || ops.keepalives != 0 {
-		t.Fatalf("reserved ports must be refused before touching the sandbox: switches=%v keepalives=%d", ops.switches, ops.keepalives)
+	if len(ops.switches) != 0 || ops.detachChecks != 0 {
+		t.Fatalf("reserved ports must be refused before touching the sandbox: switches=%v detachChecks=%d", ops.switches, ops.detachChecks)
 	}
 }
 

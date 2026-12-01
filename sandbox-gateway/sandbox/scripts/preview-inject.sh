@@ -213,8 +213,11 @@ reserved_port() {
   return 1
 }
 
+# Only listeners the injector can dial on 127.0.0.1 count: E2B's envd also
+# binds a socat forwarder on eth0 for every loopback port.
 port_listening() {
-  ss -tlnH 2>/dev/null | awk '{print $4}' | grep -qE ":$1\$"
+  ss -tlnH 2>/dev/null | awk '{print $4}' |
+    grep -qE "^(127\.[0-9.]+|0\.0\.0\.0|\*|\[::\]|\[::ffff:127\.[0-9.]+\])(%[^:]+)?:$1\$"
 }
 
 preview_set_upstream() {

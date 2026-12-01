@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -47,7 +48,7 @@ type PreviewPort struct {
 	// set_preview only succeeds when Healthy; HasHealthyPreview gates
 	// production-phase completion / early park into review.
 	Healthy bool `json:"healthy"`
-	// KeepalivePID is the setsid-detached listener pid (0 when unknown).
+	// KeepalivePID is the detached listener pid checked at registration (0 when unknown).
 	KeepalivePID int       `json:"keepalivePid,omitempty"`
 	RegisteredAt time.Time `json:"registeredAt"`
 }
@@ -66,13 +67,35 @@ type PreviewStore interface {
 type PreviewSandboxOps interface {
 	SandboxForRunNode(runID, nodeID string) (name string, ok bool)
 	ProbeHTTPPort(ctx context.Context, sandboxName string, port int) bool
-	// KeepalivePort detaches the listener (setsid + pidfile + log) and returns
-	// the keepalive pid (0 when unknown / no-op).
-	KeepalivePort(ctx context.Context, sandboxName string, port int) (pid int, err error)
+	// DetachedListener returns the pid serving port (0 when unknown / no-op)
+	// once it no longer depends on the Agent's terminal, and
+	// *AttachedListenerError while it does. It never restarts the listener.
+	DetachedListener(ctx context.Context, sandboxName string, port int) (pid int, err error)
 	// PreviewUpstream resolves the reachable base URL (http://host:port) for an
 	// in-sandbox app port via the gateway, so the registration can persist an
 	// upstream host for the proxy to dial.
 	PreviewUpstream(ctx context.Context, sandboxName string, port int) (string, bool)
+}
+
+// AttachedListenerError reports a preview listener that still runs inside an
+// Agent terminal and so ends with the Agent turn.
+type AttachedListenerError struct {
+	Port, PID int
+	// Cwd and Cmd are shell-quoted; empty when unreadable.
+	Cwd, Cmd string
+}
+
+func (e *AttachedListenerError) Error() string {
+	cwd, cmd := e.Cwd, e.Cmd
+	if cwd == "" {
+		cwd = "<工作目录>"
+	}
+	if cmd == "" {
+		cmd = "<启动命令>"
+	}
+	return fmt.Sprintf("预览端口 %d 的服务(pid %d)还挂在 Agent 的终端里，本轮结束时会被一起关掉，平台不会替你重启。"+
+		"请结束它，用独立会话重新启动后再调用 set_preview：kill %d; (cd %s && setsid nohup %s </dev/null >/tmp/preview-%d.log 2>&1 &)",
+		e.Port, e.PID, e.PID, cwd, cmd, e.Port)
 }
 
 // previewDirectChecker is optionally implemented by PreviewSandboxOps.
@@ -505,17 +528,14 @@ func (h *Host) setPreviewPort(runID, nodeID string, port int, label string) (Pre
 			_, _ = pub.EnsurePublishedPort(ctx, sandboxName, port)
 		}
 	}
-	// Probe before keepalive: keepalive restarts the listener, which only makes
-	// sense once the port is known to serve the platform.
-	probe := func() bool { return probePreviewPort(ctx, ops, sandboxName, port) }
-	unreachable := func() error { return previewUnreachableError(ctx, ops, sandboxName, port) }
-	if !probe() {
+	// Probe first: an unreachable port says why before the detach check.
+	if !probePreviewPort(ctx, ops, sandboxName, port) {
 		if sw.Result == InjectReset {
 			h.restorePreviousInjectUpstream(ctx, switcher, sandboxName, sw.PreviewPort, previous)
 		}
-		return PreviewRegistration{}, unreachable()
+		return PreviewRegistration{}, previewUnreachableError(ctx, ops, sandboxName, port)
 	}
-	keepalivePID, err := h.keepalivePreview(ctx, ops, runID, nodeID, sandboxName, port, probe, unreachable)
+	keepalivePID, err := h.detachedPreview(ctx, ops, runID, nodeID, sandboxName, port)
 	if err != nil {
 		if sw.Result == InjectReset {
 			h.restorePreviousInjectUpstream(ctx, switcher, sandboxName, sw.PreviewPort, previous)
@@ -561,15 +581,11 @@ func (h *Host) registerSwitchedPreview(ctx context.Context, ops PreviewSandboxOp
 	if pub, ok := ops.(previewPortPublisher); ok {
 		_, _ = pub.EnsurePublishedPort(ctx, sandboxName, previewPort)
 	}
-	probe := func() bool { return probeInjectUpstream(ctx, sw, sandboxName, previewPort, port) }
-	unreachable := func() error {
-		return fmt.Errorf("预览端口 %d 已接到 $PREVIEW_PORT(=%d)，但平台经 $PREVIEW_PORT 访问不到它：确认服务能正常返回 HTTP 后重试 set_preview", port, previewPort)
-	}
-	if !probe() {
+	if !probeInjectUpstream(ctx, sw, sandboxName, previewPort, port) {
 		h.restorePreviousInjectUpstream(ctx, sw, sandboxName, previewPort, previous)
-		return PreviewRegistration{}, unreachable()
+		return PreviewRegistration{}, fmt.Errorf("预览端口 %d 已接到 $PREVIEW_PORT(=%d)，但平台经 $PREVIEW_PORT 访问不到它：确认服务能正常返回 HTTP 后重试 set_preview", port, previewPort)
 	}
-	keepalivePID, err := h.keepalivePreview(ctx, ops, runID, nodeID, sandboxName, port, probe, unreachable)
+	keepalivePID, err := h.detachedPreview(ctx, ops, runID, nodeID, sandboxName, port)
 	if err != nil {
 		h.restorePreviousInjectUpstream(ctx, sw, sandboxName, previewPort, previous)
 		return PreviewRegistration{}, err
@@ -612,17 +628,20 @@ func (h *Host) restorePreviousInjectUpstream(ctx context.Context, sw previewInje
 	}
 }
 
-func (h *Host) keepalivePreview(ctx context.Context, ops PreviewSandboxOps, runID, nodeID, sandboxName string, port int, probe func() bool, unreachable func() error) (int, error) {
-	keepalivePID, err := ops.KeepalivePort(ctx, sandboxName, port)
-	if err != nil {
-		log.Warn().Err(err).Str("run_id", runID).Str("node_id", nodeID).
-			Int("port", port).Msg("preview keepalive failed")
-		return 0, fmt.Errorf("预览端口 %d 可以访问，但脱离 Agent 进程保活失败：%w；服务仍在运行，可稍后重试 set_preview", port, err)
+func (h *Host) detachedPreview(ctx context.Context, ops PreviewSandboxOps, runID, nodeID, sandboxName string, port int) (int, error) {
+	pid, err := ops.DetachedListener(ctx, sandboxName, port)
+	if err == nil {
+		return pid, nil
 	}
-	if !probe() {
-		return 0, fmt.Errorf("预览端口 %d 保活重启后不可达：%w", port, unreachable())
+	var attached *AttachedListenerError
+	if errors.As(err, &attached) {
+		log.Info().Str("run_id", runID).Str("node_id", nodeID).Int("port", port).Int("pid", attached.PID).
+			Msg("preview listener still attached to the agent terminal")
+		return 0, err
 	}
-	return keepalivePID, nil
+	log.Warn().Err(err).Str("run_id", runID).Str("node_id", nodeID).
+		Int("port", port).Msg("preview listener check failed")
+	return 0, fmt.Errorf("预览端口 %d 可以访问，但无法确认服务已脱离 Agent 终端独立运行：%w；可稍后重试 set_preview", port, err)
 }
 
 func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, runID, nodeID, sandboxName string, port, injectorPort int, label, host string, keepalivePID int) (PreviewRegistration, error) {

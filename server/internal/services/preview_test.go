@@ -134,8 +134,8 @@ func TestPreviewServiceNilManagerPaths(t *testing.T) {
 	if svc.ProbeHTTPPort(context.Background(), "x", 80) {
 		t.Fatal("nil mgr probe should be false")
 	}
-	if pid, err := svc.KeepalivePort(context.Background(), "x", 80); err != nil || pid != 0 {
-		t.Fatalf("keepalive nil mgr: pid=%d err=%v", pid, err)
+	if pid, err := svc.DetachedListener(context.Background(), "x", 80); err != nil || pid != 0 {
+		t.Fatalf("detached check nil mgr: pid=%d err=%v", pid, err)
 	}
 	if name, ok := svc.SandboxForRunNode("r", "n"); ok || name != "" {
 		t.Fatalf("no sandbox row: %q ok=%v", name, ok)
@@ -177,8 +177,8 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	if svc.ProbeHTTPPort(context.Background(), "missing", 3000) {
 		t.Fatal("missing sandbox probe should fail")
 	}
-	if _, err := svc.KeepalivePort(context.Background(), "sb-prev", 3000); err != nil {
-		t.Logf("keepalive (may need exec hook): %v", err)
+	if _, err := svc.DetachedListener(context.Background(), "sb-prev", 3000); err != nil {
+		t.Logf("detached check (may need exec hook): %v", err)
 	}
 
 	row := models.Sandbox{

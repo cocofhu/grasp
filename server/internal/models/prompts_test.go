@@ -37,6 +37,8 @@ func TestPreviewContractSteersPortUse(t *testing.T) {
 		"会被拒绝",
 		"http://127.0.0.1:<应用实际端口>/",
 		"不要访问 `$PREVIEW_PORT`",
+		"(setsid nohup <命令>",
+		"平台不会替你重启服务",
 	} {
 		if !strings.Contains(PreviewContract, want) {
 			t.Errorf("PreviewContract missing %q", want)
