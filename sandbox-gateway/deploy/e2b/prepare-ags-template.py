@@ -59,8 +59,9 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--cpu-count", required=True, type=int)
     result.add_argument("--memory-mb", required=True, type=int, help="Guest memory in MiB; a multiple of 1024")
     result.add_argument("--storage-gib", type=int, default=20, choices=STORAGE_TIERS, help="AGS disk tier")
-    result.add_argument("--minimum-workspace-gib", type=int, default=19,
-                        help="Required initially available workspace bytes / 2**30; below --storage-gib")
+    result.add_argument("--minimum-workspace-gib", type=int,
+                        help="Required initially available workspace bytes / 2**30; below --storage-gib "
+                             "(default: --storage-gib minus 1). --desktop needs 10 or more, so the 20 GiB tier")
     result.add_argument("--precache-timeout", type=int, default=7200, help="Seconds to wait for image precache")
     result.add_argument("--tool-timeout", type=int, default=900, help="Seconds to wait for the tool to become ACTIVE")
     result.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[3])
@@ -85,6 +86,11 @@ def validate(args: argparse.Namespace) -> dict[str, Any]:
         raise PreparationError("--memory-mb must be a positive multiple of 1024")
     if min(args.precache_timeout, args.tool_timeout) <= 0:
         raise PreparationError("precache and tool timeouts must be positive")
+    if args.minimum_workspace_gib is None:
+        args.minimum_workspace_gib = args.storage_gib - 1
+    if args.desktop and args.storage_gib <= DESKTOP_MIN_WORKSPACE_GIB:
+        raise PreparationError("--desktop needs --storage-gib 20: its " + str(DESKTOP_MIN_WORKSPACE_GIB)
+                               + " GiB minimum workspace must stay below the disk tier")
     if not 0 < args.minimum_workspace_gib < args.storage_gib:
         raise PreparationError("--minimum-workspace-gib must be positive and below --storage-gib (filesystem overhead)")
     plan = base.validate(argparse.Namespace(
@@ -94,7 +100,7 @@ def validate(args: argparse.Namespace) -> dict[str, Any]:
         desktop_min_workspace_gib=DESKTOP_MIN_WORKSPACE_GIB)
     plan.pop("alias")
     plan.update(
-        provider=DIALECT, image=args.image, imageReference=image["repository"] + ":" + image["tag"],
+        provider=DIALECT, image=args.image,
         imageDigest=image["digest"], registryType=args.registry_type, region=args.region,
         apiURL="https://api." + args.region + ".tencentags.com", toolName=args.tool_name,
         storageGiB=args.storage_gib, envdMinimum=".".join(map(str, ENVD_MINIMUM)),
@@ -110,7 +116,8 @@ def tool_request(args: argparse.Namespace, plan: dict[str, Any]) -> dict[str, An
         "NetworkConfiguration": {"NetworkMode": "PUBLIC"},
         "RoleArn": args.role_arn,
         "CustomConfiguration": {
-            "Image": plan["imageReference"],
+            # tag@digest: AGS rejects the tool if the tag no longer resolves to this digest.
+            "Image": plan["image"],
             "ImageRegistryType": args.registry_type,
             # envd only: the gateway uploads and starts its relay and bootstrap.
             "Command": ["/usr/bin/envd"],
@@ -137,7 +144,7 @@ def wait_until(check: Callable[[], bool], timeout: int, message: str, sleep: Cal
 
 def precache(ags: Any, args: argparse.Namespace, plan: dict[str, Any], report: dict[str, Any],
              sleep: Callable[[float], None], clock: Callable[[], float]) -> None:
-    created = ags.call("CreatePreCacheImageTask", {"Image": plan["imageReference"], "ImageRegistryType": args.registry_type})
+    created = ags.call("CreatePreCacheImageTask", {"Image": plan["image"], "ImageRegistryType": args.registry_type})
     precache_id = created.get("PreCacheImageId")
     if not isinstance(precache_id, str) or not precache_id:
         raise PreparationError("AGS did not return a precache identifier")
@@ -250,6 +257,12 @@ def prepare(args: argparse.Namespace, ags: Any, sandbox_class: Any,
     return report
 
 
+def cloud_credential(credential: Any, environ: Any) -> Any:
+    """Long-term keys, or temporary STS credentials when TENCENTCLOUD_SESSION_TOKEN is set."""
+    token = environ.get("TENCENTCLOUD_SESSION_TOKEN", "").strip() or None
+    return credential.Credential(environ["TENCENTCLOUD_SECRET_ID"].strip(), environ["TENCENTCLOUD_SECRET_KEY"].strip(), token)
+
+
 class AGSClient:
     """Tencent Cloud API calls with operator-safe errors (codes only, never bodies)."""
 
@@ -262,7 +275,7 @@ class AGSClient:
 
         self._models, self._error = models, TencentCloudSDKException
         profile = ClientProfile(httpProfile=HttpProfile(reqTimeout=request_timeout))
-        self._client = ags_client.AgsClient(credential.EnvironmentVariableCredential().get_credential(), region, profile)
+        self._client = ags_client.AgsClient(cloud_credential(credential, os.environ), region, profile)
 
     def call(self, action: str, params: dict[str, Any]) -> dict[str, Any]:
         request = getattr(self._models, action + "Request")()

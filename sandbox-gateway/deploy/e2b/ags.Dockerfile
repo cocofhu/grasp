@@ -7,7 +7,7 @@
 #     --build-arg BASE_IMAGE=ghcr.io/cocofhu/universal-sandbox@sha256:<digest> \
 #     -t <tcr-or-ccr>/<namespace>/grasp-ags:<version> .
 ARG BASE_IMAGE
-ARG ENVD_IMAGE=ccr.ccs.tencentyun.com/ags-image/envd:v0.5.14
+ARG ENVD_IMAGE=ccr.ccs.tencentyun.com/ags-image/envd:v0.5.14@sha256:339efc1a2186ae32b9cbe388c0069c33f9c844361d7dcbc830f4e9863d6e8e51
 
 FROM ${ENVD_IMAGE} AS envd
 

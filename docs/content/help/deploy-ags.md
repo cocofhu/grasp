@@ -84,7 +84,7 @@ AGS 拉取私有仓库的镜像时会扮演这个角色。
 
 | 凭据 | 从哪里来 | 谁使用 |
 | --- | --- | --- |
-| 腾讯云 API 密钥（`TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY`） | 发布账号的 API 密钥 | 发布工具：预热镜像、创建沙箱工具 |
+| 腾讯云 API 密钥（`TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY`；用 STS 临时凭证时另加 `TENCENTCLOUD_SESSION_TOKEN`） | 发布账号的 API 密钥或临时凭证 | 发布工具：预热镜像、创建沙箱工具 |
 | AGS API Key | AGS 控制台的 API Key 管理，或 `CreateAPIKey` 接口 | 发布工具的探针（`E2B_API_KEY`），以及运行中的网关 |
 
 ## 第 1 步：构建并推送镜像 {#image}
@@ -126,21 +126,21 @@ python3 -m venv /tmp/grasp-ags-builder
 
 | 参数 | 含义 |
 | --- | --- |
-| `--image` | `仓库:tag@sha256:digest`。工具用 tag 创建沙箱工具，并核对平台解析出的 digest 与这里一致 |
+| `--image` | `仓库:tag@sha256:digest`。完整引用会传给 AGS：tag 已指向别的镜像时，预热和创建工具都会被拒绝 |
 | `--registry-type` | `enterprise`（TCR 企业版）或 `personal`（CCR 个人版） |
 | `--role-arn` | 第 1 步准备的拉取角色 |
 | `--tool-name` | 新的沙箱工具名，每次发布换一个版本号，例如 `grasp-standard-v2` |
 | `--name` | 网关里的模板名，也是 Grasp 命名连接里的 `profile` |
 | `--cpu-count` / `--memory-mb` | 沙箱规格；内存必须是 1024 的整数倍 |
 | `--storage-gib` | 磁盘档位，默认 20，可选 1、5、10、20 |
-| `--minimum-workspace-gib` | 创建时 `/root/workspace` 至少要有的可用空间，默认 19，必须小于磁盘档位 |
-| `--desktop` | 镜像是桌面版；同时检查桌面依赖，要求至少 4 CPU、8192 MiB、10 GiB 工作区 |
+| `--minimum-workspace-gib` | 创建时 `/root/workspace` 至少要有的可用空间，默认是磁盘档位减 1，必须小于磁盘档位 |
+| `--desktop` | 镜像是桌面版；同时检查桌面依赖，要求至少 4 CPU、8192 MiB、10 GiB 工作区，因此只能用 20 GiB 档位 |
 | `--dry-run` | 只校验参数，不连接腾讯云 |
 
 工具按顺序执行：
 
-1. **预热镜像**，并确认预热结果的 digest 与 `--image` 一致。tag 被改指向别的镜像时直接失败。
-2. **创建沙箱工具**：启动命令 `/usr/bin/envd`，`/health` 健康检查，声明端口 49983（envd）和 8081（网关中继），公网网络。等它进入 `ACTIVE`，并再次核对 digest。
+1. **预热镜像**。用完整的 `tag@digest` 引用，tag 被改指向别的镜像时平台直接拒绝；工具再核对一次预热结果的 digest。
+2. **创建沙箱工具**：同样用 `tag@digest` 引用；启动命令 `/usr/bin/envd`，`/health` 健康检查，声明端口 49983（envd）和 8081（网关中继），公网网络。等它进入 `ACTIVE`，并再次核对 digest。
 3. **探针**：用这个工具起一个禁止公网入站和出网、5 分钟后销毁的临时沙箱，检查引导程序、`IMAGE_LEVEL`、各 Agent CLI、envd 版本（不低于 0.3.0）和实际可用空间，然后删除它。
 
 实测耗时：标准镜像预热约 4 分钟，桌面镜像约 6 分钟，工具创建和探针各十几秒。同一个 tag 重复运行时会复用已有预热。
@@ -157,7 +157,9 @@ python3 -m venv /tmp/grasp-ags-builder
 }
 ```
 
-失败时 `stage` 字段说明卡在哪一步（`precache`、`tool`、`probe` 或 `cleanup`），`message` 给出原因，沙箱工具失败时 `toolStatusReason` 是腾讯云的错误码。探针失败时沙箱工具会保留，`toolID` 供排查，确认后在 AGS 控制台删除。
+失败时 `stage` 字段说明卡在哪一步（`precache`、`tool`、`probe` 或 `cleanup`），`message` 给出原因，沙箱工具失败时 `toolStatusReason` 是腾讯云的错误码。`tool` 和 `probe` 阶段失败时（工具未进入 `ACTIVE`、等待超时、digest 不一致或探针失败），沙箱工具都会保留，`toolID` 供排查，确认后在 AGS 控制台删除。
+
+沙箱工具在创建时就固定了镜像 digest。实测把同一个 tag 覆盖推送成别的镜像后，用这个工具新建的沙箱仍运行原来的镜像。即便如此，仍建议每次发布用新 tag，并在 TCR 企业版开启 tag 不可变，避免排查时对不上版本。
 
 桌面模板单独发布一份：
 
@@ -229,7 +231,7 @@ docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml ex
 
 ## 发布新版本与回滚 {#release}
 
-- 每次升级环境镜像：构建新 tag，用新的 `--tool-name` 发布，把网关 YAML 的 `templateID` 换成新工具 ID 后重启网关。
+- 每次升级环境镜像：构建新 tag（不要覆盖已有 tag），用新的 `--tool-name` 发布，把网关 YAML 的 `templateID` 换成新工具 ID 后重启网关。
 - 保留上一个沙箱工具。出现问题时把 `templateID` 改回旧值即可回滚；已经存在的沙箱不受影响。
 - 灰度：在同一网关里登记新旧两个模板名，或单独起一个网关，通过 Grasp 命名连接的 `profile` 或 `default_gateway` 放量。
 - 多地域：每个地域各自预热、各自建工具，每个地域运行一个网关（`apiURL`、`stateDir` 各不相同）。
@@ -243,10 +245,11 @@ docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml ex
 | --- | --- |
 | `toolStatusReason` 为 `AuthFailure.Registry` | 拉取角色缺少 `QcloudTCRReadOnlyAccess`，或角色载体不是 Agent Runtime |
 | 发布工具提示 `CreateSandboxTool was rejected` 且带 `UnauthorizedOperation` | 发布账号缺少 AGS 操作权限或 `cam:PassRole` |
-| `the precached image digest differs from the pinned --image digest` | tag 已被推送成别的镜像。重新确认 digest，或换一个新 tag |
+| `does not resolve to the supplied digest`，或 `the precached image digest differs from the pinned --image digest` | tag 已被推送成别的镜像。重新确认 digest，或换一个新 tag |
 | 沙箱工具 `FAILED`，原因为 `DependencyUnavailable` | 平台拉取镜像失败，多见于第三方仓库或网络抖动。确认仓库在同地域后重试 |
 | `private dependency/capacity probe failed` | 镜像不是 Grasp 环境镜像，或 envd、CLI、引导程序与当前代码版本不匹配。用与 Grasp 版本对应的环境镜像重建 |
 | 可用空间不足 | `--minimum-workspace-gib` 超过磁盘档位的实际可用空间；20 GiB 档位最多填 19 |
+| 会话创建后引导报错或一直等到超时 | 网关在 `tencent-ags` 下拿不到 envd 的真实版本，只依赖发布工具的探针。确认沙箱工具是用 `prepare-ags-template.py` 发布的：手工创建的工具，或换成旧版 envd 的镜像，会在这一步才失败 |
 | 网关日志 `unsupported envd version` | 网关配置漏了 `dialect: tencent-ags`，或网关版本太旧 |
 | 网关日志 `cwd '/workspace' does not exist` | 网关版本太旧，升级到支持 `tencent-ags` 的版本 |
 | 会话创建后卡在下载运行时 | 沙箱访问不到 `GRASP_MCP_ADVERTISE`。确认它是公网可达的 HTTPS 地址，且只开放回连所需路径 |

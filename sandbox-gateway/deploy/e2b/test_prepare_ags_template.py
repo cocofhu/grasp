@@ -109,7 +109,8 @@ class PrepareAGSTemplateTest(unittest.TestCase):
 
     def test_validate_requires_pinned_tagged_image_and_ags_profile(self):
         plan = tool.validate(self.args())
-        self.assertEqual(plan["imageReference"], "ccr.ccs.tencentyun.com/team/grasp-ags:4.0.4-v1")
+        self.assertEqual(plan["image"], IMAGE)
+        self.assertEqual(plan["minimumInitialWorkspaceGiB"], 19)
         self.assertEqual(plan["imageDigest"], DIGEST)
         self.assertEqual(plan["apiURL"], "https://api.ap-guangzhou.tencentags.com")
         self.assertNotIn("alias", plan)
@@ -123,6 +124,25 @@ class PrepareAGSTemplateTest(unittest.TestCase):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             tool.parser().parse_args(["--image", IMAGE, "--registry-type", "personal", "--role-arn", ROLE, "--tool-name", "x",
                                       "--name", "s", "--cpu-count", "4", "--memory-mb", "8192", "--storage-gib", "30"])
+
+    def test_workspace_default_follows_storage_tier(self):
+        for storage, expected in ((20, 19), (10, 9), (5, 4)):
+            with self.subTest(storage=storage):
+                self.assertEqual(tool.validate(self.args(storage_gib=storage))["minimumInitialWorkspaceGiB"], expected)
+        with self.assertRaises(tool.PreparationError):
+            tool.validate(self.args(storage_gib=1))
+        with self.assertRaises(tool.PreparationError) as caught:
+            tool.validate(self.args(desktop=True, storage_gib=10))
+        self.assertIn("--storage-gib 20", str(caught.exception))
+        self.assertEqual(tool.validate(self.args(desktop=True))["minimumInitialWorkspaceGiB"], 19)
+
+    def test_cloud_credential_supports_temporary_tokens(self):
+        made = []
+        fake = SimpleNamespace(Credential=lambda *parts: made.append(parts) or parts)
+        tool.cloud_credential(fake, {"TENCENTCLOUD_SECRET_ID": " id ", "TENCENTCLOUD_SECRET_KEY": "key"})
+        tool.cloud_credential(fake, {"TENCENTCLOUD_SECRET_ID": "id", "TENCENTCLOUD_SECRET_KEY": "key", "TENCENTCLOUD_SESSION_TOKEN": "sts"})
+        tool.cloud_credential(fake, {"TENCENTCLOUD_SECRET_ID": "id", "TENCENTCLOUD_SECRET_KEY": "key", "TENCENTCLOUD_SESSION_TOKEN": " "})
+        self.assertEqual(made, [("id", "key", None), ("id", "key", "sts"), ("id", "key", None)])
 
     def test_desktop_uses_ags_workspace_floor(self):
         for gib in (10, 19):
@@ -152,13 +172,12 @@ class PrepareAGSTemplateTest(unittest.TestCase):
         self.assertEqual([name for name, _ in self.ags.calls], [
             "CreatePreCacheImageTask", "DescribePreCacheImageTask", "DescribePreCacheImageTask",
             "CreateSandboxTool", "DescribeSandboxToolList", "DescribeSandboxToolList"])
-        self.assertEqual(self.ags.request("CreatePreCacheImageTask"),
-                         {"Image": "ccr.ccs.tencentyun.com/team/grasp-ags:4.0.4-v1", "ImageRegistryType": "personal"})
+        self.assertEqual(self.ags.request("CreatePreCacheImageTask"), {"Image": IMAGE, "ImageRegistryType": "personal"})
         request = self.ags.request("CreateSandboxTool")
         custom = request["CustomConfiguration"]
         self.assertEqual((request["ToolName"], request["ToolType"], request["RoleArn"]), ("grasp-std-v1", "custom", ROLE))
         self.assertEqual(request["NetworkConfiguration"], {"NetworkMode": "PUBLIC"})
-        self.assertEqual(custom["Image"], "ccr.ccs.tencentyun.com/team/grasp-ags:4.0.4-v1")
+        self.assertEqual(custom["Image"], IMAGE)
         self.assertEqual(custom["Command"], ["/usr/bin/envd"])
         self.assertEqual({p["Port"] for p in custom["Ports"]}, {49983, 8081})
         self.assertEqual(custom["Resources"], {"CPU": "4", "Memory": "8Gi", "Storage": "20Gi"})
@@ -311,7 +330,7 @@ class PrepareAGSTemplateTest(unittest.TestCase):
         expected = "".join(tool.base.profile_line(name, value) for name, value in tool.base.BUILD_ENV.items())
         self.assertIsNotNone(block)
         self.assertEqual(block.group(1), expected)
-        self.assertIn("ccr.ccs.tencentyun.com/ags-image/envd:v0.5.14", dockerfile)
+        self.assertRegex(dockerfile, r"ENVD_IMAGE=ccr\.ccs\.tencentyun\.com/ags-image/envd:v0\.5\.14@sha256:[0-9a-f]{64}\n")
         self.assertIn("/usr/bin/envd", dockerfile)
 
 
@@ -367,7 +386,8 @@ class EnvdProbeTest(unittest.TestCase):
 
     def test_standard_e2b_probe_skips_envd(self):
         plan = tool.base.validate(SimpleNamespace(**{**vars(PrepareAGSTemplateTest.args(PrepareAGSTemplateTest())),
-                                                      "image": "ghcr.io/x/grasp@" + DIGEST, "alias": "a", "min_free_disk_mb": None}))
+                                                      "image": "ghcr.io/x/grasp@" + DIGEST, "alias": "a", "min_free_disk_mb": None,
+                                                      "minimum_workspace_gib": 19}))
         self.assertIn('"envdMinimum": null', tool.base.validation_command(plan, require_disk=False))
 
 

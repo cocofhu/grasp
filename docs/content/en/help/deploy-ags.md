@@ -84,7 +84,7 @@ The setup uses two separate credentials. Pass both through the environment only,
 
 | Credential | Source | Used by |
 | --- | --- | --- |
-| Tencent Cloud API key (`TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY`) | The publishing account's API key | Preparation tool: precache and sandbox tool creation |
+| Tencent Cloud API key (`TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY`, plus `TENCENTCLOUD_SESSION_TOKEN` for STS temporary credentials) | The publishing account's API key or temporary credentials | Preparation tool: precache and sandbox tool creation |
 | AGS API key | API Key management in the AGS console, or the `CreateAPIKey` API | The preparation tool's probe (`E2B_API_KEY`) and the running gateway |
 
 ## Step 1: Build and push the image {#image}
@@ -126,21 +126,21 @@ python3 -m venv /tmp/grasp-ags-builder
 
 | Flag | Meaning |
 | --- | --- |
-| `--image` | `repository:tag@sha256:digest`. The tool creates the sandbox tool from the tag and checks that the platform resolved this digest |
+| `--image` | `repository:tag@sha256:digest`. The full reference goes to AGS, which rejects both precache and tool creation if the tag now points elsewhere |
 | `--registry-type` | `enterprise` (TCR Enterprise) or `personal` (CCR Personal) |
 | `--role-arn` | The pull role from the previous section |
 | `--tool-name` | A new sandbox tool name; bump the version on every release, such as `grasp-standard-v2` |
 | `--name` | The template name in the gateway, also the `profile` in Grasp named connections |
 | `--cpu-count` / `--memory-mb` | Sandbox size; memory must be a multiple of 1024 |
 | `--storage-gib` | Disk tier, default 20; one of 1, 5, 10 or 20 |
-| `--minimum-workspace-gib` | Free space `/root/workspace` must have at creation, default 19; must be below the disk tier |
-| `--desktop` | The image is the desktop variant; also checks desktop dependencies and needs at least 4 CPU, 8192 MiB and 10 GiB of workspace |
+| `--minimum-workspace-gib` | Free space `/root/workspace` must have at creation; defaults to the disk tier minus 1 and must be below it |
+| `--desktop` | The image is the desktop variant; also checks desktop dependencies and needs at least 4 CPU, 8192 MiB and 10 GiB of workspace, so only the 20 GiB tier works |
 | `--dry-run` | Validate arguments only, without contacting Tencent Cloud |
 
 The tool runs three stages in order:
 
-1. **Precache the image** and confirm the precached digest matches `--image`. If the tag now points at a different image, it fails.
-2. **Create the sandbox tool**: start command `/usr/bin/envd`, a `/health` probe, ports 49983 (envd) and 8081 (gateway relay), public networking. It waits for `ACTIVE` and checks the digest again.
+1. **Precache the image** with the full `tag@digest` reference. If the tag now points at a different image, the platform rejects it; the tool also checks the precached digest.
+2. **Create the sandbox tool** with the same `tag@digest` reference: start command `/usr/bin/envd`, a `/health` probe, ports 49983 (envd) and 8081 (gateway relay), public networking. It waits for `ACTIVE` and checks the digest again.
 3. **Probe**: start a temporary sandbox from the tool with no public ingress or egress and a 5-minute expiry, check the bootstrap, `IMAGE_LEVEL`, every Agent CLI, the envd version (0.3.0 or later) and the actual free space, then delete it.
 
 Measured times: about 4 minutes to precache the standard image and 6 for the desktop image; tool creation and the probe take a few seconds each. Re-running with the same tag reuses the existing precache.
@@ -157,7 +157,9 @@ On success the JSON output includes two ready-to-use blocks:
 }
 ```
 
-On failure, `stage` shows where it stopped (`precache`, `tool`, `probe` or `cleanup`) and `message` explains why; when the sandbox tool fails, `toolStatusReason` carries Tencent Cloud's error code. If the probe fails the sandbox tool is kept and `toolID` is reported for investigation; delete it in the AGS console when you're done.
+On failure, `stage` shows where it stopped (`precache`, `tool`, `probe` or `cleanup`) and `message` explains why; when the sandbox tool fails, `toolStatusReason` carries Tencent Cloud's error code. If the `tool` or `probe` stage fails (the tool never becomes `ACTIVE`, the wait times out, the digest differs, or the probe fails), the sandbox tool is kept and `toolID` is reported for investigation; delete it in the AGS console when you're done.
+
+A sandbox tool pins the image digest when it is created. In testing, re-pushing the same tag with a different image did not change what new sandboxes from that tool ran. Still use a new tag for every release and turn on tag immutability in TCR Enterprise, so versions stay easy to trace.
 
 Publish the desktop template separately:
 
@@ -229,7 +231,7 @@ This repository has been tested with the gateway code in the Guangzhou region: c
 
 ## Releases and rollback {#release}
 
-- To upgrade the environment image, build a new tag, publish it with a new `--tool-name`, replace `templateID` in the gateway YAML with the new tool ID, and restart the gateway.
+- To upgrade the environment image, build a new tag (never overwrite an existing one), publish it with a new `--tool-name`, replace `templateID` in the gateway YAML with the new tool ID, and restart the gateway.
 - Keep the previous sandbox tool. To roll back, change `templateID` back; existing sandboxes are unaffected.
 - For gradual rollout, register the old and new template names in one gateway or run a separate gateway, and shift traffic with the named connection's `profile` or `default_gateway`.
 - For multiple regions, precache and create tools in each region and run one gateway per region with its own `apiURL` and `stateDir`.
@@ -243,10 +245,11 @@ Billing covers AGS CPU and memory run time plus storage; paused sandboxes, preca
 | --- | --- |
 | `toolStatusReason` is `AuthFailure.Registry` | The pull role lacks `QcloudTCRReadOnlyAccess`, or its carrier isn't Agent Runtime |
 | `CreateSandboxTool was rejected` with `UnauthorizedOperation` | The publishing account lacks the AGS actions or `cam:PassRole` |
-| `the precached image digest differs from the pinned --image digest` | The tag was pushed with a different image. Confirm the digest or use a new tag |
+| `does not resolve to the supplied digest`, or `the precached image digest differs from the pinned --image digest` | The tag was pushed with a different image. Confirm the digest or use a new tag |
 | Sandbox tool `FAILED` with `DependencyUnavailable` | The platform couldn't pull the image, usually from a third-party registry or a network glitch. Confirm the registry is in the same region and retry |
 | `private dependency/capacity probe failed` | The image isn't a Grasp environment image, or its envd, CLIs or bootstrap don't match this code version. Rebuild from the environment image for your Grasp version |
 | Not enough free space | `--minimum-workspace-gib` exceeds what the disk tier provides; the 20 GiB tier allows at most 19 |
+| Bootstrap fails or waits until it times out after a session is created | Under `tencent-ags` the gateway can't see the real envd version and relies on the preparation tool's probe. Make sure the sandbox tool was published with `prepare-ags-template.py`: a hand-made tool, or an image with an older envd, fails only at this point |
 | Gateway log shows `unsupported envd version` | The gateway configuration is missing `dialect: tencent-ags`, or the gateway is too old |
 | Gateway log shows `cwd '/workspace' does not exist` | The gateway is too old; upgrade to a version that supports `tencent-ags` |
 | A new session hangs while downloading the runtime | Sandboxes can't reach `GRASP_MCP_ADVERTISE`. Make sure it's an internet-reachable HTTPS address that exposes only the callback paths |

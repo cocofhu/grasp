@@ -176,7 +176,8 @@ docker push "$AGS_IMAGE_TAG"   # 记下输出的 digest
 python3 -m venv /tmp/grasp-ags-builder
 /tmp/grasp-ags-builder/bin/python -m pip install -r sandbox-gateway/deploy/e2b/requirements-ags.txt
 
-# 先设置 TENCENTCLOUD_SECRET_ID、TENCENTCLOUD_SECRET_KEY 与 E2B_API_KEY（AGS API Key）。
+# 先设置 TENCENTCLOUD_SECRET_ID、TENCENTCLOUD_SECRET_KEY 与 E2B_API_KEY（AGS API Key）；
+# 使用 STS 临时凭证时另设 TENCENTCLOUD_SESSION_TOKEN。
 /tmp/grasp-ags-builder/bin/python sandbox-gateway/deploy/e2b/prepare-ags-template.py \
   --image "$AGS_IMAGE_TAG@sha256:<push 输出的 digest>" \
   --registry-type enterprise \
@@ -189,8 +190,8 @@ python3 -m venv /tmp/grasp-ags-builder
 
 工具依次完成：
 
-1. 主动预热镜像，并确认预热结果的摘要等于 `--image` 中固定的摘要。标签被改指向时直接失败。完整镜像冷预热约 4 分钟，每个新标签都会重新预热。
-2. 创建新的 Tool：命令 `/usr/bin/envd`，`/health:49983` 健康检查，端口 `49983`、`8081`，存储 `--storage-gib`（默认 20），网络 `PUBLIC`。等待 Tool 进入 `ACTIVE`，并确认 Tool 解析出的镜像摘要。
+1. 用完整的 `tag@sha256:` 引用主动预热镜像。标签已指向别的镜像时，AGS 直接拒绝（`does not resolve to the supplied digest`）；工具再核对一次预热结果的摘要。完整镜像冷预热约 4 分钟，每个新标签都会重新预热。
+2. 用同一个 `tag@sha256:` 引用创建新的 Tool：命令 `/usr/bin/envd`，`/health:49983` 健康检查，端口 `49983`、`8081`，存储 `--storage-gib`（默认 20），网络 `PUBLIC`。等待 Tool 进入 `ACTIVE`，并确认 Tool 记录的镜像摘要。Tool 创建时就固定了摘要：实测之后把同一标签覆盖推送成别的镜像，新建的沙箱仍运行原镜像。仍建议每次发布使用新标签，并在 TCR 企业版开启标签不可变。
 3. 用 Tool 创建一个禁止公网入站、禁止出网、300 秒后销毁的探针 guest，执行与 E2B 相同的依赖和容量检查，再加上 envd 检查，然后删除 guest。
 
 成功结果包含 `gatewayE2B`（`dialect`、`apiURL`）和 `gatewayTemplates`，直接填入 gateway YAML：
@@ -205,7 +206,7 @@ e2b:
     standard: {templateID: sdt-xxxxxxxx, cpuCores: 4, memoryMB: 8192, diskGi: 19}
 ```
 
-桌面模板用桌面镜像（`universal-sandbox:<版本>-desktop` 的 digest）构建适配镜像，再加 `--desktop`。CPU 和内存要求与 E2B 相同（至少 4 CPU、8192 MiB），工作区至少 10 GiB，需要 20Gi 存储档位：
+桌面模板用桌面镜像（`universal-sandbox:<版本>-desktop` 的 digest）构建适配镜像，再加 `--desktop`。CPU 和内存要求与 E2B 相同（至少 4 CPU、8192 MiB），工作区至少 10 GiB，因此只能使用 20Gi 存储档位（`--minimum-workspace-gib` 默认是档位减 1，即 19）：
 
 ```bash
 /tmp/grasp-ags-builder/bin/python sandbox-gateway/deploy/e2b/prepare-ags-template.py \
@@ -216,7 +217,9 @@ e2b:
   --output /tmp/grasp-ags-desktop-template.json
 ```
 
-每次发布使用新的 `--tool-name`，保留上一个 Tool 用于回滚。探针失败时 Tool 仍然保留，结果里的 `toolID` 供排查，确认后在 AGS 控制台删除。一个 gateway 对应一个地域；多地域、灰度和回滚通过多个 gateway 或多个模板名，加上 Grasp 命名连接的 `profile` 实现。
+每次发布使用新的 `--tool-name`，保留上一个 Tool 用于回滚。`tool` 或 `probe` 阶段失败时（Tool 未进入 `ACTIVE`、等待超时、摘要不一致或探针失败），Tool 都会保留，结果里的 `toolID` 供排查，确认后在 AGS 控制台删除。
+
+`tencent-ags` 下 gateway 拿不到 envd 的真实版本，只依赖准备工具的探针。手工创建的 Tool 或换了旧版 envd 的镜像，会在创建沙箱、执行引导时才失败，表现为引导报错或等到超时。遇到引导超时，先确认 Tool 是用 `prepare-ags-template.py` 发布的。一个 gateway 对应一个地域；多地域、灰度和回滚通过多个 gateway 或多个模板名，加上 Grasp 命名连接的 `profile` 实现。
 
 桌面模板已在 AGS 上验收：Openbox 桌面、noVNC、桌面 MCP 截图与启动应用、Blender MCP 建模，暂停恢复后窗口和场景保持。尚未在 AGS 上验收的项：沙箱内 Docker、`keep > 1` 的独立快照和 VPC 网络模式。
 
