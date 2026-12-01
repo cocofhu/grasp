@@ -181,6 +181,37 @@ const e2b: Driver = {
   },
 };
 
+const ags: Driver = {
+  zh: {
+    label: "Grasp · 接入腾讯云 AGS", file: "/absolute/private/gateway.ags.yaml", term: "构建机 · 仓库根目录", checksTitle: "在 AGS 上验收",
+    steps: [
+      ["写好网关配置", "沿用 E2B 驱动，设置 dialect: tencent-ags 和地域 apiURL；templateID 填沙箱工具 ID，sandboxURL 留空。", "配置"],
+      ["构建、预热并发布", "ags.Dockerfile 给环境镜像加上 envd 并推到 TCR；prepare-ags-template.py 预热镜像、创建沙箱工具并探针验证。", "发布"],
+      ["网关调用 AGS", "Grasp 与网关同机；网关用 AGS API Key 管理沙箱，再经 8081 私有中继连到沙箱里的各个服务。", "拓扑"],
+      ["验收暂停与恢复", "探针不替代运行验证：在 Grasp 里实测创建、暂停恢复和各个连接。", "验收"],
+    ],
+    config: [["driver:", "e2b"], ["e2b.dialect:", "tencent-ags"], ["e2b.apiURL:", "https://api.ap-guangzhou.tencentags.com"], ["e2b.stateDir:", "/data/e2b"], ["templates.standard.templateID:", "sdt-xxxxxxxx"], ["cpuCores · memoryMB · diskGi:", "4 · 8192 · 19"], ["E2B_API_KEY=", "•••••••• AGS API Key"]],
+    commands: [["$ docker build -f ags.Dockerfile -t …/grasp-ags:v1 ."], ["$ docker push …/grasp-ags:v1"], ["$ python prepare-ags-template.py \\"], ["    --image …:v1@sha256:… --registry-type enterprise", "dim"], ["✓ precache · digest matches", "ok"], ["✓ sandbox tool sdt-… ACTIVE", "ok"], ["✓ probe · envd 0.5.14 · 19.6 GiB free", "ok"], ["→ gatewayE2B · gatewayTemplates", "dim"], ["$ docker compose … -f compose.e2b.yaml up -d"], ["✓ gateway 127.0.0.1:8899 healthy", "ok"]],
+    topo: [{ icon: "", logo: "grasp", title: "Grasp", sub: "host 网络 · 同一宿主" }, { icon: "gateway", title: "E2B 网关", sub: "dialect: tencent-ags" }, { icon: "chip", title: "AGS 控制 API", sub: "api.<地域>.tencentags.com" }, { icon: "cube", title: "AGS 沙箱", sub: "沙箱工具 · 暂停 / 恢复" }],
+    links: ["loopback", "HTTPS · API Key", "创建 · 暂停 · 恢复"],
+    checks: ["创建并就绪", "暂停后恢复原沙箱", "SSH 与文件", "Agent 与 MCP 往返成功", "IDE 与应用预览", "CDP、noVNC 与桌面 MCP"],
+  },
+  en: {
+    label: "Grasp · Tencent Cloud AGS", file: "/absolute/private/gateway.ags.yaml", term: "Build host · repository root", checksTitle: "Check on AGS",
+    steps: [
+      ["Write the gateway config", "Keep the E2B driver with dialect: tencent-ags and the regional apiURL; templateID is the sandbox tool ID.", "Config"],
+      ["Build, precache and publish", "ags.Dockerfile adds envd and pushes to TCR; prepare-ags-template.py precaches, creates the sandbox tool and probes it.", "Publish"],
+      ["The gateway calls AGS", "The gateway calls AGS with the API key and reaches sandbox services over the private 8081 relay.", "Topology"],
+      ["Accept pause and resume", "The probe is not a run check: test create, pause and resume, and every connection in Grasp.", "Accept"],
+    ],
+    config: [["driver:", "e2b"], ["e2b.dialect:", "tencent-ags"], ["e2b.apiURL:", "https://api.ap-guangzhou.tencentags.com"], ["e2b.stateDir:", "/data/e2b"], ["templates.standard.templateID:", "sdt-xxxxxxxx"], ["cpuCores · memoryMB · diskGi:", "4 · 8192 · 19"], ["E2B_API_KEY=", "•••••••• AGS API key"]],
+    commands: [["$ docker build -f ags.Dockerfile -t …/grasp-ags:v1 ."], ["$ docker push …/grasp-ags:v1"], ["$ python prepare-ags-template.py \\"], ["    --image …:v1@sha256:… --registry-type enterprise", "dim"], ["✓ precache · digest matches", "ok"], ["✓ sandbox tool sdt-… ACTIVE", "ok"], ["✓ probe · envd 0.5.14 · 19.6 GiB free", "ok"], ["→ gatewayE2B · gatewayTemplates", "dim"], ["$ docker compose … -f compose.e2b.yaml up -d"], ["✓ gateway 127.0.0.1:8899 healthy", "ok"]],
+    topo: [{ icon: "", logo: "grasp", title: "Grasp", sub: "host network · same host" }, { icon: "gateway", title: "E2B gateway", sub: "dialect: tencent-ags" }, { icon: "chip", title: "AGS control API", sub: "api.<region>.tencentags.com" }, { icon: "cube", title: "AGS sandbox", sub: "sandbox tool · pause / resume" }],
+    links: ["loopback", "HTTPS · API key", "create · pause · resume"],
+    checks: ["Create and become ready", "Pause, then resume the same sandbox", "SSH and files", "Agent and MCP round trip", "IDE and app preview", "CDP, noVNC and desktop MCP"],
+  },
+};
+
 const cloud: Driver = {
   zh: {
     label: "Grasp · 接入公有云沙箱", file: "最小网关契约", term: "控制面 · grasp doctor", checksTitle: "适配网关验收",
@@ -215,4 +246,5 @@ const cloud: Driver = {
 export const DeployDocker: React.FC<{ lang: Lang }> = ({ lang }) => <DeployScene copy={docker[lang]} />;
 export const DeployKubernetes: React.FC<{ lang: Lang }> = ({ lang }) => <DeployScene copy={kubernetes[lang]} />;
 export const DeployE2b: React.FC<{ lang: Lang }> = ({ lang }) => <DeployScene copy={e2b[lang]} />;
+export const DeployAgs: React.FC<{ lang: Lang }> = ({ lang }) => <DeployScene copy={ags[lang]} />;
 export const DeployCloud: React.FC<{ lang: Lang }> = ({ lang }) => <DeployScene copy={cloud[lang]} />;

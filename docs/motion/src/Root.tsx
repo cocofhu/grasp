@@ -2,7 +2,7 @@ import React from "react";
 import { Composition } from "remotion";
 import { Api, API_FRAMES } from "./scenes/Api";
 import { Changes, CHANGES_FRAMES } from "./scenes/Changes";
-import { DEPLOY_FRAMES, DeployCloud, DeployDocker, DeployE2b, DeployKubernetes } from "./scenes/Deploy";
+import { DEPLOY_FRAMES, DeployAgs, DeployCloud, DeployDocker, DeployE2b, DeployKubernetes } from "./scenes/Deploy";
 import { FirstRun, FIRSTRUN_FRAMES } from "./scenes/FirstRun";
 import { GitAuth, GITAUTH_FRAMES } from "./scenes/GitAuth";
 import { Lifecycle, LIFECYCLE_FRAMES } from "./scenes/Lifecycle";
@@ -36,6 +36,7 @@ export const scenes = [
   { id: "deploy-docker", component: DeployDocker, frames: DEPLOY_FRAMES },
   { id: "deploy-k8s", component: DeployKubernetes, frames: DEPLOY_FRAMES },
   { id: "deploy-e2b", component: DeployE2b, frames: DEPLOY_FRAMES },
+  { id: "deploy-ags", component: DeployAgs, frames: DEPLOY_FRAMES },
   { id: "deploy-cloud", component: DeployCloud, frames: DEPLOY_FRAMES },
 ];
 

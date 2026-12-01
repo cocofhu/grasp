@@ -7,6 +7,8 @@ order: 18.5
 keywords: [腾讯云, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, 沙箱工具, prepare-ags-template, tencent-ags, envd]
 ---
 
+![动画：网关 YAML 沿用 E2B 驱动并设置 dialect: tencent-ags、地域 apiURL 和沙箱工具 ID；构建机用 ags.Dockerfile 加入 envd 并推送，prepare-ags-template.py 预热镜像、创建沙箱工具并探针验证；Grasp 与网关同机，网关用 AGS API Key 调用控制 API，经 8081 中继连到沙箱；最后验收创建、暂停恢复和各个连接。](/assets/help/video/deploy-ags-zh.mp4)
+
 腾讯云 Agent Sandbox（AGS，属于 Agent Runtime 产品）提供与 E2B 兼容的控制接口和私有流量通道。Grasp 用现有的 E2B 网关驱动接入它，只需在网关配置里设置 `e2b.dialect: tencent-ags`，不用另写适配网关。沙箱同样支持**连内存一起暂停和恢复**，空闲回收规则与 E2B 一致。
 
 本章按顺序走完一次接入：

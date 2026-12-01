@@ -7,6 +7,8 @@ order: 18.5
 keywords: [Tencent Cloud, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, sandbox tool, prepare-ags-template, tencent-ags, envd]
 ---
 
+![Animation: the gateway YAML keeps the E2B driver and sets dialect: tencent-ags, the regional apiURL and the sandbox tool ID. On the build host, ags.Dockerfile adds envd and the image is pushed; prepare-ags-template.py precaches it, creates the sandbox tool and probes it. Grasp and the gateway share a host, and the gateway calls the AGS control API with its API key and reaches sandboxes over the 8081 relay. Finally create, pause and resume, and every connection are checked.](/assets/help/video/deploy-ags-en.mp4)
+
 Tencent Cloud Agent Sandbox (AGS, part of the Agent Runtime product) exposes an E2B-compatible control API and private traffic channel. Grasp connects to it with the existing E2B gateway driver; set `e2b.dialect: tencent-ags` in the gateway configuration and no separate adapter gateway is needed. Sandboxes can still **pause and resume with memory**, and idle reclaim follows the E2B rules.
 
 This chapter walks through one complete setup:
