@@ -124,9 +124,27 @@ class PrepareAGSTemplateTest(unittest.TestCase):
             tool.parser().parse_args(["--image", IMAGE, "--registry-type", "personal", "--role-arn", ROLE, "--tool-name", "x",
                                       "--name", "s", "--cpu-count", "4", "--memory-mb", "8192", "--storage-gib", "30"])
 
-    def test_desktop_profile_does_not_fit_default_ags_disk(self):
+    def test_desktop_uses_ags_workspace_floor(self):
+        for gib in (10, 19):
+            with self.subTest(gib=gib):
+                self.assertTrue(tool.validate(self.args(desktop=True, minimum_workspace_gib=gib))["desktop"])
+        for changes in ({"minimum_workspace_gib": 9}, {"minimum_workspace_gib": 30}, {"cpu_count": 2}, {"memory_mb": 4096}):
+            with self.subTest(changes=changes), self.assertRaises(tool.PreparationError):
+                tool.validate(self.args(desktop=True, **{"minimum_workspace_gib": 10, **changes}))
         with self.assertRaises(tool.PreparationError):
-            tool.validate(self.args(desktop=True, minimum_workspace_gib=30))
+            tool.base.validate(SimpleNamespace(**{**vars(self.args()), "image": "ghcr.io/x/grasp@" + DIGEST, "alias": "a",
+                                                  "min_free_disk_mb": None, "desktop": True, "minimum_workspace_gib": 10}))
+
+    def test_desktop_publish_probes_desktop_and_reports_ags_floor(self):
+        args = self.args(desktop=True, name="desktop", minimum_workspace_gib=10)
+        report = self.prepare(FakeSandbox({**self.probe, "desktop": True, "workspaceAvailableBytes": 11 * (1 << 30)}), args)
+        self.assertEqual(report["status"], "passed", report)
+        self.assertEqual(report["gatewayTemplates"]["desktop"], {"templateID": "sdt-abc123", "cpuCores": 4, "memoryMB": 8192, "diskGi": 10})
+        self.assertIn("openbox", self.sandbox.command)
+        self.assertIn("blender-mcp", self.sandbox.command)
+        self.ags = FakeAGS()
+        report = self.prepare(FakeSandbox({**self.probe, "desktop": True, "workspaceAvailableBytes": 9 * (1 << 30)}), args)
+        self.assertEqual((report["status"], report["stage"]), ("failed", "probe"))
 
     def test_publish_probe_and_report_gateway_profile(self):
         report = self.prepare()

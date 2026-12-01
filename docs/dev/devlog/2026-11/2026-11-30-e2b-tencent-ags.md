@@ -10,7 +10,7 @@
 - 为什么：讨论 #1380。实测发现 AGS 有三处行为与标准 E2B 不同：
   1. E2B API 固定上报 envdVersion `0.2.10`，与镜像内实际运行的 envd（0.5.14）无关，原门槛会拒绝所有 AGS 沙箱；
   2. 创建请求带 envVars 时，AGS 通过 `/init` 把默认工作目录设为 `/workspace`，Grasp 镜像没有该目录，引导第一步失败；
-  3. Storage 只有 1/5/10/20Gi 四档，20Gi 可用 19.6 GiB。
+    3. Storage 只有 1/5/10/20Gi 四档，20Gi 可用 19.6 GiB。因此 AGS 工具把桌面模板的最低工作区从 30 GiB 降到 10 GiB（`validate()` 新增 `desktop_min_workspace_gib` 参数，E2B 默认值不变），CPU/内存门槛不变。
   另外，拉取 CCR 个人版镜像的角色也必须挂 `QcloudTCRReadOnlyAccess`，只挂 CCR 策略会报 `AuthFailure.Registry`。
 - 如何验证：
   - 离线：gateway `golangci-lint`、`go vet`、`cover-check.sh gateway 90`；`python3 -m unittest discover -s sandbox-gateway/deploy/e2b -p 'test_*.py'`（32 项）。

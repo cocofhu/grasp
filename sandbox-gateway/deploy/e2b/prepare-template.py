@@ -70,7 +70,7 @@ def parser() -> argparse.ArgumentParser:
     return result
 
 
-def validate(args: argparse.Namespace) -> dict[str, Any]:
+def validate(args: argparse.Namespace, desktop_min_workspace_gib: int = DESKTOP_MIN_WORKSPACE_GIB) -> dict[str, Any]:
     if not IMAGE_PATTERN.fullmatch(args.image) or "://" in args.image or "//" in args.image:
         raise PreparationError("--image must be an OCI reference pinned by a complete sha256 digest")
     if not ALIAS_PATTERN.fullmatch(args.alias):
@@ -82,8 +82,9 @@ def validate(args: argparse.Namespace) -> dict[str, Any]:
     if args.min_free_disk_mb is not None and not 0 <= args.min_free_disk_mb <= 2147483647:
         raise PreparationError("--min-free-disk-mb must fit a nonnegative provider int32 value")
     if args.desktop and (args.cpu_count < DESKTOP_MIN_CPU or args.memory_mb < DESKTOP_MIN_MEMORY_MB
-                         or args.minimum_workspace_gib < DESKTOP_MIN_WORKSPACE_GIB):
-        raise PreparationError("--desktop needs at least 4 CPUs, 8192 MiB memory and 30 GiB minimum workspace")
+                         or args.minimum_workspace_gib < desktop_min_workspace_gib):
+        raise PreparationError("--desktop needs at least 4 CPUs, 8192 MiB memory and "
+                               + str(desktop_min_workspace_gib) + " GiB minimum workspace")
     root = args.repo_root.resolve()
     if not (root / BOOTSTRAP).is_file() or not (root / IMAGE_LEVEL).is_file():
         raise PreparationError("--repo-root must contain Grasp's original bootstrap and IMAGE_LEVEL files")

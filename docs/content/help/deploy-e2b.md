@@ -49,7 +49,7 @@ python3 -m venv /tmp/grasp-e2b-builder
 
 需要桌面镜像时，用桌面镜像的 digest 加 `--desktop` 另建一份模板（至少 4 CPU、8192 MiB、30 GiB），再在命名连接里写 `profile: desktop` 选用。
 
-**腾讯云 Agent Sandbox（AGS）** 不走上面的构建。先用 `ags.Dockerfile` 给环境镜像加上腾讯修改版 envd 并推到 TCR/CCR，再用 `prepare-ags-template.py` 预热镜像、创建沙箱工具，并起探针 guest 验证。结果里的 `templateID` 是沙箱工具 ID，网关 YAML 另加 `e2b.dialect: tencent-ags`。AGS 磁盘最大 20 GiB，`diskGi` 最多填 19。完整步骤和所需 CAM 权限见 [E2B 部署指南的 AGS 一节](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md)。
+**腾讯云 Agent Sandbox（AGS）** 不走上面的构建。先用 `ags.Dockerfile` 给环境镜像加上腾讯修改版 envd 并推到 TCR/CCR，再用 `prepare-ags-template.py` 预热镜像、创建沙箱工具，并起探针 guest 验证。结果里的 `templateID` 是沙箱工具 ID，网关 YAML 另加 `e2b.dialect: tencent-ags`。AGS 磁盘最大 20 GiB，`diskGi` 最多填 19；桌面模板在 AGS 上的工作区要求放宽到 10 GiB。完整步骤和所需 CAM 权限见 [E2B 部署指南的 AGS 一节](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md)。
 
 ## 2. 配置并启动 {#start}
 

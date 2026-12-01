@@ -153,7 +153,7 @@ AGS 提供 E2B 兼容的控制 API 与私有流量，沿用本驱动，在 gatew
 - **模板是沙箱工具（Tool）。** AGS 直接运行 OCI 镜像，镜像本身必须带 envd。用 [ags.Dockerfile](ags.Dockerfile) 在固定摘要的 Grasp 环境镜像上叠加腾讯修改版 envd，再由 `prepare-ags-template.py` 预热镜像、创建 Tool 并探针验证。`templateID` 填 Tool ID（`sdt-…`）。
 - **上报的 envdVersion 不可信。** AGS 的 API 固定返回 `0.2.10`，与镜像内实际 envd 无关。`tencent-ags` 下 gateway 不再以上报版本作门槛，身份、令牌和所有权校验不变；envd 能力（≥ 0.3.0、`/bin/sh`、`/usr/bin/nice`）改由准备工具在探针里实测镜像内的二进制。
 - **默认工作目录。** 创建时带 `envVars`，AGS 会把 envd 的默认工作目录设为 `/workspace`。gateway 启动引导进程时显式使用 `cwd: /`，镜像不需要该目录。
-- **磁盘上限。** `Resources.Storage` 只有 `1/5/10/20Gi` 四档，20Gi 实测可用约 19.6 GiB，所以 `diskGi` 最多 19。桌面模板要求 30 GiB，需先向腾讯云申请更大磁盘。
+- **磁盘上限。** `Resources.Storage` 只有 `1/5/10/20Gi` 四档，20Gi 实测可用约 19.6 GiB，所以 `diskGi` 最多 19。受此限制，AGS 上的桌面模板最低工作区要求是 10 GiB，而不是 E2B 的 30 GiB；Blender 工程、素材等大文件的余量会相应变小。
 - **私有流量。** 沿用 provider 返回的沙箱域名，`sandboxURL` 留空。Tool 必须声明 `49983`（envd）和 `8081`（gateway relay），准备工具已固定这两个端口。
 
 ### 准备 AGS 模板
@@ -203,6 +203,17 @@ e2b:
   stateDir: /data/e2b
   templates:
     standard: {templateID: sdt-xxxxxxxx, cpuCores: 4, memoryMB: 8192, diskGi: 19}
+```
+
+桌面模板用桌面镜像（`universal-sandbox:<版本>-desktop` 的 digest）构建适配镜像，再加 `--desktop`。CPU 和内存要求与 E2B 相同（至少 4 CPU、8192 MiB），工作区至少 10 GiB，需要 20Gi 存储档位：
+
+```bash
+/tmp/grasp-ags-builder/bin/python sandbox-gateway/deploy/e2b/prepare-ags-template.py \
+  --image "$AGS_DESKTOP_IMAGE_TAG@sha256:<push 输出的 digest>" \
+  --registry-type enterprise --role-arn "qcs::cam::uin/<主账号 UIN>:roleName/<角色名>" \
+  --tool-name grasp-desktop-v1 --name desktop --desktop \
+  --cpu-count 4 --memory-mb 8192 --minimum-workspace-gib 10 \
+  --output /tmp/grasp-ags-desktop-template.json
 ```
 
 每次发布使用新的 `--tool-name`，保留上一个 Tool 用于回滚。探针失败时 Tool 仍然保留，结果里的 `toolID` 供排查，确认后在 AGS 控制台删除。一个 gateway 对应一个地域；多地域、灰度和回滚通过多个 gateway 或多个模板名，加上 Grasp 命名连接的 `profile` 实现。

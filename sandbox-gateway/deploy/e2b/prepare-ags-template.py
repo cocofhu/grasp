@@ -36,6 +36,8 @@ ENVD_PORT = 49983
 RELAY_PORT = 8081
 # AGS Resources.Storage tiers; larger disks need a Tencent Cloud ticket.
 STORAGE_TIERS = (1, 5, 10, 20)
+# Desktop workspace floor on AGS, below E2B's 30 GiB because of the 20Gi tier cap.
+DESKTOP_MIN_WORKSPACE_GIB = 10
 IMAGE_PATTERN = re.compile(
     r"(?P<repository>[a-z0-9][a-z0-9._/-]*):(?P<tag>[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})@(?P<digest>sha256:[0-9a-f]{64})\Z")
 TOOL_NAME_PATTERN = re.compile(r"[a-z][a-z0-9-]{0,49}\Z")
@@ -88,7 +90,8 @@ def validate(args: argparse.Namespace) -> dict[str, Any]:
     plan = base.validate(argparse.Namespace(
         image=image["repository"] + "@" + image["digest"], alias=args.tool_name, name=args.name,
         cpu_count=args.cpu_count, memory_mb=args.memory_mb, minimum_workspace_gib=args.minimum_workspace_gib,
-        min_free_disk_mb=None, desktop=args.desktop, repo_root=args.repo_root, request_timeout=args.request_timeout))
+        min_free_disk_mb=None, desktop=args.desktop, repo_root=args.repo_root, request_timeout=args.request_timeout),
+        desktop_min_workspace_gib=DESKTOP_MIN_WORKSPACE_GIB)
     plan.pop("alias")
     plan.update(
         provider=DIALECT, image=args.image, imageReference=image["repository"] + ":" + image["tag"],

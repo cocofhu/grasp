@@ -49,7 +49,7 @@ After building, the tool starts a **probe guest** from the returned `templateID`
 
 For a desktop image, build another template from the desktop image digest with `--desktop` (at least 4 CPU, 8192 MiB, 30 GiB), and select it with `profile: desktop` in a named connection.
 
-**Tencent Cloud Agent Sandbox (AGS)** skips the build above. Add Tencent's envd to the environment image with `ags.Dockerfile`, push it to TCR/CCR, then run `prepare-ags-template.py` to precache the image, create a sandbox tool and verify it with a probe guest. The resulting `templateID` is the sandbox tool ID, and the gateway YAML also sets `e2b.dialect: tencent-ags`. AGS disks top out at 20 GiB, so `diskGi` can be at most 19. See the [AGS section of the E2B deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md) for the full steps and required CAM permissions.
+**Tencent Cloud Agent Sandbox (AGS)** skips the build above. Add Tencent's envd to the environment image with `ags.Dockerfile`, push it to TCR/CCR, then run `prepare-ags-template.py` to precache the image, create a sandbox tool and verify it with a probe guest. The resulting `templateID` is the sandbox tool ID, and the gateway YAML also sets `e2b.dialect: tencent-ags`. AGS disks top out at 20 GiB, so `diskGi` can be at most 19, and desktop templates on AGS need only 10 GiB of workspace. See the [AGS section of the E2B deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md) for the full steps and required CAM permissions.
 
 ## 2. Configure and start {#start}
 
