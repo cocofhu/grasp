@@ -70,7 +70,7 @@ def parser() -> argparse.ArgumentParser:
     return result
 
 
-def validate(args: argparse.Namespace) -> dict[str, Any]:
+def validate(args: argparse.Namespace, desktop_min_workspace_gib: int = DESKTOP_MIN_WORKSPACE_GIB) -> dict[str, Any]:
     if not IMAGE_PATTERN.fullmatch(args.image) or "://" in args.image or "//" in args.image:
         raise PreparationError("--image must be an OCI reference pinned by a complete sha256 digest")
     if not ALIAS_PATTERN.fullmatch(args.alias):
@@ -82,8 +82,9 @@ def validate(args: argparse.Namespace) -> dict[str, Any]:
     if args.min_free_disk_mb is not None and not 0 <= args.min_free_disk_mb <= 2147483647:
         raise PreparationError("--min-free-disk-mb must fit a nonnegative provider int32 value")
     if args.desktop and (args.cpu_count < DESKTOP_MIN_CPU or args.memory_mb < DESKTOP_MIN_MEMORY_MB
-                         or args.minimum_workspace_gib < DESKTOP_MIN_WORKSPACE_GIB):
-        raise PreparationError("--desktop needs at least 4 CPUs, 8192 MiB memory and 30 GiB minimum workspace")
+                         or args.minimum_workspace_gib < desktop_min_workspace_gib):
+        raise PreparationError("--desktop needs at least 4 CPUs, 8192 MiB memory and "
+                               + str(desktop_min_workspace_gib) + " GiB minimum workspace")
     root = args.repo_root.resolve()
     if not (root / BOOTSTRAP).is_file() or not (root / IMAGE_LEVEL).is_file():
         raise PreparationError("--repo-root must contain Grasp's original bootstrap and IMAGE_LEVEL files")
@@ -108,8 +109,13 @@ def validate(args: argparse.Namespace) -> dict[str, Any]:
     return plan
 
 
-def validation_command(plan: dict[str, Any], require_disk: bool) -> str:
-    """One JSON result, no environment dump, model call, or credential read."""
+def validation_command(plan: dict[str, Any], require_disk: bool,
+                       envd_minimum: tuple[int, int, int] | None = None) -> str:
+    """One JSON result, no environment dump, model call, or credential read.
+
+    envd_minimum checks the envd binary shipped in the image, for providers that
+    run the image directly and do not report a trustworthy envdVersion.
+    """
     expected = {
         "commands": REQUIRED_COMMANDS,
         "native": NATIVE_CLIS,
@@ -121,8 +127,9 @@ def validation_command(plan: dict[str, Any], require_disk: bool) -> str:
         "desktopCommands": DESKTOP_COMMANDS,
         "desktopMarker": DESKTOP_MARKER,
         "desktopApps": DESKTOP_APPS,
+        "envdMinimum": list(envd_minimum) if envd_minimum else None,
     }
-    code = """import glob,hashlib,json,os,pathlib,shutil
+    code = """import glob,hashlib,json,os,pathlib,re,shutil,subprocess
 expected=json.loads(EXPECTED)
 missing=[name for name in expected['commands'] if shutil.which(name) is None]
 if missing: raise SystemExit('missing required environment commands: '+','.join(missing))
@@ -153,11 +160,23 @@ if expected['desktop']:
     try: apps=json.loads(pathlib.Path(expected['desktopApps']).read_text())
     except (OSError,ValueError): apps=None
     if not isinstance(apps,list) or not apps: raise SystemExit('desktop app catalog is missing or empty')
+envd=None
+if expected['envdMinimum']:
+    missing=[path for path in ('/bin/sh','/bin/bash','/usr/bin/nice') if not os.access(path,os.X_OK)]
+    if missing: raise SystemExit('envd runtime dependencies are missing: '+','.join(missing))
+    try: envd=subprocess.run(['/usr/bin/envd','-version'],capture_output=True,text=True,timeout=10).stdout.strip()
+    except (OSError,subprocess.SubprocessError): envd=''
+    match=re.fullmatch(r'v?([0-9]+)[.]([0-9]+)[.]([0-9]+)(-[0-9A-Za-z.-]+)?(?:[+][0-9A-Za-z.-]+)?',envd)
+    version=tuple(int(part) for part in match.groups()[:3]) if match else None
+    minimum=tuple(expected['envdMinimum'])
+    if version is None or version<minimum or (version==minimum and match.group(4)):
+        raise SystemExit('envd in the image is missing or older than gateway bootstrap requires')
 workspace=pathlib.Path('/root/workspace');workspace.mkdir(parents=True,exist_ok=True)
 stats=os.statvfs(workspace);available=stats.f_bavail*stats.f_frsize
 if available<expected['minimum']: raise SystemExit('initially available workspace capacity is below the requested profile')
 print(json.dumps({'status':'passed','imageLevel':expected['level'],'bootstrapSHA256':expected['bootstrap'],
-                 'nativeCLIs':expected['native'],'workspaceAvailableBytes':available,'desktop':expected['desktop']}))
+                 'nativeCLIs':expected['native'],'workspaceAvailableBytes':available,'desktop':expected['desktop'],
+                 'envdVersion':envd}))
 """.replace("EXPECTED", repr(json.dumps(expected)))
     return "python3 - <<'GRASP_TEMPLATE_VALIDATE'\n" + code + "GRASP_TEMPLATE_VALIDATE\n"
 

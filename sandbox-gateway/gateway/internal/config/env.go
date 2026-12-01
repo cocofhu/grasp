@@ -39,6 +39,7 @@ func applyEnv(c *Config) error {
 		boolsByKey["SBGW_K8S_ENABLE_LB"] = &k.EnableLoadBalancer
 	}
 	if e := c.E2B; e != nil {
+		stringsByKey["SBGW_E2B_DIALECT"] = &e.Dialect
 		stringsByKey["SBGW_E2B_API_KEY"] = &e.APIKey
 		stringsByKey["SBGW_E2B_API_URL"] = &e.APIURL
 		stringsByKey["SBGW_E2B_SANDBOX_URL"] = &e.SandboxURL

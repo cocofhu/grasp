@@ -40,14 +40,20 @@ func (e *APIError) Unwrap() error {
 	return nil
 }
 
+// DialectTencentAGS marks Tencent Cloud Agent Sandbox, whose E2B API reports a
+// fixed envdVersion regardless of the envd binary shipped in the template.
+const DialectTencentAGS = "tencent-ags"
+
 // ClientOptions selects the official control API and sandbox traffic origins.
 // SandboxURL is optional: Embed uses its proxy origin, while Cloud can use the
 // per-sandbox domain returned by the provider. HTTP redirects are never followed.
+// Dialect is empty for standard E2B / Embed or DialectTencentAGS.
 type ClientOptions struct {
 	APIURL     string
 	SandboxURL string
 	APIKey     string
 	HTTPClient *http.Client
+	Dialect    string
 }
 
 type Client struct {
@@ -55,6 +61,7 @@ type Client struct {
 	sandboxOrigin *url.URL
 	apiKey        string
 	http          *http.Client
+	dialect       string
 }
 
 // Sandbox is the provider identity and resource profile. Credentials are kept
@@ -135,8 +142,11 @@ func NewClient(opts ClientOptions) (*Client, error) {
 		client = &copyClient
 	}
 	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
+	if opts.Dialect != "" && opts.Dialect != DialectTencentAGS {
+		return nil, errors.New("unsupported E2B provider dialect")
+	}
 	return &Client{apiOrigin: apiOrigin, sandboxOrigin: sandboxOrigin,
-		apiKey: opts.APIKey, http: client}, nil
+		apiKey: opts.APIKey, http: client, dialect: opts.Dialect}, nil
 }
 
 func parseOrigin(value string) (*url.URL, error) {
@@ -195,10 +205,17 @@ func (c *Client) Create(ctx context.Context, opts CreateOptions) (*Sandbox, erro
 		return nil, err
 	}
 	sb := wire.sandbox()
-	if err = validateCredentials(&sb); err != nil {
+	if err = c.validateCredentials(&sb); err != nil {
 		return &sb, err
 	}
 	return &sb, nil
+}
+
+func (c *Client) validateCredentials(sb *Sandbox) error {
+	if c.dialect == DialectTencentAGS && sb != nil && providerIDPattern.MatchString(sb.ID) && sb.EnvdVersion != "" {
+		return validateTokens(sb)
+	}
+	return validateCredentials(sb)
 }
 
 func validateCredentials(sb *Sandbox) error {
@@ -216,6 +233,10 @@ func validateCredentials(sb *Sandbox) error {
 		(major == 0 && (minor < 3 || (minor == 3 && patch == 0 && version[4] != ""))) {
 		return errors.New("E2B returned an unsupported envd version; bootstrap requires at least 0.3.0")
 	}
+	return validateTokens(sb)
+}
+
+func validateTokens(sb *Sandbox) error {
 	if sb.EnvdAccessToken == "" || sb.TrafficAccessToken == "" ||
 		strings.ContainsAny(sb.EnvdAccessToken+sb.TrafficAccessToken, "\r\n") {
 		return errors.New("E2B private sandbox requires envd and traffic access tokens")
@@ -354,7 +375,7 @@ func (c *Client) Connect(ctx context.Context, id string, timeoutSeconds int) (*S
 	if sb.ID != id {
 		return nil, errors.New("E2B connect response identity mismatch")
 	}
-	if err = validateCredentials(&sb); err != nil {
+	if err = c.validateCredentials(&sb); err != nil {
 		return &sb, err
 	}
 	return &sb, nil

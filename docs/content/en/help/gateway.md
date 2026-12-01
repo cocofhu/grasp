@@ -19,7 +19,7 @@ See the [deployment reference](https://github.com/cocofhu/grasp/blob/main/CONFIG
 
 ## Connect a public-cloud sandbox {#cloud}
 
-Grasp registers execution environments as named gateways. Each gateway deployment runs one driver, and one Grasp can register several. E2B Cloud and compatible services use the [E2B driver](/en/help/deploy-e2b/); other cloud sandbox APIs need an adapter gateway that implements the minimum contract, see [Public cloud sandboxes](/en/help/deploy-cloud/).
+Grasp registers execution environments as named gateways. Each gateway deployment runs one driver, and one Grasp can register several. E2B Cloud and compatible services, including [Tencent Cloud Agent Sandbox](/en/help/deploy-ags/), use the [E2B driver](/en/help/deploy-e2b/); other cloud sandbox APIs need an adapter gateway that implements the minimum contract, see [Public cloud sandboxes](/en/help/deploy-cloud/).
 
 ## Configure app previews {#preview}
 

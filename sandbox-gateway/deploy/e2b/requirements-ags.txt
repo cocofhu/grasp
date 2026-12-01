@@ -1,0 +1,3 @@
+# Tencent Cloud AGS template preparation only. The running gateway uses its native Go client.
+-r requirements-build.txt
+tencentcloud-sdk-python-ags==3.1.216

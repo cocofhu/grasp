@@ -16,6 +16,7 @@ ports:
   app: [18080] # all E2B endpoints bind only to host loopback
 
 e2b:
+  # dialect: tencent-ags # Tencent Cloud AGS; templates come from prepare-ags-template.py (see README)
   apiURL: https://api.e2b.example.com # your E2B control API; no implicit cloud URL
   sandboxURL: https://sandbox.e2b.example.com # your private sandbox proxy origin
   # apiKey: injected using E2B_API_KEY in Compose / SBGW_E2B_API_KEY in the process

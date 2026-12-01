@@ -18,13 +18,13 @@ const storyModes = ["solo", "preview", "ssh"];
 const copy = {
   "zh-CN": {
     title: "Grasp · 自托管的云端 Coding Agent 基础设施",
-    description: "自托管 Grasp，把 Coding Agent 连接到 E2B、Kubernetes、Docker 或通过兼容网关接入的公有云沙箱。",
+    description: "自托管 Grasp，把 Coding Agent 连接到 E2B（含腾讯云 Agent Sandbox）、Kubernetes、Docker 或通过兼容网关接入的公有云沙箱。",
     headline: ["让 Coding Agent", "在自己的云上运行。"],
     intro: "自托管 Grasp，让 Agent 写代码、跑测试，你随时接手。",
     deploy: "部署 Grasp", explore: "看开发现场", deckTitle: "选择工作区的运行环境", inspectConfig: "接入方式",
     tools: "可用编程工具", toolGuide: "配置工具", moreTools: "另有 10 种适配",
     adapterNote: "独立沙箱运行时需要对应的 CLI 和凭据。", adapterGuide: "接入说明",
-    runtimeSummaries: ["模板启动，快照恢复。", "集群中的 Pod 与持久卷。", "在 Linux 主机上运行容器。", "通过兼容网关接入。"],
+    runtimeSummaries: ["模板与快照，含腾讯云 AGS。", "集群中的 Pod 与持久卷。", "在 Linux 主机上运行容器。", "通过兼容网关接入。"],
     backends: [["E2B", "E2B 部署指南"], ["Kubernetes", "Kubernetes 部署指南"], ["Docker", "Docker 部署指南"], ["公有云沙箱", "公有云接入契约"]],
     access: "云端开发工作区", overview: "全图", inspect: "聚焦界面细节",
     scenes: [
@@ -47,13 +47,13 @@ const copy = {
   },
   en: {
     title: "Grasp · Self-hosted infrastructure for cloud coding agents",
-    description: "Run coding agents on your own control plane with E2B, Kubernetes, Docker, or public-cloud sandboxes behind a compatible gateway.",
+    description: "Run coding agents on your own control plane with E2B (including Tencent Cloud Agent Sandbox), Kubernetes, Docker, or public-cloud sandboxes behind a compatible gateway.",
     headline: ["Coding agents,", "on your own cloud."],
     intro: "Self-host Grasp. Let agents write and test code. Step in whenever you like.",
     deploy: "Deploy Grasp", explore: "Explore the workspace", deckTitle: "Choose a workspace runtime", inspectConfig: "Connection details",
     tools: "Coding tools", toolGuide: "Configure tools", moreTools: "10 more adapters",
     adapterNote: "The standalone sandbox runtime needs the matching CLI and credentials.", adapterGuide: "Integration guide",
-    runtimeSummaries: ["Start from templates. Resume from snapshots.", "Pods and persistent volumes in your cluster.", "Containers on your own Linux host.", "Connect through a compatible gateway."],
+    runtimeSummaries: ["Templates and snapshots, including Tencent Cloud AGS.", "Pods and persistent volumes in your cluster.", "Containers on your own Linux host.", "Connect through a compatible gateway."],
     backends: [["E2B", "E2B deployment guide"], ["Kubernetes", "Kubernetes deployment guide"], ["Docker", "Docker deployment guide"], ["Public cloud", "Public-cloud integration guide"]],
     access: "Cloud development workspace", overview: "Overview", inspect: "Inspect interface details",
     scenes: [

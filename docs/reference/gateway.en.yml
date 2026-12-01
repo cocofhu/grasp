@@ -40,6 +40,7 @@ kubernetes:
   cpuRequestRatio / memoryRequestRatio: "Scheduling request equals limit multiplied by this ratio, in `(0, 1]`. The driver enforces minimum requests."
   profiles: "Optional map of environment names to OCI images."
 e2b:
+  dialect: "Blank for standard E2B / Embed. Use `tencent-ags` for Tencent Cloud Agent Sandbox and prepare templates with `prepare-ags-template.py`; see the E2B deployment guide."
   apiURL: "Provider control API origin. Use your self-hosted address or `https://api.e2b.app` for the cloud service."
   sandboxURL: "Self-hosted sandbox proxy origin. Blank uses the hostname returned for each sandbox. A missing returned hostname causes an error."
   apiKey: "Provider API key. Prefer passing it through the environment."

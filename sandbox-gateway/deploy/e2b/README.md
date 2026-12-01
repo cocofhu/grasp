@@ -146,6 +146,83 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
 5. 快捷添加「Blender」，打开 Blender 后让 Agent 通过 Blender MCP 新建一个立方体并读回场景对象列表。
 6. 同一 gateway 的标准模板沙箱仍为浏览器模式（页签名为「浏览器」），浏览器 MCP 正常。
 
+## 腾讯云 Agent Sandbox（AGS）
+
+AGS 提供 E2B 兼容的控制 API 与私有流量，沿用本驱动，在 gateway YAML 设置 `e2b.dialect: tencent-ags`。与标准 E2B 的差异如下，gateway 和准备工具已按此处理：
+
+- **模板是沙箱工具（Tool）。** AGS 直接运行 OCI 镜像，镜像本身必须带 envd。用 [ags.Dockerfile](ags.Dockerfile) 在固定摘要的 Grasp 环境镜像上叠加腾讯修改版 envd，再由 `prepare-ags-template.py` 预热镜像、创建 Tool 并探针验证。`templateID` 填 Tool ID（`sdt-…`）。
+- **上报的 envdVersion 不可信。** AGS 的 API 固定返回 `0.2.10`，与镜像内实际 envd 无关。`tencent-ags` 下 gateway 不再以上报版本作门槛，身份、令牌和所有权校验不变；envd 能力（≥ 0.3.0、`/bin/sh`、`/usr/bin/nice`）改由准备工具在探针里实测镜像内的二进制。
+- **默认工作目录。** 创建时带 `envVars`，AGS 会把 envd 的默认工作目录设为 `/workspace`。gateway 启动引导进程时显式使用 `cwd: /`，镜像不需要该目录。
+- **磁盘上限。** `Resources.Storage` 只有 `1/5/10/20Gi` 四档，20Gi 实测可用约 19.6 GiB，所以 `diskGi` 最多 19。受此限制，AGS 上的桌面模板最低工作区要求是 10 GiB，而不是 E2B 的 30 GiB；Blender 工程、素材等大文件的余量会相应变小。
+- **私有流量。** 沿用 provider 返回的沙箱域名，`sandboxURL` 留空。Tool 必须声明 `49983`（envd）和 `8081`（gateway relay），准备工具已固定这两个端口。
+
+### 准备 AGS 模板
+
+前提：
+
+- 同地域的 TCR 企业版命名空间（生产推荐），或 CCR 个人版；
+- 一个以「Agent Runtime」为载体的 CAM 角色，挂载 `QcloudTCRReadOnlyAccess`。CCR 个人版也需要这条策略，只挂 `QcloudCCRReadOnlyAccess` 时 Tool 会报 `AuthFailure.Registry`；
+- 执行账号具备该角色的 `cam:PassRole`，以及 AGS 的 `CreatePreCacheImageTask`、`DescribePreCacheImageTask`、`CreateSandboxTool`、`DescribeSandboxToolList` 权限；
+- 一个 AGS API Key，供探针 guest 使用。
+
+在仓库根目录执行：
+
+```bash
+docker build --platform=linux/amd64 -f sandbox-gateway/deploy/e2b/ags.Dockerfile \
+  --build-arg BASE_IMAGE="${SANDBOX_OCI_IMAGE:?Grasp environment image with sha256 digest}" \
+  -t "$AGS_IMAGE_TAG" sandbox-gateway/deploy/e2b
+docker push "$AGS_IMAGE_TAG"   # 记下输出的 digest
+
+python3 -m venv /tmp/grasp-ags-builder
+/tmp/grasp-ags-builder/bin/python -m pip install -r sandbox-gateway/deploy/e2b/requirements-ags.txt
+
+# 先设置 TENCENTCLOUD_SECRET_ID、TENCENTCLOUD_SECRET_KEY 与 E2B_API_KEY（AGS API Key）；
+# 使用 STS 临时凭证时另设 TENCENTCLOUD_SESSION_TOKEN。
+/tmp/grasp-ags-builder/bin/python sandbox-gateway/deploy/e2b/prepare-ags-template.py \
+  --image "$AGS_IMAGE_TAG@sha256:<push 输出的 digest>" \
+  --registry-type enterprise \
+  --role-arn "qcs::cam::uin/<主账号 UIN>:roleName/<角色名>" \
+  --region ap-guangzhou \
+  --tool-name grasp-standard-v1 \
+  --name standard --cpu-count 4 --memory-mb 8192 \
+  --output /tmp/grasp-ags-template.json
+```
+
+工具依次完成：
+
+1. 用完整的 `tag@sha256:` 引用主动预热镜像。标签已指向别的镜像时，AGS 直接拒绝（`does not resolve to the supplied digest`）；工具再核对一次预热结果的摘要。完整镜像冷预热约 4 分钟，每个新标签都会重新预热。
+2. 用同一个 `tag@sha256:` 引用创建新的 Tool：命令 `/usr/bin/envd`，`/health:49983` 健康检查，端口 `49983`、`8081`，存储 `--storage-gib`（默认 20），网络 `PUBLIC`。等待 Tool 进入 `ACTIVE`，并确认 Tool 记录的镜像摘要。Tool 创建时就固定了摘要：实测之后把同一标签覆盖推送成别的镜像，新建的沙箱仍运行原镜像。仍建议每次发布使用新标签，并在 TCR 企业版开启标签不可变。
+3. 用 Tool 创建一个禁止公网入站、禁止出网、300 秒后销毁的探针 guest，执行与 E2B 相同的依赖和容量检查，再加上 envd 检查，然后删除 guest。
+
+成功结果包含 `gatewayE2B`（`dialect`、`apiURL`）和 `gatewayTemplates`，直接填入 gateway YAML：
+
+```yaml
+driver: e2b
+e2b:
+  dialect: tencent-ags
+  apiURL: https://api.ap-guangzhou.tencentags.com
+  stateDir: /data/e2b
+  templates:
+    standard: {templateID: sdt-xxxxxxxx, cpuCores: 4, memoryMB: 8192, diskGi: 19}
+```
+
+桌面模板用桌面镜像（`universal-sandbox:<版本>-desktop` 的 digest）构建适配镜像，再加 `--desktop`。CPU 和内存要求与 E2B 相同（至少 4 CPU、8192 MiB），工作区至少 10 GiB，因此只能使用 20Gi 存储档位（`--minimum-workspace-gib` 默认是档位减 1，即 19）：
+
+```bash
+/tmp/grasp-ags-builder/bin/python sandbox-gateway/deploy/e2b/prepare-ags-template.py \
+  --image "$AGS_DESKTOP_IMAGE_TAG@sha256:<push 输出的 digest>" \
+  --registry-type enterprise --role-arn "qcs::cam::uin/<主账号 UIN>:roleName/<角色名>" \
+  --tool-name grasp-desktop-v1 --name desktop --desktop \
+  --cpu-count 4 --memory-mb 8192 --minimum-workspace-gib 10 \
+  --output /tmp/grasp-ags-desktop-template.json
+```
+
+每次发布使用新的 `--tool-name`，保留上一个 Tool 用于回滚。`tool` 或 `probe` 阶段失败时（Tool 未进入 `ACTIVE`、等待超时、摘要不一致或探针失败），Tool 都会保留，结果里的 `toolID` 供排查，确认后在 AGS 控制台删除。
+
+`tencent-ags` 下 gateway 拿不到 envd 的真实版本，只依赖准备工具的探针。手工创建的 Tool 或换了旧版 envd 的镜像，会在创建沙箱、执行引导时才失败，表现为引导报错或等到超时。遇到引导超时，先确认 Tool 是用 `prepare-ags-template.py` 发布的。一个 gateway 对应一个地域；多地域、灰度和回滚通过多个 gateway 或多个模板名，加上 Grasp 命名连接的 `profile` 实现。
+
+桌面模板已在 AGS 上验收：Openbox 桌面、noVNC、桌面 MCP 截图与启动应用、Blender MCP 建模，暂停恢复后窗口和场景保持。尚未在 AGS 上验收的项：沙箱内 Docker、`keep > 1` 的独立快照和 VPC 网络模式。
+
 ## 两份配置文件
 
 只使用本目录的 E2B 示例，不复制 Docker 或 Kubernetes 的配置：
@@ -216,7 +293,7 @@ GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp.example.com
 ```
 
-在 gateway YAML 填好实际 `apiURL`、`sandboxURL` 和模板。Compose 可通过 `E2B_API_URL` / `E2B_SANDBOX_URL` 覆盖文件地址；不设时保留 YAML。上述两个 key 用途不同：`E2B_API_KEY` 用于 gateway 调用 provider，`SANDBOX_GATEWAY_API_KEY` 是 Grasp 和 gateway 共享的鉴权 key。加密密钥的生成见 [Grasp 配置示例](../../../server/config.example.yaml)。不要提交部署文件或密钥。
+在 gateway YAML 填好实际 `apiURL`、`sandboxURL` 和模板。Compose 可通过 `E2B_API_URL` / `E2B_SANDBOX_URL` / `E2B_DIALECT` 覆盖文件中的对应值；不设时保留 YAML。上述两个 key 用途不同：`E2B_API_KEY` 用于 gateway 调用 provider，`SANDBOX_GATEWAY_API_KEY` 是 Grasp 和 gateway 共享的鉴权 key。加密密钥的生成见 [Grasp 配置示例](../../../server/config.example.yaml)。不要提交部署文件或密钥。
 
 Compose 固定使用 host network，网关监听 `127.0.0.1:8899`，Grasp 使用 `direct` transport 和 private endpoints。`GRASP_PORT` 默认 `8080`，`GRASP_GATEWAY_PORT` 默认 `8899`，`GRASP_DATA_DIR` 默认 `./data`。`/data/e2b` 与两个服务的数据库由命名卷持久化。沙箱模板只由网关的 `e2b.defaultTemplate` / `e2b.templates` 决定，Grasp 不再读取 `GRASP_SANDBOX_IMAGE`；`GRASP_SANDBOX_MEMORY_MB` 仅作为可选显式覆盖。
 
@@ -228,7 +305,7 @@ docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml up
 Grasp 就绪后，使用相同的 Compose 环境文件和配置文件，执行 `exec -T server /app/grasp-server setup-code`。在网页使用安装码创建首位管理员。新部署使用空卷。Gateway 从自己的数据库获取 E2B 资源归属。
 
 
-直接部署二进制时，使用 `-config gateway.e2b.yaml` 和 `CONFIG_PATH=grasp.yaml`。可用的 provider 环境变量有 `SBGW_E2B_API_KEY`、`SBGW_E2B_API_URL`、`SBGW_E2B_SANDBOX_URL` 和 `SBGW_E2B_STATE_DIR`。完整字段、默认值和优先级见 [配置总览](../../../CONFIGURATION.md#e2b-字段与默认值)。
+直接部署二进制时，使用 `-config gateway.e2b.yaml` 和 `CONFIG_PATH=grasp.yaml`。可用的 provider 环境变量有 `SBGW_E2B_API_KEY`、`SBGW_E2B_API_URL`、`SBGW_E2B_SANDBOX_URL`、`SBGW_E2B_DIALECT` 和 `SBGW_E2B_STATE_DIR`。完整字段、默认值和优先级见 [配置总览](../../../CONFIGURATION.md#e2b-字段与默认值)。
 
 首次部署应在目标 provider 上验证创建、暂停/恢复、SSH、文件、Agent/MCP 往返、IDE、预览及 CDP/noVNC。模板构建探针不替代这些运行验证。
 
