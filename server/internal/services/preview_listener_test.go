@@ -57,7 +57,7 @@ func TestParseDetached(t *testing.T) {
 
 func TestListenerFailure(t *testing.T) {
 	cases := map[string]string{
-		"":                                      "",
+		"": "",
 		"noise\npreview: no listener on port 8\n": "preview: no listener on port 8",
 		"bash: line 3: ss: command not found\n\n": "bash: line 3: ss: command not found",
 	}
