@@ -98,6 +98,7 @@ func runFakeAppServer() {
 				TurnID      string `json:"turnId"`
 				Model       string `json:"model"`
 				ServiceTier string `json:"serviceTier"`
+				Source      string `json:"threadSource"`
 				ClientMsgID string `json:"clientUserMessageId"`
 				Input       []struct {
 					Text string `json:"text"`
@@ -118,6 +119,9 @@ func runFakeAppServer() {
 			reply(map[string]any{})
 		case "initialized":
 		case "thread/start":
+			if path := os.Getenv("GRASP_FAKE_CODEX_START_SOURCE"); path != "" {
+				_ = os.WriteFile(path, []byte(msg.Params.Source), 0o600)
+			}
 			reply(map[string]any{"thread": map[string]any{"id": f.thread}, "model": "fake-model"})
 		case "thread/resume":
 			if msg.Params.ThreadID == "thread-gone" {
