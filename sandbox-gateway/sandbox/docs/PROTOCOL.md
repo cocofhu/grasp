@@ -368,7 +368,7 @@ iframe 内嵌它。跨源页面无法由 Grasp 注入脚本,参考实现在**沙
   浏览器所用的 Grasp 域由票据校验。应用的 `frame-ancestors` 等指令及报告策略继续生效。
   CSP 响应头含 `sandbox` 或有效策略明确禁用脚本时,注入层跳过该 HTML。
 - 回环(应用 ← 注入进程)走 OUTPUT,不进 PREROUTING,不会环。
-- 注入进程**不得**听 `PREVIEW_PORT`(平台 `KeepalivePort` 按该口找应用进程)。
+- 注入进程**不得**听 `PREVIEW_PORT`(平台 `set_preview` 的监听检查按该口找应用进程)。
 - 进程挂了必须拆规则或立刻拉起:箱外 `ProbeHTTPPort` 打的是发布口,会走 REDIRECT;
   规则在而进程死 = 应用其实活着也会探失败。上游不可达时注入层不写 HTTP 状态
   (避免探活把 502 当成健康)。

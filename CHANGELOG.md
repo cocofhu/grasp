@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 修复 E2B 沙箱里 Agent 登记预览后、回合一结束预览就变成 `503 preview service unavailable` 的问题。`set_preview` 不再杀掉并重启服务，而是检查服务是否已脱离 Agent 的终端独立运行；还挂在终端里时登记失败，并告诉 Agent 用 `(setsid nohup <命令> … &)` 重新启动。
+
 - 首页顶部的角色不再自动轮换表情，平时保持默认表情，只在悬停、发送、长时间无操作等情况下变化。
 
 - E2B 网关支持腾讯云 Agent Sandbox（AGS）：设置 `e2b.dialect: tencent-ags`（或 `SBGW_E2B_DIALECT`），用新增的 `ags.Dockerfile` 与 `prepare-ags-template.py` 把 Grasp 环境镜像预热并发布为沙箱工具。AGS 磁盘最大 20 GiB，桌面模板在 AGS 上的工作区要求为 10 GiB（E2B 仍为 30 GiB）。网关启动引导进程时显式使用根目录作为工作目录，不再依赖 provider 的默认工作目录。

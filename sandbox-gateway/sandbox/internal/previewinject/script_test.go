@@ -139,6 +139,42 @@ func TestPreviewInjectSh_SetUpstreamNoListener(t *testing.T) {
 	}
 }
 
+// E2B's envd forwards loopback ports from eth0; a listener the injector cannot
+// reach on 127.0.0.1 must not count.
+func TestPreviewInjectSh_SetUpstreamIgnoresNonLoopbackListener(t *testing.T) {
+	requireSS(t)
+	ip := nonLoopbackIPv4(t)
+	ln, err := net.Listen("tcp", net.JoinHostPort(ip, "0"))
+	if err != nil {
+		t.Skipf("cannot bind %s: %v", ip, err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	pp := freePort(t)
+	env, file := setUpstreamEnv(t, pp)
+	out, err := runScript(t, env, "set-upstream", strconv.Itoa(ln.Addr().(*net.TCPAddr).Port))
+	if err != nil || strings.TrimSpace(out) != fmt.Sprintf("result=nolisten preview_port=%d", pp) {
+		t.Fatalf("err=%v out=%q", err, out)
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatalf("nolisten must not write the file: %v", err)
+	}
+}
+
+func nonLoopbackIPv4(t *testing.T) string {
+	t.Helper()
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Skip(err)
+	}
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() {
+			return n.IP.String()
+		}
+	}
+	t.Skip("no non-loopback IPv4 address")
+	return ""
+}
+
 func TestPreviewInjectSh_SetUpstreamDeniesSandboxPorts(t *testing.T) {
 	pp := freePort(t)
 	env, file := setUpstreamEnv(t, pp)

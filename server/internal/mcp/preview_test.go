@@ -26,7 +26,7 @@ func TestSetPreviewGateAndReplace(t *testing.T) {
 		t.Fatalf("unexpected preview: %+v", active)
 	}
 	if !active.Healthy || active.KeepalivePID != 4242 {
-		t.Fatalf("want healthy+keepalive pid, got %+v", active)
+		t.Fatalf("want healthy+detached pid, got %+v", active)
 	}
 	wantURL := "/preview/r1/preview1/5173/"
 	if active.ProxyURL != wantURL {

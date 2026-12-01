@@ -1022,7 +1022,7 @@ type RunPreviewPort struct {
 	ExposeStrategy string `json:"-"`
 	// ExposeKey is the unique opaque route key for inbound strategies (NULL when unused).
 	ExposeKey *string `gorm:"size:191;uniqueIndex:idx_preview_expose_key" json:"-"`
-	// KeepalivePID is the setsid-detached listener pid recorded by KeepalivePort
+	// KeepalivePID is the detached listener pid checked by DetachedListener
 	// so Cancel/Abort session cleanup can whitelist it (sandbox Destroy still
 	// reclaims the whole container with the Run/gate lifecycle).
 	KeepalivePID int       `json:"keepalivePid,omitempty"`

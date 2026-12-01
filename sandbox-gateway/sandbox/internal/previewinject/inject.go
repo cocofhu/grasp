@@ -13,7 +13,7 @@ import (
 )
 
 // ListenPort is the in-sandbox forwarder port. It sits below the preview
-// pool (18080–18999) so KeepalivePort / set_preview never mistake this
+// pool (18080–18999) so set_preview's listener check never mistakes this
 // process for the app (the app still binds PREVIEW_PORT).
 const ListenPort = 17980
 

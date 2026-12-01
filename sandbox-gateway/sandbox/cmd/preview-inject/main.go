@@ -79,7 +79,7 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	lp := listenPort(opt.Listen)
 	up, err := strconv.Atoi(upstreamPort(opt.Upstream))
 	if err == nil && lp > 0 && lp == up {
-		return opt, fmt.Errorf("listen port %d must not equal upstream/PREVIEW_PORT (KeepalivePort would attach to the injector)", lp)
+		return opt, fmt.Errorf("listen port %d must not equal upstream/PREVIEW_PORT (set_preview's listener check would take the injector for the app)", lp)
 	}
 	return opt, nil
 }
