@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toReferenceInput } from '@/lib/solo/referenceTokens'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -371,7 +372,7 @@ async function submit() {
   }
   const message: PreviewChatMessage = {
     text: draft, annotations: selected, images,
-    references: references.map(({ kind, target }) => ({ kind, target })),
+    references: references.map(toReferenceInput),
   }
   messageError.value = ''
   if (session.value.chatMode === 'isolated') {

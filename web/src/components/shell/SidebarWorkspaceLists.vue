@@ -12,6 +12,7 @@ import type { Run } from '@/lib/shared/types'
 import type { SoloSession } from '@/lib/api/apiTypes'
 import { HISTORY_RUN_STATUSES } from '@/lib/inbox/sidebarRunRows'
 import { useSoloSessions } from '@/lib/solo/useSoloSessions'
+import { startReferenceDrag } from '@/lib/solo/referenceDrag'
 import {
   RECENT_POLL_MS,
   createRecentHold,
@@ -54,6 +55,7 @@ const soloStore = useSoloSessions()
 const solos = ref<SoloSession[]>([])
 let heldSolos: SoloSession[] | null = null
 const soloTitle = (session: SoloSession) => session.title?.trim() || t('pages.solo.untitled')
+const onSoloDragStart = (event: DragEvent, session: SoloSession) => startReferenceDrag(event, { kind: 'solo', target: session.id, title: session.title || '' })
 const soloPath = (session: SoloSession) => `/solo/${encodeURIComponent(session.id)}`
 const soloActive = (session: SoloSession) => route.path === soloPath(session)
 const soloSignature = (list: SoloSession[]) => list.map((s) => [s.id, soloTitle(s), s.status, s.closedAt, s.lastActiveAt, s.updatedAt].join('\u0001')).join('\u0002')
@@ -231,6 +233,7 @@ onBeforeUnmount(() => {
               :data-solo-id="entry.session.id"
               :data-status="entry.session.status"
               @click="emit('navigate')"
+              @dragstart="onSoloDragStart($event, entry.session)"
             >
               <span class="workspace-list-title">{{ soloTitle(entry.session) }}</span>
               <Icon v-if="entry.session.status === 'error'" name="alert" :size="14" :interactive="false" class="workspace-recent-ended is-failed" data-testid="sidebar-recent-ended" :title="t('common.status.failed')" />

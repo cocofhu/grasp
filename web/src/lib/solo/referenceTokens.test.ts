@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MessageReference } from '@/lib/api/apiTypes'
-import { MAX_REFERENCES, activeTrigger, applyEdit, inlineReferences, insertToken, insideToken, parseGitHubReference, parseGitHubReferences, referenceLabel, removeToken, restoreTokens, type ReferenceToken } from './referenceTokens'
+import { MAX_REFERENCES, activeTrigger, applyEdit, inlineReferences, insertToken, insideToken, parseGitHubReference, parseGitHubReferences, referenceLabel, removeToken, restoreTokens, toReferenceInput, type ReferenceToken } from './referenceTokens'
 import { githubRepoOf, referenceHref, referenceIcon } from './referenceDisplay'
 
 const solo: MessageReference = { kind: 'solo', target: 's2', title: '登录  重构' }
@@ -165,5 +165,15 @@ describe('referenceDisplay', () => {
     expect(githubRepoOf('git@github.com:acme/web')).toBe('acme/web')
     expect(githubRepoOf('https://gitlab.com/acme/web')).toBe('')
     expect(githubRepoOf(undefined)).toBe('')
+  })
+})
+
+describe('toReferenceInput', () => {
+  it('sends kind and target, plus a positive revision for artifacts only', () => {
+    expect(toReferenceInput({ kind: 'artifact', target: 'a1', revision: 2 })).toEqual({ kind: 'artifact', target: 'a1', revision: 2 })
+    expect(toReferenceInput({ kind: 'artifact', target: 'a1', revision: 0 })).toEqual({ kind: 'artifact', target: 'a1' })
+    expect(toReferenceInput({ kind: 'artifact', target: 'a1' })).toEqual({ kind: 'artifact', target: 'a1' })
+    const sent: MessageReference = { kind: 'solo', target: 's1', title: 't', revision: 4, anchor: 'm1' }
+    expect(toReferenceInput(sent)).toEqual({ kind: 'solo', target: 's1' })
   })
 })

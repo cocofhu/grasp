@@ -8,6 +8,8 @@ All notable public-release changes are documented here.
 
 - 首页顶部的角色不再自动轮换表情，平时保持默认表情，只在悬停、发送、长时间无操作等情况下变化。
 
+- 可以把会话和产物直接拖进聊天输入框来引用。会话可以从侧边栏或会话列表拖，产物可以从聊天消息里的文件卡片或产物列表拖，已发送消息里的引用标签也能再拖一次。拖入的产物固定为卡片上显示的那个版本。Solo、首页、澄清对话和审批修改的输入框都支持拖入；引用当前会话本身、超过 5 个或重复引用时，输入框下方会提示原因。引用接口的 `references[]` 新增可选字段 `revision`，用来指定产物版本，不传时仍引用当前版本。
+
 - E2B 网关支持腾讯云 Agent Sandbox（AGS）：设置 `e2b.dialect: tencent-ags`（或 `SBGW_E2B_DIALECT`），用新增的 `ags.Dockerfile` 与 `prepare-ags-template.py` 把 Grasp 环境镜像预热并发布为沙箱工具。AGS 磁盘最大 20 GiB，桌面模板在 AGS 上的工作区要求为 10 GiB（E2B 仍为 30 GiB）。网关启动引导进程时显式使用根目录作为工作目录，不再依赖 provider 的默认工作目录。
 
 - 修复澄清节点使用 Cursor 时，点击「确认并流转」后 Agent 找不到 `node_complete`、节点失败的问题。

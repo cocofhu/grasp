@@ -6,6 +6,7 @@ import Icon from '@/components/ui/Icon.vue'
 import type { MessageReference } from '@/lib/api/apiTypes'
 import { referenceHref, referenceIcon, referenceTone } from '@/lib/solo/referenceDisplay'
 import { referenceLabel } from '@/lib/solo/referenceTokens'
+import { startReferenceDrag } from '@/lib/solo/referenceDrag'
 
 const props = defineProps<{
   reference: MessageReference
@@ -36,9 +37,19 @@ const tip = computed(() => {
   if (r.access === 'unchecked') return t('pages.solo.reference.unchecked')
   const parts = [r.title || label.value]
   if (r.kind === 'solo' && typeof r.messages === 'number') parts.push(t('pages.solo.reference.pinned', { n: r.messages }))
-  if (r.kind === 'artifact' && r.anchor) parts.push(t('pages.solo.reference.artifactRevision', { n: r.anchor }))
+  if (r.kind === 'artifact' && (r.anchor || r.revision)) parts.push(t('pages.solo.reference.artifactRevision', { n: r.anchor || r.revision }))
   return parts.join(' · ')
 })
+/** Sent chips can be dragged into a composer again, keeping a pinned artifact revision. */
+const dragRef = computed<MessageReference | null>(() => {
+  const r = props.reference
+  if (props.removable || warn.value) return null
+  const revision = r.kind === 'artifact' ? Number(r.anchor) || r.revision : undefined
+  return { ...r, ...(revision ? { revision } : {}) }
+})
+function onDragStart(e: DragEvent) {
+  if (dragRef.value) startReferenceDrag(e, dragRef.value)
+}
 </script>
 
 <template>
@@ -48,7 +59,9 @@ const tip = computed(() => {
     class="ref-chip"
     :class="[`ref-chip--${reference.kind}`, { 'ref-chip--warn': warn }]"
     :title="tip"
+    :draggable="dragRef ? 'true' : undefined"
     data-testid="solo-reference-chip"
+    @dragstart="onDragStart"
   >
     <span class="ref-chip__icon" :class="tone" :data-icon="icon"><Icon :name="icon" :size="12" :interactive="false" /></span>
     <span class="truncate">{{ label }}</span>

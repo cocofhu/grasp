@@ -38,6 +38,15 @@ function artifact(name: string, id = name, runId = 'run-1'): Artifact {
   }
 }
 
+function dragStart(el: Element) {
+  const store = new Map<string, string>()
+  const dataTransfer = { effectAllowed: 'all', setData: (k: string, v: string) => void store.set(k, v), getData: (k: string) => store.get(k) ?? '', clearData: () => store.clear() }
+  const event = new Event('dragstart', { bubbles: true })
+  Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+  el.dispatchEvent(event)
+  return JSON.parse(store.get('application/x-grasp-reference') || 'null')
+}
+
 function mountList(props: Partial<InstanceType<typeof ArtifactList>['$props']> = {}) {
   const i18n = createI18n({
     legacy: false,
@@ -238,6 +247,14 @@ describe('ArtifactList', () => {
     expect(wrapper.get('.ui-fold').classes()).not.toContain('is-open')
     await wrapper.get('[data-testid="artifact-run-pack"]').trigger('click')
     expect(packRunArtifacts).toHaveBeenCalledWith('run-1')
+    wrapper.unmount()
+  })
+
+  it('drags a row as a reference to its current revision', () => {
+    const wrapper = mountList({ artifacts: [{ ...artifact('plan.json', 'a2'), revision: 4 }] })
+    const row = wrapper.get('[data-testid="artifact-list-row"]')
+    expect(row.attributes('draggable')).toBe('true')
+    expect(dragStart(row.element)).toEqual({ kind: 'artifact', target: 'a2', title: 'plan.json', revision: 4 })
     wrapper.unmount()
   })
 })

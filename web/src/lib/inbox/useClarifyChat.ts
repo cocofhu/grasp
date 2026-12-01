@@ -1,3 +1,4 @@
+import { toReferenceInput } from '@/lib/solo/referenceTokens'
 import { useImageAttachments } from '@/lib/composables/useImageAttachments'
 import { isPlatformSlashCommand } from '@/lib/chat/chatCommands'
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
@@ -135,9 +136,9 @@ function composerReferences(): MessageReference[] {
   return mention ? mention.refs.value.map((r) => ({ ...r })) : []
 }
 
-/** Only kind and target travel; appended only when present so callers see the old arity. */
+/** Only kind, target and an artifact revision travel; appended only when present so callers see the old arity. */
 function referenceArgs(refs: MessageReference[]): [ReferenceInput[]] | [] {
-  return refs.length ? [refs.map(({ kind, target }) => ({ kind, target }))] : []
+  return refs.length ? [refs.map(toReferenceInput)] : []
 }
 
 /** Put text back into the composer with its references as tokens when it carried any. */

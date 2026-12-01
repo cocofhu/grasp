@@ -10,6 +10,8 @@ import ReferencePicker from '@/components/solo/ReferencePicker.vue'
 import ReferencePlusMenu from '@/components/solo/ReferencePlusMenu.vue'
 import type { ChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
 import { isComposingKey } from '@/lib/chat/composerKeys'
+import type { MessageReference } from '@/lib/api/apiTypes'
+import { blockedReferenceDrop } from '@/lib/solo/referenceDrag'
 import type { ReferenceScope, ReferenceTab, ScopedReferenceSearch } from '@/lib/solo/useReferenceSearch'
 import type { ReactAnnotation } from '@/lib/shared/types'
 import ChatAttachments from './ChatAttachments.vue'
@@ -47,6 +49,10 @@ function onKeydown(event: KeyboardEvent) {
   if (!props.disabled) emit('send')
 }
 
+function onDropReference(ref: MessageReference) {
+  return blockedReferenceDrop(ref, props.scope, props.allowWorkspace) ?? mention.insert(ref)
+}
+
 function onPaste(event: ClipboardEvent) {
   attach.onPaste(event)
   mention.onPaste(event, props.allowWorkspace)
@@ -71,7 +77,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown,
 </script>
 
 <template>
-  <AttachmentDropZone :disabled="disabled" @files="attach.addFiles">
+  <AttachmentDropZone :disabled="disabled" :accept-reference="onDropReference" @files="attach.addFiles">
     <Transition name="ref-pop">
       <ReferencePicker
         v-if="trigger && !disabled"

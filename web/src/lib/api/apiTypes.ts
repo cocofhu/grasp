@@ -775,6 +775,8 @@ export type ReferenceKind = 'solo' | 'github_issue' | 'github_pr' | 'github_disc
 export interface ReferenceInput {
   kind: ReferenceKind
   target: string
+  /** Artifact only: pins one stored version; omitted means the current one. */
+  revision?: number
 }
 
 /** A reference as stored on a user message (or shown on a queued/local one). */

@@ -1,3 +1,4 @@
+import { toReferenceInput } from '@/lib/solo/referenceTokens'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -527,7 +528,7 @@ export function useHomeApproveChat() {
     sending.value = true
     pendingText.value = text
     pendingImages.value = images
-    pendingReferences.value = references.map(({ kind, target }) => ({ kind, target }))
+    pendingReferences.value = references.map(toReferenceInput)
     writeLastWorkflowId(wf.id)
     try {
       const missing = missingRequiredAskField(wf)

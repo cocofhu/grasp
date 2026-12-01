@@ -5,6 +5,7 @@ import { RouterLink } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import SoloStatusDot from './SoloStatusDot.vue'
+import { startReferenceDrag } from '@/lib/solo/referenceDrag'
 import { relTime } from '@/lib/shared/format'
 import { sessionRepoLabel } from '@/lib/solo/sessionRepos'
 import { isSoloActive, useSoloSessions } from '@/lib/solo/useSoloSessions'
@@ -82,6 +83,7 @@ function repoMeta(session: SoloSession) {
         :class="{ 'is-ended': !isSoloActive(s) }"
         :data-testid="`solo-row-${s.id}`"
         @click="emit('open', s.id)"
+        @dragstart="startReferenceDrag($event, { kind: 'solo', target: s.id, title: s.title || '' })"
       >
         <SoloStatusDot :status="s.status" :busy="s.busy" />
         <span class="min-w-0 flex-1 truncate text-[13px] text-txt">{{ s.title || t('pages.solo.untitled') }}</span>

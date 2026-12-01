@@ -115,6 +115,7 @@ import ReferencePlusMenu from '@/components/solo/ReferencePlusMenu.vue'
 import { useReferenceComposer } from '@/lib/solo/useReferenceComposer'
 import type { ReferenceScope, ReferenceTab } from '@/lib/solo/useReferenceSearch'
 import type { MessageReference, ReferenceInput } from '@/lib/api/apiTypes'
+import { blockedReferenceDrop } from '@/lib/solo/referenceDrag'
 import { visitModelSelectVisible } from '@/lib/run/visitModel'
 
 defineOptions({ inheritAttrs: false })
@@ -569,6 +570,7 @@ const plusMenuOn = computed(() => referencesOn.value || !!pickPageElement)
 const mention = useReferenceComposer({ input: draft, textarea: textareaRef, composing, defaultRepo: computed(() => ''), enabled: referencesOn })
 const mentionPicker = mention.picker
 const mentionScope = computed<ReferenceScope>(() => ({ runId: props.runId, nodeId: props.nodeId }))
+const dropReference = (ref: MessageReference) => blockedReferenceDrop(ref, mentionScope.value) ?? mention.insert(ref)
 const plusOpen = ref(false)
 watch(referencesOn, (on) => {
   if (on) return
@@ -1448,7 +1450,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
       </ComposerShell>
     </div>
     <!-- Hot path: shrink-0 so confirm-flow stays inside fixed-height sidebar (plan g1.1). -->
-    <AttachmentDropZone v-else class="shrink-0 border-t border-line p-3" data-testid="clarify-hot-actions" :disabled="composerInputLocked" @files="addFiles">
+    <AttachmentDropZone v-else class="shrink-0 border-t border-line p-3" data-testid="clarify-hot-actions" :disabled="composerInputLocked" :accept-reference="dropReference" @files="addFiles">
       <WorkspaceChangesEntry
         v-if="showWorkspaceChanges && latestChangeTurn && !observeComposer"
         :target="{ kind: 'run', id: runId, nodeId, iteration: iteration || 1, turnId: latestChangeTurn }"

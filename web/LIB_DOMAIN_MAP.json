@@ -262,6 +262,7 @@
       "configuredModels.ts",
       "projectForm.ts",
       "referenceDisplay.ts",
+      "referenceDrag.ts",
       "referenceTokens.ts",
       "sessionRepos.ts",
       "soloBoot.ts",
@@ -301,7 +302,7 @@
     "run": 76,
     "sandbox": 3,
     "shared": 42,
-    "solo": 16,
+    "solo": 17,
     "workflow": 3,
     "workspace": 6
   }

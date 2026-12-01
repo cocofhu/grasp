@@ -1,3 +1,4 @@
+import { toReferenceInput } from '@/lib/solo/referenceTokens'
 import type {
   Run,
   Artifact,
@@ -62,9 +63,9 @@ function startRunLaunchModel(
   }
 }
 
-/** Only kind and target travel; the server resolves the rest. */
+/** Only kind, target and an artifact revision travel; the server resolves the rest. */
 function referenceBody(refs: ReferenceInput[]): { references?: ReferenceInput[] } {
-  return refs.length ? { references: refs.map(({ kind, target }) => ({ kind, target })) } : {}
+  return refs.length ? { references: refs.map(toReferenceInput) } : {}
 }
 
 /** Body fragment for startRun's opening message; blank messages are omitted. */

@@ -48,6 +48,7 @@ import { usePendingGates } from '@/lib/inbox/usePendingGates'
 import { useRunTerminalNotifications } from '@/lib/run/useRunTerminalNotifications'
 import { useToast } from '@/lib/composables/useToast'
 import { useSoloSessions } from '@/lib/solo/useSoloSessions'
+import { startReferenceDrag } from '@/lib/solo/referenceDrag'
 import type { SoloSession } from '@/lib/api/apiTypes'
 import SidebarWorkspaceLists from './SidebarWorkspaceLists.vue'
 import { isSectionCollapsed, toggleSection } from '@/lib/shared/sidebarSections'
@@ -362,6 +363,11 @@ function soloRowMotion(session: SoloSession): 'spin' | 'pulse' | null {
 
 function isSoloRowActive(session: SoloSession): boolean {
   return route.path === `/solo/${encodeURIComponent(session.id)}`
+}
+
+/** A session row drags as a reference; dropping it on a composer references it. */
+function onSoloDragStart(event: DragEvent, session: SoloSession) {
+  startReferenceDrag(event, { kind: 'solo', target: session.id, title: session.title || '' })
 }
 
 function onSoloRow(session: SoloSession) {
@@ -1537,7 +1543,9 @@ const primaryItems = computed(() => props.rail
         :data-motion="soloRowMotion(entry.session) || undefined"
         :title="soloRowTitle(entry.session)"
         :aria-current="isSoloRowActive(entry.session) ? 'page' : undefined"
+        draggable="true"
         @click="onSoloRow(entry.session)"
+        @dragstart="onSoloDragStart($event, entry.session)"
         @contextmenu="onSoloContextMenu($event, entry.session)"
         @pointerdown="onSoloPointerDown($event, entry.session)"
       >

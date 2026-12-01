@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toReferenceInput } from '@/lib/solo/referenceTokens'
 import SlashCommandMenu from '@/components/chat/SlashCommandMenu.vue'
 import type { RestoreUnsent } from '@/lib/inbox/clarifyVisitEnded'
 import { attachmentsReading } from '@/lib/shared/attachments'
@@ -22,7 +23,8 @@ import ReferenceChip from '@/components/solo/ReferenceChip.vue'
 import ReferencePlusMenu from '@/components/solo/ReferencePlusMenu.vue'
 import { useReferenceComposer } from '@/lib/solo/useReferenceComposer'
 import type { ReferenceScope, ReferenceTab } from '@/lib/solo/useReferenceSearch'
-import type { ReferenceInput } from '@/lib/api/apiTypes'
+import type { MessageReference, ReferenceInput } from '@/lib/api/apiTypes'
+import { blockedReferenceDrop } from '@/lib/solo/referenceDrag'
 import { useRunLiveCardHost } from '@/lib/run/runLiveCards'
 
 /**
@@ -301,6 +303,7 @@ const gateMention = useReferenceComposer({
 })
 const gateMentionPicker = gateMention.picker
 const gateMentionScope = computed<ReferenceScope>(() => ({ runId: props.runId || '', nodeId: props.nodeId || '' }))
+const dropGateReference = (ref: MessageReference) => blockedReferenceDrop(ref, gateMentionScope.value) ?? gateMention.insert(ref)
 const gatePlusOpen = ref(false)
 watch(gateReferencesOn, (on) => {
   if (on) return
@@ -342,7 +345,7 @@ function onGatePaste(e: ClipboardEvent) {
 
 function onSend() {
   if (!canSubmitGate.value || !props.canReject) return
-  const refs = gateMention.refs.value.map(({ kind, target }) => ({ kind, target }))
+  const refs = gateMention.refs.value.map(toReferenceInput)
   if (refs.length) emit('send', draft.value, attachments.value, annotations.value, undefined, refs)
   else emit('send', draft.value, attachments.value, annotations.value)
 }
@@ -524,6 +527,7 @@ const showGateModel = computed(() => props.mode === 'gate' && visitModelSelectVi
             :text-only="textOnly"
             :disabled="rejecting || !canReject"
             :placeholder="t('pages.gateApproval.reactRevise.placeholder')"
+            :accept-reference="dropGateReference"
             @keydown="onGateKeydown"
             @keyup="onGateKeyup"
             @input="onGateCaret"
