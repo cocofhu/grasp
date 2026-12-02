@@ -8,6 +8,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 a { color: var(--accent); }
+p, li, dd { text-wrap: pretty; }
 ::selection { color: #242145; background: #dfd9fb; }
 button, input { font: inherit; }
 button { cursor: pointer; }
@@ -271,3 +272,4 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+.arrow { display: inline-block; flex: none; width: .95em; height: .95em; vertical-align: -.12em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

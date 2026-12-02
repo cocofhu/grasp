@@ -597,3 +597,8 @@ a.hero-deploy:hover { background: #2b2d3d; transform: translateY(-1px); box-shad
 .closing__copy .closing__license { margin-top: 1.6rem; color: var(--edge); font: 600 .8rem/1 var(--mono); letter-spacing: .04em; }
 .closing__terminal { margin: 0; border: 1px solid #e3e5ec; border-radius: .9rem; background: #fbfbfd; overflow: hidden; }
 @media (max-width: 55.99rem) { .closing__panel { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 43rem) {
+  .closing__panel { padding: 1.6rem 1.2rem; border-radius: 1.3rem; }
+  .closing h2 { font-size: clamp(1.55rem,6.6vw,2rem); }
+  .closing__terminal code { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
