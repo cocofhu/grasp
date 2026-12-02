@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/solodiag"
 	"github.com/cocofhu/grasp/internal/version"
@@ -136,7 +136,7 @@ func (s *SoloService) ExportDiagnostics(ctx context.Context, id, user string, co
 	bodyCtx, cancel := context.WithTimeout(ctx, 75*time.Second)
 	col := newDiagnosticExport(solodiag.NewZip(file, soloDiagnosticZipLimit), *row, cutoff, content, live)
 	col.prefix, col.queue = stem+"/", queue
-	err = s.db.WithContext(bodyCtx).Transaction(col.collect, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+	err = database.ReadSnapshot(bodyCtx, s.db, col.collect)
 	packTimedOut := errors.Is(bodyCtx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded)
 	cancel()
 	if ctx.Err() != nil {
