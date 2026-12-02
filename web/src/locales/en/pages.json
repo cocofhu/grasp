@@ -1240,7 +1240,10 @@
       "allSources": "All sources",
       "total": "{n} files",
       "backToFiles": "Back to files",
-      "newestFirst": "Newest first",
+      "runGroups": "{n} runs",
+      "pageSummary": "Page {page} of {pages}",
+      "clearSearch": "Clear search",
+      "searchPlaceholder": "Search artifacts…",
       "noMatchingSources": "No matching sources"
     },
     "settings": {
@@ -1561,6 +1564,8 @@
         },
         "serviceName": "Service name e.g. context7",
         "transportCommand": "Command (stdio)",
+        "urlLabel": "Server URL",
+        "commandLabel": "Command",
         "remove": "Remove",
         "headers": "Headers",
         "addHeader": "+ Add header",

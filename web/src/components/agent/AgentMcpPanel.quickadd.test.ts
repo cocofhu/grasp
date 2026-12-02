@@ -139,6 +139,10 @@ describe('AgentMcpPanel', () => {
     expect(w.findAll('[data-test="mcp-desktop-note"]')).toHaveLength(2)
     expect(w.find('[data-test="mcp-add-browser"]').exists()).toBe(false)
     expect(w.find('[data-test="mcp-add-grasp-tool"]').exists()).toBe(true)
+
+    await w.get('[data-test="mcp-add-grasp-tool"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-test="mcp-ops-bar"]').exists()).toBe(false)
     w.unmount()
   })
 
