@@ -135,7 +135,7 @@ function bounds(c, href) {
   const b = c.bounds;
   return `<section class="bounds" id="boundary" aria-labelledby="bounds-title"><div class="home-wrap">
     <header class="section-head"><p class="eyebrow">${b.eyebrow}</p><h2 id="bounds-title">${b.title.map(line => `<span>${line}</span>`).join(" ")}</h2></header>
-    <ol class="bounds-list">${b.items.map(([title, text, link, route], i) => `<li><span class="bounds-index">0${i + 1}</span><h3>${title}</h3><p>${text}</p><a href="${href(route)}">${link} <span aria-hidden="true">→</span></a></li>`).join("")}</ol>
+    <ol class="bounds-list">${b.items.map(([title, text, link, route], i) => `<li><span class="bounds-index">0${i + 1}</span><h3>${title}</h3><p>${text}</p><a href="${href(route)}">${link} <span aria-hidden="true">${arrow("right")}</span></a></li>`).join("")}</ol>
     <dl class="facts">${b.facts.map(([value, label]) => `<div><dt>${value}</dt><dd>${label}</dd></div>`).join("")}</dl>
   </div></section>`;
 }
@@ -312,7 +312,7 @@ export function renderHome(locale, url) {
   const main = `<main id="main" class="home-main">${graphicDefs()}
     <section class="hero" aria-labelledby="hero-title"><div class="home-wrap">
       <header class="hero-intro">
-        <a class="hero-badge" href="${tencentGuide}"><strong>${c.tencent[0]}</strong>${c.tencent[1]}<span aria-hidden="true">${arrow("out")}</span></a>
+        <a class="hero-badge" href="${tencentGuide}"><strong>${c.tencent[0]}</strong> ${c.tencent[1]}<span aria-hidden="true">${arrow("out")}</span></a>
         <h1 id="hero-title">${c.headline.map(line => `<span>${escape(line)}</span>`).join(" ")}</h1>
         <p>${escape(c.intro)}</p>
         <div class="hero-actions"><a class="button hero-deploy" href="${href("/guide/quick-start/")}">${c.deploy}<span aria-hidden="true">${arrow("out")}</span></a>
