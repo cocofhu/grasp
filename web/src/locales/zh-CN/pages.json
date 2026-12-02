@@ -1564,6 +1564,8 @@
         },
         "serviceName": "服务名,如 context7",
         "transportCommand": "命令 (stdio)",
+        "urlLabel": "服务地址(URL)",
+        "commandLabel": "启动命令",
         "remove": "移除",
         "headers": "请求头(Headers)",
         "addHeader": "+ 添加 Header",
