@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 默认沙箱镜像瘦身约 2.5 GB（解压后）：不再预装 Go/gopls、OpenJDK 11/Maven/Gradle 和 valgrind，并清掉留在镜像层里的 npm、Go 与 code-server 安装缓存。默认保留 Node、Python、C/C++；需要预装 Go 或 Java 时构建加 `--build-arg EXTRA_TOOLCHAINS=go,java`，也可以让 Agent 在沙箱里按需安装。
+
 - 修复 E2B 沙箱里 Agent 登记预览后、回合一结束预览就变成 `503 preview service unavailable` 的问题。`set_preview` 不再杀掉并重启服务，而是检查服务是否已脱离 Agent 的终端独立运行；还挂在终端里时登记失败，并告诉 Agent 用 `(setsid nohup <命令> … &)` 重新启动。
 
 - 首页顶部的角色不再自动轮换表情，平时保持默认表情，只在悬停、发送、长时间无操作等情况下变化。

@@ -232,7 +232,8 @@ jobs:
             'command -v glab && glab --version && command -v gh && gh --version'
 
   # Full final sandbox image (same context/file/build-args as publish-sandbox).
-  # No --target: must catch gopls + AGENT_PROVIDERS layers. The image is then
+  # No --target: must catch AGENT_PROVIDERS layers, plus the optional Go/gopls
+  # and Java layers (EXTRA_TOOLCHAINS; publish leaves them off). The image is then
   # started with the runtime bundle (runtime E2E) and per AGENT_PROVIDER must
   # reach "connected" over /ws.
   sandbox-images:
@@ -263,6 +264,7 @@ jobs:
             AGENT_PROVIDERS=cursor,claude_code,codebuddy,trae,opencode,codex,deepseek_harness,kimi_code
             BASE_IMAGE=ubuntu:22.04
             USE_CN_MIRROR=false
+            EXTRA_TOOLCHAINS=go,java
           cache-from: type=gha,scope=sandbox-image
           cache-to: type=gha,mode=max,scope=sandbox-image
       - uses: actions/setup-node@v7

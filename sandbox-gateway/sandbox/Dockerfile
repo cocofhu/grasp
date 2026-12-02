@@ -1,4 +1,4 @@
-# 统一通用沙箱镜像：多语言 + 容器内 DinD（docker / docker compose）+ SSH + code-server + backend 网关
+# 统一通用沙箱镜像：Node / Python / C/C++（Go、Java 经 EXTRA_TOOLCHAINS 可选）+ 容器内 DinD（docker / docker compose）+ SSH + code-server + backend 网关
 #
 # 镜像策略：一张图预装五个对外 CLI（cursor / claude_code / codebuddy / trae / opencode）。
 # 运行时 AGENT_PROVIDER 单活。本地打薄镜像：
@@ -102,7 +102,7 @@ RUN set -eu; \
     [ "$ok" = 1 ]; \
     rm -rf /var/lib/apt/lists/*
 
-# 通用工具 + C++/Python/Java 等其余组件
+# 通用工具 + C/C++/Python 等其余组件（Java / Go 见最终阶段的 EXTRA_TOOLCHAINS）
 # 清华镜像偶发"半同步"（如 openssh-server 依赖旧版 openssh-client 而索引已更新），
 # 导致 apt 解析失败；重试 + 重新 apt-get update 可自愈，构建必须真正装上才通过。
 RUN set -eu; \
@@ -124,14 +124,10 @@ RUN set -eu; \
         cmake \
         make \
         gdb \
-        valgrind \
         python3 \
         python3-pip \
         python3-dev \
         python3-venv \
-        openjdk-11-jdk \
-        maven \
-        gradle \
         xz-utils \
         iproute2 \
         net-tools \
@@ -184,6 +180,14 @@ RUN set -eu; \
 # 最终镜像：在 cli-tools 之上继续装语言运行时 / IDE / backend / agent
 FROM cli-tools
 
+# 可选语言工具链（逗号列表，默认不装）：go = Go + gopls，java = OpenJDK 11 + Maven + Gradle。
+# 默认镜像只带 Node / Python / C/C++，其余语言由 Agent 在沙箱里按需安装；
+# 需要预装时：--build-arg EXTRA_TOOLCHAINS=go,java
+ARG EXTRA_TOOLCHAINS=
+RUN for t in ${EXTRA_TOOLCHAINS//,/ }; do \
+      case "$t" in go|java) ;; *) echo "未知 EXTRA_TOOLCHAINS 项：$t（可选 go,java）" >&2; exit 1 ;; esac; \
+    done
+
 # Node.js LTS（nodejs.org 官方 CDN 国内常 SSL 中断；改用 npmmirror 镜像 + 强重试）
 ENV NODE_VERSION=24.13.0
 ENV NODE_ARCH=x64
@@ -194,7 +198,7 @@ RUN curl -fsSL --retry 8 --retry-delay 5 --retry-all-errors --connect-timeout 30
     node --version && npm --version
 
 RUN npm config set registry https://registry.npmmirror.com
-RUN npm install -g yarn pnpm typescript ts-node
+RUN npm install -g yarn pnpm typescript ts-node && rm -rf /root/.npm
 
 # Playwright 浏览器 E2E + noVNC 预览栈：预装 Chromium + Playwright 系统依赖，落到共享目录
 # /ms-playwright；另装 CJK 字体（无头渲染/截图不出方块）与 xvfb/x11vnc/websockify/socat
@@ -218,10 +222,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && fc-cache -f \
     && rm -rf /var/lib/apt/lists/* /root/.npm
 
-# Go (阿里云优先；golang.google.cn 会回源 dl.google.com，国内 CI 易超时)
+# Go（EXTRA_TOOLCHAINS 含 go 时安装；阿里云优先，golang.google.cn 会回源 dl.google.com，国内 CI 易超时）。
+# 下面的 GOPATH / GOPROXY / PATH 无论是否预装都保留，方便 Agent 按需装 Go 后直接可用。
 ENV GO_VERSION=1.26.11
 ENV GO_ARCH=amd64
-RUN set -eux; \
+RUN case ",${EXTRA_TOOLCHAINS}," in *,go,*) ;; *) exit 0 ;; esac; \
+    set -eux; \
     file="go${GO_VERSION}.linux-${GO_ARCH}.tar.gz"; \
     ok=0; \
     for base in \
@@ -245,20 +251,32 @@ ENV GOPATH=/root/go
 ENV GOPROXY=https://goproxy.cn,direct
 # 预装 gopls：钉 v0.23.0（要求 Go 1.26，可在镜像 GO_VERSION 上以 GOTOOLCHAIN=local 安装）。
 # v0.24 预发布要求 Go 1.27，不要用。GOTOOLCHAIN=local 禁止自动拉新 toolchain。
+# 构建缓存与模块缓存（约 500 MB）只在编译 gopls 时有用，同层清掉。
 ENV GOTOOLCHAIN=local
-RUN mkdir -p /root/go/bin && go install golang.org/x/tools/gopls@v0.23.0
+RUN mkdir -p /root/go/bin && \
+    if command -v go >/dev/null; then \
+      go install golang.org/x/tools/gopls@v0.23.0 && go clean -cache -modcache; \
+    fi
 ENV PATH=$PATH:/root/go/bin
 
-# Java
-ENV JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64
-ENV PATH=$PATH:$JAVA_HOME/bin
+# Java（EXTRA_TOOLCHAINS 含 java 时安装）。不设 ENV JAVA_HOME：未预装时它会指向不存在的目录，
+# 干扰 Agent 后装的其他 JDK；java / mvn 走 /usr/bin 的 alternatives 即可。
+RUN case ",${EXTRA_TOOLCHAINS}," in *,java,*) ;; *) exit 0 ;; esac; \
+    set -eu; \
+    ok=0; \
+    for i in 1 2 3 4 5; do \
+      if apt-get update && apt-get install -y openjdk-11-jdk maven gradle; then ok=1; break; fi; \
+      echo "apt install attempt $i failed; waiting for mirror re-sync..."; sleep 20; \
+    done; \
+    [ "$ok" = 1 ]; \
+    rm -rf /var/lib/apt/lists/*
 
 # 将所有自定义工具路径写入 shell 初始化文件，确保 Cursor Server / SSH 等非 entrypoint 进程也能找到命令
 RUN { \
-      echo 'export JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64'; \
+      echo '[ -d /usr/lib/jvm/java-11-openjdk-amd64 ] && export JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64'; \
       echo 'export GOPATH=/root/go'; \
       echo 'export GOPROXY=https://goproxy.cn,direct'; \
-      echo 'for p in /usr/local/go/bin /root/go/bin $JAVA_HOME/bin; do'; \
+      echo 'for p in /usr/local/go/bin /root/go/bin; do'; \
       echo '  case ":$PATH:" in *:"$p":*) ;; *) export PATH="$PATH:$p" ;; esac'; \
       echo 'done'; \
     } > /etc/profile.d/devtools-path.sh && \
@@ -274,7 +292,8 @@ RUN for i in 1 2 3; do \
       command -v code-server >/dev/null 2>&1 && break; \
       echo "code-server 安装失败，第 $i 次重试..."; sleep $((i * 5)); \
     done; \
-    command -v code-server >/dev/null 2>&1 || { echo "code-server 安装失败，终止构建" >&2; exit 1; }
+    command -v code-server >/dev/null 2>&1 || { echo "code-server 安装失败，终止构建" >&2; exit 1; }; \
+    rm -rf /root/.cache/code-server
 
 # 刻意不预装任何 code-server 扩展：保持镜像轻量，扩展由用户按需在 IDE 内自行安装。
 
@@ -294,7 +313,7 @@ EXPOSE 8744 22 8765 9222 6080
 # 浏览器 MCP（在 MCP 配置中添加 chrome-devtools 条目启用）：chrome-devtools-mcp 经 CDP attach 到沙箱内
 # headed Chromium（vnc-preview 起的那个），把导航/点击/截图/读 DOM 暴露为 MCP 工具。
 # 预装以便离线用全局二进制（mcp.json 里直接 command: chrome-devtools-mcp，不走 npx 拉取）。
-RUN npm install -g chrome-devtools-mcp@1.14.0
+RUN npm install -g chrome-devtools-mcp@1.14.0 && rm -rf /root/.npm
 
 # Grasp 运行时（backend/ACP 桥接、preview-inject 与 startup.sh 等脚本）不打进镜像：
 # 由 Grasp 服务端下发运行时包（scripts/build-sandbox-runtime.sh 构建），

@@ -18,6 +18,9 @@ optional_raw="${AGENT_OPTIONAL_PROVIDERS:-}"
 
 log() { echo "[install-agent] $*"; }
 
+# npm 下载缓存与 kimi 安装期 home 必须在同一镜像层删掉，否则留在层里占近 1 GB。
+trap 'rm -rf /root/.npm /tmp/kimi-install-home' EXIT
+
 # retry <n> <cmd...> —— 带指数退避的重试，缓解构建期网络抖动。
 retry() {
   local max="$1"; shift
