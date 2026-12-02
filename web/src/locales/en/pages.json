@@ -1561,6 +1561,8 @@
         },
         "serviceName": "Service name e.g. context7",
         "transportCommand": "Command (stdio)",
+        "urlLabel": "Server URL",
+        "commandLabel": "Command",
         "remove": "Remove",
         "headers": "Headers",
         "addHeader": "+ Add header",

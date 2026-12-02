@@ -265,18 +265,18 @@ describe('AgentStudio MCP tab', () => {
     await flushPromises()
   }
 
-  it('keeps the artifact store quick-add button at text-[11px]', async () => {
+  it('keeps the artifact store quick-add button at the 24px small-button size', async () => {
     mocks.listAgents.mockResolvedValue([agent()])
     const wrapper = await mountStudio()
     await flushPromises()
     await openMcpTab(wrapper)
 
     const btn = wrapper.get('[data-test="mcp-add-grasp-tool"]')
-    expect(btn.classes()).toContain('text-[11px]')
-    expect(btn.classes()).toContain('px-2')
-    expect(btn.classes()).toContain('py-1')
-    expect(btn.classes()).not.toContain('text-xs')
-    expect(btn.classes()).not.toContain('py-0.5')
+    expect(btn.classes()).toContain('h-6')
+    expect(btn.classes()).toContain('text-xs')
+    expect(btn.classes()).toContain('px-2.5')
+    expect(btn.classes()).not.toContain('text-[11px]')
+    expect(btn.classes()).not.toContain('py-1')
     expect(btn.text()).toBe('+ 添加 Grasp Tool')
     expect(wrapper.get('[data-test="mcp-add-browser"]').text()).toBe('+ 浏览器')
     for (const retired of ['mcp-add-memory', 'mcp-add-context', 'mcp-add-scheduler']) {
