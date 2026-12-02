@@ -863,16 +863,9 @@ defineExpose({ move, confirm, cycleTab, setTab })
   opacity: 0;
   transform: translateY(3px);
 }
-/* Leaving rows drop out of the flow where they stood, so the rest can move up. */
+/* Leaving rows go at once: fading them out would overlap the rows that move or fade in where they stood. */
 .ref-row-leave-active {
-  position: absolute;
-  left: 0;
-  right: 0;
-  pointer-events: none;
-  transition: opacity 140ms ease;
-}
-.ref-row-leave-to {
-  opacity: 0;
+  display: none;
 }
 .ref-picker__hl {
   position: absolute;
