@@ -182,8 +182,15 @@ if ! pgrep -f "socat TCP-LISTEN:${CDP_PORT}" >/dev/null 2>&1; then
 fi
 
 if ! pgrep -f "x11vnc .* -rfbport ${VNC_PORT}" >/dev/null 2>&1; then
+  # A viewer that disconnects mid-press never delivers its key-ups; a held Alt
+  # turns every wheel into an Openbox desktop switch. xdotool ships with the
+  # desktop image only.
+  X11VNC_ARGS=()
+  if command -v xdotool >/dev/null 2>&1; then
+    X11VNC_ARGS+=(-gone "xdotool keyup Alt_L Alt_R Control_L Control_R Shift_L Shift_R Super_L Super_R ISO_Level3_Shift")
+  fi
   x11vnc -display "$DISPLAY" -rfbport "$VNC_PORT" -shared -forever -nopw -localhost -cursor arrow \
-    9>&- >/tmp/sandbox-vnc-x11vnc.log 2>&1 &
+    "${X11VNC_ARGS[@]}" 9>&- >/tmp/sandbox-vnc-x11vnc.log 2>&1 &
   echo $! >"$PID_DIR/x11vnc.pid"
 fi
 

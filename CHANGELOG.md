@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 修复接管沙箱桌面后，交还控制、切走页签或查看器断开时按着的 Alt 等修饰键不松开，之后滚动鼠标会切换桌面的问题。断开连接的部分需要沙箱运行时更新后生效。
+
 ## 5.0.0 — 2026-12-02
 
 > **破坏性升级**：5.0.0 改用数据库账号与安装 ID 隔离，移除静态账号与旧迁移，不支持从 4.x 原地升级。Grasp 与 Gateway 均须使用各自的空数据库和空数据卷全新安装，旧库在启动时会被拒绝；就绪后运行 `grasp-server setup-code` 创建首位管理员。

@@ -176,6 +176,22 @@ function resetScreenPaste() {
   }
 }
 
+// noVNC 1.5 sets _viewOnly before releasing held keys, so those key-ups are
+// dropped and the modifier stays down in the sandbox. Release while still live.
+function releaseRemoteKeys() {
+  if (!rfb || rfb.viewOnly) return
+  try {
+    ;(rfb as unknown as { _keyboard?: { _allKeysUp(): void } })._keyboard?._allKeysUp()
+  } catch {
+    /* ignore */
+  }
+}
+
+function onScreenFocusout() {
+  releaseRemoteKeys()
+  resetScreenPaste()
+}
+
 function closeClipboard() {
   clipboardOpen.value = false
   clipboardDraft.value = ''
@@ -1154,6 +1170,7 @@ watch(desktopShell, (on) => {
 
 watch(inputEnabled, (on) => {
   if (!rfb) return
+  if (!on) releaseRemoteKeys()
   try {
     rfb.viewOnly = !on
   } catch {
@@ -1561,7 +1578,7 @@ onBeforeUnmount(() => {
         @keydown.capture="onScreenPasteKey"
         @keyup.capture="onScreenPasteKey"
         @paste.capture="onScreenPaste"
-        @focusout="resetScreenPaste"
+        @focusout="onScreenFocusout"
       />
       <p
         v-if="clipboardError && !clipboardOpen"
