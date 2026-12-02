@@ -25,7 +25,7 @@ const (
 
 	// loopRepeatLimit identical tool calls in a row mean the Agent is going
 	// round in circles.
-	loopRepeatLimit = 8
+	loopRepeatLimit = 16
 
 	// clkTck is USER_HZ, the unit of /proc/<pid>/stat CPU times (100 on every
 	// Linux the sandbox images run).
