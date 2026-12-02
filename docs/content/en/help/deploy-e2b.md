@@ -1,7 +1,7 @@
 ---
 title: Deploy with E2B
 navTitle: E2B deployment
-description: Build an E2B template from a pinned image, configure the E2B gateway on the same host as Grasp, and handle internal networking, pause and resume, and acceptance. Also covers Tencent Cloud Agent Sandbox.
+description: Build an E2B template from a pinned image, deploy the E2B sandbox gateway alongside Grasp, configure internal egress, pause and resume, and verify the stack. Also covers Tencent Cloud Agent Sandbox.
 section: deploy
 order: 18
 keywords: [E2B, Embed, AGS, Tencent Cloud, template, prepare-template, templateID, compose.e2b.yaml, pause, resume, snapshot, ALLOW_SANDBOX_INTERNAL_CIDRS, deployment]
@@ -9,21 +9,21 @@ keywords: [E2B, Embed, AGS, Tencent Cloud, template, prepare-template, templateI
 
 ![Animation: the gateway YAML points at E2B and lists templates by name. A template is built from an @sha256-pinned image, a temporary probe guest checks dependencies and space, and compose.e2b.yaml starts the stack. Grasp and the gateway share host networking and guest ports become host loopback ports. Finally create, pause and resume, and every connection are checked.](/assets/help/video/deploy-e2b-en.mp4)
 
-The E2B driver connects to E2B Cloud, self-hosted E2B / Embed, and Tencent Cloud Agent Sandbox (AGS, see [Connect Tencent Cloud Agent Sandbox](/en/help/deploy-ags/)). Unlike Docker and Kubernetes, its sandboxes can **pause and resume with memory**, and idle reclaim applies only to E2B. Full end-to-end acceptance targets self-hosted E2B / Embed; with Cloud, run the same product checks below.
+The E2B driver connects to E2B Cloud, self-hosted E2B / Embed, and Tencent Cloud Agent Sandbox (AGS; see [Connect Tencent Cloud Agent Sandbox](/en/help/deploy-ags/)). Unlike Docker and Kubernetes, E2B sandboxes can **pause and resume with memory intact**, and automatic idle reclaim applies exclusively to E2B. Full end-to-end verification targets self-hosted E2B / Embed; run the same product checks below when connecting to E2B Cloud.
 
 ## Deployment boundary {#boundary}
 
-- A Linux amd64 host, with templates of the same architecture.
-- Grasp and the gateway **must share one host's network** (`network_mode: host`). The gateway maps each guest's SSH, session, IDE, CDP, noVNC and app ports to host `127.0.0.1` ports, so they can't be split across machines.
-- The E2B API key and guest access credentials stay in the gateway. Browsers reach previews only through Grasp's `/preview/...`.
-- The guest callback entry to Grasp forwards only `/mcp/`, `/sandbox-inject/` and `GET /embed-api/origin/<runID>`, never `/api/` or the UI. Configure the user-facing and callback addresses separately.
-- The gateway control plane listens on loopback only. Never expose E2B admin ports, relays, CDP or dynamic ports to the internet.
+- A Linux amd64 host matching the template architecture.
+- Grasp and the sandbox gateway **must share host networking on the same machine** (`network_mode: host`). The gateway forwards each guest's SSH, session, IDE, CDP, noVNC, and app ports onto host `127.0.0.1` ports, so they cannot be split across hosts.
+- The E2B API key and guest access credentials stay strictly inside the gateway; browsers reach previews only through Grasp's `/preview/...` proxy.
+- The guest callback endpoint into Grasp must forward only `/mcp/`, `/sandbox-inject/`, and `GET /embed-api/origin/<runID>`—never `/api/` or the web UI. Configure user-facing and callback addresses separately.
+- Keep the gateway control plane on loopback only; never expose E2B admin ports, relays, CDP, or dynamic ports to the internet.
 
 ## 1. Build a template from a pinned image {#template}
 
-The template comes from the Grasp environment OCI image, pinned with `@sha256:`. It holds only system packages, Agent CLIs, SSH, code-server, Chromium and the bootstrap; Grasp's runtime logic is sent by the server at creation, so logic updates don't need a new template.
+Build templates from the Grasp environment OCI image pinned by `@sha256:` digest. The template bundles only system packages, agent CLIs, SSH, code-server, Chromium, and the bootstrap script; Grasp sends its runtime logic at sandbox creation, so runtime updates do not require rebuilding templates.
 
-Run from the repository root. The API key comes from the environment, never the command line or output. Self-hosted setups also set `E2B_API_URL` and `E2B_SANDBOX_URL`.
+Run from the repository root. Pass the API key via environment variables rather than command-line flags or output files; self-hosted deployments also set `E2B_API_URL` and `E2B_SANDBOX_URL`:
 
 ```bash
 python3 -m venv /tmp/grasp-e2b-builder
@@ -40,20 +40,20 @@ python3 -m venv /tmp/grasp-e2b-builder
 
 | Flag | Meaning |
 | --- | --- |
-| `--image` | An immutable OCI image reference |
-| `--alias` | The name E2B uses to manage the build; use a new version each time so other deployments aren't changed |
-| `--name` | The template's name in this gateway, also the `profile` in Grasp named connections |
-| `--minimum-workspace-gib` | Free space `/root/workspace` must have at creation; not a disk quota |
+| `--image` | Immutable OCI image reference pinned by digest |
+| `--alias` | Build alias in E2B; use a new version each release so other deployments are unaffected |
+| `--name` | Template key inside the gateway YAML, also used as `profile` in Grasp named connections |
+| `--minimum-workspace-gib` | Minimum free space required in `/root/workspace` at creation (not a hard disk quota) |
 
-After building, the tool starts a **probe guest** from the returned `templateID`, with no public ingress or egress and a 300-second expiry. It checks CPU, memory, the bootstrap digest, `IMAGE_LEVEL`, every CLI and the actual free space, then deletes the guest. A successful result includes `gatewayTemplates` ready to copy. Add `--dry-run` to validate the plan only.
+After building, the script launches a **probe guest** from the returned `templateID` with public ingress/egress disabled and a 300-second expiry. It validates CPU, memory, bootstrap digest, `IMAGE_LEVEL`, every agent CLI, and actual free space before deleting the guest. A passing result emits a ready-to-copy `gatewayTemplates` block; pass `--dry-run` to validate arguments only.
 
-For a desktop image, build another template from the desktop image digest with `--desktop` (at least 4 CPU, 8192 MiB, 30 GiB), and select it with `profile: desktop` in a named connection.
+For desktop sandboxes, build a second template from the desktop image digest with `--desktop` (at least `4` CPU, `8192` MiB RAM, `30` GiB free space), and reference it via `profile: desktop` in a named connection.
 
-Tencent Cloud Agent Sandbox (AGS) skips the build above and uses sandbox tools instead; see [Connect Tencent Cloud Agent Sandbox](/en/help/deploy-ags/).
+Tencent Cloud Agent Sandbox (AGS) skips this template build and publishes sandbox tools instead; see [Connect Tencent Cloud Agent Sandbox](/en/help/deploy-ags/).
 
 ## 2. Configure and start {#start}
 
-Put `gatewayTemplates` under `e2b.templates` in the gateway YAML:
+Copy `gatewayTemplates` under `e2b.templates` in the gateway YAML:
 
 ```yaml
 driver: e2b
@@ -71,13 +71,13 @@ e2b:
 
 | Field | Self-hosted E2B / Embed | E2B Cloud |
 | --- | --- | --- |
-| `e2b.apiURL` | Your control API address | Set `https://api.e2b.app` explicitly |
-| `e2b.sandboxURL` | Your sandbox traffic proxy | Usually empty |
-| `e2b.apiKey` | A key from your deployment | Your cloud key |
+| `e2b.apiURL` | Your control API origin | Explicitly set `https://api.e2b.app` |
+| `e2b.sandboxURL` | Your sandbox traffic proxy origin | Usually blank |
+| `e2b.apiKey` | Key issued by your deployment | Your E2B Cloud key |
 
-A single template becomes the default; with several, set `defaultTemplate`. Grasp sets no `image` and `sandbox_memory_mb: 0`, so resources follow the selected template.
+A single template becomes the default automatically; when configuring multiple templates, set `defaultTemplate`. Leave Grasp's `image` unset and `sandbox_memory_mb: 0` so compute resources follow the selected template.
 
-Keep a protected env file outside the repository, for example `/absolute/private/grasp-e2b.env`:
+Store a permission-restricted env file outside the repository (for example `/absolute/private/grasp-e2b.env`):
 
 ```dotenv
 GRASP_CONFIG=/absolute/private/grasp.yaml
@@ -89,26 +89,26 @@ GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp.example.com
 ```
 
-`E2B_API_KEY` lets the gateway call E2B; `SANDBOX_GATEWAY_API_KEY` is shared between Grasp and the gateway. Don't mix them up.
+Keep the two keys distinct: `E2B_API_KEY` authenticates the gateway to E2B, whereas `SANDBOX_GATEWAY_API_KEY` is shared between Grasp and the gateway.
 
 ```bash
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml config --quiet
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml up -d --build
 ```
 
-Once Grasp is ready, issue an installation code with the same env file and use it on the web page to create the first admin:
+Once Grasp is ready, issue an installation code using the same env file and create the initial admin on the web login page:
 
 ```bash
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-A fresh deployment uses empty volumes, and the gateway takes E2B resource ownership from its own database. The gateway listens on `127.0.0.1:8899` and Grasp on 8080 by default.
+A fresh deployment expects empty volumes; the gateway tracks E2B resource ownership in its own database. By default the gateway listens on `127.0.0.1:8899` and Grasp listens on `8080`.
 
 ## 3. Internal network access {#internal-network}
 
-Guest egress rules are separate from the host: the host reaching internal Git, a model service or the Grasp callback doesn't mean the guest can. E2B blocks `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16` by default.
+Guest egress rules are enforced independently of the host: host reachability to internal Git, model endpoints, or Grasp callbacks does not grant guest access. E2B blocks `10.0.0.0/8`, `172.16.0.0/12`, and `192.168.0.0/16` by default.
 
-Supported self-hosted versions accept exceptions in **the E2B orchestrator's process environment**. This isn't part of the gateway YAML, Grasp config or guest environment:
+On supported self-hosted versions, configure allowlist exceptions in the **E2B orchestrator process environment** (not in gateway YAML, Grasp config, or guest env):
 
 ```yaml
 services:
@@ -117,35 +117,35 @@ services:
       ALLOW_SANDBOX_INTERNAL_CIDRS: "10.20.30.10/32,10.20.30.11/32"
 ```
 
-- Exceptions apply to every sandbox on the node. Use `/32` for each target and keep existing entries. With internal DNS, allow the DNS servers too.
-- Recreate the orchestrator container to apply (`docker compose up -d --no-deps orchestrator`); `restart` doesn't load new environment. Plan a maintenance window.
-- Verify from **inside a guest** with `getent` and `curl`, judging by the target's HTTP or TLS response.
-- E2B Cloud networking is managed by the provider and can't be set this way.
+- Exceptions apply to every sandbox on the node. Scope entries to `/32` per target while preserving existing entries; if you use internal DNS, allow the DNS servers as well.
+- Recreate the orchestrator container to apply changes (`docker compose up -d --no-deps orchestrator`), since `restart` does not reload environment variables; schedule a maintenance window.
+- Verify from **inside a guest** with `getent` and `curl`, confirming actual HTTP or TLS responses from each target.
+- E2B Cloud networking is provider-managed and does not support this setting.
 
-## 4. Pause, resume and reclaim {#lifecycle}
+## 4. Pause, resume, and reclaim {#lifecycle}
 
-- Idle reclaim and the manual "Stop environment" use the same save path. `sandbox.idle_ttl_minutes` (default 360) applies only to E2B.
-- With `solo_backup.keep: 1`, the official pause (with memory) is used and resume reconnects the same guest; with `keep > 1`, named memory snapshots are created and the latest N kept.
-- Ten minutes after a model turn, Grasp compacts memory inside the guest and returns free memory to the host without stopping the guest.
-- Memory snapshots don't include network connections: terminals, model requests and Agent control connections are rebuilt after resume.
-- The gateway's data volume holds guest resume credentials (directory 0700, files 0600). Back it up as credentials and never delete it with `docker compose down -v`.
+- Idle reclaim and manual **Stop environment** follow the same save path; `sandbox.idle_ttl_minutes` (default `360`) applies only to E2B.
+- With `solo_backup.keep: 1`, native memory pause is used and resume reconnects to the original guest; with `keep > 1`, named memory snapshots are created and the latest `N` are retained.
+- Ten minutes after a model turn finishes, Grasp drops guest page cache and compacts memory to return free blocks to the host without stopping the guest.
+- Memory snapshots do not preserve open sockets: terminals, model requests, and agent control channels reconnect automatically after resume.
+- The gateway data volume stores guest resume credentials (mode `0700` directory, `0600` files). Back it up alongside secrets and never remove it with `docker compose down -v`.
 
-See [Sandbox lifecycle](/en/help/sandbox-lifecycle/) for details.
+See [Sandbox lifecycle](/en/help/sandbox-lifecycle/) for complete behavior.
 
-## 5. Acceptance {#verify}
+## 5. Verify the deployment {#verify}
 
-The template probe is not a run check. Create a session through Grasp on the target provider and test:
+The template probe does not replace live verification. Create a session in Grasp against the target provider and verify:
 
-- creating a guest, and resuming the same guest after a pause;
-- SSH and files, Agent and MCP round trip;
-- IDE, app preview, CDP and noVNC.
+- guest creation succeeds, and pausing then resuming reconnects to the original guest;
+- SSH, file I/O, and agent-to-MCP round trips succeed;
+- browser IDE, app preview, CDP, and noVNC desktop all work.
 
-The provider showing running is not a pass on its own.
+The provider console showing `running` is not sufficient on its own.
 
 ## Tencent Cloud Agent Sandbox (AGS) {#ags}
 
-AGS exposes E2B-compatible APIs and uses the same E2B gateway driver with `e2b.dialect: tencent-ags` in the gateway YAML. Templates become AGS sandbox tools: add envd to the environment image with `ags.Dockerfile`, then run `prepare-ags-template.py` to precache the image, create the sandbox tool and probe it. Disks top out at 20 GiB, so `diskGi` can be at most 19, and desktop templates need 10 GiB of workspace.
+AGS exposes E2B-compatible APIs and uses the same E2B gateway driver with `e2b.dialect: tencent-ags`. Instead of building E2B templates, add `envd` via `ags.Dockerfile` and run `prepare-ags-template.py` to precache the image, publish an AGS sandbox tool, and run the probe. Disk tiers max out at `20 GiB` (maximum `diskGi: 19`), and desktop templates require `10 GiB` of workspace free space.
 
-For registry, role and permission setup, plus publishing, configuration, verification and troubleshooting, see [Connect Tencent Cloud Agent Sandbox](/en/help/deploy-ags/).
+For registry, CAM role, permission, publishing, configuration, verification, and troubleshooting steps, see [Connect Tencent Cloud Agent Sandbox](/en/help/deploy-ags/).
 
-The full guide is the repository's [E2B deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md).
+See the repository's full [E2B deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md).

@@ -20,7 +20,7 @@ const base = requestedBase === "/approving-pages" && process.env.FORCE_PROJECT_P
   : requestedBase.replace(/^\/?/, "/").replace(/\/+$/, "");
 if (base && !/^\/[\w/-]+$/.test(base)) throw new Error("Invalid BASE_PATH");
 const siteUrl = route => base + route;
-const md = new MarkdownIt({ html: false, linkify: true, typographer: true });
+const md = new MarkdownIt({ html: false, linkify: true, typographer: false });
 const languages = ["zh-CN", "en"];
 // A Markdown image whose source is an .mp4 is a looping motion figure with a WebP poster beside it.
 const renderImage = md.renderer.rules.image;
@@ -249,6 +249,7 @@ async function fontCharacters(file) {
 }
 
 const chineseCharacters = /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/g;
+const headingElements = /<h[1-3]\b[^>]*>([\s\S]*?)<\/h[1-3]>/gi;
 
 // Characters outside the subsets fall back to a system font with a different shape and weight.
 async function validateChineseFonts(files) {
@@ -260,11 +261,20 @@ async function validateChineseFonts(files) {
   for (const file of files.filter(file => /\.(html|js|json)$/.test(file))) {
     // Shared scripts can render on the homepage, so their strings count as homepage text (as in subset-chinese-fonts.py).
     const home = file === "/index.html" || file === "/en/index.html" || file.endsWith(".js");
-    for (const [char] of (await fs.readFile(path.join(out, file), "utf8")).matchAll(chineseCharacters)) {
+    const raw = await fs.readFile(path.join(out, file), "utf8");
+    for (const [char] of raw.matchAll(chineseCharacters)) {
       const code = char.codePointAt(0);
       if (home && !display.has(code)) missing.display.add(char);
       if (home && !text.has(code)) missing.text.add(char);
       else if (!text.has(code) && !docs.has(code)) missing.docs.add(char);
+    }
+    if (!home && file.endsWith(".html")) {
+      for (const match of raw.matchAll(headingElements)) {
+        const plain = decodeHTMLAttribute(match[1].replace(/<[^>]+>/g, ""));
+        for (const [char] of plain.matchAll(chineseCharacters)) {
+          if (!display.has(char.codePointAt(0))) missing.display.add(char);
+        }
+      }
     }
   }
   const report = Object.entries(missing).filter(([, chars]) => chars.size)

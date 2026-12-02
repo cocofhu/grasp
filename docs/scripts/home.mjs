@@ -18,97 +18,97 @@ const storyModes = ["solo", "preview", "ssh"];
 const copy = {
   "zh-CN": {
     title: "Grasp · 代码和数据不出你的云",
-    description: "自托管 Grasp，把 Coding Agent 连接到 E2B（含腾讯云 Agent Sandbox）、Kubernetes、Docker 或通过兼容网关接入的公有云沙箱。",
+    description: "自托管 Grasp，在 E2B（含腾讯云 Agent Sandbox）、Kubernetes、Docker 或兼容网关的云沙箱上运行 Coding Agent。",
     tencent: ["腾讯云", "已支持 Agent Sandbox（AGS）"], tencentGuide: "腾讯云 AGS 接入指南",
     headline: ["代码和数据，", "不出你的云。"],
-    intro: "Grasp 把 Coding Agent 运行在你自己的基础设施上。Agent 写代码、跑测试，你随时接手。",
-    deploy: "部署 Grasp", explore: "看它怎么工作",
+    intro: "在你的基础设施上自托管运行 Coding Agent。Agent 在隔离沙箱中编写并测试代码，你随时审查或接管。",
+    deploy: "部署 Grasp", explore: "了解工作方式",
     boundary: {
-      label: "Grasp 的部署边界：你通过浏览器或本地 IDE 进入，控制面、沙箱、代码仓库、模型服务、凭据与审计都在你的云内。",
+      label: "Grasp 的部署边界：你通过浏览器或本地 IDE 接入，控制面、沙箱、代码仓库、模型服务、凭据与审计日志均保留在你的云内。",
       cloud: "你的云", you: ["你", "浏览器 · 本地 IDE"], crossing: "界面与 SSH", core: "控制面",
-      nodes: [["沙箱", "E2B · 腾讯云 AGS · K8s · Docker"], ["代码仓库", "克隆、修改、测试"], ["模型服务", "你指定的 API 地址"], ["凭据与审计", "加密保存，操作留痕"]],
+      nodes: [["沙箱", "E2B · 腾讯云 AGS · K8s · Docker"], ["代码仓库", "克隆、修改、测试"], ["模型服务", "自主指定的 API 地址"], ["凭据与审计", "加密存储，操作留痕"]],
     },
     bounds: {
-      eyebrow: "边界之内", title: ["Agent 用到的一切，", "都留在你的边界之内。"],
+      eyebrow: "部署边界", title: ["代码、模型与凭据，", "全部留在你的云内。"],
       items: [
-        ["代码与工作区", "仓库在你的沙箱里克隆。修改、构建和测试都在那里完成。", "仓库与授权", "/help/repositories/"],
-        ["运行环境", "沙箱跑在你的 E2B、腾讯云 Agent Sandbox、Kubernetes 或 Docker 上。", "沙箱网关", "/help/gateway/"],
-        ["模型调用", "API Base URL 由你填写，模型请求发往你指定的服务。", "凭据与模型组", "/help/agents-models/#credentials"],
-        ["凭据与审计", "凭据用你的主密钥加密保存。审批链接的创建、使用和吊销都写入审计日志。", "审计日志", "/help/tracking/#audit"],
+        ["代码与工作区", "代码仓库直接克隆至你的沙箱，编辑、构建和测试都在沙箱内完成。", "仓库与授权", "/help/repositories/"],
+        ["运行环境", "沙箱运行在你的 E2B、腾讯云 Agent Sandbox、Kubernetes 或 Docker 环境中。", "沙箱网关", "/help/gateway/"],
+        ["模型调用", "自主配置 API Base URL，所有模型请求直连你指定的服务或内网网关。", "凭据与模型组", "/help/agents-models/#credentials"],
+        ["凭据与审计", "凭据使用你的主密钥加密保存，审批链接的创建、使用与吊销均记入审计日志。", "审计日志", "/help/tracking/#audit"],
       ],
-      facts: [["8", "种编程 Agent，另有 10 种适配"], ["4", "类沙箱运行环境"], ["MIT", "开源许可，自托管部署"]],
+      facts: [["8", "款原生编码工具，另扩展 10 种适配"], ["4", "类沙箱运行时后端"], ["MIT", "开源许可，支持完整自托管"]],
     },
     boardImage: "/assets/home-board-zh.webp", boardAlt: "Grasp 看板：运行中的 Agent 任务、等待人工处理的审批和最近完成的执行。",
-    tools: "可用编程工具", toolGuide: "配置工具", moreTools: "另有 10 种适配",
-    adapterNote: "独立沙箱运行时需要对应的 CLI 和凭据。", adapterGuide: "接入说明",
+    tools: "编码工具", toolGuide: "配置模型组", moreTools: "查看其余 10 种适配",
+    adapterNote: "以下工具通过沙箱内桥接运行时扩展支持，需在沙箱中安装对应 CLI 并配置凭据。", adapterGuide: "接入说明",
     backends: [["E2B", "E2B 部署指南"], ["Kubernetes", "Kubernetes 部署指南"], ["Docker", "Docker 部署指南"], ["公有云沙箱", "公有云接入契约"]],
     access: "云端开发工作区", overview: "全图", inspect: "聚焦界面细节",
-    practice: ["工作方式", ["一句话需求，", "到可以验收的结果。"], "在看板上跟进每个 Agent。它在你的沙箱里改代码、跑测试，你在运行的页面上检查结果，也可以随时用本地 IDE 接手。"],
-    sandbox: "云端沙箱", changed: "改动文件", sshConnected: "已通过 Grasp SSH 网关连接到 Agent 的工作区", reply: "设置页已加上深色模式，12 项测试通过。打开预览检查效果。",
+    practice: ["工作方式", ["从任务下发，", "到可审查的交付。"], "在看板上统一追踪每个 Agent 的进展：它在隔离沙箱中完成编码与测试，你在实时应用预览中标注反馈，也可随时通过本地 IDE 接管同一份工作区。"],
+    sandbox: "云端沙箱", changed: "改动文件", sshConnected: "已通过 Grasp SSH 网关连接到 Agent 的工作区", reply: "设置页已加上深色模式，12 项测试全部通过。可打开预览检查效果。",
     scenes: [
-      ["Solo", "在你的沙箱里改代码、跑测试。", "从一条请求开始，Agent 读代码、改代码，并把测试跑完。", "查看 Solo 界面"],
-      ["应用预览", "在运行的页面上指出要改哪里。", "在预览中标注位置，发回给 Agent 继续修改。", "预览指南"],
-      ["本地 IDE", "随时用自己的 IDE 接手。", "通过 SSH 打开 Agent 正在用的那份代码。", "连接指南"],
+      ["Solo", "在持久化沙箱中编码并验证。", "发起任务后，Agent 读取代码、完成修改并运行测试，结果与改动差异实时回传。", "查看 Solo 界面"],
+      ["应用预览", "在实时预览中直接标注修改点。", "选取页面元素并附带截图反馈，直接发回给 Agent 迭代调整。", "预览指南"],
+      ["本地 IDE", "随时用本地 IDE 接管工作区。", "通过内置 SSH 网关直连沙箱，在本地编辑器中打开 Agent 正在使用的工作目录。", "连接指南"],
     ],
     request: "给设置页加上深色模式。", agentSteps: ["读取设置页代码", "加入深色主题与切换开关", "运行测试，12 项通过"], seeResult: "查看这次请求的页面预览",
     soloAlt: "Grasp Solo 界面中的诊断结果和修复选项。", previewAlt: "Grasp 预览中的外观设置和页面标注工具。",
-    focus: [["设置页", "检查 Agent 交付的主题设置。"], ["标注", "选中页面上的位置，发回给 Agent。"]],
+    focus: [["设置页", "检查 Agent 交付的主题设置。"], ["标注", "选中页面上的元素，将意见发回给 Agent。"]],
     ssh: ["本地 IDE", "Grasp SSH 网关", "云端工作区"], close: "关闭大图",
-    integrations: "连接你的基础设施。", bridge: "沙箱网关", control: "控制面", controlRole: "调度 Agent、审批与预览", choose: "选择运行环境",
-    bridgeRole: "创建、连接、回收沙箱", bridgeNote: "每个网关运行一种驱动，可登记多个",
+    integrations: "对接你的运行环境。", bridge: "沙箱网关", control: "控制面", controlRole: "调度 Agent、审批与预览", choose: "选择运行环境",
+    bridgeRole: "创建、连接、回收沙箱", bridgeNote: "每个网关进程运行一种驱动，控制面可登记多个网关连接",
     drivers: ["E2B 驱动", "Kubernetes 驱动", "Docker 驱动", "厂商适配"], links: ["控制 API", "会话与预览"],
     config: "配置示例", boot: "启动服务", register: "网关配置", setupTabs: "部署示例",
     switchRuntime: "运行环境", changeRuntime: "更换运行环境",
-    setup: "适用于已安装 Docker 和 Compose 的 Linux 主机。", envNote: "替换网关地址，并在 Grasp 服务环境中设置对应密钥。",
+    setup: "适用于已安装 Docker 和 Compose 的 Linux 主机。", envNote: "替换为实际网关地址，并在 Grasp 服务环境中设置对应密钥。",
     handbook: "帮助中心", openSource: "开源 · MIT 许可证",
-    toolsTitle: "接入你常用的编程 Agent。", closing: ["一条命令，", "部署在你自己的云上。"], closingNote: "需要一台装好 Docker 和 Compose 的 Linux 主机。快速开始、配置索引和故障排查都在帮助中心。",
+    toolsTitle: "接入你常用的编码工具。", closing: ["几分钟内，", "在你的基础设施上启动 Grasp。"], closingNote: "只需一台装好 Docker 与 Compose 的 Linux 主机。快速开始、配置项索引与常见问题都在帮助中心。",
   },
   en: {
     title: "Grasp · Your code and data never leave your cloud",
-    description: "Run coding agents on your own control plane with E2B (including Tencent Cloud Agent Sandbox), Kubernetes, Docker, or public-cloud sandboxes behind a compatible gateway.",
+    description: "Self-host Grasp to run coding agents on E2B (including Tencent Cloud Agent Sandbox), Kubernetes, Docker, or compatible cloud sandboxes.",
     tencent: ["Tencent Cloud", "Agent Sandbox (AGS) supported"], tencentGuide: "Tencent Cloud AGS guide",
     headline: ["Your code and data", "never leave your cloud."],
-    intro: "Grasp runs coding agents on your own infrastructure. Agents write and test code; you step in whenever you like.",
+    intro: "Self-host coding agents on your own infrastructure. Agents write and test code in isolated sandboxes while you review or take over at any point.",
     deploy: "Deploy Grasp", explore: "See how it works",
     boundary: {
-      label: "Grasp's deployment boundary: you come in through a browser or local IDE; the control plane, sandboxes, repositories, model services, credentials, and audit log all stay inside your cloud.",
+      label: "Grasp deployment boundary: you connect through a browser or local IDE; the control plane, sandboxes, repositories, model services, credentials, and audit log all stay inside your cloud.",
       cloud: "Your cloud", you: ["You", "Browser · local IDE"], crossing: "UI and SSH", core: "Control plane",
-      nodes: [["Sandboxes", "E2B · Tencent AGS · K8s · Docker"], ["Repositories", "Clone, change, test"], ["Model services", "The API URL you choose"], ["Credentials & audit", "Encrypted, every action logged"]],
+      nodes: [["Sandboxes", "E2B · Tencent AGS · K8s · Docker"], ["Repositories", "Clone, edit, test"], ["Model services", "Your configured API base URL"], ["Credentials & audit", "Encrypted at rest, actions logged"]],
     },
     bounds: {
-      eyebrow: "Inside the boundary", title: ["Everything an agent touches", "stays inside your boundary."],
+      eyebrow: "Deployment boundary", title: ["Code, models, and credentials", "stay inside your cloud."],
       items: [
-        ["Code and workspaces", "Repositories are cloned in your sandboxes. Changes, builds, and tests happen there.", "Repositories and access", "/help/repositories/"],
-        ["Runtimes", "Sandboxes run on your E2B, Tencent Cloud Agent Sandbox, Kubernetes, or Docker.", "Sandbox gateway", "/help/gateway/"],
-        ["Model calls", "You set the API Base URL, so model requests go to the service you choose.", "Credentials and model groups", "/help/agents-models/#credentials"],
-        ["Credentials and audit", "Credentials are encrypted with your master key. Creating, using, and revoking approval links is written to the audit log.", "Audit log", "/help/tracking/#audit"],
+        ["Code and workspaces", "Repositories clone directly into your sandboxes, where all edits, builds, and tests execute.", "Repositories and access", "/help/repositories/"],
+        ["Sandbox runtimes", "Sandboxes run on your E2B, Tencent Cloud Agent Sandbox, Kubernetes, or Docker infrastructure.", "Sandbox gateway", "/help/gateway/"],
+        ["Model requests", "Configure any compatible API base URL; model traffic goes straight to your chosen service or internal gateway.", "Credentials and model groups", "/help/agents-models/#credentials"],
+        ["Credentials and audit", "Credentials are encrypted with your master key, and every approval link creation, use, and revocation is recorded.", "Audit log", "/help/tracking/#audit"],
       ],
-      facts: [["8", "coding agents, plus 10 adapters"], ["4", "kinds of sandbox runtime"], ["MIT", "open source, self-hosted"]],
+      facts: [["8", "built-in coding CLIs, plus 10 adapters"], ["4", "sandbox runtime backends"], ["MIT", "open source and self-hosted"]],
     },
-    boardImage: "/assets/home-board.webp", boardAlt: "The Grasp board: agent runs in progress, approvals waiting for a human, and recent results.",
-    tools: "Coding tools", toolGuide: "Configure tools", moreTools: "10 more adapters",
-    adapterNote: "The standalone sandbox runtime needs the matching CLI and credentials.", adapterGuide: "Integration guide",
-    backends: [["E2B", "E2B deployment guide"], ["Kubernetes", "Kubernetes deployment guide"], ["Docker", "Docker deployment guide"], ["Public cloud", "Public-cloud integration guide"]],
+    boardImage: "/assets/home-board.webp", boardAlt: "The Grasp board: active agent runs, approvals waiting for human review, and recent completions.",
+    tools: "Coding tools", toolGuide: "Configure model groups", moreTools: "10 more adapters",
+    adapterNote: "These tools are supported through the in-sandbox bridge runtime and require the corresponding CLI and credentials inside the sandbox.", adapterGuide: "Integration guide",
+    backends: [["E2B", "E2B deployment guide"], ["Kubernetes", "Kubernetes deployment guide"], ["Docker", "Docker deployment guide"], ["Public cloud", "Public-cloud integration contract"]],
     access: "Cloud development workspace", overview: "Overview", inspect: "Inspect interface details",
-    practice: ["How it works", ["From one sentence", "to a result you can review."], "Follow every agent on the board. It changes code and runs tests in your sandbox; you check the result on the running page, or take over in your own IDE at any point."],
-    sandbox: "Cloud sandbox", changed: "Changed file", sshConnected: "Connected to the agent's workspace through the Grasp SSH gateway", reply: "Dark mode is in the settings page and all 12 tests pass. Open the preview to check it.",
+    practice: ["How it works", ["From task assignment", "to reviewable delivery."], "Track every agent on one board. It edits code and runs tests inside an isolated sandbox, while you annotate the live preview or take over the same workspace in your local IDE."],
+    sandbox: "Cloud sandbox", changed: "Changed file", sshConnected: "Connected to the agent workspace through the Grasp SSH gateway", reply: "Dark mode is added to the settings page and all 12 tests pass. Open the preview to inspect the changes.",
     scenes: [
-      ["Solo", "Code and tests run in your sandbox.", "Start with one request. The agent reads and changes the code, then runs the tests.", "View the Solo interface"],
-      ["App preview", "Point to the change on the running page.", "Mark the spot in the preview and send it back to the agent.", "Preview guide"],
-      ["Local IDE", "Take over in your own IDE.", "Open the agent's working copy over SSH.", "Connection guide"],
+      ["Solo", "Code and test inside a persistent sandbox.", "Send a task and let the agent inspect the repo, apply changes, and run tests with live diffs and execution logs.", "View Solo interface"],
+      ["App preview", "Annotate changes on the live preview.", "Select UI elements with an automatic screenshot and send targeted feedback directly back to the agent.", "Preview guide"],
+      ["Local IDE", "Take over in your own IDE at any time.", "Connect through the built-in SSH gateway to open the exact working directory the agent is using.", "Connection guide"],
     ],
     request: "Add a dark mode setting.", agentSteps: ["Read the settings page", "Add a dark theme and toggle", "Run tests · 12 passed"], seeResult: "See the page preview for this request",
     soloAlt: "Performance findings and proposed fixes in the Grasp Solo interface.", previewAlt: "The Appearance settings and annotation tools in Grasp preview.",
-    focus: [["Appearance", "Inspect the theme choices the agent delivered."], ["Annotate", "Pick a spot on the page to send back to the agent."]],
+    focus: [["Appearance", "Inspect the theme settings delivered by the agent."], ["Annotate", "Select an element on the page to send feedback back to the agent."]],
     ssh: ["Local IDE", "Grasp SSH gateway", "Cloud workspace"], close: "Close image",
-    integrations: "Your infrastructure, connected.", bridge: "Sandbox gateway", control: "Control plane", controlRole: "Schedules agents, approvals, and previews", choose: "Choose a runtime",
-    bridgeRole: "Creates, connects, and reclaims sandboxes", bridgeNote: "One driver per gateway. Register as many as you need.",
+    integrations: "Connect your sandbox runtimes.", bridge: "Sandbox gateway", control: "Control plane", controlRole: "Schedules agents, approvals, and previews", choose: "Choose a runtime",
+    bridgeRole: "Creates, connects, and reclaims sandboxes", bridgeNote: "One driver per gateway process; register multiple gateways in the control plane.",
     drivers: ["E2B driver", "Kubernetes driver", "Docker driver", "Vendor adapter"], links: ["Control API", "Sessions and previews"],
     config: "Configuration examples", boot: "Start Grasp", register: "Gateway settings", setupTabs: "Deployment examples",
     switchRuntime: "Runtime", changeRuntime: "Change runtime",
-    setup: "For Linux hosts with Docker and Compose installed.", envNote: "Replace the gateway URL and set its key in the Grasp server environment.",
-    handbook: "Help center", openSource: "Open source · MIT license",
-    toolsTitle: "Bring the coding agent you already use.", closing: ["One command.", "Deployed on your own cloud."], closingNote: "You need a Linux host with Docker and Compose. Quick start, configuration, and troubleshooting live in the help center.",
+    setup: "For Linux hosts with Docker and Compose installed.", envNote: "Replace the gateway URL and set the matching key in the Grasp server environment.",
+    handbook: "Help Center", openSource: "Open source · MIT license",
+    toolsTitle: "Bring the coding tools your team already uses.", closing: ["Self-hosted.", "Running on your own infrastructure."], closingNote: "Start with a Linux host running Docker and Compose. Quick start, configuration index, and troubleshooting live in the Help Center.",
   },
 };
 
@@ -158,7 +158,7 @@ function infrastructure(c, url, guides, tencentGuide) {
           <small>${c.bridgeRole}</small>
         </div>
         <span class="gate-caption">${c.bridgeNote}</span>
-        <div class="network-output" aria-live="polite">${providers.map((id,i) => `<div class="provider-note" data-note="${id}">
+        <div class="network-output" aria-live="polite">${providers.map((id, i) => `<div class="provider-note" data-note="${id}">
           ${runtimeArt(id)}<strong>${c.backends[i][0]}</strong><a href="${guides[i]}">${c.backends[i][1]} <span aria-hidden="true">${arrow("out")}</span></a>
           ${id === "e2b" ? `<a href="${tencentGuide}">${c.tencentGuide} <span aria-hidden="true">${arrow("out")}</span></a>` : ""}
         </div>`).join("")}</div>
@@ -177,12 +177,12 @@ function inspection(c, image) {
         <img src="${image}" alt="${c.previewAlt}" width="1600" height="1000" loading="lazy"><span class="enlarge-indicator" aria-hidden="true">${glyph("expand")}</span>
       </a>
       <div class="inspection__markers" data-markers hidden>
-        ${previewFocus.map(([, , , pinX, pinY], j) => `<button type="button" data-pin="${j+1}" style="left:${pinX * 100}%;top:${pinY * 100}%" aria-label="${c.focus[j][0]}" title="${c.focus[j][0]}">${glyph("focus")}</button>`).join("")}
+        ${previewFocus.map(([, , , pinX, pinY], j) => `<button type="button" data-pin="${j + 1}" style="left:${pinX * 100}%;top:${pinY * 100}%" aria-label="${c.focus[j][0]}" title="${c.focus[j][0]}">${glyph("focus")}</button>`).join("")}
       </div>
     </div>
     <div class="inspection__controls" data-inspect-controls hidden role="group" aria-label="${c.inspect}">
       <button type="button" data-pose="0" aria-pressed="true">${c.overview}</button>
-      ${previewFocus.map(([x, y, scale], j) => `<button type="button" data-pose="${j+1}" data-x="${x}" data-y="${y}" data-scale="${scale}" data-detail="${escape(c.focus[j][1])}" aria-pressed="false">${c.focus[j][0]}</button>`).join("")}
+      ${previewFocus.map(([x, y, scale], j) => `<button type="button" data-pose="${j + 1}" data-x="${x}" data-y="${y}" data-scale="${scale}" data-detail="${escape(c.focus[j][1])}" aria-pressed="false">${c.focus[j][0]}</button>`).join("")}
     </div>
   </div>`;
 }
@@ -324,7 +324,7 @@ export function renderHome(locale, url) {
     ${access(c, href, url)}
     <section class="tool-rail" id="coding-tools" aria-labelledby="tools-title"><div class="home-wrap tool-rail__inner">
       <header class="tool-rail__head"><p class="eyebrow">${c.tools}</p><h2 id="tools-title">${c.toolsTitle}</h2></header>
-      <div class="tool-marquee">${[0, 1, 2, 3].map(copy => `<ul class="tool-logos"${copy ? ' aria-hidden="true"' : ""}>${codingTools.map(([file, name]) => `<li><img${file === "kimi" ? ' class="color-mark"' : ""} src="${url("/assets/coding-tools/" + file + ".svg")}" width="25" height="25" alt="">${name}</li>`).join("")}</ul>`).join("")}</div>
+      <div class="tool-marquee">${[0, 1, 2, 3].map(copyIndex => `<ul class="tool-logos"${copyIndex ? ' aria-hidden="true"' : ""}>${codingTools.map(([file, name]) => `<li><img${file === "kimi" ? ' class="color-mark"' : ""} src="${url("/assets/coding-tools/" + file + ".svg")}" width="25" height="25" alt="">${name}</li>`).join("")}</ul>`).join("")}</div>
       <div class="tool-links"><a href="${href("/help/agents-models/#model-groups")}">${c.toolGuide}</a><details class="tool-adapters"><summary>${c.moreTools}</summary><div class="tool-adapters__panel"><p>${c.adapterNote}</p><ul>${runtimeAdapters.map(name => `<li>${name}</li>`).join("")}</ul><a href="${repository}/blob/main/sandbox-gateway/sandbox/docs/BACKEND.md">${c.adapterGuide} <span aria-hidden="true">${arrow("out")}</span></a></div></details></div>
     </div></section>
     ${infrastructure(c, url, gatewayGuides, tencentGuide)}

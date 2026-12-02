@@ -1,7 +1,7 @@
 ---
 title: Work in Solo
 navTitle: Solo sessions
-description: Open a session, switch models, inspect a preview, and resume a stopped sandbox.
+description: Open a persistent sandbox session, switch models or tools, inspect previews, and resume stopped environments.
 section: use
 order: 10
 keywords: [Solo, chat, terminal, IDE, preview, switch model, restore, attachments]
@@ -11,39 +11,39 @@ keywords: [Solo, chat, terminal, IDE, preview, switch model, restore, attachment
 
 ## Create a session {#create}
 
-Choose Solo from the home page. Pick an agent, a model, and any repositories you need, then send your first message. A conversation can start without a repository. For a new installation, [create a model group](/en/guide/first-run/#model) first.
+Choose **Solo** on the home page, select an agent, model, and any needed repositories, then send your first message. Sessions can also run without a repository. On a fresh installation, [create a model group](/en/guide/first-run/#model) first.
 
-A session uses a persistent sandbox workspace. Use the run information and tool activity beside a reply to see what the agent actually used. Open the terminal, browser IDE, or preview from the session to inspect the changes. An app preview requires a running service and a registered preview in the sandbox. The deployment controls how it opens.
+Each session uses a persistent sandbox workspace. Inspect the execution metadata and tool activity beside each reply to see which tool and model actually ran, and open the terminal, browser IDE, or app preview at any time to verify changes. Before an app appears in preview, the service must be listening inside the sandbox and registered as a preview; how it is exposed depends on your [gateway and preview settings](/en/help/gateway/#preview).
 
 ## Switch models and tools {#switch-model}
 
-The picker lists the agent's bound model groups and their main and auxiliary models. The main model in the default group is selected initially. The chosen group determines the tool, credential, and reasoning configuration for the turn.
+The model picker lists all model groups bound to the agent along with their primary and auxiliary models, defaulting to the default group's primary model. The active selection sets the coding tool, credential, and reasoning configuration for the turn.
 
-A turn in progress finishes with its existing choice. Your new selection applies on the next turn. When changing tools, Grasp keeps the working directory and uncommitted changes and passes its saved conversation context to the new tool. The agent can read earlier history using Grasp tools. Some environment or credential changes prompt you to reopen the session.
+An in-progress turn finishes with its original selection, and changes take effect on the next turn. When switching coding tools, Grasp preserves the working directory and uncommitted edits and hands over its saved conversation context; the new tool can paginate older turns via Grasp tools if needed. Changes requiring a different sandbox image or updated repository credentials prompt you to reopen the session.
 
 ## Open a terminal, preview, or IDE {#tools}
 
-- Use the **terminal** to run commands and inspect sandbox files and processes.
-- Use the **preview** after the agent registers an app. Proxy and subdomain availability depend on [gateway and preview settings](/en/help/gateway/#preview).
-- Use a **local IDE** after an admin enables the SSH gateway and you add a public key. Follow [Connect a local IDE](/en/help/local-ide/).
-- Drag or paste **attachments** into the composer. Each file can be up to 50 MiB. Workflow chat and agent tests use the same attachment controls.
+- **Terminal**: Run commands directly inside the sandbox to inspect files and processes.
+- **Preview**: Open an application registered by the agent; proxy and subdomain behavior depend on [Gateway and previews](/en/help/gateway/#preview).
+- **Local IDE**: Available once an administrator enables the SSH gateway and you register a public key; see [Local IDE](/en/help/local-ide/).
+- **Attachments**: Drag or paste files into the composer (up to 50 MiB per file). Workflow chats and agent tests share the same attachment controls.
 
-Type `@` to reference other sessions, GitHub issues, PRs, and Discussions, or workspace artifacts; see [@ references](/en/guide/concepts/#references). Changes in the top-right corner shows workspace edits; see [Review workspace changes](/en/guide/concepts/#workspace-changes).
+Type `@` to cite other sessions, GitHub issues, PRs, Discussions, or workspace artifacts (see [@ references](/en/guide/concepts/#references)), and click **Changes** at the top right to review diffs (see [Review workspace changes](/en/guide/concepts/#workspace-changes)).
 
 ## Chat commands {#commands}
 
-Send these on their own in the composer:
+Send these commands on their own line in the composer:
 
 | Command | Effect |
 | --- | --- |
-| `/new` | Start a new context. Later turns no longer carry the earlier conversation, which stays visible on the page. The workspace and files are unaffected |
-| `/compact` | Compact the context. The next turn restarts the coding tool's session with only a platform excerpt of the conversation, useful when a long conversation makes the model forget |
-| `/skill <name> [task]` | Use the skill defined in `skills/<name>/SKILL.md` in the agent's working directory for this turn; the task can follow the name |
+| `/new` | Starts a fresh model context so subsequent turns no longer carry prior dialogue; earlier messages remain visible in the UI, and workspace files are untouched |
+| `/compact` | Compacts context by restarting the coding tool's session on the next turn with a concise platform-generated excerpt, useful when long threads degrade model recall |
+| `/skill <name> [task]` | Activates the skill defined in `skills/<name>/SKILL.md` in the agent's workspace for this turn, with an optional task description |
 
-Send `/new` and `/compact` alone, without attachments, references, or annotations. They take effect at the start of the next turn and stay pending until that turn succeeds. Shared guest preview conversations cannot reset context. An unknown skill name is reported; manage skills in [Agent Studio](/en/help/agent-studio/#files).
+Send `/new` and `/compact` by themselves without attachments, references, or annotations. They apply at the start of the next turn and stay marked pending until that turn succeeds. External guest preview chats cannot reset context. Unknown skill names return an error; manage skills in [Agent Studio](/en/help/agent-studio/#files).
 
 ## Stop, restore, or close {#lifecycle}
 
-Open the sandbox info in the session header to see the environment and its state. Choose **Stop** to save the environment and free its slot, then **Resume** when you are ready. File archives and E2B snapshots preserve different state. See [Sandbox lifecycle](/en/help/sandbox-lifecycle/).
+Open the sandbox info panel in the session header to check the environment backend and status. Click **Stop** when stepping away to save workspace state and release your running slot, then **Resume** when ready. File archives and E2B snapshots preserve different state; see [Sandbox lifecycle](/en/help/sandbox-lifecycle/).
 
-Closing a session cleans up its environment and restore points. Commit or export code you want to keep first. When capacity is full, check which sandboxes are stopped and which still occupy slots before restoring a session.
+Closing a session permanently removes its sandbox and all recovery points, so commit or export important code first. If sandbox capacity is full, review which environments are stopped versus actively consuming slots before resuming a session.

@@ -1,7 +1,7 @@
 ---
 title: 用 E2B 部署
 navTitle: E2B 部署
-description: 从固定镜像构建 E2B 模板，配置 E2B 网关并与 Grasp 同机启动，处理内网访问、暂停恢复和验收；也适用于腾讯云 Agent Sandbox。
+description: 从固定摘要镜像构建 E2B 模板，将 E2B 沙箱网关与 Grasp 同机部署，配置内网例外、暂停恢复并完成验证；同样适用于腾讯云 Agent Sandbox。
 section: deploy
 order: 18
 keywords: [E2B, Embed, AGS, 腾讯云, 模板, prepare-template, templateID, compose.e2b.yaml, 暂停, 恢复, 快照, ALLOW_SANDBOX_INTERNAL_CIDRS, 部署]
@@ -9,21 +9,21 @@ keywords: [E2B, Embed, AGS, 腾讯云, 模板, prepare-template, templateID, com
 
 ![动画：网关 YAML 指向 E2B 并按名称登记模板；用 @sha256 固定的镜像构建模板，临时探针 guest 核对依赖和空间，再用 compose.e2b.yaml 启动；Grasp 与网关同机 host 网络，guest 端口转成宿主 loopback；最后验收创建、暂停恢复和各个连接。](/assets/help/video/deploy-e2b-zh.mp4)
 
-E2B 驱动连接 E2B Cloud、自托管 E2B / Embed，以及腾讯云 Agent Sandbox（AGS，见[接入腾讯云 Agent Sandbox](/help/deploy-ags/)）。与 Docker、Kubernetes 相比，它的沙箱可以**连内存一起暂停和恢复**，空闲回收也只对 E2B 生效。完整的真机验收针对自托管 E2B / Embed；接入 Cloud 时同样要做下面的产品验收。
+E2B 驱动支持接入 E2B Cloud、自托管 E2B / Embed 以及腾讯云 Agent Sandbox（AGS，见[接入腾讯云 Agent Sandbox](/help/deploy-ags/)）。与 Docker、Kubernetes 后端相比，E2B 沙箱支持**保留内存状态的暂停与恢复**，且自动空闲回收仅对 E2B 生效。端到端完整验证覆盖自托管 E2B / Embed；接入 E2B Cloud 时同样须按下方清单逐项验证。
 
 ## 部署边界 {#boundary}
 
-- Linux amd64 宿主机，模板与宿主同架构。
-- Grasp 和网关**必须在同一台宿主机**共享网络（`network_mode: host`）。guest 的 SSH、会话、IDE、CDP、noVNC 和应用端口都由网关转成宿主机 `127.0.0.1` 端口，不能拆到两台机器。
-- E2B 的 API key 和各类 guest 访问凭据只留在网关。浏览器只经 Grasp 的 `/preview/...` 访问预览。
-- guest 回连 Grasp 的入口只转发 `/mcp/`、`/sandbox-inject/` 和 `GET /embed-api/origin/<runID>`，不转发 `/api/` 或整个界面。用户访问的地址和 guest 回连的地址分开配置。
-- 网关控制面只监听 loopback，不要把 E2B 管理端口、relay、CDP 或动态端口暴露到公网。
+- Linux amd64 宿主机，模板与宿主机架构保持一致。
+- Grasp 与沙箱网关**必须在同一台宿主机**共享网络（`network_mode: host`）。沙箱实例（guest）的 SSH、会话、IDE、CDP、noVNC 及应用端口均由网关映射为宿主机 `127.0.0.1` 端口，不能拆分至两台主机部署。
+- E2B API Key 与沙箱实例访问凭据仅保存在网关侧；浏览器仅通过 Grasp 的 `/preview/...` 访问预览。
+- 沙箱实例回连 Grasp 的入口仅应转发 `/mcp/`、`/sandbox-inject/` 与 `GET /embed-api/origin/<runID>`，切勿暴露 `/api/` 或完整 Web 界面；用户入口与沙箱回连入口建议分开配置。
+- 网关控制面仅监听 loopback，严禁将 E2B 管理端口、中继服务、CDP 或动态端口暴露至公网。
 
 ## 1. 从固定镜像构建模板 {#template}
 
-模板来自 Grasp 的环境 OCI 镜像，必须用 `@sha256:` 固定。模板里只有系统包、Agent CLI、SSH、code-server、Chromium 和引导程序；Grasp 的运行时逻辑在创建时由服务端下发，更新逻辑不需要重建模板。
+模板基于 Grasp 环境 OCI 镜像构建，须使用 `@sha256:` 不可变摘要固定版本。模板仅包含系统包、Agent CLI、SSH、code-server、Chromium 与引导程序；Grasp 运行时逻辑在创建沙箱时由服务端动态下发，升级运行时逻辑无需重建模板。
 
-在仓库根目录执行，API key 从环境变量提供，不写进命令和结果文件。自托管还要设置 `E2B_API_URL` 和 `E2B_SANDBOX_URL`。
+在仓库根目录执行构建命令。API Key 仅通过环境变量传入，不要写入命令行参数或输出文件；自托管 E2B 另需设置 `E2B_API_URL` 与 `E2B_SANDBOX_URL`：
 
 ```bash
 python3 -m venv /tmp/grasp-e2b-builder
@@ -40,20 +40,20 @@ python3 -m venv /tmp/grasp-e2b-builder
 
 | 参数 | 含义 |
 | --- | --- |
-| `--image` | 不可变的 OCI 镜像引用 |
-| `--alias` | E2B 构建管理用的名称，每次用新的版本号，避免改到别的部署 |
-| `--name` | 网关里给这份模板起的名字，也是 Grasp 命名连接里的 `profile` |
-| `--minimum-workspace-gib` | 创建时 `/root/workspace` 至少要有的可用空间，不是磁盘配额 |
+| `--image` | 固定摘要的不可变 OCI 镜像引用 |
+| `--alias` | E2B 构建管理别名；每次构建使用新版本号，避免覆盖其他部署引用 |
+| `--name` | 网关 YAML 中的模板名称，对应 Grasp 命名连接里的 `profile` |
+| `--minimum-workspace-gib` | 创建时 `/root/workspace` 必须满足的最低可用空间（并非磁盘硬配额） |
 
-构建后，工具用返回的 `templateID` 起一个禁止公网入站和出网、300 秒后自动销毁的**探针 guest**，核对 CPU、内存、引导程序摘要、`IMAGE_LEVEL`、各个 CLI 和实际可用空间，然后删除它。成功的结果里有可以直接复制的 `gatewayTemplates`。只想校验计划时加 `--dry-run`。
+构建完成后，脚本会基于返回的 `templateID` 拉起一个禁用公网出入站、300 秒后自动销毁的**探针沙箱**，校验 CPU、内存、引导程序摘要、`IMAGE_LEVEL`、各编码工具 CLI 与实际可用空间，校验完毕自动销毁。成功结果中包含可直接复用的 `gatewayTemplates` 片段；如仅需校验参数计划，可附加 `--dry-run`。
 
-需要桌面镜像时，用桌面镜像的 digest 加 `--desktop` 另建一份模板（至少 4 CPU、8192 MiB、30 GiB），再在命名连接里写 `profile: desktop` 选用。
+如需使用桌面镜像，请以桌面版镜像摘要附加 `--desktop` 另行构建模板（至少 `4` CPU、`8192` MiB 内存、`30` GiB 空间），并在命名连接中通过 `profile: desktop` 指定。
 
-腾讯云 Agent Sandbox（AGS）不走上面的构建，改用沙箱工具，见[接入腾讯云 Agent Sandbox](/help/deploy-ags/)。
+腾讯云 Agent Sandbox（AGS）不走上述模板构建流程，而是将镜像发布为沙箱工具，详见[接入腾讯云 Agent Sandbox](/help/deploy-ags/)。
 
 ## 2. 配置并启动 {#start}
 
-把 `gatewayTemplates` 填到网关 YAML 的 `e2b.templates`：
+将生成的 `gatewayTemplates` 写入网关 YAML 的 `e2b.templates`：
 
 ```yaml
 driver: e2b
@@ -71,13 +71,13 @@ e2b:
 
 | 字段 | 自托管 E2B / Embed | E2B Cloud |
 | --- | --- | --- |
-| `e2b.apiURL` | 你的控制 API 地址 | 显式填 `https://api.e2b.app` |
-| `e2b.sandboxURL` | 你的沙箱流量代理地址 | 通常留空 |
-| `e2b.apiKey` | 自托管服务颁发的 key | 云服务的 key |
+| `e2b.apiURL` | 自托管控制面 API 地址 | 显式填写 `https://api.e2b.app` |
+| `e2b.sandboxURL` | 自托管沙箱流量代理地址 | 通常留空 |
+| `e2b.apiKey` | 自托管服务签发的 Key | E2B Cloud 签发的 Key |
 
-只有一份模板时它自动成为默认，多份时写 `defaultTemplate`。Grasp 不填 `image`，`sandbox_memory_mb: 0`，资源跟随所选模板。
+仅配置一份模板时自动作为默认模板，配置多份时须指定 `defaultTemplate`。Grasp 侧不配置 `image`，并保持 `sandbox_memory_mb: 0`，实际资源由所选模板决定。
 
-在仓库外写一份权限受保护的环境文件，例如 `/absolute/private/grasp-e2b.env`：
+在代码仓库外创建权限受控的环境文件（例如 `/absolute/private/grasp-e2b.env`）：
 
 ```dotenv
 GRASP_CONFIG=/absolute/private/grasp.yaml
@@ -89,26 +89,26 @@ GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp.example.com
 ```
 
-`E2B_API_KEY` 给网关调用 E2B，`SANDBOX_GATEWAY_API_KEY` 是 Grasp 和网关之间共享的 key，两者不要混用。
+注意区分两把密钥：`E2B_API_KEY` 用于网关调用 E2B 接口，`SANDBOX_GATEWAY_API_KEY` 用于 Grasp 与网关之间的内部鉴权，切勿混用。
 
 ```bash
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml config --quiet
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml up -d --build
 ```
 
-Grasp 就绪后，用同一份环境文件签发安装码，在网页用它创建首位管理员：
+Grasp 就绪后，使用同一环境文件签发安装码，并在网页创建首位管理员：
 
 ```bash
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-全新部署使用空卷，网关从自己的数据库获取 E2B 资源归属。网关监听 `127.0.0.1:8899`，Grasp 默认 8080。
+全新部署须使用空数据卷，网关通过自身数据库维护 E2B 资源归属。默认情况下网关监听 `127.0.0.1:8899`，Grasp 监听 `8080`。
 
 ## 3. 内网访问 {#internal-network}
 
-guest 的出站规则和宿主机分开：宿主机能访问内网 Git、模型服务或 Grasp 回连入口，不代表 guest 能访问。E2B 默认拦截 `10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`。
+沙箱实例的出站规则独立于宿主机：宿主机能连通内网 Git、模型服务或 Grasp 回连入口，并不代表沙箱实例能连通。E2B 默认拦截 `10.0.0.0/8`、`172.16.0.0/12` 与 `192.168.0.0/16` 私有网段。
 
-支持的自托管版本可以在 **E2B 的 orchestrator 进程环境**里设置例外，它不属于网关 YAML、Grasp 配置或 guest 环境：
+在支持的自托管版本中，可在 **E2B orchestrator 进程环境**中配置放行例外（该配置不属于网关 YAML、Grasp 配置或沙箱内部环境变量）：
 
 ```yaml
 services:
@@ -117,35 +117,35 @@ services:
       ALLOW_SANDBOX_INTERNAL_CIDRS: "10.20.30.10/32,10.20.30.11/32"
 ```
 
-- 例外对节点上所有沙箱生效，用目标服务的 `/32`，并保留已有条目。用内网 DNS 时，DNS 服务器也要放行。
-- 改完要重建 orchestrator 容器（`docker compose up -d --no-deps orchestrator`），`restart` 不会加载新环境；安排维护窗口。
-- 在 **guest 内部**用 `getent` 和 `curl` 验证，以目标服务的 HTTP 或 TLS 响应为准。
-- E2B Cloud 的网络由服务商管理，不能这样设置。
+- 放行规则对节点上全部沙箱生效，建议为每个目标服务配置精确 `/32` 并保留已有条目；如使用内网 DNS，须一并放行 DNS 服务器地址。
+- 修改后需重建 orchestrator 容器（`docker compose up -d --no-deps orchestrator`），仅执行 `restart` 不会加载新环境变量；请安排维护窗口操作。
+- 请在**沙箱实例内部**用 `getent` 与 `curl` 验证连通性，以目标服务的真实 HTTP 或 TLS 响应为准。
+- E2B Cloud 的网络策略由服务商托管，不支持该配置方式。
 
 ## 4. 暂停、恢复与回收 {#lifecycle}
 
-- 空闲回收和手动「停止环境」走同一条保存流程。`sandbox.idle_ttl_minutes`（默认 360）只对 E2B 生效。
-- `solo_backup.keep: 1` 时用官方暂停（含内存），恢复时连回原 guest；`keep > 1` 时创建具名内存快照，保留最近 N 个。
-- 模型回合结束 10 分钟后，Grasp 会在 guest 里整理内存，把空闲内存还给主机，不停止 guest。
-- 内存快照不包含网络连接：终端、模型请求和 Agent 控制连接恢复后会重建。
-- 网关的数据卷保存 guest 的恢复凭据（目录 0700、文件 0600），要当作凭据备份，不要用 `docker compose down -v` 删除。
+- 自动空闲回收与手动「停止环境」复用同一保存路径，`sandbox.idle_ttl_minutes`（默认 `360`）仅对 E2B 生效。
+- `solo_backup.keep: 1` 时采用原生内存暂停，恢复时重连原沙箱实例；`keep > 1` 时创建具名内存快照并保留最近 `N` 份。
+- 模型回合结束 10 分钟后，Grasp 会在沙箱实例内部清理页面缓存并整理内存，将空闲内存归还宿主机，且不停止实例。
+- 内存快照不包含活动网络连接：终端、模型请求与 Agent 控制通道在恢复后自动重建。
+- 网关数据卷保存沙箱实例的恢复凭据（目录权限 `0700`，文件权限 `0600`），应视同敏感凭据纳入备份，切勿执行 `docker compose down -v` 删除。
 
-细节见[沙箱生命周期](/help/sandbox-lifecycle/)。
+更多生命周期细节见[沙箱生命周期](/help/sandbox-lifecycle/)。
 
-## 5. 验收 {#verify}
+## 5. 部署验证 {#verify}
 
-模板探针不替代运行验证。在目标 provider 上通过 Grasp 创建会话，实测：
+模板探针无法替代完整业务链路验证。请在目标 E2B 服务商上通过 Grasp 创建会话并逐项验证：
 
-- 创建 guest，暂停后恢复的仍是原 guest；
-- SSH 与文件，Agent 与 MCP 往返；
-- IDE、应用预览、CDP 和 noVNC。
+- 沙箱创建成功，暂停并恢复后仍接入原沙箱实例；
+- SSH、文件读写及 Agent 与 MCP 往返调用正常；
+- 浏览器 IDE、应用预览、CDP 与 noVNC 均可用。
 
-只看到 provider 显示 running 不算通过。
+仅在服务商控制台看到实例状态为 `running` 不等同于验证通过。
 
 ## 腾讯云 Agent Sandbox（AGS） {#ags}
 
-AGS 提供 E2B 兼容的接口，沿用同一个 E2B 网关驱动，在网关 YAML 设置 `e2b.dialect: tencent-ags`。模板换成 AGS 沙箱工具：先用 `ags.Dockerfile` 给环境镜像加上 envd，再用 `prepare-ags-template.py` 预热镜像、创建沙箱工具并探针验证。磁盘最大 20 GiB，`diskGi` 最多 19；桌面模板的工作区要求为 10 GiB。
+AGS 提供 E2B 兼容接口，直接复用同一 E2B 网关驱动，仅需在网关 YAML 中配置 `e2b.dialect: tencent-ags`。模板对应 AGS 沙箱工具：先通过 `ags.Dockerfile` 为环境镜像集成 `envd`，再使用 `prepare-ags-template.py` 预热镜像、创建沙箱工具并完成探针校验。AGS 磁盘最大 `20 GiB`（`diskGi` 上限为 `19`），桌面模板的工作区最低要求为 `10 GiB`。
 
-仓库、角色和权限准备，发布、配置、验收和排障的完整步骤见[接入腾讯云 Agent Sandbox](/help/deploy-ags/)。
+镜像仓库、CAM 角色权限、发布工具、网关配置与排障的完整步骤见[接入腾讯云 Agent Sandbox](/help/deploy-ags/)。
 
-完整说明见仓库中的 [E2B 部署指南](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md)。
+完整操作说明见仓库中的 [E2B 部署指南](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md)。
