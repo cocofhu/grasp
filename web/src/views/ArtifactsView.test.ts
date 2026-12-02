@@ -70,10 +70,6 @@ const ArtifactListStub = defineComponent({
     return () =>
       h('div', { 'data-testid': 'artifact-list-stub' }, [
         h('span', { 'data-testid': 'list-title' }, `${props.headerTitle} · ${props.groupTotal}`),
-        h('input', {
-          'data-testid': 'list-search',
-          onInput: (e: Event) => emit('update:search', (e.target as HTMLInputElement).value),
-        }),
         ...((props.artifacts as Artifact[]) ?? []).map((a) =>
           h('button', { 'data-testid': 'list-item', onClick: () => emit('select', a) }, a.id),
         ),
@@ -169,7 +165,7 @@ describe('ArtifactsView', () => {
     expect(router.currentRoute.value.query).toEqual({})
     expect(lastListCall()).toEqual({ page: 1, pageSize: 20, groupBy: 'run', q: undefined })
     expect(w.find('[data-testid="artifacts-breadcrumb"]').text()).toBe('产物')
-    expect(w.find('[data-testid="list-title"]').text()).toBe('产物 · 4')
+    expect(w.find('[data-testid="list-title"]').text()).toBe('2 次运行 · 4')
     expect(w.find('[data-testid="preview-id"]').text()).toBe('a1')
   })
 
@@ -259,11 +255,32 @@ describe('ArtifactsView', () => {
     await flushPromises()
     const before = apiMocks.listArtifacts.mock.calls.length
 
-    await w.find('[data-testid="list-search"]').setValue('spec')
+    await w.find('[data-testid="artifacts-search"]').setValue('spec')
     await vi.advanceTimersByTimeAsync(300)
     await flushPromises()
     expect(apiMocks.listArtifacts.mock.calls.length).toBe(before + 1)
     expect(lastListCall()).toMatchObject({ q: 'spec', page: 1 })
+  })
+
+  it('keeps the search box and current rows mounted while a search reloads', async () => {
+    vi.useFakeTimers()
+    const w = await mountAt('/artifacts')
+    await flushPromises()
+    let resolve!: (v: unknown) => void
+    apiMocks.listArtifacts.mockReturnValueOnce(new Promise((r) => { resolve = r }))
+
+    const input = w.find('[data-testid="artifacts-search"]')
+    await input.setValue('a')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(w.find('[data-testid="artifacts-list-skeleton"]').exists()).toBe(false)
+    expect(w.find('[data-testid="artifacts-search"]').element).toBe(input.element)
+    expect(w.findAll('[data-testid="list-item"]').length).toBeGreaterThan(0)
+
+    resolve(page([]))
+    await flushPromises()
+    await w.find('[data-testid="artifacts-search-clear"]').trigger('click')
+    expect((input.element as HTMLInputElement).value).toBe('')
+    expect(lastListCall()).toMatchObject({ q: undefined })
   })
 
   it('refreshes tree counts and the list after a delete, selecting the neighbour', async () => {
@@ -278,7 +295,7 @@ describe('ArtifactsView', () => {
 
     expect(apiMocks.getArtifactTree).toHaveBeenCalledTimes(2)
     expect(w.find('[data-testid="artifacts-total"]').text()).toBe('3 个文件')
-    expect(w.find('[data-testid="list-title"]').text()).toBe('产物 · 3')
+    expect(w.find('[data-testid="list-title"]').text()).toBe('1 次运行 · 3')
     expect(w.find('[data-testid="preview-id"]').text()).toBe('a2')
   })
 

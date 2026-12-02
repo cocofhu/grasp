@@ -1240,7 +1240,10 @@
       "allSources": "全部来源",
       "total": "{n} 个文件",
       "backToFiles": "文件列表",
-      "newestFirst": "最近生成",
+      "runGroups": "{n} 次运行",
+      "pageSummary": "第 {page} / {pages} 页",
+      "clearSearch": "清除搜索",
+      "searchPlaceholder": "搜索产物…",
       "noMatchingSources": "没有匹配的来源"
     },
     "settings": {

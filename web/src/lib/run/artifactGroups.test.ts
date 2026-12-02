@@ -39,6 +39,11 @@ describe('groupByRun', () => {
     expect(runIdShort('run-abc123')).toBe('#abc123')
   })
 
+  it('trims uuid-style run ids to the first segment', () => {
+    expect(runIdShort('solo-388ce786-9f3d-4f6f-8d33-bd89c2820a1b')).toBe('#solo-388ce786')
+    expect(runIdShort('388ce786-9f3d-4f6f-8d33-bd89c2820a1b')).toBe('#388ce786')
+  })
+
   it('returns [] for non-array without throwing', () => {
     expect(groupByRun(null as unknown as Artifact[])).toEqual([])
     expect(groupByRun({ items: [] } as unknown as Artifact[])).toEqual([])

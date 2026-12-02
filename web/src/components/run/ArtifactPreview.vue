@@ -428,7 +428,7 @@ const htmlCanvasOverlay = computed(
           <img
             :src="imageSrc!"
             :alt="displayArtifact.name"
-            class="max-h-full max-w-full object-contain"
+            class="max-h-full max-w-full rounded-md border border-line object-contain shadow-sm"
             @error="handleImageLoadError"
           />
         </div>
@@ -738,17 +738,16 @@ const htmlCanvasOverlay = computed(
 </template>
 
 <style scoped>
-.artifact-preview-header { flex: none; border-bottom: 1px solid rgb(var(--c-line) / .7); }
-.artifact-preview-file-row { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 12px 16px 8px; }
+.artifact-preview-header { display: flex; flex: none; flex-wrap: wrap; align-items: center; border-bottom: 1px solid rgb(var(--c-line) / .7); }
+.artifact-preview-file-row { display: flex; min-width: 0; flex: 1 1 240px; align-items: center; gap: 10px; padding: 10px 16px; }
 .artifact-preview-file-name { overflow: hidden; color: rgb(var(--c-txt)); font-size: 13px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .artifact-preview-file-meta { display: flex; min-width: 0; overflow: hidden; color: rgb(var(--c-txt3)); font-size: 10px; line-height: 17px; white-space: nowrap; }
 .artifact-preview-file-meta > span { overflow: hidden; text-overflow: ellipsis; }
 .artifact-preview-revisions { display: flex; max-width: 50%; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; }
 .artifact-preview-revisions :deep(button) { min-height: 26px; border-color: transparent; background: rgb(var(--c-txt) / .04); padding-inline: 7px; }
 .artifact-preview-readonly { color: rgb(var(--c-txt3)); font-size: 10px; white-space: nowrap; }
-.artifact-preview-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 0 12px 8px; }
-/* Without the file row (hideFileRow) the toolbar leads the header. */
-.artifact-preview-toolbar:first-child { padding-top: 8px; }
+.artifact-preview-toolbar { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 12px; }
+.artifact-preview-file-row + .artifact-preview-toolbar { flex-grow: 0; margin-left: auto; padding-left: 0; }
 .artifact-preview-view-options { display: inline-flex; flex: none; align-items: center; gap: 2px; }
 .artifact-preview-view-options > button { min-height: 30px; border-radius: 6px; padding: 4px 8px; color: rgb(var(--c-txt3)); font-size: 11px; white-space: nowrap; }
 .artifact-preview-view-options > button.is-selected { background: rgb(var(--c-txt) / .055); color: rgb(var(--c-txt)); }
@@ -761,7 +760,7 @@ const htmlCanvasOverlay = computed(
 .artifact-preview-edit-action { display: inline-flex; align-items: center; gap: 4px; }
 .artifact-preview-toolbar .artifact-preview-edit-action.is-blocked { cursor: not-allowed; opacity: .45; }
 .artifact-edit-saved { color: var(--ed-ok); font-size: 11px; white-space: nowrap; }
-.artifact-edit-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; }
+.artifact-edit-toolbar { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; }
 .artifact-edit-summary { display: inline-flex; align-items: center; gap: 6px; color: var(--ed-muted); font-size: 11px; white-space: nowrap; }
 .artifact-edit-summary.is-dirty { color: var(--ed-ink); }
 .artifact-edit-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }

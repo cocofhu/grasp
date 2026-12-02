@@ -60,6 +60,7 @@ const searchText = ref('')
 const searchQ = ref('')
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 const artifactListRef = ref<InstanceType<typeof ArtifactList> | null>(null)
+const searchInput = ref<HTMLInputElement | null>(null)
 const mobileStep = ref<MobileStep>('list')
 const treeSheetOpen = ref(false)
 const browserEl = ref<HTMLElement | null>(null)
@@ -124,7 +125,8 @@ const treeTotal = computed(() => tree.value?.count ?? 0)
 const selection = computed(() => resolveArtifactSelection(tree.value, selectionFromQuery(route.query)))
 const activeKey = computed(() => selectionTreeKey(selection.value))
 const selectionInfo = computed(() => describeSelection(tree.value, selection.value, treeLabels.value))
-const listTitle = computed(() => selectionInfo.value?.childLabel || selectionInfo.value?.rootLabel || '')
+const listTitle = computed(() => t('pages.artifacts.runGroups', { n: pageTotal.value }))
+const pageSummary = computed(() => t('pages.artifacts.pageSummary', { page: page.value, pages: Math.max(1, Math.ceil(pageTotal.value / PAGE_SIZE)) }))
 
 const runSections = computed(() => groupByRun(pageArtifacts.value))
 
@@ -230,6 +232,14 @@ function onSearchUpdate(q: string) {
   }, SEARCH_DEBOUNCE_MS)
 }
 
+function clearSearch() {
+  if (!searchText.value) return
+  if (searchTimer) clearTimeout(searchTimer)
+  searchText.value = ''
+  searchQ.value = ''
+  searchInput.value?.focus()
+}
+
 function retryTree() {
   void loadTree()
 }
@@ -264,15 +274,16 @@ watch(selection, (sel) => {
   if (sel && !isCanonicalQuery(sel)) void router.replace({ query: queryWithSelection(sel) })
 })
 
-watch([activeKey, searchQ], () => {
+watch([activeKey, searchQ], ([key], [prevKey]) => {
   if (!onOwnRoute()) return
-  // Cached rows belong to the previous source/search. Keep warm content only
-  // when refreshing that same result, never under another source's heading.
-  activeArtifact.value = null
-  pageArtifacts.value = []
-  pageTotal.value = 0
+  // Cached rows may stay while a search narrows the same source, never under another source's heading.
+  if (key !== prevKey) {
+    activeArtifact.value = null
+    pageArtifacts.value = []
+    pageTotal.value = 0
+    mobileStep.value = 'list'
+  }
   listFailed.value = false
-  mobileStep.value = 'list'
   if (page.value !== 1) {
     page.value = 1
     return
@@ -341,28 +352,50 @@ onBeforeUnmount(() => {
 <template>
   <div ref="browserEl" class="artifact-library flex h-full min-h-0 flex-col" :class="{ 'artifact-library--single': singlePane }">
     <header class="artifact-library-heading">
-      <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-3">
-          <h2 class="text-lg font-semibold text-txt">{{ t('pages.artifacts.title') }}</h2>
-          <span v-if="!firstLoad && !treeFailedNoCache" class="text-xs tabular-nums text-txt3" data-testid="artifacts-total">{{ t('pages.artifacts.total', { n: treeTotal }) }}</span>
-        </div>
+      <div class="flex min-w-0 flex-1 items-center gap-3">
+        <nav class="flex min-w-0 items-center gap-1.5" :aria-label="t('pages.artifacts.breadcrumbAria')" data-testid="artifacts-breadcrumb">
+          <template v-if="selectionInfo?.childLabel">
+            <button type="button" data-testid="artifacts-crumb-root" class="shrink-0 text-lg font-semibold text-txt3 hover:text-txt" @click="selectRootCrumb">{{ selectionInfo.rootLabel }}</button>
+            <Icon name="chevron-right" :size="14" class="shrink-0 text-txt3" />
+            <h2 class="min-w-0 truncate text-lg font-semibold text-txt" aria-current="page" :title="selectionInfo.childLabel">{{ selectionInfo.childLabel }}</h2>
+          </template>
+          <h2 v-else class="text-lg font-semibold text-txt">{{ t('pages.artifacts.title') }}</h2>
+        </nav>
+        <span v-if="!firstLoad && !treeFailedNoCache" class="shrink-0 text-xs tabular-nums text-txt3" data-testid="artifacts-total">{{ t('pages.artifacts.total', { n: selectionInfo?.count ?? treeTotal }) }}</span>
       </div>
-      <button
-        v-if="!noArtifacts && !treeFailedNoCache"
-        ref="scopeTrigger"
-        type="button"
-        data-testid="artifacts-tree-toggle"
-        class="artifact-scope-trigger"
-        :disabled="firstLoad"
-        :aria-label="t('pages.artifacts.switchScope')"
-        :aria-expanded="treeSheetOpen"
-        aria-haspopup="dialog"
-        @click="treeSheetOpen = !treeSheetOpen"
-      >
-        <Icon name="filter" :size="15" class="shrink-0 text-txt3" />
-        <span class="min-w-0 truncate">{{ selectionInfo?.childLabel || t('pages.artifacts.allSources') }}</span>
-        <Icon name="chevron-down" :size="13" class="shrink-0 text-txt3" />
-      </button>
+      <div v-if="!noArtifacts && !treeFailedNoCache" class="artifact-library-tools">
+        <label class="artifact-library-search">
+          <Icon name="search" :size="14" class="shrink-0" />
+          <input
+            ref="searchInput"
+            :value="searchText"
+            type="search"
+            data-testid="artifacts-search"
+            :aria-label="t('pages.artifactList.artSearchPlaceholder')"
+            :placeholder="t('pages.artifacts.searchPlaceholder')"
+            @input="onSearchUpdate(($event.target as HTMLInputElement).value)"
+            @keydown.esc="clearSearch"
+          />
+          <button v-if="searchText" type="button" data-testid="artifacts-search-clear" class="artifact-library-search-clear" :aria-label="t('pages.artifacts.clearSearch')" @click="clearSearch">
+            <Icon name="close" :size="13" />
+          </button>
+        </label>
+        <button
+          ref="scopeTrigger"
+          type="button"
+          data-testid="artifacts-tree-toggle"
+          class="artifact-scope-trigger"
+          :disabled="firstLoad"
+          :aria-label="t('pages.artifacts.switchScope')"
+          :aria-expanded="treeSheetOpen"
+          aria-haspopup="dialog"
+          @click="treeSheetOpen = !treeSheetOpen"
+        >
+          <Icon name="filter" :size="15" class="shrink-0 text-txt3" />
+          <span class="min-w-0 truncate">{{ selectionInfo?.childLabel || t('pages.artifacts.allSources') }}</span>
+          <Icon name="chevron-down" :size="13" class="shrink-0 text-txt3" />
+        </button>
+      </div>
     </header>
 
     <div class="relative flex min-h-0 flex-1 flex-col" data-testid="artifacts-surface" :aria-busy="surfaceBusy ? 'true' : 'false'">
@@ -377,22 +410,10 @@ onBeforeUnmount(() => {
       </div>
 
       <template v-else>
-        <div class="artifact-location-bar">
-          <button v-if="singlePane && mobileStep === 'preview'" type="button" data-testid="artifacts-mobile-back" class="artifact-back" @click="mobileStep = 'list'">
+        <div v-if="singlePane && mobileStep === 'preview'" class="artifact-location-bar">
+          <button type="button" data-testid="artifacts-mobile-back" class="artifact-back" @click="mobileStep = 'list'">
             <Icon name="arrow-left" :size="15" />{{ t('pages.artifacts.backToFiles') }}
           </button>
-          <nav class="flex min-w-0 flex-1 items-center gap-1.5 text-xs" :aria-label="t('pages.artifacts.breadcrumbAria')" data-testid="artifacts-breadcrumb">
-            <div v-if="firstLoad" class="h-3 w-40 animate-pulse rounded bg-elevated" aria-hidden="true" />
-            <template v-else-if="selectionInfo">
-              <button v-if="selectionInfo.childLabel" type="button" data-testid="artifacts-crumb-root" class="shrink-0 text-txt3 hover:text-txt" @click="selectRootCrumb">{{ selectionInfo.rootLabel }}</button>
-              <span v-else class="text-txt2" aria-current="page">{{ selectionInfo.rootLabel }}</span>
-              <template v-if="selectionInfo.childLabel">
-                <Icon name="chevron-right" :size="12" class="shrink-0 text-txt3" />
-                <span class="min-w-0 truncate text-txt2" aria-current="page" :title="selectionInfo.childLabel">{{ selectionInfo.childLabel }}</span>
-              </template>
-            </template>
-          </nav>
-          <span class="shrink-0 text-[11px] text-txt3">{{ t('pages.artifacts.newestFirst') }}</span>
         </div>
         <RefreshStrip v-if="surfaceBusy && !firstLoad && !listSkeleton" class="shrink-0" />
         <div class="artifact-browser min-h-0 flex-1">
@@ -408,8 +429,8 @@ onBeforeUnmount(() => {
             </div>
             <Transition v-else name="ui-fade" mode="out-in">
               <div :key="activeKey" class="flex min-h-0 flex-1 flex-col">
-                <ArtifactList ref="artifactListRef" :artifacts="pageArtifacts" :run-sections="runSections" :active-id="activeArtifact?.id" scope="platform" server-search :search="searchText" :group-total="selectionInfo?.count ?? 0" :header-title="listTitle" :empty-text="t('pages.artifacts.emptySelection')" class="min-h-0 flex-1" @select="selectArtifact" @update:search="onSearchUpdate" />
-                <Pagination v-if="pageTotal > PAGE_SIZE" v-model:page="page" :page-size="PAGE_SIZE" :total="pageTotal" class="shrink-0" />
+                <ArtifactList ref="artifactListRef" :artifacts="pageArtifacts" :run-sections="runSections" :active-id="activeArtifact?.id" scope="platform" server-search :search="searchText" :group-total="selectionInfo?.count ?? 0" :header-title="listTitle" hide-count hide-search :empty-text="t('pages.artifacts.emptySelection')" class="min-h-0 flex-1" @select="selectArtifact" @update:search="onSearchUpdate" />
+                <Pagination v-if="pageTotal > PAGE_SIZE" v-model:page="page" :page-size="PAGE_SIZE" :total="pageTotal" :summary-override="pageSummary" class="shrink-0" />
               </div>
             </Transition>
           </div>
@@ -442,10 +463,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.artifact-library-heading { display: flex; align-items: center; gap: 20px; padding-bottom: 24px; }
-.artifact-scope-trigger { display: inline-flex; align-items: center; gap: 8px; max-width: 280px; min-height: 36px; padding: 0 10px; border: 1px solid rgb(var(--c-line)); border-radius: 6px; color: rgb(var(--c-txt2)); font-size: 12px; }
+.artifact-library-heading { display: flex; align-items: center; gap: 20px; padding-bottom: 16px; border-bottom: 1px solid rgb(var(--c-line)); }
+.artifact-library-tools { display: flex; min-width: 0; flex: 0 1 auto; align-items: center; gap: 8px; }
+.artifact-library-search { display: flex; width: 280px; min-width: 0; height: 36px; align-items: center; gap: 7px; border: 1px solid rgb(var(--c-line)); border-radius: 6px; padding: 0 6px 0 10px; color: rgb(var(--c-txt3)); }
+.artifact-library-search:focus-within { border-color: rgb(var(--c-accent) / .5); }
+.artifact-library-search input { width: 100%; min-width: 0; background: transparent; color: rgb(var(--c-txt)); font-size: 12px; outline: none; }
+.artifact-library-search input::-webkit-search-cancel-button { display: none; }
+.artifact-library-search-clear { display: flex; width: 24px; height: 24px; flex: none; align-items: center; justify-content: center; border-radius: 4px; }
+.artifact-library-search-clear:hover { background: rgb(var(--c-overlay)); color: rgb(var(--c-txt)); }
+.artifact-scope-trigger { display: inline-flex; flex: none; align-items: center; gap: 8px; max-width: 280px; min-height: 36px; padding: 0 10px; border: 1px solid rgb(var(--c-line)); border-radius: 6px; color: rgb(var(--c-txt2)); font-size: 12px; }
 .artifact-scope-trigger:hover { background: rgb(var(--c-overlay)); }
-.artifact-location-bar { display: flex; align-items: center; gap: 14px; min-height: 42px; flex-shrink: 0; border-top: 1px solid rgb(var(--c-line)); border-bottom: 1px solid rgb(var(--c-line)); }
+.artifact-location-bar { display: flex; align-items: center; min-height: 42px; flex-shrink: 0; border-bottom: 1px solid rgb(var(--c-line)); }
 .artifact-back { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; min-height: 36px; color: rgb(var(--c-txt2)); font-size: 12px; }
 .artifact-browser { display: grid; grid-template-columns: clamp(280px, 32%, 370px) minmax(0, 1fr); }
 .artifact-files { border-right: 1px solid rgb(var(--c-line)); }
@@ -453,7 +481,9 @@ onBeforeUnmount(() => {
 .artifact-library--single .artifact-browser { grid-template-columns: minmax(0, 1fr); }
 .artifact-library--single .artifact-files { border-right: 0; }
 .artifact-library--single .artifact-library-heading { align-items: flex-start; flex-direction: column; gap: 14px; padding-bottom: 18px; }
-.artifact-library--single .artifact-scope-trigger { max-width: 100%; }
+.artifact-library--single .artifact-library-tools { width: 100%; }
+.artifact-library--single .artifact-library-search { width: auto; flex: 1; }
+.artifact-library--single .artifact-scope-trigger { max-width: 45%; flex: 0 1 auto; }
 .artifact-source-panel { position: fixed; display: flex; flex-direction: column; width: min(360px, calc(100vw - 32px)); height: min(414px, calc(100dvh - 32px)); overflow: hidden; border: 1px solid rgb(var(--c-line)); border-radius: 8px; background: rgb(var(--c-surface)); box-shadow: 0 8px 32px rgb(0 0 0 / .12); }
 .artifact-source-panel--mobile { inset: auto 0 0; width: 100%; height: min(480px, 75dvh); padding-bottom: env(safe-area-inset-bottom, 0px); border-radius: 12px 12px 0 0; }
 .artifact-source-panel :deep(.scroll-area) { overscroll-behavior: contain; }
