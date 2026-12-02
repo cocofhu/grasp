@@ -133,7 +133,7 @@ func applyColdRestoreOptions(spec *driver.Spec, opts driver.StartOptions) error 
 
 // StartPrepared resumes a snapshot or recreates a released workload from the
 // persisted specification. Grasp restores files before admitting new work.
-func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driver.StartOptions) error {
+func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driver.StartOptions) (resultErr error) {
 	unlock := s.lockLifecycle(id)
 	defer unlock()
 	sb, err := s.store.Get(ctx, id)
@@ -146,6 +146,8 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	if sb.Status == models.StatusCreating || sb.Status == models.StatusPulling {
 		return nil
 	}
+	s.recordDiagnostic(ctx, id, "start.requested", sb.Status, "")
+	defer func() { s.diagnosticResult(ctx, id, "start", "accepted", models.StatusCreating, resultErr) }()
 	if sb.WorkloadReleased {
 		spec, err := s.restoreSpec(ctx, sb)
 		if err != nil {
@@ -164,7 +166,7 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 			s.finishProvisioning(id, attempt)
 			return err
 		}
-		go s.recreate(id, attempt)
+		go s.recreate(context.WithoutCancel(ctx), id, attempt)
 		return nil
 	}
 	// Existing retained workloads can still contain the sole copy of their
@@ -205,19 +207,19 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 		if err != nil || current.Status != models.StatusCreating {
 			return
 		}
-		s.finalize(id)
+		s.finalize(ctx, id)
 	}()
 	return nil
 }
 
-func (s *SandboxService) recreate(id string, attempt *provisioningAttempt) {
+func (s *SandboxService) recreate(parent context.Context, id string, attempt *provisioningAttempt) {
 	unlock := s.lockLifecycle(id)
 	defer unlock()
 	defer s.finishProvisioning(id, attempt)
 	if !s.ownsProvisioning(id, attempt) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.FinalizeTimeout)
+	ctx, cancel := context.WithTimeout(parent, s.cfg.FinalizeTimeout)
 	defer cancel()
 	sb, err := s.store.Get(ctx, id)
 	if err != nil || sb.Status != models.StatusCreating {
@@ -242,15 +244,15 @@ func (s *SandboxService) recreate(id string, attempt *provisioningAttempt) {
 		}
 	}
 	if err != nil {
-		s.fail(id, fmt.Sprintf("restore workload: %v", err))
+		s.fail(ctx, id, fmt.Sprintf("restore workload: %v", err))
 		return
 	}
-	s.finalize(id)
+	s.finalize(ctx, id)
 }
 
 // Stop releases runtime resources after the caller has committed its file
 // archive, or waits for an E2B snapshot to become durable before reporting success.
-func (s *SandboxService) Stop(ctx context.Context, id string, keep int) error {
+func (s *SandboxService) Stop(ctx context.Context, id string, keep int) (resultErr error) {
 	if keep < 1 {
 		return fmt.Errorf("backupKeep must be positive")
 	}
@@ -266,6 +268,8 @@ func (s *SandboxService) Stop(ctx context.Context, id string, keep int) error {
 	if sb.Status == models.StatusStopped && sb.WorkloadReleased {
 		return nil
 	}
+	s.recordDiagnostic(ctx, id, "stop.requested", sb.Status, "")
+	defer func() { s.diagnosticResult(ctx, id, "stop", "released", models.StatusStopped, resultErr) }()
 	if _, ok := s.drv.(driver.SnapshotPauser); !ok {
 		if _, err := s.restoreSpec(ctx, sb); err != nil {
 			return err
@@ -295,7 +299,7 @@ func (s *SandboxService) Stop(ctx context.Context, id string, keep int) error {
 
 // Destroy retains an explicit cleanup intent until the driver confirms success.
 // A retry therefore cannot lose the only identifier needed to reclaim resources.
-func (s *SandboxService) Destroy(ctx context.Context, idOrName string) error {
+func (s *SandboxService) Destroy(ctx context.Context, idOrName string) (resultErr error) {
 	sb, err := s.lookup(ctx, idOrName)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
@@ -312,6 +316,9 @@ func (s *SandboxService) Destroy(ctx context.Context, idOrName string) error {
 	if err != nil {
 		return err
 	}
+	id := sb.ID
+	s.recordDiagnostic(ctx, id, "destroy.requested", sb.Status, "")
+	defer func() { s.diagnosticResult(ctx, id, "destroy", "done", "deleted", resultErr) }()
 	// A failed cold recreation may have allocated resources even though its
 	// release flag still preserves eligibility to retry from the saved spec.
 	// Only a completed stop or an earlier confirmed deletion is exit proof.

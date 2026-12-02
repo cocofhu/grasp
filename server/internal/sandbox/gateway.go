@@ -167,6 +167,9 @@ func (g *GatewayClient) doDirect(ctx context.Context, method, path string, body 
 	if g.apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+g.apiKey)
 	}
+	if id := DiagnosticRequestID(ctx); id != "" {
+		req.Header.Set("X-Request-ID", id)
+	}
 	resp, err := g.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("%s %s: %w", method, path, err)

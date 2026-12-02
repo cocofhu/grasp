@@ -1,6 +1,7 @@
 package e2b
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +21,10 @@ func TestSnapshotDefaultUsesNativePauseAndSurvivesGatewayRestart(t *testing.T) {
 	h, err := d.Create(t.Context(), lifecycleSpec("native-pause"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	instance, err := d.InstanceID(t.Context(), h.ID)
+	if err != nil || instance == "" {
+		t.Fatalf("lookup before pause = %q, %v", instance, err)
 	}
 	var paths []string
 	f.mu.Lock()
@@ -43,6 +48,9 @@ func TestSnapshotDefaultUsesNativePauseAndSurvivesGatewayRestart(t *testing.T) {
 	if err := d.Start(t.Context(), h.ID); err != nil {
 		t.Fatal(err)
 	}
+	if got, err := d.InstanceID(t.Context(), h.ID); err != nil || got != instance {
+		t.Fatalf("native pause changed provider identity: %q, %v", got, err)
+	}
 	restored, err := d.Get(t.Context(), h.ID)
 	if err != nil || restored.ID != h.ID || restored.Name != h.Name || !reflect.DeepEqual(restored.Endpoints, h.Endpoints) {
 		t.Fatalf("native identity/endpoints changed: %v, %v", restored, err)
@@ -56,6 +64,32 @@ func TestSnapshotDefaultUsesNativePauseAndSurvivesGatewayRestart(t *testing.T) {
 		if strings.Contains(path, "snapshot") {
 			t.Fatalf("default lifecycle depends on snapshot endpoint: %s", path)
 		}
+	}
+}
+
+func TestDiagnosticInstanceIDDoesNotWaitOnE2BOperation(t *testing.T) {
+	f := newLifecycleProvider(t)
+	d := openLifecycleDriver(t, lifecycleOptions(t, f))
+	if _, err := d.InstanceID(t.Context(), "absent"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("absent instance: %v", err)
+	}
+	h, err := d.Create(t.Context(), lifecycleSpec("instance-lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := d.InstanceID(ctx, h.ID); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled instance lookup: %v", err)
+	}
+	entry, err := d.lookup(h.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry.mu.Lock()
+	defer entry.mu.Unlock()
+	if got, err := d.InstanceID(t.Context(), h.ID); err == nil || got != "" {
+		t.Fatalf("identity leaked during an in-progress update: %q, %v", got, err)
 	}
 }
 

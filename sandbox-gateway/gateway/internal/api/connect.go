@@ -54,7 +54,7 @@ func gatewayDescription(cfg *config.Config) gin.H {
 		"defaultImage": cfg.DefaultImage(),
 		"profiles":     profiles,
 		"ports":        map[string]int{"session": cfg.Ports.Session, "ide": cfg.Ports.CodeServer, "ssh": cfg.Ports.SSH, "cdp": cfg.Ports.CDP, "novnc": cfg.Ports.NoVNC},
-		"capabilities": gin.H{"stopMode": stopMode, "diskMode": diskMode},
+		"capabilities": gin.H{"stopMode": stopMode, "diskMode": diskMode, "events": true},
 	}
 }
 

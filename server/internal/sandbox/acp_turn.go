@@ -199,8 +199,10 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 	turnLimitFields(msg, ctx, idle)
 	c.toolsGenerationField(msg)
 	if err := c.send(msg); err != nil {
+		ReportDiagnosticStage(ctx, "agent.prompt_write_failed", opID)
 		return nil, fmt.Errorf("%w: send chat: %v", ErrConnClosed, err)
 	}
+	ReportDiagnosticStage(ctx, "agent.prompt_written", opID)
 
 	result := &ChatResult{OpID: opID}
 	// Until the bridge proves it sends heartbeats, give it the full window it
@@ -214,12 +216,14 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 		select {
 		case raw = <-c.eventCh:
 		case <-idleC:
+			ReportDiagnosticStage(ctx, "agent.bridge_timeout", opID)
 			c.lg.Warn().Dur("watch", watch).Bool("heartbeats", result.Liveness != nil).
 				Str("op_id", opID).Msg("acp bridge silent; turn abandoned")
 			return c.abortTurn(result,
 				fmt.Sprintf("沙箱连续 %s 没有任何响应，本轮已中断", watch),
 				fmt.Errorf("%w: no frame from the sandbox for %s", ErrChatIdle, watch))
 		case <-ctx.Done():
+			ReportDiagnosticStage(ctx, "agent.cancelled", opID)
 			c.lg.Warn().Err(ctx.Err()).Int("narration_bytes", len(result.Narration)).Str("op_id", opID).Msg("acp chat ctx done")
 			cause := context.Cause(ctx)
 			reason := "本轮已中断"
@@ -237,6 +241,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 			select {
 			case raw = <-c.eventCh:
 			default:
+				ReportDiagnosticStage(ctx, "agent.disconnected", opID)
 				if hasContent(result) {
 					result.Interrupted = true
 					result.appendErrorText("沙箱连接已断开，本轮未完成")

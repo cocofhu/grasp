@@ -110,6 +110,15 @@ func FromDB(db *gorm.DB) (*Store, error) {
 	return p.store, nil
 }
 
+// WithReadStore makes existing payloads available to serializers on a
+// separate read-only connection, without opening another storage root.
+func WithReadStore(ctx context.Context, db *gorm.DB) context.Context {
+	if store, err := FromDB(db); err == nil {
+		return context.WithValue(ctx, storeContextKey{}, store)
+	}
+	return ctx
+}
+
 func fromContext(ctx context.Context) (*Store, error) {
 	s, ok := ctx.Value(storeContextKey{}).(*Store)
 	if !ok {

@@ -18,7 +18,7 @@ import (
 )
 
 func main() {
-	logging.Init("universal-sandbox")
+	defer logging.Init("universal-sandbox")()
 	log.SetFlags(0)
 	log.SetPrefix("")
 	log.SetOutput(logging.StdBridge())

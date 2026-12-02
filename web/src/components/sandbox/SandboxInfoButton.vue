@@ -19,6 +19,7 @@ import { useSSHGateway } from '@/lib/sandbox/useSSHGateway'
 import { formatRemaining } from './idleCountdown'
 import SandboxIdeMenu from './SandboxIdeMenu.vue'
 import SandboxTokenTooltip from './SandboxTokenTooltip.vue'
+import SoloTraceExportDialog from './SoloTraceExportDialog.vue'
 
 const props = withDefaults(defineProps<{
   session: SoloSession
@@ -45,6 +46,7 @@ const gateway = useSSHGateway()
 
 const open = ref(false)
 const detailsOpen = ref(false)
+const traceExportOpen = ref(false)
 const detailsId = useId()
 const trigger = ref<HTMLButtonElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
@@ -105,6 +107,7 @@ const kindText = computed(() => {
   if (lifecycle.value.kind === 'files') return t('pages.solo.sandboxInfo.lifecycle.kindFiles')
   return ''
 })
+const traceLive = computed(() => ['preparing', 'running', 'busy', 'waking'].includes(display.value.kind))
 const keepAliveVisible = computed(() => !props.readonly && lifecycle.value.kind === 'snapshot' && !props.session.idleReclaimExempt)
 const backupText = computed(() => {
   const { backupAt, backupSize } = props.session
@@ -220,6 +223,11 @@ function hide(returnFocus = false) {
 function toggle() {
   if (open.value) hide()
   else void show()
+}
+
+function openTraceExport() {
+  hide(true)
+  traceExportOpen.value = true
 }
 
 function onDocPointer(e: Event) {
@@ -476,12 +484,26 @@ function onIDELaunch() {
                     <dd>{{ new Date(session.sandbox.createdAt).toLocaleString() }}</dd>
                   </template>
                 </dl>
+                <div v-if="!readonly" class="mt-2 border-t border-line pt-2">
+                  <AppButton size="sm" variant="ghost" icon="download" data-testid="sandbox-info-trace-export" @click="openTraceExport">
+                    {{ t('pages.solo.sandboxInfo.traceExport.entry') }}
+                  </AppButton>
+                </div>
               </div>
             </div>
           </Transition>
         </div>
       </div>
     </Teleport>
+    <SoloTraceExportDialog
+      v-if="!readonly"
+      :open="traceExportOpen"
+      :session-id="session.id"
+      :sandbox-id="sandboxId"
+      :sandbox-kind="kindText"
+      :live="traceLive"
+      @close="traceExportOpen = false"
+    />
   </div>
 </template>
 

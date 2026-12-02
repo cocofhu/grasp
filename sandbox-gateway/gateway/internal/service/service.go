@@ -121,7 +121,7 @@ type CreateRequest struct {
 // Driver provisioning (Namespace/Secret/PVC/Deployment/LB or docker run) and
 // readiness finalize run in the background under FinalizeTimeout — same contract
 // as Reinstall. This avoids hanging clients when the apiserver/CSI/storage is slow.
-func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.Sandbox, error) {
+func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models.Sandbox, error) {
 	image := req.Image
 	if image == "" {
 		image = s.cfg.Image
@@ -182,6 +182,7 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 		return nil, fmt.Errorf("persist creating record: %w", err)
 	}
 	log.Info().Str("sandbox_id", id).Msg("persist creating record ok")
+	s.recordDiagnostic(ctx, id, "create.accepted", "", models.StatusCreating)
 
 	// Detach from the request context so ingress/client cancel cannot leave a
 	// half-applied Deployment/PVC without a matching store error flip.
@@ -195,7 +196,7 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 		if current, err := s.store.Get(context.Background(), id); err != nil || current.Status != models.StatusCreating {
 			return
 		}
-		bg, cancel := context.WithTimeout(context.Background(), s.cfg.FinalizeTimeout)
+		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.cfg.FinalizeTimeout)
 		defer cancel()
 		log.Info().
 			Str("sandbox_id", id).
@@ -205,12 +206,12 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 			Int64("disk_gi", disk).
 			Msg("sandbox provision starting")
 		if err := s.ensureImageBeforeCreate(bg, id, image); err != nil {
-			s.fail(id, fmt.Sprintf("pull image: %v", err))
+			s.fail(bg, id, fmt.Sprintf("pull image: %v", err))
 			return
 		}
 		h, err := s.drv.Create(bg, spec)
 		if err != nil {
-			s.fail(id, fmt.Sprintf("create: %v", err))
+			s.fail(bg, id, fmt.Sprintf("create: %v", err))
 			return
 		}
 		cur, getErr := s.store.Get(context.Background(), id)
@@ -224,7 +225,7 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 			cur.SetEndpoints(h.Endpoints)
 		}
 		s.persist(cur, "persist create provisional status")
-		s.finalize(id)
+		s.finalize(bg, id)
 	}()
 
 	return sb, nil
@@ -246,12 +247,12 @@ func (s *SandboxService) ensureImageBeforeCreate(ctx context.Context, sandboxID,
 		return nil
 	}
 
-	s.setStatus(sandboxID, models.StatusPulling, "")
+	s.setStatus(ctx, sandboxID, models.StatusPulling, "")
 	log.Info().Str("sandbox_id", sandboxID).Str("image", image).Msg("sandbox image pull starting")
 	if err := s.pullImageOnce(ctx, image, ensurer); err != nil {
 		return err
 	}
-	s.setStatus(sandboxID, models.StatusCreating, "")
+	s.setStatus(ctx, sandboxID, models.StatusCreating, "")
 	log.Info().Str("sandbox_id", sandboxID).Str("image", image).Msg("sandbox image pull ok")
 	return nil
 }
@@ -284,7 +285,7 @@ func (s *SandboxService) pullImageOnce(ctx context.Context, image string, ensure
 	return err
 }
 
-func (s *SandboxService) setStatus(id, status, errMsg string) {
+func (s *SandboxService) setStatus(ctx context.Context, id, status, errMsg string) {
 	sb, err := s.store.Get(context.Background(), id)
 	if err != nil {
 		log.Error().Err(err).Str("sandbox_id", id).Str("status", status).Msg("setStatus: load failed")
@@ -293,33 +294,34 @@ func (s *SandboxService) setStatus(id, status, errMsg string) {
 	sb.Status = status
 	sb.Error = errMsg
 	s.persist(sb, "persist "+status+" status")
+	s.recordDiagnostic(ctx, id, "provision.status", "", status)
 }
 
 // finalize waits for the sandbox to become reachable and backfills endpoints.
-func (s *SandboxService) finalize(id string) {
-	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.FinalizeTimeout)
+func (s *SandboxService) finalize(parent context.Context, id string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), s.cfg.FinalizeTimeout)
 	defer cancel()
 
 	// For LB-backed drivers, wait for the external IP first.
 	if w, ok := s.drv.(lbWaiter); ok {
 		if _, err := w.WaitLoadBalancerIP(ctx, id, s.cfg.FinalizeTimeout); err != nil {
-			s.fail(id, fmt.Sprintf("wait loadbalancer ip: %v", err))
+			s.fail(ctx, id, fmt.Sprintf("wait loadbalancer ip: %v", err))
 			return
 		}
 	}
 
 	eps, err := s.drv.Endpoints(ctx, id)
 	if err != nil {
-		s.fail(id, fmt.Sprintf("resolve endpoints: %v", err))
+		s.fail(ctx, id, fmt.Sprintf("resolve endpoints: %v", err))
 		return
 	}
 	addr := eps[s.cfg.SessionPort]
 	if addr == "" {
-		s.fail(id, fmt.Sprintf("no endpoint for session port %d", s.cfg.SessionPort))
+		s.fail(ctx, id, fmt.Sprintf("no endpoint for session port %d", s.cfg.SessionPort))
 		return
 	}
 	if err := waitTCP(ctx, addr); err != nil {
-		s.fail(id, fmt.Sprintf("session port not ready: %v", err))
+		s.fail(ctx, id, fmt.Sprintf("session port not ready: %v", err))
 		return
 	}
 
@@ -332,13 +334,14 @@ func (s *SandboxService) finalize(id string) {
 	sb.Status = models.StatusRunning
 	sb.Error = ""
 	s.persist(sb, "persist running status")
+	s.recordDiagnostic(ctx, id, "provision.ready", "", models.StatusRunning)
 	log.Info().
 		Str("sandbox_id", id).
 		Interface("endpoints", eps).
 		Msg("sandbox ready")
 }
 
-func (s *SandboxService) fail(id, msg string) {
+func (s *SandboxService) fail(ctx context.Context, id, msg string) {
 	sb, err := s.store.Get(context.Background(), id)
 	if err != nil {
 		log.Error().Err(err).Str("sandbox_id", id).Str("fail_reason", msg).Msg("fail: load sandbox failed")
@@ -347,6 +350,7 @@ func (s *SandboxService) fail(id, msg string) {
 	sb.Status = models.StatusError
 	sb.Error = msg
 	s.persist(sb, "persist error status")
+	s.recordDiagnostic(ctx, id, "provision.failed", "", models.StatusError)
 	log.Error().Str("sandbox_id", id).Str("err", msg).Msg("sandbox failed")
 }
 
@@ -418,6 +422,7 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 		s.finishProvisioning(id, attempt)
 		return err
 	}
+	s.recordDiagnostic(ctx, id, "reinstall.accepted", "", models.StatusCreating)
 	go func() {
 		unlock := s.lockLifecycle(id)
 		defer unlock()
@@ -425,21 +430,21 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 		if !s.ownsProvisioning(id, attempt) {
 			return
 		}
-		bg, cancel := context.WithTimeout(context.Background(), s.cfg.FinalizeTimeout)
+		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.cfg.FinalizeTimeout)
 		defer cancel()
 		current, err := s.store.Get(bg, id)
 		if err != nil || current.Status != models.StatusCreating {
 			return
 		}
 		if err := s.ensureImageBeforeCreate(bg, id, spec.Image); err != nil {
-			s.fail(id, fmt.Sprintf("pull image: %v", err))
+			s.fail(bg, id, fmt.Sprintf("pull image: %v", err))
 			return
 		}
 		if err := s.drv.Reinstall(bg, spec, preserveData); err != nil {
-			s.fail(id, fmt.Sprintf("reinstall: %v", err))
+			s.fail(bg, id, fmt.Sprintf("reinstall: %v", err))
 			return
 		}
-		s.finalize(id)
+		s.finalize(bg, id)
 	}()
 	return nil
 }
@@ -463,7 +468,7 @@ func (s *SandboxService) Status(ctx context.Context, id string) (driver.Status, 
 	if err != nil {
 		return st, err
 	}
-	s.syncObservedStatus(sb, st)
+	s.syncObservedStatus(ctx, sb, st)
 	return st, nil
 }
 
@@ -471,7 +476,7 @@ func (s *SandboxService) Status(ctx context.Context, id string) (driver.Status, 
 // such as an expiry pause or kill, so List stops reporting a stale running.
 // Creating and pulling records belong to finalize and are left alone, and the
 // update applies only if no lifecycle call changed or deleted the record since.
-func (s *SandboxService) syncObservedStatus(sb *models.Sandbox, st driver.Status) {
+func (s *SandboxService) syncObservedStatus(ctx context.Context, sb *models.Sandbox, st driver.Status) {
 	next, reason := "", ""
 	switch {
 	case st == driver.StatusStopped && sb.Status == models.StatusRunning:
@@ -490,6 +495,11 @@ func (s *SandboxService) syncObservedStatus(sb *models.Sandbox, st driver.Status
 	}
 	if changed {
 		log.Info().Str("sandbox_id", sb.ID).Str("from", sb.Status).Str("to", next).Msg("sandbox status changed outside the gateway")
+		diagnosticStatus := next
+		if st == driver.StatusNotFound {
+			diagnosticStatus = "not_found"
+		}
+		s.recordDiagnostic(ctx, sb.ID, "status.observed_change", sb.Status, diagnosticStatus)
 	}
 }
 
@@ -685,6 +695,7 @@ func (s *SandboxService) RunOrphanGC(ctx context.Context) {
 		s.retryDeletes(ctx)
 		c, cancel := context.WithTimeout(ctx, destroyDriverTimeout+30*time.Second)
 		defer cancel()
+		logging.SaveErr(s.store.PruneDiagnosticEvents(c, time.Now().UTC()), "prune sandbox diagnostic events", nil)
 		n, err := s.SweepOrphans(c)
 		if err != nil {
 			log.Error().Err(err).Msg("orphan gc sweep failed")

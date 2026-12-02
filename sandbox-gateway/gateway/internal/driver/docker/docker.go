@@ -256,6 +256,11 @@ func (d *Driver) Get(ctx context.Context, id string) (*driver.Handle, error) {
 	return h, nil
 }
 
+func (d *Driver) InstanceID(ctx context.Context, id string) (string, error) {
+	out, err := d.run(ctx, 3*time.Second, "inspect", "--format", "{{.Id}}", d.containerName(id))
+	return strings.TrimSpace(out), err
+}
+
 func (d *Driver) List(ctx context.Context) ([]*driver.Handle, error) {
 	out, err := d.run(ctx, 15*time.Second, "ps", "-a",
 		"--filter", "name="+d.namePrefix,

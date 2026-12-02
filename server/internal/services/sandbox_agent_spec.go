@@ -3,11 +3,13 @@ package services
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
+	"github.com/cocofhu/grasp/internal/solodiag"
 	"github.com/rs/zerolog/log"
 )
 
@@ -23,6 +25,7 @@ type preparedAgentContainer struct {
 	// copy; empty when the platform does not manage the login.
 	codexCredentialID string
 	codexVersion      string
+	boundSecrets      []string
 }
 
 func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedToken, name string, platformSpecs []sandbox.MCPServerSpec, agent Agent, extra agentContainerExtra) (*preparedAgentContainer, error) {
@@ -160,5 +163,30 @@ func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedT
 		WorkspaceDir:   agent.Layout.WorkspaceDir,
 	}
 
-	return &preparedAgentContainer{spec: spec, specs: specs, backend: backend, modelFingerprint: modelFingerprint, codexCredentialID: codexCredentialID, codexVersion: codexVersion}, nil
+	var bound []string
+	if extra.Resident {
+		for key, value := range creds {
+			if env[key] == value {
+				bound = append(bound, value)
+			}
+		}
+		for _, mcpSpec := range specs {
+			for key, value := range mcpSpec.Env {
+				if solodiag.SensitiveKey(key) {
+					bound = append(bound, value)
+				}
+			}
+			for key, value := range mcpSpec.Headers {
+				if solodiag.SensitiveKey(key) {
+					bound = append(bound, value)
+				}
+			}
+		}
+		if backend == runtime.BackendCodex {
+			if installed, err := os.ReadFile(filepath.Join(home, runtime.CodexAuthFileName)); err == nil {
+				bound = append(bound, diagnosticCodexSecrets(installed)...)
+			}
+		}
+	}
+	return &preparedAgentContainer{spec: spec, specs: specs, backend: backend, modelFingerprint: modelFingerprint, codexCredentialID: codexCredentialID, codexVersion: codexVersion, boundSecrets: bound}, nil
 }

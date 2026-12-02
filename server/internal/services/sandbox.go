@@ -23,10 +23,11 @@ func randID() string { return uuid.NewString()[:8] }
 // SandboxService owns admission, activity, recovery and cleanup for all sandbox purposes.
 // Backend differences are hidden behind the manager; capacity and idle policy are shared.
 type SandboxService struct {
-	db     *gorm.DB
-	mgr    *sandbox.Manager
-	skills *AgentService
-	host   *mcp.Host
+	diagnostics *sandboxDiagnostics
+	db          *gorm.DB
+	mgr         *sandbox.Manager
+	skills      *AgentService
+	host        *mcp.Host
 	// shared provides workspace files, MCP servers and ordinary environment defaults.
 	shared *SharedAgentService
 
@@ -157,6 +158,7 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, 
 	}
 	s := &SandboxService{
 		db: db, mgr: mgr, skills: skills, host: host,
+		diagnostics:          newSandboxDiagnostics(),
 		shared:               opts.SharedAgent,
 		profilesRoot:         opts.ProfilesRoot,
 		mcpEndpoint:          opts.MCPEndpoint,

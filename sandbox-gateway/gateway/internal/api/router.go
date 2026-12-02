@@ -23,7 +23,7 @@ func NewRouter(h *Handler, cfg *config.Config) *gin.Engine {
 	})
 
 	v1 := r.Group("/api/v1")
-	v1.Use(APIKeyAuth(cfg.Auth.APIKeys))
+	v1.Use(APIKeyAuth(cfg.Auth.APIKeys), diagnosticRequest)
 	{
 		v1.GET("/capabilities", gatewayCapabilities(cfg))
 		v1.POST("/sandboxes", h.Create)
@@ -37,6 +37,7 @@ func NewRouter(h *Handler, cfg *config.Config) *gin.Engine {
 		v1.GET("/sandboxes/:id/hosts/:port", h.Host)
 		v1.POST("/sandboxes/:id/ports", h.PublishPort)
 		v1.GET("/sandboxes/:id/logs", h.Logs)
+		v1.GET("/sandboxes/:id/events", h.Events)
 		v1.GET("/sandboxes/:id/exit", h.LastExit)
 	}
 	v2 := r.Group("/api/v2")

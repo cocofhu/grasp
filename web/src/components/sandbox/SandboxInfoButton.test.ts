@@ -17,6 +17,8 @@ vi.mock('@/lib/api/api', () => ({
     sshGateway: vi.fn(async () => gatewayInfo.value),
     sandboxIdeUrl: (id: number) => `/sandbox/${id}/?folder=/root/workspace`,
     getSoloTaskInfo: vi.fn(async () => taskInfo.value),
+    previewSoloDiagnostics: vi.fn(),
+    exportSoloDiagnostics: vi.fn(),
   },
 }))
 const copied = vi.hoisted(() => [] as string[])
@@ -85,6 +87,30 @@ afterEach(() => {
 })
 
 describe('SandboxInfoButton', () => {
+  it('aborts packaging while keeping the dialog open for retry', async () => {
+    vi.mocked(api.previewSoloDiagnostics).mockResolvedValue({ mode: 'live', busy: false, instances: 1, sources: [], gaps: false })
+    let signal: AbortSignal | undefined
+    vi.mocked(api.exportSoloDiagnostics).mockImplementationOnce(async (_id, options) => {
+      signal = options.signal
+      return new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
+    })
+    const wrapper = await render()
+    await openPanel(wrapper)
+    q('sandbox-info-details-toggle')!.click()
+    await flushPromises()
+    q('sandbox-info-trace-export')!.click()
+    await flushPromises()
+    q('solo-trace-export-download')!.click()
+    await flushPromises()
+    expect((q('solo-trace-export-include-content') as HTMLInputElement).disabled).toBe(true)
+    q('solo-trace-export-cancel')!.click()
+    await flushPromises()
+    expect(signal?.aborted).toBe(true)
+    expect(q('solo-trace-export-dialog')).not.toBeNull()
+    expect((q('solo-trace-export-download') as HTMLButtonElement).disabled).toBe(false)
+    expect(q('solo-trace-export-error')).toBeNull()
+  })
+
   it('re-reads the session while the panel stays open', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
     try {

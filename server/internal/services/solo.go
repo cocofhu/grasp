@@ -151,6 +151,10 @@ type SoloService struct {
 	deferredRestores map[string]bool
 	restoreEnabled   bool
 
+	diagnosticMu     sync.Mutex
+	diagnosticActive map[string]bool
+	diagnosticSlots  chan struct{}
+
 	// mu guards chats, github and pausedSandboxes.
 	mu     sync.Mutex
 	chats  map[string]*soloChat
@@ -171,13 +175,15 @@ type soloChat struct {
 	// mu guards the running turn's live state below: reset when a turn
 	// begins, filled by execute and onAcp, cleared by the turn-end publish,
 	// and read by Subscribe and the preview readers.
-	mu        sync.Mutex
-	phase     string
-	sandboxID uint
-	turnID    string
-	reply     sandbox.Reply
-	events    []json.RawMessage
-	execution *models.ChatExecution
+	mu         sync.Mutex
+	phase      string
+	sandboxID  uint
+	turnID     string
+	reply      sandbox.Reply
+	events     []json.RawMessage
+	execution  *models.ChatExecution
+	diagnostic models.SoloDiagnosticTurn
+	settling   *soloDiagnosticLive
 }
 
 type soloTurn struct {
@@ -203,7 +209,8 @@ func (q *soloTurn) joinsRunningTurn() bool {
 // persistence.
 func NewSoloService(db *gorm.DB, sbx *SandboxService, agents *AgentService, projects *ProjectService) *SoloService {
 	s := &SoloService{db: db, sbx: sbx, agents: agents, projects: projects, chats: map[string]*soloChat{},
-		pending: chatsession.NewPendingStore(db), pausedSandboxes: map[uint]bool{}}
+		pending: chatsession.NewPendingStore(db), pausedSandboxes: map[uint]bool{},
+		diagnosticActive: map[string]bool{}, diagnosticSlots: make(chan struct{}, 4)}
 	// Protect saved queues before HTTP accepts messages. They must not be
 	// overwritten by a newly opened in-memory FIFO while residents recover.
 	if _, keys, err := s.pending.Load(soloPendingSurface); err == nil {
@@ -604,6 +611,7 @@ func (s *SoloService) Close(ctx context.Context, id, user string) (*SoloSessionV
 	now := time.Now()
 	s.db.Model(&models.SoloSession{}).Where("id = ?", id).
 		Updates(map[string]any{"status": models.SoloStatusClosed, "closed_at": &now, "error": ""})
+	s.traceDiagnosticSession(ctx, row, "session.closed", "closed")
 	if c := s.lookup(id); c != nil {
 		c.sess.Cancel(true)
 	}
@@ -635,6 +643,7 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 	if err := s.destroySandbox(ctx, row.SandboxID); err != nil {
 		return nil, err
 	}
+	s.traceDiagnosticSession(ctx, row, "session.restart_requested", "starting")
 	var msgCount int64
 	s.db.Model(&models.SoloMessage{}).Where("session_id = ? AND role <> ?", id, "system").Count(&msgCount)
 	now := time.Now()
@@ -674,6 +683,9 @@ func (s *SoloService) Delete(ctx context.Context, id, user string) error {
 	delete(s.chats, id)
 	s.mu.Unlock()
 	return s.db.Transaction(func(tx *gorm.DB) error {
+		if err := deleteSoloDiagnostics(tx, id); err != nil {
+			return err
+		}
 		if err := tx.Delete(&models.SoloMessage{}, "session_id = ?", id).Error; err != nil {
 			return err
 		}

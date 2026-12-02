@@ -76,6 +76,7 @@ async function bootstrap() {
             h(SandboxInfoButton, {
               session: { ...variant.session, keepAlive: keepAlive.value },
               busy: !!variant.busy, paused: !!variant.paused, waking: !!variant.waking,
+              readonly: params.get('readonly') === 'true',
               onAction: (a: string) => events.value.push(`action:${a}`),
               onKeepAlive: (v: boolean) => { keepAlive.value = v; events.value.push(`keepAlive:${v}`) },
             }),

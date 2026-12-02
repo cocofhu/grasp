@@ -92,6 +92,12 @@ type ExitReporter interface {
 	LastExit(ctx context.Context, id string) (*ExitInfo, error)
 }
 
+// InstanceIdentifier reports the physical workload backing a gateway ID.
+// Drivers that preserve the instance across a pause return the same identifier.
+type InstanceIdentifier interface {
+	InstanceID(context.Context, string) (string, error)
+}
+
 // StartOptions refreshes bootstrap inputs when restarting a retained workload
 // or recreating a released one. Its saved workspace layout is unchanged.
 type StartOptions struct {

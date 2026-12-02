@@ -165,7 +165,8 @@ type Host struct {
 	soloArtifactPreview ArtifactPreviewFunc
 	// auditHook records structured, redacted MCP tool calls into the workspace audit log.
 	// Nil ⇒ no audit (debug McpCalls still recorded separately).
-	auditHook AuditHook
+	auditHook      AuditHook
+	diagnosticCall func(runID, tool string) func(args map[string]any, result string, failed bool)
 	// pageBridge runs page_* tools on the turn owner's direct preview page.
 	// Nil ⇒ page tools are unlisted and fail.
 	pageBridge PageBridge
@@ -276,6 +277,13 @@ func (h *Host) SetSoloArtifactPreviewHook(fn ArtifactPreviewFunc) {
 func (h *Host) SetAuditHook(fn AuditHook) {
 	h.mu.Lock()
 	h.auditHook = fn
+	h.mu.Unlock()
+}
+
+// SetDiagnosticHook observes authenticated, server-handled tool invocations.
+func (h *Host) SetDiagnosticHook(fn func(string, string) func(map[string]any, string, bool)) {
+	h.mu.Lock()
+	h.diagnosticCall = fn
 	h.mu.Unlock()
 }
 
