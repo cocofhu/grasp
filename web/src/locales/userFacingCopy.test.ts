@@ -2,12 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import zhCommon from '@/locales/zh-CN/common.json'
 import zhPages from '@/locales/zh-CN/pages.json'
-import zhMcp from '@/locales/zh-CN/mcp.json'
 import zhNav from '@/locales/zh-CN/nav.json'
 import zhRoute from '@/locales/zh-CN/route.json'
 import enCommon from '@/locales/en/common.json'
 import enPages from '@/locales/en/pages.json'
-import enMcp from '@/locales/en/mcp.json'
 import enNav from '@/locales/en/nav.json'
 import enRoute from '@/locales/en/route.json'
 
@@ -15,12 +13,12 @@ describe('user-facing copy remediation keys', () => {
   const zh = createI18n({
     legacy: false,
     locale: 'zh-CN',
-    messages: { 'zh-CN': { ...zhCommon, ...zhPages, ...zhMcp } },
+    messages: { 'zh-CN': { ...zhCommon, ...zhPages } },
   })
   const en = createI18n({
     legacy: false,
     locale: 'en',
-    messages: { en: { ...enCommon, ...enPages, ...enMcp } },
+    messages: { en: { ...enCommon, ...enPages } },
   })
 
   it('admin list async-state copy matches Demo lock (creating/retry/four-state)', () => {

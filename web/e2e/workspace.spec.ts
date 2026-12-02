@@ -112,16 +112,20 @@ test('workspace sidebar keeps recent runs without a workflow directory', async (
   expect(calls.some((call: any) => call.path === '/api/workflows' && call.method === 'GET')).toBe(true)
 })
 
-test('settings lists workspace tools and independent configuration pages', async ({ page }) => {
-  await page.goto('/workspace.html?view=/settings')
-  await expect(page.getByTestId('nav-settings-chrome')).toBeVisible()
+test('an old integrations link opens General with the reorganized settings sidebar', async ({ page }) => {
+  await page.goto('/workspace.html?view=/settings%3Fintegrations%3D1')
+  const sidebar = page.getByTestId('nav-settings-chrome')
+  await expect(sidebar).toBeVisible()
+  await expect(sidebar.getByRole('link', { name: '常规', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(sidebar.getByRole('link', { name: '集成', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '常规', exact: true })).toBeVisible()
   for (const path of ['/board', '/workflows', '/agents', '/settings/credentials', '/settings/audit']) await expect(page.getByTestId('nav-settings-chrome').locator(`a[href="${path}"]`)).toBeVisible()
   await expect(page.getByTestId('nav-settings-chrome').locator('a[href="/settings/workspace"]')).toHaveCount(0)
   for (const path of ['/assistant', '/settings/assistant', '/settings/external-mcp', '/settings/schedules', '/settings/notification-policy', '/settings/channels']) await expect(page.getByTestId('nav-settings-chrome').locator(`a[href="${path}"]`)).toHaveCount(0)
   await expect(page.getByTestId('nav-settings-chrome').getByRole('link', { name: '工作区信息' })).toHaveCount(0)
   // Agent 默认配置 moved into the Agent list (pinned first item); no separate settings entry.
   await expect(page.getByTestId('nav-settings-chrome').locator('a[href="/settings/shared-agent"]')).toHaveCount(0)
-  await expect(page.locator('.settings-group-heading')).toHaveText(['工作区工具', '执行配置', '平台配置'])
+  await expect(sidebar.getByTestId('settings-nav-group')).toHaveText(['配置', '工作区工具', '活动记录'])
   await expect(page.getByTestId('workspace-meta-delete')).toHaveCount(0)
   await page.locator('#workspace-meta-name').fill('共享研发工作区')
   await page.getByTestId('settings-save-actions').getByRole('button', { name: '保存', exact: true }).click()

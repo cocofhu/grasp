@@ -28,6 +28,8 @@ Every Studio save or MCP write records a revision. History on the right displays
 
 You maintain `mcp.json` directly. At runtime it is written to the configuration root and injected into the session; OpenCode and Codex convert it into `opencode.json` and `config.toml` respectively. New agents include the platform's grasp-tool by default, which workflow roles use to read and write artifacts, ask questions, and register previews. The defaults also include `chrome-devtools` for controlling the sandbox browser. Use Quick add to restore common entries, or add a same-named entry to override an inherited one.
 
+For the tools `grasp-tool` provides and when they are available, see the [built-in MCP tool catalog](/en/help/grasp-tool/).
+
 ## Environment variables {#env}
 
 Plain environment variables are injected into the agent's sandbox, and values can reference run-level and global variables via `${vars.<name>}`. Secrets such as API keys, Git tokens, and SSH keys **cannot** be stored here; configure them under Settings → Credentials or Settings → Repositories. `GITHUB_TOKEN` and `GITLAB_TOKEN` are rejected.

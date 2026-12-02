@@ -57,4 +57,4 @@ Workflows support the same reference picker:
 
 ## Artifacts and built-in tools {#artifacts}
 
-Artifacts are structured deliverables read and written by workflow nodes—such as requirement specs, plans, test reports, and attachments—that downstream steps can consume. Grasp exposes workflow, conversation, and artifact actions to agents through the built-in `grasp-tool` MCP server. Open **Settings → Integrations** to inspect the built-in tool catalog.
+Artifacts are structured deliverables read and written by workflow nodes—such as requirement specs, plans, test reports, and attachments—that downstream steps can consume. Grasp exposes workflow, conversation, and artifact actions to agents through the built-in `grasp-tool` MCP server. [Built-in MCP tool catalog](/en/help/grasp-tool/)

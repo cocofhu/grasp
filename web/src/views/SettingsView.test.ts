@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { createI18n } from 'vue-i18n'
-import { createMemoryHistory, createRouter } from 'vue-router'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -81,20 +80,12 @@ function mountSettings(locale: 'zh-CN' | 'en' = 'zh-CN') {
       en: { ...enCommon, ...enPages },
     },
   })
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [{ path: '/settings', component: SettingsView }],
-  })
-  void router.push('/settings')
   return mount(SettingsView, {
     global: {
-      plugins: [i18n, router],
+      plugins: [i18n],
       stubs: {
         Icon: true,
         AppButton: { template: '<button type="button" v-bind="$attrs"><slot /></button>' },
-        IntegrationsPanel: {
-          template: '<div data-testid="integrations-panel-stub" />',
-        },
       },
     },
   })
@@ -269,7 +260,7 @@ describe('SettingsView sandbox memory', () => {
   })
 })
 
-describe('SettingsView first skeleton vs reset keep form', () => {
+describe('SettingsView loading states', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     apiMocks.sandboxCapacity.mockResolvedValue({ used: 0, limit: 3 })
@@ -306,81 +297,14 @@ describe('SettingsView first skeleton vs reset keep form', () => {
     await flushPromises()
     w.unmount()
   })
-})
 
-describe('SettingsView general page has no entry cards (plan g2.1 / f1 / f2)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    apiMocks.sandboxCapacity.mockResolvedValue({ used: 0, limit: 3 })
-  })
-
-  it('source has no platform-rules or integrations entry cards; keeps inline panel', () => {
-    expect(src).not.toMatch(/data-testid="settings-integrations-card"/)
-    expect(src).not.toMatch(/data-testid="settings-integrations-open"/)
-    expect(src).not.toMatch(/platformRulesCard/)
-    expect(src).not.toMatch(/integrationsCard/)
-    expect(src).not.toMatch(/openIntegrations/)
-    expect(src).toMatch(/IntegrationsPanel v-if="showIntegrations"/)
-    expect(src).not.toMatch(/IntegrationsModal/)
-    expect(src).not.toMatch(/router\.replace/)
-    expect(src).toMatch(/query\.integrations/)
-  })
-
-  it('does not render entry cards while settings still loading (g2.1)', async () => {
-    apiMocks.getSettings.mockReturnValue(new Promise(() => {}))
-    const w = mountSettings()
-    await flushPromises()
-    expect(w.find('[data-testid="settings-integrations-card"]').exists()).toBe(false)
-    expect(w.find('[data-testid="settings-integrations-open"]').exists()).toBe(false)
-    expect(w.text()).not.toContain('查看集成')
-    expect(w.text()).not.toContain('查看规则')
-    expect(w.text()).not.toContain('管理规则')
-    w.unmount()
-  })
-
-  it('does not render entry cards on 403 (g2.1 / edge 403)', async () => {
+  it('shows the permission state on 403', async () => {
     apiMocks.getSettings.mockRejectedValue(Object.assign(new Error('forbidden'), { status: 403 }))
     const w = mountSettings()
     await flushPromises()
     expect(w.find('[data-testid="settings-denied"]').exists()).toBe(true)
-    expect(w.find('[data-testid="settings-integrations-card"]').exists()).toBe(false)
-    expect(w.find('[data-testid="integrations-panel-stub"]').exists()).toBe(false)
-    expect(w.text()).not.toContain('查看集成')
-    w.unmount()
-  })
-
-  it('renders integrations inline from ?integrations=1 and keeps query (f4 / s4)', async () => {
-    apiMocks.getSettings.mockResolvedValue(SETTINGS)
-    const i18n = createI18n({
-      legacy: false,
-      locale: 'zh-CN',
-      messages: { 'zh-CN': { ...common, ...pages } },
-    })
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [{ path: '/settings', component: SettingsView }],
-    })
-    await router.push('/settings?integrations=1')
-    const w = mount(SettingsView, {
-      global: {
-        plugins: [i18n, router],
-        stubs: {
-          Icon: true,
-          AppButton: { template: '<button type="button" v-bind="$attrs"><slot /></button>' },
-          IntegrationsPanel: {
-            template: '<div data-testid="integrations-panel-stub" />',
-          },
-        },
-      },
-    })
-    await flushPromises()
-    expect(w.find('[data-testid="integrations-panel-stub"]').exists()).toBe(true)
-    expect(w.find('[data-testid="settings-integrations-card"]').exists()).toBe(false)
     expect(w.find('[data-testid="settings-form-skeleton"]').exists()).toBe(false)
     expect(w.find('[data-testid="workspace-info-section"]').exists()).toBe(false)
-    expect(w.find('[data-testid="settings-save-actions"]').exists()).toBe(false)
-    expect(w.find('#workspace-meta-name').exists()).toBe(false)
-    expect(router.currentRoute.value.query.integrations).toBe('1')
     w.unmount()
   })
 })

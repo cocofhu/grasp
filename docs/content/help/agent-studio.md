@@ -28,6 +28,8 @@ keywords: [Agent Studio, 智能体, AGENTS.md, skill, skills, MCP, mcp.json, 环
 
 整份 `mcp.json` 由你维护，运行时写入配置根目录并注入会话；OpenCode 和 Codex 会自动转换为各自的 `opencode.json` 与 `config.toml`。新建 Agent 默认包含平台的 grasp-tool，工作流角色通常依赖它读写产物、发起提问和登记预览。默认配置还会附带 `chrome-devtools`，用于操控沙箱内浏览器。可使用「快捷添加」补回常用条目，也可以用同名条目覆盖继承来的配置。
 
+`grasp-tool` 的工具和适用范围见[内置 MCP 工具目录](/help/grasp-tool/)。
+
 ## 环境变量 {#env}
 
 普通环境变量会注入该 Agent 的沙箱，取值支持引用运行级变量与全局变量 `${vars.<名称>}`。API Key、Git Token、SSH 私钥等敏感凭据**不能**配置在此处，应在「设置 → 凭据」或「设置 → 仓库」中维护；`GITHUB_TOKEN` 与 `GITLAB_TOKEN` 会被直接拒绝。
