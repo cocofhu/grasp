@@ -47,6 +47,23 @@ The configuration indexes import keys and defaults from the repository's
 its effect, update the corresponding translated description in `reference/`.
 The build checks that each imported option has a translation.
 
+## Chinese font subsets
+
+Chinese text uses three IBM Plex Sans SC subsets in `site/assets/fonts/`:
+`grasp-hans-text.woff2` holds the homepage characters,
+`grasp-hans-docs.woff2` the rest of the help center, and
+`grasp-hans-display.woff2` the homepage characters in SemiBold for headings.
+A missing character falls back to a system font with a different shape and
+weight, so `npm run build` fails and lists it. To refresh all three files:
+
+```bash
+npm pack @ibm/plex-sans-sc && tar xzf ibm-plex-sans-sc-*.tgz
+pip install fonttools brotli
+npm run build   # writes public/ even when the font check fails
+python3 scripts/subset-chinese-fonts.py package/fonts/complete/woff2/hinted/IBMPlexSansSC-Regular.woff2
+npm run build
+```
+
 ## Deploy prerequisites
 
 See [Contributing → Project site](../CONTRIBUTING.md#project-site-docs): create

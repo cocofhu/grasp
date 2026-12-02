@@ -7,6 +7,18 @@
   src: url("../assets/fonts/grasp-hans-text.woff2") format("woff2");
   unicode-range: U+3000-303F, U+3400-9FFF, U+FF00-FFEF;
 }
+/* Homepage headings; same characters as the text face. */
+@font-face {
+  font-family: "Grasp Chinese Display"; font-weight: 600; font-style: normal; font-display: swap;
+  src: url("../assets/fonts/grasp-hans-display.woff2") format("woff2");
+  unicode-range: U+3000-303F, U+3400-9FFF, U+FF00-FFEF;
+}
+/* The rest of the help center's characters, fetched only when the text face lacks one. */
+@font-face {
+  font-family: "Grasp Chinese Docs"; font-weight: 400; font-style: normal; font-display: swap;
+  src: url("../assets/fonts/grasp-hans-docs.woff2") format("woff2");
+  unicode-range: U+3000-303F, U+3400-9FFF, U+FF00-FFEF;
+}
 @font-face {
   font-family: "Inter";
   font-style: normal;
@@ -18,7 +30,8 @@
   font-family: "Inter";
   font-style: normal;
   font-weight: 500;
-  font-display: optional;
+  /* Not preloaded and only used below the first screen, so swapping cannot shift it. */
+  font-display: swap;
   src: url("../assets/fonts/inter-latin-500-normal.woff2") format("woff2");
 }
 @font-face {
@@ -62,7 +75,7 @@
   --header: 3.8rem;
   --gutter: clamp(1rem, 4.3vw, 3.7rem);
   --system-cjk: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-  --cjk: "Grasp Chinese Text", var(--system-cjk);
+  --cjk: "Grasp Chinese Text", "Grasp Chinese Docs", var(--system-cjk);
   --font: "Inter", var(--cjk);
   --display: "Geist", var(--cjk);
   --mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", var(--cjk), monospace;

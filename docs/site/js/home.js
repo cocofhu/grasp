@@ -1,11 +1,9 @@
 import { mountGatewayMap } from "./gateway-map.js";
 import { mountStory } from "./home-story.js";
-import { mountRuntimeDeck } from "./runtime-deck.js";
 
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const network = document.querySelector("[data-network]");
 mountGatewayMap(network, motion);
-mountRuntimeDeck(document.querySelector("[data-runtime-deck]"), network, motion);
 
 const configuration = document.getElementById("deploy");
 function followConfigLink() {
@@ -89,7 +87,7 @@ if (!motion.matches && "IntersectionObserver" in window) {
       reveal.unobserve(entry.target);
     }
   }, { rootMargin: "0px 0px -8% 0px" });
-  const targets = ".tool-rail__head, .tool-marquee, .tool-links, .story-step header, .case-detail, .network-heading, .network__plot, .deploy-section, .lookup";
+  const targets = ".section-head, .bounds-list > li, .facts, .app-window, .tool-rail__head, .tool-marquee, .tool-links, .story-step header, .case-detail, .network-heading, .network__plot, .deploy-section, .closing__panel";
   for (const element of document.querySelectorAll(targets)) {
     element.dataset.reveal = "";
     reveal.observe(element);

@@ -46,7 +46,7 @@
 真正干活的是各家 Coding Agent CLI：**Cursor、Claude Code、Codex、CodeBuddy、Trae、OpenCode、DeepSeek Harness、Kimi Code**。Grasp 在它们外面补上画布、沙箱（Docker、Kubernetes 或 E2B）、审批和运行记录，全部跑在你自己的基础设施上，MIT 协议开源。
 
 <p align="center">
-  <img src="media/screenshots/home.webp" alt="Grasp 首页：一句话描述任务，以工作流或 Solo 会话运行" width="100%" />
+  <img src="media/screenshots/home-zh.webp" alt="Grasp 首页：一句话描述任务，以工作流或 Solo 会话运行" width="100%" />
 </p>
 
 <p align="center"><sub>首页。输入需求，选择工作流或切到 Solo，再选模型。所有会话都留在侧边栏，哪个在跑、停在哪一步一目了然。</sub></p>

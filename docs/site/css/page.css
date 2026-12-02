@@ -1,10 +1,3 @@
-/* Help pages add the characters used by the guides to the shared Chinese face. */
-@font-face {
-  font-family: "Grasp Chinese Docs"; font-weight: 400; font-style: normal; font-display: swap;
-  src: url("../assets/fonts/grasp-hans-docs.woff2") format("woff2");
-  unicode-range: U+3000-303F, U+3400-9FFF, U+FF00-FFEF;
-}
-:root { --cjk: "Grasp Chinese Text", "Grasp Chinese Docs", var(--system-cjk); }
 .page-hub, .page-doc { background: var(--paper); }
 .title-wordmark {
   color: #18181b;
