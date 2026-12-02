@@ -143,6 +143,9 @@ const tailBlock = computed(() => {
   const block = blocks.value[tailAt.value]
   return block?.kind === 'message' ? block : null
 })
+/** A folded reply copies its final answer; an unfolded one copies every message it shows. */
+const copyText = computed(() => tailBlock.value?.text.trim()
+  ?? blocks.value.flatMap((block) => block.kind === 'message' && block.text.trim() ? [block.text.trim()] : []).join('\n\n'))
 const workBlocks = computed(() => {
   if (!settled.value) return []
   const tail = tailBlock.value
@@ -360,11 +363,15 @@ function onToggle(index: number, last: boolean, e: Event) {
         </div>
       </template>
     </template>
-    <ChatMessageMeta v-if="!streaming && (replyParts.length || metadata)" :metadata="replyMetadata" :unknown-model-display-name="unknownModelDisplayName"><slot name="metadata-actions" /></ChatMessageMeta>
+    <ChatMessageMeta v-if="!streaming && (replyParts.length || metadata)" :metadata="replyMetadata" :unknown-model-display-name="unknownModelDisplayName" :copy-text="copyText"><slot name="metadata-actions" /></ChatMessageMeta>
   </div>
 </template>
 
 <style scoped>
+.agent-timeline > :deep(.chat-message-meta) { opacity: 0; transition: opacity var(--dur-ui); }
+.agent-timeline:hover > :deep(.chat-message-meta),
+.agent-timeline > :deep(.chat-message-meta:has(:focus-visible, [aria-expanded='true'], [data-copy-state='copied'])) { opacity: 1; }
+@media (hover: none) { .agent-timeline > :deep(.chat-message-meta) { opacity: 1; } }
 .agent-elapsed {
   display: inline-flex;
   align-items: center;

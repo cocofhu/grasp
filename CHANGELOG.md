@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 对话消息支持一键复制：悬停 Agent 回复时底栏显示「复制、统计信息、时间」（复制最终答复），悬停用户消息时在气泡下方显示时间和「复制消息」。
+
 - 修复 E2B 沙箱里 Agent 登记预览后、回合一结束预览就变成 `503 preview service unavailable` 的问题。`set_preview` 不再杀掉并重启服务，而是检查服务是否已脱离 Agent 的终端独立运行；还挂在终端里时登记失败，并告诉 Agent 用 `(setsid nohup <命令> … &)` 重新启动。
 
 - 首页顶部的角色不再自动轮换表情，平时保持默认表情，只在悬停、发送、长时间无操作等情况下变化。

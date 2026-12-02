@@ -10,8 +10,9 @@ import { effectiveModelUsageRows, fmtTokenCount, tokenUsageTotal, TOKEN_USAGE_SO
 import { fmtTime, fmtTurnElapsed, wallClockSec } from '@/lib/shared/format'
 import { ACP_BACKENDS } from '@/lib/shared/regionPolicy'
 import Icon from '@/components/ui/Icon.vue'
+import ChatCopyButton from './ChatCopyButton.vue'
 
-const props = defineProps<{ metadata?: ChatMessageMetadata; unknownModelDisplayName?: string | null }>()
+const props = defineProps<{ metadata?: ChatMessageMetadata; unknownModelDisplayName?: string | null; copyText?: string }>()
 const { t, locale } = useI18n()
 const trigger = ref<HTMLButtonElement>()
 const panel = ref<HTMLElement>()
@@ -123,11 +124,12 @@ onBeforeUnmount(close)
 
 <template>
   <div class="chat-message-meta" data-testid="chat-message-meta">
-    <time v-if="stamp" :datetime="stamp" :title="fullTime" class="tabular-nums" data-testid="chat-message-time">{{ clockTime }}</time>
+    <ChatCopyButton v-if="copyText?.trim()" :text="copyText" />
     <button ref="trigger" type="button" class="chat-message-info" :aria-label="t('pages.chatMessageInfo.title')" :aria-expanded="open" :aria-describedby="open ? tipId : undefined" data-testid="chat-message-info" @pointerenter="event => { if (event.pointerType !== 'touch') show() }" @pointerleave="leave" @focus="show" @blur="leave" @click.stop="toggle" @keydown.esc.stop.prevent="close">
       <Icon name="info" :size="13" :interactive="false" aria-hidden="true" />
     </button>
     <slot />
+    <time v-if="stamp" :datetime="stamp" :title="fullTime" class="tabular-nums" data-testid="chat-message-time">{{ clockTime }}</time>
     <Teleport to="body">
       <section v-if="open" :id="tipId" ref="panel" role="tooltip" class="chat-message-info-panel" :style="position" data-testid="chat-message-info-panel" @pointerenter="clearClose" @pointerleave="leave" @keydown.esc.stop.prevent="close">
         <strong class="chat-info-title">{{ t('pages.chatMessageInfo.title') }}</strong>
@@ -150,7 +152,8 @@ onBeforeUnmount(close)
 </template>
 
 <style scoped>
-.chat-message-meta { display: flex; min-height: 24px; align-items: center; gap: 8px; margin-top: 8px; color: rgb(var(--c-txt3)); font-size: 11px; }
+.chat-message-meta { display: flex; min-height: 24px; align-items: center; gap: 2px; margin-top: 8px; color: rgb(var(--c-txt3)); font-size: 11px; }
+.chat-message-meta > time { position: relative; top: 1px; margin-left: 6px; }
 .chat-message-info { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; flex-shrink: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
 .chat-message-info:hover, .chat-message-info[aria-expanded='true'] { background: rgb(var(--c-elevated)); color: rgb(var(--c-txt)); }
 .chat-message-info:focus-visible { outline: 2px solid rgb(var(--c-accent) / .6); outline-offset: 2px; }

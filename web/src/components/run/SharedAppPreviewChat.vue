@@ -479,7 +479,7 @@ onBeforeUnmount(() => {
             <div class="min-w-0 max-w-[85%]">
               <ChatAttachments v-if="row.images?.length" :images="shownAttachments(row)" sent @preview="openImagePreview" />
               <ChatUserMessage v-if="row.text || row.annotations?.length" :text="row.text" :annotations="row.annotations" :references="row.references" :created-at="row.at" />
-              <div v-if="row.at" class="chat-meta mt-1.5 text-right">{{ relTime(row.at) }}</div>
+              <div v-if="row.at && !row.text?.trim()" class="chat-meta mt-1.5 text-right">{{ relTime(row.at) }}</div>
             </div>
           </div>
           <AgentTimeline

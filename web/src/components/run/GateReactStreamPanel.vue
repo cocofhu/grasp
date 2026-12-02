@@ -185,7 +185,7 @@ function onThoughtToggle(e: Event) {
   >
     <div v-if="userText || userImages.length || userAnnotations.length" class="flex justify-end" data-testid="gate-live-human">
       <div class="max-w-[88%] space-y-2 rounded-lg bg-elevated px-3 py-2 text-[13px] text-txt">
-        <ChatUserMessage v-if="isPlatformSlashCommand(userText)" :text="userText" class="!bg-transparent !p-0" />
+        <ChatUserMessage v-if="isPlatformSlashCommand(userText)" :text="userText" :copyable="false" bubble-class="!bg-transparent !p-0" />
         <div v-else-if="userText" class="whitespace-pre-wrap break-words">{{ userText }}</div>
         <div v-if="userImages.length" class="flex flex-wrap gap-1.5">
           <template v-for="(im, index) in userImages" :key="index">

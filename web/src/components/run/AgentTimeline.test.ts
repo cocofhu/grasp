@@ -28,6 +28,17 @@ const startedAt = '2026-10-20T00:00:00.000Z'
 const endedAt = '2026-10-20T00:03:34.000Z'
 
 describe('AgentTimeline', () => {
+  it('copies the final answer of a folded reply, or every message of an unfolded one', () => {
+    const folded = mountTimeline({ completed: true, startedAt, endedAt })
+    expect(folded.find('[data-testid="chat-message-meta"] [data-testid="chat-message-copy"]').exists()).toBe(true)
+    expect(folded.findComponent({ name: 'ChatCopyButton' }).props('text')).toBe('second')
+    const plain = mountTimeline({ completed: true, parts: [{ kind: 'message', text: ' only answer ' }] })
+    expect(plain.findComponent({ name: 'ChatCopyButton' }).props('text')).toBe('only answer')
+    const live = mountTimeline({ streaming: true })
+    expect(live.find('[data-testid="chat-message-copy"]').exists()).toBe(false)
+    folded.unmount(); plain.unmount(); live.unmount()
+  })
+
   it('renders steps in arrival order with consecutive tools folded', async () => {
     const w = mountTimeline({ completed: true, startedAt, endedAt })
     expect(order(w)).toEqual(['agent-timeline-elapsed', 'agent-timeline-rule', 'agent-timeline-message', 'chat-message-meta'])
