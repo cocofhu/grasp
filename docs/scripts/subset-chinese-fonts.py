@@ -24,7 +24,21 @@ FONTS = DOCS / "site" / "assets" / "fonts"
 RANGES = [(0x3000, 0x303F), (0x3400, 0x9FFF), (0xFF00, 0xFFEF)]
 HOME = [PUBLIC / "index.html", PUBLIC / "en" / "index.html"]
 HEADINGS = re.compile(r"<h[1-3]\b[^>]*>([\s\S]*?)</h[1-3]>", re.IGNORECASE)
-TAGS = re.compile(r"<[^>]+>")
+
+
+def extract_text_outside_tags(markup):
+    chars = []
+    in_tag = False
+    for ch in markup:
+        if ch == "<":
+            in_tag = True
+            continue
+        if ch == ">":
+            in_tag = False
+            continue
+        if not in_tag:
+            chars.append(ch)
+    return "".join(chars)
 
 
 def chinese_in_text(text):
@@ -45,7 +59,7 @@ def chinese_headings(files):
             continue
         raw = file.read_text(encoding="utf-8")
         for match in HEADINGS.finditer(raw):
-            plain = html.unescape(TAGS.sub("", match.group(1)))
+            plain = html.unescape(extract_text_outside_tags(match.group(1)))
             found.update(chinese_in_text(plain))
     return found
 
@@ -76,12 +90,16 @@ def main():
     home = chinese(HOME + [p for p in every if p.suffix == ".js"])
     docs = chinese(every) - home
     display = home | chinese_headings(every)
-    missing = (home | docs | display) - set(TTFont(source).getBestCmap())
-    if missing:
-        sys.exit("Source font lacks: " + "".join(sorted(map(chr, missing))))
+    bold_source = source.replace("-Regular.", "-SemiBold.")
+    missing_regular = (home | docs) - set(TTFont(source).getBestCmap())
+    if missing_regular:
+        sys.exit("Regular source font lacks: " + "".join(sorted(map(chr, missing_regular))))
+    missing_bold = display - set(TTFont(bold_source).getBestCmap())
+    if missing_bold:
+        sys.exit("SemiBold source font lacks: " + "".join(sorted(map(chr, missing_bold))))
     write(source, home, "Grasp Chinese Text", FONTS / "grasp-hans-text.woff2")
     write(source, docs, "Grasp Chinese Docs", FONTS / "grasp-hans-docs.woff2")
-    write(source.replace("-Regular.", "-SemiBold."), display, "Grasp Chinese Display", FONTS / "grasp-hans-display.woff2")
+    write(bold_source, display, "Grasp Chinese Display", FONTS / "grasp-hans-display.woff2")
 
 
 if __name__ == "__main__":

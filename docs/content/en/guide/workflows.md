@@ -38,7 +38,7 @@ Edges accept optional `when` expressions. An empty condition or `default` always
 
 | Form | Example |
 | --- | --- |
-| Comparison and logic | `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `+`, `-`, parentheses |
+| Comparison and logic | `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `\|\|`, `+`, `-`, parentheses |
 | Variables | `vars.priority == "high"`, or the bare variable name |
 | Upstream outputs | `nodes.test.outputs.failed > 0` |
 | Gate action | `action == "approve"` |

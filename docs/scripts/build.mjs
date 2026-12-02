@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
-import { decodeHTMLAttribute } from "entities";
+import { decodeHTML, decodeHTMLAttribute } from "entities";
 import yaml from "js-yaml";
 import MarkdownIt from "markdown-it";
 import { escape, localized, localizedPair, renderDocumentation, strings } from "./layout.mjs";
@@ -251,6 +251,18 @@ async function fontCharacters(file) {
 const chineseCharacters = /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/g;
 const headingElements = /<h[1-3]\b[^>]*>([\s\S]*?)<\/h[1-3]>/gi;
 
+function extractTextOutsideTags(markup) {
+  let plain = "";
+  let inTag = false;
+  for (let i = 0; i < markup.length; i++) {
+    const ch = markup[i];
+    if (ch === "<") { inTag = true; continue; }
+    if (ch === ">") { inTag = false; continue; }
+    if (!inTag) plain += ch;
+  }
+  return plain;
+}
+
 // Characters outside the subsets fall back to a system font with a different shape and weight.
 async function validateChineseFonts(files) {
   const fonts = path.join(out, "assets", "fonts");
@@ -270,7 +282,7 @@ async function validateChineseFonts(files) {
     }
     if (!home && file.endsWith(".html")) {
       for (const match of raw.matchAll(headingElements)) {
-        const plain = decodeHTMLAttribute(match[1].replace(/<[^>]+>/g, ""));
+        const plain = decodeHTML(extractTextOutsideTags(match[1]));
         for (const [char] of plain.matchAll(chineseCharacters)) {
           if (!display.has(char.codePointAt(0))) missing.display.add(char);
         }
