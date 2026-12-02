@@ -59,6 +59,22 @@ func (s *SandboxService) SetSoloSandboxPausedHook(fn func(sandboxID uint)) {
 	s.mu.Unlock()
 }
 
+// SetResumedHook registers a callback for a sandbox that runs again after a stop.
+func (s *SandboxService) SetResumedHook(fn func(sandboxName string)) {
+	s.mu.Lock()
+	s.onResumed = fn
+	s.mu.Unlock()
+}
+
+func (s *SandboxService) invokeResumedHook(name string) {
+	s.mu.Lock()
+	fn := s.onResumed
+	s.mu.Unlock()
+	if fn != nil {
+		fn(name)
+	}
+}
+
 func (s *SandboxService) invokeSoloPausedHook(id uint) {
 	s.mu.Lock()
 	fn := s.soloOnPaused

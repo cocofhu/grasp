@@ -6,6 +6,7 @@ export function referenceIcon(ref: Pick<MessageReference, 'kind' | 'state' | 'ac
   if (ref.access === 'denied' || ref.error) return 'warning'
   if (ref.kind === 'solo') return 'chat'
   if (ref.kind === 'artifact') return 'artifact'
+  if (ref.kind === 'credential') return 'lock'
   if (ref.kind === 'github_discussion') return 'pending-chat'
   if (ref.kind === 'github_pr') return ref.state === 'merged' ? 'git' : 'branch'
   return ref.state === 'closed' ? 'check' : 'circle'
@@ -13,7 +14,7 @@ export function referenceIcon(ref: Pick<MessageReference, 'kind' | 'state' | 'ac
 
 /** Icon tone class: open green, merged accent, closed grey; sessions keep the text color. */
 export function referenceTone(ref: Pick<MessageReference, 'kind' | 'state' | 'access' | 'error'>): string {
-  if (ref.access === 'denied' || ref.error || ref.kind === 'solo' || ref.kind === 'artifact') return ''
+  if (ref.access === 'denied' || ref.error || ref.kind === 'solo' || ref.kind === 'artifact' || ref.kind === 'credential') return ''
   if (ref.state === 'merged') return 'ref-tone--merged'
   if (ref.state === 'closed') return 'ref-tone--closed'
   return 'ref-tone--open'
@@ -32,5 +33,6 @@ export function referenceHref(ref: Pick<MessageReference, 'kind' | 'target' | 'u
     const revision = Number(ref.anchor)
     return !ref.error && Number.isSafeInteger(revision) && revision > 0 ? artifactsClient.artifactRawUrl(ref.target, revision) : ''
   }
+  if (ref.kind === 'credential') return ''
   return ref.url || ''
 }

@@ -48,7 +48,7 @@ func TestOfficialToolAuthorizationLifecycleAndIsolation(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertResolve("rotated-test-key", 2)
-			items, err := credentials.List()
+			items, err := credentials.List("")
 			encoded, _ := json.Marshal(items)
 			if err != nil || len(items) != 1 || items[0].Name != "Renamed account" || strings.Contains(string(encoded), "test-key") {
 				t.Fatalf("credential DTO lost or exposed secret: %s %v", encoded, err)

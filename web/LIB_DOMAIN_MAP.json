@@ -282,6 +282,7 @@
       "nodeOutlets.ts"
     ],
     "workspace": [
+      "agentCredentials.ts",
       "credentialKinds.ts",
       "deviceLogin.ts",
       "gitCredentials.ts",
@@ -304,6 +305,6 @@
     "shared": 42,
     "solo": 17,
     "workflow": 3,
-    "workspace": 6
+    "workspace": 7
   }
 }

@@ -25,6 +25,18 @@ keywords: [401, 403, 404, clone failed, timeout, capacity, OOM, failed, 找不�
 
 先在运行详情中区分触发的是等待沙箱就绪、Agent 无动作超时、画布节点总时限，还是停在人工门禁。执行构建或长命令期间，CPU 与磁盘 I/O 活动会纳入无动作检测。若回合已终止，请先保存所需日志与产物，再在可用环境中复现最小步骤。四类时限说明见[部署配置](/help/configuration/#time-limits)。
 
+## Agent 找不到或取用不了凭据 {#agent-credentials}
+
+| 现象 | 原因与处理 |
+| --- | --- |
+| `list_credentials` 里没有某个凭据 | 凭据已停用或吊销、没有填写密钥，或者是别人的「仅自己」凭据；工作流节点只能看到工作区共享的凭据 |
+| 工作流节点里没有凭据工具 | 节点的 Agent 未授予「取用凭据」能力，见[Agent Studio](/help/agent-studio/#capabilities)；修改后从节点下次启动生效 |
+| `use_credential` 提示沙箱未就绪或写入失败 | 等沙箱就绪后重试；仍失败时查看服务端日志中的 `agent credential placement failed` |
+| 提示目标路径位于工作目录内 | 配置文件不能写进工作目录（会随工作区归档）；在凭据页把路径改到工作目录之外 |
+| Agent 仍在使用旧的值 | 换值后平台会收回旧文件，让 Agent 重新调用 `use_credential` 即可 |
+
+详见[Agent 凭据](/help/agent-credentials/)。
+
 ## 排查空闲回收与恢复状态 {#restore}
 
 E2B 后端会自动回收空闲沙箱并在下次使用时按快照恢复。请先在沙箱信息面板核对当前状态（已停止、保存中或恢复中）；如需保活开发服务器，请确认「保持运行」开关或本地 IDE SSH 连接状态。Docker 与 Kubernetes 不参与自动空闲回收，完整对比见[沙箱生命周期](/help/sandbox-lifecycle/)。

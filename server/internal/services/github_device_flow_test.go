@@ -236,7 +236,7 @@ func TestGitHubDeviceFlowTerminalErrors(t *testing.T) {
 		if err != nil || poll.Status != tc.status || poll.Error != tc.code {
 			t.Fatalf("%v: poll=%+v err=%v", tc.reply, poll, err)
 		}
-		if rows, _ := creds.List(); len(rows) != 0 {
+		if rows, _ := creds.List(""); len(rows) != 0 {
 			t.Fatalf("%v created a credential", tc.reply)
 		}
 		if _, err := svc.Poll(ctx, "alice", start.SessionID); !errors.Is(err, ErrGitHubDeviceSessionNotFound) {
@@ -338,7 +338,7 @@ func TestGitHubDeviceFlowReloginRotatesExistingCredential(t *testing.T) {
 	if !ok || resolved.Secret != "gho_synthetic_token" || resolved.Host != GitHubDeviceHost {
 		t.Fatalf("resolved=%+v", resolved)
 	}
-	if rows, _ := creds.List(); len(rows) != 1 {
+	if rows, _ := creds.List(""); len(rows) != 1 {
 		t.Fatalf("relogin created a credential: %d", len(rows))
 	}
 	// A manual token rotation drops the device-flow account metadata.
@@ -381,7 +381,7 @@ func TestGitHubDeviceFlowReloginTargetRules(t *testing.T) {
 	if got, _ := creds.Get(target.ID); got.RevokedAt == nil {
 		t.Fatal("revoked credential was revived")
 	}
-	if rows, _ := creds.List(); len(rows) != 3 {
+	if rows, _ := creds.List(""); len(rows) != 3 {
 		t.Fatalf("a new credential was created: %d", len(rows))
 	}
 }
@@ -480,7 +480,7 @@ func TestGitHubDeviceFlowCancelDuringPollDoesNotSave(t *testing.T) {
 			if poll, err := svc.Poll(ctx, "alice", start.SessionID); !errors.Is(err, ErrGitHubDeviceSessionNotFound) {
 				t.Fatalf("poll=%+v err=%v", poll, err)
 			}
-			list, err := creds.List()
+			list, err := creds.List("")
 			if err != nil {
 				t.Fatal(err)
 			}

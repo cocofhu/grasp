@@ -217,7 +217,7 @@ func TestModelConnectionInputValidation(t *testing.T) {
 
 func TestUnusedBuiltinCredentialDoesNotCreateModelConnection(t *testing.T) {
 	service := NewCredentialService(newTestDB(t))
-	if _, err := service.List(); err != nil {
+	if _, err := service.List(""); err != nil {
 		t.Fatal(err)
 	}
 	connections, err := NewModelConnectionService(service.db).List()

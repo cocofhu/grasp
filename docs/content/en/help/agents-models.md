@@ -21,7 +21,7 @@ Open Settings → Credentials to add a tool authorization or an API account. Som
 | Protocol and authentication | The provider's supported protocol and header scheme | Controls tool compatibility and request format. Add custom headers only when required by the provider. |
 | Model ID | The provider's full model identifier | Selects the target model. Retry catalog loading or enter the ID manually if lookup fails. |
 
-Store secrets in the credentials form; agent profiles hold only references to credentials or model groups. When a tool authorization expires, update the existing account in place so all bound model groups and agents pick up the refreshed credential automatically.
+Store secrets in the credentials form; agent profiles hold only references to credentials or model groups. When a tool authorization expires, update the existing account in place so all bound model groups and agents pick up the refreshed credential automatically. These accounts serve coding tools and models only; for sites, third-party APIs or servers an Agent works with, add [Agent credentials](/en/help/agent-credentials/) instead.
 
 ## Save a model group {#model-groups}
 

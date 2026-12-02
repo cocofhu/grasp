@@ -61,6 +61,8 @@ func (s *SoloService) prepareReferences(ctx context.Context, row *models.SoloSes
 			ref, err = s.prepareGitHubReference(ctx, row, kind, target)
 		case models.ReferenceKindArtifact:
 			ref, err = (&ArtifactService{db: s.db}).prepareArtifactReference(ctx, target, in.Revision)
+		case models.ReferenceKindCredential:
+			ref, err = s.prepareCredentialReference(row, target)
 		default:
 			return nil, soloErr(http.StatusBadRequest, "reference_kind_invalid", "不支持的引用类型 %q", kind)
 		}
@@ -199,6 +201,8 @@ func (s *SoloService) renderReferenceBlock(refs []models.MessageReference) strin
 			entry = s.renderSoloReference(ref)
 		case models.ReferenceKindArtifact:
 			entry = renderArtifactReference(ref)
+		case models.ReferenceKindCredential:
+			entry = s.renderCredentialReference(ref)
 		default:
 			hasIssueOrPR = hasIssueOrPR || ref.Kind != models.ReferenceKindGitHubDiscussion
 			entry = renderGitHubReference(ref)
@@ -252,6 +256,8 @@ func renderReferenceIndex(rows []models.SoloMessage) string {
 				lines = append(lines, fmt.Sprintf("- %s  会话「%s」：grasp-tool.read_reference(ref=%q)", ref.ID, ref.Title, ref.ID))
 			case models.ReferenceKindArtifact:
 				lines = append(lines, strings.TrimSpace(renderArtifactReference(ref)))
+			case models.ReferenceKindCredential:
+				lines = append(lines, credentialReferenceIndexLine(ref))
 			default:
 				lines = append(lines, fmt.Sprintf("- GitHub %s  %s：%s", ref.Target, ref.URL, githubReferenceCommands(ref)))
 			}

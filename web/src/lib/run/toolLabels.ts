@@ -48,6 +48,9 @@ const GRASP_KIND: Record<string, ToolKind> = {
   page_scroll: 'page',
   list_run_history: 'read',
   get_history_detail: 'read',
+  list_credentials: 'read',
+  use_credential: 'mcp',
+  get_totp: 'read',
 }
 for (const n of Object.keys(STRUCTURED)) GRASP_KIND[n] ??= 'artifact'
 for (const n of ['get_clarified_requirement', 'get_research', 'get_root_cause', 'get_test_result', 'get_review', 'get_implementation_result', 'get_merge_request', 'get_preflight']) {

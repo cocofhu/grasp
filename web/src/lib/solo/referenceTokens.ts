@@ -51,7 +51,7 @@ export function parseGitHubReferences(text: string): { ref: ReferenceInput; raw:
 
 /** Text inserted after @: a title or a GitHub target. */
 export function referenceLabel(ref: Pick<MessageReference, 'kind' | 'target' | 'title'>, defaultRepo = ''): string {
-  if (ref.kind === 'solo' || ref.kind === 'artifact') return ref.title.replace(/\s+/g, ' ').trim() || ref.target
+  if (ref.kind === 'solo' || ref.kind === 'artifact' || ref.kind === 'credential') return ref.title.replace(/\s+/g, ' ').trim() || ref.target
   const [repo, n] = ref.target.split('#')
   return defaultRepo && repo?.toLowerCase() === defaultRepo.toLowerCase() ? `#${n}` : ref.target
 }

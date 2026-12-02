@@ -100,6 +100,12 @@ func formatMCPAuditAction(tool string, args map[string]any) string {
 		return "选择预览页下拉项"
 	case "page_scroll":
 		return "滚动预览页"
+	case listCredentialsTool:
+		return "列出 Agent 凭据"
+	case useCredentialTool:
+		return joinAudit("取用 Agent 凭据", whitelistArg(args, "id"))
+	case getTOTPTool:
+		return joinAudit("获取动态码", whitelistArg(args, "id"))
 	case "update_plan_status":
 		if st := whitelistArg(args, "status"); st != "" {
 			return "更新计划状态 · " + st
@@ -133,7 +139,7 @@ func joinAudit(head, extra string) string {
 // whitelistArg reads a single scalar from the allow-listed keys only.
 func whitelistArg(args map[string]any, key string) string {
 	switch key {
-	case "name", "status", "error", "message", "port", "label", "node_id", "ref":
+	case "name", "status", "error", "message", "port", "label", "node_id", "ref", "id":
 	default:
 		return ""
 	}

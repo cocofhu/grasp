@@ -230,6 +230,10 @@
         "update_plan_status": {
           "label": "计划进度",
           "desc": "逐项标记计划完成情况;授予后必须完成全部计划项才能结束"
+        },
+        "use_credentials": {
+          "label": "取用凭据",
+          "desc": "按需取用工作区的 Agent 凭据(账号密码、API Key、配置文件、SSH 私钥),每次取用都有记录"
         }
       },
       "readsAll": "全部产物",

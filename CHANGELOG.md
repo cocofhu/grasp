@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 新增「Agent 凭据」：在「设置 → 凭据 → 新增 Agent 凭据」保存给 Agent 干活用的账号密码（可附 TOTP 动态码）、API Key、配置文件（如 kubeconfig）和 SSH 私钥，可选「工作区共享」或「仅自己」。凭据不会预先放进沙箱，Agent 需要时调用 grasp-tool 的 `list_credentials` / `use_credential` / `get_totp` 取用：平台把它写进沙箱文件（权限 600）并只把文件位置告诉 Agent，每次取用记入审计事件 `credential.use`，可在凭据行查看使用记录。凭据换值、停用或删除时从沙箱收回，已暂停的沙箱在恢复时收回；Agent 输出、工具记录与审计日志中的凭据值显示为 `[REDACTED:凭据名]`。Solo 会话始终可用；工作流节点需要在 Agent 能力里授予新的「取用凭据」（`use_credentials`），且只能使用工作区共享的凭据。对话里可以 @ 凭据指定这次用哪个（「凭据」页签或「+ → 引用凭据」），引用不含任何密钥。凭据接口新增 `purpose: "agent"` 及 `scope`、`note`、`fields`、`secrets`、`clearSecrets` 字段和 `GET /api/workspace/credentials/:id/uses`；`GET /api/workspace/credentials` 不再返回其他成员的个人凭据。
+
 - 修复接管沙箱桌面后，交还控制、切走页签或查看器断开时按着的 Alt 等修饰键不松开，之后滚动鼠标会切换桌面的问题。断开连接的部分需要沙箱运行时更新后生效。
 
 ## 5.0.0 — 2026-12-02

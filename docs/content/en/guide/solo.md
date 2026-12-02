@@ -28,7 +28,7 @@ An in-progress turn finishes with its original selection, and changes take effec
 - **Local IDE**: Available once an administrator enables the SSH gateway and you register a public key; see [Local IDE](/en/help/local-ide/).
 - **Attachments**: Drag or paste files into the composer (up to 50 MiB per file). Workflow chats and agent tests share the same attachment controls.
 
-Type `@` to cite other sessions, GitHub issues, PRs, Discussions, or workspace artifacts (see [@ references](/en/guide/concepts/#references)), and click **Changes** at the top right to review diffs (see [Review workspace changes](/en/guide/concepts/#workspace-changes)).
+Type `@` to cite other sessions, GitHub issues, PRs, Discussions, workspace artifacts, or Agent credentials (see [@ references](/en/guide/concepts/#references)). For example, "sign in with @Staging admin and screenshot the orders page", "use @Prod kubeconfig to check pod status", or "check disk usage through @Jump host": the Agent calls `use_credential` to put the login, config file or SSH key into the sandbox first (see [Agent credentials](/en/help/agent-credentials/)), and click **Changes** at the top right to review diffs (see [Review workspace changes](/en/guide/concepts/#workspace-changes)).
 
 ## Chat commands {#commands}
 

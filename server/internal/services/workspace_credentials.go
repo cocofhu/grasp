@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/internal/textutil"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -52,6 +53,16 @@ type CredentialInput struct {
 	// KnownHosts is accepted only for purpose=ssh. Nil keeps the stored text;
 	// an empty string clears it.
 	KnownHosts *string `json:"knownHosts"`
+	// Agent credentials (purpose=agent). Fields are the non-secret fields of
+	// the kind; Secrets are write-only, and a blank entry keeps the stored
+	// value. Scope is workspace or personal and is fixed at create. Owner is
+	// set by the handler from the signed-in user, never by the client.
+	Scope        string            `json:"scope"`
+	Owner        string            `json:"-"`
+	Note         *string           `json:"note"`
+	Fields       map[string]string `json:"fields"`
+	Secrets      map[string]string `json:"secrets"`
+	ClearSecrets []string          `json:"clearSecrets"`
 }
 
 // CredentialView is safe for API/UI use. Masked is derived from the
@@ -78,6 +89,8 @@ type CredentialView struct {
 	Enabled        bool            `json:"enabled"`
 	RevokedAt      *time.Time      `json:"revokedAt,omitempty"`
 	Metadata       map[string]any  `json:"metadata,omitempty"`
+	Scope          string          `json:"scope,omitempty"`
+	Note           string          `json:"note,omitempty"`
 	CreatedAt      time.Time       `json:"createdAt"`
 	UpdatedAt      time.Time       `json:"updatedAt"`
 	CodexLogin     *CodexLoginInfo `json:"codexLogin,omitempty"`
@@ -107,6 +120,8 @@ type CredentialService struct {
 	db          *gorm.DB
 	codexHooks  CodexLoginHooks
 	githubLogin func(ctx context.Context, token string) string
+	// agentReclaim removes a changed Agent credential from sandboxes.
+	agentReclaim func(credentialID string)
 }
 
 func NewCredentialService(db *gorm.DB) *CredentialService {
@@ -213,7 +228,11 @@ func normalizeKnownHosts(purpose string, raw *string) (string, error) {
 
 func credentialView(row models.Credential) CredentialView {
 	purpose, issuer, tool, kind := credentialDomain(row)
-	return CredentialView{
+	scope := ""
+	if purpose == models.CredentialPurposeAgent {
+		scope = agentCredentialScope(row)
+	}
+	return CredentialView{Scope: scope, Note: row.Note,
 		Purpose: purpose, Issuer: issuer, ToolID: tool, SecretKind: kind, Host: row.Host, SecretRevision: row.SecretRevision,
 		ID: row.ID, Type: row.Type, Provider: row.Provider,
 		Name: row.Name, Target: row.Target, TargetID: row.Target, EnvKey: row.EnvKey, KnownHosts: row.KnownHosts,
@@ -228,14 +247,16 @@ func credentialView(row models.Credential) CredentialView {
 	}
 }
 
-func (s *CredentialService) List() ([]CredentialView, error) {
+// List returns the credentials viewer may see: every shared one and the
+// viewer's own personal Agent credentials.
+func (s *CredentialService) List(viewer string) ([]CredentialView, error) {
 	var rows []models.Credential
 	if err := s.db.Order("created_at desc").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]CredentialView, 0, len(rows))
 	for _, row := range rows {
-		if !currentCredential(row) {
+		if !currentCredential(row) || !agentCredentialVisible(row, viewer) {
 			continue
 		}
 		v := credentialView(row)
@@ -255,6 +276,9 @@ func (s *CredentialService) Create(in CredentialInput) (CredentialView, error) {
 }
 
 func (s *CredentialService) create(in CredentialInput, metadata map[string]any) (CredentialView, error) {
+	if strings.EqualFold(strings.TrimSpace(in.Purpose), models.CredentialPurposeAgent) {
+		return s.createAgent(in)
+	}
 	if err := normalizeCredentialDomainInput(&in); err != nil {
 		return CredentialView{}, err
 	}
@@ -361,8 +385,11 @@ func (s *CredentialService) updateOnce(id string, in CredentialInput, metadata m
 		}
 		return CredentialView{}, err
 	}
-	if !currentCredential(row) {
+	if !currentCredential(row) || !agentCredentialVisible(row, in.Owner) {
 		return CredentialView{}, ErrCredentialNotFound
+	}
+	if row.Purpose == models.CredentialPurposeAgent {
+		return s.updateAgent(row, in)
 	}
 	previousValue, previousRevision := row.ValueEnc, row.SecretRevision
 	if in.Purpose != "" || row.Purpose != "" {
@@ -511,6 +538,7 @@ func (s *CredentialService) Revoke(id string) error {
 		return ErrCredentialNotFound
 	}
 	s.forgetCodexLogin(id)
+	s.reclaimAgentCredential(id)
 	return nil
 }
 
@@ -535,10 +563,20 @@ func (s *CredentialService) Clear(id string) error {
 	if result.Error != nil {
 		return result.Error
 	}
+	if result.RowsAffected > 0 && row.Purpose == models.CredentialPurposeAgent {
+		// An Agent credential keeps its non-secret fields; only the secret goes.
+		if err := s.db.Model(&models.Credential{ID: id}).Select("metadata").Updates(&models.Credential{Metadata: agentMetadata(agentPublicValues(row), nil)}).Error; err != nil {
+			return err
+		}
+	}
 	if result.RowsAffected == 0 {
 		return ErrCredentialNotFound
 	}
 	s.forgetCodexLogin(id)
+	if row.Purpose == models.CredentialPurposeAgent {
+		textutil.AgentSecretLiterals.Drop(id)
+		s.reclaimAgentCredential(id)
+	}
 	return nil
 }
 
@@ -578,6 +616,8 @@ func (s *CredentialService) Remove(id string) error {
 	})
 	if err == nil {
 		s.forgetCodexLogin(id)
+		s.reclaimAgentCredential(id)
+		textutil.AgentSecretLiterals.Drop(id)
 	}
 	return err
 }
@@ -647,7 +687,7 @@ func (s *CredentialService) ResolveSelectedValue(credentialID string) (string, s
 	}
 	var row models.Credential
 	err := s.db.Where("id = ? AND enabled = ? AND revoked_at IS NULL", credentialID, true).First(&row).Error
-	if err != nil || !currentCredential(row) || strings.TrimSpace(row.ValueEnc) == "" {
+	if err != nil || !currentCredential(row) || row.Purpose == models.CredentialPurposeAgent || strings.TrimSpace(row.ValueEnc) == "" {
 		return "", "", false
 	}
 	dec, err := crypto.Decrypt(row.ValueEnc)

@@ -118,7 +118,8 @@
     "ask_form",
     "set_artifact_preview",
     "set_preview",
-    "update_plan_status"
+    "update_plan_status",
+    "use_credentials"
   ],
   "outputKeyToArtifact": {
     "clarified_requirement": "clarified_requirement.json",

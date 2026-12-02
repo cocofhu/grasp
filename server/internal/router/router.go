@@ -117,6 +117,7 @@ func newPlatform(h *handlers.Handlers) *gin.Engine {
 		api.DELETE("/workspace/credentials/:credentialId", h.ClearCredential)
 		api.DELETE("/workspace/credentials/:credentialId/account", h.RemoveCredential)
 		api.POST("/workspace/credentials/:credentialId/revoke", h.RevokeCredential)
+		api.GET("/workspace/credentials/:credentialId/uses", h.ListCredentialUses)
 		modelConnections := &handlers.ModelConnectionHandlers{Service: h.ModelConnections}
 		api.GET("/workspace/model-connections", modelConnections.List)
 		api.POST("/workspace/model-connections", modelConnections.Create)

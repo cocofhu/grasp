@@ -87,6 +87,8 @@ func (s *SoloService) searchReferences(ctx context.Context, row *models.SoloSess
 		return s.searchGitHubReferences(ctx, row, q), nil
 	case "artifact":
 		return (&ArtifactService{db: s.db}).searchArtifactReferences(ctx, q)
+	case "credential":
+		return s.searchCredentialReferences(row, q)
 	}
 	return ReferenceSearchResult{}, soloErr(http.StatusBadRequest, "reference_lane_invalid", "不支持的引用搜索类型 %q", q.Lane)
 }

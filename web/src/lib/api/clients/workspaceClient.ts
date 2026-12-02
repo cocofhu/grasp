@@ -8,6 +8,7 @@ import { origin, req } from '../httpCore'
 import type {
   CreateSharedAgentTestPayload,
   PaginatedResponse,
+  AgentCredentialUse,
   CredentialItem,
   CredentialPutBody,
   CredentialsResponse,
@@ -106,6 +107,9 @@ export const workspaceClient = {
       `/workspace/credentials/codex/device/${encodeURIComponent(sessionId)}`,
       { method: 'DELETE' },
     ),
+  /** Latest Agent uses of an Agent credential. */
+  listCredentialUses: (credentialId: string) =>
+    req<{ items: AgentCredentialUse[] }>(`/workspace/credentials/${encodeURIComponent(credentialId)}/uses`),
   /** Removes a workspace-owned API account. DELETE without this suffix only clears the secret. */
   removeCredential: (credentialId: string) =>
     req<{ status: string }>(

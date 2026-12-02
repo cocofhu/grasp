@@ -21,7 +21,7 @@ func TestSSHKeyCredentialStoresKnownHosts(t *testing.T) {
 	if created.KnownHosts != want || created.SecretKind != "ssh_private_key" || created.SecretRevision != 1 {
 		t.Fatalf("created = %+v", created)
 	}
-	listed, err := s.List()
+	listed, err := s.List("")
 	if err != nil || len(listed) != 1 || listed[0].KnownHosts != want {
 		t.Fatalf("list = %+v, %v", listed, err)
 	}

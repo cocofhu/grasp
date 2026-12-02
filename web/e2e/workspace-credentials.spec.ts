@@ -79,6 +79,45 @@ test('credential editing uses workspace settings, sends an explicit value and ke
   await expect(page.getByTestId('workspace-credentials-panel')).not.toContainText('test-replacement-5678')
 })
 
+test('Agent credentials are added from the header menu, shown in their own section and never echo the secret', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const posts: Record<string, unknown>[] = []
+  await installWorkspaceApiDefaults(page)
+  await mockModelConnections(page)
+  await routeApi(page, '**/api/workspace/credentials', async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as Record<string, unknown>
+      posts.push(body)
+      await route.fulfill({ json: { id: 'cred-new', type: 'agent', purpose: 'agent', secretKind: 'login', name: body.name, scope: body.scope, note: body.note, configured: true, enabled: true, metadata: { ...(body.fields as object), secretFields: ['password'] } } })
+      return
+    }
+    await route.fulfill({ json: { items: credentialItems } })
+  })
+  await page.goto('/workspace-config.html?view=/settings/credentials')
+  const section = page.getByTestId('workspace-credential-section-agent')
+  await expect(section.getByTestId('agent-credential-empty')).toBeVisible()
+  await page.getByTestId('workspace-credential-create').click()
+  await page.getByTestId('workspace-add-agent-credential').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByTestId('agent-credential-kind-login')).toHaveAttribute('aria-checked', 'true')
+  await dialog.getByTestId('agent-credential-name-input').fill('Staging admin')
+  await dialog.getByTestId('agent-credential-field-url').fill('https://admin.example.com/login')
+  await dialog.getByTestId('agent-credential-field-username').fill('agent-bot')
+  await dialog.getByTestId('agent-credential-field-password').fill('e2e-secret-pass')
+  await dialog.getByTestId('agent-credential-scope-personal').click()
+  await expectWithinViewport(dialog, page)
+  await dialog.getByTestId('agent-credential-save').click()
+  await expect(dialog).toHaveCount(0)
+  expect(posts).toEqual([expect.objectContaining({ purpose: 'agent', secretKind: 'login', name: 'Staging admin', scope: 'personal', secrets: { password: 'e2e-secret-pass' } })])
+  const row = section.getByTestId('agent-credential-row')
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('Staging admin')
+  await expect(row.getByTestId('agent-credential-personal')).toBeVisible()
+  await expect(row.getByTestId('agent-credential-summary')).toHaveText('agent-bot · https://admin.example.com/login')
+  await expect(page.getByTestId('workspace-credentials-panel')).not.toContainText('e2e-secret-pass')
+  await expectNoHorizontalOverflow(page)
+})
+
 test('one header add menu opens either wizard on both tabs and stays inside a narrow viewport', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 780 })
   await openCredentialList(page)
@@ -97,6 +136,8 @@ test('one header add menu opens either wizard on both tabs and stays inside a na
   await expect(menu).toHaveCount(0)
   await expect(trigger).toBeFocused()
   await trigger.press('ArrowUp')
+  await expect(page.getByTestId('workspace-add-agent-credential')).toBeFocused()
+  await page.keyboard.press('ArrowUp')
   await expect(page.getByTestId('workspace-add-model')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('credentials-tab-models')).toHaveAttribute('aria-selected', 'true')

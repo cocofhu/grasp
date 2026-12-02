@@ -235,6 +235,8 @@ func (s *ConversationHistoryService) ReadReference(runID, refID string, req mcp.
 	switch ref.Kind {
 	case models.ReferenceKindArtifact:
 		return s.readArtifactReference(*ref)
+	case models.ReferenceKindCredential:
+		return empty, &mcp.ReferenceHintError{Hint: fmt.Sprintf("凭据「%s」不通过 read_reference 读取：调用 grasp-tool.use_credential(id=%q) 把它放进沙箱，结果只给出文件位置和用法。", ref.Title, ref.Target)}
 	case models.ReferenceKindSolo:
 	default:
 		return empty, &mcp.ReferenceHintError{Hint: githubReferenceHint(*ref)}

@@ -51,6 +51,18 @@
           "signature": "update_plan_status(id, status)",
           "desc": "Implement node only: update plan item progress"
         },
+        "list_credentials": {
+          "signature": "list_credentials() -> credentials[]",
+          "desc": "List the Agent credentials this session may use: names, types, notes and non-secret fields only"
+        },
+        "use_credential": {
+          "signature": "use_credential(id) -> files, usage",
+          "desc": "Write one Agent credential into the current sandbox; returns file locations and usage, never the secret"
+        },
+        "get_totp": {
+          "signature": "get_totp(id) -> code",
+          "desc": "Compute the current 6-digit TOTP code of a login credential that has a TOTP secret"
+        },
         "set_clarified_requirement": {
           "signature": "set_clarified_requirement(title, summary, background, goals, in_scope, out_of_scope, functional_requirements, assumptions, dependencies, constraints, …)",
           "desc": "Clarify (react) node only: write a full requirements spec to clarified_requirement.json (no timeline / tech design)"

@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import FileTypeIcon from '@/components/chat/FileTypeIcon.vue'
 import { fileBadge, type FileBadge } from '@/lib/shared/artifactBadge'
-import type { ArtifactReferenceCandidate, GitHubReferenceCandidate, MessageReference, ReferenceSearchLane, SoloReferenceCandidate } from '@/lib/api/apiTypes'
+import type { ArtifactReferenceCandidate, CredentialReferenceCandidate, GitHubReferenceCandidate, MessageReference, ReferenceSearchLane, SoloReferenceCandidate } from '@/lib/api/apiTypes'
 import { useReferenceSearch, type GitHubStateFilter, type ReferenceScope, type ReferenceTab } from '@/lib/solo/useReferenceSearch'
 import { referenceIcon, referenceTone } from '@/lib/solo/referenceDisplay'
 import { referenceTargetKey } from '@/lib/solo/referenceTokens'
@@ -38,7 +38,9 @@ const tabbar = ref<HTMLElement | null>(null)
 const compact = ref(false)
 const phone = ref(false)
 const search = useReferenceSearch(computed(() => props.scope), props.scopedSearch, props.allowWorkspace)
-const TABS: ReferenceTab[] = props.allowWorkspace ? ['all', 'solo', 'issue', 'pr', 'discussion', 'artifact'] : ['all', 'issue', 'pr']
+const ALL_TABS: ReferenceTab[] = props.allowWorkspace ? ['all', 'solo', 'issue', 'pr', 'discussion', 'artifact', 'credential'] : ['all', 'issue', 'pr']
+/** A phone keeps the types on one row; credentials stay reachable from "All" and the + menu. */
+const TABS = computed(() => compact.value ? ALL_TABS.filter((key) => key !== 'credential') : ALL_TABS)
 const ALL_LIMIT = 5
 /** Tallest the list grows before it scrolls. */
 const MAX_LIST = 270
@@ -91,6 +93,16 @@ function artifactOption(item: ArtifactReferenceCandidate): Option {
   }
 }
 
+function credentialOption(item: CredentialReferenceCandidate): Option {
+  const ref: MessageReference = { kind: 'credential', target: item.target, title: item.title, state: item.credentialKind }
+  const kind = t(`pages.workspace.credentials.agent.kinds.${item.credentialKind}.label`)
+  return {
+    type: 'item', key: `credential:${item.target}`, ref, icon: referenceIcon(ref), tone: referenceTone(ref),
+    title: item.title,
+    subtitle: [kind, item.scope === 'personal' ? t('pages.workspace.credentials.agent.personalTag') : '', compact.value ? '' : item.note || ''].filter(Boolean).join(' · '),
+  }
+}
+
 function laneNote(lane: { loading: boolean; settled: boolean; error: string; hint: string }, count: number) {
   if (lane.error) return lane.error
   if (lane.hint && !count) return lane.hint
@@ -107,6 +119,7 @@ const sections = computed<Section[]>(() => {
   const prs = ghItems.filter((item) => item.kind === 'github_pr').map(githubOption)
   const discussions = search.discussion.items.filter((item) => !taken.has(referenceTargetKey(item))).map(githubOption)
   const artifacts = search.artifact.items.filter((item) => !taken.has(item.target)).map(artifactOption)
+  const credentials = search.credential.items.filter((item) => !taken.has(item.target)).map(credentialOption)
   const out: Section[] = []
   const add = (key: Exclude<ReferenceTab, 'all'>, name: ReferenceSearchLane, options: Option[], more: boolean) => {
     if (tab.value !== 'all' && tab.value !== key) return
@@ -138,6 +151,7 @@ const sections = computed<Section[]>(() => {
   }
   add('discussion', 'discussion', discussions, !!search.discussion.nextPage)
   add('artifact', 'artifact', artifacts, !!search.artifact.nextPage)
+  add('credential', 'credential', credentials, !!search.credential.nextPage)
   return out
 })
 
@@ -244,8 +258,9 @@ function confirm(): boolean {
 }
 
 function cycleTab(delta: number) {
-  const i = TABS.indexOf(tab.value)
-  setTab(TABS[(i + delta + TABS.length) % TABS.length]!)
+  const tabs = TABS.value
+  const i = tabs.indexOf(tab.value)
+  setTab(tabs[(i + delta + tabs.length) % tabs.length]!)
 }
 
 type TabCount = { state: 'value' | 'loading' | 'na'; text: string }
@@ -272,7 +287,7 @@ function tabCount(key: ReferenceTab): TabCount | null {
     const taken = new Set(props.taken)
     return { state: 'value', text: countText(lane.items.filter((i) => !taken.has(i.target)).length, !!lane.nextPage) }
   }
-  if (key === 'discussion' || key === 'artifact') {
+  if (key === 'discussion' || key === 'artifact' || key === 'credential') {
     const lane = search[key]
     if (!lane.error && typeof lane.total === 'number') return { state: 'value', text: countText(lane.total) }
     return lane.loading ? loading : na
@@ -285,8 +300,8 @@ function tabCount(key: ReferenceTab): TabCount | null {
   return gh.loading ? loading : na
 }
 
-const tabCounts = computed(() => Object.fromEntries(TABS.map((key) => [key, tabCount(key)])) as Record<ReferenceTab, TabCount | null>)
-const showsGitHubState = computed(() => tab.value !== 'solo' && tab.value !== 'artifact')
+const tabCounts = computed(() => Object.fromEntries(ALL_TABS.map((key) => [key, tabCount(key)])) as Record<ReferenceTab, TabCount | null>)
+const showsGitHubState = computed(() => tab.value !== 'solo' && tab.value !== 'artifact' && tab.value !== 'credential')
 const summaryCount = computed(() => {
   if (tab.value === 'all') {
     const shown = options.value.filter(option => option.type === 'item').length

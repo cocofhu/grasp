@@ -3,8 +3,8 @@ import { BUILTIN_MCPS } from './mcp'
 import { i18n } from '@/lib/shared/i18n'
 import { loadLocaleMessages } from '@/lib/shared/loadLocaleMessages'
 
-const ARTIFACT_TOOL_COUNT = 34
-const ARTIFACT_REQUIRED_TOOLS = ['list_run_history', 'get_history_detail', 'node_complete', 'set_artifact_preview', 'set_preflight', 'get_preflight', 'ask_form', 'set_root_cause', 'get_root_cause'] as const
+const ARTIFACT_TOOL_COUNT = 37
+const ARTIFACT_REQUIRED_TOOLS = ['list_run_history', 'get_history_detail', 'node_complete', 'set_artifact_preview', 'set_preflight', 'get_preflight', 'ask_form', 'set_root_cause', 'get_root_cause', 'list_credentials', 'use_credential', 'get_totp'] as const
 
 const INTEGRATIONS_SCOPE_KEYS = [
   'mcp.integrations.scopeRun',

@@ -51,6 +51,18 @@
           "signature": "update_plan_status(id, status)",
           "desc": "仅实现(implement)节点:更新计划项进度"
         },
+        "list_credentials": {
+          "signature": "list_credentials() -> credentials[]",
+          "desc": "列出当前会话可用的 Agent 凭据,只含名称、类型、说明和非敏感字段"
+        },
+        "use_credential": {
+          "signature": "use_credential(id) -> files, usage",
+          "desc": "把一个 Agent 凭据写进当前沙箱,只返回文件位置和用法,不返回密钥"
+        },
+        "get_totp": {
+          "signature": "get_totp(id) -> code",
+          "desc": "为配置了动态码的账号密码凭据计算当前 6 位 TOTP 动态码"
+        },
         "set_clarified_requirement": {
           "signature": "set_clarified_requirement(title, summary, background, goals, in_scope, out_of_scope, functional_requirements, assumptions, dependencies, constraints, …)",
           "desc": "仅澄清(react)节点:写入完整需求规格 clarified_requirement.json(无排期/技术方案)"

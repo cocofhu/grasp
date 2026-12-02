@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/textutil"
 
 	"github.com/gorilla/websocket"
 )
@@ -165,6 +166,7 @@ func (r *EventLogReader) Raw(ctx context.Context) ([]json.RawMessage, string, er
 		if readErr != nil {
 			return nil, "", fmt.Errorf("ws read connected: %w", readErr)
 		}
+		raw = textutil.AgentSecretLiterals.RedactBytes(raw)
 		var probe struct {
 			Op           string            `json:"op"`
 			SessionID    string            `json:"sessionId"`
@@ -307,6 +309,7 @@ func (r *EventLogReader) Page(ctx context.Context, cursor string, limit int) (*E
 		if readErr != nil {
 			return nil, fmt.Errorf("ws read connected: %w", readErr)
 		}
+		raw = textutil.AgentSecretLiterals.RedactBytes(raw)
 		var probe struct {
 			Op           string            `json:"op"`
 			EventLog     []json.RawMessage `json:"eventLog"`

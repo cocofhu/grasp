@@ -785,7 +785,7 @@ func TestOnboardingRejectsRevokedOrMissingReferences(t *testing.T) {
 			case "missing-model":
 				request.ModelConfigurationID = "missing"
 			case "revoked-model-key":
-				credentials, err := svc.Credentials.List()
+				credentials, err := svc.Credentials.List("")
 				if err != nil {
 					t.Fatal(err)
 				}

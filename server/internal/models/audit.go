@@ -52,6 +52,7 @@ const (
 	AuditActionRunCancelled    = "run.cancelled"
 	AuditActionMCPCall         = "mcp.call"
 	AuditActionAuditExport     = "audit.export"
+	AuditActionCredentialUse   = "credential.use"
 )
 
 // Audit outcome values.

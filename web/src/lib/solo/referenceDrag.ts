@@ -7,7 +7,7 @@ export type ReferenceDropOutcome = 'ok' | 'off' | 'taken' | 'full' | 'self' | 'u
 /** Custom type so a reference drag never looks like a file or a link to other drop zones. */
 export const REFERENCE_DRAG_TYPE = 'application/x-grasp-reference'
 
-const KINDS: readonly ReferenceKind[] = ['solo', 'github_issue', 'github_pr', 'github_discussion', 'artifact']
+const KINDS: readonly ReferenceKind[] = ['solo', 'github_issue', 'github_pr', 'github_discussion', 'artifact', 'credential']
 
 /** Start dragging a reference. The plain-text fallback is the title, never a URL. */
 export function startReferenceDrag(e: DragEvent, ref: MessageReference) {
@@ -28,7 +28,7 @@ export function startReferenceDrag(e: DragEvent, ref: MessageReference) {
  * its own session, or workspace kinds where only GitHub is allowed.
  */
 export function blockedReferenceDrop(ref: MessageReference, scope: ReferenceScope, allowWorkspace = true): ReferenceDropOutcome | null {
-  if (!allowWorkspace && (ref.kind === 'solo' || ref.kind === 'artifact' || ref.kind === 'github_discussion')) return 'unsupported'
+  if (!allowWorkspace && (ref.kind === 'solo' || ref.kind === 'artifact' || ref.kind === 'credential' || ref.kind === 'github_discussion')) return 'unsupported'
   if (ref.kind === 'solo' && 'sessionId' in scope && scope.sessionId === ref.target) return 'self'
   return null
 }

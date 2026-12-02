@@ -30,7 +30,7 @@ You maintain `mcp.json` directly. At runtime it is written to the configuration 
 
 ## Environment variables {#env}
 
-Plain environment variables are injected into the agent's sandbox, and values can reference run-level and global variables via `${vars.<name>}`. Secrets such as API keys, Git tokens, and SSH keys **cannot** be stored here; configure them under Settings → Credentials or Settings → Repositories. `GITHUB_TOKEN` and `GITLAB_TOKEN` are rejected.
+Plain environment variables are injected into the agent's sandbox, and values can reference run-level and global variables via `${vars.<name>}`. Secrets such as API keys, Git tokens, and SSH keys **cannot** be stored here; configure them under Settings → Credentials or Settings → Repositories. `GITHUB_TOKEN` and `GITLAB_TOKEN` are rejected. Store the logins, API keys, config files and SSH keys an Agent needs for its work as [Agent credentials](/en/help/agent-credentials/): they are encrypted, taken on demand, and every use is recorded.
 
 ## Capabilities: workflow permissions {#capabilities}
 
@@ -42,7 +42,7 @@ Workflow nodes can only run agents with declared capabilities; otherwise the run
 | Review | After execution, enters human review with the session kept online for annotation-driven revisions; cannot be combined with Clarify |
 | Reads | Upstream artifacts accessible to the agent through `list_artifacts` / `read_artifact` |
 | Writes | Grants the matching `set_*` tools; omitting a required artifact fails the node. Verdict artifacts give the node pass and fail outlets |
-| Platform tools | Additional grasp-tool capabilities to grant |
+| Platform tools | Additional grasp-tool capabilities to grant. **Use credentials** grants `list_credentials`, `use_credential` and `get_totp`, so the node can take shared [Agent credentials](/en/help/agent-credentials/#use); not granted by default |
 | Max nudge rounds | Maximum follow-up prompts when a plan remains unfinished; defaults to 3 |
 
 Changes take effect the next time a node starts (including resumes); nodes already in review are unaffected.

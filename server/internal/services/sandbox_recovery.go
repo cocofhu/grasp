@@ -408,6 +408,7 @@ func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*san
 	}).Error; err != nil {
 		return nil, false, err
 	}
+	s.invokeResumedHook(row.Name)
 	return sb, kind == "snapshot", nil
 }
 

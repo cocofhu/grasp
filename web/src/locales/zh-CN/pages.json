@@ -667,7 +667,7 @@
       "credentials": {
         "stepKind": "选择类型",
         "stepDetails": "填写信息",
-        "description": "集中管理编码工具、模型服务和代码仓库的授权，密钥仅显示掩码。",
+        "description": "集中管理编码工具、模型服务、代码仓库的授权，以及给 Agent 使用的业务凭据，密钥仅显示掩码。",
         "noValue": "尚未添加凭据",
         "sections": {
           "coding": "Agent CLI",
@@ -840,6 +840,126 @@
             "exchange_failed": "换取登录令牌失败，请重试。",
             "invalid_response": "OpenAI 返回的登录信息不完整，请重试。",
             "unknown": "Codex 登录未完成，请重试。"
+          }
+        },
+        "agent": {
+          "section": "Agent 凭据",
+          "sectionHint": "给 Agent 干活用的账号密码、API Key、配置文件和 SSH 私钥。Agent 需要时调用 grasp-tool 取用，平台把它写进沙箱并记录每次使用；在对话里 {'@'} 某个凭据可以指定这次用哪个。",
+          "empty": "还没有 Agent 凭据。",
+          "create": "新增 Agent 凭据",
+          "createTitle": "新增 Agent 凭据",
+          "editTitle": "编辑「{name}」",
+          "kindLabel": "类型",
+          "kinds": {
+            "login": {
+              "label": "账号密码",
+              "desc": "登录网站或后台；可附带 TOTP 动态码"
+            },
+            "api_key": {
+              "label": "API Key / Token",
+              "desc": "以环境变量的形式给命令使用"
+            },
+            "file": {
+              "label": "配置文件",
+              "desc": "kubeconfig、.npmrc、云厂商 credentials 等"
+            },
+            "ssh_private_key": {
+              "label": "SSH 私钥",
+              "desc": "登录服务器；平台写好 ~/.ssh/config"
+            }
+          },
+          "name": "名称",
+          "namePlaceholder": "例如：Staging 后台管理员",
+          "nameTaken": "已有同名凭据「{name}」",
+          "scope": "归属",
+          "scopeWorkspace": "工作区共享",
+          "scopePersonal": "仅自己",
+          "scopeHint": "工作区共享：所有成员的会话和工作流都能用。仅自己：只有你能看到，只有你的 Solo 会话能用，工作流用不了。",
+          "scopeFixed": "归属：{scope}（创建后不能更改）",
+          "personalTag": "仅自己",
+          "disabled": "已停用",
+          "optional": "（选填）",
+          "fields": {
+            "url": {
+              "label": "登录地址",
+              "placeholder": "https://admin.example.com/login"
+            },
+            "username": {
+              "label": "用户名"
+            },
+            "password": {
+              "label": "密码"
+            },
+            "totpSecret": {
+              "label": "动态码密钥",
+              "placeholder": "Base32 密钥或 otpauth:// 链接",
+              "hint": "填写后 Agent 可以用 get_totp 获取当前 6 位动态码，密钥本身不会进入沙箱。"
+            },
+            "envKey": {
+              "label": "环境变量名",
+              "placeholder": "STRIPE_API_KEY",
+              "hint": "Agent 在需要的命令前 source 生成的 env 文件，只有那条命令能读到。"
+            },
+            "value": {
+              "label": "值"
+            },
+            "hosts": {
+              "label": "用于哪些主机",
+              "placeholder": "api.example.com, uploads.example.com",
+              "hint": "仅作说明，提示 Agent 这个 Key 该发给谁。"
+            },
+            "path": {
+              "label": "写入路径",
+              "placeholder": "~/.kube/config",
+              "hint": "必须以 ~/ 开头，不能放在工作目录、~/.ssh 或 ~/.grasp 下。原有同名文件会先备份，凭据收回时恢复。"
+            },
+            "content": {
+              "label": "文件内容"
+            },
+            "host": {
+              "label": "主机",
+              "placeholder": "10.0.0.5 或 prod.example.com"
+            },
+            "user": {
+              "label": "登录用户",
+              "placeholder": "deploy"
+            },
+            "port": {
+              "label": "端口",
+              "placeholder": "22"
+            },
+            "privateKey": {
+              "label": "私钥",
+              "placeholder": "-----BEGIN OPENSSH PRIVATE KEY-----"
+            },
+            "passphrase": {
+              "label": "私钥口令",
+              "hint": "平台写入沙箱时会去掉口令，Agent 无需交互输入。"
+            },
+            "knownHosts": {
+              "label": "known_hosts",
+              "placeholder": "10.0.0.5 ssh-ed25519 AAAA…",
+              "hint": "填写后严格校验主机指纹；留空则首次连接时自动信任。"
+            }
+          },
+          "secretKept": "已设置，留空保持不变",
+          "clearSecret": "删除已保存的值",
+          "note": "使用说明",
+          "notePlaceholder": "例如：只用于 staging，不要修改账号设置",
+          "noteHint": "Agent 列出和取用凭据时会看到这段说明。",
+          "enabled": "启用",
+          "safety": "取用后明文会以 600 权限写进沙箱文件，Agent 运行的代码可以读到；平台会在对话和日志里遮蔽它，并在凭据换值、停用或删除时从沙箱收回。建议给 Agent 单独开权限尽量小的账号或短期 Token。",
+          "save": "保存",
+          "saved": "Agent 凭据已保存",
+          "deleteConfirm": "删除 Agent 凭据「{name}」？正在使用它的沙箱会被收回对应文件。",
+          "deleted": "Agent 凭据已删除",
+          "uses": "使用记录",
+          "usesTitle": "「{name}」的使用记录",
+          "usesEmpty": "还没有 Agent 取用过这个凭据。",
+          "usesSystem": "工作流",
+          "usesTool": {
+            "use": "放进沙箱",
+            "totp": "获取动态码"
           }
         }
       },
@@ -1592,7 +1712,8 @@
           "inject": "注入说明",
           "git": "Git 凭据",
           "acp": "ACP 鉴权"
-        }
+        },
+        "agentCredentials": "账号密码、API Key、配置文件、SSH 私钥这类敏感值，建议放到「工作区凭据 → Agent 凭据」：环境变量会在沙箱启动时直接注入且不留记录，Agent 凭据则加密保存、按需取用，每次取用都有记录。工作流节点需要在能力里授予「取用凭据」。"
       },
       "region": {
         "title": "服务站点",
@@ -2080,7 +2201,10 @@
           "page_select": "选择选项",
           "page_scroll": "滚动页面",
           "list_run_history": "查看历史运行",
-          "get_history_detail": "读取历史详情"
+          "get_history_detail": "读取历史详情",
+          "list_credentials": "列出 Agent 凭据",
+          "use_credential": "取用 Agent 凭据",
+          "get_totp": "获取动态码"
         }
       },
       "turnCompleted": "已完成",
@@ -3526,7 +3650,8 @@
           "issue": "Issue",
           "pr": "PR",
           "discussion": "讨论",
-          "artifact": "产物"
+          "artifact": "产物",
+          "credential": "凭据"
         },
         "stateLabel": "GitHub 状态筛选",
         "state": {
@@ -3562,7 +3687,8 @@
           "session": "引用会话",
           "github": "引用 Issue / PR",
           "discussion": "引用 GitHub 讨论",
-          "artifact": "引用产物"
+          "artifact": "引用产物",
+          "credential": "引用凭据"
         }
       },
       "stop": {

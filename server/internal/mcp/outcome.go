@@ -285,6 +285,9 @@ func (h *Host) listedTools(runID string) []map[string]any {
 			out = append(out, referenceTool())
 		}
 	}
+	if h.credentialToolsListed(runID) {
+		out = append(out, credentialTools()...)
+	}
 	if !solo && h.pageToolsListed(runID) {
 		out = append(out, pageTools()...)
 	}

@@ -417,7 +417,7 @@ func TestCodexLoginManagerGoneCredential(t *testing.T) {
 
 func TestCodexLoginManagerListShowsStatusWithoutTokens(t *testing.T) {
 	fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(240*time.Hour)))
-	list, err := fx.creds.List()
+	list, err := fx.creds.List("")
 	if err != nil {
 		t.Fatal(err)
 	}

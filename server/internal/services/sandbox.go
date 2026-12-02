@@ -51,6 +51,9 @@ type SandboxService struct {
 	soloOnRecovered func(sandboxID uint)
 	// soloOnPaused reports a running resident the provider paused.
 	soloOnPaused func(sandboxID uint)
+	// onResumed runs once a stopped sandbox is running again, before callers
+	// use it (Agent credentials reclaimed while it was stopped).
+	onResumed func(sandboxName string)
 
 	mu sync.Mutex
 	// Per-resident locks serialize recovery with explicit destruction without

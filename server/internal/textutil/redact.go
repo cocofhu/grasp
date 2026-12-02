@@ -18,7 +18,7 @@ var secretValueREs = []*regexp.Regexp{
 
 // RedactSecrets masks token / key / password shapes embedded in s.
 func RedactSecrets(s string) string {
-	out := s
+	out := AgentSecretLiterals.Redact(s)
 	for _, re := range secretValueREs {
 		if re.NumSubexp() >= 2 {
 			out = re.ReplaceAllString(out, "${1}"+SecretMask)

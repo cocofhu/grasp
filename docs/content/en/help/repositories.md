@@ -43,6 +43,8 @@ Each time a sandbox starts or resumes, it clears credentials, `gh` / `glab` logi
 - SSH requires `known_hosts`; unknown host keys are never accepted automatically. HTTPS token injection is not supported for hosts such as Gitea or Bitbucket—use SSH instead.
 - Repositories clone into `<workspace>/<repository-name>/`, and commit name and email are written into each repository's local Git config so multiple repositories in the same sandbox can use distinct signatures.
 
+The SSH keys here are only for cloning and pushing. When an Agent needs to log in to a server, add an SSH key [Agent credential](/en/help/agent-credentials/) instead; it is written to `~/.ssh/config` when taken and does not change which identity Git uses.
+
 If a clone fails, verify the URL, credential host and protocol, and repository permissions. After updating a credential, follow the UI prompt to reopen the session or retry initialization.
 
 ## Sign in with GitHub {#github-login}

@@ -55,10 +55,15 @@ type Credential struct {
 	KnownHosts     string         `gorm:"type:text" json:"knownHosts,omitempty"` // public OpenSSH known_hosts of an SSH key (purpose=ssh only)
 	BuiltinSlot    string         `json:"-"`
 	Metadata       map[string]any `gorm:"serializer:json" json:"metadata,omitempty"`
-	Enabled        bool           `json:"enabled"`
-	RevokedAt      *time.Time     `json:"revokedAt,omitempty"`
-	CreatedAt      time.Time      `json:"createdAt"`
-	UpdatedAt      time.Time      `json:"updatedAt"`
+	// OwnerUserID makes an Agent credential personal: only that user sees it
+	// and only that user's Solo sessions may use it. Empty means shared.
+	OwnerUserID string `gorm:"index" json:"ownerUserId,omitempty"`
+	// Note tells Agents and members how an Agent credential may be used.
+	Note      string     `gorm:"type:text" json:"note,omitempty"`
+	Enabled   bool       `json:"enabled"`
+	RevokedAt *time.Time `json:"revokedAt,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
 }
 
 // Workspace is a workspace that owns workflows. Credential is the workspace secret store; shared Agent
@@ -1060,6 +1065,7 @@ func AllModels() []any {
 		&RunPreviewPort{}, &PreviewIssue{},
 		&AuditEvent{},
 		&Credential{},
+		&AgentCredentialPlacement{},
 		&ModelConnection{},
 		&ModelConfiguration{},
 		&GateShareLink{},

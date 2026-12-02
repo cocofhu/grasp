@@ -123,6 +123,8 @@ func (h *Host) callTool(runID, token string, req rpcRequest) (int, []byte) {
 		loggedResult = fmt.Sprintf("[artifact body omitted: %d bytes]", len(text))
 	} else if !isErr && p.Name == "read_reference" {
 		loggedResult = fmt.Sprintf("[reference body omitted: %d bytes]", len(text))
+	} else if !isErr && p.Name == getTOTPTool {
+		loggedResult = "[totp code omitted]"
 	}
 	if isErr {
 		// Tool failures are surfaced to the agent in the result text and recorded
