@@ -223,15 +223,24 @@ async function fontCharacters(file) {
   const chars = new Set();
   for (let i = 0; i < cmap.getUint16(2); i++) {
     const sub = cmap.getUint32(4 + i * 8 + 4);
-    if (cmap.getUint16(sub) !== 4) continue;
+    const format = cmap.getUint16(sub);
+    if (format === 12) {
+      for (let g = 0, groups = cmap.getUint32(sub + 12); g < groups; g++) {
+        const group = sub + 16 + g * 12;
+        for (let c = cmap.getUint32(group); c <= cmap.getUint32(group + 4); c++) chars.add(c);
+      }
+      continue;
+    }
+    if (format !== 4) continue;
     const segments = cmap.getUint16(sub + 6) / 2;
     const ends = sub + 14, starts = ends + segments * 2 + 2, deltas = starts + segments * 2, ranges = deltas + segments * 2;
     for (let s = 0; s < segments; s++) {
       const start = cmap.getUint16(starts + s * 2), end = cmap.getUint16(ends + s * 2);
       const delta = cmap.getUint16(deltas + s * 2), range = cmap.getUint16(ranges + s * 2);
       for (let c = start; c <= end && c !== 0xffff; c++) {
-        let glyph = range ? cmap.getUint16(ranges + s * 2 + range + (c - start) * 2) : c;
-        if (glyph) glyph = (glyph + delta) & 0xffff;
+        // With a range offset, a non-zero glyphIdArray entry still gets idDelta (OpenType cmap format 4).
+        const listed = range ? cmap.getUint16(ranges + s * 2 + range + (c - start) * 2) : 0;
+        const glyph = range ? (listed && (listed + delta) & 0xffff) : (c + delta) & 0xffff;
         if (glyph) chars.add(c);
       }
     }
@@ -249,6 +258,7 @@ async function validateChineseFonts(files) {
   const display = await fontCharacters(path.join(fonts, "grasp-hans-display.woff2"));
   const missing = { text: new Set(), docs: new Set(), display: new Set() };
   for (const file of files.filter(file => /\.(html|js|json)$/.test(file))) {
+    // Shared scripts can render on the homepage, so their strings count as homepage text (as in subset-chinese-fonts.py).
     const home = file === "/index.html" || file === "/en/index.html" || file.endsWith(".js");
     for (const [char] of (await fs.readFile(path.join(out, file), "utf8")).matchAll(chineseCharacters)) {
       const code = char.codePointAt(0);
