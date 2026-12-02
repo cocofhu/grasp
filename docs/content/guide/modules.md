@@ -41,7 +41,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | 包 | 职责 |
 | --- | --- |
 | `router` | 注册所有 HTTP 路由：`/api` 会话接口、`/v1` 外部接口、`/mcp/runs/:runId`，以及沙箱代理和公开审批路由 |
-| `handlers` | REST 与 WebSocket 处理函数，把服务层和工作流引擎绑定到 HTTP。返回结构与前端类型对齐 |
+| `handlers` | REST 与 WebSocket 处理函数，将服务层与工作流引擎暴露为 HTTP/WebSocket 接口，返回结构与前端类型对齐 |
 | `auth`、`auth/apikey` | 数据库账号、安装码与服务端会话；`/v1` 使用的工作流 API Key 鉴权 |
 | `gateshare` | 门禁的公开分享链接：权限预设（回复、取消、决定、实时）、一次性随机数、预览票据和公开事件流 |
 | `embed` | 预览页聊天抽屉的凭证：一次性、短时有效的票据，只能从 Grasp 源换成绑定到单个运行节点的会话 |
@@ -56,10 +56,10 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | --- | --- |
 | `engine` | 工作流有限状态机：执行节点，计算 `when` 条件，保存每个节点的执行记录和运行轨迹，失败时回滚到检查点并带上错误上下文 |
 | `nodereg` | 节点类型与 Agent 产物结构的唯一来源：每种节点怎样执行，每种产物怎样渲染，哪些产物带通过或失败的结论 |
-| `chatsession` | 各处 Agent 对话共用的控制器：一个待执行回合队列、单一执行者、取消，以及让客户端重连后重建对话的控制帧。观看者离开不会让回合失败 |
+| `chatsession` | 各处 Agent 对话共用的控制器：待执行回合队列、单一执行者、取消机制以及客户端重连重建所需的控制帧。浏览器断开不会导致回合失败 |
 | `handoff` | 原生会话丢失、续接点失效或上下文被压缩时，把已保存的对话交给新的 Agent 会话。受 Token 预算限制，放不下的部分会明确列出 |
 | `chatcmd` | 平台提供的 Agent 对话命令 |
-| `runtime` | 执行 Agent 节点：按智能体配置的 `acpBackend` 选择后端，所有后端共用同一套 ACP 执行逻辑 |
+| `runtime` | 执行 Agent 节点：按 Agent 配置的 `acpBackend` 选择后端，所有后端共用同一套 ACP 执行链路 |
 | `modelrouting` | 与编码工具无关的模型连接和绑定。不负责保存密钥，也不执行 CLI |
 | `clicatalog`、`opencodecatalog`、`codexoauth` | 模型选择辅助：各 CLI 的常用模型清单、从 models.dev 读取的 OpenCode 目录、Codex 的 ChatGPT 登录与刷新 |
 | `mcp` | 内置 `grasp-tool` MCP 服务。每次运行或会话有独立端点和令牌，读写都限定在该运行的命名空间内 |
@@ -90,7 +90,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 | 包 | 职责 |
 | --- | --- |
-| `services` | 处理函数与数据库、引擎之间的查询和持久化辅助，按领域拆分文件，最多的是沙箱和 Solo |
+| `services` | 处理函数与数据库、引擎之间的查询和持久化封装，按业务领域（如沙箱、Solo、工作流等）拆分文件 |
 | `models` | GORM 数据模型：智能体配置、工作流图、对话、产物交付、门禁分享、模型连接、SSH 公钥、Token 用量等 |
 | `database` | 打开配置的数据库（SQLite、MySQL 或 PostgreSQL），执行迁移，初始化唯一的工作区 |
 | `filestore`、`blob` | 数据库之外的文件存储。`filestore` 管理按内容寻址的引用；`blob` 保存附件并提供 `blob:{id}` 引用。引用本身不是授权凭证 |
@@ -126,7 +126,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 ## 沙箱内 backend 与运行时 {#sandbox}
 
-代码在 `sandbox-gateway/sandbox/`，其中的 Go 程序随运行时包下发。其中 `cmd/backend` 是 ACP 桥接服务，监听 `8765`；`cmd/preview-inject` 是直连预览的 HTML 注入进程；`cmd/desktop` 用于桌面镜像。
+代码位于 `sandbox-gateway/sandbox/`，相关 Go 程序随运行时包下发。`cmd/backend` 是监听 `8765` 端口的 ACP 桥接服务；`cmd/preview-inject` 是直连预览的 HTML 注入进程；`cmd/desktop` 用于桌面镜像。
 
 `backend` 从上到下的调用链：
 

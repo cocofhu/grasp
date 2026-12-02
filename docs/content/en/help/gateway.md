@@ -1,7 +1,7 @@
 ---
 title: Connect a sandbox gateway
 navTitle: Gateway and previews
-description: Set gateway transport, choose a backend, configure preview exposure, and diagnose sandbox startup.
+description: Configure gateway transport, backend drivers, and preview exposure policies, and diagnose sandbox startup issues.
 section: deploy
 order: 30
 keywords: [gateway, preview, direct, subdomain, private_endpoints, E2B, healthz, sandbox]
@@ -11,33 +11,33 @@ keywords: [gateway, preview, direct, subdomain, private_endpoints, E2B, healthz,
 
 ![Animation: in direct mode Grasp dials sandbox endpoints; in gateway mode all data goes through the gateway's authenticated v2 channel.](/assets/help/video/transport-en.mp4)
 
-1. Configure the gateway with the [Docker](/en/help/deploy-docker/), [Kubernetes](/en/help/deploy-kubernetes/), or [E2B](/en/help/deploy-e2b/) deployment tutorial. The gateway owns image, template, and resource selection.
-2. Set `sandbox.gateway_url` in Grasp and provide the matching gateway API key. Verify that gateway `/healthz` is ready.
-3. Select `sandbox.gateway_transport`. The default `direct` requires callers to reach the relevant endpoints. `gateway` sends traffic through the authenticated gateway and suits server-only endpoints. With multiple named connections, new sandboxes use the connection selected by `sandbox.default_gateway`. Existing sandboxes keep the connection they were created with.
+1. Deploy and configure the gateway following the [Docker](/en/help/deploy-docker/), [Kubernetes](/en/help/deploy-kubernetes/), or [E2B](/en/help/deploy-e2b/) guide. The gateway owns image, template, and resource configuration.
+2. Set `sandbox.gateway_url` in Grasp with the matching gateway API key, then verify `/healthz` reports ready.
+3. Choose `sandbox.gateway_transport`: `direct` (default) requires callers to reach sandbox endpoints directly, whereas `gateway` tunnels all traffic through the authenticated gateway—recommended when sandbox endpoints are private to the server network. When multiple named gateways are registered, new sandboxes use `sandbox.default_gateway`, while existing sandboxes remain pinned to the gateway that created them.
 
-See the [deployment reference](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md) and [gateway contract](https://github.com/cocofhu/grasp/blob/main/GATEWAY.md) for connection and backend fields.
+See the [deployment reference](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md) and [gateway contract](https://github.com/cocofhu/grasp/blob/main/GATEWAY.md) for all connection, resource, and backend keys.
 
 ## Connect a public-cloud sandbox {#cloud}
 
-Grasp registers execution environments as named gateways. Each gateway deployment runs one driver, and one Grasp can register several. E2B Cloud and compatible services, including [Tencent Cloud Agent Sandbox](/en/help/deploy-ags/), use the [E2B driver](/en/help/deploy-e2b/); other cloud sandbox APIs need an adapter gateway that implements the minimum contract, see [Public cloud sandboxes](/en/help/deploy-cloud/).
+Grasp attaches execution backends as named gateways: each gateway instance runs one driver, and a single Grasp server can register multiple gateways. E2B Cloud and E2B-compatible services—including [Tencent Cloud Agent Sandbox](/en/help/deploy-ags/)—use the [E2B driver](/en/help/deploy-e2b/). Other cloud sandbox APIs can be integrated via a lightweight adapter gateway implementing the minimum contract; see [Public cloud sandboxes](/en/help/deploy-cloud/).
 
 ## Configure app previews {#preview}
 
-This decides how previews reach the browser. For how an Agent registers a preview and how to annotate and share it, see [App preview and annotation](/en/help/preview/).
+These settings control how sandbox previews reach browsers. For how an agent registers a preview, annotates elements, and shares guest links, see [App preview and annotation](/en/help/preview/).
 
 | Policy | Effect |
 | --- | --- |
-| `auto`, default | Public direct endpoints use direct access. Private endpoints or authenticated gateway transport use subdomains when a base URL is set. Without it, the corresponding exposure option is hidden. |
-| `subdomain` | Use `preview.expose.subdomain.base_url` and wildcard DNS to give each preview its own subdomain. |
-| `none` | Disable this form of preview exposure. |
-| `direct` | Available on named connections that use direct transport. |
+| `auto` (default) | Uses direct exposure for publicly reachable direct sandboxes, or subdomains for private endpoints and gateway-transport deployments when a base URL is configured; otherwise hides the preview entry. |
+| `subdomain` | Assigns each preview an isolated subdomain using `preview.expose.subdomain.base_url` and wildcard DNS. |
+| `none` | Disables this preview exposure mode. |
+| `direct` | Configured per named gateway connection using `direct` transport. |
 
-For production subdomains, use HTTPS and a root domain separate from the application. Treat a preview URL as an access credential. CDP and noVNC are proxied by the platform, with the raw ports kept on the service side. For desktop IDE access, see [Connect a local IDE](/en/help/local-ide/).
+In `production` mode, subdomain previews require HTTPS on a separate registrable domain from Grasp so preview pages cannot read platform cookies; treat preview URLs as bearer credentials. CDP and noVNC are always proxied by Grasp, keeping raw ports private on the internal network. For desktop IDE connections, see [Local IDE](/en/help/local-ide/).
 
 ## Check network reachability {#network}
 
-Verify reachability from Grasp and from the sandbox. For Docker, check container DNS, host forwarding, and firewall rules. For Kubernetes, check pod DNS, network policies, and target ACLs. E2B applies its own private network access policy. Use [E2B deployment](/en/help/deploy-e2b/#internal-network) to configure the required destinations.
+Verify connectivity in both directions—from Grasp to sandboxes and from sandboxes back to Grasp. On Docker, inspect container DNS, host forwarding, and firewall rules. On Kubernetes, inspect pod DNS, NetworkPolicies, and egress ACLs. On E2B, private-network access is governed by provider egress rules; see [E2B deployment](/en/help/deploy-e2b/#internal-network) to allowlist internal targets.
 
 ## Diagnose creation and restore {#diagnose}
 
-Start with the sandbox status in Solo or in the run detail, then check gateway logs. Missing templates, resource mismatches, failed repository access, and capacity waits can prevent readiness. Verify current settings with a new test sandbox. See [Sandbox lifecycle](/en/help/sandbox-lifecycle/) for reclaim and restore and [Troubleshooting](/en/help/troubleshooting/) for common failures.
+Check sandbox status in Solo or run details alongside the gateway logs. Missing templates, mismatched resource specifications, repository credential failures, and capacity waits are the most common causes of stalled startups. Verify configuration edits with a fresh test sandbox. See [Sandbox lifecycle](/en/help/sandbox-lifecycle/) for reclaim and restore mechanics, and [Troubleshooting](/en/help/troubleshooting/) for symptom-by-symptom fixes.

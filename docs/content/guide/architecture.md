@@ -7,7 +7,7 @@ order: 40
 keywords: [架构, architecture, 控制面, sandbox-gateway, 沙箱, WSP, ACP, MCP, 运行时包, 网络]
 ---
 
-Grasp 由三层组成：**Grasp 控制面**负责界面、编排和数据；**sandbox-gateway** 负责创建和回收沙箱；**沙箱**里运行 Agent CLI 和开发环境。用户只访问控制面，IDE、预览和远程桌面都经控制面转发。按代码包拆开的细节见[模块架构](/guide/modules/)。
+Grasp 由三层组成：**Grasp 控制面**负责界面、编排与数据持久化；**sandbox-gateway** 负责创建和回收沙箱；**沙箱**负责运行 Agent CLI 与开发环境。用户仅访问控制面，IDE、应用预览和远程桌面均经由控制面代理转发。各代码包的详细职责见[模块架构](/guide/modules/)。
 
 ![Grasp 系统架构：浏览器、本地 IDE 和外部系统连接 Grasp 控制面；控制面通过各驱动的 sandbox-gateway 管理沙箱，并直接或经认证通道连接沙箱内的服务；沙箱通过 mcp_advertise 回连控制面。](/assets/help/architecture-zh.svg)
 
@@ -19,13 +19,13 @@ Grasp 由三层组成：**Grasp 控制面**负责界面、编排和数据；**sa
 | Grasp 服务 | `server/` | Go 服务。提供 REST 与 WebSocket API、工作流引擎、会话控制、Artifact MCP、浏览器代理和 SSH 网关 |
 | sandbox-gateway | `sandbox-gateway/gateway/` | 沙箱控制面。创建、停止、启动、重装和删除沙箱，返回各端口地址。每个部署运行一种驱动 |
 | 沙箱镜像 | `sandbox-gateway/sandbox/` | 只提供环境：系统软件、Agent CLI、工具链、code-server、sshd、预览栈和启动器 `grasp-bootstrap.sh` |
-| 运行时包 | 同上的 `scripts/`、`cmd/`、`internal/`、`web/` | Grasp 在沙箱内的逻辑：`startup.sh`、ACP 桥接服务 `backend`、预览注入等。由 Grasp 服务下发 |
+| 运行时包 | `sandbox-gateway/sandbox/` 下的 `scripts/`、`cmd/`、`internal/`、`web/` | Grasp 在沙箱内的逻辑：`startup.sh`、ACP 桥接服务 `backend`、预览注入等，由 Grasp 服务下发 |
 
 ## 控制面内部 {#control-plane}
 
 - **工作流引擎**把工作流当作有限状态机执行：节点是状态，`success`、`failure`、`rollback` 边是跳转。引擎计算 `when` 条件，持久化每个节点的执行记录和运行轨迹，失败回滚时恢复检查点保存的变量并带上错误上下文。见[工作流](/guide/workflows/)。
 - **会话控制**为每个对话维护一个待执行回合的队列，由单一执行者按顺序处理。浏览器断开不会让回合失败，重新连接后按服务端的对话状态重建界面。各处的 Agent 对话共用这套机制。
-- **Agent 执行**按智能体绑定的模型组，选择编码工具、凭据和模型，再在沙箱里启动对应 CLI。见[模型组与智能体](/help/agents-models/)。
+- **Agent 执行**按 Agent 绑定的模型组选择编码工具、凭据与模型，随后在沙箱内启动对应 CLI。见[模型组与智能体](/help/agents-models/)。
 - **Artifact MCP** 是内置的 `grasp-tool` 工具服务。每次运行或会话有独立的端点和令牌，令牌只在所属运行存续期间有效，一次运行读不到另一次运行的产物。
 - **浏览器代理**把沙箱里的服务转给已登录的用户：`/sandbox/:id/` 是 code-server，代理会自动登录；`/sandbox-bridge/:id/` 是 Agent 会话；`/preview/...` 是应用预览；`/sandbox-vnc/:id/ws` 是沙箱桌面。
 - **SSH 网关**让本地 IDE 用登记的公钥连进沙箱，见[本地 IDE](/help/local-ide/)。
@@ -91,6 +91,6 @@ CDP 和 noVNC 没有应用层鉴权，只在容器网络或集群内部可达，
 
 - 凭据加密存放在 Grasp 数据库，只在需要时注入沙箱。每个仓库可以使用独立的 Git 凭据。
 - 沙箱内的服务各自鉴权：会话端点有口令，code-server 和 SSH 使用沙箱密码或密钥。打开 IDE 时由 Grasp 代理自动登录 code-server，浏览器看不到沙箱密码。
-- Artifact MCP 按运行隔离令牌；预览页面操作只转给发起这一轮的用户。
-- 平台持有沙箱的 root 权限。SSH 网关会解开并重新建立连接，安全边界和平台本身一致。
+- Artifact MCP 按运行隔离令牌；预览页面操作仅路由给发起本轮对话的用户。
+- 平台持有沙箱的 root 权限。SSH 网关会终结并重新建立连接，安全边界与平台本身一致。
 - 预览链接本身就是访问凭证，分享前确认对方可以看到这些内容。

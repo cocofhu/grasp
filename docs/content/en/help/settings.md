@@ -1,45 +1,45 @@
 ---
 title: General settings explained
 navTitle: General settings
-description: Look up the defaults, scope, effective time, and verification for the fields in General settings.
+description: Look up the defaults, scope, effective timing, and verification method for each field in General settings.
 section: use
 order: 50
 keywords: [General, settings, capacity, idle reclaim, memory, timeout, GRASP_CHAT_IDLE_SEC, GRASP_SANDBOX_MEMORY_MB]
 ---
 
-Open Settings → General. Numeric fields display the source of their current value. Environment overrides lock the relevant fields. An administrator can change deployment variables and restart the service.
+Open Settings → General. Each numeric field displays the source of its active value. Fields overridden by environment variables appear read-only; administrators must update the deployment configuration and restart the relevant service to change them.
 
 ## Sandbox idle reclaim {#sandbox-idle}
 
-**Default 360 minutes. Minimum 1 minute.** Applies to automatic reclaim for E2B. Time starts after a complete model turn when the queue is empty. Opening the page, preview, or regular terminal leaves the timer as it was. An active local IDE connection through the Grasp SSH gateway defers reclaim. A new interval starts when the last connection closes.
+**Default 360 minutes; minimum 1 minute.** Applies to automatic idle reclaim on E2B backends only. The countdown begins once a complete model turn finishes and the message queue is empty; viewing the web UI, opening previews, or using a regular terminal does not reset it. While a local IDE remains connected through the Grasp SSH gateway, reclaim is deferred until the last connection closes, after which a fresh interval starts.
 
-Changes apply on future idle checks. Verify the timer and backend in Solo's sandbox information. An individual session can choose **Never auto-reclaim** or **Keep running**, depending on the surface. Release Docker and Kubernetes environments by stopping, closing, or cancelling. YAML: `sandbox.idle_ttl_minutes`.
+Changes take effect on subsequent idle checks and can be verified alongside the backend type in Solo's sandbox info panel. To exempt a single session, toggle **Never auto-reclaim** from the sidebar context menu or **Keep running** in the sandbox info panel. Docker and Kubernetes sandboxes are released when stopped, closed, or cancelled. YAML key: `sandbox.idle_ttl_minutes`.
 
 ## Maximum active sandboxes {#sandbox-capacity}
 
-**Default 15. Minimum 1.** Shared across all purposes and backends. Creating, running, and releasing sandboxes occupy slots. Reaching the limit restricts new sandboxes and restores, and new workflow runs can queue. This value also supplies the workflow concurrency limit.
+**Default 15; minimum 1.** Shared across all workloads and backends; sandboxes that are provisioning, active, or still tearing down all count toward the cap. Once reached, new creations and restores are throttled and incoming workflow runs queue; this cap also serves as the workflow concurrency limit.
 
-Check the usage and limit after saving. Lowering the limit allows existing work to continue and holds new requests until there is room. YAML: `sandbox.max_sandboxes`.
+Verify active usage against the limit after saving. Lowering the cap allows existing workloads to finish and holds new requests until slots become available. YAML key: `sandbox.max_sandboxes`.
 
 ## Sandbox memory override {#sandbox-memory}
 
-**Default 0, following the gateway or template.** A nonzero value of at least 1024 MiB applies to newly created sandboxes. Docker and Kubernetes values must fit their gateway limit. On E2B the value must match the selected template. The agent, builds, and browser share that environment's memory.
+**Default 0 (follows gateway or template defaults).** Any nonzero value must be at least `1024` MiB and applies to newly created sandboxes only. Docker and Kubernetes values must fit within the gateway resource cap, while E2B values must match the selected template specification. The agent, build processes, and embedded browser share this memory allocation.
 
-Create a new sandbox to verify the resources. Enter `0` to clear the override. YAML: `sandbox.sandbox_memory_mb`. The `GRASP_SANDBOX_MEMORY_MB` environment variable locks the field.
+Create a new sandbox to verify the applied limit, or enter `0` to clear the override. YAML key: `sandbox.sandbox_memory_mb`; setting the `GRASP_SANDBOX_MEMORY_MB` environment variable locks this UI field.
 
 ## Agent inactivity timeout {#agent-idle}
 
-**Default 20 minutes. UI range 2–120 minutes.** With no output, CPU activity, or disk activity for this interval, the system first attempts to resume. If the agent remains inactive, it ends that turn. A change applies starting on the next turn.
+**Default 20 minutes; UI range 2–120 minutes.** If no output, CPU activity, or disk activity occurs for this interval, Grasp attempts one recovery before ending the turn if inactivity persists. Changes apply starting on the next turn.
 
-Check the run details for a turn that ended because of inactivity. Canvas node duration and sandbox readiness are separate limits. YAML `sandbox.chat_idle_timeout_seconds` and environment variable `GRASP_CHAT_IDLE_SEC` use seconds.
+Turns terminated for inactivity are marked in run details. Canvas node duration limits and sandbox readiness timeouts are configured independently. YAML key `sandbox.chat_idle_timeout_seconds` and environment variable `GRASP_CHAT_IDLE_SEC` are specified in seconds.
 
 ## Workspace and branding {#workspace-brand}
 
 | Field | Effect |
 | --- | --- |
-| Workspace name and description | Change the workspace's display information. |
-| Unknown model display name | Changes the label in usage reports, chart legends, and run details. Up to 64 characters. Blank restores the default label. Recorded usage retains its original attribution. |
-| Product name | Admins can change the name shared by the sidebar and application home. Up to 40 characters. Blank uses Grasp. |
-| Home subtitle | Admins can change the subtitle on the application home page. Up to 80 characters. Blank uses the default for the current language. |
+| Workspace name and description | Updates the workspace's displayed name and summary. |
+| Unknown model display name | Updates the fallback label in usage reports, chart legends, and run details (up to 64 characters; blank restores the default). Historical usage retains its original attribution. |
+| Product name | Admins can customize the product name shown in the sidebar and app home (up to 40 characters; blank defaults to Grasp). |
+| Home subtitle | Admins can customize the subtitle on the application home page (up to 80 characters; blank uses the active language's default). |
 
-Use the [Configuration index](/en/help/configuration-reference/) for deployment keys and [Deployment and configuration](/en/help/configuration/) for gateway and backend behavior.
+See the [Configuration index](/en/help/configuration-reference/) for deployment keys and [Deployment configuration](/en/help/configuration/) for gateway and backend behavior.

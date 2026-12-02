@@ -19,7 +19,7 @@ Grasp has three layers. The **Grasp control plane** serves the interface, runs o
 | Grasp server | `server/` | Go service with the REST and WebSocket API, workflow engine, session control, Artifact MCP, browser proxies and SSH gateway |
 | sandbox-gateway | `sandbox-gateway/gateway/` | Sandbox control plane. Creates, stops, starts, reinstalls and deletes sandboxes and returns their port addresses. Each deployment runs one driver |
 | Sandbox image | `sandbox-gateway/sandbox/` | Environment only: system packages, agent CLIs, toolchains, code-server, sshd, the preview stack and the `grasp-bootstrap.sh` launcher |
-| Runtime bundle | `scripts/`, `cmd/`, `internal/` and `web/` in the same directory | Grasp's in-sandbox logic: `startup.sh`, the ACP bridge `backend`, preview injection and more. Served by the Grasp server |
+| Runtime bundle | `scripts/`, `cmd/`, `internal/`, and `web/` under `sandbox-gateway/sandbox/` | Grasp's in-sandbox logic: `startup.sh`, the ACP bridge `backend`, preview injection, and more, served by the Grasp server |
 
 ## Inside the control plane {#control-plane}
 
@@ -39,7 +39,7 @@ Grasp has three layers. The **Grasp control plane** serves the interface, runs o
 2. When no sandbox is available, Grasp calls the gateway's `POST /api/v1/sandboxes` with environment such as the runtime bundle URL `GRASP_RUNTIME_URL`. The gateway chooses the image or template.
 3. On start, `grasp-bootstrap.sh` downloads and verifies the runtime bundle and runs `startup.sh`. It injects credentials and configuration, clones repositories, then starts `backend`, code-server, sshd and the preview stack.
 4. Grasp connects to the sandbox session endpoint (WSP/1, default `8765`) and starts the turn. `backend` drives the selected CLI over ACP: long-running CLIs use JSON-RPC over stdio, others start a process per turn and resume the previous one.
-5. While working, the agent calls back to Grasp's Artifact MCP through the injected `mcp.json` to submit artifacts, ask question cards and register previews. It drives the sandbox browser through the `chrome-devtools` MCP.
+5. While working, the agent calls back to Grasp's Artifact MCP through the injected `mcp.json` to submit artifacts, present interactive question cards, and register previews. It drives the sandbox browser through the `chrome-devtools` MCP.
 6. Events flow back to Grasp, are persisted and pushed to the browser. Token usage is written to the ledger.
 7. To show workspace changes, Grasp runs git in the sandbox over SSH. Neither the sandbox nor the gateway offers a changes endpoint.
 

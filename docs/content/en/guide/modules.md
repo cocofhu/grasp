@@ -55,8 +55,8 @@ The code lives in `server/`: a Go service using Gin for HTTP and GORM for data a
 | Package | Responsibility |
 | --- | --- |
 | `engine` | Workflow finite-state machine: runs nodes, evaluates `when` guards, persists each node's execution and the run trace, and rolls back to a checkpoint with error context on failure |
-| `nodereg` | Single source of truth for node types and agent product schemas: how each node executes, how each product renders and which products carry a pass/fail verdict |
-| `chatsession` | Controller shared by every agent conversation: one queue of pending turns, a single worker, cancel, and the control frames clients use to rebuild the dialogue after reconnecting. A viewer leaving never fails a turn |
+| `nodereg` | Single source of truth for node types and agent artifact schemas: how each node executes, how each artifact renders, and which artifacts carry a pass/fail verdict |
+| `chatsession` | Controller shared by every agent conversation: one queue of pending turns, a single worker, cancellation, and the control frames clients use to rebuild dialogue state after reconnecting. A browser disconnect never fails a turn |
 | `handoff` | Hands a saved dialogue to a new agent session after a lost native session, an invalid resume pointer or a compacted context. Bounded by a token budget; whatever does not fit is named explicitly |
 | `chatcmd` | Platform agent chat commands |
 | `runtime` | Runs agent nodes: picks the backend from the agent's `acpBackend`; all backends share one ACP execution path |
@@ -90,7 +90,7 @@ Main parts of the `sandbox` package:
 
 | Package | Responsibility |
 | --- | --- |
-| `services` | Query and persistence helpers between handlers, the database and the engine, split by domain; sandboxes and Solo have the most files |
+| `services` | Query and persistence helpers between handlers, the database, and the engine, organized by domain (sandboxes, Solo, workflows, and related areas) |
 | `models` | GORM data models: agent profiles, workflow graphs, dialogues, artifact delivery, gate share links, model connections, SSH keys, token usage and more |
 | `database` | Opens the configured database (SQLite, MySQL or PostgreSQL), runs migrations and seeds the single workspace |
 | `filestore`, `blob` | File storage outside the database. `filestore` owns content-addressed references; `blob` stores attachments behind `blob:{id}` references. A reference is never an authorization credential |

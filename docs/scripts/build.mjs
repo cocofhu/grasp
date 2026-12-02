@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
-import { decodeHTMLAttribute } from "entities";
+import { decodeHTML, decodeHTMLAttribute } from "entities";
 import yaml from "js-yaml";
 import MarkdownIt from "markdown-it";
 import { escape, localized, localizedPair, renderDocumentation, strings } from "./layout.mjs";
@@ -20,7 +20,7 @@ const base = requestedBase === "/approving-pages" && process.env.FORCE_PROJECT_P
   : requestedBase.replace(/^\/?/, "/").replace(/\/+$/, "");
 if (base && !/^\/[\w/-]+$/.test(base)) throw new Error("Invalid BASE_PATH");
 const siteUrl = route => base + route;
-const md = new MarkdownIt({ html: false, linkify: true, typographer: true });
+const md = new MarkdownIt({ html: false, linkify: true, typographer: false });
 const languages = ["zh-CN", "en"];
 // A Markdown image whose source is an .mp4 is a looping motion figure with a WebP poster beside it.
 const renderImage = md.renderer.rules.image;
@@ -249,6 +249,19 @@ async function fontCharacters(file) {
 }
 
 const chineseCharacters = /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/g;
+const headingElements = /<h[1-3]\b[^>]*>([\s\S]*?)<\/h[1-3]>/gi;
+
+function extractTextOutsideTags(markup) {
+  let plain = "";
+  let inTag = false;
+  for (let i = 0; i < markup.length; i++) {
+    const ch = markup[i];
+    if (ch === "<") { inTag = true; continue; }
+    if (ch === ">") { inTag = false; continue; }
+    if (!inTag) plain += ch;
+  }
+  return plain;
+}
 
 // Characters outside the subsets fall back to a system font with a different shape and weight.
 async function validateChineseFonts(files) {
@@ -260,11 +273,20 @@ async function validateChineseFonts(files) {
   for (const file of files.filter(file => /\.(html|js|json)$/.test(file))) {
     // Shared scripts can render on the homepage, so their strings count as homepage text (as in subset-chinese-fonts.py).
     const home = file === "/index.html" || file === "/en/index.html" || file.endsWith(".js");
-    for (const [char] of (await fs.readFile(path.join(out, file), "utf8")).matchAll(chineseCharacters)) {
+    const raw = await fs.readFile(path.join(out, file), "utf8");
+    for (const [char] of raw.matchAll(chineseCharacters)) {
       const code = char.codePointAt(0);
       if (home && !display.has(code)) missing.display.add(char);
       if (home && !text.has(code)) missing.text.add(char);
       else if (!text.has(code) && !docs.has(code)) missing.docs.add(char);
+    }
+    if (!home && file.endsWith(".html")) {
+      for (const match of raw.matchAll(headingElements)) {
+        const plain = decodeHTML(extractTextOutsideTags(match[1]));
+        for (const [char] of plain.matchAll(chineseCharacters)) {
+          if (!display.has(char.codePointAt(0))) missing.display.add(char);
+        }
+      }
     }
   }
   const report = Object.entries(missing).filter(([, chars]) => chars.size)

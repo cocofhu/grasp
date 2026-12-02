@@ -1,74 +1,39 @@
 ---
 title: Save, reclaim, and restore sandboxes
 navTitle: Sandbox lifecycle
-description: Compare idle reclaim, stop, restore, capacity, and cleanup across the three backends.
+description: Compare idle reclaim, stop, restore, capacity, and cleanup behavior across Docker, Kubernetes, and E2B backends.
 section: deploy
 order: 40
 keywords: [reclaim, restore, E2B, snapshot, Docker, Kubernetes, backup, solo_backup]
 ---
 
-Settings has one idle timeout and one capacity limit. The idle timeout applies
-to E2B only and defaults to **6 hours (360 minutes)** after the last model turn.
-Docker and Kubernetes sandboxes are never saved or released for idleness; their
-processes keep running until Stop, closing the session or cancelling the run.
-The capacity limit covers every backend and purpose and defaults to
-**15 sandboxes**. The same setting supplies the workflow concurrency limit.
+Settings → General exposes one idle timeout and one global capacity limit. The idle timeout applies to E2B only and defaults to **6 hours (360 minutes)** after the last completed model turn. Docker and Kubernetes sandboxes are never saved or reclaimed for inactivity; their processes continue running until stopped manually, closed, or cancelled. The capacity limit spans every backend and workload and defaults to **15 active sandboxes**, which also serves as the workflow concurrency cap.
 
 ![Animation: Docker / Kubernetes save an archive and delete the container on stop, then rebuild and restore; E2B pauses with a snapshot on idle expiry and resumes with memory.](/assets/help/video/lifecycle-en.mp4)
 
 | Behavior | Docker | Kubernetes | E2B |
 | --- | --- | --- | --- |
-| Idle timeout | Not reclaimed; the environment and its processes keep running | Same | Counts once the model turn ended and no request is queued; regular terminal use, background processes, and page access leave the timer alone. A local IDE via the Grasp SSH gateway defers reclaim. Native pause when it expires |
-| Stop environment | Verify a workspace archive, then remove the container | Verify a workspace archive, then remove Deployment, Pods, PVC and exclusive resources | Native pause, or independent checkpoint then release for multiple points; no file archive |
-| Next use | Recreate, restore the newest successful archive, reconnect | Same | Restore the newest successful snapshot and reconnect |
-| Periodic running backup | None | None | None |
-| Cancel run or close session | Delete its environment and every recovery point | Same | Delete its guest and recovery points; provider reclaims physical storage |
+| Idle expiry | Never reclaimed; container and processes keep running | Same | Countdown starts once a model turn completes with an empty queue; regular terminal sessions, background processes, and web views do not reset it. An active local IDE over the Grasp SSH gateway pauses the timer. Native snapshot pause triggers on expiry |
+| Stop environment | Save and verify a workspace archive, then delete the container | Save and verify a workspace archive, then delete Deployment, Pods, PVC, and dedicated resources | Native snapshot pause; when keeping multiple recovery points, saves an independent snapshot and releases the guest without duplicate file archives |
+| Next use | Recreate environment, restore newest successful archive, reconnect | Same | Restore newest successful snapshot and reconnect |
+| Periodic backup while running | None | None | None |
+| Cancel run or close session | Delete environment and all recovery points | Same | Delete guest and recovery points; physical disk reclamation is handled by the E2B provider |
 
-File archives cover the workspace, excluding regenerable `node_modules`,
-`.venv`, `__pycache__`, `.cache` and `.pnpm-store` directories. Docker/Kubernetes
-restore does not preserve process memory or temporary files outside the
-workspace. E2B preserves memory, but TCP connections and external requests must
-reconnect. Docker shared bind mounts are not removed. Kubernetes storage-class
-and CSI reclaim policies determine physical volume deletion.
+File archives preserve the workspace while excluding regenerable directories (`node_modules`, `.venv`, `__pycache__`, `.cache`, and `.pnpm-store`). Docker and Kubernetes restores do not preserve process memory or temporary files outside the workspace; E2B preserves process memory, though open TCP connections and in-flight external requests must reconnect. Host bind mounts are not removed with Docker sandboxes; physical volume deletion on Kubernetes follows the configured StorageClass and CSI reclaim policies.
 
 ## Waiting for humans and active work {#active-work}
 
-The idle interval and Never auto-reclaim below apply to E2B only. The idle
-interval starts when a complete model turn ends with no queued request,
-or when a new environment becomes ready. Generating, thinking, running tools or
-waiting for tool results never counts as idle, and every new turn restarts the
-interval. The interval is persisted across platform restarts. Page polling,
-WebSockets, IDE/preview access and terminal activity do not extend it, so dev
-servers, downloads or background commands left after a turn are saved and paused
-with the environment when it expires. The exception is a local IDE connected
-through the [SSH gateway](local-ide.md): while one is open the environment is not
-reclaimed, and the interval restarts when the last connection closes.
+The idle countdown and **Never auto-reclaim** controls apply to E2B only. The timer starts when a complete model turn finishes with no queued requests (or when a fresh sandbox becomes ready). Generating, thinking, running tools, and awaiting tool results never count as idle, and each completed turn resets the countdown. Timers persist in the database across Grasp restarts. Page polling, WebSockets, IDE/preview views, and ordinary terminal activity do not extend the countdown, so dev servers, downloads, or background commands left behind after a turn are saved and paused with the sandbox on expiry. The sole exception is a local IDE connected through the [SSH gateway](/en/help/local-ide/): while any IDE connection remains active, reclaim is deferred until the last connection closes, at which point a full interval starts again.
 
-To keep an environment, right-click the session or run under Running in the
-sidebar and check **Never auto-reclaim**. The choice is stored on the session or
-run and survives restarts, recovery and rebuilds; unchecking it grants a full
-interval again. It still counts toward the running limit and does not affect
-manual Stop, Cancel or Close. Docker/Kubernetes environments are never
-auto-reclaimed, so the menu does not show it for them.
+To keep a sandbox active indefinitely, right-click the session or run under **Running** in the sidebar and enable **Never auto-reclaim**. The flag is persisted on the session or run and survives restarts, restores, and rebuilds; clearing it grants a fresh idle interval. Exempt sandboxes still consume active capacity slots and remain subject to manual Stop, Cancel, and Close. Docker and Kubernetes sandboxes are never auto-reclaimed, so this menu item is hidden for them.
 
-A workflow waiting for human input can release its idle E2B environment once its
-turn has ended, while remaining in the waiting state; Docker/Kubernetes
-environments stay up while it waits. A reply restores it before
-continuing. Any active node protects a shared sandbox. Manual Stop uses the same
-save path and refuses while a turn or queued request remains. Cancel is a separate
-terminal operation: conversation/workflow history stays, recovery points do not.
+When a workflow waits for human input after a model turn finishes, its E2B sandbox can be saved and reclaimed on the standard schedule while the workflow remains waiting; Docker and Kubernetes sandboxes remain up while waiting. Submitting a reply restores the sandbox before resuming the node. When multiple nodes share a sandbox, any active node prevents idle reclaim.
+
+Manual Stop follows the same save path and refuses while an active turn or queued request exists. Cancelling a run is a separate terminal action: conversation and workflow history are preserved, while the run's sandbox recovery points are removed.
 
 ## E2B idle memory return {#memory-trim}
 
-Files an E2B guest has read stay in its page cache, and its free memory
-fragments, so the host hugepage pool cannot take that memory back and new
-sandboxes may fail to start. Ten minutes after the last model turn, Grasp
-flushes writes, drops the guest's file cache and compacts its memory so free
-memory returns to the host in whole blocks. While the guest stays idle it checks
-again every 30 minutes and trims only when the cache exceeds 1 GiB, including
-environments marked Never auto-reclaim. No data is lost and no process is
-interrupted; the next build or large project read is slower the first time.
-Docker/Kubernetes containers share the host kernel and are never trimmed.
+Files read inside an E2B microVM remain cached in its guest page cache while free memory fragments over time, preventing the host hugepage pool from reclaiming memory and potentially causing new sandbox launches to fail. Ten minutes after a model turn ends, Grasp flushes disk writes, drops guest file cache, and compacts memory so contiguous blocks return to the host. While the sandbox stays idle, Grasp rechecks every 30 minutes and trims only when cached pages exceed `1 GiB`—including sandboxes marked **Never auto-reclaim**. No data is lost and no process is interrupted; only the first subsequent build or large project scan reads from disk again. Docker and Kubernetes containers share the host kernel and do not run memory trimming.
 
 ```yaml
 sandbox:
@@ -81,34 +46,18 @@ solo_backup:
   keep: 1
 ```
 
-The existing `solo_backup.keep` name applies to all sandbox recovery points. File archives go to a local directory by default; to use S3-compatible storage, see [Storage and backups](/en/help/storage/#s3).
-It defaults to 1 and accepts larger positive counts. Pruning follows a
-successful new save. Restore always selects the newest successful point, with
-no version picker or silent fallback from a corrupt archive.
+## Recovery points and failure handling {#restore-points}
 
-E2B uses native pause/connect with `keep: 1`. Larger counts use official named
-snapshot APIs, release the source guest after committing the exact checkpoint,
-and prune older independent checkpoints after the new save succeeds.
-Restore prefers the original paused guest. Only confirmed absence allows a new
-provider guest from the checkpoint committed by the latest save; the gateway ID
-stays stable. Multiple points cost additional storage and save time, without
-introducing periodic backups while running.
+`solo_backup.keep` controls the number of successful recovery points retained for both file archives and E2B snapshots (default `1`, accepts any positive integer; the legacy key name applies to all sandboxes). Older recovery points are pruned only after a new save succeeds. Restore always selects the latest successful recovery point without a manual version picker and never silently falls back if the newest archive is corrupt. Existing archives retain their references under unified tracking rather than being pruned as orphaned history. File archives write to a local directory by default; see [Storage and backups](/en/help/storage/#s3) to store them on S3-compatible object storage.
 
-Archive or verification failure preserves the original workload. E2B follows
-the provider's official pause/snapshot recovery contract; failed saves do not
-prune prior points. Grasp requires no private upload or process-exit receipt.
-Provider storage monitoring and GC remain deployment responsibilities, and
-unsaved state is not guaranteed against host power loss or storage corruption.
+With `keep: 1`, E2B uses native pause and resume. Larger counts commit independent snapshots via the official E2B snapshot API, release the source guest afterwards, and prune older checkpoints once the new save succeeds. Restore prefers the paused guest and falls back to launching from the latest committed snapshot only when the guest is confirmed absent (the provider guest ID changes while the Grasp sandbox identity remains stable). Retaining multiple points increases storage consumption and save duration without adding periodic backups while running.
 
-Failed deletion keeps persistent retry intent. Shared snapshot ancestors,
-templates and live readers protect referenced layers, so `keep: 1` does not mean
-one physical disk file. Once the VM is confirmed released it stops consuming a
-running slot, while disk cleanup remains tracked.
+If archiving or verification fails, the live workload is left intact. E2B saves follow the provider's standard pause/snapshot durability contract: failed saves never prune prior points, while underlying storage health and physical GC remain the provider's responsibility and unsaved memory is not guaranteed across host power loss.
 
-Lowering capacity does not evict existing work. Standard E2B requires no private
-extension or custom Dashboard. Counts above one require the official independent
-snapshot API and fail explicitly when unavailable. Existing enhanced self-hosted
-deployments must update their storage-tracking API and migration before the
-gateway switches to standard calls. Update a single provider node only in
-a maintenance window without active business work, and validate with isolated
-test sandboxes.
+Failed deletions persist retry intent and retry asynchronously. Because E2B snapshots can share ancestor layers, layers referenced by active snapshots, templates, or live guests are not immediately deleted—so `keep: 1` does not imply a single physical file on disk. Once a VM is confirmed released, it frees its concurrency slot immediately while remaining disk reclamation is tracked in the background.
+
+## Upgrades and operations {#upgrade}
+
+Configure the keys above in YAML or Settings → General (saved UI values override YAML defaults). Lowering the capacity cap never evicts running sandboxes; it only blocks new creations and restores until usage drops below the cap.
+
+Standard E2B requires no proprietary extensions or custom console. Before raising `solo_backup.keep` above `1`, verify that your E2B provider supports the official independent snapshot API; unsupported providers fail explicitly rather than silently falling back to a single point. When upgrading self-hosted E2B stacks, apply storage-reclamation API and database migrations before upgrading the sandbox gateway and Grasp server. Schedule single-node orchestrator upgrades during maintenance windows with no active workloads, and test reclamation against isolated test sandboxes rather than production sessions. See the [E2B deployment notes](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md) for detailed requirements.

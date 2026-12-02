@@ -1,21 +1,21 @@
 ---
 title: Contributing
-description: How to contribute to Grasp; points to the repository contributing guide.
+description: Contribute to Grasp, build the documentation site locally, and run the required module checks.
 section: support
 order: 20
 ---
 
-Contributions are welcome. Please read:
+Contributions to Grasp are welcome. Please review these repository documents before opening a pull request:
 
-- [CODE_OF_CONDUCT.md](https://github.com/cocofhu/approving/blob/main/CODE_OF_CONDUCT.md)
-- [SECURITY.md](https://github.com/cocofhu/approving/blob/main/SECURITY.md)
-- [CONTRIBUTING.md](https://github.com/cocofhu/approving/blob/main/CONTRIBUTING.md)
+- [CODE_OF_CONDUCT.md](https://github.com/cocofhu/grasp/blob/main/CODE_OF_CONDUCT.md)
+- [SECURITY.md](https://github.com/cocofhu/grasp/blob/main/SECURITY.md)
+- [CONTRIBUTING.md](https://github.com/cocofhu/grasp/blob/main/CONTRIBUTING.md)
 
-Short rules for agents / contributors (path→commands, gates, do-not-touch lists):
+Contribution rules for developers and coding agents (path-to-command mapping, quality gates, and boundaries):
 
-- [AGENTS.md](https://github.com/cocofhu/approving/blob/main/AGENTS.md)
+- [AGENTS.md](https://github.com/cocofhu/grasp/blob/main/AGENTS.md)
 
-## Local build for this site (`docs/`)
+## Build this site locally (`docs/`) {#local-docs}
 
 ```bash
 cd docs
@@ -23,14 +23,14 @@ npm ci --no-audit --no-fund
 npm run build
 ```
 
-Preview:
+Preview locally:
 
 ```bash
 BASE_PATH=/ npm run server
 ```
 
-Output lands in `docs/public/`. When changes under `docs/**` land on `main`, `ci-docs` builds and deploys to the separate Pages repo `cocofhu/approving-pages` (requires Secret `PAGES_DEPLOY_KEY`).
+Static output is written to `docs/public/`. When changes under `docs/**` land on `main`, the `ci-docs` workflow builds and publishes the site to the separate Pages repository `cocofhu/approving-pages` (requires the `PAGES_DEPLOY_KEY` secret).
 
-## Related module gates
+## Module verification gates {#module-gates}
 
-When you change `server/`, `web/`, or `sandbox-gateway/`, run the matching local suites from `AGENTS.md` — do not rely only on the always-on `ci` gate.
+When changing `server/`, `web/`, or `sandbox-gateway/`, run the matching local lint, test, and coverage suites documented in `AGENTS.md` rather than relying solely on the always-on `ci` gate.

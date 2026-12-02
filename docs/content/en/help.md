@@ -1,5 +1,5 @@
 ---
 title: Grasp Help Center
-description: Run your first cloud agent, look up a setting, or troubleshoot a deployment.
+description: Deploy the self-hosted control plane and sandbox gateways, configure coding tools and workflows, and troubleshoot runtime issues.
 kind: hub
 ---

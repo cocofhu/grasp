@@ -7,7 +7,7 @@
   src: url("../assets/fonts/grasp-hans-text.woff2") format("woff2");
   unicode-range: U+3000-303F, U+3400-9FFF, U+FF00-FFEF;
 }
-/* Homepage headings; same characters as the text face. */
+/* Homepage and help-center headings in SemiBold. */
 @font-face {
   font-family: "Grasp Chinese Display"; font-weight: 600; font-style: normal; font-display: swap;
   src: url("../assets/fonts/grasp-hans-display.woff2") format("woff2");
@@ -57,27 +57,29 @@
 }
 :root {
   color-scheme: light;
-  --text: #26334c;
-  --subtle: #56627a;
-  --accent: #5643b9;
-  --accent-hover: #453396;
-  --accent-soft: #f1effb;
-  --signal: #7862dd;
-  --bg: #fbfcff;
-  --paper: #fff;
-  --line: #e0e5ef;
-  --line-strong: #cbd2e0;
-  --ink: #141417;
-  --header-bg: rgb(251 252 255 / 94%);
+  --text: #18181b;
+  --subtle: #52525b;
+  --muted: #71717a;
+  --accent: #5b45d6;
+  --accent-hover: #4632b8;
+  --accent-soft: #f5f3ff;
+  --signal: #6d57e8;
+  --bg: #fafafa;
+  --paper: #ffffff;
+  --surface: #f4f4f5;
+  --line: #e4e4e7;
+  --line-strong: #d4d4d8;
+  --ink: #18181b;
+  --header-bg: rgb(255 255 255 / 92%);
   --radius: .43rem;
-  --radius-lg: .8rem;
+  --radius-lg: .75rem;
   --max: 84rem;
-  --header: 3.8rem;
+  --header: 3.75rem;
   --gutter: clamp(1rem, 4.3vw, 3.7rem);
   --system-cjk: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   --cjk: "Grasp Chinese Text", "Grasp Chinese Docs", var(--system-cjk);
   --font: "Inter", var(--cjk);
-  --display: "Geist", var(--cjk);
+  --display: "Geist", "Grasp Chinese Display", var(--cjk);
   --mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", var(--cjk), monospace;
   --ease: cubic-bezier(.2, .72, .2, 1);
 }

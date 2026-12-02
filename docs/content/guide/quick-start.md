@@ -1,7 +1,7 @@
 ---
 title: 启动 Grasp
 navTitle: 快速开始
-description: 用 Docker Compose 安装 Grasp 并创建首位管理员。
+description: 通过 Docker Compose 安装 Grasp 并创建首位管理员。
 section: start
 order: 10
 keywords: [安装, 自托管, start.sh, Docker, 登录, doctor]
@@ -11,11 +11,11 @@ keywords: [安装, 自托管, start.sh, Docker, 登录, doctor]
 
 ## 准备主机 {#prerequisites}
 
-需要一台安装了 Git、Docker 和 Docker Compose 的 Linux 主机。默认脚本会拉取发布镜像，并在本机启动 Grasp 和 Docker 网关。在共享主机、生产环境或 Kubernetes、E2B 上部署时，先阅读[部署与配置](/help/configuration/)。
+需要一台已安装 Git、Docker 和 Docker Compose 的 Linux 主机。默认启动脚本会拉取发布镜像，并在本机拉起 Grasp 服务与 Docker 沙箱网关。如果计划在共享主机、生产环境、Kubernetes 或 E2B 上部署，请先阅读[部署配置](/help/configuration/)。
 
 ## 启动发布镜像 {#start}
 
-发布栈使用宿主机网络。Grasp 和 Docker 网关默认在主机的所有网络接口上监听，端口分别为 8080 和 8899。仅在本机使用时，请用防火墙或安全组限制这两个端口，只允许本机访问。
+发布版 Compose 配置默认使用宿主机网络，Grasp 服务与 Docker 网关会在所有网络接口上分别监听 `8080` 和 `8899` 端口。仅限本机评估时，请通过防火墙或安全组限制这两个端口的访问来源。
 
 ```bash
 git clone https://github.com/cocofhu/grasp.git
@@ -23,36 +23,36 @@ cd grasp
 ./start.sh -d
 ```
 
-在主机上打开 [http://localhost:8080](http://localhost:8080)。执行 `./start.sh setup-code` 签发一次性安装码，在网页创建首位管理员。源码栈使用 `./start.sh dev setup-code`。全新部署使用空数据库、空数据卷和独立的沙箱资源。
+在宿主机浏览器打开 [http://localhost:8080](http://localhost:8080)，执行 `./start.sh setup-code` 签发一次性安装码，并在页面中创建首位管理员账号（源码开发模式使用 `./start.sh dev setup-code`）。全新部署应使用空数据库、空数据目录和独立的沙箱资源。
 
-在主机上检查两个服务。
+启动后，在宿主机验证两项服务的健康状态：
 
 ```bash
 curl -fsS http://localhost:8080/api/health
 curl -fsS http://localhost:8899/healthz
 ```
 
-第一次创建沙箱时，网关按需拉取沙箱镜像。想在首次运行前预热，可以执行 `./start.sh pull`。准备好后，按[首次运行指南](/guide/first-run/)完成模型和 Agent 配置。
+首次创建沙箱时，网关会按需拉取沙箱镜像；如需提前拉取以缩短首次启动耗时，可执行 `./start.sh pull`。服务就绪后，继续阅读[首次运行](/guide/first-run/)完成模型与 Agent 配置。
 
 ## 日常命令 {#commands}
 
-| 命令 | 效果 |
+| 命令 | 作用 |
 | --- | --- |
-| `./start.sh logs` | 跟随服务日志。 |
-| `./start.sh restart` | 重建发布栈服务并保留 `.localdata`。 |
-| `./start.sh down` | 停止发布栈服务并保留 `.localdata`。 |
-| `./start.sh pull` | 刷新发布栈镜像并预热默认沙箱镜像。 |
-| `./start.sh dev -d` | 使用本地源码启动开发栈，前端支持热更新。 |
+| `./start.sh logs` | 实时查看服务日志。 |
+| `./start.sh restart` | 重建发布版服务并保留 `.localdata`。 |
+| `./start.sh down` | 停止发布版服务并保留 `.localdata`。 |
+| `./start.sh pull` | 更新发布镜像并预拉取默认沙箱镜像。 |
+| `./start.sh dev -d` | 启动本地源码开发模式，前端支持热更新。 |
 
-## 备份应用数据和附件 {#backup}
+## 备份应用数据与附件 {#backup}
 
-发布栈使用三个持久化位置。将数据库、应用数据、网关数据和部署密钥放入同一套备份，确保恢复后的附件引用、沙箱记录和凭据仍能使用。
+发布版 Compose 使用以下持久化目录与密钥，备份或迁移时请纳入同一套备份集，以确保恢复后的附件引用、沙箱记录与加密凭据保持一致：
 
 | 位置 | 保存的内容 |
 | --- | --- |
-| `.localdata/db` | SQLite 数据库及其相关文件。 |
-| `.localdata/app-data` | Agent 配置和默认附件存储。如果使用 `GRASP_BLOBS_ROOT`，备份自定义路径。 |
-| `.localdata/gateway` | 网关记录。 |
-| 部署配置和原 `GRASP_SECRETS_KEY` | 恢复配置并解密已有凭据。 |
+| `.localdata/db` | SQLite 数据库及相关文件。 |
+| `.localdata/app-data` | Agent 配置与默认附件存储；如设置了 `GRASP_BLOBS_ROOT`，请一并备份该路径。 |
+| `.localdata/gateway` | 沙箱网关数据目录。 |
+| 部署配置与原 `GRASP_SECRETS_KEY` | 恢复服务配置并解密数据库中已保存的凭据。 |
 
-沙箱工作文件使用自己的[保存和恢复策略](/help/sandbox-lifecycle/)。备份应用数据时暂停写入或使用一致性快照。如果恢复后附图显示 `blob:` 或 404，先检查数据库与附件目录是否来自同一个备份。换用 MySQL、PostgreSQL 或把工作区归档放到 S3，见[存储与备份](/help/storage/)。
+沙箱内的工作区文件由独立的[保存与恢复策略](/help/sandbox-lifecycle/)管理。备份应用数据前建议暂停写入或使用一致性快照；如果恢复后附件或图片出现 `blob:` 报错或 404，请先核对数据库与附件目录是否来自同一次备份。如需切换至 MySQL、PostgreSQL 或 S3 对象存储，见[存储与备份](/help/storage/)。

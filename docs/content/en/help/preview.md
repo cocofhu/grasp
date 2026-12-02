@@ -1,69 +1,69 @@
 ---
-title: App preview, annotation and page control
+title: App preview, annotation, and page control
 navTitle: App preview and annotation
-description: How an Agent registers a preview, and how you pick elements to send feedback, let the Agent operate the page, compare Live candidates, and share with guests.
+description: How an agent registers a preview, and how you pick elements to send feedback, let the agent operate the page, compare Live candidates, and share with guests.
 section: use
 order: 45
 keywords: [preview, set_preview, pick, annotate, feedback, page control, page_click, Live, candidates, remote desktop, noVNC, share, guest]
 ---
 
-![Animation: the Agent registers a front-end port with set_preview, the user picks a button in the preview and sends feedback, and the preview refreshes after the fix. With "Allow Agent to control page" on, the Agent toggles dark mode itself. With Live on, three candidates appear on the page and the second is adopted.](/assets/help/video/preview-en.mp4)
+![Animation: the agent registers a front-end port with set_preview, the user picks a button in the preview and sends feedback, and the preview refreshes after the fix. With "Allow Agent to control page" on, the agent toggles dark mode itself. With Live on, three candidates appear on the page and the second is adopted.](/assets/help/video/preview-en.mp4)
 
-## The Agent registers a preview {#register}
+## The agent registers a preview {#register}
 
-After starting a front-end server in the sandbox, the Agent calls `set_preview` from grasp-tool to register the page people should see. Only Agents granted this tool in their capabilities can call it; Solo, clarification, automated runs and reviews can all use it.
+After starting a front-end server in the sandbox, the agent calls `set_preview` via grasp-tool to register the target web page. Only agents granted this tool in their capability declarations can call it; Solo, clarification, automated runs, and reviews all support previews.
 
-- Pass either `port` (a port inside the sandbox) or `url` (an external `http(s)` address), not both. `label` is the name shown in the UI.
-- Start the server in the background and listen on `0.0.0.0:$PREVIEW_PORT`, the port the platform maps ahead of time. If the project port can't change, register its own port: the platform bridges `$PREVIEW_PORT` to it, injects the pick script, and checks that the port is reachable.
-- For an already deployed environment, register the `url` directly instead of running a reverse proxy in the sandbox.
-- Each sandbox has one active preview; registering again replaces it.
-- Register only front-end pages. The page calls its own API and database; registering those ports takes picking away from the front end, and the sandbox's own service ports are rejected.
-- After a port is registered, the browser on the sandbox desktop switches to that page, and the Agent can test in the same browser with the `chrome-devtools` MCP.
-- External URLs open directly in an iframe and are not probed; cross-origin sites can't be annotated.
+- Pass either `port` (a port inside the sandbox) or `url` (an external `http(s)` address), not both. `label` sets the display name in the UI.
+- Start the server in the background listening on `0.0.0.0:$PREVIEW_PORT`, the pre-mapped external port. If the project port cannot be changed, register its native port instead: the platform forwards `$PREVIEW_PORT` to it, injects the picker script, and verifies reachability.
+- For an already deployed environment, register its `url` directly rather than running a reverse proxy inside the sandbox.
+- Each sandbox maintains one active preview at a time; registering a new one replaces the current preview.
+- Register front-end pages only. The page communicates with its own backend API and database; registering backend ports disables front-end element picking, and internal sandbox service ports are rejected.
+- Once a port is registered, the browser inside the sandbox desktop navigates to that page, allowing the agent to test it in the same browser via the `chrome-devtools` MCP.
+- External URLs load directly in an iframe without server-side probing; cross-origin pages cannot be annotated.
 
-To show an HTML artifact instead of a running server, the Agent pins it with `set_artifact_preview`. To compare a few options side by side inside a question card, use the card's HTML demo instead.
+To pin a static HTML artifact instead of a live server, the agent calls `set_artifact_preview`. To compare several layouts side by side inside a question card, use the card's built-in HTML demo instead.
 
 ## Open the preview {#open}
 
 | Where | Notes |
 | --- | --- |
-| Preview panel | Open it in Solo or run details, next to the conversation |
-| New tab | Opening from a link in the UI or "Open in new tab" brings the chat drawer and picking. Typing the address by hand doesn't, so reopen it from the UI |
-| Sandbox desktop | The whole sandbox screen over noVNC. It starts view-only; click to take over. Taking over pauses the Agent's keyboard and mouse until you click "Hand back". The first start launches a browser in the sandbox and takes about 30–60 seconds |
+| Preview panel | Opens directly inside Solo or run details alongside the conversation |
+| New tab | Opening via UI link or "Open in new tab" includes the chat drawer and element picker; manually entering the URL omits both, so reopen it from the UI |
+| Sandbox desktop | Views the full sandbox screen over noVNC. Starts view-only; click the canvas to take control. Taking over pauses the agent's keyboard and mouse input until you click "Hand back". First launch starts the sandbox browser and takes roughly 30–60 seconds |
 
-How previews reach the browser (path proxy, subdomain, or desktop only) depends on deployment; see [Gateway and preview](/en/help/gateway/#preview). For pasting into the remote desktop, see [Core concepts](/en/guide/concepts/#desktop-clipboard).
+How previews are exposed to the browser (path proxy, dedicated subdomain, or desktop only) depends on deployment configuration; see [Gateway and previews](/en/help/gateway/#preview). For clipboard pasting in the remote desktop, see [Core concepts](/en/guide/concepts/#desktop-clipboard).
 
 ## Pick an element and send feedback {#annotate}
 
-1. Click "Pick" in the preview. Elements highlight as you hover; click one to select it.
-2. Write the issue in the feedback box and press `Ctrl/⌘ + Enter` or submit.
-3. The feedback goes to the Agent with the element's location and an automatic screenshot, and shows up in the conversation. The preview refreshes once the Agent fixes it.
+1. Click "Pick" in the preview. Elements highlight on hover; click one to select it.
+2. Describe the issue in the feedback box and press `Ctrl/⌘ + Enter` or submit.
+3. The feedback is sent to the agent along with element coordinates and an automatic screenshot, appearing directly in the conversation. Once the agent applies the fix, the preview refreshes.
 
-Some feedback entries require picking an element before you can submit. If you're told the window isn't ready, wait for the preview to fill the pane and pick again.
+Some feedback forms require selecting an element before submission. If the UI reports that the window is not ready, wait until the preview finishes loading and pick again.
 
-## Let the Agent operate the page {#page-control}
+## Let the agent operate the page {#page-control}
 
-With "Allow Agent to control page" on in the chat drawer, the Agent reads the page with `page_state` and clicks, types, selects and scrolls with `page_click`, `page_input`, `page_select` and `page_scroll`, to reproduce an issue or walk through a flow.
+With "Allow Agent to control page" enabled in the chat drawer, the agent inspects the page via `page_state` and interacts using `page_click`, `page_input`, `page_select`, and `page_scroll` to reproduce bugs or verify flows.
 
-- Page content the Agent reads appears in the conversation and other participants can see it, so use a test account.
-- Commands go only to the preview page opened by the person who started the turn. They pause while that page isn't in the foreground, and control moves to another tab if you open it there.
-- If the page-control script is outdated, restart the preview.
+- Page content read by the agent is recorded in the conversation and visible to other participants; use a test account whenever possible.
+- Page commands target only the preview tab opened by the person who initiated the turn. Execution pauses when that tab leaves the foreground and transfers automatically if opened in another tab.
+- If the UI reports an outdated page-control script, restart the preview.
 
 ## Live: compare three candidates before adopting {#live}
 
-With Live on, send a UI request (up to 2,000 characters) and the Agent generates 3 candidates for the target area on the preview page. Switch, adopt or discard them on the page:
+With Live enabled, send a UI request (up to 2,000 characters) and the agent generates three candidate variants for the target region directly on the preview page. Switch, adopt, or discard candidates inline:
 
-- Sending while a candidate exists refines it or adopts the current version.
-- Sending from the original discards the candidates and generates new ones.
-- Turning Live off doesn't delete existing candidates.
+- Sending a prompt while viewing a candidate refines that candidate or adopts the current variant.
+- Sending a prompt while viewing the original discards existing candidates and generates a fresh set.
+- Turning Live off preserves existing candidates.
 
 ## Share with guests {#share}
 
-A preview can produce a share link. Anyone with it can open the app and chat without signing in for 24 hours, and generating the same kind of link again replaces the previous one.
+A preview can generate a share link allowing guests to open the app and chat without signing in. Links remain valid for 24 hours; generating another link of the same type replaces the previous one.
 
-| Guests join | Effect |
+| Guest mode | Effect |
 | --- | --- |
-| Main session | They see history, thinking and tool calls, and can send messages, stop replies and switch models in the same session, which affects other participants. Thinking may include file paths or code |
-| Isolated session | Guests start from a blank conversation; their messages stay out of the main session while they work in the same app and workspace |
+| Main session | Guests see conversation history, thinking output, and tool calls, and can send messages, stop replies, or switch models in the shared session (affecting other participants). Thinking traces may expose file paths or code snippets |
+| Isolated session | Guests start in a blank conversation whose messages stay separate from the main session while still working against the same running app and workspace |
 
-Guests can attach up to 16 files, 50 MiB in total. Before copying a link, make sure you opened Grasp from an address the other person can reach; `localhost` links work only on your machine. For temporary gate approval links, see [Accounts and security](/en/help/security/#preview-links).
+Guests may attach up to 16 files totaling 50 MiB. Before sharing a link, confirm you opened Grasp via a URL reachable by the recipient; `localhost` links work only on your machine. For temporary gate approval links, see [Accounts and security](/en/help/security/#preview-links).

@@ -1,7 +1,7 @@
 ---
 title: 部署与配置 Grasp
 navTitle: 部署配置
-description: 选择 Docker、Kubernetes 或 E2B 后端，掌握配置入口、覆盖顺序和生效时机。
+description: 选择 Docker、Kubernetes 或 E2B 后端，掌握配置入口、覆盖顺序与生效时机。
 section: deploy
 order: 10
 keywords: [配置, YAML, env, .env, CONFIG_PATH, Compose, SBGW_CONFIG, 生产部署, Docker, Kubernetes, E2B]
@@ -9,72 +9,72 @@ keywords: [配置, YAML, env, .env, CONFIG_PATH, Compose, SBGW_CONFIG, 生产部
 
 ## 选择配置入口 {#where-to-configure}
 
-| 想改什么 | 去哪里改 | 如何生效 |
+| 配置内容 | 配置入口 | 生效时机 |
 | --- | --- | --- |
-| API 账号和工具平台授权 | 「设置 → 凭据」 | Agent 运行解析已绑定的凭据。更新后按提示重开受影响的会话。 |
-| 模型、编码工具和推理 | 「设置 → 凭据 → 模型组」，然后在智能体里绑定 | 会话内选择从下一轮生效。自动运行采用默认组。 |
-| Git 仓库、克隆授权、提交身份 | 「设置 → 仓库」 | 下次启动或恢复沙箱时解析。 |
-| 沙箱容量、空闲、内存和 Agent 无动作时限 | 「设置 → 常规」 | 保存后由运行时应用，具体时机见[常规设置](/help/settings/)。 |
-| 端口、数据库、用户、网关连接 | Grasp YAML 或服务进程环境变量 | 改完部署配置后重启相应服务。 |
-| 镜像、模板、CPU、内存、磁盘和网络 | 对应后端的 Gateway YAML | 重启网关并用新沙箱验证。 |
-| 节点目标、总时限和人工门禁 | 工作流画布 | 保存并发布，适用于后续启动的运行。 |
+| API 账号与工具平台授权 | 「设置 → 凭据」 | Agent 运行时按绑定解析凭据；更新后按提示重开受影响的会话。 |
+| 模型、编码工具与推理参数 | 「设置 → 凭据 → 模型组」，再绑定至智能体 | 会话中切换从下一轮生效；工作流自动执行采用默认组。 |
+| Git 仓库、克隆授权与提交身份 | 「设置 → 仓库」 | 沙箱下次启动或恢复时解析。 |
+| 沙箱容量、空闲回收、内存与 Agent 无动作时限 | 「设置 → 常规」 | 保存后由运行时应用，各字段时机见[常规设置](/help/settings/)。 |
+| 端口、数据库、用户与网关连接 | Grasp YAML 或服务端环境变量 | 修改后重启对应服务。 |
+| 镜像、模板、CPU、内存、磁盘与网络 | 对应后端的沙箱网关 YAML | 重启网关后新建测试沙箱验证。 |
+| 节点指令、总时限与人工门禁 | 工作流画布 | 保存并发布，对后续启动的运行生效。 |
 
-Grasp 通过 `CONFIG_PATH` 指定 YAML，默认路径为 `config.yaml`。Gateway 使用 `-config` 或 `SBGW_CONFIG`。部署时准备一份平台配置和一份与后端匹配的网关配置。
+Grasp 通过 `CONFIG_PATH` 指定配置文件，默认读取 `config.yaml`；沙箱网关通过 `-config` 或 `SBGW_CONFIG` 指定配置。每次部署需准备一份 Grasp 服务端配置和一份与目标后端匹配的网关配置。
 
 ## 选择沙箱后端 {#backends}
 
-| 后端 | 适用场景 | 网关配置 |
+| 后端 | 适用场景 | 网关配置重点 |
 | --- | --- | --- |
-| Docker | 单机演示或自托管服务 | Docker 镜像、资源限制和网络。未指定资源时共享宿主机 CPU 与内存。 |
-| Kubernetes | 通过现有集群管理沙箱 | 集群访问、命名空间、调度、存储类和资源。默认每沙箱 2 CPU、4096 MiB、25 GiB。 |
-| E2B | 使用模板与快照的环境 | API 地址和已构建的模板 ID，规格由实际模板决定。 |
+| Docker | 本机演示或单机自托管 | 容器镜像、资源上限与网络；未设资源限制时共享宿主机 CPU 与内存。 |
+| Kubernetes | 复用现有集群调度沙箱 | 集群访问凭证、命名空间、调度策略、存储类与资源配额；默认每沙箱 `2` CPU、`4096` MiB 内存、`25` GiB 磁盘。 |
+| E2B | 基于微虚拟机模板与快照运行 | API 地址与已构建的模板 ID，实际资源规格由模板决定。 |
 
-按你的后端跟着部署教程操作：[Docker](/help/deploy-docker/) · [Kubernetes](/help/deploy-kubernetes/) · [E2B](/help/deploy-e2b/) · [公有云沙箱](/help/deploy-cloud/)
+按目标后端查阅对应部署教程：[Docker](/help/deploy-docker/) · [Kubernetes](/help/deploy-kubernetes/) · [E2B](/help/deploy-e2b/) · [公有云沙箱](/help/deploy-cloud/)。
 
-镜像和模板在 Gateway 配置。发布 Compose 的 `SANDBOX_IMAGE` 会映射到 Docker 网关镜像配置。Grasp 自身的 `sandbox.image` 和 `GRASP_SANDBOX_IMAGE` 已废弃。Docker 和 Kubernetes 的沙箱会保留到手动停止、关闭或取消。E2B 空闲回收默认 360 分钟，见[沙箱生命周期](/help/sandbox-lifecycle/)。
+镜像与模板统一由沙箱网关管理。发布版 Compose 中的 `SANDBOX_IMAGE` 会映射到 Docker 网关镜像配置；Grasp 服务端原有的 `sandbox.image` 与 `GRASP_SANDBOX_IMAGE` 已废弃。Docker 与 Kubernetes 沙箱会持续运行至手动停止、关闭会话或取消运行；E2B 默认空闲回收时间为 `360` 分钟，详见[沙箱生命周期](/help/sandbox-lifecycle/)。
 
 ## 判断哪个值生效 {#precedence}
 
-- 服务端普通项按**进程环境变量 → YAML → 内置默认值**取值。
-- 支持在「常规」中修改的字段按**进程环境变量 → 界面保存值 → YAML → 默认值**取值。环境变量可锁定对应的界面字段。
-- Compose 根目录的 `.env` 提供编排变量。服务通过 `environment` 或配置挂载获得对应值。新增键时核对实际注入位置。
-- Grasp 的内存覆盖默认 `0`，沿用网关或模板。旧安装曾在界面保存覆盖时，将其改回 `0` 后新沙箱会跟随网关。
+- 服务端常规配置按 **进程环境变量 → YAML → 内置默认值** 解析。
+- 支持在「设置 → 常规」中编辑的字段按 **进程环境变量 → 界面保存值 → YAML → 内置默认值** 解析；设置了对应环境变量时会锁定界面字段。
+- Compose 根目录的 `.env` 仅向编排模板传参，服务进程通过 `environment` 或挂载的配置文件读取实际值；新增变量时请核对容器侧的注入映射。
+- Grasp 的内存覆盖默认为 `0`（跟随网关或模板规格）。若历史安装曾在界面保存过非零覆盖值，改回 `0` 后新建沙箱即恢复跟随网关配置。
 
 ## 区分四类时限 {#time-limits}
 
-| 参数 | 起算点与效果 |
+| 参数 | 起算时机与作用 |
 | --- | --- |
-| `sandbox.idle_ttl_minutes`，默认 360 分钟 | E2B 的模型回合结束且队列为空后，计时到期触发保存和回收。 |
-| `sandbox.chat_idle_timeout_seconds`，默认 1200 秒 | 对话中持续没有输出和活动时，用于检测本轮是否卡住。 |
-| 画布节点总时限，空值回退 `sandbox.agent_node_hard_cap_hours`，默认 24 小时 | 约束一个 Agent 节点的总执行时间。 |
-| `sandbox.sandbox_create_timeout_seconds`，默认 1200 秒 | 等待网关报告沙箱就绪，包含冷启动准备。与网关的 finalize 时限配合。 |
+| `sandbox.idle_ttl_minutes`（默认 `360` 分钟） | E2B 沙箱在完整模型回合结束且队列为空后开始计时，到期后自动保存快照并回收。 |
+| `sandbox.chat_idle_timeout_seconds`（默认 `1200` 秒） | 对话回合执行期间持续无输出与无活动时，用于判定回合是否卡住。 |
+| 画布节点总时限（留空回退 `sandbox.agent_node_hard_cap_hours`，默认 `24` 小时） | 限制单个 Agent 节点的累计执行时长。 |
+| `sandbox.sandbox_create_timeout_seconds`（默认 `1200` 秒） | 等待沙箱网关报告沙箱就绪（含冷启动初始化），需与网关的初始化超时（`server.finalizeTimeoutSeconds`）配合设置。 |
 
-## 凭据、入口和备份 {#secrets}
+## 凭据、入口与备份 {#secrets}
 
-生产部署时设置明确的账号和 `GRASP_SECRETS_KEY`，并确认浏览器与沙箱分别能访问 `public_advertise` 和 `mcp_advertise`。专题说明：
+生产部署须配置显式管理员账号与 `GRASP_SECRETS_KEY`，并确认浏览器与沙箱分别可访问 `public_advertise` 和 `mcp_advertise`。专题说明见：
 
-- [存储与备份](/help/storage/)：SQLite、MySQL、PostgreSQL，凭据加密主密钥，附件目录，工作区归档与 S3，备份恢复。
-- [账号与安全](/help/security/)：部署模式、登录账号与管理员、访问地址、页面嵌入、预览与分享链接。
-- [本地 IDE](/help/local-ide/)：SSH 网关的配置和链路。
+- [存储与备份](/help/storage/)：SQLite、MySQL、PostgreSQL 数据库选型，凭据加密主密钥，附件目录，工作区归档与 S3，以及备份恢复流程。
+- [账号与安全](/help/security/)：部署模式、登录账号与管理员权限、对外与回连地址、页面嵌入以及预览与分享链接的安全边界。
+- [本地 IDE](/help/local-ide/)：内置 SSH 网关配置与连接方式。
 
 ## 其他平台选项 {#other-options}
 
-| 配置 | 默认 | 作用 |
+| 配置 | 默认值 | 作用 |
 | --- | --- | --- |
 | `engine.node_auto_retry_max` / `GRASP_NODE_AUTO_RETRY` | `3` | 节点遇到可重试故障时的自动重试次数 |
-| `sandbox.sandbox_max_attempts` / `sandbox.sandbox_retry_backoff_seconds`（`GRASP_SANDBOX_MAX_ATTEMPTS` / `GRASP_SANDBOX_RETRY_BACKOFF_SEC`） | `3` / `2` 秒 | 沙箱可重试故障的尝试次数和退避基数 |
-| `sandbox.env` / `GRASP_SANDBOX_ENV` | 空 | 注入所有沙箱的通用环境变量，环境变量写法为 `K=V,K2=V2`；密钥放在凭据里，不放这里 |
-| `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` | `https://models.dev/api.json` | OpenCode 模型目录，出网受限时指向镜像 |
-| `github.oauth_client_id` / `GRASP_GITHUB_OAUTH_CLIENT_ID` | 空 | 勾选了 Device Flow 的 GitHub OAuth App 的 Client ID，启用「用 GitHub 登录」，见[仓库](/help/repositories/#github-login) |
-| `codex_login.refresh_lead` / `check_interval` | `96h` / `10m` | Codex ChatGPT 登录在令牌到期前多久续期、多久检查一次。平台是唯一持有刷新令牌的一方，沙箱只拿到去掉刷新令牌的副本 |
-| `codex_login.auth_base_url` | `https://auth.openai.com` | Codex 登录续期和设备码登录使用的认证服务，请求遵循 `HTTPS_PROXY` |
-| `browser.max_tabs` 等 | `16` | 沙箱桌面预览的并发标签页上限与空闲回收，见 [Grasp 完整示例](https://github.com/cocofhu/grasp/blob/main/server/config.example.yaml) |
+| `sandbox.sandbox_max_attempts` / `sandbox.sandbox_retry_backoff_seconds`（`GRASP_SANDBOX_MAX_ATTEMPTS` / `GRASP_SANDBOX_RETRY_BACKOFF_SEC`） | `3` / `2` 秒 | 沙箱可重试故障的重试次数与退避基数 |
+| `sandbox.env` / `GRASP_SANDBOX_ENV` | 空 | 注入所有沙箱的通用环境变量（环境变量格式为 `K=V,K2=V2`）；敏感密钥请放入凭据页，切勿配置于此 |
+| `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` | `https://models.dev/api.json` | OpenCode 模型目录地址，出网受限时可指向内网镜像 |
+| `github.oauth_client_id` / `GRASP_GITHUB_OAUTH_CLIENT_ID` | 空 | 已启用 Device Flow 的 GitHub OAuth App Client ID，用于开启「用 GitHub 登录」，见[仓库与 Git 授权](/help/repositories/#github-login) |
+| `codex_login.refresh_lead` / `codex_login.check_interval` | `96h` / `10m` | Codex ChatGPT 登录令牌提前续期时间与检查周期；刷新令牌仅由平台持有，沙箱只获取剥离刷新令牌后的副本 |
+| `codex_login.auth_base_url` | `https://auth.openai.com` | Codex 登录续期与设备码登录的认证服务地址，请求遵循 `HTTPS_PROXY` |
+| `browser.max_tabs` 等 | `16` | 沙箱桌面预览的并发标签页上限与空闲回收参数，见 [Grasp 完整示例配置](https://github.com/cocofhu/grasp/blob/main/server/config.example.yaml) |
 
-全部字段见[配置索引](/help/configuration-reference/)。
+完整服务端字段列表见[配置项索引](/help/configuration-reference/)。
 
-## 检查是否生效 {#verify}
+## 检查配置是否生效 {#verify}
 
-1. 检查 Grasp `/api/health` 和 Gateway `/healthz`，然后核对启动日志中的后端和配置来源。
-2. 打开「设置 → 常规」，核对实际值、来源和锁定状态。
-3. 用同一个 Agent 启动测试环境，核对网关、模板、资源和预览入口。使用[首次运行指南](/guide/first-run/)检查模型和仓库。
-4. 查看[配置索引](/help/configuration-reference/)以按字段查找 YAML 路径、环境变量与缺省值。完整网关字段见[部署参数参考](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md)。
+1. 分别访问 Grasp `/api/health` 与沙箱网关 `/healthz`，并核对启动日志中打印的后端类型与配置来源。
+2. 打开「设置 → 常规」，确认各项参数的生效值、配置来源与环境变量锁定状态。
+3. 使用目标 Agent 启动一个测试沙箱，核对所连网关、模板、资源规格与预览入口；可结合[首次运行](/guide/first-run/)逐项核验模型与仓库克隆。
+4. 如需查阅网关与沙箱内部完整参数，见[网关参数](/help/gateway-reference/)及仓库中的[部署参数参考](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md)。

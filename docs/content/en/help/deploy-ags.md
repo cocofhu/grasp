@@ -1,7 +1,7 @@
 ---
 title: Connect Tencent Cloud Agent Sandbox
 navTitle: Tencent Cloud AGS
-description: Run Grasp sandboxes on Tencent Cloud Agent Sandbox (AGS) — prepare the registry and permissions, publish a sandbox tool, configure the E2B gateway, then verify and troubleshoot.
+description: Deploy and run Grasp sandboxes on Tencent Cloud Agent Sandbox (AGS)—prepare the registry and IAM permissions, publish a sandbox tool, configure the E2B gateway, and verify or troubleshoot the stack.
 section: deploy
 order: 18.5
 keywords: [Tencent Cloud, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, sandbox tool, prepare-ags-template, tencent-ags, envd]
@@ -9,62 +9,62 @@ keywords: [Tencent Cloud, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, sand
 
 ![Animation: the gateway YAML keeps the E2B driver and sets dialect: tencent-ags, the regional apiURL and the sandbox tool ID. On the build host, ags.Dockerfile adds envd and the image is pushed; prepare-ags-template.py precaches it, creates the sandbox tool and probes it. Grasp and the gateway share a host, and the gateway calls the AGS control API with its API key and reaches sandboxes over the 8081 relay. Finally create, pause and resume, and every connection are checked.](/assets/help/video/deploy-ags-en.mp4)
 
-Tencent Cloud Agent Sandbox (AGS, part of the Agent Runtime product) exposes an E2B-compatible control API and private traffic channel. Grasp connects to it with the existing E2B gateway driver; set `e2b.dialect: tencent-ags` in the gateway configuration and no separate adapter gateway is needed. Sandboxes can still **pause and resume with memory**, and idle reclaim follows the E2B rules.
+Tencent Cloud Agent Sandbox (AGS, part of Agent Runtime) exposes an E2B-compatible control API and private relay channel. Grasp connects to it using the built-in E2B gateway driver—simply set `e2b.dialect: tencent-ags` in the gateway YAML with no separate adapter gateway required. Sandboxes retain full **memory-preserving pause and resume** and follow standard E2B idle reclaim rules.
 
-This chapter walks through one complete setup:
+This guide covers the complete setup sequence:
 
-1. Prepare Tencent Cloud resources: an image registry, a pull role and account permissions.
-2. Build and push an image that contains envd.
-3. Publish the image as an AGS sandbox tool with the preparation tool.
+1. Prepare Tencent Cloud prerequisites: image registry, pull role, and publishing sub-account permissions.
+2. Build and push a sandbox image bundled with `envd`.
+3. Publish the image as an AGS sandbox tool using the preparation utility.
 4. Configure and start the gateway and Grasp.
-5. Verify the deployment.
+5. Verify the deployment end to end.
 
-The deployment boundary (Grasp and the gateway on one host, credentials kept in the gateway, and so on) is the same as in [E2B deployment](/en/help/deploy-e2b/#boundary) and isn't repeated here.
+Deployment boundaries (Grasp and the gateway on one host, credentials scoped to the gateway, and callback path restrictions) match [E2B deployment](/en/help/deploy-e2b/#boundary).
 
 ## Differences from standard E2B {#differences}
 
 | Aspect | Standard E2B | Tencent Cloud AGS |
 | --- | --- | --- |
-| Template | E2B builds a template from the image with its SDK | A sandbox tool runs the image directly, so the image must contain envd |
-| `templateID` | The template ID returned by E2B | The sandbox tool ID, such as `sdt-xxxxxxxx` |
+| Template | Built via E2B SDK from an OCI image | A sandbox tool runs the container image directly, so the image must include `envd` |
+| `templateID` | Template ID returned by E2B | Sandbox tool ID, formatted as `sdt-xxxxxxxx` |
 | Preparation tool | `prepare-template.py` | `prepare-ags-template.py` |
-| Gateway settings | `apiURL`, plus `sandboxURL` when self-hosted | `dialect: tencent-ags`, the regional `apiURL`, `sandboxURL` left empty |
-| Disk | Set by the template | Only 1, 5, 10 or 20 GiB; 20 GiB leaves about 19.6 GiB usable |
-| Desktop workspace minimum | 30 GiB | 10 GiB |
-| Internal network access | Self-hosted setups can add exceptions in the orchestrator | This chapter covers public mode only; sandboxes reach the Grasp callback over the internet |
+| Gateway config | `apiURL` (plus `sandboxURL` when self-hosted) | `dialect: tencent-ags`, regional `apiURL`, `sandboxURL` left blank |
+| Disk tiers | Determined by template | Fixed `1`, `5`, `10`, or `20 GiB` tiers; `20 GiB` yields roughly `19.6 GiB` usable space |
+| Desktop minimum workspace | `30 GiB` | `10 GiB` |
+| Internal network access | Orchestrator CIDR exceptions when self-hosted | This guide covers public mode only; sandboxes reach the Grasp callback over the internet |
 
-Under `tencent-ags` the gateway adapts in two places. AGS always reports envd version `0.2.10`, whatever envd actually runs in the image, so that value is no longer a gate (sandbox identity, token and ownership checks are unchanged). Bootstrap processes also start with an explicit root working directory, so AGS's `/workspace` default doesn't matter. The preparation tool checks the real envd version in its probe instead.
+Under `tencent-ags`, the gateway adapts in two places: AGS always reports `envd` version `0.2.10` regardless of the binary inside the image, so the gateway skips that version gate (identity, token, and ownership checks remain enforced) while the preparation tool verifies the real `envd` version during its probe; and bootstrap commands explicitly start from `/` so AGS's default `/workspace` working directory does not interfere.
 
 ## Before you start {#prerequisites}
 
 | Item | Requirement |
 | --- | --- |
-| Region | Pick one AGS region, such as `ap-guangzhou`. The registry, precache and sandbox tools all live there |
-| Registry | **TCR Enterprise** in the same region (recommended for production) or **CCR Personal** (fine for trials) |
-| Build host | Linux amd64 with Docker and Python 3, ideally in the same Tencent Cloud region. The full image is about 4 GB, and cross-border pushes can take over 10 minutes |
-| Runtime host | Same as [E2B deployment](/en/help/deploy-e2b/#boundary): Linux amd64, Docker Compose, Grasp and the gateway on one host |
-| Callback address | An **HTTPS address reachable from the internet** that sandboxes use for the Grasp callback entry (`GRASP_MCP_ADVERTISE`) |
+| Region | Choose one AGS region (such as `ap-guangzhou`); the registry, precache, and sandbox tools all live in that region |
+| Registry | **TCR Enterprise** in the same region (recommended for production) or **CCR Personal** (for trials) |
+| Build host | Linux amd64 with Docker and Python 3, ideally in the same Tencent Cloud region (full images are ~4 GB; cross-region pushes can exceed 10 minutes) |
+| Runtime host | Same as [E2B deployment](/en/help/deploy-e2b/#boundary): Linux amd64, Docker Compose, Grasp and gateway on the same host |
+| Callback address | An **internet-reachable HTTPS address** for sandbox callbacks to Grasp (`GRASP_MCP_ADVERTISE`) |
 
 ### 1. CAM role for image pulls {#role}
 
-AGS assumes this role to pull images from your private registry.
+AGS assumes this role when pulling images from your private registry:
 
-1. In the Tencent Cloud CAM console, open Roles and choose Create Role.
-2. Choose "Tencent Cloud product service" as the carrier, then **Agent Runtime**. When creating it through the API or Terraform, the trusted principal is the service `ags.cloud.tencent.com`.
-3. Attach the preset policy **`QcloudTCRReadOnlyAccess`**. CCR Personal needs it too: with only `QcloudCCRReadOnlyAccess`, sandbox tool creation fails with `AuthFailure.Registry`.
-4. Name the role, for example `grasp-ags-pull`, and note its RoleArn: `qcs::cam::uin/<owner UIN>:roleName/grasp-ags-pull`.
+1. In the Tencent Cloud CAM console, navigate to **Roles** and select **Create Role**.
+2. Select **Tencent Cloud Service** as the trusted entity type, then choose **Agent Runtime** (when provisioning via API or Terraform, set the trusted service principal to `ags.cloud.tencent.com`).
+3. Attach the managed policy **`QcloudTCRReadOnlyAccess`**. This is required even for CCR Personal—attaching only `QcloudCCRReadOnlyAccess` fails sandbox tool creation with `AuthFailure.Registry`.
+4. Name the role (for example `grasp-ags-pull`) and record its ARN: `qcs::cam::uin/<owner-UIN>:roleName/grasp-ags-pull`.
 
-For finer-grained access, follow the minimum-permission example in [Tencent Cloud's documentation](https://cloud.tencent.com/document/product/1814/129691) and scope it to your repositories.
+For least-privilege scoping to specific repositories, follow the minimal policy example in the [Tencent Cloud documentation](https://cloud.tencent.com/document/product/1814/129691).
 
 ### 2. Permissions for the publishing account {#permissions}
 
-The sub-account that runs the preparation tool needs the following, and can be limited to your release tool-name prefix:
+The sub-account running the preparation script needs the permissions below (which can be scoped to your release tool-name prefix):
 
 | Service | Actions |
 | --- | --- |
 | AGS | `CreatePreCacheImageTask`, `DescribePreCacheImageTask`, `CreateSandboxTool`, `DescribeSandboxToolList`; add `DeleteSandboxTool` and `DeletePreCacheImage` to retire old releases |
-| CAM | `cam:PassRole` on the role above |
-| Registry | Push access (a CI account is enough) |
+| CAM | `cam:PassRole` on the pull role created above |
+| Registry | Image push access (a CI account is sufficient) |
 
 Example custom policy for `cam:PassRole`:
 
@@ -73,28 +73,28 @@ Example custom policy for `cam:PassRole`:
   "version": "2.0",
   "statement": [
     {"effect": "allow", "action": ["cam:PassRole"],
-     "resource": ["qcs::cam::uin/<owner UIN>:roleName/grasp-ags-pull"]}
+     "resource": ["qcs::cam::uin/<owner-UIN>:roleName/grasp-ags-pull"]}
   ]
 }
 ```
 
 ### 3. Credentials {#credentials}
 
-The setup uses two separate credentials. Pass both through the environment only, never on the command line, in configuration files or in the repository:
+Two separate credentials are required. Supply both strictly through environment variables—never via command-line arguments, config files, or Git:
 
 | Credential | Source | Used by |
 | --- | --- | --- |
-| Tencent Cloud API key (`TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY`, plus `TENCENTCLOUD_SESSION_TOKEN` for STS temporary credentials) | The publishing account's API key or temporary credentials | Preparation tool: precache and sandbox tool creation |
-| AGS API key | API Key management in the AGS console, or the `CreateAPIKey` API | The preparation tool's probe (`E2B_API_KEY`) and the running gateway |
+| Tencent Cloud API key (`TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY`, plus `TENCENTCLOUD_SESSION_TOKEN` for STS temporary credentials) | Publishing sub-account API key or temporary STS token | Preparation tool: image precache and sandbox tool creation |
+| AGS API key | AGS console API Key management or `CreateAPIKey` API | Preparation tool probe (`E2B_API_KEY`) and the running sandbox gateway |
 
 ## Step 1: Build and push the image {#image}
 
-AGS runs the image directly, so it must contain envd. The repository's `ags.Dockerfile` adds [Tencent's modified envd](https://cloud.tencent.com/document/product/1814/137275) `v0.5.14` to a pinned Grasp environment image and writes the same login environment that E2B templates get; nothing else changes.
+Because AGS executes the image directly, `envd` must be baked in. The repository's `ags.Dockerfile` layers [Tencent's modified envd](https://cloud.tencent.com/document/product/1814/137275) `v0.5.14` and standard E2B login environment files onto a digest-pinned Grasp environment image without altering anything else.
 
 From the repository root:
 
 ```bash
-export SANDBOX_OCI_IMAGE=ghcr.io/cocofhu/universal-sandbox@sha256:<environment image digest>
+export SANDBOX_OCI_IMAGE=ghcr.io/cocofhu/universal-sandbox@sha256:<environment-image-digest>
 export AGS_IMAGE_TAG=<registry>/<namespace>/grasp-ags:<version>
 
 docker build --platform=linux/amd64 \
@@ -104,7 +104,7 @@ docker build --platform=linux/amd64 \
 docker push "$AGS_IMAGE_TAG"
 ```
 
-Note the `digest: sha256:…` on the last line of the `docker push` output; the next step needs it. The environment image must be pinned with `@sha256:`. For a desktop template, use the digest of `universal-sandbox:<version>-desktop` instead.
+Record the `digest: sha256:…` printed on the final line of `docker push`. Always pin the base environment image by `@sha256:`; for desktop templates, supply the digest of `universal-sandbox:<version>-desktop`.
 
 ## Step 2: Publish the sandbox tool {#publish}
 
@@ -112,11 +112,11 @@ Note the `digest: sha256:…` on the last line of the `docker push` output; the 
 python3 -m venv /tmp/grasp-ags-builder
 /tmp/grasp-ags-builder/bin/python -m pip install -r sandbox-gateway/deploy/e2b/requirements-ags.txt
 
-# Set TENCENTCLOUD_SECRET_ID, TENCENTCLOUD_SECRET_KEY and E2B_API_KEY (the AGS API key) first.
+# Export TENCENTCLOUD_SECRET_ID, TENCENTCLOUD_SECRET_KEY, and E2B_API_KEY (the AGS API key) first.
 /tmp/grasp-ags-builder/bin/python sandbox-gateway/deploy/e2b/prepare-ags-template.py \
-  --image "$AGS_IMAGE_TAG@sha256:<digest from the push>" \
+  --image "$AGS_IMAGE_TAG@sha256:<digest-from-push>" \
   --registry-type enterprise \
-  --role-arn "qcs::cam::uin/<owner UIN>:roleName/grasp-ags-pull" \
+  --role-arn "qcs::cam::uin/<owner-UIN>:roleName/grasp-ags-pull" \
   --region ap-guangzhou \
   --tool-name grasp-standard-v1 \
   --name standard \
@@ -126,26 +126,26 @@ python3 -m venv /tmp/grasp-ags-builder
 
 | Flag | Meaning |
 | --- | --- |
-| `--image` | `repository:tag@sha256:digest`. The full reference goes to AGS, which rejects both precache and tool creation if the tag now points elsewhere |
+| `--image` | `repository:tag@sha256:digest`; passed verbatim to AGS so precache and tool creation fail if the tag was repointed |
 | `--registry-type` | `enterprise` (TCR Enterprise) or `personal` (CCR Personal) |
-| `--role-arn` | The pull role from the previous section |
-| `--tool-name` | A new sandbox tool name; bump the version on every release, such as `grasp-standard-v2` |
-| `--name` | The template name in the gateway, also the `profile` in Grasp named connections |
-| `--cpu-count` / `--memory-mb` | Sandbox size; memory must be a multiple of 1024 |
-| `--storage-gib` | Disk tier, default 20; one of 1, 5, 10 or 20 |
-| `--minimum-workspace-gib` | Free space `/root/workspace` must have at creation; defaults to the disk tier minus 1 and must be below it |
-| `--desktop` | The image is the desktop variant; also checks desktop dependencies and needs at least 4 CPU, 8192 MiB and 10 GiB of workspace, so only the 20 GiB tier works |
-| `--dry-run` | Validate arguments only, without contacting Tencent Cloud |
+| `--role-arn` | Pull role ARN created in the previous step |
+| `--tool-name` | New sandbox tool name; increment the version per release (such as `grasp-standard-v2`) |
+| `--name` | Template key in the gateway YAML, matching `profile` in Grasp named connections |
+| `--cpu-count` / `--memory-mb` | Sandbox compute size; memory must be a multiple of `1024` |
+| `--storage-gib` | Disk tier: `1`, `5`, `10`, or `20` (default `20`) |
+| `--minimum-workspace-gib` | Minimum free space required in `/root/workspace` at startup; defaults to disk tier minus `1` and must remain below the tier |
+| `--desktop` | Marks the image as desktop variant, checks desktop dependencies, and requires at least `4` CPU, `8192` MiB RAM, and `10` GiB workspace (requires the `20` GiB tier) |
+| `--dry-run` | Validates arguments locally without calling Tencent Cloud |
 
-The tool runs three stages in order:
+The script executes three stages sequentially:
 
-1. **Precache the image** with the full `tag@digest` reference. If the tag now points at a different image, the platform rejects it; the tool also checks the precached digest.
-2. **Create the sandbox tool** with the same `tag@digest` reference: start command `/usr/bin/envd`, a `/health` probe, ports 49983 (envd) and 8081 (gateway relay), public networking. It waits for `ACTIVE` and checks the digest again.
-3. **Probe**: start a temporary sandbox from the tool with no public ingress or egress and a 5-minute expiry, check the bootstrap, `IMAGE_LEVEL`, every Agent CLI, the envd version (0.3.0 or later) and the actual free space, then delete it.
+1. **Precache the image** using the full `tag@digest` reference; AGS rejects the call if the tag moved, and the script cross-checks the resulting digest.
+2. **Create the sandbox tool** with the same `tag@digest`, start command `/usr/bin/envd`, `/health` probe, ports `49983` (`envd`) and `8081` (gateway relay), and public networking; waits for `ACTIVE` and re-verifies the digest.
+3. **Probe**: launches an isolated temporary sandbox (no public ingress/egress, 5-minute TTL) to validate the bootstrap script, `IMAGE_LEVEL`, every agent CLI, the real `envd` version (`>= 0.3.0`), and usable free space before deleting it.
 
-Measured times: about 4 minutes to precache the standard image and 6 for the desktop image; tool creation and the probe take a few seconds each. Re-running with the same tag reuses the existing precache.
+Typical timings: ~4 minutes to precache the standard image (~6 minutes for desktop), plus seconds each for tool creation and probing. Re-running against the same tag reuses the existing precache.
 
-On success the JSON output includes two ready-to-use blocks:
+A successful run writes two ready-to-use configuration blocks into the output JSON:
 
 ```json
 {
@@ -157,16 +157,16 @@ On success the JSON output includes two ready-to-use blocks:
 }
 ```
 
-On failure, `stage` shows where it stopped (`precache`, `tool`, `probe` or `cleanup`) and `message` explains why; when the sandbox tool fails, `toolStatusReason` carries Tencent Cloud's error code. If the `tool` or `probe` stage fails (the tool never becomes `ACTIVE`, the wait times out, the digest differs, or the probe fails), the sandbox tool is kept and `toolID` is reported for investigation; delete it in the AGS console when you're done.
+On failure, `stage` indicates where execution stopped (`precache`, `tool`, `probe`, or `cleanup`), `message` describes the error, and `toolStatusReason` includes Tencent Cloud's error code when tool creation fails. If `tool` or `probe` fails, the created tool is preserved and its `toolID` is printed for inspection; delete it in the AGS console once diagnosed.
 
-A sandbox tool pins the image digest when it is created. In testing, re-pushing the same tag with a different image did not change what new sandboxes from that tool ran. Still use a new tag for every release and turn on tag immutability in TCR Enterprise, so versions stay easy to trace.
+AGS locks the image digest at sandbox tool creation time—overwriting the tag later does not alter new sandboxes launched from that tool. Even so, always publish under a fresh tag and enable tag immutability in TCR Enterprise for clear auditability.
 
 Publish the desktop template separately:
 
 ```bash
 /tmp/grasp-ags-builder/bin/python sandbox-gateway/deploy/e2b/prepare-ags-template.py \
   --image "$AGS_DESKTOP_IMAGE_TAG@sha256:<digest>" \
-  --registry-type enterprise --role-arn "qcs::cam::uin/<owner UIN>:roleName/grasp-ags-pull" \
+  --registry-type enterprise --role-arn "qcs::cam::uin/<owner-UIN>:roleName/grasp-ags-pull" \
   --tool-name grasp-desktop-v1 --name desktop --desktop \
   --cpu-count 4 --memory-mb 8192 --minimum-workspace-gib 10 \
   --output /tmp/grasp-ags-desktop.json
@@ -174,7 +174,7 @@ Publish the desktop template separately:
 
 ## Step 3: Configure the gateway and Grasp {#configure}
 
-Copy `gatewayE2B` and `gatewayTemplates` into the gateway YAML (start from `sandbox-gateway/deploy/e2b/gateway.example.yaml` and keep it outside the repository):
+Copy `gatewayE2B` and `gatewayTemplates` into your gateway YAML outside the repository (starting from `sandbox-gateway/deploy/e2b/gateway.example.yaml`):
 
 ```yaml
 driver: e2b
@@ -188,25 +188,25 @@ e2b:
     desktop:  {templateID: sdt-yyyyyyyy, cpuCores: 4, memoryMB: 8192, diskGi: 10}
 ```
 
-Leave `sandboxURL` out; the gateway uses the domain AGS returns for each sandbox. With a single template, `defaultTemplate` can be omitted.
+Leave `sandboxURL` unset so the gateway uses the per-sandbox hostname returned by AGS. `defaultTemplate` may be omitted when only one template is defined.
 
-Keep the environment file outside the repository with restricted permissions, for example `/absolute/private/grasp-ags.env`:
+Create a permission-restricted env file outside the repository (for example `/absolute/private/grasp-ags.env`):
 
 ```dotenv
 GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.ags.yaml
-E2B_API_KEY=<AGS API key>
-SANDBOX_GATEWAY_API_KEY=<key shared by Grasp and the gateway>
-GRASP_SECRETS_KEY=<stable encryption key>
+E2B_API_KEY=<AGS-API-key>
+SANDBOX_GATEWAY_API_KEY=<key-shared-by-Grasp-and-gateway>
+GRASP_SECRETS_KEY=<stable-encryption-key>
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 
-- `E2B_API_KEY` is the AGS API key; the gateway uses it to call AGS.
-- `GRASP_MCP_ADVERTISE` must be an HTTPS address AGS sandboxes can reach from the internet. It only needs to forward `/mcp/`, `/sandbox-inject/` and `GET /embed-api/origin/<runID>`; see the [E2B deployment boundary](/en/help/deploy-e2b/#boundary).
-- Instead of putting `dialect` and `apiURL` in the YAML, you can set `E2B_DIALECT=tencent-ags` and `E2B_API_URL=https://api.ap-guangzhou.tencentags.com` in the environment file. When both are set, the environment wins.
+- `E2B_API_KEY` holds the AGS API key used by the gateway.
+- `GRASP_MCP_ADVERTISE` must be an internet-reachable HTTPS URL exposing only `/mcp/`, `/sandbox-inject/`, and `GET /embed-api/origin/<runID>`; see [E2B deployment boundary](/en/help/deploy-e2b/#boundary).
+- You can alternatively supply `E2B_DIALECT=tencent-ags` and `E2B_API_URL=https://api.ap-guangzhou.tencentags.com` via environment variables, which take precedence over YAML.
 
-Start the stack and issue a setup code:
+Start the stack and issue an installation code:
 
 ```bash
 docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml config --quiet
@@ -214,44 +214,44 @@ docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml up
 docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-Use the setup code in the web UI to create the first administrator. To use the desktop template, set `profile: desktop` in a Grasp named connection.
+Create the initial admin using the installation code in the web UI. To route sessions to the desktop template, configure `profile: desktop` on a Grasp named connection.
 
-## Step 4: Verify {#verify}
+## Step 4: Verify and known limitations {#verify}
 
-The template probe doesn't replace a real run. Create a Solo session in Grasp and confirm each item:
+The template probe does not replace end-to-end verification. Launch a Solo session in Grasp and confirm:
 
-- The session starts, and the agent reads and writes `/root/workspace` and finishes a turn.
-- The terminal, browser IDE (code-server) and app preview work, and the agent's MCP calls reach Grasp.
-- After Stop environment, reopening the session resumes the same sandbox with files and background processes intact.
-- With the SSH gateway enabled, a local IDE can connect; see [Local IDE](/en/help/local-ide/).
-- On the desktop template, the desktop is visible, the desktop MCP can take screenshots and launch apps, and the Blender MCP can edit the scene.
-- After deleting the session, the matching sandbox instance is gone from the AGS console.
+- the session starts cleanly and the agent reads/writes `/root/workspace` and finishes a turn;
+- the terminal, browser IDE (code-server), and app preview work, and MCP calls reach Grasp;
+- after **Stop environment**, reopening resumes the same sandbox with files and background processes intact;
+- with the SSH gateway enabled, a local IDE connects cleanly; see [Local IDE](/en/help/local-ide/);
+- on the desktop template, the desktop streams cleanly, desktop MCP captures screenshots and launches apps, and Blender MCP manipulates scenes;
+- deleting the session removes the corresponding sandbox instance from the AGS console.
 
-This repository has been tested with the gateway code in the Guangzhou region: create and ready in about 10–13 seconds, pause in about 10 seconds, resume in about 1–4 seconds, with SSH, IDE, preview, CDP, noVNC, the desktop MCP and the Blender MCP all working and processes and scenes kept across resume. Not yet accepted on AGS: Docker inside the sandbox, multiple snapshots (`solo_backup.keep > 1`) and VPC networking.
+**Verified status and current limitations**: In `ap-guangzhou` benchmarks, sandboxes reach ready in roughly 10–13 seconds, pause in ~10 seconds, and resume in 1–4 seconds, with SSH, IDE, previews, CDP, noVNC, desktop MCP, and Blender MCP verified across resume. Capabilities not yet verified on AGS include Docker-in-Docker inside sandboxes, multiple snapshots (`solo_backup.keep > 1`), and VPC private networking.
 
 ## Releases and rollback {#release}
 
-- To upgrade the environment image, build a new tag (never overwrite an existing one), publish it with a new `--tool-name`, replace `templateID` in the gateway YAML with the new tool ID, and restart the gateway.
-- Keep the previous sandbox tool. To roll back, change `templateID` back; existing sandboxes are unaffected.
-- For gradual rollout, register the old and new template names in one gateway or run a separate gateway, and shift traffic with the named connection's `profile` or `default_gateway`.
-- For multiple regions, precache and create tools in each region and run one gateway per region with its own `apiURL` and `stateDir`.
-- Delete unused tools and precaches in the AGS console; the platform refuses to delete precaches still referenced by sandboxes.
+- To upgrade the environment image, push a new tag (never overwrite an existing tag), publish with a new `--tool-name`, update `templateID` in the gateway YAML, and restart the gateway.
+- Retain the previous sandbox tool so rolling back requires only restoring the previous `templateID`; existing sandboxes continue unaffected.
+- For gradual rollouts, register both template names in one gateway (or run a canary gateway) and shift traffic via `profile` or `default_gateway` in Grasp named connections.
+- For multi-region deployments, precache and create tools per region and run one gateway per region with distinct `apiURL` and `stateDir`.
+- Delete retired tools and precaches in the AGS console; precaches still referenced by active sandboxes are protected against deletion.
 
-Billing covers AGS CPU and memory run time plus storage; paused sandboxes, precache and the registry are billed separately. See [Tencent Cloud billing](https://cloud.tencent.com/document/product/1814/133249).
+Billing covers AGS CPU/memory runtime and storage, with paused sandboxes, precache, and registry billed separately; see [Tencent Cloud billing](https://cloud.tencent.com/document/product/1814/133249).
 
 ## Troubleshooting {#troubleshooting}
 
 | Symptom | Cause and fix |
 | --- | --- |
-| `toolStatusReason` is `AuthFailure.Registry` | The pull role lacks `QcloudTCRReadOnlyAccess`, or its carrier isn't Agent Runtime |
-| `CreateSandboxTool was rejected` with `UnauthorizedOperation` | The publishing account lacks the AGS actions or `cam:PassRole` |
-| `does not resolve to the supplied digest`, or `the precached image digest differs from the pinned --image digest` | The tag was pushed with a different image. Confirm the digest or use a new tag |
-| Sandbox tool `FAILED` with `DependencyUnavailable` | The platform couldn't pull the image, usually from a third-party registry or a network glitch. Confirm the registry is in the same region and retry |
-| `private dependency/capacity probe failed` | The image isn't a Grasp environment image, or its envd, CLIs or bootstrap don't match this code version. Rebuild from the environment image for your Grasp version |
-| Not enough free space | `--minimum-workspace-gib` exceeds what the disk tier provides; the 20 GiB tier allows at most 19 |
-| Bootstrap fails or waits until it times out after a session is created | Under `tencent-ags` the gateway can't see the real envd version and relies on the preparation tool's probe. Make sure the sandbox tool was published with `prepare-ags-template.py`: a hand-made tool, or an image with an older envd, fails only at this point |
-| Gateway log shows `unsupported envd version` | The gateway configuration is missing `dialect: tencent-ags`, or the gateway is too old |
-| Gateway log shows `cwd '/workspace' does not exist` | The gateway is too old; upgrade to a version that supports `tencent-ags` |
-| A new session hangs while downloading the runtime | Sandboxes can't reach `GRASP_MCP_ADVERTISE`. Make sure it's an internet-reachable HTTPS address that exposes only the callback paths |
+| `toolStatusReason` is `AuthFailure.Registry` | Pull role lacks `QcloudTCRReadOnlyAccess` or its trusted entity type is not set to Agent Runtime |
+| `CreateSandboxTool was rejected` with `UnauthorizedOperation` | Publishing sub-account lacks required AGS actions or `cam:PassRole` |
+| `does not resolve to the supplied digest` or `the precached image digest differs from the pinned --image digest` | Tag was overwritten with another image; re-verify the digest or push under a fresh tag |
+| Sandbox tool `FAILED` with `DependencyUnavailable` | Platform could not pull the image (typically cross-region or transient registry failure); verify same-region registry and retry |
+| `private dependency/capacity probe failed` | Image is not a matching Grasp environment image, or `envd`, CLIs, or bootstrap are out of sync; rebuild from the matching release image |
+| Insufficient free space | `--minimum-workspace-gib` exceeds usable space for the disk tier (`20 GiB` tier allows at most `19`) |
+| Bootstrap fails or times out after session creation | Under `tencent-ags` the gateway relies on the preparation probe for real `envd` version checks; ensure the tool was published via `prepare-ags-template.py` rather than created manually or built with an outdated `envd` |
+| Gateway log reports `unsupported envd version` | Gateway YAML is missing `dialect: tencent-ags`, or the gateway binary is outdated |
+| Gateway log reports `cwd '/workspace' does not exist` | Gateway binary is outdated; upgrade to a release supporting `tencent-ags` |
+| New session stalls while downloading the runtime bundle | Sandboxes cannot reach `GRASP_MCP_ADVERTISE`; verify it is an internet-reachable HTTPS endpoint exposing the callback paths |
 
-See the [gateway configuration index](/en/help/gateway-reference/#e2b) for every setting, and the repository's full [E2B deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md).
+See [Gateway options](/en/help/gateway-reference/#e2b) for all settings and the full [E2B deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md).

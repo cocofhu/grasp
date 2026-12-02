@@ -11,11 +11,11 @@ keywords: [install, self-host, start.sh, Docker, sign in, doctor]
 
 ## Prepare a host {#prerequisites}
 
-Use a Linux host with Git, Docker, and Docker Compose. The startup script pulls published images and runs Grasp and its Docker gateway on the host. For a shared or production host, Kubernetes, or E2B, start with [Deployment and configuration](/en/help/configuration/).
+You need a Linux host with Git, Docker, and Docker Compose installed. The startup script pulls the published images and starts both the Grasp server and its Docker sandbox gateway on the host. For shared hosts, production environments, Kubernetes, or E2B, start with [Deployment configuration](/en/help/configuration/).
 
 ## Start the published stack {#start}
 
-The published stack uses host networking. By default, Grasp and the Docker gateway listen on every host interface, on ports 8080 and 8899 respectively. For a local installation, use firewall or security group rules to restrict both ports to local access.
+The release Compose setup uses host networking. By default, Grasp and the Docker gateway listen on all host interfaces on ports `8080` and `8899`. For local evaluation, restrict both ports to localhost with host firewall or security group rules.
 
 ```bash
 git clone https://github.com/cocofhu/grasp.git
@@ -23,36 +23,36 @@ cd grasp
 ./start.sh -d
 ```
 
-Open [http://localhost:8080](http://localhost:8080) on the host. Run `./start.sh setup-code` and use the one-time code to create the first administrator. Use `./start.sh dev setup-code` for the source stack. Start with empty databases and data volumes and give each installation its own sandbox resources.
+Open [http://localhost:8080](http://localhost:8080) on the host, run `./start.sh setup-code` to issue a one-time setup code, and create the first administrator account in the browser (use `./start.sh dev setup-code` for the source development mode). Start fresh installations with an empty database, empty data directories, and dedicated sandbox resources.
 
-Check both services from the host.
+Verify both health endpoints from the host:
 
 ```bash
 curl -fsS http://localhost:8080/api/health
 curl -fsS http://localhost:8899/healthz
 ```
 
-The gateway pulls the sandbox image when you first create a sandbox. To warm the image beforehand, run `./start.sh pull`. Then follow [Your first run](/en/guide/first-run/) to set up a model and an agent.
+The gateway pulls the sandbox image on demand when you create your first sandbox. Run `./start.sh pull` ahead of time if you want to pre-pull the image. Once healthy, follow [First run](/en/guide/first-run/) to configure models and agents.
 
 ## Everyday commands {#commands}
 
 | Command | Effect |
 | --- | --- |
-| `./start.sh logs` | Follow service logs. |
-| `./start.sh restart` | Recreate release-stack services and keep `.localdata`. |
-| `./start.sh down` | Stop release-stack services and keep `.localdata`. |
-| `./start.sh pull` | Refresh the release images and warm the default sandbox image. |
-| `./start.sh dev -d` | Run the source development stack with frontend hot reload. |
+| `./start.sh logs` | Stream live service logs. |
+| `./start.sh restart` | Recreate release services while keeping `.localdata`. |
+| `./start.sh down` | Stop and remove release containers while keeping `.localdata`. |
+| `./start.sh pull` | Update release images and pre-pull the default sandbox image. |
+| `./start.sh dev -d` | Run the local source development stack with frontend hot reload. |
 
 ## Back up app data and attachments {#backup}
 
-Keep the database, app data, gateway state, and original deployment key in one recovery set. This preserves attachment references, sandbox records, and saved credentials together.
+Include the database, application data, gateway state, and encryption key in a single backup set so restored attachment references, sandbox records, and credentials remain consistent:
 
 | Location | Content |
 | --- | --- |
-| `.localdata/db` | The SQLite database and its related files. |
-| `.localdata/app-data` | Agent configuration and default attachment storage. Include the custom path if you set `GRASP_BLOBS_ROOT`. |
-| `.localdata/gateway` | Gateway records. |
-| Deployment configuration and original `GRASP_SECRETS_KEY` | Restore deployment settings and decrypt existing credentials. |
+| `.localdata/db` | SQLite database and journal files. |
+| `.localdata/app-data` | Agent configuration and default attachment blobs. Back up your custom path if `GRASP_BLOBS_ROOT` is set. |
+| `.localdata/gateway` | Sandbox gateway state directory. |
+| Deployment config and original `GRASP_SECRETS_KEY` | Restore server configuration and decrypt stored credentials. |
 
-Sandbox working files follow their own [save and restore policy](/en/help/sandbox-lifecycle/). Pause writes or take a consistent snapshot when backing up application data. If restored attachments show `blob:` errors or return 404, check that the database and attachment directory came from the same backup. To switch to MySQL or PostgreSQL, or keep workspace archives in S3, see [Storage and backups](/en/help/storage/).
+Sandbox working files follow their own [save and restore policy](/en/help/sandbox-lifecycle/). Pause writes or take a consistent snapshot when backing up application data. If restored attachments display `blob:` errors or return 404, verify that the database and blobs directory came from the same backup set. To use MySQL, PostgreSQL, or S3-compatible storage for workspace archives, see [Storage and backups](/en/help/storage/).

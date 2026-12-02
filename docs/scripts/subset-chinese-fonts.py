@@ -5,10 +5,12 @@ Run `npm run build` first, then:
   python3 scripts/subset-chinese-fonts.py path/to/IBMPlexSansSC-Regular.woff2
 
 The source font comes from the @ibm/plex-sans-sc npm package
-(fonts/complete/woff2/hinted/IBMPlexSansSC-Regular.woff2); the homepage
-headings use IBMPlexSansSC-SemiBold.woff2 from the same folder. The OFL reserves
+(fonts/complete/woff2/hinted/IBMPlexSansSC-Regular.woff2); headings use
+IBMPlexSansSC-SemiBold.woff2 from the same folder. The OFL reserves
 the name "Plex", so the subsets are renamed. Requires fonttools and brotli.
 """
+import html
+import re
 import sys
 from pathlib import Path
 
@@ -18,15 +20,47 @@ from fontTools.ttLib import TTFont
 DOCS = Path(__file__).resolve().parent.parent
 PUBLIC = DOCS / "public"
 FONTS = DOCS / "site" / "assets" / "fonts"
-# Keep in sync with the unicode-range of both faces in site/css/tokens.css.
+# Keep in sync with the unicode-range of all Chinese faces in site/css/tokens.css.
 RANGES = [(0x3000, 0x303F), (0x3400, 0x9FFF), (0xFF00, 0xFFEF)]
 HOME = [PUBLIC / "index.html", PUBLIC / "en" / "index.html"]
+HEADINGS = re.compile(r"<h[1-3]\b[^>]*>([\s\S]*?)</h[1-3]>", re.IGNORECASE)
+
+
+def extract_text_outside_tags(markup):
+    chars = []
+    in_tag = False
+    for ch in markup:
+        if ch == "<":
+            in_tag = True
+            continue
+        if ch == ">":
+            in_tag = False
+            continue
+        if not in_tag:
+            chars.append(ch)
+    return "".join(chars)
+
+
+def chinese_in_text(text):
+    return {ord(c) for c in text if any(lo <= ord(c) <= hi for lo, hi in RANGES)}
 
 
 def chinese(files):
     found = set()
     for file in files:
-        found.update(ord(c) for c in file.read_text(encoding="utf-8") if any(lo <= ord(c) <= hi for lo, hi in RANGES))
+        found.update(chinese_in_text(file.read_text(encoding="utf-8")))
+    return found
+
+
+def chinese_headings(files):
+    found = set()
+    for file in files:
+        if file.suffix != ".html":
+            continue
+        raw = file.read_text(encoding="utf-8")
+        for match in HEADINGS.finditer(raw):
+            plain = html.unescape(extract_text_outside_tags(match.group(1)))
+            found.update(chinese_in_text(plain))
     return found
 
 
@@ -55,12 +89,17 @@ def main():
     every = [p for p in PUBLIC.rglob("*") if p.suffix in (".html", ".json", ".js")]
     home = chinese(HOME + [p for p in every if p.suffix == ".js"])
     docs = chinese(every) - home
-    missing = (home | docs) - set(TTFont(source).getBestCmap())
-    if missing:
-        sys.exit("Source font lacks: " + "".join(sorted(map(chr, missing))))
+    display = home | chinese_headings(every)
+    bold_source = source.replace("-Regular.", "-SemiBold.")
+    missing_regular = (home | docs) - set(TTFont(source).getBestCmap())
+    if missing_regular:
+        sys.exit("Regular source font lacks: " + "".join(sorted(map(chr, missing_regular))))
+    missing_bold = display - set(TTFont(bold_source).getBestCmap())
+    if missing_bold:
+        sys.exit("SemiBold source font lacks: " + "".join(sorted(map(chr, missing_bold))))
     write(source, home, "Grasp Chinese Text", FONTS / "grasp-hans-text.woff2")
     write(source, docs, "Grasp Chinese Docs", FONTS / "grasp-hans-docs.woff2")
-    write(source.replace("-Regular.", "-SemiBold."), home, "Grasp Chinese Display", FONTS / "grasp-hans-display.woff2")
+    write(bold_source, display, "Grasp Chinese Display", FONTS / "grasp-hans-display.woff2")
 
 
 if __name__ == "__main__":

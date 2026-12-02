@@ -1,18 +1,18 @@
 ---
 title: Configuration index
-description: Find Grasp environment variables, YAML keys, their defaults, and what they control.
+description: Find Grasp environment variables, YAML keys, defaults, and what each setting controls.
 section: deploy
 order: 20
 reference: server
 keywords: [environment variable, YAML, GRASP, SBGW, defaults, setting, precedence, port]
 ---
 
-[Deployment and configuration](/en/help/configuration/) explains where to set each type of option and how to verify it. [General settings](/en/help/settings/) covers fields available in the application, including the YAML-only deployment keys for capacity and idle reclaim.
+[Deployment configuration](/en/help/configuration/) explains where each setting belongs, how values take effect, and how to verify them. [General settings](/en/help/settings/) documents fields editable in the UI, including capacity and idle reclaim, which are configured through YAML and General settings rather than environment variables.
 
 ## Gateway, templates, and sandbox runtime {#gateway}
 
-Browse the [gateway option index](/en/help/gateway-reference/) by backend. Use the [full deployment reference](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md) for Docker, Kubernetes, E2B, gateway, and sandbox runtime settings. The [gateway guide](/en/help/gateway/) explains the transport and preview choices.
+Browse [Gateway options](/en/help/gateway-reference/) by backend, or inspect the [full deployment reference](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md) for Docker, Kubernetes, E2B, gateway, and sandbox runtime parameters. See [Gateway and previews](/en/help/gateway/) to choose transport and preview policies.
 
 ## Grasp server options {#platform}
 
-This table comes from the server-generated reference. Compose, saved settings, and gateway defaults can affect live values. See [Configuration precedence](/en/help/configuration/#precedence).
+This table is imported from the server-generated configuration reference. Compose overrides, saved UI settings, and gateway defaults can affect live runtime values; see [Configuration precedence](/en/help/configuration/#precedence) to determine which value wins.

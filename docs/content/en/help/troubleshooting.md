@@ -9,24 +9,24 @@ keywords: [401, 403, 404, clone failed, timeout, capacity, OOM, failed, model un
 
 ## Identify the failing stage {#diagnose}
 
-Open the run detail, inbox, or Solo sandbox information. Note the failing stage, original error, agent and model group, gateway backend, and whether the environment is new. Keep relevant log context and redact credentials. Start with the first failure.
+Open the run detail, inbox, or Solo sandbox info panel and record the first failing stage, exact error text, active agent and model group, sandbox gateway backend, and whether the sandbox was freshly created or restored. Preserve surrounding log context while redacting secrets and credentials, then follow the matching row below:
 
 | Symptom | Check first | Next step |
 | --- | --- | --- |
-| Unavailable model group, empty model list, or API 401 | Credential validity, endpoint, protocol, and agent binding | Refresh the account or pick another available group. Verify with a short turn. [Model groups](/en/help/agents-models/) |
-| Clone 401, 403, or missing branch | URL, host, protocol, and repository access | Check the saved credential, then retry with an accessible branch. [Git access](/en/help/repositories/) |
-| Sandbox remains in preparation | Image pulls, templates, bootstrap logs, and gateway health | Check the first bootstrap error and then the readiness timeout and template resources. [Gateway](/en/help/gateway/) |
-| Capacity error or a queued run | Live usage, limit, and environments still releasing | Stop unused sessions or adjust capacity. Docker and Kubernetes retain slots until an explicit release. [Capacity](/en/help/settings/#sandbox-capacity) |
-| Preview unavailable | Listening app, preview registration, and transport policy | Check the service from a terminal, then the exposure policy. [Preview settings](/en/help/gateway/#preview) |
-| Saved setting seems ineffective | Source, lock state, and whether it applies at boot or runtime | Check precedence and verify with a new environment if appropriate. [Precedence](/en/help/configuration/#precedence) |
-| Attachments missing after restoring a backup | Database and attachment storage backup versions | Restore the same recovery set and verify any custom blob path. [Backups](/en/guide/quick-start/#backup) |
+| Unavailable model group, empty model list, or API 401 | Credential validity, API endpoint and protocol, agent bindings | Refresh the account in Credentials or pick another active group, then verify with a short turn. [Model groups and agents](/en/help/agents-models/) |
+| Clone 401, 403, or missing branch | Clone URL, host, protocol, and repository permissions | Verify the stored credential and retry against an accessible branch. [Repositories and Git access](/en/help/repositories/) |
+| Sandbox stuck preparing | First-time image pull, template config, bootstrap logs, and gateway `/healthz` | Inspect the first error in gateway logs, then verify readiness timeout and template resources. [Gateway and previews](/en/help/gateway/) |
+| Capacity error or queued run | Live slot usage vs. limit, sandboxes still tearing down | Stop unused sessions or raise the limit; Docker and Kubernetes hold slots until explicitly released. [General settings](/en/help/settings/#sandbox-capacity) |
+| Preview unavailable | Listening process, `set_preview` registration, exposure policy | Verify the server from a sandbox terminal, then check gateway exposure rules. [Gateway and previews](/en/help/gateway/#preview) |
+| Saved setting seems ineffective | Active value source, env lock state, runtime vs. startup scope | Verify configuration precedence and test with a fresh sandbox when required. [Deployment configuration](/en/help/configuration/#precedence) |
+| Attachments missing after restoring a backup | Database and attachment directory backup timestamps | Restore both from the same backup set and verify any custom `storage.blobs_root` path. [Storage and backups](/en/help/storage/#backup) |
 
-## A turn stalls or ends {#timeouts}
+## A turn stalls or ends early {#timeouts}
 
-Check whether it is waiting for a sandbox, detecting agent inactivity, hitting the node's total limit, or waiting for a human. Use the run state and reason to choose the next action. Output and CPU or I/O activity affect agent inactivity detection. If a turn has ended, save needed logs and artifacts, then retry a minimal step in an available environment. See [Time limits](/en/help/configuration/#time-limits).
+Check run details to distinguish sandbox provisioning waits, agent inactivity timeouts, node hard duration caps, and human gates. Active builds and shell commands generate CPU and disk I/O that count toward agent activity. If a turn has ended, save the relevant logs and artifacts before re-running a minimal step in a healthy sandbox. See [Deployment configuration](/en/help/configuration/#time-limits) for all four limits.
 
-## Understand reclaim and restore {#restore}
+## Check idle reclaim and restore {#restore}
 
-E2B can reclaim an idle environment and restore it on next use. Check whether the environment is stopped, saving, or restoring. To keep a development server running, check the keep-running setting and local IDE connection. Docker and Kubernetes behavior is listed in the [lifecycle comparison](/en/help/sandbox-lifecycle/).
+E2B sandboxes automatically reclaim when idle and restore from snapshots on next use. Inspect whether the sandbox info panel reports stopped, saving, or restoring; to keep a dev server alive, check the **Keep running** toggle or active local IDE SSH connections. Docker and Kubernetes sandboxes are never auto-reclaimed; see [Sandbox lifecycle](/en/help/sandbox-lifecycle/) for the full comparison.
 
-For a report, include the Grasp and gateway versions, backend type, reproduction steps, and the first error. [Open an issue](https://github.com/cocofhu/grasp/issues/new)
+When reporting an issue, include the Grasp and sandbox gateway versions, backend driver, reproduction steps, and the earliest error message: [Open an issue](https://github.com/cocofhu/grasp/issues/new).
