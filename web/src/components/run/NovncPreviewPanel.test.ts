@@ -77,6 +77,9 @@ vi.mock('@novnc/novnc/lib/rfb.js', () => ({
     focusCount = 0
     showDotCursor = false
     background = ''
+    /** viewOnly at each key release; noVNC drops releases sent while view-only. */
+    keyReleases: boolean[] = []
+    _keyboard = { _allKeysUp: () => this.keyReleases.push(this.viewOnly) }
     constructor(_host: HTMLElement, _channel: unknown) {
       rfbMocks.instances.push(this)
     }
@@ -517,6 +520,34 @@ describe('NovncPreviewPanel', () => {
     await toggle().trigger('click')
     expect(rfb.viewOnly).toBe(true)
     expect(wrapper.find('[data-testid="novnc-control-frame"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('releases held keys before returning to watch-only', async () => {
+    const wrapper = mountNovnc()
+    await flushPromises()
+    const rfb = rfbMocks.last() as unknown as { viewOnly: boolean; keyReleases: boolean[] }
+    const toggle = () => wrapper.get('[data-testid="novnc-control-toggle"]')
+    await toggle().trigger('click')
+    expect(rfb.keyReleases).toEqual([])
+
+    await toggle().trigger('click')
+    expect(rfb.keyReleases).toEqual([false])
+    expect(rfb.viewOnly).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('releases held keys when focus leaves the remote screen', async () => {
+    const wrapper = mountNovnc()
+    await flushPromises()
+    const rfb = rfbMocks.last() as unknown as { keyReleases: boolean[] }
+    const host = wrapper.get('.novnc-canvas-host')
+    await host.trigger('focusout')
+    expect(rfb.keyReleases).toEqual([])
+
+    await wrapper.get('[data-testid="novnc-control-toggle"]').trigger('click')
+    await host.trigger('focusout')
+    expect(rfb.keyReleases).toEqual([false])
     wrapper.unmount()
   })
 
