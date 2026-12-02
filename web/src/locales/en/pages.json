@@ -1240,7 +1240,10 @@
       "allSources": "All sources",
       "total": "{n} files",
       "backToFiles": "Back to files",
-      "newestFirst": "Newest first",
+      "runGroups": "{n} runs",
+      "pageSummary": "Page {page} of {pages}",
+      "clearSearch": "Clear search",
+      "searchPlaceholder": "Search artifacts…",
       "noMatchingSources": "No matching sources"
     },
     "settings": {

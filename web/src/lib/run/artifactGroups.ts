@@ -11,9 +11,9 @@ function sortByCreatedAtDesc(artifacts: Artifact[]): Artifact[] {
   return [...artifacts].sort((x, y) => new Date(y.createdAt).getTime() - new Date(x.createdAt).getTime())
 }
 
-/** Short run id for section titles: run-abc123 → #abc123 (matches RunListView strip + #). */
+/** Short run id for section titles: run-abc123 → #abc123, solo-388ce786-9f3d-… → #solo-388ce786. */
 export function runIdShort(id: string): string {
-  return '#' + id.replace(/^run-/, '')
+  return '#' + id.replace(/^run-/, '').replace(/^((?:[a-z]+-)?[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, '$1')
 }
 
 export function runSectionTitle(runTitle: string | undefined, runId: string): string {
