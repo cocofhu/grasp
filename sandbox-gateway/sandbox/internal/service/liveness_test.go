@@ -229,7 +229,7 @@ func TestToolLoop(t *testing.T) {
 		}
 	}
 	if !l.note(toolEvent("go test", `{"cmd":"go test ./..."}`)) {
-		t.Fatal("8 identical calls are a loop")
+		t.Fatal("16 identical calls are a loop")
 	}
 	if l.tool() != "go test" {
 		t.Fatalf("lastTool = %q", l.tool())
