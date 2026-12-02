@@ -228,6 +228,13 @@ function callerLabel(ev: AuditEvent) {
   return key ? t(key) : kind
 }
 
+/** Audit rows often share a minute; seconds keep their order readable. */
+function auditTime(iso: string) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return `${fmtTime(iso)}:${String(d.getSeconds()).padStart(2, '0')}`
+}
+
 function nodeLabel(id?: string) {
   if (!id) return AUDIT_SYSTEM_LABEL
   return formatAuditNodeTitle(id)
@@ -771,7 +778,7 @@ onUnmounted(() => {
           @click="toggleOpen(ev.id)"
         >
           <div class="ec-top">
-            <span class="ec-time mono" :title="ev.occurredAt">{{ fmtTime(ev.occurredAt) }}</span>
+            <span class="ec-time mono" :title="ev.occurredAt">{{ auditTime(ev.occurredAt) }}</span>
             <span class="outcome" :class="ev.outcome === 'fail' ? 'bad' : 'ok'"><i aria-hidden="true" />{{ outcomeLabel(ev) }}<Icon :interactive="false" name="chevron-down" :size="12" class="event-chevron" :class="{ expanded: openId === ev.id }" /></span>
           </div>
           <div class="ec-sum" :class="{ open: openId === ev.id }">{{ ev.summary }}</div>
@@ -841,7 +848,7 @@ onUnmounted(() => {
               <span class="group-name">
                 <span class="node-dot" :class="g.type" />
                 <span class="group-title">{{ g.title }}</span>
-                <span v-if="g.fullId" class="nid" :title="g.fullId">{{ g.fullId }}</span>
+                <span v-if="g.fullId && g.fullId !== g.title" class="nid" :title="g.fullId">{{ g.fullId }}</span>
               </span>
               <span class="group-sub">
                 {{ t('pages.workspace.audit.groupEvents', { n: g.events.length }) }}
@@ -871,7 +878,7 @@ onUnmounted(() => {
                     @click="toggleOpen(ev.id)"
                   >
                     <td>
-                      <div class="time-main mono" :title="ev.occurredAt">{{ fmtTime(ev.occurredAt) }}</div>
+                      <div class="time-main mono" :title="ev.occurredAt">{{ auditTime(ev.occurredAt) }}</div>
                     </td>
                     <td class="summary">
                       <button type="button" class="summary-main" :title="ev.summary" :aria-expanded="openId === ev.id" :aria-controls="`${detailId}-${ev.id}`" @click.stop="toggleOpen(ev.id)">{{ ev.summary }}</button>
@@ -930,7 +937,7 @@ onUnmounted(() => {
                 @click="toggleOpen(ev.id)"
               >
                 <td>
-                  <div class="time-main mono" :title="ev.occurredAt">{{ fmtTime(ev.occurredAt) }}</div>
+                  <div class="time-main mono" :title="ev.occurredAt">{{ auditTime(ev.occurredAt) }}</div>
                 </td>
                 <td>
                   <span class="node">{{ nodeLabel(ev.nodeId) }}</span>
@@ -1267,7 +1274,7 @@ onUnmounted(() => {
 
 .audit-column-labels {
   display: grid;
-  grid-template-columns: 148px minmax(0,1fr) 96px;
+  grid-template-columns: 164px minmax(0,1fr) 96px;
   padding: 9px 0;
   border-bottom: 1px solid rgb(var(--c-line));
   color: rgb(var(--c-txt3));
@@ -1296,7 +1303,7 @@ onUnmounted(() => {
   gap: 10px;
   padding: 11px 10px;
   border: 0;
-  background: transparent;
+  background: rgb(var(--c-elevated) / .45);
   color: rgb(var(--c-txt));
   text-align: left;
   font: inherit;
@@ -1304,7 +1311,11 @@ onUnmounted(() => {
 }
 
 .group-head:hover {
-  background: rgb(var(--c-elevated) / .5);
+  background: rgb(var(--c-elevated) / .8);
+}
+
+.group.open .group-head {
+  border-bottom: 1px solid rgb(var(--c-line) / .55);
 }
 
 .chev {
@@ -1401,7 +1412,7 @@ table {
 }
 
 .audit-time-col {
-  width: 148px;
+  width: 164px;
 }
 
 .audit-node-col {
@@ -1550,7 +1561,7 @@ tr.detail td {
 
 .detail-inner {
   min-width: 0;
-  margin: 0 10px 14px 158px;
+  margin: 0 10px 14px 174px;
   padding: 12px 0 0 14px;
   border-left: 2px solid rgb(var(--c-accent) / .3);
 }
@@ -1809,13 +1820,13 @@ tr.detail td {
     margin-left: 10px;
   }
   .audit-time-col {
-    width: 132px;
+    width: 150px;
   }
   .audit-node-col {
     width: 100px;
   }
   .audit-column-labels {
-    grid-template-columns: 132px minmax(0,1fr) 96px;
+    grid-template-columns: 150px minmax(0,1fr) 96px;
   }
 }
 
