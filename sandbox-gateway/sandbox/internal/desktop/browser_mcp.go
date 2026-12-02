@@ -44,9 +44,8 @@ func (p *BrowserProxy) Serve(ctx context.Context, in io.Reader, out io.Writer, c
 	p.waiters = map[string]chan bool{}
 	p.front = noFront
 	p.mu.Unlock()
-	var outMu sync.Mutex
 	down := make(chan error, 1)
-	go func() { down <- p.relayDown(childOut, out, &outMu) }()
+	go func() { down <- p.relayDown(childOut, out) }()
 	up := make(chan error, 1)
 	go func() { up <- p.relayUp(ctx, in, child) }()
 	select {
@@ -81,15 +80,12 @@ func (p *BrowserProxy) relayUp(ctx context.Context, in io.Reader, child io.Write
 	}
 }
 
-func (p *BrowserProxy) relayDown(childOut io.Reader, out io.Writer, outMu *sync.Mutex) error {
+func (p *BrowserProxy) relayDown(childOut io.Reader, out io.Writer) error {
 	r := bufio.NewReader(childOut)
 	for {
 		line, err := r.ReadBytes('\n')
 		if len(line) > 0 && !p.claim(line) {
-			outMu.Lock()
-			_, werr := out.Write(line)
-			outMu.Unlock()
-			if werr != nil {
+			if _, werr := out.Write(line); werr != nil {
 				return werr
 			}
 		}
