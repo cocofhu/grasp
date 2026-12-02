@@ -1,5 +1,5 @@
 import { escape, layout, localized, repository } from "./layout.mjs";
-import { gatewayTraces, graphicDefs, glyph } from "./home-graphics.mjs";
+import { arrow, gatewayTraces, graphicDefs, glyph } from "./home-graphics.mjs";
 import { runtimeArt } from "./runtime-art.mjs";
 
 const providers = ["e2b", "kubernetes", "docker", "cloud"];
@@ -135,7 +135,7 @@ function bounds(c, href) {
   const b = c.bounds;
   return `<section class="bounds" id="boundary" aria-labelledby="bounds-title"><div class="home-wrap">
     <header class="section-head"><p class="eyebrow">${b.eyebrow}</p><h2 id="bounds-title">${b.title.map(line => `<span>${line}</span>`).join(" ")}</h2></header>
-    <ol class="bounds-list">${b.items.map(([title, text, link, route], i) => `<li><span class="bounds-index">0${i + 1}</span><h3>${title}</h3><p>${text}</p><a href="${href(route)}">${link} <span aria-hidden="true">→</span></a></li>`).join("")}</ol>
+    <ol class="bounds-list">${b.items.map(([title, text, link, route], i) => `<li><span class="bounds-index">0${i + 1}</span><h3>${title}</h3><p>${text}</p><a href="${href(route)}">${link} <span aria-hidden="true">${arrow("right")}</span></a></li>`).join("")}</ol>
     <dl class="facts">${b.facts.map(([value, label]) => `<div><dt>${value}</dt><dd>${label}</dd></div>`).join("")}</dl>
   </div></section>`;
 }
@@ -159,8 +159,8 @@ function infrastructure(c, url, guides, tencentGuide) {
         </div>
         <span class="gate-caption">${c.bridgeNote}</span>
         <div class="network-output" aria-live="polite">${providers.map((id,i) => `<div class="provider-note" data-note="${id}">
-          ${runtimeArt(id)}<strong>${c.backends[i][0]}</strong><a href="${guides[i]}">${c.backends[i][1]} <span aria-hidden="true">↗</span></a>
-          ${id === "e2b" ? `<a href="${tencentGuide}">${c.tencentGuide} <span aria-hidden="true">↗</span></a>` : ""}
+          ${runtimeArt(id)}<strong>${c.backends[i][0]}</strong><a href="${guides[i]}">${c.backends[i][1]} <span aria-hidden="true">${arrow("out")}</span></a>
+          ${id === "e2b" ? `<a href="${tencentGuide}">${c.tencentGuide} <span aria-hidden="true">${arrow("out")}</span></a>` : ""}
         </div>`).join("")}</div>
       </div>
     </figure>
@@ -232,7 +232,7 @@ function access(c, href, url) {
   const composer = `<div class="composer-scene"><div class="solo-chat">
     <div class="solo-head"><img src="${url("/assets/logo-mark.svg")}" width="26" height="26" alt="Grasp"><strong>Solo</strong><span>${c.sandbox}</span></div>
     <div class="composer-request"><p><span class="sr-only">${c.request}</span><span aria-hidden="true" data-typed>${c.request}</span><i class="composer-caret" aria-hidden="true"></i></p><div><span><img src="${url("/assets/coding-tools/claude.svg")}" width="18" height="18" alt=""> Claude Code</span>
-    <a href="#case-preview" aria-label="${c.seeResult}" title="${c.seeResult}">↑</a></div></div>
+    <a href="#case-preview" aria-label="${c.seeResult}" title="${c.seeResult}">${arrow("up")}</a></div></div>
     <ol class="composer-steps">${c.agentSteps.map((step, i) => `<li style="--at:${.4 + i * .08}">${step}</li>`).join("")}</ol>
     <p class="solo-diff" style="--at:.64"><span>${c.changed}</span><code>src/views/SettingsView.vue</code><b>+42</b><i>−3</i></p>
     <p class="solo-reply" style="--at:.9"><img src="${url("/assets/coding-tools/claude.svg")}" width="16" height="16" alt="">${c.reply}</p>
@@ -296,7 +296,7 @@ function deployment(c) {
 function closing(c, href) {
   return `<section class="closing" id="reference" aria-labelledby="closing-title"><div class="home-wrap"><div class="closing__panel">
     <div class="closing__copy"><h2 id="closing-title">${c.closing.map(line => `<span>${line}</span>`).join(" ")}</h2><p>${c.closingNote}</p>
-      <div class="closing__actions"><a class="button hero-deploy" href="${href("/guide/quick-start/")}">${c.deploy}<span aria-hidden="true">↗</span></a><a class="text-link" href="${href("/help/")}">${c.handbook} ↗</a></div>
+      <div class="closing__actions"><a class="button hero-deploy" href="${href("/guide/quick-start/")}">${c.deploy}<span aria-hidden="true">${arrow("out")}</span></a><a class="text-link" href="${href("/help/")}">${c.handbook} <span aria-hidden="true">${arrow("out")}</span></a></div>
       <p class="closing__license">${c.openSource}</p></div>
     <div class="terminal closing__terminal"><div class="terminal__bar">Terminal</div><pre><code><span class="code-key">git clone</span> ${repository}.git
 <span class="code-key">cd</span> grasp
@@ -312,11 +312,11 @@ export function renderHome(locale, url) {
   const main = `<main id="main" class="home-main">${graphicDefs()}
     <section class="hero" aria-labelledby="hero-title"><div class="home-wrap">
       <header class="hero-intro">
-        <a class="hero-badge" href="${tencentGuide}"><strong>${c.tencent[0]}</strong>${c.tencent[1]}<span aria-hidden="true">↗</span></a>
+        <a class="hero-badge" href="${tencentGuide}"><strong>${c.tencent[0]}</strong> ${c.tencent[1]}<span aria-hidden="true">${arrow("out")}</span></a>
         <h1 id="hero-title">${c.headline.map(line => `<span>${escape(line)}</span>`).join(" ")}</h1>
         <p>${escape(c.intro)}</p>
-        <div class="hero-actions"><a class="button hero-deploy" href="${href("/guide/quick-start/")}">${c.deploy}<span aria-hidden="true">↗</span></a>
-          <a class="hero-architecture" href="#solo">${c.explore}<span aria-hidden="true">↓</span></a></div>
+        <div class="hero-actions"><a class="button hero-deploy" href="${href("/guide/quick-start/")}">${c.deploy}<span aria-hidden="true">${arrow("out")}</span></a>
+          <a class="hero-architecture" href="#solo">${c.explore}<span aria-hidden="true">${arrow("down")}</span></a></div>
       </header>
       ${boundaryFigure(c, url)}
     </div></section>
@@ -325,7 +325,7 @@ export function renderHome(locale, url) {
     <section class="tool-rail" id="coding-tools" aria-labelledby="tools-title"><div class="home-wrap tool-rail__inner">
       <header class="tool-rail__head"><p class="eyebrow">${c.tools}</p><h2 id="tools-title">${c.toolsTitle}</h2></header>
       <div class="tool-marquee">${[0, 1, 2, 3].map(copy => `<ul class="tool-logos"${copy ? ' aria-hidden="true"' : ""}>${codingTools.map(([file, name]) => `<li><img${file === "kimi" ? ' class="color-mark"' : ""} src="${url("/assets/coding-tools/" + file + ".svg")}" width="25" height="25" alt="">${name}</li>`).join("")}</ul>`).join("")}</div>
-      <div class="tool-links"><a href="${href("/help/agents-models/#model-groups")}">${c.toolGuide}</a><details class="tool-adapters"><summary>${c.moreTools}</summary><div class="tool-adapters__panel"><p>${c.adapterNote}</p><ul>${runtimeAdapters.map(name => `<li>${name}</li>`).join("")}</ul><a href="${repository}/blob/main/sandbox-gateway/sandbox/docs/BACKEND.md">${c.adapterGuide} ↗</a></div></details></div>
+      <div class="tool-links"><a href="${href("/help/agents-models/#model-groups")}">${c.toolGuide}</a><details class="tool-adapters"><summary>${c.moreTools}</summary><div class="tool-adapters__panel"><p>${c.adapterNote}</p><ul>${runtimeAdapters.map(name => `<li>${name}</li>`).join("")}</ul><a href="${repository}/blob/main/sandbox-gateway/sandbox/docs/BACKEND.md">${c.adapterGuide} <span aria-hidden="true">${arrow("out")}</span></a></div></details></div>
     </div></section>
     ${infrastructure(c, url, gatewayGuides, tencentGuide)}
     ${closing(c, href)}
