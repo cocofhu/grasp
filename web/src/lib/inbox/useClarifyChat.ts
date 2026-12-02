@@ -115,10 +115,11 @@ type ClarifyChatModels = {
   draft: Ref<string>
   attachments: Ref<ClarifyImage[]>
   annotations: Ref<ReactAnnotation[]>
-  /** @ references held as tokens in `draft` (useReferenceComposer). */
+  /** @ references shown as chips beside `draft` (useReferenceComposer). */
   mention?: {
     refs: Ref<MessageReference[]>
     load: (text: string, references: MessageReference[]) => void
+    clearRefs: () => void
   }
 }
 
@@ -141,7 +142,7 @@ function referenceArgs(refs: MessageReference[]): [ReferenceInput[]] | [] {
   return refs.length ? [refs.map(toReferenceInput)] : []
 }
 
-/** Put text back into the composer with its references as tokens when it carried any. */
+/** Put text back into the composer with its references as chips when it carried any. */
 function loadDraft(text: string, refs?: MessageReference[]) {
   if (mention && refs?.length) mention.load(text, refs)
   else draft.value = text
@@ -556,7 +557,7 @@ const queueToast = ref<string | null>(null)
 let queueToastTimer = 0
 
 function hasComposerDraft(): boolean {
-  return !!(draft.value.trim() || attachments.value.length > 0 || annotations.value.length > 0)
+  return !!(draft.value.trim() || attachments.value.length > 0 || annotations.value.length > 0 || mention?.refs.value.length)
 }
 
 function truncateQueueText(text: string, max: number): string {
@@ -639,10 +640,11 @@ async function editQueuedItem(index: number) {
     const t = draft.value.trim()
     const imgs = cloneClarifyImages(attachments.value)
     const anns = cloneReactAnnotations(annotations.value)
-    const prepared = prepareComposerSend(t, imgs, anns)
-    if (!prepared) return
     const refs = composerReferences()
+    const prepared = prepareComposerSend(t, imgs, anns, refs.length > 0)
+    if (!prepared) return
     draft.value = ''
+    mention?.clearRefs()
     attachments.value = []
     annotations.value = []
     attachNotice.value = null
@@ -820,7 +822,7 @@ function sendMessage(
   // Skip envelopes keep a trailing newline so an empty third line stays present
   // (trim would collapse "回答已跳过\n用户回复\n" → two lines).
   const t = textHasSkipPrefix(text) ? text.replace(/^\s+/, '') : text.trim()
-  if ((!t && imgs.length === 0 && anns.length === 0) || props.done || !props.active) return
+  if ((!t && imgs.length === 0 && anns.length === 0 && refs.length === 0) || props.done || !props.active) return
   const clientMessageId = newClientMessageId()
   trackOptimisticSend(clientMessageId, { text: t, composerText, images: imgs, annotations: cloneReactAnnotations(anns), references: refs })
   emit('send', t, imgs, anns, clientMessageId, ...referenceArgs(refs))
@@ -835,8 +837,9 @@ function prepareComposerSend(
   text: string,
   imgs: ClarifyImage[],
   anns: ReactAnnotation[],
+  hasRefs = false,
 ): { text: string; images: ClarifyImage[]; annotations: ReactAnnotation[] } | null {
-  if ((!text && imgs.length === 0 && anns.length === 0) || props.done || !props.active) return null
+  if ((!text && imgs.length === 0 && anns.length === 0 && !hasRefs) || props.done || !props.active) return null
   if (attachmentFiles.blockSendIfOversized(imgs) || attachmentFiles.blockSendIfOversized(attachments.value)) return null
   let outText = text
   if (pendingInteractiveOpen.value && !isPlatformSlashCommand(text)) {
@@ -857,15 +860,16 @@ async function sendFromComposer(): Promise<boolean> {
   const t = draft.value.trim()
   const imgs = cloneClarifyImages(attachments.value)
   const anns = cloneReactAnnotations(annotations.value)
-  const prepared = prepareComposerSend(t, imgs, anns)
-  if (!prepared) return false
   const refs = composerReferences()
+  const prepared = prepareComposerSend(t, imgs, anns, refs.length > 0)
+  if (!prepared) return false
   if (props.sendRequest) {
     // Keep drafts and attachment references until an acknowledgement arrives.
     // A new draft typed while awaiting the transport belongs to the next send.
     const originalDraft = draft.value
     const originalImages = attachments.value
     const originalAnnotations = annotations.value
+    const originalRefs = mention?.refs.value
     composerSending.value = true
     const clientMessageId = newClientMessageId()
     const generation = conversationGeneration
@@ -878,6 +882,7 @@ async function sendFromComposer(): Promise<boolean> {
       if (!acknowledged && !serverHasSend(clientMessageId)) return false
       if (!ownsRequest()) return false
       if (draft.value === originalDraft) draft.value = ''
+      if (mention && mention.refs.value === originalRefs) mention.clearRefs()
       if (attachments.value === originalImages && JSON.stringify(attachments.value) === JSON.stringify(imgs)) attachments.value = []
       if (annotations.value === originalAnnotations && JSON.stringify(annotations.value) === JSON.stringify(anns)) annotations.value = []
       attachNotice.value = null
@@ -892,6 +897,7 @@ async function sendFromComposer(): Promise<boolean> {
     return true
   }
   draft.value = ''
+  mention?.clearRefs()
   attachments.value = []
   annotations.value = []
   attachNotice.value = null

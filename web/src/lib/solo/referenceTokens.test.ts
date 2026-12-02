@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MessageReference } from '@/lib/api/apiTypes'
-import { MAX_REFERENCES, activeTrigger, applyEdit, inlineReferences, insertToken, insideToken, parseGitHubReference, parseGitHubReferences, referenceLabel, removeToken, restoreTokens, toReferenceInput, type ReferenceToken } from './referenceTokens'
+import { MAX_REFERENCES, activeTrigger, inlineReferences, insertToken, parseGitHubReference, parseGitHubReferences, referenceLabel, restoreTokens, toReferenceInput } from './referenceTokens'
 import { githubRepoOf, referenceHref, referenceIcon } from './referenceDisplay'
 
 const solo: MessageReference = { kind: 'solo', target: 's2', title: '登录  重构' }
@@ -45,22 +45,7 @@ describe('referenceLabel', () => {
   })
 })
 
-describe('token editing', () => {
-  const tok = (start: number, end: number, ref = solo): ReferenceToken => ({ ref, start, end })
-
-  it('shifts tokens after an edit and keeps those before it', () => {
-    const before = 'a @x b @y c'
-    const tokens = [tok(2, 4), tok(7, 9, issue)]
-    expect(applyEdit(tokens, before, 'a @x bbb @y c')).toEqual([tok(2, 4), tok(9, 11, issue)])
-    expect(applyEdit(tokens, before, before)).toBe(tokens)
-    expect(applyEdit([], before, 'z')).toEqual([])
-  })
-
-  it('drops a token whose span the edit touches', () => {
-    expect(applyEdit([tok(2, 4)], 'a @x b', 'a @ b')).toEqual([])
-    expect(applyEdit([tok(2, 4)], 'a @x b', '')).toEqual([])
-  })
-
+describe('token helpers', () => {
   it('inserts with spacing and reports the caret', () => {
     const res = insertToken('hi@lo', 2, 5, issue, '#12')
     expect(res.text).toBe('hi @#12 ')
@@ -69,21 +54,11 @@ describe('token editing', () => {
     expect(insertToken('@q rest', 0, 2, solo, 'T').text).toBe('@T rest')
   })
 
-  it('removes a token and its trailing space', () => {
-    const tokens = [tok(0, 2), tok(5, 7, issue)]
-    const res = removeToken('@x a @y', tokens, 0)
-    expect(res.text).toBe('a @y')
-    expect(res.tokens).toEqual([tok(2, 4, issue)])
-    expect(removeToken('abc', tokens, 9)).toEqual({ text: 'abc', tokens })
-  })
-
-  it('finds the trigger before the caret and tokens under it', () => {
+  it('finds the trigger before the caret', () => {
     expect(activeTrigger('hi @lo', 6)).toEqual({ start: 3, query: 'lo' })
     expect(activeTrigger('@', 1)).toEqual({ start: 0, query: '' })
     expect(activeTrigger('a@b', 3)).toBeNull()
     expect(activeTrigger('@a b', 4)).toBeNull()
-    expect(insideToken([tok(2, 4)], 3)).toBe(true)
-    expect(insideToken([tok(2, 4)], 2)).toBe(false)
   })
 
   it('opens right after Han characters and CJK or fullwidth punctuation', () => {

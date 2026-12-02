@@ -37,7 +37,7 @@ import SoloLimitModal from '@/components/solo/SoloLimitModal.vue'
 import { soloPrefs, type HomeMode } from '@/lib/solo/soloPrefs'
 import { useSoloLauncher } from '@/lib/solo/useSoloLauncher'
 import ReferencePicker from '@/components/solo/ReferencePicker.vue'
-import ReferenceChip from '@/components/solo/ReferenceChip.vue'
+import ComposerReferenceChips from '@/components/solo/ComposerReferenceChips.vue'
 import ReferencePlusMenu from '@/components/solo/ReferencePlusMenu.vue'
 import { useReferenceComposer } from '@/lib/solo/useReferenceComposer'
 import { githubRepoOf } from '@/lib/solo/referenceDisplay'
@@ -176,7 +176,7 @@ const plusOpen = ref(false)
 // switch keeps the text and drops the references.
 watch([homeMode, workflowId], () => {
   mention.trigger.value = null
-  if (mention.tokens.value.length) mention.set(draft.value, [])
+  mention.clearRefs()
   plusOpen.value = false
 })
 
@@ -311,7 +311,7 @@ const placeholderLines = computed(() => {
   return single ? [single] : []
 })
 const placeholderPrimary = computed(() => placeholderLines.value[0] ?? '')
-const showPhTypewriter = computed(() => !draft.value.trim() && !composerFocused.value)
+const showPhTypewriter = computed(() => !draft.value.trim() && !composerFocused.value && !mention.refs.value.length)
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || !window.matchMedia) return false
@@ -899,22 +899,6 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
-        <TransitionGroup
-          v-if="mentionEnabled && mention.tokens.value.length"
-          tag="div"
-          name="ref-chip"
-          class="mb-2 flex w-full min-w-0 flex-wrap gap-1.5"
-          data-testid="home-reference-chips"
-        >
-          <ReferenceChip
-            v-for="(tk, ti) in mention.tokens.value"
-            :key="tk.ref.target"
-            :reference="tk.ref"
-            :default-repo="mentionDefaultRepo"
-            removable
-            @remove="mention.drop(ti)"
-          />
-        </TransitionGroup>
         <div ref="composerBox" class="relative w-full">
         <Transition name="ref-pop">
           <ReferencePicker
@@ -952,27 +936,35 @@ onBeforeUnmount(() => {
           />
           <div class="home-composer__field relative px-4 pb-3 pt-4">
             <label class="sr-only" for="home-composer-input">{{ placeholderPrimary }}</label>
-            <textarea
-              id="home-composer-input"
-              ref="textareaRef"
-              v-model="draft"
-              class="home-composer__input w-full min-w-0 resize-none bg-transparent text-[15px] text-txt outline-none"
-              :class="overflowScroll ? 'scroll-area max-h-[200px] overflow-y-auto' : 'overflow-y-hidden'"
-              data-testid="home-composer-input"
-              rows="3"
-              :disabled="composerBusy"
-              autocomplete="off"
-              @input="onTextInput"
-              @scroll="mention.trigger.value && measureMentionAnchor()"
-              @keydown="onComposerKeydown"
-              @compositionstart="composing = true"
-              @compositionend="composing = false; mention.updateTrigger()"
-              @paste="onComposerPaste"
-              @click="mention.updateTrigger"
-              @keyup="onComposerKeyup"
-              @focus="onComposerFocus"
-              @blur="onComposerBlur"
-            />
+            <ComposerReferenceChips
+              :references="mentionEnabled ? mention.refs.value : []"
+              :default-repo="mentionDefaultRepo"
+              removable
+              test-id="home-reference-chips"
+              @remove="mention.drop"
+            >
+              <textarea
+                id="home-composer-input"
+                ref="textareaRef"
+                v-model="draft"
+                class="home-composer__input w-full min-w-0 resize-none bg-transparent text-[15px] text-txt outline-none"
+                :class="overflowScroll ? 'scroll-area max-h-[200px] overflow-y-auto' : 'overflow-y-hidden'"
+                data-testid="home-composer-input"
+                rows="3"
+                :disabled="composerBusy"
+                autocomplete="off"
+                @input="onTextInput"
+                @scroll="mention.trigger.value && measureMentionAnchor()"
+                @keydown="onComposerKeydown"
+                @compositionstart="composing = true"
+                @compositionend="composing = false; mention.updateTrigger()"
+                @paste="onComposerPaste"
+                @click="mention.updateTrigger"
+                @keyup="onComposerKeyup"
+                @focus="onComposerFocus"
+                @blur="onComposerBlur"
+              />
+            </ComposerReferenceChips>
             <span
               v-if="showPhTypewriter"
               class="home-composer__ph pointer-events-none absolute left-4 top-4 text-[15px] text-txt3"

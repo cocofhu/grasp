@@ -1,7 +1,7 @@
-import { computed, nextTick, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, ref, type Ref } from 'vue'
 import type { MessageReference } from '@/lib/api/apiTypes'
 import { isComposingKey } from '@/lib/chat/composerKeys'
-import { MAX_REFERENCES, activeTrigger, applyEdit, insertToken, insideToken, parseGitHubReferences, referenceLabel, referenceTargetKey, removeToken, restoreTokens, type ReferenceToken } from './referenceTokens'
+import { MAX_REFERENCES, activeTrigger, parseGitHubReferences, referenceTargetKey } from './referenceTokens'
 import type { ReferenceTab } from './useReferenceSearch'
 
 /** What the composer needs from a mounted ReferencePicker. */
@@ -12,9 +12,9 @@ type ReferencePickerHandle = {
 }
 
 /**
- * @ references in one textarea. Each picked reference owns its `@label` span;
- * any edit touching the span drops the reference, so what is sent always
- * matches what is shown.
+ * @ references for one textarea. Typing @ opens the picker; a picked reference
+ * becomes a chip above the input and the typed `@query` is removed, so the
+ * text never carries reference labels.
  */
 export function useReferenceComposer(opts: {
   input: Ref<string>
@@ -24,27 +24,19 @@ export function useReferenceComposer(opts: {
   /** False turns the composer back into plain text (e.g. workflow mode). */
   enabled?: Ref<boolean>
 }) {
-  const { input, textarea, composing, defaultRepo } = opts
-  const tokens = ref<ReferenceToken[]>([])
+  const { input, textarea, composing } = opts
+  const refs = ref<MessageReference[]>([])
   const trigger = ref<{ start: number; query: string } | null>(null)
   const pickerTab = ref<ReferenceTab>('all')
   const picker = ref<ReferencePickerHandle | null>(null)
   let dismissedAt = -1
-  let tracked = input.value
-  const refs = computed(() => tokens.value.map((token) => token.ref))
   const targets = computed(() => refs.value.map(referenceTargetKey))
-  const full = computed(() => tokens.value.length >= MAX_REFERENCES)
+  const full = computed(() => refs.value.length >= MAX_REFERENCES)
   const enabled = () => opts.enabled?.value !== false
 
-  watch(input, (next) => {
-    tokens.value = applyEdit(tokens.value, tracked, next)
-    tracked = next
-  })
-
-  function set(text: string, next: ReferenceToken[], caret?: number) {
-    tracked = text
+  function set(text: string, next: MessageReference[], caret?: number) {
     input.value = text
-    tokens.value = next
+    refs.value = next
     if (caret === undefined) return
     void nextTick(() => {
       const el = textarea.value
@@ -60,9 +52,14 @@ export function useReferenceComposer(opts: {
     set('', [])
   }
 
+  /** Drop every chip and leave the text alone (it may be mid-update from a parent v-model). */
+  function clearRefs() {
+    refs.value = []
+  }
+
   function updateTrigger() {
     const el = textarea.value
-    if (!enabled() || !el || composing.value || el.selectionStart !== el.selectionEnd || insideToken(tokens.value, el.selectionStart)) {
+    if (!enabled() || !el || composing.value || el.selectionStart !== el.selectionEnd) {
       if (!composing.value) trigger.value = null
       return
     }
@@ -72,42 +69,33 @@ export function useReferenceComposer(opts: {
     if (!trigger.value) pickerTab.value = 'all'
   }
 
-  function addToken(start: number, end: number, ref: MessageReference) {
-    if (full.value) return
-    const res = insertToken(input.value, start, end, ref, referenceLabel(ref, defaultRepo.value))
-    const kept = applyEdit(tokens.value, input.value, res.text)
-    set(res.text, [...kept, res.token].sort((a, b) => a.start - b.start), res.caret)
+  function add(next: MessageReference[], ref: MessageReference) {
+    if (next.length >= MAX_REFERENCES || next.some((r) => referenceTargetKey(r) === referenceTargetKey(ref))) return next
+    return [...next, ref]
   }
 
+  /** Replace the typed `@query` with the picked reference's chip. */
   function pick(ref: MessageReference) {
     const at = trigger.value
     if (!at) return
     trigger.value = null
-    addToken(at.start, at.start + 1 + at.query.length, ref)
+    const text = input.value
+    const end = at.start + 1 + at.query.length
+    set(text.slice(0, at.start) + text.slice(end), add(refs.value, ref), at.start)
   }
 
-  /** Add a reference at the caret (a dropped one); the outcome says why it was not added. */
+  /** Add a reference (a dropped one); the outcome says why it was not added. */
   function insert(ref: MessageReference): 'ok' | 'off' | 'taken' | 'full' {
     if (!enabled()) return 'off'
     if (targets.value.includes(referenceTargetKey(ref))) return 'taken'
     if (full.value) return 'full'
     trigger.value = null
-    const text = input.value
-    let caret = Math.min(textarea.value?.selectionEnd ?? text.length, text.length)
-    const inside = tokens.value.find((t) => caret > t.start && caret < t.end)
-    if (inside) caret = inside.end
-    // The edit point is known, so shift tokens by it: diffing the texts is
-    // ambiguous when the new `@label` lands right before another one.
-    const res = insertToken(text, caret, caret, ref, referenceLabel(ref, defaultRepo.value))
-    const delta = res.text.length - text.length
-    const kept = tokens.value.map((t) => (t.start >= caret ? { ...t, start: t.start + delta, end: t.end + delta } : t))
-    set(res.text, [...kept, res.token].sort((a, b) => a.start - b.start), res.caret)
+    refs.value = add(refs.value, ref)
     return 'ok'
   }
 
   function drop(index: number) {
-    const res = removeToken(input.value, tokens.value, index)
-    set(res.text, res.tokens)
+    refs.value = refs.value.filter((_, i) => i !== index)
   }
 
   /** Menu entries open the picker on a tab by typing the @ for the user. */
@@ -116,9 +104,8 @@ export function useReferenceComposer(opts: {
     const caret = el ? el.selectionEnd : input.value.length
     const text = input.value
     const lead = caret > 0 && !/\s/.test(text[caret - 1]!) ? ' ' : ''
-    const next = text.slice(0, caret) + lead + '@' + text.slice(caret)
     pickerTab.value = tab
-    set(next, applyEdit(tokens.value, text, next), caret + lead.length + 1)
+    set(text.slice(0, caret) + lead + '@' + text.slice(caret), refs.value, caret + lead.length + 1)
   }
 
   /**
@@ -129,34 +116,20 @@ export function useReferenceComposer(opts: {
     if (e.defaultPrevented || !enabled()) return
     const parsed = parseGitHubReferences(e.clipboardData?.getData('text/plain') || '')
     const el = textarea.value
-    if (!parsed || !el || full.value || insideToken(tokens.value, el.selectionStart)) return
+    if (!parsed || !el || full.value) return
     if (!allowDiscussion && parsed.some(({ ref }) => ref.kind === 'github_discussion')) return
     e.preventDefault()
-    const before = input.value
-    let text = before.slice(0, el.selectionStart) + before.slice(el.selectionEnd)
-    let next = applyEdit(tokens.value, before, text)
-    let caret = el.selectionStart
+    let next = refs.value
     const overflow: string[] = []
     for (const { ref: link, raw } of parsed) {
-      if (next.some((t) => referenceTargetKey(t.ref) === referenceTargetKey(link))) continue
-      if (next.length >= MAX_REFERENCES) {
-        overflow.push(raw)
-        continue
-      }
-      const ref = { ...link, title: '' }
-      const res = insertToken(text, caret, caret, ref, referenceLabel(ref, defaultRepo.value))
-      next = [...applyEdit(next, text, res.text), res.token].sort((a, b) => a.start - b.start)
-      text = res.text
-      caret = res.caret
+      if (next.some((r) => referenceTargetKey(r) === referenceTargetKey(link))) continue
+      if (next.length >= MAX_REFERENCES) overflow.push(raw)
+      else next = [...next, { ...link, title: '' } as MessageReference]
     }
-    if (overflow.length) {
-      const extra = overflow.join(' ')
-      const after = text.slice(0, caret) + extra + text.slice(caret)
-      next = applyEdit(next, text, after)
-      text = after
-      caret += extra.length
-    }
-    set(text, next, caret)
+    const before = input.value
+    const extra = overflow.join(' ')
+    const text = before.slice(0, el.selectionStart) + extra + before.slice(el.selectionEnd)
+    set(text, next, el.selectionStart + extra.length)
   }
 
   /** True when the key was handled here and the caller must ignore it. */
@@ -176,32 +149,29 @@ export function useReferenceComposer(opts: {
     return backspace(e)
   }
 
+  /** Backspace at the very start of the input removes the last chip. */
   function backspace(e: KeyboardEvent): boolean {
     const el = textarea.value
-    if (e.key !== 'Backspace' || !el || el.selectionStart !== el.selectionEnd) return false
-    const index = tokens.value.findIndex((token) => token.end === el.selectionStart)
-    if (index < 0) return false
+    if (e.key !== 'Backspace' || !el || el.selectionStart !== 0 || el.selectionEnd !== 0 || !refs.value.length) return false
     e.preventDefault()
-    const start = tokens.value[index]!.start
-    const rest = tokens.value.filter((_, i) => i !== index)
-    const text = input.value.slice(0, start) + input.value.slice(el.selectionStart)
-    set(text, applyEdit(rest, input.value, text), start)
+    drop(refs.value.length - 1)
     return true
   }
 
-  /** Put a sent message back in the composer with its references as tokens. */
+  /** Put a sent message back in the composer with its references as chips. */
   function load(text: string, references: MessageReference[]) {
     trigger.value = null
-    const res = restoreTokens(text, references, (ref) => referenceLabel(ref, defaultRepo.value))
-    set(res.text, res.tokens, res.text.length)
+    let next: MessageReference[] = []
+    for (const ref of references) next = add(next, ref)
+    set(text, next, text.length)
   }
 
   /** Snapshot for restoring the composer when a send fails. */
   function snapshot() {
     const text = input.value
-    const saved = tokens.value.slice()
+    const saved = refs.value.slice()
     return () => set(text, saved)
   }
 
-  return { tokens, trigger, pickerTab, picker, refs, targets, full, set, clear, load, updateTrigger, pick, insert, drop, open, onPaste, onKeydown, snapshot }
+  return { trigger, pickerTab, picker, refs, targets, full, set, clear, clearRefs, load, updateTrigger, pick, insert, drop, open, onPaste, onKeydown, snapshot }
 }

@@ -81,8 +81,9 @@ describe('ClarifyChat @ references', () => {
     await w.find('[data-testid="clarify-send-icon"]').trigger('click')
     await flushPromises()
     const sent = w.emitted('send')![0]!
-    expect(sent[0]).toContain('@登录重构')
+    expect(sent[0]).toBe('')
     expect(sent[4]).toEqual([{ kind: 'solo', target: 'sess-1' }])
+    expect(w.find('[data-testid="clarify-reference-chips"]').exists()).toBe(false)
   })
 
   it('keeps the text and chip when the send request is refused', async () => {
@@ -91,8 +92,8 @@ describe('ClarifyChat @ references', () => {
     await pickSession(w, '[data-testid="clarify-input"]')
     await w.find('[data-testid="clarify-send-icon"]').trigger('click')
     await flushPromises()
-    expect(sendRequest).toHaveBeenCalledWith(expect.stringContaining('@登录重构'), [], [], expect.any(String), [{ kind: 'solo', target: 'sess-1' }])
-    expect((w.find('[data-testid="clarify-input"]').element as HTMLTextAreaElement).value).toContain('@登录重构')
+    expect(sendRequest).toHaveBeenCalledWith('', [], [], expect.any(String), [{ kind: 'solo', target: 'sess-1' }])
+    expect((w.find('[data-testid="clarify-input"]').element as HTMLTextAreaElement).value).toBe('')
     expect(w.find('[data-testid="clarify-reference-chips"]').exists()).toBe(true)
   })
 
@@ -164,8 +165,10 @@ describe('ReviewComposer gate @ references', () => {
     expect(w.find('[data-testid="review-reference-chips"]').text()).toContain('登录重构')
     await w.find('[data-testid="review-composer-send"]').trigger('click')
     const sent = w.emitted('send')![0]!
-    expect(sent[0]).toContain('@登录重构')
+    expect(sent[0]).toBe('')
     expect(sent[4]).toEqual([{ kind: 'solo', target: 'sess-1' }])
+    await flushPromises()
+    expect(w.find('[data-testid="review-reference-chips"]').exists()).toBe(false)
   })
 
   it('opens the + menu and keeps upload behind it', async () => {

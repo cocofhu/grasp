@@ -1875,6 +1875,7 @@ async function sendHotReject(references: ReferenceInput[] = []) {
     reactText.value.trim().length > 0 ||
     reactImages.value.length > 0 ||
     reactAnnotations.value.length > 0 ||
+    references.length > 0 ||
     !!pickedElementImage.value?.data
   // n_open≥1 may send without extra draft; otherwise need payload.
   if (!hasPayload && openPreviewIssueCount.value === 0) return
