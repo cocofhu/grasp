@@ -29,7 +29,7 @@ Agent 可用的工具取决于工作流或 Solo 场景、当前阶段和已授�
 | 工具 | 用途 |
 | --- | --- |
 | `ask_question(questions)` | 在支持提问的对话中发出结构化单选或多选题，可标记推荐选项。 |
-| `ask_form(fields, title?)` | 在支持表单的对话中收集文本或网址。环境确认节点还需调用 `set_preflight` 保存结论。 |
+| `ask_form(fields, title?)` | 在 Agent 获得表单能力时收集文本或网址。环境确认节点还需调用 `set_preflight` 保存结论。 |
 | `get_history(view?, cursor?, limit?)` | 读取当前 Solo 会话的摘要，或按页获取消息快照。 |
 | `read_reference(ref, view?, cursor?, limit?)` | 读取用户明确引用的会话快照或固定版本产物。GitHub 引用返回读取命令。 |
 | `list_run_history(all?, only_feedback?, node_id?)` | 查看工作流执行历史，默认聚焦当前阶段的记录和人工反馈。 |
@@ -37,7 +37,7 @@ Agent 可用的工具取决于工作流或 Solo 场景、当前阶段和已授�
 
 ## 结构化工作流产物 {#workflow-artifacts}
 
-Agent 的能力声明决定可写的结构化产物和可读的上游产物。计划的执行进度可通过 `update_plan_status(id, status)` 更新。[Agent 能力声明](/help/agent-studio/#capabilities)
+Agent 的能力声明决定可写的结构化产物和可读的上游产物。获得工具授权的 Agent 可调用 `update_plan_status(id, status)` 更新计划项进度。[Agent 能力声明](/help/agent-studio/#capabilities)
 
 | 产物 | 写入工具 | 读取工具 |
 | --- | --- | --- |
@@ -57,14 +57,14 @@ Agent 的能力声明决定可写的结构化产物和可读的上游产物。�
 | --- | --- |
 | `set_preview(port?, url?, label?)` | 登记沙箱应用端口或外部 HTTP(S) 地址，端口与地址二选一。 |
 | `set_artifact_preview(name)` | 将已保存的产物固定到当前会话或工作流对话的预览区。 |
-| `page_state()` | 读取当前预览页的可见内容和带编号的可操作元素。 |
-| `page_click(index, state_id)` | 点击预览页中指定的元素。 |
-| `page_input(index, state_id, text)` | 填写预览页中指定的输入框。 |
-| `page_select(index, state_id, option)` | 按显示文字选择预览页中的下拉选项。 |
-| `page_scroll(down?, pages?, index?, state_id?)` | 滚动预览页或指定区域。传入 `index` 时须提供 `state_id`。 |
-| `live_update(session_id, state, …)` | 在支持 Live 的工作流对话中报告变体处理进度与结果。 |
+| `page_state(session_id)` | 读取当前预览页的可见内容和带编号的可操作元素。 |
+| `page_click(session_id, index, state_id)` | 点击预览页中指定的元素。 |
+| `page_input(session_id, index, state_id, text)` | 填写预览页中指定的输入框。 |
+| `page_select(session_id, index, state_id, option)` | 按显示文字选择预览页中的下拉选项。 |
+| `page_scroll(session_id, down?, pages?, index?, state_id?)` | 滚动预览页或指定区域。传入 `index` 时须提供 `state_id`。 |
+| `live_update(session_id, state, …)` | 在支持 Live 的澄清或复审对话中报告变体处理进度与结果。 |
 
-工作流中的 `page_*` 工具要求使用直连预览，并由用户开启「允许 Agent 操作页面」。操作传入最新页面状态中的元素编号和 `stateId`，参数名为 `state_id`。[应用预览与 Live](/help/preview/)
+工作流中的 `page_*` 工具适用于澄清和复审对话，要求使用直连预览，并由用户在对话抽屉开启「允许 Agent 操作页面」。每次调用都要传入本轮提供的 `session_id`。操作元素时传入元素编号，并将最新返回的 `stateId` 作为 `state_id`。[应用预览与 Live](/help/preview/)
 
 ## 工作流节点完成 {#node-completion}
 

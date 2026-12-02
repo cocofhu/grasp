@@ -29,7 +29,7 @@ To include test screenshots, upload them with `artifact-upload` in the sandbox a
 | Tool | What it does |
 | --- | --- |
 | `ask_question(questions)` | Presents single- or multiple-choice questions in a supported conversation, with optional recommended choices. |
-| `ask_form(fields, title?)` | Collects text or URLs in a supported conversation. Preflight nodes also call `set_preflight` to save their conclusions. |
+| `ask_form(fields, title?)` | Collects text or URLs when the agent has the form capability. Preflight nodes also call `set_preflight` to save their conclusions. |
 | `get_history(view?, cursor?, limit?)` | Reads a summary or paginated message snapshot of the current Solo session. |
 | `read_reference(ref, view?, cursor?, limit?)` | Reads conversation snapshots or pinned artifact revisions explicitly referenced by the user. GitHub references return commands for reading the linked content. |
 | `list_run_history(all?, only_feedback?, node_id?)` | Lists workflow execution history, focusing on the active phase and human feedback by default. |
@@ -37,7 +37,7 @@ To include test screenshots, upload them with `artifact-upload` in the sandbox a
 
 ## Structured workflow artifacts {#workflow-artifacts}
 
-The agent's capability declaration determines which structured artifacts it can write and which upstream artifacts it can read. Use `update_plan_status(id, status)` to update progress on a plan item. [Agent capabilities](/en/help/agent-studio/#capabilities)
+The agent's capability declaration determines which structured artifacts it can write and which upstream artifacts it can read. With the corresponding tool grant, the agent can call `update_plan_status(id, status)` to update a plan item's progress. [Agent capabilities](/en/help/agent-studio/#capabilities)
 
 | Artifact | Write tool | Read tool |
 | --- | --- | --- |
@@ -55,16 +55,16 @@ The agent's capability declaration determines which structured artifacts it can 
 
 | Tool | What it does |
 | --- | --- |
-| `set_preview(port?, url?, label?)` | Registers either a sandbox app port or an external HTTP(S) URL for preview. |
+| `set_preview(port?, url?, label?)` | Registers a preview. Supply exactly one of `port` for a sandbox app or `url` for an external HTTP(S) page. |
 | `set_artifact_preview(name)` | Pins a saved artifact to the preview in the current session or workflow conversation. |
-| `page_state()` | Reads visible content and numbered interactive elements in the current preview. |
-| `page_click(index, state_id)` | Clicks the specified element in the preview. |
-| `page_input(index, state_id, text)` | Fills the specified input in the preview. |
-| `page_select(index, state_id, option)` | Selects a dropdown option by its displayed text. |
-| `page_scroll(down?, pages?, index?, state_id?)` | Scrolls the preview or a specified area. Passing `index` requires `state_id`. |
-| `live_update(session_id, state, …)` | Reports progress and outcomes for Live variants in supported workflow conversations. |
+| `page_state(session_id)` | Reads visible content and numbered interactive elements in the current preview. |
+| `page_click(session_id, index, state_id)` | Clicks the specified element in the preview. |
+| `page_input(session_id, index, state_id, text)` | Fills the specified input in the preview. |
+| `page_select(session_id, index, state_id, option)` | Selects a dropdown option by its displayed text. |
+| `page_scroll(session_id, down?, pages?, index?, state_id?)` | Scrolls the preview or a specified area. Passing `index` requires `state_id`. |
+| `live_update(session_id, state, …)` | Reports progress and outcomes for Live variants in supported clarification and review conversations. |
 
-`page_*` tools in workflows require a direct preview with **Let the agent operate this page** enabled in the chat drawer. Actions use element numbers and the `stateId` from the latest page state, passed as `state_id`. [App preview and Live](/en/help/preview/)
+`page_*` tools are available in workflow clarification and review conversations with a direct preview and **Let the agent operate this page** enabled in the chat drawer. Every call uses the `session_id` supplied for the current turn. Actions targeting an element use its number and the latest returned `stateId`, passed as `state_id`. [App preview and Live](/en/help/preview/)
 
 ## Completing a workflow node {#node-completion}
 
