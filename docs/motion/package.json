@@ -17,5 +17,8 @@
     "react-dom": "^18.3.1",
     "remotion": "^4.0.548",
     "typescript": "^5.6.3"
+  },
+  "overrides": {
+    "ws": "^8.23.0"
   }
 }
