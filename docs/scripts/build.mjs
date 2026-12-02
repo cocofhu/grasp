@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 import { decodeHTMLAttribute } from "entities";
 import yaml from "js-yaml";
 import MarkdownIt from "markdown-it";
@@ -190,6 +191,89 @@ function indexEntries(pages, locale) {
   })));
 }
 
+function readBase128(bytes, at) {
+  let value = 0;
+  for (let i = 0; i < 5; i++) {
+    const byte = bytes[at.offset++];
+    value = value * 128 + (byte & 0x7f);
+    if (!(byte & 0x80)) return value;
+  }
+  throw new Error("Bad UIntBase128 in WOFF2 table directory");
+}
+
+// Returns the code points mapped by the cmap table of a WOFF2 font.
+async function fontCharacters(file) {
+  const bytes = await fs.readFile(file);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const at = { offset: 48 };
+  let cmapStart = -1, cmapLength = 0, position = 0;
+  for (let i = view.getUint16(12); i > 0; i--) {
+    const flags = bytes[at.offset++];
+    const known = flags & 0x3f;
+    if (known === 0x3f) at.offset += 4;
+    const length = readBase128(bytes, at);
+    const transform = flags >> 6;
+    const transformed = known === 10 || known === 11 ? transform === 0 : transform !== 0;
+    const stored = transformed ? readBase128(bytes, at) : length;
+    if (known === 0) [cmapStart, cmapLength] = [position, stored];
+    position += stored;
+  }
+  const data = zlib.brotliDecompressSync(bytes.subarray(at.offset, at.offset + view.getUint32(20)));
+  const cmap = new DataView(data.buffer, data.byteOffset + cmapStart, cmapLength);
+  const chars = new Set();
+  for (let i = 0; i < cmap.getUint16(2); i++) {
+    const sub = cmap.getUint32(4 + i * 8 + 4);
+    const format = cmap.getUint16(sub);
+    if (format === 12) {
+      for (let g = 0, groups = cmap.getUint32(sub + 12); g < groups; g++) {
+        const group = sub + 16 + g * 12;
+        for (let c = cmap.getUint32(group); c <= cmap.getUint32(group + 4); c++) chars.add(c);
+      }
+      continue;
+    }
+    if (format !== 4) continue;
+    const segments = cmap.getUint16(sub + 6) / 2;
+    const ends = sub + 14, starts = ends + segments * 2 + 2, deltas = starts + segments * 2, ranges = deltas + segments * 2;
+    for (let s = 0; s < segments; s++) {
+      const start = cmap.getUint16(starts + s * 2), end = cmap.getUint16(ends + s * 2);
+      const delta = cmap.getUint16(deltas + s * 2), range = cmap.getUint16(ranges + s * 2);
+      for (let c = start; c <= end && c !== 0xffff; c++) {
+        // With a range offset, a non-zero glyphIdArray entry still gets idDelta (OpenType cmap format 4).
+        const listed = range ? cmap.getUint16(ranges + s * 2 + range + (c - start) * 2) : 0;
+        const glyph = range ? (listed && (listed + delta) & 0xffff) : (c + delta) & 0xffff;
+        if (glyph) chars.add(c);
+      }
+    }
+  }
+  return chars;
+}
+
+const chineseCharacters = /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/g;
+
+// Characters outside the subsets fall back to a system font with a different shape and weight.
+async function validateChineseFonts(files) {
+  const fonts = path.join(out, "assets", "fonts");
+  const text = await fontCharacters(path.join(fonts, "grasp-hans-text.woff2"));
+  const docs = await fontCharacters(path.join(fonts, "grasp-hans-docs.woff2"));
+  const display = await fontCharacters(path.join(fonts, "grasp-hans-display.woff2"));
+  const missing = { text: new Set(), docs: new Set(), display: new Set() };
+  for (const file of files.filter(file => /\.(html|js|json)$/.test(file))) {
+    // Shared scripts can render on the homepage, so their strings count as homepage text (as in subset-chinese-fonts.py).
+    const home = file === "/index.html" || file === "/en/index.html" || file.endsWith(".js");
+    for (const [char] of (await fs.readFile(path.join(out, file), "utf8")).matchAll(chineseCharacters)) {
+      const code = char.codePointAt(0);
+      if (home && !display.has(code)) missing.display.add(char);
+      if (home && !text.has(code)) missing.text.add(char);
+      else if (!text.has(code) && !docs.has(code)) missing.docs.add(char);
+    }
+  }
+  const report = Object.entries(missing).filter(([, chars]) => chars.size)
+    .map(([face, chars]) => `grasp-hans-${face}.woff2 lacks ${[...chars].sort().join("")}`);
+  if (report.length) {
+    throw new Error(`Chinese font subsets are out of date:\n${report.join("\n")}\nRun scripts/subset-chinese-fonts.py (see docs/README.md) and rebuild.`);
+  }
+}
+
 async function validateOutput() {
   const files = (await walk(out)).map(file => "/" + path.relative(out, file).split(path.sep).join("/"));
   const outputFiles = new Set(files);
@@ -217,6 +301,7 @@ async function validateOutput() {
     }
   }
   if (errors.length) throw new Error("Broken site links:\n" + errors.join("\n"));
+  await validateChineseFonts(files);
   return pages.size;
 }
 
@@ -232,7 +317,7 @@ async function main() {
   }
   await fs.rm(out, { recursive: true, force: true });
   await fs.cp(path.join(root, "site"), out, { recursive: true });
-  const captures = [["solo", "home-solo"], ["visual-clarify", "home-preview"]];
+  const captures = [["board", "home-board"], ["board-zh", "home-board-zh"], ["solo", "home-solo"], ["visual-clarify", "home-preview"]];
   await Promise.all(captures.map(([source, target]) => fs.copyFile(
     path.join(root, "..", "media", "screenshots", source + ".webp"), path.join(out, "assets", target + ".webp"),
   )));
