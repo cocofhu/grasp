@@ -3304,7 +3304,11 @@
       "model": "Model",
       "effort": "Reasoning effort",
       "duration": "Duration",
-      "notReported": "Not reported"
+      "notReported": "Not reported",
+      "copy": "Copy",
+      "copyMessage": "Copy message",
+      "copied": "Copied",
+      "copyFailed": "Copy failed"
     },
     "chatCommands": {
       "menu": "Slash commands",

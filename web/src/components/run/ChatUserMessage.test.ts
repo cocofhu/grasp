@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
 import ChatUserMessage from './ChatUserMessage.vue'
@@ -15,10 +15,29 @@ describe('ChatUserMessage markdown', () => {
   })
   it('shows the recorded time on hover without inventing a time for older rows', () => {
     const known = mount(ChatUserMessage, { props: { text: 'A question', createdAt: '2026-10-28T08:00:00Z' } })
-    expect(known.attributes('title')).toMatch(/2026-10-28/)
+    expect(known.get('.chat-user-message').attributes('title')).toMatch(/2026-10-28/)
+    expect(known.get('[data-testid="chat-user-actions"] time').attributes('datetime')).toBe('2026-10-28T08:00:00Z')
     const old = mount(ChatUserMessage, { props: { text: 'Old question' } })
-    expect(old.attributes('title')).toBeUndefined()
+    expect(old.get('.chat-user-message').attributes('title')).toBeUndefined()
+    expect(old.find('[data-testid="chat-user-actions"] time').exists()).toBe(false)
     known.unmount(); old.unmount()
+  })
+  it('copies the raw message text, like Codex, and skips command echoes', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('isSecureContext', true)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const w = mount(ChatUserMessage, { props: { text: '请按 **Markdown** 验收' } })
+    const button = w.get('[data-testid="chat-message-copy"]')
+    expect(button.attributes('aria-label')).toBe('Copy message')
+    await button.trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith('请按 **Markdown** 验收')
+    expect(button.attributes('data-copy-state')).toBe('copied')
+    const echo = mount(ChatUserMessage, { props: { text: '/new', copyable: false, bubbleClass: '!p-0' } })
+    expect(echo.find('[data-testid="chat-user-actions"]').exists()).toBe(false)
+    expect(echo.get('.chat-user-message').classes()).toContain('!p-0')
+    w.unmount(); echo.unmount()
+    vi.unstubAllGlobals()
   })
   it('renders headings, emphasis, lists and inline code like assistant replies', () => {
     const w = mount(ChatUserMessage, {
