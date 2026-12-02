@@ -283,6 +283,33 @@ describe('ArtifactsView', () => {
     expect(lastListCall()).toMatchObject({ q: undefined })
   })
 
+  it('shows the failure state instead of stale rows when a search request fails', async () => {
+    vi.useFakeTimers()
+    const w = await mountAt('/artifacts')
+    await flushPromises()
+    apiMocks.listArtifacts.mockRejectedValueOnce(new Error('boom'))
+
+    await w.find('[data-testid="artifacts-search"]').setValue('spec')
+    await vi.advanceTimersByTimeAsync(300)
+    await flushPromises()
+    expect(w.find('[data-testid="artifacts-list-failed"]').exists()).toBe(true)
+    expect(w.findAll('[data-testid="list-item"]').length).toBe(0)
+  })
+
+  it('single pane: searching from the preview step returns to the list', async () => {
+    vi.useFakeTimers()
+    viewport.mobile = true
+    const w = await mountAt('/artifacts')
+    await flushPromises()
+    await w.find('[data-testid="list-item"]').trigger('click')
+    expect(w.find('[data-testid="artifacts-list-pane"]').exists()).toBe(false)
+
+    await w.find('[data-testid="artifacts-search"]').setValue('a')
+    await vi.advanceTimersByTimeAsync(300)
+    await flushPromises()
+    expect(w.find('[data-testid="artifacts-list-pane"]').exists()).toBe(true)
+  })
+
   it('refreshes tree counts and the list after a delete, selecting the neighbour', async () => {
     const w = await mountAt('/artifacts')
     await flushPromises()

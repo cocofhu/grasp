@@ -175,7 +175,7 @@ async function loadTree() {
   }
 }
 
-async function loadPage({ showLoading = true }: { showLoading?: boolean } = {}) {
+async function loadPage({ showLoading = true, dropOnFail = false }: { showLoading?: boolean; dropOnFail?: boolean } = {}) {
   const sel = selection.value
   const gen = ++pageLoadGen
   if (!sel) {
@@ -199,6 +199,7 @@ async function loadPage({ showLoading = true }: { showLoading?: boolean } = {}) 
     listFailed.value = false
   } catch {
     if (gen !== pageLoadGen) return
+    if (dropOnFail) pageArtifacts.value = []
     if (!pageArtifacts.value.length) listFailed.value = true
   } finally {
     if (gen === pageLoadGen) listLoading.value = false
@@ -281,14 +282,15 @@ watch([activeKey, searchQ], ([key], [prevKey]) => {
     activeArtifact.value = null
     pageArtifacts.value = []
     pageTotal.value = 0
-    mobileStep.value = 'list'
   }
+  mobileStep.value = 'list'
   listFailed.value = false
   if (page.value !== 1) {
     page.value = 1
     return
   }
-  void loadPage()
+  // Rows kept from the previous query must not survive a failed search.
+  void loadPage({ dropOnFail: key === prevKey })
   resetListScroll()
 })
 
@@ -429,7 +431,7 @@ onBeforeUnmount(() => {
             </div>
             <Transition v-else name="ui-fade" mode="out-in">
               <div :key="activeKey" class="flex min-h-0 flex-1 flex-col">
-                <ArtifactList ref="artifactListRef" :artifacts="pageArtifacts" :run-sections="runSections" :active-id="activeArtifact?.id" scope="platform" server-search :search="searchText" :group-total="selectionInfo?.count ?? 0" :header-title="listTitle" hide-count hide-search :empty-text="t('pages.artifacts.emptySelection')" class="min-h-0 flex-1" @select="selectArtifact" @update:search="onSearchUpdate" />
+                <ArtifactList ref="artifactListRef" :artifacts="pageArtifacts" :run-sections="runSections" :active-id="activeArtifact?.id" scope="platform" server-search :search="searchText" :group-total="selectionInfo?.count ?? 0" :header-title="listTitle" hide-count hide-search :empty-text="t('pages.artifacts.emptySelection')" class="min-h-0 flex-1" @select="selectArtifact" />
                 <Pagination v-if="pageTotal > PAGE_SIZE" v-model:page="page" :page-size="PAGE_SIZE" :total="pageTotal" :summary-override="pageSummary" class="shrink-0" />
               </div>
             </Transition>
