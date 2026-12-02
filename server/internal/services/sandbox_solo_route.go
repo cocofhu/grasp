@@ -239,6 +239,7 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 	apply := func(applyCtx context.Context, target, old *preparedAgentContainer) (*sandbox.ACPClient, error) {
 		keys := append(sandbox.ReprimeEnvKeys(old.spec), runtime.ModelRoutingEnvKeys()...)
 		keys = append(keys, "AGENT_PROVIDER", "CONFIG_ROOT", "CODEX_HOME", runtime.EnvACPBridgeReasoningEffort, runtime.EnvACPBridgeServiceTier)
+		s.diagnosticCredentials(id, target.spec, row.Token, false, target.boundSecrets...)
 		if err := ops.SwitchTool(applyCtx, ls.sb, target.spec, keys); err != nil {
 			return nil, err
 		}

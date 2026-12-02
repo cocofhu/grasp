@@ -385,13 +385,19 @@ func (c sshCreds) dialReady(ctx context.Context, maxWait time.Duration) (*ssh.Cl
 // stdout copy writes, then overwrite the buffer length with its stale value.
 // Snapshots also stay safe when cancellation returns before copying finishes.
 type sshOutputBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+	mu    sync.Mutex
+	buf   bytes.Buffer
+	limit int
 }
+
+var errSSHOutputLimit = errors.New("SSH output exceeded the capture limit")
 
 func (b *sshOutputBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.limit > 0 && len(p) > b.limit-b.buf.Len() {
+		return 0, errSSHOutputLimit
+	}
 	return b.buf.Write(p)
 }
 
@@ -458,13 +464,21 @@ func (c sshCreds) runInput(ctx context.Context, timeout time.Duration, cmd safeC
 // runInputOnClient uses a caller-owned authenticated connection when supplied.
 // Each operation still gets its own bounded session and drains both streams.
 func (c sshCreds) runInputOnClient(ctx context.Context, timeout time.Duration, cli *ssh.Client, cmd safeCmd, r io.Reader) ([]byte, error) {
+	return c.runInputLimited(ctx, timeout, cli, cmd, r, 0)
+}
+
+func (c sshCreds) runInputLimited(ctx context.Context, timeout time.Duration, cli *ssh.Client, cmd safeCmd, r io.Reader, limit int) ([]byte, error) {
 	command, err := cmd.render()
 	if err != nil {
 		return nil, err
 	}
 	c.noteAuth()
 	if execHook != nil {
-		return execHook(ctx, c.host, c.port, command, r)
+		out, err := execHook(ctx, c.host, c.port, command, r)
+		if limit > 0 && len(out) > limit {
+			return nil, errSSHOutputLimit
+		}
+		return out, err
 	}
 	if cli == nil {
 		cli, err = c.dial(ctx)
@@ -480,7 +494,7 @@ func (c sshCreds) runInputOnClient(ctx context.Context, timeout time.Duration, c
 	}
 	defer func() { _ = sess.Close() }()
 
-	var buf sshOutputBuffer
+	buf := sshOutputBuffer{limit: limit}
 	sess.Stdout = &buf
 	sess.Stderr = &buf
 	sess.Stdin = r

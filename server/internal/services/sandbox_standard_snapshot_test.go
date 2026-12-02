@@ -75,7 +75,7 @@ func TestConfirmedPendingPauseKeepsSoloSaving(t *testing.T) {
 	if err := f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Update("status", models.SoloStatusStopping).Error; err != nil {
 		t.Fatal(err)
 	}
-	f.solo.finishStop(f.row(t))
+	f.solo.finishStop(t.Context(), f.row(t))
 	if fresh := f.recovery(t); fresh.Status != "saving" || fresh.RecoveryPhase != "releasing" || fresh.Error != "" {
 		t.Fatalf("pending pause lost its save intent: status=%s phase=%s error=%q", fresh.Status, fresh.RecoveryPhase, fresh.Error)
 	}
@@ -97,7 +97,7 @@ func TestSnapshotReleaseRetryDoesNotAnnounceSuccessfulManualStopEarly(t *testing
 	if err := f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Update("status", models.SoloStatusStopping).Error; err != nil {
 		t.Fatal(err)
 	}
-	f.solo.finishStop(f.row(t))
+	f.solo.finishStop(t.Context(), f.row(t))
 	for range 2 {
 		if fresh := f.recovery(t); fresh.Status != "stopped" || fresh.RecoveryPhase != "releasing" {
 			t.Fatalf("release intent lost: status=%s phase=%s", fresh.Status, fresh.RecoveryPhase)

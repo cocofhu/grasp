@@ -3596,6 +3596,49 @@
         "resume": "Resume"
       },
       "sandboxInfo": {
+        "traceExport": {
+          "entry": "Export trace logs",
+          "title": "Export trace logs",
+          "sandbox": "Sandbox #{id}",
+          "session": "Session {id}",
+          "scope": {
+            "title": "All available logs for this session",
+            "live": "Includes the current turn up to the export time. The agent keeps running.",
+            "archived": "The export uses archived logs.",
+            "gaps": "Some logs may be missing or truncated. See manifest.json for coverage.",
+            "previewFailed": "Could not check log coverage. See manifest.json after downloading."
+          },
+          "rows": {
+            "session": {
+              "label": "Session and agent",
+              "desc": "Turn status, model activity, ACP events and MCP calls"
+            },
+            "platform": {
+              "label": "Platform and sandbox",
+              "empty": "See the manifest for coverage"
+            },
+            "summary": {
+              "label": "Summary, timeline and manifest",
+              "desc": "Shows the last progress, pending activity and coverage for each source"
+            }
+          },
+          "sources": {
+            "server": "Server logs",
+            "gateway": "Gateway events",
+            "sandbox": "Sandbox runtime and CLI output",
+            "lifecycle": "Lifecycle records"
+          },
+          "includeContent": "Include message text and tool arguments and results",
+          "redaction": "Credentials are redacted automatically",
+          "download": "Download ZIP",
+          "retry": "Retry",
+          "packing": "Packaging…",
+          "done": "Diagnostic package downloaded",
+          "errors": {
+            "busy": "A diagnostic package is being prepared. Try again shortly.",
+            "generic": "Could not create the diagnostic package. Try again."
+          }
+        },
         "button": "Sandbox info",
         "title": "Sandbox",
         "state": {

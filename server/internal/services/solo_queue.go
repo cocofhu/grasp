@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
@@ -55,6 +56,8 @@ func (s *SoloService) newChat(id string) *soloChat {
 			c.reply = sandbox.Reply{}
 			c.events = nil
 			c.execution = nil
+			c.diagnostic = models.SoloDiagnosticTurn{StartedAt: time.Now().UTC()}
+			c.settling = nil
 			c.mu.Unlock()
 		},
 		CancelTurn: func() {
@@ -158,7 +161,12 @@ func (s *SoloService) enqueueTurn(id string, turn *soloTurn) (int, error) {
 	turn.ID = uuid.NewString()
 	turn.Text = strings.TrimSpace(turn.Text)
 	turn.Images = images
-	return s.acquire(id).sess.Enqueue(turn, nil)
+	queuedAt := time.Now().UTC()
+	count, err := s.acquire(id).sess.Enqueue(turn, nil)
+	if err == nil {
+		s.sbx.recordDiagnostic(context.Background(), models.SoloDiagnosticEvent{SessionID: id, TurnID: turn.ID, At: queuedAt, Kind: "turn.queued", Status: "queued", Count: int64(count)})
+	}
+	return count, err
 }
 
 const (

@@ -185,6 +185,14 @@ func (d *Driver) Get(_ context.Context, id string) (*driver.Handle, error) {
 	return &driver.Handle{ID: id, Name: "fake-" + id, Status: e.status, Endpoints: e.eps}, nil
 }
 
+func (d *Driver) InstanceID(ctx context.Context, id string) (string, error) {
+	handle, err := d.Get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return handle.Name, nil
+}
+
 func (d *Driver) List(_ context.Context) ([]*driver.Handle, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

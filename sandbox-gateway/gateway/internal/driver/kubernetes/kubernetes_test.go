@@ -249,6 +249,29 @@ func TestLogsListPodsError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "list pods") {
 		t.Fatalf("want list pods error, got %v", err)
 	}
+	if _, err := d.InstanceID(t.Context(), "x"); err == nil {
+		t.Fatal("instance lookup swallowed the list error")
+	}
+}
+
+func TestDiagnosticInstanceIDUsesCurrentPod(t *testing.T) {
+	d := testDriver(t, true)
+	if got, err := d.InstanceID(t.Context(), "absent"); err != nil || got != "" {
+		t.Fatalf("absent instance = %q, %v", got, err)
+	}
+	pods := d.cs.CoreV1().Pods(d.opts.Namespace)
+	for _, pod := range []*corev1.Pod{
+		{ObjectMeta: metav1.ObjectMeta{Name: "previous", UID: "previous-uid", Labels: d.selector("sample")}, Status: corev1.PodStatus{Phase: corev1.PodSucceeded}},
+		{ObjectMeta: metav1.ObjectMeta{Name: "current", UID: "current-uid", Labels: d.selector("sample")}, Status: corev1.PodStatus{Phase: corev1.PodRunning}},
+		{ObjectMeta: metav1.ObjectMeta{Name: "unrelated", UID: "unrelated-uid", Labels: d.selector("other")}, Status: corev1.PodStatus{Phase: corev1.PodRunning}},
+	} {
+		if _, err := pods.Create(t.Context(), pod, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := d.InstanceID(t.Context(), "sample"); err != nil || got != "current-uid" {
+		t.Fatalf("running instance = %q, %v", got, err)
+	}
 }
 
 func TestPickPodForLogsPrefersRunning(t *testing.T) {

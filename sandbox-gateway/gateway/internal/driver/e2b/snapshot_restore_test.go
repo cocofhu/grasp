@@ -58,6 +58,9 @@ func TestSnapshotRestoreLatestKeepsBusinessIdentityAndEndpoints(t *testing.T) {
 	if err := d.Start(t.Context(), original.ID); err != nil {
 		t.Fatal(err)
 	}
+	if id, err := d.InstanceID(t.Context(), original.ID); err != nil || id == "" || id == before.Provider.ID {
+		t.Fatalf("independent restore did not report a new provider ID: %q, %v", id, err)
+	}
 	h, err := d.Get(t.Context(), original.ID)
 	if err != nil || h.ID != original.ID || h.Name == original.Name || h.Status != driver.StatusRunning || !reflect.DeepEqual(h.Endpoints, original.Endpoints) {
 		t.Fatalf("checkpoint restore changed the business identity or endpoint bindings: %v, %v", h, err)

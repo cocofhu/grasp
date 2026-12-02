@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
@@ -37,7 +38,26 @@ func (s *SandboxService) registerLiveCodex(id uint, sb *sandbox.Sandbox, credent
 		s.codexLogins.Unregister(key)
 		return
 	}
-	s.codexLogins.Register(credentialID, key, sb, path, version)
+	s.codexLogins.Register(credentialID, key, codexDiagnosticTarget{Sandbox: sb, service: s, id: id}, path, version)
+}
+
+type codexDiagnosticTarget struct {
+	*sandbox.Sandbox
+	service *SandboxService
+	id      uint
+}
+
+func (t codexDiagnosticTarget) WriteFileAtomic(ctx context.Context, path string, content []byte) error {
+	t.service.rememberDiagnosticSecrets(t.id, false, diagnosticCodexSecrets(content)...)
+	return t.Sandbox.WriteFileAtomic(ctx, path, content)
+}
+
+func diagnosticCodexSecrets(content []byte) []string {
+	auth, err := codexoauth.ParseAuthFile(string(content))
+	if err != nil {
+		return nil
+	}
+	return []string{auth.AccessToken(), auth.IDToken(), auth.RefreshToken()}
 }
 
 // codexLiveTurn runs one interactive turn on the current login: the sandbox is

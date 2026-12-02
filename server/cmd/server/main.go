@@ -457,6 +457,8 @@ func main() {
 	sbxSvc.ReconcileOnStartup(context.Background(), eng.AdoptedSandboxes())
 	soloSvc.ReconcileSandboxReferences()
 	sweeperCtx, stopSweeper := context.WithCancel(context.Background())
+	stopDiagnostics := sbxSvc.StartDiagnostics(sweeperCtx)
+	host.SetDiagnosticHook(sbxSvc.ObserveDiagnosticMCP)
 	go sbxSvc.RunSweeper(sweeperCtx)
 	go changes.RunCleanup(sweeperCtx)
 	codexLoginMgr.Start(sweeperCtx)
@@ -667,6 +669,7 @@ func main() {
 	// client makes the in-flight turn fail and discard its sandbox, while the
 	// next process reattaches running agent sandboxes and resumes their nodes.
 	stopSweeper()
+	stopDiagnostics()
 	codexLoginMgr.Stop()
 	browserSvc.Stop()
 	if sshGateway != nil {

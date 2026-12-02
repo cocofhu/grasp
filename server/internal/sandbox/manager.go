@@ -108,6 +108,9 @@ type ManagerOptions struct {
 // it takes a repo clone list (GIT_REPOS in Env) plus environment variables and
 // leaves integration-specific behavior (git credentials, push, MR) to the image.
 type Spec struct {
+	// OnGatewayCreated observes the authenticated control-plane ID before the
+	// possibly long readiness poll. It is never sent to the gateway.
+	OnGatewayCreated func(string) `json:"-"`
 	// Name is an optional caller-allocated correlation id (see NewContainerName)
 	// recorded as a gateway label; the authoritative handle is the gateway id.
 	Name string
@@ -511,6 +514,9 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	if err != nil {
 		m.deleteInjectBundles(bundleIDs)
 		return nil, fmt.Errorf("gateway create: %w", err)
+	}
+	if spec.OnGatewayCreated != nil {
+		spec.OnGatewayCreated(created.ID)
 	}
 	log.Info().Str("id", created.ID).Str("cf_name", spec.Name).
 		Int("repos", repoCount).Int("env_vars", len(env)).Msg("sandbox create (gateway)")

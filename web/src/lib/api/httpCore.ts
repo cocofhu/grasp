@@ -15,6 +15,19 @@ import {
 // an empty/error state.
 export const BASE = ((import.meta as any).env?.VITE_API_BASE ?? '/api').replace(/\/$/, '')
 
+export function filenameFromContentDisposition(header: string | null, fallback: string): string {
+  if (!header) return fallback
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header)?.[1]
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded)
+    } catch {
+      // Fall back to the plain filename.
+    }
+  }
+  return /filename="([^"]+)"/i.exec(header)?.[1] ?? /filename=([^;]+)/i.exec(header)?.[1]?.trim() ?? fallback
+}
+
 /** Browser URL for a stored attachment (`blob:{id}` → `/api/blobs/{id}`). */
 export function blobContentUrl(ref: string): string {
   const id = String(ref || '').trim().replace(/^blob:/, '')
@@ -78,7 +91,7 @@ export function serverNow(): number {
   return Date.now() + serverClockOffsetMs
 }
 
-export async function req<T>(path: string, init?: RequestInit): Promise<T> {
+export async function req<T>(path: string, init?: RequestInit, decode?: (response: Response) => Promise<T>): Promise<T> {
   const method = (init?.method ?? 'GET').toUpperCase()
   if (mutationsBlocked() && isMutationMethod(method)) {
     const msg = shutdownState.message || i18n.global.t('common.shutdown.notAcceptingRequests')
@@ -147,7 +160,7 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
     throw Object.assign(new Error(msg), { status: res.status, ...extra })
   }
   apiState.online = true
-  const result = (res.status === 204 ? undefined : await res.json()) as T
+  const result = decode ? await decode(res) : (res.status === 204 ? undefined : await res.json()) as T
   if (writesWorkflowCatalog(method, path)) invalidateWorkflowCatalog()
   if (isMutationMethod(method) && /^(?:\/workspace\/(?:model-configurations|model-connections|credentials)(?:\/|$)|\/workspace\/(?:shared-agent-config|bootstrap-onboarding)$|\/agents(?:$|\/[^/]+$|\/[^/]+\/rename$)|\/agent-teams\/bootstrap$)/.test(path)) invalidateModelCatalog()
   return result

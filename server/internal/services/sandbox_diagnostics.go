@@ -1,0 +1,557 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/cocofhu/grasp/internal/logging"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandbox"
+	"github.com/cocofhu/grasp/internal/solodiag"
+	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+const (
+	diagnosticTraceLimit    = 20000
+	diagnosticRuntimeSize   = 32 << 20
+	diagnosticContainerSize = 256 << 10
+)
+
+type sandboxDiagnostics struct {
+	events    chan models.SoloDiagnosticEvent
+	serverLog chan []byte
+	samples   chan uint
+	scheduled sync.Map
+	locks     [64]sync.Mutex
+	dropMu    sync.Mutex
+	dropped   map[string]uint64
+	mu        sync.Mutex
+	secrets   map[uint][]string
+	runs      sync.Map // authenticated, in-process Solo run bindings
+}
+
+func newSandboxDiagnostics() *sandboxDiagnostics {
+	return &sandboxDiagnostics{
+		events:    make(chan models.SoloDiagnosticEvent, 4096),
+		serverLog: make(chan []byte, 256),
+		samples:   make(chan uint, 128),
+		secrets:   make(map[uint][]string),
+		dropped:   make(map[string]uint64),
+	}
+}
+
+// recordDiagnostic never performs storage IO in a turn callback.
+func (s *SandboxService) recordDiagnostic(ctx context.Context, event models.SoloDiagnosticEvent) {
+	if s == nil || s.diagnostics == nil || event.SessionID == "" {
+		return
+	}
+	if event.At.IsZero() {
+		event.At = time.Now().UTC()
+	}
+	if event.RequestID == "" {
+		event.RequestID = sandbox.DiagnosticRequestID(ctx)
+	}
+	if event.Source == "" {
+		event.Source = "platform.trace"
+	}
+	select {
+	case s.diagnostics.events <- event:
+	default:
+		s.diagnostics.droppedEvents(event.SessionID, 1)
+	}
+}
+
+func (d *sandboxDiagnostics) droppedEvents(id string, count uint64) {
+	d.dropMu.Lock()
+	defer d.dropMu.Unlock()
+	if _, known := d.dropped[id]; !known && len(d.dropped) >= 4096 {
+		for key := range d.dropped {
+			delete(d.dropped, key)
+			break
+		}
+	}
+	d.dropped[id] += count
+}
+
+func (d *sandboxDiagnostics) sessionDrops(id string) uint64 {
+	d.dropMu.Lock()
+	defer d.dropMu.Unlock()
+	return d.dropped[id]
+}
+
+func (s *SandboxService) traceSoloSandbox(ctx context.Context, row *models.Sandbox, kind, status string) {
+	if row.Purpose == SandboxPurposeSolo {
+		s.recordDiagnostic(ctx, models.SoloDiagnosticEvent{SessionID: row.ThreadID, SandboxID: row.ID, Kind: kind, Status: status})
+	}
+}
+
+func (s *SandboxService) diagnosticInstance(ctx context.Context, row *models.Sandbox, gatewayID string) error {
+	if row.Purpose != SandboxPurposeSolo || row.ThreadID == "" {
+		return nil
+	}
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockDiagnosticOwner(tx, row.ThreadID); err != nil {
+			return err
+		}
+		instance := models.SoloDiagnosticSandbox{
+			SandboxID: row.ID, SessionID: row.ThreadID, GatewayID: gatewayID, RunID: row.RunID, OpenedAt: row.CreatedAt.UTC(),
+		}
+		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&instance).Error
+	})
+	if err == nil && s.diagnostics != nil && row.RunID != "" {
+		s.diagnostics.runs.Store(row.RunID, diagnosticRunBinding{row.ThreadID, row.ID})
+	}
+	return err
+}
+
+// lockDiagnosticOwner coordinates collector writes with deleting the session.
+func lockDiagnosticOwner(tx *gorm.DB, id string) error {
+	var row models.SoloSession
+	return tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Take(&row, "id = ?", id).Error
+}
+
+func (s *SandboxService) diagnosticBinding(ctx context.Context, id uint, gatewayID string) {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	var row models.Sandbox
+	if err := s.db.WithContext(ctx).Take(&row, id).Error; err != nil || row.Purpose != SandboxPurposeSolo {
+		return
+	}
+	if err := s.diagnosticInstance(ctx, &row, gatewayID); err != nil {
+		log.Warn().Msg("record sandbox diagnostic owner failed")
+		return
+	}
+	if err := s.db.WithContext(ctx).Model(&models.SoloDiagnosticSandbox{}).
+		Where("sandbox_id = ? AND gateway_id = ''", id).Update("gateway_id", gatewayID).Error; err != nil {
+		log.Warn().Msg("record sandbox diagnostic binding failed")
+	}
+	s.scheduleDiagnostic(id)
+}
+
+func (s *SandboxService) diagnosticCredentials(id uint, spec sandbox.Spec, token string, newGuest bool, extra ...string) {
+	if s.diagnostics == nil {
+		return
+	}
+	var values []string
+	for name, value := range spec.Env {
+		if solodiag.SensitiveKey(name) {
+			values = append(values, value)
+		}
+	}
+	for _, cred := range spec.GitCredentials {
+		values = append(values, cred.Secret)
+	}
+	values = append(values, token)
+	values = append(values, extra...)
+	s.rememberDiagnosticSecrets(id, newGuest, values...)
+}
+
+func (s *SandboxService) rememberDiagnosticSecrets(id uint, newGuest bool, values ...string) {
+	if s.diagnostics == nil {
+		return
+	}
+	s.diagnostics.mu.Lock()
+	defer s.diagnostics.mu.Unlock()
+	previous, known := s.diagnostics.secrets[id]
+	if (!known && !newGuest) || (known && previous == nil) {
+		return
+	}
+	if previous == nil {
+		previous = []string{}
+	}
+	for _, value := range values {
+		if value != "" && !slices.Contains(previous, value) {
+			previous = append(previous, value)
+		}
+	}
+	total := 0
+	for _, value := range previous {
+		total += len(value)
+	}
+	if len(previous) > 512 || total > 1<<20 {
+		previous = nil // withhold free text if the complete scope cannot fit
+	}
+	s.diagnostics.secrets[id] = previous
+}
+
+func (s *SandboxService) diagnosticRedactor(id uint) (solodiag.Redactor, bool) {
+	if s == nil || s.diagnostics == nil {
+		return solodiag.Redactor{}, false
+	}
+	s.diagnostics.mu.Lock()
+	values, known := s.diagnostics.secrets[id]
+	values = slices.Clone(values)
+	s.diagnostics.mu.Unlock()
+	return solodiag.NewRedactor(values), known && values != nil
+}
+
+func (s *SandboxService) finishDiagnosticInstance(ctx context.Context, row *models.Sandbox) {
+	if s.diagnostics == nil || row.Purpose != SandboxPurposeSolo {
+		return
+	}
+	if err := s.db.WithContext(ctx).Model(&models.SoloDiagnosticSandbox{}).
+		Where("sandbox_id = ?", row.ID).Update("ended_at", time.Now().UTC()).Error; err != nil {
+		log.Warn().Msg("record sandbox diagnostic termination failed")
+	}
+	s.diagnostics.mu.Lock()
+	delete(s.diagnostics.secrets, row.ID)
+	s.diagnostics.mu.Unlock()
+	s.diagnostics.runs.Delete(row.RunID)
+	s.scheduleDiagnostic(row.ID)
+}
+
+func (s *SandboxService) scheduleDiagnostic(id uint) {
+	if s.diagnostics == nil || id == 0 {
+		return
+	}
+	if _, queued := s.diagnostics.scheduled.LoadOrStore(id, true); queued {
+		return
+	}
+	select {
+	case s.diagnostics.samples <- id:
+	default:
+		s.diagnostics.scheduled.Delete(id)
+	}
+}
+
+// StartDiagnostics shares the existing server shutdown boundary. Four workers
+// handle all guest IO and the separate writer batches hot-path observations.
+func (s *SandboxService) StartDiagnostics(ctx context.Context) func() {
+	removeSink := logging.SetDiagnosticSink(s.offerServerDiagnostic)
+	var work sync.WaitGroup
+	work.Go(func() { s.writeDiagnosticEvents(ctx) })
+	work.Go(func() { s.scanDiagnostics(ctx) })
+	for range 4 {
+		work.Go(func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case id := <-s.diagnostics.samples:
+					job, cancel := context.WithTimeout(ctx, 10*time.Second)
+					s.sampleDiagnostic(job, id)
+					cancel()
+					s.diagnostics.scheduled.Delete(id)
+				}
+			}
+		})
+	}
+	return func() {
+		removeSink()
+		work.Wait()
+	}
+}
+
+func (s *SandboxService) scanDiagnostics(ctx context.Context) {
+	tick := time.NewTicker(10 * time.Second)
+	defer tick.Stop()
+	last := make(map[uint]time.Time)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-tick.C:
+			var rows []models.Sandbox
+			if err := s.db.WithContext(ctx).Where("purpose = ? AND status = ?", SandboxPurposeSolo, "running").Find(&rows).Error; err != nil {
+				continue
+			}
+			next := make(map[uint]time.Time, len(rows))
+			for i := range rows {
+				row := &rows[i]
+				every := 5 * time.Minute
+				if s.modelBusy(row) {
+					every = 30 * time.Second
+				}
+				next[row.ID] = last[row.ID]
+				if now.Sub(last[row.ID]) >= every {
+					s.scheduleDiagnostic(row.ID)
+					next[row.ID] = now
+				}
+			}
+			var ended []models.SoloDiagnosticSandbox
+			if err := s.db.WithContext(ctx).Select("sandbox_id").Where("ended_at > ? AND (last_gateway_at IS NULL OR last_gateway_at < ended_at)",
+				now.Add(-30*time.Minute)).Limit(128).Find(&ended).Error; err == nil {
+				for _, instance := range ended {
+					next[instance.SandboxID] = last[instance.SandboxID]
+					if now.Sub(last[instance.SandboxID]) >= time.Minute {
+						s.scheduleDiagnostic(instance.SandboxID)
+						next[instance.SandboxID] = now
+					}
+				}
+			}
+			last = next
+		}
+	}
+}
+
+func (s *SandboxService) writeDiagnosticEvents(ctx context.Context) {
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	pending := make([]models.SoloDiagnosticEvent, 0, 100)
+	flush := func() {
+		if len(pending) == 0 {
+			return
+		}
+		writeCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		groups := make(map[string][]models.SoloDiagnosticEvent)
+		for _, event := range pending {
+			groups[event.SessionID] = append(groups[event.SessionID], event)
+		}
+		for id, events := range groups {
+			err := s.db.WithContext(writeCtx).Transaction(func(tx *gorm.DB) error {
+				if err := lockDiagnosticOwner(tx, id); err != nil {
+					return err
+				}
+				if err := tx.CreateInBatches(events, 100).Error; err != nil {
+					return err
+				}
+				return pruneDiagnosticEvents(tx, id)
+			})
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				s.diagnostics.droppedEvents(id, uint64(len(events)))
+				log.Warn().Msg("write Solo diagnostics batch failed")
+			}
+		}
+		pending = pending[:0]
+	}
+	for {
+		select {
+		case raw := <-s.diagnostics.serverLog:
+			s.captureServerDiagnostic(ctx, raw)
+		case event := <-s.diagnostics.events:
+			pending = append(pending, event)
+			if len(pending) == cap(pending) {
+				flush()
+			}
+		case <-tick.C:
+			flush()
+		case <-ctx.Done():
+			for range len(s.diagnostics.events) {
+				pending = append(pending, <-s.diagnostics.events)
+			}
+			flush()
+			return
+		}
+	}
+}
+
+func pruneDiagnosticEvents(tx *gorm.DB, id string) error {
+	var boundary []uint64
+	if err := tx.Model(&models.SoloDiagnosticEvent{}).Where("session_id = ?", id).Order("id DESC").
+		Offset(diagnosticTraceLimit).Limit(1).Pluck("id", &boundary).Error; err != nil || len(boundary) == 0 {
+		return err
+	}
+	return tx.Where("session_id = ? AND id <= ?", id, boundary[0]).Delete(&models.SoloDiagnosticEvent{}).Error
+}
+
+func (s *SandboxService) sampleDiagnostic(ctx context.Context, id uint) {
+	lock := &s.diagnostics.locks[id%uint(len(s.diagnostics.locks))]
+	if !lock.TryLock() {
+		return
+	}
+	defer lock.Unlock()
+	var row models.Sandbox
+	err := s.db.WithContext(ctx).Take(&row, id).Error
+	if err == nil && row.Purpose == SandboxPurposeSolo {
+		gateway := row.Name
+		if row.Status == "creating" || row.Status == "pulling" {
+			gateway = ""
+		}
+		if err := s.diagnosticInstance(ctx, &row, gateway); err != nil {
+			return
+		}
+		if row.Status == "running" {
+			s.mu.Lock()
+			live := s.live[id]
+			var guest *sandbox.Sandbox
+			if live != nil {
+				guest = live.sb
+			}
+			s.mu.Unlock()
+			s.collectDiagnosticRuntime(ctx, id, guest)
+		}
+	}
+	s.collectDiagnosticGateway(ctx, id)
+}
+
+func (s *SandboxService) collectDiagnosticGateway(ctx context.Context, id uint) {
+	for range 5 {
+		var instance models.SoloDiagnosticSandbox
+		if err := s.db.WithContext(ctx).Take(&instance, "sandbox_id = ?", id).Error; err != nil || instance.GatewayID == "" {
+			return
+		}
+		page, err := s.mgr.DiagnosticEvents(ctx, instance.GatewayID, instance.GatewayCursor)
+		if err != nil {
+			status := "failed"
+			switch {
+			case errors.Is(err, sandbox.ErrDiagnosticEventsUnsupported):
+				status = "not_supported"
+			case errors.Is(err, context.DeadlineExceeded):
+				status = "timeout"
+			}
+			s.updateDiagnosticState(id, "gateway_state", status)
+			return
+		}
+		if err := recordGatewayDiagnostics(ctx, s.db, instance, page); err != nil || !page.HasMore || page.Next <= instance.GatewayCursor {
+			return
+		}
+	}
+}
+
+// Gateway event identity and the monotonic checkpoint both survive retries.
+func recordGatewayDiagnostics(ctx context.Context, db *gorm.DB, instance models.SoloDiagnosticSandbox, page sandbox.GatewayDiagnosticPage) error {
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockDiagnosticOwner(tx, instance.SessionID); err != nil {
+			return err
+		}
+		var current models.SoloDiagnosticSandbox
+		if err := tx.Take(&current, "sandbox_id = ? AND gateway_id = ?", instance.SandboxID, instance.GatewayID).Error; err != nil {
+			return err
+		}
+		var batch []models.SoloDiagnosticEvent
+		next := current.GatewayCursor
+		provider := current.ProviderInstance
+		for _, item := range page.Events {
+			if item.ID <= current.GatewayCursor || item.At.IsZero() || solodiag.ID(item.Kind) == "" {
+				continue
+			}
+			eventID := item.ID
+			instanceID := solodiag.ID(item.Instance)
+			if provider != "" && instanceID != "" && instanceID != provider {
+				batch = append(batch, models.SoloDiagnosticEvent{SessionID: instance.SessionID, SandboxID: instance.SandboxID,
+					At: item.At.UTC(), Source: "platform.trace", Kind: "sandbox.provider_instance_changed", Level: "warn",
+					Instance: instanceID, PriorInstance: provider, RequestID: solodiag.ID(item.RequestID)})
+			}
+			if instanceID != "" {
+				provider = instanceID
+			}
+			batch = append(batch, models.SoloDiagnosticEvent{
+				SessionID: instance.SessionID, SandboxID: instance.SandboxID, GatewayID: &eventID, At: item.At.UTC(),
+				Source: "gateway.events", Kind: item.Kind, RequestID: solodiag.ID(item.RequestID), Instance: instanceID,
+				Status: solodiag.ID(item.To), Previous: solodiag.ID(item.From),
+			})
+			next = max(next, item.ID)
+		}
+		if len(batch) > 0 {
+			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(batch, 100).Error; err != nil {
+				return err
+			}
+		}
+		pruned := current.GatewayPruned
+		if page.PrunedThrough > current.GatewayCursor {
+			pruned = max(pruned, page.PrunedThrough)
+			next = max(next, pruned)
+		}
+		updates := map[string]any{
+			"gateway_cursor": next, "gateway_pruned": pruned, "gateway_state": "available",
+			"provider_instance": provider,
+		}
+		if !page.HasMore {
+			updates["last_gateway_at"] = time.Now().UTC()
+		}
+		for _, event := range batch {
+			switch event.Status {
+			case "running":
+				updates["unavailable_at"] = nil
+			case "stopped", "exited", "deleted", "not_found":
+				if event.Kind == "status.observed_change" || event.Kind == "stop.released" || event.Kind == "destroy.done" {
+					updates["unavailable_at"] = event.At
+				}
+			}
+		}
+		if err := tx.Model(&current).Updates(updates).Error; err != nil {
+			return err
+		}
+		return pruneDiagnosticEvents(tx, instance.SessionID)
+	})
+}
+
+func (s *SandboxService) updateDiagnosticState(id uint, column, state string) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := s.db.WithContext(ctx).Model(&models.SoloDiagnosticSandbox{}).
+		Where("sandbox_id = ?", id).UpdateColumn(column, state).Error; err != nil {
+		log.Warn().Msg("update diagnostic coverage failed")
+	}
+}
+
+func (s *SandboxService) collectDiagnosticRuntime(ctx context.Context, id uint, guest *sandbox.Sandbox) {
+	if guest == nil {
+		return
+	}
+	var instance models.SoloDiagnosticSandbox
+	if err := s.db.WithContext(ctx).Take(&instance, "sandbox_id = ?", id).Error; err != nil {
+		return
+	}
+	var streams []models.SoloDiagnosticStream
+	if err := s.db.WithContext(ctx).Where("sandbox_id = ?", id).Find(&streams).Error; err != nil {
+		return
+	}
+	cursors := make(map[string]int64, len(streams))
+	for _, stream := range streams {
+		cursors[stream.Stream] = stream.Offset
+	}
+	page, err := guest.ReadRuntimeDiagnostics(ctx, cursors)
+	switch {
+	case err != nil:
+		status := "failed"
+		if errors.Is(err, context.DeadlineExceeded) {
+			status = "timeout"
+		}
+		s.updateDiagnosticState(id, "runtime_state", status)
+	case page.Missing:
+		s.updateDiagnosticState(id, "runtime_state", "not_supported")
+	default:
+		s.saveDiagnosticRuntime(ctx, instance, cursors, page)
+	}
+}
+
+func (s *SandboxService) saveDiagnosticRuntime(ctx context.Context, instance models.SoloDiagnosticSandbox, cursors map[string]int64, page sandbox.RuntimeDiagnosticPage) {
+	mask, known := s.diagnosticRedactor(instance.SandboxID)
+	at := time.Now().UTC()
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockDiagnosticOwner(tx, instance.SessionID); err != nil {
+			return err
+		}
+		for _, block := range page.Blocks {
+			if err := saveDiagnosticBlock(tx, instance, block, cursors, mask, known, at); err != nil {
+				return err
+			}
+		}
+		return tx.Model(&instance).Updates(map[string]any{"last_runtime_at": at, "runtime_state": "available"}).Error
+	})
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		log.Warn().Msg("write sandbox runtime diagnostics failed")
+	}
+}
+
+func (s *SandboxService) archiveSoloDiagnostics(ctx context.Context, row *models.Sandbox, guest *sandbox.Sandbox) {
+	if row.Purpose != SandboxPurposeSolo {
+		return
+	}
+	// The final activity check and provider stop keep their own time budget.
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < 20*time.Second {
+		return
+	}
+	work, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if s.diagnostics == nil {
+		s.archiveLog(work, row.Name)
+		return
+	}
+	lock := &s.diagnostics.locks[row.ID%uint(len(s.diagnostics.locks))]
+	if lock.TryLock() {
+		read, stop := context.WithTimeout(work, 2500*time.Millisecond)
+		s.collectDiagnosticRuntime(read, row.ID, guest)
+		stop()
+		lock.Unlock()
+	}
+	s.archiveLog(work, row.Name)
+	s.scheduleDiagnostic(row.ID)
+}
