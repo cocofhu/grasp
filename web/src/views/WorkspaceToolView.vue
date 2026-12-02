@@ -18,7 +18,7 @@ const settingsHeader = computed(() => SETTINGS_HEADERS[tool.value])
 </script>
 
 <template>
-  <WorkspacePage :title-key="title" :icon="settingsHeader?.icon" :description-key="settingsHeader?.descriptionKey" :hide-header="tool === 'credentials'">
+  <WorkspacePage :class="{ 'mx-auto w-full max-w-[1200px]': tool === 'audit' }" :title-key="title" :icon="settingsHeader?.icon" :description-key="settingsHeader?.descriptionKey" :hide-header="tool === 'credentials'">
     <div v-if="workspace" :key="tool" class="flex min-h-0 min-w-0 flex-1 flex-col" :data-testid="`workspace-tool-${tool}`">
       <BoardView v-if="tool === 'board'" embedded class="min-h-0 flex-1" />
       <WorkspaceCredentialsPanel v-else-if="tool === 'credentials'" />
