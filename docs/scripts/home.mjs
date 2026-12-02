@@ -19,17 +19,19 @@ const copy = {
   "zh-CN": {
     title: "Grasp · 代码和数据不出你的云",
     description: "自托管 Grasp，在 E2B（含腾讯云 Agent Sandbox）、Kubernetes、Docker 或兼容网关的云沙箱上运行 Coding Agent。",
-    tencent: ["腾讯云", "已支持 Agent Sandbox（AGS）"], tencentGuide: "腾讯云 AGS 接入指南",
+    category: "自托管 Coding Agent",
+    tencent: "腾讯云 Agent Sandbox", tencentGuide: "腾讯云 AGS 接入指南", integrationGuide: "查看接入指南",
     headline: ["代码和数据，", "不出你的云。"],
-    intro: "在你的基础设施上自托管运行 Coding Agent。Agent 在隔离沙箱中编写并测试代码，你随时审查或接管。",
+    intro: "Agent 在隔离沙箱中编写和测试代码。你可以审查改动，或用本地 IDE 接管工作区。",
     deploy: "部署 Grasp", explore: "了解工作方式",
     boundary: {
-      label: "Grasp 的部署边界：你通过浏览器或本地 IDE 接入，控制面、沙箱、代码仓库、模型服务、凭据与审计日志均保留在你的云内。",
-      cloud: "你的云", you: ["你", "浏览器 · 本地 IDE"], crossing: "界面与 SSH", core: "控制面",
-      nodes: [["沙箱", "E2B · 腾讯云 AGS · K8s · Docker"], ["代码仓库", "克隆、修改、测试"], ["模型服务", "自主指定的 API 地址"], ["凭据与审计", "加密存储，操作留痕"]],
+      title: "部署架构", guide: "架构说明",
+      label: "通过浏览器或本地 IDE 连接云内的 Grasp 控制面。你的云可运行沙箱和模型服务，并保存代码仓库、凭据与审计日志。",
+      cloud: "你的云", client: "浏览器 · 本地 IDE", crossing: "Web / SSH", core: "控制面",
+      nodes: [["沙箱", "E2B · AGS · K8s · Docker"], ["代码仓库", "克隆、修改、测试"], ["模型服务", "自定义 API 地址"], ["凭据与审计", "加密存储，操作留痕"]],
     },
     bounds: {
-      eyebrow: "部署边界", title: ["代码、模型与凭据，", "全部留在你的云内。"],
+      eyebrow: "部署边界", title: "代码、模型与凭据如何部署？",
       items: [
         ["代码与工作区", "代码仓库直接克隆至你的沙箱，编辑、构建和测试都在沙箱内完成。", "仓库与授权", "/help/repositories/"],
         ["运行环境", "沙箱运行在你的 E2B、腾讯云 Agent Sandbox、Kubernetes 或 Docker 环境中。", "沙箱网关", "/help/gateway/"],
@@ -64,19 +66,21 @@ const copy = {
     toolsTitle: "接入你常用的编码工具。", closing: ["几分钟内，", "在你的基础设施上启动 Grasp。"], closingNote: "只需一台装好 Docker 与 Compose 的 Linux 主机。快速开始、配置项索引与常见问题都在帮助中心。",
   },
   en: {
-    title: "Grasp · Your code and data never leave your cloud",
+    title: "Grasp · Your code and data stay in your cloud",
     description: "Self-host Grasp to run coding agents on E2B (including Tencent Cloud Agent Sandbox), Kubernetes, Docker, or compatible cloud sandboxes.",
-    tencent: ["Tencent Cloud", "Agent Sandbox (AGS) supported"], tencentGuide: "Tencent Cloud AGS guide",
-    headline: ["Your code and data", "never leave your cloud."],
-    intro: "Self-host coding agents on your own infrastructure. Agents write and test code in isolated sandboxes while you review or take over at any point.",
+    category: "Self-hosted coding agents",
+    tencent: "Tencent Cloud Agent Sandbox", tencentGuide: "Tencent Cloud AGS guide", integrationGuide: "Read the setup guide",
+    headline: ["Your code and data", "stay in your cloud."],
+    intro: "Run coding agents in isolated sandboxes on your infrastructure. Review their changes or take over the workspace from your local IDE.",
     deploy: "Deploy Grasp", explore: "See how it works",
     boundary: {
-      label: "Grasp deployment boundary: you connect through a browser or local IDE; the control plane, sandboxes, repositories, model services, credentials, and audit log all stay inside your cloud.",
-      cloud: "Your cloud", you: ["You", "Browser · local IDE"], crossing: "UI and SSH", core: "Control plane",
-      nodes: [["Sandboxes", "E2B · Tencent AGS · K8s · Docker"], ["Repositories", "Clone, edit, test"], ["Model services", "Your configured API base URL"], ["Credentials & audit", "Encrypted at rest, actions logged"]],
+      title: "Deployment architecture", guide: "Architecture guide",
+      label: "Connect through a browser or local IDE to the Grasp control plane in your cloud. The same deployment boundary can host sandboxes, repositories, model services, credentials, and audit logs.",
+      cloud: "Your cloud", client: "Browser · local IDE", crossing: "Web / SSH", core: "Control plane",
+      nodes: [["Sandboxes", "E2B · AGS · K8s · Docker"], ["Repositories", "Clone, edit, test"], ["Model services", "Your API endpoint"], ["Credentials & audit", "Encrypted storage and logs"]],
     },
     bounds: {
-      eyebrow: "Deployment boundary", title: ["Code, models, and credentials", "stay inside your cloud."],
+      eyebrow: "Deployment boundary", title: "Where do code, models, and credentials live?",
       items: [
         ["Code and workspaces", "Repositories clone directly into your sandboxes, where all edits, builds, and tests execute.", "Repositories and access", "/help/repositories/"],
         ["Sandbox runtimes", "Sandboxes run on your E2B, Tencent Cloud Agent Sandbox, Kubernetes, or Docker infrastructure.", "Sandbox gateway", "/help/gateway/"],
@@ -112,21 +116,17 @@ const copy = {
   },
 };
 
-// Positions in the 1200 × 460 drawing. The dashed edge is the deployment
-// boundary; only the browser and SSH cross it.
-const boundaryRoutes = ["M210 230H452", "M668 230C752 230 752 90 834 90", "M668 230C752 230 752 183 834 183", "M668 230C752 230 752 277 834 277", "M668 230C752 230 752 370 834 370"];
-function boundaryFigure(c, url) {
-  const b = c.boundary;
-  return `<figure class="boundary" role="img" aria-label="${escape(b.label)}">
-    <svg class="boundary__wires" viewBox="0 0 1200 460" aria-hidden="true" focusable="false">
-      ${boundaryRoutes.map((d, i) => `<path class="boundary__wire" d="${d}" pathLength="100"/><path class="boundary__pulse" d="${d}" pathLength="100" style="--delay:${(i * -.55).toFixed(2)}s"/>`).join("")}
-      <circle class="boundary__gate" cx="270" cy="230" r="6"/>
-    </svg>
-    <div class="boundary__you" aria-hidden="true"><strong>${b.you[0]}</strong><span>${b.you[1]}</span></div>
-    <span class="boundary__crossing" aria-hidden="true">${b.crossing}</span>
-    <div class="boundary__inside" aria-hidden="true"><span class="boundary__label">${b.cloud}</span>
-      <div class="boundary__core"><span class="origin-brand"><img src="${url("/assets/logo-mark.svg")}" width="24" height="24" alt="">Grasp</span><strong>${b.core}</strong></div>
-      ${b.nodes.map(([name, detail], i) => `<div class="boundary__node" style="--row:${i}"><strong>${name}</strong><span>${detail}</span></div>`).join("")}
+function boundaryFigure(b, url, href) {
+  return `<figure class="topology">
+    <figcaption class="topology__heading"><strong>${b.title}</strong><a href="${href("/guide/architecture/")}">${b.guide}</a></figcaption>
+    <div class="topology__plot" role="img" aria-label="${escape(b.label)}">
+      <div class="topology__client"><span class="topology__screen" aria-hidden="true"></span>${b.client}</div>
+      <div class="topology__ingress"><span>${b.crossing}</span></div>
+      <div class="topology__cloud">
+        <span class="topology__label">${b.cloud}</span>
+        <div class="topology__core"><img src="${url("/assets/logo-mark.svg")}" width="32" height="32" alt=""><div><strong>Grasp</strong><span>${b.core}</span></div></div>
+        <ul class="topology__services">${b.nodes.map(([name, detail]) => `<li><strong>${name}</strong><span>${detail}</span></li>`).join("")}</ul>
+      </div>
     </div>
   </figure>`;
 }
@@ -134,8 +134,8 @@ function boundaryFigure(c, url) {
 function bounds(c, href) {
   const b = c.bounds;
   return `<section class="bounds" id="boundary" aria-labelledby="bounds-title"><div class="home-wrap">
-    <header class="section-head"><p class="eyebrow">${b.eyebrow}</p><h2 id="bounds-title">${b.title.map(line => `<span>${line}</span>`).join(" ")}</h2></header>
-    <ol class="bounds-list">${b.items.map(([title, text, link, route], i) => `<li><span class="bounds-index">0${i + 1}</span><h3>${title}</h3><p>${text}</p><a href="${href(route)}">${link} <span aria-hidden="true">${arrow("right")}</span></a></li>`).join("")}</ol>
+    <header class="section-head"><p class="eyebrow">${b.eyebrow}</p><h2 id="bounds-title">${b.title}</h2></header>
+    <ul class="bounds-list">${b.items.map(([title, text, link, route]) => `<li><h3>${title}</h3><p>${text}</p><a class="text-link" href="${href(route)}">${link}</a></li>`).join("")}</ul>
     <dl class="facts">${b.facts.map(([value, label]) => `<div><dt>${value}</dt><dd>${label}</dd></div>`).join("")}</dl>
   </div></section>`;
 }
@@ -250,7 +250,7 @@ function access(c, href, url) {
           `<a href="#case-${id}">${c.scenes[i][0]}</a>`).join("")}</nav>
       </div>
       <div class="story-chapters">${storyModes.map((id, i) => `<article id="case-${id}" data-interface="${id}" class="story-step" aria-labelledby="title-${id}">
-        <header><p class="story-role"><span class="story-index">0${i + 1}</span>${c.scenes[i][0]}</p><h2 id="title-${id}">${c.scenes[i][1]}</h2></header>
+        <header><p class="story-role">${c.scenes[i][0]}</p><h2 id="title-${id}">${c.scenes[i][1]}</h2></header>
         <div class="case-visual" data-visual="${id}">${graphics[i]}</div>
         <div class="case-detail"><p>${c.scenes[i][2]}</p><a class="text-link" href="${links[i]}"${i ? "" : ` data-enlarge data-image-alt="${c.soloAlt}" aria-label="${c.scenes[i][3]}"`}>${c.scenes[i][3]}</a></div>
       </article>`).join("")}</div>
@@ -296,7 +296,7 @@ function deployment(c) {
 function closing(c, href) {
   return `<section class="closing" id="reference" aria-labelledby="closing-title"><div class="home-wrap"><div class="closing__panel">
     <div class="closing__copy"><h2 id="closing-title">${c.closing.map(line => `<span>${line}</span>`).join(" ")}</h2><p>${c.closingNote}</p>
-      <div class="closing__actions"><a class="button hero-deploy" href="${href("/guide/quick-start/")}">${c.deploy}<span aria-hidden="true">${arrow("out")}</span></a><a class="text-link" href="${href("/help/")}">${c.handbook} <span aria-hidden="true">${arrow("out")}</span></a></div>
+      <div class="closing__actions"><a class="button home-deploy" href="${href("/guide/quick-start/")}">${c.deploy}</a><a class="text-link" href="${href("/help/")}">${c.handbook}</a></div>
       <p class="closing__license">${c.openSource}</p></div>
     <div class="terminal closing__terminal"><div class="terminal__bar">Terminal</div><pre><code><span class="code-key">git clone</span> ${repository}.git
 <span class="code-key">cd</span> grasp
@@ -310,23 +310,27 @@ export function renderHome(locale, url) {
   const gatewayGuides = ["e2b", "kubernetes", "docker", "cloud"].map(id => href(`/help/deploy-${id}/`));
   const tencentGuide = href("/help/deploy-ags/");
   const main = `<main id="main" class="home-main">${graphicDefs()}
-    <section class="hero" aria-labelledby="hero-title"><div class="home-wrap">
+    <section class="hero" aria-labelledby="hero-title"><div class="home-wrap hero__layout">
       <header class="hero-intro">
-        <a class="hero-badge" href="${tencentGuide}"><strong>${c.tencent[0]}</strong> ${c.tencent[1]}<span aria-hidden="true">${arrow("out")}</span></a>
+        <p class="hero-category">${c.category}</p>
         <h1 id="hero-title">${c.headline.map(line => `<span>${escape(line)}</span>`).join(" ")}</h1>
-        <p>${escape(c.intro)}</p>
-        <div class="hero-actions"><a class="button hero-deploy" href="${href("/guide/quick-start/")}">${c.deploy}<span aria-hidden="true">${arrow("out")}</span></a>
-          <a class="hero-architecture" href="#solo">${c.explore}<span aria-hidden="true">${arrow("down")}</span></a></div>
+        <p class="hero-summary">${escape(c.intro)}</p>
+        <div class="hero-actions"><a class="button home-deploy" href="${href("/guide/quick-start/")}">${c.deploy}</a>
+          <a class="button hero-explore" href="#solo">${c.explore}</a></div>
+        <a class="hero-integration" href="${tencentGuide}">
+          <span class="hero-integration__mark">AGS</span>
+          <span><strong>${c.tencent}</strong> <span class="hero-integration__guide">${c.integrationGuide}</span></span>
+        </a>
       </header>
-      ${boundaryFigure(c, url)}
+      ${boundaryFigure(c.boundary, url, href)}
     </div></section>
-    ${bounds(c, href)}
     ${access(c, href, url)}
     <section class="tool-rail" id="coding-tools" aria-labelledby="tools-title"><div class="home-wrap tool-rail__inner">
       <header class="tool-rail__head"><p class="eyebrow">${c.tools}</p><h2 id="tools-title">${c.toolsTitle}</h2></header>
       <div class="tool-marquee">${[0, 1, 2, 3].map(copyIndex => `<ul class="tool-logos"${copyIndex ? ' aria-hidden="true"' : ""}>${codingTools.map(([file, name]) => `<li><img${file === "kimi" ? ' class="color-mark"' : ""} src="${url("/assets/coding-tools/" + file + ".svg")}" width="25" height="25" alt="">${name}</li>`).join("")}</ul>`).join("")}</div>
       <div class="tool-links"><a href="${href("/help/agents-models/#model-groups")}">${c.toolGuide}</a><details class="tool-adapters"><summary>${c.moreTools}</summary><div class="tool-adapters__panel"><p>${c.adapterNote}</p><ul>${runtimeAdapters.map(name => `<li>${name}</li>`).join("")}</ul><a href="${repository}/blob/main/sandbox-gateway/sandbox/docs/BACKEND.md">${c.adapterGuide} <span aria-hidden="true">${arrow("out")}</span></a></div></details></div>
     </div></section>
+    ${bounds(c, href)}
     ${infrastructure(c, url, gatewayGuides, tencentGuide)}
     ${closing(c, href)}
   </main>`;
