@@ -1,16 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
 import { api, type BrandSettings, type SandboxCapacity, type SettingItem } from '@/lib/api/api'
 import { useAuth } from '@/lib/composables/useAuth'
 import { useWorkspaceContext } from '@/lib/composables/useWorkspaceContext'
 import { createListRequestSeq, httpStatusOf } from '@/lib/shared/listRequestSeq'
-import { isIntegrationsQuery } from '@/data/settingsNav'
 import { normalizeUnknownModelDisplayNameInput } from '@/lib/run/tokenUsage'
 import AppButton from '@/components/ui/AppButton.vue'
 import Icon from '@/components/ui/Icon.vue'
-import IntegrationsPanel from '@/components/settings/IntegrationsPanel.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import SettingsPageHeader from '@/components/settings/SettingsPageHeader.vue'
@@ -19,7 +16,6 @@ import type { SettingsStatItem } from '@/components/settings/settingsStats'
 import { setBrandSettings } from '@/lib/composables/useBrandSettings'
 
 const { t } = useI18n()
-const route = useRoute()
 const { user } = useAuth()
 const { workspace, loading: workspaceLoading, error: workspaceError, ensureLoaded } = useWorkspaceContext()
 
@@ -109,8 +105,6 @@ const showSkeleton = computed(() => {
   if (loading.value && items.value.length === 0) return true
   return !workspace.value
 })
-
-const showIntegrations = computed(() => isIntegrationsQuery(route.query.integrations))
 
 let poll: number | undefined
 
@@ -385,200 +379,195 @@ onBeforeUnmount(() => {
     data-testid="settings-panel"
     :aria-busy="loading || saving ? 'true' : 'false'"
   >
-    <Transition name="ui-fade" mode="out-in">
-      <IntegrationsPanel v-if="showIntegrations" key="integrations" />
-      <div v-else key="settings-main">
-        <SettingsPageHeader class="mb-6" icon="settings" :title="t('pages.settings.title')" :description="t('pages.settings.subtitle')" />
+    <SettingsPageHeader class="mb-6" icon="settings" :title="t('pages.settings.title')" :description="t('pages.settings.subtitle')" />
 
-        <SettingsStatStrip
-          v-if="!loadFailed && !loadDenied && !workspaceUnavailable"
-          class="mb-6"
-          :items="overviewStats"
-          :loading="showSkeleton"
-          data-testid="settings-overview-stats"
-        />
+    <SettingsStatStrip
+      v-if="!loadFailed && !loadDenied && !workspaceUnavailable"
+      class="mb-6"
+      :items="overviewStats"
+      :loading="showSkeleton"
+      data-testid="settings-overview-stats"
+    />
 
-        <div
-          v-if="error && items.length && !loadFailed && !loadDenied"
-          role="alert"
-          class="mb-5 rounded-xl border border-err/30 bg-err/10 px-4 py-3 text-sm text-err"
-        >{{ error }}</div>
+    <div
+      v-if="error && items.length && !loadFailed && !loadDenied"
+      role="alert"
+      class="mb-5 rounded-xl border border-err/30 bg-err/10 px-4 py-3 text-sm text-err"
+    >{{ error }}</div>
 
-        <div
-          v-if="showRefreshProgress"
-          class="mb-3 h-[2px] overflow-hidden bg-line"
-          data-testid="settings-thin-progress"
-          aria-hidden="true"
-        ><i class="admin-list-thin-bar bg-accent" /></div>
+    <div
+      v-if="showRefreshProgress"
+      class="mb-3 h-[2px] overflow-hidden bg-line"
+      data-testid="settings-thin-progress"
+      aria-hidden="true"
+    ><i class="admin-list-thin-bar bg-accent" /></div>
 
-        <div
-          v-if="showSkeleton"
-          class="settings-card px-5"
-          data-testid="settings-form-skeleton"
-          aria-hidden="true"
-        >
-          <div v-for="n in 4" :key="n" class="flex items-center justify-between gap-5 border-b border-line/60 py-5 last:border-b-0">
-            <div class="flex-1">
-              <div class="h-4 w-32 bg-elevated animate-pulse" />
-              <div class="mt-2 h-3 w-2/3 bg-elevated animate-pulse" />
-            </div>
-            <div class="h-9 w-[88px] bg-elevated animate-pulse" />
-          </div>
+    <div
+      v-if="showSkeleton"
+      class="settings-card px-5"
+      data-testid="settings-form-skeleton"
+      aria-hidden="true"
+    >
+      <div v-for="n in 4" :key="n" class="flex items-center justify-between gap-5 border-b border-line/60 py-5 last:border-b-0">
+        <div class="flex-1">
+          <div class="h-4 w-32 bg-elevated animate-pulse" />
+          <div class="mt-2 h-3 w-2/3 bg-elevated animate-pulse" />
         </div>
-
-        <div
-          v-else-if="loadDenied"
-          role="status"
-          data-testid="settings-denied"
-          class="settings-card px-5 py-10 text-center"
-        >
-          <Icon name="lock" :size="22" class="mx-auto mb-3 text-txt3" />
-          <h2 class="text-sm font-semibold text-txt">{{ t('common.asyncState.permissionDeniedTitle') }}</h2>
-          <p class="mt-1 text-xs text-txt3">{{ t('common.asyncState.permissionDeniedDesc') }}</p>
-          <AppButton class="mt-4" variant="outline" data-testid="settings-retry" @click="loadSettings">{{ t('common.buttons.retry') }}</AppButton>
-        </div>
-
-        <div
-          v-else-if="loadFailed || workspaceUnavailable"
-          role="status"
-          data-testid="settings-failed"
-          class="settings-card px-5 py-10 text-center"
-        >
-          <h2 class="text-sm font-semibold text-txt">{{ t('common.asyncState.loadFailedTitle') }}</h2>
-          <p class="mt-1 text-xs text-txt3">{{ t('common.asyncState.loadFailedDesc') }}</p>
-          <AppButton class="mt-4" variant="outline" data-testid="settings-retry" @click="retryLoad">{{ t('common.buttons.retry') }}</AppButton>
-        </div>
-
-        <template v-else>
-          <div :class="showRefreshProgress ? 'opacity-[0.55]' : ''">
-            <SettingsSection icon="flag" :title="t('pages.workspace.metaTitle')" :description="t('pages.workspace.metaHint')" data-testid="workspace-info-section">
-              <SettingsRow :label="t('pages.workspace.nameLabel')" for="workspace-meta-name">
-                <input
-                  id="workspace-meta-name"
-                  v-model="workspaceForm.name"
-                  class="input w-full sm:w-[340px] disabled:cursor-not-allowed disabled:opacity-55"
-                  autocomplete="off"
-                  :disabled="saving"
-                  @input="nameError = ''"
-                />
-                <template #details>
-                  <p v-if="nameError" class="m-0 text-xs text-err" data-testid="workspace-meta-name-error">{{ nameError }}</p>
-                </template>
-              </SettingsRow>
-              <SettingsRow :label="t('pages.workspace.descLabel')" for="workspace-meta-desc">
-                <textarea
-                  id="workspace-meta-desc"
-                  v-model="workspaceForm.description"
-                  rows="3"
-                  class="input min-h-[88px] w-full resize-y sm:w-[340px] disabled:cursor-not-allowed disabled:opacity-55"
-                  :placeholder="t('pages.workspace.metaDescPlaceholder')"
-                  :disabled="saving"
-                />
-              </SettingsRow>
-              <SettingsRow :label="t('pages.workspace.unknownModelDisplayNameLabel')" :description="t('pages.workspace.unknownModelDisplayNameHelp')" for="workspace-meta-unknown-display">
-                <div class="flex w-full flex-col items-end gap-2 sm:w-[340px]">
-                  <input
-                    id="workspace-meta-unknown-display"
-                    v-model="workspaceForm.unknownModelDisplayName"
-                    class="input disabled:cursor-not-allowed disabled:opacity-55"
-                    maxlength="80"
-                    autocomplete="off"
-                    data-testid="workspace-meta-unknown-display"
-                    :placeholder="t('pages.workspace.unknownModelDisplayNamePlaceholder')"
-                    :disabled="saving"
-                    @input="displayNameError = ''"
-                  />
-                  <AppButton variant="ghost" size="sm" data-testid="workspace-meta-unknown-display-clear" :disabled="saving" @click="clearUnknownModelDisplayName">{{ t('pages.workspace.unknownModelDisplayNameClear') }}</AppButton>
-                </div>
-                <template #details>
-                  <p v-if="displayNameError" class="m-0 text-xs text-err" data-testid="workspace-meta-unknown-display-error">{{ displayNameError }}</p>
-                </template>
-              </SettingsRow>
-            </SettingsSection>
-
-            <SettingsSection icon="sparkles" :title="t('pages.settings.brand.title')" :description="t('pages.settings.brand.desc')" data-testid="brand-settings-group">
-              <SettingsRow for="setting-brand-product-name" :label="t('pages.settings.brand.productName')" :description="t('pages.settings.brand.productNameHint')">
-                <input
-                  id="setting-brand-product-name"
-                  v-model="brandForm.product_name"
-                  class="input settings-brand-input disabled:cursor-not-allowed disabled:opacity-55"
-                  data-testid="brand-product-name"
-                  type="text"
-                  maxlength="40"
-                  :placeholder="t('pages.settings.brand.productNamePlaceholder')"
-                  :disabled="!isAdmin || saving"
-                />
-              </SettingsRow>
-              <SettingsRow for="setting-brand-home-subtitle" :label="t('pages.settings.brand.homeSubtitle')" :description="t('pages.settings.brand.homeSubtitleHint')">
-                <input
-                  id="setting-brand-home-subtitle"
-                  v-model="brandForm.home_subtitle"
-                  class="input settings-brand-input disabled:cursor-not-allowed disabled:opacity-55"
-                  data-testid="brand-home-subtitle"
-                  type="text"
-                  maxlength="80"
-                  :placeholder="t('pages.settings.brand.homeSubtitlePlaceholder')"
-                  :disabled="!isAdmin || saving"
-                />
-              </SettingsRow>
-              <template v-if="!isAdmin" #footer>{{ t('pages.settings.brand.readOnly') }}</template>
-            </SettingsSection>
-
-            <SettingsSection v-for="group in groups" :key="group.id" :icon="group.icon" :title="group.title" :description="group.desc">
-              <SettingsRow v-if="group.id === 'capacity'" :label="t('pages.settings.capacity.activeSandboxes')" :description="t('pages.settings.capacity.autoRefresh')" data-testid="settings-capacity-usage">
-                <span class="text-xl font-semibold tabular-nums text-txt" data-testid="sandbox-capacity-total">{{ capacity ? `${capacity.used} / ${capacity.limit}` : '—' }}</span>
-                <template #details>
-                  <div
-                    class="h-1 overflow-hidden rounded-full bg-elevated"
-                    role="progressbar"
-                    :aria-label="t('pages.settings.capacity.activeSandboxes')"
-                    :aria-valuenow="capacity?.used"
-                    :aria-valuemax="capacity?.limit"
-                    :aria-valuemin="0"
-                  >
-                    <div class="h-full rounded-full transition-[width] duration-300 ease-out" :class="usageBarClass(capacityRatio)" :style="{ width: barWidth(capacityRatio) }" />
-                  </div>
-                  <p class="mb-0 mt-3 text-xs leading-5 text-txt3">{{ t('pages.settings.capacity.note') }}</p>
-                  <p v-if="usageError" role="status" class="mb-0 mt-2 text-xs text-err">{{ usageError }}</p>
-                </template>
-              </SettingsRow>
-              <template v-for="key in group.keys" :key="key">
-                <SettingsRow v-if="itemOf(key)" :for="`setting-${key}`" :label="settingLabel(key)" :description="settingSummary(key)">
-                  <div class="flex items-center gap-2">
-                    <input
-                      :id="`setting-${key}`"
-                      v-model.number="form[key]"
-                      type="number"
-                      :min="itemOf(key)!.min"
-                      :max="itemOf(key)!.max"
-                      :disabled="itemOf(key)!.locked || saving"
-                      class="input settings-number-input w-[88px] text-right disabled:cursor-not-allowed disabled:opacity-55"
-                    />
-                    <span v-if="settingUnit(key)" class="chip">{{ settingUnit(key) }}</span>
-                  </div>
-                  <template #meta>
-                    <span :title="t('pages.settings.sourceTitle', { source: itemOf(key)!.source }) + ' · ' + key">{{ sourceLabelOf(itemOf(key)!.source) }}</span>
-                    <span v-if="itemOf(key)!.locked" class="inline-flex items-center gap-1 text-warn" :title="t('pages.settings.envLockedTitle')"><Icon name="lock" :size="11" />{{ t('pages.settings.envLocked') }}</span>
-                  </template>
-                  <template v-if="detailedSettings.has(key)" #details>
-                    <details class="settings-rule-details">
-                      <summary class="w-fit cursor-pointer text-xs text-txt3 hover:text-txt">{{ t('common.buttons.details') }}</summary>
-                      <p class="mb-0 mt-2 text-xs leading-5 text-txt3">{{ settingDescription(key) }}</p>
-                    </details>
-                  </template>
-                </SettingsRow>
-              </template>
-            </SettingsSection>
-          </div>
-          <p class="mb-0 mt-6 text-xs leading-5 text-txt3">{{ t('pages.settings.priorityNote') }}</p>
-          <footer class="mt-7 flex flex-wrap items-center justify-end gap-2" data-testid="settings-save-actions">
-            <span v-if="savedAt" role="status" class="mr-auto text-xs text-ok">{{ t('pages.settings.saved') }}</span>
-            <AppButton class="min-h-11 sm:min-h-9" variant="ghost" size="md" icon="refresh" :disabled="loading || saving" @click="resetDrafts">{{ t('common.buttons.reset') }}</AppButton>
-            <AppButton class="min-h-11 sm:min-h-9" variant="primary" size="md" icon="check" :disabled="loading || saving || !dirty" @click="save">{{ saving ? t('common.buttons.saving') : t('common.buttons.save') }}</AppButton>
-          </footer>
-        </template>
+        <div class="h-9 w-[88px] bg-elevated animate-pulse" />
       </div>
-    </Transition>
+    </div>
+
+    <div
+      v-else-if="loadDenied"
+      role="status"
+      data-testid="settings-denied"
+      class="settings-card px-5 py-10 text-center"
+    >
+      <Icon name="lock" :size="22" class="mx-auto mb-3 text-txt3" />
+      <h2 class="text-sm font-semibold text-txt">{{ t('common.asyncState.permissionDeniedTitle') }}</h2>
+      <p class="mt-1 text-xs text-txt3">{{ t('common.asyncState.permissionDeniedDesc') }}</p>
+      <AppButton class="mt-4" variant="outline" data-testid="settings-retry" @click="loadSettings">{{ t('common.buttons.retry') }}</AppButton>
+    </div>
+
+    <div
+      v-else-if="loadFailed || workspaceUnavailable"
+      role="status"
+      data-testid="settings-failed"
+      class="settings-card px-5 py-10 text-center"
+    >
+      <h2 class="text-sm font-semibold text-txt">{{ t('common.asyncState.loadFailedTitle') }}</h2>
+      <p class="mt-1 text-xs text-txt3">{{ t('common.asyncState.loadFailedDesc') }}</p>
+      <AppButton class="mt-4" variant="outline" data-testid="settings-retry" @click="retryLoad">{{ t('common.buttons.retry') }}</AppButton>
+    </div>
+
+    <template v-else>
+      <div :class="showRefreshProgress ? 'opacity-[0.55]' : ''">
+        <SettingsSection icon="flag" :title="t('pages.workspace.metaTitle')" :description="t('pages.workspace.metaHint')" data-testid="workspace-info-section">
+          <SettingsRow :label="t('pages.workspace.nameLabel')" for="workspace-meta-name">
+            <input
+              id="workspace-meta-name"
+              v-model="workspaceForm.name"
+              class="input w-full sm:w-[340px] disabled:cursor-not-allowed disabled:opacity-55"
+              autocomplete="off"
+              :disabled="saving"
+              @input="nameError = ''"
+            />
+            <template #details>
+              <p v-if="nameError" class="m-0 text-xs text-err" data-testid="workspace-meta-name-error">{{ nameError }}</p>
+            </template>
+          </SettingsRow>
+          <SettingsRow :label="t('pages.workspace.descLabel')" for="workspace-meta-desc">
+            <textarea
+              id="workspace-meta-desc"
+              v-model="workspaceForm.description"
+              rows="3"
+              class="input min-h-[88px] w-full resize-y sm:w-[340px] disabled:cursor-not-allowed disabled:opacity-55"
+              :placeholder="t('pages.workspace.metaDescPlaceholder')"
+              :disabled="saving"
+            />
+          </SettingsRow>
+          <SettingsRow :label="t('pages.workspace.unknownModelDisplayNameLabel')" :description="t('pages.workspace.unknownModelDisplayNameHelp')" for="workspace-meta-unknown-display">
+            <div class="flex w-full flex-col items-end gap-2 sm:w-[340px]">
+              <input
+                id="workspace-meta-unknown-display"
+                v-model="workspaceForm.unknownModelDisplayName"
+                class="input disabled:cursor-not-allowed disabled:opacity-55"
+                maxlength="80"
+                autocomplete="off"
+                data-testid="workspace-meta-unknown-display"
+                :placeholder="t('pages.workspace.unknownModelDisplayNamePlaceholder')"
+                :disabled="saving"
+                @input="displayNameError = ''"
+              />
+              <AppButton variant="ghost" size="sm" data-testid="workspace-meta-unknown-display-clear" :disabled="saving" @click="clearUnknownModelDisplayName">{{ t('pages.workspace.unknownModelDisplayNameClear') }}</AppButton>
+            </div>
+            <template #details>
+              <p v-if="displayNameError" class="m-0 text-xs text-err" data-testid="workspace-meta-unknown-display-error">{{ displayNameError }}</p>
+            </template>
+          </SettingsRow>
+        </SettingsSection>
+
+        <SettingsSection icon="sparkles" :title="t('pages.settings.brand.title')" :description="t('pages.settings.brand.desc')" data-testid="brand-settings-group">
+          <SettingsRow for="setting-brand-product-name" :label="t('pages.settings.brand.productName')" :description="t('pages.settings.brand.productNameHint')">
+            <input
+              id="setting-brand-product-name"
+              v-model="brandForm.product_name"
+              class="input settings-brand-input disabled:cursor-not-allowed disabled:opacity-55"
+              data-testid="brand-product-name"
+              type="text"
+              maxlength="40"
+              :placeholder="t('pages.settings.brand.productNamePlaceholder')"
+              :disabled="!isAdmin || saving"
+            />
+          </SettingsRow>
+          <SettingsRow for="setting-brand-home-subtitle" :label="t('pages.settings.brand.homeSubtitle')" :description="t('pages.settings.brand.homeSubtitleHint')">
+            <input
+              id="setting-brand-home-subtitle"
+              v-model="brandForm.home_subtitle"
+              class="input settings-brand-input disabled:cursor-not-allowed disabled:opacity-55"
+              data-testid="brand-home-subtitle"
+              type="text"
+              maxlength="80"
+              :placeholder="t('pages.settings.brand.homeSubtitlePlaceholder')"
+              :disabled="!isAdmin || saving"
+            />
+          </SettingsRow>
+          <template v-if="!isAdmin" #footer>{{ t('pages.settings.brand.readOnly') }}</template>
+        </SettingsSection>
+
+        <SettingsSection v-for="group in groups" :key="group.id" :icon="group.icon" :title="group.title" :description="group.desc">
+          <SettingsRow v-if="group.id === 'capacity'" :label="t('pages.settings.capacity.activeSandboxes')" :description="t('pages.settings.capacity.autoRefresh')" data-testid="settings-capacity-usage">
+            <span class="text-xl font-semibold tabular-nums text-txt" data-testid="sandbox-capacity-total">{{ capacity ? `${capacity.used} / ${capacity.limit}` : '—' }}</span>
+            <template #details>
+              <div
+                class="h-1 overflow-hidden rounded-full bg-elevated"
+                role="progressbar"
+                :aria-label="t('pages.settings.capacity.activeSandboxes')"
+                :aria-valuenow="capacity?.used"
+                :aria-valuemax="capacity?.limit"
+                :aria-valuemin="0"
+              >
+                <div class="h-full rounded-full transition-[width] duration-300 ease-out" :class="usageBarClass(capacityRatio)" :style="{ width: barWidth(capacityRatio) }" />
+              </div>
+              <p class="mb-0 mt-3 text-xs leading-5 text-txt3">{{ t('pages.settings.capacity.note') }}</p>
+              <p v-if="usageError" role="status" class="mb-0 mt-2 text-xs text-err">{{ usageError }}</p>
+            </template>
+          </SettingsRow>
+          <template v-for="key in group.keys" :key="key">
+            <SettingsRow v-if="itemOf(key)" :for="`setting-${key}`" :label="settingLabel(key)" :description="settingSummary(key)">
+              <div class="flex items-center gap-2">
+                <input
+                  :id="`setting-${key}`"
+                  v-model.number="form[key]"
+                  type="number"
+                  :min="itemOf(key)!.min"
+                  :max="itemOf(key)!.max"
+                  :disabled="itemOf(key)!.locked || saving"
+                  class="input settings-number-input w-[88px] text-right disabled:cursor-not-allowed disabled:opacity-55"
+                />
+                <span v-if="settingUnit(key)" class="chip">{{ settingUnit(key) }}</span>
+              </div>
+              <template #meta>
+                <span :title="t('pages.settings.sourceTitle', { source: itemOf(key)!.source }) + ' · ' + key">{{ sourceLabelOf(itemOf(key)!.source) }}</span>
+                <span v-if="itemOf(key)!.locked" class="inline-flex items-center gap-1 text-warn" :title="t('pages.settings.envLockedTitle')"><Icon name="lock" :size="11" />{{ t('pages.settings.envLocked') }}</span>
+              </template>
+              <template v-if="detailedSettings.has(key)" #details>
+                <details class="settings-rule-details">
+                  <summary class="w-fit cursor-pointer text-xs text-txt3 hover:text-txt">{{ t('common.buttons.details') }}</summary>
+                  <p class="mb-0 mt-2 text-xs leading-5 text-txt3">{{ settingDescription(key) }}</p>
+                </details>
+              </template>
+            </SettingsRow>
+          </template>
+        </SettingsSection>
+      </div>
+      <p class="mb-0 mt-6 text-xs leading-5 text-txt3">{{ t('pages.settings.priorityNote') }}</p>
+      <footer class="mt-7 flex flex-wrap items-center justify-end gap-2" data-testid="settings-save-actions">
+        <span v-if="savedAt" role="status" class="mr-auto text-xs text-ok">{{ t('pages.settings.saved') }}</span>
+        <AppButton class="min-h-11 sm:min-h-9" variant="ghost" size="md" icon="refresh" :disabled="loading || saving" @click="resetDrafts">{{ t('common.buttons.reset') }}</AppButton>
+        <AppButton class="min-h-11 sm:min-h-9" variant="primary" size="md" icon="check" :disabled="loading || saving || !dirty" @click="save">{{ saving ? t('common.buttons.saving') : t('common.buttons.save') }}</AppButton>
+      </footer>
+    </template>
   </div>
 </template>
 

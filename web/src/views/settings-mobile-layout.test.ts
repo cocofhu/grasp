@@ -22,19 +22,6 @@ describe('settings-family narrow-screen stacking (g3)', () => {
     expect(row).toMatch(/'settings-row-inline': inline && !stacked/)
   })
 
-  it('Integrations catalog rows wrap metadata and keep accessible touch targets', () => {
-    const panel = readFileSync(join(dir, '../components/settings/IntegrationsPanel.vue'), 'utf8')
-    expect(panel).toMatch(/<SettingsRow :label="m.name" :description="t\(m.descKey\)" inline>/)
-    expect(panel).toMatch(/flex flex-wrap items-center gap-x-3 gap-y-2/)
-    expect(panel).toMatch(/min-h-11 items-center gap-1/)
-    expect(panel).toMatch(/data-testid="integrations-panel-back"/)
-    expect(panel).not.toMatch(/AppModal|overflow-y-auto|h-full/)
-    const settings = read('SettingsView.vue')
-    expect(settings).not.toMatch(/data-testid="settings-integrations-open"/)
-    expect(settings).not.toMatch(/data-testid="settings-integrations-card"/)
-    expect(settings).toMatch(/IntegrationsPanel v-if="showIntegrations"/)
-  })
-
   it('Notifications controls keep touch height', () => {
     expect(read('NotificationsView.vue')).toMatch(/notification-mark-all h-8 max-md:min-h-11/)
     expect(read('NotificationsView.vue')).toMatch(/min-h-11 border-b-2 border-transparent px-4/)

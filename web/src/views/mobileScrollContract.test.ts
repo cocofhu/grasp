@@ -34,24 +34,6 @@ describe('mobile scroll contract — list A (plan g1 / g3.1)', () => {
     expect(src).toMatch(/scroll-area min-h-0 flex-1 overflow-auto/)
   })
 
-  // Settings pages use the shell scroll exit, including integration detail.
-  it('settings integrations catalog and detail stay in the shell scroll flow', () => {
-    const panel = readFileSync(
-      join(dir, '../components/settings/IntegrationsPanel.vue'),
-      'utf8',
-    )
-    expect(panel).toMatch(/data-testid="integrations-panel"/)
-    expect(panel).toMatch(/data-testid="integrations-panel-catalog"/)
-    expect(panel).toMatch(/data-testid="integrations-panel-detail"/)
-    expect(panel).toMatch(/data-testid="integrations-panel-content"/)
-    expect(panel).not.toMatch(/overflow-y-auto|h-full/)
-    expect(panel).not.toMatch(/AppModal/)
-    const settings = read('SettingsView.vue')
-    expect(settings).toMatch(/IntegrationsPanel v-if="showIntegrations"/)
-    expect(settings).not.toMatch(/data-testid="settings-integrations-card"/)
-    expect(settings).not.toMatch(/data-testid="settings-integrations-open"/)
-  })
-
   it('BoardView keeps page scroll for narrow stacks and column scroll without a 420px cap', () => {
     const src = read('BoardView.vue')
     expect(src).toMatch(/data-testid="board-view"[^>]*flex h-full min-h-0/)

@@ -38,12 +38,7 @@ import {
 } from '@/lib/inbox/sidebarHandoff'
 import { onRecentActivity, recentCurrentNode, recentRunActive, recentRunMark, recentRunTarget, runDetailPath, runLivePath } from '@/lib/run/recentRuns'
 import { useWorkspaceContext } from '@/lib/composables/useWorkspaceContext'
-import {
-  settingsItemActive,
-  settingsItemKey,
-  settingsNavItems,
-  type SettingsNavItem,
-} from '@/data/settingsNav'
+import { settingsItemActive, settingsNavItems } from '@/data/settingsNav'
 import { usePendingGates } from '@/lib/inbox/usePendingGates'
 import { useRunTerminalNotifications } from '@/lib/run/useRunTerminalNotifications'
 import { useToast } from '@/lib/composables/useToast'
@@ -1290,15 +1285,6 @@ watch(settingsChrome, (now) => {
 
 const chromeUseCss = computed(() => chromeSlideName.value !== 'chrome-none')
 
-function isSettingsItemActive(item: SettingsNavItem) {
-  return settingsItemActive(item, route.path, route.query)
-}
-
-function settingsLinkTo(item: SettingsNavItem) {
-  if (item.query) return { path: item.to, query: item.query }
-  return item.to
-}
-
 function onNavigate() {
   emit('navigate')
 }
@@ -1331,7 +1317,7 @@ const primaryItems = computed(() => props.rail
         <Icon name="arrow-left" :size="16" />
         <span class="flex-1">{{ t('nav.backWorkspace') }}</span>
       </RouterLink>
-      <template v-for="(item, index) in settingsNavItems" :key="settingsItemKey(item, index)">
+      <template v-for="item in settingsNavItems" :key="item.to">
         <div
           v-if="item.groupKey"
           class="settings-group-heading"
@@ -1341,12 +1327,11 @@ const primaryItems = computed(() => props.rail
         </div>
         <RouterLink
           v-hover-ink
-          :to="settingsLinkTo(item)"
+          :to="item.to"
           class="nav-item mb-0.5"
-          :class="{ active: isSettingsItemActive(item) }"
-          :aria-current="isSettingsItemActive(item) ? 'page' : undefined"
-          :data-testid="item.query?.integrations ? 'nav-settings-integrations' : undefined"
-          @click.capture="requestMode($event, settingsLinkTo(item), 'settings')"
+          :class="{ active: settingsItemActive(item, route.path) }"
+          :aria-current="settingsItemActive(item, route.path) ? 'page' : undefined"
+          @click.capture="requestMode($event, item.to, 'settings')"
           @click="onNavigate"
         >
           <Icon :name="item.icon" :size="17" />
