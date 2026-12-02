@@ -85,7 +85,7 @@ import PendingSendQueuePanel from './PendingSendQueuePanel.vue'
 import ChatMessageRail from '@/components/chat/ChatMessageRail.vue'
 import { lastMessageText } from '@/lib/chat/messagePreview'
 import { createClarifyChatAnchors, priorRailItems, revealRailTarget } from './clarifyChatAnchors'
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { choiceEchoRows } from '@/lib/inbox/clarifyDemo'
 import { EMBED_DEMO_PREVIEW_KEY } from '@/lib/inbox/embedDemoPreview'
 import { EMBED_IMAGE_PREVIEW_KEY } from '@/lib/inbox/embedImagePreview'
@@ -111,6 +111,7 @@ import { artifactFriendlyNameKey } from '@/lib/run/reactArtifactPreview'
 import VisitModelSelect, { type VisitModelTransport } from './VisitModelSelect.vue'
 import ReferencePicker from '@/components/solo/ReferencePicker.vue'
 import ReferenceChip from '@/components/solo/ReferenceChip.vue'
+import ComposerReferenceChips from '@/components/solo/ComposerReferenceChips.vue'
 import ReferencePlusMenu from '@/components/solo/ReferencePlusMenu.vue'
 import { useReferenceComposer } from '@/lib/solo/useReferenceComposer'
 import type { ReferenceScope, ReferenceTab } from '@/lib/solo/useReferenceSearch'
@@ -333,13 +334,15 @@ const attachments = defineModel<ClarifyImage[]>('attachments', { default: () => 
 const annotations = defineModel<ReactAnnotation[]>('annotations', { default: () => [] })
 
 // The reference composer needs the textarea the chat owns, so the chat reads it lazily.
+const mentionHandle = shallowRef<ReturnType<typeof useReferenceComposer>>()
 const chat = useClarifyChat(props, emit, {
   draft,
   attachments,
   annotations,
   mention: {
-    refs: computed(() => mention.refs.value),
-    load: (text: string, refs: MessageReference[]) => mention.load(text, refs),
+    refs: computed(() => mentionHandle.value?.refs.value ?? []),
+    load: (text: string, refs: MessageReference[]) => mentionHandle.value?.load(text, refs),
+    clearRefs: () => mentionHandle.value?.clearRefs(),
   },
 })
 
@@ -568,6 +571,7 @@ const referencesOn = computed(() => props.referencesEnabled && !composerInputLoc
 const pickPageElement = inject(EMBED_PAGE_PICK_KEY, null)
 const plusMenuOn = computed(() => referencesOn.value || !!pickPageElement)
 const mention = useReferenceComposer({ input: draft, textarea: textareaRef, composing, defaultRepo: computed(() => ''), enabled: referencesOn })
+mentionHandle.value = mention
 const mentionPicker = mention.picker
 const mentionScope = computed<ReferenceScope>(() => ({ runId: props.runId, nodeId: props.nodeId }))
 const dropReference = (ref: MessageReference) => blockedReferenceDrop(ref, mentionScope.value) ?? mention.insert(ref)
@@ -579,7 +583,7 @@ watch(referencesOn, (on) => {
 })
 watch(() => `${props.runId}\0${props.nodeId}`, () => {
   mention.trigger.value = null
-  if (mention.tokens.value.length) mention.set(draft.value, [])
+  mention.clearRefs()
 })
 
 function onPlus() {
@@ -1483,21 +1487,6 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
           />
         </Transition>
       </div>
-      <TransitionGroup
-        v-if="mention.tokens.value.length"
-        tag="div"
-        name="ref-chip"
-        class="mb-2 flex flex-wrap gap-1.5"
-        data-testid="clarify-reference-chips"
-      >
-        <ReferenceChip
-          v-for="(tk, ti) in mention.tokens.value"
-          :key="tk.ref.target"
-          :reference="tk.ref"
-          :removable="!composerInputLocked"
-          @remove="mention.drop(ti)"
-        />
-      </TransitionGroup>
       <div v-if="showAnnotationChips && annotations.length" class="mb-2 flex flex-wrap gap-1.5">
         <AnnotationChip
           v-for="(a, ai) in annotations"
@@ -1556,24 +1545,26 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
       >
         <template #input>
           <input ref="fileInput" type="file" multiple class="hidden" @change="onPickFiles" />
-          <textarea
-            ref="textareaRef"
-            v-model="draft"
-            class="chat-input composer-hint-wrap min-h-[40px] min-w-0 w-full resize-none border-0 bg-transparent p-0 shadow-none outline-none focus:ring-0"
-            :class="overflowScroll ? 'scroll-area max-h-[128px] overflow-y-auto' : 'overflow-y-hidden'"
-            rows="1"
-            :placeholder="observeComposer ? translate(stopping ? 'pages.clarify.observeStoppingPlaceholder' : 'pages.clarify.observeInputPlaceholder') : inputPlaceholder"
-            :disabled="composerInputLocked"
-            data-testid="clarify-input"
-            @input="onClarifyInput"
-            @keydown="onClarifyKeydown"
-            @keyup="onClarifyKeyup"
-            @click="mention.updateTrigger"
-            @blur="mention.trigger.value = null"
-            @compositionstart="composing = true"
-            @compositionend="composing = false; mention.updateTrigger()"
-            @paste="onClarifyPaste"
-          />
+          <ComposerReferenceChips :references="mention.refs.value" :removable="!composerInputLocked" test-id="clarify-reference-chips" @remove="mention.drop">
+            <textarea
+              ref="textareaRef"
+              v-model="draft"
+              class="chat-input composer-hint-wrap min-h-[40px] min-w-0 w-full resize-none border-0 bg-transparent p-0 shadow-none outline-none focus:ring-0"
+              :class="overflowScroll ? 'scroll-area max-h-[128px] overflow-y-auto' : 'overflow-y-hidden'"
+              rows="1"
+              :placeholder="observeComposer ? translate(stopping ? 'pages.clarify.observeStoppingPlaceholder' : 'pages.clarify.observeInputPlaceholder') : inputPlaceholder"
+              :disabled="composerInputLocked"
+              data-testid="clarify-input"
+              @input="onClarifyInput"
+              @keydown="onClarifyKeydown"
+              @keyup="onClarifyKeyup"
+              @click="mention.updateTrigger"
+              @blur="mention.trigger.value = null"
+              @compositionstart="composing = true"
+              @compositionend="composing = false; mention.updateTrigger()"
+              @paste="onClarifyPaste"
+            />
+          </ComposerReferenceChips>
         </template>
         <template #toolbar-start>
           <div class="relative" data-clarify-plus>

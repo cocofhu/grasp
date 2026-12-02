@@ -102,12 +102,12 @@ describe('home Solo composer @ references', () => {
     await ta.trigger('keydown', { key: 'ArrowDown' })
     await ta.trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect((ta.element as HTMLTextAreaElement).value).toBe('参考 @登录重构 ')
+    expect((ta.element as HTMLTextAreaElement).value).toBe('参考 ')
     expect(w.findAll('[data-testid="home-reference-chips"] [data-testid="solo-reference-chip"]').length).toBe(1)
 
     await w.get('[data-testid="home-composer"]').trigger('submit')
     await flushPromises()
-    expect(mocks.createSoloSession).toHaveBeenCalledWith(expect.objectContaining({ agentName: 'Solo', text: '参考 @登录重构', references: [{ kind: 'solo', target: 's2' }] }))
+    expect(mocks.createSoloSession).toHaveBeenCalledWith(expect.objectContaining({ agentName: 'Solo', text: '参考', references: [{ kind: 'solo', target: 's2' }] }))
     expect((ta.element as HTMLTextAreaElement).value).toBe('')
   })
 
@@ -138,12 +138,12 @@ describe('home Solo composer @ references', () => {
     await ta.trigger('keydown', { key: 'ArrowDown' })
     await ta.trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect((ta.element as HTMLTextAreaElement).value).toBe('打完 @登录重构 ')
+    expect((ta.element as HTMLTextAreaElement).value).toBe('打完')
     expect(w.findAll('[data-testid="home-reference-chips"] [data-testid="solo-reference-chip"]').length).toBe(1)
 
     await w.get('[data-testid="home-composer"]').trigger('submit')
     await flushPromises()
-    expect(mocks.createSoloSession).toHaveBeenCalledWith(expect.objectContaining({ text: '打完 @登录重构', references: [{ kind: 'solo', target: 's2' }] }))
+    expect(mocks.createSoloSession).toHaveBeenCalledWith(expect.objectContaining({ text: '打完', references: [{ kind: 'solo', target: 's2' }] }))
   })
 
   it('offers references from the + menu and turns pasted links into #n for the picked repo', async () => {
@@ -156,14 +156,16 @@ describe('home Solo composer @ references', () => {
     await w.get('[data-testid="solo-reference-option-acme/web#3"]').trigger('click')
     await flushPromises()
     const el = w.get('[data-testid="home-composer-input"]').element as HTMLTextAreaElement
-    expect(el.value).toBe('@#3 ')
+    expect(el.value).toBe('')
+    expect(w.get('[data-testid="home-reference-chips"]').text()).toBe('#3')
 
     el.setSelectionRange(el.value.length, el.value.length)
     const paste = new Event('paste', { cancelable: true }) as ClipboardEvent
     Object.defineProperty(paste, 'clipboardData', { value: { getData: () => 'https://github.com/acme/web/pull/9', items: [], files: [] } })
     el.dispatchEvent(paste)
     await flushPromises()
-    expect(el.value).toBe('@#3 @#9 ')
+    expect(el.value).toBe('')
+    expect(w.findAll('[data-testid="home-reference-chips"] [data-testid="solo-reference-chip"]').map((c) => c.text())).toEqual(['#3', '#9'])
 
     await w.get('[data-testid="home-composer"]').trigger('submit')
     await flushPromises()
@@ -180,7 +182,7 @@ describe('home Solo composer @ references', () => {
     const workflowTab = w.findAll('button').find((b) => b.text().includes('工作流'))!
     await workflowTab.trigger('click')
     await flushPromises()
-    expect((w.get('[data-testid="home-composer-input"]').element as HTMLTextAreaElement).value).toBe('看 @登录重构 ')
+    expect((w.get('[data-testid="home-composer-input"]').element as HTMLTextAreaElement).value).toBe('看 ')
     expect(w.find('[data-testid="home-reference-chips"]').exists()).toBe(false)
     await w.get('[data-testid="home-composer-plus"]').trigger('click')
     expect(w.find('[data-testid="home-plus-menu"]').exists()).toBe(false)
@@ -226,13 +228,13 @@ describe('home workflow composer @ references', () => {
     const el = await pickSession(w)
     expect(mocks.searchWorkflowReferences).toHaveBeenCalledWith('wf-ap', expect.objectContaining({ lane: 'solo', q: '登' }), expect.anything())
     expect(mocks.searchLaunchReferences).not.toHaveBeenCalled()
-    expect(el.value).toBe('参考 @登录重构 ')
+    expect(el.value).toBe('参考 ')
     expect(w.findAll('[data-testid="home-reference-chips"] [data-testid="solo-reference-chip"]').length).toBe(1)
 
     await w.get('[data-testid="home-composer"]').trigger('submit')
     await flushPromises()
     expect(mocks.startRun).toHaveBeenCalledWith('wf-ap', {}, 'manual', 'normal', [], expect.objectContaining({
-      firstMessage: { text: '参考 @登录重构', images: [], references: [{ kind: 'solo', target: 's2' }] },
+      firstMessage: { text: '参考', images: [], references: [{ kind: 'solo', target: 's2' }] },
     }))
     expect(el.value).toBe('')
   })
@@ -244,7 +246,7 @@ describe('home workflow composer @ references', () => {
     const el = await pickSession(w)
     await w.get('[data-testid="home-composer"]').trigger('submit')
     await flushPromises()
-    expect(el.value).toBe('参考 @登录重构 ')
+    expect(el.value).toBe('参考 ')
     expect(w.findAll('[data-testid="solo-reference-chip"]').length).toBe(1)
   })
 
@@ -259,11 +261,12 @@ describe('home workflow composer @ references', () => {
     await w.get('[data-testid="solo-reference-option-s2"]').trigger('click')
     await flushPromises()
     const el = w.get('[data-testid="home-composer-input"]').element as HTMLTextAreaElement
-    expect(el.value).toBe('@登录重构 ')
+    expect(el.value).toBe('')
+    expect(w.findAll('[data-testid="home-reference-chips"] [data-testid="solo-reference-chip"]').length).toBe(1)
 
     await w.get('[data-testid="home-workflow-card-wf-2"]').trigger('click')
     await flushPromises()
-    expect(el.value).toBe('@登录重构 ')
+    expect(el.value).toBe('')
     expect(w.find('[data-testid="home-reference-chips"]').exists()).toBe(false)
   })
 })

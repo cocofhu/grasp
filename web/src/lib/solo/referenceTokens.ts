@@ -1,6 +1,6 @@
 import type { MessageReference } from '@/lib/api/apiTypes'
 
-/** A picked reference and the `@label` span [start, end) it owns in the text. */
+/** A reference and the `@label` span [start, end) it matches in a sent message's text. */
 export type ReferenceToken = { ref: MessageReference; start: number; end: number }
 
 export const MAX_REFERENCES = 5
@@ -49,32 +49,11 @@ export function parseGitHubReferences(text: string): { ref: ReferenceInput; raw:
   return out
 }
 
-/** Text inserted after @: a title or a GitHub target. */
+/** Chip text: a title or a GitHub target. */
 export function referenceLabel(ref: Pick<MessageReference, 'kind' | 'target' | 'title'>, defaultRepo = ''): string {
   if (ref.kind === 'solo' || ref.kind === 'artifact') return ref.title.replace(/\s+/g, ' ').trim() || ref.target
   const [repo, n] = ref.target.split('#')
   return defaultRepo && repo?.toLowerCase() === defaultRepo.toLowerCase() ? `#${n}` : ref.target
-}
-
-/**
- * Shift token spans across one edit. An edit that touches a token's span
- * (even one character of it) removes that reference.
- */
-export function applyEdit(tokens: ReferenceToken[], before: string, after: string): ReferenceToken[] {
-  if (before === after || !tokens.length) return tokens
-  let prefix = 0
-  const limit = Math.min(before.length, after.length)
-  while (prefix < limit && before[prefix] === after[prefix]) prefix++
-  let suffix = 0
-  while (suffix < limit - prefix && before[before.length - 1 - suffix] === after[after.length - 1 - suffix]) suffix++
-  const editEnd = before.length - suffix
-  const delta = after.length - before.length
-  const out: ReferenceToken[] = []
-  for (const token of tokens) {
-    if (token.end <= prefix) out.push(token)
-    else if (token.start >= editEnd) out.push({ ...token, start: token.start + delta, end: token.end + delta })
-  }
-  return out
 }
 
 /** Replace the `@query` at [start, end) with `@label ` and track the new span. */
@@ -128,16 +107,6 @@ export function inlineReferences(text: string, refs: MessageReference[], labelOf
   return { inline, rest }
 }
 
-/** Remove one token's `@label` (and one following space) from the text. */
-export function removeToken(text: string, tokens: ReferenceToken[], index: number) {
-  const token = tokens[index]
-  if (!token) return { text, tokens }
-  const end = text[token.end] === ' ' ? token.end + 1 : token.end
-  const next = text.slice(0, token.start) + text.slice(end)
-  const rest = tokens.filter((_, i) => i !== index)
-  return { text: next, tokens: applyEdit(rest, text, next) }
-}
-
 /**
  * The `@query` being typed right before the caret, or null. The `@` must follow
  * the start, whitespace, a Han character or CJK/fullwidth punctuation, so
@@ -149,7 +118,3 @@ export function activeTrigger(text: string, caret: number): { start: number; que
   return { start: caret - m[2]!.length - 1, query: m[2]! }
 }
 
-/** True when the caret sits inside an already picked token. */
-export function insideToken(tokens: ReferenceToken[], caret: number) {
-  return tokens.some((t) => caret > t.start && caret <= t.end)
-}

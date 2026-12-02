@@ -14,6 +14,8 @@ const props = defineProps<{
   removable?: boolean
   /** History chips open their target; composer chips do not. */
   link?: boolean
+  /** Composer look: colored icon and text inside the input, no pill. */
+  inline?: boolean
 }>()
 const emit = defineEmits<{ (e: 'remove'): void }>()
 const { t } = useI18n()
@@ -57,7 +59,7 @@ function onDragStart(e: DragEvent) {
     :is="!href ? 'span' : external ? 'a' : RouterLink"
     v-bind="linkAttrs"
     class="ref-chip"
-    :class="[`ref-chip--${reference.kind}`, { 'ref-chip--warn': warn }]"
+    :class="[`ref-chip--${reference.kind}`, { 'ref-chip--warn': warn, 'ref-chip--inline': inline }]"
     :title="tip"
     :draggable="dragRef ? 'true' : undefined"
     data-testid="solo-reference-chip"
@@ -100,6 +102,37 @@ a.ref-chip:hover,
 .ref-chip--warn {
   background: rgb(var(--c-err) / 0.1);
   color: rgb(var(--c-txt2));
+}
+/* Composer chips: same pill; on hover the icon turns into the remove button, so nothing shifts. */
+.ref-chip--inline {
+  position: relative;
+}
+.ref-chip--inline .ref-chip__x {
+  color: rgb(var(--c-txt2));
+}
+@media (hover: hover) {
+  .ref-chip--inline .ref-chip__x {
+    position: absolute;
+    top: 50%;
+    left: 5px;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    transform: translateY(-50%);
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  .ref-chip--inline .ref-chip__icon {
+    transition: opacity 120ms ease;
+  }
+  .ref-chip--inline:hover .ref-chip__x,
+  .ref-chip--inline:focus-within .ref-chip__x {
+    opacity: 1;
+  }
+  .ref-chip--inline:hover .ref-chip__icon,
+  .ref-chip--inline:focus-within .ref-chip__icon {
+    opacity: 0;
+  }
 }
 .ref-chip__icon {
   display: grid;
@@ -145,5 +178,28 @@ a.ref-chip:hover,
 .ref-chip__x:hover {
   background: rgb(var(--c-txt) / 0.08);
   color: rgb(var(--c-txt));
+}
+</style>
+
+<style>
+/* Dark surfaces swallow the 12% tint: lift the fill, add a hairline, and brighten merged purple. */
+html:not(.light) .ref-chip {
+  background: rgb(var(--c-accent) / 0.2);
+  box-shadow: inset 0 0 0 1px rgb(var(--c-accent) / 0.28);
+}
+html:not(.light) a.ref-chip:hover,
+html:not(.light) .ref-chip[href]:hover {
+  background: rgb(var(--c-accent) / 0.28);
+}
+html:not(.light) .ref-chip--solo {
+  background: rgb(var(--c-ok) / 0.14);
+  box-shadow: inset 0 0 0 1px rgb(var(--c-ok) / 0.26);
+}
+html:not(.light) .ref-chip--warn {
+  background: rgb(var(--c-err) / 0.14);
+  box-shadow: inset 0 0 0 1px rgb(var(--c-err) / 0.3);
+}
+html:not(.light) .ref-chip__icon.ref-tone--merged {
+  color: rgb(var(--c-accent-hover));
 }
 </style>
