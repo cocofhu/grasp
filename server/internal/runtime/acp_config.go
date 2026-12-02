@@ -398,7 +398,7 @@ func MCPServersJSON(specs []sandbox.MCPServerSpec) json.RawMessage {
 		return nil
 	}
 	servers := make([]map[string]any, 0, len(specs))
-	for _, m := range specs {
+	for _, m := range sandbox.FollowBrowserMCP(specs) {
 		switch {
 		case m.URL != "":
 			// type:http required by Claude Code / CodeBuddy; url-only is skipped.

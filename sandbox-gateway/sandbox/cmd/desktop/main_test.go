@@ -138,3 +138,25 @@ func TestServeLauncherLoopback(t *testing.T) {
 		t.Fatal("busy port")
 	}
 }
+
+func TestRunBrowserMCP(t *testing.T) {
+	if code := run([]string{"browser-mcp", "--check"}, nil, io.Discard, io.Discard); code != 0 {
+		t.Fatalf("check: %d", code)
+	}
+	line := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}` + "\n"
+	var out bytes.Buffer
+	if code := run([]string{"browser-mcp", "--", "cat"}, strings.NewReader(line), &out, io.Discard); code != 0 || out.String() != line {
+		t.Fatalf("relay: %d %q", code, out.String())
+	}
+	if code := run([]string{"browser-mcp", "--", "sh", "-c", "exit 3"}, strings.NewReader(""), io.Discard, io.Discard); code != 3 {
+		t.Fatalf("child exit code: %d", code)
+	}
+	var errb bytes.Buffer
+	if code := run([]string{"browser-mcp", "--", "/nonexistent/browser-mcp"}, strings.NewReader(""), io.Discard, &errb); code != 1 || !strings.Contains(errb.String(), "browser-mcp") {
+		t.Fatalf("start failure: %d %q", code, errb.String())
+	}
+	t.Setenv("PATH", t.TempDir())
+	if code := run([]string{"browser-mcp"}, strings.NewReader(""), io.Discard, io.Discard); code != 1 {
+		t.Fatalf("default command missing: %d", code)
+	}
+}

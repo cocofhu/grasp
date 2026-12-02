@@ -3,6 +3,8 @@
 //	grasp-desktop launcher [-addr 127.0.0.1:6091]   launch page + POST /launch
 //	grasp-desktop mcp                               desktop MCP on stdio
 //	grasp-desktop vnc-ws [-addr 0.0.0.0:6080]       RFB + /audio WebSocket (replaces websockify)
+//	grasp-desktop browser-mcp [--check] [-- cmd args...]
+//	                                                browser MCP proxy that keeps the agent's tab in front
 package main
 
 import (
@@ -29,7 +31,7 @@ func main() {
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: grasp-desktop launcher|mcp|vnc-ws")
+		_, _ = fmt.Fprintln(stderr, "usage: grasp-desktop launcher|mcp|vnc-ws|browser-mcp")
 		return 2
 	}
 	paths := desktop.DefaultPaths()
@@ -75,6 +77,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 1
 		}
 		return 0
+	case "browser-mcp":
+		return runBrowserMCP(ctx, args[1:], paths, stdin, stdout, stderr)
 	default:
 		_, _ = fmt.Fprintln(stderr, "unknown subcommand:", args[0])
 		return 2

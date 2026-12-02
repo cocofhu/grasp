@@ -1,5 +1,7 @@
 package services
 
+import "github.com/cocofhu/grasp/internal/sandbox"
+
 // Built-in MCP preset ids. The MCP tab offers each preset as a quick-add
 // entry; DefaultPlatformMCP and onboarding read the same definitions.
 const (
@@ -10,8 +12,8 @@ const (
 )
 
 // GraspDesktopBin is where the runtime bundle installs grasp-desktop inside a
-// sandbox. Absolute so CLIs started without the profile PATH still find it.
-const GraspDesktopBin = "/opt/grasp-runtime/current/bin/grasp-desktop"
+// sandbox.
+const GraspDesktopBin = sandbox.GraspDesktopBin
 
 // BlenderMCPPort is the Blender MCP add-on port inside the desktop image
 // (reserved desktop range 6090–6099).

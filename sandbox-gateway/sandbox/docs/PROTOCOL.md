@@ -268,6 +268,7 @@ WebSocket `/ws`,JSON 帧。可选查询参数 `chat=<id>` 选择会话(由 `POST
 > **经 MCP 暴露**:CDP(`:9222`)不仅供平台侧 Pick/导航,也可作为 **agent 的浏览器工具**。
 > 平台在 MCP 配置中写入 `chrome-devtools` 条目(`chrome-devtools-mcp --browser-url=http://127.0.0.1:9222`),
 > 按 §4 的配置注入契约生成 `configRoot/mcp.json`;沙箱脚本不改写该文件。agent 与人看到的是同一个浏览器。
+> 写入时该命令经 `grasp-desktop browser-mcp` 代理启动,Agent 操作的标签页会被切到前台(用户接管桌面时除外)。
 
 ### 5.2 端口与可达性契约
 

@@ -360,6 +360,20 @@ func TestAgentConfigAndMCP(t *testing.T) {
 	removeHome(sp.ConfigHome)
 }
 
+func TestMCPServersJSONWrapsBrowserMCP(t *testing.T) {
+	raw := MCPServersJSON([]sandbox.MCPServerSpec{{Name: "chrome-devtools", Command: "chrome-devtools-mcp", Args: []string{"--browser-url=http://127.0.0.1:9222"}}})
+	var servers []struct {
+		Command string   `json:"command"`
+		Args    []string `json:"args"`
+	}
+	if err := json.Unmarshal(raw, &servers); err != nil {
+		t.Fatal(err)
+	}
+	if len(servers) != 1 || servers[0].Command != "/bin/sh" || len(servers[0].Args) != 5 || servers[0].Args[3] != "chrome-devtools-mcp" || servers[0].Args[4] != "--browser-url=http://127.0.0.1:9222" {
+		t.Fatalf("servers = %+v", servers)
+	}
+}
+
 func TestSpecDoesNotDeriveGitLabURLFromGitHubRepo(t *testing.T) {
 	root := writeAgent(t, "dev", `{"env":{"GITHUB_TOKEN":"gh","GITLAB_TOKEN":"gl","GRASP_CURSOR_API_KEY":"test-key"}}`)
 	host := mcp.NewHost(newMemStore())

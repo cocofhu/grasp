@@ -142,8 +142,9 @@ func BuildConfigHome(spec ConfigHomeSpec) (string, error) {
 		}
 	}
 
+	mcp := FollowBrowserMCP(spec.MCP)
 	servers := map[string]any{}
-	for _, m := range spec.MCP {
+	for _, m := range mcp {
 		if m.Name == "" {
 			continue
 		}
@@ -189,15 +190,15 @@ func BuildConfigHome(spec ConfigHomeSpec) (string, error) {
 		if openCodeConfig == nil {
 			openCodeConfig = map[string]any{"$schema": "https://opencode.ai/config.json"}
 		}
-		if mcp := openCodeMCPServers(spec.MCP); len(mcp) > 0 {
-			openCodeConfig["mcp"] = mcp
+		if servers := openCodeMCPServers(mcp); len(servers) > 0 {
+			openCodeConfig["mcp"] = servers
 		}
 		if err := writeMergedOpenCodeJSON(dir, openCodeConfig); err != nil {
 			return "", err
 		}
 	}
 	if spec.Codex {
-		if err := writeCodexMCPConfig(dir, spec.MCP); err != nil {
+		if err := writeCodexMCPConfig(dir, mcp); err != nil {
 			return "", err
 		}
 	}
