@@ -591,7 +591,7 @@ describe('TokenAnalyticsView', () => {
     wrapper.unmount()
   })
 
-  it('requests a custom date range and studio source', async () => {
+  it('requests a custom date range and solo source', async () => {
     const wrapper = mount(TokenAnalyticsView, { global: { plugins: [i18n] } })
     await flushPromises()
     vi.mocked(api.getGlobalTokenStats).mockClear()
