@@ -64,7 +64,7 @@ beforeEach(async () => {
 afterEach(() => { vi.useRealTimers(); document.body.replaceChildren() })
 
 describe('sidebar 历史执行 lists ended Solo sessions', () => {
-  it('merges closed and error sessions with runs by time, with end marks and /solo links', async () => {
+  it('merges closed and error sessions with runs by time, marking only errors, with /solo links', async () => {
     const { wrapper } = await setup('/')
     expect(order(wrapper)).toEqual(['r3', 'solo:closed', 'r1', 'solo:broken'])
     expect(wrapper.find('[data-solo-id="live"]').exists()).toBe(false)
@@ -74,10 +74,7 @@ describe('sidebar 历史执行 lists ended Solo sessions', () => {
     expect(closed.attributes('data-status')).toBe('closed')
     expect(closed.classes()).toContain('workspace-recent-row')
     expect(closed.get('.workspace-list-title').text()).toBe('会话 closed')
-    const cancelled = closed.get('[data-testid="sidebar-recent-ended"]')
-    expect(cancelled.attributes('data-icon')).toBe('stop')
-    expect(cancelled.classes()).toContain('is-cancelled')
-    expect(cancelled.attributes('title')).toBe('已取消')
+    expect(closed.find('[data-testid="sidebar-recent-ended"]').exists()).toBe(false)
 
     const broken = wrapper.get('[data-solo-id="broken"]')
     expect(broken.attributes('href')).toBe('/solo/broken')
