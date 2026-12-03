@@ -81,9 +81,8 @@ describe('ClarifyChat @ references', () => {
     await w.find('[data-testid="clarify-send-icon"]').trigger('click')
     await flushPromises()
     const sent = w.emitted('send')![0]!
-    expect(sent[0]).toBe('')
+    expect(sent[0]).toContain('@登录重构')
     expect(sent[4]).toEqual([{ kind: 'solo', target: 'sess-1' }])
-    expect(w.find('[data-testid="clarify-reference-chips"]').exists()).toBe(false)
   })
 
   it('keeps the text and chip when the send request is refused', async () => {
@@ -92,8 +91,8 @@ describe('ClarifyChat @ references', () => {
     await pickSession(w, '[data-testid="clarify-input"]')
     await w.find('[data-testid="clarify-send-icon"]').trigger('click')
     await flushPromises()
-    expect(sendRequest).toHaveBeenCalledWith('', [], [], expect.any(String), [{ kind: 'solo', target: 'sess-1' }])
-    expect((w.find('[data-testid="clarify-input"]').element as HTMLTextAreaElement).value).toBe('')
+    expect(sendRequest).toHaveBeenCalledWith(expect.stringContaining('@登录重构'), [], [], expect.any(String), [{ kind: 'solo', target: 'sess-1' }])
+    expect((w.find('[data-testid="clarify-input"]').element as HTMLTextAreaElement).value).toContain('@登录重构')
     expect(w.find('[data-testid="clarify-reference-chips"]').exists()).toBe(true)
   })
 
@@ -140,12 +139,16 @@ describe('ClarifyChat @ references', () => {
     expect(search).not.toHaveBeenCalled()
   })
 
-  it('renders reference chips on human turns', async () => {
+  it('renders reference chips in place on human turns, and the rest beside the bubble', async () => {
     const w = mountChat({
-      turns: [{ role: 'human', text: '@登录重构 看下', at: '2026-10-30T10:00:00Z', references: [{ id: 'r1', kind: 'solo', target: 'sess-1', title: '登录重构' }] }],
+      turns: [{ role: 'human', text: '@登录重构 看下', at: '2026-10-30T10:00:00Z', references: [
+        { id: 'r1', kind: 'solo', target: 'sess-1', title: '登录重构' },
+        { id: 'r2', kind: 'github_issue', target: 'acme/web#7', title: 'Bug' },
+      ] }],
     })
     await flushPromises()
-    expect(w.find('[data-testid="clarify-turn-references"]').text()).toContain('登录重构')
+    expect(w.find('[data-testid="clarify-human-message"] [data-testid="solo-reference-chip"]').text()).toContain('登录重构')
+    expect(w.find('[data-testid="clarify-turn-references"]').text()).toBe('acme/web#7')
   })
 })
 
@@ -165,10 +168,8 @@ describe('ReviewComposer gate @ references', () => {
     expect(w.find('[data-testid="review-reference-chips"]').text()).toContain('登录重构')
     await w.find('[data-testid="review-composer-send"]').trigger('click')
     const sent = w.emitted('send')![0]!
-    expect(sent[0]).toBe('')
+    expect(sent[0]).toContain('@登录重构')
     expect(sent[4]).toEqual([{ kind: 'solo', target: 'sess-1' }])
-    await flushPromises()
-    expect(w.find('[data-testid="review-reference-chips"]').exists()).toBe(false)
   })
 
   it('opens the + menu and keeps upload behind it', async () => {

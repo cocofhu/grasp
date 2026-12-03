@@ -783,6 +783,10 @@ html.light .home-yume {
   transform-origin: 0 0;
   animation: yume-c-wig 3.4s ease-in-out infinite;
 }
+/* The tail is outline-only, so the dark outline vanishes on the dark page. */
+html:not(.light) .home-yume :deep(.c-tail) {
+  stroke: #FFFFFF;
+}
 .home-yume :deep(.c-tail-pose) {
   transform-box: view-box;
   transform-origin: 0 0;

@@ -67,3 +67,6 @@ Thumbs.db
 # restart-reattach e2e (server/e2e)
 /.localdata-e2e/
 /e2e-artifacts/
+
+# e2e rail-enter screenshots (web/e2e)
+/.tmp-rail-enter-shots/

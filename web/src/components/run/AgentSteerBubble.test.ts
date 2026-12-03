@@ -39,6 +39,7 @@ describe('AgentSteerBubble', () => {
     })
     const image = w.get('[data-testid="agent-steer-image-0"]')
     expect(image.get('[data-testid="agent-steer-image-thumb"] img').attributes('src')).toBe('data:image/png;base64,AAAA')
+    expect(image.get('[data-testid="agent-steer-image-thumb"]').classes()).toEqual(expect.arrayContaining(['h-20', 'w-20']))
     expect(image.get('[data-testid="agent-steer-image-badge"]').text()).toBe('引导')
     expect(w.find('[data-testid="agent-steer-bubble"]').exists()).toBe(false)
     expect(w.find('[data-testid="agent-steer-text-badge"]').exists()).toBe(false)

@@ -498,7 +498,7 @@ export function useHomeApproveChat() {
     await goGates(runId, knownNodeId || undefined)
   }
 
-  /** References come from the composer's chips; the draft text does not repeat them. */
+  /** References come from the composer's @ tokens; their labels are already in the draft. */
   async function send(references: ReferenceInput[] = []) {
     const wf = selected.value
     const text = draft.value.trim()
