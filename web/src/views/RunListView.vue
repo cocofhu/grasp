@@ -122,7 +122,7 @@ const selectedCount = computed(() => countsByFilter.value[countFilterKey(
 )])
 const segmentCountText = computed(() => selectedCount.value ?? '…')
 
-/** Whole-list fade key when filters/page/sort change (g3.2; no per-row stagger). */
+/** Fade the whole list together when filters, pagination, or sorting change. */
 const listFadeKey = computed(() =>
   [
     page.value,

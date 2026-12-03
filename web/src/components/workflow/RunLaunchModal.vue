@@ -57,7 +57,7 @@ const props = defineProps<{
   firstMessage?: { text: string; images?: ClarifyImage[]; references?: ReferenceInput[] } | null
   /**
    * Prefill segmented priority when the modal opens (home Composer path).
-   * Unset / invalid values still default to normal (plan g2.2).
+   * Unset / invalid values still default to normal.
    */
   initialPriority?: RunPriority
   /**

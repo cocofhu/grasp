@@ -214,7 +214,7 @@ const structuredDoc = computed(() =>
 
 const isImageBranch = computed(() => previewBranch.value.kind === 'image')
 
-/** Historical snapshots are always view-only (g2.2). */
+/** Historical snapshots are always view-only. */
 const canAnnotate = computed(
   () =>
     !!props.annotatable &&
@@ -435,7 +435,7 @@ function mapDeleteError(e: unknown): string {
 }
 
 async function confirmDelete() {
-  // Always delete the live list artifact, never a synthetic historical id (g2.2).
+  // Always delete the live list artifact, never a synthetic historical id.
   const a = props.artifact
   if (!a || deleting.value || viewingHistorical.value) return
   deleting.value = true
@@ -462,7 +462,7 @@ watch(
     return `${artifactFingerprint(a)}:${sel && !sel.latest ? sel.revision : 'live'}`
   },
   (fp, prev) => {
-    // Same content/version fingerprint: skip reload so iframe / StructuredArtifactView stay mounted (g2.2).
+    // Same content/version fingerprint: skip reload so iframe / StructuredArtifactView stay mounted.
     if (fp && prev && fp === prev) return
     const id = displayArtifact.value?.id
     const sameId = !!prev && !!fp && prev.split(':')[0] === fp.split(':')[0]

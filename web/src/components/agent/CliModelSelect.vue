@@ -463,7 +463,6 @@ defineExpose({ focus: () => trigger.value?.focus() })
           </div>
 
           <div class="flex min-h-0 flex-1">
-            <!-- List -->
             <div
               id="cli-model-listbox"
               class="scroll-area min-h-0 flex-1 overflow-y-auto p-1.5"
@@ -475,7 +474,6 @@ defineExpose({ focus: () => trigger.value?.focus() })
                 {{ t('pages.agentStudio.cliModel.catalogFailed') }}
               </p>
 
-              <!-- Loading -->
               <div v-if="loading" class="space-y-1.5 p-1" data-testid="cli-model-loading">
                 <div v-for="i in 4" :key="i" class="app-skeleton__block h-9 rounded-lg" :style="{ opacity: 1 - i * 0.15 }" />
               </div>
@@ -511,7 +509,6 @@ defineExpose({ focus: () => trigger.value?.focus() })
                   </div>
                 </template>
 
-                <!-- Rows -->
                 <template v-for="(r, i) in rows" :key="r.kind === 'model' ? `m:${r.model.id}` : r.kind">
                   <p
                     v-if="r.kind === 'model' && startsVendorGroup(i)"

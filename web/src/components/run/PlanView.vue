@@ -227,7 +227,7 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
         >
           {{ displaySummary(doc.architecture.summary) }}
         </div>
-        <!-- g2.2/g2.3: ≥2 小 Tab; 1 张无 Tab; 0 张无图位 -->
+        <!-- ≥2 小 Tab; 1 张无 Tab; 0 张无图位 -->
         <div
           v-if="archDiagrams.length >= 2"
           class="mt-2.5 flex gap-1.5 overflow-x-auto"

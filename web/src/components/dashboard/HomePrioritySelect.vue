@@ -195,7 +195,7 @@ onBeforeUnmount(() => {
       <Icon name="chevron-down" :size="16" :interactive="false" class="home-priority-select__chev" />
     </button>
 
-    <!-- Teleport to body so .home-composer overflow-hidden cannot clip the panel (plan g1.2) -->
+    <!-- Teleport to body so .home-composer overflow-hidden cannot clip the panel -->
     <Teleport to="body">
       <div
         v-if="open"

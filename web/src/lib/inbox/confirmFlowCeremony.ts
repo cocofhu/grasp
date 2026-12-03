@@ -3,7 +3,7 @@ import { inject, nextTick, onUnmounted, provide, ref, type InjectionKey, type Re
 /**
  * Confirm-desk success ceremony (page.html gold sample):
  * bg-base/92 veil → disk fade-in → single-path check stroke-dashoffset draw.
- * Replay resets dashoffset so the check can draw again (g1.3).
+ * Replay resets dashoffset so the check can draw again.
  */
 
 export type ConfirmFlowPhase = 'idle' | 'play' | 'hold' | 'out'

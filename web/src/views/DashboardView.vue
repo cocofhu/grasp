@@ -97,7 +97,7 @@ const {
   onLaunchStarted,
 } = useHomeApproveChat()
 
-// plan g1.1 — hero copy reads the brand「首页副标题」setting; blank/whitespace
+// Hero copy reads the brand「首页副标题」setting; blank/whitespace
 // (useBrandSettings trims to '') falls back to the locale default sentence.
 const { homeSubtitle } = useBrandSettings()
 const heroCopy = computed(() => homeSubtitle.value || t('pages.dashboard.heroSubtitle'))
@@ -278,7 +278,7 @@ const workflowFadeLeft = ref(false)
 const workflowFadeRight = ref(false)
 const workflowOverflows = ref(false)
 let workflowStripObserver: ResizeObserver | null = null
-/** First successful load reveal for the home workflow rail (plan g1 / g2.2). */
+/** First successful load reveal for the home workflow rail. */
 const workflowRailRevealed = ref(false)
 const phVisible = ref('')
 const phCursor = ref(false)
@@ -329,7 +329,7 @@ function clearPhTimers() {
   }
 }
 
-/** g1.2 — idle placeholder typewriter (type → hold → delete → next line → repeat). */
+/** Idle placeholder typewriter (type → hold → delete → next line → repeat). */
 function runPlaceholderTypewriter() {
   clearPhTimers()
   const lines = placeholderLines.value
@@ -397,7 +397,7 @@ function onTextInput() {
 
 function onComposerKeydown(e: KeyboardEvent) {
   if (mention.onKeydown(e)) return
-  // plan g1.1 — Ctrl/⌘+Enter sends; bare Enter / Shift+Enter insert newline
+  // Ctrl/⌘+Enter sends; bare Enter / Shift+Enter insert newline
   if (e.key !== 'Enter') return
   if (composing.value || e.isComposing || e.keyCode === 229) return
   if (!(e.ctrlKey || e.metaKey)) return
@@ -455,7 +455,7 @@ async function openCreateBaseline(e?: Event) {
   createBaselineOpen.value = true
 }
 
-/** plan g2.1 — HomeWorkflowSelect create footer → same baseline modal as rail card */
+/** HomeWorkflowSelect create footer → same baseline modal as rail card */
 function onCreateFromSelect() {
   openCreateBaseline()
 }
@@ -563,12 +563,12 @@ function onComposerSubmit(e: Event) {
 }
 
 const WORKFLOW_SCROLL_EPS = 2
-/** plan g1.1 — keep past this threshold counts as a hold and scrolls to the rail end. */
+/** Keep past this threshold counts as a hold and scrolls to the rail end. */
 const WORKFLOW_NAV_HOLD_MS = 400
 
 let workflowNavHoldTimer: ReturnType<typeof setTimeout> | null = null
 let workflowNavGestureSeq = 0
-/** Direction of an in-flight scroll-to-edge; cleared once that end is reached. plan g1.2 */
+/** Direction of an in-flight scroll-to-edge; cleared once that end is reached. */
 let workflowEdgeDir: number | null = null
 
 function workflowCardStep(): number {
@@ -628,7 +628,7 @@ function clearWorkflowNavHold() {
   }
 }
 
-/** plan g1.2 — assigning scrollLeft stops an in-flight smooth scroll at the current offset. */
+/** Assigning scrollLeft stops an in-flight smooth scroll at the current offset. */
 function stopWorkflowSmoothScroll() {
   const rail = workflowCardsEl.value
   workflowEdgeDir = null
@@ -639,7 +639,7 @@ function stopWorkflowSmoothScroll() {
   requestAnimationFrame(() => rail.classList.remove('home-workflow-rail--instant'))
 }
 
-/** plan g1.2 — left end is 0; right end is scrollWidth − clientWidth. */
+/** Left end is 0; right end is scrollWidth − clientWidth. */
 function scrollWorkflowToEdge(dir: number) {
   const rail = workflowCardsEl.value
   if (!rail) return
@@ -680,7 +680,7 @@ function onWorkflowNavPointerDown(e: PointerEvent, dir: number) {
   workflowNavHoldTimer = setTimeout(() => {
     workflowNavHoldTimer = null
     if (el.dataset.workflowNavGesture !== token) return
-    // plan g1.1 — swallow the click that follows this press so it does not step again
+    // Swallow the click that follows this press so it does not step again
     el.dataset.workflowNavBlockClick = token
     scrollWorkflowToEdge(dir)
   }, WORKFLOW_NAV_HOLD_MS)
@@ -757,7 +757,7 @@ watch(
   }),
 )
 
-// plan g1.2 — loading true→false with no error: reveal rail on that update (no post-success wait)
+// Loading true→false with no error: reveal rail on that update (no post-success wait)
 watch(loading, (now, prev) => {
   if (prev === true && now === false && !loadError.value) {
     workflowRailRevealed.value = true
@@ -1083,7 +1083,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <!-- plan g1: wait blank (no loading copy); reveal whole rail+add together on first success -->
+          <!-- Wait blank (no loading copy); reveal whole rail+add together on first success -->
           <div
             v-else-if="workflowRailRevealed"
             class="home-workflow-enter home-workflow-enter--ready w-full"
@@ -1402,7 +1402,7 @@ html.light .home-shell {
   width: 100%;
 }
 
-/* plan g1.3 — whole-sentence unified color/weight; no .em split highlight */
+/* Whole-sentence unified color/weight; no .em split highlight */
 .home-hero-copy {
   margin-top: 6px; /* after crop; optical ~4-6px */
   max-width: 100%;
@@ -1418,7 +1418,7 @@ html.light .home-shell {
   z-index: 1;
 }
 
-/* plan g1.1 — shell/hero composer 16px; overflow+bg+radius same layer */
+/* Shell/hero composer 16px; overflow+bg+radius same layer */
 .home-composer {
   border-color: rgb(var(--c-line));
   background: rgb(var(--c-surface));
@@ -1788,12 +1788,12 @@ html.light .home-shell__card--selected .home-shell__card-top {
   100% { stroke-dashoffset: -115; opacity: 0; }
 }
 
-/* g2 — workflow rail: hidden scrollbar + edge arrows (aligned to page.html demo) */
+/* Edge arrows indicate that the workflow rail can scroll even with its scrollbar hidden. */
 .home-workflow-rail-wrap {
   position: relative;
 }
 
-/* plan g1.2 / g1.3 — whole-rail enter: 420ms opacity + translateY, no per-card delay */
+/* Whole-rail enter: 420ms opacity + translateY, no per-card delay */
 .home-workflow-enter {
   opacity: 0;
   transform: translateY(10px);
@@ -1922,7 +1922,6 @@ html.light .home-shell__card--selected .home-shell__card-top {
   }
 }
 
-/* g1.3 / g2.3 — prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   .home-composer,
   .home-composer__plus,

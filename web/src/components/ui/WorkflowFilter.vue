@@ -76,7 +76,7 @@ async function loadWorkflows() {
     workflows.value = await api.listWorkflows({ signal: tc.signal })
   } catch (err) {
     if (isAbortError(err) && !tc.timedOut) return
-    // Do not swallow into empty list — surface error + retry (plan g4.2).
+    // Do not swallow into empty list — surface error + retry.
     loadError.value = tc.timedOut
       ? String(t('common.loading.timeout'))
       : err instanceof Error && err.message

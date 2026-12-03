@@ -70,7 +70,7 @@ const { fileInput, triggerImport, handleFileChange } = useWorkflowImport({
 
 const savingHomeWfId = ref<string | null>(null)
 
-/** Optimistic Home-visibility toggle with rollback (plan g2.1). */
+/** Optimistic Home-visibility toggle with rollback. */
 async function toggleWorkflowShowOnHome(w: Workflow, next: boolean) {
   const current = workspaceGeneration
   const prev = !!w.showOnHome

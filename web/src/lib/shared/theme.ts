@@ -35,7 +35,7 @@ let committed: ThemeName = theme.value
  * True from startViewTransition until its update callback finishes.
  * Clicks in that window only advance `committed`; the in-flight callback
  * paints the latest choice so two fast clicks are not both computed from
- * the still-unchanged theme.value (plan g2.2).
+ * the still-unchanged theme.value.
  */
 let vtUpdatePending = false
 
@@ -87,7 +87,7 @@ function clearThemeMotionClass(gen: number, className: string) {
 /**
  * Paint `committed` and wait until Vue has flushed .is-active.
  * Called only from inside startViewTransition's update callback, after the
- * old snapshot (plan g1.2 / review v1).
+ * old snapshot.
  */
 async function paintCommittedTheme() {
   let guard = 0

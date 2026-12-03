@@ -30,10 +30,10 @@ import type { ClarifyImage, Workflow } from '@/lib/shared/types'
 import type { Agent, ReferenceInput } from '@/lib/api/apiTypes'
 import type { RunPriority } from '@/components/ui/PrioritySegmented.vue'
 
-/** Remember last selected home workflow across visits (plan g2.4). */
+/** Remember last selected home workflow across visits. */
 export const HOME_WORKFLOW_MEMORY_KEY = 'grasp.home.lastPipelineId'
 
-/** Remember last home Composer priority (plan g1.4). Not stored in IndexedDB draft. */
+/** Remember last home Composer priority. Not stored in IndexedDB draft. */
 export const HOME_PRIORITY_MEMORY_KEY = 'grasp.home.lastPriority'
 
 /** Per-workflow last model and effort for the home composer. Browser-local only. */
@@ -41,7 +41,7 @@ export const HOME_LAUNCH_MODEL_MEMORY_KEY = 'grasp.home.lastLaunchModel'
 
 type LaunchMemory = { modelId: string; effort: string; serviceTier?: string }
 
-/** Debounce for auto-save (plan g2.2; NFR ~300–800ms). */
+/** Keep the autosave delay within the 300–800ms target. */
 export const HOME_COMPOSER_DRAFT_DEBOUNCE_MS = 400
 
 function readLastWorkflowId(): string {
@@ -146,11 +146,11 @@ export function useHomeApproveChat() {
   let saveTimer: ReturnType<typeof setTimeout> | null = null
   /** Skip auto-save while applying a restored draft. */
   let suppressSave = false
-  /** Draft workflow id preferred over HOME_WORKFLOW_MEMORY_KEY (plan g2.4). */
+  /** Draft workflow id preferred over HOME_WORKFLOW_MEMORY_KEY. */
   let preferredDraftWorkflowId = ''
   /** Toast once after a non-empty restore. */
   let restoreToastShown = false
-  /** Auto-save quota / partial toast once per session (plan g2.2 / F4). */
+  /** Auto-save quota / partial toast once per session. */
   let quotaToastShown = false
 
   const homeWorkflows = computed(() =>
@@ -229,8 +229,8 @@ export function useHomeApproveChat() {
   }
 
   /**
-   * Restore from IndexedDB (or the localStorage text fallback) (plan g2.1).
-   * Workflow selection: draft workflow > lastWorkflow memory > list default (g2.4).
+   * Restore from IndexedDB (or the localStorage text fallback).
+   * Workflow selection: draft workflow > lastWorkflow memory > list default.
    */
   async function hydrateComposerDraft() {
     const stored = await loadHomeComposerDraft()
@@ -250,7 +250,7 @@ export function useHomeApproveChat() {
       if (stored.pipelineId) {
         const list = homeWorkflows.value
         if (list.length === 0) {
-          // List not loaded yet — keep preference for workflows watch (plan g2.4).
+          // List not loaded yet — keep preference for workflows watch.
           preferredDraftWorkflowId = stored.pipelineId
           selectedId.value = stored.pipelineId
         } else if (list.some((w) => w.id === stored.pipelineId)) {
@@ -318,7 +318,7 @@ export function useHomeApproveChat() {
   watch(homeWorkflows, (list) => {
       // While the list is still empty (initial mount / load in flight), keep any
       // draft workflow preference from hydrate — do not treat "not in empty list"
-      // as unavailable (plan g2.4).
+      // as unavailable.
       if (list.length === 0) return
       const draftPreferred =
         preferredDraftWorkflowId && list.some((w) => w.id === preferredDraftWorkflowId)
@@ -367,7 +367,7 @@ export function useHomeApproveChat() {
     }
   }
 
-  /** Reload home cards after from-baseline create (plan g2.1). Keep prior list if reload fails. */
+  /** Reload home cards after from-baseline create. Keep prior list if reload fails. */
   async function reloadAfterCreate(preferredId?: string) {
     const previousWorkflows = workflows.value
     await load()
@@ -543,7 +543,7 @@ export function useHomeApproveChat() {
         publishedSnapshot: true,
         ...(launchModel ? { launchModel } : {}),
       })
-      // Success path: clear composer + local draft (plan g2.3).
+      // Success path: clear composer + local draft.
       suppressSave = true
       draft.value = ''
       attach.clearAttachments()
@@ -570,7 +570,7 @@ export function useHomeApproveChat() {
     const images = pendingImages.value.map((im) => ({ ...im }))
     sending.value = true
     try {
-      // RunLaunch completed startRun — clear composer + draft (plan g2.3).
+      // RunLaunch completed startRun — clear composer + draft.
       suppressSave = true
       draft.value = ''
       attach.clearAttachments()
@@ -589,7 +589,7 @@ export function useHomeApproveChat() {
   })
 
   onMounted(() => {
-    // Hydrate first so draft preference is set before the workflow list settles (plan g2.4).
+    // Hydrate first so draft preference is set before the workflow list settles.
     void (async () => {
       await hydrateComposerDraft()
       await load()
@@ -597,7 +597,7 @@ export function useHomeApproveChat() {
   })
   onUnmounted(() => {
     loadAbort?.abort()
-    // Flush pending debounced save so a quick leave still persists (plan g2.2).
+    // Flush pending debounced save so a quick leave still persists.
     if (saveTimer) {
       clearTimeout(saveTimer)
       saveTimer = null

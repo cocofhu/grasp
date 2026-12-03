@@ -40,7 +40,7 @@ const activeCompactZone = ref<CompactZone | null>(null)
 const compactTokenTrigger = ref<HTMLElement | null>(null)
 const compactRunTrigger = ref<HTMLElement | null>(null)
 const compactTip = ref<HTMLElement | null>(null)
-/** Hide Teleport tip after click until pointer leaves (plan g1.3). */
+/** Hide Teleport tip after click until pointer leaves. */
 const suppressCompactTip = ref(false)
 const compactTipStyle = ref<FixedOverlayAboveStyle | null>(null)
 
@@ -117,7 +117,7 @@ function goToStats() {
   void router.push({ name: 'stats' })
 }
 
-/** plan g1.1: run-zone hotspots navigate to name=runs (not stats). */
+/** Run-zone hotspots navigate to name=runs (not stats). */
 function goToRuns() {
   suppressCompactTip.value = true
   activeCompactZone.value = null

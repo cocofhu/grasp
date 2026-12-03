@@ -2,7 +2,7 @@
 /**
  * Full-desk success overlay (1:1 page.html): bg-base/92, disk fade-in,
  * single-path check stroke-dashoffset draw. Disk and SVG are separated
- * so disk scale does not hitch the check stroke (g1.1 / g1.2).
+ * so disk scale does not hitch the check stroke.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -50,7 +50,7 @@ const active = computed(
         aria-hidden="true"
         data-testid="confirm-flow-check"
       >
-        <!-- Single continuous path — no two-stroke split (g1.1 / g3.3). -->
+        <!-- Single continuous path — no two-stroke split. -->
         <path
           pathLength="28"
           d="M4.2 12.2 L9.3 17.3 L19.8 6.4"
@@ -111,7 +111,7 @@ const active = computed(
   color: rgb(var(--c-ok));
 }
 
-/* Disk is a sibling of the SVG — never shares transform with the check (g1.2). */
+/* Disk is a sibling of the SVG — never shares transform with the check. */
 .confirm-flow-disk {
   position: absolute;
   inset: 0;
@@ -235,7 +235,7 @@ const active = computed(
   }
 }
 
-/* Single-keyframe dashoffset — continuous stroke, no mid-path pause (g3.3). */
+/* Single-keyframe dashoffset — continuous stroke, no mid-path pause. */
 @keyframes confirm-flow-check-draw {
   to {
     stroke-dashoffset: 0;

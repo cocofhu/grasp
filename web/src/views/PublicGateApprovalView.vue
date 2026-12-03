@@ -940,7 +940,7 @@ function markLinkInvalid(status?: string) {
 
 async function applyDecideResult(kind: 'confirm' | 'reject', res: PublicGateDecideResult) {
   if (res.status === 'confirmed' || (res.alreadyProcessed && kind === 'confirm' && isReview.value)) {
-    // Overlay already started on click; do not wait for decide success to play (g1.1).
+    // Overlay already started on click; do not wait for decide success to play.
     doneKind.value = 'confirmed'
     clearHash()
     return
@@ -1025,7 +1025,7 @@ async function submitFinal(kind: 'confirm' | 'reject', abortRunning = false) {
   pendingKind.value = kind
   errorText.value = ''
   if (!abortRunning) confirmCanAbort.value = false
-  // Click intent: play overlay before decide HTTP (plan g1.1); not after node_complete.
+  // Click intent: play overlay before decide HTTP; not after node_complete.
   if (kind === 'confirm') void playConfirmFlowCeremony(shellRef.value ?? chatRef.value)
   stopPoll()
   abortPreview()

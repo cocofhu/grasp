@@ -442,7 +442,6 @@ function breakdownParts(row: { inputTokens?: number; outputTokens?: number; cach
 /**
  * Drill-down comparison axes. Locked filters are omitted, and a dimension with
  * fewer than two buckets is omitted so a single bar is never drawn.
- * plan coverage: g3.3 g4.2
  */
 export function listDrillBreakdowns(
   stats: GlobalTokenStats,

@@ -320,7 +320,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <!-- plan g1.2: fill-height + single overflow-y-auto scroll exit -->
+  <!-- Fill-height + single overflow-y-auto scroll exit -->
   <div
     class="flex h-full min-h-0 flex-col"
     data-testid="sandbox-list-panel"

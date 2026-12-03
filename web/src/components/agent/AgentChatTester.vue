@@ -236,7 +236,7 @@ onMounted(() => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 async function waitReady(id: number) {
-  // Align with gateway FinalizeTimeout / create timeout (~20m) for cold pulls (g3.4).
+  // Align with gateway FinalizeTimeout / create timeout (~20m) for cold pulls.
   const deadline = Date.now() + 20 * 60 * 1000
   while (Date.now() < deadline) {
     // Bail if the user reset/destroyed the session while we were waiting.

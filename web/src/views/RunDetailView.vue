@@ -470,7 +470,7 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
         :class="{ 'run-detail-outer-sash-booting': outerSashBooting && desktopOuterSashLayout }"
       >
       <!--
-        View mode switcher placement (plan g1):
+        View mode switcher placement:
         - Mobile: document-flow top bar (always reachable for stats).
         - Desktop stats: absolute over full-width stats chrome (md:pt-12 keeps clearance).
         - Desktop canvas/timeline default split: inside left pane only (clipped by overflow).
@@ -602,7 +602,7 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
         :class="outerFullOpen ? 'pointer-events-none' : ''"
         :style="leftPaneStyle"
       >
-        <!-- plan g1.1: switcher floats only inside left canvas when split is open -->
+        <!-- Switcher floats only inside left canvas when split is open -->
         <div
           v-if="!outerFullOpen"
           data-testid="run-detail-view-mode-switcher"
@@ -677,7 +677,7 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
         :class="[isMobile ? 'border-b-0' : '', outerFullOpen ? 'pointer-events-none' : '']"
         :style="leftPaneStyle"
       >
-        <!-- plan g1.1: switcher floats only inside left timeline when split is open -->
+        <!-- Switcher floats only inside left timeline when split is open -->
         <div
           v-if="!isMobile && !outerFullOpen"
           data-testid="run-detail-view-mode-switcher"
@@ -729,7 +729,7 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
         ]"
         :style="reviewRightPanelStyle"
       >
-        <!-- plan g1.2: full-open keeps switcher clickable above node tabs, not over them -->
+        <!-- Full-open keeps switcher clickable above node tabs, not over them -->
         <div
           v-if="!isMobile && outerFullOpen"
           data-testid="run-detail-view-mode-switcher"

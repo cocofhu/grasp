@@ -580,7 +580,7 @@ onBeforeUnmount(() => {
   .settings-brand-input { width: 100%; }
 }
 
-/* Hide native number spinner — scoped to SettingsView number inputs only (g2.2 / f5) */
+/* Hide native number spinner — scoped to SettingsView number inputs only */
 .settings-number-input[type='number']::-webkit-outer-spin-button,
 .settings-number-input[type='number']::-webkit-inner-spin-button {
   -webkit-appearance: none;

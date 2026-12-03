@@ -82,7 +82,7 @@ export interface Workflow {
   updatedAt: string
   lastRunAt?: string
   needsRepo: boolean
-  /** Home cards + Home search; missing/false = hidden (plan g1.1). */
+  /** Home cards + Home search; missing/false = hidden. */
   showOnHome?: boolean
   defaults?: WorkflowDefaults
   nodes: WFNode[]
@@ -218,7 +218,7 @@ export interface TokenStatsWorkflow {
   cacheReadTokens?: number
   cacheWriteTokens?: number
   other?: boolean
-  /** Rank row kind: workflow | chat | other (other = non-top workflows only). */
+  /** The 'other' row combines usage from workflows outside the top ten. */
   kind?: TokenStatsRankKind
   cost?: number
 }
@@ -802,7 +802,7 @@ export interface ClarifyTurn extends ChatMessageMetadata {
   live?: { sid: string; op: string; variant?: number; prompt?: string; generated?: boolean }
   /** Agent turn stopped mid-stream by 轮级 Cancel; partial text retained. */
   interrupted?: boolean
-  /** Sandbox turn id persisted with this assistant reply (plan g1.1). */
+  /** Sandbox turn id persisted with this assistant reply. */
   opId?: string
   /** Live streaming agent bubble (not yet persisted). */
   streaming?: boolean

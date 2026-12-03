@@ -141,7 +141,7 @@ function proceed() {
                     </div>
                     <p v-if="nameError" class="mt-1.5 text-[12px] text-err">{{ nameError }}</p>
                   </div>
-                  <!-- plan g1 — workflow-style template dropdown; name stays independent (g1.4) -->
+                  <!-- Workflow-style template dropdown; name stays independent -->
                   <div class="mb-4 block max-w-[38rem]">
                     <span class="mb-1.5 block text-[12px] font-medium text-txt2">
                       {{ t('pages.agentStudio.wizard.basics.templateLabel') }}

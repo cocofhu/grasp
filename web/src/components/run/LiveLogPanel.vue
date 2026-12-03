@@ -153,7 +153,7 @@ function armTimeoutTimer() {
     emitBootSession()
     return
   }
-  // Image pull can take many minutes — do not fire the 120s create/ACP dwell (g3.4).
+  // Image pull can take many minutes — do not fire the 120s create/ACP dwell.
   if (BOOT_STAGE_ORDER[confirmedPhase.value] === 'pulling') {
     stageTimedOut.value = false
     stageEnteredAt.value = stageEnteredAt.value ?? Date.now()

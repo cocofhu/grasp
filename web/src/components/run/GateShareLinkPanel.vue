@@ -104,7 +104,7 @@ watch(
   { immediate: true },
 )
 
-/** Dismiss same-message clipboardFallback toasts so rapid retries do not stack (plan g3.2). */
+/** Dismiss same-message clipboardFallback toasts so rapid retries do not stack. */
 function showClipboardFallbackToast() {
   const msg = t('pages.gatesInbox.share.clipboardFallback')
   for (const item of [...toast.toasts.value]) {
@@ -115,7 +115,7 @@ function showClipboardFallbackToast() {
 
 /**
  * Write share URL via shared helper (secure API + non-secure execCommand fallback).
- * @param opts.auto — create/regen auto-copy uses autoCopied; manual copy uses copied (plan g1/g2).
+ * @param opts.auto — create/regen auto-copy uses autoCopied; manual copy uses copied.
  */
 async function copyText(text: string, opts?: { auto?: boolean }) {
   if (isLoopbackShareHost(text)) return false
@@ -221,7 +221,7 @@ async function confirmRegen() {
     }
     localStatus.value = next
     emit('updated', next, url)
-    // plan g2.3: regenerate feedback first, then auto-copy result (success or fallback)
+    // Regenerate feedback first, then auto-copy result (success or fallback)
     toast.success(t('pages.gatesInbox.share.regenerated'))
     if (!isLoopbackShareHost(url)) {
       await copyText(url, { auto: true })

@@ -1,7 +1,7 @@
 import { sidebarNavGroups } from './sidebarNav'
 import { settingsNavItems } from './settingsNav'
 
-/** Unique sidebar + settings paths for e2e dummy routers (plan g2.4 / g3.1). */
+/** Unique sidebar + settings paths for e2e dummy routers. */
 export function shellNavPaths(): string[] {
   return [
     ...new Set([

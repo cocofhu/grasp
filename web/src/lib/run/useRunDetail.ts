@@ -349,7 +349,7 @@ const {
   mergeLiveWsAcpPage,
 } = live
 
-/** Clarify/review session in-flight: skip full-page loadRun (g3.2 / review v1). */
+/** Clarify/review session in-flight: skip full-page loadRun. */
 function isClarifySessionBusy(): boolean {
   const nodeId = selClarify.value?.nodeId
   if (!nodeId) return false
@@ -397,7 +397,7 @@ async function patchRunChrome() {
       if (!snapshot) return
       const prev = run.value
       // Keeps in-progress streaming bubbles; adopts clarify once the server copy
-      // is more complete and the session is no longer ahead (plan g1.3).
+      // is more complete and the session is no longer ahead.
       const merged = applyPersistedClarify(prev, snapshot)
       const artsChanged =
         artifactsListFingerprint(prev.artifacts) !== artifactsListFingerprint(merged.artifacts)
@@ -507,7 +507,7 @@ async function readRunData(generation: number, signal: AbortSignal): Promise<tru
       return true
     }
     // Turn fingerprint changed, but a local stream is still ahead of a shorter
-    // server snapshot: keep those bubbles and only take safe chrome (plan g1.2).
+    // server snapshot: keep those bubbles and only take safe chrome.
     if (run.value.id === r.id && clarifyStreamAheadOfServer(run.value, r)) {
       const merged = applyPersistedClarify(run.value, r)
       if (
@@ -600,7 +600,7 @@ onMounted(async () => {
 })
 function onFocusRefresh() {
   if (runLoading.value || loadError.value) return
-  // Auto / visibility: never hard load (g1.3). Busy → chrome patch only (g1.2).
+  // Auto / visibility: never hard load. Busy → chrome patch only.
   if (isClarifySessionBusy()) {
     void patchRunChrome()
     return
@@ -707,7 +707,7 @@ async function onGateResolve(action: string, form: Record<string, any> = {}) {
   gateSubmitting.value = true
   gateError.value = null
   const positive = action === 'pass' || action === 'approve'
-  // Click intent: play overlay before resume returns (plan g1.1).
+  // Click intent: play overlay before resume returns.
   if (positive) void playConfirmFlowCeremony(gateApprovalRef.value)
   // The click does not know the next mode. Arm before the request so a poll
   // that arrives while it is in flight can still fly; clear if it fails.
@@ -759,7 +759,7 @@ async function onClarifySend(
       ? mergeStagedAppPreviewPick(annotations)
       : annotations
   if (anns !== annotations) lastStagedAppPreviewPick.value = null
-  // Click intent: play overlay before wrap-up HTTP (plan g1.1); never wait for forceOk/done.
+  // Click intent: play overlay before wrap-up HTTP; never wait for forceOk/done.
   // 确认并流转: progress is the inline hand-off row in ClarifyChat (no overlay).
   const clientMessageId = beginClarifySend(runId.value, nodeId, { text, images, annotations: anns }, { force, retryLast, clientMessageId: sentClientMessageId })
   if (force) clarifyForceInFlight = true
@@ -836,7 +836,7 @@ async function onClarifySend(
   }
 }
 
-/** Cover-this-turn retry: re-run last human without a new bubble (plan g2.1). */
+/** Cover-this-turn retry: re-run last human without a new bubble. */
 async function onClarifyRetryLast() {
   await onClarifySend('', [], [], false, true)
 }

@@ -34,7 +34,7 @@ withDefaults(
       <div class="min-w-0 px-4" :class="compact ? 'pt-1.5' : 'pt-4'">
         <slot name="input" />
       </div>
-      <!-- flex-shrink:0 so SVG/tool buttons do not stretch with auto-grow textarea (plan g1.1 / f6) -->
+      <!-- flex-shrink:0 so SVG/tool buttons do not stretch with auto-grow textarea -->
       <div
         class="chat-toolbar flex shrink-0 items-center gap-1.5 px-2"
         :class="wrapToolbar

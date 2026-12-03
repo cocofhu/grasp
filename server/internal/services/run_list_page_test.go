@@ -73,7 +73,6 @@ func TestRunListOrderIndependentOfClaimHumanGate(t *testing.T) {
 	if strings.Contains(strings.ToLower(defaultRunListOrder), "human_gate") {
 		t.Fatalf("list order must not include claim human_gate key: %q", defaultRunListOrder)
 	}
-	// Whitelist still only started_at|priority — no gate secondary key.
 	if got := runListOrderBy("priority", "desc"); got != "priority DESC, id DESC" {
 		t.Fatalf("priority sort = %q", got)
 	}

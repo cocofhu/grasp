@@ -35,9 +35,8 @@ func NewHandler(svc *service.SandboxService, ports config.PortsConfig) *Handler 
 type createRequest struct {
 	Profile string `json:"profile"`
 	Image   string `json:"image"`
-	// Provider selects the agent CLI (e.g. "cursor", "claude_code", "opencode").
-	// The published image is one universal-sandbox; the gateway injects
-	// AGENT_PROVIDER. Ignored when Image is set explicitly.
+	// Provider sets AGENT_PROVIDER for either the default or an explicit image.
+	// An AGENT_PROVIDER entry in Env takes precedence.
 	Provider     string            `json:"provider"`
 	Env          map[string]string `json:"env"`
 	Labels       map[string]string `json:"labels"`

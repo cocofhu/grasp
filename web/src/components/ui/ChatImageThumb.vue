@@ -134,7 +134,7 @@ const unsub = subscribe(() => {
     return
   }
   // Waiting on peer inflight / gate: re-run beginAutoLoad for THIS id only.
-  // Never flip allowImg=true on an unrelated peer notify (g1.2 race).
+  // An unrelated peer notification must leave allowImg unchanged.
   if (!allowImg.value && id && !loadFailed.value) {
     syncFromCache()
   }

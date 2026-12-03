@@ -12,7 +12,7 @@ export type LiveLogBootSession = {
 
 export const BOOT_STAGE_ORDER: BootStageId[] = ['pulling', 'creating', 'acp_ready', 'first_event']
 
-/** Product wait ceiling (~120s) for create/ACP stages — not used while pulling (g3.4). */
+/** Product wait ceiling (~120s) for create/ACP stages — not used while pulling. */
 export const BOOT_STAGE_TIMEOUT_MS = 120_000
 
 type SandboxPhaseSignal = {

@@ -883,7 +883,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
   <!--
     Forward parent attributes to the chat column, alongside the image preview.
     Keep min-h-0 flex-1 so page-control status + this column share shell height
-    and shrink-0 confirm footer is not clipped (plan g1.3).
+    and shrink-0 confirm footer is not clipped.
   -->
   <div ref="chatRoot" class="chat-thread flex h-full min-h-0 min-w-0 flex-1 flex-col" data-review-composer v-bind="$attrs">
     <div class="relative flex min-h-0 flex-1 flex-col">
@@ -1430,7 +1430,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
     <div v-else-if="showDoneChrome" class="border-t border-line p-3 text-center text-[12px] text-ok">
       <Icon name="check" :size="13" class="-mt-0.5 mr-1 inline" />{{ translate('pages.clarify.done') }}
     </div>
-    <!-- Success ceremony in flight after done: keep composer mounted-off until hold→done (g2.3). -->
+    <!-- Success ceremony in flight after done: keep composer mounted-off until hold→done. -->
     <div
       v-else-if="done && !followKeepsComposer"
       class="border-t border-line p-3 text-center text-[12px] text-txt3"
@@ -1463,7 +1463,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
         </template>
       </ComposerShell>
     </div>
-    <!-- Hot path: shrink-0 so confirm-flow stays inside fixed-height sidebar (plan g1.1). -->
+    <!-- Hot path: shrink-0 so confirm-flow stays inside fixed-height sidebar. -->
     <AttachmentDropZone v-else class="shrink-0 border-t border-line p-3" data-testid="clarify-hot-actions" :disabled="composerInputLocked" :accept-reference="dropReference" @files="addFiles">
       <WorkspaceChangesEntry
         v-if="showWorkspaceChanges && latestChangeTurn && !observeComposer"
@@ -1646,7 +1646,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
       </ComposerShell>
       </div>
     </AttachmentDropZone>
-    <!-- Confirm error sits below the composer; shrink-0 keeps it from being clipped (plan g1.2). -->
+    <!-- Confirm error sits below the composer; shrink-0 keeps it from being clipped. -->
     <div
       v-if="confirmError && !done"
       class="flex shrink-0 items-center gap-1.5 border-t border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err"

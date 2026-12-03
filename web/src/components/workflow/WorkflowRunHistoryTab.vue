@@ -30,7 +30,7 @@ async function load() {
     loadError.value = null
     hasLoadedOnce.value = true
   } catch (err) {
-    // Silent poll / refresh: keep previous list. First failure must not look empty (plan g7.1).
+    // Silent poll / refresh: keep previous list. First failure must not look empty.
     if (!hasLoadedOnce.value) {
       loadError.value =
         err instanceof Error && err.message
