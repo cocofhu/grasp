@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -215,46 +214,6 @@ func (s *SandboxService) IDEUpstream(ctx context.Context, id uint) (string, erro
 	return fmt.Sprintf("%s:%d", host, row.CodeServerPort), nil
 }
 
-// Events reads the sandbox's full agent event log directly from the container
-// (the acp-bridge is the single source of truth) and returns it as the
-// AcpEvent timeline. Works the same way for every sandbox — interactive test
-// sandboxes here and per-run node sandboxes in the engine.
-func (s *SandboxService) Events(ctx context.Context, id uint) ([]models.AcpEvent, error) {
-	host, port, password, err := s.acpConnection(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	res, _, ferr := sandbox.FetchEventLogWithPassword(ctx, host, port, password)
-	if ferr != nil {
-		return nil, ferr
-	}
-	return res.AcpEvents(), nil
-}
-
-// EventLog reads the sandbox's raw agent event frames (unaggregated), used to
-// rebuild the interactive chat transcript (with the original user prompts) when
-// reopening a reused sandbox. Returns the frames as raw JSON messages.
-func (s *SandboxService) EventLog(ctx context.Context, id uint) ([]json.RawMessage, error) {
-	host, port, password, err := s.acpConnection(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	frames, _, ferr := sandbox.FetchEventLogRawWithPassword(ctx, host, port, password)
-	if ferr != nil {
-		return nil, ferr
-	}
-	return frames, nil
-}
-
-// EventLogPage returns one page of raw event frames with cursor metadata.
-func (s *SandboxService) EventLogPage(ctx context.Context, id uint, cursor string, limit int) (*sandbox.EventLogPageResult, error) {
-	host, port, password, err := s.acpConnection(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return sandbox.FetchEventLogPageWithPassword(ctx, host, port, cursor, limit, password)
-}
-
 // OpenTerminal attaches an interactive PTY shell to a sandbox over SSH.
 func (s *SandboxService) OpenTerminal(ctx context.Context, id uint) (*sandbox.SSHTerminal, error) {
 	row, err := s.Get(id)
@@ -348,7 +307,7 @@ func (s *SandboxService) SetSSHAdminLookup(isAdmin func(username string) bool) {
 }
 
 // AuthorizeSSH lets the owner of a Solo session into its sandbox and admins
-// into any sandbox. Workflow and test sandboxes have no owner, so only admins
+// into any sandbox. Workflow sandboxes have no owner, so only admins
 // may enter them. Missing and forbidden sandboxes give the same error.
 func (s *SandboxService) AuthorizeSSH(username string, id uint) error {
 	row, err := s.Get(id)

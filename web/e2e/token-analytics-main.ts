@@ -29,7 +29,6 @@ const MOCK_STATS = {
     soloTotal: 2000,
     runCount: 3,
     modelCount: 1,
-    studioTotal: 0,
     failedTotal: 300,
     eventCount: 12,
     cacheHitRate: 0.133,

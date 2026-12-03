@@ -4,6 +4,10 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 移除 Agent Studio 的「对话测试」页签；在真实沙箱中验证 Agent 配置请新建 Solo 会话。对应接口 `POST /api/workspace/shared-agent-config/test`、`GET /api/sandboxes/:id/chat`、`GET /api/sandboxes/:id/eventlog` 一并删除。升级后首次启动会回收此前留下的对话测试沙箱及其保存的工作区。沙箱列表中的 Solo 沙箱改标为「Solo」，不再显示为「测试 / 对话测试」。用量统计去掉「Agent Studio」来源，此前对话测试的用量计入工作流；未被使用的 `GET /api/sandboxes/:id/events` 一并删除。
+
+- 侧栏删除的运行或 Solo 会话不会再被一次过期的列表刷新短暂带回；Solo 会话重命名最长 60 字，超出时直接提示，不再被服务端悄悄截断；在「历史执行」里改名的运行，若仍有待处理项，「正在执行」里也同步显示新名字。
+
 - 对话中的引导（Steer）图片改为与普通消息相同的小方形缩略图，宽幅截图不再铺满对话列，点击仍可放大。
 
 - 首次引导创建的 Solo 默认带上 `grasp-tool`、`chrome-devtools` 和 `desktop` 三个 MCP，开箱即可操作浏览器和沙箱桌面。`desktop` 需要桌面镜像，在默认镜像上只返回提示；`blender` 仍需在 MCP 页手动快捷添加。已存在的 Solo 不受影响。

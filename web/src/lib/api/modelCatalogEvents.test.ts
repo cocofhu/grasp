@@ -34,7 +34,6 @@ describe('model directory save notifications', () => {
     const { modelCatalogRevision } = await import('./modelCatalogEvents')
     const { req } = await import('./httpCore')
     await req('/agents/example/workspace/fs/path', { method: 'PUT', body: '{}' })
-    await req('/workspace/shared-agent-config/test', { method: 'POST', body: '{}' })
     expect(modelCatalogRevision.value).toBe(0)
     await req('/agents/example', { method: 'PUT', body: '{}' })
     await req('/agents/example/rename', { method: 'POST', body: '{}' })

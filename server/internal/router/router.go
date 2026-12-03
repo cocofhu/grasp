@@ -137,7 +137,6 @@ func newPlatform(h *handlers.Handlers) *gin.Engine {
 		api.GET("/mcp-presets", h.ListMCPPresets)
 		api.GET("/workspace/shared-agent-config", h.GetSharedAgent)
 		api.PUT("/workspace/shared-agent-config", h.PutSharedAgent)
-		api.POST("/workspace/shared-agent-config/test", h.CreateSharedAgentTest)
 
 		api.GET("/agent-teams/templates", h.ListAgentTeamTemplates)
 		api.POST("/agent-teams/bootstrap", h.BootstrapAgentTeam)
@@ -283,10 +282,7 @@ func newPlatform(h *handlers.Handlers) *gin.Engine {
 		api.GET("/sandboxes/:id", h.GetSandbox)
 		api.POST("/sandboxes/:id/stop", h.StopSandbox)
 		api.DELETE("/sandboxes/:id", h.DestroySandbox)
-		api.GET("/sandboxes/:id/chat", h.SandboxChat)
 		api.GET("/sandboxes/:id/terminal", h.SandboxTerminal)
-		api.GET("/sandboxes/:id/events", h.SandboxEvents)
-		api.GET("/sandboxes/:id/eventlog", h.SandboxEventLog)
 		api.GET("/sandboxes/:id/log", h.SandboxLog)
 		api.GET("/sandboxes/:id/desktop", h.SandboxDesktopStatus)
 		api.PUT("/sandboxes/:id/desktop/control", h.SandboxDesktopControl)

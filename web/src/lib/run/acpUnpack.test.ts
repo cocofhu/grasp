@@ -5,18 +5,10 @@ import {
   flattenUpdate,
   normalizeKind,
   steerText,
-  unwrapFrame,
 } from './acpUnpack'
 import steerTextCases from './__fixtures__/steer_text.json'
 
 describe('acpUnpack', () => {
-  it('unwrapFrame peels op:event', () => {
-    expect(unwrapFrame({ op: 'event', data: { type: 'session_update' } })).toEqual({
-      type: 'session_update',
-    })
-    expect(unwrapFrame({ type: 'session_update' })).toEqual({ type: 'session_update' })
-  })
-
   it('normalizeKind handles camelCase and kebab', () => {
     expect(normalizeKind('agentMessageChunk')).toBe('agent_message_chunk')
     expect(normalizeKind('agent-message-chunk')).toBe('agent_message_chunk')
@@ -32,7 +24,6 @@ describe('acpUnpack', () => {
     expect(contentText({ nope: true })).toBe('')
     expect(contentText([{ type: 'content', content: { type: 'text', text: 'out' } }, { type: 'content', content: { type: 'image', data: 'x' } }])).toBe('out')
     expect(normalizeKind('toolCall-Update')).toBe('tool_call_update')
-    expect(unwrapFrame(null)).toBeNull()
   })
 
   it('flattenUpdate lifts nested sessionUpdate fields without overriding', () => {

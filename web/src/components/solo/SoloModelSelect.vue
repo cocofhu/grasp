@@ -167,7 +167,7 @@ watch([efforts, fastModeSupported], ([values, supportsFast]) => {
     :disabled="disabled || !models.length"
     :search-placeholder="view === 'models' && models.length > 0 ? t('pages.solo.modelSelect.search') : ''"
     :content-role="view === 'effort' ? 'group' : 'listbox'"
-    :panel-width="view === 'effort' ? 250 : multipleGroups ? 320 : 240"
+    :panel-width="view === 'effort' ? 250 : multipleGroups ? 320 : 280"
     :flat="flat"
     compact
     test-id="solo-model-select"
@@ -239,7 +239,7 @@ watch([efforts, fastModeSupported], ([values, supportsFast]) => {
     <template v-if="view === 'models' && (efforts.length || fastModeSupported)" #footer>
       <button ref="effortEntry" type="button" data-picker-opt :disabled="effortBlocked" data-testid="solo-effort-open" @click="showEffort">
         <span class="solo-effort-entry-glyph"><Icon name="priority-bolt" :size="24" :interactive="false" /></span>
-        <span class="min-w-0 flex-1">{{ t('pages.solo.modelSelect.reasoningEffort') }}</span>
+        <span class="solo-effort-entry-label">{{ t('pages.solo.modelSelect.reasoningEffort') }}</span>
         <span class="solo-model-effort">{{ effortLabel }}</span>
         <Icon name="chevron-right" :size="14" :interactive="false" />
       </button>
@@ -268,6 +268,7 @@ watch([efforts, fastModeSupported], ([values, supportsFast]) => {
 .solo-effort-heading { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; min-height: 36px; align-items: center; gap: 5px; }
 .solo-effort-glyph { display: grid; width: 36px; height: 36px; place-items: center; color: var(--effort-color); }
 .solo-effort-entry-glyph { display: grid; width: 24px; height: 24px; flex-shrink: 0; place-items: center; color: rgb(var(--c-txt2)); }
+.solo-effort-entry-label { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .solo-effort-fast { display: grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 9px; background: transparent; }
 .solo-effort-fast:disabled { opacity: 0.45; }
 .solo-effort-bolt { --hover-ink: light-dark(#525357, #d5d5d8); color: light-dark(#8d8e8f, #aeafb2); }

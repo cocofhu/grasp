@@ -72,7 +72,7 @@ const { user } = useAuth()
 const isAdmin = computed(() => !!user.value?.isAdmin)
 
 const WINDOWS: TokenStatsWindow[] = ['24h', '7d', '30d', '90d', 'all']
-const SOURCES: TokenSourceFilter[] = ['all', 'workflow', 'studio', 'solo']
+const SOURCES: TokenSourceFilter[] = ['all', 'workflow', 'solo']
 
 const filters = ref<TokenStatsFilters>(defaultTokenStatsFilters())
 const lineMode = ref<TrendMode>('total')
@@ -207,7 +207,6 @@ const pieSlices = computed(() => {
     ? d.sources
     : [
         { key: 'workflow', name: 'workflow', total: d.kpi.workflowTotal },
-        { key: 'studio', name: 'studio', total: d.kpi.studioTotal || 0 },
         { key: 'solo', name: 'solo', total: d.kpi.soloTotal || 0 },
       ]
   return {

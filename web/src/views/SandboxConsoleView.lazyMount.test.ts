@@ -89,7 +89,7 @@ const MOCK_SANDBOX: SandboxView = {
   id: 42,
   name: 'sb-42',
   profile: 'default',
-  purpose: 'test',
+  purpose: 'solo',
   status: 'running',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',

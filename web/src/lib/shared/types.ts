@@ -115,7 +115,7 @@ export interface Workspace {
   description: string
   workflowCount?: number
   /**
-   * Sum of all token ledger usage (workflows, Agent Studio, Solo and usage of retired features).
+   * Sum of all token ledger usage (workflows, Solo and usage of retired features).
    * null/undefined = no reported usage (UI "—"); 0 = reported usage totaling zero.
    */
   totalTokens?: number | null
@@ -186,8 +186,6 @@ export interface TokenStatsBucket {
   total: number
   /** Workflow portion of the bucket (for stacked trend). */
   workflowTotal?: number
-  /** Agent Studio chat-test portion (global stats only). */
-  studioTotal?: number
   soloTotal?: number
   /** Usage from failed/cancelled calls (global stats only). */
   failedTotal?: number
@@ -253,7 +251,6 @@ export interface GlobalTokenStatsKPI {
   cacheReadTokens: number
   cacheWriteTokens: number
   workflowTotal: number
-  studioTotal?: number
   soloTotal?: number
   /** Usage from failed/cancelled calls. */
   failedTotal?: number
@@ -303,11 +300,11 @@ export interface GlobalTokenStatsNamedBucket {
   other?: boolean
 }
 
-/** Workflow/chat/Studio → node type usage tree. */
+/** Workflow/Solo → node type usage tree. */
 export interface GlobalTokenStatsTreeNode {
   key: string
   name: string
-  kind: 'workflow' | 'studio' | 'solo' | 'nodeType' | string
+  kind: 'workflow' | 'solo' | 'nodeType' | string
   value: number
   cost?: number
   children?: GlobalTokenStatsTreeNode[]
@@ -324,7 +321,7 @@ export interface GlobalTokenStatsFilterOption {
   name: string
 }
 
-export type TokenLedgerSource = 'workflow' | 'studio' | 'solo'
+export type TokenLedgerSource = 'workflow' | 'solo'
 
 export interface TokenAccountingStatus {
   incomplete: boolean

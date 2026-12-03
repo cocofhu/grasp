@@ -58,7 +58,6 @@ describe('API clients (Vitest 4 coverage: exercise request builders)', () => {
       env: {},
       layout: {},
     })
-    await workspaceClient.createSharedAgentTest({ agentName: 'a' })
     await workspaceClient.listCredentials()
     await workspaceClient.createCredential({
       type: 'custom',

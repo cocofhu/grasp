@@ -353,6 +353,12 @@ describe('SoloModelSelect', () => {
     expect(shell).toMatch(/\.solo-picker__panel--compact \.solo-picker__list :deep\(\.solo-model-option\)\s*\{[^}]*height:\s*48px[^}]*min-height:\s*48px[^}]*max-height:\s*48px/s)
   })
 
+  it('keeps Reasoning effort on one line in the model menu', () => {
+    const model = source('SoloModelSelect.vue')
+    expect(model).toMatch(/multipleGroups \? 320 : 280/)
+    expect(model).toMatch(/\.solo-effort-entry-label\s*\{[^}]*white-space:\s*nowrap/)
+  })
+
   it('caps the model list at 240px and reveals a 4px scrollbar only while hovered', async () => {
     const models = Array.from({ length: 8 }, (_, index) => ({ ...fast, id: `model-${index}`, name: `Model ${index}`, hint: `model-${index}` }))
     const wrapper = mountSelect({ models })

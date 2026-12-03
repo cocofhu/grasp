@@ -6,7 +6,7 @@
 // write/read/list is scoped to that run's namespace and authorized by a
 // token whose binding to run_id is verified, so run A can never see run
 // B's artifacts. A token is valid exactly while the namespace's owner (the
-// workflow run, Solo session, test sandbox …) is live; see ScopeSource.
+// workflow run or Solo session) is live; see ScopeSource.
 package mcp
 
 import (

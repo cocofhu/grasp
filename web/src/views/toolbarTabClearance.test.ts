@@ -17,7 +17,6 @@ const sharedSrc = read('components/workspace/WorkspaceSharedAgentPanel.vue')
 const mcpSrc = read('components/agent/AgentMcpPanel.vue')
 const envSrc = read('components/agent/AgentEnvPanel.vue')
 const capsSrc = read('components/agent/AgentCapabilitiesPanel.vue')
-const chatSrc = read('components/agent/AgentChatTester.vue')
 
 describe('toolbar Tab clearance tokens (g1.4)', () => {
   it('defines shared toolbar-below-tabs and toolbar-inline-row (8–12px band)', () => {
@@ -51,14 +50,11 @@ describe('same-row toolbars leave the border-b (g1.3)', () => {
     expect(sharedSrc).not.toMatch(/border-b border-line px-2 py-1/)
   })
 
-  it('MCP / Env / capabilities / chat tester headers use toolbar-inline-row', () => {
+  it('MCP / Env / capabilities headers use toolbar-inline-row', () => {
     expect(mcpSrc).toMatch(/class="toolbar-inline-row flex items-center gap-2 border-b border-line px-4"/)
     expect(envSrc).toMatch(/class="toolbar-inline-row flex items-center gap-2 border-b border-line px-4"/)
     expect(capsSrc).toMatch(
       /class="toolbar-inline-row flex items-center justify-between gap-2 border-b border-line px-4"/,
-    )
-    expect(chatSrc).toMatch(
-      /v-if="!embedded" class="toolbar-inline-row flex items-center gap-2 border-b border-line px-4"/,
     )
   })
 })

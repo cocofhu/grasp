@@ -32,6 +32,7 @@
     "pendingRenameLabel": "运行名",
     "pendingNameEmpty": "名字不能为空",
     "pendingNameTooLong": "最长 80 字",
+    "soloNameTooLong": "最长 60 字",
     "pendingRenameFailed": "保存失败",
     "artifacts": "产物",
     "notifications": "通知",

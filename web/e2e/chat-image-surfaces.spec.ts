@@ -8,21 +8,12 @@ const shotDir = path.resolve(
   '../../../.tmp-chat-image-surfaces-shots',
 )
 
-const PNG_FILE = {
-  name: '待发截图.png',
-  mimeType: 'image/png',
-  buffer: Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAPAAAACgCAIAAAC9uXYyAAABRElEQVR42u3SQQ0AAAgDsQmbfxWIQQUf0qQKLpdp4Y1IgKHB0GBoMDSGBkODocHQYGgMDYYGQ4OhwdAYGgwNhgZDg6ExNBgaDA2GBkNjaDA0GBoMDYbG0GBoMDQYGgyNocHQYGgwNIYGQ4OhwdBgaAwNhgZDg6HB0BgaDA2GBkODoTE0GBoMDYYGQ2NoMDQYGgwNhsbQYGgwNBgaDI2hwdBgaDA0GBpDg6HB0GBoDA2GBkODocHQGBoMDYYGQ4OhMTQYGgwNhgZDY2gwNBgaDA2GxtBgaDA0GBoMjaHB0GBoMDQYGkODocHQYGgMrQKGBkODocHQGBoMDYYGQ4OhMTQYGgwNhgZDY2gwNBgaDA2GxtBgaDA0GBoMjaHB0GBoMDQYGkODocHQYGgwNIYGQ4OhwdAYGgwNhgZDg6ExNBgaDA03FrNxQ6p/RCs5AAAAAElFTkSuQmCC',
-    'base64',
-  ),
-}
-
-test.describe('chat image preview surfaces (feedback / para / tester / shared)', () => {
+test.describe('chat image preview surfaces (feedback / para / shared)', () => {
   test.beforeAll(() => {
     fs.mkdirSync(shotDir, { recursive: true })
   })
 
-  test('four previewable entries + load-failed placeholder', async ({ page }) => {
+  test('three previewable entries + load-failed placeholder', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto('/chat-image-surfaces.html')
     await expect(page.getByTestId('chat-image-surfaces-root')).toBeVisible({ timeout: 20_000 })
@@ -79,28 +70,6 @@ test.describe('chat image preview surfaces (feedback / para / tester / shared)',
     await shot('02-paragraph-modal.png')
     await closePreview()
     await expect(paraThumb).toBeVisible()
-
-    // --- Agent tester restored history (FR-f4 / g5.1) ---
-    await page.getByTestId('surf-tab-tester').click()
-    await expect(page.getByTestId('surf-panel-tester')).toBeVisible()
-    const testerHist = page.getByTestId('tester-history-image-thumb')
-    await expect(testerHist).toBeVisible({ timeout: 15_000 })
-    await expect(testerHist).toContainText('点击放大')
-    await expect(testerHist).not.toContainText('不可预览')
-    await testerHist.click()
-    await expect(page.getByText(/图片预览/)).toBeVisible()
-    await expect(page.getByTestId('tester-image-preview-img')).toBeVisible()
-    await shot('03-tester-history-modal.png')
-    await closePreview()
-
-    await page.locator('[data-testid="surf-panel-tester"] input[type="file"]').setInputFiles(PNG_FILE)
-    const testerDraft = page.getByTestId('tester-draft-image-thumb')
-    await expect(testerDraft).toBeVisible()
-    await expect(testerDraft).not.toContainText('不可预览')
-    await testerDraft.click()
-    await expect(page.getByText('图片预览 · 待发截图.png')).toBeVisible()
-    await closePreview()
-    await expect(testerDraft).toBeVisible()
 
     // --- Shared sizes / locked / load-failed (FR-f6/f8) ---
     await page.getByTestId('surf-tab-shared').click()

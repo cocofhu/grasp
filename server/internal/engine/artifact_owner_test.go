@@ -9,7 +9,7 @@ import (
 
 // seedArtifactOwner makes runID resolve to the workspace in
 // ArtifactService.Save. A stored run gets a WorkflowDef (and a WorkflowID if
-// it had none); a run id without a row gets a test Sandbox bound to it.
+// it had none); a run id without a row gets a Solo Sandbox bound to it.
 func seedArtifactOwner(t *testing.T, db *gorm.DB, runID string) {
 	t.Helper()
 	var run models.Run
@@ -18,7 +18,7 @@ func seedArtifactOwner(t *testing.T, db *gorm.DB, runID string) {
 	}
 	if run.ID == "" {
 		if err := db.Create(&models.Sandbox{
-			Name: "sb-" + runID, Purpose: "test", RunID: runID,
+			Name: "sb-" + runID, Purpose: "solo", RunID: runID,
 		}).Error; err != nil {
 			t.Fatalf("seed sandbox for %s: %v", runID, err)
 		}
