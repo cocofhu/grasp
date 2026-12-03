@@ -93,32 +93,32 @@ function onDrop(target: string) {
           @dragleave="dragOverId = null"
           @drop.prevent="onDrop(template)"
         >
-          <span class="cursor-grab text-[12px] text-txt3">⠿</span>
-          <span class="inline-flex w-[22px] shrink-0 items-center justify-center bg-accent-dim py-0.5 text-[10px] tabular-nums text-accent-2">{{ i + 1 }}</span>
+          <span class="cursor-grab text-control text-txt3">⠿</span>
+          <span class="inline-flex w-[22px] shrink-0 items-center justify-center bg-accent-dim py-0.5 text-micro tabular-nums text-accent-2">{{ i + 1 }}</span>
           <AppSwitch
             :model-value="true"
             :aria-label="labelFor(template)"
             @update:model-value="(on) => { if (!on) remove(template) }"
           />
           <div class="min-w-0 flex-1">
-            <div class="truncate text-[12px] text-txt">{{ labelFor(template) }}</div>
-            <div class="truncate font-mono text-[10px] text-txt3">{{ template }}</div>
+            <div class="truncate text-control text-txt">{{ labelFor(template) }}</div>
+            <div class="truncate font-mono text-micro text-txt3">{{ template }}</div>
           </div>
         </div>
       </template>
-      <div v-else class="px-3 py-6 text-center text-[12px] text-txt3">
+      <div v-else class="px-3 py-6 text-center text-control text-txt3">
         {{ t('pages.workflowEditor.inspector.outputSources.emptySelected') }}
       </div>
     </div>
 
     <div class="mt-3.5">
-      <div class="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-txt3">
+      <div class="mb-1.5 text-micro font-semibold uppercase tracking-wider text-txt3">
         {{ t('pages.workflowEditor.inspector.outputSources.availableSection') }}
       </div>
       <div
         v-if="!availableOptions.length"
         data-testid="output-sources-empty-available"
-        class="rounded-lg border border-dashed border-line px-3 py-4 text-[12px] leading-relaxed text-txt3"
+        class="rounded-lg border border-dashed border-line px-3 py-4 text-control leading-relaxed text-txt3"
       >
         {{ t('pages.workflowEditor.inspector.outputSources.emptyAvailable') }}
       </div>
@@ -126,7 +126,7 @@ function onDrop(target: string) {
         v-for="opt in availableOptions"
         :key="opt.value"
         type="button"
-        class="rounded-md mb-1 flex w-full items-center gap-2 border border-line bg-base px-2.5 py-1.5 text-left text-[12px] transition"
+        class="rounded-md mb-1 flex w-full items-center gap-2 border border-line bg-base px-2.5 py-1.5 text-left text-control transition"
         :class="selectedSet.has(opt.value) ? 'cursor-not-allowed opacity-50' : 'hover:border-line-strong hover:bg-elevated'"
         :disabled="selectedSet.has(opt.value)"
         :aria-label="opt.label"
@@ -134,7 +134,7 @@ function onDrop(target: string) {
       >
         <Icon :name="selectedSet.has(opt.value) ? 'check' : 'plus'" :size="12" :interactive="false" />
         <span class="flex-1 truncate">{{ opt.label }}</span>
-        <span v-if="selectedSet.has(opt.value)" class="text-[10px] text-warn">
+        <span v-if="selectedSet.has(opt.value)" class="text-micro text-warn">
           {{ t('pages.workflowEditor.inspector.outputSources.alreadyAdded') }}
         </span>
       </button>

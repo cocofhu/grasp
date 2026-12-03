@@ -30,7 +30,7 @@ const { t } = useI18n()
         <Icon name="plus" :size="16" />
       </span>
       <span class="min-w-0">
-        <span class="block text-[13px] font-semibold text-txt">{{ t('pages.workspace.newWorkflow.scratch') }}</span>
+        <span class="block text-body-sm font-semibold text-txt">{{ t('pages.workspace.newWorkflow.scratch') }}</span>
         <span class="mt-0.5 block text-xs leading-snug text-txt3">{{ t('pages.workspace.newWorkflow.scratchDesc') }}</span>
       </span>
     </button>
@@ -45,7 +45,7 @@ const { t } = useI18n()
         <Icon name="trigger" :size="16" />
       </span>
       <span class="min-w-0">
-        <span class="block text-[13px] font-semibold text-txt">{{ t('pages.workspace.newWorkflow.baseline') }}</span>
+        <span class="block text-body-sm font-semibold text-txt">{{ t('pages.workspace.newWorkflow.baseline') }}</span>
         <span class="mt-0.5 block text-xs leading-snug text-txt3">{{ t('pages.workspace.newWorkflow.baselineDesc') }}</span>
       </span>
     </button>

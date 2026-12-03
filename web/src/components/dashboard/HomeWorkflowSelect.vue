@@ -344,11 +344,11 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: rgb(var(--c-txt));
   padding: 0 8px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-weight: 500;
   cursor: pointer;
   text-align: left;
@@ -408,14 +408,14 @@ onBeforeUnmount(() => {
 .home-workflow-select__panel {
   --wf-surface: rgb(var(--c-elevated));
   --wf-border: rgb(var(--c-line) / 0.9);
-  --wf-shadow: 0 16px 44px rgb(0 0 0 / 0.22), 0 3px 10px rgb(0 0 0 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --wf-shadow: var(--shadow-home-picker-dark);
   position: fixed;
   left: 0;
   top: calc(100% + 6px);
   width: min(320px, 78vw);
   box-sizing: border-box;
   border: 1px solid var(--wf-border);
-  border-radius: 16px;
+  border-radius: var(--radius-shell);
   overflow: hidden;
   background: var(--wf-surface);
   box-shadow: var(--wf-shadow);
@@ -430,8 +430,8 @@ onBeforeUnmount(() => {
 
 html.light .home-workflow-select__panel {
   --wf-surface: rgb(var(--c-surface));
-  --wf-border: rgb(232 230 240);
-  --wf-shadow: 0 16px 44px rgb(48 36 85 / 0.09), 0 3px 10px rgb(48 36 85 / 0.035), inset 0 1px 0 rgb(255 255 255 / 0.9);
+  --wf-border: var(--home-picker-border-light);
+  --wf-shadow: var(--shadow-home-picker-light);
 }
 
 .home-workflow-select__search-wrap {
@@ -452,11 +452,11 @@ html.light .home-workflow-select__panel {
   width: 100%;
   height: 32px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: rgb(var(--c-surface));
   color: rgb(var(--c-txt));
   padding: 0 10px 0 32px;
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   outline: none;
 }
 
@@ -488,11 +488,11 @@ html.light .home-workflow-select__search {
   min-height: 36px;
   text-align: left;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   background: transparent;
   color: rgb(var(--c-txt));
   padding: 6px 9px;
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   cursor: pointer;
   transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
@@ -544,14 +544,14 @@ html.light .home-workflow-select__search {
   background: rgb(var(--c-accent) / 0.2);
   color: inherit;
   padding: 0 1px;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
 }
 
 .home-workflow-select__empty {
   padding: 16px 10px;
   text-align: center;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 
 .home-workflow-select__rule {
@@ -571,11 +571,11 @@ html.light .home-workflow-select__search {
   flex-shrink: 0;
   margin-top: 4px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   background: transparent;
   color: rgb(var(--c-txt));
   padding: 6px 9px;
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   cursor: pointer;
   text-align: left;
   transition: background 0.14s ease;
@@ -589,13 +589,13 @@ html.light .home-workflow-select__search {
 .home-workflow-select__create-plus {
   width: 18px;
   height: 18px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   border: 1px solid rgb(var(--c-line));
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
-  line-height: 1;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-single);
   color: rgb(var(--c-txt2));
   flex-shrink: 0;
 }

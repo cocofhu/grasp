@@ -1,4 +1,5 @@
 @import './fonts.css';
+@import './palettes.css';
 @import './chat.css';
 
 @tailwind base;
@@ -9,10 +10,6 @@
 :root {
   color-scheme: dark;
   /* dark (default) — Linear/Vercel style: deep neutral surfaces, restrained indigo accent */
-  /* Shared sizes for compact body copy, controls and supporting text. */
-  --font-size-body-sm: 13px;
-  --font-size-control: 12px;
-  --font-size-caption: 11px;
   --c-base: 10 10 11;
   --c-surface: 20 20 23;
   --c-elevated: 28 28 33;
@@ -22,7 +19,7 @@
   --c-txt: 237 237 240;
   --c-txt2: 161 161 170;
   --c-txt3: 110 110 120;
-  --c-accent: 123 97 255;
+  --c-accent: var(--c-brand);
   --c-accent-2: 129 140 248;
   /* Solid accent button hover fill — brand purple hue (#A78BFA), brighter than accent-2 */
   --c-accent-hover: 167 139 250;
@@ -77,7 +74,7 @@ html.light {
   --c-txt2: 52 52 60;
   /* ≈7.5:1 on surface and base; lighter greys read as washed out at 11–12px */
   --c-txt3: 82 82 91;
-  --c-accent: 123 97 255;
+  --c-accent: var(--c-brand);
   --c-accent-2: 79 70 229;
   /* Solid accent button hover fill — brand purple hue (#5424D8), deeper than accent-2 */
   --c-accent-hover: 84 36 216;
@@ -121,8 +118,8 @@ html.light {
 .json-code-view pre {
   margin: 0;
   font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: var(--font-size-12-5);
+  line-height: var(--line-height-ratio-1-55);
   white-space: pre;
   tab-size: 2;
   color: var(--json-fg);
@@ -175,8 +172,8 @@ body {
   margin: 0;
   color: rgb(var(--c-txt));
   font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--font-size-14);
+  line-height: var(--line-height-normal);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   /* Theme color motion is the shell toggle cross-fade (plan g1.2), not a standing ease. */
@@ -191,15 +188,15 @@ body {
  * an explicit beat; no longer fighting a universal border-radius:0 !important).
  */
 .force-radius-full {
-  border-radius: 9999px !important;
+  border-radius: var(--radius-full) !important;
 }
 
 .force-radius-xl {
-  border-radius: 16px !important;
+  border-radius: var(--radius-shell) !important;
 }
 
 .force-radius-pill {
-  border-radius: 10px !important;
+  border-radius: var(--radius-10) !important;
 }
 
 /* ghost scrollbar — idle-invisible (align AppModal / approved page.html)
@@ -247,7 +244,7 @@ html:not(.light) *.is-scrolling::-webkit-scrollbar-track {
 }
 ::-webkit-scrollbar-thumb {
   background: transparent;
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   transition: background 0.15s ease;
 }
 *:hover::-webkit-scrollbar-thumb,
@@ -292,7 +289,7 @@ html:not(.light) *.is-scrolling::-webkit-scrollbar {
 
 /* Radius + overflow + bg + shadow on same layer (no square parent clip → gray corner). */
 .app-sidebar-card {
-  border-radius: 16px !important;
+  border-radius: var(--radius-shell) !important;
   overflow: hidden;
   box-shadow:
     0 8px 28px rgb(0 0 0 / 22%),
@@ -306,13 +303,16 @@ html.light .app-sidebar-card {
 }
 
 @layer components {
+  .btn-accent {
+    @apply bg-accent text-white hover:bg-accent-hover;
+  }
   .card {
     @apply rounded-lg border border-line bg-surface;
     box-shadow: var(--shadow-card);
   }
   .row-menu-action {
     @apply flex min-h-9 w-full items-center gap-2 text-left text-control;
-    border-radius: 6px;
+    border-radius: var(--radius-6);
     padding: 8px 10px;
   }
   .row-menu-action:hover { background: rgb(var(--c-txt) / .045); }
@@ -320,7 +320,7 @@ html.light .app-sidebar-card {
     @apply font-semibold text-txt;
   }
   .input {
-    --placeholder: #6e6e78;
+    --placeholder: var(--input-placeholder);
     @apply w-full rounded-md border border-line bg-base px-3 py-2 text-sm text-txt
       placeholder:text-txt3 outline-none transition
       focus:border-accent focus:ring-2 focus:ring-accent/30;
@@ -401,7 +401,7 @@ html.light .app-sidebar-card {
   .nav-item {
     @apply flex items-center gap-2.5 px-3 py-[9px] text-sm text-txt2 transition
       hover:text-txt;
-    border-radius: 10px !important;
+    border-radius: var(--radius-10) !important;
     --hover-ink-color: rgb(var(--c-elevated));
   }
   .nav-item.active {
@@ -434,14 +434,14 @@ html.light .app-sidebar-card {
     flex-direction: column;
     gap: 1px;
     min-width: 0;
-    line-height: 1.2;
+    line-height: var(--line-height-ratio-1-2);
   }
   .brand-logo__text {
     display: flex;
     flex-direction: column;
     gap: 1px;
     min-width: 0;
-    line-height: 1.2;
+    line-height: var(--line-height-ratio-1-2);
   }
   .brand-logo__name,
   .brand-logo__tagline {
@@ -456,24 +456,24 @@ html.light .app-sidebar-card {
     color: rgb(var(--c-txt));
   }
   .brand-logo--sm .brand-logo__name {
-    font-size: 18px;
+    font-size: var(--font-size-18);
   }
   .brand-logo--sm .brand-logo__tagline {
-    font-size: 10px;
+    font-size: var(--font-size-micro);
     color: rgb(var(--c-txt3));
   }
   .brand-logo--md .brand-logo__name {
-    font-size: 20px;
+    font-size: var(--font-size-20);
   }
   .brand-logo--md .brand-logo__tagline {
-    font-size: 11px;
+    font-size: var(--font-size-caption);
     color: rgb(var(--c-txt3));
   }
   .brand-logo--lg .brand-logo__name {
-    font-size: 30px;
+    font-size: var(--font-size-30);
   }
   .brand-logo--lg .brand-logo__tagline {
-    font-size: 12px;
+    font-size: var(--font-size-control);
     color: rgb(var(--c-txt3));
   }
 }
@@ -542,7 +542,7 @@ html.light .app-sidebar-card {
 }
 .app-skeleton__block {
   background: rgb(var(--c-elevated));
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   position: relative;
   overflow: hidden;
 }
@@ -754,21 +754,19 @@ html.light .app-sidebar-card {
  * Zero --tw-shadow so shadow-glow drops, while the focus ring stays.
  * Label color is set here so text-white cannot pin icons or the spinner.
  */
-.app-modal-footer button.bg-accent {
-  background-color: #ededf0;
-  color: #141417;
+.app-modal-footer button:is(.bg-accent, .btn-accent) {
+  background-color: rgb(var(--c-txt));
+  color: rgb(var(--c-surface));
   --tw-shadow: 0 0 #0000;
   --tw-shadow-colored: 0 0 #0000;
-  --hover-ink-color: #a1a1aa !important;
+  --hover-ink-color: rgb(var(--c-txt2)) !important;
 }
-html.light .app-modal-footer button.bg-accent {
-  background-color: #18181b;
-  color: #ffffff;
+html.light .app-modal-footer button:is(.bg-accent, .btn-accent) {
   --hover-ink-color: rgb(255 255 255 / 0.2) !important;
 }
-.app-modal-footer button.bg-accent .app-icon,
-.app-modal-footer button.bg-accent .app-spinner,
-.app-modal-footer button.bg-accent > span {
+.app-modal-footer button:is(.bg-accent, .btn-accent) .app-icon,
+.app-modal-footer button:is(.bg-accent, .btn-accent) .app-spinner,
+.app-modal-footer button:is(.bg-accent, .btn-accent) > span {
   color: currentColor;
 }
 
@@ -1003,7 +1001,7 @@ html.theme-color-motion .app-sidebar-card {
   stroke: var(--flow-edge-active);
 }
 .vue-flow__edge.animated .vue-flow__edge-path {
-  stroke: #7b61ff;
+  stroke: rgb(var(--c-brand));
   stroke-dasharray: 6 6;
   animation: dash 0.6s linear infinite;
 }
@@ -1012,20 +1010,20 @@ html.theme-color-motion .app-sidebar-card {
   height: 9px;
   background: rgb(var(--c-base));
   border: 2px solid rgb(var(--c-line-strong));
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
 }
 .vue-flow__handle:hover {
-  border-color: #7b61ff;
+  border-color: rgb(var(--c-brand));
 }
 .vue-flow__minimap {
   background: rgb(var(--c-surface)) !important;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   overflow: hidden;
 }
 .vue-flow__controls {
   border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   overflow: hidden;
   box-shadow: none;
 }
@@ -1076,7 +1074,7 @@ html.theme-color-motion .app-sidebar-card {
   @apply list-decimal;
 }
 .md code {
-  @apply rounded bg-base px-1.5 py-0.5 font-mono text-[12px] text-accent-2;
+  @apply rounded bg-base px-1.5 py-0.5 font-mono text-control text-accent-2;
 }
 .md pre {
   @apply my-3 overflow-x-auto rounded-md border border-line bg-base p-3;
@@ -1101,8 +1099,8 @@ pre.md-code-block > code,
   overflow-x: auto;
   padding: 2px 14px 12px;
   white-space: pre;
-  font-size: 12px;
-  line-height: 1.75;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-ratio-1-75);
   color: rgb(var(--c-txt2));
 }
 .md-code-toolbar {
@@ -1112,7 +1110,7 @@ pre.md-code-block > code,
   gap: 5px;
   padding: 4px 6px 0;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   user-select: none;
 }
 .md-code-copy {
@@ -1120,7 +1118,7 @@ pre.md-code-block > code,
   width: 28px;
   height: 28px;
   place-items: center;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   color: rgb(var(--c-txt2));
 }
 .md-code-copy:hover {
@@ -1180,7 +1178,7 @@ pre.md-mermaid[data-mermaid='done'] > code {
   display: block;
   white-space: normal;
   font-family: inherit;
-  line-height: 1.5;
+  line-height: var(--line-height-normal);
   text-align: center;
   overflow-wrap: normal;
   word-break: normal;
@@ -1208,8 +1206,8 @@ pre.md-mermaid[data-mermaid='done'] > code {
 
 @media (max-width: 767px) {
   .md {
-    font-size: 13px;
-    line-height: 1.625;
+    font-size: var(--font-size-body-sm);
+    line-height: var(--line-height-ratio-1-625);
   }
   .md pre,
   .md table {
@@ -1223,32 +1221,17 @@ pre.md-mermaid[data-mermaid='done'] > code {
  * hover or keyboard focus. Light cross #71717A is the selected swatch, not a
  * named token. Disabled stays on the resting colors.
  */
-.pending-attach-remove {
-  border: 1px solid #36363E;
-  background-color: #141417;
-  color: #A1A1AA;
-}
-html.light .pending-attach-remove {
-  border-color: #D4D4D8;
-  background-color: #FFFFFF;
-  color: #71717A;
+/* Match disabled hover/focus explicitly to keep the neutral fill above button:hover. */
+.pending-attach-remove,
+.pending-attach-remove:disabled:is(:hover, :focus-visible) {
+  border: 1px solid var(--attach-remove-border);
+  background-color: var(--attach-remove-surface);
+  color: var(--attach-remove-text);
 }
 .pending-attach-remove:is(:hover, :focus-visible):not(:disabled) {
-  border-color: #DC2626;
-  background-color: #DC2626;
-  color: #FFFFFF;
-}
-/* A global button:hover rule is more specific than the resting class. Keep
-   disabled controls on the neutral colors instead of that hover fill. */
-.pending-attach-remove:disabled:is(:hover, :focus-visible) {
-  border-color: #36363E;
-  background-color: #141417;
-  color: #A1A1AA;
-}
-html.light .pending-attach-remove:disabled:is(:hover, :focus-visible) {
-  border-color: #D4D4D8;
-  background-color: #FFFFFF;
-  color: #71717A;
+  border-color: rgb(var(--c-err));
+  background-color: rgb(var(--c-err));
+  color: white;
 }
 
 /* @ reference icon tones (referenceTone): open green, merged accent, closed grey. */

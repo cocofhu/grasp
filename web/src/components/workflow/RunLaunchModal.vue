@@ -426,13 +426,13 @@ async function startRun() {
     <template #header>
       <div class="header-stack relative min-w-0 flex-1 self-stretch overflow-hidden">
         <div
-          class="header-layer text-[15px] font-semibold text-txt"
+          class="header-layer text-size-15 font-semibold text-txt"
           :class="isSuccess ? 'layer-hidden' : 'layer-visible'"
         >
           <span class="truncate">{{ t('pages.runLaunch.title', { name: workflowName }) }}</span>
         </div>
         <div
-          class="header-layer flex items-center gap-2.5 text-[15px] font-semibold text-ok"
+          class="header-layer flex items-center gap-2.5 text-size-15 font-semibold text-ok"
           :class="isSuccess ? 'layer-visible' : 'layer-hidden'"
         >
           <span
@@ -450,21 +450,21 @@ async function startRun() {
       <div class="body-layer space-y-4" :class="bodyLayerClass(isForm)">
         <div
           v-if="draftRestored"
-          class="flex items-center gap-2 rounded-md border border-info/30 bg-info/10 px-3 py-2 text-[12px] text-info"
+          class="flex items-center gap-2 rounded-md border border-info/30 bg-info/10 px-3 py-2 text-control text-info"
         >
           <Icon name="clock" :size="14" class="shrink-0" />
           {{ t('pages.runLaunch.draftRestored') }}
         </div>
         <div v-if="showMessageBox" class="space-y-1.5" data-testid="run-launch-message">
-          <label class="block text-[12px] font-medium text-txt2">{{ t('pages.runLaunch.messageLabel') }}</label>
+          <label class="block text-control font-medium text-txt2">{{ t('pages.runLaunch.messageLabel') }}</label>
           <ParagraphInput
             v-model:text="messageText"
             v-model:images="messageImages"
             :placeholder="t('pages.runLaunch.messagePlaceholder')"
           />
-          <p class="text-[11px] leading-relaxed text-txt3">{{ t('pages.runLaunch.messageHint') }}</p>
+          <p class="text-caption leading-relaxed text-txt3">{{ t('pages.runLaunch.messageHint') }}</p>
         </div>
-        <p v-if="!fields.length" class="text-[12px] text-txt3">
+        <p v-if="!fields.length" class="text-control text-txt3">
           {{ hintExtra ? t('pages.runLaunch.noFieldsWithHint') : t('pages.runLaunch.noFields') }}
         </p>
         <div v-for="f in fields" :key="f.key">
@@ -488,7 +488,7 @@ async function startRun() {
               :aria-label="f.desc || f.key"
               @update:model-value="setBoolField(f, $event)"
             />
-            <span class="font-mono text-[12px] text-txt2">{{ boolDisplayValue(f.key) }}</span>
+            <span class="font-mono text-control text-txt2">{{ boolDisplayValue(f.key) }}</span>
           </div>
           <input
             v-else-if="f.type === 'number'"
@@ -521,20 +521,20 @@ async function startRun() {
           />
         </div>
         <div v-if="reposLoading || boundRepos.length" class="space-y-1.5" data-testid="run-launch-repos">
-          <label class="block text-[12px] font-medium text-txt2">{{ t('pages.runLaunch.reposLabel') }}</label>
-          <p class="text-[11px] leading-relaxed text-txt3">{{ t('pages.runLaunch.reposHint') }}</p>
+          <label class="block text-control font-medium text-txt2">{{ t('pages.runLaunch.reposLabel') }}</label>
+          <p class="text-caption leading-relaxed text-txt3">{{ t('pages.runLaunch.reposHint') }}</p>
           <RepoChoiceList v-model="repoChoices" :projects="repoProjects" :loading="reposLoading" hide-manage-link />
         </div>
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <label class="block text-[12px] font-medium text-txt2">{{ t('pages.runLaunch.envLabel') }}</label>
-            <AppButton variant="ghost" class="!px-2 !py-1 text-[12px]" @click="addEnvRow">
+            <label class="block text-control font-medium text-txt2">{{ t('pages.runLaunch.envLabel') }}</label>
+            <AppButton variant="ghost" class="!px-2 !py-1 text-control" @click="addEnvRow">
               {{ t('pages.runLaunch.envAdd') }}
             </AppButton>
           </div>
-          <p class="text-[11px] leading-relaxed text-txt3">{{ t('pages.runLaunch.envHint') }}</p>
+          <p class="text-caption leading-relaxed text-txt3">{{ t('pages.runLaunch.envHint') }}</p>
           <div v-if="envRows.length" class="rounded-lg overflow-hidden border border-line bg-base">
-            <div class="hidden gap-2 border-b border-line bg-elevated/55 px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-txt3 sm:grid sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.4fr)_72px_36px]">
+            <div class="hidden gap-2 border-b border-line bg-elevated/55 px-2 py-1.5 text-caption font-semibold uppercase tracking-wider text-txt3 sm:grid sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.4fr)_72px_36px]">
               <span>{{ t('pages.runLaunch.envKey') }}</span>
               <span>{{ t('pages.runLaunch.envValue') }}</span>
               <span>{{ t('pages.runLaunch.envSecret') }}</span>
@@ -575,22 +575,22 @@ async function startRun() {
               </button>
             </div>
           </div>
-          <p v-else class="text-[11px] text-txt3">{{ t('pages.runLaunch.envEmpty') }}</p>
+          <p v-else class="text-caption text-txt3">{{ t('pages.runLaunch.envEmpty') }}</p>
         </div>
-        <div v-if="startError" class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+        <div v-if="startError" class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
           <Icon name="alert" :size="14" class="mt-0.5" />{{ startError }}
         </div>
         <div class="space-y-1.5">
-          <label class="block text-[12px] font-medium text-txt2">{{ t('pages.runLaunch.priorityLabel') }}</label>
+          <label class="block text-control font-medium text-txt2">{{ t('pages.runLaunch.priorityLabel') }}</label>
           <PrioritySegmented v-model="priority" />
-          <p class="text-[11px] leading-relaxed text-txt3">{{ t('pages.runLaunch.priorityHint') }}</p>
+          <p class="text-caption leading-relaxed text-txt3">{{ t('pages.runLaunch.priorityHint') }}</p>
         </div>
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <label class="block text-[12px] font-medium text-txt2">{{ t('pages.runLaunch.tagsLabel') }}</label>
-            <span class="text-[11px] text-txt3">{{ tags.length }}/{{ maxTags }}</span>
+            <label class="block text-control font-medium text-txt2">{{ t('pages.runLaunch.tagsLabel') }}</label>
+            <span class="text-caption text-txt3">{{ tags.length }}/{{ maxTags }}</span>
           </div>
-          <p class="text-[11px] leading-relaxed text-txt3">{{ t('pages.runLaunch.tagsHint') }}</p>
+          <p class="text-caption leading-relaxed text-txt3">{{ t('pages.runLaunch.tagsHint') }}</p>
           <div class="rounded-md border border-line bg-base px-2 py-2">
             <div v-if="tags.length" class="mb-2 flex flex-wrap gap-1.5">
               <button
@@ -612,8 +612,8 @@ async function startRun() {
               @keydown="onTagKeydown"
             />
           </div>
-          <div v-if="tagError" class="text-[11px] text-err">{{ tagError }}</div>
-          <div v-else-if="tags.length >= maxTags" class="text-[11px] text-txt3">{{ t('pages.runLaunch.tagsLimit', { max: maxTags }) }}</div>
+          <div v-if="tagError" class="text-caption text-err">{{ tagError }}</div>
+          <div v-else-if="tags.length >= maxTags" class="text-caption text-txt3">{{ t('pages.runLaunch.tagsLimit', { max: maxTags }) }}</div>
           <div v-if="filteredTagSuggestions.length" class="flex flex-wrap gap-1.5">
             <button
               v-for="tag in filteredTagSuggestions"
@@ -624,7 +624,7 @@ async function startRun() {
             >{{ tag }}</button>
           </div>
         </div>
-        <div class="flex items-center gap-2 text-[12px] text-txt3">
+        <div class="flex items-center gap-2 text-control text-txt3">
           <Icon name="trigger" :size="13" />{{ t('pages.runLaunch.triggerManual') }}{{ hintExtra || '' }}
         </div>
       </div>
@@ -646,9 +646,9 @@ async function startRun() {
         class="body-layer flex flex-col items-center justify-center px-4 py-7 text-center"
         :class="isSuccess ? 'layer-visible' : 'layer-hidden'"
       >
-        <div class="mb-2 text-[11px] font-medium uppercase tracking-wider text-txt3">{{ t('pages.runLaunch.startedLabel') }}</div>
-        <div class="max-w-full break-all [overflow-wrap:anywhere] text-[18px] font-semibold text-txt">{{ workflowName }}</div>
-        <div class="mt-3 text-[11px] text-txt3">
+        <div class="mb-2 text-caption font-medium uppercase tracking-wider text-txt3">{{ t('pages.runLaunch.startedLabel') }}</div>
+        <div class="max-w-full break-all [overflow-wrap:anywhere] text-size-18 font-semibold text-txt">{{ workflowName }}</div>
+        <div class="mt-3 text-caption text-txt3">
           {{ t('pages.runLaunch.enterHint') }}
         </div>
       </div>

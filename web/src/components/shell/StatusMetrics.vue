@@ -255,7 +255,7 @@ function onCompactStripFocusOut(ev: FocusEvent) {
     <!-- Narrow &lt;md / sidebar: Token zone | run zone; partitioned KPI tips -->
     <div
       v-else
-      class="sm-compact relative inline-flex w-full items-center gap-0 rounded-md border-0 bg-elevated px-1 py-0.5 text-[11px] text-inherit"
+      class="sm-compact relative inline-flex w-full items-center gap-0 rounded-md border-0 bg-elevated px-1 py-0.5 text-caption text-inherit"
       :class="suppressCompactTip ? 'tip-suppressed' : ''"
       data-testid="status-metrics-compact"
       @mouseleave="onCompactStripLeave"
@@ -277,7 +277,7 @@ function onCompactStripFocusOut(ev: FocusEvent) {
           class="sm-val text-xs font-semibold leading-none"
           :class="cumulative == null ? 'text-txt3' : 'text-txt'"
         >{{ fmtCompactTokenCount(cumulative) }}<span v-if="accountingIncomplete" aria-hidden="true">*</span></span>
-        <span class="sm-lab font-sans text-[11px] leading-none text-txt3">{{ t('shell.statusMetrics.cardTokenTitle') }}</span>
+        <span class="sm-lab font-sans text-caption leading-none text-txt3">{{ t('shell.statusMetrics.cardTokenTitle') }}</span>
         <span
           v-if="!usePortaledCompactTip"
           class="sm-tip sm-kpi pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-40 hidden min-w-[220px] -translate-x-1/2 border border-line-strong bg-surface px-3 py-2.5 text-left font-sans shadow-card"
@@ -326,7 +326,7 @@ function onCompactStripFocusOut(ev: FocusEvent) {
             class="sm-val text-xs font-semibold leading-none"
             :class="running > 0 ? 'text-txt' : 'text-txt2'"
           >{{ running }}</span>
-          <span class="sm-lab font-sans text-[11px] leading-none text-txt3">{{ t('shell.statusMetrics.running') }}</span>
+          <span class="sm-lab font-sans text-caption leading-none text-txt3">{{ t('shell.statusMetrics.running') }}</span>
         </span>
         <span class="text-txt3/60" aria-hidden="true">·</span>
         <span class="inline-flex items-baseline gap-1 truncate">
@@ -334,7 +334,7 @@ function onCompactStripFocusOut(ev: FocusEvent) {
             class="sm-val text-xs font-semibold leading-none"
             :class="queued > 0 ? 'text-txt' : 'text-txt2'"
           >{{ queued }}</span>
-          <span class="sm-lab font-sans text-[11px] leading-none text-txt3">{{ t('shell.statusMetrics.queued') }}</span>
+          <span class="sm-lab font-sans text-caption leading-none text-txt3">{{ t('shell.statusMetrics.queued') }}</span>
         </span>
         <span
           v-if="!usePortaledCompactTip"
@@ -424,7 +424,7 @@ function onCompactStripFocusOut(ev: FocusEvent) {
   display: none;
 }
 .sm-kpi {
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
 }
 .sm-kpi-title {
@@ -432,9 +432,9 @@ function onCompactStripFocusOut(ev: FocusEvent) {
   align-items: center;
   gap: 6px;
   margin: 0 0 6px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 650;
-  line-height: 1.2;
+  line-height: var(--line-height-ratio-1-2);
   color: rgb(var(--c-txt2));
 }
 .sm-kpi-ico {
@@ -454,11 +454,11 @@ function onCompactStripFocusOut(ev: FocusEvent) {
   border-top: 1px solid rgb(var(--c-line));
 }
 .sm-kpi-lab {
-  font-size: 12px;
+  font-size: var(--font-size-control);
   color: rgb(var(--c-txt2));
 }
 .sm-kpi-num {
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 650;
   color: rgb(var(--c-txt));
 }

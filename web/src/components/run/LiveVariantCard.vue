@@ -102,8 +102,8 @@ function step(delta: number) {
   send('goto', list[(i + delta + list.length) % list.length])
 }
 
-const chip = 'rounded-md border px-2 py-0.5 text-[11px] transition-colors disabled:cursor-default'
-const ghostBtn = 'rounded-md border border-line bg-surface/70 px-2 py-0.5 text-[11px] text-txt2 transition-colors hover:text-txt disabled:opacity-40'
+const chip = 'rounded-md border px-2 py-0.5 text-caption transition-colors disabled:cursor-default'
+const ghostBtn = 'rounded-md border border-line bg-surface/70 px-2 py-0.5 text-caption text-txt2 transition-colors hover:text-txt disabled:opacity-40'
 const arrowBtn = 'flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-line bg-surface/70 text-txt2 transition-colors hover:text-txt disabled:opacity-40'
 </script>
 
@@ -116,12 +116,12 @@ const arrowBtn = 'flex h-6 w-6 shrink-0 items-center justify-center rounded-md b
     :data-side="agent ? 'agent' : 'human'"
     :aria-busy="loading ? 'true' : undefined"
   >
-    <div class="flex min-w-0 items-center gap-1.5 text-[12.5px] font-semibold text-txt">
+    <div class="flex min-w-0 items-center gap-1.5 text-size-12-5 font-semibold text-txt">
       <Icon name="sparkles" :size="14" class="shrink-0 text-accent" aria-hidden="true" />
       <span class="min-w-0 flex-1 truncate" :title="session?.selector || headline" data-testid="live-variant-headline">{{ headline }}</span>
       <span
         v-if="showState"
-        class="inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-medium"
+        class="inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-caption font-medium"
         :class="pill"
         role="status"
         data-testid="live-variant-state"
@@ -131,25 +131,25 @@ const arrowBtn = 'flex h-6 w-6 shrink-0 items-center justify-center rounded-md b
       </span>
     </div>
 
-    <p v-if="liveRef.prompt && !agent" class="m-0 whitespace-pre-wrap break-words text-[12px] leading-snug text-txt2" data-testid="live-variant-prompt">{{ liveRef.prompt }}</p>
+    <p v-if="liveRef.prompt && !agent" class="m-0 whitespace-pre-wrap break-words text-control leading-snug text-txt2" data-testid="live-variant-prompt">{{ liveRef.prompt }}</p>
     <div v-if="loading" class="flex flex-col gap-1.5" aria-hidden="true" data-testid="live-variant-skeleton">
       <span class="live-skeleton h-2 w-4/5 rounded-full" />
       <span class="live-skeleton h-2 w-1/2 rounded-full" />
     </div>
-    <p v-if="showTarget" class="m-0 truncate text-[11px] text-txt3" :title="session?.selector">{{ target }}</p>
-    <p v-if="session?.state === 'failed' && session.error" class="m-0 text-[11px] leading-snug text-err" data-testid="live-variant-error">
+    <p v-if="showTarget" class="m-0 truncate text-caption text-txt3" :title="session?.selector">{{ target }}</p>
+    <p v-if="session?.state === 'failed' && session.error" class="m-0 text-caption leading-snug text-err" data-testid="live-variant-error">
       {{ t('pages.embedChat.live.failed', { error: session.error }) }}
     </p>
-    <p v-else-if="session?.state === 'accepted' && session.selected && opKey !== 'accept' && !showAccepted" class="m-0 text-[11px] text-txt3">
+    <p v-else-if="session?.state === 'accepted' && session.selected && opKey !== 'accept' && !showAccepted" class="m-0 text-caption text-txt3">
       {{ t('pages.embedChat.live.selected', { n: session.selected }) }}
     </p>
-    <p v-if="failedSteer" class="m-0 text-[11px] leading-snug text-txt3" data-testid="live-steer-partial">
+    <p v-if="failedSteer" class="m-0 text-caption leading-snug text-txt3" data-testid="live-steer-partial">
       {{ t('pages.embedChat.live.steerPartial') }}
     </p>
     <button
       v-if="canRetryAccept && !showActions"
       type="button"
-      class="self-start rounded-md bg-accent px-2.5 py-0.5 text-[11px] font-medium text-white"
+      class="self-start rounded-md bg-accent px-2.5 py-0.5 text-caption font-medium text-white"
       data-testid="live-variant-retry-accept"
       @click="send('retry-accept')"
     >
@@ -196,7 +196,7 @@ const arrowBtn = 'flex h-6 w-6 shrink-0 items-center justify-center rounded-md b
       <span
         v-for="v in variants"
         :key="v.n"
-        class="rounded-md border px-2 py-0.5 text-[11px]"
+        class="rounded-md border px-2 py-0.5 text-caption"
         :class="v.n === session?.selected ? 'border-accent bg-accent font-medium text-white' : 'border-line bg-surface/70 text-txt3'"
         data-testid="live-variant-chip"
       >
@@ -231,7 +231,7 @@ const arrowBtn = 'flex h-6 w-6 shrink-0 items-center justify-center rounded-md b
         <button
           v-if="canRetryAccept"
           type="button"
-          class="rounded-md bg-accent px-2.5 py-0.5 text-[11px] font-medium text-white"
+          class="rounded-md bg-accent px-2.5 py-0.5 text-caption font-medium text-white"
           data-testid="live-variant-retry-accept"
           @click="send('retry-accept')"
         >
@@ -240,7 +240,7 @@ const arrowBtn = 'flex h-6 w-6 shrink-0 items-center justify-center rounded-md b
         <button
           v-else-if="variants.length && state !== 'failed'"
           type="button"
-          class="rounded-md bg-accent px-2.5 py-0.5 text-[11px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+          class="rounded-md bg-accent px-2.5 py-0.5 text-caption font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40"
           :disabled="!canAct"
           data-testid="live-variant-accept"
           @click="send('accept', current)"
@@ -249,7 +249,7 @@ const arrowBtn = 'flex h-6 w-6 shrink-0 items-center justify-center rounded-md b
         </button>
       </span>
     </div>
-    <p v-if="showReadOnlyHint" class="m-0 text-[11px] text-txt3" data-testid="live-variant-readonly-hint">{{ t('pages.embedChat.live.readOnlyHint') }}</p>
+    <p v-if="showReadOnlyHint" class="m-0 text-caption text-txt3" data-testid="live-variant-readonly-hint">{{ t('pages.embedChat.live.readOnlyHint') }}</p>
   </div>
 </template>
 

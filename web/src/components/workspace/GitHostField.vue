@@ -80,9 +80,9 @@ function reset() {
   align-items: center;
   overflow: hidden;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: rgb(var(--c-surface));
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 .git-host-field__box:hover { border-color: rgb(var(--c-line-strong)); }
@@ -94,11 +94,11 @@ function reset() {
 .git-host-field__input { height: 100%; min-width: 0; flex: 1; border: 0; padding: 0 8px 0 0; background: transparent; color: rgb(var(--c-txt)); font: inherit; outline: none; }
 .git-host-field__input::placeholder { color: rgb(var(--c-txt3)); }
 .git-host-field__suffix { display: flex; flex: none; align-items: center; gap: 4px; padding-right: 6px; }
-.git-host-field__pill { display: inline-flex; height: 22px; align-items: center; border: 1px solid transparent; border-radius: 999px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
+.git-host-field__pill { display: inline-flex; height: 22px; align-items: center; border: 1px solid transparent; border-radius: var(--radius-pill); padding: 0 8px; font-size: var(--font-size-control); white-space: nowrap; }
 .git-host-field__pill.is-official { border-color: rgb(var(--c-ok) / .2); background: rgb(var(--c-ok) / .08); color: rgb(var(--c-ok)); }
 .git-host-field__pill.is-custom { border-color: rgb(var(--c-line)); background: rgb(var(--c-elevated)); color: rgb(var(--c-txt2)); }
 .git-host-field__pill.is-invalid { border-color: rgb(var(--c-err) / .2); background: rgb(var(--c-err) / .08); color: rgb(var(--c-err)); }
-.git-host-field__reset { height: 22px; border: 0; border-radius: 6px; padding: 0 6px; background: transparent; color: rgb(var(--c-txt3)); font-size: 12px; cursor: pointer; }
+.git-host-field__reset { height: 22px; border: 0; border-radius: var(--radius-6); padding: 0 6px; background: transparent; color: rgb(var(--c-txt3)); font-size: var(--font-size-control); cursor: pointer; }
 .git-host-field__reset:hover { background: rgb(var(--c-elevated)); color: rgb(var(--c-txt)); }
 .git-host-field__reset:focus-visible { outline: 2px solid rgb(var(--c-accent-2) / .5); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .git-host-field__box { transition: none; } }

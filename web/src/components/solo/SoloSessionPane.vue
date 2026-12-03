@@ -515,7 +515,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
     </div>
     <div v-else-if="loadError" class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
       <Icon name="alert" :size="22" class="text-err" />
-      <p class="text-[13px] text-txt2">{{ loadError }}</p>
+      <p class="text-body-sm text-txt2">{{ loadError }}</p>
       <AppButton size="sm" @click="chat.load()">{{ t('common.buttons.retry') }}</AppButton>
     </div>
 
@@ -589,8 +589,8 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
             <div class="flex items-start gap-2">
               <Icon name="alert" :size="15" class="mt-0.5 shrink-0 text-err" />
               <div class="min-w-0 flex-1">
-                <div class="text-[13px] font-medium text-txt">{{ t('pages.solo.errorCard.title') }}</div>
-                <p class="mt-1 whitespace-pre-wrap break-words text-[12px] text-txt2">{{ session.error || t('pages.solo.errorCard.unknown') }}</p>
+                <div class="text-body-sm font-medium text-txt">{{ t('pages.solo.errorCard.title') }}</div>
+                <p class="mt-1 whitespace-pre-wrap break-words text-control text-txt2">{{ session.error || t('pages.solo.errorCard.unknown') }}</p>
               </div>
             </div>
             <div v-if="!embedded" class="mt-3 flex flex-wrap gap-2">
@@ -658,7 +658,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
                 <ClarifyQuestionDeck v-if="askQuestions.length" :deck="askDeck" :busy="askBusy" @submit="submitAskChoices" @enlarge="openAskDemo" />
                 <ClarifyFormCard v-if="askForms.length" :forms="askForms" :draft="askDraft" :busy="askBusy" @submit="submitAskForms" />
               </div>
-              <div v-if="turn.plan.length" class="border-l border-line/70 pl-3 text-[12px] leading-6">
+              <div v-if="turn.plan.length" class="border-l border-line/70 pl-3 text-control leading-6">
                 <div class="chat-meta mb-1">{{ t('pages.solo.chat.plan') }}</div>
                 <div v-for="(p, pi) in turn.plan" :key="pi" class="flex items-center gap-2 text-txt2">
                   <Icon :name="p.status === 'completed' ? 'check' : 'clock'" :size="13" :class="p.status === 'completed' ? 'text-ok' : 'text-txt3'" />
@@ -674,7 +674,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
                 <ThinkingBusyCue :label="phase === 'preparing' && !turn.steps.length ? t('pages.solo.phase.preparing') : t('pages.solo.phase.running')" />
               </div>
               <div v-if="turn.status === 'stopped' && !turn.streaming" class="chat-meta">{{ t('pages.solo.chat.stopped') }}</div>
-              <div v-else-if="turn.error || turn.status === 'failed'" class="rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">{{ turn.error || t('pages.solo.chat.turnFailed') }}</div>
+              <div v-else-if="turn.error || turn.status === 'failed'" class="rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">{{ turn.error || t('pages.solo.chat.turnFailed') }}</div>
             </div>
           </template>
         </div>
@@ -707,19 +707,19 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       <div v-if="closed" class="chat-pane-composer py-3" data-testid="solo-closed-bar">
         <div class="chat-pane-column solo-closed">
           <Icon name="lock" :size="15" class="mt-0.5 shrink-0 text-txt3" />
-          <p class="min-w-0 flex-1 text-[12.5px] leading-relaxed text-txt2">{{ t('pages.solo.closedBar.text') }}</p>
+          <p class="min-w-0 flex-1 text-size-12-5 leading-relaxed text-txt2">{{ t('pages.solo.closedBar.text') }}</p>
           <AppButton v-if="!embedded" size="sm" variant="primary" icon="refresh" :loading="restarting" @click="doRestart">{{ t('pages.solo.closedBar.restart') }}</AppButton>
         </div>
       </div>
       <div v-else-if="stopped" class="chat-pane-composer py-3" data-testid="solo-stopped-bar">
         <div class="chat-pane-column">
-          <p v-if="actionError" class="mb-2 text-[12px] text-err" role="alert">{{ actionError }}</p>
+          <p v-if="actionError" class="mb-2 text-control text-err" role="alert">{{ actionError }}</p>
           <div class="solo-closed">
             <Icon :name="status === 'stopping' ? 'spinner' : 'stop'" :size="15" class="mt-0.5 shrink-0 text-txt3" />
-            <div class="min-w-0 flex-1 text-[12.5px] leading-relaxed text-txt2">
+            <div class="min-w-0 flex-1 text-size-12-5 leading-relaxed text-txt2">
               <p>{{ status === 'stopping' ? t('pages.solo.stoppedBar.stopping') : t('pages.solo.stoppedBar.text') }}</p>
-              <p v-if="status === 'stopped' && session.error" class="mt-1 text-[12px] text-err" data-testid="solo-stopped-error">{{ session.error }}</p>
-              <p v-else-if="status === 'stopped' && backupSummary" class="mt-1 text-[11.5px] text-txt3">{{ backupSummary }}</p>
+              <p v-if="status === 'stopped' && session.error" class="mt-1 text-control text-err" data-testid="solo-stopped-error">{{ session.error }}</p>
+              <p v-else-if="status === 'stopped' && backupSummary" class="mt-1 text-size-11-5 text-txt3">{{ backupSummary }}</p>
             </div>
             <AppButton
               v-if="!embedded && status === 'stopped'"
@@ -735,10 +735,10 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       </div>
       <div v-else class="chat-pane-composer shrink-0 py-3">
         <div class="chat-pane-column">
-          <p v-if="actionError" class="mb-2 text-[12px] text-err" role="alert">{{ actionError }}</p>
-          <p v-if="sandboxPaused && savingSandboxSession === props.sessionId" class="mb-2 text-[12px] text-txt2" role="status">{{ t('pages.solo.pausedStage.saving') }}</p>
-          <p v-if="selectionInvalid && canSend" class="mb-2 text-[12px] text-warn" role="status" data-testid="solo-model-invalid-notice">{{ t('pages.solo.modelSelect.unavailableSelection') }}</p>
-          <p v-if="modelCatalogBlocked && canSend" class="mb-2 text-[12px] text-txt2" role="status" data-testid="solo-model-catalog-notice">{{ t('pages.solo.modelSelect.catalogFailed') }}</p>
+          <p v-if="actionError" class="mb-2 text-control text-err" role="alert">{{ actionError }}</p>
+          <p v-if="sandboxPaused && savingSandboxSession === props.sessionId" class="mb-2 text-control text-txt2" role="status">{{ t('pages.solo.pausedStage.saving') }}</p>
+          <p v-if="selectionInvalid && canSend" class="mb-2 text-control text-warn" role="status" data-testid="solo-model-invalid-notice">{{ t('pages.solo.modelSelect.unavailableSelection') }}</p>
+          <p v-if="modelCatalogBlocked && canSend" class="mb-2 text-control text-txt2" role="status" data-testid="solo-model-catalog-notice">{{ t('pages.solo.modelSelect.catalogFailed') }}</p>
           <WorkspaceChangesEntry
             v-if="!embedded && repos.length && latestChangeTurn"
             :target="{ kind: 'solo', id: props.sessionId, turnId: latestChangeTurn }"
@@ -771,7 +771,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
                 @update:reasoning-effort="setCurrentReasoningEffort"
                 @update:service-tier="chooseSessionServiceTier"
               />
-              <span v-if="status === 'starting'" class="truncate text-[11.5px] text-txt3">{{ t('pages.solo.chat.waitingSandbox') }}</span>
+              <span v-if="status === 'starting'" class="truncate text-size-11-5 text-txt3">{{ t('pages.solo.chat.waitingSandbox') }}</span>
               <template v-if="!embedded && status === 'running'">
                 <button
                   v-if="sandboxPaused"
@@ -829,7 +829,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
         @close="askDemoFocus = null"
       />
       <AppModal :open="confirmStop" :title="t('pages.solo.stop.title')" :width="440" close-on-esc @close="confirmStop = false">
-        <div class="space-y-2 text-[13px] text-txt2" data-testid="solo-stop-modal">
+        <div class="space-y-2 text-body-sm text-txt2" data-testid="solo-stop-modal">
           <p>{{ t('pages.solo.stop.body') }}</p>
         </div>
         <template #footer>
@@ -839,8 +839,8 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       </AppModal>
 
       <AppModal :open="confirmClose" :title="t('pages.solo.close.title')" :width="460" close-on-esc @close="confirmClose = false">
-        <div class="space-y-3 text-[13px] text-txt2" data-testid="solo-close-modal">
-          <div class="flex items-start gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-[12px] text-warn">
+        <div class="space-y-3 text-body-sm text-txt2" data-testid="solo-close-modal">
+          <div class="flex items-start gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-control text-warn">
             <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
             <span>{{ t('pages.solo.close.body') }}</span>
           </div>
@@ -855,7 +855,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
             <Icon name="git" :size="15" class="shrink-0 text-accent" />
             <span class="min-w-0 flex-1 text-left">
               <span class="block font-medium text-txt">{{ t('pages.solo.close.pushFirst') }}</span>
-              <span class="block text-[11.5px] text-txt3">{{ t('pages.solo.close.pushFirstHint') }}</span>
+              <span class="block text-size-11-5 text-txt3">{{ t('pages.solo.close.pushFirstHint') }}</span>
             </span>
             <Icon name="chevron-right" :size="14" class="shrink-0 text-txt3" />
           </button>
@@ -867,7 +867,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       </AppModal>
 
       <AppModal :open="confirmDelete" :title="t('pages.solo.delete.title')" :width="420" close-on-esc @close="confirmDelete = false">
-        <p class="text-[13px] text-txt2">{{ closed ? t('pages.solo.delete.body') : t('pages.solo.delete.bodyActive') }}</p>
+        <p class="text-body-sm text-txt2">{{ closed ? t('pages.solo.delete.body') : t('pages.solo.delete.bodyActive') }}</p>
         <template #footer>
           <AppButton variant="ghost" @click="confirmDelete = false">{{ t('common.buttons.cancel') }}</AppButton>
           <AppButton variant="danger" icon="trash" data-testid="solo-delete-confirm" @click="doDelete">{{ t('pages.solo.delete.confirm') }}</AppButton>
@@ -893,10 +893,10 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
   align-items: center;
   gap: 5px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   padding: 0 9px;
   color: rgb(var(--c-txt2));
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 .solo-error-link:hover {
   border-color: rgb(var(--c-accent) / .35);
@@ -911,11 +911,11 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
   background: rgb(var(--c-warn) / 0.08);
   padding: 4px 12px;
   color: rgb(var(--c-warn));
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
 }
 .solo-errcard {
   border: 1px solid rgb(var(--c-err) / 0.3);
-  border-radius: 14px;
+  border-radius: var(--radius-14);
   background: rgb(var(--c-err) / 0.05);
   padding: 14px 16px;
 }
@@ -924,7 +924,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
   align-items: center;
   gap: 10px;
   color: rgb(var(--c-txt3));
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
 }
 .solo-system::before,
 .solo-system::after {
@@ -938,10 +938,10 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
   flex-shrink: 0;
   align-items: center;
   gap: 4px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: 2px 6px;
   color: rgb(var(--c-txt3));
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
 }
 .solo-stop-env:hover:not(:disabled) {
   background: rgb(var(--c-elevated));
@@ -971,7 +971,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
   align-items: center;
   gap: 10px;
   border: 1px dashed rgb(var(--c-line));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   padding: 12px 14px;
 }
 .solo-push-hint {
@@ -980,7 +980,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
   align-items: center;
   gap: 10px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   padding: 10px 12px;
   transition: border-color 0.15s ease, background 0.15s ease;
 }

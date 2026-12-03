@@ -405,10 +405,10 @@ function editWorkflow() {
             <div class="onb-brand grid h-10 w-10 place-items-center rounded-xl">
               <Icon name="sparkles" :size="20" />
             </div>
-            <h2 id="onb-title" class="mt-4 text-[17px] font-semibold leading-6 text-txt" data-testid="onboarding-title">
+            <h2 id="onb-title" class="mt-4 text-size-17 font-semibold leading-6 text-txt" data-testid="onboarding-title">
               {{ wizardTitle }}
             </h2>
-            <p class="mt-1 text-[12px] leading-5 text-txt3">
+            <p class="mt-1 text-control leading-5 text-txt3">
               {{ t('pages.onboarding.railSub') }}
             </p>
           </div>
@@ -437,7 +437,7 @@ function editWorkflow() {
               </div>
             </li>
           </ol>
-          <p class="px-6 pb-5 text-[11px] leading-5 text-txt3">
+          <p class="px-6 pb-5 text-caption leading-5 text-txt3">
             {{ t('pages.onboarding.railFoot') }}
           </p>
         </aside>
@@ -459,10 +459,10 @@ function editWorkflow() {
               <div class="onb-success-mark grid h-12 w-12 place-items-center rounded-full">
                 <Icon name="check" :size="24" />
               </div>
-              <h3 ref="stepHeading" tabindex="-1" class="mt-5 text-[22px] font-semibold text-txt outline-none">
+              <h3 ref="stepHeading" tabindex="-1" class="mt-5 text-size-22 font-semibold text-txt outline-none">
                 {{ t('pages.onboarding.success.title') }}
               </h3>
-              <p class="mt-1.5 max-w-[60ch] text-[13px] leading-6 text-txt2">
+              <p class="mt-1.5 max-w-[60ch] text-body-sm leading-6 text-txt2">
                 {{ t('pages.onboarding.success.desc') }}
               </p>
 
@@ -472,11 +472,11 @@ function editWorkflow() {
                     {{ t('pages.onboarding.success.created') }}
                   </div>
                   <ul class="mt-3 space-y-2" data-testid="onboarding-success-agents">
-                    <li v-for="n in successAgentNames" :key="n" class="flex items-center gap-2.5 text-[13px] text-txt">
+                    <li v-for="n in successAgentNames" :key="n" class="flex items-center gap-2.5 text-body-sm text-txt">
                       <span class="onb-avatar">{{ n.slice(0, 1) }}</span
-                      ><span>{{ n }}<span v-if="n === result?.soloAgentId" class="ml-2 text-[11px] text-txt3">{{ t('pages.onboarding.solo.emptyShort') }}</span></span>
+                      ><span>{{ n }}<span v-if="n === result?.soloAgentId" class="ml-2 text-caption text-txt3">{{ t('pages.onboarding.solo.emptyShort') }}</span></span>
                     </li>
-                    <li class="flex items-center gap-2.5 text-[13px] text-txt">
+                    <li class="flex items-center gap-2.5 text-body-sm text-txt">
                       <span class="onb-avatar is-flow"><Icon name="workflow" :size="13" /></span
                       >{{ t('pages.onboarding.success.publishedLine') }}
                     </li>
@@ -486,7 +486,7 @@ function editWorkflow() {
                   <div class="onb-card-title">
                     {{ t('pages.onboarding.success.written') }}
                   </div>
-                  <ul class="mt-3 space-y-2.5 text-[12.5px] leading-5">
+                  <ul class="mt-3 space-y-2.5 text-size-12-5 leading-5">
                     <li class="onb-status" :class="repoOk ? 'is-ok' : 'is-warn'" data-testid="onboarding-success-repo">
                       <Icon :name="repoOk ? 'check' : 'alert'" :size="14" />
                       <span>{{
@@ -522,16 +522,16 @@ function editWorkflow() {
                 <button type="button" class="onb-action is-primary" :disabled="leaving" data-testid="onboarding-run-once" @click="runOnce">
                   <span class="onb-action-icon"><Icon name="play" :size="16" /></span>
                   <span class="min-w-0 flex-1">
-                    <strong class="block text-[14px]">{{ t('pages.onboarding.success.runOnce') }}</strong>
-                    <span class="mt-0.5 block text-[12px] leading-5 opacity-80">{{ t('pages.onboarding.success.runOnceHint') }}</span>
+                    <strong class="block text-size-14">{{ t('pages.onboarding.success.runOnce') }}</strong>
+                    <span class="mt-0.5 block text-control leading-5 opacity-80">{{ t('pages.onboarding.success.runOnceHint') }}</span>
                   </span>
                   <Icon name="chevron-right" :size="16" class="opacity-70" />
                 </button>
                 <button type="button" class="onb-action" data-testid="onboarding-edit-workflow" @click="editWorkflow">
                   <span class="onb-action-icon"><Icon name="edit" :size="16" /></span>
                   <span class="min-w-0 flex-1">
-                    <strong class="block text-[14px] text-txt">{{ t('pages.onboarding.success.editWorkflow') }}</strong>
-                    <span class="mt-0.5 block text-[12px] leading-5 text-txt3">{{ t('pages.onboarding.success.editWorkflowHint') }}</span>
+                    <strong class="block text-size-14 text-txt">{{ t('pages.onboarding.success.editWorkflow') }}</strong>
+                    <span class="mt-0.5 block text-control leading-5 text-txt3">{{ t('pages.onboarding.success.editWorkflowHint') }}</span>
                   </span>
                   <Icon name="chevron-right" :size="16" class="text-txt3" />
                 </button>
@@ -548,7 +548,7 @@ function editWorkflow() {
           <template v-else>
             <div ref="body" class="min-h-0 flex-1 overflow-y-auto px-5 pb-8 pt-8 sm:px-10" data-testid="onboarding-body">
               <div :key="stepAnimKey">
-                <div class="text-[11.5px] font-medium text-accent-2">
+                <div class="text-size-11-5 font-medium text-accent-2">
                   {{
                     t('pages.onboarding.stepOf', {
                       n: activeIndex + 1,
@@ -556,7 +556,7 @@ function editWorkflow() {
                     })
                   }}
                 </div>
-                <h3 ref="stepHeading" tabindex="-1" class="mt-1.5 text-[22px] font-semibold leading-8 text-txt outline-none">
+                <h3 ref="stepHeading" tabindex="-1" class="mt-1.5 text-size-22 font-semibold leading-8 text-txt outline-none">
                   {{ t(currentStep.labelKey) }}
                 </h3>
                 <p v-if="resourcesError" role="alert" class="onb-note is-err mt-3">{{ resourcesError }} <AppButton size="sm" @click="refreshResources">{{ c.retry }}</AppButton></p>
@@ -770,7 +770,7 @@ function editWorkflow() {
                   </p>
                   <section class="onb-card onb-canvas mt-6">
                     <OnboardingWorkflowPreview :preview="workflowPreview" />
-                    <p class="mt-3 flex items-center gap-1.5 text-[12px] text-txt3" data-testid="onboarding-workflow-note">
+                    <p class="mt-3 flex items-center gap-1.5 text-control text-txt3" data-testid="onboarding-workflow-note">
                       {{ reviewIncluded ? t('pages.onboarding.workflow.failLoop') : t('pages.onboarding.workflow.noReview') }}
                     </p>
                   </section>
@@ -835,7 +835,7 @@ function editWorkflow() {
 .onb-dialog {
   width: min(1040px, 100%);
   height: min(800px, 92vh);
-  border-radius: 18px;
+  border-radius: var(--radius-18);
   border: 1px solid rgb(var(--c-line));
   background: rgb(var(--c-surface));
   box-shadow:
@@ -876,8 +876,8 @@ function editWorkflow() {
   flex-shrink: 0;
   width: 26px;
   height: 26px;
-  border-radius: 999px;
-  font-size: 12px;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-control);
   font-weight: 600;
   border: 1px solid rgb(var(--c-line-strong));
   background: rgb(var(--c-surface));
@@ -895,7 +895,7 @@ function editWorkflow() {
 }
 .onb-step-title {
   margin-top: 3px;
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   font-weight: 600;
 }
 .onb-step.is-done .onb-step-title {
@@ -906,8 +906,8 @@ function editWorkflow() {
 }
 .onb-step-desc {
   margin-top: 2px;
-  font-size: 11.5px;
-  line-height: 1.45;
+  font-size: var(--font-size-11-5);
+  line-height: var(--line-height-ratio-1-45);
   color: rgb(var(--c-txt3));
 }
 .onb-close {
@@ -915,7 +915,7 @@ function editWorkflow() {
   place-items: center;
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: rgb(var(--c-txt3));
 }
 .onb-close:hover {
@@ -925,13 +925,13 @@ function editWorkflow() {
 .onb-lede {
   margin-top: 6px;
   max-width: 64ch;
-  font-size: 13px;
-  line-height: 1.7;
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-ratio-1-7);
   color: rgb(var(--c-txt2));
 }
 .onb-card {
   border: 1px solid rgb(var(--c-line));
-  border-radius: 14px;
+  border-radius: var(--radius-14);
   background: rgb(var(--c-base));
   padding: 18px 20px;
 }
@@ -946,52 +946,52 @@ function editWorkflow() {
   flex-shrink: 0;
   width: 30px;
   height: 30px;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   color: rgb(var(--c-accent-2));
   background: rgb(var(--c-accent) / 0.1);
 }
 .onb-card-title {
-  font-size: 14px;
+  font-size: var(--font-size-14);
   font-weight: 600;
   color: rgb(var(--c-txt));
 }
 .onb-card-desc {
   margin-top: 2px;
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-ratio-1-6);
   color: rgb(var(--c-txt3));
 }
 .onb-sub {
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 600;
   color: rgb(var(--c-txt));
 }
 .onb-label {
   display: block;
   margin-bottom: 6px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-weight: 500;
   color: rgb(var(--c-txt2));
 }
 .onb-hint {
   margin-top: 6px;
-  font-size: 11.5px;
-  line-height: 1.6;
+  font-size: var(--font-size-11-5);
+  line-height: var(--line-height-ratio-1-6);
   color: rgb(var(--c-txt3));
 }
 .onb-error {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   color: rgb(var(--c-err));
 }
 .onb-input {
   width: 100%;
   height: 36px;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   border: 1px solid rgb(var(--c-line));
   background: rgb(var(--c-surface));
   padding: 0 12px;
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   color: rgb(var(--c-txt));
   outline: none;
   transition:
@@ -1000,12 +1000,12 @@ function editWorkflow() {
 }
 .onb-input.is-lg {
   height: 42px;
-  font-size: 14px;
+  font-size: var(--font-size-14);
 }
 .onb-input.is-area {
   height: auto;
   padding: 8px 12px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 .onb-input::placeholder {
   font-family: theme('fontFamily.sans');
@@ -1026,7 +1026,7 @@ function editWorkflow() {
   flex-wrap: wrap;
   gap: 2px;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   border: 1px solid rgb(var(--c-line));
   background: rgb(var(--c-elevated));
 }
@@ -1036,8 +1036,8 @@ function editWorkflow() {
   gap: 6px;
   height: 30px;
   padding: 0 14px;
-  border-radius: 7px;
-  font-size: 12.5px;
+  border-radius: var(--radius-7);
+  font-size: var(--font-size-12-5);
   font-weight: 500;
   color: rgb(var(--c-txt2));
   transition:
@@ -1060,7 +1060,7 @@ function editWorkflow() {
   align-items: flex-start;
   gap: 12px;
   padding: 14px 16px;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   border: 1px solid rgb(var(--c-line));
   background: rgb(var(--c-surface));
   text-align: left;
@@ -1087,7 +1087,7 @@ function editWorkflow() {
   flex-shrink: 0;
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   color: rgb(var(--c-txt2));
   background: rgb(var(--c-elevated));
 }
@@ -1101,7 +1101,7 @@ function editWorkflow() {
   flex-shrink: 0;
   width: 18px;
   height: 18px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid rgb(var(--c-line-strong));
   color: transparent;
 }
@@ -1115,13 +1115,13 @@ function editWorkflow() {
   align-items: center;
   height: 24px;
   padding: 0 9px;
-  border-radius: 999px;
-  font-size: 11.5px;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-11-5);
   color: rgb(var(--c-txt2));
   background: rgb(var(--c-elevated));
 }
 .onb-cred {
-  border-radius: 14px;
+  border-radius: var(--radius-14);
   border: 1px solid rgb(var(--c-line));
   background: rgb(var(--c-base));
   overflow: hidden;
@@ -1139,7 +1139,7 @@ function editWorkflow() {
 }
 .onb-text-btn {
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   color: rgb(var(--c-accent-2));
 }
 .onb-text-btn:hover {
@@ -1157,8 +1157,8 @@ function editWorkflow() {
 .onb-howto-steps li {
   display: flex;
   gap: 8px;
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-ratio-1-6);
   color: rgb(var(--c-txt3));
 }
 .onb-steps-num {
@@ -1168,8 +1168,8 @@ function editWorkflow() {
   width: 20px;
   height: 20px;
   margin-top: 1px;
-  border-radius: 999px;
-  font-size: 11px;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-caption);
   font-weight: 600;
   color: rgb(var(--c-accent-2));
   background: rgb(var(--c-accent) / 0.12);
@@ -1180,9 +1180,9 @@ function editWorkflow() {
   gap: 4px;
   height: 28px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   border: 1px solid rgb(var(--c-line));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   color: rgb(var(--c-txt2));
 }
 .onb-link:hover {
@@ -1191,7 +1191,7 @@ function editWorkflow() {
 }
 .onb-rows {
   border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: rgb(var(--c-surface));
   overflow: hidden;
 }
@@ -1213,7 +1213,7 @@ function editWorkflow() {
   flex-shrink: 0;
   width: 34px;
   height: 20px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgb(var(--c-line-strong));
   transition: background 0.18s;
 }
@@ -1224,7 +1224,7 @@ function editWorkflow() {
   left: 2px;
   width: 16px;
   height: 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: #fff;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
   transition: transform 0.18s;
@@ -1237,9 +1237,9 @@ function editWorkflow() {
 }
 .onb-note {
   padding: 10px 12px;
-  border-radius: 10px;
-  font-size: 12px;
-  line-height: 1.6;
+  border-radius: var(--radius-10);
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-ratio-1-6);
   color: rgb(var(--c-txt2));
   background: rgb(var(--c-elevated));
 }
@@ -1262,7 +1262,7 @@ function editWorkflow() {
   align-self: center;
   width: 20px;
   height: 20px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: rgb(var(--c-accent-2));
   background: rgb(var(--c-accent) / 0.12);
   margin: 0 -4px;
@@ -1290,8 +1290,8 @@ function editWorkflow() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-px-16);
   color: rgb(var(--c-txt3));
 }
 .onb-summary dd {
@@ -1300,8 +1300,8 @@ function editWorkflow() {
   gap: 6px;
   min-width: 0;
   margin-top: 2px;
-  font-size: 12.5px;
-  line-height: 18px;
+  font-size: var(--font-size-12-5);
+  line-height: var(--line-height-px-18);
   white-space: nowrap;
   color: rgb(var(--c-txt));
   font-weight: 500;
@@ -1310,7 +1310,7 @@ function editWorkflow() {
   flex-shrink: 0;
   width: 6px;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgb(var(--c-txt3));
 }
 .onb-dot.is-ok {
@@ -1336,8 +1336,8 @@ function editWorkflow() {
   flex-shrink: 0;
   width: 24px;
   height: 24px;
-  border-radius: 7px;
-  font-size: 11.5px;
+  border-radius: var(--radius-7);
+  font-size: var(--font-size-11-5);
   font-weight: 600;
   color: rgb(var(--c-accent-2));
   background: rgb(var(--c-accent) / 0.12);
@@ -1366,7 +1366,7 @@ function editWorkflow() {
   align-items: center;
   gap: 14px;
   padding: 16px 18px;
-  border-radius: 14px;
+  border-radius: var(--radius-14);
   border: 1px solid rgb(var(--c-line));
   background: rgb(var(--c-base));
   text-align: left;
@@ -1396,7 +1396,7 @@ function editWorkflow() {
   flex-shrink: 0;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   color: rgb(var(--c-txt2));
   background: rgb(var(--c-elevated));
 }

@@ -63,10 +63,10 @@ function pick() {
   z-index: 45;
   min-width: 170px;
   border: 1px solid rgb(var(--c-line-strong));
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: rgb(var(--c-elevated));
   padding: 4px;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+  box-shadow: var(--shadow-reference-menu);
   text-align: left;
   --ref-menu-from: 4px;
 }
@@ -84,10 +84,10 @@ function pick() {
   width: 100%;
   align-items: center;
   gap: 8px;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   padding: 7px 9px;
   color: rgb(var(--c-txt2));
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   text-align: left;
   transition: background 120ms ease, color 120ms ease;
 }

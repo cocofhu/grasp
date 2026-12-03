@@ -34,7 +34,7 @@ const props = defineProps<{
 
 const { t } = useI18n()
 
-const accent = computed(() => props.accent || 'var(--accent, #6366f1)')
+const accent = computed(() => props.accent || 'var(--accent, rgb(var(--c-indigo)))')
 const shots = computed(() => props.doc.screenshots || [])
 const artifactsRef = computed(() => props.artifacts || [])
 const runStatusRef = computed(() => props.runStatus)
@@ -161,7 +161,7 @@ const SEV: Record<string, string> = {
   <ArtifactReportDocument>
 
   <div class="space-y-4">
-    <div v-if="doc.summary" class="report-summary group flex items-start gap-1 text-[13px] leading-relaxed text-txt2">
+    <div v-if="doc.summary" class="report-summary group flex items-start gap-1 text-body-sm leading-relaxed text-txt2">
       <span class="min-w-0 flex-1" data-json-path="summary" data-label="概述">{{ doc.summary }}</span>
       <AnnotateBtn json-path="summary" label="概述" />
     </div>
@@ -169,10 +169,10 @@ const SEV: Record<string, string> = {
     <section v-if="total" class="report-section">
       <div class="mb-2 flex items-center gap-2">
         <span
-          class="rounded-md px-2 py-0.5 text-[11px] font-semibold"
+          class="rounded-md px-2 py-0.5 text-caption font-semibold"
           :class="allPassed ? 'bg-ok/15 text-ok' : 'bg-err/15 text-err'"
         >{{ allPassed ? t('pages.product.testResult.allPassed') : t('pages.product.testResult.failedCount', { n: doc.failed || 0 }) }}</span>
-        <span class="text-[13px] text-txt3">{{ t('pages.product.testResult.passRate', { pct: passPct, total }) }}</span>
+        <span class="text-body-sm text-txt3">{{ t('pages.product.testResult.passRate', { pct: passPct, total }) }}</span>
       </div>
       <div class="mb-2 flex h-1.5 w-full overflow-hidden rounded-full bg-base">
         <div class="h-full bg-ok" :style="{ width: ((doc.passed || 0) / total) * 100 + '%' }" />
@@ -181,16 +181,16 @@ const SEV: Record<string, string> = {
       </div>
       <div class="report-metrics">
         <div class="report-metric flex-1 text-center">
-          <div class="text-[15px] font-semibold text-ok">{{ doc.passed || 0 }}</div>
-          <div class="text-[11px] text-txt3">{{ t('pages.product.testResult.passed') }}</div>
+          <div class="text-size-15 font-semibold text-ok">{{ doc.passed || 0 }}</div>
+          <div class="text-caption text-txt3">{{ t('pages.product.testResult.passed') }}</div>
         </div>
         <div class="report-metric flex-1 text-center">
-          <div class="text-[15px] font-semibold text-err">{{ doc.failed || 0 }}</div>
-          <div class="text-[11px] text-txt3">{{ t('pages.product.testResult.failed') }}</div>
+          <div class="text-size-15 font-semibold text-err">{{ doc.failed || 0 }}</div>
+          <div class="text-caption text-txt3">{{ t('pages.product.testResult.failed') }}</div>
         </div>
         <div class="report-metric flex-1 text-center">
-          <div class="text-[15px] font-semibold text-txt3">{{ doc.skipped || 0 }}</div>
-          <div class="text-[11px] text-txt3">{{ t('pages.product.testResult.skipped') }}</div>
+          <div class="text-size-15 font-semibold text-txt3">{{ doc.skipped || 0 }}</div>
+          <div class="text-caption text-txt3">{{ t('pages.product.testResult.skipped') }}</div>
         </div>
       </div>
     </section>
@@ -199,14 +199,14 @@ const SEV: Record<string, string> = {
       <h3 class="report-heading mb-1.5 font-semibold text-txt3">{{ t('pages.product.testResult.cases') }}</h3>
       <div class="space-y-3">
         <div v-for="(g, gi) in caseGroups" :key="g.repo || `flat-${gi}`">
-          <div v-if="g.repo" class="mb-1 flex items-center gap-2 text-[13px]">
+          <div v-if="g.repo" class="mb-1 flex items-center gap-2 text-body-sm">
             <span class="rounded bg-accent/10 px-1.5 py-0.5 font-mono text-accent">{{ g.repo }}</span>
             <span class="text-txt3">
               {{ t('pages.product.testResult.repoStats', groupStats(g.cases)) }}
             </span>
           </div>
           <div class="space-y-1">
-            <div v-for="(c, i) in g.cases" :key="c.id || `${gi}-${i}`" class="report-item group flex items-start gap-2 text-[13px]">
+            <div v-for="(c, i) in g.cases" :key="c.id || `${gi}-${i}`" class="report-item group flex items-start gap-2 text-body-sm">
               <Icon :name="cs(c.status).icon" :size="15" :interactive="false" class="mt-0.5 shrink-0" :class="cs(c.status).cls" />
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1 text-txt2">
@@ -219,7 +219,7 @@ const SEV: Record<string, string> = {
                 </div>
                 <div
                   v-if="c.detail"
-                  class="mt-1 text-[13px] leading-6 text-txt2"
+                  class="mt-1 text-body-sm leading-6 text-txt2"
                   :data-json-path="`cases[${c.id || `${gi}-${i}`}].detail`"
                   :data-label="`${c.name || i} 详情`"
                 >{{ c.detail }}</div>
@@ -235,18 +235,18 @@ const SEV: Record<string, string> = {
       <div class="space-y-2">
         <div v-for="(d, i) in doc.defects" :key="d.id || i" class="report-item group">
           <div class="flex flex-wrap items-center gap-2">
-            <span v-if="d.severity" class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium uppercase" :class="SEV[d.severity] || 'bg-base text-txt3'">{{ d.severity }}</span>
+            <span v-if="d.severity" class="shrink-0 rounded px-1.5 py-0.5 text-caption font-medium uppercase" :class="SEV[d.severity] || 'bg-base text-txt3'">{{ d.severity }}</span>
             <span
-              class="text-[13px] font-medium text-txt"
+              class="text-body-sm font-medium text-txt"
               :data-json-path="`defects[${d.id || i}]`"
               :data-label="d.title || `缺陷 ${i + 1}`"
             >{{ d.title }}</span>
             <AnnotateBtn :json-path="`defects[${d.id || i}]`" :label="d.title || `缺陷 ${i + 1}`" />
-            <span v-if="d.status" class="ml-auto shrink-0 text-[11px] text-txt3">{{ d.status }}</span>
+            <span v-if="d.status" class="ml-auto shrink-0 text-caption text-txt3">{{ d.status }}</span>
           </div>
           <div
             v-if="d.detail"
-            class="mt-1 text-[13px] leading-relaxed text-txt2"
+            class="mt-1 text-body-sm leading-relaxed text-txt2"
             :data-json-path="`defects[${d.id || i}].detail`"
             :data-label="`${d.id || i} 详情`"
           >{{ d.detail }}</div>
@@ -260,7 +260,7 @@ const SEV: Record<string, string> = {
         <AnnotateBtn json-path="variances" :label="t('pages.product.testResult.variances')" />
       </h3>
       <div
-        class="text-[13px] leading-relaxed text-txt2"
+        class="text-body-sm leading-relaxed text-txt2"
         data-json-path="variances"
         :data-label="t('pages.product.testResult.variances')"
       >{{ doc.variances }}</div>
@@ -272,7 +272,7 @@ const SEV: Record<string, string> = {
         <AnnotateBtn json-path="assessment" :label="t('pages.product.testResult.assessment')" />
       </h3>
       <div
-        class="text-[13px] leading-relaxed text-txt2"
+        class="text-body-sm leading-relaxed text-txt2"
         data-json-path="assessment"
         :data-label="t('pages.product.testResult.assessment')"
       >{{ doc.assessment }}</div>
@@ -291,11 +291,11 @@ const SEV: Record<string, string> = {
             class="relative aspect-[4/3] w-full cursor-wait overflow-hidden rounded-lg border border-line bg-base"
           >
             <div class="shot-shimmer absolute inset-0" />
-            <div class="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-[10px] text-txt3">
+            <div class="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-micro text-txt3">
               <div class="h-5 w-5 animate-spin rounded-full border-2 border-line border-t-accent" />
               <span>{{ t('pages.product.testResult.screenshotLoading', { artifact: shotStates[i].artifact }) }}</span>
             </div>
-            <span class="absolute left-1.5 top-1.5 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white backdrop-blur-sm">{{ i + 1 }}</span>
+            <span class="absolute left-1.5 top-1.5 rounded bg-black/55 px-1.5 py-0.5 text-micro font-semibold leading-none text-white backdrop-blur-sm">{{ i + 1 }}</span>
           </div>
 
           <!-- success -->
@@ -314,11 +314,11 @@ const SEV: Record<string, string> = {
               class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.05]"
             />
             <span class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition duration-200 group-hover:bg-black/25 group-hover:opacity-100">
-              <span class="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-gray-800 shadow-sm">
+              <span class="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-image-control shadow-sm">
                 <Icon name="expand" :size="15" />
               </span>
             </span>
-            <span class="absolute left-1.5 top-1.5 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white backdrop-blur-sm">{{ i + 1 }}</span>
+            <span class="absolute left-1.5 top-1.5 rounded bg-black/55 px-1.5 py-0.5 text-micro font-semibold leading-none text-white backdrop-blur-sm">{{ i + 1 }}</span>
           </button>
 
           <!-- error -->
@@ -328,13 +328,13 @@ const SEV: Record<string, string> = {
           >
             <div class="flex h-full flex-col items-center justify-center gap-2 p-3 text-center">
               <Icon name="alert" :size="24" class="text-err" :interactive="false" />
-              <div class="text-[11px] font-semibold text-err">{{ t('pages.product.testResult.screenshotError') }}</div>
-              <code v-if="shotStates[i]?.status === 'error'" class="max-w-full break-all rounded border border-line bg-base px-1.5 py-0.5 font-mono text-[9px] text-txt3">{{ shotStates[i].artifact }}</code>
+              <div class="text-caption font-semibold text-err">{{ t('pages.product.testResult.screenshotError') }}</div>
+              <code v-if="shotStates[i]?.status === 'error'" class="max-w-full break-all rounded border border-line bg-base px-1.5 py-0.5 font-mono text-size-9 text-txt3">{{ shotStates[i].artifact }}</code>
             </div>
-            <span class="absolute left-1.5 top-1.5 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white backdrop-blur-sm">{{ i + 1 }}</span>
+            <span class="absolute left-1.5 top-1.5 rounded bg-black/55 px-1.5 py-0.5 text-micro font-semibold leading-none text-white backdrop-blur-sm">{{ i + 1 }}</span>
           </div>
 
-          <figcaption v-if="s.caption" class="truncate px-0.5 text-[11px] leading-5 text-txt3" :title="s.caption">{{ s.caption }}</figcaption>
+          <figcaption v-if="s.caption" class="truncate px-0.5 text-caption leading-5 text-txt3" :title="s.caption">{{ s.caption }}</figcaption>
         </figure>
       </div>
     </section>
@@ -371,7 +371,7 @@ const SEV: Record<string, string> = {
             <Icon name="chevron-right" :size="16" />
           </button>
         </div>
-        <div v-if="lightboxState.caption" class="max-w-2xl text-center text-[12px] leading-relaxed text-txt2">{{ lightboxState.caption }}</div>
+        <div v-if="lightboxState.caption" class="max-w-2xl text-center text-control leading-relaxed text-txt2">{{ lightboxState.caption }}</div>
         <div v-if="galleryIndices.length > 1" class="flex flex-wrap justify-center gap-1.5">
           <button
             v-for="(idx, gi) in galleryIndices"

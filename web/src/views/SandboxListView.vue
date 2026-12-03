@@ -328,11 +328,11 @@ onBeforeUnmount(() => {
   >
     <div class="mb-5 flex shrink-0 flex-col items-start gap-2.5 md:flex-row md:items-end md:justify-between">
       <div class="min-w-0">
-        <div class="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-accent-2">
-          <span class="h-1.5 w-1.5 rotate-45 rounded-[2px] bg-accent-2" />
+        <div class="mb-2 flex items-center gap-2 text-caption font-semibold uppercase tracking-[0.14em] text-accent-2">
+          <span class="h-1.5 w-1.5 rotate-45 rounded-2 bg-accent-2" />
           <span>{{ t('pages.sandboxes.runtimeLabel') }}</span>
         </div>
-        <h2 class="text-[26px] font-semibold leading-none tracking-[-0.04em] text-txt">{{ t('pages.sandboxes.title') }}</h2>
+        <h2 class="text-size-26 font-semibold leading-none tracking-[-0.04em] text-txt">{{ t('pages.sandboxes.title') }}</h2>
       </div>
       <div class="flex items-center gap-2">
         <AppButton variant="ghost" icon="refresh" size="sm" :loading="loading" @click="load({ showLoading: true })">
@@ -346,35 +346,35 @@ onBeforeUnmount(() => {
     <div class="grid shrink-0 grid-cols-2 gap-y-4 px-4 py-4 md:grid-cols-4 md:gap-8 md:px-5 md:py-5">
       <article class="sandbox-stat-card">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[12px] font-medium text-txt2">{{ t('pages.sandboxes.stats.total') }}</span>
+          <span class="text-control font-medium text-txt2">{{ t('pages.sandboxes.stats.total') }}</span>
           <span class="sandbox-stat-icon sandbox-stat-icon-accent"><Icon name="layout" :size="15" /></span>
         </div>
         <div class="mt-3 flex items-baseline gap-1.5"><strong>{{ sandboxStats.total }}</strong><span>{{ t('pages.sandboxes.stats.instances') }}</span></div>
-        <div class="mt-1 text-[11px] text-txt3">{{ t('pages.sandboxes.stats.totalHint') }}</div>
+        <div class="mt-1 text-caption text-txt3">{{ t('pages.sandboxes.stats.totalHint') }}</div>
       </article>
       <article class="sandbox-stat-card">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[12px] font-medium text-txt2">{{ t('pages.sandboxes.stats.running') }}</span>
+          <span class="text-control font-medium text-txt2">{{ t('pages.sandboxes.stats.running') }}</span>
           <span class="sandbox-stat-icon sandbox-stat-icon-ok"><Icon name="check" :size="15" /></span>
         </div>
         <div class="mt-3 flex items-baseline gap-1.5"><strong>{{ sandboxStats.running }}</strong><span>{{ t('pages.sandboxes.stats.instances') }}</span></div>
-        <div class="mt-1 text-[11px] text-txt3">{{ t('pages.sandboxes.stats.runningHint') }}</div>
+        <div class="mt-1 text-caption text-txt3">{{ t('pages.sandboxes.stats.runningHint') }}</div>
       </article>
       <article class="sandbox-stat-card">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[12px] font-medium text-txt2">{{ t('pages.sandboxes.stats.busy') }}</span>
+          <span class="text-control font-medium text-txt2">{{ t('pages.sandboxes.stats.busy') }}</span>
           <span class="sandbox-stat-icon sandbox-stat-icon-warn"><Icon name="chat" :size="15" /></span>
         </div>
         <div class="mt-3 flex items-baseline gap-1.5"><strong>{{ sandboxStats.busy }}</strong><span>{{ t('pages.sandboxes.stats.instances') }}</span></div>
-        <div class="mt-1 text-[11px] text-txt3">{{ t('pages.sandboxes.stats.busyHint') }}</div>
+        <div class="mt-1 text-caption text-txt3">{{ t('pages.sandboxes.stats.busyHint') }}</div>
       </article>
       <article class="sandbox-stat-card">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[12px] font-medium text-txt2">{{ t('pages.sandboxes.stats.creating') }}</span>
+          <span class="text-control font-medium text-txt2">{{ t('pages.sandboxes.stats.creating') }}</span>
           <span class="sandbox-stat-icon sandbox-stat-icon-info"><Icon name="clock" :size="15" /></span>
         </div>
         <div class="mt-3 flex items-baseline gap-1.5"><strong>{{ sandboxStats.creating }}</strong><span>{{ t('pages.sandboxes.stats.instances') }}</span></div>
-        <div class="mt-1 text-[11px] text-txt3">{{ t('pages.sandboxes.stats.creatingHint') }}</div>
+        <div class="mt-1 text-caption text-txt3">{{ t('pages.sandboxes.stats.creatingHint') }}</div>
       </article>
     </div>
 
@@ -382,7 +382,7 @@ onBeforeUnmount(() => {
 
     <div
       v-if="error && !initialLoading && rows.length && !initialLoadFailed && !loadDenied"
-      class="mb-3 shrink-0 border-l-2 border-err/40 py-2 pl-3 text-[13px] text-err"
+      class="mb-3 shrink-0 border-l-2 border-err/40 py-2 pl-3 text-body-sm text-err"
     >{{ t('pages.sandboxes.errorPrefix') }}{{ error }}</div>
 
     <div
@@ -396,9 +396,9 @@ onBeforeUnmount(() => {
 
     <div class="flex shrink-0 flex-col px-4 pb-2 pt-2 md:flex-row md:items-center md:px-5">
       <div class="flex min-w-0 flex-wrap items-center gap-2.5">
-        <div class="flex items-center gap-2 text-[13px] font-semibold text-txt">
+        <div class="flex items-center gap-2 text-body-sm font-semibold text-txt">
           <span>{{ t('pages.sandboxes.listTitle') }}</span>
-          <span class="font-mono text-[11px] font-medium text-txt3">{{ rows.length }}</span>
+          <span class="font-mono text-caption font-medium text-txt3">{{ rows.length }}</span>
         </div>
         <SlidingTabs
           :value="activeFilter"
@@ -413,10 +413,10 @@ onBeforeUnmount(() => {
             type="button"
             role="tab"
             :aria-selected="activeFilter === filter.key"
-            class="relative rounded-md bg-transparent px-2.5 py-1.5 text-[11px] font-medium text-txt3 transition hover:bg-transparent hover:text-txt"
+            class="relative rounded-md bg-transparent px-2.5 py-1.5 text-caption font-medium text-txt3 transition hover:bg-transparent hover:text-txt"
             :class="activeFilter === filter.key ? 'font-semibold text-txt' : ''"
             @click="activeFilter = filter.key"
-          >{{ filter.label }} <span v-if="filter.key !== 'all'" class="ml-0.5 text-[10px] opacity-70">{{ filter.count }}</span></button>
+          >{{ filter.label }} <span v-if="filter.key !== 'all'" class="ml-0.5 text-micro opacity-70">{{ filter.count }}</span></button>
         </SlidingTabs>
       </div>
     </div>
@@ -470,10 +470,10 @@ onBeforeUnmount(() => {
           {{ t('common.buttons.retry') }}
         </AppButton>
       </div>
-      <div v-else-if="!rows.length" class="px-5 py-10 text-center text-[13px] text-txt3">
+      <div v-else-if="!rows.length" class="px-5 py-10 text-center text-body-sm text-txt3">
         {{ t('pages.sandboxes.empty') }}
       </div>
-      <div v-else-if="!filteredRows.length" class="px-5 py-10 text-center text-[13px] text-txt3">
+      <div v-else-if="!filteredRows.length" class="px-5 py-10 text-center text-body-sm text-txt3">
         {{ t('pages.sandboxes.noMatching') }}
       </div>
       <div v-else class="flex flex-col gap-2">
@@ -484,11 +484,11 @@ onBeforeUnmount(() => {
         >
           <div class="flex items-start justify-between gap-2.5">
             <div class="min-w-0 flex-1">
-              <div class="flex min-w-0 items-center gap-1.5 font-mono text-[13px] font-medium text-txt">
+              <div class="flex min-w-0 items-center gap-1.5 font-mono text-body-sm font-medium text-txt">
                 <Icon name="terminal" :size="13" class="shrink-0 text-accent-2" />
                 <span class="truncate" :title="s.name">{{ s.name }}</span>
               </div>
-              <div class="mt-1 text-[12px] text-txt2">{{ s.profile }}</div>
+              <div class="mt-1 text-control text-txt2">{{ s.profile }}</div>
             </div>
             <span class="chip sandbox-status shrink-0" :class="statusOf(s).cls">{{ statusOf(s).label }}</span>
           </div>
@@ -498,61 +498,61 @@ onBeforeUnmount(() => {
             <span class="chip border-line text-txt3">{{ t('pages.sandboxes.detail.fields.ttl') }} {{ ttl(s) }}</span>
           </div>
 
-          <div class="mt-2.5 flex flex-col gap-1 text-[12px]">
+          <div class="mt-2.5 flex flex-col gap-1 text-control">
             <div class="flex min-w-0 items-baseline gap-2">
-              <span class="w-[52px] shrink-0 text-[11px] text-txt3">{{ t('pages.sandboxes.meta.source') }}</span>
+              <span class="w-[52px] shrink-0 text-caption text-txt3">{{ t('pages.sandboxes.meta.source') }}</span>
               <div class="min-w-0">
                 <template v-if="s.purpose === 'run'">
                   <div class="flex flex-col gap-0.5">
                     <RouterLink
                       v-if="s.runId"
                       :to="`/runs/${s.runId}`"
-                      class="flex items-center gap-1 text-[12px] text-accent-2 hover:underline"
+                      class="flex items-center gap-1 text-control text-accent-2 hover:underline"
                     ><Icon name="workflow" :size="12" />{{ s.workflowName || s.workflowId || t('pages.sandboxes.source.workflow') }}</RouterLink>
-                    <span v-else class="text-[12px] text-txt2">{{ s.workflowName || t('pages.sandboxes.source.workflow') }}</span>
-                    <span class="font-mono text-[11px] text-txt3">
+                    <span v-else class="text-control text-txt2">{{ s.workflowName || t('pages.sandboxes.source.workflow') }}</span>
+                    <span class="font-mono text-caption text-txt3">
                       run {{ shortId(s.runId) }}<template v-if="s.nodeId"> · {{ s.nodeId }}</template>
                     </span>
                   </div>
                 </template>
-                <span v-else class="text-[12px] text-txt3">{{ sourceText(s) }}</span>
+                <span v-else class="text-control text-txt3">{{ sourceText(s) }}</span>
               </div>
             </div>
             <div class="flex min-w-0 items-baseline gap-2">
-              <span class="w-[52px] shrink-0 text-[11px] text-txt3">{{ t('pages.sandboxes.meta.created') }}</span>
-              <span class="text-[12px] text-txt3">{{ new Date(s.createdAt).toLocaleString() }}</span>
+              <span class="w-[52px] shrink-0 text-caption text-txt3">{{ t('pages.sandboxes.meta.created') }}</span>
+              <span class="text-control text-txt3">{{ new Date(s.createdAt).toLocaleString() }}</span>
             </div>
           </div>
 
           <div class="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-2.5">
             <button
               type="button"
-              class="rounded border border-line px-2 py-1 text-[11px] text-txt2 hover:border-line-strong"
+              class="rounded border border-line px-2 py-1 text-caption text-txt2 hover:border-line-strong"
               @click="copySandboxId(s)"
             >
               <Icon name="copy" :size="12" class="-mt-0.5 mr-0.5 inline" />{{ copiedId === s.id ? t('pages.sandboxes.copied') : t('pages.sandboxes.copyId') }}
             </button>
             <button
               type="button"
-              class="btn-detail-hint rounded border px-2 py-1 text-[11px]"
+              class="btn-detail-hint rounded border px-2 py-1 text-caption"
               @click="openDetail(s)"
             ><Icon name="doc" :size="12" class="-mt-0.5 mr-0.5 inline" />{{ t('common.buttons.details') }}</button>
             <button
               type="button"
-              class="rounded border border-line px-2 py-1 text-[11px] text-txt2 hover:border-line-strong"
+              class="rounded border border-line px-2 py-1 text-caption text-txt2 hover:border-line-strong"
               :disabled="s.containerStatus !== 'running'"
               :class="{ 'opacity-40': s.containerStatus !== 'running' }"
               @click="router.push(`/sandboxes/${s.id}/console`)"
             ><Icon name="terminal" :size="12" class="-mt-0.5 mr-0.5 inline" />{{ t('common.buttons.console') }}</button>
             <button
               type="button"
-              class="rounded border border-line px-2 py-1 text-[11px] text-txt2 hover:border-line-strong disabled:opacity-40"
+              class="rounded border border-line px-2 py-1 text-caption text-txt2 hover:border-line-strong disabled:opacity-40"
               :disabled="s.busy || s.status === 'stopped'"
               @click="stop(s)"
             >{{ t('common.buttons.stop') }}</button>
             <button
               type="button"
-              class="rounded border border-err/30 px-2 py-1 text-[11px] text-err hover:bg-err/10 disabled:opacity-40"
+              class="rounded border border-err/30 px-2 py-1 text-caption text-err hover:bg-err/10 disabled:opacity-40"
               :disabled="s.busy"
               @click="destroyTarget = s"
             ><Icon name="trash" :size="12" class="-mt-0.5 mr-0.5 inline" />{{ t('pages.sandboxes.destroy') }}</button>
@@ -568,8 +568,8 @@ onBeforeUnmount(() => {
       :class="{ 'table-loading': showTableLoading }"
     >
       <div class="scroll-area min-h-0 flex-1 overflow-auto">
-        <table class="w-full min-w-[920px] text-left text-[13px]">
-          <thead class="border-b border-line/80 text-[11px] uppercase tracking-wider text-txt3">
+        <table class="w-full min-w-[920px] text-left text-body-sm">
+          <thead class="border-b border-line/80 text-caption uppercase tracking-wider text-txt3">
             <tr>
               <th class="px-4 py-3 font-medium">{{ t('common.table.sandbox') }}</th>
               <th class="px-4 py-3 font-medium">{{ t('common.table.agent') }}</th>
@@ -646,7 +646,7 @@ onBeforeUnmount(() => {
             <template v-else>
               <tr v-for="s in filteredRows" :key="s.id" class="border-b border-line/60 last:border-0 transition hover:bg-elevated/40">
                 <td class="px-4 py-2.5">
-                  <div class="flex items-center gap-1.5 font-mono text-[12px] text-txt2">
+                  <div class="flex items-center gap-1.5 font-mono text-control text-txt2">
                     <Icon name="terminal" :size="13" class="text-accent-2" />{{ s.name }}
                   </div>
                 </td>
@@ -658,39 +658,39 @@ onBeforeUnmount(() => {
                       <RouterLink
                         v-if="s.runId"
                         :to="`/runs/${s.runId}`"
-                        class="flex items-center gap-1 text-[12px] text-accent-2 hover:underline"
+                        class="flex items-center gap-1 text-control text-accent-2 hover:underline"
                       ><Icon name="workflow" :size="12" />{{ s.workflowName || s.workflowId || t('pages.sandboxes.source.workflow') }}</RouterLink>
-                      <span v-else class="text-[12px] text-txt2">{{ s.workflowName || t('pages.sandboxes.source.workflow') }}</span>
-                      <span class="font-mono text-[11px] text-txt3">
+                      <span v-else class="text-control text-txt2">{{ s.workflowName || t('pages.sandboxes.source.workflow') }}</span>
+                      <span class="font-mono text-caption text-txt3">
                         run {{ shortId(s.runId) }}<template v-if="s.nodeId"> · {{ s.nodeId }}</template>
                       </span>
                     </div>
                   </template>
-                  <span v-else class="text-[12px] text-txt3">{{ sourceText(s) }}</span>
+                  <span v-else class="text-control text-txt3">{{ sourceText(s) }}</span>
                 </td>
                 <td class="px-4 py-2.5"><span class="chip sandbox-status" :class="statusOf(s).cls">{{ statusOf(s).label }}</span></td>
-                <td class="px-4 py-2.5 font-mono text-[12px] text-txt3">{{ ttl(s) }}</td>
-                <td class="px-4 py-2.5 text-[12px] text-txt3">{{ new Date(s.createdAt).toLocaleString() }}</td>
+                <td class="px-4 py-2.5 font-mono text-control text-txt3">{{ ttl(s) }}</td>
+                <td class="px-4 py-2.5 text-control text-txt3">{{ new Date(s.createdAt).toLocaleString() }}</td>
                 <td class="px-4 py-2.5">
                   <div class="flex items-center justify-end gap-1.5">
                     <button
                       type="button"
-                      class="btn-detail-hint rounded border px-2 py-1 text-[11px]"
+                      class="btn-detail-hint rounded border px-2 py-1 text-caption"
                       @click="openDetail(s)"
                     ><Icon name="doc" :size="12" class="-mt-0.5 mr-0.5 inline" />{{ t('common.buttons.details') }}</button>
                     <button
-                      class="rounded border border-line px-2 py-1 text-[11px] text-txt2 hover:border-line-strong"
+                      class="rounded border border-line px-2 py-1 text-caption text-txt2 hover:border-line-strong"
                       :disabled="s.containerStatus !== 'running'"
                       :class="{ 'opacity-40': s.containerStatus !== 'running' }"
                       @click="router.push(`/sandboxes/${s.id}/console`)"
                     ><Icon name="terminal" :size="12" class="-mt-0.5 mr-0.5 inline" />{{ t('common.buttons.console') }}</button>
                     <button
-                      class="rounded border border-line px-2 py-1 text-[11px] text-txt2 hover:border-line-strong disabled:opacity-40"
+                      class="rounded border border-line px-2 py-1 text-caption text-txt2 hover:border-line-strong disabled:opacity-40"
                       :disabled="s.busy || s.status === 'stopped'"
                       @click="stop(s)"
                     >{{ t('common.buttons.stop') }}</button>
                     <button
-                      class="rounded border border-err/30 px-2 py-1 text-[11px] text-err hover:bg-err/10 disabled:opacity-40"
+                      class="rounded border border-err/30 px-2 py-1 text-caption text-err hover:bg-err/10 disabled:opacity-40"
                       :disabled="s.busy"
                       @click="destroyTarget = s"
                     ><Icon name="trash" :size="12" /></button>
@@ -717,7 +717,7 @@ onBeforeUnmount(() => {
         <div class="h-[72px] w-full rounded bg-elevated animate-pulse" />
       </div>
       <div v-else-if="detailError" class="space-y-3">
-        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
           <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
           <div>
             <div class="font-medium">{{ t('pages.sandboxes.detail.loadFailed') }}</div>
@@ -727,12 +727,12 @@ onBeforeUnmount(() => {
       </div>
       <div v-else-if="detailView" class="space-y-5">
         <section>
-          <h3 class="mb-2.5 text-[12px] font-semibold uppercase tracking-wider text-txt3">{{ t('pages.sandboxes.detail.sectionMeta') }}</h3>
+          <h3 class="mb-2.5 text-control font-semibold uppercase tracking-wider text-txt3">{{ t('pages.sandboxes.detail.sectionMeta') }}</h3>
           <div class="rounded-lg border border-line bg-base">
             <div
               v-for="row in detailMetaRows"
               :key="row.key"
-              class="grid grid-cols-[110px_1fr] gap-2 border-b border-line px-3 py-2 text-[12px] last:border-0"
+              class="grid grid-cols-[110px_1fr] gap-2 border-b border-line px-3 py-2 text-control last:border-0"
             >
               <div class="pt-px text-txt3">{{ row.label }}</div>
               <div
@@ -744,20 +744,20 @@ onBeforeUnmount(() => {
         </section>
 
         <section>
-          <h3 class="mb-1 text-[12px] font-semibold uppercase tracking-wider text-txt3">{{ t('pages.sandboxes.detail.sectionProxy') }}</h3>
-          <p class="mb-2.5 text-[11px] leading-snug text-txt3">{{ t('pages.sandboxes.detail.sectionProxyHint') }}</p>
+          <h3 class="mb-1 text-control font-semibold uppercase tracking-wider text-txt3">{{ t('pages.sandboxes.detail.sectionProxy') }}</h3>
+          <p class="mb-2.5 text-caption leading-snug text-txt3">{{ t('pages.sandboxes.detail.sectionProxyHint') }}</p>
           <div class="rounded-lg border border-line bg-base">
             <div
               v-for="row in detailProxyRows"
               :key="row.key"
-              class="grid grid-cols-[110px_1fr_auto] items-start gap-2 border-b border-line px-3 py-2 text-[12px] last:border-0"
+              class="grid grid-cols-[110px_1fr_auto] items-start gap-2 border-b border-line px-3 py-2 text-control last:border-0"
             >
               <div class="pt-px text-txt3">{{ row.label }}</div>
               <div class="min-w-0 break-all font-mono leading-snug text-txt">{{ row.value }}</div>
               <span class="flex shrink-0 items-center gap-1.5 self-center">
                 <button
                   type="button"
-                  class="rounded-md border border-line px-2 py-0.5 text-[11px] text-txt2 hover:border-line-strong hover:text-txt"
+                  class="rounded-md border border-line px-2 py-0.5 text-caption text-txt2 hover:border-line-strong hover:text-txt"
                   :class="{ 'border-ok/40 text-ok': copiedKey === 'proxy-' + row.key }"
                   @click="copyText('proxy-' + row.key, row.value)"
                 >{{ copiedKey === 'proxy-' + row.key ? t('pages.sandboxes.detail.copied') : t('pages.sandboxes.detail.copy') }}</button>
@@ -765,7 +765,7 @@ onBeforeUnmount(() => {
                   v-if="row.preview"
                   type="button"
                   data-testid="sandbox-vnc-open-preview"
-                  class="rounded-md border border-accent bg-accent px-2 py-0.5 text-[11px] text-white transition hover:bg-accent-hover"
+                  class="rounded-md border border-accent btn-accent px-2 py-0.5 text-caption transition"
                   @click="openSandboxVncPreview(detailView.id)"
                 >{{ t('pages.sandboxes.detail.proxy.openPreview') }}</button>
               </span>
@@ -774,27 +774,27 @@ onBeforeUnmount(() => {
         </section>
 
         <section>
-          <h3 class="mb-1 text-[12px] font-semibold uppercase tracking-wider text-txt3">{{ t(detailView.endpointTransport === 'gateway' ? 'pages.sandboxes.detail.sectionEndpointsGateway' : 'pages.sandboxes.detail.sectionEndpoints') }}</h3>
+          <h3 class="mb-1 text-control font-semibold uppercase tracking-wider text-txt3">{{ t(detailView.endpointTransport === 'gateway' ? 'pages.sandboxes.detail.sectionEndpointsGateway' : 'pages.sandboxes.detail.sectionEndpoints') }}</h3>
           <div
             data-testid="sandbox-endpoints-notice"
-            class="rounded-lg mb-2.5 border border-[rgb(var(--c-info)/0.45)] bg-[rgb(var(--c-info)/0.14)] px-3 py-2 text-[12px] leading-snug text-txt"
+            class="rounded-lg mb-2.5 border border-[rgb(var(--c-info)/0.45)] bg-[rgb(var(--c-info)/0.14)] px-3 py-2 text-control leading-snug text-txt"
           >{{ t('pages.sandboxes.detail.endpointsNotice') }}</div>
-          <p class="mb-2.5 text-[11px] leading-snug text-txt3">{{ t(detailView.endpointTransport === 'gateway' ? 'pages.sandboxes.detail.gatewayEndpointsHint' : 'pages.sandboxes.detail.sectionEndpointsHint') }}</p>
+          <p class="mb-2.5 text-caption leading-snug text-txt3">{{ t(detailView.endpointTransport === 'gateway' ? 'pages.sandboxes.detail.gatewayEndpointsHint' : 'pages.sandboxes.detail.sectionEndpointsHint') }}</p>
           <div
             v-if="!detailEndpointRows.length"
-            class="rounded-lg border border-dashed border-line-strong bg-base px-3 py-4 text-center text-[12px] text-txt3"
+            class="rounded-lg border border-dashed border-line-strong bg-base px-3 py-4 text-center text-control text-txt3"
           >{{ t('pages.sandboxes.detail.endpointsEmpty') }}</div>
           <div v-else class="rounded-lg border border-line bg-base">
             <div
               v-for="row in detailEndpointRows"
               :key="row.key"
-              class="grid grid-cols-[110px_1fr_auto] items-start gap-2 border-b border-line px-3 py-2 text-[12px] last:border-0"
+              class="grid grid-cols-[110px_1fr_auto] items-start gap-2 border-b border-line px-3 py-2 text-control last:border-0"
             >
               <div class="pt-px text-txt3">{{ row.label }}</div>
               <div class="min-w-0 break-all font-mono leading-snug text-txt">{{ row.value }}</div>
               <button
                 type="button"
-                class="rounded-md shrink-0 self-center border border-line px-2 py-0.5 text-[11px] text-txt2 hover:border-line-strong hover:text-txt"
+                class="rounded-md shrink-0 self-center border border-line px-2 py-0.5 text-caption text-txt2 hover:border-line-strong hover:text-txt"
                 :class="{ 'border-ok/40 text-ok': copiedKey === 'ep-' + row.key }"
                 @click="copyText('ep-' + row.key, row.value)"
               >{{ copiedKey === 'ep-' + row.key ? t('pages.sandboxes.detail.copied') : t('pages.sandboxes.detail.copy') }}</button>
@@ -810,7 +810,7 @@ onBeforeUnmount(() => {
     <!-- destroy one sandbox -->
     <AppModal :open="!!destroyTarget" :title="t('pages.sandboxes.destroyTitle')" :width="440" @close="!acting && (destroyTarget = null)">
       <div class="space-y-3 text-sm text-txt2">
-        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
           <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
           {{ t('pages.sandboxes.destroyWarning') }}
         </div>
@@ -824,7 +824,7 @@ onBeforeUnmount(() => {
 
     <AppModal :open="cleanupOpen" :title="t('pages.sandboxes.cleanupTitle')" :width="440" @close="!acting && (cleanupOpen = false)">
       <div class="space-y-3 text-sm text-txt2">
-        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
           <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
           {{ t('pages.sandboxes.cleanupWarning') }}
         </div>
@@ -843,7 +843,7 @@ onBeforeUnmount(() => {
   @apply min-w-0 px-0 py-1;
 }
 .sandbox-stat-card strong {
-  @apply text-[24px] font-semibold leading-none tracking-[-0.04em] text-txt;
+  @apply text-size-24 font-semibold leading-none tracking-[-0.04em] text-txt;
 }
 .sandbox-stat-icon {
   @apply flex h-5 w-5 items-center justify-center;
@@ -864,7 +864,7 @@ onBeforeUnmount(() => {
   width: 6px;
   height: 6px;
   margin-right: 1px;
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   background: currentColor;
   box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 14%, transparent);
   content: '';

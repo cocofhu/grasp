@@ -235,7 +235,7 @@ function issueDirectTicket() {
       <p>{{ loadError }}</p>
       <button
         type="button"
-        class="rounded-lg mt-2 inline-flex min-h-11 items-center border border-line px-3 text-[12px] text-txt"
+        class="rounded-lg mt-2 inline-flex min-h-11 items-center border border-line px-3 text-control text-txt"
         @click="retryLoadPreview"
       >
         {{ t('common.chatImage.retry') }}

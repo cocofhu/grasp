@@ -2,8 +2,8 @@
 .agent-tools {
   margin: 0 0 2px;
   color: var(--chat-muted, rgb(var(--c-txt2)));
-  font-size: 12px;
-  line-height: 1.65;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-ratio-1-65);
 }
 /* An open call list already ends in 2px. The group margin would stack on top
    of that, because the timeline is a column flex and these boxes do not collapse.
@@ -17,7 +17,7 @@
   min-width: 0;
   align-items: center;
   gap: 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   text-align: left;
 }
 .agent-tools-head {
@@ -26,10 +26,10 @@
   min-height: 20px;
   max-height: 20px;
   gap: 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 0 4px;
-  font-size: 12px;
-  line-height: 20px;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-px-20);
   font-weight: 500;
   transition: background-color var(--dur-ui), color var(--dur-ui);
 }
@@ -99,17 +99,17 @@ button.agent-tool-row-main:focus-visible,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 .agent-tool-duration,
-.agent-tool-state { flex-shrink: 0; font-size: 11px; }
+.agent-tool-state { flex-shrink: 0; font-size: var(--font-size-caption); }
 .agent-tool-action {
   flex-shrink: 0;
   min-height: 30px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: 4px 7px;
   color: rgb(var(--c-accent-2));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 500;
   transition: background-color var(--dur-ui);
 }
@@ -120,10 +120,10 @@ button.agent-tool-row-main:focus-visible,
   flex-direction: column;
   gap: 12px;
   margin: 2px 0 2px 28px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
-.agent-tool-raw-name { overflow-wrap: anywhere; font-size: 11px; }
-.agent-tool-detail-label { margin-bottom: 3px; font-size: 11px; font-weight: 500; }
+.agent-tool-raw-name { overflow-wrap: anywhere; font-size: var(--font-size-caption); }
+.agent-tool-detail-label { margin-bottom: 3px; font-size: var(--font-size-caption); font-weight: 500; }
 .agent-tool-code {
   max-height: 240px;
   margin: 0;
@@ -132,13 +132,13 @@ button.agent-tool-row-main:focus-visible,
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: rgb(var(--c-txt2));
-  font-size: 12px;
-  line-height: 1.75;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-ratio-1-75);
 }
 .agent-tool-code--failed { border-left: 2px solid rgb(var(--c-err) / .45); padding-left: 12px; }
 .agent-tool-running.animate-spin { animation-duration: 1.4s; }
 @media (pointer: coarse) {
-  .agent-tools-head { height: 20px; min-height: 20px; max-height: 20px; line-height: 20px; }
+  .agent-tools-head { height: 20px; min-height: 20px; max-height: 20px; line-height: var(--line-height-px-20); }
 }
 @media (max-width: 767px) {
   button.agent-tool-row-main,

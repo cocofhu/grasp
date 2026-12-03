@@ -71,11 +71,11 @@ function drill(path: DrillTarget[]) {
           @click="drill(row.drill)"
         >
           <span class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span class="min-w-0 max-w-full text-[13px] font-medium leading-5 text-txt [overflow-wrap:anywhere]" :class="row.drill.length ? 'group-hover:text-accent-2' : ''">{{ row.name }}</span>
-            <span v-if="row.kind === 'workflow'" class="text-[11px] leading-5 text-txt3">{{ sourceLabel(t, 'workflow') }}</span>
+            <span class="min-w-0 max-w-full text-body-sm font-medium leading-5 text-txt [overflow-wrap:anywhere]" :class="row.drill.length ? 'group-hover:text-accent-2' : ''">{{ row.name }}</span>
+            <span v-if="row.kind === 'workflow'" class="text-caption leading-5 text-txt3">{{ sourceLabel(t, 'workflow') }}</span>
           </span>
           <span class="flex shrink-0 items-baseline gap-3 tabular-nums sm:gap-5">
-            <span class="text-[13px] font-semibold leading-5 text-txt" data-testid="token-structure-total" :title="fmtTokenCount(row.value)">{{ fmtCompactTokenCount(row.value) }}</span>
+            <span class="text-body-sm font-semibold leading-5 text-txt" data-testid="token-structure-total" :title="fmtTokenCount(row.value)">{{ fmtCompactTokenCount(row.value) }}</span>
             <span class="w-12 text-right text-xs leading-5 text-txt3" data-testid="token-structure-share" :aria-label="`${t('pages.tokenAnalytics.structure.shareLabel')} ${shareLabel(row.value)}`">{{ shareLabel(row.value) }}</span>
           </span>
         </component>
@@ -88,7 +88,7 @@ function drill(path: DrillTarget[]) {
             v-for="child in row.children"
             :key="`${child.kind}:${child.key}`"
             :type="child.drill.length ? 'button' : undefined"
-            class="inline-flex min-h-7 max-w-full items-baseline gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] leading-4 outline-none"
+            class="inline-flex min-h-7 max-w-full items-baseline gap-1.5 rounded-md px-1.5 py-0.5 text-caption leading-4 outline-none"
             :class="child.drill.length ? 'text-txt2 transition-colors hover:bg-elevated hover:text-accent-2 focus-visible:ring-2 focus-visible:ring-accent/40 motion-reduce:transition-none' : 'text-txt3'"
             data-testid="token-structure-node"
             :data-key="child.key"

@@ -91,13 +91,13 @@ async function onSubmit() {
         <AppButton variant="outline" block @click="loadSetupStatus">{{ t('pages.account.retry') }}</AppButton>
       </div>
       <template v-if="showLoginForm">
-        <div class="mb-1 text-[15px] font-semibold text-txt">{{ t(needsSetup ? 'pages.account.setupTitle' : 'pages.login.title') }}</div>
-        <div v-if="needsSetup" class="mb-6 space-y-1 text-[12px] text-txt3">
+        <div class="mb-1 text-size-15 font-semibold text-txt">{{ t(needsSetup ? 'pages.account.setupTitle' : 'pages.login.title') }}</div>
+        <div v-if="needsSetup" class="mb-6 space-y-1 text-control text-txt3">
           <p>{{ t('pages.account.setupHint') }}</p>
           <code class="block break-all text-txt2">./start.sh setup-code</code>
           <code class="block break-all text-txt2">./start.sh dev setup-code</code>
         </div>
-        <div v-else class="mb-6 text-[12px] text-txt3">{{ t('pages.login.subtitle') }}</div>
+        <div v-else class="mb-6 text-control text-txt3">{{ t('pages.login.subtitle') }}</div>
 
         <div
           v-if="route.query.redirect"
@@ -109,11 +109,11 @@ async function onSubmit() {
           <TruncatedTextTooltip
             :text="redirectTarget"
             data-testid="login-redirect-path"
-            class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[11px] text-txt2"
+            class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-caption text-txt2"
           />
         </div>
 
-        <div v-if="error" class="mb-4 rounded-lg border border-err/30 bg-err/10 px-3 py-2.5 text-[13px] text-err">{{ error }}</div>
+        <div v-if="error" class="mb-4 rounded-lg border border-err/30 bg-err/10 px-3 py-2.5 text-body-sm text-err">{{ error }}</div>
         <form @submit.prevent="onSubmit">
           <label v-if="needsSetup" class="mb-4 flex flex-col gap-1.5 text-xs font-medium text-txt2" for="setup-code">
             {{ t('pages.account.setupCode') }}
@@ -127,7 +127,7 @@ async function onSubmit() {
               type="text"
               autocomplete="username"
               :placeholder="t('pages.login.usernamePlaceholder')"
-              class="w-full rounded border border-line bg-base px-3 py-2 text-sm text-txt outline-none transition focus:border-accent focus:shadow-[0_0_0_2px_rgba(123,97,255,.3)]"
+              class="w-full rounded border border-line bg-base px-3 py-2 text-sm text-txt outline-none transition focus:border-accent focus:shadow-accent-focus"
               :class="fieldError ? 'border-err' : ''"
             />
           </div>
@@ -140,7 +140,7 @@ async function onSubmit() {
               :autocomplete="needsSetup ? 'new-password' : 'current-password'"
               :required="needsSetup"
               :placeholder="t('pages.login.passwordPlaceholder')"
-              class="w-full rounded border border-line bg-base px-3 py-2 text-sm text-txt outline-none transition focus:border-accent focus:shadow-[0_0_0_2px_rgba(123,97,255,.3)]"
+              class="w-full rounded border border-line bg-base px-3 py-2 text-sm text-txt outline-none transition focus:border-accent focus:shadow-accent-focus"
               :class="fieldError ? 'border-err' : ''"
             />
           </div>

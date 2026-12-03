@@ -144,9 +144,9 @@ async function onHideNav() {
 
 <style scoped>
 .app-desktop-sidebar {
-  --sidebar-rail-bg: light-dark(#fcfcfc, rgb(var(--c-base)));
-  --sidebar-panel-bg: light-dark(#fff, rgb(var(--c-surface)));
-  border-radius: 16px;
+  --sidebar-rail-bg: var(--sidebar-rail-surface);
+  --sidebar-panel-bg: var(--sidebar-panel-surface);
+  border-radius: var(--radius-shell);
   background: var(--sidebar-rail-bg);
 }
 .sidebar-app-rail {
@@ -165,7 +165,7 @@ async function onHideNav() {
   flex: none;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   color: color-mix(in srgb, rgb(var(--c-txt2)) 75%, rgb(var(--c-txt3)));
   transition: background-color 160ms ease, color 160ms ease;
 }
@@ -175,7 +175,7 @@ async function onHideNav() {
 }
 .sidebar-app-rail__item.is-active {
   color: rgb(var(--c-txt));
-  background: light-dark(#eaeaea, rgb(var(--c-txt) / .065));
+  background: var(--sidebar-rail-hover);
 }
 .sidebar-app-rail__bottom {
   display: flex;
@@ -195,7 +195,7 @@ async function onHideNav() {
 .sidebar-settings-title {
   padding-left: 4px;
   color: rgb(var(--c-txt));
-  font-size: 18px;
+  font-size: var(--font-size-18);
   font-weight: 600;
   letter-spacing: -.02em;
 }
@@ -207,7 +207,7 @@ async function onHideNav() {
   padding-right: 8px;
 }
 .app-sidebar-brand-row [data-testid="desktop-nav-hide"] {
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   color: rgb(var(--c-txt3));
 }
 .app-sidebar-brand-row [data-testid="desktop-nav-hide"]:hover {
@@ -224,13 +224,13 @@ async function onHideNav() {
 .sidebar-footer :deep([data-testid="status-metrics-compact"]) {
   min-height: 24px;
   height: 24px;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   background: rgb(var(--c-txt) / .025);
 }
 .sidebar-footer :deep([data-testid="lang-select-trigger"]),
 .sidebar-footer :deep([data-testid="shell-theme-toggle"]),
 .sidebar-footer :deep([data-testid="run-notifications-bell"]) {
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: rgb(var(--c-txt2));
 }
 /* Resting secondary text above must not cover the theme button's hover

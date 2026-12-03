@@ -376,7 +376,7 @@ const pending = computed(() => props.nodeRun.status === 'pending')
             v-for="tab in productTabs"
             :key="tab.name"
             type="button"
-            class="rounded-md border px-2 py-0.5 text-[11px]"
+            class="rounded-md border px-2 py-0.5 text-caption"
             :class="
               selectedArtifactName === tab.name
                 ? 'border-accent bg-accent/10 text-accent-2'
@@ -388,7 +388,7 @@ const pending = computed(() => props.nodeRun.status === 'pending')
             {{ artifactTabLabel(tab.name) }}
           </button>
         </div>
-        <div class="text-[11px] text-txt3" data-testid="structured-product-name">{{ spec?.name }}</div>
+        <div class="text-caption text-txt3" data-testid="structured-product-name">{{ spec?.name }}</div>
       </div>
     </div>
 
@@ -423,7 +423,7 @@ const pending = computed(() => props.nodeRun.status === 'pending')
         :run-status="run.status"
       />
 
-      <div v-else class="flex h-[60%] items-center justify-center text-center text-[12px] text-txt3">
+      <div v-else class="flex h-[60%] items-center justify-center text-center text-control text-txt3">
         <div>
           <Icon name="artifact" :size="26" class="mx-auto mb-2 opacity-40" />
           <p v-if="loading">{{ t('pages.structuredProduct.loading') }}</p>

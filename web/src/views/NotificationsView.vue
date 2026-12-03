@@ -261,7 +261,7 @@ defineExpose({
 
 .notifications-header h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--font-size-20);
   letter-spacing: -.02em;
 }
 
@@ -320,7 +320,7 @@ defineExpose({
   gap: 6px;
   color: rgb(var(--c-txt3));
   font-size: var(--font-size-control);
-  line-height: 1;
+  line-height: var(--line-height-single);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -411,9 +411,9 @@ defineExpose({
   display: block;
   overflow: hidden;
   color: rgb(var(--c-txt2));
-  font-size: 14px;
+  font-size: var(--font-size-14);
   font-weight: 500;
-  line-height: 1.65;
+  line-height: var(--line-height-ratio-1-65);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -432,7 +432,7 @@ defineExpose({
   margin-top: 5px;
   color: rgb(var(--c-txt3));
   font-size: var(--font-size-caption);
-  line-height: 1.6;
+  line-height: var(--line-height-ratio-1-6);
 }
 
 .notification-status {
@@ -459,14 +459,14 @@ defineExpose({
   max-width: min(100%, 160px);
   min-width: 0;
   overflow: hidden;
-  font: 10px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--font-size-micro)/var(--line-height-ratio-1-6) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .notification-baseline {
   max-width: 100%;
-  font-size: 10px;
+  font-size: var(--font-size-micro);
   overflow-wrap: anywhere;
 }
 

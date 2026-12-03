@@ -25,7 +25,7 @@ const modes: { value: MarkdownViewMode; label: string }[] = [
       role="radio"
       :aria-checked="modelValue === m.value"
       :data-testid="`md-view-${m.value}`"
-      class="rounded px-2 py-0.5 text-[12px] leading-5 outline-none transition-colors focus:outline-none focus-visible:shadow-[inset_0_0_0_2px_rgba(99,102,241,0.35)]"
+      class="rounded px-2 py-0.5 text-control leading-5 outline-none transition-colors focus:outline-none focus-visible:shadow-agent-focus"
       :class="modelValue === m.value ? 'text-txt' : 'text-txt3 hover:text-txt2'"
       @click="emit('update:modelValue', m.value)"
     >{{ t(m.label) }}</button>

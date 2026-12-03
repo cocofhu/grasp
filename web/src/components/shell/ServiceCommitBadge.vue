@@ -15,7 +15,7 @@ const sha = computed(() => {
   <span
     v-if="sha"
     data-testid="service-commit-badge"
-    class="pointer-events-none absolute right-[14px] bottom-[calc(10px+env(safe-area-inset-bottom,0px))] z-10 font-mono text-[11px] text-txt3"
+    class="pointer-events-none absolute right-[14px] bottom-[calc(10px+env(safe-area-inset-bottom,0px))] z-10 font-mono text-caption text-txt3"
     aria-hidden="true"
   >{{ sha }}</span>
 </template>

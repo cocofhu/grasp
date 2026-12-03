@@ -276,7 +276,7 @@ const agentChatSkills = computed(() => configuredSkillNames(
   >
     <div
       v-if="error && !loadFailed && !loadDenied && agents.length"
-      class="mb-3 shrink-0 border-l-2 border-err/40 px-3 py-2 text-[13px] text-err"
+      class="mb-3 shrink-0 border-l-2 border-err/40 px-3 py-2 text-body-sm text-err"
     >{{ t('pages.agentStudio.errorPrefix') }}{{ error }}</div>
 
     <div class="flex min-h-0 flex-1 flex-col">
@@ -336,33 +336,33 @@ const agentChatSkills = computed(() => configuredSkillNames(
         data-testid="agent-studio-empty-team"
       >
         <template v-if="embedded">
-          <h2 class="m-0 text-[18px] font-semibold text-txt">{{ t('pages.agentStudio.emptyWorkspaceTitle') }}</h2>
-          <p class="m-0 max-w-md text-[13px] leading-6 text-txt3">{{ t('pages.agentStudio.emptyWorkspaceDesc') }}</p>
+          <h2 class="m-0 text-size-18 font-semibold text-txt">{{ t('pages.agentStudio.emptyWorkspaceTitle') }}</h2>
+          <p class="m-0 max-w-md text-body-sm leading-6 text-txt3">{{ t('pages.agentStudio.emptyWorkspaceDesc') }}</p>
           <AppButton variant="primary" icon="plus" data-testid="agent-studio-empty-create" @click="openCreateAgent()">
             {{ t('common.buttons.newAgent') }}
           </AppButton>
           <button
             type="button"
             data-testid="agent-studio-empty-import"
-            class="text-[12px] text-accent-2 hover:underline"
+            class="text-control text-accent-2 hover:underline"
             @click="triggerImport"
           >
             {{ t('pages.agentStudio.exportImport.import') }}
           </button>
         </template>
         <template v-else>
-          <h2 class="m-0 text-[18px] font-semibold text-txt">{{ t('pages.agentStudio.emptyTeamTitle') }}</h2>
-          <p class="m-0 max-w-md text-[13px] leading-6 text-txt3">{{ t('pages.agentStudio.emptyTeamDesc') }}</p>
+          <h2 class="m-0 text-size-18 font-semibold text-txt">{{ t('pages.agentStudio.emptyTeamTitle') }}</h2>
+          <p class="m-0 max-w-md text-body-sm leading-6 text-txt3">{{ t('pages.agentStudio.emptyTeamDesc') }}</p>
           <AppButton variant="primary" icon="users" data-testid="agent-studio-empty-create-team" @click="openCreateTeam">
             {{ t('pages.agentStudio.emptyTeamCta') }}
           </AppButton>
-          <button type="button" class="text-[12px] text-accent-2 hover:underline" @click="openCreateAgent()">
+          <button type="button" class="text-control text-accent-2 hover:underline" @click="openCreateAgent()">
             {{ t('pages.agentStudio.emptyTeamOrSingle') }}
           </button>
           <button
             type="button"
             data-testid="agent-studio-empty-import"
-            class="text-[12px] text-accent-2 hover:underline"
+            class="text-control text-accent-2 hover:underline"
             @click="triggerImport"
           >
             {{ t('pages.agentStudio.exportImport.import') }}
@@ -372,7 +372,7 @@ const agentChatSkills = computed(() => configuredSkillNames(
         <button
           type="button"
           data-testid="agent-studio-empty-defaults"
-          class="mt-2 flex min-h-9 items-center gap-2 rounded px-2 text-left text-[12px] text-txt2 hover:bg-overlay"
+          class="mt-2 flex min-h-9 items-center gap-2 rounded px-2 text-left text-control text-txt2 hover:bg-overlay"
           @click="openDefaults"
         >
           <Icon name="skills" :size="14" class="shrink-0" /><span>{{ t('nav.sharedAgent') }}</span>
@@ -401,13 +401,13 @@ const agentChatSkills = computed(() => configuredSkillNames(
       <div v-else-if="showDefaults" class="flex min-h-0 min-w-0 flex-col overflow-hidden" data-testid="studio-defaults-pane">
         <div data-test="studio-name-bar" class="toolbar-inline-row flex items-center gap-2 border-b border-line px-4">
           <Icon name="skills" :size="15" class="shrink-0 text-accent-2" />
-          <span v-if="isMobile" class="min-w-0 flex-1 truncate text-[13px] font-medium text-txt">{{ t('nav.sharedAgent') }}</span>
+          <span v-if="isMobile" class="min-w-0 flex-1 truncate text-body-sm font-medium text-txt">{{ t('nav.sharedAgent') }}</span>
           <AgentSwitcher v-else :label="t('nav.sharedAgent')" v-bind="switcherProps" v-on="switcherEvents" />
           <button
             v-if="isMobile"
             type="button"
             data-test="sidebar-switch"
-            class="inline-flex min-h-11 shrink-0 items-center gap-1 rounded border border-line bg-elevated px-2.5 text-[12px] text-txt2 transition hover:border-line-strong hover:text-txt"
+            class="inline-flex min-h-11 shrink-0 items-center gap-1 rounded border border-line bg-elevated px-2.5 text-control text-txt2 transition hover:border-line-strong hover:text-txt"
             :title="t('pages.agentStudio.mobile.switchTitle')"
             :aria-label="t('pages.agentStudio.mobile.switchAria')"
             @click="openSidebarSheet"
@@ -439,7 +439,7 @@ const agentChatSkills = computed(() => configuredSkillNames(
               ref="agentNameEl"
               type="button"
               data-test="agent-name"
-              class="min-w-0 flex-1 truncate text-left text-[13px] font-medium text-txt"
+              class="min-w-0 flex-1 truncate text-left text-body-sm font-medium text-txt"
               :class="agentNameTruncated ? 'cursor-pointer' : 'cursor-default'"
               :title="activeName"
               :aria-label="agentNameTruncated ? t('pages.agentStudio.mobile.fullNameAria') : undefined"
@@ -448,7 +448,7 @@ const agentChatSkills = computed(() => configuredSkillNames(
             <button
               type="button"
               data-test="sidebar-switch"
-              class="inline-flex min-h-11 shrink-0 items-center gap-1 rounded border border-line bg-elevated px-2.5 text-[12px] text-txt2 transition hover:border-line-strong hover:text-txt"
+              class="inline-flex min-h-11 shrink-0 items-center gap-1 rounded border border-line bg-elevated px-2.5 text-control text-txt2 transition hover:border-line-strong hover:text-txt"
               :title="t('pages.agentStudio.mobile.switchTitle')"
               :aria-label="t('pages.agentStudio.mobile.switchAria')"
               @click="openSidebarSheet"
@@ -602,13 +602,13 @@ const agentChatSkills = computed(() => configuredSkillNames(
           <div class="rounded-md flex h-10 w-10 items-center justify-center border border-info/35 bg-info/10 text-info">
             <Icon name="alert" :size="20" />
           </div>
-          <h3 class="text-[14px] font-semibold text-txt">{{ t('pages.agentStudio.mobile.desktopOnlyTitle') }}</h3>
-          <p class="max-w-[28ch] text-[12.5px] leading-relaxed text-txt2">
+          <h3 class="text-size-14 font-semibold text-txt">{{ t('pages.agentStudio.mobile.desktopOnlyTitle') }}</h3>
+          <p class="max-w-[28ch] text-size-12-5 leading-relaxed text-txt2">
             {{ t('pages.agentStudio.mobile.desktopOnlyDesc', { tab: studioTabLabel }) }}
           </p>
           <button
             type="button"
-            class="rounded-md min-h-11 border border-line bg-transparent px-4 text-[13px] text-txt2 hover:border-accent hover:text-txt"
+            class="rounded-md min-h-11 border border-line bg-transparent px-4 text-body-sm text-txt2 hover:border-accent hover:text-txt"
             data-testid="studio-mobile-back-files"
             @click="requestStudioTab('files')"
           >
@@ -665,7 +665,7 @@ const agentChatSkills = computed(() => configuredSkillNames(
       </div>
       <div
         v-else
-        class="flex min-h-0 min-w-0 flex-col items-center justify-center gap-2 text-[13px] text-txt3"
+        class="flex min-h-0 min-w-0 flex-col items-center justify-center gap-2 text-body-sm text-txt3"
       >
         <Icon name="robot" :size="24" class="opacity-50" />
         <span>{{ t('pages.agentStudio.tree.noSelection') }}</span>
@@ -676,11 +676,11 @@ const agentChatSkills = computed(() => configuredSkillNames(
 
     <!-- prompt modal (create / rename) -->
     <AppModal :open="!!promptCfg" :title="promptCfg?.title" :width="420" @close="promptCfg = null">
-      <label class="mb-1 block text-[12px] text-txt2">{{ promptCfg?.label }}</label>
+      <label class="mb-1 block text-control text-txt2">{{ promptCfg?.label }}</label>
       <input
         v-model="promptValue"
         :placeholder="promptCfg?.placeholder"
-        class="w-full rounded-md border border-line bg-base px-3 py-2 text-[13px] text-txt outline-none focus:border-accent"
+        class="w-full rounded-md border border-line bg-base px-3 py-2 text-body-sm text-txt outline-none focus:border-accent"
         :class="{
           'border-err': !!promptError,
           'border-ok/55': !!promptOkMsg && !promptError,
@@ -688,9 +688,9 @@ const agentChatSkills = computed(() => configuredSkillNames(
         @input="refreshPromptFeedback"
         @keyup.enter="promptOk"
       />
-      <p v-if="promptError" class="mt-2 text-[12px] text-err">{{ promptError }}</p>
-      <p v-else-if="promptOkMsg" class="mt-2 text-[12px] text-ok">{{ promptOkMsg }}</p>
-      <p v-if="promptCfg?.hint" class="mt-3 text-[12px] leading-relaxed text-txt2">{{ promptCfg.hint }}</p>
+      <p v-if="promptError" class="mt-2 text-control text-err">{{ promptError }}</p>
+      <p v-else-if="promptOkMsg" class="mt-2 text-control text-ok">{{ promptOkMsg }}</p>
+      <p v-if="promptCfg?.hint" class="mt-3 text-control leading-relaxed text-txt2">{{ promptCfg.hint }}</p>
       <template #footer>
         <AppButton size="sm" variant="ghost" @click="promptCfg = null">{{ t('common.buttons.cancel') }}</AppButton>
         <AppButton size="sm" variant="primary" :disabled="!promptCanSubmit" @click="promptOk">{{ t('pages.agentStudio.dialogs.confirm') }}</AppButton>
@@ -699,7 +699,7 @@ const agentChatSkills = computed(() => configuredSkillNames(
 
     <!-- confirm modal (delete / discard) -->
     <AppModal :open="!!confirmCfg" :title="confirmCfg?.title" :width="420" @close="confirmCfg = null">
-      <p class="text-[13px] leading-6 text-txt2">{{ confirmCfg?.message }}</p>
+      <p class="text-body-sm leading-6 text-txt2">{{ confirmCfg?.message }}</p>
       <template #footer>
         <AppButton size="sm" variant="ghost" @click="confirmCfg = null">{{ t('common.buttons.cancel') }}</AppButton>
         <AppButton size="sm" :variant="confirmCfg?.danger ? 'danger' : 'primary'" @click="confirmOk">{{ confirmCfg?.confirmText || t('pages.agentStudio.dialogs.confirm') }}</AppButton>
@@ -726,7 +726,7 @@ const agentChatSkills = computed(() => configuredSkillNames(
         >
           <div class="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line-strong/70" aria-hidden="true" />
           <div class="flex shrink-0 items-center gap-1.5 border-b border-line px-3 py-2.5">
-            <h3 class="min-w-0 flex-1 truncate text-[14px] font-semibold text-txt">
+            <h3 class="min-w-0 flex-1 truncate text-size-14 font-semibold text-txt">
               {{ t('pages.agentStudio.mobile.sheetTitle') }}
             </h3>
             <button
@@ -794,7 +794,7 @@ const agentChatSkills = computed(() => configuredSkillNames(
       :width="420"
       @close="leaveConfirmCancel"
     >
-      <p class="text-[13px] leading-6 text-txt2">{{ leaveConfirmCfg?.message }}</p>
+      <p class="text-body-sm leading-6 text-txt2">{{ leaveConfirmCfg?.message }}</p>
       <template #footer>
         <div class="flex w-full flex-col gap-2 sm:flex-row sm:justify-end">
           <AppButton
@@ -828,7 +828,7 @@ const agentChatSkills = computed(() => configuredSkillNames(
       close-on-esc
       @close="cancelBundleSecrets"
     >
-      <p class="text-[13px] leading-6 text-txt2">{{ t('pages.agentStudio.exportImport.bundleSecrets.body') }}</p>
+      <p class="text-body-sm leading-6 text-txt2">{{ t('pages.agentStudio.exportImport.bundleSecrets.body') }}</p>
       <template #footer>
         <AppButton size="sm" variant="ghost" @click="cancelBundleSecrets">{{ t('common.buttons.cancel') }}</AppButton>
         <AppButton size="sm" variant="primary" :disabled="exporting" @click="confirmBundleSecrets">
@@ -845,8 +845,8 @@ const agentChatSkills = computed(() => configuredSkillNames(
       close-on-esc
       @close="closeBatchConflict"
     >
-      <p class="text-[13px] leading-6 text-txt2">{{ t('pages.agentStudio.exportImport.batchConflict.intro') }}</p>
-      <ul class="rounded-md mt-2 max-h-32 overflow-auto border border-line bg-base px-3 py-2 text-[12px] text-txt">
+      <p class="text-body-sm leading-6 text-txt2">{{ t('pages.agentStudio.exportImport.batchConflict.intro') }}</p>
+      <ul class="rounded-md mt-2 max-h-32 overflow-auto border border-line bg-base px-3 py-2 text-control text-txt">
         <li v-for="n in batchConflictNames" :key="n" class="font-mono">{{ n }}</li>
       </ul>
       <div class="mt-3 flex flex-col gap-2">
@@ -855,31 +855,31 @@ const agentChatSkills = computed(() => configuredSkillNames(
           class="rounded-lg w-full border border-accent/50 bg-accent-dim px-3 py-2.5 text-left"
           @click="confirmBatchRename"
         >
-          <div class="text-[13px] font-medium text-txt">{{ t('pages.agentStudio.exportImport.batchConflict.rename') }}</div>
-          <div class="text-[11.5px] text-txt3">{{ t('pages.agentStudio.exportImport.batchConflict.renameDesc') }}</div>
+          <div class="text-body-sm font-medium text-txt">{{ t('pages.agentStudio.exportImport.batchConflict.rename') }}</div>
+          <div class="text-size-11-5 text-txt3">{{ t('pages.agentStudio.exportImport.batchConflict.renameDesc') }}</div>
         </button>
         <button
           type="button"
           class="rounded-lg w-full border border-err/40 bg-base px-3 py-2.5 text-left hover:bg-err/10"
           @click="confirmBatchOverwrite"
         >
-          <div class="text-[13px] font-medium text-err">{{ t('pages.agentStudio.exportImport.batchConflict.overwrite') }}</div>
-          <div class="text-[11.5px] text-txt3">{{ t('pages.agentStudio.exportImport.batchConflict.overwriteDesc') }}</div>
+          <div class="text-body-sm font-medium text-err">{{ t('pages.agentStudio.exportImport.batchConflict.overwrite') }}</div>
+          <div class="text-size-11-5 text-txt3">{{ t('pages.agentStudio.exportImport.batchConflict.overwriteDesc') }}</div>
         </button>
         <button
           type="button"
           class="rounded-md w-full border border-line bg-base px-3 py-2.5 text-left hover:bg-elevated"
           @click="closeBatchConflict"
         >
-          <div class="text-[13px] font-medium text-txt">{{ t('pages.agentStudio.exportImport.batchConflict.cancel') }}</div>
-          <div class="text-[11.5px] text-txt3">{{ t('pages.agentStudio.exportImport.batchConflict.cancelDesc') }}</div>
+          <div class="text-body-sm font-medium text-txt">{{ t('pages.agentStudio.exportImport.batchConflict.cancel') }}</div>
+          <div class="text-size-11-5 text-txt3">{{ t('pages.agentStudio.exportImport.batchConflict.cancelDesc') }}</div>
         </button>
       </div>
     </AppModal>
 
     <!-- unsaved export guide -->
     <AppModal :open="showUnsavedExport" :title="t('pages.agentStudio.exportImport.unsavedExport.title')" :width="420" @close="cancelUnsavedExport">
-      <p class="text-[13px] leading-6 text-txt2">{{ t('pages.agentStudio.exportImport.unsavedExport.message', { name: activeName }) }}</p>
+      <p class="text-body-sm leading-6 text-txt2">{{ t('pages.agentStudio.exportImport.unsavedExport.message', { name: activeName }) }}</p>
       <template #footer>
         <AppButton size="sm" variant="ghost" @click="cancelUnsavedExport">{{ t('common.buttons.cancel') }}</AppButton>
         <AppButton size="sm" variant="outline" :disabled="exporting" @click="discardAndExport">{{ t('pages.agentStudio.exportImport.unsavedExport.discard') }}</AppButton>
@@ -889,7 +889,7 @@ const agentChatSkills = computed(() => configuredSkillNames(
 
     <!-- import discard confirm -->
     <AppModal :open="showImportDiscardConfirm" :title="t('pages.agentStudio.exportImport.discardImport.title')" :width="420" @close="onImportDiscardCancel">
-      <p class="text-[13px] leading-6 text-txt2">{{ t('pages.agentStudio.exportImport.discardImport.message', { name: activeName }) }}</p>
+      <p class="text-body-sm leading-6 text-txt2">{{ t('pages.agentStudio.exportImport.discardImport.message', { name: activeName }) }}</p>
       <template #footer>
         <AppButton size="sm" variant="ghost" @click="onImportDiscardCancel">{{ t('common.buttons.cancel') }}</AppButton>
         <AppButton size="sm" variant="danger" @click="onImportDiscardConfirm">{{ t('pages.agentStudio.exportImport.discardImport.confirm') }}</AppButton>
@@ -898,7 +898,7 @@ const agentChatSkills = computed(() => configuredSkillNames(
 
     <!-- import name conflict -->
     <AppModal :open="showImportConflict" :title="t('pages.agentStudio.exportImport.conflict.title')" :width="460" @close="closeImportConflict">
-      <p class="text-[13px] leading-6 text-txt2">{{ t('pages.agentStudio.exportImport.conflict.intro', { name: importConflictName }) }}</p>
+      <p class="text-body-sm leading-6 text-txt2">{{ t('pages.agentStudio.exportImport.conflict.intro', { name: importConflictName }) }}</p>
       <div class="mt-3 flex flex-col gap-2">
         <button
           type="button"
@@ -906,8 +906,8 @@ const agentChatSkills = computed(() => configuredSkillNames(
           :class="importConflictAction === 'overwrite' ? 'border-accent/50 bg-accent-dim' : 'border-line bg-base hover:bg-elevated'"
           @click="selectImportConflict('overwrite')"
         >
-          <div class="text-[13px] font-medium text-txt">{{ t('pages.agentStudio.exportImport.conflict.overwrite') }}</div>
-          <div class="text-[11.5px] text-txt3">{{ t('pages.agentStudio.exportImport.conflict.overwriteDesc') }}</div>
+          <div class="text-body-sm font-medium text-txt">{{ t('pages.agentStudio.exportImport.conflict.overwrite') }}</div>
+          <div class="text-size-11-5 text-txt3">{{ t('pages.agentStudio.exportImport.conflict.overwriteDesc') }}</div>
         </button>
         <button
           type="button"
@@ -915,8 +915,8 @@ const agentChatSkills = computed(() => configuredSkillNames(
           :class="importConflictAction === 'rename' ? 'border-accent/50 bg-accent-dim' : 'border-line bg-base hover:bg-elevated'"
           @click="selectImportConflict('rename')"
         >
-          <div class="text-[13px] font-medium text-txt">{{ t('pages.agentStudio.exportImport.conflict.rename') }}</div>
-          <div class="text-[11.5px] text-txt3">{{ t('pages.agentStudio.exportImport.conflict.renameDesc') }}</div>
+          <div class="text-body-sm font-medium text-txt">{{ t('pages.agentStudio.exportImport.conflict.rename') }}</div>
+          <div class="text-size-11-5 text-txt3">{{ t('pages.agentStudio.exportImport.conflict.renameDesc') }}</div>
         </button>
         <button
           type="button"
@@ -924,18 +924,18 @@ const agentChatSkills = computed(() => configuredSkillNames(
           :class="importConflictAction === 'cancel' ? 'border-accent/50 bg-accent-dim' : 'border-line bg-base hover:bg-elevated'"
           @click="selectImportConflict('cancel')"
         >
-          <div class="text-[13px] font-medium text-txt">{{ t('pages.agentStudio.exportImport.conflict.cancel') }}</div>
-          <div class="text-[11.5px] text-txt3">{{ t('pages.agentStudio.exportImport.conflict.cancelDesc') }}</div>
+          <div class="text-body-sm font-medium text-txt">{{ t('pages.agentStudio.exportImport.conflict.cancel') }}</div>
+          <div class="text-size-11-5 text-txt3">{{ t('pages.agentStudio.exportImport.conflict.cancelDesc') }}</div>
         </button>
       </div>
       <div v-if="importConflictAction === 'rename'" class="mt-3.5">
-        <label class="mb-1.5 block text-[12px] text-txt2">{{ t('pages.agentStudio.exportImport.conflict.newName') }}</label>
+        <label class="mb-1.5 block text-control text-txt2">{{ t('pages.agentStudio.exportImport.conflict.newName') }}</label>
         <input
           v-model="importRenameValue"
-          class="w-full rounded-md border border-line bg-base px-3 py-2 font-mono text-[13px] text-txt outline-none focus:border-accent"
+          class="w-full rounded-md border border-line bg-base px-3 py-2 font-mono text-body-sm text-txt outline-none focus:border-accent"
           @keyup.enter="confirmImportConflict"
         />
-        <p v-if="importRenameError" class="mt-2 text-[12px] text-err">{{ importRenameError }}</p>
+        <p v-if="importRenameError" class="mt-2 text-control text-err">{{ importRenameError }}</p>
       </div>
       <template #footer>
         <AppButton size="sm" variant="ghost" @click="closeImportConflict">{{ t('common.buttons.cancel') }}</AppButton>
@@ -945,7 +945,7 @@ const agentChatSkills = computed(() => configuredSkillNames(
 
     <!-- import error -->
     <AppModal :open="showImportErrorModal" :title="t('pages.agentStudio.exportImport.importError.title')" :width="420" @close="showImportErrorModal = false">
-      <p class="text-[13px] leading-6 text-txt2">{{ importErrorMessage || t('pages.agentStudio.exportImport.importError.invalidZip') }}</p>
+      <p class="text-body-sm leading-6 text-txt2">{{ importErrorMessage || t('pages.agentStudio.exportImport.importError.invalidZip') }}</p>
       <template #footer>
         <AppButton size="sm" variant="primary" @click="showImportErrorModal = false">{{ t('pages.agentStudio.exportImport.importError.ok') }}</AppButton>
       </template>
@@ -963,11 +963,11 @@ const agentChatSkills = computed(() => configuredSkillNames(
       <div
         v-if="isMobile && showFullNameTip"
         data-test="agent-name-tip"
-        class="rounded-lg fixed z-[9999] border border-line bg-elevated px-3 py-2.5 text-[12.5px] text-txt shadow-card"
+        class="rounded-lg fixed z-[9999] border border-line bg-elevated px-3 py-2.5 text-size-12-5 text-txt shadow-card"
         :style="fullNameTipStyle"
         @click.stop
       >
-        <small class="mb-1 block text-[11px] text-txt3">{{ t('pages.agentStudio.mobile.fullNameLabel') }}</small>
+        <small class="mb-1 block text-caption text-txt3">{{ t('pages.agentStudio.mobile.fullNameLabel') }}</small>
         <b class="break-all font-semibold">{{ activeName }}</b>
       </div>
     </Teleport>
@@ -991,7 +991,7 @@ const agentChatSkills = computed(() => configuredSkillNames(
         <div
           v-if="toastMsg"
           data-test="studio-toast"
-          class="rounded-lg fixed bottom-5 right-5 z-[10000] border border-line bg-elevated px-3.5 py-2 text-[12px] text-txt2 shadow-card"
+          class="rounded-lg fixed bottom-5 right-5 z-[10000] border border-line bg-elevated px-3.5 py-2 text-control text-txt2 shadow-card"
         >
           {{ toastMsg }}
         </div>

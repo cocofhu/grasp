@@ -65,6 +65,6 @@ watch(() => [props.open, props.returnFocus] as const, async ([open, returnFocus]
 <style scoped>
 .credential-inline-editor { min-width: 0; width: 100%; }
 .credential-inline-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
-.credential-inline-heading h3 { margin: 0; color: rgb(var(--c-txt)); font-size: 16px; font-weight: 600; }
+.credential-inline-heading h3 { margin: 0; color: rgb(var(--c-txt)); font-size: var(--font-size-16); font-weight: 600; }
 .credential-inline-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 24px; padding-top: 20px; border-top: 1px solid rgb(var(--c-line)); }
 </style>

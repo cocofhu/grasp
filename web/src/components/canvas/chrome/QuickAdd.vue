@@ -91,13 +91,13 @@ function indexOf(item: PaletteItem) {
     data-testid="quick-add"
   >
     <div class="border-b border-line px-3 pb-2 pt-2.5">
-      <div class="mb-1.5 text-[11px] font-medium text-txt3">{{ title }}</div>
+      <div class="mb-1.5 text-caption font-medium text-txt3">{{ title }}</div>
       <div class="relative">
         <Icon name="search" :size="14" class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-txt3" />
         <input
           ref="input"
           v-model="q"
-          class="input pl-8 text-[13px]"
+          class="input pl-8 text-body-sm"
           :placeholder="t('canvas.quickAdd.placeholder')"
           role="combobox"
           aria-autocomplete="list"
@@ -112,9 +112,9 @@ function indexOf(item: PaletteItem) {
       </div>
     </div>
     <div id="quick-add-list" ref="list" class="scroll-area min-h-0 flex-1 overflow-y-auto p-1.5" role="listbox">
-      <p v-if="!flat.length" class="px-3 py-6 text-center text-[12px] text-txt3">{{ t('canvas.quickAdd.empty') }}</p>
+      <p v-if="!flat.length" class="px-3 py-6 text-center text-control text-txt3">{{ t('canvas.quickAdd.empty') }}</p>
       <div v-for="g in grouped" :key="g.group" class="mb-1">
-        <div class="px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-txt3">{{ t(GROUP_KEYS[g.group]) }}</div>
+        <div class="px-2 pb-1 pt-1.5 text-micro font-semibold uppercase tracking-wider text-txt3">{{ t(GROUP_KEYS[g.group]) }}</div>
         <button
           v-for="it in g.items"
           :id="`qa-${it.key}`"
@@ -131,18 +131,18 @@ function indexOf(item: PaletteItem) {
         >
           <span
             v-if="it.agent"
-            class="cnode-avatar !h-6 !w-6 text-[11px]"
+            class="cnode-avatar !h-6 !w-6 text-caption"
             :style="{ background: `rgb(var(${agentHueVar(it.agent)}) / 0.16)`, color: `rgb(var(${agentHueVar(it.agent)}))` }"
             aria-hidden="true"
           >{{ agentInitial(it.agent) }}</span>
           <span v-else class="cnode-icon !h-6 !w-6" aria-hidden="true"><Icon :name="it.icon || 'robot'" :size="13" /></span>
           <span class="min-w-0 flex-1">
-            <span class="block truncate text-[13px] text-txt">{{ it.label }}</span>
-            <span class="block truncate text-[11px] text-txt3">{{ it.desc }}</span>
+            <span class="block truncate text-body-sm text-txt">{{ it.label }}</span>
+            <span class="block truncate text-caption text-txt3">{{ it.desc }}</span>
           </span>
         </button>
       </div>
     </div>
-    <div class="border-t border-line px-3 py-1.5 text-[10.5px] text-txt3">{{ t('canvas.quickAdd.hint') }}</div>
+    <div class="border-t border-line px-3 py-1.5 text-size-10-5 text-txt3">{{ t('canvas.quickAdd.hint') }}</div>
   </div>
 </template>

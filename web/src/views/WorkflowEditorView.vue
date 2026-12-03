@@ -636,21 +636,21 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
     <div class="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
       <button
         type="button"
-        class="flex min-h-11 items-center gap-1 text-[13px] text-txt3 hover:text-txt"
+        class="flex min-h-11 items-center gap-1 text-body-sm text-txt3 hover:text-txt"
         data-testid="workflow-editor-back"
         @click="goBackToWorkflows"
       >
         <Icon name="arrow-left" :size="15" />{{ t('pages.sandboxConsole.back') }}
       </button>
-      <span class="truncate text-[13px] font-medium text-txt">{{ wf.name }}</span>
+      <span class="truncate text-body-sm font-medium text-txt">{{ wf.name }}</span>
     </div>
     <div class="flex flex-1 flex-col items-center px-5 py-8 text-center">
       <div class="mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-info/35 bg-info/10 text-info"><Icon name="workflow-empty" :size="22" :interactive="false" /></div>
-      <h3 class="text-[14px] font-semibold text-txt">{{ t('pages.workflowEditor.mobile.title') }}</h3>
-      <p class="mt-2 max-w-[32ch] text-[12.5px] leading-relaxed text-txt2">{{ t('pages.workflowEditor.mobile.desc') }}</p>
+      <h3 class="text-size-14 font-semibold text-txt">{{ t('pages.workflowEditor.mobile.title') }}</h3>
+      <p class="mt-2 max-w-[32ch] text-size-12-5 leading-relaxed text-txt2">{{ t('pages.workflowEditor.mobile.desc') }}</p>
       <button
         type="button"
-        class="mt-4 min-h-11 rounded-md border border-line bg-transparent px-4 text-[13px] text-txt2 hover:border-accent hover:text-txt"
+        class="mt-4 min-h-11 rounded-md border border-line bg-transparent px-4 text-body-sm text-txt2 hover:border-accent hover:text-txt"
         data-testid="workflow-editor-peek"
         @click="showFlowPeek = !showFlowPeek"
       >
@@ -658,8 +658,8 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
       </button>
     </div>
     <div v-if="showFlowPeek" class="mx-4 mb-6 rounded-lg border border-line bg-surface p-3 text-left" data-testid="workflow-editor-summary">
-      <div class="mb-2 text-[11px] uppercase tracking-wider text-txt3">{{ t('pages.workflowEditor.mobile.summaryLabel') }}</div>
-      <p v-if="!wf.nodes.length" class="text-[12px] text-txt3">{{ t('pages.workflowEditor.mobile.empty') }}</p>
+      <div class="mb-2 text-caption uppercase tracking-wider text-txt3">{{ t('pages.workflowEditor.mobile.summaryLabel') }}</div>
+      <p v-if="!wf.nodes.length" class="text-control text-txt3">{{ t('pages.workflowEditor.mobile.empty') }}</p>
       <div
         v-for="n in wf.nodes"
         :key="n.id"
@@ -667,9 +667,9 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
         data-testid="workflow-editor-node-row"
       >
         <span class="h-2 w-2 shrink-0 bg-accent" :data-node-type="n.type" />
-        <span class="min-w-0 truncate text-[13px] text-txt">{{ NODE_DEFS[n.type]?.label || n.type }} · {{ n.label }}</span>
+        <span class="min-w-0 truncate text-body-sm text-txt">{{ NODE_DEFS[n.type]?.label || n.type }} · {{ n.label }}</span>
       </div>
-      <p class="mt-2 text-[11px] text-txt3">{{ t('pages.workflowEditor.mobile.noEdit') }}</p>
+      <p class="mt-2 text-caption text-txt3">{{ t('pages.workflowEditor.mobile.noEdit') }}</p>
     </div>
   </div>
 
@@ -684,12 +684,12 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
       >
         <Icon name="arrow-left" :size="17" />
       </button>
-      <nav class="flex min-w-0 items-center gap-1 text-[13px]" :aria-label="t('canvas.topbar.workspace')">
+      <nav class="flex min-w-0 items-center gap-1 text-body-sm" :aria-label="t('canvas.topbar.workspace')">
         <RouterLink :to="WORKFLOWS_PATH" class="max-w-[180px] truncate text-txt3 hover:text-txt" data-testid="editor-breadcrumb-workflows">
           {{ t('pages.workflowList.title') }}
         </RouterLink>
         <span class="text-txt3" aria-hidden="true">/</span>
-        <span class="inline-grid min-w-0 max-w-[320px] text-[14px] font-semibold">
+        <span class="inline-grid min-w-0 max-w-[320px] text-size-14 font-semibold">
           <span class="invisible col-start-1 row-start-1 overflow-hidden whitespace-pre px-1.5 py-1" aria-hidden="true">{{ wf.name || ' ' }}&#8203;&nbsp;</span>
           <input
             v-model="wf.name"
@@ -703,7 +703,7 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
       </nav>
       <StatusPill :status="wf.status" size="sm" />
       <span
-        class="inline-flex shrink-0 items-center gap-1 text-[11.5px]"
+        class="inline-flex shrink-0 items-center gap-1 text-size-11-5"
         :class="{
           'text-txt3': saver.status.value === 'saved',
           'text-txt2': saver.status.value === 'saving',
@@ -728,7 +728,7 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
       <div ref="issuesRoot" class="relative">
         <button
           type="button"
-          class="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] transition-colors"
+          class="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-control transition-colors"
           :class="issueCount ? 'text-warn hover:bg-warn/10' : 'text-txt3 hover:bg-elevated'"
           :aria-expanded="showIssues"
           data-testid="editor-issues"
@@ -743,14 +743,14 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
             :key="i"
             type="button"
             role="menuitem"
-            class="flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] hover:bg-elevated"
+            class="flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left text-control hover:bg-elevated"
             :class="iss.nodeId ? '' : 'cursor-default'"
             :data-testid="`editor-issue-${i}`"
             @click="jumpToIssue(iss.nodeId)"
           >
             <Icon name="alert" :size="12" class="mt-0.5 shrink-0 text-warn" />
             <span class="min-w-0 flex-1">
-              <span v-if="iss.nodeId" class="block truncate text-[11px] text-txt3">{{ nodeLabel(iss.nodeId) }}</span>
+              <span v-if="iss.nodeId" class="block truncate text-caption text-txt3">{{ nodeLabel(iss.nodeId) }}</span>
               <span class="block text-txt">{{ iss.message }}</span>
             </span>
           </button>
@@ -838,7 +838,7 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
       </div>
     </header>
 
-    <div v-if="errorMsg" class="flex shrink-0 items-center gap-2 border-b border-err/30 bg-err/10 px-4 py-2 text-[12px] text-err" role="alert">
+    <div v-if="errorMsg" class="flex shrink-0 items-center gap-2 border-b border-err/30 bg-err/10 px-4 py-2 text-control text-err" role="alert">
       <Icon name="alert" :size="14" class="shrink-0" />{{ errorMsg }}
       <button
         v-if="hydrateFailed"
@@ -854,7 +854,7 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
 
     <div
       v-if="backupOffer"
-      class="flex shrink-0 items-center gap-2 border-b border-warn/30 bg-warn/10 px-4 py-2 text-[12px] text-txt"
+      class="flex shrink-0 items-center gap-2 border-b border-warn/30 bg-warn/10 px-4 py-2 text-control text-txt"
       role="status"
       data-testid="editor-backup-banner"
     >
@@ -895,7 +895,7 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
         :key="tab"
         type="button"
         role="tab"
-        class="relative px-3.5 py-2.5 text-[13px] font-medium transition"
+        class="relative px-3.5 py-2.5 text-body-sm font-medium transition"
         :class="activeTab === tab ? 'text-txt' : 'text-txt3 hover:text-txt2'"
         :aria-selected="activeTab === tab"
         :disabled="tab !== 'canvas' && !wf.id"
@@ -945,7 +945,7 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
         />
         <div
           v-if="preview"
-          class="cchrome absolute left-1/2 top-3 z-20 inline-flex -translate-x-1/2 items-center gap-2 py-1 pl-3 pr-1 text-[12px] text-txt"
+          class="cchrome absolute left-1/2 top-3 z-20 inline-flex -translate-x-1/2 items-center gap-2 py-1 pl-3 pr-1 text-control text-txt"
           role="status"
           data-testid="editor-preview-banner"
         >
@@ -986,10 +986,10 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
           data-testid="workflow-editor-hydrate-failed"
           role="alert"
         >
-          <p class="text-[13px] text-err">{{ t('pages.workflowEditor.loadFailed') }}</p>
+          <p class="text-body-sm text-err">{{ t('pages.workflowEditor.loadFailed') }}</p>
           <button
             type="button"
-            class="inline-flex min-h-11 items-center rounded-lg border border-line bg-surface px-3 text-[12px] font-medium text-txt hover:bg-elevated"
+            class="inline-flex min-h-11 items-center rounded-lg border border-line bg-surface px-3 text-control font-medium text-txt hover:bg-elevated"
             data-testid="workflow-editor-hydrate-retry-canvas"
             @click="loadExistingWorkflow"
           >
@@ -1027,8 +1027,8 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
           <div class="pub-pop mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-ok/15 text-ok">
             <Icon name="check" :size="34" />
           </div>
-          <div class="text-[15px] font-semibold text-txt">{{ t('canvas.publish.done', { n: wf.publishedVersion }) }}</div>
-          <div class="mt-1 text-[12px] text-txt3">{{ t('canvas.publish.doneNote') }}</div>
+          <div class="text-size-15 font-semibold text-txt">{{ t('canvas.publish.done', { n: wf.publishedVersion }) }}</div>
+          <div class="mt-1 text-control text-txt3">{{ t('canvas.publish.doneNote') }}</div>
         </div>
         <div v-else key="confirm" class="space-y-4">
           <div class="flex items-center justify-center gap-3 py-1">
@@ -1036,15 +1036,15 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
               {{ wf.publishedVersion ? t('canvas.publish.currentPublished', { n: wf.publishedVersion }) : t('canvas.publish.neverPublished') }}
             </span>
             <Icon name="arrow-left" :size="16" class="rotate-180 text-txt3" />
-            <span class="rounded-md bg-accent-dim px-2.5 py-1 text-[13px] font-semibold text-accent-2">{{ t('canvas.publish.target', { n: wf.version }) }}</span>
+            <span class="rounded-md bg-accent-dim px-2.5 py-1 text-body-sm font-semibold text-accent-2">{{ t('canvas.publish.target', { n: wf.version }) }}</span>
           </div>
-          <p class="text-[12px] leading-5 text-txt3">{{ t('canvas.publish.body') }}</p>
-          <p v-if="saver.dirty.value" class="text-[12px] leading-5 text-warn" data-testid="editor-publish-dirty">{{ t('canvas.publish.dirtyNote') }}</p>
-          <p v-else-if="wf.status === 'published'" class="text-[12px] leading-5 text-ok">{{ t('canvas.publish.alreadyPublished') }}</p>
-          <div v-if="graphError" class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+          <p class="text-control leading-5 text-txt3">{{ t('canvas.publish.body') }}</p>
+          <p v-if="saver.dirty.value" class="text-control leading-5 text-warn" data-testid="editor-publish-dirty">{{ t('canvas.publish.dirtyNote') }}</p>
+          <p v-else-if="wf.status === 'published'" class="text-control leading-5 text-ok">{{ t('canvas.publish.alreadyPublished') }}</p>
+          <div v-if="graphError" class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
             <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />{{ graphError }}
           </div>
-          <div v-if="publishError && publishError !== graphError" class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+          <div v-if="publishError && publishError !== graphError" class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
             <Icon name="alert" :size="14" class="mt-0.5" />{{ publishError }}
           </div>
         </div>
@@ -1088,30 +1088,30 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
             id="wf-desc"
             v-model="wf.description"
             rows="3"
-            class="input resize-y text-[12.5px]"
+            class="input resize-y text-size-12-5"
             :placeholder="t('pages.workflowEditor.descPlaceholder')"
             data-testid="editor-description"
           />
         </div>
         <div
-          class="flex items-start gap-2 rounded-md border px-3 py-2 text-[12px]"
+          class="flex items-start gap-2 rounded-md border px-3 py-2 text-control"
           :class="graphError ? 'border-err/30 bg-err/10 text-err' : 'border-ok/30 bg-ok/10 text-ok'"
         >
           <Icon :name="graphError ? 'alert' : 'check'" :size="14" class="mt-0.5 shrink-0" />
           <span>{{ graphError || t('pages.workflowEditor.overview.valid') }}</span>
         </div>
-        <div class="flex gap-2 text-center text-[12px]">
+        <div class="flex gap-2 text-center text-control">
           <div class="flex-1 rounded-md border border-line bg-base/40 py-2">
-            <div class="text-[17px] font-semibold text-txt">{{ wf.nodes.length }}</div>
+            <div class="text-size-17 font-semibold text-txt">{{ wf.nodes.length }}</div>
             <div class="text-txt3">{{ t('pages.workflowEditor.overview.nodes') }}</div>
           </div>
           <div class="flex-1 rounded-md border border-line bg-base/40 py-2">
-            <div class="text-[17px] font-semibold text-txt">{{ wf.edges.length }}</div>
+            <div class="text-size-17 font-semibold text-txt">{{ wf.edges.length }}</div>
             <div class="text-txt3">{{ t('pages.workflowEditor.overview.edges') }}</div>
           </div>
         </div>
         <div class="space-y-2">
-          <div class="text-[11px] uppercase tracking-wider text-txt3">{{ t('pages.workflowEditor.overview.nodeList') }}</div>
+          <div class="text-caption uppercase tracking-wider text-txt3">{{ t('pages.workflowEditor.overview.nodeList') }}</div>
           <button
             v-for="n in wf.nodes"
             :key="n.id"
@@ -1123,7 +1123,7 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
               <div class="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-elevated">
                 <Icon :name="NODE_ICONS[n.type] || 'alert'" :size="14" class="text-accent-2" />
               </div>
-              <span class="flex-1 truncate text-[13px] font-medium text-txt">{{ n.label }}</span>
+              <span class="flex-1 truncate text-body-sm font-medium text-txt">{{ n.label }}</span>
               <span class="chip text-txt3">{{ NODE_DEFS[n.type]?.label || n.type }}</span>
             </div>
             <div v-if="nodeChips(n).length" class="mt-1.5 flex flex-wrap gap-1 pl-8">
@@ -1228,9 +1228,9 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
   width: 100%;
   align-items: center;
   gap: 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: 6px 10px;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   color: rgb(var(--c-txt2));
   text-align: left;
 }

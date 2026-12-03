@@ -663,7 +663,7 @@ html.light .home-yume {
 }
 
 .home-yume:focus-visible {
-  border-radius: 24px;
+  border-radius: var(--radius-24);
   box-shadow:
     0 0 0 2px rgb(var(--c-bg, 255 255 255)),
     0 0 0 4px rgb(var(--c-accent, 99 102 241));
@@ -1029,7 +1029,7 @@ html:not(.light) .home-yume :deep(.c-tail) {
 
 /* Dozing: the sleepy mood plus drifting z. */
 .home-yume :deep(.c-zz) {
-  font: 800 18px/1 ui-rounded, system-ui, sans-serif;
+  font: 800 var(--font-size-18)/var(--line-height-single) ui-rounded, system-ui, sans-serif;
   fill: #c8c8c8;
   stroke: #1a1a1a;
   stroke-width: 1.4;

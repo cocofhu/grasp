@@ -68,7 +68,7 @@ onUnmounted(() => {
     <div class="card m-4 flex-1 overflow-hidden">
       <table class="w-full text-sm" :class="{ 'table-loading': initialLoading && runs.length }">
         <thead>
-          <tr class="text-left text-[11px] uppercase tracking-wider text-txt3">
+          <tr class="text-left text-caption uppercase tracking-wider text-txt3">
             <th class="px-5 py-2.5 font-medium">{{ t('common.table.run') }}</th>
             <th class="px-5 py-2.5 font-medium">{{ t('common.table.trigger') }}</th>
             <th class="px-5 py-2.5 font-medium">{{ t('common.table.startTime') }}</th>
@@ -106,7 +106,7 @@ onUnmounted(() => {
             </td>
           </tr>
           <tr v-else-if="!runs.length">
-            <td colspan="5" class="px-5 py-10 text-center text-[13px] text-txt3" data-testid="workflow-run-history-empty">
+            <td colspan="5" class="px-5 py-10 text-center text-body-sm text-txt3" data-testid="workflow-run-history-empty">
               {{ t('common.empty.noRuns') }}
             </td>
           </tr>
@@ -117,7 +117,7 @@ onUnmounted(() => {
               class="cursor-pointer border-t border-line transition hover:bg-elevated"
               @click="router.push('/runs/' + r.id)"
             >
-              <td class="px-5 py-3 font-mono text-[13px] text-txt2">#{{ runIdShort(r.id) }}</td>
+              <td class="px-5 py-3 font-mono text-body-sm text-txt2">#{{ runIdShort(r.id) }}</td>
               <td class="px-5 py-3 text-txt2">{{ formatTrigger(r.trigger) }}</td>
               <td class="px-5 py-3 text-txt2">{{ fmtTime(r.startedAt || r.createdAt || '') }}</td>
               <td class="px-5 py-3 text-txt2">{{ fmtDuration(r.durationSec) }}</td>

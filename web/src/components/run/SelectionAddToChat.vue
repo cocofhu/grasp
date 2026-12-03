@@ -51,7 +51,7 @@ function onAdd() {
     >
       <button
         type="button"
-        class="whitespace-nowrap px-2.5 py-1.5 text-[12px] font-medium text-accent-2 hover:bg-accent/18"
+        class="whitespace-nowrap px-2.5 py-1.5 text-control font-medium text-accent-2 hover:bg-accent/18"
         data-testid="selection-add-to-chat-btn"
         @mousedown="preserveOnMouseDown"
         @click="onAdd"

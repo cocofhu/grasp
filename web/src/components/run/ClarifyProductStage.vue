@@ -32,7 +32,7 @@ const emit = defineEmits<{
         v-for="n in productNodes"
         :key="n.id"
         type="button"
-        class="rounded border px-2 py-0.5 text-[11px] transition"
+        class="rounded border px-2 py-0.5 text-caption transition"
         :data-testid="'clarify-product-tab-' + n.id"
         :class="
           selectedProductId === n.id
@@ -56,11 +56,11 @@ const emit = defineEmits<{
     />
     <div
       v-else
-      class="flex h-full flex-1 flex-col items-center justify-center p-6 text-center text-[12px] text-txt3"
+      class="flex h-full flex-1 flex-col items-center justify-center p-6 text-center text-control text-txt3"
       :data-testid="'clarify-product-empty-' + stageKind"
     >
       <Icon name="artifact" :size="26" class="mb-2 opacity-40" />
-      <div class="mb-1 text-[13px] font-medium text-txt2">
+      <div class="mb-1 text-body-sm font-medium text-txt2">
         <template v-if="stageKind === 'pending'">{{ $t('pages.structuredProduct.pendingTitle') }}</template>
         <template v-else-if="stageKind === 'executedEmpty'">{{
           $t('pages.structuredProduct.executedEmptyTitle')
@@ -77,7 +77,7 @@ const emit = defineEmits<{
       <button
         v-if="stageKind === 'loadFailed'"
         type="button"
-        class="rounded-lg mt-3.5 inline-flex items-center gap-1.5 border border-accent-2/40 bg-accent-dim px-3 py-1.5 text-[12px] text-accent-2 hover:border-accent-2/70"
+        class="rounded-lg mt-3.5 inline-flex items-center gap-1.5 border border-accent-2/40 bg-accent-dim px-3 py-1.5 text-control text-accent-2 hover:border-accent-2/70"
         data-testid="clarify-product-retry"
         :disabled="loading"
         @click="emit('retry')"

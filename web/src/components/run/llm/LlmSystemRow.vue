@@ -73,8 +73,8 @@ const label = computed(() => {
   margin-top: 8px;
   padding: 0 8px;
   color: rgb(var(--c-txt2));
-  font-size: 12px;
-  line-height: 20px;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-px-20);
 }
 .llm-system-row__label {
   min-width: 0;

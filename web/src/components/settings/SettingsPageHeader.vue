@@ -40,14 +40,14 @@ withDefaults(defineProps<{ icon: string; title: string; description?: string; le
   align-items: center;
   justify-content: center;
   border: 1px solid rgb(var(--c-accent) / .16);
-  border-radius: 11px;
+  border-radius: var(--radius-11);
   color: rgb(var(--c-accent-2));
   background: rgb(var(--c-accent) / .08);
 }
 .settings-page-header-title {
   margin: 0;
-  font-size: 22px;
-  line-height: 30px;
+  font-size: var(--font-size-22);
+  line-height: var(--line-height-px-30);
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
@@ -56,7 +56,7 @@ withDefaults(defineProps<{ icon: string; title: string; description?: string; le
   max-width: 640px;
   color: rgb(var(--c-txt3));
   font-size: var(--font-size-body-sm);
-  line-height: 20px;
+  line-height: var(--line-height-px-20);
 }
 .settings-page-header-actions {
   display: flex;
@@ -69,8 +69,8 @@ withDefaults(defineProps<{ icon: string; title: string; description?: string; le
 .settings-page-header-actions:empty { display: none; }
 @media (max-width: 767px) {
   .settings-page-header { flex-wrap: wrap; }
-  .settings-page-header-emblem { width: 36px; height: 36px; border-radius: 10px; }
-  .settings-page-header-title { font-size: 20px; line-height: 28px; }
+  .settings-page-header-emblem { width: 36px; height: 36px; border-radius: var(--radius-10); }
+  .settings-page-header-title { font-size: var(--font-size-20); line-height: var(--line-height-px-28); }
   .settings-page-header-actions { width: 100%; justify-content: flex-start; padding-left: 50px; }
 }
 </style>

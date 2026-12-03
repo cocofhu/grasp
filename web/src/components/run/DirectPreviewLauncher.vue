@@ -48,7 +48,7 @@ async function open() {
   <span v-if="compact" class="relative inline-flex items-center" data-testid="app-preview-direct">
     <button
       type="button"
-      class="rounded px-2 py-0.5 text-[11px] text-txt2 hover:bg-overlay hover:text-txt disabled:opacity-60"
+      class="rounded px-2 py-0.5 text-caption text-txt2 hover:bg-overlay hover:text-txt disabled:opacity-60"
       :disabled="opening"
       :title="shownUrl"
       data-testid="app-preview-direct-open"
@@ -58,7 +58,7 @@ async function open() {
     </button>
     <span
       v-if="tip === 'chat'"
-      class="rounded-md absolute left-0 top-full z-20 mt-1 w-[260px] border border-warn/40 bg-warn/10 px-2.5 py-1.5 text-[11px] text-warn shadow-card"
+      class="rounded-md absolute left-0 top-full z-20 mt-1 w-[260px] border border-warn/40 bg-warn/10 px-2.5 py-1.5 text-caption text-warn shadow-card"
       role="status"
       data-testid="direct-preview-tip"
     >
@@ -69,7 +69,7 @@ async function open() {
       :href="blockedUrl"
       target="_blank"
       rel="noopener"
-      class="rounded-md absolute left-0 top-full z-20 mt-1 w-max border border-line bg-overlay px-2.5 py-1.5 text-[11px] text-accent shadow-card hover:underline"
+      class="rounded-md absolute left-0 top-full z-20 mt-1 w-max border border-line bg-overlay px-2.5 py-1.5 text-caption text-accent shadow-card hover:underline"
       data-testid="direct-preview-tip"
     >{{ t('pages.appPreview.directPopupBlocked') }}</a>
   </span>
@@ -80,7 +80,7 @@ async function open() {
   >
     <button
       type="button"
-      class="max-w-full truncate rounded border border-line bg-base px-2 py-1 font-mono text-[12px] text-txt2 hover:border-accent hover:text-txt"
+      class="max-w-full truncate rounded border border-line bg-base px-2 py-1 font-mono text-control text-txt2 hover:border-accent hover:text-txt"
       data-testid="direct-preview-address"
       :disabled="opening"
       @click="open"
@@ -89,17 +89,17 @@ async function open() {
     </button>
     <button
       type="button"
-      class="inline-flex min-h-9 items-center rounded-md bg-accent px-3.5 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-60"
+      class="inline-flex min-h-9 items-center rounded-md btn-accent px-3.5 text-sm font-medium disabled:opacity-60"
       :disabled="opening"
       data-testid="app-preview-direct-open"
       @click="open"
     >
       {{ t('pages.appPreview.directOpenTab') }}
     </button>
-    <p class="max-w-[46ch] text-[12px] text-txt3">{{ t('pages.appPreview.directLauncherHint') }}</p>
+    <p class="max-w-[46ch] text-control text-txt3">{{ t('pages.appPreview.directLauncherHint') }}</p>
     <p
       v-if="tip === 'chat'"
-      class="max-w-[46ch] rounded-md border border-warn/40 bg-warn/10 px-2.5 py-1.5 text-[11px] text-warn"
+      class="max-w-[46ch] rounded-md border border-warn/40 bg-warn/10 px-2.5 py-1.5 text-caption text-warn"
       role="status"
       data-testid="direct-preview-tip"
     >
@@ -110,7 +110,7 @@ async function open() {
       :href="blockedUrl"
       target="_blank"
       rel="noopener"
-      class="text-[12px] text-accent hover:underline"
+      class="text-control text-accent hover:underline"
       data-testid="direct-preview-tip"
     >{{ t('pages.appPreview.directPopupBlocked') }}</a>
   </div>

@@ -429,7 +429,7 @@ describe('ChatMessageRail', () => {
     expect(css).toMatch(/\.chat-message-rail-list::-webkit-scrollbar-track\s*\{[^}]*background:\s*transparent/)
     expect(css).toMatch(/\.chat-message-rail-list:hover::-webkit-scrollbar-track[^{]*\{[^}]*background:\s*transparent/)
     expect(css).toMatch(/\.chat-message-rail-list:hover::-webkit-scrollbar,[^{]*\{[^}]*background:\s*transparent/)
-    expect(css).toMatch(/\.chat-message-rail-list::-webkit-scrollbar-thumb\s*\{[^}]*background:\s*transparent[^}]*border-radius:\s*999px/)
+    expect(css).toMatch(/\.chat-message-rail-list::-webkit-scrollbar-thumb\s*\{[^}]*background:\s*transparent[^}]*border-radius:\s*var\(--radius-pill\)/)
     expect(css).toMatch(/\.chat-message-rail-list:hover::-webkit-scrollbar-thumb,[^{]*\{[^}]*background:\s*rgb\(var\(--c-line\)\)/)
     expect(css).toMatch(/\.chat-message-rail-list:hover::-webkit-scrollbar-thumb:hover[^{]*\{[^}]*background:\s*rgb\(var\(--c-line-strong\)\)/)
   })

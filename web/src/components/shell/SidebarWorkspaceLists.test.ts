@@ -192,7 +192,7 @@ describe('sidebar workspace lists without a workflow directory', () => {
     expect(body.element.parentElement).not.toBe(title.element)
 
     const style = listSrc.slice(listSrc.indexOf('<style scoped>'))
-    expect(style).toMatch(/\.workspace-list-heading\s*\{[^}]*font-size:\s*11\.5px/)
+    expect(style).toMatch(/\.workspace-list-heading\s*\{[^}]*font-size:\s*var\(--font-size-11-5\)/)
     expect(style).toMatch(/\.workspace-list-heading\s*\{[^}]*font-weight:\s*600/)
     expect(style).toMatch(/\.workspace-list-heading\s*\{[^}]*transition:\s*color 160ms ease/)
     expect(style).toMatch(/\.workspace-list-heading:hover\s*\{[^}]*color:\s*rgb\(var\(--c-txt\)\)/)

@@ -573,7 +573,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .settings-page { width: 100%; max-width: 960px; margin-inline: auto; padding-top: 36px; padding-bottom: 80px; }
-.settings-card { border: 1px solid rgb(var(--c-line)); border-radius: 12px; background: rgb(var(--c-surface)); }
+.settings-card { border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-card); background: rgb(var(--c-surface)); }
 .settings-brand-input { width: 260px; max-width: 100%; }
 @media (max-width: 639px) {
   .settings-page { padding-top: 24px; padding-bottom: 56px; }

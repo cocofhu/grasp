@@ -126,7 +126,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
         </template>
         <div
           v-else-if="loading"
-          class="flex flex-col items-center justify-center gap-2 px-2 py-8 text-[12px] text-txt3"
+          class="flex flex-col items-center justify-center gap-2 px-2 py-8 text-control text-txt3"
           role="status"
           aria-busy="true"
           data-testid="workflow-filter-loading"
@@ -164,7 +164,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
               <span class="flex-1 truncate">{{ w.name }}</span>
               <Icon v-if="modelValue === w.id" name="check" :size="14" class="text-accent-2" />
             </button>
-            <div v-if="!filtered.length" class="px-2.5 py-6 text-center text-[12px] text-txt3">{{ t(WORKFLOW_FILTER_KEYS.noMatch) }}</div>
+            <div v-if="!filtered.length" class="px-2.5 py-6 text-center text-control text-txt3">{{ t(WORKFLOW_FILTER_KEYS.noMatch) }}</div>
           </div>
         </template>
       </div>

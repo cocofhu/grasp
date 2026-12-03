@@ -113,8 +113,8 @@ function choose(name: string, close: () => void) {
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
-  font-size: 10.5px;
+  border-radius: var(--radius-6);
+  font-size: var(--font-size-10-5);
   font-weight: 700;
 }
 </style>

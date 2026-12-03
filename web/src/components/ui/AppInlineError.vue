@@ -26,10 +26,10 @@ const { t } = useI18n()
     <h3 class="m-0 mb-1.5 text-sm font-semibold text-err">
       {{ title || t('common.loading.failed') }}
     </h3>
-    <p v-if="message" class="m-0 mb-3 text-[13px] text-txt2">{{ message }}</p>
+    <p v-if="message" class="m-0 mb-3 text-body-sm text-txt2">{{ message }}</p>
     <button
       type="button"
-      class="inline-flex min-h-[44px] items-center justify-center rounded-md bg-accent px-3 py-2 text-[13px] text-white outline-none hover:bg-accent-hover focus-visible:ring-2 focus-visible:ring-accent/40"
+      class="inline-flex min-h-[44px] items-center justify-center rounded-md btn-accent px-3 py-2 text-body-sm outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
       :data-testid="retryTestid"
       @click="$emit('retry')"
     >

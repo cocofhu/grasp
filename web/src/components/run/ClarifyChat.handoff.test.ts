@@ -1227,7 +1227,7 @@ describe('ClarifyChat done footer: specific ended state (run live page)', () => 
     const f = w.get('[data-testid="clarify-done-note"]')
     expect(f.text()).toBe(note.text)
     expect(f.classes()).toContain(cls)
-    expect(f.classes()).toEqual(expect.arrayContaining(['border-t', 'border-line', 'p-3', 'text-center', 'text-[12px]']))
+    expect(f.classes()).toEqual(expect.arrayContaining(['border-t', 'border-line', 'p-3', 'text-center', 'text-control']))
     expect(w.text()).not.toContain('交互已完成，进入下一步')
     w.unmount()
   })

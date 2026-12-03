@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fontSize } from '@/styles/designTokens.json'
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 // Import the editor core only, then opt into the specific languages we need
 // (keeps the bundle small vs. the all-languages `monaco-editor` entry).
@@ -58,7 +59,7 @@ onMounted(() => {
     readOnly: props.readonly,
     automaticLayout: true,
     minimap: { enabled: props.minimap },
-    fontSize: 12.5,
+    fontSize: fontSize['12-5'],
     lineNumbers: 'on',
     scrollBeyondLastLine: false,
     tabSize: 2,

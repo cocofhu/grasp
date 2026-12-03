@@ -80,7 +80,7 @@ const textClass = computed(() => {
     <span v-else-if="!showBadge" :class="[textClass, 'text-txt3']">{{ fallback }}</span>
     <span
       v-if="showBadge"
-      class="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-info/25 bg-info/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-info"
+      class="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-info/25 bg-info/10 px-1.5 py-0.5 text-micro font-medium leading-none text-info"
       :title="imageBadgeTitle"
     >
       <Icon name="paperclip" :size="10" />

@@ -1273,7 +1273,7 @@ onBeforeUnmount(() => {
     >
       <button
         type="button"
-        class="rounded px-1.5 py-0.5 text-[11px] text-txt2 hover:bg-overlay"
+        class="rounded px-1.5 py-0.5 text-caption text-txt2 hover:bg-overlay"
         :title="t('pages.appPreview.novnc.back')"
         @click="nav('back')"
       >
@@ -1281,7 +1281,7 @@ onBeforeUnmount(() => {
       </button>
       <button
         type="button"
-        class="rounded px-1.5 py-0.5 text-[11px] text-txt2 hover:bg-overlay"
+        class="rounded px-1.5 py-0.5 text-caption text-txt2 hover:bg-overlay"
         :title="t('pages.appPreview.novnc.forward')"
         @click="nav('forward')"
       >
@@ -1289,7 +1289,7 @@ onBeforeUnmount(() => {
       </button>
       <button
         type="button"
-        class="rounded px-1.5 py-0.5 text-[11px] text-txt2 hover:bg-overlay"
+        class="rounded px-1.5 py-0.5 text-caption text-txt2 hover:bg-overlay"
         :title="t('pages.appPreview.novnc.reload')"
         @click="nav('reload')"
       >
@@ -1297,7 +1297,7 @@ onBeforeUnmount(() => {
       </button>
       <button
         type="button"
-        class="rounded px-2 py-0.5 text-[11px] transition"
+        class="rounded px-2 py-0.5 text-caption transition"
         :class="inspect ? 'bg-ok/20 text-ok' : 'text-txt2 hover:bg-overlay'"
         :title="inspectToggleLabel"
         :aria-pressed="inspect ? 'true' : 'false'"
@@ -1308,7 +1308,7 @@ onBeforeUnmount(() => {
       </button>
       <button
         type="button"
-        class="rounded px-2 py-0.5 text-[11px] transition disabled:opacity-50"
+        class="rounded px-2 py-0.5 text-caption transition disabled:opacity-50"
         :class="control ? 'bg-accent/20 text-accent' : 'text-txt2 hover:bg-overlay'"
         :title="controlToggleLabel"
         :aria-pressed="control ? 'true' : 'false'"
@@ -1332,7 +1332,7 @@ onBeforeUnmount(() => {
       </button>
       <button
         type="button"
-        class="rounded px-1.5 py-0.5 text-[11px] text-txt2 hover:bg-overlay"
+        class="rounded px-1.5 py-0.5 text-caption text-txt2 hover:bg-overlay"
         :title="t(isFullscreen ? 'pages.appPreview.novnc.exitFullscreen' : 'pages.appPreview.novnc.fullscreen')"
         @click="toggleFullscreen"
       >
@@ -1341,7 +1341,7 @@ onBeforeUnmount(() => {
       <button
         v-if="audio.available.value"
         type="button"
-        class="rounded px-1.5 py-0.5 text-[11px] transition"
+        class="rounded px-1.5 py-0.5 text-caption transition"
         :class="audioOn ? 'bg-accent/20 text-accent' : audio.state.value === 'error' ? 'text-warn hover:bg-overlay' : 'text-txt2 hover:bg-overlay'"
         :title="audioLabel"
         :aria-label="audioLabel"
@@ -1352,7 +1352,7 @@ onBeforeUnmount(() => {
         <Icon :name="audioOn ? 'volume' : 'volume-off'" :size="13" :busy="audio.state.value === 'connecting'" />
       </button>
       <slot name="toolbar-extra" />
-      <span class="ml-auto flex items-center gap-2.5 text-[10px]">
+      <span class="ml-auto flex items-center gap-2.5 text-micro">
         <span
           v-if="status === 'live'"
           class="group relative cursor-default tabular-nums"
@@ -1367,7 +1367,7 @@ onBeforeUnmount(() => {
             {{ t('pages.appPreview.novnc.fps') }}
           </template>
           <span
-            class="rounded-md pointer-events-none absolute right-0 top-full z-30 mt-2 hidden w-[220px] border border-line-strong bg-overlay px-2.5 py-2 text-[10px] leading-snug text-txt2 shadow-card group-hover:block"
+            class="rounded-md pointer-events-none absolute right-0 top-full z-30 mt-2 hidden w-[220px] border border-line-strong bg-overlay px-2.5 py-2 text-micro leading-snug text-txt2 shadow-card group-hover:block"
           >
             {{ t('pages.appPreview.novnc.fpsTooltip') }}
           </span>
@@ -1386,7 +1386,7 @@ onBeforeUnmount(() => {
       </span>
       <div
         v-if="inlineTip"
-        class="rounded-md basis-full border px-2.5 py-1.5 text-[11px] leading-snug"
+        class="rounded-md basis-full border px-2.5 py-1.5 text-caption leading-snug"
         :class="
           inlineTip.err
             ? 'border-err/40 bg-err/10 text-err'
@@ -1407,7 +1407,7 @@ onBeforeUnmount(() => {
     >
       <button
         type="button"
-        class="rounded px-1.5 py-0.5 text-[11px] text-txt2 hover:bg-overlay"
+        class="rounded px-1.5 py-0.5 text-caption text-txt2 hover:bg-overlay"
         :title="t('pages.appPreview.novnc.back')"
         @click="nav('back')"
       >
@@ -1415,7 +1415,7 @@ onBeforeUnmount(() => {
       </button>
       <button
         type="button"
-        class="rounded px-1.5 py-0.5 text-[11px] text-txt2 hover:bg-overlay"
+        class="rounded px-1.5 py-0.5 text-caption text-txt2 hover:bg-overlay"
         :title="t('pages.appPreview.novnc.forward')"
         @click="nav('forward')"
       >
@@ -1423,7 +1423,7 @@ onBeforeUnmount(() => {
       </button>
       <button
         type="button"
-        class="rounded px-1.5 py-0.5 text-[11px] text-txt2 hover:bg-overlay"
+        class="rounded px-1.5 py-0.5 text-caption text-txt2 hover:bg-overlay"
         :title="t('pages.appPreview.novnc.reload')"
         @click="nav('reload')"
       >
@@ -1432,20 +1432,20 @@ onBeforeUnmount(() => {
       <input
         v-model="address"
         type="text"
-        class="min-w-0 flex-1 rounded border border-line bg-base px-2 py-1 font-mono text-[11px] text-txt outline-none focus:border-accent"
+        class="min-w-0 flex-1 rounded border border-line bg-base px-2 py-1 font-mono text-caption text-txt outline-none focus:border-accent"
         :placeholder="t('pages.sandboxConsole.novncAddressPlaceholder')"
         spellcheck="false"
         autocomplete="off"
       />
       <button
         type="submit"
-        class="shrink-0 rounded bg-accent-dim px-2.5 py-1 text-[11px] text-txt hover:bg-accent/25"
+        class="shrink-0 rounded bg-accent-dim px-2.5 py-1 text-caption text-txt hover:bg-accent/25"
       >
         {{ t('pages.sandboxConsole.novncOpen') }}
       </button>
       <button
         type="button"
-        class="shrink-0 rounded px-2 py-0.5 text-[11px] transition disabled:opacity-50"
+        class="shrink-0 rounded px-2 py-0.5 text-caption transition disabled:opacity-50"
         :class="control ? 'bg-accent/20 text-accent' : 'text-txt2 hover:bg-overlay'"
         :title="controlToggleLabel"
         :aria-pressed="control ? 'true' : 'false'"
@@ -1470,7 +1470,7 @@ onBeforeUnmount(() => {
       <button
         v-if="audio.available.value"
         type="button"
-        class="shrink-0 rounded px-1.5 py-0.5 text-[11px] transition"
+        class="shrink-0 rounded px-1.5 py-0.5 text-caption transition"
         :class="audioOn ? 'bg-accent/20 text-accent' : audio.state.value === 'error' ? 'text-warn hover:bg-overlay' : 'text-txt2 hover:bg-overlay'"
         :title="audioLabel"
         :aria-label="audioLabel"
@@ -1483,7 +1483,7 @@ onBeforeUnmount(() => {
       <button
         v-if="inspectable"
         type="button"
-        class="shrink-0 rounded px-2 py-0.5 text-[11px] transition"
+        class="shrink-0 rounded px-2 py-0.5 text-caption transition"
         :class="inspect ? 'bg-ok/20 text-ok' : 'text-txt2 hover:bg-overlay'"
         :title="inspectToggleLabel"
         :aria-pressed="inspect ? 'true' : 'false'"
@@ -1557,11 +1557,11 @@ onBeforeUnmount(() => {
         </div>
         <div
           v-if="statusMsg && statusMsg !== t('pages.sandboxConsole.novncUnavailable')"
-          class="max-w-md truncate text-[11px] text-txt3/80"
+          class="max-w-md truncate text-caption text-txt3/80"
         >
           {{ statusMsg }}
         </div>
-        <div v-if="reconnecting" class="text-[11px] text-warn">{{ reconnectingText }}</div>
+        <div v-if="reconnecting" class="text-caption text-warn">{{ reconnectingText }}</div>
         <button
           v-else
           type="button"
@@ -1592,14 +1592,14 @@ onBeforeUnmount(() => {
           data-testid="novnc-control-frame"
         >
           <span
-            class="absolute left-1/2 top-2 -translate-x-1/2 rounded-full bg-accent px-3 py-1 text-[11px] font-medium text-white shadow-card"
+            class="absolute left-1/2 top-2 -translate-x-1/2 rounded-full bg-accent px-3 py-1 text-caption font-medium text-white shadow-card"
           >
             {{ t('pages.appPreview.novnc.controlBanner') }}
           </span>
         </div>
         <span
           v-else-if="!inspect"
-          class="pointer-events-none absolute bottom-2 left-2 z-10 rounded-md border border-line-strong bg-overlay/95 px-2 py-1 text-[11px] text-txt2 shadow-card"
+          class="pointer-events-none absolute bottom-2 left-2 z-10 rounded-md border border-line-strong bg-overlay/95 px-2 py-1 text-caption text-txt2 shadow-card"
           data-testid="novnc-watch-hint"
         >
           {{ t('pages.appPreview.novnc.watchOnlyHint') }}
@@ -1627,13 +1627,13 @@ onBeforeUnmount(() => {
         >{{ t('pages.appPreview.novnc.connectingHint') }}</span>
         <div
           v-if="previewStuck"
-          class="rounded-lg pointer-events-auto max-w-[360px] border border-warn/40 bg-warn/10 px-2.5 py-2 text-[12px] text-warn"
+          class="rounded-lg pointer-events-auto max-w-[360px] border border-warn/40 bg-warn/10 px-2.5 py-2 text-control text-warn"
           data-testid="novnc-preview-stuck"
         >
           <p>{{ t('pages.appPreview.novnc.maybeStuck') }}</p>
           <button
             type="button"
-            class="rounded-lg mt-2 inline-flex min-h-11 items-center border border-line bg-surface px-3 text-[12px] font-medium text-txt"
+            class="rounded-lg mt-2 inline-flex min-h-11 items-center border border-line bg-surface px-3 text-control font-medium text-txt"
             @click="reconnect()"
           >
             {{ t('pages.appPreview.novnc.reconnect') }}
@@ -1649,7 +1649,7 @@ onBeforeUnmount(() => {
     >
       <div
         v-if="inlineTip"
-        class="rounded-md max-w-full border px-2.5 py-1.5 text-[11px] leading-snug"
+        class="rounded-md max-w-full border px-2.5 py-1.5 text-caption leading-snug"
         :class="inlineTip.err ? 'border-err/40 bg-err/10 text-err' : 'border-warn/40 bg-warn/10 text-warn'"
         role="status"
         data-testid="novnc-inline-tip"
@@ -1657,7 +1657,7 @@ onBeforeUnmount(() => {
         {{ inlineTip.text }}
       </div>
       <div
-        class="desktop-dock inline-flex max-w-full items-center gap-2 rounded-full border py-1 pl-3.5 pr-1 text-[12px]"
+        class="desktop-dock inline-flex max-w-full items-center gap-2 rounded-full border py-1 pl-3.5 pr-1 text-control"
         :title="desktopTakeoverText || undefined"
       >
         <span class="relative flex h-2 w-2 shrink-0" aria-hidden="true">
@@ -1739,8 +1739,8 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            class="ml-0.5 inline-flex h-7 items-center rounded-full px-3.5 text-[12px] font-medium transition disabled:cursor-not-allowed disabled:opacity-40"
-            :class="control ? 'bg-accent text-white hover:bg-accent-hover' : 'bg-txt text-surface hover:bg-txt/85'"
+            class="ml-0.5 inline-flex h-7 items-center rounded-full px-3.5 text-control font-medium transition disabled:cursor-not-allowed disabled:opacity-40"
+            :class="control ? 'btn-accent' : 'bg-txt text-surface hover:bg-txt/85'"
             :title="controlToggleLabel"
             :aria-pressed="control ? 'true' : 'false'"
             :disabled="status !== 'live'"
@@ -1757,28 +1757,28 @@ onBeforeUnmount(() => {
       data-testid="novnc-pick-result"
     >
       <div class="flex flex-wrap items-center gap-2">
-        <span class="text-[11px] text-txt2">{{ t('pages.appPreview.novnc.pickedLabel') }}</span>
-        <span class="text-[10px] lowercase text-txt3">{{
+        <span class="text-caption text-txt2">{{ t('pages.appPreview.novnc.pickedLabel') }}</span>
+        <span class="text-micro lowercase text-txt3">{{
           t('pages.appPreview.novnc.selectorLabel')
         }}</span>
-        <code class="max-w-full break-all text-[11px] text-ok" data-testid="novnc-pick-selector">{{
+        <code class="max-w-full break-all text-caption text-ok" data-testid="novnc-pick-selector">{{
           picked.selector
         }}</code>
-        <span class="text-[10px] lowercase text-txt3">{{ t('pages.appPreview.novnc.urlLabel') }}</span>
-        <code class="max-w-full break-all text-[11px] text-info" data-testid="novnc-pick-url">{{
+        <span class="text-micro lowercase text-txt3">{{ t('pages.appPreview.novnc.urlLabel') }}</span>
+        <code class="max-w-full break-all text-caption text-info" data-testid="novnc-pick-url">{{
           picked.url || ''
         }}</code>
         <span class="ml-auto flex shrink-0 items-center gap-2">
           <button
             type="button"
-            class="rounded bg-ok/15 px-2 py-1 text-[11px] font-medium text-ok hover:bg-ok/25"
+            class="rounded bg-ok/15 px-2 py-1 text-caption font-medium text-ok hover:bg-ok/25"
             @click="usePick"
           >
             {{ t('pages.appPreview.novnc.usePick') }}
           </button>
           <button
             type="button"
-            class="rounded px-2 py-1 text-[11px] text-txt2 hover:bg-overlay hover:text-txt"
+            class="rounded px-2 py-1 text-caption text-txt2 hover:bg-overlay hover:text-txt"
             :title="t('pages.appPreview.novnc.clearPick')"
             @click="clearPick"
           >
@@ -1834,7 +1834,7 @@ onBeforeUnmount(() => {
       trap-focus
       @close="cancelTakeover"
     >
-      <p class="text-[13px] text-txt2" data-testid="desktop-takeover-confirm">
+      <p class="text-body-sm text-txt2" data-testid="desktop-takeover-confirm">
         {{ t('pages.appPreview.desktop.takeoverConfirmBody') }}
       </p>
       <template #footer>
@@ -1860,7 +1860,7 @@ onBeforeUnmount(() => {
   box-shadow: 0 1px 2px var(--ra-shadow, rgba(0, 0, 0, 0.08)), 0 8px 24px -12px var(--ra-shadow-deep, rgba(0, 0, 0, 0.35));
 }
 .novnc-fs-viewport.is-desktop .novnc-canvas-host :deep(canvas) {
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   box-shadow:
     0 0 0 1px var(--ra-line, rgb(var(--c-line))),
     0 18px 40px -18px rgba(0, 0, 0, 0.45);
@@ -1868,8 +1868,8 @@ onBeforeUnmount(() => {
 }
 .novnc-fs-viewport.is-desktop.is-control .novnc-canvas-host :deep(canvas) {
   box-shadow:
-    0 0 0 2px #7b61ff,
-    0 18px 40px -18px rgba(123, 97, 255, 0.5);
+    0 0 0 2px rgb(var(--c-brand)),
+    0 18px 40px -18px rgb(var(--c-brand) / 0.5);
 }
 /*
  * Chrome/Edge often fail to paint CSS cursor:url(data:…) under Element Fullscreen,

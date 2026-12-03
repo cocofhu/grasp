@@ -304,11 +304,12 @@ describe('AppModal', () => {
 
   it('neutralizes footer primary only, and leaves page primary purple', () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../styles/global.css'), 'utf8')
-    const light = css.match(/html\.light \.app-modal-footer button\.bg-accent\s*\{([^}]*)\}/)
+    const light = css.match(/html\.light \.app-modal-footer button:is\(\.bg-accent, \.btn-accent\)\s*\{([^}]*)\}/)
     expect(light, 'light footer primary rule').toBeTruthy()
     const lightBlock = light![1]
-    expect(lightBlock).toMatch(/background-color:\s*#18181b/i)
-    expect(lightBlock).toMatch(/color:\s*#ffffff/i)
+    const lightTheme = css.match(/html\.light\s*\{([^}]*)\}/)![1]
+    expect(lightTheme).toContain('--c-txt: 24 24 27;')
+    expect(lightTheme).toContain('--c-surface: 255 255 255;')
     const inkDecl = lightBlock.match(/--hover-ink-color:\s*([^;]+)/i)
     expect(inkDecl, 'light hover ink').toBeTruthy()
     expect(inkDecl![1]).toMatch(/!important/i)
@@ -325,11 +326,11 @@ describe('AppModal', () => {
     const lift = (filled.r + filled.g + filled.b) / 3 - (black.r + black.g + black.b) / 3
     expect(lift).toBeGreaterThanOrEqual(20)
     expect(Math.max(filled.r, filled.g, filled.b)).toBeLessThan(110)
-    expect(css).toMatch(/\.app-modal-footer button\.bg-accent \{[\s\S]*background-color:\s*#ededf0/i)
-    expect(css).toMatch(/\.app-modal-footer button\.bg-accent \{[\s\S]*color:\s*#141417/i)
-    expect(css).toMatch(/\.app-modal-footer button\.bg-accent \{[\s\S]*--hover-ink-color:\s*#a1a1aa/i)
-    expect(css).toMatch(/\.app-modal-footer button\.bg-accent \{[\s\S]*--tw-shadow:\s*0 0 #0000/)
-    expect(css).toMatch(/\.app-modal-footer button\.bg-accent \.app-icon/)
+    expect(css).toMatch(/\.app-modal-footer button:is\(\.bg-accent, \.btn-accent\) \{[\s\S]*background-color:\s*rgb\(var\(--c-txt\)\)/)
+    expect(css).toMatch(/\.app-modal-footer button:is\(\.bg-accent, \.btn-accent\) \{[\s\S]*color:\s*rgb\(var\(--c-surface\)\)/)
+    expect(css).toMatch(/\.app-modal-footer button:is\(\.bg-accent, \.btn-accent\) \{[\s\S]*--hover-ink-color:\s*rgb\(var\(--c-txt2\)\)/)
+    expect(css).toMatch(/\.app-modal-footer button:is\(\.bg-accent, \.btn-accent\) \{[\s\S]*--tw-shadow:\s*0 0 #0000/)
+    expect(css).toMatch(/\.app-modal-footer button:is\(\.bg-accent, \.btn-accent\) \.app-icon/)
     const drawer = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'AppDrawer.vue'), 'utf8')
     expect(drawer).not.toContain('app-modal-footer')
     const button = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'AppButton.vue'), 'utf8')

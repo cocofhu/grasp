@@ -74,13 +74,13 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown, true)
       <template v-if="modelValue">
         <span class="cnode-avatar shrink-0" :style="hue(modelValue)" aria-hidden="true">{{ agentInitial(modelValue) }}</span>
         <span class="min-w-0 flex-1">
-          <span class="block truncate text-[13px] font-medium text-txt">{{ modelValue }}</span>
-          <span class="block truncate text-[11px] text-txt3">
+          <span class="block truncate text-body-sm font-medium text-txt">{{ modelValue }}</span>
+          <span class="block truncate text-caption text-txt3">
             {{ current ? capabilitySummary(current.capabilities, tr) : t('canvas.node.agentMissing') }}
           </span>
         </span>
       </template>
-      <span v-else class="flex-1 text-[13px] text-txt3">{{ loading ? t('common.loading') : t('canvas.inspector.agentPlaceholder') }}</span>
+      <span v-else class="flex-1 text-body-sm text-txt3">{{ loading ? t('common.loading') : t('canvas.inspector.agentPlaceholder') }}</span>
       <Icon name="chevron-down" :size="14" class="shrink-0 text-txt3" />
     </button>
     <div
@@ -93,7 +93,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown, true)
       data-testid="agent-picker-list"
       @keydown="onKey"
     >
-      <p v-if="!options.length" class="px-3 py-4 text-center text-[12px] text-txt3">{{ t('canvas.palette.noAgents') }}</p>
+      <p v-if="!options.length" class="px-3 py-4 text-center text-control text-txt3">{{ t('canvas.palette.noAgents') }}</p>
       <button
         v-for="(o, i) in options"
         :id="`agent-opt-${i}`"
@@ -109,8 +109,8 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown, true)
       >
         <span class="cnode-avatar shrink-0" :style="hue(o.agent.name)" aria-hidden="true">{{ agentInitial(o.agent.name) }}</span>
         <span class="min-w-0 flex-1">
-          <span class="block truncate text-[13px] text-txt">{{ o.agent.name }}</span>
-          <span class="block truncate text-[11px] text-txt3">{{ o.summary }}</span>
+          <span class="block truncate text-body-sm text-txt">{{ o.agent.name }}</span>
+          <span class="block truncate text-caption text-txt3">{{ o.summary }}</span>
         </span>
         <Icon v-if="o.agent.name === modelValue" name="check" :size="14" class="shrink-0 text-accent-2" />
       </button>

@@ -276,7 +276,7 @@ onUnmounted(() => {
     </div>
     <p
       v-if="phase === 'ready' && loadErr"
-      class="shrink-0 border-t border-line px-3 py-2 text-center text-[11px] text-txt3"
+      class="shrink-0 border-t border-line px-3 py-2 text-center text-caption text-txt3"
       data-testid="embed-artifacts-load-error"
     >
       {{ loadErr }}

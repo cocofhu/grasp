@@ -372,11 +372,11 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 8px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: rgb(var(--c-accent-2));
   padding: 0 10px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-weight: 500;
   cursor: pointer;
   text-align: left;
@@ -415,7 +415,7 @@ onBeforeUnmount(() => {
   top: calc(100% + 6px);
   width: min(320px, 78vw);
   border: 1px solid rgb(var(--c-line-strong));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   overflow: hidden;
   background: rgb(var(--c-elevated));
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
@@ -436,11 +436,11 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 32px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: rgb(var(--c-surface));
   color: rgb(var(--c-txt));
   padding: 0 10px;
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   outline: none;
 }
 
@@ -472,11 +472,11 @@ onBeforeUnmount(() => {
   gap: 2px;
   text-align: left;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: rgb(var(--c-txt));
   padding: 8px 10px;
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   cursor: pointer;
 }
 
@@ -490,7 +490,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: rgb(var(--c-txt2));
 }
 
@@ -514,7 +514,7 @@ onBeforeUnmount(() => {
   padding: 16px 10px;
   text-align: center;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 
 @media (max-width: 520px) {

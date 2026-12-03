@@ -75,7 +75,7 @@ function onKeydown(e: KeyboardEvent) {
   transform: translateX(var(--switch-x)) scale(0.88);
 }
 
-/* On + enabled only. Resting track stays bg-accent (#7B61FF). */
+/* On + enabled only. Resting track stays bg-accent (rgb(var(--c-brand))). */
 .app-switch[aria-checked=true]:is(:hover, :focus-visible):not(:disabled) {
   background-color: rgb(var(--c-accent-hover));
   border-color: rgb(var(--c-accent-hover));

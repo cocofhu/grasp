@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fontSize, terminal } from '@/styles/designTokens.json'
 import { ref, onMounted, onBeforeUnmount, nextTick, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -193,10 +194,10 @@ const endpointPorts = computed(() => {
 function initTerminal() {
   if (term || !termHost.value) return
   term = new Terminal({
-    fontSize: 12.5,
+    fontSize: fontSize['12-5'],
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
     cursorBlink: true,
-    theme: { background: '#0b0e14', foreground: '#cdd6f4' },
+    theme: terminal,
   })
   fit = new FitAddon()
   term.loadAddon(fit)
@@ -350,20 +351,20 @@ onBeforeUnmount(() => {
     <div class="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
       <button
         type="button"
-        class="flex min-h-11 items-center gap-1 text-[13px] text-txt3 hover:text-txt"
+        class="flex min-h-11 items-center gap-1 text-body-sm text-txt3 hover:text-txt"
         @click="router.push('/sandboxes')"
       >
         <Icon name="arrow-left" :size="15" />{{ t('pages.sandboxConsole.back') }}
       </button>
-      <span class="truncate text-[13px] font-medium text-txt">{{ sandboxTitle }}</span>
+      <span class="truncate text-body-sm font-medium text-txt">{{ sandboxTitle }}</span>
     </div>
     <div class="flex flex-1 flex-col items-center px-5 py-8 text-center">
       <div class="rounded-lg mb-3 flex h-10 w-10 items-center justify-center border border-info/35 bg-info/10 text-info"><Icon name="server-unavailable" :size="22" :interactive="false" /></div>
-      <h3 class="text-[14px] font-semibold text-txt">{{ t('pages.sandboxConsole.mobile.title') }}</h3>
-      <p class="mt-2 max-w-[32ch] text-[12.5px] leading-relaxed text-txt2">{{ t('pages.sandboxConsole.mobile.desc') }}</p>
+      <h3 class="text-size-14 font-semibold text-txt">{{ t('pages.sandboxConsole.mobile.title') }}</h3>
+      <p class="mt-2 max-w-[32ch] text-size-12-5 leading-relaxed text-txt2">{{ t('pages.sandboxConsole.mobile.desc') }}</p>
       <button
         type="button"
-        class="rounded-md mt-4 min-h-11 border border-line bg-transparent px-4 text-[13px] text-txt2 hover:border-accent hover:text-txt"
+        class="rounded-md mt-4 min-h-11 border border-line bg-transparent px-4 text-body-sm text-txt2 hover:border-accent hover:text-txt"
         data-testid="sandbox-console-peek"
         @click="showSessionPeek = !showSessionPeek"
       >
@@ -375,12 +376,12 @@ onBeforeUnmount(() => {
       class="rounded-lg mx-4 mb-6 border border-line bg-surface p-3 text-left"
       data-testid="sandbox-console-summary"
     >
-      <div class="mb-2 text-[11px] uppercase tracking-wider text-txt3">{{ t('pages.sandboxConsole.mobile.summaryLabel') }}</div>
-      <p v-if="metaLoading" class="text-[12px] text-txt3">{{ t('pages.sandboxConsole.mobile.loading') }}</p>
-      <p v-else-if="!sandbox" class="text-[12px] text-txt3">{{ t('pages.sandboxConsole.mobile.empty') }}</p>
+      <div class="mb-2 text-caption uppercase tracking-wider text-txt3">{{ t('pages.sandboxConsole.mobile.summaryLabel') }}</div>
+      <p v-if="metaLoading" class="text-control text-txt3">{{ t('pages.sandboxConsole.mobile.loading') }}</p>
+      <p v-else-if="!sandbox" class="text-control text-txt3">{{ t('pages.sandboxConsole.mobile.empty') }}</p>
       <pre
         v-else
-        class="whitespace-pre-wrap break-words font-mono text-[12px] leading-relaxed text-txt2"
+        class="whitespace-pre-wrap break-words font-mono text-control leading-relaxed text-txt2"
       >{{ t('pages.sandboxConsole.mobile.name') }}: {{ sandbox.name || sandboxTitle }}
 {{ t('pages.sandboxConsole.mobile.status') }}: {{ sandbox.status }}
 {{ t('pages.sandboxConsole.mobile.containerStatus') }}: {{ sandbox.containerStatus }}
@@ -392,14 +393,14 @@ onBeforeUnmount(() => {
   </div>
   <div v-else class="flex h-full flex-col">
     <div class="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
-      <button class="flex items-center gap-1 text-[13px] text-txt3 hover:text-txt" @click="router.push('/sandboxes')">
+      <button class="flex items-center gap-1 text-body-sm text-txt3 hover:text-txt" @click="router.push('/sandboxes')">
         <Icon name="arrow-left" :size="15" />{{ t('pages.sandboxConsole.back') }}
       </button>
-      <span class="text-[13px] font-medium text-txt">{{ sandboxTitle }}</span>
+      <span class="text-body-sm font-medium text-txt">{{ sandboxTitle }}</span>
       <span v-if="sandbox" class="chip border-line text-txt3">{{ sandbox.profile }}</span>
       <div
         v-if="sandbox?.password"
-        class="ml-2 flex max-w-[min(28rem,50vw)] items-center gap-1.5 rounded border border-line bg-surface px-2 py-0.5 text-[11px] text-txt3"
+        class="ml-2 flex max-w-[min(28rem,50vw)] items-center gap-1.5 rounded border border-line bg-surface px-2 py-0.5 text-caption text-txt3"
         :title="t('pages.sandboxConsole.passwordHint')"
       >
         <span class="shrink-0">{{ t('pages.sandboxConsole.password') }}</span>
@@ -416,7 +417,7 @@ onBeforeUnmount(() => {
         <button
           v-for="item in tabItems"
           :key="item.k"
-          class="flex items-center gap-1.5 rounded px-3.5 py-1.5 text-[13px] transition"
+          class="flex items-center gap-1.5 rounded px-3.5 py-1.5 text-body-sm transition"
           :class="tab === item.k ? 'text-txt' : 'text-txt3 hover:text-txt2'"
           :data-active="tab === item.k"
           @click="tab = item.k as any"
@@ -433,7 +434,7 @@ onBeforeUnmount(() => {
 
     <div class="min-h-0 flex-1">
       <!-- terminal kept mounted; toggled with the IDE iframe -->
-      <div v-show="tab === 'terminal'" class="h-full bg-[#0b0e14] p-2">
+      <div v-show="tab === 'terminal'" class="h-full bg-terminal p-2">
         <div ref="termHost" class="h-full w-full" />
       </div>
 
@@ -527,31 +528,31 @@ onBeforeUnmount(() => {
         :aria-busy="logLoading ? 'true' : 'false'"
       >
         <RefreshStrip v-if="logLoading && log?.content" :message="t('pages.sandboxConsole.logRefreshing')" />
-        <div class="flex items-center gap-2 border-b border-line px-3 py-1.5 text-[11px] text-txt3">
+        <div class="flex items-center gap-2 border-b border-line px-3 py-1.5 text-caption text-txt3">
           <Icon name="terminal" :size="12" />
           <span>{{ t('pages.sandboxConsole.logTitle') }}</span>
-          <span v-if="log?.live" class="inline-flex items-center rounded-full border border-accent/40 bg-accent-dim px-2 py-0.5 text-[10px] text-accent">{{ t('pages.runDetail.sandboxLog.live') }}</span>
+          <span v-if="log?.live" class="inline-flex items-center rounded-full border border-accent/40 bg-accent-dim px-2 py-0.5 text-micro text-accent">{{ t('pages.runDetail.sandboxLog.live') }}</span>
           <span v-else-if="log?.found" class="chip">{{ t('pages.runDetail.sandboxLog.archived') }}</span>
           <div class="flex-1" />
           <button class="text-txt3 hover:text-txt" :title="t('common.buttons.refresh')" @click="fetchLog"><Icon name="refresh" :size="12" /></button>
         </div>
-        <div class="scroll-area relative min-h-0 flex-1 overflow-auto bg-[#0b0e14] p-3">
+        <div class="scroll-area relative min-h-0 flex-1 overflow-auto bg-terminal p-3">
           <div
             v-if="logError"
-            class="mb-2 rounded-lg border border-err/30 bg-err/10 px-3 py-2.5 text-[12px] text-err"
+            class="mb-2 rounded-lg border border-err/30 bg-err/10 px-3 py-2.5 text-control text-err"
             role="alert"
             data-testid="sandbox-console-log-error"
           >
             <p>{{ logError }}</p>
             <button
               type="button"
-              class="rounded-lg mt-2 inline-flex min-h-11 items-center border border-line px-3 text-[12px] text-txt"
+              class="rounded-lg mt-2 inline-flex min-h-11 items-center border border-line px-3 text-control text-txt"
               @click="fetchLog"
             >
               {{ t('common.chatImage.retry') }}
             </button>
           </div>
-          <pre v-if="log?.content" class="whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-[#cdd6f4]">{{ log.content }}</pre>
+          <pre v-if="log?.content" class="whitespace-pre-wrap break-all font-mono text-caption leading-relaxed text-terminal-ink">{{ log.content }}</pre>
           <HardLoadLayer
             v-else-if="logLoading && !logError"
             :overlay="false"
@@ -559,7 +560,7 @@ onBeforeUnmount(() => {
             :stage="t('common.loading.label')"
             @retry="fetchLog"
           />
-          <div v-else-if="!logError" class="flex h-full items-center justify-center text-center text-[12px] text-[#cdd6f4]" data-testid="sandbox-console-log-empty">
+          <div v-else-if="!logError" class="flex h-full items-center justify-center text-center text-control text-terminal-ink" data-testid="sandbox-console-log-empty">
             {{ t('pages.sandboxConsole.logEmpty') }}
           </div>
         </div>

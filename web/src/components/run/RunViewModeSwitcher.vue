@@ -22,7 +22,7 @@ const { t } = useI18n()
     active-selector='[data-view-mode-active="true"]'
     indicator-class="rounded-md bg-accent-dim"
     indicator-testid="run-view-mode-indicator"
-    class="relative inline-flex rounded-lg border border-line bg-surface/90 p-0.5 text-[12px] backdrop-blur"
+    class="relative inline-flex rounded-lg border border-line bg-surface/90 p-0.5 text-control backdrop-blur"
   >
     <button
       v-if="!isMobile"

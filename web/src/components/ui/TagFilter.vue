@@ -215,14 +215,14 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
       <div
         v-if="submitError"
-        class="mt-1.5 rounded-md bg-err/10 px-2 py-1.5 text-[11px] text-err"
+        class="mt-1.5 rounded-md bg-err/10 px-2 py-1.5 text-caption text-err"
         data-testid="tag-filter-error"
       >
         {{ submitError }}
       </div>
 
       <template v-if="modelValue.length">
-        <div class="mt-2 text-[11px] font-semibold uppercase tracking-wide text-txt3">
+        <div class="mt-2 text-caption font-semibold uppercase tracking-wide text-txt3">
           {{ t('common.tagFilter.selectedLabel') }}
         </div>
         <div class="mt-1.5 flex flex-wrap gap-1.5" data-testid="tag-filter-selected">
@@ -240,7 +240,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
         </div>
       </template>
 
-      <div class="mt-2 text-[11px] font-semibold uppercase tracking-wide text-txt3">
+      <div class="mt-2 text-caption font-semibold uppercase tracking-wide text-txt3">
         {{ t('common.tagFilter.suggestionsLabel') }}
       </div>
 
@@ -258,7 +258,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
       <div
         v-else-if="stockLoading"
-        class="mt-1.5 flex flex-col items-center justify-center gap-2 rounded-md bg-elevated px-2.5 py-6 text-[12px] text-txt3"
+        class="mt-1.5 flex flex-col items-center justify-center gap-2 rounded-md bg-elevated px-2.5 py-6 text-control text-txt3"
         role="status"
         aria-busy="true"
         data-testid="tag-filter-loading"
@@ -269,7 +269,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
       <div
         v-else-if="emptyHint"
-        class="mt-1.5 rounded-md bg-elevated px-2.5 py-2 text-[12px] text-txt3"
+        class="mt-1.5 rounded-md bg-elevated px-2.5 py-2 text-control text-txt3"
         data-testid="tag-filter-empty"
       >
         {{ emptyHint }}
@@ -289,7 +289,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
           @click="toggleTag(tag)"
         >
           <span class="min-w-0 truncate">{{ tag }}</span>
-          <span v-if="selectedSet.has(tag)" class="shrink-0 text-[11px] text-accent-2">
+          <span v-if="selectedSet.has(tag)" class="shrink-0 text-caption text-accent-2">
             {{ t('common.tagFilter.selectedMark') }}
           </span>
         </button>

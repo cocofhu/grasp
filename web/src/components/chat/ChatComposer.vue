@@ -92,7 +92,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown,
         @pick="mention.pick"
       />
     </Transition>
-    <p v-if="attach.notice.value" class="mb-2 text-[12px]" :class="attach.notice.value.kind === 'error' ? 'text-err' : 'text-ok'" role="status">
+    <p v-if="attach.notice.value" class="mb-2 text-control" :class="attach.notice.value.kind === 'error' ? 'text-err' : 'text-ok'" role="status">
       {{ attach.notice.value.text }}
     </p>
     <ChatAttachments :images="attach.attachments.value" @preview="(...args) => emit('preview', ...args)" @remove="attach.removeAttachment" />

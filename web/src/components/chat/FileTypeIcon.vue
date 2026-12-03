@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { fileBadge } from '@/styles/designTokens.json'
 import type { FileBadgeTone } from '@/lib/shared/artifactBadge'
 
 const props = defineProps<{ label: string; tone: FileBadgeTone }>()
 
-const TONE_COLOR: Record<FileBadgeTone, string> = {
-  pdf: '#e5483d', doc: '#3b7ddd', data: '#1f9d55', audio: '#d6408c', media: '#7B61FF', archive: '#c98410',
-}
-const color = computed(() => TONE_COLOR[props.tone] ?? TONE_COLOR.archive)
+const color = computed(() => fileBadge[props.tone] ?? fileBadge.archive)
 const width = computed(() => (props.label.length > 3 ? 24 : 20))
 </script>
 
@@ -22,19 +20,9 @@ const width = computed(() => (props.label.length > 3 ? 24 : 20))
 
 <style scoped>
 .file-type-icon {
-  --paper: #e6e6eb;
-  --fold: #c3c3cc;
-  --paper-stroke: #8e8e98;
-  --paper-shadow: rgba(0, 0, 0, 0.5);
   flex-shrink: 0;
   filter: drop-shadow(0 1px 1.5px var(--paper-shadow));
   font-family: -apple-system, 'Segoe UI', sans-serif;
-}
-:global(html.light .file-type-icon) {
-  --paper: #fff;
-  --fold: #ececf0;
-  --paper-stroke: #d0d0d8;
-  --paper-shadow: rgba(0, 0, 0, 0.08);
 }
 .file-type-icon__paper { fill: var(--paper); stroke: var(--paper-stroke); }
 .file-type-icon__fold { fill: var(--fold); stroke: var(--paper-stroke); }

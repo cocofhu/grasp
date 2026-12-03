@@ -118,12 +118,12 @@ watch(
         {{ t('pages.agentStudio.envHelp.link') }}
       </AppButton>
       <span class="flex-1" />
-      <button class="rounded border border-line px-2 py-1 text-[11px] text-txt2 hover:border-line-strong" @click="toggleEnvRaw">{{ envRaw ? t('pages.agentStudio.mcp.formEdit') : t('pages.agentStudio.mcp.rawJson') }}</button>
+      <button class="rounded border border-line px-2 py-1 text-caption text-txt2 hover:border-line-strong" @click="toggleEnvRaw">{{ envRaw ? t('pages.agentStudio.mcp.formEdit') : t('pages.agentStudio.mcp.rawJson') }}</button>
     </div>
 
     <div v-if="envRaw" class="flex min-h-0 flex-1 flex-col">
-      <div v-if="rawError" class="border-b border-err/30 bg-err/10 px-4 py-1.5 text-[11px] text-err">{{ rawError }}</div>
-      <div v-if="rawHasSecretEnvKey" class="border-b border-warn/30 bg-warn/10 px-4 py-1.5 text-[11px] text-warn" data-test="env-secret-hint">
+      <div v-if="rawError" class="border-b border-err/30 bg-err/10 px-4 py-1.5 text-caption text-err">{{ rawError }}</div>
+      <div v-if="rawHasSecretEnvKey" class="border-b border-warn/30 bg-warn/10 px-4 py-1.5 text-caption text-warn" data-test="env-secret-hint">
         {{ t('pages.agentStudio.env.secretCredentialsOnly') }}
         <RouterLink v-if="credentialsRoute" :to="credentialsRoute" class="ml-1 text-accent-2 underline underline-offset-[3px]" data-test="env-secret-credentials-link">{{ t('pages.agentStudio.env.goCredentials') }}</RouterLink>
       </div>
@@ -132,20 +132,20 @@ watch(
     <div v-else class="scroll-area flex-1 space-y-2 overflow-y-auto p-4">
       <template v-for="(e, i) in draft.env" :key="i">
         <div v-if="!isLockedKey(e.k)" class="flex items-center gap-1.5">
-          <input :value="e.k" placeholder="KEY" class="w-1/3 min-w-0 rounded border border-line bg-surface px-2 py-1.5 font-mono text-[12px] text-txt outline-none focus:border-accent" @input="updateEnvKey(i, ($event.target as HTMLInputElement).value)" />
-          <input v-model="e.v" placeholder="value" class="min-w-0 flex-1 rounded border border-line bg-surface px-2 py-1.5 font-mono text-[12px] text-txt2 outline-none focus:border-accent" />
+          <input :value="e.k" placeholder="KEY" class="w-1/3 min-w-0 rounded border border-line bg-surface px-2 py-1.5 font-mono text-control text-txt outline-none focus:border-accent" @input="updateEnvKey(i, ($event.target as HTMLInputElement).value)" />
+          <input v-model="e.v" placeholder="value" class="min-w-0 flex-1 rounded border border-line bg-surface px-2 py-1.5 font-mono text-control text-txt2 outline-none focus:border-accent" />
           <button class="text-txt3 hover:text-err" @click="draft.env.splice(i, 1)"><Icon name="close" :size="14" /></button>
         </div>
-        <p v-if="isSecretEnvKey(e.k)" class="pl-1 text-[11px] text-warn" data-test="env-secret-hint">
+        <p v-if="isSecretEnvKey(e.k)" class="pl-1 text-caption text-warn" data-test="env-secret-hint">
           {{ t('pages.agentStudio.env.secretCredentialsOnly') }}
           <RouterLink v-if="credentialsRoute" :to="credentialsRoute" class="ml-1 text-accent-2 underline underline-offset-[3px]" data-test="env-secret-credentials-link">{{ t('pages.agentStudio.env.goCredentials') }}</RouterLink>
         </p>
       </template>
       <div v-if="currentRegionPolicy" class="border-t border-line/60 py-4">
-        <div class="mb-2 text-[11px] text-txt3">{{ t('pages.agentStudio.region.managedByAcp') }}</div>
+        <div class="mb-2 text-caption text-txt3">{{ t('pages.agentStudio.region.managedByAcp') }}</div>
         <div class="flex items-center gap-1.5">
-          <input :value="currentRegionPolicy.regionEnvKey" readonly :aria-label="t('pages.agentStudio.region.managedKey')" class="w-1/3 min-w-0 rounded border border-line bg-elevated px-2 py-1.5 font-mono text-[12px] text-txt3" />
-          <input :value="storedRegion()" readonly :aria-label="t('pages.agentStudio.region.managedValue')" class="min-w-0 flex-1 rounded border border-line bg-elevated px-2 py-1.5 font-mono text-[12px] text-txt3" />
+          <input :value="currentRegionPolicy.regionEnvKey" readonly :aria-label="t('pages.agentStudio.region.managedKey')" class="w-1/3 min-w-0 rounded border border-line bg-elevated px-2 py-1.5 font-mono text-control text-txt3" />
+          <input :value="storedRegion()" readonly :aria-label="t('pages.agentStudio.region.managedValue')" class="min-w-0 flex-1 rounded border border-line bg-elevated px-2 py-1.5 font-mono text-control text-txt3" />
         </div>
       </div>
       <AppButton size="sm" variant="outline" icon="plus" @click="draft.env.push({ k: '', v: '' })">{{ t('pages.agentStudio.env.add') }}</AppButton>

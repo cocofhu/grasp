@@ -190,7 +190,7 @@ defineExpose({ scrollAreaEl })
             <div v-if="$slots.header" :id="titleId" class="flex min-w-0 flex-1 items-center">
               <slot name="header" />
             </div>
-            <div v-else :id="titleId" class="flex-1 text-[15px] font-semibold text-txt">{{ title }}</div>
+            <div v-else :id="titleId" class="flex-1 text-size-15 font-semibold text-txt">{{ title }}</div>
             <button class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-txt3 hover:bg-elevated hover:text-txt" :aria-label="closeLabel ?? $t('common.buttons.close')" @click="emit('close')">
               <Icon name="close" :size="18" />
             </button>

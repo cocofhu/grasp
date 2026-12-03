@@ -163,7 +163,7 @@ watch(visible, (isVisible) => {
       </div>
       <button
         type="button"
-        class="enlarge-btn inline-flex shrink-0 items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-accent-hover"
+        class="enlarge-btn inline-flex shrink-0 items-center gap-1.5 rounded-md btn-accent px-2.5 py-1 text-caption font-medium transition"
         data-testid="upstream-enlarge"
         :title="enlargeLabel"
         :aria-label="enlargeLabel"
@@ -192,7 +192,7 @@ watch(visible, (isVisible) => {
       </button>
       <button
         type="button"
-        class="enlarge-btn mr-2.5 mt-1.5 mb-1.5 inline-flex shrink-0 items-center gap-1.5 px-2.5 text-[11px] font-medium text-txt3 transition hover:border-line hover:bg-elevated hover:text-txt border border-transparent rounded-md"
+        class="enlarge-btn mr-2.5 mt-1.5 mb-1.5 inline-flex shrink-0 items-center gap-1.5 px-2.5 text-caption font-medium text-txt3 transition hover:border-line hover:bg-elevated hover:text-txt border border-transparent rounded-md"
         data-testid="upstream-enlarge"
         :title="enlargeLabel"
         :aria-label="enlargeLabel"
@@ -210,7 +210,7 @@ watch(visible, (isVisible) => {
       <div class="mb-3 flex flex-wrap gap-1">
         <button
           type="button"
-          class="rounded border px-2 py-1 text-[11px] font-medium transition"
+          class="rounded border px-2 py-1 text-caption font-medium transition"
           :class="
             inlineMode === 'structured'
               ? 'border-accent/40 bg-accent-dim/40 text-accent-2'
@@ -223,7 +223,7 @@ watch(visible, (isVisible) => {
         </button>
         <button
           type="button"
-          class="rounded border px-2 py-1 text-[11px] font-medium transition"
+          class="rounded border px-2 py-1 text-caption font-medium transition"
           :class="
             inlineMode === 'raw'
               ? 'border-accent/40 bg-accent-dim/40 text-accent-2'
@@ -235,10 +235,10 @@ watch(visible, (isVisible) => {
           {{ t('pages.gateApproval.upstreamViewRaw') }}
         </button>
       </div>
-      <div v-if="loading" class="py-4 text-center text-[12px] text-txt3">
+      <div v-if="loading" class="py-4 text-center text-control text-txt3">
         {{ t('pages.gateApproval.loadingArtifact') }}
       </div>
-      <div v-else-if="loadErr" class="py-4 text-center text-[12px] text-err">
+      <div v-else-if="loadErr" class="py-4 text-center text-control text-err">
         {{ t('pages.gateApproval.upstreamLoadFailed', { error: loadErr }) }}
         <button
           type="button"
@@ -261,7 +261,7 @@ watch(visible, (isVisible) => {
         <div v-if="!jsonState.ok" class="fallback-tag">{{ t('pages.artifactPreview.fallbackPlainText') }}</div>
         <pre v-html="jsonState.html" />
       </div>
-      <div v-else class="py-4 text-center text-[12px] text-txt3">
+      <div v-else class="py-4 text-center text-control text-txt3">
         {{ t('pages.artifactPreview.contentEmpty') }}
       </div>
     </div>
@@ -278,7 +278,7 @@ watch(visible, (isVisible) => {
         <div class="flex flex-wrap gap-1">
           <button
             type="button"
-            class="rounded border px-2 py-1 text-[11px] font-medium transition"
+            class="rounded border px-2 py-1 text-caption font-medium transition"
             :class="
               modalMode === 'structured'
                 ? 'border-accent/40 bg-accent-dim/40 text-accent-2'
@@ -291,7 +291,7 @@ watch(visible, (isVisible) => {
           </button>
           <button
             type="button"
-            class="rounded border px-2 py-1 text-[11px] font-medium transition"
+            class="rounded border px-2 py-1 text-caption font-medium transition"
             :class="
               modalMode === 'raw'
                 ? 'border-accent/40 bg-accent-dim/40 text-accent-2'
@@ -303,10 +303,10 @@ watch(visible, (isVisible) => {
             {{ t('pages.gateApproval.upstreamViewRaw') }}
           </button>
         </div>
-        <div v-if="loading" class="py-8 text-center text-[12px] text-txt3">
+        <div v-if="loading" class="py-8 text-center text-control text-txt3">
           {{ t('pages.gateApproval.loadingArtifact') }}
         </div>
-        <div v-else-if="loadErr" class="py-8 text-center text-[12px] text-err">
+        <div v-else-if="loadErr" class="py-8 text-center text-control text-err">
           {{ t('pages.gateApproval.upstreamLoadFailed', { error: loadErr }) }}
           <button
             type="button"
@@ -329,12 +329,12 @@ watch(visible, (isVisible) => {
           <div v-if="!jsonState.ok" class="fallback-tag">{{ t('pages.artifactPreview.fallbackPlainText') }}</div>
           <pre v-html="jsonState.html" />
         </div>
-        <div v-else class="py-8 text-center text-[12px] text-txt3">
+        <div v-else class="py-8 text-center text-control text-txt3">
           {{ t('pages.artifactPreview.contentEmpty') }}
         </div>
       </div>
       <template #footer>
-        <span class="mr-auto text-[11px] text-txt3" data-testid="upstream-modal-readonly-footer">
+        <span class="mr-auto text-caption text-txt3" data-testid="upstream-modal-readonly-footer">
           {{ t('pages.gateApproval.upstreamReadonlyFooter') }}
         </span>
       </template>
@@ -361,10 +361,10 @@ watch(visible, (isVisible) => {
   gap: 6px;
   margin-bottom: 10px;
   padding: 3px 8px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: rgb(var(--c-warn, 251 191 36));
-  border: 1px solid rgba(251, 191, 36, 0.35);
-  background: rgba(251, 191, 36, 0.08);
+  border: 1px solid rgb(var(--c-warning-mark) / 0.35);
+  background: rgb(var(--c-warning-mark) / 0.08);
 }
 
 @media (max-width: 640px) {

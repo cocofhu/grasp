@@ -55,9 +55,9 @@ describe('radius zero clearance', () => {
 
   it('DashboardView home composer uses shell 16px and toolbar controls 8px', () => {
     const src = read('views/DashboardView.vue')
-    expect(src).toMatch(/\.home-composer\s*\{[^}]*border-radius:\s*16px/s)
-    expect(src).toMatch(/\.home-composer__plus\s*\{[^}]*border-radius:\s*8px/s)
-    expect(src).toMatch(/\.home-composer__send\s*\{[^}]*border-radius:\s*8px/s)
+    expect(src).toMatch(/\.home-composer\s*\{[^}]*border-radius:\s*var\(--radius-shell\)/s)
+    expect(src).toMatch(/\.home-composer__plus\s*\{[^}]*border-radius:\s*var\(--radius-control\)/s)
+    expect(src).toMatch(/\.home-composer__send\s*\{[^}]*border-radius:\s*var\(--radius-control\)/s)
     expect(src).not.toMatch(/home-composer__plus[^"]*rounded-none/)
     expect(src).not.toMatch(/thumb-class="rounded-none"/)
   })
@@ -90,15 +90,15 @@ describe('radius zero clearance', () => {
 
   it('HomeWorkflowSelect trigger 8px, panel 16px, and search 8px', () => {
     const src = read('components/dashboard/HomeWorkflowSelect.vue')
-    expect(src).toMatch(/\.home-workflow-select__trigger\s*\{[^}]*border-radius:\s*8px/s)
-    expect(src).toMatch(/\.home-workflow-select__panel\s*\{[^}]*border-radius:\s*16px/s)
-    expect(src).toMatch(/\.home-workflow-select__search\s*\{[^}]*border-radius:\s*8px/s)
+    expect(src).toMatch(/\.home-workflow-select__trigger\s*\{[^}]*border-radius:\s*var\(--radius-control\)/s)
+    expect(src).toMatch(/\.home-workflow-select__panel\s*\{[^}]*border-radius:\s*var\(--radius-shell\)/s)
+    expect(src).toMatch(/\.home-workflow-select__search\s*\{[^}]*border-radius:\s*var\(--radius-control\)/s)
   })
 
   it('HomePrioritySelect trigger 8px and panel 16px', () => {
     const src = read('components/dashboard/HomePrioritySelect.vue')
-    expect(src).toMatch(/\.home-priority-select__trigger\s*\{[^}]*border-radius:\s*8px/s)
-    expect(src).toMatch(/\.home-priority-select__panel\s*\{[^}]*border-radius:\s*16px/s)
+    expect(src).toMatch(/\.home-priority-select__trigger\s*\{[^}]*border-radius:\s*var\(--radius-control\)/s)
+    expect(src).toMatch(/\.home-priority-select__panel\s*\{[^}]*border-radius:\s*var\(--radius-shell\)/s)
     expect(src).toMatch(/height:\s*32px/)
   })
 
@@ -119,7 +119,7 @@ describe('radius zero clearance', () => {
     expect(enlarge!).toMatch(/size="sm"/)
     expect(enlarge!).toMatch(/icon="expand"/)
     expect(handwrittenButtonOpenTag(src, 'output-result-enlarge')).toBeUndefined()
-    expect(enlarge!).not.toMatch(/\bbg-accent\b/)
+    expect(enlarge!).not.toMatch(/\b(bg-accent|btn-accent)\b/)
     expect(enlarge!).not.toMatch(/\brounded-lg\b/)
     const list = src.match(/<div[\s\S]*?data-testid="output-result-list"[\s\S]*?>/)?.[0]
     expect(list).toBeTruthy()
@@ -183,8 +183,8 @@ describe('radius zero clearance', () => {
 
   it('WorkspaceAuditPanel boxed search and export controls use role radii', () => {
     const src = read('components/workspace/WorkspaceAuditPanel.vue')
-    expect(src).toMatch(/\.btn\s*\{[^}]*border-radius:\s*8px/s)
-    expect(src).toMatch(/\.search\s*\{[^}]*border-radius:\s*8px/s)
+    expect(src).toMatch(/\.btn\s*\{[^}]*border-radius:\s*var\(--radius-control\)/s)
+    expect(src).toMatch(/\.search\s*\{[^}]*border-radius:\s*var\(--radius-control\)/s)
   })
 
   it('LangSelect ghost trigger uses control rounded-md (plan g3.2)', () => {
@@ -197,7 +197,7 @@ describe('radius zero clearance', () => {
     const enlarge = upstream.match(/<button[\s\S]*?data-testid="upstream-enlarge"[\s\S]*?>/g)
     expect(enlarge?.length).toBeGreaterThanOrEqual(1)
     for (const btn of enlarge!) {
-      if (btn.includes('bg-accent')) expect(btn).toMatch(/\brounded-md\b/)
+      if (/\b(bg-accent|btn-accent)\b/.test(btn)) expect(btn).toMatch(/\brounded-md\b/)
     }
     const share = read('components/run/GateShareLinkPanel.vue')
     for (const id of ['gate-share-create', 'gate-share-copy', 'gate-share-confirm-ok']) {

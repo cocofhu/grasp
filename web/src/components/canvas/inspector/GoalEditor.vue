@@ -96,7 +96,7 @@ const GROUP_KEYS = { vars: 'canvas.inspector.suggest.vars', upstream: 'canvas.in
     <textarea
       ref="el"
       :value="modelValue"
-      class="input min-h-[120px] resize-y text-[13px] leading-relaxed"
+      class="input min-h-[120px] resize-y text-body-sm leading-relaxed"
       :placeholder="placeholder"
       role="combobox"
       aria-autocomplete="list"
@@ -114,9 +114,9 @@ const GROUP_KEYS = { vars: 'canvas.inspector.suggest.vars', upstream: 'canvas.in
       data-testid="goal-suggest"
       @mousedown.prevent
     >
-      <p v-if="!matches.length" class="px-3 py-3 text-[12px] text-txt3">{{ t('canvas.inspector.suggest.empty') }}</p>
+      <p v-if="!matches.length" class="px-3 py-3 text-control text-txt3">{{ t('canvas.inspector.suggest.empty') }}</p>
       <template v-for="(m, i) in matches" :key="m.token">
-        <div v-if="i === 0 || matches[i - 1]!.group !== m.group" class="px-2 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-txt3">
+        <div v-if="i === 0 || matches[i - 1]!.group !== m.group" class="px-2 pb-0.5 pt-1.5 text-micro font-semibold uppercase tracking-wider text-txt3">
           {{ t(GROUP_KEYS[m.group]) }}
         </div>
         <button
@@ -128,8 +128,8 @@ const GROUP_KEYS = { vars: 'canvas.inspector.suggest.vars', upstream: 'canvas.in
           @mouseenter="active = i"
           @click="insert(m)"
         >
-          <span class="truncate text-[12px] text-txt">{{ m.label }}</span>
-          <code class="shrink-0 truncate font-mono text-[10.5px] text-accent-2">{{ m.token }}</code>
+          <span class="truncate text-control text-txt">{{ m.label }}</span>
+          <code class="shrink-0 truncate font-mono text-size-10-5 text-accent-2">{{ m.token }}</code>
         </button>
       </template>
     </div>

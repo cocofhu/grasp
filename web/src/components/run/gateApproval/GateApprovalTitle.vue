@@ -11,6 +11,6 @@ const { s } = useGateApprovalCtx()
       <Icon name="user-hold" :size="16" class="text-warn" />
       <span class="text-sm font-semibold text-txt">{{ s.gate.title }}</span>
     </div>
-    <div class="mt-1 text-[11px] text-txt3">{{ s.t('pages.gateApproval.subtitle') }}</div>
+    <div class="mt-1 text-caption text-txt3">{{ s.t('pages.gateApproval.subtitle') }}</div>
   </div>
 </template>

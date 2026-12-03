@@ -69,7 +69,7 @@ onMounted(() => {
       <button
         type="button"
         role="tab"
-        class="rounded-md bg-elevated px-2.5 py-1 text-[11px] text-txt2 transition"
+        class="rounded-md bg-elevated px-2.5 py-1 text-caption text-txt2 transition"
         aria-selected="true"
         data-testid="react-connecting-tab-workflow"
       >
@@ -89,13 +89,13 @@ onMounted(() => {
         data-testid="react-connecting-stage-spinner"
       />
       <p
-        class="mt-1.5 text-[13px] text-txt2"
+        class="mt-1.5 text-body-sm text-txt2"
         data-testid="react-connecting-stage-title"
       >
         {{ stageTitle }}
       </p>
       <p
-        class="m-0 max-w-[260px] text-[12px] leading-[1.55] text-txt3"
+        class="m-0 max-w-[260px] text-control leading-ratio-1-55 text-txt3"
         role="status"
         data-testid="react-connecting-stage-hint"
       >

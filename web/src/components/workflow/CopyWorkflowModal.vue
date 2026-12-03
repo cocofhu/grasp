@@ -91,14 +91,14 @@ async function confirmCopy() {
 <template>
   <AppModal :open="open" :title="modalTitle" @close="emit('close')">
     <div class="space-y-4">
-      <div class="flex items-center gap-2.5 rounded-md border border-line bg-base/50 px-3 py-3 text-[12px] text-txt2">
+      <div class="flex items-center gap-2.5 rounded-md border border-line bg-base/50 px-3 py-3 text-control text-txt2">
         <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent-dim text-accent-2">
           <Icon name="workflow" :size="14" />
         </div>
         <div>{{ t('pages.copyWorkflow.intro', { name: sourceName }) }}</div>
       </div>
       <div>
-        <label class="mb-2 block text-[13px] font-medium text-txt">
+        <label class="mb-2 block text-body-sm font-medium text-txt">
           {{ t('pages.copyWorkflow.nameLabel') }} <span class="text-err">*</span>
         </label>
         <input
@@ -113,12 +113,12 @@ async function confirmCopy() {
         />
         <div
           v-if="error"
-          class="mt-2 flex items-start gap-1.5 rounded-md border border-err/30 bg-err/10 px-2.5 py-2 text-[12px] text-err"
+          class="mt-2 flex items-start gap-1.5 rounded-md border border-err/30 bg-err/10 px-2.5 py-2 text-control text-err"
         >
           <Icon name="alert" :size="13" class="mt-0.5 shrink-0" />
           {{ error }}
         </div>
-        <p class="mt-2 text-[12px] leading-relaxed text-txt3">
+        <p class="mt-2 text-control leading-relaxed text-txt3">
           {{ t('pages.copyWorkflow.nameHint') }}
         </p>
       </div>

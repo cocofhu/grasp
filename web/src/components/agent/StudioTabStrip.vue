@@ -52,7 +52,7 @@ onBeforeUnmount(() => observer?.disconnect())
       :aria-selected="modelValue === item.k"
       :data-studio-tab="item.k"
       :data-testid="testidPrefix ? `${testidPrefix}${item.k}` : undefined"
-      class="group relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 text-[13px] transition-colors"
+      class="group relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 text-body-sm transition-colors"
       :class="[
         touch ? 'min-h-11' : dense ? 'h-8' : 'h-10',
         modelValue === item.k ? 'font-medium text-txt' : 'text-txt3 hover:text-txt2',
@@ -68,7 +68,7 @@ onBeforeUnmount(() => observer?.disconnect())
       <span>{{ item.l }}</span>
       <span
         v-if="item.n !== undefined"
-        class="min-w-[18px] rounded-full px-1.5 text-center text-[11px] font-medium leading-[18px] tabular-nums transition-colors"
+        class="min-w-[18px] rounded-full px-1.5 text-center text-caption font-medium leading-px-18 tabular-nums transition-colors"
         :class="modelValue === item.k ? 'bg-accent-dim text-accent-2' : 'bg-overlay text-txt3 group-hover:text-txt2'"
       >{{ item.n }}</span>
     </button>

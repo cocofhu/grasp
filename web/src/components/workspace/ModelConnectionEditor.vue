@@ -96,7 +96,7 @@ defineExpose({ openForCredential })
   <CredentialEditorSurface :inline="inline" :open="open" :title="c.editService" :width="560" :close-on-esc="!saving" trap-focus :close-label="c.close" @close="close">
     <div class="mb-5 flex min-w-0 items-center gap-3" data-testid="api-account-identity">
       <CredentialProviderLogo :provider="account?.issuer || account?.provider" match="provider" />
-      <span class="truncate text-[13px] font-medium text-txt">{{ account?.name }}</span>
+      <span class="truncate text-body-sm font-medium text-txt">{{ account?.name }}</span>
     </div>
     <p v-if="loading" class="text-xs text-txt3">{{ c.loading }}</p>
     <form v-else-if="loaded" id="api-account-address-form" class="space-y-4" data-testid="model-connection-form" @submit.prevent="save">

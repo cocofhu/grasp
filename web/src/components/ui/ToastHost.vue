@@ -16,7 +16,7 @@ const { toasts, runAction } = useToast()
         <div
           v-for="t in toasts"
           :key="t.id"
-          class="flex items-center gap-3 rounded-lg border border-line bg-elevated px-4 py-2.5 text-[13px] font-medium text-txt shadow-card"
+          class="flex items-center gap-3 rounded-lg border border-line bg-elevated px-4 py-2.5 text-body-sm font-medium text-txt shadow-card"
           :class="{
             'border-ok/40 text-ok': t.type === 'success',
             'border-err/40 text-err': t.type === 'error',
@@ -27,7 +27,7 @@ const { toasts, runAction } = useToast()
           <button
             v-if="t.action"
             type="button"
-            class="pointer-events-auto -my-1 rounded-md px-2 py-1 text-[12px] font-semibold text-accent-2 hover:bg-accent-dim"
+            class="pointer-events-auto -my-1 rounded-md px-2 py-1 text-control font-semibold text-accent-2 hover:bg-accent-dim"
             data-testid="toast-action"
             @click="runAction(t.id)"
           >

@@ -1426,7 +1426,7 @@ defineExpose({
     >
       <div class="flex items-center gap-2">
         <span
-          class="rounded-md border border-line bg-elevated px-2 py-0.5 text-[11px] text-txt2"
+          class="rounded-md border border-line bg-elevated px-2 py-0.5 text-caption text-txt2"
           data-testid="public-gate-badge"
         >
           {{
@@ -1439,28 +1439,28 @@ defineExpose({
         </span>
         <span
           v-if="isClarify && isActive && !doneKind"
-          class="text-[11px] text-txt3"
+          class="text-caption text-txt3"
           data-testid="public-gate-kind-hint"
         >
           {{ t('pages.publicGate.kindHintClarify') }}
         </span>
         <span
           v-if="isActive && !doneKind && !reactAlive"
-          class="text-[11px] text-txt3"
+          class="text-caption text-txt3"
           data-testid="public-gate-session-ended"
         >
           {{ t('pages.publicGate.sessionEnded') }}
         </span>
         <span
           v-if="isActive && !doneKind"
-          class="rounded-md border border-accent/45 bg-accent/10 px-2 py-0.5 text-[11px] text-accent-2"
+          class="rounded-md border border-accent/45 bg-accent/10 px-2 py-0.5 text-caption text-accent-2"
           data-testid="public-gate-preset-chip"
         >
           {{ presetChipLabel }}
         </span>
       </div>
       <div class="flex shrink-0 items-center gap-2">
-        <span v-if="isActive && !doneKind" class="text-[12px] text-txt3" data-testid="public-gate-remaining">
+        <span v-if="isActive && !doneKind" class="text-control text-txt3" data-testid="public-gate-remaining">
           {{ t('pages.publicGate.remaining', { remaining: remainingLabel }) }}
         </span>
         <LangSelect
@@ -1584,7 +1584,7 @@ defineExpose({
               :class="isMobile ? 'px-3 py-1.5' : 'px-4 py-2'"
             >
               <h2 class="text-sm font-semibold" data-testid="public-gate-product-label">{{ productLabel }}</h2>
-              <span v-if="productName" class="text-[11px] text-txt3" data-testid="public-gate-product-name">{{ productName }}</span>
+              <span v-if="productName" class="text-caption text-txt3" data-testid="public-gate-product-name">{{ productName }}</span>
             </div>
             <div class="min-h-0 flex-1 overflow-hidden">
               <div v-if="preview?.visualHtml" class="h-full min-h-[200px]" data-testid="public-gate-visual">
@@ -1635,7 +1635,7 @@ defineExpose({
             <button
               v-if="hasUpstream"
               type="button"
-              class="rounded-md inline-flex shrink-0 items-center gap-1.5 bg-accent px-2.5 py-1 text-[11px] font-medium text-white hover:bg-accent-hover"
+              class="rounded-md inline-flex shrink-0 items-center gap-1.5 btn-accent px-2.5 py-1 text-caption font-medium"
               data-testid="public-gate-upstream-enlarge"
               @click="openUpstreamModal"
             >
@@ -1658,7 +1658,7 @@ defineExpose({
             <template v-else>
               <p
                 v-if="!reactAlive"
-                class="shrink-0 border-b border-line text-[11px] text-txt3"
+                class="shrink-0 border-b border-line text-caption text-txt3"
                 :class="isMobile ? 'px-3 py-1.5' : 'px-4 py-2'"
                 data-testid="public-gate-cold-hint"
               >
@@ -1710,7 +1710,7 @@ defineExpose({
                             data-testid="live-candidate-mode"
                           />
                         </label>
-                        <p id="live-candidate-hint" class="m-0 mt-1 text-[11px] leading-snug text-txt3" data-testid="live-candidate-hint">
+                        <p id="live-candidate-hint" class="m-0 mt-1 text-caption leading-snug text-txt3" data-testid="live-candidate-hint">
                           {{ t(pageCandidateMode ? 'pages.embedChat.live.candidateHint' : 'pages.embedChat.live.candidateIntro') }}
                         </p>
                       </div>
@@ -1787,7 +1787,7 @@ defineExpose({
         <p class="text-err">{{ t('pages.gateApproval.upstreamLoadFailed', { error: upstreamLoadErr }) }}</p>
         <button
           type="button"
-          class="rounded-md inline-flex items-center gap-1.5 bg-accent px-2.5 py-1 text-[11px] font-medium text-white hover:bg-accent-hover"
+          class="rounded-md inline-flex items-center gap-1.5 btn-accent px-2.5 py-1 text-caption font-medium"
           data-testid="public-gate-upstream-retry"
           @click="retryUpstreamLoad"
         >

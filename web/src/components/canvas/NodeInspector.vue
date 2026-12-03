@@ -210,18 +210,18 @@ const hue = computed(() => {
     data-testid="node-inspector"
   >
     <header class="flex items-center gap-2.5 border-b border-line px-4 py-3">
-      <span v-if="isAgent && agentName" class="cnode-avatar h-8 w-8 shrink-0 text-[13px]" :style="hue" aria-hidden="true">{{ agentInitial(agentName) }}</span>
+      <span v-if="isAgent && agentName" class="cnode-avatar h-8 w-8 shrink-0 text-body-sm" :style="hue" aria-hidden="true">{{ agentInitial(agentName) }}</span>
       <span v-else class="cnode-icon h-8 w-8 shrink-0" :style="isCollab ? { color: 'rgb(var(--c-warn))' } : undefined" aria-hidden="true">
         <Icon :name="NODE_ICONS[node.type] || 'alert'" :size="16" />
       </span>
       <div class="min-w-0 flex-1">
         <input
           v-model="node.label"
-          class="w-full truncate rounded bg-transparent px-1 -ml-1 text-[14px] font-semibold text-txt outline-none hover:bg-elevated focus:bg-elevated"
+          class="w-full truncate rounded bg-transparent px-1 -ml-1 text-size-14 font-semibold text-txt outline-none hover:bg-elevated focus:bg-elevated"
           :aria-label="t('pages.workflowEditor.inspector.nodeName')"
           data-testid="inspector-name"
         />
-        <div class="truncate text-[11px] text-txt3">{{ def?.label || node.type }} · <span class="font-mono">{{ node.id }}</span></div>
+        <div class="truncate text-caption text-txt3">{{ def?.label || node.type }} · <span class="font-mono">{{ node.id }}</span></div>
       </div>
       <button
         type="button"
@@ -250,7 +250,7 @@ const hue = computed(() => {
             @update:model-value="setAgent"
           />
           <p v-if="agentMissing" class="insp-warn" data-testid="inspector-agent-missing">{{ t('canvas.node.agentMissing') }}</p>
-          <p v-else-if="!agentName" class="mt-1.5 text-[11px] text-txt3">{{ t('canvas.node.noAgent') }}</p>
+          <p v-else-if="!agentName" class="mt-1.5 text-caption text-txt3">{{ t('canvas.node.noAgent') }}</p>
         </section>
 
         <section class="insp-card" data-testid="inspector-model">
@@ -269,7 +269,7 @@ const hue = computed(() => {
             :placeholder="t('canvas.inspector.goalPlaceholder')"
             :focus-tick="focusGoalTick"
           />
-          <p class="mt-1.5 text-[11px] text-txt3">{{ t('canvas.inspector.goalHint') }}</p>
+          <p class="mt-1.5 text-caption text-txt3">{{ t('canvas.inspector.goalHint') }}</p>
         </section>
 
         <section class="insp-card">
@@ -278,7 +278,7 @@ const hue = computed(() => {
             <input v-model="timeout" type="number" min="1" class="input flex-1" :placeholder="t('canvas.inspector.timeoutPlaceholder')" data-testid="inspector-timeout" />
             <span class="chip">{{ t('common.minutes') }}</span>
           </div>
-          <p class="mt-1.5 text-[11px] text-txt3">{{ t('canvas.inspector.timeoutHint') }}</p>
+          <p class="mt-1.5 text-caption text-txt3">{{ t('canvas.inspector.timeoutHint') }}</p>
         </section>
 
         <section class="insp-card">
@@ -292,17 +292,17 @@ const hue = computed(() => {
             :placeholder="t('canvas.inspector.nudgePlaceholder')"
             data-testid="inspector-nudge-retries"
           />
-          <p class="mt-1.5 text-[11px] text-txt3">{{ t('canvas.inspector.nudgeHint') }}</p>
+          <p class="mt-1.5 text-caption text-txt3">{{ t('canvas.inspector.nudgeHint') }}</p>
         </section>
 
         <section class="insp-card" data-testid="inspector-capabilities">
           <div class="mb-2 flex items-center justify-between">
             <h3 class="insp-title !mb-0">{{ t('canvas.inspector.sections.capabilities') }}</h3>
-            <RouterLink v-if="agentName" :to="studioLink" class="inline-flex items-center gap-1 text-[11px] text-accent-2 hover:underline" data-testid="inspector-studio-link">
+            <RouterLink v-if="agentName" :to="studioLink" class="inline-flex items-center gap-1 text-caption text-accent-2 hover:underline" data-testid="inspector-studio-link">
               {{ t('canvas.inspector.editInStudio') }}<Icon name="chevron-right" :size="11" />
             </RouterLink>
           </div>
-          <p v-if="!agentName" class="text-[12px] text-txt3">{{ t('canvas.inspector.none') }}</p>
+          <p v-if="!agentName" class="text-control text-txt3">{{ t('canvas.inspector.none') }}</p>
           <p v-else-if="!summary" class="insp-warn !mt-0">{{ t('canvas.inspector.noCapsBody') }}</p>
           <dl v-else class="insp-caps" data-testid="inspector-caps-list">
             <div class="insp-row">
@@ -367,7 +367,7 @@ const hue = computed(() => {
           <select v-else-if="f.type === 'select'" v-model="cfg[f.key]" class="input">
             <option v-for="o in fieldOptions(f)" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
-          <textarea v-else-if="f.type === 'textarea'" v-model="cfg[f.key]" class="input min-h-[80px] text-[12px]" :placeholder="f.placeholder" />
+          <textarea v-else-if="f.type === 'textarea'" v-model="cfg[f.key]" class="input min-h-[80px] text-control" :placeholder="f.placeholder" />
 
           <div v-else-if="f.type === 'switch'" class="flex items-center justify-between gap-2">
             <span class="label !mb-0">{{ f.label }}</span>
@@ -385,9 +385,9 @@ const hue = computed(() => {
 
           <div v-else-if="f.type === 'assignments'" class="space-y-2">
             <div v-for="(a, i) in list('assignments')" :key="i" class="flex items-center gap-2">
-              <input v-model="a.var" class="input w-28 font-mono text-[12px]" :placeholder="t('pages.workflowEditor.inspector.assignments.selectVar')" list="insp-vars" />
+              <input v-model="a.var" class="input w-28 font-mono text-control" :placeholder="t('pages.workflowEditor.inspector.assignments.selectVar')" list="insp-vars" />
               <span class="text-txt3">=</span>
-              <input v-model="a.expr" class="input flex-1 font-mono text-[12px]" :placeholder="t('pages.workflowEditor.inspector.assignments.exprPlaceholder')" />
+              <input v-model="a.expr" class="input flex-1 font-mono text-control" :placeholder="t('pages.workflowEditor.inspector.assignments.exprPlaceholder')" />
               <button type="button" class="text-txt3 hover:text-err" :aria-label="t('common.buttons.delete')" @click="list('assignments').splice(i, 1)"><Icon name="close" :size="14" /></button>
             </div>
             <datalist id="insp-vars">
@@ -399,20 +399,20 @@ const hue = computed(() => {
           <div v-else-if="f.type === 'cases'" class="space-y-2" data-testid="field-cases-list">
             <div v-for="(c, i) in list('cases')" :key="i" class="rounded-md border border-line bg-surface p-2">
               <div class="mb-1.5 flex items-center gap-2">
-                <span class="rounded bg-accent-dim px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent-2">{{ i === 0 ? 'IF' : 'ELSE IF' }}</span>
+                <span class="rounded bg-accent-dim px-1.5 py-0.5 font-mono text-micro font-semibold text-accent-2">{{ i === 0 ? 'IF' : 'ELSE IF' }}</span>
                 <input
                   :value="c.id"
-                  class="input h-7 w-28 font-mono text-[11.5px]"
+                  class="input h-7 w-28 font-mono text-size-11-5"
                   :placeholder="t('canvas.inspector.cases.idPlaceholder')"
                   :aria-label="t('canvas.inspector.cases.idPlaceholder')"
                   @change="setRowId(c, ($event.target as HTMLInputElement).value)"
                 />
                 <button type="button" class="ml-auto text-txt3 hover:text-err" :aria-label="t('pages.workflowEditor.inspector.cases.deleteBranch')" @click="list('cases').splice(i, 1)"><Icon name="close" :size="13" /></button>
               </div>
-              <input v-model="c.when" class="input font-mono text-[12px]" :placeholder="t('canvas.inspector.cases.whenPlaceholder')" />
+              <input v-model="c.when" class="input font-mono text-control" :placeholder="t('canvas.inspector.cases.whenPlaceholder')" />
             </div>
-            <div class="flex items-center gap-2 rounded-md border border-dashed border-line px-2 py-1.5 text-[11px] text-txt3">
-              <span class="rounded bg-warn/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-warn">ELSE</span>
+            <div class="flex items-center gap-2 rounded-md border border-dashed border-line px-2 py-1.5 text-caption text-txt3">
+              <span class="rounded bg-warn/15 px-1.5 py-0.5 font-mono text-micro font-semibold text-warn">ELSE</span>
               {{ t('canvas.inspector.cases.elseNote') }}
             </div>
             <AppButton size="sm" variant="subtle" icon="plus" @click="addCase">{{ t('canvas.inspector.cases.add') }}</AppButton>
@@ -423,7 +423,7 @@ const hue = computed(() => {
               <div class="flex items-center gap-2">
                 <input
                   :value="a.id"
-                  class="input w-24 font-mono text-[12px]"
+                  class="input w-24 font-mono text-control"
                   :placeholder="t('pages.workflowEditor.inspector.actions.idPlaceholder')"
                   @change="setRowId(a, ($event.target as HTMLInputElement).value)"
                 />
@@ -434,16 +434,16 @@ const hue = computed(() => {
                 <button type="button" class="chip" :class="a.requireForm ? 'border-accent/50 text-accent-2' : ''" @click="a.requireForm = !a.requireForm">
                   {{ t('pages.workflowEditor.inspector.actions.requireForm') }}
                 </button>
-                <span class="text-[10px] text-txt3">{{ t('pages.workflowEditor.inspector.actions.requireFormHint') }}</span>
+                <span class="text-micro text-txt3">{{ t('pages.workflowEditor.inspector.actions.requireFormHint') }}</span>
               </div>
             </div>
             <AppButton size="sm" variant="subtle" icon="plus" @click="addAction">{{ t('canvas.inspector.actions.add') }}</AppButton>
-            <p class="text-[10.5px] leading-4 text-txt3">{{ t('canvas.inspector.actions.note') }}</p>
+            <p class="text-size-10-5 leading-4 text-txt3">{{ t('canvas.inspector.actions.note') }}</p>
           </div>
 
           <div v-else-if="f.type === 'form'" class="space-y-2">
             <div v-for="(ff, i) in list('form')" :key="i" class="flex items-center gap-2">
-              <input v-model="ff.key" class="input w-24 font-mono text-[12px]" :placeholder="t('pages.workflowEditor.inspector.form.keyPlaceholder')" />
+              <input v-model="ff.key" class="input w-24 font-mono text-control" :placeholder="t('pages.workflowEditor.inspector.form.keyPlaceholder')" />
               <input v-model="ff.label" class="input flex-1" :placeholder="t('pages.workflowEditor.inspector.form.labelPlaceholder')" />
               <button type="button" class="chip" :class="ff.required ? 'border-accent/50 text-accent-2' : ''" @click="ff.required = !ff.required">{{ t('common.required') }}</button>
               <button type="button" class="text-txt3 hover:text-err" :aria-label="t('common.buttons.delete')" @click="list('form').splice(i, 1)"><Icon name="close" :size="14" /></button>
@@ -453,15 +453,15 @@ const hue = computed(() => {
             </AppButton>
           </div>
 
-          <p v-if="f.help" class="mt-1 text-[11px] leading-4 text-txt3">{{ f.help }}</p>
+          <p v-if="f.help" class="mt-1 text-caption leading-4 text-txt3">{{ f.help }}</p>
         </div>
       </section>
 
       <section v-if="def?.outputs?.length" class="insp-card">
         <h3 class="insp-title">{{ t('canvas.inspector.sections.outputs') }}</h3>
         <div v-for="o in def.outputs" :key="o.key" class="mb-1 flex items-start gap-2 last:mb-0">
-          <code class="shrink-0 rounded bg-base px-1.5 py-0.5 font-mono text-[11px] text-accent-2">{{ o.key }}</code>
-          <span class="text-[11px] leading-5 text-txt3">{{ o.desc }}</span>
+          <code class="shrink-0 rounded bg-base px-1.5 py-0.5 font-mono text-caption text-accent-2">{{ o.key }}</code>
+          <span class="text-caption leading-5 text-txt3">{{ o.desc }}</span>
         </div>
       </section>
     </div>
@@ -471,25 +471,25 @@ const hue = computed(() => {
 <style scoped>
 .insp-card {
   border: 1px solid rgb(var(--c-line));
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: rgb(var(--c-base) / 0.45);
   padding: 12px;
 }
 .insp-title {
   margin-bottom: 8px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   letter-spacing: 0.02em;
   color: rgb(var(--c-txt2));
 }
 .insp-warn {
   margin-top: 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   border: 1px solid rgb(var(--c-warn) / 0.35);
   background: rgb(var(--c-warn) / 0.08);
   padding: 6px 10px;
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-ratio-1-45);
   color: rgb(var(--c-warn));
 }
 .insp-caps {
@@ -497,7 +497,7 @@ const hue = computed(() => {
   grid-template-columns: max-content minmax(0, 1fr);
   column-gap: 12px;
   row-gap: 8px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 .insp-row {
   display: contents;
@@ -505,7 +505,7 @@ const hue = computed(() => {
 .insp-row dt {
   align-self: start;
   color: rgb(var(--c-txt3));
-  line-height: 22px;
+  line-height: var(--line-height-px-22);
   white-space: nowrap;
 }
 .insp-row dd {
@@ -523,10 +523,10 @@ const hue = computed(() => {
   height: 22px;
   padding: 0 8px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: rgb(var(--c-surface));
-  font-size: 11.5px;
-  line-height: 1;
+  font-size: var(--font-size-11-5);
+  line-height: var(--line-height-single);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -537,7 +537,7 @@ const hue = computed(() => {
   color: rgb(var(--c-accent-2));
 }
 .insp-none {
-  line-height: 22px;
+  line-height: var(--line-height-px-22);
   color: rgb(var(--c-txt3));
 }
 .insp-dot {
@@ -545,7 +545,7 @@ const hue = computed(() => {
   width: 6px;
   height: 6px;
   flex: none;
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   border: 1px solid rgb(var(--c-txt3));
 }
 .insp-dot.is-required {
@@ -557,7 +557,7 @@ const hue = computed(() => {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: rgb(var(--c-txt3));
 }
 </style>

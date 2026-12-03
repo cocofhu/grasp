@@ -393,7 +393,7 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
       <div class="min-w-0">
         <div class="flex items-center gap-2.5">
           <Icon v-if="carded" name="sparkles" :size="16" :interactive="false" class="shrink-0 text-txt3" />
-          <h3 class="m-0 text-[13px] font-semibold text-txt">{{ c.modelsTab }}</h3>
+          <h3 class="m-0 text-body-sm font-semibold text-txt">{{ c.modelsTab }}</h3>
           <span v-if="!loading" class="configuration-count">{{ rows.length }}</span>
         </div>
         <p v-if="carded" class="mb-0 mt-0.5 text-xs leading-5 text-txt3">{{ c.configurationHint }}</p>
@@ -413,7 +413,7 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
           <CredentialProviderLogo :provider="row.backend" match="provider" />
           <div class="min-w-0 flex-1">
             <div class="flex min-w-0 items-center gap-1.5">
-              <h4 class="m-0 truncate text-[13px] font-medium leading-5 text-txt" :title="row.name">{{ row.name }}</h4>
+              <h4 class="m-0 truncate text-body-sm font-medium leading-5 text-txt" :title="row.name">{{ row.name }}</h4>
               <span v-if="problem(row)" class="inline-flex shrink-0 text-warn" :title="c.configurationUnavailable">
                 <Icon name="warning" :size="12" :interactive="false" />
                 <span class="sr-only">{{ c.configurationUnavailable }}</span>
@@ -476,7 +476,7 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
         <template v-else>
           <div class="flex min-w-0 items-center gap-3 border-b border-line/70 pb-4">
             <CredentialProviderLogo :provider="form.backend" match="provider" />
-            <div class="min-w-0"><p class="m-0 truncate text-[13px] font-medium text-txt" :title="form.name">{{ form.name }}</p><p class="mb-0 mt-1 truncate text-xs text-txt3">{{ selectedCredential?.label }}</p></div>
+            <div class="min-w-0"><p class="m-0 truncate text-body-sm font-medium text-txt" :title="form.name">{{ form.name }}</p><p class="mb-0 mt-1 truncate text-xs text-txt3">{{ selectedCredential?.label }}</p></div>
           </div>
           <div v-if="form.kind === 'connection'" class="flex flex-wrap items-center justify-between gap-2 text-xs text-txt3" data-testid="model-configuration-model-catalog">
             <span role="status">{{ catalogLoading ? c.modelsLoading : catalogError ? c.modelsLoadFailed : serviceModels.length ? `${serviceModels.length} ${c.modelCount}` : c.modelsEmpty }}</span>
@@ -544,7 +544,7 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
 }
 .configuration-count {
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
 }
 .configuration-empty {
@@ -582,8 +582,8 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
   color: rgb(var(--c-txt3));
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-px-18);
 }
 .configuration-actions {
   flex-shrink: 0;
@@ -597,12 +597,12 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
 .configuration-tool-tag {
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 2px 8px;
   background: rgb(var(--c-accent) / .1);
   color: rgb(var(--c-accent-2));
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-px-16);
   white-space: nowrap;
 }
 .configuration-status {
@@ -610,8 +610,8 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
   min-width: 72px;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-px-18);
   white-space: nowrap;
 }
 .configuration-status-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: currentColor; }
@@ -622,7 +622,7 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
 .configuration-card {
   overflow: hidden;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: rgb(var(--c-surface));
 }
 .configuration-card .configuration-heading {
@@ -657,8 +657,8 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
   gap: 7px;
   min-width: 0;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-px-18);
 }
 .configuration-step-number {
   display: inline-flex;
@@ -669,7 +669,7 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
   height: 22px;
   border: 1px solid rgb(var(--c-line));
   border-radius: 50%;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 .configuration-steps .configuration-step--current,
 .configuration-steps .configuration-step--done {
@@ -698,7 +698,7 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
   justify-content: center;
   gap: 8px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   padding: 12px 8px;
   background: rgb(var(--c-surface));
   color: rgb(var(--c-txt2));
@@ -739,7 +739,7 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
   margin: 0 0 8px;
   padding: 10px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: rgb(var(--c-surface));
 }
 .model-slot-top {
@@ -748,7 +748,7 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
   min-height: 24px;
   margin-bottom: 8px;
   color: rgb(var(--c-txt2));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-weight: 560;
 }
 .model-slot-remove {
@@ -759,7 +759,7 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: transparent;
   color: rgb(var(--c-txt3));
 }
@@ -775,7 +775,7 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
   gap: 12px;
   margin-top: 10px;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 .model-add {
   display: flex;
@@ -786,10 +786,10 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
   justify-content: center;
   gap: 6px;
   border: 1px dashed rgb(var(--c-line-strong));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: transparent;
   color: rgb(var(--c-txt2));
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
 }
 .model-add:hover:not(:disabled) {
   border-color: rgb(var(--c-accent) / .55);
@@ -815,7 +815,7 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
     flex-direction: column;
     gap: 5px;
     align-items: flex-start;
-    font-size: 11px;
+    font-size: var(--font-size-caption);
   }
   .configuration-tool-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

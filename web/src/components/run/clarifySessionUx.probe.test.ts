@@ -305,7 +305,7 @@ describe('[approving] ClarifyChat clarify-path UX (non-reviewMode)', () => {
     expect(field.attributes('data-chip-kind')).toBe('field')
     expect(field.classes()).toEqual(expect.arrayContaining(['chip', 'max-w-full', 'min-w-0']))
     expect(field.classes().join(' ')).not.toMatch(/accent|border-ok|bg-ok/)
-    expect(field.html()).not.toMatch(/uppercase|text-\[9px\]/)
+    expect(field.html()).not.toMatch(/uppercase|text-size-9/)
     expect(field.html()).toContain('crosshair')
     expect(field.find('.truncate').exists()).toBe(true)
     expect(field.text()).not.toContain('整字段')

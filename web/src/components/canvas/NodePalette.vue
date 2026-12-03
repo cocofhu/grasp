@@ -98,7 +98,7 @@ function onDragStart(ev: DragEvent, item: PaletteItem) {
         <input
           v-model="q"
           type="search"
-          class="input h-8 pl-8 text-[12.5px]"
+          class="input h-8 pl-8 text-size-12-5"
           :placeholder="t('canvas.palette.search')"
           :aria-label="t('canvas.palette.search')"
           data-testid="palette-search"
@@ -116,14 +116,14 @@ function onDragStart(ev: DragEvent, item: PaletteItem) {
       </button>
     </div>
     <div class="scroll-area min-h-0 flex-1 overflow-y-auto px-2.5 pb-3 pt-2">
-      <p v-if="!groups.length" class="px-1 py-6 text-center text-[12px] text-txt3">{{ t('canvas.palette.noMatch') }}</p>
+      <p v-if="!groups.length" class="px-1 py-6 text-center text-control text-txt3">{{ t('canvas.palette.noMatch') }}</p>
       <section v-for="g in groups" :key="g.id" class="mb-3" :data-testid="`palette-group-${g.id}`">
         <div class="flex items-center justify-between px-1 pb-1.5 pt-1">
-          <h3 class="text-[10.5px] font-semibold uppercase tracking-wider text-txt3">{{ t(g.key) }}</h3>
+          <h3 class="text-size-10-5 font-semibold uppercase tracking-wider text-txt3">{{ t(g.key) }}</h3>
           <RouterLink
             v-if="g.id === 'agent'"
             to="/agents"
-            class="inline-flex items-center gap-0.5 text-[11px] text-txt3 hover:text-accent-2"
+            class="inline-flex items-center gap-0.5 text-caption text-txt3 hover:text-accent-2"
             data-testid="palette-from-template"
           >
             <Icon name="plus" :size="11" />{{ t('canvas.palette.fromTemplate') }}
@@ -131,7 +131,7 @@ function onDragStart(ev: DragEvent, item: PaletteItem) {
         </div>
         <p
           v-if="g.id === 'agent' && !agentsLoading && !agentCount && !q"
-          class="mb-1.5 px-1 text-[11.5px] text-txt3"
+          class="mb-1.5 px-1 text-size-11-5 text-txt3"
         >
           {{ t('canvas.palette.noAgents') }}
         </p>
@@ -166,8 +166,8 @@ function onDragStart(ev: DragEvent, item: PaletteItem) {
           >{{ agentInitial(it.agent) }}</span>
           <span v-else class="cnode-icon" aria-hidden="true"><Icon :name="it.icon || 'robot'" :size="14" /></span>
           <span class="min-w-0 flex-1">
-            <span class="block truncate text-[12.5px] font-medium text-txt">{{ it.label }}</span>
-            <span class="block truncate text-[11px] text-txt3">{{ it.desc }}</span>
+            <span class="block truncate text-size-12-5 font-medium text-txt">{{ it.label }}</span>
+            <span class="block truncate text-caption text-txt3">{{ it.desc }}</span>
           </span>
           <Icon name="plus" :size="13" class="shrink-0 text-txt3 opacity-0 transition-opacity group-hover:opacity-100" />
         </div>

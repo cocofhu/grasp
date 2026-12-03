@@ -46,7 +46,7 @@ function indicatorTone() {
 <template>
   <SlidingTabs
     :value="modelValue"
-    :indicator-class="`rounded-[5px] ${indicatorTone()}`"
+    :indicator-class="`rounded-5 ${indicatorTone()}`"
     indicator-testid="priority-seg-indicator"
     class="relative grid grid-cols-3 overflow-hidden rounded-md border border-line bg-base"
     role="radiogroup"

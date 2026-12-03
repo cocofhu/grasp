@@ -862,12 +862,12 @@ watch(showCreate, (open) => {
     :class="inline ? 'credentials-inline' : 'credentials-page overflow-hidden'"
     data-testid="workspace-credentials-panel"
   >
-    <div v-if="loading" class="flex flex-1 items-center justify-center text-[13px] text-txt3">
+    <div v-if="loading" class="flex flex-1 items-center justify-center text-body-sm text-txt3">
       {{ t('common.loading.inProgress') }}
     </div>
 
     <div v-else-if="loadError" class="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
-      <p class="text-[13px] text-err">{{ loadError }}</p>
+      <p class="text-body-sm text-err">{{ loadError }}</p>
       <AppButton size="sm" variant="outline" @click="retry">{{ t('common.buttons.retry') }}</AppButton>
     </div>
 
@@ -902,7 +902,7 @@ watch(showCreate, (open) => {
         <header v-else v-show="!setup && (!inline || !editorActive)" class="credentials-header">
           <div class="flex min-w-0 items-center gap-3.5">
             <div class="min-w-0">
-              <h2 class="m-0 text-[20px] font-semibold tracking-tight text-txt">{{ view === 'credentials' ? routingCopy.credentials : scope === 'model' || view === 'models' ? routingCopy.modelsTab : scope === 'git' ? t('pages.workspace.credentials.sections.git') : t('pages.workspace.credentials.title') }}</h2>
+              <h2 class="m-0 text-size-20 font-semibold tracking-tight text-txt">{{ view === 'credentials' ? routingCopy.credentials : scope === 'model' || view === 'models' ? routingCopy.modelsTab : scope === 'git' ? t('pages.workspace.credentials.sections.git') : t('pages.workspace.credentials.title') }}</h2>
             </div>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -912,13 +912,13 @@ watch(showCreate, (open) => {
         </header>
         <Teleport to="body"><div v-if="addMenuOpen" :id="addMenuId" ref="addMenu" role="menu" :aria-label="t('pages.workspace.credentials.add')" class="credentials-add-menu" :style="addMenuStyle" data-testid="workspace-add-menu" @keydown="addMenuKeydown"><button type="button" role="menuitem" tabindex="-1" data-testid="workspace-add-credential" @click="addFromMenu('credential')"><Icon name="key" :size="16" :interactive="false" />{{ t('pages.workspace.credentials.create') }}</button><button type="button" role="menuitem" tabindex="-1" data-testid="workspace-add-model" @click="addFromMenu('model')"><Icon name="sparkles" :size="16" :interactive="false" />{{ t('pages.workspace.credentials.addModel') }}</button></div></Teleport>
 
-        <nav v-if="!view" v-show="(!inline || !editorActive) && tabs.length > 1" class="mb-6 mt-5 flex flex-wrap gap-1 border-b border-line" role="tablist" :aria-label="routingCopy.credentials"><button v-for="tab in tabs" :key="tab" type="button" role="tab" class="border-b-2 px-3 py-3 text-[13px] transition" :class="activeTab === tab ? 'border-accent font-semibold text-accent-2' : 'border-transparent text-txt3 hover:text-txt'" :aria-selected="activeTab === tab" :data-testid="`credentials-tab-${tab}`" @click="activeTab = tab"><span class="credentials-tab-label">{{ tab === 'credentials' ? routingCopy.credentials : routingCopy.modelsTab }}</span><span v-if="tabCount(tab) !== undefined" class="credentials-tab-count" :data-testid="`credentials-tab-count-${tab}`">{{ tabCount(tab) }}</span></button></nav>
+        <nav v-if="!view" v-show="(!inline || !editorActive) && tabs.length > 1" class="mb-6 mt-5 flex flex-wrap gap-1 border-b border-line" role="tablist" :aria-label="routingCopy.credentials"><button v-for="tab in tabs" :key="tab" type="button" role="tab" class="border-b-2 px-3 py-3 text-body-sm transition" :class="activeTab === tab ? 'border-accent font-semibold text-accent-2' : 'border-transparent text-txt3 hover:text-txt'" :aria-selected="activeTab === tab" :data-testid="`credentials-tab-${tab}`" @click="activeTab = tab"><span class="credentials-tab-label">{{ tab === 'credentials' ? routingCopy.credentials : routingCopy.modelsTab }}</span><span v-if="tabCount(tab) !== undefined" class="credentials-tab-count" :data-testid="`credentials-tab-count-${tab}`">{{ tabCount(tab) }}</span></button></nav>
         <div v-if="activeTab === 'credentials'">
         <div v-show="!inline || (!connectionEditorOpen && !reloginTarget)">
         <SettingsStatStrip v-if="!inline" class="mb-6" :items="credentialStats" data-testid="workspace-credential-stats" />
         <div v-if="!orderedItems.length" class="credentials-empty">
           <Icon name="key" :size="28" class="mb-3 text-txt3" aria-hidden="true" />
-          <p class="m-0 text-[13px] text-txt3">{{ t('pages.workspace.credentials.empty') }}</p>
+          <p class="m-0 text-body-sm text-txt3">{{ t('pages.workspace.credentials.empty') }}</p>
         </div>
         <template v-else>
           <section
@@ -931,7 +931,7 @@ watch(showCreate, (open) => {
             <div class="credentials-section-heading">
               <div class="flex min-w-0 items-center gap-2.5">
                 <Icon :name="section.icon" :size="16" class="shrink-0 text-txt3" aria-hidden="true" />
-                <h3 :id="`credential-section-${section.id}`" class="m-0 text-[14px] font-semibold text-txt">{{ t(`pages.workspace.credentials.sections.${section.id}`) }}</h3>
+                <h3 :id="`credential-section-${section.id}`" class="m-0 text-size-14 font-semibold text-txt">{{ t(`pages.workspace.credentials.sections.${section.id}`) }}</h3>
                 <span class="credentials-section-count">{{ section.groups.reduce((count, group) => count + group.items.length, 0) }}</span>
               </div>
             </div>
@@ -959,26 +959,26 @@ watch(showCreate, (open) => {
                         />
                         <div class="min-w-0 flex-1">
                           <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-                            <h4 class="m-0 text-[13px] font-semibold leading-5 text-txt" :title="itemLabel(item)" data-testid="workspace-credential-alias">{{ itemLabel(item) }}</h4>
+                            <h4 class="m-0 text-body-sm font-semibold leading-5 text-txt" :title="itemLabel(item)" data-testid="workspace-credential-alias">{{ itemLabel(item) }}</h4>
                             <span v-if="githubLogin(item)" class="credential-tag" :data-testid="`workspace-credential-github-login-${item.id}`">@{{ githubLogin(item) }}</span>
                             <span v-if="signedInWithGitHub(item)" class="credential-tag">{{ t('pages.workspace.credentials.githubDevice.authMethodTag') }}</span>
                             <span v-if="item.codexLogin?.email" class="credential-tag" :data-testid="`workspace-credential-codex-email-${item.id}`">{{ item.codexLogin.email }}</span>
                             <span v-if="signedInWithCodexDevice(item)" class="credential-tag">{{ t('pages.workspace.credentials.codexDevice.authMethodTag') }}</span>
                           </div>
-                          <p v-if="itemLabel(item) !== typeLabel(item)" class="m-0 mt-0.5 text-[11px] text-txt3" data-testid="workspace-credential-kind">{{ typeLabel(item) }}</p>
-                          <p v-if="kindOfItem(item)?.type === 'git'" class="m-0 mt-0.5 truncate font-mono text-[11px] text-txt3" :data-testid="`workspace-credential-host-label-${item.id}`">{{ displayHost(item) }}</p>
-                          <p v-if="isCodexLogin(item) && item.codexLogin" class="m-0 mt-0.5 text-[11px]" :class="codexStatusClass(item)" :data-testid="`workspace-credential-codex-status-${item.id}`">{{ t(`pages.workspace.credentials.codexDevice.status.${item.codexLogin.status}`) }}<template v-if="item.codexLogin.lastRefresh"> · {{ t('pages.workspace.credentials.codexDevice.lastRefresh', { time: fmtTime(item.codexLogin.lastRefresh) }) }}</template></p>
-                          <p v-if="hasKnownHosts(item)" class="m-0 mt-0.5 text-[11px]" :class="item.knownHosts ? 'text-ok' : 'text-txt3'" :data-testid="`workspace-credential-known-hosts-label-${item.id}`">{{ t(item.knownHosts ? 'pages.workspace.credentials.knownHostsConfigured' : 'pages.workspace.credentials.knownHostsNotConfigured') }}</p>
+                          <p v-if="itemLabel(item) !== typeLabel(item)" class="m-0 mt-0.5 text-caption text-txt3" data-testid="workspace-credential-kind">{{ typeLabel(item) }}</p>
+                          <p v-if="kindOfItem(item)?.type === 'git'" class="m-0 mt-0.5 truncate font-mono text-caption text-txt3" :data-testid="`workspace-credential-host-label-${item.id}`">{{ displayHost(item) }}</p>
+                          <p v-if="isCodexLogin(item) && item.codexLogin" class="m-0 mt-0.5 text-caption" :class="codexStatusClass(item)" :data-testid="`workspace-credential-codex-status-${item.id}`">{{ t(`pages.workspace.credentials.codexDevice.status.${item.codexLogin.status}`) }}<template v-if="item.codexLogin.lastRefresh"> · {{ t('pages.workspace.credentials.codexDevice.lastRefresh', { time: fmtTime(item.codexLogin.lastRefresh) }) }}</template></p>
+                          <p v-if="hasKnownHosts(item)" class="m-0 mt-0.5 text-caption" :class="item.knownHosts ? 'text-ok' : 'text-txt3'" :data-testid="`workspace-credential-known-hosts-label-${item.id}`">{{ t(item.knownHosts ? 'pages.workspace.credentials.knownHostsConfigured' : 'pages.workspace.credentials.knownHostsNotConfigured') }}</p>
                         </div>
                       </div>
                       <div class="credential-row-value">
                         <p
                           v-if="item.configured && item.masked"
-                          class="m-0 truncate font-mono text-[12px] tracking-wide text-txt2"
+                          class="m-0 truncate font-mono text-control tracking-wide text-txt2"
                           data-testid="workspace-credential-masked"
                         >{{ item.masked }}</p>
-                        <p v-else class="m-0 text-[12px] text-txt3">{{ t(item.configured ? 'pages.workspace.credentials.configured' : 'pages.workspace.credentials.noValue') }}</p>
-                        <p v-if="item.updatedAt && editing[item.id]" class="credential-updated mb-0 mt-1 text-[10px] leading-4 text-txt3">
+                        <p v-else class="m-0 text-control text-txt3">{{ t(item.configured ? 'pages.workspace.credentials.configured' : 'pages.workspace.credentials.noValue') }}</p>
+                        <p v-if="item.updatedAt && editing[item.id]" class="credential-updated mb-0 mt-1 text-micro leading-4 text-txt3">
                           {{ t('pages.workspace.credentials.updatedAt', { time: fmtTime(item.updatedAt) }) }}
                         </p>
                         <div v-if="isModelCredential(item) && editing[item.id]" class="mt-1"><button v-if="!servicesFor(item).length" type="button" class="credential-service-link" :data-testid="`model-credential-configure-service-${item.id}`" @click="configureService(item.id)">{{ routingCopy.configureConnectionNow }}</button><div v-for="service in servicesFor(item)" :key="service.id" class="min-w-0" :data-testid="`model-credential-service-${service.id}`"><button type="button" class="credential-service-link" :title="`${routingCopy.editService} · ${service.name}`" :data-testid="`model-credential-edit-service-${service.id}`" @click="editService(item.id, service.id)"><span class="truncate">{{ service.baseUrl || service.name }}</span><Icon name="edit" :size="11" class="shrink-0" /></button></div></div>
@@ -1035,7 +1035,7 @@ watch(showCreate, (open) => {
                         </div>
                       </div>
                     </div>
-                    <p v-if="!isWorkspaceEditable(item)" class="mb-0 mt-3 text-[11px] leading-5 text-txt3">
+                    <p v-if="!isWorkspaceEditable(item)" class="mb-0 mt-3 text-caption leading-5 text-txt3">
                       {{ t('pages.workspace.credentials.managedByAdapter', { source: item.source }) }}
                     </p>
                     <div
@@ -1054,7 +1054,7 @@ watch(showCreate, (open) => {
                         :id="`credential-value-${item.id}`"
                         v-model="drafts[item.id]"
                         :rows="isCodexLogin(item) ? 8 : 3"
-                        class="min-h-[80px] w-full min-w-0 resize-y rounded-lg border border-line bg-base px-3 py-2 font-mono text-[12px] text-txt outline-none transition placeholder:text-txt3 focus:border-accent focus:ring-2 focus:ring-accent/15"
+                        class="min-h-[80px] w-full min-w-0 resize-y rounded-lg border border-line bg-base px-3 py-2 font-mono text-control text-txt outline-none transition placeholder:text-txt3 focus:border-accent focus:ring-2 focus:ring-accent/15"
                         :placeholder="item.configured ? t('pages.workspace.credentials.replacePlaceholder') : t('pages.workspace.credentials.valuePlaceholder')"
                         :data-testid="`workspace-credential-input-${item.id}`"
                         autocomplete="off"
@@ -1065,7 +1065,7 @@ watch(showCreate, (open) => {
                         :id="`credential-value-${item.id}`"
                         v-model="drafts[item.id]"
                         type="password"
-                        class="w-full min-w-0 rounded-lg border border-line bg-base px-3 py-2 font-mono text-[12px] text-txt outline-none transition placeholder:text-txt3 focus:border-accent focus:ring-2 focus:ring-accent/15"
+                        class="w-full min-w-0 rounded-lg border border-line bg-base px-3 py-2 font-mono text-control text-txt outline-none transition placeholder:text-txt3 focus:border-accent focus:ring-2 focus:ring-accent/15"
                         :placeholder="item.configured ? t('pages.workspace.credentials.replacePlaceholder') : t('pages.workspace.credentials.valuePlaceholder')"
                         :data-testid="`workspace-credential-input-${item.id}`"
                         autocomplete="new-password"
@@ -1075,7 +1075,7 @@ watch(showCreate, (open) => {
                         <textarea
                           v-model="knownHostsDrafts[item.id]"
                           rows="3"
-                          class="min-h-[80px] w-full min-w-0 resize-y rounded-lg border border-line bg-base px-3 py-2 font-mono text-[12px] text-txt outline-none transition placeholder:text-txt3 focus:border-accent focus:ring-2 focus:ring-accent/15"
+                          class="min-h-[80px] w-full min-w-0 resize-y rounded-lg border border-line bg-base px-3 py-2 font-mono text-control text-txt outline-none transition placeholder:text-txt3 focus:border-accent focus:ring-2 focus:ring-accent/15"
                           placeholder="github.com ssh-ed25519 AAAA…"
                           :data-testid="`workspace-credential-known-hosts-${item.id}`"
                           autocomplete="off"
@@ -1140,7 +1140,7 @@ watch(showCreate, (open) => {
           @enter="() => { void measurePane().then(observePane) }"
         >
           <div v-if="createStep === 1" key="kind" ref="stepPane" class="credential-step-pane">
-            <button v-if="showModelKeyKind" type="button" class="mt-3 flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left" :class="createKind === 'model_api' ? 'border-accent bg-accent-dim' : 'border-line'" autofocus data-testid="credential-kind-model_api" :aria-pressed="createKind === 'model_api'" @click="selectKind('model_api')"><Icon name="key" :size="22" /><span><strong class="text-[13px] text-txt">{{ routingCopy.modelKeys }}</strong></span></button>
+            <button v-if="showModelKeyKind" type="button" class="mt-3 flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left" :class="createKind === 'model_api' ? 'border-accent bg-accent-dim' : 'border-line'" autofocus data-testid="credential-kind-model_api" :aria-pressed="createKind === 'model_api'" @click="selectKind('model_api')"><Icon name="key" :size="22" /><span><strong class="text-body-sm text-txt">{{ routingCopy.modelKeys }}</strong></span></button>
             <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button
                 v-for="kind in creationKinds"
@@ -1153,14 +1153,14 @@ watch(showCreate, (open) => {
                 @click="selectKind(kind.id)"
               >
                 <CredentialProviderLogo :provider="kind.logoProvider" :icon="kind.icon" match="provider" :selected="createKind === kind.id" />
-                <span class="min-w-0 truncate text-[13px] font-semibold text-txt">{{ kindLabel(kind.id) }}</span>
+                <span class="min-w-0 truncate text-body-sm font-semibold text-txt">{{ kindLabel(kind.id) }}</span>
               </button>
             </div>
           </div>
           <div v-else-if="createStep === 2" key="secret" ref="stepPane" class="credential-step-pane space-y-4">
             <div v-if="selectedKind" class="flex items-center gap-3 rounded-lg bg-elevated/60 p-3">
               <CredentialProviderLogo :provider="selectedKind.logoProvider" :icon="selectedKind.icon" match="provider" />
-              <span class="text-[13px] font-medium text-txt">{{ kindLabel(selectedKind.id) }}</span>
+              <span class="text-body-sm font-medium text-txt">{{ kindLabel(selectedKind.id) }}</span>
             </div>
             <label class="block">
               <span class="label">{{ t('pages.workspace.credentials.alias') }}</span>
@@ -1174,7 +1174,7 @@ watch(showCreate, (open) => {
                 :placeholder="t('pages.workspace.credentials.aliasPlaceholder')"
                 @input="aliasError = ''"
               />
-              <p v-if="aliasError" class="mb-0 mt-1 text-[12px] text-err" data-testid="workspace-credential-alias-error">{{ aliasError }}</p>
+              <p v-if="aliasError" class="mb-0 mt-1 text-control text-err" data-testid="workspace-credential-alias-error">{{ aliasError }}</p>
             </label>
             <GitHostField v-if="createHasHost && selectedKind" v-model="createHost" :provider="selectedKind.provider" :disabled="deviceLoginLocked" @reset="resetCreateHost" />
             <div v-if="deviceLoginOffered || codexDeviceOffered">
@@ -1223,7 +1223,7 @@ watch(showCreate, (open) => {
             <label v-if="!anyDeviceActive" class="block">
               <span class="label flex items-center justify-between gap-2">
                 <span>{{ createSecretLabel }}</span>
-                <button type="button" class="text-[11px] font-medium text-accent-2" data-testid="workspace-credential-secret-toggle" @click="revealSecret = !revealSecret">
+                <button type="button" class="text-caption font-medium text-accent-2" data-testid="workspace-credential-secret-toggle" @click="revealSecret = !revealSecret">
                   {{ revealSecret ? t('pages.workspace.credentials.hideSecret') : t('pages.workspace.credentials.showSecret') }}
                 </button>
               </span>
@@ -1360,7 +1360,7 @@ watch(showCreate, (open) => {
 
 <style scoped>
 .credentials-inline .credentials-content { padding: 0; }
-.credentials-inline .credentials-header h2 { font-size: 15px; }
+.credentials-inline .credentials-header h2 { font-size: var(--font-size-15); }
 .credentials-inline .credentials-header { margin-bottom: 16px; }
 .credentials-inline .credential-wizard-progress { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .credentials-inline .credential-wizard-progress li { min-width: 0; flex-wrap: wrap; }
@@ -1385,7 +1385,7 @@ watch(showCreate, (open) => {
   align-items: center;
   justify-content: center;
   border: 1px solid rgb(var(--c-accent) / .14);
-  border-radius: 11px;
+  border-radius: var(--radius-11);
   color: rgb(var(--c-accent-2));
   background: rgb(var(--c-accent) / .07);
 }
@@ -1395,19 +1395,19 @@ watch(showCreate, (open) => {
 .credentials-page .credentials-content { max-width: 960px; padding-top: 0; }
 .credentials-tab-count {
   margin-left: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0 6px;
   background: rgb(var(--c-elevated));
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  line-height: 18px;
+  line-height: var(--line-height-px-18);
 }
 .credentials-page .credentials-section {
   overflow: hidden;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: rgb(var(--c-surface));
 }
 .credentials-page .credentials-section + .credentials-section { margin-top: 24px; }
@@ -1417,16 +1417,16 @@ watch(showCreate, (open) => {
   border-bottom: 1px solid rgb(var(--c-line) / .8);
 }
 .credentials-page .credentials-section-count {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0 7px;
   background: rgb(var(--c-elevated));
-  line-height: 18px;
+  line-height: var(--line-height-px-18);
 }
 .credentials-page .credentials-list { border-block: 0; }
 .credentials-page .credential-row { padding-inline: 20px; }
 .credentials-page .credentials-empty { border-style: solid; background: rgb(var(--c-surface)); }
-.credentials-add-menu { position: fixed; z-index: 10000; overflow-y: auto; padding: 5px; border: 1px solid rgb(var(--c-line)); border-radius: 9px; background: rgb(var(--c-surface)); box-shadow: 0 8px 24px rgb(0 0 0 / .10); }
-.credentials-add-menu button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 34px; border: 0; border-radius: 5px; padding: 7px 10px; background: transparent; color: rgb(var(--c-txt2)); text-align: left; font-size: 12px; cursor: pointer; }
+.credentials-add-menu { position: fixed; z-index: 10000; overflow-y: auto; padding: 5px; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-9); background: rgb(var(--c-surface)); box-shadow: var(--shadow-action-menu); }
+.credentials-add-menu button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 34px; border: 0; border-radius: var(--radius-5); padding: 7px 10px; background: transparent; color: rgb(var(--c-txt2)); text-align: left; font-size: var(--font-size-control); cursor: pointer; }
 .credentials-add-menu button:hover, .credentials-add-menu button:focus-visible { background: rgb(var(--c-elevated)); }
 .credentials-add-menu button:focus-visible { outline: 2px solid rgb(var(--c-accent) / .5); outline-offset: -2px; }
 .credentials-summary {
@@ -1453,7 +1453,7 @@ watch(showCreate, (open) => {
 }
 .credentials-section-count {
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
 }
 .credentials-list {
@@ -1502,8 +1502,8 @@ watch(showCreate, (open) => {
   flex: none;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
-  line-height: 18px;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-px-18);
   white-space: nowrap;
 }
 .credential-status-dot {
@@ -1513,17 +1513,17 @@ watch(showCreate, (open) => {
   border-radius: 50%;
 }
 .credential-row-value { min-width: 0; }
-.credential-service-link { display: inline-flex; max-width: 100%; align-items: center; gap: 5px; border: 0; padding: 0; background: transparent; color: rgb(var(--c-txt3)); font-size: 11px; line-height: 18px; text-align: left; cursor: pointer; }
+.credential-service-link { display: inline-flex; max-width: 100%; align-items: center; gap: 5px; border: 0; padding: 0; background: transparent; color: rgb(var(--c-txt3)); font-size: var(--font-size-caption); line-height: var(--line-height-px-18); text-align: left; cursor: pointer; }
 .credential-service-link:hover { color: rgb(var(--c-accent-2)); }
 .credential-service-link:focus-visible { outline: 2px solid rgb(var(--c-accent) / .5); outline-offset: 2px; }
 .credential-delete { color: rgb(var(--c-txt3)); }
 .credential-delete:hover { color: rgb(var(--c-err)); }
 .credential-row h4 { overflow-wrap: anywhere; }
-.credential-tag { display: inline-flex; height: 18px; align-items: center; border-radius: 999px; padding: 0 7px; background: rgb(var(--c-elevated)); color: rgb(var(--c-txt2)); font-size: 11px; line-height: 1; white-space: nowrap; }
+.credential-tag { display: inline-flex; height: 18px; align-items: center; border-radius: var(--radius-pill); padding: 0 7px; background: rgb(var(--c-elevated)); color: rgb(var(--c-txt2)); font-size: var(--font-size-caption); line-height: var(--line-height-single); white-space: nowrap; }
 .credential-github-mark { width: 13px; height: 13px; flex: none; }
-.credential-auth-tabs { display: flex; padding: 4px; border-radius: 11px; background: rgb(var(--c-txt) / .05); }
-.credential-auth-tabs :deep(.credential-auth-tabs__indicator) { border: 1px solid rgb(var(--c-txt) / .03); border-radius: 8px; background: rgb(var(--c-surface)); box-shadow: 0 1px 3px rgb(24 24 27 / .04), 0 2px 5px rgb(24 24 27 / .024); }
-.credential-auth-tabs > button { display: inline-flex; height: 32px; flex: 1; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 7px; background: transparent; color: rgb(var(--c-txt3)); font-size: 13px; cursor: pointer; transition: color 180ms ease; }
+.credential-auth-tabs { display: flex; padding: 4px; border-radius: var(--radius-11); background: rgb(var(--c-txt) / .05); }
+.credential-auth-tabs :deep(.credential-auth-tabs__indicator) { border: 1px solid rgb(var(--c-txt) / .03); border-radius: var(--radius-control); background: rgb(var(--c-surface)); box-shadow: 0 1px 3px rgb(24 24 27 / .04), 0 2px 5px rgb(24 24 27 / .024); }
+.credential-auth-tabs > button { display: inline-flex; height: 32px; flex: 1; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: var(--radius-7); background: transparent; color: rgb(var(--c-txt3)); font-size: var(--font-size-body-sm); cursor: pointer; transition: color 180ms ease; }
 .credential-auth-tabs > button svg { width: 14px; height: 14px; flex: none; }
 .credential-auth-tabs > button[aria-selected="true"] { color: rgb(var(--c-txt)); font-weight: 500; }
 .credential-auth-tabs > button:not(:disabled):hover { color: rgb(var(--c-txt)); }
@@ -1543,7 +1543,7 @@ watch(showCreate, (open) => {
   align-items: center;
   gap: 8px;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 .credential-wizard-progress .is-active { color: rgb(var(--c-accent-2)); }
 .credential-step-number {
@@ -1554,7 +1554,7 @@ watch(showCreate, (open) => {
   justify-content: center;
   border: 1px solid rgb(var(--c-line));
   border-radius: 50%;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 .is-active .credential-step-number {
   border-color: rgb(var(--c-accent) / .25);
@@ -1572,7 +1572,7 @@ watch(showCreate, (open) => {
   align-items: center;
   justify-content: center;
   border: 1px dashed rgb(var(--c-line));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   padding: 24px;
   text-align: center;
 }

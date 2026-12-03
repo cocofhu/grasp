@@ -126,7 +126,7 @@ onBeforeUnmount(unmountChips)
   gap: 4px;
   margin-top: 4px;
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   opacity: 0;
   transition: opacity var(--dur-ui);
 }
@@ -137,7 +137,7 @@ onBeforeUnmount(unmountChips)
 .chat-user-command {
   padding: 5px 9px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: rgb(var(--c-surface));
 }
 .chat-context-invocation,
@@ -147,15 +147,15 @@ onBeforeUnmount(unmountChips)
   align-items: center;
   gap: 6px;
   color: rgb(var(--c-txt2));
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-normal);
 }
 .chat-context-invocation svg,
 .chat-skill-invocation svg { flex: none; color: rgb(var(--c-accent-2)); }
 .chat-skill-invocation {
   padding: 2px 7px;
   border: 1px solid rgb(var(--c-accent) / 16%);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: rgb(var(--c-accent) / 8%);
   color: rgb(var(--c-txt));
 }

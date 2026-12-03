@@ -1338,7 +1338,7 @@ const primaryItems = computed(() => props.rail
           <span class="flex-1">{{ t(item.labelKey) }}</span>
           <span
             v-if="badgeFor(item.to)"
-            class="force-radius-full flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-white"
+            class="force-radius-full flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-caption font-semibold text-white"
             :data-testid="item.to === '/notifications' ? 'nav-notifications-badge' : undefined"
           >{{ badgeFor(item.to) }}</span>
         </RouterLink>
@@ -1362,13 +1362,13 @@ const primaryItems = computed(() => props.rail
         <span class="flex-1">{{ t(item.labelKey) }}</span>
         <span
           v-if="badgeFor(item.to)"
-          class="force-radius-full flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-white"
+          class="force-radius-full flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-caption font-semibold text-white"
         >{{ badgeFor(item.to) }}</span>
       </RouterLink>
     </div>
 
     <div v-for="section in runSections" :key="section.id" class="sidebar-run-section mb-3" :data-testid="section.testId">
-      <div class="sidebar-section-heading grasp-status-host px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-txt3" :data-testid="section.headingTestId" :data-flight-target="headingIsFlightTarget(section.id) ? 'true' : undefined">
+      <div class="sidebar-section-heading grasp-status-host px-3 pb-1 pt-2 text-micro font-semibold uppercase tracking-wider text-txt3" :data-testid="section.headingTestId" :data-flight-target="headingIsFlightTarget(section.id) ? 'true' : undefined">
         <button
           type="button"
           class="sidebar-section-label"
@@ -1659,14 +1659,14 @@ const primaryItems = computed(() => props.rail
     @close="closeCancelConfirm"
   >
     <div class="space-y-3 text-sm text-txt2">
-      <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+      <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
         <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
         {{ t('pages.runDetail.cancelWarning') }}
       </div>
       <p>{{ t('nav.pendingCancelConfirm') }}</p>
       <div
         v-if="cancelRunError"
-        class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err"
+        class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err"
         data-testid="nav-pending-cancel-error"
       >
         <Icon name="alert" :size="14" class="mt-0.5" />{{ cancelRunError }}
@@ -1700,7 +1700,7 @@ const primaryItems = computed(() => props.rail
   >
     <div class="space-y-3 text-sm text-txt2">
       <p>{{ t('pages.solo.close.body') }}</p>
-      <p v-if="soloCloseTarget?.busy" class="text-[12px] text-warn">{{ t('pages.solo.close.busy') }}</p>
+      <p v-if="soloCloseTarget?.busy" class="text-control text-warn">{{ t('pages.solo.close.busy') }}</p>
     </div>
     <template #footer>
       <AppButton variant="ghost" :disabled="cancellingRun" @click="closeSoloConfirm">{{ t('common.buttons.cancel') }}</AppButton>
@@ -1716,8 +1716,8 @@ const primaryItems = computed(() => props.rail
 .sidebar-workspace-nav .nav-item {
   min-height: 36px;
   padding: 8px 10px;
-  font-size: 13px;
-  color: light-dark(#27272a, rgb(var(--c-txt2)));
+  font-size: var(--font-size-body-sm);
+  color: var(--sidebar-row-text);
   --hover-ink-color: rgb(var(--c-txt) / .04);
 }
 /* :where keeps specificity equal to the .settings-directory rules below so they still win */
@@ -1734,7 +1734,7 @@ const primaryItems = computed(() => props.rail
   padding-left: 6px;
 }
 .sidebar-workspace-nav .nav-item.active {
-  background: light-dark(#f1f1f1, rgb(var(--c-txt) / .065));
+  background: var(--sidebar-row-active);
 }
 .sidebar-workspace-nav[data-nav-mode="settings"] {
   padding-top: 0;
@@ -1744,23 +1744,23 @@ const primaryItems = computed(() => props.rail
   margin-bottom: 6px;
   padding: 0 10px;
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 500;
-  line-height: 18px;
+  line-height: var(--line-height-px-18);
 }
 .settings-directory .nav-item {
   min-height: 34px;
   padding: 7px 10px;
   gap: 10px;
   color: rgb(var(--c-txt));
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   font-weight: 400;
-  line-height: 20px;
+  line-height: var(--line-height-px-20);
   --hover-ink-color: rgb(var(--c-txt) / .045);
 }
 .settings-directory .nav-item.active {
   color: rgb(var(--c-txt));
-  background: light-dark(#f1f1f1, rgb(var(--c-txt) / .065));
+  background: var(--sidebar-row-active);
   font-weight: 500;
 }
 .settings-directory .settings-back-link {
@@ -1808,8 +1808,8 @@ const primaryItems = computed(() => props.rail
   justify-content: space-between;
   margin-bottom: 6px;
   padding: 0 10px;
-  color: light-dark(#3f3f46, color-mix(in srgb, rgb(var(--c-txt2)) 70%, rgb(var(--c-txt3))));
-  font-size: 11.5px;
+  color: var(--sidebar-heading-text);
+  font-size: var(--font-size-11-5);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
@@ -1819,7 +1819,7 @@ const primaryItems = computed(() => props.rail
   min-width: 0;
   align-items: center;
   gap: 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   color: inherit;
   font: inherit;
   transition: color 160ms ease;
@@ -1853,10 +1853,10 @@ const primaryItems = computed(() => props.rail
   height: 18px;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   color: rgb(var(--c-txt3));
   background: rgb(var(--c-txt) / .04);
-  font-size: 10px;
+  font-size: var(--font-size-micro);
   font-variant-numeric: tabular-nums;
 }
 /* Buttons default to centered text. Pending titles start at the row edge.
@@ -1869,7 +1869,7 @@ const primaryItems = computed(() => props.rail
   flex: none;
   max-width: 42%;
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 400;
 }
 .sidebar-flight-source {
@@ -1883,10 +1883,10 @@ const primaryItems = computed(() => props.rail
   align-items: center;
   overflow: hidden;
   padding: 0 10px;
-  border-radius: 10px;
-  background: light-dark(#fff, rgb(var(--c-surface)));
+  border-radius: var(--radius-10);
+  background: var(--sidebar-panel-surface);
   color: rgb(var(--c-txt));
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   font-weight: 400;
   pointer-events: none;
   box-shadow: 0 10px 28px rgb(0 0 0 / .14);
@@ -1904,16 +1904,16 @@ const primaryItems = computed(() => props.rail
   display: block;
   width: 60%;
   height: 8px;
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   background: rgb(var(--c-txt) / 0.08);
 }
 
 .nav-row-type-icon {
   flex: none;
-  color: light-dark(#7b718c, #b7abc9);
+  color: var(--sidebar-thread-icon);
   stroke-width: 1.6;
 }
-.nav-row-type-icon--approval { color: light-dark(#947a49, #c8b185); }
+.nav-row-type-icon--approval { color: var(--sidebar-approval-icon); }
 .nav-row-type-icon--accent { color: rgb(var(--c-accent-2)); }
 .nav-row-type-icon--hold { color: rgb(var(--c-warn)); }
 
@@ -1974,7 +1974,7 @@ const primaryItems = computed(() => props.rail
   background: transparent;
   padding: 6px 12px;
   color: rgb(var(--c-txt2));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   text-align: start;
   white-space: nowrap;
   cursor: pointer;

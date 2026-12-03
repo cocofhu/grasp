@@ -49,7 +49,7 @@ const showSend = computed(() => {
 </script>
 
 <template>
-  <div v-if="s.reactError" class="mb-1.5 text-[11px] text-err">{{ s.reactError }}</div>
+  <div v-if="s.reactError" class="mb-1.5 text-caption text-err">{{ s.reactError }}</div>
   <ComposerShell class="chat-thread" :compact="compact">
     <template #input>
       <div class="relative" @keydown="slashMenu?.handleKeydown($event)">

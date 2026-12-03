@@ -1356,7 +1356,7 @@ onBeforeUnmount(() => {
         v-if="!splitActive"
         type="button"
         role="tab"
-        class="inline-flex max-w-[220px] items-center gap-2 rounded-lg px-3 py-1.5 text-[13px] transition max-md:px-2 max-md:py-0.5 max-md:text-[11px]"
+        class="inline-flex max-w-[220px] items-center gap-2 rounded-lg px-3 py-1.5 text-body-sm transition max-md:px-2 max-md:py-0.5 max-md:text-caption"
         :class="
           showingGrid
             ? 'bg-elevated text-txt'
@@ -1372,7 +1372,7 @@ onBeforeUnmount(() => {
       <div
         v-for="name in displayedPreviewNames"
         :key="name"
-        class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-[13px] transition max-md:text-[11px]"
+        class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-body-sm transition max-md:text-caption"
         :class="
           activePreviewName === name
             ? 'bg-elevated text-txt'
@@ -1391,7 +1391,7 @@ onBeforeUnmount(() => {
           <span class="truncate">{{ artifactTitle(artifactByName(name)) }}</span>
           <span
             v-if="tabUnreadKind(name)"
-            class="shrink-0 rounded border border-line px-1 py-px text-[10px] leading-none text-txt2"
+            class="shrink-0 rounded border border-line px-1 py-px text-micro leading-none text-txt2"
             :data-testid="'react-artifact-tab-unread-' + name"
             :data-unread="tabUnreadKind(name)"
           >{{
@@ -1421,7 +1421,7 @@ onBeforeUnmount(() => {
       <div
         v-for="id in displayedFixedBefore"
         :key="id"
-        class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-[13px] transition max-md:text-[11px]"
+        class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-body-sm transition max-md:text-caption"
         :class="
           activeTab === id
             ? 'bg-elevated text-txt'
@@ -1452,7 +1452,7 @@ onBeforeUnmount(() => {
       </div>
       <div
         v-if="displayedNovnc"
-        class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-[13px] transition max-md:text-[11px]"
+        class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-body-sm transition max-md:text-caption"
         :class="
           showingNovnc
             ? 'bg-elevated text-txt'
@@ -1484,7 +1484,7 @@ onBeforeUnmount(() => {
       <div
         v-for="id in displayedFixedAfter"
         :key="id"
-        class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-[13px] transition max-md:text-[11px]"
+        class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-body-sm transition max-md:text-caption"
         :class="
           activeTab === id
             ? 'bg-elevated text-txt'
@@ -1515,7 +1515,7 @@ onBeforeUnmount(() => {
       </div>
       <div
         v-if="showNewTab"
-        class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-[13px] transition max-md:text-[11px]"
+        class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-body-sm transition max-md:text-caption"
         :class="showingGrid ? 'bg-elevated text-txt' : 'text-txt3 hover:text-txt2'"
       >
         <button
@@ -1556,7 +1556,7 @@ onBeforeUnmount(() => {
     <div v-show="showingGrid" class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4" data-testid="react-artifact-grid">
       <div
         v-if="!showGridCards"
-        class="flex h-full min-h-[160px] flex-col items-center justify-center text-center text-[12px] text-txt3"
+        class="flex h-full min-h-[160px] flex-col items-center justify-center text-center text-control text-txt3"
         data-testid="react-artifact-grid-empty"
       >
         <Icon name="artifact" :size="26" class="mb-2 opacity-40" />
@@ -1566,7 +1566,7 @@ onBeforeUnmount(() => {
       <StageWorkflow v-if="showWorkflow" :run="run" :current-node-id="nodeId" />
       <p
         v-if="showSplitArtifactEmpty"
-        class="py-6 text-center text-[12px] text-txt3"
+        class="py-6 text-center text-control text-txt3"
         data-testid="react-artifact-split-empty"
       >{{ t('pages.reactArtifactStage.gridEmpty') }}</p>
       <div
@@ -1584,14 +1584,14 @@ onBeforeUnmount(() => {
         >
           <div class="artifact-card-cover relative flex h-[110px] items-center justify-center overflow-hidden bg-accent-dim/70">
             <span
-              class="absolute left-2 top-2 z-[1] rounded-[4px] bg-accent-dim px-[5px] py-[3px] text-[10px] font-semibold leading-none text-accent"
+              class="absolute left-2 top-2 z-[1] rounded-4 bg-accent-dim px-[5px] py-[3px] text-micro font-semibold leading-none text-accent"
               data-testid="react-artifact-kind-badge"
             >{{ t('pages.reactArtifactStage.resourceBadge') }}</span>
             <ResourceCardIllustration :kind="card.id" />
           </div>
           <div class="px-2.5 py-2">
-            <div class="artifact-card-title truncate text-[12px] font-medium text-txt">{{ card.title }}</div>
-            <div class="artifact-card-meta mt-0.5 truncate text-[11px] text-txt3">{{ card.meta }}</div>
+            <div class="artifact-card-title truncate text-control font-medium text-txt">{{ card.title }}</div>
+            <div class="artifact-card-meta mt-0.5 truncate text-caption text-txt3">{{ card.meta }}</div>
           </div>
         </button>
         </template>
@@ -1608,7 +1608,7 @@ onBeforeUnmount(() => {
         >
           <div class="artifact-card-cover relative h-[110px] overflow-hidden bg-elevated">
             <span
-              class="absolute left-2 top-2 z-[1] rounded-[4px] bg-ok/15 px-[5px] py-[3px] text-[10px] font-semibold leading-none text-ok"
+              class="absolute left-2 top-2 z-[1] rounded-4 bg-ok/15 px-[5px] py-[3px] text-micro font-semibold leading-none text-ok"
               data-testid="react-artifact-kind-badge"
             >{{ t('pages.reactArtifactStage.artifactBadge') }}</span>
             <span class="artifact-paper-corner" aria-hidden="true" />
@@ -1634,11 +1634,11 @@ onBeforeUnmount(() => {
             >
               <div
                 v-if="textThumb(a)?.title"
-                class="line-clamp-2 text-[12px] font-semibold leading-snug text-txt"
+                class="line-clamp-2 text-control font-semibold leading-snug text-txt"
               >{{ textThumb(a)?.title }}</div>
               <div
                 v-if="textThumb(a)?.summary"
-                class="mt-1.5 line-clamp-4 text-[11px] leading-snug text-txt2"
+                class="mt-1.5 line-clamp-4 text-caption leading-snug text-txt2"
               >{{ textThumb(a)?.summary }}</div>
             </div>
             <div
@@ -1654,15 +1654,15 @@ onBeforeUnmount(() => {
           </div>
           <div class="px-2.5 py-2">
             <div class="flex items-center gap-1.5">
-              <div class="artifact-card-title min-w-0 truncate text-[12px] font-medium text-txt" :title="artifactTitle(a)">{{ artifactTitle(a) }}</div>
+              <div class="artifact-card-title min-w-0 truncate text-control font-medium text-txt" :title="artifactTitle(a)">{{ artifactTitle(a) }}</div>
               <span
                 v-if="cardReadonly(a)"
-                class="shrink-0 rounded border border-line px-1 py-px text-[10px] text-txt3"
+                class="shrink-0 rounded border border-line px-1 py-px text-micro text-txt3"
                 data-testid="react-artifact-card-readonly"
               >{{ t('pages.reactArtifactStage.readonlyBadge') }}</span>
             </div>
             <div class="mt-0.5 flex items-center justify-between gap-1">
-              <div class="artifact-card-meta min-w-0 truncate text-[11px] text-txt3">{{ metaLine(a) }}</div>
+              <div class="artifact-card-meta min-w-0 truncate text-caption text-txt3">{{ metaLine(a) }}</div>
               <ArtifactVersionSelect
                 v-if="showVersionChip(a)"
                 :choices="versionChoices(a)"
@@ -1687,8 +1687,8 @@ onBeforeUnmount(() => {
         class="mt-4 rounded-lg border border-dashed border-line px-3 py-[22px] text-center"
         data-testid="react-artifact-grid-empty-hint"
       >
-        <div class="text-[12px] font-semibold text-txt2">{{ t('pages.reactArtifactStage.workflowTab') }}</div>
-        <p class="mt-1.5 text-[12px] text-txt3">{{ t('pages.reactArtifactStage.gridEmpty') }}</p>
+        <div class="text-control font-semibold text-txt2">{{ t('pages.reactArtifactStage.workflowTab') }}</div>
+        <p class="mt-1.5 text-control text-txt3">{{ t('pages.reactArtifactStage.gridEmpty') }}</p>
       </div>
       </template>
     </div>
@@ -1774,7 +1774,7 @@ onBeforeUnmount(() => {
       />
       <div
         v-else
-        class="flex h-full flex-col items-center justify-center p-6 text-center text-[12px] text-txt3"
+        class="flex h-full flex-col items-center justify-center p-6 text-center text-control text-txt3"
         data-testid="react-artifact-browser-missing"
       >
         <Icon name="globe" :size="26" class="mb-2 opacity-40" />
@@ -1802,7 +1802,7 @@ onBeforeUnmount(() => {
       />
       <div
         v-else
-        class="flex h-full flex-col items-center justify-center p-6 text-center text-[12px] text-txt3"
+        class="flex h-full flex-col items-center justify-center p-6 text-center text-control text-txt3"
         data-testid="react-artifact-computer-missing"
       >
         <Icon name="monitor" :size="26" class="mb-2 opacity-40" />
@@ -1870,7 +1870,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   border: 1px solid var(--ra-line);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--ra-surface);
   color: var(--ra-ink);
   box-shadow: 0 2px 6px var(--ra-shadow);
@@ -1906,17 +1906,6 @@ onBeforeUnmount(() => {
 .react-tab-close.is-dirty:hover .react-tab-close__dot,
 .react-tab-close.is-dirty:focus-visible .react-tab-close__dot { display: none; }
 .artifact-stage-surface {
-  --ra-bg: light-dark(#f8f9fc, #181a21);
-  --ra-surface: light-dark(#fff, #242630);
-  --ra-cover: light-dark(#f4f4fa, #292b38);
-  --ra-ink: light-dark(#262934, #eeeff6);
-  --ra-muted: light-dark(#7c8193, #a5abbd);
-  --ra-line: light-dark(#e5e8f0, #3b3f4e);
-  --ra-accent: light-dark(#7b67da, #b3a3ef);
-  --ra-green: light-dark(#4a9271, #88c6a6);
-  --ra-specular: light-dark(#ffffffdf, #ffffff15);
-  --ra-shadow: light-dark(#27334d0b, #00000026);
-  --ra-shadow-deep: light-dark(#27334d13, #00000040);
   --ra-fx: .7;
   --ra-glow: color-mix(in srgb, var(--ra-accent) calc(var(--ra-fx) * 16%), transparent);
   --ra-ease: cubic-bezier(.22, 1, .36, 1);
@@ -1974,7 +1963,7 @@ onBeforeUnmount(() => {
   height: 18px;
   border-left: 1px solid var(--ra-line);
   border-bottom: 1px solid var(--ra-line);
-  border-radius: 0 0 0 5px;
+  border-radius: 0 0 0 var(--radius-5);
   background: linear-gradient(45deg, var(--ra-surface) 45%, var(--ra-cover) 52%);
   transform-origin: 100% 0;
   transition: transform 500ms var(--ra-ease), box-shadow 500ms;

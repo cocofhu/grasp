@@ -387,12 +387,12 @@ defineExpose({ close })
   background: rgb(var(--c-surface));
   padding: 0 8px 0 10px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   color: rgb(var(--c-txt));
   cursor: pointer;
   text-align: left;
   white-space: nowrap;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   outline: none;
   transition: border-color var(--dur-ui), background var(--dur-ui), box-shadow var(--dur-ui);
 }
@@ -469,8 +469,8 @@ defineExpose({ close })
   overflow: hidden;
   background: rgb(var(--c-surface));
   border: 1px solid rgb(var(--c-line));
-  box-shadow: 0 6px 20px rgb(0 0 0 / .1);
-  border-radius: 8px;
+  box-shadow: var(--shadow-select-menu);
+  border-radius: var(--radius-control);
 }
 .audit-dd-find {
   padding: 8px;
@@ -483,11 +483,11 @@ defineExpose({ close })
   border: 1px solid rgb(var(--c-line));
   padding: 0 9px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   outline: none;
   background: rgb(var(--c-surface));
   color: rgb(var(--c-txt));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 .audit-dd-find input:focus {
   border-color: rgb(var(--c-accent-2) / .5);
@@ -502,7 +502,7 @@ defineExpose({ close })
 }
 .audit-dd-group {
   padding: 8px 8px 4px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 500;
   color: rgb(var(--c-txt3));
 }
@@ -516,11 +516,11 @@ defineExpose({ close })
   background: transparent;
   padding: 7px 8px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   text-align: left;
   cursor: pointer;
   color: rgb(var(--c-txt));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 .audit-dd-opt:hover {
   background: rgb(var(--c-elevated) / .6);
@@ -536,7 +536,7 @@ defineExpose({ close })
   width: 6px;
   height: 6px;
   flex: 0 0 auto;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgb(var(--c-txt3));
 }
 .audit-dd-opt .dot.mcp {
@@ -570,7 +570,7 @@ defineExpose({ close })
 }
 .audit-dd-opt .main .s {
   display: block;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: rgb(var(--c-txt3));
   margin-top: 1px;
   overflow: hidden;
@@ -581,7 +581,7 @@ defineExpose({ close })
   width: 14px;
   opacity: 0;
   color: rgb(var(--c-accent-2));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-weight: 700;
 }
 .audit-dd-opt.on .tick {
@@ -591,7 +591,7 @@ defineExpose({ close })
   padding: 20px 12px;
   text-align: center;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 @media (max-width: 767px) {
   .audit-dd-opt { min-height: 44px; }

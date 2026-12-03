@@ -59,7 +59,7 @@ const open = ref(true)
           <Icon v-else key="p" name="dot" :size="16" class="agent-tool-icon text-txt3/60" aria-hidden="true" />
         </Transition>
         <span class="agent-tool-label" :class="s.state === 'pending' ? 'text-txt3' : ''">{{ s.label }}</span>
-        <span v-if="s.sec" class="tabular-nums text-[11px] text-txt3">{{ s.sec }}</span>
+        <span v-if="s.sec" class="tabular-nums text-caption text-txt3">{{ s.sec }}</span>
       </li>
     </ul>
     <p v-if="hint" class="chat-meta m-0 pl-[34px] text-txt3" :data-testid="`${testidPrefix}-hint`">{{ hint }}</p>

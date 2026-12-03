@@ -136,7 +136,7 @@ defineExpose({ dirty, save })
   >
     <div
       v-if="loading"
-      class="flex flex-1 items-center justify-center text-[13px] text-txt3"
+      class="flex flex-1 items-center justify-center text-body-sm text-txt3"
     >
       {{ t('common.loading.inProgress') }}
     </div>
@@ -145,7 +145,7 @@ defineExpose({ dirty, save })
       v-else-if="loadError"
       class="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center"
     >
-      <p class="text-[13px] text-err">{{ loadError }}</p>
+      <p class="text-body-sm text-err">{{ loadError }}</p>
       <AppButton size="sm" variant="outline" @click="load">{{ t('common.buttons.retry') }}</AppButton>
     </div>
 
@@ -153,13 +153,13 @@ defineExpose({ dirty, save })
       <div class="toolbar-inline-row flex shrink-0 items-center gap-2 border-b border-line/60">
         <details class="relative shrink-0" data-testid="shared-agent-help">
           <summary
-            class="flex h-[18px] w-[18px] cursor-pointer list-none items-center justify-center rounded-full border border-line text-[11px] font-semibold text-accent-2 transition hover:border-accent hover:bg-accent-dim [&::-webkit-details-marker]:hidden"
+            class="flex h-[18px] w-[18px] cursor-pointer list-none items-center justify-center rounded-full border border-line text-caption font-semibold text-accent-2 transition hover:border-accent hover:bg-accent-dim [&::-webkit-details-marker]:hidden"
             :aria-label="t('pages.workspace.sharedAgent.extendHint')"
           >
             ?
           </summary>
           <p
-            class="absolute left-0 top-[24px] z-30 m-0 w-[min(280px,calc(100vw-48px))] rounded-md border border-line-strong bg-elevated px-3 py-2 text-[11px] leading-5 text-txt2 shadow-lg"
+            class="absolute left-0 top-[24px] z-30 m-0 w-[min(280px,calc(100vw-48px))] rounded-md border border-line-strong bg-elevated px-3 py-2 text-caption leading-5 text-txt2 shadow-lg"
             data-testid="shared-agent-help-text"
           >
             {{ t('pages.workspace.sharedAgent.extendHint') }}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '@/styles/effortSlider.css'
 import { computed, nextTick, ref, useId, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
@@ -59,7 +60,7 @@ watchEffect(() => {
 const ratio = computed(() => effortMax.value ? Math.min(1, Math.max(0, position.value / effortMax.value)) : 0)
 const previewLabel = computed(() => levelLabel(efforts.value[Math.min(effortMax.value, Math.max(0, Math.round(position.value)))] || ''))
 const shownLabel = computed(() => dragging.value ? previewLabel.value : effortLabel.value)
-const effortColor = computed(() => (dragging.value ? efforts.value[Math.min(effortMax.value, Math.max(0, Math.round(position.value)))] : resolvedEffort.value) === 'ultra' ? '#9b4dff' : '#3b82f6')
+const effortColor = computed(() => (dragging.value ? efforts.value[Math.min(effortMax.value, Math.max(0, Math.round(position.value)))] : resolvedEffort.value) === 'ultra' ? 'var(--effort-ultra)' : 'var(--effort-normal)')
 
 function tickPosition(index: number) {
   const stepRatio = effortMax.value ? index / effortMax.value : 0
@@ -208,13 +209,13 @@ watch([efforts, fastModeSupported], ([values, supportsFast]) => {
           <span class="truncate">{{ label }}</span>
           <Icon name="chevron-right" :size="11" :interactive="false" />
         </button>
-        <div v-if="efforts.length" class="solo-effort-control" :class="{ 'solo-effort-control--disabled': effortBlocked }">
-          <div class="solo-effort-track" aria-hidden="true">
-            <span class="solo-effort-fill" />
-            <span v-for="(value, index) in efforts" :key="value" class="solo-effort-tick" :class="{ 'solo-effort-tick--filled': index <= position + 0.02 }" :style="{ left: tickPosition(index) }" />
+        <div v-if="efforts.length" class="effort-slider" :class="{ 'solo-effort-control--disabled': effortBlocked }">
+          <div class="effort-slider__track" aria-hidden="true">
+            <span class="effort-slider__fill" />
+            <span v-for="(value, index) in efforts" :key="value" class="effort-slider__tick" :class="{ 'effort-slider__tick--filled': index <= position + 0.02 }" :style="{ left: tickPosition(index) }" />
           </div>
-          <span class="solo-effort-thumb" />
-          <input ref="effortSlider" class="solo-effort-slider" type="range" min="0" :max="effortMax" step="any" :disabled="effortBlocked" :aria-label="t('pages.solo.modelSelect.reasoningEffort')" :aria-valuetext="shownLabel" :aria-valuenow="effortIndex" data-testid="solo-effort-slider" @pointerdown="beginEffort" @input="moveEffort" @change="settleEffort" @pointerup="settleEffort" @pointercancel="settleEffort" />
+          <span class="effort-slider__thumb" />
+          <input ref="effortSlider" class="effort-slider__input" type="range" min="0" :max="effortMax" step="any" :disabled="effortBlocked" :aria-label="t('pages.solo.modelSelect.reasoningEffort')" :aria-valuetext="shownLabel" :aria-valuenow="effortIndex" data-testid="solo-effort-slider" @pointerdown="beginEffort" @input="moveEffort" @change="settleEffort" @pointerup="settleEffort" @pointercancel="settleEffort" />
         </div>
       </section>
       <template v-else>
@@ -228,7 +229,7 @@ watch([efforts, fastModeSupported], ([values, supportsFast]) => {
               <span class="solo-model-option-name" :title="model.name">{{ model.name }}</span>
               <span class="solo-model-option-note" :title="optionNote(model) || undefined">{{ optionNote(model) }}</span>
             </span>
-            <span v-if="model.unavailable" class="shrink-0 text-[11px] text-txt3">{{ t('pages.solo.modelSelect.unavailable') }}</span>
+            <span v-if="model.unavailable" class="shrink-0 text-caption text-txt3">{{ t('pages.solo.modelSelect.unavailable') }}</span>
             <Icon v-else-if="selected(model)" name="check" :size="14" class="shrink-0 text-accent" />
           </button>
           </template>
@@ -258,30 +259,30 @@ watch([efforts, fastModeSupported], ([values, supportsFast]) => {
 .solo-model-option-text { min-width: 0; flex: 1 1 auto; }
 .solo-model-option-name,
 .solo-model-option-note { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.solo-model-option-name { font-size: 13px; line-height: 18px; }
-.solo-model-option-note { min-height: 14px; color: rgb(var(--c-txt3)); font-size: 10px; line-height: 14px; }
-.solo-model-effort { flex-shrink: 0; color: rgb(var(--c-accent-2)); font-size: 12px; font-weight: 500; }
-.solo-model-fast-label { flex-shrink: 0; padding: 1px 5px; border-radius: 5px; background: rgb(var(--c-accent) / 0.12); color: rgb(var(--c-accent-2)); font-size: 10px; font-weight: 600; }
-.solo-model-menu-title { padding: 4px 8px 5px; color: rgb(var(--c-txt3)); font-size: 11px; font-weight: 500; line-height: 16px; }
+.solo-model-option-name { font-size: var(--font-size-body-sm); line-height: var(--line-height-px-18); }
+.solo-model-option-note { min-height: 14px; color: rgb(var(--c-txt3)); font-size: var(--font-size-micro); line-height: var(--line-height-px-14); }
+.solo-model-effort { flex-shrink: 0; color: rgb(var(--c-accent-2)); font-size: var(--font-size-control); font-weight: 500; }
+.solo-model-fast-label { flex-shrink: 0; padding: 1px 5px; border-radius: var(--radius-5); background: rgb(var(--c-accent) / 0.12); color: rgb(var(--c-accent-2)); font-size: var(--font-size-micro); font-weight: 600; }
+.solo-model-menu-title { padding: 4px 8px 5px; color: rgb(var(--c-txt3)); font-size: var(--font-size-caption); font-weight: 500; line-height: var(--line-height-px-16); }
 .solo-effort { padding: 1px 6px 6px; transition: --effort-ratio 200ms cubic-bezier(0.22, 1, 0.36, 1); }
 .solo-effort--dragging { transition: none; }
 .solo-effort-heading { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; min-height: 36px; align-items: center; gap: 5px; }
 .solo-effort-glyph { display: grid; width: 36px; height: 36px; place-items: center; color: var(--effort-color); }
 .solo-effort-entry-glyph { display: grid; width: 24px; height: 24px; flex-shrink: 0; place-items: center; color: rgb(var(--c-txt2)); }
-.solo-effort-fast { display: grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 9px; background: transparent; }
+.solo-effort-fast { display: grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: var(--radius-9); background: transparent; }
 .solo-effort-fast:disabled { opacity: 0.45; }
-.solo-effort-bolt { --hover-ink: light-dark(#525357, #d5d5d8); color: light-dark(#8d8e8f, #aeafb2); }
-.solo-effort-fast--active .solo-effort-bolt { --hover-ink: light-dark(#303034, #dddde0); color: light-dark(#000, #f7f7f8); }
+.solo-effort-bolt { --hover-ink: var(--effort-bolt-hover); color: var(--effort-bolt); }
+.solo-effort-fast--active .solo-effort-bolt { --hover-ink: var(--effort-active-bolt-hover); color: var(--effort-active-bolt); }
 .solo-effort-bolt-fill { clip-path: inset(0 0 156% 0) fill-box; }
 .solo-effort-fast--active .solo-effort-bolt-fill { clip-path: inset(0) fill-box; }
 .solo-effort-bolt-charge { display: none; }
-.solo-fast-tooltip { position: fixed; z-index: 10000; display: grid; gap: 2px; max-width: 192px; padding: 9px 12px; border-radius: 10px; background: rgb(var(--c-txt)); color: rgb(var(--c-surface)); box-shadow: 0 6px 22px rgb(0 0 0 / 0.18); font-size: 12px; line-height: 17px; pointer-events: none; }
+.solo-fast-tooltip { position: fixed; z-index: 10000; display: grid; gap: 2px; max-width: 192px; padding: 9px 12px; border-radius: var(--radius-10); background: rgb(var(--c-txt)); color: rgb(var(--c-surface)); box-shadow: 0 6px 22px rgb(0 0 0 / 0.18); font-size: var(--font-size-control); line-height: var(--line-height-px-17); pointer-events: none; }
 .solo-fast-tooltip strong { font-weight: 600; }
 .solo-fast-tooltip span { opacity: 0.75; }
-.solo-effort-current { min-width: 0; overflow: hidden; color: var(--effort-color); font-size: 13px; font-weight: 500; line-height: 20px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
-.solo-effort-back { display: flex; max-width: 100%; min-width: 0; align-items: center; justify-content: center; gap: 2px; margin: -1px auto 10px; padding: 0 3px; border-radius: 4px; color: rgb(var(--c-txt3)); font-size: 11px; line-height: 17px; }
+.solo-effort-current { min-width: 0; overflow: hidden; color: var(--effort-color); font-size: var(--font-size-body-sm); font-weight: 500; line-height: var(--line-height-px-20); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.solo-effort-back { display: flex; max-width: 100%; min-width: 0; align-items: center; justify-content: center; gap: 2px; margin: -1px auto 10px; padding: 0 3px; border-radius: var(--radius-4); color: rgb(var(--c-txt3)); font-size: var(--font-size-caption); line-height: var(--line-height-px-17); }
 .solo-effort-back:hover { color: rgb(var(--c-txt)); }
-.solo-effort-reset { display: grid; height: 26px; width: 26px; place-items: center; border-radius: 6px; color: rgb(var(--c-txt3)); }
+.solo-effort-reset { display: grid; height: 26px; width: 26px; place-items: center; border-radius: var(--radius-6); color: rgb(var(--c-txt3)); }
 .solo-effort-reset:hover:not(:disabled) { background: rgb(var(--c-txt) / 0.05); color: rgb(var(--c-txt)); }
 .solo-effort-reset:disabled .solo-effort-reset-icon { opacity: 0.4; }
 .solo-effort-fast:enabled:focus-visible .solo-effort-bolt { color: var(--hover-ink); }
@@ -311,27 +312,8 @@ watch([efforts, fastModeSupported], ([values, supportsFast]) => {
   }
   .solo-effort-reset { transition: background-color var(--dur-ui) ease, color var(--dur-ui) ease; }
 }
-.solo-effort-control { position: relative; height: 28px; }
 .solo-effort-control--disabled { opacity: 0.45; }
-.solo-effort-track { position: absolute; inset: 2px 0; overflow: hidden; border-radius: 999px; background: rgb(var(--c-txt) / 0.08); box-shadow: inset 0 0 0 1px rgb(var(--c-line) / 0.5); pointer-events: none; }
-.solo-effort-fill { position: absolute; inset: 0 auto 0 0; width: calc(14px + var(--effort-ratio) * (100% - 28px)); border-radius: inherit; background: linear-gradient(110deg, #3b82f6, var(--effort-color)); }
-.solo-effort-tick { position: absolute; top: 50%; width: 3px; height: 3px; border-radius: 50%; background: rgb(var(--c-txt3) / 0.38); transform: translate(-50%, -50%); }
-.solo-effort-tick--filled { background: rgb(255 255 255 / 0.6); }
-.solo-effort-thumb { position: absolute; z-index: 1; top: 0; left: calc(var(--effort-ratio) * (100% - 28px)); width: 28px; height: 28px; border: 1px solid rgb(0 0 0 / 0.09); border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); pointer-events: none; }
-.solo-effort-slider { position: relative; z-index: 2; display: block; width: 100%; height: 28px; margin: 0; padding: 0; appearance: none; border-radius: 999px; background: transparent; cursor: grab; touch-action: none; }
-.solo-effort--dragging .solo-effort-slider { cursor: grabbing; }
-.solo-effort-slider::-webkit-slider-runnable-track { height: 28px; border-radius: 999px; background: transparent; }
-.solo-effort-slider::-webkit-slider-thumb { width: 28px; height: 28px; appearance: none; border: 0; border-radius: 50%; background: transparent; box-shadow: none; }
-.solo-effort-slider::-moz-range-track { height: 28px; border: 0; border-radius: 999px; background: transparent; }
-.solo-effort-slider::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; box-shadow: none; }
-.solo-effort-slider:disabled { cursor: default; }
-.solo-effort-slider:focus-visible, .solo-effort-back:focus-visible, .solo-effort-reset:focus-visible, .solo-effort-fast:focus-visible { outline: 2px solid rgb(var(--c-accent) / 0.65); outline-offset: 3px; }
-</style>
-
-<style>
-@property --effort-ratio {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 0;
-}
+.solo-effort--dragging .effort-slider__input { cursor: grabbing; }
+.effort-slider__input:disabled { cursor: default; }
+.effort-slider__input:focus-visible, .solo-effort-back:focus-visible, .solo-effort-reset:focus-visible, .solo-effort-fast:focus-visible { outline: 2px solid rgb(var(--c-accent) / 0.65); outline-offset: 3px; }
 </style>

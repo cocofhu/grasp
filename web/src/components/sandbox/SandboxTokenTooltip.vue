@@ -66,8 +66,8 @@ function scrollBreakdown(event: KeyboardEvent) {
                 <span class="min-w-0 break-all">{{ model.name }}</span>
                 <span class="shrink-0">{{ fmtTokenCount(model.total) }}</span>
               </div>
-              <p v-if="model.filled" class="text-[11px] text-txt2">{{ t('pages.solo.sandboxInfo.details.modelBackfill') }}</p>
-              <dl class="mt-0.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] leading-4">
+              <p v-if="model.filled" class="text-caption text-txt2">{{ t('pages.solo.sandboxInfo.details.modelBackfill') }}</p>
+              <dl class="mt-0.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-caption leading-4">
                 <div v-for="part in parts" :key="part.key" class="flex items-baseline justify-between gap-1">
                   <dt class="text-txt2">{{ part.label }}</dt>
                   <dd class="break-all text-right">{{ fmtTokenCount(model[part.key]) }}</dd>

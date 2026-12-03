@@ -49,23 +49,23 @@ function goDetail() {
       <dl class="run-summary-facts mb-3 mt-[22px] border-t border-line pt-[18px]">
         <div class="min-w-0">
           <dt class="mb-1 text-xs text-txt2">{{ t('common.table.workflow') }}</dt>
-          <dd class="text-[13px] font-medium leading-snug text-txt [overflow-wrap:anywhere]">{{ run.workflowName || '—' }}</dd>
+          <dd class="text-body-sm font-medium leading-snug text-txt [overflow-wrap:anywhere]">{{ run.workflowName || '—' }}</dd>
         </div>
         <div class="min-w-0">
           <dt class="mb-1 text-xs text-txt2">{{ t('pages.board.preview.currentNode') }}</dt>
-          <dd class="text-[13px] font-medium leading-snug text-txt [overflow-wrap:anywhere]">{{ run.currentNodeLabel || '—' }}</dd>
+          <dd class="text-body-sm font-medium leading-snug text-txt [overflow-wrap:anywhere]">{{ run.currentNodeLabel || '—' }}</dd>
         </div>
         <div class="min-w-0">
           <dt class="mb-1 text-xs text-txt2">{{ t('common.table.start') }}</dt>
-          <dd class="text-[13px] font-medium leading-snug text-txt [overflow-wrap:anywhere]">{{ fmtTime(run.startedAt) }}</dd>
+          <dd class="text-body-sm font-medium leading-snug text-txt [overflow-wrap:anywhere]">{{ fmtTime(run.startedAt) }}</dd>
         </div>
         <div class="min-w-0">
           <dt class="mb-1 text-xs text-txt2">{{ t('pages.board.preview.duration') }}</dt>
-          <dd class="text-[13px] font-medium leading-snug text-txt [overflow-wrap:anywhere]">{{ fmtDuration(run.durationSec) }}</dd>
+          <dd class="text-body-sm font-medium leading-snug text-txt [overflow-wrap:anywhere]">{{ fmtDuration(run.durationSec) }}</dd>
         </div>
         <div class="col-span-full min-w-0">
           <dt class="mb-1 text-xs text-txt2">{{ t('pages.board.preview.runId') }}</dt>
-          <dd class="font-mono text-[13px] font-medium leading-snug text-txt [overflow-wrap:anywhere]">#{{ shortId }}</dd>
+          <dd class="font-mono text-body-sm font-medium leading-snug text-txt [overflow-wrap:anywhere]">#{{ shortId }}</dd>
         </div>
       </dl>
     </div>

@@ -156,7 +156,7 @@ function fileStatus(status: string) {
       <div class="changes-heading">
         <Icon name="branch" :size="17" class="shrink-0 text-accent-2" />
         <span class="truncate text-sm font-semibold text-txt">{{ title }}</span>
-        <span v-if="snapshot?.interrupted" class="shrink-0 rounded bg-warn/10 px-1.5 py-0.5 text-[11px] text-warn">{{ word('interrupted') }}</span>
+        <span v-if="snapshot?.interrupted" class="shrink-0 rounded bg-warn/10 px-1.5 py-0.5 text-caption text-warn">{{ word('interrupted') }}</span>
       </div>
     </template>
 
@@ -244,7 +244,7 @@ function fileStatus(status: string) {
               <span class="changes-file-status" :class="['changes-file-status-' + file.status]" :title="fileStatus(file.status)" :aria-label="fileStatus(file.status)">{{ file.status }}</span>
               <span class="changes-file-label">
                 <span class="truncate text-txt">{{ file.path.split('/').at(-1) }}</span>
-                <span v-if="file.path.includes('/')" class="truncate text-[10px] text-txt3">{{ file.path.slice(0, file.path.lastIndexOf('/')) }}</span>
+                <span v-if="file.path.includes('/')" class="truncate text-micro text-txt3">{{ file.path.slice(0, file.path.lastIndexOf('/')) }}</span>
               </span>
               <span v-if="file.added !== null" class="changes-file-counts">
                 <span v-if="file.added" class="text-ok">+{{ numerals.format(file.added) }}</span>
@@ -266,9 +266,9 @@ function fileStatus(status: string) {
           <div class="changes-file-title">
             <AppButton variant="ghost" size="sm" icon="chevron-left" class="changes-back" @click="backToFiles">{{ word('files') }}</AppButton>
             <div class="min-w-0 flex-1">
-              <div class="truncate font-mono text-[12px] font-semibold text-txt" :title="selected.file.path">{{ selected.file.path }}</div>
-              <div v-if="selected.file.previousPath" class="mt-1 truncate text-[11px] text-txt3" :title="selected.file.previousPath">{{ selected.file.previousPath }} → {{ selected.file.path }}</div>
-              <div v-else-if="selected.repo.baseSha && !turn" class="mt-1 truncate text-[11px] text-txt3" :title="selected.repo.baseSha">
+              <div class="truncate font-mono text-control font-semibold text-txt" :title="selected.file.path">{{ selected.file.path }}</div>
+              <div v-if="selected.file.previousPath" class="mt-1 truncate text-caption text-txt3" :title="selected.file.previousPath">{{ selected.file.previousPath }} → {{ selected.file.path }}</div>
+              <div v-else-if="selected.repo.baseSha && !turn" class="mt-1 truncate text-caption text-txt3" :title="selected.repo.baseSha">
                 {{ word('base') }} {{ selected.repo.baseBranch }} @ {{ selected.repo.baseSha.slice(0, 7) }}
               </div>
             </div>
@@ -323,46 +323,46 @@ function fileStatus(status: string) {
 .changes-dialog { display: flex; flex-direction: column; height: min(67dvh, 680px); min-height: 0; }
 .changes-overview { display: flex; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.7rem; }
 .changes-context { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.85rem; min-width: 0; }
-.changes-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.65rem; min-width: 0; min-height: 30px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.changes-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.65rem; min-width: 0; min-height: 30px; font-size: var(--font-size-control); font-variant-numeric: tabular-nums; }
 .changes-totals { display: inline-flex; flex-wrap: wrap; gap: 0.45rem; }
-.changes-time { color: rgb(var(--c-txt3)); font-size: 11px; }
+.changes-time { color: rgb(var(--c-txt3)); font-size: var(--font-size-caption); }
 .changes-refresh { min-height: 30px; flex: none; }
 .changes-workspace { max-width: min(17rem, 100%); }
-.changes-workspace :deep(.app-select-trigger) { border-radius: 8px; color: rgb(var(--c-txt)); font-weight: 600; }
+.changes-workspace :deep(.app-select-trigger) { border-radius: var(--radius-control); color: rgb(var(--c-txt)); font-weight: 600; }
 .changes-workspace :deep(.app-select-trigger:not(:hover, :focus-visible, [aria-expanded="true"])) { background: rgb(var(--c-base)); border-color: rgb(var(--c-line)); }
 .changes-workspace-label { display: inline-flex; flex: none; align-items: center; gap: 0.3rem; padding-inline-end: 0.45rem; border-inline-end: 1px solid rgb(var(--c-line)); color: rgb(var(--c-txt2)); font-weight: 400; white-space: nowrap; }
-.changes-banner { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.45rem 0.65rem; margin-bottom: 0.55rem; border-radius: 7px; background: rgb(var(--c-warn) / 0.09); color: rgb(var(--c-txt2)); font-size: 12px; }
-.changes-layout { min-height: 0; flex: 1; display: grid; grid-template-columns: minmax(165px, 245px) minmax(0, 1fr); border: 1px solid rgb(var(--c-line)); border-radius: 10px; overflow: hidden; }
+.changes-banner { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.45rem 0.65rem; margin-bottom: 0.55rem; border-radius: var(--radius-7); background: rgb(var(--c-warn) / 0.09); color: rgb(var(--c-txt2)); font-size: var(--font-size-control); }
+.changes-layout { min-height: 0; flex: 1; display: grid; grid-template-columns: minmax(165px, 245px) minmax(0, 1fr); border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-10); overflow: hidden; }
 .changes-files { overflow: auto; background: rgb(var(--c-base)); border-inline-end: 1px solid rgb(var(--c-line)); }
 .changes-repo + .changes-repo { margin-top: 0.4rem; border-top: 1px solid rgb(var(--c-line)); }
 .changes-repo-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 0.45rem; padding: 0.55rem 0.75rem; background: rgb(var(--c-base)); border-bottom: 1px solid rgb(var(--c-line) / 0.65); }
 .changes-repo-info { display: flex; flex: 1; flex-direction: column; gap: 0.1rem; min-width: 0; }
-.changes-repo-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: rgb(var(--c-txt)); font-size: 12px; font-weight: 650; white-space: nowrap; }
-.changes-repo-ref { max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: rgb(var(--c-txt3)); font-size: 11px; white-space: nowrap; }
+.changes-repo-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: rgb(var(--c-txt)); font-size: var(--font-size-control); font-weight: 650; white-space: nowrap; }
+.changes-repo-ref { max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: rgb(var(--c-txt3)); font-size: var(--font-size-caption); white-space: nowrap; }
 .changes-file { display: flex; align-items: center; width: 100%; min-height: 38px; gap: 0.45rem; padding: 0.3rem 0.6rem; border-inline-start: 2px solid transparent; text-align: left; }
 .changes-file:hover { background: rgb(var(--c-elevated)); }
 .changes-file[aria-current="true"] { background: rgb(var(--c-accent) / 0.09); border-inline-start-color: rgb(var(--c-accent)); }
 .changes-file:focus-visible { outline: 2px solid rgb(var(--c-accent)); outline-offset: -2px; }
-.changes-file-status { width: 1.2rem; flex: none; text-align: center; font: 600 11px ui-monospace, monospace; color: rgb(var(--c-txt3)); }
+.changes-file-status { width: 1.2rem; flex: none; text-align: center; font: 600 var(--font-size-caption) ui-monospace, monospace; color: rgb(var(--c-txt3)); }
 .changes-file-status-A { color: rgb(var(--c-ok)); }
 .changes-file-status-D { color: rgb(var(--c-err)); }
 .changes-file-status-R { color: rgb(var(--c-info)); }
-.changes-file-label { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: 12px; }
-.changes-file-counts { display: flex; flex: none; gap: 0.3rem; font-size: 10px; font-variant-numeric: tabular-nums; }
-.changes-repo-note { padding: 0.45rem 0.75rem; color: rgb(var(--c-txt3)); font-size: 11px; }
+.changes-file-label { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: var(--font-size-control); }
+.changes-file-counts { display: flex; flex: none; gap: 0.3rem; font-size: var(--font-size-micro); font-variant-numeric: tabular-nums; }
+.changes-repo-note { padding: 0.45rem 0.75rem; color: rgb(var(--c-txt3)); font-size: var(--font-size-caption); }
 .changes-file-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; outline: none; }
 .changes-file-title { display: flex; align-items: center; gap: 0.35rem; min-height: 40px; padding: 0.6rem 0.85rem; }
 .changes-back { display: none; }
 .changes-tabs { display: flex; align-items: center; flex: none; min-height: 33px; gap: 0.5rem; padding-inline: 0.75rem; border-bottom: 1px solid rgb(var(--c-line)); }
-.changes-tabs button { align-self: stretch; padding: 0.3rem 0.35rem; border-bottom: 2px solid transparent; color: rgb(var(--c-txt3)); font-size: 12px; white-space: nowrap; }
+.changes-tabs button { align-self: stretch; padding: 0.3rem 0.35rem; border-bottom: 2px solid transparent; color: rgb(var(--c-txt3)); font-size: var(--font-size-control); white-space: nowrap; }
 .changes-tabs button[aria-pressed="true"] { color: rgb(var(--c-accent-2)); border-color: rgb(var(--c-accent)); font-weight: 650; }
 .changes-tabs button:focus-visible { outline: 2px solid rgb(var(--c-accent)); outline-offset: -2px; }
-.changes-deleted { margin-inline-start: auto; color: rgb(var(--c-txt3)); font-size: 10px; text-align: right; }
+.changes-deleted { margin-inline-start: auto; color: rgb(var(--c-txt3)); font-size: var(--font-size-micro); text-align: right; }
 .changes-document { min-height: 0; flex: 1; overflow: auto; padding: clamp(12px, 3vw, 30px); overflow-wrap: anywhere; }
 .changes-prose { max-width: 760px; margin-inline: auto; }
 .changes-diff { flex: 1; min-height: 0; overflow: auto; background: rgb(var(--c-base)); }
 .changes-diff-grid { min-width: max-content; padding-block: 0.4rem; }
-.changes-line { display: grid; grid-template-columns: 3.15rem 3.15rem 1.25rem 1fr; min-height: 21px; font: 12px/21px ui-monospace, monospace; color: rgb(var(--c-txt2)); }
+.changes-line { display: grid; grid-template-columns: 3.15rem 3.15rem 1.25rem 1fr; min-height: 21px; font: var(--font-size-control)/var(--line-height-px-21) ui-monospace, monospace; color: rgb(var(--c-txt2)); }
 .changes-line-add { background: rgb(var(--c-ok) / 0.115); color: rgb(var(--c-txt)); }
 .changes-line-remove { background: rgb(var(--c-err) / 0.115); color: rgb(var(--c-txt)); }
 .changes-line-hunk { margin-block: 0.2rem; background: rgb(var(--c-accent) / 0.06); color: rgb(var(--c-accent-2)); }
@@ -372,7 +372,7 @@ function fileStatus(status: string) {
 .changes-line-add .changes-line-mark { color: rgb(var(--c-ok)); }
 .changes-line-remove .changes-line-mark { color: rgb(var(--c-err)); }
 .changes-line-text { white-space: pre; tab-size: 4; padding-inline-end: 0.7rem; }
-.changes-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 0.65rem; padding: 0.8rem; text-align: center; color: rgb(var(--c-txt3)); font-size: 13px; }
+.changes-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 0.65rem; padding: 0.8rem; text-align: center; color: rgb(var(--c-txt3)); font-size: var(--font-size-body-sm); }
 
 @media (max-width: 700px) {
   .changes-dialog { height: min(69dvh, 590px); }
@@ -384,7 +384,7 @@ function fileStatus(status: string) {
   .changes-layout-file .changes-file-pane { display: flex; }
   .changes-back { display: inline-flex; padding-inline-start: 0; }
   .changes-file { min-height: 44px; }
-  .changes-line { grid-template-columns: 2.1rem 2.1rem 1rem 1fr; font-size: 11px; }
+  .changes-line { grid-template-columns: 2.1rem 2.1rem 1rem 1fr; font-size: var(--font-size-caption); }
   .changes-line-number { padding-inline-end: 0.3rem; }
 }
 </style>

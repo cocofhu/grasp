@@ -141,14 +141,14 @@ function onMaxRounds(raw: string) {
 <template>
   <div class="flex min-h-0 flex-1 flex-col" data-testid="agent-capabilities-panel">
     <div class="toolbar-inline-row flex items-center justify-between gap-2 border-b border-line px-4">
-      <span class="text-[12px] text-txt3">{{ t('pages.agentStudio.capabilities.subtitle') }}</span>
+      <span class="text-control text-txt3">{{ t('pages.agentStudio.capabilities.subtitle') }}</span>
       <span v-if="gated" class="chip border-ok/40 text-ok" data-testid="caps-gated">{{ t('nodes.capabilities.gated') }}</span>
     </div>
 
     <div v-if="!caps" class="scroll-area min-h-0 flex-1 overflow-y-auto p-4">
       <div class="max-w-lg py-6">
-        <p class="text-[13px] font-medium text-txt">{{ t('pages.agentStudio.capabilities.undeclaredTitle') }}</p>
-        <p class="mt-1.5 text-[12px] leading-6 text-txt3">{{ t('pages.agentStudio.capabilities.undeclaredDesc') }}</p>
+        <p class="text-body-sm font-medium text-txt">{{ t('pages.agentStudio.capabilities.undeclaredTitle') }}</p>
+        <p class="mt-1.5 text-control leading-6 text-txt3">{{ t('pages.agentStudio.capabilities.undeclaredDesc') }}</p>
         <AppButton class="mt-3" size="sm" variant="primary" icon="plus" data-testid="caps-declare" @click="declare">
           {{ t('pages.agentStudio.capabilities.declare') }}
         </AppButton>
@@ -158,7 +158,7 @@ function onMaxRounds(raw: string) {
     <div v-else class="scroll-area min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
       <div
         v-if="issue"
-        class="max-w-3xl rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err"
+        class="max-w-3xl rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err"
         role="alert"
         data-testid="caps-error"
       >
@@ -166,7 +166,7 @@ function onMaxRounds(raw: string) {
       </div>
 
       <section class="max-w-3xl border-t border-line/60 py-5">
-        <h3 class="text-[13px] font-semibold text-txt">{{ t('pages.agentStudio.capabilities.interactionTitle') }}</h3>
+        <h3 class="text-body-sm font-semibold text-txt">{{ t('pages.agentStudio.capabilities.interactionTitle') }}</h3>
         <div class="mt-3 grid gap-2 sm:grid-cols-2" role="radiogroup" :aria-label="t('pages.agentStudio.capabilities.interactionTitle')">
           <button
             v-for="mode in (['auto', 'clarify'] as const)"
@@ -179,14 +179,14 @@ function onMaxRounds(raw: string) {
             :data-testid="`caps-interaction-${mode}`"
             @click="setInteraction(mode)"
           >
-            <span class="block text-[12px] font-medium text-txt">{{ t(`nodes.capabilities.interaction.${mode}`) }}</span>
-            <span class="mt-0.5 block text-[11px] leading-5 text-txt3">{{ t(`pages.agentStudio.capabilities.interactionDesc.${mode}`) }}</span>
+            <span class="block text-control font-medium text-txt">{{ t(`nodes.capabilities.interaction.${mode}`) }}</span>
+            <span class="mt-0.5 block text-caption leading-5 text-txt3">{{ t(`pages.agentStudio.capabilities.interactionDesc.${mode}`) }}</span>
           </button>
         </div>
         <div class="mt-4 flex items-start justify-between gap-4">
           <div>
-            <p class="text-[12px] font-medium text-txt2">{{ t('nodes.capabilities.review') }}</p>
-            <p class="mt-0.5 text-[11px] leading-5 text-txt3">
+            <p class="text-control font-medium text-txt2">{{ t('nodes.capabilities.review') }}</p>
+            <p class="mt-0.5 text-caption leading-5 text-txt3">
               {{ isClarify ? t('pages.agentStudio.capabilities.reviewDisabledClarify') : t('pages.agentStudio.capabilities.reviewDesc') }}
             </p>
           </div>
@@ -201,8 +201,8 @@ function onMaxRounds(raw: string) {
       </section>
 
       <section class="max-w-3xl border-t border-line/60 py-5">
-        <h3 class="text-[13px] font-semibold text-txt">{{ t('pages.agentStudio.capabilities.toolsTitle') }}</h3>
-        <p class="mt-0.5 text-[11px] leading-5 text-txt3">{{ t('pages.agentStudio.capabilities.toolsDesc') }}</p>
+        <h3 class="text-body-sm font-semibold text-txt">{{ t('pages.agentStudio.capabilities.toolsTitle') }}</h3>
+        <p class="mt-0.5 text-caption leading-5 text-txt3">{{ t('pages.agentStudio.capabilities.toolsDesc') }}</p>
         <ul class="mt-3 space-y-2">
           <li v-for="tool in GRANTABLE_TOOLS" :key="tool">
             <label class="flex cursor-pointer items-start gap-2">
@@ -214,11 +214,11 @@ function onMaxRounds(raw: string) {
                 @change="toggleTool(tool, ($event.target as HTMLInputElement).checked)"
               />
               <span>
-                <span class="block text-[12px] text-txt">
+                <span class="block text-control text-txt">
                   {{ t(`nodes.capabilities.tools.${tool}.label`) }}
-                  <span class="ml-1 font-mono text-[11px] text-txt3">{{ tool }}</span>
+                  <span class="ml-1 font-mono text-caption text-txt3">{{ tool }}</span>
                 </span>
-                <span class="block text-[11px] leading-5 text-txt3">{{ t(`nodes.capabilities.tools.${tool}.desc`) }}</span>
+                <span class="block text-caption leading-5 text-txt3">{{ t(`nodes.capabilities.tools.${tool}.desc`) }}</span>
               </span>
             </label>
           </li>
@@ -226,9 +226,9 @@ function onMaxRounds(raw: string) {
       </section>
 
       <section class="max-w-3xl border-t border-line/60 py-5">
-        <h3 class="text-[13px] font-semibold text-txt">{{ t('pages.agentStudio.capabilities.readsTitle') }}</h3>
-        <p class="mt-0.5 text-[11px] leading-5 text-txt3">{{ t('pages.agentStudio.capabilities.readsDesc') }}</p>
-        <label class="mt-3 flex cursor-pointer items-center gap-2 text-[12px] text-txt">
+        <h3 class="text-body-sm font-semibold text-txt">{{ t('pages.agentStudio.capabilities.readsTitle') }}</h3>
+        <p class="mt-0.5 text-caption leading-5 text-txt3">{{ t('pages.agentStudio.capabilities.readsDesc') }}</p>
+        <label class="mt-3 flex cursor-pointer items-center gap-2 text-control text-txt">
           <input
             type="checkbox"
             class="accent-accent"
@@ -236,11 +236,11 @@ function onMaxRounds(raw: string) {
             data-testid="caps-reads-all"
             @change="setReadsAll(($event.target as HTMLInputElement).checked)"
           />
-          {{ t('nodes.capabilities.readsAll') }} <span class="font-mono text-[11px] text-txt3">*</span>
+          {{ t('nodes.capabilities.readsAll') }} <span class="font-mono text-caption text-txt3">*</span>
         </label>
         <template v-if="!readsAll">
           <div class="mt-2 grid gap-1.5 sm:grid-cols-2">
-            <label v-for="s in PRODUCT_SCHEMAS" :key="s.name" class="flex cursor-pointer items-center gap-2 text-[12px] text-txt2">
+            <label v-for="s in PRODUCT_SCHEMAS" :key="s.name" class="flex cursor-pointer items-center gap-2 text-control text-txt2">
               <input
                 type="checkbox"
                 class="accent-accent"
@@ -249,14 +249,14 @@ function onMaxRounds(raw: string) {
                 @change="toggleRead(s.artifactName, ($event.target as HTMLInputElement).checked)"
               />
               {{ t(`nodes.schemas.${s.name}.label`) }}
-              <span class="font-mono text-[11px] text-txt3">{{ s.artifactName }}</span>
+              <span class="font-mono text-caption text-txt3">{{ s.artifactName }}</span>
             </label>
           </div>
           <label class="mt-3 block">
             <span class="label">{{ t('pages.agentStudio.capabilities.readsOther') }}</span>
             <input
               :value="otherReads"
-              class="w-full rounded border border-line bg-surface px-2 py-1.5 font-mono text-[12px] text-txt outline-none focus:border-accent"
+              class="w-full rounded border border-line bg-surface px-2 py-1.5 font-mono text-control text-txt outline-none focus:border-accent"
               :placeholder="t('pages.agentStudio.capabilities.readsOtherPlaceholder')"
               data-testid="caps-reads-other"
               @input="onOtherReads(($event.target as HTMLInputElement).value)"
@@ -266,8 +266,8 @@ function onMaxRounds(raw: string) {
       </section>
 
       <section class="max-w-3xl border-t border-line/60 py-5">
-        <h3 class="text-[13px] font-semibold text-txt">{{ t('pages.agentStudio.capabilities.writesTitle') }}</h3>
-        <p class="mt-0.5 text-[11px] leading-5 text-txt3">{{ t('pages.agentStudio.capabilities.writesDesc') }}</p>
+        <h3 class="text-body-sm font-semibold text-txt">{{ t('pages.agentStudio.capabilities.writesTitle') }}</h3>
+        <p class="mt-0.5 text-caption leading-5 text-txt3">{{ t('pages.agentStudio.capabilities.writesDesc') }}</p>
         <ul class="mt-3 divide-y divide-line">
           <li v-for="s in PRODUCT_SCHEMAS" :key="s.name" class="flex items-center gap-3 py-2">
             <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
@@ -278,8 +278,8 @@ function onMaxRounds(raw: string) {
                 :data-testid="`caps-write-${s.name}`"
                 @change="toggleWrite(s.name, ($event.target as HTMLInputElement).checked)"
               />
-              <span class="text-[12px] text-txt">{{ t(`nodes.schemas.${s.name}.label`) }}</span>
-              <span class="truncate font-mono text-[11px] text-txt3">{{ s.artifactName }}</span>
+              <span class="text-control text-txt">{{ t(`nodes.schemas.${s.name}.label`) }}</span>
+              <span class="truncate font-mono text-caption text-txt3">{{ s.artifactName }}</span>
               <span
                 v-if="s.verdict"
                 class="chip border-ok/40 text-ok"
@@ -288,7 +288,7 @@ function onMaxRounds(raw: string) {
             </label>
             <label
               v-if="writeOf(s.name)"
-              class="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] text-txt2"
+              class="flex shrink-0 cursor-pointer items-center gap-1.5 text-caption text-txt2"
             >
               <input
                 type="checkbox"
@@ -305,14 +305,14 @@ function onMaxRounds(raw: string) {
 
       <section class="max-w-3xl border-t border-line/60 py-5">
         <label class="block">
-          <span class="text-[13px] font-semibold text-txt">{{ t('pages.agentStudio.capabilities.maxRoundsTitle') }}</span>
-          <span class="mt-0.5 block text-[11px] leading-5 text-txt3">{{ t('pages.agentStudio.capabilities.maxRoundsDesc') }}</span>
+          <span class="text-body-sm font-semibold text-txt">{{ t('pages.agentStudio.capabilities.maxRoundsTitle') }}</span>
+          <span class="mt-0.5 block text-caption leading-5 text-txt3">{{ t('pages.agentStudio.capabilities.maxRoundsDesc') }}</span>
           <input
             type="number"
             min="0"
             step="1"
             :value="caps.maxRounds ?? ''"
-            class="mt-2 w-32 rounded border border-line bg-surface px-2 py-1.5 font-mono text-[12px] text-txt outline-none focus:border-accent"
+            class="mt-2 w-32 rounded border border-line bg-surface px-2 py-1.5 font-mono text-control text-txt outline-none focus:border-accent"
             placeholder="3"
             data-testid="caps-max-rounds"
             @input="onMaxRounds(($event.target as HTMLInputElement).value)"

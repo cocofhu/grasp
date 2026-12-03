@@ -957,12 +957,12 @@ onBeforeUnmount(() => {
         class="chip"
         :class="status === 'error' ? 'border-err/30 text-err' : 'border-line text-txt3'"
       >{{ statusLabel[status] }}</span>
-      <span v-if="sandbox" class="text-[11px] font-mono text-txt3">{{ sandbox.name }}</span>
+      <span v-if="sandbox" class="text-caption font-mono text-txt3">{{ sandbox.name }}</span>
       <div class="ml-auto flex items-center gap-2">
         <RouterLink
           v-if="sandbox"
           :to="`/sandboxes/${sandbox.id}/console`"
-          class="rounded border border-line px-2 py-1 text-[11px] text-txt2 hover:border-line-strong"
+          class="rounded border border-line px-2 py-1 text-caption text-txt2 hover:border-line-strong"
         ><Icon name="terminal" :size="12" class="-mt-0.5 mr-0.5 inline" />{{ t('pages.agentChatTester.console') }}</RouterLink>
         <AppButton v-if="status === 'idle' || status === 'closed' || status === 'error'" size="sm" variant="primary" icon="play" :disabled="!canStart" @click="start">{{ t('pages.agentChatTester.startTest') }}</AppButton>
         <AppButton v-else size="sm" variant="danger" icon="trash" @click="confirmDestroy = true">{{ t('pages.agentChatTester.destroy') }}</AppButton>
@@ -973,19 +973,19 @@ onBeforeUnmount(() => {
          a slim busy/idle strip here too -->
     <div v-if="embedded && acpConnected" class="flex items-center gap-2 border-b border-line px-3 py-1.5">
       <AcpStatusPill :busy="acpBusy" connected />
-      <span class="text-[11px] font-medium text-txt3">{{ t('pages.agentChatTester.acpSession') }}</span>
+      <span class="text-caption font-medium text-txt3">{{ t('pages.agentChatTester.acpSession') }}</span>
     </div>
 
     <!-- idle: launch options and repository inputs -->
     <div v-if="status === 'idle'" class="scroll-area flex min-h-0 flex-1 flex-col items-center gap-5 overflow-y-auto px-4 py-6">
       <div class="w-full max-w-2xl">
-        <p class="mt-3 text-[13px] text-txt3">
+        <p class="mt-3 text-body-sm text-txt3">
           {{ t('pages.agentChatTester.idleHint', { profile }) }}
         </p>
       </div>
 
       <div class="w-full max-w-2xl">
-        <div class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-txt3">
+        <div class="mb-2 text-caption font-semibold uppercase tracking-wider text-txt3">
           {{ t('pages.agentChatTester.mode.sectionLabel') }}
         </div>
         <div class="border-y border-line/60" role="radiogroup" :aria-label="t('pages.agentChatTester.mode.sectionLabel')">
@@ -1008,8 +1008,8 @@ onBeforeUnmount(() => {
                 <Icon name="folder" :size="16" />
               </span>
               <div>
-                <div class="text-[13px] font-semibold text-txt">{{ t('pages.agentChatTester.mode.empty.title') }}</div>
-                <div class="mt-0.5 text-[11.5px] leading-relaxed text-txt3">{{ t('pages.agentChatTester.mode.empty.desc') }}</div>
+                <div class="text-body-sm font-semibold text-txt">{{ t('pages.agentChatTester.mode.empty.title') }}</div>
+                <div class="mt-0.5 text-size-11-5 leading-relaxed text-txt3">{{ t('pages.agentChatTester.mode.empty.desc') }}</div>
               </div>
             </div>
           </button>
@@ -1032,8 +1032,8 @@ onBeforeUnmount(() => {
                 <Icon name="git" :size="16" />
               </span>
               <div>
-                <div class="text-[13px] font-semibold text-txt">{{ t('pages.agentChatTester.mode.clone.title') }}</div>
-                <div class="mt-0.5 text-[11.5px] leading-relaxed text-txt3">{{ t('pages.agentChatTester.mode.clone.desc') }}</div>
+                <div class="text-body-sm font-semibold text-txt">{{ t('pages.agentChatTester.mode.clone.title') }}</div>
+                <div class="mt-0.5 text-size-11-5 leading-relaxed text-txt3">{{ t('pages.agentChatTester.mode.clone.desc') }}</div>
               </div>
             </div>
           </button>
@@ -1041,23 +1041,23 @@ onBeforeUnmount(() => {
       </div>
 
       <div v-if="launchMode === 'clone'" class="w-full max-w-2xl space-y-2">
-        <div class="text-[12px] font-medium text-txt2">{{ t('pages.agentChatTester.repos.sectionLabel') }}</div>
-        <p class="text-[11.5px] text-txt3">{{ t('pages.agentChatTester.repos.hint') }}</p>
+        <div class="text-control font-medium text-txt2">{{ t('pages.agentChatTester.repos.sectionLabel') }}</div>
+        <p class="text-size-11-5 text-txt3">{{ t('pages.agentChatTester.repos.hint') }}</p>
         <RepoChoiceList v-model="repos" :projects="projects" :loading="projectsLoading" />
       </div>
 
       <AppButton variant="primary" icon="play" :disabled="!canStart" @click="start">{{ t('pages.agentChatTester.startTest') }}</AppButton>
-      <p v-if="errorMsg" class="text-[12px] text-err">{{ errorMsg }}</p>
+      <p v-if="errorMsg" class="text-control text-err">{{ errorMsg }}</p>
     </div>
 
     <!-- starting: full-panel loader so it never looks frozen -->
     <div v-else-if="status === 'starting'" class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
       <Icon name="spinner" :size="30" class="text-accent" />
       <Transition name="startfade" mode="out-in">
-        <p :key="startStep" class="text-[13px] text-txt2">{{ STARTING_STEPS[startStep].title }}</p>
+        <p :key="startStep" class="text-body-sm text-txt2">{{ STARTING_STEPS[startStep].title }}</p>
       </Transition>
       <Transition name="startfade" mode="out-in">
-        <p :key="startStep" class="max-w-md text-[12px] text-txt3">{{ STARTING_STEPS[startStep].hint }}</p>
+        <p :key="startStep" class="max-w-md text-control text-txt3">{{ STARTING_STEPS[startStep].hint }}</p>
       </Transition>
       <div class="mt-1 flex items-center gap-1.5">
         <span
@@ -1067,7 +1067,7 @@ onBeforeUnmount(() => {
           :class="i === startStep ? 'w-5 bg-accent' : i < startStep ? 'w-1.5 bg-accent/50' : 'w-1.5 bg-line'"
         />
       </div>
-      <p v-if="errorMsg" class="text-[12px] text-err">{{ errorMsg }}</p>
+      <p v-if="errorMsg" class="text-control text-err">{{ errorMsg }}</p>
     </div>
 
     <!-- conversation -->
@@ -1093,7 +1093,7 @@ onBeforeUnmount(() => {
           {{ t('common.pagination.loadEarlier') }}
         </button>
       </div>
-      <div v-if="errorMsg" class="rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">{{ errorMsg }}</div>
+      <div v-if="errorMsg" class="rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">{{ errorMsg }}</div>
       <div v-if="restoring" class="chat-meta flex items-center justify-center gap-2 py-2">
         <Icon name="spinner" :size="13" class="text-accent-2" />{{ t('pages.agentChatTester.loadingHistory') }}
       </div>
@@ -1141,7 +1141,7 @@ onBeforeUnmount(() => {
             message-test-id="tester-agent-message"
           />
           <!-- plan -->
-          <div v-if="turn.plan.length" class="border-l border-line/70 pl-3 text-[12px] leading-6">
+          <div v-if="turn.plan.length" class="border-l border-line/70 pl-3 text-control leading-6">
             <div class="chat-meta mb-1">{{ t('pages.agentChatTester.plan') }}</div>
             <div v-for="(p, pi) in turn.plan" :key="pi" class="flex items-center gap-2 text-txt2">
               <Icon :name="p.status === 'completed' ? 'check' : 'clock'" :size="13" :class="p.status === 'completed' ? 'text-ok' : 'text-txt3'" />
@@ -1151,7 +1151,7 @@ onBeforeUnmount(() => {
           <div v-if="turn.streaming" class="chat-meta grasp-status-host py-2" data-testid="tester-agent-activity" role="status">
             <ThinkingBusyCue :label="t('pages.agentChatTester.generating')" />
           </div>
-          <div v-if="turn.error" class="rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">{{ turn.error }}</div>
+          <div v-if="turn.error" class="rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">{{ turn.error }}</div>
         </div>
       </div>
       </div>
@@ -1169,7 +1169,7 @@ onBeforeUnmount(() => {
         <div
           v-for="(q, qi) in queued"
           :key="q.id || qi"
-          class="flex min-w-0 items-center gap-2 py-1.5 text-[12px] text-txt2"
+          class="flex min-w-0 items-center gap-2 py-1.5 text-control text-txt2"
         >
           <span class="chat-meta flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-line">{{ qi + 1 }}</span>
           <span v-if="q.images.length" class="chat-meta shrink-0">{{ t('pages.agentChatTester.imagesCount', { n: q.images.length }) }}</span>
@@ -1301,7 +1301,7 @@ onBeforeUnmount(() => {
 
     <AppModal :open="confirmDestroy" :title="t('pages.agentChatTester.destroyTitle')" :width="420" @close="confirmDestroy = false">
       <div class="space-y-3 text-sm text-txt2">
-        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
           <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
           {{ t('pages.agentChatTester.destroyWarning') }}
         </div>

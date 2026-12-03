@@ -1,11 +1,12 @@
 /** Shared ECharts chart chrome aligned with Token Analytics (用量统计). */
+import { fontSize, radius } from '@/styles/designTokens.json'
 import { theme } from '@/lib/shared/theme'
 import { fmtCompactTokenCount } from '@/lib/run/tokenUsage'
 
 const CHART_AXIS = {
   axisLine: { show: false },
   axisTick: { show: false },
-  axisLabel: { color: '#9aa1ad', fontSize: 10 },
+  axisLabel: { color: '#9aa1ad', fontSize: fontSize.micro },
   splitLine: { lineStyle: { color: '#eef0f3' } },
 }
 
@@ -72,8 +73,8 @@ export function statsLegend() {
     left: 0,
     itemWidth: 12,
     itemHeight: 8,
-    itemStyle: { borderRadius: 4 },
-    textStyle: { fontSize: 11, color: chartTone().legend },
+    itemStyle: { borderRadius: radius['4'] },
+    textStyle: { fontSize: fontSize.caption, color: chartTone().legend },
   }
 }
 
@@ -87,21 +88,21 @@ function pieLegend() {
     type: 'scroll' as const,
     itemWidth: 10,
     itemHeight: 8,
-    itemStyle: { borderRadius: 4 },
-    textStyle: { fontSize: 10, color: chartTone().legend },
+    itemStyle: { borderRadius: radius['4'] },
+    textStyle: { fontSize: fontSize.micro, color: chartTone().legend },
   }
 }
 
 export function statsTooltip<T extends Record<string, unknown> = Record<string, never>>(extra?: T) {
   const tone = chartTone()
   return {
-    borderRadius: 12,
+    borderRadius: radius.card,
     backgroundColor: tone.tooltipBg,
     borderColor: tone.tooltipBorder,
-    textStyle: { color: tone.tooltipText, fontSize: 12 },
+    textStyle: { color: tone.tooltipText, fontSize: fontSize.control },
     confine: false,
     appendToBody: true,
-    extraCssText: 'z-index: 1000; border-radius: 12px;',
+    extraCssText: 'z-index: 1000; border-radius: var(--radius-card);',
     className: ECHARTS_TOOLTIP_CLASS,
     ...(extra ?? ({} as T)),
   }
@@ -140,7 +141,7 @@ export function pieChartOption(slices: PieSlice[], donut = false) {
         const v = slices.find((x) => x.name === name)?.value || 0
         return `${name}  ${((v / total) * 100).toFixed(1)}%`
       },
-      textStyle: { fontSize: 11, color: tone.legend, width: 132, overflow: 'truncate' as const },
+      textStyle: { fontSize: fontSize.caption, color: tone.legend, width: 132, overflow: 'truncate' as const },
     },
     series: [
       {

@@ -44,11 +44,11 @@ function fieldLabel(f: PreflightField): string {
 
   <div class="space-y-4" data-testid="preflight-view">
     <div class="flex flex-wrap items-center gap-2">
-      <code class="rounded bg-base px-1.5 py-0.5 font-mono text-[11px] text-txt3">{{
+      <code class="rounded bg-base px-1.5 py-0.5 font-mono text-caption text-txt3">{{
         t('pages.product.preflight.filename')
       }}</code>
       <span
-        class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium"
+        class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-caption font-medium"
         :class="doc.confirmed ? 'bg-ok/15 text-ok' : 'bg-warn/15 text-warn'"
         data-testid="preflight-confirmed"
       >
@@ -62,20 +62,20 @@ function fieldLabel(f: PreflightField): string {
     </div>
 
     <div v-if="doc.summary" class="report-summary">
-      <div class="text-[13px] leading-relaxed text-txt2" data-testid="preflight-summary">
+      <div class="text-body-sm leading-relaxed text-txt2" data-testid="preflight-summary">
         {{ doc.summary }}
       </div>
     </div>
 
     <section v-if="doc.fields?.length" class="report-section">
       <h3 class="report-heading mb-1.5 flex items-center gap-1.5 font-semibold text-txt3">
-        <Icon name="form" :size="12" :style="{ color: accent || 'var(--c-n-ci, #2DD4BF)' }" />
+        <Icon name="form" :size="12" :style="{ color: accent || 'var(--c-n-ci, rgb(var(--c-node-ci)))' }" />
         {{ t('pages.product.preflight.fields') }}
       </h3>
       <div class="overflow-x-auto report-table-scroll">
-        <table class="w-full min-w-[420px] border-collapse text-left text-[13px]">
+        <table class="w-full min-w-[420px] border-collapse text-left text-body-sm">
           <thead>
-            <tr class="border-b border-line text-[11px] text-txt3">
+            <tr class="border-b border-line text-caption text-txt3">
               <th class="px-2.5 py-1.5 font-medium">{{ t('pages.product.preflight.labelCol') }}</th>
               <th class="px-2.5 py-1.5 font-medium">{{ t('pages.product.preflight.valueCol') }}</th>
               <th class="px-2.5 py-1.5 font-medium">{{ t('pages.product.preflight.verification') }}</th>
@@ -94,7 +94,7 @@ function fieldLabel(f: PreflightField): string {
                 <div class="font-medium text-txt">{{ fieldLabel(f) }}</div>
                 <div
                   v-if="f.verified != null"
-                  class="mt-0.5 text-[11px]"
+                  class="mt-0.5 text-caption"
                   :class="f.verified ? 'text-ok' : 'text-txt3'"
                 >
                   {{
@@ -104,12 +104,12 @@ function fieldLabel(f: PreflightField): string {
                   }}
                 </div>
               </td>
-              <td class="px-2.5 py-2 align-top font-mono text-[11px] text-txt whitespace-pre-wrap break-all">
+              <td class="px-2.5 py-2 align-top font-mono text-caption text-txt whitespace-pre-wrap break-all">
                 {{ f.value ?? '' }}
               </td>
-              <td class="px-2.5 py-2 align-top text-[13px] text-txt2">{{ f.verification || '—' }}</td>
-              <td class="px-2.5 py-2 align-top text-[13px] text-txt2">{{ f.source || '—' }}</td>
-              <td class="px-2.5 py-2 align-top text-[13px] text-txt3">{{ f.notes || '—' }}</td>
+              <td class="px-2.5 py-2 align-top text-body-sm text-txt2">{{ f.verification || '—' }}</td>
+              <td class="px-2.5 py-2 align-top text-body-sm text-txt2">{{ f.source || '—' }}</td>
+              <td class="px-2.5 py-2 align-top text-body-sm text-txt3">{{ f.notes || '—' }}</td>
             </tr>
           </tbody>
         </table>
@@ -124,7 +124,7 @@ function fieldLabel(f: PreflightField): string {
         <li
           v-for="(u, i) in doc.unresolved"
           :key="i"
-          class="text-[13px] leading-5 text-txt2"
+          class="text-body-sm leading-5 text-txt2"
         >
           {{ u }}
         </li>
@@ -134,7 +134,7 @@ function fieldLabel(f: PreflightField): string {
     <section>
       <button
         type="button"
-        class="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-txt2 hover:border-line-strong hover:text-txt"
+        class="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-caption text-txt2 hover:border-line-strong hover:text-txt"
         data-testid="preflight-raw-toggle"
         @click="showRaw = !showRaw"
       >
@@ -144,7 +144,7 @@ function fieldLabel(f: PreflightField): string {
       </button>
       <pre
         v-if="showRaw"
-        class="report-code mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-txt2"
+        class="report-code mt-2 overflow-x-auto font-mono text-caption leading-relaxed text-txt2"
         data-testid="preflight-raw-json"
       >{{ rawJson }}</pre>
     </section>

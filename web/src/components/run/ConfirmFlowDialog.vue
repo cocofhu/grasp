@@ -226,7 +226,7 @@ function onConfirm() {
   animation: confirm-flow-draw 420ms cubic-bezier(0.33, 0, 0.2, 1) 70ms forwards;
 }
 .confirm-flow-label {
-  font-size: 15px;
+  font-size: var(--font-size-15);
   font-weight: 600;
   color: rgb(var(--c-txt));
   opacity: 0;

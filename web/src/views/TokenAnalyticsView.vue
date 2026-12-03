@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { analytics } from '@/styles/designTokens.json'
 import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -102,7 +103,7 @@ const deltaLabel = computed(() => fmtDeltaPct(data.value?.kpi.deltaPct) ?? t('pa
 const deltaClass = computed(() => {
   const d = data.value?.kpi.deltaPct
   if (d == null) return 'text-txt3'
-  return d >= 0 ? 'text-emerald-600' : 'text-amber-600'
+  return d >= 0 ? 'text-usage-increase' : 'text-usage-decrease'
 })
 const costDeltaLabel = computed(() => fmtDeltaPct(data.value?.kpi.costDeltaPct))
 
@@ -222,7 +223,7 @@ const pieSlices = computed(() => {
       name: modelLabel(m),
       value: m.total,
       key: m.modelKey,
-      color: isUnnamedModel(m) ? '#71717a' : paletteColor(i),
+      color: isUnnamedModel(m) ? analytics.unassigned : paletteColor(i),
       drill: m.modelKey ? { dim: 'model' as const, key: m.modelKey, name: modelLabel(m) } : undefined,
     })),
     node: d.nodeTypes.map((n, i) => ({
@@ -702,7 +703,7 @@ const fxCount = computed(() => fxChips.value.length)
           </div>
         </header>
 
-        <p v-if="data?.accounting?.incomplete" class="mb-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-txt2" role="status" data-testid="token-accounting-incomplete">
+        <p v-if="data?.accounting?.incomplete" class="mb-3 rounded-md border border-usage-warning/30 bg-usage-warning/10 px-3 py-2 text-sm text-txt2" role="status" data-testid="token-accounting-incomplete">
           {{ t('pages.tokenAnalytics.accountingIncomplete') }}
         </p>
 
@@ -720,7 +721,7 @@ const fxCount = computed(() => fxChips.value.length)
                   v-for="w in WINDOWS"
                   :key="w"
                   type="button"
-                  class="whitespace-nowrap rounded-md px-2.5 py-1 text-[12px] leading-5 transition"
+                  class="whitespace-nowrap rounded-md px-2.5 py-1 text-control leading-5 transition"
                   :class="filters.window === w ? 'font-semibold text-txt' : 'text-txt3 hover:text-txt2'"
                   :data-testid="`token-analytics-window-${w}`"
                   :aria-pressed="filters.window === w"
@@ -730,7 +731,7 @@ const fxCount = computed(() => fxChips.value.length)
                 </button>
                 <button
                   type="button"
-                  class="whitespace-nowrap rounded-md px-2.5 py-1 text-[12px] leading-5 transition"
+                  class="whitespace-nowrap rounded-md px-2.5 py-1 text-control leading-5 transition"
                   :class="filters.window === 'custom' ? 'font-semibold text-txt' : 'text-txt3 hover:text-txt2'"
                   data-testid="token-analytics-window-custom"
                   :aria-pressed="filters.window === 'custom'"
@@ -742,7 +743,7 @@ const fxCount = computed(() => fxChips.value.length)
               <div v-if="filters.window === 'custom'" class="flex items-center gap-1.5">
                 <input
                   type="date"
-                  class="usage-date-input rounded-md border border-line bg-base px-3 text-[12px] text-txt outline-none transition hover:border-line-strong focus:border-accent"
+                  class="usage-date-input rounded-md border border-line bg-base px-3 text-control text-txt outline-none transition hover:border-line-strong focus:border-accent"
                   :value="filters.from"
                   :max="filters.to || undefined"
                   :aria-label="t('pages.tokenAnalytics.rangeFrom')"
@@ -752,7 +753,7 @@ const fxCount = computed(() => fxChips.value.length)
                 <span class="text-xs text-txt3">–</span>
                 <input
                   type="date"
-                  class="usage-date-input rounded-md border border-line bg-base px-3 text-[12px] text-txt outline-none transition hover:border-line-strong focus:border-accent"
+                  class="usage-date-input rounded-md border border-line bg-base px-3 text-control text-txt outline-none transition hover:border-line-strong focus:border-accent"
                   :value="filters.to"
                   :min="filters.from || undefined"
                   :aria-label="t('pages.tokenAnalytics.rangeTo')"
@@ -765,7 +766,7 @@ const fxCount = computed(() => fxChips.value.length)
                   v-for="s in SOURCES"
                   :key="s"
                   type="button"
-                  class="whitespace-nowrap rounded-md px-2.5 py-1 text-[12px] leading-5 transition"
+                  class="whitespace-nowrap rounded-md px-2.5 py-1 text-control leading-5 transition"
                   :class="filters.source === s ? 'font-semibold text-txt' : 'text-txt3 hover:text-txt2'"
                   :data-testid="`token-analytics-source-${s}`"
                   :aria-pressed="filters.source === s"
@@ -880,34 +881,34 @@ const fxCount = computed(() => fxChips.value.length)
         </div>
         <div v-else-if="data" class="transition-opacity" :class="loading ? 'opacity-70' : ''">
           <section id="overview" class="usage-overview" data-testid="token-analytics-kpis" :aria-label="t('pages.tokenAnalytics.sections.overview')">
-            <p class="m-0 mb-3 text-[12px] leading-5 text-txt3" data-testid="token-analytics-overview-hint">{{ t('pages.tokenAnalytics.sections.overviewHint') }}</p>
+            <p class="m-0 mb-3 text-control leading-5 text-txt3" data-testid="token-analytics-overview-hint">{{ t('pages.tokenAnalytics.sections.overviewHint') }}</p>
             <div class="usage-kpi-grid">
               <div
                 class="usage-metric"
                 data-testid="token-analytics-kpi-total"
                 :data-token-count="data.kpi.total"
               >
-                <div class="text-[11px] text-txt3">{{ t('pages.tokenAnalytics.kpiTotal') }}</div>
-                <div class="mt-1 text-[26px] font-semibold tracking-tight tabular-nums" :title="fmtTokenCount(data.kpi.total)">{{ fmtCompactTokenCount(data.kpi.total) }}</div>
-                <div class="mt-1 text-[11px]" :class="deltaClass">{{ deltaLabel }}</div>
+                <div class="text-caption text-txt3">{{ t('pages.tokenAnalytics.kpiTotal') }}</div>
+                <div class="mt-1 text-size-26 font-semibold tracking-tight tabular-nums" :title="fmtTokenCount(data.kpi.total)">{{ fmtCompactTokenCount(data.kpi.total) }}</div>
+                <div class="mt-1 text-caption" :class="deltaClass">{{ deltaLabel }}</div>
               </div>
               <div class="usage-metric" data-testid="token-analytics-kpi-cost">
-                <div class="text-[11px] text-txt3">{{ t('pages.tokenAnalytics.kpiCost') }}</div>
+                <div class="text-caption text-txt3">{{ t('pages.tokenAnalytics.kpiCost') }}</div>
                 <template v-if="kpiCostPriced">
-                  <div class="mt-1 text-[26px] font-semibold tracking-tight tabular-nums">{{ fmtCost(data.kpi.cost, currency) }}</div>
-                  <div class="mt-1 text-[11px]" :class="costDeltaLabel ? ((data.kpi.costDeltaPct || 0) >= 0 ? 'text-emerald-600' : 'text-amber-600') : 'text-txt3'">
+                  <div class="mt-1 text-size-26 font-semibold tracking-tight tabular-nums">{{ fmtCost(data.kpi.cost, currency) }}</div>
+                  <div class="mt-1 text-caption" :class="costDeltaLabel ? ((data.kpi.costDeltaPct || 0) >= 0 ? 'text-usage-increase' : 'text-usage-decrease') : 'text-txt3'">
                     {{ costDeltaLabel ?? t('pages.tokenAnalytics.noPrev') }}
                   </div>
                   <button
                     v-if="data.unpricedModels?.length"
                     type="button"
-                    class="mt-0.5 block text-left text-[11px] text-warn hover:underline"
+                    class="mt-0.5 block text-left text-caption text-warn hover:underline"
                     @click="pricingOpen = true"
                   >{{ t('pages.tokenAnalytics.kpiCostUnpricedModels', { n: data.unpricedModels.length }) }}</button>
                 </template>
                 <template v-else>
-                  <div class="mt-1 text-[15px] font-semibold text-txt3">{{ t('pages.tokenAnalytics.kpiCostUnpriced') }}</div>
-                  <button type="button" class="mt-1 block text-left text-[11px] text-accent-2 hover:underline" @click="pricingOpen = true">
+                  <div class="mt-1 text-size-15 font-semibold text-txt3">{{ t('pages.tokenAnalytics.kpiCostUnpriced') }}</div>
+                  <button type="button" class="mt-1 block text-left text-caption text-accent-2 hover:underline" @click="pricingOpen = true">
                     {{ t('pages.tokenAnalytics.kpiCostConfigure') }}
                   </button>
                 </template>
@@ -917,8 +918,8 @@ const fxCount = computed(() => fxChips.value.length)
                 tabindex="0"
                 data-testid="token-analytics-kpi-merge"
               >
-                <div class="text-[11px] text-txt3">{{ t('pages.tokenAnalytics.kpiInOutCache') }}</div>
-                <div class="mt-2.5 flex justify-between gap-3 text-[13px] text-txt2">
+                <div class="text-caption text-txt3">{{ t('pages.tokenAnalytics.kpiInOutCache') }}</div>
+                <div class="mt-2.5 flex justify-between gap-3 text-body-sm text-txt2">
                   <span>{{ t('pages.executionTimeline.partInput') }}</span>
                   <b
                     class="text-base font-bold tabular-nums text-txt"
@@ -928,7 +929,7 @@ const fxCount = computed(() => fxChips.value.length)
                     {{ fmtCompactTokenCount(data.kpi.inputTokens + data.kpi.cacheReadTokens + data.kpi.cacheWriteTokens) }}
                   </b>
                 </div>
-                <div class="mt-2.5 flex justify-between gap-3 text-[13px] text-txt2">
+                <div class="mt-2.5 flex justify-between gap-3 text-body-sm text-txt2">
                   <span>{{ t('pages.executionTimeline.partOutput') }}</span>
                   <b
                     class="text-base font-bold tabular-nums text-txt"
@@ -961,12 +962,12 @@ const fxCount = computed(() => fxChips.value.length)
                 </div>
               </div>
               <div class="usage-metric" data-testid="token-analytics-kpi-scope">
-                <div class="text-[11px] text-txt3">{{ t('pages.tokenAnalytics.kpiScope') }}</div>
-                <div class="mt-1 text-[26px] font-semibold tracking-tight tabular-nums">{{ fmtTokenCount(data.kpi.runCount) }}</div>
-                <div class="mt-1 text-[11px] text-txt3">
+                <div class="text-caption text-txt3">{{ t('pages.tokenAnalytics.kpiScope') }}</div>
+                <div class="mt-1 text-size-26 font-semibold tracking-tight tabular-nums">{{ fmtTokenCount(data.kpi.runCount) }}</div>
+                <div class="mt-1 text-caption text-txt3">
                   {{ t('pages.tokenAnalytics.kpiModels', { n: data.kpi.modelCount }) }}
                 </div>
-                <div v-if="data.kpi.avgPerRun" class="mt-0.5 text-[11px] text-txt3">
+                <div v-if="data.kpi.avgPerRun" class="mt-0.5 text-caption text-txt3">
                   {{ t('pages.tokenAnalytics.kpiAvgPerRun', { n: fmtCompactTokenCount(Math.round(data.kpi.avgPerRun)) }) }}
                 </div>
               </div>
@@ -975,12 +976,12 @@ const fxCount = computed(() => fxChips.value.length)
                 data-testid="token-analytics-kpi-cache"
                 :title="`${fmtTokenCount(data.kpi.cacheReadTokens)} / ${fmtTokenCount(data.kpi.cacheWriteTokens)}`"
               >
-                <div class="text-[11px] text-txt3">{{ t('pages.tokenAnalytics.cacheHit') }}</div>
-                <div class="mt-1 text-[26px] font-semibold tracking-tight tabular-nums">{{ fmtHitRatePct(data.kpi.cacheHitRate) }}</div>
+                <div class="text-caption text-txt3">{{ t('pages.tokenAnalytics.cacheHit') }}</div>
+                <div class="mt-1 text-size-26 font-semibold tracking-tight tabular-nums">{{ fmtHitRatePct(data.kpi.cacheHitRate) }}</div>
                 <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-elevated">
-                  <div class="h-full rounded-full bg-[#22a6b3]" :style="{ width: `${Math.min(100, (data.kpi.cacheHitRate || 0) * 100)}%` }" />
+                  <div class="h-full rounded-full bg-cache-hit" :style="{ width: `${Math.min(100, (data.kpi.cacheHitRate || 0) * 100)}%` }" />
                 </div>
-                <div class="mt-1 text-[11px] text-txt3">
+                <div class="mt-1 text-caption text-txt3">
                   {{ t('pages.tokenAnalytics.kpiCacheDetail', { read: fmtCompactTokenCount(data.kpi.cacheReadTokens), write: fmtCompactTokenCount(data.kpi.cacheWriteTokens) }) }}
                 </div>
               </div>
@@ -991,11 +992,11 @@ const fxCount = computed(() => fxChips.value.length)
                 :disabled="!data.kpi.failedTotal"
                 @click="openDrill([{ dim: 'status', key: 'failed', name: statusLabel(t, 'failed') }])"
               >
-                <div class="text-[11px] text-txt3">{{ t('pages.tokenAnalytics.kpiFailed') }}</div>
-                <div class="mt-1 text-[26px] font-semibold tracking-tight tabular-nums" :class="data.kpi.failedTotal ? 'text-err' : ''">
+                <div class="text-caption text-txt3">{{ t('pages.tokenAnalytics.kpiFailed') }}</div>
+                <div class="mt-1 text-size-26 font-semibold tracking-tight tabular-nums" :class="data.kpi.failedTotal ? 'text-err' : ''">
                   {{ fmtCompactTokenCount(data.kpi.failedTotal || 0) }}
                 </div>
-                <div class="mt-1 text-[11px] text-txt3">{{ t('pages.tokenAnalytics.kpiFailedShare', { pct: fmtPct(failedShare) }) }}</div>
+                <div class="mt-1 text-caption text-txt3">{{ t('pages.tokenAnalytics.kpiFailedShare', { pct: fmtPct(failedShare) }) }}</div>
               </button>
             </div>
           </section>
@@ -1042,7 +1043,7 @@ const fxCount = computed(() => fxChips.value.length)
                     class="mx-auto h-[168px] w-full"
                     @click="onChartClick"
                   />
-                  <p class="m-0 mt-1.5 text-[13px] font-semibold">{{ t(`pages.tokenAnalytics.charts.${cfg.label}`) }}</p>
+                  <p class="m-0 mt-1.5 text-body-sm font-semibold">{{ t(`pages.tokenAnalytics.charts.${cfg.label}`) }}</p>
                 </div>
               </div>
             </TokenChartCard>
@@ -1114,7 +1115,7 @@ const fxCount = computed(() => fxChips.value.length)
                 <div v-for="cfg in DETAIL_PIES" :key="cfg.key">
                   <VChart v-if="pieOptions[cfg.key]" :option="pieOptions[cfg.key]!" autoresize class="h-[168px] w-full" @click="onChartClick" />
                   <p v-else class="flex h-[168px] items-center justify-center text-xs text-txt3">{{ t('pages.tokenAnalytics.noData') }}</p>
-                  <p class="m-0 text-center text-[13px] font-semibold">{{ t(`pages.tokenAnalytics.charts.${cfg.label}`) }}</p>
+                  <p class="m-0 text-center text-body-sm font-semibold">{{ t(`pages.tokenAnalytics.charts.${cfg.label}`) }}</p>
                 </div>
               </div>
             </TokenChartCard>
@@ -1165,7 +1166,7 @@ const fxCount = computed(() => fxChips.value.length)
                         <tr v-for="(m, index) in modelRows" :key="m.modelKey || m.name" class="hover:bg-accent-dim/40" :data-model-key="m.modelKey" :data-unknown="m.unknown ? '1' : undefined">
                           <td class="border-b border-line/60 py-1.5" :title="modelLabel(m)">
                             <div class="flex min-w-0 max-w-[320px] items-center gap-2 pr-3">
-                              <span class="token-model-swatch h-1.5 w-1.5 shrink-0 rounded-full" :style="{ backgroundColor: isUnnamedModel(m) ? '#71717a' : paletteColor(index) }" aria-hidden="true" />
+                              <span class="token-model-swatch h-1.5 w-1.5 shrink-0 rounded-full" :style="{ backgroundColor: isUnnamedModel(m) ? analytics.unassigned : paletteColor(index) }" aria-hidden="true" />
                               <button
                                 v-if="m.modelKey && !m.other"
                                 type="button"
@@ -1174,7 +1175,7 @@ const fxCount = computed(() => fxChips.value.length)
                                 @click="openDrill([{ dim: 'model', key: m.modelKey!, name: modelLabel(m) }])"
                               >{{ modelLabel(m) }}</button>
                               <span v-else class="min-w-0 truncate text-txt3">{{ modelLabel(m) }}</span>
-                              <span v-if="isUnnamedModel(m)" class="shrink-0 rounded bg-elevated px-1 py-px text-[10px] text-txt3" data-testid="unknown-model-badge">{{ t('pages.tokenAnalytics.unknownBadge') }}</span>
+                              <span v-if="isUnnamedModel(m)" class="shrink-0 rounded bg-elevated px-1 py-px text-micro text-txt3" data-testid="unknown-model-badge">{{ t('pages.tokenAnalytics.unknownBadge') }}</span>
                             </div>
                           </td>
                           <td class="border-b border-line/60 py-1.5 text-right font-semibold tabular-nums" :title="fmtTokenCount(m.total)">{{ fmtCompactTokenCount(m.total) }}</td>
@@ -1210,7 +1211,7 @@ const fxCount = computed(() => fxChips.value.length)
                         <tr v-for="(w, index) in workflowRows" :key="(w.kind || '') + (w.workflowId || w.name)" class="hover:bg-accent-dim/40" data-testid="token-analytics-workflow-row">
                           <td class="border-b border-line/60 py-1.5">
                             <div class="flex min-w-0 max-w-[320px] items-center gap-2 pr-3">
-                              <span class="h-1.5 w-1.5 shrink-0 rounded-full" :style="{ backgroundColor: w.other ? '#71717a' : paletteColor(index) }" aria-hidden="true" />
+                              <span class="h-1.5 w-1.5 shrink-0 rounded-full" :style="{ backgroundColor: w.other ? analytics.unassigned : paletteColor(index) }" aria-hidden="true" />
                               <span class="min-w-0 truncate" :class="w.other ? 'text-txt3' : ''" :title="w.name">{{ w.name }}</span>
                             </div>
                           </td>
@@ -1221,7 +1222,7 @@ const fxCount = computed(() => fxChips.value.length)
                           <td class="whitespace-nowrap border-b border-line/60 py-1.5 text-right tabular-nums">{{ fmtCompactTokenCount(w.cacheReadTokens || 0) }} / {{ fmtCompactTokenCount(w.cacheWriteTokens || 0) }}</td>
                           <td class="whitespace-nowrap border-b border-line/60 py-1.5 text-right tabular-nums">{{ w.cost ? fmtCost(w.cost, currency) : '—' }}</td>
                           <td class="whitespace-nowrap border-b border-line/60 py-1.5 text-right">
-                            <button v-if="workflowDrill(w)" type="button" class="text-[11px] text-txt3 hover:text-accent-2" data-testid="token-analytics-workflow-detail" @click="openDrill([workflowDrill(w)!])">{{ t('pages.tokenAnalytics.tables.details') }}</button>
+                            <button v-if="workflowDrill(w)" type="button" class="text-caption text-txt3 hover:text-accent-2" data-testid="token-analytics-workflow-detail" @click="openDrill([workflowDrill(w)!])">{{ t('pages.tokenAnalytics.tables.details') }}</button>
                           </td>
                         </tr>
                       </tbody>
@@ -1310,7 +1311,7 @@ const fxCount = computed(() => fxChips.value.length)
                       <td class="whitespace-nowrap border-b border-line/60 py-1.5 text-right">
                         <button
                           type="button"
-                          class="text-[11px] text-txt3 hover:text-accent-2"
+                          class="text-caption text-txt3 hover:text-accent-2"
                           :data-testid="`token-analytics-run-detail-${r.runId}`"
                           @click="openDrill([{ dim: 'run', key: r.runId, name: runTitleDisplay(r.title) }])"
                         >{{ t('pages.tokenAnalytics.tables.details') }}</button>
@@ -1395,8 +1396,8 @@ const fxCount = computed(() => fxChips.value.length)
   width: 64px;
   flex-shrink: 0;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
-  line-height: 20px;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-px-20);
 }
 .usage-control-items {
   flex: 1 1 auto;
@@ -1431,15 +1432,15 @@ const fxCount = computed(() => fxChips.value.length)
 .usage-section-heading h2 {
   margin: 0;
   color: rgb(var(--c-txt));
-  font-size: 16px;
+  font-size: var(--font-size-16);
   font-weight: 600;
-  line-height: 24px;
+  line-height: var(--line-height-px-24);
 }
 .usage-section-heading p {
   margin: 0;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
-  line-height: 20px;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-px-20);
 }
 .usage-kpi-grid {
   display: grid;
@@ -1475,13 +1476,13 @@ const fxCount = computed(() => fxChips.value.length)
   margin: 20px 0 28px;
   padding: 20px 24px;
   border: 1px solid rgb(var(--c-line) / 0.75);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
 }
 .usage-table-panel {
   min-width: 0;
   overflow: hidden;
   border: 1px solid rgb(var(--c-line) / 0.75);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: rgb(var(--c-surface));
 }
 .usage-table-toolbar {
@@ -1498,9 +1499,9 @@ const fxCount = computed(() => fxChips.value.length)
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: 5px 8px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   color: rgb(var(--c-txt2));
   transition: background-color 150ms, color 150ms;
 }
@@ -1520,7 +1521,7 @@ const fxCount = computed(() => fxChips.value.length)
   gap: 4px;
   margin: 0 20px 14px;
   padding: 4px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: rgb(var(--c-elevated) / 0.7);
 }
 .usage-detail-tab {
@@ -1528,23 +1529,23 @@ const fxCount = computed(() => fxChips.value.length)
   align-items: center;
   gap: 8px;
   padding: 5px 12px;
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: var(--radius-6);
+  font-size: var(--font-size-control);
   white-space: nowrap;
 }
 .usage-tab-count {
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 .usage-table-grid table { min-width: 820px; }
-.usage-table-panel table { font-size: 13px; }
+.usage-table-panel table { font-size: var(--font-size-body-sm); }
 .usage-table-panel thead { background: rgb(var(--c-elevated) / 0.5); }
 .usage-table-panel th {
   height: 38px;
   padding: 8px 16px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -1558,13 +1559,13 @@ const fxCount = computed(() => fxChips.value.length)
 .usage-table-panel .token-analytics-table-scroll { margin-top: 0; }
 .usage-share { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
 .usage-share > span:last-child { min-width: 44px; }
-.usage-share-track { display: block; width: 48px; height: 4px; border-radius: 4px; overflow: hidden; background: rgb(var(--c-elevated)); }
+.usage-share-track { display: block; width: 48px; height: 4px; border-radius: var(--radius-4); overflow: hidden; background: rgb(var(--c-elevated)); }
 .usage-share-track > span { display: block; height: 100%; border-radius: inherit; background: rgb(var(--c-accent) / 0.6); }
 .usage-runs-panel { margin-top: 24px; }
-.usage-run-index { flex-shrink: 0; width: 18px; color: rgb(var(--c-txt3) / 0.7); font-size: 11px; font-variant-numeric: tabular-nums; }
+.usage-run-index { flex-shrink: 0; width: 18px; color: rgb(var(--c-txt3) / 0.7); font-size: var(--font-size-caption); font-variant-numeric: tabular-nums; }
 .usage-run-title { color: rgb(var(--c-txt)); }
 .usage-run-title:hover { color: rgb(var(--c-accent)); }
-.usage-table-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid rgb(var(--c-line) / 0.6); font-size: 12px; color: rgb(var(--c-txt3)); }
+.usage-table-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid rgb(var(--c-line) / 0.6); font-size: var(--font-size-control); color: rgb(var(--c-txt3)); }
 @media (prefers-reduced-motion: reduce) {
   .usage-export, .usage-expand { transition: none; }
 }
@@ -1608,7 +1609,7 @@ const fxCount = computed(() => fxChips.value.length)
 }
 .token-analytics-kpi-merge:hover,
 .token-analytics-kpi-merge:focus-within {
-  border-color: #a1a1aa;
+  border-color: var(--usage-swatch-border);
 }
 .token-analytics-kpi-merge:hover .token-analytics-kpi-tip,
 .token-analytics-kpi-merge:focus .token-analytics-kpi-tip,

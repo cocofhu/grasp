@@ -189,7 +189,7 @@ describe('LoginView redirect hint (plan g1.1 / g1.2 / g1.3)', () => {
     expect(path.classes()).toEqual(
       expect.arrayContaining(['min-w-0', 'flex-1', 'overflow-hidden', 'text-ellipsis', 'whitespace-nowrap']),
     )
-    expect(path.classes()).toEqual(expect.arrayContaining(['font-mono', 'text-[11px]', 'text-txt2']))
+    expect(path.classes()).toEqual(expect.arrayContaining(['font-mono', 'text-caption', 'text-txt2']))
     expect(path.text()).toBe(longPath)
     wrapper.unmount()
   })

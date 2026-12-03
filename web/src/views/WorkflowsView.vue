@@ -307,12 +307,12 @@ const {
 <style scoped>
 .workflow-toolbar { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 18px; }
 .workflow-toolbar-actions { display: flex; align-items: center; gap: 6px; }
-.workflow-new-trigger { align-items: stretch; height: 36px; gap: 0; padding: 0; border-radius: 8px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
+.workflow-new-trigger { align-items: stretch; height: 36px; gap: 0; padding: 0; border-radius: var(--radius-control); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
 :global(html.light .workflow-new-trigger) { box-shadow: 0 1px 1px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.06); }
 .workflow-new-trigger :deep(> span:not(.hover-ink)) { display: flex; height: 100%; align-items: stretch; gap: 0; }
 .workflow-new-main { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px 0 12px; }
 .workflow-new-caret { display: inline-flex; align-items: center; padding: 0 10px; box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.28); }
-.workflow-search { display: flex; width: min(320px, 100%); min-width: 0; height: 36px; align-items: center; gap: 8px; border: 1px solid rgb(var(--c-line)); border-radius: 8px; padding: 0 10px; color: rgb(var(--c-txt3)); }
+.workflow-search { display: flex; width: min(320px, 100%); min-width: 0; height: 36px; align-items: center; gap: 8px; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-control); padding: 0 10px; color: rgb(var(--c-txt3)); }
 .workflow-search:focus-within { border-color: rgb(var(--c-accent) / .5); }
 .workflow-search input { width: 100%; min-width: 0; background: transparent; color: rgb(var(--c-txt)); font-size: var(--font-size-body-sm); outline: none; }
 .workflow-directory-viewport { container: workflow-directory / inline-size; }
@@ -329,17 +329,17 @@ const {
 .workflow-row:hover { background: rgb(var(--c-txt) / .018); }
 .workflow-name { display: block; max-width: 100%; overflow: hidden; color: rgb(var(--c-txt)); font-size: var(--font-size-body-sm); font-weight: 500; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .workflow-name:hover { color: rgb(var(--c-accent-2)); }
-.workflow-description { margin-top: 4px; overflow: hidden; color: rgb(var(--c-txt3)); font-size: var(--font-size-control); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-.workflow-status { display: inline-flex; align-items: center; gap: 6px; height: 30px; color: rgb(var(--c-txt2)); font-size: var(--font-size-control); line-height: 18px; white-space: nowrap; }
+.workflow-description { margin-top: 4px; overflow: hidden; color: rgb(var(--c-txt3)); font-size: var(--font-size-control); line-height: var(--line-height-px-18); text-overflow: ellipsis; white-space: nowrap; }
+.workflow-status { display: inline-flex; align-items: center; gap: 6px; height: 30px; color: rgb(var(--c-txt2)); font-size: var(--font-size-control); line-height: var(--line-height-px-18); white-space: nowrap; }
 .workflow-status-dot { width: 5px; height: 5px; flex: none; border-radius: 50%; background: rgb(var(--c-txt3) / .6); }
-.workflow-status-label { line-height: 18px; }
+.workflow-status-label { line-height: var(--line-height-px-18); }
 .workflow-status[data-status="published"] > .workflow-status-dot { background: rgb(var(--c-ok) / .7); }
 .workflow-home-cell { text-align: center; }
 .workflow-home-switch { transform: scale(.85); transform-origin: center; }
 .workflow-mobile-label { display: none; }
 .workflow-updated-cell { color: rgb(var(--c-txt3)); font-size: var(--font-size-control); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .workflow-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; white-space: nowrap; }
-.workflow-row-actions > button, .workflow-row-actions :deep(.workflow-more-action) { display: inline-flex; min-height: 30px; align-items: center; justify-content: center; gap: 5px; border-radius: 6px; padding: 0 7px; color: rgb(var(--c-txt2)); font-size: var(--font-size-control); }
+.workflow-row-actions > button, .workflow-row-actions :deep(.workflow-more-action) { display: inline-flex; min-height: 30px; align-items: center; justify-content: center; gap: 5px; border-radius: var(--radius-6); padding: 0 7px; color: rgb(var(--c-txt2)); font-size: var(--font-size-control); }
 .workflow-row-actions > .workflow-run-action { color: rgb(var(--c-accent-2)); }
 .workflow-row-actions :deep(button:hover) { background: rgb(var(--c-txt) / .04); }
 .workflow-row-actions :deep(.workflow-more-action) { width: 28px; padding: 0; color: rgb(var(--c-txt3)); }

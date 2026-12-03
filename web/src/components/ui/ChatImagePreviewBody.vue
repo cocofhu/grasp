@@ -88,11 +88,11 @@ function onLoad() {
   >
     <div
       v-if="showFailed"
-      class="px-4 py-8 text-center text-[13px] text-txt2"
+      class="px-4 py-8 text-center text-body-sm text-txt2"
       :data-testid="ids.failed"
     >
       <em class="mb-2 block font-semibold not-italic text-err">{{ t('common.chatImage.imageLoadFailed') }}</em>
-      <span v-if="blockedMissing" class="block text-[12px] text-txt3">
+      <span v-if="blockedMissing" class="block text-control text-txt3">
         {{ t('common.compositeImage.attachmentUnavailable') }}
       </span>
     </div>

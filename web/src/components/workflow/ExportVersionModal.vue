@@ -142,7 +142,7 @@ async function confirmExport() {
 <template>
   <AppModal :open="open" :title="t('pages.workflowIO.export.title', { name: workflowName })" :width="440" @close="emit('close')">
     <div class="space-y-3">
-      <p class="text-[12px] leading-relaxed text-txt3">{{ t('pages.workflowIO.export.intro') }}</p>
+      <p class="text-control leading-relaxed text-txt3">{{ t('pages.workflowIO.export.intro') }}</p>
       <div v-if="loading" class="py-6 text-center text-sm text-txt3" role="status" aria-busy="true">{{ t('common.buttons.loading') }}</div>
       <div v-else class="space-y-2">
         <label
@@ -153,12 +153,12 @@ async function confirmExport() {
         >
           <input v-model="selected" type="radio" :value="opt.id" class="mt-1 accent-accent" />
           <div class="min-w-0 flex-1">
-            <div class="text-[13px] font-medium text-txt">{{ opt.label }}</div>
-            <div v-if="opt.desc" class="mt-0.5 text-[11px] text-txt3">{{ opt.desc }}</div>
+            <div class="text-body-sm font-medium text-txt">{{ opt.label }}</div>
+            <div v-if="opt.desc" class="mt-0.5 text-caption text-txt3">{{ opt.desc }}</div>
           </div>
         </label>
       </div>
-      <p v-if="exportError" class="text-[12px] text-err" role="alert">{{ exportError }}</p>
+      <p v-if="exportError" class="text-control text-err" role="alert">{{ exportError }}</p>
     </div>
     <template #footer>
       <AppButton variant="ghost" :disabled="exporting" @click="emit('close')">{{ t('common.buttons.cancel') }}</AppButton>

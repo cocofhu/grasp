@@ -156,7 +156,7 @@ function MirrorText() {
 }
 /* Pill drawn around the glyphs without changing their width, so the mirror stays aligned. */
 .composer-ref {
-  border-radius: 5px;
+  border-radius: var(--radius-5);
   background: rgb(var(--c-accent) / 0.12);
   box-shadow: 0 0 0 2px rgb(var(--c-accent) / 0.12);
   -webkit-box-decoration-break: clone;

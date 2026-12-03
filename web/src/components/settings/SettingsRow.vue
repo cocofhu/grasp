@@ -6,14 +6,14 @@ defineProps<{ label: string; description?: string; for?: string; stacked?: boole
   <div class="settings-row py-4" :class="{ 'settings-row-stacked': stacked, 'settings-row-inline': inline && !stacked }">
     <div class="settings-row-main">
       <div class="settings-row-copy min-w-0 flex-1">
-        <label v-if="$props.for" :for="$props.for" class="text-[14px] font-medium leading-5 text-txt">{{ label }}</label>
-        <div v-else class="text-[14px] font-medium leading-5 text-txt">{{ label }}</div>
-        <div v-if="$slots.description || description" class="mt-1 text-[13px] leading-5 text-txt3"><slot name="description">{{ description }}</slot></div>
-        <div v-if="$slots.meta" class="mt-2 flex flex-wrap items-center gap-2 text-[11px] leading-4 text-txt3"><slot name="meta" /></div>
+        <label v-if="$props.for" :for="$props.for" class="text-size-14 font-medium leading-5 text-txt">{{ label }}</label>
+        <div v-else class="text-size-14 font-medium leading-5 text-txt">{{ label }}</div>
+        <div v-if="$slots.description || description" class="mt-1 text-body-sm leading-5 text-txt3"><slot name="description">{{ description }}</slot></div>
+        <div v-if="$slots.meta" class="mt-2 flex flex-wrap items-center gap-2 text-caption leading-4 text-txt3"><slot name="meta" /></div>
       </div>
       <div class="settings-row-control min-w-0"><slot /></div>
     </div>
-    <div v-if="$slots.details" class="mt-3 min-w-0 text-[13px] leading-5 text-txt3"><slot name="details" /></div>
+    <div v-if="$slots.details" class="mt-3 min-w-0 text-body-sm leading-5 text-txt3"><slot name="details" /></div>
   </div>
 </template>
 

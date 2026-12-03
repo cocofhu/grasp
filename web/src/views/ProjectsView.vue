@@ -164,7 +164,7 @@ onMounted(load)
             <div class="project-card__identity">
               <span class="project-card__mark" aria-hidden="true"><Icon name="git" :size="17" :interactive="false" /></span>
               <div class="min-w-0">
-                <h3 class="truncate text-[15px] font-semibold text-txt">{{ p.name }}</h3>
+                <h3 class="truncate text-size-15 font-semibold text-txt">{{ p.name }}</h3>
                 <p class="project-card__repo truncate font-mono" :title="p.repoUrl">{{ repoShort(p.repoUrl) }}</p>
               </div>
             </div>
@@ -237,7 +237,7 @@ onMounted(load)
   align-items: center;
   justify-content: center;
   border: 1px dashed rgb(var(--c-line-strong) / .7);
-  border-radius: 16px;
+  border-radius: var(--radius-shell);
   background: rgb(var(--c-surface) / .55);
   text-align: center;
 }
@@ -247,14 +247,14 @@ onMounted(load)
   height: 42px;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: rgb(var(--c-elevated));
   color: rgb(var(--c-txt2));
 }
 .projects-no-results__title {
   margin: 14px 0 0;
   color: rgb(var(--c-txt));
-  font-size: 14px;
+  font-size: var(--font-size-14);
   font-weight: 600;
 }
 .projects-no-results__hint {
@@ -275,7 +275,7 @@ onMounted(load)
   min-height: 224px;
   flex-direction: column;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 13px;
+  border-radius: var(--radius-13);
   background: rgb(var(--c-surface) / .78);
   transition: border-color var(--dur-ui), box-shadow var(--dur-ui), transform var(--dur-ui);
 }
@@ -310,15 +310,15 @@ onMounted(load)
   align-items: center;
   justify-content: center;
   border: 1px solid rgb(var(--c-accent) / .22);
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   background: rgb(var(--c-accent) / .08);
   color: rgb(var(--c-accent-2));
 }
 .project-card__repo {
   margin-top: 2px;
   color: rgb(var(--c-txt3));
-  font-size: 10.5px;
-  line-height: 16px;
+  font-size: var(--font-size-10-5);
+  line-height: var(--line-height-px-16);
 }
 .project-card__actions {
   flex: none;
@@ -335,7 +335,7 @@ onMounted(load)
 }
 .project-card__description {
   min-height: 36px;
-  line-height: 18px;
+  line-height: var(--line-height-px-18);
 }
 .project-card__meta {
   flex-wrap: wrap;
@@ -370,7 +370,7 @@ onMounted(load)
   gap: 6px;
   overflow: hidden;
   color: rgb(var(--c-txt3));
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -383,7 +383,7 @@ onMounted(load)
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: rgb(var(--c-txt3));
   transition: background var(--dur-ui), color var(--dur-ui);
 }
@@ -399,7 +399,7 @@ onMounted(load)
   align-items: center;
   gap: 4px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgb(var(--c-elevated) / .58);
   padding: 3px 9px;
   color: rgb(var(--c-txt2));
@@ -411,11 +411,11 @@ onMounted(load)
   align-items: center;
   gap: 5px;
   border: 1px solid rgb(var(--c-accent) / .38);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   padding: 0 11px;
   color: rgb(var(--c-accent-2));
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-weight: 500;
   box-shadow: none;
   transition: background var(--dur-ui), border-color var(--dur-ui), box-shadow var(--dur-ui), transform var(--dur-ui);

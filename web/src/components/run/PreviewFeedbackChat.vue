@@ -278,7 +278,7 @@ defineExpose({
       <button
         v-if="compact && !fillSidebar && issues.length"
         type="button"
-        class="rounded px-2 py-0.5 text-[11px] text-accent hover:bg-accent/10"
+        class="rounded px-2 py-0.5 text-caption text-accent hover:bg-accent/10"
         @click="toggleHistory"
       >
         {{
@@ -301,12 +301,12 @@ defineExpose({
       <div v-for="is in issues" :key="is.id" class="group border-b border-line/60 py-3">
         <div class="flex items-center gap-2">
           <span
-            class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+            class="shrink-0 rounded px-1.5 py-0.5 text-micro font-medium"
             :class="is.status === 'resolved' ? 'bg-ok/15 text-ok' : 'bg-warn/15 text-warn'"
           >
             {{ t(`${copyNs}.status.${is.status === 'resolved' ? 'resolved' : 'open'}`) }}
           </span>
-          <span class="ml-auto text-[10px] text-txt3">{{ fmtTime(is.createdAt) }}</span>
+          <span class="ml-auto text-micro text-txt3">{{ fmtTime(is.createdAt) }}</span>
           <button
             type="button"
             class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-txt3 opacity-0 transition hover:bg-err/10 hover:text-err group-hover:opacity-100"
@@ -317,7 +317,7 @@ defineExpose({
           </button>
         </div>
         <p class="mt-1 whitespace-pre-wrap break-words text-xs text-txt">{{ is.body }}</p>
-        <code v-if="is.selector" class="mt-1 block truncate text-[10px] text-accent">{{ is.selector }}</code>
+        <code v-if="is.selector" class="mt-1 block truncate text-micro text-accent">{{ is.selector }}</code>
         <div v-if="is.images?.length" class="mt-1.5 flex flex-wrap gap-1.5">
           <template v-for="(im, ii) in is.images" :key="ii">
             <ChatImageThumb
@@ -349,8 +349,8 @@ defineExpose({
         v-if="selector || elementImage"
         class="mb-2 flex items-center gap-2 rounded-md border border-accent/30 bg-accent/10 px-2 py-1"
       >
-        <span class="shrink-0 text-[10px] text-txt3">{{ t(copyKey('attached')) }}</span>
-        <code v-if="selector" class="min-w-0 flex-1 truncate text-[10px] text-accent">{{ selector }}</code>
+        <span class="shrink-0 text-micro text-txt3">{{ t(copyKey('attached')) }}</span>
+        <code v-if="selector" class="min-w-0 flex-1 truncate text-micro text-accent">{{ selector }}</code>
         <ChatImageThumb
           v-if="elementImage"
           mode="previewable"
@@ -370,9 +370,9 @@ defineExpose({
           <Icon name="close" :size="9" />
         </button>
       </div>
-      <div v-if="loadError" class="mb-2 text-[11px] text-err">{{ loadError }}</div>
-      <div v-if="submitBlockedHint" class="mb-2 text-[11px] text-txt3">{{ submitBlockedHint }}</div>
-      <div v-else-if="optionalPickHint" class="mb-2 text-[11px] text-txt3">{{ optionalPickHint }}</div>
+      <div v-if="loadError" class="mb-2 text-caption text-err">{{ loadError }}</div>
+      <div v-if="submitBlockedHint" class="mb-2 text-caption text-txt3">{{ submitBlockedHint }}</div>
+      <div v-else-if="optionalPickHint" class="mb-2 text-caption text-txt3">{{ optionalPickHint }}</div>
       <div @keydown="onKeydown">
         <ParagraphInput
           v-model:text="text"
@@ -382,10 +382,10 @@ defineExpose({
         />
       </div>
       <div v-if="!hideSubmit" class="mt-2 flex items-center justify-between">
-        <span class="text-[10px] text-txt3">{{ t(copyKey('hint')) }}</span>
+        <span class="text-micro text-txt3">{{ t(copyKey('hint')) }}</span>
         <button
           type="button"
-          class="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white transition hover:bg-accent-hover disabled:opacity-50"
+          class="rounded-md btn-accent px-3 py-1.5 text-xs font-medium transition disabled:opacity-50"
           :disabled="!canSubmit"
           @click="() => send()"
         >

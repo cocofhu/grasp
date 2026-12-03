@@ -47,7 +47,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown, true)
 <template>
   <div
     ref="root"
-    class="cchrome absolute z-30 p-3 text-[12px]"
+    class="cchrome absolute z-30 p-3 text-control"
     :style="style"
     role="dialog"
     :aria-label="t('canvas.edge.editorTitle')"
@@ -55,36 +55,36 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown, true)
     @keydown.esc.stop.prevent="emit('close')"
   >
     <div class="mb-2 flex items-center justify-between">
-      <span class="text-[12px] font-semibold text-txt">{{ t('canvas.edge.editorTitle') }}</span>
+      <span class="text-control font-semibold text-txt">{{ t('canvas.edge.editorTitle') }}</span>
       <button type="button" class="cchrome-btn !h-6 !min-w-6" :aria-label="t('common.buttons.close')" @click="emit('close')">
         <Icon name="close" :size="13" />
       </button>
     </div>
-    <label class="mb-1 block text-[11px] text-txt3" for="edge-when">{{ t('canvas.edge.when') }}</label>
+    <label class="mb-1 block text-caption text-txt3" for="edge-when">{{ t('canvas.edge.when') }}</label>
     <input
       id="edge-when"
       ref="whenInput"
-      class="input mb-2 font-mono text-[12px]"
+      class="input mb-2 font-mono text-control"
       :value="edge.when || ''"
       :placeholder="t('canvas.edge.whenPlaceholder')"
       data-testid="edge-when-input"
       @input="emit('update', { when: ($event.target as HTMLInputElement).value })"
       @keydown.enter.prevent="emit('close')"
     />
-    <label class="mb-1 block text-[11px] text-txt3" for="edge-kind">{{ t('canvas.edge.kind') }}</label>
+    <label class="mb-1 block text-caption text-txt3" for="edge-kind">{{ t('canvas.edge.kind') }}</label>
     <select
       id="edge-kind"
-      class="input mb-2 text-[12px]"
+      class="input mb-2 text-control"
       :value="edge.kind || 'success'"
       data-testid="edge-kind-select"
       @change="emit('update', { kind: ($event.target as HTMLSelectElement).value as EdgeKind })"
     >
       <option v-for="k in KINDS" :key="k" :value="k">{{ t(`common.edgeKinds.${k}.label`) }}</option>
     </select>
-    <label class="mb-1 block text-[11px] text-txt3" for="edge-note">{{ t('canvas.edge.note') }}</label>
+    <label class="mb-1 block text-caption text-txt3" for="edge-note">{{ t('canvas.edge.note') }}</label>
     <input
       id="edge-note"
-      class="input mb-3 text-[12px]"
+      class="input mb-3 text-control"
       :value="edge.label || ''"
       :placeholder="t('canvas.edge.notePlaceholder')"
       data-testid="edge-note-input"
@@ -94,7 +94,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown, true)
     <div class="flex items-center justify-between">
       <button
         type="button"
-        class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-err hover:bg-err/10"
+        class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-control text-err hover:bg-err/10"
         data-testid="edge-delete"
         @click="emit('delete')"
       >
@@ -102,7 +102,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown, true)
       </button>
       <button
         type="button"
-        class="rounded-md bg-accent px-3 py-1 text-[12px] font-medium text-white hover:bg-accent-hover"
+        class="rounded-md btn-accent px-3 py-1 text-control font-medium"
         data-testid="edge-done"
         @click="emit('close')"
       >

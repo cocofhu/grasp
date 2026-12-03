@@ -310,7 +310,7 @@ function onIDELaunch() {
           <header class="sandbox-info-head">
             <div class="min-w-0">
               <h2
-                class="truncate text-[14px] font-semibold leading-tight text-txt"
+                class="truncate text-size-14 font-semibold leading-tight text-txt"
                 :class="{ 'font-mono': session.sandbox?.name }"
                 :title="session.sandbox?.name"
               >
@@ -497,7 +497,7 @@ function onIDELaunch() {
   justify-content: center;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: rgb(var(--c-txt3));
   transition: background var(--dur-ui), color var(--dur-ui), border-color var(--dur-ui);
@@ -509,7 +509,7 @@ function onIDELaunch() {
   width: 6px;
   height: 6px;
   flex: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgb(var(--c-txt3));
 }
 .sandbox-info-dot[data-tone="ok"] { background: rgb(var(--c-ok)); }
@@ -522,27 +522,27 @@ function onIDELaunch() {
   flex-direction: column;
   overflow-y: auto;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: rgb(var(--c-surface));
-  box-shadow: 0 10px 32px rgb(0 0 0 / .12);
+  box-shadow: var(--shadow-shell-popover);
   outline: none;
 }
-.sandbox-info-panel.is-sheet { inset: auto 0 0 0; max-height: 85vh; border-radius: 14px 14px 0 0; }
+.sandbox-info-panel.is-sheet { inset: auto 0 0 0; max-height: 85vh; border-radius: var(--radius-14) var(--radius-14) 0 0; }
 .sandbox-info-scrim { position: fixed; z-index: 59; inset: 0; background: rgb(0 0 0 / .28); }
 .sandbox-info-body { padding: 14px 15px 7px; }
 .sandbox-info-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .sandbox-info-meta {
   display: flex; align-items: center; gap: 6px; margin-top: 4px;
-  font-size: 11.5px; color: rgb(var(--c-txt2));
+  font-size: var(--font-size-11-5); color: rgb(var(--c-txt2));
 }
 .sandbox-info-status {
   display: inline-flex; align-items: center; gap: 6px; max-width: 52%;
-  font-size: 11.5px; font-weight: 500; color: rgb(var(--c-txt2));
+  font-size: var(--font-size-11-5); font-weight: 500; color: rgb(var(--c-txt2));
 }
 .sandbox-info-connect { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; }
 .sandbox-info-web-ide, .sandbox-info-details-toggle {
   display: inline-flex; align-items: center; gap: 5px; min-height: 28px;
-  padding: 0 6px; border-radius: 6px; font-size: 12px; font-weight: 500;
+  padding: 0 6px; border-radius: var(--radius-6); font-size: var(--font-size-control); font-weight: 500;
   color: rgb(var(--c-txt2));
 }
 .sandbox-info-web-ide:hover, .sandbox-info-details-toggle:hover, .sandbox-info-stop:hover:enabled { background: rgb(var(--c-elevated)); }
@@ -557,7 +557,7 @@ function onIDELaunch() {
 }
 .sandbox-info-runtime-row {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  min-height: 31px; font-size: 12.5px;
+  min-height: 31px; font-size: var(--font-size-12-5);
 }
 .sandbox-info-row-label { flex: none; color: rgb(var(--c-txt2)); }
 .sandbox-info-runtime .sandbox-info-note { margin: -1px 0 4px; }
@@ -571,17 +571,17 @@ function onIDELaunch() {
 .sandbox-info-details { padding: 0 15px 13px; }
 .sandbox-info-rows {
   display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; gap: 5px 12px;
-  margin: 0; font-size: 12px; line-height: 18px;
+  margin: 0; font-size: var(--font-size-control); line-height: var(--line-height-px-18);
 }
 .sandbox-info-rows dt { color: rgb(var(--c-txt2)); }
 .sandbox-info-rows dd { min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere; }
 .sandbox-info-rows + .sandbox-info-rows { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgb(var(--c-line)); }
 .sandbox-info-times { color: rgb(var(--c-txt2)); }
 .sandbox-info-note {
-  font-size: 11.5px; line-height: 1.5;
+  font-size: var(--font-size-11-5); line-height: var(--line-height-normal);
   color: color-mix(in srgb, rgb(var(--c-txt3)), rgb(var(--c-txt2)) 45%);
 }
-.sandbox-info-link { font-size: 12px; color: rgb(var(--c-accent-2)); }
+.sandbox-info-link { font-size: var(--font-size-control); color: rgb(var(--c-accent-2)); }
 .sandbox-info-link:hover { text-decoration: underline; }
 .sandbox-info-copy {
   display: inline-flex;
@@ -590,7 +590,7 @@ function onIDELaunch() {
   flex: none;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   color: rgb(var(--c-txt3));
 }
 .sandbox-info-copy:hover { background: rgb(var(--c-txt) / .06); color: rgb(var(--c-txt)); }

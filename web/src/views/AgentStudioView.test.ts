@@ -275,7 +275,7 @@ describe('AgentStudio MCP tab', () => {
     expect(btn.classes()).toContain('h-6')
     expect(btn.classes()).toContain('text-xs')
     expect(btn.classes()).toContain('px-2.5')
-    expect(btn.classes()).not.toContain('text-[11px]')
+    expect(btn.classes()).not.toContain('text-caption')
     expect(btn.classes()).not.toContain('py-1')
     expect(btn.text()).toBe('+ 添加 Grasp Tool')
     expect(wrapper.get('[data-test="mcp-add-browser"]').text()).toBe('+ 浏览器')

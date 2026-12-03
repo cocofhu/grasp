@@ -25,11 +25,11 @@ function testId(action: string) { return `${props.prefix}-${action}-${props.reco
 
 <style scoped>
 .model-record-actions { display: flex; align-items: center; gap: 5px; }
-.model-record-edit, .model-record-actions :deep(.model-record-more) { display: inline-flex; height: 28px; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; color: rgb(var(--c-txt2)); cursor: pointer; }
+.model-record-edit, .model-record-actions :deep(.model-record-more) { display: inline-flex; height: 28px; align-items: center; justify-content: center; border: 0; border-radius: var(--radius-6); background: transparent; color: rgb(var(--c-txt2)); cursor: pointer; }
 .model-record-edit { width: 28px; color: rgb(var(--c-txt3)); }
 .model-record-actions :deep(.model-record-more) { width: 28px; color: rgb(var(--c-txt3)); }
 .model-record-edit:hover, .model-record-actions :deep(.model-record-more):hover { background: rgb(var(--c-elevated)); color: rgb(var(--c-txt)); }
 .model-record-actions :deep(button:focus-visible), .model-record-delete:focus-visible { outline: 2px solid rgb(var(--c-accent) / .5); outline-offset: 2px; }
-.model-record-delete { display: flex; width: 100%; min-height: 32px; align-items: center; gap: 9px; border: 0; border-radius: 5px; padding: 6px 9px; background: transparent; color: rgb(var(--c-err)); text-align: left; font-size: var(--font-size-control); cursor: pointer; }
+.model-record-delete { display: flex; width: 100%; min-height: 32px; align-items: center; gap: 9px; border: 0; border-radius: var(--radius-5); padding: 6px 9px; background: transparent; color: rgb(var(--c-err)); text-align: left; font-size: var(--font-size-control); cursor: pointer; }
 .model-record-delete:hover, .model-record-delete:focus-visible { background: rgb(var(--c-elevated)); }
 </style>

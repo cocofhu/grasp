@@ -79,19 +79,6 @@ const {
 </script>
 
 <style scoped>
-.stats-panel {
-  --stats-token: #0b6e99;
-  --stats-time: #b45309;
-  /* Rich tip highlight pair: dark defaults, light overrides below (Demo「修复后」). */
-  --stats-tip-hl-bg: rgba(139, 92, 246, 0.28);
-  --stats-tip-hl-txt: #e9d5ff;
-  --stats-tip-line: rgba(248, 250, 252, 0.14);
-}
-html.light .stats-panel {
-  --stats-tip-hl-bg: #ede9fe;
-  --stats-tip-hl-txt: #4c1d95;
-  --stats-tip-line: rgba(17, 24, 39, 0.12);
-}
 .stats-kpi-time {
   color: var(--stats-time);
 }
@@ -112,7 +99,7 @@ html.light .stats-panel {
 }
 .stats-kpi-value {
   cursor: help;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   border-bottom: 1px dotted color-mix(in srgb, currentColor 35%, transparent);
   outline: none;
 }
@@ -129,9 +116,9 @@ html.light .stats-panel {
   background: rgb(var(--c-overlay, 15 23 42));
   color: rgb(var(--c-txt2, 226 232 240));
   padding: 6px 10px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 500;
-  line-height: 1.4;
+  line-height: var(--line-height-ratio-1-4);
   white-space: nowrap;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
   pointer-events: none;
@@ -159,7 +146,7 @@ html.light .stats-panel {
   padding-bottom: 7px;
   border-bottom: 1px solid var(--stats-tip-line);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-weight: 700;
   color: rgb(var(--c-txt));
 }
@@ -172,7 +159,7 @@ html.light .stats-panel {
   grid-template-columns: 52px 1fr auto;
   gap: 8px;
   align-items: center;
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
 }
 .stats-kpi-tip-part-k {
   /* Prefer --c-txt2 over --c-txt3: latter is too light on overlay in light theme. */
@@ -190,14 +177,14 @@ html.light .stats-panel {
 }
 .stats-kpi-tip-part-c {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: rgb(var(--c-txt2));
   min-width: 42px;
 }
 .stats-kpi-tip-part-hl {
   margin: 0 -6px;
   padding: 4px 6px;
-  border-radius: 5px;
+  border-radius: var(--radius-5);
   background: var(--stats-tip-hl-bg);
 }
 .stats-kpi-tip-part-hl .stats-kpi-tip-part-n,
@@ -219,7 +206,7 @@ html.light .stats-panel {
     >
       <button
         type="button"
-        class="border-b-2 px-3 py-2.5 text-[13px] font-medium transition-colors"
+        class="border-b-2 px-3 py-2.5 text-body-sm font-medium transition-colors"
         :class="
           statsTab === 'single'
             ? 'border-accent-2 text-accent-2'
@@ -231,7 +218,7 @@ html.light .stats-panel {
       </button>
       <button
         type="button"
-        class="border-b-2 px-3 py-2.5 text-[13px] font-medium transition-colors"
+        class="border-b-2 px-3 py-2.5 text-body-sm font-medium transition-colors"
         :class="
           statsTab === 'multi'
             ? 'border-accent-2 text-accent-2'
@@ -251,10 +238,10 @@ html.light .stats-panel {
       <template v-if="statsTab === 'single'">
         <div class="mb-3.5 grid grid-cols-1 gap-2 md:grid-cols-3 xl:grid-cols-5">
           <div class="rounded-lg border border-line bg-surface px-3 py-2.5" data-testid="stats-kpi-wall">
-            <div class="mb-1 text-[11px] text-txt3">{{ t('pages.executionStats.wallClock') }}</div>
+            <div class="mb-1 text-caption text-txt3">{{ t('pages.executionStats.wallClock') }}</div>
             <div class="stats-kpi-value-wrap">
               <div
-                class="stats-kpi-value stats-kpi-time text-[16px] font-semibold tabular-nums tracking-tight"
+                class="stats-kpi-value stats-kpi-time text-size-16 font-semibold tabular-nums tracking-tight"
                 tabindex="0"
                 data-testid="stats-kpi-wall-value"
                 :aria-describedby="openTip === 'wall' ? tipDomId('wall') : undefined"
@@ -275,13 +262,13 @@ html.light .stats-panel {
                 {{ durationTipText(singleSummary.wallSec) }}
               </span>
             </div>
-            <div class="mt-0.5 text-[10px] text-txt3">{{ t('pages.executionStats.wallHint') }}</div>
+            <div class="mt-0.5 text-micro text-txt3">{{ t('pages.executionStats.wallHint') }}</div>
           </div>
           <div class="rounded-lg border border-line bg-surface px-3 py-2.5" data-testid="stats-kpi-node-sum">
-            <div class="mb-1 text-[11px] text-txt3">{{ t('pages.executionStats.nodeSum') }}</div>
+            <div class="mb-1 text-caption text-txt3">{{ t('pages.executionStats.nodeSum') }}</div>
             <div class="stats-kpi-value-wrap">
               <div
-                class="stats-kpi-value stats-kpi-time text-[16px] font-semibold tabular-nums tracking-tight"
+                class="stats-kpi-value stats-kpi-time text-size-16 font-semibold tabular-nums tracking-tight"
                 tabindex="0"
                 data-testid="stats-kpi-node-sum-value"
                 :aria-describedby="openTip === 'nodeSum' ? tipDomId('nodeSum') : undefined"
@@ -302,13 +289,13 @@ html.light .stats-panel {
                 {{ durationTipText(singleSummary.nodeSumSec) }}
               </span>
             </div>
-            <div class="mt-0.5 text-[10px] text-txt3">{{ t('pages.executionStats.nodeSumHint') }}</div>
+            <div class="mt-0.5 text-micro text-txt3">{{ t('pages.executionStats.nodeSumHint') }}</div>
           </div>
           <div class="rounded-lg border border-line bg-surface px-3 py-2.5" data-testid="stats-kpi-gap">
-            <div class="mb-1 text-[11px] text-txt3">{{ t('pages.executionStats.gap') }}</div>
+            <div class="mb-1 text-caption text-txt3">{{ t('pages.executionStats.gap') }}</div>
             <div class="stats-kpi-value-wrap">
               <div
-                class="stats-kpi-value stats-kpi-time text-[16px] font-semibold tabular-nums tracking-tight"
+                class="stats-kpi-value stats-kpi-time text-size-16 font-semibold tabular-nums tracking-tight"
                 tabindex="0"
                 data-testid="stats-kpi-gap-value"
                 :aria-describedby="openTip === 'gap' ? tipDomId('gap') : undefined"
@@ -329,13 +316,13 @@ html.light .stats-panel {
                 {{ durationTipText(singleSummary.gapSec) }}
               </span>
             </div>
-            <div class="mt-0.5 text-[10px] text-txt3">{{ t('pages.executionStats.gapHint') }}</div>
+            <div class="mt-0.5 text-micro text-txt3">{{ t('pages.executionStats.gapHint') }}</div>
           </div>
           <div class="rounded-lg border border-line bg-surface px-3 py-2.5" data-testid="stats-kpi-total-tokens">
-            <div class="mb-1 text-[11px] text-txt3">{{ t('pages.executionStats.totalTokens') }}</div>
+            <div class="mb-1 text-caption text-txt3">{{ t('pages.executionStats.totalTokens') }}</div>
             <div class="stats-kpi-value-wrap">
               <div
-                class="stats-kpi-value text-[16px] font-semibold tabular-nums tracking-tight"
+                class="stats-kpi-value text-size-16 font-semibold tabular-nums tracking-tight"
                 :class="singleSummary.totalTokens == null ? 'text-txt3' : 'stats-kpi-token'"
                 tabindex="0"
                 data-testid="stats-kpi-total-tokens-value"
@@ -381,13 +368,13 @@ html.light .stats-panel {
                 </div>
               </span>
             </div>
-            <div class="mt-0.5 text-[10px] text-txt3">{{ singleTokenHint }}</div>
+            <div class="mt-0.5 text-micro text-txt3">{{ singleTokenHint }}</div>
           </div>
           <div class="rounded-lg border border-line bg-surface px-3 py-2.5" data-testid="stats-kpi-token-rate">
-            <div class="mb-1 text-[11px] text-txt3">{{ t('pages.executionStats.tokenRate') }}</div>
+            <div class="mb-1 text-caption text-txt3">{{ t('pages.executionStats.tokenRate') }}</div>
             <div class="stats-kpi-value-wrap">
               <div
-                class="stats-kpi-value text-[16px] font-semibold tabular-nums tracking-tight"
+                class="stats-kpi-value text-size-16 font-semibold tabular-nums tracking-tight"
                 :class="singleSummary.totalTokens == null ? 'text-txt3' : 'stats-kpi-token'"
                 tabindex="0"
                 data-testid="stats-kpi-token-rate-value"
@@ -409,7 +396,7 @@ html.light .stats-panel {
                 {{ tokenRateTipText(singleSummary.totalTokens, singleSummary.wallSec) }}
               </span>
             </div>
-            <div class="mt-0.5 text-[10px] text-txt3">{{ singleRateHint }}</div>
+            <div class="mt-0.5 text-micro text-txt3">{{ singleRateHint }}</div>
           </div>
         </div>
 
@@ -425,18 +412,18 @@ html.light .stats-panel {
           class="rounded-lg mb-3 border border-err/35 bg-err/6 px-3 py-2.5"
         >
           <div class="mb-1.5 flex items-center justify-between gap-2">
-            <span class="text-[11px] font-semibold uppercase tracking-wide text-err">
+            <span class="text-caption font-semibold uppercase tracking-wide text-err">
               {{ t('pages.executionStats.bottleneck') }}
             </span>
             <span
               v-if="singleBottleneck.item.hasHumanWait"
-              class="rounded-md shrink-0 border border-warn/40 bg-warn/10 px-1.5 py-px text-[10px] text-warn"
+              class="rounded-md shrink-0 border border-warn/40 bg-warn/10 px-1.5 py-px text-micro text-warn"
             >
               {{ t('pages.executionStats.hasHumanWait') }}
             </span>
           </div>
-          <div class="text-[13px] font-semibold text-txt">{{ singleBottleneck.name }}</div>
-          <div class="mt-1 flex flex-wrap gap-x-3.5 gap-y-1 text-[12px] text-txt2">
+          <div class="text-body-sm font-semibold text-txt">{{ singleBottleneck.name }}</div>
+          <div class="mt-1 flex flex-wrap gap-x-3.5 gap-y-1 text-control text-txt2">
             <span>
               {{ t('pages.executionStats.duration') }}
               <code class="font-mono text-accent-2">{{ fmtDuration(singleBottleneck.item.durationSec) }}</code>
@@ -461,8 +448,8 @@ html.light .stats-panel {
         </div>
 
         <div class="mb-3 flex flex-wrap items-center gap-2">
-          <span class="text-[11px] text-txt3">{{ t('pages.executionStats.dimension') }}</span>
-          <div class="rounded-lg inline-flex border border-line bg-surface text-[12px]">
+          <span class="text-caption text-txt3">{{ t('pages.executionStats.dimension') }}</span>
+          <div class="rounded-lg inline-flex border border-line bg-surface text-control">
             <button
               v-for="opt in dimOptionsSingle"
               :key="opt.id"
@@ -479,9 +466,9 @@ html.light .stats-panel {
             </button>
           </div>
         </div>
-        <p class="mb-3 text-[11px] leading-snug text-txt3">{{ singleNote }}</p>
+        <p class="mb-3 text-caption leading-snug text-txt3">{{ singleNote }}</p>
 
-        <div v-if="!singleItems.length" class="py-8 text-center text-[12px] text-txt3">
+        <div v-if="!singleItems.length" class="py-8 text-center text-control text-txt3">
           {{ t('pages.executionStats.empty') }}
         </div>
         <div v-else class="flex flex-col gap-2">
@@ -498,7 +485,7 @@ html.light .stats-panel {
             <div class="mb-1.5 flex items-center gap-2">
               <TruncatedTextTooltip
                 :text="it.label"
-                class="min-w-0 flex-1 truncate text-[13px] font-semibold text-txt"
+                class="min-w-0 flex-1 truncate text-body-sm font-semibold text-txt"
                 data-testid="stats-ranking-label"
               >
                 <span
@@ -509,29 +496,29 @@ html.light .stats-panel {
               </TruncatedTextTooltip>
               <span
                 v-if="it.isProcess && it.iteration && it.iteration > 1"
-                class="rounded-md shrink-0 border border-warn/40 bg-warn/10 px-1.5 py-px text-[10px] text-warn"
+                class="rounded-md shrink-0 border border-warn/40 bg-warn/10 px-1.5 py-px text-micro text-warn"
               >
                 {{ t('common.iterationN', { n: it.iteration }) }}
               </span>
               <span
                 v-if="!it.isProcess && it.count > 1"
-                class="rounded-md shrink-0 border border-info/40 bg-info/10 px-1.5 py-px text-[10px] text-info"
+                class="rounded-md shrink-0 border border-info/40 bg-info/10 px-1.5 py-px text-micro text-info"
               >
                 {{ t('pages.executionStats.mergeCount', { n: it.count }) }}
               </span>
               <span
                 v-if="it.hasHumanWait"
-                class="rounded-md shrink-0 border border-warn/40 bg-warn/10 px-1.5 py-px text-[10px] text-warn"
+                class="rounded-md shrink-0 border border-warn/40 bg-warn/10 px-1.5 py-px text-micro text-warn"
               >
                 {{ t('pages.executionStats.hasHumanWait') }}
               </span>
               <div class="flex shrink-0 items-baseline gap-2 tabular-nums">
-                <span class="stats-kpi-time text-[12px] font-medium">{{ fmtDuration(it.durationSec) }}</span>
-                <span class="min-w-[36px] text-right text-[12px] font-semibold text-txt">
+                <span class="stats-kpi-time text-control font-medium">{{ fmtDuration(it.durationSec) }}</span>
+                <span class="min-w-[36px] text-right text-control font-semibold text-txt">
                   {{ it.sharePct == null ? t('pages.executionStats.dash') : it.sharePct + '%' }}
                 </span>
                 <span
-                  class="min-w-[72px] text-right text-[12px] font-semibold tabular-nums"
+                  class="min-w-[72px] text-right text-control font-semibold tabular-nums"
                   :class="it.totalTokens == null ? 'text-txt3 stats-tok-na' : 'stats-tok-val'"
                   data-testid="stats-rank-tokens"
                 >
@@ -561,7 +548,7 @@ html.light .stats-panel {
         <div class="rounded-lg mb-3 border border-line bg-surface" data-testid="stats-multi-selection">
           <div class="flex items-center justify-between gap-3 border-b border-line px-3.5 py-2.5">
             <h3
-              class="min-w-0 text-[12px] font-medium text-txt3"
+              class="min-w-0 text-control font-medium text-txt3"
               data-testid="stats-selected-runs-title"
             >
               {{ selectedRunsTitle }}
@@ -569,7 +556,7 @@ html.light .stats-panel {
             <div class="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
-                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] text-txt3 hover:text-txt2"
+                class="inline-flex items-center gap-1 px-2 py-1 text-caption text-txt3 hover:text-txt2"
                 :disabled="candidatesLoading"
                 :title="t('common.buttons.refresh')"
                 data-testid="stats-multi-refresh"
@@ -580,7 +567,7 @@ html.light .stats-panel {
               </button>
               <button
                 type="button"
-                class="rounded-md inline-flex items-center gap-1 border px-2.5 py-1 text-[12px] transition-colors"
+                class="rounded-md inline-flex items-center gap-1 border px-2.5 py-1 text-control transition-colors"
                 :class="
                   pickerOpen
                     ? 'border-accent/50 bg-accent-dim text-accent-2'
@@ -595,10 +582,10 @@ html.light .stats-panel {
               </button>
             </div>
           </div>
-          <p v-if="candidatesError" class="px-3.5 py-3 text-[12px] text-err">{{ candidatesError }}</p>
+          <p v-if="candidatesError" class="px-3.5 py-3 text-control text-err">{{ candidatesError }}</p>
           <div
             v-else-if="candidatesLoading && !candidates.length"
-            class="px-3.5 py-4 text-[12px] text-txt3"
+            class="px-3.5 py-4 text-control text-txt3"
           >
             {{ t('pages.executionStats.loadingCandidates') }}
           </div>
@@ -618,28 +605,28 @@ html.light .stats-panel {
             >
               <span
                 v-if="isCurrentRun(c.id)"
-                class="mb-1 inline-block text-[10px] font-semibold tracking-wide text-accent-2"
+                class="mb-1 inline-block text-micro font-semibold tracking-wide text-accent-2"
                 data-testid="stats-multi-current-badge"
               >
                 {{ t('pages.executionStats.current') }}
               </span>
-              <span v-else class="mb-1 block text-[11px] text-txt3">{{ dayGroupLabel(c.startedAt) }}</span>
+              <span v-else class="mb-1 block text-caption text-txt3">{{ dayGroupLabel(c.startedAt) }}</span>
               <button
                 v-if="!isCurrentRun(c.id)"
                 type="button"
-                class="absolute right-2 top-2 h-5 w-5 text-[14px] leading-5 text-txt3 hover:bg-overlay hover:text-txt"
+                class="absolute right-2 top-2 h-5 w-5 text-size-14 leading-5 text-txt3 hover:bg-overlay hover:text-txt"
                 :aria-label="t('common.buttons.close')"
                 data-testid="stats-multi-remove"
                 @click="toggleRun(c.id)"
               >
                 <Icon name="close" :size="12" />
               </button>
-              <span class="block text-[22px] font-semibold tabular-nums tracking-tight text-txt sm:text-[24px]">
+              <span class="block text-size-22 font-semibold tabular-nums tracking-tight text-txt sm:text-size-24">
                 {{ fmtStartHm(c.startedAt) }}
               </span>
-              <div class="mt-1 text-[12px] text-txt3">{{ fmtCandidateTime(c.startedAt) }}</div>
-              <div class="stats-kpi-time mt-0.5 text-[12px]">{{ durationWithPrefix(candidateWallSec(c)) }}</div>
-              <span class="mt-1.5 block font-mono text-[11px] text-txt3">{{ c.label }}</span>
+              <div class="mt-1 text-control text-txt3">{{ fmtCandidateTime(c.startedAt) }}</div>
+              <div class="stats-kpi-time mt-0.5 text-control">{{ durationWithPrefix(candidateWallSec(c)) }}</div>
+              <span class="mt-1.5 block font-mono text-caption text-txt3">{{ c.label }}</span>
             </div>
           </div>
           <div
@@ -649,14 +636,14 @@ html.light .stats-panel {
             data-testid="stats-multi-picker"
           >
             <template v-for="g in candidateGroups" :key="g.key">
-              <div class="px-3.5 pb-1 pt-2 text-[11px] tracking-wide text-txt3" data-testid="stats-multi-day-group">
+              <div class="px-3.5 pb-1 pt-2 text-caption tracking-wide text-txt3" data-testid="stats-multi-day-group">
                 {{ g.label }}
               </div>
               <button
                 v-for="c in g.items"
                 :key="c.id"
                 type="button"
-                class="grid w-full grid-cols-[18px_44px_minmax(0,148px)_minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-1.5 text-left text-[12px] text-txt2 hover:bg-elevated hover:text-txt"
+                class="grid w-full grid-cols-[18px_44px_minmax(0,148px)_minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-1.5 text-left text-control text-txt2 hover:bg-elevated hover:text-txt"
                 :class="selectedIds.has(c.id) ? 'bg-accent-dim/60 text-txt' : ''"
                 :aria-pressed="selectedIds.has(c.id)"
                 data-testid="stats-multi-picker-row"
@@ -672,44 +659,44 @@ html.light .stats-panel {
                       : 'border-line-strong bg-elevated'
                   "
                 />
-                <span class="text-[11px] font-semibold text-accent-2">
+                <span class="text-caption font-semibold text-accent-2">
                   {{ isCurrentRun(c.id) ? t('pages.executionStats.current') : '' }}
                 </span>
                 <span class="truncate tabular-nums">
                   {{ fmtCandidateTime(c.startedAt) }}
                 </span>
                 <span class="stats-kpi-time truncate">{{ durationWithPrefix(candidateWallSec(c)) }}</span>
-                <span class="font-mono text-[11px] text-txt3">{{ c.label }}</span>
+                <span class="font-mono text-caption text-txt3">{{ c.label }}</span>
               </button>
             </template>
           </div>
           <p
             v-for="(msg, id) in detailErrors"
             :key="id"
-            class="px-3.5 py-1 text-[11px] text-warn"
+            class="px-3.5 py-1 text-caption text-warn"
           >
             {{ msg }}
           </p>
-          <p v-if="detailsLoading || pendingDetailCount" class="px-3.5 pb-2 text-[11px] text-txt3">
+          <p v-if="detailsLoading || pendingDetailCount" class="px-3.5 pb-2 text-caption text-txt3">
             {{ t('pages.executionStats.loadingDetails') }}
           </p>
         </div>
 
         <div class="mb-3.5 grid grid-cols-1 gap-2 md:grid-cols-3 xl:grid-cols-6">
           <div class="rounded-lg border border-line bg-surface px-3 py-2.5" data-testid="stats-kpi-selected">
-            <div class="mb-1 text-[11px] text-txt3">{{ t('pages.executionStats.selectedRuns') }}</div>
+            <div class="mb-1 text-caption text-txt3">{{ t('pages.executionStats.selectedRuns') }}</div>
             <div
-              class="text-[16px] font-semibold tabular-nums text-txt"
+              class="text-size-16 font-semibold tabular-nums text-txt"
               data-testid="stats-kpi-selected-value"
             >
               {{ selectedCountDisplay }}
             </div>
           </div>
           <div class="rounded-lg border border-line bg-surface px-3 py-2.5" data-testid="stats-kpi-avg-wall">
-            <div class="mb-1 text-[11px] text-txt3">{{ t('pages.executionStats.avgWall') }}</div>
+            <div class="mb-1 text-caption text-txt3">{{ t('pages.executionStats.avgWall') }}</div>
             <div class="stats-kpi-value-wrap">
               <div
-                class="stats-kpi-value stats-kpi-time text-[16px] font-semibold tabular-nums tracking-tight"
+                class="stats-kpi-value stats-kpi-time text-size-16 font-semibold tabular-nums tracking-tight"
                 tabindex="0"
                 data-testid="stats-kpi-avg-wall-value"
                 :aria-describedby="openTip === 'avgWall' ? tipDomId('avgWall') : undefined"
@@ -736,19 +723,19 @@ html.light .stats-panel {
             </div>
           </div>
           <div class="rounded-lg border border-line bg-surface px-3 py-2.5" data-testid="stats-kpi-process-count">
-            <div class="mb-1 text-[11px] text-txt3">{{ t('pages.executionStats.processCount') }}</div>
+            <div class="mb-1 text-caption text-txt3">{{ t('pages.executionStats.processCount') }}</div>
             <div
-              class="text-[16px] font-semibold tabular-nums text-txt"
+              class="text-size-16 font-semibold tabular-nums text-txt"
               data-testid="stats-kpi-process-count-value"
             >
               {{ multiReady ? multiSummary.processCount : t('pages.executionStats.dash') }}
             </div>
           </div>
           <div class="rounded-lg border border-line bg-surface px-3 py-2.5" data-testid="stats-kpi-sum-tokens">
-            <div class="mb-1 text-[11px] text-txt3">{{ t('pages.executionStats.sumTokens') }}</div>
+            <div class="mb-1 text-caption text-txt3">{{ t('pages.executionStats.sumTokens') }}</div>
             <div class="stats-kpi-value-wrap">
               <div
-                class="stats-kpi-value text-[16px] font-semibold tabular-nums tracking-tight"
+                class="stats-kpi-value text-size-16 font-semibold tabular-nums tracking-tight"
                 :class="!multiReady || multiSummary.totalTokens == null ? 'text-txt3' : 'stats-kpi-token'"
                 tabindex="0"
                 data-testid="stats-kpi-sum-tokens-value"
@@ -774,13 +761,13 @@ html.light .stats-panel {
                 }}
               </span>
             </div>
-            <div class="mt-0.5 text-[10px] text-txt3">{{ multiSumHint }}</div>
+            <div class="mt-0.5 text-micro text-txt3">{{ multiSumHint }}</div>
           </div>
           <div class="rounded-lg border border-line bg-surface px-3 py-2.5" data-testid="stats-kpi-avg-tokens">
-            <div class="mb-1 text-[11px] text-txt3">{{ t('pages.executionStats.avgTokens') }}</div>
+            <div class="mb-1 text-caption text-txt3">{{ t('pages.executionStats.avgTokens') }}</div>
             <div class="stats-kpi-value-wrap">
               <div
-                class="stats-kpi-value text-[16px] font-semibold tabular-nums tracking-tight"
+                class="stats-kpi-value text-size-16 font-semibold tabular-nums tracking-tight"
                 :class="!multiReady || multiSummary.avgTokens == null ? 'text-txt3' : 'stats-kpi-token'"
                 tabindex="0"
                 data-testid="stats-kpi-avg-tokens-value"
@@ -806,13 +793,13 @@ html.light .stats-panel {
                 }}
               </span>
             </div>
-            <div class="mt-0.5 text-[10px] text-txt3">{{ multiAvgHint }}</div>
+            <div class="mt-0.5 text-micro text-txt3">{{ multiAvgHint }}</div>
           </div>
           <div class="rounded-lg border border-line bg-surface px-3 py-2.5" data-testid="stats-kpi-multi-token-rate">
-            <div class="mb-1 text-[11px] text-txt3">{{ t('pages.executionStats.tokenRate') }}</div>
+            <div class="mb-1 text-caption text-txt3">{{ t('pages.executionStats.tokenRate') }}</div>
             <div class="stats-kpi-value-wrap">
               <div
-                class="stats-kpi-value text-[16px] font-semibold tabular-nums tracking-tight"
+                class="stats-kpi-value text-size-16 font-semibold tabular-nums tracking-tight"
                 :class="!multiReady || multiSummary.totalTokens == null ? 'text-txt3' : 'stats-kpi-token'"
                 tabindex="0"
                 data-testid="stats-kpi-multi-token-rate-value"
@@ -838,20 +825,20 @@ html.light .stats-panel {
                 {{ tokenRateTipText(multiSummary.totalTokens, multiSummary.wallSumSec) }}
               </span>
             </div>
-            <div class="mt-0.5 text-[10px] text-txt3">{{ multiRateHint }}</div>
+            <div class="mt-0.5 text-micro text-txt3">{{ multiRateHint }}</div>
           </div>
         </div>
 
-        <p v-if="!multiReady" class="mb-3.5 py-6 text-center text-[12px] text-txt3">
+        <p v-if="!multiReady" class="mb-3.5 py-6 text-center text-control text-txt3">
           {{ t('pages.executionStats.multiPending') }}
         </p>
         <template v-else>
         <div v-if="multiItems[0]" class="rounded-lg mb-3.5 border border-err/35 bg-err/6 px-3 py-2.5">
-          <div class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-err">
+          <div class="mb-1 text-caption font-semibold uppercase tracking-wide text-err">
             {{ t('pages.executionStats.topAvg') }}
           </div>
-          <div class="text-[13px] font-semibold text-txt">{{ multiItems[0].label }}</div>
-          <div class="mt-1 text-[12px] text-txt2">
+          <div class="text-body-sm font-semibold text-txt">{{ multiItems[0].label }}</div>
+          <div class="mt-1 text-control text-txt2">
             {{ t('pages.executionStats.avg') }}
             {{ fmtDuration(multiItems[0].avgSec) }}
             ·
@@ -861,8 +848,8 @@ html.light .stats-panel {
         </div>
 
         <div class="mb-3 flex flex-wrap items-center gap-2">
-          <span class="text-[11px] text-txt3">{{ t('pages.executionStats.dimension') }}</span>
-          <div class="rounded-lg inline-flex border border-line bg-surface text-[12px]">
+          <span class="text-caption text-txt3">{{ t('pages.executionStats.dimension') }}</span>
+          <div class="rounded-lg inline-flex border border-line bg-surface text-control">
             <button
               v-for="opt in dimOptionsMulti"
               :key="opt.id"
@@ -889,16 +876,16 @@ html.light .stats-panel {
           />
         </div>
 
-        <h3 class="mb-2 text-[12px] font-medium text-txt3">
+        <h3 class="mb-2 text-control font-medium text-txt3">
           {{
             multiDim === 'node'
               ? t('pages.executionStats.rankByNode')
               : t('pages.executionStats.rankByType')
           }}
         </h3>
-        <p class="mb-3 text-[11px] leading-snug text-txt3">{{ t('pages.executionStats.noteMulti') }}</p>
+        <p class="mb-3 text-caption leading-snug text-txt3">{{ t('pages.executionStats.noteMulti') }}</p>
 
-        <div v-if="!multiItems.length" class="py-8 text-center text-[12px] text-txt3">
+        <div v-if="!multiItems.length" class="py-8 text-center text-control text-txt3">
           {{ t('pages.executionStats.empty') }}
         </div>
         <div v-else class="flex flex-col gap-2">
@@ -909,22 +896,22 @@ html.light .stats-panel {
             :class="i === 0 ? 'border-err/40' : 'border-line'"
           >
             <div class="mb-1.5 flex items-center gap-2">
-              <span class="w-5 shrink-0 text-[12px] font-semibold tabular-nums text-txt3">{{ i + 1 }}</span>
+              <span class="w-5 shrink-0 text-control font-semibold tabular-nums text-txt3">{{ i + 1 }}</span>
               <TruncatedTextTooltip
                 :text="it.label"
-                class="min-w-0 flex-1 truncate text-[13px] font-semibold text-txt"
+                class="min-w-0 flex-1 truncate text-body-sm font-semibold text-txt"
                 data-testid="stats-ranking-label"
               >
                 {{ it.label }}
               </TruncatedTextTooltip>
               <span
                 v-if="it.hasHumanWait"
-                class="rounded-md shrink-0 border border-warn/40 bg-warn/10 px-1.5 py-px text-[10px] text-warn"
+                class="rounded-md shrink-0 border border-warn/40 bg-warn/10 px-1.5 py-px text-micro text-warn"
               >
                 {{ t('pages.executionStats.hasHumanWait') }}
               </span>
             </div>
-            <div class="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pl-7 text-[11px] text-txt2">
+            <div class="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pl-7 text-caption text-txt2">
               <span>
                 {{ t('pages.executionStats.avg') }}
                 <span class="stats-kpi-time font-medium">{{ fmtDuration(it.avgSec) }}</span>

@@ -383,8 +383,8 @@ function onToggle(index: number, last: boolean, e: Event) {
   background: none;
   color: rgb(var(--c-txt2));
   font: inherit;
-  font-size: 13px;
-  line-height: 1;
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-single);
   letter-spacing: 0.01em;
   cursor: pointer;
 }
@@ -393,7 +393,7 @@ function onToggle(index: number, last: boolean, e: Event) {
 .agent-elapsed:focus-visible {
   outline: 2px solid rgb(var(--c-accent) / .45);
   outline-offset: 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 .agent-elapsed-chevron {
   flex-shrink: 0;
@@ -421,13 +421,13 @@ function onToggle(index: number, last: boolean, e: Event) {
   max-height: 20px;
   align-items: center;
   gap: 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 0 4px;
   cursor: pointer;
   list-style: none;
   user-select: none;
-  font-size: 12px;
-  line-height: 20px;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-px-20);
   font-weight: 500;
   transition: background-color var(--dur-ui), color var(--dur-ui);
 }
@@ -445,14 +445,14 @@ function onToggle(index: number, last: boolean, e: Event) {
   padding: 2px 6px 6px 15px;
   overflow-wrap: anywhere;
   color: rgb(var(--c-txt2));
-  font-size: 12.5px;
-  line-height: 1.45;
+  font-size: var(--font-size-12-5);
+  line-height: var(--line-height-ratio-1-45);
 }
 .agent-thought-body p { margin: 0 0 8px; }
 .agent-thought-body p:last-child { margin-bottom: 0; }
 @media (pointer: coarse) {
   .agent-elapsed,
-  .agent-thought-summary { height: 20px; min-height: 20px; max-height: 20px; line-height: 20px; }
+  .agent-thought-summary { height: 20px; min-height: 20px; max-height: 20px; line-height: var(--line-height-px-20); }
 }
 @media (prefers-reduced-motion: reduce) {
   .agent-elapsed-chevron,

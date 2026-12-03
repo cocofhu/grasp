@@ -109,26 +109,26 @@ function lineClass(kind: string) {
   <div class="flex min-h-0 flex-1 flex-col" aria-live="polite">
     <div class="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3">
       <div class="min-w-0">
-        <h2 class="m-0 truncate text-[15px] font-semibold text-txt">
+        <h2 class="m-0 truncate text-size-15 font-semibold text-txt">
           {{ t('pages.agentStudio.teamWizard.progress.title', { name: session?.prefix || '…' }) }}
         </h2>
-        <p class="m-0 mt-0.5 text-[12px] text-txt3">
+        <p class="m-0 mt-0.5 text-control text-txt3">
           {{ t('pages.agentStudio.teamWizard.progress.sub') }}
         </p>
       </div>
-      <span class="rounded-md shrink-0 border px-2 py-1 text-[11px]" :class="badgeClass">{{ badgeText }}</span>
+      <span class="rounded-md shrink-0 border px-2 py-1 text-caption" :class="badgeClass">{{ badgeText }}</span>
     </div>
 
     <div
       v-if="session?.status === 'failed' || pollError"
-      class="shrink-0 border-b border-err/35 bg-err/10 px-4 py-2 text-[12px] text-err"
+      class="shrink-0 border-b border-err/35 bg-err/10 px-4 py-2 text-control text-err"
     >
       {{ session?.error || pollError }}
     </div>
 
 
     <div class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[1.15fr_0.85fr]">
-      <div class="scroll-area min-h-0 overflow-y-auto border-r border-line p-4 font-mono text-[12px] leading-5">
+      <div class="scroll-area min-h-0 overflow-y-auto border-r border-line p-4 font-mono text-control leading-5">
         <div
           v-for="(ev, i) in session?.events || []"
           :key="i"
@@ -148,13 +148,13 @@ function lineClass(kind: string) {
       </div>
 
       <div class="scroll-area min-h-0 overflow-y-auto p-4">
-        <h3 class="mb-3 text-[13px] font-semibold text-txt2">
+        <h3 class="mb-3 text-body-sm font-semibold text-txt2">
           {{ t('pages.agentStudio.teamWizard.progress.resources') }}
         </h3>
         <div
           v-for="(r, i) in session?.resources || []"
           :key="i"
-          class="border-b border-line/60 py-3 text-[12px]"
+          class="border-b border-line/60 py-3 text-control"
           :class="session?.status === 'ready' ? 'border-ok/35' : ''"
         >
           <div class="font-semibold text-txt">{{ r.name }}</div>

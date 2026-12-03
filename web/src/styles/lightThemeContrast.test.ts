@@ -21,7 +21,8 @@ describe('light theme contrast tokens', () => {
   })
 
   it('whitens the light sidebar rail and keeps the dark rail on base', () => {
-    expect(sidebar).toContain('--sidebar-rail-bg: light-dark(#fcfcfc, rgb(var(--c-base)));')
-    expect(sidebar).not.toContain('#f6f6f6')
+    expect(sidebar).toContain('--sidebar-rail-bg: var(--sidebar-rail-surface);')
+    const palettes = readFileSync(join(dir, 'palettes.css'), 'utf8')
+    expect(palettes).toContain('--sidebar-rail-surface: light-dark(#fcfcfc, rgb(var(--c-base)));')
   })
 })

@@ -467,16 +467,16 @@ onBeforeUnmount(() => {
 <style scoped>
 .artifact-library-heading { display: flex; align-items: center; gap: 20px; padding-bottom: 16px; border-bottom: 1px solid rgb(var(--c-line)); }
 .artifact-library-tools { display: flex; min-width: 0; flex: 0 1 auto; align-items: center; gap: 8px; }
-.artifact-library-search { display: flex; width: 280px; min-width: 0; height: 36px; align-items: center; gap: 7px; border: 1px solid rgb(var(--c-line)); border-radius: 6px; padding: 0 6px 0 10px; color: rgb(var(--c-txt3)); }
+.artifact-library-search { display: flex; width: 280px; min-width: 0; height: 36px; align-items: center; gap: 7px; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-6); padding: 0 6px 0 10px; color: rgb(var(--c-txt3)); }
 .artifact-library-search:focus-within { border-color: rgb(var(--c-accent) / .5); }
-.artifact-library-search input { width: 100%; min-width: 0; background: transparent; color: rgb(var(--c-txt)); font-size: 12px; outline: none; }
+.artifact-library-search input { width: 100%; min-width: 0; background: transparent; color: rgb(var(--c-txt)); font-size: var(--font-size-control); outline: none; }
 .artifact-library-search input::-webkit-search-cancel-button { display: none; }
-.artifact-library-search-clear { display: flex; width: 24px; height: 24px; flex: none; align-items: center; justify-content: center; border-radius: 4px; }
+.artifact-library-search-clear { display: flex; width: 24px; height: 24px; flex: none; align-items: center; justify-content: center; border-radius: var(--radius-4); }
 .artifact-library-search-clear:hover { background: rgb(var(--c-overlay)); color: rgb(var(--c-txt)); }
-.artifact-scope-trigger { display: inline-flex; flex: none; align-items: center; gap: 8px; max-width: 280px; min-height: 36px; padding: 0 10px; border: 1px solid rgb(var(--c-line)); border-radius: 6px; color: rgb(var(--c-txt2)); font-size: 12px; }
+.artifact-scope-trigger { display: inline-flex; flex: none; align-items: center; gap: 8px; max-width: 280px; min-height: 36px; padding: 0 10px; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-6); color: rgb(var(--c-txt2)); font-size: var(--font-size-control); }
 .artifact-scope-trigger:hover { background: rgb(var(--c-overlay)); }
 .artifact-location-bar { display: flex; align-items: center; min-height: 42px; flex-shrink: 0; border-bottom: 1px solid rgb(var(--c-line)); }
-.artifact-back { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; min-height: 36px; color: rgb(var(--c-txt2)); font-size: 12px; }
+.artifact-back { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; min-height: 36px; color: rgb(var(--c-txt2)); font-size: var(--font-size-control); }
 .artifact-browser { display: grid; grid-template-columns: clamp(280px, 32%, 370px) minmax(0, 1fr); }
 .artifact-files { border-right: 1px solid rgb(var(--c-line)); }
 .artifact-preview { overflow: hidden; }
@@ -486,11 +486,11 @@ onBeforeUnmount(() => {
 .artifact-library--single .artifact-library-tools { width: 100%; }
 .artifact-library--single .artifact-library-search { width: auto; flex: 1; }
 .artifact-library--single .artifact-scope-trigger { max-width: 45%; flex: 0 1 auto; }
-.artifact-source-panel { position: fixed; display: flex; flex-direction: column; width: min(360px, calc(100vw - 32px)); height: min(414px, calc(100dvh - 32px)); overflow: hidden; border: 1px solid rgb(var(--c-line)); border-radius: 8px; background: rgb(var(--c-surface)); box-shadow: 0 8px 32px rgb(0 0 0 / .12); }
-.artifact-source-panel--mobile { inset: auto 0 0; width: 100%; height: min(480px, 75dvh); padding-bottom: env(safe-area-inset-bottom, 0px); border-radius: 12px 12px 0 0; }
+.artifact-source-panel { position: fixed; display: flex; flex-direction: column; width: min(360px, calc(100vw - 32px)); height: min(414px, calc(100dvh - 32px)); overflow: hidden; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-control); background: rgb(var(--c-surface)); box-shadow: 0 8px 32px rgb(0 0 0 / .12); }
+.artifact-source-panel--mobile { inset: auto 0 0; width: 100%; height: min(480px, 75dvh); padding-bottom: env(safe-area-inset-bottom, 0px); border-radius: var(--radius-card) var(--radius-card) 0 0; }
 .artifact-source-panel :deep(.scroll-area) { overscroll-behavior: contain; }
 @media (max-width: 767px) {
   .artifact-library { padding-bottom: 64px; }
-  .artifact-library-heading p { font-size: 12px; }
+  .artifact-library-heading p { font-size: var(--font-size-control); }
 }
 </style>

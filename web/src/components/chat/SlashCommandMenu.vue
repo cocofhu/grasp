@@ -187,7 +187,7 @@ defineExpose({ handleKeydown })
   width: min(100%, 34rem);
   overflow: hidden;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 16px;
+  border-radius: var(--radius-shell);
   background: rgb(var(--c-surface));
   box-shadow: 0 12px 32px rgb(20 15 36 / 13%), 0 2px 8px rgb(20 15 36 / 8%);
 }
@@ -206,7 +206,7 @@ defineExpose({ handleKeydown })
   padding: 7px 9px;
   text-align: start;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   color: rgb(var(--c-txt));
 }
 .command-palette-option[aria-selected='true'] {
@@ -220,7 +220,7 @@ defineExpose({ handleKeydown })
   width: 32px;
   height: 32px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   background: rgb(var(--c-base));
   color: rgb(var(--c-txt2));
 }
@@ -230,8 +230,8 @@ defineExpose({ handleKeydown })
   color: rgb(var(--c-accent-2));
 }
 .command-palette-copy { display: grid; min-width: 0; flex: 1; gap: 2px; overflow-wrap: anywhere; }
-.command-palette-label { font-size: 13px; font-weight: 600; line-height: 1.35; }
-.command-palette-description { font-size: 11px; line-height: 1.4; color: rgb(var(--c-txt2)); }
+.command-palette-label { font-size: var(--font-size-body-sm); font-weight: 600; line-height: var(--line-height-ratio-1-35); }
+.command-palette-description { font-size: var(--font-size-caption); line-height: var(--line-height-ratio-1-4); color: rgb(var(--c-txt2)); }
 .command-palette-next { flex: none; color: rgb(var(--c-txt3)); }
 .command-palette-heading {
   display: flex;
@@ -240,7 +240,7 @@ defineExpose({ handleKeydown })
   padding: 5px 8px;
   border-bottom: 1px solid rgb(var(--c-line) / 70%);
   color: rgb(var(--c-txt));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-weight: 600;
 }
 .command-palette-back {
@@ -248,11 +248,11 @@ defineExpose({ handleKeydown })
   width: 28px;
   height: 28px;
   place-items: center;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   color: rgb(var(--c-txt2));
 }
 .command-palette-back:hover { background: rgb(var(--c-base)); color: rgb(var(--c-txt)); }
-.command-palette-hint { padding: 11px 13px; color: rgb(var(--c-txt2)); font-size: 12px; }
+.command-palette-hint { padding: 11px 13px; color: rgb(var(--c-txt2)); font-size: var(--font-size-control); }
 .command-palette-keys {
   display: flex;
   flex-wrap: wrap;
@@ -260,14 +260,14 @@ defineExpose({ handleKeydown })
   padding: 6px 11px;
   border-top: 1px solid rgb(var(--c-line) / 70%);
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 .command-palette-keys span { display: inline-flex; align-items: center; gap: 3px; }
 .command-palette-keys kbd {
   min-width: 1.1rem;
   padding: 0 3px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   text-align: center;
   background: rgb(var(--c-base));
   color: rgb(var(--c-txt2));

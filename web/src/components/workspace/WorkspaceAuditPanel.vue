@@ -652,7 +652,7 @@ onUnmounted(() => {
       data-testid="workspace-audit-denied"
     >
       <div class="text-sm font-semibold text-txt">{{ t('pages.workspace.audit.deniedTitle') }}</div>
-      <p class="max-w-md text-[13px] text-txt3">{{ t('pages.workspace.audit.deniedDesc') }}</p>
+      <p class="max-w-md text-body-sm text-txt3">{{ t('pages.workspace.audit.deniedDesc') }}</p>
     </div>
 
     <template v-else>
@@ -726,7 +726,7 @@ onUnmounted(() => {
         {{ t('pages.workspace.audit.runCapped', { n: runFetched }) }}
       </p>
 
-      <div v-if="loading" class="list-placeholder text-[13px] text-txt2">
+      <div v-if="loading" class="list-placeholder text-body-sm text-txt2">
         {{ t('pages.workspace.audit.loading') }}
       </div>
       <div
@@ -1025,7 +1025,7 @@ onUnmounted(() => {
   background: transparent;
   color: rgb(var(--c-txt3));
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   cursor: pointer;
 }
 
@@ -1044,7 +1044,7 @@ onUnmounted(() => {
   bottom: -1px;
   left: 0;
   height: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   background: rgb(var(--c-accent));
   content: '';
 }
@@ -1069,13 +1069,13 @@ onUnmounted(() => {
   align-items: baseline;
   gap: 5px;
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   white-space: nowrap;
 }
 
 .stat-chip b, .stat-chip strong {
   color: rgb(var(--c-txt2));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -1096,11 +1096,11 @@ onUnmounted(() => {
   gap: 7px;
   padding: 0 10px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: rgb(var(--c-surface));
   color: rgb(var(--c-txt2));
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -1134,7 +1134,7 @@ onUnmounted(() => {
   gap: 8px;
   padding: 0 10px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: rgb(var(--c-surface));
 }
 
@@ -1159,7 +1159,7 @@ onUnmounted(() => {
   background: transparent;
   color: rgb(var(--c-txt));
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 
 .search input::placeholder {
@@ -1200,10 +1200,10 @@ onUnmounted(() => {
   align-items: center;
   gap: 5px;
   padding: 3px 5px 3px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: rgb(var(--c-accent) / .06);
   color: rgb(var(--c-txt2));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .chip em {
@@ -1225,10 +1225,10 @@ onUnmounted(() => {
   height: 20px;
   flex: none;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: transparent;
   color: rgb(var(--c-txt3));
-  font-size: 14px;
+  font-size: var(--font-size-14);
   cursor: pointer;
 }
 
@@ -1243,7 +1243,7 @@ onUnmounted(() => {
   background: transparent;
   color: rgb(var(--c-accent));
   font: inherit;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   cursor: pointer;
 }
 
@@ -1254,8 +1254,8 @@ onUnmounted(() => {
   border-left: 2px solid rgb(var(--c-accent));
   color: rgb(var(--c-txt2));
   background: rgb(var(--c-accent) / .04);
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-ratio-1-6);
 }
 
 .table-wrap, .groups-wrap, .event-cards {
@@ -1269,7 +1269,7 @@ onUnmounted(() => {
 .table-wrap, .groups-wrap {
   margin-top: 12px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
 }
 
 .audit-column-labels {
@@ -1278,7 +1278,7 @@ onUnmounted(() => {
   padding: 9px 0;
   border-bottom: 1px solid rgb(var(--c-line));
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .audit-column-labels > span {
@@ -1344,7 +1344,7 @@ onUnmounted(() => {
   min-width: 0;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   font-weight: 600;
 }
 
@@ -1359,7 +1359,7 @@ onUnmounted(() => {
   max-width: 180px;
   overflow: hidden;
   color: rgb(var(--c-txt3));
-  font: 10px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font: var(--font-size-micro) ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1391,7 +1391,7 @@ onUnmounted(() => {
 .group-sub {
   flex: none;
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .group-counts {
@@ -1432,7 +1432,7 @@ thead:not(.sr-only) th {
   background: rgb(var(--c-surface));
   color: rgb(var(--c-txt3));
   text-align: left;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 500;
 }
 
@@ -1444,7 +1444,7 @@ td {
   padding: 9px 10px;
   border-bottom: 1px solid rgb(var(--c-line) / .55);
   vertical-align: middle;
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 
 .group tbody:last-child tr:last-child td {
@@ -1482,8 +1482,8 @@ tr.row.fail td:first-child {
   color: rgb(var(--c-txt));
   text-align: left;
   font: inherit;
-  font-size: 13px;
-  line-height: 1.65;
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-ratio-1-65);
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow-wrap: anywhere;
@@ -1498,14 +1498,14 @@ tr.row.open .summary-main {
   margin-top: 1px;
   overflow: hidden;
   color: rgb(var(--c-txt3));
-  font: 10px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font: var(--font-size-micro)/var(--line-height-ratio-1-6) ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .mono {
   color: rgb(var(--c-txt3));
-  font: 11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font: var(--font-size-caption) ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1514,8 +1514,8 @@ tr.row.open .summary-main {
   display: -webkit-box;
   overflow: hidden;
   color: rgb(var(--c-txt2));
-  font-size: 11px;
-  line-height: 1.6;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ratio-1-6);
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow-wrap: anywhere;
@@ -1527,7 +1527,7 @@ tr.row.open .summary-main {
   justify-content: flex-end;
   gap: 6px;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .outcome i {
@@ -1572,8 +1572,8 @@ tr.detail td {
   gap: 8px 20px;
   margin-bottom: 12px;
   color: rgb(var(--c-txt3));
-  font-size: 11px;
-  line-height: 1.8;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ratio-1-8);
   overflow-wrap: anywhere;
 }
 
@@ -1584,7 +1584,7 @@ tr.detail td {
 
 .detail-meta code, .ec-detail code {
   color: rgb(var(--c-txt2));
-  font: 11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font: var(--font-size-caption) ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   overflow-wrap: anywhere;
 }
 
@@ -1593,10 +1593,10 @@ tr.detail td {
   margin: 0;
   padding: 12px;
   border: 1px solid rgb(var(--c-line) / .6);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: rgb(var(--c-elevated) / .45);
   color: rgb(var(--c-txt2));
-  font: 11px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font: var(--font-size-caption)/var(--line-height-ratio-1-7) ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow-x: auto;
@@ -1616,12 +1616,12 @@ tr.detail td {
   padding: 48px 16px;
   color: rgb(var(--c-txt3));
   text-align: center;
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 
 .empty .big {
   color: rgb(var(--c-txt));
-  font-size: 14px;
+  font-size: var(--font-size-14);
   font-weight: 600;
 }
 
@@ -1644,7 +1644,7 @@ tr.detail td {
   min-width: 0;
   flex: 1;
   overflow: hidden;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1652,7 +1652,7 @@ tr.detail td {
 .sum-action {
   flex: none;
   color: rgb(var(--c-accent));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .filters-mobile {
@@ -1729,8 +1729,8 @@ tr.detail td {
   margin-top: 7px;
   overflow: hidden;
   color: rgb(var(--c-txt));
-  font-size: 13px;
-  line-height: 1.75;
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-ratio-1-75);
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow-wrap: anywhere;
@@ -1744,8 +1744,8 @@ tr.detail td {
 .ec-row {
   margin-top: 5px;
   color: rgb(var(--c-txt2));
-  font-size: 11px;
-  line-height: 1.7;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ratio-1-7);
   overflow-wrap: anywhere;
 }
 
@@ -1759,7 +1759,7 @@ tr.detail td {
   max-width: 100%;
   overflow: hidden;
   color: rgb(var(--c-txt3));
-  font: 10px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font: var(--font-size-micro)/var(--line-height-ratio-1-7) ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1769,8 +1769,8 @@ tr.detail td {
   padding-top: 12px;
   border-top: 1px solid rgb(var(--c-line));
   color: rgb(var(--c-txt2));
-  font-size: 11px;
-  line-height: 1.8;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ratio-1-8);
   overflow-wrap: anywhere;
 }
 
@@ -1787,13 +1787,13 @@ tr.detail td {
 .ec-hint {
   margin-top: 8px;
   color: rgb(var(--c-txt3));
-  font-size: 10px;
+  font-size: var(--font-size-micro);
 }
 
 .seg button:focus-visible, .btn:focus-visible, .linkish:focus-visible, .filter-summary:focus-visible, .group-head:focus-visible, .summary-main:focus-visible, .event-card:focus-visible {
   outline: 2px solid rgb(var(--c-accent) / .6);
   outline-offset: -2px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 
 @container (max-width:780px) {
@@ -1840,7 +1840,7 @@ tr.detail td {
   .seg button {
     min-height: 44px;
     padding-bottom: 10px;
-    font-size: 12px;
+    font-size: var(--font-size-control);
   }
   .toolbar-end {
     display: contents;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { analytics } from '@/styles/designTokens.json'
 import SlidingTabs from '@/components/ui/SlidingTabs.vue'
 import { useI18n } from 'vue-i18n'
 import type { TokenUsageEventRow } from '@/lib/shared/types'
@@ -79,8 +80,8 @@ const SORTS = ['time', 'total', 'cost'] as const
               <span v-if="r.phase" class="ml-1 text-txt3">· {{ phaseLabel(t, r.phase) }}</span>
               <span
                 v-if="r.status !== 'ok'"
-                class="ml-1 rounded px-1 py-px text-[10px] text-white"
-                :style="{ background: TOKEN_LEDGER_STATUS_COLORS[r.status] || '#94a3b8' }"
+                class="ml-1 rounded px-1 py-px text-micro text-white"
+                :style="{ background: TOKEN_LEDGER_STATUS_COLORS[r.status] || analytics.seriesFallback }"
               >{{ statusLabel(t, r.status) }}</span>
             </td>
             <td class="max-w-[260px] truncate border-b border-line/60 py-1.5 pr-2">

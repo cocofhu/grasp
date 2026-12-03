@@ -1,4 +1,6 @@
 /** ECharts option builders for 用量统计 and its drill-down modal. */
+import { TOKEN_LEDGER_STATUS_COLORS } from './tokenAnalyticsShared'
+import { analytics, fontSize, radius } from '@/styles/designTokens.json'
 import {
   STATS_CHART_GRID,
   axisTooltip,
@@ -36,7 +38,7 @@ export type TrendMode = 'total' | 'model' | 'cost'
 export type AreaMode = 'source' | 'comp' | 'status'
 
 const BAR_MAX_WIDTH = 28
-const BAR_TOP_RADIUS = 4
+const BAR_TOP_RADIUS = radius['4']
 /** Above this many buckets the trend gets a zoom slider. */
 const ZOOM_THRESHOLD = 24
 
@@ -169,7 +171,7 @@ export function trendChartOption(data: GlobalTokenStats | null, mode: TrendMode,
           type: 'bar',
           name: t('pages.tokenAnalytics.lineModes.cost'),
           barMaxWidth: BAR_MAX_WIDTH,
-          itemStyle: { color: '#f59e0b', borderRadius: [BAR_TOP_RADIUS, BAR_TOP_RADIUS, 0, 0] },
+          itemStyle: { color: analytics.cost, borderRadius: [BAR_TOP_RADIUS, BAR_TOP_RADIUS, 0, 0] },
           data: data.trend.map((b) => bucketItem(Number((b.cost || 0).toFixed(6)), b.bucket, bw)),
         },
         {
@@ -179,7 +181,7 @@ export function trendChartOption(data: GlobalTokenStats | null, mode: TrendMode,
           smooth: true,
           showSymbol: false,
           lineStyle: { width: 2 },
-          itemStyle: { color: '#22a6b3' },
+          itemStyle: { color: analytics.cacheHit },
           data: data.trend.map((b) => Number((cacheHitRatio(b) * 100).toFixed(2))),
         },
       ],
@@ -270,8 +272,8 @@ export function areaChartOption(data: GlobalTokenStats | null, mode: AreaMode, t
       )
   } else if (mode === 'status') {
     series = [
-      stacked(t('pages.tokenAnalytics.statuses.ok'), '#10b981', data.trend.map((b) => Math.max(0, (b.total || 0) - (b.failedTotal || 0))), 0.5, { dim: 'status', key: 'ok', name: t('pages.tokenAnalytics.statuses.ok') }),
-      stacked(t('pages.tokenAnalytics.statuses.failedOrCancelled'), '#ef4444', data.trend.map((b) => b.failedTotal || 0), 0.6),
+      stacked(t('pages.tokenAnalytics.statuses.ok'), TOKEN_LEDGER_STATUS_COLORS.ok, data.trend.map((b) => Math.max(0, (b.total || 0) - (b.failedTotal || 0))), 0.5, { dim: 'status', key: 'ok', name: t('pages.tokenAnalytics.statuses.ok') }),
+      stacked(t('pages.tokenAnalytics.statuses.failedOrCancelled'), TOKEN_LEDGER_STATUS_COLORS.failed, data.trend.map((b) => b.failedTotal || 0), 0.6),
     ]
   } else {
     series = TOKEN_PART_KEYS.map((key) =>
@@ -372,12 +374,12 @@ export function costBarOption(rows: CostBarRow[], currency: string | undefined, 
           value: Number(r.cost.toFixed(6)),
           total: r.total,
           drill: r.drill ? [r.drill] : undefined,
-          itemStyle: { color: '#f59e0b', borderRadius: [0, BAR_TOP_RADIUS, BAR_TOP_RADIUS, 0] },
+          itemStyle: { color: analytics.cost, borderRadius: [0, BAR_TOP_RADIUS, BAR_TOP_RADIUS, 0] },
         })),
         label: {
           show: true,
           position: 'right',
-          fontSize: 10,
+          fontSize: fontSize.micro,
           color: chartTone().pieLabel,
           formatter: (p: { value: number }) => fmtCost(p.value, currency),
         },
@@ -417,10 +419,10 @@ export function weekHourHeatmapOption(weekHour: number[][] | undefined, t: Trans
       formatter: (p: { data: [number, number, number] }) =>
         `${days[p.data[1]]} ${hours[p.data[0]]}:00<br/>${fmtCompactTokenCount(p.data[2])}`,
     }),
-    xAxis: { type: 'category', data: hours, splitArea: { show: true }, axisLabel: { fontSize: 10, color: tone.axisLabel, interval: 1 } },
-    yAxis: { type: 'category', data: days, inverse: true, splitArea: { show: true }, axisLabel: { fontSize: 10, color: tone.axisLabel } },
+    xAxis: { type: 'category', data: hours, splitArea: { show: true }, axisLabel: { fontSize: fontSize.micro, color: tone.axisLabel, interval: 1 } },
+    yAxis: { type: 'category', data: days, inverse: true, splitArea: { show: true }, axisLabel: { fontSize: fontSize.micro, color: tone.axisLabel } },
     visualMap: { min: 0, max, show: false, inRange: { color: [tone.heatLow, tone.heatHigh] } },
-    series: [{ type: 'heatmap', data: flat, itemStyle: { borderRadius: 2, borderWidth: 1, borderColor: 'transparent' } }],
+    series: [{ type: 'heatmap', data: flat, itemStyle: { borderRadius: radius['2'], borderWidth: 1, borderColor: 'transparent' } }],
   }
 }
 

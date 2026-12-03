@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canvasFallback } from '@/styles/designTokens.json'
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ConnectionLineType, VueFlow, useVueFlow, type Connection, type Edge, type EdgeChange, type NodeChange } from '@vue-flow/core'
@@ -165,7 +166,7 @@ const paletteItems = computed<PaletteItem[]>(() =>
 )
 
 // ── Theme-dependent SVG colours (attributes cannot read CSS variables) ──
-const colors = ref({ dot: '#1f1f26', node: '#36363e', mask: 'rgba(10,10,11,0.7)', ok: '', err: '', accent: '' })
+const colors = ref({ ...canvasFallback, ok: '', err: '', accent: '' })
 function readColors() {
   if (typeof window === 'undefined') return
   const cs = getComputedStyle(document.documentElement)
@@ -986,7 +987,7 @@ defineExpose({ fit, layout, centerOn, openCommandPalette })
     <div class="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2">
       <div
         v-if="placing"
-        class="cchrome pointer-events-auto inline-flex items-center gap-2 px-3 py-1.5 text-[12px] text-txt2"
+        class="cchrome pointer-events-auto inline-flex items-center gap-2 px-3 py-1.5 text-control text-txt2"
         role="status"
         data-testid="canvas-place-hint"
       >
@@ -998,7 +999,7 @@ defineExpose({ fit, layout, centerOn, openCommandPalette })
       </div>
       <div
         v-else-if="selectedCount > 0"
-        class="cchrome pointer-events-auto inline-flex items-center gap-1 py-1 pl-3 pr-1 text-[12px] text-txt2"
+        class="cchrome pointer-events-auto inline-flex items-center gap-1 py-1 pl-3 pr-1 text-control text-txt2"
         role="toolbar"
         :aria-label="t('canvas.selection.count', { n: selectedCount })"
         data-testid="canvas-selection-bar"
@@ -1035,7 +1036,7 @@ defineExpose({ fit, layout, centerOn, openCommandPalette })
     <button
       v-if="mode === 'run' && follow !== undefined"
       type="button"
-      class="cchrome absolute right-3 top-3 z-10 inline-flex h-8 items-center gap-1.5 px-2.5 text-[12px]"
+      class="cchrome absolute right-3 top-3 z-10 inline-flex h-8 items-center gap-1.5 px-2.5 text-control"
       :class="follow ? 'text-accent-2' : 'text-txt2 hover:text-txt'"
       :aria-pressed="follow"
       :title="follow ? t('canvas.toolbar.followOn') : t('canvas.toolbar.followOff')"

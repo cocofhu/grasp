@@ -73,17 +73,17 @@ watch(() => props.open, (open) => {
   <AppModal :open="open" :title="t('pages.workspace.newWorkflow.modalTitle')" :width="460" close-on-esc :close-on-backdrop="!creating" @close="close">
     <div v-if="loading" class="py-6 text-center text-sm text-txt3" data-testid="home-create-loading">{{ t('common.loading.inProgress') }}</div>
     <div v-else-if="loadError" data-testid="home-create-load-error" role="alert">
-      <p class="text-[13px] text-err">{{ loadError }}</p>
+      <p class="text-body-sm text-err">{{ loadError }}</p>
       <AppButton data-testid="home-create-retry" @click="load">{{ t('common.buttons.retry') }}</AppButton>
     </div>
     <div v-else data-testid="home-create-form">
-      <p class="mb-3 text-[13px] text-txt2">{{ t('pages.workspace.newWorkflow.modalHint') }}</p>
+      <p class="mb-3 text-body-sm text-txt2">{{ t('pages.workspace.newWorkflow.modalHint') }}</p>
       <div class="mb-4">
         <label class="label" for="home-create-workflow-name">{{ t('pages.workspace.newWorkflow.nameLabel') }}</label>
         <input id="home-create-workflow-name" ref="nameInput" v-model="baselineName" class="input" autocomplete="off" data-testid="home-create-workflow-name" :placeholder="t('pages.workspace.newWorkflow.namePlaceholder')" :disabled="creating" />
       </div>
       <RepoChoiceList v-model="baselineRepos" :projects="projects" :disabled="creating" />
-      <div v-if="createError" class="mt-3 flex gap-2 text-[12px] text-err" role="alert" data-testid="home-create-error"><Icon name="alert" :size="14" />{{ createError }}</div>
+      <div v-if="createError" class="mt-3 flex gap-2 text-control text-err" role="alert" data-testid="home-create-error"><Icon name="alert" :size="14" />{{ createError }}</div>
     </div>
     <template #footer>
       <AppButton variant="ghost" :disabled="creating" @click="close">{{ t('common.buttons.cancel') }}</AppButton>

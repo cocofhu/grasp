@@ -478,7 +478,7 @@ const showGateModel = computed(() => props.mode === 'gate' && visitModelSelectVi
             @remove="removeAnnotation(ai)"
           />
         </div>
-        <div v-if="rejectError" class="mb-1.5 text-[11px] text-err">{{ rejectError }}</div>
+        <div v-if="rejectError" class="mb-1.5 text-caption text-err">{{ rejectError }}</div>
       </template>
       <div class="relative">
       <SlashCommandMenu

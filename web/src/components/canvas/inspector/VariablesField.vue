@@ -30,15 +30,15 @@ function addVariable() {
   <div class="space-y-2" data-testid="field-variables">
     <div v-for="(v, i) in vars" :key="i" class="space-y-1.5 rounded-md border border-line bg-surface p-2.5">
       <div class="flex items-center gap-2">
-        <input v-model="v.name" class="input w-32 font-mono text-[12px]" :placeholder="t('pages.workflowEditor.inspector.variables.namePlaceholder')" />
-        <select v-model="v.type" class="input flex-1 text-[12px]">
+        <input v-model="v.name" class="input w-32 font-mono text-control" :placeholder="t('pages.workflowEditor.inspector.variables.namePlaceholder')" />
+        <select v-model="v.type" class="input flex-1 text-control">
           <option v-for="vt in VAR_TYPES" :key="vt.value" :value="vt.value">{{ vt.label }}</option>
         </select>
         <button type="button" class="text-txt3 hover:text-err" :aria-label="t('common.buttons.delete')" @click="vars.splice(i, 1)"><Icon name="close" :size="14" /></button>
       </div>
-      <input v-if="v.ask" v-model="v.desc" class="input text-[12px]" :placeholder="t('pages.workflowEditor.inspector.variables.descPlaceholder')" />
-      <input v-if="v.type === 'select'" v-model="v.options" class="input text-[12px]" :placeholder="t('pages.workflowEditor.inspector.variables.optionsPlaceholder')" />
-      <select v-else-if="v.type === 'bool'" v-model="v.value" class="input text-[12px]">
+      <input v-if="v.ask" v-model="v.desc" class="input text-control" :placeholder="t('pages.workflowEditor.inspector.variables.descPlaceholder')" />
+      <input v-if="v.type === 'select'" v-model="v.options" class="input text-control" :placeholder="t('pages.workflowEditor.inspector.variables.optionsPlaceholder')" />
+      <select v-else-if="v.type === 'bool'" v-model="v.value" class="input text-control">
         <option :value="true">true</option>
         <option :value="false">false</option>
       </select>
@@ -46,13 +46,13 @@ function addVariable() {
         v-else-if="v.type === 'number'"
         v-model.number="v.value"
         type="number"
-        class="input text-[12px]"
+        class="input text-control"
         :placeholder="v.ask ? t('pages.workflowEditor.inspector.variables.defaultOptional') : t('pages.workflowEditor.inspector.variables.initialValue')"
       />
       <textarea
         v-else
         v-model="v.value"
-        class="input min-h-[40px] text-[12px]"
+        class="input min-h-[40px] text-control"
         :placeholder="v.ask ? t('pages.workflowEditor.inspector.variables.defaultOptional') : t('pages.workflowEditor.inspector.variables.initialValue')"
       />
       <div class="flex flex-wrap items-center gap-1.5">
@@ -76,7 +76,7 @@ function addVariable() {
       </div>
     </div>
     <AppButton size="sm" variant="subtle" icon="plus" @click="addVariable">{{ t('pages.workflowEditor.inspector.variables.add') }}</AppButton>
-    <I18nT keypath="pages.workflowEditor.inspector.variables.help" tag="p" class="text-[10.5px] leading-4 text-txt3">
+    <I18nT keypath="pages.workflowEditor.inspector.variables.help" tag="p" class="text-size-10-5 leading-4 text-txt3">
       <template #syntax><code class="text-info">{{ VAR_SYNTAX }}</code></template>
       <template #askAtLaunch><b class="text-txt2">{{ t('pages.workflowEditor.inspector.variables.askAtLaunch') }}</b></template>
     </I18nT>

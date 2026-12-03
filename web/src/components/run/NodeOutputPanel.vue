@@ -280,12 +280,12 @@ function fileStatusClass(s: string): string {
       </div>
       <div class="min-w-0 flex-1">
         <div class="text-sm font-semibold text-txt [overflow-wrap:anywhere]">{{ displayLabel }}</div>
-        <div class="text-[11px] text-txt3 [overflow-wrap:anywhere]">{{ def.label }} · {{ node.id }}</div>
+        <div class="text-caption text-txt3 [overflow-wrap:anywhere]">{{ def.label }} · {{ node.id }}</div>
       </div>
       <StatusPill :status="nodeRun.status" size="sm" />
     </div>
 
-    <div class="mb-3 flex flex-wrap gap-2 text-[11px] text-txt3">
+    <div class="mb-3 flex flex-wrap gap-2 text-caption text-txt3">
       <span v-if="displayDuration != null" class="chip"><Icon name="clock" :size="11" /> {{ fmtDuration(displayDuration) }}</span>
     </div>
 
@@ -295,26 +295,26 @@ function fileStatusClass(s: string): string {
     <div v-if="node.type === 'input'" class="card mb-3 p-3">
       <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-txt2"><Icon name="input" :size="13" :style="{ color: hex }" /> {{ t('pages.nodeOutput.inputParams') }}</div>
       <div v-if="inputItems.length" class="space-y-1.5">
-        <div v-for="it in inputItems" :key="it.key" class="text-[12px]">
-          <div class="text-txt3">{{ it.label }} <code class="ml-1 font-mono text-[10px] text-txt3">{{ it.key }}</code></div>
-          <div class="mt-0.5 rounded bg-base px-2 py-1 font-mono text-[12px] text-txt">
+        <div v-for="it in inputItems" :key="it.key" class="text-control">
+          <div class="text-txt3">{{ it.label }} <code class="ml-1 font-mono text-micro text-txt3">{{ it.key }}</code></div>
+          <div class="mt-0.5 rounded bg-base px-2 py-1 font-mono text-control text-txt">
             <CompositeVarBlock :value="it.value" locale-bool pre-wrap size="md" />
           </div>
         </div>
       </div>
-      <div v-else class="text-[12px] text-txt3">{{ t('pages.nodeOutput.noInputFields') }}</div>
+      <div v-else class="text-control text-txt3">{{ t('pages.nodeOutput.noInputFields') }}</div>
     </div>
 
     <!-- auto Agent: which agent ran + summary -->
     <div v-else-if="node.type === 'agent' && !clarifyAgent" class="card mb-3 p-3">
       <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-txt2"><Icon name="robot" :size="13" :style="{ color: hex }" /> {{ t('pages.nodeOutput.agentInfo') }}</div>
-      <div class="space-y-1.5 text-[12px]">
+      <div class="space-y-1.5 text-control">
         <div class="flex min-w-0 max-w-full items-center gap-2"><span class="w-20 shrink-0 text-txt3">Agent</span><code class="min-w-0 max-w-full flex-1 overflow-x-auto whitespace-nowrap rounded bg-base px-1.5 py-0.5 font-mono text-accent-2">{{ agentProfile || '—' }}</code></div>
         <div v-if="outputs.artifact_id" class="flex min-w-0 max-w-full items-center gap-2"><span class="w-20 shrink-0 text-txt3">{{ t('pages.nodeOutput.artifactId') }}</span><code class="min-w-0 max-w-full flex-1 overflow-x-auto whitespace-nowrap rounded bg-base px-1.5 py-0.5 font-mono text-accent-2">{{ outputs.artifact_id }}</code></div>
       </div>
       <div v-if="narration" class="mt-2 border-t border-line pt-2">
-        <div class="mb-1 text-[10px] uppercase tracking-wider text-txt3">{{ t('pages.nodeOutput.workSummary') }}</div>
-        <div class="text-[12px] leading-relaxed text-txt2 [overflow-wrap:anywhere]">{{ narration }}</div>
+        <div class="mb-1 text-micro uppercase tracking-wider text-txt3">{{ t('pages.nodeOutput.workSummary') }}</div>
+        <div class="text-control leading-relaxed text-txt2 [overflow-wrap:anywhere]">{{ narration }}</div>
       </div>
       <div v-if="previewAgent" class="mt-3 border-t border-line pt-2">
         <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-txt2">
@@ -322,16 +322,16 @@ function fileStatusClass(s: string): string {
         </div>
         <AppPreviewPanel :run-id="run.id" :node-id="node.id" compact />
       </div>
-      <div v-if="gateAction" class="mt-3 border-t border-line pt-2 text-[12px]">
+      <div v-if="gateAction" class="mt-3 border-t border-line pt-2 text-control">
         <span class="text-txt3">{{ t('pages.nodeOutput.chosenAction') }}</span>
-        <span class="ml-2 rounded-md bg-ok/15 px-2 py-0.5 text-[11px] font-medium text-ok">{{ gateAction.label }}</span>
+        <span class="ml-2 rounded-md bg-ok/15 px-2 py-0.5 text-caption font-medium text-ok">{{ gateAction.label }}</span>
       </div>
     </div>
 
     <!-- clarify Agent: clarification dialogue summary -->
     <div v-else-if="clarifyAgent" class="card mb-3 p-3">
       <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-txt2"><Icon name="chat" :size="13" :style="{ color: hex }" /> {{ t('pages.nodeOutput.reactInteraction') }}</div>
-      <div class="space-y-1.5 text-[12px]">
+      <div class="space-y-1.5 text-control">
         <div class="flex min-w-0 max-w-full items-center gap-2"><span class="w-20 shrink-0 text-txt3">Agent</span><code class="min-w-0 max-w-full flex-1 overflow-x-auto whitespace-nowrap rounded bg-base px-1.5 py-0.5 font-mono text-accent-2">{{ agentProfile || '—' }}</code></div>
         <div v-if="isClarifyNode" class="flex items-center gap-2"><span class="w-20 shrink-0 text-txt3">{{ t('pages.nodeOutput.humanRounds') }}</span><span class="text-txt">{{ t('pages.nodeOutput.rounds', { n: clarifyRounds }) }}</span></div>
         <div class="flex items-center gap-2">
@@ -340,60 +340,60 @@ function fileStatusClass(s: string): string {
         </div>
       </div>
       <div v-if="clarified" class="mt-2 border-t border-line pt-2">
-        <div class="mb-1 text-[10px] uppercase tracking-wider text-txt3">{{ t('pages.nodeOutput.conclusion') }}</div>
-        <div class="md text-[12px] leading-relaxed text-txt2" v-html="renderMarkdown(clarified)" />
+        <div class="mb-1 text-micro uppercase tracking-wider text-txt3">{{ t('pages.nodeOutput.conclusion') }}</div>
+        <div class="md text-control leading-relaxed text-txt2" v-html="renderMarkdown(clarified)" />
       </div>
-      <p v-if="isClarifyNode && !clarifyForNode?.done" class="mt-2 text-[11px] text-txt3">{{ t('pages.nodeOutput.clarifyTabHint') }}</p>
+      <p v-if="isClarifyNode && !clarifyForNode?.done" class="mt-2 text-caption text-txt3">{{ t('pages.nodeOutput.clarifyTabHint') }}</p>
     </div>
 
     <!-- human_gate: the decision made -->
     <div v-else-if="node.type === 'human_gate'" class="card mb-3 p-3">
       <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-txt2"><Icon name="gate" :size="13" :style="{ color: hex }" /> {{ t('pages.nodeOutput.gateResult') }}</div>
-      <div v-if="gateAction" class="space-y-1.5 text-[12px]">
+      <div v-if="gateAction" class="space-y-1.5 text-control">
         <div class="flex items-center gap-2">
           <span class="w-20 shrink-0 text-txt3">{{ t('pages.nodeOutput.chosenAction') }}</span>
-          <span class="rounded-md bg-ok/15 px-2 py-0.5 text-[11px] font-medium text-ok">{{ gateAction.label }}</span>
+          <span class="rounded-md bg-ok/15 px-2 py-0.5 text-caption font-medium text-ok">{{ gateAction.label }}</span>
         </div>
         <div v-if="outputs.reviewer_id" class="flex items-center gap-2"><span class="w-20 shrink-0 text-txt3">{{ t('pages.nodeOutput.reviewer') }}</span><span class="text-txt">{{ outputs.reviewer_id }}</span></div>
         <template v-if="gateForm.length">
-          <div class="border-t border-line pt-1.5 text-[10px] uppercase tracking-wider text-txt3">{{ t('pages.nodeOutput.form') }}</div>
+          <div class="border-t border-line pt-1.5 text-micro uppercase tracking-wider text-txt3">{{ t('pages.nodeOutput.form') }}</div>
           <div v-for="[k, v] in gateForm" :key="k" class="flex items-start gap-2">
             <span class="w-20 shrink-0 text-txt3">{{ k }}</span>
-            <div class="min-w-0 flex-1 text-[12px]">
+            <div class="min-w-0 flex-1 text-control">
               <CompositeVarBlock :value="v" locale-bool pre-wrap />
             </div>
           </div>
         </template>
       </div>
-      <div v-else class="text-[12px] text-txt3">{{ hasRun ? t('pages.nodeOutput.waitingApproval') : t('pages.nodeOutput.notYetInApproval') }}</div>
+      <div v-else class="text-control text-txt3">{{ hasRun ? t('pages.nodeOutput.waitingApproval') : t('pages.nodeOutput.notYetInApproval') }}</div>
     </div>
 
     <!-- branch: routing decision -->
     <div v-else-if="node.type === 'branch'" class="card mb-3 p-3">
       <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-txt2"><Icon name="branch" :size="13" :style="{ color: hex }" /> {{ t('pages.nodeOutput.routeResult') }}</div>
-      <div v-if="branchMatched !== undefined" class="space-y-1.5 text-[12px]">
+      <div v-if="branchMatched !== undefined" class="space-y-1.5 text-control">
         <div class="flex items-center gap-2">
           <span class="w-20 shrink-0 text-txt3">{{ t('pages.nodeOutput.matchedBranch') }}</span>
           <span class="text-txt">{{ branchMatched < 0 ? t('pages.nodeOutput.noBranchMatch') : t('pages.nodeOutput.branchIf', { n: branchMatched + 1 }) }}</span>
         </div>
         <div v-if="branchGoto" class="flex min-w-0 max-w-full items-center gap-2"><span class="w-20 shrink-0 text-txt3">{{ t('pages.nodeOutput.goto') }}</span><code class="min-w-0 max-w-full flex-1 overflow-x-auto whitespace-nowrap rounded bg-base px-1.5 py-0.5 font-mono text-accent-2">{{ branchGoto }}</code></div>
       </div>
-      <div v-else class="text-[12px] text-txt3">{{ t('pages.nodeOutput.notEvaluated') }}</div>
+      <div v-else class="text-control text-txt3">{{ t('pages.nodeOutput.notEvaluated') }}</div>
     </div>
 
     <!-- set_var: resulting variable snapshot -->
     <div v-else-if="node.type === 'set_var'" class="card mb-3 p-3">
       <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-txt2"><Icon name="edit" :size="13" :style="{ color: hex }" /> {{ t('pages.nodeOutput.varAssignment') }}</div>
       <div v-if="setVars.length" class="space-y-1">
-        <div v-for="[k, v] in setVars" :key="k" class="flex items-start gap-2 text-[12px]">
+        <div v-for="[k, v] in setVars" :key="k" class="flex items-start gap-2 text-control">
           <code class="shrink-0 rounded bg-base px-1.5 py-0.5 font-mono text-accent-2">{{ k }}</code>
           <span class="shrink-0 text-txt3">=</span>
-          <div class="min-w-0 flex-1 text-[12px]">
+          <div class="min-w-0 flex-1 text-control">
             <CompositeVarBlock :value="v" locale-bool pre-wrap />
           </div>
         </div>
       </div>
-      <div v-else class="text-[12px] text-txt3">{{ t('pages.nodeOutput.noVarSnapshot') }}</div>
+      <div v-else class="text-control text-txt3">{{ t('pages.nodeOutput.noVarSnapshot') }}</div>
     </div>
 
     <!-- plan.json: structured two-level plan visualization (plan/implement/approve nodes) -->
@@ -415,34 +415,34 @@ function fileStatusClass(s: string): string {
          JSON (research / test / review / …). -->
     <div v-if="structuredMd" class="card mb-3 p-3">
       <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-txt2"><Icon :name="def.icon" :size="13" :style="{ color: hex }" /> {{ def.label }}{{ t('pages.nodeOutput.resultSuffix') }}</div>
-      <div class="md text-[12px] leading-relaxed text-txt2" v-html="renderMarkdown(structuredMd)" />
+      <div class="md text-control leading-relaxed text-txt2" v-html="renderMarkdown(structuredMd)" />
     </div>
 
     <!-- code changes: VCS-neutral report from the sandbox (branch/commit/diff) -->
     <div v-if="codeChanges" class="card mb-3 p-3">
       <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-txt2"><Icon name="branch" :size="13" :style="{ color: hex }" /> {{ t('pages.nodeOutput.codeChanges') }}</div>
-      <div class="space-y-1.5 text-[12px]">
+      <div class="space-y-1.5 text-control">
         <div class="flex flex-wrap items-center gap-2">
           <span class="w-16 shrink-0 text-txt3">{{ t('pages.nodeOutput.branch') }}</span>
           <code class="min-w-0 max-w-full overflow-x-auto whitespace-nowrap rounded bg-base px-1.5 py-0.5 font-mono text-accent-2">{{ codeChanges.branch || '—' }}</code>
-          <span v-if="codeChanges.newBranch" class="rounded-md bg-ok/15 px-1.5 py-0.5 text-[10px] font-medium text-ok">{{ t('pages.nodeOutput.new') }}</span>
-          <span v-if="codeChanges.baseBranch" class="min-w-0 max-w-full overflow-x-auto whitespace-nowrap text-[11px] text-txt3">← {{ codeChanges.baseBranch }}</span>
+          <span v-if="codeChanges.newBranch" class="rounded-md bg-ok/15 px-1.5 py-0.5 text-micro font-medium text-ok">{{ t('pages.nodeOutput.new') }}</span>
+          <span v-if="codeChanges.baseBranch" class="min-w-0 max-w-full overflow-x-auto whitespace-nowrap text-caption text-txt3">← {{ codeChanges.baseBranch }}</span>
         </div>
         <div v-if="codeChanges.commitSha" class="flex items-center gap-2"><span class="w-16 shrink-0 text-txt3">{{ t('pages.nodeOutput.commit') }}</span><code class="rounded bg-base px-1.5 py-0.5 font-mono text-accent-2">{{ codeChanges.commitSha.slice(0, 10) }}</code></div>
         <div v-if="codeChanges.hasPushInfo" class="flex items-center gap-2">
           <span class="w-16 shrink-0 text-txt3">{{ t('pages.nodeOutput.push') }}</span>
-          <span v-if="codeChanges.pushed" class="rounded-md bg-ok/15 px-1.5 py-0.5 text-[10px] font-medium text-ok">{{ t('pages.nodeOutput.pushedRemote') }}</span>
-          <span v-else class="rounded-md bg-warn/15 px-1.5 py-0.5 text-[10px] font-medium text-warn">{{ t('pages.nodeOutput.notPushed') }}{{ codeChanges.unpushed ? t('pages.nodeOutput.aheadCommits', { n: codeChanges.unpushed }) : '' }}</span>
+          <span v-if="codeChanges.pushed" class="rounded-md bg-ok/15 px-1.5 py-0.5 text-micro font-medium text-ok">{{ t('pages.nodeOutput.pushedRemote') }}</span>
+          <span v-else class="rounded-md bg-warn/15 px-1.5 py-0.5 text-micro font-medium text-warn">{{ t('pages.nodeOutput.notPushed') }}{{ codeChanges.unpushed ? t('pages.nodeOutput.aheadCommits', { n: codeChanges.unpushed }) : '' }}</span>
         </div>
         <div v-if="codeChanges.diffStat" class="flex min-w-0 max-w-full items-center gap-2"><span class="w-16 shrink-0 text-txt3">{{ t('pages.nodeOutput.changes') }}</span><span class="min-w-0 text-txt [overflow-wrap:anywhere]">{{ codeChanges.diffStat }}</span></div>
       </div>
       <div v-if="codeChanges.files.length" class="mt-2 border-t border-line pt-2">
-        <div class="mb-1 text-[10px] uppercase tracking-wider text-txt3">{{ t('pages.nodeOutput.changedFiles', { n: codeChanges.files.length }) }}</div>
+        <div class="mb-1 text-micro uppercase tracking-wider text-txt3">{{ t('pages.nodeOutput.changedFiles', { n: codeChanges.files.length }) }}</div>
         <div class="scroll-area max-h-40 space-y-0.5 overflow-y-auto">
-          <div v-for="f in codeChanges.files" :key="f.path" class="flex items-center gap-2 text-[11px]">
-            <code class="w-16 shrink-0 rounded px-1 py-0.5 text-center font-mono text-[10px]" :class="fileStatusClass(f.status)">{{ f.status }}</code>
+          <div v-for="f in codeChanges.files" :key="f.path" class="flex items-center gap-2 text-caption">
+            <code class="w-16 shrink-0 rounded px-1 py-0.5 text-center font-mono text-micro" :class="fileStatusClass(f.status)">{{ f.status }}</code>
             <code class="flex-1 truncate font-mono text-txt2">{{ f.path }}</code>
-            <span v-if="f.added || f.deleted" class="shrink-0 text-[10px]"><span class="text-ok">+{{ f.added || 0 }}</span> <span class="text-err">-{{ f.deleted || 0 }}</span></span>
+            <span v-if="f.added || f.deleted" class="shrink-0 text-micro"><span class="text-ok">+{{ f.added || 0 }}</span> <span class="text-err">-{{ f.deleted || 0 }}</span></span>
           </div>
         </div>
       </div>
@@ -451,7 +451,7 @@ function fileStatusClass(s: string): string {
     <!-- Git detection (sandbox agent with detect_push) -->
     <div v-if="showGit" class="card mb-3 p-3">
       <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-txt2"><Icon name="branch" :size="13" /> {{ t('pages.nodeOutput.gitDetection') }}</div>
-      <div class="space-y-1.5 text-[12px]">
+      <div class="space-y-1.5 text-control">
         <div class="flex min-w-0 max-w-full items-center gap-2"><span class="w-16 shrink-0 text-txt3">{{ t('pages.nodeOutput.branch') }}</span><code class="min-w-0 max-w-full flex-1 overflow-x-auto whitespace-nowrap rounded bg-base px-1.5 py-0.5 font-mono text-accent-2">{{ run.git!.branch }}</code></div>
         <div class="flex min-w-0 max-w-full items-center gap-2"><span class="w-16 shrink-0 text-txt3">SHA</span><code class="min-w-0 max-w-full flex-1 overflow-x-auto whitespace-nowrap rounded bg-base px-1.5 py-0.5 font-mono text-accent-2">{{ run.git!.pushedSha }}</code></div>
         <div class="flex min-w-0 max-w-full items-center gap-2"><span class="w-16 shrink-0 text-txt3">MR</span><a class="min-w-0 max-w-full flex-1 overflow-x-auto whitespace-nowrap text-info hover:underline" :href="run.git!.mrUrl">{{ run.git!.mrUrl }}</a></div>
@@ -462,8 +462,8 @@ function fileStatusClass(s: string): string {
     <div v-if="nodeArtifacts.length" class="card mb-3 p-3">
       <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-txt2"><Icon name="artifact" :size="13" class="text-n-artifact" /> {{ t('pages.nodeOutput.artifactsMcp') }}</div>
       <div class="space-y-1.5">
-        <div v-for="a in nodeArtifacts" :key="a.id" class="flex min-w-0 max-w-full items-center gap-2 text-[12px]">
-          <code class="rounded bg-ok/10 px-1 py-0.5 font-mono text-[10px] text-ok">write</code>
+        <div v-for="a in nodeArtifacts" :key="a.id" class="flex min-w-0 max-w-full items-center gap-2 text-control">
+          <code class="rounded bg-ok/10 px-1 py-0.5 font-mono text-micro text-ok">write</code>
           <code class="min-w-0 max-w-full flex-1 overflow-x-auto whitespace-nowrap font-mono text-accent-2">{{ a.name }}</code>
           <span class="text-txt3">· {{ a.sizeBytes }} B</span>
         </div>
@@ -475,24 +475,24 @@ function fileStatusClass(s: string): string {
       <OutputResultCards v-if="outputCards.length" :cards="outputCards" :run="run" />
       <div
         v-else
-        class="px-1 py-8 text-center text-[12px] text-txt3"
+        class="px-1 py-8 text-center text-control text-txt3"
         data-testid="node-output-empty"
       >
-        <strong class="mb-1.5 block text-[13px] text-txt">{{ t('pages.nodeOutput.noPreviewCardsTitle') }}</strong>
+        <strong class="mb-1.5 block text-body-sm text-txt">{{ t('pages.nodeOutput.noPreviewCardsTitle') }}</strong>
         <p class="mb-1">{{ t('pages.nodeOutput.noPreviewCardsBody') }}</p>
         <p>{{ t('pages.nodeOutput.noPreviewCardsHint') }}</p>
       </div>
     </div>
 
     <div v-if="showOutputMd" class="card p-4">
-      <div class="mb-2 text-[10px] font-semibold uppercase tracking-wider text-txt3">{{ t('pages.nodeOutput.output') }}</div>
+      <div class="mb-2 text-micro font-semibold uppercase tracking-wider text-txt3">{{ t('pages.nodeOutput.output') }}</div>
       <div class="md" v-html="renderMarkdown(nodeRun.outputMd || '')" />
     </div>
     <div
       v-else-if="!hasRun && !(isOutputNode && run.status === 'completed')"
-      class="px-1 py-8 text-center text-[12px] text-txt3"
+      class="px-1 py-8 text-center text-control text-txt3"
     >{{ t('pages.nodeOutput.nodeNotRun') }}</div>
-    <div v-else-if="!isOutputNode && node.type !== 'input' && node.type !== 'branch' && node.type !== 'set_var'" class="px-1 py-8 text-center text-[12px] text-txt3">{{ t('pages.nodeOutput.nodeNoOutput') }}</div>
+    <div v-else-if="!isOutputNode && node.type !== 'input' && node.type !== 'branch' && node.type !== 'set_var'" class="px-1 py-8 text-center text-control text-txt3">{{ t('pages.nodeOutput.nodeNoOutput') }}</div>
     </div>
   </div>
 </template>

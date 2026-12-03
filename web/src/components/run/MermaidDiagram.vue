@@ -227,9 +227,9 @@ onBeforeUnmount(() => {
     </div>
     <div v-show="!failed" ref="host" class="overflow-x-auto text-txt [&_svg]:max-w-full" />
     <div v-if="failed" class="space-y-2" data-testid="plan-diagram-fallback">
-      <div class="text-[11px] text-txt2" data-testid="plan-diagram-fallback-hint">{{ t('pages.plan.diagramFallback') }}</div>
+      <div class="text-caption text-txt2" data-testid="plan-diagram-fallback-hint">{{ t('pages.plan.diagramFallback') }}</div>
       <pre
-        class="rounded-lg overflow-x-auto border border-line bg-base p-2 font-mono text-[11px] leading-relaxed text-txt2 whitespace-pre-wrap"
+        class="rounded-lg overflow-x-auto border border-line bg-base p-2 font-mono text-caption leading-relaxed text-txt2 whitespace-pre-wrap"
         data-testid="plan-diagram-fallback-source"
       >{{ source }}</pre>
       <img
@@ -240,7 +240,7 @@ onBeforeUnmount(() => {
         data-testid="plan-diagram-fallback-img"
       />
     </div>
-    <div v-if="caption" class="text-center text-[11px] text-txt3">{{ caption }}</div>
-    <div v-if="rendering && !failed && !hasSvg" class="text-[11px] text-txt3">…</div>
+    <div v-if="caption" class="text-center text-caption text-txt3">{{ caption }}</div>
+    <div v-if="rendering && !failed && !hasSvg" class="text-caption text-txt3">…</div>
   </div>
 </template>

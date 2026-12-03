@@ -288,7 +288,7 @@ function openRun() {
 <template>
   <AppModal :open="open" :width="1080" @close="emit('close')">
     <template #header>
-      <nav class="flex min-w-0 flex-wrap items-center gap-1 text-[13px]" data-testid="token-drill-breadcrumb" :aria-label="t('pages.tokenAnalytics.drill.title')">
+      <nav class="flex min-w-0 flex-wrap items-center gap-1 text-body-sm" data-testid="token-drill-breadcrumb" :aria-label="t('pages.tokenAnalytics.drill.title')">
         <span class="shrink-0 font-semibold text-txt">{{ t('pages.tokenAnalytics.drill.title') }}</span>
         <template v-for="(s, i) in stack" :key="`${s.dim}:${s.key}`">
           <span class="text-txt3">/</span>
@@ -322,8 +322,8 @@ function openRun() {
             :title="k.title || undefined"
             :data-testid="`token-drill-kpi-${k.id}`"
           >
-            <div class="text-[11px] text-txt3">{{ k.label }}</div>
-            <div class="mt-0.5 text-[16px] font-bold tabular-nums">{{ k.value }}</div>
+            <div class="text-caption text-txt3">{{ k.label }}</div>
+            <div class="mt-0.5 text-size-16 font-bold tabular-nums">{{ k.value }}</div>
           </div>
         </div>
 
@@ -361,7 +361,7 @@ function openRun() {
               <VChart :option="pie.option!" autoresize class="h-[150px] w-full" @click="onChartClick" />
             </div>
           </div>
-          <p class="m-0 text-[11px] text-txt3">{{ t('pages.tokenAnalytics.drill.nestedHint') }}</p>
+          <p class="m-0 text-caption text-txt3">{{ t('pages.tokenAnalytics.drill.nestedHint') }}</p>
         </template>
 
         <div v-else-if="tab === 'breakdown'" class="grid grid-cols-1 gap-2.5 lg:grid-cols-2" data-testid="token-drill-breakdowns">

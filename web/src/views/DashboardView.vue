@@ -855,7 +855,7 @@ onBeforeUnmount(() => {
         </div>
         <p
           v-if="homeMode === 'solo' && solo.error.value"
-          class="mb-2 rounded border border-err/40 bg-err/10 px-3 py-1.5 text-[12px] text-err"
+          class="mb-2 rounded border border-err/40 bg-err/10 px-3 py-1.5 text-control text-err"
           data-testid="home-solo-error"
           role="alert"
         >
@@ -863,7 +863,7 @@ onBeforeUnmount(() => {
         </p>
         <p
           v-if="attachNotice"
-          class="mb-2 rounded border border-err/40 bg-err/10 px-3 py-1.5 text-[12px] text-err"
+          class="mb-2 rounded border border-err/40 bg-err/10 px-3 py-1.5 text-control text-err"
           data-testid="home-attach-notice"
           role="alert"
         >
@@ -941,7 +941,7 @@ onBeforeUnmount(() => {
                 id="home-composer-input"
                 ref="textareaRef"
                 v-model="draft"
-                class="home-composer__input w-full min-w-0 resize-none bg-transparent text-[15px] text-txt outline-none"
+                class="home-composer__input w-full min-w-0 resize-none bg-transparent text-size-15 text-txt outline-none"
                 :class="overflowScroll ? 'scroll-area max-h-[200px] overflow-y-auto' : 'overflow-y-hidden'"
                 data-testid="home-composer-input"
                 rows="3"
@@ -961,7 +961,7 @@ onBeforeUnmount(() => {
             </ComposerReferenceChips>
             <span
               v-if="showPhTypewriter"
-              class="home-composer__ph pointer-events-none absolute left-4 top-4 text-[15px] text-txt3"
+              class="home-composer__ph pointer-events-none absolute left-4 top-4 text-size-15 text-txt3"
               data-testid="home-composer-placeholder"
               aria-hidden="true"
             >
@@ -1069,7 +1069,7 @@ onBeforeUnmount(() => {
         <div v-else key="workflow" class="home-mode-tail home-mode-tail--workflow w-full">
           <div
             v-if="loadError"
-            class="mt-6 flex w-full flex-wrap items-center justify-between gap-2 rounded border border-err/40 bg-err/10 px-3 py-2 text-[13px] text-err"
+            class="mt-6 flex w-full flex-wrap items-center justify-between gap-2 rounded border border-err/40 bg-err/10 px-3 py-2 text-body-sm text-err"
             data-testid="dashboard-load-error"
           >
             <span>{{ t('pages.board.loadFailed') }}</span>
@@ -1100,7 +1100,7 @@ onBeforeUnmount(() => {
           </p>
           <button
             type="button"
-            class="mt-3 rounded-md border border-line px-3 py-1.5 text-[13px] text-txt2 hover:bg-elevated"
+            class="mt-3 rounded-md border border-line px-3 py-1.5 text-body-sm text-txt2 hover:bg-elevated"
             data-testid="home-go-publish"
             @click="goEditWorkflow(unpublishedHomeWorkflows[0]!.id)"
           >
@@ -1198,12 +1198,12 @@ onBeforeUnmount(() => {
               </div>
               <div class="px-3 py-2.5">
                 <div
-                  class="truncate text-[13px] font-medium text-txt"
+                  class="truncate text-body-sm font-medium text-txt"
                   :title="p.name"
                   data-testid="home-workflow-card-name"
                 >{{ p.name }}</div>
                 <div
-                  class="mt-0.5 line-clamp-2 text-[11px] text-txt3"
+                  class="mt-0.5 line-clamp-2 text-caption text-txt3"
                   :title="p.description || t('pages.dashboard.cardFallback')"
                 >
                   {{ p.description || t('pages.dashboard.cardFallback') }}
@@ -1298,7 +1298,7 @@ onBeforeUnmount(() => {
       data-testid="home-onboarding-agents-gate"
       @close="closeOnboardingGate"
     >
-      <p class="text-[13px] leading-relaxed text-txt2" data-testid="home-onboarding-agents-gate-body">
+      <p class="text-body-sm leading-relaxed text-txt2" data-testid="home-onboarding-agents-gate-body">
         {{ t('pages.workspace.newWorkflow.agentsRequired', { missing: onboardingGateMissing.join(t('pages.onboarding.team.listSep')) }) }}
       </p>
       <template #footer>
@@ -1406,12 +1406,12 @@ html.light .home-shell {
 .home-hero-copy {
   margin-top: 6px; /* after crop; optical ~4-6px */
   max-width: 100%;
-  font-size: 17px;
+  font-size: var(--font-size-17);
   font-weight: 600;
   letter-spacing: 0.04em;
   color: rgb(var(--c-txt));
   text-align: center;
-  line-height: 1.45;
+  line-height: var(--line-height-ratio-1-45);
   overflow-wrap: anywhere;
   word-break: break-word;
   position: relative;
@@ -1422,7 +1422,7 @@ html.light .home-shell {
 .home-composer {
   border-color: rgb(var(--c-line));
   background: rgb(var(--c-surface));
-  border-radius: 16px;
+  border-radius: var(--radius-shell);
   overflow: hidden;
   box-shadow:
     inset 0 1px 0 rgb(var(--home-highlight)),
@@ -1487,7 +1487,7 @@ html.light .home-composer__toolbar {
 
 .home-composer__input {
   min-height: 88px;
-  line-height: 1.55;
+  line-height: var(--line-height-ratio-1-55);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -1497,7 +1497,7 @@ html.light .home-composer__toolbar {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
-  line-height: 1.55;
+  line-height: var(--line-height-ratio-1-55);
 }
 
 .home-composer__ph-cursor {
@@ -1513,7 +1513,7 @@ html.light .home-composer__toolbar {
 .home-composer__plus {
   border-color: rgb(var(--c-line));
   background: rgb(var(--c-surface));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   box-shadow: inset 0 1px 0 rgb(var(--home-highlight)), 0 1px 2px rgb(var(--home-shadow));
   transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
 }
@@ -1527,7 +1527,7 @@ html.light .home-composer__toolbar {
 .home-composer__send {
   background: linear-gradient(155deg, rgb(var(--c-accent) / 0.85), rgb(var(--c-accent)));
   color: rgb(var(--c-base));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   box-shadow: inset 0 1px 0 rgb(var(--home-highlight)), 0 2px 4px rgb(var(--home-shadow));
   transition: transform 0.16s ease, box-shadow 0.2s ease;
 }
@@ -1558,7 +1558,7 @@ html.light .home-composer__send:disabled {
 .home-shell__card {
   position: relative;
   background: rgb(var(--c-surface));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   box-shadow: 0 1px 2px rgb(var(--home-shadow));
   transition: transform 0.3s var(--ease-out-expo), border-color 0.22s ease, box-shadow 0.3s ease;
   cursor: pointer;
@@ -1610,7 +1610,7 @@ html.light .home-composer__send:disabled {
 .home-shell__card-plus {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: rgb(var(--c-accent));
   color: #fff;
   display: flex;
@@ -1628,7 +1628,7 @@ html.light .home-composer__send:disabled {
   transform: rotate(90deg) scale(0.94);
 }
 .home-shell__card-add-label {
-  font-size: 12px;
+  font-size: var(--font-size-control);
   color: rgb(var(--c-accent));
   font-weight: 600;
 }
@@ -1667,7 +1667,7 @@ html.light .home-composer__send:disabled {
   background: transparent;
   padding: 7px 14px;
   color: rgb(var(--c-txt2));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   text-align: left;
 }
 
@@ -1847,7 +1847,7 @@ html.light .home-shell__card--selected .home-shell__card-top {
   width: 36px;
   height: 36px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: rgb(var(--c-surface));
   box-shadow: inset 0 1px 0 rgb(var(--home-highlight)), 0 3px 10px rgb(var(--home-shadow));
   backdrop-filter: blur(6px);

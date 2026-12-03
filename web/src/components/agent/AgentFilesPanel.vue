@@ -120,7 +120,7 @@ defineExpose({
     <button
       type="button"
       data-testid="compact-history-open"
-      class="min-h-9 text-[12px] text-txt2 hover:text-txt"
+      class="min-h-9 text-control text-txt2 hover:text-txt"
       @click="showHistory = true"
     >{{ t('pages.agentStudio.workspaceHistory.title') }}</button>
   </div>
@@ -144,18 +144,18 @@ defineExpose({
           >
             <span
               v-if="compactFiles"
-              class="flex-1 truncate px-1 text-[10.5px] font-semibold uppercase tracking-wider text-txt3"
+              class="flex-1 truncate px-1 text-size-10-5 font-semibold uppercase tracking-wider text-txt3"
             >{{ t('pages.agentStudio.explorer.title') }}</span>
             <span v-else-if="!explorerCollapsed" class="flex-1" />
             <template v-if="!explorerCollapsed || compactFiles">
               <button
-                class="rounded p-1 text-txt3 hover:bg-elevated hover:text-accent-2 focus-visible:shadow-[inset_0_0_0_2px_rgba(99,102,241,0.35)] outline-none"
+                class="rounded p-1 text-txt3 hover:bg-elevated hover:text-accent-2 focus-visible:shadow-agent-focus outline-none"
                 :class="compactFiles ? 'min-h-11 min-w-11' : ''"
                 :title="t('pages.agentStudio.explorer.newFile')"
                 @click="newFile('')"
               ><Icon name="doc" :size="13" /></button>
               <button
-                class="rounded p-1 text-txt3 hover:bg-elevated hover:text-accent-2 focus-visible:shadow-[inset_0_0_0_2px_rgba(99,102,241,0.35)] outline-none"
+                class="rounded p-1 text-txt3 hover:bg-elevated hover:text-accent-2 focus-visible:shadow-agent-focus outline-none"
                 :class="compactFiles ? 'min-h-11 min-w-11' : ''"
                 :title="t('pages.agentStudio.explorer.newFolder')"
                 @click="newFolder('')"
@@ -188,7 +188,7 @@ defineExpose({
             class="scroll-area min-h-0 flex-1 overflow-y-auto py-1"
             @contextmenu="onExplorerBlankCtx"
           >
-            <div v-if="!rows.length && !creating" class="px-3 py-6 text-center text-[11px] leading-5 text-txt3">{{ t('pages.agentStudio.explorer.empty') }}</div>
+            <div v-if="!rows.length && !creating" class="px-3 py-6 text-center text-caption leading-5 text-txt3">{{ t('pages.agentStudio.explorer.empty') }}</div>
 
             <!-- inline new entry at root (VSCode-style) -->
             <div v-if="creating && creating.dir === ''" class="flex w-full items-center gap-1 py-[3px] pr-1.5">
@@ -197,7 +197,7 @@ defineExpose({
               <input
                 data-create
                 v-model="createInput"
-                class="min-w-0 flex-1 rounded border border-accent bg-surface px-1 py-0 font-mono text-[12px] text-txt outline-none"
+                class="min-w-0 flex-1 rounded border border-accent bg-surface px-1 py-0 font-mono text-control text-txt outline-none"
                 :placeholder="creating.kind === 'folder' ? t('pages.agentStudio.explorer.folderPlaceholder') : t('pages.agentStudio.explorer.filePlaceholder')"
                 @keyup.enter="commitCreate"
                 @keyup.esc="cancelCreate"
@@ -208,7 +208,7 @@ defineExpose({
 
             <template v-for="row in rows" :key="(row.dir ? 'd:' : 'f:') + row.path">
             <div
-              class="group relative flex w-full items-center gap-1 pr-1.5 text-left text-[12px] transition"
+              class="group relative flex w-full items-center gap-1 pr-1.5 text-left text-control transition"
               :class="[
                 compactFiles ? 'min-h-11 py-2' : 'py-[3px]',
                 !row.dir && activePath === row.path ? 'bg-accent-dim text-txt' : 'text-txt2 hover:bg-elevated',
@@ -231,7 +231,7 @@ defineExpose({
                 <input
                   data-rename
                   v-model="renameInput"
-                  class="min-w-0 flex-1 rounded border border-accent bg-surface px-1 py-0 font-mono text-[12px] text-txt outline-none"
+                  class="min-w-0 flex-1 rounded border border-accent bg-surface px-1 py-0 font-mono text-control text-txt outline-none"
                   @keyup.enter="commitRename(row)"
                   @keyup.esc="cancelRename"
                   @blur="commitRename(row)"
@@ -301,7 +301,7 @@ defineExpose({
               <input
                 data-create
                 v-model="createInput"
-                class="min-w-0 flex-1 rounded border border-accent bg-surface px-1 py-0 font-mono text-[12px] text-txt outline-none"
+                class="min-w-0 flex-1 rounded border border-accent bg-surface px-1 py-0 font-mono text-control text-txt outline-none"
                 :placeholder="creating.kind === 'folder' ? t('pages.agentStudio.explorer.folderName') : t('pages.agentStudio.explorer.fileName')"
                 @keyup.enter="commitCreate"
                 @keyup.esc="cancelCreate"
@@ -326,13 +326,13 @@ defineExpose({
           >
             <button
               type="button"
-              class="inline-flex min-h-11 items-center gap-1 px-2 text-[12px] text-txt2 hover:text-txt"
+              class="inline-flex min-h-11 items-center gap-1 px-2 text-control text-txt2 hover:text-txt"
               @click="tryBackToList"
             >
               <Icon :interactive="false" name="chevron-right" :size="14" class="rotate-180" />
               {{ t('pages.agentStudio.mobile.back') }}
             </button>
-            <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-txt">{{ activePath }}</span>
+            <span class="min-w-0 flex-1 truncate font-mono text-control text-txt">{{ activePath }}</span>
           </div>
 
           <!-- editor toolbar (desktop): open-file tabs + 编辑/分栏/预览 + 版本历史 in ONE row -->
@@ -345,7 +345,7 @@ defineExpose({
               <div
                 v-for="tabFile in openTabs"
                 :key="tabFile.path"
-                class="group flex shrink-0 cursor-pointer items-center gap-1.5 border-r border-line px-3 py-1.5 text-[12px] transition"
+                class="group flex shrink-0 cursor-pointer items-center gap-1.5 border-r border-line px-3 py-1.5 text-control transition"
                 :class="activeFile === tabFile ? 'bg-surface text-txt' : 'text-txt3 hover:bg-elevated'"
                 :title="tabFile.path"
                 @click="activeFile = tabFile"
@@ -370,7 +370,7 @@ defineExpose({
                 v-if="modalHistory && agentName"
                 type="button"
                 data-testid="compact-history-open"
-                class="flex items-center gap-1 rounded px-1.5 py-1 text-[12px] text-txt3 transition hover:bg-elevated hover:text-txt"
+                class="flex items-center gap-1 rounded px-1.5 py-1 text-control text-txt3 transition hover:bg-elevated hover:text-txt"
                 :title="t('pages.agentStudio.workspaceHistory.title')"
                 @click="showHistory = true"
               ><Icon name="history" :size="13" />{{ t('pages.agentStudio.workspaceHistory.title') }}</button>
@@ -391,14 +391,14 @@ defineExpose({
             </div>
             <!-- status bar -->
             <div
-              class="flex shrink-0 items-center gap-3 border-t border-line/60 px-3 py-1 text-[10.5px] text-txt3"
+              class="flex shrink-0 items-center gap-3 border-t border-line/60 px-3 py-1 text-size-10-5 text-txt3"
             >
               <span class="uppercase">{{ langForPath(currentFile.path) }}</span>
               <span>{{ t('common.format.lines', { n: currentFile.content.split('\n').length }) }}</span>
               <span>{{ t('common.format.chars', { n: currentFile.content.length }) }}</span>
               <span
                 v-if="!compactFiles && isMdPath(currentFile.path)"
-                class="rounded-md border border-line bg-elevated px-1.5 text-[10px] text-txt2"
+                class="rounded-md border border-line bg-elevated px-1.5 text-micro text-txt2"
               >{{ t('pages.agentStudio.explorer.markdownBadge') }}</span>
               <span class="ml-auto truncate font-mono">{{ currentFile.path }}</span>
             </div>
@@ -438,7 +438,7 @@ defineExpose({
       :width="420"
       @close="leaveConfirmCancel"
     >
-      <p class="text-[13px] leading-6 text-txt2">{{ leaveConfirmCfg?.message }}</p>
+      <p class="text-body-sm leading-6 text-txt2">{{ leaveConfirmCfg?.message }}</p>
       <template #footer>
         <AppButton size="sm" variant="ghost" @click="leaveConfirmCancel">{{ t('common.buttons.cancel') }}</AppButton>
         <AppButton size="sm" variant="outline" @click="leaveConfirmDiscard">{{ leaveConfirmCfg?.discardText }}</AppButton>
@@ -452,7 +452,7 @@ defineExpose({
       :width="420"
       @close="confirmCfg = null"
     >
-      <p class="text-[13px] leading-6 text-txt2">{{ confirmCfg?.message }}</p>
+      <p class="text-body-sm leading-6 text-txt2">{{ confirmCfg?.message }}</p>
       <template #footer>
         <AppButton size="sm" variant="ghost" @click="confirmCfg = null">{{ t('common.buttons.cancel') }}</AppButton>
         <AppButton size="sm" :variant="confirmCfg?.danger ? 'danger' : 'primary'" @click="confirmOk">{{ confirmCfg?.confirmText || t('common.buttons.confirm') }}</AppButton>
@@ -478,7 +478,7 @@ defineExpose({
           type="button"
           data-test="explorer-more-item"
           data-action="newFile"
-          class="flex min-h-11 w-full items-center px-3.5 text-left text-[13px] text-txt hover:bg-overlay"
+          class="flex min-h-11 w-full items-center px-3.5 text-left text-body-sm text-txt hover:bg-overlay"
           @click="onExplorerMoreAction('newFile')"
         >{{ t('pages.agentStudio.explorer.newFile') }}</button>
         <button
@@ -486,14 +486,14 @@ defineExpose({
           type="button"
           data-test="explorer-more-item"
           data-action="newFolder"
-          class="flex min-h-11 w-full items-center px-3.5 text-left text-[13px] text-txt hover:bg-overlay"
+          class="flex min-h-11 w-full items-center px-3.5 text-left text-body-sm text-txt hover:bg-overlay"
           @click="onExplorerMoreAction('newFolder')"
         >{{ t('pages.agentStudio.explorer.newFolder') }}</button>
         <button
           type="button"
           data-test="explorer-more-item"
           data-action="rename"
-          class="flex min-h-11 w-full items-center px-3.5 text-left text-[13px] text-txt hover:bg-overlay"
+          class="flex min-h-11 w-full items-center px-3.5 text-left text-body-sm text-txt hover:bg-overlay"
           @click="onExplorerMoreAction('rename')"
         >{{ t('pages.agentStudio.explorer.rename') }}</button>
         <button
@@ -501,7 +501,7 @@ defineExpose({
           type="button"
           data-test="explorer-more-item"
           data-action="delete"
-          class="flex min-h-11 w-full items-center px-3.5 text-left text-[13px] text-err hover:bg-err/10"
+          class="flex min-h-11 w-full items-center px-3.5 text-left text-body-sm text-err hover:bg-err/10"
           @click="onExplorerMoreAction('delete')"
         >{{ t('pages.agentStudio.explorer.delete') }}</button>
       </div>

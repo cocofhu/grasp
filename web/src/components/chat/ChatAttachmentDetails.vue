@@ -6,8 +6,8 @@ defineProps<{ attachment: ClarifyImage; index: number }>()
 
 <template>
   <!-- w-0 min-w-full: follow the thumbnail width instead of widening the remove-button anchor. -->
-  <div class="mt-1 w-0 min-w-full text-[10px] text-txt3" :title="`${attachmentDisplayName(attachment, index)}\n${attachmentDetails(attachment)}`">
-    <span class="block truncate text-[11px] text-txt2">{{ attachmentDisplayName(attachment, index) }}</span>
+  <div class="mt-1 w-0 min-w-full text-micro text-txt3" :title="`${attachmentDisplayName(attachment, index)}\n${attachmentDetails(attachment)}`">
+    <span class="block truncate text-caption text-txt2">{{ attachmentDisplayName(attachment, index) }}</span>
     <span class="block truncate">{{ attachmentSizeLabel(attachment) }}</span>
   </div>
 </template>

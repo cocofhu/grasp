@@ -24,21 +24,21 @@ function removeButton(rel: string): string {
 describe('pending attachment remove button colors', () => {
   it('keeps a neutral rest state and a solid red hover or keyboard focus', () => {
     const css = read('styles/global.css')
-    expect(css).toMatch(
-      /\.pending-attach-remove\s*\{\s*border:\s*1px solid #36363E;\s*background-color:\s*#141417;\s*color:\s*#A1A1AA;\s*\}/,
-    )
-    expect(css).toMatch(
-      /html\.light \.pending-attach-remove\s*\{\s*border-color:\s*#D4D4D8;\s*background-color:\s*#FFFFFF;\s*color:\s*#71717A;\s*\}/,
-    )
-    expect(css).toMatch(
-      /\.pending-attach-remove:is\(:hover, :focus-visible\):not\(:disabled\)\s*\{\s*border-color:\s*#DC2626;\s*background-color:\s*#DC2626;\s*color:\s*#FFFFFF;\s*\}/,
-    )
-    expect(css).toMatch(
-      /\.pending-attach-remove:disabled:is\(:hover, :focus-visible\)\s*\{\s*border-color:\s*#36363E;\s*background-color:\s*#141417;\s*color:\s*#A1A1AA;\s*\}/,
-    )
-    expect(css).toMatch(
-      /html\.light \.pending-attach-remove:disabled:is\(:hover, :focus-visible\)\s*\{\s*border-color:\s*#D4D4D8;\s*background-color:\s*#FFFFFF;\s*color:\s*#71717A;\s*\}/,
-    )
+    const palettes = read('styles/palettes.css')
+    const neutral = css.match(/\.pending-attach-remove,\s*\.pending-attach-remove:disabled:is\(:hover, :focus-visible\)\s*\{([^}]*)}/)?.[1]
+    expect(neutral).toContain('border: 1px solid var(--attach-remove-border)')
+    expect(neutral).toContain('background-color: var(--attach-remove-surface)')
+    expect(neutral).toContain('color: var(--attach-remove-text)')
+    expect(palettes).toContain('--attach-remove-border: rgb(var(--c-line-strong))')
+    expect(palettes).toContain('--attach-remove-surface: rgb(var(--c-surface))')
+    expect(palettes).toContain('--attach-remove-text: rgb(var(--c-txt2))')
+    const light = palettes.match(/html\.light\s*\{([^}]*)}/)?.[1]
+    expect(light).toContain('--attach-remove-border: #d4d4d8')
+    expect(light).toContain('--attach-remove-text: #71717a')
+    const active = css.match(/\.pending-attach-remove:is\(:hover, :focus-visible\):not\(:disabled\)\s*\{([^}]*)}/)?.[1]
+    expect(active).toContain('border-color: rgb(var(--c-err))')
+    expect(active).toContain('background-color: rgb(var(--c-err))')
+    expect(active).toContain('color: white')
   })
 
   it('applies the shared control at the six pending-attachment sites only', () => {
@@ -94,6 +94,6 @@ describe('pending attachment remove button colors', () => {
       if ('disabled' in site && site.disabled) expect(button, site.file).toContain(site.disabled)
     }
 
-    expect(read('styles/global.css').match(/\.pending-attach-remove/g)?.length).toBe(5)
+    expect(read('styles/global.css').match(/\.pending-attach-remove/g)?.length).toBe(3)
   })
 })

@@ -144,7 +144,7 @@ defineExpose({ reload: loadHistory })
         type="button"
         :class="[
           'flex shrink-0 items-center justify-center rounded w-[22px] h-[22px] text-txt3 transition',
-          'hover:bg-elevated hover:text-accent-2 focus-visible:shadow-[inset_0_0_0_2px_rgba(99,102,241,0.35)] outline-none',
+          'hover:bg-elevated hover:text-accent-2 focus-visible:shadow-agent-focus outline-none',
         ]"
         :title="t('pages.agentStudio.workspaceHistory.expand')"
         :aria-label="t('pages.agentStudio.workspaceHistory.expand')"
@@ -157,14 +157,14 @@ defineExpose({ reload: loadHistory })
   </template>
   <template v-else>
     <div class="flex shrink-0 items-center justify-between border-b border-line px-2.5 py-2">
-      <span class="text-[10.5px] font-semibold uppercase tracking-wider text-txt3">
+      <span class="text-size-10-5 font-semibold uppercase tracking-wider text-txt3">
         {{ t('pages.agentStudio.workspaceHistory.title') }}
       </span>
       <button
         type="button"
         :class="[
           'flex shrink-0 items-center justify-center rounded w-[22px] h-[22px] text-txt3 transition',
-          'hover:bg-elevated hover:text-accent-2 focus-visible:shadow-[inset_0_0_0_2px_rgba(99,102,241,0.35)] outline-none',
+          'hover:bg-elevated hover:text-accent-2 focus-visible:shadow-agent-focus outline-none',
         ]"
         :title="t('pages.agentStudio.workspaceHistory.collapse')"
         :aria-label="t('pages.agentStudio.workspaceHistory.collapse')"
@@ -175,24 +175,24 @@ defineExpose({ reload: loadHistory })
       </button>
     </div>
     <div
-      class="shrink-0 border-b border-line px-2.5 py-1.5 font-mono text-[11px] text-txt2"
+      class="shrink-0 border-b border-line px-2.5 py-1.5 font-mono text-caption text-txt2"
       data-test="history-file-hint"
     >
       {{ filePath || t('pages.agentStudio.workspaceHistory.noFileOpen') }}
     </div>
-    <div v-if="error" class="px-2 py-1 text-[11px] text-err">{{ error }}</div>
-    <div v-if="loading" class="px-3 py-4 text-[12px] text-txt3">{{ t('common.loading.label') }}</div>
+    <div v-if="error" class="px-2 py-1 text-caption text-err">{{ error }}</div>
+    <div v-if="loading" class="px-3 py-4 text-control text-txt3">{{ t('common.loading.label') }}</div>
     <div v-else class="scroll-area min-h-0 flex-1 overflow-y-auto p-2">
       <div
         v-if="!filePath"
-        class="px-2 py-7 text-center text-[12px] leading-relaxed text-txt3"
+        class="px-2 py-7 text-center text-control leading-relaxed text-txt3"
         data-test="history-empty-no-file"
       >
         {{ t('pages.agentStudio.workspaceHistory.emptyNoFile') }}
       </div>
       <div
         v-else-if="!filteredRevisions.length"
-        class="px-2 py-7 text-center text-[12px] leading-relaxed text-txt3"
+        class="px-2 py-7 text-center text-control leading-relaxed text-txt3"
         data-test="history-empty-no-revisions"
       >
         {{ t('pages.agentStudio.workspaceHistory.emptyNoRevisions') }}
@@ -210,15 +210,15 @@ defineExpose({ reload: loadHistory })
         :data-sha="rev.sha"
         @click="openRevision(rev)"
       >
-        <div class="truncate text-[12.5px] font-medium text-txt">{{ rev.reason }}</div>
-        <div class="mt-1 text-[11px] text-txt3">
+        <div class="truncate text-size-12-5 font-medium text-txt">{{ rev.reason }}</div>
+        <div class="mt-1 text-caption text-txt3">
           {{ rev.author }}
           <template v-if="rev.createdAt"> · {{ relTime(rev.createdAt) }}</template>
           · {{ t('pages.agentStudio.workspaceHistory.clickToViewDiff') }}
         </div>
         <div class="mt-1.5 flex flex-wrap items-center gap-1">
-          <span class="chip border-line text-[10px] text-txt3">{{ sourceLabel(rev.source) }}</span>
-          <span class="font-mono text-[10px] text-txt3">{{ rev.sha.slice(0, 7) }}</span>
+          <span class="chip border-line text-micro text-txt3">{{ sourceLabel(rev.source) }}</span>
+          <span class="font-mono text-micro text-txt3">{{ rev.sha.slice(0, 7) }}</span>
         </div>
       </button>
     </div>
@@ -233,18 +233,18 @@ defineExpose({ reload: loadHistory })
     @close="closeDiffModal"
   >
     <template #header>
-      <span class="text-[13px] text-txt">
+      <span class="text-body-sm text-txt">
         {{ t('pages.agentStudio.workspaceHistory.modalDiffTitle', { sha: selectedSha.slice(0, 7) }) }}
         <template v-if="filePath">
           <span class="text-txt3"> · </span>
-          <span class="font-mono text-[12px] text-txt2">{{ filePath }}</span>
+          <span class="font-mono text-control text-txt2">{{ filePath }}</span>
         </template>
       </span>
     </template>
-    <div v-if="diffLoading" class="text-[12px] text-txt3">{{ t('common.loading.label') }}</div>
+    <div v-if="diffLoading" class="text-control text-txt3">{{ t('common.loading.label') }}</div>
     <pre
       v-else
-      class="scroll-area max-h-[min(56vh,480px)] overflow-auto whitespace-pre bg-base p-3 font-mono text-[12px] leading-relaxed"
+      class="scroll-area max-h-[min(56vh,480px)] overflow-auto whitespace-pre bg-base p-3 font-mono text-control leading-relaxed"
       data-test="history-diff-body"
     >
       <template v-if="!diffLines.length">{{ t('pages.agentStudio.workspaceHistory.noDiff') }}</template>
@@ -268,11 +268,11 @@ defineExpose({ reload: loadHistory })
     :width="420"
     @close="showRestore = false"
   >
-    <p class="text-[13px] leading-6 text-txt2">{{ t('pages.agentStudio.workspaceHistory.restoreConfirmBody') }}</p>
-    <label class="mb-1 mt-2 block text-[12px] text-txt2">{{ t('pages.agentStudio.workspaceHistory.restoreReason') }}</label>
+    <p class="text-body-sm leading-6 text-txt2">{{ t('pages.agentStudio.workspaceHistory.restoreConfirmBody') }}</p>
+    <label class="mb-1 mt-2 block text-control text-txt2">{{ t('pages.agentStudio.workspaceHistory.restoreReason') }}</label>
     <input
       v-model="restoreReason"
-      class="w-full rounded border border-line bg-surface px-2 py-1.5 text-[13px] text-txt outline-none focus:border-accent"
+      class="w-full rounded border border-line bg-surface px-2 py-1.5 text-body-sm text-txt outline-none focus:border-accent"
     />
     <div class="mt-4 flex justify-end gap-2">
       <AppButton size="sm" variant="ghost" @click="showRestore = false">{{ t('common.buttons.cancel') }}</AppButton>

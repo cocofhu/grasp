@@ -24,9 +24,9 @@ defineProps<{
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 400;
-  line-height: 1.65;
+  line-height: var(--line-height-ratio-1-65);
 }
 
 /* 12px inline slot. Halo is absolute, so the row stays one line. */

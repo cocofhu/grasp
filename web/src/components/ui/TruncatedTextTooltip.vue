@@ -218,7 +218,7 @@ onBeforeUnmount(() => {
         ref="tooltip"
         data-testid="truncated-text-tooltip"
         role="tooltip"
-        class="fixed z-[100] whitespace-normal rounded-md border border-line-strong bg-elevated px-2.5 py-1.5 text-[12px] leading-relaxed text-txt shadow-lg [overflow-wrap:anywhere]"
+        class="fixed z-[100] whitespace-normal rounded-md border border-line-strong bg-elevated px-2.5 py-1.5 text-control leading-relaxed text-txt shadow-lg [overflow-wrap:anywhere]"
         :style="{
           left: position.left + 'px',
           top: position.top + 'px',

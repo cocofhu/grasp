@@ -192,7 +192,7 @@ async function chooseServiceTier(value: string) {
       @update:reasoning-effort="chooseEffort"
       @update:service-tier="chooseServiceTier"
     />
-    <p v-if="catalogFailedDefault" class="mt-1 text-[11px] text-txt2" role="status" data-testid="visit-model-catalog-notice">{{ t('pages.solo.modelSelect.catalogFailedDefault') }}</p>
-    <p v-if="errorText" class="mt-1 text-[11px] text-err" data-testid="visit-model-notice">{{ errorText }}</p>
+    <p v-if="catalogFailedDefault" class="mt-1 text-caption text-txt2" role="status" data-testid="visit-model-catalog-notice">{{ t('pages.solo.modelSelect.catalogFailedDefault') }}</p>
+    <p v-if="errorText" class="mt-1 text-caption text-err" data-testid="visit-model-notice">{{ errorText }}</p>
   </div>
 </template>

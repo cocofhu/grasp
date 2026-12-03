@@ -18,7 +18,7 @@ const summary = computed(() => summarizeCapabilities(props.caps))
 </script>
 
 <template>
-  <div class="text-[12px] leading-6 text-txt2" data-testid="capability-summary">
+  <div class="text-control leading-6 text-txt2" data-testid="capability-summary">
     <p v-if="!summary" class="text-warn" data-testid="capability-summary-missing">
       {{ t('nodes.capabilities.errors.missing') }}
     </p>
@@ -40,8 +40,8 @@ const summary = computed(() => summarizeCapabilities(props.caps))
       <ul v-if="!compact && summary.writes.length" class="mt-2 space-y-0.5" data-testid="capability-summary-writes">
         <li v-for="w in summary.writes" :key="w.name" class="flex items-center gap-2">
           <span class="text-txt">{{ t(`nodes.schemas.${w.name}.label`) }}</span>
-          <span class="font-mono text-[11px] text-txt3">{{ w.artifactName }}</span>
-          <span class="text-[11px]" :class="w.required ? 'text-accent-2' : 'text-txt3'">
+          <span class="font-mono text-caption text-txt3">{{ w.artifactName }}</span>
+          <span class="text-caption" :class="w.required ? 'text-accent-2' : 'text-txt3'">
             {{ w.required ? t('nodes.capabilities.required') : t('nodes.capabilities.optional') }}
           </span>
         </li>

@@ -149,7 +149,7 @@ onBeforeUnmount(dismiss)
 
 <style scoped>
 .action-menu-panel { width: min(168px, calc(100vw - 16px)); }
-.action-menu-compact { z-index: 10000; border-radius: 9px; padding: 5px; box-shadow: 0 8px 24px rgb(0 0 0 / .10); }
+.action-menu-compact { z-index: 10000; border-radius: var(--radius-9); padding: 5px; box-shadow: var(--shadow-action-menu); }
 @media (hover: none) {
   .action-menu-reveal { opacity: 1; }
 }

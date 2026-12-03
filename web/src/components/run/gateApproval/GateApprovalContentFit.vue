@@ -146,7 +146,7 @@ const conversationRunName = useConversationToolbarRunName(() => ({
               >
                 <div
                   v-if="reviewingIteration != null"
-                  class="shrink-0 border-b border-line bg-elevated/60 px-3 py-1.5 text-[11px] text-txt3"
+                  class="shrink-0 border-b border-line bg-elevated/60 px-3 py-1.5 text-caption text-txt3"
                 >
                   {{ t('pages.gateApproval.reviewingUpstream', { n: reviewingIteration }) }}
                   <span v-if="previewFromArtifactFallback" class="ml-2 text-warn">
@@ -196,14 +196,14 @@ const conversationRunName = useConversationToolbarRunName(() => ({
                   data-testid="content-fit-product-error"
                   role="alert"
                 >
-                  <p class="text-[13px] font-medium text-txt">{{ t('pages.gateApproval.previewLoadFailedTitle') }}</p>
-                  <p class="max-w-[36ch] text-[12px] text-txt3">
+                  <p class="text-body-sm font-medium text-txt">{{ t('pages.gateApproval.previewLoadFailedTitle') }}</p>
+                  <p class="max-w-[36ch] text-control text-txt3">
                     {{ t('pages.gateApproval.previewLoadFailedBody') }}
                   </p>
-                  <p class="max-w-[42ch] text-[11px] text-err">{{ productLoadError }}</p>
+                  <p class="max-w-[42ch] text-caption text-err">{{ productLoadError }}</p>
                   <button
                     type="button"
-                    class="mt-1 bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
+                    class="mt-1 btn-accent px-3.5 py-1.5 text-xs font-medium"
                     data-testid="content-fit-product-retry"
                     @click="retryLoadProduct"
                   >
@@ -284,14 +284,14 @@ const conversationRunName = useConversationToolbarRunName(() => ({
             <div v-else class="flex min-h-0 flex-1 flex-col">
               <p
                 v-if="isColdSession"
-                class="mb-2 min-w-0 shrink-0 text-[11px] leading-relaxed text-txt3 [overflow-wrap:anywhere]"
+                class="mb-2 min-w-0 shrink-0 text-caption leading-relaxed text-txt3 [overflow-wrap:anywhere]"
                 data-testid="gate-cold-help"
               >
                 {{ helpColdText }}
               </p>
               <p
                 v-else-if="usesPreviewIssues && openPreviewIssueCount === 0"
-                class="mb-2 min-w-0 shrink-0 text-[11px] leading-relaxed text-txt3 [overflow-wrap:anywhere]"
+                class="mb-2 min-w-0 shrink-0 text-caption leading-relaxed text-txt3 [overflow-wrap:anywhere]"
               >
                 <b class="font-medium text-txt2">{{ t('pages.clarify.confirmFlow') }}</b>
                 {{ t('pages.gateApproval.helpApproveDetail') }}
@@ -301,7 +301,7 @@ const conversationRunName = useConversationToolbarRunName(() => ({
               </p>
               <p
                 v-else-if="usesPreviewIssues && openPreviewIssueCount >= 1"
-                class="mb-2 min-w-0 shrink-0 text-[11px] leading-relaxed text-txt3 [overflow-wrap:anywhere]"
+                class="mb-2 min-w-0 shrink-0 text-caption leading-relaxed text-txt3 [overflow-wrap:anywhere]"
               >
                 <template v-if="canReactRevise">
                   <b class="font-medium text-txt2">{{ t('pages.reviewComposer.send') }}</b>
@@ -311,7 +311,7 @@ const conversationRunName = useConversationToolbarRunName(() => ({
                 </template>
                 <template v-else>{{ helpReviseWithIssuesText }}</template>
               </p>
-              <p v-else-if="canEditProducts" class="mb-2 min-w-0 shrink-0 text-[11px] leading-relaxed text-txt3 [overflow-wrap:anywhere]">
+              <p v-else-if="canEditProducts" class="mb-2 min-w-0 shrink-0 text-caption leading-relaxed text-txt3 [overflow-wrap:anywhere]">
                 <b class="font-medium text-txt2">{{ t('pages.clarify.confirmFlow') }}</b>
                 {{ t('pages.gateApproval.helpApproveDetail') }}
                 <span class="mx-1">·</span>
@@ -320,7 +320,7 @@ const conversationRunName = useConversationToolbarRunName(() => ({
               </p>
               <div
                 v-if="previewIssuesError"
-                class="mb-2 shrink-0 rounded-md border border-warn/30 bg-warn/10 px-2.5 py-2 text-[11px] text-warn"
+                class="mb-2 shrink-0 rounded-md border border-warn/30 bg-warn/10 px-2.5 py-2 text-caption text-warn"
                 data-testid="content-fit-preview-issues-error"
               >
                 {{ t('pages.gateApproval.loadPreviewIssuesFailed') }}

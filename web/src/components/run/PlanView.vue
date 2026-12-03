@@ -202,7 +202,7 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
           <AnnotateBtn v-if="doc.title" json-path="title" :label="doc.title" />
         </div>
       </div>
-      <span class="shrink-0 rounded-full bg-base px-2 py-0.5 text-[11px] font-medium text-txt3">
+      <span class="shrink-0 rounded-full bg-base px-2 py-0.5 text-caption font-medium text-txt3">
         {{ progress.done }}/{{ progress.total }} · {{ progress.pct }}%
       </span>
     </div>
@@ -221,7 +221,7 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
           <AnnotateBtn json-path="architecture" :label="t('pages.plan.sections.architecture')" />
         </div>
         <div
-          class="mt-1 text-[13px] leading-relaxed"
+          class="mt-1 text-body-sm leading-relaxed"
           :class="isNA(doc.architecture.summary) ? 'text-warn' : 'text-txt2'"
           data-testid="plan-body-architecture"
         >
@@ -239,7 +239,7 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
             :key="(d.source || '') + di"
             type="button"
             role="tab"
-            class="shrink-0 rounded-full px-2 py-0.5 text-[11px] leading-tight transition-colors"
+            class="shrink-0 rounded-full px-2 py-0.5 text-caption leading-tight transition-colors"
             :class="(activeTab.architecture ?? 0) === di ? '' : 'bg-base text-txt3'"
             :style="
               (activeTab.architecture ?? 0) === di
@@ -251,7 +251,7 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
             @click="selectTab('architecture', di)"
           >
             <span>{{ tabLabel(d, di) }}</span>
-            <span v-if="d.scope" class="ml-1 text-[11px] opacity-70">{{ d.scope }}</span>
+            <span v-if="d.scope" class="ml-1 text-caption opacity-70">{{ d.scope }}</span>
           </button>
         </div>
         <MermaidDiagram
@@ -268,16 +268,16 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
           <AnnotateBtn json-path="data_design" :label="t('pages.plan.sections.dataDesign')" />
         </div>
         <div
-          class="mt-1 text-[13px] leading-relaxed"
+          class="mt-1 text-body-sm leading-relaxed"
           :class="isNA(doc.data_design.summary) ? 'text-warn' : 'text-txt2'"
           data-testid="plan-body-data"
         >
           {{ displaySummary(doc.data_design.summary) }}
         </div>
         <ul v-if="doc.data_design.entities?.length" class="mt-2 space-y-2">
-          <li v-for="(e, ei) in doc.data_design.entities" :key="e.name || ei" class="text-[13px] text-txt2">
+          <li v-for="(e, ei) in doc.data_design.entities" :key="e.name || ei" class="text-body-sm text-txt2">
             <div class="group flex flex-wrap items-center gap-2">
-              <code class="font-mono text-[11px] text-txt3">{{ e.name }}</code>
+              <code class="font-mono text-caption text-txt3">{{ e.name }}</code>
               <span v-if="e.description"> — {{ e.description }}</span>
               <AnnotateBtn :json-path="`data_design.entities[${ei}]`" :label="e.name || `entity ${ei + 1}`" />
             </div>
@@ -288,7 +288,7 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
             >
               <table class="w-full min-w-[28rem] border-collapse text-left">
                 <thead>
-                  <tr class="border-b border-line text-[11px] font-medium text-txt3">
+                  <tr class="border-b border-line text-caption font-medium text-txt3">
                     <th class="py-1 pr-3 font-medium">{{ t('pages.plan.fieldTable.name') }}</th>
                     <th class="py-1 pr-3 font-medium">{{ t('pages.plan.fieldTable.type') }}</th>
                     <th class="py-1 pr-3 font-medium">{{ t('pages.plan.fieldTable.constraints') }}</th>
@@ -302,26 +302,26 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
                     class="border-b border-line/50 align-top last:border-b-0"
                   >
                     <td class="py-1 pr-3">
-                      <code class="font-mono text-[11px] text-txt">{{ f.name }}</code>
+                      <code class="font-mono text-caption text-txt">{{ f.name }}</code>
                     </td>
-                    <td class="py-1 pr-3 text-[13px] text-txt3 break-words">{{ f.type }}</td>
+                    <td class="py-1 pr-3 text-body-sm text-txt3 break-words">{{ f.type }}</td>
                     <td class="py-1 pr-3">
                       <span class="inline-flex flex-wrap gap-1">
                         <span
                           v-for="tag in fieldBadges(f)"
                           :key="tag"
-                          class="rounded bg-base px-1 py-0.5 text-[11px] font-medium text-txt3"
+                          class="rounded bg-base px-1 py-0.5 text-caption font-medium text-txt3"
                           data-testid="plan-field-badge"
                         >{{ tag }}</span>
                       </span>
                     </td>
-                    <td class="py-1 text-[13px] text-txt3 break-words">{{ f.description }}</td>
+                    <td class="py-1 text-body-sm text-txt3 break-words">{{ f.description }}</td>
                   </tr>
                 </tbody>
               </table>
             </div>
             <ul v-if="e.relationships?.length" class="mt-1 space-y-0.5 border-l border-line pl-2" data-testid="plan-entity-relationships">
-              <li v-for="(r, ri) in e.relationships" :key="ri" class="text-[13px] text-txt2">{{ r }}</li>
+              <li v-for="(r, ri) in e.relationships" :key="ri" class="text-body-sm text-txt2">{{ r }}</li>
             </ul>
           </li>
         </ul>
@@ -333,7 +333,7 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
           <li
             v-for="(r, ri) in doc.data_design.relationships"
             :key="ri"
-            class="text-[13px] text-txt2"
+            class="text-body-sm text-txt2"
           >{{ r }}</li>
         </ul>
         <div
@@ -347,7 +347,7 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
             :key="(d.source || '') + di"
             type="button"
             role="tab"
-            class="shrink-0 rounded-full px-2 py-0.5 text-[11px] leading-tight transition-colors"
+            class="shrink-0 rounded-full px-2 py-0.5 text-caption leading-tight transition-colors"
             :class="(activeTab.data_design ?? 0) === di ? '' : 'bg-base text-txt3'"
             :style="
               (activeTab.data_design ?? 0) === di
@@ -359,7 +359,7 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
             @click="selectTab('data_design', di)"
           >
             <span>{{ tabLabel(d, di) }}</span>
-            <span v-if="d.scope" class="ml-1 text-[11px] opacity-70">{{ d.scope }}</span>
+            <span v-if="d.scope" class="ml-1 text-caption opacity-70">{{ d.scope }}</span>
           </button>
         </div>
         <MermaidDiagram
@@ -373,9 +373,9 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
       <section v-if="doc.interfaces?.length" class="report-section" data-testid="plan-sec-interfaces">
         <h3 class="report-heading">{{ t('pages.plan.sections.interfaces') }}</h3>
         <ul class="mt-2 space-y-1.5">
-          <li v-for="(it, ii) in doc.interfaces" :key="it.name || ii" class="text-[13px] text-txt2">
+          <li v-for="(it, ii) in doc.interfaces" :key="it.name || ii" class="text-body-sm text-txt2">
             <div class="group flex flex-wrap items-center gap-2">
-              <code class="font-mono text-[11px] text-txt3">{{ it.name }}</code>
+              <code class="font-mono text-caption text-txt3">{{ it.name }}</code>
               <span
                 v-if="it.summary"
                 :class="isNA(it.name) || isNA(it.summary) ? 'text-warn' : 'text-txt2'"
@@ -390,9 +390,9 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
       <section v-if="doc.components?.length" class="report-section" data-testid="plan-sec-components">
         <h3 class="report-heading">{{ t('pages.plan.sections.components') }}</h3>
         <ul class="mt-2 space-y-1.5">
-          <li v-for="(c, ci) in doc.components" :key="c.name || ci" class="text-[13px] text-txt2">
+          <li v-for="(c, ci) in doc.components" :key="c.name || ci" class="text-body-sm text-txt2">
             <div class="group flex flex-wrap items-center gap-2">
-              <code class="font-mono text-[11px] text-txt3">{{ c.name }}</code>
+              <code class="font-mono text-caption text-txt3">{{ c.name }}</code>
               <span
                 v-if="c.responsibility"
                 :class="isNA(c.name) ? 'text-warn' : 'text-txt2'"
@@ -410,7 +410,7 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
           <AnnotateBtn json-path="interaction" :label="t('pages.plan.sections.interaction')" />
         </div>
         <div
-          class="mt-1 text-[13px] leading-relaxed"
+          class="mt-1 text-body-sm leading-relaxed"
           :class="isNA(doc.interaction.summary) ? 'text-warn' : 'text-txt2'"
           data-testid="plan-body-interaction"
         >
@@ -427,7 +427,7 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
             :key="(d.source || '') + di"
             type="button"
             role="tab"
-            class="shrink-0 rounded-full px-2 py-0.5 text-[11px] leading-tight transition-colors"
+            class="shrink-0 rounded-full px-2 py-0.5 text-caption leading-tight transition-colors"
             :class="(activeTab.interaction ?? 0) === di ? '' : 'bg-base text-txt3'"
             :style="
               (activeTab.interaction ?? 0) === di
@@ -439,7 +439,7 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
             @click="selectTab('interaction', di)"
           >
             <span>{{ tabLabel(d, di) }}</span>
-            <span v-if="d.scope" class="ml-1 text-[11px] opacity-70">{{ d.scope }}</span>
+            <span v-if="d.scope" class="ml-1 text-caption opacity-70">{{ d.scope }}</span>
           </button>
         </div>
         <MermaidDiagram
@@ -456,7 +456,7 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
           <AnnotateBtn json-path="test_design" :label="t('pages.plan.sections.testDesign')" />
         </div>
         <div
-          class="mt-1 text-[13px] leading-relaxed whitespace-pre-wrap"
+          class="mt-1 text-body-sm leading-relaxed whitespace-pre-wrap"
           :class="isNA(doc.test_design) ? 'text-warn' : 'text-txt2'"
           data-testid="plan-body-test"
         >
@@ -475,12 +475,12 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
           <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full" :class="st(g.status).dot" />
           <div class="min-w-0 flex-1">
             <div class="group flex flex-wrap items-center gap-2">
-              <code class="shrink-0 rounded bg-base px-1.5 py-0.5 font-mono text-[11px] text-txt3">{{ g.id }}</code>
+              <code class="shrink-0 rounded bg-base px-1.5 py-0.5 font-mono text-caption text-txt3">{{ g.id }}</code>
               <span class="report-heading">{{ g.title }}</span>
               <AnnotateBtn :json-path="`goals[${g.id || gi}]`" :label="g.title || `目标 ${gi + 1}`" />
-              <span class="ml-auto shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium" :class="st(g.status).cls">{{ st(g.status).label }}</span>
+              <span class="ml-auto shrink-0 rounded-md px-2 py-0.5 text-caption font-medium" :class="st(g.status).cls">{{ st(g.status).label }}</span>
             </div>
-            <div v-if="g.detail" class="mt-1 text-[13px] leading-relaxed text-txt2" data-testid="plan-body-goal-detail">{{ g.detail }}</div>
+            <div v-if="g.detail" class="mt-1 text-body-sm leading-relaxed text-txt2" data-testid="plan-body-goal-detail">{{ g.detail }}</div>
           </div>
         </div>
 
@@ -489,12 +489,12 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
             <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" :class="st(s.status).dot" />
             <div class="min-w-0 flex-1">
               <div class="group flex flex-wrap items-center gap-2">
-                <code class="shrink-0 rounded bg-base px-1.5 py-0.5 font-mono text-[11px] text-txt3">{{ s.id }}</code>
-                <span class="text-[13px] text-txt2">{{ s.title }}</span>
+                <code class="shrink-0 rounded bg-base px-1.5 py-0.5 font-mono text-caption text-txt3">{{ s.id }}</code>
+                <span class="text-body-sm text-txt2">{{ s.title }}</span>
                 <AnnotateBtn :json-path="`goals[${g.id || gi}].subgoals[${s.id || si}]`" :label="s.title || `小目标 ${si + 1}`" />
-                <span class="ml-auto shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium" :class="st(s.status).cls">{{ st(s.status).label }}</span>
+                <span class="ml-auto shrink-0 rounded-md px-2 py-0.5 text-caption font-medium" :class="st(s.status).cls">{{ st(s.status).label }}</span>
               </div>
-              <div v-if="s.detail" class="mt-1 text-[13px] leading-relaxed text-txt2" data-testid="plan-body-subgoal-detail">{{ s.detail }}</div>
+              <div v-if="s.detail" class="mt-1 text-body-sm leading-relaxed text-txt2" data-testid="plan-body-subgoal-detail">{{ s.detail }}</div>
             </div>
           </div>
         </div>

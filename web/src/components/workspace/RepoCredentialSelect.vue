@@ -86,13 +86,13 @@ onMounted(() => {
         />
       </template>
     </AppSelect>
-    <p v-if="error" role="alert" class="m-0 text-[11px] text-err">
+    <p v-if="error" role="alert" class="m-0 text-caption text-err">
       {{ error }} <button type="button" class="underline" @click="load">{{ copy('retry') }}</button>
     </p>
-    <p v-else-if="mismatch" role="alert" class="m-0 text-[11px] text-err" data-testid="repo-credential-mismatch">
+    <p v-else-if="mismatch" role="alert" class="m-0 text-caption text-err" data-testid="repo-credential-mismatch">
       {{ current ? copy('mismatch') : copy('missing') }}
     </p>
-    <p v-else class="m-0 text-[11px] leading-5 text-txt3">
+    <p v-else class="m-0 text-caption leading-5 text-txt3">
       {{ repoUrl.trim() && !fitting.length && !loading ? copy('noneFits') : copy('hint') }}
       <RouterLink to="/settings/credentials" class="text-accent-2">{{ copy('manage') }}</RouterLink>
     </p>

@@ -85,10 +85,10 @@ defineExpose({ reset: startClock, elapsedSec, stuck })
       <i class="hard-hb inline-block w-[3px] bg-accent" style="height: 8px; animation-delay: 0.15s" />
       <i class="hard-hb inline-block w-[3px] bg-accent" style="height: 12px; animation-delay: 0.3s" />
     </span>
-    <p class="text-[13px] font-semibold text-txt" data-testid="hard-load-stage">{{ stageLabel }}</p>
+    <p class="text-body-sm font-semibold text-txt" data-testid="hard-load-stage">{{ stageLabel }}</p>
     <div
       v-if="stuck"
-      class="rounded-lg max-w-[360px] border border-warn/40 bg-warn/10 px-2.5 py-2 text-[12px] text-warn"
+      class="rounded-lg max-w-[360px] border border-warn/40 bg-warn/10 px-2.5 py-2 text-control text-warn"
       data-testid="hard-load-stuck"
     >
       {{ t('common.loading.stuck') }}
@@ -96,7 +96,7 @@ defineExpose({ reset: startClock, elapsedSec, stuck })
     <button
       v-if="stuck && showRetry"
       type="button"
-      class="rounded-lg mt-1 inline-flex min-h-11 min-w-[44px] items-center justify-center border border-line bg-surface px-3 text-[12px] font-medium text-txt hover:bg-elevated"
+      class="rounded-lg mt-1 inline-flex min-h-11 min-w-[44px] items-center justify-center border border-line bg-surface px-3 text-control font-medium text-txt hover:bg-elevated"
       data-testid="hard-load-retry"
       @click="onRetry"
     >

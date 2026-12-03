@@ -144,19 +144,19 @@ defineExpose({
         <Icon name="chat" :size="16" />
       </div>
       <div class="min-w-0 flex-1">
-        <div class="text-[14px] font-semibold text-txt [overflow-wrap:anywhere]">{{ nodeLabel }}</div>
-        <div class="text-[11px] text-txt3 [overflow-wrap:anywhere]">{{ t('pages.runDetail.clarifyFailed.subtitle', { id: nodeId }) }}</div>
+        <div class="text-size-14 font-semibold text-txt [overflow-wrap:anywhere]">{{ nodeLabel }}</div>
+        <div class="text-caption text-txt3 [overflow-wrap:anywhere]">{{ t('pages.runDetail.clarifyFailed.subtitle', { id: nodeId }) }}</div>
       </div>
       <StatusPill status="failed" />
     </div>
     <div class="rounded-lg mb-3 border border-err/40 bg-err/5 p-3.5">
-      <div class="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-err">
+      <div class="mb-2 flex items-center gap-1.5 text-caption font-semibold uppercase tracking-wide text-err">
         <Icon name="alert" :size="14" />
         {{ t('pages.runDetail.clarifyFailed.errorTitle') }}
       </div>
-      <pre class="min-w-0 max-w-full overflow-x-auto whitespace-pre font-mono text-[11px] leading-relaxed text-txt2">{{ nodeError }}</pre>
+      <pre class="min-w-0 max-w-full overflow-x-auto whitespace-pre font-mono text-caption leading-relaxed text-txt2">{{ nodeError }}</pre>
     </div>
-    <p class="text-[11px] text-txt3">{{ t('pages.runDetail.clarifyFailed.hint') }}</p>
+    <p class="text-caption text-txt3">{{ t('pages.runDetail.clarifyFailed.hint') }}</p>
   </div>
   <ReviewShell
     :scope-key="`run-clarify:${runId}:${clarify?.nodeId || nodeId}:${clarify?.iteration ?? 1}`"

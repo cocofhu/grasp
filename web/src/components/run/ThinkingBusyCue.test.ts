@@ -174,7 +174,7 @@ describe('ThinkingBusyCue', () => {
     expect(sheen).toMatch(/rgb\(var\(--c-txt2\) \/ \.82\)/)
     expect(sheen).toMatch(/background-clip:\s*text/)
     expect(sheen).not.toMatch(/--c-accent|--grad-logo|#7[Bb]61[Ff]{2}|brand/)
-    expect(css).toMatch(/font-size:\s*11px/)
+    expect(css).toMatch(/font-size:\s*var\(--font-size-caption\)/)
     expect(css).toMatch(/font-weight:\s*400/)
   })
 

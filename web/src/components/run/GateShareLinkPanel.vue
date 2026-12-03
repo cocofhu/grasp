@@ -275,13 +275,13 @@ function close() {
     @close="close"
   >
     <div v-if="target" class="space-y-4 text-sm text-txt" data-testid="gate-share-panel-body">
-      <p class="rounded-lg border border-warn/35 bg-warn/10 px-3 py-2 text-[13px] text-warn" role="note">
+      <p class="rounded-lg border border-warn/35 bg-warn/10 px-3 py-2 text-body-sm text-warn" role="note">
         {{ t('pages.gatesInbox.share.safetyHint') }}
       </p>
 
       <p
         v-if="loopbackBlocked"
-        class="rounded-lg border border-err/40 bg-err/10 px-3 py-2 text-[13px] text-err"
+        class="rounded-lg border border-err/40 bg-err/10 px-3 py-2 text-body-sm text-err"
         role="alert"
         data-testid="gate-share-loopback-warning"
       >
@@ -289,7 +289,7 @@ function close() {
       </p>
       <p
         v-else
-        class="rounded-lg border border-ok/35 bg-ok/10 px-3 py-2 text-[13px] text-ok"
+        class="rounded-lg border border-ok/35 bg-ok/10 px-3 py-2 text-body-sm text-ok"
         role="note"
         data-testid="gate-share-origin-hint"
       >
@@ -357,7 +357,7 @@ function close() {
               />
             </span>
             <span class="min-w-0">
-              <span class="block text-[13px] font-semibold text-txt">
+              <span class="block text-body-sm font-semibold text-txt">
                 {{ t(`pages.gatesInbox.share.permission.${preset}`) }}
               </span>
               <span class="mt-0.5 block text-xs text-txt3">
@@ -369,7 +369,7 @@ function close() {
 
         <button
           type="button"
-          class="rounded-md inline-flex min-h-11 w-full items-center justify-center gap-2 bg-accent px-3 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-45"
+          class="rounded-md inline-flex min-h-11 w-full items-center justify-center gap-2 btn-accent px-3 text-sm font-medium disabled:opacity-45"
           data-testid="gate-share-create"
           :disabled="busy"
           :aria-busy="busy ? 'true' : undefined"
@@ -390,7 +390,7 @@ function close() {
       <div v-else class="space-y-3">
         <div class="flex flex-wrap items-center gap-2" data-testid="gate-share-active-meta">
           <span
-            class="rounded-md border border-accent/45 bg-accent/10 px-2 py-0.5 text-[11px] text-accent-2"
+            class="rounded-md border border-accent/45 bg-accent/10 px-2 py-0.5 text-caption text-accent-2"
             data-testid="gate-share-preset-chip"
           >
             {{ activePresetChip }}
@@ -401,7 +401,7 @@ function close() {
         </div>
         <label class="block text-xs font-medium text-txt2">{{ t('pages.gatesInbox.share.linkLabel') }}</label>
         <textarea
-          class="rounded-lg w-full border bg-elevated px-3 py-2 font-mono text-[12px] text-txt"
+          class="rounded-lg w-full border bg-elevated px-3 py-2 font-mono text-control text-txt"
           :class="loopbackBlocked ? 'border-err/45' : 'border-line'"
           rows="3"
           readonly
@@ -423,7 +423,7 @@ function close() {
         <div class="flex flex-wrap gap-2">
           <button
             type="button"
-            class="rounded-md inline-flex min-h-11 items-center gap-1.5 bg-accent px-3 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-45"
+            class="rounded-md inline-flex min-h-11 items-center gap-1.5 btn-accent px-3 text-xs font-medium disabled:opacity-45"
             data-testid="gate-share-copy"
             :disabled="busy || !copyAllowed"
             :aria-busy="busy ? 'true' : undefined"
@@ -459,7 +459,7 @@ function close() {
         data-testid="gate-share-confirm"
         role="alertdialog"
       >
-        <p class="text-[13px] text-txt">
+        <p class="text-body-sm text-txt">
           {{
             confirmKind === 'regen'
               ? t('pages.gatesInbox.share.confirmRegen')

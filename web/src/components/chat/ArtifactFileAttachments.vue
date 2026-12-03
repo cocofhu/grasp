@@ -86,7 +86,7 @@ function imageStyle(file: ArtifactAttachment) {
         </span>
         <span class="min-w-0">
           <span class="block truncate text-xs font-semibold text-txt">{{ file.name }}</span>
-          <span class="artifact-chip__meta block truncate text-[10px] leading-4">{{ sizeLabel(file.sizeBytes) }} · v{{ file.revision }}</span>
+          <span class="artifact-chip__meta block truncate text-micro leading-4">{{ sizeLabel(file.sizeBytes) }} · v{{ file.revision }}</span>
         </span>
       </button>
       <a
@@ -111,9 +111,9 @@ function imageStyle(file: ArtifactAttachment) {
 <style scoped>
 .artifact-chip {
   --chip-bg: rgb(var(--c-elevated));
-  --chip-line: rgb(50 50 58);
-  --chip-meta: rgb(142 142 152);
-  --thumb-line: rgb(74 74 84);
+  --chip-line: var(--attachment-border);
+  --chip-meta: var(--attachment-meta);
+  --thumb-line: var(--attachment-thumb-border);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -122,7 +122,7 @@ function imageStyle(file: ArtifactAttachment) {
   height: 52px;
   padding: 0 4px 0 8px;
   border: 1px solid var(--chip-line);
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: var(--chip-bg);
   transition: border-color 0.15s, background-color 0.15s;
 }
@@ -137,7 +137,7 @@ function imageStyle(file: ArtifactAttachment) {
 }
 .artifact-chip:hover,
 .artifact-chip:focus-within {
-  border-color: #7b61ff;
+  border-color: rgb(var(--c-brand));
   background: rgb(var(--c-accent-dim) / 0.6);
 }
 .artifact-chip__body {
@@ -147,14 +147,14 @@ function imageStyle(file: ArtifactAttachment) {
   gap: 10px;
   min-width: 0;
   height: 100%;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: inherit;
   text-align: left;
 }
 .artifact-chip__body:disabled { cursor: default; }
 .artifact-chip__body:focus-visible,
 .artifact-chip__download:focus-visible {
-  outline: 2px solid #7b61ff;
+  outline: 2px solid rgb(var(--c-brand));
   outline-offset: 2px;
 }
 .artifact-chip__meta { color: var(--chip-meta); }
@@ -167,11 +167,11 @@ function imageStyle(file: ArtifactAttachment) {
   height: 36px;
   overflow: hidden;
   border: 1px solid var(--thumb-line);
-  border-radius: 7px;
+  border-radius: var(--radius-7);
 }
 /* Light in both themes: transparent grey artwork disappears on a dark checkerboard. */
-.artifact-chip__thumb--image { background: repeating-conic-gradient(#ececef 0 25%, #fff 0 50%) 0 0 / 6px 6px; }
-.artifact-chip__thumb--video { background: #0e0e11; }
+.artifact-chip__thumb--image { background: repeating-conic-gradient(var(--attachment-checker) 0 25%, #fff 0 50%) 0 0 / 6px 6px; }
+.artifact-chip__thumb--video { background: var(--attachment-thumb); }
 .artifact-chip__play {
   position: absolute;
   display: flex;
@@ -180,8 +180,8 @@ function imageStyle(file: ArtifactAttachment) {
   width: 16px;
   height: 16px;
   border: 1px solid rgba(255, 255, 255, 0.6);
-  border-radius: 9999px;
-  background: rgba(14, 14, 17, 0.55);
+  border-radius: var(--radius-full);
+  background: var(--attachment-thumb-overlay);
   color: #fff;
 }
 .artifact-chip__download {
@@ -191,7 +191,7 @@ function imageStyle(file: ArtifactAttachment) {
   justify-content: center;
   width: 30px;
   height: 30px;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   color: rgb(var(--c-txt2));
   opacity: 0;
   transition: opacity 0.15s, background-color 0.15s, color 0.15s;
@@ -204,6 +204,6 @@ function imageStyle(file: ArtifactAttachment) {
 }
 .artifact-chip__download:hover {
   background: rgb(var(--c-accent-dim));
-  color: #7b61ff;
+  color: rgb(var(--c-brand));
 }
 </style>

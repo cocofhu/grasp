@@ -39,7 +39,7 @@ function switchTab(name: 'comments' | 'artifact') {
     <div class="flex shrink-0 border-b border-line">
       <button
         type="button"
-        class="flex-1 border-b-2 px-2 py-2.5 text-[13px]"
+        class="flex-1 border-b-2 px-2 py-2.5 text-body-sm"
         :class="
           tab === 'comments'
             ? 'border-accent bg-accent-dim text-txt'
@@ -52,7 +52,7 @@ function switchTab(name: 'comments' | 'artifact') {
       </button>
       <button
         type="button"
-        class="flex-1 border-b-2 px-2 py-2.5 text-[13px]"
+        class="flex-1 border-b-2 px-2 py-2.5 text-body-sm"
         :class="
           tab === 'artifact'
             ? 'border-accent bg-accent-dim text-txt'
@@ -67,7 +67,7 @@ function switchTab(name: 'comments' | 'artifact') {
 
     <div
       v-if="artifactCommitted"
-      class="rounded-lg mx-3 mt-2 shrink-0 border border-warn/35 bg-warn/10 px-2.5 py-2 text-[12px] text-warn"
+      class="rounded-lg mx-3 mt-2 shrink-0 border border-warn/35 bg-warn/10 px-2.5 py-2 text-control text-warn"
       data-testid="comment-artifact-committed-banner"
     >
       {{ t('pages.gateApproval.commentPins.committedBanner') }}
@@ -80,7 +80,7 @@ function switchTab(name: 'comments' | 'artifact') {
     >
       <div
         v-if="!sortedPins.length"
-        class="rounded-lg border border-dashed border-line px-3 py-7 text-center text-[13px] text-txt3"
+        class="rounded-lg border border-dashed border-line px-3 py-7 text-center text-body-sm text-txt3"
         data-testid="comment-pins-empty"
       >
         {{ t('pages.gateApproval.commentPins.empty') }}
@@ -96,15 +96,15 @@ function switchTab(name: 'comments' | 'artifact') {
         >
           <div class="mb-1.5 flex items-center justify-between gap-2">
             <span class="font-mono text-xs text-accent">#{{ pin.seq }}</span>
-            <span class="rounded-md border border-line px-1.5 text-[11px] text-txt2">
+            <span class="rounded-md border border-line px-1.5 text-caption text-txt2">
               {{ t('pages.gateApproval.commentPins.badgeLabel') }}
             </span>
           </div>
-          <p class="mb-1.5 whitespace-pre-wrap text-[13px] text-txt">{{ pin.comment }}</p>
-          <div class="truncate font-mono text-[11px] text-txt3" :title="pin.selector">
+          <p class="mb-1.5 whitespace-pre-wrap text-body-sm text-txt">{{ pin.comment }}</p>
+          <div class="truncate font-mono text-caption text-txt3" :title="pin.selector">
             {{ pin.selector }}
           </div>
-          <div class="mt-1 text-[11px] text-txt3">
+          <div class="mt-1 text-caption text-txt3">
             {{
               pin.screenshot === 'present'
                 ? t('pages.gateApproval.commentPins.hasShot')
@@ -115,14 +115,14 @@ function switchTab(name: 'comments' | 'artifact') {
           <div class="mt-2 flex gap-1.5">
             <button
               type="button"
-              class="rounded-md border border-line px-2 py-1 text-[11px] text-txt2 hover:text-txt"
+              class="rounded-md border border-line px-2 py-1 text-caption text-txt2 hover:text-txt"
               @click.stop="emit('edit', pin.id)"
             >
               {{ t('pages.gateApproval.commentPins.edit') }}
             </button>
             <button
               type="button"
-              class="rounded-md border border-err/35 px-2 py-1 text-[11px] text-err hover:bg-err/10"
+              class="rounded-md border border-err/35 px-2 py-1 text-caption text-err hover:bg-err/10"
               data-testid="comment-pin-delete"
               @click.stop="emit('delete', pin.id)"
             >
@@ -138,7 +138,7 @@ function switchTab(name: 'comments' | 'artifact') {
       class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-3"
       data-testid="comment-panel-artifact"
     >
-      <div class="text-[11px] text-txt3" data-testid="comment-artifact-meta">
+      <div class="text-caption text-txt3" data-testid="comment-artifact-meta">
         {{
           artifactCommitted
             ? t('pages.gateApproval.commentPins.metaCommitted')
@@ -146,12 +146,12 @@ function switchTab(name: 'comments' | 'artifact') {
         }}
       </div>
       <pre
-        class="rounded-lg max-h-[260px] overflow-auto border border-line bg-base p-2.5 font-mono text-[11px] leading-relaxed text-txt2 whitespace-pre-wrap"
+        class="rounded-lg max-h-[260px] overflow-auto border border-line bg-base p-2.5 font-mono text-caption leading-relaxed text-txt2 whitespace-pre-wrap"
         data-testid="comment-artifact-preview"
       >{{ previewText }}</pre>
       <button
         type="button"
-        class="w-full bg-accent px-3 py-2 text-xs font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
+        class="w-full btn-accent px-3 py-2 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-45"
         :disabled="!canWrite"
         data-testid="comment-artifact-write"
         @click="emit('write')"
@@ -162,8 +162,8 @@ function switchTab(name: 'comments' | 'artifact') {
             : t('pages.gateApproval.commentPins.writeArtifact')
         }}
       </button>
-      <p v-if="writeError" class="text-[11px] text-err" role="alert">{{ writeError }}</p>
-      <p class="text-[11px] text-txt3">
+      <p v-if="writeError" class="text-caption text-err" role="alert">{{ writeError }}</p>
+      <p class="text-caption text-txt3">
         {{ t('pages.gateApproval.commentPins.hardScopeHint') }}
       </p>
     </div>

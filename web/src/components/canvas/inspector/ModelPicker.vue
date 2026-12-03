@@ -90,18 +90,18 @@ const backendLabel = computed(() => (backend.value ? t(`pages.workspace.credenti
 
 <template>
   <div class="relative" data-testid="model-picker" :data-state="!agent ? 'no-agent' : 'binding'">
-    <p v-if="!agent" class="text-[12px] text-txt3" data-testid="model-picker-no-agent">{{ t('canvas.inspector.model.needAgent') }}</p>
+    <p v-if="!agent" class="text-control text-txt3" data-testid="model-picker-no-agent">{{ t('canvas.inspector.model.needAgent') }}</p>
 
     <section v-else class="rounded-lg border border-line bg-base/50 p-3" data-testid="model-picker-binding-summary">
-      <div class="flex items-center justify-between gap-3"><p class="m-0 text-[12px] font-semibold text-txt">{{ backendLabel }} · {{ summaryConfiguration ? c.configuration : c.source }}</p><RouterLink :to="studioMetaLink" class="shrink-0 text-[11px] text-accent-2" data-testid="model-picker-binding-edit">{{ c.edit }}</RouterLink></div>
+      <div class="flex items-center justify-between gap-3"><p class="m-0 text-control font-semibold text-txt">{{ backendLabel }} · {{ summaryConfiguration ? c.configuration : c.source }}</p><RouterLink :to="studioMetaLink" class="shrink-0 text-caption text-accent-2" data-testid="model-picker-binding-edit">{{ c.edit }}</RouterLink></div>
       <p v-if="summaryLoading || credentials === null" class="mb-0 mt-2 text-xs text-txt3">{{ c.loading }}</p>
       <p v-else-if="summaryProblem" role="status" class="mb-0 mt-2 text-xs leading-5 text-warn" data-testid="model-picker-binding-error">{{ summaryProblem }}</p>
       <div v-else-if="summaryBinding" class="mt-2 space-y-1.5 text-xs text-txt2">
         <p v-if="summaryConfiguration" class="m-0 break-words font-medium" data-testid="model-picker-binding-configuration">{{ summaryConfiguration.name }}</p>
         <p class="m-0 break-words" data-testid="model-picker-binding-source">{{ summaryBinding.kind === 'platform' ? c.platform : summaryConnection?.name }} · {{ summaryCredential?.name }}</p>
         <p class="m-0 break-all font-mono" data-testid="model-picker-binding-model">{{ summaryBinding.modelId || c.autoModel }}</p>
-        <p v-if="summaryConnection" class="m-0 break-all text-[11px] text-txt3">{{ summaryConnection.protocol }} · {{ summaryConnection.baseUrl }}</p>
-        <p v-for="(model, role) in summaryBinding.toolSettings?.modelRoles || {}" :key="role" class="m-0 break-all text-[11px] text-txt3">{{ c[`role_${role}` as keyof typeof c] || role }} · {{ model }}</p>
+        <p v-if="summaryConnection" class="m-0 break-all text-caption text-txt3">{{ summaryConnection.protocol }} · {{ summaryConnection.baseUrl }}</p>
+        <p v-for="(model, role) in summaryBinding.toolSettings?.modelRoles || {}" :key="role" class="m-0 break-all text-caption text-txt3">{{ c[`role_${role}` as keyof typeof c] || role }} · {{ model }}</p>
       </div>
     </section>
 

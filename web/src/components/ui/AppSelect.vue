@@ -388,7 +388,7 @@ onBeforeUnmount(() => {
       :class="[
         variant === 'ghost' ? 'app-select-trigger--ghost px-2 text-txt2' : 'bg-base px-3 py-2 text-txt',
         size === 'sm' ? 'app-select-trigger--sm' : '',
-        size === 'sm' ? 'text-[12px]' : 'text-sm',
+        size === 'sm' ? 'text-control' : 'text-sm',
         invalid ? 'border-err' : open ? variant === 'ghost' ? 'border-accent/35 bg-accent-dim/40' : 'border-accent' : variant === 'ghost' ? 'border-transparent bg-transparent hover:border-line hover:bg-elevated/60' : 'border-line hover:border-line-strong',
         disabled ? 'cursor-default text-txt3' : '',
       ]"
@@ -439,7 +439,7 @@ onBeforeUnmount(() => {
               :aria-expanded="open"
               :aria-controls="listboxId"
               :aria-activedescendant="activeDescendant"
-              class="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-[12px] text-txt outline-none transition placeholder:text-txt3 focus:border-accent"
+              class="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-control text-txt outline-none transition placeholder:text-txt3 focus:border-accent"
               :placeholder="searchPlaceholder || t('common.search.optionPlaceholder')"
               :aria-label="searchPlaceholder || t('common.search.optionPlaceholder')"
               autocomplete="off"
@@ -466,7 +466,7 @@ onBeforeUnmount(() => {
               class="app-select-option flex w-full items-center gap-2 rounded-md px-2.5 text-left transition"
               :class="[
                 variant === 'ghost' ? 'app-select-option--ghost py-1.5' : 'py-2',
-                size === 'sm' ? 'text-[12px]' : 'text-sm',
+                size === 'sm' ? 'text-control' : 'text-sm',
                 row.value === modelValue ? 'text-accent-2' : 'text-txt2',
                 i === activeIndex ? variant === 'ghost' ? 'bg-accent-dim' : 'bg-accent-dim text-txt' : 'hover:bg-elevated',
               ]"
@@ -481,7 +481,7 @@ onBeforeUnmount(() => {
               <span v-else class="min-w-0 flex-1 truncate" v-html="highlight(row.label)" />
               <span
                 v-if="row.hint"
-                class="min-w-0 shrink-0 truncate text-[11px] text-txt3"
+                class="min-w-0 shrink-0 truncate text-caption text-txt3"
                 v-html="highlight(row.hint)"
               />
               <Icon
@@ -493,7 +493,7 @@ onBeforeUnmount(() => {
             </button>
             <p
               v-if="!rows.length"
-              class="px-2.5 py-4 text-center text-[12px] text-txt3"
+              class="px-2.5 py-4 text-center text-control text-txt3"
               :data-test="loading ? 'app-select-loading' : 'app-select-empty'"
             >
               {{ loading ? t('common.search.loadingOptions') : emptyText || t('common.empty.noMatchingOptions') }}
@@ -528,7 +528,7 @@ onBeforeUnmount(() => {
   opacity: .6;
 }
 .app-select-panel--ghost {
-  box-shadow: 0 6px 20px rgb(0 0 0 / .1);
+  box-shadow: var(--shadow-select-menu);
 }
 .app-select-option--ghost {
   min-height: 32px;

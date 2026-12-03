@@ -149,7 +149,7 @@ onBeforeUnmount(() => {
     <button
       ref="trigger"
       type="button"
-      class="rounded-md inline-flex items-center gap-0.5 border border-line bg-elevated px-1.5 py-px text-[10px] text-txt2 hover:border-line-strong hover:text-txt"
+      class="rounded-md inline-flex items-center gap-0.5 border border-line bg-elevated px-1.5 py-px text-micro text-txt2 hover:border-line-strong hover:text-txt"
       :class="{ 'border-accent/60 text-txt': open }"
       :aria-expanded="open ? 'true' : 'false'"
       aria-haspopup="listbox"
@@ -175,7 +175,7 @@ onBeforeUnmount(() => {
           :key="choice.index"
           type="button"
           role="option"
-          class="flex w-full items-center px-2.5 py-1.5 text-left text-[11px] transition"
+          class="flex w-full items-center px-2.5 py-1.5 text-left text-caption transition"
           :class="
             !choice.available
               ? 'cursor-not-allowed text-txt3 opacity-45'

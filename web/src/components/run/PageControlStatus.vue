@@ -18,7 +18,7 @@ const view = computed(() => {
 
 <template>
   <span
-    class="inline-flex min-w-0 items-center gap-1.5 text-[11px] leading-snug text-txt3"
+    class="inline-flex min-w-0 items-center gap-1.5 text-caption leading-snug text-txt3"
     role="status"
     data-testid="page-control-status"
     :data-state="view.key"
