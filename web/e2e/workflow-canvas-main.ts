@@ -17,15 +17,16 @@ import { CANVAS_AGENTS } from './workflow-canvas-fixtures'
 
 const params = new URLSearchParams(window.location.search)
 
-/** Read-only run canvas: default workflow with a running or failed status map. */
+/** Read-only run canvas: default workflow with a running, waiting or failed node. */
 const RunCanvasFixture = defineComponent({
   setup() {
     const t = i18n.global.t as (key: string) => string
     const graph = buildDefaultWorkflow(CANVAS_AGENTS, t)
-    const failed = params.get('scenario') === 'failed'
+    const scenario = params.get('scenario')
+    const failed = scenario === 'failed'
     const statusMap: Record<string, NodeRunStatus> = failed
       ? { input: 'completed', clarify: 'completed', implement: 'completed', test_review: 'failed' }
-      : { input: 'completed', clarify: 'completed', implement: 'running' }
+      : { input: 'completed', clarify: 'completed', implement: scenario === 'waiting' ? 'waiting_human' : 'running' }
     const iterations = failed ? { implement: 2, test_review: 2 } : { implement: 2 }
     const failReasons = failed ? { test_review: '单测 3 项失败：登录接口返回 500' } : {}
     // async=1 mirrors the run page: the canvas mounts with an empty graph and the run arrives later.

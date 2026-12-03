@@ -190,7 +190,7 @@ function pick(action: NodeMenuAction) {
     <div v-if="isRun && data.status === 'waiting_human' && ctx" class="cnode-reply">
       <button
         type="button"
-        class="nodrag inline-flex h-6 items-center gap-1 rounded-md bg-warn px-2 text-caption font-medium text-base hover:opacity-90"
+        class="nodrag inline-flex h-6 items-center gap-1 rounded-md bg-warn px-2 font-medium text-base hover:opacity-90"
         data-testid="canvas-node-reply"
         @click.stop="ctx.onReply(id)"
       >
