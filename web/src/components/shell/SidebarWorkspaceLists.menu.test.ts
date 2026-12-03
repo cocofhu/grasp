@@ -32,6 +32,9 @@ import SidebarWorkspaceLists from './SidebarWorkspaceLists.vue'
 import { vHoverInk } from '@/lib/shared/hoverInkDirective'
 import { useSoloSessions } from '@/lib/solo/useSoloSessions'
 import { __resetSidebarSectionsForTests } from '@/lib/shared/sidebarSections'
+import { RECENT_POLL_MS } from '@/lib/run/recentRuns'
+import { usePendingGates } from '@/lib/inbox/usePendingGates'
+import type { InboxItem } from '@/lib/shared/types'
 
 async function setup(path = '/') {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { template: '<div />' } }] })
@@ -237,6 +240,52 @@ describe('sidebar 历史执行 row menu', () => {
     expect(wrapper.find('[data-testid="sidebar-recent-rename-input"]').exists()).toBe(false)
     expect(wrapper.get('[data-solo-id="closed"] .workspace-list-title').text()).toBe('改名')
     expect(useSoloSessions().sessions.value.find((s) => s.id === 'closed')?.title).toBe('改名')
+    wrapper.unmount()
+  })
+
+  it('ignores a run list that was already in flight when the delete finished', async () => {
+    mocks.deleteRun.mockResolvedValue({ status: 'deleted' })
+    const { wrapper } = await setup('/')
+    let resolveList!: (v: unknown) => void
+    mocks.listRuns.mockReturnValueOnce(new Promise((r) => { resolveList = r }))
+    vi.advanceTimersByTime(RECENT_POLL_MS)
+    await flushPromises()
+    expect(mocks.listRuns).toHaveBeenCalledTimes(2)
+    await openMenu(wrapper, '[data-run-id="r3"]')
+    await click('[data-testid="sidebar-recent-menu-delete"]')
+    await click('[data-testid="sidebar-recent-delete-confirm"]')
+    resolveList({ items: [run('r3', 'completed', '2026-11-03T10:00:00Z'), run('r1', 'failed', '2026-11-03T08:00:00Z')], total: 2 })
+    await flushPromises()
+    expect(order(wrapper)).toEqual(['solo:closed', 'r1'])
+    wrapper.unmount()
+  })
+
+  it('refuses a Solo name longer than the 60 characters the server keeps', async () => {
+    const { wrapper } = await setup('/')
+    await openMenu(wrapper, '[data-solo-id="closed"]')
+    await click('[data-testid="sidebar-recent-menu-rename"]')
+    const input = wrapper.get('[data-testid="sidebar-recent-rename-input"]')
+    await input.setValue('长'.repeat(61))
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(mocks.renameSoloSession).not.toHaveBeenCalled()
+    expect(mocks.toastError).toHaveBeenCalledWith(nav.nav.soloNameTooLong)
+    wrapper.unmount()
+  })
+
+  it('writes a run rename into the pending titles that override the row', async () => {
+    mocks.updateRunTitle.mockResolvedValue({ id: 'r3', title: '新名字' })
+    const gates = usePendingGates()
+    gates.displayedItems.value = [{ runId: 'r3', runTitle: '旧名字' } as InboxItem]
+    const { wrapper } = await setup('/')
+    await openMenu(wrapper, '[data-run-id="r3"]')
+    await click('[data-testid="sidebar-recent-menu-rename"]')
+    const input = wrapper.get('[data-testid="sidebar-recent-rename-input"]')
+    await input.setValue('新名字')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(gates.displayedItems.value[0].runTitle).toBe('新名字')
+    gates.displayedItems.value = []
     wrapper.unmount()
   })
 })

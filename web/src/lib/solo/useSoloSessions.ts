@@ -9,6 +9,11 @@ const loaded = ref(false)
 const loading = ref(false)
 const error = ref('')
 let inflight: Promise<void> | null = null
+/** Local renames (session) and deletes (null) made while a refresh is in flight; its older snapshot must not undo them. */
+let flightEdits: Map<string, SoloSession | null> | null = null
+
+/** Matches SoloService title truncation (Unicode code points); explicit rename must reject past this. */
+export const SOLO_TITLE_MAX = 60
 
 /** Open sessions, including stopped ones that can resume. */
 export function isSoloActive(s: Pick<SoloSession, 'status'>): boolean {
@@ -30,10 +35,21 @@ export function useSoloSessions() {
   async function refresh() {
     if (inflight) return inflight
     loading.value = true
+    const edits = new Map<string, SoloSession | null>()
+    flightEdits = edits
     inflight = (async () => {
       try {
         const r = await api.listSoloSessions()
-        sessions.value = r.sessions ?? []
+        let next = r.sessions ?? []
+        if (edits.size) {
+          next = next.filter((s) => edits.get(s.id) !== null).map((s) => {
+            const edit = edits.get(s.id)
+            return edit && !(Date.parse(s.updatedAt) > Date.parse(edit.updatedAt)) ? edit : s
+          })
+          const added = [...edits.values()].filter((s): s is SoloSession => !!s && !next.some((x) => x.id === s.id))
+          next = [...added, ...next]
+        }
+        sessions.value = next
         if (r.maxSandboxes > 0) maxSandboxes.value = r.maxSandboxes
         usedSandboxes.value = r.usedSandboxes ?? 0
         error.value = ''
@@ -43,6 +59,7 @@ export function useSoloSessions() {
         loaded.value = true
         loading.value = false
         inflight = null
+        if (flightEdits === edits) flightEdits = null
       }
     })()
     return inflight
@@ -53,10 +70,12 @@ export function useSoloSessions() {
     const i = sessions.value.findIndex((x) => x.id === s.id)
     if (i >= 0) sessions.value.splice(i, 1, s)
     else sessions.value.unshift(s)
+    flightEdits?.set(s.id, s)
   }
 
   function remove(id: string) {
     sessions.value = sessions.value.filter((x) => x.id !== id)
+    flightEdits?.set(id, null)
   }
 
   const active = computed(() => sessions.value.filter(isSoloActive))

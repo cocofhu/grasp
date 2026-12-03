@@ -14,7 +14,8 @@ import { displayRunTitle, RUN_TITLE_MAX } from '@/lib/run/runTitle'
 import type { Run } from '@/lib/shared/types'
 import type { SoloSession } from '@/lib/api/apiTypes'
 import { HISTORY_RUN_STATUSES } from '@/lib/inbox/sidebarRunRows'
-import { useSoloSessions } from '@/lib/solo/useSoloSessions'
+import { SOLO_TITLE_MAX, useSoloSessions } from '@/lib/solo/useSoloSessions'
+import { usePendingGates } from '@/lib/inbox/usePendingGates'
 import { soloErrorText } from '@/lib/solo/soloErrors'
 import { startReferenceDrag } from '@/lib/solo/referenceDrag'
 import {
@@ -60,6 +61,7 @@ const runsFailed = ref(false)
 let runsRequest: AbortController | null = null
 const runTitle = (run: Run) => displayRunTitle(props.runTitles?.[run.id] ?? run.title) || run.workflowName || run.id
 const soloStore = useSoloSessions()
+const pendingGates = usePendingGates()
 const solos = ref<SoloSession[]>([])
 let heldSolos: SoloSession[] | null = null
 const soloTitle = (session: SoloSession) => session.title?.trim() || t('pages.solo.untitled')
@@ -227,6 +229,8 @@ function patchRunTitle(id: string, title: string) {
   const apply = (list: Run[]) => list.map((run) => (run.id === id ? { ...run, title } : run))
   runs.value = apply(runs.value)
   if (heldRuns) heldRuns = apply(heldRuns)
+  // props.runTitles comes from pending items and wins over run.title, so patch them too.
+  pendingGates.patchRunTitle(id, title)
 }
 function patchSolo(session: SoloSession) {
   const apply = (list: SoloSession[]) => list.map((row) => (row.id === session.id ? session : row))
@@ -236,6 +240,9 @@ function patchSolo(session: SoloSession) {
 function dropEntry(entry: HistoryEntry) {
   if (entry.kind === 'run') {
     const id = entry.run.id
+    // A list request already in flight may predate the delete and would bring the row back.
+    runsRequest?.abort()
+    runsRequest = null
     runs.value = runs.value.filter((run) => run.id !== id)
     if (heldRuns) heldRuns = heldRuns.filter((run) => run.id !== id)
     return
@@ -283,7 +290,8 @@ async function commitRename(entry: HistoryEntry) {
   const next = renameDraft.value.trim()
   if (next === storedTitle(entry)) { cancelRename(); return }
   if (!next) { toast.error(t('nav.pendingNameEmpty')); refocusRename(); return }
-  if ([...next].length > RUN_TITLE_MAX) { toast.error(t('nav.pendingNameTooLong')); refocusRename(); return }
+  if (entry.kind === 'run' && [...next].length > RUN_TITLE_MAX) { toast.error(t('nav.pendingNameTooLong')); refocusRename(); return }
+  if (entry.kind === 'solo' && [...next].length > SOLO_TITLE_MAX) { toast.error(t('nav.soloNameTooLong')); refocusRename(); return }
   renameSaving.value = true
   try {
     if (entry.kind === 'run') {
