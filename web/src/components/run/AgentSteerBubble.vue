@@ -136,8 +136,8 @@ function openPreview(image: { url: string; name: string }) {
 .agent-steer-image-badge {
   top: 4px;
   left: 4px;
-  background: rgb(0 0 0 / .6);
-  color: #fff;
+  background: rgb(var(--c-black) / .6);
+  color: rgb(var(--c-white));
 }
 .agent-steer-text-badge {
   top: -8px;

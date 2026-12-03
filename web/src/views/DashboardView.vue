@@ -1542,7 +1542,7 @@ html.light .home-composer__toolbar {
 
 html.light .home-composer__send {
   background: linear-gradient(155deg, rgb(var(--c-accent) / 0.85), rgb(var(--c-accent)));
-  color: #fff;
+  color: rgb(var(--c-white));
 }
 
 .home-composer__send:disabled {
@@ -1612,7 +1612,7 @@ html.light .home-composer__send:disabled {
   height: 36px;
   border-radius: var(--radius-10);
   background: rgb(var(--c-accent));
-  color: #fff;
+  color: rgb(var(--c-white));
   display: flex;
   align-items: center;
   justify-content: center;

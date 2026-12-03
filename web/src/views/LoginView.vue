@@ -79,7 +79,7 @@ async function onSubmit() {
 </script>
 
 <template>
-  <div class="flex min-h-full items-center justify-center bg-base px-4 py-8 [background:radial-gradient(ellipse_80%_60%_at_50%_0%,rgba(123,97,255,.08),transparent),rgb(var(--c-base))]">
+  <div class="flex min-h-full items-center justify-center bg-base bg-login-glow px-4 py-8">
     <div class="w-full max-w-[400px] overflow-hidden rounded-xl border border-line bg-surface p-7 shadow-card">
       <div class="mb-7 flex items-center justify-center gap-3" data-testid="login-brand">
         <BrandCharacterMark :size="48" />

@@ -391,6 +391,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 html.light .always-apply-knob {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 2px rgb(var(--c-black) / 0.2);
 }
 </style>

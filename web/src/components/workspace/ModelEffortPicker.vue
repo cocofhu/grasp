@@ -153,7 +153,7 @@ function onCustom(event: Event) {
 .effort { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .effort-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; border-radius: var(--radius-10); background: rgb(var(--c-txt) / 0.05); }
 .effort-switch button { min-height: 28px; border-radius: var(--radius-control); color: rgb(var(--c-txt3)); font-size: var(--font-size-control); font-weight: 500; line-height: var(--line-height-px-16); }
-.effort-switch button[aria-checked="true"] { background: rgb(var(--c-surface)); color: rgb(var(--c-txt)); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+.effort-switch button[aria-checked="true"] { background: rgb(var(--c-surface)); color: rgb(var(--c-txt)); box-shadow: 0 1px 2px rgb(var(--c-black) / 0.08); }
 .effort-switch button:focus-visible { outline: 2px solid rgb(var(--c-accent) / 0.65); outline-offset: 2px; }
 .effort-custom { display: flex; flex-direction: column; gap: 4px; }
 .cfg-effort { padding: 8px 8px 6px; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-card); transition: --effort-ratio 200ms cubic-bezier(0.22, 1, 0.36, 1); }

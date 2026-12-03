@@ -277,7 +277,7 @@ watch([efforts, fastModeSupported], ([values, supportsFast]) => {
 .solo-effort-bolt-fill { clip-path: inset(0 0 156% 0) fill-box; }
 .solo-effort-fast--active .solo-effort-bolt-fill { clip-path: inset(0) fill-box; }
 .solo-effort-bolt-charge { display: none; }
-.solo-fast-tooltip { position: fixed; z-index: 10000; display: grid; gap: 2px; max-width: 192px; padding: 9px 12px; border-radius: var(--radius-10); background: rgb(var(--c-txt)); color: rgb(var(--c-surface)); box-shadow: 0 6px 22px rgb(0 0 0 / 0.18); font-size: var(--font-size-control); line-height: var(--line-height-px-17); pointer-events: none; }
+.solo-fast-tooltip { position: fixed; z-index: 10000; display: grid; gap: 2px; max-width: 192px; padding: 9px 12px; border-radius: var(--radius-10); background: rgb(var(--c-txt)); color: rgb(var(--c-surface)); box-shadow: 0 6px 22px rgb(var(--c-black) / 0.18); font-size: var(--font-size-control); line-height: var(--line-height-px-17); pointer-events: none; }
 .solo-fast-tooltip strong { font-weight: 600; }
 .solo-fast-tooltip span { opacity: 0.75; }
 .solo-effort-current { min-width: 0; overflow: hidden; color: var(--effort-color); font-size: var(--font-size-body-sm); font-weight: 500; line-height: var(--line-height-px-20); text-align: center; text-overflow: ellipsis; white-space: nowrap; }

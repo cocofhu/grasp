@@ -528,7 +528,7 @@ function onIDELaunch() {
   outline: none;
 }
 .sandbox-info-panel.is-sheet { inset: auto 0 0 0; max-height: 85vh; border-radius: var(--radius-14) var(--radius-14) 0 0; }
-.sandbox-info-scrim { position: fixed; z-index: 59; inset: 0; background: rgb(0 0 0 / .28); }
+.sandbox-info-scrim { position: fixed; z-index: 59; inset: 0; background: rgb(var(--c-black) / .28); }
 .sandbox-info-body { padding: 14px 15px 7px; }
 .sandbox-info-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .sandbox-info-meta {

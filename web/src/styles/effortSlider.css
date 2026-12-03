@@ -38,7 +38,7 @@
 }
 
 .effort-slider .effort-slider__tick--filled {
-  background: rgb(255 255 255 / 0.6);
+  background: rgb(var(--c-white) / 0.6);
 }
 
 .effort-slider .effort-slider__thumb {
@@ -48,10 +48,10 @@
   left: calc(var(--effort-ratio) * (100% - 28px));
   width: 28px;
   height: 28px;
-  border: 1px solid rgb(0 0 0 / 0.09);
+  border: 1px solid rgb(var(--c-black) / 0.09);
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+  background: rgb(var(--c-white));
+  box-shadow: 0 1px 3px rgb(var(--c-black) / 0.12);
   pointer-events: none;
 }
 

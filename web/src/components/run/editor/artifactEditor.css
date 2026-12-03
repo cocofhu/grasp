@@ -420,7 +420,7 @@
 
 @keyframes ed-chip-flash {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ed-accent, #7b67da) 55%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ed-accent, var(--artifact-accent-light)) 55%, transparent);
   }
 
   100% {

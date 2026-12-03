@@ -486,7 +486,7 @@ onBeforeUnmount(() => {
 .artifact-library--single .artifact-library-tools { width: 100%; }
 .artifact-library--single .artifact-library-search { width: auto; flex: 1; }
 .artifact-library--single .artifact-scope-trigger { max-width: 45%; flex: 0 1 auto; }
-.artifact-source-panel { position: fixed; display: flex; flex-direction: column; width: min(360px, calc(100vw - 32px)); height: min(414px, calc(100dvh - 32px)); overflow: hidden; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-control); background: rgb(var(--c-surface)); box-shadow: 0 8px 32px rgb(0 0 0 / .12); }
+.artifact-source-panel { position: fixed; display: flex; flex-direction: column; width: min(360px, calc(100vw - 32px)); height: min(414px, calc(100dvh - 32px)); overflow: hidden; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-control); background: rgb(var(--c-surface)); box-shadow: 0 8px 32px rgb(var(--c-black) / .12); }
 .artifact-source-panel--mobile { inset: auto 0 0; width: 100%; height: min(480px, 75dvh); padding-bottom: env(safe-area-inset-bottom, 0px); border-radius: var(--radius-card) var(--radius-card) 0 0; }
 .artifact-source-panel :deep(.scroll-area) { overscroll-behavior: contain; }
 @media (max-width: 767px) {

@@ -830,7 +830,7 @@ defineExpose({ focus: () => trigger.value?.focus() })
 .cms-card.is-active {
   border-color: rgb(var(--c-line-strong));
   transform: translateY(-1px);
-  box-shadow: 0 4px 14px -6px rgb(0 0 0 / 0.25);
+  box-shadow: 0 4px 14px -6px rgb(var(--c-black) / 0.25);
 }
 .cms-card-name {
   display: -webkit-box;

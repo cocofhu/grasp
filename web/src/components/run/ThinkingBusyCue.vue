@@ -85,8 +85,8 @@ defineProps<{
       rgb(var(--c-txt2) / .82) 0%,
       rgb(var(--c-txt2) / .82) 42%,
       light-dark(
-        rgb(244 244 245 / .98),
-        color-mix(in srgb, rgb(var(--c-txt2)) 40%, white)
+        rgb(var(--c-neutral-shine) / .98),
+        color-mix(in srgb, rgb(var(--c-txt2)) 40%, rgb(var(--c-white)))
       ) 50%,
       rgb(var(--c-txt2) / .82) 58%,
       rgb(var(--c-txt2) / .82) 100%

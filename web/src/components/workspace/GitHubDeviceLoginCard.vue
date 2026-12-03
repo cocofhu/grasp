@@ -192,7 +192,7 @@ defineExpose({ start, cancel: login.cancel, state: login.state })
 .gh-device__bar i { display: block; height: 100%; border-radius: var(--radius-pill); background: rgb(var(--c-accent-2)); transform-origin: left; transition: transform 1s linear; }
 .gh-device__timer-row { display: flex; justify-content: space-between; gap: 12px; color: rgb(var(--c-txt3)); font-size: var(--font-size-control); font-variant-numeric: tabular-nums; }
 .gh-device__account { display: flex; align-items: center; gap: 10px; }
-.gh-device__avatar { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 50%; background: linear-gradient(135deg, rgb(var(--c-brand)), var(--device-login-gradient-end)); color: #fff; font-weight: 600; }
+.gh-device__avatar { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 50%; background: linear-gradient(135deg, rgb(var(--c-brand)), var(--device-login-gradient-end)); color: rgb(var(--c-white)); font-weight: 600; }
 .gh-device__login { color: rgb(var(--c-txt)); font-size: var(--font-size-14); font-weight: 600; }
 .gh-device__saved { color: rgb(var(--c-txt3)); font-size: var(--font-size-control); }
 .gh-device__note { display: flex; width: 100%; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 10px; border: 1px solid rgb(var(--c-warn) / .18); border-radius: var(--radius-control); background: rgb(var(--c-warn) / .07); color: rgb(var(--c-warn)); font-size: var(--font-size-control); line-height: var(--line-height-normal); }

@@ -1522,7 +1522,7 @@ watch(showCreate, (open) => {
 .credential-tag { display: inline-flex; height: 18px; align-items: center; border-radius: var(--radius-pill); padding: 0 7px; background: rgb(var(--c-elevated)); color: rgb(var(--c-txt2)); font-size: var(--font-size-caption); line-height: var(--line-height-single); white-space: nowrap; }
 .credential-github-mark { width: 13px; height: 13px; flex: none; }
 .credential-auth-tabs { display: flex; padding: 4px; border-radius: var(--radius-11); background: rgb(var(--c-txt) / .05); }
-.credential-auth-tabs :deep(.credential-auth-tabs__indicator) { border: 1px solid rgb(var(--c-txt) / .03); border-radius: var(--radius-control); background: rgb(var(--c-surface)); box-shadow: 0 1px 3px rgb(24 24 27 / .04), 0 2px 5px rgb(24 24 27 / .024); }
+.credential-auth-tabs :deep(.credential-auth-tabs__indicator) { border: 1px solid rgb(var(--c-txt) / .03); border-radius: var(--radius-control); background: rgb(var(--c-surface)); box-shadow: 0 1px 3px rgb(var(--c-neutral-ink) / .04), 0 2px 5px rgb(var(--c-neutral-ink) / .024); }
 .credential-auth-tabs > button { display: inline-flex; height: 32px; flex: 1; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: var(--radius-7); background: transparent; color: rgb(var(--c-txt3)); font-size: var(--font-size-body-sm); cursor: pointer; transition: color 180ms ease; }
 .credential-auth-tabs > button svg { width: 14px; height: 14px; flex: none; }
 .credential-auth-tabs > button[aria-selected="true"] { color: rgb(var(--c-txt)); font-weight: 500; }

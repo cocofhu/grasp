@@ -18,8 +18,14 @@ describe('main Web design tokens', () => {
     const rawUtility = /\b(?:text|leading|rounded(?:-[trblse]{1,2})?)-\[[\d.]+(?:px)?\]|\b(?:bg|text|border|ring|fill|stroke|from|via|to|shadow)-\[[^\]\n]*(?:#[\da-f]{3,8}\b|rgba?\(\s*\d)/i
     const paletteUtility = /\b(?:bg|text|border|ring|fill|stroke|from|via|to)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+\b/
     const rawDeclaration = /(?:^|[^\w-])(?:font-size|line-height|border-(?:(?:top|bottom|start|end)-(?:left|right|start|end)-)?radius)\s*:\s*[^;}\n"']*?\b[\d.]+px|(?:^|[^\w-])font\s*:\s*(?:[\w-]+\s+)*[\d.]+px/
+    const rawPaint = /#[\da-f]{3,8}\b|(?:rgb|hsl)a?\(\s*\d/i
     for (const file of files) {
       const source = readFileSync(join(src, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, ' '))
+      // Scan CSS blocks only. SVG artwork and color strings read from inspected DOM nodes have their own palettes.
+      if (file.endsWith('.vue') || (file.endsWith('.css') && !['styles/global.css', 'styles/palettes.css'].includes(file))) {
+        const blocks = file.endsWith('.css') ? [source] : Array.from(source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g), match => match[1])
+        if (blocks.some(block => rawPaint.test(block))) hits.push(file)
+      }
       source.split('\n').forEach((line, i) => {
         // iOS Safari requires an absolute zoom threshold on editable controls.
         const css = line.replace('font-size: max(16px, 1em) !important', '')
@@ -47,6 +53,8 @@ describe('main Web design tokens', () => {
       return result
     }
     const variables = declarations(':root')
+    expect(variables).toMatchObject(tokens.surfaceTheme.dark)
+    expect(declarations('html.light')).toMatchObject(tokens.surfaceTheme.light)
     expect(tokens.fontSize).toMatchObject({ caption: 11, control: 12, 'body-sm': 13, '12-5': 12.5 })
     expect(tokens.radius).toMatchObject({ control: 8, card: 12, shell: 16, pill: 999, full: 9999 })
     for (const [key, px] of Object.entries(tokens.fontSize)) {

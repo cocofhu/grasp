@@ -189,7 +189,7 @@ defineExpose({ handleKeydown })
   border: 1px solid rgb(var(--c-line));
   border-radius: var(--radius-shell);
   background: rgb(var(--c-surface));
-  box-shadow: 0 12px 32px rgb(20 15 36 / 13%), 0 2px 8px rgb(20 15 36 / 8%);
+  box-shadow: 0 12px 32px rgb(var(--c-shadow-command) / 13%), 0 2px 8px rgb(var(--c-shadow-command) / 8%);
 }
 .command-palette-list {
   max-height: min(16rem, 46dvh);

@@ -197,7 +197,7 @@ defineExpose({ start, cancel: login.cancel, state: login.state })
 .cx-device__open {
   --hover-ink-color: rgb(var(--c-accent-hover));
   display: inline-flex; height: 36px; align-items: center; justify-content: center; gap: 6px; padding: 0 14px;
-  border-radius: var(--radius-control); background: rgb(var(--c-accent)); color: white;
+  border-radius: var(--radius-control); background: rgb(var(--c-accent)); color: rgb(var(--c-white));
   font-size: var(--font-size-14); font-weight: 500; line-height: var(--line-height-single); white-space: nowrap; text-decoration: none;
 }
 .cx-device__open > svg { width: 14px; height: 14px; flex: none; }

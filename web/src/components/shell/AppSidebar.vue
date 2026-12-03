@@ -190,7 +190,7 @@ async function onHideNav() {
 }
 .app-desktop-sidebar .app-sidebar-card {
   background: var(--sidebar-panel-bg);
-  box-shadow: 0 0 0 1px rgb(var(--c-line) / .6), 0 2px 8px rgb(0 0 0 / .025);
+  box-shadow: 0 0 0 1px rgb(var(--c-line) / .6), 0 2px 8px rgb(var(--c-black) / .025);
 }
 .sidebar-settings-title {
   padding-left: 4px;

@@ -90,7 +90,9 @@
     "cacheHit": "#22a6b3",
     "unassigned": "#71717a",
     "cost": "#f59e0b",
-    "seriesFallback": "#94a3b8"
+    "seriesFallback": "#94a3b8",
+    "previousWindow": "#c4b5fd",
+    "intensity": "#5b4dff"
   },
   "fileBadge": {
     "pdf": "#e5483d",
@@ -104,5 +106,27 @@
     "dot": "#1f1f26",
     "node": "#36363e",
     "mask": "rgba(10,10,11,0.7)"
+  },
+  "surfaceTheme": {
+    "dark": {
+      "--c-base": "10 10 11",
+      "--c-elevated": "28 28 33",
+      "--c-line": "38 38 43",
+      "--c-line-strong": "54 54 62",
+      "--c-txt": "237 237 240",
+      "--c-txt2": "161 161 170",
+      "--c-txt3": "110 110 120",
+      "--shadow-card": "0 1px 2px 0 rgba(0, 0, 0, 0.4), 0 1px 3px 0 rgba(0, 0, 0, 0.25)"
+    },
+    "light": {
+      "--c-base": "250 250 251",
+      "--c-elevated": "244 244 245",
+      "--c-line": "226 226 232",
+      "--c-line-strong": "208 208 216",
+      "--c-txt": "24 24 27",
+      "--c-txt2": "52 52 60",
+      "--c-txt3": "82 82 91",
+      "--shadow-card": "0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04)"
+    }
   }
 }

@@ -317,7 +317,7 @@ onBeforeUnmount(() => {
 .changes-card {
   position: fixed; z-index: 60; overflow-x: hidden; overflow-y: auto;
   padding: 0.55rem; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-13);
-  background: rgb(var(--c-surface)); color: rgb(var(--c-txt)); box-shadow: 0 12px 36px rgb(0 0 0 / 0.14); outline: none;
+  background: rgb(var(--c-surface)); color: rgb(var(--c-txt)); box-shadow: 0 12px 36px rgb(var(--c-black) / 0.14); outline: none;
 }
 .changes-card-heading {
   display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem;

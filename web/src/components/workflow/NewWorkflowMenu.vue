@@ -55,9 +55,9 @@ const { t } = useI18n()
 <style scoped>
 .new-workflow-menu {
   width: min(300px, calc(100vw - 32px));
-  box-shadow: 0 16px 40px -18px rgba(0, 0, 0, 0.72);
+  box-shadow: 0 16px 40px -18px rgb(var(--c-black) / 0.72);
 }
 :global(html.light .new-workflow-menu) {
-  box-shadow: 0 16px 40px -20px rgba(16, 24, 40, 0.35);
+  box-shadow: 0 16px 40px -20px rgb(var(--c-shadow-cool) / 0.35);
 }
 </style>

@@ -107,6 +107,8 @@ test.describe('RunListView delete run acceptance', () => {
     const anchorBottom = await trigger.evaluate(el => el.getBoundingClientRect().bottom)
     await page.setViewportSize({ width: 1280, height: Math.ceil(anchorBottom) + 12 })
     await trigger.focus()
+    // Let the setup resize and focus scroll finish before opening a menu that dismisses on either event.
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
     await page.keyboard.press('Enter')
     const menu = page.getByTestId('run-row-menu')
     const item = menu.getByTestId('delete-run-btn')

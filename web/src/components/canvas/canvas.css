@@ -1,7 +1,7 @@
 /* Workflow canvas: node cards, ports, edges. Design tokens only. */
 
 .cnode {
-  --cnode-lift: 0 4px 14px -6px rgb(0 0 0 / 0.16);
+  --cnode-lift: 0 4px 14px -6px rgb(var(--c-black) / 0.16);
   --cnode-stripe: transparent;
   position: relative;
   border: 1px solid rgb(var(--c-line));
@@ -16,7 +16,7 @@
     opacity var(--dur-ui) ease;
 }
 .cnode:hover {
-  --cnode-lift: 0 10px 24px -10px rgb(0 0 0 / 0.28);
+  --cnode-lift: 0 10px 24px -10px rgb(var(--c-black) / 0.28);
   border-color: rgb(var(--c-line-strong));
 }
 .cnode.is-selected {
@@ -254,7 +254,7 @@
 }
 .cnode-badge.is-err {
   background: rgb(var(--c-err));
-  color: #fff;
+  color: rgb(var(--c-white));
 }
 .cnode-badge.is-warn {
   background: rgb(var(--c-warn));
@@ -262,7 +262,7 @@
 }
 .cnode-badge.is-info {
   background: rgb(var(--c-accent));
-  color: #fff;
+  color: rgb(var(--c-white));
 }
 .cnode-badge.is-neutral {
   background: rgb(var(--c-elevated));
@@ -387,8 +387,8 @@
   );
   background-size: 200% 100%;
   -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
+    linear-gradient(rgb(var(--c-black)) 0 0) content-box,
+    linear-gradient(rgb(var(--c-black)) 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   animation: cnode-flow 1.6s linear infinite;

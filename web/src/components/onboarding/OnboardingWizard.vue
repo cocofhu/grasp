@@ -829,7 +829,7 @@ function editWorkflow() {
 
 <style scoped>
 .onb-backdrop {
-  background: rgb(10 10 14 / 0.56);
+  background: rgb(var(--c-wizard-scrim) / 0.56);
   backdrop-filter: blur(2px);
 }
 .onb-dialog {
@@ -839,8 +839,8 @@ function editWorkflow() {
   border: 1px solid rgb(var(--c-line));
   background: rgb(var(--c-surface));
   box-shadow:
-    0 24px 64px -12px rgb(0 0 0 / 0.35),
-    0 2px 6px rgb(0 0 0 / 0.08);
+    0 24px 64px -12px rgb(var(--c-black) / 0.35),
+    0 2px 6px rgb(var(--c-black) / 0.08);
 }
 .onb-rail {
   border-right: 1px solid rgb(var(--c-line));
@@ -888,7 +888,7 @@ function editWorkflow() {
   background: rgb(var(--c-ok) / 0.12);
 }
 .onb-step.is-active .onb-step-mark {
-  color: #fff;
+  color: rgb(var(--c-white));
   border-color: rgb(var(--c-accent));
   background: rgb(var(--c-accent));
   box-shadow: 0 0 0 4px rgb(var(--c-accent) / 0.16);
@@ -1051,7 +1051,7 @@ function editWorkflow() {
   color: rgb(var(--c-txt));
   background: rgb(var(--c-surface));
   box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.12),
+    0 1px 2px rgb(var(--c-black) / 0.12),
     inset 0 0 0 1px rgb(var(--c-line));
 }
 .onb-tile {
@@ -1108,7 +1108,7 @@ function editWorkflow() {
 .onb-tile[aria-checked='true'] .onb-check {
   border-color: rgb(var(--c-accent));
   background: rgb(var(--c-accent));
-  color: #fff;
+  color: rgb(var(--c-white));
 }
 .onb-chip {
   display: inline-flex;
@@ -1225,8 +1225,8 @@ function editWorkflow() {
   width: 16px;
   height: 16px;
   border-radius: var(--radius-pill);
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  background: rgb(var(--c-white));
+  box-shadow: 0 1px 2px rgb(var(--c-black) / 0.25);
   transition: transform 0.18s;
 }
 .onb-row[aria-checked='true'] .onb-switch {
@@ -1379,7 +1379,7 @@ function editWorkflow() {
   transform: translateY(-1px);
 }
 .onb-action.is-primary {
-  color: #fff;
+  color: rgb(var(--c-white));
   border-color: rgb(var(--c-accent));
   background: rgb(var(--c-accent));
 }
@@ -1401,8 +1401,8 @@ function editWorkflow() {
   background: rgb(var(--c-elevated));
 }
 .onb-action.is-primary .onb-action-icon {
-  color: #fff;
-  background: rgb(255 255 255 / 0.16);
+  color: rgb(var(--c-white));
+  background: rgb(var(--c-white) / 0.16);
 }
 @media (prefers-reduced-motion: reduce) {
   .onb-action,

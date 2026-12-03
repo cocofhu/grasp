@@ -418,7 +418,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-card);
   overflow: hidden;
   background: rgb(var(--c-elevated));
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 40px rgb(var(--c-black) / 0.45);
   z-index: 60;
   display: flex;
   flex-direction: column;

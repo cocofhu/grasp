@@ -303,7 +303,7 @@ onBeforeUnmount(unbind)
   border: 1px solid rgb(var(--c-line));
   background: rgb(var(--c-surface));
   color: rgb(var(--c-txt));
-  box-shadow: var(--shadow-card, 0 18px 50px rgba(24, 24, 27, 0.12));
+  box-shadow: var(--shadow-card, 0 18px 50px rgb(var(--c-neutral-ink) / 0.12));
 }
 .identity-search {
   position: relative;

@@ -397,7 +397,7 @@ html.light .home-priority-select__panel {
   border-radius: var(--radius-control);
   color: rgb(var(--c-accent));
   background: linear-gradient(145deg, rgb(var(--c-accent) / 0.1), rgb(var(--c-accent-2) / 0.035));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.15);
+  box-shadow: inset 0 1px 0 rgb(var(--c-white) / 0.15);
 }
 
 .home-priority-select__heading-icon svg {
@@ -444,7 +444,7 @@ html.light .home-priority-select__panel {
 
 .home-priority-select__spectrum-segment--current {
   opacity: 1;
-  box-shadow: 0 1px 5px rgb(var(--c-accent) / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.25);
+  box-shadow: 0 1px 5px rgb(var(--c-accent) / 0.12), inset 0 1px 0 rgb(var(--c-white) / 0.25);
 }
 
 .home-priority-select__spectrum-segment[data-priority='normal'].home-priority-select__spectrum-segment--current {

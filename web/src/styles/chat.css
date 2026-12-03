@@ -6,10 +6,10 @@
 .chat-thread,
 .chat-composer {
   /* Hover disk for the inverse stop, send, and confirm actions. Dark default. */
-  --chat-action-inverse-hover: #d4d4d8;
+  --chat-action-inverse-hover: var(--chat-action-inverse-default);
 }
 html.light :is(.chat-thread, .chat-composer) {
-  --chat-action-inverse-hover: #3f3f46;
+  --chat-action-inverse-hover: var(--chat-action-inverse-light);
 }
 .chat-thread {
   --chat-muted: rgb(var(--c-txt2));
@@ -262,7 +262,7 @@ nav.chat-message-rail + .scroll-area {
 .chat-action-primary:hover:not(:disabled),
 .chat-action-confirm:hover:not(:disabled) {
   border-color: transparent;
-  background: var(--chat-action-inverse-hover, #d4d4d8);
+  background: var(--chat-action-inverse-hover, var(--chat-action-inverse-default));
   color: rgb(var(--c-surface));
 }
 .chat-action-confirm,

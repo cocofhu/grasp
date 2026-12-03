@@ -291,12 +291,12 @@ defineExpose({ close, show })
   border-radius: var(--radius-14);
   background: rgb(var(--c-elevated));
   padding: 8px;
-  box-shadow: 0 16px 44px rgb(0 0 0 / 0.22), 0 3px 10px rgb(0 0 0 / 0.08);
+  box-shadow: 0 16px 44px rgb(var(--c-black) / 0.22), 0 3px 10px rgb(var(--c-black) / 0.08);
   animation: solo-picker-in 0.16s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 :global(html.light .solo-picker__panel) {
   background: rgb(var(--c-surface));
-  box-shadow: 0 16px 44px rgb(48 36 85 / 0.09), 0 3px 10px rgb(48 36 85 / 0.035);
+  box-shadow: 0 16px 44px rgb(var(--c-shadow-violet) / 0.09), 0 3px 10px rgb(var(--c-shadow-violet) / 0.035);
 }
 .solo-picker__heading { flex-shrink: 0; }
 .solo-picker__search-wrap {
@@ -413,10 +413,10 @@ defineExpose({ close, show })
 .solo-picker__panel--compact {
   border-radius: var(--radius-card);
   padding: 6px;
-  box-shadow: 0 10px 28px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.06);
+  box-shadow: 0 10px 28px rgb(var(--c-black) / 0.18), 0 2px 6px rgb(var(--c-black) / 0.06);
 }
 :global(html.light .solo-picker__panel--compact) {
-  box-shadow: 0 8px 24px rgb(24 24 27 / 0.10), 0 2px 5px rgb(24 24 27 / 0.035);
+  box-shadow: 0 8px 24px rgb(var(--c-neutral-ink) / 0.10), 0 2px 5px rgb(var(--c-neutral-ink) / 0.035);
 }
 .solo-picker__panel--compact .solo-picker__list :deep([data-picker-opt]),
 .solo-picker__panel--compact .solo-picker__footer :deep([data-picker-opt]) {

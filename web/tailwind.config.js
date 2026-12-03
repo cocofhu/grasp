@@ -16,6 +16,8 @@ const radius = Object.fromEntries(Object.keys(tokens.radius).map(key => [key, `v
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{vue,ts,js}', './e2e/**/*.{html,ts,vue,js}'],
+  // The theme bootstrap sets this class on html before Vue mounts.
+  safelist: ['light'],
   theme: {
     borderRadius: {
       none: '0px',
@@ -75,6 +77,9 @@ export default {
         'n-review': '#34D399',
         'n-artifact': '#F59E0B',
       },
+      backgroundImage: {
+        'login-glow': 'radial-gradient(ellipse 80% 60% at 50% 0%, rgb(var(--c-brand) / .08), transparent)',
+      },
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
@@ -106,10 +111,12 @@ export default {
   plugins: [
     plugin(({ addBase }) => addBase({
       ':root': {
+        ...tokens.surfaceTheme.dark,
         ...scaleVariables('font-size', tokens.fontSize),
         ...scaleVariables('line-height', tokens.lineHeight, ''),
         ...scaleVariables('radius', tokens.radius),
       },
+      'html.light': tokens.surfaceTheme.light,
     })),
   ],
 }

@@ -199,7 +199,7 @@ export function trendChartOption(data: GlobalTokenStats | null, mode: TrendMode,
       {
         name: t('pages.tokenAnalytics.linePrevWindow'),
         data: data.prevTrend.map((b) => b.total || 0),
-        color: '#c4b5fd',
+        color: analytics.previousWindow,
         dashed: true,
       },
     ]

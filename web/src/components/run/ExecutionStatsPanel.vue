@@ -120,7 +120,7 @@ const {
   font-weight: 500;
   line-height: var(--line-height-ratio-1-4);
   white-space: nowrap;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 8px 20px rgb(var(--c-black) / 0.22);
   pointer-events: none;
 }
 .stats-kpi-tip-left {

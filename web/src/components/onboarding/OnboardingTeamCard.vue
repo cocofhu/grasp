@@ -218,8 +218,8 @@ function schemaLabel(schema: string, fallback: string) {
   width: 10px;
   height: 10px;
   border-radius: var(--radius-pill);
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  background: rgb(var(--c-white));
+  box-shadow: 0 1px 2px rgb(var(--c-black) / 0.25);
   transition: transform 0.15s;
 }
 .team-native:checked + .team-switch-track {

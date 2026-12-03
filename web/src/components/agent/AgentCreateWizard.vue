@@ -314,7 +314,7 @@ function proceed() {
   bottom: 0;
   left: 0;
   width: 42%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+  background: linear-gradient(90deg, transparent, rgb(var(--c-white) / 0.42), transparent);
   animation: progShine 1.7s ease-in-out infinite;
 }
 @keyframes progPulse {

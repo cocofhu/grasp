@@ -170,7 +170,7 @@ function imageStyle(file: ArtifactAttachment) {
   border-radius: var(--radius-7);
 }
 /* Light in both themes: transparent grey artwork disappears on a dark checkerboard. */
-.artifact-chip__thumb--image { background: repeating-conic-gradient(var(--attachment-checker) 0 25%, #fff 0 50%) 0 0 / 6px 6px; }
+.artifact-chip__thumb--image { background: repeating-conic-gradient(var(--attachment-checker) 0 25%, rgb(var(--c-white)) 0 50%) 0 0 / 6px 6px; }
 .artifact-chip__thumb--video { background: var(--attachment-thumb); }
 .artifact-chip__play {
   position: absolute;
@@ -179,10 +179,10 @@ function imageStyle(file: ArtifactAttachment) {
   justify-content: center;
   width: 16px;
   height: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  border: 1px solid rgb(var(--c-white) / 0.6);
   border-radius: var(--radius-full);
   background: var(--attachment-thumb-overlay);
-  color: #fff;
+  color: rgb(var(--c-white));
 }
 .artifact-chip__download {
   display: flex;

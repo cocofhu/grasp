@@ -157,8 +157,8 @@ onBeforeUnmount(close)
 .chat-message-info { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; flex-shrink: 0; border: 0; border-radius: var(--radius-6); background: transparent; color: inherit; cursor: pointer; }
 .chat-message-info:hover, .chat-message-info[aria-expanded='true'] { background: rgb(var(--c-elevated)); color: rgb(var(--c-txt)); }
 .chat-message-info:focus-visible { outline: 2px solid rgb(var(--c-accent) / .6); outline-offset: 2px; }
-.chat-message-info-panel { position: fixed; z-index: 10010; width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; border: 1px solid rgb(var(--c-line-strong)); border-radius: var(--radius-card); padding: 14px; background: rgb(var(--c-surface)); color: rgb(var(--c-txt2)); box-shadow: 0 0 0 1px rgb(255 255 255 / .06), 0 16px 40px rgb(0 0 0 / .6); font-size: var(--font-size-control); line-height: var(--line-height-ratio-1-4); text-align: left; }
-html.light .chat-message-info-panel { border-color: rgb(var(--c-line)); box-shadow: 0 12px 36px rgb(0 0 0 / .22); }
+.chat-message-info-panel { position: fixed; z-index: 10010; width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; border: 1px solid rgb(var(--c-line-strong)); border-radius: var(--radius-card); padding: 14px; background: rgb(var(--c-surface)); color: rgb(var(--c-txt2)); box-shadow: 0 0 0 1px rgb(var(--c-white) / .06), 0 16px 40px rgb(var(--c-black) / .6); font-size: var(--font-size-control); line-height: var(--line-height-ratio-1-4); text-align: left; }
+html.light .chat-message-info-panel { border-color: rgb(var(--c-line)); box-shadow: 0 12px 36px rgb(var(--c-black) / .22); }
 .chat-info-title { display: block; color: rgb(var(--c-txt)); font-size: var(--font-size-body-sm); font-weight: 600; }
 .chat-info-rows { display: grid; gap: 8px; margin: 12px 0 0; }
 .chat-info-rows > div { display: grid; grid-template-columns: minmax(5.5em, max-content) minmax(0, 1fr); gap: 12px; align-items: baseline; }

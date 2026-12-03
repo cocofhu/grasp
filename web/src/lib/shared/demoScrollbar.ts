@@ -1,4 +1,7 @@
-/** Idle-invisible ghost scrollbar for demo iframe srcdoc; mirrors global.css (rgb literals). */
+import { radius, surfaceTheme } from '@/styles/designTokens.json'
+
+/** The isolated demo document needs concrete colors for its dark scrollbar. */
+const dark = surfaceTheme.dark
 
 export const DEMO_GHOST_SCROLLBAR_STYLE = `<style>
 * {
@@ -7,7 +10,7 @@ export const DEMO_GHOST_SCROLLBAR_STYLE = `<style>
 }
 *:hover,
 *.is-scrolling {
-  scrollbar-color: rgb(38, 38, 43) transparent;
+  scrollbar-color: rgb(${dark['--c-line'].replaceAll(' ', ', ')}) transparent;
 }
 ::-webkit-scrollbar {
   width: 4px;
@@ -18,16 +21,16 @@ export const DEMO_GHOST_SCROLLBAR_STYLE = `<style>
 }
 ::-webkit-scrollbar-thumb {
   background: transparent;
-  border-radius: 9999px;
+  border-radius: ${radius.full}px;
   transition: background 0.15s ease;
 }
 *:hover::-webkit-scrollbar-thumb,
 *.is-scrolling::-webkit-scrollbar-thumb {
-  background: rgb(38, 38, 43);
+  background: rgb(${dark['--c-line'].replaceAll(' ', ', ')});
 }
 *:hover::-webkit-scrollbar-thumb:hover,
 *.is-scrolling::-webkit-scrollbar-thumb:hover {
-  background: rgb(54, 54, 62);
+  background: rgb(${dark['--c-line-strong'].replaceAll(' ', ', ')});
 }
 </style>`
 

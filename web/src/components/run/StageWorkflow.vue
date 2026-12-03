@@ -271,7 +271,7 @@ const progressLabel = computed(() => t('pages.reactArtifactStage.progressCount',
   background: color-mix(in srgb, var(--wf-err) 12%, var(--wf-elevated));
 }
 .stage-workflow-mark.is-icon.is-ok {
-  color: light-dark(#fff, var(--wf-ok));
+  color: light-dark(rgb(var(--c-white)), var(--wf-ok));
   background: light-dark(var(--wf-ok), color-mix(in srgb, var(--wf-ok) 22%, var(--wf-elevated)));
 }
 .stage-workflow-mark.is-icon.is-run {

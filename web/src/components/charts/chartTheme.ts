@@ -1,5 +1,6 @@
 /** Shared ECharts chart chrome aligned with Token Analytics (用量统计). */
-import { fontSize, radius } from '@/styles/designTokens.json'
+import { TOKEN_PART_COLORS } from '@/components/token-analytics/tokenStatsShared'
+import { analytics, fontSize, radius } from '@/styles/designTokens.json'
 import { theme } from '@/lib/shared/theme'
 import { fmtCompactTokenCount } from '@/lib/run/tokenUsage'
 
@@ -45,12 +46,12 @@ type ChartTone = {
 export function chartTone(): ChartTone {
   const dark = theme.value === 'dark'
   return {
-    axisLabel: dark ? '#a1a1aa' : '#71717a',
+    axisLabel: dark ? '#a1a1aa' : analytics.unassigned,
     splitLine: dark ? 'rgba(255,255,255,0.08)' : '#eef0f3',
     legend: dark ? '#a1a1aa' : '#8b8b96',
     pieLabel: dark ? '#d4d4d8' : '#52525b',
     heatLow: dark ? '#1f1f36' : '#efeaff',
-    heatHigh: '#5b4dff',
+    heatHigh: analytics.intensity,
     tooltipBg: dark ? '#27272a' : '#ffffff',
     tooltipBorder: dark ? '#3f3f46' : '#e4e4e7',
     tooltipText: dark ? '#e4e4e7' : '#27272a',
@@ -130,7 +131,8 @@ export type PieSlice = { name: string; value: number; key?: string; color?: stri
 export function pieChartOption(slices: PieSlice[], donut = false) {
   if (!slices.length) return null
   const tone = chartTone()
-  const colors = slices.map((s, i) => s.color || ['#4f46e5', '#7c6dff', '#a99cff', '#94a3b8'][i % 4])
+  const fallbackColors = [TOKEN_PART_COLORS.input, TOKEN_PART_COLORS.output, TOKEN_PART_COLORS.cacheRead, analytics.seriesFallback]
+  const colors = slices.map((s, i) => s.color || fallbackColors[i % fallbackColors.length])
   return {
     tooltip: statsTooltip({ trigger: 'item', formatter: pieTooltipFormatter }),
     legend: {

@@ -201,6 +201,6 @@ onBeforeUnmount(() => {
   overflow-x: hidden;
   overflow-y: auto;
   min-width: 7.5rem;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 12px 40px rgb(var(--c-black) / 0.35);
 }
 </style>

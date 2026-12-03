@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { surfaceTheme } from '@/styles/designTokens.json'
 import { ref, nextTick, onMounted, onBeforeUnmount, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
@@ -111,7 +112,7 @@ const desktopTakeoverText = computed(() => {
 const computerLoading = computed(
   () => props.computer && (status.value === 'connecting' || (status.value === 'live' && !fpsCounter.painted.value)),
 )
-const SCREEN_BACKGROUND = 'rgb(10,10,11)'
+const SCREEN_BACKGROUND = `rgb(${surfaceTheme.dark['--c-base'].replaceAll(' ', ',')})`
 const picked = ref<AppPreviewPickPayload | null>(null)
 const address = ref('about:blank')
 /** Toolbar inline tip (Demo S2/S3): not-ready warn vs describe-failed err. */
@@ -1857,13 +1858,13 @@ onBeforeUnmount(() => {
 .desktop-dock {
   border-color: var(--ra-line, rgb(var(--c-line)));
   background: var(--ra-surface, rgb(var(--c-elevated)));
-  box-shadow: 0 1px 2px var(--ra-shadow, rgba(0, 0, 0, 0.08)), 0 8px 24px -12px var(--ra-shadow-deep, rgba(0, 0, 0, 0.35));
+  box-shadow: 0 1px 2px var(--ra-shadow, rgb(var(--c-black) / 0.08)), 0 8px 24px -12px var(--ra-shadow-deep, rgb(var(--c-black) / 0.35));
 }
 .novnc-fs-viewport.is-desktop .novnc-canvas-host :deep(canvas) {
   border-radius: var(--radius-card);
   box-shadow:
     0 0 0 1px var(--ra-line, rgb(var(--c-line))),
-    0 18px 40px -18px rgba(0, 0, 0, 0.45);
+    0 18px 40px -18px rgb(var(--c-black) / 0.45);
   transition: box-shadow 0.15s ease;
 }
 .novnc-fs-viewport.is-desktop.is-control .novnc-canvas-host :deep(canvas) {

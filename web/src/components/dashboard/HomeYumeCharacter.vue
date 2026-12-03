@@ -654,12 +654,12 @@ onBeforeUnmount(() => {
   -webkit-user-select: none;
   outline: none;
   overflow: hidden;
-  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.45));
+  filter: drop-shadow(0 12px 28px rgb(var(--c-black) / 0.45));
   /* layout box fixed; float/squash/bounce use transform only */
 }
 
 html.light .home-yume {
-  filter: drop-shadow(0 6px 10px rgba(16, 24, 40, 0.08));
+  filter: drop-shadow(0 6px 10px rgb(var(--c-shadow-cool) / 0.08));
 }
 
 .home-yume:focus-visible {
@@ -678,7 +678,7 @@ html.light .home-yume {
 }
 
 .home-yume :deep(.k) {
-  stroke: #1a1a1a;
+  stroke: var(--character-ink);
   stroke-width: 4;
   stroke-linejoin: round;
   stroke-linecap: round;
@@ -785,7 +785,7 @@ html.light .home-yume {
 }
 /* The tail is outline-only, so the dark outline vanishes on the dark page. */
 html:not(.light) .home-yume :deep(.c-tail) {
-  stroke: #FFFFFF;
+  stroke: rgb(var(--c-white));
 }
 .home-yume :deep(.c-tail-pose) {
   transform-box: view-box;
@@ -1030,8 +1030,8 @@ html:not(.light) .home-yume :deep(.c-tail) {
 /* Dozing: the sleepy mood plus drifting z. */
 .home-yume :deep(.c-zz) {
   font: 800 var(--font-size-18)/var(--line-height-single) ui-rounded, system-ui, sans-serif;
-  fill: #c8c8c8;
-  stroke: #1a1a1a;
+  fill: var(--character-shading);
+  stroke: var(--character-ink);
   stroke-width: 1.4;
   paint-order: stroke;
   opacity: 0;

@@ -1,5 +1,16 @@
 /* Fixed accents and theme pairs shared by the application chrome. */
 :root {
+  /* Fixed ink, highlights and shadow pigments, independent of the active theme. */
+  --c-black: 0 0 0;
+  --c-white: 255 255 255;
+  --c-shadow-cool: 16 24 40;
+  --c-shadow-violet: 48 36 85;
+  --c-shadow-command: 20 15 36;
+  --c-neutral-ink: 24 24 27;
+  --c-neutral-shine: 244 244 245;
+  --c-wizard-scrim: 10 10 14;
+  --artifact-accent-light: #7b67da;
+
   /* Brand and status */
   --c-brand: 123 97 255;
   --c-indigo: 99 102 241;
@@ -24,12 +35,16 @@
   --priority-band-start: #92b5ff;
   --priority-band-middle: #a28cfa;
   --priority-band-end: #8255e9;
+  --chat-action-inverse-default: #d4d4d8;
+  --chat-action-inverse-light: #3f3f46;
   --chat-token-label: #D4D4D8;
   --chat-token-zero: #8A8A94;
   --chat-token-dot: #9A9AA4;
   --chat-cache-read-dot-light: #93C5FD;
   --copy-tooltip-surface: rgb(24 24 27);
   --copy-tooltip-text: rgb(250 250 250);
+  --character-ink: #1a1a1a;
+  --character-shading: #c8c8c8;
   --attachment-checker: #ececef;
   --attachment-thumb: #0e0e11;
   --attachment-border: rgb(50 50 58);
@@ -81,7 +96,7 @@ html.light {
   --ra-ink: light-dark(#262934, #eeeff6);
   --ra-muted: light-dark(#7c8193, #a5abbd);
   --ra-line: light-dark(#e5e8f0, #3b3f4e);
-  --ra-accent: light-dark(#7b67da, #b3a3ef);
+  --ra-accent: light-dark(var(--artifact-accent-light), #b3a3ef);
   --ra-green: light-dark(#4a9271, #88c6a6);
   --ra-specular: light-dark(#ffffffdf, #ffffff15);
   --ra-shadow: light-dark(#27334d0b, #00000026);

@@ -1,3 +1,4 @@
+import { surfaceTheme } from '@/styles/designTokens.json'
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -308,7 +309,7 @@ describe('AppModal', () => {
     expect(light, 'light footer primary rule').toBeTruthy()
     const lightBlock = light![1]
     const lightTheme = css.match(/html\.light\s*\{([^}]*)\}/)![1]
-    expect(lightTheme).toContain('--c-txt: 24 24 27;')
+    expect(surfaceTheme.light['--c-txt']).toBe('24 24 27')
     expect(lightTheme).toContain('--c-surface: 255 255 255;')
     const inkDecl = lightBlock.match(/--hover-ink-color:\s*([^;]+)/i)
     expect(inkDecl, 'light hover ink').toBeTruthy()

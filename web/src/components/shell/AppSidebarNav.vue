@@ -1889,7 +1889,7 @@ const primaryItems = computed(() => props.rail
   font-size: var(--font-size-body-sm);
   font-weight: 400;
   pointer-events: none;
-  box-shadow: 0 10px 28px rgb(0 0 0 / .14);
+  box-shadow: 0 10px 28px rgb(var(--c-black) / .14);
 }
 @media (prefers-reduced-motion: reduce) {
   .sidebar-flight-ghost {

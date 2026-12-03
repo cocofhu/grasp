@@ -707,7 +707,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
   border-color: rgb(var(--c-line));
   border-radius: var(--radius-14);
   background: rgb(var(--c-surface));
-  box-shadow: 0 6px 22px rgb(0 0 0 / .12), 0 1px 4px rgb(0 0 0 / .06);
+  box-shadow: 0 6px 22px rgb(var(--c-black) / .12), 0 1px 4px rgb(var(--c-black) / .06);
 }
 .ref-picker--phone {
   position: fixed;

@@ -45,10 +45,10 @@ onBeforeUnmount(() => clearTimeout(reset))
 .chat-copy-button:focus-visible { outline: 2px solid rgb(var(--c-accent) / .6); outline-offset: 2px; }
 .chat-copy-button[data-copy-state='copied'] { color: rgb(var(--c-ok)); }
 .chat-copy-button[data-copy-state='failed'] { color: rgb(var(--c-err)); }
-.chat-copy-button::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); z-index: 20; padding: 4px 10px; border-radius: var(--radius-control); background: var(--copy-tooltip-surface); color: var(--copy-tooltip-text); box-shadow: 0 4px 14px rgb(0 0 0 / .18); font-size: var(--font-size-control); line-height: var(--line-height-normal); white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(2px); transition: opacity var(--dur-ui), transform var(--dur-ui); }
+.chat-copy-button::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); z-index: 20; padding: 4px 10px; border-radius: var(--radius-control); background: var(--copy-tooltip-surface); color: var(--copy-tooltip-text); box-shadow: 0 4px 14px rgb(var(--c-black) / .18); font-size: var(--font-size-control); line-height: var(--line-height-normal); white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(2px); transition: opacity var(--dur-ui), transform var(--dur-ui); }
 .chat-copy-button[data-tip-align='start']::after { left: 0; }
 .chat-copy-button[data-tip-align='end']::after { right: 0; }
-html.dark .chat-copy-button::after { background: rgb(var(--c-elevated)); color: rgb(var(--c-txt)); box-shadow: 0 0 0 1px rgb(var(--c-line-strong)), 0 6px 18px rgb(0 0 0 / .5); }
+html.dark .chat-copy-button::after { background: rgb(var(--c-elevated)); color: rgb(var(--c-txt)); box-shadow: 0 0 0 1px rgb(var(--c-line-strong)), 0 6px 18px rgb(var(--c-black) / .5); }
 .chat-copy-button:hover::after, .chat-copy-button:focus-visible::after, .chat-copy-button:is([data-copy-state='copied'], [data-copy-state='failed'])::after { opacity: 1; transform: none; }
 @media (hover: none) { .chat-copy-button:not([data-copy-state='copied'], [data-copy-state='failed'])::after { display: none; } }
 @media (pointer: coarse) { .chat-copy-button { width: 32px; height: 32px; } }

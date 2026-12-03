@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { surfaceTheme } from '@/styles/designTokens.json'
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { InspectElementStyle } from '@/lib/shared/htmlPreviewSandbox'
@@ -35,23 +36,12 @@ const left = ref(8)
 
 const canSubmit = computed(() => comment.value.trim().length > 0)
 
-/** Demo dark elevated surface; wins over html.light token inheritance. */
-const DEMO_DARK_SURFACE_VARS = {
-  '--c-base': '10 10 11',
-  '--c-elevated': '28 28 33',
-  '--c-line': '38 38 43',
-  '--c-line-strong': '54 54 62',
-  '--c-txt': '237 237 240',
-  '--c-txt2': '161 161 170',
-  '--c-txt3': '110 110 120',
-  '--shadow-card': '0 1px 2px 0 rgba(0, 0, 0, 0.4), 0 1px 3px 0 rgba(0, 0, 0, 0.25)',
-} as const
-
 const cardStyle = computed(() => ({
   top: `${top.value}px`,
   left: `${left.value}px`,
   colorScheme: 'dark' as const,
-  ...DEMO_DARK_SURFACE_VARS,
+  // Inspection always uses the dark surface, including in a light workspace.
+  ...surfaceTheme.dark,
 }))
 
 type StyleRow = { label: string; value: string; swatch?: string }
