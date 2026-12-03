@@ -14,7 +14,7 @@ import (
 )
 
 // SharedAgentConfig is the workspace Agent baseline used as the extend layer
-// at startup (workflow Run + chat test). Shape mirrors Agent without a Name.
+// at startup (workflow Run + Solo). Shape mirrors Agent without a Name.
 // Empty config is valid.
 type SharedAgentConfig struct {
 	AcpBackend   string                `json:"acpBackend,omitempty"`

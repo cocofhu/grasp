@@ -5,7 +5,6 @@ import { initLocale } from '../src/lib/shared/locale'
 import { setTheme } from '../src/lib/shared/theme'
 import PreviewFeedbackChat from '../src/components/run/PreviewFeedbackChat.vue'
 import ParagraphInput from '../src/components/ui/ParagraphInput.vue'
-import AgentChatTester from '../src/components/agent/AgentChatTester.vue'
 import ChatImageThumb from '../src/components/ui/ChatImageThumb.vue'
 import ChatImagePreviewModal from '../src/components/ui/ChatImagePreviewModal.vue'
 import { useChatImagePreview } from '../src/lib/composables/useChatImagePreview'
@@ -26,48 +25,12 @@ function json(data: unknown, status = 200) {
   })
 }
 
-class MockWS {
-  static CONNECTING = 0
-  static OPEN = 1
-  static CLOSING = 2
-  static CLOSED = 3
-  readyState = MockWS.OPEN
-  onopen: (() => void) | null = null
-  onmessage: ((ev: MessageEvent) => void) | null = null
-  onerror: (() => void) | null = null
-  onclose: (() => void) | null = null
-  send() {}
-  close() {}
-  addEventListener(type: string, listener: EventListener) {
-    if (type === 'open') queueMicrotask(() => listener(new Event('open')))
-  }
-  removeEventListener() {}
-  constructor() {
-    queueMicrotask(() => this.onopen?.())
-  }
-}
-;(window as unknown as { WebSocket: typeof WebSocket }).WebSocket = MockWS as unknown as typeof WebSocket
-
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
   const method = (init?.method || 'GET').toUpperCase()
 
   if (url.includes('/draft')) {
     return json({ draft: null, live: false, hasFinal: false })
-  }
-  if (url.includes('/sandboxes/1/eventlog')) {
-    return json({
-      events: [
-        {
-          type: 'prompt_begin',
-          promptText: '用这张图验证附图对话',
-          imageURLs: [`data:image/png;base64,${PNG_A}`],
-        },
-      ],
-    })
-  }
-  if (/\/sandboxes\/1(\?|$)/.test(url) && method === 'GET') {
-    return json({ id: 1, status: 'running', name: 'sbx-1' })
   }
   if (url.includes('/preview-issues') && method === 'GET') {
     return json({
@@ -89,7 +52,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   return json({})
 }
 
-type Surf = 'feedback' | 'para' | 'tester' | 'shared'
+type Surf = 'feedback' | 'para' | 'shared'
 
 const App = defineComponent({
   name: 'ChatImageSurfacesHarness',
@@ -107,7 +70,6 @@ const App = defineComponent({
     const tabs: { id: Surf; label: string }[] = [
       { id: 'feedback', label: '预览反馈' },
       { id: 'para', label: '段落输入' },
-      { id: 'tester', label: 'Agent 调试' },
       { id: 'shared', label: '共享组件' },
     ]
 
@@ -172,15 +134,6 @@ const App = defineComponent({
                 },
               }),
             ])
-          : null,
-        surf.value === 'tester'
-          ? h(
-              'div',
-              { class: 'h-[640px] border border-line', 'data-testid': 'surf-panel-tester' },
-              [
-                h(AgentChatTester, { profile: 'cursor', attachId: 1, embedded: true }),
-              ],
-            )
           : null,
         surf.value === 'shared'
           ? h('div', { class: 'space-y-4', 'data-testid': 'surf-panel-shared' }, [

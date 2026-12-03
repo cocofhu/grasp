@@ -36,7 +36,6 @@ type Handlers struct {
 	Dash                *services.DashboardService
 	Sbx                 *services.SandboxService
 	Changes             *workspacechanges.Service
-	SbxChats            *services.SandboxChats
 	Eng                 *engine.Engine
 	MCP                 *mcp.Host
 	Solo                *services.SoloService

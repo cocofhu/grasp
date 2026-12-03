@@ -46,7 +46,7 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 		{name: "failed session", change: func(_ *models.Sandbox, session *models.SoloSession, _ *Agent) {
 			session.Status = models.SoloStatusError
 		}},
-		{name: "wrong purpose", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *Agent) { sb.Purpose = "test" }},
+		{name: "wrong purpose", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *Agent) { sb.Purpose = "run" }},
 		{name: "no preview grant", change: func(_ *models.Sandbox, _ *models.SoloSession, agent *Agent) { agent.Capabilities.Tools = nil }, wantLookup: true, wantBinding: true},
 		{name: "nil capabilities", change: func(_ *models.Sandbox, _ *models.SoloSession, agent *Agent) { agent.Capabilities = nil }, wantLookup: true, wantBinding: true},
 		{name: "deleted agent", noAgent: true, wantLookup: true},

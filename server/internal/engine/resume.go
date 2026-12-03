@@ -354,7 +354,7 @@ func (e *Engine) snapshotPreviewIssues(c *execCtx, runID, nodeID string) error {
 // exact cited spots on revise turns.
 //
 // Non-force clarify and review turns enqueue onto the platform FIFO and return
-// immediately (SandboxChat-aligned); human/agent bubbles materialize on turn_begin.
+// immediately; human/agent bubbles materialize on turn_begin.
 func (e *Engine) ReactReply(runID, nodeID, humanText string, images []models.PromptImage, annotations []models.ReactAnnotation, force bool) error {
 	return e.ReactReplyAs("", runID, nodeID, humanText, images, annotations, force)
 }
@@ -407,8 +407,8 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 				if retryLast {
 					return errors.New("retryLast is only supported for clarify/approve dialogues")
 				}
-				// Review !force: enqueue onto the platform FIFO (SandboxChat-aligned)
-				// and return immediately — human/agent bubbles materialize on turn_begin.
+				// Review !force: enqueue onto the platform FIFO and return
+				// immediately — human/agent bubbles materialize on turn_begin.
 				if !force {
 					var convPeek models.ReactConversation
 					if err := e.db.Where("run_id = ? AND node_id = ?", runID, nodeID).

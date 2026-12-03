@@ -95,7 +95,7 @@ flowchart LR
 
 Each gateway deployment still runs **one** driver. The three arrows represent
 three independent deployments, not a multi-driver gateway. Grasp shares one
-connection registry across workflow execution, Solo and Studio. SSH execution,
+connection registry across workflow execution and Solo. SSH execution,
 file transfer, terminal, chat/history, code-server, browser CDP and noVNC keep
 their existing application protocols and credentials. The adapter listens on
 Grasp's loopback only; these local endpoint addresses are for the server. The

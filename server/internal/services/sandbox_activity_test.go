@@ -217,21 +217,3 @@ func TestCancellationSeparatesProviderComputeStatusFromBackupCleanup(t *testing.
 		})
 	}
 }
-
-func TestOpeningSavedInteractiveEnvironmentRestoresSameWorkspace(t *testing.T) {
-	f := newStopFixture(t)
-	row := f.recovery(t)
-	if err := f.db.Model(&models.Sandbox{}).Where("id = ?", row.ID).Update("purpose", "test").Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := f.sbx.Reclaim(context.Background(), row.ID); err != nil {
-		t.Fatal(err)
-	}
-	reopened, err := f.sbx.Open(context.Background(), row.Profile, nil)
-	if err != nil || reopened == nil || reopened.ID != row.ID || reopened.Status != "running" {
-		t.Fatalf("reopen=%+v err=%v", reopened, err)
-	}
-	if len(f.exec.restoredArchives()) != 1 {
-		t.Fatal("reopened before restoring saved workspace")
-	}
-}

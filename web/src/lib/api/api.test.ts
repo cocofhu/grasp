@@ -195,7 +195,7 @@ describe('api req helpers', () => {
       .mockResolvedValueOnce(new Response('zip', { status: 200 }))
       .mockResolvedValueOnce(jsonResponse(agent))
       .mockResolvedValueOnce(jsonResponse([]))
-      .mockResolvedValueOnce(jsonResponse({ id: 1, name: 's', profile: 'a1', purpose: 'test', status: 'running', createdAt: 't', updatedAt: 't', containerStatus: 'up', busy: false, connected: true, hasCodeServer: true, hasAcp: true }))
+      .mockResolvedValueOnce(jsonResponse({ id: 1, name: 's', profile: 'a1', purpose: 'solo', status: 'running', createdAt: 't', updatedAt: 't', containerStatus: 'up', busy: false, connected: true, hasCodeServer: true, hasAcp: true }))
       .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
       .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
       .mockResolvedValueOnce(jsonResponse({ destroyed: 1, skipped: 0 }))
@@ -214,10 +214,8 @@ describe('api req helpers', () => {
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(jsonResponse({ events: [], live: false }))
       .mockResolvedValueOnce(jsonResponse({ events: [], nextCursor: '', hasMore: false }))
-      .mockResolvedValueOnce(jsonResponse({ events: [] }))
-      .mockResolvedValueOnce(jsonResponse({ events: [], nextCursor: '', hasMore: false }))
       .mockResolvedValueOnce(jsonResponse({ content: 'log', live: false, found: true }))
-      .mockResolvedValueOnce(jsonResponse({ id: 9, name: 's', profile: 'a1', purpose: 'test', status: 'running', createdAt: 't', updatedAt: 't', containerStatus: 'up', busy: false, connected: true, hasCodeServer: true, hasAcp: true }))
+      .mockResolvedValueOnce(jsonResponse({ id: 9, name: 's', profile: 'a1', purpose: 'solo', status: 'running', createdAt: 't', updatedAt: 't', containerStatus: 'up', busy: false, connected: true, hasCodeServer: true, hasAcp: true }))
       .mockResolvedValueOnce(jsonResponse({ content: 'log', live: true, found: true }))
       .mockResolvedValueOnce(jsonResponse({ preview: null }))
       .mockResolvedValueOnce(jsonResponse({ issues: [] }))
@@ -251,7 +249,6 @@ describe('api req helpers', () => {
     await expect(api.stopSandbox(1)).resolves.toEqual({ status: 'ok' })
     await expect(api.destroySandbox(1)).resolves.toEqual({ status: 'ok' })
     await expect(api.cleanupSandboxes()).resolves.toEqual({ destroyed: 1, skipped: 0 })
-    expect(api.sandboxChatWsUrl(1)).toMatch(/\/sandboxes\/1\/chat$/)
     expect(api.sandboxTerminalWsUrl(1)).toMatch(/\/sandboxes\/1\/terminal$/)
     expect(api.sandboxIdeUrl(1)).toContain('/sandbox/1/')
     expect(api.sandboxBridgeUrl(1)).toContain('/sandbox-bridge/1/')
@@ -278,10 +275,6 @@ describe('api req helpers', () => {
 
     await expect(api.nodeEvents('r1', 'n1')).resolves.toEqual({ events: [], live: false })
     await expect(api.nodeEvents('r1', 'n1', { cursor: 'c', limit: 10 })).resolves.toMatchObject({
-      hasMore: false,
-    })
-    await expect(api.sandboxEventLog(1)).resolves.toEqual({ events: [] })
-    await expect(api.sandboxEventLog(1, { cursor: 'c', limit: 5 })).resolves.toMatchObject({
       hasMore: false,
     })
     await expect(api.nodeSandboxLog('r1', 'n1')).resolves.toMatchObject({ found: true })

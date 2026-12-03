@@ -1469,7 +1469,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
         v-if="showWorkspaceChanges && latestChangeTurn && !observeComposer"
         :target="{ kind: 'run', id: runId, nodeId, iteration: iteration || 1, turnId: latestChangeTurn }"
       />
-      <!-- pending-send queue panel (Demo / AgentChatTester): clarify + review -->
+      <!-- pending-send queue panel: clarify + review -->
       <PendingSendQueuePanel
         :items="queued"
         :notice="queueNotice"

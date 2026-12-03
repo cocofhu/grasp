@@ -15,14 +15,11 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// agentContainerExtra carries the launch knobs of agent containers (Solo and
-// Agent Studio tests).
+// agentContainerExtra carries the launch knobs of Solo agent containers.
 type agentContainerExtra struct {
 	Repos []models.SessionRepo
 	// Resident selects Solo ownership callbacks; its idle policy is shared.
 	Resident bool
-	// LaunchKind is solo or test.
-	LaunchKind string
 	// OnEnv receives the env key provenance once the env is final.
 	OnEnv func(sources map[string]string)
 	// OnFail runs after the row is marked as error.

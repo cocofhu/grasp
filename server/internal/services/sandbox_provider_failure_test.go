@@ -55,14 +55,7 @@ func TestSandboxChatWithTimeoutReportsProviderFailures(t *testing.T) {
 			db := newTestDB(t)
 			s := newSandboxService(t, db, &dockerState{acpPort: port})
 			ctx := context.Background()
-			row, err := s.Open(ctx, "agentA", nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = s.Destroy(ctx, row.ID) })
-			if err := s.WaitReady(ctx, row.ID, nil); err != nil {
-				t.Fatal(err)
-			}
+			row := startSoloSandbox(t, s)
 			var streamed strings.Builder
 			usage, byModel, err := s.ChatWithTimeout(ctx, row.ID, "hello", nil, time.Minute, nil, func(raw json.RawMessage) {
 				streamed.Write(raw)
@@ -86,16 +79,10 @@ func TestSandboxChatWithTimeoutReportsProviderFailures(t *testing.T) {
 			if tc.text != "" && !strings.Contains(streamed.String(), tc.text) {
 				t.Fatalf("partial output was lost: %s", streamed.String())
 			}
-			if tc.wantError != "" {
-				// The shared Chat wrapper must report the same provider failure.
-				if err := s.Chat(ctx, row.ID, "again", nil, nil); err == nil || !strings.Contains(err.Error(), tc.wantError) {
-					t.Fatalf("Chat error = %v, want %q", err, tc.wantError)
-				}
-				if tc.wantSentinel == nil {
-					var entry models.TokenUsageEvent
-					if err := db.Where("sandbox_id = ? AND source = ?", row.ID, models.TokenLedgerSourceStudio).First(&entry).Error; err != nil || entry.Status != models.TokenLedgerStatusFailed {
-						t.Fatalf("Studio failure ledger: %+v %v", entry, err)
-					}
+			if tc.wantError != "" && tc.wantSentinel == nil {
+				var entry models.TokenUsageEvent
+				if err := db.Where("sandbox_id = ? AND source = ?", row.ID, models.TokenLedgerSourceSolo).First(&entry).Error; err != nil || entry.Status != models.TokenLedgerStatusFailed {
+					t.Fatalf("failure ledger: %+v %v", entry, err)
 				}
 			}
 		})

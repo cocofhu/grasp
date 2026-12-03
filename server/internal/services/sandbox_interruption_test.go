@@ -23,16 +23,9 @@ func TestSandboxChatReportsPartialDisconnect(t *testing.T) {
 			db := newTestDB(t)
 			s := newSandboxService(t, db, &dockerState{acpPort: port})
 			ctx := context.Background()
-			row, err := s.Open(ctx, "agentA", nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = s.Destroy(ctx, row.ID) })
-			if err := s.WaitReady(ctx, row.ID, nil); err != nil {
-				t.Fatal(err)
-			}
+			row := startSoloSandbox(t, s)
 			var streamed strings.Builder
-			_, _, err = s.ChatWithTimeout(ctx, row.ID, "hello", nil, 0, nil, func(raw json.RawMessage) {
+			_, _, err := s.ChatWithTimeout(ctx, row.ID, "hello", nil, 0, nil, func(raw json.RawMessage) {
 				streamed.Write(raw)
 			})
 			if complete && err != nil {

@@ -1,11 +1,11 @@
 /**
- * Shared ACP frame unpack helpers aligned with AgentChatTester.
+ * Shared ACP frame unpack helpers.
  * Peels {op:"event", data:{type:"session_update", update:...}} and extracts
  * agent_message_chunk text across string / array / parts content shapes.
  */
 
 /** Peel a persisted event frame ({op:"event",data:{…}}) down to the bare event. */
-export function unwrapFrame(f: unknown): any {
+function unwrapFrame(f: unknown): any {
   const frame = f as { op?: string; data?: unknown } | null
   return frame && typeof frame === 'object' && frame.op === 'event' && frame.data ? frame.data : f
 }
@@ -53,7 +53,6 @@ type AcpMessageDelta = {
  * Parse one ACP envelope (nested op:event or bare session_update) and return
  * the agent_message_chunk text delta when present. Non-session_update frames
  * and other kinds yield null (caller should ignore, not mis-accumulate).
- * Aligns with AgentChatTester.applyAcp: `envelope?.data ?? envelope`.
  */
 export function extractAgentMessageDelta(raw: unknown): AcpMessageDelta | null {
   let envelope: any = raw
@@ -66,7 +65,7 @@ export function extractAgentMessageDelta(raw: unknown): AcpMessageDelta | null {
   }
   if (!envelope || typeof envelope !== 'object') return null
 
-  // Peel {op:"event",data} then fall back to envelope.data ?? envelope (Chat test).
+  // Peel {op:"event",data} then fall back to envelope.data ?? envelope.
   const peeled = unwrapFrame(envelope)
   const ev = peeled?.type ? peeled : (peeled?.data ?? peeled ?? envelope?.data ?? envelope)
   if (!ev || typeof ev !== 'object' || ev.type !== 'session_update' || !ev.update) return null
