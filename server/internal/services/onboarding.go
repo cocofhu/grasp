@@ -358,6 +358,7 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 				models.ToolAskQuestion, models.ToolAskForm, models.ToolSetArtifactPreview, models.ToolSetPreview,
 			}, Reads: []string{"*"}},
 			Files: []AgentFile{{Path: "AGENTS.md", Content: loc.SoloAgentsMD}},
+			MCP:   soloDefaultMCP(),
 			Env:   map[string]string{},
 			Layout: AgentLayout{
 				ConfigRoot:   DefaultConfigRootForBackend(configuration.Backend),
@@ -547,6 +548,23 @@ func dropOnboardingAgentNode(g *models.Graph, nodeID string) {
 		}
 		g.Nodes[i].Config["results"] = filtered
 	}
+}
+
+// soloMCPPresetIDs are the presets the onboarding Solo starts with, so
+// computer use works out of the box. Blender is left out: its binary exists
+// only on the desktop image, and some backends refuse to start a session when
+// an MCP command is missing. grasp-desktop ships in every runtime bundle and
+// answers with a notice when there is no desktop.
+var soloMCPPresetIDs = []string{MCPPresetGraspTool, MCPPresetBrowser, MCPPresetDesktop}
+
+func soloDefaultMCP() []MCPServer {
+	out := make([]MCPServer, 0, len(soloMCPPresetIDs))
+	for _, id := range soloMCPPresetIDs {
+		if m, ok := MCPPresetServer(id); ok {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // seedSharedMCP gives a new workspace's shared Agent the browser MCP, so
