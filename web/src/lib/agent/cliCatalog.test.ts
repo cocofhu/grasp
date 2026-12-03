@@ -44,4 +44,18 @@ describe('official coding-tool model catalogs', () => {
     expect(mocks.models).toHaveBeenCalledTimes(2)
     expect(cliCatalogFailed('opencode')).toBe(false)
   })
+
+  it('caches each CodeBuddy site separately from the default list', async () => {
+    mocks.models.mockImplementation(async (_backend: string, site?: string) => ({ models: [{ id: site || 'default', name: site || 'default', vendor: 'x' }] }))
+    expect((await loadCliModels('codebuddy', 'ioa'))[0]?.id).toBe('ioa')
+    expect((await loadCliModels('CodeBuddy', ' ioa '))[0]?.id).toBe('ioa')
+    expect((await loadCliModels('codebuddy', 'internal'))[0]?.id).toBe('internal')
+    expect((await loadCliModels('codebuddy'))[0]?.id).toBe('default')
+    expect(mocks.models.mock.calls).toEqual([['codebuddy', 'ioa'], ['codebuddy', 'internal'], ['codebuddy']])
+    mocks.models.mockRejectedValueOnce(new Error('down'))
+    resetCliCatalog()
+    await loadCliModels('codebuddy', 'ioa')
+    expect(cliCatalogFailed('codebuddy', 'ioa')).toBe(true)
+    expect(cliCatalogFailed('codebuddy')).toBe(false)
+  })
 })

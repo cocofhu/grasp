@@ -1607,6 +1607,8 @@
         "traeInternationalHint": "www.trae.ai · intl",
         "kimiDomesticHint": "api.kimi.com/coding/v1 · cn",
         "kimiInternationalHint": "api.kimi.ai/coding/v1 · intl",
+        "ioa": "iOA",
+        "codebuddyIoaHint": "tencent.sso.copilot.tencent.com · ioa",
         "managedByAcp": "此保留变量由 ACP 站点选择接管，不可在 ENV 中编辑或删除。",
         "managedConflict": "区域保留键已由 ACP 接管，请在 ACP 步骤选择站点。",
         "managedKey": "ACP 管理的区域变量",

@@ -178,6 +178,38 @@ func TestApplyModelBindingPlatformConfiguration(t *testing.T) {
 	}
 }
 
+func TestApplyModelBindingConfigurationSiteOverridesAgentSite(t *testing.T) {
+	cases := []struct {
+		backend, site string
+		env           map[string]string
+		check         func(map[string]string) bool
+	}{
+		{"codebuddy", "ioa", map[string]string{EnvCodeBuddyRegion: "public", EnvCodeBuddyInternet: "public"}, func(out map[string]string) bool {
+			return out[EnvCodeBuddyRegion] == "ioa" && out[EnvCodeBuddyInternet] == "ioa"
+		}},
+		{"trae", "cn", map[string]string{EnvTraeRegion: "intl", EnvTraeCLIHost: TraeIntlHost}, func(out map[string]string) bool {
+			return out[EnvTraeRegion] == "cn" && out[EnvTraeCLIHost] == ""
+		}},
+		{"kimi_code", "cn", map[string]string{EnvKimiCodeRegion: "intl"}, func(out map[string]string) bool { return out[EnvKimiCodeRegion] == "cn" }},
+		{"codebuddy", "", map[string]string{EnvCodeBuddyRegion: "internal"}, func(out map[string]string) bool {
+			return out[EnvCodeBuddyRegion] == "internal" && out[EnvCodeBuddyInternet] == "internal"
+		}},
+	}
+	for _, tc := range cases {
+		ref := &modelrouting.Binding{Kind: "configuration", ConfigurationID: "group"}
+		err := ApplyModelBinding(tc.env, tc.backend, ref, func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
+			return modelrouting.Resolved{Backend: tc.backend, CredentialID: "key", Secret: "secret", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "key", ToolSettings: modelrouting.ToolSettings{Site: tc.site}}}, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := PrepareBoundAuth(AcpBackend(tc.backend), tc.env, "")
+		if err != nil || !tc.check(out) {
+			t.Fatalf("%s site %q: %v %v", tc.backend, tc.site, out, err)
+		}
+	}
+}
+
 func TestCodexConnectionAuthErrorDoesNotRequestPlatformLogin(t *testing.T) {
 	c := &acpProvider{backend: BackendCodex}
 	req := NodeReq{RunID: "connection-auth-error", NodeID: "node"}

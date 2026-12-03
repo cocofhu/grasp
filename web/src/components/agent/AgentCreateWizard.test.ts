@@ -161,7 +161,7 @@ describe('AgentCreateWizard 3-step IA', () => {
     wrapper.unmount()
   })
 
-  it('defaults CodeBuddy to international and saves a site selected beside its model settings', async () => {
+  it('leaves the CodeBuddy site to the model group and keeps the international default', async () => {
     const wrapper = mountWizard()
     fillName('region-agent')
     await wrapper.vm.$nextTick()
@@ -170,14 +170,12 @@ describe('AgentCreateWizard 3-step IA', () => {
 
     await chooseModel('cfg-codebuddy')
     expect(document.body.querySelector('[data-testid="coding-tool-picker"]')).toBeNull()
-    await chooseSelect('agent-model-region', 'internal')
-    expect(document.body.querySelector('[data-testid="agent-model-region"] [data-test="app-select-trigger"]')?.textContent).toContain('国内站')
-    await chooseModel('cfg-codebuddy')
+    expect(document.body.querySelector('[data-testid="agent-model-region"]')).toBeNull()
     buttonByText('下一步').click()
     await wrapper.vm.$nextTick()
     buttonByText('创建并进入 Studio').click()
     await vi.waitFor(() => expect(createAgent).toHaveBeenCalled())
-    expect(createAgent.mock.calls.at(-1)?.[0]).toMatchObject({ acpBackend: 'codebuddy', env: { GRASP_CODEBUDDY_REGION: 'internal' } })
+    expect(createAgent.mock.calls.at(-1)?.[0]).toMatchObject({ acpBackend: 'codebuddy', env: { GRASP_CODEBUDDY_REGION: 'public' } })
     wrapper.unmount()
   })
 
@@ -258,7 +256,7 @@ describe('AgentCreateWizard 3-step IA', () => {
     wrapper.unmount()
   })
 
-  it('renders equivalent English site semantics and a combined step label', async () => {
+  it('renders a combined English step label without an Agent site picker', async () => {
     const wrapper = mountWizard('en')
     expect(railLabels()).toEqual(['Basics', 'Tool & model', 'Confirm'])
     fillName('region-agent')
@@ -267,7 +265,7 @@ describe('AgentCreateWizard 3-step IA', () => {
     await wrapper.vm.$nextTick()
     await chooseSelect('model-binding-configuration-select', 'cfg-trae')
     expect(document.body.querySelector('[data-testid="coding-tool-picker"]')).toBeNull()
-    expect(document.body.textContent).toContain('International')
+    expect(document.body.querySelector('[data-testid="agent-model-region"]')).toBeNull()
     wrapper.unmount()
   })
 

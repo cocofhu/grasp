@@ -12,7 +12,6 @@ import { credentialFitsRepo, usableGitCredential } from '@/lib/workspace/gitCred
 import { validCommitEmail, validCommitName } from '@/lib/solo/projectForm'
 import { bindingProblem, credentialUsable, useRoutingCopy } from '@/lib/agent/modelRouting'
 import type { AgentTemplate } from '@/lib/api/apiTypes'
-import { getRegionPolicy } from '@/lib/shared/regionPolicy'
 import OnboardingTeamCard from './OnboardingTeamCard.vue'
 import OnboardingWorkflowPreview from './OnboardingWorkflowPreview.vue'
 import { setLocale } from '@/lib/shared/locale'
@@ -100,10 +99,9 @@ const themeOptions: { id: ThemeName; labelKey: string }[] = [
   { id: 'dark', labelKey: 'pages.onboarding.language.themeDark' },
 ]
 const selectedModel = computed(() => models.value.find((row) => row.id === draft.value.modelConfigurationId))
-const regionPolicy = computed(() => selectedModel.value ? getRegionPolicy(selectedModel.value.backend as import('@/lib/shared/regionPolicy').BackendId) : undefined)
 const backendSummary = computed(() => selectedModel.value?.name || draft.value.modelConfigurationId)
 const gitCredLabel = computed(() => credentials.value.find((item) => item.id === draft.value.repoCredentialId)?.name || draft.value.repoCredentialId)
-const modelBinding = computed<ModelBinding>({ get: () => ({ kind: 'configuration' as const, configurationId: draft.value.modelConfigurationId }), set: (value) => { draft.value.modelConfigurationId = value.configurationId; draft.value.region = regionPolicy.value?.defaultRegion || '' } })
+const modelBinding = computed<ModelBinding>({ get: () => ({ kind: 'configuration' as const, configurationId: draft.value.modelConfigurationId }), set: (value) => { draft.value.modelConfigurationId = value.configurationId } })
 async function refreshResources() {
   const request = ++resourceRequest
   resourcesLoading.value = true
@@ -250,10 +248,6 @@ function selectTheme(name: ThemeName) {
   if (draft.value.theme === name) return
   draft.value.theme = name
   setTheme(name)
-}
-
-function selectRegion(id: string) {
-  draft.value.region = id
 }
 
 function toggleGitSkipped() {
@@ -627,9 +621,7 @@ function editWorkflow() {
                   <section v-if="!resourceEditing && models.length" class="onb-card mt-4" data-testid="onboarding-section-model">
                     <div class="onb-label">{{ t('pages.onboarding.toolSetup.existing') }}</div>
                     <ModelBindingEditor :key="resourcesVersion" v-model="modelBinding" :allow-all-configurations="false" @validity="modelValid = $event" />
-                  </section>
-                  <div v-if="regionPolicy && !resourceEditing" class="onb-seg mt-4" role="radiogroup" :aria-label="t('pages.onboarding.acp.region')"><button v-for="option in regionPolicy.options" :key="option.id" type="button" role="radio" class="onb-seg-item" :aria-checked="draft.region === option.id" @click="selectRegion(option.id)">{{ t(option.labelKey) }}</button></div>
-                </template>
+                  </section>                </template>
 
                 <template v-else-if="currentStep.id === 'git'">
                   <p class="onb-lede">{{ t('pages.onboarding.git.meta') }}</p>

@@ -160,8 +160,8 @@ export const agentsClient = {
     return result
   },
   /** Shipped model shortlist for a coding CLI backend; empty for OpenCode and unknown ids. */
-  cliModels: (backend: string) =>
-    req<CliModelsResponse>(`/acp-backends/${encodeURIComponent(backend)}/models`),
+  cliModels: (backend: string, site = '') =>
+    req<CliModelsResponse>(`/acp-backends/${encodeURIComponent(backend)}/models${site ? `?site=${encodeURIComponent(site)}` : ''}`),
   importAgent: async (
     zipFile: File,
     opts: { targetName: string; mode: 'create' | 'overwrite' },

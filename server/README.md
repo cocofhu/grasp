@@ -91,7 +91,9 @@ Agent Studio 的 Env 页会按当前后端提示所需 Key;CodeBuddy / Trae 另�
 
 1. Meta:`acpBackend = codebuddy`。
 2. 工作区凭据「CodeBuddy API Key」保存 Key。
-3. **必须选对站点**(Key 与站点绑定;错站会 401 `not_found`):
+3. **必须选对站点**(Key 与站点绑定;错站会 401 `not_found`)。在「新建模型组」选择平台凭据时一并选择站点(国际站 / 国内站 / iOA),
+   模型组保存的站点(`toolSettings.site`)覆盖 Agent env 里的区域变量和 `CODEBUDDY_INTERNET_ENVIRONMENT`;
+   未设置站点的旧模型组仍按下表读取 Agent env:
 
 | 站点 | Agent env | 运行时效果 | Key 获取 |
 |------|-----------|------------|----------|
@@ -119,7 +121,8 @@ Agent Studio 的 Env 页会按当前后端提示所需 Key;CodeBuddy / Trae 另�
 2. 工作区凭据「Trae API Token」保存 CLI 登录令牌(须含 `trae-lt-` 前缀;注入沙箱时写成 `TRAECLI_PERSONAL_ACCESS_TOKEN`)。
 3. 令牌在 Trae 企业控制台 **个人信息 → 访问令牌 → CLI 登录令牌** 生成
    (见 [CLI 登录令牌](https://docs.trae.cn/cli_login-token);旗舰版)。
-4. 站点:
+4. 站点:在「新建模型组」选择平台凭据时选择;模型组的站点覆盖 Agent env 里的 `GRASP_TRAE_REGION` 与 `TRAECLI_HOST`。
+   未设置站点的旧模型组按下表读取 Agent env:
 
 | 站点 | Agent env | 运行时效果 |
 |------|-----------|------------|
