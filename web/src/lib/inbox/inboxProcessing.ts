@@ -19,7 +19,7 @@ type InboxProcessingState = {
   addProcessingIntent: (triple: string) => void
   removeProcessingIntent: (triple: string) => void
   isProcessingIntent: (it: Triple | null | undefined) => boolean
-  /** Per-item card/select gate — not the global processingLock (plan g1.2). */
+  /** Per-item card/select gate — not the global processingLock. */
   isItemCardDisabled: (it: InboxItem) => boolean
   markProcessed: (it: Triple) => void
   unmarkProcessed: (it: Triple) => void

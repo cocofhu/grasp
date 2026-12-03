@@ -3,7 +3,7 @@
  * Template picker for Agent create wizard basics.
  * Interaction mirrors HomeWorkflowSelect: Teleport to body, pinned search,
  * list-only scroll (max-height 220px), 4px ghost scrollbar — no create footer.
- * Selecting a row never writes draft.name (plan g1.4).
+ * Selecting a row never writes draft.name.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -143,7 +143,7 @@ function togglePanel(e: MouseEvent) {
   else void openPanel()
 }
 
-/** plan g1.4 — only emit template id; never touch agent name */
+/** Only emit template id; never touch agent name */
 function choose(id: string) {
   emit('update:modelValue', id)
   closePanel()
@@ -161,7 +161,7 @@ function onSearchInput() {
   activeIndex.value = 0
 }
 
-/** plan g1.3 — keyboard highlight scrolls only the list container, never ancestors */
+/** Keyboard highlight scrolls only the list container, never ancestors */
 function ensureActiveVisible() {
   const list = listEl.value
   if (!list) return
@@ -274,7 +274,7 @@ onBeforeUnmount(() => {
       <span class="agent-template-select__chev" aria-hidden="true" />
     </button>
 
-    <!-- plan g1.2 — Teleport to body so wizard pane overflow cannot clip or steal scroll -->
+    <!-- Teleport to body so wizard pane overflow cannot clip or steal scroll -->
     <Teleport to="body">
       <div
         v-if="open"
@@ -408,7 +408,7 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-/* plan g1.2 / g1.3 — fixed Teleport panel; search pinned; list scrolls alone */
+/* Fixed Teleport panel; search pinned; list scrolls alone */
 .agent-template-select__panel {
   position: fixed;
   left: 0;
@@ -452,7 +452,7 @@ onBeforeUnmount(() => {
   border-color: rgb(var(--c-accent));
 }
 
-/* plan g1.3 — list-only scroll max-height 220px; inherits 4px ghost scrollbar */
+/* List-only scroll max-height 220px; inherits 4px ghost scrollbar */
 .agent-template-select__list {
   position: relative;
   max-height: 220px;

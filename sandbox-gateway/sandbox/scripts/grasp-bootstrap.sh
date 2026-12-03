@@ -7,8 +7,9 @@
 #
 # Subcommands and exit codes are a contract with the Grasp server; changing
 # them requires bumping sandbox-gateway/sandbox/IMAGE_LEVEL.
-#   fetch          download GRASP_RUNTIME_URL (headers: SANDBOX_INJECT_HEADERS),
-#                  install it, exec current/scripts/startup.sh
+#   fetch          reuse the verified installed runtime, then exec current/scripts/startup.sh.
+#                  If it is missing or invalid, or GRASP_BOOTSTRAP_FORCE_FETCH=1,
+#                  first install it from GRASP_RUNTIME_URL using SANDBOX_INJECT_HEADERS.
 #   install-stdin  install a bundle read from stdin, print its version
 #   version        print the installed (current) version
 # Exit: 0 ok · 1 failed · 2 usage · 4 bundle needs a newer image (min_image)

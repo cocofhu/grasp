@@ -337,9 +337,9 @@ type EngineConfig struct {
 	// NodeAutoRetryMax caps how many times a node that fails with a transient /
 	// contract-style fault (structured-product contract miss, plan-incomplete,
 	// agent/sandbox execution error) and has no explicit failure/rollback edge
-	// is auto-retried from its failure position before the run is failed. 0
-	// disables auto-retry. Default 3 (see setDefaults). Set via the settings
-	// page (DB override) can also express an explicit 0 to disable.
+	// is auto-retried from its failure position before the run is failed.
+	// A zero YAML value defaults to 3. GRASP_NODE_AUTO_RETRY=0 leaves the YAML
+	// value in effect. With that variable unset, Settings accepts 0 to disable retries.
 	NodeAutoRetryMax int `yaml:"node_auto_retry_max"`
 }
 
@@ -374,7 +374,7 @@ type SandboxConfig struct {
 	// AcpEnv is the vendor-neutral map of ACP backend options merged into
 	// every sandbox container's environment (after Env).
 	AcpEnv map[string]string `yaml:"acp_env"`
-	// ChatIdleTimeoutSeconds. Ignored with a startup warning when set.
+	// AgentChatTimeoutSeconds is the deprecated, ignored chat timeout. Use ChatIdleTimeoutSeconds.
 	AgentChatTimeoutSeconds int `yaml:"agent_chat_timeout_seconds"`
 	// ChatIdleTimeoutSeconds is the Agent no-activity limit: the sandbox bridge
 	// ends a turn that has shown no output, CPU or IO for this long (after one

@@ -46,7 +46,7 @@ func (s *Store) TransitionStatus(ctx context.Context, id, from, to, reason strin
 	return res.RowsAffected > 0, res.Error
 }
 
-// Get returns a sandbox by id.
+// Get returns the sandbox with the given ID, or ErrNotFound if no record matches.
 func (s *Store) Get(ctx context.Context, id string) (*models.Sandbox, error) {
 	var sb models.Sandbox
 	err := s.sess(ctx).First(&sb, "id = ?", id).Error

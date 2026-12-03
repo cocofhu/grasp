@@ -110,7 +110,7 @@ function syncInkBlock(el: HTMLElement, binding: DirectiveBinding) {
   restoreHostState(el)
 }
 
-/** Hide paint, then collapse --ink-d so the layout box cannot stick (plan g1.2). */
+/** Hide paint, then collapse --ink-d so the layout box cannot stick. */
 function retract(el: HTMLElement) {
   const st = stateMap.get(el)
   if (st) st.phase = 'leave'
@@ -138,7 +138,7 @@ function bindHoverInk(el: HTMLElement, binding: DirectiveBinding) {
 
   const onEnter = (ev: PointerEvent) => {
     if (!canHoverInk()) return
-    // Touch must not leave sticky ink (plan g1.3).
+    // Touch must not leave sticky ink.
     if (ev.pointerType === 'touch') return
     const st = stateMap.get(el)
     if (!st) return
@@ -192,7 +192,7 @@ function bindHoverInk(el: HTMLElement, binding: DirectiveBinding) {
   restoreHostState(el)
 }
 
-/** Vue directive: landing-point solid circle hover cover (plan g1). */
+/** Vue directive: landing-point solid circle hover cover. */
 export const vHoverInk: Directive = {
   mounted(el, binding) {
     bindHoverInk(el as HTMLElement, binding)

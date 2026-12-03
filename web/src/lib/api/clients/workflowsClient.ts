@@ -18,7 +18,7 @@ export const workflowsClient = {
       method: 'POST',
       body: JSON.stringify({ name, repos }),
     }),
-  /** Home-visibility only: never sends nodes/edges (plan g1.2). */
+  /** Home-visibility only: never sends nodes/edges. */
   patchWorkflowHomeVisibility: (id: string, showOnHome: boolean) =>
     req<Workflow>(`/workflows/${id}/home-visibility`, {
       method: 'PATCH',

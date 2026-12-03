@@ -98,7 +98,7 @@ let visibleMembershipKeys: Set<string> | null = null
 /**
  * Membership diff for the 待刷新 banner.
  * "Added" is relative to the applied peek snapshot ∪ the inbox page's visible
- * listKeys (plan g1.1) so loadList/starting-poll rows are not re-flagged.
+ * listKeys so loadList/starting-poll rows are not re-flagged.
  * "Removed" only considers displayedItems — page-N visible keys must not count
  * as removals against the page-1 peek window.
  */
@@ -137,7 +137,7 @@ function inboxRemoteObservedAt(): number | undefined {
 }
 
 async function fetchPeek(signal?: AbortSignal): Promise<{ items: InboxItem[]; total: number }> {
-  // Align with GatesInbox loadList: use the live URL filter set (plan g2.2).
+  // Align with GatesInbox loadList: use the live URL filter set.
   // Do not hard-code wf/tag — read whatever is currently in the query.
   // Page through the whole total: the desktop sidebar is the only entry now.
   const filters = readPeekFiltersFromLocation()
@@ -253,7 +253,7 @@ function syncPendingMetaFromDiff() {
     pendingMeta.value = meta
     autoApplyPending()
   } else {
-    // Empty membership diff: close banner state without inventing "added N" (g2.1).
+    // Empty membership diff: close banner state without inventing "added N".
     hasPendingUpdate.value = false
     pendingMeta.value = null
   }
@@ -262,7 +262,7 @@ function syncPendingMetaFromDiff() {
 /**
  * After the inbox page successfully loads/refreshes its visible list, adopt
  * those keys as the peek baseline so subsequent peeks do not re-flag them as
- * "新增" (plan g1.2). Also rewrites displayedItems for keys already present in
+ * "新增". Also rewrites displayedItems for keys already present in
  * the remote peek snapshot.
  */
 function syncDisplayedBaseline(visible: InboxItem[], snapshotEpoch?: number): void {

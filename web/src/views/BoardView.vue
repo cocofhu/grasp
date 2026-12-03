@@ -136,7 +136,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <!-- plan g1.3: fill-height + single overflow-y-auto (standalone + embedded) -->
+  <!-- Fill-height + single overflow-y-auto (standalone + embedded) -->
   <div data-testid="board-view" class="board-workbench flex h-full min-h-0 min-w-0 flex-col">
     <header class="mb-4 flex shrink-0 flex-wrap items-start justify-between gap-3" data-testid="board-toolbar">
       <div class="min-w-0">

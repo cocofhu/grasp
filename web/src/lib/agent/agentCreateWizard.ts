@@ -47,7 +47,7 @@ export type WizardDraft = {
   description: string
   /**
    * Role pack id for POST /agents templateId.
-   * Empty / "blank" = generic agent (default rule). Selection never rewrites name (plan g1.4).
+   * Empty / "blank" = generic agent (default rule). Selection never rewrites name.
    */
   templateId: string
   acpBackend: WizardBackendId

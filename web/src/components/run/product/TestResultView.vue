@@ -285,7 +285,6 @@ const SEV: Record<string, string> = {
       </h3>
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <figure v-for="(s, i) in shots" :key="shotKey(s, i)" class="flex min-w-0 flex-col gap-1.5">
-          <!-- loading -->
           <div
             v-if="shotStates[i]?.status === 'loading'"
             class="relative aspect-[4/3] w-full cursor-wait overflow-hidden rounded-lg border border-line bg-base"
@@ -298,7 +297,6 @@ const SEV: Record<string, string> = {
             <span class="absolute left-1.5 top-1.5 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white backdrop-blur-sm">{{ i + 1 }}</span>
           </div>
 
-          <!-- success -->
           <button
             v-else-if="shotStates[i]?.status === 'success'"
             type="button"
@@ -321,7 +319,6 @@ const SEV: Record<string, string> = {
             <span class="absolute left-1.5 top-1.5 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white backdrop-blur-sm">{{ i + 1 }}</span>
           </button>
 
-          <!-- error -->
           <div
             v-else
             class="relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-dashed border-err/30 bg-err/[0.06]"

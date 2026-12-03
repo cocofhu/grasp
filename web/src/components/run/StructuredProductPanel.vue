@@ -48,7 +48,7 @@ provideReviewAnnotate({
   },
 })
 
-/** HTML toolbar pick → same annotations store as structured ⤴ chips (g3). */
+/** HTML toolbar picks and structured quotes share the annotation store. */
 function onHtmlPick(payload: { selector: string; tagName: string; imageDataUrl: string }) {
   if (!props.annotatable || isHistoricalPreview.value) return
   stageAnnotation({

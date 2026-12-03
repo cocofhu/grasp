@@ -175,7 +175,7 @@ function closeEnlarge() {
 
 <template>
   <div class="min-w-0" data-testid="output-result-cards">
-    <!-- Multi-card name+status list (g1.2 / g3.2): no max-height / own overflow. -->
+    <!-- Multi-card name+status list: no max-height / own overflow. -->
     <div
       v-if="showList"
       class="rounded-lg mb-3 overflow-hidden border border-line bg-base"
@@ -225,7 +225,7 @@ function closeEnlarge() {
     </div>
 
     <template v-if="currentCard">
-      <!-- Sticky detail bar: NodeOutputPanel padding moved inward so top-0 is flush (g3.1). -->
+      <!-- Sticky detail bar: NodeOutputPanel padding moved inward so top-0 is flush. -->
       <div
         class="sticky top-0 z-[2] -mx-4 mb-2.5 flex items-center gap-2 border-b border-line bg-surface px-4 py-2"
         data-testid="output-result-detail-bar"

@@ -420,7 +420,7 @@ watch([clipboardReady, clipboardStateAvailable], ([ready, available]) => {
  * the tab returns. A later growth from one positive size to another must also
  * refit: noVNC skips _updateScale when the canvas host stays content-sized.
  * Observe the viewport (definite box) and reassign scaleViewport whenever that
- * box changes while still positive. g1.1 / g1.2.
+ * box changes while still positive.
  */
 let hostResizeObserver: ResizeObserver | null = null
 /** Last viewport size we already refit. 0 means collapsed or not yet fitted. */

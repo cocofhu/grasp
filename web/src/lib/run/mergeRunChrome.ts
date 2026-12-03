@@ -1,5 +1,5 @@
 /**
- * Fine-grained run-detail chrome merge (g1.1).
+ * Fine-grained run-detail chrome merge.
  * Patches status / progress / node runs / artifacts without touching dialogue.
  */
 import type { Artifact, Run } from '@/lib/shared/types'
@@ -47,7 +47,7 @@ export function reactSessionsBusyFingerprint(run: Run): string {
 type ClarifySlot = NonNullable<Run['clarify']>
 
 /**
- * Clarify transcript fingerprint (plan g1.1 / g2.1).
+ * Clarify transcript fingerprint.
  * Turn count, last-turn text, last-turn thought, and done. Chrome-identical
  * polls still count as changed when a parked empty transcript gains a reply.
  */
@@ -99,7 +99,7 @@ function nodeSessionBusy(run: Run, nodeId: string | undefined): boolean {
 }
 
 /**
- * Local unpersisted stream is ahead of this server slot (plan g1.2).
+ * Local unpersisted stream is ahead of this server slot.
  * Identical transcripts are not "ahead" — a busy-bit change must still assign.
  */
 function slotStreamAhead(
@@ -130,12 +130,12 @@ function shouldAdoptClarifySlot(
   next: ClarifySlot | undefined,
 ): boolean {
   if (clarifySlotFingerprint(cur) === clarifySlotFingerprint(next)) return false
-  // Shorter server snapshot must not wipe an in-progress bubble (plan g1.2 / g2.2).
+  // Shorter server snapshot must not wipe an in-progress bubble.
   if (slotStreamAhead(current, snapshot, nodeId, cur, next)) return false
   const cmp = richnessCmp(clarifySlotRichness(next), clarifySlotRichness(cur))
   if (cmp > 0) {
     // Busy patch keeps a live streaming row until the snapshot itself is idle
-    // or the local row is only the empty panel (plan g1.3).
+    // or the local row is only the empty panel.
     if (slotHasStreaming(cur) && nodeSessionBusy(snapshot, nodeId)) return false
     return true
   }
@@ -149,7 +149,7 @@ function shouldAdoptClarifySlot(
 
 /**
  * True when any clarify slot still has a local stream the server has not caught
- * up with. Callers must not replace the whole run in that case (plan g1.2).
+ * up with. Callers must not replace the whole run in that case.
  */
 export function clarifyStreamAheadOfServer(current: Run, snapshot: Run): boolean {
   const clarifyNode = current.clarify?.nodeId || snapshot.clarify?.nodeId
@@ -167,7 +167,7 @@ export function clarifyStreamAheadOfServer(current: Run, snapshot: Run): boolean
 }
 
 /**
- * Chrome merge plus persisted clarify slots that are safe to show (plan g1.2 / g1.3).
+ * Chrome merge plus persisted clarify slots that are safe to show.
  * Adopts a server transcript when it is more complete and the local stream is not
  * ahead. A shorter snapshot never replaces a streaming bubble. Other nodes are
  * left untouched.
@@ -213,7 +213,7 @@ export function applyPersistedClarify(current: Run, snapshot: Run): Run {
 
 /**
  * Merge REST snapshot chrome onto the live run.
- * Keeps reactSessions / clarify turns so a busy dialogue is not overwritten (g1.1).
+ * Keeps reactSessions / clarify turns so a busy dialogue is not overwritten.
  */
 export function mergeRunChromeFields(current: Run, snapshot: Run): Run {
   const nextArts = snapshot.artifacts ?? current.artifacts

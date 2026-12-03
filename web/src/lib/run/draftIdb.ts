@@ -1,5 +1,5 @@
 /**
- * IndexedDB persistence for home / run drafts (plan g1.1).
+ * IndexedDB persistence for home / run drafts.
  * Attachments stored as Blob; injectable backend for unit tests.
  */
 

@@ -534,7 +534,7 @@ function exportRuns() {
 
 const RUN_TITLE_MAX_DISPLAY = 60
 
-/** Session-only widths for the "highest-usage runs" table (g1.2). Refresh restores defaults. */
+/** Session-only widths for the "highest-usage runs" table. Refresh restores defaults. */
 type RunsColKey = 'run' | 'workflow' | 'model' | 'total' | 'cost'
 
 const RUNS_COL_DEFS = [
@@ -1240,7 +1240,7 @@ const fxCount = computed(() => fxChips.value.length)
                 </button>
               </div>
               <div class="token-analytics-table-scroll min-w-0 max-w-full overflow-x-auto">
-                <!-- plan coverage: g1.1 / g1.2 / g1.3 — header sashes, session col widths, truncate without misfire -->
+                <!-- Header sashes, session col widths, truncate without misfire -->
                 <table
                   class="token-analytics-runs-grid min-w-full border-collapse text-xs"
                   :class="runsColDragging ? 'select-none' : ''"

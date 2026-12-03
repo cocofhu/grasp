@@ -125,7 +125,7 @@ defineExpose({
   isChatReady: () => !!reviewChatRef.value?.isChatReady?.(),
   playConfirmCeremony: async () => {
     // Overlay mounts on ReviewShell. ClarifyChat inject misses slotted provide, so
-    // preferring chat no-ops and never reaches the host (plan g1.1 / g1.2).
+    // preferring chat no-ops and never reaches the host.
     // Mark chat cycle first (confirmFlowPlayedForDone), then play the real host.
     void reviewChatRef.value?.playConfirmCeremony?.()
     if (reviewShellRef.value?.playConfirmCeremony) {

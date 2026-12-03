@@ -1,12 +1,12 @@
 package structured
 
-// This file defines the structured framework-node products. Each is written by
-// a dedicated set_* MCP tool (gated to its node type in httpmcp.go), read back
-// by its get_* tool, enforced by the engine, and rendered to human-readable
-// markdown for human_gate bodies / the UI. Field designs are grounded in
-// software-engineering standards (see the plan): ISO/IEC/IEEE 29148 SRS
-// (clarified_requirement), technical spike (research), IEEE 829 Test Summary Report (test_result), code-review
-// verdict practice (review), and PR-description conventions (implementation).
+// This file defines structured products. An Agent may call a product's set_*
+// MCP tool when its Writes declaration includes that product's schema. The
+// get_* tools read stored products, and the engine checks required products.
+// Markdown renderers provide text for human gates and the UI.
+// Field designs draw on ISO/IEC/IEEE 29148 for requirements, technical spikes
+// for research, IEEE 829 for test results, code-review verdicts for reviews,
+// and PR descriptions for implementation.
 
 import (
 	"encoding/json"

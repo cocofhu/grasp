@@ -99,9 +99,9 @@ func (s *RunService) listQuery(statuses []string, wf string, tags []string) *gor
 // other statuses sort by started_at. Optional statuses (OR) and wf filter
 // with AND semantics.
 //
-// Optional trailing sortOrder is [sort, order]. Allowed sort: started_at|priority;
-// allowed order: asc|desc. Both must be valid as a pair; otherwise the default
-// hybrid-time DESC + id DESC is kept. Omitted args keep the default.
+// sortOrder accepts started_at, priority, or last_activity followed by asc or
+// desc. The default sorts queued runs by created_at and other runs by started_at,
+// newest first, with id DESC as the tie-breaker. An invalid pair uses the default.
 func (s *RunService) List(statuses []string, wf string, sortOrder ...string) []models.Run {
 	return s.ListByTags(statuses, wf, nil, sortOrder...)
 }

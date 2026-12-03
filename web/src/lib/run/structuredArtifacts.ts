@@ -1,6 +1,5 @@
-// Structured-product mappings — generated from server/internal/nodereg (single
-// source of truth). Regenerate: `go run ./server/cmd/gen-nodereg/main.go`
-// from repo root (or set GRASP_ROOT).
+// The Go node registry generates the manifest used by these mappings.
+// Run `go generate ./internal/nodereg/` from the server directory to refresh it.
 
 import manifest from '@/data/nodeManifest.generated.json'
 

@@ -90,7 +90,7 @@ function placePanelBelow() {
   const width = Math.min(320, Math.min(window.innerWidth * 0.78, window.innerWidth - 16))
   let left = r.left
   left = Math.max(8, Math.min(left, window.innerWidth - width - 8))
-  // plan g1.1 / g1.2 — top = trigger bottom + 6px (not bottom: calc(100% + 6px))
+  // Top = trigger bottom + 6px (not bottom: calc(100% + 6px))
   const top = r.bottom + 6
   panelStyle.value = {
     position: 'fixed',
@@ -105,7 +105,7 @@ function onScrollOrResize() {
 }
 
 async function openPanel() {
-  // plan g1.3 — empty workflows still open (create-only panel); sending disables via prop
+  // Empty workflows still open (create-only panel); sending disables via prop
   if (props.disabled) return
   open.value = true
   search.value = ''
@@ -134,7 +134,7 @@ function choose(id: string) {
   trigger.value?.focus()
 }
 
-/** plan g2.1 — emit create; close panel so Dashboard can open HomeCreateBaselineModal */
+/** Emit create; close panel so Dashboard can open HomeCreateBaselineModal */
 function emitCreate() {
   closePanel()
   emit('create')
@@ -149,7 +149,7 @@ function onDocClick(e: MouseEvent) {
 }
 
 function onSearchInput() {
-  // Prefer first match; if none, land on create footer (plan g1.2 / g1.3)
+  // Prefer first match; if none, land on create footer
   activeIndex.value = filtered.value.length ? 0 : createIndex.value
 }
 
@@ -182,7 +182,7 @@ function onSearchKeydown(e: KeyboardEvent) {
   }
   if (e.key === 'Enter') {
     e.preventDefault()
-    // plan g1.2 — no matches: Enter triggers create; last arrow target is create
+    // No matches: Enter triggers create; last arrow target is create
     if (!items.length || activeIndex.value >= items.length) {
       emitCreate()
       return
@@ -248,7 +248,7 @@ onBeforeUnmount(() => {
       <Icon name="chevron-down" :size="16" :interactive="false" class="home-workflow-select__chev" />
     </button>
 
-    <!-- Teleport to body so .home-shell__content overflow-y-auto cannot clip the downward panel (g1.2) -->
+    <!-- Teleport to body so .home-shell__content overflow-y-auto cannot clip the downward panel -->
     <Teleport to="body">
       <div
         v-if="open"
@@ -314,7 +314,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div class="home-workflow-select__rule" aria-hidden="true" />
-        <!-- plan g1.1 — sticky create footer; not a selectable workflow option -->
+        <!-- Sticky create footer; not a selectable workflow option -->
         <button
           type="button"
           class="home-workflow-select__create"
@@ -401,7 +401,7 @@ onBeforeUnmount(() => {
   transform: rotate(180deg);
 }
 
-/* plan g1.1 — panel opens below trigger (top), never bottom/upward.
+/* Panel opens below trigger (top), never bottom/upward.
    Teleported panel uses fixed coords from placePanelBelow(); keep top as
    the documented downward default if styles apply without inline overrides.
    Flex column so create footer stays pinned while the list scrolls. */
@@ -561,7 +561,7 @@ html.light .home-workflow-select__search {
   flex-shrink: 0;
 }
 
-/* plan g1.1 — divider + plus/label; pinned under scrollable list; no aria-selected */
+/* Divider + plus/label; pinned under scrollable list; no aria-selected */
 .home-workflow-select__create {
   display: flex;
   align-items: center;

@@ -101,7 +101,7 @@ defineExpose({
   isSessionBusy: () => !!reviewChatRef.value?.isSessionBusy?.(),
   isChatReady: () => !!reviewChatRef.value?.isChatReady?.(),
   playConfirmCeremony: async () => {
-    // Prefer ReviewShell host — chat inject often misses slotted provide (plan g1.2).
+    // Prefer ReviewShell host — chat inject often misses slotted provide.
     void reviewChatRef.value?.playConfirmCeremony?.()
     if (reviewShellRef.value?.playConfirmCeremony) {
       await reviewShellRef.value.playConfirmCeremony()

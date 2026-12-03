@@ -22,7 +22,7 @@ const cls = computed(() => {
     'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium outline-none disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-1 focus-visible:ring-offset-base'
   // Height tokens: sm=h-6 (24px), md=h-9 (36px). Vertical padding no longer drives height.
   const sizes = props.size === 'sm' ? 'h-6 px-2.5 text-xs' : 'h-9 px-3.5 text-sm'
-  // Hover fill moved to --hover-ink-color + v-hover-ink (plan g2.2); keep non-fill hover tokens.
+  // Hover fill moved to --hover-ink-color + v-hover-ink; keep non-fill hover tokens.
   const variants: Record<string, string> = {
     primary: 'bg-accent text-white shadow-glow',
     // Ghost darkens icon + label only. No elevated fill (disabled stays still via :enabled).
@@ -70,7 +70,7 @@ const inkEnabled = computed(
   >
     <AppSpinner v-if="loading" :size="size === 'sm' ? 12 : 14" />
     <Icon v-else-if="icon" :name="icon" :size="size === 'sm' ? 14 : 16" />
-    <!-- Wrap bare text slot so content stacking stays explicit (plan g1.2 / review v1). -->
+    <!-- Wrap bare text slot so content stacking stays explicit. -->
     <span class="relative z-[1] inline-flex items-center gap-1.5"><slot /></span>
   </button>
 </template>

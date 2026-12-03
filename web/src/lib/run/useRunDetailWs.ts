@@ -100,7 +100,7 @@ export function useRunDetailWs(opts: {
    * during hard load. Flushed after queue_state rebuilds the streaming slot.
    */
   const pendingDialogueAcp = createPendingAcpBuffer()
-  /** Rails applied via seed or live — stops busy seed retry (g3). */
+  /** Once seeded or live events populate the rails, stop retrying the seed. */
   let dialogueRailsFilled = false
   let dialogueLiveIncremental = false
   const busySeedRetry = createBusySeedRetryController()
@@ -128,7 +128,7 @@ export function useRunDetailWs(opts: {
 
   /**
    * Align Inbox hard-load: multi nextTick so ReviewComposer/GateApproval mount
-   * before queue_state → seed → flush → live (g2.1).
+   * before queue_state → seed → flush → live.
    */
   function dialogueNodes() {
     return [...new Set([selClarify.value?.nodeId, llmTranscriptRef?.value?.getNodeId?.(),
@@ -238,7 +238,7 @@ export function useRunDetailWs(opts: {
   /**
    * Seed-then-live: after busy slot rebuild, replay eventPages / nodeEvents into
    * the dialogue surface, then flush any ACP buffered during hard-load remount.
-   * Busy + empty rails → periodic retry (g3).
+   * Retry periodically while the session is busy and the rails are empty.
    */
   async function seedDialogueAcpAfterRestore(nodeIds: string[]) {
     await nextTick()
@@ -299,7 +299,7 @@ export function useRunDetailWs(opts: {
     busySeedRetry.start(async (signal) => {
       await runBusySeedRetry({
         signal,
-        // Platform session busy only — ACP sandbox busy=false must not idle out (g1.2).
+        // Platform session busy only — ACP sandbox busy=false must not idle out.
         isBusy: () =>
           nodeIds.some(nid => !!reviewState.session(nid)?.busy),
         hasContent: () => dialogueRailsFilled,
@@ -424,9 +424,9 @@ export function useRunDetailWs(opts: {
           run.value.status === 'running' ||
           run.value.status === 'waiting_human'
         if (!active) return
-        // Hidden tab: skip the frequent 2s tick (g1.2 / f5).
+        // Hidden tab: skip the frequent 2s tick.
         if (typeof document !== 'undefined' && document.hidden) return
-        // Auto path is always soft + silent — never hard load (g1.3).
+        // Auto path is always soft + silent — never hard load.
         if (isClarifySessionBusy()) {
           void patchRunChrome?.()
         } else {
@@ -530,7 +530,7 @@ export function useRunDetailWs(opts: {
             (selClarify.value?.nodeId || run.value.gate?.reactUpstreamNodeId) === nodeId
           const isCurrent = () => sameDialogue() && dialogueRevision === revision
           run.value = { ...run.value, reactSessions: restoredSessions }
-          // queue_state → seed → flush → live (parity with Inbox g4.2).
+          // queue_state → seed → flush → live (as in the inbox).
           void projectDialogueAfterLoad(run.value, isCurrent).then(() => {
             // The disconnected interval may include turn_done and new questions.
             // Restore the saved dialogue after its current producer becomes idle.
@@ -550,7 +550,7 @@ export function useRunDetailWs(opts: {
           mergeLiveWsAcpPage(m.nodeId, wsEvents)
           if (typeof m.busy === 'boolean') {
             // LiveLog / sandbox bridge only. Do not stop dialogue busySeedRetry and
-            // do not treat ACP busy=false as platform session idle (g1.2).
+            // do not treat ACP busy=false as platform session idle.
             liveBusy[m.nodeId] = m.busy
           }
           liveNode.value = m.nodeId
@@ -572,7 +572,7 @@ export function useRunDetailWs(opts: {
             liveBusy[m.nodeId] = false
             busySeedRetry.stop()
             // Session is idle: loadRun writes back persisted clarify turns when
-            // the transcript fingerprint changed (plan g1.2). A shorter snapshot
+            // the transcript fingerprint changed. A shorter snapshot
             // than a still-streaming local row is held inside fetchRunData.
             loadRun(false, true)
           }
@@ -583,9 +583,9 @@ export function useRunDetailWs(opts: {
           m.type === 'artifact_edit'
         ) {
           if (m.type === 'artifact_edit') notifyRunArtifactEdit()
-          // Auto path: never hard load (g1.3). Busy → chrome patch + shared preview entry (g1.1 / g2.1).
+          // Auto path: never hard load. Busy → chrome patch + shared preview entry.
           // patchRunChrome still merges a longer idle transcript so an empty Agent
-          // panel is not frozen while this gate remains true (plan g1.3).
+          // panel is not frozen while this gate remains true.
           if (isClarifySessionBusy()) {
             void patchRunChrome?.()
             if (m.type === 'artifact_edit') refreshArtifactPreview?.(m)

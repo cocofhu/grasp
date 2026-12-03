@@ -141,7 +141,7 @@ const listItems = ref<InboxItem[]>([])
 /** Snapshot before the latest list mutation — used for neighbor active selection. */
 let listSnapshotForNeighbor: InboxItem[] = []
 const listTotal = ref(0)
-/** true on first paint so EmptyState cannot flash before onMounted loadList (plan g2.1). */
+/** true on first paint so EmptyState cannot flash before onMounted loadList. */
 const listLoading = ref(true)
 const listLoadError = ref<string | null>(null)
 /** Monotonic generation: stale listGates responses must not overwrite local converge. */
@@ -203,7 +203,7 @@ const reviewChatRef = ref<{
 } | null>(null)
 /**
  * Page-level ceremony — survives active switch / shell remount so the overlay stays
- * visible after the list card leaves (plan g1.2). Child inject often misses slotted provide.
+ * visible after the list card leaves. Child inject often misses slotted provide.
  */
 const inboxConfirmFlow = createConfirmFlowCeremony()
 /**
@@ -1072,7 +1072,7 @@ const { selected } = useWorkflowFilter()
 const { selectedTags } = useTagFilter()
 const showProcessedBanner = ref(false)
 const manualRefreshing = ref(false)
-/** First-screen skeleton when loading with no rows yet (plan g2.1). */
+/** First-screen skeleton when loading with no rows yet. */
 const showListSkeleton = computed(
   () => (listLoading.value || manualRefreshing.value) && !listItems.value.length && !listLoadError.value,
 )
@@ -1084,14 +1084,14 @@ const listErrorMessage = computed(() => {
   const raw = listLoadError.value
   return raw && raw !== desc ? `${desc} · ${raw}` : desc
 })
-/** Keep old rows + RefreshStrip/fade on user refresh or filter reload (plan g2.2). */
+/** Keep old rows + RefreshStrip/fade on user refresh or filter reload. */
 const showListRefresh = computed(
   () =>
     (listLoading.value || manualRefreshing.value) &&
     listItems.value.length > 0 &&
     !incomingGhost.value,
 )
-/** Includes silent peek ariaBusy — no RefreshStrip for silent poll (plan g2.3). */
+/** Includes silent peek ariaBusy — no RefreshStrip for silent poll. */
 const listPanelBusy = computed(
   () => listLoading.value || manualRefreshing.value || ariaBusy.value,
 )
@@ -1288,7 +1288,7 @@ function mergeIncomingGhost(items: InboxItem[]): InboxItem[] {
   // Cold refresh / reopen with ?run= after the approval already left pending:
   // confirm against the run before keeping a "启动中" ghost forever.
   void confirmIncomingGhostStillNeeded(t)
-  // Prefer a parked deep-link pin (plan g2.1) over rebuilding a starting card.
+  // Prefer a parked deep-link pin over rebuilding a starting card.
   const pinned = incomingGhost.value
   if (pinned && pinned.runId === t.runId && !isStartingInboxItem(pinned)) {
     return [pinned, ...items]
@@ -1331,7 +1331,7 @@ function fillGhostTitle(runId: string, run: Pick<Run, 'title' | 'workflowName'>)
  *
  * When the approve has parked (`waiting_human`) but the current filters omit the
  * row, pin it from an unfiltered peek so the deep-link target stays visible
- * until it truly leaves pending (plan g2.1).
+ * until it truly leaves pending.
  */
 let incomingGhostConfirmInFlight = ''
 async function confirmIncomingGhostStillNeeded(target: { runId: string; nodeId: string }) {
@@ -1371,7 +1371,7 @@ async function confirmIncomingGhostStillNeeded(target: { runId: string; nodeId: 
     }
 
     // Parked but maybe filtered out of loadList — pin the real pending row
-    // and keep armed so later filtered loadList passes still merge it (g2.1).
+    // and keep armed so later filtered loadList passes still merge it.
     if (isClarifyAwaitingHuman(run, nodeId)) {
       try {
         const data = await listAllPendingGates()
@@ -1754,7 +1754,7 @@ async function loadList({
     reconcileProcessedWithList(rows)
     // Independent loadList success path: repair invalid selection (no Run # - shell).
     if (!processingLock.value) ensureValidActive({ keepActive })
-    // Align peek banner baseline with the visible list (plan g1.2 / g2.1).
+    // Align peek banner baseline with the visible list.
     syncDisplayedBaseline(listItems.value, snapshotEpoch)
   } catch (err) {
     if (gen !== listLoadGeneration) return
@@ -2024,7 +2024,7 @@ let activeRunWs: WebSocket | undefined
 let activeRunWsRunId = ''
 /**
  * Live busy from review/acp WS frames (not stale activeRun.reactSessions snapshot).
- * Used to gate softRefresh while clarify session is mid-turn (g3.2 / review v3).
+ * Used to gate softRefresh while clarify session is mid-turn.
  */
 const clarifyLiveBusy = ref(false)
 /** This user's page-control state per node of the active run (page_control_state frames). */
@@ -2292,7 +2292,7 @@ function applyOrBufferReviewFrame(m: Record<string, unknown>) {
 /**
  * After hard load / WS reconnect: project reactSessions + flush frames buffered
  * while ReviewComposer / GateApproval was unmounted (WS Broadcast race).
- * Order: queue_state → seed nodeEvents → flush pendingAcpBuffer → live (g2.1).
+ * Order: queue_state → seed nodeEvents → flush pendingAcpBuffer → live.
  * Covers clarify and gate.
  */
 async function projectClarifySessionAfterLoad(r: Run, isCurrent = () => true) {
@@ -2319,7 +2319,7 @@ async function projectClarifySessionAfterLoad(r: Run, isCurrent = () => true) {
     stopOrphanLiveSeed()
   }
   if (nodeId && snap?.busy && active.value?.runId) {
-    // First attempt immediately, then busy-guarded retry (g3).
+    // First attempt immediately, then retry while the session is busy.
     await seedClarifyAcpFromNodeEventsOnce(target.runId, nodeId)
     if (!current()) return
     await nextTick()
@@ -2343,7 +2343,7 @@ async function projectClarifySessionAfterLoad(r: Run, isCurrent = () => true) {
   }
 }
 
-/** Re-seed after WS reconnect / snapshot — same depth as hard refresh (g4.2). */
+/** Re-seed after WS reconnect / snapshot — same depth as hard refresh. */
 async function reseedAfterWsReconnect(runId: string, isCurrent = () => true) {
   if (!active.value || active.value.runId !== runId) return
   if (!activeRun.value) return
@@ -2457,7 +2457,7 @@ function connectActiveRunWs(runId: string, opts?: { fromReconnect?: boolean }) {
           const isCurrent = () => sameDialogue() && dialogueRevision === revision
           if (activeRun.value) {
             activeRun.value = { ...activeRun.value, reactSessions: sessions, reviewSessionGeneration: m.run?.reviewSessionGeneration }
-            // Same depth as hard refresh: queue_state → seed → flush → live (g4.2).
+            // Same depth as hard refresh: queue_state → seed → flush → live.
             void reseedAfterWsReconnect(runId, isCurrent).then(() => {
               // A turn may have finished while disconnected. Reload its saved
               // questions once the authoritative snapshot has released busy.
@@ -2542,7 +2542,7 @@ function connectActiveRunWs(runId: string, opts?: { fromReconnect?: boolean }) {
       if (m.type === 'acp') {
         reviewState.noteAcp(m.nodeId || '', Array.isArray(m.events) ? m.events as AcpEvent[] : [])
         // ACP/sandbox busy is observational only — must not overwrite platform
-        // session busy (clarifyLiveBusy) or stop busySeedRetry (g1.2).
+        // session busy (clarifyLiveBusy) or stop busySeedRetry.
         // Tear-down / stop retry only from review queue_state idle / turn_done / error.
         applyOrBufferAcpFrame(m as { nodeId?: string; events?: AcpEvent[]; busy?: boolean })
         if (activeStarting.value && m.nodeId === activeDialogueNodeId()) void realignClarifyToRefresh(false, true)
@@ -2589,9 +2589,8 @@ function connectActiveRunWs(runId: string, opts?: { fromReconnect?: boolean }) {
           if (m.type === 'artifact_edit') void softRefreshActiveRun()
           return
         }
-        // Clarify: react/artifact_edit mid-turn projected via review/acp — skip
-        // softRefresh while busy so we do not wipe busy/queue/stream (g3.2 / review v4).
-        // Soft-refresh semantics unchanged (g2.3).
+        // Soft-refresh semantics unchanged for clarify turns. Skip the refresh
+        // while a turn is busy to preserve its queue and streaming output.
         if (active.value.type === 'clarify') {
           if (m.type === 'artifact_edit') {
             // Cards only. A full context reload would replace the open transcript.
@@ -3166,9 +3165,9 @@ async function onResolve(action: string, form: Record<string, any> = {}) {
   const positive = action === 'pass' || action === 'approve'
   const handoffNodes = activeRun.value?.nodes
   const handoffEdges = activeRun.value?.edges
-  // Leave pending at confirm click — do not wait for resume/network (plan g1.2).
-  // Positive path: start page-level overlay on click (g1.1); do not await before leave.
-  // Page-level host survives selectActiveAfterRemove / shell remount (g1.2).
+  // Leave pending at confirm click — do not wait for resume/network.
+  // Positive path: start page-level overlay on click; do not await before leave.
+  // Page-level host survives selectActiveAfterRemove / shell remount.
   if (positive) void playInboxConfirmFlowCeremony()
   removeListItemLocally(submittedKey)
   selectActiveAfterRemove(prevList, submittedKey)
@@ -3336,7 +3335,7 @@ async function onClarifySend(
     return
   }
   // Suppress duplicate force on the same triple only — neighbor confirm must proceed
-  // while an earlier reactReply(force) is still in flight (plan g1.2 / f1).
+  // while an earlier reactReply(force) is still in flight.
   if (force && isProcessingIntent(it)) {
     // The in-flight confirm owns 校验中. Drop a parallel error so the button
     // is not left clickable on top of "react already done".
@@ -3576,7 +3575,7 @@ function onClarifyFinishAbort() {
   onClarifySend(prompt, [], [], true, false, true)
 }
 
-/** Cover-this-turn retry for empty/failure agent (plan g2.1). */
+/** Cover-this-turn retry for empty/failure agent. */
 async function onClarifyRetryLast() {
   await onClarifySend('', [], [], false, true)
 }

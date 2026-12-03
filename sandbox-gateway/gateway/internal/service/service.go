@@ -107,7 +107,7 @@ type CreateRequest struct {
 	Ports        []int // extra ports to expose in addition to image defaults
 	Mounts       []string
 	Config       *driver.ConfigInject
-	Image        string // override image (optional; wins over provider mapping)
+	Image        string // empty selects the gateway's configured image
 	// Provider selects the agent CLI. When set, the gateway injects
 	// AGENT_PROVIDER into the sandbox env when the caller did not set it.
 	Provider string

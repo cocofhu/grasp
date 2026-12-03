@@ -63,7 +63,7 @@ function toggleExplorerCollapsed() {
   writeCollapsedState(EXPLORER_COLLAPSED_KEY, explorerCollapsed.value)
 }
 
-/** plan g3.2: version history defaults to collapsed (narrow rail) */
+/** Version history defaults to collapsed (narrow rail) */
 const historyCollapsed = ref(true)
 function toggleHistoryCollapsed() {
   historyCollapsed.value = !historyCollapsed.value

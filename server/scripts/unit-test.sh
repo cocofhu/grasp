@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Mirror GitLab CI server:test for local/agent runs.
-# Cold CGO (mattn/go-sqlite3) can burn several minutes before any test starts;
-# engine alone may need ~5–6m on slow hosts. Default go test -timeout 3m will FAIL.
+# Warm the CGO SQLite build before running the server tests. TEST_TIMEOUT sets
+# the per-package test timeout and defaults to 20m for slow hosts.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export CGO_ENABLED="${CGO_ENABLED:-1}"

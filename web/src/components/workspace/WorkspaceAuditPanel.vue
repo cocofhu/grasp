@@ -48,7 +48,7 @@ const runFetched = ref(0)
 const RUN_FETCH_PAGE_SIZE = 100
 const RUN_FETCH_MAX_PAGES = 5
 const RUN_FETCH_HARD_CAP = 500
-/** Mobile filter editor: default collapsed (plan g2 / Demo). */
+/** Mobile filter editor: default collapsed. */
 const filtersExpanded = ref(false)
 
 const timeWindow = ref<'24h' | '7d' | '30d'>('24h')
@@ -178,7 +178,7 @@ const timeWindowLabel = computed(() => {
   return t('pages.workspace.audit.time24h')
 })
 
-/** One-line mobile filter summary (plan g2.1/g2.2); not the chips row. */
+/** One-line mobile filter summary; not the chips row. */
 const filterSummaryText = computed(() => {
   const all = t('pages.workspace.audit.filterAll')
   const resLab = resource.value || all
@@ -759,7 +759,7 @@ onUnmounted(() => {
           {{ t('pages.workspace.audit.modeAll') }}
         </button>
       </EmptyState>
-      <!-- Mobile event cards (plan g3); shared by run + all modes -->
+      <!-- Mobile event cards; shared by run + all modes -->
       <div
         v-else-if="isMobile"
         class="event-cards"
@@ -819,7 +819,7 @@ onUnmounted(() => {
           </div>
         </button>
       </div>
-      <!-- Desktop: Run groups (g3/g4.1) or all-logs 4-col table (g4.2) -->
+      <!-- Desktop: Run groups or all-logs 4-col table -->
       <div
         v-else-if="mode === 'run'"
         class="groups-wrap"

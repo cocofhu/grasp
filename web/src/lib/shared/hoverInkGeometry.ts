@@ -1,6 +1,6 @@
 /**
  * Hover-ink geometry: diameter that covers the farthest corner from a landing point.
- * Pure functions — no DOM. Used by the hover-ink directive and unit tests (plan g1.1).
+ * Pure functions — no DOM. Used by the hover-ink directive and unit tests.
  */
 
 /** Diameter of a circle centered at (x, y) that reaches the farthest corner of a w×h box. */

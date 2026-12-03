@@ -87,7 +87,7 @@ const codeLang = ref<Record<string, 'curl' | 'python'>>({
 const copied = ref('')
 function copyText(text: string, label = '') {
   navigator.clipboard.writeText(text).then(() => {
-    // In-place button confirm only (g5.1) — avoid toast + label dual channel.
+    // In-place button confirm only — avoid toast + label dual channel.
     copied.value = label
     setTimeout(() => { copied.value = '' }, 2000)
   }).catch(() => toast.error(t('pages.workflowApi.copyFailed')))
@@ -155,7 +155,6 @@ onMounted(loadKeys)
     <div class="flex min-h-0 flex-1 overflow-hidden" :class="{ 'opacity-40 pointer-events-none': workflow.status !== 'published' }">
       <!-- Doc content -->
       <div class="scroll-area flex-1 overflow-y-auto px-8 py-6">
-        <!-- Overview -->
         <section id="sec-overview" class="mb-8 scroll-mt-4">
           <h3 class="mb-3 text-base font-semibold text-txt">{{ t('pages.workflowApi.overviewTitle') }}</h3>
           <p class="mb-4 text-[13px] leading-6 text-txt2">
@@ -167,7 +166,6 @@ onMounted(loadKeys)
           </div>
         </section>
 
-        <!-- Base URL -->
         <section id="sec-base-url" class="mb-8 scroll-mt-4">
           <h3 class="mb-3 text-base font-semibold text-txt">Base URL</h3>
           <div class="flex items-center gap-2 rounded-md border border-line bg-base px-3 py-2 font-mono text-[13px]">
@@ -178,7 +176,6 @@ onMounted(loadKeys)
           </div>
         </section>
 
-        <!-- Auth -->
         <section id="sec-auth" class="mb-8 scroll-mt-4">
           <h3 class="mb-3 text-base font-semibold text-txt">{{ t('pages.workflowApi.authTitle') }}</h3>
           <div class="rounded-md border border-line bg-surface p-4">
@@ -189,7 +186,6 @@ onMounted(loadKeys)
           </div>
         </section>
 
-        <!-- API Keys -->
         <section id="sec-keys" class="mb-8 scroll-mt-4">
           <div class="mb-3 flex items-center justify-between">
             <h3 class="text-base font-semibold text-txt">{{ t('pages.workflowApi.keysTitle') }}</h3>
@@ -212,7 +208,6 @@ onMounted(loadKeys)
           </div>
         </section>
 
-        <!-- Inputs table -->
         <section id="sec-inputs" class="mb-8 scroll-mt-4">
           <h3 class="mb-3 text-base font-semibold text-txt">{{ t('pages.workflowApi.inputsTitle') }}</h3>
           <p class="mb-4 text-[13px] text-txt2">{{ t('pages.workflowApi.inputsDesc') }}</p>
@@ -237,11 +232,9 @@ onMounted(loadKeys)
           </table>
         </section>
 
-        <!-- Endpoints -->
         <section id="sec-endpoints" class="mb-8 scroll-mt-4">
           <h3 class="mb-4 text-base font-semibold text-txt">{{ t('pages.workflowApi.endpointsTitle') }}</h3>
 
-          <!-- POST runs -->
           <div id="ep-create-run" class="mb-5 scroll-mt-4 overflow-hidden rounded-md border border-line">
             <div class="flex items-center gap-3 border-b border-line bg-elevated px-4 py-3">
               <span class="bg-ok/15 px-2 py-0.5 font-mono text-[11px] font-bold text-ok">POST</span>
@@ -262,7 +255,6 @@ onMounted(loadKeys)
             </div>
           </div>
 
-          <!-- GET run -->
           <div id="ep-get-run" class="mb-5 scroll-mt-4 overflow-hidden rounded-md border border-line">
             <div class="flex items-center gap-3 border-b border-line bg-elevated px-4 py-3">
               <span class="bg-info/15 px-2 py-0.5 font-mono text-[11px] font-bold text-info">GET</span>
@@ -283,7 +275,6 @@ onMounted(loadKeys)
             </div>
           </div>
 
-          <!-- GET artifacts -->
           <div id="ep-artifacts" class="mb-5 scroll-mt-4 overflow-hidden rounded-md border border-line">
             <div class="flex items-center gap-3 border-b border-line bg-elevated px-4 py-3">
               <span class="bg-info/15 px-2 py-0.5 font-mono text-[11px] font-bold text-info">GET</span>
@@ -303,7 +294,6 @@ onMounted(loadKeys)
             </div>
           </div>
 
-          <!-- GET download -->
           <div id="ep-download" class="mb-5 scroll-mt-4 overflow-hidden rounded-md border border-line">
             <div class="flex items-center gap-3 border-b border-line bg-elevated px-4 py-3">
               <span class="bg-info/15 px-2 py-0.5 font-mono text-[11px] font-bold text-info">GET</span>
@@ -323,7 +313,6 @@ onMounted(loadKeys)
             </div>
           </div>
 
-          <!-- POST cancel -->
           <div id="ep-cancel" class="mb-5 scroll-mt-4 overflow-hidden rounded-md border border-line">
             <div class="flex items-center gap-3 border-b border-line bg-elevated px-4 py-3">
               <span class="bg-ok/15 px-2 py-0.5 font-mono text-[11px] font-bold text-ok">POST</span>
@@ -344,7 +333,6 @@ onMounted(loadKeys)
           </div>
         </section>
 
-        <!-- Out of scope -->
         <section id="sec-scope" class="mb-8 scroll-mt-4">
           <h3 class="mb-3 text-base font-semibold text-txt">{{ t('pages.workflowApi.outOfScopeTitle') }}</h3>
           <div class="flex gap-2 rounded-md border border-info/30 bg-info/10 px-3 py-2 text-[12px] text-info">

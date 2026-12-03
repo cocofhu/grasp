@@ -1304,7 +1304,7 @@ const primaryItems = computed(() => props.rail
   >
     <div class="nav-chrome-viewport">
     <Transition :name="chromeSlideName" :css="chromeUseCss">
-    <!-- Settings chrome: back to home + category list (plan g2.2) -->
+    <!-- Settings chrome: back to home + category list -->
     <div v-if="settingsChrome" key="settings" class="nav-chrome-pane mb-3 settings-directory" data-testid="nav-settings-chrome">
       <RouterLink
         v-hover-ink

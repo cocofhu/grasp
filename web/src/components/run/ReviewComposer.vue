@@ -215,7 +215,7 @@ defineExpose({
   isChatReady: () => !!chatRef.value,
   /**
    * Platform session busy from ClarifyChat (thinking / queued / live slot).
-   * Hosts gate soft-refresh on this — must not be missing through the composer (g1.3).
+   * Hosts gate soft-refresh on this — must not be missing through the composer.
    */
   isSessionBusy: () => !!chatRef.value?.isSessionBusy?.(),
   playConfirmCeremony: () => chatRef.value?.playConfirmCeremony?.() ?? Promise.resolve(),

@@ -212,7 +212,7 @@ const steerable = computed(() => thinking.value && view.value.steerable)
 const steerPending = computed(() => thinking.value && view.value.steerPending)
 /** Review confirm mid-state: re-validating product (not Agent thinking). */
 const validating = ref(false)
-/** Success overlay host from ReviewShell (g2.1); optional in unit mounts. */
+/** Success overlay host from ReviewShell; optional in unit mounts. */
 const confirmFlow = useConfirmFlowCeremony()
 const confirmFlowPlaying = computed(() => !!confirmFlow?.playing.value)
 /**
@@ -224,14 +224,14 @@ const followKeepsComposer = computed(() => {
   const kind = props.followTail?.kind
   return kind === 'auto' || kind === 'waiting'
 })
-/** Hold done footer until check draw finishes (g2.3), and while a follow still owns the composer. */
+/** Hold done footer until check draw finishes, and while a follow still owns the composer. */
 const showDoneChrome = computed(
   () => !!props.done && !confirmFlowPlaying.value && !followKeepsComposer.value,
 )
 
 async function playConfirmCeremony(): Promise<void> {
   if (!confirmFlow) return
-  // Same click may play from finishEarly and again from parent force — keep one play (g1.1).
+  // Same click may play from finishEarly and again from parent force — keep one play.
   if (confirmFlow.playing.value) return
   await confirmFlow.play()
 }
@@ -738,7 +738,7 @@ watch(
     if (d) {
       validating.value = false
       // Overlay is owned by the click path (finishEarly / parent force). Never
-      // auto-play on done/node_complete (plan g1.1) — that caused the #613 regression.
+      // auto-play on done/node_complete — that caused the #613 regression.
     } else {
       confirmFlow?.reset()
     }
@@ -1116,7 +1116,7 @@ function finishEarly() {
 
 function commitFinishEarly() {
   if (!canFinishEarly()) return
-  // Click intent: play overlay only after the in-app confirm; parent force must not wait for done (g1.1).
+  // Click intent: play overlay only after the in-app confirm; parent force must not wait for done.
   // The sidebar hold is armed before the parent hears finish, so the row cannot fly while the window is up.
   holdConfirmWindow()
   validating.value = true

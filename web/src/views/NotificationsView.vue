@@ -40,7 +40,7 @@ const filter = ref<ReadFilter>('all')
 const page = ref(1)
 const outputOpen = ref(false)
 
-/** Whole-list fade when filter/page changes (g3.2). */
+/** Whole-list fade when filter/page changes. */
 const listFadeKey = computed(() => `${filter.value}|${page.value}`)
 const outputRunId = ref<string | null>(null)
 const outputContext = ref('')
