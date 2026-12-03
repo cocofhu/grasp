@@ -114,6 +114,12 @@ func TestCodeBuddySiteCatalogs(t *testing.T) {
 	if !reflect.DeepEqual(ModelsForSite("trae", "cn"), Models("trae")) {
 		t.Fatal("tools without site lists use their backend list")
 	}
+	if _, ok := SiteModels("trae", "cn"); ok {
+		t.Fatal("trae has no per-site list")
+	}
+	if _, ok := SiteModels("codebuddy", "staging"); ok {
+		t.Fatal("an unknown CodeBuddy site has no own list")
+	}
 	a := ModelsForSite("codebuddy", "ioa")
 	a[0].ID = "mutated"
 	if ModelsForSite("codebuddy", "ioa")[0].ID == "mutated" {
@@ -122,7 +128,7 @@ func TestCodeBuddySiteCatalogs(t *testing.T) {
 }
 
 func TestCatalogKeyMatchesTheWebKey(t *testing.T) {
-	for in, want := range map[[2]string]string{{" CodeBuddy ", " ioa "}: "codebuddy@ioa", {"codebuddy", ""}: "codebuddy", {"cursor", " "}: "cursor"} {
+	for in, want := range map[[2]string]string{{" CodeBuddy ", " ioa "}: "codebuddy@ioa", {"codebuddy", ""}: "codebuddy", {"cursor", " "}: "cursor", {"trae", "cn"}: "trae", {"kimi_code", "intl"}: "kimi_code"} {
 		if got := CatalogKey(in[0], in[1]); got != want {
 			t.Fatalf("CatalogKey(%q, %q) = %q, want %q", in[0], in[1], got, want)
 		}

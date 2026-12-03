@@ -248,25 +248,37 @@ var siteCatalog = map[string]map[string][]Model{
 }
 
 // CatalogKey names one backend+site list in catalog maps sent to the web, which
-// builds the same key (cliCatalogKey) from a group's backend and site.
+// builds the same key (cliCatalogKey) from a group's backend and site. Only
+// backends with per-site lists carry the site, so other tools share one list.
 func CatalogKey(backend, site string) string {
 	id := strings.ToLower(strings.TrimSpace(backend))
-	if site = strings.TrimSpace(site); site != "" {
-		return id + "@" + site
+	if _, perSite := siteCatalog[id]; perSite {
+		if site = strings.TrimSpace(site); site != "" {
+			return id + "@" + site
+		}
 	}
 	return id
+}
+
+// SiteModels answers the shipped list for one vendor site, and false when the
+// backend has no list for that site.
+func SiteModels(backend, site string) ([]Model, bool) {
+	list, ok := siteCatalog[strings.ToLower(strings.TrimSpace(backend))][strings.TrimSpace(site)]
+	if !ok {
+		return nil, false
+	}
+	out := make([]Model, len(list))
+	copy(out, list)
+	return out, true
 }
 
 // ModelsForSite answers the shortlist for a backend on one vendor site. An
 // empty or unknown site gets the backend's default list.
 func ModelsForSite(backend, site string) []Model {
-	list, ok := siteCatalog[strings.ToLower(strings.TrimSpace(backend))][strings.TrimSpace(site)]
-	if !ok {
-		return Models(backend)
+	if list, ok := SiteModels(backend, site); ok {
+		return list
 	}
-	out := make([]Model, len(list))
-	copy(out, list)
-	return out
+	return Models(backend)
 }
 
 // Models answers the shortlist for a backend. Unknown backends, and OpenCode,

@@ -1,6 +1,6 @@
 import { api } from '@/lib/api/api'
 import type { CliCatalogModel } from '@/lib/api/apiTypes'
-import { cliCatalogKey } from './cliCatalogKey'
+import { cliCatalogKey, cliCatalogSite } from './cliCatalogKey'
 
 /**
  * Reads a coding CLI's model shortlist through the server.
@@ -22,8 +22,9 @@ export function loadCliModels(backend: string, site = ''): Promise<CliCatalogMod
   const key = cacheKey(id, site)
   const cached = once.get(key)
   if (cached) return cached
+  const listSite = cliCatalogSite(id, site)
   const pending = Promise.resolve()
-    .then(() => (site.trim() ? api.cliModels(id, site.trim()) : api.cliModels(id)))
+    .then(() => (listSite ? api.cliModels(id, listSite) : api.cliModels(id)))
     .then((r) => {
       if (r?.error) throw new Error(r.error)
       failed.delete(key)

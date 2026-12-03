@@ -74,12 +74,9 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 		if binding.Kind == "platform" {
 			site = binding.ToolSettings.Site
 		}
-		if key := clicatalog.CatalogKey(config.Backend, site); site != "" {
-			if _, loaded := cli[key]; !loaded {
-				cli[key] = clicatalog.ModelsForSite(config.Backend, site)
-			}
-		} else if _, loaded := cli[key]; !loaded {
-			models, err := h.cliBackendModels(c.Request.Context(), config.Backend)
+		key := clicatalog.CatalogKey(config.Backend, site)
+		if _, loaded := cli[key]; !loaded {
+			models, err := h.cliSiteModels(c.Request.Context(), config.Backend, site)
 			cli[key] = models
 			cliFailed = cliFailed || err != nil
 		}

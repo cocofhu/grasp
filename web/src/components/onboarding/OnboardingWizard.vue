@@ -621,7 +621,8 @@ function editWorkflow() {
                   <section v-if="!resourceEditing && models.length" class="onb-card mt-4" data-testid="onboarding-section-model">
                     <div class="onb-label">{{ t('pages.onboarding.toolSetup.existing') }}</div>
                     <ModelBindingEditor :key="resourcesVersion" v-model="modelBinding" :allow-all-configurations="false" @validity="modelValid = $event" />
-                  </section>                </template>
+                  </section>
+                </template>
 
                 <template v-else-if="currentStep.id === 'git'">
                   <p class="onb-lede">{{ t('pages.onboarding.git.meta') }}</p>

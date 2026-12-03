@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cliCatalogFailed, loadCliModels, resetCliCatalog } from './cliCatalog'
+import { cliCatalogKey } from './cliCatalogKey'
 
 const mocks = vi.hoisted(() => ({ models: vi.fn() }))
 vi.mock('@/lib/api/api', () => ({ api: { cliModels: mocks.models } }))
@@ -57,5 +58,14 @@ describe('official coding-tool model catalogs', () => {
     await loadCliModels('codebuddy', 'ioa')
     expect(cliCatalogFailed('codebuddy', 'ioa')).toBe(true)
     expect(cliCatalogFailed('codebuddy')).toBe(false)
+  })
+
+  it('shares one list across sites for tools without per-site lists', async () => {
+    mocks.models.mockImplementation(async () => ({ models: [{ id: 'k3', name: 'K3', vendor: 'kimi' }] }))
+    await loadCliModels('trae', 'cn')
+    await loadCliModels('trae', 'intl')
+    await loadCliModels('trae')
+    expect(mocks.models.mock.calls).toEqual([['trae']])
+    expect(cliCatalogKey('trae', 'cn')).toBe('trae')
   })
 })

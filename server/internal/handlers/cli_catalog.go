@@ -14,16 +14,21 @@ import (
 // tools have a shipped shortlist, optionally for one vendor site (?site=).
 // Unknown backends yield an empty list.
 func (h *Handlers) ListCliBackendModels(c *gin.Context) {
-	if site := c.Query("site"); site != "" {
-		c.JSON(http.StatusOK, gin.H{"models": clicatalog.ModelsForSite(c.Param("backend"), site)})
-		return
-	}
-	models, err := h.cliBackendModels(c.Request.Context(), c.Param("backend"))
+	models, err := h.cliSiteModels(c.Request.Context(), c.Param("backend"), c.Query("site"))
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{"models": models, "error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"models": models})
+}
+
+// cliSiteModels answers a site's own list when the tool ships one, and the
+// tool's regular list otherwise.
+func (h *Handlers) cliSiteModels(ctx context.Context, backend, site string) ([]clicatalog.Model, error) {
+	if models, ok := clicatalog.SiteModels(backend, site); ok {
+		return models, nil
+	}
+	return h.cliBackendModels(ctx, backend)
 }
 
 func (h *Handlers) cliBackendModels(ctx context.Context, backend string) ([]clicatalog.Model, error) {
