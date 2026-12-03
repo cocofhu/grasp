@@ -62,7 +62,7 @@ type FakeGateway struct {
 	PausePending bool // stop and start return a confirmed pending pause
 	// FailStartTimes makes the next N POST /sandboxes/:id/start calls return 500.
 	FailStartTimes int
-	// Driver is reported by health and capabilities discovery (empty -> "docker").
+	// Driver is reported by GET /healthz (empty -> "docker").
 	Driver string
 	// RequirePublishedPort makes host resolution return 404 for unmapped ports.
 	RequirePublishedPort bool
@@ -202,18 +202,16 @@ func (fg *FakeGateway) handle(w http.ResponseWriter, r *http.Request) {
 	// parts: [] for collection, [id], [id, "status"], [id, "stop"|"start"],
 	// [id, "hosts", port].
 	switch {
-	case (r.URL.Path == "/healthz" || r.URL.Path == "/api/v1/capabilities") && r.Method == http.MethodGet:
+	case r.URL.Path == "/healthz" && r.Method == http.MethodGet:
 		fg.mu.Lock()
 		driver := fg.Driver
 		fg.mu.Unlock()
 		if driver == "" {
 			driver = "docker"
 		}
-		if r.URL.Path == "/healthz" {
-			writeJSON(w, map[string]string{"status": "ok", "driver": driver})
-		} else {
-			writeJSON(w, map[string]any{"version": 2, "driver": driver, "defaultImage": DefaultImage})
-		}
+		writeJSON(w, map[string]string{"status": "ok", "driver": driver})
+	case r.URL.Path == "/api/v1/capabilities" && r.Method == http.MethodGet:
+		writeJSON(w, map[string]any{"version": 2, "driver": "docker", "defaultImage": DefaultImage})
 	case r.URL.Path == "/api/v1/sandboxes" && r.Method == http.MethodPost:
 		fg.create(w, r)
 	case r.URL.Path == "/api/v1/sandboxes" && r.Method == http.MethodGet:

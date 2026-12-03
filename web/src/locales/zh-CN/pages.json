@@ -1269,7 +1269,7 @@
         "max_sandboxes": "沙箱数量上限"
       },
       "settings": {
-        "sandbox_memory_mb": "只对新建沙箱生效。自定义内存至少为 1024 MiB，最高由网关配置决定。",
+        "sandbox_memory_mb": "只对新建沙箱生效。自定义内存至少为 1024 MiB。Docker 和 Kubernetes 受网关上限约束，E2B 的值须与所选模板一致。",
         "agent_idle_timeout_minutes": "持续没有输出、CPU 或磁盘活动时先尝试恢复，仍无活动就结束本轮。工作流节点会换新沙箱重试一次。可设为 2–120 分钟，从下一轮起生效。",
         "sandbox_idle_ttl_minutes": "回合结束且没有排队请求时开始计时，打开 IDE、预览或终端期间也照常计时。到期后保存环境并释放资源，下次使用时恢复。可在会话菜单中开启「永不自动回收」。",
         "max_sandboxes": "创建中、运行中和释放中的沙箱均占名额，用量每 5 秒更新。满额时暂停新建和恢复，工作流排队。调低上限后，已有沙箱继续运行。"
@@ -1289,14 +1289,10 @@
       "positiveInteger": "{setting}必须为整数，且不能小于 1",
       "resourcesTitle": "沙箱资源",
       "resourceHelp": "参数说明",
-      "memoryHint": "0 使用网关默认值",
+      "memoryHint": "0 使用默认值",
       "memoryStatus": {
         "template": "由模板决定",
         "unavailable": "网关类型未知"
-      },
-      "memoryHelp": {
-        "template": "可在 E2B 或腾讯云 AGS 的沙箱模板中调整内存。",
-        "unavailable": "网关类型确认后才能编辑内存。可刷新页面重试。"
       }
     },
     "sandboxes": {

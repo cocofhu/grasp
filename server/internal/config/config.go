@@ -409,8 +409,9 @@ type SandboxConfig struct {
 	// MaxSandboxes is the shared admission limit across all sandbox purposes and drivers.
 	// Creating, running and not-yet-reclaimed workloads count. 0 = 15.
 	MaxSandboxes int `yaml:"max_sandboxes"`
-	// MemoryMB is the memory override in MiB for new Docker/Kubernetes
-	// sandboxes. Zero uses the gateway default. E2B uses its template.
+	// MemoryMB is the memory limit (MiB) requested for every sandbox the
+	// platform creates. It covers dockerd, browsers and the agent's own builds,
+	// so a value too low gets the whole sandbox OOM-killed. 0 = follow the selected gateway/template.
 	MemoryMB int `yaml:"sandbox_memory_mb"`
 	// WorkDir is the host base directory under which per-sandbox ConfigHome
 	// trees (rules/skills/mcp.json) are staged before gateway bundleUrl / SSH

@@ -23,9 +23,9 @@ keywords: [常规, 设置, 容量, 回收, 内存, 超时, GRASP_CHAT_IDLE_SEC, 
 
 ## 沙箱内存覆盖 {#sandbox-memory}
 
-Docker 和 Kubernetes 支持调整新建沙箱的内存。默认 `0` 使用网关配置，自定义值至少为 `1024` MiB，最高由网关决定。设置环境变量 `GRASP_SANDBOX_MEMORY_MB` 会锁定该字段，对应的 YAML 配置项为 `sandbox.sandbox_memory_mb`。
+**默认 0（跟随网关或模板默认规格）。** 非零值至少为 `1024` MiB，仅对之后新建的沙箱生效。Docker 与 Kubernetes 后端的取值须不超过网关资源上限；E2B 后端的取值须与所选模板规格匹配。沙箱内的 Agent、代码构建与内置浏览器共享该内存配额。
 
-E2B（含腾讯云 AGS）显示只读的「由模板决定」。要调整内存，请更改所选沙箱模板。切换到这类网关后，新建沙箱会自动使用模板规格。
+保存后可新建沙箱核对实际规格；填回 `0` 即可清除覆盖。对应 YAML 配置项为 `sandbox.sandbox_memory_mb`，设置环境变量 `GRASP_SANDBOX_MEMORY_MB` 会锁定该界面字段。
 
 ## Agent 无动作时限 {#agent-idle}
 

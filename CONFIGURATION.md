@@ -159,7 +159,7 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 
 | YAML 路径 | 环境变量 | 程序默认值 | 含义 / 设置页 |
 | --- | --- | --- | --- |
-| `sandbox.sandbox_memory_mb` | `GRASP_SANDBOX_MEMORY_MB` | `0` | Docker/K8s 新沙箱的内存覆盖。0 使用网关默认值，自定义值至少为 `1024 MiB`。环境变量会锁定设置页 |
+| `sandbox.sandbox_memory_mb` | `GRASP_SANDBOX_MEMORY_MB` | `0` | 跟随网关/模板；非零覆盖至少 `1024 MiB`，环境变量会锁定设置页 |
 | `engine.node_auto_retry_max` | `GRASP_NODE_AUTO_RETRY` | `3` | 节点自动重试次数。通过部署配置或设置 API 调整 |
 | `sandbox.max_sandboxes` | — | `15` | 所有用途和后端共用的同时运行上限；创建和恢复都计入，同时也是 workflow 并发运行上限（超出排队），设置页可改 |
 | `sandbox.idle_ttl_minutes` | — | `360 分钟` | 仅 E2B：模型回合结束且无排队请求后开始计时，到期保存并释放运行资源；页面、预览和普通终端访问不续期。Grasp SSH 网关上的 IDE 连接会延后回收，最后一个连接断开后重新计时。设置页可改，会话/运行可单独开启「永不自动回收」。Docker/K8s 不因空闲回收 |
@@ -172,7 +172,7 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 | `sandbox.sandbox_max_attempts` | `GRASP_SANDBOX_MAX_ATTEMPTS` | `3` | 可重试沙箱故障的最大尝试次数 |
 | `sandbox.sandbox_retry_backoff_seconds` | `GRASP_SANDBOX_RETRY_BACKOFF_SEC` | `2 秒` | 沙箱重试基础退避时长 |
 
-Docker/K8s 的内存覆盖受网关的 `resources.max` 限制，将其设为 `0` 即可让新沙箱使用网关默认值。E2B（含腾讯云 AGS）始终使用所选模板的内存，设置页中的字段为只读。
+Grasp 默认不覆盖 CPU、内存或磁盘。设置页将内存填回 `0` 会清除覆盖，后续创建跟随网关；已存在的沙箱不会调整规格。E2B 的非零内存必须等于选中模板的规格，Docker/K8s 则受各自的 `resources.max` 限制。
 
 空闲时长和容量在设置页统一配置，不再按测试、Solo 或 workflow 区分。同一全局值也用于工作流并发限制，沙箱占用与工作流运行数各自计数。后台探测失败时保留资源。
 
@@ -338,7 +338,7 @@ CPU 为正整数核数，内存为 MiB，`diskGi` 是构建探针验证的最低
 | --- | --- |
 | 改了 YAML 内存仍不生效 | 先检查环境变量，再看设置页的数据库覆盖；改回 `0` 跟随网关 |
 | gateway 启动报配置错误 | 检查 `driver`、文件是否存在、是否混入其他后端字段或未知变量；按独立示例重写 |
-| E2B 模板规格不匹配 | 检查网关选中的模板及其实际规格。直接调用网关创建 API 时，显式资源值必须与模板一致 |
+| E2B 模板规格不匹配 | 清除 Grasp 镜像/内存覆盖；需要覆盖时必须匹配选中模板 |
 | 多模板不知选哪个 | 填 `e2b.defaultTemplate`，或在 Grasp 命名连接中选 `profile` |
 | `.env` 改了容器没变化 | 确认 Compose 传入该变量，并重新创建容器 |
 | 创建成功但 runtime / MCP 失败 | 从沙箱检查 `mcp_advertise` 可达性，数据通道不会替代回连路径 |

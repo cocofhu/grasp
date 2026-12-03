@@ -180,20 +180,18 @@ func (g *GatewayClient) prepareCreate(ctx context.Context, req *GWCreateRequest)
 // Capabilities describes the environment new sandboxes get from the gateway
 // that receives creates. The image is owned and resolved by that gateway.
 func (g *GatewayClient) Capabilities(ctx context.Context) (*GatewayInfo, error) {
-	return g.createGateway().capabilities(ctx)
-}
-
-func (g *GatewayClient) createGateway() *GatewayClient {
+	client := g
 	if g.defaultGateway != "" {
-		return g.gateways[g.defaultGateway]
+		client = g.gateways[g.defaultGateway]
 	}
-	return g
+	return client.capabilities(ctx)
 }
 
 func (g *GatewayClient) capabilities(ctx context.Context) (*GatewayInfo, error) {
 	var info GatewayInfo
 	err := g.doDirect(ctx, http.MethodGet, "/api/v1/capabilities", nil, &info)
-	if gatewayHTTPStatus(err, http.StatusNotFound) {
+	var httpErr *GatewayHTTPError
+	if errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusNotFound {
 		// Gateways before capabilities discovery only describe themselves on v2.
 		info = GatewayInfo{}
 		err = g.doDirect(ctx, http.MethodGet, "/api/v2/info", nil, &info)

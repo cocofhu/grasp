@@ -160,8 +160,11 @@ describe('SettingsView sandbox memory', () => {
     apiMocks.sandboxCapacity.mockResolvedValue({ used: 0, limit: 3 })
   })
 
-  it('renders the memory limit in MiB and saves the edited value', async () => {
-    apiMocks.getSettings.mockResolvedValue(SETTINGS)
+  it.each([undefined, 'template'])('saves editable memory in MiB even with an optional reason of %s', async (lockReason) => {
+    apiMocks.getSettings.mockResolvedValue({
+      ...SETTINGS,
+      items: SETTINGS.items.map(item => item.key === 'sandbox_memory_mb' ? { ...item, lockReason } : item),
+    })
     apiMocks.updateSettings.mockResolvedValue(SETTINGS)
     const w = mountSettings()
     await flushPromises()
@@ -196,14 +199,14 @@ describe('SettingsView sandbox memory', () => {
     await flushPromises()
     expect(apiMocks.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ sandbox_memory_mb: 0 }))
     expect(w.get('#setting-sandbox_memory_mb').element).toHaveProperty('value', '0')
-    expect(w.get('#hint-sandbox_memory_mb').text()).toBe('0 使用网关默认值')
+    expect(w.get('#hint-sandbox_memory_mb').text()).toBe('0 使用默认值')
     w.unmount()
   })
 
   it.each([
     ['template', '由模板决定'],
     ['unavailable', '网关类型未知'],
-  ])('disables memory when the gateway reports %s', async (lockReason, label) => {
+  ])('shows the supplied reason %s on a disabled memory field', async (lockReason, label) => {
     const locked = {
       ...SETTINGS,
       items: SETTINGS.items.map(item => item.key === 'sandbox_memory_mb' ? { ...item, locked: true, lockReason } : item),
@@ -351,6 +354,7 @@ describe('SettingsView grouped form behavior', () => {
     expect(help.findAll('dt')).toHaveLength(4)
     expect(help.text()).toContain('默认配置')
     expect(help.text()).toContain('自定义内存至少为 1024 MiB')
+    expect(help.text()).toContain('E2B 的值须与所选模板一致')
     expect(help.text()).toContain('从下一轮起生效')
     expect(resources.get('.settings-fields').text()).not.toContain('默认配置')
     w.unmount()

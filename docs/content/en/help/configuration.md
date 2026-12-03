@@ -38,7 +38,7 @@ The sandbox gateway owns image and template selection. Release Compose maps `SAN
 - Standard server options resolve in order: **process environment → YAML → built-in default**.
 - Fields editable in General settings resolve in order: **process environment → saved UI value → YAML → built-in default**. Setting the matching environment variable locks the UI field.
 - Compose reads `.env` for variable substitution; verify that new keys are actually passed through container `environment` entries or mounted config files.
-- Docker and Kubernetes use the gateway's default memory when the override is `0`. E2B and Tencent Cloud AGS use the selected template's memory and show the field as read-only in Settings.
+- Grasp's memory override defaults to `0` (defer to the gateway or template). If an older installation saved a nonzero value in the UI, reset it to `0` so new sandboxes follow the gateway configuration again.
 
 ## Tell the time limits apart {#time-limits}
 

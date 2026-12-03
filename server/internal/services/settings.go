@@ -108,9 +108,7 @@ type SettingItem struct {
 	Min    int    `json:"min"`
 	Max    int    `json:"max,omitempty"`
 	Source string `json:"source"` // env | db | config
-	Locked bool   `json:"locked"`
-	// A gateway lock takes precedence over the configured value and its source.
-	LockReason sandbox.MemoryMode `json:"lockReason,omitempty"`
+	Locked bool   `json:"locked"` // true when pinned by an env var (UI read-only)
 }
 
 // Effective returns every knob's current effective value with provenance.

@@ -485,7 +485,7 @@ export interface PlatformStatusMetrics {
   timezone?: string
 }
 
-// The configured value and its source are retained when the gateway owns the setting.
+/** A setting's configured value, source, and editability. */
 export interface SettingItem {
   key: string
   label: string
@@ -496,6 +496,7 @@ export interface SettingItem {
   max?: number
   source: 'env' | 'db' | 'config'
   locked: boolean
+  /** Optional reason supplied for a locked sandbox memory setting. */
   lockReason?: 'template' | 'unavailable'
 }
 

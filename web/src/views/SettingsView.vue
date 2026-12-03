@@ -35,6 +35,12 @@ function settingUnit(key: string): string {
   return unitKey ? t(unitKey) : ''
 }
 
+function memoryLockLabel(item: SettingItem): string {
+  return item.key === 'sandbox_memory_mb' && item.locked && item.lockReason
+    ? t(`pages.settings.memoryStatus.${item.lockReason}`)
+    : ''
+}
+
 function resourceDescriptionIds(item: SettingItem): string | undefined {
   const ids: string[] = []
   if (SETTING_UNITS[item.key]) ids.push(`unit-${item.key}`)
@@ -508,17 +514,17 @@ onBeforeUnmount(() => {
             <div v-for="item in resourceItems" :key="item.key">
               <div class="mb-1.5 flex flex-wrap items-baseline gap-x-2">
                 <label class="label mb-0" :for="`setting-${item.key}`">{{ settingLabel(item.key) }}</label>
-                <span v-if="item.locked && !item.lockReason" :id="`lock-${item.key}`" class="inline-flex items-center gap-1 text-xs text-txt3">
+                <span v-if="item.locked && !memoryLockLabel(item)" :id="`lock-${item.key}`" class="inline-flex items-center gap-1 text-xs text-txt3">
                   <Icon name="lock" :size="12" />{{ t('pages.settings.envLocked') }}
                 </span>
                 <span v-if="item.key === 'sandbox_memory_mb' && !item.locked" :id="`hint-${item.key}`" class="text-xs text-txt3">{{ t('pages.settings.memoryHint') }}</span>
               </div>
-              <div v-if="item.lockReason" class="settings-managed-control">
+              <div v-if="memoryLockLabel(item)" class="settings-managed-control">
                 <input
                   :id="`setting-${item.key}`"
                   class="input settings-managed-input"
                   type="text"
-                  :value="t(`pages.settings.memoryStatus.${item.lockReason}`)"
+                  :value="memoryLockLabel(item)"
                   disabled
                 />
                 <span class="settings-unit" aria-hidden="true"><Icon name="lock" :size="14" /></span>
@@ -550,9 +556,9 @@ onBeforeUnmount(() => {
                 <div v-for="item in resourceItems" :key="item.key">
                   <dt class="flex flex-wrap items-baseline gap-x-2 font-medium text-txt">
                     {{ settingLabel(item.key) }}
-                    <span v-if="!item.lockReason" class="font-normal text-txt3">{{ t(`pages.settings.sourceLabels.${item.source}`) }}</span>
+                    <span class="font-normal text-txt3">{{ memoryLockLabel(item) || t(`pages.settings.sourceLabels.${item.source}`) }}</span>
                   </dt>
-                  <dd class="mt-0.5">{{ item.lockReason ? t(`pages.settings.memoryHelp.${item.lockReason}`) : t(`pages.settings.settings.${item.key}`) }}</dd>
+                  <dd class="mt-0.5">{{ t(`pages.settings.settings.${item.key}`) }}</dd>
                 </div>
               </dl>
               <p class="mt-3 border-t border-line pt-3">{{ t('pages.settings.priorityNote') }}</p>
