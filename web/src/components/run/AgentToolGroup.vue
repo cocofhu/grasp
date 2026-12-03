@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
- * Folded tool-call row of an agent turn: one line with an aggregate status,
- * "used N tools" and the first tool names (or the call still running);
- * expands to every call with its icon, readable label, status and duration.
+ * Tool calls of an agent turn, one sentence per line with its glyph
+ * ("已读取 SettingsView.vue", "npm test"). While the turn runs every call
+ * keeps its own line. Once it ends, consecutive reads and searches fold into
+ * "已探索 3 个文件 · 2 次搜索", which opens to the same lines; commands, edits and
+ * every other call stay visible as the audit trail.
  * Calls may carry a server-redacted summary and input/output (authenticated
  * pages only); a call with details expands on its own, a failed one opens by
  * default. Calls that wrote an artifact or registered a preview link to the
@@ -11,9 +13,11 @@
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AgentTool } from '../../lib/shared/types'
-import { TOOL_ICONS, formatToolDuration, toolMeta } from '../../lib/run/toolLabels'
+import { toolMeta } from '../../lib/run/toolLabels'
 import { stageLinksFor } from '../../lib/run/stageLinks'
 import { useConversationArtifacts } from '@/lib/chat/conversationArtifacts'
+import { buildToolRow, toolState, type ToolRow, type ToolState } from './agentToolRows'
+import AgentToolRow from './AgentToolRow.vue'
 import Icon from '../ui/Icon.vue'
 
 const props = withDefaults(
@@ -21,7 +25,7 @@ const props = withDefaults(
     tools: AgentTool[]
     /** Whole turn still streaming; a "running" tool only spins while busy. */
     busy?: boolean
-    /** Parent-driven open state (e.g. "expand all"); the head still toggles locally. */
+    /** Parent-driven open state (e.g. "expand all") for explore lines; each still toggles locally. */
     expanded?: boolean
     /** Run whose artifact stage "查看" / "打开预览" target. */
     runId?: string
@@ -32,55 +36,65 @@ const props = withDefaults(
 const { t } = useI18n()
 const artifactWorkspace = useConversationArtifacts()
 const listId = `agent-tools-${useId().replace(/:/g, '')}`
-const open = ref(false)
+const exploreOverride = ref(new Map<number, boolean>())
 const rowOverride = ref(new Map<number, boolean>())
 watch(
   () => props.expanded,
-  (v) => {
-    open.value = v
+  () => {
+    exploreOverride.value = new Map()
   },
-  { immediate: true },
 )
-
-type ToolState = 'running' | 'failed' | 'done'
-
-function stateOf(tool: AgentTool): ToolState {
-  const s = (tool.status || '').toLowerCase()
-  if (s === 'failed') return 'failed'
-  if (props.busy && (s === 'running' || s === 'pending' || s === 'in_progress')) return 'running'
-  return 'done'
-}
 
 // A tester without a run must never pick up another conversation's stage.
 const stage = computed(() => props.runId ? stageLinksFor(props.runId) : null)
 
 const rows = computed(() =>
-  props.tools.map((tool) => {
+  props.tools.map((tool, index) => {
     const meta = toolMeta(tool)
-    const state = stateOf(tool)
     const label = meta.labelKey ? t(`pages.clarify.tools.${meta.labelKey}`) : tool.title
-    const links = state === 'done' ? stage.value : null
-    return {
-      title: tool.title,
-      label,
-      icon: TOOL_ICONS[meta.kind],
-      state,
-      summary: tool.summary || '',
-      input: tool.input || '',
-      output: tool.output || '',
-      duration: formatToolDuration(tool.durationMs),
-      details: !!(tool.input || tool.output),
-      artifact: meta.artifact && links?.hasArtifact(meta.artifact) ? meta.artifact : '',
-      preview: !!(meta.preview && links?.canOpenPreview()),
-    }
+    return buildToolRow(tool, index, toolState(tool, props.busy), label, stage.value)
   }),
 )
-type Row = (typeof rows.value)[number]
 
-const rowOpen = (r: Row, i: number) => r.details && (rowOverride.value.get(i) ?? r.state === 'failed')
-function toggleRow(r: Row, i: number) {
+/** Reads and searches only look; a failed one leaves the fold so its error shows. */
+const explores = (r: ToolRow) => (r.kind === 'read' || r.kind === 'search') && r.state !== 'failed'
+
+type Step = { kind: 'call'; key: number; row: ToolRow } | { kind: 'explore'; key: number; rows: ToolRow[] }
+
+const steps = computed<Step[]>(() => {
+  if (props.busy) return rows.value.map((row) => ({ kind: 'call', key: row.index, row }))
+  const out: Step[] = []
+  for (const row of rows.value) {
+    const prev = out[out.length - 1]
+    if (explores(row) && prev?.kind === 'explore') prev.rows.push(row)
+    else if (explores(row)) out.push({ kind: 'explore', key: row.index, rows: [row] })
+    else out.push({ kind: 'call', key: row.index, row })
+  }
+  // A lone read is clearer as its own line than as "已探索 1 个文件".
+  return out.map((s) => (s.kind === 'explore' && s.rows.length === 1 ? { kind: 'call', key: s.key, row: s.rows[0]! } : s))
+})
+
+const exploreOpen = (key: number) => exploreOverride.value.get(key) ?? props.expanded
+function toggleExplore(key: number) {
+  const next = new Map(exploreOverride.value)
+  next.set(key, !exploreOpen(key))
+  exploreOverride.value = next
+}
+function exploreCount(rs: ToolRow[]) {
+  const files = rs.filter((r) => r.kind === 'read').length
+  const lists = rs.filter((r) => r.labelKey === 'ls').length
+  const searches = rs.length - files - lists
+  return [
+    files ? t('pages.clarify.exploreFiles', { n: files }, files) : '',
+    searches ? t('pages.clarify.exploreSearches', { n: searches }, searches) : '',
+    lists ? t('pages.clarify.exploreLists', { n: lists }, lists) : '',
+  ].filter(Boolean).join(' · ')
+}
+
+const rowOpen = (r: ToolRow) => r.details && (rowOverride.value.get(r.index) ?? r.state === 'failed')
+function toggleRow(r: ToolRow) {
   const next = new Map(rowOverride.value)
-  next.set(i, !rowOpen(r, i))
+  next.set(r.index, !rowOpen(r))
   rowOverride.value = next
 }
 
@@ -89,19 +103,6 @@ const overall = computed<ToolState>(() => {
   if (rows.value.some((r) => r.state === 'failed')) return 'failed'
   return 'done'
 })
-const failedCount = computed(() => rows.value.filter((r) => r.state === 'failed').length)
-const current = computed(() => {
-  for (let i = rows.value.length - 1; i >= 0; i--) if (rows.value[i]!.state === 'running') return rows.value[i]!
-  return null
-})
-const names = computed(() => {
-  const seen: string[] = []
-  for (const r of rows.value) if (!seen.includes(r.label)) seen.push(r.label)
-  const head = seen.slice(0, 3).join(' · ')
-  return seen.length > 3 ? `${head} …` : head
-})
-const label = (s: ToolState) =>
-  s === 'running' ? t('pages.clarify.toolRunning') : s === 'failed' ? t('pages.clarify.toolFailed') : t('pages.clarify.toolDone')
 
 function openArtifact(name: string) {
   if (artifactWorkspace && props.runId) {
@@ -120,130 +121,53 @@ function openPreview() {
 </script>
 
 <template>
-  <div
+  <ul
     v-if="tools.length"
-    class="agent-tools chat-meta w-full min-w-0"
+    class="agent-tools agent-tool-steps chat-meta w-full min-w-0"
     data-testid="agent-tool-group"
     :data-state="overall"
   >
-    <button
-      type="button"
-      class="agent-tools-head"
-      :aria-expanded="open"
-      :aria-controls="open ? listId : undefined"
-      data-testid="agent-tool-group-head"
-      @click="open = !open"
-    >
-      <Icon v-if="overall === 'running'" name="spinner" busy :size="12" class="agent-tool-icon agent-tool-running" aria-hidden="true" />
-      <Icon v-else-if="overall === 'failed'" name="alert" :size="12" class="agent-tool-icon agent-tool-failed" aria-hidden="true" />
-      <Icon v-else name="check-circle" :size="12" class="agent-tool-icon" aria-hidden="true" />
-      <span class="agent-tools-count">{{ t('pages.clarify.toolsUsed', { n: tools.length }, tools.length) }}</span>
-      <span v-if="failedCount && overall === 'failed'" class="agent-tools-count agent-tool-failed" data-testid="agent-tool-group-failed">{{
-        t('pages.clarify.toolFailedCount', { n: failedCount })
-      }}</span>
-      <span v-if="current" class="agent-tools-context agent-tool-running" data-testid="agent-tool-group-current"
-        >{{ current.label }}<span v-if="current.summary" class="font-mono"> · {{ current.summary }}</span></span
-      >
-      <span v-else class="agent-tools-context" data-testid="agent-tool-group-names">{{ names }}</span>
-      <Icon :interactive="false"
-        name="chevron-down"
-        :size="12"
-        class="agent-tool-chevron"
-        :class="{ 'rotate-180': open }"
-        aria-hidden="true"
-      />
-    </button>
-    <ul v-if="open" :id="listId" class="agent-tool-list" data-testid="agent-tool-list">
-      <li v-for="(r, i) in rows" :key="i" data-testid="agent-tool-row" :data-state="r.state">
-        <div class="agent-tool-line">
-          <component
-            :is="r.details ? 'button' : 'div'"
-            :type="r.details ? 'button' : undefined"
-            class="agent-tool-row-main"
-            :aria-expanded="r.details ? rowOpen(r, i) : undefined"
-            :aria-controls="rowOpen(r, i) ? `${listId}-${i}` : undefined"
-            :data-testid="r.details ? 'agent-tool-row-toggle' : undefined"
-            @click="r.details && toggleRow(r, i)"
-          >
-            <Icon v-if="r.state === 'running'" name="spinner" busy :size="16" class="agent-tool-icon agent-tool-running" aria-hidden="true" />
-            <Icon v-else-if="r.state === 'failed'" name="alert" :size="16" class="agent-tool-icon agent-tool-failed" aria-hidden="true" />
-            <Icon v-else :key="r.icon" :name="r.icon" :size="16" class="agent-tool-icon" aria-hidden="true" data-testid="agent-tool-icon" />
-            <span
-              class="agent-tool-label"
-              :class="{ 'agent-tool-label--summary': !!r.summary }"
-              :title="r.title"
-              data-testid="agent-tool-label"
-              >{{ r.label }}</span
-            >
-            <span v-if="r.summary" class="agent-tool-summary font-mono" :title="r.summary" data-testid="agent-tool-summary">{{
-              r.summary
-            }}</span>
-            <span
-              v-if="r.duration"
-              class="agent-tool-duration tabular-nums"
-              :title="t('pages.clarify.toolDuration', { d: r.duration })"
-              data-testid="agent-tool-duration"
-              >{{ r.duration }}</span
-            >
-            <span
-              class="agent-tool-state"
-              :class="{ 'agent-tool-running': r.state === 'running', 'agent-tool-failed': r.state === 'failed' }"
-              >{{ label(r.state) }}</span
-            >
-            <Icon :interactive="false"
-              v-if="r.details"
-              name="chevron-down"
-              :size="16"
-              class="agent-tool-chevron"
-              :class="{ 'rotate-180': rowOpen(r, i) }"
-              aria-hidden="true"
-            />
-          </component>
-          <button
-            v-if="r.artifact"
-            type="button"
-            class="agent-tool-action"
-            :title="r.artifact"
-            data-testid="agent-tool-open-artifact"
-            @click="openArtifact(r.artifact)"
-          >
-            {{ t('pages.clarify.toolOpenArtifact') }}
-          </button>
-          <button
-            v-else-if="r.preview"
-            type="button"
-            class="agent-tool-action"
-            data-testid="agent-tool-open-preview"
-            @click="openPreview()"
-          >
-            {{ t('pages.clarify.toolOpenPreview') }}
-          </button>
-        </div>
-        <div v-if="rowOpen(r, i)" :id="`${listId}-${i}`" class="agent-tool-detail" data-testid="agent-tool-detail">
-          <div v-if="r.label !== r.title" class="agent-tool-raw-name">
-            {{ t('pages.clarify.toolRawName') }} <span class="font-mono" data-testid="agent-tool-raw-name">{{ r.title }}</span>
-          </div>
-          <div v-if="r.input">
-            <div class="agent-tool-detail-label">{{ t('pages.clarify.toolInput') }}</div>
-            <pre
-              class="agent-tool-code font-mono"
-              data-testid="agent-tool-input"
-              >{{ r.input }}</pre
-            >
-          </div>
-          <div v-if="r.output">
-            <div class="agent-tool-detail-label" :class="{ 'agent-tool-failed': r.state === 'failed' }">{{ t('pages.clarify.toolOutput') }}</div>
-            <pre
-              class="agent-tool-code font-mono"
-              :class="{ 'agent-tool-code--failed': r.state === 'failed' }"
-              data-testid="agent-tool-output"
-              >{{ r.output }}</pre
-            >
-          </div>
-        </div>
+    <template v-for="s in steps" :key="s.key">
+      <li v-if="s.kind === 'explore'" class="agent-tool-explore" data-testid="agent-tool-explore">
+        <button
+          type="button"
+          class="agent-tool-row-main"
+          :aria-expanded="exploreOpen(s.key)"
+          :aria-controls="exploreOpen(s.key) ? `${listId}-x${s.key}` : undefined"
+          data-testid="agent-tool-explore-head"
+          @click="toggleExplore(s.key)"
+        >
+          <Icon name="search" :size="16" class="agent-tool-icon" aria-hidden="true" />
+          <span class="agent-tool-label agent-tool-label--summary">{{ t('pages.clarify.explored') }}</span>
+          <span class="agent-tool-summary agent-tool-target" data-testid="agent-tool-explore-count">{{ exploreCount(s.rows) }}</span>
+          <Icon :interactive="false" name="chevron-right" :size="12" class="agent-tool-chevron" :class="{ 'rotate-90': exploreOpen(s.key) }" aria-hidden="true" />
+        </button>
+        <ul v-if="exploreOpen(s.key)" :id="`${listId}-x${s.key}`" class="agent-tool-list" data-testid="agent-tool-list">
+          <AgentToolRow
+            v-for="r in s.rows"
+            :key="r.index"
+            :row="r"
+            :open="rowOpen(r)"
+            :detail-id="`${listId}-${r.index}`"
+            :live="busy"
+            @toggle="toggleRow(r)"
+            @open-artifact="openArtifact"
+            @open-preview="openPreview"
+          />
+        </ul>
       </li>
-    </ul>
-  </div>
+      <AgentToolRow
+        v-else
+        :row="s.row"
+        :open="rowOpen(s.row)"
+        :detail-id="`${listId}-${s.row.index}`"
+        :live="busy"
+        @toggle="toggleRow(s.row)"
+        @open-artifact="openArtifact"
+        @open-preview="openPreview"
+      />
+    </template>
+  </ul>
 </template>
 
 <style scoped src="./agentToolGroup.css"></style>

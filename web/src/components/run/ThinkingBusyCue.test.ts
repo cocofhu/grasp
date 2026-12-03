@@ -99,8 +99,8 @@ describe('ThinkingBusyCue', () => {
 
   it('scopes timeline geometry to the thinking tail and keeps the shared 8px default', () => {
     const row = readSrc('ClarifyThinkingRow.vue')
-    expect(row).toContain('.clarify-thinking { padding-inline: 4px; }')
-    expect(row).toContain('.clarify-thinking :deep(.thinking-busy) { gap: 6px; }')
+    expect(row).toContain('.clarify-thinking { padding-inline: 2px; }')
+    expect(row).toContain('.clarify-thinking :deep(.thinking-busy) { gap: 12px; font-size: var(--font-size-14); line-height: var(--line-height-px-32); }')
     expect(row).not.toMatch(/clarify-outputting/)
     expect(row).not.toMatch(/clarify-busy-placeholder[^\n]*clarify-thinking/)
 

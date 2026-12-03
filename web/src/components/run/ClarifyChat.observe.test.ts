@@ -345,7 +345,7 @@ describe('ClarifyChat observe mode: one busy indicator', () => {
   function busyCopies(wrapper: ReturnType<typeof mountChat>) {
     return {
       thinking: wrapper.findAll('[data-testid="clarify-busy-status"]').filter((w) => w.text().includes('思考中')).length,
-      generating: wrapper.findAll('[data-testid="thought-summary-state"]').filter((w) => w.text().includes('生成中')).length,
+      generating: wrapper.findAll('[data-testid="thought-summary-state"][data-state="streaming"]').length,
       bottomTime: wrapper.findAll('[data-testid="clarify-turn-bottom-time"]').length,
     }
   }

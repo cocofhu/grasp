@@ -64,12 +64,14 @@ const acpFrame = ref<HTMLIFrameElement | null>(null)
 const acpFrameTheme = ref(theme.value)
 const acpSrc = computed(() => `${api.sandboxBridgeUrl(id)}#theme=${acpFrameTheme.value}`)
 
+function leaveComputerTab() {
+  if (tab.value === 'computer') tab.value = 'novnc'
+}
 /** Desktop image: a 电脑 tab replaces the browser tab and shows the whole desktop. */
 const { desktopImage } = useDesktopImage(() => id, {
   refreshKey: () => sandbox.value?.status === 'running' && !!sandbox.value?.connected,
-  onBrowser: () => {
-    if (tab.value === 'computer') tab.value = 'novnc'
-  },
+  onBrowser: leaveComputerTab,
+  onUnavailable: leaveComputerTab,
 })
 watch(desktopImage, (desktop) => {
   if (!desktop) return
@@ -81,7 +83,8 @@ const tabItems = computed(() => [
   { k: 'terminal', l: t('pages.sandboxConsole.tabs.terminal'), i: 'terminal' },
   { k: 'ide', l: t('pages.sandboxConsole.tabs.ide'), i: 'stage-ide' },
   { k: 'acp', l: t('pages.sandboxConsole.tabs.acp'), i: 'robot' },
-  desktopImage.value
+  // A ?tab=computer link opens 电脑 before the probe answers; onBrowser switches it back.
+  desktopImage.value || tab.value === 'computer'
     ? { k: 'computer', l: t('pages.sandboxConsole.tabs.computer'), i: 'monitor' }
     : { k: 'novnc', l: t('pages.sandboxConsole.tabs.novnc'), i: 'globe' },
   { k: 'log', l: t('pages.sandboxConsole.tabs.log'), i: 'stage-log' },

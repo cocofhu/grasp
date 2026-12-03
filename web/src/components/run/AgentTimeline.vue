@@ -5,7 +5,7 @@
  * open. Once it stops, process folds into one elapsed line, a hairline, and
  * the last message under that line.
  */
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, onUpdated, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AgentPart, AgentTool, ChatMessageMetadata } from '@/lib/shared/types'
 import { timelineBlocks, timelineFolds } from '@/lib/run/acpTools'
@@ -19,7 +19,8 @@ import { createStreamMarkdownPreview } from '@/lib/shared/streamMarkdownPreview'
 import AgentToolGroup from './AgentToolGroup.vue'
 import AgentSteerBubble from './AgentSteerBubble.vue'
 import StreamMarkdown from './StreamMarkdown.vue'
-import ThoughtSummaryStatus from './ThoughtSummaryStatus.vue'
+import ThinkingBusyCue from './ThinkingBusyCue.vue'
+import { useStepIconMotion } from './useStepIconMotion'
 import Icon from '../ui/Icon.vue'
 
 const props = withDefaults(
@@ -94,6 +95,41 @@ const replyParts = computed<AgentPart[]>(() => props.parts.length ? props.parts 
   ...props.tools.map(tool => ({ kind: 'tool' as const, ...tool })),
   ...(props.text ? [{ kind: 'message' as const, text: props.text }] : []),
 ])
+/** Reasoning summaries open with a bold headline (`**Checking the merge rules** …`); draw it as one. */
+function thoughtLines(text: string) {
+  return thoughtParagraphs(text).map((para) => {
+    const m = /^\*\*(.+?)\*\*\s*/.exec(para)
+    if (m) return { head: m[1]!, rest: para.slice(m[0].length) }
+    // A headline still streaming has no closing ** yet; it must not flash raw asterisks.
+    if (/^\*\*[^*]+$/.test(para)) return { head: para.slice(2).trim(), rest: '' }
+    return { head: '', rest: para }
+  })
+}
+/**
+ * Only reasoning summaries (Codex, OpenAI models) open with a headline; other agents send
+ * raw reasoning, often English, whose first sentence says little. The row names the
+ * thought only when the model titled it, and otherwise reads 已思考.
+ */
+const thoughtHead = (text: string) => thoughtLines(text)[0]?.head || ''
+function thoughtBody(text: string) {
+  const lines = thoughtLines(text)
+  if (lines[0]?.head) lines[0] = { head: '', rest: lines[0].rest }
+  return lines.filter((l) => l.head || l.rest)
+}
+const liveBody = ref<HTMLElement | null>(null)
+const liveOverflow = ref(false)
+function measureLive() {
+  const el = props.streaming ? liveBody.value : null
+  const next = !!el?.isConnected && el.scrollHeight > el.clientHeight + 1
+  if (next !== liveOverflow.value) liveOverflow.value = next
+}
+onMounted(measureLive)
+onUpdated(measureLive)
+const liveResize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measureLive)
+watch(liveBody, (el, prev) => {
+  if (prev) liveResize?.unobserve(prev)
+  if (el) liveResize?.observe(el)
+})
 const blocks = computed(() => timelineBlocks(replyParts.value).filter((b) => !(props.hideThought && b.kind === 'thought')))
 
 const elapsedTime = computed(() => {
@@ -223,6 +259,8 @@ const lastText = computed(() => {
   const b = blocks.value[blocks.value.length - 1]
   return b && (b.kind === 'thought' || b.kind === 'message') ? { key: b.key, kind: b.kind, text: b.text } : null
 })
+const thinkingLive = computed(() => props.streaming && lastText.value?.kind === 'thought')
+const brainKey = useStepIconMotion(ref('brain'), computed(() => (thinkingLive.value ? 'thinking' : 'idle')), thinkingLive, ref(true))
 watch(
   () => [lastText.value, props.streaming, props.replayBatches] as const,
   ([last, streaming, batches], prev) => {
@@ -244,6 +282,7 @@ watch(
   { immediate: true },
 )
 onBeforeUnmount(() => {
+  liveResize?.disconnect()
   unsubPreview()
   reveal.stop()
   preview.reset()
@@ -297,12 +336,13 @@ function onToggle(index: number, last: boolean, e: Event) {
             data-testid="agent-timeline-thought"
             :open="isProcessThoughtOpen(b.index)"
           >
-            <summary class="agent-thought-summary" @click.prevent="toggleProcessThought(b.index)">
-              <ThoughtSummaryStatus />
-              <Icon name="chevron-down" :size="12" class="agent-thought-chevron" aria-hidden="true" />
+            <summary class="agent-thought-summary" data-testid="thought-summary-state" data-state="idle" @click.prevent="toggleProcessThought(b.index)">
+              <Icon name="brain" :size="16" class="agent-thought-icon" aria-hidden="true" />
+              <span class="agent-thought-label" data-testid="agent-thought-label">{{ thoughtHead(b.text) || t('pages.clarify.thoughtDone') }}</span>
+              <Icon name="chevron-right" :size="12" class="agent-thought-chevron" aria-hidden="true" />
             </summary>
             <div class="agent-thought-body break-words [overflow-wrap:anywhere]">
-              <p v-for="(para, pi) in thoughtParagraphs(b.text)" :key="pi">{{ para }}</p>
+              <p v-for="(line, pi) in thoughtBody(b.text)" :key="pi"><strong v-if="line.head" class="agent-thought-head">{{ line.head }}</strong>{{ line.rest }}</p>
             </div>
           </details>
           <div v-else class="chat-prose md agent-elapsed-note min-w-0" :data-testid="messageTestId">
@@ -338,16 +378,39 @@ function onToggle(index: number, last: boolean, e: Event) {
           :open="isOpen(b.index, b.last)"
           @toggle="onToggle(b.index, b.last, $event)"
         >
-          <summary class="agent-thought-summary">
-            <ThoughtSummaryStatus
-              :busy="streaming && b.last && !quietThought"
-              :completed="!streaming && completed"
-              :interrupted="!streaming && interrupted"
+          <summary
+            class="agent-thought-summary"
+            data-testid="thought-summary-state"
+            :data-state="streaming && b.last && !quietThought ? 'streaming' : !streaming && interrupted ? 'interrupted' : 'idle'"
+          >
+            <Icon
+              name="brain"
+              :size="16"
+              :motion-key="streaming && b.last ? brainKey : undefined"
+              class="agent-thought-icon"
+              :class="{ 'agent-thought-icon--live': streaming && b.last }"
+              aria-hidden="true"
             />
-            <Icon name="chevron-down" :size="12" class="agent-thought-chevron" aria-hidden="true" />
+            <ThinkingBusyCue
+              v-if="streaming && b.last && !quietThought"
+              :label="thoughtHead(liveThought) || t('pages.clarify.thought')"
+              :lamp="false"
+              data-testid="agent-thought-label"
+            />
+            <span v-else class="agent-thought-label" data-testid="agent-thought-label">{{
+              thoughtHead(streaming && b.last ? liveThought : b.text) || (streaming && b.last ? t('pages.clarify.thought') : t('pages.clarify.thoughtDone'))
+            }}</span>
+            <span v-if="!streaming && interrupted" class="agent-thought-status" data-testid="agent-thought-interrupted">{{ t('pages.clarify.thoughtInterrupted') }}</span>
+            <Icon name="chevron-right" :size="12" class="agent-thought-chevron" aria-hidden="true" />
           </summary>
-          <div class="agent-thought-body break-words [overflow-wrap:anywhere]">
-            <p v-for="(para, pi) in thoughtParagraphs(streaming && b.last ? liveThought : b.text)" :key="pi">{{ para }}</p>
+          <div
+            :ref="streaming && b.last ? (el) => { liveBody = el as HTMLElement | null } : undefined"
+            class="agent-thought-body break-words [overflow-wrap:anywhere]"
+            :class="{ 'agent-thought-body--live': streaming && b.last, 'is-overflowing': streaming && b.last && liveOverflow }"
+          >
+            <div>
+              <p v-for="(line, pi) in thoughtBody(streaming && b.last ? liveThought : b.text)" :key="pi"><strong v-if="line.head" class="agent-thought-head">{{ line.head }}</strong>{{ line.rest }}</p>
+            </div>
           </div>
         </details>
         <div
@@ -383,7 +446,7 @@ function onToggle(index: number, last: boolean, e: Event) {
   background: none;
   color: rgb(var(--c-txt2));
   font: inherit;
-  font-size: var(--font-size-body-sm);
+  font-size: var(--font-size-14);
   line-height: var(--line-height-single);
   letter-spacing: 0.01em;
   cursor: pointer;
@@ -405,6 +468,11 @@ function onToggle(index: number, last: boolean, e: Event) {
 .agent-elapsed-work { margin: 14px 0 2px; }
 .agent-live-message { margin: 0 0 2px; }
 .agent-live-message:last-child { margin-bottom: 0; }
+/* A reply between process rows needs air on both sides to read as the voice, not another step.
+   The edges keep their own rule: nothing above the first block, nothing under the last. */
+.agent-live-message:not(:first-child),
+.agent-elapsed-note:not(:first-child) { margin-top: 6px; }
+.agent-live-message:not(:last-child) { margin-bottom: 6px; }
 .agent-elapsed-note { margin-bottom: 2px; }
 .agent-elapsed-rule {
   height: 1px;
@@ -412,47 +480,72 @@ function onToggle(index: number, last: boolean, e: Event) {
   border: 0;
   background: rgb(var(--c-line));
 }
-.agent-thought { margin: 0 0 2px; color: var(--chat-muted, rgb(var(--c-txt2))); }
+/* Process rows (thoughts, tool calls) read at body size in a light ink, so they sit
+   beside the reply without competing with it; the object of each step is a shade darker. */
+.agent-timeline {
+  --process-size: var(--font-size-14);
+  --process-ink: rgb(var(--c-txt2) / .7);
+  --process-target: rgb(var(--c-txt2));
+}
+.agent-thought { margin: 0 0 2px; color: var(--process-ink); }
 .agent-thought-summary {
   display: flex;
   min-width: 0;
-  height: 20px;
-  min-height: 20px;
-  max-height: 20px;
+  height: 32px;
+  min-height: 32px;
+  max-height: 32px;
   align-items: center;
-  gap: 6px;
-  border-radius: var(--radius-4);
-  padding: 0 4px;
+  gap: 10px;
+  border-radius: var(--radius-6);
+  padding: 0;
   cursor: pointer;
   list-style: none;
   user-select: none;
-  font-size: var(--font-size-control);
-  line-height: var(--line-height-px-20);
-  font-weight: 500;
-  transition: background-color var(--dur-ui), color var(--dur-ui);
+  font-size: var(--process-size);
+  line-height: var(--line-height-px-32);
+  transition: color var(--dur-ui);
 }
+.agent-thought-icon { flex: none; }
+.agent-thought-icon--live { color: var(--process-target); }
+.agent-thought-label { min-width: 0; flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-thought-summary :deep(.thinking-busy) { flex: none; font-size: inherit; font-weight: 400; line-height: inherit; }
+.agent-thought-status { flex: none; color: var(--chat-error, rgb(var(--c-err))); }
 .agent-thought-summary::-webkit-details-marker { display: none; }
 .agent-thought-summary::marker { content: none; }
-.agent-thought-summary:hover { background: rgb(var(--c-elevated) / .6); color: rgb(var(--c-txt)); }
+.agent-thought-summary:hover { color: rgb(var(--c-txt)); }
 .agent-thought-summary:focus-visible { outline: 2px solid rgb(var(--c-accent) / .45); outline-offset: 2px; }
-.agent-thought-summary :deep(.app-icon) { flex: none; width: 12px; height: 12px; }
-.agent-thought-chevron { flex-shrink: 0; width: 12px; height: 12px; color: rgb(var(--c-txt3)); transition: transform var(--dur-ui); }
-.agent-thought[open] > .agent-thought-summary .agent-thought-chevron { transform: rotate(180deg); }
+.agent-thought-summary :deep(.app-icon) { flex: none; }
+.agent-thought-chevron { flex-shrink: 0; width: 12px; height: 12px; color: currentColor; opacity: .7; transition: transform var(--dur-ui); }
+.agent-thought[open] > .agent-thought-summary .agent-thought-chevron { transform: rotate(90deg); }
+/* Live thought: a short window pinned to its newest line, so a long trace never pushes the turn away. */
+.agent-thought-body--live {
+  display: flex;
+  max-height: 140px;
+  flex-direction: column-reverse;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.agent-thought-body--live::-webkit-scrollbar { display: none; }
+.agent-thought-body--live.is-overflowing {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgb(var(--c-black)) 20px);
+  mask-image: linear-gradient(to bottom, transparent 0, rgb(var(--c-black)) 20px);
+}
+.agent-thought-head { display: block; margin-bottom: 2px; color: var(--process-target); font-weight: 600; }
 .agent-thought-body {
   min-width: 0;
-  margin: 2px 0 8px 13px;
+  margin: 0 0 8px 7px;
   border-left: 1px solid rgb(var(--c-line) / .8);
-  padding: 2px 6px 6px 15px;
+  padding: 2px 6px 4px 18px;
   overflow-wrap: anywhere;
-  color: rgb(var(--c-txt2));
-  font-size: var(--font-size-12-5);
-  line-height: var(--line-height-ratio-1-45);
+  color: var(--process-ink);
+  font-size: var(--font-size-13-5);
+  line-height: var(--line-height-ratio-1-6);
 }
 .agent-thought-body p { margin: 0 0 8px; }
 .agent-thought-body p:last-child { margin-bottom: 0; }
 @media (pointer: coarse) {
-  .agent-elapsed,
-  .agent-thought-summary { height: 20px; min-height: 20px; max-height: 20px; line-height: var(--line-height-px-20); }
+  .agent-elapsed { height: 20px; min-height: 20px; max-height: 20px; line-height: var(--line-height-px-20); }
+  .agent-thought-summary { height: 32px; min-height: 32px; max-height: 32px; line-height: var(--line-height-px-32); }
 }
 @media (prefers-reduced-motion: reduce) {
   .agent-elapsed-chevron,

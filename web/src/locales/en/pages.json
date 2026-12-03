@@ -2025,6 +2025,41 @@
       "thoughtGenerating": "Generating…",
       "thoughtInterrupted": "Interrupted",
       "toolsUsed": "Used {n} tool | Used {n} tools",
+      "explored": "Explored",
+      "exploring": "Exploring",
+      "exploreFiles": "{n} file | {n} files",
+      "exploreSearches": "{n} search | {n} searches",
+      "exploreLists": "{n} listing | {n} listings",
+      "toolSentence": {
+        "done": {
+          "read": "Read {target}",
+          "edit": "Edited {target}",
+          "write": "Wrote {target}",
+          "delete": "Deleted {target}",
+          "grep": "Searched for “{target}”",
+          "glob": "Found files matching {target}",
+          "ls": "Listed files in {target}",
+          "webFetch": "Opened {target}",
+          "webSearch": "Searched the web for “{target}”",
+          "lsHere": "Listed files"
+        },
+        "running": {
+          "read": "Reading {target}",
+          "edit": "Editing {target}",
+          "write": "Writing {target}",
+          "delete": "Deleting {target}",
+          "grep": "Searching for “{target}”",
+          "glob": "Finding files matching {target}",
+          "ls": "Listing files in {target}",
+          "webFetch": "Opening {target}",
+          "webSearch": "Searching the web for “{target}”",
+          "lsHere": "Listing files"
+        },
+        "failed": {
+          "shell": "Command failed ({target})"
+        }
+      },
+      "thoughtDone": "Thought",
       "toolRunning": "Running",
       "toolFailed": "Failed",
       "toolDone": "Done",

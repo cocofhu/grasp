@@ -29,80 +29,161 @@ describe('AgentToolGroup', () => {
     expect(mountGroup([]).find('[data-testid="agent-tool-group"]').exists()).toBe(false)
   })
 
-  it('folds into one line with count and the first distinct names', () => {
+  it('gives commands and edits their own line and folds consecutive reads and searches', () => {
     const w = mountGroup([
-      { title: 'read_file', status: 'completed' },
-      { title: 'read_file', status: 'completed' },
-      { title: 'grep', status: 'completed' },
-      { title: 'Shell', status: 'completed' },
-      { title: 'write', status: 'completed' },
+      { title: 'read_file', status: 'completed', summary: 'a.ts' },
+      { title: 'read_file', status: 'completed', summary: 'b.ts' },
+      { title: 'grep', status: 'completed', summary: 'foo' },
+      { title: 'Shell', status: 'completed', summary: 'npm test' },
+      { title: 'write', status: 'completed', summary: 'c.ts' },
+      { title: 'read_file', status: 'completed', summary: 'd.ts' },
     ])
-    const g = w.find('[data-testid="agent-tool-group"]')
+    const g = w.get('[data-testid="agent-tool-group"]')
     expect(g.attributes('data-state')).toBe('done')
-    expect(w.get('[data-testid="agent-tool-group-head"] icon-stub').attributes('name')).toBe('check-circle')
-    expect(g.text()).toContain('使用了 5 个工具')
-    expect(w.find('[data-testid="agent-tool-group-names"]').text()).toBe('读取文件 · 搜索代码 · 运行命令 …')
+    expect(g.text()).not.toMatch(/使用了|个工具/)
+    const explore = w.findAll('[data-testid="agent-tool-explore"]')
+    expect(explore).toHaveLength(1)
+    expect(explore[0]!.get('[data-testid="agent-tool-explore-head"]').text()).toBe('已探索2 个文件 · 1 次搜索')
+    expect(w.find('[data-testid="agent-tool-list"]').exists()).toBe(false)
+    const lines = w.findAll('[data-testid="agent-tool-group"] > [data-testid="agent-tool-row"]')
+    expect(lines.map((r) => r.text())).toEqual(['npm test', '已写入 c.ts', '已读取 d.ts'])
+    expect(w.findAll('[data-testid="agent-tool-icon"]').map((i) => i.attributes('name'))).toEqual(['terminal', 'edit', 'doc'])
+  })
+
+  it('opens an explore line to its calls and closes it again', async () => {
+    const w = mountGroup([{ title: 'Read', status: 'completed', summary: 'a.ts' }, { title: 'Glob', status: 'completed', summary: '*.vue' }])
+    const head = w.get('[data-testid="agent-tool-explore-head"]')
+    expect(head.attributes('aria-expanded')).toBe('false')
+    await head.trigger('click')
+    expect(head.attributes('aria-expanded')).toBe('true')
+    expect(w.get('[data-testid="agent-tool-list"]').attributes('id')).toBe(head.attributes('aria-controls'))
+    expect(w.findAll('[data-testid="agent-tool-list"] [data-testid="agent-tool-row"]').map((r) => r.text())).toEqual(['已读取 a.ts', '已查找 *.vue'])
+    expect(w.findAll('[data-testid="agent-tool-list"] [data-testid="agent-tool-icon"]').map((i) => i.attributes('name'))).toEqual(['doc', 'search'])
+    await head.trigger('click')
     expect(w.find('[data-testid="agent-tool-list"]').exists()).toBe(false)
   })
 
-  it('expands to every call with its status', async () => {
+  it('keeps every live call on its own line and names the one still running', () => {
+    const w = mountGroup([
+      { title: 'LS', status: 'completed', summary: '.' },
+      { title: 'LS', status: 'completed', summary: 'web/src' },
+      { title: 'Read', status: 'completed', summary: 'web/src/a.ts' },
+      { title: 'Grep', status: 'in_progress', summary: 'foo' },
+    ], true)
+    expect(w.find('[data-testid="agent-tool-explore"]').exists()).toBe(false)
+    const rows = w.findAll('[data-testid="agent-tool-row"]')
+    expect(rows.map((r) => r.attributes('data-state'))).toEqual(['done', 'done', 'done', 'running'])
+    expect(rows.map((r) => r.text())).toEqual(['已列出文件', '已列出 src 中的文件', '已读取 a.ts', '正在搜索“foo”'])
+    expect(rows[0]!.get('icon-stub').attributes('name')).toBe('folder')
+    expect(rows[3]!.get('icon-stub').attributes('name')).toBe('search')
+    expect(rows[3]!.get('icon-stub').classes()).toContain('agent-tool-running')
+    expect(rows[2]!.get('[data-testid="agent-tool-summary"]').attributes('title')).toBe('web/src/a.ts')
+  })
+
+  it('names a failed command in the sentence', () => {
+    const w = mountGroup([{ title: 'Shell', status: 'failed', summary: 'npm test', output: 'exit 1' }])
+    expect(w.get('[data-testid="agent-tool-label"]').text()).toBe('命令执行失败（npm test）')
+    expect(w.find('[data-testid="agent-tool-raw-name"]').exists()).toBe(false)
+  })
+
+  it('counts listings apart from searches', () => {
+    const w = mountGroup([{ title: 'LS', summary: 'web' }, { title: 'Grep', summary: 'x' }, { title: 'LS', summary: 'docs' }])
+    expect(w.get('[data-testid="agent-tool-explore-count"]').text()).toBe('1 次搜索 · 2 次列目录')
+  })
+
+  it('marks only running and failed calls, never a plain success', () => {
     const w = mountGroup(
       [
-        { title: 'read_file', status: 'completed' },
+        { title: 'Shell', status: 'completed' },
         { title: 'Shell', status: 'running' },
         { title: 'write', status: 'failed' },
       ],
       true,
     )
-    expect(w.find('[data-testid="agent-tool-group"]').attributes('data-state')).toBe('running')
-    const head = w.find('[data-testid="agent-tool-group-head"]')
-    expect(head.attributes('aria-expanded')).toBe('false')
-    await head.trigger('click')
-    expect(head.attributes('aria-expanded')).toBe('true')
-    expect(w.get('[data-testid="agent-tool-list"]').attributes('id')).toBe(head.attributes('aria-controls'))
+    expect(w.get('[data-testid="agent-tool-group"]').attributes('data-state')).toBe('running')
     const rows = w.findAll('[data-testid="agent-tool-row"]')
     expect(rows.map((r) => r.attributes('data-state'))).toEqual(['done', 'running', 'failed'])
-    expect(rows.map((r) => r.text())).toEqual(['读取文件完成', '运行命令运行中', '写入文件失败'])
-    expect(w.findAll('[data-testid="agent-tool-label"]').map((l) => l.attributes('title'))).toEqual(['read_file', 'Shell', 'write'])
-    await head.trigger('click')
-    expect(w.find('[data-testid="agent-tool-list"]').exists()).toBe(false)
+    expect(rows.map((r) => r.text())).toEqual(['运行命令', '运行命令运行中', '写入文件失败'])
+    expect(w.findAll('[data-testid="agent-tool-label"]').map((l) => l.attributes('title'))).toEqual(['Shell', 'Shell', 'write'])
+    expect(rows[1]!.get('icon-stub').attributes('name')).toBe('terminal')
+    expect(rows[1]!.get('icon-stub').attributes('data-state')).toBe('running')
+    expect(rows[2]!.get('icon-stub').attributes('name')).toBe('alert')
   })
 
-  it('spins the running spinner in the head and the row', async () => {
-    const w = mountGroup([{ title: 'Shell', status: 'running' }], true)
-    await w.find('[data-testid="agent-tool-group-head"]').trigger('click')
-    const spinners = w.findAll('icon-stub[name="spinner"]')
-    expect(spinners).toHaveLength(2)
-    for (const s of spinners) expect(s.attributes('busy')).toBeDefined()
+  it('replays a working glyph on a calm loop and once more when the call ends', async () => {
+    vi.useFakeTimers()
+    try {
+      const w = mountGroup([{ title: 'Shell', status: 'in_progress', summary: 'npm test' }], true)
+      const key = () => Number(w.get('[data-testid="agent-tool-icon"]').attributes('motionkey'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(key()).toBe(1)
+      await vi.advanceTimersByTimeAsync(1600 * 2)
+      expect(key()).toBe(3)
+      await w.setProps({ tools: [{ title: 'Shell', status: 'completed', summary: 'npm test' }] })
+      expect(key()).toBe(4)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(key()).toBe(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps rows restored from history still', async () => {
+    vi.useFakeTimers()
+    try {
+      const w = mountGroup([{ title: 'Read', status: 'completed', summary: 'a.ts' }])
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(Number(w.get('[data-testid="agent-tool-icon"]').attributes('motionkey'))).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('a still-running tool no longer spins once the turn ended', () => {
     const w = mountGroup([{ title: 'Shell', status: 'running' }, { title: 'x', status: 'pending' }], false)
     expect(w.find('[data-testid="agent-tool-group"]').attributes('data-state')).toBe('done')
+    expect(w.findAll('[data-testid="agent-tool-icon"]').map((i) => i.attributes('data-state'))).toEqual(['done', 'done'])
   })
 
-  it('failed wins over done when idle', () => {
-    const w = mountGroup([{ title: 'a', status: 'completed' }, { title: 'b', status: 'failed' }])
-    expect(w.find('[data-testid="agent-tool-group"]').attributes('data-state')).toBe('failed')
+  it('failed wins over done when idle, and a failed read leaves the explore fold', () => {
+    const w = mountGroup([
+      { title: 'Read', status: 'completed', summary: 'a.ts' },
+      { title: 'Read', status: 'failed', summary: 'missing.ts' },
+      { title: 'Read', status: 'completed', summary: 'b.ts' },
+    ])
+    expect(w.get('[data-testid="agent-tool-group"]').attributes('data-state')).toBe('failed')
+    expect(w.find('[data-testid="agent-tool-explore"]').exists()).toBe(false)
+    expect(w.findAll('[data-testid="agent-tool-row"]').map((r) => r.attributes('data-state'))).toEqual(['done', 'failed', 'done'])
   })
 
-  it('pluralises in English', () => {
-    expect(mountGroup([{ title: 'a' }], false, 'en').text()).toContain('Used 1 tool')
-    expect(mountGroup([{ title: 'a' }, { title: 'b' }], false, 'en').text()).toContain('Used 2 tools')
+  it('pluralises the explore count in English', () => {
+    const one = mountGroup([{ title: 'Read' }, { title: 'Grep' }], false, 'en')
+    expect(one.get('[data-testid="agent-tool-explore-count"]').text()).toBe('1 file · 1 search')
+    const many = mountGroup([{ title: 'Read' }, { title: 'Read' }, { title: 'Grep' }, { title: 'Glob' }], false, 'en')
+    expect(many.get('[data-testid="agent-tool-explore-head"]').text()).toBe('Explored2 files · 2 searches')
   })
 })
 
 describe('AgentToolGroup expanded prop', () => {
   it('follows the parent open state and still toggles locally', async () => {
-    const w = mountGroup([{ title: 'a' }])
+    const w = mountGroup([{ title: 'Read' }, { title: 'Grep' }])
     expect(w.find('[data-testid="agent-tool-list"]').exists()).toBe(false)
     await w.setProps({ expanded: true })
     expect(w.find('[data-testid="agent-tool-list"]').exists()).toBe(true)
-    await w.find('[data-testid="agent-tool-group-head"]').trigger('click')
+    await w.find('[data-testid="agent-tool-explore-head"]').trigger('click')
     expect(w.find('[data-testid="agent-tool-list"]').exists()).toBe(false)
     await w.setProps({ expanded: false })
     await w.setProps({ expanded: true })
     expect(w.find('[data-testid="agent-tool-list"]').exists()).toBe(true)
+  })
+
+  it('folds live reads once the turn ends', async () => {
+    const w = mountGroup([{ title: 'Read' }, { title: 'Grep' }], true)
+    expect(w.find('[data-testid="agent-tool-explore"]').exists()).toBe(false)
+    expect(w.findAll('[data-testid="agent-tool-row"]')).toHaveLength(2)
+    await w.setProps({ busy: false })
+    expect(w.find('[data-testid="agent-tool-explore"]').exists()).toBe(true)
+    expect(w.find('[data-testid="agent-tool-list"]').exists()).toBe(false)
   })
 })
 
@@ -112,7 +193,6 @@ describe('AgentToolGroup details', () => {
       { title: 'Shell', status: 'completed', summary: 'curl -sS http://x', input: '{\n  "command": "curl"\n}', output: 'ok' },
       { title: 'Read', status: 'completed', summary: 'a.ts' },
     ])
-    await w.find('[data-testid="agent-tool-group-head"]').trigger('click')
     expect(w.findAll('[data-testid="agent-tool-summary"]').map((s) => s.text())).toEqual(['curl -sS http://x', 'a.ts'])
     const toggles = w.findAll('[data-testid="agent-tool-row-toggle"]')
     expect(toggles).toHaveLength(1)
@@ -130,7 +210,6 @@ describe('AgentToolGroup details', () => {
 
   it('a call with only output shows just that section', async () => {
     const w = mountGroup([{ title: 'Shell', output: 'done' }])
-    await w.find('[data-testid="agent-tool-group-head"]').trigger('click')
     await w.find('[data-testid="agent-tool-row-toggle"]').trigger('click')
     expect(w.find('[data-testid="agent-tool-input"]').exists()).toBe(false)
     expect(w.find('[data-testid="agent-tool-output"]').text()).toBe('done')
@@ -138,47 +217,40 @@ describe('AgentToolGroup details', () => {
 })
 
 describe('AgentToolGroup Grasp-aware rows', () => {
-  it('names Grasp MCP tools whatever prefix the agent adds, keeping the raw name in the tooltip', async () => {
+  it('names Grasp MCP tools whatever prefix the agent adds, keeping the raw name in the tooltip', () => {
     const w = mountGroup([{ title: 'mcp__grasp__set_plan', status: 'completed' }, { title: 'grasp-write_artifact', summary: 'spec.md' }, { title: 'custom_tool' }])
-    expect(w.find('[data-testid="agent-tool-group-names"]').text()).toBe('写入计划 · 写入产物 · custom_tool')
-    await w.find('[data-testid="agent-tool-group-head"]').trigger('click')
     const labels = w.findAll('[data-testid="agent-tool-label"]')
     expect(labels.map((l) => l.text())).toEqual(['写入计划', '写入产物', 'custom_tool'])
     expect(labels[0]!.attributes('title')).toBe('mcp__grasp__set_plan')
     expect(w.findAll('[data-testid="agent-tool-icon"]').map((i) => i.attributes('name'))).toEqual(['flag', 'artifact', 'sparkles'])
   })
 
-  it('shows durations of a second or more', async () => {
+  it('shows durations of a second or more', () => {
     const w = mountGroup([
       { title: 'Shell', durationMs: 42_000 },
       { title: 'Read', durationMs: 300 },
     ])
-    await w.find('[data-testid="agent-tool-group-head"]').trigger('click')
     expect(w.findAll('[data-testid="agent-tool-duration"]').map((d) => d.text())).toEqual(['42s'])
   })
 
-  it('the head names the call still running', () => {
-    const w = mountGroup([{ title: 'Read', status: 'completed' }, { title: 'Shell', status: 'in_progress', summary: 'npm ci' }], true)
-    expect(w.find('[data-testid="agent-tool-group-current"]').text()).toBe('运行命令 · npm ci')
-    expect(w.find('[data-testid="agent-tool-group-names"]').exists()).toBe(false)
-  })
-
-  it('counts failures and opens a failed call with its error', async () => {
+  it('opens a failed call with its error', async () => {
     const w = mountGroup([
       { title: 'Shell', status: 'completed', output: 'ok' },
       { title: 'Shell', status: 'failed', summary: 'ls /missing', output: 'No such file' },
     ])
-    expect(w.find('[data-testid="agent-tool-group-failed"]').text()).toBe('1 个失败')
-    await w.find('[data-testid="agent-tool-group-head"]').trigger('click')
     const details = w.findAll('[data-testid="agent-tool-detail"]')
     expect(details).toHaveLength(1)
     expect(details[0]!.text()).toContain('No such file')
-    expect(details[0]!.find('[data-testid="agent-tool-raw-name"]').text()).toBe('Shell')
+    expect(details[0]!.find('[data-testid="agent-tool-raw-name"]').exists()).toBe(false)
     const toggles = w.findAll('[data-testid="agent-tool-row-toggle"]')
     await toggles[1]!.trigger('click')
     expect(w.findAll('[data-testid="agent-tool-detail"]')).toHaveLength(0)
     await toggles[0]!.trigger('click')
     expect(w.findAll('[data-testid="agent-tool-detail"]')).toHaveLength(1)
+  })
+  it('keeps the raw name of a failed Grasp tool in its detail', () => {
+    const w = mountGroup([{ title: 'mcp__grasp__set_plan', status: 'failed', output: 'bad json' }])
+    expect(w.get('[data-testid="agent-tool-raw-name"]').text()).toBe('mcp__grasp__set_plan')
   })
 })
 

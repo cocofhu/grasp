@@ -322,7 +322,7 @@ describe('ClarifyChat continuous run transcript (v2)', () => {
     expect(w.get('[data-testid="clarify-prior-option"][data-selected="true"]').text()).toContain('其他')
     expect(w.get('[data-testid="clarify-prior-option"][data-selected="false"]').text()).toContain('修缺陷')
     await w.get('[data-testid="agent-timeline-elapsed"]').trigger('click')
-    expect(w.get('[data-testid="agent-tool-group-names"]').text()).toContain('读取文件')
+    expect(w.get('[data-testid="agent-tool-label"]').text()).toContain('读取文件')
     w.unmount()
   })
 
@@ -806,7 +806,7 @@ describe('follow process stays on the confirmed conversation', () => {
     expect(nodes[0].text()).not.toContain('生成中')
     expect(nodes[1].attributes('data-live')).toBe('true')
     expect(nodes[1].text()).toContain('先看导出入口')
-    expect(nodes[1].text()).toContain('使用了 1 个工具')
+    expect(nodes[1].text()).toContain('读取文件')
     expect(nodes[1].text()).toMatch(/思考中|生成中/)
     await w.setProps({
       followTail: { kind: 'ended', status: 'failed', at },
@@ -940,7 +940,7 @@ describe('open auto records keep updating while the node runs', () => {
       expect(record.text()).not.toContain('思考中')
       await record.get('[data-testid="agent-timeline-elapsed"]').trigger('click')
       expect(record.text()).toContain('第一步')
-      expect(record.text()).toContain('使用了 1 个工具')
+      expect(record.text()).toContain('读取文件')
       await vi.advanceTimersByTimeAsync(4000)
       await flushPromises()
       expect(pulls).toBe(2)

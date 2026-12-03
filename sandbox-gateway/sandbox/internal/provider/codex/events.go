@@ -155,6 +155,25 @@ func (s *session) onNotification(raw json.RawMessage) error {
 			t.total = &total
 			s.mu.Unlock()
 		}
+	case "item/reasoning/summaryPartAdded":
+		// Each summary part opens with its own **headline**; without a blank
+		// line the next part's headline runs into the previous paragraph.
+		var p struct {
+			turnRef
+			ItemID       string `json:"itemId"`
+			SummaryIndex int64  `json:"summaryIndex"`
+		}
+		_ = json.Unmarshal(n.Params, &p)
+		t := s.currentTurn(p.turnRef)
+		if t == nil || p.SummaryIndex == 0 {
+			return nil
+		}
+		s.mu.Lock()
+		streamed := t.streamed[p.ItemID]
+		s.mu.Unlock()
+		if streamed {
+			s.emitUpdate(map[string]any{"sessionUpdate": "agent_thought_chunk", "content": map[string]any{"type": "text", "text": "\n\n"}})
+		}
 	case "item/agentMessage/delta", "item/reasoning/textDelta", "item/reasoning/summaryTextDelta":
 		var p struct {
 			turnRef
@@ -280,7 +299,7 @@ func (s *session) itemCompleted(item threadItem, streamed bool) {
 			s.emitUpdate(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": item.Text}})
 		}
 	case "reasoning":
-		text := strings.Join(append(append([]string(nil), item.Summary...), item.Content...), "\n")
+		text := strings.Join(append(append([]string(nil), item.Summary...), item.Content...), "\n\n")
 		if !streamed && strings.TrimSpace(text) != "" {
 			s.emitUpdate(map[string]any{"sessionUpdate": "agent_thought_chunk", "content": map[string]any{"type": "text", "text": text}})
 		}

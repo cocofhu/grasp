@@ -3,14 +3,16 @@
  * Local thinking-row cue: a small accent lamp plus a same-hue gray sheen.
  * Scoped here so sidebar / canvas breath dots keep the shared busy keyframes.
  */
-defineProps<{
+withDefaults(defineProps<{
   label: string
-}>()
+  /** Inline rows that already carry their own glyph show only the sheen. */
+  lamp?: boolean
+}>(), { lamp: true })
 </script>
 
 <template>
   <span class="thinking-busy">
-    <span class="thinking-lamp" data-testid="thinking-lamp" aria-hidden="true">
+    <span v-if="lamp" class="thinking-lamp" data-testid="thinking-lamp" aria-hidden="true">
       <span class="thinking-lamp-halo" data-testid="thinking-lamp-halo"></span>
       <span class="thinking-lamp-core" data-testid="thinking-lamp-core"></span>
     </span>
