@@ -2004,6 +2004,41 @@
       "thoughtGenerating": "生成中…",
       "thoughtInterrupted": "已中断",
       "toolsUsed": "使用了 {n} 个工具",
+      "explored": "已探索",
+      "exploring": "正在探索",
+      "exploreFiles": "{n} 个文件",
+      "exploreSearches": "{n} 次搜索",
+      "exploreLists": "{n} 次列目录",
+      "toolSentence": {
+        "done": {
+          "read": "已读取 {target}",
+          "edit": "已编辑 {target}",
+          "write": "已写入 {target}",
+          "delete": "已删除 {target}",
+          "grep": "已搜索“{target}”",
+          "glob": "已查找 {target}",
+          "ls": "已列出 {target} 中的文件",
+          "webFetch": "已打开 {target}",
+          "webSearch": "已联网搜索“{target}”",
+          "lsHere": "已列出文件"
+        },
+        "running": {
+          "read": "正在读取 {target}",
+          "edit": "正在编辑 {target}",
+          "write": "正在写入 {target}",
+          "delete": "正在删除 {target}",
+          "grep": "正在搜索“{target}”",
+          "glob": "正在查找 {target}",
+          "ls": "正在列出 {target} 中的文件",
+          "webFetch": "正在打开 {target}",
+          "webSearch": "正在联网搜索“{target}”",
+          "lsHere": "正在列出文件"
+        },
+        "failed": {
+          "shell": "命令执行失败（{target}）"
+        }
+      },
+      "thoughtDone": "已思考",
       "toolRunning": "运行中",
       "toolFailed": "失败",
       "toolDone": "完成",

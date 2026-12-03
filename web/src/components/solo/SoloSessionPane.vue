@@ -667,7 +667,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
               </div>
               <div
                 v-if="turn.streaming"
-                class="chat-meta grasp-status-host flex items-center gap-2 py-1"
+                class="chat-meta grasp-status-host solo-agent-activity flex items-center"
                 data-testid="solo-agent-activity"
                 role="status"
               >
@@ -882,6 +882,10 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
 </template>
 
 <style scoped>
+/* Same metrics as the process rows above: the 12px lamp centres on their 16px glyph
+   column (2px inset) and the copy starts on their text edge (2 + 12 + 12 = 26px). */
+.solo-agent-activity { padding-inline: 2px; }
+.solo-agent-activity :deep(.thinking-busy) { gap: 12px; font-size: 14px; line-height: 32px; }
 .solo-pane {
 }
 .solo-workspace {
