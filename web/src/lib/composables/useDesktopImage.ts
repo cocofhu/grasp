@@ -10,11 +10,17 @@ export const DESKTOP_IMAGE_MAX_TRIES = 100
  * Whether the sandbox runs the desktop image. A starting sandbox fails the
  * status request, so it is retried until the sandbox answers, and asked again
  * whenever `refreshKey` changes (the sandbox finished booting). `onBrowser`
- * runs when the sandbox reports the browser image.
+ * runs when the sandbox reports the browser image, `onUnavailable` when the
+ * retries run out without an answer.
  */
 export function useDesktopImage(
   sandboxId: () => number | null | undefined,
-  opts: { enabled?: () => boolean; refreshKey?: () => unknown; onBrowser?: () => void } = {},
+  opts: {
+    enabled?: () => boolean
+    refreshKey?: () => unknown
+    onBrowser?: () => void
+    onUnavailable?: () => void
+  } = {},
 ) {
   const desktopImage = ref(false)
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -33,7 +39,11 @@ export function useDesktopImage(
       desktopImage.value = st.mode === 'desktop'
       if (!desktopImage.value) opts.onBrowser?.()
     } catch {
-      if (g !== gen || tries + 1 >= DESKTOP_IMAGE_MAX_TRIES) return
+      if (g !== gen) return
+      if (tries + 1 >= DESKTOP_IMAGE_MAX_TRIES) {
+        opts.onUnavailable?.()
+        return
+      }
       timer = setTimeout(() => void probe(id, g, tries + 1), DESKTOP_IMAGE_RETRY_MS)
     }
   }

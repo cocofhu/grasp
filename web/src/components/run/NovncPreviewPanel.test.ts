@@ -8,6 +8,7 @@ import enPages from '@/locales/en/pages.json'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import NovncPreviewPanel from './NovncPreviewPanel.vue'
+import { DESKTOP_POLL_MAX_FAILURES, DESKTOP_POLL_MS } from '@/lib/composables/useDesktopControl'
 
 class MockWebSocket {
   static OPEN = 1
@@ -737,6 +738,33 @@ describe('NovncPreviewPanel', () => {
     expect(wrapper.find('[data-testid="desktop-status-bar"]').exists()).toBe(false)
     expect(wrapper.find('input[type="text"]').exists()).toBe(true)
     wrapper.unmount()
+  })
+
+  it('电脑 view keeps the desktop shell while booting and falls back once the screen connects without a status', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      apiMocks.sandboxDesktop.mockRejectedValue(new Error('404'))
+      rfbMocks.holdConnect = true
+      const booting = mountNovnc({ console: true, computer: true })
+      await flushPromises()
+      vi.advanceTimersByTime(DESKTOP_POLL_MS * (DESKTOP_POLL_MAX_FAILURES + 1))
+      await flushPromises()
+      expect(booting.find('[data-testid="desktop-status-bar"]').exists()).toBe(true)
+      expect(booting.find('input[type="text"]').exists()).toBe(false)
+      booting.unmount()
+
+      rfbMocks.holdConnect = false
+      const connected = mountNovnc({ console: true, computer: true })
+      await flushPromises()
+      expect(connected.find('[data-testid="desktop-status-bar"]').exists()).toBe(true)
+      vi.advanceTimersByTime(DESKTOP_POLL_MS * (DESKTOP_POLL_MAX_FAILURES + 1))
+      await flushPromises()
+      expect(connected.find('[data-testid="desktop-status-bar"]').exists()).toBe(false)
+      expect(connected.find('input[type="text"]').exists()).toBe(true)
+      connected.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('desktop image: status bar, take over reports holder=user with heartbeat, return and unmount hand back', async () => {

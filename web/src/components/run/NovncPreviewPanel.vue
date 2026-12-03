@@ -101,9 +101,16 @@ const audioLabel = computed(() => t(`pages.appPreview.novnc.audio.${audio.state.
 /**
  * 电脑 view on the desktop image: the screen is a framed card with a control dock, no browser toolbar.
  * 电脑 is only offered for the desktop image, so the shell does not wait for this panel's own
- * status poll; only a reported browser image falls back to the toolbar.
+ * status poll. It falls back to the toolbar when the sandbox reports the browser image, or when
+ * the screen is connected but the status never answers (older runtimes, stale ?tab=computer links).
  */
-const desktopShell = computed(() => props.computer && !props.wsUrl && desktop.status.value?.mode !== 'browser')
+const desktopShell = computed(
+  () =>
+    props.computer &&
+    !props.wsUrl &&
+    desktop.status.value?.mode !== 'browser' &&
+    !(desktop.unavailable.value && rfbConnected.value),
+)
 /** Taking over while the Agent is mid-turn fails its mouse and keyboard tools, so ask first. */
 const takeoverPrompt = ref<'busy' | 'unknown' | null>(null)
 let takeoverCheck: symbol | null = null
@@ -885,6 +892,7 @@ function connect() {
       rfbConnected.value = true
       clearConnectTimer()
       if (status.value === 'connecting') status.value = 'live'
+      desktop.resume()
       fpsCounter.attach(rfb!)
       // Layout may have settled before the socket opened; fit the current pane.
       restoreViewport('connected')
