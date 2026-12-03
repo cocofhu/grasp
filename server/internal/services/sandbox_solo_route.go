@@ -170,7 +170,7 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 	if rollbackSelection != nil {
 		selection = rollbackSelection
 	}
-	extra := agentContainerExtra{Resident: true, LaunchKind: "solo", Repos: session.Repos, InitialChatModel: chatModelID(selection), InitialChatReasoningEffort: &selection.CurrentReasoningEffort, InitialChatServiceTier: &selection.CurrentServiceTier}
+	extra := agentContainerExtra{Resident: true, Repos: session.Repos, InitialChatModel: chatModelID(selection), InitialChatReasoningEffort: &selection.CurrentReasoningEffort, InitialChatServiceTier: &selection.CurrentServiceTier}
 	selectedConfiguration := chatConfigurationID(selection)
 	if selectedConfiguration == "" {
 		if original := s.effectiveAgent(profile); original.ModelBinding != nil {

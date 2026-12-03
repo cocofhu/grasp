@@ -1,7 +1,7 @@
 ---
 title: Edit agents in Agent Studio
 navTitle: Agent Studio
-description: Manage an agent's working directory, rules and skills, MCP, environment, and capabilities, test it in chat, and import or export agents and teams.
+description: Manage an agent's working directory, rules and skills, MCP, environment, and capabilities, and import or export agents and teams.
 section: use
 order: 35
 keywords: [Agent Studio, agents, AGENTS.md, skill, skills, MCP, mcp.json, environment variables, capabilities, import, export, ZIP, team]
@@ -48,10 +48,6 @@ Workflow nodes can only run agents with declared capabilities; otherwise the run
 | Max nudge rounds | Maximum follow-up prompts when a plan remains unfinished; defaults to 3 |
 
 Changes take effect the next time a node starts (including resumes); nodes already in review are unaffected.
-
-## Test chat {#test}
-
-Test chat connects to the agent in a real sandbox using the current configuration so you can verify rules, skills, MCP servers, and model groups before wiring the agent into a workflow.
 
 ## Import and export {#import-export}
 

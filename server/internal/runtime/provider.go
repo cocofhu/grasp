@@ -75,8 +75,7 @@ type Options struct {
 	// copied into the per-node /root/.cursor mount.
 	ProfilesRoot string
 	// SharedAgent, when set, returns the workspace shared Agent baseline used
-	// as the extend layer before overlaying the Agent. Applied to workflow
-	// nodes only — Agent Studio interactive tests must not get it.
+	// as the extend layer before overlaying the Agent.
 	SharedAgent func() SharedAgentView
 	// CredentialKeys returns registered credential bindings, including empty
 	// slots. Run-scoped env entries cannot shadow these keys.
@@ -459,7 +458,7 @@ type RunResourceCanceller interface {
 
 // SandboxRegistry records and clears live per-run node sandboxes. It is
 // implemented by the platform SandboxService so per-run (ephemeral) node
-// sandboxes appear in the same sandbox list as interactive test sandboxes.
+// sandboxes appear in the same sandbox list as Solo sandboxes.
 // Optional: when nil (e.g. unit tests), run sandboxes stay invisible.
 type SandboxRegistry interface {
 	RegisterRunSandbox(info RunSandboxInfo)

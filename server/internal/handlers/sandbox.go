@@ -13,15 +13,11 @@ import (
 	"path"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -34,56 +30,6 @@ func parseUintParam(c *gin.Context, name string) (uint, bool) {
 		return 0, false
 	}
 	return uint(v), true
-}
-
-// SandboxEvents returns a sandbox's full agent event log, read directly from
-// the container's acp-bridge service (no platform-side persistence).
-func (h *Handlers) SandboxEvents(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "bad id"})
-		return
-	}
-	ev, err := h.Sbx.Events(c.Request.Context(), id)
-	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"events": ev})
-}
-
-// SandboxEventLog returns the raw agent event frames (unaggregated), used by the
-// chat tester to rebuild the transcript (incl. original user prompts) when a
-// reused sandbox is reopened.
-func (h *Handlers) SandboxEventLog(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "bad id"})
-		return
-	}
-	cp, ok := parseCursorPagination(c)
-	if !ok {
-		return
-	}
-	if !cp.Active {
-		frames, err := h.Sbx.EventLog(c.Request.Context(), id)
-		if err != nil {
-			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
-			return
-		}
-		c.JSON(http.StatusOK, gin.H{"events": frames})
-		return
-	}
-	page, err := h.Sbx.EventLogPage(c.Request.Context(), id, cp.Cursor, cp.Limit)
-	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"events":     page.Events,
-		"nextCursor": page.NextCursor,
-		"hasMore":    page.HasMore,
-	})
 }
 
 // SandboxLog returns a sandbox container's raw stdout/stderr (docker logs),
@@ -167,8 +113,7 @@ func isSandboxLogNoSource(err error) bool {
 	return msg == "not found" || strings.Contains(msg, "record not found")
 }
 
-// GetSandbox returns one sandbox with live-derived status. The UI polls this
-// to watch a "creating" sandbox flip to running/error after test creation.
+// GetSandbox returns one sandbox with live-derived status.
 func (h *Handlers) GetSandbox(c *gin.Context) {
 	id, ok := parseUintParam(c, "id")
 	if !ok {
@@ -225,9 +170,6 @@ func (h *Handlers) DestroySandbox(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "bad id"})
 		return
 	}
-	if h.SbxChats != nil {
-		h.SbxChats.Cancel(id)
-	}
 	if err := h.Sbx.Destroy(c.Request.Context(), id); err != nil {
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 		return
@@ -239,128 +181,6 @@ func (h *Handlers) DestroySandbox(c *gin.Context) {
 func (h *Handlers) CleanupSandboxes(c *gin.Context) {
 	destroyed, skipped := h.Sbx.CleanupIdle(c.Request.Context())
 	c.JSON(http.StatusOK, gin.H{"destroyed": destroyed, "skipped": skipped})
-}
-
-// maxPendingSteers bounds the steers one chat socket has waiting.
-const maxPendingSteers = 8
-
-// runSteers delivers steers in order until the channel closes. Once ctx ends
-// the ones still waiting are dropped.
-func runSteers(ctx context.Context, steers <-chan string, deliver func(itemID string)) {
-	for itemID := range steers {
-		if ctx.Err() == nil {
-			deliver(itemID)
-		}
-	}
-}
-
-// SandboxChat is the Agent Studio / sandbox-console chat WebSocket. Turns run
-// in the sandbox's chatsession FIFO and outlive the connection. On connect the
-// server sends a queue_state snapshot and, while busy, replays the active turn;
-// then live frames follow: {"type":"session","event":"queue_state"|
-// "turn_begin"|"turn_done"|"error",…} and {"type":"acp","data":{…}}. The client
-// sends {"type":"chat","id":"…","content":"…","images":[…]} to queue a turn and
-// {"type":"cancel"} to stop the running turn and clear the queue.
-func (h *Handlers) SandboxChat(c *gin.Context) {
-	if h.Auth != nil {
-		if _, ok := h.Auth.RequireSession(c); !ok {
-			return
-		}
-	}
-	id, ok := parseUintParam(c, "id")
-	if !ok {
-		return
-	}
-	if h.SbxChats == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "sandbox chat unavailable"})
-		return
-	}
-	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
-	if err != nil {
-		log.Debug().Uint64("sandbox_id", uint64(id)).Err(err).Msg("sandbox websocket upgrade failed")
-		return
-	}
-	defer func() { _ = conn.Close() }()
-
-	var wmu sync.Mutex
-	write := func(v any) error {
-		wmu.Lock()
-		defer wmu.Unlock()
-		return writeChatJSON(conn, v)
-	}
-
-	ch, unsub := h.SbxChats.Subscribe(id, -1)
-	writeDone := make(chan struct{})
-	go func() {
-		defer close(writeDone)
-		pumpChatSubscription(conn, ch, write, nil)
-	}()
-	defer func() {
-		unsub()
-		_ = conn.Close()
-		<-writeDone
-	}()
-
-	// Steers run in order on one worker beside the read loop: each waits for
-	// the native delivery, and a cancel on this socket must not wait behind
-	// it. A delivery in progress completes after the socket closes; steers
-	// still waiting are dropped. A missing item already ran or was removed:
-	// nothing left to steer.
-	steerCtx, stopSteers := context.WithCancel(c.Request.Context())
-	steers := make(chan string, maxPendingSteers)
-	defer func() { stopSteers(); close(steers) }()
-	go runSteers(steerCtx, steers, func(itemID string) {
-		if _, err := h.SbxChats.Steer(steerCtx, id, itemID); err != nil && !errors.Is(err, chatsession.ErrNotFound) && steerCtx.Err() == nil {
-			_ = write(gin.H{"type": "session", "event": "error", "message": err.Error(), "interrupted": false})
-		}
-	})
-	steer := func(itemID string) {
-		select {
-		case steers <- itemID:
-		default:
-			_ = write(gin.H{"type": "session", "event": "error", "message": "引导请求过多，请稍后再试", "interrupted": false})
-		}
-	}
-
-	for {
-		_, data, err := conn.ReadMessage()
-		if err != nil {
-			return
-		}
-		var m struct {
-			Type    string               `json:"type"`
-			ID      string               `json:"id"`
-			Content string               `json:"content"`
-			Images  []models.PromptImage `json:"images"`
-			// Steer asks for the turn to be handled now (SandboxChats.Steer).
-			Steer bool `json:"steer"`
-		}
-		if json.Unmarshal(data, &m) != nil {
-			continue
-		}
-		switch m.Type {
-		case "cancel":
-			h.SbxChats.Cancel(id)
-		case "steer":
-			steer(strings.TrimSpace(m.ID))
-		case "chat", "":
-			if m.Content == "" && len(m.Images) == 0 {
-				continue
-			}
-			h.Sbx.TouchActivity(id)
-			itemID := strings.TrimSpace(m.ID)
-			if itemID == "" {
-				itemID = uuid.NewString()
-			}
-			if _, err := h.SbxChats.Enqueue(id, services.SandboxChatItem{ID: itemID, Content: m.Content, Images: m.Images}); err != nil {
-				_ = write(gin.H{"type": "session", "event": "error", "message": err.Error(), "interrupted": false})
-				continue
-			}
-			if m.Steer {
-				steer(itemID)
-			}
-		}
-	}
 }
 
 // SandboxTerminal bridges a browser xterm to an interactive shell inside the
@@ -466,8 +286,8 @@ func (h *Handlers) SandboxProxy(c *gin.Context) {
 }
 
 // SandboxACPProxy reverse-proxies /sandbox-bridge/:id/* to the sandbox's in-container acp-bridge server (port 8765). This exposes the
-// native ACP web UI (and its /ws + /api/* endpoints) directly in the browser,
-// complementing the platform-mediated chat tester. The mount prefix is stripped
+// native ACP web UI (and its /ws + /api/* endpoints) directly in the browser.
+// The mount prefix is stripped
 // so acp-bridge sees root paths; its web UI resolves assets/WS against
 // document.baseURI, so it works transparently behind this subpath.
 func (h *Handlers) SandboxACPProxy(c *gin.Context) {

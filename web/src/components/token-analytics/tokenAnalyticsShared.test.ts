@@ -136,7 +136,7 @@ describe('tokenAnalyticsCharts', () => {
       nodeTypes: [{ key: 'agent', name: 'agent', total: 10, inputTokens: 6, outputTokens: 4 }],
       sources: [
         { key: 'workflow', name: 'workflow', total: 9, inputTokens: 5, outputTokens: 4 },
-        { key: 'studio', name: 'studio', total: 5, inputTokens: 3, outputTokens: 2 },
+        { key: 'solo', name: 'solo', total: 5, inputTokens: 3, outputTokens: 2 },
       ],
       statuses: [
         { key: 'ok', name: 'ok', total: 8, inputTokens: 4, outputTokens: 4 },

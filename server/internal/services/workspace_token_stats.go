@@ -48,8 +48,7 @@ type TokenStatsBucket struct {
 	OutputTokens     int64  `json:"outputTokens"`
 	CacheReadTokens  int64  `json:"cacheReadTokens"`
 	CacheWriteTokens int64  `json:"cacheWriteTokens"`
-	// StudioTotal / FailedTotal / Cost are populated by global stats only.
-	StudioTotal int64   `json:"studioTotal,omitempty"`
+	// SoloTotal / FailedTotal / Cost are populated by global stats only.
 	SoloTotal   int64   `json:"soloTotal,omitempty"`
 	FailedTotal int64   `json:"failedTotal,omitempty"`
 	Cost        float64 `json:"cost,omitempty"`

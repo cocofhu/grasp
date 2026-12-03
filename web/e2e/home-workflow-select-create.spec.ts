@@ -112,6 +112,10 @@ async function mockApis(page: Page, opts: { workflows?: unknown[] } = {}) {
 }
 
 test.describe('首页工作流下拉新建入口', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('grasp.home.mode', 'workflow'))
+  })
+
   test('打开下拉可见新建足栏，点击后打开基线弹窗；轨卡与 + 仍在', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await mockApis(page)

@@ -64,7 +64,6 @@ function openPreview(image: { url: string; name: string }) {
         <ChatImageThumb
           mode="previewable"
           size="md"
-          fit="contain"
           thumb-class="rounded-md"
           :src="image.url"
           :label="image.name"

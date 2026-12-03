@@ -186,7 +186,6 @@
         "details": "Details"
       },
       "filterApplied": "Filtered: {name}",
-      "sourceStudio": "Agent Studio",
       "workflowAll": "Workflow: all",
       "nodeTypeAll": "Node type: all",
       "statusAll": "Status: all",
@@ -659,7 +658,7 @@
       "colStatus": "Status",
       "colUpdated": "Updated",
       "sharedAgent": {
-        "extendHint": "Workspace Runs and Agent Studio Chat test overlay Agent settings on shared files, MCP and environment variables. Each Agent separately opts into model and Git defaults.",
+        "extendHint": "Workspace Runs and Solo sessions overlay Agent settings on shared files, MCP and environment variables. Each Agent separately opts into model and Git defaults.",
         "discard": "Discard"
       },
       "credentials": {
@@ -1319,7 +1318,7 @@
         "creatingHint": "Preparing resources"
       },
       "errorPrefix": "Error:",
-      "empty": "No sandboxes. Created on workflow runs or from Agent Studio → Chat test.",
+      "empty": "No sandboxes. Workflow runs and Solo sessions create them as needed.",
       "copyId": "Copy ID",
       "copied": "Copied",
       "destroy": "Destroy",
@@ -1335,7 +1334,7 @@
       },
       "purpose": {
         "run": "Run",
-        "test": "Test"
+        "solo": "Solo"
       },
       "status": {
         "busy": "In chat",
@@ -1348,7 +1347,7 @@
       },
       "source": {
         "workflow": "Workflow",
-        "chatTest": "Chat test"
+        "solo": "Solo session"
       },
       "ttl": {
         "busy": "Running (recycle paused)",
@@ -1457,7 +1456,6 @@
         "files": "Workspace",
         "mcp": "MCP",
         "env": "Env vars",
-        "test": "Chat test",
         "meta": "Metadata",
         "capabilities": "Capabilities"
       },
@@ -2133,6 +2131,7 @@
       "readonly": "Read-only",
       "unreadFab": "{n} new messages — click to jump to bottom",
       "queueDragTitle": "Drag to reorder",
+      "queueTitle": "Outbound queue · {n}",
       "queueDragAria": "Drag to change send order",
       "queueEditTitle": "Re-edit",
       "queueEditAria": "Re-edit queued item",
@@ -2976,94 +2975,6 @@
         "next": "Next"
       }
     },
-    "agentChatTester": {
-      "status": {
-        "idle": "Not started",
-        "starting": "Starting sandbox…",
-        "ready": "Ready",
-        "thinking": "Agent thinking…",
-        "closed": "Session ended",
-        "error": "Error"
-      },
-      "console": "Console",
-      "startTest": "Start test",
-      "destroy": "End & destroy",
-      "acpSession": "ACP session",
-      "idleHint": "Start a sandbox bound to “{profile}” (workspace / MCP / env) for multi-turn chat testing.",
-      "missingCreateTest": "Chat test launcher not configured. Open Chat test inside Agent Studio.",
-      "mode": {
-        "sectionLabel": "Workspace mode",
-        "empty": {
-          "title": "Empty workspace",
-          "desc": "Artifact-only flow with no git clones. Good for artifact nodes and MCP tools."
-        },
-        "clone": {
-          "title": "Clone repositories",
-          "desc": "Pick repositories from Settings → Repositories; each is cloned side by side under /root/workspace/."
-        }
-      },
-      "repos": {
-        "sectionLabel": "Repositories",
-        "hint": "Pick repositories registered in Settings → Repositories. Credentials and commit authors come from each repository; an empty branch uses its default."
-      },
-      "stepSandbox": {
-        "title": "Preparing the workspace…",
-        "hint": "First-time setup may take a moment."
-      },
-      "stepPulling": {
-        "title": "Pulling image…",
-        "hint": "First use of this Agent backend downloads the sandbox runtime; this can take a while."
-      },
-      "stepRuntime": {
-        "title": "Starting the Agent…",
-        "hint": "Setting up the environment. This may take a moment."
-      },
-      "stepAcp": {
-        "title": "Connecting to the Agent…",
-        "hint": "Almost ready."
-      },
-      "stepReady": {
-        "title": "Almost ready…",
-        "hint": "Finishing setup."
-      },
-      "sandboxStartFailed": "Sandbox failed to start",
-      "sandboxTimeout": "Sandbox start timed out",
-      "wsFailed": "WebSocket connection failed",
-      "execError": "Execution error",
-      "loadingHistory": "Loading conversation history…",
-      "plan": "Plan",
-      "generating": "Generating…",
-      "queue": "Outbound queue · {n}",
-      "imagesCount": "att×{n}",
-      "imagesOnly": "Attachments",
-      "empty": "(empty)",
-      "images": "Attach",
-      "inputPlaceholder": "Message to test this agent… (Enter send, Shift+Enter newline, paste files ≤50 MiB)",
-      "cancel": "Cancel",
-      "send": "Send",
-      "destroyTitle": "End and destroy sandbox",
-      "destroyWarning": "Cannot be undone: ends this test and deletes the sandbox container and workspace.",
-      "destroyConfirm": "End and destroy this test sandbox?",
-      "toolFallback": "Tool call",
-      "tools": {
-        "read_file": "Read file",
-        "write": "Write file",
-        "write_file": "Write file",
-        "search_replace": "Search & replace",
-        "edit_file": "Edit file",
-        "delete_file": "Delete file",
-        "list_dir": "List directory",
-        "glob_file_search": "Glob search",
-        "grep": "Text search",
-        "codebase_search": "Codebase search",
-        "read_lints": "Read diagnostics",
-        "run_terminal_cmd": "Terminal command",
-        "web_search": "Web search",
-        "fetch": "Fetch URL",
-        "todo_write": "Todo list",
-        "plan": "Plan"
-      }
-    },
     "markdownEditor": {
       "syncHint": "↔ Two-way sync with Monaco · preview hides frontmatter",
       "resizeSash": "Drag to resize",
@@ -3665,6 +3576,25 @@
         "copy": "Copy",
         "copied": "Copied",
         "webIde": "Browser IDE"
+      },
+      "toolFallback": "Tool call",
+      "tools": {
+        "read_file": "Read file",
+        "write": "Write file",
+        "write_file": "Write file",
+        "search_replace": "Search & replace",
+        "edit_file": "Edit file",
+        "delete_file": "Delete file",
+        "list_dir": "List directory",
+        "glob_file_search": "Glob search",
+        "grep": "Text search",
+        "codebase_search": "Codebase search",
+        "read_lints": "Read diagnostics",
+        "run_terminal_cmd": "Terminal command",
+        "web_search": "Web search",
+        "fetch": "Fetch URL",
+        "todo_write": "Todo list",
+        "plan": "Plan"
       }
     },
     "projects": {

@@ -33,9 +33,9 @@ const props = withDefaults(defineProps<{
 }>(), { allowWorkspace: true, allowContextCommands: true })
 const emit = defineEmits<{ send: []; 'remove-pick': [index: number]; preview: [src: string, label: string] }>()
 const { t } = useI18n()
-const { attach, mention, input, composing, textareaComponent, defaultRepo } = props.draft
+const { attach, mention, input, composing, textareaComponent } = props.draft
 const { fileInput } = attach
-const { picker, trigger, pickerTab, refs } = mention
+const { picker, trigger, pickerTab } = mention
 const plusOpen = ref(false)
 const plus = ref<HTMLElement>()
 const commandMenu = ref<InstanceType<typeof SlashCommandMenu>>()
@@ -55,7 +55,7 @@ function onDropReference(ref: MessageReference) {
 
 function onPaste(event: ClipboardEvent) {
   attach.onPaste(event)
-  mention.onPaste(event, props.allowWorkspace)
+  mention.onPaste(event, props.allowWorkspace, (ref) => !blockedReferenceDrop(ref, props.scope, props.allowWorkspace))
 }
 
 function pickFiles() {
@@ -114,7 +114,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown,
       <ComposerShell wrap-toolbar :show-footer="false">
         <template #input>
           <input ref="fileInput" type="file" multiple class="hidden" @change="attach.onPickFiles" />
-          <ComposerReferenceChips :references="refs" :default-repo="defaultRepo" removable :test-id="`${testPrefix}-composer-references`" @remove="mention.drop">
+          <ComposerReferenceChips :composer="mention" :test-id="`${testPrefix}-composer-references`">
             <ChatComposerTextarea
               ref="textareaComponent"
               v-model="input"

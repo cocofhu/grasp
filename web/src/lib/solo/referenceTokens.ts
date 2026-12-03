@@ -1,6 +1,6 @@
 import type { MessageReference } from '@/lib/api/apiTypes'
 
-/** A reference and the `@label` span [start, end) it matches in a sent message's text. */
+/** A reference and the `@label` span [start, end) it owns in the text. */
 export type ReferenceToken = { ref: MessageReference; start: number; end: number }
 
 export const MAX_REFERENCES = 5
@@ -56,6 +56,58 @@ export function referenceLabel(ref: Pick<MessageReference, 'kind' | 'target' | '
   return defaultRepo && repo?.toLowerCase() === defaultRepo.toLowerCase() ? `#${n}` : ref.target
 }
 
+/**
+ * Shift token spans across one edit. An edit that touches a token's span
+ * (even one character of it) removes that reference.
+ */
+export function applyEdit(tokens: ReferenceToken[], before: string, after: string): ReferenceToken[] {
+  if (before === after || !tokens.length) return tokens
+  let prefix = 0
+  const limit = Math.min(before.length, after.length)
+  while (prefix < limit && before[prefix] === after[prefix]) prefix++
+  let suffix = 0
+  while (suffix < limit - prefix && before[before.length - 1 - suffix] === after[after.length - 1 - suffix]) suffix++
+  const editEnd = before.length - suffix
+  const delta = after.length - before.length
+  const out: ReferenceToken[] = []
+  for (const token of tokens) {
+    if (token.end <= prefix) out.push(token)
+    else if (token.start >= editEnd) out.push({ ...token, start: token.start + delta, end: token.end + delta })
+  }
+  return out
+}
+
+/** Tokens across an edit of [start, end) that changed the length by delta: later ones shift, touched ones go. */
+export function shiftTokens(tokens: ReferenceToken[], start: number, end: number, delta: number) {
+  const kept: ReferenceToken[] = []
+  for (const t of tokens) {
+    if (t.end <= start) kept.push(t)
+    else if (t.start >= end) kept.push({ ...t, start: t.start + delta, end: t.end + delta })
+  }
+  return kept
+}
+
+/** Replace [start, end) with `insert`, keeping the tokens it does not touch. */
+export function spliceTokens(text: string, tokens: ReferenceToken[], start: number, end: number, insert: string) {
+  return { text: text.slice(0, start) + insert + text.slice(end), tokens: shiftTokens(tokens, start, end, insert.length - (end - start)) }
+}
+
+/** The token whose span strictly contains the caret, if any. */
+export function tokenAround(tokens: ReferenceToken[], caret: number) {
+  return tokens.find((t) => caret > t.start && caret < t.end)
+}
+
+/** Widen a selection so it never cuts through a token; a caret inside one moves to its nearer edge. */
+export function snapToTokens(tokens: ReferenceToken[], start: number, end: number): [number, number] {
+  if (start === end) {
+    const t = tokenAround(tokens, start)
+    if (!t) return [start, end]
+    const edge = start - t.start < t.end - start ? t.start : t.end
+    return [edge, edge]
+  }
+  return [tokenAround(tokens, start)?.start ?? start, tokenAround(tokens, end)?.end ?? end]
+}
+
 /** Replace the `@query` at [start, end) with `@label ` and track the new span. */
 export function insertToken(text: string, start: number, end: number, ref: MessageReference, label: string) {
   const lead = start > 0 && !/\s/.test(text[start - 1]!) ? ' ' : ''
@@ -105,6 +157,68 @@ export function inlineReferences(text: string, refs: MessageReference[], labelOf
   const inline = tokens.filter((t) => t.end <= text.length)
   const rest = refs.filter((ref) => !inline.some((t) => t.ref === ref))
   return { inline, rest }
+}
+
+/** Clipboard type carrying the references inside copied composer text. */
+export const REFERENCE_CLIPBOARD_TYPE = 'application/x-grasp-references'
+
+type CopiedReferences = { text: string; tokens: ReferenceToken[] }
+let lastCopy: CopiedReferences | null = null
+
+/** The tokens fully inside [start, end), relative to start. */
+function sliceTokens(tokens: ReferenceToken[], start: number, end: number) {
+  return tokens.filter((t) => t.start >= start && t.end <= end).map((t) => ({ ...t, start: t.start - start, end: t.end - start }))
+}
+
+/**
+ * Remember copied text with its tokens so a paste can turn the `@label`s back
+ * into references. Also written to the clipboard when one is given; the memory
+ * covers copies that cannot carry a custom type (the clipboard API).
+ */
+export function rememberReferenceCopy(text: string, tokens: ReferenceToken[], data?: DataTransfer | null) {
+  const own = sliceTokens(tokens, 0, text.length)
+  lastCopy = own.length ? { text, tokens: own } : null
+  if (!lastCopy || !data) return !!lastCopy
+  data.setData('text/plain', text)
+  data.setData(REFERENCE_CLIPBOARD_TYPE, JSON.stringify(lastCopy))
+  return true
+}
+
+/** Copy [start, end) of the composer text; false when no token is inside (the browser copies as usual). */
+export function copyTokens(text: string, tokens: ReferenceToken[], start: number, end: number, data: DataTransfer | null) {
+  if (!data || start >= end) return false
+  return rememberReferenceCopy(text.slice(start, end), sliceTokens(tokens, start, end), data)
+}
+
+function validTokens(text: string, value: unknown): ReferenceToken[] | null {
+  if (!Array.isArray(value)) return null
+  const out: ReferenceToken[] = []
+  for (const item of value) {
+    const t = item as Partial<ReferenceToken> | null
+    const ref = t?.ref as Partial<MessageReference> | undefined
+    if (!t || !ref || typeof ref.kind !== 'string' || typeof ref.target !== 'string') return null
+    if (!Number.isInteger(t.start) || !Number.isInteger(t.end) || t.start! < 0 || t.end! > text.length || t.start! >= t.end!) return null
+    if (text[t.start!] !== '@' || out.some((o) => t.start! < o.end && t.end! > o.start)) return null
+    out.push({ ref: { ...ref, title: typeof ref.title === 'string' ? ref.title : '' } as MessageReference, start: t.start!, end: t.end! })
+  }
+  return out.sort((a, b) => a.start - b.start)
+}
+
+/** Tokens for pasted text, from the clipboard type or the last copy of the same text; null when there are none. */
+export function readReferencePaste(data: DataTransfer | null): CopiedReferences | null {
+  const text = data?.getData('text/plain') ?? ''
+  if (!text) return null
+  const raw = data?.getData(REFERENCE_CLIPBOARD_TYPE)
+  if (raw) {
+    try {
+      const value = JSON.parse(raw) as Partial<CopiedReferences>
+      const tokens = value.text === text ? validTokens(text, value.tokens) : null
+      if (tokens?.length) return { text, tokens }
+    } catch {
+      // Fall through to the remembered copy.
+    }
+  }
+  return lastCopy && lastCopy.text === text ? { text, tokens: lastCopy.tokens } : null
 }
 
 /**

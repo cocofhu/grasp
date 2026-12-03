@@ -15,10 +15,6 @@ import type {
 } from '../shared/types'
 import type { BackendId } from '../shared/regionPolicy'
 
-export type CreateAgentTestPayload = {
-  repos?: RepoChoice[]
-}
-
 export interface PaginatedResponse<T> {
   items: T[]
   total: number
@@ -392,11 +388,6 @@ export interface CodexDeviceLoginPoll {
   error?: string
   alias?: string
   updated?: boolean
-}
-
-export type CreateSharedAgentTestPayload = {
-  agentName: string
-  repos?: RepoChoice[]
 }
 
 /** Result of POST /workspace/agents/import. */

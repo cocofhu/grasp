@@ -145,6 +145,34 @@ describe('useDesktopControl', () => {
     expect(sandboxDesktop).toHaveBeenCalledTimes(DESKTOP_POLL_MAX_FAILURES)
   })
 
+  it('reports unavailable after giving up and polls again on resume', async () => {
+    sandboxDesktop.mockReset().mockRejectedValue(new Error('502'))
+    const { api } = harness(9)
+    await flushPromises()
+    api().resume()
+    expect(api().unavailable.value).toBe(false)
+    await vi.advanceTimersByTimeAsync(DESKTOP_POLL_MS * (DESKTOP_POLL_MAX_FAILURES + 1))
+    expect(api().unavailable.value).toBe(true)
+    expect(sandboxDesktop).toHaveBeenCalledTimes(DESKTOP_POLL_MAX_FAILURES)
+
+    sandboxDesktop.mockResolvedValue(desktop)
+    api().resume()
+    await flushPromises()
+    expect(api().unavailable.value).toBe(false)
+    expect(api().isDesktop.value).toBe(true)
+    await vi.advanceTimersByTimeAsync(DESKTOP_POLL_MS)
+    expect(sandboxDesktop).toHaveBeenCalledTimes(DESKTOP_POLL_MAX_FAILURES + 2)
+  })
+
+  it('is not unavailable when failures follow a known status', async () => {
+    sandboxDesktop.mockResolvedValueOnce(desktop).mockRejectedValue(new Error('502'))
+    const { api } = harness(9)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(DESKTOP_POLL_MS * (DESKTOP_POLL_MAX_FAILURES + 1))
+    expect(api().isDesktop.value).toBe(true)
+    expect(api().unavailable.value).toBe(false)
+  })
+
   it('keeps polling when a failure is followed by success', async () => {
     sandboxDesktop.mockRejectedValueOnce(new Error('blip')).mockRejectedValueOnce(new Error('blip'))
     harness(10)

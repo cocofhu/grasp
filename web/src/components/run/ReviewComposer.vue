@@ -506,7 +506,7 @@ const showGateModel = computed(() => props.mode === 'gate' && visitModelSelectVi
       </Transition>
       <ComposerShell :show-chrome="!coldSession" :show-footer="true" wrap-toolbar>
         <template v-if="!coldSession" #input>
-          <ComposerReferenceChips :references="gateMention.refs.value" :removable="!rejecting" test-id="review-reference-chips" @remove="gateMention.drop">
+          <ComposerReferenceChips :composer="gateMention" test-id="review-reference-chips">
             <ParagraphInput
               ref="paragraphRef"
               class="chat-input"

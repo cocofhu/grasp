@@ -37,7 +37,7 @@ func TestSandboxAudioEarlyFailures(t *testing.T) {
 	r.GET("/a-nil-sbx/:sandboxId", (&Handlers{Browser: bsvc}).SandboxAudio)
 	r.GET("/a/:sandboxId", (&Handlers{Browser: bsvc, Sbx: sbx}).SandboxAudio)
 
-	stopped := models.Sandbox{Name: "sb-stopped", Purpose: "test", Status: "stopped"}
+	stopped := models.Sandbox{Name: "sb-stopped", Purpose: "solo", Status: "stopped"}
 	if err := db.Create(&stopped).Error; err != nil {
 		t.Fatal(err)
 	}

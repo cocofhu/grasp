@@ -54,11 +54,11 @@ func TestWorkspaceTokenBreakdownSourcesAndZero(t *testing.T) {
 	seedLedger(t, db,
 		models.TokenUsageEvent{Source: models.TokenLedgerSourceSolo,
 			InputTokens: 10, OutputTokens: 20, CacheReadTokens: 30, CacheWriteTokens: 40},
-		models.TokenUsageEvent{Source: models.TokenLedgerSourceStudio, InputTokens: 2000},
+		models.TokenUsageEvent{InputTokens: 2000},
 	)
 	platform = s.TokenBreakdown()
-	if platform.Total == nil || *platform.Total != 2228 || platform.Workflow == nil || *platform.Workflow != 128 {
-		t.Fatalf("all-source breakdown=%+v want total=2228 workflow=128", platform)
+	if platform.Total == nil || *platform.Total != 2228 || platform.Workflow == nil || *platform.Workflow != 2128 {
+		t.Fatalf("all-source breakdown=%+v want total=2228 workflow=2128", platform)
 	}
 
 	// All reported zeros → 0 (not null).

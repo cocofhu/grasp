@@ -10,17 +10,10 @@ import ClarifyChat from '../src/components/run/ClarifyChat.vue'
 import { ingestDialogue } from '../src/lib/chat/dialogueStore'
 import type { DialogueState, DialogueTurn } from '../src/lib/chat/dialogueState'
 import { dialogueFrame, endedTurn, queuedTurn, runningTurn, type DialogueSpec, type RowInput } from '../src/test/dialogueKit'
-import AgentChatTester from '../src/components/agent/AgentChatTester.vue'
 
 initLocale()
 setTheme('light')
 void initClarifyTab()
-
-type RawFrame = Record<string, unknown>
-type HarnessWindow = Window & {
-  __reliabilitySockets: MockWS[]
-  __studioEvents: RawFrame[]
-}
 
 function json(data: unknown) {
   return new Response(JSON.stringify(data), {
@@ -29,59 +22,8 @@ function json(data: unknown) {
   })
 }
 
-class MockWS {
-  static CONNECTING = 0
-  static OPEN = 1
-  static CLOSING = 2
-  static CLOSED = 3
-  readyState = MockWS.CONNECTING
-  onopen: (() => void) | null = null
-  onmessage: ((ev: MessageEvent) => void) | null = null
-  onerror: (() => void) | null = null
-  onclose: (() => void) | null = null
-
-  constructor(readonly url: string) {
-    sockets.push(this)
-    queueMicrotask(() => {
-      if (this.readyState !== MockWS.CONNECTING) return
-      this.readyState = MockWS.OPEN
-      this.onopen?.()
-    })
-  }
-
-  send() {}
-
-  emit(frame: unknown) {
-    this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(frame) }))
-  }
-
-  close() {
-    if (this.readyState === MockWS.CLOSED) return
-    this.readyState = MockWS.CLOSED
-    this.onclose?.()
-  }
-}
-
-const sockets: MockWS[] = []
-const harness = window as HarnessWindow
-harness.__reliabilitySockets = sockets
-harness.__studioEvents = [
-  { type: 'prompt_begin', opId: 'srv-1', promptText: '继续验证' },
-  { type: 'session_update', update: { sessionUpdate: 'agent_message_chunk', content: { text: 'partial' } } },
-]
-window.WebSocket = MockWS as unknown as typeof WebSocket
-
-window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+window.fetch = async (input: RequestInfo | URL) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-  const method = (init?.method || 'GET').toUpperCase()
-  if (url.includes('/sandboxes/7/eventlog')) {
-    // 留出一个帧泵窗口，确保测试能向 restoreHistory 注入 held frames。
-    await new Promise((resolve) => setTimeout(resolve, 30))
-    return json({ events: harness.__studioEvents, nextCursor: '', hasMore: false })
-  }
-  if (/\/sandboxes\/7(?:\?|$)/.test(url) && method === 'GET') {
-    return json({ id: 7, status: 'running', name: 'race-sandbox' })
-  }
   if (url.includes('/draft')) return json({ draft: null, live: false, hasFinal: false })
   return json({})
 }
@@ -235,9 +177,6 @@ const App = defineComponent({
             },
           }),
         ])),
-      ]),
-      h('section', { 'data-testid': 'studio-race', class: 'h-96 border border-line' }, [
-        h(AgentChatTester, { profile: 'cursor', attachId: 7, embedded: true }),
       ]),
     ])
   },

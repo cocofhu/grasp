@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gorilla/websocket"
@@ -172,68 +171,9 @@ func TestRunEventsWSReviewEnqueueError(t *testing.T) {
 	}
 }
 
-func TestSandboxChatWS(t *testing.T) {
-	h := newHarness(t)
-	h.db.Create(&models.Sandbox{Name: "grasp-sb-cw", Purpose: "test", Status: "stopped"})
-	var row models.Sandbox
-	h.db.Where("name = ?", "grasp-sb-cw").First(&row)
-
-	srv := httptest.NewServer(h.r)
-	defer srv.Close()
-
-	c, _, err := websocket.DefaultDialer.Dial(wsURL(srv.URL, "/api/sandboxes/"+uintToStr(row.ID)+"/chat"), h.wsHeader())
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	defer c.Close()
-	c.SetReadDeadline(time.Now().Add(5 * time.Second))
-
-	// Send a chat turn; the container isn't running so the worker reports an
-	// error frame after turn_begin.
-	if err := c.WriteJSON(map[string]any{"type": "chat", "content": "hi"}); err != nil {
-		t.Fatalf("write chat: %v", err)
-	}
-	_, first, err := c.ReadMessage()
-	if err != nil || !strings.Contains(string(first), `"event":"queue_state"`) {
-		t.Fatalf("first frame should be the queue snapshot: %v %s", err, first)
-	}
-	sawError := false
-	for i := 0; i < 10; i++ {
-		_, msg, err := c.ReadMessage()
-		if err != nil {
-			break
-		}
-		if strings.Contains(string(msg), `"event":"error"`) {
-			sawError = true
-			break
-		}
-	}
-	if !sawError {
-		t.Fatal("expected an error frame for a stopped-container chat")
-	}
-	// Steering an item that already ran is silent; a steered chat still runs.
-	_ = c.WriteJSON(map[string]any{"type": "steer", "id": "gone"})
-	_ = c.WriteJSON(map[string]any{"type": "chat", "content": "now", "steer": true})
-	for {
-		_, msg, err := c.ReadMessage()
-		if err != nil {
-			t.Fatalf("steered chat never ran: %v", err)
-		}
-		if strings.Contains(string(msg), `"event":"error"`) {
-			if strings.Contains(string(msg), chatsession.ErrNotFound.Error()) {
-				t.Fatalf("stale steer surfaced: %s", msg)
-			}
-			break
-		}
-	}
-	// Exercise the cancel branch too.
-	_ = c.WriteJSON(map[string]any{"type": "cancel"})
-	time.Sleep(50 * time.Millisecond)
-}
-
 func TestSandboxTerminalWS(t *testing.T) {
 	h := newHarness(t)
-	h.db.Create(&models.Sandbox{Name: "grasp-sb-tw", Purpose: "test", Status: "stopped"})
+	h.db.Create(&models.Sandbox{Name: "grasp-sb-tw", Purpose: "solo", Status: "stopped"})
 	var row models.Sandbox
 	h.db.Where("name = ?", "grasp-sb-tw").First(&row)
 

@@ -9,8 +9,8 @@ const emit = defineEmits<{ (e: 'update:modelValue', v: HomeMode): void }>()
 const { t } = useI18n()
 
 const MODES: { id: HomeMode; icon: string; key: string }[] = [
-  { id: 'workflow', icon: 'workflow', key: 'pages.solo.home.modeWorkflow' },
   { id: 'solo', icon: 'terminal', key: 'pages.solo.home.modeSolo' },
+  { id: 'workflow', icon: 'workflow', key: 'pages.solo.home.modeWorkflow' },
 ]
 
 </script>
