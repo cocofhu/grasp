@@ -151,6 +151,17 @@ func await(t *testing.T, ch <-chan provider.TurnResult) provider.TurnResult {
 	return provider.TurnResult{}
 }
 
+func TestReasoningSummaryPartsKeepTheirHeadlines(t *testing.T) {
+	s, rec := open(t, provider.OpenOptions{})
+	if _, err := prompt(t, s, nil, "sections"); err != nil {
+		t.Fatal(err)
+	}
+	want := "**Reading files**\n\nlisted it.\n\n**Answering**\n\ndone.**Late**\n\nbody"
+	if got := rec.text("agent_thought_chunk"); got != want {
+		t.Fatalf("reasoning = %q, want %q", got, want)
+	}
+}
+
 func TestPromptMapsItemsAndUsage(t *testing.T) {
 	s, rec := open(t, provider.OpenOptions{})
 	if s.SessionID() != "thread-new" || s.Info().ModelID != "fake-model" || !s.ReportsUsage() || !s.Capabilities().Steer || !s.Capabilities().Resume {

@@ -384,7 +384,7 @@ describe('ClarifyChat', () => {
     expect(w.get('[data-testid="clarify-agent-message"]').text()).toBe('没跑通')
     expect(w.find('[data-testid="clarify-turn-completed"]').exists()).toBe(false)
     await line.trigger('click')
-    expect(w.get('[data-testid="agent-tool-group"]').text()).toContain('1 个失败')
+    expect(w.get('[data-testid="agent-tool-group"] [data-state="failed"]').text()).toContain('运行命令失败')
     w.unmount()
   })
 
@@ -2234,7 +2234,7 @@ describe('ClarifyChat', () => {
       expect(wrapper.find('[data-testid="thought-summary-state"]').attributes('data-state')).toBe(
         'streaming',
       )
-      expect(wrapper.find('[data-testid="thought-summary-state"]').text()).toContain('生成中')
+      expect(wrapper.find('[data-testid="thought-summary-state"]').text()).toContain('思考过程')
       expect(wrapper.find('[data-testid="clarify-busy-status"]').text()).toContain('思考中')
       expect(wrapper.find('[data-testid="clarify-busy-placeholder"]').exists()).toBe(false)
 
@@ -2515,8 +2515,7 @@ describe('ClarifyChat', () => {
       }])
       const after = wrapper.find('[data-testid="agent-tool-group"]')
       expect(after.attributes('data-state')).toBe('failed')
-      expect(after.text()).toContain('使用了 2 个工具')
-      await after.find('[data-testid="agent-tool-group-head"]').trigger('click')
+      expect(after.text()).toContain('运行命令失败')
       const rows = wrapper.findAll('[data-testid="agent-tool-row"]')
       expect(rows.map((r) => r.attributes('data-state'))).toEqual(['done', 'failed'])
       expect(wrapper.find('[data-testid="clarify-agent-message"]').text()).toContain('复审完成')
@@ -2538,7 +2537,6 @@ describe('ClarifyChat', () => {
         { tools: [{ title: 'Shell', status: 'in_progress' }], parts: [part], streaming: true },
       ]
       await liveTurn(wrapper, 'run the tests', snapshot(initial))
-      await wrapper.get('[data-testid="agent-tool-group-head"]').trigger('click')
       await wrapper.get('[data-testid="agent-tool-row-toggle"]').trigger('click')
       expect(wrapper.get('[data-testid="agent-tool-output"]').text()).toBe('line one')
 
@@ -2565,7 +2563,7 @@ describe('ClarifyChat', () => {
       const group = wrapper.find('[data-testid="agent-tool-group"]')
       expect(group.exists()).toBe(true)
       expect(group.attributes('data-state')).toBe('done')
-      expect(group.find('[data-testid="agent-tool-group-names"]').text()).toBe('写入文件')
+      expect(group.find('[data-testid="agent-tool-label"]').text()).toBe('写入文件')
       wrapper.unmount()
     })
   })
@@ -3371,8 +3369,8 @@ describe('ClarifyChat', () => {
       expect(wrapper.find('[data-testid="clarify-empty-fail-title"]').text()).toBe('这一轮没有完成')
       expect(wrapper.find('[data-testid="clarify-empty-fail-desc"]').text()).toBe("We're having trouble.")
       await wrapper.get('[data-testid="agent-timeline-elapsed"]').trigger('click')
-      expect(wrapper.text()).toContain('使用了 2 个工具')
-      expect(wrapper.text()).not.toContain('使用了 50 个工具')
+      expect(wrapper.text()).toContain('已探索1 个文件 · 1 次搜索')
+      expect(wrapper.text()).not.toContain('50 个文件')
       wrapper.unmount()
     })
 
