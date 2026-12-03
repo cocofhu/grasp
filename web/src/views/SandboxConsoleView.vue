@@ -80,7 +80,8 @@ const tabItems = computed(() => [
   { k: 'terminal', l: t('pages.sandboxConsole.tabs.terminal'), i: 'terminal' },
   { k: 'ide', l: t('pages.sandboxConsole.tabs.ide'), i: 'stage-ide' },
   { k: 'acp', l: t('pages.sandboxConsole.tabs.acp'), i: 'robot' },
-  desktopImage.value
+  // A ?tab=computer link opens 电脑 before the probe answers; onBrowser switches it back.
+  desktopImage.value || tab.value === 'computer'
     ? { k: 'computer', l: t('pages.sandboxConsole.tabs.computer'), i: 'monitor' }
     : { k: 'novnc', l: t('pages.sandboxConsole.tabs.novnc'), i: 'globe' },
   { k: 'log', l: t('pages.sandboxConsole.tabs.log'), i: 'stage-log' },

@@ -98,8 +98,12 @@ const desktopHolderLabel = computed(() =>
 const audio = useDesktopAudio(() => (props.wsUrl ? undefined : props.sandboxId))
 const audioOn = computed(() => audio.state.value === 'on' || audio.state.value === 'connecting')
 const audioLabel = computed(() => t(`pages.appPreview.novnc.audio.${audio.state.value}`))
-/** 电脑 view on the desktop image: the screen is a framed card with a control dock, no browser toolbar. */
-const desktopShell = computed(() => props.computer && desktop.isDesktop.value)
+/**
+ * 电脑 view on the desktop image: the screen is a framed card with a control dock, no browser toolbar.
+ * 电脑 is only offered for the desktop image, so the shell does not wait for this panel's own
+ * status poll; only a reported browser image falls back to the toolbar.
+ */
+const desktopShell = computed(() => props.computer && !props.wsUrl && desktop.status.value?.mode !== 'browser')
 /** Taking over while the Agent is mid-turn fails its mouse and keyboard tools, so ask first. */
 const takeoverPrompt = ref<'busy' | 'unknown' | null>(null)
 let takeoverCheck: symbol | null = null
@@ -1671,10 +1675,12 @@ onBeforeUnmount(() => {
           />
         </span>
         <span class="truncate font-medium text-txt" data-testid="desktop-holder">{{ desktopHolderLabel }}</span>
-        <span class="text-txt3" aria-hidden="true">·</span>
-        <span class="shrink-0 text-txt3" data-testid="desktop-agent">{{
-          t(desktop.agentBusy.value ? 'pages.appPreview.desktop.agentBusy' : 'pages.appPreview.desktop.agentIdle')
-        }}</span>
+        <template v-if="desktop.status.value">
+          <span class="text-txt3" aria-hidden="true">·</span>
+          <span class="shrink-0 text-txt3" data-testid="desktop-agent">{{
+            t(desktop.agentBusy.value ? 'pages.appPreview.desktop.agentBusy' : 'pages.appPreview.desktop.agentIdle')
+          }}</span>
+        </template>
         <span
           v-if="desktop.status.value && !desktop.status.value.shellReady"
           class="inline-flex shrink-0 items-center gap-1 text-txt3"

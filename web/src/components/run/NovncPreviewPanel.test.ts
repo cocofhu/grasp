@@ -712,6 +712,33 @@ describe('NovncPreviewPanel', () => {
     computer.unmount()
   })
 
+  it('电脑 view never flashes the browser toolbar while the desktop status is pending', async () => {
+    const desktopStatus = { ...browserStatus, mode: 'desktop', shellReady: true, agentActive: true }
+    let answer!: (value: typeof desktopStatus) => void
+    apiMocks.sandboxDesktop.mockReturnValue(new Promise(resolve => { answer = resolve }))
+    rfbMocks.holdConnect = true
+    const wrapper = mountNovnc({ console: true, computer: true })
+    await nextTick()
+    expect(wrapper.find('[data-testid="novnc-computer-loading"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="desktop-status-bar"]').exists()).toBe(true)
+    expect(wrapper.find('input[type="text"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="desktop-agent"]').exists()).toBe(false)
+
+    answer(desktopStatus)
+    await flushPromises()
+    expect(wrapper.find('input[type="text"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="desktop-agent"]').text()).toBe('Agent 运行中')
+    wrapper.unmount()
+  })
+
+  it('电脑 view falls back to the browser toolbar once the sandbox reports the browser image', async () => {
+    const wrapper = mountNovnc({ console: true, computer: true })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="desktop-status-bar"]').exists()).toBe(false)
+    expect(wrapper.find('input[type="text"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('desktop image: status bar, take over reports holder=user with heartbeat, return and unmount hand back', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     apiMocks.sandboxDesktop.mockResolvedValue({ ...browserStatus, mode: 'desktop', shellReady: true, agentActive: true })
