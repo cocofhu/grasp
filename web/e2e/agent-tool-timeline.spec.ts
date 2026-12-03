@@ -41,9 +41,14 @@ test.describe('Agent 工具调用时间线', () => {
       const groups = page.getByTestId('agent-tool-group')
       await expect(groups).toHaveCount(2)
       await expect(groups.nth(0)).toHaveAttribute('data-state', 'done')
-      await expect(groups.nth(0).getByTestId('agent-tool-group-names')).toHaveText('运行命令 · 读取文件')
+      // Each call is its own line: the command itself, a read as 已读取 + file name.
+      await expect(groups.nth(0).getByTestId('agent-tool-label')).toHaveText(['npm ci', '已读取 App.vue'])
+      await expect(groups.nth(0).getByTestId('agent-tool-icon').nth(0)).toHaveAttribute('data-icon', 'terminal')
+      await expect(groups.nth(0).getByTestId('agent-tool-icon').nth(1)).toHaveAttribute('data-icon', 'doc')
       await expect(groups.nth(1)).toHaveAttribute('data-state', 'failed')
-      await expect(groups.nth(1).getByTestId('agent-tool-group-failed')).toHaveText('1 个失败')
+      const failedRow = groups.nth(1).locator('[data-testid="agent-tool-row"][data-state="failed"]')
+      await expect(failedRow).toContainText('写入调研结论')
+      await expect(failedRow).toContainText('失败')
       await page.screenshot({ path: path.join(shotDir, `tool-timeline-thoughts-collapsed-${theme}.png`) })
       await page.setViewportSize({ width: 390, height: 720 })
       for (let index = 0; index < 2; index++) {
@@ -87,9 +92,8 @@ test.describe('Agent 工具调用时间线', () => {
       await page.keyboard.press('Space')
       await expect(thoughtBodies.nth(0)).toBeHidden()
 
-      await groups.nth(0).getByTestId('agent-tool-group-head').click()
       await expect(groups.nth(0).getByTestId('agent-tool-duration')).toHaveText(['42s'])
-      await groups.nth(1).getByTestId('agent-tool-group-head').click()
+      // A failed call opens on its own with the error.
       await expect(groups.nth(1).getByTestId('agent-tool-detail')).toContainText('findings 不能为空')
       await page.screenshot({ path: path.join(shotDir, `tool-timeline-${theme}.png`) })
 

@@ -29,11 +29,11 @@ describe('collapsed reply spacing', () => {
 
   it('keeps process fold rows at the desktop 20px height on coarse pointers', () => {
     const thought = block(style, '\\.agent-thought-summary')
-    expect(thought).toContain('height: 20px')
-    expect(thought).toContain('min-height: 20px')
-    expect(thought).toContain('max-height: 20px')
-    expect(thought).toContain('line-height: 20px')
-    expect(thought).not.toContain('min-height: 32px')
+    expect(thought).toContain('height: 32px')
+    expect(thought).toContain('min-height: 32px')
+    expect(thought).toContain('max-height: 32px')
+    expect(thought).toContain('line-height: 32px')
+    expect(thought).toContain('font-size: var(--process-size)')
 
     const chatSummary = block(chat, '\\.chat-thought-summary')
     expect(chatSummary).toContain('height: 20px')
@@ -46,7 +46,7 @@ describe('collapsed reply spacing', () => {
     expect(toolsHead).toContain('max-height: 20px')
 
     expect(style).toMatch(/@media \(pointer: coarse\)/)
-    expect(style).toMatch(/\.agent-thought-summary \{ height: 20px; min-height: 20px; max-height: 20px;/)
+    expect(style).toMatch(/\.agent-thought-summary \{ height: 32px; min-height: 32px; max-height: 32px;/)
     expect(chat).toMatch(/@media \(pointer: coarse\)[\s\S]*\.chat-thought-summary \{ height: 20px; min-height: 20px; max-height: 20px;/)
     expect(tools).toMatch(/@media \(pointer: coarse\)[\s\S]*\.agent-tools-head \{ height: 20px; min-height: 20px; max-height: 20px;/)
 
@@ -64,7 +64,7 @@ describe('collapsed reply spacing', () => {
 
     const elapsed = block(style, '\\.agent-elapsed')
     expect(elapsed).toContain('min-height: 24px')
-    expect(elapsed).toContain('font-size: 13px')
+    expect(elapsed).toContain('font-size: 14px')
     expect(elapsed).toContain('line-height: 1')
     expect(elapsed).toContain('letter-spacing: 0.01em')
     expect(elapsed).toContain('color: rgb(var(--c-txt2))')
@@ -82,9 +82,12 @@ describe('collapsed reply spacing', () => {
     expect(rule).toContain('background: rgb(var(--c-line))')
   })
 
-  it('renders thought as 12.5px / 1.45 paragraphs with an 8px gap', () => {
+  it('renders agent thought as 13.5px / 1.6 and chat thought as 12.5px / 1.45, both with an 8px gap', () => {
+    const agentBody = block(style, '\\.agent-thought-body')
+    expect(agentBody).toContain('font-size: 13.5px')
+    expect(agentBody).toContain('line-height: 1.6')
+    expect(style).toMatch(/\.agent-thought-body p\s*\{[^}]*margin:\s*0 0 8px/)
     for (const [css, selector] of [
-      [style, '\\.agent-thought-body'],
       [chat, '\\.chat-thought-body'],
     ] as const) {
       const body = block(css, selector)
@@ -281,21 +284,21 @@ describe('rendered timeline gaps', () => {
       <div class="timeline agent-timeline" id="timeline">
         <details class="agent-thought chat-meta">
           <summary class="agent-thought-summary">
-            <span class="thought-summary-status grasp-status-host inline-flex min-w-0 flex-1 items-center">
-              <svg class="app-icon thought-summary-icon" id="thought-icon" aria-hidden="true"></svg>
-              <span class="thought-summary-title" id="thought-copy">思考过程</span>
-            </span>
+            <svg class="app-icon agent-thought-icon" id="thought-icon" width="16" height="16" aria-hidden="true"></svg>
+            <span class="agent-thought-label" id="thought-copy">已思考</span>
             <svg class="app-icon agent-thought-chevron" aria-hidden="true"></svg>
           </summary>
         </details>
-        <div class="agent-tools chat-meta">
-          <button type="button" class="agent-tools-head">
-            <svg class="app-icon agent-tool-icon" id="tool-icon" aria-hidden="true"></svg>
-            <span class="agent-tools-count" id="tool-copy">使用了 2 个工具</span>
-            <span class="agent-tools-context">读取文件</span>
-            <svg class="app-icon agent-tool-chevron" aria-hidden="true"></svg>
-          </button>
-        </div>
+        <ul class="agent-tools agent-tool-steps chat-meta">
+          <li>
+            <div class="agent-tool-line">
+              <div class="agent-tool-row-main">
+                <svg class="app-icon agent-tool-icon" id="tool-icon" width="16" height="16" aria-hidden="true"></svg>
+                <span class="agent-tool-label agent-tool-sentence" id="tool-copy">已读取 a.ts</span>
+              </div>
+            </div>
+          </li>
+        </ul>
         <div
           class="chat-meta grasp-status-host mt-1 inline-flex items-center gap-2 font-normal clarify-thinking"
           id="thinking-status"
@@ -346,10 +349,11 @@ describe('rendered timeline gaps', () => {
       const frames = await page.evaluate(async () => {
         const byId = (id: string) => document.getElementById(id)!
         const left = (id: string) => byId(id).getBoundingClientRect().left
+        const centre = (id: string) => { const r = byId(id).getBoundingClientRect(); return r.left + r.width / 2 }
         const measure = () => ({
-          thoughtIconDelta: Math.abs(left('thinking-lamp') - left('thought-icon')),
+          thoughtIconDelta: Math.abs(centre('thinking-lamp') - centre('thought-icon')),
           thoughtCopyDelta: Math.abs(left('thinking-copy') - left('thought-copy')),
-          toolIconDelta: Math.abs(left('thinking-lamp') - left('tool-icon')),
+          toolIconDelta: Math.abs(centre('thinking-lamp') - centre('tool-icon')),
           toolCopyDelta: Math.abs(left('thinking-copy') - left('tool-copy')),
           lampWidth: byId('thinking-lamp').getBoundingClientRect().width,
           targetPadding: getComputedStyle(byId('thinking-status')).paddingLeft,
@@ -359,7 +363,7 @@ describe('rendered timeline gaps', () => {
           placeholderLampDelta: Math.abs(left('placeholder-lamp') - left('timeline')),
           outputPadding: getComputedStyle(byId('output-status')).paddingLeft,
           outputGap: getComputedStyle(byId('output-cue')).columnGap,
-          outputLampDelta: Math.abs(left('output-lamp') - left('thought-icon')),
+          outputLampDelta: Math.abs(centre('output-lamp') - centre('thought-icon')),
           outputCopyDelta: Math.abs(left('output-copy') - left('thought-copy')),
           outputLampCount: byId('output-status').querySelectorAll('.thinking-lamp').length,
           sharedGap: getComputedStyle(byId('shared-cue')).columnGap,
@@ -375,13 +379,13 @@ describe('rendered timeline gaps', () => {
         expect(frame.toolIconDelta).toBeLessThanOrEqual(1)
         expect(frame.toolCopyDelta).toBeLessThanOrEqual(1)
         expect(frame.lampWidth).toBe(12)
-        expect(frame.targetPadding).toBe('4px')
-        expect(frame.targetGap).toBe('6px')
+        expect(frame.targetPadding).toBe('2px')
+        expect(frame.targetGap).toBe('12px')
         expect(frame.placeholderPadding).toBe('0px')
         expect(frame.placeholderGap).toBe('8px')
         expect(frame.placeholderLampDelta).toBeLessThanOrEqual(1)
-        expect(frame.outputPadding).toBe('4px')
-        expect(frame.outputGap).toBe('6px')
+        expect(frame.outputPadding).toBe('2px')
+        expect(frame.outputGap).toBe('12px')
         expect(frame.outputLampDelta).toBeLessThanOrEqual(1)
         expect(frame.outputCopyDelta).toBeLessThanOrEqual(1)
         expect(frame.outputLampCount).toBe(1)
