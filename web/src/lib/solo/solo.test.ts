@@ -1,13 +1,46 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SoloMessage } from '@/lib/api/apiTypes'
 import { turnsFromMessages } from './acpTurn'
 import { draftFromProject, draftProblems, emptyDraft, inputFromDraft, isRepoUrl, repoNameFromUrl } from './projectForm'
-import { repoShort } from './soloPrefs'
+import { repoShort, soloPrefs } from './soloPrefs'
 import { soloErrorText } from './soloErrors'
 import { repoTriggerLabel, sessionRepoLabel, soloCreateChoices } from './sessionRepos'
 
 const label = () => ''
 const chunk = (kind: string, text: string) => ({ op: 'event', data: { type: 'session_update', update: { sessionUpdate: kind, content: { type: 'text', text } } } })
+
+describe('soloPrefs.homeMode', () => {
+  function stubStorage(value: string | null) {
+    vi.stubGlobal('localStorage', { getItem: () => value, setItem: () => {}, removeItem: () => {} })
+  }
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('defaults to solo when nothing is stored', () => {
+    stubStorage(null)
+    expect(soloPrefs.homeMode()).toBe('solo')
+    stubStorage('')
+    expect(soloPrefs.homeMode()).toBe('solo')
+  })
+
+  it('keeps an explicit solo or workflow choice', () => {
+    stubStorage('solo')
+    expect(soloPrefs.homeMode()).toBe('solo')
+    stubStorage('workflow')
+    expect(soloPrefs.homeMode()).toBe('workflow')
+  })
+
+  it('falls back to solo for unknown values or unavailable storage', () => {
+    stubStorage('board')
+    expect(soloPrefs.homeMode()).toBe('solo')
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new Error('denied')
+      },
+    })
+    expect(soloPrefs.homeMode()).toBe('solo')
+  })
+})
 
 describe('acpTurn', () => {
   it('rebuilds turns from persisted messages, replaying events', () => {

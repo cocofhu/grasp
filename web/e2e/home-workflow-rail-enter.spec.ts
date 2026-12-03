@@ -47,9 +47,12 @@ async function mockWorkspace(page: Page) {
 }
 
 test.describe('首页工作流整轨进场', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('grasp.home.mode', 'workflow'))
+  })
+
   test('窄屏切换工作流与 Solo：顶部在过渡期间保持原位', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 })
-    await page.addInitScript(() => localStorage.setItem('grasp.home.mode', 'workflow'))
     await mockWorkspace(page)
     await page.route(/\/api\/(workflows|agents|projects|solo\/sessions)(\?.*)?$/, async (route) => {
       await route.fulfill({
