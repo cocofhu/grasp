@@ -10,7 +10,6 @@ const apiMocks = vi.hoisted(() => ({
   getSharedAgentConfig: vi.fn(),
   listAgents: vi.fn(),
   putSharedAgentConfig: vi.fn(),
-  createSharedAgentTest: vi.fn(),
 }))
 
 vi.mock('@/lib/api/api', async () => {
@@ -22,7 +21,6 @@ vi.mock('@/lib/api/api', async () => {
       getSharedAgentConfig: apiMocks.getSharedAgentConfig,
       listAgents: apiMocks.listAgents,
       putSharedAgentConfig: apiMocks.putSharedAgentConfig,
-      createSharedAgentTest: apiMocks.createSharedAgentTest,
     },
   }
 })
@@ -52,23 +50,19 @@ function mountPanel() {
         AgentFilesPanel: true,
         AgentMcpPanel: true,
         AgentEnvPanel: true,
-        AgentChatTester: {
-          props: ['profile', 'createTest'],
-          template: '<div data-testid="shared-agent-chat-tester">{{ profile }}</div>',
-        },
       },
     },
   })
 }
 
-describe('WorkspaceSharedAgentPanel without chat test (g2.1)', () => {
+describe('WorkspaceSharedAgentPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     apiMocks.getSharedAgentConfig.mockResolvedValue(sharedCfg)
     apiMocks.listAgents.mockResolvedValue([{ name: 'mine' }])
   })
 
-  it('keeps config subtabs and removes dialogue-test entry', async () => {
+  it('shows the config subtabs and the extend hint', async () => {
     const wrapper = mountPanel()
     await flushPromises()
     expect(wrapper.find('[data-testid="shared-agent-subtab-files"]').exists()).toBe(true)
@@ -76,11 +70,7 @@ describe('WorkspaceSharedAgentPanel without chat test (g2.1)', () => {
     expect(wrapper.find('[data-testid="shared-agent-subtab-env"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="shared-agent-subtab-prompts"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="shared-agent-subtab-meta"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="shared-agent-subtab-test"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="shared-agent-chat-tester"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="shared-agent-test-pick"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="shared-agent-help-text"]').text()).toContain('Agent Studio「对话测试」')
-    expect(wrapper.get('[data-testid="shared-agent-help-text"]').text()).not.toContain('仅在此入口')
+    expect(wrapper.get('[data-testid="shared-agent-help-text"]').text()).toContain('Run 与 Solo 会话')
     wrapper.unmount()
   })
 })

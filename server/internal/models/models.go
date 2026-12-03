@@ -878,9 +878,9 @@ type PromptImage struct {
 }
 
 // Sandbox is a tracked sandbox container. Purposes share this table:
-//   - "test":  long-lived interactive sandbox for Agent chat-testing.
 //   - "run":   per-run workflow node sandbox, recorded for its (short) lifetime
 //     so it shows in the sandbox UI; the runtime provider owns its lifecycle.
+//   - "solo":  resident sandbox of one Solo session.
 type Sandbox struct {
 	// Binding fingerprints retain only hashes, so reconnect can validate the
 	// exact applied authorization even after a control-plane restart.
@@ -889,20 +889,18 @@ type Sandbox struct {
 	ID                      uint   `gorm:"primaryKey" json:"id"`
 	Name                    string `gorm:"size:191;uniqueIndex" json:"name"` // docker container name
 	Profile                 string `json:"profile"`                          // bound Agent name
-	Purpose                 string `json:"purpose"`                          // "test" | "run" | "agent" | "solo"
+	Purpose                 string `json:"purpose"`                          // "run" | "solo"
 	Status                  string `json:"status"`                           // pulling|creating|running|stopped|error
 	Host                    string `json:"-"`
 	ACPPort                 int    `json:"-"`
 	CodeServerPort          int    `json:"-"`
 	RepoURL                 string `json:"repoUrl,omitempty"`
-	// Repos are the repositories a Solo or test sandbox cloned; their current
+	// Repos are the repositories a Solo sandbox cloned; their current
 	// credentials must still match GitBindingsFingerprint to keep chatting.
 	Repos []SessionRepo `gorm:"serializer:json" json:"-"`
 	// Origin attribution (populated for purpose="run"): which run/workflow/node
-	// produced this sandbox. RunID for test sandboxes is a synthetic id used by
-	// the grasp-tool MCP. For purpose="agent", RunID is a synthetic
-	// agent-{thread} id used by platform MCP token binding, and ThreadID
-	// identifies the session thread.
+	// produced this sandbox. For purpose="solo", RunID is the synthetic id of
+	// the session's MCP namespace and ThreadID identifies the session.
 	RunID        string `json:"runId,omitempty"`
 	WorkflowID   string `json:"workflowId,omitempty"`
 	WorkflowName string `json:"workflowName,omitempty"`

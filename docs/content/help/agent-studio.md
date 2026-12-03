@@ -1,7 +1,7 @@
 ---
 title: 在 Agent Studio 编辑智能体
 navTitle: Agent Studio
-description: 管理 Agent 的工作目录、规则与 skill、MCP、环境变量和能力声明，测试对话，导入导出 Agent 与团队。
+description: 管理 Agent 的工作目录、规则与 skill、MCP、环境变量和能力声明，导入导出 Agent 与团队。
 section: use
 order: 35
 keywords: [Agent Studio, 智能体, AGENTS.md, skill, skills, MCP, mcp.json, 环境变量, 能力, capabilities, 导入, 导出, ZIP, 团队]
@@ -48,10 +48,6 @@ keywords: [Agent Studio, 智能体, AGENTS.md, skill, skills, MCP, mcp.json, 环
 | 最多催促轮数 | 计划未完成时最多追加催促的轮数，默认 3 |
 
 保存后在节点下次启动（含续跑）时生效，已在复审中的节点不受影响。
-
-## 对话测试 {#test}
-
-「对话测试」在真实沙箱中以当前配置与 Agent 对话，便于在接入工作流前验证规则、skill、MCP 与模型组是否符合预期。
 
 ## 导入与导出 {#import-export}
 

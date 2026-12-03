@@ -76,5 +76,5 @@ See the [Configuration index](/en/help/configuration-reference/) for the complet
 
 1. Check Grasp `/api/health` and gateway `/healthz`, then inspect startup logs to confirm the active backend and configuration sources.
 2. Open Settings → General to confirm effective values, value sources, and environment lock states.
-3. Launch a test sandbox with your target agent and confirm its gateway, template, resources, and preview URL; follow [First run](/en/guide/first-run/) to validate models and repository cloning.
+3. Start a Solo session with your target agent and confirm its gateway, template, resources, and preview URL; follow [First run](/en/guide/first-run/) to validate models and repository cloning.
 4. For gateway and sandbox runtime keys, see [Gateway options](/en/help/gateway-reference/) and the full [deployment reference](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md).

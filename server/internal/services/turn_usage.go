@@ -8,7 +8,7 @@ import (
 )
 
 // recordTurnUsage ledgers one ACP turn of a platform sandbox chat (Solo,
-// Studio, preview visitors). The operation id keeps replays and Codex login
+// preview visitors). The operation id keeps replays and Codex login
 // retries to one report each; a turn without one is still recorded once.
 // Failed and stopped turns consumed tokens too.
 func recordTurnUsage(db *gorm.DB, e tokenledger.Entry, result *sandbox.ChatResult, err error) {
@@ -26,15 +26,11 @@ func recordTurnUsage(db *gorm.DB, e tokenledger.Entry, result *sandbox.ChatResul
 	}
 }
 
-// sandboxChatUsage is the ledger owner of a chat in a platform sandbox. Usage
-// is keyed by run/thread ids and name snapshots, never by live rows, so it
-// survives deleting the run, workflow or Solo session.
+// sandboxChatUsage is the ledger owner of a chat in a Solo sandbox. Usage is
+// keyed by thread ids and name snapshots, never by live rows, so it survives
+// deleting the Solo session.
 func sandboxChatUsage(row *models.Sandbox) tokenledger.Entry {
-	e := tokenledger.Entry{Source: models.TokenLedgerSourceStudio, Phase: models.TokenLedgerPhaseChat, ThreadID: row.ThreadID, SandboxID: row.ID}
-	if row.Purpose == SandboxPurposeSolo {
-		e.Source = models.TokenLedgerSourceSolo
-	}
-	return e
+	return tokenledger.Entry{Source: models.TokenLedgerSourceSolo, Phase: models.TokenLedgerPhaseChat, ThreadID: row.ThreadID, SandboxID: row.ID}
 }
 
 // previewGuestUsage attributes an isolated preview visitor's turn to the owner
