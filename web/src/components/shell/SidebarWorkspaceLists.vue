@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
+import AppButton from '@/components/ui/AppButton.vue'
+import AppModal from '@/components/ui/AppModal.vue'
 import { useI18n } from 'vue-i18n'
 import RecentReorderList from './RecentReorderList.vue'
 import { isSectionCollapsed, toggleSection } from '@/lib/shared/sidebarSections'
 import { api } from '@/lib/api/api'
+import { useToast } from '@/lib/composables/useToast'
 import { useWorkspaceContext } from '@/lib/composables/useWorkspaceContext'
-import { displayRunTitle } from '@/lib/run/runTitle'
+import { displayRunTitle, RUN_TITLE_MAX } from '@/lib/run/runTitle'
 import type { Run } from '@/lib/shared/types'
 import type { SoloSession } from '@/lib/api/apiTypes'
 import { HISTORY_RUN_STATUSES } from '@/lib/inbox/sidebarRunRows'
 import { useSoloSessions } from '@/lib/solo/useSoloSessions'
+import { soloErrorText } from '@/lib/solo/soloErrors'
 import { startReferenceDrag } from '@/lib/solo/referenceDrag'
 import {
   RECENT_POLL_MS,
@@ -22,13 +26,16 @@ import {
   recentRunTarget,
   runDetailPath,
   sameRecentRows,
+  type HistoryEntry,
 } from '@/lib/run/recentRuns'
 
 /** Finished runs requested per page, and the same cap on ended Solo sessions before they merge. */
 const SIDEBAR_HISTORY_RUN_LIMIT = 20
-/** Same box as the 正在执行 row menu: 8px padding plus one 32px row. */
+/** Same box as the 正在执行 row menu: 8px padding, 32px per row, and a 9px separator above 删除. */
 const MENU_WIDTH = 168
-const MENU_HEIGHT = 8 + 32
+const MENU_CHROME = 8
+const MENU_ROW_HEIGHT = 32
+const MENU_SEPARATOR = 9
 const MENU_MARGIN = 8
 /** Touch long-press, same timing as the 正在执行 rows. */
 const LONG_PRESS_MS = 500
@@ -36,7 +43,8 @@ const LONG_PRESS_MOVE_PX = 8
 
 const props = defineProps<{ runTitles?: Record<string, string> }>()
 const emit = defineEmits<{ (e: 'navigate'): void }>()
-const { t } = useI18n()
+const { t, te, locale } = useI18n()
+const toast = useToast()
 const route = useRoute()
 const router = useRouter()
 const context = useWorkspaceContext()
@@ -118,19 +126,29 @@ watch([workspaceReady, () => route.path], () => {
 const recentTimer = window.setInterval(() => { if (workspaceReady.value && !document.hidden) void loadRuns() }, RECENT_POLL_MS)
 const offRecentActivity = onRecentActivity(() => { if (workspaceReady.value) void loadRuns() })
 
-/** Right-click menu on a workflow run row (Solo sessions have no workflow). */
-const menu = ref<{ runId: string; x: number; y: number } | null>(null)
+/** Row menu: 工作流视图 (runs only), 重命名, then 删除 below a separator. */
+const menu = ref<{ entry: HistoryEntry; x: number; y: number } | null>(null)
 const menuEl = ref<HTMLElement | null>(null)
-function openMenu(runId: string, clientX: number, clientY: number) {
-  const x = Math.max(MENU_MARGIN, Math.min(clientX, window.innerWidth - MENU_WIDTH))
-  const y = Math.max(MENU_MARGIN, Math.min(clientY, window.innerHeight - MENU_HEIGHT))
-  menu.value = { runId, x, y }
+function menuHeight(entry: HistoryEntry) {
+  return MENU_CHROME + (entry.kind === 'run' ? 3 : 2) * MENU_ROW_HEIGHT + MENU_SEPARATOR
 }
-function onRunContextMenu(event: MouseEvent, run: Run) {
+function openMenu(entry: HistoryEntry, clientX: number, clientY: number) {
+  const x = Math.max(MENU_MARGIN, Math.min(clientX, window.innerWidth - MENU_WIDTH))
+  const y = Math.max(MENU_MARGIN, Math.min(clientY, window.innerHeight - menuHeight(entry)))
+  menu.value = { entry, x, y }
+}
+function onRowContextMenu(event: MouseEvent, entry: HistoryEntry) {
   event.preventDefault()
   event.stopPropagation()
   clearRowPress()
-  openMenu(run.id, event.clientX, event.clientY)
+  let { clientX, clientY } = event
+  // The ContextMenu key and Shift+F10 report (0, 0): open under the row instead.
+  if (!clientX && !clientY && event.currentTarget instanceof HTMLElement) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    clientX = rect.left + 16
+    clientY = rect.bottom
+  }
+  openMenu(entry, clientX, clientY)
 }
 let rowPress: { x: number; y: number; timer: number } | null = null
 /** The click that ends a long-press must not also follow the row link. */
@@ -146,7 +164,7 @@ function clearRowPress() {
 function onRowPressMove(event: PointerEvent) {
   if (rowPress && (Math.abs(event.clientX - rowPress.x) > LONG_PRESS_MOVE_PX || Math.abs(event.clientY - rowPress.y) > LONG_PRESS_MOVE_PX)) clearRowPress()
 }
-function onRunPointerDown(event: PointerEvent, run: Run) {
+function onRowPointerDown(event: PointerEvent, entry: HistoryEntry) {
   if (event.pointerType === 'mouse') return
   clearRowPress()
   const timer = window.setTimeout(() => {
@@ -155,14 +173,14 @@ function onRunPointerDown(event: PointerEvent, run: Run) {
     clearRowPress()
     suppressClick = true
     window.setTimeout(() => { suppressClick = false }, 400)
-    openMenu(run.id, x, y)
+    openMenu(entry, x, y)
   }, LONG_PRESS_MS)
   rowPress = { x: event.clientX, y: event.clientY, timer }
   window.addEventListener('pointermove', onRowPressMove)
   window.addEventListener('pointerup', clearRowPress)
   window.addEventListener('pointercancel', clearRowPress)
 }
-function onRunClickCapture(event: MouseEvent) {
+function onRowClickCapture(event: MouseEvent) {
   if (!suppressClick) return
   suppressClick = false
   event.preventDefault()
@@ -190,7 +208,7 @@ watch(menu, (open, was) => {
 })
 function onMenuWorkflowView() {
   const m = menu.value
-  if (!m) return
+  if (m?.entry.kind !== 'run') return
   closeMenu()
   const query: Record<string, string> = { view: 'canvas' }
   for (const key of ['wf', 'tag'] as const) {
@@ -198,10 +216,150 @@ function onMenuWorkflowView() {
     const value = Array.isArray(raw) ? raw[0] : raw
     if (typeof value === 'string' && value) query[key] = value
   }
-  const path = runDetailPath(m.runId)
+  const path = runDetailPath(m.entry.run.id)
   if (route.path === path) void router.replace({ path, query })
   else void router.push({ path, query })
   emit('navigate')
+}
+
+/** Local writes for a rename or delete; they also reach a list held back by createRecentHold. */
+function patchRunTitle(id: string, title: string) {
+  const apply = (list: Run[]) => list.map((run) => (run.id === id ? { ...run, title } : run))
+  runs.value = apply(runs.value)
+  if (heldRuns) heldRuns = apply(heldRuns)
+}
+function patchSolo(session: SoloSession) {
+  const apply = (list: SoloSession[]) => list.map((row) => (row.id === session.id ? session : row))
+  solos.value = apply(solos.value)
+  if (heldSolos) heldSolos = apply(heldSolos)
+}
+function dropEntry(entry: HistoryEntry) {
+  if (entry.kind === 'run') {
+    const id = entry.run.id
+    runs.value = runs.value.filter((run) => run.id !== id)
+    if (heldRuns) heldRuns = heldRuns.filter((run) => run.id !== id)
+    return
+  }
+  const id = entry.session.id
+  solos.value = solos.value.filter((row) => row.id !== id)
+  if (heldSolos) heldSolos = heldSolos.filter((row) => row.id !== id)
+  soloStore.remove(id)
+}
+function entryActive(entry: HistoryEntry) {
+  return entry.kind === 'run' ? recentRunActive(entry.run, route) : soloActive(entry.session)
+}
+
+const editingKey = ref<string | null>(null)
+const renameDraft = ref('')
+const renameSaving = ref(false)
+const renameInput = ref<HTMLInputElement | null>(null)
+function setRenameInput(el: unknown) {
+  renameInput.value = el instanceof HTMLInputElement ? el : null
+}
+function storedTitle(entry: HistoryEntry) {
+  return entry.kind === 'run' ? runTitle(entry.run) : entry.session.title?.trim() || ''
+}
+async function onMenuRename() {
+  const entry = menu.value?.entry
+  if (!entry || renameSaving.value) return
+  closeMenu()
+  editingKey.value = entry.key
+  renameDraft.value = storedTitle(entry)
+  await nextTick()
+  const el = renameInput.value
+  if (!el) return
+  el.focus()
+  el.setSelectionRange(el.value.length, el.value.length)
+}
+function cancelRename() {
+  editingKey.value = null
+  renameDraft.value = ''
+}
+function refocusRename() {
+  void nextTick(() => renameInput.value?.focus())
+}
+async function commitRename(entry: HistoryEntry) {
+  if (renameSaving.value || editingKey.value !== entry.key) return
+  const next = renameDraft.value.trim()
+  if (next === storedTitle(entry)) { cancelRename(); return }
+  if (!next) { toast.error(t('nav.pendingNameEmpty')); refocusRename(); return }
+  if ([...next].length > RUN_TITLE_MAX) { toast.error(t('nav.pendingNameTooLong')); refocusRename(); return }
+  renameSaving.value = true
+  try {
+    if (entry.kind === 'run') {
+      const saved = await api.updateRunTitle(entry.run.id, next)
+      patchRunTitle(entry.run.id, saved.title?.trim() || next)
+    } else {
+      const saved = await api.renameSoloSession(entry.session.id, next)
+      soloStore.upsert(saved)
+      patchSolo(saved)
+    }
+    if (editingKey.value === entry.key) cancelRename()
+  } catch {
+    toast.error(t('nav.pendingRenameFailed'))
+    refocusRename()
+  } finally {
+    renameSaving.value = false
+  }
+}
+function onRenameEscape() {
+  if (!renameSaving.value) cancelRename()
+}
+function onRenameBlur(entry: HistoryEntry) {
+  window.setTimeout(() => {
+    if (renameSaving.value || editingKey.value !== entry.key) return
+    if (document.activeElement === renameInput.value) return
+    void commitRename(entry)
+  }, 0)
+}
+watch(entries, (list) => {
+  if (editingKey.value && !list.some((entry) => entry.key === editingKey.value)) cancelRename()
+})
+
+const deleteTarget = ref<HistoryEntry | null>(null)
+const deleting = ref(false)
+const deleteError = ref('')
+function onMenuDelete() {
+  const entry = menu.value?.entry
+  if (!entry) return
+  closeMenu()
+  deleteError.value = ''
+  deleteTarget.value = entry
+}
+function closeDeleteConfirm() {
+  if (deleting.value) return
+  deleteTarget.value = null
+  deleteError.value = ''
+}
+function deleteErrorText(entry: HistoryEntry, e: unknown) {
+  if (entry.kind === 'solo') return soloErrorText(e, t, te, locale.value) || t('pages.runDetail.deleteErrorGeneric')
+  if ((e as { status?: number } | null)?.status === 409) return t('pages.runDetail.deleteErrorNotDeletable')
+  return (e instanceof Error && e.message) || t('pages.runDetail.deleteErrorGeneric')
+}
+async function confirmDelete() {
+  const entry = deleteTarget.value
+  if (!entry || deleting.value) return
+  deleting.value = true
+  deleteError.value = ''
+  try {
+    if (entry.kind === 'run') await api.deleteRun(entry.run.id)
+    else await api.deleteSoloSession(entry.session.id)
+  } catch (e) {
+    // 404: already gone elsewhere, which is the outcome the user asked for.
+    if ((e as { status?: number } | null)?.status !== 404) {
+      deleteError.value = deleteErrorText(entry, e)
+      deleting.value = false
+      return
+    }
+  }
+  deleting.value = false
+  deleteTarget.value = null
+  const wasActive = entryActive(entry)
+  dropEntry(entry)
+  if (wasActive) {
+    void router.push('/dashboard')
+    emit('navigate')
+  }
 }
 
 onBeforeUnmount(() => {
@@ -221,9 +379,31 @@ onBeforeUnmount(() => {
       <div v-else class="sidebar-tree">
         <RecentReorderList ref="recentListEl">
           <div v-for="entry in entries" :key="entry.key" class="sidebar-tree-item">
+            <div
+              v-if="editingKey === entry.key"
+              class="workspace-recent-row is-editing"
+              :class="{ 'is-active': entryActive(entry) }"
+              data-testid="sidebar-recent-editing"
+              :data-key="entry.key"
+              @click.stop
+              @contextmenu.prevent
+            >
+              <input
+                :ref="setRenameInput"
+                v-model="renameDraft"
+                type="text"
+                class="h-[26px] min-w-0 flex-1 rounded-md border border-accent bg-base px-1.5 text-start text-sm font-normal text-txt outline-none"
+                data-testid="sidebar-recent-rename-input"
+                :aria-label="t('nav.pendingRenameLabel')"
+                :readonly="renameSaving"
+                @keydown.enter.prevent="commitRename(entry)"
+                @keydown.esc.prevent.stop="onRenameEscape"
+                @blur="onRenameBlur(entry)"
+              />
+            </div>
             <RouterLink
               v-hover-ink
-              v-if="entry.kind === 'solo'"
+              v-else-if="entry.kind === 'solo'"
               :to="soloPath(entry.session)"
               class="workspace-recent-row"
               :class="{ 'is-active': soloActive(entry.session) }"
@@ -232,7 +412,10 @@ onBeforeUnmount(() => {
               data-testid="sidebar-recent-solo"
               :data-solo-id="entry.session.id"
               :data-status="entry.session.status"
+              @click.capture="onRowClickCapture"
               @click="emit('navigate')"
+              @contextmenu="onRowContextMenu($event, entry)"
+              @pointerdown="onRowPointerDown($event, entry)"
               @dragstart="onSoloDragStart($event, entry.session)"
             >
               <span class="workspace-list-title">{{ soloTitle(entry.session) }}</span>
@@ -250,10 +433,10 @@ onBeforeUnmount(() => {
               data-testid="sidebar-recent-run"
               :data-run-id="entry.run.id"
               :data-status="entry.run.status"
-              @click.capture="onRunClickCapture"
+              @click.capture="onRowClickCapture"
               @click="emit('navigate')"
-              @contextmenu="onRunContextMenu($event, entry.run)"
-              @pointerdown="onRunPointerDown($event, entry.run)"
+              @contextmenu="onRowContextMenu($event, entry)"
+              @pointerdown="onRowPointerDown($event, entry)"
             >
               <span class="workspace-list-title">{{ runTitle(entry.run) }}</span>
               <Icon v-if="entry.run.status === 'failed'" name="alert" :size="14" :interactive="false" class="workspace-recent-ended is-failed" data-testid="sidebar-recent-ended" :title="t('common.status.failed')" />
@@ -266,9 +449,36 @@ onBeforeUnmount(() => {
     </section>
     <Teleport to="body">
       <div v-if="menu" ref="menuEl" class="recent-row-menu fixed z-[9999] min-w-[148px] rounded-lg border border-line bg-elevated py-1 shadow-card" role="menu" data-testid="sidebar-recent-menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }" @mousedown.stop @click.stop @contextmenu.prevent>
-        <button type="button" role="menuitem" class="recent-row-menu__item" data-testid="sidebar-recent-menu-workflow" @click="onMenuWorkflowView"><Icon name="workflow" :size="14" /><span>{{ t('nav.pendingWorkflowView') }}</span></button>
+        <button v-if="menu.entry.kind === 'run'" type="button" role="menuitem" class="recent-row-menu__item" data-testid="sidebar-recent-menu-workflow" @click="onMenuWorkflowView"><Icon name="workflow" :size="14" /><span>{{ t('nav.pendingWorkflowView') }}</span></button>
+        <button type="button" role="menuitem" class="recent-row-menu__item" data-testid="sidebar-recent-menu-rename" @click="onMenuRename"><Icon name="edit" :size="14" /><span>{{ t('nav.pendingRename') }}</span></button>
+        <div class="recent-row-menu__separator" role="separator" />
+        <button type="button" role="menuitem" class="recent-row-menu__item is-danger" data-testid="sidebar-recent-menu-delete" @click="onMenuDelete"><Icon name="trash" :size="14" /><span>{{ t('common.buttons.delete') }}</span></button>
       </div>
     </Teleport>
+    <AppModal
+      :open="!!deleteTarget"
+      :title="deleteTarget?.kind === 'solo' ? t('pages.solo.delete.title') : t('pages.runDetail.deleteTitle')"
+      :width="440"
+      close-on-esc
+      @close="closeDeleteConfirm"
+    >
+      <div class="space-y-3 text-sm text-txt2" data-testid="sidebar-recent-delete-dialog">
+        <p v-if="deleteTarget?.kind === 'solo'">{{ t('pages.solo.delete.body') }}</p>
+        <div v-else class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+          <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
+          {{ t('pages.runDetail.deleteWarning') }}
+        </div>
+        <div v-if="deleteError" class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err" role="alert" data-testid="sidebar-recent-delete-error">
+          <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />{{ deleteError }}
+        </div>
+      </div>
+      <template #footer>
+        <AppButton variant="ghost" :disabled="deleting" @click="closeDeleteConfirm">{{ t('common.buttons.cancel') }}</AppButton>
+        <AppButton variant="danger" icon="trash" :disabled="deleting" data-testid="sidebar-recent-delete-confirm" @click="confirmDelete">
+          {{ deleting ? t('common.buttons.deleting') : t('common.buttons.confirmDelete') }}
+        </AppButton>
+      </template>
+    </AppModal>
   </div>
 </template>
 
@@ -276,6 +486,9 @@ onBeforeUnmount(() => {
 .workspace-lists { min-width: 0; font-size: 13px; }
 .recent-row-menu__item { display: flex; width: 100%; align-items: center; gap: 8px; border: 0; background: transparent; padding: 6px 12px; color: rgb(var(--c-txt2)); font-size: 12px; text-align: start; white-space: nowrap; cursor: pointer; }
 .recent-row-menu__item:hover, .recent-row-menu__item:focus-visible { color: rgb(var(--c-txt)); background: rgb(var(--c-overlay)); outline: none; }
+.recent-row-menu__item.is-danger, .recent-row-menu__item.is-danger:hover, .recent-row-menu__item.is-danger:focus-visible { color: rgb(var(--c-err)); }
+.recent-row-menu__separator { height: 1px; margin: 4px 0; background: rgb(var(--c-line)); }
+.workspace-recent-row.is-editing { padding-top: 5px; padding-bottom: 5px; }
 .workspace-list-heading { display: flex; align-items: center; margin: 0 0 4px; font-size: 11.5px; font-weight: 600; color: light-dark(#3f3f46, color-mix(in srgb, rgb(var(--c-txt2)) 70%, rgb(var(--c-txt3)))); transition: color 160ms ease; }
 .workspace-list-heading:hover { color: rgb(var(--c-txt)); }
 .workspace-list-label { display: flex; width: 100%; align-items: center; gap: 6px; min-width: 0; min-height: 30px; padding: 0 10px; border: 0; border-radius: 6px; color: inherit; background: transparent; font: inherit; cursor: pointer; }

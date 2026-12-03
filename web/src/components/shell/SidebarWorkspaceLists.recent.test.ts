@@ -95,7 +95,7 @@ describe('sidebar 历史执行 (finished runs, activity order, targets)', () => 
     await wrapper.get('[data-testid="sidebar-recent-run"]').trigger('contextmenu', { clientX: 20, clientY: 30 })
     const menu = document.querySelector('[data-testid="sidebar-recent-menu"]')
     expect(menu).not.toBeNull()
-    expect(menu!.querySelectorAll('[role="menuitem"]')).toHaveLength(1)
+    expect(menu!.querySelectorAll('[role="menuitem"]')).toHaveLength(3)
     const item = document.querySelector<HTMLButtonElement>('[data-testid="sidebar-recent-menu-workflow"]')!
     expect(item.textContent).toContain('工作流视图')
     item.click()
