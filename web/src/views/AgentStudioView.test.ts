@@ -20,7 +20,6 @@ const mocks = vi.hoisted(() => ({
   renameAgent: vi.fn(),
   deleteAgent: vi.fn(),
   listRunTags: vi.fn(),
-  createSharedAgentTest: vi.fn(),
   exportWorkspaceAgents: vi.fn(),
 }))
 
@@ -52,7 +51,6 @@ vi.mock('@/lib/api/api', async () => {
       renameAgent: mocks.renameAgent,
       deleteAgent: mocks.deleteAgent,
       listRunTags: mocks.listRunTags,
-      createSharedAgentTest: mocks.createSharedAgentTest,
       exportWorkspaceAgents: mocks.exportWorkspaceAgents,
     },
   }
@@ -134,7 +132,6 @@ async function mountStudio(query: Record<string, string> = {}) {
           CodeEditor: CodeEditorStub,
           MarkdownSplitEditor: true,
           ExplorerContextMenu: true,
-          AgentChatTester: true,
           AgentGitGuide: true,
           AgentCreateWizard: true,
           AgentSidebar: true,
@@ -157,7 +154,6 @@ beforeEach(() => {
   breakpointMocks.isMobile.value = false
   mocks.listRunTags.mockResolvedValue({ tags: [] })
   mocks.saveAgent.mockImplementation(async (payload: Agent) => payload)
-  mocks.createSharedAgentTest.mockResolvedValue({ id: 1 })
   mocks.deleteAgent.mockResolvedValue({ status: 'ok' })
 })
 
@@ -409,7 +405,6 @@ describe('AgentStudio MCP config help', () => {
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: true,
             ExplorerContextMenu: true,
-            AgentChatTester: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
             AgentSidebar: true,
@@ -523,7 +518,6 @@ describe('AgentStudio list context actions', () => {
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: true,
             ExplorerContextMenu: true,
-            AgentChatTester: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
           },
@@ -722,7 +716,6 @@ describe('AgentStudio mobile core path', () => {
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: MdStub,
             ExplorerContextMenu: true,
-            AgentChatTester: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
             AgentSidebar: true,
@@ -882,64 +875,6 @@ describe('AgentStudio mobile core path', () => {
     }
   })
 
-  it('mounts chat test on mobile instead of desktop-only tip (g2.3)', async () => {
-    mocks.listAgents.mockResolvedValue([agentWithFiles()])
-    const wrapper = await mountMobileStudio()
-    await flushPromises()
-
-    await wrapper.findAll('button').find((b) => b.text() === '对话测试')!.trigger('click')
-    await flushPromises()
-
-    expect(wrapper.text()).not.toContain('建议在桌面使用')
-    expect(wrapper.find('[data-testid="studio-chat-test"]').exists()).toBe(true)
-    expect(wrapper.find('agent-chat-tester-stub').exists()).toBe(true)
-  })
-
-  it('deep-links to chat test with current agent profile (g2.2)', async () => {
-    mocks.listAgents.mockResolvedValue([
-      { ...agentWithFiles(), name: 'alpha' },
-      { ...agentWithFiles(), name: 'beta' },
-    ])
-    const i18n = createI18n({
-      legacy: false,
-      locale: 'zh-CN',
-      messages: { 'zh-CN': { ...common, ...pages } },
-    })
-    const router = await createStudioRouter({ agent: 'alpha', studioTab: 'test' })
-    const wrapper = trackMount(
-      mount(AgentStudioView, {
-        global: {
-          plugins: [i18n, router],
-          stubs: {
-            AppButton: ButtonStub,
-            Icon: true,
-            AppModal: true,
-            CodeEditor: CodeEditorStub,
-            MarkdownSplitEditor: true,
-            ExplorerContextMenu: true,
-            AgentChatTester: {
-              props: ['profile', 'createTest'],
-              template:
-                '<div data-testid="studio-chat-tester-stub">{{ profile }}|{{ typeof createTest }}</div>',
-            },
-            AgentGitGuide: true,
-            AgentCreateWizard: true,
-            AgentSidebar: true,
-          },
-        },
-      }),
-    )
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="studio-chat-test"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="studio-chat-tester-stub"]').text()).toBe(
-      'alpha|function',
-    )
-    // Switching left Agent remounts tester via :key="activeName" (s3).
-    const viewSrc = readFileSync(fileURLToPath(import.meta.url).replace(/\.test\.ts$/, '.vue'), 'utf8')
-    expect(viewSrc).toMatch(/<AgentChatTester[\s\S]*?:key="activeName"/)
-  })
-
   it('deep-links to capabilities on mobile with desktop-only empty state and back to Files', async () => {
     mocks.listAgents.mockResolvedValue([{ ...agentWithFiles(), name: 'alpha' }])
     const i18n = createI18n({
@@ -959,7 +894,6 @@ describe('AgentStudio mobile core path', () => {
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: MdStub,
             ExplorerContextMenu: true,
-            AgentChatTester: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
             AgentSidebar: true,
@@ -1260,7 +1194,6 @@ describe('AgentStudio mobile chrome', () => {
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: MdStub,
             ExplorerContextMenu: true,
-            AgentChatTester: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
             AgentSidebar: true,
@@ -1449,7 +1382,6 @@ describe('AgentStudio copy removal (subtitle + toolbar)', () => {
           CodeEditor: CodeEditorStub,
           MarkdownSplitEditor: true,
           ExplorerContextMenu: true,
-          AgentChatTester: true,
           AgentGitGuide: true,
           AgentCreateWizard: true,
           AgentSidebar: {
@@ -1481,7 +1413,6 @@ describe('AgentStudio copy removal (subtitle + toolbar)', () => {
           CodeEditor: CodeEditorStub,
           MarkdownSplitEditor: true,
           ExplorerContextMenu: true,
-          AgentChatTester: true,
           AgentGitGuide: true,
           AgentCreateWizard: true,
           AgentSidebar: {
@@ -1557,7 +1488,6 @@ describe('AgentStudio remaining hints', () => {
           CodeEditor: CodeEditorStub,
           MarkdownSplitEditor: true,
           ExplorerContextMenu: true,
-          AgentChatTester: true,
           AgentGitGuide: true,
           AgentCreateWizard: true,
           AgentSidebar: SidebarStub,
@@ -1616,7 +1546,6 @@ describe('AgentStudio env credential help', () => {
           CodeEditor: CodeEditorStub,
           MarkdownSplitEditor: true,
           ExplorerContextMenu: true,
-          AgentChatTester: true,
           AgentCreateWizard: true,
           AgentSidebar: true,
         },
@@ -1741,7 +1670,6 @@ describe('AgentStudio sidebar actions', () => {
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: true,
             ExplorerContextMenu: true,
-            AgentChatTester: true,
             AgentGitGuide: true,
             AgentCreateWizard: WizardStub,
             AgentSidebar: SidebarStub,
@@ -1856,7 +1784,6 @@ describe('AgentStudioView loading / four-state', () => {
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: true,
             ExplorerContextMenu: true,
-            AgentChatTester: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
             AgentSidebar: true,
@@ -1900,16 +1827,9 @@ describe('AgentStudioView entry assembly (g3 / Demo main path)', () => {
     expect(src).toMatch(/v-else-if="tab === 'mcp'/)
     expect(src).toMatch(/v-else-if="tab === 'env'/)
     expect(src).toMatch(/v-else-if="tab === 'capabilities'/)
-    expect(src).toMatch(/tab === 'test'/)
     expect(src).toMatch(/tab === 'meta'/)
-    // Chat test is a trailing Studio inner tab (g2.1 / g2.2).
     expect(src).toMatch(/const STUDIO_TABS[\s\S]*?=\s*\[[^\]]*\]/)
-    expect(src).toMatch(/StudioTab[\s\S]*'test'/)
-    expect(src).toMatch(/'test' as const/)
-    expect(viewSrc).toContain('AgentChatTester')
-    expect(viewSrc).toMatch(/data-testid="studio-chat-test"/)
-    expect(viewSrc).toMatch(/createStudioChatTest|createSharedAgentTest/)
-    expect(viewSrc).toMatch(/tab !== 'files' && isMobile && tab !== 'test'/)
+    expect(viewSrc).toMatch(/v-if="tab !== 'files' && isMobile"/)
     expect(viewSrc).not.toContain('AgentDataPanel')
   })
 
@@ -1917,7 +1837,7 @@ describe('AgentStudioView entry assembly (g3 / Demo main path)', () => {
     mocks.listAgents.mockResolvedValue([agent()])
     const wrapper = await mountStudio({ agent: 'legacy' })
     await flushPromises()
-    expect(wrapper.text()).toContain('对话测试')
+    expect(wrapper.text()).toContain('元信息')
     const mcpBtn = wrapper.findAll('button').find((b) => /MCP/i.test(b.text()))
     expect(mcpBtn).toBeTruthy()
     await mcpBtn!.trigger('click')
@@ -1958,7 +1878,6 @@ describe('AgentStudio pinned Agent 默认配置', () => {
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: true,
             ExplorerContextMenu: true,
-            AgentChatTester: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
             AgentSidebar: SidebarStub,
@@ -2093,7 +2012,6 @@ describe('AgentStudio Agent 默认配置 — empty workspace, unsaved defaults, 
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: true,
             ExplorerContextMenu: true,
-            AgentChatTester: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
             CreateAgentTeamWizard: true,

@@ -63,7 +63,7 @@ func TestSandboxVNCEarlyNilAndNotFound(t *testing.T) {
 	}
 
 	// Empty name row → not found
-	row := models.Sandbox{Name: "", Purpose: "test", Status: "running"}
+	row := models.Sandbox{Name: "", Purpose: "solo", Status: "running"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

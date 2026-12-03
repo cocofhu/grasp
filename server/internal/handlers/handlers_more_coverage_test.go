@@ -149,14 +149,10 @@ func TestListGatePrimaryArtifactsBadRun(t *testing.T) {
 	}
 }
 
-func TestListSandboxesAndEventLog(t *testing.T) {
+func TestListSandboxes(t *testing.T) {
 	hn := newHarness(t)
 	w := hn.do(http.MethodGet, "/api/sandboxes", nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("list sandboxes: %d %s", w.Code, w.Body.String())
-	}
-	w = hn.do(http.MethodGet, "/api/sandboxes/bad/eventlog", nil)
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("bad id: %d %s", w.Code, w.Body.String())
 	}
 }

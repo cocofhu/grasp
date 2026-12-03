@@ -89,7 +89,7 @@ function onDrop(toIndex: number, e: DragEvent) {
   >
     <div class="mb-1 flex items-center gap-1.5 text-caption text-txt3">
       <Icon name="clock" :size="11" />
-      {{ t('pages.agentChatTester.queue', { n: items.length }) }}
+      {{ t('pages.clarify.queueTitle', { n: items.length }) }}
     </div>
     <div
       v-if="notice"

@@ -12,7 +12,6 @@ import {
   readFilesAsAttachments,
   formatSelectRejectMessage,
   formatSendRejectMessage,
-  inferImageMimeFromUrl,
   isImageAttachment,
   isLikelyImageUrl,
 } from './attachments'
@@ -47,9 +46,6 @@ describe('attachments helpers', () => {
     expect(isLikelyImageUrl('https://cdn.example/note.pdf')).toBe(false)
     expect(isImageAttachment({ mimeType: '', name: '', url: 'data:image/jpeg;base64,BBB' })).toBe(true)
     expect(isImageAttachment({ mimeType: '', name: '', url: 'https://x.test/a.webp' })).toBe(true)
-    expect(inferImageMimeFromUrl('data:image/jpeg;base64,BBB')).toBe('image/jpeg')
-    expect(inferImageMimeFromUrl('https://x.test/a.webp')).toBe('image/webp')
-    expect(inferImageMimeFromUrl('https://x.test/screenshot')).toBe('image/png')
   })
 
   it('detects oversized base64 payloads for send-stage gate', () => {

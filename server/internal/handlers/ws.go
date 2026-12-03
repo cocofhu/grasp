@@ -49,7 +49,7 @@ func writeEventHeartbeat(conn *websocket.Conn, write func([]byte) error) error {
 // "review" (queue_state / turn_begin / turn_done / error for the platform
 // review session controller).
 //
-// Client → server control frames (SandboxChat-aligned):
+// Client → server control frames:
 //
 //	{"type":"review_chat","nodeId":"<producer>","content":"…","images":[],"annotations":[],"gateNodeId":""}
 //	{"type":"review_cancel","nodeId":"<producer>"}

@@ -16,7 +16,7 @@ keywords: [配置, YAML, env, .env, CONFIG_PATH, Compose, SBGW_CONFIG, 生产部
 | Git 仓库、克隆授权与提交身份 | 「设置 → 仓库」 | 沙箱下次启动或恢复时解析。 |
 | 沙箱容量、空闲回收、内存与 Agent 无动作时限 | 「设置 → 常规」 | 保存后由运行时应用，各字段时机见[常规设置](/help/settings/)。 |
 | 端口、数据库、用户与网关连接 | Grasp YAML 或服务端环境变量 | 修改后重启对应服务。 |
-| 镜像、模板、CPU、内存、磁盘与网络 | 对应后端的沙箱网关 YAML | 重启网关后新建测试沙箱验证。 |
+| 镜像、模板、CPU、内存、磁盘与网络 | 对应后端的沙箱网关 YAML | 重启网关后新建沙箱验证。 |
 | 节点指令、总时限与人工门禁 | 工作流画布 | 保存并发布，对后续启动的运行生效。 |
 
 Grasp 通过 `CONFIG_PATH` 指定配置文件，默认读取 `config.yaml`；沙箱网关通过 `-config` 或 `SBGW_CONFIG` 指定配置。每次部署需准备一份 Grasp 服务端配置和一份与目标后端匹配的网关配置。
@@ -76,5 +76,5 @@ Grasp 通过 `CONFIG_PATH` 指定配置文件，默认读取 `config.yaml`；沙
 
 1. 分别访问 Grasp `/api/health` 与沙箱网关 `/healthz`，并核对启动日志中打印的后端类型与配置来源。
 2. 打开「设置 → 常规」，确认各项参数的生效值、配置来源与环境变量锁定状态。
-3. 使用目标 Agent 启动一个测试沙箱，核对所连网关、模板、资源规格与预览入口；可结合[首次运行](/guide/first-run/)逐项核验模型与仓库克隆。
+3. 使用目标 Agent 新建一个 Solo 会话，核对所连网关、模板、资源规格与预览入口；可结合[首次运行](/guide/first-run/)逐项核验模型与仓库克隆。
 4. 如需查阅网关与沙箱内部完整参数，见[网关参数](/help/gateway-reference/)及仓库中的[部署参数参考](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md)。

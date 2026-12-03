@@ -445,7 +445,7 @@ func main() {
 	log.Info().Str("store", soloBackups.Kind()).Int("keep", cfg.SoloBackup.Keep).Msg("sandbox recovery storage")
 	eng.SetReferencePinner(soloSvc)
 	// Let the exec provider record per-run node sandboxes in the same store so
-	// they show up in the sandbox UI alongside interactive test sandboxes.
+	// they show up in the sandbox UI alongside Solo sandboxes.
 	if rr, ok := provider.(runtime.SandboxRegistrar); ok {
 		rr.SetSandboxRegistry(sbxSvc)
 	}
@@ -551,7 +551,6 @@ func main() {
 		Dash:                services.NewDashboardService(db, workspaceSvc),
 		Sbx:                 sbxSvc,
 		Changes:             changes,
-		SbxChats:            services.NewSandboxChats(sbxSvc),
 		Preview:             previewSvc,
 		Issues:              issueSvc,
 		Notifications:       notificationSvc,

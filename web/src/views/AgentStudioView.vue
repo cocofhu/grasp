@@ -12,15 +12,12 @@ import AgentMcpPanel from '@/components/agent/AgentMcpPanel.vue'
 import AgentEnvPanel from '@/components/agent/AgentEnvPanel.vue'
 import AgentCapabilitiesPanel from '@/components/agent/AgentCapabilitiesPanel.vue'
 import AgentMetaPanel from '@/components/agent/AgentMetaPanel.vue'
-import AgentChatTester from '@/components/agent/AgentChatTester.vue'
 import AgentCreateWizard from '@/components/agent/AgentCreateWizard.vue'
 import AgentIconPicker from '@/components/agent/AgentIconPicker.vue'
 import CreateAgentTeamWizard from '@/components/agent/CreateAgentTeamWizard.vue'
 import TeamBootstrapPanel from '@/components/agent/TeamBootstrapPanel.vue'
 import WorkspaceSharedAgentPanel from '@/components/workspace/WorkspaceSharedAgentPanel.vue'
-import { api, type CreateAgentTestPayload, type SandboxView } from '@/lib/api/api'
 import { useAgentStudio } from '@/lib/agent/useAgentStudio'
-import { configuredSkillNames } from '@/lib/chat/chatCommands'
 
 const props = defineProps<{ embedded?: boolean }>()
 const route = useRoute()
@@ -254,19 +251,6 @@ const switcherEvents = {
   'create-team': openCreateTeam,
   'export-workspace': onExportWorkspace,
 }
-
-async function createStudioChatTest(
-  profile: string,
-  payload: CreateAgentTestPayload,
-): Promise<SandboxView> {
-  return api.createSharedAgentTest({
-    agentName: profile,
-    ...(payload.repos ? { repos: payload.repos } : {}),
-  })
-}
-const agentChatSkills = computed(() => configuredSkillNames(
-  agents.value.find(agent => agent.name === activeName.value)?.files ?? [],
-))
 </script>
 <template>
   <div
@@ -592,10 +576,10 @@ const agentChatSkills = computed(() => configuredSkillNames(
           @restored="reloadAgentFromServer(activeName)"
         />
 
-        <!-- narrow-screen: non-whitelist tabs show desktop-only tip (files+test allowed) -->
+        <!-- narrow-screen: only the files tab is editable; others show a desktop-only tip -->
         <Transition name="ui-fade" mode="out-in">
           <div
-            v-if="tab !== 'files' && isMobile && tab !== 'test'"
+            v-if="tab !== 'files' && isMobile"
             key="mobile-desktop-only"
             class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-5 py-8 text-center"
           >
@@ -646,20 +630,6 @@ const agentChatSkills = computed(() => configuredSkillNames(
             :agent-name="activeName"
             :focus-model-tick="focusModelTick"
           />
-
-          <div
-            v-else-if="tab === 'test' && draft"
-            key="test"
-            class="flex min-h-0 flex-1 flex-col overflow-hidden"
-            data-testid="studio-chat-test"
-          >
-            <AgentChatTester
-              :key="activeName"
-              :profile="activeName"
-              :skills="agentChatSkills"
-              :create-test="createStudioChatTest"
-            />
-          </div>
         </Transition>
 
       </div>

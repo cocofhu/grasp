@@ -103,14 +103,16 @@ func (s *WorkspaceService) TokenBreakdown() WorkspaceTokenBreakdown {
 		Group("source").Scan(&rows)
 	var out WorkspaceTokenBreakdown
 	for _, r := range rows {
-		v := r.Total
-		if r.Source == models.TokenLedgerSourceWorkflow {
-			out.Workflow = &v
+		if ledgerSource(r.Source) == models.TokenLedgerSourceWorkflow {
+			if out.Workflow == nil {
+				out.Workflow = new(int64)
+			}
+			*out.Workflow += r.Total
 		}
 		if out.Total == nil {
 			out.Total = new(int64)
 		}
-		*out.Total += v
+		*out.Total += r.Total
 	}
 	return out
 }

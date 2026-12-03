@@ -74,43 +74,8 @@ func (r *EventLogReader) dial(ctx context.Context) (*websocket.Conn, error) {
 	}
 }
 
-// FetchEventLog reads the full agent event history straight from a live
-// sandbox's acp-bridge — the bridge records every op:event payload it
-// ever broadcast and serves them via the {op:connect} handshake (eventLog +
-// totalTurns + hasMoreTurns) and GET /api/events?before=&limit= for older
-// turns. We connect as a passive observer (autoPermission=true), aggregate the
-// raw frames into a ChatResult and return it, so the platform never has to
-// re-persist the log: the sandbox is the single source of truth while it lives.
-//
-// Best-effort: callers treat a nil/empty result as "no live log available" and
-// fall back to the persisted final snapshot.
-//
-// NOTE: Full-session aggregation concatenates every turn's message/thought.
-// Streaming bubble seeds and timeline ingest must use FetchEventLogLastTurn /
-// AggregateLastTurnFrames instead — otherwise a hard refresh stitches the
-// previous turn into the live bubble.
-//
-// It authenticates with the sandbox token before reading history. The cookie is
-// shared by the WebSocket handshake and older HTTP pages.
-func FetchEventLogWithPassword(ctx context.Context, host string, port int, password string) (*ChatResult, string, error) {
-	return NewEventLogReader(host, port, password).Fetch(ctx)
-}
-
-// Fetch aggregates the full history using this reader's authenticated session.
-func (r *EventLogReader) Fetch(ctx context.Context) (*ChatResult, string, error) {
-	all, sessionID, err := r.Raw(ctx)
-	if err != nil {
-		return nil, "", err
-	}
-	result := &ChatResult{}
-	for _, frame := range all {
-		dispatchFrame(frame, result)
-	}
-	return result, sessionID, nil
-}
-
-// FetchEventLogLastTurnWithPassword is like FetchEventLogWithPassword but only
-// folds frames after the last prompt_begin. Used for nodeEvents / timeline
+// FetchEventLogLastTurnWithPassword reads a live sandbox's event history and
+// folds only the frames after the last prompt_begin. Used for nodeEvents / timeline
 // streaming seeds so the live bubble never receives cross-turn narration. The
 // sandbox still keeps the full eventLog for console replay.
 func FetchEventLogLastTurnWithPassword(ctx context.Context, host string, port int, password string) (*ChatResult, string, error) {
@@ -128,17 +93,6 @@ func (r *EventLogReader) LastTurn(ctx context.Context) (*ChatResult, string, err
 		dispatchFrame(frame, result)
 	}
 	return result, sessionID, nil
-}
-
-// FetchEventLogRawWithPassword is like FetchEventLogWithPassword but returns the
-// raw event frames (full {op:"event",...} / bare {type,update} JSON) instead of
-// an aggregated ChatResult. Callers that need per-turn structure — e.g.
-// rebuilding a Q→A→Q→A transcript with the original user prompts (prompt_begin
-// frames carry promptText + imageURLs, which the aggregate drops) — use this.
-// Login failures are returned directly; a rejected token is never retried
-// anonymously.
-func FetchEventLogRawWithPassword(ctx context.Context, host string, port int, password string) ([]json.RawMessage, string, error) {
-	return NewEventLogReader(host, port, password).Raw(ctx)
 }
 
 // Raw reads the complete event history, retaining the session for later reads.

@@ -20,8 +20,8 @@ import {
 import { capabilityIssueKey, validateCapabilities } from '@/lib/workflow/agentCapabilities'
 import { isProtectedOnboardingAgentName } from '@/lib/onboarding/onboardingWizard'
 
-type StudioTab = 'files' | 'mcp' | 'env' | 'capabilities' | 'meta' | 'test'
-const STUDIO_TABS: StudioTab[] = ['files', 'mcp', 'env', 'capabilities', 'meta', 'test']
+type StudioTab = 'files' | 'mcp' | 'env' | 'capabilities' | 'meta'
+const STUDIO_TABS: StudioTab[] = ['files', 'mcp', 'env', 'capabilities', 'meta']
 
 function isStudioTab(q: unknown): q is StudioTab {
   return typeof q === 'string' && (STUDIO_TABS as readonly string[]).includes(q)
@@ -297,7 +297,6 @@ const studioTabs = computed(() => {
     { k: 'env' as const, l: t('pages.agentStudio.tabs.env'), n: d.env.filter((e) => !isManagedRegionKey(e.k)).length },
     { k: 'capabilities' as const, l: t('pages.agentStudio.tabs.capabilities') },
     { k: 'meta' as const, l: t('pages.agentStudio.tabs.meta') },
-    { k: 'test' as const, l: t('pages.agentStudio.tabs.test') },
   ]
 })
 const studioTabLabel = computed(() => {

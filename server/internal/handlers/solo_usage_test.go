@@ -80,7 +80,7 @@ func TestSoloTaskInfoReportsOwnedUsageAndLinkedWorkflowRuns(t *testing.T) {
 		{ReportID: "second", Source: models.TokenLedgerSourceSolo, ThreadID: "task", InputTokens: 2_345},
 		{ReportID: "second", Source: models.TokenLedgerSourceSolo, ThreadID: "task", ModelKey: "default", InputTokens: 10_000},
 		{Source: models.TokenLedgerSourceSolo, ThreadID: "other-task", ModelKey: "first-model", InputTokens: 999_999},
-		{Source: models.TokenLedgerSourceStudio, ThreadID: "task", ModelKey: "first-model", InputTokens: 777_777},
+		{Source: models.TokenLedgerSourceWorkflow, ThreadID: "task", ModelKey: "first-model", InputTokens: 777_777},
 	}
 	if err := hn.db.Create(&events).Error; err != nil {
 		t.Fatal(err)

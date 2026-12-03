@@ -41,7 +41,7 @@ describe('pending attachment remove button colors', () => {
     expect(active).toContain('color: white')
   })
 
-  it('applies the shared control at the six pending-attachment sites only', () => {
+  it('applies the shared control at the pending-attachment sites', () => {
     const sites = [
       {
         file: 'views/DashboardView.vue',
@@ -67,12 +67,6 @@ describe('pending attachment remove button colors', () => {
         forbiddenRadius: ['rounded-none'],
         click: '@click.stop="removeAttachment(ii)"',
         disabled: ':disabled="disabled"',
-      },
-      {
-        file: 'components/agent/AgentChatTester.vue',
-        radius: 'rounded-full',
-        forbiddenRadius: ['rounded-none'],
-        click: '@click.stop="removeAttachment(ii)"',
       },
     ] as const
 

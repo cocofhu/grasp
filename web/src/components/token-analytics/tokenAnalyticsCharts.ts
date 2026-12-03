@@ -55,7 +55,6 @@ export function partLabel(t: Translate, key: TokenPartKey): string {
 
 export function sourceLabel(t: Translate, key: string): string {
   if (key === 'workflow') return t('pages.board.tokenStats.workflow')
-  if (key === 'studio') return t('pages.tokenAnalytics.sourceStudio')
   if (key === 'solo') return t('pages.tokenAnalytics.sourceSolo')
   return key
 }
@@ -262,7 +261,6 @@ export function areaChartOption(data: GlobalTokenStats | null, mode: AreaMode, t
   if (mode === 'source') {
     const parts: Array<[string, (b: TokenStatsBucket) => number]> = [
       ['workflow', (b) => b.workflowTotal || 0],
-      ['studio', (b) => b.studioTotal || 0],
       ['solo', (b) => b.soloTotal || 0],
     ]
     series = parts

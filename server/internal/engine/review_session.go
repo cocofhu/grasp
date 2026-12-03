@@ -1116,7 +1116,7 @@ func (e *Engine) refreshGateBodyAfterRevise(c *execCtx, gateNodeID string) {
 	}
 }
 
-// publishReview emits a SandboxChat-shaped control/event frame on the run
+// publishReview emits a chatsession control/event frame on the run
 // broker, nested under type:"review" so LiveLog can ignore it while ClarifyChat
 // / GateApproval consume queue_state / turn_begin / turn_done / error.
 // ACP stream continues via existing type:"acp" (publishAcp) — dialogue surfaces
