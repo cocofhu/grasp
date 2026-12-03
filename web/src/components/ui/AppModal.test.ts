@@ -185,7 +185,7 @@ describe('AppModal', () => {
     await wrapper.setProps({ open: true })
     await nextTick()
     const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement
-    const closeButton = dialog.querySelector('button[aria-label="Close"]') as HTMLButtonElement
+    const closeButton = dialog.querySelector('button[aria-label="关闭"]') as HTMLButtonElement
     const firstField = dialog.querySelector('[data-testid="first-field"]') as HTMLInputElement
     const lastAction = dialog.querySelector('[data-testid="last-action"]') as HTMLButtonElement
     expect(document.activeElement).toBe(firstField)
@@ -218,7 +218,7 @@ describe('AppModal', () => {
     const topDialog = upperAction.closest('[role="dialog"]') as HTMLElement
     const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
     upperAction.dispatchEvent(tab)
-    expect(document.activeElement).toBe(topDialog.querySelector('button[aria-label="Close"]'))
+    expect(document.activeElement).toBe(topDialog.querySelector('button[aria-label="关闭"]'))
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
     expect(upper.emitted('close')).toHaveLength(1)
     expect(lower.emitted('close')).toBeUndefined()
@@ -248,7 +248,7 @@ describe('AppModal', () => {
     await nextTick()
     const advancedAction = document.body.querySelector('[data-testid="advanced-action"]') as HTMLButtonElement
     const dialog = advancedAction.closest('[role="dialog"]') as HTMLElement
-    const closeButton = dialog.querySelector('button[aria-label="Close"]') as HTMLButtonElement
+    const closeButton = dialog.querySelector('button[aria-label="关闭"]') as HTMLButtonElement
     const details = dialog.querySelector('details') as HTMLDetailsElement
     const summary = dialog.querySelector('summary') as HTMLElement
     // Happy DOM omits summary's native tabIndex=0 (verified in Chromium).

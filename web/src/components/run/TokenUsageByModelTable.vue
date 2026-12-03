@@ -13,14 +13,7 @@ import {
 } from '@/lib/run/tokenUsage'
 import type { TokenUsage, TokenUsageByModel } from '@/lib/shared/types'
 import UnknownModelBadge from '@/components/ui/UnknownModelBadge.vue'
-
-/** Demo-aligned segment colors for composition bar + quad dots. */
-const PART_COLORS = {
-  input: '#60A5FA',
-  output: '#34D399',
-  cacheRead: '#7B61FF',
-  cacheWrite: '#FBBF24',
-} as const
+import { RUN_TOKEN_PART_COLORS } from '@/components/token-analytics/tokenStatsShared'
 
 const props = defineProps<{
   /** Merged run total (optional; derived from by-model when omitted). */
@@ -148,22 +141,22 @@ function barTitle(row: { inputTokens: number; outputTokens: number; cacheReadTok
           <i
             v-if="partPct(row.inputTokens, row.total) > 0"
             class="block h-full"
-            :style="{ width: `${partPct(row.inputTokens, row.total)}%`, background: PART_COLORS.input }"
+            :style="{ width: `${partPct(row.inputTokens, row.total)}%`, background: RUN_TOKEN_PART_COLORS.input }"
           />
           <i
             v-if="partPct(row.outputTokens, row.total) > 0"
             class="block h-full"
-            :style="{ width: `${partPct(row.outputTokens, row.total)}%`, background: PART_COLORS.output }"
+            :style="{ width: `${partPct(row.outputTokens, row.total)}%`, background: RUN_TOKEN_PART_COLORS.output }"
           />
           <i
             v-if="partPct(row.cacheReadTokens, row.total) > 0"
             class="block h-full"
-            :style="{ width: `${partPct(row.cacheReadTokens, row.total)}%`, background: PART_COLORS.cacheRead }"
+            :style="{ width: `${partPct(row.cacheReadTokens, row.total)}%`, background: RUN_TOKEN_PART_COLORS.cacheRead }"
           />
           <i
             v-if="partPct(row.cacheWriteTokens, row.total) > 0"
             class="block h-full"
-            :style="{ width: `${partPct(row.cacheWriteTokens, row.total)}%`, background: PART_COLORS.cacheWrite }"
+            :style="{ width: `${partPct(row.cacheWriteTokens, row.total)}%`, background: RUN_TOKEN_PART_COLORS.cacheWrite }"
           />
         </div>
 
@@ -174,7 +167,7 @@ function barTitle(row: { inputTokens: number; outputTokens: number; cacheReadTok
         >
           <div class="min-w-0 bg-base px-1.5 py-1">
             <div class="flex items-center gap-1 text-[10.5px] text-txt3">
-              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: PART_COLORS.input }" />
+              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: RUN_TOKEN_PART_COLORS.input }" />
               input
             </div>
             <div
@@ -185,7 +178,7 @@ function barTitle(row: { inputTokens: number; outputTokens: number; cacheReadTok
           </div>
           <div class="min-w-0 bg-base px-1.5 py-1">
             <div class="flex items-center gap-1 text-[10.5px] text-txt3">
-              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: PART_COLORS.output }" />
+              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: RUN_TOKEN_PART_COLORS.output }" />
               output
             </div>
             <div
@@ -196,7 +189,7 @@ function barTitle(row: { inputTokens: number; outputTokens: number; cacheReadTok
           </div>
           <div class="min-w-0 bg-base px-1.5 py-1">
             <div class="flex items-center gap-1 text-[10.5px] text-txt3">
-              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: PART_COLORS.cacheRead }" />
+              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: RUN_TOKEN_PART_COLORS.cacheRead }" />
               cacheRead
             </div>
             <div
@@ -207,7 +200,7 @@ function barTitle(row: { inputTokens: number; outputTokens: number; cacheReadTok
           </div>
           <div class="min-w-0 bg-base px-1.5 py-1">
             <div class="flex items-center gap-1 text-[10.5px] text-txt3">
-              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: PART_COLORS.cacheWrite }" />
+              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: RUN_TOKEN_PART_COLORS.cacheWrite }" />
               cacheWrite
             </div>
             <div

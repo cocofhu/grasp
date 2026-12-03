@@ -2783,6 +2783,15 @@
       "empty": "未定义全局变量"
     },
     "structuredProduct": {
+      "selectionToolbar": "选区操作",
+      "addToChat": "添加到聊天",
+      "addToChatHint": "/ Add to Chat",
+      "selectOneField": "请在同一字段内划选",
+      "noSelection": "没有可用选区",
+      "annotateField": "标注 {path}",
+      "chooseVersion": "选择视觉产物版本",
+      "iteration": "第 {n} 次",
+      "latestIteration": "第 {n} 次 · 最新",
       "titleSuffix": "产物",
       "loading": "加载产物中…",
       "pendingTitle": "节点尚未执行",

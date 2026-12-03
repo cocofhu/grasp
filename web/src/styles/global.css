@@ -9,6 +9,10 @@
 :root {
   color-scheme: dark;
   /* dark (default) — Linear/Vercel style: deep neutral surfaces, restrained indigo accent */
+  /* Shared sizes for compact body copy, controls and supporting text. */
+  --font-size-body-sm: 13px;
+  --font-size-control: 12px;
+  --font-size-caption: 11px;
   --c-base: 10 10 11;
   --c-surface: 20 20 23;
   --c-elevated: 28 28 33;
@@ -26,6 +30,8 @@
   --c-ok: 52 211 153;
   --c-warn: 251 191 36;
   --c-err: 220 38 38;
+  --c-priority-high-mark: 248 113 113;
+  --c-priority-high: var(--c-priority-high-mark);
   --c-info: 96 165 250;
 
   --shadow-card: 0 1px 2px 0 rgba(0, 0, 0, 0.4), 0 1px 3px 0 rgba(0, 0, 0, 0.25);
@@ -79,6 +85,7 @@ html.light {
   --c-ok: 22 163 74;
   --c-warn: 217 119 6;
   --c-err: 220 38 38;
+  --c-priority-high: 185 28 28;
   --c-info: 37 99 235;
 
   --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04);
@@ -302,6 +309,15 @@ html.light .app-sidebar-card {
   .card {
     @apply rounded-lg border border-line bg-surface;
     box-shadow: var(--shadow-card);
+  }
+  .row-menu-action {
+    @apply flex min-h-9 w-full items-center gap-2 text-left text-control;
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  .row-menu-action:hover { background: rgb(var(--c-txt) / .045); }
+  .page-heading {
+    @apply font-semibold text-txt;
   }
   .input {
     --placeholder: #6e6e78;

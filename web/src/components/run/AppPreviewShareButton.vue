@@ -82,7 +82,7 @@ async function revoke() {
     data-testid="app-preview-share"
     @click="show"
   >
-    <Icon name="link" :size="12" />
+    <Icon name="copy" :size="12" />
     {{ t('pages.appPreview.share.copy') }}
   </button>
   <AppModal

@@ -99,6 +99,41 @@ async function openRowMenu(page: Page, row: Locator) {
 }
 
 test.describe('RunListView delete run acceptance', () => {
+  test('a bottom-row menu fits above its trigger and returns keyboard focus after dismissing delete', async ({ page }) => {
+    const runs = Array.from({ length: 8 }, (_, i) => buildRun(`bottom-${i}`, 'completed', `工作流 ${i}`))
+    let deleted = false
+    await openRunList(page, { runs, onDelete: () => { deleted = true } })
+    const trigger = page.getByTestId('run-more-btn').last()
+    const anchorBottom = await trigger.evaluate(el => el.getBoundingClientRect().bottom)
+    await page.setViewportSize({ width: 1280, height: Math.ceil(anchorBottom) + 12 })
+    await trigger.focus()
+    await page.keyboard.press('Enter')
+    const menu = page.getByTestId('run-row-menu')
+    const item = menu.getByTestId('delete-run-btn')
+    await expect(item).toBeFocused()
+    await expect(menu).toBeInViewport({ ratio: 1 })
+    const bounds = await menu.boundingBox()
+    const anchor = await trigger.boundingBox()
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(anchor!.y)
+
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+    await trigger.press('ArrowDown')
+    await expect(item).toBeFocused()
+    await item.press('Enter')
+    const dialog = page.getByRole('dialog', { name: '确认删除该次运行？' })
+    const close = dialog.getByRole('button', { name: '关闭', exact: true })
+    await expect(close).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(dialog.getByTestId('confirm-delete-run-btn')).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(close).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+    expect(deleted).toBe(false)
+  })
+
   test('completed: delete confirm mentions not WorkflowDef, success stays on list', async ({ page }) => {
     let deletedId = ''
     await openRunList(page, {

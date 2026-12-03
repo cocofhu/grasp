@@ -181,7 +181,7 @@ defineExpose({ reload: loadHistory })
       {{ filePath || t('pages.agentStudio.workspaceHistory.noFileOpen') }}
     </div>
     <div v-if="error" class="px-2 py-1 text-[11px] text-err">{{ error }}</div>
-    <div v-if="loading" class="px-3 py-4 text-[12px] text-txt3">{{ t('common.loading') }}</div>
+    <div v-if="loading" class="px-3 py-4 text-[12px] text-txt3">{{ t('common.loading.label') }}</div>
     <div v-else class="scroll-area min-h-0 flex-1 overflow-y-auto p-2">
       <div
         v-if="!filePath"
@@ -241,7 +241,7 @@ defineExpose({ reload: loadHistory })
         </template>
       </span>
     </template>
-    <div v-if="diffLoading" class="text-[12px] text-txt3">{{ t('common.loading') }}</div>
+    <div v-if="diffLoading" class="text-[12px] text-txt3">{{ t('common.loading.label') }}</div>
     <pre
       v-else
       class="scroll-area max-h-[min(56vh,480px)] overflow-auto whitespace-pre bg-base p-3 font-mono text-[12px] leading-relaxed"

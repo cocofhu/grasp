@@ -264,7 +264,7 @@ describe('workspace workflow management', () => {
     const { dirname, join } = await import('node:path')
     const { fileURLToPath } = await import('node:url')
     const view = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'WorkflowsView.vue'), 'utf8')
-    expect(view).toMatch(/\.workflow-status \{[^}]*font-size:\s*12px/)
+    expect(view).toMatch(/\.workflow-status \{[^}]*font-size:\s*var\(--font-size-control\)/)
     expect(view).not.toContain('workflow-notify')
     const { wrapper } = await setup()
     const row = wrapper.get('[data-workflow-id="wf-one"]')

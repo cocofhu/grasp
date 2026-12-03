@@ -60,7 +60,7 @@ function indicatorTone() {
       role="radio"
       :aria-checked="modelValue === opt.value"
       :disabled="disabled"
-      class="relative z-[1] px-2 py-2 text-[13px] font-medium transition disabled:cursor-not-allowed disabled:opacity-45"
+      class="relative z-[1] px-2 py-2 text-body-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-45"
       :class="[btnClass(opt.value), i < options.length - 1 ? 'border-r border-line' : '']"
       :data-seg-active="modelValue === opt.value ? 'true' : undefined"
       @click="select(opt.value)"

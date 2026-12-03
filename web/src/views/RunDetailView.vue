@@ -966,6 +966,8 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
 
     <AppModal
       :open="showCancelConfirm"
+      trap-focus
+      close-on-esc
       :title="t('pages.runDetail.cancelTitle')"
       :width="440"
       @close="closeCancelConfirm"
@@ -1004,6 +1006,8 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
 
     <AppModal
       :open="showDeleteConfirm"
+      trap-focus
+      close-on-esc
       :title="t('pages.runDetail.deleteTitle')"
       :width="440"
       @close="closeDeleteConfirm"

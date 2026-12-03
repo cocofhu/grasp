@@ -37,7 +37,7 @@ const props = withDefaults(
     trapFocus?: boolean
     closeLabel?: string
   }>(),
-  { bodyOverflow: 'auto', closeOnBackdrop: true, closeOnEsc: false, trapFocus: false, closeLabel: 'Close', dimContent: false },
+  { bodyOverflow: 'auto', closeOnBackdrop: true, closeOnEsc: false, trapFocus: false, dimContent: false },
 )
 const emit = defineEmits<{
   (e: 'close'): void
@@ -128,7 +128,7 @@ function hideLeavingOverlay(element: Element) {
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if (props.trapFocus && !isTopDialog()) return
+  if (event.defaultPrevented || !isTopDialog()) return
   if (event.key === 'Escape' && props.closeOnEsc) {
     event.preventDefault()
     emit('close')
@@ -191,7 +191,7 @@ defineExpose({ scrollAreaEl })
               <slot name="header" />
             </div>
             <div v-else :id="titleId" class="flex-1 text-[15px] font-semibold text-txt">{{ title }}</div>
-            <button class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-txt3 hover:bg-elevated hover:text-txt" :aria-label="closeLabel" @click="emit('close')">
+            <button class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-txt3 hover:bg-elevated hover:text-txt" :aria-label="closeLabel ?? $t('common.buttons.close')" @click="emit('close')">
               <Icon name="close" :size="18" />
             </button>
           </div>

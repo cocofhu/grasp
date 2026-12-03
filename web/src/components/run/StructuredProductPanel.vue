@@ -360,10 +360,10 @@ const pending = computed(() => props.nodeRun.status === 'pending')
             @change="onVersionChange"
             class="rounded-md border border-line bg-elevated px-2 py-1 text-xs text-txt outline-none focus:border-accent"
             data-testid="structured-product-version-select"
-            aria-label="选择视觉产物版本"
+            :aria-label="t('pages.structuredProduct.chooseVersion')"
           >
             <option v-for="version in eligibleVersions" :key="version.iteration" :value="version.iteration">
-              第 {{ version.iteration }} 次{{ version.iteration === latestEligibleIteration ? ' · 最新' : '' }}
+              {{ t(version.iteration === latestEligibleIteration ? 'pages.structuredProduct.latestIteration' : 'pages.structuredProduct.iteration', { n: version.iteration }) }}
             </option>
           </select>
         </div>

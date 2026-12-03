@@ -230,8 +230,8 @@ function onPageSizeChange(event: Event) {
 .page-num.active {
   color: rgb(var(--c-accent-2));
   background: rgb(var(--c-accent-dim));
-  border-color: #7b61ff;
-  box-shadow: inset 0 0 0 1px rgba(123, 97, 255, 0.35);
+  border-color: rgb(var(--c-accent));
+  box-shadow: inset 0 0 0 1px rgb(var(--c-accent) / .35);
   font-weight: 600;
 }
 .page-num:hover:not(:disabled):not(.active) {

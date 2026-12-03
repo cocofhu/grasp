@@ -15,6 +15,13 @@ export default {
       full: '9999px',
     },
     extend: {
+      // Tints used by status badges, hover feedback and the preview loading layer.
+      opacity: { 6: '.06', 8: '.08', 18: '.18', 92: '.92' },
+      fontSize: {
+        'body-sm': 'var(--font-size-body-sm)',
+        control: 'var(--font-size-control)',
+        caption: 'var(--font-size-caption)',
+      },
       screens: {
         md: '768px',
       },
@@ -28,7 +35,9 @@ export default {
         txt: 'rgb(var(--c-txt) / <alpha-value>)',
         txt2: 'rgb(var(--c-txt2) / <alpha-value>)',
         txt3: 'rgb(var(--c-txt3) / <alpha-value>)',
-        accent: '#7B61FF',
+        accent: 'rgb(var(--c-accent) / <alpha-value>)',
+        'priority-high-mark': 'rgb(var(--c-priority-high-mark) / <alpha-value>)',
+        'priority-high': 'rgb(var(--c-priority-high) / <alpha-value>)',
         'accent-2': 'rgb(var(--c-accent-2) / <alpha-value>)',
         'accent-hover': 'rgb(var(--c-accent-hover) / <alpha-value>)',
         'accent-dim': 'rgb(var(--c-accent-dim) / <alpha-value>)',

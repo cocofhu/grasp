@@ -24,7 +24,7 @@ const { workspace, loading, error, reload } = useWorkspaceContext()
       </SettingsPageHeader>
       <header v-else class="mb-4 flex shrink-0 items-start justify-between gap-3">
         <div class="min-w-0">
-          <h1 class="truncate text-xl font-semibold tracking-tight text-txt">{{ t(titleKey) }}</h1>
+          <h1 class="page-heading truncate text-xl tracking-tight">{{ t(titleKey) }}</h1>
           <p v-if="descriptionKey" class="mt-1 text-sm text-txt3">{{ t(descriptionKey) }}</p>
         </div>
         <slot name="actions" />

@@ -11,7 +11,7 @@ withDefaults(defineProps<{ icon: string; title: string; description?: string; le
         <Icon :name="icon" :size="20" :interactive="false" />
       </span>
       <div class="min-w-0">
-        <component :is="level === 1 ? 'h1' : 'h2'" class="settings-page-header-title">{{ title }}</component>
+        <component :is="level === 1 ? 'h1' : 'h2'" class="settings-page-header-title page-heading">{{ title }}</component>
         <p v-if="description" class="settings-page-header-desc">{{ description }}</p>
       </div>
     </div>
@@ -46,9 +46,7 @@ withDefaults(defineProps<{ icon: string; title: string; description?: string; le
 }
 .settings-page-header-title {
   margin: 0;
-  color: rgb(var(--c-txt));
   font-size: 22px;
-  font-weight: 600;
   line-height: 30px;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
@@ -57,7 +55,7 @@ withDefaults(defineProps<{ icon: string; title: string; description?: string; le
   margin: 2px 0 0;
   max-width: 640px;
   color: rgb(var(--c-txt3));
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   line-height: 20px;
 }
 .settings-page-header-actions {
