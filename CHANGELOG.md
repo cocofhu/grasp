@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 对话中的引导（Steer）图片改为与普通消息相同的小方形缩略图，宽幅截图不再铺满对话列，点击仍可放大。
+
 - 首次引导创建的 Solo 默认带上 `grasp-tool`、`chrome-devtools` 和 `desktop` 三个 MCP，开箱即可操作浏览器和沙箱桌面。`desktop` 需要桌面镜像，在默认镜像上只返回提示；`blender` 仍需在 MCP 页手动快捷添加。已存在的 Solo 不受影响。
 
 - 侧栏「历史执行」里的工作流运行和 Solo 会话都可以右键（触屏长按）打开菜单：重命名、删除，工作流运行另有「工作流视图」。删除前会确认；删除当前打开的运行或会话后回到首页。
