@@ -936,13 +936,7 @@ onBeforeUnmount(() => {
           />
           <div class="home-composer__field relative px-4 pb-3 pt-4">
             <label class="sr-only" for="home-composer-input">{{ placeholderPrimary }}</label>
-            <ComposerReferenceChips
-              :references="mentionEnabled ? mention.refs.value : []"
-              :default-repo="mentionDefaultRepo"
-              removable
-              test-id="home-reference-chips"
-              @remove="mention.drop"
-            >
+            <ComposerReferenceChips :composer="mention" test-id="home-reference-chips">
               <textarea
                 id="home-composer-input"
                 ref="textareaRef"
