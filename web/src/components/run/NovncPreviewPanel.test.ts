@@ -8,6 +8,7 @@ import enPages from '@/locales/en/pages.json'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import NovncPreviewPanel from './NovncPreviewPanel.vue'
+import { DESKTOP_POLL_MAX_FAILURES, DESKTOP_POLL_MS } from '@/lib/composables/useDesktopControl'
 
 class MockWebSocket {
   static OPEN = 1
@@ -710,6 +711,60 @@ describe('NovncPreviewPanel', () => {
     expect(computer.find('[data-testid="desktop-status-bar"]').exists()).toBe(true)
     expect(computer.find('input[type="text"]').exists()).toBe(false)
     computer.unmount()
+  })
+
+  it('电脑 view never flashes the browser toolbar while the desktop status is pending', async () => {
+    const desktopStatus = { ...browserStatus, mode: 'desktop', shellReady: true, agentActive: true }
+    let answer!: (value: typeof desktopStatus) => void
+    apiMocks.sandboxDesktop.mockReturnValue(new Promise(resolve => { answer = resolve }))
+    rfbMocks.holdConnect = true
+    const wrapper = mountNovnc({ console: true, computer: true })
+    await nextTick()
+    expect(wrapper.find('[data-testid="novnc-computer-loading"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="desktop-status-bar"]').exists()).toBe(true)
+    expect(wrapper.find('input[type="text"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="desktop-agent"]').exists()).toBe(false)
+
+    answer(desktopStatus)
+    await flushPromises()
+    expect(wrapper.find('input[type="text"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="desktop-agent"]').text()).toBe('Agent 运行中')
+    wrapper.unmount()
+  })
+
+  it('电脑 view falls back to the browser toolbar once the sandbox reports the browser image', async () => {
+    const wrapper = mountNovnc({ console: true, computer: true })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="desktop-status-bar"]').exists()).toBe(false)
+    expect(wrapper.find('input[type="text"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('电脑 view keeps the desktop shell while booting and falls back once the screen connects without a status', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      apiMocks.sandboxDesktop.mockRejectedValue(new Error('404'))
+      rfbMocks.holdConnect = true
+      const booting = mountNovnc({ console: true, computer: true })
+      await flushPromises()
+      vi.advanceTimersByTime(DESKTOP_POLL_MS * (DESKTOP_POLL_MAX_FAILURES + 1))
+      await flushPromises()
+      expect(booting.find('[data-testid="desktop-status-bar"]').exists()).toBe(true)
+      expect(booting.find('input[type="text"]').exists()).toBe(false)
+      booting.unmount()
+
+      rfbMocks.holdConnect = false
+      const connected = mountNovnc({ console: true, computer: true })
+      await flushPromises()
+      expect(connected.find('[data-testid="desktop-status-bar"]').exists()).toBe(true)
+      vi.advanceTimersByTime(DESKTOP_POLL_MS * (DESKTOP_POLL_MAX_FAILURES + 1))
+      await flushPromises()
+      expect(connected.find('[data-testid="desktop-status-bar"]').exists()).toBe(false)
+      expect(connected.find('input[type="text"]').exists()).toBe(true)
+      connected.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('desktop image: status bar, take over reports holder=user with heartbeat, return and unmount hand back', async () => {

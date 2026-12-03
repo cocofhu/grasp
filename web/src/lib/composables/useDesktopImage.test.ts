@@ -14,16 +14,17 @@ const status = (mode: string) => ({ mode, shellReady: false, agentActive: false,
 
 function harness(id = ref<number | null>(7)) {
   const onBrowser = vi.fn()
+  const onUnavailable = vi.fn()
   let out!: ReturnType<typeof useDesktopImage>
   const w = mount(
     defineComponent({
       setup() {
-        out = useDesktopImage(() => id.value, { onBrowser })
+        out = useDesktopImage(() => id.value, { onBrowser, onUnavailable })
         return () => h('div')
       },
     }),
   )
-  return { w, id, onBrowser, desktopImage: () => out.desktopImage.value }
+  return { w, id, onBrowser, onUnavailable, desktopImage: () => out.desktopImage.value }
 }
 
 describe('useDesktopImage', () => {
@@ -58,8 +59,12 @@ describe('useDesktopImage', () => {
   it('gives up after the try limit and on unmount', async () => {
     sandboxDesktop.mockRejectedValue(new Error('down'))
     const h = harness()
-    await vi.advanceTimersByTimeAsync(DESKTOP_IMAGE_RETRY_MS * (DESKTOP_IMAGE_MAX_TRIES + 5))
+    await vi.advanceTimersByTimeAsync(DESKTOP_IMAGE_RETRY_MS * (DESKTOP_IMAGE_MAX_TRIES - 2))
+    expect(h.onUnavailable).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(DESKTOP_IMAGE_RETRY_MS * 7)
     expect(sandboxDesktop).toHaveBeenCalledTimes(DESKTOP_IMAGE_MAX_TRIES)
+    expect(h.onUnavailable).toHaveBeenCalledTimes(1)
+    expect(h.onBrowser).not.toHaveBeenCalled()
     h.w.unmount()
   })
 
