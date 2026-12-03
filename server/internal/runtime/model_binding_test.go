@@ -190,6 +190,12 @@ func TestApplyModelBindingConfigurationSiteOverridesAgentSite(t *testing.T) {
 		{"codebuddy", "ioa", map[string]string{EnvCodeBuddyRegion: "public", EnvCodeBuddyInternet: "staging-edge"}, func(out map[string]string) bool {
 			return out[EnvCodeBuddyRegion] == "ioa" && out[EnvCodeBuddyInternet] == "staging-edge"
 		}},
+		{"codebuddy", "public", map[string]string{EnvCodeBuddyRegion: "staging"}, func(out map[string]string) bool {
+			return out[EnvCodeBuddyRegion] == "staging" && out[EnvCodeBuddyInternet] == "public"
+		}},
+		{"codebuddy", "ioa", map[string]string{EnvCodeBuddyRegion: "staging"}, func(out map[string]string) bool {
+			return out[EnvCodeBuddyRegion] == "ioa" && out[EnvCodeBuddyInternet] == "ioa"
+		}},
 		{"trae", "cn", map[string]string{EnvTraeRegion: "intl"}, func(out map[string]string) bool {
 			return out[EnvTraeRegion] == "cn" && out[EnvTraeCLIHost] == ""
 		}},

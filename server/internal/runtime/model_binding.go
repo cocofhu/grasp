@@ -129,6 +129,10 @@ func applyConfigurationSite(env map[string]string, backend, site string) {
 	}
 	switch NormalizeBackend(backend) {
 	case BackendCodeBuddy:
+		// Staging runs on the public site; a manual staging Agent keeps it.
+		if site == "public" && strings.EqualFold(strings.TrimSpace(env[EnvCodeBuddyRegion]), "staging") {
+			return
+		}
 		env[EnvCodeBuddyRegion] = site
 	case BackendTrae:
 		env[EnvTraeRegion] = site
