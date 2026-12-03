@@ -116,6 +116,7 @@ import ReferencePlusMenu from '@/components/solo/ReferencePlusMenu.vue'
 import { useReferenceComposer } from '@/lib/solo/useReferenceComposer'
 import type { ReferenceScope, ReferenceTab } from '@/lib/solo/useReferenceSearch'
 import type { MessageReference, ReferenceInput } from '@/lib/api/apiTypes'
+import { inlineReferences, referenceLabel } from '@/lib/solo/referenceTokens'
 import { blockedReferenceDrop } from '@/lib/solo/referenceDrag'
 import { visitModelSelectVisible } from '@/lib/run/visitModel'
 
@@ -305,6 +306,14 @@ const liveHost = inject(LIVE_CARD_HOST, null)
 function humanBubbleText(t: ClarifyTurn): string {
   if (!isLiveCardText(t)) return t.text || ''
   return liveHost ? '' : t.live?.prompt || ''
+}
+
+/** References whose `@label` is not in the bubble text; the bubble shows the rest in place. */
+function asideReferences(t: ClarifyTurn): MessageReference[] {
+  const refs = t.references || []
+  const text = humanBubbleText(t)
+  if (!refs.length || !text) return refs
+  return inlineReferences(text, refs, (r) => referenceLabel(r)).rest
 }
 
 /** turn_begin of an auto stream carries no human text; nothing to draw. */
@@ -981,8 +990,8 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
             :compact="liveCards.latest.get(t.live.sid) !== i || humanLiveCardLoading(t.live, i)"
             :loading="humanLiveCardLoading(t.live, i)"
           />
-          <div v-if="t.role === 'human' && t.references?.length" class="mb-1.5 flex flex-wrap justify-end gap-1.5" data-testid="clarify-turn-references">
-            <ReferenceChip v-for="r in t.references" :key="r.id || r.target" :reference="r" :link="!t.localPending" />
+          <div v-if="t.role === 'human' && asideReferences(t).length" class="mb-1.5 flex flex-wrap justify-end gap-1.5" data-testid="clarify-turn-references">
+            <ReferenceChip v-for="r in asideReferences(t)" :key="r.id || r.target" :reference="r" :link="!t.localPending" />
           </div>
           <!-- annotation chips attached to this human review turn -->
           <div v-if="t.role === 'human' && t.annotations && t.annotations.length" class="mb-1.5 flex flex-wrap gap-1.5 justify-end">
@@ -1155,6 +1164,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
             v-else-if="humanBubbleText(t)"
             test-id="clarify-human-message"
             :text="humanBubbleText(t)"
+            :references="t.references"
             :created-at="t.at"
           />
 
@@ -1545,7 +1555,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
       >
         <template #input>
           <input ref="fileInput" type="file" multiple class="hidden" @change="onPickFiles" />
-          <ComposerReferenceChips :references="mention.refs.value" :removable="!composerInputLocked" test-id="clarify-reference-chips" @remove="mention.drop">
+          <ComposerReferenceChips :composer="mention" test-id="clarify-reference-chips">
             <textarea
               ref="textareaRef"
               v-model="draft"

@@ -137,13 +137,13 @@ describe('SoloSessionPane @ references', () => {
     await key(w, 'Enter')
     await flushPromises()
     const ta = w.find('textarea').element as HTMLTextAreaElement
-    expect(ta.value).toBe('看看 ')
+    expect(ta.value).toBe('看看 @登录重构 ')
     expect(w.find('[data-testid="solo-reference-picker"]').exists()).toBe(false)
     expect(w.findAll('[data-testid="solo-composer-references"] [data-testid="solo-reference-chip"]').length).toBe(1)
 
     await key(w, 'Enter')
     await flushPromises()
-    expect(box.send).toHaveBeenCalledWith('看看', [], [{ kind: 'solo', target: 's2', title: '登录重构' }], [])
+    expect(box.send).toHaveBeenCalledWith('看看 @登录重构', [], [{ kind: 'solo', target: 's2', title: '登录重构' }], [])
     expect(ta.value).toBe('')
   })
 
@@ -159,7 +159,7 @@ describe('SoloSessionPane @ references', () => {
     expect(box.send).toHaveBeenCalledWith('a @b', [], [], [])
   })
 
-  it('turns a pasted GitHub URL into a short #n chip and drops it on Backspace', async () => {
+  it('turns a pasted GitHub URL into a short #n token and drops it on edit', async () => {
     const w = mountPane()
     const ta = w.find('textarea')
     const el = ta.element as HTMLTextAreaElement
@@ -169,17 +169,17 @@ describe('SoloSessionPane @ references', () => {
     el.dispatchEvent(paste)
     await flushPromises()
     expect(paste.defaultPrevented).toBe(true)
-    expect(el.value).toBe('')
+    expect(el.value).toBe('@#7 ')
     expect(w.find('[data-testid="solo-reference-chip"]').text()).toContain('#7')
 
-    el.setSelectionRange(0, 0)
+    el.setSelectionRange(3, 3)
     await key(w, 'Backspace')
     await flushPromises()
-    expect(el.value).toBe('')
+    expect(el.value).toBe(' ')
     expect(w.find('[data-testid="solo-composer-references"]').exists()).toBe(false)
   })
 
-  it('turns several pasted links into chips and keeps those past the limit as text', async () => {
+  it('turns several pasted links into tokens and keeps those past the limit as text', async () => {
     const w = mountPane()
     const el = w.find('textarea').element as HTMLTextAreaElement
     el.setSelectionRange(0, 0)
@@ -189,7 +189,7 @@ describe('SoloSessionPane @ references', () => {
     el.dispatchEvent(paste)
     await flushPromises()
     expect(paste.defaultPrevented).toBe(true)
-    expect(el.value).toBe(urls[5])
+    expect(el.value).toBe(`@#184 @#132 @#135 @#136 @#137 ${urls[5]}`)
     expect(w.findAll('[data-testid="solo-reference-chip"]').map((c) => c.text())).toEqual(['#184', '#132', '#135', '#136', '#137'].map((n) => expect.stringContaining(n)))
   })
 
@@ -209,7 +209,7 @@ describe('SoloSessionPane @ references', () => {
     await new Promise((resolve) => setTimeout(resolve, 160))
     await w.get('[data-testid="solo-reference-option-art-design"]').trigger('click')
     await key(w, 'Enter')
-    expect(box.send).toHaveBeenCalledWith('', [], [
+    expect(box.send).toHaveBeenCalledWith('@#24 @design.md', [], [
       { kind: 'github_discussion', target: 'acme/web#24', title: '' },
       { kind: 'artifact', target: 'art-design', title: 'design.md' },
     ], [])
@@ -227,11 +227,14 @@ describe('SoloSessionPane @ references', () => {
     await flushPromises()
     await w.find('[data-testid="solo-reference-option-acme/web#7"]').trigger('click')
     await flushPromises()
-    expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe('')
+    const el = w.find('textarea').element as HTMLTextAreaElement
+    expect(el.value).toBe('@#7 ')
     expect(w.find('[data-testid="solo-send"]').attributes('disabled')).toBeUndefined()
-    await w.find('[data-testid="solo-composer-references"] button').trigger('click')
+    el.setSelectionRange(3, 3)
+    await key(w, 'Backspace')
+    await flushPromises()
+    expect(el.value).toBe(' ')
     expect(w.find('[data-testid="solo-composer-references"]').exists()).toBe(false)
-    expect(w.find('[data-testid="solo-send"]').attributes('disabled')).toBeDefined()
   })
 
   it('renders reference chips on history turns and queued rows', async () => {
