@@ -1,5 +1,6 @@
 import { api } from '@/lib/api/api'
 import type { CliCatalogModel } from '@/lib/api/apiTypes'
+import { cliCatalogKey } from './cliCatalogKey'
 
 /**
  * Reads a coding CLI's model shortlist through the server.
@@ -12,10 +13,7 @@ import type { CliCatalogModel } from '@/lib/api/apiTypes'
 const once = new Map<string, Promise<CliCatalogModel[]>>()
 const failed = new Set<string>()
 
-function cacheKey(backend: string, site: string): string {
-  const id = backend.trim().toLowerCase()
-  return site.trim() ? `${id}@${site.trim()}` : id
-}
+const cacheKey = cliCatalogKey
 
 /** A site narrows the list to models that vendor site's accounts accept. */
 export function loadCliModels(backend: string, site = ''): Promise<CliCatalogModel[]> {

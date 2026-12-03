@@ -121,17 +121,16 @@ func ApplyModelBinding(env map[string]string, backend string, binding *modelrout
 }
 
 // applyConfigurationSite makes a model group's site win over the Agent's site
-// env, including official overrides that mergeRegionEnv would otherwise keep.
+// alias. Official vars (CODEBUDDY_INTERNET_ENVIRONMENT, TRAECLI_HOST) here are
+// manual Agent overrides, e.g. an enterprise Trae domain, and still win.
 func applyConfigurationSite(env map[string]string, backend, site string) {
 	if site == "" {
 		return
 	}
 	switch NormalizeBackend(backend) {
 	case BackendCodeBuddy:
-		delete(env, EnvCodeBuddyInternet)
 		env[EnvCodeBuddyRegion] = site
 	case BackendTrae:
-		delete(env, EnvTraeCLIHost)
 		env[EnvTraeRegion] = site
 	case BackendKimiCode:
 		env[EnvKimiCodeRegion] = site

@@ -184,11 +184,20 @@ func TestApplyModelBindingConfigurationSiteOverridesAgentSite(t *testing.T) {
 		env           map[string]string
 		check         func(map[string]string) bool
 	}{
-		{"codebuddy", "ioa", map[string]string{EnvCodeBuddyRegion: "public", EnvCodeBuddyInternet: "public"}, func(out map[string]string) bool {
+		{"codebuddy", "ioa", map[string]string{EnvCodeBuddyRegion: "public"}, func(out map[string]string) bool {
 			return out[EnvCodeBuddyRegion] == "ioa" && out[EnvCodeBuddyInternet] == "ioa"
 		}},
-		{"trae", "cn", map[string]string{EnvTraeRegion: "intl", EnvTraeCLIHost: TraeIntlHost}, func(out map[string]string) bool {
+		{"codebuddy", "ioa", map[string]string{EnvCodeBuddyRegion: "public", EnvCodeBuddyInternet: "staging-edge"}, func(out map[string]string) bool {
+			return out[EnvCodeBuddyRegion] == "ioa" && out[EnvCodeBuddyInternet] == "staging-edge"
+		}},
+		{"trae", "cn", map[string]string{EnvTraeRegion: "intl"}, func(out map[string]string) bool {
 			return out[EnvTraeRegion] == "cn" && out[EnvTraeCLIHost] == ""
+		}},
+		{"trae", "intl", map[string]string{EnvTraeRegion: "cn"}, func(out map[string]string) bool {
+			return out[EnvTraeRegion] == "intl" && out[EnvTraeCLIHost] == TraeIntlHost
+		}},
+		{"trae", "intl", map[string]string{EnvTraeCLIHost: "https://corp.example"}, func(out map[string]string) bool {
+			return out[EnvTraeRegion] == "intl" && out[EnvTraeCLIHost] == "https://corp.example"
 		}},
 		{"kimi_code", "cn", map[string]string{EnvKimiCodeRegion: "intl"}, func(out map[string]string) bool { return out[EnvKimiCodeRegion] == "cn" }},
 		{"codebuddy", "", map[string]string{EnvCodeBuddyRegion: "internal"}, func(out map[string]string) bool {

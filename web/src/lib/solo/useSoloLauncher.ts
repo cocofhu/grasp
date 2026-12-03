@@ -5,7 +5,7 @@ import { api } from '@/lib/api/api'
 import { loadCliModels } from '@/lib/agent/cliCatalog'
 import type { Agent, CliCatalogModel, CredentialItem, MessageReference, ModelConfiguration, ModelConnection, Project, SoloSession } from '@/lib/api/apiTypes'
 import type { ClarifyImage } from '@/lib/shared/types'
-import { boundModelChoices, defaultReasoningEffort, listedEfforts } from './configuredModels'
+import { boundModelChoices, configurationCatalog, defaultReasoningEffort, listedEfforts } from './configuredModels'
 import { parseModelRoute, boundConfigurationIds, effectiveModelAgent } from '@/lib/agent/modelBindings'
 import { ensureModelCatalogEvents, modelCatalogRevision } from '@/lib/api/modelCatalogEvents'
 import { soloPrefs } from './soloPrefs'
@@ -76,10 +76,14 @@ export function useSoloLauncher() {
     }
   })
   let cliGeneration = 0
-  watch(() => boundConfigurationIds(agent.value?.modelBinding, configurations.value).map(id => configurations.value.find(row => row.id === id)?.backend || '').join('|'), async (backends) => {
+  const boundCatalogs = computed(() => {
+    const rows = boundConfigurationIds(agent.value?.modelBinding, configurations.value).map(id => configurations.value.find(row => row.id === id)).filter((row): row is ModelConfiguration => !!row)
+    return [...new Map(rows.map(row => configurationCatalog(row)).map(item => [item.key, item])).values()]
+  })
+  watch(() => boundCatalogs.value.map(item => item.key).join('|'), async () => {
     const generation = ++cliGeneration
     cliReady.value = false
-    const rows = await Promise.all([...new Set(backends.split('|').filter(Boolean))].map(async backend => [backend, await loadCliModels(backend)] as const))
+    const rows = await Promise.all(boundCatalogs.value.map(async item => [item.key, await loadCliModels(item.backend, item.site)] as const))
     if (generation !== cliGeneration) return
     cliModels.value = Object.fromEntries(rows)
     cliReady.value = true

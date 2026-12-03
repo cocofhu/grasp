@@ -121,6 +121,14 @@ func TestCodeBuddySiteCatalogs(t *testing.T) {
 	}
 }
 
+func TestCatalogKeyMatchesTheWebKey(t *testing.T) {
+	for in, want := range map[[2]string]string{{" CodeBuddy ", " ioa "}: "codebuddy@ioa", {"codebuddy", ""}: "codebuddy", {"cursor", " "}: "cursor"} {
+		if got := CatalogKey(in[0], in[1]); got != want {
+			t.Fatalf("CatalogKey(%q, %q) = %q, want %q", in[0], in[1], got, want)
+		}
+	}
+}
+
 func TestUnknownBackendsGetNothing(t *testing.T) {
 	for _, b := range []string{"opencode", "", "nope"} {
 		if got := Models(b); len(got) != 0 {

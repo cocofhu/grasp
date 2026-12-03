@@ -247,6 +247,16 @@ var siteCatalog = map[string]map[string][]Model{
 	"codebuddy": {"public": codeBuddyPublic, "internal": codeBuddyInternal, "ioa": codeBuddyIOA},
 }
 
+// CatalogKey names one backend+site list in catalog maps sent to the web, which
+// builds the same key (cliCatalogKey) from a group's backend and site.
+func CatalogKey(backend, site string) string {
+	id := strings.ToLower(strings.TrimSpace(backend))
+	if site = strings.TrimSpace(site); site != "" {
+		return id + "@" + site
+	}
+	return id
+}
+
 // ModelsForSite answers the shortlist for a backend on one vendor site. An
 // empty or unknown site gets the backend's default list.
 func ModelsForSite(backend, site string) []Model {
