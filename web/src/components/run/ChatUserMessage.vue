@@ -12,7 +12,7 @@ import { readPreviewMessage } from '@/lib/shared/previewPickUrl'
 import type { ReactAnnotation } from '@/lib/shared/types'
 import ReferenceChip from '@/components/solo/ReferenceChip.vue'
 import type { MessageReference } from '@/lib/api/apiTypes'
-import { inlineReferences, referenceLabel } from '@/lib/solo/referenceTokens'
+import { inlineReferences, referenceLabel, rememberReferenceCopy } from '@/lib/solo/referenceTokens'
 import { renderChatMarkdown } from '@/lib/shared/markdown'
 import { fmtTime } from '@/lib/shared/format'
 import ChatCopyButton from '@/components/chat/ChatCopyButton.vue'
@@ -45,6 +45,12 @@ const copyLabel = computed(() => i18n.global.t('pages.chatMessageInfo.copyMessag
 const inline = computed(() =>
   props.references?.length ? inlineReferences(body.value, props.references, (r) => referenceLabel(r, props.defaultRepo)).inline : [],
 )
+
+/** Pasting the copied text into a composer turns its `@label`s back into references. */
+function rememberCopy() {
+  const text = message.value.text
+  if (props.references?.length) rememberReferenceCopy(text, inlineReferences(text, props.references, (r) => referenceLabel(r, props.defaultRepo)).inline)
+}
 
 /** Private-use markers survive markdown untouched, then become chip slots. */
 const html = computed(() => {
@@ -105,7 +111,7 @@ onBeforeUnmount(unmountChips)
     </div>
     <div v-if="copyable && message.text.trim()" class="chat-user-actions" data-testid="chat-user-actions">
       <time v-if="stamp" :datetime="stamp" :title="fmtTime(stamp)" class="tabular-nums">{{ clockTime }}</time>
-      <ChatCopyButton :text="message.text" :label="copyLabel" tip-align="end" />
+      <ChatCopyButton :text="message.text" :label="copyLabel" tip-align="end" @click="rememberCopy" />
     </div>
   </div>
 </template>

@@ -1,106 +1,193 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import ReferenceChip from '@/components/solo/ReferenceChip.vue'
-import type { MessageReference } from '@/lib/api/apiTypes'
+import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
+import Icon from '@/components/ui/Icon.vue'
+import { referenceIcon, referenceTone } from '@/lib/solo/referenceDisplay'
+import { applyEdit } from '@/lib/solo/referenceTokens'
+import type { ReferenceComposer } from '@/lib/solo/useReferenceComposer'
 
+/**
+ * Draws each reference's `@label` span as a chip exactly where it sits in the
+ * slotted textarea. A mirror with the textarea's text metrics renders the
+ * text on top while the textarea's own glyphs go transparent, so typing, the
+ * caret, selection, IME and undo all stay native.
+ */
 const props = defineProps<{
-  references: MessageReference[]
-  defaultRepo?: string
-  removable?: boolean
+  composer: ReferenceComposer
   testId: string
 }>()
-const emit = defineEmits<{ (e: 'remove', index: number): void }>()
 
-const GAP = 6
-/** Text needs at least this much of the first line, or the chips get a line of their own. */
-const MIN_TEXT = 120
+const MIRRORED = [
+  'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontStretch', 'fontVariant', 'fontFeatureSettings', 'fontKerning',
+  'lineHeight', 'letterSpacing', 'wordSpacing', 'textIndent', 'textTransform', 'textAlign', 'direction', 'tabSize',
+  'whiteSpace', 'wordBreak', 'overflowWrap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'color', 'opacity',
+] as const
 
 const host = ref<HTMLElement | null>(null)
-const chips = ref<HTMLElement | null>(null)
-/** Chips share the textarea's first line; the textarea indents that line by their width. */
-const inline = ref(true)
-const indent = ref(0)
-const top = ref(0)
+const live = ref('')
+const box = ref<CSSProperties>({})
 const scroll = ref(0)
+let field: HTMLTextAreaElement | null = null
 let observer: ResizeObserver | null = null
 
-function field(): HTMLTextAreaElement | null {
-  return host.value?.querySelector('textarea') ?? null
-}
+/** Tokens over the text the textarea shows now; mid-IME it runs ahead of the model. */
+const shown = computed(() => {
+  const model = props.composer.text.value
+  const tokens = props.composer.tokens.value
+  return live.value === model ? tokens : applyEdit(tokens, model, live.value)
+})
+const active = computed(() => shown.value.length > 0)
 
 function measure() {
-  const el = field()
-  const row = chips.value
-  if (!el) return
-  if (!props.references.length || !row) {
-    el.style.textIndent = ''
-    return
+  const el = field
+  if (!el || !host.value) return
+  el.classList.toggle('composer-ref-field', active.value)
+  if (!active.value) return
+  const cs = getComputedStyle(el)
+  const style: Record<string, string> = {}
+  for (const key of MIRRORED) style[key] = cs[key]
+  const at = el.getBoundingClientRect()
+  const base = host.value.getBoundingClientRect()
+  box.value = {
+    ...style,
+    top: `${at.top - base.top + el.clientTop}px`,
+    left: `${at.left - base.left + el.clientLeft}px`,
+    width: `${el.clientWidth}px`,
+    height: `${el.clientHeight}px`,
   }
-  const style = getComputedStyle(el)
-  const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5
-  const items = Array.from(row.querySelectorAll<HTMLElement>('[data-testid="solo-reference-chip"]'))
-  const width = items.reduce((sum, item) => sum + item.offsetWidth, 0) + GAP * Math.max(0, items.length - 1)
-  inline.value = width + GAP + MIN_TEXT <= el.clientWidth
-  indent.value = inline.value ? width + GAP : 0
-  const offset = el.getBoundingClientRect().top - (host.value?.getBoundingClientRect().top ?? 0)
-  top.value = offset + (parseFloat(style.paddingTop) || 0) + (lineHeight - row.offsetHeight) / 2
-  el.style.textIndent = inline.value ? `${indent.value}px` : ''
   scroll.value = el.scrollTop
 }
 
-function onScroll() {
-  scroll.value = field()?.scrollTop ?? 0
+function sync() {
+  if (!field) return
+  live.value = field.value
+  void nextTick(measure)
 }
 
-watch(() => props.references.map((r) => r.target).join('\n'), () => void nextTick(measure), { flush: 'post' })
+function onScroll() {
+  scroll.value = field?.scrollTop ?? 0
+}
+
+function onSelection() {
+  if (field && document.activeElement === field) props.composer.snapSelection()
+}
+
+const onCopy = (e: ClipboardEvent) => props.composer.onCopy(e)
+const onCut = (e: ClipboardEvent) => props.composer.onCut(e)
+
+watch([() => props.composer.text.value, () => props.composer.tokens.value], () => void nextTick(sync), { flush: 'post' })
+watch(active, () => void nextTick(measure))
 
 onMounted(() => {
-  measure()
-  field()?.addEventListener('scroll', onScroll, { passive: true })
+  field = host.value?.querySelector('textarea') ?? null
+  if (!field) return
+  field.addEventListener('input', sync)
+  field.addEventListener('scroll', onScroll, { passive: true })
+  field.addEventListener('copy', onCopy)
+  field.addEventListener('cut', onCut)
+  field.addEventListener('mouseup', onSelection)
+  document.addEventListener('selectionchange', onSelection)
   observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => measure())
-  if (host.value) observer?.observe(host.value)
-  if (chips.value) observer?.observe(chips.value)
-})
-watch(chips, (el, prev) => {
-  if (prev) observer?.unobserve(prev)
-  if (el) observer?.observe(el)
+  observer?.observe(field)
+  sync()
 })
 onBeforeUnmount(() => {
   observer?.disconnect()
-  const el = field()
-  el?.removeEventListener('scroll', onScroll)
-  if (el) el.style.textIndent = ''
+  document.removeEventListener('selectionchange', onSelection)
+  if (!field) return
+  field.removeEventListener('input', sync)
+  field.removeEventListener('scroll', onScroll)
+  field.removeEventListener('copy', onCopy)
+  field.removeEventListener('cut', onCut)
+  field.removeEventListener('mouseup', onSelection)
+  field.classList.remove('composer-ref-field')
 })
 
-/** Clicks on the gap around chips still focus the text. */
-function focusField(e: MouseEvent) {
-  if (e.target === e.currentTarget) field()?.focus()
+/** The textarea's text with token spans as chips; a trailing newline still gets its line. */
+function MirrorText() {
+  const text = live.value
+  const out: (string | ReturnType<typeof h>)[] = []
+  let at = 0
+  for (const token of shown.value) {
+    if (token.start > at) out.push(text.slice(at, token.start))
+    const span = text.slice(token.start, token.end)
+    out.push(h('span', { class: ['composer-ref', `composer-ref--${token.ref.kind}`], 'data-testid': 'solo-reference-chip' }, [
+      h('span', { class: 'composer-ref__at' }, [
+        h('span', { class: ['composer-ref__icon', referenceTone(token.ref)] }, [h(Icon, { name: referenceIcon(token.ref), size: 12, interactive: false })]),
+        h('span', { class: 'composer-ref__glyph' }, '@'),
+      ]),
+      span.slice(1),
+    ]))
+    at = token.end
+  }
+  out.push(text.slice(at), '\u200b')
+  return out
 }
 </script>
 
 <template>
   <div ref="host" class="relative min-w-0">
-    <div
-      v-if="references.length"
-      ref="chips"
-      :data-testid="testId"
-      class="composer-ref-chips z-[1] flex min-w-0 flex-wrap gap-1.5"
-      :class="inline ? 'absolute left-0 w-max max-w-full' : 'mb-1.5'"
-      :style="inline ? { top: `${top - scroll}px`, visibility: scroll > top + 4 ? 'hidden' : undefined } : undefined"
-      @mousedown="focusField"
-    >
-      <TransitionGroup name="ref-chip" tag="div" class="contents">
-        <ReferenceChip
-          v-for="(reference, index) in references"
-          :key="reference.target"
-          :reference="reference"
-          :default-repo="defaultRepo"
-          :removable="removable"
-          inline
-          @remove="emit('remove', index)"
-        />
-      </TransitionGroup>
-    </div>
     <slot />
+    <div v-if="active" :data-testid="testId" class="composer-ref-mirror" :style="box" aria-hidden="true">
+      <div class="composer-ref-mirror__text" :style="{ transform: `translateY(${-scroll}px)` }"><MirrorText /></div>
+    </div>
   </div>
 </template>
+
+<style>
+/* The mirror draws the text; the textarea keeps the caret (currentColor) and selection. */
+.composer-ref-field {
+  -webkit-text-fill-color: transparent;
+}
+/* ::selection ignores the fill color; only `color` hides selected glyphs. Any ::selection rule drops the default highlight. */
+.composer-ref-field::selection {
+  background-color: Highlight;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+.composer-ref-mirror {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  overflow: hidden;
+  pointer-events: none;
+}
+.composer-ref-mirror__text {
+  min-height: 100%;
+}
+/* Pill drawn around the glyphs without changing their width, so the mirror stays aligned. */
+.composer-ref {
+  border-radius: 5px;
+  background: rgb(var(--c-accent) / 0.12);
+  box-shadow: 0 0 0 2px rgb(var(--c-accent) / 0.12);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.composer-ref--solo {
+  background: rgb(var(--c-ok) / 0.12);
+  box-shadow: 0 0 0 2px rgb(var(--c-ok) / 0.12);
+}
+html:not(.light) .composer-ref {
+  background: rgb(var(--c-accent) / 0.22);
+  box-shadow: 0 0 0 2px rgb(var(--c-accent) / 0.22);
+}
+html:not(.light) .composer-ref--solo {
+  background: rgb(var(--c-ok) / 0.16);
+  box-shadow: 0 0 0 2px rgb(var(--c-ok) / 0.16);
+}
+/* The icon takes the @'s place; the @ stays (invisible) so widths match the textarea. */
+.composer-ref__at {
+  position: relative;
+}
+.composer-ref__glyph {
+  color: transparent;
+}
+.composer-ref__icon {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.composer-ref__icon:not([class*='ref-tone--']) {
+  color: rgb(var(--c-txt2));
+}
+</style>

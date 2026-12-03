@@ -14,8 +14,6 @@ const props = defineProps<{
   removable?: boolean
   /** History chips open their target; composer chips do not. */
   link?: boolean
-  /** Composer look: colored icon and text inside the input, no pill. */
-  inline?: boolean
 }>()
 const emit = defineEmits<{ (e: 'remove'): void }>()
 const { t } = useI18n()
@@ -59,7 +57,7 @@ function onDragStart(e: DragEvent) {
     :is="!href ? 'span' : external ? 'a' : RouterLink"
     v-bind="linkAttrs"
     class="ref-chip"
-    :class="[`ref-chip--${reference.kind}`, { 'ref-chip--warn': warn, 'ref-chip--inline': inline }]"
+    :class="[`ref-chip--${reference.kind}`, { 'ref-chip--warn': warn }]"
     :title="tip"
     :draggable="dragRef ? 'true' : undefined"
     data-testid="solo-reference-chip"
@@ -102,37 +100,6 @@ a.ref-chip:hover,
 .ref-chip--warn {
   background: rgb(var(--c-err) / 0.1);
   color: rgb(var(--c-txt2));
-}
-/* Composer chips: same pill; on hover the icon turns into the remove button, so nothing shifts. */
-.ref-chip--inline {
-  position: relative;
-}
-.ref-chip--inline .ref-chip__x {
-  color: rgb(var(--c-txt2));
-}
-@media (hover: hover) {
-  .ref-chip--inline .ref-chip__x {
-    position: absolute;
-    top: 50%;
-    left: 5px;
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    transform: translateY(-50%);
-    opacity: 0;
-    transition: opacity 120ms ease;
-  }
-  .ref-chip--inline .ref-chip__icon {
-    transition: opacity 120ms ease;
-  }
-  .ref-chip--inline:hover .ref-chip__x,
-  .ref-chip--inline:focus-within .ref-chip__x {
-    opacity: 1;
-  }
-  .ref-chip--inline:hover .ref-chip__icon,
-  .ref-chip--inline:focus-within .ref-chip__icon {
-    opacity: 0;
-  }
 }
 .ref-chip__icon {
   display: grid;

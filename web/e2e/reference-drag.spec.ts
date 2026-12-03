@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 test.describe('Drag a session or an artifact into a composer', () => {
-  test('dropped references become chips and send with the artifact revision', async ({ page }) => {
+  test('dropped references land in the text and send with the artifact revision', async ({ page }) => {
     await page.goto('/reference-drag.html')
     const sources = page.getByTestId('drag-sources')
     const artifact = sources.getByTestId('artifact-file-chip')
@@ -11,18 +11,19 @@ test.describe('Drag a session or an artifact into a composer', () => {
 
     await input.fill('对比一下 ')
     await artifact.dragTo(input)
+    await expect(input).toHaveValue('对比一下 @design.md ')
     await session.dragTo(input)
-    await expect(input).toHaveValue('对比一下 ')
+    await expect(input).toHaveValue('对比一下 @design.md @登录重构 ')
     await expect(page.locator('[data-testid="clarify-hot-actions"] [data-testid="solo-reference-chip"]')).toHaveCount(2)
     await expect(page.getByTestId('attachment-drop-hint')).toHaveCount(0)
 
     await session.dragTo(input)
     await expect(page.getByTestId('attachment-drop-notice')).toHaveText('已经引用过了')
-    await expect(input).toHaveValue('对比一下 ')
+    await expect(input).toHaveValue('对比一下 @design.md @登录重构 ')
 
     await page.getByTestId('clarify-send-icon').click()
     const sent = page.getByTestId('reference-drag-last-sent')
-    await expect(sent).toContainText('"text":"对比一下"')
+    await expect(sent).toContainText('"text":"对比一下 @design.md @登录重构"')
     expect(JSON.parse(await sent.innerText()).references).toEqual([
       { kind: 'artifact', target: 'art-1', revision: 2 },
       { kind: 'solo', target: 'sess-other' },

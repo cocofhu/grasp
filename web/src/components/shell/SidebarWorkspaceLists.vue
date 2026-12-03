@@ -428,7 +428,6 @@ onBeforeUnmount(() => {
             >
               <span class="workspace-list-title">{{ soloTitle(entry.session) }}</span>
               <Icon v-if="entry.session.status === 'error'" name="alert" :size="14" :interactive="false" class="workspace-recent-ended is-failed" data-testid="sidebar-recent-ended" :title="t('common.status.failed')" />
-              <Icon v-else name="stop" :size="14" :interactive="false" class="workspace-recent-ended is-cancelled" data-testid="sidebar-recent-ended" :title="t('common.status.cancelled')" />
             </RouterLink>
             <RouterLink
               v-hover-ink
