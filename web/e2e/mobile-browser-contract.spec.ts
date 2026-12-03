@@ -171,8 +171,7 @@ test.describe('mobile browser contract', () => {
         await assertViewportContract(page)
         await input.press('ArrowDown')
         await input.press('Enter')
-        await expect(input).toHaveValue('')
-        await expect(page.getByTestId('solo-composer-references')).toContainText('Checklist.md')
+        await expect(input).toHaveValue('@Checklist.md ')
         await expect(picker).toBeHidden()
         await page.keyboard.insertText('@')
         await expect(picker).toBeVisible()
@@ -184,8 +183,6 @@ test.describe('mobile browser contract', () => {
         }).toBe(true)
         await input.press('Escape')
         await input.fill('')
-        await picked.getByRole('button').tap()
-        await expect(picked).toBeHidden()
       }
     }
   })
@@ -220,8 +217,7 @@ test.describe('mobile browser contract', () => {
     expect(bounds.y + bounds.height).toBeLessThanOrEqual(shortHeight)
     await picker.getByRole('option', { name: /Review\.md/ }).tap()
     await expect(input).toBeFocused()
-    await expect(input).toHaveValue('')
-    await expect(page.getByTestId('home-reference-chips')).toContainText('Review.md')
+    await expect(input).toHaveValue('@Review.md ')
     expect(pageErrors).toEqual([])
   })
 })
