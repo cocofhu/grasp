@@ -32,6 +32,7 @@
     "pendingRenameLabel": "Run name",
     "pendingNameEmpty": "Name cannot be empty",
     "pendingNameTooLong": "80 characters maximum",
+    "soloNameTooLong": "60 characters maximum",
     "pendingRenameFailed": "Save failed",
     "artifacts": "Artifacts",
     "notifications": "Notifications",

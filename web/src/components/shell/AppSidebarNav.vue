@@ -42,7 +42,7 @@ import { settingsItemActive, settingsNavItems } from '@/data/settingsNav'
 import { usePendingGates } from '@/lib/inbox/usePendingGates'
 import { useRunTerminalNotifications } from '@/lib/run/useRunTerminalNotifications'
 import { useToast } from '@/lib/composables/useToast'
-import { useSoloSessions } from '@/lib/solo/useSoloSessions'
+import { SOLO_TITLE_MAX, useSoloSessions } from '@/lib/solo/useSoloSessions'
 import { startReferenceDrag } from '@/lib/solo/referenceDrag'
 import type { SoloSession } from '@/lib/api/apiTypes'
 import SidebarWorkspaceLists from './SidebarWorkspaceLists.vue'
@@ -663,8 +663,8 @@ async function commitSoloRename(session: SoloSession) {
     refocusRename()
     return
   }
-  if ([...next].length > RUN_TITLE_MAX) {
-    toast.error(t('nav.pendingNameTooLong'))
+  if ([...next].length > SOLO_TITLE_MAX) {
+    toast.error(t('nav.soloNameTooLong'))
     refocusRename()
     return
   }
