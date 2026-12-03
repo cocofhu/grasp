@@ -7,15 +7,15 @@ import enPages from '@/locales/en/pages.json'
 import { sandboxPurposeLabelKey, sandboxSourceTextKey } from './sandboxPurposeLabel'
 
 describe('sandboxPurposeLabel', () => {
-  it('maps test to chat-test and keeps run separate', () => {
-    expect(sandboxPurposeLabelKey('test')).toBe('pages.sandboxes.purpose.test')
+  it('maps solo to the Solo session and keeps run separate', () => {
+    expect(sandboxPurposeLabelKey('solo')).toBe('pages.sandboxes.purpose.solo')
     expect(sandboxPurposeLabelKey('run')).toBe('pages.sandboxes.purpose.run')
 
-    expect(sandboxSourceTextKey('test')).toBe('pages.sandboxes.source.chatTest')
+    expect(sandboxSourceTextKey('solo')).toBe('pages.sandboxes.source.solo')
     expect(sandboxSourceTextKey('run')).toBeNull()
   })
 
-  it('zh/en labels name the chat test', () => {
+  it('zh/en labels name the Solo session', () => {
     const zh = createI18n({
       legacy: false,
       locale: 'zh-CN',
@@ -27,10 +27,10 @@ describe('sandboxPurposeLabel', () => {
       messages: { en: { ...enCommon, ...enPages } },
     })
 
-    expect(zh.global.t(sandboxPurposeLabelKey('test'))).toBe('测试')
-    expect(zh.global.t(sandboxSourceTextKey('test')!)).toBe('对话测试')
+    expect(zh.global.t(sandboxPurposeLabelKey('solo'))).toBe('Solo')
+    expect(zh.global.t(sandboxSourceTextKey('solo')!)).toBe('Solo 会话')
 
-    expect(en.global.t(sandboxPurposeLabelKey('test'))).toBe('Test')
-    expect(en.global.t(sandboxSourceTextKey('test')!)).toBe('Chat test')
+    expect(en.global.t(sandboxPurposeLabelKey('solo'))).toBe('Solo')
+    expect(en.global.t(sandboxSourceTextKey('solo')!)).toBe('Solo session')
   })
 })

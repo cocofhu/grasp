@@ -14,7 +14,6 @@ import (
 const (
 	GlobalTokenStatsSourceAll      = "all"
 	GlobalTokenStatsSourceWorkflow = "workflow"
-	GlobalTokenStatsSourceStudio   = "studio"
 	GlobalTokenStatsSourceSolo     = "solo"
 
 	// TokenStatsWindowCustom is echoed when an explicit from/to range is used.
@@ -39,7 +38,7 @@ type GlobalTokenStatsQuery struct {
 	Granularity      string // optional hour|day|week override
 	Timezone         string
 	UTCOffsetMinutes *int
-	Source           string // all|workflow|studio|solo
+	Source           string // all|workflow|solo
 	Status           string // ok|failed|cancelled
 	Phase            string // production|interactive|chat
 	ModelKey         string
@@ -59,7 +58,6 @@ type GlobalTokenStatsKPI struct {
 	CacheReadTokens  int64    `json:"cacheReadTokens"`
 	CacheWriteTokens int64    `json:"cacheWriteTokens"`
 	WorkflowTotal    int64    `json:"workflowTotal"`
-	StudioTotal      int64    `json:"studioTotal"`
 	SoloTotal        int64    `json:"soloTotal"`
 	FailedTotal      int64    `json:"failedTotal"`
 	RunCount         int      `json:"runCount"`
@@ -113,7 +111,7 @@ type GlobalTokenStatsNamedBucket struct {
 type GlobalTokenStatsTreeNode struct {
 	Key      string                     `json:"key"`
 	Name     string                     `json:"name"`
-	Kind     string                     `json:"kind"` // workflow|studio|solo|nodeType
+	Kind     string                     `json:"kind"` // workflow|solo|nodeType
 	Value    int64                      `json:"value"`
 	Cost     float64                    `json:"cost,omitempty"`
 	Children []GlobalTokenStatsTreeNode `json:"children,omitempty"`
@@ -578,7 +576,7 @@ func filterRowsByWindow(rows []globalTokenUsageRow, win windowSlice, loc *time.L
 
 type tokenBucketAgg struct {
 	input, output, cacheRead, cacheWrite int64
-	workflow, studio, solo, failed       int64
+	workflow, solo, failed               int64
 	cost                                 float64
 }
 
@@ -586,7 +584,6 @@ type globalAgg struct {
 	buckets      map[string]*tokenBucketAgg
 	composition  TokenStatsComposition
 	workflowTot  int64
-	studioTot    int64
 	soloTot      int64
 	failedTot    int64
 	cost         float64
@@ -740,12 +737,9 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 			agg.unpricedTot += total
 		}
 
-		switch row.source {
-		case GlobalTokenStatsSourceStudio:
-			agg.studioTot += total
-		case GlobalTokenStatsSourceSolo:
+		if row.source == GlobalTokenStatsSourceSolo {
 			agg.soloTot += total
-		default:
+		} else {
 			agg.workflowTot += total
 		}
 		if row.threadID != "" {
@@ -883,12 +877,9 @@ func namedAddTo(m map[string]*namedAgg, key string, row globalTokenUsageRow) {
 func addTreeRow(p *treeAgg, row globalTokenUsageRow) {
 	total := row.usage.Total()
 	var mid *treeAgg
-	switch row.source {
-	case GlobalTokenStatsSourceStudio:
-		mid = p.child("_studio", "Studio", "studio")
-	case GlobalTokenStatsSourceSolo:
+	if row.source == GlobalTokenStatsSourceSolo {
 		mid = p.child("_solo", "Solo", "solo")
-	default:
+	} else {
 		wfKey := orDefault(row.workflowID, "_unknown")
 		mid = p.child(wfKey, orDefault(row.workflowName, wfKey), "workflow")
 	}
@@ -953,12 +944,9 @@ func addUsageToBucket(b *tokenBucketAgg, u models.TokenUsage, source string) {
 	b.cacheRead += u.CacheReadTokens
 	b.cacheWrite += u.CacheWriteTokens
 	tot := u.Total()
-	switch source {
-	case GlobalTokenStatsSourceStudio:
-		b.studio += tot
-	case GlobalTokenStatsSourceSolo:
+	if source == GlobalTokenStatsSourceSolo {
 		b.solo += tot
-	default:
+	} else {
 		b.workflow += tot
 	}
 }
@@ -985,7 +973,6 @@ func bucketsFromAgg(buckets map[string]*tokenBucketAgg, nowLocal time.Time, win 
 			Bucket:           k,
 			Total:            b.input + b.output + b.cacheRead + b.cacheWrite,
 			WorkflowTotal:    b.workflow,
-			StudioTotal:      b.studio,
 			SoloTotal:        b.solo,
 			FailedTotal:      b.failed,
 			InputTokens:      b.input,
@@ -1010,7 +997,6 @@ func buildGlobalKPI(cur, prev *globalAgg) GlobalTokenStatsKPI {
 		CacheReadTokens:  cur.composition.CacheReadTokens,
 		CacheWriteTokens: cur.composition.CacheWriteTokens,
 		WorkflowTotal:    cur.workflowTot,
-		StudioTotal:      cur.studioTot,
 		SoloTotal:        cur.soloTot,
 		FailedTotal:      cur.failedTot,
 		RunCount:         len(cur.runSet),
@@ -1057,7 +1043,6 @@ func trendFromBuckets(buckets map[string]*tokenBucketAgg) []TokenStatsBucket {
 			Bucket:        k,
 			Total:         b.input + b.output + b.cacheRead + b.cacheWrite,
 			WorkflowTotal: b.workflow,
-			StudioTotal:   b.studio,
 			SoloTotal:     b.solo,
 			Cost:          b.cost,
 		})

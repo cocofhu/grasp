@@ -137,11 +137,11 @@ func TestCodexLiveSandboxSurvivesRenewalAndRelogin(t *testing.T) {
 				t.Fatal(err)
 			}
 			agent, _ = s.skills.Get(agent.Name)
-			row := models.Sandbox{Name: "codex-renewal", Profile: agent.Name, Purpose: "test", Status: "creating", Token: "test-password"}
+			row := models.Sandbox{Name: "codex-renewal", Profile: agent.Name, Purpose: SandboxPurposeSolo, ThreadID: "codex-thread", Status: "creating", Token: "test-password"}
 			if err := s.db.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
-			s.startContainer(row.ID, row.Name, row.Profile, "bound-run", row.Token, nil, agent, "")
+			s.startAgentContainer(row.ID, row.Name, row.Profile, row.ThreadID, "bound-run", row.Token, nil, agent, agentContainerExtra{Resident: true})
 			if err := s.db.First(&row, row.ID).Error; err != nil || row.Status != "running" {
 				t.Fatalf("sandbox did not start: %v %s", err, row.Error)
 			}

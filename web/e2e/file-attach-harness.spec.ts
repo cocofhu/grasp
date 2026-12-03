@@ -109,16 +109,13 @@ test.describe('ClarifyChat arbitrary file attachments', () => {
     await expect(page.getByTestId('attachment-download')).toHaveAttribute('download', 'broken.mp4')
   })
 
-  test('uses the same drop intake in tester, paragraph and home composers', async ({ page }) => {
-    for (const tab of ['tester', 'para']) {
-      await page.goto('/chat-image-surfaces.html')
-      await page.getByTestId(`surf-tab-${tab}`).click()
-      const panel = page.getByTestId(`surf-panel-${tab}`)
-      const zone = panel.locator('[data-attachment-drop-zone]').first()
-      await dropFiles(page, zone)
-      await expect(zone.getByRole('button', { name: '预览附件：语音.wav' })).toBeEnabled()
-      await expect(zone.getByRole('button', { name: '预览附件：notes.txt' })).toBeVisible()
-    }
+  test('uses the same drop intake in paragraph and home composers', async ({ page }) => {
+    await page.goto('/chat-image-surfaces.html')
+    await page.getByTestId('surf-tab-para').click()
+    const zone = page.getByTestId('surf-panel-para').locator('[data-attachment-drop-zone]').first()
+    await dropFiles(page, zone)
+    await expect(zone.getByRole('button', { name: '预览附件：语音.wav' })).toBeEnabled()
+    await expect(zone.getByRole('button', { name: '预览附件：notes.txt' })).toBeVisible()
     await page.goto('/dashboard-home-chat.html')
     const home = page.getByTestId('home-composer').locator('xpath=ancestor::*[@data-attachment-drop-zone][1]')
     await dropFiles(page, home)

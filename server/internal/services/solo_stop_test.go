@@ -332,7 +332,7 @@ func TestSoloManualStopProtectsQueuedTurn(t *testing.T) {
 }
 
 func TestUnifiedIdleReclaimCoversEveryPurpose(t *testing.T) {
-	for _, purpose := range []string{"test", "solo", "run"} {
+	for _, purpose := range []string{"solo", "run"} {
 		t.Run(purpose, func(t *testing.T) {
 			f := newStopFixture(t)
 			f.fg.Driver = "e2b"
@@ -349,7 +349,7 @@ func TestUnifiedIdleReclaimCoversEveryPurpose(t *testing.T) {
 
 func TestContainerSandboxesAreNeverIdleReclaimed(t *testing.T) {
 	for _, driver := range []string{"docker", "kubernetes"} {
-		for _, purpose := range []string{"test", "solo", "run"} {
+		for _, purpose := range []string{"solo", "run"} {
 			t.Run(driver+"/"+purpose, func(t *testing.T) {
 				f := newStopFixture(t)
 				f.fg.Driver = driver

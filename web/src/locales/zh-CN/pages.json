@@ -186,7 +186,6 @@
         "details": "详情"
       },
       "filterApplied": "已筛选：{name}",
-      "sourceStudio": "Agent Studio",
       "workflowAll": "工作流：全部",
       "nodeTypeAll": "节点类型：全部",
       "statusAll": "状态：全部",
@@ -661,7 +660,7 @@
       "colStatus": "状态",
       "colUpdated": "更新时间",
       "sharedAgent": {
-        "extendHint": "本工作区 Run 与 Agent Studio「对话测试」会先使用共享文件、MCP 和环境变量，再由 Agent 同名覆盖。模型与 Git 授权由 Agent 的继承开关分别决定。",
+        "extendHint": "本工作区 Run 与 Solo 会话会先使用共享文件、MCP 和环境变量，再由 Agent 同名覆盖。模型与 Git 授权由 Agent 的继承开关分别决定。",
         "discard": "放弃修改"
       },
       "credentials": {
@@ -1340,7 +1339,7 @@
         "creatingHint": "正在准备资源"
       },
       "errorPrefix": "出错:",
-      "empty": "暂无沙箱。运行工作流时会按需创建节点沙箱，或前往 Agent Studio「对话测试」启动测试沙箱。",
+      "empty": "暂无沙箱。运行工作流或发起 Solo 会话时会按需创建。",
       "copyId": "复制 ID",
       "copied": "已复制",
       "destroy": "销毁",
@@ -1356,7 +1355,7 @@
       },
       "purpose": {
         "run": "运行",
-        "test": "测试"
+        "solo": "Solo"
       },
       "status": {
         "busy": "对话中",
@@ -1369,7 +1368,7 @@
       },
       "source": {
         "workflow": "工作流",
-        "chatTest": "对话测试"
+        "solo": "Solo 会话"
       },
       "ttl": {
         "busy": "运行中(暂停回收)",
@@ -1478,7 +1477,6 @@
         "files": "工作目录",
         "mcp": "MCP",
         "env": "环境变量",
-        "test": "对话测试",
         "meta": "元信息",
         "capabilities": "能力"
       },
@@ -2154,6 +2152,7 @@
       "readonly": "只读",
       "unreadFab": "有 {n} 条新消息，点击回到底部",
       "queueDragTitle": "拖动排序",
+      "queueTitle": "待发送队列 · {n} 条",
       "queueDragAria": "拖动调整顺序",
       "queueEditTitle": "重新编辑",
       "queueEditAria": "重新编辑队列项",
@@ -2997,94 +2996,6 @@
         "next": "下一张"
       }
     },
-    "agentChatTester": {
-      "status": {
-        "idle": "未开始",
-        "starting": "正在启动沙箱…",
-        "ready": "已就绪",
-        "thinking": "Agent 思考中…",
-        "closed": "会话已结束",
-        "error": "出错"
-      },
-      "console": "控制台",
-      "startTest": "开始测试",
-      "destroy": "结束并销毁",
-      "acpSession": "ACP 会话",
-      "idleHint": "启动一个绑定 “{profile}” 配置(工作目录 / MCP / 环境变量)的沙箱,与该 Agent 进行多轮对话测试。",
-      "missingCreateTest": "未配置对话测试启动方式。请从 Agent Studio 内层「对话测试」进入。",
-      "mode": {
-        "sectionLabel": "工作区模式",
-        "empty": {
-          "title": "空工作区",
-          "desc": "纯产物流，不 clone 任何仓库。适合测试产物节点与 MCP 工具。"
-        },
-        "clone": {
-          "title": "克隆仓库",
-          "desc": "从「设置 → 仓库」选择仓库，多仓平级克隆到 /root/workspace/ 下各自的目录。"
-        }
-      },
-      "repos": {
-        "sectionLabel": "仓库",
-        "hint": "勾选「设置 → 仓库」里登记的仓库；凭据和提交身份取自仓库配置，分支留空使用默认分支。"
-      },
-      "stepSandbox": {
-        "title": "正在准备工作环境…",
-        "hint": "第一次启动可能需要一会儿，请稍候。"
-      },
-      "stepPulling": {
-        "title": "正在拉取镜像…",
-        "hint": "首次使用该 Agent 后端时需下载沙箱运行时，可能较久，请稍候。"
-      },
-      "stepRuntime": {
-        "title": "正在启动 Agent…",
-        "hint": "正在准备运行环境，请稍候。"
-      },
-      "stepAcp": {
-        "title": "正在连接 Agent…",
-        "hint": "马上就好，请稍候。"
-      },
-      "stepReady": {
-        "title": "即将就绪…",
-        "hint": "正在完成最后的初始化。"
-      },
-      "sandboxStartFailed": "沙箱启动失败",
-      "sandboxTimeout": "沙箱启动超时",
-      "wsFailed": "WebSocket 连接失败",
-      "execError": "执行出错",
-      "loadingHistory": "正在加载历史对话…",
-      "plan": "计划",
-      "generating": "正在生成…",
-      "queue": "待发送队列 · {n} 条",
-      "imagesCount": "附件×{n}",
-      "imagesOnly": "附件",
-      "empty": "(空)",
-      "images": "附件",
-      "inputPlaceholder": "输入消息测试该 Agent…（Enter 发送，Shift+Enter 换行，可粘贴附件 ≤50 MiB）",
-      "cancel": "中止",
-      "send": "发送",
-      "destroyTitle": "结束并销毁沙箱",
-      "destroyWarning": "此操作不可恢复:将结束本次测试并删除该沙箱容器及其工作区数据。",
-      "destroyConfirm": "确认结束并销毁当前测试沙箱吗?",
-      "toolFallback": "工具调用",
-      "tools": {
-        "read_file": "读取文件",
-        "write": "写入文件",
-        "write_file": "写入文件",
-        "search_replace": "搜索替换",
-        "edit_file": "编辑文件",
-        "delete_file": "删除文件",
-        "list_dir": "列出目录",
-        "glob_file_search": "文件匹配",
-        "grep": "文本搜索",
-        "codebase_search": "代码搜索",
-        "read_lints": "读取诊断",
-        "run_terminal_cmd": "终端命令",
-        "web_search": "联网搜索",
-        "fetch": "抓取网页",
-        "todo_write": "任务列表",
-        "plan": "计划"
-      }
-    },
     "markdownEditor": {
       "syncHint": "↔ 与 Monaco 全文双向同步 · 预览区不展示 frontmatter",
       "resizeSash": "拖拽调整宽度",
@@ -3686,6 +3597,25 @@
         "copy": "复制",
         "copied": "已复制",
         "webIde": "浏览器 IDE"
+      },
+      "toolFallback": "工具调用",
+      "tools": {
+        "read_file": "读取文件",
+        "write": "写入文件",
+        "write_file": "写入文件",
+        "search_replace": "搜索替换",
+        "edit_file": "编辑文件",
+        "delete_file": "删除文件",
+        "list_dir": "列出目录",
+        "glob_file_search": "文件匹配",
+        "grep": "文本搜索",
+        "codebase_search": "代码搜索",
+        "read_lints": "读取诊断",
+        "run_terminal_cmd": "终端命令",
+        "web_search": "联网搜索",
+        "fetch": "抓取网页",
+        "todo_write": "任务列表",
+        "plan": "计划"
       }
     },
     "projects": {

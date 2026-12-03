@@ -75,7 +75,7 @@ func soloRouteFixture(t *testing.T) (*SandboxService, *models.Sandbox, Agent, Ag
 	if err := db.Create(&models.SoloSession{ID: row.ThreadID, AgentName: agent.Name, UserID: "alice", SandboxID: row.ID, Status: models.SoloStatusRunning, InitialConfigurationID: "sandbox-fixture"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := s.prepareAgentContainer(row.Profile, row.ThreadID, row.RunID, row.Token, row.Name, s.soloPlatformSpecs(row), agent, agentContainerExtra{Resident: true, LaunchKind: "solo"})
+	prepared, err := s.prepareAgentContainer(row.Profile, row.ThreadID, row.RunID, row.Token, row.Name, s.soloPlatformSpecs(row), agent, agentContainerExtra{Resident: true})
 	if err != nil {
 		t.Fatal(err)
 	}
