@@ -630,7 +630,7 @@ onBeforeUnmount(() => {
   margin-top: 16px;
   padding-block: 12px;
   border-top: 1px solid rgb(var(--c-line));
-  background: rgb(var(--c-surface));
+  background: rgb(var(--c-base));
 }
 @media (max-width: 767px) {
   .settings-page { padding-block: 20px 8px; }

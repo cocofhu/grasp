@@ -652,7 +652,7 @@
       "nameRequired": "Workspace name cannot be empty",
       "unknownModelDisplayNameLabel": "Unknown model display name",
       "unknownModelDisplayNamePlaceholder": "e.g. gpt-5",
-      "unknownModelDisplayNameHelp": "For display in usage reports",
+      "unknownModelDisplayNameHelp": "For display in usage reports; recorded data is unchanged",
       "unknownModelDisplayNameClear": "Clear display name",
       "unknownModelDisplayNameTooLong": "Display name must be at most 64 characters.",
       "colName": "Name",
@@ -1269,8 +1269,8 @@
         "max_sandboxes": "Sandbox limit"
       },
       "settings": {
-        "sandbox_memory_mb": "Applies to new sandboxes. Custom limits start at 1024 MiB. Docker and Kubernetes enforce the gateway maximum. An E2B override must match the selected template.",
-        "agent_idle_timeout_minutes": "After this long without output, CPU, or disk activity, the sandbox tries to resume the agent once before ending the turn. A workflow node retries once in a fresh sandbox. Set 2–120 minutes, effective from the next turn.",
+        "sandbox_memory_mb": "Applies to new sandboxes. Custom limits start at 1024 MiB. Docker and Kubernetes enforce the gateway maximum. An E2B override must match the selected template. The browser, Docker, and builds share this memory; exceeding it can trigger OOM. Read-only when GRASP_SANDBOX_MEMORY_MB is set.",
+        "agent_idle_timeout_minutes": "After this long without output, CPU, or disk activity, the sandbox tries to resume the agent once before ending the turn. A workflow node retries once in a fresh sandbox. Set 2–120 minutes (default 20), effective from the next turn. Read-only when GRASP_CHAT_IDLE_SEC is set.",
         "sandbox_idle_ttl_minutes": "The timer starts when a turn ends with no queued requests. It continues while the IDE, preview, or terminal is open. At expiry, E2B saves the environment and releases its resources. It resumes on next use. A session can opt out with “Never auto-reclaim” in its menu.",
         "max_sandboxes": "Usage refreshes every 5 seconds and includes sandboxes starting, running, or releasing resources. At capacity, creation and resume pause and workflow runs queue. Existing sandboxes keep running when the limit is lowered."
       },
