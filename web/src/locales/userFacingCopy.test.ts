@@ -197,7 +197,6 @@ describe('user-facing copy remediation keys', () => {
       'pages.workspace.unknownModelDisplayNamePlaceholder',
       'pages.workspace.unknownModelDisplayNameHelp',
       'pages.workspace.unknownModelDisplayNameClear',
-      'pages.workspace.metaHint',
     ]
     for (const k of keys) {
       expect(zh.global.t(k)).not.toMatch(/分桶/)

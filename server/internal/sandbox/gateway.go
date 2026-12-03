@@ -49,8 +49,12 @@ func (e *GatewayHTTPError) Error() string { return e.message }
 // GatewayRecordMissing identifies a missing control-plane record. That alone
 // is not proof that a resident sandbox's data-bearing resource is absent.
 func GatewayRecordMissing(err error) bool {
+	return !errors.Is(err, ErrGatewayTransport) && gatewayHTTPStatus(err, http.StatusNotFound)
+}
+
+func gatewayHTTPStatus(err error, status int) bool {
 	var e *GatewayHTTPError
-	return !errors.Is(err, ErrGatewayTransport) && errors.As(err, &e) && e.StatusCode == http.StatusNotFound
+	return errors.As(err, &e) && e.StatusCode == status
 }
 
 // NewGatewayClient builds a client for baseURL. A trailing slash is trimmed.
@@ -199,10 +203,7 @@ func (g *GatewayClient) doDirect(ctx context.Context, method, path string, body 
 // Create provisions a sandbox and returns the initial record (status usually
 // "creating"; poll WaitRunning for endpoints).
 func (g *GatewayClient) Create(ctx context.Context, req GWCreateRequest) (*GWSandbox, error) {
-	client := g
-	if g.defaultGateway != "" {
-		client = g.gateways[g.defaultGateway]
-	}
+	client := g.createGateway()
 	if err := client.prepareCreate(ctx, &req); err != nil {
 		return nil, err
 	}
@@ -358,10 +359,14 @@ func (g *GatewayClient) Driver(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return client.driver(ctx)
+}
+
+func (g *GatewayClient) driver(ctx context.Context) (string, error) {
 	var health struct {
 		Driver string `json:"driver"`
 	}
-	if err := client.doDirect(ctx, http.MethodGet, "/healthz", nil, &health); err != nil {
+	if err := g.doDirect(ctx, http.MethodGet, "/healthz", nil, &health); err != nil {
 		return "", err
 	}
 	return health.Driver, nil

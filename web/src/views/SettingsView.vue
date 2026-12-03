@@ -9,10 +9,7 @@ import { normalizeUnknownModelDisplayNameInput } from '@/lib/run/tokenUsage'
 import AppButton from '@/components/ui/AppButton.vue'
 import Icon from '@/components/ui/Icon.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
-import SettingsRow from '@/components/settings/SettingsRow.vue'
 import SettingsPageHeader from '@/components/settings/SettingsPageHeader.vue'
-import SettingsStatStrip from '@/components/settings/SettingsStatStrip.vue'
-import type { SettingsStatItem } from '@/components/settings/settingsStats'
 import { setBrandSettings } from '@/lib/composables/useBrandSettings'
 
 const { t } = useI18n()
@@ -21,44 +18,12 @@ const { workspace, loading: workspaceLoading, error: workspaceError, ensureLoade
 
 const isAdmin = computed(() => !!user.value?.isAdmin)
 
-const groups = computed(() => [
-  {
-    id: 'recycle',
-    icon: 'refresh',
-    title: t('pages.settings.groups.recycle.title'),
-    desc: t('pages.settings.groups.recycle.desc'),
-    keys: ['sandbox_idle_ttl_minutes'],
-  },
-  {
-    id: 'capacity',
-    icon: 'layers',
-    title: t('pages.settings.groups.capacity.title'),
-    desc: t('pages.settings.groups.capacity.desc'),
-    keys: ['max_sandboxes'],
-  },
-  {
-    id: 'resources',
-    icon: 'server',
-    title: t('pages.settings.groups.resources.title'),
-    desc: t('pages.settings.groups.resources.desc'),
-    keys: ['sandbox_memory_mb', 'agent_idle_timeout_minutes'],
-  },
-])
+const resourceKeys = ['max_sandboxes', 'sandbox_memory_mb', 'sandbox_idle_ttl_minutes', 'agent_idle_timeout_minutes']
 
 const SETTING_UNITS: Record<string, string> = {
   sandbox_idle_ttl_minutes: 'common.minutes',
   sandbox_memory_mb: 'pages.settings.units.mib',
   agent_idle_timeout_minutes: 'common.minutes',
-}
-
-function settingDescription(key: string): string {
-  return t(`pages.settings.settings.${key}`)
-}
-
-const detailedSettings = new Set(['sandbox_memory_mb', 'agent_idle_timeout_minutes'])
-
-function settingSummary(key: string): string {
-  return detailedSettings.has(key) ? t(`pages.settings.summaries.${key}`) : settingDescription(key)
 }
 
 function settingLabel(key: string): string {
@@ -70,18 +35,25 @@ function settingUnit(key: string): string {
   return unitKey ? t(unitKey) : ''
 }
 
-function sourceLabelOf(source: string): string {
-  return t(`pages.settings.sourceLabels.${source}`) || source
+function resourceDescriptionIds(item: SettingItem): string | undefined {
+  const ids: string[] = []
+  if (SETTING_UNITS[item.key]) ids.push(`unit-${item.key}`)
+  if (item.key === 'sandbox_memory_mb' && !item.locked) ids.push(`hint-${item.key}`)
+  if (item.locked) ids.push(`lock-${item.key}`)
+  return ids.join(' ') || undefined
 }
 
 const items = ref<SettingItem[]>([])
+const resourceItems = computed(() => resourceKeys.map(itemOf).filter(item => item !== undefined))
 const form = reactive<Record<string, number>>({})
 const brandForm = reactive<BrandSettings>({ product_name: '', home_subtitle: '' })
 const savedBrand = reactive<BrandSettings>({ product_name: '', home_subtitle: '' })
 const workspaceForm = reactive({ name: '', description: '', unknownModelDisplayName: '' })
 const workspaceSaved = reactive({ name: '', description: '', unknownModelDisplayName: '' })
 const nameError = ref('')
+const nameInput = ref<HTMLInputElement | null>(null)
 const displayNameError = ref('')
+const displayNameInput = ref<HTMLInputElement | null>(null)
 let formEpoch = 0
 const capacity = ref<SandboxCapacity | null>(null)
 const loading = ref(true)
@@ -159,21 +131,6 @@ function usageBarClass(ratio: number): string {
 function barWidth(ratio: number): string {
   return `${Math.min(100, ratio * 100)}%`
 }
-
-const overviewStats = computed<SettingsStatItem[]>(() => {
-  const memory = itemOf('sandbox_memory_mb')
-  return [
-    {
-      key: 'sandboxes',
-      icon: 'layers',
-      label: t('pages.settingsOverview.stats.sandboxes'),
-      value: capacity.value?.used,
-      total: capacity.value?.limit,
-      tone: capacityRatio.value >= 1 ? 'warn' : 'neutral',
-    },
-    { key: 'sandbox-memory', icon: 'server', label: t('pages.settingsOverview.stats.sandboxMemory'), value: memory?.value === 0 ? t('pages.settings.followGateway') : memory?.value, unit: memory?.value === 0 ? undefined : settingUnit('sandbox_memory_mb') },
-  ]
-})
 
 async function loadSettings() {
   const localSeq = settingsSeq.beginListRequest()
@@ -264,6 +221,8 @@ function validateBeforeSave(): boolean {
       break
     }
   }
+  if (nameError.value) nameInput.value?.focus()
+  else if (displayNameError.value) displayNameInput.value?.focus()
   return !nameError.value && !displayNameError.value && !error.value
 }
 
@@ -271,6 +230,7 @@ function clearUnknownModelDisplayName() {
   workspaceForm.unknownModelDisplayName = ''
   displayNameError.value = ''
   savedAt.value = 0
+  displayNameInput.value?.focus()
 }
 
 function restoreSavedDrafts() {
@@ -379,21 +339,7 @@ onBeforeUnmount(() => {
     data-testid="settings-panel"
     :aria-busy="loading || saving ? 'true' : 'false'"
   >
-    <SettingsPageHeader class="mb-6" icon="settings" :title="t('pages.settings.title')" :description="t('pages.settings.subtitle')" />
-
-    <SettingsStatStrip
-      v-if="!loadFailed && !loadDenied && !workspaceUnavailable"
-      class="mb-6"
-      :items="overviewStats"
-      :loading="showSkeleton"
-      data-testid="settings-overview-stats"
-    />
-
-    <div
-      v-if="error && items.length && !loadFailed && !loadDenied"
-      role="alert"
-      class="mb-5 rounded-xl border border-err/30 bg-err/10 px-4 py-3 text-sm text-err"
-    >{{ error }}</div>
+    <SettingsPageHeader class="mb-5" icon="settings" :title="t('pages.settings.title')" />
 
     <div
       v-if="showRefreshProgress"
@@ -404,16 +350,14 @@ onBeforeUnmount(() => {
 
     <div
       v-if="showSkeleton"
-      class="settings-card px-5"
+      class="settings-card px-5 py-4"
       data-testid="settings-form-skeleton"
       aria-hidden="true"
     >
-      <div v-for="n in 4" :key="n" class="flex items-center justify-between gap-5 border-b border-line/60 py-5 last:border-b-0">
-        <div class="flex-1">
-          <div class="h-4 w-32 bg-elevated animate-pulse" />
-          <div class="mt-2 h-3 w-2/3 bg-elevated animate-pulse" />
-        </div>
-        <div class="h-9 w-[88px] bg-elevated animate-pulse" />
+      <div class="mb-4 h-5 w-24 animate-pulse rounded bg-elevated" />
+      <div v-for="n in 3" :key="n" class="mt-3">
+        <div class="mb-1.5 h-3 w-16 animate-pulse rounded bg-elevated" />
+        <div class="h-9 animate-pulse rounded-md bg-elevated" />
       </div>
     </div>
 
@@ -441,153 +385,250 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-else>
-      <div :class="showRefreshProgress ? 'opacity-[0.55]' : ''">
-        <SettingsSection icon="flag" :title="t('pages.workspace.metaTitle')" :description="t('pages.workspace.metaHint')" data-testid="workspace-info-section">
-          <SettingsRow :label="t('pages.workspace.nameLabel')" for="workspace-meta-name">
-            <input
-              id="workspace-meta-name"
-              v-model="workspaceForm.name"
-              class="input w-full sm:w-[340px] disabled:cursor-not-allowed disabled:opacity-55"
-              autocomplete="off"
-              :disabled="saving"
-              @input="nameError = ''"
-            />
-            <template #details>
-              <p v-if="nameError" class="m-0 text-xs text-err" data-testid="workspace-meta-name-error">{{ nameError }}</p>
-            </template>
-          </SettingsRow>
-          <SettingsRow :label="t('pages.workspace.descLabel')" for="workspace-meta-desc">
-            <textarea
-              id="workspace-meta-desc"
-              v-model="workspaceForm.description"
-              rows="3"
-              class="input min-h-[88px] w-full resize-y sm:w-[340px] disabled:cursor-not-allowed disabled:opacity-55"
-              :placeholder="t('pages.workspace.metaDescPlaceholder')"
-              :disabled="saving"
-            />
-          </SettingsRow>
-          <SettingsRow :label="t('pages.workspace.unknownModelDisplayNameLabel')" :description="t('pages.workspace.unknownModelDisplayNameHelp')" for="workspace-meta-unknown-display">
-            <div class="flex w-full flex-col items-end gap-2 sm:w-[340px]">
+      <div class="settings-layout" :class="{ 'opacity-[0.55]': showRefreshProgress }">
+        <SettingsSection icon="flag" :title="t('pages.workspace.metaTitle')" data-testid="workspace-info-section">
+          <div class="settings-fields">
+            <div>
+              <label class="label" for="workspace-meta-name">{{ t('pages.workspace.nameLabel') }}</label>
               <input
-                id="workspace-meta-unknown-display"
-                v-model="workspaceForm.unknownModelDisplayName"
-                class="input disabled:cursor-not-allowed disabled:opacity-55"
-                maxlength="80"
+                id="workspace-meta-name"
+                ref="nameInput"
+                v-model="workspaceForm.name"
+                class="input"
                 autocomplete="off"
-                data-testid="workspace-meta-unknown-display"
-                :placeholder="t('pages.workspace.unknownModelDisplayNamePlaceholder')"
+                aria-required="true"
                 :disabled="saving"
-                @input="displayNameError = ''"
+                :aria-invalid="!!nameError"
+                :aria-describedby="nameError ? 'workspace-name-error' : undefined"
+                @input="nameError = ''"
               />
-              <AppButton variant="ghost" size="sm" data-testid="workspace-meta-unknown-display-clear" :disabled="saving" @click="clearUnknownModelDisplayName">{{ t('pages.workspace.unknownModelDisplayNameClear') }}</AppButton>
+              <p v-if="nameError" id="workspace-name-error" role="alert" class="mt-1 text-xs text-err" data-testid="workspace-meta-name-error">{{ nameError }}</p>
             </div>
-            <template #details>
-              <p v-if="displayNameError" class="m-0 text-xs text-err" data-testid="workspace-meta-unknown-display-error">{{ displayNameError }}</p>
-            </template>
-          </SettingsRow>
-        </SettingsSection>
-
-        <SettingsSection icon="sparkles" :title="t('pages.settings.brand.title')" :description="t('pages.settings.brand.desc')" data-testid="brand-settings-group">
-          <SettingsRow for="setting-brand-product-name" :label="t('pages.settings.brand.productName')" :description="t('pages.settings.brand.productNameHint')">
-            <input
-              id="setting-brand-product-name"
-              v-model="brandForm.product_name"
-              class="input settings-brand-input disabled:cursor-not-allowed disabled:opacity-55"
-              data-testid="brand-product-name"
-              type="text"
-              maxlength="40"
-              :placeholder="t('pages.settings.brand.productNamePlaceholder')"
-              :disabled="!isAdmin || saving"
-            />
-          </SettingsRow>
-          <SettingsRow for="setting-brand-home-subtitle" :label="t('pages.settings.brand.homeSubtitle')" :description="t('pages.settings.brand.homeSubtitleHint')">
-            <input
-              id="setting-brand-home-subtitle"
-              v-model="brandForm.home_subtitle"
-              class="input settings-brand-input disabled:cursor-not-allowed disabled:opacity-55"
-              data-testid="brand-home-subtitle"
-              type="text"
-              maxlength="80"
-              :placeholder="t('pages.settings.brand.homeSubtitlePlaceholder')"
-              :disabled="!isAdmin || saving"
-            />
-          </SettingsRow>
-          <template v-if="!isAdmin" #footer>{{ t('pages.settings.brand.readOnly') }}</template>
-        </SettingsSection>
-
-        <SettingsSection v-for="group in groups" :key="group.id" :icon="group.icon" :title="group.title" :description="group.desc">
-          <SettingsRow v-if="group.id === 'capacity'" :label="t('pages.settings.capacity.activeSandboxes')" :description="t('pages.settings.capacity.autoRefresh')" data-testid="settings-capacity-usage">
-            <span class="text-xl font-semibold tabular-nums text-txt" data-testid="sandbox-capacity-total">{{ capacity ? `${capacity.used} / ${capacity.limit}` : '—' }}</span>
-            <template #details>
-              <div
-                class="h-1 overflow-hidden rounded-full bg-elevated"
-                role="progressbar"
-                :aria-label="t('pages.settings.capacity.activeSandboxes')"
-                :aria-valuenow="capacity?.used"
-                :aria-valuemax="capacity?.limit"
-                :aria-valuemin="0"
-              >
-                <div class="h-full rounded-full transition-[width] duration-300 ease-out" :class="usageBarClass(capacityRatio)" :style="{ width: barWidth(capacityRatio) }" />
+            <div>
+              <label class="label" for="workspace-meta-desc">{{ t('pages.workspace.descLabel') }}</label>
+              <textarea
+                id="workspace-meta-desc"
+                v-model="workspaceForm.description"
+                rows="2"
+                class="input block resize-y"
+                :disabled="saving"
+              />
+            </div>
+            <div>
+              <div class="mb-1.5 flex flex-wrap items-baseline gap-x-2">
+                <label class="label mb-0" for="workspace-meta-unknown-display">{{ t('pages.workspace.unknownModelDisplayNameLabel') }}</label>
+                <span id="workspace-display-hint" class="text-xs text-txt3">{{ t('pages.workspace.unknownModelDisplayNameHelp') }}</span>
               </div>
-              <p class="mb-0 mt-3 text-xs leading-5 text-txt3">{{ t('pages.settings.capacity.note') }}</p>
-              <p v-if="usageError" role="status" class="mb-0 mt-2 text-xs text-err">{{ usageError }}</p>
-            </template>
-          </SettingsRow>
-          <template v-for="key in group.keys" :key="key">
-            <SettingsRow v-if="itemOf(key)" :for="`setting-${key}`" :label="settingLabel(key)" :description="settingSummary(key)">
-              <div class="flex items-center gap-2">
+              <div class="relative">
                 <input
-                  :id="`setting-${key}`"
-                  v-model.number="form[key]"
-                  type="number"
-                  :min="itemOf(key)!.min"
-                  :max="itemOf(key)!.max"
-                  :disabled="itemOf(key)!.locked || saving"
-                  class="input settings-number-input w-[88px] text-right disabled:cursor-not-allowed disabled:opacity-55"
+                  id="workspace-meta-unknown-display"
+                  ref="displayNameInput"
+                  v-model="workspaceForm.unknownModelDisplayName"
+                  class="input pr-11"
+                  maxlength="80"
+                  autocomplete="off"
+                  data-testid="workspace-meta-unknown-display"
+                  :placeholder="t('pages.workspace.unknownModelDisplayNamePlaceholder')"
+                  :disabled="saving"
+                  :aria-invalid="!!displayNameError"
+                  :aria-describedby="displayNameError ? 'workspace-display-error workspace-display-hint' : 'workspace-display-hint'"
+                  @input="displayNameError = ''"
                 />
-                <span v-if="settingUnit(key)" class="chip">{{ settingUnit(key) }}</span>
+                <button
+                  v-if="workspaceForm.unknownModelDisplayName"
+                  type="button"
+                  class="settings-clear"
+                  data-testid="workspace-meta-unknown-display-clear"
+                  :aria-label="t('pages.workspace.unknownModelDisplayNameClear')"
+                  :title="t('pages.workspace.unknownModelDisplayNameClear')"
+                  :disabled="saving"
+                  @click="clearUnknownModelDisplayName"
+                ><Icon name="close" :size="14" /></button>
               </div>
-              <template #meta>
-                <span :title="t('pages.settings.sourceTitle', { source: itemOf(key)!.source }) + ' · ' + key">{{ sourceLabelOf(itemOf(key)!.source) }}</span>
-                <span v-if="itemOf(key)!.locked" class="inline-flex items-center gap-1 text-warn" :title="t('pages.settings.envLockedTitle')"><Icon name="lock" :size="11" />{{ t('pages.settings.envLocked') }}</span>
-              </template>
-              <template v-if="detailedSettings.has(key)" #details>
-                <details class="settings-rule-details">
-                  <summary class="w-fit cursor-pointer text-xs text-txt3 hover:text-txt">{{ t('common.buttons.details') }}</summary>
-                  <p class="mb-0 mt-2 text-xs leading-5 text-txt3">{{ settingDescription(key) }}</p>
-                </details>
-              </template>
-            </SettingsRow>
+              <p v-if="displayNameError" id="workspace-display-error" role="alert" class="mt-1 text-xs text-err" data-testid="workspace-meta-unknown-display-error">{{ displayNameError }}</p>
+            </div>
+          </div>
+        </SettingsSection>
+
+        <SettingsSection
+          icon="sparkles"
+          :title="t('pages.settings.brand.title')"
+          :description="isAdmin ? t('pages.settings.brand.scope') : t('pages.settings.brand.readOnly')"
+          data-testid="brand-settings-group"
+        >
+          <div class="settings-fields">
+            <div>
+              <label class="label" for="setting-brand-product-name">{{ t('pages.settings.brand.productName') }}</label>
+              <input
+                id="setting-brand-product-name"
+                v-model="brandForm.product_name"
+                class="input"
+                data-testid="brand-product-name"
+                maxlength="40"
+                :placeholder="t('pages.settings.brand.productNamePlaceholder')"
+                :disabled="!isAdmin || saving"
+              />
+            </div>
+            <div>
+              <label class="label" for="setting-brand-home-subtitle">{{ t('pages.settings.brand.homeSubtitle') }}</label>
+              <input
+                id="setting-brand-home-subtitle"
+                v-model="brandForm.home_subtitle"
+                class="input"
+                data-testid="brand-home-subtitle"
+                maxlength="80"
+                :placeholder="t('pages.settings.brand.homeSubtitlePlaceholder')"
+                :disabled="!isAdmin || saving"
+              />
+            </div>
+          </div>
+        </SettingsSection>
+
+        <SettingsSection icon="server" :title="t('pages.settings.resourcesTitle')" data-testid="sandbox-settings-group">
+          <div class="settings-capacity" data-testid="settings-capacity-usage">
+            <div class="mb-2 flex items-baseline gap-2">
+              <span id="capacity-label" class="text-sm font-medium text-txt2">{{ t('pages.settings.capacity.activeSandboxes') }}</span>
+              <span class="text-base font-semibold tabular-nums text-txt" data-testid="sandbox-capacity-total">{{ capacity ? `${capacity.used} / ${capacity.limit}` : '—' }}</span>
+            </div>
+            <div
+              class="h-1.5 overflow-hidden rounded-full bg-line"
+              role="progressbar"
+              aria-labelledby="capacity-label"
+              :aria-valuenow="capacity ? Math.min(capacity.used, capacity.limit) : undefined"
+              :aria-valuemax="capacity?.limit"
+              :aria-valuetext="capacity ? `${capacity.used} / ${capacity.limit}` : undefined"
+              :aria-valuemin="0"
+            >
+              <div class="h-full rounded-full transition-[width] duration-300 ease-out" :class="usageBarClass(capacityRatio)" :style="{ width: barWidth(capacityRatio) }" />
+            </div>
+            <p v-if="usageError" role="status" class="mt-2 text-xs text-err">{{ usageError }}</p>
+          </div>
+
+          <div v-if="resourceItems.length" class="settings-fields">
+            <div v-for="item in resourceItems" :key="item.key">
+              <div class="mb-1.5 flex flex-wrap items-baseline gap-x-2">
+                <label class="label mb-0" :for="`setting-${item.key}`">{{ settingLabel(item.key) }}</label>
+                <span v-if="item.locked && !item.lockReason" :id="`lock-${item.key}`" class="inline-flex items-center gap-1 text-xs text-txt3">
+                  <Icon name="lock" :size="12" />{{ t('pages.settings.envLocked') }}
+                </span>
+                <span v-if="item.key === 'sandbox_memory_mb' && !item.locked" :id="`hint-${item.key}`" class="text-xs text-txt3">{{ t('pages.settings.memoryHint') }}</span>
+              </div>
+              <div v-if="item.lockReason" class="settings-managed-control">
+                <input
+                  :id="`setting-${item.key}`"
+                  class="input settings-managed-input"
+                  type="text"
+                  :value="t(`pages.settings.memoryStatus.${item.lockReason}`)"
+                  disabled
+                />
+                <span class="settings-unit" aria-hidden="true"><Icon name="lock" :size="14" /></span>
+              </div>
+              <div v-else class="settings-number-control">
+                <input
+                  :id="`setting-${item.key}`"
+                  v-model.number="form[item.key]"
+                  class="input settings-number-input"
+                  :class="{ 'pr-12': settingUnit(item.key) }"
+                  type="number"
+                  :min="item.min"
+                  :max="item.max"
+                  :disabled="item.locked || saving"
+                  :aria-describedby="resourceDescriptionIds(item)"
+                />
+                <span v-if="settingUnit(item.key)" :id="`unit-${item.key}`" class="settings-unit">{{ settingUnit(item.key) }}</span>
+              </div>
+            </div>
+          </div>
+
+          <template v-if="resourceItems.length" #footer>
+            <details class="resource-help">
+              <summary class="flex cursor-pointer items-center gap-2 rounded-sm py-1 font-medium text-txt2 hover:text-txt">
+                {{ t('pages.settings.resourceHelp') }}
+                <Icon name="chevron-down" :size="14" :interactive="false" />
+              </summary>
+              <dl class="mt-3 grid gap-3">
+                <div v-for="item in resourceItems" :key="item.key">
+                  <dt class="flex flex-wrap items-baseline gap-x-2 font-medium text-txt">
+                    {{ settingLabel(item.key) }}
+                    <span v-if="!item.lockReason" class="font-normal text-txt3">{{ t(`pages.settings.sourceLabels.${item.source}`) }}</span>
+                  </dt>
+                  <dd class="mt-0.5">{{ item.lockReason ? t(`pages.settings.memoryHelp.${item.lockReason}`) : t(`pages.settings.settings.${item.key}`) }}</dd>
+                </div>
+              </dl>
+              <p class="mt-3 border-t border-line pt-3">{{ t('pages.settings.priorityNote') }}</p>
+            </details>
           </template>
         </SettingsSection>
       </div>
-      <p class="mb-0 mt-6 text-xs leading-5 text-txt3">{{ t('pages.settings.priorityNote') }}</p>
-      <footer class="mt-7 flex flex-wrap items-center justify-end gap-2" data-testid="settings-save-actions">
-        <span v-if="savedAt" role="status" class="mr-auto text-xs text-ok">{{ t('pages.settings.saved') }}</span>
-        <AppButton class="min-h-11 sm:min-h-9" variant="ghost" size="md" icon="refresh" :disabled="loading || saving" @click="resetDrafts">{{ t('common.buttons.reset') }}</AppButton>
-        <AppButton class="min-h-11 sm:min-h-9" variant="primary" size="md" icon="check" :disabled="loading || saving || !dirty" @click="save">{{ saving ? t('common.buttons.saving') : t('common.buttons.save') }}</AppButton>
+      <footer class="settings-actions" data-testid="settings-save-actions">
+        <p v-if="error" role="alert" class="w-full break-words text-sm text-err">{{ error }}</p>
+        <span v-if="savedAt && !dirty" role="status" class="text-xs text-ok">{{ t('pages.settings.saved') }}</span>
+        <AppButton variant="ghost" :disabled="loading || saving" @click="resetDrafts">{{ t('common.buttons.reset') }}</AppButton>
+        <AppButton variant="primary" icon="check" :glow="false" :disabled="loading || saving || !dirty" @click="save">{{ saving ? t('common.buttons.saving') : t('common.buttons.save') }}</AppButton>
       </footer>
     </template>
   </div>
 </template>
 
 <style scoped>
-.settings-page { width: 100%; max-width: 960px; margin-inline: auto; padding-top: 36px; padding-bottom: 80px; }
+.settings-page { width: 100%; max-width: 640px; margin-inline: auto; padding-block: 32px 24px; }
+.settings-page :deep(.settings-page-header-main) { align-items: center; }
 .settings-card { border: 1px solid rgb(var(--c-line)); border-radius: 12px; background: rgb(var(--c-surface)); }
-.settings-brand-input { width: 260px; max-width: 100%; }
-@media (max-width: 639px) {
-  .settings-page { padding-top: 24px; padding-bottom: 56px; }
-  .settings-brand-input { width: 100%; }
+.settings-layout .settings-section + .settings-section { margin-top: 16px; }
+.settings-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-block: 16px; }
+.settings-fields .input:disabled { cursor: not-allowed; opacity: .55; }
+.settings-clear {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  border-radius: 8px;
+  color: rgb(var(--c-txt3));
 }
-
-/* Hide native number spinner — scoped to SettingsView number inputs only (g2.2 / f5) */
-.settings-number-input[type='number']::-webkit-outer-spin-button,
-.settings-number-input[type='number']::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
+.settings-clear:hover { color: rgb(var(--c-txt)); }
+.settings-clear:focus-visible, .resource-help summary:focus-visible { outline: 2px solid rgb(var(--c-accent-2)); outline-offset: -2px; }
+.settings-capacity { padding-block: 16px 20px; border-bottom: 1px solid rgb(var(--c-line) / .6); }
+.settings-number-control { position: relative; width: min(100%, 10rem); }
+.settings-managed-control { position: relative; width: min(100%, 13rem); }
+.settings-fields .settings-managed-input:disabled {
+  padding-right: 36px;
+  background: rgb(var(--c-elevated));
+  color: rgb(var(--c-txt3));
+  opacity: 1;
 }
-.settings-number-input[type='number'] {
-  -moz-appearance: textfield;
-  appearance: textfield;
+.settings-number-input { font-variant-numeric: tabular-nums; appearance: textfield; }
+.settings-number-input::-webkit-outer-spin-button,
+.settings-number-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.settings-unit {
+  position: absolute;
+  inset: 0 12px 0 auto;
+  display: flex;
+  align-items: center;
+  color: rgb(var(--c-txt3));
+  font-size: 12px;
+  pointer-events: none;
+}
+.resource-help summary { list-style: none; }
+.resource-help summary::-webkit-details-marker { display: none; }
+.resource-help[open] summary :deep(svg) { transform: rotate(180deg); }
+.settings-actions {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+  padding-block: 12px;
+  border-top: 1px solid rgb(var(--c-line));
+  background: rgb(var(--c-surface));
+}
+@media (max-width: 767px) {
+  .settings-page { padding-block: 20px 8px; }
+  .settings-fields .input, .settings-actions :deep(button), .resource-help summary { min-height: 44px; }
+  .settings-clear { width: 44px; }
 }
 </style>

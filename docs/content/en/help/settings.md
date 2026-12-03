@@ -23,9 +23,9 @@ Verify active usage against the limit after saving. Lowering the cap allows exis
 
 ## Sandbox memory override {#sandbox-memory}
 
-**Default 0 (follows gateway or template defaults).** Any nonzero value must be at least `1024` MiB and applies to newly created sandboxes only. Docker and Kubernetes values must fit within the gateway resource cap, while E2B values must match the selected template specification. The agent, build processes, and embedded browser share this memory allocation.
+Docker and Kubernetes support custom memory limits for new sandboxes. The default of `0` uses the gateway configuration. A custom limit must be at least `1024` MiB and within the gateway maximum. Setting `GRASP_SANDBOX_MEMORY_MB` locks this field. Its YAML key is `sandbox.sandbox_memory_mb`.
 
-Create a new sandbox to verify the applied limit, or enter `0` to clear the override. YAML key: `sandbox.sandbox_memory_mb`; setting the `GRASP_SANDBOX_MEMORY_MB` environment variable locks this UI field.
+For E2B, including Tencent Cloud AGS, the field is disabled and reads “Set by template.” Change the memory in the selected sandbox template. New sandboxes use the template automatically after switching to one of these gateways.
 
 ## Agent inactivity timeout {#agent-idle}
 

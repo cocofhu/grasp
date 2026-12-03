@@ -463,7 +463,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 		Labels:       labels,
 		WorkspaceDir: workspaceDir,
 		Mounts:       spec.Mounts,
-		Resources:    withDefaultMemory(spec.Resources),
+		Resources:    m.gw.withDefaultMemory(ctx, spec.Resources),
 	}
 	var runtimeData []byte
 	var runtimeMan RuntimeManifest

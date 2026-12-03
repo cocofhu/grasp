@@ -256,8 +256,12 @@ func TestCapabilitiesDoNotMaskAuthenticationFailures(t *testing.T) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 	}))
 	t.Cleanup(server.Close)
-	if _, err := NewGatewayClient(server.URL, "wrong").Capabilities(context.Background()); err == nil || calls != 1 {
+	g := NewGatewayClient(server.URL, "wrong")
+	if _, err := g.Capabilities(context.Background()); err == nil || calls != 1 {
 		t.Fatalf("auth failure masked: calls=%d err=%v", calls, err)
+	}
+	if mode := g.MemoryMode(t.Context()); mode != MemoryUnavailable || calls != 2 {
+		t.Fatalf("memory discovery bypassed auth: calls=%d mode=%s", calls, mode)
 	}
 }
 
@@ -280,5 +284,8 @@ func TestCapabilitiesFollowDefaultGatewayForCreates(t *testing.T) {
 	info, err := g.Capabilities(context.Background())
 	if err != nil || info.DefaultImage != "universal-sandbox:e2b" {
 		t.Fatalf("capabilities = %+v, %v", info, err)
+	}
+	if mode := g.MemoryMode(t.Context()); mode != MemoryTemplate {
+		t.Fatalf("memory mode for the named default = %q", mode)
 	}
 }

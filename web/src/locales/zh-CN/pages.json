@@ -649,12 +649,10 @@
       },
       "adminRequired": "需要平台管理员权限",
       "metaTitle": "工作区信息",
-      "metaHint": "修改名称、描述或未知模型显示名后使用页底保存；保存成功后页头与用量展示将同步。",
       "nameRequired": "工作区名称不能为空",
-      "metaDescPlaceholder": "简要说明工作区用途",
       "unknownModelDisplayNameLabel": "未知模型显示名",
-      "unknownModelDisplayNamePlaceholder": "例如 gpt-5，留空则保持默认名称",
-      "unknownModelDisplayNameHelp": "用于用量统计、构成图例以及 Run 按模型明细的展示。不改变已记录的数据，也不会和已上报的同名模型合并。",
+      "unknownModelDisplayNamePlaceholder": "例如 gpt-5",
+      "unknownModelDisplayNameHelp": "仅用于用量展示",
       "unknownModelDisplayNameClear": "清空显示名",
       "unknownModelDisplayNameTooLong": "显示名最多 64 个字符，请缩短后再保存。",
       "colName": "名称",
@@ -1247,74 +1245,59 @@
       "noMatchingSources": "没有匹配的来源"
     },
     "settings": {
-      "followGateway": "跟随网关",
       "title": "常规",
-      "subtitle": "管理工作区信息、品牌文案与沙箱资源。",
       "saved": "已保存",
       "workspaceSaveFailed": "工作区信息保存失败：{reason}",
       "platformSaveFailed": "平台参数保存失败：{reason}",
       "loadFailed": "加载失败",
       "saveFailed": "保存失败",
       "usageRefreshFailed": "用量刷新失败",
-      "priorityNote": "优先级：环境变量（锁定）> 页面自定义 > 配置文件 > 默认值。保存后立即生效，无需重启。",
+      "priorityNote": "配置优先级从高到低为环境变量、页面设置、配置文件、内置默认值。",
       "brand": {
         "title": "品牌文案",
-        "desc": "为全站已登录用户设置侧栏与首页使用的实例级文案；留空会回退内置默认。",
         "readOnly": "仅管理员可修改品牌文案。",
         "productName": "产品名",
         "productNamePlaceholder": "Grasp",
-        "productNameHint": "侧栏与首页打字机共用，最多 40 个字符；留空回退 Grasp。",
         "homeSubtitle": "首页副标题",
         "homeSubtitlePlaceholder": "我们应该做些什么？",
-        "homeSubtitleHint": "最多 80 个字符；留空回退当前语言包默认句。"
-      },
-      "groups": {
-        "recycle": {
-          "title": "沙箱回收",
-          "desc": "所有沙箱共用空闲回收时间，保存成功后释放运行资源。"
-        },
-        "capacity": {
-          "title": "沙箱容量",
-          "desc": "查看全部沙箱的实时占用，统一设置数量上限；工作流并发也受此上限约束。"
-        },
-        "resources": {
-          "title": "沙箱资源",
-          "desc": "统一配置沙箱内存与 Agent 无动作时限。"
-        }
-      },
-      "summaries": {
-        "sandbox_memory_mb": "0 表示使用网关或模板的内存；需要统一覆盖时再填写 MiB 数值。",
-        "agent_idle_timeout_minutes": "Agent 持续没有输出或 CPU、磁盘活动时，先尝试恢复，再终止本轮。"
+        "scope": "所有用户可见"
       },
       "labels": {
-        "sandbox_memory_mb": "沙箱内存覆盖",
-        "agent_idle_timeout_minutes": "Agent 无动作时限",
-        "sandbox_idle_ttl_minutes": "沙箱空闲回收时间",
-        "max_sandboxes": "最大同时运行沙箱数"
+        "sandbox_memory_mb": "单个沙箱内存",
+        "agent_idle_timeout_minutes": "Agent 无活动超时",
+        "sandbox_idle_ttl_minutes": "E2B 空闲回收时间",
+        "max_sandboxes": "沙箱数量上限"
       },
       "settings": {
-        "sandbox_memory_mb": "0 跟随网关默认值或所选 E2B 模板。非零值覆盖新建沙箱的内存，至少 1024 MiB；Docker/K8s 不得超过网关资源上限，E2B 必须与模板规格一致。浏览器、Docker 和构建共用这份内存，超限可能触发 OOM。由 GRASP_SANDBOX_MEMORY_MB 锁定时页面只读。",
-        "agent_idle_timeout_minutes": "Agent 连续这么久没有任何输出、CPU 或磁盘活动时，沙箱先尝试恢复一次，仍无动静就判定卡住并终止本轮（节点会换新沙箱自动重试一次）。正在跑构建、测试、长时间思考的 Agent 有 CPU/IO 活动，不会被误杀。从下一轮对话起生效（2–120 分钟，默认 20）。由 GRASP_CHAT_IDLE_SEC 环境变量锁定时页面只读。",
-        "sandbox_idle_ttl_minutes": "仅对 E2B 沙箱生效：模型回合结束且没有排队请求后，持续达到此时长即保存环境并回收资源；打开页面、IDE、预览或终端不会延长计时。默认 360 分钟；再次使用时自动恢复，可在侧栏菜单为单个会话开启「永不自动回收」。Docker/K8s 沙箱不会因空闲被回收，只在手动停止、关闭会话或取消运行时释放。",
-        "max_sandboxes": "所有沙箱共用此上限，包含创建中、运行中及尚未释放资源的沙箱。达到上限后暂不能新建或恢复，新的工作流运行排队等待；降低上限不会关闭现有沙箱或运行。"
+        "sandbox_memory_mb": "只对新建沙箱生效。自定义内存至少为 1024 MiB，最高由网关配置决定。",
+        "agent_idle_timeout_minutes": "持续没有输出、CPU 或磁盘活动时先尝试恢复，仍无活动就结束本轮。工作流节点会换新沙箱重试一次。可设为 2–120 分钟，从下一轮起生效。",
+        "sandbox_idle_ttl_minutes": "回合结束且没有排队请求时开始计时，打开 IDE、预览或终端期间也照常计时。到期后保存环境并释放资源，下次使用时恢复。可在会话菜单中开启「永不自动回收」。",
+        "max_sandboxes": "创建中、运行中和释放中的沙箱均占名额，用量每 5 秒更新。满额时暂停新建和恢复，工作流排队。调低上限后，已有沙箱继续运行。"
       },
       "units": {
         "mib": "MiB"
       },
       "sourceLabels": {
         "env": "环境变量",
-        "db": "已自定义",
+        "db": "页面设置",
         "config": "默认配置"
       },
       "envLocked": "环境变量锁定",
-      "envLockedTitle": "由环境变量锁定，页面只读",
-      "sourceTitle": "来源: {source}",
       "capacity": {
-        "activeSandboxes": "沙箱占用 / 上限",
-        "autoRefresh": "每 5 秒自动刷新",
-        "note": "包含所有用途和后端，资源释放完成后才扣减；等待恢复的环境不占用名额。"
+        "activeSandboxes": "已用沙箱"
       },
-      "positiveInteger": "{setting}必须为整数，且不能小于 1"
+      "positiveInteger": "{setting}必须为整数，且不能小于 1",
+      "resourcesTitle": "沙箱资源",
+      "resourceHelp": "参数说明",
+      "memoryHint": "0 使用网关默认值",
+      "memoryStatus": {
+        "template": "由模板决定",
+        "unavailable": "网关类型未知"
+      },
+      "memoryHelp": {
+        "template": "可在 E2B 或腾讯云 AGS 的沙箱模板中调整内存。",
+        "unavailable": "网关类型确认后才能编辑内存。可刷新页面重试。"
+      }
     },
     "sandboxes": {
       "title": "沙箱",
@@ -3758,11 +3741,9 @@
         "modelsTools": "覆盖编码工具",
         "modelsProblems": "需要处理",
         "toolUnit": "种",
-        "sandboxMemory": "沙箱内存上限",
         "projectsTotal": "仓库",
         "projectsUsed": "使用过",
-        "projectsHosts": "代码托管主机",
-        "sandboxes": "沙箱占用 / 上限"
+        "projectsHosts": "代码托管主机"
       },
       "modelStatus": {
         "available": "可用",

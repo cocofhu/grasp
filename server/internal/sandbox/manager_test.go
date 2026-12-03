@@ -26,11 +26,12 @@ type inlineGW struct {
 	seq        int
 	lastCreate map[string]any
 	failCreate bool
+	driver     string
 }
 
 func newInlineGW(t *testing.T) (*GatewayClient, *inlineGW) {
 	t.Helper()
-	fg := &inlineGW{recs: map[string]map[string]any{}}
+	fg := &inlineGW{driver: "docker", recs: map[string]map[string]any{}}
 	srv := httptest.NewServer(http.HandlerFunc(fg.handle))
 	t.Cleanup(srv.Close)
 	return NewGatewayClient(srv.URL, ""), fg
@@ -60,6 +61,8 @@ func (fg *inlineGW) handle(w http.ResponseWriter, r *http.Request) {
 	fg.mu.Lock()
 	defer fg.mu.Unlock()
 	switch {
+	case r.URL.Path == "/healthz":
+		enc(map[string]string{"driver": fg.driver})
 	case p == "" && r.Method == http.MethodPost:
 		if fg.failCreate {
 			http.Error(w, "boom", http.StatusInternalServerError)
@@ -199,6 +202,23 @@ func TestManagerCreateAppliesDefaultMemory(t *testing.T) {
 	res, _ := fg.lastCreate["resources"].(map[string]any)
 	if res["memoryMB"] != float64(8192) {
 		t.Fatalf("resources = %v, want memoryMB 8192", fg.lastCreate["resources"])
+	}
+
+	fg.driver = "e2b"
+	spec := Spec{Env: map[string]string{BridgePasswordEnv: testBridgePassword}, Resources: &GWResources{CPUCores: 2}}
+	if _, err := m.Create(t.Context(), spec); err != nil {
+		t.Fatal(err)
+	}
+	res = fg.lastCreate["resources"].(map[string]any)
+	if res["memoryMB"] != nil || res["cpuCores"] != float64(2) || DefaultMemoryMB() != 8192 {
+		t.Fatalf("template should inherit memory and preserve the configured override: %v", res)
+	}
+	spec.Resources.MemoryMB = 2048
+	if _, err := m.Create(t.Context(), spec); err != nil {
+		t.Fatal(err)
+	}
+	if res = fg.lastCreate["resources"].(map[string]any); res["memoryMB"] != float64(2048) {
+		t.Fatalf("explicit per-sandbox resource should reach the gateway: %v", res)
 	}
 }
 

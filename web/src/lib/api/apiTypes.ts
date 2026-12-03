@@ -485,8 +485,7 @@ export interface PlatformStatusMetrics {
   timezone?: string
 }
 
-// SettingItem is one platform scheduling knob: its effective value, where it
-// came from (env|db|config) and whether it's pinned by an env var (read-only).
+// The configured value and its source are retained when the gateway owns the setting.
 export interface SettingItem {
   key: string
   label: string
@@ -497,6 +496,7 @@ export interface SettingItem {
   max?: number
   source: 'env' | 'db' | 'config'
   locked: boolean
+  lockReason?: 'template' | 'unavailable'
 }
 
 export interface BrandSettings {

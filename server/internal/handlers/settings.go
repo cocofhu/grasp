@@ -1,11 +1,13 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/auth"
+	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
@@ -23,7 +25,24 @@ type updateSettingsBody struct {
 // GetSettings returns scheduling params and instance brand overrides to every
 // authenticated shell user.
 func (h *Handlers) GetSettings(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"items": h.Settings.Effective(), "brand": h.Settings.Brand()})
+	h.writeSettings(c, h.Settings.Effective(), h.memoryMode(c.Request.Context()))
+}
+
+func (h *Handlers) memoryMode(ctx context.Context) sandbox.MemoryMode {
+	if h.Sbx == nil || h.Sbx.Manager() == nil || h.Sbx.Manager().Gateway() == nil {
+		return sandbox.MemoryUnavailable
+	}
+	return h.Sbx.Manager().Gateway().MemoryMode(ctx)
+}
+
+func (h *Handlers) writeSettings(c *gin.Context, items []services.SettingItem, mode sandbox.MemoryMode) {
+	for i := range items {
+		if items[i].Key == services.KeySandboxMemoryMB && mode != sandbox.MemoryAdjustable {
+			items[i].Locked = true
+			items[i].LockReason = mode
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "brand": h.Settings.Brand()})
 }
 
 // UpdateSettings persists a patch of platform scheduling params and applies
@@ -42,6 +61,17 @@ func (h *Handlers) UpdateSettings(c *gin.Context) {
 	}
 	if (body.BrandProductName != nil || body.BrandHomeSubtitle != nil) && !h.requireAdmin(c) {
 		return
+	}
+	mode := h.memoryMode(c.Request.Context())
+	if body.SandboxMemoryMB != nil {
+		switch mode {
+		case sandbox.MemoryTemplate:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "沙箱内存由网关模板决定"})
+			return
+		case sandbox.MemoryUnavailable:
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "暂时无法确认网关是否支持调整内存"})
+			return
+		}
 	}
 	patch := map[string]int{}
 	for key, value := range map[string]*int{
@@ -62,7 +92,7 @@ func (h *Handlers) UpdateSettings(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items, "brand": h.Settings.Brand()})
+	h.writeSettings(c, items, mode)
 }
 
 // requireAdmin writes 403 and returns false unless the session is an admin.
