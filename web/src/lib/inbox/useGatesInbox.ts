@@ -2589,8 +2589,8 @@ function connectActiveRunWs(runId: string, opts?: { fromReconnect?: boolean }) {
           if (m.type === 'artifact_edit') void softRefreshActiveRun()
           return
         }
-        // Clarify: react/artifact_edit mid-turn projected via review/acp — skip
-        // softRefresh while busy so we do not wipe busy/queue/stream.
+        // Soft-refresh semantics unchanged for clarify turns. Skip the refresh
+        // while a turn is busy to preserve its queue and streaming output.
         if (active.value.type === 'clarify') {
           if (m.type === 'artifact_edit') {
             // Cards only. A full context reload would replace the open transcript.
