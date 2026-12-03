@@ -54,6 +54,18 @@ test('yume tail stays attached throughout idle, greeting, press and jump', async
   }
 })
 
+test('yume tail stays visible on the dark theme and keeps its outline on the light theme', async ({ page }) => {
+  await mockLists(page)
+  await page.goto('/board.html')
+  const character = page.getByTestId('home-yume')
+  await expect(character).toBeVisible({ timeout: 30_000 })
+  const tailStroke = () => character.evaluate((root) => getComputedStyle(root.querySelector('.c-tail')!).stroke)
+  await page.evaluate(() => document.documentElement.classList.remove('light'))
+  expect(await tailStroke()).toBe('rgb(255, 255, 255)')
+  await page.evaluate(() => document.documentElement.classList.add('light'))
+  expect(await tailStroke()).toBe('rgb(26, 26, 26)')
+})
+
 test('reduced motion stops yume poses without moving its attachment or layout', async ({ page }) => {
   await mockLists(page)
   await page.goto('/board.html')
