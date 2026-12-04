@@ -28,7 +28,7 @@
     "@vue-flow/minimap": "^1.5.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "echarts": "^6.1.0",
     "elkjs": "^0.12.0",
     "highlight.js": "^11.12.0",
@@ -64,7 +64,7 @@
     "ws": "^8.18.0"
   },
   "overrides": {
-    "dompurify": "^3.4.17",
+    "dompurify": "$dompurify",
     "brace-expansion": "^5.0.9",
     "minimatch": "^11.0.1",
     "js-yaml": "^4.3.2",
