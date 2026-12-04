@@ -648,12 +648,10 @@
       },
       "adminRequired": "Platform admin required",
       "metaTitle": "Workspace information",
-      "metaHint": "Use Save at the bottom of the page after editing the name, description, or unknown-model display name. The header and usage views update after a successful save.",
       "nameRequired": "Workspace name cannot be empty",
-      "metaDescPlaceholder": "Briefly describe this workspace",
       "unknownModelDisplayNameLabel": "Unknown model display name",
-      "unknownModelDisplayNamePlaceholder": "e.g. gpt-5; leave blank to keep the default",
-      "unknownModelDisplayNameHelp": "Used in usage analytics, composition legends, and Run per-model usage. Does not change recorded data or merge with a reported model of the same name.",
+      "unknownModelDisplayNamePlaceholder": "e.g. gpt-5",
+      "unknownModelDisplayNameHelp": "For display in usage reports; recorded data is unchanged",
       "unknownModelDisplayNameClear": "Clear display name",
       "unknownModelDisplayNameTooLong": "Display name must be at most 64 characters.",
       "colName": "Name",
@@ -1246,74 +1244,55 @@
       "noMatchingSources": "No matching sources"
     },
     "settings": {
-      "followGateway": "Follow gateway",
       "title": "General",
-      "subtitle": "Manage workspace information, brand copy, and sandbox resources.",
       "saved": "Saved",
       "workspaceSaveFailed": "Workspace information failed to save: {reason}",
       "platformSaveFailed": "Platform settings failed to save: {reason}",
       "loadFailed": "Load failed",
       "saveFailed": "Save failed",
       "usageRefreshFailed": "Usage refresh failed",
-      "priorityNote": "Priority: env (locked) > UI override > config file > default. Takes effect immediately.",
+      "priorityNote": "Environment variables take precedence over page settings, followed by configuration files and built-in defaults.",
       "brand": {
         "title": "Brand copy",
-        "desc": "Set instance-wide copy used by the sidebar and Home for all signed-in users. Leave blank for built-in defaults.",
         "readOnly": "Only administrators can change brand copy.",
         "productName": "Product name",
         "productNamePlaceholder": "Grasp",
-        "productNameHint": "Shared by the sidebar and Home typewriter, up to 40 characters. Blank uses Grasp.",
         "homeSubtitle": "Home subtitle",
         "homeSubtitlePlaceholder": "What should we do?",
-        "homeSubtitleHint": "Up to 80 characters. Blank uses the current locale default."
-      },
-      "groups": {
-        "recycle": {
-          "title": "Sandbox recycle",
-          "desc": "All sandboxes share one idle timeout. Runtime resources are released after saving succeeds."
-        },
-        "capacity": {
-          "title": "Sandbox capacity",
-          "desc": "View total sandbox usage and set one shared limit. It also caps concurrent workflow runs."
-        },
-        "resources": {
-          "title": "Sandbox resources",
-          "desc": "Set sandbox memory and the agent no-activity limit."
-        }
-      },
-      "summaries": {
-        "sandbox_memory_mb": "0 uses gateway or template memory. Enter MiB only to override it for new sandboxes.",
-        "agent_idle_timeout_minutes": "Try recovery, then end the turn when an agent has no output, CPU, or disk activity for this long."
+        "scope": "Visible to all users"
       },
       "labels": {
-        "sandbox_memory_mb": "Sandbox memory override",
-        "agent_idle_timeout_minutes": "Agent no-activity limit",
-        "sandbox_idle_ttl_minutes": "Sandbox idle timeout",
-        "max_sandboxes": "Maximum running sandboxes"
+        "sandbox_memory_mb": "Memory per sandbox",
+        "agent_idle_timeout_minutes": "Agent inactivity timeout",
+        "sandbox_idle_ttl_minutes": "E2B idle reclaim time",
+        "max_sandboxes": "Sandbox limit"
       },
       "settings": {
-        "sandbox_memory_mb": "0 follows the gateway defaults or selected E2B template. An override must be at least 1024 MiB, within Docker/K8s resource caps, and exactly match E2B template memory. The browser, Docker and builds share this memory; exceeding it can trigger OOM. Applies to new sandboxes. Read-only when locked by GRASP_SANDBOX_MEMORY_MB.",
-        "agent_idle_timeout_minutes": "When the agent shows no output, CPU or disk activity for this long, the sandbox tries to resume it once and, if it stays silent, stops the turn as stuck (the node retries once in a fresh sandbox). Agents running builds, tests or long reasoning keep CPU/IO busy and are not stopped. Applies from the next turn (2–120 minutes, default 20). Read-only when locked by GRASP_CHAT_IDLE_SEC.",
-        "sandbox_idle_ttl_minutes": "E2B sandboxes only: save and release resources this long after the last model turn ended with no queued requests. Open pages, the IDE, previews and terminals do not extend it. Defaults to 360 minutes. The environment resumes when needed; use Never auto-reclaim in the sidebar menu to keep one. Docker/Kubernetes sandboxes are never released for idleness, only by Stop, closing the session or cancelling the run.",
-        "max_sandboxes": "One limit for all sandboxes, including those starting, running or waiting to release resources. Creation and resume require a free slot, and new workflow runs queue until one opens. Lowering the limit does not stop existing sandboxes or runs."
+        "sandbox_memory_mb": "Applies to new sandboxes. Custom limits start at 1024 MiB. Docker and Kubernetes enforce the gateway maximum. An E2B override must match the selected template. The browser, Docker, and builds share this memory; exceeding it can trigger OOM. Read-only when GRASP_SANDBOX_MEMORY_MB is set.",
+        "agent_idle_timeout_minutes": "After this long without output, CPU, or disk activity, the sandbox tries to resume the agent once before ending the turn. A workflow node retries once in a fresh sandbox. Set 2–120 minutes (default 20), effective from the next turn. Read-only when GRASP_CHAT_IDLE_SEC is set.",
+        "sandbox_idle_ttl_minutes": "The timer starts when a turn ends with no queued requests. It continues while the IDE, preview, or terminal is open. At expiry, E2B saves the environment and releases its resources. It resumes on next use. A session can opt out with “Never auto-reclaim” in its menu.",
+        "max_sandboxes": "Usage refreshes every 5 seconds and includes sandboxes starting, running, or releasing resources. At capacity, creation and resume pause and workflow runs queue. Existing sandboxes keep running when the limit is lowered."
       },
       "units": {
         "mib": "MiB"
       },
       "sourceLabels": {
         "env": "Environment",
-        "db": "Customized",
+        "db": "Page setting",
         "config": "Default"
       },
       "envLocked": "Env locked",
-      "envLockedTitle": "Locked by environment variable",
-      "sourceTitle": "Source: {source}",
       "capacity": {
-        "activeSandboxes": "Sandbox usage / limit",
-        "autoRefresh": "Auto-refresh every 5s",
-        "note": "Includes all purposes and backends. Slots are freed only after resources are released; saved environments do not use a slot."
+        "activeSandboxes": "Sandboxes in use"
       },
-      "positiveInteger": "{setting} must be a whole number of at least 1"
+      "positiveInteger": "{setting} must be a whole number of at least 1",
+      "resourcesTitle": "Sandbox resources",
+      "resourceHelp": "About these limits",
+      "memoryHint": "0 uses the default",
+      "memoryStatus": {
+        "template": "Set by template",
+        "unavailable": "Gateway type unknown"
+      }
     },
     "sandboxes": {
       "title": "Sandboxes",
@@ -3732,11 +3711,9 @@
         "modelsTools": "Coding tools",
         "modelsProblems": "Need attention",
         "toolUnit": "tools",
-        "sandboxMemory": "Sandbox memory limit",
         "projectsTotal": "Repositories",
         "projectsUsed": "Used",
-        "projectsHosts": "Repository hosts",
-        "sandboxes": "Sandboxes / limit"
+        "projectsHosts": "Repository hosts"
       },
       "modelStatus": {
         "available": "Available",

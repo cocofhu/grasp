@@ -18,6 +18,18 @@ test('settings keeps the app rail and a centered document without search', async
   expect(navBox!.width).toBe(360)
   expect(formBox!.width).toBeLessThanOrEqual(960)
   expect(Math.abs(formBox!.x + formBox!.width / 2 - (mainBox!.x + mainWidth / 2))).toBeLessThan(2)
+  const sections = page.getByTestId('settings-panel').locator('section')
+  const bounds = await sections.evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON()))
+  expect(bounds).toHaveLength(3)
+  for (let i = 1; i < bounds.length; i++) {
+    expect(bounds[i].top).toBeGreaterThan(bounds[i - 1].bottom)
+    expect(bounds[i].left).toBe(bounds[0].left)
+  }
+  const fields = page.getByTestId('settings-panel').locator('input, textarea')
+  const fieldBounds = await fields.evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON()))
+  for (let i = 1; i < fieldBounds.length; i++) {
+    expect(fieldBounds[i].top).toBeGreaterThan(fieldBounds[i - 1].bottom)
+  }
   const field = page.locator('#workspace-meta-name')
   await field.fill('清晰的设置布局')
   await page.getByTestId('settings-save-actions').getByRole('button', { name: '保存', exact: true }).click()
@@ -46,6 +58,13 @@ test('general settings saves editable rows and keeps environment values locked',
   await page.goto('/workspace.html?view=/settings')
   await expect(page.getByRole('heading', { name: '常规', exact: true })).toBeVisible()
   await expect(page.locator('#setting-sandbox_memory_mb')).toBeDisabled()
+  const help = page.getByTestId('sandbox-settings-group').locator('details')
+  const memoryRule = help.getByText(/1024 MiB/)
+  await expect(memoryRule).toBeHidden()
+  await help.locator('summary').press('Enter')
+  await expect(memoryRule).toBeVisible()
+  await help.locator('summary').press('Space')
+  await expect(memoryRule).toBeHidden()
   await page.locator('#setting-sandbox_idle_ttl_minutes').fill('45')
   await page.getByTestId('brand-product-name').fill('Grasp Studio')
   await page.getByTestId('settings-save-actions').getByRole('button', { name: '保存', exact: true }).click()
@@ -55,6 +74,19 @@ test('general settings saves editable rows and keeps environment values locked',
   expect(saved.body).not.toHaveProperty('sandbox_memory_mb')
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+})
+
+test('template-managed sandbox memory stays disabled when saving other settings', async ({ page }) => {
+  await page.goto('/workspace.html?view=/settings&memory=template')
+  const memory = page.getByLabel('单个沙箱内存', { exact: true })
+  await expect(memory).toBeDisabled()
+  await expect(memory).toHaveValue('由模板决定')
+  await expect(page.locator('#unit-sandbox_memory_mb')).toHaveCount(0)
+  await page.getByLabel('沙箱数量上限', { exact: true }).fill('18')
+  await page.getByTestId('settings-save-actions').getByRole('button', { name: '保存', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => (window as any).__workspaceFixture.calls.findLast((call: any) => call.path === '/api/settings' && call.method === 'PUT')?.body)).toEqual({ max_sandboxes: 18 })
+  await expect(memory).toBeDisabled()
+  await expect(memory).toHaveValue('由模板决定')
 })
 
 for (const theme of ['light', 'dark']) test(`long settings pages scroll by wheel and retain a visible scrollbar (${theme})`, async ({ page }) => {

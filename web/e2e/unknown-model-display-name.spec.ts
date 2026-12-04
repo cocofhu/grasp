@@ -146,7 +146,8 @@ test.describe('未知模型显示名', () => {
     await expect(input).toBeVisible()
     await expect(page.getByText('未知模型显示名', { exact: true })).toBeVisible()
     await expect(input).toHaveAttribute('placeholder', /例如 gpt-5/)
-    await expect(page.getByText(/不改变已记录的数据/)).toBeVisible()
+    await expect(input).toHaveAccessibleDescription('仅用于用量展示，不改变已记录的数据')
+    await expect(page.getByTestId('workspace-meta-unknown-display-clear')).toHaveCount(0)
     // 空态/帮助不出现「分桶」行话（标签「未知模型显示名」本身合规）
     const help = page.locator('label[for="workspace-meta-unknown-display"]').locator('..')
     await expect(help).not.toContainText('分桶')
@@ -162,6 +163,7 @@ test.describe('未知模型显示名', () => {
 
     await page.getByTestId('workspace-meta-unknown-display-clear').click()
     await expect(input).toHaveValue('')
+    await expect(input).toBeFocused()
     expect(lastPatch?.unknownModelDisplayName).toBe('gpt-5')
     await page.getByTestId('settings-save-actions').getByRole('button', { name: '保存', exact: true }).click()
     await expect.poll(() => lastPatch?.unknownModelDisplayName).toBe('')

@@ -12,11 +12,17 @@ import App from '../src/App.vue'
 
 const params = new URLSearchParams(window.location.search)
 const view = params.get('view') || '/workflows'
+const templateMemory = params.get('memory') === 'template'
 const settingsItems = [
   ['sandbox_idle_ttl_minutes', 60, 1, undefined], ['max_sandboxes', 15, 1, undefined],
-  ['sandbox_memory_mb', 4096, 512, 65536],
+  ['sandbox_memory_mb', 4096, 0, undefined],
   ['agent_idle_timeout_minutes', 10, 1, 120],
-].map(([key, value, min, max]) => ({ key, value, min, max, label: key, source: key === 'sandbox_memory_mb' ? 'env' : 'db', locked: key === 'sandbox_memory_mb' }))
+].map(([key, value, min, max]) => ({
+  key, value, min, max, label: key,
+  source: key === 'sandbox_memory_mb' && !templateMemory ? 'env' : 'db',
+  locked: key === 'sandbox_memory_mb',
+  lockReason: key === 'sandbox_memory_mb' && templateMemory ? 'template' : undefined,
+}))
 const brand = { product_name: 'Grasp', home_subtitle: '让工作流协调每一次交付' }
 const names = ['产品研发', '代码审查', '自动化回归', '需求澄清', '数据分析', '发布检查', '文档维护', '安全扫描', '问题排查', 'API 集成', '体验优化', '周报汇总']
 const workspace: any = { name: '工作区', description: '团队共用的工作流与执行配置', unknownModelDisplayName: '' }
