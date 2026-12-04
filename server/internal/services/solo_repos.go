@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
@@ -61,7 +62,7 @@ func validateRepoDirs(repos []models.SessionRepo) error {
 		if len(names[dir]) < 2 {
 			continue
 		}
-		return soloErrParams(http.StatusBadRequest, "repo_dir_conflict",
+		return soloErrParams(http.StatusBadRequest, apperr.RepoDirConflict,
 			"目录名 %s 被仓库 %s 同时使用，请到仓库配置里修改目录名。",
 			map[string]any{"dir": dir, "repos": names[dir]},
 			dir, strings.Join(names[dir], "、"))
@@ -72,7 +73,7 @@ func validateRepoDirs(repos []models.SessionRepo) error {
 func validateRepoBranches(repos []models.SessionRepo) error {
 	for _, repo := range repos {
 		if strings.ContainsAny(repo.Branch, " |,") {
-			return soloErrParams(http.StatusBadRequest, "branch_invalid_repo",
+			return soloErrParams(http.StatusBadRequest, apperr.BranchInvalidRepo,
 				"分支名不能包含空格、| 或 ,（%s）",
 				map[string]any{"repo": repo.Name}, repo.Name)
 		}

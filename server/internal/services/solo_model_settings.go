@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
@@ -53,7 +54,7 @@ func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user
 		return nil, soloErr(http.StatusConflict, "session_closed", "会话已关闭，请先重新启动")
 	}
 	if row.Status == models.SoloStatusError {
-		return nil, soloErr(http.StatusConflict, "session_error", "沙箱不可用，请重新启动会话")
+		return nil, soloErr(http.StatusConflict, apperr.SessionError, "沙箱不可用，请重新启动会话")
 	}
 	if s.agents == nil {
 		return nil, errors.New("solo unavailable")

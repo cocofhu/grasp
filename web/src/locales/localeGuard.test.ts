@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import errorCodes from '../data/errorCodes.generated.json'
 
 const zhFiles = import.meta.glob<Record<string, unknown>>('./zh-CN/*.json', { eager: true, import: 'default' })
 const enFiles = import.meta.glob<Record<string, unknown>>('./en/*.json', { eager: true, import: 'default' })
@@ -27,6 +28,13 @@ const CJK_ALLOWED = new Set([
 ])
 
 describe('locale guard', () => {
+  it('translates every registered API error code', () => {
+    for (const entries of [zh, en]) {
+      const errorKeys = entries.filter(([key]) => key.startsWith('errors.')).map(([key]) => key)
+      expect(errorKeys.sort()).toEqual(errorCodes.map((code) => `errors.${code}`).sort())
+    }
+  })
+
   it('zh-CN and en have the same keys', () => {
     const zhKeys = new Set(zh.map(([k]) => k))
     const enKeys = new Set(en.map(([k]) => k))

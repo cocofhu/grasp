@@ -1,5 +1,6 @@
 import { onBeforeUnmount, reactive, type Ref } from 'vue'
 import { api } from '@/lib/api/api'
+import { apiErrorText } from '@/lib/api/apiErrors'
 import type { ArtifactReferenceCandidate, GitHubReferenceCandidate, ReferenceSearchLane, ReferenceSearchResult, SoloReferenceCandidate } from '@/lib/api/apiTypes'
 import type { ReferenceSearchParams } from '@/lib/api/clients/soloClient'
 import { parseGitHubReference } from './referenceTokens'
@@ -85,7 +86,7 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
     lane.nextPage = data.nextPage
     lane.counts = data.counts ?? (append ? lane.counts : undefined)
     lane.hint = data.hint || ''
-    lane.error = data.error?.message || ''
+    lane.error = apiErrorText(data.error, '')
     lane.errorCode = data.error?.code || ''
     lane.settled = true
   }

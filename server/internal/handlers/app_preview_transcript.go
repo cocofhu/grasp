@@ -28,7 +28,7 @@ func writePreviewMainError(c *gin.Context, err error) {
 	case errors.Is(err, errPreviewMainServiceUnavailable):
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
 	default:
-		writeSoloErr(c, err)
+		writeError(c, err)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -104,7 +105,7 @@ func writeGitHubDeviceErr(c *gin.Context, err error) {
 	case errors.Is(err, services.ErrGitHubDeviceTarget):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "code": "invalid_target"})
 	case errors.As(err, &apiErr):
-		c.JSON(http.StatusBadGateway, gin.H{"error": apiErr.Error(), "code": apiErr.Code})
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apiErr.Code, apiErr.Error(), nil))
 	default:
 		writeCredentialErr(c, err)
 	}

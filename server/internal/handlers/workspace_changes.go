@@ -19,7 +19,7 @@ func (h *Handlers) SoloWorkspaceChanges(c *gin.Context) {
 	}
 	session, err := h.Solo.Require(c.Param("id"), user)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	h.serveWorkspaceChanges(c, services.SoloWorkspaceChangeScope(session), true)

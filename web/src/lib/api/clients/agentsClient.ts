@@ -1,3 +1,4 @@
+import { responseErrorText } from '../apiErrors'
 import { BASE, req } from '../httpCore'
 import { invalidateModelCatalog } from '../modelCatalogEvents'
 import type {
@@ -101,14 +102,7 @@ export const agentsClient = {
       credentials: 'include',
     })
     if (!res.ok) {
-      let msg = `${res.status} export failed`
-      try {
-        const body = await res.json()
-        if (body?.error) msg = body.error
-      } catch {
-        // non-JSON
-      }
-      throw new Error(msg)
+      throw new Error(await responseErrorText(res, `${res.status} export failed`))
     }
     return res.blob()
   },
@@ -117,14 +111,7 @@ export const agentsClient = {
       credentials: 'include',
     })
     if (!res.ok) {
-      let msg = `${res.status} export failed`
-      try {
-        const body = await res.json()
-        if (body?.error) msg = body.error
-      } catch {
-        // non-JSON
-      }
-      throw new Error(msg)
+      throw new Error(await responseErrorText(res, `${res.status} export failed`))
     }
     const blob = await res.blob()
     const filename = filenameFromContentDisposition(
@@ -146,14 +133,7 @@ export const agentsClient = {
       body: fd,
     })
     if (!res.ok) {
-      let msg = `${res.status} import failed`
-      try {
-        const body = await res.json()
-        if (body?.error) msg = body.error
-      } catch {
-        // non-JSON
-      }
-      throw new Error(msg)
+      throw new Error(await responseErrorText(res, `${res.status} import failed`))
     }
     const result = (await res.json()) as WorkspaceAgentsImportResult
     invalidateModelCatalog()
@@ -176,14 +156,7 @@ export const agentsClient = {
       body: fd,
     })
     if (!res.ok) {
-      let msg = `${res.status} import failed`
-      try {
-        const body = await res.json()
-        if (body?.error) msg = body.error
-      } catch {
-        // non-JSON
-      }
-      throw new Error(msg)
+      throw new Error(await responseErrorText(res, `${res.status} import failed`))
     }
     const result = (await res.json()) as Agent
     invalidateModelCatalog()

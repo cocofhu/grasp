@@ -5,13 +5,14 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
 )
 
 func serviceTierUnavailable() error {
-	return soloErr(http.StatusBadRequest, "service_tier_unavailable", "所选模型不支持该速度档位")
+	return soloErr(http.StatusBadRequest, apperr.ServiceTierUnavailable, "所选模型不支持该速度档位")
 }
 
 // configuredServiceTiers never returns nil so API views always carry a list.

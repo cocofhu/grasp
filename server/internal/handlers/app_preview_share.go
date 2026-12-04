@@ -50,7 +50,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 		}
 		sb, err := h.Solo.ResourceSandbox(runID, user)
 		if err != nil {
-			writeSoloErr(c, err)
+			writeError(c, err)
 			return
 		}
 		runID, nodeID = sb.RunID, "solo"

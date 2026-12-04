@@ -23,7 +23,7 @@ func (h *Handlers) GetVisitModel(c *gin.Context) {
 	iteration, _ := strconv.Atoi(c.Query("iteration"))
 	choice, err := services.GetVisitModel(h.Runs.DB(), c.Param("id"), c.Param("nodeId"), iteration)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, choice)
@@ -60,7 +60,7 @@ func (h *Handlers) SetVisitModel(c *gin.Context) {
 	}
 	choice, err := services.SetVisitModel(h.Runs.DB(), agent, runID, nodeID, body.Iteration, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, choice)
