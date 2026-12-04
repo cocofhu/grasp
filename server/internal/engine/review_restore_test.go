@@ -44,6 +44,10 @@ func TestClarifyQueuedTurnsSurviveRestart(t *testing.T) {
 	if len(stored) != 3 || !stored[0].Started || stored[1].Started || stored[2].Started {
 		t.Fatalf("stored turns = %+v, want the active turn and two waiters", stored)
 	}
+	var waiting reviewQueueItem
+	if err := json.Unmarshal(stored[1].Payload, &waiting); err != nil || waiting.LiveTurn == nil || *waiting.LiveTurn {
+		t.Fatalf("stored plain turn: LiveTurn = %v, err = %v", waiting.LiveTurn, err)
+	}
 
 	// A second engine on the same database stands in for the next process.
 	arts := services.NewArtifactService(db)
@@ -77,6 +81,9 @@ func TestClarifyQueuedTurnsSurviveRestart(t *testing.T) {
 	}
 	if !models.RetryableReply(msgs[1]) {
 		t.Fatal("the cut-off turn's reply must offer a retry")
+	}
+	if msgs[1].FailureKind != models.ReplyFailureClarifyReply {
+		t.Fatalf("persisted restart failure kind = %q", msgs[1].FailureKind)
 	}
 	if left := storedDialogueTurns(t, next, run.ID); len(left) != 0 {
 		t.Fatalf("stored turns left = %+v", left)
@@ -171,6 +178,9 @@ func TestReviewTurnCutOffByRestartGetsRetryableReply(t *testing.T) {
 	last := conv.Messages[len(conv.Messages)-1]
 	if len(conv.Messages) != 3 || last.Text != reviewRestartStopped || last.GateNodeID != "gate1" || !models.RetryableReply(last) {
 		t.Fatalf("dialogue = %s (last %+v)", dialogueSummary(conv.Messages), last)
+	}
+	if last.FailureKind != models.ReplyFailureReviewEdit {
+		t.Fatalf("persisted review restart failure kind = %q", last.FailureKind)
 	}
 	if eng.settleInterruptedReviewTurn("run-none", "design", sessionKindReview, it, enqueued) {
 		t.Fatal("a turn without a conversation never landed")

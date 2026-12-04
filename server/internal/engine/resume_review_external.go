@@ -164,11 +164,7 @@ func isReviewConfirmAction(action string) bool {
 }
 
 func isReviewBusyError(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := err.Error()
-	return strings.Contains(msg, "复审进行中") || strings.Contains(msg, "待发送队列") || strings.Contains(msg, "澄清进行中")
+	return errors.Is(err, ErrReviewBusy) || errors.Is(err, ErrClarifyBusy)
 }
 
 func stillWaitingHuman(e *Engine, runID, nodeID string, iteration int) bool {

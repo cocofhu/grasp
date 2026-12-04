@@ -33,6 +33,11 @@ var (
 	ErrWorkspaceBundleInvalidZip      = errors.New("ZIP 格式非法或已损坏")
 	ErrWorkspaceBundleRootAgentJSON   = errors.New("工作区 Agent 包根目录不得包含 agent.json")
 	ErrWorkspaceBundleNestedZip       = errors.New("工作区 Agent 包不得包含嵌套 ZIP")
+	ErrWorkspaceBundleReadManifest    = errors.New("无法读取 workspace.json")
+	ErrWorkspaceBundleInvalidManifest = errors.New("workspace.json 格式无效")
+	ErrWorkspaceImportMode            = errors.New("invalid import mode")
+	ErrWorkspaceImportRolledBack      = errors.New("导入失败，已整次回滚")
+	ErrWorkspaceFileTooLarge          = errors.New("超过 1MiB 上限")
 )
 
 // workspaceAgentsManifest is the root workspace.json inside a workspace package.
@@ -121,7 +126,7 @@ func (s *AgentService) ImportWorkspaceAgentsZIP(raw []byte, mode ImportWorkspace
 	switch mode {
 	case ImportWorkspaceAgentsRename, ImportWorkspaceAgentsOverwrite:
 	default:
-		return ImportWorkspaceAgentsResult{}, fmt.Errorf("invalid import mode %q", mode)
+		return ImportWorkspaceAgentsResult{}, fmt.Errorf("%w %q", ErrWorkspaceImportMode, mode)
 	}
 
 	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
@@ -239,7 +244,7 @@ func (s *AgentService) ImportWorkspaceAgentsZIP(raw []byte, mode ImportWorkspace
 		parsed, ok := exports[strings.TrimSpace(origName)]
 		if !ok {
 			importErr = fmt.Errorf("包内缺少 Agent %q 的快照", origName)
-			return ImportWorkspaceAgentsResult{}, fmt.Errorf("导入失败，已整次回滚：%w", importErr)
+			return ImportWorkspaceAgentsResult{}, fmt.Errorf("%w：%w", ErrWorkspaceImportRolledBack, importErr)
 		}
 		zipMode := ImportZIPCreate
 		if mode == ImportWorkspaceAgentsOverwrite && containsString(overwritten, finalName) {
@@ -247,7 +252,7 @@ func (s *AgentService) ImportWorkspaceAgentsZIP(raw []byte, mode ImportWorkspace
 		}
 		if _, err := s.applyAgentExport(parsed.export, parsed.files, finalName, zipMode); err != nil {
 			importErr = err
-			return ImportWorkspaceAgentsResult{}, fmt.Errorf("导入失败，已整次回滚：%w", err)
+			return ImportWorkspaceAgentsResult{}, fmt.Errorf("%w：%w", ErrWorkspaceImportRolledBack, err)
 		}
 	}
 
@@ -283,15 +288,15 @@ func readWorkspaceAgentsManifest(zr *zip.Reader) (workspaceAgentsManifest, error
 		}
 		rc, err := f.Open()
 		if err != nil {
-			return manifest, fmt.Errorf("无法读取 workspace.json：%v", err)
+			return manifest, fmt.Errorf("%w：%w", ErrWorkspaceBundleReadManifest, err)
 		}
 		b, err := io.ReadAll(rc)
 		_ = rc.Close()
 		if err != nil {
-			return manifest, fmt.Errorf("无法读取 workspace.json：%v", err)
+			return manifest, fmt.Errorf("%w：%w", ErrWorkspaceBundleReadManifest, err)
 		}
 		if err := json.Unmarshal(b, &manifest); err != nil {
-			return manifest, fmt.Errorf("workspace.json 格式无效：%v", err)
+			return manifest, fmt.Errorf("%w：%w", ErrWorkspaceBundleInvalidManifest, err)
 		}
 		if strings.TrimSpace(manifest.Kind) != WorkspaceAgentsBundleKind {
 			return manifest, ErrWorkspaceBundleInvalidKind

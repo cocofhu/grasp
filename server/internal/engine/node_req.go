@@ -72,6 +72,7 @@ func (e *Engine) nodeReq(c *execCtx, node *models.Node) runtime.NodeReq {
 		req.Downstream = c.graph.HandoffTargets(node)
 		req.UpstreamHandoff = e.upstreamHandoff(c, node)
 	}
+	req.LiveTurn = new(false)
 	return req
 }
 

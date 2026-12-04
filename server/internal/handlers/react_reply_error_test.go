@@ -3,14 +3,61 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
+
+func TestPublicReactErrorUsesSessionSentinels(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		err  error
+		code int
+		body string
+	}{
+		{fmt.Errorf("resolve producer: %w", engine.ErrUpstreamSessionGone), http.StatusOK, "session_cold"},
+		{fmt.Errorf("restore session: %w", runtime.ErrNoParkedSession), http.StatusOK, "session_cold"},
+		{errors.New("上游会话已不存在"), http.StatusBadRequest, "react_failed"},
+		{errors.New("cold storage unavailable"), http.StatusBadRequest, "react_failed"},
+	} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		(&Handlers{}).writePublicReactErr(c, tc.err)
+		if w.Code != tc.code || !strings.Contains(w.Body.String(), tc.body) {
+			t.Errorf("error %v yielded %d %s", tc.err, w.Code, w.Body)
+		}
+	}
+}
+
+func TestWorkspaceAgentsErrorUsesImportSentinels(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, sentinel := range []error{
+		services.ErrWorkspaceImportRolledBack, services.ErrWorkspaceImportMode, services.ErrWorkspaceFileTooLarge,
+		services.ErrWorkspaceBundleReadManifest, services.ErrWorkspaceBundleInvalidManifest,
+	} {
+		for _, tc := range []struct {
+			err  error
+			code int
+		}{
+			{fmt.Errorf("import failed: %w", sentinel), http.StatusBadRequest},
+			{errors.New(sentinel.Error()), http.StatusInternalServerError},
+		} {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			writeWorkspaceAgentsError(c, tc.err)
+			if w.Code != tc.code {
+				t.Errorf("error %v yielded %d %s, want %d", tc.err, w.Code, w.Body, tc.code)
+			}
+		}
+	}
+}
 
 func TestWriteReactReplyErrorSandboxBusy(t *testing.T) {
 	gin.SetMode(gin.TestMode)

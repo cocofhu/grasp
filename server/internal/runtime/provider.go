@@ -184,6 +184,9 @@ type NodeReq struct {
 	// ResetToDefaultModel clears a shared sandbox back to this node's primary
 	// model before an automatic turn or a visit that never switched.
 	ResetToDefaultModel bool
+	// LiveTurn is set for platform-classified turns. Nil identifies legacy
+	// queued turns whose Live intent was encoded only in the prompt.
+	LiveTurn *bool
 	// LiveEdits marks a visit that ran Live sessions. A clarify Agent's
 	// adopted Live source edits are committable at CheckGit even though the
 	// Agent never commits code otherwise.
@@ -248,12 +251,13 @@ type NodeResult struct {
 // Done, at which point the produces contract has been ensured and Result holds
 // the node's outputs/artifacts.
 type ReactTurn struct {
-	Msg       string
-	Questions []models.ReactQuestion
-	Forms     []models.ReactForm
-	Done      bool
-	Result    NodeResult        // populated when Done (outputs/git)
-	Events    []models.AcpEvent // this turn's event log (live/persisted timeline)
+	Msg         string
+	FailureKind models.ReplyFailureKind
+	Questions   []models.ReactQuestion
+	Forms       []models.ReactForm
+	Done        bool
+	Result      NodeResult        // populated when Done (outputs/git)
+	Events      []models.AcpEvent // this turn's event log (live/persisted timeline)
 	// Usage is this provider call's token delta (open/reply/finish chats).
 	// Engine adds it onto the StateRun so mid-turn pauses still surface usage.
 	Usage *models.TokenUsage

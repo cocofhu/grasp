@@ -94,22 +94,19 @@ func writeWorkspaceAgentsError(c *gin.Context, err error) {
 		errors.Is(err, services.ErrWorkspaceBundleInvalidZip),
 		errors.Is(err, services.ErrWorkspaceBundleRootAgentJSON),
 		errors.Is(err, services.ErrWorkspaceBundleNestedZip),
+		errors.Is(err, services.ErrWorkspaceBundleReadManifest),
+		errors.Is(err, services.ErrWorkspaceBundleInvalidManifest),
+		errors.Is(err, services.ErrWorkspaceImportMode),
+		errors.Is(err, services.ErrWorkspaceImportRolledBack),
+		errors.Is(err, services.ErrWorkspaceFileTooLarge),
 		errors.Is(err, services.ErrInvalidAgentName),
 		errors.Is(err, services.ErrInvalidAcpBackend),
 		errors.Is(err, services.ErrInvalidAgentLanguage),
 		errors.Is(err, services.ErrSecretEnvKey):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
-		msg := err.Error()
-		if strings.Contains(msg, "导入失败，已整次回滚") ||
-			strings.Contains(msg, "workspace.json") ||
-			strings.Contains(msg, "1MiB") ||
-			strings.Contains(msg, "invalid import mode") {
-			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
-			return
-		}
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 	}
 }
 

@@ -30,7 +30,7 @@ func (c *acpProvider) ReactOpen(ctx context.Context, req NodeReq) (out ReactTurn
 			c.parkReactSession(req, sb, acp, home)
 			notice, aligned, aerr := c.AlignChatRoute(ctx, req)
 			if aerr != nil {
-				return ReactTurn{SetupErr: aerr, Msg: "(沙箱启动失败,无法开始澄清:" + aerr.Error() + ")", ModelNotice: notice, RouteApplied: aligned}
+				return ReactTurn{SetupErr: aerr, Msg: "(沙箱启动失败,无法开始澄清:" + aerr.Error() + ")", FailureKind: models.ReplyFailureClarifyOpen, ModelNotice: notice, RouteApplied: aligned}
 			}
 			return ReactTurn{ModelNotice: notice, RouteApplied: aligned}
 		}
@@ -40,7 +40,7 @@ func (c *acpProvider) ReactOpen(ctx context.Context, req NodeReq) (out ReactTurn
 				continue
 			}
 		}
-		return ReactTurn{SetupErr: err, Msg: "(沙箱启动失败,无法开始澄清:" + err.Error() + ")",
+		return ReactTurn{SetupErr: err, Msg: "(沙箱启动失败,无法开始澄清:" + err.Error() + ")", FailureKind: models.ReplyFailureClarifyOpen,
 			Events: []models.AcpEvent{{Kind: "message", Text: "react open failed: " + err.Error()}}}
 	}
 }
@@ -57,7 +57,7 @@ func (c *acpProvider) ReactResume(ctx context.Context, req NodeReq, history []mo
 		return ReactTurn{}
 	}
 	err := fmt.Errorf("%w: resume dialogue", errSandboxSetup)
-	return ReactTurn{SetupErr: err, Msg: "(沙箱启动失败,无法恢复澄清对话)",
+	return ReactTurn{SetupErr: err, Msg: "(沙箱启动失败,无法恢复澄清对话)", FailureKind: models.ReplyFailureClarifyOpen,
 		Events: []models.AcpEvent{{Kind: "message", Text: "react resume failed"}}}
 }
 
@@ -148,7 +148,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 		sess = c.rebuildReactSession(ctx, req, sess, history)
 		if sess == nil {
 
-			return ReactTurn{Msg: "(澄清会话已失效,自动重建沙箱失败,请稍后重试)", Done: false, Err: errors.New("澄清会话重建失败")}
+			return ReactTurn{Msg: "(澄清会话已失效,自动重建沙箱失败,请稍后重试)", FailureKind: models.ReplyFailureClarifySessionLost, Err: errors.New("澄清会话重建失败")}
 		}
 	}
 
@@ -157,7 +157,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 	if lost {
 		sess = c.rebuildReactSession(ctx, req, sess, history)
 		if sess == nil {
-			return ReactTurn{Msg: "(澄清会话已失效,自动重建沙箱失败,请稍后重试)", Done: false, Err: errors.New("澄清会话重建失败")}
+			return ReactTurn{Msg: "(澄清会话已失效,自动重建沙箱失败,请稍后重试)", FailureKind: models.ReplyFailureClarifySessionLost, Err: errors.New("澄清会话重建失败")}
 		}
 		notice, aligned, _, aerr = c.alignParkedRoute(ctx, req)
 	}
@@ -238,7 +238,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 		log.Warn().Err(err).Str("run", req.RunID).Str("node", req.NodeID).
 			Msg("react reply chat failed")
 		return ReactTurn{
-			Msg: "(澄清回复失败:" + err.Error() + ")", Err: err,
+			Msg: "(澄清回复失败:" + err.Error() + ")", Err: err, FailureKind: models.ReplyFailureClarifyReply,
 			Events: []models.AcpEvent{{
 				Kind: "message", Text: "react reply chat failed: " + err.Error(),
 			}},
@@ -270,7 +270,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 		events = c.snapshotEvents(ctx, sess.sb, events)
 		events = append(events, models.AcpEvent{Kind: "message", Text: "react reply chat failed: " + fail})
 		return withHandoffs(ReactTurn{Msg: msg, Done: false, Err: errors.New(fail), Events: events, Usage: usage, UsageByModel: usageByModel,
-			Interrupted: res.Interrupted})
+			Interrupted: res.Interrupted, FailureKind: models.ReplyFailureClarifyReply})
 	}
 
 	if !force {
@@ -352,7 +352,7 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 	reviseRebuildFailed := func() ReactTurn {
 		err := errors.New("复审会话已失效,自动重建沙箱失败,请稍后重试")
 		log.Warn().Err(err).Str("run", req.RunID).Str("node", req.NodeID).Msg("review revise rehydrate failed")
-		return ReactTurn{Msg: "(" + err.Error() + ")", Done: false, Err: err}
+		return ReactTurn{Msg: "(" + err.Error() + ")", Done: false, Err: err, FailureKind: models.ReplyFailureReviewEdit}
 	}
 	if sess == nil || sess.acp == nil || !sess.acp.IsConnected() {
 		sess = c.rebuildReactSession(ctx, req, sess, history)
@@ -429,7 +429,7 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 	}
 	if err != nil {
 		log.Warn().Err(err).Str("run", req.RunID).Str("node", req.NodeID).Msg("review revise chat failed")
-		return ReactTurn{Msg: "(复审修改失败:" + err.Error() + ")", Err: err,
+		return ReactTurn{Msg: "(复审修改失败:" + err.Error() + ")", Err: err, FailureKind: models.ReplyFailureReviewEdit,
 			Events: []models.AcpEvent{{Kind: "message", Text: "review revise chat failed: " + err.Error()}}}
 	}
 	var usage *models.TokenUsage
@@ -443,7 +443,7 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 	if fail := chatFailure(res); fail != "" {
 		msg := withFailureBanner(res.Narration, "复审修改失败", fail)
 		events = append(events, models.AcpEvent{Kind: "message", Text: "review revise chat failed: " + fail})
-		return ReactTurn{Msg: msg, Done: false, Err: errors.New(fail), Events: events, Usage: usage, UsageByModel: usageByModel, Handoffs: handoffs}
+		return ReactTurn{Msg: msg, Done: false, Err: errors.New(fail), FailureKind: models.ReplyFailureReviewEdit, Events: events, Usage: usage, UsageByModel: usageByModel, Handoffs: handoffs}
 	}
 
 	if _, serr := c.ensureRequiredProducts(ctx, req, sess.acp, &events, &usage, &usageByModel); serr != nil {
@@ -947,7 +947,7 @@ func clarifyHasOpenedTurn(history []models.ReactMessage) bool {
 		if m.Role != "agent" {
 			continue
 		}
-		if m.Interrupted || isClarifyFailedOpenText(m.Text) {
+		if m.Interrupted || isClarifyFailedOpenMessage(m) {
 			continue
 		}
 		if strings.TrimSpace(m.Text) != "" || len(m.Questions) > 0 || len(m.Images) > 0 {
@@ -1000,8 +1000,22 @@ func withFailureBanner(narration, prefix, fail string) string {
 	return n + "\n" + banner
 }
 
-func isClarifyFailedOpenText(text string) bool {
-	s := strings.TrimSpace(text)
+func isClarifyFailedOpenMessage(m models.ReactMessage) bool {
+	if m.Role != "agent" {
+		return false
+	}
+	switch m.FailureKind {
+	case models.ReplyFailureClarifyOpen, models.ReplyFailureClarifyReply, models.ReplyFailureClarifySessionLost, models.ReplyFailureInterrupted:
+		return true
+	case "":
+		if m.Outcome == models.OutcomeOK || m.Outcome == models.OutcomeEmpty {
+			return false
+		}
+		// Older transcripts lack FailureKind.
+	default:
+		return false
+	}
+	s := strings.TrimSpace(m.Text)
 	switch {
 	case s == "(已中断)":
 		return true
