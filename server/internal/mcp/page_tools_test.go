@@ -6,6 +6,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 )
@@ -82,7 +83,7 @@ func TestPageToolRequiresDirectPreview(t *testing.T) {
 }
 
 func TestPageToolsRequireSessionID(t *testing.T) {
-	for _, tool := range pageTools() {
+	for _, tool := range pageTools(lang.ZH) {
 		schema := tool["inputSchema"].(map[string]any)
 		req, _ := schema["required"].([]string)
 		if !slices.Contains(req, "session_id") || schema["properties"].(map[string]any)["session_id"] == nil {

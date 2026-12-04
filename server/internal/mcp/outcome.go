@@ -259,8 +259,9 @@ func (h *Host) listedTools(runID string) []map[string]any {
 	caps := h.ActiveCaps(runID)
 	solo := strings.HasPrefix(runID, models.SoloArtifactRunPrefix)
 	hideOutcome := h.hideNodeComplete(runID)
+	l := h.ActiveLanguage(runID)
 	var out []map[string]any
-	for _, t := range artifactTools() {
+	for _, t := range artifactTools(l) {
 		name, _ := t["name"].(string)
 		if (solo && workflowOnlyTool(name)) || (name == "node_complete" && hideOutcome) || !toolListed(caps, name) {
 			continue
@@ -272,25 +273,25 @@ func (h *Host) listedTools(runID string) []map[string]any {
 	hasFiles := h.artifactFiles != nil
 	h.mu.RUnlock()
 	if hasFiles {
-		out = append(out, fileTools()...)
+		out = append(out, fileTools(l)...)
 	}
 	if hasConversationHistory {
 		node := h.ActiveNode(runID)
 		if solo && node == "solo" {
-			out = append(out, conversationHistoryTool(h.ActiveLanguage(runID)))
+			out = append(out, conversationHistoryTool(l))
 		}
 		// Listed for every Solo run and workflow node: CLIs rarely refetch
 		// tools/list, and the first @ may arrive turns after the CLI started.
 		// Workflow reads are limited to references pinned on the same run.
 		if h.referenceReader() != nil && node != "" && node != "mcp" {
-			out = append(out, referenceTool(h.ActiveLanguage(runID)))
+			out = append(out, referenceTool(l))
 		}
 	}
 	if !solo && h.pageToolsListed(runID) {
-		out = append(out, pageTools()...)
+		out = append(out, pageTools(l)...)
 	}
 	if !solo && h.liveToolListed(runID) {
-		out = append(out, liveTools()...)
+		out = append(out, liveTools(l)...)
 	}
 	return out
 }

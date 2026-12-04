@@ -6,7 +6,9 @@ import (
 	"math"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 const liveUpdateTool = "live_update"
@@ -140,35 +142,33 @@ func formatLiveReportResult(s *models.LiveSession) string {
 	return b.String()
 }
 
-func liveTools() []map[string]any {
+func liveTools(l lang.Tag) []map[string]any {
+	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
 	return []map[string]any{{
-		"name": liveUpdateTool,
-		"description": "Live 变体:报告某个 Live 会话的处理结果(按 skills/live-variants/SKILL.md)。" +
-			"普通 Chat 带 Live 上下文时,先按用户意图报告 refining 或 accepting 申请开始修改/采用,成功后再编辑;" +
-			"生成/继续改完成后 state=ready 并带上 variants;采用清理完成 state=accepted;放弃恢复完成 state=discarded;" +
-			"整页调整完成 state=done;做不到时 state=failed 并写 error。",
+		"name":        liveUpdateTool,
+		"description": d(prompts.ToolSpecLiveUpdate),
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"session_id": map[string]any{"type": "string", "description": "请求里的 sid"},
+				"session_id": map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateSessionID)},
 				"state": map[string]any{"type": "string", "enum": []string{
 					models.LiveStateRefining, models.LiveStateAccepting, models.LiveStateReady, models.LiveStateFailed, models.LiveStateAccepted, models.LiveStateDiscarded, models.LiveStateDone,
 				}},
-				"file":    map[string]any{"type": "string", "description": "写入变体的源文件(相对仓库根目录)"},
-				"variant": map[string]any{"type": "integer", "description": "仅普通 Chat 开始时使用:用户明确指定的编号;refining 可指定其他已有变体,accepting 必须与本条消息正在查看的变体一致。省略时使用当前变体。"},
+				"file":    map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateFile)},
+				"variant": map[string]any{"type": "integer", "description": d(prompts.ToolSpecLiveUpdateVariant)},
 				"variants": map[string]any{
 					"type":        "array",
-					"description": "当前包装里的全部变体(不含原版 0),按编号",
+					"description": d(prompts.ToolSpecLiveUpdateVariants),
 					"items": map[string]any{
 						"type": "object",
 						"properties": map[string]any{
-							"n":     map[string]any{"type": "integer", "description": "data-grasp-variant 的编号,从 1 开始"},
-							"label": map[string]any{"type": "string", "description": "2–6 个字的方向名,与 data-grasp-variant-label 一致"},
+							"n":     map[string]any{"type": "integer", "description": d(prompts.ToolSpecLiveUpdateVariantsItemN)},
+							"label": map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateVariantsItemLabel)},
 						},
 						"required": []string{"n"},
 					},
 				},
-				"error": map[string]any{"type": "string", "description": "state=failed 时的原因"},
+				"error": map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateError)},
 			},
 			"required": []string{"session_id", "state"},
 		},

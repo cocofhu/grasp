@@ -6,7 +6,9 @@ import (
 	"errors"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // ArtifactFiles bridges the run-scoped MCP to the platform's sandbox and
@@ -74,14 +76,15 @@ func (h *Host) runFileTool(runID, token, name string, args map[string]any) (stri
 	return string(encoded), false
 }
 
-func fileTools() []map[string]any {
+func fileTools(l lang.Tag) []map[string]any {
+	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
 	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 	tool := func(name, desc string, props map[string]any, required ...string) map[string]any {
 		return map[string]any{"name": name, "description": desc, "inputSchema": map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false}}
 	}
 	return []map[string]any{
-		tool("send_file", "把当前沙箱工作区中的文件发送给当前对话的用户。平台导入文件并登记消息附件，支持图片、音视频、PDF及其他文件。只传文件路径，禁止内联base64；重复发送同一版本会去重。", map[string]any{"path": str("当前沙箱内文件路径，建议相对工作区"), "name": str("可选显示文件名"), "caption": str("可选文件说明")}, "path"),
-		tool("upload_file_artifact", "把沙箱文件导入当前运行产物存储，返回产物ID与版本；需要直接交付用户时优先使用send_file。", map[string]any{"path": str("当前沙箱内文件路径"), "name": str("可选产物文件名")}, "path"),
-		tool("send_artifact", "把本次运行内已有且有权读取的产物发送到当前对话。消息固定引用该版本，重复调用会去重。", map[string]any{"artifact_id": str("产物ID"), "revision": map[string]any{"type": "integer", "minimum": 1, "description": "可选版本，缺省当前版本"}, "caption": str("可选说明")}, "artifact_id"),
+		tool("send_file", d(prompts.ToolSpecSendFile), map[string]any{"path": str(d(prompts.ToolSpecSendFilePath)), "name": str(d(prompts.ToolSpecSendFileName)), "caption": str(d(prompts.ToolSpecSendFileCaption))}, "path"),
+		tool("upload_file_artifact", d(prompts.ToolSpecUploadFileArtifact), map[string]any{"path": str(d(prompts.ToolSpecUploadFileArtifactPath)), "name": str(d(prompts.ToolSpecUploadFileArtifactName))}, "path"),
+		tool("send_artifact", d(prompts.ToolSpecSendArtifact), map[string]any{"artifact_id": str(d(prompts.ToolSpecSendArtifactArtifactID)), "revision": map[string]any{"type": "integer", "minimum": 1, "description": d(prompts.ToolSpecSendArtifactRevision)}, "caption": str(d(prompts.ToolSpecSendArtifactCaption))}, "artifact_id"),
 	}
 }

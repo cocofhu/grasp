@@ -8,7 +8,7 @@
   "internal/engine": 225,
   "internal/gateshare": 7,
   "internal/handlers": 53,
-  "internal/mcp": 534,
+  "internal/mcp": 199,
   "internal/mcp/mermaidvalidate": 2,
   "internal/mcp/structured": 135,
   "internal/models": 139,

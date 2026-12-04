@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -80,7 +81,7 @@ func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 	if _, failed := plain.runFileTool("plain", plainToken, "send_artifact", nil); !failed {
 		t.Fatal("missing metadata accepted")
 	}
-	if len(fileTools()) != 3 {
+	if len(fileTools(lang.ZH)) != 3 {
 		t.Fatal("missing file tool schemas")
 	}
 	store.row.RunID = "solo-files"
