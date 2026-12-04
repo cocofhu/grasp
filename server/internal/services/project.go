@@ -29,6 +29,11 @@ func soloErrParams(status int, code, format string, params map[string]any, args 
 	return apperr.New(status, code, fmt.Sprintf(format, args...), params)
 }
 
+// soloWrap keeps err matchable with errors.Is and uses its text as the message.
+func soloWrap(err error, status int, code string, params map[string]any) error {
+	return apperr.Wrap(err, status, code, err.Error(), params)
+}
+
 // ProjectInput is the create / update shape of a project.
 type ProjectInput struct {
 	Name          string `json:"name"`

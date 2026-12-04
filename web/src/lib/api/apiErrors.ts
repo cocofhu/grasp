@@ -1,4 +1,7 @@
+import errorCodes from '@/data/errorCodes.generated.json'
 import { i18n } from '../shared/i18n'
+
+const migratedCodes = new Set<string>(errorCodes)
 
 interface ErrorBody {
   code?: unknown
@@ -26,11 +29,10 @@ export function apiErrorText(body: ErrorBody | null | undefined, fallback: strin
   if (!code) return serverText
   const translator = i18n.global
   if (code === 'secrets_key_missing') return translator.t('common.errors.secretsKeyMissing')
-  const key = `errors.${code}`
-  // Migrated responses copy message to error. A legacy endpoint may use the
-  // same code with different meaning, so its response keeps the older lookup.
-  if (message && (!oldError || oldError === message) && translator.te(key)) {
-    return translator.t(key, errorParams(body?.params, translator.locale.value))
+  // Legacy responses never carry message, and some reuse a migrated code with
+  // another meaning (an artifact edit's session_busy), so they keep the older lookup.
+  if (message && migratedCodes.has(code)) {
+    return translator.t(`errors.${code}`, errorParams(body?.params, translator.locale.value))
   }
   const legacy = `common.apiErrors.${code}`
   return translator.locale.value !== 'zh-CN' && translator.te(legacy) ? translator.t(legacy) : serverText

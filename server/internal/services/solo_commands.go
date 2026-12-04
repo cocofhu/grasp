@@ -27,19 +27,19 @@ func soloSkills(files []AgentFile) []string {
 func (s *SoloService) prepareSoloCommand(agentName string, turn *soloTurn, hasReferences bool) error {
 	command := chatcmd.Parse(turn.Text)
 	if command.ChangesContext() && turn.PreviewShared {
-		return soloErr(http.StatusForbidden, apperr.CommandContextShared, "%s", chatcmd.ErrSharedContext)
+		return soloWrap(chatcmd.ErrSharedContext, http.StatusForbidden, apperr.CommandContextShared, nil)
 	}
 	err := command.Validate(hasReferences || len(turn.Images) != 0 || len(turn.Annotations) != 0 || len(turn.References) != 0)
 	switch {
 	case errors.Is(err, chatcmd.ErrAttachments):
-		return soloErr(http.StatusBadRequest, apperr.CommandHasAttachments, "%s", err)
+		return soloWrap(err, http.StatusBadRequest, apperr.CommandHasAttachments, nil)
 	case errors.Is(err, chatcmd.ErrSkillRequired):
-		return soloErr(http.StatusBadRequest, apperr.SkillRequired, "%s", err)
+		return soloWrap(err, http.StatusBadRequest, apperr.SkillRequired, nil)
 	}
 	if command.Name == chatcmd.Skill {
 		if err != nil || !slices.Contains(s.configuredSkillNames(agentName), command.Skill) {
-			return soloErrParams(http.StatusBadRequest, apperr.SkillNotFound, "%s",
-				map[string]any{"skill": command.Skill}, chatcmd.UnknownSkill(command.Skill))
+			return soloWrap(chatcmd.UnknownSkill(command.Skill), http.StatusBadRequest, apperr.SkillNotFound,
+				map[string]any{"skill": command.Skill})
 		}
 	}
 	turn.Command = command

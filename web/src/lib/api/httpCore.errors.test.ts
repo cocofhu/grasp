@@ -32,6 +32,13 @@ describe('req error mapping', () => {
     await expect(req('/x')).rejects.toMatchObject({ code: 'session_busy', message: 'The artifact is being edited.' })
   })
 
+  it('keeps the server message for a code outside the manifest', async () => {
+    i18n.global.setLocaleMessage('en', await loadLocaleMessages('en'))
+    i18n.global.locale.value = 'en'
+    respond(400, { code: 'credential_invalid', message: '仓库凭据不可用：expired', error: '仓库凭据不可用：expired' })
+    await expect(req('/x')).rejects.toMatchObject({ code: 'credential_invalid', message: '仓库凭据不可用：expired' })
+  })
+
   it('keeps metadata and message for a non-draining 503', async () => {
     respond(503, { code: 'unknown_code', message: 'service is unavailable', error: 'old message' })
     await expect(req('/solo/sessions')).rejects.toMatchObject({ status: 503, code: 'unknown_code', message: 'service is unavailable' })

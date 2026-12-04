@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -129,17 +130,22 @@ func TestSoloCommandsUseTheSameSandbox(t *testing.T) {
 func TestSoloCommandValidation(t *testing.T) {
 	solo := &SoloService{}
 	for _, tc := range []struct {
-		turn soloTurn
-		code string
+		turn  soloTurn
+		code  string
+		cause error
 	}{
-		{soloTurn{Text: "/skill"}, "skill_required"},
-		{soloTurn{Text: "/skill ../private"}, "skill_not_found"},
-		{soloTurn{Text: "/new", Images: []models.PromptImage{{Name: "draft"}}}, "command_has_attachments"},
-		{soloTurn{Text: "/new", PreviewShared: true}, "command_context_shared"},
+		{soloTurn{Text: "/skill"}, "skill_required", chatcmd.ErrSkillRequired},
+		{soloTurn{Text: "/skill ../private"}, "skill_not_found", nil},
+		{soloTurn{Text: "/new", Images: []models.PromptImage{{Name: "draft"}}}, "command_has_attachments", chatcmd.ErrAttachments},
+		{soloTurn{Text: "/new", PreviewShared: true}, "command_context_shared", chatcmd.ErrSharedContext},
 	} {
 		var rejection *SoloError
-		if err := solo.prepareSoloCommand("agent", &tc.turn, false); !errors.As(err, &rejection) || rejection.Code != tc.code {
+		err := solo.prepareSoloCommand("agent", &tc.turn, false)
+		if !errors.As(err, &rejection) || rejection.Code != tc.code {
 			t.Fatalf("%q: expected %s, got %v", tc.turn.Text, tc.code, err)
+		}
+		if tc.cause != nil && (!errors.Is(err, tc.cause) || rejection.Msg != tc.cause.Error()) {
+			t.Fatalf("%q: expected cause %v, got %v", tc.turn.Text, tc.cause, err)
 		}
 	}
 }
