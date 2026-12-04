@@ -70,4 +70,11 @@ describe('Agent creation data contract', () => {
   expect(assembleCreatePayload(d)).not.toHaveProperty('icon')
   d.env.push({ k: 'FEATURE', v: 'on' }, { k: '', v: '' })
  })
+ it('creates the Agent in the chosen language, Chinese unless the wizard says otherwise', () => {
+  expect(freshDraft().language).toBe('zh-CN')
+  const d = freshDraft('en'); d.name = 'writer'
+  expect(assembleCreatePayload(d).language).toBe('en')
+  d.language = 'zh-CN'
+  expect(assembleCreatePayload(d).language).toBe('zh-CN')
+ })
 })

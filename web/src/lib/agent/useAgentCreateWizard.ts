@@ -5,13 +5,14 @@ import { useI18n } from 'vue-i18n'
 import { api, type Agent, type AgentTemplate, type ModelConfiguration, type SharedAgentConfig } from '@/lib/api/api'
 import { ACP_BACKENDS, WIZARD_STEPS, applyAcpBackend, assembleCreatePayload, buildReviewSummary, freshDraft, hasPathDeps, hasRoleTemplate, validateBasics, type WizardBackendId, type WizardDraft, type WizardStepId } from './agentCreateWizard'
 import { buildTemplateOptions } from './agentTemplateOptions'
+import { locale } from '@/lib/shared/locale'
 import { useRoutingCopy } from './modelRouting'
 export interface AgentCreateWizardProps { open: boolean; existingNames: string[] }
 export type AgentCreateWizardEmit = { (e: 'close'): void; (e: 'created', agent: Agent): void }
 export function useAgentCreateWizard(props: AgentCreateWizardProps, emit: AgentCreateWizardEmit) {
   const { t, te } = useI18n()
   const c = useRoutingCopy()
-  const draft = ref<WizardDraft>(freshDraft())
+  const draft = ref<WizardDraft>(freshDraft(locale.value))
   const nameError = ref(''); const creating = ref(false); const createError = ref('')
   const pendingAcp = ref<WizardBackendId | null>(null); const showAcpConfirm = ref(false); const stepAnimKey = ref(0)
   const templateRows = ref<AgentTemplate[]>([]); const modelConfigurations = ref<ModelConfiguration[]>([])
@@ -44,7 +45,7 @@ export function useAgentCreateWizard(props: AgentCreateWizardProps, emit: AgentC
   onMounted(loadOptions)
   ensureModelCatalogEvents()
   watch(modelCatalogRevision, loadOptions)
-  watch(() => props.open, (open) => { if (open) { draft.value = freshDraft(); nameError.value = ''; createError.value = ''; creating.value = false; pendingAcp.value = null; showAcpConfirm.value = false; stepAnimKey.value++; void loadOptions(); void nextTick(() => document.getElementById('wiz-name-input')?.focus()) } })
+  watch(() => props.open, (open) => { if (open) { draft.value = freshDraft(locale.value); nameError.value = ''; createError.value = ''; creating.value = false; pendingAcp.value = null; showAcpConfirm.value = false; stepAnimKey.value++; void loadOptions(); void nextTick(() => document.getElementById('wiz-name-input')?.focus()) } })
   function onTemplateSelect(id: string) { draft.value.templateId = id; if (hasRoleTemplate(draft.value)) draft.value.description = '' }
   function close() { if (!creating.value) emit('close') }
   function markConfigured(step: WizardStepId) { delete draft.value.skipped[step] }

@@ -280,6 +280,7 @@
     ],
     "workflow": [
       "agentCapabilities.ts",
+      "agentLanguage.ts",
       "graphValidation.ts",
       "nodeOutlets.ts"
     ],
@@ -305,7 +306,7 @@
     "sandbox": 3,
     "shared": 42,
     "solo": 17,
-    "workflow": 3,
+    "workflow": 4,
     "workspace": 6
   }
 }

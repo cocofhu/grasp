@@ -350,6 +350,15 @@
       "defaultBranch": "默认分支",
       "branch": "{name} 的分支",
       "manage": "管理仓库"
+    },
+    "agentLanguage": {
+      "label": "Agent 语言",
+      "followAgents": "跟随各 Agent",
+      "agentHint": "平台给这个 Agent 的说明、工具描述和内置角色包使用这个语言。工作流设置了 Agent 语言时，以工作流为准。修改只影响之后启动的 Run 和 Solo 会话。",
+      "createHint": "决定平台给这个 Agent 的说明使用哪种语言，创建后可在 Agent 设置中修改。",
+      "workflowHint": "设置后，所有 Agent 节点都使用这个语言；选择「跟随各 Agent」时，每个节点使用自己 Agent 的语言。修改只影响之后启动的 Run。",
+      "overridden": "这些 Agent 自己的语言不同，它们工作区里的文件仍是原来的语言：{agents}",
+      "current": "Agent 语言：{language}"
     }
   }
 }

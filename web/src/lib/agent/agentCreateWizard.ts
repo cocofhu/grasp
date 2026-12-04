@@ -1,6 +1,7 @@
 import type { Agent, AgentCapabilities, AgentFile, AgentIcon, MCPServer, ModelBinding } from '@/lib/api/api'
 import { validateAgentName, normalizeAgentName } from '@/lib/agent/agentIO'
 import { stripSecretKeysFromKV, stripSecretKeysFromRecord } from '@/lib/agent/secretEnvKeys'
+import type { AgentLanguage } from '@/lib/shared/types'
 import {
   ACP_BACKENDS,
   normalizeRegions,
@@ -61,6 +62,7 @@ export type WizardDraft = {
   skipped: WizardSkipped
   /** Null keeps the initial-letter mark. Not sent when absent. */
   icon: AgentIcon | null
+  language: AgentLanguage
 }
 
 type WizardStepDef = {
@@ -84,7 +86,7 @@ function blankAgentCapabilities(): AgentCapabilities {
   return { interaction: 'auto', reads: ['*'] }
 }
 
-export function freshDraft(): WizardDraft {
+export function freshDraft(language: AgentLanguage = 'zh-CN'): WizardDraft {
   return {
     inheritModel: true,
     step: 0,
@@ -102,6 +104,7 @@ export function freshDraft(): WizardDraft {
     commands: [],
     skipped: {},
     icon: null,
+    language,
   }
 }
 
@@ -247,6 +250,7 @@ export function assembleCreatePayload(draft: WizardDraft): Agent & { templateId?
       workspaceDir: DEFAULT_WORKSPACE_DIR,
     },
     ...(draft.icon ? { icon: { iconId: draft.icon.iconId, color: draft.icon.color } } : {}),
+    language: draft.language,
     ...(useTemplate ? {} : { capabilities: blankAgentCapabilities() }),
   }
 }

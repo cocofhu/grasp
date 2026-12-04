@@ -6,6 +6,8 @@ All notable public-release changes are documented here.
 
 - Agent 和工作流接口支持填写 `zh-CN` 或 `en`。已启动的 Run 和 Solo 会话会保留各自的语言配置，供后续双语提示词使用。
 
+- Agent Studio 的 Agent 设置和新建 Agent 向导可以选择 Agent 语言，新建时默认取当前界面语言；工作流编辑器的「详情」里可以设置 Agent 语言，或选择「跟随各 Agent」，并提示哪些 Agent 的语言会被工作流覆盖。Run 的 Agent 节点和 Solo 会话的沙箱信息里显示实际使用的语言。未设置语言的 Agent 和工作流保持中文。
+
 - 语言为 `en` 的 Solo 会话，Agent 收到的上下文改为英文：沙箱恢复、模型切换和压缩后的对话前言，用户要求汇总，@ 引用块，以及 `get_history`、`read_reference` 两个工具的说明和返回。工作流复审中的引用块按节点语言生成。中文会话收到的内容不变。GitHub 引用因权限失败时，引用标签上的原因按界面语言显示。
 
 - CodeBuddy、Trae、Kimi Code 的服务站点改在「新建模型组」选择平台凭据时设置（CodeBuddy 新增 iOA），使用该模型组的 Agent 都连接这个站点；Agent Studio、新建 Agent 和新手引导不再单独选站点。未设置站点的旧模型组仍沿用 Agent 原有的站点配置，编辑模型组选好站点后即以模型组为准。

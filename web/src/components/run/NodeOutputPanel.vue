@@ -5,6 +5,7 @@ import Icon from '../ui/Icon.vue'
 import StatusPill from '../ui/StatusPill.vue'
 import { renderMarkdown } from '@/lib/shared/markdown'
 import { fmtDuration } from '@/lib/shared/format'
+import { LANGUAGE_NAMES } from '@/lib/shared/locale'
 import { api } from '@/lib/api/api'
 import { nodeColor } from '@/data/nodeRegistry'
 import { useNodeDefs } from '@/lib/run/useNodeDefs'
@@ -287,6 +288,7 @@ function fileStatusClass(s: string): string {
 
     <div class="mb-3 flex flex-wrap gap-2 text-[11px] text-txt3">
       <span v-if="displayDuration != null" class="chip"><Icon name="clock" :size="11" /> {{ fmtDuration(displayDuration) }}</span>
+      <span v-if="node.type === 'agent' && node.language" class="chip" data-testid="node-output-language">{{ t('common.agentLanguage.current', { language: LANGUAGE_NAMES[node.language] }) }}</span>
     </div>
 
     <!-- ============ type-specific panel ============ -->

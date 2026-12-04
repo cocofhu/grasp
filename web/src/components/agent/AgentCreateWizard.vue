@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
+import AgentLanguageSelect from '@/components/agent/AgentLanguageSelect.vue'
 import AgentRuntimeBindings from '@/components/agent/AgentRuntimeBindings.vue'
 import AgentTemplateSelect from '@/components/agent/AgentTemplateSelect.vue'
 import AgentCapabilitySummary from '@/components/agent/AgentCapabilitySummary.vue'
@@ -163,6 +164,11 @@ function proceed() {
                       </p>
                       <AgentCapabilitySummary :caps="selectedTemplate.capabilities" />
                     </div>
+                  </div>
+                  <div class="mb-4 block max-w-[38rem]" data-testid="wizard-language">
+                    <span class="mb-1.5 block text-[12px] font-medium text-txt2">{{ t('common.agentLanguage.label') }}</span>
+                    <AgentLanguageSelect v-model="draft.language" :disabled="creating" class="w-48" />
+                    <p class="mt-1.5 text-[11px] text-txt3">{{ t('common.agentLanguage.createHint') }}</p>
                   </div>
                   <label v-if="showDescField" class="block">
                     <span class="mb-1.5 block text-[12px] font-medium text-txt2">

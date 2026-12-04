@@ -350,6 +350,15 @@
       "defaultBranch": "Default branch",
       "branch": "Branch for {name}",
       "manage": "Manage repositories"
+    },
+    "agentLanguage": {
+      "label": "Agent language",
+      "followAgents": "Follow each Agent",
+      "agentHint": "Platform instructions, tool descriptions and built-in role packs for this Agent use this language. A workflow's Agent language takes precedence. Changes apply to runs and Solo sessions started afterwards.",
+      "createHint": "Sets the language of the platform instructions this Agent receives. You can change it later in the Agent settings.",
+      "workflowHint": "When set, every Agent node uses this language. With Follow each Agent, each node uses its own Agent's language. Changes apply to runs started afterwards.",
+      "overridden": "These Agents use another language, and their own workspace files stay in it: {agents}",
+      "current": "Agent language: {language}"
     }
   }
 }
