@@ -15,6 +15,8 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+var ErrUpstreamSessionGone = errors.New("上游会话已不存在,请改用普通打回(冷启动)")
+
 // hasDownstreamReactGate reports whether some approval gate reachable forward of
 // this producer node binds its product as the primary upstream — in which case
 // the producer's sandbox session must be kept alive so the gate can issue a
@@ -213,7 +215,7 @@ func (e *Engine) GateReactReviseIDAs(owner, runID, gateNodeID, clientMessageID, 
 	}
 	rp, ok := e.provider.(runtime.ReviewProvider)
 	if !ok || !rp.HasLiveSession(runID, producerID) {
-		return errors.New("上游会话已不存在,请改用普通打回(冷启动)")
+		return ErrUpstreamSessionGone
 	}
 	_, err = e.enqueueReactTurn(runID, producerID, text, images, annotations, "gate", gateNodeID, sessionKindReview, false, owner, false, clientMessageID, refs...)
 	return err

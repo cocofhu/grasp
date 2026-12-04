@@ -69,10 +69,34 @@ func TestReactReplySurfacesProviderRefusal(t *testing.T) {
 			if result.Done || !strings.Contains(result.Msg, "澄清回复失败") || !strings.Contains(result.Msg, "stopReason=refusal") {
 				t.Fatalf("refusal must keep dialogue open with its failure: %+v", result)
 			}
+			if result.FailureKind != models.ReplyFailureClarifyReply {
+				t.Fatalf("refusal kind = %q", result.FailureKind)
+			}
 			if !p.HasLiveSession(req.RunID, req.NodeID) {
 				t.Fatal("session must stay parked after refusal")
 			}
 		})
+	}
+}
+
+func TestClarifyFailedOpenMessageUsesFailureKind(t *testing.T) {
+	for _, test := range []struct {
+		text    string
+		kind    models.ReplyFailureKind
+		outcome string
+		want    bool
+	}{
+		{"Could not connect.", models.ReplyFailureClarifySessionLost, "", true},
+		{"The reply timed out.", models.ReplyFailureClarifyReply, "", true},
+		{"(澄清回复失败:boom)", "", models.OutcomeFailed, true},
+		{"(澄清会话已失效,自动重建沙箱失败,请稍后重试)", "", "", true},
+		{"(已中断)", "", "", true},
+		{"(澄清回复失败:boom)", "", models.OutcomeOK, false},
+	} {
+		msg := models.ReactMessage{Role: "agent", Text: test.text, FailureKind: test.kind, Outcome: test.outcome}
+		if got := isClarifyFailedOpenMessage(msg); got != test.want {
+			t.Errorf("isClarifyFailedOpenMessage(%q, %q) = %v, want %v", test.text, test.kind, got, test.want)
+		}
 	}
 }
 

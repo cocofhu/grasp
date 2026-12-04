@@ -204,7 +204,7 @@ func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int) (
 			return agentExportJSON{}, nil, fmt.Errorf("无法读取 %s：%v", f.Name, err)
 		}
 		if maxFileBytes > 0 && len(body) > maxFileBytes {
-			return agentExportJSON{}, nil, fmt.Errorf("工作区文件 %s 超过 1MiB 上限", name)
+			return agentExportJSON{}, nil, fmt.Errorf("工作区文件 %s %w", name, ErrWorkspaceFileTooLarge)
 		}
 		files = append(files, AgentFile{Path: rel, Content: string(body)})
 	}

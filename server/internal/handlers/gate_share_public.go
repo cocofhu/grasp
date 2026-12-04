@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
@@ -519,13 +520,13 @@ func (h *Handlers) writePublicReactErr(c *gin.Context, err error) {
 		c.JSON(http.StatusConflict, gin.H{"error": "live_scan_failed", "code": "live_scan_failed", "message": err.Error()})
 		return
 	}
+	if errors.Is(err, engine.ErrUpstreamSessionGone) || errors.Is(err, runtime.ErrNoParkedSession) {
+		c.JSON(http.StatusOK, gin.H{"status": "cold", "error": "session_cold", "message": "会话已结束，仅可确认并流转"})
+		return
+	}
 	msg := err.Error()
 	if strings.Contains(msg, "already done") || strings.Contains(msg, "react already done") {
 		c.JSON(http.StatusOK, gin.H{"status": "used", "error": "already_done", "message": "会话已结束"})
-		return
-	}
-	if strings.Contains(msg, "上游会话已不存在") || strings.Contains(msg, "cold") {
-		c.JSON(http.StatusOK, gin.H{"status": "cold", "error": "session_cold", "message": "会话已结束，仅可确认并流转"})
 		return
 	}
 	_ = c.Error(err)

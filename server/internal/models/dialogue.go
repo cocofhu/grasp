@@ -15,9 +15,18 @@ const (
 	OutcomeDropped     = "dropped"
 )
 
-// failureBanner matches the reply text the platform writes for a failed turn:
-// the named banners, or any whole-line "(…失败…)".
-var failureBanner = regexp.MustCompile(`澄清开场失败|澄清回复失败|澄清会话已失效|复审修改失败|^\([^)]*失败[^)]*\)$`)
+type ReplyFailureKind string
+
+const (
+	ReplyFailureClarifyOpen        ReplyFailureKind = "clarify_open_failed"
+	ReplyFailureClarifyReply       ReplyFailureKind = "clarify_reply_failed"
+	ReplyFailureClarifySessionLost ReplyFailureKind = "clarify_session_lost"
+	ReplyFailureReviewEdit         ReplyFailureKind = "review_edit_failed"
+	ReplyFailureInterrupted        ReplyFailureKind = "interrupted"
+)
+
+// legacyFailureBanner is only for rows written before FailureKind existed.
+var legacyFailureBanner = regexp.MustCompile(`澄清开场失败|澄清回复失败|澄清会话已失效|复审修改失败|^\([^)]*失败[^)]*\)$`)
 
 // ReplyOutcome is the single rule for how an agent row ended. Interrupted and
 // a stored failed/dropped outcome (which the text alone cannot show) win;
@@ -27,12 +36,15 @@ func ReplyOutcome(m ReactMessage) string {
 	if m.Role != "agent" {
 		return ""
 	}
-	if m.Interrupted {
+	if m.Interrupted || m.FailureKind == ReplyFailureInterrupted {
 		return OutcomeInterrupted
 	}
 	switch m.Outcome {
 	case OutcomeFailed, OutcomeDropped, OutcomeInterrupted:
 		return m.Outcome
+	}
+	if m.FailureKind != "" {
+		return OutcomeFailed
 	}
 	if m.Handoff || len(m.Questions) > 0 || len(m.Forms) > 0 || len(m.Files) > 0 {
 		return OutcomeOK
@@ -41,7 +53,7 @@ func ReplyOutcome(m ReactMessage) string {
 	if t == "" {
 		return OutcomeEmpty
 	}
-	if failureBanner.MatchString(t) {
+	if m.Outcome == "" && legacyFailureBanner.MatchString(t) {
 		return OutcomeFailed
 	}
 	return OutcomeOK

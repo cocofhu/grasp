@@ -24,7 +24,7 @@ func renderHandoff(history []models.ReactMessage) string {
 func reactHandoffEntries(history []models.ReactMessage) []handoff.Entry {
 	var out []handoff.Entry
 	for _, m := range history {
-		if isClarifyFailedOpenText(m.Text) {
+		if isClarifyFailedOpenMessage(m) {
 			continue
 		}
 		if m.Role != "human" {

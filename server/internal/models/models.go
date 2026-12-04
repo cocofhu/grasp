@@ -549,6 +549,8 @@ type ReactMessage struct {
 	// Outcome is how this reply's turn ended (ReplyOutcome); agent rows only.
 	// Older rows leave it empty and ReplyOutcome derives it.
 	Outcome string `json:"outcome,omitempty"`
+	// FailureKind records a platform reply failure independently of its text.
+	FailureKind ReplyFailureKind `json:"failureKind,omitempty"`
 	// Error is the failure detail when Outcome is failed.
 	Error string `json:"error,omitempty"`
 	// ReplyMetadata belongs to this reply only; visit-wide StateRun totals

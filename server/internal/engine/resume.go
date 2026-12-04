@@ -18,6 +18,11 @@ import (
 	"gorm.io/gorm"
 )
 
+var (
+	ErrReviewBusy  = errors.New("复审进行中或待发送队列非空,请先 Cancel 或等待完成后再确认")
+	ErrClarifyBusy = errors.New("澄清进行中或待发送队列非空,请先 Cancel 或等待完成后再结束")
+)
+
 // validateGateForm enforces a human_gate's form contract on resume. A field is
 // mandatory when it is itself marked required, or when the chosen action sets
 // RequireForm (e.g. a reject action that must carry a review comment). Returns
@@ -424,7 +429,7 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 				// Review force (确认并流转): only when ready (no active turn, empty queue).
 				// Cancel ≠ confirm — do not preempt via RetireSession while busy.
 				if !e.ReviewSessionReady(runID, nodeID) {
-					return errors.New("复审进行中或待发送队列非空,请先 Cancel 或等待完成后再确认")
+					return ErrReviewBusy
 				}
 				if err := e.checkLiveClosed(runID, nodeID); err != nil {
 					return err
@@ -451,7 +456,7 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 			} else if n.Caps.Clarify() && force {
 				// Clarify force finish: only when session idle (no in-flight / queue).
 				if !e.ReviewSessionReady(runID, nodeID) {
-					return errors.New("澄清进行中或待发送队列非空,请先 Cancel 或等待完成后再结束")
+					return ErrClarifyBusy
 				}
 				if err := e.checkLiveClosed(runID, nodeID); err != nil {
 					return err

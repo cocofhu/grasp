@@ -66,6 +66,9 @@ type reviewQueueItem struct {
 	// LiveChat snapshots the variant and knobs when the human sends a plain
 	// message. Only this active turn may begin implicit refinement/adoption.
 	LiveChat *models.LiveCtx
+	// LiveTurn preserves whether the prompt carries an operable Live context.
+	// Older queued items lack it and use the runtime's legacy prompt check.
+	LiveTurn *bool `json:",omitempty"`
 	// LiveWritesDenied is server-derived share permission, never client input.
 	LiveWritesDenied bool
 	// Preview shares authorize a particular visit, even while a turn waits.
@@ -578,6 +581,7 @@ func (e *Engine) enqueueLaneItem(runID, producerID, lane, linkID string, kind se
 		return 0, errors.New("server is shutting down")
 	}
 	item.Command = chatcmd.Parse(item.Text)
+	item.LiveTurn = new(item.Live != nil && !item.LiveWritesDenied)
 	if item.Command.ChangesContext() && lane == "" && item.LiveWritesDenied {
 		return 0, chatcmd.ErrSharedContext
 	}
@@ -586,6 +590,7 @@ func (e *Engine) enqueueLaneItem(runID, producerID, lane, linkID string, kind se
 	}
 	if item.Command.Name == chatcmd.Skill {
 		item.Effective = renderReviewHuman(item.Command.Prompt, item.Annotations)
+		item.LiveTurn = new(false)
 	}
 	s, release := e.reviewSess.AcquireOrCreate(e.laneSessionKey(runID, producerID, lane), func() *reviewSession {
 		return e.newReviewSession(runID, producerID, lane, linkID, kind)
@@ -853,6 +858,7 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 	e.publishReact(s.runID, s.producerID)
 
 	req := e.nodeReq(c, node)
+	req.LiveTurn = item.LiveTurn
 	req.UserSkill = item.Command.Skill
 	req.WorkspaceChangeTurnID = item.ID
 	req.WorkspaceChangeIteration = conv.Iteration
@@ -896,6 +902,7 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 	applyReplyMetadata(&agentMsg, t)
 	if interrupted && strings.TrimSpace(agentMsg.Text) == "" {
 		agentMsg.Text = "(已中断)"
+		agentMsg.FailureKind = models.ReplyFailureInterrupted
 	}
 	sealReplyOutcome(&agentMsg, t.Err)
 	agentMsg.Files = services.ArtifactTurnFiles(e.db, s.runID, s.producerID, item.ID)
@@ -1013,6 +1020,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	humanMsg := conv.Messages[len(conv.Messages)-1]
 
 	req := e.nodeReq(c, producer)
+	req.LiveTurn = item.LiveTurn
 	req.UserSkill = item.Command.Skill
 	req.WorkspaceChangeTurnID = item.ID
 	req.WorkspaceChangeIteration = conv.Iteration
@@ -1054,6 +1062,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	applyReplyMetadata(&agentMsg, t)
 	if interrupted && strings.TrimSpace(agentMsg.Text) == "" && t.Err != nil {
 		agentMsg.Text = "(已中断)"
+		agentMsg.FailureKind = models.ReplyFailureInterrupted
 	}
 	sealReplyOutcome(&agentMsg, t.Err)
 	agentMsg.Files = services.ArtifactTurnFiles(e.db, s.runID, s.producerID, item.ID)

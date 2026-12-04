@@ -103,11 +103,14 @@ func (e *Engine) settleInterruptedReviewTurn(runID, producerID string, kind sess
 	if idx == len(conv.Messages)-1 && !conv.Done {
 		human := conv.Messages[idx]
 		text := reviewRestartStopped
+		kindOfFailure := models.ReplyFailureReviewEdit
 		if kind == sessionKindClarify {
 			text = clarifyRestartStopped
+			kindOfFailure = models.ReplyFailureClarifyReply
 		}
 		conv.Messages = append(conv.Messages, models.ReactMessage{Role: "agent", Text: text,
-			At: time.Now().Format(time.RFC3339), ClientMessageID: human.ClientMessageID, GateNodeID: human.GateNodeID})
+			FailureKind: kindOfFailure,
+			At:          time.Now().Format(time.RFC3339), ClientMessageID: human.ClientMessageID, GateNodeID: human.GateNodeID})
 		logDB(e.db.Save(&conv), runID, "settle dialogue turn interrupted by restart")
 		e.broker.Publish(runID, jsonMsg("react", runID, producerID))
 	}

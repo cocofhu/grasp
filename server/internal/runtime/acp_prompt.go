@@ -268,17 +268,19 @@ func liveVariantSkills(req NodeReq) []string {
 	return []string{liveVariantSkillDir}
 }
 
-// isLiveTurn reports whether human carries a platform-rendered Live request or
-// an operable Live context. Comment-only context ("## Live 上下文(仅评论)")
-// grants no edits and is excluded.
-func isLiveTurn(human string) bool {
+// isLiveTurn reports whether this turn has an operable Live request or context.
+func isLiveTurn(req NodeReq, human string) bool {
+	if req.LiveTurn != nil {
+		return *req.LiveTurn
+	}
+	// Older pending turns may arrive without a structured Live flag.
 	return strings.Contains(human, "## Live 变体请求") || strings.Contains(human, "## Live 上下文\n")
 }
 
 // liveVariantPromptExtras is injected only on Live turns, every time: a resumed
 // dialogue can still contain the Agent's own rule that forbids source edits.
 func liveVariantPromptExtras(req NodeReq, human string) string {
-	if !liveVariantsEnabled(req) || !isLiveTurn(human) {
+	if !liveVariantsEnabled(req) || !isLiveTurn(req, human) {
 		return ""
 	}
 	out := models.PreviewLiveContract
