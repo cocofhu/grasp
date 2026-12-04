@@ -83,11 +83,11 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 	if _, err := svc.UpdateWithBrand(map[string]int{KeyAgentIdleMin: 1}, BrandPatch{}); err == nil {
 		t.Fatal("expected agent idle min validation error")
 	}
-	if _, err := svc.UpdateWithBrand(map[string]int{KeyMaxSandboxes: 0}, BrandPatch{}); err == nil {
-		t.Fatal("expected sandbox min validation error")
+	if _, err := svc.UpdateWithBrand(map[string]int{KeyMaxSandboxes: 0}, BrandPatch{}); err == nil || !strings.Contains(err.Error(), "沙箱数量上限 不能小于 1") {
+		t.Fatalf("expected sandbox min validation error, got %v", err)
 	}
-	if _, err := svc.UpdateWithBrand(map[string]int{KeySandboxMemoryMB: 512}, BrandPatch{}); err == nil {
-		t.Fatal("expected sandbox memory min validation error")
+	if _, err := svc.UpdateWithBrand(map[string]int{KeySandboxMemoryMB: 512}, BrandPatch{}); err == nil || !strings.Contains(err.Error(), "单个沙箱内存必须为 0") {
+		t.Fatalf("expected sandbox memory min validation error, got %v", err)
 	}
 	if _, err := svc.UpdateWithBrand(map[string]int{KeySandboxMemoryMB: 0}, BrandPatch{}); err != nil {
 		t.Fatal(err)
