@@ -244,8 +244,8 @@ describe('Pagination', () => {
     const block = pagerSrc.slice(start, pagerSrc.indexOf('}', start) + 1)
     expect(block).toMatch(/color:\s*rgb\(var\(--c-accent-2\)\)/)
     expect(block).toMatch(/background:\s*rgb\(var\(--c-accent-dim\)\)/)
-    expect(block).toMatch(/border-color:\s*#7b61ff/)
-    expect(block).toMatch(/box-shadow:\s*inset 0 0 0 1px rgba\(123,\s*97,\s*255/)
+    expect(block).toMatch(/border-color:\s*rgb\(var\(--c-accent\)\)/)
+    expect(block).toMatch(/box-shadow:\s*inset 0 0 0 1px rgb\(var\(--c-accent\) \/ \.35\)/)
     expect(block).not.toMatch(/color:\s*#fff/)
   })
 

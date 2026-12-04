@@ -261,7 +261,7 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
         <button class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-txt2 hover:bg-elevated hover:text-txt" @click="router.push('/runs')">
           <Icon name="arrow-left" :size="18" />
         </button>
-        <h1 class="min-w-0 truncate text-[17px] font-semibold text-txt">Run #{{ runId.replace('run-', '') }}</h1>
+        <h1 class="min-w-0 truncate text-size-17 font-semibold text-txt">Run #{{ runId.replace('run-', '') }}</h1>
         <span v-if="runLoading" class="chip shrink-0 text-txt3">{{ t('pages.runDetail.loadingChip') }}</span>
         <span
           v-else
@@ -279,7 +279,7 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
             <button class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-txt2 hover:bg-elevated hover:text-txt" @click="router.push('/runs')">
               <Icon name="arrow-left" :size="18" />
             </button>
-            <h1 class="min-w-0 truncate text-[17px] font-semibold text-txt">Run #{{ run.id.replace('run-', '') }}</h1>
+            <h1 class="min-w-0 truncate text-size-17 font-semibold text-txt">Run #{{ run.id.replace('run-', '') }}</h1>
             <TruncatedTextTooltip
               :text="run.workflowName"
               data-testid="workflow-chip"
@@ -371,8 +371,8 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
             </AppButton>
           </div>
         </div>
-        <div v-if="resumeError" class="mt-1.5 pl-11 text-[12px] text-err">{{ resumeError }}</div>
-        <div class="mt-2 flex min-w-0 max-w-full flex-wrap items-center gap-x-5 gap-y-1 pl-11 text-[12px] text-txt3">
+        <div v-if="resumeError" class="mt-1.5 pl-11 text-control text-err">{{ resumeError }}</div>
+        <div class="mt-2 flex min-w-0 max-w-full flex-wrap items-center gap-x-5 gap-y-1 pl-11 text-control text-txt3">
           <span><Icon name="trigger" :size="12" class="mr-1 inline" />{{ formatTrigger(run.trigger) }}</span>
           <span><Icon name="clock" :size="12" class="mr-1 inline" />{{ fmtTime(run.startedAt) }}</span>
           <span>{{ t('pages.runDetail.duration') }} {{ fmtDuration(elapsedSec) }}</span>
@@ -380,25 +380,25 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
           <span v-if="run.git?.pushedSha" class="min-w-0 max-w-full">{{ t('pages.runDetail.sha') }} <code class="inline-block max-w-full overflow-x-auto whitespace-nowrap align-bottom font-mono text-accent-2">{{ run.git.pushedSha }}</code></span>
           <span v-else-if="runRepos" data-testid="run-repos" class="min-w-0 max-w-full">{{ t('pages.runDetail.repos') }} <code class="font-mono text-txt2">{{ runRepos }}</code></span>
           <span v-else class="text-txt3">{{ t('pages.runDetail.noRepo') }}</span>
-          <span v-if="deleteRunHint" data-testid="delete-run-hint" class="text-[11px] md:ml-auto">{{ deleteRunHint }}</span>
+          <span v-if="deleteRunHint" data-testid="delete-run-hint" class="text-caption md:ml-auto">{{ deleteRunHint }}</span>
         </div>
         <div v-if="run.tags?.length" class="mt-2 flex flex-wrap items-center gap-1.5 pl-11">
-          <span class="text-[12px] text-txt3">{{ t('pages.runDetail.tagsLabel') }}</span>
+          <span class="text-control text-txt3">{{ t('pages.runDetail.tagsLabel') }}</span>
           <span v-for="tag in run.tags" :key="tag" class="chip text-txt2">{{ tag }}</span>
         </div>
         <div class="mt-2.5 flex items-center gap-3 pl-11">
           <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-elevated">
             <div class="h-full rounded-full bg-gradient-to-r from-accent to-accent-2 transition-all" :style="{ width: progressFrac * 100 + '%' }" />
           </div>
-          <span class="text-[11px] text-txt3">{{ Math.round(progressFrac * 100) }}%</span>
+          <span class="text-caption text-txt3">{{ Math.round(progressFrac * 100) }}%</span>
         </div>
         <div
           v-if="showRunFailureBanner"
           data-testid="run-failure-banner"
-          class="mt-3 ml-11 mr-0 rounded-md border border-err/35 bg-err/8 px-3.5 py-2.5 text-[13px] leading-relaxed text-err"
+          class="mt-3 ml-11 mr-0 rounded-md border border-err/35 bg-err/8 px-3.5 py-2.5 text-body-sm leading-relaxed text-err"
           role="alert"
         >
-          <strong class="mb-0.5 block text-[11px] font-semibold uppercase tracking-wide text-err/90">
+          <strong class="mb-0.5 block text-caption font-semibold uppercase tracking-wide text-err/90">
             {{ t('pages.runDetail.failureBanner.title') }}
           </strong>
           <p class="m-0 whitespace-pre-wrap break-words text-txt">{{ runFailureReason }}</p>
@@ -432,9 +432,9 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
         class="rounded-lg fixed z-40 border border-line-strong bg-surface p-3.5 shadow-card outline-none"
         :style="priorityPopoverStyle"
       >
-        <h3 class="mb-2.5 text-[13px] font-semibold text-txt">{{ t('pages.runDetail.priorityTitle') }}</h3>
+        <h3 class="mb-2.5 text-body-sm font-semibold text-txt">{{ t('pages.runDetail.priorityTitle') }}</h3>
         <PrioritySegmented v-model="priorityDraft" />
-        <p class="mt-2.5 text-[12px] leading-relaxed text-txt3">{{ priorityHint }}</p>
+        <p class="mt-2.5 text-control leading-relaxed text-txt3">{{ priorityHint }}</p>
         <div class="mt-3 flex flex-wrap items-center gap-2">
           <AppButton
             variant="primary"
@@ -447,14 +447,14 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
         </div>
         <div
           v-if="priorityError"
-          class="rounded-lg mt-2.5 flex items-start gap-1.5 border border-err/30 bg-err/10 px-2.5 py-2 text-[12px] text-err"
+          class="rounded-lg mt-2.5 flex items-start gap-1.5 border border-err/30 bg-err/10 px-2.5 py-2 text-control text-err"
         >
           <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
           <span>{{ priorityError }}</span>
         </div>
         <div
           v-else-if="priorityOk"
-          class="rounded-lg mt-2.5 border border-ok/30 bg-ok/10 px-2.5 py-2 text-[12px] text-ok"
+          class="rounded-lg mt-2.5 border border-ok/30 bg-ok/10 px-2.5 py-2 text-control text-ok"
         >
           {{ t('pages.runDetail.prioritySaved') }}
         </div>
@@ -514,7 +514,7 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
           <div class="flex shrink-0 border-b border-line bg-surface px-3 sm:px-4">
             <button
               type="button"
-              class="border-b-2 px-3 py-2.5 text-[13px] font-medium transition-colors"
+              class="border-b-2 px-3 py-2.5 text-body-sm font-medium transition-colors"
               :class="
                 statsTab === 'single'
                   ? 'border-accent-2 text-accent-2'
@@ -526,7 +526,7 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
             </button>
             <button
               type="button"
-              class="border-b-2 px-3 py-2.5 text-[13px] font-medium transition-colors"
+              class="border-b-2 px-3 py-2.5 text-body-sm font-medium transition-colors"
               :class="
                 statsTab === 'multi'
                   ? 'border-accent-2 text-accent-2'
@@ -629,7 +629,7 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
           @select-node="selectNode"
           @reply="selectNode"
         />
-        <div class="pointer-events-none absolute bottom-3 right-3 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] text-txt3">
+        <div class="pointer-events-none absolute bottom-3 right-3 rounded-md border border-line bg-surface px-2.5 py-1 text-caption text-txt3">
           {{ t('pages.runDetail.canvasHint') }}
         </div>
       </div>
@@ -643,7 +643,7 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
         <button
           type="button"
           data-testid="mobile-panel-timeline"
-          class="flex-1 border-b-2 px-3 py-2.5 text-[12px] font-semibold transition-colors"
+          class="flex-1 border-b-2 px-3 py-2.5 text-control font-semibold transition-colors"
           :class="
             mobileMainPanel === 'timeline'
               ? 'border-accent text-accent'
@@ -656,7 +656,7 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
         <button
           type="button"
           data-testid="mobile-panel-detail"
-          class="flex-1 border-b-2 px-3 py-2.5 text-[12px] font-semibold transition-colors"
+          class="flex-1 border-b-2 px-3 py-2.5 text-control font-semibold transition-colors"
           :class="
             mobileMainPanel === 'detail'
               ? 'border-accent text-accent'
@@ -746,36 +746,36 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
           <button
             type="button"
             data-testid="mobile-back-to-timeline"
-            class="inline-flex items-center gap-1 rounded-md border border-line bg-elevated px-2 py-1 text-[11px] font-semibold text-txt2 hover:bg-surface"
+            class="inline-flex items-center gap-1 rounded-md border border-line bg-elevated px-2 py-1 text-caption font-semibold text-txt2 hover:bg-surface"
             @click="backToMobileTimeline"
           >
             <Icon name="arrow-left" :size="12" />
             {{ t('pages.runDetail.backToTimeline') }}
           </button>
           <StatusPill v-if="selStatus" :status="selStatus" size="sm" class="shrink-0" />
-          <span v-if="selNode" class="min-w-0 truncate text-[11px] text-txt3">{{ selNodeDisplayLabel }}</span>
+          <span v-if="selNode" class="min-w-0 truncate text-caption text-txt3">{{ selNodeDisplayLabel }}</span>
         </div>
         <template v-if="selNode && selRunView">
           <!-- Per-node execution history: a node re-run by a loop-back / gate
                revise / rollback keeps every past execution. Switch between them
                to trace each run's own output, log, and duration. -->
           <div v-if="selExecutions.length > 1" class="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line px-3 py-2">
-            <span class="mr-0.5 text-[11px] text-txt3">{{ t('pages.runDetail.executionHistory') }}</span>
+            <span class="mr-0.5 text-caption text-txt3">{{ t('pages.runDetail.executionHistory') }}</span>
             <button
               v-for="(ex, i) in selExecutions"
               :key="i"
-              class="rounded-md border px-2 py-0.5 text-[11px] transition-colors"
+              class="rounded-md border px-2 py-0.5 text-caption transition-colors"
               :class="i === selExecIdx ? 'border-accent/50 bg-accent-dim text-accent' : 'border-line text-txt2 hover:bg-elevated'"
               :title="ex.durationSec != null ? t('pages.runDetail.duration') + ' ' + fmtDuration(ex.durationSec) : ''"
               @click="selIterIdx = i"
             >
               {{ t('pages.runDetail.executionN', { n: ex.iteration || i + 1 }) }}
             </button>
-            <span v-if="!viewingLatest" class="ml-1 text-[11px] text-warn">{{ t('pages.runDetail.historicalReadonly') }}</span>
+            <span v-if="!viewingLatest" class="ml-1 text-caption text-warn">{{ t('pages.runDetail.historicalReadonly') }}</span>
           </div>
           <div v-if="canResumeSelected" class="flex shrink-0 items-center gap-2 border-b border-line bg-err/5 px-3 py-2">
             <Icon name="alert" :size="13" class="text-err" />
-            <span class="text-[12px] text-txt2">{{ t('pages.runDetail.nodeFailed') }}</span>
+            <span class="text-control text-txt2">{{ t('pages.runDetail.nodeFailed') }}</span>
             <div class="flex-1" />
             <AppButton variant="primary" size="sm" icon="refresh" :disabled="resuming" @click="onResume(selected!)">
               {{ resuming ? t('common.buttons.resuming') : t('common.buttons.resumeFromNode') }}
@@ -966,19 +966,21 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
 
     <AppModal
       :open="showCancelConfirm"
+      trap-focus
+      close-on-esc
       :title="t('pages.runDetail.cancelTitle')"
       :width="440"
       @close="closeCancelConfirm"
     >
       <div class="space-y-3 text-sm text-txt2">
-        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
           <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
           {{ t('pages.runDetail.cancelWarning') }}
         </div>
         <p>{{ t('pages.runDetail.cancelConfirm') }}</p>
         <div
           v-if="cancelRunError"
-          class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err"
+          class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err"
           role="alert"
           data-testid="cancel-run-error"
         >
@@ -1004,19 +1006,21 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
 
     <AppModal
       :open="showDeleteConfirm"
+      trap-focus
+      close-on-esc
       :title="t('pages.runDetail.deleteTitle')"
       :width="440"
       @close="closeDeleteConfirm"
     >
       <div class="space-y-3 text-sm text-txt2">
-        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
           <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
           {{ t('pages.runDetail.deleteWarning') }}
         </div>
         <p>{{ t('pages.runDetail.deleteConfirm') }}</p>
         <div
           v-if="deleteRunError"
-          class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err"
+          class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err"
         >
           <Icon name="alert" :size="14" class="mt-0.5" />{{ deleteRunError }}
         </div>

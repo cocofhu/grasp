@@ -275,7 +275,7 @@ onUnmounted(() => stopShutdownPolling())
   scrollbar-color: rgb(var(--c-txt3) / .65) transparent;
 }
 .settings-main-scroll::-webkit-scrollbar { width: 8px; }
-.settings-main-scroll::-webkit-scrollbar-thumb { background: rgb(var(--c-txt3) / .65); border-radius: 9999px; }
+.settings-main-scroll::-webkit-scrollbar-thumb { background: rgb(var(--c-txt3) / .65); border-radius: var(--radius-full); }
 .settings-main-scroll:hover,
 .settings-main-scroll.is-scrolling { scrollbar-color: rgb(var(--c-txt3) / .8) transparent; }
 .settings-main-scroll::-webkit-scrollbar-thumb:hover { background: rgb(var(--c-txt2) / .75); }

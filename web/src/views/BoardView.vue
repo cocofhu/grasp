@@ -154,7 +154,7 @@ onUnmounted(() => {
     <div class="board-scroll flex min-h-0 flex-1 overflow-y-auto flex-col">
     <div
       v-if="error"
-      class="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-err/40 bg-err/10 px-3 py-2 text-[13px] text-err"
+      class="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-err/40 bg-err/10 px-3 py-2 text-body-sm text-err"
       data-testid="board-load-error"
     >
       <span>{{ t('pages.board.loadFailed') }}</span>
@@ -195,7 +195,7 @@ onUnmounted(() => {
           v-for="seg in segments"
           :key="seg.id"
           type="button"
-          class="board-segment border-0 bg-transparent rounded-md px-3 py-1 text-[12px] leading-5"
+          class="board-segment border-0 bg-transparent rounded-md px-3 py-1 text-control leading-5"
           :class="segment === seg.id ? 'font-semibold text-txt' : 'text-txt3 hover:text-txt'"
           :aria-pressed="segment === seg.id"
           :data-testid="`board-segment-${seg.id}`"
@@ -261,7 +261,7 @@ onUnmounted(() => {
 .board-columns.main.is-single { grid-template-columns: minmax(0, 1fr); }
 .board-column { height: 100%; min-height: 0; }
 
-.board-text-link { display: inline-flex; min-height: 36px; align-items: center; gap: 6px; padding: 0 6px; border-radius: 6px; color: rgb(var(--c-txt3)); }
+.board-text-link { display: inline-flex; min-height: 36px; align-items: center; gap: 6px; padding: 0 6px; border-radius: var(--radius-6); color: rgb(var(--c-txt3)); }
 .board-text-link:hover { color: rgb(var(--c-txt)); background: rgb(var(--c-txt) / .035); }
 .board-text-link:focus-visible,
 .board-segment:focus-visible { outline: 2px solid rgb(var(--c-accent) / .45); outline-offset: 2px; }
@@ -280,14 +280,14 @@ onUnmounted(() => {
 .board-metric-value {
   min-width: 44px;
   color: rgb(var(--c-txt));
-  font-size: 32px;
+  font-size: var(--font-size-32);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  line-height: 40px;
+  line-height: var(--line-height-px-40);
 }
-.board-metric-label { display: flex; align-items: center; gap: 8px; color: rgb(var(--c-txt)); font-size: 14px; font-weight: 500; }
-.board-metric-dot { width: 6px; height: 6px; flex: none; border-radius: 99px; }
-.board-metric-note { margin: 4px 0 0; color: rgb(var(--c-txt3)); font-size: 12px; }
+.board-metric-label { display: flex; align-items: center; gap: 8px; color: rgb(var(--c-txt)); font-size: var(--font-size-14); font-weight: 500; }
+.board-metric-dot { width: 6px; height: 6px; flex: none; border-radius: var(--radius-99); }
+.board-metric-note { margin: 4px 0 0; color: rgb(var(--c-txt3)); font-size: var(--font-size-control); }
 
 @container board-workbench (max-width: 1039px) {
   .board-columns.main.is-all { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -302,14 +302,14 @@ onUnmounted(() => {
     overflow: visible;
   }
   .board-metric { gap: 8px; padding-inline: 12px; }
-  .board-metric-value { font-size: 28px; }
+  .board-metric-value { font-size: var(--font-size-28); }
   .board-text-link { min-height: 44px; }
 }
 @container board-workbench (max-width: 559px) {
   .board-metric { flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 10px; }
-  .board-metric-value { min-width: 0; font-size: 24px; line-height: 32px; }
+  .board-metric-value { min-width: 0; font-size: var(--font-size-24); line-height: var(--line-height-px-32); }
   .board-metric > .min-w-0 { width: 100%; }
-  .board-metric-label { gap: 6px; font-size: 13px; white-space: nowrap; }
+  .board-metric-label { gap: 6px; font-size: var(--font-size-body-sm); white-space: nowrap; }
   .board-metric-label > span:last-child,
   .board-metric-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .board-metric-note { margin-top: 2px; }

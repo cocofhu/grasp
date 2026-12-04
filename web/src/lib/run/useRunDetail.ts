@@ -1076,7 +1076,7 @@ const committedPriority = computed<RunPriority>(() => {
 /** Match badge semantic color so the chevron reads as part of the trigger. */
 const priorityChevronClass = computed(() => {
   const p = committedPriority.value
-  if (p === 'high') return 'text-[#f87171]'
+  if (p === 'high') return 'text-priority-high'
   if (p === 'low') return 'text-txt3'
   return 'text-accent-2'
 })

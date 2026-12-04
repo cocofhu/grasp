@@ -274,7 +274,7 @@ for (const [width, theme] of [[1440, 'light'], [1024, 'dark']] as const) {
   })
 }
 
-test('run canvas shows running and failed node states', async ({ page }) => {
+test('run canvas shows running, failed and waiting node states', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/workflow-canvas.html?view=run&scenario=running')
   await expect(page.getByTestId('canvas-node-implement')).toHaveAttribute('data-status', 'running')
@@ -285,6 +285,12 @@ test('run canvas shows running and failed node states', async ({ page }) => {
   await page.goto('/workflow-canvas.html?view=run&scenario=failed')
   await expect(page.getByTestId('canvas-node-test_review')).toHaveAttribute('data-status', 'failed')
   await expect(page.getByTestId('canvas-node-fail')).toContainText('登录接口返回 500')
+
+  await page.goto('/workflow-canvas.html?view=run&scenario=waiting')
+  const reply = page.getByTestId('canvas-node-implement').getByTestId('canvas-node-reply')
+  await expect(reply).toBeVisible()
+  await expect(reply).toHaveCSS('font-size', '16px')
+  await expect(reply).toHaveCSS('line-height', '24px')
 })
 
 test('run canvas draws every edge when the graph arrives after mount', async ({ page }) => {

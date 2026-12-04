@@ -48,11 +48,11 @@ function repoMeta(session: (typeof recent.value)[number]) {
           :data-testid="`home-solo-session-${s.id}`"
         >
           <SoloStatusDot :status="s.status" :busy="s.busy" />
-          <span class="min-w-0 flex-1 truncate text-[13px] text-txt">{{ s.title || t('pages.solo.untitled') }}</span>
-          <span class="hidden min-w-0 max-w-[40%] truncate text-[11.5px] text-txt3 sm:block">
+          <span class="min-w-0 flex-1 truncate text-body-sm text-txt">{{ s.title || t('pages.solo.untitled') }}</span>
+          <span class="hidden min-w-0 max-w-[40%] truncate text-size-11-5 text-txt3 sm:block">
             {{ repoMeta(s) }}
           </span>
-          <span class="shrink-0 text-[11px] text-txt3">{{ relTime(s.lastActiveAt || s.createdAt) }}</span>
+          <span class="shrink-0 text-caption text-txt3">{{ relTime(s.lastActiveAt || s.createdAt) }}</span>
         </RouterLink>
       </div>
     </section>
@@ -75,19 +75,19 @@ function repoMeta(session: (typeof recent.value)[number]) {
         >
           <span class="flex items-center gap-1.5">
             <Icon name="git" :size="13" class="shrink-0 text-accent" />
-            <span class="truncate text-[13px] font-medium text-txt">{{ p.name }}</span>
+            <span class="truncate text-body-sm font-medium text-txt">{{ p.name }}</span>
           </span>
-          <span class="truncate font-mono text-[11px] text-txt3">{{ repoShort(p.repoUrl) }}</span>
-          <span class="text-[10.5px] text-txt3">
+          <span class="truncate font-mono text-caption text-txt3">{{ repoShort(p.repoUrl) }}</span>
+          <span class="text-size-10-5 text-txt3">
             {{ p.lastUsedAt ? relTime(p.lastUsedAt) : t('pages.projects.neverUsed') }}
           </span>
         </button>
         <button type="button" class="home-solo__card home-solo__card--add" data-testid="home-solo-new-project" @click="emit('new-project')">
           <Icon name="plus" :size="15" />
-          <span class="text-[12.5px]">{{ t('pages.solo.projectSelect.create') }}</span>
+          <span class="text-size-12-5">{{ t('pages.solo.projectSelect.create') }}</span>
         </button>
       </div>
-      <p v-if="!projects.length" class="mt-2 text-[12px] text-txt3">{{ t('pages.solo.home.projectsEmpty') }}</p>
+      <p v-if="!projects.length" class="mt-2 text-control text-txt3">{{ t('pages.solo.home.projectsEmpty') }}</p>
     </section>
 
     <AppModal :open="allOpen" :title="t('pages.solo.home.viewAll')" :width="680" :close-label="t('common.buttons.close')" close-on-esc trap-focus @close="allOpen = false">
@@ -111,15 +111,15 @@ function repoMeta(session: (typeof recent.value)[number]) {
   gap: 8px;
   margin-bottom: 8px;
   color: rgb(var(--c-txt3));
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-weight: 600;
   letter-spacing: 0.04em;
 }
 .home-solo__count {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgb(var(--c-elevated));
   padding: 0 6px;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 500;
 }
 .home-solo__more {
@@ -134,7 +134,7 @@ function repoMeta(session: (typeof recent.value)[number]) {
 .home-solo__list {
   overflow: hidden;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: rgb(var(--c-surface) / 0.75);
 }
 .home-solo__row {
@@ -161,7 +161,7 @@ function repoMeta(session: (typeof recent.value)[number]) {
   flex-direction: column;
   gap: 3px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: rgb(var(--c-surface) / 0.75);
   padding: 10px 12px;
   text-align: left;

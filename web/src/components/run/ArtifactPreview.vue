@@ -384,7 +384,7 @@ const htmlCanvasOverlay = computed(
             <AppButton size="sm" variant="outline" @click="editor.reloadLatest(draft.name)">{{ t('pages.artifactEditor.reloadLatest') }}</AppButton>
           </span>
         </div>
-        <div v-if="draft.loading" class="flex flex-1 items-center justify-center text-[12px] text-txt3">
+        <div v-if="draft.loading" class="flex flex-1 items-center justify-center text-control text-txt3">
           {{ t('pages.artifactPreview.loading') }}
         </div>
         <ArtifactEditor
@@ -400,7 +400,7 @@ const htmlCanvasOverlay = computed(
       </div>
       <ArtifactFilePreview v-else-if="isMediaFile && mediaFile" :file="mediaFile" />
       <template v-else-if="displayArtifact && isImageBranch">
-        <div v-if="loadErr" class="flex h-full items-center justify-center text-center text-[12px] text-err" role="alert">
+        <div v-if="loadErr" class="flex h-full items-center justify-center text-center text-control text-err" role="alert">
           {{ t('pages.artifactPreview.loadFailed') }}
         </div>
         <div
@@ -408,14 +408,14 @@ const htmlCanvasOverlay = computed(
           class="flex h-full flex-col items-center justify-center gap-3 text-center"
           data-testid="artifact-preview-image-error"
         >
-          <div class="text-[13px] font-medium text-err">{{ t('pages.artifactPreview.imageLoadFailed') }}</div>
+          <div class="text-body-sm font-medium text-err">{{ t('pages.artifactPreview.imageLoadFailed') }}</div>
           <AppButton variant="outline" data-testid="artifact-preview-image-retry" @click="retryImageDownload">
             {{ t('pages.artifactPreview.retry') }}
           </AppButton>
         </div>
         <div
           v-else-if="loading || imageDownloadLoading || !imageSrc"
-          class="flex h-full items-center justify-center text-[12px] text-txt3"
+          class="flex h-full items-center justify-center text-control text-txt3"
           data-testid="artifact-preview-image-loading"
         >
           {{ t('pages.artifactPreview.loading') }}
@@ -444,14 +444,14 @@ const htmlCanvasOverlay = computed(
         />
         <div
           v-if="!activeIsHtml && loadErr"
-          class="mb-2 flex items-center justify-center gap-2 text-center text-[12px] text-err"
+          class="mb-2 flex items-center justify-center gap-2 text-center text-control text-err"
           role="alert"
           data-testid="artifact-preview-load-error"
         >
           {{ t('pages.artifactPreview.loadFailed') }}
           <button
             type="button"
-            class="rounded-lg inline-flex min-h-11 items-center border border-line px-3 text-[12px] text-txt"
+            class="rounded-lg inline-flex min-h-11 items-center border border-line px-3 text-control text-txt"
             @click="displayArtifact && loadContent(displayArtifact, { force: true })"
           >
             {{ t('pages.artifactPreview.retry') }}
@@ -472,7 +472,7 @@ const htmlCanvasOverlay = computed(
             <button
               v-if="showEditEntry"
               type="button"
-              class="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] text-txt3 hover:bg-overlay hover:text-txt"
+              class="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-caption text-txt3 hover:bg-overlay hover:text-txt"
               :class="{ 'opacity-50 cursor-not-allowed': !effectiveEditState.editable }"
               :aria-disabled="!effectiveEditState.editable ? 'true' : undefined"
               :title="editBlockedReason || t('pages.artifactEditor.editTitle')"
@@ -494,7 +494,7 @@ const htmlCanvasOverlay = computed(
             />
             <span
               v-if="viewingHistorical"
-              class="shrink-0 rounded-md border border-line px-1 py-px text-[10px] text-txt3"
+              class="shrink-0 rounded-md border border-line px-1 py-px text-micro text-txt3"
               data-testid="artifact-preview-historical-readonly"
             >{{ t('pages.reactArtifactStage.readonlyBadge') }}</span>
             <button
@@ -535,14 +535,14 @@ const htmlCanvasOverlay = computed(
             />
             <div
               v-else-if="loadErr"
-              class="flex h-full items-center justify-center gap-2 px-4 text-center text-[12px] text-err"
+              class="flex h-full items-center justify-center gap-2 px-4 text-center text-control text-err"
               role="alert"
               data-testid="artifact-preview-load-error"
             >
               {{ t('pages.artifactPreview.loadFailed') }}
               <button
                 type="button"
-                class="rounded-lg inline-flex min-h-11 items-center border border-line px-3 text-[12px] text-txt"
+                class="rounded-lg inline-flex min-h-11 items-center border border-line px-3 text-control text-txt"
                 @click="displayArtifact && loadContent(displayArtifact, { force: true })"
               >
                 {{ t('pages.artifactPreview.retry') }}
@@ -550,7 +550,7 @@ const htmlCanvasOverlay = computed(
             </div>
             <div
               v-else
-              class="flex h-full items-center justify-center px-4 text-center text-[12px] text-txt3"
+              class="flex h-full items-center justify-center px-4 text-center text-control text-txt3"
             >
               {{ t('pages.artifactPreview.contentEmpty') }}
             </div>
@@ -588,12 +588,12 @@ const htmlCanvasOverlay = computed(
         />
         <div
           v-else-if="!loading && !loadErr"
-          class="flex h-full items-center justify-center text-center text-[12px] text-txt3"
+          class="flex h-full items-center justify-center text-center text-control text-txt3"
         >
           {{ t('pages.artifactPreview.contentEmpty') }}
         </div>
       </template>
-      <div v-else class="flex h-full flex-col items-center justify-center gap-3 px-5 text-center text-[12px] leading-6 text-txt3">
+      <div v-else class="flex h-full flex-col items-center justify-center gap-3 px-5 text-center text-control leading-6 text-txt3">
         <Icon name="doc" :size="26" class="opacity-60" />
         <p>{{ emptyHint || t('pages.artifactPreview.emptyHint') }}</p>
       </div>
@@ -630,7 +630,7 @@ const htmlCanvasOverlay = computed(
         <div v-if="!jsonState.ok" class="fallback-tag">{{ t('pages.artifactPreview.fallbackPlainText') }}</div>
         <pre v-html="jsonState.html" />
       </template>
-      <div v-else class="py-8 text-center text-[12px] text-txt3">
+      <div v-else class="py-8 text-center text-control text-txt3">
         {{ t('pages.artifactPreview.contentEmpty') }}
       </div>
     </div>
@@ -640,21 +640,21 @@ const htmlCanvasOverlay = computed(
       class="flex min-h-[280px] items-center justify-center"
       data-testid="artifact-preview-zoom-image"
     >
-      <div v-if="loadErr" class="py-8 text-center text-[12px] text-err" role="alert">
+      <div v-if="loadErr" class="py-8 text-center text-control text-err" role="alert">
         {{ t('pages.artifactPreview.loadFailed') }}
       </div>
       <div
         v-else-if="imageDownloadError"
         class="flex flex-col items-center justify-center gap-3 py-8 text-center"
       >
-        <div class="text-[13px] font-medium text-err">{{ t('pages.artifactPreview.imageLoadFailed') }}</div>
+        <div class="text-body-sm font-medium text-err">{{ t('pages.artifactPreview.imageLoadFailed') }}</div>
         <AppButton variant="outline" @click="retryImageDownload">
           {{ t('pages.artifactPreview.retry') }}
         </AppButton>
       </div>
       <div
         v-else-if="loading || imageDownloadLoading || !imageSrc"
-        class="py-8 text-center text-[12px] text-txt3"
+        class="py-8 text-center text-control text-txt3"
       >
         {{ t('pages.artifactPreview.loading') }}
       </div>
@@ -669,7 +669,7 @@ const htmlCanvasOverlay = computed(
     </div>
     <div v-else-if="displayArtifact" class="md mx-auto max-w-3xl" v-html="renderMarkdown(activeContent)" />
     <template #footer>
-      <span class="mr-auto text-[11px] text-txt3">
+      <span class="mr-auto text-caption text-txt3">
         <template v-if="scope === 'platform' && displayArtifact?.workflowName">{{ displayArtifact.workflowName }} · </template>
         {{ displayArtifact?.nodeId }} · {{ displayArtifact ? fmtTime(displayArtifact.createdAt) : '' }}
       </span>
@@ -719,12 +719,12 @@ const htmlCanvasOverlay = computed(
     @close="closeDeleteConfirm"
   >
     <div class="space-y-3 text-sm text-txt2">
-      <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+      <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
         <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
         {{ t('pages.artifactPreview.deleteWarning') }}
       </div>
       <p>{{ t('pages.artifactPreview.deleteConfirm', { name: artifact?.name || '' }) }}</p>
-      <div v-if="deleteError" class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+      <div v-if="deleteError" class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
         <Icon name="alert" :size="14" class="mt-0.5" />{{ deleteError }}
       </div>
     </div>
@@ -740,28 +740,28 @@ const htmlCanvasOverlay = computed(
 <style scoped>
 .artifact-preview-header { display: flex; flex: none; flex-wrap: wrap; align-items: center; border-bottom: 1px solid rgb(var(--c-line) / .7); }
 .artifact-preview-file-row { display: flex; min-width: 0; flex: 1 1 240px; align-items: center; gap: 10px; padding: 10px 16px; }
-.artifact-preview-file-name { overflow: hidden; color: rgb(var(--c-txt)); font-size: 13px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-.artifact-preview-file-meta { display: flex; min-width: 0; overflow: hidden; color: rgb(var(--c-txt3)); font-size: 10px; line-height: 17px; white-space: nowrap; }
+.artifact-preview-file-name { overflow: hidden; color: rgb(var(--c-txt)); font-size: var(--font-size-body-sm); font-weight: 500; line-height: var(--line-height-px-20); text-overflow: ellipsis; white-space: nowrap; }
+.artifact-preview-file-meta { display: flex; min-width: 0; overflow: hidden; color: rgb(var(--c-txt3)); font-size: var(--font-size-micro); line-height: var(--line-height-px-17); white-space: nowrap; }
 .artifact-preview-file-meta > span { overflow: hidden; text-overflow: ellipsis; }
 .artifact-preview-revisions { display: flex; max-width: 50%; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; }
 .artifact-preview-revisions :deep(button) { min-height: 26px; border-color: transparent; background: rgb(var(--c-txt) / .04); padding-inline: 7px; }
-.artifact-preview-readonly { color: rgb(var(--c-txt3)); font-size: 10px; white-space: nowrap; }
+.artifact-preview-readonly { color: rgb(var(--c-txt3)); font-size: var(--font-size-micro); white-space: nowrap; }
 .artifact-preview-toolbar { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 12px; }
 .artifact-preview-file-row + .artifact-preview-toolbar { flex-grow: 0; margin-left: auto; padding-left: 0; }
 .artifact-preview-view-options { display: inline-flex; flex: none; align-items: center; gap: 2px; }
-.artifact-preview-view-options > button { min-height: 30px; border-radius: 6px; padding: 4px 8px; color: rgb(var(--c-txt3)); font-size: 11px; white-space: nowrap; }
+.artifact-preview-view-options > button { min-height: 30px; border-radius: var(--radius-6); padding: 4px 8px; color: rgb(var(--c-txt3)); font-size: var(--font-size-caption); white-space: nowrap; }
 .artifact-preview-view-options > button.is-selected { background: rgb(var(--c-txt) / .055); color: rgb(var(--c-txt)); }
 .artifact-preview-actions { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px; margin-left: auto; }
-.artifact-preview-icon-action { display: inline-flex; width: 30px; height: 30px; flex: none; align-items: center; justify-content: center; border-radius: 6px; color: rgb(var(--c-txt3)); }
-.artifact-preview-text-action { min-height: 30px; border-radius: 6px; padding: 4px 6px; color: rgb(var(--c-txt2)); font-size: 11px; white-space: nowrap; }
+.artifact-preview-icon-action { display: inline-flex; width: 30px; height: 30px; flex: none; align-items: center; justify-content: center; border-radius: var(--radius-6); color: rgb(var(--c-txt3)); }
+.artifact-preview-text-action { min-height: 30px; border-radius: var(--radius-6); padding: 4px 6px; color: rgb(var(--c-txt2)); font-size: var(--font-size-caption); white-space: nowrap; }
 .artifact-preview-toolbar button:hover { background: rgb(var(--c-txt) / .04); color: rgb(var(--c-txt)); }
 .artifact-preview-toolbar button:disabled { cursor: not-allowed; opacity: .45; }
 .artifact-preview-delete-action { margin-left: 5px; }
 .artifact-preview-edit-action { display: inline-flex; align-items: center; gap: 4px; }
 .artifact-preview-toolbar .artifact-preview-edit-action.is-blocked { cursor: not-allowed; opacity: .45; }
-.artifact-edit-saved { color: var(--ed-ok); font-size: 11px; white-space: nowrap; }
+.artifact-edit-saved { color: var(--ed-ok); font-size: var(--font-size-caption); white-space: nowrap; }
 .artifact-edit-toolbar { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; }
-.artifact-edit-summary { display: inline-flex; align-items: center; gap: 6px; color: var(--ed-muted); font-size: 11px; white-space: nowrap; }
+.artifact-edit-summary { display: inline-flex; align-items: center; gap: 6px; color: var(--ed-muted); font-size: var(--font-size-caption); white-space: nowrap; }
 .artifact-edit-summary.is-dirty { color: var(--ed-ink); }
 .artifact-edit-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .artifact-edit-body { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 8px; overflow: auto; padding: 8px 4px 4px; }
@@ -789,9 +789,9 @@ const htmlCanvasOverlay = computed(
   gap: 6px;
   margin-bottom: 10px;
   padding: 3px 8px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: rgb(var(--c-warn, 251 191 36));
-  border: 1px solid rgba(251, 191, 36, 0.35);
-  background: rgba(251, 191, 36, 0.08);
+  border: 1px solid rgb(var(--c-warning-mark) / 0.35);
+  background: rgb(var(--c-warning-mark) / 0.08);
 }
 </style>

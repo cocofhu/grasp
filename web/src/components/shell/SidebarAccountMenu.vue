@@ -225,7 +225,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: transparent;
   color: rgb(var(--c-txt2));
   transition: background-color 140ms ease, color 140ms ease;
@@ -239,7 +239,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   background: rgb(var(--c-txt) / .075);
   color: rgb(var(--c-txt2));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 .sidebar-account-menu {
@@ -253,9 +253,9 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   padding: 6px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: rgb(var(--c-surface));
-  box-shadow: 0 10px 32px rgb(0 0 0 / .12);
+  box-shadow: var(--shadow-shell-popover);
 }
 .sidebar-account-identity {
   display: flex;
@@ -266,7 +266,7 @@ onBeforeUnmount(() => {
   padding: 8px 8px 12px;
   border-bottom: 1px solid rgb(var(--c-line));
 }
-.sidebar-account-name { min-width: 0; overflow: hidden; color: rgb(var(--c-txt)); font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-account-name { min-width: 0; overflow: hidden; color: rgb(var(--c-txt)); font-size: var(--font-size-body-sm); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-account-action {
   display: flex;
   width: 100%;
@@ -275,11 +275,11 @@ onBeforeUnmount(() => {
   gap: 9px;
   padding: 0 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   background: transparent;
   color: rgb(var(--c-txt2));
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   text-align: left;
   text-decoration: none;
   transition: background-color 140ms ease, color 140ms ease;

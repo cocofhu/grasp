@@ -23,10 +23,10 @@ function openTab() {
       class="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-elevated px-2 py-1.5 text-xs text-txt2"
     >
       <span class="text-txt3">{{ t('pages.appPreview.externalUrlHint') }}</span>
-      <code class="max-w-full flex-1 truncate text-[11px] text-info">{{ url }}</code>
+      <code class="max-w-full flex-1 truncate text-caption text-info">{{ url }}</code>
       <button
         type="button"
-        class="rounded border border-line px-2 py-0.5 text-[11px] text-txt hover:bg-surface"
+        class="rounded border border-line px-2 py-0.5 text-caption text-txt hover:bg-surface"
         @click="openTab"
       >
         {{ t('pages.appPreview.directOpenTab') }}

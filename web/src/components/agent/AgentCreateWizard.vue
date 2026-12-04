@@ -63,7 +63,7 @@ function proceed() {
       <div class="absolute inset-0 bg-black/70" @click="close" />
       <div
         class="rounded-xl wiz-modal relative z-10 flex w-full flex-col overflow-hidden border border-line bg-surface shadow-card"
-        style="width: min(980px, 100%); height: min(700px, 94vh); border-radius: 16px"
+        style="width: min(980px, 100%); height: min(700px, 94vh); border-radius: var(--radius-shell)"
         role="dialog"
         aria-modal="true"
       >
@@ -72,10 +72,10 @@ function proceed() {
             <Icon name="robot" :size="20" />
           </div>
           <div class="min-w-0 flex-1">
-            <h2 class="m-0 text-[16px] font-semibold tracking-tight text-txt">
+            <h2 class="m-0 text-size-16 font-semibold tracking-tight text-txt">
               {{ t('pages.agentStudio.wizard.title') }}
             </h2>
-            <span class="mt-0.5 block text-[12px] font-normal text-txt3">{{ headSub }}</span>
+            <span class="mt-0.5 block text-control font-normal text-txt3">{{ headSub }}</span>
           </div>
           <button
             type="button"
@@ -93,7 +93,7 @@ function proceed() {
 
         <div class="flex min-h-0 flex-1">
           <aside class="wiz-rail scroll-area hidden sm:block w-[208px] shrink-0 overflow-y-auto border-r border-line bg-elevated px-3 pb-4 pt-5">
-            <div class="mb-4 flex items-center gap-2 px-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-txt3">
+            <div class="mb-4 flex items-center gap-2 px-1.5 text-micro font-semibold uppercase tracking-[0.08em] text-txt3">
               <span class="pulse-dot h-1.5 w-1.5 shrink-0 bg-accent" />
               {{ t('pages.agentStudio.wizard.railCap') }}
             </div>
@@ -125,7 +125,7 @@ function proceed() {
                 <template v-if="currentStep.id === 'basics'">
                   <p class="sec-meta">{{ t('pages.agentStudio.wizard.basics.meta') }}</p>
                   <div class="mb-4">
-                    <span class="mb-1.5 block text-[12px] font-medium text-txt2">
+                    <span class="mb-1.5 block text-control font-medium text-txt2">
                       {{ t('pages.agentStudio.dialogs.createLabel') }}
                       <span class="text-err">*</span>
                     </span>
@@ -134,16 +134,16 @@ function proceed() {
                       <input
                         id="wiz-name-input"
                         v-model="draft.name"
-                        class="rounded-md min-w-0 flex-1 border border-line bg-base px-3 py-2 text-[13px] text-txt outline-none focus:border-accent"
+                        class="rounded-md min-w-0 flex-1 border border-line bg-base px-3 py-2 text-body-sm text-txt outline-none focus:border-accent"
                         :placeholder="t('pages.agentStudio.dialogs.createPlaceholder')"
                         @input="nameError = ''"
                       />
                     </div>
-                    <p v-if="nameError" class="mt-1.5 text-[12px] text-err">{{ nameError }}</p>
+                    <p v-if="nameError" class="mt-1.5 text-control text-err">{{ nameError }}</p>
                   </div>
                   <!-- plan g1 — workflow-style template dropdown; name stays independent (g1.4) -->
                   <div class="mb-4 block max-w-[38rem]">
-                    <span class="mb-1.5 block text-[12px] font-medium text-txt2">
+                    <span class="mb-1.5 block text-control font-medium text-txt2">
                       {{ t('pages.agentStudio.wizard.basics.templateLabel') }}
                     </span>
                     <AgentTemplateSelect
@@ -152,29 +152,29 @@ function proceed() {
                       :disabled="creating"
                       @update:model-value="onTemplateSelect"
                     />
-                    <p class="mt-1.5 text-[11px] text-txt3">{{ templateHint }}</p>
+                    <p class="mt-1.5 text-caption text-txt3">{{ templateHint }}</p>
                     <div
                       v-if="selectedTemplate"
                       class="mt-3 rounded-lg border border-line bg-base/50 p-3"
                       data-testid="wizard-template-detail"
                     >
-                      <p v-if="selectedTemplate.description" class="mb-2 text-[12px] leading-6 text-txt">
+                      <p v-if="selectedTemplate.description" class="mb-2 text-control leading-6 text-txt">
                         {{ selectedTemplate.description }}
                       </p>
                       <AgentCapabilitySummary :caps="selectedTemplate.capabilities" />
                     </div>
                   </div>
                   <label v-if="showDescField" class="block">
-                    <span class="mb-1.5 block text-[12px] font-medium text-txt2">
+                    <span class="mb-1.5 block text-control font-medium text-txt2">
                       {{ t('pages.agentStudio.wizard.basics.descLabel') }}
                     </span>
                     <textarea
                       v-model="draft.description"
                       rows="3"
-                      class="rounded-md w-full resize-y border border-line bg-base px-3 py-2 font-mono text-[12px] leading-6 text-txt outline-none focus:border-accent"
+                      class="rounded-md w-full resize-y border border-line bg-base px-3 py-2 font-mono text-control leading-6 text-txt outline-none focus:border-accent"
                       :placeholder="t('pages.agentStudio.wizard.basics.descPlaceholder')"
                     />
-                    <p class="mt-1.5 text-[11px] text-txt3">
+                    <p class="mt-1.5 text-caption text-txt3">
                       {{ t('pages.agentStudio.wizard.basics.descHint') }}
                     </p>
                   </label>
@@ -192,7 +192,7 @@ function proceed() {
                     <span
                       v-for="item in reviewItems"
                       :key="item.key"
-                      class="rounded-md inline-flex items-center gap-1 border px-2 py-1 text-[11px]"
+                      class="rounded-md inline-flex items-center gap-1 border px-2 py-1 text-caption"
                       :class="chipClass(item.kind)"
                       :data-testid="item.key === 'icon' ? 'wizard-identity-review' : undefined"
                     >
@@ -212,12 +212,12 @@ function proceed() {
                   </div>
                   <div
                     v-if="showAuthReminder"
-                    class="rounded-lg mt-4 border border-warn/35 bg-warn/10 px-3 py-2.5 text-[12px] leading-5 text-txt2"
+                    class="rounded-lg mt-4 border border-warn/35 bg-warn/10 px-3 py-2.5 text-control leading-5 text-txt2"
                     role="status"
                   >
                     {{ t('pages.agentStudio.wizard.review.authReminderDetail') }}
                   </div>
-                  <p v-if="createError" class="mt-4 text-[12px] text-err">{{ createError }}</p>
+                  <p v-if="createError" class="mt-4 text-control text-err">{{ createError }}</p>
                 </template>
               </div>
             </div>
@@ -245,7 +245,7 @@ function proceed() {
         </div>
 
         <div v-if="creating" class="absolute inset-0 z-20 grid place-items-center bg-black/50">
-          <div class="rounded-lg border border-line bg-surface px-6 py-4 text-[13px] text-txt2">
+          <div class="rounded-lg border border-line bg-surface px-6 py-4 text-body-sm text-txt2">
             {{ t('pages.agentStudio.wizard.creating') }}…
           </div>
         </div>
@@ -255,12 +255,12 @@ function proceed() {
         <div class="absolute inset-0 bg-black/60" @click="cancelAcpSwitch" />
         <div
           class="rounded-xl relative z-10 w-full max-w-[420px] border border-line bg-surface p-5 shadow-card"
-          style="border-radius: 16px"
+          style="border-radius: var(--radius-shell)"
         >
-          <h3 class="m-0 text-[15px] font-semibold text-txt">
+          <h3 class="m-0 text-size-15 font-semibold text-txt">
             {{ t('pages.agentStudio.wizard.acp.remapTitle') }}
           </h3>
-          <p class="mt-2 text-[13px] leading-6 text-txt2">
+          <p class="mt-2 text-body-sm leading-6 text-txt2">
             {{ t('pages.agentStudio.wizard.acp.remapBody') }}
           </p>
           <div class="mt-4 flex justify-end gap-2">
@@ -284,18 +284,18 @@ function proceed() {
   gap: 20px;
 }
 .wiz-head {
-  background: linear-gradient(90deg, rgba(123, 97, 255, 0.12) 0%, transparent 42%), rgb(var(--c-surface));
+  background: linear-gradient(90deg, rgb(var(--c-brand) / 0.12) 0%, transparent 42%), rgb(var(--c-surface));
 }
 .hero-mark {
-  background: linear-gradient(145deg, rgba(123, 97, 255, 0.22), rgb(var(--c-elevated)));
-  border-radius: 12px;
+  background: linear-gradient(145deg, rgb(var(--c-brand) / 0.22), rgb(var(--c-elevated)));
+  border-radius: var(--radius-card);
 }
 .wiz-progress span {
   display: block;
   height: 100%;
   position: relative;
-  background: linear-gradient(90deg, #6d4dff 0%, #7b61ff 40%, #a78bfa 78%, #818cf8 100%);
-  box-shadow: 0 0 14px rgba(123, 97, 255, 0.55);
+  background: linear-gradient(90deg, var(--wizard-gradient-start) 0%, rgb(var(--c-brand)) 40%, var(--wizard-gradient-stop) 78%, var(--wizard-gradient-end) 100%);
+  box-shadow: 0 0 14px rgb(var(--c-brand) / 0.55);
   transition: width 0.55s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .wiz-progress span::before {
@@ -314,7 +314,7 @@ function proceed() {
   bottom: 0;
   left: 0;
   width: 42%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+  background: linear-gradient(90deg, transparent, rgb(var(--c-white) / 0.42), transparent);
   animation: progShine 1.7s ease-in-out infinite;
 }
 @keyframes progPulse {
@@ -345,11 +345,11 @@ function proceed() {
 @keyframes railCapPulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(123, 97, 255, 0.5);
+    box-shadow: 0 0 0 0 rgb(var(--c-brand) / 0.5);
     opacity: 1;
   }
   50% {
-    box-shadow: 0 0 0 5px rgba(123, 97, 255, 0);
+    box-shadow: 0 0 0 5px rgb(var(--c-brand) / 0);
     opacity: 0.72;
   }
 }
@@ -362,7 +362,7 @@ function proceed() {
   min-height: 40px;
   padding: 0 2px;
   color: rgb(var(--c-txt3));
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
 }
 .rail-item .track {
   position: relative;
@@ -380,7 +380,7 @@ function proceed() {
   flex-shrink: 0;
   margin-top: 2px;
   border: 1.5px solid rgb(var(--c-line-strong));
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   background: transparent;
   display: grid;
   place-items: center;
@@ -414,9 +414,9 @@ function proceed() {
   align-items: center;
 }
 .rail-item .lbl strong {
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   font-weight: 500;
-  line-height: 1.3;
+  line-height: var(--line-height-ratio-1-3);
   letter-spacing: -0.01em;
   transition: color 0.25s ease;
 }
@@ -424,14 +424,14 @@ function proceed() {
   color: rgb(var(--c-txt2));
 }
 .rail-item.done .node {
-  border-color: rgba(52, 211, 153, 0.55);
+  border-color: rgb(var(--c-wizard-success) / 0.55);
   animation: railDonePop 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .rail-item.done .node i {
-  background: #34d393;
+  background: var(--wizard-step-done);
 }
 .rail-item.done .connector {
-  background: rgba(52, 211, 153, 0.35);
+  background: rgb(var(--c-wizard-success) / 0.35);
 }
 .rail-item.done .lbl strong {
   color: rgb(var(--c-txt2));
@@ -440,8 +440,8 @@ function proceed() {
   color: rgb(var(--c-txt));
 }
 .rail-item.cur .node {
-  border-color: #7b61ff;
-  background: rgba(123, 97, 255, 0.18);
+  border-color: rgb(var(--c-brand));
+  background: rgb(var(--c-brand) / 0.18);
   animation: railNodePulse 2s ease-in-out infinite;
 }
 .rail-item.cur .node i {
@@ -454,10 +454,10 @@ function proceed() {
 @keyframes railNodePulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(123, 97, 255, 0.45);
+    box-shadow: 0 0 0 0 rgb(var(--c-brand) / 0.45);
   }
   55% {
-    box-shadow: 0 0 0 7px rgba(123, 97, 255, 0);
+    box-shadow: 0 0 0 7px rgb(var(--c-brand) / 0);
   }
 }
 @keyframes railDonePop {
@@ -487,17 +487,17 @@ function proceed() {
 }
 .sec-bar h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-15);
   font-weight: 600;
-  line-height: 1.3;
+  line-height: var(--line-height-ratio-1-3);
   letter-spacing: -0.01em;
   color: rgb(var(--c-txt));
 }
 .sec-meta {
   margin: 0 0 20px;
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   color: rgb(var(--c-txt2));
-  line-height: 1.65;
+  line-height: var(--line-height-ratio-1-65);
   max-width: 38rem;
 }
 .step-pane {
@@ -515,15 +515,15 @@ function proceed() {
 }
 
 html.light .wiz-head {
-  background: linear-gradient(90deg, rgba(99, 102, 241, 0.08) 0%, transparent 42%), rgb(var(--c-surface));
+  background: linear-gradient(90deg, rgb(var(--c-indigo) / 0.08) 0%, transparent 42%), rgb(var(--c-surface));
 }
 html.light .hero-mark {
-  color: #6366f1;
-  background: linear-gradient(145deg, rgba(99, 102, 241, 0.14), rgb(var(--c-elevated)));
-  border-color: rgba(99, 102, 241, 0.45);
+  color: rgb(var(--c-indigo));
+  background: linear-gradient(145deg, rgb(var(--c-indigo) / 0.14), rgb(var(--c-elevated)));
+  border-color: rgb(var(--c-indigo) / 0.45);
 }
 html.light .wiz-progress span {
-  box-shadow: 0 0 10px rgba(99, 102, 241, 0.28);
+  box-shadow: 0 0 10px rgb(var(--c-indigo) / 0.28);
 }
 html.light .wiz-progress span::before {
   opacity: 0.35;

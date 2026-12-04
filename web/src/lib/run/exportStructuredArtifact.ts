@@ -1,3 +1,4 @@
+import { surfaceTheme } from '@/styles/designTokens.json'
 import { toCanvas } from 'html-to-image'
 import { jsPDF } from 'jspdf'
 
@@ -36,7 +37,7 @@ export function exportFilename(artifactName: string, ext: StructuredExportFormat
 export function resolveThemeBackgroundColor(el: Element = document.documentElement): string {
   const raw = getComputedStyle(el).getPropertyValue('--c-base').trim()
   if (raw) return `rgb(${raw})`
-  return 'rgb(10, 10, 11)'
+  return `rgb(${surfaceTheme.dark['--c-base'].replaceAll(' ', ', ')})`
 }
 
 /** Trigger a browser download from a Blob (mirrors downloadJson pattern). */

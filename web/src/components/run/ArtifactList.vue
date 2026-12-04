@@ -275,20 +275,20 @@ watch(
       <div class="artifact-list-heading">
         <h2 class="min-w-0 truncate text-xs font-medium text-txt2">{{ headerTitle || defaultHeaderTitle() }}</h2>
         <span v-if="!hideCount" class="artifact-list-count">{{ headerCount }}</span>
-        <span v-if="matchCountLabel" class="text-[11px] text-txt3">{{ matchCountLabel }}</span>
+        <span v-if="matchCountLabel" class="text-caption text-txt3">{{ matchCountLabel }}</span>
         <div v-if="scope === 'platform' && runSections.length" class="ml-auto flex shrink-0 items-center gap-1">
           <button type="button" class="artifact-list-fold-action" @click="expandAllRuns">{{ t('pages.artifactList.expandAll') }}</button>
           <button type="button" class="artifact-list-fold-action" @click="collapseAllRuns">{{ t('pages.artifactList.collapseAll') }}</button>
         </div>
       </div>
-      <p v-if="headerSubtitle" class="mt-1 text-[11px] leading-5 text-txt3">{{ headerSubtitle }}</p>
+      <p v-if="headerSubtitle" class="mt-1 text-caption leading-5 text-txt3">{{ headerSubtitle }}</p>
       <label v-if="scope === 'platform' && !hideSearch" class="artifact-search">
         <Icon name="search" :size="14" />
         <input :value="serverSearch ? search : artFilter" type="search" :aria-label="t('pages.artifactList.artSearchPlaceholder')" :placeholder="t('pages.artifactList.artSearchPlaceholder')" @input="onSearchInput" />
       </label>
     </div>
     <div ref="scrollEl" class="scroll-area min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-      <div v-if="platformListEmpty || (!listedArtifacts.length && scope === 'run')" class="px-2 py-8 text-center text-[12px] text-txt3">
+      <div v-if="platformListEmpty || (!listedArtifacts.length && scope === 'run')" class="px-2 py-8 text-center text-control text-txt3">
         {{ platformListEmpty || emptyText || defaultEmptyText() }}
       </div>
 
@@ -297,7 +297,7 @@ watch(
           <div class="artifact-run-heading">
             <button
               type="button"
-              class="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 px-1 text-left text-[11px] font-medium text-txt3 transition hover:text-txt2"
+              class="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 px-1 text-left text-caption font-medium text-txt3 transition hover:text-txt2"
               :class="isRunCollapsed(sec.runId) ? 'collapsed' : ''"
               :aria-expanded="!isRunCollapsed(sec.runId)"
               @click="toggleRun(sec.runId)"
@@ -309,7 +309,7 @@ watch(
                 :class="isRunCollapsed(sec.runId) ? '-rotate-90' : ''"
               />
               <span class="min-w-0 flex-1 truncate" :title="sec.runTitle?.trim() || sec.runId">{{ runLabel(sec) }}</span>
-              <span class="shrink-0 text-[11px] tabular-nums text-txt3">{{ runCountLabel(sec) }}</span>
+              <span class="shrink-0 text-caption tabular-nums text-txt3">{{ runCountLabel(sec) }}</span>
             </button>
             <button
               type="button"
@@ -391,15 +391,15 @@ watch(
 <style scoped>
 .artifact-list-header { flex: none; border-bottom: 1px solid rgb(var(--c-line) / .7); padding: 12px; }
 .artifact-list-heading { display: flex; min-width: 0; align-items: center; gap: 7px; }
-.artifact-list-count { flex: none; color: rgb(var(--c-txt3)); font-size: 11px; font-variant-numeric: tabular-nums; }
-.artifact-list-fold-action { min-height: 28px; border-radius: 5px; padding: 3px 5px; color: rgb(var(--c-txt3)); font-size: 11px; white-space: nowrap; }
+.artifact-list-count { flex: none; color: rgb(var(--c-txt3)); font-size: var(--font-size-caption); font-variant-numeric: tabular-nums; }
+.artifact-list-fold-action { min-height: 28px; border-radius: var(--radius-5); padding: 3px 5px; color: rgb(var(--c-txt3)); font-size: var(--font-size-caption); white-space: nowrap; }
 .artifact-list-fold-action:hover { background: rgb(var(--c-txt) / .04); color: rgb(var(--c-txt2)); }
-.artifact-search { display: flex; min-width: 0; height: 34px; align-items: center; gap: 7px; margin-top: 10px; border: 1px solid rgb(var(--c-line)); border-radius: 7px; padding: 0 9px; color: rgb(var(--c-txt3)); }
+.artifact-search { display: flex; min-width: 0; height: 34px; align-items: center; gap: 7px; margin-top: 10px; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-7); padding: 0 9px; color: rgb(var(--c-txt3)); }
 .artifact-search:focus-within { border-color: rgb(var(--c-accent) / .5); }
-.artifact-search input { width: 100%; min-width: 0; background: transparent; color: rgb(var(--c-txt)); font-size: 12px; outline: none; }
+.artifact-search input { width: 100%; min-width: 0; background: transparent; color: rgb(var(--c-txt)); font-size: var(--font-size-control); outline: none; }
 .artifact-run-section + .artifact-run-section { margin-top: 12px; }
 .artifact-run-heading { display: flex; width: 100%; min-height: 38px; align-items: center; gap: 6px; padding: 3px 1px 0; }
-.artifact-run-pack { display: inline-flex; min-height: 28px; flex: none; align-items: center; gap: 4px; border-radius: 5px; padding: 3px 6px; color: rgb(var(--c-txt3)); font-size: 11px; line-height: 18px; }
+.artifact-run-pack { display: inline-flex; min-height: 28px; flex: none; align-items: center; gap: 4px; border-radius: var(--radius-5); padding: 3px 6px; color: rgb(var(--c-txt3)); font-size: var(--font-size-caption); line-height: var(--line-height-px-18); }
 .artifact-run-pack:hover { background: rgb(var(--c-txt) / .04); color: rgb(var(--c-txt)); }
 .artifact-run-pack:disabled { cursor: not-allowed; opacity: .45; }
 .artifact-file-row { position: relative; display: flex; width: 100%; min-width: 0; min-height: 54px; align-items: center; gap: 10px; border-bottom: 1px solid rgb(var(--c-line) / .5); padding: 9px 10px; text-align: left; transition: background-color var(--dur-ui); }
@@ -408,8 +408,8 @@ watch(
 .artifact-file-row.is-active::before { position: absolute; top: 12px; bottom: 12px; left: 0; width: 2px; background: rgb(var(--c-txt2) / .65); content: ''; }
 .artifact-file-row:focus-visible { outline: 2px solid rgb(var(--c-accent) / .55); outline-offset: -2px; }
 .artifact-file-icon { display: flex; width: 18px; height: 22px; flex: none; align-items: center; justify-content: center; color: rgb(var(--c-txt3)); }
-.artifact-file-name { overflow: hidden; color: rgb(var(--c-txt)); font-size: 12px; font-weight: 500; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
-.artifact-file-meta { overflow: hidden; margin-top: 2px; color: rgb(var(--c-txt3)); font-size: 11px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.artifact-file-name { overflow: hidden; color: rgb(var(--c-txt)); font-size: var(--font-size-control); font-weight: 500; line-height: var(--line-height-px-19); text-overflow: ellipsis; white-space: nowrap; }
+.artifact-file-meta { overflow: hidden; margin-top: 2px; color: rgb(var(--c-txt3)); font-size: var(--font-size-caption); line-height: var(--line-height-px-16); text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .artifact-file-row { transition: none; }
 }

@@ -228,13 +228,13 @@ defineExpose({ close, show })
   align-items: center;
   gap: 6px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   /* Keep inline selectors integrated with the composer toolbar instead of making
    * each control look like a separate raised card. */
   background: transparent;
   color: rgb(var(--c-txt));
   padding: 0 8px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-weight: 500;
   text-align: left;
   cursor: pointer;
@@ -288,15 +288,15 @@ defineExpose({ close, show })
   flex-direction: column;
   overflow: hidden;
   border: 1px solid rgb(var(--c-line) / 0.9);
-  border-radius: 14px;
+  border-radius: var(--radius-14);
   background: rgb(var(--c-elevated));
   padding: 8px;
-  box-shadow: 0 16px 44px rgb(0 0 0 / 0.22), 0 3px 10px rgb(0 0 0 / 0.08);
+  box-shadow: 0 16px 44px rgb(var(--c-black) / 0.22), 0 3px 10px rgb(var(--c-black) / 0.08);
   animation: solo-picker-in 0.16s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 :global(html.light .solo-picker__panel) {
   background: rgb(var(--c-surface));
-  box-shadow: 0 16px 44px rgb(48 36 85 / 0.09), 0 3px 10px rgb(48 36 85 / 0.035);
+  box-shadow: 0 16px 44px rgb(var(--c-shadow-violet) / 0.09), 0 3px 10px rgb(var(--c-shadow-violet) / 0.035);
 }
 .solo-picker__heading { flex-shrink: 0; }
 .solo-picker__search-wrap {
@@ -315,11 +315,11 @@ defineExpose({ close, show })
   width: 100%;
   height: 32px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: rgb(var(--c-surface));
   color: rgb(var(--c-txt));
   padding: 0 10px 0 32px;
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   outline: none;
 }
 .solo-picker__search:focus {
@@ -354,7 +354,7 @@ defineExpose({ close, show })
 }
 .solo-picker__panel--compact .solo-picker__list::-webkit-scrollbar-thumb {
   background: transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 .solo-picker__panel--compact .solo-picker__list:hover::-webkit-scrollbar-thumb {
   background: rgb(var(--c-line));
@@ -376,11 +376,11 @@ defineExpose({ close, show })
   gap: 9px;
   min-height: 38px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   background: transparent;
   padding: 6px 9px;
   color: rgb(var(--c-txt));
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   text-align: left;
   cursor: pointer;
   outline: none;
@@ -399,7 +399,7 @@ defineExpose({ close, show })
 .solo-picker__list :deep(.solo-picker-group) {
   padding: 8px 9px 4px;
   color: rgb(var(--c-txt3));
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -407,26 +407,26 @@ defineExpose({ close, show })
 .solo-picker__list :deep(.solo-picker-empty) {
   padding: 18px 10px;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   text-align: center;
 }
 .solo-picker__panel--compact {
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   padding: 6px;
-  box-shadow: 0 10px 28px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.06);
+  box-shadow: 0 10px 28px rgb(var(--c-black) / 0.18), 0 2px 6px rgb(var(--c-black) / 0.06);
 }
 :global(html.light .solo-picker__panel--compact) {
-  box-shadow: 0 8px 24px rgb(24 24 27 / 0.10), 0 2px 5px rgb(24 24 27 / 0.035);
+  box-shadow: 0 8px 24px rgb(var(--c-neutral-ink) / 0.10), 0 2px 5px rgb(var(--c-neutral-ink) / 0.035);
 }
 .solo-picker__panel--compact .solo-picker__list :deep([data-picker-opt]),
 .solo-picker__panel--compact .solo-picker__footer :deep([data-picker-opt]) {
   min-height: 34px;
   gap: 9px;
   border-color: transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: 6px 8px;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-px-20);
 }
 .solo-picker__panel--compact .solo-picker__list :deep(.solo-model-option) {
   box-sizing: border-box;

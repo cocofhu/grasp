@@ -41,7 +41,7 @@ const MODES: { id: HomeMode; icon: string; key: string }[] = [
   display: inline-flex;
   gap: 2px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgb(var(--c-surface) / 0.7);
   padding: 3px;
   backdrop-filter: blur(6px);
@@ -56,10 +56,10 @@ const MODES: { id: HomeMode; icon: string; key: string }[] = [
   height: 26px;
   align-items: center;
   gap: 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0 12px;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-weight: 500;
   background: transparent;
   transition: color 0.2s ease;

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { afterEach, describe, expect, it } from 'vitest'
+import { fontSize } from '@/styles/designTokens.json'
 import pages from '@/locales/en/pages.json'
 import ChatMessageMeta from './ChatMessageMeta.vue'
 import type { ChatMessageMetadata } from '@/lib/shared/types'
@@ -119,7 +120,7 @@ describe('shared reply information', () => {
     const partRule = styleRule('.chat-info-token-part dd')
     for (const rule of [mono, totalRule, valueRule, partRule]) {
       expect(rule).toMatch(/font-family:\s*inherit/)
-      expect(rule).toMatch(/font-size:\s*12px/)
+      expect(rule).toMatch(/font-size:\s*var\(--font-size-control\)/)
       expect(rule).toMatch(/font-weight:\s*400/)
     }
     expect(mono).toMatch(/font-variant-numeric:\s*tabular-nums/)
@@ -127,14 +128,16 @@ describe('shared reply information', () => {
     expect(partRule).not.toMatch(/font-variant-numeric/)
     expect(totalRule).not.toMatch(/15px|font-weight:\s*600/)
     const titleRule = styleRule('.chat-info-title')
-    expect(titleRule).toMatch(/font-size:\s*13px/)
+    expect(titleRule).toMatch(/font-size:\s*var\(--font-size-body-sm\)/)
     expect(titleRule).toMatch(/font-weight:\s*600/)
     const tokenLabel = styleRule('.chat-info-token-head strong')
-    expect(tokenLabel).toMatch(/font-size:\s*12px/)
+    expect(tokenLabel).toMatch(/font-size:\s*var\(--font-size-control\)/)
     expect(tokenLabel).toMatch(/font-weight:\s*600/)
 
     const sheet = document.createElement('style')
-    sheet.textContent = componentStyle
+    const sizes = Object.entries(fontSize).map(([name, px]) => `--font-size-${name}: ${px}px`).join(';')
+    sheet.textContent = `:root { ${sizes} }
+${componentStyle}`
     document.head.appendChild(sheet)
     const previousFont = document.body.style.fontFamily
     document.body.style.fontFamily = 'Inter, ui-sans-serif, system-ui, sans-serif'

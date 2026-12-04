@@ -30,25 +30,25 @@ function submitRecommended() {
           :class="qi === step ? 'w-4 bg-accent' : answered(q) ? 'w-1.5 bg-accent/40' : 'w-1.5 bg-line-strong'"
         />
       </div>
-      <span class="text-[11px] text-txt2">{{ step + 1 }} / {{ questions.length }}</span>
+      <span class="text-caption text-txt2">{{ step + 1 }} / {{ questions.length }}</span>
     </div>
 
     <Transition name="deck" mode="out-in">
       <div :key="step">
-        <div class="clarify-question-heading mb-3 text-[13px] font-medium text-txt">
+        <div class="clarify-question-heading mb-3 text-body-sm font-medium text-txt">
           <Icon name="chat" :size="16" class="shrink-0 text-txt2" />
           <span
             class="min-w-0 break-words leading-relaxed [overflow-wrap:anywhere]"
             data-testid="clarify-question-prompt"
           >{{ curQuestion.prompt }}</span>
-          <span class="clarify-question-kind text-[11px] font-normal leading-5 text-txt2">{{ curQuestion.allowMultiple ? t('pages.clarify.multiple') : t('pages.clarify.single') }}</span>
+          <span class="clarify-question-kind text-caption font-normal leading-5 text-txt2">{{ curQuestion.allowMultiple ? t('pages.clarify.multiple') : t('pages.clarify.single') }}</span>
         </div>
         <div class="space-y-1.5">
           <button
             v-for="o in curQuestion.options"
             :key="o.id"
             type="button"
-            class="chat-choice-option flex w-full min-w-0 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-left text-[12px] text-txt2 transition-colors"
+            class="chat-choice-option flex w-full min-w-0 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-left text-control text-txt2 transition-colors"
             :aria-pressed="isSelected(curQuestion.id, o.id)"
             data-testid="clarify-option-btn"
             @click="toggle(curQuestion, o.id)"
@@ -68,12 +68,12 @@ function submitRecommended() {
             >{{ o.label }}</span>
             <span
               v-if="o.recommended"
-              class="chat-choice-recommendation ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+              class="chat-choice-recommendation ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-micro font-medium"
             >{{ t('pages.clarify.recommended') }}</span>
           </button>
         </div>
         <div
-          class="chat-choice-other mt-1.5 flex w-full items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-left text-[12px] text-txt2 transition-colors"
+          class="chat-choice-other mt-1.5 flex w-full items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-left text-control text-txt2 transition-colors"
           :class="{ 'is-selected': isOtherSelected(curQuestion.id) }"
           data-testid="clarify-other-row"
         >
@@ -94,7 +94,7 @@ function submitRecommended() {
           <input
             v-model="other[curQuestion.id]"
             type="text"
-            class="input min-h-0 min-w-0 flex-1 border-0 bg-transparent p-0 text-[12px] shadow-none focus:border-transparent focus:ring-0 [overflow-wrap:anywhere]"
+            class="input min-h-0 min-w-0 flex-1 border-0 bg-transparent p-0 text-control shadow-none focus:border-transparent focus:ring-0 [overflow-wrap:anywhere]"
             :placeholder="t('pages.clarify.otherPlaceholder')"
             data-testid="clarify-other-input"
           />
@@ -113,7 +113,7 @@ function submitRecommended() {
     <div class="mt-3 flex items-center justify-between">
       <button
         v-if="!isFirstCard"
-        class="chat-request-back inline-flex items-center gap-0.5 rounded-md px-2 py-1 text-[12px] text-txt2 hover:text-txt"
+        class="chat-request-back inline-flex items-center gap-0.5 rounded-md px-2 py-1 text-control text-txt2 hover:text-txt"
         @click="prevCard"
       >
         <Icon name="arrow-left" :size="13" /> {{ t('pages.clarify.prev') }}

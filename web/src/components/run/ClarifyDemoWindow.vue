@@ -212,7 +212,7 @@ onBeforeUnmount(() => {
         data-testid="clarify-demo-window-titlebar"
         @pointerdown="onTitlePointerDown"
       >
-        <div :id="titleId" class="min-w-0 flex-1 truncate text-[15px] font-semibold text-txt">
+        <div :id="titleId" class="min-w-0 flex-1 truncate text-size-15 font-semibold text-txt">
           {{ title }}
         </div>
         <button

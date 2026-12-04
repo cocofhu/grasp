@@ -103,12 +103,12 @@ function openPreview(image: { url: string; name: string }) {
 .agent-steer {
   position: relative;
   max-width: 100%;
-  border-radius: 18px 18px 7px 18px;
+  border-radius: var(--radius-18) var(--radius-18) var(--radius-7) var(--radius-18);
   padding: 11px 16px;
   background: rgb(var(--c-elevated) / .8);
   color: rgb(var(--c-txt));
-  font-size: 15px;
-  line-height: 1.75;
+  font-size: var(--font-size-15);
+  line-height: var(--line-height-ratio-1-75);
   overflow-wrap: anywhere;
 }
 .agent-steer-attachments {
@@ -126,18 +126,18 @@ function openPreview(image: { url: string; name: string }) {
   position: absolute;
   z-index: 1;
   pointer-events: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 2px 7px;
-  font-size: 10px;
+  font-size: var(--font-size-micro);
   font-weight: 600;
-  line-height: 1.2;
+  line-height: var(--line-height-ratio-1-2);
   white-space: nowrap;
 }
 .agent-steer-image-badge {
   top: 4px;
   left: 4px;
-  background: rgb(0 0 0 / .6);
-  color: #fff;
+  background: rgb(var(--c-black) / .6);
+  color: rgb(var(--c-white));
 }
 .agent-steer-text-badge {
   top: -8px;
@@ -169,7 +169,7 @@ function openPreview(image: { url: string; name: string }) {
   display: block;
   max-width: 100%;
   max-height: 12rem;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 .agent-steer-markdown :deep(pre) {
   max-width: 100%;

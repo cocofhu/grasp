@@ -446,8 +446,8 @@ function onToggle(index: number, last: boolean, e: Event) {
   background: none;
   color: rgb(var(--c-txt2));
   font: inherit;
-  font-size: 14px;
-  line-height: 1;
+  font-size: var(--font-size-14);
+  line-height: var(--line-height-single);
   letter-spacing: 0.01em;
   cursor: pointer;
 }
@@ -456,7 +456,7 @@ function onToggle(index: number, last: boolean, e: Event) {
 .agent-elapsed:focus-visible {
   outline: 2px solid rgb(var(--c-accent) / .45);
   outline-offset: 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 .agent-elapsed-chevron {
   flex-shrink: 0;
@@ -483,7 +483,7 @@ function onToggle(index: number, last: boolean, e: Event) {
 /* Process rows (thoughts, tool calls) read at body size in a light ink, so they sit
    beside the reply without competing with it; the object of each step is a shade darker. */
 .agent-timeline {
-  --process-size: 14px;
+  --process-size: var(--font-size-14);
   --process-ink: rgb(var(--c-txt2) / .7);
   --process-target: rgb(var(--c-txt2));
 }
@@ -496,13 +496,13 @@ function onToggle(index: number, last: boolean, e: Event) {
   max-height: 32px;
   align-items: center;
   gap: 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: 0;
   cursor: pointer;
   list-style: none;
   user-select: none;
   font-size: var(--process-size);
-  line-height: 32px;
+  line-height: var(--line-height-px-32);
   transition: color var(--dur-ui);
 }
 .agent-thought-icon { flex: none; }
@@ -527,8 +527,8 @@ function onToggle(index: number, last: boolean, e: Event) {
 }
 .agent-thought-body--live::-webkit-scrollbar { display: none; }
 .agent-thought-body--live.is-overflowing {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 20px);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 20px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgb(var(--c-black)) 20px);
+  mask-image: linear-gradient(to bottom, transparent 0, rgb(var(--c-black)) 20px);
 }
 .agent-thought-head { display: block; margin-bottom: 2px; color: var(--process-target); font-weight: 600; }
 .agent-thought-body {
@@ -538,14 +538,14 @@ function onToggle(index: number, last: boolean, e: Event) {
   padding: 2px 6px 4px 18px;
   overflow-wrap: anywhere;
   color: var(--process-ink);
-  font-size: 13.5px;
-  line-height: 1.6;
+  font-size: var(--font-size-13-5);
+  line-height: var(--line-height-ratio-1-6);
 }
 .agent-thought-body p { margin: 0 0 8px; }
 .agent-thought-body p:last-child { margin-bottom: 0; }
 @media (pointer: coarse) {
-  .agent-elapsed { height: 20px; min-height: 20px; max-height: 20px; line-height: 20px; }
-  .agent-thought-summary { height: 32px; min-height: 32px; max-height: 32px; line-height: 32px; }
+  .agent-elapsed { height: 20px; min-height: 20px; max-height: 20px; line-height: var(--line-height-px-20); }
+  .agent-thought-summary { height: 32px; min-height: 32px; max-height: 32px; line-height: var(--line-height-px-32); }
 }
 @media (prefers-reduced-motion: reduce) {
   .agent-elapsed-chevron,

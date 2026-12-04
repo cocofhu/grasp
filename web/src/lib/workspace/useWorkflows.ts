@@ -42,8 +42,6 @@ const runFields = ref<InputField[]>([])
 const runInputs = ref<Record<string, string>>({})
 const runImages = ref<Record<string, ClarifyImage[]>>({})
 const draftRestored = ref(false)
-const openMenuId = ref<string | null>(null)
-const menuPosition = ref<{ top: string; left: string } | null>(null)
 const newWorkflowMenuOpen = ref(false)
 const baselineModalOpen = ref(false)
 const baselineName = ref('')
@@ -114,49 +112,20 @@ function fieldOptions(f: InputField): string[] {
     .filter(Boolean)
 }
 
-function closeMenu() {
-  openMenuId.value = null
-  menuPosition.value = null
-  newWorkflowMenuOpen.value = false
-}
-
-function toggleMenu(id: string, event?: MouseEvent) {
-  newWorkflowMenuOpen.value = false
-  openMenuId.value = openMenuId.value === id ? null : id
-  const button = event?.currentTarget as HTMLElement | undefined
-  if (openMenuId.value && button) {
-    const bounds = button.getBoundingClientRect()
-    menuPosition.value = {
-      top: `${Math.max(12, Math.min(bounds.bottom + 5, window.innerHeight - 220))}px`,
-      left: `${Math.max(12, Math.min(bounds.right - 168, window.innerWidth - 180))}px`,
-    }
-  } else menuPosition.value = null
-}
-
 function toggleNewWorkflowMenu() {
-  openMenuId.value = null
   newWorkflowMenuOpen.value = !newWorkflowMenuOpen.value
-}
-
-function menuIdFor(id: string) {
-  return 'workflow-more-menu-' + id
 }
 
 function onDocClick(e: MouseEvent) {
   const el = e.target as Element | null
-  if (!el?.closest?.('[data-wf-menu]')) closeMenu()
   if (!el?.closest?.('[data-new-workflow-menu]')) newWorkflowMenuOpen.value = false
 }
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
-    closeMenu()
+    newWorkflowMenuOpen.value = false
     if (baselineModalOpen.value && !creatingBaseline.value) closeBaselineModal()
   }
-}
-
-function onScrollClose() {
-  if (openMenuId.value) closeMenu()
 }
 
 async function reloadWorkflows() {
@@ -259,12 +228,12 @@ function openWorkflow(w: Workflow) {
 }
 
 function openEdit(w: Workflow) {
-  closeMenu()
+  newWorkflowMenuOpen.value = false
   openWorkflow(w)
 }
 
 async function openRun(w: Workflow) {
-  closeMenu()
+  newWorkflowMenuOpen.value = false
   const current = ++runGeneration
   try {
     const head = await api.getWorkflow(w.id)
@@ -326,7 +295,7 @@ function onViewRun(runId: string) {
 
 async function openCopy(w: Workflow) {
   const current = workspaceGeneration
-  closeMenu()
+  newWorkflowMenuOpen.value = false
   copyPreviewLoading.value = w.id
   try {
     const preview = await api.copyPreviewWorkflow(w.id)
@@ -355,12 +324,12 @@ function onCopied(wf: Workflow) {
 }
 
 function openExport(w: Workflow) {
-  closeMenu()
+  newWorkflowMenuOpen.value = false
   exportTarget.value = w
 }
 
 function openDeleteWf(w: Workflow) {
-  closeMenu()
+  newWorkflowMenuOpen.value = false
   deleteWfTarget.value = w
   deleteWfError.value = ''
 }
@@ -394,7 +363,7 @@ watch(workspaceReady, () => {
     loadError.value = ''
     search.value = ''
     closeRunModal()
-    closeMenu()
+    newWorkflowMenuOpen.value = false
     baselineModalOpen.value = false
     baselineName.value = ''
     baselineRepos.value = []
@@ -416,7 +385,6 @@ onMounted(() => {
   void reloadWorkflows()
   document.addEventListener('click', onDocClick)
   document.addEventListener('keydown', onKeydown)
-  document.addEventListener('scroll', onScrollClose, true)
 })
 onUnmounted(() => {
   sequence++
@@ -424,9 +392,8 @@ onUnmounted(() => {
   closeRunModal()
   document.removeEventListener('click', onDocClick)
   document.removeEventListener('keydown', onKeydown)
-  document.removeEventListener('scroll', onScrollClose, true)
 })
 return {
-router, toast, workflows, search, visibleWorkflows, loading, loadError, toggleWorkflowFavorite, runTarget, runFields, runInputs, runImages, draftRestored, openMenuId, menuPosition, newWorkflowMenuOpen, baselineModalOpen, baselineName, baselineRepos, baselineProjects, baselineProjectsLoading, creatingBaseline, baselineCreateError, onboardingGateOpen, onboardingGateMissing, closeOnboardingGate, finishOnboardingFromGate, deleteWfTarget, deletingWf, deleteWfError, copyPreviewLoading, copyModal, exportTarget, savingHomeWfId, toggleWorkflowShowOnHome, existingNames, askFields, fieldOptions, closeMenu, toggleMenu, toggleNewWorkflowMenu, menuIdFor, onDocClick, onKeydown, onScrollClose, reloadWorkflows, newWorkflow, openBaselineModal, closeBaselineModal, hasValidBaselineRepo, createFromBaseline, openWorkflow, openEdit, openRun, saveRunDraftClick, closeRunModal, onRunStayed, onRunStarted, onViewRun, openCopy, closeCopyModal, onCopied, openExport, openDeleteWf, confirmDeleteWf, t, isFavorite, toggleFavorite, isMobile, fileInput, triggerImport, handleFileChange, fmtTime
+router, toast, workflows, search, visibleWorkflows, loading, loadError, toggleWorkflowFavorite, runTarget, runFields, runInputs, runImages, draftRestored, newWorkflowMenuOpen, baselineModalOpen, baselineName, baselineRepos, baselineProjects, baselineProjectsLoading, creatingBaseline, baselineCreateError, onboardingGateOpen, onboardingGateMissing, closeOnboardingGate, finishOnboardingFromGate, deleteWfTarget, deletingWf, deleteWfError, copyPreviewLoading, copyModal, exportTarget, savingHomeWfId, toggleWorkflowShowOnHome, existingNames, askFields, fieldOptions, toggleNewWorkflowMenu, onDocClick, onKeydown, reloadWorkflows, newWorkflow, openBaselineModal, closeBaselineModal, hasValidBaselineRepo, createFromBaseline, openWorkflow, openEdit, openRun, saveRunDraftClick, closeRunModal, onRunStayed, onRunStarted, onViewRun, openCopy, closeCopyModal, onCopied, openExport, openDeleteWf, confirmDeleteWf, t, isFavorite, toggleFavorite, isMobile, fileInput, triggerImport, handleFileChange, fmtTime
 }
 }

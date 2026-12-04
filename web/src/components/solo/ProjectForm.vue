@@ -177,32 +177,32 @@ async function save() {
 }
 .project-form__title {
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 .project-form__hint {
   color: rgb(var(--c-txt3));
-  font-size: 11.5px;
-  line-height: 1.55;
+  font-size: var(--font-size-11-5);
+  line-height: var(--line-height-ratio-1-55);
 }
 .project-form__err {
   display: block;
   margin-top: 4px;
   color: rgb(var(--c-err));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 .project-form__bad {
   border-color: rgb(var(--c-err) / 0.55) !important;
 }
 .project-form__error {
   border: 1px solid rgb(var(--c-err) / 0.3);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: rgb(var(--c-err) / 0.08);
   padding: 8px 10px;
   color: rgb(var(--c-err));
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 .project-form__actions {
   position: sticky;

@@ -263,8 +263,8 @@ defineExpose({
             class="shell-unread-badge absolute inline-flex items-center justify-center font-bold leading-none text-white"
             :class="[
               layout === 'sidebar'
-                ? 'force-radius-full right-[3px] top-[3px] h-3.5 min-w-3.5 rounded-full px-[3px] text-[9px] shadow-[0_0_0_1.5px_rgb(var(--c-surface))]'
-                : 'right-0.5 top-0.5 h-4 min-w-4 px-1 text-[10px]',
+                ? 'force-radius-full right-[3px] top-[3px] h-3.5 min-w-3.5 rounded-full px-[3px] text-size-9 shadow-[0_0_0_1.5px_rgb(var(--c-surface))]'
+                : 'right-0.5 top-0.5 h-4 min-w-4 px-1 text-micro',
               hasUnreadFailed ? 'bg-err' : 'bg-accent',
             ]"
             data-testid="run-notifications-badge"
@@ -284,15 +284,15 @@ defineExpose({
         @click.stop
       >
         <div class="mb-1 flex min-h-[40px] items-center justify-between gap-2 border-b border-line px-2 pb-1.5 pt-0.5">
-          <h3 class="m-0 text-[13px] font-medium text-txt">{{ t('shell.runNotifications.title') }}</h3>
+          <h3 class="m-0 text-body-sm font-medium text-txt">{{ t('shell.runNotifications.title') }}</h3>
           <div class="flex items-center gap-2">
-            <span v-if="unreadCount > 0" class="text-[11px] tabular-nums text-txt3" data-testid="run-notifications-unread">
+            <span v-if="unreadCount > 0" class="text-caption tabular-nums text-txt3" data-testid="run-notifications-unread">
               {{ t('shell.runNotifications.unreadCount', { n: unreadCount }) }}
             </span>
             <button
               v-if="unreadCount > 0"
               type="button"
-              class="run-notifications-action rounded-[7px] border-0 bg-transparent px-2 py-1 text-[11px] text-txt2"
+              class="run-notifications-action rounded-7 border-0 bg-transparent px-2 py-1 text-caption text-txt2"
               data-testid="run-notifications-mark-all"
               @click="onMarkAllRead"
             >
@@ -307,7 +307,7 @@ defineExpose({
             class="px-5 py-9 text-center"
             data-testid="run-notifications-empty"
           >
-            <p class="m-0 text-[13px] text-txt2">{{ t('shell.runNotifications.empty') }}</p>
+            <p class="m-0 text-body-sm text-txt2">{{ t('shell.runNotifications.empty') }}</p>
             <p class="mt-1.5 text-xs text-txt3">{{ t('shell.runNotifications.emptyHint') }}</p>
             <p class="mt-1.5 text-xs text-txt3">{{ t('shell.runNotifications.emptyRunsHint') }}</p>
           </div>
@@ -315,7 +315,7 @@ defineExpose({
             v-for="item in previewItems"
             :key="item.runId"
             type="button"
-            class="run-notifications-action relative block w-full rounded-[7px] py-2 pl-2 pr-6 text-left"
+            class="run-notifications-action relative block w-full rounded-7 py-2 pl-2 pr-6 text-left"
             data-testid="run-notifications-item"
             :data-run-id="item.runId"
             :data-status="item.status"
@@ -330,11 +330,11 @@ defineExpose({
               aria-hidden="true"
             />
             <div
-              class="mb-0.5 truncate text-[13px]"
+              class="mb-0.5 truncate text-body-sm"
               :class="item.unread ? 'font-medium text-txt' : 'text-txt2'"
               data-testid="run-notifications-title"
             >{{ itemTitle(item) }}</div>
-            <div class="truncate text-[11px] text-txt3" data-testid="run-notifications-meta">
+            <div class="truncate text-caption text-txt3" data-testid="run-notifications-meta">
               <span
                 :class="item.status === 'failed' ? 'text-err' : ''"
                 data-testid="run-notifications-status"
@@ -354,14 +354,14 @@ defineExpose({
         <div class="mt-1 flex flex-col gap-0.5 border-t border-line pt-1">
           <div
             v-if="remainingCount > 0"
-            class="px-2 pt-1 text-[11px] text-txt3"
+            class="px-2 pt-1 text-caption text-txt3"
             data-testid="run-notifications-more"
           >
             {{ t('shell.runNotifications.moreHint', { n: remainingCount }) }}
           </div>
           <button
             type="button"
-            class="run-notifications-action flex h-9 w-full items-center rounded-[7px] border-0 bg-transparent px-2 text-left text-[13px] text-txt2"
+            class="run-notifications-action flex h-9 w-full items-center rounded-7 border-0 bg-transparent px-2 text-left text-body-sm text-txt2"
             data-testid="run-notifications-view-all"
             @click="viewAll"
           >
@@ -435,7 +435,7 @@ html.theme-vt-capture .shell-theme-icon :deep(.app-icon path) {
 
 /* Same popover shell and rows as SidebarAccountMenu (surface, line, 12px, 7px rows). */
 .run-notifications-panel {
-  box-shadow: 0 10px 32px rgb(0 0 0 / .12);
+  box-shadow: var(--shadow-shell-popover);
 }
 .run-notifications-action {
   transition: background-color 140ms ease, color 140ms ease;

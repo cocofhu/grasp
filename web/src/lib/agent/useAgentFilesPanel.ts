@@ -81,7 +81,7 @@ const workspaceGridStyle = computed(() => {
 })
 
 const collapseBtnClass =
-  'flex shrink-0 items-center justify-center rounded w-[22px] h-[22px] text-txt3 transition hover:bg-elevated hover:text-accent-2 focus-visible:shadow-[inset_0_0_0_2px_rgba(99,102,241,0.35)] outline-none'
+  'flex shrink-0 items-center justify-center rounded w-[22px] h-[22px] text-txt3 transition hover:bg-elevated hover:text-accent-2 focus-visible:shadow-agent-focus outline-none'
 
 const filesStep = ref<FilesStep>('list')
 const activeFile = ref<DraftFile | null>(null)

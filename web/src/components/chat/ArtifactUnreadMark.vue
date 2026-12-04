@@ -46,12 +46,12 @@ const label = computed(() => (props.panelOpen ? '' : formatUnreadBadge(props.cou
   align-items: center;
   justify-content: center;
   padding: 0 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgb(var(--c-accent));
-  color: #fff;
-  font-size: 8px;
+  color: rgb(var(--c-white));
+  font-size: var(--font-size-8);
   font-weight: 700;
-  line-height: 12px;
+  line-height: var(--line-height-px-12);
   letter-spacing: 0;
   white-space: nowrap;
   box-shadow: 0 0 0 1.5px rgb(var(--c-surface));

@@ -158,10 +158,10 @@ onMounted(loadKeys)
         <!-- Overview -->
         <section id="sec-overview" class="mb-8 scroll-mt-4">
           <h3 class="mb-3 text-base font-semibold text-txt">{{ t('pages.workflowApi.overviewTitle') }}</h3>
-          <p class="mb-4 text-[13px] leading-6 text-txt2">
+          <p class="mb-4 text-body-sm leading-6 text-txt2">
             {{ t('pages.workflowApi.overviewBody') }}
           </p>
-          <div class="mb-4 flex items-center gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-[12px] text-warn">
+          <div class="mb-4 flex items-center gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-control text-warn">
             <Icon name="alert" :size="14" class="shrink-0" />
             <span>{{ t('pages.workflowApi.overviewWarn') }}</span>
           </div>
@@ -170,7 +170,7 @@ onMounted(loadKeys)
         <!-- Base URL -->
         <section id="sec-base-url" class="mb-8 scroll-mt-4">
           <h3 class="mb-3 text-base font-semibold text-txt">Base URL</h3>
-          <div class="flex items-center gap-2 rounded-md border border-line bg-base px-3 py-2 font-mono text-[13px]">
+          <div class="flex items-center gap-2 rounded-md border border-line bg-base px-3 py-2 font-mono text-body-sm">
             <code class="flex-1 text-accent-2">{{ baseUrl }}</code>
             <button class="chip hover:border-line-strong" @click="copyText(baseUrl, 'base')">
               {{ copied === 'base' ? t('pages.workflowApi.copied') : t('pages.workflowApi.copy') }}
@@ -182,8 +182,8 @@ onMounted(loadKeys)
         <section id="sec-auth" class="mb-8 scroll-mt-4">
           <h3 class="mb-3 text-base font-semibold text-txt">{{ t('pages.workflowApi.authTitle') }}</h3>
           <div class="rounded-md border border-line bg-surface p-4">
-            <p class="mb-3 text-[13px] text-txt2">{{ t('pages.workflowApi.authBody') }}</p>
-            <div class="rounded-md border border-line bg-base px-3 py-2 font-mono text-[13px]">
+            <p class="mb-3 text-body-sm text-txt2">{{ t('pages.workflowApi.authBody') }}</p>
+            <div class="rounded-md border border-line bg-base px-3 py-2 font-mono text-body-sm">
               <code>Authorization: Bearer YOUR_API_KEY</code>
             </div>
           </div>
@@ -195,18 +195,18 @@ onMounted(loadKeys)
             <h3 class="text-base font-semibold text-txt">{{ t('pages.workflowApi.keysTitle') }}</h3>
             <AppButton variant="primary" size="sm" icon="plus" @click="openCreateKey">{{ t('pages.workflowApi.createKey') }}</AppButton>
           </div>
-          <p class="mb-4 text-[13px] text-txt2">{{ t('pages.workflowApi.keysDesc') }}</p>
+          <p class="mb-4 text-body-sm text-txt2">{{ t('pages.workflowApi.keysDesc') }}</p>
           <div v-if="loadingKeys" class="py-6 text-center text-sm text-txt3">{{ t('pages.workflowApi.loading') }}</div>
-          <div v-else-if="!keys.length" class="rounded-md border border-line bg-surface px-4 py-6 text-center text-[13px] text-txt3">{{ t('pages.workflowApi.noKeys') }}</div>
+          <div v-else-if="!keys.length" class="rounded-md border border-line bg-surface px-4 py-6 text-center text-body-sm text-txt3">{{ t('pages.workflowApi.noKeys') }}</div>
           <div v-else class="space-y-2">
             <div
               v-for="k in keys"
               :key="k.id"
               class="flex items-center gap-3 rounded-md border border-line bg-surface px-4 py-3"
             >
-              <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-txt">{{ k.name }}</span>
-              <span class="font-mono text-[12px] text-txt3">{{ k.key_prefix }}</span>
-              <span class="text-[11px] text-txt3">{{ fmtTime(k.created_at) }}</span>
+              <span class="min-w-0 flex-1 truncate text-body-sm font-medium text-txt">{{ k.name }}</span>
+              <span class="font-mono text-control text-txt3">{{ k.key_prefix }}</span>
+              <span class="text-caption text-txt3">{{ fmtTime(k.created_at) }}</span>
               <AppButton variant="ghost" size="sm" class="!text-err" @click="revokeKey(k.id)">{{ t('pages.workflowApi.revoke') }}</AppButton>
             </div>
           </div>
@@ -215,10 +215,10 @@ onMounted(loadKeys)
         <!-- Inputs table -->
         <section id="sec-inputs" class="mb-8 scroll-mt-4">
           <h3 class="mb-3 text-base font-semibold text-txt">{{ t('pages.workflowApi.inputsTitle') }}</h3>
-          <p class="mb-4 text-[13px] text-txt2">{{ t('pages.workflowApi.inputsDesc') }}</p>
-          <div v-if="!askFields.length" class="rounded-md border border-line bg-surface px-4 py-6 text-center text-[13px] text-txt3">{{ t('pages.workflowApi.noAskVars') }}</div>
-          <table v-else class="rounded-lg w-full border border-line text-[13px]">
-            <thead class="bg-elevated text-[11px] uppercase tracking-wider text-txt3">
+          <p class="mb-4 text-body-sm text-txt2">{{ t('pages.workflowApi.inputsDesc') }}</p>
+          <div v-if="!askFields.length" class="rounded-md border border-line bg-surface px-4 py-6 text-center text-body-sm text-txt3">{{ t('pages.workflowApi.noAskVars') }}</div>
+          <table v-else class="rounded-lg w-full border border-line text-body-sm">
+            <thead class="bg-elevated text-caption uppercase tracking-wider text-txt3">
               <tr>
                 <th class="px-4 py-2 text-left font-medium">name</th>
                 <th class="px-4 py-2 text-left font-medium">type</th>
@@ -244,20 +244,20 @@ onMounted(loadKeys)
           <!-- POST runs -->
           <div id="ep-create-run" class="mb-5 scroll-mt-4 overflow-hidden rounded-md border border-line">
             <div class="flex items-center gap-3 border-b border-line bg-elevated px-4 py-3">
-              <span class="bg-ok/15 px-2 py-0.5 font-mono text-[11px] font-bold text-ok">POST</span>
-              <span class="font-mono text-[13px] text-txt">/v1/workflows/{workflow_id}/runs</span>
+              <span class="bg-ok/15 px-2 py-0.5 font-mono text-caption font-bold text-ok">POST</span>
+              <span class="font-mono text-body-sm text-txt">/v1/workflows/{workflow_id}/runs</span>
             </div>
             <div class="p-4">
-              <p class="mb-4 text-[13px] text-txt2">{{ t('pages.workflowApi.createRunDesc') }}</p>
+              <p class="mb-4 text-body-sm text-txt2">{{ t('pages.workflowApi.createRunDesc') }}</p>
               <div class="mb-2 flex gap-1">
                 <button class="chip" :class="{ '!border-accent !text-accent': codeLang.create === 'curl' }" @click="codeLang.create = 'curl'">cURL</button>
                 <button class="chip" :class="{ '!border-accent !text-accent': codeLang.create === 'python' }" @click="codeLang.create = 'python'">Python</button>
               </div>
               <div class="relative rounded-md border border-line bg-base p-3">
-                <button class="absolute right-2 top-2 chip text-[11px]" @click="copyText(codeLang.create === 'curl' ? examples.createCurl : examples.createPy, 'create')">
+                <button class="absolute right-2 top-2 chip text-caption" @click="copyText(codeLang.create === 'curl' ? examples.createCurl : examples.createPy, 'create')">
                   {{ copied === 'create' ? t('pages.workflowApi.copied') : t('pages.workflowApi.copy') }}
                 </button>
-                <pre class="scroll-area overflow-x-auto pr-16 font-mono text-[12px] leading-5 text-txt2">{{ codeLang.create === 'curl' ? examples.createCurl : examples.createPy }}</pre>
+                <pre class="scroll-area overflow-x-auto pr-16 font-mono text-control leading-5 text-txt2">{{ codeLang.create === 'curl' ? examples.createCurl : examples.createPy }}</pre>
               </div>
             </div>
           </div>
@@ -265,20 +265,20 @@ onMounted(loadKeys)
           <!-- GET run -->
           <div id="ep-get-run" class="mb-5 scroll-mt-4 overflow-hidden rounded-md border border-line">
             <div class="flex items-center gap-3 border-b border-line bg-elevated px-4 py-3">
-              <span class="bg-info/15 px-2 py-0.5 font-mono text-[11px] font-bold text-info">GET</span>
-              <span class="font-mono text-[13px] text-txt">/v1/runs/{run_id}</span>
+              <span class="bg-info/15 px-2 py-0.5 font-mono text-caption font-bold text-info">GET</span>
+              <span class="font-mono text-body-sm text-txt">/v1/runs/{run_id}</span>
             </div>
             <div class="p-4">
-              <p class="mb-4 text-[13px] text-txt2">{{ t('pages.workflowApi.getRunDesc') }}</p>
+              <p class="mb-4 text-body-sm text-txt2">{{ t('pages.workflowApi.getRunDesc') }}</p>
               <div class="mb-2 flex gap-1">
                 <button class="chip" :class="{ '!border-accent !text-accent': codeLang.get === 'curl' }" @click="codeLang.get = 'curl'">cURL</button>
                 <button class="chip" :class="{ '!border-accent !text-accent': codeLang.get === 'python' }" @click="codeLang.get = 'python'">Python</button>
               </div>
               <div class="relative rounded-md border border-line bg-base p-3">
-                <button class="absolute right-2 top-2 chip text-[11px]" @click="copyText(codeLang.get === 'curl' ? examples.getCurl : examples.getPy, 'get')">
+                <button class="absolute right-2 top-2 chip text-caption" @click="copyText(codeLang.get === 'curl' ? examples.getCurl : examples.getPy, 'get')">
                   {{ copied === 'get' ? t('pages.workflowApi.copied') : t('pages.workflowApi.copy') }}
                 </button>
-                <pre class="scroll-area overflow-x-auto pr-16 font-mono text-[12px] leading-5 text-txt2">{{ codeLang.get === 'curl' ? examples.getCurl : examples.getPy }}</pre>
+                <pre class="scroll-area overflow-x-auto pr-16 font-mono text-control leading-5 text-txt2">{{ codeLang.get === 'curl' ? examples.getCurl : examples.getPy }}</pre>
               </div>
             </div>
           </div>
@@ -286,8 +286,8 @@ onMounted(loadKeys)
           <!-- GET artifacts -->
           <div id="ep-artifacts" class="mb-5 scroll-mt-4 overflow-hidden rounded-md border border-line">
             <div class="flex items-center gap-3 border-b border-line bg-elevated px-4 py-3">
-              <span class="bg-info/15 px-2 py-0.5 font-mono text-[11px] font-bold text-info">GET</span>
-              <span class="font-mono text-[13px] text-txt">/v1/runs/{run_id}/artifacts</span>
+              <span class="bg-info/15 px-2 py-0.5 font-mono text-caption font-bold text-info">GET</span>
+              <span class="font-mono text-body-sm text-txt">/v1/runs/{run_id}/artifacts</span>
             </div>
             <div class="p-4">
               <div class="mb-2 flex gap-1">
@@ -295,10 +295,10 @@ onMounted(loadKeys)
                 <button class="chip" :class="{ '!border-accent !text-accent': codeLang.artifacts === 'python' }" @click="codeLang.artifacts = 'python'">Python</button>
               </div>
               <div class="relative rounded-md border border-line bg-base p-3">
-                <button class="absolute right-2 top-2 chip text-[11px]" @click="copyText(codeLang.artifacts === 'curl' ? examples.artifactsCurl : examples.artifactsPy, 'artifacts')">
+                <button class="absolute right-2 top-2 chip text-caption" @click="copyText(codeLang.artifacts === 'curl' ? examples.artifactsCurl : examples.artifactsPy, 'artifacts')">
                   {{ copied === 'artifacts' ? t('pages.workflowApi.copied') : t('pages.workflowApi.copy') }}
                 </button>
-                <pre class="scroll-area overflow-x-auto pr-16 font-mono text-[12px] leading-5 text-txt2">{{ codeLang.artifacts === 'curl' ? examples.artifactsCurl : examples.artifactsPy }}</pre>
+                <pre class="scroll-area overflow-x-auto pr-16 font-mono text-control leading-5 text-txt2">{{ codeLang.artifacts === 'curl' ? examples.artifactsCurl : examples.artifactsPy }}</pre>
               </div>
             </div>
           </div>
@@ -306,8 +306,8 @@ onMounted(loadKeys)
           <!-- GET download -->
           <div id="ep-download" class="mb-5 scroll-mt-4 overflow-hidden rounded-md border border-line">
             <div class="flex items-center gap-3 border-b border-line bg-elevated px-4 py-3">
-              <span class="bg-info/15 px-2 py-0.5 font-mono text-[11px] font-bold text-info">GET</span>
-              <span class="font-mono text-[13px] text-txt">/v1/artifacts/{artifact_id}/download</span>
+              <span class="bg-info/15 px-2 py-0.5 font-mono text-caption font-bold text-info">GET</span>
+              <span class="font-mono text-body-sm text-txt">/v1/artifacts/{artifact_id}/download</span>
             </div>
             <div class="p-4">
               <div class="mb-2 flex gap-1">
@@ -315,10 +315,10 @@ onMounted(loadKeys)
                 <button class="chip" :class="{ '!border-accent !text-accent': codeLang.download === 'python' }" @click="codeLang.download = 'python'">Python</button>
               </div>
               <div class="relative rounded-md border border-line bg-base p-3">
-                <button class="absolute right-2 top-2 chip text-[11px]" @click="copyText(codeLang.download === 'curl' ? examples.downloadCurl : examples.downloadPy, 'download')">
+                <button class="absolute right-2 top-2 chip text-caption" @click="copyText(codeLang.download === 'curl' ? examples.downloadCurl : examples.downloadPy, 'download')">
                   {{ copied === 'download' ? t('pages.workflowApi.copied') : t('pages.workflowApi.copy') }}
                 </button>
-                <pre class="scroll-area overflow-x-auto pr-16 font-mono text-[12px] leading-5 text-txt2">{{ codeLang.download === 'curl' ? examples.downloadCurl : examples.downloadPy }}</pre>
+                <pre class="scroll-area overflow-x-auto pr-16 font-mono text-control leading-5 text-txt2">{{ codeLang.download === 'curl' ? examples.downloadCurl : examples.downloadPy }}</pre>
               </div>
             </div>
           </div>
@@ -326,8 +326,8 @@ onMounted(loadKeys)
           <!-- POST cancel -->
           <div id="ep-cancel" class="mb-5 scroll-mt-4 overflow-hidden rounded-md border border-line">
             <div class="flex items-center gap-3 border-b border-line bg-elevated px-4 py-3">
-              <span class="bg-ok/15 px-2 py-0.5 font-mono text-[11px] font-bold text-ok">POST</span>
-              <span class="font-mono text-[13px] text-txt">/v1/runs/{run_id}/cancel</span>
+              <span class="bg-ok/15 px-2 py-0.5 font-mono text-caption font-bold text-ok">POST</span>
+              <span class="font-mono text-body-sm text-txt">/v1/runs/{run_id}/cancel</span>
             </div>
             <div class="p-4">
               <div class="mb-2 flex gap-1">
@@ -335,10 +335,10 @@ onMounted(loadKeys)
                 <button class="chip" :class="{ '!border-accent !text-accent': codeLang.cancel === 'python' }" @click="codeLang.cancel = 'python'">Python</button>
               </div>
               <div class="relative rounded-md border border-line bg-base p-3">
-                <button class="absolute right-2 top-2 chip text-[11px]" @click="copyText(codeLang.cancel === 'curl' ? examples.cancelCurl : examples.cancelPy, 'cancel')">
+                <button class="absolute right-2 top-2 chip text-caption" @click="copyText(codeLang.cancel === 'curl' ? examples.cancelCurl : examples.cancelPy, 'cancel')">
                   {{ copied === 'cancel' ? t('pages.workflowApi.copied') : t('pages.workflowApi.copy') }}
                 </button>
-                <pre class="scroll-area overflow-x-auto pr-16 font-mono text-[12px] leading-5 text-txt2">{{ codeLang.cancel === 'curl' ? examples.cancelCurl : examples.cancelPy }}</pre>
+                <pre class="scroll-area overflow-x-auto pr-16 font-mono text-control leading-5 text-txt2">{{ codeLang.cancel === 'curl' ? examples.cancelCurl : examples.cancelPy }}</pre>
               </div>
             </div>
           </div>
@@ -347,7 +347,7 @@ onMounted(loadKeys)
         <!-- Out of scope -->
         <section id="sec-scope" class="mb-8 scroll-mt-4">
           <h3 class="mb-3 text-base font-semibold text-txt">{{ t('pages.workflowApi.outOfScopeTitle') }}</h3>
-          <div class="flex gap-2 rounded-md border border-info/30 bg-info/10 px-3 py-2 text-[12px] text-info">
+          <div class="flex gap-2 rounded-md border border-info/30 bg-info/10 px-3 py-2 text-control text-info">
             <Icon name="doc" :size="14" class="shrink-0" />
             <span>{{ t('pages.workflowApi.outOfScopeBody') }}</span>
           </div>
@@ -356,12 +356,12 @@ onMounted(loadKeys)
 
       <!-- TOC -->
       <nav class="scroll-area w-48 shrink-0 overflow-y-auto border-l border-line bg-surface px-4 py-6">
-        <div class="mb-3 text-[11px] font-semibold uppercase tracking-wider text-txt3">{{ t('pages.workflowApi.toc') }}</div>
+        <div class="mb-3 text-caption font-semibold uppercase tracking-wider text-txt3">{{ t('pages.workflowApi.toc') }}</div>
         <a
           v-for="s in tocSections"
           :key="s.id"
           :href="'#' + s.id"
-          class="block border-l-2 border-transparent py-1.5 pl-3 text-[12px] text-txt2 hover:text-txt"
+          class="block border-l-2 border-transparent py-1.5 pl-3 text-control text-txt2 hover:text-txt"
         >{{ s.label }}</a>
       </nav>
     </div>
@@ -369,15 +369,15 @@ onMounted(loadKeys)
     <!-- Create Key Modal -->
     <AppModal :open="showCreateKey" :title="t('pages.workflowApi.createKeyTitle')" :width="440" @close="!creatingKey && (showCreateKey = false)">
       <div v-if="newKeyPlain" class="space-y-3">
-        <div class="flex items-center gap-2 rounded-md border border-line bg-base px-3 py-2 font-mono text-[13px]">
+        <div class="flex items-center gap-2 rounded-md border border-line bg-base px-3 py-2 font-mono text-body-sm">
           <code class="flex-1 break-all text-accent-2">{{ newKeyPlain }}</code>
           <button class="chip" @click="copyText(newKeyPlain, 'newkey')">{{ copied === 'newkey' ? t('pages.workflowApi.copied') : t('pages.workflowApi.copy') }}</button>
         </div>
-        <p class="text-[12px] text-warn">{{ t('pages.workflowApi.copyKeyHint') }}</p>
+        <p class="text-control text-warn">{{ t('pages.workflowApi.copyKeyHint') }}</p>
       </div>
       <div v-else class="space-y-3">
-        <label class="text-[12px] text-txt2">{{ t('pages.workflowApi.keyName') }}</label>
-        <input v-model="keyName" class="w-full rounded-md border border-line bg-base px-3 py-2 text-[13px] text-txt outline-none focus:border-accent" :placeholder="t('pages.workflowApi.keyNamePh')" />
+        <label class="text-control text-txt2">{{ t('pages.workflowApi.keyName') }}</label>
+        <input v-model="keyName" class="w-full rounded-md border border-line bg-base px-3 py-2 text-body-sm text-txt outline-none focus:border-accent" :placeholder="t('pages.workflowApi.keyNamePh')" />
       </div>
       <template #footer>
         <AppButton variant="ghost" :disabled="creatingKey" @click="showCreateKey = false">{{ newKeyPlain ? t('pages.workflowApi.close') : t('pages.workflowApi.cancel') }}</AppButton>

@@ -86,9 +86,9 @@ describe('BrandLogo', () => {
     expect(rule).toMatch(/letter-spacing:\s*-0\.01em/)
     expect(rule).toMatch(/color:\s*rgb\(var\(--c-txt\)\)/)
     expect(rule).not.toMatch(/background|text-fill-color|animation/)
-    expect(css).toMatch(/\.brand-logo--sm \.brand-logo__name\s*\{\s*font-size:\s*18px/)
-    expect(css).toMatch(/\.brand-logo--md \.brand-logo__name\s*\{\s*font-size:\s*20px/)
-    expect(css).toMatch(/\.brand-logo--lg \.brand-logo__name\s*\{\s*font-size:\s*30px/)
+    expect(css).toMatch(/\.brand-logo--sm \.brand-logo__name\s*\{\s*font-size:\s*var\(--font-size-18\)/)
+    expect(css).toMatch(/\.brand-logo--md \.brand-logo__name\s*\{\s*font-size:\s*var\(--font-size-20\)/)
+    expect(css).toMatch(/\.brand-logo--lg \.brand-logo__name\s*\{\s*font-size:\s*var\(--font-size-30\)/)
     expect(css).not.toMatch(/--grad-logo|@keyframes shimmer\b/)
     // Long custom product names must shrink inside the sidebar lockup and ellipsize.
     expect(css).toMatch(/\.brand-logo\s*\{[^}]*min-width:\s*0/)

@@ -245,7 +245,7 @@ onBeforeUnmount(() => {
 
 .bc-line {
   fill: none;
-  stroke: #1a1a1a;
+  stroke: var(--character-ink);
   stroke-width: 5;
   stroke-linecap: round;
   stroke-linejoin: round;

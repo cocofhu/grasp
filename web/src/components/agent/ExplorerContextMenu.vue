@@ -45,7 +45,7 @@ function onAction(action: string, disabled = false) {
 
 function itemClass(disabled: boolean) {
   return [
-    'relative flex cursor-pointer items-center gap-2 px-5 py-1 text-[12px] text-txt2 hover:bg-overlay hover:text-txt',
+    'relative flex cursor-pointer items-center gap-2 px-5 py-1 text-control text-txt2 hover:bg-overlay hover:text-txt',
     disabled ? 'pointer-events-none opacity-[0.38]' : '',
   ]
 }
@@ -73,7 +73,7 @@ function itemClass(disabled: boolean) {
       >
         <Icon name="download" :size="14" class="absolute left-2 rotate-180 text-txt3" />
         <span class="pl-4">{{ t('common.uploadFolder') }}</span>
-        <span class="ml-auto pl-2 text-[10px] text-txt3">{{ uploadHint }}</span>
+        <span class="ml-auto pl-2 text-micro text-txt3">{{ uploadHint }}</span>
       </div>
       <div class="my-1 h-px bg-line" />
       <div
@@ -82,7 +82,7 @@ function itemClass(disabled: boolean) {
       >
         <Icon name="edit" :size="14" class="absolute left-2 text-txt3" />
         <span class="pl-4">{{ t('pages.agentStudio.explorer.rename') }}</span>
-        <span v-if="isFile" class="ml-auto pl-4 text-[11px] text-txt3">F2</span>
+        <span v-if="isFile" class="ml-auto pl-4 text-caption text-txt3">F2</span>
       </div>
       <div
         :class="itemClass(!isFile)"

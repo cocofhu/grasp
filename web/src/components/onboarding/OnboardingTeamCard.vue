@@ -61,15 +61,15 @@ function schemaLabel(schema: string, fallback: string) {
     <header class="flex items-center gap-3">
       <span class="team-avatar">{{ title.slice(0, 1) }}</span>
       <div class="min-w-0 flex-1">
-        <div class="truncate text-[14.5px] font-semibold leading-5 text-txt" :title="title">{{ title }}</div>
-        <div class="mt-0.5 flex items-center gap-1.5 text-[11px] leading-4 text-txt3">
+        <div class="truncate text-size-14-5 font-semibold leading-5 text-txt" :title="title">{{ title }}</div>
+        <div class="mt-0.5 flex items-center gap-1.5 text-caption leading-4 text-txt3">
           {{ t('pages.onboarding.team.stage', { n: index + 1 }) }}
           <span class="team-badge">{{ t('pages.onboarding.team.required') }}</span>
         </div>
       </div>
     </header>
 
-    <p class="mt-3 text-[12.5px] leading-[1.65] text-txt2">{{ desc }}</p>
+    <p class="mt-3 text-size-12-5 leading-ratio-1-65 text-txt2">{{ desc }}</p>
 
     <ul v-if="caps" class="team-caps" :data-testid="`onboarding-team-caps-${member.templateId}`">
       <li>
@@ -110,7 +110,7 @@ function schemaLabel(schema: string, fallback: string) {
           :data-testid="`onboarding-team-name-${member.templateId}`"
         />
       </label>
-      <p v-if="issue" class="-mt-1 text-[11px] text-err" :data-testid="`onboarding-team-name-error-${member.templateId}`">
+      <p v-if="issue" class="-mt-1 text-caption text-err" :data-testid="`onboarding-team-name-error-${member.templateId}`">
         {{ t(`pages.onboarding.team.nameIssues.${issue}`) }}
       </p>
       <label class="team-field">
@@ -147,7 +147,7 @@ function schemaLabel(schema: string, fallback: string) {
   flex-direction: column;
   min-width: 0;
   padding: 16px;
-  border-radius: 14px;
+  border-radius: var(--radius-14);
   border: 1px solid rgb(var(--c-line));
   background: rgb(var(--c-base));
   transition:
@@ -167,8 +167,8 @@ function schemaLabel(schema: string, fallback: string) {
   flex-shrink: 0;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  font-size: 14px;
+  border-radius: var(--radius-10);
+  font-size: var(--font-size-14);
   font-weight: 600;
   color: rgb(var(--c-accent-2));
   background: rgb(var(--c-accent) / 0.12);
@@ -182,9 +182,9 @@ function schemaLabel(schema: string, fallback: string) {
 .team-badge {
   flex-shrink: 0;
   padding: 0 6px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  line-height: 16px;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-10-5);
+  line-height: var(--line-height-px-16);
   color: rgb(var(--c-txt3));
   background: rgb(var(--c-elevated));
 }
@@ -206,7 +206,7 @@ function schemaLabel(schema: string, fallback: string) {
   position: relative;
   width: 26px;
   height: 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgb(var(--c-line-strong));
   transition: background 0.15s;
 }
@@ -217,9 +217,9 @@ function schemaLabel(schema: string, fallback: string) {
   left: 2px;
   width: 10px;
   height: 10px;
-  border-radius: 999px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  border-radius: var(--radius-pill);
+  background: rgb(var(--c-white));
+  box-shadow: 0 1px 2px rgb(var(--c-black) / 0.25);
   transition: transform 0.15s;
 }
 .team-native:checked + .team-switch-track {
@@ -237,14 +237,14 @@ function schemaLabel(schema: string, fallback: string) {
   margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid rgb(var(--c-line));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   color: rgb(var(--c-txt2));
 }
 .team-caps li {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  line-height: 18px;
+  line-height: var(--line-height-px-18);
 }
 .team-caps li > :first-child {
   flex-shrink: 0;
@@ -265,7 +265,7 @@ function schemaLabel(schema: string, fallback: string) {
   min-width: 0;
   align-items: center;
   height: 34px;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   border: 1px solid rgb(var(--c-line));
   background: rgb(var(--c-surface));
   transition:
@@ -282,7 +282,7 @@ function schemaLabel(schema: string, fallback: string) {
 .team-field-label {
   flex-shrink: 0;
   padding: 0 10px;
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   color: rgb(var(--c-txt3));
   border-right: 1px solid rgb(var(--c-line));
 }
@@ -293,7 +293,7 @@ function schemaLabel(schema: string, fallback: string) {
   height: 100%;
   padding: 0 10px;
   background: transparent;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   color: rgb(var(--c-txt));
   outline: none;
 }
@@ -309,10 +309,10 @@ function schemaLabel(schema: string, fallback: string) {
   gap: 6px;
   padding-inline: 8px;
   border: 0;
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
   background: transparent;
   box-shadow: none;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   color: rgb(var(--c-txt));
 }
 .team-field input::placeholder {
@@ -322,7 +322,7 @@ function schemaLabel(schema: string, fallback: string) {
 .team-off {
   margin-top: auto;
   padding-top: 16px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   color: rgb(var(--c-txt3));
 }
 </style>

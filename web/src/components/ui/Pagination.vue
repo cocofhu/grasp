@@ -164,11 +164,11 @@ function onPageSizeChange(event: Event) {
   padding: 12px 14px;
   border-top: 1px solid rgb(var(--c-line));
   background: rgb(var(--c-surface));
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   color: rgb(var(--c-txt2));
 }
 .pg-summary {
-  font-size: 12px;
+  font-size: var(--font-size-control);
   color: rgb(var(--c-txt2));
   min-width: 96px;
   font-variant-numeric: tabular-nums;
@@ -184,11 +184,11 @@ function onPageSizeChange(event: Event) {
   align-items: center;
   gap: 6px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: rgb(var(--c-elevated));
   color: rgb(var(--c-txt));
   padding: 6px 10px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   transition:
     border-color var(--dur-ui) ease,
     color var(--dur-ui) ease,
@@ -215,10 +215,10 @@ function onPageSizeChange(event: Event) {
   min-width: 32px;
   height: 32px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: rgb(var(--c-elevated));
   color: rgb(var(--c-txt2));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   padding: 0 8px;
   transition:
     border-color var(--dur-ui) ease,
@@ -230,8 +230,8 @@ function onPageSizeChange(event: Event) {
 .page-num.active {
   color: rgb(var(--c-accent-2));
   background: rgb(var(--c-accent-dim));
-  border-color: #7b61ff;
-  box-shadow: inset 0 0 0 1px rgba(123, 97, 255, 0.35);
+  border-color: rgb(var(--c-accent));
+  box-shadow: inset 0 0 0 1px rgb(var(--c-accent) / .35);
   font-weight: 600;
 }
 .page-num:hover:not(:disabled):not(.active) {
@@ -251,7 +251,7 @@ function onPageSizeChange(event: Event) {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   color: rgb(var(--c-txt2));
 }
 .pg-size-label {
@@ -261,11 +261,11 @@ function onPageSizeChange(event: Event) {
 }
 .pg-size-select {
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: rgb(var(--c-elevated));
   color: rgb(var(--c-txt));
   padding: 6px 8px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 .pg-size-select:disabled {
   color: rgb(var(--c-txt2));

@@ -26,9 +26,9 @@ withDefaults(defineProps<{
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 400;
-  line-height: 1.65;
+  line-height: var(--line-height-ratio-1-65);
 }
 
 /* 12px inline slot. Halo is absolute, so the row stays one line. */
@@ -87,8 +87,8 @@ withDefaults(defineProps<{
       rgb(var(--c-txt2) / .82) 0%,
       rgb(var(--c-txt2) / .82) 42%,
       light-dark(
-        rgb(244 244 245 / .98),
-        color-mix(in srgb, rgb(var(--c-txt2)) 40%, white)
+        rgb(var(--c-neutral-shine) / .98),
+        color-mix(in srgb, rgb(var(--c-txt2)) 40%, rgb(var(--c-white)))
       ) 50%,
       rgb(var(--c-txt2) / .82) 58%,
       rgb(var(--c-txt2) / .82) 100%

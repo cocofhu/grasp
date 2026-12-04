@@ -92,28 +92,28 @@ onMounted(() => {
   <div class="ssh-keys-page" data-testid="ssh-keys-view">
     <SettingsPageHeader class="mb-6" icon="key" :title="t('pages.sshKeys.title')" :description="t('pages.sshKeys.subtitle')" />
 
-    <p v-if="gatewayNotice" class="mb-4 flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-[12.5px] text-warn" role="status" data-testid="ssh-keys-gateway-notice">
+    <p v-if="gatewayNotice" class="mb-4 flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-size-12-5 text-warn" role="status" data-testid="ssh-keys-gateway-notice">
       <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />{{ gatewayNotice }}
     </p>
 
     <SettingsSection icon="plus" :title="t('pages.sshKeys.add')" :description="t('pages.sshKeys.howTo')">
       <form class="flex flex-col gap-3 py-4" data-testid="ssh-keys-form" @submit.prevent="add">
-        <label class="flex flex-col gap-1 text-[12.5px] text-txt2">
+        <label class="flex flex-col gap-1 text-size-12-5 text-txt2">
           {{ t('pages.sshKeys.name') }}
           <input v-model="name" class="input w-full sm:w-[340px]" maxlength="100" :placeholder="t('pages.sshKeys.namePlaceholder')" data-testid="ssh-keys-name" />
         </label>
-        <label class="flex flex-col gap-1 text-[12.5px] text-txt2">
+        <label class="flex flex-col gap-1 text-size-12-5 text-txt2">
           {{ t('pages.sshKeys.key') }}
           <textarea
             v-model="publicKey"
-            class="input min-h-[88px] w-full resize-y font-mono text-[12px]"
+            class="input min-h-[88px] w-full resize-y font-mono text-control"
             spellcheck="false"
             autocomplete="off"
             :placeholder="t('pages.sshKeys.keyPlaceholder')"
             data-testid="ssh-keys-public-key"
           />
         </label>
-        <p v-if="saveError" class="m-0 text-[12px] text-err" role="alert" data-testid="ssh-keys-error">{{ saveError }}</p>
+        <p v-if="saveError" class="m-0 text-control text-err" role="alert" data-testid="ssh-keys-error">{{ saveError }}</p>
         <div>
           <AppButton type="submit" variant="primary" icon="plus" :loading="saving" :disabled="!publicKey.trim()" data-testid="ssh-keys-submit">{{ t('pages.sshKeys.add') }}</AppButton>
         </div>
@@ -122,7 +122,7 @@ onMounted(() => {
 
     <SettingsSection icon="key" :title="t('pages.sshKeys.title')" :count="loading ? undefined : keys.length">
       <div v-if="loading" class="py-8 text-center text-txt3"><Icon name="spinner" :size="16" class="inline" /></div>
-      <div v-else-if="loadError" class="py-6 text-center text-[13px] text-err" role="alert">
+      <div v-else-if="loadError" class="py-6 text-center text-body-sm text-err" role="alert">
         {{ loadError }}
         <AppButton class="ml-2" size="sm" variant="outline" @click="load">{{ t('common.buttons.retry') }}</AppButton>
       </div>
@@ -131,9 +131,9 @@ onMounted(() => {
         <li v-for="key in keys" :key="key.id" class="ssh-key-row" data-testid="ssh-key-row">
           <Icon name="key" :size="16" class="mt-0.5 shrink-0 text-txt3" :interactive="false" />
           <div class="min-w-0 flex-1">
-            <div class="truncate text-[13px] font-medium text-txt">{{ key.name }}</div>
-            <div class="truncate font-mono text-[11.5px] text-txt3" :title="key.fingerprint">{{ key.fingerprint }}</div>
-            <div class="mt-0.5 text-[11.5px] text-txt3">
+            <div class="truncate text-body-sm font-medium text-txt">{{ key.name }}</div>
+            <div class="truncate font-mono text-size-11-5 text-txt3" :title="key.fingerprint">{{ key.fingerprint }}</div>
+            <div class="mt-0.5 text-size-11-5 text-txt3">
               {{ t('pages.sshKeys.addedAt', { time: relTime(key.createdAt) }) }} ·
               {{ key.lastUsedAt ? t('pages.sshKeys.lastUsed', { time: relTime(key.lastUsedAt) }) : t('pages.sshKeys.neverUsed') }}
             </div>
@@ -144,7 +144,7 @@ onMounted(() => {
     </SettingsSection>
 
     <AppModal :open="!!deleting" :title="t('pages.sshKeys.deleteTitle')" :width="420" close-on-esc @close="deleting = null">
-      <p class="text-[13px] text-txt2" data-testid="ssh-key-delete-body">{{ t('pages.sshKeys.deleteBody', { name: deleting?.name || '' }) }}</p>
+      <p class="text-body-sm text-txt2" data-testid="ssh-key-delete-body">{{ t('pages.sshKeys.deleteBody', { name: deleting?.name || '' }) }}</p>
       <template #footer>
         <AppButton variant="ghost" @click="deleting = null">{{ t('common.buttons.cancel') }}</AppButton>
         <AppButton variant="danger" icon="trash" :loading="deleteBusy" data-testid="ssh-key-delete-confirm" @click="confirmDelete">{{ t('pages.sshKeys.delete') }}</AppButton>

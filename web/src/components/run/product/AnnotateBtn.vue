@@ -18,8 +18,8 @@ function pick(e: MouseEvent) {
   <button
     v-if="channel && channel.enabled"
     type="button"
-    class="ml-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border border-accent/40 text-accent-2 opacity-0 transition hover:bg-accent/15 group-hover:opacity-100"
-    :title="`标注 ${jsonPath}`"
+    class="ml-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border border-accent/40 text-accent-2 opacity-0 transition hover:bg-accent/15 group-hover:opacity-100 focus-visible:opacity-100"
+    :title="$t('pages.structuredProduct.annotateField', { path: jsonPath })"
     @click="pick"
   >
     <Icon name="crosshair" :size="10" />

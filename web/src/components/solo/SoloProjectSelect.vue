@@ -308,7 +308,7 @@ function onRowKeydown(event: KeyboardEvent, id: string) {
 .solo-repo-roll {
   height: 16px;
   overflow: hidden;
-  line-height: 16px;
+  line-height: var(--line-height-px-16);
 }
 .solo-repo-roll-strip {
   display: flex;
@@ -317,7 +317,7 @@ function onRowKeydown(event: KeyboardEvent, id: string) {
 }
 .solo-repo-roll-strip :deep(span) {
   height: 16px;
-  line-height: 16px;
+  line-height: var(--line-height-px-16);
 }
 div.solo-project-opt.solo-project-opt {
   height: 52px;
@@ -360,19 +360,19 @@ div.solo-project-opt[aria-selected='true'] .solo-project-ico {
   height: 16px;
   min-width: 0;
   overflow: hidden;
-  line-height: 16px;
+  line-height: var(--line-height-px-16);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .solo-project-name {
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   font-weight: 600;
   letter-spacing: -0.011em;
 }
 .solo-project-sub {
   color: rgb(var(--c-txt3));
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 .solo-project-tick {
   flex: none;
@@ -393,11 +393,11 @@ div.solo-project-opt[aria-selected='true'] .solo-project-ico {
   height: 32px;
   align-items: center;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   padding: 0 8px;
   color: rgb(var(--c-txt2));
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   text-decoration: none;
   cursor: pointer;
 }

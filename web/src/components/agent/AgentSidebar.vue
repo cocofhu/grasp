@@ -222,10 +222,10 @@ onBeforeUnmount(() => {
   min-height: 36px;
   align-items: center;
   gap: 9px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   padding: 8px 10px;
   color: rgb(var(--c-txt2));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   text-align: left;
 }
 .agent-actions-menu > button:hover,
@@ -243,7 +243,7 @@ onBeforeUnmount(() => {
   background: transparent;
   padding: 6px 12px;
   color: rgb(var(--c-txt2));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   text-align: start;
   white-space: nowrap;
   cursor: pointer;

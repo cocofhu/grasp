@@ -18,7 +18,7 @@ const view = computed(() => {
 
 <template>
   <span
-    class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium"
+    class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-caption font-medium"
     :class="view.wrap"
   >
     <span class="relative flex h-2 w-2">

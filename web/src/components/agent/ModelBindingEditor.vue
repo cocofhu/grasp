@@ -122,15 +122,15 @@ watch(modelCatalogRevision, load)
     <p v-if="loading" class="text-xs text-txt3">{{ c.loading }}</p>
     <p v-else-if="error" role="alert" class="text-xs text-err">{{ error }} <AppButton size="sm" @click="load">{{ c.retry }}</AppButton></p>
     <template v-else>
-      <div v-if="summary" class="flex min-w-0 items-center gap-2.5 py-1 text-[13px] text-txt2" data-testid="model-binding-inherited-summary">
+      <div v-if="summary" class="flex min-w-0 items-center gap-2.5 py-1 text-body-sm text-txt2" data-testid="model-binding-inherited-summary">
         <span v-if="allConfigurations" class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-dim text-accent"><Icon name="layers" :size="18" /></span>
         <CredentialProviderLogo v-else :provider="selected?.backend || backend" match="provider" :selected="!!summarySource" aria-hidden="true" />
         <div class="min-w-0">
-          <div class="truncate" :class="summarySource ? 'text-[12px] font-semibold text-txt' : ''" :title="allConfigurations ? c.allConfigurations : selected?.name" :data-testid="allConfigurations ? 'model-binding-all-summary' : undefined">{{ allConfigurations ? c.allConfigurations : summaryLabel }}</div>
-          <div v-if="allConfigurations" class="truncate text-[11px] text-txt3">{{ [summarySource, `${c.startupDefault}：${selected?.name || c.missingConfiguration}`].filter(Boolean).join(' · ') }}</div>
+          <div class="truncate" :class="summarySource ? 'text-control font-semibold text-txt' : ''" :title="allConfigurations ? c.allConfigurations : selected?.name" :data-testid="allConfigurations ? 'model-binding-all-summary' : undefined">{{ allConfigurations ? c.allConfigurations : summaryLabel }}</div>
+          <div v-if="allConfigurations" class="truncate text-caption text-txt3">{{ [summarySource, `${c.startupDefault}：${selected?.name || c.missingConfiguration}`].filter(Boolean).join(' · ') }}</div>
           <template v-else>
-            <div v-if="summarySource" class="text-[11px] text-txt3">{{ summarySource }}</div>
-            <div v-if="configurationIds.length > 1" class="text-[11px] text-txt3">{{ configurationIds.map(nameOf).join(' · ') }}</div>
+            <div v-if="summarySource" class="text-caption text-txt3">{{ summarySource }}</div>
+            <div v-if="configurationIds.length > 1" class="text-caption text-txt3">{{ configurationIds.map(nameOf).join(' · ') }}</div>
           </template>
         </div>
       </div>
@@ -138,11 +138,11 @@ watch(modelCatalogRevision, load)
         <div :data-testid="allowAllConfigurations ? 'model-binding-startup-default' : undefined">
           <div v-if="allowAllConfigurations" class="mb-2 min-w-0">
             <div class="text-xs font-medium text-txt">{{ c.startupDefault }}</div>
-            <div class="mt-px text-[11px] text-txt3">{{ c.startupDefaultHint }}</div>
+            <div class="mt-px text-caption text-txt3">{{ c.startupDefaultHint }}</div>
           </div>
           <AppSelect :model-value="configurationId" :options="options" :aria-label="allowAllConfigurations ? c.startupDefault : c.configuration" :placeholder="configurationId && primaryProblem ? `${selected?.name || configurationId} · ${c.configurationUnavailable}` : available.length ? c.selectConfiguration : c.noConfigurations" :empty-text="c.noConfigurations" :invalid="!!configurationId && !!primaryProblem" :disabled="disabled" searchable data-testid="model-binding-configuration-select" @update:model-value="select">
             <template #leading><CredentialProviderLogo :provider="selected?.backend || backend" match="provider" aria-hidden="true" /></template>
-            <template v-if="selectedMeta && !primaryProblem" #trailing><span class="model-binding-configuration-meta min-w-0 max-w-[45%] shrink truncate text-[11px] text-txt3" data-testid="model-binding-configuration-meta">{{ selectedMeta }}</span></template>
+            <template v-if="selectedMeta && !primaryProblem" #trailing><span class="model-binding-configuration-meta min-w-0 max-w-[45%] shrink truncate text-caption text-txt3" data-testid="model-binding-configuration-meta">{{ selectedMeta }}</span></template>
             <template #option-leading="{ option }"><CredentialProviderLogo :provider="backendOf(option.value)" match="provider" aria-hidden="true" /></template>
           </AppSelect>
           <p v-if="configurationId && primaryProblem" role="status" class="mb-0 mt-2 flex items-start gap-1.5 text-xs leading-5 text-warn" data-testid="model-binding-problem"><Icon name="warning" :size="13" :interactive="false" class="mt-1 shrink-0" /><span>{{ c[primaryProblem as keyof typeof c] || primaryProblem }}</span></p>
@@ -151,9 +151,9 @@ watch(modelCatalogRevision, load)
           <div class="model-binding-scope-head mb-2 flex min-h-7 items-end justify-between gap-3">
             <div class="min-w-0">
               <div class="text-xs font-medium text-txt">{{ c.availableGroups }}</div>
-              <div class="mt-px text-[11px] text-txt3">{{ c.availableGroupsHint }}</div>
+              <div class="mt-px text-caption text-txt3">{{ c.availableGroupsHint }}</div>
             </div>
-            <SlidingTabs :value="allConfigurations" indicator-class="rounded-[4px] bg-surface shadow-sm ring-1 ring-line" class="model-binding-scope grid h-7 shrink-0 grid-cols-2 rounded-md border border-line bg-base p-0.5" role="radiogroup" :aria-label="c.scopeLabel" :aria-disabled="disabled || undefined" data-testid="model-binding-scope" @keydown="onScopeKeydown">
+            <SlidingTabs :value="allConfigurations" indicator-class="rounded-4 bg-surface shadow-sm ring-1 ring-line" class="model-binding-scope grid h-7 shrink-0 grid-cols-2 rounded-md border border-line bg-base p-0.5" role="radiogroup" :aria-label="c.scopeLabel" :aria-disabled="disabled || undefined" data-testid="model-binding-scope" @keydown="onScopeKeydown">
               <button type="button" role="radio" data-scope="all" :aria-checked="allConfigurations" :tabindex="allConfigurations ? 0 : -1" :disabled="disabled || !configurationId" :title="!configurationId ? c.needDefaultFirst : undefined" class="model-binding-scope-option" data-testid="model-binding-all-configurations" @click="setScope(true)">{{ c.scopeAll }}</button>
               <button type="button" role="radio" data-scope="selected" :aria-checked="!allConfigurations" :tabindex="allConfigurations ? -1 : 0" :disabled="disabled" class="model-binding-scope-option" data-testid="model-binding-scope-selected" @click="setScope(false)">{{ c.scopeSelected }}</button>
             </SlidingTabs>
@@ -164,23 +164,23 @@ watch(modelCatalogRevision, load)
             <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-dim text-accent"><Icon name="layers" :size="18" :interactive="false" /></span>
             <div class="min-w-0">
               <div class="text-xs font-semibold text-txt">{{ c.allConfigurations }}</div>
-              <p class="m-0 mt-0.5 text-[11px] leading-[1.6] text-txt3" data-testid="model-binding-all-hint">{{ c.allConfigurationsHint }}</p>
+              <p class="m-0 mt-0.5 text-caption leading-ratio-1-6 text-txt3" data-testid="model-binding-all-hint">{{ c.allConfigurationsHint }}</p>
             </div>
           </div>
-          <p v-else-if="!configurationId" class="m-0 px-3.5 py-3 text-[11px] text-txt3" data-testid="model-binding-no-default">{{ c.noDefaultPanel }}</p>
+          <p v-else-if="!configurationId" class="m-0 px-3.5 py-3 text-caption text-txt3" data-testid="model-binding-no-default">{{ c.noDefaultPanel }}</p>
           <div v-else data-testid="model-binding-groups">
             <div class="flex min-w-0 items-center gap-2.5 py-2 pl-3 pr-2.5 text-xs text-txt3" data-testid="model-binding-default-row">
               <CredentialProviderLogo :provider="backendOf(configurationId)" match="provider" class="shrink-0" aria-hidden="true" />
               <span class="min-w-0 flex-1 truncate">{{ nameOf(configurationId) }}</span>
-              <span class="shrink-0 rounded-full bg-accent-dim px-1.5 py-px text-[10px] text-accent-2" data-testid="model-binding-startup-tag">{{ c.startupTag }}</span>
+              <span class="shrink-0 rounded-full bg-accent-dim px-1.5 py-px text-micro text-accent-2" data-testid="model-binding-startup-tag">{{ c.startupTag }}</span>
             </div>
             <div v-for="id in extraIds" :key="id" class="model-binding-row group flex min-w-0 items-center gap-2.5 border-t border-line py-2 pl-3 pr-2.5 text-xs text-txt" :data-testid="`model-binding-row-${id}`">
               <CredentialProviderLogo :provider="backendOf(id)" match="provider" class="shrink-0" aria-hidden="true" />
               <span class="min-w-0 flex-1 truncate">{{ nameOf(id) }}</span>
-              <span class="shrink-0 text-[11px] text-txt3">{{ toolLabel(backendOf(id)) }}</span>
+              <span class="shrink-0 text-caption text-txt3">{{ toolLabel(backendOf(id)) }}</span>
               <span class="model-binding-row-actions flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                <button type="button" class="rounded px-1.5 py-0.5 text-[11px] text-txt3 hover:bg-elevated hover:text-txt disabled:cursor-not-allowed" :disabled="disabled" :data-testid="`model-binding-default-${id}`" @click="makeDefault(id)">{{ c.makeDefault }}</button>
-                <button type="button" class="rounded px-1.5 py-0.5 text-[11px] text-txt3 hover:bg-elevated hover:text-err disabled:cursor-not-allowed" :disabled="disabled" :data-testid="`model-binding-remove-${id}`" @click="remove(id)">{{ c.removeModel }}</button>
+                <button type="button" class="rounded px-1.5 py-0.5 text-caption text-txt3 hover:bg-elevated hover:text-txt disabled:cursor-not-allowed" :disabled="disabled" :data-testid="`model-binding-default-${id}`" @click="makeDefault(id)">{{ c.makeDefault }}</button>
+                <button type="button" class="rounded px-1.5 py-0.5 text-caption text-txt3 hover:bg-elevated hover:text-err disabled:cursor-not-allowed" :disabled="disabled" :data-testid="`model-binding-remove-${id}`" @click="remove(id)">{{ c.removeModel }}</button>
               </span>
             </div>
             <div v-if="extraOptions.length" class="border-t border-line bg-base p-1">
@@ -204,9 +204,9 @@ watch(modelCatalogRevision, load)
 }
 .model-binding-scope-option {
   min-width: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   padding: 0 12px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   white-space: nowrap;
   color: rgb(var(--c-txt3));
   transition: color 150ms ease;
@@ -238,7 +238,7 @@ watch(modelCatalogRevision, load)
   }
   .model-binding-scope-option {
     padding: 4px 6px;
-    line-height: 14px;
+    line-height: var(--line-height-px-14);
     white-space: normal;
   }
   .model-binding-configuration-meta {

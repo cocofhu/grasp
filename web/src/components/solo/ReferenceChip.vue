@@ -83,11 +83,11 @@ function onDragStart(e: DragEvent) {
   height: 22px;
   align-items: center;
   gap: 4px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: rgb(var(--c-accent) / 0.12);
   padding: 0 7px;
   color: rgb(var(--c-txt));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   vertical-align: middle;
 }
 a.ref-chip:hover,
@@ -138,7 +138,7 @@ a.ref-chip:hover,
   height: 14px;
   margin-right: -3px;
   place-items: center;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   color: rgb(var(--c-txt3));
   transition: background 150ms ease, color 150ms ease;
 }

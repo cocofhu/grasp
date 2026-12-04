@@ -154,7 +154,7 @@ function openArtifacts() {
       class="rounded-lg flex min-h-[360px] flex-col items-center justify-center border border-line bg-base px-4 py-10 text-center"
       data-testid="run-output-empty"
     >
-      <strong class="mb-1.5 block text-[13px] text-txt">{{
+      <strong class="mb-1.5 block text-body-sm text-txt">{{
         t('shell.runNotifications.noFinalResults')
       }}</strong>
       <p class="max-w-md text-sm text-txt2">{{ t('shell.runNotifications.noFinalResultsHint') }}</p>
@@ -182,18 +182,18 @@ function openArtifacts() {
       data-testid="run-output-result-cards"
     >
       <div
-        class="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-elevated px-3 py-2 text-[12px] text-txt2"
+        class="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-elevated px-3 py-2 text-control text-txt2"
         data-testid="run-output-focus-bar"
       >
         <span>{{ t('shell.runNotifications.focusOutputPrefix') }}</span>
         <strong class="text-txt">{{ focusNodeLabel || focusNodeId || '—' }}</strong>
-        <span class="rounded-md border border-ok/35 bg-ok/8 px-2 py-0.5 text-[11px] text-ok">{{
+        <span class="rounded-md border border-ok/35 bg-ok/8 px-2 py-0.5 text-caption text-ok">{{
           t('shell.runNotifications.focusOutputType')
         }}</span>
-        <span class="rounded-md border border-line bg-base px-2 py-0.5 text-[11px] text-txt2">{{
+        <span class="rounded-md border border-line bg-base px-2 py-0.5 text-caption text-txt2">{{
           t('shell.runNotifications.focusOutputSource')
         }}</span>
-        <span class="rounded-md border border-line bg-base px-2 py-0.5 text-[11px] text-txt2">{{
+        <span class="rounded-md border border-line bg-base px-2 py-0.5 text-caption text-txt2">{{
           t('shell.runNotifications.focusOutputAligned')
         }}</span>
       </div>

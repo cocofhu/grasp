@@ -49,8 +49,8 @@ function setBranch(id: string, branch: string) {
 
 <template>
   <div class="space-y-2" data-testid="repo-choice-list">
-    <p v-if="loading" class="text-[12px] text-txt3">{{ copy('loading') }}</p>
-    <p v-else-if="!rows.length" class="rounded-md border border-dashed border-line px-3 py-4 text-center text-[12px] text-txt3">
+    <p v-if="loading" class="text-control text-txt3">{{ copy('loading') }}</p>
+    <p v-else-if="!rows.length" class="rounded-md border border-dashed border-line px-3 py-4 text-center text-control text-txt3">
       {{ copy('empty') }}
     </p>
     <div v-else class="divide-y divide-line rounded-md border border-line">
@@ -62,10 +62,10 @@ function setBranch(id: string, branch: string) {
       >
         <div class="flex min-w-0 flex-1 items-center gap-2" :class="{ 'cursor-pointer': !disabled }" @click="toggle(row.id, !picked.has(row.id))">
           <Icon name="git" :size="13" class="shrink-0 text-txt3" />
-          <span class="min-w-0 truncate text-[12.5px] text-txt" :class="{ 'text-err': !row.project }">
+          <span class="min-w-0 truncate text-size-12-5 text-txt" :class="{ 'text-err': !row.project }">
             {{ row.project?.name || copy('deleted') }}
           </span>
-          <span v-if="row.project" class="min-w-0 truncate font-mono text-[11px] text-txt3" :title="row.project.repoUrl">
+          <span v-if="row.project" class="min-w-0 truncate font-mono text-caption text-txt3" :title="row.project.repoUrl">
             {{ repoShort(row.project.repoUrl) }}
           </span>
         </div>
@@ -73,7 +73,7 @@ function setBranch(id: string, branch: string) {
           v-if="picked.has(row.id) && row.project"
           :value="picked.get(row.id)?.branch || ''"
           :disabled="disabled"
-          class="input w-36 shrink-0 font-mono text-[12px]"
+          class="input w-36 shrink-0 font-mono text-control"
           spellcheck="false"
           :placeholder="row.project.defaultBranch || copy('defaultBranch')"
           :aria-label="copy('branch', { name: row.project.name })"
@@ -89,7 +89,7 @@ function setBranch(id: string, branch: string) {
         />
       </div>
     </div>
-    <RouterLink v-if="!hideManageLink" to="/settings/projects" class="inline-block text-[11px] text-accent-2">
+    <RouterLink v-if="!hideManageLink" to="/settings/projects" class="inline-block text-caption text-accent-2">
       {{ copy('manage') }}
     </RouterLink>
   </div>

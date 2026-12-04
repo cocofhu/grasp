@@ -360,10 +360,10 @@ const pending = computed(() => props.nodeRun.status === 'pending')
             @change="onVersionChange"
             class="rounded-md border border-line bg-elevated px-2 py-1 text-xs text-txt outline-none focus:border-accent"
             data-testid="structured-product-version-select"
-            aria-label="选择视觉产物版本"
+            :aria-label="t('pages.structuredProduct.chooseVersion')"
           >
             <option v-for="version in eligibleVersions" :key="version.iteration" :value="version.iteration">
-              第 {{ version.iteration }} 次{{ version.iteration === latestEligibleIteration ? ' · 最新' : '' }}
+              {{ t(version.iteration === latestEligibleIteration ? 'pages.structuredProduct.latestIteration' : 'pages.structuredProduct.iteration', { n: version.iteration }) }}
             </option>
           </select>
         </div>
@@ -376,7 +376,7 @@ const pending = computed(() => props.nodeRun.status === 'pending')
             v-for="tab in productTabs"
             :key="tab.name"
             type="button"
-            class="rounded-md border px-2 py-0.5 text-[11px]"
+            class="rounded-md border px-2 py-0.5 text-caption"
             :class="
               selectedArtifactName === tab.name
                 ? 'border-accent bg-accent/10 text-accent-2'
@@ -388,7 +388,7 @@ const pending = computed(() => props.nodeRun.status === 'pending')
             {{ artifactTabLabel(tab.name) }}
           </button>
         </div>
-        <div class="text-[11px] text-txt3" data-testid="structured-product-name">{{ spec?.name }}</div>
+        <div class="text-caption text-txt3" data-testid="structured-product-name">{{ spec?.name }}</div>
       </div>
     </div>
 
@@ -423,7 +423,7 @@ const pending = computed(() => props.nodeRun.status === 'pending')
         :run-status="run.status"
       />
 
-      <div v-else class="flex h-[60%] items-center justify-center text-center text-[12px] text-txt3">
+      <div v-else class="flex h-[60%] items-center justify-center text-center text-control text-txt3">
         <div>
           <Icon name="artifact" :size="26" class="mx-auto mb-2 opacity-40" />
           <p v-if="loading">{{ t('pages.structuredProduct.loading') }}</p>

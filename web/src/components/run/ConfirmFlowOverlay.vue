@@ -153,14 +153,14 @@ const active = computed(
 }
 
 .confirm-flow-title {
-  font-size: 15px;
+  font-size: var(--font-size-15);
   font-weight: 650;
   color: rgb(var(--c-txt));
   opacity: 0;
 }
 
 .confirm-flow-sub {
-  font-size: 12px;
+  font-size: var(--font-size-control);
   color: rgb(var(--c-txt3));
   opacity: 0;
 }

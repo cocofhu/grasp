@@ -25,7 +25,7 @@ const cfg = computed(() => {
   const base = map[props.status] ?? map.pending
   return { ...base, label: t(base.labelKey) }
 })
-const pad = computed(() => (props.size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'))
+const pad = computed(() => (props.size === 'sm' ? 'px-2 py-0.5 text-caption' : 'px-2.5 py-1 text-xs'))
 </script>
 
 <template>

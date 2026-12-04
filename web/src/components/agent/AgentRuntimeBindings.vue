@@ -76,7 +76,7 @@ watch(modelCatalogRevision, loadDefaults)
   <div class="min-w-0 space-y-5" data-testid="agent-runtime-bindings">
     <section v-if="inheritance && collapseInherited" class="flex h-[120px] shrink-0 flex-col rounded-xl border border-line bg-base px-3.5 py-3" data-test="agent-inherit-default" data-testid="agent-inherit-default">
       <div class="flex shrink-0 items-center justify-between gap-4">
-        <span class="text-[13px] font-medium text-txt">{{ t('pages.agentStudio.cliModel.inheritDefault') }}</span>
+        <span class="text-body-sm font-medium text-txt">{{ t('pages.agentStudio.cliModel.inheritDefault') }}</span>
         <AppSwitch :model-value="collapsed" :disabled="disabled" :aria-label="t('pages.agentStudio.cliModel.inheritDefault')" data-test="agent-inherit-default-switch" data-testid="agent-inherit-default-switch" @update:model-value="setInheritance" />
       </div>
       <div class="scroll-area mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto border-t border-line/70 pt-2">
@@ -89,18 +89,18 @@ watch(modelCatalogRevision, loadDefaults)
         </template>
         <div v-else class="flex min-w-0 items-center gap-2.5 py-1" data-testid="agent-inherit-custom-summary">
           <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line bg-surface text-txt2"><Icon name="settings" :size="18" /></span>
-          <div class="min-w-0"><div class="truncate text-[12px] font-semibold text-txt">{{ customConfiguration }}</div><div class="truncate text-[11px] text-txt3">{{ customConfigurationHint }}</div></div>
+          <div class="min-w-0"><div class="truncate text-control font-semibold text-txt">{{ customConfiguration }}</div><div class="truncate text-caption text-txt3">{{ customConfigurationHint }}</div></div>
         </div>
       </div>
     </section>
     <section v-if="!collapsed" class="min-w-0 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <h3 class="m-0 text-[13px] font-semibold text-txt">{{ t('pages.agentStudio.wizard.steps.apiKey') }}</h3>
+        <h3 class="m-0 text-body-sm font-semibold text-txt">{{ t('pages.agentStudio.wizard.steps.apiKey') }}</h3>
         <label v-if="inheritance && !collapseInherited" class="flex items-center gap-2 text-xs text-txt2">
           <span>{{ t('pages.agentStudio.cliModel.inheritDefault') }}</span>
           <AppSwitch v-model="draft.inheritModel" :disabled="disabled" :aria-label="`${t('pages.agentStudio.wizard.steps.apiKey')} · ${t('pages.agentStudio.cliModel.inheritDefault')}`" data-testid="agent-inherit-model" />
         </label>
-        <button v-if="!inheritance && model?.configurationId" type="button" class="rounded px-1.5 py-0.5 text-[11px] text-txt3 transition hover:bg-elevated hover:text-txt" data-testid="default-model-reset" @click="draft.modelBinding = undefined">{{ t('common.buttons.reset') }}</button>
+        <button v-if="!inheritance && model?.configurationId" type="button" class="rounded px-1.5 py-0.5 text-caption text-txt3 transition hover:bg-elevated hover:text-txt" data-testid="default-model-reset" @click="draft.modelBinding = undefined">{{ t('common.buttons.reset') }}</button>
       </div>
       <p v-if="inheritModel && waiting" role="status" class="m-0 text-xs text-warn">{{ loading ? t('common.loading.inProgress') : unavailable }} <AppButton v-if="error" size="sm" @click="loadDefaults">{{ t('common.buttons.retry') }}</AppButton></p>
       <p v-else-if="inheritModel && !model?.configurationId" role="status" class="m-0 text-xs text-warn">{{ missingDefaultModel }}</p>
@@ -108,7 +108,7 @@ watch(modelCatalogRevision, loadDefaults)
       <label v-if="policy && !inheritModel" class="block max-w-xs">
         <span class="mb-1.5 block text-xs text-txt2">{{ t('pages.agentStudio.toolPicker.site') }}</span>
         <AppSelect :model-value="region.special ? '' : region.region" :placeholder="region.special ? region.region : ''" :options="regionOptions" :disabled="disabled" :aria-label="t('pages.agentStudio.region.title')" searchable data-testid="agent-model-region" @update:model-value="selectRegion" />
-        <span v-if="region.special" class="mt-1.5 block text-[11px] text-txt3" role="status">{{ t('pages.agentStudio.region.special', { value: region.region }) }}</span>
+        <span v-if="region.special" class="mt-1.5 block text-caption text-txt3" role="status">{{ t('pages.agentStudio.region.special', { value: region.region }) }}</span>
       </label>
     </section>
   </div>

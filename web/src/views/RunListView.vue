@@ -10,6 +10,7 @@ import TagFilter from '@/components/ui/TagFilter.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
+import AppActionMenu from '@/components/ui/AppActionMenu.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import SlidingTabs from '@/components/ui/SlidingTabs.vue'
 import { api } from '@/lib/api/api'
@@ -30,31 +31,6 @@ import type { Run } from '@/lib/shared/types'
 
 const PAGE_SIZE = 20
 
-/** Row ⋯ menu (cancel / delete), teleported like WorkflowsView's more menu. */
-const openRowMenu = ref<string | null>(null)
-const rowMenuPos = ref<Record<string, string> | null>(null)
-function toggleRowMenu(id: string, e: MouseEvent) {
-  if (openRowMenu.value === id) { openRowMenu.value = null; return }
-  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-  rowMenuPos.value = { top: `${r.bottom + 4}px`, left: `${Math.max(8, r.right - 168)}px` }
-  openRowMenu.value = id
-}
-function closeRowMenu() { openRowMenu.value = null }
-function onRowMenuKey(e: KeyboardEvent) { if (e.key === 'Escape') closeRowMenu() }
-/** The menu is position:fixed at the button; any scroll would leave it floating, so close it (like DashboardView's workflow menu). */
-function onRowMenuScroll() { if (openRowMenu.value) closeRowMenu() }
-onMounted(() => {
-  document.addEventListener('click', closeRowMenu)
-  document.addEventListener('keydown', onRowMenuKey)
-  window.addEventListener('scroll', onRowMenuScroll, true)
-  window.addEventListener('resize', onRowMenuScroll)
-})
-onUnmounted(() => {
-  document.removeEventListener('click', closeRowMenu)
-  document.removeEventListener('keydown', onRowMenuKey)
-  window.removeEventListener('scroll', onRowMenuScroll, true)
-  window.removeEventListener('resize', onRowMenuScroll)
-})
 /** Queued runs have no startedAt yet; fall back to createdAt. */
 function startIso(r: Run) { return r.status === 'queued' ? r.createdAt ?? '' : r.startedAt }
 function showProgress(r: Run) { return r.status === 'running' || r.status === 'waiting_human' || r.status === 'failed' || r.status === 'cancelled' }
@@ -502,7 +478,7 @@ onUnmounted(() => {
   <div class="flex h-full min-h-0 flex-col">
     <div class="mb-5 flex shrink-0 flex-col gap-2.5 md:flex-row md:items-start md:justify-between">
       <div class="min-w-0">
-        <h2 class="text-lg font-semibold text-txt">{{ t('pages.runList.title') }}</h2>
+        <h2 class="page-heading text-lg">{{ t('pages.runList.title') }}</h2>
         <p class="text-sm text-txt3">{{ t('pages.runList.subtitle') }}</p>
       </div>
     </div>
@@ -520,7 +496,7 @@ onUnmounted(() => {
           v-for="seg in STATUS_SEGMENTS"
           :key="seg.id"
           type="button"
-          class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-transparent px-3 py-1 text-[12px] leading-5 transition hover:bg-transparent focus:bg-transparent focus-visible:bg-transparent active:bg-transparent"
+          class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-transparent px-3 py-1 text-control leading-5 transition hover:bg-transparent focus:bg-transparent focus-visible:bg-transparent active:bg-transparent"
           :class="segActive(seg) ? 'font-semibold text-txt' : 'text-txt3 hover:text-txt2'"
           :aria-pressed="segActive(seg)"
           :data-testid="`run-seg-${seg.id}`"
@@ -581,13 +557,13 @@ onUnmounted(() => {
         class="flex min-h-0 flex-1 flex-col items-center justify-center overflow-auto border-t border-line/60 px-5 py-10 text-center"
         data-testid="run-list-load-failed"
       >
-        <div class="text-[13px] font-medium text-txt">{{ t('pages.runList.loadFailedTitle') }}</div>
+        <div class="text-body-sm font-medium text-txt">{{ t('pages.runList.loadFailedTitle') }}</div>
         <p class="mx-auto mt-1 max-w-[360px] text-xs text-txt3">{{ t('pages.runList.loadFailedDesc') }}</p>
-        <p v-if="loadErrorMessage" class="mx-auto mt-2 max-w-[480px] break-all font-mono text-[11px] text-err">{{ loadErrorMessage }}</p>
+        <p v-if="loadErrorMessage" class="mx-auto mt-2 max-w-[480px] break-all font-mono text-caption text-err">{{ loadErrorMessage }}</p>
       </div>
       <div
         v-else-if="!runs.length"
-        class="flex min-h-0 flex-1 flex-col items-center justify-center overflow-auto border-t border-line/60 px-5 py-10 text-center text-[13px] text-txt3"
+        class="flex min-h-0 flex-1 flex-col items-center justify-center overflow-auto border-t border-line/60 px-5 py-10 text-center text-body-sm text-txt3"
       >
         {{ emptyMessage }}
       </div>
@@ -626,7 +602,7 @@ onUnmounted(() => {
                 >{{ truncateText(runTitle(r), 60) }}</div>
                 <div
                   class="font-mono text-xs text-txt3"
-                  :class="runTitle(r) ? 'mt-0.5' : 'text-[13px] font-medium'"
+                  :class="runTitle(r) ? 'mt-0.5' : 'text-body-sm font-medium'"
                 >#{{ runIdShort(r.id) }}</div>
               </div>
               <StatusPill :status="r.status" size="sm" />
@@ -640,17 +616,17 @@ onUnmounted(() => {
                 <div class="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-elevated">
                   <div class="h-full rounded-full bg-accent" :style="{ width: r.progress * 100 + '%' }" />
                 </div>
-                <span class="text-[11px] tabular-nums text-txt3">{{ Math.round(r.progress * 100) }}%</span>
+                <span class="text-caption tabular-nums text-txt3">{{ Math.round(r.progress * 100) }}%</span>
               </div>
               <div
                 v-if="showNodeLabel(r)"
                 :key="`${r.id}-${r.currentNodeLabel}`"
-                class="node-label-fade max-w-full truncate text-[11px] text-txt3"
+                class="node-label-fade max-w-full truncate text-caption text-txt3"
                 :title="r.currentNodeLabel!.length > 60 ? r.currentNodeLabel : undefined"
               >{{ truncateText(r.currentNodeLabel!, 60) }}</div>
             </div>
             <div class="flex min-w-0 items-center justify-between gap-2">
-              <div class="flex min-w-0 items-center gap-1.5 text-[12px] text-txt2">
+              <div class="flex min-w-0 items-center gap-1.5 text-control text-txt2">
                 <span class="truncate">{{ r.workflowName }}</span>
                 <span v-if="r.workflowVersion" class="chip shrink-0">v{{ r.workflowVersion }}</span>
               </div>
@@ -694,15 +670,15 @@ onUnmounted(() => {
       :class="{ 'table-loading': showTableLoading }"
       data-testid="run-list-load-failed"
     >
-      <div class="text-[13px] font-medium text-txt">{{ t('pages.runList.loadFailedTitle') }}</div>
+      <div class="text-body-sm font-medium text-txt">{{ t('pages.runList.loadFailedTitle') }}</div>
       <p class="mx-auto mt-1 max-w-[360px] text-xs text-txt3">{{ t('pages.runList.loadFailedDesc') }}</p>
-      <p v-if="loadErrorMessage" class="mx-auto mt-2 max-w-[480px] break-all font-mono text-[11px] text-err">{{ loadErrorMessage }}</p>
+      <p v-if="loadErrorMessage" class="mx-auto mt-2 max-w-[480px] break-all font-mono text-caption text-err">{{ loadErrorMessage }}</p>
     </div>
 
     <!-- Desktop: empty / no matching -->
     <div
       v-else-if="!runs.length && !initialLoading"
-      class="flex min-h-0 flex-1 flex-col items-center justify-center overflow-auto border-t border-line/60 px-5 py-10 text-center text-[13px] text-txt3"
+      class="flex min-h-0 flex-1 flex-col items-center justify-center overflow-auto border-t border-line/60 px-5 py-10 text-center text-body-sm text-txt3"
       :class="{ 'table-loading': showTableLoading }"
     >
       {{ emptyMessage }}
@@ -727,7 +703,7 @@ onUnmounted(() => {
           <col style="width: 56px" />
         </colgroup>
         <thead>
-          <tr class="text-left text-[11px] uppercase tracking-wider text-txt3">
+          <tr class="text-left text-caption uppercase tracking-wider text-txt3">
             <th class="px-3 py-2.5 font-medium">{{ t('pages.runList.colRun') }}</th>
             <th class="px-3 py-2.5 font-medium">{{ t('pages.runList.colStatus') }}</th>
             <th
@@ -792,7 +768,7 @@ onUnmounted(() => {
                     <span class="min-w-0 truncate" :title="r.workflowName">{{ r.workflowName }}</span>
                     <span v-if="r.workflowVersion" class="shrink-0">v{{ r.workflowVersion }}</span>
                     <template v-if="nonDefaultTrigger(r)"><span aria-hidden="true">·</span><span class="shrink-0" data-testid="run-trigger">{{ nonDefaultTrigger(r) }}</span></template>
-                    <span v-for="tag in r.tags || []" :key="tag" class="chip shrink-0 py-0 text-[11px]">{{ tag }}</span>
+                    <span v-for="tag in r.tags || []" :key="tag" class="chip shrink-0 py-0 text-caption">{{ tag }}</span>
                   </div>
                 </td>
                 <td class="px-3 py-2.5">
@@ -802,38 +778,29 @@ onUnmounted(() => {
                       <div class="h-1 w-14 shrink-0 overflow-hidden rounded-full bg-elevated">
                         <div class="h-full rounded-full" :class="r.status === 'failed' ? 'bg-err' : r.status === 'cancelled' ? 'bg-txt3' : 'bg-accent'" :style="{ width: r.progress * 100 + '%' }" />
                       </div>
-                      <span class="text-[11px] tabular-nums text-txt3">{{ Math.round(r.progress * 100) }}%</span>
+                      <span class="text-caption tabular-nums text-txt3">{{ Math.round(r.progress * 100) }}%</span>
                     </template>
                   </div>
                   <div
                     v-if="showNodeLabel(r)"
                     :key="`${r.id}-${r.currentNodeLabel}`"
-                    class="node-label-fade mt-1 truncate text-[11px] text-txt3"
+                    class="node-label-fade mt-1 truncate text-caption text-txt3"
                     :title="r.currentNodeLabel!"
                   >{{ r.currentNodeLabel }}</div>
                 </td>
-                <td class="whitespace-nowrap px-3 py-2.5 text-[13px] text-txt2" :title="fmtTime(startIso(r))" data-testid="run-cell-start">
+                <td class="whitespace-nowrap px-3 py-2.5 text-body-sm text-txt2" :title="fmtTime(startIso(r))" data-testid="run-cell-start">
                   {{ startIso(r) ? relTime(startIso(r)) : '—' }}
                 </td>
-                <td class="whitespace-nowrap px-3 py-2.5 text-right text-[13px] tabular-nums text-txt3">{{ r.status === 'queued' ? '—' : fmtDuration(r.durationSec) }}</td>
+                <td class="whitespace-nowrap px-3 py-2.5 text-right text-body-sm tabular-nums text-txt3">{{ r.status === 'queued' ? '—' : fmtDuration(r.durationSec) }}</td>
                 <td class="px-3 py-2.5 text-right" data-testid="run-ops" @click.stop>
-                  <button
-                    v-if="canCancelRun(r) || canDeleteRun(r)"
-                    type="button"
+                  <AppActionMenu
+                    v-if="canCancelRun(r) || canDeleteRun(r)" v-slot="{ close }" reveal-on-hover :gap="4"
                     class="run-more inline-flex h-7 w-7 items-center justify-center rounded-md text-txt3 hover:bg-overlay hover:text-txt"
-                    :class="openRowMenu === r.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'"
-                    :aria-label="t('pages.runList.moreActions')"
-                    aria-haspopup="menu"
-                    :aria-expanded="openRowMenu === r.id"
-                    data-testid="run-more-btn"
-                    @click.stop="toggleRowMenu(r.id, $event)"
-                  ><Icon name="more" :size="16" /></button>
-                  <Teleport to="body">
-                    <div v-if="openRowMenu === r.id && rowMenuPos" :style="rowMenuPos" class="fixed z-[100] w-[168px] rounded-lg border border-line bg-surface p-1 shadow-lg" role="menu" data-testid="run-row-menu" @click.stop>
-                      <button v-if="canCancelRun(r)" type="button" role="menuitem" class="run-menu-action text-err" data-testid="cancel-run-btn" :disabled="cancellingRun && cancelTarget?.id === r.id" @click="closeRowMenu(); openCancelConfirm(r)"><Icon name="close" :size="14" />{{ t('pages.runList.cancelRun') }}</button>
-                      <button v-if="canDeleteRun(r)" type="button" role="menuitem" class="run-menu-action text-err" data-testid="delete-run-btn" :disabled="deletingRun && deleteTarget?.id === r.id" @click="closeRowMenu(); openDeleteConfirm(r)"><Icon name="trash" :size="14" />{{ t('pages.runList.deleteRun') }}</button>
-                    </div>
-                  </Teleport>
+                    :label="t('pages.runList.moreActions')" data-testid="run-more-btn" menu-testid="run-row-menu"
+                  >
+                    <button v-if="canCancelRun(r)" type="button" role="menuitem" class="row-menu-action text-err" data-testid="cancel-run-btn" :disabled="cancellingRun && cancelTarget?.id === r.id" @click="close(); openCancelConfirm(r)"><Icon name="close" :size="14" />{{ t('pages.runList.cancelRun') }}</button>
+                    <button v-if="canDeleteRun(r)" type="button" role="menuitem" class="row-menu-action text-err" data-testid="delete-run-btn" :disabled="deletingRun && deleteTarget?.id === r.id" @click="close(); openDeleteConfirm(r)"><Icon name="trash" :size="14" />{{ t('pages.runList.deleteRun') }}</button>
+                  </AppActionMenu>
                 </td>
               </tr>
             </RouterLink>
@@ -848,19 +815,21 @@ onUnmounted(() => {
 
     <AppModal
       :open="!!cancelTarget"
+      trap-focus
+      close-on-esc
       :title="t('pages.runDetail.cancelTitle')"
       :width="440"
       @close="closeCancelConfirm"
     >
       <div class="space-y-3 text-sm text-txt2">
-        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
           <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
           {{ t('pages.runDetail.cancelWarning') }}
         </div>
         <p>{{ t('pages.runList.cancelConfirm') }}</p>
         <div
           v-if="cancelRunError"
-          class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err"
+          class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err"
         >
           <Icon name="alert" :size="14" class="mt-0.5" />{{ cancelRunError }}
         </div>
@@ -883,19 +852,21 @@ onUnmounted(() => {
 
     <AppModal
       :open="!!deleteTarget"
+      trap-focus
+      close-on-esc
       :title="t('pages.runDetail.deleteTitle')"
       :width="440"
       @close="closeDeleteConfirm"
     >
       <div class="space-y-3 text-sm text-txt2">
-        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
           <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
           {{ t('pages.runDetail.deleteWarning') }}
         </div>
         <p>{{ t('pages.runList.deleteConfirm') }}</p>
         <div
           v-if="deleteRunError"
-          class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err"
+          class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err"
         >
           <Icon name="alert" :size="14" class="mt-0.5" />{{ deleteRunError }}
         </div>
@@ -929,14 +900,8 @@ onUnmounted(() => {
   background-color: transparent;
   background-image: none;
 }
-/* No hover on touch screens: keep the row ⋯ visible (as NotificationsView does for its row action). */
-@media (hover: none) {
-  .run-more { opacity: 1; }
-}
 .run-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .run-table { table-layout: fixed; min-width: 640px; }
-.run-menu-action { display: flex; width: 100%; min-height: 36px; align-items: center; gap: 8px; border-radius: 6px; padding: 8px 10px; text-align: left; font-size: 12px; }
-.run-menu-action:hover { background: rgb(var(--c-txt) / .045); }
 .table-loading {
   opacity: 0.55;
 }
@@ -975,7 +940,7 @@ th.sortable:hover {
   color: rgb(var(--c-txt));
 }
 th.sortable:focus-visible {
-  outline: 2px solid #7b61ff;
+  outline: 2px solid rgb(var(--c-accent));
   outline-offset: -2px;
 }
 th .th-inner {
@@ -996,7 +961,7 @@ th.sortable:hover .sort-icon {
 }
 th.active .sort-icon {
   opacity: 1;
-  color: #7b61ff;
+  color: rgb(var(--c-accent));
 }
 th .sort-icon svg {
   width: 10px;

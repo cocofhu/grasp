@@ -93,15 +93,15 @@ const slices = computed(() => {
         />
       </svg>
         <div data-testid="stats-pie-center" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span class="text-[15px] font-bold tabular-nums text-txt">{{ centerValue }}</span>
-          <span class="mt-0.5 text-[10px] text-txt3">{{ centerSub }}</span>
+          <span class="text-size-15 font-bold tabular-nums text-txt">{{ centerValue }}</span>
+          <span class="mt-0.5 text-micro text-txt3">{{ centerSub }}</span>
         </div>
       </div>
       <div data-testid="stats-pie-legend" class="min-w-0 w-full flex-1 space-y-1.5">
         <div
           v-for="it in items"
           :key="it.key"
-          class="flex min-w-0 items-center gap-2 text-[12px]"
+          class="flex min-w-0 items-center gap-2 text-control"
         >
           <span class="h-2.5 w-2.5 shrink-0" :style="{ background: it.color }" />
           <TruncatedTextTooltip
@@ -113,8 +113,8 @@ const slices = computed(() => {
             {{ slicePct(it.durationSec) == null ? '—' : slicePct(it.durationSec) + '%' }}
           </span>
         </div>
-        <p v-if="!items.length" class="text-[11px] text-txt3">{{ emptyLabel || '—' }}</p>
-        <p v-if="footnote && items.length" class="pt-0.5 text-[10px] leading-snug text-txt3">{{ footnote }}</p>
+        <p v-if="!items.length" class="text-caption text-txt3">{{ emptyLabel || '—' }}</p>
+        <p v-if="footnote && items.length" class="pt-0.5 text-micro leading-snug text-txt3">{{ footnote }}</p>
       </div>
     </div>
   </div>

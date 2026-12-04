@@ -38,7 +38,7 @@ const { t } = useI18n()
     <button type="button" class="cchrome-btn" :aria-label="t('canvas.toolbar.zoomOut')" :title="t('canvas.toolbar.zoomOut')" @click="emit('zoom-out')">
       <Icon name="zoom-out" :size="15" />
     </button>
-    <span class="w-10 text-center text-[11px] tabular-nums text-txt3" data-testid="canvas-zoom">{{ Math.round(zoom * 100) }}%</span>
+    <span class="w-10 text-center text-caption tabular-nums text-txt3" data-testid="canvas-zoom">{{ Math.round(zoom * 100) }}%</span>
     <button type="button" class="cchrome-btn" :aria-label="t('canvas.toolbar.zoomIn')" :title="t('canvas.toolbar.zoomIn')" @click="emit('zoom-in')">
       <Icon name="plus" :size="15" />
     </button>

@@ -50,8 +50,8 @@
     />
     <style>
       /* Critical boot shell: paint brand before Vue mount (replaced on #app mount) */
-      :root { --boot-bg: #0a0a0b; --boot-txt: #ededf0; --boot-muted: #6e6e78; }
-      html.light { --boot-bg: #fafafb; --boot-txt: #18181b; --boot-muted: #52525b; }
+      :root { --boot-bg: rgb(var(--c-base, 10 10 11)); --boot-txt: rgb(var(--c-txt, 237 237 240)); --boot-muted: rgb(var(--c-txt3, 110 110 120)); }
+      html.light { --boot-bg: rgb(var(--c-base, 250 250 251)); --boot-txt: rgb(var(--c-txt, 24 24 27)); --boot-muted: rgb(var(--c-txt3, 82 82 91)); }
       html,
       body,
       #app {
@@ -69,7 +69,7 @@
         padding: 2rem 1rem;
         box-sizing: border-box;
         background:
-          radial-gradient(ellipse 80% 60% at 50% 0%, rgba(123, 97, 255, 0.08), transparent),
+          radial-gradient(ellipse 80% 60% at 50% 0%, rgb(var(--c-brand, 123 97 255) / 0.08), transparent),
           var(--boot-bg);
       }
       .boot-shell .brand-logo {
@@ -78,17 +78,17 @@
         align-items: center;
         text-align: center;
         gap: 1px;
-        line-height: 1.2;
+        line-height: var(--line-height-ratio-1-2, 1.2);
       }
       .boot-shell .brand-logo__name {
         font-family: 'Fredoka', ui-rounded, system-ui, sans-serif;
-        font-size: 30px;
+        font-size: var(--font-size-30, 30px);
         font-weight: 600;
         letter-spacing: -0.01em;
         color: var(--boot-txt);
       }
       .boot-shell .brand-logo__tagline {
-        font-size: 12px;
+        font-size: var(--font-size-control, 12px);
         color: var(--boot-muted);
       }
     </style>

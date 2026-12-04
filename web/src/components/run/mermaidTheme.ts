@@ -1,3 +1,5 @@
+import { surfaceTheme } from '@/styles/designTokens.json'
+
 /** True when document uses light chrome (html.light), including public force-light. */
 export function isLightTheme(root: Element = document.documentElement): boolean {
   return root.classList.contains('light')
@@ -15,28 +17,33 @@ export function cssTokenColor(name: string, fallback: string, root: Element = do
 
 export function themeVars(root: Element = document.documentElement): Record<string, string> {
   const light = isLightTheme(root)
-  const txt = cssTokenColor('--c-txt', light ? 'rgb(24, 24, 27)' : 'rgb(237, 237, 240)', root)
-  const txt2 = cssTokenColor('--c-txt2', light ? 'rgb(82, 82, 91)' : 'rgb(161, 161, 170)', root)
-  const border = cssTokenColor('--c-line-strong', light ? 'rgb(208, 208, 216)' : 'rgb(54, 54, 62)', root)
+  const palette = light ? surfaceTheme.light : surfaceTheme.dark
+  const resolve = (name: keyof typeof palette, fallback = palette[name]) =>
+    cssTokenColor(name, `rgb(${fallback.replaceAll(' ', ', ')})`, root)
+  const base = resolve('--c-base')
+  const elevated = resolve('--c-elevated')
+  const txt = resolve('--c-txt')
+  const txt2 = resolve('--c-txt2', light ? palette['--c-txt3'] : palette['--c-txt2'])
+  const border = resolve('--c-line-strong')
   return {
-    background: cssTokenColor('--c-base', light ? 'rgb(250, 250, 251)' : 'rgb(10, 10, 11)', root),
-    primaryColor: cssTokenColor('--c-elevated', light ? 'rgb(244, 244, 245)' : 'rgb(28, 28, 33)', root),
+    background: base,
+    primaryColor: elevated,
     primaryTextColor: txt,
     primaryBorderColor: border,
     clusterBorder: border,
     // Edges are thin strokes; a border token disappears against the light canvas.
-    lineColor: cssTokenColor('--c-txt3', light ? 'rgb(82, 82, 91)' : 'rgb(110, 110, 120)', root),
-    secondaryColor: cssTokenColor('--c-elevated', light ? 'rgb(244, 244, 245)' : 'rgb(28, 28, 33)', root),
-    tertiaryColor: cssTokenColor('--c-base', light ? 'rgb(250, 250, 251)' : 'rgb(10, 10, 11)', root),
+    lineColor: resolve('--c-txt3'),
+    secondaryColor: elevated,
+    tertiaryColor: base,
     // Node / edge / secondary labels: keep readable on light chrome (avoid faint gray-on-white).
     secondaryTextColor: txt,
     tertiaryTextColor: txt2,
     textColor: txt,
     titleColor: txt,
     nodeTextColor: txt,
-    clusterBkg: cssTokenColor('--c-elevated', light ? 'rgb(244, 244, 245)' : 'rgb(28, 28, 33)', root),
+    clusterBkg: elevated,
     clusterTextColor: txt,
-    edgeLabelBackground: cssTokenColor('--c-base', light ? 'rgb(250, 250, 251)' : 'rgb(10, 10, 11)', root),
+    edgeLabelBackground: base,
     actorTextColor: txt,
     labelTextColor: txt,
   }

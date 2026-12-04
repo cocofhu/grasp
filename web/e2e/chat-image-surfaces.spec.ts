@@ -20,7 +20,7 @@ test.describe('chat image preview surfaces (feedback / para / shared)', () => {
     const shot = (name: string) => page.screenshot({ path: path.join(shotDir, name), animations: 'disabled' })
 
     const closePreview = async () => {
-      await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+      await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click()
       await expect(page.getByRole('dialog', { includeHidden: true })).toHaveCount(0)
     }
 

@@ -96,9 +96,9 @@ describe('DashboardView home chat layout', () => {
     expect(src).not.toMatch(/<select[^>]*home-workflow-select/)
     expect(src).toMatch(/data-testid="home-composer-send"/)
     expect(src).toMatch(/<textarea/)
-    expect(src).toMatch(/\.home-composer\s*\{[^}]*border-radius:\s*16px/s)
-    expect(src).toMatch(/\.home-composer__plus\s*\{[^}]*border-radius:\s*8px/s)
-    expect(src).toMatch(/\.home-composer__send\s*\{[^}]*border-radius:\s*8px/s)
+    expect(src).toMatch(/\.home-composer\s*\{[^}]*border-radius:\s*var\(--radius-shell\)/s)
+    expect(src).toMatch(/\.home-composer__plus\s*\{[^}]*border-radius:\s*var\(--radius-control\)/s)
+    expect(src).toMatch(/\.home-composer__send\s*\{[^}]*border-radius:\s*var\(--radius-control\)/s)
   })
 
   // review — 无 subtitle；工作流卡片脱离全局 .card；圆角 Token 12px
@@ -108,7 +108,7 @@ describe('DashboardView home chat layout', () => {
     expect(src).not.toMatch(/home-hint/)
     expect(src).toMatch(/class="home-shell__card[^"]*border border-line/)
     expect(src).not.toMatch(/class="[^"]*\bcard\b[^"]*home-shell__card|class="home-shell__card[^"]*\bcard\b/)
-    expect(src).toMatch(/\.home-shell__card\s*\{[^}]*border-radius:\s*12px/s)
+    expect(src).toMatch(/\.home-shell__card\s*\{[^}]*border-radius:\s*var\(--radius-card\)/s)
     expect(src).toMatch(/data-testid="home-workflow-card-name"/)
     expect(src).toMatch(/rounded pending-attach-remove[\s\S]{0,80}data-testid="home-attach-remove"/)
     expect(src).not.toMatch(/rounded-full[\s\S]{0,80}data-testid="home-attach-remove"/)

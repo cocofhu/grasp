@@ -100,7 +100,7 @@ describe('ThinkingBusyCue', () => {
   it('scopes timeline geometry to the thinking tail and keeps the shared 8px default', () => {
     const row = readSrc('ClarifyThinkingRow.vue')
     expect(row).toContain('.clarify-thinking { padding-inline: 2px; }')
-    expect(row).toContain('.clarify-thinking :deep(.thinking-busy) { gap: 12px; font-size: 14px; line-height: 32px; }')
+    expect(row).toContain('.clarify-thinking :deep(.thinking-busy) { gap: 12px; font-size: var(--font-size-14); line-height: var(--line-height-px-32); }')
     expect(row).not.toMatch(/clarify-outputting/)
     expect(row).not.toMatch(/clarify-busy-placeholder[^\n]*clarify-thinking/)
 
@@ -174,7 +174,7 @@ describe('ThinkingBusyCue', () => {
     expect(sheen).toMatch(/rgb\(var\(--c-txt2\) \/ \.82\)/)
     expect(sheen).toMatch(/background-clip:\s*text/)
     expect(sheen).not.toMatch(/--c-accent|--grad-logo|#7[Bb]61[Ff]{2}|brand/)
-    expect(css).toMatch(/font-size:\s*11px/)
+    expect(css).toMatch(/font-size:\s*var\(--font-size-caption\)/)
     expect(css).toMatch(/font-weight:\s*400/)
   })
 

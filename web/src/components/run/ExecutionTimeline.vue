@@ -244,10 +244,10 @@ const DOT: Record<string, string> = {
 
 <template>
   <div ref="rootEl" class="flex h-full min-w-0 w-full max-w-full flex-col bg-base">
-    <div class="shrink-0 border-b border-line px-4 py-2.5 text-[12px] text-txt3">
+    <div class="shrink-0 border-b border-line px-4 py-2.5 text-control text-txt3">
       {{ t('pages.executionTimeline.header', { n: items.length }) }}
     </div>
-    <div v-if="!items.length" class="flex flex-1 items-center justify-center text-[12px] text-txt3">
+    <div v-if="!items.length" class="flex flex-1 items-center justify-center text-control text-txt3">
       {{ t('pages.executionTimeline.empty') }}
     </div>
     <template v-else>
@@ -285,18 +285,18 @@ const DOT: Record<string, string> = {
                   <div class="flex items-center gap-1.5">
                     <TruncatedTextTooltip
                       :text="it.label"
-                      class="min-w-0 truncate text-[13px] font-semibold text-txt"
+                      class="min-w-0 truncate text-body-sm font-semibold text-txt"
                       data-testid="timeline-node-label"
                     />
                     <span
                       v-if="it.iteration > 1"
-                      class="shrink-0 rounded-full border border-warn/40 bg-warn/10 px-1.5 py-px text-[10px] text-warn"
+                      class="shrink-0 rounded-full border border-warn/40 bg-warn/10 px-1.5 py-px text-micro text-warn"
                       :title="t('pages.executionTimeline.iterationTitle')"
                       >{{ t('common.iterationN', { n: it.iteration }) }}</span
                     >
                   </div>
                   <div
-                    class="mt-0.5 flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[11px] text-txt3"
+                    class="mt-0.5 flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-caption text-txt3"
                     data-testid="timeline-meta"
                   >
                     <span v-if="displayDuration(it) != null">
@@ -319,25 +319,25 @@ const DOT: Record<string, string> = {
                     data-testid="timeline-token-parts"
                   >
                     <span
-                      class="inline-flex items-center gap-1 rounded border border-line bg-elevated px-1.5 py-px text-[10px] leading-4 text-txt2"
+                      class="inline-flex items-center gap-1 rounded border border-line bg-elevated px-1.5 py-px text-micro leading-4 text-txt2"
                     >
                       {{ t('pages.executionTimeline.partInput') }}
                       <b class="font-mono font-semibold text-txt">{{ fmtTokenCount(it.usage.inputTokens || 0) }}</b>
                     </span>
                     <span
-                      class="inline-flex items-center gap-1 rounded border border-line bg-elevated px-1.5 py-px text-[10px] leading-4 text-txt2"
+                      class="inline-flex items-center gap-1 rounded border border-line bg-elevated px-1.5 py-px text-micro leading-4 text-txt2"
                     >
                       {{ t('pages.executionTimeline.partOutput') }}
                       <b class="font-mono font-semibold text-txt">{{ fmtTokenCount(it.usage.outputTokens || 0) }}</b>
                     </span>
                     <span
-                      class="inline-flex items-center gap-1 rounded border border-line bg-elevated px-1.5 py-px text-[10px] leading-4 text-txt2"
+                      class="inline-flex items-center gap-1 rounded border border-line bg-elevated px-1.5 py-px text-micro leading-4 text-txt2"
                     >
                       {{ t('pages.executionTimeline.partCacheRead') }}
                       <b class="font-mono font-semibold text-txt">{{ fmtTokenCount(it.usage.cacheReadTokens || 0) }}</b>
                     </span>
                     <span
-                      class="inline-flex items-center gap-1 rounded border border-line bg-elevated px-1.5 py-px text-[10px] leading-4 text-txt2"
+                      class="inline-flex items-center gap-1 rounded border border-line bg-elevated px-1.5 py-px text-micro leading-4 text-txt2"
                     >
                       {{ t('pages.executionTimeline.partCacheWrite') }}
                       <b class="font-mono font-semibold text-txt">{{ fmtTokenCount(it.usage.cacheWriteTokens || 0) }}</b>
@@ -350,7 +350,7 @@ const DOT: Record<string, string> = {
                         :key="e.k"
                         type="button"
                         data-testid="timeline-variable-chip"
-                        class="inline-flex max-w-full min-w-0 items-center gap-1 overflow-hidden rounded border border-line bg-elevated px-1.5 py-px font-mono text-[10px] leading-4"
+                        class="inline-flex max-w-full min-w-0 items-center gap-1 overflow-hidden rounded border border-line bg-elevated px-1.5 py-px font-mono text-micro leading-4"
                         :class="
                           expandedKey === varExpandKey(it, e.k)
                             ? 'cursor-pointer border-accent/50 ring-1 ring-accent/30'
@@ -374,14 +374,14 @@ const DOT: Record<string, string> = {
                     </div>
                     <pre
                       v-if="expandedVar(it)"
-                      class="scroll-area mt-1.5 max-h-40 min-w-0 max-w-full overflow-x-auto overflow-y-auto whitespace-pre rounded border border-line bg-elevated px-2 py-1.5 font-mono text-[10px] leading-4 text-txt2"
+                      class="scroll-area mt-1.5 max-h-40 min-w-0 max-w-full overflow-x-auto overflow-y-auto whitespace-pre rounded border border-line bg-elevated px-2 py-1.5 font-mono text-micro leading-4 text-txt2"
                     >{{ expandedVar(it)!.k }} = {{ fmtVarFull(expandedVar(it)!.v) }}</pre>
                   </div>
                   <div v-if="it.mcp.length" class="mt-1.5 flex max-w-full flex-wrap gap-1 overflow-hidden">
                     <span
                       v-for="(m, mi) in it.mcp"
                       :key="mi"
-                      class="inline-flex max-w-full items-center gap-1 overflow-hidden rounded border px-1.5 py-px font-mono text-[10px] leading-4"
+                      class="inline-flex max-w-full items-center gap-1 overflow-hidden rounded border px-1.5 py-px font-mono text-micro leading-4"
                       :class="m.isError ? 'border-err/50 bg-err/10 text-err' : 'border-info/40 bg-info/10 text-info'"
                     >
                       <Icon name="terminal" :size="10" />
@@ -392,7 +392,7 @@ const DOT: Record<string, string> = {
                 </div>
                 <div class="flex shrink-0 flex-col items-end gap-1">
                   <StatusPill :status="it.status" size="sm" />
-                  <span v-if="it.startedAt" class="text-[10px] text-txt3">{{ fmtTime(it.startedAt) }}</span>
+                  <span v-if="it.startedAt" class="text-micro text-txt3">{{ fmtTime(it.startedAt) }}</span>
                 </div>
               </div>
             </div>
@@ -403,14 +403,14 @@ const DOT: Record<string, string> = {
           data-testid="timeline-footer"
         >
           <div class="flex flex-wrap items-center justify-between gap-2.5">
-            <div class="text-[11px] text-txt3">
+            <div class="text-caption text-txt3">
               {{ t('pages.executionTimeline.footerLabel') }}
             </div>
             <div class="flex flex-wrap items-end gap-x-5 gap-y-1">
               <div class="grid gap-0.5" data-testid="timeline-total-tokens">
-                <span class="text-[10px] tracking-wide text-txt3">{{ t('pages.executionTimeline.totalTokens') }}</span>
+                <span class="text-micro tracking-wide text-txt3">{{ t('pages.executionTimeline.totalTokens') }}</span>
                 <strong
-                  class="font-mono text-[15px] font-bold tabular-nums tracking-tight"
+                  class="font-mono text-size-15 font-bold tabular-nums tracking-tight"
                   :class="usageSummary.totalTokens == null ? 'font-semibold text-txt3' : 'text-txt'"
                 >
                   {{
@@ -421,18 +421,18 @@ const DOT: Record<string, string> = {
                 </strong>
               </div>
               <div class="grid gap-0.5" data-testid="timeline-token-rate">
-                <span class="text-[10px] tracking-wide text-txt3">{{ t('pages.executionTimeline.tokenRate') }}</span>
+                <span class="text-micro tracking-wide text-txt3">{{ t('pages.executionTimeline.tokenRate') }}</span>
                 <strong
-                  class="font-mono text-[15px] font-bold tabular-nums tracking-tight"
+                  class="font-mono text-size-15 font-bold tabular-nums tracking-tight"
                   :class="usageSummary.tokenRate == null ? 'font-semibold text-txt3' : 'text-txt'"
                 >
                   {{ usageSummary.tokenRate ?? t('pages.executionTimeline.dash') }}
                 </strong>
               </div>
               <div class="grid gap-0.5" data-testid="timeline-wall-clock">
-                <span class="text-[10px] tracking-wide text-txt3">{{ t('pages.executionTimeline.wallClock') }}</span>
+                <span class="text-micro tracking-wide text-txt3">{{ t('pages.executionTimeline.wallClock') }}</span>
                 <strong
-                  class="font-mono text-[15px] tabular-nums tracking-tight"
+                  class="font-mono text-size-15 tabular-nums tracking-tight"
                   :class="runLive ? 'font-bold text-txt' : 'font-semibold text-txt3'"
                 >
                   {{ fmtDuration(wallSec) }}

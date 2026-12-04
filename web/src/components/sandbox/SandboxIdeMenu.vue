@@ -191,7 +191,7 @@ const infoRows = computed(() => [
   height: 28px;
   padding-inline: 7px;
   border-color: rgb(var(--c-line));
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   background: rgb(var(--c-base));
   color: rgb(var(--c-txt));
 }
@@ -202,27 +202,27 @@ const infoRows = computed(() => [
 }
 .ide-dialog-body { display: flex; flex-direction: column; gap: 16px; }
 .ide-command { display: flex; flex-direction: column; gap: 8px; }
-.ide-command-label { font-size: 12px; font-weight: 600; color: rgb(var(--c-txt2)); }
-.ide-fields { overflow: hidden; border: 1px solid rgb(var(--c-line)); border-radius: 10px; }
+.ide-command-label { font-size: var(--font-size-control); font-weight: 600; color: rgb(var(--c-txt2)); }
+.ide-fields { overflow: hidden; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-10); }
 .ide-field { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) 32px; align-items: center; gap: 8px; min-height: 40px; padding: 0 6px 0 12px; }
 .ide-field + .ide-field { border-top: 1px solid rgb(var(--c-line) / .8); }
-.ide-field-label { font-size: 12px; white-space: nowrap; color: rgb(var(--c-txt3)); }
-.ide-field-value { overflow-x: auto; font-size: 12.5px; white-space: nowrap; color: rgb(var(--c-txt)); }
+.ide-field-label { font-size: var(--font-size-control); white-space: nowrap; color: rgb(var(--c-txt3)); }
+.ide-field-value { overflow-x: auto; font-size: var(--font-size-12-5); white-space: nowrap; color: rgb(var(--c-txt)); }
 .ide-code {
   display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 6px 8px 12px;
-  border: 1px solid rgb(var(--c-line)); border-radius: 10px; background: rgb(var(--c-base));
-  font-family: var(--font-mono, ui-monospace, monospace); font-size: 12.5px;
+  border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-10); background: rgb(var(--c-base));
+  font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--font-size-12-5);
 }
 .ide-code code, .ide-code pre { min-width: 0; flex: 1; margin: 0; overflow-x: auto; white-space: pre; color: rgb(var(--c-txt)); }
 .ide-code.is-block { align-items: flex-start; margin-top: 8px; }
 .ide-copy {
   display: inline-flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center;
-  border-radius: 7px; color: rgb(var(--c-txt3));
+  border-radius: var(--radius-7); color: rgb(var(--c-txt3));
 }
 .ide-copy:hover { background: rgb(var(--c-txt) / .06); color: rgb(var(--c-txt)); }
 .ide-details summary {
   display: flex; align-items: center; gap: 6px; width: fit-content; cursor: pointer;
-  font-size: 13px; color: rgb(var(--c-txt2)); list-style: none;
+  font-size: var(--font-size-body-sm); color: rgb(var(--c-txt2)); list-style: none;
 }
 .ide-details summary::-webkit-details-marker { display: none; }
 .ide-details summary :deep(svg) { transition: transform var(--dur-ui); }

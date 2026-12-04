@@ -27,23 +27,23 @@ onMounted(async () => {
       @keydown.esc.stop.prevent="emit('close')"
     >
       <div class="mb-4 flex items-center justify-between">
-        <h2 class="text-[14px] font-semibold text-txt">{{ t('canvas.shortcuts.title') }}</h2>
+        <h2 class="text-size-14 font-semibold text-txt">{{ t('canvas.shortcuts.title') }}</h2>
         <button type="button" class="cchrome-btn" :aria-label="t('common.buttons.close')" @click="emit('close')"><Icon name="close" :size="14" /></button>
       </div>
       <div class="grid grid-cols-2 gap-x-6 gap-y-2">
-        <div v-for="s in SHORTCUTS" :key="s.action" class="flex items-center justify-between gap-3 text-[12px]">
+        <div v-for="s in SHORTCUTS" :key="s.action" class="flex items-center justify-between gap-3 text-control">
           <span class="text-txt2">{{ t(`canvas.shortcuts.actions.${s.labelKey}`) }}</span>
           <span class="flex shrink-0 items-center gap-1">
             <template v-for="(combo, ci) in s.keys" :key="ci">
-              <span v-if="ci" class="text-[10px] text-txt3">/</span>
+              <span v-if="ci" class="text-micro text-txt3">/</span>
               <kbd v-for="k in combo" :key="k" class="ckbd">{{ formatKey(k) }}</kbd>
             </template>
           </span>
         </div>
       </div>
       <div class="mt-5 border-t border-line pt-3">
-        <div class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-txt3">{{ t('canvas.shortcuts.mouse.title') }}</div>
-        <ul class="space-y-1 text-[12px] text-txt2">
+        <div class="mb-2 text-caption font-semibold uppercase tracking-wider text-txt3">{{ t('canvas.shortcuts.mouse.title') }}</div>
+        <ul class="space-y-1 text-control text-txt2">
           <li v-for="m in MOUSE" :key="m">{{ t(`canvas.shortcuts.mouse.${m}`) }}</li>
         </ul>
       </div>

@@ -978,10 +978,10 @@ describe('AppSidebarNav', () => {
     expect(createActive).not.toMatch(/rgb\(var\(--c-txt\)\s*\/\s*\.055\)/)
 
     const itemActive = block('\\.sidebar-workspace-nav \\.nav-item\\.active')
-    expect(itemActive).toContain('background: light-dark(#f1f1f1, rgb(var(--c-txt) / .065))')
+    expect(itemActive).toContain('background: var(--sidebar-row-active)')
 
     const settingsActive = block('\\.settings-directory \\.nav-item\\.active')
-    expect(settingsActive).toContain('background: light-dark(#f1f1f1, rgb(var(--c-txt) / .065))')
+    expect(settingsActive).toContain('background: var(--sidebar-row-active)')
 
     const genericAt = style.indexOf('.sidebar-workspace-nav .nav-item.active')
     const createAt = style.indexOf('.sidebar-workspace-nav .nav-create-action.active')
@@ -1001,11 +1001,11 @@ describe('AppSidebarNav', () => {
       return found![0]
     }
 
-    expect(block('\\.sidebar-workspace-nav \\.nav-item')).toContain('color: light-dark(#27272a, rgb(var(--c-txt2)))')
+    expect(block('\\.sidebar-workspace-nav \\.nav-item')).toContain('color: var(--sidebar-row-text)')
     const interactive = block('\\.sidebar-workspace-nav \\.nav-item:where\\(:hover, :focus-visible, \\.active\\)')
     expect(interactive).toContain('color: rgb(var(--c-txt))')
     expect(block('\\.sidebar-workspace-nav \\.sidebar-section-heading')).toContain(
-      'color: light-dark(#3f3f46, color-mix(in srgb, rgb(var(--c-txt2)) 70%, rgb(var(--c-txt3))))',
+      'color: var(--sidebar-heading-text)',
     )
 
     const interactiveAt = style.indexOf('.sidebar-workspace-nav .nav-item:where(')
@@ -1034,7 +1034,7 @@ describe('AppSidebarNav', () => {
 
     const settingsActive = block('\\.settings-directory \\.nav-item\\.active')
     expect(settingsActive).toContain('color: rgb(var(--c-txt))')
-    expect(settingsActive).toContain('background: light-dark(#f1f1f1, rgb(var(--c-txt) / .065))')
+    expect(settingsActive).toContain('background: var(--sidebar-row-active)')
     expect(settingsActive).toContain('font-weight: 500')
 
     const settingsIcon = block('\\.settings-directory \\.nav-item :deep\\(svg\\)')
@@ -3017,7 +3017,7 @@ describe('自动过程 grouping and flight', () => {
     const nameRule = src.match(/\.nav-auto-node-name\s*\{[^}]*\}/)?.[0] ?? ''
     expect(nameRule).toMatch(/flex:\s*none/)
     expect(nameRule).toMatch(/max-width:\s*42%/)
-    expect(nameRule).toMatch(/font-size:\s*11px/)
+    expect(nameRule).toMatch(/font-size:\s*var\(--font-size-caption\)/)
     expect(nameRule).toMatch(/--c-txt3/)
     expect(nameRule).toMatch(/font-weight:\s*400/)
     expect(src).not.toContain('max-w-[62%]')

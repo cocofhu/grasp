@@ -439,13 +439,13 @@ defineExpose({
         {{ p.name }}
         <span
           v-if="p.readonly || isReadonlyArtifactKind(p.kind)"
-          class="rounded-md ml-1.5 border border-line-strong bg-overlay px-1 py-px text-[10px] text-txt3"
+          class="rounded-md ml-1.5 border border-line-strong bg-overlay px-1 py-px text-micro text-txt3"
           data-testid="gate-readonly-badge"
           >{{ t('pages.gateApproval.readonlyBadge') }}</span
         >
         <span
           v-else
-          class="rounded-md ml-1.5 border border-accent/35 bg-accent-dim px-1 py-px text-[10px] text-accent-2"
+          class="rounded-md ml-1.5 border border-accent/35 bg-accent-dim px-1 py-px text-micro text-accent-2"
           >{{ t('pages.gateApproval.primaryBadge') }}</span
         >
       </button>
@@ -463,7 +463,7 @@ defineExpose({
       </div>
       <button
         type="button"
-        class="rounded-md shrink-0 border border-line-strong bg-elevated px-2.5 py-1 text-[11px] text-txt hover:bg-overlay"
+        class="rounded-md shrink-0 border border-line-strong bg-elevated px-2.5 py-1 text-caption text-txt hover:bg-overlay"
         @click="onRefreshExternal"
       >
         {{ t('pages.gateApproval.externalChangeRefresh') }}
@@ -493,19 +493,19 @@ defineExpose({
         </button>
       </div>
       <div class="flex items-center gap-2">
-        <span v-if="isReadonlyProduct" class="text-[11px] text-txt3">{{
+        <span v-if="isReadonlyProduct" class="text-caption text-txt3">{{
           t('pages.gateApproval.readonlyHint')
         }}</span>
-        <span v-else-if="isDirty" class="text-[11px] text-warn">{{ t('pages.gateApproval.dirtyHint') }}</span>
+        <span v-else-if="isDirty" class="text-caption text-warn">{{ t('pages.gateApproval.dirtyHint') }}</span>
         <span
           v-else-if="mode === 'preview' && canEditActive"
-          class="text-[11px] text-txt3"
+          class="text-caption text-txt3"
           >{{ t('pages.gateApproval.previewSavedOnly') }}</span
         >
         <button
           v-if="canEditActive"
           type="button"
-          class="inline-flex items-center gap-1.5 bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
+          class="inline-flex items-center gap-1.5 btn-accent px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-45"
           :disabled="!isDirty || saving"
           data-testid="gate-artifact-save"
           @click="save"
@@ -535,7 +535,7 @@ defineExpose({
       :class="fillParent ? 'min-h-0 flex-1' : 'min-h-[240px]'"
     >
       <div
-        class="flex items-center justify-between gap-2 border-b border-line bg-elevated/60 px-3 py-1.5 text-[11px] text-txt3"
+        class="flex items-center justify-between gap-2 border-b border-line bg-elevated/60 px-3 py-1.5 text-caption text-txt3"
       >
         <span>
           <template v-if="isReadonlyImage">
@@ -574,7 +574,7 @@ defineExpose({
         >
           <button
             type="button"
-            class="px-2 py-0.5 text-[11px]"
+            class="px-2 py-0.5 text-caption"
             :class="structMode === 'form' ? 'bg-overlay text-txt' : 'text-txt2'"
             data-testid="gate-struct-form"
             @click="structMode = 'form'"
@@ -583,7 +583,7 @@ defineExpose({
           </button>
           <button
             type="button"
-            class="px-2 py-0.5 text-[11px]"
+            class="px-2 py-0.5 text-caption"
             :class="structMode === 'json' ? 'bg-overlay text-txt' : 'text-txt2'"
             data-testid="gate-struct-json"
             @click="switchToStructJson"
@@ -596,7 +596,7 @@ defineExpose({
       <!-- Readonly image: artifact download / lazy load; no text edit -->
       <div
         v-if="isReadonlyImage"
-        class="flex min-h-[220px] flex-1 flex-col items-center justify-center gap-3 p-4 text-[13px] text-txt2"
+        class="flex min-h-[220px] flex-1 flex-col items-center justify-center gap-3 p-4 text-body-sm text-txt2"
         data-testid="gate-readonly-image"
       >
         <div v-if="imageLoading" class="text-txt3">{{ t('pages.gateApproval.loadingArtifact') }}</div>
@@ -608,7 +608,7 @@ defineExpose({
         />
         <div v-else class="text-center text-txt3">
           <div class="font-medium text-txt">{{ activeProduct?.name }}</div>
-          <div class="mt-1 text-[11px]">
+          <div class="mt-1 text-caption">
             {{
               imageError
                 ? t('pages.gateApproval.imageLoadFailed')
@@ -616,7 +616,7 @@ defineExpose({
             }}
           </div>
         </div>
-        <p class="max-w-[36ch] text-center text-[11px] text-txt3">
+        <p class="max-w-[36ch] text-center text-caption text-txt3">
           {{ t('pages.gateApproval.readonlyImageHint') }}
         </p>
       </div>
@@ -624,11 +624,11 @@ defineExpose({
       <!-- Non-image readonly: no edit, no image loader -->
       <div
         v-else-if="isReadonlyProduct"
-        class="flex min-h-[220px] flex-1 flex-col items-center justify-center gap-2 p-4 text-[13px] text-txt2"
+        class="flex min-h-[220px] flex-1 flex-col items-center justify-center gap-2 p-4 text-body-sm text-txt2"
         data-testid="gate-readonly-generic"
       >
         <div class="font-medium text-txt">{{ activeProduct?.name }}</div>
-        <p class="max-w-[36ch] text-center text-[11px] text-txt3">
+        <p class="max-w-[36ch] text-center text-caption text-txt3">
           {{ t('pages.gateApproval.readonlyHint') }}
         </p>
       </div>
@@ -667,14 +667,14 @@ defineExpose({
               @input="applyFormToDraft"
             />
           </div>
-          <p class="text-[11px] text-txt3">
+          <p class="text-caption text-txt3">
             {{ t('pages.gateApproval.formSubsetHint') }}
           </p>
         </div>
         <textarea
           v-else
           v-model="draft"
-          class="min-h-[280px] w-full flex-1 resize-y border-0 bg-transparent px-4 py-3 font-mono text-[12.5px] leading-relaxed text-txt outline-none"
+          class="min-h-[280px] w-full flex-1 resize-y border-0 bg-transparent px-4 py-3 font-mono text-size-12-5 leading-relaxed text-txt outline-none"
           data-testid="gate-artifact-textarea"
           spellcheck="false"
         />
@@ -697,7 +697,7 @@ defineExpose({
             data-testid="gate-preview-loading"
           >
             <Icon name="spinner" :size="28" class="text-accent" />
-            <p class="text-[12px] text-txt3">{{ t('pages.gateApproval.loadingArtifact') }}</p>
+            <p class="text-control text-txt3">{{ t('pages.gateApproval.loadingArtifact') }}</p>
           </div>
           <div
             v-else-if="htmlPreviewState === 'error'"
@@ -705,14 +705,14 @@ defineExpose({
             data-testid="gate-preview-error"
             role="alert"
           >
-            <p class="text-[13px] font-medium text-txt">{{ t('pages.gateApproval.previewLoadFailedTitle') }}</p>
-            <p class="max-w-[36ch] text-[12px] text-txt3">
+            <p class="text-body-sm font-medium text-txt">{{ t('pages.gateApproval.previewLoadFailedTitle') }}</p>
+            <p class="max-w-[36ch] text-control text-txt3">
               {{ t('pages.gateApproval.previewLoadFailedBody') }}
             </p>
-            <p v-if="loadError" class="max-w-[42ch] text-[11px] text-err">{{ loadError }}</p>
+            <p v-if="loadError" class="max-w-[42ch] text-caption text-err">{{ loadError }}</p>
             <button
               type="button"
-              class="mt-1 bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
+              class="mt-1 btn-accent px-3.5 py-1.5 text-xs font-medium"
               data-testid="gate-preview-retry"
               @click="emit('retry-load')"
             >
@@ -724,8 +724,8 @@ defineExpose({
             class="flex min-h-[200px] flex-col items-center justify-center gap-2.5 px-4 py-8 text-center"
             data-testid="gate-preview-empty"
           >
-            <p class="text-[13px] font-medium text-txt">{{ t('pages.gateApproval.previewEmptyTitle') }}</p>
-            <p class="max-w-[36ch] text-[12px] text-txt3">
+            <p class="text-body-sm font-medium text-txt">{{ t('pages.gateApproval.previewEmptyTitle') }}</p>
+            <p class="max-w-[36ch] text-control text-txt3">
               {{ t('pages.gateApproval.previewEmptyBody') }}
             </p>
           </div>
@@ -760,14 +760,14 @@ defineExpose({
         />
         <div
           v-else
-          class="whitespace-pre-wrap text-[13px] leading-relaxed text-txt2"
+          class="whitespace-pre-wrap text-body-sm leading-relaxed text-txt2"
         >{{ savedText }}</div>
       </div>
     </div>
 
     <div
       v-if="excludedNames?.length"
-      class="rounded-lg mx-3 mb-3 border border-dashed border-line-strong bg-elevated px-3 py-2.5 text-[11px] text-txt3"
+      class="rounded-lg mx-3 mb-3 border border-dashed border-line-strong bg-elevated px-3 py-2.5 text-caption text-txt3"
       data-testid="gate-excluded-produces"
     >
       <b class="font-medium text-txt2">{{ t('pages.gateApproval.excludedTitle') }}</b>

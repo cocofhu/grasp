@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
+import AppActionMenu from '@/components/ui/AppActionMenu.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppSwitch from '@/components/ui/AppSwitch.vue'
 import RunLaunchModal from '@/components/workflow/RunLaunchModal.vue'
@@ -22,8 +23,6 @@ const {
   runInputs,
   runImages,
   draftRestored,
-  openMenuId,
-  menuPosition,
   newWorkflowMenuOpen,
   baselineModalOpen,
   baselineName,
@@ -45,9 +44,7 @@ const {
   savingHomeWfId,
   toggleWorkflowShowOnHome,
   existingNames,
-  toggleMenu,
   toggleNewWorkflowMenu,
-  menuIdFor,
   reloadWorkflows,
   newWorkflow,
   openBaselineModal,
@@ -110,7 +107,7 @@ const {
     <div v-if="!visibleWorkflows.length" class="workflow-empty" data-testid="workflows-empty" :data-empty-kind="workflows.length ? 'search' : 'workspace'">
       <Icon :name="workflows.length ? 'search' : 'workflow'" :size="26" class="text-txt3" />
       <h2 class="text-base font-medium text-txt">{{ t(workflows.length ? 'nav.noMatchingWorkflows' : 'common.empty.noWorkflows') }}</h2>
-      <p class="max-w-sm text-[13px] leading-6 text-txt3">{{ t(workflows.length ? 'pages.workflowList.noMatchesHint' : 'pages.workflowList.emptyHint') }}</p>
+      <p class="max-w-sm text-body-sm leading-6 text-txt3">{{ t(workflows.length ? 'pages.workflowList.noMatchesHint' : 'pages.workflowList.emptyHint') }}</p>
       <AppButton v-if="workflows.length" variant="outline" @click="search = ''">{{ t('pages.workflowList.clearSearch') }}</AppButton>
       <div v-else class="mt-1 flex items-center gap-2">
         <AppButton variant="primary" icon="plus" @click="newWorkflow">{{ t('common.buttons.newWorkflow') }}</AppButton>
@@ -148,16 +145,14 @@ const {
               <button type="button" class="workflow-edit-action" @click="openEdit(w)">{{ t('common.buttons.edit') }}</button>
               <button type="button" class="workflow-run-action" @click="openRun(w)"><Icon name="play" :size="13" />{{ t('common.buttons.run') }}</button>
               <div class="relative" data-wf-menu>
-                <button type="button" class="workflow-more-action" :aria-label="t('pages.workflowList.moreActions')" :aria-expanded="openMenuId === w.id" aria-haspopup="menu" :aria-controls="openMenuId === w.id ? menuIdFor(w.id) : undefined" @click="toggleMenu(w.id, $event)"><Icon name="more" :size="16" /></button>
-                <Teleport to="body">
-                  <div v-if="openMenuId === w.id && menuPosition" :id="menuIdFor(w.id)" :style="menuPosition" class="fixed z-[100] w-[168px] rounded-lg border border-line bg-surface p-1 shadow-lg" role="menu" data-wf-menu @click.stop>
-                    <button type="button" role="menuitem" class="workflow-menu-action" :class="{ 'text-warn': isFavorite(w.id) }" data-testid="workflow-favorite-btn" @click="toggleWorkflowFavorite(w)"><Icon :name="isFavorite(w.id) ? 'star-filled' : 'star'" :size="14" />{{ isFavorite(w.id) ? t('common.buttons.unfavorite') : t('common.buttons.favorite') }}</button>
-                    <button type="button" role="menuitem" class="workflow-menu-action" :disabled="copyPreviewLoading === w.id" @click="openCopy(w)"><Icon name="copy" :size="14" />{{ copyPreviewLoading === w.id ? t('common.buttons.copying') : t('common.buttons.copy') }}</button>
-                    <button type="button" role="menuitem" class="workflow-menu-action" @click="openExport(w)"><Icon name="download" :size="14" />{{ t('common.buttons.export') }}</button>
-                    <div class="my-1 h-px bg-line" />
-                    <button type="button" role="menuitem" class="workflow-menu-action text-err" @click="openDeleteWf(w)"><Icon name="trash" :size="14" />{{ t('common.buttons.delete') }}</button>
-                  </div>
-                </Teleport>
+                <AppActionMenu class="workflow-more-action" v-slot="{ close }" :menu-id="'workflow-more-menu-' + w.id"
+                  :label="t('pages.workflowList.moreActions')" @open="newWorkflowMenuOpen = false">
+                  <button type="button" role="menuitem" class="row-menu-action workflow-menu-action" :class="{ 'text-warn': isFavorite(w.id) }" data-testid="workflow-favorite-btn" @click="toggleWorkflowFavorite(w)"><Icon :name="isFavorite(w.id) ? 'star-filled' : 'star'" :size="14" />{{ isFavorite(w.id) ? t('common.buttons.unfavorite') : t('common.buttons.favorite') }}</button>
+                  <button type="button" role="menuitem" class="row-menu-action workflow-menu-action" :disabled="copyPreviewLoading === w.id" @click="close(); openCopy(w)"><Icon name="copy" :size="14" />{{ copyPreviewLoading === w.id ? t('common.buttons.copying') : t('common.buttons.copy') }}</button>
+                  <button type="button" role="menuitem" class="row-menu-action workflow-menu-action" @click="close(); openExport(w)"><Icon name="download" :size="14" />{{ t('common.buttons.export') }}</button>
+                  <div class="my-1 h-px bg-line" />
+                  <button type="button" role="menuitem" class="row-menu-action workflow-menu-action text-err" @click="close(); openDeleteWf(w)"><Icon name="trash" :size="14" />{{ t('common.buttons.delete') }}</button>
+                </AppActionMenu>
               </div>
             </div>
           </td>
@@ -214,7 +209,7 @@ const {
       :close-on-backdrop="!creatingBaseline"
       @close="closeBaselineModal"
     >
-      <p class="mb-3 text-[13px] leading-relaxed text-txt2">
+      <p class="mb-3 text-body-sm leading-relaxed text-txt2">
         {{ t('pages.workspace.newWorkflow.modalHint') }}
       </p>
       <div class="mb-4">
@@ -233,7 +228,7 @@ const {
       <RepoChoiceList v-model="baselineRepos" :projects="baselineProjects" :loading="baselineProjectsLoading" />
       <div
         v-if="baselineCreateError"
-        class="mt-3 flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err"
+        class="mt-3 flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err"
         role="alert"
       >
         <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
@@ -263,7 +258,7 @@ const {
       data-testid="onboarding-agents-gate"
       @close="closeOnboardingGate"
     >
-      <p class="text-[13px] leading-relaxed text-txt2" data-testid="onboarding-agents-gate-body">
+      <p class="text-body-sm leading-relaxed text-txt2" data-testid="onboarding-agents-gate-body">
         {{ t('pages.workspace.newWorkflow.agentsRequired', { missing: onboardingGateMissing.join(t('pages.onboarding.team.listSep')) }) }}
       </p>
       <template #footer>
@@ -278,18 +273,20 @@ const {
 
     <AppModal
       :open="!!deleteWfTarget"
+      trap-focus
+      close-on-esc
       :title="t('pages.workflowList.deleteTitle', { name: deleteWfTarget?.name || '' })"
-      @close="deleteWfTarget = null"
+      @close="!deletingWf && (deleteWfTarget = null)"
     >
       <div class="space-y-3 text-sm text-txt2">
-        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
           <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
           {{ t('pages.workflowList.deleteWarning') }}
         </div>
         <p>{{ t('pages.workflowList.deleteConfirm', { name: deleteWfTarget?.name }) }}</p>
         <div
           v-if="deleteWfError"
-          class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err"
+          class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err"
         >
           <Icon name="alert" :size="14" class="mt-0.5" />{{ deleteWfError }}
         </div>
@@ -310,14 +307,14 @@ const {
 <style scoped>
 .workflow-toolbar { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 18px; }
 .workflow-toolbar-actions { display: flex; align-items: center; gap: 6px; }
-.workflow-new-trigger { align-items: stretch; height: 36px; gap: 0; padding: 0; border-radius: 8px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
-:global(html.light .workflow-new-trigger) { box-shadow: 0 1px 1px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.06); }
+.workflow-new-trigger { align-items: stretch; height: 36px; gap: 0; padding: 0; border-radius: var(--radius-control); box-shadow: 0 1px 2px rgb(var(--c-black) / 0.45); }
+:global(html.light .workflow-new-trigger) { box-shadow: 0 1px 1px rgb(var(--c-shadow-cool) / 0.08), 0 1px 2px rgb(var(--c-shadow-cool) / 0.06); }
 .workflow-new-trigger :deep(> span:not(.hover-ink)) { display: flex; height: 100%; align-items: stretch; gap: 0; }
 .workflow-new-main { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px 0 12px; }
-.workflow-new-caret { display: inline-flex; align-items: center; padding: 0 10px; box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.28); }
-.workflow-search { display: flex; width: min(320px, 100%); min-width: 0; height: 36px; align-items: center; gap: 8px; border: 1px solid rgb(var(--c-line)); border-radius: 8px; padding: 0 10px; color: rgb(var(--c-txt3)); }
+.workflow-new-caret { display: inline-flex; align-items: center; padding: 0 10px; box-shadow: inset 1px 0 0 rgb(var(--c-white) / 0.28); }
+.workflow-search { display: flex; width: min(320px, 100%); min-width: 0; height: 36px; align-items: center; gap: 8px; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-control); padding: 0 10px; color: rgb(var(--c-txt3)); }
 .workflow-search:focus-within { border-color: rgb(var(--c-accent) / .5); }
-.workflow-search input { width: 100%; min-width: 0; background: transparent; color: rgb(var(--c-txt)); font-size: 13px; outline: none; }
+.workflow-search input { width: 100%; min-width: 0; background: transparent; color: rgb(var(--c-txt)); font-size: var(--font-size-body-sm); outline: none; }
 .workflow-directory-viewport { container: workflow-directory / inline-size; }
 .workflow-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 16px; text-align: center; }
 .workflow-directory { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; }
@@ -325,29 +322,28 @@ const {
 .workflow-col-home { width: 72px; }
 .workflow-col-updated { width: 82px; }
 .workflow-col-actions { width: 142px; }
-.workflow-directory th { height: 38px; padding: 0 12px; border-bottom: 1px solid rgb(var(--c-line)); color: rgb(var(--c-txt3)); font-size: 11px; font-weight: 400; white-space: nowrap; }
+.workflow-directory th { height: 38px; padding: 0 12px; border-bottom: 1px solid rgb(var(--c-line)); color: rgb(var(--c-txt3)); font-size: var(--font-size-caption); font-weight: 400; white-space: nowrap; }
 .workflow-directory td { padding: 15px 12px; border-bottom: 1px solid rgb(var(--c-line) / .65); vertical-align: middle; }
 .workflow-directory th:last-child, .workflow-directory td:last-child { padding-right: 0; }
 .workflow-row { cursor: pointer; }
 .workflow-row:hover { background: rgb(var(--c-txt) / .018); }
-.workflow-name { display: block; max-width: 100%; overflow: hidden; color: rgb(var(--c-txt)); font-size: 13px; font-weight: 500; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.workflow-name { display: block; max-width: 100%; overflow: hidden; color: rgb(var(--c-txt)); font-size: var(--font-size-body-sm); font-weight: 500; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .workflow-name:hover { color: rgb(var(--c-accent-2)); }
-.workflow-description { margin-top: 4px; overflow: hidden; color: rgb(var(--c-txt3)); font-size: 12px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-.workflow-status { display: inline-flex; align-items: center; gap: 6px; height: 30px; color: rgb(var(--c-txt2)); font-size: 12px; line-height: 18px; white-space: nowrap; }
+.workflow-description { margin-top: 4px; overflow: hidden; color: rgb(var(--c-txt3)); font-size: var(--font-size-control); line-height: var(--line-height-px-18); text-overflow: ellipsis; white-space: nowrap; }
+.workflow-status { display: inline-flex; align-items: center; gap: 6px; height: 30px; color: rgb(var(--c-txt2)); font-size: var(--font-size-control); line-height: var(--line-height-px-18); white-space: nowrap; }
 .workflow-status-dot { width: 5px; height: 5px; flex: none; border-radius: 50%; background: rgb(var(--c-txt3) / .6); }
-.workflow-status-label { line-height: 18px; }
+.workflow-status-label { line-height: var(--line-height-px-18); }
 .workflow-status[data-status="published"] > .workflow-status-dot { background: rgb(var(--c-ok) / .7); }
 .workflow-home-cell { text-align: center; }
 .workflow-home-switch { transform: scale(.85); transform-origin: center; }
 .workflow-mobile-label { display: none; }
-.workflow-updated-cell { color: rgb(var(--c-txt3)); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.workflow-updated-cell { color: rgb(var(--c-txt3)); font-size: var(--font-size-control); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .workflow-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; white-space: nowrap; }
-.workflow-row-actions > button, .workflow-more-action { display: inline-flex; min-height: 30px; align-items: center; justify-content: center; gap: 5px; border-radius: 6px; padding: 0 7px; color: rgb(var(--c-txt2)); font-size: 12px; }
+.workflow-row-actions > button, .workflow-row-actions :deep(.workflow-more-action) { display: inline-flex; min-height: 30px; align-items: center; justify-content: center; gap: 5px; border-radius: var(--radius-6); padding: 0 7px; color: rgb(var(--c-txt2)); font-size: var(--font-size-control); }
 .workflow-row-actions > .workflow-run-action { color: rgb(var(--c-accent-2)); }
-.workflow-row-actions button:hover { background: rgb(var(--c-txt) / .04); }
-.workflow-more-action { width: 28px; padding: 0; color: rgb(var(--c-txt3)); }
-.workflow-menu-action { display: flex; width: 100%; min-height: 36px; align-items: center; gap: 8px; border-radius: 6px; padding: 8px 10px; color: rgb(var(--c-txt2)); text-align: left; font-size: 12px; }
-.workflow-menu-action:hover { background: rgb(var(--c-txt) / .045); }
+.workflow-row-actions :deep(button:hover) { background: rgb(var(--c-txt) / .04); }
+.workflow-row-actions :deep(.workflow-more-action) { width: 28px; padding: 0; color: rgb(var(--c-txt3)); }
+.workflow-menu-action { color: rgb(var(--c-txt2)); }
 .workflow-menu-action.text-err { color: rgb(var(--c-err)); }
 .workflow-menu-action:disabled { opacity: .5; }
 @container workflow-directory (max-width: 740px) {
@@ -358,7 +354,7 @@ const {
   .workflow-name-cell { grid-area: name; }
   .workflow-status-cell { grid-area: status; justify-self: end; }
   .workflow-home-cell { grid-area: home; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
-  .workflow-mobile-label { display: inline; color: rgb(var(--c-txt3)); font-size: 11px; }
+  .workflow-mobile-label { display: inline; color: rgb(var(--c-txt3)); font-size: var(--font-size-caption); }
   .workflow-updated-cell { grid-area: updated; }
   .workflow-actions-cell { grid-area: actions; }
 }
@@ -366,7 +362,7 @@ const {
   .workflow-toolbar { gap: 10px; padding-bottom: 12px; }
   .workflow-search { width: 100%; height: 40px; }
   .workflow-toolbar-actions { justify-content: flex-end; width: 100%; }
-  .workflow-row-actions > button, .workflow-more-action, .workflow-menu-action { min-height: 44px; }
+  .workflow-row-actions > button, .workflow-row-actions :deep(.workflow-more-action), .workflow-menu-action { min-height: 44px; }
   .workflow-status { height: auto; }
 }
 </style>

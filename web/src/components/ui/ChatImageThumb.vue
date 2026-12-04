@@ -65,8 +65,8 @@ const failCardClass = computed(() => {
 
 const hintClass = computed(() =>
   props.size === 'xs'
-    ? 'text-[8px] leading-tight'
-    : 'text-[10px] leading-tight',
+    ? 'text-size-8 leading-tight'
+    : 'text-micro leading-tight',
 )
 
 const displaySrc = computed(() => {
@@ -178,19 +178,19 @@ function onPreviewClick() {
     data-image-failed="1"
   >
     <div
-      class="flex h-7 w-7 items-center justify-center rounded border border-err/35 text-red-300"
+      class="flex h-7 w-7 items-center justify-center rounded border border-err/35 text-image-error"
       aria-hidden="true"
     >
       <Icon name="image-off" :size="16" :interactive="false" />
     </div>
-    <div class="text-[12px] font-semibold text-red-300">{{ t('common.chatImage.imageLoadFailed') }}</div>
+    <div class="text-control font-semibold text-image-error">{{ t('common.chatImage.imageLoadFailed') }}</div>
     <div
-      class="truncate font-mono text-[11px] text-txt2"
+      class="truncate font-mono text-caption text-txt2"
       :title="label"
     >{{ label }}</div>
     <button
       type="button"
-      class="rounded-md bg-accent px-2.5 py-1 text-left text-[12px] text-white hover:brightness-110"
+      class="rounded-md bg-accent px-2.5 py-1 text-left text-control text-white hover:brightness-110"
       :data-testid="retryTestId"
       @click.stop="retryLoad"
     >
@@ -237,7 +237,7 @@ function onPreviewClick() {
       @load="onImgLoad"
     />
     <span
-      class="pointer-events-none absolute inset-x-0 bottom-0 bg-black/45 px-0.5 py-0.5 text-center text-[9px] leading-tight text-txt2"
+      class="pointer-events-none absolute inset-x-0 bottom-0 bg-black/45 px-0.5 py-0.5 text-center text-size-9 leading-tight text-txt2"
     >{{ t('common.chatImage.previewUnavailable') }}</span>
     <span class="pointer-events-none absolute left-1 top-1 rounded bg-black/45 p-0.5 text-white" aria-hidden="true">
       <Icon name="image" :size="size === 'xs' ? 8 : 12" :interactive="false" />

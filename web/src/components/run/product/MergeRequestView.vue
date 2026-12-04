@@ -48,7 +48,7 @@ function linkLabel(provider?: string) {
   <ArtifactReportDocument>
 
   <div class="space-y-4">
-    <div v-if="doc.summary" class="report-summary group flex items-start gap-1 text-[13px] leading-relaxed text-txt2">
+    <div v-if="doc.summary" class="report-summary group flex items-start gap-1 text-body-sm leading-relaxed text-txt2">
       <span class="min-w-0 flex-1">{{ doc.summary }}</span>
       <AnnotateBtn json-path="summary" label="概述" />
     </div>
@@ -65,9 +65,9 @@ function linkLabel(provider?: string) {
           data-testid="merge-request-item"
         >
           <div class="flex flex-wrap items-center gap-2">
-            <span class="min-w-0 truncate text-[13px] font-semibold text-txt" :title="it.repo">{{ it.repo }}</span>
+            <span class="min-w-0 truncate text-body-sm font-semibold text-txt" :title="it.repo">{{ it.repo }}</span>
             <span
-              class="shrink-0 rounded border px-1.5 py-0.5 text-[11px] font-medium"
+              class="shrink-0 rounded border px-1.5 py-0.5 text-caption font-medium"
               :class="stateCls(it.state)"
               data-testid="merge-request-state"
             >{{ stateLabel(it.state) }}</span>
@@ -77,19 +77,19 @@ function linkLabel(provider?: string) {
               :href="it.url"
               target="_blank"
               rel="noopener noreferrer"
-              class="ml-auto inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-accent-2 hover:underline"
+              class="ml-auto inline-flex shrink-0 items-center gap-1 text-caption font-medium text-accent-2 hover:underline"
               data-testid="merge-request-link"
             >
               <Icon name="globe" :size="12" />{{ linkLabel(it.provider) }}
             </a>
           </div>
-          <div class="mt-1 flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-txt3" data-testid="merge-request-branches">
+          <div class="mt-1 flex min-w-0 items-center gap-1.5 font-mono text-caption text-txt3" data-testid="merge-request-branches">
             <Icon name="branch" :size="12" class="shrink-0" />
             <span class="truncate" :title="it.sourceBranch">{{ it.sourceBranch }}</span>
             <span class="shrink-0">→</span>
             <span class="truncate" :title="it.targetBranch">{{ it.targetBranch }}</span>
           </div>
-          <div v-if="it.note" class="mt-1 text-[13px] leading-relaxed text-txt2">{{ it.note }}</div>
+          <div v-if="it.note" class="mt-1 text-body-sm leading-relaxed text-txt2">{{ it.note }}</div>
         </div>
       </div>
     </section>

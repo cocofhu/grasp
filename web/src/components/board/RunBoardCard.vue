@@ -37,7 +37,7 @@ const progressWidth = computed(() => `${Math.min(100, Math.max(0, props.run.prog
     @click="emit('select', run)"
   >
     <div class="mb-2 flex items-start justify-between gap-2">
-      <div class="min-w-0 text-[13px] font-medium leading-snug text-txt [overflow-wrap:anywhere]" :title="title">
+      <div class="min-w-0 text-body-sm font-medium leading-snug text-txt [overflow-wrap:anywhere]" :title="title">
         {{ title }}
       </div>
       <div class="flex shrink-0 flex-col items-end gap-1">
@@ -50,7 +50,7 @@ const progressWidth = computed(() => `${Math.min(100, Math.max(0, props.run.prog
       <span aria-hidden="true">·</span>
       <span class="font-mono">#{{ shortId }}</span>
     </div>
-    <div v-if="nodeLine" class="text-[11px] leading-snug text-txt3 [overflow-wrap:anywhere]">
+    <div v-if="nodeLine" class="text-caption leading-snug text-txt3 [overflow-wrap:anywhere]">
       {{ nodeLine }}
     </div>
     <div v-if="showProgress" class="mt-2 h-0.5 overflow-hidden rounded-full bg-elevated">

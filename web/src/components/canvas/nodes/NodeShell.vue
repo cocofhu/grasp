@@ -121,7 +121,7 @@ function pick(action: NodeMenuAction) {
           v-if="data.renaming"
           ref="renameInput"
           v-model="renameValue"
-          class="nodrag w-full rounded-md border border-accent bg-base px-1.5 py-0.5 text-[13px] font-semibold text-txt outline-none"
+          class="nodrag w-full rounded-md border border-accent bg-base px-1.5 py-0.5 text-body-sm font-semibold text-txt outline-none"
           data-testid="canvas-node-rename"
           @keydown.enter.prevent="commitRename()"
           @keydown.esc.stop.prevent="commitRename(true)"
@@ -190,7 +190,7 @@ function pick(action: NodeMenuAction) {
     <div v-if="isRun && data.status === 'waiting_human' && ctx" class="cnode-reply">
       <button
         type="button"
-        class="nodrag inline-flex h-6 items-center gap-1 rounded-md bg-warn px-2 text-[11px] font-medium text-base hover:opacity-90"
+        class="nodrag inline-flex h-6 items-center gap-1 rounded-md bg-warn px-2 font-medium text-base hover:opacity-90"
         data-testid="canvas-node-reply"
         @click.stop="ctx.onReply(id)"
       >

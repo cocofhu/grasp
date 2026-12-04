@@ -132,7 +132,7 @@ describe('SoloModelSelect', () => {
     const slider = element('solo-effort-slider') as HTMLInputElement
     expect(slider.max).toBe('2')
     expect(slider.value).toBe('2')
-    expect(document.querySelectorAll('.solo-effort-tick')).toHaveLength(3)
+    expect(document.querySelectorAll('.effort-slider__tick')).toHaveLength(3)
     expect(element('solo-effort-current')?.textContent).toBe('高')
     expect(wrapper.get('[data-testid="solo-model-effort-label"]').text()).toBe('高')
     expect(element('solo-effort-panel')?.textContent).not.toContain('默认')
@@ -153,7 +153,7 @@ describe('SoloModelSelect', () => {
     const slider = element('solo-effort-slider') as HTMLInputElement
     expect(slider.max).toBe('2')
     expect(slider.value).toBe('0')
-    expect(document.querySelectorAll('.solo-effort-tick')).toHaveLength(3)
+    expect(document.querySelectorAll('.effort-slider__tick')).toHaveLength(3)
     expect(element('solo-effort-current')?.textContent).toBe('低')
     expect(wrapper.get('[data-testid="solo-model-effort-label"]').text()).toBe('低')
     expect(element('solo-effort-panel')?.textContent).not.toContain('默认')
@@ -348,8 +348,8 @@ describe('SoloModelSelect', () => {
     const modelCss = source('SoloModelSelect.vue')
     const shell = source('SoloPickerShell.vue')
     expect(modelCss).toMatch(/\.solo-model-option-name,\s*\.solo-model-option-note\s*\{[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis[^}]*white-space:\s*nowrap/s)
-    expect(modelCss).toMatch(/\.solo-model-option-name\s*\{[^}]*font-size:\s*13px[^}]*line-height:\s*18px/s)
-    expect(modelCss).toMatch(/\.solo-model-option-note\s*\{[^}]*font-size:\s*10px[^}]*line-height:\s*14px/s)
+    expect(modelCss).toMatch(/\.solo-model-option-name\s*\{[^}]*font-size:\s*var\(--font-size-body-sm\)[^}]*line-height:\s*var\(--line-height-px-18\)/s)
+    expect(modelCss).toMatch(/\.solo-model-option-note\s*\{[^}]*font-size:\s*var\(--font-size-micro\)[^}]*line-height:\s*var\(--line-height-px-14\)/s)
     expect(shell).toMatch(/\.solo-picker__panel--compact \.solo-picker__list :deep\(\.solo-model-option\)\s*\{[^}]*height:\s*48px[^}]*min-height:\s*48px[^}]*max-height:\s*48px/s)
   })
 

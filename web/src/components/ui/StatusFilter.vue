@@ -137,9 +137,9 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
 <style scoped>
 .status-filter-cb--checked {
-  border-color: #7b61ff;
-  background: #7b61ff;
-  box-shadow: 0 0 0 1px #7b61ff;
+  border-color: rgb(var(--c-accent));
+  background: rgb(var(--c-accent));
+  box-shadow: 0 0 0 1px rgb(var(--c-accent));
 }
 
 html.light .status-filter-cb--checked {

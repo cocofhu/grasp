@@ -30,7 +30,7 @@ const { t } = useI18n()
         <Icon name="plus" :size="16" />
       </span>
       <span class="min-w-0">
-        <span class="block text-[13px] font-semibold text-txt">{{ t('pages.workspace.newWorkflow.scratch') }}</span>
+        <span class="block text-body-sm font-semibold text-txt">{{ t('pages.workspace.newWorkflow.scratch') }}</span>
         <span class="mt-0.5 block text-xs leading-snug text-txt3">{{ t('pages.workspace.newWorkflow.scratchDesc') }}</span>
       </span>
     </button>
@@ -45,7 +45,7 @@ const { t } = useI18n()
         <Icon name="trigger" :size="16" />
       </span>
       <span class="min-w-0">
-        <span class="block text-[13px] font-semibold text-txt">{{ t('pages.workspace.newWorkflow.baseline') }}</span>
+        <span class="block text-body-sm font-semibold text-txt">{{ t('pages.workspace.newWorkflow.baseline') }}</span>
         <span class="mt-0.5 block text-xs leading-snug text-txt3">{{ t('pages.workspace.newWorkflow.baselineDesc') }}</span>
       </span>
     </button>
@@ -55,9 +55,9 @@ const { t } = useI18n()
 <style scoped>
 .new-workflow-menu {
   width: min(300px, calc(100vw - 32px));
-  box-shadow: 0 16px 40px -18px rgba(0, 0, 0, 0.72);
+  box-shadow: 0 16px 40px -18px rgb(var(--c-black) / 0.72);
 }
 :global(html.light .new-workflow-menu) {
-  box-shadow: 0 16px 40px -20px rgba(16, 24, 40, 0.35);
+  box-shadow: 0 16px 40px -20px rgb(var(--c-shadow-cool) / 0.35);
 }
 </style>

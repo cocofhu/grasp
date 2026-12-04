@@ -102,8 +102,8 @@ const iconName = computed(() => {
 .thought-summary-status {
   gap: 6px;
   color: var(--chat-muted, rgb(var(--c-txt2)));
-  font-size: 12px;
-  line-height: 20px;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-px-20);
 }
 .thought-summary-icon { flex-shrink: 0; width: 12px; height: 12px; }
 .thought-summary-title { min-width: 0; font-weight: 500; }
@@ -111,7 +111,7 @@ const iconName = computed(() => {
   flex-shrink: 0;
   margin-left: auto;
   padding-left: 8px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   white-space: nowrap;
 }
 .thought-summary-status[data-state="streaming"] .thought-summary-icon,

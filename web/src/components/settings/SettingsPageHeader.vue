@@ -11,7 +11,7 @@ withDefaults(defineProps<{ icon: string; title: string; description?: string; le
         <Icon :name="icon" :size="20" :interactive="false" />
       </span>
       <div class="min-w-0">
-        <component :is="level === 1 ? 'h1' : 'h2'" class="settings-page-header-title">{{ title }}</component>
+        <component :is="level === 1 ? 'h1' : 'h2'" class="settings-page-header-title page-heading">{{ title }}</component>
         <p v-if="description" class="settings-page-header-desc">{{ description }}</p>
       </div>
     </div>
@@ -40,16 +40,14 @@ withDefaults(defineProps<{ icon: string; title: string; description?: string; le
   align-items: center;
   justify-content: center;
   border: 1px solid rgb(var(--c-accent) / .16);
-  border-radius: 11px;
+  border-radius: var(--radius-11);
   color: rgb(var(--c-accent-2));
   background: rgb(var(--c-accent) / .08);
 }
 .settings-page-header-title {
   margin: 0;
-  color: rgb(var(--c-txt));
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 30px;
+  font-size: var(--font-size-22);
+  line-height: var(--line-height-px-30);
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
@@ -57,8 +55,8 @@ withDefaults(defineProps<{ icon: string; title: string; description?: string; le
   margin: 2px 0 0;
   max-width: 640px;
   color: rgb(var(--c-txt3));
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-px-20);
 }
 .settings-page-header-actions {
   display: flex;
@@ -71,8 +69,8 @@ withDefaults(defineProps<{ icon: string; title: string; description?: string; le
 .settings-page-header-actions:empty { display: none; }
 @media (max-width: 767px) {
   .settings-page-header { flex-wrap: wrap; }
-  .settings-page-header-emblem { width: 36px; height: 36px; border-radius: 10px; }
-  .settings-page-header-title { font-size: 20px; line-height: 28px; }
+  .settings-page-header-emblem { width: 36px; height: 36px; border-radius: var(--radius-10); }
+  .settings-page-header-title { font-size: var(--font-size-20); line-height: var(--line-height-px-28); }
   .settings-page-header-actions { width: 100%; justify-content: flex-start; padding-left: 50px; }
 }
 </style>

@@ -13,14 +13,7 @@ import {
 } from '@/lib/run/tokenUsage'
 import type { TokenUsage, TokenUsageByModel } from '@/lib/shared/types'
 import UnknownModelBadge from '@/components/ui/UnknownModelBadge.vue'
-
-/** Demo-aligned segment colors for composition bar + quad dots. */
-const PART_COLORS = {
-  input: '#60A5FA',
-  output: '#34D399',
-  cacheRead: '#7B61FF',
-  cacheWrite: '#FBBF24',
-} as const
+import { RUN_TOKEN_PART_COLORS } from '@/components/token-analytics/tokenStatsShared'
 
 const props = defineProps<{
   /** Merged run total (optional; derived from by-model when omitted). */
@@ -95,14 +88,14 @@ function barTitle(row: { inputTokens: number; outputTokens: number; cacheReadTok
     class="rounded-lg mt-3 overflow-x-clip border border-line bg-surface"
   >
     <div class="flex items-baseline justify-between gap-2 border-b border-line px-2.5 py-2">
-      <h4 class="m-0 text-[13px] font-semibold text-txt">{{ t('pages.tokenByModel.modelTableTitle') }}</h4>
-      <span class="shrink-0 font-mono text-[11px] tabular-nums text-txt3">
+      <h4 class="m-0 text-body-sm font-semibold text-txt">{{ t('pages.tokenByModel.modelTableTitle') }}</h4>
+      <span class="shrink-0 font-mono text-caption tabular-nums text-txt3">
         Σ {{ fmtTokenCount(rowsSum) }}
         <span v-if="total != null && rowsSum === total" class="ml-1 text-ok">= {{ t('pages.executionStats.totalTokens') }}</span>
       </span>
     </div>
 
-    <div v-if="!rows.length" class="px-2.5 py-4 text-center text-[12.5px] text-txt3">
+    <div v-if="!rows.length" class="px-2.5 py-4 text-center text-size-12-5 text-txt3">
       {{ t('pages.executionStats.empty') }}
     </div>
 
@@ -118,13 +111,13 @@ function barTitle(row: { inputTokens: number; outputTokens: number; cacheReadTok
         <!-- 首行：名 + 来源徽章 + 右侧小计 -->
         <div class="flex min-w-0 items-center gap-1.5">
           <span
-            class="min-w-0 truncate text-[12.5px] font-semibold"
+            class="min-w-0 truncate text-size-12-5 font-semibold"
             :class="showUnknownVisual(row.modelKey, row.unknown) ? 'text-txt3' : row.filled ? 'text-ok' : 'text-txt'"
             :title="modelLabel(row.modelKey, row.unknown)"
           >{{ modelLabel(row.modelKey, row.unknown) }}</span>
           <UnknownModelBadge v-if="showUnknownVisual(row.modelKey, row.unknown)" />
           <span
-            class="rounded-lg inline-flex shrink-0 items-center border px-1.5 py-px text-[10.5px] leading-none"
+            class="rounded-lg inline-flex shrink-0 items-center border px-1.5 py-px text-size-10-5 leading-none"
             :class="
               row.unknown && !row.filled
                 ? 'border-warn/35 bg-warn/8 text-warn'
@@ -135,8 +128,8 @@ function barTitle(row: { inputTokens: number; outputTokens: number; cacheReadTok
             class="ml-auto flex shrink-0 items-baseline gap-1 pl-2"
             :title="`${t('pages.tokenByModel.colSubtotal')} ${fmtTokenCount(row.total)} token`"
           >
-            <b class="font-mono text-[13.5px] font-semibold tabular-nums text-txt">{{ fmtCompactTokenCount(row.total) }}</b>
-            <span class="text-[10.5px] text-txt3">{{ t('pages.executionStats.tokenUnit') }}</span>
+            <b class="font-mono text-size-13-5 font-semibold tabular-nums text-txt">{{ fmtCompactTokenCount(row.total) }}</b>
+            <span class="text-size-10-5 text-txt3">{{ t('pages.executionStats.tokenUnit') }}</span>
           </span>
         </div>
 
@@ -148,22 +141,22 @@ function barTitle(row: { inputTokens: number; outputTokens: number; cacheReadTok
           <i
             v-if="partPct(row.inputTokens, row.total) > 0"
             class="block h-full"
-            :style="{ width: `${partPct(row.inputTokens, row.total)}%`, background: PART_COLORS.input }"
+            :style="{ width: `${partPct(row.inputTokens, row.total)}%`, background: RUN_TOKEN_PART_COLORS.input }"
           />
           <i
             v-if="partPct(row.outputTokens, row.total) > 0"
             class="block h-full"
-            :style="{ width: `${partPct(row.outputTokens, row.total)}%`, background: PART_COLORS.output }"
+            :style="{ width: `${partPct(row.outputTokens, row.total)}%`, background: RUN_TOKEN_PART_COLORS.output }"
           />
           <i
             v-if="partPct(row.cacheReadTokens, row.total) > 0"
             class="block h-full"
-            :style="{ width: `${partPct(row.cacheReadTokens, row.total)}%`, background: PART_COLORS.cacheRead }"
+            :style="{ width: `${partPct(row.cacheReadTokens, row.total)}%`, background: RUN_TOKEN_PART_COLORS.cacheRead }"
           />
           <i
             v-if="partPct(row.cacheWriteTokens, row.total) > 0"
             class="block h-full"
-            :style="{ width: `${partPct(row.cacheWriteTokens, row.total)}%`, background: PART_COLORS.cacheWrite }"
+            :style="{ width: `${partPct(row.cacheWriteTokens, row.total)}%`, background: RUN_TOKEN_PART_COLORS.cacheWrite }"
           />
         </div>
 
@@ -173,45 +166,45 @@ function barTitle(row: { inputTokens: number; outputTokens: number; cacheReadTok
           style="grid-template-columns: repeat(auto-fit, minmax(96px, 1fr))"
         >
           <div class="min-w-0 bg-base px-1.5 py-1">
-            <div class="flex items-center gap-1 text-[10.5px] text-txt3">
-              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: PART_COLORS.input }" />
+            <div class="flex items-center gap-1 text-size-10-5 text-txt3">
+              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: RUN_TOKEN_PART_COLORS.input }" />
               input
             </div>
             <div
-              class="mt-px truncate font-mono text-[12.5px] tabular-nums"
+              class="mt-px truncate font-mono text-size-12-5 tabular-nums"
               :class="row.inputTokens ? 'text-txt' : 'text-txt3'"
               :title="`${fmtTokenCount(row.inputTokens)} token`"
             >{{ fmtCompactTokenCount(row.inputTokens) }}</div>
           </div>
           <div class="min-w-0 bg-base px-1.5 py-1">
-            <div class="flex items-center gap-1 text-[10.5px] text-txt3">
-              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: PART_COLORS.output }" />
+            <div class="flex items-center gap-1 text-size-10-5 text-txt3">
+              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: RUN_TOKEN_PART_COLORS.output }" />
               output
             </div>
             <div
-              class="mt-px truncate font-mono text-[12.5px] tabular-nums"
+              class="mt-px truncate font-mono text-size-12-5 tabular-nums"
               :class="row.outputTokens ? 'text-txt' : 'text-txt3'"
               :title="`${fmtTokenCount(row.outputTokens)} token`"
             >{{ fmtCompactTokenCount(row.outputTokens) }}</div>
           </div>
           <div class="min-w-0 bg-base px-1.5 py-1">
-            <div class="flex items-center gap-1 text-[10.5px] text-txt3">
-              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: PART_COLORS.cacheRead }" />
+            <div class="flex items-center gap-1 text-size-10-5 text-txt3">
+              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: RUN_TOKEN_PART_COLORS.cacheRead }" />
               cacheRead
             </div>
             <div
-              class="mt-px truncate font-mono text-[12.5px] tabular-nums"
+              class="mt-px truncate font-mono text-size-12-5 tabular-nums"
               :class="row.cacheReadTokens ? 'text-txt' : 'text-txt3'"
               :title="`${fmtTokenCount(row.cacheReadTokens)} token`"
             >{{ fmtCompactTokenCount(row.cacheReadTokens) }}</div>
           </div>
           <div class="min-w-0 bg-base px-1.5 py-1">
-            <div class="flex items-center gap-1 text-[10.5px] text-txt3">
-              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: PART_COLORS.cacheWrite }" />
+            <div class="flex items-center gap-1 text-size-10-5 text-txt3">
+              <em class="inline-block h-1.5 w-1.5 shrink-0 not-italic" :style="{ background: RUN_TOKEN_PART_COLORS.cacheWrite }" />
               cacheWrite
             </div>
             <div
-              class="mt-px truncate font-mono text-[12.5px] tabular-nums"
+              class="mt-px truncate font-mono text-size-12-5 tabular-nums"
               :class="row.cacheWriteTokens ? 'text-txt' : 'text-txt3'"
               :title="`${fmtTokenCount(row.cacheWriteTokens)} token`"
             >{{ fmtCompactTokenCount(row.cacheWriteTokens) }}</div>

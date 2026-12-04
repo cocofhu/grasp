@@ -25,7 +25,7 @@ const label = computed(() => (props.busy && props.status === 'running' ? t('page
   width: 8px;
   height: 8px;
   flex-shrink: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgb(var(--c-txt3) / 0.5);
 }
 .solo-dot--running {
@@ -50,7 +50,7 @@ const label = computed(() => (props.busy && props.status === 'running' ? t('page
   position: absolute;
   inset: -3px;
   border: 1.5px solid rgb(var(--c-ok) / 0.55);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   animation: solo-dot-ring 1.6s ease-out infinite;
   content: '';
 }

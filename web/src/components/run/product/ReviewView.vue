@@ -51,7 +51,7 @@ function sev(s?: string) {
 <template>
   <ArtifactReportDocument>
     <header class="mb-5" data-testid="review-conclusion">
-      <p class="mb-1.5 text-[11px] text-txt3">{{ t('pages.product.review.verdict') }}</p>
+      <p class="mb-1.5 text-caption text-txt3">{{ t('pages.product.review.verdict') }}</p>
       <h2 class="report-title flex items-center gap-2"><Icon :name="verdict.icon" :size="16" :interactive="false" :class="verdict.cls" />{{ verdict.label }}</h2>
     </header>
 
@@ -65,12 +65,12 @@ function sev(s?: string) {
       <div>
         <div v-for="(f, i) in doc.findings" :key="f.id || i" class="report-item group" data-testid="review-finding">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium" :class="sev(f.severity).cls">{{ sev(f.severity).label }}</span>
+            <span class="shrink-0 rounded px-1.5 py-0.5 text-caption font-medium" :class="sev(f.severity).cls">{{ sev(f.severity).label }}</span>
             <h4 class="min-w-0 flex-1" :data-json-path="`findings[${f.id || i}]`" :data-label="f.title || `意见 ${i + 1}`">{{ f.title }}</h4>
             <AnnotateBtn :json-path="`findings[${f.id || i}]`" :label="f.title || `意见 ${i + 1}`" />
           </div>
-          <code v-if="f.file" class="mt-1 block break-all font-mono text-[11px] text-txt3">{{ f.file }}<span v-if="f.line">:{{ f.line }}</span></code>
-          <p v-if="f.detail" class="mt-2 text-[13px] leading-6 text-txt2" :data-json-path="`findings[${f.id || i}].detail`" :data-label="`${f.id || i} 详情`">{{ f.detail }}</p>
+          <code v-if="f.file" class="mt-1 block break-all font-mono text-caption text-txt3">{{ f.file }}<span v-if="f.line">:{{ f.line }}</span></code>
+          <p v-if="f.detail" class="mt-2 text-body-sm leading-6 text-txt2" :data-json-path="`findings[${f.id || i}].detail`" :data-label="`${f.id || i} 详情`">{{ f.detail }}</p>
           <p v-if="f.suggestion" class="report-note text-txt2" :data-json-path="`findings[${f.id || i}].suggestion`" :data-label="`${f.id || i} 建议`"><span class="mr-1.5 font-medium text-txt">{{ t('pages.product.review.suggestion') }}</span>{{ f.suggestion }}</p>
         </div>
       </div>
@@ -79,7 +79,7 @@ function sev(s?: string) {
     <section v-if="doc.action_items?.length" class="report-section">
       <h3 class="report-heading">{{ t('pages.product.review.actionItems') }}</h3>
       <ul class="space-y-2">
-        <li v-for="(a, i) in doc.action_items" :key="i" class="group flex items-start gap-2 text-[13px] leading-6 text-txt2">
+        <li v-for="(a, i) in doc.action_items" :key="i" class="group flex items-start gap-2 text-body-sm leading-6 text-txt2">
           <span class="shrink-0 text-txt3" aria-hidden="true">☐</span>
           <span class="min-w-0 flex-1" :data-json-path="`action_items[${i}]`" :data-label="a">{{ a }}</span>
           <AnnotateBtn :json-path="`action_items[${i}]`" :label="a" />

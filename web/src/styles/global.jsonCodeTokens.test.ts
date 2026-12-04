@@ -63,7 +63,7 @@ describe('global.css JSON code tokens (g3.1 / g1.1)', () => {
   it('binds .json-code-view and tok-* inside code board / payload only (g1.2)', () => {
     expect(css).toMatch(/\.json-code-view\s*\{[^}]*background:\s*var\(--json-bg\)/s)
     expect(css).toMatch(/\.json-code-view\s*\{[^}]*border:\s*1px solid rgb\(var\(--c-line\)\)/s)
-    expect(css).toMatch(/\.json-code-view pre\s*\{[^}]*font-size:\s*12\.5px/s)
+    expect(css).toMatch(/\.json-code-view pre\s*\{[^}]*font-size:\s*var\(--font-size-12-5\)/s)
     expect(css).toMatch(/\.json-code-view \.tok-key,\s*\n\.payload \.tok-key/)
     expect(css).toMatch(/color:\s*var\(--json-key\)/)
     expect(css).toMatch(/color:\s*var\(--json-str\)/)

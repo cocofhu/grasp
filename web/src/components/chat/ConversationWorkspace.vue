@@ -365,13 +365,13 @@ defineExpose({ toggleFromArtifactIcon, openAtDefault, hidePanel, close })
 <style scoped>
 .conversation-workspace { display: flex; position: relative; min-width: 0; min-height: 0; height: 100%; flex: 1; flex-direction: column; overflow: hidden; background: rgb(var(--c-surface)); }
 .conversation-toolbar { display: flex; min-height: 44px; flex: none; align-items: center; gap: 12px; padding: 4px 16px; border-bottom: 1px solid rgb(var(--c-line) / .65); }
-.conversation-heading { display: inline-flex; min-width: 0; flex: 1 1 auto; align-items: center; gap: 8px; overflow: hidden; color: rgb(var(--c-txt2)); font-size: 12px; font-weight: 500; }
-.conversation-nav { display: inline-flex; width: 44px; height: 44px; flex: none; align-items: center; justify-content: center; margin-left: -12px; margin-right: -8px; border-radius: 10px; color: rgb(var(--c-txt2)); }
+.conversation-heading { display: inline-flex; min-width: 0; flex: 1 1 auto; align-items: center; gap: 8px; overflow: hidden; color: rgb(var(--c-txt2)); font-size: var(--font-size-control); font-weight: 500; }
+.conversation-nav { display: inline-flex; width: 44px; height: 44px; flex: none; align-items: center; justify-content: center; margin-left: -12px; margin-right: -8px; border-radius: var(--radius-10); color: rgb(var(--c-txt2)); }
 .conversation-nav:hover { background: rgb(var(--c-txt) / .05); color: rgb(var(--c-txt)); }
 .conversation-nav:focus-visible { outline: 2px solid rgb(var(--c-accent) / .5); outline-offset: 2px; }
 .conversation-title-skeleton { display: flex; width: 7.5rem; align-items: center; }
-.conversation-title-skeleton > span { display: block; width: 60%; height: 8px; border-radius: 9999px; background: rgb(var(--c-txt) / 0.08); }
-.conversation-panel-toggle, .conversation-close { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; gap: 7px; overflow: visible; border: 1px solid transparent; border-radius: 9px; padding: 0 10px; color: rgb(var(--c-txt2)); font-size: 12px; transition: background var(--dur-ui), color var(--dur-ui), border-color var(--dur-ui); }
+.conversation-title-skeleton > span { display: block; width: 60%; height: 8px; border-radius: var(--radius-full); background: rgb(var(--c-txt) / 0.08); }
+.conversation-panel-toggle, .conversation-close { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; gap: 7px; overflow: visible; border: 1px solid transparent; border-radius: var(--radius-9); padding: 0 10px; color: rgb(var(--c-txt2)); font-size: var(--font-size-control); transition: background var(--dur-ui), color var(--dur-ui), border-color var(--dur-ui); }
 .conversation-panel-toggle:hover, .conversation-close:hover { background: rgb(var(--c-txt) / .05); color: rgb(var(--c-txt)); }
 .conversation-panel-toggle[aria-expanded="true"] { border-color: rgb(var(--c-accent) / .12); background: rgb(var(--c-accent-dim)); color: rgb(var(--c-accent-2)); }
 .conversation-panel-toggle:focus-visible, .conversation-close:focus-visible { outline: 2px solid rgb(var(--c-accent) / .5); outline-offset: 2px; }

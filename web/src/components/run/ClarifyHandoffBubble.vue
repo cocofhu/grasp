@@ -53,5 +53,5 @@ const { t } = useI18n()
 </template>
 
 <style scoped>
-.chat-response-heading { margin-bottom: 10px; font-size: 12px; font-weight: 500; }
+.chat-response-heading { margin-bottom: 10px; font-size: var(--font-size-control); font-weight: 500; }
 </style>

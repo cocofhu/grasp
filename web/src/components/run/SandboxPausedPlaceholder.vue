@@ -15,10 +15,10 @@ const { t } = useI18n()
       <div class="paused-badge">
         <Icon name="user-hold" :size="20" />
       </div>
-      <h3 class="mb-1.5 text-[14px] font-semibold text-txt">
+      <h3 class="mb-1.5 text-size-14 font-semibold text-txt">
         {{ waking ? t('pages.solo.pausedStage.waking') : t('pages.solo.pausedStage.title') }}
       </h3>
-      <p class="mb-4 text-[12.5px] leading-relaxed text-txt2">{{ t('pages.solo.pausedStage.hint') }}</p>
+      <p class="mb-4 text-size-12-5 leading-relaxed text-txt2">{{ t('pages.solo.pausedStage.hint') }}</p>
       <AppButton
         size="sm"
         variant="primary"
@@ -40,7 +40,7 @@ const { t } = useI18n()
   margin: 0 auto 14px;
   place-items: center;
   border: 1px solid rgb(var(--c-warn) / 0.25);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: rgb(var(--c-warn) / 0.1);
   color: rgb(var(--c-warn));
 }

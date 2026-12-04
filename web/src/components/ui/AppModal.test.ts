@@ -1,3 +1,4 @@
+import { surfaceTheme } from '@/styles/designTokens.json'
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -185,7 +186,7 @@ describe('AppModal', () => {
     await wrapper.setProps({ open: true })
     await nextTick()
     const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement
-    const closeButton = dialog.querySelector('button[aria-label="Close"]') as HTMLButtonElement
+    const closeButton = dialog.querySelector('button[aria-label="关闭"]') as HTMLButtonElement
     const firstField = dialog.querySelector('[data-testid="first-field"]') as HTMLInputElement
     const lastAction = dialog.querySelector('[data-testid="last-action"]') as HTMLButtonElement
     expect(document.activeElement).toBe(firstField)
@@ -218,7 +219,7 @@ describe('AppModal', () => {
     const topDialog = upperAction.closest('[role="dialog"]') as HTMLElement
     const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
     upperAction.dispatchEvent(tab)
-    expect(document.activeElement).toBe(topDialog.querySelector('button[aria-label="Close"]'))
+    expect(document.activeElement).toBe(topDialog.querySelector('button[aria-label="关闭"]'))
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
     expect(upper.emitted('close')).toHaveLength(1)
     expect(lower.emitted('close')).toBeUndefined()
@@ -248,7 +249,7 @@ describe('AppModal', () => {
     await nextTick()
     const advancedAction = document.body.querySelector('[data-testid="advanced-action"]') as HTMLButtonElement
     const dialog = advancedAction.closest('[role="dialog"]') as HTMLElement
-    const closeButton = dialog.querySelector('button[aria-label="Close"]') as HTMLButtonElement
+    const closeButton = dialog.querySelector('button[aria-label="关闭"]') as HTMLButtonElement
     const details = dialog.querySelector('details') as HTMLDetailsElement
     const summary = dialog.querySelector('summary') as HTMLElement
     // Happy DOM omits summary's native tabIndex=0 (verified in Chromium).
@@ -304,11 +305,12 @@ describe('AppModal', () => {
 
   it('neutralizes footer primary only, and leaves page primary purple', () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../styles/global.css'), 'utf8')
-    const light = css.match(/html\.light \.app-modal-footer button\.bg-accent\s*\{([^}]*)\}/)
+    const light = css.match(/html\.light \.app-modal-footer button:is\(\.bg-accent, \.btn-accent\)\s*\{([^}]*)\}/)
     expect(light, 'light footer primary rule').toBeTruthy()
     const lightBlock = light![1]
-    expect(lightBlock).toMatch(/background-color:\s*#18181b/i)
-    expect(lightBlock).toMatch(/color:\s*#ffffff/i)
+    const lightTheme = css.match(/html\.light\s*\{([^}]*)\}/)![1]
+    expect(surfaceTheme.light['--c-txt']).toBe('24 24 27')
+    expect(lightTheme).toContain('--c-surface: 255 255 255;')
     const inkDecl = lightBlock.match(/--hover-ink-color:\s*([^;]+)/i)
     expect(inkDecl, 'light hover ink').toBeTruthy()
     expect(inkDecl![1]).toMatch(/!important/i)
@@ -325,11 +327,11 @@ describe('AppModal', () => {
     const lift = (filled.r + filled.g + filled.b) / 3 - (black.r + black.g + black.b) / 3
     expect(lift).toBeGreaterThanOrEqual(20)
     expect(Math.max(filled.r, filled.g, filled.b)).toBeLessThan(110)
-    expect(css).toMatch(/\.app-modal-footer button\.bg-accent \{[\s\S]*background-color:\s*#ededf0/i)
-    expect(css).toMatch(/\.app-modal-footer button\.bg-accent \{[\s\S]*color:\s*#141417/i)
-    expect(css).toMatch(/\.app-modal-footer button\.bg-accent \{[\s\S]*--hover-ink-color:\s*#a1a1aa/i)
-    expect(css).toMatch(/\.app-modal-footer button\.bg-accent \{[\s\S]*--tw-shadow:\s*0 0 #0000/)
-    expect(css).toMatch(/\.app-modal-footer button\.bg-accent \.app-icon/)
+    expect(css).toMatch(/\.app-modal-footer button:is\(\.bg-accent, \.btn-accent\) \{[\s\S]*background-color:\s*rgb\(var\(--c-txt\)\)/)
+    expect(css).toMatch(/\.app-modal-footer button:is\(\.bg-accent, \.btn-accent\) \{[\s\S]*color:\s*rgb\(var\(--c-surface\)\)/)
+    expect(css).toMatch(/\.app-modal-footer button:is\(\.bg-accent, \.btn-accent\) \{[\s\S]*--hover-ink-color:\s*rgb\(var\(--c-txt2\)\)/)
+    expect(css).toMatch(/\.app-modal-footer button:is\(\.bg-accent, \.btn-accent\) \{[\s\S]*--tw-shadow:\s*0 0 #0000/)
+    expect(css).toMatch(/\.app-modal-footer button:is\(\.bg-accent, \.btn-accent\) \.app-icon/)
     const drawer = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'AppDrawer.vue'), 'utf8')
     expect(drawer).not.toContain('app-modal-footer')
     const button = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'AppButton.vue'), 'utf8')

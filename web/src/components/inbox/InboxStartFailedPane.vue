@@ -12,8 +12,8 @@ const { t } = useI18n()
     data-testid="inbox-start-failed"
   >
     <Icon name="alert" :size="26" class="text-warn" />
-    <p class="text-[13px] font-medium text-txt">{{ t('pages.gatesInbox.startFailedTitle') }}</p>
-    <p class="max-w-md text-[12px] text-txt3">{{ t('pages.gatesInbox.startFailedDesc') }}</p>
+    <p class="text-body-sm font-medium text-txt">{{ t('pages.gatesInbox.startFailedTitle') }}</p>
+    <p class="max-w-md text-control text-txt3">{{ t('pages.gatesInbox.startFailedDesc') }}</p>
     <button
       class="rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-txt transition hover:bg-elevated"
       data-testid="inbox-start-failed-dismiss"

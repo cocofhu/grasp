@@ -1,19 +1,20 @@
 import type { GlobalTokenStatsParams } from '@/lib/api/clients/statsClient'
 import type { TokenStatsWindow } from '@/lib/shared/types'
-import { clientTimezoneParams } from '@/components/token-analytics/tokenStatsShared'
+import { analytics } from '@/styles/designTokens.json'
+import { TOKEN_PART_COLORS, TOKEN_SOURCE_COLORS, clientTimezoneParams } from '@/components/token-analytics/tokenStatsShared'
 
 /** Categorical palette for model/workflow series (distinct hues, purple first). */
 const TOKEN_CHART_PALETTE = [
-  '#5b4dff',
-  '#22a6b3',
-  '#f59e0b',
+  analytics.intensity,
+  analytics.cacheHit,
+  analytics.cost,
   '#ec4899',
   '#10b981',
   '#818cf8',
   '#f97316',
   '#0ea5e9',
   '#a855f7',
-  '#94a3b8',
+  analytics.seriesFallback,
 ] as const
 
 export function paletteColor(i: number): string {
@@ -21,20 +22,20 @@ export function paletteColor(i: number): string {
 }
 
 export const TOKEN_LEDGER_SOURCE_COLORS: Record<string, string> = {
-  workflow: '#6d5cff',
-  solo: '#f59e0b',
+  workflow: TOKEN_SOURCE_COLORS.workflow,
+  solo: analytics.cost,
 }
 
 export const TOKEN_LEDGER_STATUS_COLORS: Record<string, string> = {
   ok: '#10b981',
   failed: '#ef4444',
-  cancelled: '#f59e0b',
+  cancelled: analytics.cost,
 }
 
 export const TOKEN_LEDGER_PHASE_COLORS: Record<string, string> = {
-  production: '#5b4dff',
-  interactive: '#a99cff',
-  chat: '#22a6b3',
+  production: analytics.intensity,
+  interactive: TOKEN_PART_COLORS.cacheRead,
+  chat: analytics.cacheHit,
 }
 
 export type TokenSourceFilter = 'all' | 'workflow' | 'solo'

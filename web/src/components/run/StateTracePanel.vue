@@ -38,10 +38,10 @@ function eventMeta(entry: StateTraceEntry) {
 
 <template>
   <div class="flex h-full flex-col">
-    <div class="border-b border-line px-4 py-2.5 text-[12px] text-txt3">
+    <div class="border-b border-line px-4 py-2.5 text-control text-txt3">
       {{ t('pages.stateTrace.header', { n: items.length }) }}
     </div>
-    <div v-if="!items.length" class="flex flex-1 items-center justify-center text-[12px] text-txt3">{{ t('pages.stateTrace.empty') }}</div>
+    <div v-if="!items.length" class="flex flex-1 items-center justify-center text-control text-txt3">{{ t('pages.stateTrace.empty') }}</div>
     <div v-else class="scroll-area min-h-0 flex-1 overflow-y-auto px-4 py-3">
       <ol class="relative space-y-3 border-l border-line pl-5">
         <li v-for="(e, i) in items" :key="i" class="relative">
@@ -52,20 +52,20 @@ function eventMeta(entry: StateTraceEntry) {
             <Icon :name="eventMeta(e).icon" :size="16" />
           </span>
           <div class="flex items-center gap-2">
-            <span class="text-[10px] font-medium uppercase tracking-wide" :class="eventMeta(e).cls.split(' ')[0]">
+            <span class="text-micro font-medium uppercase tracking-wide" :class="eventMeta(e).cls.split(' ')[0]">
               {{ t(eventMeta(e).labelKey) }}
             </span>
-            <code class="font-mono text-[12px] text-txt">{{ e.nodeId }}</code>
+            <code class="font-mono text-control text-txt">{{ e.nodeId }}</code>
             <span
               v-if="e.event === 'enter' && (e.iteration || 0) > 1"
-              class="rounded-full border border-warn/40 bg-warn/10 px-1.5 py-px text-[10px] text-warn"
+              class="rounded-full border border-warn/40 bg-warn/10 px-1.5 py-px text-micro text-warn"
               :title="t('pages.stateTrace.iterationTitle')"
               >{{ t('common.iterationN', { n: e.iteration }) }}</span
             >
-            <span v-if="e.to" class="text-[11px] text-txt3">→ <code class="font-mono text-accent-2">{{ e.to }}</code></span>
-            <span class="ml-auto text-[10px] text-txt3">{{ fmtTime(e.at) }}</span>
+            <span v-if="e.to" class="text-caption text-txt3">→ <code class="font-mono text-accent-2">{{ e.to }}</code></span>
+            <span class="ml-auto text-micro text-txt3">{{ fmtTime(e.at) }}</span>
           </div>
-          <div v-if="e.detail" class="mt-0.5 text-[11px] text-txt3">{{ e.detail }}</div>
+          <div v-if="e.detail" class="mt-0.5 text-caption text-txt3">{{ e.detail }}</div>
         </li>
       </ol>
     </div>

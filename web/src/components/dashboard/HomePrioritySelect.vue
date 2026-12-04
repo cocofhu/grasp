@@ -266,11 +266,11 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 4px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: rgb(var(--c-txt));
   padding: 0 8px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-weight: 500;
   cursor: pointer;
   text-align: left;
@@ -349,17 +349,17 @@ onBeforeUnmount(() => {
   --c-accent-2: 198 183 233;
   --priority-surface: rgb(var(--c-elevated));
   --priority-border: rgb(var(--c-line) / 0.9);
-  --priority-shadow: 0 16px 44px rgb(0 0 0 / 0.22), 0 3px 10px rgb(0 0 0 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.05);
-  --priority-band-low: #92b5ff;
-  --priority-band-mid: #a28cfa;
-  --priority-band-high: #8255e9;
+  --priority-shadow: var(--shadow-home-picker-dark);
+  --priority-band-low: var(--priority-band-start);
+  --priority-band-mid: var(--priority-band-middle);
+  --priority-band-high: var(--priority-band-end);
   position: fixed;
   left: 0;
   top: calc(100% + 6px);
   width: 232px;
   box-sizing: border-box;
   border: 1px solid var(--priority-border);
-  border-radius: 16px;
+  border-radius: var(--radius-shell);
   overflow-x: hidden;
   overflow-y: auto;
   background: var(--priority-surface);
@@ -374,8 +374,8 @@ html.light .home-priority-select__panel {
   --c-accent: 83 72 139;
   --c-accent-2: 83 72 139;
   --priority-surface: rgb(var(--c-surface));
-  --priority-border: rgb(232 230 240);
-  --priority-shadow: 0 16px 44px rgb(48 36 85 / 0.09), 0 3px 10px rgb(48 36 85 / 0.035), inset 0 1px 0 rgb(255 255 255 / 0.9);
+  --priority-border: var(--home-picker-border-light);
+  --priority-shadow: var(--shadow-home-picker-light);
 }
 
 .home-priority-select__heading {
@@ -384,7 +384,7 @@ html.light .home-priority-select__panel {
   gap: 7px;
   padding: 5px 5px 0;
   color: rgb(var(--c-txt));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-weight: 600;
 }
 
@@ -394,10 +394,10 @@ html.light .home-priority-select__panel {
   width: 26px;
   height: 26px;
   border: 1px solid rgb(var(--c-accent) / 0.075);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: rgb(var(--c-accent));
   background: linear-gradient(145deg, rgb(var(--c-accent) / 0.1), rgb(var(--c-accent-2) / 0.035));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.15);
+  box-shadow: inset 0 1px 0 rgb(var(--c-white) / 0.15);
 }
 
 .home-priority-select__heading-icon svg {
@@ -408,10 +408,10 @@ html.light .home-priority-select__panel {
 .home-priority-select__current {
   margin-left: auto;
   padding: 3px 7px;
-  border-radius: 5px;
+  border-radius: var(--radius-5);
   color: rgb(var(--c-accent-2));
   background: rgb(var(--c-accent) / 0.065);
-  font-size: 10px;
+  font-size: var(--font-size-micro);
   font-weight: 500;
 }
 
@@ -429,7 +429,7 @@ html.light .home-priority-select__panel {
 
 .home-priority-select__spectrum-segment {
   flex: 1;
-  border-radius: 3px;
+  border-radius: var(--radius-3);
   background: linear-gradient(90deg, var(--priority-band-mid), var(--priority-band-high));
   opacity: 0.25;
 }
@@ -444,7 +444,7 @@ html.light .home-priority-select__panel {
 
 .home-priority-select__spectrum-segment--current {
   opacity: 1;
-  box-shadow: 0 1px 5px rgb(var(--c-accent) / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.25);
+  box-shadow: 0 1px 5px rgb(var(--c-accent) / 0.12), inset 0 1px 0 rgb(var(--c-white) / 0.25);
 }
 
 .home-priority-select__spectrum-segment[data-priority='normal'].home-priority-select__spectrum-segment--current {
@@ -459,11 +459,11 @@ html.light .home-priority-select__panel {
   min-height: 35px;
   text-align: left;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   background: transparent;
   color: rgb(var(--c-txt));
   padding: 6px 9px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   cursor: pointer;
   transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }

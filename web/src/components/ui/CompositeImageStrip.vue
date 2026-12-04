@@ -252,10 +252,10 @@ function onError(key: string, src: string) {
         role="img"
         :aria-label="`${t('common.compositeImage.cannotDisplay')} · ${t('common.compositeImage.attachmentUnavailable')}`"
       >
-        <div class="text-[11px] font-semibold text-red-300">
+        <div class="text-caption font-semibold text-image-error">
           {{ t('common.compositeImage.cannotDisplay') }}
         </div>
-        <div class="text-[11px] leading-snug text-txt3">
+        <div class="text-caption leading-snug text-txt3">
           {{ t('common.compositeImage.attachmentUnavailable') }}
         </div>
       </div>
@@ -271,7 +271,7 @@ function onError(key: string, src: string) {
       >
         <div
           v-if="item.status === 'loading'"
-          class="absolute inset-0 z-[1] flex flex-col items-center justify-center gap-1 bg-elevated text-[11px] text-txt3"
+          class="absolute inset-0 z-[1] flex flex-col items-center justify-center gap-1 bg-elevated text-caption text-txt3"
           aria-hidden="true"
         >
           <AppSpinner :size="12" />

@@ -361,7 +361,7 @@ onUnmounted(() => {
   <div class="flex h-screen flex-col overflow-hidden bg-base text-txt" data-testid="embed-chat-root">
     <div
       v-if="phase === 'ready' && token && (liveOpenCount > 0 || liveNotice)"
-      class="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1.5 text-[11px] text-txt2"
+      class="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1.5 text-caption text-txt2"
       role="status"
       data-testid="live-open-bar"
     >
@@ -420,12 +420,12 @@ onUnmounted(() => {
                 @update:model-value="pageControl.setEnabled"
               />
             </label>
-            <p v-if="!pageControlOn" id="embed-page-control-help" class="m-0 mt-1 text-[11px] leading-snug text-txt3">
+            <p v-if="!pageControlOn" id="embed-page-control-help" class="m-0 mt-1 text-caption leading-snug text-txt3">
               {{ t('pages.embedChat.pageControl.privacy') }}
             </p>
             <PageControlStatus v-else id="embed-page-control-help" class="mt-1" :state="pageControlState" :active="pageControlActive" />
           </template>
-          <p v-else class="m-0 text-[11px] leading-snug text-txt3" data-testid="page-control-unsupported">
+          <p v-else class="m-0 text-caption leading-snug text-txt3" data-testid="page-control-unsupported">
             {{ t('pages.embedChat.pageControl.unsupported') }}
           </p>
         </div>

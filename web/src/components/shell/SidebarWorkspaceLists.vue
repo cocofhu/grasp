@@ -471,11 +471,11 @@ onBeforeUnmount(() => {
     >
       <div class="space-y-3 text-sm text-txt2" data-testid="sidebar-recent-delete-dialog">
         <p v-if="deleteTarget?.kind === 'solo'">{{ t('pages.solo.delete.body') }}</p>
-        <div v-else class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+        <div v-else class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err">
           <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
           {{ t('pages.runDetail.deleteWarning') }}
         </div>
-        <div v-if="deleteError" class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err" role="alert" data-testid="sidebar-recent-delete-error">
+        <div v-if="deleteError" class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-control text-err" role="alert" data-testid="sidebar-recent-delete-error">
           <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />{{ deleteError }}
         </div>
       </div>
@@ -490,34 +490,34 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.workspace-lists { min-width: 0; font-size: 13px; }
-.recent-row-menu__item { display: flex; width: 100%; align-items: center; gap: 8px; border: 0; background: transparent; padding: 6px 12px; color: rgb(var(--c-txt2)); font-size: 12px; text-align: start; white-space: nowrap; cursor: pointer; }
+.workspace-lists { min-width: 0; font-size: var(--font-size-body-sm); }
+.recent-row-menu__item { display: flex; width: 100%; align-items: center; gap: 8px; border: 0; background: transparent; padding: 6px 12px; color: rgb(var(--c-txt2)); font-size: var(--font-size-control); text-align: start; white-space: nowrap; cursor: pointer; }
 .recent-row-menu__item:hover, .recent-row-menu__item:focus-visible { color: rgb(var(--c-txt)); background: rgb(var(--c-overlay)); outline: none; }
 .recent-row-menu__item.is-danger, .recent-row-menu__item.is-danger:hover, .recent-row-menu__item.is-danger:focus-visible { color: rgb(var(--c-err)); }
 .recent-row-menu__separator { height: 1px; margin: 4px 0; background: rgb(var(--c-line)); }
 .workspace-recent-row.is-editing { padding-top: 5px; padding-bottom: 5px; }
-.workspace-list-heading { display: flex; align-items: center; margin: 0 0 4px; font-size: 11.5px; font-weight: 600; color: light-dark(#3f3f46, color-mix(in srgb, rgb(var(--c-txt2)) 70%, rgb(var(--c-txt3)))); transition: color 160ms ease; }
+.workspace-list-heading { display: flex; align-items: center; margin: 0 0 4px; font-size: var(--font-size-11-5); font-weight: 600; color: var(--sidebar-heading-text); transition: color 160ms ease; }
 .workspace-list-heading:hover { color: rgb(var(--c-txt)); }
-.workspace-list-label { display: flex; width: 100%; align-items: center; gap: 6px; min-width: 0; min-height: 30px; padding: 0 10px; border: 0; border-radius: 6px; color: inherit; background: transparent; font: inherit; cursor: pointer; }
+.workspace-list-label { display: flex; width: 100%; align-items: center; gap: 6px; min-width: 0; min-height: 30px; padding: 0 10px; border: 0; border-radius: var(--radius-6); color: inherit; background: transparent; font: inherit; cursor: pointer; }
 .workspace-list-heading-icon { flex: none; }
 .workspace-list-chevron { flex: none; margin-left: -1px; opacity: .7; transition: transform 160ms ease, opacity 160ms ease; }
 .workspace-list-heading:hover .workspace-list-chevron { opacity: 1; }
 .workspace-list-chevron.is-collapsed { transform: rotate(-90deg); }
-.workspace-list-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 400; }
-.workspace-list-state { display: flex; flex-wrap: wrap; gap: 6px; padding: 9px 8px; color: rgb(var(--c-txt3)); font-size: 11px; }
+.workspace-list-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-body-sm); font-weight: 400; }
+.workspace-list-state { display: flex; flex-wrap: wrap; gap: 6px; padding: 9px 8px; color: rgb(var(--c-txt3)); font-size: var(--font-size-caption); }
 .workspace-list-state button { color: rgb(var(--c-accent-2)); }
-.workspace-recent-row { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 36px; margin-bottom: 2px; padding: 8px 10px; border-radius: 10px; font-size: 13px; color: light-dark(#27272a, rgb(var(--c-txt2))); --hover-ink-color: rgb(var(--c-txt) / .04); }
+.workspace-recent-row { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 36px; margin-bottom: 2px; padding: 8px 10px; border-radius: var(--radius-10); font-size: var(--font-size-body-sm); color: var(--sidebar-row-text); --hover-ink-color: rgb(var(--c-txt) / .04); }
 .sidebar-tree-item > .workspace-recent-row { padding-left: 6px; }
 .workspace-recent-row:hover { color: rgb(var(--c-txt)); }
-.workspace-recent-row.is-active, .workspace-recent-row.is-active:hover { color: rgb(var(--c-txt)); background: light-dark(#f1f1f1, rgb(var(--c-txt) / .065)); }
+.workspace-recent-row.is-active, .workspace-recent-row.is-active:hover { color: rgb(var(--c-txt)); background: var(--sidebar-row-active); }
 .workspace-recent-ended { flex: none; transition: color 160ms ease; }
-.workspace-recent-ended.is-failed { color: light-dark(#d17a7a, #e08a8a); transform-box: view-box; transform-origin: center; }
-.workspace-recent-ended.is-cancelled { color: light-dark(#85858f, #8a8a95); }
+.workspace-recent-ended.is-failed { color: var(--sidebar-failed); transform-box: view-box; transform-origin: center; }
+.workspace-recent-ended.is-cancelled { color: var(--sidebar-cancelled); }
 .workspace-recent-row:hover .workspace-recent-ended.is-failed,
-.workspace-recent-row.is-active .workspace-recent-ended.is-failed { color: light-dark(#be5555, #f0a0a0); }
+.workspace-recent-row.is-active .workspace-recent-ended.is-failed { color: var(--sidebar-active-failed); }
 .workspace-recent-row:hover .workspace-recent-ended.is-cancelled,
 .workspace-recent-row:focus-visible .workspace-recent-ended.is-cancelled,
-.workspace-recent-row.is-active .workspace-recent-ended.is-cancelled { color: light-dark(#71717a, #a1a1aa); }
+.workspace-recent-row.is-active .workspace-recent-ended.is-cancelled { color: var(--sidebar-active-cancelled); }
 .workspace-recent-row:hover .workspace-recent-ended.is-failed { animation: workspace-recent-ended-sway 1600ms linear 1; }
 @keyframes workspace-recent-ended-sway {
   0% { transform: rotate(0deg); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }

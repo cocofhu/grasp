@@ -4,6 +4,13 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { describe, expect, it } from 'vitest'
 
+import { fontSize, lineHeight, radius } from '@/styles/designTokens.json'
+
+const metrics = [
+  ...Object.entries(fontSize).map(([key, value]) => `--font-size-${key}: ${value}px;`),
+  ...Object.entries(lineHeight).map(([key, value]) => `--line-height-${key}: ${value};`),
+  ...Object.entries(radius).map(([key, value]) => `--radius-${key}: ${value}px;`),
+].join('\n')
 const here = dirname(fileURLToPath(import.meta.url))
 const timeline = readFileSync(join(here, 'AgentTimeline.vue'), 'utf8')
 const tools = readFileSync(join(here, 'agentToolGroup.css'), 'utf8')
@@ -32,7 +39,7 @@ describe('collapsed reply spacing', () => {
     expect(thought).toContain('height: 32px')
     expect(thought).toContain('min-height: 32px')
     expect(thought).toContain('max-height: 32px')
-    expect(thought).toContain('line-height: 32px')
+    expect(thought).toContain('line-height: var(--line-height-px-32)')
     expect(thought).toContain('font-size: var(--process-size)')
 
     const chatSummary = block(chat, '\\.chat-thought-summary')
@@ -64,8 +71,8 @@ describe('collapsed reply spacing', () => {
 
     const elapsed = block(style, '\\.agent-elapsed')
     expect(elapsed).toContain('min-height: 24px')
-    expect(elapsed).toContain('font-size: 14px')
-    expect(elapsed).toContain('line-height: 1')
+    expect(elapsed).toContain('font-size: var(--font-size-14)')
+    expect(elapsed).toContain('line-height: var(--line-height-single)')
     expect(elapsed).toContain('letter-spacing: 0.01em')
     expect(elapsed).toContain('color: rgb(var(--c-txt2))')
     expect(elapsed).not.toContain('13.5px')
@@ -84,17 +91,17 @@ describe('collapsed reply spacing', () => {
 
   it('renders agent thought as 13.5px / 1.6 and chat thought as 12.5px / 1.45, both with an 8px gap', () => {
     const agentBody = block(style, '\\.agent-thought-body')
-    expect(agentBody).toContain('font-size: 13.5px')
-    expect(agentBody).toContain('line-height: 1.6')
+    expect(agentBody).toContain('font-size: var(--font-size-13-5)')
+    expect(agentBody).toContain('line-height: var(--line-height-ratio-1-6)')
     expect(style).toMatch(/\.agent-thought-body p\s*\{[^}]*margin:\s*0 0 8px/)
     for (const [css, selector] of [
       [chat, '\\.chat-thought-body'],
     ] as const) {
       const body = block(css, selector)
-      expect(body).toContain('font-size: 12.5px')
-      expect(body).toContain('line-height: 1.45')
-      expect(body).not.toContain('line-height: 1.8')
-      expect(body).not.toContain('line-height: 1.75')
+      expect(body).toContain('font-size: var(--font-size-12-5)')
+      expect(body).toContain('line-height: var(--line-height-ratio-1-45)')
+      expect(body).not.toContain('line-height: var(--line-height-ratio-1-8)')
+      expect(body).not.toContain('line-height: var(--line-height-ratio-1-75)')
       expect(body).not.toContain('whitespace-pre-wrap')
       expect(css).toMatch(new RegExp(`${selector} p\\s*\\{[^}]*margin:\\s*0 0 8px`))
     }
@@ -104,9 +111,9 @@ describe('collapsed reply spacing', () => {
 
   it('uses the Codex prose rhythm and leaves other blocks alone', () => {
     const prose = block(chat, '\\.chat-prose\\.md,\\s*\\.chat-thread \\.chat-prose,\\s*\\.chat-prose \\.md')
-    expect(prose).toContain('font-size: 15px')
-    expect(prose).toContain('line-height: 23px')
-    expect(prose).not.toContain('line-height: 1.65')
+    expect(prose).toContain('font-size: var(--font-size-15)')
+    expect(prose).toContain('line-height: var(--line-height-px-23)')
+    expect(prose).not.toContain('line-height: var(--line-height-ratio-1-65)')
     expect(prose).toContain('color: rgb(var(--c-txt))')
     expect(prose).not.toContain('1.85')
 
@@ -122,18 +129,18 @@ describe('collapsed reply spacing', () => {
     expect(chat).not.toMatch(/:lang\(zh(?:-CN)?\)/)
 
     const user = block(chat, '\\.chat-thread \\.chat-user-message')
-    expect(user).toContain('font-size: 15px')
-    expect(user).toContain('line-height: 1.75')
+    expect(user).toContain('font-size: var(--font-size-15)')
+    expect(user).toContain('line-height: var(--line-height-ratio-1-75)')
     expect(block(chat, '\\.chat-thread \\.chat-prose :is\\(h1, h2, h3, h4\\)')).toContain('margin-block: 1.35em .5em')
     expect(block(chat, '\\.chat-thread \\.chat-prose pre')).toContain('margin-block: 1em')
-    expect(block(chat, '\\.chat-thread \\.chat-prose pre')).toContain('line-height: 1.75')
+    expect(block(chat, '\\.chat-thread \\.chat-prose pre')).toContain('line-height: var(--line-height-ratio-1-75)')
     expect(block(chat, '\\.chat-thread \\.chat-prose blockquote')).toContain('margin-block: 1em')
     expect(block(chat, '\\.chat-thread \\.chat-prose table')).toContain('margin-block: 1em')
     expect(block(chat, '\\.chat-thread \\.chat-prose hr')).toContain('margin-block: 1.5em')
   })
 
   it('keeps the mobile composer hint from inheriting an inflated 16px row', () => {
-    expect(chat).toMatch(/@media \(max-width:\s*767px\)[\s\S]*?\.chat-composer \.chat-input\s*\{\s*line-height:\s*1\.5;/)
+    expect(chat).toMatch(/@media \(max-width:\s*767px\)[\s\S]*?\.chat-composer \.chat-input\s*\{\s*line-height:\s*var\(--line-height-normal\);/)
   })
 
   it('uses a 2px block gap and lines the thought summary up with the tool row', () => {
@@ -172,6 +179,7 @@ describe('rendered timeline gaps', () => {
     try {
       const page = await browser.newPage()
       await page.setContent(`<!doctype html><style>
+        :root { ${metrics} }
         ${tools}
         .md p { margin: 8px 0; }
         .stream-md, .stream-md-block { display: contents; }
@@ -256,6 +264,7 @@ describe('rendered timeline gaps', () => {
       const page = await browser.newPage()
       await page.emulateMedia({ reducedMotion: 'no-preference' })
       await page.setContent(`<!doctype html><style>
+        :root { ${metrics} }
         :root {
           --c-txt: 24 24 27;
           --c-txt2: 82 82 91;

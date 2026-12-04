@@ -2796,6 +2796,15 @@
       "empty": "No global variables defined"
     },
     "structuredProduct": {
+      "selectionToolbar": "Selection actions",
+      "addToChat": "Add to Chat",
+      "addToChatHint": "",
+      "selectOneField": "Select text within a single field.",
+      "noSelection": "No text selected.",
+      "annotateField": "Annotate {path}",
+      "chooseVersion": "Choose artifact version",
+      "iteration": "Iteration {n}",
+      "latestIteration": "Iteration {n} · latest",
       "titleSuffix": " artifact",
       "loading": "Loading artifact…",
       "pendingTitle": "Node not started",

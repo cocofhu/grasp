@@ -56,7 +56,7 @@ const htmlPreviewState = computed<'loading' | 'load-error' | 'empty' | 'ready'>(
 
 <template>
   <template v-if="card.status === 'failed'">
-    <p class="text-[12px] text-txt2">
+    <p class="text-control text-txt2">
       <strong class="text-err" data-testid="output-result-fail-title">{{
         card.failTitle || t('pages.nodeOutput.outputCards.sourceFailedTitle')
       }}</strong><br />
@@ -69,7 +69,7 @@ const htmlPreviewState = computed<'loading' | 'load-error' | 'empty' | 'ready'>(
       class="flex min-h-[160px] flex-col items-center justify-center gap-2 px-4 py-8 text-center"
       data-testid="output-result-html-loading"
     >
-      <p class="text-[12px] text-txt3">…</p>
+      <p class="text-control text-txt3">…</p>
     </div>
     <div
       v-else-if="htmlPreviewState === 'load-error'"
@@ -77,13 +77,13 @@ const htmlPreviewState = computed<'loading' | 'load-error' | 'empty' | 'ready'>(
       data-testid="output-result-html-load-error"
       role="alert"
     >
-      <p class="text-[10px] font-bold uppercase tracking-wider text-txt3">
+      <p class="text-micro font-bold uppercase tracking-wider text-txt3">
         {{ t('pages.nodeOutput.outputCards.previewLoadErrorLabel') }}
       </p>
-      <p class="text-[13px] font-medium text-txt">
+      <p class="text-body-sm font-medium text-txt">
         {{ t('pages.nodeOutput.outputCards.previewLoadErrorTitle') }}
       </p>
-      <p class="max-w-[36ch] text-[12px] text-txt3">
+      <p class="max-w-[36ch] text-control text-txt3">
         {{ t('pages.nodeOutput.outputCards.previewLoadErrorBody') }}
       </p>
     </div>
@@ -92,13 +92,13 @@ const htmlPreviewState = computed<'loading' | 'load-error' | 'empty' | 'ready'>(
       class="flex min-h-[160px] flex-col items-center justify-center gap-2 px-4 py-8 text-center"
       data-testid="output-result-html-empty"
     >
-      <p class="text-[10px] font-bold uppercase tracking-wider text-txt3">
+      <p class="text-micro font-bold uppercase tracking-wider text-txt3">
         {{ t('pages.nodeOutput.outputCards.previewEmptyLabel') }}
       </p>
-      <p class="text-[13px] font-medium text-txt">
+      <p class="text-body-sm font-medium text-txt">
         {{ t('pages.nodeOutput.outputCards.previewEmptyTitle') }}
       </p>
-      <p class="max-w-[36ch] text-[12px] text-txt3">
+      <p class="max-w-[36ch] text-control text-txt3">
         {{ t('pages.nodeOutput.outputCards.previewEmptyBody') }}
       </p>
     </div>
@@ -129,20 +129,20 @@ const htmlPreviewState = computed<'loading' | 'load-error' | 'empty' | 'ready'>(
     />
   </template>
   <template v-else-if="card.typeTag === '结构化产物' && card.markdown">
-    <div class="md text-[12px] leading-relaxed text-txt2" v-html="renderMarkdown(card.markdown)" />
+    <div class="md text-control leading-relaxed text-txt2" v-html="renderMarkdown(card.markdown)" />
   </template>
   <template v-else-if="card.typeTag === '自定义产物' && card.artifactName">
-    <div v-if="loading && !htmlBody" class="text-[12px] text-txt3">…</div>
+    <div v-if="loading && !htmlBody" class="text-control text-txt3">…</div>
     <pre
       v-else
-      class="rounded-lg whitespace-pre-wrap border border-line bg-base p-2.5 font-mono text-[11px] leading-relaxed text-txt2"
+      class="rounded-lg whitespace-pre-wrap border border-line bg-base p-2.5 font-mono text-caption leading-relaxed text-txt2"
       :class="variant === 'detail' ? 'scroll-area max-h-48 overflow-y-auto' : ''"
     >{{ artifactHtml }}</pre>
   </template>
   <template v-else-if="card.typeTag === 'Markdown' && card.markdown">
-    <div class="md text-[12px] leading-relaxed text-txt2" v-html="renderMarkdown(card.markdown)" />
+    <div class="md text-control leading-relaxed text-txt2" v-html="renderMarkdown(card.markdown)" />
   </template>
   <template v-else>
-    <p class="text-[12px] text-txt3">{{ t('pages.nodeOutput.outputCards.invalidSource') }}</p>
+    <p class="text-control text-txt3">{{ t('pages.nodeOutput.outputCards.invalidSource') }}</p>
   </template>
 </template>

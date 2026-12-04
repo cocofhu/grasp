@@ -15,7 +15,7 @@ const { t } = useI18n()
 
 <template>
   <div
-    class="flex items-center gap-2 border-b border-accent/35 bg-accent-dim px-3 py-1.5 text-[12px] text-accent-2"
+    class="flex items-center gap-2 border-b border-accent/35 bg-accent-dim px-3 py-1.5 text-control text-accent-2"
     role="status"
     aria-live="polite"
     data-testid="refresh-strip"

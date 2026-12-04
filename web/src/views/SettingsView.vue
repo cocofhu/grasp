@@ -579,7 +579,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .settings-page { width: 100%; max-width: 640px; margin-inline: auto; padding-block: 32px 24px; }
 .settings-page :deep(.settings-page-header-main) { align-items: center; }
-.settings-card { border: 1px solid rgb(var(--c-line)); border-radius: 12px; background: rgb(var(--c-surface)); }
+.settings-card { border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-card); background: rgb(var(--c-surface)); }
 .settings-layout .settings-section + .settings-section { margin-top: 16px; }
 .settings-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-block: 16px; }
 .settings-fields .input:disabled { cursor: not-allowed; opacity: .55; }
@@ -589,7 +589,7 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   width: 36px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: rgb(var(--c-txt3));
 }
 .settings-clear:hover { color: rgb(var(--c-txt)); }
@@ -612,7 +612,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   pointer-events: none;
 }
 .resource-help summary { list-style: none; }

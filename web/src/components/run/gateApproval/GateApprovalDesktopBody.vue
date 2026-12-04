@@ -127,7 +127,7 @@ const coldField = computed(() => (coldFormKey.value ? gate.value.form?.find((f) 
         >
           <div
             v-if="reviewingIteration != null"
-            class="shrink-0 border-b border-line bg-elevated/60 px-3 py-1.5 text-[11px] text-txt3"
+            class="shrink-0 border-b border-line bg-elevated/60 px-3 py-1.5 text-caption text-txt3"
           >
             {{ t('pages.gateApproval.reviewingUpstream', { n: reviewingIteration }) }}
             <span v-if="previewFromArtifactFallback" class="ml-2 text-warn">
@@ -212,7 +212,7 @@ const coldField = computed(() => (coldFormKey.value ? gate.value.form?.find((f) 
         >
           <div
             v-if="reviewingIteration != null"
-            class="shrink-0 border-b border-line bg-elevated/60 px-3 py-1.5 text-[11px] text-txt3"
+            class="shrink-0 border-b border-line bg-elevated/60 px-3 py-1.5 text-caption text-txt3"
           >
             {{ t('pages.gateApproval.reviewingUpstream', { n: reviewingIteration }) }}
             <span v-if="previewFromArtifactFallback" class="ml-2 text-warn">
@@ -284,7 +284,7 @@ const coldField = computed(() => (coldFormKey.value ? gate.value.form?.find((f) 
           <template v-if="productName && productDoc">
             <div
               v-if="reviewingIteration != null"
-              class="mb-2 text-[11px] text-txt3"
+              class="mb-2 text-caption text-txt3"
             >
               {{ t('pages.gateApproval.reviewingUpstream', { n: reviewingIteration }) }}
               <span v-if="previewFromArtifactFallback" class="ml-2 text-warn">
@@ -300,7 +300,7 @@ const coldField = computed(() => (coldFormKey.value ? gate.value.form?.find((f) 
             />
           </template>
           <PlanView v-else-if="planDoc" :doc="planDoc" :artifacts="run?.artifacts" />
-          <div v-else class="md max-md:text-[13px] max-md:leading-relaxed" v-html="renderMarkdown(gate.bodyMd)" />
+          <div v-else class="md max-md:text-body-sm max-md:leading-relaxed" v-html="renderMarkdown(gate.bodyMd)" />
         </div>
       </div>
 
@@ -370,14 +370,14 @@ const coldField = computed(() => (coldFormKey.value ? gate.value.form?.find((f) 
         <div v-else>
           <p
             v-if="isColdSession"
-            class="mb-2 min-w-0 text-[11px] leading-relaxed text-txt3 [overflow-wrap:anywhere]"
+            class="mb-2 min-w-0 text-caption leading-relaxed text-txt3 [overflow-wrap:anywhere]"
             data-testid="gate-cold-help"
           >
             {{ helpColdText }}
           </p>
           <p
             v-else-if="usesPreviewIssues && openPreviewIssueCount === 0"
-            class="mb-2 min-w-0 text-[11px] leading-relaxed text-txt3 [overflow-wrap:anywhere]"
+            class="mb-2 min-w-0 text-caption leading-relaxed text-txt3 [overflow-wrap:anywhere]"
           >
             <b class="font-medium text-txt2">{{ t('pages.clarify.confirmFlow') }}</b>
             {{ t('pages.gateApproval.helpApproveDetail') }}
@@ -387,7 +387,7 @@ const coldField = computed(() => (coldFormKey.value ? gate.value.form?.find((f) 
           </p>
           <p
             v-else-if="usesPreviewIssues && openPreviewIssueCount >= 1"
-            class="mb-2 min-w-0 text-[11px] leading-relaxed text-txt3 [overflow-wrap:anywhere]"
+            class="mb-2 min-w-0 text-caption leading-relaxed text-txt3 [overflow-wrap:anywhere]"
           >
             <template v-if="canReactRevise">
               <b class="font-medium text-txt2">{{ t('pages.reviewComposer.send') }}</b>
@@ -397,7 +397,7 @@ const coldField = computed(() => (coldFormKey.value ? gate.value.form?.find((f) 
             </template>
             <template v-else>{{ helpReviseWithIssuesText }}</template>
           </p>
-          <p v-else-if="canEditProducts" class="mb-2 min-w-0 text-[11px] leading-relaxed text-txt3 [overflow-wrap:anywhere]">
+          <p v-else-if="canEditProducts" class="mb-2 min-w-0 text-caption leading-relaxed text-txt3 [overflow-wrap:anywhere]">
             <b class="font-medium text-txt2">{{ t('pages.clarify.confirmFlow') }}</b>
             {{ t('pages.gateApproval.helpApproveDetail') }}
             <span class="mx-1">·</span>

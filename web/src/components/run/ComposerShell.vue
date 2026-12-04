@@ -57,7 +57,7 @@ withDefaults(
       <!-- Without a hint the empty column would still claim a wrapped flex row. -->
       <div
         v-if="$slots.hint"
-        class="min-w-0 flex-1 basis-40 text-[11px] leading-snug text-txt3 [overflow-wrap:anywhere]"
+        class="min-w-0 flex-1 basis-40 text-caption leading-snug text-txt3 [overflow-wrap:anywhere]"
       >
         <slot name="hint" />
       </div>

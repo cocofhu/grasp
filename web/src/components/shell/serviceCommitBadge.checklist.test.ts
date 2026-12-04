@@ -15,7 +15,7 @@ describe('service commit badge f1–f5 checklist (g3.3)', () => {
     expect(badge).toMatch(/route\.name !== 'dashboard'/)
     expect(badge).toMatch(/text-txt3/)
     expect(badge).toMatch(/font-mono/)
-    expect(badge).toMatch(/text-\[11px\]/)
+    expect(badge).toMatch(/text-caption/)
     expect(badge).toMatch(/right-\[14px\]/)
     expect(badge).toMatch(/bottom-\[calc\(10px\+env\(safe-area-inset-bottom/)
     expect(badge).not.toMatch(/服务程序 commit/)

@@ -408,7 +408,7 @@ watch(
           v-if="snapshotTipOpen"
           :id="snapshotTipId"
           role="tooltip"
-          class="rounded-xl absolute left-0 top-[calc(100%+6px)] z-20 min-w-[220px] max-w-[280px] border border-line-strong bg-overlay px-2.5 py-2 text-left text-[11px] font-normal leading-snug text-txt2 shadow-lg normal-case"
+          class="rounded-xl absolute left-0 top-[calc(100%+6px)] z-20 min-w-[220px] max-w-[280px] border border-line-strong bg-overlay px-2.5 py-2 text-left text-caption font-normal leading-snug text-txt2 shadow-lg normal-case"
         >
           {{ t('pages.liveLog.snapshotTip') }}
         </span>
@@ -417,7 +417,7 @@ watch(
       <button
         v-if="showConsole"
         type="button"
-        class="rounded border border-line px-2 py-1 text-[11px] text-txt2 hover:border-line-strong"
+        class="rounded border border-line px-2 py-1 text-caption text-txt2 hover:border-line-strong"
         @click="emit('console-click')"
       >
         <Icon name="terminal" :size="12" class="-mt-0.5 mr-0.5 inline" />{{ t('common.buttons.console') }}
@@ -432,12 +432,12 @@ watch(
         {{ t('common.pagination.loadEarlier') }}
       </button>
     </div>
-    <div ref="scroller" class="scroll-area min-h-0 flex-1 space-y-2 overflow-y-auto p-3 font-mono text-[12px]">
+    <div ref="scroller" class="scroll-area min-h-0 flex-1 space-y-2 overflow-y-auto p-3 font-mono text-control">
       <!-- Rehydrate loading: only when nothing displayable yet (distinct from Boot) -->
       <div
         v-if="showRehydrateLoading"
         data-testid="rehydrate-loading"
-        class="flex flex-col items-center justify-center gap-2.5 px-4 py-16 font-sans text-[12px] text-txt3"
+        class="flex flex-col items-center justify-center gap-2.5 px-4 py-16 font-sans text-control text-txt3"
       >
         <Icon name="spinner" :size="22" class="text-accent" />
         <div>{{ t('pages.liveLog.rehydrate.loading') }}</div>
@@ -448,17 +448,17 @@ watch(
         data-testid="rehydrate-error"
         class="rounded-lg mx-4 mt-8 border border-err/40 bg-err/[0.06] px-3.5 py-3.5 font-sans"
       >
-        <div class="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-err">
+        <div class="mb-1.5 flex items-center gap-1.5 text-control font-semibold text-err">
           <Icon name="alert" :size="14" />
           {{ t('pages.liveLog.rehydrate.errorTitle') }}
         </div>
-        <p class="m-0 mb-3 text-[11px] leading-snug text-txt2">
+        <p class="m-0 mb-3 text-caption leading-snug text-txt2">
           {{ t('pages.liveLog.rehydrate.errorBody') }}
         </p>
         <button
           type="button"
           data-testid="retry-rehydrate"
-          class="rounded-lg inline-flex items-center gap-1 border border-transparent bg-accent px-3 py-1.5 text-[12px] font-medium text-white hover:bg-accent-hover"
+          class="rounded-lg inline-flex items-center gap-1 border border-transparent btn-accent px-3 py-1.5 text-control font-medium"
           @click="emit('retry-rehydrate')"
         >
           {{ t('pages.liveLog.rehydrate.retry') }}
@@ -471,23 +471,23 @@ watch(
         data-testid="rehydrate-warn"
         class="rounded-lg border border-warn/40 bg-warn/[0.06] px-3.5 py-3 font-sans"
       >
-        <div class="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-warn">
+        <div class="mb-1.5 flex items-center gap-1.5 text-control font-semibold text-warn">
           <Icon name="alert" :size="14" />
           {{ t('pages.liveLog.rehydrate.warnTitle') }}
         </div>
-        <p class="m-0 mb-2 text-[11px] leading-snug text-txt2">
+        <p class="m-0 mb-2 text-caption leading-snug text-txt2">
           {{ t('pages.liveLog.rehydrate.warnBody') }}
         </p>
         <p
           data-testid="rehydrate-snapshot-hint"
-          class="rounded-md m-0 border border-info/30 bg-info/[0.07] px-2.5 py-2 text-[11px] leading-snug text-txt2"
+          class="rounded-md m-0 border border-info/30 bg-info/[0.07] px-2.5 py-2 text-caption leading-snug text-txt2"
         >
           <strong class="font-semibold text-info">{{ t('pages.liveLog.rehydrate.snapshotHintLabel') }}</strong>
           {{ t('pages.liveLog.rehydrate.snapshotHint') }}
         </p>
       </div>
       <div v-if="mcpCalls && mcpCalls.length" class="space-y-1 rounded-md border border-line bg-base/60 p-2">
-        <div class="flex items-center gap-1.5 text-[10px] uppercase text-txt3">
+        <div class="flex items-center gap-1.5 text-micro uppercase text-txt3">
           <Icon name="terminal" :size="12" class="text-info" />
           {{ t('pages.liveLog.builtinMcp', { n: mcpCalls.length }) }}
         </div>
@@ -498,9 +498,9 @@ watch(
           >
             <Icon :name="c.isError ? 'close' : 'check'" :size="12" :interactive="false" :class="c.isError ? 'text-err' : 'text-ok'" />
             <span class="font-semibold" :class="c.isError ? 'text-err' : 'text-info'">{{ c.tool }}</span>
-            <span class="ml-auto truncate text-[10px] text-txt3">{{ c.args }}</span>
+            <span class="ml-auto truncate text-micro text-txt3">{{ c.args }}</span>
           </button>
-          <div v-if="openCalls.has(i)" class="space-y-1 border-t border-line/70 px-2 py-1.5 text-[11px]">
+          <div v-if="openCalls.has(i)" class="space-y-1 border-t border-line/70 px-2 py-1.5 text-caption">
             <div><span class="text-txt3">{{ t('pages.liveLog.args') }}</span> <span class="whitespace-pre-wrap break-all text-txt2">{{ c.args || t('common.emptyParen') }}</span></div>
             <div><span class="text-txt3">{{ t('pages.liveLog.result') }}</span> <span class="whitespace-pre-wrap break-all" :class="c.isError ? 'text-err' : 'text-txt2'">{{ c.result || t('common.emptyParen') }}</span></div>
           </div>
@@ -509,7 +509,7 @@ watch(
       <div v-for="(e, i) in events" :key="eventKey(e, i)" class="flex gap-2">
         <Icon :name="meta(e).icon" :size="13" class="mt-0.5 shrink-0" :class="meta(e).cls" />
         <div class="min-w-0 flex-1">
-          <span class="mr-1.5 rounded bg-base px-1 py-0.5 text-[9px] uppercase text-txt3">{{ meta(e).tag }}</span>
+          <span class="mr-1.5 rounded bg-base px-1 py-0.5 text-size-9 uppercase text-txt3">{{ meta(e).tag }}</span>
           <span class="whitespace-pre-wrap" :class="meta(e).cls">{{ e.title || e.text }}</span>
           <span v-if="e.status === 'running'" class="ml-1.5 text-warn">…</span>
           <Icon v-else-if="e.status === 'completed'" name="check" :size="12" :interactive="false" class="ml-1.5 text-ok" />
@@ -545,13 +545,13 @@ watch(
             />
           </div>
           <div class="pb-4 pt-0.5">
-            <div class="flex flex-wrap items-center gap-2 text-[12px] font-medium" :class="stageTitleClass(stage.state)">
+            <div class="flex flex-wrap items-center gap-2 text-control font-medium" :class="stageTitleClass(stage.state)">
               <span>{{ t(stageTitleKey[stage.id]) }}</span>
-              <span class="rounded-md border px-1.5 py-px text-[10px] uppercase tracking-wide" :class="badgeClass(stage.state)">
+              <span class="rounded-md border px-1.5 py-px text-micro uppercase tracking-wide" :class="badgeClass(stage.state)">
                 {{ t(stateBadgeKey[stage.state]) }}
               </span>
             </div>
-            <div class="mt-0.5 text-[11px] text-txt3">{{ t(stageDescKey[stage.id]) }}</div>
+            <div class="mt-0.5 text-caption text-txt3">{{ t(stageDescKey[stage.id]) }}</div>
           </div>
         </div>
         <div
@@ -559,17 +559,17 @@ watch(
           data-testid="boot-timeout-banner"
           class="rounded-lg mt-1 border border-err/40 bg-err/[0.06] px-3 py-2.5"
         >
-          <div class="mb-1 flex items-center gap-1.5 text-[12px] font-semibold text-err">
+          <div class="mb-1 flex items-center gap-1.5 text-control font-semibold text-err">
             <Icon name="alert" :size="14" />
             {{ t('pages.liveLog.boot.timeout.title') }}
           </div>
-          <p class="m-0 text-[11px] text-txt2">
+          <p class="m-0 text-caption text-txt2">
             {{ t('pages.liveLog.boot.timeout.body', { stage: t(stageTitleKey[activeStageId]) }) }}
           </p>
           <button
             type="button"
             data-testid="go-sandbox-log"
-            class="rounded-md mt-2 inline-flex items-center gap-1 border border-accent/45 bg-accent-dim px-2.5 py-1 text-[11px] text-accent-2 hover:text-txt"
+            class="rounded-md mt-2 inline-flex items-center gap-1 border border-accent/45 bg-accent-dim px-2.5 py-1 text-caption text-accent-2 hover:text-txt"
             @click="emit('go-sandbox-log')"
           >
             {{ t('pages.liveLog.boot.timeout.goSandbox') }}
@@ -578,7 +578,7 @@ watch(
       </div>
       <div
         v-else-if="!events.length && !(mcpCalls && mcpCalls.length)"
-        class="flex flex-col items-center gap-2 px-1 py-10 text-center text-[12px] text-txt3"
+        class="flex flex-col items-center gap-2 px-1 py-10 text-center text-control text-txt3"
       >
         <Icon :name="emptyHint.icon" :size="20" :busy="!!emptyHint.spin" :class="emptyHint.spin ? 'text-accent' : 'text-txt3'" />
         {{ emptyHint.text }}
@@ -587,7 +587,7 @@ watch(
     </div>
     <div
       v-if="live && !showRehydrateLoading && !showRehydrateError"
-      class="flex shrink-0 items-center gap-2 border-t border-line px-4 py-2.5 pl-4 font-mono text-[12px] text-txt3"
+      class="flex shrink-0 items-center gap-2 border-t border-line px-4 py-2.5 pl-4 font-mono text-control text-txt3"
     >
       <Icon name="breath-dot" :size="12" :busy="busy" :interactive="false" :class="busy ? 'text-info' : 'text-ok'" />
       {{ busy ? t('pages.liveLog.receiving') : t('pages.liveLog.idleWaiting') }}

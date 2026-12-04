@@ -13,6 +13,14 @@ export const TOKEN_SOURCE_COLORS = {
 
 export type TokenPartKey = keyof typeof TOKEN_PART_COLORS
 
+/** The run detail legend uses a distinct hue for each part at table-cell sizes. */
+export const RUN_TOKEN_PART_COLORS = {
+  input: '#60A5FA',
+  output: '#34D399',
+  cacheRead: '#7B61FF',
+  cacheWrite: '#FBBF24',
+} as const satisfies Record<TokenPartKey, string>
+
 export const TOKEN_PART_KEYS: TokenPartKey[] = ['input', 'output', 'cacheRead', 'cacheWrite']
 
 export function clientTimezoneParams(): { timezone?: string; utcOffsetMinutes: number } {

@@ -100,7 +100,7 @@ watch(
     </div>
 
     <div v-if="mcpRaw" class="flex min-h-0 flex-1 flex-col">
-      <div v-if="rawError" class="border-b border-err/30 bg-err/10 px-4 py-1.5 text-[11px] text-err">{{ rawError }}</div>
+      <div v-if="rawError" class="border-b border-err/30 bg-err/10 px-4 py-1.5 text-caption text-err">{{ rawError }}</div>
       <div class="min-h-0 flex-1"><CodeEditor :model-value="mcpRawText" language="json" @update:model-value="onMcpRaw" /></div>
     </div>
 
@@ -129,14 +129,14 @@ watch(
         >
           <div class="flex items-center gap-2 border-b border-line bg-elevated/50 px-3 py-2">
             <div v-if="isPlatformPresetName(m.name)" class="flex h-8 min-w-0 flex-1 items-center gap-2">
-              <span class="text-[13px] font-medium text-txt" data-test="mcp-display-name">{{ t('pages.agentStudio.mcp.displayName.artifact') }}</span>
+              <span class="text-body-sm font-medium text-txt" data-test="mcp-display-name">{{ t('pages.agentStudio.mcp.displayName.artifact') }}</span>
               <span class="truncate font-mono text-xs text-txt3" data-test="mcp-preset-key">{{ m.name.trim() }}</span>
             </div>
             <input
               v-else
               v-model="m.name"
               :placeholder="t('pages.agentStudio.mcp.serviceName')"
-              class="h-8 min-w-0 flex-1 rounded-md border border-line bg-surface px-2.5 text-[13px] font-medium text-txt outline-none focus:border-accent"
+              class="h-8 min-w-0 flex-1 rounded-md border border-line bg-surface px-2.5 text-body-sm font-medium text-txt outline-none focus:border-accent"
               data-test="mcp-custom-name"
             />
             <AppSelect :model-value="m.transport" :options="transportOptions" :aria-label="`MCP ${m.name || i + 1}`" class="mcp-transport w-40 max-w-[50%] shrink-0" size="sm" searchable :data-testid="`mcp-transport-${i}`" @update:model-value="value => { if (value === 'url' || value === 'command') m.transport = value }" />

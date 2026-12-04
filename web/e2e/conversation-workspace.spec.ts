@@ -676,7 +676,7 @@ test('anonymous shares open the direct app and use its floating chat in both mod
     await expect.poll(() => audio.evaluate((el: HTMLMediaElement) => el.readyState)).toBeGreaterThanOrEqual(1)
     await expect(audio.locator('source')).toHaveAttribute('src', /^blob:/)
     await expect(mainDrawer.getByTestId('attachment-download')).toHaveAttribute('download', 'voice.wav')
-    await mainDrawer.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+    await mainDrawer.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click()
     await expect(mainDrawer.getByRole('dialog', { includeHidden: true })).toHaveCount(0)
     await main.setViewportSize({ width: 390, height: 820 })
     await choosePreviewModel(mainDrawer, 'model-b', 'Model B')

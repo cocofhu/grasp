@@ -115,7 +115,7 @@ onBeforeUnmount(() => { ++generation; ++selectionGeneration })
       <div class="scroll-area min-h-0 flex-1 overflow-y-auto px-4" data-testid="conversation-artifact-sources">
         <button v-for="file in candidates" :key="file.id" type="button" class="flex min-h-16 w-full items-center gap-3 border-b border-line/60 py-3 text-left hover:bg-elevated/40" :data-artifact-id="file.id" @click="selectArtifact(file)">
           <Icon name="artifact" :size="17" class="shrink-0 text-txt3" />
-          <span class="min-w-0 flex-1"><span class="block truncate text-[13px] font-medium text-txt">{{ file.runTitle || file.workflowName || file.runId }}</span><span class="mt-1 block truncate text-[11px] text-txt3">{{ file.nodeId }} · {{ fmtTime(file.createdAt) }}</span></span>
+          <span class="min-w-0 flex-1"><span class="block truncate text-body-sm font-medium text-txt">{{ file.runTitle || file.workflowName || file.runId }}</span><span class="mt-1 block truncate text-caption text-txt3">{{ file.nodeId }} · {{ fmtTime(file.createdAt) }}</span></span>
           <Icon name="chevron-right" :size="13" class="shrink-0 text-txt3" />
         </button>
         <p v-if="!candidates.length" class="py-8 text-center text-xs leading-6 text-txt3" data-testid="conversation-artifact-no-match">{{ t('pages.conversationWorkspace.noMatchingArtifact') }}</p>

@@ -105,7 +105,7 @@ describe('DashboardView light selectors survive scoped compile', () => {
     expect(heroEmRules.length).toBe(0)
 
     const targets: { className: string; body: RegExp }[] = [
-      { className: '.home-composer__send', body: /#fff/ },
+      { className: '.home-composer__send', body: /rgb\(var\(--c-white\)\)/ },
       { className: '.home-shell__card-top', body: /^\s*background:\s*rgb\(var\(--c-surface\)\);?\s*$/ },
       { className: '.home-composer__toolbar', body: /^\s*background:\s*rgb\(var\(--c-surface\)\);?\s*$/ },
     ]

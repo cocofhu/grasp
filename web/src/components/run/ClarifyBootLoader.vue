@@ -108,7 +108,7 @@ const doneMeta = computed(() => {
         <li v-for="c in checklist" :key="c.id" class="agent-tool-row-main" data-state="done" data-testid="clarify-boot-done-step">
           <Icon name="check-draw" :size="16" class="agent-tool-icon text-ok" aria-hidden="true" />
           <span class="agent-tool-label">{{ c.label }}</span>
-          <span v-if="c.sec" class="tabular-nums text-[11px] text-txt3">{{ c.sec }}</span>
+          <span v-if="c.sec" class="tabular-nums text-caption text-txt3">{{ c.sec }}</span>
         </li>
       </ul>
     </div>

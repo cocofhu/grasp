@@ -46,7 +46,7 @@ export const HTML_PREVIEW_DEFAULT_TOOLBAR_PX = 37
 
 /**
  * Approx height of GateApproval reviewing-upstream strip
- * (`py-1.5` + `text-[11px]` row). Matches visual AFTER `calc(60vh - 28px)`.
+ * (`py-1.5` + `text-caption` row). Matches visual AFTER `calc(60vh - 28px)`.
  */
 export const CONTENT_FIT_REVIEWING_STRIP_PX = 28
 

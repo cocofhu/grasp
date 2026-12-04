@@ -244,12 +244,12 @@ onBeforeUnmount(unbind)
 .identity-mark.sm {
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 .identity-mark.lg {
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   border: 1px dashed rgb(var(--c-line-strong));
   background: rgb(var(--c-surface));
 }
@@ -267,7 +267,7 @@ onBeforeUnmount(unbind)
 .identity-slot {
   display: grid;
   place-items: center;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
 }
 .identity-mark.sm .identity-slot {
   width: 22px;
@@ -276,18 +276,18 @@ onBeforeUnmount(unbind)
 .identity-mark.lg .identity-slot {
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
 }
 .identity-letter {
   font-weight: 700;
   letter-spacing: -0.02em;
-  line-height: 1;
+  line-height: var(--line-height-single);
 }
 .identity-mark.sm .identity-letter {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 .identity-mark.lg .identity-letter {
-  font-size: 16px;
+  font-size: var(--font-size-16);
 }
 .identity-plus {
   width: 20px;
@@ -299,11 +299,11 @@ onBeforeUnmount(unbind)
 }
 .identity-picker {
   padding: 12px;
-  border-radius: 16px;
+  border-radius: var(--radius-shell);
   border: 1px solid rgb(var(--c-line));
   background: rgb(var(--c-surface));
   color: rgb(var(--c-txt));
-  box-shadow: var(--shadow-card, 0 18px 50px rgba(24, 24, 27, 0.12));
+  box-shadow: var(--shadow-card, 0 18px 50px rgb(var(--c-neutral-ink) / 0.12));
 }
 .identity-search {
   position: relative;
@@ -323,12 +323,12 @@ onBeforeUnmount(unbind)
   width: 100%;
   height: 34px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   padding: 0 10px 0 32px;
   background: rgb(var(--c-surface));
   color: inherit;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   outline: none;
 }
 .identity-search input:focus {
@@ -358,7 +358,7 @@ onBeforeUnmount(unbind)
 .identity-cell {
   height: 34px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   background: transparent;
   color: inherit;
   display: grid;
@@ -373,7 +373,7 @@ onBeforeUnmount(unbind)
   padding: 16px 4px;
   text-align: center;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 .identity-foot {
   display: flex;
@@ -382,16 +382,16 @@ onBeforeUnmount(unbind)
   margin-top: 8px;
   padding-top: 6px;
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 .identity-clear {
   border: 0;
   background: transparent;
   color: rgb(var(--c-txt2));
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   padding: 4px 2px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
 }
 .identity-clear:hover {
   background: rgb(var(--c-elevated));

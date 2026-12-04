@@ -108,7 +108,7 @@ function nodeSub(n: (typeof layout.value)[number]) {
             :x="e.lx"
             :y="e.ly"
             text-anchor="middle"
-            class="text-[10px]"
+            class="text-micro"
             :class="e.handle === 'fail' ? 'fill-err' : 'fill-ok'"
           >
             {{ e.handle === 'fail' ? t('pages.onboarding.workflow.fail') : t('pages.onboarding.workflow.pass') }}
@@ -123,8 +123,8 @@ function nodeSub(n: (typeof layout.value)[number]) {
         :style="{ left: n.x + 'px', top: n.y + 'px', width: nodeW + 'px', height: NODE_H + 'px' }"
         :data-testid="`onboarding-preview-node-${n.id}`"
       >
-        <strong class="block truncate text-[12px] font-medium text-txt" :title="nodeTitle(n)">{{ nodeTitle(n) }}</strong>
-        <span class="mt-0.5 block truncate text-[10.5px] text-txt3">{{ nodeSub(n) }}</span>
+        <strong class="block truncate text-control font-medium text-txt" :title="nodeTitle(n)">{{ nodeTitle(n) }}</strong>
+        <span class="mt-0.5 block truncate text-size-10-5 text-txt3">{{ nodeSub(n) }}</span>
       </div>
     </div>
   </div>

@@ -124,7 +124,7 @@ const progressLabel = computed(() => t('pages.reactArtifactStage.progressCount',
               <template v-else>{{ row.indexText }}</template>
             </span>
             <div
-              class="stage-workflow-label min-w-0 flex-1 text-[13px] leading-5 [overflow-wrap:anywhere]"
+              class="stage-workflow-label min-w-0 flex-1 text-body-sm leading-5 [overflow-wrap:anywhere]"
               data-testid="stage-workflow-label"
             >
               {{ row.label }}
@@ -181,16 +181,16 @@ const progressLabel = computed(() => t('pages.reactArtifactStage.progressCount',
   flex: 1;
   margin: 0;
   color: var(--wf-ink);
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   font-weight: 500;
-  line-height: 20px;
+  line-height: var(--line-height-px-20);
 }
 .stage-workflow-progress {
   flex: none;
   color: var(--wf-muted);
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-variant-numeric: tabular-nums;
-  line-height: 20px;
+  line-height: var(--line-height-px-20);
   white-space: nowrap;
 }
 .stage-workflow-list {
@@ -220,7 +220,7 @@ const progressLabel = computed(() => t('pages.reactArtifactStage.progressCount',
   bottom: -13px;
   z-index: 0;
   width: 2px;
-  border-radius: 1px;
+  border-radius: var(--radius-1);
   background: var(--wf-line);
 }
 .stage-workflow-step.is-done:not(:last-child)::after {
@@ -233,7 +233,7 @@ const progressLabel = computed(() => t('pages.reactArtifactStage.progressCount',
   align-items: flex-start;
   gap: 12px;
   padding: 12px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   box-shadow: none;
 }
@@ -259,19 +259,19 @@ const progressLabel = computed(() => t('pages.reactArtifactStage.progressCount',
 .stage-workflow-mark.is-index {
   color: var(--wf-muted);
   background: var(--wf-elevated);
-  font-size: 10px;
+  font-size: var(--font-size-micro);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
 .stage-workflow-mark.is-index[data-digits="3"],
-.stage-workflow-mark.is-index[data-digits="4"] { font-size: 8px; }
+.stage-workflow-mark.is-index[data-digits="4"] { font-size: var(--font-size-8); }
 .stage-workflow-mark.is-index.is-err {
   color: var(--wf-err);
   background: color-mix(in srgb, var(--wf-err) 12%, var(--wf-elevated));
 }
 .stage-workflow-mark.is-icon.is-ok {
-  color: light-dark(#fff, var(--wf-ok));
+  color: light-dark(rgb(var(--c-white)), var(--wf-ok));
   background: light-dark(var(--wf-ok), color-mix(in srgb, var(--wf-ok) 22%, var(--wf-elevated)));
 }
 .stage-workflow-mark.is-icon.is-run {
@@ -302,10 +302,10 @@ const progressLabel = computed(() => t('pages.reactArtifactStage.progressCount',
   border: 0;
   background: none;
   color: var(--wf-muted);
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-weight: 400;
   font-style: normal;
-  line-height: 20px;
+  line-height: var(--line-height-px-20);
 }
 .stage-workflow-status {
   display: inline-flex;
@@ -314,9 +314,9 @@ const progressLabel = computed(() => t('pages.reactArtifactStage.progressCount',
   gap: 6px;
   margin-left: auto;
   padding-top: 3px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-weight: 500;
-  line-height: 16px;
+  line-height: var(--line-height-px-16);
   white-space: nowrap;
 }
 .stage-workflow-status.is-run { color: var(--wf-run); }

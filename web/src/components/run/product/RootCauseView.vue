@@ -92,7 +92,7 @@ function selectDiagramTab(index: number) {
         <span data-json-path="title" :data-label="doc.title">{{ doc.title }}</span>
         <AnnotateBtn json-path="title" :label="doc.title" />
       </h2>
-      <div v-if="doc.summary" class="flex items-start gap-1 text-[13px] leading-relaxed text-txt2">
+      <div v-if="doc.summary" class="flex items-start gap-1 text-body-sm leading-relaxed text-txt2">
         <span
           class="min-w-0 flex-1"
           data-json-path="summary"
@@ -109,11 +109,11 @@ function selectDiagramTab(index: number) {
       <h3 class="report-heading mb-2 font-semibold text-txt3">
         {{ t('pages.product.rootCause.expectedActual') }}
       </h3>
-      <div v-if="doc.symptom" class="mb-2 text-[13px] leading-relaxed text-txt2">
+      <div v-if="doc.symptom" class="mb-2 text-body-sm leading-relaxed text-txt2">
         <span class="font-medium text-txt">{{ t('pages.product.rootCause.symptom') }}:</span>
         {{ doc.symptom }}
       </div>
-      <div v-if="doc.expected" class="group flex items-start gap-1 text-[13px] leading-relaxed text-txt2">
+      <div v-if="doc.expected" class="group flex items-start gap-1 text-body-sm leading-relaxed text-txt2">
         <span class="shrink-0 font-medium text-ok">{{ t('pages.product.rootCause.expected') }}:</span>
         <span
           class="min-w-0 flex-1"
@@ -122,7 +122,7 @@ function selectDiagramTab(index: number) {
         >{{ doc.expected }}</span>
         <AnnotateBtn json-path="expected" :label="t('pages.product.rootCause.expected')" />
       </div>
-      <div v-if="doc.actual" class="group mt-2 flex items-start gap-1 text-[13px] leading-relaxed text-txt2">
+      <div v-if="doc.actual" class="group mt-2 flex items-start gap-1 text-body-sm leading-relaxed text-txt2">
         <span class="shrink-0 font-medium text-warn">{{ t('pages.product.rootCause.actual') }}:</span>
         <span
           class="min-w-0 flex-1"
@@ -141,7 +141,7 @@ function selectDiagramTab(index: number) {
         <li
           v-for="(step, i) in doc.reproduction"
           :key="i"
-          class="group flex items-start gap-1.5 text-[13px] leading-relaxed text-txt2"
+          class="group flex items-start gap-1.5 text-body-sm leading-relaxed text-txt2"
         >
           <span class="min-w-0 flex-1" :data-json-path="`reproduction[${i}]`" :data-label="step">{{ step }}</span>
           <AnnotateBtn :json-path="`reproduction[${i}]`" :label="step" />
@@ -153,8 +153,8 @@ function selectDiagramTab(index: number) {
       <h3 class="report-heading mb-1.5 font-semibold text-txt3">
         {{ t('pages.product.rootCause.impact') }}
       </h3>
-      <div v-if="doc.impact" class="text-[13px] leading-relaxed text-txt2">{{ doc.impact }}</div>
-      <div v-if="doc.affected_scope" class="mt-2 text-[13px] leading-relaxed text-txt2">
+      <div v-if="doc.impact" class="text-body-sm leading-relaxed text-txt2">{{ doc.impact }}</div>
+      <div v-if="doc.affected_scope" class="mt-2 text-body-sm leading-relaxed text-txt2">
         <span class="font-medium text-txt2">{{ t('pages.product.rootCause.affectedScope') }}:</span>
         {{ doc.affected_scope }}
       </div>
@@ -166,11 +166,11 @@ function selectDiagramTab(index: number) {
         <AnnotateBtn json-path="root_cause" :label="t('pages.product.rootCause.rootCause')" />
       </h3>
       <div
-        class="text-[13px] leading-relaxed text-txt2"
+        class="text-body-sm leading-relaxed text-txt2"
         data-json-path="root_cause"
         :data-label="t('pages.product.rootCause.rootCause')"
       >{{ doc.root_cause }}</div>
-      <div v-if="doc.causal_chain" class="mt-2 text-[13px] leading-relaxed text-txt2">
+      <div v-if="doc.causal_chain" class="mt-2 text-body-sm leading-relaxed text-txt2">
         <span class="font-medium text-txt2">{{ t('pages.product.rootCause.causalChain') }}:</span>
         {{ doc.causal_chain }}
       </div>
@@ -186,8 +186,8 @@ function selectDiagramTab(index: number) {
           :key="i"
           class="report-item"
         >
-          <div class="text-[13px] font-semibold text-txt">{{ e.title }}</div>
-          <div v-if="e.detail" class="mt-1 text-[13px] leading-relaxed text-txt2">{{ e.detail }}</div>
+          <div class="text-body-sm font-semibold text-txt">{{ e.title }}</div>
+          <div v-if="e.detail" class="mt-1 text-body-sm leading-relaxed text-txt2">{{ e.detail }}</div>
         </div>
       </div>
     </section>
@@ -197,7 +197,7 @@ function selectDiagramTab(index: number) {
         {{ t('pages.product.rootCause.ruledOut') }}
       </h3>
       <ul class="space-y-1">
-        <li v-for="(r, i) in doc.ruled_out" :key="i" class="flex items-start gap-1.5 text-[13px] text-txt2">
+        <li v-for="(r, i) in doc.ruled_out" :key="i" class="flex items-start gap-1.5 text-body-sm text-txt2">
           <Icon name="close" :size="13" :interactive="false" class="mt-0.5 shrink-0 text-txt3" />
           <span :data-json-path="`ruled_out[${i}]`">{{ r }}</span>
         </li>
@@ -212,7 +212,7 @@ function selectDiagramTab(index: number) {
         <li
           v-for="(f, i) in doc.contributing_factors"
           :key="i"
-          class="text-[13px] leading-relaxed text-txt2"
+          class="text-body-sm leading-relaxed text-txt2"
         >{{ f }}</li>
       </ul>
     </section>
@@ -232,7 +232,7 @@ function selectDiagramTab(index: number) {
           :key="(d.source || '') + di"
           type="button"
           role="tab"
-          class="shrink-0 rounded-full px-2 py-0.5 text-[11px] leading-tight transition-colors"
+          class="shrink-0 rounded-full px-2 py-0.5 text-caption leading-tight transition-colors"
           :class="activeDiagramTab.index === di ? '' : 'bg-base text-txt3'"
           :style="activeDiagramTab.index === di ? { background: hexSoft, color: hex } : undefined"
           :aria-selected="activeDiagramTab.index === di"

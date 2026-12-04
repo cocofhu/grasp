@@ -1,0 +1,131 @@
+/* Fixed accents and theme pairs shared by the application chrome. */
+:root {
+  /* Fixed ink, highlights and shadow pigments, independent of the active theme. */
+  --c-black: 0 0 0;
+  --c-white: 255 255 255;
+  --c-shadow-cool: 16 24 40;
+  --c-shadow-violet: 48 36 85;
+  --c-shadow-command: 20 15 36;
+  --c-neutral-ink: 24 24 27;
+  --c-neutral-shine: 244 244 245;
+  --c-wizard-scrim: 10 10 14;
+  --artifact-accent-light: #7b67da;
+
+  /* Brand and status */
+  --c-brand: 123 97 255;
+  --c-indigo: 99 102 241;
+  --c-wizard-success: 52 211 153;
+  --c-node-ci: 45 212 191;
+  --c-warning-mark: 251 191 36;
+
+  /* Attachments use a subdued neutral button until removal is actionable. */
+  --attach-remove-border: rgb(var(--c-line-strong));
+  --attach-remove-surface: rgb(var(--c-surface));
+  --attach-remove-text: rgb(var(--c-txt2));
+  --input-placeholder: #6e6e78;
+
+  /* Component accents */
+  --usage-swatch-border: #a1a1aa;
+  --device-login-gradient-end: #a08aff;
+  --wizard-gradient-start: #6d4dff;
+  --wizard-gradient-stop: #a78bfa;
+  --wizard-gradient-end: #818cf8;
+  --wizard-step-done: #34d393;
+  --home-picker-border-light: rgb(232 230 240);
+  --priority-band-start: #92b5ff;
+  --priority-band-middle: #a28cfa;
+  --priority-band-end: #8255e9;
+  --chat-action-inverse-default: #d4d4d8;
+  --chat-action-inverse-light: #3f3f46;
+  --chat-token-label: #D4D4D8;
+  --chat-token-zero: #8A8A94;
+  --chat-token-dot: #9A9AA4;
+  --chat-cache-read-dot-light: #93C5FD;
+  --copy-tooltip-surface: rgb(24 24 27);
+  --copy-tooltip-text: rgb(250 250 250);
+  --character-ink: #1a1a1a;
+  --character-shading: #c8c8c8;
+  --attachment-checker: #ececef;
+  --attachment-thumb: #0e0e11;
+  --attachment-border: rgb(50 50 58);
+  --attachment-meta: rgb(142 142 152);
+  --attachment-thumb-border: rgb(74 74 84);
+  --attachment-thumb-overlay: rgba(14, 14, 17, 0.55);
+
+  /* Menu elevation */
+  --shadow-action-menu: 0 8px 24px rgb(0 0 0 / .10);
+  --shadow-select-menu: 0 6px 20px rgb(0 0 0 / .1);
+  --shadow-shell-popover: 0 10px 32px rgb(0 0 0 / .12);
+  --shadow-reference-menu: 0 12px 32px rgb(0 0 0 / 0.18);
+  --shadow-home-picker-dark: 0 16px 44px rgb(0 0 0 / 0.22), 0 3px 10px rgb(0 0 0 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --shadow-home-picker-light: 0 16px 44px rgb(48 36 85 / 0.09), 0 3px 10px rgb(48 36 85 / 0.035), inset 0 1px 0 rgb(255 255 255 / 0.9);
+
+  /* Reasoning level */
+  --effort-ultra: #9b4dff;
+  --effort-normal: #3b82f6;
+  --effort-bolt-hover: light-dark(#525357, #d5d5d8);
+  --effort-bolt: light-dark(#8d8e8f, #aeafb2);
+  --effort-active-bolt-hover: light-dark(#303034, #dddde0);
+  --effort-active-bolt: light-dark(#000, #f7f7f8);
+
+  /* Sidebar */
+  --sidebar-panel-surface: light-dark(#fff, rgb(var(--c-surface)));
+  --sidebar-rail-surface: light-dark(#fcfcfc, rgb(var(--c-base)));
+  --sidebar-rail-hover: light-dark(#eaeaea, rgb(var(--c-txt) / .065));
+  --sidebar-row-text: light-dark(#27272a, rgb(var(--c-txt2)));
+  --sidebar-heading-text: light-dark(#3f3f46, color-mix(in srgb, rgb(var(--c-txt2)) 70%, rgb(var(--c-txt3))));
+  --sidebar-row-active: light-dark(#f1f1f1, rgb(var(--c-txt) / .065));
+  --sidebar-thread-icon: light-dark(#7b718c, #b7abc9);
+  --sidebar-approval-icon: light-dark(#947a49, #c8b185);
+  --sidebar-failed: light-dark(#d17a7a, #e08a8a);
+  --sidebar-cancelled: light-dark(#85858f, #8a8a95);
+  --sidebar-active-failed: light-dark(#be5555, #f0a0a0);
+  --sidebar-active-cancelled: light-dark(#71717a, #a1a1aa);
+}
+
+html.light {
+  --attach-remove-border: #d4d4d8;
+  --attach-remove-text: #71717a;
+}
+
+/* Palettes inherited by these features and their children. */
+.artifact-stage-surface {
+  --ra-bg: light-dark(#f8f9fc, #181a21);
+  --ra-surface: light-dark(#fff, #242630);
+  --ra-cover: light-dark(#f4f4fa, #292b38);
+  --ra-ink: light-dark(#262934, #eeeff6);
+  --ra-muted: light-dark(#7c8193, #a5abbd);
+  --ra-line: light-dark(#e5e8f0, #3b3f4e);
+  --ra-accent: light-dark(var(--artifact-accent-light), #b3a3ef);
+  --ra-green: light-dark(#4a9271, #88c6a6);
+  --ra-specular: light-dark(#ffffffdf, #ffffff15);
+  --ra-shadow: light-dark(#27334d0b, #00000026);
+  --ra-shadow-deep: light-dark(#27334d13, #00000040);
+}
+
+.stats-panel {
+  --stats-token: #0b6e99;
+  --stats-time: #b45309;
+  /* Rich tip highlight pair: dark defaults, light overrides below (Demo「修复后」). */
+  --stats-tip-hl-bg: rgba(139, 92, 246, 0.28);
+  --stats-tip-hl-txt: #e9d5ff;
+  --stats-tip-line: rgba(248, 250, 252, 0.14);
+}
+html.light .stats-panel {
+  --stats-tip-hl-bg: #ede9fe;
+  --stats-tip-hl-txt: #4c1d95;
+  --stats-tip-line: rgba(17, 24, 39, 0.12);
+}
+
+.file-type-icon {
+  --paper: #e6e6eb;
+  --fold: #c3c3cc;
+  --paper-stroke: #8e8e98;
+  --paper-shadow: rgba(0, 0, 0, 0.5);
+}
+html.light .file-type-icon {
+  --paper: #fff;
+  --fold: #ececf0;
+  --paper-stroke: #d0d0d8;
+  --paper-shadow: rgba(0, 0, 0, 0.08);
+}

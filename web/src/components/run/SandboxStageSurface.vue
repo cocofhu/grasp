@@ -4,6 +4,7 @@
  * Same endpoints as SandboxConsoleView. No sandbox uses the stage missing copy;
  * a sandbox without code-server still uses the console unavailable copy.
  */
+import { fontSize, terminal } from '@/styles/designTokens.json'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Terminal } from '@xterm/xterm'
@@ -229,10 +230,10 @@ function initTerminal() {
   disposeTerm()
   termSandboxId = id
   term = new Terminal({
-    fontSize: 12.5,
+    fontSize: fontSize['12-5'],
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
     cursorBlink: true,
-    theme: { background: '#0b0e14', foreground: '#cdd6f4' },
+    theme: terminal,
   })
   fit = new FitAddon()
   term.loadAddon(fit)
@@ -306,11 +307,11 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <div v-else-if="kind === 'terminal'" class="h-full bg-[#0b0e14] p-2" data-testid="react-artifact-terminal-pane">
+    <div v-else-if="kind === 'terminal'" class="h-full bg-terminal p-2" data-testid="react-artifact-terminal-pane">
       <div v-if="sandbox?.id" ref="termHost" class="h-full w-full" />
       <div
         v-else
-        class="flex h-full items-center justify-center text-center text-[12px] text-[#cdd6f4]"
+        class="flex h-full items-center justify-center text-center text-control text-terminal-ink"
         data-testid="react-artifact-terminal-missing"
       >
         {{ loading ? t('pages.appPreview.loading') : t('pages.reactArtifactStage.terminalMissing') }}

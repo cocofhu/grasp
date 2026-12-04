@@ -1,11 +1,13 @@
 /** Shared ECharts chart chrome aligned with Token Analytics (用量统计). */
+import { TOKEN_PART_COLORS } from '@/components/token-analytics/tokenStatsShared'
+import { analytics, fontSize, radius } from '@/styles/designTokens.json'
 import { theme } from '@/lib/shared/theme'
 import { fmtCompactTokenCount } from '@/lib/run/tokenUsage'
 
 const CHART_AXIS = {
   axisLine: { show: false },
   axisTick: { show: false },
-  axisLabel: { color: '#9aa1ad', fontSize: 10 },
+  axisLabel: { color: '#9aa1ad', fontSize: fontSize.micro },
   splitLine: { lineStyle: { color: '#eef0f3' } },
 }
 
@@ -44,12 +46,12 @@ type ChartTone = {
 export function chartTone(): ChartTone {
   const dark = theme.value === 'dark'
   return {
-    axisLabel: dark ? '#a1a1aa' : '#71717a',
+    axisLabel: dark ? '#a1a1aa' : analytics.unassigned,
     splitLine: dark ? 'rgba(255,255,255,0.08)' : '#eef0f3',
     legend: dark ? '#a1a1aa' : '#8b8b96',
     pieLabel: dark ? '#d4d4d8' : '#52525b',
     heatLow: dark ? '#1f1f36' : '#efeaff',
-    heatHigh: '#5b4dff',
+    heatHigh: analytics.intensity,
     tooltipBg: dark ? '#27272a' : '#ffffff',
     tooltipBorder: dark ? '#3f3f46' : '#e4e4e7',
     tooltipText: dark ? '#e4e4e7' : '#27272a',
@@ -72,8 +74,8 @@ export function statsLegend() {
     left: 0,
     itemWidth: 12,
     itemHeight: 8,
-    itemStyle: { borderRadius: 4 },
-    textStyle: { fontSize: 11, color: chartTone().legend },
+    itemStyle: { borderRadius: radius['4'] },
+    textStyle: { fontSize: fontSize.caption, color: chartTone().legend },
   }
 }
 
@@ -87,21 +89,21 @@ function pieLegend() {
     type: 'scroll' as const,
     itemWidth: 10,
     itemHeight: 8,
-    itemStyle: { borderRadius: 4 },
-    textStyle: { fontSize: 10, color: chartTone().legend },
+    itemStyle: { borderRadius: radius['4'] },
+    textStyle: { fontSize: fontSize.micro, color: chartTone().legend },
   }
 }
 
 export function statsTooltip<T extends Record<string, unknown> = Record<string, never>>(extra?: T) {
   const tone = chartTone()
   return {
-    borderRadius: 12,
+    borderRadius: radius.card,
     backgroundColor: tone.tooltipBg,
     borderColor: tone.tooltipBorder,
-    textStyle: { color: tone.tooltipText, fontSize: 12 },
+    textStyle: { color: tone.tooltipText, fontSize: fontSize.control },
     confine: false,
     appendToBody: true,
-    extraCssText: 'z-index: 1000; border-radius: 12px;',
+    extraCssText: 'z-index: 1000; border-radius: var(--radius-card);',
     className: ECHARTS_TOOLTIP_CLASS,
     ...(extra ?? ({} as T)),
   }
@@ -129,7 +131,8 @@ export type PieSlice = { name: string; value: number; key?: string; color?: stri
 export function pieChartOption(slices: PieSlice[], donut = false) {
   if (!slices.length) return null
   const tone = chartTone()
-  const colors = slices.map((s, i) => s.color || ['#4f46e5', '#7c6dff', '#a99cff', '#94a3b8'][i % 4])
+  const fallbackColors = [TOKEN_PART_COLORS.input, TOKEN_PART_COLORS.output, TOKEN_PART_COLORS.cacheRead, analytics.seriesFallback]
+  const colors = slices.map((s, i) => s.color || fallbackColors[i % fallbackColors.length])
   return {
     tooltip: statsTooltip({ trigger: 'item', formatter: pieTooltipFormatter }),
     legend: {
@@ -140,7 +143,7 @@ export function pieChartOption(slices: PieSlice[], donut = false) {
         const v = slices.find((x) => x.name === name)?.value || 0
         return `${name}  ${((v / total) * 100).toFixed(1)}%`
       },
-      textStyle: { fontSize: 11, color: tone.legend, width: 132, overflow: 'truncate' as const },
+      textStyle: { fontSize: fontSize.caption, color: tone.legend, width: 132, overflow: 'truncate' as const },
     },
     series: [
       {

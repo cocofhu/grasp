@@ -231,7 +231,7 @@ test.describe('Global token analytics', () => {
     await row.getByTestId('token-structure-source').click()
     await expect(page.getByTestId('token-drill-modal')).toBeVisible()
     await expect(page.getByTestId('token-drill-crumb-0')).toHaveText('工作流：默认工作流')
-    await page.getByRole('button', { name: 'Close', exact: true }).click()
+    await page.getByRole('button', { name: '关闭', exact: true }).click()
     await expect(page.getByTestId('token-drill-modal')).toHaveCount(0)
 
     await row.getByTestId('token-structure-node').click()
@@ -254,7 +254,7 @@ test.describe('Global token analytics', () => {
     await expect(workflows.getByTestId('token-analytics-workflow-row')).toHaveCount(2)
     await workflows.getByTestId('token-analytics-workflow-detail').first().click()
     await expect(page.getByTestId('token-drill-crumb-0')).toHaveText('工作流：wf')
-    await page.getByRole('button', { name: 'Close', exact: true }).click()
+    await page.getByRole('button', { name: '关闭', exact: true }).click()
     await page.getByTestId('token-analytics-detail-tab-models').click()
     await expect(models).toBeVisible()
     await expect(workflows).not.toBeVisible()

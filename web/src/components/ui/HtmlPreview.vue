@@ -676,7 +676,7 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
       <button
         v-if="inspectable"
         type="button"
-        class="flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] transition-colors"
+        class="flex items-center gap-1 rounded-md border px-2 py-1 text-caption transition-colors"
         :class="
           inspecting
             ? 'border-accent bg-accent-dim/50 text-accent'
@@ -693,7 +693,7 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
       <button
         v-if="showGateShare"
         type="button"
-        class="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-txt2 transition-colors hover:text-txt"
+        class="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-caption text-txt2 transition-colors hover:text-txt"
         data-testid="html-preview-share-link"
         :aria-label="t('pages.gatesInbox.share.copyLinkAria')"
         @click="gateShareOpen?.()"
@@ -703,7 +703,7 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
       <button
         v-if="enlargeable"
         type="button"
-        class="ml-auto flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-txt2 transition-colors hover:text-txt"
+        class="ml-auto flex items-center gap-1 rounded-md border border-line px-2 py-1 text-caption text-txt2 transition-colors hover:text-txt"
         :title="t('common.htmlPreview.enlargeTitle')"
         data-testid="html-preview-enlarge"
         @click="openEnlarge"
@@ -744,7 +744,7 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
             v-for="(pin, pinIdx) in commentPins"
             :key="pin.id"
             type="button"
-            class="pointer-events-auto absolute inline-flex h-5 min-w-5 items-center justify-center bg-accent px-1 font-mono text-[11px] font-semibold text-white shadow-[0_0_0_2px_rgb(10,10,11)]"
+            class="pointer-events-auto absolute inline-flex h-5 min-w-5 items-center justify-center bg-accent px-1 font-mono text-caption font-semibold text-white shadow-preview-marker"
             :class="pin.active ? 'ring-2 ring-accent/60 ring-offset-1 ring-offset-base' : ''"
             :style="pinBadgeStyle(pin, pinIdx)"
             :title="'#' + pin.seq"
@@ -813,7 +813,7 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
       :class="$slots['toolbar-actions'] ? 'gap-x-1 px-2.5' : 'gap-x-2 px-3'"
       data-testid="html-preview-toolbar"
     >
-      <SlidingTabs :value="device" indicator-class="bg-accent-dim/50" class="flex overflow-hidden rounded-md border border-line text-[11px]">
+      <SlidingTabs :value="device" indicator-class="bg-accent-dim/50" class="flex overflow-hidden rounded-md border border-line text-caption">
         <button
           class="flex items-center gap-1 px-2 py-1 transition-colors"
           :class="device === 'desktop' ? 'text-accent' : 'text-txt3 hover:text-txt2'"
@@ -831,11 +831,11 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
           <Icon name="mobile" :size="13" />{{ t('common.htmlPreview.mobile') }}
         </button>
       </SlidingTabs>
-      <span v-if="!$slots['toolbar-actions']" class="text-[10px] text-txt3">{{ deviceHint }}</span>
+      <span v-if="!$slots['toolbar-actions']" class="text-micro text-txt3">{{ deviceHint }}</span>
       <button
         v-if="inspectable"
         type="button"
-        class="flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] transition-colors"
+        class="flex items-center gap-1 rounded-md border px-2 py-1 text-caption transition-colors"
         :class="
           inspecting
             ? 'border-accent bg-accent-dim/50 text-accent'
@@ -852,7 +852,7 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
       <button
         v-if="showGateShare"
         type="button"
-        class="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-txt2 transition-colors hover:text-txt"
+        class="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-caption text-txt2 transition-colors hover:text-txt"
         data-testid="html-preview-share-link"
         :aria-label="t('pages.gatesInbox.share.copyLinkAria')"
         @click="gateShareOpen?.()"
@@ -864,7 +864,7 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
         <button
           v-if="enlargeable"
           type="button"
-          class="flex shrink-0 items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-txt2 transition-colors hover:text-txt"
+          class="flex shrink-0 items-center gap-1 rounded-md border border-line px-2 py-1 text-caption text-txt2 transition-colors hover:text-txt"
           :title="t('common.htmlPreview.enlargeTitle')"
           data-testid="html-preview-enlarge"
           @click="openEnlarge"
@@ -943,7 +943,7 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
             v-for="(pin, pinIdx) in commentPins"
             :key="pin.id"
             type="button"
-            class="pointer-events-auto absolute inline-flex h-5 min-w-5 items-center justify-center bg-accent px-1 font-mono text-[11px] font-semibold text-white shadow-[0_0_0_2px_rgb(10,10,11)]"
+            class="pointer-events-auto absolute inline-flex h-5 min-w-5 items-center justify-center bg-accent px-1 font-mono text-caption font-semibold text-white shadow-preview-marker"
             :class="pin.active ? 'ring-2 ring-accent/60 ring-offset-1 ring-offset-base' : ''"
             :style="pinBadgeStyle(pin, pinIdx)"
             :title="'#' + pin.seq"

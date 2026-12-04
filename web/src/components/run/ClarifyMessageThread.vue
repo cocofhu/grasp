@@ -400,12 +400,12 @@ const firstAgentAt = computed(() => props.turns.findIndex((turn) => turn.role ==
     >
       <Icon name="alert" :size="16" class="mt-0.5 shrink-0 text-err" />
       <div class="min-w-0 flex-1">
-        <div class="text-[13px] font-medium text-txt" data-testid="clarify-empty-fail-title">
+        <div class="text-body-sm font-medium text-txt" data-testid="clarify-empty-fail-title">
           {{ translate('pages.llmTranscript.loadFailed') }}
         </div>
         <button
           type="button"
-          class="mt-1 text-[12px] font-medium text-txt2 hover:text-txt"
+          class="mt-1 text-control font-medium text-txt2 hover:text-txt"
           data-testid="clarify-empty-fail-retry"
           @click="emit('retry')"
         >
@@ -415,7 +415,7 @@ const firstAgentAt = computed(() => props.turns.findIndex((turn) => turn.role ==
     </div>
     <p
       v-if="showEmpty && !priorsOnly && !loadError"
-      class="text-[12px] leading-relaxed text-txt2"
+      class="text-control leading-relaxed text-txt2"
       data-testid="clarify-approve-empty-hint"
     >
       {{ translate('pages.clarify.clarifyEmptyHint') }}
@@ -462,17 +462,17 @@ const firstAgentAt = computed(() => props.turns.findIndex((turn) => turn.role ==
                 <ClarifyBootLoader phase="done" :boot-key="visitBootKey(member.nodeId, member.iteration)" />
                 <p
                   v-if="autoRecord(member).status === 'error'"
-                  class="text-[12px] leading-relaxed text-txt2"
+                  class="text-control leading-relaxed text-txt2"
                   data-testid="clarify-auto-record-status"
                 >{{ translate('pages.clarify.priorRecordFailed') }}</p>
                 <p
                   v-else-if="autoRecord(member).status === 'ready' && !autoRecord(member).parts?.length"
-                  class="text-[12px] leading-relaxed text-txt2"
+                  class="text-control leading-relaxed text-txt2"
                   data-testid="clarify-auto-record-status"
                 >{{ translate('pages.clarify.priorRecordEmpty') }}</p>
                 <p
                   v-else-if="autoRecord(member).status !== 'ready'"
-                  class="text-[12px] leading-relaxed text-txt2"
+                  class="text-control leading-relaxed text-txt2"
                   data-testid="clarify-auto-record-status"
                 >{{ translate('pages.clarify.priorRecordLoading') }}</p>
                 <AgentTimeline
@@ -571,19 +571,19 @@ const firstAgentAt = computed(() => props.turns.findIndex((turn) => turn.role ==
                     class="clarify-request clarify-request--history mt-2 min-w-0"
                     data-testid="clarify-prior-questions"
                   >
-                    <div class="mb-2 flex items-center gap-2 text-[12px] font-medium text-txt2">
+                    <div class="mb-2 flex items-center gap-2 text-control font-medium text-txt2">
                       <Icon name="chat" :size="16" />
                       {{ translate('pages.clarify.questionsThisRound', { n: pt.questions.length }) }}
-                      <span class="ml-auto text-[11px] font-normal text-txt2">{{ translate('pages.clarify.readonly') }}</span>
+                      <span class="ml-auto text-caption font-normal text-txt2">{{ translate('pages.clarify.readonly') }}</span>
                     </div>
                     <div v-for="(q, qi) in pt.questions" :key="q.id || qi" class="mb-3 last:mb-0">
-                      <div class="mb-1.5 min-w-0 text-[12px] leading-snug text-txt2 [overflow-wrap:anywhere]">
+                      <div class="mb-1.5 min-w-0 text-control leading-snug text-txt2 [overflow-wrap:anywhere]">
                         <span class="text-txt3">{{ qi + 1 }}.</span> {{ q.prompt }}
                       </div>
                       <div
                         v-for="o in q.options"
                         :key="o.id"
-                        class="flex items-start gap-1.5 py-0.5 text-[12px]"
+                        class="flex items-start gap-1.5 py-0.5 text-control"
                         data-testid="clarify-prior-option"
                         :data-selected="priorOptionSelected(seg.turns, pi, q, o.label) ? 'true' : 'false'"
                       >
@@ -791,14 +791,14 @@ const firstAgentAt = computed(() => props.turns.findIndex((turn) => turn.role ==
 .clarify-turn { margin-top: 28px; }
 /* The folded 环境已就绪 row already sits right above the turn it opens. */
 :deep(.clarify-boot-done) + .clarify-turn { margin-top: 4px; }
-.chat-response-heading { margin-bottom: 10px; font-size: 12px; font-weight: 500; }
+.chat-response-heading { margin-bottom: 10px; font-size: var(--font-size-control); font-weight: 500; }
 .chat-response-row + .chat-response-row {
   margin-top: 10px;
   border-top: 1px solid rgb(var(--c-line) / .7);
   padding-top: 10px;
 }
-.chat-response-question { font-size: 12px; line-height: 1.65; }
-.chat-response-answers { font-size: 14px; line-height: 1.75; }
+.chat-response-question { font-size: var(--font-size-control); line-height: var(--line-height-ratio-1-65); }
+.chat-response-answers { font-size: var(--font-size-14); line-height: var(--line-height-ratio-1-75); }
 .chat-response-answers > span + span::before {
   content: '·';
   margin-right: 8px;

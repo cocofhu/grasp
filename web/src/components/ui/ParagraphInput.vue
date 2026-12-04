@@ -117,7 +117,7 @@ defineExpose({ pickFiles, textarea: textareaRef })
   <AttachmentDropZone data-testid="paragraph-input-root" :data-text-only="textOnly ? '1' : '0'" :disabled="disabled" :no-files="textOnly" :accept-reference="acceptReference" @files="addFiles">
     <div
       v-if="!textOnly && notice?.kind === 'error'"
-      class="mb-2 rounded-lg border border-err/40 bg-err/10 px-2.5 py-1.5 text-[12px] text-err"
+      class="mb-2 rounded-lg border border-err/40 bg-err/10 px-2.5 py-1.5 text-control text-err"
       data-testid="paragraph-attach-notice"
       role="alert"
     >

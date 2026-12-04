@@ -184,7 +184,7 @@ watch(
   >
     <template #header>
       <div class="min-w-0">
-        <div class="text-[15px] font-semibold text-txt">{{ title }}</div>
+        <div class="text-size-15 font-semibold text-txt">{{ title }}</div>
         <p class="mt-0.5 truncate text-xs text-txt2" data-testid="board-status-list-subtitle">
           {{ subtitle }}
         </p>
@@ -223,10 +223,10 @@ watch(
           :data-testid="`board-status-list-row-${run.id}`"
           @click="onSelect(run)"
         >
-          <span class="font-mono text-[11px] text-txt3">#{{ runIdShort(run.id) }}</span>
+          <span class="font-mono text-caption text-txt3">#{{ runIdShort(run.id) }}</span>
           <span class="min-w-0">
-            <span class="block truncate text-[13px] font-semibold text-txt">{{ runBoardTitle(run) }}</span>
-            <span class="mt-0.5 block truncate text-[11px] text-txt3">{{ rowMeta(run) }}</span>
+            <span class="block truncate text-body-sm font-semibold text-txt">{{ runBoardTitle(run) }}</span>
+            <span class="mt-0.5 block truncate text-caption text-txt3">{{ rowMeta(run) }}</span>
           </span>
           <PriorityBadge :priority="run.priority" />
         </button>

@@ -184,7 +184,7 @@ function onThoughtToggle(e: Event) {
     data-testid="gate-react-stream"
   >
     <div v-if="userText || userImages.length || userAnnotations.length" class="flex justify-end" data-testid="gate-live-human">
-      <div class="max-w-[88%] space-y-2 rounded-lg bg-elevated px-3 py-2 text-[13px] text-txt">
+      <div class="max-w-[88%] space-y-2 rounded-lg bg-elevated px-3 py-2 text-body-sm text-txt">
         <ChatUserMessage v-if="isPlatformSlashCommand(userText)" :text="userText" :copyable="false" bubble-class="!bg-transparent !p-0" />
         <div v-else-if="userText" class="whitespace-pre-wrap break-words">{{ userText }}</div>
         <div v-if="userImages.length" class="flex flex-wrap gap-1.5">
@@ -237,7 +237,7 @@ function onThoughtToggle(e: Event) {
           :interrupted="!!interrupted && !streaming"
         />
       </summary>
-      <div class="ml-1.5 whitespace-pre-wrap break-words border-l border-line/70 pl-3 pb-2 pt-1.5 text-[12px] leading-6 [overflow-wrap:anywhere]">
+      <div class="ml-1.5 whitespace-pre-wrap break-words border-l border-line/70 pl-3 pb-2 pt-1.5 text-control leading-6 [overflow-wrap:anywhere]">
         {{ revealedThought }}
       </div>
     </details>
@@ -252,7 +252,7 @@ function onThoughtToggle(e: Event) {
         data-testid="gate-stream-caret"
         aria-hidden="true"
       />
-      <span v-if="interrupted" class="ml-1.5 text-[12px] text-warn">interrupted</span>
+      <span v-if="interrupted" class="ml-1.5 text-control text-warn">interrupted</span>
     </div>
 
     <div
@@ -279,7 +279,7 @@ function onThoughtToggle(e: Event) {
   width: 2px;
   height: 1.1em;
   margin-left: 4px;
-  border-radius: 1px;
+  border-radius: var(--radius-1);
   vertical-align: text-bottom;
   background: rgb(var(--c-accent));
   animation: gate-caret-blink 0.9s step-end infinite;

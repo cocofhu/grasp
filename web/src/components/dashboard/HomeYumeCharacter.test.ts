@@ -118,7 +118,7 @@ describe('HomeYumeCharacter', () => {
 
   it('keeps the dark drop-shadow and uses a lighter one in light theme', () => {
     const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'HomeYumeCharacter.vue'), 'utf8')
-    expect(src).toMatch(/filter:\s*drop-shadow\(0 12px 28px rgba\(0,\s*0,\s*0,\s*0\.45\)\)/)
+    expect(src).toMatch(/filter:\s*drop-shadow\(0 12px 28px rgb\(var\(--c-black\) \/ 0\.45\)\)/)
     const light = src.match(/html\.light\s+\.home-yume\s*\{([^}]+)\}/)?.[1] ?? ''
     expect(light).toMatch(/drop-shadow/)
     expect(light).not.toMatch(/0\.45/)

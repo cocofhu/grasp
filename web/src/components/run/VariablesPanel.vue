@@ -26,10 +26,10 @@ function imageCount(v: RunVar): number {
 
 <template>
   <div class="flex h-full flex-col">
-    <div class="border-b border-line px-4 py-2.5 text-[12px] text-txt3">
+    <div class="border-b border-line px-4 py-2.5 text-control text-txt3">
       {{ t('pages.variablesPanel.header') }}
     </div>
-    <div v-if="!items.length" class="flex flex-1 items-center justify-center text-[12px] text-txt3">{{ t('pages.variablesPanel.empty') }}</div>
+    <div v-if="!items.length" class="flex flex-1 items-center justify-center text-control text-txt3">{{ t('pages.variablesPanel.empty') }}</div>
     <div v-else class="scroll-area min-h-0 flex-1 overflow-y-auto p-3">
       <div
         v-for="v in items"
@@ -38,9 +38,9 @@ function imageCount(v: RunVar): number {
       >
         <div class="flex items-center gap-2">
           <Icon name="variable" :size="14" class="text-txt3" />
-          <code class="font-mono text-[12px] font-medium text-txt">{{ v.name }}</code>
-          <span class="rounded bg-base px-1.5 text-[10px]" :class="TYPE_CLS[v.type]">{{ v.type }}</span>
-          <span class="ml-auto font-mono text-[12px]" :class="TYPE_CLS[v.type]">
+          <code class="font-mono text-control font-medium text-txt">{{ v.name }}</code>
+          <span class="rounded bg-base px-1.5 text-micro" :class="TYPE_CLS[v.type]">{{ v.type }}</span>
+          <span class="ml-auto font-mono text-control" :class="TYPE_CLS[v.type]">
             <VarValueDisplay
               :value="v.value"
               :quote="v.type === 'string'"

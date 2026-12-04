@@ -184,11 +184,11 @@ function closeEnlarge() {
       data-testid="output-result-list"
     >
       <div
-        class="flex items-center justify-between border-b border-line px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-txt3"
+        class="flex items-center justify-between border-b border-line px-2.5 py-1.5 text-micro font-bold uppercase tracking-wider text-txt3"
         data-testid="output-result-list-header"
       >
         <span>{{ t('pages.nodeOutput.outputCards.listTitle') }}</span>
-        <b class="text-[11px] font-semibold normal-case tracking-normal text-txt2">{{ cards.length }}</b>
+        <b class="text-caption font-semibold normal-case tracking-normal text-txt2">{{ cards.length }}</b>
       </div>
       <button
         v-for="(card, i) in cards"
@@ -215,9 +215,9 @@ function closeEnlarge() {
           class="shrink-0"
           :class="card.status === 'failed' ? 'text-err' : 'text-ok'"
         />
-        <span class="min-w-0 flex-1 truncate text-[12px]" :title="card.title">{{ card.title }}</span>
+        <span class="min-w-0 flex-1 truncate text-control" :title="card.title">{{ card.title }}</span>
         <span
-          class="shrink-0 text-[10px]"
+          class="shrink-0 text-micro"
           :class="card.status === 'failed' ? 'text-err' : 'text-txt3'"
           :data-testid="`output-result-list-kind-${i}`"
         >{{ shortKindLabel(card) }}</span>
@@ -231,11 +231,11 @@ function closeEnlarge() {
         data-testid="output-result-detail-bar"
       >
         <span
-          class="min-w-0 flex-1 truncate text-[12px] font-semibold"
+          class="min-w-0 flex-1 truncate text-control font-semibold"
           :class="currentCard.status === 'failed' ? 'text-err' : 'text-txt'"
         >{{ currentCard.title }}</span>
         <span
-          class="rounded-md shrink-0 border border-line px-1.5 py-0.5 text-[10px] text-txt3"
+          class="rounded-md shrink-0 border border-line px-1.5 py-0.5 text-micro text-txt3"
           data-testid="output-result-detail-kind"
         >{{ detailKindLabel(currentCard) }}</span>
         <AppButton

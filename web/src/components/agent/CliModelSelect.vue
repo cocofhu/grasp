@@ -348,25 +348,25 @@ defineExpose({ focus: () => trigger.value?.focus() })
 
       <span class="min-w-0 flex-1">
         <template v-if="!modelValue && !allowAuto">
-          <span class="block truncate text-[13px] font-medium text-txt3">{{ t('pages.agentStudio.cliModel.pickOne') }}</span>
-          <span class="block truncate text-[11px] text-txt3">{{ t('pages.agentStudio.cliModel.specifySub') }}</span>
+          <span class="block truncate text-body-sm font-medium text-txt3">{{ t('pages.agentStudio.cliModel.pickOne') }}</span>
+          <span class="block truncate text-caption text-txt3">{{ t('pages.agentStudio.cliModel.specifySub') }}</span>
         </template>
         <template v-else-if="!modelValue">
-          <span class="block truncate text-[13px] font-medium text-txt">{{ t('pages.agentStudio.cliModel.auto') }}</span>
-          <span v-if="!hideAutoSub" class="block truncate text-[11px] text-txt3">{{ t('pages.agentStudio.cliModel.autoSub', { cli: cliLabel }) }}</span>
+          <span class="block truncate text-body-sm font-medium text-txt">{{ t('pages.agentStudio.cliModel.auto') }}</span>
+          <span v-if="!hideAutoSub" class="block truncate text-caption text-txt3">{{ t('pages.agentStudio.cliModel.autoSub', { cli: cliLabel }) }}</span>
         </template>
         <template v-else-if="unlisted">
-          <span class="block truncate text-[13px] font-medium text-txt">{{ t('pages.agentStudio.cliModel.unlistedName') }}</span>
-          <span class="block truncate text-[11px] text-warn" data-testid="cli-model-unlisted">
+          <span class="block truncate text-body-sm font-medium text-txt">{{ t('pages.agentStudio.cliModel.unlistedName') }}</span>
+          <span class="block truncate text-caption text-warn" data-testid="cli-model-unlisted">
             <span class="font-mono">{{ modelValue }}</span> · {{ t('pages.agentStudio.cliModel.unlisted') }}
           </span>
         </template>
         <template v-else>
           <span class="flex items-center gap-1.5">
-            <span class="truncate text-[13px] font-medium text-txt">{{ current?.name || modelValue }}</span>
+            <span class="truncate text-body-sm font-medium text-txt">{{ current?.name || modelValue }}</span>
             <span v-if="current?.recommended" class="cms-badge">{{ t('pages.agentStudio.cliModel.recommended') }}</span>
           </span>
-          <span class="block truncate text-[11px] text-txt3">
+          <span class="block truncate text-caption text-txt3">
             <span class="font-mono">{{ modelValue }}</span>
             <template v-if="current?.context"> · {{ t('pages.agentStudio.cliModel.contextShort', { n: formatContext(current.context) }) }}</template>
           </span>
@@ -382,11 +382,11 @@ defineExpose({ focus: () => trigger.value?.focus() })
     </button>
 
     <!-- What the CLI will be launched with. Meta hides the echo and keeps 恢复自动. -->
-    <div v-if="showCommandRow" class="mt-1.5 flex min-h-[20px] items-center gap-2 px-0.5 text-[11px] text-txt3">
+    <div v-if="showCommandRow" class="mt-1.5 flex min-h-[20px] items-center gap-2 px-0.5 text-caption text-txt3">
       <Transition v-if="!hideCommand" name="ui-fade" mode="out-in">
         <span :key="command" class="flex min-w-0 flex-1 items-center gap-1.5" data-testid="cli-model-command">
           <Icon name="terminal" :size="12" class="shrink-0" />
-          <code class="truncate rounded bg-elevated px-1.5 py-0.5 font-mono text-[10.5px] text-txt2">{{ command }}</code>
+          <code class="truncate rounded bg-elevated px-1.5 py-0.5 font-mono text-size-10-5 text-txt2">{{ command }}</code>
           <span v-if="!modelValue" class="hidden truncate sm:inline">{{ t('pages.agentStudio.cliModel.commandAutoNote') }}</span>
           <span v-else-if="!allowAuto" class="hidden truncate sm:inline">{{ t('pages.agentStudio.cliModel.specifySub') }}</span>
         </span>
@@ -420,7 +420,7 @@ defineExpose({ focus: () => trigger.value?.focus() })
               <input
                 ref="search"
                 v-model="query"
-                class="min-w-0 flex-1 bg-transparent py-1.5 text-[12.5px] text-txt outline-none placeholder:text-txt3"
+                class="min-w-0 flex-1 bg-transparent py-1.5 text-size-12-5 text-txt outline-none placeholder:text-txt3"
                 :placeholder="t('pages.agentStudio.cliModel.searchPlaceholder')"
                 role="combobox"
                 aria-autocomplete="list"
@@ -471,7 +471,7 @@ defineExpose({ focus: () => trigger.value?.focus() })
               role="listbox"
               :aria-label="t('pages.agentStudio.cliModel.label')"
             >
-              <p v-if="failed" class="mx-1.5 mb-1.5 rounded-md bg-elevated px-2.5 py-1.5 text-[11px] leading-5 text-txt3" data-testid="cli-model-failed">
+              <p v-if="failed" class="mx-1.5 mb-1.5 rounded-md bg-elevated px-2.5 py-1.5 text-caption leading-5 text-txt3" data-testid="cli-model-failed">
                 {{ t('pages.agentStudio.cliModel.catalogFailed') }}
               </p>
 
@@ -498,14 +498,14 @@ defineExpose({ focus: () => trigger.value?.focus() })
                     >
                       <span class="flex items-start gap-2">
                         <VendorMark :vendor="markVendor(m)" :size="22" />
-                        <span class="cms-card-name min-w-0 flex-1 text-[12.5px] font-medium leading-snug text-txt">{{ m.name }}</span>
+                        <span class="cms-card-name min-w-0 flex-1 text-size-12-5 font-medium leading-snug text-txt">{{ m.name }}</span>
                         <Icon v-if="matchesModel(m)" name="check" :size="13" class="shrink-0 text-accent-2" />
                       </span>
                       <span class="mt-auto flex items-center gap-1 pt-1.5 text-txt3">
                         <span v-for="tag in tagsOf(m)" :key="tag" class="cms-tag-icon is-sm" :title="t(`pages.agentStudio.cliModel.tags.${tag}`)">
                           <Icon :name="TAG_ICON[tag]" :size="11" />
                         </span>
-                        <span v-if="m.context" class="ml-auto font-mono text-[10.5px]">{{ formatContext(m.context) }}</span>
+                        <span v-if="m.context" class="ml-auto font-mono text-size-10-5">{{ formatContext(m.context) }}</span>
                       </span>
                     </button>
                   </div>
@@ -535,7 +535,7 @@ defineExpose({ focus: () => trigger.value?.focus() })
                     <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-accent-dim text-accent-2">
                       <Icon name="sparkles" :size="12" />
                     </span>
-                    <span class="min-w-0 flex-1 truncate text-[12.5px] text-txt">{{ t('pages.agentStudio.cliModel.autoRow') }}</span>
+                    <span class="min-w-0 flex-1 truncate text-size-12-5 text-txt">{{ t('pages.agentStudio.cliModel.autoRow') }}</span>
                     <Icon v-if="!modelValue" name="check" :size="14" class="shrink-0 text-accent-2" />
                   </div>
 
@@ -553,10 +553,10 @@ defineExpose({ focus: () => trigger.value?.focus() })
                   >
                     <VendorMark :vendor="markVendor(r.model)" :size="18" />
                     <span class="min-w-0 flex-1">
-                      <span class="block truncate text-[12.5px] text-txt">
+                      <span class="block truncate text-size-12-5 text-txt">
                         <template v-for="(s, k) in highlight(r.model.name, query)" :key="k"><mark v-if="s.hit" class="cms-hit">{{ s.text }}</mark><template v-else>{{ s.text }}</template></template>
                       </span>
-                      <span v-if="query.trim() || !split" class="block truncate font-mono text-[10.5px] text-txt3">
+                      <span v-if="query.trim() || !split" class="block truncate font-mono text-size-10-5 text-txt3">
                         <template v-for="(s, k) in highlight(r.model.id, query)" :key="k"><mark v-if="s.hit" class="cms-hit">{{ s.text }}</mark><template v-else>{{ s.text }}</template></template>
                       </span>
                     </span>
@@ -564,7 +564,7 @@ defineExpose({ focus: () => trigger.value?.focus() })
                       <span v-for="tag in tagsOf(r.model)" :key="tag" class="cms-tag-icon is-sm" :title="t(`pages.agentStudio.cliModel.tags.${tag}`)">
                         <Icon :name="TAG_ICON[tag]" :size="11" />
                       </span>
-                      <span v-if="r.model.context" class="w-9 text-right font-mono text-[10.5px]">{{ formatContext(r.model.context) }}</span>
+                      <span v-if="r.model.context" class="w-9 text-right font-mono text-size-10-5">{{ formatContext(r.model.context) }}</span>
                     </span>
                     <Icon v-if="matchesModel(r.model)" name="check" :size="14" class="shrink-0 text-accent-2" />
                     <span v-else class="w-[14px] shrink-0" />
@@ -586,13 +586,13 @@ defineExpose({ focus: () => trigger.value?.focus() })
                     <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-elevated text-accent-2">
                       <Icon name="edit" :size="11" />
                     </span>
-                    <span class="min-w-0 flex-1 truncate text-[12.5px] text-accent-2">{{ t('pages.agentStudio.cliModel.useTyped', { id: r.id }) }}</span>
+                    <span class="min-w-0 flex-1 truncate text-size-12-5 text-accent-2">{{ t('pages.agentStudio.cliModel.useTyped', { id: r.id }) }}</span>
                   </div>
 
                   <!-- Narrow full variant only. Compact highlight must not insert a row. -->
                   <div
                     v-if="variant !== 'compact' && !split && active === i && r.kind === 'model'"
-                    class="mx-2 mb-1 mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-elevated/60 px-2.5 py-1.5 text-[10.5px] text-txt3"
+                    class="mx-2 mb-1 mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-elevated/60 px-2.5 py-1.5 text-size-10-5 text-txt3"
                     data-testid="cli-model-inline-detail"
                   >
                     <span>{{ strengthKeys(r.model).map((k) => t(`pages.agentStudio.cliModel.strengths.${k}`)).join(' · ') }}</span>
@@ -605,21 +605,21 @@ defineExpose({ focus: () => trigger.value?.focus() })
                   <span class="flex h-10 w-10 items-center justify-center rounded-full bg-elevated text-txt3">
                     <Icon name="search" :size="16" />
                   </span>
-                  <p class="mt-3 text-[12.5px] text-txt2">{{ t('pages.agentStudio.cliModel.noMatch', { q: query.trim() }) }}</p>
+                  <p class="mt-3 text-size-12-5 text-txt2">{{ t('pages.agentStudio.cliModel.noMatch', { q: query.trim() }) }}</p>
                   <button
                     :id="`cli-model-row-${active}`"
                     type="button"
-                    class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-white shadow-sm transition hover:bg-accent-hover"
+                    class="mt-3 inline-flex items-center gap-1.5 rounded-lg btn-accent px-3 py-1.5 text-control font-medium shadow-sm transition"
                     data-testid="cli-model-empty-use"
                     @click="pick(query)"
                   >
                     <Icon name="edit" :size="12" />
                     {{ t('pages.agentStudio.cliModel.useTyped', { id: query.trim() }) }}
                   </button>
-                  <p class="mt-1.5 text-[10.5px] text-txt3">{{ t('pages.agentStudio.cliModel.enterHint') }}</p>
+                  <p class="mt-1.5 text-size-10-5 text-txt3">{{ t('pages.agentStudio.cliModel.enterHint') }}</p>
                 </div>
 
-                <p v-if="!models.length && !failed && !query.trim()" class="px-3 py-2 text-[11px] leading-5 text-txt3" data-testid="cli-model-no-catalog">
+                <p v-if="!models.length && !failed && !query.trim()" class="px-3 py-2 text-caption leading-5 text-txt3" data-testid="cli-model-no-catalog">
                   {{ t('pages.agentStudio.cliModel.noCatalog') }}
                 </p>
               </template>
@@ -632,12 +632,12 @@ defineExpose({ focus: () => trigger.value?.focus() })
                   <div class="flex items-center gap-3">
                     <VendorMark :vendor="markVendor(activeRow.model)" :size="40" />
                     <div class="min-w-0">
-                      <p class="m-0 truncate text-[14px] font-semibold text-txt">{{ activeRow.model.name }}</p>
-                      <p class="m-0 truncate text-[11px] text-txt3">{{ vendorLabel(activeRow.model.vendor) }}</p>
+                      <p class="m-0 truncate text-size-14 font-semibold text-txt">{{ activeRow.model.name }}</p>
+                      <p class="m-0 truncate text-caption text-txt3">{{ vendorLabel(activeRow.model.vendor) }}</p>
                     </div>
                   </div>
 
-                  <dl class="mt-4 space-y-3 text-[11.5px]">
+                  <dl class="mt-4 space-y-3 text-size-11-5">
                     <div v-if="activeRow.model.context">
                       <dt class="cms-dt">{{ t('pages.agentStudio.cliModel.contextLabel') }}</dt>
                       <dd class="m-0 flex items-center gap-2">
@@ -667,11 +667,11 @@ defineExpose({ focus: () => trigger.value?.focus() })
                   <div class="mt-4 border-t border-line/70 pt-3">
                     <p class="cms-dt">{{ t('pages.agentStudio.cliModel.flagLabel') }}</p>
                     <div class="flex items-start gap-1.5 rounded-md border border-line bg-surface py-1 pl-2 pr-1">
-                      <code class="min-w-0 flex-1 break-all pt-px font-mono text-[11px] leading-[18px] text-txt">{{ modelArg(backend, activeRow.model.id) }}</code>
+                      <code class="min-w-0 flex-1 break-all pt-px font-mono text-caption leading-px-18 text-txt">{{ modelArg(backend, activeRow.model.id) }}</code>
                       <button
                         type="button"
                         tabindex="-1"
-                        class="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] text-txt3 transition hover:bg-elevated hover:text-txt"
+                        class="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-size-10-5 text-txt3 transition hover:bg-elevated hover:text-txt"
                         data-testid="cli-model-copy"
                         @click.stop="copyFlag(activeRow.model.id)"
                       >
@@ -686,31 +686,31 @@ defineExpose({ focus: () => trigger.value?.focus() })
                   <div class="flex items-center gap-3">
                     <VendorMark :vendor="backend" backend unknown :size="40" />
                     <div class="min-w-0">
-                      <p class="m-0 truncate text-[14px] font-semibold text-txt">{{ t('pages.agentStudio.cliModel.unlistedName') }}</p>
-                      <p class="m-0 truncate font-mono text-[11px] text-txt3">{{ query.trim() }}</p>
+                      <p class="m-0 truncate text-size-14 font-semibold text-txt">{{ t('pages.agentStudio.cliModel.unlistedName') }}</p>
+                      <p class="m-0 truncate font-mono text-caption text-txt3">{{ query.trim() }}</p>
                     </div>
                   </div>
-                  <p class="mt-4 text-[11.5px] leading-5 text-txt2">{{ t('pages.agentStudio.cliModel.typedDetail', { cli: cliLabel }) }}</p>
-                  <code class="mt-3 block break-all rounded-md border border-line bg-surface px-2 py-1 font-mono text-[11px] text-txt">{{ modelArg(backend, query.trim()) }}</code>
+                  <p class="mt-4 text-size-11-5 leading-5 text-txt2">{{ t('pages.agentStudio.cliModel.typedDetail', { cli: cliLabel }) }}</p>
+                  <code class="mt-3 block break-all rounded-md border border-line bg-surface px-2 py-1 font-mono text-caption text-txt">{{ modelArg(backend, query.trim()) }}</code>
                 </div>
 
                 <div v-else-if="allowAuto" key="auto" class="flex flex-col">
                   <div class="flex items-center gap-3">
                     <VendorMark :vendor="backend" backend auto :size="40" />
                     <div class="min-w-0">
-                      <p class="m-0 truncate text-[14px] font-semibold text-txt">{{ t('pages.agentStudio.cliModel.auto') }}</p>
-                      <p class="m-0 truncate text-[11px] text-txt3">{{ cliLabel }}</p>
+                      <p class="m-0 truncate text-size-14 font-semibold text-txt">{{ t('pages.agentStudio.cliModel.auto') }}</p>
+                      <p class="m-0 truncate text-caption text-txt3">{{ cliLabel }}</p>
                     </div>
                   </div>
-                  <p class="mt-4 text-[11.5px] leading-5 text-txt2">{{ t('pages.agentStudio.cliModel.autoDetail', { cli: cliLabel }) }}</p>
-                  <code class="mt-3 block break-all rounded-md border border-line bg-surface px-2 py-1 font-mono text-[11px] text-txt">{{ launchCommand(backend, '') }}</code>
+                  <p class="mt-4 text-size-11-5 leading-5 text-txt2">{{ t('pages.agentStudio.cliModel.autoDetail', { cli: cliLabel }) }}</p>
+                  <code class="mt-3 block break-all rounded-md border border-line bg-surface px-2 py-1 font-mono text-caption text-txt">{{ launchCommand(backend, '') }}</code>
                 </div>
               </Transition>
             </aside>
           </div>
 
           <!-- Keyboard legend -->
-          <div v-if="variant === 'full'" class="hidden shrink-0 items-center gap-3 border-t border-line/70 px-3 py-1.5 text-[10.5px] text-txt3 sm:flex">
+          <div v-if="variant === 'full'" class="hidden shrink-0 items-center gap-3 border-t border-line/70 px-3 py-1.5 text-size-10-5 text-txt3 sm:flex">
             <span><kbd class="cms-kbd">↑</kbd><kbd class="cms-kbd">↓</kbd> {{ t('pages.agentStudio.cliModel.kbd.move') }}</span>
             <span v-if="view.vendors.length"><kbd class="cms-kbd">←</kbd><kbd class="cms-kbd">→</kbd> {{ t('pages.agentStudio.cliModel.kbd.vendor') }}</span>
             <span><kbd class="cms-kbd">Enter</kbd> {{ t('pages.agentStudio.cliModel.kbd.pick') }}</span>
@@ -751,12 +751,12 @@ defineExpose({ focus: () => trigger.value?.focus() })
   height: 17px;
   flex-shrink: 0;
   align-items: center;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid rgb(var(--c-accent) / 0.35);
   background: rgb(var(--c-accent-dim));
   padding: 0 6px;
-  font-size: 10px;
-  line-height: 1;
+  font-size: var(--font-size-micro);
+  line-height: var(--line-height-single);
   color: rgb(var(--c-accent-2));
 }
 .cms-tag-icon {
@@ -765,14 +765,14 @@ defineExpose({ focus: () => trigger.value?.focus() })
   width: 20px;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: rgb(var(--c-elevated));
   color: rgb(var(--c-txt2));
 }
 .cms-tag-icon.is-sm {
   height: 16px;
   width: 16px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: transparent;
 }
 .cms-panel {
@@ -780,7 +780,7 @@ defineExpose({ focus: () => trigger.value?.focus() })
 }
 .cms-section {
   margin: 8px 8px 4px;
-  font-size: 10px;
+  font-size: var(--font-size-micro);
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -792,10 +792,10 @@ defineExpose({ focus: () => trigger.value?.focus() })
   align-items: center;
   gap: 6px;
   height: 26px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid rgb(var(--c-line));
   padding: 0 10px 0 8px;
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   color: rgb(var(--c-txt2));
   transition:
     border-color var(--dur-ui) ease,
@@ -816,7 +816,7 @@ defineExpose({ focus: () => trigger.value?.focus() })
 .cms-card {
   display: flex;
   flex-direction: column;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   border: 1px solid rgb(var(--c-line));
   background: rgb(var(--c-surface));
   padding: 8px 10px;
@@ -830,7 +830,7 @@ defineExpose({ focus: () => trigger.value?.focus() })
 .cms-card.is-active {
   border-color: rgb(var(--c-line-strong));
   transform: translateY(-1px);
-  box-shadow: 0 4px 14px -6px rgb(0 0 0 / 0.25);
+  box-shadow: 0 4px 14px -6px rgb(var(--c-black) / 0.25);
 }
 .cms-card-name {
   display: -webkit-box;
@@ -850,7 +850,7 @@ defineExpose({ focus: () => trigger.value?.focus() })
   cursor: pointer;
   align-items: center;
   gap: 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   padding: 6px 10px;
   transition: background-color 90ms ease;
 }
@@ -864,7 +864,7 @@ defineExpose({ focus: () => trigger.value?.focus() })
   top: 9px;
   bottom: 9px;
   width: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   background: rgb(var(--c-accent));
 }
 .cms-row-auto {
@@ -872,7 +872,7 @@ defineExpose({ focus: () => trigger.value?.focus() })
   border: 1px dashed rgb(var(--c-line));
 }
 .cms-hit {
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   background: rgb(var(--c-accent) / 0.3);
   color: rgb(var(--c-accent-2));
   padding: 0 1px;
@@ -884,13 +884,13 @@ defineExpose({ focus: () => trigger.value?.focus() })
   align-items: center;
   justify-content: center;
   margin-right: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   border: 1px solid rgb(var(--c-line));
   border-bottom-width: 2px;
   background: rgb(var(--c-surface));
   padding: 0 4px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10px;
+  font-size: var(--font-size-micro);
   color: rgb(var(--c-txt3));
 }
 .cms-detail {
@@ -898,7 +898,7 @@ defineExpose({ focus: () => trigger.value?.focus() })
 }
 .cms-dt {
   margin: 0 0 6px;
-  font-size: 10px;
+  font-size: var(--font-size-micro);
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -909,11 +909,11 @@ defineExpose({ focus: () => trigger.value?.focus() })
   align-items: center;
   gap: 4px;
   height: 22px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid rgb(var(--c-line));
   background: rgb(var(--c-surface));
   padding: 0 8px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: rgb(var(--c-txt));
 }
 .cms-bar {

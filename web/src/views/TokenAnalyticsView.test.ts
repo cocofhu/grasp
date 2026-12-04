@@ -624,7 +624,7 @@ describe('TokenAnalyticsView', () => {
     const text = wrapper.text()
     expect(text).not.toMatch(/agent \d+%/)
     expect(text).not.toMatch(/main \d+%/)
-    expect(wrapper.findAll('.text-\\[11px\\].text-txt3').filter((el) => el.text().includes('% · '))).toHaveLength(0)
+    expect(wrapper.findAll('.text-caption.text-txt3').filter((el) => el.text().includes('% · '))).toHaveLength(0)
     wrapper.unmount()
   })
 

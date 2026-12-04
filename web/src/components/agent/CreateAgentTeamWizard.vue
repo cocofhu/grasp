@@ -209,7 +209,7 @@ const hasArtifact = computed(() => draft.value.mcp.some((m) => m.name.trim() ===
       <div class="absolute inset-0 bg-black/70" @click="close" />
       <div
         class="rounded-xl wiz-modal relative z-10 flex w-full flex-col overflow-hidden border border-line bg-surface shadow-card"
-        style="width: min(980px, 100%); height: min(700px, 94vh); border-radius: 16px"
+        style="width: min(980px, 100%); height: min(700px, 94vh); border-radius: var(--radius-shell)"
         role="dialog"
         aria-modal="true"
       >
@@ -218,10 +218,10 @@ const hasArtifact = computed(() => draft.value.mcp.some((m) => m.name.trim() ===
             <Icon name="user" :size="20" />
           </div>
           <div class="min-w-0 flex-1">
-            <h2 class="m-0 text-[16px] font-semibold tracking-tight text-txt">
+            <h2 class="m-0 text-size-16 font-semibold tracking-tight text-txt">
               {{ t('pages.agentStudio.teamWizard.title') }}
             </h2>
-            <span class="mt-0.5 block text-[12px] font-normal text-txt3">
+            <span class="mt-0.5 block text-control font-normal text-txt3">
               {{ t('pages.agentStudio.teamWizard.headSub') }}
             </span>
           </div>
@@ -241,7 +241,7 @@ const hasArtifact = computed(() => draft.value.mcp.some((m) => m.name.trim() ===
 
         <div class="flex min-h-0 flex-1">
           <aside class="wiz-rail scroll-area hidden w-[208px] shrink-0 overflow-y-auto border-r border-line bg-elevated px-3 pb-4 pt-5 md:block">
-            <div class="mb-4 flex items-center gap-2 px-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-txt3">
+            <div class="mb-4 flex items-center gap-2 px-1.5 text-micro font-semibold uppercase tracking-[0.08em] text-txt3">
               <span class="pulse-dot h-1.5 w-1.5 shrink-0 bg-accent" />
               {{ t('pages.agentStudio.wizard.railCap') }}
             </div>
@@ -262,46 +262,46 @@ const hasArtifact = computed(() => draft.value.mcp.some((m) => m.name.trim() ===
           </aside>
 
           <div class="flex min-w-0 flex-1 flex-col">
-            <div class="border-b border-line px-5 py-2 text-[12px] text-txt3 md:hidden">
+            <div class="border-b border-line px-5 py-2 text-control text-txt3 md:hidden">
               {{ draft.step + 1 }} / {{ TEAM_WIZARD_STEPS.length }} · {{ t(currentStep.labelKey) }}
             </div>
             <div class="scroll-area min-h-0 flex-1 overflow-y-auto px-6 py-6 md:px-8 md:py-7">
               <div :key="stepAnimKey" class="step-pane">
                 <div class="sec-head mb-1">
-                  <h3 class="m-0 text-[18px] font-semibold text-txt">{{ t(currentStep.labelKey) }}</h3>
+                  <h3 class="m-0 text-size-18 font-semibold text-txt">{{ t(currentStep.labelKey) }}</h3>
                 </div>
 
                 <template v-if="currentStep.id === 'team'">
                   <p class="sec-meta">{{ t('pages.agentStudio.teamWizard.team.meta') }}</p>
                   <div class="grid gap-3 md:grid-cols-2">
                     <label class="block">
-                      <span class="mb-1.5 block text-[12px] font-medium text-txt2">
+                      <span class="mb-1.5 block text-control font-medium text-txt2">
                         {{ t('pages.agentStudio.teamWizard.team.teamName') }}
                         <span class="text-err">*</span>
                       </span>
                       <input
                         id="team-wiz-name"
                         v-model="draft.teamName"
-                        class="rounded-md w-full border border-line bg-base px-3 py-2 text-[13px] text-txt outline-none focus:border-accent"
+                        class="rounded-md w-full border border-line bg-base px-3 py-2 text-body-sm text-txt outline-none focus:border-accent"
                         @input="onTeamNameInput"
                       />
                     </label>
                     <label class="block">
-                      <span class="mb-1.5 block text-[12px] font-medium text-txt2">
+                      <span class="mb-1.5 block text-control font-medium text-txt2">
                         {{ t('pages.agentStudio.teamWizard.team.prefix') }}
                         <span class="text-err">*</span>
                       </span>
                       <input
                         v-model="draft.prefix"
-                        class="rounded-md w-full border border-line bg-base px-3 py-2 text-[13px] text-txt outline-none focus:border-accent"
+                        class="rounded-md w-full border border-line bg-base px-3 py-2 text-body-sm text-txt outline-none focus:border-accent"
                         @input="draft.prefixTouched = true; syncDerivedNames(draft)"
                       />
                     </label>
                   </div>
-                  <div class="rounded-lg mt-4 border border-accent/35 bg-accent-dim/40 px-3 py-2.5 text-[12px] text-accent-2">
+                  <div class="rounded-lg mt-4 border border-accent/35 bg-accent-dim/40 px-3 py-2.5 text-control text-accent-2">
                     {{ previewLine }}
                   </div>
-                  <p v-if="fieldError" class="mt-3 text-[12px] text-err">{{ fieldError }}</p>
+                  <p v-if="fieldError" class="mt-3 text-control text-err">{{ fieldError }}</p>
                 </template>
 
                 <template v-else-if="currentStep.id === 'model'">
@@ -317,15 +317,15 @@ const hasArtifact = computed(() => draft.value.mcp.some((m) => m.name.trim() ===
                     class="rounded-lg mb-3 border border-line bg-elevated p-3"
                   >
                     <div class="mb-2 flex items-center justify-between gap-2">
-                      <span class="text-[12px] font-semibold text-txt">MCP #{{ i + 1 }}</span>
-                      <button type="button" class="text-[11px] text-txt3 hover:text-err" @click="removeMcp(i)">
+                      <span class="text-control font-semibold text-txt">MCP #{{ i + 1 }}</span>
+                      <button type="button" class="text-caption text-txt3 hover:text-err" @click="removeMcp(i)">
                         {{ t('pages.agentStudio.dialogs.delete') }}
                       </button>
                     </div>
                     <div class="mb-2 grid gap-2 md:grid-cols-2">
                       <input
                         v-model="m.name"
-                        class="rounded-md border border-line bg-base px-2 py-1.5 text-[12px] text-txt outline-none focus:border-accent"
+                        class="rounded-md border border-line bg-base px-2 py-1.5 text-control text-txt outline-none focus:border-accent"
                         :placeholder="t('pages.agentStudio.teamWizard.mcp.namePh')"
                       />
                       <AppSelect
@@ -341,31 +341,31 @@ const hasArtifact = computed(() => draft.value.mcp.some((m) => m.name.trim() ===
                     <template v-if="m.transport === 'url'">
                       <input
                         v-model="m.url"
-                        class="rounded-md mb-2 w-full border border-line bg-base px-2 py-1.5 font-mono text-[11px] text-txt outline-none focus:border-accent"
+                        class="rounded-md mb-2 w-full border border-line bg-base px-2 py-1.5 font-mono text-caption text-txt outline-none focus:border-accent"
                         placeholder="${GRASP_ARTIFACT_URL}"
                       />
-                      <div class="mb-1 flex items-center justify-between text-[11px] text-txt2">
+                      <div class="mb-1 flex items-center justify-between text-caption text-txt2">
                         <span>{{ t('pages.agentStudio.teamWizard.mcp.headers') }}</span>
                         <button type="button" class="text-accent-2" @click="m.headers.push({ k: '', v: '' })">
                           <Icon name="plus" :size="12" class="inline align-middle" /> {{ t('pages.agentStudio.teamWizard.mcp.addHeader') }}
                         </button>
                       </div>
                       <div v-for="(h, hi) in m.headers" :key="hi" class="mb-1 grid grid-cols-[1fr_1.4fr_auto] gap-1">
-                        <input v-model="h.k" class="rounded-md border border-line bg-base px-2 py-1 text-[11px]" placeholder="Header" />
-                        <input v-model="h.v" class="rounded-md border border-line bg-base px-2 py-1 font-mono text-[11px]" placeholder="Value" />
-                        <button type="button" class="px-2 text-[11px] text-txt3" :aria-label="t('common.buttons.delete')" @click="m.headers.splice(hi, 1)"><Icon name="close" :size="12" /></button>
+                        <input v-model="h.k" class="rounded-md border border-line bg-base px-2 py-1 text-caption" placeholder="Header" />
+                        <input v-model="h.v" class="rounded-md border border-line bg-base px-2 py-1 font-mono text-caption" placeholder="Value" />
+                        <button type="button" class="px-2 text-caption text-txt3" :aria-label="t('common.buttons.delete')" @click="m.headers.splice(hi, 1)"><Icon name="close" :size="12" /></button>
                       </div>
                     </template>
                     <template v-else>
-                      <input v-model="m.command" class="rounded-md mb-2 w-full border border-line bg-base px-2 py-1.5 text-[12px]" placeholder="command" />
-                      <textarea v-model="m.args" rows="2" class="rounded-md w-full border border-line bg-base px-2 py-1.5 font-mono text-[11px]" placeholder="args (one per line)" />
+                      <input v-model="m.command" class="rounded-md mb-2 w-full border border-line bg-base px-2 py-1.5 text-control" placeholder="command" />
+                      <textarea v-model="m.args" rows="2" class="rounded-md w-full border border-line bg-base px-2 py-1.5 font-mono text-caption" placeholder="args (one per line)" />
                     </template>
                   </div>
                   <div class="flex flex-wrap gap-2">
                     <AppButton size="sm" variant="outline" icon="plus" @click="addMcp">{{ t('pages.agentStudio.teamWizard.mcp.add') }}</AppButton>
                     <AppButton size="sm" variant="ghost" @click="restoreArtifact">{{ t('pages.agentStudio.teamWizard.mcp.restoreArtifact') }}</AppButton>
                   </div>
-                  <p class="mt-3 text-[11px] text-txt3">{{ t('pages.agentStudio.teamWizard.mcp.runVars') }}</p>
+                  <p class="mt-3 text-caption text-txt3">{{ t('pages.agentStudio.teamWizard.mcp.runVars') }}</p>
                 </template>
 
                 <template v-else-if="currentStep.id === 'env'">
@@ -375,9 +375,9 @@ const hasArtifact = computed(() => draft.value.mcp.some((m) => m.name.trim() ===
                     :key="i"
                     class="mb-2 grid grid-cols-[1fr_1.4fr_auto] gap-2"
                   >
-                    <input v-model="row.k" class="rounded-md border border-line bg-base px-2 py-1.5 font-mono text-[12px]" placeholder="KEY" />
-                    <input v-model="row.v" class="rounded-md border border-line bg-base px-2 py-1.5 font-mono text-[12px]" placeholder="value" />
-                    <button type="button" class="text-[11px] text-txt3" @click="draft.env.splice(i, 1)">{{ t('pages.agentStudio.dialogs.delete') }}</button>
+                    <input v-model="row.k" class="rounded-md border border-line bg-base px-2 py-1.5 font-mono text-control" placeholder="KEY" />
+                    <input v-model="row.v" class="rounded-md border border-line bg-base px-2 py-1.5 font-mono text-control" placeholder="value" />
+                    <button type="button" class="text-caption text-txt3" @click="draft.env.splice(i, 1)">{{ t('pages.agentStudio.dialogs.delete') }}</button>
                   </div>
                   <AppButton size="sm" variant="outline" icon="plus" @click="draft.env.push({ k: '', v: '' })">
                     {{ t('pages.agentStudio.env.add') }}
@@ -386,7 +386,7 @@ const hasArtifact = computed(() => draft.value.mcp.some((m) => m.name.trim() ===
 
                 <template v-else-if="currentStep.id === 'review'">
                   <p class="sec-meta">{{ t('pages.agentStudio.teamWizard.review.meta') }}</p>
-                  <div class="rounded-lg border border-line bg-elevated px-4 py-3 text-[13px] leading-7 text-txt2">
+                  <div class="rounded-lg border border-line bg-elevated px-4 py-3 text-body-sm leading-7 text-txt2">
                     <div>{{ t('pages.agentStudio.teamWizard.review.team') }}：<strong class="text-txt">{{ draft.teamName }}</strong></div>
                     <div>{{ c.model }}：<strong class="text-txt">{{ selectedModel?.name || draft.modelConfigurationId }}</strong></div>
                     <div>MCP：<strong class="text-txt">{{ mcpNames }}</strong></div>
@@ -397,14 +397,14 @@ const hasArtifact = computed(() => draft.value.mcp.some((m) => m.name.trim() ===
                   </div>
                   <p
                     v-if="!hasArtifact"
-                    class="rounded-lg mt-3 border border-warn/35 bg-warn/10 px-3 py-2 text-[12px] text-txt2"
+                    class="rounded-lg mt-3 border border-warn/35 bg-warn/10 px-3 py-2 text-control text-txt2"
                   >
                     {{ t('pages.agentStudio.teamWizard.review.noArtifactWarn') }}
                   </p>
-                  <p v-if="!teamHasAuth(draft)" class="mt-3 text-[12px] text-txt3">
+                  <p v-if="!teamHasAuth(draft)" class="mt-3 text-control text-txt3">
                     {{ t('pages.agentStudio.wizard.review.authReminderDetail') }}
                   </p>
-                  <p v-if="submitError" class="mt-3 text-[12px] text-err">{{ submitError }}</p>
+                  <p v-if="submitError" class="mt-3 text-control text-err">{{ submitError }}</p>
                 </template>
               </div>
             </div>
@@ -443,10 +443,10 @@ const hasArtifact = computed(() => draft.value.mcp.some((m) => m.name.trim() ===
 
 <style scoped>
 .wiz-head {
-  background: linear-gradient(90deg, rgba(123, 97, 255, 0.12) 0%, transparent 42%), rgb(var(--c-surface));
+  background: linear-gradient(90deg, rgb(var(--c-brand) / 0.12) 0%, transparent 42%), rgb(var(--c-surface));
 }
 .hero-mark {
-  background: linear-gradient(145deg, rgba(123, 97, 255, 0.22), rgb(var(--c-elevated)));
+  background: linear-gradient(145deg, rgb(var(--c-brand) / 0.22), rgb(var(--c-elevated)));
 }
 .wiz-progress > span {
   display: block;
@@ -456,8 +456,8 @@ const hasArtifact = computed(() => draft.value.mcp.some((m) => m.name.trim() ===
 }
 .sec-meta {
   margin: 0 0 1.1rem;
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-ratio-1-55);
   color: rgb(var(--c-txt3));
 }
 .rail-item {
@@ -465,11 +465,11 @@ const hasArtifact = computed(() => draft.value.mcp.some((m) => m.name.trim() ===
   gap: 10px;
   padding: 8px 6px;
   color: rgb(var(--c-txt3));
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
 }
 .rail-item.cur {
   color: rgb(var(--c-txt));
-  background: rgba(123, 97, 255, 0.12);
+  background: rgb(var(--c-brand) / 0.12);
 }
 .rail-item.done {
   color: rgb(var(--c-ok));
@@ -479,13 +479,13 @@ const hasArtifact = computed(() => draft.value.mcp.some((m) => m.name.trim() ===
   height: 10px;
   margin-top: 4px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 .rail-item.cur .node {
   border-color: rgb(var(--c-accent));
   background: rgb(var(--c-accent));
 }
 .pulse-dot {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 </style>

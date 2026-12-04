@@ -87,13 +87,13 @@ function onDrop(toIndex: number, e: DragEvent) {
     class="mb-2 rounded-md border border-line bg-base/40 px-2.5 py-2"
     :data-testid="panelTestId || 'clarify-review-queue'"
   >
-    <div class="mb-1 flex items-center gap-1.5 text-[11px] text-txt3">
+    <div class="mb-1 flex items-center gap-1.5 text-caption text-txt3">
       <Icon name="clock" :size="11" />
       {{ t('pages.clarify.queueTitle', { n: items.length }) }}
     </div>
     <div
       v-if="notice"
-      class="mb-2 rounded border border-err/30 bg-err/10 px-2 py-1.5 text-[12px] text-err"
+      class="mb-2 rounded border border-err/30 bg-err/10 px-2 py-1.5 text-control text-err"
       role="alert"
       data-testid="clarify-queue-notice"
     >
@@ -104,7 +104,7 @@ function onDrop(toIndex: number, e: DragEvent) {
         v-for="(q, qi) in items"
         :key="q.id || qi"
         data-testid="clarify-queue-item"
-        class="flex min-w-0 flex-wrap items-center gap-2 rounded border border-line bg-surface px-2 py-1 text-[12px] text-txt2 transition-colors"
+        class="flex min-w-0 flex-wrap items-center gap-2 rounded border border-line bg-surface px-2 py-1 text-control text-txt2 transition-colors"
         :class="dragIndex === qi ? 'opacity-60 shadow-sm' : ''"
         :draggable="!readonly && !q.locked"
         @dragstart="onDragStart(qi, $event)"
@@ -123,22 +123,22 @@ function onDrop(toIndex: number, e: DragEvent) {
           <Icon name="grip" :size="12" :disabled="dragIndex !== null" />
         </button>
         <span
-          class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-line text-[9px] text-txt3"
+          class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-line text-size-9 text-txt3"
         >{{ qi + 1 }}</span>
         <span class="min-w-0 flex-1 truncate" :title="q.text">{{ q.text || (q.images.length || q.annotations.length ? '…' : '') }}</span>
         <slot name="row-extra" :item="q" :index="qi" />
         <span v-if="q.references?.length" class="flex min-w-0 shrink-0 flex-wrap gap-1" data-testid="clarify-queue-references">
           <ReferenceChip v-for="r in q.references" :key="r.target" :reference="r" />
         </span>
-        <span v-if="q.images.length" class="shrink-0 rounded-full border border-line px-1.5 text-[9px] text-txt3">
+        <span v-if="q.images.length" class="shrink-0 rounded-full border border-line px-1.5 text-size-9 text-txt3">
           {{ t('pages.clarify.queueAttachmentBadge', { n: q.images.length }) }}
         </span>
-        <span v-if="q.annotations.length" class="shrink-0 rounded-full border border-line px-1.5 text-[9px] text-txt3">
+        <span v-if="q.annotations.length" class="shrink-0 rounded-full border border-line px-1.5 text-size-9 text-txt3">
           {{ t('pages.clarify.queueAnnotationBadge') }}
         </span>
         <span
           v-if="q.steer === 'queued'"
-          class="shrink-0 rounded-full border border-line px-1.5 text-[9px] text-txt3"
+          class="shrink-0 rounded-full border border-line px-1.5 text-size-9 text-txt3"
           :title="t('pages.clarify.queueSteerQueuedTitle')"
           data-testid="clarify-queue-steer-queued"
         >
@@ -148,7 +148,7 @@ function onDrop(toIndex: number, e: DragEvent) {
           <span
             v-if="q.steer === 'pending'"
             role="status"
-            class="flex h-6 items-center gap-1 px-1 text-[11px] text-txt3"
+            class="flex h-6 items-center gap-1 px-1 text-caption text-txt3"
             :title="t('pages.clarify.queueSteeringTitle')"
             data-testid="clarify-queue-steering"
           >
@@ -203,7 +203,7 @@ function onDrop(toIndex: number, e: DragEvent) {
     </div>
     <div
       v-if="toast"
-      class="pointer-events-none fixed bottom-7 left-1/2 z-20 -translate-x-1/2 rounded-full bg-txt px-3.5 py-2 text-[12px] text-surface shadow-lg"
+      class="pointer-events-none fixed bottom-7 left-1/2 z-20 -translate-x-1/2 rounded-full bg-txt px-3.5 py-2 text-control text-surface shadow-lg"
       role="status"
       data-testid="clarify-queue-toast"
     >

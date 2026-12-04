@@ -132,10 +132,10 @@ onUpdated(restoreScroll)
       @click="headerActivatable ? onActivateHeader() : undefined"
     >
       <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="accentClass[accent] || accentClass.extra" aria-hidden="true" />
-      <span class="text-[13px] font-semibold text-txt">{{ title }}</span>
-      <span v-if="hint" class="text-[11px] text-txt3">{{ hint }}</span>
+      <span class="text-body-sm font-semibold text-txt">{{ title }}</span>
+      <span v-if="hint" class="text-caption text-txt3">{{ hint }}</span>
       <span
-        class="ml-auto inline-flex h-5 min-w-[22px] items-center justify-center rounded-md bg-elevated px-1.5 text-[11px] font-medium text-txt3"
+        class="ml-auto inline-flex h-5 min-w-[22px] items-center justify-center rounded-md bg-elevated px-1.5 text-caption font-medium text-txt3"
         data-testid="run-board-column-count"
       >
         {{ badgeLabel() }}
@@ -166,7 +166,7 @@ onUpdated(restoreScroll)
       >
         {{ emptyText }}
       </div>
-      <p v-if="truncatedHint" class="px-3.5 text-[11px] text-txt3">{{ truncatedHint }}</p>
+      <p v-if="truncatedHint" class="px-3.5 text-caption text-txt3">{{ truncatedHint }}</p>
     </div>
     <div v-if="$slots.footer" class="run-board-column-foot shrink-0" data-testid="run-board-column-footer">
       <slot name="footer" />
@@ -184,7 +184,7 @@ onUpdated(restoreScroll)
   border-top: 1px solid rgb(var(--c-line) / .7);
   background: rgb(var(--c-elevated) / .35);
   color: rgb(var(--c-txt3));
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 @media (prefers-reduced-motion: reduce) {
   .run-board-column-body :deep(.run-board-card),

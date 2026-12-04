@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toRef } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { ReactAnnotation } from '@/lib/shared/types'
 import { useReviewTextSelection } from '@/lib/inbox/useReviewTextSelection'
 import { useToast } from '@/lib/composables/useToast'
@@ -14,17 +15,18 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const { t } = useI18n()
 
 const { visible, style, clearSelection, takeSelection, preserveOnMouseDown } = useReviewTextSelection({
   enabled: toRef(props, 'enabled'),
   root: toRef(props, 'root'),
-  onCrossField: () => toast.warn('请在同一字段内划选'),
+  onCrossField: () => toast.warn(t('pages.structuredProduct.selectOneField')),
 })
 
 function onAdd() {
   const sel = takeSelection()
   if (!sel?.quote) {
-    toast.warn('没有可用选区')
+    toast.warn(t('pages.structuredProduct.noSelection'))
     return
   }
   emit('add', {
@@ -45,16 +47,17 @@ function onAdd() {
       class="rounded-lg fixed z-50 inline-flex items-center border border-accent-2/55 bg-elevated shadow-lg"
       :style="style"
       role="toolbar"
-      aria-label="选区操作"
+      :aria-label="t('pages.structuredProduct.selectionToolbar')"
     >
       <button
         type="button"
-        class="whitespace-nowrap px-2.5 py-1.5 text-[12px] font-medium text-accent-2 hover:bg-accent/18"
+        class="whitespace-nowrap px-2.5 py-1.5 text-control font-medium text-accent-2 hover:bg-accent/18"
         data-testid="selection-add-to-chat-btn"
         @mousedown="preserveOnMouseDown"
         @click="onAdd"
       >
-        添加到聊天 <span class="text-[11px] font-normal text-txt3">/ Add to Chat</span>
+        {{ t('pages.structuredProduct.addToChat') }}
+        <span v-if="t('pages.structuredProduct.addToChatHint')" class="text-caption font-normal text-txt3">{{ t('pages.structuredProduct.addToChatHint') }}</span>
       </button>
     </div>
   </Teleport>

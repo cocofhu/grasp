@@ -509,8 +509,8 @@ defineExpose({ move, confirm, cycleTab, setTab })
                     <Icon v-else :name="row.option.icon" :size="compact ? 18 : 15" />
                   </span>
                   <span class="min-w-0 flex-1">
-                    <span class="ref-picker__title block truncate text-[12.5px] text-txt">{{ row.option.title }}</span>
-                    <span class="ref-picker__subtitle block truncate text-[11px] text-txt3">{{ row.option.subtitle }}</span>
+                    <span class="ref-picker__title block truncate text-size-12-5 text-txt">{{ row.option.title }}</span>
+                    <span class="ref-picker__subtitle block truncate text-caption text-txt3">{{ row.option.subtitle }}</span>
                   </span>
                 </div>
                 <div
@@ -523,7 +523,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
                   @click="choose(row.index)"
                 >
                   <span class="ref-picker__icon"><Icon :name="row.option.key.startsWith('load:') ? 'chevron-down' : 'arrow-right'" :size="14" /></span>
-                  <span class="text-[12px] text-accent">{{ row.option.label }}</span>
+                  <span class="text-control text-accent">{{ row.option.label }}</span>
                 </div>
                 <div v-else-if="row.type === 'skeleton'" class="ref-picker__skeleton" aria-hidden="true"><i /><i /></div>
                 <p v-else-if="row.type === 'note'" class="ref-picker__note" :class="{ 'text-err': row.error }">{{ row.text }}</p>
@@ -578,9 +578,9 @@ defineExpose({ move, confirm, cycleTab, setTab })
   flex-direction: column;
   overflow: hidden;
   border: 1px solid rgb(var(--c-line-strong));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: rgb(var(--c-elevated));
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+  box-shadow: var(--shadow-reference-menu);
   transform-origin: bottom center;
   animation: ref-picker-in 200ms var(--ease-out);
   --ref-picker-from: 4px;
@@ -640,7 +640,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
   top: 0;
   bottom: 0;
   left: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   background: rgb(var(--c-accent-dim));
   box-shadow: inset 0 0 0 1px rgb(var(--c-accent) / 0.4);
   transition: transform 240ms var(--ease-out), width 240ms var(--ease-out);
@@ -652,10 +652,10 @@ defineExpose({ move, confirm, cycleTab, setTab })
   height: 24px;
   align-items: center;
   gap: 4px;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   padding: 0 9px;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   white-space: nowrap;
   transition: color 180ms ease;
 }
@@ -673,7 +673,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
   align-items: center;
   justify-content: center;
   color: rgb(var(--c-txt3));
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
   font-weight: 400;
 }
@@ -685,17 +685,17 @@ defineExpose({ move, confirm, cycleTab, setTab })
 }
 .ref-picker__seg {
   display: inline-flex;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   background: rgb(var(--c-base));
   box-shadow: inset 0 0 0 1px rgb(var(--c-line));
   padding: 2px;
 }
 .ref-picker__seg button {
   height: 20px;
-  border-radius: 5px;
+  border-radius: var(--radius-5);
   padding: 0 9px;
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   white-space: nowrap;
 }
 .ref-picker__seg .ref-picker__seg--on {
@@ -705,9 +705,9 @@ defineExpose({ move, confirm, cycleTab, setTab })
 /* Phone suggestions share one surface with a tab for each reference type. */
 .ref-picker--compact {
   border-color: rgb(var(--c-line));
-  border-radius: 14px;
+  border-radius: var(--radius-14);
   background: rgb(var(--c-surface));
-  box-shadow: 0 6px 22px rgb(0 0 0 / .12), 0 1px 4px rgb(0 0 0 / .06);
+  box-shadow: 0 6px 22px rgb(var(--c-black) / .12), 0 1px 4px rgb(var(--c-black) / .06);
 }
 .ref-picker--phone {
   position: fixed;
@@ -738,7 +738,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
   height: 44px;
   padding: 0 3px;
   color: rgb(var(--c-txt2));
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   border-radius: 0;
 }
 .ref-picker--compact .ref-picker__ink {
@@ -752,7 +752,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
   inset-inline: 6px;
   bottom: 0;
   height: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   background: currentColor;
   content: '';
 }
@@ -776,17 +776,17 @@ defineExpose({ move, confirm, cycleTab, setTab })
   -webkit-line-clamp: 2;
   white-space: normal;
   overflow-wrap: anywhere;
-  font-size: 14px;
-  line-height: 19px;
+  font-size: var(--font-size-14);
+  line-height: var(--line-height-px-19);
 }
 .ref-picker--compact .ref-picker__subtitle {
   margin-top: 2px;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-px-16);
 }
 .ref-picker--compact .ref-picker__heading {
   padding-inline: 10px;
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 .ref-picker__heading-count {
   font-weight: 400;
@@ -801,7 +801,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
   padding-inline: 14px;
   border-top: 1px solid rgb(var(--c-line));
   color: rgb(var(--c-txt3));
-  font-size: 12px;
+  font-size: var(--font-size-control);
   font-variant-numeric: tabular-nums;
 }
 .ref-picker__closed {
@@ -817,7 +817,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
   height: 14px;
   place-items: center;
   border: 1px solid rgb(var(--c-txt3));
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 .ref-picker__closed[aria-checked="true"] .ref-picker__check {
   border-color: rgb(var(--c-accent-2));
@@ -830,7 +830,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
 }
 @container (max-width: 320px) {
   .ref-picker--compact .ref-picker__tabs { padding-inline: 3px; }
-  .ref-picker--compact .ref-picker__tab { min-width: 38px; padding-inline: 2px; font-size: 12px; }
+  .ref-picker--compact .ref-picker__tab { min-width: 38px; padding-inline: 2px; font-size: var(--font-size-control); }
 }
 .ref-picker__list {
   max-height: 278px;
@@ -873,7 +873,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
   top: 0;
   left: 0;
   right: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: rgb(var(--c-accent) / 0.08);
   opacity: 0;
   pointer-events: none;
@@ -920,7 +920,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
   margin: 0;
   padding: 8px 6px 3px;
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 .ref-picker__opt {
@@ -928,7 +928,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
   cursor: pointer;
   align-items: center;
   gap: 9px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   padding: 6px 7px;
 }
 .ref-picker__opt--action {
@@ -940,7 +940,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
   height: 26px;
   flex: none;
   place-items: center;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   background: rgb(var(--c-overlay));
   color: rgb(var(--c-txt2));
 }
@@ -961,7 +961,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
   margin: 0;
   padding: 6px 8px;
   color: rgb(var(--c-txt3));
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
 }
 .ref-picker__skeleton {
   display: grid;
@@ -971,7 +971,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
 .ref-picker__skeleton i {
   display: block;
   height: 22px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: linear-gradient(90deg, rgb(var(--c-overlay)) 0%, rgb(var(--c-overlay) / 0.45) 50%, rgb(var(--c-overlay)) 100%) 0 0 / 200% 100%;
   animation: ref-picker-shimmer 1.2s linear infinite;
 }

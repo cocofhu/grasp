@@ -169,14 +169,14 @@ defineExpose({
 <template>
   <div class="notifications-page flex h-full min-h-0 min-w-0 flex-col" data-testid="notifications-page">
     <header class="notifications-header">
-      <h1>{{ t('pages.notifications.title') }}</h1>
+      <h1 class="page-heading">{{ t('pages.notifications.title') }}</h1>
     </header>
 
     <div class="notifications-toolbar">
       <div class="notifications-filters" role="group" :aria-label="t('pages.notifications.title')">
         <button
           v-for="opt in (['all', 'unread', 'read'] as const)" :key="opt" type="button"
-          class="notification-filter min-h-11 border-b-2 border-transparent px-4 text-[12px]"
+          class="notification-filter min-h-11 border-b-2 border-transparent px-4 text-control"
           :class="filter === opt ? 'border-accent text-txt' : 'text-txt2'" :data-testid="`notifications-filter-${opt}`"
           :aria-pressed="filter === opt" @click="setFilter(opt)"
         >
@@ -191,7 +191,7 @@ defineExpose({
         </span>
         <button
           type="button"
-          class="notification-mark-all h-8 max-md:min-h-11 rounded-md border border-line bg-transparent px-3 text-[12px] font-medium text-txt2 enabled:hover:border-accent/60 enabled:hover:bg-accent/5 enabled:hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
+          class="notification-mark-all h-8 max-md:min-h-11 rounded-md border border-line bg-transparent px-3 text-control font-medium text-txt2 enabled:hover:border-accent/60 enabled:hover:bg-accent/5 enabled:hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
           data-testid="notifications-mark-all" :disabled="unreadCount === 0" @click="markAllRead()"
         >
           <Icon name="check" :size="14" />{{ t('shell.runNotifications.markAllRead') }}
@@ -261,9 +261,7 @@ defineExpose({
 
 .notifications-header h1 {
   margin: 0;
-  color: rgb(var(--c-txt));
-  font-size: 20px;
-  font-weight: 600;
+  font-size: var(--font-size-20);
   letter-spacing: -.02em;
 }
 
@@ -288,7 +286,7 @@ defineExpose({
   align-items: center;
   gap: 8px;
   margin-bottom: -1px;
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
 }
 
 .notification-filter[aria-pressed="true"] {
@@ -299,7 +297,7 @@ defineExpose({
 
 .notification-filter-count {
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
@@ -321,8 +319,8 @@ defineExpose({
   align-items: center;
   gap: 6px;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
-  line-height: 1;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-single);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -413,9 +411,9 @@ defineExpose({
   display: block;
   overflow: hidden;
   color: rgb(var(--c-txt2));
-  font-size: 14px;
+  font-size: var(--font-size-14);
   font-weight: 500;
-  line-height: 1.65;
+  line-height: var(--line-height-ratio-1-65);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -433,8 +431,8 @@ defineExpose({
   gap: 4px 12px;
   margin-top: 5px;
   color: rgb(var(--c-txt3));
-  font-size: 11px;
-  line-height: 1.6;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ratio-1-6);
 }
 
 .notification-status {
@@ -461,14 +459,14 @@ defineExpose({
   max-width: min(100%, 160px);
   min-width: 0;
   overflow: hidden;
-  font: 10px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--font-size-micro)/var(--line-height-ratio-1-6) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .notification-baseline {
   max-width: 100%;
-  font-size: 10px;
+  font-size: var(--font-size-micro);
   overflow-wrap: anywhere;
 }
 
@@ -483,7 +481,7 @@ defineExpose({
 
 .notification-time {
   color: rgb(var(--c-txt3));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -493,7 +491,7 @@ defineExpose({
   align-items: center;
   gap: 6px;
   color: rgb(var(--c-accent-2));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   opacity: 0;
   transition: opacity var(--dur-ui);
 }

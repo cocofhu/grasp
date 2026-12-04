@@ -139,14 +139,14 @@ onMounted(load)
       <template #actions>
         <label v-if="projects.length" class="projects-search">
           <Icon name="search" :size="14" class="pointer-events-none absolute left-2.5 top-2.5 text-txt3" />
-          <input v-model="query" class="input w-64 !pl-8 text-[13px]" :placeholder="t('pages.projects.search')" />
+          <input v-model="query" class="input w-64 !pl-8 text-body-sm" :placeholder="t('pages.projects.search')" />
         </label>
         <AppButton variant="primary" icon="plus" data-testid="projects-new" @click="openNew">{{ t('pages.projects.new') }}</AppButton>
       </template>
     </SettingsPageHeader>
     <SettingsStatStrip v-if="!error" class="mb-5 shrink-0" :items="overviewStats" :loading="loading" data-testid="projects-stats" />
 
-    <p v-if="error" class="mb-3 border-l-2 border-err/40 py-2 pl-3 text-[13px] text-err">{{ error }}</p>
+    <p v-if="error" class="mb-3 border-l-2 border-err/40 py-2 pl-3 text-body-sm text-err">{{ error }}</p>
 
     <div class="projects-content scroll-area min-h-0 flex-1 overflow-y-auto">
       <div v-if="loading" class="py-10 text-center text-txt3"><Icon name="spinner" :size="16" class="inline" /></div>
@@ -164,7 +164,7 @@ onMounted(load)
             <div class="project-card__identity">
               <span class="project-card__mark" aria-hidden="true"><Icon name="git" :size="17" :interactive="false" /></span>
               <div class="min-w-0">
-                <h3 class="truncate text-[15px] font-semibold text-txt">{{ p.name }}</h3>
+                <h3 class="truncate text-size-15 font-semibold text-txt">{{ p.name }}</h3>
                 <p class="project-card__repo truncate font-mono" :title="p.repoUrl">{{ repoShort(p.repoUrl) }}</p>
               </div>
             </div>
@@ -178,7 +178,7 @@ onMounted(load)
             </div>
           </div>
           <div class="project-card__body">
-            <p v-if="p.description" class="project-card__description line-clamp-2 text-[12px] text-txt2">{{ p.description }}</p>
+            <p v-if="p.description" class="project-card__description line-clamp-2 text-control text-txt2">{{ p.description }}</p>
             <div class="project-card__meta">
               <span class="project-card__tag"><Icon name="branch" :size="11" :interactive="false" />{{ p.defaultBranch || t('pages.solo.env.remoteDefault') }}</span>
               <span v-if="repoHost(p.repoUrl)" class="project-card__host"><span class="project-card__host-dot" aria-hidden="true" />{{ repoHost(p.repoUrl) }}</span>
@@ -199,8 +199,8 @@ onMounted(load)
 
     <ProjectDrawer :open="drawerOpen" :project="editing" @close="drawerOpen = false" @saved="onSaved" />
 
-    <AppModal :open="!!deleting" :title="t('pages.projects.delete.title')" :width="420" close-on-esc @close="deleting = null">
-      <div class="space-y-2 text-[13px] text-txt2">
+    <AppModal :open="!!deleting" :title="t('pages.projects.delete.title')" :width="420" close-on-esc trap-focus @close="!deleteBusy && (deleting = null)">
+      <div class="space-y-2 text-body-sm text-txt2">
         <p>{{ t('pages.projects.delete.body', { name: deleting?.name || '' }) }}</p>
         <p v-if="deleteActive" class="text-warn">{{ t('pages.projects.delete.active', { n: deleteActive }) }}</p>
         <p v-if="deleteError" class="text-err">{{ deleteError }}</p>
@@ -237,7 +237,7 @@ onMounted(load)
   align-items: center;
   justify-content: center;
   border: 1px dashed rgb(var(--c-line-strong) / .7);
-  border-radius: 16px;
+  border-radius: var(--radius-shell);
   background: rgb(var(--c-surface) / .55);
   text-align: center;
 }
@@ -247,20 +247,20 @@ onMounted(load)
   height: 42px;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: rgb(var(--c-elevated));
   color: rgb(var(--c-txt2));
 }
 .projects-no-results__title {
   margin: 14px 0 0;
   color: rgb(var(--c-txt));
-  font-size: 14px;
+  font-size: var(--font-size-14);
   font-weight: 600;
 }
 .projects-no-results__hint {
   margin: 4px 0 0;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 .projects-grid {
   display: grid;
@@ -275,7 +275,7 @@ onMounted(load)
   min-height: 224px;
   flex-direction: column;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 13px;
+  border-radius: var(--radius-13);
   background: rgb(var(--c-surface) / .78);
   transition: border-color var(--dur-ui), box-shadow var(--dur-ui), transform var(--dur-ui);
 }
@@ -310,15 +310,15 @@ onMounted(load)
   align-items: center;
   justify-content: center;
   border: 1px solid rgb(var(--c-accent) / .22);
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   background: rgb(var(--c-accent) / .08);
   color: rgb(var(--c-accent-2));
 }
 .project-card__repo {
   margin-top: 2px;
   color: rgb(var(--c-txt3));
-  font-size: 10.5px;
-  line-height: 16px;
+  font-size: var(--font-size-10-5);
+  line-height: var(--line-height-px-16);
 }
 .project-card__actions {
   flex: none;
@@ -335,7 +335,7 @@ onMounted(load)
 }
 .project-card__description {
   min-height: 36px;
-  line-height: 18px;
+  line-height: var(--line-height-px-18);
 }
 .project-card__meta {
   flex-wrap: wrap;
@@ -347,7 +347,7 @@ onMounted(load)
   gap: 6px;
   color: rgb(var(--c-txt3));
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 .project-card__host-dot {
   width: 6px;
@@ -370,7 +370,7 @@ onMounted(load)
   gap: 6px;
   overflow: hidden;
   color: rgb(var(--c-txt3));
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -383,7 +383,7 @@ onMounted(load)
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: rgb(var(--c-txt3));
   transition: background var(--dur-ui), color var(--dur-ui);
 }
@@ -399,11 +399,11 @@ onMounted(load)
   align-items: center;
   gap: 4px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgb(var(--c-elevated) / .58);
   padding: 3px 9px;
   color: rgb(var(--c-txt2));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 .project-card__start {
   display: inline-flex;
@@ -411,11 +411,11 @@ onMounted(load)
   align-items: center;
   gap: 5px;
   border: 1px solid rgb(var(--c-accent) / .38);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   padding: 0 11px;
   color: rgb(var(--c-accent-2));
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-weight: 500;
   box-shadow: none;
   transition: background var(--dur-ui), border-color var(--dur-ui), box-shadow var(--dur-ui), transform var(--dur-ui);

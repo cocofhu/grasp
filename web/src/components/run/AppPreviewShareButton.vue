@@ -78,11 +78,11 @@ async function revoke() {
 <template>
   <button
     type="button"
-    class="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-txt2 transition-colors hover:bg-overlay hover:text-txt focus-visible:outline-accent"
+    class="inline-flex items-center gap-1 rounded px-2 py-0.5 text-caption text-txt2 transition-colors hover:bg-overlay hover:text-txt focus-visible:outline-accent"
     data-testid="app-preview-share"
     @click="show"
   >
-    <Icon name="link" :size="12" />
+    <Icon name="copy" :size="12" />
     {{ t('pages.appPreview.share.copy') }}
   </button>
   <AppModal
@@ -114,7 +114,7 @@ async function revoke() {
         <span class="min-w-0 flex-1">
           <span class="flex flex-wrap items-center gap-2 text-sm font-medium text-txt">
             {{ t(`pages.appPreview.share.${choice}`) }}
-            <span v-if="choice === 'isolated'" class="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] text-accent">{{ t('pages.appPreview.share.recommended') }}</span>
+            <span v-if="choice === 'isolated'" class="rounded-full bg-accent/15 px-2 py-0.5 text-micro text-accent">{{ t('pages.appPreview.share.recommended') }}</span>
           </span>
           <span class="mt-1 block text-xs leading-relaxed text-txt2">{{ t(`pages.appPreview.share.${choice}Hint`) }}</span>
         </span>

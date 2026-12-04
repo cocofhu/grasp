@@ -903,7 +903,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
       <div class="clarify-transcript">
       <div
         v-if="showSandboxOrphanBanner"
-        class="flex items-start gap-2 rounded-md border border-warn/40 bg-warn/10 px-2.5 py-2 text-[12px] text-txt"
+        class="flex items-start gap-2 rounded-md border border-warn/40 bg-warn/10 px-2.5 py-2 text-control text-txt"
         data-testid="clarify-sandbox-orphan"
         role="status"
       >
@@ -913,7 +913,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
         </p>
         <button
           type="button"
-          class="shrink-0 rounded-md border border-line bg-elevated px-2 py-1 text-[11px] font-medium text-txt2 hover:border-line-strong"
+          class="shrink-0 rounded-md border border-line bg-elevated px-2 py-1 text-caption font-medium text-txt2 hover:border-line-strong"
           data-testid="clarify-sandbox-orphan-cancel"
           @click="cancelReview"
         >
@@ -922,7 +922,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
       </div>
       <p
         v-if="showClarifyEmptyHint"
-        class="text-[12px] leading-relaxed text-txt2"
+        class="text-control leading-relaxed text-txt2"
         data-testid="clarify-approve-empty-hint"
       >
         {{ translate('pages.clarify.clarifyEmptyHint') }}
@@ -1109,7 +1109,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
             >
               <Icon name="alert" :size="16" class="mt-0.5 shrink-0 text-err" />
               <div class="min-w-0 flex-1">
-                <div class="text-[13px] font-medium text-txt" data-testid="clarify-empty-fail-title">
+                <div class="text-body-sm font-medium text-txt" data-testid="clarify-empty-fail-title">
                   {{
                     emptyFailHeadline(
                       t,
@@ -1119,7 +1119,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
                   }}
                 </div>
                 <div
-                  class="mt-0.5 break-words text-[12px] text-txt3 [overflow-wrap:anywhere]"
+                  class="mt-0.5 break-words text-control text-txt3 [overflow-wrap:anywhere]"
                   data-testid="clarify-empty-fail-desc"
                 >
                   {{
@@ -1132,7 +1132,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
                 <button
                   v-if="showFailRetry(t, i)"
                   type="button"
-                  class="mt-1 text-[12px] font-medium text-txt2 hover:text-txt disabled:opacity-50"
+                  class="mt-1 text-control font-medium text-txt2 hover:text-txt disabled:opacity-50"
                   :disabled="failRetryDisabled"
                   data-testid="clarify-empty-fail-retry"
                   @click="retryLastFailed"
@@ -1183,10 +1183,10 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
 
             <!-- read-only history: prompt, chosen labels, inline previews, and per-frame enlarge -->
             <div v-else class="clarify-request clarify-request--history mt-2 min-w-0">
-              <div class="mb-2 flex items-center gap-2 text-[12px] font-medium text-txt2">
+              <div class="mb-2 flex items-center gap-2 text-control font-medium text-txt2">
                 <Icon name="chat" :size="16" />
                 {{ translate('pages.clarify.questionsThisRound', { n: t.questions.length }) }}
-                <span class="ml-auto text-[11px] font-normal text-txt2">
+                <span class="ml-auto text-caption font-normal text-txt2">
                   {{ translate('pages.clarify.readonly') }}
                 </span>
               </div>
@@ -1195,12 +1195,12 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
                 :key="qi"
                 class="mb-3 last:mb-0"
               >
-                <div class="mb-1.5 min-w-0 max-w-full text-[12px] leading-snug text-txt2 [overflow-wrap:anywhere]">
+                <div class="mb-1.5 min-w-0 max-w-full text-control leading-snug text-txt2 [overflow-wrap:anywhere]">
                   <span class="text-txt3">{{ qi + 1 }}.</span> {{ q.prompt }}
                   <span
                     v-for="o in q.options.filter((op) => op.recommended)"
                     :key="o.id"
-                    class="chat-choice-recommendation ml-1 inline-flex max-w-full min-w-0 break-words rounded-full px-1.5 py-0.5 text-[10px] font-medium [overflow-wrap:anywhere]"
+                    class="chat-choice-recommendation ml-1 inline-flex max-w-full min-w-0 break-words rounded-full px-1.5 py-0.5 text-micro font-medium [overflow-wrap:anywhere]"
                     data-testid="clarify-recommended-chip"
                   >{{ translate('pages.clarify.recommendedLabel', { label: o.label }) }}</span>
                 </div>
@@ -1266,7 +1266,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
 
           <div
             v-if="t.interrupted"
-            class="mt-1 inline-flex items-center gap-1 rounded border border-warn/40 bg-warn/10 px-1.5 py-0.5 text-[10px] text-warn"
+            class="mt-1 inline-flex items-center gap-1 rounded border border-warn/40 bg-warn/10 px-1.5 py-0.5 text-micro text-warn"
             data-testid="clarify-interrupted"
           >
             interrupted
@@ -1406,7 +1406,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
       v-if="showUnreadFab"
       type="button"
       data-testid="clarify-unread-fab"
-      class="absolute bottom-3 left-1/2 z-10 inline-flex h-[34px] -translate-x-1/2 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 pl-3 text-[12px] font-medium text-accent transition-colors hover:border-accent/40 hover:bg-accent-dim"
+      class="absolute bottom-3 left-1/2 z-10 inline-flex h-[34px] -translate-x-1/2 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 pl-3 text-control font-medium text-accent transition-colors hover:border-accent/40 hover:bg-accent-dim"
       :aria-label="unreadFabLabel"
       :title="unreadFabLabel"
       @click="onUnreadFabClick"
@@ -1420,28 +1420,28 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
 
     <div
       v-if="showDoneChrome && doneNote?.text"
-      class="border-t border-line p-3 text-center text-[12px]"
+      class="border-t border-line p-3 text-center text-control"
       :class="doneNote.tone === 'ok' ? 'text-ok' : 'text-txt3'"
       data-testid="clarify-done-note"
       :data-tone="doneNote.tone"
     >
       <Icon v-if="doneNote.tone !== 'wait'" :name="doneNote.tone === 'ok' ? 'check' : 'close'" :size="13" class="-mt-0.5 mr-1 inline" />{{ doneNote.text }}
     </div>
-    <div v-else-if="showDoneChrome" class="border-t border-line p-3 text-center text-[12px] text-ok">
+    <div v-else-if="showDoneChrome" class="border-t border-line p-3 text-center text-control text-ok">
       <Icon name="check" :size="13" class="-mt-0.5 mr-1 inline" />{{ translate('pages.clarify.done') }}
     </div>
     <!-- Success ceremony in flight after done: keep composer mounted-off until hold→done (g2.3). -->
     <div
       v-else-if="done && !followKeepsComposer"
-      class="border-t border-line p-3 text-center text-[12px] text-txt3"
+      class="border-t border-line p-3 text-center text-control text-txt3"
       data-testid="clarify-confirm-ceremony"
       aria-live="polite"
     />
-    <div v-else-if="!active && !coldSession" class="border-t border-line p-3 text-center text-[12px] text-txt3">
-      <div v-if="sendNotice" class="rounded-md mb-2 border border-err/40 bg-err/10 px-2.5 py-1.5 text-left text-[12px] text-err" data-testid="clarify-send-notice" role="alert">
+    <div v-else-if="!active && !coldSession" class="border-t border-line p-3 text-center text-control text-txt3">
+      <div v-if="sendNotice" class="rounded-md mb-2 border border-err/40 bg-err/10 px-2.5 py-1.5 text-left text-control text-err" data-testid="clarify-send-notice" role="alert">
         {{ sendNotice }}
       </div>
-      <div v-if="stashNotice" class="rounded-md mb-2 border border-err/40 bg-err/10 px-2.5 py-1.5 text-left text-[12px] text-err" data-testid="clarify-stash-notice" role="alert">
+      <div v-if="stashNotice" class="rounded-md mb-2 border border-err/40 bg-err/10 px-2.5 py-1.5 text-left text-control text-err" data-testid="clarify-stash-notice" role="alert">
         {{ stashNotice }}
       </div>
       <Icon name="close" :size="13" class="-mt-0.5 mr-1 inline" />{{ translate('pages.clarify.closed') }}
@@ -1507,13 +1507,13 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
           @remove="removeAnnotation(ai)"
         />
       </div>
-      <div v-if="sendNotice" class="rounded-md mb-2 border border-err/40 bg-err/10 px-2.5 py-1.5 text-[12px] text-err" data-testid="clarify-send-notice" role="alert">
+      <div v-if="sendNotice" class="rounded-md mb-2 border border-err/40 bg-err/10 px-2.5 py-1.5 text-control text-err" data-testid="clarify-send-notice" role="alert">
         {{ sendNotice }}
       </div>
-      <div v-if="stashNotice" class="rounded-md mb-2 border border-err/40 bg-err/10 px-2.5 py-1.5 text-[12px] text-err" data-testid="clarify-stash-notice" role="alert">
+      <div v-if="stashNotice" class="rounded-md mb-2 border border-err/40 bg-err/10 px-2.5 py-1.5 text-control text-err" data-testid="clarify-stash-notice" role="alert">
         {{ stashNotice }}
       </div>
-      <div v-if="attachNotice" class="rounded-md mb-2 border border-err/40 bg-err/10 px-2.5 py-1.5 text-[12px] text-err" data-testid="clarify-attach-notice" role="alert">
+      <div v-if="attachNotice" class="rounded-md mb-2 border border-err/40 bg-err/10 px-2.5 py-1.5 text-control text-err" data-testid="clarify-attach-notice" role="alert">
         {{ attachNotice }}
       </div>
       <div v-if="attachments.length" class="mb-2 flex flex-wrap gap-1.5">
@@ -1637,7 +1637,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
         </template>
         <template v-if="reviewMode && !observeComposer" #hint>
           <p
-            class="m-0 min-w-0 text-[11px] leading-snug text-txt3 [overflow-wrap:anywhere]"
+            class="m-0 min-w-0 text-caption leading-snug text-txt3 [overflow-wrap:anywhere]"
             data-testid="clarify-confirm-hint"
           >
             {{ confirmBusy ? translate('pages.clarify.validating') : translate('pages.clarify.confirmFlowHint') }}
@@ -1649,7 +1649,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
     <!-- Confirm error sits below the composer; shrink-0 keeps it from being clipped (plan g1.2). -->
     <div
       v-if="confirmError && !done"
-      class="flex shrink-0 items-center gap-1.5 border-t border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err"
+      class="flex shrink-0 items-center gap-1.5 border-t border-err/30 bg-err/10 px-3 py-2 text-control text-err"
       data-testid="clarify-confirm-error"
       role="alert"
     >
@@ -1700,8 +1700,8 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
     :width="440"
     @close="sendGuardCancel"
   >
-    <p class="text-[13px] text-txt2">{{ translate('pages.artifactEditor.sendGuardBody') }}</p>
-    <ul class="mt-2 space-y-1 text-[13px] text-txt" data-testid="clarify-send-guard-names">
+    <p class="text-body-sm text-txt2">{{ translate('pages.artifactEditor.sendGuardBody') }}</p>
+    <ul class="mt-2 space-y-1 text-body-sm text-txt" data-testid="clarify-send-guard-names">
       <li v-for="name in sendGuardNames" :key="name" class="flex items-center gap-2">
         <span class="ed-dirty-dot" aria-hidden="true" />
         <span>{{ artifactFriendlyNameKey(name) ? `${translate(artifactFriendlyNameKey(name)!)} · ${name}` : name }}</span>
@@ -1728,15 +1728,15 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
 }
 .clarify-transcript { width: 100%; max-width: 760px; margin-inline: auto; }
 .clarify-turn { margin-top: 28px; }
-.chat-response-heading { margin-bottom: 10px; font-size: 12px; font-weight: 500; }
+.chat-response-heading { margin-bottom: 10px; font-size: var(--font-size-control); font-weight: 500; }
 .chat-response-row + .chat-response-row {
   margin-top: 10px;
   border-top: 1px solid rgb(var(--c-line) / .7);
   padding-top: 10px;
 }
-.chat-response-question { font-size: 12px; line-height: 1.65; }
+.chat-response-question { font-size: var(--font-size-control); line-height: var(--line-height-ratio-1-65); }
 .chat-response-answers,
-.chat-response-value { font-size: 14px; line-height: 1.75; }
+.chat-response-value { font-size: var(--font-size-14); line-height: var(--line-height-ratio-1-75); }
 .chat-response-answers > span + span::before {
   content: '·';
   margin-right: 8px;
@@ -1750,12 +1750,12 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
   min-height: 38px;
   padding: 6px;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: rgb(var(--c-surface));
   color: rgb(var(--c-txt2));
   font: inherit;
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-ratio-1-45);
   text-align: left;
   cursor: pointer;
   transition: border-color var(--dur-ui), background var(--dur-ui);
@@ -1805,7 +1805,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
 .clarify-history-preview-picked {
   flex: none;
   color: rgb(var(--c-accent));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1816,7 +1816,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
   flex: none;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   color: rgb(var(--c-txt2));
   transition: color var(--dur-ui), background var(--dur-ui);
 }
@@ -1894,7 +1894,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
   width: 3px;
   height: .9em;
   margin-left: 4px;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   vertical-align: text-bottom;
   background: rgb(var(--c-accent));
   animation: clarify-caret-blink 1.4s ease-in-out infinite;

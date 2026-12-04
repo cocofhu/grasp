@@ -223,7 +223,7 @@ onBeforeUnmount(() => {
     <div v-if="showFmPanel" class="border-b border-line bg-elevated">
       <button
         type="button"
-        class="flex w-full items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-txt2 hover:bg-elevated"
+        class="flex w-full items-center gap-1.5 px-3 py-1.5 text-caption font-semibold uppercase tracking-wider text-txt2 hover:bg-elevated"
         @click="fmCollapsed = !fmCollapsed"
       >
         <Icon :interactive="false"
@@ -233,24 +233,24 @@ onBeforeUnmount(() => {
           :class="fmCollapsed ? '-rotate-90' : ''"
         />
         Frontmatter
-        <span class="ml-1 rounded border border-line bg-base px-1.5 py-0 font-mono text-[10px] font-normal normal-case tracking-normal text-accent-2">
+        <span class="ml-1 rounded border border-line bg-base px-1.5 py-0 font-mono text-micro font-normal normal-case tracking-normal text-accent-2">
           {{ fmType === 'skill' ? 'skills/SKILL.md' : 'rules/*.md' }}
         </span>
       </button>
       <div v-if="!fmCollapsed" class="border-t border-line px-3 py-2">
         <template v-if="fmType === 'rules'">
           <div class="grid grid-cols-[140px_1fr] items-start gap-2 border-b border-line/50 py-1.5">
-            <label class="pt-1 text-[12px] text-txt2">description</label>
+            <label class="pt-1 text-control text-txt2">description</label>
             <textarea
               v-model="fmFields.description"
               rows="2"
               :disabled="readonly"
-              class="rounded-md w-full resize-y border border-line bg-base px-2 py-1 text-[12px] text-txt outline-none focus:border-accent disabled:opacity-60"
+              class="rounded-md w-full resize-y border border-line bg-base px-2 py-1 text-control text-txt outline-none focus:border-accent disabled:opacity-60"
               @input="syncContentFromForm"
             />
           </div>
           <div class="grid grid-cols-[140px_1fr] items-center gap-2 py-1.5">
-            <label class="text-[12px] text-txt2">alwaysApply</label>
+            <label class="text-control text-txt2">alwaysApply</label>
             <div class="flex items-center gap-2">
               <button
                 type="button"
@@ -261,45 +261,45 @@ onBeforeUnmount(() => {
                 @click="fmFields.alwaysApply = !fmFields.alwaysApply; syncContentFromForm()"
               >
                 <span
-                  class="always-apply-knob absolute top-0.5 h-3.5 w-3.5 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.35)] transition-all"
+                  class="always-apply-knob absolute top-0.5 h-3.5 w-3.5 bg-white shadow-switch-thumb transition-all"
                   :class="fmFields.alwaysApply ? 'left-4' : 'left-0.5'"
                 />
               </button>
-              <span class="font-mono text-[11px] text-txt3">{{ fmFields.alwaysApply ? 'true' : 'false' }}</span>
+              <span class="font-mono text-caption text-txt3">{{ fmFields.alwaysApply ? 'true' : 'false' }}</span>
             </div>
           </div>
         </template>
         <template v-else-if="fmType === 'skill'">
           <div class="grid grid-cols-[140px_1fr] items-start gap-2 border-b border-line/50 py-1.5">
-            <label class="pt-1 text-[12px] text-txt2">name</label>
+            <label class="pt-1 text-control text-txt2">name</label>
             <input
               v-model="fmFields.name"
               type="text"
               :disabled="readonly"
-              class="rounded-md w-full border border-line bg-base px-2 py-1 text-[12px] text-txt outline-none focus:border-accent disabled:opacity-60"
+              class="rounded-md w-full border border-line bg-base px-2 py-1 text-control text-txt outline-none focus:border-accent disabled:opacity-60"
               @input="syncContentFromForm"
             />
           </div>
           <div class="grid grid-cols-[140px_1fr] items-start gap-2 py-1.5">
-            <label class="pt-1 text-[12px] text-txt2">description</label>
+            <label class="pt-1 text-control text-txt2">description</label>
             <textarea
               v-model="fmFields.description"
               rows="2"
               :disabled="readonly"
-              class="rounded-md w-full resize-y border border-line bg-base px-2 py-1 text-[12px] text-txt outline-none focus:border-accent disabled:opacity-60"
+              class="rounded-md w-full resize-y border border-line bg-base px-2 py-1 text-control text-txt outline-none focus:border-accent disabled:opacity-60"
               @input="syncContentFromForm"
             />
           </div>
         </template>
-        <p class="mt-1 pl-[148px] text-[10.5px] text-txt3">{{ t('pages.markdownEditor.syncHint') }}</p>
+        <p class="mt-1 pl-[148px] text-size-10-5 text-txt3">{{ t('pages.markdownEditor.syncHint') }}</p>
       </div>
     </div>
 
     <!-- stack: edit / preview toggle -->
-    <SlidingTabs v-if="isStack" :value="stackMode" indicator-class="bg-accent-dim shadow-[inset_0_-2px_0_var(--color-accent,#7B61FF)]" class="rounded-md overflow-hidden mx-2.5 mb-2.5 mt-2 flex shrink-0 border border-line bg-base" role="tablist">
+    <SlidingTabs v-if="isStack" :value="stackMode" indicator-class="bg-accent-dim shadow-accent-underline" class="rounded-md overflow-hidden mx-2.5 mb-2.5 mt-2 flex shrink-0 border border-line bg-base" role="tablist">
       <button
         type="button"
-        class="min-h-11 flex-1 text-[12px] transition"
+        class="min-h-11 flex-1 text-control transition"
         :class="stackMode === 'edit' ? 'text-txt' : 'text-txt3 hover:text-txt2'"
         role="tab"
         :aria-selected="stackMode === 'edit'"
@@ -309,7 +309,7 @@ onBeforeUnmount(() => {
       </button>
       <button
         type="button"
-        class="min-h-11 flex-1 text-[12px] transition"
+        class="min-h-11 flex-1 text-control transition"
         :class="stackMode === 'preview' ? 'text-txt' : 'text-txt3 hover:text-txt2'"
         role="tab"
         :aria-selected="stackMode === 'preview'"
@@ -337,7 +337,7 @@ onBeforeUnmount(() => {
       >
         <pre
           v-if="stackFmRaw"
-          class="rounded-md mb-3 whitespace-pre-wrap border border-line bg-elevated px-2.5 py-2 font-mono text-[11px] leading-relaxed text-txt3"
+          class="rounded-md mb-3 whitespace-pre-wrap border border-line bg-elevated px-2.5 py-2 font-mono text-caption leading-relaxed text-txt3"
         >FRONTMATTER
 {{ stackFmRaw }}</pre>
         <div class="md" v-html="previewHtml" />
@@ -391,6 +391,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 html.light .always-apply-knob {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 2px rgb(var(--c-black) / 0.2);
 }
 </style>

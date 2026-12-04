@@ -40,8 +40,8 @@ watch([open, src], () => {
   >
     <Icon :name="icon" :size="18" class="shrink-0 text-txt2" />
     <span class="min-w-0">
-      <span class="block truncate text-[12px] text-txt">{{ label }}</span>
-      <span class="block truncate text-[10px] text-txt3">{{ reading ? t('common.attachments.reading') : attachmentDetails(attachment) }}</span>
+      <span class="block truncate text-control text-txt">{{ label }}</span>
+      <span class="block truncate text-micro text-txt3">{{ reading ? t('common.attachments.reading') : attachmentDetails(attachment) }}</span>
     </span>
   </button>
   <AppModal :open="open" :title="label" :width="880" close-on-esc trap-focus @close="open = false">

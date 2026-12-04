@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { surfaceTheme } from '@/styles/designTokens.json'
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { InspectElementStyle } from '@/lib/shared/htmlPreviewSandbox'
@@ -35,23 +36,12 @@ const left = ref(8)
 
 const canSubmit = computed(() => comment.value.trim().length > 0)
 
-/** Demo dark elevated surface; wins over html.light token inheritance. */
-const DEMO_DARK_SURFACE_VARS = {
-  '--c-base': '10 10 11',
-  '--c-elevated': '28 28 33',
-  '--c-line': '38 38 43',
-  '--c-line-strong': '54 54 62',
-  '--c-txt': '237 237 240',
-  '--c-txt2': '161 161 170',
-  '--c-txt3': '110 110 120',
-  '--shadow-card': '0 1px 2px 0 rgba(0, 0, 0, 0.4), 0 1px 3px 0 rgba(0, 0, 0, 0.25)',
-} as const
-
 const cardStyle = computed(() => ({
   top: `${top.value}px`,
   left: `${left.value}px`,
   colorScheme: 'dark' as const,
-  ...DEMO_DARK_SURFACE_VARS,
+  // Inspection always uses the dark surface, including in a light workspace.
+  ...surfaceTheme.dark,
 }))
 
 type StyleRow = { label: string; value: string; swatch?: string }
@@ -203,14 +193,14 @@ defineExpose({ placeCardNear })
   >
     <div class="flex shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-2.5">
       <div class="min-w-0">
-        <div class="truncate font-mono text-[12px] font-semibold text-txt" :title="selector">
+        <div class="truncate font-mono text-control font-semibold text-txt" :title="selector">
           {{ selector || '—' }}
         </div>
         <div v-if="styleRows.length" class="mt-1 flex flex-col gap-0.5" data-testid="comment-pin-style-rows">
           <div
             v-for="row in styleRows"
             :key="row.label"
-            class="flex items-center gap-1.5 text-[11px] text-txt3"
+            class="flex items-center gap-1.5 text-caption text-txt3"
           >
             <span class="w-9 shrink-0 text-txt3">{{ row.label }}</span>
             <span
@@ -224,7 +214,7 @@ defineExpose({ placeCardNear })
       </div>
       <button
         type="button"
-        class="rounded-md shrink-0 border border-line px-2 py-1 text-[11px] text-txt2 hover:text-txt"
+        class="rounded-md shrink-0 border border-line px-2 py-1 text-caption text-txt2 hover:text-txt"
         data-testid="comment-pin-card-close"
         @click="emit('close')"
       >
@@ -233,7 +223,7 @@ defineExpose({ placeCardNear })
     </div>
     <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto px-3 py-2.5">
       <div
-        class="rounded-lg flex h-11 items-center justify-center border border-dashed border-line-strong bg-base text-[11px]"
+        class="rounded-lg flex h-11 items-center justify-center border border-dashed border-line-strong bg-base text-caption"
         :class="
           screenshotMissing
             ? 'border-warn/50 text-warn'
@@ -256,7 +246,7 @@ defineExpose({ placeCardNear })
       </div>
       <textarea
         v-model="comment"
-        class="rounded-md min-h-[56px] w-full resize-y border border-line bg-base px-2.5 py-2 text-[13px] text-txt outline-none focus:border-accent"
+        class="rounded-md min-h-[56px] w-full resize-y border border-line bg-base px-2.5 py-2 text-body-sm text-txt outline-none focus:border-accent"
         rows="3"
         :placeholder="t('pages.gateApproval.commentPins.placeholder')"
         data-testid="comment-pin-input"
@@ -275,7 +265,7 @@ defineExpose({ placeCardNear })
       </button>
       <button
         type="button"
-        class="bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
+        class="btn-accent px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-45"
         :disabled="!canSubmit"
         data-testid="comment-pin-save"
         @click="onSave"

@@ -27,7 +27,7 @@ describe('StageWorkflow row geometry', () => {
 
     const status = block('\\.stage-workflow-status')
     expect(status).toContain('padding-top: 3px')
-    expect(status).toContain('line-height: 16px')
+    expect(status).toContain('line-height: var(--line-height-px-16)')
   })
 
   it('shifts only the connector ends so the line still meets the lowered marks', () => {

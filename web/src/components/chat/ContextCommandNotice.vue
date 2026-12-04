@@ -27,8 +27,8 @@ const { t } = useI18n()
 .context-notice {
   min-width: 0;
   color: rgb(var(--c-txt2));
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-ratio-1-55);
   overflow-wrap: anywhere;
 }
 .context-notice-heading {
@@ -54,7 +54,7 @@ const { t } = useI18n()
   width: fit-content;
   padding: 8px 11px;
   border: 1px solid rgb(var(--c-accent) / 16%);
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: rgb(var(--c-accent) / 6%);
 }
 .context-notice-compact p { margin-inline-start: 22px; }

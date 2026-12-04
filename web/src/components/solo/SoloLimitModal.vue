@@ -55,7 +55,7 @@ async function closeOne(id: string) {
 
 <template>
   <AppModal :open="open" :title="t('pages.solo.limitTitle')" :width="460" close-on-esc @close="emit('close')">
-    <div class="space-y-3 text-[13px] text-txt2" data-testid="solo-limit-modal">
+    <div class="space-y-3 text-body-sm text-txt2" data-testid="solo-limit-modal">
       <p v-if="store.usedSandboxes.value > 0">{{ t('pages.solo.limitUsage', { used: store.usedSandboxes.value, max: store.maxSandboxes.value }) }}</p>
       <p v-else>{{ t('pages.solo.limitHint', { max: store.maxSandboxes.value }) }}</p>
       <ul v-if="holders.length || slotAvailable" class="divide-y divide-line/70 rounded-lg border border-line">
@@ -63,7 +63,7 @@ async function closeOne(id: string) {
           <SoloStatusDot :status="s.status" :busy="s.busy" />
           <div class="min-w-0 flex-1">
             <div class="truncate text-txt">{{ s.title || t('pages.solo.untitled') }}</div>
-            <div class="truncate text-[11px] text-txt3">{{ sessionRepoLabel(s) ? `${s.agentName} · ${sessionRepoLabel(s)}` : s.agentName }}</div>
+            <div class="truncate text-caption text-txt3">{{ sessionRepoLabel(s) ? `${s.agentName} · ${sessionRepoLabel(s)}` : s.agentName }}</div>
           </div>
           <AppButton
             v-if="s.status === 'running' && !s.busy"
@@ -83,8 +83,8 @@ async function closeOne(id: string) {
           <Icon name="check" :size="14" class="mr-1 inline text-ok" />{{ t('pages.solo.limitFreed') }}
         </li>
       </ul>
-      <p v-if="others" class="text-[12px] text-txt3" data-testid="solo-limit-others">{{ t('pages.solo.limitOthers', { count: others }) }}</p>
-      <p v-if="error" class="text-[12px] text-err">{{ error }}</p>
+      <p v-if="others" class="text-control text-txt3" data-testid="solo-limit-others">{{ t('pages.solo.limitOthers', { count: others }) }}</p>
+      <p v-if="error" class="text-control text-err">{{ error }}</p>
     </div>
     <template #footer>
       <AppButton v-if="slotAvailable" variant="primary" data-testid="sandbox-limit-retry" @click="emit('freed')">{{ t('common.buttons.retry') }}</AppButton>

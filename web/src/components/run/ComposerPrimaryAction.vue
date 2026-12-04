@@ -117,7 +117,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   transition: background-color .2s ease, border-color .2s ease, color .2s ease, border-radius .24s ease;
 }
-.composer-primary.chat-action-confirm { padding-inline: 10px; font-size: 12px; }
+.composer-primary.chat-action-confirm { padding-inline: 10px; font-size: var(--font-size-control); }
 .composer-primary-icon-enter-active, .composer-primary-icon-leave-active { transition: opacity .12s ease, transform .12s ease; }
 .composer-primary-icon-enter-from { opacity: 0; transform: rotate(-90deg) scale(.6); }
 .composer-primary-icon-leave-to { opacity: 0; transform: rotate(90deg) scale(.6); }

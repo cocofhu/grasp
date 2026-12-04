@@ -42,8 +42,8 @@ function repoMeta(session: SoloSession) {
   <section class="solo-list" :class="{ 'solo-list--embedded': embedded }" data-testid="solo-list">
     <header v-if="!embedded" class="solo-list__head">
       <div class="min-w-0 flex-1">
-        <h1 class="text-[15px] font-semibold text-txt">{{ t('pages.solo.title') }}</h1>
-        <p class="truncate text-[11.5px] text-txt3">{{ t('pages.solo.capacity', { n: store.usedSandboxes.value, max: store.maxSandboxes.value }) }}</p>
+        <h1 class="text-size-15 font-semibold text-txt">{{ t('pages.solo.title') }}</h1>
+        <p class="truncate text-size-11-5 text-txt3">{{ t('pages.solo.capacity', { n: store.usedSandboxes.value, max: store.maxSandboxes.value }) }}</p>
       </div>
       <AppButton size="sm" variant="primary" icon="plus" data-testid="solo-new" @click="emit('create')">{{ t('pages.solo.newSession') }}</AppButton>
     </header>
@@ -63,14 +63,14 @@ function repoMeta(session: SoloSession) {
         {{ f === 'active' ? t('pages.solo.filterActive') : t('pages.solo.filterAll') }}
         <span class="solo-list__tab-count">{{ f === 'active' ? activeCount : store.sessions.value.length }}</span>
       </button>
-      <span v-if="embedded" class="ml-auto self-center truncate text-[11.5px] text-txt3">{{ t('pages.solo.capacity', { n: store.usedSandboxes.value, max: store.maxSandboxes.value }) }}</span>
+      <span v-if="embedded" class="ml-auto self-center truncate text-size-11-5 text-txt3">{{ t('pages.solo.capacity', { n: store.usedSandboxes.value, max: store.maxSandboxes.value }) }}</span>
     </div>
 
     <div v-if="!store.loaded.value" class="py-8 text-center text-txt3"><Icon name="spinner" :size="15" class="inline animate-spin" /></div>
     <div v-else-if="!listed.length" class="solo-list__empty">
       <Icon name="terminal" :size="20" class="text-txt3" />
-      <p class="text-[12.5px] text-txt2">{{ filter === 'active' ? t('pages.solo.emptyActive') : t('pages.solo.emptyList') }}</p>
-      <button v-if="filter === 'active' && store.sessions.value.length" type="button" class="text-[12px] text-accent-2 hover:underline" @click="filter = 'all'">
+      <p class="text-size-12-5 text-txt2">{{ filter === 'active' ? t('pages.solo.emptyActive') : t('pages.solo.emptyList') }}</p>
+      <button v-if="filter === 'active' && store.sessions.value.length" type="button" class="text-control text-accent-2 hover:underline" @click="filter = 'all'">
         {{ t('pages.solo.showAll') }}
       </button>
     </div>
@@ -86,10 +86,10 @@ function repoMeta(session: SoloSession) {
         @dragstart="startReferenceDrag($event, { kind: 'solo', target: s.id, title: s.title || '' })"
       >
         <SoloStatusDot :status="s.status" :busy="s.busy" />
-        <span class="min-w-0 flex-1 truncate text-[13px] text-txt">{{ s.title || t('pages.solo.untitled') }}</span>
-        <span v-if="s.waiting" class="shrink-0 rounded-full bg-elevated px-1.5 text-[10px] text-txt3">+{{ s.waiting }}</span>
-        <span class="hidden min-w-0 max-w-[40%] truncate text-[11.5px] text-txt3 sm:block">{{ repoMeta(s) }}</span>
-        <span class="shrink-0 text-[11px] text-txt3">{{ relTime(s.lastActiveAt || s.createdAt) }}</span>
+        <span class="min-w-0 flex-1 truncate text-body-sm text-txt">{{ s.title || t('pages.solo.untitled') }}</span>
+        <span v-if="s.waiting" class="shrink-0 rounded-full bg-elevated px-1.5 text-micro text-txt3">+{{ s.waiting }}</span>
+        <span class="hidden min-w-0 max-w-[40%] truncate text-size-11-5 text-txt3 sm:block">{{ repoMeta(s) }}</span>
+        <span class="shrink-0 text-caption text-txt3">{{ relTime(s.lastActiveAt || s.createdAt) }}</span>
       </RouterLink>
     </div>
   </section>
@@ -121,17 +121,17 @@ function repoMeta(session: SoloSession) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   padding: 3px 9px;
   color: rgb(var(--c-txt3));
-  font-size: 12px;
+  font-size: var(--font-size-control);
 }
 .solo-list__tab.is-on {
   background: rgb(var(--c-elevated));
   color: rgb(var(--c-txt));
 }
 .solo-list__tab-count {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   opacity: 0.75;
 }
 .solo-list__empty {
@@ -145,7 +145,7 @@ function repoMeta(session: SoloSession) {
 .solo-list__rows {
   overflow: hidden;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: rgb(var(--c-surface) / 0.75);
 }
 .solo-list__row {
