@@ -64,14 +64,14 @@ func (e *Engine) nodeReq(c *execCtx, node *models.Node) runtime.NodeReq {
 	}
 	req := runtime.NodeReq{RunID: c.run.ID, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName,
 		Token: c.token, NodeID: node.ID, NodeType: node.Type, Config: cfg, Vars: c.vars,
-		LiveTurn: new(false),
-		Repos:    c.run.Repos, Caps: node.Caps, PromptImages: promptImages, WorkspaceChangeIteration: c.iter[node.ID]}
+		Repos: c.run.Repos, Caps: node.Caps, PromptImages: promptImages, WorkspaceChangeIteration: c.iter[node.ID]}
 
 	req.KeepAliveForReview = node.Caps.ReviewEnabled() || e.hasDownstreamReactGate(c, node)
 	if node.Type == "agent" {
 		req.Downstream = c.graph.HandoffTargets(node)
 		req.UpstreamHandoff = e.upstreamHandoff(c, node)
 	}
+	req.LiveTurn = new(false)
 	return req
 }
 
