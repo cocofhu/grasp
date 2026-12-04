@@ -3458,6 +3458,11 @@
         "deleted": "The referenced session was deleted",
         "artifactDeleted": "The referenced artifact was deleted",
         "denied": "No access: {reason}",
+        "deniedReasons": {
+          "not_found": "GitHub 404: the repository is not visible or the number does not exist",
+          "unauthorized": "The GitHub credential is invalid or expired",
+          "forbidden": "GitHub denied access: the credential cannot read this repository"
+        },
         "unchecked": "Access could not be checked at send time; the agent will read it itself",
         "pinned": "{n} messages as of sending",
         "menu": {

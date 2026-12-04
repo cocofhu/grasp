@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
@@ -111,7 +112,7 @@ func TestPastedDiscussionReferenceWithoutRepositoryCredentials(t *testing.T) {
 		refs[0].Target != "acme/web#42" || refs[0].URL != link || refs[0].Access != models.ReferenceAccessUnchecked {
 		t.Fatalf("prepared Discussion: %+v %v", refs, err)
 	}
-	block := solo.RenderReferenceBlock(refs)
+	block := solo.RenderReferenceBlock(lang.ZH, refs)
 	if !strings.Contains(block, `read-github-discussion.py" `+link) || strings.Contains(block, "/issues/") {
 		t.Fatalf("Discussion reference block: %s", block)
 	}
@@ -276,16 +277,16 @@ func TestPinReferencesMarksMissingTargets(t *testing.T) {
 	if out[0].Error != models.ReferenceErrorDeleted || out[1].Anchor != "" || out[1].Messages != 0 || out[1].Title != "新会话" || out[2].Anchor != "" {
 		t.Fatalf("pins: %+v", out)
 	}
-	block := solo.renderReferenceBlock(append(out, models.MessageReference{ID: "ref-d", Kind: "solo", Target: "x", Title: "坏", Error: "snapshot_unavailable"}))
+	block := solo.renderReferenceBlock(lang.ZH, append(out, models.MessageReference{ID: "ref-d", Kind: "solo", Target: "x", Title: "坏", Error: "snapshot_unavailable"}))
 	for _, want := range []string{"已被删除", "还没有消息", "暂时无法读取", "gh issue view 3"} {
 		if !strings.Contains(block, want) {
 			t.Fatalf("block missing %q:\n%s", want, block)
 		}
 	}
-	if solo.renderReferenceBlock(nil) != "" {
+	if solo.renderReferenceBlock(lang.ZH, nil) != "" {
 		t.Fatal("empty block")
 	}
-	if solo.referenceSummary(models.MessageReference{Target: "x", Anchor: "missing"}) != "" {
+	if solo.referenceSummary(lang.ZH, models.MessageReference{Target: "x", Anchor: "missing"}) != "" {
 		t.Fatal("missing anchor summary")
 	}
 }
@@ -302,7 +303,7 @@ func TestReferenceBlockStaysWithinBudget(t *testing.T) {
 		seedSoloMessages(t, db, sid, time.Now(), models.SoloMessage{ID: sid + "m", Role: "user", Content: strings.Repeat("长", 5000)})
 		refs = append(refs, models.MessageReference{ID: "ref-" + sid, Kind: "solo", Target: sid})
 	}
-	block := solo.renderReferenceBlock(solo.pinReferences(row, refs))
+	block := solo.renderReferenceBlock(lang.ZH, solo.pinReferences(row, refs))
 	if n := len([]rune(block)); n > referenceBlockBudget+500 {
 		t.Fatalf("block too long: %d", n)
 	}

@@ -12,8 +12,10 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"gorm.io/gorm"
 )
 
@@ -92,33 +94,35 @@ func (s *ArtifactService) prepareArtifactReference(ctx context.Context, id strin
 	return models.MessageReference{Kind: models.ReferenceKindArtifact, Target: a.ID, Title: a.Name, Anchor: strconv.Itoa(current)}, nil
 }
 
-func renderArtifactReference(ref models.MessageReference) string {
+func renderArtifactReference(l lang.Tag, ref models.MessageReference) string {
+	entry := prompts.Args{"ID": ref.ID, "Title": ref.Title}
 	if ref.Error == models.ReferenceErrorDeleted {
-		return fmt.Sprintf("- %s  产物「%s」⚠ 已被删除，无法读取\n", ref.ID, ref.Title)
+		return prompts.Text(l, prompts.ReferenceArtifactDeleted, entry)
 	}
 	if ref.Error != "" {
-		return fmt.Sprintf("- %s  产物「%s」⚠ 暂时无法读取\n", ref.ID, ref.Title)
+		return prompts.Text(l, prompts.ReferenceArtifactUnavailable, entry)
 	}
-	return fmt.Sprintf("- %s  产物「%s」(v%s)：%s\n", ref.ID, ref.Title, ref.Anchor, referenceReadTool(ref.ID))
+	entry["Revision"], entry["Tool"] = ref.Anchor, referenceReadTool(ref.ID)
+	return prompts.Text(l, prompts.ReferenceArtifactEntry, entry)
 }
 
-func artifactReferenceRevision(ref models.MessageReference) (int, error) {
+func artifactReferenceRevision(l lang.Tag, ref models.MessageReference) (int, error) {
 	revision, err := strconv.Atoi(ref.Anchor)
 	if ref.Kind != models.ReferenceKindArtifact || ref.Target == "" || ref.UserID == "" || err != nil || revision < 1 {
-		return 0, errors.New("引用的产物不可用")
+		return 0, errors.New(prompts.Text(l, prompts.ReferenceArtifactInvalid, nil))
 	}
 	return revision, nil
 }
 
-func (s *ConversationHistoryService) readArtifactReference(ref models.MessageReference) (mcp.ConversationHistoryPage, error) {
+func (s *ConversationHistoryService) readArtifactReference(l lang.Tag, ref models.MessageReference) (mcp.ConversationHistoryPage, error) {
 	page := mcp.ConversationHistoryPage{Ref: ref.ID, HistoryVersion: ref.Anchor, Messages: []mcp.ConversationHistoryMessage{}}
-	revision, err := artifactReferenceRevision(ref)
+	revision, err := artifactReferenceRevision(l, ref)
 	if err != nil {
 		return page, err
 	}
 	file, err := (&ArtifactService{db: s.db}).OpenFile(context.Background(), ref.Target, revision)
 	if err != nil {
-		return page, errors.New("引用的产物或版本已删除或暂时不可用")
+		return page, errors.New(prompts.Text(l, prompts.ReferenceArtifactMissing, nil))
 	}
 	defer func() { _ = file.Reader.Close() }()
 	page.Artifact = &mcp.ReferenceArtifact{Name: file.Artifact.Name, Kind: file.Artifact.Kind, MIMEType: file.MimeType, Revision: revision,
@@ -128,7 +132,7 @@ func (s *ConversationHistoryService) readArtifactReference(ref models.MessageRef
 		const excerptBytes = 8 << 10
 		data, err := io.ReadAll(io.LimitReader(file.Reader, excerptBytes+1))
 		if err != nil {
-			return page, errors.New("引用的产物暂时无法读取")
+			return page, errors.New(prompts.Text(l, prompts.ReferenceArtifactUnreadable, nil))
 		}
 		page.Artifact.Truncated = len(data) > excerptBytes
 		page.Artifact.Content = strings.ToValidUTF8(string(data[:min(len(data), excerptBytes)]), "�")

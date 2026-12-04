@@ -241,6 +241,29 @@ func (s *PreviewService) SoloMCPBinding(runID string) (models.Sandbox, *models.A
 	return row, agent.Capabilities.Clone(), language, true
 }
 
+// SandboxAgentLanguage is the frozen language of the Agent that sb runs: the
+// Solo session's, or the run graph node's.
+func (s *PreviewService) SandboxAgentLanguage(sb models.Sandbox) lang.Tag {
+	if s == nil || s.db == nil {
+		return lang.ZH
+	}
+	if sb.Purpose == SandboxPurposeSolo {
+		var session models.SoloSession
+		if s.db.Select("agent_language").First(&session, "id = ?", sb.ThreadID).Error != nil {
+			return lang.ZH
+		}
+		return lang.OrDefault(lang.Tag(session.AgentLanguage))
+	}
+	var run models.Run
+	if s.db.Select("id", "graph").First(&run, "id = ?", sb.RunID).Error != nil {
+		return lang.ZH
+	}
+	if node := run.Graph.FindNode(sb.NodeID); node != nil {
+		return node.EffectiveLanguage()
+	}
+	return lang.ZH
+}
+
 // PreviewConnection returns the owning gateway connection ID for sandboxName.
 // Returns ("", false) when the sandbox manager is absent or the binding is invalid.
 func (s *PreviewService) PreviewConnection(sandboxName string) (string, bool) {

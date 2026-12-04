@@ -119,6 +119,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 	requests := make(chan previewGuestRequest, 1)
 	go readPreviewGuestRequests(ctx, cancel, conn, requests, &previewGuestTurns{})
 	go h.watchAppPreviewChat(ctx, cancel, conn, claims)
+	language := h.Preview.SandboxAgentLanguage(sb)
 	var client *sandbox.ACPClient
 	var closeChat func()
 	var history []string
@@ -235,7 +236,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 			}
 			instruction := models.RenderAnnotatedPrompt(text, request.Annotations)
 			if len(refs) > 0 {
-				instruction = h.Solo.RenderReferenceBlock(refs) + "\n\n" + instruction
+				instruction = h.Solo.RenderReferenceBlock(language, refs) + "\n\n" + instruction
 			}
 			prompt := instruction
 			if command.Name == chatcmd.Skill {

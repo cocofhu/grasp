@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func toolNames(defs []map[string]any) []string {
@@ -20,7 +22,7 @@ func toolNames(defs []map[string]any) []string {
 // tools dispatched by their own files are never also in the registry.
 func TestBuiltinToolsDeclaredAndHandled(t *testing.T) {
 	declared := map[string]bool{}
-	for _, name := range append(toolNames(artifactTools()), toolNames([]map[string]any{conversationHistoryTool(), referenceTool()})...) {
+	for _, name := range append(toolNames(artifactTools()), toolNames([]map[string]any{conversationHistoryTool(lang.ZH), referenceTool(lang.ZH)})...) {
 		if declared[name] {
 			t.Errorf("tool %q declared twice", name)
 		}

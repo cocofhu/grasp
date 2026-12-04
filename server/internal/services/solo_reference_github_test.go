@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
@@ -564,21 +565,21 @@ func TestGitHubSearchCountsAndRecentPaging(t *testing.T) {
 
 func TestGitHubReferencePromptText(t *testing.T) {
 	pr := models.MessageReference{Kind: models.ReferenceKindGitHubPR, Target: "acme/web#7", Title: "Fix", URL: "u"}
-	if got := renderGitHubReference(pr); !strings.Contains(got, "gh pr view 7 -R acme/web") || !strings.Contains(got, "「Fix」") {
+	if got := renderGitHubReference(lang.ZH, pr); !strings.Contains(got, "gh pr view 7 -R acme/web") || !strings.Contains(got, "「Fix」") {
 		t.Fatalf("pr: %s", got)
 	}
 	issue := models.MessageReference{Kind: models.ReferenceKindGitHubIssue, Target: "acme/web#3", Access: models.ReferenceAccessDenied, Error: "GitHub 404"}
-	if got := renderGitHubReference(issue); !strings.Contains(got, "访问失败") || !strings.Contains(got, "GitHub 404") {
+	if got := renderGitHubReference(lang.ZH, issue); !strings.Contains(got, "访问失败") || !strings.Contains(got, "GitHub 404") {
 		t.Fatalf("denied: %s", got)
 	}
-	if got := githubReferenceHint(issue); !strings.Contains(got, "gh issue view 3 -R acme/web") {
+	if got := githubReferenceHint(lang.ZH, issue); !strings.Contains(got, "gh issue view 3 -R acme/web") {
 		t.Fatalf("hint: %s", got)
 	}
 	discussion := models.MessageReference{Kind: models.ReferenceKindGitHubDiscussion, Target: "acme/web#3", Access: models.ReferenceAccessDenied}
-	if got := renderGitHubReference(discussion); !strings.Contains(got, "访问失败") || !strings.Contains(got, `read-github-discussion.py" https://github.com/acme/web/discussions/3`) {
+	if got := renderGitHubReference(lang.ZH, discussion); !strings.Contains(got, "访问失败") || !strings.Contains(got, `read-github-discussion.py" https://github.com/acme/web/discussions/3`) {
 		t.Fatalf("discussion with insufficient API permissions: %s", got)
 	}
-	if githubReferenceCommands(models.MessageReference{Target: "junk"}) != "" {
+	if githubReferenceCommands(lang.ZH, models.MessageReference{Target: "junk"}) != "" {
 		t.Fatal("junk target")
 	}
 }

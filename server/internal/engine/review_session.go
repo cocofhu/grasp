@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
@@ -110,29 +111,29 @@ func referencesSender(refs []models.MessageReference) string {
 // pinTurnReferences fixes the turn's reference snapshots now that it begins
 // and returns the agent prompt with the reference block in front, where
 // annotations go.
-func (e *Engine) pinTurnReferences(runID, nodeID string, item *reviewQueueItem) string {
+func (e *Engine) pinTurnReferences(l lang.Tag, runID, nodeID string, item *reviewQueueItem) string {
 	if len(item.References) == 0 || e.refs == nil {
 		return item.Effective
 	}
 	item.References = e.refs.PinRunReferences(runID, nodeID, item.ReferenceUser, item.References)
-	return withReferenceBlock(e.refs.RenderReferenceBlock(item.References), item.Effective)
+	return withReferenceBlock(e.refs.RenderReferenceBlock(l, item.References), item.Effective)
 }
 
 // pinSyncReferences is pinTurnReferences for the synchronous confirm path,
 // which runs its turn without a queue item.
-func (e *Engine) pinSyncReferences(runID, nodeID string, refs []models.MessageReference, prompt string) ([]models.MessageReference, string) {
+func (e *Engine) pinSyncReferences(l lang.Tag, runID, nodeID string, refs []models.MessageReference, prompt string) ([]models.MessageReference, string) {
 	item := &reviewQueueItem{References: refs, ReferenceUser: referencesSender(refs), Effective: prompt}
-	prompt = e.pinTurnReferences(runID, nodeID, item)
+	prompt = e.pinTurnReferences(l, runID, nodeID, item)
 	return item.References, prompt
 }
 
 // renderedReferences re-renders the block of references pinned earlier (a
 // retried turn keeps its original snapshot).
-func (e *Engine) renderedReferences(refs []models.MessageReference, prompt string) string {
+func (e *Engine) renderedReferences(l lang.Tag, refs []models.MessageReference, prompt string) string {
 	if len(refs) == 0 || e.refs == nil {
 		return prompt
 	}
-	return withReferenceBlock(e.refs.RenderReferenceBlock(refs), prompt)
+	return withReferenceBlock(e.refs.RenderReferenceBlock(l, refs), prompt)
 }
 
 func withReferenceBlock(block, prompt string) string {
@@ -843,9 +844,9 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 		humanMsg = conv.Messages[len(conv.Messages)-1]
 		// Ensure Effective uses the persisted human (item already carries it).
 		logDB(e.db.Save(&conv), s.runID, "clarify retryLast drop failed agent")
-		prompt = e.renderedReferences(humanMsg.References, prompt)
+		prompt = e.renderedReferences(node.EffectiveLanguage(), humanMsg.References, prompt)
 	} else {
-		prompt = e.pinTurnReferences(s.runID, s.producerID, item)
+		prompt = e.pinTurnReferences(node.EffectiveLanguage(), s.runID, s.producerID, item)
 		humanMsg = models.ReactMessage{
 			Role: "human", Text: item.Text, At: now, TurnID: item.ID,
 			ClientMessageID: item.ClientMessageID,
@@ -1007,7 +1008,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 		gateTag = item.GateNodeID
 	}
 	now := time.Now().Format(time.RFC3339)
-	prompt := e.pinTurnReferences(s.runID, s.producerID, item)
+	prompt := e.pinTurnReferences(producer.EffectiveLanguage(), s.runID, s.producerID, item)
 	conv.Messages = append(conv.Messages, models.ReactMessage{
 		Role: "human", Text: item.Text, At: now, TurnID: item.ID,
 		ClientMessageID: item.ClientMessageID,

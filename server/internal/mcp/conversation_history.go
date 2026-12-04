@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // ConversationHistoryRequest pages backward through one fixed history snapshot.
@@ -14,6 +16,8 @@ type ConversationHistoryRequest struct {
 	View   string `json:"view"`
 	Cursor string `json:"cursor,omitempty"`
 	Limit  int    `json:"limit,omitempty"`
+	// Language is the reading Agent's language, set by the host.
+	Language lang.Tag `json:"-"`
 }
 
 // ConversationHistoryMessage deliberately excludes raw ACP events and inline
@@ -69,7 +73,7 @@ func (h *Host) getConversationHistory(runID, token string, args map[string]any) 
 	provider := h.conversationHistory
 	h.mu.RUnlock()
 	if provider == nil {
-		return "get_history failed: 当前会话历史不可用", true
+		return "get_history failed: " + prompts.Text(h.ActiveLanguage(runID), prompts.HistoryUnavailable, nil), true
 	}
 	// Reject scope arguments rather than accidentally accepting a caller's
 	// conversation ID now or after a future provider extension.
@@ -78,7 +82,8 @@ func (h *Host) getConversationHistory(runID, token string, args map[string]any) 
 			return fmt.Sprintf("get_history failed: unsupported argument %q", key), true
 		}
 	}
-	req := ConversationHistoryRequest{View: asString(args["view"]), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"])}
+	req := ConversationHistoryRequest{View: asString(args["view"]), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
+		Language: h.ActiveLanguage(runID)}
 	if req.View == "" {
 		req.View = "summary"
 	}
@@ -102,16 +107,16 @@ func (h *Host) getConversationHistory(runID, token string, args map[string]any) 
 	return string(data), false
 }
 
-func conversationHistoryTool() map[string]any {
+func conversationHistoryTool(l lang.Tag) map[string]any {
 	return map[string]any{
 		"name":        "get_history",
-		"description": "读取当前 Solo 会话的历史，供模型、模型组或编码工具切换后接续任务。summary 返回覆盖会话的用户要求与更正概览及近期对话；messages 按页返回完整消息正文。每页内按时间正序，next_cursor 继续读取更早记录，history_version 固定本次分页快照。会话由当前授权确定。attachments 只含元数据；ref 为 blob:{id} 的附件若已下发到当前沙箱，文件位于 /tmp/sbx-attach/{id}/ 目录。",
+		"description": prompts.Text(l, prompts.ToolGetHistoryDescription, nil),
 		"annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
 		"inputSchema": map[string]any{
 			"type": "object", "additionalProperties": false,
 			"properties": map[string]any{
 				"view":   map[string]any{"type": "string", "enum": []string{"summary", "messages"}, "default": "summary"},
-				"cursor": map[string]any{"type": "string", "description": "可选：上一页返回的 next_cursor，用于向前回查同一快照"},
+				"cursor": map[string]any{"type": "string", "description": prompts.Text(l, prompts.ToolGetHistoryCursor, nil)},
 				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
 			},
 		},

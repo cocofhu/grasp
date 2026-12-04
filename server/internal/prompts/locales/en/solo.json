@@ -1,0 +1,21 @@
+{
+  "attachment": "Attachment: {{.Name}} ({{.MimeType}}, ref {{.Ref}})\n",
+  "attachment_resent": "Attachment: {{.Name}} ({{.MimeType}}, ref {{.Ref}}, sandbox copy in {{.Dir}}, attached again this turn)\n",
+  "attachments_prompt": "(See the attachments.)",
+  "compact_header": "(System notice) The user compacted the conversation context. Continue the current task from the requirements and recent messages below:\n\n",
+  "message": "[{{.Role}}] {{.Content}}\n(History message ID: {{.ID}})\n",
+  "model_header": "(System notice) The coding model was changed. The repository and workspace were not rebuilt, and existing changes are still there. Continue the conversation below:\n\n",
+  "older_omitted": "({{.Count}} earlier messages are not included verbatim. The user's requirements and corrections are collected above; read tool activity and the full text with get_history.)\n\n",
+  "preamble_intro": "The earlier conversation belongs to the same task. Keep its constraints and follow the latest decisions. To read more history, call grasp-tool get_history(view=\"messages\") and page back with next_cursor.\n\n",
+  "recent_omitted": "\n(Some recent messages did not fit in this input. Read the full record with get_history.)\n",
+  "references_prompt": "(See the references.)",
+  "restart_header": "(System notice) This session's sandbox was recreated. The previous CLI session and uncommitted changes are lost, and the repository was cloned again. The earlier conversation follows so you can restore context:\n\n",
+  "resume_header": "(System notice) The sandbox resumed from a stopped state. The repository, workspace and uncommitted changes are all kept. Continue from the conversation below:\n\n",
+  "role_assistant": "Assistant",
+  "role_user": "User",
+  "session_reset_header": "(System notice) The coding tool could not reconnect to its previous session and started a new one. The repository and workspace are unchanged, and existing changes are still there. Continue from the conversation below:\n\n",
+  "settings_header": "(System notice) The model settings were changed. The repository and workspace were not rebuilt, and existing changes are still there. Continue the conversation below:\n\n",
+  "tool_result": "Tool result: {{.Title}} [{{.Status}}] {{.Text}}\n",
+  "turn_label": "\n\nThe user's message for this turn:\n",
+  "turn_status": "Turn status: {{.Status}} {{.Error}}\n"
+}

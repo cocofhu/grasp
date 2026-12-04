@@ -11,7 +11,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm/clause"
@@ -297,6 +299,7 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 // the coding agent lost its own history, a context preamble of the dialogue.
 func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []models.MessageReference, prep soloTurnPrep) soloTurnInput {
 	row := prep.row
+	l := lang.OrDefault(lang.Tag(row.AgentLanguage))
 	text := q.Text
 	if q.Command.Name == chatcmd.Skill {
 		text = q.Command.Prompt
@@ -305,11 +308,11 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 	if len(q.Annotations) > 0 {
 		prompt = models.RenderAnnotatedPrompt(text, q.Annotations)
 	} else if prompt == "" && len(q.Images) > 0 {
-		prompt = "（见附件）"
+		prompt = prompts.Text(l, prompts.SoloAttachmentsPrompt, nil)
 	} else if prompt == "" && (q.Command.Name != chatcmd.Skill || len(refs) > 0) {
-		prompt = "（见引用）"
+		prompt = prompts.Text(l, prompts.SoloReferencesPrompt, nil)
 	}
-	if block := s.renderReferenceBlock(refs); block != "" {
+	if block := s.renderReferenceBlock(l, refs); block != "" {
 		prompt = block + "\n\n" + prompt
 	}
 	in := soloTurnInput{images: q.Images}
@@ -327,20 +330,20 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 	var pre string
 	in.usedPreamble = row.ContextResetPending != ""
 	if row.ContextResetPending == chatcmd.Compact || row.NeedsPreamble || prep.switched || row.ModelContextPending || row.ResumeContextPending || row.SessionContextPending {
-		header := soloModelPreambleHeader
+		header := prompts.SoloModelHeader
 		if row.NeedsPreamble {
-			header = soloRestartPreambleHeader
+			header = prompts.SoloRestartHeader
 		} else if row.ResumeContextPending {
-			header = soloResumePreambleHeader
+			header = prompts.SoloResumeHeader
 		} else if row.ContextResetPending == chatcmd.Compact {
-			header = soloCompactPreambleHeader
+			header = prompts.SoloCompactHeader
 		} else if row.SessionContextPending && !prep.switched && !row.ModelContextPending {
-			header = soloSessionResetPreambleHeader
+			header = prompts.SoloSessionResetHeader
 		} else if prep.switched && !row.ModelContextPending && (row.CurrentReasoningEffort != row.AppliedReasoningEffort || row.CurrentServiceTier != row.AppliedServiceTier) && chatModelID(row) == appliedChatModelID(row) && chatConfigurationID(row) == appliedChatConfigurationID(row) {
-			header = soloSettingsPreambleHeader
+			header = prompts.SoloSettingsHeader
 		}
 		var history []models.PromptImage
-		pre, history, in.err = s.contextPreambleChecked(sessionID, q.ID, header, row.ContextID, row.ContextResetPending == chatcmd.Compact)
+		pre, history, in.err = s.contextPreambleChecked(l, sessionID, q.ID, prompts.Text(l, header, nil), row.ContextID, row.ContextResetPending == chatcmd.Compact)
 		if len(history) > 0 {
 			in.images = append(slices.Clone(q.Images), history...)
 		}
@@ -350,7 +353,7 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 		in.usedPreamble = true
 	}
 	if pre != "" {
-		prompt = pre + "\n\n用户本轮消息：\n" + prompt
+		prompt = pre + prompts.Text(l, prompts.SoloTurnLabel, nil) + prompt
 	}
 	in.prompt = prompt
 	return in
@@ -429,15 +432,3 @@ func (c *soloChat) saveTurnResult(turnID string, started time.Time, prep soloTur
 	now := time.Now()
 	s.db.Model(&models.SoloSession{}).Where("id = ?", c.id).Update("last_active_at", &now)
 }
-
-const (
-	soloResumePreambleHeader       = "（系统提示）沙箱已从停止状态恢复，仓库、工作区和未提交的改动都已保留。请结合下面的对话记录继续：\n\n"
-	soloSessionResetPreambleHeader = "（系统提示）编码工具没能接上原来的会话，已新开会话。仓库和工作区没有变化，已有改动都还在。请结合下面的对话记录继续：\n\n"
-	soloRestartPreambleHeader      = "（系统提示）此会话的沙箱已重新创建，之前的 CLI 会话与未提交的改动已丢失，仓库已重新克隆。以下是此前的对话记录，供你恢复上下文：\n\n"
-	soloCompactPreambleHeader      = "（系统提示）用户压缩了对话上下文。请结合以下要求与近期记录继续当前任务：\n\n"
-	// A model switch restarts only the coding agent. This header must not say
-	// the sandbox was recreated, the repository was cloned again, or uncommitted
-	// work was lost.
-	soloModelPreambleHeader    = "（系统提示）编码模型已更换。仓库和工作区没有重建，已有改动都还在。请接着下面的对话继续：\n\n"
-	soloSettingsPreambleHeader = "（系统提示）模型设置已调整。仓库和工作区没有重建，已有改动都还在。请接着下面的对话继续：\n\n"
-)

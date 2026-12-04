@@ -276,13 +276,13 @@ func (h *Host) listedTools(runID string) []map[string]any {
 	if hasConversationHistory {
 		node := h.ActiveNode(runID)
 		if solo && node == "solo" {
-			out = append(out, conversationHistoryTool())
+			out = append(out, conversationHistoryTool(h.ActiveLanguage(runID)))
 		}
 		// Listed for every Solo run and workflow node: CLIs rarely refetch
 		// tools/list, and the first @ may arrive turns after the CLI started.
 		// Workflow reads are limited to references pinned on the same run.
 		if h.referenceReader() != nil && node != "" && node != "mcp" {
-			out = append(out, referenceTool())
+			out = append(out, referenceTool(h.ActiveLanguage(runID)))
 		}
 	}
 	if !solo && h.pageToolsListed(runID) {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
@@ -153,7 +154,7 @@ func (e *Engine) SetBlobStore(store blob.Store) { e.blobs = store }
 // renders them for the prompt. Composition root injects *services.SoloService.
 type ReferencePinner interface {
 	PinRunReferences(runID, nodeID, userID string, refs []models.MessageReference) []models.MessageReference
-	RenderReferenceBlock(refs []models.MessageReference) string
+	RenderReferenceBlock(l lang.Tag, refs []models.MessageReference) string
 }
 
 // SetReferencePinner wires @ references for workflow turns. Without one,

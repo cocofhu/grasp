@@ -1,0 +1,14 @@
+{
+  "excerpt": "\n（此处为摘录；完整原文可通过 {{.Tool}} 的 messages 分页回查。）",
+  "ledger_header": "用户要求与更正（按时间顺序，较新的更正优先）：\n",
+  "ledger_item": "[用户要求 · {{.ID}}] {{.Content}}\n\n",
+  "ledger_omitted": "（较早的 {{.Count}} 条用户消息未装入本次要求记录，范围 {{.From}} 至 {{.To}}；涉及先前约束时须先用 {{.Tool}} 分页回查，不得据旧要求推断当前决定。）\n",
+  "new_conversation": "新对话",
+  "reference_session_unavailable": "引用的会话已被删除或不可用",
+  "steer": "[用户·回合中补充] {{.Text}}\n",
+  "steers_omitted": "（另有 {{.Count}} 条回合中补充未附上，可通过 get_history 回查。）\n",
+  "summary_empty": "当前任务：{{.Title}}\n尚无历史对话。",
+  "summary_footer": "近期完整对话见 messages；更早原文见 next_cursor。任务进度以助手实际结果和当前工作区为准。",
+  "summary_task": "当前任务：{{.Title}}\n",
+  "unavailable": "当前会话历史不可用"
+}

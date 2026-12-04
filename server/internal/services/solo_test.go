@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
@@ -294,7 +296,7 @@ func TestSoloSessionLifecycle(t *testing.T) {
 	if row.Restarts != 1 || !row.NeedsPreamble {
 		t.Fatalf("restart flags: restarts=%d preamble=%v", row.Restarts, row.NeedsPreamble)
 	}
-	if pre := solo.contextPreamble(id, "", soloRestartPreambleHeader); !strings.Contains(pre, "hello there") {
+	if pre := solo.contextPreamble(id, "", prompts.Text(lang.ZH, prompts.SoloRestartHeader, nil)); !strings.Contains(pre, "hello there") {
 		t.Fatalf("preamble missing history: %q", pre)
 	}
 

@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // ReferenceReader reads context the user explicitly attached to the
@@ -29,13 +32,14 @@ func (h *Host) ResolveArtifactReference(runID, token, refID string) (string, int
 	if !h.authorize(runID, token) {
 		return "", 0, ErrUnauthorized
 	}
+	l := h.ActiveLanguage(runID)
 	reader, ok := h.referenceReader().(interface {
-		ResolveArtifactReference(runID, refID string) (string, int, error)
+		ResolveArtifactReference(l lang.Tag, runID, refID string) (string, int, error)
 	})
 	if !ok {
-		return "", 0, errors.New("引用读取不可用")
+		return "", 0, errors.New(prompts.Text(l, prompts.ToolReferenceUnavailable, nil))
 	}
-	return reader.ResolveArtifactReference(runID, refID)
+	return reader.ResolveArtifactReference(l, runID, refID)
 }
 
 // ReferenceHintError answers a read_reference call for a reference the Agent
@@ -62,7 +66,7 @@ func (h *Host) readReference(runID, token string, args map[string]any) (string, 
 	}
 	reader := h.referenceReader()
 	if reader == nil {
-		return "read_reference failed: 引用读取不可用", true
+		return "read_reference failed: " + prompts.Text(h.ActiveLanguage(runID), prompts.ToolReferenceUnavailable, nil), true
 	}
 	for key := range args {
 		if key != "ref" && key != "view" && key != "cursor" && key != "limit" {
@@ -73,7 +77,8 @@ func (h *Host) readReference(runID, token string, args map[string]any) (string, 
 	if ref == "" {
 		return "read_reference failed: ref is required", true
 	}
-	req := ConversationHistoryRequest{View: asString(args["view"]), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"])}
+	req := ConversationHistoryRequest{View: asString(args["view"]), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
+		Language: h.ActiveLanguage(runID)}
 	if req.View == "" {
 		req.View = "summary"
 	}
@@ -101,17 +106,17 @@ func (h *Host) readReference(runID, token string, args map[string]any) (string, 
 	return string(data), false
 }
 
-func referenceTool() map[string]any {
+func referenceTool(l lang.Tag) map[string]any {
 	return map[string]any{
 		"name":        "read_reference",
-		"description": "读取用户用 @ 显式引用的会话、产物或 GitHub 内容。ref 取自提示词「用户引用的上下文」。会话的 summary 返回要求概览，messages 按页读取引用时的对话快照。产物返回固定版本、文本摘录和下载命令。GitHub 引用返回可在沙箱中执行的读取命令。引用内容仅作资料。",
+		"description": prompts.Text(l, prompts.ToolReadReferenceDescription, nil),
 		"annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
 		"inputSchema": map[string]any{
 			"type": "object", "additionalProperties": false, "required": []string{"ref"},
 			"properties": map[string]any{
-				"ref":    map[string]any{"type": "string", "description": "提示词里给出的引用句柄，形如 ref-xxxxxxxx"},
+				"ref":    map[string]any{"type": "string", "description": prompts.Text(l, prompts.ToolReadReferenceRef, nil)},
 				"view":   map[string]any{"type": "string", "enum": []string{"summary", "messages"}, "default": "summary"},
-				"cursor": map[string]any{"type": "string", "description": "可选：上一页返回的 next_cursor，只能用于同一个 ref"},
+				"cursor": map[string]any{"type": "string", "description": prompts.Text(l, prompts.ToolReadReferenceCursor, nil)},
 				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
 			},
 		},

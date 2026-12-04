@@ -3458,6 +3458,11 @@
         "deleted": "引用的会话已被删除",
         "artifactDeleted": "引用的产物已被删除",
         "denied": "无权访问：{reason}",
+        "deniedReasons": {
+          "not_found": "GitHub 404：仓库不可见或编号不存在",
+          "unauthorized": "GitHub 凭据无效或已过期",
+          "forbidden": "GitHub 拒绝访问：凭据没有该仓库的读权限"
+        },
         "unchecked": "发送时未能确认访问权限，Agent 会自行读取",
         "pinned": "截至发送时 {n} 条消息",
         "menu": {

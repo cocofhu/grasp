@@ -19,7 +19,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
@@ -35,13 +37,6 @@ const (
 	// before GitHub starts rejecting every request.
 	githubSearchReserve = 5
 )
-
-const githubAgentGuide = "GitHub 内容请用上面的命令读取最新版本。评论很多时用\n" +
-	"  gh api repos/<o>/<r>/issues/<n>/comments --paginate --jq '.[] | {user: .user.login, created_at, body}'\n" +
-	"图片和录屏：私有仓库的附件先取\n" +
-	"  gh api -H 'Accept: application/vnd.github.full+json' repos/<o>/<r>/issues/<n> --jq .body_html\n" +
-	"里的 private-user-images 链接（5 分钟有效），再 curl 下载后用读文件工具打开。\n" +
-	"沙箱里 gh 未登录且仓库公开时，可用 curl https://api.github.com/repos/<o>/<r>/issues/<n> 匿名读取。\n"
 
 // Error codes mirror the reference-provider plugin protocol.
 const (
@@ -753,7 +748,7 @@ func (s *SoloService) SetGitHubAPIForTest(base string, client *http.Client) {
 	s.mu.Unlock()
 }
 
-func githubReferenceCommands(ref models.MessageReference) string {
+func githubReferenceCommands(l lang.Tag, ref models.MessageReference) string {
 	t, ok := parseGitHubTarget(ref.Target, nil)
 	if !ok {
 		return ""
@@ -762,13 +757,14 @@ func githubReferenceCommands(ref models.MessageReference) string {
 	if ref.Kind == models.ReferenceKindGitHubDiscussion {
 		return githubDiscussionCommand(t)
 	}
+	target := prompts.Args{"Number": t.Number, "Repo": repo}
 	if ref.Kind == models.ReferenceKindGitHubPR {
-		return fmt.Sprintf("gh pr view %d -R %s；评论：加 --comments；改动：gh pr diff %d -R %s", t.Number, repo, t.Number, repo)
+		return prompts.Text(l, prompts.ReferenceGitHubPRCommands, target)
 	}
-	return fmt.Sprintf("gh issue view %d -R %s；评论：gh issue view %d -R %s --comments", t.Number, repo, t.Number, repo)
+	return prompts.Text(l, prompts.ReferenceGitHubIssueCommands, target)
 }
 
-func renderGitHubReference(ref models.MessageReference) string {
+func renderGitHubReference(l lang.Tag, ref models.MessageReference) string {
 	label := "issue"
 	switch ref.Kind {
 	case models.ReferenceKindGitHubPR:
@@ -776,19 +772,36 @@ func renderGitHubReference(ref models.MessageReference) string {
 	case models.ReferenceKindGitHubDiscussion:
 		label = "Discussion"
 	}
+	commands := githubReferenceCommands(l, ref)
 	if ref.Access == models.ReferenceAccessDenied {
-		warning := fmt.Sprintf("- GitHub %s %s  ⚠ 平台用你的凭据访问失败（%s），可能没有这个仓库的权限\n", label, ref.Target, ref.Error)
+		warning := prompts.Text(l, prompts.ReferenceGitHubDenied, prompts.Args{"Label": label, "Target": ref.Target, "Error": githubDeniedReason(l, ref.Error)})
 		if ref.Kind == models.ReferenceKindGitHubDiscussion {
-			return warning + "  尝试读取公开讨论：" + githubReferenceCommands(ref) + "\n"
+			return warning + prompts.Text(l, prompts.ReferenceGitHubTryPublic, prompts.Args{"Commands": commands})
 		}
 		return warning
 	}
-	return fmt.Sprintf("- GitHub %s %s「%s」 %s\n  %s\n", label, ref.Target, ref.Title, ref.URL, githubReferenceCommands(ref))
+	return prompts.Text(l, prompts.ReferenceGitHubEntry, prompts.Args{"Label": label, "Target": ref.Target, "Title": ref.Title, "URL": ref.URL, "Commands": commands})
 }
 
-func githubReferenceHint(ref models.MessageReference) string {
-	if ref.Kind == models.ReferenceKindGitHubDiscussion {
-		return "在沙箱中读取 GitHub Discussion、采纳答案和回复：\n" + githubReferenceCommands(ref)
+// githubDeniedReason renders the denial code a reference stores. References
+// pinned before codes were stored keep their message, which passes through.
+func githubDeniedReason(l lang.Tag, reason string) string {
+	switch reason {
+	case githubErrNotFound:
+		return prompts.Text(l, prompts.ReferenceGitHubReasonNotFound, nil)
+	case githubErrUnauthorized:
+		return prompts.Text(l, prompts.ReferenceGitHubReasonUnauthorized, nil)
+	case githubErrForbidden:
+		return prompts.Text(l, prompts.ReferenceGitHubReasonForbidden, nil)
+	default:
+		return reason
 	}
-	return "GitHub 引用请直接用 gh 读取：" + githubReferenceCommands(ref)
+}
+
+func githubReferenceHint(l lang.Tag, ref models.MessageReference) string {
+	commands := prompts.Args{"Commands": githubReferenceCommands(l, ref)}
+	if ref.Kind == models.ReferenceKindGitHubDiscussion {
+		return prompts.Text(l, prompts.ReferenceGitHubDiscussionHint, commands)
+	}
+	return prompts.Text(l, prompts.ReferenceGitHubHint, commands)
 }

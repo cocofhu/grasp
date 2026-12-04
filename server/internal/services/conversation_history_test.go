@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -184,7 +185,7 @@ func TestContextPreambleResendsRecentAttachments(t *testing.T) {
 		}
 	}
 	solo := &SoloService{db: db}
-	pre, history, err := solo.contextPreambleChecked(sb.ThreadID, "now", "handoff\n", "", false)
+	pre, history, err := solo.contextPreambleChecked(lang.ZH, sb.ThreadID, "now", "handoff\n", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +201,7 @@ func TestContextPreambleResendsRecentAttachments(t *testing.T) {
 	if err := db.Model(&models.SoloMessage{}).Where("id = ?", "big").Update("images", []models.PromptImage{}).Error; err != nil {
 		t.Fatal(err)
 	}
-	_, history, _ = solo.contextPreambleChecked(sb.ThreadID, "now", "handoff\n", "", false)
+	_, history, _ = solo.contextPreambleChecked(lang.ZH, sb.ThreadID, "now", "handoff\n", "", false)
 	if len(history) != 1 || history[0].Ref != "blob:892fe2a4" {
 		t.Fatalf("older attachment should be re-sent once the bound allows: %+v", history)
 	}
@@ -222,7 +223,7 @@ func TestConversationHistoryKeepsToolCallsAndFailures(t *testing.T) {
 	if tools[1].Title != "npm run build" || tools[1].Status != "completed" || tools[1].Text != "" {
 		t.Fatalf("successful tool keeps title and status only: %+v", tools)
 	}
-	if got := historyExcerpt(strings.Repeat("大", 4000), 2000, ownHistoryTool); !strings.Contains(got, "摘录") || !strings.Contains(got, "get_history") {
+	if got := historyExcerpt(lang.ZH, strings.Repeat("大", 4000), 2000, ownHistoryTool); !strings.Contains(got, "摘录") || !strings.Contains(got, "get_history") {
 		t.Fatal("large excerpts need an explicit retrieval instruction")
 	}
 }
@@ -239,7 +240,7 @@ func TestContextPreambleReplaysSteers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pre, _, err := (&SoloService{db: db}).contextPreambleChecked(sb.ThreadID, "", "handoff\n", "", false)
+	pre, _, err := (&SoloService{db: db}).contextPreambleChecked(lang.ZH, sb.ThreadID, "", "handoff\n", "", false)
 	if err != nil || !strings.Contains(pre, "[用户·回合中补充] 顺便加上测试\n[助手] 登录和测试都完成了") {
 		t.Fatalf("steer missing from the preamble: %s %v", pre, err)
 	}
@@ -273,7 +274,7 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 		}
 	}
 	solo := &SoloService{db: db}
-	pre, _, err := solo.contextPreambleChecked(sb.ThreadID, "", "handoff\n", "", false)
+	pre, _, err := solo.contextPreambleChecked(lang.ZH, sb.ThreadID, "", "handoff\n", "", false)
 	if err != nil || !strings.Contains(pre, "改用 React，取消支付功能") || !strings.Contains(pre, "较新的更正优先") || !strings.Contains(pre, "较早的 18 条对话正文") {
 		t.Fatalf("middle correction disappeared: %s %v", pre, err)
 	}
@@ -285,7 +286,7 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		users = append(users, models.SoloMessage{ID: fmt.Sprint(i), Content: strings.Repeat("要求", 1000)})
 	}
-	ledger := renderUserInstructions(users, 3000, ownHistoryTool)
+	ledger := renderUserInstructions(lang.ZH, users, 3000, ownHistoryTool)
 	if !strings.Contains(ledger, "条用户消息未装入") || !strings.Contains(ledger, "[用户要求 · 19]") {
 		t.Fatalf("missing budget disclosure/latest decision: %s", ledger)
 	}
@@ -332,11 +333,11 @@ func TestSteersStayWithinTheirBudget(t *testing.T) {
 	for i := range steers {
 		steers[i] = strings.Repeat("补", 3000)
 	}
-	out := renderSteers(steers, 4000)
+	out := renderSteers(lang.ZH, steers, 4000)
 	if n := len([]rune(out)); n > 4000+100 || !strings.Contains(out, "另有 49 条回合中补充未附上") {
 		t.Fatalf("%d runes: %q", n, out[len(out)-200:])
 	}
-	if out := renderSteers([]string{"短"}, 4000); out != "[用户·回合中补充] 短\n" {
+	if out := renderSteers(lang.ZH, []string{"短"}, 4000); out != "[用户·回合中补充] 短\n" {
 		t.Fatalf("short steer: %q", out)
 	}
 }

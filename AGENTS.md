@@ -320,6 +320,12 @@ not a substitute for these gates.
    retry attempt, hidden / reordered queue rows, Stop pending, cancelled orphan),
    each of which gives way as soon as a newer server state disagrees. `props.turns`
    is read only for history that has no server dialogue state.
+7. **Chinese text in server code** — UI copy belongs in `web/src/locales` (API
+   errors by `apperr` code), text for Agents in `server/internal/prompts`, rendered
+   in the run's or Solo session's frozen language. After changing Chinese in
+   `prompts/locales/zh-CN`, update `en` and run `go test ./internal/prompts -update`.
+   `internal/i18nguard` fails when a directory gains a Chinese string literal; after
+   removing some, run `go test ./internal/i18nguard -update`.
 
 ---
 
