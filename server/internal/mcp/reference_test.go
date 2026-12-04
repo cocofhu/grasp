@@ -68,7 +68,7 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 func TestReadReferenceAlwaysListedForSolo(t *testing.T) {
 	h := NewHost(&memStore{})
 	grantScope(h, "current")
-	h.SetActiveNode("current", "solo", nil)
+	h.SetActiveNode("current", "solo", nil, "")
 	listed := func() bool {
 		for _, tool := range h.listedTools("current") {
 			if tool["name"] == "read_reference" {
@@ -85,7 +85,7 @@ func TestReadReferenceAlwaysListedForSolo(t *testing.T) {
 	if !listed() {
 		t.Fatal("read_reference must be listed before the first @")
 	}
-	h.SetActiveNode("current", "workflow-node", nil)
+	h.SetActiveNode("current", "workflow-node", nil, "")
 	if !listed() {
 		t.Fatal("read_reference must be listed on workflow nodes")
 	}

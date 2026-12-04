@@ -33,6 +33,7 @@ type agentBody struct {
 	CredentialBindings map[string]*string        `json:"credentialBindings,omitempty"`
 	TemplateID         string                    `json:"templateId"`
 	AcpBackend         string                    `json:"acpBackend"`
+	Language           string                    `json:"language,omitempty"`
 	Files              []services.AgentFile      `json:"files"`
 	MCP                []services.MCPServer      `json:"mcp"`
 	Env                map[string]string         `json:"env"`
@@ -64,7 +65,7 @@ func (b *agentBody) UnmarshalJSON(data []byte) error {
 func (b agentBody) toAgent(name string) services.Agent {
 	return services.Agent{
 		InheritModel: b.InheritModel,
-		Name:         name, CredentialBindings: b.CredentialBindings, AcpBackend: b.AcpBackend, ModelBinding: b.ModelBinding,
+		Name:         name, CredentialBindings: b.CredentialBindings, AcpBackend: b.AcpBackend, ModelBinding: b.ModelBinding, Language: b.Language,
 		Files: b.Files, MCP: b.MCP, Env: b.Env, Layout: b.Layout, Capabilities: b.Capabilities,
 		Icon: b.Icon,
 	}
@@ -73,7 +74,7 @@ func (b agentBody) toAgent(name string) services.Agent {
 // agentSaveStatus maps Agent save errors to HTTP status.
 func agentSaveStatus(err error) int {
 	if errors.Is(err, services.ErrSecretEnvKey) || errors.Is(err, services.ErrInvalidAcpBackend) ||
-		errors.Is(err, services.ErrInvalidAgent) {
+		errors.Is(err, services.ErrInvalidAgent) || errors.Is(err, services.ErrInvalidAgentLanguage) {
 		return http.StatusBadRequest
 	}
 	return http.StatusInternalServerError
@@ -138,7 +139,7 @@ func (h *Handlers) SaveAgent(c *gin.Context) {
 		c.JSON(agentSaveStatus(err), gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "saved"})
+	c.JSON(http.StatusOK, gin.H{"status": "saved", "language": agent.Language})
 }
 
 func (h *Handlers) DeleteAgent(c *gin.Context) {

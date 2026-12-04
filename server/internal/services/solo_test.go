@@ -92,6 +92,47 @@ func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxS
 	return NewSoloService(db, sbx, skills, NewProjectService(db)), sbx, fg, db
 }
 
+func TestSoloLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	solo, sbx, _, db := newSoloFixture(t, port, 3)
+	agent, _ := solo.agents.Get("agentA")
+	agent.Language = "en"
+	if err := solo.agents.Save(agent); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	view, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: agent.Name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sandboxRow, err := sbx.Get(view.SandboxID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.AgentLanguage != "en" || sbx.host.ActiveLanguage(sandboxRow.RunID) != "en" {
+		t.Fatalf("session language = %q, MCP language = %q", view.AgentLanguage, sbx.host.ActiveLanguage(sandboxRow.RunID))
+	}
+	agent.Language = ""
+	if err := solo.agents.Save(agent); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: agent.Name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh.AgentLanguage != "zh-CN" {
+		t.Fatalf("new session language = %q, want zh-CN", fresh.AgentLanguage)
+	}
+	var stored models.SoloSession
+	if err := db.First(&stored, "id = ?", view.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.AgentLanguage != "en" || sbx.host.ActiveLanguage(sandboxRow.RunID) != "en" {
+		t.Fatalf("session language changed after edit: stored = %q, MCP = %q", stored.AgentLanguage, sbx.host.ActiveLanguage(sandboxRow.RunID))
+	}
+}
+
 func TestSoloPreviewPickStaysOutOfMessageText(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()

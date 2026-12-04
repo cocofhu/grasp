@@ -1,5 +1,6 @@
 import type {
   AcpEvent,
+  AgentLanguage,
   Artifact,
   ArtifactAttachment,
   ClarifyImage,
@@ -249,6 +250,7 @@ export interface Agent {
   /** Optional embedded role pack id (e.g. test / preflight); omit for blank. */
   templateId?: string
   acpBackend: BackendId
+  language?: AgentLanguage | ''
   files?: AgentFile[]
   mcp?: MCPServer[]
   env?: Record<string, string>
@@ -663,6 +665,7 @@ export interface SoloSession {
   userId: string
   title: string
   agentName: string
+  agentLanguage?: AgentLanguage
   /** Opening model. Empty follows the Agent configuration's primary model. */
   initialModelId?: string
   initialConfigurationId?: string

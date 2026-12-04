@@ -293,7 +293,8 @@ func (e *Engine) enterTakeover(c *execCtx, node *models.Node, res runtime.NodeRe
 	}
 	e.seedTakeoverConversation(c.run.ID, node, c.iter[node.ID], res.OutputMd, res.Events, res.ReplyMetadata(), time.Now())
 	e.applyTakeoverCaps(c, node.ID)
-	e.host.SetActiveNode(c.run.ID, node.ID, c.graph.FindNode(node.ID).Caps)
+	active := c.graph.FindNode(node.ID)
+	e.host.SetActiveNode(c.run.ID, node.ID, active.Caps, active.EffectiveLanguage())
 	e.host.SetActiveReview(c.run.ID, true)
 	if runErr != nil && !errors.Is(runErr, runtime.ErrNodeTakenOver) {
 		log.Info().Str("run_id", c.run.ID).Str("node_id", node.ID).Err(runErr).

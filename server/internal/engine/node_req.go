@@ -49,7 +49,8 @@ func (e *Engine) nodeReq(c *execCtx, node *models.Node) runtime.NodeReq {
 		cfg["prompt"] = e.interpolate(c, p)
 	}
 
-	e.host.SetActiveNode(c.run.ID, node.ID, node.Caps)
+	language := node.EffectiveLanguage()
+	e.host.SetActiveNode(c.run.ID, node.ID, node.Caps, language)
 	// A restarted process lost the in-memory revision baseline. Reload it
 	// before the provider decides whether this visit already wrote its products.
 	e.ensureArtifactVisit(c, node)
@@ -64,7 +65,7 @@ func (e *Engine) nodeReq(c *execCtx, node *models.Node) runtime.NodeReq {
 	}
 	req := runtime.NodeReq{RunID: c.run.ID, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName,
 		Token: c.token, NodeID: node.ID, NodeType: node.Type, Config: cfg, Vars: c.vars,
-		Repos: c.run.Repos, Caps: node.Caps, PromptImages: promptImages, WorkspaceChangeIteration: c.iter[node.ID]}
+		Repos: c.run.Repos, Caps: node.Caps, Language: language, PromptImages: promptImages, WorkspaceChangeIteration: c.iter[node.ID]}
 
 	req.KeepAliveForReview = node.Caps.ReviewEnabled() || e.hasDownstreamReactGate(c, node)
 	if node.Type == "agent" {

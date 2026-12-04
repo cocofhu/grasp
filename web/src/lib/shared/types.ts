@@ -1,6 +1,8 @@
 import type { AgentCapabilities, MessageReference, RepoChoice, SessionRepo } from '../api/apiTypes'
 import type { ContextCommand } from '../chat/chatCommands'
 
+export type AgentLanguage = 'zh-CN' | 'en'
+
 export type NodeType =
   | 'input'
   | 'output'
@@ -28,6 +30,8 @@ export interface WFNode {
   checkpoint?: boolean
   /** Agent capabilities snapshotted onto run graphs at run start (never on definitions). */
   caps?: AgentCapabilities
+  /** Language snapshotted onto an Agent node at run start. */
+  language?: AgentLanguage
 }
 
 // FSM 转移类型:正常成功路由 / 失败转移 / 回滚到 checkpoint
@@ -56,6 +60,7 @@ export interface PublishedWorkflowSnapshot {
   description: string
   nodes: WFNode[]
   edges: WFEdge[]
+  language?: WorkflowGraph['language']
 }
 
 export interface WorkflowDefaults {
@@ -88,6 +93,7 @@ export interface Workflow {
   nodes: WFNode[]
   edges: WFEdge[]
   variables?: WorkflowGraph['variables']
+  language?: WorkflowGraph['language']
 }
 
 /** One sandbox OS environment variable (secret values masked as **** on read). */
@@ -428,6 +434,8 @@ export interface WorkflowGraph {
   nodes: WFNode[]
   edges: WFEdge[]
   variables?: any[]
+  /** An empty or absent override follows each Agent's language. */
+  language?: AgentLanguage | ''
 }
 
 // ---- field schema for inspector ----

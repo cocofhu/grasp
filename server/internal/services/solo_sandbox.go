@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -11,6 +12,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 	model := chatModelID(row)
 	sb, err := s.sbx.OpenSoloSandbox(ctx, SoloSandboxOpts{
 		Profile: row.AgentName, SessionID: sid, Repos: row.Repos, InitialModelID: model,
+		Language:               lang.OrDefault(lang.Tag(row.AgentLanguage)),
 		InitialConfigurationID: chatConfigurationID(row),
 		ReasoningEffort:        row.CurrentReasoningEffort,
 		ServiceTier:            row.CurrentServiceTier,

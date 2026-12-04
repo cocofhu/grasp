@@ -53,6 +53,9 @@ func ValidateImport(raw []byte) (models.ExportEnvelope, error) {
 	if env.Graph.Variables == nil {
 		env.Graph.Variables = []models.Variable{}
 	}
+	if err := prepareWorkflowGraph(&env.Graph); err != nil {
+		return models.ExportEnvelope{}, err
+	}
 	if err := nodereg.ValidateNodeTypes(&env.Graph); err != nil {
 		return models.ExportEnvelope{}, err
 	}

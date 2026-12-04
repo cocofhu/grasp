@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
 
@@ -22,6 +24,8 @@ var (
 	ErrWorkflowNameExists = errors.New("工作流名称已存在")
 	// ErrWorkflowNotFound is returned when the requested workflow does not exist.
 	ErrWorkflowNotFound = errors.New("workflow not found")
+	// ErrInvalidWorkflowLanguage is returned for unsupported workflow languages.
+	ErrInvalidWorkflowLanguage = errors.New("invalid workflow language")
 )
 
 // WorkflowService manages workflow definitions, versions, and publishing.
@@ -136,6 +140,9 @@ func (s *WorkflowService) Copy(sourceID, name string) (models.WorkflowDef, error
 		if err != nil {
 			return err
 		}
+		if err := prepareWorkflowGraph(&graph); err != nil {
+			return err
+		}
 		now := time.Now()
 		newWF = models.WorkflowDef{
 			ID:          "wf-" + uuid.NewString()[:8],
@@ -222,6 +229,9 @@ func (s *WorkflowService) Save(wf *models.WorkflowDef) error {
 // change appends Version+1 with the given source in one transaction.
 // The incoming Version/PublishedVersion are ignored: the service owns them.
 func (s *WorkflowService) SaveAs(wf *models.WorkflowDef, source string) error {
+	if err := prepareWorkflowGraph(&wf.Graph); err != nil {
+		return err
+	}
 	var existing models.WorkflowDef
 	if err := s.db.First(&existing, "id = ?", wf.ID).Error; err != nil {
 		if wf.Defaults != nil {
@@ -621,6 +631,19 @@ func (s *WorkflowService) Delete(id string) error {
 		}
 		return tx.Delete(&models.WorkflowDef{}, "id = ?", id).Error
 	})
+}
+
+// prepareWorkflowGraph validates the override and keeps run-only language
+// snapshots out of definitions and their version history.
+func prepareWorkflowGraph(graph *models.Graph) error {
+	if _, err := lang.Parse(graph.Language); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidWorkflowLanguage, err)
+	}
+	graph.Nodes = slices.Clone(graph.Nodes)
+	for i := range graph.Nodes {
+		graph.Nodes[i].Language = ""
+	}
+	return nil
 }
 
 // validateGraph rejects unknown node types and missing agent_profile refs.

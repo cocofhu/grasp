@@ -515,7 +515,7 @@ func TestDestroyRunSandboxLeavesWorkflowMCPToEngine(t *testing.T) {
 	if err := db.Create(&models.Run{ID: "run-live", Status: "running"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	s.host.SetActiveNode("run-live", "test", &models.AgentCapabilities{Interaction: models.InteractionAuto})
+	s.host.SetActiveNode("run-live", "test", &models.AgentCapabilities{Interaction: models.InteractionAuto}, "")
 	upstream := &models.Sandbox{Name: "grasp-sb-impl", Purpose: "run", Status: "running", RunID: "run-live"}
 	current := &models.Sandbox{Name: "grasp-sb-test", Purpose: "run", Status: "running", RunID: "run-live"}
 	db.Create(upstream)
@@ -585,7 +585,7 @@ func TestSandboxScopesFollowSandboxRow(t *testing.T) {
 	if !s.host.AuthorizeRun("solo-a", "tok-solo") {
 		t.Fatal("restored Solo sandbox must authorize")
 	}
-	s.host.SetActiveNode("solo-a", "agent", nil)
+	s.host.SetActiveNode("solo-a", "agent", nil, "")
 	if err := s.Destroy(ctx, soloRow.ID); err != nil {
 		t.Fatal(err)
 	}

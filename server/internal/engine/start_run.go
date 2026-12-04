@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
@@ -439,16 +440,16 @@ func coerceVar(v any, t string) any {
 	return v
 }
 
-// snapshotCaps copies each Agent node's capabilities from its Agent onto the
-// run graph, so a run keeps the permissions it started with even if the Agent
-// is edited later. Without an Agent catalog (tests) pre-set caps are kept.
+// snapshotCaps pins each Agent node's capabilities and language to the run
+// graph. Without an Agent catalog (tests), pre-set capabilities are kept.
 func (e *Engine) snapshotCaps(g *models.Graph) error {
-	if e.skills == nil {
-		return nil
-	}
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
 		if n.Type != "agent" {
+			continue
+		}
+		if e.skills == nil {
+			n.Language = string(lang.Resolve(g.Language, ""))
 			continue
 		}
 		profile := models.AgentProfile(n.Config)
@@ -466,6 +467,7 @@ func (e *Engine) snapshotCaps(g *models.Graph) error {
 			return err
 		}
 		n.Caps = agent.Capabilities.Clone()
+		n.Language = string(lang.Resolve(g.Language, agent.Language))
 	}
 	return nil
 }

@@ -1167,7 +1167,7 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
       :description="wf.description"
       :needs-repo="wf.needsRepo"
       :status="wf.status"
-      :local-draft="{ nodes: wf.nodes, edges: wf.edges }"
+      :local-draft="{ nodes: wf.nodes, edges: wf.edges, language: wf.language }"
       :defaults="wf.defaults"
       @close="showExport = false"
     />

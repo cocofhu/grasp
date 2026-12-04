@@ -42,11 +42,9 @@ func effectiveRunDuration(r models.Run) int {
 // panels render them. Shared by the workflow editor and the run detail view so
 // a run renders against the exact graph snapshot it executed.
 //
-// caps is the capability snapshot frozen onto a run-graph agent node at start.
-// Workflow definitions never store it, so the field is omitted unless the node
-// actually carries one — the editor must not grow a caps key, and this DTO
-// never writes a snapshot back onto a workflow.
-func graphNodesDTO(g models.Graph) []gin.H {
+// A run snapshot includes the Agent's effective language, including the
+// default for runs stored before language snapshots were introduced.
+func graphNodesDTO(g models.Graph, runSnapshot bool) []gin.H {
 	nodes := make([]gin.H, 0, len(g.Nodes))
 	for _, n := range g.Nodes {
 		cfg := map[string]any{}
@@ -62,6 +60,9 @@ func graphNodesDTO(g models.Graph) []gin.H {
 		}
 		if n.Caps != nil {
 			node["caps"] = n.Caps
+		}
+		if runSnapshot && n.Type == "agent" {
+			node["language"] = n.EffectiveLanguage()
 		}
 		nodes = append(nodes, node)
 	}
@@ -89,7 +90,8 @@ func workflowDTO(wf models.WorkflowDef, published ...*models.WorkflowVersion) gi
 		"needsRepo":  wf.NeedsRepo,
 		"showOnHome": wf.ShowOnHome,
 		"updatedAt":  wf.UpdatedAt, "lastRunAt": wf.LastRunAt,
-		"nodes": graphNodesDTO(wf.Graph), "edges": wf.Graph.Edges, "variables": wf.Graph.Variables,
+		"nodes": graphNodesDTO(wf.Graph, false), "edges": wf.Graph.Edges, "variables": wf.Graph.Variables,
+		"language": wf.Graph.Language,
 	}
 	if snap := publishedSnapshotDTO(wf, published); snap != nil {
 		out["publishedSnapshot"] = snap
@@ -107,7 +109,7 @@ func publishedSnapshotDTO(wf models.WorkflowDef, published []*models.WorkflowVer
 	}
 	return gin.H{
 		"version": snap.Version, "name": snap.Name, "description": snap.Description,
-		"nodes": graphNodesDTO(snap.Graph), "edges": snap.Graph.Edges,
+		"nodes": graphNodesDTO(snap.Graph, false), "edges": snap.Graph.Edges, "language": snap.Graph.Language,
 	}
 }
 
@@ -128,7 +130,7 @@ func workspaceDTO(p models.Workspace, workflowCount int64, tokens services.Works
 
 func graphDTO(g models.Graph) gin.H {
 	return gin.H{
-		"nodes": graphNodesDTO(g), "edges": g.Edges, "variables": g.Variables,
+		"nodes": graphNodesDTO(g, false), "edges": g.Edges, "variables": g.Variables, "language": g.Language,
 	}
 }
 
@@ -352,7 +354,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 		// The graph snapshot this run executed (pinned at start). The run detail
 		// canvas renders against this rather than the live workflow definition,
 		// so details survive the workflow being edited, re-published, or deleted.
-		"nodes": graphNodesDTO(r.Graph), "edges": r.Graph.Edges,
+		"nodes": graphNodesDTO(r.Graph, true), "edges": r.Graph.Edges,
 	}
 	if git != nil {
 		out["git"] = git

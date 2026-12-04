@@ -60,7 +60,7 @@ func TestConsumeNodeOutcomeEmptyMCPSurface(t *testing.T) {
 	runID := "r-empty-mcp"
 	nodeID := "research"
 	grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsResearch)
+	eng.host.SetActiveNode(runID, nodeID, capsResearch, "")
 
 	c := &execCtx{run: &models.Run{ID: runID}}
 	node := &models.Node{ID: nodeID, Type: "agent", Caps: capsResearch}
@@ -87,7 +87,7 @@ func TestConsumeNodeOutcomeMissingNodeComplete(t *testing.T) {
 	runID := "r-has-mcp"
 	nodeID := "research"
 	tok := grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsResearch)
+	eng.host.SetActiveNode(runID, nodeID, capsResearch, "")
 
 	st, resp := eng.host.ServeRPC(runID, tok, []byte(
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"note.md","content":"x","kind":"markdown"}}}`))
@@ -124,7 +124,7 @@ func TestConsumeNodeOutcomeAdoptsArtifactAfterFlush(t *testing.T) {
 	seedArtifactOwner(t, eng.db, runID)
 	nodeID := "react_rlze"
 	tok := grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsClarify)
+	eng.host.SetActiveNode(runID, nodeID, capsClarify, "")
 
 	// Business call then node_complete (writes Host mark + artifact).
 	st, resp := eng.host.ServeRPC(runID, tok, []byte(
@@ -183,7 +183,7 @@ func TestConsumeNodeOutcomeStateRunOnlyNotEmptySurface(t *testing.T) {
 	runID := "r-state-only"
 	nodeID := "research"
 	grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsResearch)
+	eng.host.SetActiveNode(runID, nodeID, capsResearch, "")
 
 	now := time.Now()
 	if err := db.Create(&models.StateRun{
@@ -213,7 +213,7 @@ func TestConsumeNodeOutcomeCorruptArtifact(t *testing.T) {
 	seedArtifactOwner(t, eng.db, runID)
 	nodeID := "test"
 	tok := grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsTest)
+	eng.host.SetActiveNode(runID, nodeID, capsTest, "")
 	if _, err := eng.store.Save(runID, nodeID, mcp.NodeOutcomeArtifactName, "json", "{not-json"); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestConsumeNodeOutcomeAdoptsFailedArtifact(t *testing.T) {
 	seedArtifactOwner(t, eng.db, runID)
 	nodeID := "implement"
 	grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsImplement)
+	eng.host.SetActiveNode(runID, nodeID, capsImplement, "")
 	if _, err := eng.store.Save(runID, nodeID, mcp.NodeOutcomeArtifactName, "json",
 		mcp.OutcomeJSON(mcp.NodeOutcome{Status: mcp.OutcomeFailed, Error: "plan incomplete"})); err != nil {
 		t.Fatal(err)
@@ -265,7 +265,7 @@ func TestNodeReqDoesNotClearOutcome(t *testing.T) {
 	runID := "r-keep-mark"
 	nodeID := "work"
 	tok := grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsPlain)
+	eng.host.SetActiveNode(runID, nodeID, capsPlain, "")
 	st, resp := eng.host.ServeRPC(runID, tok, []byte(
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"node_complete","arguments":{"status":"success","summary":"ok"}}}`))
 	if st != 200 {
@@ -288,7 +288,7 @@ func TestStartNodeRunClearsOutcome(t *testing.T) {
 	seedArtifactOwner(t, eng.db, runID)
 	nodeID := "research"
 	tok := grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsResearch)
+	eng.host.SetActiveNode(runID, nodeID, capsResearch, "")
 	_, _ = eng.host.ServeRPC(runID, tok, []byte(
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"node_complete","arguments":{"status":"success"}}}`))
 	if !eng.host.HasOutcome(runID, nodeID) {

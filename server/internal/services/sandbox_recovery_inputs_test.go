@@ -193,7 +193,7 @@ func TestWorkflowColdRecoveryReadsDurableAppliedRouteAndFrozenGraph(t *testing.T
 	row := f.recovery(t)
 	row.Purpose, row.NodeID, row.RunID = "run", "review", "saved-workflow"
 	caps := &models.AgentCapabilities{}
-	run := models.Run{ID: row.RunID, Status: "waiting_human", WorkflowID: "workflow", Graph: models.Graph{Nodes: []models.Node{{ID: row.NodeID, Type: "agent", Config: map[string]any{"agent_profile": row.Profile}, Caps: caps}}}}
+	run := models.Run{ID: row.RunID, Status: "waiting_human", WorkflowID: "workflow", Graph: models.Graph{Nodes: []models.Node{{ID: row.NodeID, Type: "agent", Config: map[string]any{"agent_profile": row.Profile}, Caps: caps, Language: "en"}}}}
 	if err := f.db.Create(&run).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -209,6 +209,9 @@ func TestWorkflowColdRecoveryReadsDurableAppliedRouteAndFrozenGraph(t *testing.T
 		t.Fatal(err)
 	}
 	req := recorder.req
+	if req.Language != "en" {
+		t.Fatalf("recovery request language = %q, want en", req.Language)
+	}
 	if req.ChatRoute == nil || req.ChatRoute.ModelID != "applied-model" || req.ChatRoute.ConfigurationID != "sandbox-fixture" || req.ChatRoute.ReasoningEffort != "high" || req.Token != row.Token || req.Vars["repo"] != "persisted-value" || req.Caps == nil {
 		t.Fatalf("incomplete recovery context: %+v", req)
 	}

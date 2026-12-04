@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/rs/zerolog/log"
@@ -87,6 +88,7 @@ type Host struct {
 	mu         sync.RWMutex
 	active     map[string]string                    // runID -> currently-executing nodeID
 	activeCaps map[string]*models.AgentCapabilities // runID -> active node's Agent capabilities
+	activeLang map[string]lang.Tag                  // runID -> active node's frozen language
 	// activeReview marks runs whose currently-executing node is in the post-run
 	// ReAct review phase. While set, ask_question is permitted for the node
 	// (beyond the react clarify node) so a review can raise follow-up choices.
@@ -117,8 +119,8 @@ type Host struct {
 	// downstreamSrc resolves a node's handoff consumers for node_complete.
 	// Nil ⇒ no handoff requirement.
 	downstreamSrc DownstreamSource
-	// activeSrc is the persistence-backed fallback for ActiveNode/ActiveCaps:
-	// given a runID it resolves the run's current node id + capabilities from
+	// activeSrc is the persistence-backed fallback for the active node:
+	// given a runID it resolves the run's current node id, capabilities and language from
 	// the DB. When the in-memory SetActiveNode registration is missing —
 	// server restarted mid-run, or the MCP call is served by a replica that
 	// never executed the node (e.g. a review sandbox kept alive during
@@ -203,15 +205,16 @@ type ScopeSource func(runID string) (token string, live, owned bool)
 // DownstreamSource resolves the handoff consumers of a run's node.
 type DownstreamSource func(runID, nodeID string) []models.HandoffTarget
 
-// ActiveNodeSource resolves a run's current node id and capabilities from
+// ActiveNodeSource resolves a run's current node ID, capabilities and language from
 // persistence. ok is false when the run has no resolvable active node.
-type ActiveNodeSource func(runID string) (nodeID string, caps *models.AgentCapabilities, ok bool)
+type ActiveNodeSource func(runID string) (nodeID string, caps *models.AgentCapabilities, l lang.Tag, ok bool)
 
 // NewHost builds a host backed by the given store.
 func NewHost(store Store) *Host {
 	return &Host{
 		active:         map[string]string{},
 		activeCaps:     map[string]*models.AgentCapabilities{},
+		activeLang:     map[string]lang.Tag{},
 		activeReview:   map[string]bool{},
 		pending:        map[string]map[string][]models.ReactQuestion{},
 		pendingForms:   map[string]map[string][]models.ReactForm{},
@@ -247,9 +250,12 @@ func (h *Host) SetDownstreamSource(src DownstreamSource) {
 	h.mu.Unlock()
 }
 
-// SetActiveNodeSource wires the persistence-backed ActiveNode/ActiveCaps
-// fallback (see ActiveNodeSource / ActiveCaps).
-func (h *Host) SetActiveNodeSource(src ActiveNodeSource) { h.activeSrc = src }
+// SetActiveNodeSource wires the persistence-backed fallback for the active node.
+func (h *Host) SetActiveNodeSource(src ActiveNodeSource) {
+	h.mu.Lock()
+	h.activeSrc = src
+	h.mu.Unlock()
+}
 
 // SetAfterWriteArtifact wires a post-Save hook for WriteArtifact (engine sync).
 func (h *Host) SetAfterWriteArtifact(fn AfterWriteFunc) {
@@ -322,61 +328,66 @@ func (h *Host) PeekMcpCalls(runID, nodeID string) []models.McpCall {
 }
 
 // SetActiveNode records which node a run is currently executing and that
-// node's Agent capabilities, so MCP writes are attributed to the producing node
-// and every tool is gated by what the Agent declares. Runs execute one node at
-// a time, so a single value per run is sufficient.
-func (h *Host) SetActiveNode(runID, nodeID string, caps *models.AgentCapabilities) {
+// node's Agent capabilities and language. Runs execute one node at a time.
+func (h *Host) SetActiveNode(runID, nodeID string, caps *models.AgentCapabilities, l lang.Tag) {
 	h.mu.Lock()
-	h.active[runID] = nodeID
-	h.activeCaps[runID] = caps
+	h.setActiveNodeLocked(runID, nodeID, caps, l)
 	h.mu.Unlock()
 }
 
+func (h *Host) setActiveNodeLocked(runID, nodeID string, caps *models.AgentCapabilities, l lang.Tag) {
+	h.active[runID] = nodeID
+	h.activeCaps[runID] = caps
+	h.activeLang[runID] = l
+}
+
 // ActiveNode returns the run's currently-executing node, or "mcp" if unknown.
-// When the in-memory registration is missing it falls back to activeSrc (see
-// ActiveCaps for why the fallback matters); resolved values are re-cached so
-// repeat calls in the same process stay cheap.
 func (h *Host) ActiveNode(runID string) string {
-	h.mu.RLock()
-	n := h.active[runID]
-	src := h.activeSrc
-	h.mu.RUnlock()
-	if n != "" {
-		return n
+	nodeID, _, _ := h.activeBinding(runID)
+	if nodeID == "" {
+		return "mcp"
 	}
-	if src != nil {
-		if nodeID, caps, ok := src(runID); ok && nodeID != "" {
-			h.SetActiveNode(runID, nodeID, caps)
-			return nodeID
-		}
-	}
-	return "mcp"
+	return nodeID
 }
 
 // ActiveCaps returns the capabilities of the run's currently-executing node,
 // or nil when unknown (nil grants nothing).
-//
-// The in-memory value (SetActiveNode) is authoritative while the engine drives
-// the node here. When it is missing — server restarted mid-run, or this
-// replica never executed the node yet still serves the sandbox's MCP call —
-// falling back to activeSrc restores the authoritative capabilities from the
-// DB, so it re-gates correctly rather than weakening the gate.
 func (h *Host) ActiveCaps(runID string) *models.AgentCapabilities {
+	_, caps, _ := h.activeBinding(runID)
+	return caps
+}
+
+// ActiveLanguage returns the current node's frozen language, or Chinese when unset.
+func (h *Host) ActiveLanguage(runID string) lang.Tag {
+	_, _, l := h.activeBinding(runID)
+	return lang.OrDefault(l)
+}
+
+// activeBinding restores and caches a binding after restart or on replicas
+// that did not execute the node. A concurrent engine registration wins over
+// the persistence lookup.
+func (h *Host) activeBinding(runID string) (string, *models.AgentCapabilities, lang.Tag) {
 	h.mu.RLock()
-	nodeID := h.active[runID]
-	caps := h.activeCaps[runID]
+	nodeID, caps, l := h.active[runID], h.activeCaps[runID], h.activeLang[runID]
 	src := h.activeSrc
 	h.mu.RUnlock()
 	if nodeID != "" {
-		return caps
+		return nodeID, caps, l
 	}
-	if src != nil {
-		if id, c, ok := src(runID); ok && id != "" {
-			h.SetActiveNode(runID, id, c)
-			return c
-		}
+	if src == nil {
+		return "", nil, ""
 	}
-	return nil
+	id, restoredCaps, restoredLang, ok := src(runID)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.active[runID] != "" {
+		return h.active[runID], h.activeCaps[runID], h.activeLang[runID]
+	}
+	if ok && id != "" {
+		h.setActiveNodeLocked(runID, id, restoredCaps, restoredLang)
+		return id, restoredCaps, restoredLang
+	}
+	return "", nil, ""
 }
 
 // SetActiveReview marks (or clears) whether a run's active node is in the
@@ -527,6 +538,7 @@ func (h *Host) ReleaseRun(runID, reason string) {
 	h.mu.Lock()
 	delete(h.active, runID)
 	delete(h.activeCaps, runID)
+	delete(h.activeLang, runID)
 	delete(h.activeReview, runID)
 	delete(h.pending, runID)
 	delete(h.pendingForms, runID)

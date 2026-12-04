@@ -24,6 +24,7 @@ type agentExportJSON struct {
 	CredentialBindings map[string]*string        `json:"credentialBindings,omitempty"`
 	Name               string                    `json:"name"`
 	AcpBackend         string                    `json:"acpBackend,omitempty"`
+	Language           string                    `json:"language,omitempty"`
 	MCP                []MCPServer               `json:"mcp,omitempty"`
 	Env                map[string]string         `json:"env,omitempty"`
 	Layout             *AgentLayout              `json:"layout,omitempty"`
@@ -64,6 +65,7 @@ func (s *AgentService) writeAgentToZip(zw *zip.Writer, name, prefix string) erro
 		ModelBinding:       a.ModelBinding,
 		CredentialBindings: a.CredentialBindings,
 		AcpBackend:         a.AcpBackend,
+		Language:           a.Language,
 		MCP:                a.MCP,
 		Env:                a.Env,
 		Layout:             &layout,
@@ -186,6 +188,9 @@ func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int) (
 			if export.SchemaVersion != AgentExportSchemaVersion {
 				return agentExportJSON{}, nil, fmt.Errorf("不支持的 schemaVersion：%d。当前仅支持 schemaVersion=%d。", export.SchemaVersion, AgentExportSchemaVersion)
 			}
+			if err := validateAgentLanguage(export.Language); err != nil {
+				return agentExportJSON{}, nil, err
+			}
 			foundMeta = true
 			continue
 		}
@@ -257,6 +262,7 @@ func (s *AgentService) applyAgentExport(export agentExportJSON, files []AgentFil
 		Name:               targetName,
 		CredentialBindings: export.CredentialBindings,
 		AcpBackend:         export.AcpBackend,
+		Language:           export.Language,
 		ModelBinding:       export.ModelBinding,
 		Files:              files,
 		MCP:                export.MCP,

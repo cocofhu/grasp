@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -345,6 +346,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 		defer cancel()
 	}
 	v := SoloSessionView{SoloSession: *row, ReasoningEfforts: []string{}, ServiceTiers: s.ServiceTiers(row)}
+	v.AgentLanguage = string(lang.OrDefault(lang.Tag(row.AgentLanguage)))
 	v.Backend, v.Model = s.agentMeta(row.AgentName)
 	if s.agents != nil {
 		if agent, ok := s.agents.Get(row.AgentName); ok {
@@ -517,7 +519,8 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	now := time.Now()
 	row := &models.SoloSession{
 		ID: uuid.NewString(), UserID: user, Title: soloTitle(in, agentName), AgentName: agentName,
-		Repos: snaps, InitialModelID: initialModel, Status: models.SoloStatusStarting, LastActiveAt: &now,
+		AgentLanguage: string(lang.OrDefault(lang.Tag(agent.Language))),
+		Repos:         snaps, InitialModelID: initialModel, Status: models.SoloStatusStarting, LastActiveAt: &now,
 		InitialConfigurationID: initialConfiguration, CurrentConfigurationID: initialConfiguration, AppliedConfigurationID: initialConfiguration,
 		CurrentModelID: initialModel, CurrentModelSet: true,
 		AppliedModelID: initialModel, AppliedModelSet: true,

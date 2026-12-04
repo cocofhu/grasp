@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
@@ -145,9 +146,11 @@ type NodeReq struct {
 	NodeID       string
 	NodeType     string
 	// Caps is the Agent's capability snapshot for this run (nil for non-Agent nodes).
-	Caps   *models.AgentCapabilities
-	Config map[string]any
-	Vars   map[string]any
+	Caps *models.AgentCapabilities
+	// Language selects platform text for this node from the run's snapshot.
+	Language lang.Tag
+	Config   map[string]any
+	Vars     map[string]any
 	// Repos are the run's repositories frozen at start, in clone order.
 	Repos                    []models.SessionRepo
 	WorkspaceChangeIteration int

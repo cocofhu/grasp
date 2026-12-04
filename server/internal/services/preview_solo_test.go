@@ -91,7 +91,7 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 			if got := svc.DirectPreview(sb.RunID, nodeID); got != tc.wantDirect {
 				t.Fatalf("DirectPreview = %v; want %v", got, tc.wantDirect)
 			}
-			binding, caps, ok := svc.SoloMCPBinding(sb.RunID)
+			binding, caps, _, ok := svc.SoloMCPBinding(sb.RunID)
 			if ok != tc.wantBinding || (ok && (binding.ID != sb.ID || binding.Token != sb.Token)) {
 				t.Fatalf("SoloMCPBinding = %+v, %v; want binding %v", binding, ok, tc.wantBinding)
 			}
@@ -124,7 +124,7 @@ func TestPreviewServiceWorkflowSharedKeepsGraphPermissions(t *testing.T) {
 	if !svc.DirectPreview(run.ID, "n1") || svc.DirectPreview(run.ID, "n2") {
 		t.Fatal("shared workflow permissions must come from the requested graph node")
 	}
-	if _, _, ok := svc.SoloMCPBinding(run.ID); ok {
+	if _, _, _, ok := svc.SoloMCPBinding(run.ID); ok {
 		t.Fatal("workflow sandbox resolved as a Solo MCP binding")
 	}
 }
@@ -143,13 +143,13 @@ func TestPreviewServiceSoloDatabaseFailureDoesNotGrantPreview(t *testing.T) {
 	if err := db.Migrator().DropTable(&models.Run{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok := svc.SoloMCPBinding(sb.RunID); !ok {
+	if _, _, _, ok := svc.SoloMCPBinding(sb.RunID); !ok {
 		t.Fatal("test fixture must remain a valid Solo binding")
 	}
 	if svc.DirectPreview(sb.RunID, "solo") {
 		t.Fatal("a failed workflow query must not be treated as a missing workflow")
 	}
-	if _, _, ok := (&PreviewService{}).SoloMCPBinding(sb.RunID); ok {
+	if _, _, _, ok := (&PreviewService{}).SoloMCPBinding(sb.RunID); ok {
 		t.Fatal("unconfigured service returned a Solo binding")
 	}
 	if _, ok := (&PreviewService{}).SandboxForRunNode(sb.RunID, "solo"); ok {
@@ -199,7 +199,7 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	host.AddScopeSource(SandboxScopes(db, agents))
 	const runID = "solo-current-generation"
 	token := mcp.NewToken()
-	host.SetActiveNode(runID, "solo", agent.Capabilities.Clone())
+	host.SetActiveNode(runID, "solo", agent.Capabilities.Clone(), "")
 	sb := models.Sandbox{Name: "sb-solo", RunID: runID, Token: token, Profile: agent.Name, ThreadID: "session", Purpose: SandboxPurposeSolo, Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
@@ -250,11 +250,11 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 		t.Fatalf("persisted preview = %+v, %v", rec, ok)
 	}
 
-	host.SetActiveNode(runID, "other", agent.Capabilities.Clone())
+	host.SetActiveNode(runID, "other", agent.Capabilities.Clone(), "")
 	if isError, text := call(); !isError || !strings.Contains(text, "沙箱未就绪") {
 		t.Fatalf("wrong node registered Solo preview: isError=%v text=%s", isError, text)
 	}
-	host.SetActiveNode(runID, "solo", &models.AgentCapabilities{Interaction: models.InteractionAuto})
+	host.SetActiveNode(runID, "solo", &models.AgentCapabilities{Interaction: models.InteractionAuto}, "")
 	if isError, text := call(); !isError {
 		t.Fatalf("ungranted Agent registered Solo preview: %s", text)
 	}

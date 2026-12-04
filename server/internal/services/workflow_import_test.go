@@ -36,6 +36,38 @@ func TestValidateImportRejectsBadSchema(t *testing.T) {
 	}
 }
 
+func TestWorkflowGraphLanguageImportAndCopy(t *testing.T) {
+	db := newTestDB(t)
+	s := NewWorkflowService(db)
+	env := validEnvelope("English workflow")
+	env.Graph.Language = "en"
+	env.Graph.Nodes[0].Language = "zh-CN"
+	wf, err := s.Import(envelopeJSON(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy, err := s.Copy(wf.ID, "English copy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, graph := range []models.Graph{wf.Graph, copy.Graph} {
+		if graph.Language != "en" || graph.Nodes[0].Language != "" {
+			t.Fatalf("graph override = %q, node snapshot = %q", graph.Language, graph.Nodes[0].Language)
+		}
+	}
+	env.Graph.Language = "fr"
+	if _, err := s.Import(envelopeJSON(env)); !errors.Is(err, ErrInvalidWorkflowLanguage) {
+		t.Fatalf("invalid import language: %v", err)
+	}
+	wf.Graph.Language = "fr"
+	if err := db.Save(&wf).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Copy(wf.ID, "Invalid copy"); !errors.Is(err, ErrInvalidWorkflowLanguage) {
+		t.Fatalf("invalid source workflow language: %v", err)
+	}
+}
+
 func TestValidateImportRejectsMissingName(t *testing.T) {
 	env := validEnvelope("")
 	_, err := ValidateImport(envelopeJSON(env))

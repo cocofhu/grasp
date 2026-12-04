@@ -89,7 +89,7 @@ func (s *SandboxService) prepareRunRecoveryInputs(row *models.Sandbox) (sandbox.
 	}
 	req := runtime.NodeReq{RunID: run.ID, WorkflowID: run.WorkflowID, WorkflowName: run.WorkflowName,
 		NodeID: node.ID, NodeType: node.Type, Token: row.Token, Config: node.Config,
-		Vars: vars, Repos: run.Repos, Caps: node.Caps}
+		Vars: vars, Repos: run.Repos, Caps: node.Caps, Language: node.EffectiveLanguage()}
 	var conversation models.ReactConversation
 	err := s.db.Where("run_id = ? AND node_id = ?", run.ID, node.ID).Order("iteration desc, id desc").First(&conversation).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {

@@ -115,7 +115,7 @@ func TestApproveClearsPrematureNodeComplete(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	waitReactPause(t, db, run.ID, "predev")
-	eng.host.SetActiveNode(run.ID, "predev", capsClarify)
+	eng.host.SetActiveNode(run.ID, "predev", capsClarify, "")
 	// Temporarily open the tool surface so the seed can plant a mark; Phase1
 	// then closes it again before !force ClearOutcome (defense-in-depth).
 	eng.host.SetOutcomeAllowed(run.ID, true)

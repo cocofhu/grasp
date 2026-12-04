@@ -71,7 +71,7 @@ export const agentsClient = {
   createAgent: (agent: Agent) =>
     req<Agent>('/agents', { method: 'POST', body: JSON.stringify(agent) }),
   saveAgent: (agent: Agent, opts?: { reason?: string }) =>
-    req<{ status: string }>(`/agents/${encodeURIComponent(agent.name)}`, {
+    req<{ status: string; language?: Agent['language'] }>(`/agents/${encodeURIComponent(agent.name)}`, {
       method: 'PUT',
       body: JSON.stringify({ ...agent, reason: opts?.reason }),
     }),

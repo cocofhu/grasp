@@ -96,6 +96,7 @@ func writeWorkspaceAgentsError(c *gin.Context, err error) {
 		errors.Is(err, services.ErrWorkspaceBundleNestedZip),
 		errors.Is(err, services.ErrInvalidAgentName),
 		errors.Is(err, services.ErrInvalidAcpBackend),
+		errors.Is(err, services.ErrInvalidAgentLanguage),
 		errors.Is(err, services.ErrSecretEnvKey):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:

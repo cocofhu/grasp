@@ -51,6 +51,7 @@ type workflowBody struct {
 	Nodes       []models.Node            `json:"nodes"`
 	Edges       []models.Edge            `json:"edges"`
 	Variables   []models.Variable        `json:"variables"`
+	Language    string                   `json:"language,omitempty"`
 }
 
 func (h *Handlers) SaveWorkflow(c *gin.Context) {
@@ -68,7 +69,7 @@ func (h *Handlers) SaveWorkflow(c *gin.Context) {
 		isCreate = true
 	}
 
-	graph := models.Graph{Nodes: b.Nodes, Edges: b.Edges, Variables: b.Variables}
+	graph := models.Graph{Nodes: b.Nodes, Edges: b.Edges, Variables: b.Variables, Language: b.Language}
 	services.LiftInputVariables(&graph)
 
 	wf := models.WorkflowDef{
@@ -87,6 +88,7 @@ func (h *Handlers) SaveWorkflow(c *gin.Context) {
 	if err := h.WF.Save(&wf); err != nil {
 		switch {
 		case errors.Is(err, services.ErrEmptyWorkflowName), errors.Is(err, services.ErrWorkflowRepo),
+			errors.Is(err, services.ErrInvalidWorkflowLanguage),
 			errors.Is(err, services.ErrSecretPlaceholderOnNewKey),
 			errors.Is(err, services.ErrSecretPlaceholderOnPublicValue):
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -310,7 +312,7 @@ func (h *Handlers) CopyWorkflow(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 		return
 	}
-	if errors.Is(err, services.ErrEmptyWorkflowName) {
+	if errors.Is(err, services.ErrEmptyWorkflowName) || errors.Is(err, services.ErrInvalidWorkflowLanguage) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}

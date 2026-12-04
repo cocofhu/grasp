@@ -26,6 +26,7 @@ export type AgentStudioDraft = {
   name: string
   credentialBindings?: Record<string, string | null>
   acpBackend: BackendId
+  language?: Agent['language']
   files: DraftFile[]
   mcp: DraftMCP[]
   env: KV[]
@@ -101,6 +102,7 @@ export function toDraft(a: Agent): AgentStudioDraft {
     name: a.name,
     ...(a.credentialBindings ? { credentialBindings: { ...a.credentialBindings } } : {}),
     acpBackend: (a.acpBackend as BackendId) || 'cursor',
+    language: a.language,
     files: (a.files || []).map((f) => ({ path: f.path, content: f.content })),
     mcp: (a.mcp || []).map(apiMcpToDraft),
     env: recToKV(a.env),
@@ -120,6 +122,7 @@ export function fromDraftRaw(d: AgentStudioDraft): Agent {
     name: d.name,
     ...(d.credentialBindings !== undefined ? { credentialBindings: Object.fromEntries(Object.entries(d.credentialBindings).filter(([key]) => !GIT_AUTH_ENV_KEYS.has(key) && !isSecretEnvKey(key))) } : {}),
     acpBackend: d.acpBackend || 'cursor',
+    ...(d.language !== undefined ? { language: d.language } : {}),
     files: d.files.filter((f) => f.path.trim()).map((f) => ({ path: f.path.trim(), content: f.content })),
     mcp: d.mcp.filter((m) => m.name.trim()).map(draftMcpToApi),
     env: Object.fromEntries(Object.entries(kvToRec(d.env)).filter(([key]) => !MODEL_RUNTIME_ENV_KEYS.has(key) && !GIT_AUTH_ENV_KEYS.has(key))),

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 // Graph is the workflow definition body (mirrors the frontend WFNode/WFEdge
@@ -12,6 +14,8 @@ type Graph struct {
 	Nodes     []Node     `json:"nodes"`
 	Edges     []Edge     `json:"edges"`
 	Variables []Variable `json:"variables,omitempty"`
+	// Language overrides the language of all Agent nodes. Empty follows each Agent.
+	Language string `json:"language,omitempty"`
 }
 
 // Node is a single FSM state.
@@ -25,7 +29,12 @@ type Node struct {
 	// Caps is the agent node's Agent capabilities, snapshotted at run start.
 	// Workflow definitions never carry it.
 	Caps *AgentCapabilities `json:"caps,omitempty"`
+	// Language is snapshotted at run start. Workflow definitions never carry it.
+	Language string `json:"language,omitempty"`
 }
+
+// EffectiveLanguage resolves the snapshot, defaulting older run graphs to Chinese.
+func (n Node) EffectiveLanguage() lang.Tag { return lang.OrDefault(lang.Tag(n.Language)) }
 
 // Position is the canvas coordinate (carried for round-tripping the UI).
 type Position struct {

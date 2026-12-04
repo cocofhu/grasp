@@ -27,7 +27,7 @@ func pageHost(t *testing.T, caps *models.AgentCapabilities, direct bool) (*Host,
 	t.Helper()
 	h := NewHost(&memStore{})
 	tok := grantScope(h, "r1")
-	h.SetActiveNode("r1", "g1", caps)
+	h.SetActiveNode("r1", "g1", caps, "")
 	h.SetPreviewSandboxOps(&fakePreviewOps{direct: direct})
 	b := &fakePageBridge{res: pagebridge.Result{OK: true, State: map[string]any{
 		"stateId": "p1:3", "url": "http://app/login", "title": "Login", "content": "[0]<input type=text>\n[1]<button>登录</button>",
@@ -51,7 +51,7 @@ func TestPageToolsListedOnlyForPreviewNodes(t *testing.T) {
 	if !listedNames(t, h, tok)["page_click"] {
 		t.Fatal("clarify Agent with preview should list page tools")
 	}
-	h.SetActiveNode("r1", "t1", capsWriting(models.SchemaPlan))
+	h.SetActiveNode("r1", "t1", capsWriting(models.SchemaPlan), "")
 	if listedNames(t, h, tok)["page_state"] {
 		t.Fatal("an Agent without set_preview must not list page tools")
 	}
@@ -257,11 +257,11 @@ func TestPageToolGuards(t *testing.T) {
 	if got, isErr := h.runPageTool("r1", "wrong", "page_state", nil); !isErr || !strings.Contains(got, "failed") {
 		t.Fatalf("bad token: %q", got)
 	}
-	h.SetActiveNode("r1", "i1", capsImplement)
+	h.SetActiveNode("r1", "i1", capsImplement, "")
 	if got, isErr := h.runPageTool("r1", tok, "page_state", nil); !isErr || !strings.Contains(got, "不支持") {
 		t.Fatalf("implement node: %q", got)
 	}
-	h.SetActiveNode("r1", "g1", capsClarify)
+	h.SetActiveNode("r1", "g1", capsClarify, "")
 	h.SetPageBridge(nil)
 	if got, isErr := h.runPageTool("r1", tok, "page_state", nil); !isErr || !strings.Contains(got, "不可用") {
 		t.Fatalf("no bridge: %q", got)

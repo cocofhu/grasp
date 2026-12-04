@@ -477,7 +477,7 @@ func main() {
 	previewSvc := services.NewPreviewService(db, sbxMgr)
 	previewSvc.SetAgents(agentSvc)
 	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (models.Sandbox, bool) {
-		row, _, ok := previewSvc.SoloMCPBinding(runID)
+		row, _, _, ok := previewSvc.SoloMCPBinding(runID)
 		return row, ok
 	}))
 	wireArtifactMCPPersistence(host, db, runSvc, previewSvc)

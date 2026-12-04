@@ -78,7 +78,7 @@ func (h *Handlers) inboxContextGate(c *gin.Context, runID, gateNodeID string, it
 
 	out := gin.H{
 		"type":           "gate",
-		"nodes":          graphNodesDTO(run.Graph),
+		"nodes":          graphNodesDTO(run.Graph, true),
 		"edges":          graphEdgesDTO(run.Graph),
 		"artifacts":      artsDTO,
 		"nodeExecutions": slimExecs,
@@ -127,7 +127,7 @@ func (h *Handlers) inboxContextStarting(c *gin.Context, run models.Run, nodeID s
 	c.JSON(http.StatusOK, gin.H{
 		"type":           "clarify",
 		"status":         run.Status,
-		"nodes":          graphNodesDTO(run.Graph),
+		"nodes":          graphNodesDTO(run.Graph, true),
 		"edges":          graphEdgesDTO(run.Graph),
 		"artifacts":      []gin.H{},
 		"nodeExecutions": map[string][]map[string]any{},
@@ -174,7 +174,7 @@ func (h *Handlers) inboxContextClarify(c *gin.Context, runID, nodeID string, ite
 	out := gin.H{
 		"type":           "clarify",
 		"status":         run.Status,
-		"nodes":          graphNodesDTO(run.Graph),
+		"nodes":          graphNodesDTO(run.Graph, true),
 		"edges":          graphEdgesDTO(run.Graph),
 		"artifacts":      artsDTO,
 		"nodeExecutions": slimExecs,

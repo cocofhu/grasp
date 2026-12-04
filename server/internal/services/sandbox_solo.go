@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
@@ -22,6 +23,7 @@ const SandboxPurposeSolo = "solo"
 type SoloSandboxOpts struct {
 	Profile   string
 	SessionID string
+	Language  lang.Tag // SoloSession's frozen Agent language.
 	// Repos is the frozen snapshot, in clone order. Empty starts an empty workspace.
 	Repos []models.SessionRepo
 	// Project and Branch remain for callers that still open a single repository.
@@ -129,7 +131,7 @@ func (s *SandboxService) OpenSoloSandbox(ctx context.Context, opts SoloSandboxOp
 		return nil, err
 	}
 	if s.host != nil {
-		s.host.SetActiveNode(runID, "solo", agent.Capabilities.Clone())
+		s.host.SetActiveNode(runID, "solo", agent.Capabilities.Clone(), opts.Language)
 	}
 	extra := agentContainerExtra{Repos: snapshots, Resident: true, OnEnv: opts.OnEnv, InitialChatModel: strings.TrimSpace(opts.InitialModelID), InitialChatReasoningEffort: &opts.ReasoningEffort, InitialChatServiceTier: &opts.ServiceTier}
 	id := row.ID
