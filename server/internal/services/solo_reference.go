@@ -63,7 +63,7 @@ func (s *SoloService) prepareReferences(ctx context.Context, row *models.SoloSes
 		case models.ReferenceKindArtifact:
 			ref, err = (&ArtifactService{db: s.db}).prepareArtifactReference(ctx, target, in.Revision)
 		default:
-			return nil, soloErrParams(http.StatusBadRequest, apperr.ReferenceKindInvalid, "不支持的引用类型 %q",
+			return nil, soloErrParams(http.StatusBadRequest, apperr.ReferenceKindInvalid, "unsupported reference kind %q",
 				map[string]any{"kind": kind}, kind)
 		}
 		if err != nil {
@@ -80,7 +80,7 @@ func (s *SoloService) prepareReferences(ctx context.Context, row *models.SoloSes
 		}
 		seen[key] = true
 		if len(out) == soloMaxReferences {
-			return nil, soloErrParams(http.StatusBadRequest, apperr.ReferenceLimit, "每条消息最多引用 %d 个",
+			return nil, soloErrParams(http.StatusBadRequest, apperr.ReferenceLimit, "a message can include at most %d references",
 				map[string]any{"limit": soloMaxReferences}, soloMaxReferences)
 		}
 		ref.ID = newReferenceID()
@@ -92,7 +92,7 @@ func (s *SoloService) prepareReferences(ctx context.Context, row *models.SoloSes
 
 func (s *SoloService) prepareSoloReference(row *models.SoloSession, target string) (models.MessageReference, error) {
 	if target == row.ID {
-		return models.MessageReference{}, soloErr(http.StatusBadRequest, apperr.SelfReference, "不能引用当前会话")
+		return models.MessageReference{}, soloErr(http.StatusBadRequest, apperr.SelfReference, "a session cannot reference itself")
 	}
 	var other models.SoloSession
 	// Another user's session answers exactly like a missing one.

@@ -89,7 +89,7 @@ func (s *SoloService) searchReferences(ctx context.Context, row *models.SoloSess
 	case "artifact":
 		return (&ArtifactService{db: s.db}).searchArtifactReferences(ctx, q)
 	}
-	return ReferenceSearchResult{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceLaneInvalid, "不支持的引用搜索类型 %q",
+	return ReferenceSearchResult{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceLaneInvalid, "unsupported reference search lane %q",
 		map[string]any{"lane": q.Lane}, q.Lane)
 }
 

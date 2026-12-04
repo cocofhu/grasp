@@ -119,15 +119,15 @@ func (s *SoloService) sendSoloTurn(row *models.SoloSession, turn *soloTurn, inpu
 		return 0, soloErr(http.StatusConflict, "session_closed", "会话已关闭，请先重新启动")
 	}
 	if row.Status == models.SoloStatusError {
-		return 0, soloErr(http.StatusConflict, apperr.SessionError, "沙箱不可用，请重新启动会话")
+		return 0, soloErr(http.StatusConflict, apperr.SessionError, "sandbox is unavailable; restart the session")
 	}
 	if row.Status == models.SoloStatusStopped || row.Status == models.SoloStatusStopping {
-		return 0, soloErr(http.StatusConflict, apperr.SessionStopped, "会话已停止，请先恢复")
+		return 0, soloErr(http.StatusConflict, apperr.SessionStopped, "session is stopped; resume it first")
 	}
 	turn.Text = strings.TrimSpace(turn.Text)
 	turn.Annotations = models.NormalizePreviewPicks(turn.Annotations, 8)
 	if turn.Text == "" && len(turn.Images) == 0 && len(turn.References) == 0 && len(turn.Annotations) == 0 && len(inputs) == 0 {
-		return 0, soloErr(http.StatusBadRequest, apperr.ContentRequired, "消息不能为空")
+		return 0, soloErr(http.StatusBadRequest, apperr.ContentRequired, "message is empty")
 	}
 	if err := s.prepareSoloCommand(row.AgentName, turn, len(inputs) > 0); err != nil {
 		return 0, err
@@ -147,7 +147,7 @@ func (s *SoloService) enqueueTurn(id string, turn *soloTurn) (int, error) {
 	s.restoreMu.Lock()
 	defer s.restoreMu.Unlock()
 	if s.deferredRestores[id] {
-		return 0, soloErr(http.StatusServiceUnavailable, apperr.SessionRecovering, "工作区和消息队列正在恢复，请稍后重试")
+		return 0, soloErr(http.StatusServiceUnavailable, apperr.SessionRecovering, "workspace and message queue are recovering; retry shortly")
 	}
 	images, err := blob.IngestPromptImages(context.Background(), s.blobs, turn.Images)
 	if err != nil {
@@ -309,7 +309,7 @@ func (s *SoloService) CancelPreviewTurn(id, user, turnID string) error {
 	if c := s.lookup(id); c != nil && c.sess.CancelActive(turnID, true) {
 		return nil
 	}
-	return soloErr(http.StatusConflict, apperr.TurnChanged, "当前回复已变化，请重试")
+	return soloErr(http.StatusConflict, apperr.TurnChanged, "the current reply has changed; retry")
 }
 
 // SendAndSteer queues a user turn and handles it at once (SteerQueued).
@@ -338,7 +338,7 @@ func (s *SoloService) SteerQueued(ctx context.Context, id, user, turnID string) 
 func (s *SoloService) steer(ctx context.Context, id, turnID string) (chatsession.SteerOutcome, error) {
 	c := s.lookup(id)
 	if c == nil {
-		return "", soloErr(http.StatusNotFound, apperr.TurnNotFound, "排队消息不存在")
+		return "", soloErr(http.StatusNotFound, apperr.TurnNotFound, "queued message not found")
 	}
 	out, err := c.sess.Steer(ctx, turnID)
 	switch {
@@ -346,7 +346,7 @@ func (s *SoloService) steer(ctx context.Context, id, turnID string) (chatsession
 		// It started on its own meanwhile; that is what steering asked for.
 		return chatsession.SteerOutcomeNext, nil
 	case errors.Is(err, chatsession.ErrNotFound):
-		return "", soloErr(http.StatusNotFound, apperr.TurnNotFound, "排队消息不存在")
+		return "", soloErr(http.StatusNotFound, apperr.TurnNotFound, "queued message not found")
 	}
 	return out, err
 }
@@ -358,7 +358,7 @@ func (s *SoloService) RemoveQueued(id, user, turnID string) error {
 	}
 	c := s.lookup(id)
 	if c == nil {
-		return soloErr(http.StatusNotFound, apperr.TurnNotFound, "排队消息不存在")
+		return soloErr(http.StatusNotFound, apperr.TurnNotFound, "queued message not found")
 	}
 	return c.sess.Remove(turnID)
 }

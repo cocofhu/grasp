@@ -15,7 +15,7 @@ import (
 func TestWriteErrorPreservesStatusParamsAndLegacyMessage(t *testing.T) {
 	cause := errors.New("invalid branch")
 	failure := apperr.Wrap(cause, http.StatusBadRequest, apperr.BranchInvalidRepo,
-		"分支名不能包含空格、| 或 ,（Demo）", map[string]any{"repo": "Demo"})
+		"branch name of repository Demo must not contain spaces, | or ,", map[string]any{"repo": "Demo"})
 	wrapped := fmt.Errorf("create session: %w", failure)
 	if !errors.Is(wrapped, cause) {
 		t.Fatal("API failure lost its cause")
@@ -36,7 +36,7 @@ func TestWriteErrorPreservesStatusParamsAndLegacyMessage(t *testing.T) {
 func TestWriteErrorPreservesTheLegacyShapeWithoutParams(t *testing.T) {
 	w := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(w)
-	writeError(ctx, apperr.New(http.StatusNotFound, apperr.ProjectNotFound, "仓库不存在", nil))
+	writeError(ctx, apperr.New(http.StatusNotFound, apperr.ProjectNotFound, "repository not found", nil))
 	var payload map[string]string
 	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
@@ -60,5 +60,33 @@ func TestWriteErrorPreservesUncodedError(t *testing.T) {
 	}
 	if logged := ctx.Errors.Last(); logged == nil || logged.Err != cause {
 		t.Fatalf("context errors = %v, want %v", ctx.Errors, cause)
+	}
+}
+
+func TestWriteErrorStatusAppliesOnlyToUncodedErrors(t *testing.T) {
+	coded := fmt.Errorf("start run: %w", apperr.New(http.StatusConflict, apperr.TurnChanged, "the current reply has changed; retry", nil))
+	w := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(w)
+	writeErrorStatus(ctx, http.StatusBadRequest, coded)
+	var payload apperr.Response
+	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusConflict || payload.Code != apperr.TurnChanged || len(ctx.Errors) != 0 {
+		t.Fatalf("coded response: %d %s, context errors %v", w.Code, w.Body, ctx.Errors)
+	}
+
+	w = httptest.NewRecorder()
+	ctx, _ = gin.CreateTestContext(w)
+	writeErrorStatus(ctx, http.StatusBadRequest, errors.New("仓库 p-1 没有绑定到这个工作流"))
+	var legacy map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &legacy); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusBadRequest || len(legacy) != 1 || legacy["error"] != "仓库 p-1 没有绑定到这个工作流" {
+		t.Fatalf("uncoded response: %d %s", w.Code, w.Body)
+	}
+	if len(ctx.Errors) != 0 {
+		t.Fatalf("context errors = %v, want none for a 4xx", ctx.Errors)
 	}
 }

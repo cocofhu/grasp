@@ -63,9 +63,9 @@ func validateRepoDirs(repos []models.SessionRepo) error {
 			continue
 		}
 		return soloErrParams(http.StatusBadRequest, apperr.RepoDirConflict,
-			"目录名 %s 被仓库 %s 同时使用，请到仓库配置里修改目录名。",
+			"directory name %s is used by repositories %s",
 			map[string]any{"dir": dir, "repos": names[dir]},
-			dir, strings.Join(names[dir], "、"))
+			dir, strings.Join(names[dir], ", "))
 	}
 	return nil
 }
@@ -74,7 +74,7 @@ func validateRepoBranches(repos []models.SessionRepo) error {
 	for _, repo := range repos {
 		if strings.ContainsAny(repo.Branch, " |,") {
 			return soloErrParams(http.StatusBadRequest, apperr.BranchInvalidRepo,
-				"分支名不能包含空格、| 或 ,（%s）",
+				"branch name of repository %s must not contain spaces, | or ,",
 				map[string]any{"repo": repo.Name}, repo.Name)
 		}
 	}

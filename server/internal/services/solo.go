@@ -482,7 +482,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 		return nil, soloErr(http.StatusBadRequest, "agent_not_found", "Agent %q 不存在", agentName)
 	}
 	if strings.TrimSpace(s.sbx.effectiveAgent(agent).AcpBackend) == "" {
-		return nil, soloErrParams(http.StatusBadRequest, apperr.AgentNoBackend, "Agent %q 未配置 CLI 类型",
+		return nil, soloErrParams(http.StatusBadRequest, apperr.AgentNoBackend, "agent %q has no coding CLI configured",
 			map[string]any{"agent": agentName}, agentName)
 	}
 	snaps, err := s.projects.Snapshot(in.Repos)
@@ -568,7 +568,7 @@ func (s *SoloService) Rename(id, user, title string) (*models.SoloSession, error
 	}
 	title = strings.TrimSpace(title)
 	if title == "" {
-		return nil, soloErr(http.StatusBadRequest, apperr.TitleRequired, "标题不能为空")
+		return nil, soloErr(http.StatusBadRequest, apperr.TitleRequired, "title is required")
 	}
 	row.Title = truncRunes(title, 60)
 	if err := s.db.Model(&models.SoloSession{}).Where("id = ?", row.ID).Update("title", row.Title).Error; err != nil {

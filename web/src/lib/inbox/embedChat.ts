@@ -1,4 +1,5 @@
-import { isLoopbackHostname } from '@/lib/inbox/gateShareLink'
+import { readErrorBody } from '@/lib/api/apiErrors'
+import { isLoopbackHostname, publicShareErrorText } from '@/lib/inbox/gateShareLink'
 import type { AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
 import type { ThemeName } from '@/lib/shared/theme'
 import type { AppLocale } from '@/lib/shared/locale'
@@ -270,8 +271,12 @@ export function previewSessionRequest(base: string, token: string, onExpired?: (
     })
     if (res.status === 401) onExpired?.()
     if (!res.ok) {
-      const body = await res.json().catch(() => null)
-      throw Object.assign(new Error(body?.error || String(res.status)), { status: res.status, code: body?.code })
+      const body = await readErrorBody(res)
+      throw Object.assign(new Error(publicShareErrorText(body ?? {}, String(res.status))), {
+        status: res.status,
+        code: body?.code,
+        params: body?.params,
+      })
     }
     return decode(res)
   }

@@ -125,7 +125,7 @@ func (h *Handlers) StartRun(c *gin.Context) {
 	}
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if _, ok := h.WF.Get(c.Param("id")); ok {

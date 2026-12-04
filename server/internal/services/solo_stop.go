@@ -40,11 +40,11 @@ func (s *SoloService) Stop(ctx context.Context, id, user string) (*SoloSessionVi
 		return nil, soloErr(http.StatusConflict, "session_not_running", "会话未在运行，无法停止")
 	}
 	if s.sbx == nil || row.SandboxID == 0 {
-		return nil, soloErr(http.StatusServiceUnavailable, apperr.BackupUnavailable, "工作区备份不可用")
+		return nil, soloErr(http.StatusServiceUnavailable, apperr.BackupUnavailable, "workspace backup is unavailable")
 	}
 	if c := s.lookup(id); c != nil {
 		if sn := c.sess.Snapshot(); sn.Busy || sn.Waiting > 0 {
-			return nil, soloErr(http.StatusConflict, apperr.SessionBusy, "请等待当前回复结束后再停止")
+			return nil, soloErr(http.StatusConflict, apperr.SessionBusy, "session is replying; stop it after the reply finishes")
 		}
 	}
 	res := s.db.Model(&models.SoloSession{}).Where("id = ? AND status = ?", id, models.SoloStatusRunning).
@@ -95,7 +95,7 @@ func (s *SoloService) Resume(ctx context.Context, id, user string) (*SoloSession
 		return nil, err
 	}
 	if row.Status != models.SoloStatusStopped {
-		return nil, soloErr(http.StatusConflict, apperr.SessionNotStopped, "会话未停止，无需恢复")
+		return nil, soloErr(http.StatusConflict, apperr.SessionNotStopped, "session is not stopped")
 	}
 	if s.sbx == nil || s.agents == nil {
 		return nil, errors.New("solo unavailable")
@@ -110,7 +110,7 @@ func (s *SoloService) Resume(ctx context.Context, id, user string) (*SoloSession
 		return nil, res.Error
 	}
 	if res.RowsAffected == 0 {
-		return nil, soloErr(http.StatusConflict, apperr.SessionNotStopped, "会话未停止，无需恢复")
+		return nil, soloErr(http.StatusConflict, apperr.SessionNotStopped, "session is not stopped")
 	}
 	s.publishStatus(id)
 	go s.finishResume(*row)

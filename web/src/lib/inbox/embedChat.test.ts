@@ -13,15 +13,21 @@ import {
   parseEmbedLocaleFromHash,
   parseEmbedThemeMessage,
   parseEmbedTicketFromHash,
+  previewSessionRequest,
   redeemEmbedTicket,
   saveEmbedSession,
 } from './embedChat'
+import { i18n } from '@/lib/shared/i18n'
+import { loadLocaleMessages } from '@/lib/shared/loadLocaleMessages'
 
 beforeEach(() => {
   sessionStorage.clear()
   localStorage.clear()
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  i18n.global.locale.value = 'zh-CN'
+  vi.unstubAllGlobals()
+})
 
 describe('embedChat', () => {
   it('reads the ticket from the fragment', () => {
@@ -122,5 +128,28 @@ describe('embedChat', () => {
     expect(parseEmbedPickMessage({ type: EMBED_PICK_MESSAGE, payload: { selector: ' ' } })).toBeNull()
     expect(parseEmbedPickMessage({ type: 'other', payload: { selector: 'a' } })).toBeNull()
     expect(parseEmbedPickMessage('grasp-embed:pick')).toBeNull()
+  })
+
+  it.each([
+    ['zh-CN', '每条消息最多引用 8 个'],
+    ['en', 'Each message can include up to 8 references.'],
+  ] as const)('renders coded drawer errors in %s', async (locale, message) => {
+    i18n.global.setLocaleMessage(locale, await loadLocaleMessages(locale))
+    i18n.global.locale.value = locale
+    const body = { code: 'reference_limit', message: 'a message can include at most 8 references', error: 'a message can include at most 8 references', params: { limit: 8 } }
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 400 })))
+    await expect(previewSessionRequest('/embed-api/solo/r', 'tk')('/messages')).rejects.toMatchObject({
+      status: 400, code: 'reference_limit', params: { limit: 8 }, message,
+    })
+  })
+
+  it('reads older drawer codes from error and keeps uncoded text', async () => {
+    i18n.global.setLocaleMessage('en', await loadLocaleMessages('en'))
+    i18n.global.locale.value = 'en'
+    const request = previewSessionRequest('/embed-api/solo/r', 'tk')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'csrf', message: '请求未通过安全校验' }), { status: 403 })))
+    await expect(request('/messages')).rejects.toMatchObject({ status: 403, message: i18n.global.t('common.apiErrors.csrf') })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: '会话已关闭' }), { status: 500 })))
+    await expect(request('/messages')).rejects.toMatchObject({ status: 500, message: '会话已关闭' })
   })
 })

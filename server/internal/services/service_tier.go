@@ -12,7 +12,7 @@ import (
 )
 
 func serviceTierUnavailable() error {
-	return soloErr(http.StatusBadRequest, apperr.ServiceTierUnavailable, "所选模型不支持该速度档位")
+	return soloErr(http.StatusBadRequest, apperr.ServiceTierUnavailable, "the selected model does not support this speed tier")
 }
 
 // configuredServiceTiers never returns nil so API views always carry a list.

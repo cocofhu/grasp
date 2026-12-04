@@ -144,7 +144,7 @@ func TestSoloCommandValidation(t *testing.T) {
 		if !errors.As(err, &rejection) || rejection.Code != tc.code {
 			t.Fatalf("%q: expected %s, got %v", tc.turn.Text, tc.code, err)
 		}
-		if tc.cause != nil && (!errors.Is(err, tc.cause) || rejection.Msg != tc.cause.Error()) {
+		if tc.cause != nil && !errors.Is(err, tc.cause) {
 			t.Fatalf("%q: expected cause %v, got %v", tc.turn.Text, tc.cause, err)
 		}
 	}
