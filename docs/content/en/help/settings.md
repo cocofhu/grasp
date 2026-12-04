@@ -7,21 +7,21 @@ order: 50
 keywords: [General, settings, capacity, idle reclaim, memory, timeout, GRASP_CHAT_IDLE_SEC, GRASP_SANDBOX_MEMORY_MB]
 ---
 
-Open Settings → General. Each numeric field displays the source of its active value. Fields overridden by environment variables appear read-only; administrators must update the deployment configuration and restart the relevant service to change them.
+Open Settings → General. The page lists Workspace information, Brand copy, and Sandbox resources in a single column; after editing, use **Save** at the bottom, which stays visible while you scroll. Expand **About these limits** at the bottom of Sandbox resources to see the source and rules for each numeric field. Fields overridden by environment variables are marked **Env locked** and appear read-only; administrators must update the deployment configuration and restart the relevant service to change them.
 
-## Sandbox idle reclaim {#sandbox-idle}
+## E2B idle reclaim time {#sandbox-idle}
 
 **Default 360 minutes; minimum 1 minute.** Applies to automatic idle reclaim on E2B backends only. The countdown begins once a complete model turn finishes and the message queue is empty; viewing the web UI, opening previews, or using a regular terminal does not reset it. While a local IDE remains connected through the Grasp SSH gateway, reclaim is deferred until the last connection closes, after which a fresh interval starts.
 
 Changes take effect on subsequent idle checks and can be verified alongside the backend type in Solo's sandbox info panel. To exempt a single session, toggle **Never auto-reclaim** from the sidebar context menu or **Keep running** in the sandbox info panel. Docker and Kubernetes sandboxes are released when stopped, closed, or cancelled. YAML key: `sandbox.idle_ttl_minutes`.
 
-## Maximum active sandboxes {#sandbox-capacity}
+## Sandbox limit {#sandbox-capacity}
 
 **Default 15; minimum 1.** Shared across all workloads and backends; sandboxes that are provisioning, active, or still tearing down all count toward the cap. Once reached, new creations and restores are throttled and incoming workflow runs queue; this cap also serves as the workflow concurrency limit.
 
-Verify active usage against the limit after saving. Lowering the cap allows existing workloads to finish and holds new requests until slots become available. YAML key: `sandbox.max_sandboxes`.
+**Sandboxes in use** at the top of Sandbox resources shows current usage against the limit and refreshes every 5 seconds. Lowering the cap allows existing workloads to finish and holds new requests until slots become available. YAML key: `sandbox.max_sandboxes`.
 
-## Sandbox memory override {#sandbox-memory}
+## Memory per sandbox {#sandbox-memory}
 
 **Default 0 (follows gateway or template defaults).** Any nonzero value must be at least `1024` MiB and applies to newly created sandboxes only. Docker and Kubernetes values must fit within the gateway resource cap, while E2B values must match the selected template specification. The agent, build processes, and embedded browser share this memory allocation.
 

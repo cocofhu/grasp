@@ -476,8 +476,7 @@ export interface PlatformStatusMetrics {
   timezone?: string
 }
 
-// SettingItem is one platform scheduling knob: its effective value, where it
-// came from (env|db|config) and whether it's pinned by an env var (read-only).
+/** A setting's configured value, source, and editability. */
 export interface SettingItem {
   key: string
   label: string
@@ -488,6 +487,8 @@ export interface SettingItem {
   max?: number
   source: 'env' | 'db' | 'config'
   locked: boolean
+  /** Optional reason supplied for a locked sandbox memory setting. */
+  lockReason?: 'template' | 'unavailable'
 }
 
 export interface BrandSettings {
