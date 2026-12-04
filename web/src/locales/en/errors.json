@@ -10,7 +10,6 @@
     "commit_name_invalid": "The commit author name can be up to 120 characters and cannot contain angle brackets or line breaks.",
     "content_required": "Enter a message.",
     "credential_unavailable": "The credential service is unavailable.",
-    "internal_error": "The request failed. Try again.",
     "name_required": "Enter a repository name.",
     "name_taken": "A repository with this name already exists.",
     "name_too_long": "Repository names can be up to 80 characters.",

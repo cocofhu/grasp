@@ -50,6 +50,14 @@ describe('req error mapping', () => {
     await expect(req('/x', { method: 'POST', body: '{}' })).rejects.toThrow('bad name')
   })
 
+  it.each(['en', 'zh-CN'] as const)('keeps an uncoded Solo error in %s', async (locale) => {
+    i18n.global.setLocaleMessage(locale, await loadLocaleMessages(locale))
+    i18n.global.locale.value = locale
+    const message = '会话已关闭'
+    respond(500, { error: message })
+    await expect(req('/solo/sessions/s-1')).rejects.toMatchObject({ status: 500, message })
+  })
+
   it.each([true, false])('passes clarify_visit_ended autoRetryOnResume=%s through', async (autoRetryOnResume) => {
     respond(409, { error: '运行已结束，这条消息没有发送', code: 'clarify_visit_ended', autoRetryOnResume })
     const err = await req('/runs/r/nodes/n/reply', { method: 'POST', body: '{}' }).catch((e) => e)

@@ -12,7 +12,8 @@ func writeError(c *gin.Context, err error) {
 	var failure *apperr.Error
 	if !errors.As(err, &failure) {
 		_ = c.Error(err)
-		failure = apperr.Wrap(err, http.StatusInternalServerError, apperr.InternalError, err.Error(), nil)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
 	}
 	c.JSON(failure.Status, failure.Response())
 }

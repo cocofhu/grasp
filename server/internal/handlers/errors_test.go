@@ -45,3 +45,20 @@ func TestWriteErrorPreservesTheLegacyShapeWithoutParams(t *testing.T) {
 		t.Fatalf("error response: %d %s", w.Code, w.Body)
 	}
 }
+
+func TestWriteErrorPreservesUncodedError(t *testing.T) {
+	cause := errors.New("会话已关闭")
+	w := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(w)
+	writeError(ctx, cause)
+	var payload map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusInternalServerError || len(payload) != 1 || payload["error"] != cause.Error() {
+		t.Fatalf("error response: %d %s", w.Code, w.Body)
+	}
+	if logged := ctx.Errors.Last(); logged == nil || logged.Err != cause {
+		t.Fatalf("context errors = %v, want %v", ctx.Errors, cause)
+	}
+}

@@ -14,7 +14,6 @@ const (
 	CommitNameInvalid      = "commit_name_invalid"
 	ContentRequired        = "content_required"
 	CredentialUnavailable  = "credential_unavailable"
-	InternalError          = "internal_error"
 	NameRequired           = "name_required"
 	NameTaken              = "name_taken"
 	NameTooLong            = "name_too_long"
@@ -50,7 +49,6 @@ var codes = []string{
 	CommitNameInvalid,
 	ContentRequired,
 	CredentialUnavailable,
-	InternalError,
 	NameRequired,
 	NameTaken,
 	NameTooLong,

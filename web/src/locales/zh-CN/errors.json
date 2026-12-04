@@ -10,7 +10,6 @@
     "commit_name_invalid": "提交用户名不能包含 <、>、换行，且不超过 120 个字符",
     "content_required": "消息不能为空",
     "credential_unavailable": "凭据服务不可用",
-    "internal_error": "请求失败，请重试。",
     "name_required": "仓库名称不能为空",
     "name_taken": "已存在同名仓库",
     "name_too_long": "仓库名称不能超过 80 个字符",
