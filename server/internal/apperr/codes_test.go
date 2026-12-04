@@ -58,28 +58,56 @@ func TestCodesListsEveryDeclaredCode(t *testing.T) {
 // is only a fallback for logs and old clients and must not duplicate the copy.
 func TestTranslatedCodesUseEnglishFallbacks(t *testing.T) {
 	codes := declaredCodes(t)
-	root := filepath.Join("..", "..")
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	inspectServerCalls(t, func(fset *token.FileSet, call *ast.CallExpr) {
+		if !slices.ContainsFunc(call.Args, func(arg ast.Expr) bool { return isCodeRef(arg, codes) }) {
+			return
+		}
+		for _, arg := range call.Args {
+			ast.Inspect(arg, func(n ast.Node) bool {
+				if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.ContainsFunc(lit.Value, isHan) {
+					t.Errorf("%s: translated code with Chinese fallback %s", fset.Position(lit.Pos()), lit.Value)
+				}
+				return true
+			})
+		}
+	})
+}
+
+func TestErrorsUseDeclaredCodes(t *testing.T) {
+	inspectServerCalls(t, func(fset *token.FileSet, call *ast.CallExpr) {
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || len(call.Args) < 3 {
+			return
+		}
+		pkg, ok := sel.X.(*ast.Ident)
+		if !ok || pkg.Name != "apperr" || (sel.Sel.Name != "New" && sel.Sel.Name != "Wrap") {
+			return
+		}
+		code := call.Args[1]
+		if sel.Sel.Name == "Wrap" {
+			code = call.Args[2]
+		}
+		if lit, ok := code.(*ast.BasicLit); ok {
+			t.Errorf("%s: declare code %s in codes.go", fset.Position(lit.Pos()), lit.Value)
+		}
+	})
+}
+
+// inspectServerCalls visits every call in the server module's non-test sources.
+func inspectServerCalls(t *testing.T, visit func(fset *token.FileSet, call *ast.CallExpr)) {
+	t.Helper()
+	fset := token.NewFileSet()
+	err := filepath.WalkDir(filepath.Join("..", ".."), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
-		fset := token.NewFileSet()
 		file, err := parser.ParseFile(fset, path, nil, 0)
 		if err != nil {
 			return err
 		}
 		ast.Inspect(file, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok || !slices.ContainsFunc(call.Args, func(arg ast.Expr) bool { return isCodeRef(arg, codes) }) {
-				return true
-			}
-			for _, arg := range call.Args {
-				ast.Inspect(arg, func(n ast.Node) bool {
-					if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.ContainsFunc(lit.Value, isHan) {
-						t.Errorf("%s: translated code with Chinese fallback %s", fset.Position(lit.Pos()), lit.Value)
-					}
-					return true
-				})
+			if call, ok := n.(*ast.CallExpr); ok {
+				visit(fset, call)
 			}
 			return true
 		})

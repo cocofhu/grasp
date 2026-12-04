@@ -34,6 +34,35 @@ func soloWrap(err error, status int, code, msg string, params map[string]any) er
 	return apperr.Wrap(err, status, code, msg, params)
 }
 
+func agentNotFound(name string) error {
+	return soloErrParams(http.StatusBadRequest, apperr.AgentNotFound, "agent %q not found", map[string]any{"agent": name}, name)
+}
+
+func sessionClosed() error {
+	return soloErr(http.StatusConflict, apperr.SessionClosed, "session is closed; restart it first")
+}
+
+func modelNotInConfiguration() error {
+	return soloErr(http.StatusBadRequest, apperr.ModelNotInConfiguration, "model is not in the agent's model configuration")
+}
+
+func modelUnavailable() error {
+	return soloErr(http.StatusBadRequest, apperr.ModelUnavailable, "model is no longer available")
+}
+
+func configurationUnavailable() error {
+	return soloErr(http.StatusBadRequest, apperr.ConfigurationUnavailable, "model group does not exist or is disabled")
+}
+
+func reasoningEffortUnavailable() error {
+	return soloErr(http.StatusBadRequest, apperr.ReasoningEffortUnavailable, "model does not support this reasoning effort")
+}
+
+func sandboxLimit(lim ErrSandboxLimit) error {
+	return soloWrap(lim, http.StatusConflict, apperr.SandboxLimit, fmt.Sprintf("sandbox limit (%d) reached", lim.Max),
+		map[string]any{"max": lim.Max})
+}
+
 // ProjectInput is the create / update shape of a project.
 type ProjectInput struct {
 	Name          string `json:"name"`
@@ -127,9 +156,24 @@ func (s *ProjectService) checkCredential(in ProjectInput) error {
 		return soloErr(http.StatusServiceUnavailable, apperr.CredentialUnavailable, "credential service is unavailable")
 	}
 	if err := runtime.CheckRepoCredential(in.RepoURL, in.CredentialID, s.gitCredential); err != nil {
-		return soloErr(http.StatusBadRequest, "credential_invalid", "仓库凭据不可用：%s", err.Error())
+		return soloWrap(err, http.StatusBadRequest, repoCredentialCode(err), "repository credential cannot be used", nil)
 	}
 	return nil
+}
+
+func repoCredentialCode(err error) string {
+	switch {
+	case errors.Is(err, runtime.ErrRepoCredentialMissing):
+		return apperr.CredentialMissing
+	case errors.Is(err, runtime.ErrRepoCredentialToken):
+		return apperr.CredentialTokenInvalid
+	case errors.Is(err, runtime.ErrRepoCredentialProtocol):
+		return apperr.CredentialProtocolMismatch
+	case errors.Is(err, runtime.ErrRepoCredentialHost):
+		return apperr.CredentialHostMismatch
+	default:
+		return apperr.CredentialInvalid
+	}
 }
 
 func applyProjectInput(p *models.Project, in ProjectInput) {

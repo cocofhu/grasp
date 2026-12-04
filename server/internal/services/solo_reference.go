@@ -97,7 +97,7 @@ func (s *SoloService) prepareSoloReference(row *models.SoloSession, target strin
 	var other models.SoloSession
 	// Another user's session answers exactly like a missing one.
 	if target == "" || s.db.Where("id = ? AND user_id = ?", target, row.UserID).First(&other).Error != nil {
-		return models.MessageReference{}, soloErr(http.StatusNotFound, "reference_not_found", "引用的会话不存在")
+		return models.MessageReference{}, soloErr(http.StatusNotFound, apperr.ReferenceSessionNotFound, "referenced session not found")
 	}
 	return models.MessageReference{Kind: models.ReferenceKindSolo, Target: other.ID, Title: other.Title}, nil
 }
@@ -106,7 +106,8 @@ func (s *SoloService) prepareGitHubReference(ctx context.Context, row *models.So
 	t, ok := parseGitHubTarget(target, nil)
 	segment := githubURLSegment(target)
 	if !ok || (segment != "" && (segment == "discussions") != (kind == models.ReferenceKindGitHubDiscussion)) {
-		return models.MessageReference{}, soloErr(http.StatusBadRequest, "reference_target_invalid", "无法识别的 GitHub 引用 %q", target)
+		return models.MessageReference{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceGitHubInvalid,
+			"unrecognized GitHub reference %q", map[string]any{"target": target}, target)
 	}
 	ref := models.MessageReference{Kind: kind, Target: t.String(), Title: t.String(), URL: t.URL(kind), Access: models.ReferenceAccessUnchecked}
 	token := s.githubToken(row, t.Owner, t.Repo)

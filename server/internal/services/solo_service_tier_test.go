@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -187,7 +188,7 @@ func TestSoloServiceTierAppliesAndRollsBackWithoutClobberingANewerChoice(t *test
 			if outcome != "success" && (stored.CurrentServiceTier != "" || stored.AppliedServiceTier != "") {
 				t.Fatalf("failed tier was not rolled back: %+v", stored)
 			}
-			if outcome == "rollback" && stored.ModelNotice != soloModelSwitchFailed || outcome == "newer-choice" && stored.ModelNotice != "" {
+			if outcome == "rollback" && stored.ModelNotice != apperr.ModelSwitchFailed || outcome == "newer-choice" && stored.ModelNotice != "" {
 				t.Fatalf("rollback clobbered a newer setting or lost notice: %+v", stored)
 			}
 		})

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
@@ -67,7 +68,7 @@ func TestAlignChatRoutePostsOnTheNextTurnAndRollsBack(t *testing.T) {
 	p.sessions[reactKey(req)] = &reactSession{sb: &sandbox.Sandbox{Host: host, Port: port, Password: "secret"}, acp: acp}
 
 	notice, aligned, err := p.AlignChatRoute(context.Background(), req)
-	if err != nil || !aligned || notice != visitModelSwitchFailed {
+	if err != nil || !aligned || notice != apperr.ModelSwitchFailed {
 		t.Fatalf("rollback notice: %q aligned=%v err=%v", notice, aligned, err)
 	}
 	if len(posts) != 2 || posts[0] != "new/high" || posts[1] != "old/low" {

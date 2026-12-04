@@ -37,7 +37,7 @@ func (s *SoloService) Stop(ctx context.Context, id, user string) (*SoloSessionVi
 		return s.Get(ctx, id, user)
 	case models.SoloStatusRunning:
 	default:
-		return nil, soloErr(http.StatusConflict, "session_not_running", "会话未在运行，无法停止")
+		return nil, soloErr(http.StatusConflict, apperr.SessionNotRunning, "session is not running")
 	}
 	if s.sbx == nil || row.SandboxID == 0 {
 		return nil, soloErr(http.StatusServiceUnavailable, apperr.BackupUnavailable, "workspace backup is unavailable")
@@ -53,7 +53,7 @@ func (s *SoloService) Stop(ctx context.Context, id, user string) (*SoloSessionVi
 		return nil, res.Error
 	}
 	if res.RowsAffected == 0 {
-		return nil, soloErr(http.StatusConflict, "session_not_running", "会话未在运行，无法停止")
+		return nil, soloErr(http.StatusConflict, apperr.SessionNotRunning, "session is not running")
 	}
 	s.publishStatus(id)
 	go s.finishStop(*row)
@@ -101,7 +101,7 @@ func (s *SoloService) Resume(ctx context.Context, id, user string) (*SoloSession
 		return nil, errors.New("solo unavailable")
 	}
 	if _, ok := s.agents.Get(row.AgentName); !ok {
-		return nil, soloErr(http.StatusBadRequest, "agent_not_found", "Agent %q 已不存在，无法恢复", row.AgentName)
+		return nil, agentNotFound(row.AgentName)
 	}
 	now := time.Now()
 	res := s.db.Model(&models.SoloSession{}).Where("id = ? AND status = ?", id, models.SoloStatusStopped).
@@ -126,16 +126,18 @@ func (s *SoloService) Wake(ctx context.Context, id, user string) (*SoloSessionVi
 		return nil, err
 	}
 	if row.Status != models.SoloStatusRunning || row.SandboxID == 0 {
-		return nil, soloErr(http.StatusConflict, "session_not_running", "会话未在运行，无法恢复环境")
+		return nil, soloErr(http.StatusConflict, apperr.SessionNotRunning, "session is not running")
 	}
 	if s.sbx == nil {
 		return nil, errors.New("solo unavailable")
 	}
 	if err := s.sbx.EnsureSoloRunning(ctx, row.SandboxID); err != nil {
 		if errors.Is(err, sandbox.ErrPausePending) {
-			return nil, soloErr(http.StatusServiceUnavailable, sandbox.PausePendingCode, "%s", sandbox.ErrPausePending)
+			return nil, soloWrap(err, http.StatusServiceUnavailable, apperr.PausePending, "sandbox is saving a snapshot; retry shortly", nil)
 		}
-		return nil, soloErr(http.StatusBadGateway, "wake_failed", "%s", truncErr(err))
+		reason := truncErr(err)
+		return nil, soloWrap(err, http.StatusBadGateway, apperr.WakeFailed, "environment wake failed: "+reason,
+			map[string]any{"reason": reason})
 	}
 	return s.Get(ctx, id, user)
 }

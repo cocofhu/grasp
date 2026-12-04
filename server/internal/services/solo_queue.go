@@ -116,7 +116,7 @@ func (s *SoloService) sendSoloTurn(row *models.SoloSession, turn *soloTurn, inpu
 		}
 	}
 	if row.Status == models.SoloStatusClosed {
-		return 0, soloErr(http.StatusConflict, "session_closed", "会话已关闭，请先重新启动")
+		return 0, sessionClosed()
 	}
 	if row.Status == models.SoloStatusError {
 		return 0, soloErr(http.StatusConflict, apperr.SessionError, "sandbox is unavailable; restart the session")

@@ -44,7 +44,7 @@ func TestScopedReferencesSearchAndPrepare(t *testing.T) {
 		t.Fatalf("prepared: %+v %v", refs, err)
 	}
 	var se *SoloError
-	if _, err := solo.PrepareScopedReferences(ctx, scope, []ReferenceInput{{Kind: "solo", Target: "bob1"}}); !errors.As(err, &se) || se.Code != "reference_not_found" {
+	if _, err := solo.PrepareScopedReferences(ctx, scope, []ReferenceInput{{Kind: "solo", Target: "bob1"}}); !errors.As(err, &se) || se.Code != "reference_session_not_found" {
 		t.Fatalf("foreign session: %v", err)
 	}
 	var many []ReferenceInput

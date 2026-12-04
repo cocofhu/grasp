@@ -47,10 +47,6 @@ const (
 	SoloEventExecution = "execution"
 )
 
-// soloModelSwitchFailed is stored on the session and localized by the client
-// after a sandbox reject rolls the selection back.
-const soloModelSwitchFailed = "model_switch_failed"
-
 // Solo turn phases reported while busy.
 const (
 	SoloPhasePreparing = "preparing"
@@ -257,7 +253,7 @@ func (s *SoloService) load(id string) (*models.SoloSession, error) {
 	var row models.SoloSession
 	if err := s.db.Where("id = ?", strings.TrimSpace(id)).First(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, soloErr(http.StatusNotFound, "session_not_found", "Solo 会话不存在")
+			return nil, soloErr(http.StatusNotFound, apperr.SessionNotFound, "solo session not found")
 		}
 		return nil, err
 	}
@@ -271,7 +267,7 @@ func (s *SoloService) Require(id, user string) (*models.SoloSession, error) {
 		return nil, err
 	}
 	if row.UserID != user {
-		return nil, soloErr(http.StatusNotFound, "session_not_found", "Solo 会话不存在")
+		return nil, soloErr(http.StatusNotFound, apperr.SessionNotFound, "solo session not found")
 	}
 	return row, nil
 }
@@ -299,19 +295,19 @@ func (s *SoloService) acceptInitialModel(agent Agent, requested string) (string,
 		return "", nil
 	}
 	if agent.ModelBinding == nil || agent.ModelBinding.Kind != "configuration" || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
-		return "", soloErr(http.StatusBadRequest, "model_not_in_configuration", "所选模型不在该 Agent 的模型配置中")
+		return "", modelNotInConfiguration()
 	}
 	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
 	if err != nil || configuration.State != "active" || configuration.Backend != strings.TrimSpace(agent.AcpBackend) {
-		return "", soloErr(http.StatusBadRequest, "model_not_in_configuration", "所选模型不在该 Agent 的模型配置中")
+		return "", modelNotInConfiguration()
 	}
 	if !modelrouting.AcceptsConfiguredModel(configuration.Binding, requested) {
-		return "", soloErr(http.StatusBadRequest, "model_not_in_configuration", "所选模型不在该 Agent 的模型配置中")
+		return "", modelNotInConfiguration()
 	}
 	if configuration.Binding.Kind == "connection" {
 		connection, connErr := NewModelConnectionService(s.db).Get(configuration.Binding.ConnectionID)
 		if connErr != nil || !modelrouting.ModelInCatalog(connection, requested) {
-			return "", soloErr(http.StatusBadRequest, "model_unavailable", "所选模型已不可用")
+			return "", modelUnavailable()
 		}
 	}
 	if requested == strings.TrimSpace(configuration.Binding.ModelID) {
@@ -479,7 +475,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	agentName := strings.TrimSpace(in.AgentName)
 	agent, ok := s.agents.Get(agentName)
 	if !ok {
-		return nil, soloErr(http.StatusBadRequest, "agent_not_found", "Agent %q 不存在", agentName)
+		return nil, agentNotFound(agentName)
 	}
 	if strings.TrimSpace(s.sbx.effectiveAgent(agent).AcpBackend) == "" {
 		return nil, soloErrParams(http.StatusBadRequest, apperr.AgentNoBackend, "agent %q has no coding CLI configured",
@@ -544,7 +540,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 		s.db.Delete(&models.SoloSession{}, "id = ?", row.ID)
 		var lim ErrSandboxLimit
 		if errors.As(err, &lim) {
-			return nil, &SoloError{Status: http.StatusConflict, Code: "sandbox_limit", Msg: err.Error()}
+			return nil, sandboxLimit(lim)
 		}
 		return nil, err
 	}
@@ -586,7 +582,7 @@ func (s *SoloService) SetKeepAlive(ctx context.Context, id, user string, on bool
 		return nil, err
 	}
 	if row.Status == models.SoloStatusClosed {
-		return nil, soloErr(http.StatusConflict, "session_closed", "会话已关闭")
+		return nil, sessionClosed()
 	}
 	if err := s.db.Model(&models.SoloSession{}).Where("id = ?", row.ID).Update("keep_alive", on).Error; err != nil {
 		return nil, err
@@ -632,10 +628,10 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 		return nil, err
 	}
 	if row.Status == models.SoloStatusStarting || row.Status == models.SoloStatusRunning || row.Status == models.SoloStatusStopping {
-		return nil, soloErr(http.StatusConflict, "session_active", "会话仍在运行，无需重新启动")
+		return nil, soloErr(http.StatusConflict, apperr.SessionActive, "session is still running")
 	}
 	if _, ok := s.agents.Get(row.AgentName); !ok {
-		return nil, soloErr(http.StatusBadRequest, "agent_not_found", "Agent %q 已不存在，无法重新启动", row.AgentName)
+		return nil, agentNotFound(row.AgentName)
 	}
 	if err := s.destroySandbox(ctx, row.SandboxID); err != nil {
 		return nil, err
@@ -654,7 +650,7 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 		s.publishStatus(id)
 		var lim ErrSandboxLimit
 		if errors.As(err, &lim) {
-			return nil, &SoloError{Status: http.StatusConflict, Code: "sandbox_limit", Msg: err.Error()}
+			return nil, sandboxLimit(lim)
 		}
 		return nil, err
 	}
@@ -670,7 +666,7 @@ func (s *SoloService) Delete(ctx context.Context, id, user string) error {
 		return err
 	}
 	if row.Status == models.SoloStatusStarting || row.Status == models.SoloStatusRunning || row.Status == models.SoloStatusStopping {
-		return soloErr(http.StatusConflict, "session_active", "请先关闭会话再删除")
+		return soloErr(http.StatusConflict, apperr.SessionCloseRequired, "close the session before deleting it")
 	}
 	if err := s.destroySandbox(ctx, row.SandboxID); err != nil {
 		return err

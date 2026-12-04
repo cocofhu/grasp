@@ -140,7 +140,7 @@ describe('sidebar 历史执行 row menu', () => {
 
   it('keeps the row and shows the reason when the server refuses, and cancel closes the dialog', async () => {
     mocks.deleteRun.mockRejectedValue(httpError(409, 'cannot delete run'))
-    mocks.deleteSoloSession.mockRejectedValue(httpError(409, '请先关闭会话再删除', 'session_active'))
+    mocks.deleteSoloSession.mockRejectedValue(httpError(409, '请先关闭会话再删除', 'session_close_required'))
     const { wrapper } = await setup('/')
     await openMenu(wrapper, '[data-run-id="r3"]')
     await click('[data-testid="sidebar-recent-menu-delete"]')

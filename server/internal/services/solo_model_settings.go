@@ -51,7 +51,7 @@ func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user
 		return nil, err
 	}
 	if row.Status == models.SoloStatusClosed {
-		return nil, soloErr(http.StatusConflict, "session_closed", "会话已关闭，请先重新启动")
+		return nil, sessionClosed()
 	}
 	if row.Status == models.SoloStatusError {
 		return nil, soloErr(http.StatusConflict, apperr.SessionError, "sandbox is unavailable; restart the session")
@@ -61,7 +61,7 @@ func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user
 	}
 	agent, ok := s.agents.Get(row.AgentName)
 	if !ok {
-		return nil, soloErr(http.StatusBadRequest, "agent_not_found", "Agent %q 不存在", row.AgentName)
+		return nil, agentNotFound(row.AgentName)
 	}
 	if s.sbx != nil {
 		agent = s.sbx.effectiveAgent(agent)
@@ -222,7 +222,7 @@ func (s *SoloService) validateReasoningEffort(agent Agent, model, effort string)
 			return nil
 		}
 	}
-	return soloErr(http.StatusBadRequest, "reasoning_effort_unavailable", "所选模型不支持该推理强度")
+	return reasoningEffortUnavailable()
 }
 
 // liveReasoningEfforts uses a running DSH session's negotiated ACP choices only
@@ -289,7 +289,7 @@ func (s *SoloService) validateSessionReasoningEffort(ctx context.Context, row *m
 				return nil
 			}
 		}
-		return soloErr(http.StatusBadRequest, "reasoning_effort_unavailable", "所选模型不支持该推理强度")
+		return reasoningEffortUnavailable()
 	}
 	return s.validateReasoningEffort(agent, model, effort)
 }
@@ -391,14 +391,14 @@ func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandbo
 			}
 		}
 		res := s.db.Model(&models.SoloSession{}).Where("id = ? AND current_model_id = ? AND current_model_set = ? AND COALESCE(current_reasoning_effort, '') = ? AND COALESCE(current_configuration_id, '') = ? AND COALESCE(current_service_tier, '') = ?", row.ID, row.CurrentModelID, row.CurrentModelSet, row.CurrentReasoningEffort, row.CurrentConfigurationID, row.CurrentServiceTier).Updates(map[string]any{
-			"current_configuration_id": appliedConfiguration, "current_model_id": applied, "current_model_set": true, "current_reasoning_effort": appliedEffort, "current_service_tier": appliedTier, "model_notice": soloModelSwitchFailed,
+			"current_configuration_id": appliedConfiguration, "current_model_id": applied, "current_model_set": true, "current_reasoning_effort": appliedEffort, "current_service_tier": appliedTier, "model_notice": apperr.ModelSwitchFailed,
 		})
 		if res.Error == nil && res.RowsAffected > 0 {
 			c.stream.Session(SoloEventModel, map[string]any{
 				"currentConfigurationId": appliedConfiguration, "currentModelId": applied, "currentModelSet": true, "reasoningEffort": appliedEffort,
 				"serviceTier":  appliedTier,
 				"serviceTiers": configuredServiceTiers(s.db, appliedConfiguration, applied),
-				"modelNotice":  soloModelSwitchFailed, "error": "切换模型设置失败，已恢复原来的设置",
+				"modelNotice":  apperr.ModelSwitchFailed, "error": "model switch failed; previous settings were restored",
 			}, chatsession.KeepNone)
 		}
 		log.Warn().Err(err).Str("session", row.ID).Str("configuration", desiredConfiguration).Str("model", desired).Msg("solo model switch rolled back")

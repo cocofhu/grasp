@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
@@ -66,11 +67,12 @@ func (s *ArtifactService) artifactReferenceRecord(ctx context.Context, id string
 // when revision is 0.
 func (s *ArtifactService) prepareArtifactReference(ctx context.Context, id string, revision int) (models.MessageReference, error) {
 	if revision < 0 {
-		return models.MessageReference{}, soloErr(http.StatusBadRequest, "reference_target_invalid", "无效的产物版本 %d", revision)
+		return models.MessageReference{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceRevisionInvalid,
+			"invalid artifact revision %d", map[string]any{"revision": revision}, revision)
 	}
 	a, err := s.artifactReferenceRecord(ctx, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return models.MessageReference{}, soloErr(http.StatusNotFound, "reference_not_found", "引用的产物不存在")
+		return models.MessageReference{}, soloErr(http.StatusNotFound, apperr.ReferenceArtifactNotFound, "referenced artifact not found")
 	}
 	if err != nil {
 		return models.MessageReference{}, err
@@ -82,7 +84,8 @@ func (s *ArtifactService) prepareArtifactReference(ctx context.Context, id strin
 			return models.MessageReference{}, err
 		}
 		if count == 0 {
-			return models.MessageReference{}, soloErr(http.StatusNotFound, "reference_not_found", "引用的产物版本 v%d 不存在", revision)
+			return models.MessageReference{}, soloErrParams(http.StatusNotFound, apperr.ReferenceRevisionNotFound,
+				"referenced artifact revision v%d not found", map[string]any{"revision": revision}, revision)
 		}
 		current = revision
 	}

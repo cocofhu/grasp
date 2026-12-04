@@ -28,8 +28,8 @@ func TestProjectValidatesCredentialAndCommitAuthor(t *testing.T) {
 		in   ProjectInput
 		code string
 	}{
-		{ProjectInput{CredentialID: "gone"}, "credential_invalid"},
-		{ProjectInput{CredentialID: "gl"}, "credential_invalid"},
+		{ProjectInput{CredentialID: "gone"}, "credential_missing"},
+		{ProjectInput{CredentialID: "gl"}, "credential_host_mismatch"},
 		{ProjectInput{CommitName: "Ada <ada@example.com>"}, "commit_name_invalid"},
 		{ProjectInput{CommitName: "Ada\nLovelace"}, "commit_name_invalid"},
 		{ProjectInput{CommitName: strings.Repeat("a", 121)}, "commit_name_invalid"},
@@ -52,7 +52,7 @@ func TestProjectValidatesCredentialAndCommitAuthor(t *testing.T) {
 		t.Fatalf("project = %+v", p)
 	}
 	in.RepoURL = "git@github.com:team/web.git"
-	if _, err := s.Update(p.ID, in); projectErrCode(err) != "credential_invalid" {
+	if _, err := s.Update(p.ID, in); projectErrCode(err) != "credential_protocol_mismatch" {
 		t.Fatalf("token kept on an SSH address: %v", err)
 	}
 	in.CredentialID = ""

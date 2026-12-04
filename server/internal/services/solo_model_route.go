@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
@@ -15,18 +16,18 @@ import (
 // the saved Agent is untouched.
 func selectSoloConfiguration(db *gorm.DB, agent Agent, configurationID string) (Agent, error) {
 	if err := modelrouting.ValidateConfigurationReference(agent.ModelBinding); err != nil {
-		return Agent{}, soloErr(http.StatusBadRequest, "model_not_in_configuration", "%s", err)
+		return Agent{}, soloWrap(err, http.StatusBadRequest, apperr.AgentModelConfigurationInvalid, err.Error(), nil)
 	}
 	id := strings.TrimSpace(configurationID)
 	if id == "" {
 		id = agent.ModelBinding.ConfigurationID
 	}
 	if !modelrouting.HasConfiguration(agent.ModelBinding, id) {
-		return Agent{}, soloErr(http.StatusBadRequest, "model_not_in_configuration", "所选模型组未绑定到该 Agent")
+		return Agent{}, soloErr(http.StatusBadRequest, apperr.ConfigurationNotBound, "model group is not bound to the agent")
 	}
 	configuration, err := NewModelConfigurationService(db).Get(id)
 	if err != nil || configuration.State != "active" {
-		return Agent{}, soloErr(http.StatusBadRequest, "model_unavailable", "所选模型组不存在或已停用")
+		return Agent{}, configurationUnavailable()
 	}
 	if _, err := ParseAcpBackend(configuration.Backend); err != nil {
 		return Agent{}, fmt.Errorf("selected model group: %w", err)
@@ -60,7 +61,7 @@ func (s *SoloService) sessionAgent(row *models.SoloSession) (Agent, error) {
 	}
 	agent, ok := s.agents.Get(row.AgentName)
 	if !ok {
-		return Agent{}, soloErr(http.StatusBadRequest, "agent_not_found", "Agent %q 不存在", row.AgentName)
+		return Agent{}, agentNotFound(row.AgentName)
 	}
 	if s.sbx != nil {
 		agent = s.sbx.effectiveAgent(agent)

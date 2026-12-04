@@ -18,7 +18,7 @@ All notable public-release changes are documented here.
 
 - 侧栏删除的运行或 Solo 会话不会再被一次过期的列表刷新短暂带回；Solo 会话重命名最长 60 字，超出时直接提示，不再被服务端悄悄截断；在「历史执行」里改名的运行，若仍有待处理项，「正在执行」里也同步显示新名字。
 
-- Solo 和仓库常见操作中的错误会按界面语言展示，例如分支名非法、目录名冲突和会话恢复中；启动工作流、分享页发消息和预览页对话抽屉里的同类错误也一样，抽屉不再显示 `csrf` 这类内部代码。这些错误响应的 `message` 和 `error` 字段改为英文诊断文字，界面文案以错误码为准。
+- Solo 和仓库常见操作中的错误会按界面语言展示，例如分支名非法、目录名冲突和会话恢复中；启动工作流、分享页发消息和预览页对话抽屉里的同类错误也一样，抽屉不再显示 `csrf` 这类内部代码。这些错误响应的 `message` 和 `error` 字段改为英文诊断文字，界面文案以错误码为准。Solo 和仓库接口的错误全部改用登记过的错误码：仓库凭据错误细分为 `credential_missing`、`credential_token_invalid`、`credential_protocol_mismatch`、`credential_host_mismatch`，英文界面也能看到具体原因；原来一个码表示多种情况的拆开，`reference_not_found` 拆为 `reference_session_not_found`、`reference_artifact_not_found`、`reference_revision_not_found`，`reference_target_invalid` 拆为 `reference_revision_invalid`、`reference_github_invalid`，删除仍在运行的会话返回 `session_close_required`，模型组不存在或已停用返回 `configuration_unavailable`，模型组未绑定返回 `configuration_not_bound`，Agent 模型配置无效返回 `agent_model_configuration_invalid`，访问模型选择返回 `visit_ended` 和 `visit_not_started`。
 
 - 对话中的引导（Steer）图片改为与普通消息相同的小方形缩略图，宽幅截图不再铺满对话列，点击仍可放大。
 

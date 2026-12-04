@@ -35,8 +35,8 @@ describe('req error mapping', () => {
   it('keeps the server message for a code outside the manifest', async () => {
     i18n.global.setLocaleMessage('en', await loadLocaleMessages('en'))
     i18n.global.locale.value = 'en'
-    respond(400, { code: 'credential_invalid', message: '仓库凭据不可用：expired', error: '仓库凭据不可用：expired' })
-    await expect(req('/x')).rejects.toMatchObject({ code: 'credential_invalid', message: '仓库凭据不可用：expired' })
+    respond(400, { code: 'unmigrated_code', message: '仓库凭据不可用：expired', error: '仓库凭据不可用：expired' })
+    await expect(req('/x')).rejects.toMatchObject({ code: 'unmigrated_code', message: '仓库凭据不可用：expired' })
   })
 
   it('keeps metadata and message for a non-draining 503', async () => {

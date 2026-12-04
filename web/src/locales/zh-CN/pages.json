@@ -3416,16 +3416,6 @@
       "env": {
         "remoteDefault": "远端默认分支"
       },
-      "errors": {
-        "session_closed": "会话已关闭，请先重新启动",
-        "agent_not_found": "Agent 不存在",
-        "model_not_in_configuration": "所选模型不在该 Agent 的模型配置中",
-        "model_unavailable": "所选模型已不可用",
-        "model_switch_failed": "模型设置切换失败，已恢复原来的模型和思考强度。",
-        "reasoning_effort_unavailable": "当前模型不支持所选思考强度，请重新选择。",
-        "credential_invalid": "仓库凭据不可用：请确认凭据未吊销，且与仓库地址的协议和主机一致",
-        "sandbox_limit": "沙箱已达上限，请先停止一个空闲环境"
-      },
       "reference": {
         "pickerLabel": "引用会话、GitHub 内容或产物",
         "typeLabel": "引用类型",

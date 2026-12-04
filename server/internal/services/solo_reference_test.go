@@ -159,10 +159,10 @@ func TestSoloSendPinsReferencesWhenTheTurnBegins(t *testing.T) {
 		code string
 	}{
 		{[]ReferenceInput{{Kind: "solo", Target: id}}, "self_reference"},
-		{[]ReferenceInput{{Kind: "solo", Target: "bobs"}}, "reference_not_found"},
-		{[]ReferenceInput{{Kind: "solo", Target: ""}}, "reference_not_found"},
+		{[]ReferenceInput{{Kind: "solo", Target: "bobs"}}, "reference_session_not_found"},
+		{[]ReferenceInput{{Kind: "solo", Target: ""}}, "reference_session_not_found"},
 		{[]ReferenceInput{{Kind: "jira", Target: "X-1"}}, "reference_kind_invalid"},
-		{[]ReferenceInput{{Kind: "github_issue", Target: "#3"}}, "reference_target_invalid"},
+		{[]ReferenceInput{{Kind: "github_issue", Target: "#3"}}, "reference_github_invalid"},
 		{[]ReferenceInput{{Kind: "github_issue", Target: "a/b#1"}, {Kind: "github_issue", Target: "a/b#2"}, {Kind: "github_issue", Target: "a/b#3"}, {Kind: "github_issue", Target: "a/b#4"}, {Kind: "github_issue", Target: "a/b#5"}, {Kind: "github_issue", Target: "a/b#6"}}, "reference_limit"},
 	} {
 		_, err := solo.SendWithReferences(id, "alice", "x", nil, tc.refs)

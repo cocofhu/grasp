@@ -3416,16 +3416,6 @@
       "env": {
         "remoteDefault": "Remote default branch"
       },
-      "errors": {
-        "session_closed": "The session is closed. Restart it first.",
-        "agent_not_found": "Agent not found",
-        "model_not_in_configuration": "That model is not in this Agent's model configuration",
-        "model_unavailable": "That model is no longer available",
-        "model_switch_failed": "Could not switch model settings. Restored the previous model and reasoning effort.",
-        "reasoning_effort_unavailable": "The selected reasoning effort is unavailable for this model. Choose another level.",
-        "credential_invalid": "The repository credential cannot be used: make sure it is not revoked and matches the address's protocol and host",
-        "sandbox_limit": "Sandbox limit reached. Stop an idle environment first."
-      },
       "reference": {
         "pickerLabel": "Reference a session, GitHub item, or artifact",
         "typeLabel": "Reference type",
