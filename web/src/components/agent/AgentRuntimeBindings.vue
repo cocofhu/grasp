@@ -2,11 +2,10 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, type ModelBinding, type ModelConfiguration, type SharedAgentConfig } from '@/lib/api/api'
-import { ACP_BACKENDS, getRegionPolicy, normalizeRegions, setRegion, switchBackendRegions, type BackendId } from '@/lib/shared/regionPolicy'
+import { ACP_BACKENDS, switchBackendRegions, type BackendId } from '@/lib/shared/regionPolicy'
 import { defaultConfigRootFor, kvToRec, recToKV } from '@/lib/agent/agentStudioDraft'
 import { ensureModelCatalogEvents, modelCatalogRevision } from '@/lib/api/modelCatalogEvents'
 import AppSwitch from '@/components/ui/AppSwitch.vue'
-import AppSelect from '@/components/ui/AppSelect.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import Icon from '@/components/ui/Icon.vue'
 import ModelBindingEditor from './ModelBindingEditor.vue'
@@ -40,9 +39,6 @@ const model = computed(() => inheritModel.value ? baseline.value?.modelBinding :
 const modelValid = ref(false)
 const waiting = computed(() => loading.value || !baseline.value)
 watch([modelValid, inheritModel, waiting], () => emit('modelValidity', modelValid.value && (!inheritModel.value || !waiting.value)), { immediate: true })
-const policy = computed(() => getRegionPolicy(props.draft.acpBackend))
-const region = computed(() => normalizeRegions(kvToRec(props.draft.env), props.draft.acpBackend, 'preserve-special'))
-const regionOptions = computed(() => policy.value?.options.map((option) => ({ value: option.id, label: t(option.labelKey) })) || [])
 const unavailable = computed(() => locale.value.startsWith('en') ? 'Default configuration is unavailable.' : '默认配置不可用。')
 const customConfiguration = computed(() => locale.value.startsWith('en') ? 'Custom configuration' : '自定义配置')
 const customConfigurationHint = computed(() => locale.value.startsWith('en') ? 'Settings for this Agent' : '仅用于当前 Agent')
@@ -63,9 +59,6 @@ function selectModel(configuration: ModelConfiguration) {
   if (props.draft.configRoot === oldRoot) props.draft.configRoot = defaultConfigRootFor(backend)
   props.draft.env = recToKV(switchBackendRegions(kvToRec(props.draft.env), backend))
   props.draft.acpBackend = backend
-}
-function selectRegion(value: string) {
-  props.draft.env = recToKV(setRegion(kvToRec(props.draft.env), props.draft.acpBackend, value))
 }
 onMounted(loadDefaults)
 ensureModelCatalogEvents()
@@ -105,11 +98,6 @@ watch(modelCatalogRevision, loadDefaults)
       <p v-if="inheritModel && waiting" role="status" class="m-0 text-xs text-warn">{{ loading ? t('common.loading.inProgress') : unavailable }} <AppButton v-if="error" size="sm" @click="loadDefaults">{{ t('common.buttons.retry') }}</AppButton></p>
       <p v-else-if="inheritModel && !model?.configurationId" role="status" class="m-0 text-xs text-warn">{{ missingDefaultModel }}</p>
       <ModelBindingEditor :model-value="model" :summary="inheritModel" :disabled="disabled" @update:model-value="draft.modelBinding = $event" @select-configuration="selectModel" @validity="modelValid = $event" />
-      <label v-if="policy && !inheritModel" class="block max-w-xs">
-        <span class="mb-1.5 block text-xs text-txt2">{{ t('pages.agentStudio.toolPicker.site') }}</span>
-        <AppSelect :model-value="region.special ? '' : region.region" :placeholder="region.special ? region.region : ''" :options="regionOptions" :disabled="disabled" :aria-label="t('pages.agentStudio.region.title')" searchable data-testid="agent-model-region" @update:model-value="selectRegion" />
-        <span v-if="region.special" class="mt-1.5 block text-[11px] text-txt3" role="status">{{ t('pages.agentStudio.region.special', { value: region.region }) }}</span>
-      </label>
     </section>
   </div>
 </template>

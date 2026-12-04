@@ -3,6 +3,13 @@ import { modelVendor } from '@/lib/agent/cliModelView'
 import { effortChoices, validEffortToken } from '@/lib/agent/fixedEffort'
 import { credentialUsable } from '@/lib/agent/modelRouting'
 import { boundConfigurationIds, modelRouteValue } from '@/lib/agent/modelBindings'
+import { cliCatalogKey } from '@/lib/agent/cliCatalogKey'
+
+/** The CLI shortlist a group reads: its tool, narrowed to its platform site. */
+export function configurationCatalog(configuration: Pick<ModelConfiguration, 'backend' | 'binding'>): { key: string; backend: string; site: string } {
+  const site = configuration.binding.kind === 'platform' ? configuration.binding.toolSettings?.site?.trim() || '' : ''
+  return { key: cliCatalogKey(configuration.backend, site), backend: configuration.backend, site }
+}
 
 /** The speed tier behind the Fast toggle. Empty selects the standard tier. */
 export const FAST_SERVICE_TIER = 'fast'
@@ -60,7 +67,7 @@ export function boundModelChoices(input: {
     const credentialUnavailable = input.credentials !== undefined && !input.credentials.some(credential => credential.id === credentialId && credentialUsable(credential))
     return configuredModelChoices({
       binding, configurationName: configuration.name, backend: configuration.backend,
-      cliModels: input.cliModels[configuration.backend] || [], connectionModels: connection?.models,
+      cliModels: input.cliModels[configurationCatalog(configuration).key] || [], connectionModels: connection?.models,
       connectionModelServiceTiers: connection?.modelServiceTiers,
       providerId: connection?.providerId, baseUrl: connection?.baseUrl,
       catalogReady: binding.kind === 'connection' ? !!connection && input.connectionReady !== false : input.cliReady,

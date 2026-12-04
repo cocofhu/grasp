@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/clicatalog"
 )
 
 func TestListCliBackendModels(t *testing.T) {
@@ -58,24 +60,49 @@ func TestOpenCodePlatformModelsIncludeZenAndGo(t *testing.T) {
  "anthropic":{"models":{"claude-sonnet-5":{"name":"Claude Sonnet 5"}}},
  "opencode-go":{"models":{"mimo-v2.5":{"name":"MiMo V2.5"},"mimo-v2.5-pro":{"name":"MiMo V2.5 Pro"},"a/b":{"name":"Nested"}," ":{"name":"Blank segment"}}}
 }`, http.StatusOK)
-	w := hn.do(http.MethodGet, "/api/acp-backends/opencode/models", nil)
-	var got struct {
-		Models []struct{ ID, Name, Vendor string } `json:"models"`
+	// A site the tool has no own list for must not bypass the models.dev catalog.
+	for _, path := range []string{"/api/acp-backends/opencode/models", "/api/acp-backends/opencode/models?site=intl"} {
+		w := hn.do(http.MethodGet, path, nil)
+		var got struct {
+			Models []struct{ ID, Name, Vendor string } `json:"models"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		want := []struct{ ID, Name, Vendor string }{
+			{"opencode/kimi-k3", "Kimi K3", "opencode"},
+			{"opencode-go/mimo-v2.5", "MiMo V2.5", "opencode-go"},
+			{"opencode-go/mimo-v2.5-pro", "MiMo V2.5 Pro", "opencode-go"},
+		}
+		if w.Code != http.StatusOK || len(got.Models) != len(want) {
+			t.Fatalf("%s: official models: %s", path, w.Body.String())
+		}
+		for i, model := range want {
+			if got.Models[i] != model {
+				t.Fatalf("%s: model %d = %+v, want %+v", path, i, got.Models[i], model)
+			}
+		}
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
-		t.Fatal(err)
-	}
-	want := []struct{ ID, Name, Vendor string }{
-		{"opencode/kimi-k3", "Kimi K3", "opencode"},
-		{"opencode-go/mimo-v2.5", "MiMo V2.5", "opencode-go"},
-		{"opencode-go/mimo-v2.5-pro", "MiMo V2.5 Pro", "opencode-go"},
-	}
-	if w.Code != http.StatusOK || len(got.Models) != len(want) {
-		t.Fatalf("official models: %s", w.Body.String())
-	}
-	for i, model := range want {
-		if got.Models[i] != model {
-			t.Fatalf("model %d = %+v, want %+v", i, got.Models[i], model)
+}
+
+func TestListCliBackendModelsForSite(t *testing.T) {
+	hn := newHarness(t)
+	enableAdmin(t, hn.db)
+	hn.cookie = hn.login(t)
+	for path, first := range map[string]string{
+		"/api/acp-backends/codebuddy/models?site=ioa":     "claude-sonnet-5",
+		"/api/acp-backends/codebuddy/models?site=staging": "deepseek-v4.1-flash",
+		"/api/acp-backends/kimi_code/models?site=cn":      clicatalog.Models("kimi_code")[0].ID,
+	} {
+		w := hn.do(http.MethodGet, path, nil)
+		var got struct {
+			Models []struct{ ID string } `json:"models"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != http.StatusOK || len(got.Models) == 0 || got.Models[0].ID != first {
+			t.Fatalf("%s: %s", path, w.Body.String())
 		}
 	}
 }

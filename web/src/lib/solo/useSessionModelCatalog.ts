@@ -4,7 +4,7 @@ import { cliCatalogFailed, loadCliModels } from '@/lib/agent/cliCatalog'
 import type { Agent, CliCatalogModel, CredentialItem, ModelConfiguration, ModelConnection } from '@/lib/api/apiTypes'
 import { boundConfigurationIds, effectiveModelAgent, parseModelRoute } from '@/lib/agent/modelBindings'
 import { ensureModelCatalogEvents, modelCatalogRevision } from '@/lib/api/modelCatalogEvents'
-import { boundModelChoices, type ConfiguredModelChoice } from './configuredModels'
+import { boundModelChoices, configurationCatalog, type ConfiguredModelChoice } from './configuredModels'
 
 export type ScopedSessionModelCatalog = {
   agent?: Pick<Agent, 'name' | 'modelBinding'>
@@ -69,15 +69,16 @@ export function useSessionModelCatalog(agentName: Ref<string>, scopedSource?: ()
   const configLoaded = computed(() => listState.value === 'ok')
   const blocked = computed(() => (!!agentName.value || !!scopedSource) && (listState.value === 'error' || listState.value === 'ok' && (hasConnections.value && !connectionLoaded.value || hasPlatform.value && cliFailed.value)))
 
-  watch(() => active.value.map(row => row.backend).join('|'), async (backends) => {
+  watch(() => [...new Set(active.value.map(row => configurationCatalog(row).key))].join('|'), async () => {
     if (scopedSource) return
     const generation = ++cliGeneration
     cliReady.value = false
     cliFailed.value = false
-    const rows = await Promise.all([...new Set(backends.split('|').filter(Boolean))].map(async backend => [backend, await loadCliModels(backend)] as const))
+    const catalogs = [...new Map(active.value.map(row => configurationCatalog(row)).map(item => [item.key, item])).values()]
+    const rows = await Promise.all(catalogs.map(async item => [item, await loadCliModels(item.backend, item.site)] as const))
     if (generation !== cliGeneration) return
-    cliModels.value = Object.fromEntries(rows)
-    cliFailed.value = rows.some(([backend]) => cliCatalogFailed(backend))
+    cliModels.value = Object.fromEntries(rows.map(([item, models]) => [item.key, models]))
+    cliFailed.value = rows.some(([item]) => cliCatalogFailed(item.backend, item.site))
     cliReady.value = true
   })
 

@@ -1586,8 +1586,11 @@
         "traeInternationalHint": "www.trae.ai · intl",
         "kimiDomesticHint": "api.kimi.com/coding/v1 · cn",
         "kimiInternationalHint": "api.kimi.ai/coding/v1 · intl",
-        "managedByAcp": "This reserved variable is managed by the ACP site selection and cannot be edited or removed in ENV.",
-        "managedConflict": "Region keys are managed by ACP. Choose the site in the ACP step.",
+        "ioa": "iOA",
+        "codebuddyIoaHint": "tencent.sso.copilot.tencent.com · ioa",
+        "managedByAcp": "This reserved variable is the fallback site for older model groups. Choose new sites in the model group; it cannot be edited or removed in ENV.",
+        "managedConflict": "Region keys are managed by the platform. Choose the service site in the model group.",
+        "officialOverride": "{key} overrides the service site chosen in the model group. If they differ, the model group's models may be unavailable.",
         "managedKey": "ACP-managed region variable",
         "managedValue": "ACP-managed region value",
         "special": "Existing special configuration: {value}"

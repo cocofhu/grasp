@@ -190,7 +190,7 @@ export type ModelProtocol = 'openai-chat-completions' | 'openai-responses' | 'an
 export type ModelRoles = Partial<Record<'main' | 'fast' | 'reasoning' | 'subagent' | 'opus' | 'sonnet' | 'haiku', string>>
 export type ModelEfforts = Record<string, string>
 export type ConcreteModelBinding =
-  | { kind: 'platform'; credentialId: string; modelId?: string; auxiliaryModelIds?: string[]; toolSettings?: { modelRoles?: ModelRoles; routeProfile?: string; modelEfforts?: ModelEfforts } }
+  | { kind: 'platform'; credentialId: string; modelId?: string; auxiliaryModelIds?: string[]; toolSettings?: { modelRoles?: ModelRoles; routeProfile?: string; modelEfforts?: ModelEfforts; site?: string } }
   | { kind: 'connection'; connectionId: string; modelId: string; auxiliaryModelIds?: string[]; toolSettings?: { modelRoles?: ModelRoles; routeProfile?: string; modelEfforts?: ModelEfforts } }
 export type ModelBinding = { kind: 'configuration'; configurationId: string; configurationIds?: string[]; allConfigurations?: boolean }
 export interface ModelConfiguration {

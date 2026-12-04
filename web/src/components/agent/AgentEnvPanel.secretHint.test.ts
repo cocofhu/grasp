@@ -102,4 +102,15 @@ describe('AgentEnvPanel secret key hint', () => {
     const wrapper = mountWithLink(draft({ env: [{ k: 'GIT_SSH_COMMAND', v: 'x' }, { k: 'GITLAB_URL', v: 'u' }] }))
     expect(wrapper.find('[data-test="env-secret-hint"]').exists()).toBe(false)
   })
+
+  it('warns that a hand-written official site var overrides the model group site for its own tool only', () => {
+    const codebuddy = mountPanel(draft({ acpBackend: 'codebuddy', env: [{ k: 'CODEBUDDY_INTERNET_ENVIRONMENT', v: 'internal' }] }))
+    expect(codebuddy.get('[data-test="env-site-override-hint"]').text()).toContain('CODEBUDDY_INTERNET_ENVIRONMENT')
+    const trae = mountPanel(draft({ acpBackend: 'trae', env: [{ k: 'TRAECLI_HOST', v: 'https://corp.example' }] }))
+    expect(trae.find('[data-test="env-site-override-hint"]').exists()).toBe(true)
+    const empty = mountPanel(draft({ acpBackend: 'codebuddy', env: [{ k: 'CODEBUDDY_INTERNET_ENVIRONMENT', v: ' ' }] }))
+    expect(empty.find('[data-test="env-site-override-hint"]').exists()).toBe(false)
+    const otherTool = mountPanel(draft({ acpBackend: 'cursor', env: [{ k: 'TRAECLI_HOST', v: 'https://corp.example' }] }))
+    expect(otherTool.find('[data-test="env-site-override-hint"]').exists()).toBe(false)
+  })
 })

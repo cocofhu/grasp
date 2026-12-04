@@ -49,7 +49,7 @@ describe('Agent wizard with explicit saved model', () => {
   w.cancelAcpSwitch(); expect(w.showAcpConfirm.value).toBe(false)
   w.selectAcp('codebuddy'); w.confirmAcpSwitch()
   expect(w.draft.value.acpBackend).toBe('codebuddy'); expect(w.draft.value.modelBinding?.configurationId).toBe('')
-  w.selectRegion('internal'); expect(w.currentRegion.value).toBe('internal')
+  expect(w.draft.value.env).toContainEqual({ k: 'GRASP_CODEBUDDY_REGION', v: 'public' })
  })
  it('reviews no Git authorization', async () => {
   const { w } = setup(); await flushPromises()

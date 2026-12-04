@@ -202,7 +202,6 @@ export type OnboardingDraft = {
   language: AppLocale
   theme: ThemeName
   modelConfigurationId: string
-  region: string
   repoUrl: string
   repoBranch: string
   /** Workspace Git credential the repository clones and pushes with. */
@@ -216,7 +215,6 @@ type OnboardingAgentChoice = { templateId: OnboardingTemplateId; name?: string; 
 type OnboardingBootstrapBody = {
   modelConfigurationId: string
   language: AppLocale
-  region?: string
   repoUrl?: string
   repoBranch?: string
   repoCredentialId?: string
@@ -276,7 +274,7 @@ export function shouldAutoOpenOnboarding(workflows: { name?: string }[], agents:
  *   (not browser/OS). firstInstall/retry keep detectSystemLocale().
  */
 export function freshOnboardingDraft(opts?: { inheritAppLocale?: boolean }): OnboardingDraft {
-  return { step: 0, language: opts?.inheritAppLocale ? locale.value : detectSystemLocale(), theme: theme.value, modelConfigurationId: '', region: '', repoUrl: '', repoBranch: '', repoCredentialId: '', gitSkipped: false, commitName: '', commitEmail: '', team: freshOnboardingTeam() }
+  return { step: 0, language: opts?.inheritAppLocale ? locale.value : detectSystemLocale(), theme: theme.value, modelConfigurationId: '', repoUrl: '', repoBranch: '', repoCredentialId: '', gitSkipped: false, commitName: '', commitEmail: '', team: freshOnboardingTeam() }
 }
 
 /** Mirrors the server's RepoNameFromURL so the wizard can preview the clone dir. */
@@ -307,7 +305,6 @@ export function gitConfigured(draft: OnboardingDraft): boolean {
 
 export function assembleBootstrapBody(draft: OnboardingDraft): OnboardingBootstrapBody {
   const body: OnboardingBootstrapBody = { modelConfigurationId: draft.modelConfigurationId, language: draft.language }
-  if (draft.region.trim()) body.region = draft.region.trim()
   if (repoConfigured(draft)) {
     body.repoUrl = draft.repoUrl.trim()
     if (draft.repoBranch.trim()) body.repoBranch = draft.repoBranch.trim()

@@ -1586,8 +1586,11 @@
         "traeInternationalHint": "www.trae.ai · intl",
         "kimiDomesticHint": "api.kimi.com/coding/v1 · cn",
         "kimiInternationalHint": "api.kimi.ai/coding/v1 · intl",
-        "managedByAcp": "此保留变量由 ACP 站点选择接管，不可在 ENV 中编辑或删除。",
-        "managedConflict": "区域保留键已由 ACP 接管，请在 ACP 步骤选择站点。",
+        "ioa": "iOA",
+        "codebuddyIoaHint": "tencent.sso.copilot.tencent.com · ioa",
+        "managedByAcp": "此保留变量是旧模型组的兜底站点；新的站点请在模型组里选择，不可在 ENV 中编辑或删除。",
+        "managedConflict": "区域保留键由平台管理，请在模型组里选择服务站点。",
+        "officialOverride": "{key} 会覆盖模型组选择的服务站点；如果与模型组站点不一致，模型组里的模型可能无法使用。",
         "managedKey": "ACP 管理的区域变量",
         "managedValue": "ACP 管理的区域值",
         "special": "现有特殊配置：{value}"

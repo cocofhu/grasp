@@ -4,6 +4,10 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- CodeBuddy、Trae、Kimi Code 的服务站点改在「新建模型组」选择平台凭据时设置（CodeBuddy 新增 iOA），使用该模型组的 Agent 都连接这个站点；Agent Studio、新建 Agent 和新手引导不再单独选站点。未设置站点的旧模型组仍沿用 Agent 原有的站点配置，编辑模型组选好站点后即以模型组为准。
+
+- CodeBuddy 的推荐模型改为按站点列出国际站、国内站和 iOA 账号实际可用的模型，修复选了旧列表里的 `deepseek-v3.1` 等模型后对话报 `400 model ... service info not found` 的问题；已保存这类模型的模型组会提示模型不可用，请改选新模型或「工具默认」。Cursor 的模型列表补上 GPT-6.2 Sol / Astra、GPT-6.1 Sol / Terra、GPT-6 Sol / Astra / Luna。
+
 - 修复打开沙箱「电脑」页签时，桌面启动期间先短暂闪出浏览器的后退 / 地址栏 / 「打开」工具栏、随后才换成桌面控制条的问题。从控制台链接直接进入「电脑」时，页签栏也不再先显示「浏览器」。
 
 - 移除 Agent Studio 的「对话测试」页签；在真实沙箱中验证 Agent 配置请新建 Solo 会话。对应接口 `POST /api/workspace/shared-agent-config/test`、`GET /api/sandboxes/:id/chat`、`GET /api/sandboxes/:id/eventlog` 一并删除。升级后首次启动会回收此前留下的对话测试沙箱及其保存的工作区。沙箱列表中的 Solo 沙箱改标为「Solo」，不再显示为「测试 / 对话测试」。用量统计去掉「Agent Studio」来源，此前对话测试的用量计入工作流；未被使用的 `GET /api/sandboxes/:id/events` 一并删除。

@@ -8,7 +8,7 @@ import { officialModelFamily } from '@/lib/agent/fixedEffort'
 import { bindingProblem, connectionCapabilities, credentialUsable, isModelCredential, isToolCredential, useRoutingCopy } from '@/lib/agent/modelRouting'
 import { effortChoices, validEffortToken } from '@/lib/agent/fixedEffort'
 import { mergeModelMetadata, modelInputMode, setModelInputMode, type ModelInputMode } from '@/lib/agent/modelCapabilities'
-import { ACP_BACKENDS } from '@/lib/shared/regionPolicy'
+import { ACP_BACKENDS, configurationSites, defaultConfigurationSite } from '@/lib/shared/regionPolicy'
 import { useToast } from '@/lib/composables/useToast'
 import AppButton from '@/components/ui/AppButton.vue'
 import CredentialEditorSurface from './CredentialEditorSurface.vue'
@@ -47,7 +47,7 @@ const saving = ref(false)
 const editingId = ref('')
 const awaitingCredential = ref(false)
 watch(() => open.value || awaitingCredential.value || saving.value, (active) => emit('editing', active))
-const form = reactive({ name: '', backend: 'cursor', kind: 'platform' as 'platform' | 'connection', credentialId: '', connectionId: '', modelId: '', auxiliaryModelIds: [] as string[], state: 'active' as ModelConfiguration['state'], roles: {} as ModelRoles, routeProfile: '', efforts: {} as Record<string, string> })
+const form = reactive({ name: '', backend: 'cursor', kind: 'platform' as 'platform' | 'connection', credentialId: '', connectionId: '', modelId: '', auxiliaryModelIds: [] as string[], state: 'active' as ModelConfiguration['state'], roles: {} as ModelRoles, routeProfile: '', efforts: {} as Record<string, string>, site: '' })
 const cliModels = ref<CliCatalogModel[]>([])
 const cliReady = ref(false)
 const savedModelIds = ref<string[]>([])
@@ -110,6 +110,12 @@ const credentialChoice = computed<string>({
   },
 })
 const selectedCredential = computed(() => credentialOptions.value.find((option) => option.value === credentialChoice.value))
+const siteOptions = computed(() => form.kind === 'platform' ? configurationSites(form.backend).map((option) => ({ value: option.id, label: t(option.labelKey), hint: t(option.hintKey) })) : [])
+const selectedSite = computed(() => siteOptions.value.some((option) => option.value === form.site) ? form.site : '')
+function siteLabel(backend: string, site?: string) {
+  const option = site ? configurationSites(backend).find((item) => item.id === site) : undefined
+  return option ? t(option.labelKey) : ''
+}
 type SlotOption = { value: string; label: string; hint?: string; vendor: string }
 const slotCatalog = computed<SlotOption[]>(() => {
   if (form.kind === 'platform') return cliModels.value.map((model) => ({ value: model.id, label: model.name || model.id, ...(model.name && model.name !== model.id ? { hint: model.id } : {}), vendor: modelVendor(model.id, model.name, model.vendor) }))
@@ -265,6 +271,7 @@ function resetSource() {
   if (form.kind === 'platform' && !platformAvailable.value) form.kind = 'connection'
   if (form.kind === 'connection' && !connectionAvailable.value && platformAvailable.value) form.kind = 'platform'
   form.credentialId = ''; form.connectionId = ''; form.modelId = ''; form.auxiliaryModelIds = []; form.roles = {}; form.routeProfile = ''; form.efforts = {}
+  form.site = defaultConfigurationSite(form.backend)
   imageInputDrafts.clear()
 }
 function chooseTool(backend: string) {
@@ -285,7 +292,7 @@ function start(row?: ModelConfiguration) {
   imageInputDrafts.clear()
   editingId.value = row?.id || ''
   savedModelIds.value = [row?.binding.modelId || '', ...(row?.binding.auxiliaryModelIds || [])].map((id) => id.trim()).filter(Boolean)
-  Object.assign(form, { name: row?.name || '', backend: row?.backend || 'cursor', kind: row?.binding.kind || 'platform', credentialId: row?.binding.kind === 'platform' ? row.binding.credentialId : '', connectionId: row?.binding.kind === 'connection' ? row.binding.connectionId : '', modelId: row?.binding.modelId || '', auxiliaryModelIds: [...(row?.binding.auxiliaryModelIds || [])], state: row?.state || 'active', roles: { ...row?.binding.toolSettings?.modelRoles }, routeProfile: row?.binding.toolSettings?.routeProfile || '', efforts: { ...(row?.binding.toolSettings?.modelEfforts || {}) } })
+  Object.assign(form, { name: row?.name || '', backend: row?.backend || 'cursor', kind: row?.binding.kind || 'platform', credentialId: row?.binding.kind === 'platform' ? row.binding.credentialId : '', connectionId: row?.binding.kind === 'connection' ? row.binding.connectionId : '', modelId: row?.binding.modelId || '', auxiliaryModelIds: [...(row?.binding.auxiliaryModelIds || [])], state: row?.state || 'active', roles: { ...row?.binding.toolSettings?.modelRoles }, routeProfile: row?.binding.toolSettings?.routeProfile || '', efforts: { ...(row?.binding.toolSettings?.modelEfforts || {}) }, site: row?.binding.kind === 'platform' ? row.binding.toolSettings?.site || '' : '' })
   if (!row) resetSource()
   step.value = 1; error.value = ''; open.value = true
 }
@@ -327,7 +334,7 @@ function concreteBinding(): ConcreteModelBinding {
   const selectedIds = [form.modelId.trim(), ...form.auxiliaryModelIds.map((id) => id.trim())].filter(Boolean)
   const effortEntries = form.backend === 'opencode' ? selectedIds.map((id) => [id, (form.efforts[id] || '').trim()] as const).filter(([, effort]) => validEffortToken(effort)) : []
   const modelEfforts = effortEntries.length ? Object.fromEntries(effortEntries) : undefined
-  const toolSettings = { ...(Object.keys(roles).length ? { modelRoles: roles } : {}), ...(form.routeProfile ? { routeProfile: form.routeProfile } : {}), ...(modelEfforts ? { modelEfforts } : {}) }
+  const toolSettings = { ...(Object.keys(roles).length ? { modelRoles: roles } : {}), ...(form.routeProfile ? { routeProfile: form.routeProfile } : {}), ...(modelEfforts ? { modelEfforts } : {}), ...(selectedSite.value ? { site: selectedSite.value } : {}) }
   const settings = Object.keys(toolSettings).length ? { toolSettings } : {}
   const auxiliaryModelIds = form.auxiliaryModelIds.map((id) => id.trim()).filter(Boolean)
   const aux = auxiliaryModelIds.length ? { auxiliaryModelIds } : {}
@@ -372,11 +379,11 @@ async function remove(row: ModelConfiguration) {
   if (!window.confirm(c.value.configurationDeleteConfirm)) return
   try { await api.deleteModelConfiguration(row.id); await load(); toast.success(c.value.configurationRemoved); emit('changed') } catch (e) { error.value = String((e as Error).message || e) }
 }
-watch(() => [form.backend, open.value] as const, async ([backend, isOpen]) => {
+watch(() => [form.backend, selectedSite.value, open.value] as const, async ([backend, site, isOpen]) => {
   if (!isOpen) return
   cliReady.value = false
-  const list = await loadCliModels(backend)
-  if (backend !== form.backend || !open.value) return
+  const list = await loadCliModels(backend, site)
+  if (backend !== form.backend || site !== selectedSite.value || !open.value) return
   cliModels.value = list
   cliReady.value = true
 })
@@ -423,7 +430,7 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
           </div>
         </div>
         <div class="configuration-meta">
-          <span class="configuration-tool-tag" :data-testid="`model-configuration-tool-${row.id}`">{{ toolLabel(row.backend) }}</span>
+          <span class="configuration-tool-tag" :data-testid="`model-configuration-tool-${row.id}`">{{ toolLabel(row.backend) }}<template v-if="row.binding.kind === 'platform' && siteLabel(row.backend, row.binding.toolSettings?.site)"> · {{ siteLabel(row.backend, row.binding.toolSettings?.site) }}</template></span>
           <span class="configuration-status" :class="`configuration-status--${rowStatus(row).tone}`" :data-status="rowStatus(row).tone" :data-testid="`model-configuration-status-${row.id}`">
             <span class="configuration-status-dot" aria-hidden="true" />{{ rowStatus(row).label }}
           </span>
@@ -471,12 +478,17 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
             <CredentialProviderLogo :provider="form.backend" match="provider" />
             <p class="m-0 text-xs leading-5 text-txt3">{{ c.noCredentialsForTool }}</p>
           </div>
+          <div v-if="siteOptions.length" data-testid="model-configuration-site">
+            <span class="label">{{ c.site }}</span>
+            <AppSelect v-model="form.site" :options="siteOptions" :aria-label="c.site" :placeholder="c.siteFollowAgent" data-testid="model-configuration-site-choice" />
+            <p class="mb-0 mt-2 text-xs leading-5 text-txt3">{{ c.siteHint }}</p>
+          </div>
           <AppButton v-if="allowCredentialCreation" size="sm" variant="ghost" icon="plus" data-testid="model-configuration-add-credential" @click="addCredential">{{ c.addCredential }}</AppButton>
         </template>
         <template v-else>
           <div class="flex min-w-0 items-center gap-3 border-b border-line/70 pb-4">
             <CredentialProviderLogo :provider="form.backend" match="provider" />
-            <div class="min-w-0"><p class="m-0 truncate text-[13px] font-medium text-txt" :title="form.name">{{ form.name }}</p><p class="mb-0 mt-1 truncate text-xs text-txt3">{{ selectedCredential?.label }}</p></div>
+            <div class="min-w-0"><p class="m-0 truncate text-[13px] font-medium text-txt" :title="form.name">{{ form.name }}</p><p class="mb-0 mt-1 truncate text-xs text-txt3">{{ selectedCredential?.label }}<template v-if="selectedSite"> · {{ siteLabel(form.backend, selectedSite) }}</template></p></div>
           </div>
           <div v-if="form.kind === 'connection'" class="flex flex-wrap items-center justify-between gap-2 text-xs text-txt3" data-testid="model-configuration-model-catalog">
             <span role="status">{{ catalogLoading ? c.modelsLoading : catalogError ? c.modelsLoadFailed : serviceModels.length ? `${serviceModels.length} ${c.modelCount}` : c.modelsEmpty }}</span>
@@ -484,7 +496,7 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
           </div>
           <div class="model-slot" data-testid="model-configuration-primary">
             <div class="model-slot-top"><span>{{ c.primarySlot }}</span></div>
-            <CliModelSelect v-if="form.kind === 'platform'" v-model="form.modelId" :backend="form.backend" :exclude-ids="primaryExcludeIds" :allowed-vendors="lockedFamily ? [lockedFamily] : []" variant="compact" hide-command hide-auto-sub hide-reset />
+            <CliModelSelect v-if="form.kind === 'platform'" v-model="form.modelId" :backend="form.backend" :site="selectedSite" :exclude-ids="primaryExcludeIds" :allowed-vendors="lockedFamily ? [lockedFamily] : []" variant="compact" hide-command hide-auto-sub hide-reset />
             <AppSelect v-else v-model="form.modelId" :options="optionsFor(form.modelId)" :aria-label="c.primarySlot" :placeholder="c.selectModel" :loading="catalogLoading" searchable allow-custom custom-position="last" data-testid="model-configuration-model-id">
               <template #leading><VendorMark :vendor="slotVendor(form.modelId)" :size="28" :unknown="slotUnavailable(form.modelId)" /></template>
               <template #option-leading="{ option }"><VendorMark :vendor="slotVendor(option.value)" :size="28" :unknown="slotUnavailable(option.value)" /></template>

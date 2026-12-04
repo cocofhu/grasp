@@ -1,5 +1,6 @@
 import { api } from '@/lib/api/api'
 import type { CliCatalogModel } from '@/lib/api/apiTypes'
+import { cliCatalogKey, cliCatalogSite } from './cliCatalogKey'
 
 /**
  * Reads a coding CLI's model shortlist through the server.
@@ -12,30 +13,35 @@ import type { CliCatalogModel } from '@/lib/api/apiTypes'
 const once = new Map<string, Promise<CliCatalogModel[]>>()
 const failed = new Set<string>()
 
-export function loadCliModels(backend: string): Promise<CliCatalogModel[]> {
+const cacheKey = cliCatalogKey
+
+/** A site narrows the list to models that vendor site's accounts accept. */
+export function loadCliModels(backend: string, site = ''): Promise<CliCatalogModel[]> {
   const id = backend.trim().toLowerCase()
   if (!id) return Promise.resolve([])
-  const cached = once.get(id)
+  const key = cacheKey(id, site)
+  const cached = once.get(key)
   if (cached) return cached
+  const listSite = cliCatalogSite(id, site)
   const pending = Promise.resolve()
-    .then(() => api.cliModels(id))
+    .then(() => (listSite ? api.cliModels(id, listSite) : api.cliModels(id)))
     .then((r) => {
       if (r?.error) throw new Error(r.error)
-      failed.delete(id)
+      failed.delete(key)
       return r?.models || []
     })
     .catch(() => {
-      failed.add(id)
-      once.delete(id)
+      failed.add(key)
+      once.delete(key)
       return []
     })
-  once.set(id, pending)
+  once.set(key, pending)
   return pending
 }
 
 /** True when the last attempt to read this backend's list failed outright. */
-export function cliCatalogFailed(backend: string): boolean {
-  return failed.has(backend.trim().toLowerCase())
+export function cliCatalogFailed(backend: string, site = ''): boolean {
+  return failed.has(cacheKey(backend, site))
 }
 
 export function resetCliCatalog(): void {

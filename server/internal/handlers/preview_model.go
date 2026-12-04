@@ -70,9 +70,14 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 				unavailable = append(unavailable, config.ID)
 			}
 		}
-		if _, loaded := cli[config.Backend]; !loaded {
-			models, err := h.cliBackendModels(c.Request.Context(), config.Backend)
-			cli[config.Backend] = models
+		site := ""
+		if binding.Kind == "platform" {
+			site = binding.ToolSettings.Site
+		}
+		key := clicatalog.CatalogKey(config.Backend, site)
+		if _, loaded := cli[key]; !loaded {
+			models, err := h.cliSiteModels(c.Request.Context(), config.Backend, site)
+			cli[key] = models
 			cliFailed = cliFailed || err != nil
 		}
 		efforts[config.ID] = make(map[string][]string)
@@ -84,7 +89,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 			efforts[config.ID][id] = options
 		}
 		config.Binding.CredentialID = ""
-		config.Binding.ToolSettings = modelrouting.ToolSettings{}
+		config.Binding.ToolSettings = modelrouting.ToolSettings{Site: site}
 		allowed = append(allowed, config)
 	}
 	pickerConnections := make([]modelrouting.Connection, 0, len(connections))
