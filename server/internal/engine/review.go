@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	gatenode "github.com/cocofhu/grasp/internal/models/nodereg"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 
 	"github.com/rs/zerolog/log"
@@ -151,7 +152,7 @@ func (e *Engine) reviewReply(c *execCtx, node *models.Node, conv *models.ReactCo
 	if rp, ok := e.provider.(runtime.ReviewProvider); ok && rp.HasLiveSession(runID, nodeID) {
 		// Best effort: a failed finalize turn keeps the products as they are
 		// and finishNode still judges them.
-		t := rp.ReviseInPlace(context.Background(), req, conv.Messages, models.ReviewConfirmFinalize, nil)
+		t := rp.ReviseInPlace(context.Background(), req, conv.Messages, prompts.Text(req.Language, prompts.ContractReviewConfirmFinalize, nil), nil)
 		agentMsg := models.ReactMessage{Role: "agent", Text: t.Msg, At: time.Now().Format(time.RFC3339), OpID: t.OpID,
 			Tools: models.ToolsFromEvents(t.Events), Parts: models.PartsForReply(t.Events, t.Msg)}
 		applyReplyMetadata(&agentMsg, t)

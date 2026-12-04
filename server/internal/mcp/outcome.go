@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/rs/zerolog/log"
 )
@@ -509,7 +510,7 @@ func validateHandoff(o NodeOutcome, targets []models.HandoffTarget) error {
 		return nil
 	}
 	if o.Handoff == "" {
-		return fmt.Errorf("缺少 handoff:本节点的下游是 %s,无论 success 还是 failed 都必须在 handoff 里给下游写交接说明(做了什么、结果在哪、下游要注意什么;失败时写清卡在哪、下游如何接手)", models.HandoffTargetsText(targets))
+		return fmt.Errorf("缺少 handoff:本节点的下游是 %s,无论 success 还是 failed 都必须在 handoff 里给下游写交接说明(做了什么、结果在哪、下游要注意什么;失败时写清卡在哪、下游如何接手)", models.HandoffTargetsText(lang.ZH, targets))
 	}
 	if n := len([]rune(o.Handoff)); n > models.HandoffMaxRunes {
 		return fmt.Errorf("handoff 过长(%d 字),请精简到 %d 字以内,细节放进产物", n, models.HandoffMaxRunes)

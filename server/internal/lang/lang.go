@@ -10,6 +10,9 @@ const (
 	EN Tag = "en"
 )
 
+// Supported lists every language, the default first.
+var Supported = []Tag{ZH, EN}
+
 // Parse accepts a supported language or an empty, unconfigured value.
 func Parse(s string) (Tag, error) {
 	switch t := Tag(s); t {

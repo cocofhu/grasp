@@ -55,7 +55,7 @@ func mustLoad(fsys fs.FS) map[lang.Tag]map[Key]*template.Template {
 // keys of the others, so a missing translation fails at startup.
 func load(fsys fs.FS) (map[lang.Tag]map[Key]*template.Template, error) {
 	out := map[lang.Tag]map[Key]*template.Template{}
-	for _, l := range []lang.Tag{lang.ZH, lang.EN} {
+	for _, l := range lang.Supported {
 		entries, err := entries(fsys, l)
 		if err != nil {
 			return nil, err

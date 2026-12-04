@@ -8,9 +8,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/rs/zerolog/log"
 )
@@ -194,13 +196,13 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 			return ReactTurn{Msg: err.Error(), Err: err}
 		}
 		dialogue.Messages = historyWithoutTrailingHuman(history)
-		prompt = workflowContextPrompt(c.buildReactOpenPrompt(req, c.upstreamArtifacts(req), sess.sb), dialogue, strings.TrimRight(human, "\n"))
+		prompt = workflowContextPrompt(req.Language, c.buildReactOpenPrompt(req, c.upstreamArtifacts(req), sess.sb), dialogue, strings.TrimRight(human, "\n"))
 		chatImages = mergePromptImages(req.PromptImages, images)
 		if force {
 			prompt = c.reactConfirmPrefix(req) + "\n\n" + prompt
 		}
 	} else if clarifyInjectOpenPrompt(req, history) {
-		prompt = c.buildReactOpenPrompt(req, c.upstreamArtifacts(req), sess.sb) + "\n\n## 用户消息\n" + strings.TrimRight(human, "\n")
+		prompt = c.buildReactOpenPrompt(req, c.upstreamArtifacts(req), sess.sb) + prompts.Text(req.Language, prompts.RuntimeUserMessage, nil) + strings.TrimRight(human, "\n")
 		chatImages = mergePromptImages(req.PromptImages, images)
 		if force {
 			prompt = c.reactConfirmPrefix(req) + "\n\n" + prompt
@@ -400,7 +402,7 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 			return ReactTurn{Msg: err.Error(), Err: err}
 		}
 		dialogue.Messages = historyWithoutTrailingHuman(history)
-		prompt = workflowContextPrompt(c.buildAgentPrompt(req, c.upstreamArtifacts(req), sess.sb)+reviewCapabilityExtras(req), dialogue, human)
+		prompt = workflowContextPrompt(req.Language, c.buildAgentPrompt(req, c.upstreamArtifacts(req), sess.sb)+reviewCapabilityExtras(req), dialogue, human)
 	}
 	// A revise turn may edit code without writing a product; only a
 	// node_complete made during or after it reflects the edit.
@@ -465,7 +467,7 @@ func reviewTurnPrompt(req NodeReq, history []models.ReactMessage, human string, 
 		prompt = extra + "\n" + prompt
 	}
 	if rehydrated || humanTurnCount(history) <= 1 {
-		prompt = strings.TrimSpace(reviewCapabilityExtras(req)) + "\n\n## 用户消息\n" + prompt
+		prompt = strings.TrimSpace(reviewCapabilityExtras(req)) + prompts.Text(req.Language, prompts.RuntimeUserMessage, nil) + prompt
 	}
 	return prompt
 }
@@ -598,16 +600,17 @@ func (c *acpProvider) AbortSessionTurn(runID, nodeID string) bool {
 // message; when the required products are already settled it also appends
 // the skip-rewrite note.
 func (c *acpProvider) reactConfirmPrefix(req NodeReq) string {
-	out := models.ClarifyConfirmSuffix + requiredProductsLine(req.Caps)
+	l := req.Language
+	out := prompts.Text(l, prompts.ContractClarifyConfirm, nil) + requiredProductsLine(l, req.Caps)
 	if c.clarifyProductsSettled(req) {
-		out += models.ClarifyConfirmProductsReadyNote
+		out += prompts.Text(l, prompts.ContractClarifyConfirmReady, nil)
 	}
-	return out + downstreamHandoffText(req.Downstream)
+	return out + downstreamHandoffText(l, req.Downstream)
 }
 
 // requiredProductsLine names the tools that write the Agent's required
 // products, so the confirm turn knows exactly what to reconcile.
-func requiredProductsLine(caps *models.AgentCapabilities) string {
+func requiredProductsLine(l lang.Tag, caps *models.AgentCapabilities) string {
 	var tools []string
 	for _, s := range nodereg.RequiredSchemas(caps, "") {
 		tool := s.SetTool
@@ -619,7 +622,7 @@ func requiredProductsLine(caps *models.AgentCapabilities) string {
 	if len(tools) == 0 {
 		return ""
 	}
-	return "\n\n必填产物:" + strings.Join(tools, "、") + "。"
+	return prompts.Text(l, prompts.RuntimeRequiredProducts, prompts.Args{"Tools": strings.Join(tools, prompts.Text(l, prompts.CommonListSeparator, nil))})
 }
 
 // clarifyProductsSettled reports whether the store already holds every
@@ -679,7 +682,7 @@ func (c *acpProvider) enforceOpenQuestionsGate(ctx context.Context, req NodeReq,
 	if len(open) == 0 {
 		return nil, "", nil, nil, nil, false
 	}
-	prompt := models.ClarifiedOpenQuestionsRetryFor(open)
+	prompt := models.ClarifiedOpenQuestionsRetryFor(req.Language, open)
 	chatCtx, cancel := c.turnCtx(ctx, req)
 	res, err := c.streamChat(chatCtx, sess.acp, req, prompt, nil)
 	cancel()
@@ -710,13 +713,13 @@ func (c *acpProvider) enforcePreflightGate(ctx context.Context, req NodeReq, ses
 	content, err := c.host.ReadArtifact(req.RunID, req.Token, mcp.PreflightArtifactName)
 	reason := ""
 	if err != nil {
-		reason = "尚无 preflight.json"
+		reason = prompts.Text(req.Language, prompts.RuntimePreflightMissing, nil)
 	} else if inc := mcp.PreflightIncomplete(content); inc != "" {
 		reason = inc
 	} else {
 		return clarifyPending{}, "", nil, nil, nil, false
 	}
-	prompt := models.PreflightRetryFor(reason)
+	prompt := models.PreflightRetryFor(req.Language, reason)
 	chatCtx, cancel := c.turnCtx(ctx, req)
 	res, err := c.streamChat(chatCtx, sess.acp, req, prompt, nil)
 	cancel()
@@ -797,7 +800,7 @@ func (c *acpProvider) finishReact(ctx context.Context, req NodeReq, key string, 
 }
 
 func (c *acpProvider) buildReactOpenPrompt(req NodeReq, seeded []string, sb *sandbox.Sandbox) string {
-	return c.buildAgentPrompt(req, seeded, sb) + models.ClarifyOpenSuffix
+	return c.buildAgentPrompt(req, seeded, sb) + prompts.Text(req.Language, prompts.ContractClarifyOpenSuffix, nil)
 }
 
 // buildReactRehydratePrompt re-opens a dialogue after a crash/restart: the base
@@ -806,8 +809,8 @@ func (c *acpProvider) buildReactOpenPrompt(req NodeReq, seeded []string, sb *san
 func (c *acpProvider) buildReactRehydratePrompt(req NodeReq, seeded []string, history []models.ReactMessage, sb *sandbox.Sandbox) string {
 	var b strings.Builder
 	b.WriteString(c.buildReactOpenPrompt(req, seeded, sb))
-	b.WriteString("\n\n## 会话恢复(重要)\n之前的澄清对话因故中断,现在在新会话中恢复。以下是此前的问答记录,请据此恢复上下文并继续:不要重复已经问过的问题,先不要提出新问题,等待我接下来的回复。\n\n")
-	b.WriteString(renderHandoff(history))
+	b.WriteString(prompts.Text(req.Language, prompts.RuntimeRehydrate, nil))
+	b.WriteString(renderHandoff(req.Language, history))
 	return b.String()
 }
 

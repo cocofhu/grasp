@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/rs/zerolog/log"
 )
@@ -56,7 +57,7 @@ func (c *acpProvider) VisitorTurn(ctx context.Context, req NodeReq, lane, prelud
 		prelude = strings.TrimSpace(prelude + clarifyPreviewExtras(req) + reviewCapabilityExtras(req))
 	}
 	if !vl.primed && prelude != "" {
-		prompt = prelude + "\n\n## 用户消息\n" + strings.TrimRight(human, "\n")
+		prompt = prelude + prompts.Text(req.Language, prompts.RuntimeUserMessage, nil) + strings.TrimRight(human, "\n")
 	}
 	// Share-link visitors chat outside the node's execution, so their turns are
 	// bounded by the bridge's no-activity limit only, not the node budget.

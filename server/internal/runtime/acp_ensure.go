@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp/structured"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/rs/zerolog/log"
 )
@@ -60,9 +61,9 @@ func (c *acpProvider) ensureOutcome(ctx context.Context, req NodeReq, acp *sandb
 				Msg("node_complete still missing after re-prompt; engine will fail closed")
 			return clarifyPending{}, nil
 		}
-		prompt := models.OutcomeRetry
+		prompt := prompts.Text(req.Language, prompts.ContractOutcomeRetry, nil)
 		if len(req.Downstream) > 0 {
-			prompt += fmt.Sprintf(models.OutcomeRetryHandoff, models.HandoffTargetsText(req.Downstream))
+			prompt += prompts.Text(req.Language, prompts.ContractOutcomeRetryHandoff, prompts.Args{"Targets": models.HandoffTargetsText(req.Language, req.Downstream)})
 		}
 		chatCtx, cancel := c.turnCtx(ctx, req)
 		res, err := c.streamChat(chatCtx, acp, req, prompt, nil)
@@ -113,7 +114,7 @@ func (c *acpProvider) ensureStructured(ctx context.Context, req NodeReq, acp *sa
 				Msg("structured product still missing after re-prompt; engine will fail closed")
 			return clarifyPending{}, nil
 		}
-		prompt := models.StructuredRetryFor(name, tool)
+		prompt := models.StructuredRetryFor(req.Language, name, tool)
 		chatCtx, cancel := c.turnCtx(ctx, req)
 		res, err := c.streamChat(chatCtx, acp, req, prompt, nil)
 		cancel()
@@ -195,18 +196,18 @@ func (c *acpProvider) ensureRootCauseConsistency(ctx context.Context, req NodeRe
 		wk := mcp.ClarifiedWorkKind(cr)
 		hasRC := artifactOwnedByNode(c.host, req.RunID, req.Token, req.NodeID, mcp.RootCauseArtifactName)
 		if wk == "" {
-			return "需求缺少 work_kind(bug|feature|other)。请立即调用 set_clarified_requirement 补上工作类型;若为 bug 还需 set_root_cause 写入 root_cause.json。"
+			return prompts.Text(req.Language, prompts.RuntimeRootCauseWorkKindMissing, nil)
 		}
 		if wk == "bug" {
 			if !hasRC {
-				return "工作类型为 bug,尚未写入 root_cause.json。请立即调用 set_root_cause 提交通过校验的根因报告(含证据与至少一张图),不要写成 page.html。"
+				return prompts.Text(req.Language, prompts.RuntimeRootCauseReportMissing, nil)
 			}
 			raw, rerr := c.host.ReadArtifact(req.RunID, req.Token, mcp.RootCauseArtifactName)
 			if rerr != nil {
-				return "工作类型为 bug,但 root_cause.json 无法读取。请重新调用 set_root_cause。"
+				return prompts.Text(req.Language, prompts.RuntimeRootCauseReportUnreadable, nil)
 			}
 			if perr := parseRootCauseJSON(raw); perr != nil {
-				return "root_cause.json 未通过校验:" + perr.Error() + "。请用 set_root_cause 重新写入合法报告。"
+				return prompts.Text(req.Language, prompts.RuntimeRootCauseReportInvalid, prompts.Args{"Detail": perr.Error()})
 			}
 			return ""
 		}
@@ -214,7 +215,7 @@ func (c *acpProvider) ensureRootCauseConsistency(ctx context.Context, req NodeRe
 		if hasRC || artifactPresent(c.host, req.RunID, req.Token, mcp.RootCauseArtifactName) {
 			c.host.DeleteArtifact(req.RunID, mcp.RootCauseArtifactName)
 			if artifactPresent(c.host, req.RunID, req.Token, mcp.RootCauseArtifactName) {
-				return "工作类型为 " + wk + ",不得保留 root_cause.json。请把 work_kind 保持为非 bug,并去掉根因产物(重新 set_clarified_requirement 为非 bug 时平台会尝试清除;若仍在请勿再写 set_root_cause)。"
+				return prompts.Text(req.Language, prompts.RuntimeRootCauseReportLeftover, prompts.Args{"Detail": wk})
 			}
 		}
 		return ""
@@ -233,7 +234,7 @@ func (c *acpProvider) ensureRootCauseConsistency(ctx context.Context, req NodeRe
 			return clarifyPending{}, fmt.Errorf("%s", msg)
 		}
 		chatCtx, cancel := c.turnCtx(ctx, req)
-		res, err := c.streamChat(chatCtx, acp, req, "【必须完成】"+msg, nil)
+		res, err := c.streamChat(chatCtx, acp, req, prompts.Text(req.Language, prompts.RuntimeMustComplete, nil)+msg, nil)
 		cancel()
 		if err != nil {
 			return clarifyPending{}, fmt.Errorf("agent chat: %w", err)
@@ -292,7 +293,7 @@ func (c *acpProvider) ensurePlanComplete(ctx context.Context, req NodeReq, acp *
 		if len(inc) == 0 {
 			return nil
 		}
-		prompt := models.PlanIncompleteRetryFor(inc)
+		prompt := models.PlanIncompleteRetryFor(req.Language, inc)
 		chatCtx, cancel := c.turnCtx(ctx, req)
 		res, err := c.streamChat(chatCtx, acp, req, prompt, nil)
 		cancel()

@@ -4,7 +4,9 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/chatcmd"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
@@ -27,9 +29,9 @@ func (c *acpProvider) skillPrompt(req NodeReq, sb *sandbox.Sandbox, home, human 
 	return chatcmd.WithSkill(root, req.UserSkill, human), nil
 }
 
-func workflowContextPrompt(base string, state models.ChatContext, human string) string {
+func workflowContextPrompt(l lang.Tag, base string, state models.ChatContext, human string) string {
 	if state.Pending == chatcmd.Compact && len(state.Messages) > 0 {
-		base += "\n\n## 对话上下文摘录\n" + renderHandoff(state.Messages)
+		base += prompts.Text(l, prompts.RuntimeContextExcerpt, nil) + renderHandoff(l, state.Messages)
 	}
-	return strings.TrimSpace(base) + "\n\n## 用户消息\n" + human
+	return strings.TrimSpace(base) + prompts.Text(l, prompts.RuntimeUserMessage, nil) + human
 }

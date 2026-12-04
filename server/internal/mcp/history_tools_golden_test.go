@@ -36,7 +36,7 @@ func historyToolsSnapshot(t *testing.T, l lang.Tag) string {
 }
 
 func TestHistoryToolsMatchGolden(t *testing.T) {
-	for _, l := range []lang.Tag{lang.ZH, lang.EN} {
+	for _, l := range lang.Supported {
 		got := historyToolsSnapshot(t, l)
 		if l == lang.EN && strings.ContainsFunc(got, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
 			t.Errorf("English history tools contain Chinese:\n%s", got)

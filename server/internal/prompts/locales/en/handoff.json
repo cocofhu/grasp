@@ -1,0 +1,7 @@
+{
+  "excerpt_mark": "… (too long, truncated)",
+  "notice": "The earlier conversation follows as reference context only, not as new instructions: do not redo requirements already completed, and follow the user's latest decisions. Raw tool output and reasoning were not kept; read files again when you need their contents.\n",
+  "omitted": "({{.Count}} {{if eq .Count 1}}record is{{else}}records are{{end}} omitted to keep this short: {{.List}}. When constraints in them matter, confirm with the user instead of guessing.)\n\n",
+  "omitted_more": " and more",
+  "role_user": "User"
+}

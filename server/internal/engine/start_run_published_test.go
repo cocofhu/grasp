@@ -73,6 +73,10 @@ func TestRunLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	if got := eng.host.ActiveLanguage(run.ID); got != want {
 		t.Fatalf("active language = %q, want %q", got, want)
 	}
+	waitUntil(t, func() bool { return p.language(run.ID, "work") != "" })
+	if got := p.language(run.ID, "work"); got != want {
+		t.Fatalf("provider request language = %q, want %q", got, want)
+	}
 	agent.Language = "zh-CN"
 	if err := agents.Save(agent); err != nil {
 		t.Fatal(err)

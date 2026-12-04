@@ -6,64 +6,63 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
 func (c *acpProvider) buildAgentPrompt(req NodeReq, seeded []string, sb *sandbox.Sandbox) string {
+	l := req.Language
 	var b strings.Builder
 	b.WriteString(str2(req.Config["prompt"]))
 	if req.Caps.Clarify() {
 		b.WriteString(runInputSeed(req))
 	}
-	b.WriteString(upstreamHandoffText(req.UpstreamHandoff))
+	b.WriteString(upstreamHandoffText(l, req.UpstreamHandoff))
 	if len(seeded) > 0 {
-		b.WriteString(models.UpstreamArtifactsHeader)
+		b.WriteString(prompts.Text(l, prompts.ContractUpstreamArtifactsHeader, nil))
 		for _, n := range seeded {
 			fmt.Fprintf(&b, "- `%s`\n", n)
 		}
 	}
 	if note, ok := c.stuckNotes.Load(reactKey(req)); ok {
-		b.WriteString(models.StuckRetryNoteFor(note.(string)))
+		b.WriteString(models.StuckRetryNoteFor(l, note.(string)))
 	}
-	b.WriteString(capabilityContracts(req.Caps))
+	b.WriteString(capabilityContracts(l, req.Caps))
 	if req.Caps.CanPreview() && slices.ContainsFunc(c.resolvedMCPSpecs(req), func(spec sandbox.MCPServerSpec) bool {
 		return strings.TrimSpace(spec.Name) == "chrome-devtools"
 	}) {
-		b.WriteString(models.BrowserUploadContract)
+		b.WriteString(prompts.Text(l, prompts.ContractBrowserUpload, nil))
 	}
 	// A clarify Agent must not see the outcome contract before the human
 	// confirms; the confirm turn introduces node_complete.
 	if !req.Caps.Clarify() {
-		b.WriteString(models.OutcomeContract)
-		b.WriteString(downstreamHandoffText(req.Downstream))
+		b.WriteString(prompts.Text(l, prompts.ContractOutcome, nil))
+		b.WriteString(downstreamHandoffText(l, req.Downstream))
 	}
 	if layout := multiRepoLayoutText(req); layout != "" {
 		b.WriteString(layout)
 	}
-	b.WriteString(sandboxResourcesText(promptMemoryMB(sb)))
+	b.WriteString(sandboxResourcesText(l, promptMemoryMB(sb)))
 	b.WriteString(timeLimitsText(req, c.agentIdle()))
 	return strings.TrimSpace(b.String())
 }
 
 // downstreamHandoffText tells the agent who runs after it and that
 // node_complete must carry a handoff for them, on success and on failure.
-func downstreamHandoffText(targets []models.HandoffTarget) string {
+func downstreamHandoffText(l lang.Tag, targets []models.HandoffTarget) string {
 	if len(targets) == 0 {
 		return ""
 	}
-	var b strings.Builder
-	b.WriteString("\n\n## 下游与交接(强制)\n")
-	fmt.Fprintf(&b, "你的下游是 %s。调用 `node_complete` 时**必须**填写 `handoff`,无论 `success` 还是 `failed`:\n", models.HandoffTargetsText(targets))
-	b.WriteString("- 用几句话写给下游:你做了什么、结论是什么、产物/分支/预览在哪、下游需要注意或接着做什么。\n")
-	b.WriteString("- 失败时写清卡在哪一步、已尝试过什么、下游(或重试的你)该如何接手。\n")
-	fmt.Fprintf(&b, "- 只写下游用得上的信息,不超过 %d 字;细节放进产物,不要在 handoff 里重复全文。\n", models.HandoffMaxRunes)
-	b.WriteString("- 缺少 handoff 时 `node_complete` 会被拒绝。\n")
-	return b.String()
+	return prompts.Text(l, prompts.RuntimeDownstream, prompts.Args{
+		"Targets": models.HandoffTargetsText(l, targets),
+		"Max":     models.HandoffMaxRunes,
+	})
 }
 
 // upstreamHandoffText shows the handoff the routing upstream node left.
-func upstreamHandoffText(h *models.UpstreamHandoff) string {
+func upstreamHandoffText(l lang.Tag, h *models.UpstreamHandoff) string {
 	if h == nil || strings.TrimSpace(h.Text) == "" {
 		return ""
 	}
@@ -71,21 +70,12 @@ func upstreamHandoffText(h *models.UpstreamHandoff) string {
 	if name == "" {
 		name = h.NodeID
 	}
-	var b strings.Builder
-	b.WriteString("\n\n## 上游交接\n")
-	fmt.Fprintf(&b, "上游节点「%s」", name)
-	if h.Status == "failed" {
-		b.WriteString("(执行失败)")
-	}
-	if h.Source == models.HandoffSourcePlatform {
-		b.WriteString("未能自行交接,以下由平台根据失败信息生成")
-	} else {
-		b.WriteString("留给你的交接说明")
-	}
-	b.WriteString(":\n\n")
-	b.WriteString(strings.TrimSpace(h.Text))
-	b.WriteString("\n")
-	return b.String()
+	return prompts.Text(l, prompts.RuntimeUpstream, prompts.Args{
+		"Name":     name,
+		"Failed":   h.Status == "failed",
+		"Platform": h.Source == models.HandoffSourcePlatform,
+		"Text":     strings.TrimSpace(h.Text),
+	})
 }
 
 // promptMemoryMB prefers the limit the gateway resolved for this sandbox, so
@@ -101,66 +91,66 @@ func promptMemoryMB(sb *sandbox.Sandbox) int {
 // OOM-kills the whole sandbox and the node restarts from scratch, and agents
 // that fan out parallel tool calls (several builds/tests at once) hit it first.
 // Returns "" when no platform limit is configured.
-func sandboxResourcesText(memoryMB int) string {
+func sandboxResourcesText(l lang.Tag, memoryMB int) string {
 	if memoryMB <= 0 {
 		return ""
 	}
-	heap := memoryMB * 3 / 8
-	var b strings.Builder
-	b.WriteString("\n\n## 沙箱资源\n")
-	fmt.Fprintf(&b, "- 本沙箱内存上限 %d MiB(含 dockerd、浏览器与 Agent 自身);超出时整个沙箱会被杀掉,本节点从头重来。\n", memoryMB)
-	b.WriteString("- 依赖安装、build、test、类型检查、lint 等重型命令必须逐个串行执行,不要用并行工具调用同时启动多个。\n")
-	fmt.Fprintf(&b, "- 单个 Node 进程的 `NODE_OPTIONS=--max-old-space-size` 不超过 %d;vitest/jest 用 `--maxWorkers=2`。\n", heap)
-	return b.String()
+	return prompts.Text(l, prompts.RuntimeResources, prompts.Args{"MemoryMB": memoryMB, "HeapMB": memoryMB * 3 / 8})
 }
 
 // timeLimitsText tells the Agent when the platform will stop it: after idle
 // with no output, CPU or IO, and when the node's own time limit is used up.
 func timeLimitsText(req NodeReq, idle time.Duration) string {
+	l := req.Language
 	var b strings.Builder
 	if idle > 0 {
-		fmt.Fprintf(&b, "- 连续 %d 分钟没有任何输出、CPU 或磁盘活动会被判定为卡住并终止;不要运行会无限等待的前台命令(watch / serve / 等待输入),耗时命令加超时或放到后台。\n", max(1, int(idle/time.Minute)))
+		b.WriteString(prompts.Text(l, prompts.RuntimeTimeLimitsIdle, prompts.Args{"Minutes": max(1, int(idle/time.Minute))}))
 	}
 	if v, ok := toInt(req.Config["timeout"]); ok && v > 0 {
-		fmt.Fprintf(&b, "- 本节点总时限 %d 分钟,用完即终止,请优先完成必须的产物。\n", v)
+		b.WriteString(prompts.Text(l, prompts.RuntimeTimeLimitsTotal, prompts.Args{"Minutes": v}))
 	}
 	if b.Len() == 0 {
 		return ""
 	}
-	return "\n\n## 时限\n" + b.String()
+	return prompts.Text(l, prompts.RuntimeTimeLimitsHeader, nil) + b.String()
 }
 
 // capabilityContracts renders the platform protocol an Agent's capabilities
 // imply: one field contract per declared product, the clarify dialogue rules,
 // plan progress tracking and the preview protocol.
-func capabilityContracts(caps *models.AgentCapabilities) string {
+func capabilityContracts(l lang.Tag, caps *models.AgentCapabilities) string {
 	if caps == nil {
 		return ""
 	}
 	var b strings.Builder
 	for _, w := range caps.Writes {
-		b.WriteString(models.SchemaContract(w.Schema))
+		b.WriteString(models.SchemaContract(l, w.Schema))
 	}
 	if caps.Clarify() {
-		b.WriteString(models.ClarifyContract)
+		b.WriteString(prompts.Text(l, prompts.ContractClarify, nil))
 	}
 	if caps.TracksPlanProgress() {
-		b.WriteString(models.PlanProgressContract)
+		b.WriteString(prompts.Text(l, prompts.ContractPlanProgress, nil))
 	}
 	if caps.CanPreview() {
-		b.WriteString(models.PreviewContract)
+		b.WriteString(prompts.Text(l, prompts.ContractPreview, nil))
 		if caps.Clarify() {
-			b.WriteString(models.PreviewPageControlContract)
-			b.WriteString(models.PreviewLiveIndex)
+			b.WriteString(previewControlContracts(l))
 		}
 	}
 	return b.String()
 }
 
+// previewControlContracts covers page control and the Live index of a
+// preview-capable Agent that talks with the user.
+func previewControlContracts(l lang.Tag) string {
+	return prompts.Text(l, prompts.ContractPreviewPageControl, nil) + prompts.Text(l, prompts.ContractPreviewLiveIndex, nil)
+}
+
 // runInputSeed lists the run inputs as opening context of a clarify dialogue.
 func runInputSeed(req NodeReq) string {
 	var b strings.Builder
-	b.WriteString("\n\n以下是本次运行输入,供对齐需求时参考。")
+	b.WriteString(prompts.Text(req.Language, prompts.RuntimeRunInputsIntro, nil))
 	names := make([]string, 0, len(req.Vars))
 	for name := range req.Vars {
 		names = append(names, name)
@@ -183,7 +173,7 @@ func runInputSeed(req NodeReq) string {
 		fmt.Fprintf(&b, "- %s: %s\n", name, text)
 	}
 	if !wrote {
-		b.WriteString("当前没有可用的输入变量。\n")
+		b.WriteString(prompts.Text(req.Language, prompts.RuntimeRunInputsNone, nil))
 	}
 	return b.String()
 }
@@ -215,13 +205,11 @@ func multiRepoLayoutText(req NodeReq) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n\n## 工作区仓库布局(repos)\n")
-	b.WriteString("- **平级布局**:工作区根 `/root/workspace` 本身不是 git 仓库;每个仓库(即使只有一个)位于 `/root/workspace/<name>/`,各自独立 git 根。\n")
-	b.WriteString("- **仓库清单**:\n")
+	b.WriteString(prompts.Text(req.Language, prompts.RuntimeReposHeader, nil))
 	for _, r := range repos {
 		fmt.Fprintf(&b, "  - `%s` → `%s/`\n", r.Name, repoWorkspacePath(r.Name))
 	}
-	b.WriteString("- 操作某个仓前先 `cd` 进其目录;每个仓的 `git` 提交/推送、依赖安装、测试与建 MR 都在对应仓目录内进行。\n")
+	b.WriteString(prompts.Text(req.Language, prompts.RuntimeReposFooter, nil))
 	return b.String()
 }
 
@@ -231,7 +219,7 @@ func clarifyPreviewExtras(req NodeReq) string {
 	if !req.Caps.Clarify() || !req.Caps.CanPreview() {
 		return ""
 	}
-	return models.PreviewContract + models.PreviewPageControlContract + models.PreviewLiveIndex
+	return prompts.Text(req.Language, prompts.ContractPreview, nil) + previewControlContracts(req.Language)
 }
 
 // reviewCapabilityExtras is the review-phase toolset note for auto Agents
@@ -242,12 +230,13 @@ func reviewCapabilityExtras(req NodeReq) string {
 	if !caps.ReviewEnabled() {
 		return ""
 	}
-	out := models.ReviewCapabilityDevContract
+	key := prompts.ContractReviewCapabilityDev
 	if !caps.CommitsCode() {
-		out = models.ReviewCapabilityDesignContract
+		key = prompts.ContractReviewCapabilityDesign
 	}
+	out := prompts.Text(req.Language, key, nil)
 	if caps.CanPreview() {
-		out += models.PreviewPageControlContract + models.PreviewLiveIndex
+		out += previewControlContracts(req.Language)
 	}
 	return out
 }
@@ -283,12 +272,12 @@ func liveVariantPromptExtras(req NodeReq, human string) string {
 	if !liveVariantsEnabled(req) || !isLiveTurn(req, human) {
 		return ""
 	}
-	out := models.PreviewLiveContract
+	out := prompts.Text(req.Language, prompts.ContractPreviewLive, nil)
 	switch {
 	case req.Caps.Clarify():
-		out += models.ClarifyLiveContract
+		out += prompts.Text(req.Language, prompts.ContractClarifyLive, nil)
 	case !req.Caps.CommitsCode():
-		out += models.DesignLiveContract
+		out += prompts.Text(req.Language, prompts.ContractDesignLive, nil)
 	}
 	return out
 }

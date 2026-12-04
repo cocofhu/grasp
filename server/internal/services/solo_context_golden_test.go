@@ -181,7 +181,7 @@ func historyToolErrors(t *testing.T, l lang.Tag, svc *ConversationHistoryService
 // Chinese must stay byte-identical to the text the platform sent before the
 // catalog existed. English must contain no Chinese.
 func TestSoloContextTextMatchesGolden(t *testing.T) {
-	for _, l := range []lang.Tag{lang.ZH, lang.EN} {
+	for _, l := range lang.Supported {
 		for name, got := range soloContextSnapshot(t, l) {
 			if l == lang.EN && strings.ContainsFunc(got, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
 				t.Errorf("en %s contains Chinese:\n%s", name, got)

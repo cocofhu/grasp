@@ -10,6 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
@@ -701,7 +702,7 @@ func (f *fakeProvider) parkKey(runID, nodeID string) string { return runID + "|"
 
 func (f *fakeProvider) ReviseInPlace(ctx context.Context, req runtime.NodeReq, history []models.ReactMessage, human string, images []models.PromptImage) runtime.ReactTurn {
 	f.host.NoteNodeChange(req.RunID, req.NodeID)
-	if strings.HasPrefix(human, models.ReviewConfirmFinalize) {
+	if strings.HasPrefix(human, prompts.Text(req.Language, prompts.ContractReviewConfirmFinalize, nil)) {
 		return f.confirmFinalize(req)
 	}
 	f.mu.Lock()

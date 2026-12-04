@@ -6,22 +6,25 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/handoff"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
-const handoffProductsNote = "已写入的平台产物若存在，请先用 get_clarified_requirement 与 get_plan 读取，不要凭记忆重写。"
-
 // renderHandoff is the dialogue a native session gets when it has not seen
 // it: a fresh sandbox, a dropped resume id, or a compacted context.
-func renderHandoff(history []models.ReactMessage) string {
-	return handoff.Render(reactHandoffEntries(history), handoff.Options{Notes: []string{handoffProductsNote}})
+func renderHandoff(l lang.Tag, history []models.ReactMessage) string {
+	return handoff.Render(reactHandoffEntries(l, history), handoff.Options{
+		Notes:    []string{prompts.Text(l, prompts.RuntimeHandoffProductsNote, nil)},
+		Language: l,
+	})
 }
 
 // reactHandoffEntries flattens persisted rows into handoff entries. A steer
 // the human sent mid-turn becomes a user entry before the reply it shaped.
 // Tool calls keep their names only; their output was never persisted.
-func reactHandoffEntries(history []models.ReactMessage) []handoff.Entry {
+func reactHandoffEntries(l lang.Tag, history []models.ReactMessage) []handoff.Entry {
 	var out []handoff.Entry
 	for _, m := range history {
 		if isClarifyFailedOpenMessage(m) {
@@ -29,7 +32,7 @@ func reactHandoffEntries(history []models.ReactMessage) []handoff.Entry {
 		}
 		if m.Role != "human" {
 			for _, s := range models.SteerTexts(m.Parts) {
-				out = append(out, handoff.Entry{Role: handoff.User, Text: s, Details: []string{"（回合进行中补充）"}})
+				out = append(out, handoff.Entry{Role: handoff.User, Text: s, Details: []string{prompts.Text(l, prompts.RuntimeHandoffSteer, nil)}})
 			}
 		}
 		e := handoff.Entry{Role: handoff.Agent, Text: m.Text}
@@ -37,14 +40,14 @@ func reactHandoffEntries(history []models.ReactMessage) []handoff.Entry {
 			e.Role = handoff.User
 		}
 		for _, q := range m.Questions {
-			e.Details = append(e.Details, "问题: "+strings.TrimSpace(q.Prompt))
+			e.Details = append(e.Details, prompts.Text(l, prompts.RuntimeHandoffQuestion, prompts.Args{"Text": strings.TrimSpace(q.Prompt)}))
 			for _, o := range q.Options {
 				e.Details = append(e.Details, "  - "+strings.TrimSpace(o.Label))
 			}
 		}
 		for _, f := range m.Forms {
 			if title := strings.TrimSpace(f.Title); title != "" {
-				e.Details = append(e.Details, "表单: "+title)
+				e.Details = append(e.Details, prompts.Text(l, prompts.RuntimeHandoffForm, prompts.Args{"Text": title}))
 			}
 			for _, field := range f.Fields {
 				line := "  - " + strings.TrimSpace(field.Label)
@@ -58,22 +61,22 @@ func reactHandoffEntries(history []models.ReactMessage) []handoff.Entry {
 			for _, im := range m.Images {
 				name := strings.TrimSpace(im.Name)
 				if name == "" {
-					name = "未命名附件"
+					name = prompts.Text(l, prompts.RuntimeHandoffUnnamedAttachment, nil)
 				}
-				e.Details = append(e.Details, "附件: "+name+"（需要时请让用户重新上传）")
+				e.Details = append(e.Details, prompts.Text(l, prompts.RuntimeHandoffAttachment, prompts.Args{"Name": name}))
 			}
 			for _, a := range m.Annotations {
 				label, note := strings.TrimSpace(a.Label), strings.TrimSpace(a.Note)
 				switch {
 				case label != "" && note != "":
-					e.Details = append(e.Details, "批注: "+label+" — "+note)
+					e.Details = append(e.Details, prompts.Text(l, prompts.RuntimeHandoffAnnotation, prompts.Args{"Label": label, "Note": note}))
 				case label != "" || note != "":
-					e.Details = append(e.Details, "批注: "+label+note)
+					e.Details = append(e.Details, prompts.Text(l, prompts.RuntimeHandoffAnnotationPart, prompts.Args{"Text": label + note}))
 				}
 			}
 		}
 		if tools := handoffToolNames(m); len(tools) > 0 {
-			e.Details = append(e.Details, "工具: "+strings.Join(tools, "；"))
+			e.Details = append(e.Details, prompts.Text(l, prompts.RuntimeHandoffTools, prompts.Args{"Tools": strings.Join(tools, prompts.Text(l, prompts.RuntimeHandoffToolSeparator, nil))}))
 		}
 		out = append(out, e)
 	}

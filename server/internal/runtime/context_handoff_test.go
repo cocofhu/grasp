@@ -5,11 +5,13 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/handoff"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 func TestReactHandoffEntriesKeepStructuredParts(t *testing.T) {
-	entries := reactHandoffEntries([]models.ReactMessage{
+	entries := reactHandoffEntries(lang.ZH, []models.ReactMessage{
 		{Role: "agent", Text: "用亮色吗", Questions: []models.ReactQuestion{{Prompt: "配色", Options: []models.ReactOption{{Label: "亮色"}}}},
 			Forms: []models.ReactForm{{Title: "环境", Fields: []models.ReactFormField{{Label: "DB_URL", Value: "set"}, {Label: "TOKEN"}}}},
 			Parts: []models.AcpPart{{Kind: "tool", Title: "read", Summary: "main.go"}, {Kind: "tool"}}},
@@ -40,8 +42,8 @@ func TestRenderHandoffIsBoundedAndKeepsLatestDecision(t *testing.T) {
 		history = append(history, models.ReactMessage{Role: "agent", Text: strings.Repeat("甲", 80)})
 	}
 	history = append(history, models.ReactMessage{Role: "human", Text: "最新决定用亮色"})
-	out := renderHandoff(history)
-	for _, want := range []string{handoff.Notice, handoffProductsNote, "原始需求：做一个看板", "最新决定用亮色", "为控制长度，省略了"} {
+	out := renderHandoff(lang.ZH, history)
+	for _, want := range []string{handoff.Notice(lang.ZH), prompts.Text(lang.ZH, prompts.RuntimeHandoffProductsNote, nil), "原始需求：做一个看板", "最新决定用亮色", "为控制长度，省略了"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("handoff missing %q", want)
 		}
