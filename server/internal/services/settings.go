@@ -86,15 +86,15 @@ type knob struct {
 
 func knobs() []knob {
 	return []knob{
-		{KeySandboxIdleTTLMin, "沙箱空闲回收时间", "分钟", 1, 0, "",
+		{KeySandboxIdleTTLMin, "E2B 空闲回收时间", "分钟", 1, 0, "",
 			func(c *config.Config) int { return c.Sandbox.IdleTTLMinutes }},
-		{KeyMaxSandboxes, "最大同时运行沙箱数", "", 1, 0, "",
+		{KeyMaxSandboxes, "沙箱数量上限", "", 1, 0, "",
 			func(c *config.Config) int { return c.Sandbox.MaxSandboxes }},
 		{KeyNodeAutoRetryMax, "节点自动重试次数", "次", 0, 0, "GRASP_NODE_AUTO_RETRY",
 			func(c *config.Config) int { return c.Engine.NodeAutoRetryMax }},
-		{KeySandboxMemoryMB, "沙箱内存覆盖", "MiB", 0, 0, "GRASP_SANDBOX_MEMORY_MB",
+		{KeySandboxMemoryMB, "单个沙箱内存", "MiB", 0, 0, "GRASP_SANDBOX_MEMORY_MB",
 			func(c *config.Config) int { return c.Sandbox.MemoryMB }},
-		{KeyAgentIdleMin, "Agent 无动作时限", "分钟", 2, 120, "GRASP_CHAT_IDLE_SEC",
+		{KeyAgentIdleMin, "Agent 无活动超时", "分钟", 2, 120, "GRASP_CHAT_IDLE_SEC",
 			func(c *config.Config) int { return (c.Sandbox.ChatIdleTimeoutSeconds + 59) / 60 }},
 	}
 }
@@ -177,7 +177,7 @@ func (s *SettingsService) UpdateWithBrand(patch map[string]int, brand BrandPatch
 			continue
 		}
 		if k.key == KeySandboxMemoryMB && v > 0 && v < 1024 {
-			return nil, fmt.Errorf("沙箱内存覆盖必须为 0（跟随网关）或至少 1024 MiB")
+			return nil, fmt.Errorf("单个沙箱内存必须为 0（使用默认值）或至少 1024 MiB")
 		}
 		if v < k.min {
 			return nil, fmt.Errorf("%s 不能小于 %d", k.label, k.min)
