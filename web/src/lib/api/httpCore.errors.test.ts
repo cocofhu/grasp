@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/lib/shared/i18n'
+import { loadLocaleMessages } from '@/lib/shared/loadLocaleMessages'
 import { isClarifyVisitEndedError, req } from './httpCore'
 
 afterEach(() => {
+  i18n.global.locale.value = 'zh-CN'
   vi.unstubAllGlobals()
 })
 
@@ -12,6 +14,29 @@ function respond(status: number, body: unknown) {
 }
 
 describe('req error mapping', () => {
+  it.each([
+    ['en', 'Repositories api, web use directory name src. Change the directory name in repository settings.'],
+    ['zh-CN', '目录名 src 被仓库 api、web 同时使用，请到仓库配置里修改目录名。'],
+  ] as const)('translates a registered code and its parameters in %s', async (locale, message) => {
+    i18n.global.setLocaleMessage(locale, await loadLocaleMessages(locale))
+    i18n.global.locale.value = locale
+    const params = { dir: 'src', repos: ['api', 'web'] }
+    respond(400, { code: 'repo_dir_conflict', message: 'fallback', error: 'fallback', params })
+    await expect(req('/x')).rejects.toMatchObject({ status: 400, code: 'repo_dir_conflict', message, params })
+  })
+
+  it('keeps the legacy copy when another endpoint uses the same code', async () => {
+    i18n.global.setLocaleMessage('en', await loadLocaleMessages('en'))
+    i18n.global.locale.value = 'en'
+    respond(409, { code: 'session_busy', error: 'The artifact is being edited.' })
+    await expect(req('/x')).rejects.toMatchObject({ code: 'session_busy', message: 'The artifact is being edited.' })
+  })
+
+  it('keeps metadata and message for a non-draining 503', async () => {
+    respond(503, { code: 'unknown_code', message: 'service is unavailable', error: 'old message' })
+    await expect(req('/solo/sessions')).rejects.toMatchObject({ status: 503, code: 'unknown_code', message: 'service is unavailable' })
+  })
+
   it('replaces the operator-facing missing-key error with plain copy', async () => {
     respond(412, { error: 'encrypt credential: 加密主密钥未配置(config: security.secrets_key 或 GRASP_SECRETS_KEY)', code: 'secrets_key_missing' })
     const err = await req('/workspace/credentials', { method: 'POST', body: '{}' }).catch((e) => e)

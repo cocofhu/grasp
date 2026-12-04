@@ -117,7 +117,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 func (h *Handlers) SoloEmbedModelCatalog(c *gin.Context) {
 	row, err := h.Solo.Require(c.Param("id"), c.GetString(soloEmbedUserKey))
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	agent, found := h.previewModelAgent(row.AgentName)
@@ -203,7 +203,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 	if c.Request.Method == http.MethodGet {
 		choice, err := h.mainPreviewModel(link, sb)
 		if err != nil {
-			writeSoloErr(c, err)
+			writeError(c, err)
 			return
 		}
 		c.JSON(http.StatusOK, choice)
@@ -216,7 +216,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 		}
 		row, err := h.Solo.SetCurrentModelRouteSettings(c.Request.Context(), sb.ThreadID, link.CreatedBy, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
 		if err != nil {
-			writeSoloErr(c, err)
+			writeError(c, err)
 			return
 		}
 		c.JSON(http.StatusOK, soloPreviewModel(&row.SoloSession, row.ServiceTiers))
@@ -229,7 +229,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 	}
 	choice, err := services.SetVisitModel(h.Runs.DB(), agent, link.RunID, link.NodeID, link.Iteration, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, choice)

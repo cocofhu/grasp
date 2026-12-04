@@ -27,6 +27,7 @@
     ],
     "api": [
       "api.ts",
+      "apiErrors.ts",
       "apiTypes.ts",
       "httpCore.ts",
       "modelCatalogEvents.ts",
@@ -293,7 +294,7 @@
   },
   "totals": {
     "agent": 22,
-    "api": 5,
+    "api": 6,
     "artifacts": 1,
     "chat": 13,
     "composables": 22,

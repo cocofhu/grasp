@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -88,7 +89,8 @@ func (s *SoloService) searchReferences(ctx context.Context, row *models.SoloSess
 	case "artifact":
 		return (&ArtifactService{db: s.db}).searchArtifactReferences(ctx, q)
 	}
-	return ReferenceSearchResult{}, soloErr(http.StatusBadRequest, "reference_lane_invalid", "不支持的引用搜索类型 %q", q.Lane)
+	return ReferenceSearchResult{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceLaneInvalid, "不支持的引用搜索类型 %q",
+		map[string]any{"lane": q.Lane}, q.Lane)
 }
 
 func (s *SoloService) searchSoloReferences(row *models.SoloSession, q ReferenceSearchQuery) (ReferenceSearchResult, error) {

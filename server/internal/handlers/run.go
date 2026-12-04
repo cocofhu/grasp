@@ -69,7 +69,7 @@ func (h *Handlers) firstMessage(c *gin.Context, workflowID string, b *firstMessa
 	}
 	refs, err := h.Solo.PrepareScopedReferences(c.Request.Context(), scope, b.References)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return nil, false
 	}
 	msg.References, msg.ReferenceUser = refs, user

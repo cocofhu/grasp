@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/rs/zerolog/log"
@@ -62,7 +63,8 @@ func (s *SoloService) prepareReferences(ctx context.Context, row *models.SoloSes
 		case models.ReferenceKindArtifact:
 			ref, err = (&ArtifactService{db: s.db}).prepareArtifactReference(ctx, target, in.Revision)
 		default:
-			return nil, soloErr(http.StatusBadRequest, "reference_kind_invalid", "不支持的引用类型 %q", kind)
+			return nil, soloErrParams(http.StatusBadRequest, apperr.ReferenceKindInvalid, "不支持的引用类型 %q",
+				map[string]any{"kind": kind}, kind)
 		}
 		if err != nil {
 			return nil, err
@@ -78,7 +80,8 @@ func (s *SoloService) prepareReferences(ctx context.Context, row *models.SoloSes
 		}
 		seen[key] = true
 		if len(out) == soloMaxReferences {
-			return nil, soloErr(http.StatusBadRequest, "reference_limit", "每条消息最多引用 %d 个", soloMaxReferences)
+			return nil, soloErrParams(http.StatusBadRequest, apperr.ReferenceLimit, "每条消息最多引用 %d 个",
+				map[string]any{"limit": soloMaxReferences}, soloMaxReferences)
 		}
 		ref.ID = newReferenceID()
 		ref.CreatedAt = time.Now()
@@ -89,7 +92,7 @@ func (s *SoloService) prepareReferences(ctx context.Context, row *models.SoloSes
 
 func (s *SoloService) prepareSoloReference(row *models.SoloSession, target string) (models.MessageReference, error) {
 	if target == row.ID {
-		return models.MessageReference{}, soloErr(http.StatusBadRequest, "self_reference", "不能引用当前会话")
+		return models.MessageReference{}, soloErr(http.StatusBadRequest, apperr.SelfReference, "不能引用当前会话")
 	}
 	var other models.SoloSession
 	// Another user's session answers exactly like a missing one.
