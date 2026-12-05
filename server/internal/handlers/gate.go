@@ -22,7 +22,7 @@ type gateResumeBody struct {
 func (h *Handlers) ResumeGate(c *gin.Context) {
 	var b gateResumeBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	actor := h.auditActorFromContext(c)
@@ -60,7 +60,7 @@ func (h *Handlers) ListGatePrimaryArtifacts(c *gin.Context) {
 func (h *Handlers) SaveGateArtifact(c *gin.Context) {
 	var b gateArtifactSaveBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	name := c.Param("name")
@@ -88,7 +88,7 @@ func (h *Handlers) SaveGateArtifact(c *gin.Context) {
 func (h *Handlers) SaveAnnotationArtifact(c *gin.Context) {
 	var doc engine.AnnotationArtifactDoc
 	if err := c.ShouldBindJSON(&doc); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	res, err := h.Eng.SaveAnnotationArtifact(c.Param("id"), c.Param("nodeId"), doc)
@@ -143,16 +143,16 @@ func validClientMessageID(id string) bool {
 func (h *Handlers) ReactReply(c *gin.Context) {
 	var b reactReplyBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	if !validClientMessageID(b.ClientMessageID) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "clientMessageId must be a UUID"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
 		return
 	}
 	runID, nodeID := c.Param("id"), c.Param("nodeId")
 	if len(b.References) > 0 && (b.Live != nil || b.RetryLast) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "references cannot be combined with live or retryLast", "code": "reference_not_supported"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ReferenceNotSupported, "references cannot be combined with live or retryLast", nil))
 		return
 	}
 	refs, ok := h.prepareRunReferences(c, runID, nodeID, b.References)
@@ -171,7 +171,7 @@ func (h *Handlers) ReactReply(c *gin.Context) {
 	var err error
 	if b.RetryLast {
 		if b.Force {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "retryLast cannot be combined with force"})
+			writeError(c, apperr.New(http.StatusBadRequest, apperr.RetryForceConflict, "retryLast cannot be combined with force", nil))
 			return
 		}
 		err = h.Eng.ReactReplyRetryLastAs(sessionTurnOwner(c), runID, nodeID)
@@ -231,11 +231,11 @@ type gateReactReviseBody struct {
 func (h *Handlers) GateReactRevise(c *gin.Context) {
 	var b gateReactReviseBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	if strings.TrimSpace(b.Text) == "" && len(b.Images) == 0 && len(b.Annotations) == 0 && len(b.References) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "text, images, or annotations required"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ReplyContentRequired, "text, images, or annotations required", nil))
 		return
 	}
 	runID, gateNodeID := c.Param("id"), c.Param("nodeId")
@@ -264,7 +264,7 @@ type reactQueueReorderBody struct {
 func (h *Handlers) ReactQueueRemove(c *gin.Context) {
 	var b reactQueueItemBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	runID, nodeID := c.Param("id"), c.Param("nodeId")
@@ -280,7 +280,7 @@ func (h *Handlers) ReactQueueRemove(c *gin.Context) {
 func (h *Handlers) ReactQueueSteer(c *gin.Context) {
 	var b reactQueueItemBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	outcome, err := h.Eng.SteerQueuedItem(c.Request.Context(), c.Param("id"), c.Param("nodeId"), b.ItemID)
@@ -295,7 +295,7 @@ func (h *Handlers) ReactQueueSteer(c *gin.Context) {
 func (h *Handlers) ReactQueueReorder(c *gin.Context) {
 	var b reactQueueReorderBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	runID, nodeID := c.Param("id"), c.Param("nodeId")
@@ -310,7 +310,7 @@ func (h *Handlers) ReactQueueReorder(c *gin.Context) {
 func (h *Handlers) GateReactQueueRemove(c *gin.Context) {
 	var b reactQueueItemBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	runID, gateNodeID := c.Param("id"), c.Param("nodeId")
@@ -330,7 +330,7 @@ func (h *Handlers) GateReactQueueRemove(c *gin.Context) {
 func (h *Handlers) GateReactQueueSteer(c *gin.Context) {
 	var b reactQueueItemBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	runID, gateNodeID := c.Param("id"), c.Param("nodeId")
@@ -351,7 +351,7 @@ func (h *Handlers) GateReactQueueSteer(c *gin.Context) {
 func (h *Handlers) GateReactQueueReorder(c *gin.Context) {
 	var b reactQueueReorderBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	runID, gateNodeID := c.Param("id"), c.Param("nodeId")

@@ -8,17 +8,20 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/textutil"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
+	"github.com/rs/zerolog/log"
 )
+
+var errModelCatalogUnavailable = apperr.New(http.StatusServiceUnavailable, apperr.ModelCatalogUnavailable, "model catalog unavailable", nil)
 
 const appPreviewGuestProtocol = "grasp-preview-guest"
 
@@ -75,12 +78,12 @@ func (t *previewGuestTurns) cancel(id string) {
 
 func (h *Handlers) writePreviewGuestModelCatalog(c *gin.Context, sb models.Sandbox) {
 	if h.Sbx == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "model catalog unavailable"})
+		writeError(c, errModelCatalogUnavailable)
 		return
 	}
 	settings, err := h.Sbx.ChatModelSettings(c.Request.Context(), sb.ID)
 	if err != nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "model catalog unavailable"})
+		writeError(c, errModelCatalogUnavailable)
 		return
 	}
 	models := []sandbox.ChatModelOption{}
@@ -281,7 +284,16 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 func writePreviewGuestCommand(conn *websocket.Conn, l lang.Tag, command string, err error) bool {
 	frame := gin.H{"type": "done", "failed": err != nil, "endedAt": time.Now().Format(time.RFC3339Nano)}
 	if err != nil {
-		frame["text"] = prompts.Message(l, err)
+		failure := knownAPIError(http.StatusBadRequest, err)
+		if failure == nil || !safePublicError(failure) {
+			log.Warn().Err(diagnosticError(err)).Msg("shared preview command failed")
+			failure = errPublicReactFailed
+		}
+		body := failure.Response(lang.EN)
+		frame["code"], frame["message"], frame["text"] = body.Code, body.Message, body.Message
+		if len(body.Params) > 0 {
+			frame["params"] = body.Params
+		}
 	} else {
 		frame["text"] = chatcmd.Scheduled(l, command)
 		frame["contextCommand"] = command
@@ -298,7 +310,7 @@ func writePreviewGuestUnavailable(conn *websocket.Conn, request previewGuestRequ
 		_ = writeChatJSON(conn, gin.H{"type": "model", "ok": false})
 		return
 	}
-	_ = writeChatJSON(conn, gin.H{"type": "error", "code": "unavailable"})
+	_ = writeChatJSON(conn, gin.H{"type": "error", "code": apperr.PreviewUnavailable, "message": "preview chat unavailable"})
 }
 
 func readPreviewGuestRequests(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, requests chan<- previewGuestRequest, turns *previewGuestTurns) {

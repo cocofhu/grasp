@@ -49,6 +49,7 @@ describe('decideLive (server currentNode)', () => {
 
 describe('takeover error codes', () => {
   it('maps server codes and flags the races that should refresh instead of fail', () => {
+    expect(takeoverErrorCode(Object.assign(new Error('节点正在收尾'), { code: 'node_finishing' }))).toBe('node_finishing')
     expect(takeoverErrorCode(new Error('node_finishing'))).toBe('node_finishing')
     expect(takeoverErrorCode(new Error('run_not_running'))).toBe('run_not_running')
     expect(takeoverErrorCode(new Error('boom'))).toBeNull()

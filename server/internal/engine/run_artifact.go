@@ -124,7 +124,7 @@ func (e *Engine) artifactSessionBusy(runID, nodeID string) bool {
 // artifact_conflict error carrying the live revision.
 func (e *Engine) SaveRunArtifact(runID, name, content, ifMatch, actor string) (*RunArtifactSaveResult, error) {
 	if e.IsHalted() {
-		return nil, errors.New("server is shutting down")
+		return nil, errServerHalting
 	}
 	unlock := e.lockResume(runID + ":artifact")
 	defer unlock()

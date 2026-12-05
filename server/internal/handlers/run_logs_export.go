@@ -23,7 +23,7 @@ func (h *Handlers) ExportRunLogs(c *gin.Context) {
 	runID := c.Param("id")
 	run, ok := h.Runs.Get(runID)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 

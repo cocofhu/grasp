@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -31,27 +32,27 @@ func (h *Handlers) canWriteSandboxClipboard(row *models.Sandbox, username string
 // are visible to their owner only.
 func (h *Handlers) desktopSandbox(c *gin.Context) (*models.Sandbox, bool) {
 	if h.Sbx == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "sandbox service unavailable"})
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.SandboxServiceUnavailable, "sandbox service unavailable", nil))
 		return nil, false
 	}
 	id, ok := parseUintParam(c, "id")
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "bad id"})
+		writeError(c, errSandboxIDInvalid)
 		return nil, false
 	}
 	row, err := h.Sbx.Get(id)
 	if err != nil || row == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "sandbox not found"})
+		writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 		return nil, false
 	}
 	if row.Purpose == services.SandboxPurposeSolo && row.ThreadID != "" && h.Solo != nil {
 		if _, err := h.Solo.Require(row.ThreadID, sessionUsername(c)); err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "sandbox not found"})
+			writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 			return nil, false
 		}
 	}
 	if row.Status != "running" {
-		c.JSON(http.StatusConflict, gin.H{"error": "sandbox not running"})
+		writeError(c, apperr.New(http.StatusConflict, apperr.SandboxNotRunning, "sandbox not running", map[string]any{"status": row.Status}))
 		return nil, false
 	}
 	return row, true
@@ -65,7 +66,7 @@ func (h *Handlers) SandboxDesktopStatus(c *gin.Context) {
 	}
 	st, err := h.Sbx.DesktopStatus(c.Request.Context(), row.ID)
 	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": "desktop status unavailable"})
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.DesktopStatusUnavailable, "desktop status unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, st)
@@ -85,12 +86,12 @@ func (h *Handlers) SandboxDesktopControl(c *gin.Context) {
 		Client string `json:"client"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "bad json"})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	body.Holder = strings.TrimSpace(body.Holder)
 	if body.Holder != "user" && body.Holder != "agent" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "holder must be user or agent"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.DesktopHolderInvalid, "holder must be user or agent", nil))
 		return
 	}
 	row, ok := h.desktopSandbox(c)
@@ -100,7 +101,7 @@ func (h *Handlers) SandboxDesktopControl(c *gin.Context) {
 	client := sessionUsername(c) + ":" + strings.TrimSpace(body.Client)
 	st, err := h.Sbx.SetDesktopControl(c.Request.Context(), row.ID, body.Holder, client)
 	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": "desktop control unavailable"})
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.DesktopControlUnavailable, "desktop control unavailable", nil))
 		return
 	}
 	h.Sbx.TouchActivity(row.ID)

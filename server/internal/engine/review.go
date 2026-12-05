@@ -206,7 +206,7 @@ func (e *Engine) GateReactReviseAs(owner, runID, gateNodeID, text string, images
 // clientMessageID with the queued turn.
 func (e *Engine) GateReactReviseIDAs(owner, runID, gateNodeID, clientMessageID, text string, images []models.PromptImage, annotations []models.ReactAnnotation, refs ...models.MessageReference) error {
 	if e.IsHalted() {
-		return errors.New("server is shutting down")
+		return errServerHalting
 	}
 	c, _, gateNode, err := e.loadPendingGate(runID, gateNodeID)
 	if err != nil {

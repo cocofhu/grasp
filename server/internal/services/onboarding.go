@@ -420,16 +420,16 @@ func resolveOnboardingTeam(lang string, choices []OnboardingAgentChoice) ([]onbo
 	for _, c := range choices {
 		id := strings.TrimSpace(c.TemplateID)
 		if _, ok := TeamRoleByID(id); !ok {
-			return nil, fmt.Errorf("%w: unknown template %q", ErrOnboardingInvalidTeam, id)
+			return nil, apperr.Wrap(ErrOnboardingInvalidTeam, http.StatusBadRequest, apperr.OnboardingTemplateUnknown, fmt.Sprintf("unknown template %q", id), map[string]any{"template": id})
 		}
 		if _, dup := picked[id]; dup {
-			return nil, fmt.Errorf("%w: duplicate template %q", ErrOnboardingInvalidTeam, id)
+			return nil, apperr.Wrap(ErrOnboardingInvalidTeam, http.StatusBadRequest, apperr.OnboardingTemplateDuplicate, fmt.Sprintf("duplicate template %q", id), map[string]any{"template": id})
 		}
 		picked[id] = c
 	}
 	for _, id := range OnboardingRequiredTemplateIDs {
 		if _, ok := picked[id]; !ok {
-			return nil, fmt.Errorf("%w: template %q is required", ErrOnboardingInvalidTeam, id)
+			return nil, apperr.Wrap(ErrOnboardingInvalidTeam, http.StatusBadRequest, apperr.OnboardingTemplateRequired, fmt.Sprintf("template %q is required", id), map[string]any{"template": id})
 		}
 	}
 	out := make([]onboardingTeamMember, 0, len(TeamEngineerTemplates))
@@ -443,12 +443,12 @@ func resolveOnboardingTeam(lang string, choices []OnboardingAgentChoice) ([]onbo
 				return nil, err
 			}
 			if normalized != name {
-				return nil, fmt.Errorf("%w: agent name %q must be %q", ErrOnboardingInvalidTeam, normalized, name)
+				return nil, apperr.Wrap(ErrOnboardingInvalidTeam, http.StatusBadRequest, apperr.OnboardingAgentNameFixed, fmt.Sprintf("agent name %q must be %q", normalized, name), map[string]any{"agent": normalized, "expected": name})
 			}
 			name = normalized
 		}
 		if seen[name] {
-			return nil, fmt.Errorf("%w: duplicate agent name %q", ErrOnboardingInvalidTeam, name)
+			return nil, apperr.Wrap(ErrOnboardingInvalidTeam, http.StatusBadRequest, apperr.OnboardingAgentNameDuplicate, fmt.Sprintf("duplicate agent name %q", name), map[string]any{"agent": name})
 		}
 		seen[name] = true
 		out = append(out, onboardingTeamMember{Role: role, Name: name, ModelConfigurationID: strings.TrimSpace(c.ModelConfigurationID), ModelConfigurationIDs: append([]string(nil), c.ModelConfigurationIDs...)})

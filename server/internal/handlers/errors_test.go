@@ -46,7 +46,7 @@ func TestWriteErrorPreservesTheLegacyShapeWithoutParams(t *testing.T) {
 	}
 }
 
-func TestWriteErrorPreservesUncodedError(t *testing.T) {
+func TestWriteErrorLogsUncodedFailureAndReturnsSafeCode(t *testing.T) {
 	cause := errors.New("会话已关闭")
 	w := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(w)
@@ -55,7 +55,7 @@ func TestWriteErrorPreservesUncodedError(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != http.StatusInternalServerError || len(payload) != 1 || payload["error"] != cause.Error() {
+	if w.Code != http.StatusInternalServerError || payload["code"] != apperr.RequestFailed || payload["error"] == cause.Error() || payload["message"] == "" {
 		t.Fatalf("error response: %d %s", w.Code, w.Body)
 	}
 	if logged := ctx.Errors.Last(); logged == nil || logged.Err != cause {
@@ -83,7 +83,7 @@ func TestWriteErrorStatusAppliesOnlyToUncodedErrors(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &legacy); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != http.StatusBadRequest || len(legacy) != 1 || legacy["error"] != "仓库 p-1 没有绑定到这个工作流" {
+	if w.Code != http.StatusBadRequest || legacy["code"] != apperr.RequestInvalid || legacy["message"] != http.StatusText(http.StatusBadRequest) {
 		t.Fatalf("uncoded response: %d %s", w.Code, w.Body)
 	}
 	if len(ctx.Errors) != 0 {

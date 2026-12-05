@@ -78,7 +78,7 @@ var ErrItemActive = errors.New("item is already running")
 func (s *Session[T]) Steer(ctx context.Context, id string) (SteerOutcome, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
-		return "", errors.New("item id required")
+		return "", ErrItemIDRequired
 	}
 	if frame := s.markSteerPending(id); frame != nil {
 		s.publish(*frame)

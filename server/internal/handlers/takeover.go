@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -24,11 +25,11 @@ func (h *Handlers) TakeoverNode(c *gin.Context) {
 	runID, nodeID := c.Param("id"), c.Param("nodeId")
 	var b takeoverBody
 	if err := c.ShouldBindJSON(&b); err != nil && !errors.Is(err, io.EOF) {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	if b.Iteration < 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "iteration must be >= 0"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.TakeoverIterationInvalid, "iteration must be >= 0", nil))
 		return
 	}
 	actor := h.auditActorFromContext(c)
@@ -36,11 +37,14 @@ func (h *Handlers) TakeoverNode(c *gin.Context) {
 	if err != nil {
 		var te *engine.TakeoverError
 		if errors.As(err, &te) {
+			status := http.StatusConflict
+			var extra gin.H
 			if te.NotFound() {
-				c.JSON(http.StatusNotFound, gin.H{"error": te.Code, "message": te.Message})
-				return
+				status = http.StatusNotFound
+			} else {
+				extra = gin.H{"current": te.Current}
 			}
-			c.JSON(http.StatusConflict, gin.H{"error": te.Code, "message": te.Message, "current": te.Current})
+			writePublicError(c, apperr.Wrap(te, status, te.Code, te.Message, nil), extra)
 			return
 		}
 		writeError(c, err)

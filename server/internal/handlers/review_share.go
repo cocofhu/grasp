@@ -11,7 +11,7 @@ import (
 
 func (h *Handlers) CreateReviewShareLink(c *gin.Context) {
 	if h.GateShare == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "share unavailable"})
+		writeError(c, errShareUnavailable)
 		return
 	}
 	var body createShareBody
@@ -26,7 +26,7 @@ func (h *Handlers) CreateReviewShareLink(c *gin.Context) {
 
 func (h *Handlers) GetReviewShareLink(c *gin.Context) {
 	if h.GateShare == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "share unavailable"})
+		writeError(c, errShareUnavailable)
 		return
 	}
 	st, err := h.GateShare.StatusReview(c.Param("id"), c.Param("nodeId"))
@@ -39,7 +39,7 @@ func (h *Handlers) GetReviewShareLink(c *gin.Context) {
 
 func (h *Handlers) RegenReviewShareLink(c *gin.Context) {
 	if h.GateShare == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "share unavailable"})
+		writeError(c, errShareUnavailable)
 		return
 	}
 	res, err := h.GateShare.RegenerateReview(c.Param("id"), c.Param("nodeId"), h.shareActor(c), h.shareOrigin(c))
@@ -52,7 +52,7 @@ func (h *Handlers) RegenReviewShareLink(c *gin.Context) {
 
 func (h *Handlers) RevokeReviewShareLink(c *gin.Context) {
 	if h.GateShare == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "share unavailable"})
+		writeError(c, errShareUnavailable)
 		return
 	}
 	if err := h.GateShare.RevokeReview(c.Param("id"), c.Param("nodeId"), h.shareActor(c)); err != nil {

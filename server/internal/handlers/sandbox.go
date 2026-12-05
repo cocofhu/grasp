@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/services"
@@ -24,6 +25,8 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
+
+var errSandboxIDInvalid = apperr.New(http.StatusBadRequest, apperr.SandboxIDInvalid, "bad id", nil)
 
 func parseUintParam(c *gin.Context, name string) (uint, bool) {
 	// bitSize=strconv.IntSize rejects values that cannot fit platform uint (CodeQL #10).
@@ -42,7 +45,7 @@ func parseUintParam(c *gin.Context, name string) (uint, bool) {
 func (h *Handlers) SandboxLog(c *gin.Context) {
 	id, ok := parseUintParam(c, "id")
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "bad id"})
+		writeError(c, errSandboxIDInvalid)
 		return
 	}
 	content, live, err := h.Sbx.SandboxLogByID(c.Request.Context(), id)
@@ -96,12 +99,8 @@ func writeSandboxLogErr(c *gin.Context, err error) {
 		c.JSON(http.StatusOK, gin.H{"content": "", "live": false, "found": false})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"content": "",
-		"live":    false,
-		"found":   false,
-		"error":   err.Error(),
-	})
+	_ = c.Error(err)
+	writeCodedError(c, apperr.New(http.StatusOK, apperr.SandboxLogUnavailable, "sandbox log read failed", nil), gin.H{"content": "", "live": false, "found": false})
 }
 
 func isSandboxLogNoSource(err error) bool {
@@ -119,7 +118,7 @@ func isSandboxLogNoSource(err error) bool {
 func (h *Handlers) GetSandbox(c *gin.Context) {
 	id, ok := parseUintParam(c, "id")
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "bad id"})
+		writeError(c, errSandboxIDInvalid)
 		return
 	}
 	v, err := h.Sbx.GetView(c.Request.Context(), id)
@@ -134,7 +133,7 @@ func (h *Handlers) GetSandbox(c *gin.Context) {
 func (h *Handlers) SandboxCapacity(c *gin.Context) {
 	capacity, err := h.Sbx.Capacity()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "sandbox capacity unavailable"})
+		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.SandboxCapacityUnavailable, "sandbox capacity unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, capacity)
@@ -154,7 +153,7 @@ func (h *Handlers) ListSandboxes(c *gin.Context) {
 func (h *Handlers) StopSandbox(c *gin.Context) {
 	id, ok := parseUintParam(c, "id")
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "bad id"})
+		writeError(c, errSandboxIDInvalid)
 		return
 	}
 	if err := h.Sbx.Stop(c.Request.Context(), id); err != nil {
@@ -168,7 +167,7 @@ func (h *Handlers) StopSandbox(c *gin.Context) {
 func (h *Handlers) DestroySandbox(c *gin.Context) {
 	id, ok := parseUintParam(c, "id")
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "bad id"})
+		writeError(c, errSandboxIDInvalid)
 		return
 	}
 	if err := h.Sbx.Destroy(c.Request.Context(), id); err != nil {
