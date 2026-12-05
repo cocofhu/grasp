@@ -341,4 +341,37 @@ describe('ReferencePicker', () => {
     expect(w.find('.ref-picker__list--stale').exists()).toBe(false)
     expect(w.text()).toContain(pages.pages.solo.reference.noMatch)
   })
+
+  it('on a phone keeps the picker above the composer when innerHeight stops at the keyboard', async () => {
+    respond({ solo: () => sessions(2), github: () => gh([]) })
+    const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 390, width: 390, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
+    // iOS Safari: the layout viewport for fixed boxes is 750px tall, innerHeight only the 400px above the keyboard.
+    vi.stubGlobal('innerWidth', 390)
+    vi.stubGlobal('innerHeight', 400)
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('ref-picker-frame')) return rect(0, 750)
+      if (this.classList.contains('ref-picker-anchor')) return rect(225, 225)
+      return rect(0, 0)
+    })
+    try {
+      const w = mount(ReferencePicker, {
+        attachTo: document.body,
+        props: { scope: { sessionId: 'me' }, query: '', taken: [], full: false },
+        global: {
+          plugins: [createI18n({ legacy: false, locale: 'zh-CN', missingWarn: false, fallbackWarn: false, messages: { 'zh-CN': pages } })],
+          stubs: { Icon: true },
+        },
+      })
+      await settle()
+      const panel = document.querySelector<HTMLElement>('.ref-picker--phone')!
+      expect(panel.style.getPropertyValue('--ref-anchor')).toBe('525px')
+      expect(panel.style.getPropertyValue('--ref-space')).toBe('217px')
+      w.unmount()
+    } finally {
+      width.mockRestore()
+      box.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
 })
