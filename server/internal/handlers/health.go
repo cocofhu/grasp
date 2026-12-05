@@ -54,7 +54,7 @@ func (h *Handlers) Health(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{
 			"status":                  "shutting_down",
 			"ready":                   false,
-			"message":                 "服务正在关闭，不接受新请求",
+			"message":                 "server is shutting down and not accepting new requests",
 			"grace_remaining_seconds": h.Shutdown.GraceRemainingSeconds(),
 		})
 		return
@@ -68,7 +68,7 @@ func (h *Handlers) Health(c *gin.Context) {
 			c.JSON(http.StatusServiceUnavailable, gin.H{
 				"status":  "db_error",
 				"ready":   false,
-				"message": "数据库不可用: " + err.Error(),
+				"message": "database unavailable: " + err.Error(),
 			})
 			return
 		}

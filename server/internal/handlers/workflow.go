@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
@@ -215,7 +216,7 @@ func (h *Handlers) WorkflowVersionGraph(c *gin.Context) {
 func (h *Handlers) ImportWorkflow(c *gin.Context) {
 	raw, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_request_body", "error": "无法读取请求体"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "request body could not be read", nil))
 		return
 	}
 	wf, err := h.WF.Import(raw)

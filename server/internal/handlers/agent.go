@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -130,11 +131,7 @@ func (h *Handlers) SaveAgent(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	reason := strings.TrimSpace(b.Reason)
-	if reason == "" {
-		reason = "Studio 保存"
-	}
-	if _, err := h.Agents.SaveAgentWithVcs(agent, sessionUsername(c), reason, true); err != nil {
+	if _, err := h.Agents.SaveAgentWithVcs(agent, sessionUsername(c), strings.TrimSpace(b.Reason), true); err != nil {
 		_ = c.Error(err)
 		c.JSON(agentSaveStatus(err), gin.H{"error": err.Error()})
 		return
@@ -213,7 +210,7 @@ func (h *Handlers) RenameAgent(c *gin.Context) {
 				return
 			}
 			_ = c.Error(err)
-			c.JSON(http.StatusInternalServerError, gin.H{"code": "workflow_reference_rename_failed", "error": "重命名工作流引用失败：" + err.Error()})
+			writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.WorkflowReferenceRenameFailed, "rename workflow references: "+err.Error(), map[string]any{"detail": err.Error()}))
 			return
 		}
 		updatedWorkflowCount = n

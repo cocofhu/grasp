@@ -1,7 +1,10 @@
 // Package lang defines the languages supported by Agent sessions and workflows.
 package lang
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 type Tag string
 
@@ -37,4 +40,20 @@ func Resolve(workflow, agent string) Tag {
 		return Tag(workflow)
 	}
 	return OrDefault(Tag(agent))
+}
+
+// FromAcceptLanguage picks the first supported language of an Accept-Language
+// header, in the browser's order; none means the default.
+func FromAcceptLanguage(header string) Tag {
+	for _, part := range strings.Split(header, ",") {
+		primary, _, _ := strings.Cut(strings.TrimSpace(part), ";")
+		primary, _, _ = strings.Cut(strings.ToLower(primary), "-")
+		switch primary {
+		case "zh":
+			return ZH
+		case "en":
+			return EN
+		}
+	}
+	return ZH
 }

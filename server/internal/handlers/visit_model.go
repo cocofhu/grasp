@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -55,7 +56,7 @@ func (h *Handlers) SetVisitModel(c *gin.Context) {
 	}
 	agent, found := h.previewModelAgent(models.AgentProfile(node.Config))
 	if !found {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Agent 不存在", "code": "agent_not_found"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.AgentNotFound, "agent not found", map[string]any{"agent": models.AgentProfile(node.Config)}))
 		return
 	}
 	choice, err := services.SetVisitModel(h.Runs.DB(), agent, runID, nodeID, body.Iteration, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)

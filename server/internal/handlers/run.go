@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -214,7 +215,7 @@ func (h *Handlers) ListRuns(c *gin.Context) {
 	runs, total, err := h.Runs.ListPageByTags(statuses, wf, tags, pg.Page, pg.PageSize, sort, order)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"code": "run_read_failed", "error": "读取运行记录失败: " + err.Error()})
+		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.RunReadFailed, "read run: "+err.Error(), map[string]any{"detail": err.Error()}))
 		return
 	}
 	current := h.runCurrentNodes(runs)

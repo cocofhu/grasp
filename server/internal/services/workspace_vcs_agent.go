@@ -2,18 +2,8 @@ package services
 
 import "strings"
 
-func requireWorkspaceReason(reason string) error {
-	if strings.TrimSpace(reason) == "" {
-		return ErrVcsReasonRequired
-	}
-	return nil
-}
-
 // RestoreWorkspaceVcs restores workspace to a revision.
 func (s *AgentService) RestoreWorkspaceVcs(agent, sha, author, reason string) (string, error) {
-	if err := requireWorkspaceReason(reason); err != nil {
-		return "", err
-	}
 	return s.Vcs.RestoreRevision(agent, sha, author, strings.TrimSpace(reason))
 }
 

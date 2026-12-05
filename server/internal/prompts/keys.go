@@ -427,6 +427,10 @@ const (
 	McpWorkKindRequired               Key = "mcp.work_kind_required"
 	McpWorkdirPlaceholder             Key = "mcp.workdir_placeholder"
 
+	PageProxyUnreachableBody    Key = "page.proxy_unreachable_body"
+	PageProxyUnreachableHeading Key = "page.proxy_unreachable_heading"
+	PageProxyUnreachableTitle   Key = "page.proxy_unreachable_title"
+
 	PageBridgeBadSession Key = "page_bridge.bad_session"
 	PageBridgeCancelled  Key = "page_bridge.cancelled"
 	PageBridgeLost       Key = "page_bridge.lost"

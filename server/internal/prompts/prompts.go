@@ -1,5 +1,7 @@
-// Package prompts holds the text the platform writes for Agents, one catalog
-// per language. Entries are text/template sources keyed "<file>.<name>".
+// Package prompts holds the text the server renders in a language, one
+// catalog per language: everything the platform writes for Agents, and the
+// few pages the server renders itself. Entries are text/template sources
+// keyed "<file>.<name>".
 package prompts
 
 import (

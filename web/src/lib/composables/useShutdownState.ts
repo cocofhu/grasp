@@ -9,7 +9,6 @@ type ShutdownMode = 'normal' | 'draining' | 'offline'
 interface ShutdownHealth {
   status: string
   ready?: boolean
-  message?: string
   grace_remaining_seconds?: number
 }
 
@@ -65,7 +64,7 @@ export async function pollShutdownHealth(): Promise<void> {
       if (body.status === 'shutting_down') {
         shutdownState.mode = 'draining'
         shutdownState.graceRemainingSeconds = body.grace_remaining_seconds ?? 0
-        shutdownState.message = body.message ?? i18n.global.t('common.shutdown.notAcceptingRequests')
+        shutdownState.message = i18n.global.t('common.shutdown.notAcceptingRequests')
         return
       }
     }

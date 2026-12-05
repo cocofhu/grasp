@@ -7,7 +7,7 @@
   "internal/crypto": 3,
   "internal/engine": 182,
   "internal/gateshare": 7,
-  "internal/handlers": 53,
+  "internal/handlers": 1,
   "internal/mcp": 46,
   "internal/mcp/structured": 1,
   "internal/models": 25,
@@ -15,6 +15,6 @@
   "internal/router": 1,
   "internal/runtime": 61,
   "internal/sandbox": 15,
-  "internal/services": 181,
+  "internal/services": 176,
   "internal/sshgateway": 3
 }

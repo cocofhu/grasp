@@ -7,6 +7,8 @@ const (
 	AgentModelConfigurationInvalid = "agent_model_configuration_invalid"
 	AgentNoBackend                 = "agent_no_backend"
 	AgentNotFound                  = "agent_not_found"
+	AlreadyDone                    = "already_done"
+	AuditRequired                  = "audit_required"
 	BackupUnavailable              = "backup_unavailable"
 	BranchInvalid                  = "branch_invalid"
 	BranchInvalidRepo              = "branch_invalid_repo"
@@ -23,14 +25,21 @@ const (
 	CredentialProtocolMismatch     = "credential_protocol_mismatch"
 	CredentialTokenInvalid         = "credential_token_invalid"
 	CredentialUnavailable          = "credential_unavailable"
+	CSRF                           = "csrf"
+	EmptyReply                     = "empty_reply"
+	InvalidRequestBody             = "invalid_request_body"
+	LiveUnsupported                = "live_unsupported"
 	ModelNotInConfiguration        = "model_not_in_configuration"
 	ModelSwitchFailed              = "model_switch_failed"
 	ModelUnavailable               = "model_unavailable"
 	NameRequired                   = "name_required"
 	NameTaken                      = "name_taken"
 	NameTooLong                    = "name_too_long"
+	Nonce                          = "nonce"
 	PausePending                   = "pause_pending"
+	PortNotRegistered              = "port_not_registered"
 	ProjectNotFound                = "project_not_found"
+	RateLimited                    = "rate_limited"
 	ReasoningEffortUnavailable     = "reasoning_effort_unavailable"
 	ReferenceArtifactNotFound      = "reference_artifact_not_found"
 	ReferenceGitHubInvalid         = "reference_github_invalid"
@@ -43,6 +52,10 @@ const (
 	RepoDirConflict                = "repo_dir_conflict"
 	RepoDirInvalid                 = "repo_dir_invalid"
 	RepoURLInvalid                 = "repo_url_invalid"
+	ReviewBusy                     = "review_busy"
+	ReviewSessionUnavailable       = "review_session_unavailable"
+	ReviewValidationFailed         = "review_validation_failed"
+	RunReadFailed                  = "run_read_failed"
 	SandboxLimit                   = "sandbox_limit"
 	SelfReference                  = "self_reference"
 	ServiceTierUnavailable         = "service_tier_unavailable"
@@ -50,26 +63,43 @@ const (
 	SessionBusy                    = "session_busy"
 	SessionCloseRequired           = "session_close_required"
 	SessionClosed                  = "session_closed"
+	SessionCold                    = "session_cold"
+	SessionColdCancel              = "session_cold_cancel"
 	SessionError                   = "session_error"
 	SessionNotFound                = "session_not_found"
 	SessionNotRunning              = "session_not_running"
 	SessionNotStopped              = "session_not_stopped"
 	SessionRecovering              = "session_recovering"
 	SessionStopped                 = "session_stopped"
+	ShareCancelDenied              = "share_cancel_denied"
+	ShareChatUnsupported           = "share_chat_unsupported"
+	ShareDecisionDenied            = "share_decision_denied"
+	ShareLiveDenied                = "share_live_denied"
+	SharePreviewUnsupported        = "share_preview_unsupported"
+	ShareProcessDenied             = "share_process_denied"
+	ShareReplyDenied               = "share_reply_denied"
 	SkillNotFound                  = "skill_not_found"
 	SkillRequired                  = "skill_required"
 	TitleRequired                  = "title_required"
 	TurnChanged                    = "turn_changed"
 	TurnNotFound                   = "turn_not_found"
+	UnsupportedAction              = "unsupported_action"
+	VCSFailed                      = "vcs_failed"
+	VCSRevisionNotFound            = "vcs_revision_not_found"
 	VisitEnded                     = "visit_ended"
 	VisitNotStarted                = "visit_not_started"
+	VisitorRequired                = "visitor_required"
+	VisitorsFull                   = "visitors_full"
 	WakeFailed                     = "wake_failed"
+	WorkflowReferenceRenameFailed  = "workflow_reference_rename_failed"
 )
 
 var codes = []string{
 	AgentModelConfigurationInvalid,
 	AgentNoBackend,
 	AgentNotFound,
+	AlreadyDone,
+	AuditRequired,
 	BackupUnavailable,
 	BranchInvalid,
 	BranchInvalidRepo,
@@ -86,14 +116,21 @@ var codes = []string{
 	CredentialProtocolMismatch,
 	CredentialTokenInvalid,
 	CredentialUnavailable,
+	CSRF,
+	EmptyReply,
+	InvalidRequestBody,
+	LiveUnsupported,
 	ModelNotInConfiguration,
 	ModelSwitchFailed,
 	ModelUnavailable,
 	NameRequired,
 	NameTaken,
 	NameTooLong,
+	Nonce,
 	PausePending,
+	PortNotRegistered,
 	ProjectNotFound,
+	RateLimited,
 	ReasoningEffortUnavailable,
 	ReferenceArtifactNotFound,
 	ReferenceGitHubInvalid,
@@ -106,6 +143,10 @@ var codes = []string{
 	RepoDirConflict,
 	RepoDirInvalid,
 	RepoURLInvalid,
+	ReviewBusy,
+	ReviewSessionUnavailable,
+	ReviewValidationFailed,
+	RunReadFailed,
 	SandboxLimit,
 	SelfReference,
 	ServiceTierUnavailable,
@@ -113,20 +154,35 @@ var codes = []string{
 	SessionBusy,
 	SessionCloseRequired,
 	SessionClosed,
+	SessionCold,
+	SessionColdCancel,
 	SessionError,
 	SessionNotFound,
 	SessionNotRunning,
 	SessionNotStopped,
 	SessionRecovering,
 	SessionStopped,
+	ShareCancelDenied,
+	ShareChatUnsupported,
+	ShareDecisionDenied,
+	ShareLiveDenied,
+	SharePreviewUnsupported,
+	ShareProcessDenied,
+	ShareReplyDenied,
 	SkillNotFound,
 	SkillRequired,
 	TitleRequired,
 	TurnChanged,
 	TurnNotFound,
+	UnsupportedAction,
+	VCSFailed,
+	VCSRevisionNotFound,
 	VisitEnded,
 	VisitNotStarted,
+	VisitorRequired,
+	VisitorsFull,
 	WakeFailed,
+	WorkflowReferenceRenameFailed,
 }
 
 // Codes returns the stable codes that must have translations.
