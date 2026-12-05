@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/rs/zerolog/log"
@@ -115,12 +117,14 @@ func (s *SandboxService) ChatWithTimeout(ctx context.Context, id uint, text stri
 	// surface an unexpected interruption before discarding that flag. Explicit
 	// cancellation and terminal timeout outcomes retain their existing handling.
 	if err == nil && result.Interrupted && result.StopReason == "" && chatCtx.Err() == nil {
-		failure := strings.TrimSpace(result.ErrorText)
-		if failure == "" {
-			failure = "沙箱回合已中断，本轮未完成"
-		}
+		var closed error
 		if !ls.acp.IsConnected() {
-			err = fmt.Errorf("%w: %s", sandbox.ErrConnClosed, failure)
+			closed = sandbox.ErrConnClosed
+		}
+		if failure := strings.TrimSpace(result.ErrorText); failure == "" {
+			err = prompts.NewError(prompts.StatusTurnInterrupted, prompts.Args{"Cause": closed})
+		} else if closed != nil {
+			err = fmt.Errorf("%w: %s", closed, failure)
 		} else {
 			err = errors.New(failure)
 		}
@@ -130,15 +134,14 @@ func (s *SandboxService) ChatWithTimeout(ctx context.Context, id uint, text stri
 	// so preserve the failure before discarding the rest of that result. Keep
 	// existing transport errors and partial timeout/cancel outcomes unchanged.
 	if err == nil && (result.Failed || !result.Interrupted && strings.TrimSpace(result.ErrorText) != "") {
-		failure := strings.TrimSpace(result.ErrorText)
-		if failure == "" {
-			if result.StopReason == "refusal" {
-				failure = "Agent 拒绝了本轮请求（stopReason=refusal）"
-			} else {
-				failure = "Agent 本轮执行失败（stopReason=failed）"
-			}
+		switch failure := strings.TrimSpace(result.ErrorText); {
+		case failure != "":
+			err = errors.New(failure)
+		case result.StopReason == "refusal":
+			err = prompts.NewError(prompts.StatusTurnRefused, nil)
+		default:
+			err = prompts.NewError(prompts.StatusTurnFailed, nil)
 		}
-		err = errors.New(failure)
 	}
 	return models.CloneTokenUsage(result.Usage), models.CloneTokenUsageByModel(result.UsageByModel), err
 }
@@ -163,14 +166,14 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 		return nil, nil, fmt.Errorf("sandbox not found")
 	}
 	if row.Purpose != SandboxPurposeSolo {
-		return nil, nil, fmt.Errorf("sandbox %d 不是 Solo 沙箱", id)
+		return nil, nil, fmt.Errorf("sandbox %d is not a Solo sandbox", id)
 	}
 	s.mu.Lock()
 	ls := s.live[id]
 	switching := ls != nil && ls.switching
 	s.mu.Unlock()
 	if switching {
-		return nil, nil, fmt.Errorf("sandbox 正在切换编码工具")
+		return nil, nil, errSandboxSwitching
 	}
 	agent, _ := s.skills.Get(row.Profile)
 	effective, err := s.appliedSoloAgent(&row, ls, s.effectiveAgent(agent))
@@ -192,7 +195,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 		return ls, &row, nil
 	}
 	if s.mgr.Status(ctx, row.Name) != "running" {
-		return nil, nil, fmt.Errorf("sandbox container 不在运行(状态:%s)", row.Status)
+		return nil, nil, errSandboxNotRunning(row.Status)
 	}
 	sb, err := s.mgr.Attach(ctx, row.Name)
 	if err != nil {
@@ -291,7 +294,7 @@ func (s *SandboxService) Destroy(ctx context.Context, id uint) error {
 		return err
 	}
 	if s.isBusyRow(row) {
-		return fmt.Errorf("sandbox 正在执行任务,无法销毁")
+		return prompts.APIError(http.StatusConflict, prompts.ErrorsSandboxDestroyBusy, nil)
 	}
 	s.archiveWorkspaceChanges(ctx, row, nil)
 	if err := s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"cleanup_pending": true, "status": "deleting"}).Error; err != nil {
@@ -330,7 +333,7 @@ func (s *SandboxService) Destroy(ctx context.Context, id uint) error {
 }
 
 func (s *SandboxService) cleanupFailure(id uint, err error, workloadReleased bool) error {
-	updates := map[string]any{"error": "资源清理未完成，将自动重试：" + truncErr(err)}
+	updates := map[string]any{"error": failureText(s.Language(id), prompts.NewError(prompts.StatusCleanupPending, prompts.Args{"Detail": err}))}
 	if workloadReleased {
 		updates["status"] = "stopped"
 	}

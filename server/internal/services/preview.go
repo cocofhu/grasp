@@ -252,7 +252,7 @@ func (s *PreviewService) SandboxAgentLanguage(sb models.Sandbox) lang.Tag {
 		if s.db.Select("agent_language").First(&session, "id = ?", sb.ThreadID).Error != nil {
 			return lang.ZH
 		}
-		return lang.OrDefault(lang.Tag(session.AgentLanguage))
+		return session.Language()
 	}
 	var run models.Run
 	if s.db.Select("id", "graph").First(&run, "id = ?", sb.RunID).Error != nil {

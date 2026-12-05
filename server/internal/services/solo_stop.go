@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/solobackup"
 
@@ -76,15 +78,15 @@ func (s *SoloService) finishStop(row models.SoloSession) {
 				status = models.SoloStatusRunning
 			}
 		}
-		msg := "停止未完成，可重试：" + truncErr(err)
+		incomplete := prompts.Args{"Detail": err}
 		s.db.Model(&models.SoloSession{}).Where("id = ? AND status = ?", row.ID, models.SoloStatusStopping).
-			Updates(map[string]any{"status": status, "error": msg})
-		s.appendSystem(row.ID, msg)
+			Updates(map[string]any{"status": status, "error": failureText(row.Language(), prompts.NewError(prompts.StatusStopIncomplete, incomplete))})
+		s.appendSystem(row.ID, prompts.StatusStopIncomplete, incomplete)
 		s.publishStatus(row.ID)
 		return
 	}
 	s.db.Model(&models.SoloSession{}).Where("id = ? AND status IN ?", row.ID, []string{models.SoloStatusRunning, models.SoloStatusStopping, models.SoloStatusStopped}).Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
-	s.appendSystem(row.ID, "环境已停止，恢复点已保存")
+	s.appendSystem(row.ID, prompts.StatusStoppedSaved, nil)
 	s.publishStatus(row.ID)
 }
 
@@ -135,7 +137,11 @@ func (s *SoloService) Wake(ctx context.Context, id, user string) (*SoloSessionVi
 		if errors.Is(err, sandbox.ErrPausePending) {
 			return nil, soloWrap(err, http.StatusServiceUnavailable, apperr.PausePending, "sandbox is saving a snapshot; retry shortly", nil)
 		}
-		reason := truncErr(err)
+		var coded *apperr.Error
+		if errors.As(err, &coded) {
+			return nil, err
+		}
+		reason := failureText(lang.EN, err)
 		return nil, soloWrap(err, http.StatusBadGateway, apperr.WakeFailed, "environment wake failed: "+reason,
 			map[string]any{"reason": reason})
 	}
@@ -152,25 +158,25 @@ func (s *SoloService) finishResume(row models.SoloSession) {
 				updates["resume_context_pending"] = true
 			}
 			s.db.Model(&models.SoloSession{}).Where("id = ? AND status IN ?", row.ID, []string{models.SoloStatusStarting, models.SoloStatusRunning}).Updates(updates)
-			s.appendSystem(row.ID, "环境已从最近一次恢复点恢复")
+			s.appendSystem(row.ID, prompts.StatusResumed, nil)
 			s.publishStatus(row.ID)
 			return
 		}
 		if !errors.Is(err, ErrSoloSandboxGone) {
-			s.failResume(row.ID, err)
+			s.failResume(row, err)
 			return
 		}
 	}
 
-	s.failResume(row.ID, errors.New("沙箱已不存在，且没有可用的恢复点"))
+	s.failResume(row, prompts.NewError(prompts.StatusResumeNoPoint, nil))
 }
 
-func (s *SoloService) failResume(id string, err error) {
-	log.Warn().Err(err).Str("session", id).Msg("solo resume failed; session kept stopped")
-	msg := "恢复未完成，可重试：" + truncErr(err)
-	s.db.Model(&models.SoloSession{}).Where("id = ? AND status = ?", id, models.SoloStatusStarting).
+func (s *SoloService) failResume(row models.SoloSession, err error) {
+	log.Warn().Err(err).Str("session", row.ID).Msg("solo resume failed; session kept stopped")
+	msg := failureText(row.Language(), prompts.NewError(prompts.StatusResumeIncomplete, prompts.Args{"Detail": err}))
+	s.db.Model(&models.SoloSession{}).Where("id = ? AND status = ?", row.ID, models.SoloStatusStarting).
 		Updates(map[string]any{"status": models.SoloStatusStopped, "error": msg})
-	s.publishStatus(id)
+	s.publishStatus(row.ID)
 }
 
 func (s *SoloService) hasDialogue(id string) bool {

@@ -827,7 +827,8 @@ export interface ReferenceSearchResult<T> {
   rateLimit?: { remaining: number; resetAt: string }
   /** GitHub only: matches per kind for the repos, state and query, whatever kind was asked. */
   counts?: { issue?: number; pr?: number }
-  error?: { code: string; message: string; retryAfterMs?: number }
+  /** code, message and params read like an API error; reason is the GitHub failure. */
+  error?: { code: string; message: string; params?: Record<string, unknown>; reason: string; retryAfterMs?: number }
 }
 
 /**

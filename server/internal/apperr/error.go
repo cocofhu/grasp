@@ -1,12 +1,15 @@
 // Package apperr carries stable API error codes with localizable parameters.
 package apperr
 
+import "github.com/cocofhu/grasp/internal/lang"
+
 type Error struct {
 	Code   string
 	Params map[string]any
 	Msg    string
 	Status int
 	cause  error
+	text   func(lang.Tag) string
 }
 
 func New(status int, code, msg string, params map[string]any) *Error {
@@ -17,7 +20,23 @@ func Wrap(err error, status int, code, msg string, params map[string]any) *Error
 	return &Error{Code: code, Params: params, Msg: msg, Status: status, cause: err}
 }
 
+// Localized returns an error the server also renders itself, in the language
+// of a record that stores it. Msg is its English text, the API fallback;
+// cause, which may be nil, is what it wraps.
+func Localized(cause error, status int, code string, params map[string]any, text func(lang.Tag) string) *Error {
+	return &Error{Code: code, Params: params, Msg: text(lang.EN), Status: status, cause: cause, text: text}
+}
+
 func (e *Error) Error() string { return e.Msg }
+
+// Text renders the error in language l, or returns Msg when it has no
+// localized text.
+func (e *Error) Text(l lang.Tag) string {
+	if e.text == nil {
+		return e.Msg
+	}
+	return e.text(l)
+}
 
 func (e *Error) Unwrap() error { return e.cause }
 

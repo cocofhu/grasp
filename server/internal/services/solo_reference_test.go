@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -363,7 +364,7 @@ func TestSearchReferences(t *testing.T) {
 		t.Fatalf("scoped to session repo: %q", q)
 	}
 	res, _ = solo.SearchReferences(ctx, id, "alice", ReferenceSearchQuery{Lane: "github", Query: "repo:x/y"})
-	if res.Error == nil || res.Error.Code != githubErrInvalid || len(res.Items.([]githubItem)) != 0 {
+	if res.Error == nil || res.Error.Reason != githubErrInvalid || res.Error.Code != apperr.GitHubQualifierScoped || res.Error.Params["qualifier"] != "repo" || len(res.Items.([]githubItem)) != 0 {
 		t.Fatalf("lane error: %+v", res)
 	}
 	gh.mu.Lock()
@@ -374,7 +375,7 @@ func TestSearchReferences(t *testing.T) {
 	}
 	gh.mu.Unlock()
 	res, _ = solo.SearchReferences(ctx, id, "alice", ReferenceSearchQuery{Lane: "github", Query: "acme/web#55"})
-	if res.Error == nil || res.Error.Code != githubErrRateLimited || res.Error.RetryAfterMs != 3000 {
+	if res.Error == nil || res.Error.Reason != githubErrRateLimited || res.Error.Code != apperr.GitHubRateLimited || res.Error.RetryAfterMs != 3000 {
 		t.Fatalf("rate limited: %+v", res.Error)
 	}
 }
@@ -437,7 +438,7 @@ func TestSearchLaunchReferences(t *testing.T) {
 		t.Fatalf("launch solo lane lists every own session: %+v %v", items, err)
 	}
 	res, _ = solo.SearchLaunchReferences(ctx, "alice", "agentA", nil, ReferenceSearchQuery{Lane: "github", Query: "bug"})
-	if res.Source != "none" || !strings.Contains(res.Hint, "没有选择 GitHub 仓库") {
+	if res.Source != "none" || res.Hint != referenceHintNoRepo {
 		t.Fatalf("no repos picked: %+v", res)
 	}
 	var p models.Project

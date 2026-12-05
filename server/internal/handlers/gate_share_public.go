@@ -625,7 +625,7 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 			return
 		}
 		if errors.Is(err, gateshare.ErrNoStandardAction) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported_action"})
+			writePublicError(c, errPublicUnsupportedAction, nil)
 			return
 		}
 		_ = c.Error(err)
@@ -680,7 +680,7 @@ func (h *Handlers) publicReviewDecide(c *gin.Context, lookup *gateshare.LookupRe
 		action = "confirm"
 	}
 	if action != "confirm" && action != "pass" {
-		writePublicError(c, apperr.New(http.StatusBadRequest, apperr.UnsupportedAction, "this review page only supports confirming", nil), nil)
+		writePublicError(c, errPublicUnsupportedAction, nil)
 		return
 	}
 	res, err := h.Eng.ResumeReviewExternalOpts(h.GateShare, token, action, abortRunning)
@@ -710,7 +710,7 @@ func (h *Handlers) publicReviewDecide(c *gin.Context, lookup *gateshare.LookupRe
 			return
 		}
 		if errors.Is(err, gateshare.ErrNoStandardAction) || errors.Is(err, gateshare.ErrNotReviewSession) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported_action"})
+			writePublicError(c, errPublicUnsupportedAction, nil)
 			return
 		}
 		_ = c.Error(err)

@@ -2,10 +2,9 @@
   "internal/auth": 1,
   "internal/browser": 1,
   "internal/chatcmd": 6,
-  "internal/chatsession": 2,
   "internal/config": 58,
   "internal/crypto": 3,
-  "internal/engine": 182,
+  "internal/engine": 180,
   "internal/gateshare": 7,
   "internal/handlers": 1,
   "internal/mcp": 46,
@@ -15,6 +14,5 @@
   "internal/router": 1,
   "internal/runtime": 61,
   "internal/sandbox": 15,
-  "internal/services": 176,
-  "internal/sshgateway": 3
+  "internal/services": 96
 }

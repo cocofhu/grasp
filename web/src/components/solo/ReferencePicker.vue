@@ -93,7 +93,7 @@ function artifactOption(item: ArtifactReferenceCandidate): Option {
 
 function laneNote(lane: { loading: boolean; settled: boolean; error: string; hint: string }, count: number) {
   if (lane.error) return lane.error
-  if (lane.hint && !count) return lane.hint
+  if (lane.hint && !count) return t(`pages.solo.reference.hint.${lane.hint}`)
   if (lane.settled && !count) return t('pages.solo.reference.noMatch')
   return ''
 }

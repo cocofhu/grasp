@@ -496,7 +496,7 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 	if body.Steer {
 		outcome, err := h.Solo.SendAndSteer(c.Request.Context(), c.Param("id"), user, body.Text, body.Images, body.References, body.Annotations...)
 		if err != nil {
-			writeSoloQueueErr(c, err)
+			writeErrorStatus(c, http.StatusConflict, err)
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"steer": outcome})
@@ -504,7 +504,7 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 	}
 	waiting, err := h.Solo.SendWithReferences(c.Param("id"), user, body.Text, body.Images, body.References, body.Annotations...)
 	if err != nil {
-		writeSoloQueueErr(c, err)
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"waiting": waiting})
@@ -530,7 +530,7 @@ func (h *Handlers) RemoveSoloQueued(c *gin.Context) {
 		return
 	}
 	if err := h.Solo.RemoveQueued(c.Param("id"), user, c.Param("turnId")); err != nil {
-		writeSoloQueueErr(c, err)
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -546,19 +546,10 @@ func (h *Handlers) SteerSoloQueued(c *gin.Context) {
 	}
 	outcome, err := h.Solo.SteerQueued(c.Request.Context(), c.Param("id"), user, c.Param("turnId"))
 	if err != nil {
-		writeSoloQueueErr(c, err)
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"steer": outcome})
-}
-
-func writeSoloQueueErr(c *gin.Context, err error) {
-	var se *services.SoloError
-	if errors.As(err, &se) {
-		writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 }
 
 // ReorderSoloQueue handles PUT /api/solo/sessions/:id/queue.
@@ -575,7 +566,7 @@ func (h *Handlers) ReorderSoloQueue(c *gin.Context) {
 		return
 	}
 	if err := h.Solo.ReorderQueued(c.Param("id"), user, body.IDs); err != nil {
-		writeSoloQueueErr(c, err)
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})

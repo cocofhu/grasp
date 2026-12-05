@@ -10,8 +10,11 @@ const (
 	AlreadyDone                    = "already_done"
 	AuditRequired                  = "audit_required"
 	BackupUnavailable              = "backup_unavailable"
+	BindingsStaleModel             = "bindings_stale_model"
+	BindingsStaleRepo              = "bindings_stale_repo"
 	BranchInvalid                  = "branch_invalid"
 	BranchInvalidRepo              = "branch_invalid_repo"
+	ClarifyQueueFull               = "clarify_queue_full"
 	CommandContextShared           = "command_context_shared"
 	CommandHasAttachments          = "command_has_attachments"
 	CommitEmailInvalid             = "commit_email_invalid"
@@ -27,6 +30,21 @@ const (
 	CredentialUnavailable          = "credential_unavailable"
 	CSRF                           = "csrf"
 	EmptyReply                     = "empty_reply"
+	GitHubDiscussionFailed         = "github_discussion_failed"
+	GitHubDiscussionForbidden      = "github_discussion_forbidden"
+	GitHubDiscussionNotFound       = "github_discussion_not_found"
+	GitHubFailed                   = "github_failed"
+	GitHubForbidden                = "github_forbidden"
+	GitHubNotFound                 = "github_not_found"
+	GitHubPageLimit                = "github_page_limit"
+	GitHubQualifierScoped          = "github_qualifier_scoped"
+	GitHubQualifierUnsupported     = "github_qualifier_unsupported"
+	GitHubRateLimited              = "github_rate_limited"
+	GitHubRequestInvalid           = "github_request_invalid"
+	GitHubResponseInvalid          = "github_response_invalid"
+	GitHubStatus                   = "github_status"
+	GitHubTimeout                  = "github_timeout"
+	GitHubUnauthorized             = "github_unauthorized"
 	InvalidRequestBody             = "invalid_request_body"
 	LiveUnsupported                = "live_unsupported"
 	ModelNotInConfiguration        = "model_not_in_configuration"
@@ -39,6 +57,7 @@ const (
 	PausePending                   = "pause_pending"
 	PortNotRegistered              = "port_not_registered"
 	ProjectNotFound                = "project_not_found"
+	QueueFull                      = "queue_full"
 	RateLimited                    = "rate_limited"
 	ReasoningEffortUnavailable     = "reasoning_effort_unavailable"
 	ReferenceArtifactNotFound      = "reference_artifact_not_found"
@@ -53,10 +72,18 @@ const (
 	RepoDirInvalid                 = "repo_dir_invalid"
 	RepoURLInvalid                 = "repo_url_invalid"
 	ReviewBusy                     = "review_busy"
+	ReviewQueueFull                = "review_queue_full"
 	ReviewSessionUnavailable       = "review_session_unavailable"
 	ReviewValidationFailed         = "review_validation_failed"
 	RunReadFailed                  = "run_read_failed"
+	SandboxBridgeNotReady          = "sandbox_bridge_not_ready"
+	SandboxDestroyBusy             = "sandbox_destroy_busy"
 	SandboxLimit                   = "sandbox_limit"
+	SandboxNotFound                = "sandbox_not_found"
+	SandboxNotReady                = "sandbox_not_ready"
+	SandboxNotRunning              = "sandbox_not_running"
+	SandboxRecoveryFailed          = "sandbox_recovery_failed"
+	SandboxSwitching               = "sandbox_switching"
 	SelfReference                  = "self_reference"
 	ServiceTierUnavailable         = "service_tier_unavailable"
 	SessionActive                  = "session_active"
@@ -80,6 +107,7 @@ const (
 	ShareReplyDenied               = "share_reply_denied"
 	SkillNotFound                  = "skill_not_found"
 	SkillRequired                  = "skill_required"
+	SoloQueueFull                  = "solo_queue_full"
 	TitleRequired                  = "title_required"
 	TurnChanged                    = "turn_changed"
 	TurnNotFound                   = "turn_not_found"
@@ -101,8 +129,11 @@ var codes = []string{
 	AlreadyDone,
 	AuditRequired,
 	BackupUnavailable,
+	BindingsStaleModel,
+	BindingsStaleRepo,
 	BranchInvalid,
 	BranchInvalidRepo,
+	ClarifyQueueFull,
 	CommandContextShared,
 	CommandHasAttachments,
 	CommitEmailInvalid,
@@ -118,6 +149,21 @@ var codes = []string{
 	CredentialUnavailable,
 	CSRF,
 	EmptyReply,
+	GitHubDiscussionFailed,
+	GitHubDiscussionForbidden,
+	GitHubDiscussionNotFound,
+	GitHubFailed,
+	GitHubForbidden,
+	GitHubNotFound,
+	GitHubPageLimit,
+	GitHubQualifierScoped,
+	GitHubQualifierUnsupported,
+	GitHubRateLimited,
+	GitHubRequestInvalid,
+	GitHubResponseInvalid,
+	GitHubStatus,
+	GitHubTimeout,
+	GitHubUnauthorized,
 	InvalidRequestBody,
 	LiveUnsupported,
 	ModelNotInConfiguration,
@@ -130,6 +176,7 @@ var codes = []string{
 	PausePending,
 	PortNotRegistered,
 	ProjectNotFound,
+	QueueFull,
 	RateLimited,
 	ReasoningEffortUnavailable,
 	ReferenceArtifactNotFound,
@@ -144,10 +191,18 @@ var codes = []string{
 	RepoDirInvalid,
 	RepoURLInvalid,
 	ReviewBusy,
+	ReviewQueueFull,
 	ReviewSessionUnavailable,
 	ReviewValidationFailed,
 	RunReadFailed,
+	SandboxBridgeNotReady,
+	SandboxDestroyBusy,
 	SandboxLimit,
+	SandboxNotFound,
+	SandboxNotReady,
+	SandboxNotRunning,
+	SandboxRecoveryFailed,
+	SandboxSwitching,
 	SelfReference,
 	ServiceTierUnavailable,
 	SessionActive,
@@ -171,6 +226,7 @@ var codes = []string{
 	ShareReplyDenied,
 	SkillNotFound,
 	SkillRequired,
+	SoloQueueFull,
 	TitleRequired,
 	TurnChanged,
 	TurnNotFound,

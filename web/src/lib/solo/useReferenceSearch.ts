@@ -87,7 +87,7 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
     lane.counts = data.counts ?? (append ? lane.counts : undefined)
     lane.hint = data.hint || ''
     lane.error = apiErrorText(data.error, '')
-    lane.errorCode = data.error?.code || ''
+    lane.errorCode = data.error?.reason || ''
     lane.settled = true
   }
 

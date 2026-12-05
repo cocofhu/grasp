@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -49,13 +50,24 @@ const (
 	githubErrInvalid      = "invalid"
 )
 
+// githubError is a GitHub failure. Code is the reason references store and the
+// picker branches on; TextCode and Params are what the picker translates, and
+// Msg is the English fallback logs keep.
 type githubError struct {
 	Code       string
+	TextCode   string
+	Params     map[string]any
 	Msg        string
 	RetryAfter time.Duration
 }
 
 func (e *githubError) Error() string { return e.Msg }
+
+// githubPageLimit refuses a search page past the depth GitHub serves.
+func githubPageLimit() *githubError {
+	return &githubError{Code: githubErrInvalid, TextCode: apperr.GitHubPageLimit, Params: map[string]any{"max": githubMaxDepth},
+		Msg: fmt.Sprintf("results stop at item %d", githubMaxDepth)}
+}
 
 func githubErrCode(err error) string {
 	var ge *githubError
@@ -294,8 +306,8 @@ func githubRateLimited(wait time.Duration) *githubError {
 	if seconds < 1 {
 		seconds = 1
 	}
-	return &githubError{Code: githubErrRateLimited, RetryAfter: time.Duration(seconds) * time.Second,
-		Msg: fmt.Sprintf("GitHub 搜索已限流，%ds 后恢复；仍可输入 #编号 或粘贴链接", seconds)}
+	return &githubError{Code: githubErrRateLimited, TextCode: apperr.GitHubRateLimited, Params: map[string]any{"seconds": seconds},
+		Msg: fmt.Sprintf("GitHub search is rate limited for %ds", seconds), RetryAfter: time.Duration(seconds) * time.Second}
 }
 
 // get fetches path with a fresh cache window, then revalidates with ETag so
@@ -314,7 +326,7 @@ func (c *githubRefClient) request(ctx context.Context, method, path, token strin
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, c.apiBase+path, bytes.NewReader(payload))
 	if err != nil {
-		return &githubError{Code: githubErrUpstream, Msg: "GitHub 请求无效"}
+		return &githubError{Code: githubErrUpstream, TextCode: apperr.GitHubRequestInvalid, Msg: "GitHub request is invalid"}
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
@@ -331,9 +343,10 @@ func (c *githubRefClient) request(ctx context.Context, method, path, token strin
 	res, err := c.http.Do(req)
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return &githubError{Code: githubErrTimeout, Msg: fmt.Sprintf("GitHub 请求超时（%s）", githubRequestTimeout)}
+			return &githubError{Code: githubErrTimeout, TextCode: apperr.GitHubTimeout, Params: map[string]any{"timeout": githubRequestTimeout.String()},
+				Msg: fmt.Sprintf("GitHub request timed out (%s)", githubRequestTimeout)}
 		}
-		return &githubError{Code: githubErrUpstream, Msg: "GitHub 请求失败"}
+		return &githubError{Code: githubErrUpstream, TextCode: apperr.GitHubFailed, Msg: "GitHub request failed"}
 	}
 	defer func() { _ = res.Body.Close() }()
 	c.track(token, res.Header)
@@ -343,9 +356,9 @@ func (c *githubRefClient) request(ctx context.Context, method, path, token strin
 		c.store(hit)
 		return json.Unmarshal(hit.body, out)
 	case res.StatusCode == http.StatusNotFound:
-		return &githubError{Code: githubErrNotFound, Msg: "GitHub 404：仓库不可见或编号不存在"}
+		return &githubError{Code: githubErrNotFound, TextCode: apperr.GitHubNotFound, Msg: "GitHub 404: repository not visible or number not found"}
 	case res.StatusCode == http.StatusUnauthorized:
-		return &githubError{Code: githubErrUnauthorized, Msg: "GitHub 凭据无效或已过期"}
+		return &githubError{Code: githubErrUnauthorized, TextCode: apperr.GitHubUnauthorized, Msg: "GitHub credential is invalid or expired"}
 	case res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusTooManyRequests:
 		if retry, _ := strconv.Atoi(res.Header.Get("Retry-After")); retry > 0 {
 			return githubRateLimited(time.Duration(retry) * time.Second)
@@ -354,13 +367,14 @@ func (c *githubRefClient) request(ctx context.Context, method, path, token strin
 			reset, _ := strconv.ParseInt(res.Header.Get("X-Ratelimit-Reset"), 10, 64)
 			return githubRateLimited(time.Unix(reset, 0).Sub(c.now()))
 		}
-		return &githubError{Code: githubErrForbidden, Msg: "GitHub 拒绝访问：凭据没有该仓库的读权限"}
+		return &githubError{Code: githubErrForbidden, TextCode: apperr.GitHubForbidden, Msg: "GitHub denied access to the repository"}
 	case res.StatusCode < 200 || res.StatusCode > 299:
-		return &githubError{Code: githubErrUpstream, Msg: fmt.Sprintf("GitHub 返回 %d", res.StatusCode)}
+		return &githubError{Code: githubErrUpstream, TextCode: apperr.GitHubStatus, Params: map[string]any{"status": res.StatusCode},
+			Msg: fmt.Sprintf("GitHub returned %d", res.StatusCode)}
 	}
 	var body json.RawMessage
 	if err := json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&body); err != nil {
-		return &githubError{Code: githubErrUpstream, Msg: "GitHub 响应无法解析"}
+		return &githubError{Code: githubErrUpstream, TextCode: apperr.GitHubResponseInvalid, Msg: "GitHub response could not be parsed"}
 	}
 	c.store(githubCacheEntry{key: key, body: body, etag: res.Header.Get("ETag"), at: c.now()})
 	return json.Unmarshal(body, out)
@@ -449,11 +463,11 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 		return res, nil
 	}
 	if len(req.Repos) == 0 {
-		return githubSearchResult{Items: []githubItem{}, Source: "none", Hint: "没有选择 GitHub 仓库；可以输入 owner/repo#编号 或粘贴 issue/PR 链接"}, nil
+		return githubSearchResult{Items: []githubItem{}, Source: "none", Hint: referenceHintNoRepo}, nil
 	}
 	page := max(req.Page, 1)
 	if (page-1)*githubPageSize >= githubMaxDepth {
-		return githubSearchResult{}, &githubError{Code: githubErrInvalid, Msg: fmt.Sprintf("最多翻到第 %d 条，请换更具体的关键词", githubMaxDepth)}
+		return githubSearchResult{}, githubPageLimit()
 	}
 	token := tokenOf(req.Repos[0])
 	kind := ""
@@ -489,7 +503,7 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 			return githubSearchResult{}, err
 		}
 		if len([]rune(terms)) < 2 && len(qualifiers) == 0 {
-			return githubSearchResult{Items: []githubItem{}, Source: "none", Hint: "至少输入 2 个字符搜索 GitHub；或输入 #编号、粘贴链接"}, nil
+			return githubSearchResult{Items: []githubItem{}, Source: "none", Hint: referenceHintQueryTooShort}, nil
 		}
 		if c.searchExhausted(token) {
 			r, _ := c.rateLimit(token, "search")
@@ -662,11 +676,13 @@ func splitGitHubQuery(query string) (string, []string, error) {
 		}
 		key, value := strings.ToLower(q[2]), strings.Trim(q[3], `"`)
 		if key == "repo" || key == "org" || key == "user" {
-			return "", nil, &githubError{Code: githubErrInvalid, Msg: "不支持 " + key + ": 限定词，搜索范围固定为当前会话的仓库"}
+			return "", nil, &githubError{Code: githubErrInvalid, TextCode: apperr.GitHubQualifierScoped, Params: map[string]any{"qualifier": key},
+				Msg: "qualifier " + key + ": is not supported; search is scoped to the session's repositories"}
 		}
 		re, ok := githubQualifiers[key]
 		if !ok || !re.MatchString(value) {
-			return "", nil, &githubError{Code: githubErrInvalid, Msg: "不支持的限定词：" + tok}
+			return "", nil, &githubError{Code: githubErrInvalid, TextCode: apperr.GitHubQualifierUnsupported, Params: map[string]any{"qualifier": tok},
+				Msg: "unsupported qualifier: " + tok}
 		}
 		if strings.ContainsAny(value, " \t") {
 			value = `"` + value + `"`

@@ -85,7 +85,7 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 	fail := func(err error) {
 		log.Warn().Err(err).Str("name", name).Uint("id", id).Msg("agent sandbox start failed")
 		s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-			"status": "error", "error": truncErr(err), "cleanup_pending": true, "updated_at": time.Now(),
+			"status": "error", "error": failureText(s.Language(id), err), "cleanup_pending": true, "updated_at": time.Now(),
 		})
 		if extra.Resident {
 			s.releaseSandboxScope(SandboxPurposeSolo, runID, "solo_sandbox_failed")

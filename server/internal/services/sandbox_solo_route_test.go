@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -173,7 +174,7 @@ func TestSoloRouteSwitchRejectsBusyAndGitChanges(t *testing.T) {
 	if err := s.db.Model(row).Update("git_bindings_fingerprint", "old-git").Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AlignSoloModelRoute(context.Background(), row.ID, target); err == nil || !strings.Contains(err.Error(), "仓库凭据") {
+	if _, err := s.AlignSoloModelRoute(context.Background(), row.ID, target); !hasCode(err, apperr.BindingsStaleRepo) {
 		t.Fatalf("must preserve Git permission guard: %v", err)
 	}
 	if len(ops.specs) != 0 {

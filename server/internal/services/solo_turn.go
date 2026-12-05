@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/chatsession"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -96,7 +94,7 @@ func (c *soloChat) waitSandbox(ctx context.Context) (uint, *models.SoloSession, 
 		if err != nil {
 			return 0, nil, err
 		}
-		l := lang.OrDefault(lang.Tag(row.AgentLanguage))
+		l := row.Language()
 		switch row.Status {
 		case models.SoloStatusClosed:
 			return 0, nil, errors.New(prompts.Text(l, prompts.SoloSessionClosed, nil))
@@ -147,7 +145,7 @@ func (c *soloChat) recordPreparationFailure(ctx context.Context, user models.Sol
 	if ctx.Err() != nil {
 		status = "stopped"
 	}
-	errText := truncErr(err)
+	errText := failureText(c.svc.sessionLanguage(c.id), err)
 	c.svc.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).
 		Updates(map[string]any{"status": status, "error": errText})
 	reply := models.SoloMessage{
@@ -283,7 +281,7 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 	}
 	if row.ContextResetPending != "" {
 		if err := s.sbx.restartSoloAgent(ctx, sandboxID); err != nil {
-			return prep, ctx.Err() != nil, fmt.Errorf("重开 Agent 会话失败，可重试：%w", err)
+			return prep, ctx.Err() != nil, prompts.NewError(prompts.StatusReopenFailed, prompts.Args{"Detail": err})
 		}
 	}
 	prep.execution = s.turnExecutionSnapshot(row, sandboxID, started)
@@ -300,7 +298,7 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 // the coding agent lost its own history, a context preamble of the dialogue.
 func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []models.MessageReference, prep soloTurnPrep) soloTurnInput {
 	row := prep.row
-	l := lang.OrDefault(lang.Tag(row.AgentLanguage))
+	l := row.Language()
 	text := q.Text
 	if q.Command.Name == chatcmd.Skill {
 		text = q.Command.Prompt
@@ -349,7 +347,7 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 			in.images = append(slices.Clone(q.Images), history...)
 		}
 		if in.err != nil {
-			s.db.Model(&models.SoloMessage{}).Where("id = ?", q.ID).Updates(map[string]any{"status": "failed", "error": truncErr(in.err)})
+			s.db.Model(&models.SoloMessage{}).Where("id = ?", q.ID).Updates(map[string]any{"status": "failed", "error": failureText(l, in.err)})
 		}
 		in.usedPreamble = true
 	}
@@ -383,9 +381,9 @@ func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloTurnI
 	case ctx.Err() != nil:
 		// Stopped, or interrupted for a steer: partial output is kept, but the
 		// turn did not finish.
-		out.status, out.errText = "stopped", "已停止"
+		out.status, out.errText = "stopped", prompts.Text(prep.row.Language(), prompts.StatusTurnStopped, nil)
 	case out.err != nil:
-		out.status, out.errText = "failed", truncErr(out.err)
+		out.status, out.errText = "failed", failureText(prep.row.Language(), out.err)
 	}
 	return out
 }

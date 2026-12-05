@@ -175,7 +175,7 @@ func (h *Handlers) handleRunWSControl(runID, owner string, data []byte, reply fu
 			err = h.Eng.CancelClarifyTurn(runID, nodeID)
 		}
 		if err != nil {
-			reject(nodeID, map[string]any{"message": err.Error()})
+			reject(nodeID, errorFrame(err))
 		}
 	case "review_chat", "chat":
 		nodeID := strings.TrimSpace(m.NodeID)
@@ -185,7 +185,7 @@ func (h *Handlers) handleRunWSControl(runID, owner string, data []byte, reply fu
 		gateID := strings.TrimSpace(m.GateNodeID)
 		if gateID != "" {
 			if err := h.Eng.GateReactReviseAs(owner, runID, gateID, m.Content, m.Images, m.Annotations); err != nil {
-				reject(nodeID, map[string]any{"message": err.Error()})
+				reject(nodeID, errorFrame(err))
 			}
 			return
 		}
@@ -203,14 +203,14 @@ func (h *Handlers) handleRunWSControl(runID, owner string, data []byte, reply fu
 						// goes back on this connection only, never the broker.
 						reject(nodeID, ve.FrameExtra(true))
 					} else {
-						reject(nodeID, map[string]any{"message": err.Error()})
+						reject(nodeID, errorFrame(err))
 					}
 				}
 				return
 			}
 		}
 		if _, err := h.Eng.EnqueueReviewTurnAs(owner, runID, nodeID, m.Content, m.Images, m.Annotations, "node", ""); err != nil {
-			reject(nodeID, map[string]any{"message": err.Error()})
+			reject(nodeID, errorFrame(err))
 		}
 	}
 }

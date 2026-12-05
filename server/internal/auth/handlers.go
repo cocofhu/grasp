@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
@@ -115,7 +116,7 @@ func (s *Service) allowAttempt(c *gin.Context, username string) bool {
 	}
 	c.Header("Retry-After", "60")
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusTooManyRequests, gin.H{"code": "rate_limited", "error": "too many attempts"})
+	c.JSON(http.StatusTooManyRequests, apperr.New(http.StatusTooManyRequests, apperr.RateLimited, "too many attempts", nil).Response())
 	return false
 }
 

@@ -11,6 +11,9 @@ type Tag string
 const (
 	ZH Tag = "zh-CN"
 	EN Tag = "en"
+
+	// Default is the language of text no Agent or workflow configures.
+	Default = ZH
 )
 
 // Supported lists every language, the default first.
@@ -29,7 +32,7 @@ func Parse(s string) (Tag, error) {
 // OrDefault resolves an unset language, including snapshots from older runs.
 func OrDefault(t Tag) Tag {
 	if t == "" {
-		return ZH
+		return Default
 	}
 	return t
 }
@@ -55,5 +58,5 @@ func FromAcceptLanguage(header string) Tag {
 			return EN
 		}
 	}
-	return ZH
+	return Default
 }

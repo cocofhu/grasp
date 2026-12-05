@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 
 	"github.com/rs/zerolog/log"
 )
@@ -387,7 +387,7 @@ func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandbo
 				_, rollbackErr = s.sbx.alignSoloModelRoute(ctx, sandboxID, oldAgent, &previous)
 			}
 			if rollbackErr != nil {
-				return false, fmt.Errorf("切换失败且恢复原执行环境失败: %w", errors.Join(err, rollbackErr))
+				return false, prompts.NewError(prompts.StatusModelRollbackFailed, prompts.Args{"Detail": errors.Join(err, rollbackErr)})
 			}
 		}
 		res := s.db.Model(&models.SoloSession{}).Where("id = ? AND current_model_id = ? AND current_model_set = ? AND COALESCE(current_reasoning_effort, '') = ? AND COALESCE(current_configuration_id, '') = ? AND COALESCE(current_service_tier, '') = ?", row.ID, row.CurrentModelID, row.CurrentModelSet, row.CurrentReasoningEffort, row.CurrentConfigurationID, row.CurrentServiceTier).Updates(map[string]any{

@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -17,7 +18,10 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // DefaultCapacity caps pending (not-yet-started) turns. Aligned with the
@@ -72,8 +76,10 @@ func (v ItemView) Frame() map[string]any {
 type Config[T any] struct {
 	// Capacity caps pending items; 0 means DefaultCapacity.
 	Capacity int
-	// FullError is returned when the queue is at capacity.
-	FullError string
+	// Full is returned when the queue is at capacity.
+	Full error
+	// Language renders a failed turn's message in the error frame.
+	Language lang.Tag
 	// View exposes the client-visible fields of an item.
 	View func(T) ItemView
 	// Execute runs one turn. ctx is cancelled by Cancel; interrupted reports a
@@ -173,8 +179,8 @@ func New[T any](cfg Config[T]) *Session[T] {
 	if cfg.Capacity <= 0 {
 		cfg.Capacity = DefaultCapacity
 	}
-	if cfg.FullError == "" {
-		cfg.FullError = "消息队列已满，请稍候"
+	if cfg.Full == nil {
+		cfg.Full = errQueueFull
 	}
 	return &Session[T]{cfg: cfg, generation: sessionGeneration.Add(1)}
 }
@@ -206,7 +212,10 @@ type Admit[T any] func(active T, hasActive bool, pending []T) error
 // ErrNotFound is returned by Remove / Reorder for an unknown item id.
 var ErrNotFound = errors.New("item not found")
 
-var errTurnPanicked = errors.New("对话执行异常，请重试")
+var (
+	errQueueFull    = apperr.New(http.StatusConflict, apperr.QueueFull, "the message queue is full; wait a moment", nil)
+	errTurnPanicked = prompts.NewError(prompts.StatusTurnPanicked, nil)
+)
 
 // Enqueue appends item, publishes queue_state and starts the pump when idle.
 // It returns the pending count including item.
@@ -220,7 +229,7 @@ func (s *Session[T]) Enqueue(item T, admit Admit[T]) (int, error) {
 	}
 	if len(s.queue) >= s.cfg.Capacity {
 		s.mu.Unlock()
-		return 0, errors.New(s.cfg.FullError)
+		return 0, s.cfg.Full
 	}
 	s.queue = append(s.queue, item)
 	waiting := len(s.queue)
@@ -605,7 +614,7 @@ func (s *Session[T]) pump() {
 		terminalEvent := EventTurnDone
 		if err != nil && !wasCancel {
 			terminalEvent = EventError
-			terminal["message"] = err.Error()
+			terminal["message"] = prompts.Message(s.cfg.Language, err)
 		}
 		terminalFrame := s.frameLocked(terminalEvent, terminal)
 		terminalState := s.persistStateLocked()

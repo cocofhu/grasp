@@ -3,6 +3,8 @@ package models
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 // Project is one Git repository shared by Solo sessions and workflows. It owns
@@ -137,6 +139,10 @@ type SoloSession struct {
 	CreatedAt     time.Time  `json:"createdAt"`
 	UpdatedAt     time.Time  `json:"updatedAt"`
 }
+
+// Language is the session's pinned Agent language, defaulting older sessions
+// to Chinese.
+func (s SoloSession) Language() lang.Tag { return lang.OrDefault(lang.Tag(s.AgentLanguage)) }
 
 // Reference kinds a Solo user turn may attach.
 const (

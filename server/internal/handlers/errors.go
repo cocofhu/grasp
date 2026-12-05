@@ -32,6 +32,20 @@ func writeErrorStatus(c *gin.Context, status int, err error) {
 	c.JSON(status, gin.H{"error": err.Error()})
 }
 
+// errorFrame carries err in a WebSocket frame the way writeError carries it in
+// a response body.
+func errorFrame(err error) map[string]any {
+	var failure *apperr.Error
+	if !errors.As(err, &failure) {
+		return map[string]any{"message": err.Error()}
+	}
+	frame := map[string]any{"code": failure.Code, "message": failure.Msg}
+	if len(failure.Params) > 0 {
+		frame["params"] = failure.Params
+	}
+	return frame
+}
+
 // writePublicError writes err the way public share pages read it: they take
 // the code from error, and extra fields such as status sit beside it.
 func writePublicError(c *gin.Context, err *apperr.Error, extra gin.H) {
@@ -62,12 +76,14 @@ var publicLegacyCodes = map[string]string{
 
 // Errors public share pages answer from several handlers.
 var (
-	errPublicCSRF         = apperr.New(http.StatusForbidden, apperr.CSRF, "request failed the security check", nil)
-	errPublicNonce        = apperr.New(http.StatusForbidden, apperr.Nonce, "request failed the security check", nil)
-	errPublicReplyDenied  = apperr.New(http.StatusForbidden, apperr.ShareReplyDenied, "this link does not allow replies", nil)
-	errPublicLiveDenied   = apperr.New(http.StatusForbidden, apperr.ShareLiveDenied, "this link does not allow operating Live variants", nil)
-	errPublicSessionCold  = apperr.New(http.StatusOK, apperr.SessionCold, "session has ended; only confirming is possible", nil)
-	errPublicCancelCold   = apperr.New(http.StatusBadRequest, apperr.SessionColdCancel, "upstream session has ended and cannot be cancelled", nil)
-	errPublicAuditMissing = apperr.New(http.StatusBadRequest, apperr.AuditRequired, "name and comments are required", nil)
-	errReviewSessionGone  = apperr.New(http.StatusBadRequest, apperr.ReviewSessionUnavailable, "upstream review session is unavailable", nil)
+	errPublicCSRF              = apperr.New(http.StatusForbidden, apperr.CSRF, "request failed the security check", nil)
+	errPublicNonce             = apperr.New(http.StatusForbidden, apperr.Nonce, "request failed the security check", nil)
+	errPublicReplyDenied       = apperr.New(http.StatusForbidden, apperr.ShareReplyDenied, "this link does not allow replies", nil)
+	errPublicLiveDenied        = apperr.New(http.StatusForbidden, apperr.ShareLiveDenied, "this link does not allow operating Live variants", nil)
+	errPublicSessionCold       = apperr.New(http.StatusOK, apperr.SessionCold, "session has ended; only confirming is possible", nil)
+	errPublicCancelCold        = apperr.New(http.StatusBadRequest, apperr.SessionColdCancel, "upstream session has ended and cannot be cancelled", nil)
+	errPublicAuditMissing      = apperr.New(http.StatusBadRequest, apperr.AuditRequired, "name and comments are required", nil)
+	errReviewSessionGone       = apperr.New(http.StatusBadRequest, apperr.ReviewSessionUnavailable, "upstream review session is unavailable", nil)
+	errPublicVisitorRequired   = apperr.New(http.StatusBadRequest, apperr.VisitorRequired, "visitor identity is missing", nil)
+	errPublicUnsupportedAction = apperr.New(http.StatusBadRequest, apperr.UnsupportedAction, "this review page only supports confirming", nil)
 )

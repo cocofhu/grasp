@@ -3472,6 +3472,12 @@
           "github": "引用 Issue / PR",
           "discussion": "引用 GitHub 讨论",
           "artifact": "引用产物"
+        },
+        "hint": {
+          "no_repo": "没有选择 GitHub 仓库；可以输入 owner/repo#编号 或粘贴 issue/PR 链接",
+          "query_too_short": "至少输入 2 个字符搜索 GitHub；或输入 #编号、粘贴链接",
+          "discussion_credential": "GitHub Discussion 搜索需要仓库凭据，也可以粘贴 Discussion 链接引用",
+          "discussion_no_repo": "没有选择 GitHub 仓库，可以粘贴 Discussion 链接引用"
         }
       },
       "stop": {

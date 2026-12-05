@@ -7,7 +7,9 @@ const search = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api/api', () => ({ api: { searchSoloReferences: search } }))
 
 import ReferencePicker from './ReferencePicker.vue'
+import errors from '@/locales/zh-CN/errors.json'
 import pages from '@/locales/zh-CN/pages.json'
+import { i18n } from '@/lib/shared/i18n'
 
 const sessions = (n: number, more = false) => ({
   lane: 'solo',
@@ -237,7 +239,7 @@ describe('ReferencePicker', () => {
   })
 
   it('shows a dash when a count cannot be known', async () => {
-    respond({ solo: () => sessions(1), github: () => gh([], { error: { code: 'rate_limited', message: 'GitHub 限流' } }) })
+    respond({ solo: () => sessions(1), github: () => gh([], { error: { code: 'github_rate_limited', message: 'GitHub search is rate limited for 3s', params: { seconds: 3 }, reason: 'rate_limited' } }) })
     const w = mountPicker()
     await settle()
     expect(states(w)).toEqual(['value', 'na', 'na'])
@@ -270,14 +272,16 @@ describe('ReferencePicker', () => {
   })
 
   it('shows lane errors and hints without failing the other lane', async () => {
-    respond({ solo: () => sessions(0), github: () => gh([], { error: { code: 'rate_limited', message: 'GitHub 限流' } }) })
+    i18n.global.setLocaleMessage('zh-CN', { ...i18n.global.getLocaleMessage('zh-CN'), ...errors })
+    i18n.global.locale.value = 'zh-CN'
+    respond({ solo: () => sessions(0), github: () => gh([], { error: { code: 'github_rate_limited', message: 'GitHub search is rate limited for 3s', params: { seconds: 3 }, reason: 'rate_limited' } }) })
     const w = mountPicker()
     await settle()
-    expect(w.text()).toContain('GitHub 限流')
-    respond({ solo: () => sessions(0), github: () => gh([], { hint: '至少输入 2 个字符' }) })
+    expect(w.text()).toContain('GitHub 搜索已限流，3s 后恢复')
+    respond({ solo: () => sessions(0), github: () => gh([], { hint: 'query_too_short' }) })
     await w.setProps({ query: 'x' })
     await settle()
-    expect(w.text()).toContain('至少输入 2 个字符')
+    expect(w.text()).toContain(pages.pages.solo.reference.hint.query_too_short)
     respond({ github: () => gh([]) })
     await w.setProps({ query: 'xy' })
     await settle()

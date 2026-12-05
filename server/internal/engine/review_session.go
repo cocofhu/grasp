@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/chatsession"
@@ -171,11 +173,16 @@ func (e *Engine) laneSessionKey(runID, producerID, lane string) string {
 	return runID + "|" + producerID + "|" + lane
 }
 
+var (
+	errReviewQueueFull  = apperr.New(http.StatusConflict, apperr.ReviewQueueFull, "the review queue is full; wait a moment", nil)
+	errClarifyQueueFull = apperr.New(http.StatusConflict, apperr.ClarifyQueueFull, "the clarification queue is full; wait a moment", nil)
+)
+
 func (e *Engine) newReviewSession(runID, producerID, lane, linkID string, kind sessionKind) *reviewSession {
 	s := &reviewSession{runID: runID, producerID: producerID, kind: kind, lane: lane, linkID: linkID}
-	fullMsg := "复审消息队列已满,请稍候"
+	full := errReviewQueueFull
 	if kind == sessionKindClarify {
-		fullMsg = "澄清消息队列已满,请稍候"
+		full = errClarifyQueueFull
 	}
 	var persist func(*reviewQueueItem, bool, []*reviewQueueItem)
 	if lane == "" {
@@ -184,7 +191,8 @@ func (e *Engine) newReviewSession(runID, producerID, lane, linkID string, kind s
 	}
 	s.Session = chatsession.New(chatsession.Config[*reviewQueueItem]{
 		Capacity:   MaxReviewQueueItems,
-		FullError:  fullMsg,
+		Full:       full,
+		Language:   e.nodeLanguageOf(runID, producerID),
 		View:       reviewItemView,
 		Persist:    persist,
 		FrameExtra: map[string]any{"kind": string(kind)},

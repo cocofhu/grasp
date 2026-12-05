@@ -212,7 +212,7 @@ func (h *Handlers) RedeemEmbedSession(c *gin.Context) {
 		return
 	}
 	if strings.TrimSpace(c.GetHeader(headerEmbedRequest)) != "1" || !sameOriginRequest(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "csrf"})
+		writePublicError(c, errPublicCSRF, nil)
 		return
 	}
 	var body redeemEmbedBody

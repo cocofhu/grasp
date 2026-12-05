@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -59,7 +60,7 @@ func reasoningEffortUnavailable() error {
 }
 
 func sandboxLimit(lim ErrSandboxLimit) error {
-	return soloWrap(lim, http.StatusConflict, apperr.SandboxLimit, fmt.Sprintf("sandbox limit (%d) reached", lim.Max),
+	return soloWrap(lim, http.StatusConflict, apperr.SandboxLimit, lim.Text(lang.EN),
 		map[string]any{"max": lim.Max})
 }
 

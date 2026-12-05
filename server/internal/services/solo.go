@@ -18,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 
@@ -343,7 +344,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 		defer cancel()
 	}
 	v := SoloSessionView{SoloSession: *row, ReasoningEfforts: []string{}, ServiceTiers: s.ServiceTiers(row)}
-	v.AgentLanguage = string(lang.OrDefault(lang.Tag(row.AgentLanguage)))
+	v.AgentLanguage = string(row.Language())
 	v.Backend, v.Model = s.agentMeta(row.AgentName)
 	if s.agents != nil {
 		if agent, ok := s.agents.Get(row.AgentName); ok {
@@ -611,10 +612,10 @@ func (s *SoloService) Close(ctx context.Context, id, user string) (*SoloSessionV
 	s.clearDeferredQueue(id)
 	cleanupErr := s.destroySandbox(ctx, row.SandboxID)
 	if cleanupErr != nil {
-		s.db.Model(&models.SoloSession{}).Where("id = ?", id).Update("error", "会话已取消，资源清理未完成，将自动重试："+truncErr(cleanupErr))
-		s.appendSystem(id, "会话已取消，资源正在清理")
+		s.db.Model(&models.SoloSession{}).Where("id = ?", id).Update("error", failureText(row.Language(), prompts.NewError(prompts.StatusCloseCleanupPending, prompts.Args{"Detail": cleanupErr})))
+		s.appendSystem(id, prompts.StatusCloseCleaning, nil)
 	} else {
-		s.appendSystem(id, "会话已关闭，沙箱及恢复点已释放")
+		s.appendSystem(id, prompts.StatusClosedReleased, nil)
 	}
 	s.publishStatus(id)
 	return s.Get(ctx, id, user)
@@ -646,7 +647,7 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 	row.Restarts++
 	if err := s.openSandbox(ctx, row); err != nil {
 		s.db.Model(&models.SoloSession{}).Where("id = ?", id).
-			Updates(map[string]any{"status": models.SoloStatusError, "error": truncErr(err)})
+			Updates(map[string]any{"status": models.SoloStatusError, "error": failureText(row.Language(), err)})
 		s.publishStatus(id)
 		var lim ErrSandboxLimit
 		if errors.As(err, &lim) {
@@ -654,7 +655,7 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 		}
 		return nil, err
 	}
-	s.appendSystem(id, "已在新沙箱中重新启动")
+	s.appendSystem(id, prompts.StatusRestarted, nil)
 	s.publishStatus(id)
 	return s.Get(ctx, id, user)
 }
@@ -830,8 +831,9 @@ func soloSourceRank(src string) int {
 	return 4
 }
 
-func (s *SoloService) appendSystem(id, text string) {
-	msg := models.SoloMessage{ID: uuid.NewString(), SessionID: id, Role: "system", Content: text}
+// appendSystem records a platform notice in the session's language.
+func (s *SoloService) appendSystem(id string, key prompts.Key, args prompts.Args) {
+	msg := models.SoloMessage{ID: uuid.NewString(), SessionID: id, Role: "system", Content: prompts.Text(s.sessionLanguage(id), key, args)}
 	if err := s.db.Create(&msg).Error; err != nil {
 		log.Warn().Err(err).Str("session", id).Msg("solo system message persist failed")
 	}

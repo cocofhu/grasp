@@ -54,7 +54,7 @@ func (h *Handlers) PublicGateImage(c *gin.Context) {
 	}
 	lane, ok := h.publicLane(token, lookup, visitor)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "visitor_required"})
+		writePublicError(c, errPublicVisitorRequired, nil)
 		return
 	}
 	img, ok := h.resolvePublicDialogueImage(lookup, lane, idx)

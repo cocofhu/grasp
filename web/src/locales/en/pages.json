@@ -3472,6 +3472,12 @@
           "github": "Reference an issue / PR",
           "discussion": "Reference a discussion",
           "artifact": "Reference an artifact"
+        },
+        "hint": {
+          "no_repo": "No GitHub repository is selected. Type owner/repo#number or paste an issue/PR link.",
+          "query_too_short": "Type at least 2 characters to search GitHub, or type #number or paste a link.",
+          "discussion_credential": "Searching GitHub Discussions needs a repository credential. You can also paste a Discussion link.",
+          "discussion_no_repo": "No GitHub repository is selected. You can paste a Discussion link."
         }
       },
       "stop": {

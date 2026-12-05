@@ -44,7 +44,7 @@ func (h *Handlers) publicLane(token string, lookup *gateshare.LookupResult, visi
 func (h *Handlers) requestLane(c *gin.Context, token string, lookup *gateshare.LookupResult) (string, bool) {
 	lane, ok := h.publicLane(token, lookup, c.GetHeader(headerShareVisitor))
 	if !ok {
-		writePublicError(c, apperr.New(http.StatusBadRequest, apperr.VisitorRequired, "visitor identity is missing", nil), nil)
+		writePublicError(c, errPublicVisitorRequired, nil)
 	}
 	return lane, ok
 }
