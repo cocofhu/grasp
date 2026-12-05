@@ -21,14 +21,14 @@ func TestDiagnosticRedactionCoversBoundValuesAndCredentialShapes(t *testing.T) {
 
 func TestRedactionPreservesUsageAndShortLiterals(t *testing.T) {
 	mask := NewRedactor([]string{"1", "true", "opaque-credential"})
-	raw := `{"input_tokens":123,"max_tokens":4096,"cacheReadTokens":3,"outputTokens":11,"access_tokens":["short"],"token":"1","detail":"1 true max_tokens: 4096 secret=x opaque-credential"}`
+	raw := `{"input_tokens":123,"max_tokens":4096,"cacheReadTokens":3,"outputTokens":11,"access_tokens":["short"],"X-Api-Key":"header-value","token":"1","detail":"1 true max_tokens: 4096 secret=x opaque-credential"}`
 	got := string(mask.JSON([]byte(raw)))
 	for _, want := range []string{`"input_tokens":123`, `"max_tokens":4096`, `"cacheReadTokens":3`, `"outputTokens":11`, "1 true max_tokens: 4096"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("lost %s in %s", want, got)
 		}
 	}
-	for _, leak := range []string{`"token":"1"`, "short", "secret=x", "opaque-credential"} {
+	for _, leak := range []string{`"token":"1"`, "short", "header-value", "secret=x", "opaque-credential"} {
 		if strings.Contains(got, leak) {
 			t.Errorf("retained %s in %s", leak, got)
 		}

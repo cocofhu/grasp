@@ -23,7 +23,7 @@ type agentContainerExtra struct {
 	// platform rules and skills the sandbox gets.
 	Language lang.Tag
 	// Resident selects Solo ownership callbacks; its idle policy is shared.
-	Resident bool
+	Resident            bool
 	DiagnosticRequestID string
 	// OnEnv receives the env key provenance once the env is final.
 	OnEnv func(sources map[string]string)

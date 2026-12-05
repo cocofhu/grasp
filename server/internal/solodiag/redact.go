@@ -37,13 +37,13 @@ func ID(value string) string {
 // Token usage fields in ACP and MCP payloads are measurements. A plural
 // credential field such as access_tokens still needs the usual secret mask.
 func SensitiveKey(key string) bool {
-	key = strings.ToLower(key)
+	key = strings.ReplaceAll(strings.ToLower(key), "-", "_")
 	for _, suffix := range []string{"_max_tokens", "_max_input_tokens", "_max_output_tokens", "_max_completion_tokens", "_max_thinking_tokens", "_max_reasoning_tokens"} {
 		if strings.HasSuffix(key, suffix) {
 			return false
 		}
 	}
-	name := strings.ReplaceAll(strings.ReplaceAll(key, "_", ""), "-", "")
+	name := strings.ReplaceAll(key, "_", "")
 	switch strings.TrimSuffix(name, "details") {
 	case "inputtokens", "outputtokens", "prompttokens", "completiontokens", "totaltokens",
 		"maxtokens", "maxinputtokens", "maxoutputtokens", "maxcompletiontokens", "maxthinkingtokens", "maxreasoningtokens",
