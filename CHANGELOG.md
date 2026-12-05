@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 修复 Solo 在 Cursor 启动本轮时点击「停止」后，后台仍在运行、下一条消息报 `a turn is already running` 的问题。沙箱运行时更新后生效。
+
 - 工具时间线中，浏览器与桌面操作类工具（Click、Fill Form、Take Screenshot、Navigate Page 等 chrome-devtools / desktop MCP 工具及 `computer` 工具）改用新的电脑图标，与应用预览的显示器图标区分。工具时间线的图标整体上移 1px，与文字视觉居中对齐。
 
 - 原来的星形闪光图标已全部替换为新的六边形核心图标，覆盖工具时间线中的通用工具步骤、Live 日志的思考、模型选择、自动选择角标、新手向导和设置页，沙箱与注入页面也同步更新。
