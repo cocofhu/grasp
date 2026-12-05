@@ -518,8 +518,18 @@ describe('OnboardingWizard', () => {
     const agents = w.get('[data-testid="onboarding-success-agents"]')
     expect(agents.text()).toContain('Solo')
     expect(agents.text()).toContain('pages.onboarding.solo.emptyShort')
+    expect(w.find('[data-testid="onboarding-success-solo-language"]').exists()).toBe(false)
     expect(agents.findAll('li')).toHaveLength(6)
     expect(w.emitted('completed')?.[0]?.[0]).toMatchObject({ soloAgentId: 'Solo', agentIds: ['需求澄清', '实现', '测试评审', '交付'] })
+    w.unmount()
+  })
+  it('explains how to change the language of a customized Solo after onboarding', async () => {
+    mocks.bootstrapOnboarding.mockResolvedValueOnce({
+      agentIds: [], workflowId: 'wf-1', published: true, soloAgentId: 'Solo', soloLanguageKept: true,
+    })
+    const w = await mountWizard()
+    await complete(w)
+    expect(w.get('[data-testid="onboarding-success-solo-language"]').text()).toContain('pages.onboarding.solo.languageKept')
     w.unmount()
   })
   it('does not let a name edit leave the canonical team', async () => {

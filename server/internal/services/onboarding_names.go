@@ -125,7 +125,7 @@ var (
 			"clarify":     "Align with me on what to do this time: clarify the requirement and write an implementation plan; for a defect, find its root cause.",
 			"implement":   "Implement according to the requirement and plan; once local tests pass, commit and push the working branch. If test review failed, first read test_result and review and fix each finding, reusing the existing working branch.",
 			"test_review": "Test the upstream implementation and review its code; record the test results and review conclusions truthfully.",
-			"deliver":     "Test review has passed: merge each repository's working branch into the target branch, create or reuse the MR/PR, and record the merge request result truthfully.",
+			"deliver":     "Testing and review have passed. In each changed repository, merge the target branch into the working branch and push the working branch. Create or reuse the MR/PR and record its actual status.",
 		},
 		SoloAgentsMD: "# Solo\n\nWhen you need the user to choose or confirm something, call the grasp-tool `ask_question` tool with the options and mark the one you recommend; call `ask_form` when you need the user to fill in values. Then end the turn and wait for the user's answer in the UI. Do not call the coding tool's own AskQuestion: Solo cannot answer it mid-turn, so the call fails.\n",
 	}

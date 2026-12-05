@@ -5,8 +5,9 @@ import (
 )
 
 // Error is an error whose message is a catalog entry, so whoever shows it can
-// render it in its reader's language. Error renders the default language, the
-// text logs, stored records and existing API responses carry.
+// render it in its reader's language. Error keeps the Chinese fallback for
+// legacy callers such as writeSecretsKeyErr, which returns it directly.
+// Logs should render with Message(lang.EN, err), records with their own language.
 type Error struct {
 	Key  Key
 	Args Args
@@ -35,13 +36,9 @@ func (e *Error) Unwrap() []error {
 	return out
 }
 
-// Message renders err in language l when it renders itself (a catalog error
-// or any error with a Text method), and returns its plain message otherwise.
+// Message renders a catalog error and its wrapping context in the reader's language.
 func Message(l lang.Tag, err error) string {
-	if t, ok := err.(lang.Localized); ok {
-		return t.Text(l)
-	}
-	return err.Error()
+	return lang.Message(l, err)
 }
 
 func localizedArgs(l lang.Tag, args Args) Args {

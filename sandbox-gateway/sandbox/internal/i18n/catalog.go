@@ -477,7 +477,7 @@ var en = map[Key]string{
 	DesktopFromY:            "Start y",
 	DesktopToX:              "End x",
 	DesktopToY:              "End y",
-	DesktopToolTypeText:     "Type text into the focused element (any language). Refused while the user has taken over.",
+	DesktopToolTypeText:     "Type text, including Chinese, into the focused element. Unavailable while the user controls the desktop.",
 	DesktopTextToType:       "Text to type",
 	DesktopToolKey:          "Press a key or key combination, such as ctrl+s, Return or alt+F4; separate several with spaces. Refused while the user has taken over.",
 	DesktopKeyNames:         "xdotool key names",

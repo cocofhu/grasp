@@ -44,15 +44,15 @@ func (e *Error) Text(l lang.Tag) string {
 
 func (e *Error) Unwrap() error { return e.cause }
 
-// Param carries err as a parameter of another error. A coded error keeps its
-// code and parameters, so the browser translates it as well; one that renders
-// itself does so in the response's language.
+// Param preserves a nested code when it represents the entire parameter.
+// A wrapper that adds context is rendered in the response language instead.
 func Param(err error) any {
 	var coded *Error
-	if errors.As(err, &coded) {
+	if errors.As(err, &coded) && coded.Error() == err.Error() {
 		return coded
 	}
-	if _, ok := err.(lang.Localized); ok {
+	var localized lang.Localized
+	if errors.As(err, &localized) {
 		return err
 	}
 	return err.Error()
@@ -76,6 +76,8 @@ func (e *Error) Response(l lang.Tag) Response {
 			switch x := v.(type) {
 			case *Error:
 				v = x.Response(l)
+			case error:
+				v = lang.Message(l, x)
 			case lang.Localized:
 				v = x.Text(l)
 			}

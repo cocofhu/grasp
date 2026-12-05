@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 切换语言重跑新手向导时，Solo 会为新会话切换默认语言和内置说明。若 Solo 的语言或说明已自定义，向导保留配置并提示在 Agent Studio 中检查。Agent 读取带上下文的目录错误时，也能看到所选语言的原因。
+
 - 英文新手向导会将英语写入发布的工作流。共享沙箱切换节点、Solo 重连或切换模型时，会话记录和沙箱工具跟随已保存的语言。工作区的新 MCP 审计摘要可随界面切换中英文，历史摘要保留原文。
 
 - Agent 和工作流接口支持填写 `zh-CN` 或 `en`。已启动的 Run 和 Solo 会话会保留各自的语言配置，供后续双语提示词使用。
