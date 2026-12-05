@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 修复 Solo 在 Cursor 启动本轮时点击「停止」后，后台仍在运行、下一条消息报 `a turn is already running` 的问题。沙箱运行时更新后生效。
+
 - 英文新手向导会将英语写入发布的工作流。共享沙箱切换节点、Solo 重连或切换模型时，会话记录和沙箱工具跟随已保存的语言。工作区的新 MCP 审计摘要可随界面切换中英文，历史摘要保留原文。
 
 - Agent 和工作流接口支持填写 `zh-CN` 或 `en`。已启动的 Run 和 Solo 会话会保留各自的语言配置，供后续双语提示词使用。
