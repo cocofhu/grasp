@@ -120,7 +120,7 @@ func (h *Host) nodeComplete(runID, token string, args map[string]any) (string, b
 	}
 	// Shape-only default check at mark time (not the full engine DefaultChecks).
 	out, verr := (DefaultOutcomeValidator{}).Validate(context.Background(), OutcomeValidateIn{
-		RunID: runID, NodeID: nodeID, Outcome: o,
+		RunID: runID, NodeID: nodeID, Outcome: o, Language: h.ActiveLanguage(runID),
 	})
 	if verr != nil {
 		return "node_complete failed: " + h.message(runID, verr), true

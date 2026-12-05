@@ -143,14 +143,14 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 	var recoveryErr error
 	sess, recoveryErr = c.refreshParkedReact(ctx, req, sess, history)
 	if recoveryErr != nil {
-		return ReactTurn{Msg: recoveryErr.Error(), Err: recoveryErr}
+		return ReactTurn{Msg: prompts.Message(req.Language, recoveryErr), Err: recoveryErr}
 	}
 
 	if sess == nil || sess.acp == nil || !sess.acp.IsConnected() {
 		sess = c.rebuildReactSession(ctx, req, sess, history)
 		if sess == nil {
 
-			return ReactTurn{Msg: prompts.Text(req.Language, prompts.TurnClarifySessionLost, nil), FailureKind: models.ReplyFailureClarifySessionLost, Err: errors.New("澄清会话重建失败")}
+			return ReactTurn{Msg: prompts.Text(req.Language, prompts.TurnClarifySessionLost, nil), FailureKind: models.ReplyFailureClarifySessionLost, Err: errClarifyRebuildFailed}
 		}
 	}
 
@@ -159,7 +159,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 	if lost {
 		sess = c.rebuildReactSession(ctx, req, sess, history)
 		if sess == nil {
-			return ReactTurn{Msg: prompts.Text(req.Language, prompts.TurnClarifySessionLost, nil), FailureKind: models.ReplyFailureClarifySessionLost, Err: errors.New("澄清会话重建失败")}
+			return ReactTurn{Msg: prompts.Text(req.Language, prompts.TurnClarifySessionLost, nil), FailureKind: models.ReplyFailureClarifySessionLost, Err: errClarifyRebuildFailed}
 		}
 		notice, aligned, _, aerr = c.alignParkedRoute(ctx, req)
 	}
@@ -348,13 +348,13 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 	var recoveryErr error
 	sess, recoveryErr = c.refreshParkedReact(ctx, req, sess, history)
 	if recoveryErr != nil {
-		return ReactTurn{Msg: recoveryErr.Error(), Err: recoveryErr}
+		return ReactTurn{Msg: prompts.Message(req.Language, recoveryErr), Err: recoveryErr}
 	}
 	rehydrated := false
 	reviseRebuildFailed := func() ReactTurn {
-		err := errors.New("复审会话已失效,自动重建沙箱失败,请稍后重试")
+		err := prompts.NewError(prompts.RuntimeReviewRebuildFailed, nil)
 		log.Warn().Err(err).Str("run", req.RunID).Str("node", req.NodeID).Msg("review revise rehydrate failed")
-		return ReactTurn{Msg: "(" + err.Error() + ")", Done: false, Err: err, FailureKind: models.ReplyFailureReviewEdit}
+		return ReactTurn{Msg: "(" + prompts.Message(req.Language, err) + ")", Done: false, Err: err, FailureKind: models.ReplyFailureReviewEdit}
 	}
 	if sess == nil || sess.acp == nil || !sess.acp.IsConnected() {
 		sess = c.rebuildReactSession(ctx, req, sess, history)
@@ -814,13 +814,15 @@ func (c *acpProvider) buildReactRehydratePrompt(req NodeReq, seeded []string, hi
 	return b.String()
 }
 
+var errClarifyRebuildFailed = prompts.NewError(prompts.RuntimeClarifyRebuildFailed, nil)
+
 // reopenPoisonedReact drops a Cursor chat id that can no longer be resumed and
 // primes a fresh CLI session in the same sandbox. The container and workspace
 // stay. A dead connection falls back to rehydrateReact, which already primes.
 func (c *acpProvider) reopenPoisonedReact(ctx context.Context, req NodeReq, sess **reactSession, history []models.ReactMessage) error {
 	cur := *sess
 	if cur == nil || cur.acp == nil {
-		return errors.New("澄清会话重建失败")
+		return errClarifyRebuildFailed
 	}
 	err := cur.acp.RestartAgent(ctx)
 	if err != nil {
@@ -834,7 +836,7 @@ func (c *acpProvider) reopenPoisonedReact(ctx context.Context, req NodeReq, sess
 		c.discardSandbox(ctx, req, cur.sb, cur.acp, cur.home, nil)
 		next := c.rehydrateReact(ctx, req, historyWithoutTrailingHuman(history))
 		if next == nil {
-			return errors.New("澄清会话重建失败")
+			return errClarifyRebuildFailed
 		}
 		*sess = next
 		return nil

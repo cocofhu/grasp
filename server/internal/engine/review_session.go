@@ -878,7 +878,7 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 	e.prepareVisitModel(ctx, &req, &conv, s.runID, s.producerID)
 	force := item.Force
 	var t runtime.ReactTurn
-	if err := e.prepareLiveTurn(ctx, s.runID, s.producerID, item); err != nil {
+	if err := e.prepareLiveTurn(ctx, node.EffectiveLanguage(), s.runID, s.producerID, item); err != nil {
 		t = runtime.ReactTurn{Msg: prompts.Text(node.EffectiveLanguage(), prompts.NodeLiveSetupFailed, prompts.Args{"Error": err}), Err: err}
 	} else {
 		t = e.provider.ReactReply(ctx, req, conv.Messages, withPageSession(node.EffectiveLanguage(), item.PageSession, prompt), item.Images, force)
@@ -954,7 +954,7 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 	outcome := nodeOutcome{status: "completed", result: &t.Result}
 	detail := prompts.TraceReactDone
 	if t.Err != nil {
-		outcome = nodeOutcome{status: "failed", err: t.Err.Error(), outputMd: t.Msg,
+		outcome = nodeOutcome{status: "failed", err: prompts.Message(node.EffectiveLanguage(), t.Err), outputMd: t.Msg,
 			retryable: true, events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel}
 		detail = prompts.TraceReactFailed
 	}
@@ -1044,7 +1044,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	e.publishReact(s.runID, s.producerID)
 
 	var t runtime.ReactTurn
-	if err := e.prepareLiveTurn(ctx, s.runID, s.producerID, item); err != nil {
+	if err := e.prepareLiveTurn(ctx, producer.EffectiveLanguage(), s.runID, s.producerID, item); err != nil {
 		t = runtime.ReactTurn{Msg: prompts.Text(producer.EffectiveLanguage(), prompts.NodeLiveSetupFailed, prompts.Args{"Error": err}), Err: err}
 	} else {
 		t = rp.ReviseInPlace(ctx, req, conv.Messages, withPageSession(producer.EffectiveLanguage(), item.PageSession, prompt), item.Images)

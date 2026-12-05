@@ -7,7 +7,7 @@ import (
 
 const auditSummaryMaxRunes = 80
 
-// conclusionMeta maps get_*/set_* tool stems to a human object label and the
+// conclusionMeta maps get_*/set_* tool stems to an object label and the
 // fixed artifact name that may be appended (plan g1.2).
 type conclusionMeta struct {
 	object   string
@@ -15,15 +15,15 @@ type conclusionMeta struct {
 }
 
 var auditConclusionByStem = map[string]conclusionMeta{
-	"research":              {object: "调研结论", artifact: ResearchArtifactName},
-	"root_cause":            {object: "问题根因", artifact: RootCauseArtifactName},
-	"clarified_requirement": {object: "澄清需求结论", artifact: ClarifiedRequirementArtifactName},
-	"plan":                  {object: "计划结论", artifact: PlanArtifactName},
-	"test_result":           {object: "测试结论", artifact: TestResultArtifactName},
-	"review":                {object: "评审结论", artifact: ReviewArtifactName},
-	"implementation_result": {object: "实现结论", artifact: ImplementationResultArtifactName},
-	"merge_request":         {object: "合并请求", artifact: MergeRequestArtifactName},
-	"preflight":             {object: "环境确认", artifact: PreflightArtifactName},
+	"research":              {object: "research", artifact: ResearchArtifactName},
+	"root_cause":            {object: "root cause", artifact: RootCauseArtifactName},
+	"clarified_requirement": {object: "clarified requirement", artifact: ClarifiedRequirementArtifactName},
+	"plan":                  {object: "plan", artifact: PlanArtifactName},
+	"test_result":           {object: "test result", artifact: TestResultArtifactName},
+	"review":                {object: "review", artifact: ReviewArtifactName},
+	"implementation_result": {object: "implementation result", artifact: ImplementationResultArtifactName},
+	"merge_request":         {object: "merge request", artifact: MergeRequestArtifactName},
+	"preflight":             {object: "preflight", artifact: PreflightArtifactName},
 }
 
 // FormatMCPAuditSummary builds a verb+object Summary for a newly written MCP
@@ -50,76 +50,76 @@ func FormatMCPAuditSummary(tool string, args map[string]any, resultText string, 
 	if reason == "" {
 		return base
 	}
-	return base + " 失败 · " + reason
+	return base + " failed · " + reason
 }
 
 func formatMCPAuditAction(tool string, args map[string]any) string {
 	switch tool {
 	case "read_artifact":
-		return joinAudit("读取产物", whitelistArg(args, "name"))
+		return joinAudit("read artifact", whitelistArg(args, "name"))
 	case "write_artifact":
-		return joinAudit("写入产物", whitelistArg(args, "name"))
+		return joinAudit("write artifact", whitelistArg(args, "name"))
 	case "list_artifacts":
-		return "列出产物"
+		return "list artifacts"
 	case "node_complete":
 		st := whitelistArg(args, "status")
 		if st == "" {
-			return "节点完成"
+			return "complete node"
 		}
-		return "节点完成 · " + st
+		return "complete node · " + st
 	case "ask_question":
-		return "提出问题"
+		return "ask question"
 	case "ask_form":
-		return "提出表单"
+		return "ask form"
 	case "list_run_history":
-		return "读取运行历史"
+		return "read run history"
 	case "get_history":
-		return "读取当前会话历史"
+		return "read session history"
 	case "read_reference":
-		return joinAudit("读取引用内容", whitelistArg(args, "ref"))
+		return joinAudit("read reference", whitelistArg(args, "ref"))
 	case "get_history_detail":
-		return joinAudit("读取历史详情", whitelistArg(args, "node_id"))
+		return joinAudit("read history detail", whitelistArg(args, "node_id"))
 	case "set_preview":
 		if label := whitelistArg(args, "label"); label != "" {
-			return "注册预览 · " + label
+			return "register preview · " + label
 		}
 		if u := whitelistArg(args, "url"); u != "" {
-			return "注册预览 · " + u
+			return "register preview · " + u
 		}
 		if port := whitelistArg(args, "port"); port != "" {
-			return "注册预览 · 端口 " + port
+			return "register preview · port " + port
 		}
-		return "注册预览"
+		return "register preview"
 	case "page_state":
-		return "读取预览页面"
+		return "read preview page"
 	case "page_click":
-		return "点击预览页元素"
+		return "click preview element"
 	case "page_input":
-		return "填写预览页输入框"
+		return "fill preview input"
 	case "page_select":
-		return "选择预览页下拉项"
+		return "select preview option"
 	case "page_scroll":
-		return "滚动预览页"
+		return "scroll preview page"
 	case "update_plan_status":
 		if st := whitelistArg(args, "status"); st != "" {
-			return "更新计划状态 · " + st
+			return "update plan status · " + st
 		}
-		return "更新计划状态"
+		return "update plan status"
 	}
 
 	if stem, ok := strings.CutPrefix(tool, "get_"); ok {
 		if meta, found := auditConclusionByStem[stem]; found {
-			return "读取" + meta.object
+			return "read " + meta.object
 		}
-		return "调用 " + tool
+		return "call " + tool
 	}
 	if stem, ok := strings.CutPrefix(tool, "set_"); ok {
 		if meta, found := auditConclusionByStem[stem]; found {
-			return joinAudit("写入"+meta.object, meta.artifact)
+			return joinAudit("write "+meta.object, meta.artifact)
 		}
-		return "调用 " + tool
+		return "call " + tool
 	}
-	return "调用 " + tool
+	return "call " + tool
 }
 
 func joinAudit(head, extra string) string {

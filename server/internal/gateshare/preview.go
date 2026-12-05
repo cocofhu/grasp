@@ -7,8 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 const (
@@ -358,38 +359,26 @@ func inferProductKind(visualHTML, structuredName, hinted string) (kind, name str
 	return hinted, ""
 }
 
+// reviewPreviewCopy titles the public page of a producer node's review or
+// clarification, in the node's language. An unlabelled Agent node is "Agent".
 func reviewPreviewCopy(node *models.Node) (title, description string) {
-	if node != nil && node.Caps.Clarify() {
-		title = strings.TrimSpace(node.Label)
-		if title == "" {
-			if spec, ok := nodereg.Get(node.Type); ok {
-				title = strings.TrimSpace(spec.Label)
-			}
-		}
-		if title == "" {
-			title = "待澄清"
-		}
-		return title, "外部澄清。请回答问题，信息足够后确认并流转。"
+	if node == nil {
+		return prompts.Text(lang.Default, prompts.ShareReviewTitle, nil), prompts.Text(lang.Default, prompts.ShareReviewDescription, nil)
 	}
-	typeLabel := ""
-	if node != nil {
-		if spec, ok := nodereg.Get(node.Type); ok {
-			typeLabel = strings.TrimSpace(spec.Label)
-		}
-		title = strings.TrimSpace(node.Label)
-		if title == "" {
-			title = typeLabel
-		}
-		if title == "" {
-			title = "待复审"
-		}
-	} else {
-		title = "待复审"
+	l := node.EffectiveLanguage()
+	title = strings.TrimSpace(node.Label)
+	if title == "" && node.Type == "agent" {
+		title = "Agent"
 	}
-	if typeLabel != "" {
-		description = typeLabel + " · 待复审。请审阅脱敏产物后确认并流转。"
-	} else {
-		description = "待复审。请审阅脱敏产物后确认并流转。"
+	if node.Caps.Clarify() {
+		return title, prompts.Text(l, prompts.ShareClarifyDescription, nil)
+	}
+	if title == "" {
+		title = prompts.Text(l, prompts.ShareReviewTitle, nil)
+	}
+	description = prompts.Text(l, prompts.ShareReviewDescription, nil)
+	if node.Type == "agent" {
+		description = "Agent · " + description
 	}
 	return title, description
 }

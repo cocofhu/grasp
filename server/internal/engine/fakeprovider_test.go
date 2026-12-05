@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -875,7 +876,7 @@ func (f *fakeProvider) LiveMarkerSIDs(_ context.Context, _, _ string) ([]string,
 	return append([]string(nil), f.liveMarkers...), true, f.liveScanErr
 }
 
-func (f *fakeProvider) InstallLiveGuard(_ context.Context, _, _ string) {
+func (f *fakeProvider) InstallLiveGuard(_ context.Context, _, _ string, _ lang.Tag) {
 	f.mu.Lock()
 	f.liveGuardCalls++
 	f.mu.Unlock()

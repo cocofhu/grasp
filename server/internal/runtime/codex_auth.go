@@ -5,16 +5,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/rs/zerolog/log"
 )
@@ -25,41 +29,48 @@ const (
 	CodexConfigRoot = "/root/.codex"
 	// CodexAuthFileName is the file Codex CLI reads for a ChatGPT login.
 	CodexAuthFileName = "auth.json"
-	// CodexLoginRepasteMessage is the user-facing failure when Codex rejects
-	// the login and the platform cannot renew it. It must not include the file
-	// body.
-	CodexLoginRepasteMessage = "Codex 登录已失效或无法刷新，请在工作区凭据中用设备码重新登录 ChatGPT，或请重新粘贴登录文件（~/.codex/auth.json）"
-	// CodexLoginRepasteMark is the stable phrase that identifies the re-paste
-	// message. The engine (no auto-retry), the web failure banner (credentials
-	// link) and the sandbox gateway's rewritten message all key on it, so any
-	// copy change must keep it.
-	CodexLoginRepasteMark = "请重新粘贴登录文件"
+	// codexGatewayRepaste is the text the sandbox gateway, deployed on its own,
+	// writes for a refused login. Recognized only; users see
+	// ErrCodexLoginRejected in their language.
+	codexGatewayRepaste = "Codex 登录已失效或无法刷新，请在工作区凭据中用设备码重新登录 ChatGPT，或请重新粘贴登录文件（~/.codex/auth.json）"
+	// codexRepasteMark is the phrase older failure records and gateways share.
+	codexRepasteMark = "请重新粘贴登录文件"
 )
 
 var (
 	// ErrCodexLoginFileEmpty rejects a blank paste so the slot stays unconfigured.
-	ErrCodexLoginFileEmpty = errors.New("Codex 登录文件不能为空")
+	ErrCodexLoginFileEmpty = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileEmpty, "the Codex login file cannot be empty", nil)
 	// ErrCodexLoginFileAPIKey rejects an API key or an API-key-mode login file.
-	ErrCodexLoginFileAPIKey = errors.New("Codex 平台授权使用 ChatGPT 登录文件，不接受 API Key；使用 API Key 请选择 Responses 模型连接")
+	ErrCodexLoginFileAPIKey = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileAPIKey, "Codex platform sign-in takes a ChatGPT login file, not an API key; to use an API key, choose a Responses model connection", nil)
 	// ErrCodexLoginFileInvalid rejects text that is not a ChatGPT auth.json.
-	ErrCodexLoginFileInvalid = errors.New("Codex 登录文件不是有效的 auth.json：请粘贴本机 ~/.codex/auth.json 的完整内容")
+	ErrCodexLoginFileInvalid = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileInvalid, "this is not a valid Codex auth.json", nil)
 	// ErrCodexLoginFileNoRefreshToken rejects a login the platform cannot renew.
-	ErrCodexLoginFileNoRefreshToken = errors.New("Codex 登录文件缺少 refresh_token，平台无法自动续期：请改用设备码登录，或粘贴本机完整的 ~/.codex/auth.json")
+	ErrCodexLoginFileNoRefreshToken = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileNoRefreshToken, "the Codex login file has no refresh_token, so the platform cannot renew it", nil)
 	// ErrCodexLoginFileMissing is returned before the CLI starts when the workspace
 	// has no Codex login file.
-	ErrCodexLoginFileMissing = errors.New("缺少 Codex 登录：请在工作区凭据中用设备码登录 ChatGPT，或粘贴登录文件（本机 ~/.codex/auth.json）")
+	ErrCodexLoginFileMissing = prompts.NewError(prompts.RuntimeCodexLoginMissing, nil)
 	// ErrCodexLoginRejected marks a node attempt whose Codex login was refused
 	// and could not be renewed by the platform. Retrying cannot help until the
 	// user signs in again, so callers must not auto-retry it.
-	ErrCodexLoginRejected = errors.New(CodexLoginRepasteMessage)
+	ErrCodexLoginRejected = prompts.NewError(prompts.RuntimeCodexLoginRejected, nil)
 )
 
-// codexLoginErr keeps the original error text while matching
-// ErrCodexLoginRejected, for errors that already carry the re-paste message.
+// CodexLoginRejected is ErrCodexLoginRejected followed by the failure that
+// says why, when there is one.
+func CodexLoginRejected(detail error) error {
+	if detail == nil {
+		return ErrCodexLoginRejected
+	}
+	return prompts.NewError(prompts.RuntimeCodexLoginRejectedDetail, prompts.Args{"Login": ErrCodexLoginRejected, "Detail": detail})
+}
+
+// codexLoginErr is a failure that already reads as a refused login: it renders
+// as ErrCodexLoginRejected and keeps err for errors.Is.
 type codexLoginErr struct{ err error }
 
-func (e *codexLoginErr) Error() string   { return e.err.Error() }
-func (e *codexLoginErr) Unwrap() []error { return []error{ErrCodexLoginRejected, e.err} }
+func (e *codexLoginErr) Error() string          { return e.err.Error() }
+func (e *codexLoginErr) Text(l lang.Tag) string { return prompts.Message(l, ErrCodexLoginRejected) }
+func (e *codexLoginErr) Unwrap() []error        { return []error{ErrCodexLoginRejected, e.err} }
 
 // asCodexLoginErr makes err match ErrCodexLoginRejected; nil becomes the bare
 // sentinel.
@@ -69,10 +80,10 @@ func asCodexLoginErr(err error) error {
 		return ErrCodexLoginRejected
 	case errors.Is(err, ErrCodexLoginRejected):
 		return err
-	case strings.Contains(err.Error(), CodexLoginRepasteMessage):
+	case isCodexRepasteText(err.Error()):
 		return &codexLoginErr{err: err}
 	default:
-		return fmt.Errorf("%w: %w", ErrCodexLoginRejected, err)
+		return CodexLoginRejected(err)
 	}
 }
 
@@ -93,10 +104,10 @@ func (c *acpProvider) codexTurnLoginErr(res *sandbox.ChatResult, req ...NodeReq)
 	if fail == "" || !IsCodexAuthRejectionText(fail) {
 		return nil
 	}
-	if fail == CodexLoginRepasteMessage {
+	if isCodexRepasteText(fail) {
 		return ErrCodexLoginRejected
 	}
-	return fmt.Errorf("%w: %s", ErrCodexLoginRejected, fail)
+	return CodexLoginRejected(errors.New(fail))
 }
 
 // ValidateCodexLoginFile accepts a ChatGPT login file the platform can renew:
@@ -275,6 +286,20 @@ func mergeCodexAuthEnv(out map[string]string, requireAuth bool) (map[string]stri
 	return out, nil
 }
 
+// isCodexRepasteText reports the platform's own refused-login text, in any
+// language, as written now or by older servers and gateways.
+func isCodexRepasteText(text string) bool {
+	if strings.Contains(text, codexGatewayRepaste) || strings.Contains(text, codexRepasteMark) {
+		return true
+	}
+	for _, l := range lang.Supported {
+		if strings.Contains(text, prompts.Message(l, ErrCodexLoginRejected)) {
+			return true
+		}
+	}
+	return false
+}
+
 // IsCodexAuthRejectionText reports a CLI login-failure body: the login was
 // refused or could not be refreshed. It does not match incidental phrases such
 // as "refresh token" or "codex login" in a successful turn.
@@ -283,7 +308,7 @@ func IsCodexAuthRejectionText(text string) bool {
 	if s == "" {
 		return false
 	}
-	if strings.Contains(text, CodexLoginRepasteMessage) || strings.Contains(s, CodexLoginRepasteMark) {
+	if isCodexRepasteText(text) {
 		return true
 	}
 	phrases := []string{

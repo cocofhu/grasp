@@ -127,7 +127,7 @@ export const artifactsClient = {
     }
     const body = await readErrorBody(res)
     if (res.status === 503 && body?.status === 'shutting_down') {
-      const msg = apiErrorText(body, i18n.global.t('common.shutdown.notAcceptingRequests'))
+      const msg = i18n.global.t('common.shutdown.notAcceptingRequests')
       showDrainToast(msg)
       throw Object.assign(new Error(msg), { status: 503 })
     }

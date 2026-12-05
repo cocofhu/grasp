@@ -63,9 +63,6 @@ func TestSchemaLookups(t *testing.T) {
 		if !KnownSchema(s.Name) {
 			t.Fatalf("schema %s not known", s.Name)
 		}
-		if s.Label == "" {
-			t.Fatalf("schema %s has no label", s.Name)
-		}
 		if s.OutputKey() != s.Name {
 			t.Fatalf("output key of %s = %s", s.Name, s.OutputKey())
 		}

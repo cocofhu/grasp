@@ -284,7 +284,7 @@ func (s *Sandbox) SyncBranch(ctx context.Context, dir, branch string) (string, e
 	if err := validateShellArg(branch); err != nil {
 		return "", err
 	}
-	script := `d=` + shellQuote(dir) + `; b=` + shellQuote(branch) + `
+	script := `d=` + ShellQuote(dir) + `; b=` + ShellQuote(branch) + `
 cd "$d" 2>/dev/null || { echo missing; exit 0; }
 git rev-parse --git-dir >/dev/null 2>&1 || { echo missing; exit 0; }
 [ "$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" = "$b" ] && { echo current; exit 0; }

@@ -48,9 +48,9 @@ function onModel(value: string) {
   emit('update:model', value === props.defaultModelId ? '' : value)
 }
 
-function schemaLabel(schema: string, fallback: string) {
+function schemaLabel(schema: string) {
   const key = `pages.onboarding.team.schemaNames.${schema}`
-  return te(key) ? t(key) : fallback
+  return t(te(key) ? key : `nodes.schemas.${schema}.label`)
 }
 </script>
 
@@ -84,11 +84,11 @@ function schemaLabel(schema: string, fallback: string) {
       <li v-if="requiredWrites.length">
         <Icon name="artifact" :size="13" />
         <span>
-          {{ requiredWrites.map((w) => schemaLabel(w.name, w.label)).join(t('pages.onboarding.team.listSep')) }}
+          {{ requiredWrites.map((w) => schemaLabel(w.name)).join(t('pages.onboarding.team.listSep')) }}
           <span
             v-if="optionalWrites.length"
             class="text-txt3"
-            :title="optionalWrites.map((w) => schemaLabel(w.name, w.label)).join(t('pages.onboarding.team.listSep'))"
+            :title="optionalWrites.map((w) => schemaLabel(w.name)).join(t('pages.onboarding.team.listSep'))"
             >{{ t('pages.onboarding.team.moreWrites', { n: optionalWrites.length }) }}</span
           >
         </span>

@@ -142,8 +142,8 @@ func TestNewContainerNameAndShellQuote(t *testing.T) {
 	if !strings.HasPrefix(n1, containerPrefix) || n1 == n2 {
 		t.Errorf("container names not unique/prefixed: %q %q", n1, n2)
 	}
-	if shellQuote("a'b") != `'a'\''b'` {
-		t.Errorf("shellQuote = %q", shellQuote("a'b"))
+	if ShellQuote("a'b") != `'a'\''b'` {
+		t.Errorf("shellQuote = %q", ShellQuote("a'b"))
 	}
 }
 

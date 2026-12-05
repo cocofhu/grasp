@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 
@@ -15,7 +17,7 @@ func TestAutoRetrySkipsCodexLoginRejection(t *testing.T) {
 	eng, db, p := setupEngineGraphP(t, autoRetryGraph())
 	eng.SetAutoRetryMax(3)
 	p.failLeft = map[string]int{"risky": 99}
-	p.reason = runtime.CodexLoginRepasteMessage + ": agent chat: 401 Unauthorized"
+	p.reason = prompts.Message(lang.EN, runtime.ErrCodexLoginRejected) + ": agent chat: 401 Unauthorized"
 
 	run, _ := eng.StartRun("wf", nil, "test")
 	waitRunStatus(t, db, run.ID, "failed")
@@ -25,7 +27,7 @@ func TestAutoRetrySkipsCodexLoginRejection(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("risky execution rows = %d, want 1 (no auto-retry)", len(rows))
 	}
-	if !strings.Contains(rows[0].Error, runtime.CodexLoginRepasteMessage) {
+	if !runtime.IsCodexAuthRejectionText(rows[0].Error) {
 		t.Fatalf("node error = %q, want the re-paste message", rows[0].Error)
 	}
 }
@@ -256,7 +258,7 @@ func TestIsAutoRetryableOnlyReadsFlag(t *testing.T) {
 		}, want: false},
 		{name: "zero value", oc: nodeOutcome{}, want: false},
 		{name: "codex login refused", oc: nodeOutcome{
-			retryable: true, err: "agent chat: " + runtime.CodexLoginRepasteMessage,
+			retryable: true, err: "agent chat: " + prompts.Message(lang.ZH, runtime.ErrCodexLoginRejected),
 		}, want: false},
 	}
 	for _, tc := range cases {

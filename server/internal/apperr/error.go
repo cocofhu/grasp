@@ -44,16 +44,19 @@ func (e *Error) Text(l lang.Tag) string {
 
 func (e *Error) Unwrap() error { return e.cause }
 
+// localized is a value that renders itself in a reader's language.
+type localized interface{ Text(lang.Tag) string }
+
 // Param carries err as a parameter of another error. A coded error keeps its
-// code and parameters, so the browser translates it as well; any other
-// renders in English when it can.
+// code and parameters, so the browser translates it as well; one that renders
+// itself does so in the response's language.
 func Param(err error) any {
 	var coded *Error
 	if errors.As(err, &coded) {
-		return coded.Response()
+		return coded
 	}
-	if t, ok := err.(interface{ Text(lang.Tag) string }); ok {
-		return t.Text(lang.EN)
+	if _, ok := err.(localized); ok {
+		return err
 	}
 	return err.Error()
 }
@@ -65,6 +68,22 @@ type Response struct {
 	Error   string         `json:"error"` // Legacy message alias.
 }
 
-func (e *Error) Response() Response {
-	return Response{Code: e.Code, Message: e.Msg, Params: e.Params, Error: e.Msg}
+// Response renders e for a reader of language l: its message and any
+// parameter that renders itself in l, nested coded errors as responses.
+func (e *Error) Response(l lang.Tag) Response {
+	msg := e.Text(l)
+	r := Response{Code: e.Code, Message: msg, Error: msg}
+	if len(e.Params) > 0 {
+		r.Params = make(map[string]any, len(e.Params))
+		for k, v := range e.Params {
+			switch x := v.(type) {
+			case *Error:
+				v = x.Response(l)
+			case localized:
+				v = x.Text(l)
+			}
+			r.Params[k] = v
+		}
+	}
+	return r
 }

@@ -1,10 +1,9 @@
-// Package i18nguard keeps the number of Chinese string literals in server code
-// from growing while text moves to the locale catalogs.
+// Package i18nguard keeps Chinese text out of server code: UI copy belongs in
+// web/src/locales and text the server renders in internal/prompts.
 package i18nguard
 
 import (
 	"encoding/json"
-	"flag"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -18,50 +17,51 @@ import (
 	"unicode"
 )
 
-var update = flag.Bool("update", false, "rewrite baseline.json with the current counts")
+// allowlist.json maps a file, or a file and one of its top-level declarations
+// ("path#Name", "path#Type.Method"), to why it may hold Chinese literals.
+const allowlistPath = "allowlist.json"
 
-const baselinePath = "baseline.json"
-
-func TestChineseLiteralsDoNotGrow(t *testing.T) {
-	counts := countChineseLiterals(t, filepath.Join("..", ".."))
-	if *update {
-		data, err := json.MarshalIndent(counts, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(baselinePath, append(data, '\n'), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	data, err := os.ReadFile(baselinePath)
+func TestNoChineseLiterals(t *testing.T) {
+	data, err := os.ReadFile(allowlistPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var baseline map[string]int
-	if err := json.Unmarshal(data, &baseline); err != nil {
+	var allowed map[string]string
+	if err := json.Unmarshal(data, &allowed); err != nil {
 		t.Fatal(err)
 	}
-	for _, dir := range slices.Sorted(maps.Keys(counts)) {
-		switch got, want := counts[dir], baseline[dir]; {
-		case got > want:
-			t.Errorf("%s: %d Chinese string literals, baseline %d. Put UI copy in web/src/locales and Agent text in internal/prompts", dir, got, want)
-		case got < want:
-			t.Errorf("%s: %d Chinese string literals, baseline %d. Run go test ./internal/i18nguard -update to keep the reduction", dir, got, want)
+	used := map[string]bool{}
+	for _, lit := range chineseLiterals(t, filepath.Join("..", "..")) {
+		switch {
+		case allowed[lit.decl] != "":
+			used[lit.decl] = true
+		case allowed[lit.file] != "":
+			used[lit.file] = true
+		default:
+			t.Errorf("%s: Chinese literal in %s. Put UI copy in web/src/locales and server text in internal/prompts", lit.pos, lit.decl)
 		}
 	}
-	for dir, want := range baseline {
-		if _, ok := counts[dir]; !ok && want > 0 {
-			t.Errorf("%s: no Chinese string literals left, baseline %d. Run go test ./internal/i18nguard -update", dir, want)
+	for _, key := range slices.Sorted(maps.Keys(allowed)) {
+		if strings.TrimSpace(allowed[key]) == "" {
+			t.Errorf("%s: allowlist entry has no reason", key)
+		}
+		if !used[key] {
+			t.Errorf("%s: allowlist entry matches no Chinese literal; remove it", key)
 		}
 	}
 }
 
-// countChineseLiterals counts, per directory under root, the string literals
-// of non-test Go files that contain Chinese.
-func countChineseLiterals(t *testing.T, root string) map[string]int {
+type literal struct {
+	pos        token.Position
+	file, decl string
+}
+
+// chineseLiterals finds the string literals of non-test Go files under root
+// that contain Chinese, with the file and top-level declaration holding each.
+func chineseLiterals(t *testing.T, root string) []literal {
 	t.Helper()
-	counts := map[string]int{}
+	var out []literal
+	fset := token.NewFileSet()
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -75,30 +75,73 @@ func countChineseLiterals(t *testing.T, root string) map[string]int {
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
 		if err != nil {
 			return err
 		}
-		n := 0
-		ast.Inspect(file, func(node ast.Node) bool {
-			if lit, ok := node.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.ContainsFunc(lit.Value, isHan) {
-				n++
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		for _, decl := range file.Decls {
+			for _, d := range declarations(decl) {
+				ast.Inspect(d.node, func(n ast.Node) bool {
+					if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.ContainsFunc(lit.Value, isHan) {
+						out = append(out, literal{pos: fset.Position(lit.Pos()), file: rel, decl: rel + "#" + d.name})
+					}
+					return true
+				})
 			}
-			return true
-		})
-		if n > 0 {
-			rel, err := filepath.Rel(root, filepath.Dir(path))
-			if err != nil {
-				return err
-			}
-			counts[filepath.ToSlash(rel)] += n
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return counts
+	return out
+}
+
+type namedNode struct {
+	name string
+	node ast.Node
+}
+
+// declarations splits a top-level declaration into its named parts: a
+// function or method, or each spec of a const, var or type block.
+func declarations(decl ast.Decl) []namedNode {
+	switch d := decl.(type) {
+	case *ast.FuncDecl:
+		name := d.Name.Name
+		if d.Recv != nil && len(d.Recv.List) > 0 {
+			name = receiverType(d.Recv.List[0].Type) + "." + name
+		}
+		return []namedNode{{name, d}}
+	case *ast.GenDecl:
+		var out []namedNode
+		for _, spec := range d.Specs {
+			switch s := spec.(type) {
+			case *ast.ValueSpec:
+				out = append(out, namedNode{s.Names[0].Name, s})
+			case *ast.TypeSpec:
+				out = append(out, namedNode{s.Name.Name, s})
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+func receiverType(expr ast.Expr) string {
+	switch e := expr.(type) {
+	case *ast.StarExpr:
+		return receiverType(e.X)
+	case *ast.IndexExpr:
+		return receiverType(e.X)
+	case *ast.Ident:
+		return e.Name
+	}
+	return ""
 }
 
 func isHan(r rune) bool { return unicode.Is(unicode.Han, r) }

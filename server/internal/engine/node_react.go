@@ -68,7 +68,7 @@ func (e *Engine) execClarifyEnter(c *execCtx, node *models.Node) nodeOutcome {
 
 		if t.Done {
 			if t.Err != nil {
-				return nodeOutcome{status: "failed", err: t.Err.Error(), outputMd: t.Msg,
+				return nodeOutcome{status: "failed", err: prompts.Message(node.EffectiveLanguage(), t.Err), outputMd: t.Msg,
 					retryable: true, events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel}
 			}
 			return nodeOutcome{status: "completed", result: &t.Result}

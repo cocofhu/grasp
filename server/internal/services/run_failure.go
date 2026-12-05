@@ -8,6 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/runtime"
 )
 
 // RunErrorArtifactName is the unified failure product written when a run ends
@@ -30,6 +31,9 @@ type RunFailureInfo struct {
 	// SandboxLogNote explains why logs are missing when NoSandboxLog is true
 	// (archive/pull degrade). Empty when logs are present or never attempted.
 	SandboxLogNote string `json:"sandboxLogNote,omitempty"`
+	// NeedsCredentials marks a failure the user fixes in the workspace
+	// credentials: a refused Codex login.
+	NeedsCredentials bool `json:"needsCredentials,omitempty"`
 	// language renders the platform's own wording: the run's agreed language.
 	language lang.Tag
 }
@@ -75,6 +79,7 @@ func (s *RunService) AggregateRunFailure(runID string, degradeNote prompts.Key) 
 	if info.Reason == "" {
 		info.Reason = info.text(prompts.RunFailureDefaultReason)
 	}
+	info.NeedsCredentials = runtime.IsCodexAuthRejectionText(info.Reason)
 
 	logContent := s.sandboxLogContent(runID, info.FailedNode)
 	if logContent != "" {

@@ -371,7 +371,7 @@ var ErrVisitorsFull = errors.New("visitor chats full")
 // turns it into a manual review-style session, never a failure or retry.
 var ErrNodeTakenOver = errors.New("node taken over by user")
 
-var ErrNoParkedSession = errors.New("上游会话已不存在 (cold)")
+var ErrNoParkedSession = prompts.NewError(prompts.RuntimeNoParkedSession, nil)
 
 // VisitorLaneProvider is an optional provider capability for share-link
 // visitors: each lane is an extra bridge chat in the node's parked sandbox, so

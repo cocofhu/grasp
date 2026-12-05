@@ -1,12 +1,11 @@
 package nodereg
 
 import (
-	"fmt"
-
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/structured"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // Verdict judges a verdict product. planJSON is the run's plan (may be empty).
@@ -16,7 +15,6 @@ type Verdict func(l lang.Tag, content, planJSON string) (pass bool, reason strin
 // renders into node outputs, and whether it carries a pass/fail verdict.
 type Schema struct {
 	mcp.ProductSchema
-	Label string
 	// Render turns the stored JSON into markdown; nil keeps raw content (page).
 	Render func(l lang.Tag, content string) string
 	// Verdict is non-nil for products that gate the flow (pass / fail outlets).
@@ -25,19 +23,6 @@ type Schema struct {
 
 // OutputKey is the node output key the product is lifted into.
 func (s Schema) OutputKey() string { return s.Name }
-
-var schemaLabels = map[string]string{
-	models.SchemaClarifiedRequirement: "需求规格",
-	models.SchemaPlan:                 "计划",
-	models.SchemaResearch:             "调研",
-	models.SchemaRootCause:            "问题根因",
-	models.SchemaImplementationResult: "实现结果",
-	models.SchemaTestResult:           "测试结果",
-	models.SchemaReview:               "评审结论",
-	models.SchemaMergeRequest:         "合并请求",
-	models.SchemaPreflight:            "环境确认",
-	models.SchemaPage:                 "页面稿",
-}
 
 var schemaRenderers = map[string]func(lang.Tag, string) string{
 	models.SchemaClarifiedRequirement: mcp.RenderClarifiedRequirementMarkdown,
@@ -62,7 +47,7 @@ func SchemaByName(name string) (Schema, bool) {
 	if !ok {
 		return Schema{}, false
 	}
-	return Schema{ProductSchema: ps, Label: schemaLabels[name], Render: schemaRenderers[name], Verdict: schemaVerdicts[name]}, true
+	return Schema{ProductSchema: ps, Render: schemaRenderers[name], Verdict: schemaVerdicts[name]}, true
 }
 
 // Schemas returns every product schema in declaration order.
@@ -84,7 +69,7 @@ func KnownSchema(name string) bool {
 // ValidateCapabilities validates an Agent's capabilities against the schemas.
 func ValidateCapabilities(agent string, caps *models.AgentCapabilities) error {
 	if err := caps.Validate(KnownSchema); err != nil {
-		return fmt.Errorf("Agent %s %w", agent, err)
+		return prompts.NewError(prompts.GraphCapsInvalid, prompts.Args{"Agent": agent, "Detail": err})
 	}
 	return nil
 }

@@ -7,7 +7,6 @@ import type { AgentCapabilities, GrantableTool, ProductWrite } from '@/lib/api/a
 
 type ProductSchema = {
   name: string
-  label: string
   artifactName: string
   setTool?: string
   outputKey: string

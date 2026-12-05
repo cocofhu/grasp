@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -233,7 +234,21 @@ func TestFormatPageResultBranches(t *testing.T) {
 	}
 	txt, isErr = formatPageResult(lang.ZH, "page_click", pagebridge.Result{OK: true, Note: "已点击"}, nil)
 	if isErr || txt != "ok: 已点击" {
-		t.Fatalf("ok without state: %q %v", txt, isErr)
+		t.Fatalf("an older executor's note passes through: %q %v", txt, isErr)
+	}
+	var typed pagebridge.Result
+	if err := json.Unmarshal([]byte(`{"ok":true,"code":"typed","params":{"count":2}}`), &typed); err != nil {
+		t.Fatal(err)
+	}
+	if txt, isErr = formatPageResult(lang.EN, "page_input", typed, nil); isErr || txt != "ok: Typed 2 characters" {
+		t.Fatalf("coded note: %q %v", txt, isErr)
+	}
+	missing := pagebridge.Result{Code: "element_missing", Params: map[string]any{"index": 9}, Error: "ignored"}
+	if txt, isErr = formatPageResult(lang.ZH, "page_click", missing, nil); !isErr || txt != "page_click failed: 当前状态里没有序号 9 的元素" {
+		t.Fatalf("coded refusal: %q %v", txt, isErr)
+	}
+	if txt, _ = formatPageResult(lang.EN, "page_click", pagebridge.Result{Code: "from_the_future", Error: "said"}, nil); txt != "page_click failed: said" {
+		t.Fatalf("an unknown code falls back to what the page said: %q", txt)
 	}
 	big := strings.Repeat("页", pageContentMaxBytes)
 	txt, _ = formatPageResult(lang.ZH, "page_state", pagebridge.Result{OK: true, State: map[string]any{"stateId": "s", "content": big}}, nil)
@@ -283,11 +298,11 @@ func TestPageToolGuards(t *testing.T) {
 
 func TestPageToolAuditLabels(t *testing.T) {
 	for tool, want := range map[string]string{
-		"page_state":  "读取预览页面",
-		"page_click":  "点击预览页元素",
-		"page_input":  "填写预览页输入框",
-		"page_select": "选择预览页下拉项",
-		"page_scroll": "滚动预览页",
+		"page_state":  "read preview page",
+		"page_click":  "click preview element",
+		"page_input":  "fill preview input",
+		"page_select": "select preview option",
+		"page_scroll": "scroll preview page",
 	} {
 		if got := formatMCPAuditAction(tool, map[string]any{"text": "secret"}); got != want {
 			t.Errorf("%s: %q", tool, got)

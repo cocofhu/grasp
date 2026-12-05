@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // WaitBridgeKnown waits until the bridge has reported its queue state on this
@@ -117,13 +119,13 @@ func (c *ACPClient) ReplayTurn(frames []json.RawMessage) (*ChatResult, error) {
 	}
 	if result.StopReason == stopReasonStuck {
 		if result.ErrorText == "" {
-			result.appendErrorText("Agent 长时间没有任何活动，已被终止")
+			result.appendErrorText(prompts.Text(c.language, prompts.TurnAgentIdle, nil))
 		}
 		return result, fmt.Errorf("%w: %s", ErrAgentStuck, result.ErrorText)
 	}
 	if result.StopReason == stopReasonTimeout {
 		if result.ErrorText == "" {
-			result.appendErrorText("沙箱回合超时，已被终止")
+			result.appendErrorText(prompts.Text(c.language, prompts.TurnSandboxTimeout, nil))
 		}
 		if !hasContent(result) {
 			return result, fmt.Errorf("%w: %s", ErrSandboxTurnTimeout, result.ErrorText)

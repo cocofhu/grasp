@@ -1115,5 +1115,7 @@ export interface Run {
   error?: string
   failedNode?: string
   noSandboxLog?: boolean
+  /** The failure is fixed in the workspace credentials (a refused Codex login). */
+  failureNeedsCredentials?: boolean
   logSummaryOrRef?: string
 }

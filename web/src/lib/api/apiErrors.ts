@@ -41,13 +41,12 @@ export function apiErrorText(body: ErrorBody | null | undefined, fallback: strin
   if (!code) return serverText
   const translator = i18n.global
   if (code === 'secrets_key_missing') return translator.t('common.errors.secretsKeyMissing')
-  // Legacy responses never carry message, and some reuse a migrated code with
-  // another meaning (an artifact edit's session_busy), so they keep the older lookup.
+  // Responses without a message predate registered codes, and some reuse a
+  // code with another meaning (a device login's session_not_found).
   if (message && migratedCodes.has(code)) {
     return translator.t(`errors.${code}`, errorParams(body?.params, translator.locale.value))
   }
-  const legacy = `common.apiErrors.${code}`
-  return translator.locale.value !== 'zh-CN' && translator.te(legacy) ? translator.t(legacy) : serverText
+  return serverText
 }
 
 export async function readErrorBody(res: Response) {

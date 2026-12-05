@@ -148,7 +148,7 @@ describe('embedChat', () => {
     i18n.global.locale.value = 'en'
     const request = previewSessionRequest('/embed-api/solo/r', 'tk')
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'csrf', message: '请求未通过安全校验' }), { status: 403 })))
-    await expect(request('/messages')).rejects.toMatchObject({ status: 403, message: i18n.global.t('common.apiErrors.csrf') })
+    await expect(request('/messages')).rejects.toMatchObject({ status: 403, message: i18n.global.t('errors.csrf') })
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: '会话已关闭' }), { status: 500 })))
     await expect(request('/messages')).rejects.toMatchObject({ status: 500, message: '会话已关闭' })
   })

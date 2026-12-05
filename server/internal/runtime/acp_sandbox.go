@@ -297,8 +297,8 @@ func (c *acpProvider) emitSandboxSlotNotice(req NodeReq, err error) {
 	if c.emit != nil {
 		c.emit(req.RunID, req.NodeID, []models.AcpEvent{{
 			Kind:  "message",
-			Title: "等待沙箱名额",
-			Text:  fmt.Sprintf("%s。有空闲名额后自动继续。", err.Error()),
+			Title: prompts.Text(req.Language, prompts.RuntimeNoticeSlotTitle, nil),
+			Text:  prompts.Text(req.Language, prompts.RuntimeNoticeSlotText, prompts.Args{"Reason": err}),
 		}}, true)
 	}
 }

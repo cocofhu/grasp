@@ -1083,9 +1083,9 @@ func (s *Sandbox) WriteFileAtomic(ctx context.Context, path string, content []by
 		dir = resolved[:i]
 	}
 	script := "set -e\numask 077\n" +
-		"f=" + shellQuote(resolved) + "\n" +
+		"f=" + ShellQuote(resolved) + "\n" +
 		"t=\"$f.tmp.$$\"\n" +
-		"mkdir -p " + shellQuote(dir) + "\n" +
+		"mkdir -p " + ShellQuote(dir) + "\n" +
 		"trap 'rm -f \"$t\"' EXIT\n" +
 		"base64 -d > \"$t\" <<'GRASP_EOF'\n" +
 		base64.StdEncoding.EncodeToString(content) + "\n" +
@@ -1165,6 +1165,7 @@ func validateShellArg(s string) error {
 	return nil
 }
 
-func shellQuote(s string) string {
+// ShellQuote quotes s as one POSIX shell word.
+func ShellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

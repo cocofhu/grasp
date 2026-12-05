@@ -321,12 +321,15 @@ not a substitute for these gates.
    retry attempt, hidden / reordered queue rows, Stop pending, cancelled orphan),
    each of which gives way as soon as a newer server state disagrees. `props.turns`
    is read only for history that has no server dialogue state.
-7. **Chinese text in server code** — UI copy belongs in `web/src/locales` (API
-   errors by `apperr` code), text for Agents in `server/internal/prompts`, rendered
-   in the run's or Solo session's frozen language. After changing Chinese in
+7. **Chinese text in server code** — UI copy belongs in `web/src/locales`. An API
+   error carries an `apperr` code the browser translates, or is a catalog error
+   (`prompts.NewError`) the server renders in the request's `Accept-Language`.
+   Text the server stores or sends to Agents lives in `server/internal/prompts` and
+   renders in its owner's frozen language: the node's (`Graph.LanguageOf`), the
+   run's (`Graph.AgreedLanguage`) or the Solo session's. After changing Chinese in
    `prompts/locales/zh-CN`, update `en` and run `go test ./internal/prompts -update`.
-   `internal/i18nguard` fails when a directory gains a Chinese string literal; after
-   removing some, run `go test ./internal/i18nguard -update`.
+   `internal/i18nguard` fails on any Chinese string literal outside the entries of
+   its `allowlist.json`, each of which states why it stays.
 
 ---
 

@@ -167,7 +167,7 @@ func (h *Handlers) PublishWorkflow(c *gin.Context) {
 		if errors.Is(err, services.ErrWorkflowNotFound) {
 			code = http.StatusNotFound
 		}
-		c.JSON(code, gin.H{"error": err.Error()})
+		writeErrorStatus(c, code, err)
 		return
 	}
 	h.recordAudit(services.AuditRecord{

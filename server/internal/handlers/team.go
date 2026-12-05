@@ -32,7 +32,7 @@ func (h *Handlers) BootstrapAgentTeam(c *gin.Context) {
 		default:
 			status = http.StatusInternalServerError
 		}
-		c.JSON(status, gin.H{"error": err.Error()})
+		writeErrorStatus(c, status, err)
 		return
 	}
 	c.JSON(http.StatusAccepted, sess)
@@ -68,7 +68,7 @@ func (h *Handlers) RetryAgentTeamBootstrap(c *gin.Context) {
 		if errors.Is(err, services.ErrTeamSessionNotFound) {
 			status = http.StatusNotFound
 		}
-		c.JSON(status, gin.H{"error": err.Error()})
+		writeErrorStatus(c, status, err)
 		return
 	}
 	c.JSON(http.StatusAccepted, sess)

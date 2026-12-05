@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/rs/zerolog/log"
 )
@@ -423,7 +424,7 @@ esac
 `
 		if autoCommit {
 			script += `git add -A 2>/dev/null || true
-git diff --cached --quiet 2>/dev/null || git commit -m "chore(approving): implement 收尾自动提交" >/dev/null 2>&1 || true
+git diff --cached --quiet 2>/dev/null || git commit -m ` + sandbox.ShellQuote(prompts.Text(req.Language, prompts.RuntimeAutoCommitMessage, nil)) + ` >/dev/null 2>&1 || true
 `
 		}
 		script += `git push -u origin "$branch" 2>&1 || true`

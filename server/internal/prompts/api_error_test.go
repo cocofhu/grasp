@@ -57,12 +57,15 @@ func TestAPIError(t *testing.T) {
 	if err.Code != apperr.SandboxRecoveryFailed || err.Status != http.StatusServiceUnavailable || err.Msg != Text(lang.EN, ErrorsSandboxRecoveryFailed, Args{"Detail": cause}) {
 		t.Fatalf("APIError = %+v", err)
 	}
-	if err.Params["detail"] != Text(lang.EN, ErrorsSandboxNotRunning, Args{"Status": "stopped"}) {
-		t.Fatalf("params = %v", err.Params)
+	for _, l := range lang.Supported {
+		r := err.Response(l)
+		if r.Message != Text(l, ErrorsSandboxRecoveryFailed, Args{"Detail": cause}) || r.Params["detail"] != Text(l, ErrorsSandboxNotRunning, Args{"Status": "stopped"}) {
+			t.Fatalf("%s response = %+v", l, r)
+		}
 	}
 	coded := APIError(http.StatusConflict, ErrorsSandboxRecoveryFailed, Args{"Detail": errors.Join(APIError(http.StatusConflict, ErrorsSandboxNotRunning, Args{"Status": "stopped"}))})
-	if nested, ok := coded.Params["detail"].(apperr.Response); !ok || nested.Code != apperr.SandboxNotRunning || nested.Params["status"] != "stopped" {
-		t.Fatalf("a coded error arg must keep its code: %#v", coded.Params["detail"])
+	if nested, ok := coded.Response(lang.EN).Params["detail"].(apperr.Response); !ok || nested.Code != apperr.SandboxNotRunning || nested.Params["status"] != "stopped" {
+		t.Fatalf("a coded error arg must keep its code: %#v", coded.Response(lang.EN).Params["detail"])
 	}
 	if got := Message(lang.ZH, err); got != Text(lang.ZH, ErrorsSandboxRecoveryFailed, Args{"Detail": cause}) {
 		t.Fatalf("Message(zh) = %q", got)

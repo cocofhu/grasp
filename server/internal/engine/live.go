@@ -715,8 +715,9 @@ func (e *Engine) liveMarkerPresent(runID, nodeID, sid string) (present, scanned 
 
 // Prepare only when this queued generation actually starts: preceding ordinary
 // turns may still be cloning the repository. Never initialize during accept or
-// confirm, when a leftover marker must not become a new baseline.
-func (e *Engine) prepareLiveTurn(ctx context.Context, runID, nodeID string, item *reviewQueueItem) error {
+// confirm, when a leftover marker must not become a new baseline. l is the
+// node's language, for the guard's message to its Agent.
+func (e *Engine) prepareLiveTurn(ctx context.Context, l lang.Tag, runID, nodeID string, item *reviewQueueItem) error {
 	if item.Live == nil || (item.Live.Op != models.LiveOpGenerate && item.Live.Op != models.LiveOpInsert && item.Live.Op != models.LiveOpSteer) {
 		return nil
 	}
@@ -728,7 +729,7 @@ func (e *Engine) prepareLiveTurn(ctx context.Context, runID, nodeID string, item
 		}
 	}
 	if sc, ok := e.provider.(runtime.LiveMarkerScanner); ok {
-		sc.InstallLiveGuard(ctx, runID, nodeID)
+		sc.InstallLiveGuard(ctx, runID, nodeID, l)
 	}
 	return nil
 }

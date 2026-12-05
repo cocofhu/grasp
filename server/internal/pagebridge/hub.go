@@ -64,10 +64,15 @@ type Command struct {
 
 // Result is what the page reported for a command.
 type Result struct {
-	OK    bool           `json:"ok"`
-	Error string         `json:"error,omitempty"`
-	Note  string         `json:"note,omitempty"`
-	State map[string]any `json:"state,omitempty"`
+	OK bool `json:"ok"`
+	// Code names the page executor's own outcome, worded for the Agent by
+	// the server; Params fill it. Error and Note pass through what the page
+	// controller said, and are all that older executors send.
+	Code   string         `json:"code,omitempty"`
+	Params map[string]any `json:"params,omitempty"`
+	Error  string         `json:"error,omitempty"`
+	Note   string         `json:"note,omitempty"`
+	State  map[string]any `json:"state,omitempty"`
 	// Unconfirmed means the page went away mid-command; State, when present,
 	// is the page as it looked after it came back.
 	Unconfirmed bool `json:"-"`

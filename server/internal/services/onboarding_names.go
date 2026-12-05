@@ -92,6 +92,8 @@ type onboardingLocale struct {
 	Language     lang.Tag
 	WorkflowName string
 	WorkflowDesc string
+	// BaselineDesc describes a workflow created from the default baseline.
+	BaselineDesc string
 	InputLabel   string
 	OutputLabel  string
 	// SoloAgentsMD is the Solo Agent's AGENTS.md. The CLI's own AskQuestion
@@ -104,6 +106,7 @@ var (
 		Language:     lang.ZH,
 		WorkflowName: OnboardingWorkflowName,
 		WorkflowDesc: "需求澄清 → 实现 → 测试评审 → 提交 MR/PR;测试评审未通过时回到实现。仓库在工作流设置里绑定，运行时可挑选。",
+		BaselineDesc: "从默认基线创建。启动运行时可以挑选仓库和分支。",
 		InputLabel:   "开始",
 		OutputLabel:  "结束",
 		SoloAgentsMD: "# Solo\n\n需要用户做选择或确认时，调用 grasp-tool 的 `ask_question` 工具列出选项并标出推荐项，需要用户填写信息时调用 `ask_form`，调用后结束本轮，等用户在界面回答。不要调用编码工具自带的 AskQuestion：Solo 无法在回合中途回答它，调用会直接失败。\n",
@@ -112,6 +115,7 @@ var (
 		Language:     lang.EN,
 		WorkflowName: OnboardingWorkflowNameEN,
 		WorkflowDesc: "Clarify → Implement → Test & review → Submit MR/PR; a failed review goes back to Implement. Bind repositories in the workflow settings; pick them when you start a run.",
+		BaselineDesc: "Created from the default baseline. Pick repositories and branches when you start a run.",
 		InputLabel:   "Start",
 		OutputLabel:  "End",
 		SoloAgentsMD: "# Solo\n\nWhen you need the user to choose or confirm something, call the grasp-tool `ask_question` tool with the options and mark the one you recommend; call `ask_form` when you need the user to fill in values. Then end the turn and wait for the user's answer in the UI. Do not call the coding tool's own AskQuestion: Solo cannot answer it mid-turn, so the call fails.\n",

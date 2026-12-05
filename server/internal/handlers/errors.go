@@ -6,10 +6,13 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/gin-gonic/gin"
 )
 
-// writeError writes a coded error with its own status, or err's text as a 500.
+// writeError writes a coded error with its own status, or err's text as a
+// 500. Uncoded text that can render itself renders in the reader's language.
 func writeError(c *gin.Context, err error) {
 	writeErrorStatus(c, http.StatusInternalServerError, err)
 }
@@ -26,22 +29,23 @@ func writeErrorStatus(c *gin.Context, status int, err error) {
 		_ = c.Error(err)
 	}
 	if failure != nil {
-		c.JSON(status, failure.Response())
+		c.JSON(status, failure.Response(requestLanguage(c)))
 		return
 	}
-	c.JSON(status, gin.H{"error": err.Error()})
+	c.JSON(status, gin.H{"error": prompts.Message(requestLanguage(c), err)})
 }
 
 // errorFrame carries err in a WebSocket frame the way writeError carries it in
-// a response body.
-func errorFrame(err error) map[string]any {
+// a response body, for a reader of language l.
+func errorFrame(l lang.Tag, err error) map[string]any {
 	var failure *apperr.Error
 	if !errors.As(err, &failure) {
-		return map[string]any{"message": err.Error()}
+		return map[string]any{"message": prompts.Message(l, err)}
 	}
-	frame := map[string]any{"code": failure.Code, "message": failure.Msg}
-	if len(failure.Params) > 0 {
-		frame["params"] = failure.Params
+	r := failure.Response(l)
+	frame := map[string]any{"code": r.Code, "message": r.Message}
+	if len(r.Params) > 0 {
+		frame["params"] = r.Params
 	}
 	return frame
 }
@@ -60,7 +64,7 @@ func writePublicError(c *gin.Context, err *apperr.Error, extra gin.H) {
 
 // writeCodedError writes err as writeError does, with extra fields beside it.
 func writeCodedError(c *gin.Context, err *apperr.Error, extra gin.H) {
-	r := err.Response()
+	r := err.Response(requestLanguage(c))
 	body := gin.H{"code": r.Code, "message": r.Message, "error": r.Error}
 	if len(r.Params) > 0 {
 		body["params"] = r.Params

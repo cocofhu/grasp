@@ -361,7 +361,7 @@ func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item 
 		return false, err
 	}
 	if item.Command.ChangesContext() {
-		conv.Messages = appendContextCommand(conv.Messages, item)
+		conv.Messages = appendContextCommand(producer.EffectiveLanguage(), conv.Messages, item)
 		conv.LastActiveAt = time.Now()
 		if err := e.db.WithContext(ctx).Save(conv).Error; err != nil {
 			return ctx.Err() != nil, err

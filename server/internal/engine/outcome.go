@@ -129,6 +129,7 @@ func (e *Engine) afterDefaultChecks(c *execCtx, node *models.Node, oc nodeOutcom
 		RunID:    c.run.ID,
 		NodeID:   node.ID,
 		NodeType: node.Type,
+		Language: c.graph.LanguageOf(node),
 		Outcome: mcp.NodeOutcome{
 			Status:  status,
 			Summary: str(oc.outputs["outcome_summary"]),

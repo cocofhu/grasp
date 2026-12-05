@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/runtime"
 )
 
 func TestAggregateRunFailureFromStateRun(t *testing.T) {
@@ -48,6 +50,25 @@ func TestAggregateRunFailureLastErrorFallback(t *testing.T) {
 	}
 	if info.DisplayReason() == "" {
 		t.Fatal("display empty")
+	}
+}
+
+func TestAggregateRunFailureFlagsRefusedCodexLogins(t *testing.T) {
+	db := newTestDB(t)
+	s := NewRunService(db)
+	for id, reason := range map[string]string{
+		"zh":     prompts.Message(lang.ZH, runtime.ErrCodexLoginRejected),
+		"en":     prompts.Message(lang.EN, runtime.CodexLoginRejected(errors.New("agent chat: 401"))),
+		"legacy": "agent chat: Codex 登录已失效或无法刷新，请重新粘贴登录文件",
+	} {
+		db.Create(&models.Run{ID: "codex-" + id, Status: "failed"})
+		db.Create(&models.StateRun{RunID: "codex-" + id, NodeID: "n", Status: "failed", Error: reason})
+		if !s.AggregateRunFailure("codex-"+id, "").NeedsCredentials {
+			t.Errorf("%s: a refused Codex login needs the credentials", id)
+		}
+	}
+	if s.AggregateRunFailure("rf-missing", "").NeedsCredentials {
+		t.Error("an unrelated failure needs no credentials")
 	}
 }
 

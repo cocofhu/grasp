@@ -2,14 +2,15 @@ package models
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
@@ -385,7 +386,7 @@ func (el *LiveElement) normalize() {
 
 // ErrLiveDuplicate means the request repeats one already in flight (for
 // example a second accept after a refresh). Callers treat it as success.
-var ErrLiveDuplicate = errors.New("该 Live 操作已在处理中")
+var ErrLiveDuplicate = apperr.New(http.StatusConflict, apperr.LiveDuplicate, "this Live operation is already being handled", nil)
 
 // NextLiveState returns the state a session moves to when op arrives.
 // cur is "" for a new session. ErrLiveDuplicate is returned for a repeat of

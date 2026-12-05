@@ -136,7 +136,7 @@ func (c *acpProvider) handOff(ctx context.Context, acp *sandbox.ACPClient, req N
 
 // errHandoffInterrupted: the agent stopped while taking in the dialogue, so
 // the recovery has not restored the context and must be retried.
-var errHandoffInterrupted = errors.New("上下文交接被中断，未确认送达")
+var errHandoffInterrupted = prompts.NewError(prompts.RuntimeHandoffInterrupted, nil)
 
 func (c *acpProvider) handoffUnconfirmed(key string) bool {
 	c.mu.Lock()

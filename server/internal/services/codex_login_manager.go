@@ -305,7 +305,7 @@ func (m *CodexLoginManager) CodexLoginGone(credentialID string) {
 func (m *CodexLoginManager) load(credentialID string) (codexStoredLogin, *codexoauth.AuthFile, error) {
 	login, err := m.creds.codexLogin(credentialID)
 	if errors.Is(err, ErrCredentialNotFound) {
-		return login, nil, fmt.Errorf("%w: %w", runtime.ErrCodexLoginRejected, err)
+		return login, nil, runtime.CodexLoginRejected(err)
 	}
 	if err != nil {
 		return login, nil, err
@@ -467,7 +467,7 @@ func (m *CodexLoginManager) renewOnce(ctx context.Context, credentialID string, 
 		m.record(credentialID, login.Revision, err)
 		if codexoauth.IsTerminal(err) {
 			log.Warn().Str("credential", credentialID).Str("reason", codexErrSummary(err)).Msg("Codex login needs a new sign-in")
-			return "", "", fmt.Errorf("%w: %s", runtime.ErrCodexLoginRejected, codexErrSummary(err))
+			return "", "", runtime.CodexLoginRejected(errors.New(codexErrSummary(err)))
 		}
 		return "", "", fmt.Errorf("renew Codex login: %w", err)
 	}

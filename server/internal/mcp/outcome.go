@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/rs/zerolog/log"
@@ -45,6 +46,8 @@ type OutcomeValidateIn struct {
 	NodeID   string
 	NodeType string
 	Outcome  NodeOutcome
+	// Language is the node's; a rejection message renders in it.
+	Language lang.Tag
 }
 
 // OutcomeValidateOut is the validator result.
@@ -71,7 +74,7 @@ func (DefaultOutcomeValidator) Validate(_ context.Context, in OutcomeValidateIn)
 	if st != OutcomeSuccess && st != OutcomeFailed {
 		return OutcomeValidateOut{
 			Accept:  false,
-			Message: "status 必须是 success 或 failed",
+			Message: prompts.Text(in.Language, prompts.McpOutcomeStatusInvalid, nil),
 		}, nil
 	}
 	return OutcomeValidateOut{Accept: true}, nil

@@ -2,13 +2,12 @@ package mcp
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp/structured"
 	gatenode "github.com/cocofhu/grasp/internal/models/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // HumanArtifactNormalized is the result of validating human-edited content
@@ -31,22 +30,24 @@ func (n HumanArtifactNormalized) Rendered(l lang.Tag) string {
 	return n.render(l, n.Content)
 }
 
+var errHumanArtifactEmpty = prompts.NewError(prompts.McpHumanArtifactEmpty, nil)
+
 // ValidateHumanArtifactContent parses and normalizes content for a named
 // artifact. Structured reserved names use Parse*; markdown/html/text get
 // basic non-empty checks. Returns a readable error when validation fails.
 func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return HumanArtifactNormalized{}, errors.New("产物名不能为空")
+		return HumanArtifactNormalized{}, prompts.NewError(prompts.McpHumanArtifactNameRequired, nil)
 	}
 	if strings.ContainsAny(name, "/\\") || strings.Contains(name, "..") {
-		return HumanArtifactNormalized{}, errors.New("产物名非法")
+		return HumanArtifactNormalized{}, prompts.NewError(prompts.McpHumanArtifactNameInvalid, nil)
 	}
 	kind := gatenode.InferArtifactKind(name)
 	out := HumanArtifactNormalized{Name: name, Kind: kind, Content: content, OutKey: gatenode.ArtifactToOutputKey[name]}
 
 	if gatenode.IsReadonlyArtifactKind(kind) {
-		return out, fmt.Errorf("产物 %q 为非文本主产物，只读不可保存", name)
+		return out, prompts.NewError(prompts.McpHumanArtifactReadonly, prompts.Args{"Name": name})
 	}
 
 	switch name {
@@ -170,7 +171,7 @@ func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized
 		return out, nil
 	case "page.html":
 		if strings.TrimSpace(content) == "" {
-			return out, errors.New("page.html 内容不能为空")
+			return out, prompts.NewError(prompts.McpHumanArtifactPageEmpty, nil)
 		}
 		out.Content = content
 		out.OutKey = "page"
@@ -181,7 +182,7 @@ func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized
 		case "json":
 			var m any
 			if err := json.Unmarshal([]byte(content), &m); err != nil {
-				return out, fmt.Errorf("JSON 无效: %w", err)
+				return out, prompts.NewError(prompts.McpHumanArtifactJSONInvalid, prompts.Args{"Detail": err})
 			}
 			b, err := json.MarshalIndent(m, "", "  ")
 			if err != nil {
@@ -191,13 +192,13 @@ func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized
 			return out, nil
 		case "html", "markdown", "text":
 			if strings.TrimSpace(content) == "" {
-				return out, errors.New("内容不能为空")
+				return out, errHumanArtifactEmpty
 			}
 			out.Content = content
 			return out, nil
 		default:
 			if strings.TrimSpace(content) == "" {
-				return out, errors.New("内容不能为空")
+				return out, errHumanArtifactEmpty
 			}
 			out.Content = content
 			return out, nil

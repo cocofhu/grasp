@@ -1,0 +1,20 @@
+{
+  "internal/config/descriptor.go": "Configuration reference data: every setting carries both its ZH and EN description.",
+  "internal/mcp/plan.go#planNAPlaceholder": "Recognizes the Chinese not-applicable value Agents write in plans, beside N/A.",
+  "internal/mcp/structured/clarified_fixture.go#MinimalValidClarifiedRequirementJSON": "Test fixture shared across packages, so it lives outside _test files.",
+  "internal/models/dialogue.go#legacyFailureBanner": "Recognizes failure banners in transcripts saved before replies carried FailureKind.",
+  "internal/models/models.go#ChoiceReplyPrefixZH": "Recognizes the Chinese choice summary the clarify UI sends; ChoiceReplyPrefixEN sits beside it.",
+  "internal/models/models.go#DefaultWorkspaceName": "Name of the workspace created on first boot, before any language is known; users rename it.",
+  "internal/models/models.go#SkipReplyPrefixZH": "Recognizes the Chinese skip envelope the clarify UI sends; SkipReplyPrefixEN sits beside it.",
+  "internal/models/token_usage_by_model.go#TokenUsageModelUnknown": "Stored token-usage bucket key that persisted usage rows already use.",
+  "internal/models/token_usage_by_model.go#TokenUsageModelUnknownDisplay": "Default alias of the unknown usage bucket, which clients recognize as unset.",
+  "internal/runtime/acp_prompt.go#isLiveTurn": "Recognizes Live headings in turns queued before turns carried LiveTurn.",
+  "internal/runtime/acp_react.go#isClarifyFailedOpenMessage": "Recognizes failure placeholders in transcripts saved before replies carried FailureKind.",
+  "internal/runtime/codex_auth.go#codexGatewayRepaste": "Text the separately deployed sandbox gateway writes for a refused Codex login; recognized only.",
+  "internal/runtime/codex_auth.go#codexRepasteMark": "Phrase refused-login records from older servers and gateways share; recognized only.",
+  "internal/sandbox/confighome.go#outcomeRuleHeadings": "Per-language headings of the bundled role packs, matched to strip a section.",
+  "internal/services/notifications.go#noisyNotificationTitle": "Recognizes progress wording in notification titles in both languages.",
+  "internal/services/onboarding.go#OnboardingWorkflowName": "Chinese name of the default workflow, matched to find it again; OnboardingWorkflowNameEN sits beside it.",
+  "internal/services/onboarding_names.go#onboardingLocaleZH": "Chinese copy of the onboarding names; onboardingLocaleEN holds the English.",
+  "internal/services/team_embed.go#TeamEngineerTemplates": "Role labels that name the Chinese built-in Agents; English Agents use their own names."
+}

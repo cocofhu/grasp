@@ -3,13 +3,13 @@ package runtime
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 
 	"github.com/rs/zerolog/log"
@@ -405,8 +405,8 @@ func (c *acpProvider) emitStuckRetryNotice(req NodeReq, err error) {
 	if c.emit != nil {
 		c.emit(req.RunID, req.NodeID, []models.AcpEvent{{
 			Kind:  "message",
-			Title: "Agent 卡住,自动重试",
-			Text:  fmt.Sprintf("Agent 长时间没有任何活动已被终止(%s),正在换新沙箱重新执行一次…", err.Error()),
+			Title: prompts.Text(req.Language, prompts.RuntimeNoticeStuckTitle, nil),
+			Text:  prompts.Text(req.Language, prompts.RuntimeNoticeStuckText, prompts.Args{"Reason": err}),
 		}}, true)
 	}
 }
@@ -421,8 +421,8 @@ func (c *acpProvider) emitRetryNotice(req NodeReq, attempt, max int, err error) 
 	if c.emit != nil {
 		c.emit(req.RunID, req.NodeID, []models.AcpEvent{{
 			Kind:  "message",
-			Title: "沙箱异常,自动重试",
-			Text:  fmt.Sprintf("第 %d/%d 次尝试遇到沙箱/ACP 故障(%s),正在换新沙箱重试…", attempt, max, err.Error()),
+			Title: prompts.Text(req.Language, prompts.RuntimeNoticeFaultTitle, nil),
+			Text:  prompts.Text(req.Language, prompts.RuntimeNoticeFaultText, prompts.Args{"N": attempt, "Max": max, "Reason": err}),
 		}}, true)
 	}
 }

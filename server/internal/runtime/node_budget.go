@@ -3,10 +3,11 @@ package runtime
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
@@ -25,23 +26,27 @@ type nodeBudgetError struct {
 	hardCap bool
 }
 
-func (e *nodeBudgetError) Error() string {
+func (e *nodeBudgetError) Error() string { return e.Text(lang.Default) }
+
+// Text renders the limit in language l.
+func (e *nodeBudgetError) Text(l lang.Tag) string {
+	key := prompts.RuntimeBudgetTotal
 	if e.hardCap {
-		return fmt.Sprintf("节点运行超过平台兜底上限 %s(已用 %s)", fmtBudget(e.limit), fmtBudget(e.used))
+		key = prompts.RuntimeBudgetHardCap
 	}
-	return fmt.Sprintf("节点运行超过总时限 %s(已用 %s)", fmtBudget(e.limit), fmtBudget(e.used))
+	return prompts.Text(l, key, prompts.Args{"Limit": fmtBudget(l, e.limit), "Used": fmtBudget(l, e.used)})
 }
 
 func (e *nodeBudgetError) Unwrap() error { return ErrNodeBudget }
 
-func fmtBudget(d time.Duration) string {
+func fmtBudget(l lang.Tag, d time.Duration) string {
 	if d >= time.Hour && d%time.Hour == 0 {
-		return fmt.Sprintf("%d 小时", int(d/time.Hour))
+		return prompts.Text(l, prompts.RuntimeDurationHours, prompts.Args{"N": int(d / time.Hour)})
 	}
 	if d < time.Minute {
-		return fmt.Sprintf("%d 秒", int(d/time.Second))
+		return prompts.Text(l, prompts.RuntimeDurationSeconds, prompts.Args{"N": int(d / time.Second)})
 	}
-	return fmt.Sprintf("%d 分钟", int((d+30*time.Second)/time.Minute))
+	return prompts.Text(l, prompts.RuntimeDurationMinutes, prompts.Args{"N": int((d + 30*time.Second) / time.Minute)})
 }
 
 // nodeBudgets accumulates the Agent turn time each runID|nodeID execution has

@@ -13,25 +13,26 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/base64"
-	"errors"
 	"io"
 	"os"
 	"strings"
 	"sync"
+
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // SecretsKeyEnv is the environment variable holding the base64 32-byte AES key.
 const SecretsKeyEnv = "GRASP_SECRETS_KEY"
 
 // ErrNoSecretsKey is returned when no encryption key is configured.
-var ErrNoSecretsKey = errors.New("加密主密钥未配置(config: security.secrets_key 或 GRASP_SECRETS_KEY)")
+var ErrNoSecretsKey = prompts.NewError(prompts.CryptoSecretsKeyMissing, nil)
 
 // ErrInvalidSecretsKey is returned when a key is set but is not valid base64 of
 // exactly 32 bytes (AES-256).
-var ErrInvalidSecretsKey = errors.New("加密主密钥无效(需 base64 编码的 32 字节密钥；config: security.secrets_key 或 GRASP_SECRETS_KEY)")
+var ErrInvalidSecretsKey = prompts.NewError(prompts.CryptoSecretsKeyInvalid, nil)
 
 // ErrDecrypt is returned when ciphertext cannot be authenticated/decrypted.
-var ErrDecrypt = errors.New("密文解密失败(密钥不匹配或数据损坏)")
+var ErrDecrypt = prompts.NewError(prompts.CryptoDecryptFailed, nil)
 
 var (
 	keyMu     sync.RWMutex

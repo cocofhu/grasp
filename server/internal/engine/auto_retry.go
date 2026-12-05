@@ -20,13 +20,7 @@ import (
 // through execAgent and is therefore retryable. A refused Codex login is never
 // retried: every attempt fails the same way until the user re-pastes the file.
 func isAutoRetryable(oc nodeOutcome) bool {
-	return oc.retryable && !codexLoginRejected(oc.err)
-}
-
-// codexLoginRejected reports a node failure caused by a refused or
-// unrefreshable Codex login (runtime sentinel or the gateway's re-paste text).
-func codexLoginRejected(msg string) bool {
-	return strings.Contains(msg, runtime.CodexLoginRepasteMark)
+	return oc.retryable && !runtime.IsCodexAuthRejectionText(oc.err)
 }
 
 // shortReason renders a failure message as a single trimmed line, capped in

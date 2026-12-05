@@ -412,6 +412,9 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 		if info.NoSandboxLog {
 			out["noSandboxLog"] = true
 		}
+		if info.NeedsCredentials {
+			out["failureNeedsCredentials"] = true
+		}
 		if info.LogSummaryOrRef != "" {
 			out["logSummaryOrRef"] = info.LogSummaryOrRef
 		}

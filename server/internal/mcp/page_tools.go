@@ -159,20 +159,51 @@ func formatPageResult(l lang.Tag, name string, res pagebridge.Result, err error)
 	case res.Unconfirmed:
 		b.WriteString(prompts.Text(l, prompts.McpPageReloaded, nil))
 	case !res.OK:
-		msg := strings.TrimSpace(res.Error)
+		msg := pageResultText(l, res, res.Error)
 		if msg == "" {
 			msg = prompts.Text(l, prompts.McpPageNotPerformed, nil)
 		}
 		b.WriteString(name + " failed: " + msg + "\n")
 	default:
 		b.WriteString("ok")
-		if n := strings.TrimSpace(res.Note); n != "" {
+		if n := pageResultText(l, res, res.Note); n != "" {
 			b.WriteString(": " + n)
 		}
 		b.WriteString("\n")
 	}
 	writePageState(l, &b, res.State)
 	return strings.TrimRight(b.String(), "\n"), !res.OK && !res.Unconfirmed
+}
+
+// pageResultCodes word the page executor's own outcomes.
+var pageResultCodes = map[string]prompts.Key{
+	"cancelled":          prompts.PageBridgeResultCancelled,
+	"state_missing":      prompts.PageBridgeResultStateMissing,
+	"state_reloaded":     prompts.PageBridgeResultStateReloaded,
+	"state_expired":      prompts.PageBridgeResultStateExpired,
+	"element_missing":    prompts.PageBridgeResultElementMissing,
+	"element_detached":   prompts.PageBridgeResultElementDetached,
+	"index_missing":      prompts.PageBridgeResultIndexMissing,
+	"clicked":            prompts.PageBridgeResultClicked,
+	"clicked_new_tab":    prompts.PageBridgeResultClickedNewTab,
+	"password_rejected":  prompts.PageBridgeResultPasswordRejected,
+	"password_typed":     prompts.PageBridgeResultPasswordTyped,
+	"typed":              prompts.PageBridgeResultTyped,
+	"selected":           prompts.PageBridgeResultSelected,
+	"action_unsupported": prompts.PageBridgeResultActionUnsupported,
+}
+
+// pageResultText words res for the Agent in language l, or falls back to
+// what the page controller said.
+func pageResultText(l lang.Tag, res pagebridge.Result, said string) string {
+	if key, ok := pageResultCodes[res.Code]; ok {
+		args := make(prompts.Args, len(res.Params))
+		for k, v := range res.Params {
+			args[strings.ToUpper(k[:1])+k[1:]] = v
+		}
+		return prompts.Text(l, key, args)
+	}
+	return strings.TrimSpace(said)
 }
 
 func writePageState(l lang.Tag, b *strings.Builder, st map[string]any) {

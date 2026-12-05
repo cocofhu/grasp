@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -45,7 +46,7 @@ func (h *Handlers) PublicAppPreviewMainCancel(c *gin.Context) {
 			return
 		}
 		if !h.Eng.CancelPreviewShareTurn(link.RunID, link.NodeID, body.TurnID) {
-			c.JSON(http.StatusConflict, gin.H{"error": "turn_changed", "code": "turn_changed"})
+			writeError(c, apperr.New(http.StatusConflict, apperr.TurnChanged, "the reply changed; try again", nil))
 			return
 		}
 	}

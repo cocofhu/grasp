@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
@@ -53,7 +54,7 @@ func (c *acpProvider) refreshParkedReact(ctx context.Context, req NodeReq, sess 
 	}
 	restored, found, err := c.restoreReactEnvironment(ctx, req, history)
 	if err != nil {
-		return nil, fmt.Errorf("恢复工作区失败，已保留恢复点：%w", err)
+		return nil, prompts.NewError(prompts.RuntimeWorkspaceRestoreFailed, prompts.Args{"Detail": err})
 	}
 	if found {
 		return restored, nil

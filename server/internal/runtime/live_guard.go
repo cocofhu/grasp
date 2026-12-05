@@ -2,14 +2,15 @@ package runtime
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
 // LiveMarkerScanner is an optional provider capability for Live variants:
@@ -21,7 +22,7 @@ type LiveMarkerScanner interface {
 	LiveMarkerSIDs(ctx context.Context, runID, nodeID string) (sids []string, ok bool, err error)
 	// InstallLiveGuard writes the pre-commit guard into every git repo under
 	// the workspace (best-effort, idempotent).
-	InstallLiveGuard(ctx context.Context, runID, nodeID string)
+	InstallLiveGuard(ctx context.Context, runID, nodeID string, l lang.Tag)
 }
 
 // LiveBaselinePreparer freezes tracked marker examples before the first Live
@@ -37,7 +38,7 @@ type liveMarkerBaseline map[string]map[string]int
 func (c *acpProvider) PrepareLiveBaseline(ctx context.Context, runID, nodeID string) error {
 	sess, ws, ok := c.parkedWorkspace(runID, nodeID)
 	if !ok {
-		return errors.New("Live 预览会话不可用,请先恢复节点会话后重试")
+		return errLiveSessionUnavailable
 	}
 	sess.liveMu.Lock()
 	defer sess.liveMu.Unlock()
@@ -46,7 +47,7 @@ func (c *acpProvider) PrepareLiveBaseline(ctx context.Context, runID, nodeID str
 	}
 	out, err := sess.sb.ExecScript(ctx, 30*time.Second, "bash", liveBaselineScript(ws))
 	if err != nil {
-		return fmt.Errorf("读取 Live 源码基线失败: %w", err)
+		return prompts.NewError(prompts.RuntimeLiveBaselineReadFailed, prompts.Args{"Detail": err})
 	}
 	files, err := liveScanFiles(out)
 	if err != nil {
@@ -74,15 +75,20 @@ const liveScanExcludes = "--exclude-dir=node_modules --exclude-dir=.git --exclud
 	"--exclude-dir=.next --exclude-dir=.nuxt --exclude-dir=.svelte-kit --exclude-dir=.output " +
 	"--exclude-dir=coverage --exclude-dir=.turbo --exclude-dir=.cache"
 
-// liveGuardHook rejects commits that add a Live marker. Marked so a rerun
-// recognises its own hook and never overwrites someone else's.
-const liveGuardHook = `#!/bin/sh
+var errLiveSessionUnavailable = prompts.NewError(prompts.RuntimeLiveSessionUnavailable, nil)
+
+// liveGuardHook rejects commits that add a Live marker, explaining in the
+// Agent's language l. Marked so a rerun recognises its own hook and never
+// overwrites someone else's.
+func liveGuardHook(l lang.Tag) string {
+	return `#!/bin/sh
 # grasp-live-guard
 if git diff --cached -U0 | grep -E '^\+.*data-grasp-(live|variant)[[:space:]]*=' >/dev/null 2>&1; then
-  echo "grasp: 提交里有 Live 变体预览标记(data-grasp-live / data-grasp-variant),请先采用或放弃变体" >&2
+  echo ` + sandbox.ShellQuote(prompts.Text(l, prompts.RuntimeLiveGuardRejected, nil)) + ` >&2
   exit 1
 fi
 `
+}
 
 func (c *acpProvider) parkedWorkspace(runID, nodeID string) (*reactSession, string, bool) {
 	c.mu.Lock()
@@ -129,10 +135,10 @@ func (c *acpProvider) LiveMarkerSIDs(ctx context.Context, runID, nodeID string) 
 	// A dynamic/malformed wrapper or an orphan variant is still preview code.
 	// Do not declare the workspace clean when its session cannot be resolved.
 	if len(liveAssignmentPattern.FindAllStringIndex(out, -1)) != len(liveMarkerPattern.FindAllStringIndex(out, -1)) {
-		return nil, true, errors.New("Live 标记无法解析,请清理源码中的预览包装后重试")
+		return nil, true, prompts.NewError(prompts.RuntimeLiveMarkersUnparsable, nil)
 	}
 	if liveVariantAssignmentPattern.MatchString(out) && !liveAssignmentPattern.MatchString(out) {
-		return nil, true, errors.New("源码中仍有未清理的 Live 变体标记")
+		return nil, true, prompts.NewError(prompts.RuntimeLiveVariantsLeft, nil)
 	}
 	return parseLiveMarkerSIDs(out), true, nil
 }
@@ -189,11 +195,11 @@ func liveScanFiles(out string) (map[string]string, error) {
 	}
 	parts := strings.Split(out, "\x00")
 	if len(parts)%2 != 1 || parts[len(parts)-1] != "" {
-		return nil, errors.New("Live 源码扫描结果不完整")
+		return nil, prompts.NewError(prompts.RuntimeLiveScanIncomplete, nil)
 	}
 	for i := 0; i < len(parts)-1; i += 2 {
 		if parts[i] == "" {
-			return nil, errors.New("Live 源码扫描缺少文件路径")
+			return nil, prompts.NewError(prompts.RuntimeLiveScanNoPath, nil)
 		}
 		files[parts[i]] = parts[i+1]
 	}
@@ -239,17 +245,17 @@ func parseLiveMarkerSIDs(out string) []string {
 	return sids
 }
 
-func (c *acpProvider) InstallLiveGuard(ctx context.Context, runID, nodeID string) {
+func (c *acpProvider) InstallLiveGuard(ctx context.Context, runID, nodeID string, l lang.Tag) {
 	sess, ws, ok := c.parkedWorkspace(runID, nodeID)
 	if !ok {
 		return
 	}
-	_, _ = sess.sb.ExecScript(ctx, 20*time.Second, "bash", liveGuardScript(ws))
+	_, _ = sess.sb.ExecScript(ctx, 20*time.Second, "bash", liveGuardScript(l, ws))
 }
 
-func liveGuardScript(ws string) string {
+func liveGuardScript(l lang.Tag, ws string) string {
 	var b strings.Builder
-	b.WriteString("HOOK=" + shellArg(liveGuardHook) + "\n")
+	b.WriteString("HOOK=" + shellArg(liveGuardHook(l)) + "\n")
 	b.WriteString("for d in " + shellArg(ws) + " " + shellArg(ws) + `/*; do
   [ -d "$d/.git" ] || continue
   h="$d/.git/hooks/pre-commit"

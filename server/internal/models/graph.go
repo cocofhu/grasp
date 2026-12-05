@@ -1,8 +1,6 @@
 package models
 
 import (
-	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/lang"
@@ -371,7 +369,7 @@ func (g Graph) StartNode() *Node {
 // so the workflow always begins at the input and terminates at an output.
 func (g Graph) Validate() error {
 	if len(g.Nodes) == 0 {
-		return errors.New("工作流为空:至少需要一个输入节点和一个输出节点")
+		return prompts.NewError(prompts.GraphEmpty, nil)
 	}
 	var inputs, outputs []Node
 	for _, n := range g.Nodes {
@@ -383,13 +381,13 @@ func (g Graph) Validate() error {
 		}
 	}
 	if len(inputs) == 0 {
-		return errors.New("缺少输入节点:工作流必须有且仅有一个输入节点作为起点")
+		return prompts.NewError(prompts.GraphInputMissing, nil)
 	}
 	if len(inputs) > 1 {
-		return errors.New("输入节点过多:工作流只能有一个输入节点")
+		return prompts.NewError(prompts.GraphInputMultiple, nil)
 	}
 	if len(outputs) == 0 {
-		return errors.New("缺少输出节点:工作流必须至少有一个输出节点作为终点")
+		return prompts.NewError(prompts.GraphOutputMissing, nil)
 	}
 	incoming := map[string]bool{}
 	outgoing := map[string]bool{}
@@ -398,16 +396,16 @@ func (g Graph) Validate() error {
 		outgoing[e.Source] = true
 	}
 	if incoming[inputs[0].ID] {
-		return errors.New("输入节点不能有入边:工作流必须从输入节点开始")
+		return prompts.NewError(prompts.GraphInputHasIncoming, nil)
 	}
 	for _, o := range outputs {
 		if outgoing[o.ID] {
-			return errors.New("输出节点不能有出边:工作流必须在输出节点结束")
+			return prompts.NewError(prompts.GraphOutputHasOutgoing, nil)
 		}
 	}
 	for _, e := range g.Edges {
 		if g.FindNode(e.Source) == nil || g.FindNode(e.Target) == nil {
-			return fmt.Errorf("连线 %s 指向不存在的节点", e.ID)
+			return prompts.NewError(prompts.GraphEdgeDangling, prompts.Args{"Edge": e.ID})
 		}
 	}
 	for _, n := range g.Nodes {
@@ -435,7 +433,7 @@ func validateNodeLimits(n Node) error {
 			f, isNum = float64(iv), true
 		}
 		if !isNum || f < 0 {
-			return fmt.Errorf("节点 %s 的总时限需为不小于 0 的分钟数", name)
+			return prompts.NewError(prompts.GraphTimeoutInvalid, prompts.Args{"Node": name})
 		}
 	}
 	if v, ok := n.Config["nudgeRetries"]; ok && v != nil {
@@ -444,7 +442,7 @@ func validateNodeLimits(n Node) error {
 			f, isNum = float64(iv), true
 		}
 		if !isNum || f != float64(int(f)) || f < 0 || f > MaxNudgeRetries {
-			return fmt.Errorf("节点 %s 的催写次数需为 0-%d 之间的整数", name, MaxNudgeRetries)
+			return prompts.NewError(prompts.GraphNudgeInvalid, prompts.Args{"Node": name, "Max": MaxNudgeRetries})
 		}
 	}
 	return nil
@@ -468,7 +466,7 @@ func (g Graph) validateSuccessFanout() error {
 			if n := g.FindNode(e.Source); n != nil && strings.TrimSpace(n.Label) != "" {
 				name = n.Label
 			}
-			return fmt.Errorf("节点「%s」的同一个出口有多条无条件连线:工作流一次只会走其中一条,其余永远不会执行(不是并行分叉)。请给连线设置条件,或删除多余的连线", name)
+			return prompts.NewError(prompts.GraphFanoutAmbiguous, prompts.Args{"Node": name})
 		}
 	}
 	return nil

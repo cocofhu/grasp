@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -18,7 +19,7 @@ import (
 
 // errReviewUnsupported is returned (via ReactTurn.Err) when a registry-routed
 // backend does not implement ReviewProvider.
-var errReviewUnsupported = errors.New("当前执行后端不支持 ReAct 复审")
+var errReviewUnsupported = prompts.NewError(prompts.RuntimeReviewUnsupported, nil)
 
 // Compile-time: the production provider must expose review capabilities so the
 // engine's type-assert to ReviewProvider succeeds in real deployments.
@@ -59,10 +60,10 @@ func (r *ProviderRegistry) PrepareLiveBaseline(ctx context.Context, runID, nodeI
 			if prep, ok := p.(LiveBaselinePreparer); ok {
 				return prep.PrepareLiveBaseline(ctx, runID, nodeID)
 			}
-			return errors.New("当前执行后端不支持 Live 源码基线")
+			return prompts.NewError(prompts.RuntimeLiveBaselineUnsupported, nil)
 		}
 	}
-	return errors.New("Live 预览会话不可用,请先恢复节点会话后重试")
+	return errLiveSessionUnavailable
 }
 
 func (r *ProviderRegistry) LiveMarkerSIDs(ctx context.Context, runID, nodeID string) ([]string, bool, error) {
@@ -77,10 +78,10 @@ func (r *ProviderRegistry) LiveMarkerSIDs(ctx context.Context, runID, nodeID str
 	return nil, false, nil
 }
 
-func (r *ProviderRegistry) InstallLiveGuard(ctx context.Context, runID, nodeID string) {
+func (r *ProviderRegistry) InstallLiveGuard(ctx context.Context, runID, nodeID string, l lang.Tag) {
 	for _, p := range r.providers {
 		if scanner, ok := p.(LiveMarkerScanner); ok {
-			scanner.InstallLiveGuard(ctx, runID, nodeID)
+			scanner.InstallLiveGuard(ctx, runID, nodeID, l)
 		}
 	}
 }
@@ -88,10 +89,10 @@ func (r *ProviderRegistry) InstallLiveGuard(ctx context.Context, runID, nodeID s
 func (r *ProviderRegistry) backendFor(req NodeReq) (AcpBackend, error) {
 	profile := models.AgentProfile(req.Config)
 	if profile == "" {
-		return "", errors.New("节点未绑定 Agent")
+		return "", prompts.NewError(prompts.RuntimeNodeUnbound, nil)
 	}
 	if r.profilesRoot == "" {
-		return "", errors.New("未配置 Agent 根目录")
+		return "", prompts.NewError(prompts.RuntimeProfilesRootMissing, nil)
 	}
 	dir, err := profileDir(r.profilesRoot, profile)
 	if err != nil {
@@ -99,11 +100,11 @@ func (r *ProviderRegistry) backendFor(req NodeReq) (AcpBackend, error) {
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "agent.json"))
 	if err != nil {
-		return "", fmt.Errorf("读取 Agent %q 配置失败: %w", profile, err)
+		return "", prompts.NewError(prompts.RuntimeAgentConfigReadFailed, prompts.Args{"Agent": profile, "Detail": err})
 	}
 	var cfg agentFile
 	if err := json.Unmarshal(b, &cfg); err != nil {
-		return "", fmt.Errorf("解析 Agent %q 配置失败: %w", profile, err)
+		return "", prompts.NewError(prompts.RuntimeAgentConfigParseFailed, prompts.Args{"Agent": profile, "Detail": err})
 	}
 	if cfg.InheritModel {
 		if r.sharedAgent == nil {
@@ -129,7 +130,7 @@ func (r *ProviderRegistry) providerFor(req NodeReq) (ExecProvider, error) {
 	}
 	p := r.providers[b]
 	if p == nil {
-		return nil, fmt.Errorf("执行后端 %q 不可用", b)
+		return nil, prompts.NewError(prompts.RuntimeBackendUnavailable, prompts.Args{"Backend": b})
 	}
 	return p, nil
 }
@@ -196,7 +197,7 @@ func (r *ProviderRegistry) ReviseInPlace(ctx context.Context, req NodeReq, histo
 	}
 	rp, ok := p.(ReviewProvider)
 	if !ok {
-		return ReactTurn{Msg: "(当前执行后端不支持 ReAct 复审)", Done: false,
+		return ReactTurn{Msg: "(" + prompts.Message(req.Language, errReviewUnsupported) + ")", Done: false,
 			Err: errReviewUnsupported}
 	}
 	return rp.ReviseInPlace(ctx, req, history, human, images)
@@ -289,7 +290,7 @@ func (r *ProviderRegistry) VisitorTurn(ctx context.Context, req NodeReq, lane, p
 			return vp.VisitorTurn(ctx, req, lane, prelude, human, images, onProgress)
 		}
 	}
-	return ReactTurn{Msg: "(" + ErrNoParkedSession.Error() + ")", Err: ErrNoParkedSession}
+	return ReactTurn{Msg: "(" + prompts.Message(req.Language, ErrNoParkedSession) + ")", Err: ErrNoParkedSession}
 }
 
 // CancelVisitorTurn fans out to every backend; only the lane's owner acts.

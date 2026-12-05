@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
@@ -116,7 +117,7 @@ func (s *Service) allowAttempt(c *gin.Context, username string) bool {
 	}
 	c.Header("Retry-After", "60")
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusTooManyRequests, apperr.New(http.StatusTooManyRequests, apperr.RateLimited, "too many attempts", nil).Response())
+	c.JSON(http.StatusTooManyRequests, apperr.New(http.StatusTooManyRequests, apperr.RateLimited, "too many attempts", nil).Response(lang.FromAcceptLanguage(c.GetHeader("Accept-Language"))))
 	return false
 }
 

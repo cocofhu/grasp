@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // stopReasonTimeout is the prompt_done stopReason of a turn the sandbox bridge
@@ -217,16 +218,16 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 			c.lg.Warn().Dur("watch", watch).Bool("heartbeats", result.Liveness != nil).
 				Str("op_id", opID).Msg("acp bridge silent; turn abandoned")
 			return c.abortTurn(result,
-				fmt.Sprintf("沙箱连续 %s 没有任何响应，本轮已中断", watch),
+				prompts.Text(c.language, prompts.TurnSandboxSilent, prompts.Args{"Watch": watch.String()}),
 				fmt.Errorf("%w: no frame from the sandbox for %s", ErrChatIdle, watch))
 		case <-ctx.Done():
 			c.lg.Warn().Err(ctx.Err()).Int("narration_bytes", len(result.Narration)).Str("op_id", opID).Msg("acp chat ctx done")
 			cause := context.Cause(ctx)
-			reason := "本轮已中断"
+			reason := prompts.Text(c.language, prompts.TurnStopped, nil)
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				reason = "本轮超过时限，已中断"
+				reason = prompts.Text(c.language, prompts.TurnDeadline, nil)
 				if cause != ctx.Err() {
-					reason = cause.Error() + "，本轮已中断"
+					reason = prompts.Text(c.language, prompts.TurnCutCause, prompts.Args{"Cause": cause})
 				}
 			}
 			return c.abortTurn(result, reason, cause)
@@ -239,7 +240,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 			default:
 				if hasContent(result) {
 					result.Interrupted = true
-					result.appendErrorText("沙箱连接已断开，本轮未完成")
+					result.appendErrorText(prompts.Text(c.language, prompts.TurnConnectionLost, nil))
 					return result, nil
 				}
 				return result, fmt.Errorf("%w during chat", ErrConnClosed)
@@ -314,13 +315,13 @@ func (c *ACPClient) finishTurn(result *ChatResult) (*ChatResult, error) {
 		Msg("acp chat complete")
 	if result.StopReason == stopReasonStuck {
 		if result.ErrorText == "" {
-			result.appendErrorText("Agent 长时间没有任何活动，已被终止")
+			result.appendErrorText(prompts.Text(c.language, prompts.TurnAgentIdle, nil))
 		}
 		return result, fmt.Errorf("%w: %s", ErrAgentStuck, result.ErrorText)
 	}
 	if result.StopReason == stopReasonTimeout {
 		if result.ErrorText == "" {
-			result.appendErrorText("沙箱回合超时，已被终止")
+			result.appendErrorText(prompts.Text(c.language, prompts.TurnSandboxTimeout, nil))
 		}
 		if !hasContent(result) {
 			return result, fmt.Errorf("%w: %s", ErrSandboxTurnTimeout, result.ErrorText)

@@ -4,9 +4,8 @@
 package nodereg
 
 import (
-	"fmt"
-
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // ExecKind selects the engine executor for a node type.
@@ -23,19 +22,17 @@ const (
 
 // Spec describes one workflow node type.
 type Spec struct {
-	Type     string   `json:"type"`
-	Label    string   `json:"label"`
-	Category string   `json:"category"`
-	Exec     ExecKind `json:"-"`
+	Type string   `json:"type"`
+	Exec ExecKind `json:"-"`
 }
 
 var specs = []Spec{
-	{Type: "input", Label: "输入", Category: "控制", Exec: ExecInput},
-	{Type: "output", Label: "输出", Category: "控制", Exec: ExecOutput},
-	{Type: "set_var", Label: "赋值", Category: "控制", Exec: ExecSetVar},
-	{Type: "branch", Label: "分支", Category: "控制", Exec: ExecBranch},
-	{Type: "agent", Label: "Agent", Category: "Agent", Exec: ExecAgent},
-	{Type: "human_gate", Label: "人工门禁", Category: "门禁", Exec: ExecHumanGate},
+	{Type: "input", Exec: ExecInput},
+	{Type: "output", Exec: ExecOutput},
+	{Type: "set_var", Exec: ExecSetVar},
+	{Type: "branch", Exec: ExecBranch},
+	{Type: "agent", Exec: ExecAgent},
+	{Type: "human_gate", Exec: ExecHumanGate},
 }
 
 // Get returns the spec for a node type.
@@ -60,7 +57,7 @@ func ValidateNodeTypes(g *models.Graph) error {
 	}
 	for _, n := range g.Nodes {
 		if _, ok := Get(n.Type); !ok {
-			return fmt.Errorf("未知节点类型 %s", n.Type)
+			return prompts.NewError(prompts.GraphUnknownNodeType, prompts.Args{"Type": n.Type})
 		}
 	}
 	return nil

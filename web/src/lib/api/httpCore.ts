@@ -103,7 +103,7 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
     }
     const body = await readErrorBody(res)
     if (res.status === 503 && body?.status === 'shutting_down') {
-      const msg = apiErrorText(body, i18n.global.t('common.shutdown.notAcceptingRequests'))
+      const msg = i18n.global.t('common.shutdown.notAcceptingRequests')
       if (isMutationMethod(method)) showDrainToast(msg)
       throw new Error(msg)
     }

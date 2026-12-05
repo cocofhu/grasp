@@ -63,11 +63,11 @@ func (e *Engine) runAutoAgent(c *execCtx, node *models.Node) nodeOutcome {
 		return e.enterTakeover(c, node, res, err)
 	}
 	if errors.Is(err, runtime.ErrCodexLoginRejected) {
-		return nodeOutcome{status: "failed", err: err.Error(), outputMd: agentFailedMd(node, err),
+		return nodeOutcome{status: "failed", err: prompts.Message(node.EffectiveLanguage(), err), outputMd: agentFailedMd(node, err),
 			events: res.Events, usage: res.Usage, usageByModel: res.UsageByModel, execution: res.Execution}
 	}
 	if err != nil {
-		return nodeOutcome{status: "failed", err: err.Error(),
+		return nodeOutcome{status: "failed", err: prompts.Message(node.EffectiveLanguage(), err),
 			outputMd: agentFailedMd(node, err), retryable: true, events: res.Events, usage: res.Usage, usageByModel: res.UsageByModel, execution: res.Execution}
 	}
 	return nodeOutcome{status: "completed", result: &res,

@@ -139,7 +139,7 @@ func (s *OnboardingService) CreateFromBaseline(req CreateBaselineWorkflowRequest
 	wf := models.WorkflowDef{
 		ID:          "wf-" + uuid.NewString()[:8],
 		Name:        name,
-		Description: "从默认基线创建。启动运行时可以挑选仓库和分支。",
+		Description: onboardingLocaleFor(set).BaselineDesc,
 		NeedsRepo:   true,
 		Graph:       envelope.Graph,
 		Defaults:    withBoundRepos(envelope.Defaults, repos),

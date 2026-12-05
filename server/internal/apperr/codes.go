@@ -48,6 +48,10 @@ const (
 	ClarifyPending                 = "clarify_pending"
 	ClarifyQueueFull               = "clarify_queue_full"
 	ClarifyVisitEnded              = "clarify_visit_ended"
+	CodexLoginFileAPIKey           = "codex_login_file_api_key"
+	CodexLoginFileEmpty            = "codex_login_file_empty"
+	CodexLoginFileInvalid          = "codex_login_file_invalid"
+	CodexLoginFileNoRefreshToken   = "codex_login_file_no_refresh_token"
 	CommandContextShared           = "command_context_shared"
 	CommandHasAttachments          = "command_has_attachments"
 	CommitEmailInvalid             = "commit_email_invalid"
@@ -94,6 +98,7 @@ const (
 	LaunchModelUnverifiable        = "launch_model_unverifiable"
 	LiveBusy                       = "live_busy"
 	LiveDisabled                   = "live_disabled"
+	LiveDuplicate                  = "live_duplicate"
 	LiveOpen                       = "live_open"
 	LiveRetryUnsupported           = "live_retry_unsupported"
 	LiveScanFailed                 = "live_scan_failed"
@@ -262,6 +267,10 @@ var codes = []string{
 	ClarifyPending,
 	ClarifyQueueFull,
 	ClarifyVisitEnded,
+	CodexLoginFileAPIKey,
+	CodexLoginFileEmpty,
+	CodexLoginFileInvalid,
+	CodexLoginFileNoRefreshToken,
 	CommandContextShared,
 	CommandHasAttachments,
 	CommitEmailInvalid,
@@ -308,6 +317,7 @@ var codes = []string{
 	LaunchModelUnverifiable,
 	LiveBusy,
 	LiveDisabled,
+	LiveDuplicate,
 	LiveOpen,
 	LiveRetryUnsupported,
 	LiveScanFailed,

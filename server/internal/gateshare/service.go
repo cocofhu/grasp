@@ -808,7 +808,7 @@ func (s *Service) RecordUseAudit(runID, nodeID, action, externalName, maskedIP, 
 	name := strings.TrimSpace(externalName)
 	display := name
 	if display == "" {
-		display = "外部"
+		display = "anonymous"
 	}
 	payload := map[string]any{
 		"action":       action,
