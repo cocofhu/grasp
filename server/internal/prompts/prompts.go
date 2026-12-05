@@ -1,7 +1,7 @@
 // Package prompts holds the text the server renders in a language, one
 // catalog per language: everything the platform writes for Agents, and the
 // few pages the server renders itself. Entries are text/template sources
-// keyed "<file>.<name>".
+// keyed "<group>.<name>", from <group>.json or <group>/<name>.md.
 package prompts
 
 import (
@@ -100,6 +100,21 @@ func entries(fsys fs.FS, l lang.Tag) (map[Key]string, error) {
 		for name, source := range raw {
 			out[Key(prefix+name)] = source
 		}
+	}
+	templates, err := fs.Glob(fsys, path.Join(dir, "*", "*.md"))
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range templates {
+		key := Key(path.Base(path.Dir(file)) + "." + strings.TrimSuffix(path.Base(file), ".md"))
+		if _, exists := out[key]; exists {
+			return nil, fmt.Errorf("%s: duplicate prompt key %s", file, key)
+		}
+		data, err := fs.ReadFile(fsys, file)
+		if err != nil {
+			return nil, err
+		}
+		out[key] = string(data)
 	}
 	return out, nil
 }

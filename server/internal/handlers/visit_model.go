@@ -35,23 +35,23 @@ func (h *Handlers) GetVisitModel(c *gin.Context) {
 // next chat turn starts, so a turn that is already generating keeps its model.
 func (h *Handlers) SetVisitModel(c *gin.Context) {
 	if h.Agents == nil || h.Runs == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "model choice unavailable"})
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.ModelChoiceUnavailable, "model choice unavailable", nil))
 		return
 	}
 	var body visitModelBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	runID, nodeID := c.Param("id"), c.Param("nodeId")
 	run, ok := h.Runs.Get(runID)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "run not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	node := run.Graph.FindNode(nodeID)
 	if node == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "node not found"})
+		writeError(c, errNodeNotFound)
 		return
 	}
 	agent, found := h.previewModelAgent(models.AgentProfile(node.Config))

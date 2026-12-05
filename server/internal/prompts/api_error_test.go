@@ -3,6 +3,7 @@ package prompts
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -57,20 +58,32 @@ func TestAPIError(t *testing.T) {
 	if err.Code != apperr.SandboxRecoveryFailed || err.Status != http.StatusServiceUnavailable || err.Msg != Text(lang.EN, ErrorsSandboxRecoveryFailed, Args{"Detail": cause}) {
 		t.Fatalf("APIError = %+v", err)
 	}
+	coded := APIError(http.StatusServiceUnavailable, ErrorsSandboxBridgeNotReady, Args{"Detail": errors.Join(err)})
 	for _, l := range lang.Supported {
 		r := err.Response(l)
-		if r.Message != Text(l, ErrorsSandboxRecoveryFailed, Args{"Detail": cause}) || r.Params["detail"] != Text(l, ErrorsSandboxNotRunning, Args{"Status": "stopped"}) {
+		if r.Message != err.Msg || r.Error != err.Msg || r.Params["detail"] != Text(l, ErrorsSandboxNotRunning, Args{"Status": "stopped"}) {
 			t.Fatalf("%s response = %+v", l, r)
 		}
-	}
-	coded := APIError(http.StatusConflict, ErrorsSandboxRecoveryFailed, Args{"Detail": errors.Join(APIError(http.StatusConflict, ErrorsSandboxNotRunning, Args{"Status": "stopped"}))})
-	if nested, ok := coded.Response(lang.EN).Params["detail"].(apperr.Response); !ok || nested.Code != apperr.SandboxNotRunning || nested.Params["status"] != "stopped" {
-		t.Fatalf("a coded error arg must keep its code: %#v", coded.Response(lang.EN).Params["detail"])
+		nested, ok := coded.Response(l).Params["detail"].(apperr.Response)
+		if !ok || nested.Code != err.Code || nested.Message != err.Msg || nested.Error != err.Msg || nested.Params["detail"] != r.Params["detail"] {
+			t.Fatalf("%s nested response = %+v", l, nested)
+		}
 	}
 	if got := Message(lang.ZH, err); got != Text(lang.ZH, ErrorsSandboxRecoveryFailed, Args{"Detail": cause}) {
 		t.Fatalf("Message(zh) = %q", got)
 	}
 	if !errors.Is(err, cause) {
 		t.Fatal("APIError does not wrap its error args")
+	}
+	for _, inner := range []error{cause, APIError(http.StatusConflict, ErrorsSandboxNotRunning, Args{"Status": "stopped"})} {
+		wrapped := APIError(http.StatusServiceUnavailable, ErrorsSandboxRecoveryFailed, Args{"Detail": fmt.Errorf("resume: %w", inner)})
+		wantMessage := Text(lang.EN, ErrorsSandboxRecoveryFailed, Args{"Detail": "resume: " + Message(lang.EN, inner)})
+		for _, l := range lang.Supported {
+			r := wrapped.Response(l)
+			wantDetail := "resume: " + Message(l, inner)
+			if r.Params["detail"] != wantDetail || r.Message != wantMessage || r.Error != wantMessage {
+				t.Fatalf("%s: wrapped response = %+v, want message %q and detail %q", l, r, wantMessage, wantDetail)
+			}
+		}
 	}
 }

@@ -22,7 +22,7 @@ type ExternalResumeResult struct {
 // External confirm and reject both require non-empty name + comment (audit).
 func (e *Engine) ResumeGateExternal(share *gateshare.Service, token, action, comment, externalName string) (*ExternalResumeResult, error) {
 	if e.IsHalted() {
-		return nil, errors.New("server is shutting down")
+		return nil, errServerHalting
 	}
 	if share == nil {
 		return nil, errors.New("share service unavailable")
@@ -139,7 +139,7 @@ func (e *Engine) ResumeGateExternal(share *gateshare.Service, token, action, com
 		externalName:     strings.TrimSpace(externalName),
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "already resolved") || strings.Contains(err.Error(), "run already ended") {
+		if errors.Is(err, errGateAlreadyResolved) || errors.Is(err, errRunAlreadyEnded) {
 			if usedLink != nil && usedLink.UsedAction == action {
 				kind := "approved"
 				if gateshare.IsFailAction(action) {

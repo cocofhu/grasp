@@ -15,7 +15,7 @@ import (
 // cancels an orphan sandbox turn before confirming (public 「中止当前回合并确认」).
 func (e *Engine) ResumeReviewExternalOpts(share *gateshare.Service, token, action string, abortRunning bool) (*ExternalResumeResult, error) {
 	if e.IsHalted() {
-		return nil, errors.New("server is shutting down")
+		return nil, errServerHalting
 	}
 	if share == nil {
 		return nil, errors.New("share service unavailable")
@@ -107,7 +107,7 @@ func (e *Engine) ResumeReviewExternalOpts(share *gateshare.Service, token, actio
 		if stillWaitingHuman(e, lookup.Link.RunID, lookup.Link.NodeID, lookup.Link.Iteration) {
 			return &ExternalResumeResult{Status: "validation_failed", Link: usedLink}, gateshare.ErrReviewValidation
 		}
-		if strings.Contains(err.Error(), "already done") || strings.Contains(err.Error(), "react already done") {
+		if errors.Is(err, ErrReactAlreadyDone) {
 			if !shareConfirmSettled(e, lookup.Link.RunID, lookup.Link.NodeID, lookup.Link.Iteration) {
 				return &ExternalResumeResult{Status: "busy", Link: usedLink}, gateshare.ErrReviewBusy
 			}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -16,7 +17,7 @@ import (
 // workspaceForAgents loads the workspace for the workspace-level Agent endpoints.
 func (h *Handlers) workspaceForAgents(c *gin.Context) (models.Workspace, bool) {
 	if h.Workspace == nil || h.Agents == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "agent service unavailable"})
+		writeError(c, apperr.New(http.StatusInternalServerError, apperr.AgentServiceUnavailable, "agent service unavailable", nil))
 		return models.Workspace{}, false
 	}
 	p, err := h.Workspace.Workspace()
@@ -54,7 +55,7 @@ func (h *Handlers) ImportWorkspaceAgents(c *gin.Context) {
 	}
 	file, err := c.FormFile("file")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file is required"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.UploadFileRequired, "file is required", nil))
 		return
 	}
 	mode := services.ImportWorkspaceAgentsMode(strings.TrimSpace(c.PostForm("mode")))

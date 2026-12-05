@@ -85,7 +85,7 @@ func (h *Handlers) PublicGatePreview(c *gin.Context) {
 		return
 	}
 	if h.GateShare == nil || h.Eng == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
 	token := strings.TrimSpace(c.GetHeader(headerShareToken))
@@ -105,7 +105,7 @@ func (h *Handlers) PublicGatePreview(c *gin.Context) {
 		var err error
 		nonce, err = h.GateShareNonces.Issue(lookup.Link.TokenHash)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "unavailable"})
+			writeLegacyError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.ShareNonceFailed, "The approval form could not be opened. Reload the page and try again", nil), "unavailable", nil)
 			return
 		}
 	}
@@ -151,7 +151,7 @@ func (h *Handlers) PublicGateUpstream(c *gin.Context) {
 		return
 	}
 	if h.GateShare == nil || h.Eng == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
 	token := strings.TrimSpace(c.GetHeader(headerShareToken))
@@ -190,7 +190,7 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 		return
 	}
 	if h.GateShare == nil || h.Eng == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
 	if !h.checkPublicCSRF(c) {
@@ -199,11 +199,11 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 	}
 	var body publicReplyBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	if !validClientMessageID(body.ClientMessageID) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	token := strings.TrimSpace(body.Token)
@@ -233,7 +233,7 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 	if len(body.References) > 0 {
 		user, allowed := h.ownerEmbedUser(token, lookup.Link.RunID, lookup.Link.NodeID)
 		if !allowed || body.Live != nil {
-			c.JSON(http.StatusForbidden, gin.H{"error": "reference_scope_unavailable"})
+			writeLegacyError(c, apperr.New(http.StatusForbidden, apperr.ShareReferencesDenied, "This link does not allow references in this reply", nil), "reference_scope_unavailable", nil)
 			return
 		}
 		c.Set(soloEmbedUserKey, user)
@@ -317,7 +317,7 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 		return
 	}
 	if h.GateShare == nil || h.Eng == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
 	if !h.checkPublicCSRF(c) {
@@ -326,7 +326,7 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 	}
 	var body publicCancelBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	token := strings.TrimSpace(body.Token)
@@ -411,7 +411,7 @@ func (h *Handlers) openPublicQueueRequest(c *gin.Context, denied *apperr.Error, 
 		return req, false
 	}
 	if h.GateShare == nil || h.Eng == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return req, false
 	}
 	if !h.checkPublicCSRF(c) {
@@ -419,7 +419,7 @@ func (h *Handlers) openPublicQueueRequest(c *gin.Context, denied *apperr.Error, 
 		return req, false
 	}
 	if err := c.ShouldBindJSON(&req.publicQueueBody); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return req, false
 	}
 	token := strings.TrimSpace(req.Token)
@@ -517,18 +517,11 @@ func (h *Handlers) writePublicReactErr(c *gin.Context, err error) {
 		writePublicError(c, errPublicSessionCold, gin.H{"status": "cold"})
 		return
 	}
-	var coded *apperr.Error
-	if errors.As(err, &coded) {
-		writePublicError(c, coded, nil)
-		return
-	}
-	msg := err.Error()
-	if strings.Contains(msg, "already done") || strings.Contains(msg, "react already done") {
+	if errors.Is(err, engine.ErrReactAlreadyDone) {
 		writePublicError(c, apperr.New(http.StatusOK, apperr.AlreadyDone, "session has already ended", nil), gin.H{"status": "used"})
 		return
 	}
-	_ = c.Error(err)
-	c.JSON(http.StatusBadRequest, gin.H{"error": "react_failed", "message": msg})
+	writePublicOperationError(c, err, errPublicReactFailed, apperr.ReactFailed)
 }
 
 func (h *Handlers) PublicGateDecide(c *gin.Context) {
@@ -537,7 +530,7 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 		return
 	}
 	if h.GateShare == nil || h.Eng == nil || h.GateShareNonces == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
 	if !h.checkPublicCSRF(c) {
@@ -546,7 +539,7 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 	}
 	var body publicDecideBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	token := strings.TrimSpace(body.Token)
@@ -575,12 +568,12 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 		var ok bool
 		comment, ok = gateshare.ClampComment(body.Comment)
 		if !ok {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "comment_too_long"})
+			writeLegacyError(c, apperr.New(http.StatusBadRequest, apperr.ShareCommentTooLong, "The approval comment is too long", nil), "comment_too_long", nil)
 			return
 		}
 		name, ok = gateshare.ClampExternalName(body.Name)
 		if !ok {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "name_too_long"})
+			writeLegacyError(c, apperr.New(http.StatusBadRequest, apperr.ShareVisitorNameTooLong, "The visitor name is too long", nil), "name_too_long", nil)
 			return
 		}
 		if comment == "" || name == "" {
@@ -605,7 +598,7 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 			return
 		}
 		if errors.Is(err, gateshare.ErrActionConflict) && res != nil {
-			c.JSON(http.StatusConflict, gin.H{"error": "conflict", "status": "used", "action": res.Action})
+			writeLegacyError(c, apperr.New(http.StatusConflict, apperr.ShareDecisionConflict, "This link has already been used for a different decision", nil), "conflict", gin.H{"status": "used", "action": res.Action})
 			return
 		}
 		if errors.Is(err, gateshare.ErrNotActive) && res != nil {
@@ -620,8 +613,7 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 			writePublicError(c, errPublicUnsupportedAction, nil)
 			return
 		}
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": "submit_failed"})
+		writePublicOperationError(c, err, errPublicDecisionFailed, "submit_failed")
 		return
 	}
 	if res.Link != nil {
@@ -690,7 +682,7 @@ func (h *Handlers) publicReviewDecide(c *gin.Context, lookup *gateshare.LookupRe
 			return
 		}
 		if errors.Is(err, gateshare.ErrActionConflict) && res != nil {
-			c.JSON(http.StatusConflict, gin.H{"error": "conflict", "status": "used", "action": res.Action})
+			writeLegacyError(c, apperr.New(http.StatusConflict, apperr.ShareDecisionConflict, "This link has already been used for a different decision", nil), "conflict", gin.H{"status": "used", "action": res.Action})
 			return
 		}
 		if errors.Is(err, gateshare.ErrNotActive) && res != nil {
@@ -705,8 +697,7 @@ func (h *Handlers) publicReviewDecide(c *gin.Context, lookup *gateshare.LookupRe
 			writePublicError(c, errPublicUnsupportedAction, nil)
 			return
 		}
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": "submit_failed"})
+		writePublicOperationError(c, err, errPublicDecisionFailed, "submit_failed")
 		return
 	}
 	if res.Link != nil {

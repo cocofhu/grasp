@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -28,7 +29,7 @@ func (h *Handlers) sessionUser(c *gin.Context) (string, bool) {
 	}
 	sess, ok := auth.GetSession(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, errAuthenticationRequired)
 		return "", false
 	}
 	return sess.Username, true
@@ -36,7 +37,7 @@ func (h *Handlers) sessionUser(c *gin.Context) (string, bool) {
 
 func (h *Handlers) soloReady(c *gin.Context) (string, bool) {
 	if h.Solo == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "solo unavailable"})
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.SoloUnavailable, "solo unavailable", nil))
 		return "", false
 	}
 	if user := c.GetString(soloEmbedUserKey); user != "" {
@@ -80,7 +81,7 @@ func (h *Handlers) CreateProject(c *gin.Context) {
 	}
 	var in services.ProjectInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	p, err := h.Solo.Projects().Create(in, user)
@@ -99,7 +100,7 @@ func (h *Handlers) UpdateProject(c *gin.Context) {
 	}
 	var in services.ProjectInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	p, err := h.Solo.Projects().Update(c.Param("id"), in)
@@ -146,7 +147,7 @@ func (h *Handlers) ListSoloSessions(c *gin.Context) {
 	}
 	capacity, err := h.Sbx.Capacity()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "sandbox capacity unavailable"})
+		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.SandboxCapacityUnavailable, "sandbox capacity unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"sessions": rows, "maxSandboxes": capacity.Limit, "usedSandboxes": capacity.Used})
@@ -160,7 +161,7 @@ func (h *Handlers) CreateSoloSession(c *gin.Context) {
 	}
 	var in services.SoloCreateInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	v, err := h.Solo.Create(c.Request.Context(), user, in)
@@ -239,7 +240,7 @@ func (h *Handlers) PatchSoloSession(c *gin.Context) {
 		Title string `json:"title"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	row, err := h.Solo.Rename(c.Param("id"), user, body.Title)
@@ -257,7 +258,7 @@ type keepAliveBody struct {
 func bindKeepAlive(c *gin.Context) (bool, bool) {
 	var body keepAliveBody
 	if err := c.ShouldBindJSON(&body); err != nil || body.KeepAlive == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "keepAlive (boolean) is required"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.KeepAliveRequired, "keepAlive (boolean) is required", nil))
 		return false, false
 	}
 	return *body.KeepAlive, true
@@ -296,7 +297,7 @@ func (h *Handlers) SetSoloSessionModel(c *gin.Context) {
 		ServiceTier     *string `json:"serviceTier"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	v, err := h.Solo.SetCurrentModelRouteSettings(c.Request.Context(), c.Param("id"), user, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
@@ -369,11 +370,11 @@ func (h *Handlers) ResumeSoloSession(c *gin.Context) {
 		decoder.DisallowUnknownFields()
 		err := decoder.Decode(&struct{}{})
 		if err != nil && err != io.EOF {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "resume always uses the latest successful backup; no options accepted"})
+			writeError(c, apperr.New(http.StatusBadRequest, apperr.ResumeOptionsInvalid, "resume always uses the latest successful backup; no options accepted", nil))
 			return
 		}
 		if err == nil && decoder.Decode(new(any)) != io.EOF {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+			writeError(c, errInvalidRequestBody)
 			return
 		}
 	}
@@ -490,7 +491,7 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 		Steer bool `json:"steer"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	if body.Steer {
@@ -562,7 +563,7 @@ func (h *Handlers) ReorderSoloQueue(c *gin.Context) {
 		IDs []string `json:"ids"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	if err := h.Solo.ReorderQueued(c.Param("id"), user, body.IDs); err != nil {

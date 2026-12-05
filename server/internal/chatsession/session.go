@@ -209,8 +209,15 @@ func (sn Snapshot) QueueState() map[string]any {
 // rejects the item.
 type Admit[T any] func(active T, hasActive bool, pending []T) error
 
-// ErrNotFound is returned by Remove / Reorder for an unknown item id.
-var ErrNotFound = errors.New("item not found")
+// Queue validation errors are also exposed by the review and Solo APIs.
+var (
+	ErrNotFound          = errors.New("item not found")
+	ErrItemIDRequired    = errors.New("item id required")
+	ErrItemIDsRequired   = errors.New("item ids required")
+	ErrRemoveActive      = errors.New("cannot remove active item")
+	ErrItemCountMismatch = errors.New("item count mismatch")
+	ErrDuplicateItemID   = errors.New("duplicate item id")
+)
 
 var (
 	errQueueFull    = apperr.New(http.StatusConflict, apperr.QueueFull, "the message queue is full; wait a moment", nil)
@@ -276,12 +283,12 @@ func (s *Session[T]) Restore(items []T) {
 func (s *Session[T]) Remove(id string) error {
 	id = strings.TrimSpace(id)
 	if id == "" {
-		return errors.New("item id required")
+		return ErrItemIDRequired
 	}
 	s.mu.Lock()
 	if s.hasActive && s.cfg.View(s.active).ID == id {
 		s.mu.Unlock()
-		return errors.New("cannot remove active item")
+		return ErrRemoveActive
 	}
 	idx := s.indexLocked(id)
 	if idx < 0 {
@@ -301,12 +308,12 @@ func (s *Session[T]) Remove(id string) error {
 // Reorder sets the pending order; ids must name every pending item once.
 func (s *Session[T]) Reorder(ids []string) error {
 	if len(ids) == 0 {
-		return errors.New("item ids required")
+		return ErrItemIDsRequired
 	}
 	s.mu.Lock()
 	if len(s.queue) != len(ids) {
 		s.mu.Unlock()
-		return errors.New("item count mismatch")
+		return ErrItemCountMismatch
 	}
 	byID := make(map[string]T, len(s.queue))
 	for _, it := range s.queue {
@@ -323,7 +330,7 @@ func (s *Session[T]) Reorder(ids []string) error {
 		}
 		if _, dup := seen[id]; dup {
 			s.mu.Unlock()
-			return errors.New("duplicate item id")
+			return ErrDuplicateItemID
 		}
 		seen[id] = struct{}{}
 		reordered = append(reordered, it)

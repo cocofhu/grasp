@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -79,6 +80,29 @@ func TestSaveRunArtifactHTTP(t *testing.T) {
 	res := decodeRunArtifact(t, w)
 	if w.Code != 200 || !res.Changed || res.Revision != 2 || res.NodeID != "research" || w.Header().Get("ETag") != res.ETag {
 		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+
+	const englishDiagnostic = "The content cannot be empty"
+	for _, tc := range []struct{ language, detail string }{
+		{"zh-CN", "内容不能为空"},
+		{"en", englishDiagnostic},
+	} {
+		t.Run("empty content in "+tc.language, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPut, "/api/runs/"+runID+"/artifacts/notes.md", bytes.NewBufferString(`{"content":""}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept-Language", tc.language)
+			req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: h.cookie})
+			w := httptest.NewRecorder()
+			h.r.ServeHTTP(w, req)
+			var body apperr.Response
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if w.Code != http.StatusBadRequest || body.Code != apperr.ArtifactInvalid ||
+				body.Message != englishDiagnostic || body.Error != englishDiagnostic || body.Params["detail"] != tc.detail {
+				t.Fatalf("invalid artifact: %d %s", w.Code, w.Body)
+			}
+		})
 	}
 
 	w = h.putArtifact(runID, "notes.md", "v3", `W/"stale"`, true)

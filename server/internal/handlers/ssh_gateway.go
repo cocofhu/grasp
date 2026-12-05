@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/gin-gonic/gin"
 )
 
@@ -65,7 +66,7 @@ func (h *Handlers) AddSSHKey(c *gin.Context) {
 	}
 	var body addSSHKeyBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	key, err := h.SSHKeys.Add(username, body.Name, body.PublicKey)
@@ -84,7 +85,7 @@ func (h *Handlers) DeleteSSHKey(c *gin.Context) {
 	}
 	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.SSHKeyIDInvalid, "invalid id", nil))
 		return
 	}
 	if err := h.SSHKeys.Delete(username, uint(id)); err != nil {
@@ -96,7 +97,7 @@ func (h *Handlers) DeleteSSHKey(c *gin.Context) {
 
 func (h *Handlers) sshKeyUser(c *gin.Context) (string, bool) {
 	if h.SSHKeys == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "ssh keys unavailable"})
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.SSHKeysUnavailable, "ssh keys unavailable", nil))
 		return "", false
 	}
 	return h.notificationUsername(c)

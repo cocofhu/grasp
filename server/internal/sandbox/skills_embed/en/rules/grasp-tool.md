@@ -46,6 +46,7 @@ Agent nodes **must** call `node_complete` once before ending:
 - `summary` / `error`: optional notes
 - `outputs`: optional, merged into the node outputs (such as `mr_url`, `branches`)
 - `checks`: optional self-check list
+- `handoff` is required for either status when the node has a downstream node. Summarize what that node needs to continue.
 
 Call it after writing the products (`set_*` / `write_artifact`). A node that is not marked fails.
 The platform's check order is fixed: **the default checks (products, gates and so on) must pass first → only then may a business RPC run**.

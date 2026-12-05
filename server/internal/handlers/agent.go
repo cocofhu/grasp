@@ -21,7 +21,7 @@ func (h *Handlers) ListAgents(c *gin.Context) {
 func (h *Handlers) GetAgent(c *gin.Context) {
 	a, ok := h.Agents.Get(c.Param("name"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, apperr.New(http.StatusNotFound, apperr.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
 		return
 	}
 	c.JSON(http.StatusOK, a)
@@ -85,7 +85,7 @@ func agentSaveStatus(err error) int {
 func (h *Handlers) CreateAgent(c *gin.Context) {
 	var b agentBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	name, err := services.NormalizeAndValidateAgentName(b.Name)
@@ -94,7 +94,7 @@ func (h *Handlers) CreateAgent(c *gin.Context) {
 		return
 	}
 	if h.Agents.Exists(name) {
-		c.JSON(http.StatusConflict, gin.H{"error": "agent already exists"})
+		writeError(c, apperr.New(http.StatusConflict, apperr.AgentNameTaken, "agent already exists", nil))
 		return
 	}
 	agent := b.toAgent(name)
@@ -120,7 +120,7 @@ func (h *Handlers) CreateAgent(c *gin.Context) {
 func (h *Handlers) SaveAgent(c *gin.Context) {
 	var b agentBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	name := c.Param("name")
@@ -163,7 +163,7 @@ func (h *Handlers) RenameAgent(c *gin.Context) {
 		Name string `json:"name"`
 	}
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	if services.IsProtectedOnboardingAgentName(old) || services.IsProtectedOnboardingAgentName(b.Name) {
@@ -180,11 +180,11 @@ func (h *Handlers) RenameAgent(c *gin.Context) {
 		return
 	}
 	if !h.Agents.Exists(old) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, apperr.New(http.StatusNotFound, apperr.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
 		return
 	}
 	if name != old && h.Agents.Exists(name) {
-		c.JSON(http.StatusConflict, gin.H{"error": "agent already exists"})
+		writeError(c, apperr.New(http.StatusConflict, apperr.AgentNameTaken, "agent already exists", nil))
 		return
 	}
 	if err := h.Agents.Rename(old, name); err != nil {
@@ -199,9 +199,7 @@ func (h *Handlers) RenameAgent(c *gin.Context) {
 			if rbErr := h.Agents.Rename(name, old); rbErr != nil {
 				_ = c.Error(err)
 				_ = c.Error(rbErr)
-				c.JSON(http.StatusInternalServerError, gin.H{
-					"error": err.Error() + "; rename rollback failed: " + rbErr.Error(),
-				})
+				writeError(c, apperr.New(http.StatusInternalServerError, apperr.AgentRenameRollbackFailed, "agent rename rollback failed", nil))
 				return
 			}
 			_ = c.Error(err)
@@ -220,7 +218,7 @@ func (h *Handlers) ExportAgent(c *gin.Context) {
 	raw, err := h.Agents.ExportZIP(name)
 	if err != nil {
 		if strings.Contains(err.Error(), "not found") {
-			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+			writeError(c, apperr.New(http.StatusNotFound, apperr.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
 			return
 		}
 		writeError(c, err)
@@ -235,12 +233,12 @@ func (h *Handlers) ExportAgent(c *gin.Context) {
 func (h *Handlers) ImportAgent(c *gin.Context) {
 	file, err := c.FormFile("file")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file is required"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.UploadFileRequired, "file is required", nil))
 		return
 	}
 	targetName := strings.TrimSpace(c.PostForm("targetName"))
 	if targetName == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "targetName is required"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.AgentTargetNameRequired, "targetName is required", nil))
 		return
 	}
 	mode := services.ImportZIPMode(strings.TrimSpace(c.PostForm("mode")))

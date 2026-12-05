@@ -32,7 +32,7 @@ func (h *Handlers) ListWorkflows(c *gin.Context) {
 func (h *Handlers) GetWorkflow(c *gin.Context) {
 	wf, ok := h.WF.Get(c.Param("id"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errWorkflowNotFound)
 		return
 	}
 	if snap, found := h.WF.PublishedSnapshot(wf); found {
@@ -58,7 +58,7 @@ type workflowBody struct {
 func (h *Handlers) SaveWorkflow(c *gin.Context) {
 	var b workflowBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	if id := c.Param("id"); id != "" {
@@ -122,11 +122,11 @@ type workflowHomeVisibilityBody struct {
 func (h *Handlers) PatchWorkflowHomeVisibility(c *gin.Context) {
 	var b workflowHomeVisibilityBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	if b.ShowOnHome == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "showOnHome is required"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.WorkflowVisibilityRequired, "showOnHome is required", nil))
 		return
 	}
 	id := c.Param("id")
@@ -181,7 +181,7 @@ func (h *Handlers) PublishWorkflow(c *gin.Context) {
 func (h *Handlers) WorkflowVersions(c *gin.Context) {
 	id := c.Param("id")
 	if _, ok := h.WF.Get(id); !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errWorkflowNotFound)
 		return
 	}
 	c.JSON(http.StatusOK, h.WF.Versions(id))
@@ -190,7 +190,7 @@ func (h *Handlers) WorkflowVersions(c *gin.Context) {
 func (h *Handlers) WorkflowVersionGraph(c *gin.Context) {
 	version, err := strconv.Atoi(c.Param("version"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid version"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.WorkflowVersionInvalid, "invalid version", nil))
 		return
 	}
 	graph, err := h.WF.VersionGraph(c.Param("id"), version)
@@ -218,7 +218,7 @@ func (h *Handlers) ImportWorkflow(c *gin.Context) {
 func (h *Handlers) RestoreWorkflowVersion(c *gin.Context) {
 	version, err := strconv.Atoi(c.Param("version"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid version"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.WorkflowVersionInvalid, "invalid version", nil))
 		return
 	}
 	wf, err := h.WF.Restore(c.Param("id"), version)
@@ -267,7 +267,7 @@ func (h *Handlers) DeleteWorkflow(c *gin.Context) {
 func (h *Handlers) CopyWorkflowPreview(c *gin.Context) {
 	suggested, sourceName, sourceID, err := h.WF.CopyPreview(requestLanguage(c), c.Param("id"))
 	if errors.Is(err, services.ErrWorkflowNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errWorkflowNotFound)
 		return
 	}
 	if err != nil {
@@ -288,12 +288,12 @@ type copyWorkflowBody struct {
 func (h *Handlers) CopyWorkflow(c *gin.Context) {
 	var b copyWorkflowBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	wf, err := h.WF.Copy(c.Param("id"), b.Name)
 	if errors.Is(err, services.ErrWorkflowNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errWorkflowNotFound)
 		return
 	}
 	if err != nil {

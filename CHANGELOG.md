@@ -4,6 +4,14 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 保存空白文本产物时，中文界面会显示「内容不能为空」。HTTP 错误和 WebSocket 拒绝提示中的校验详情也会跟随请求语言。
+
+- 预览分享页、公开审批、嵌入式会话和 Live 变体按界面语言提示失败原因。链接失效、权限不足或回复失败时，访客可以看到中英文提示，内部服务诊断只写入服务端日志。
+
+- 切换语言重跑新手向导时，Solo 会为新会话切换默认语言和内置说明。沿用当前语言时，用户改写或删除的说明会静默保留。换语言时遇到自定义说明，或配置语言与内置说明冲突时，完成页会提示到 Agent Studio 检查。
+
+- Agent 读取带上下文的目录错误时，也能看到所选语言的原因。
+
 - 修复 Solo 在 Cursor 启动本轮时点击「停止」后，后台仍在运行、下一条消息报 `a turn is already running` 的问题。沙箱运行时更新后生效。
 
 - 工具时间线中，浏览器与桌面操作类工具（Click、Fill Form、Take Screenshot、Navigate Page 等 chrome-devtools / desktop MCP 工具及 `computer` 工具）改用新的电脑图标，与应用预览的显示器图标区分。工具时间线的图标整体上移 1px，与文字视觉居中对齐。

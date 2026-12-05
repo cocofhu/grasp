@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -18,13 +19,13 @@ import (
 
 // Takeover error codes (HTTP 409 bodies; 404 for the not-found pair).
 const (
-	TakeoverNotAutoNode    = "not_auto_node"
-	TakeoverNodeNotCurrent = "node_not_current"
-	TakeoverNodeFinishing  = "node_finishing"
-	TakeoverRunNotRunning  = "run_not_running"
-	TakeoverServerHalting  = "server_halting"
-	TakeoverRunNotFound    = "run_not_found"
-	TakeoverNodeNotFound   = "node_not_found"
+	TakeoverNotAutoNode    = apperr.NotAutoNode
+	TakeoverNodeNotCurrent = apperr.NodeNotCurrent
+	TakeoverNodeFinishing  = apperr.NodeFinishing
+	TakeoverRunNotRunning  = apperr.RunNotRunning
+	TakeoverServerHalting  = apperr.ServerHalting
+	TakeoverRunNotFound    = apperr.RunNotFound
+	TakeoverNodeNotFound   = apperr.NodeNotFound
 )
 
 // Takeover result statuses / node states.

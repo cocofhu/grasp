@@ -1,3 +1,4 @@
+import { responseError } from '@/lib/api/apiErrors'
 import { req, rootWsUrl } from '@/lib/api/httpCore'
 import { GATE_SHARE_REQUEST_HEADER, GATE_SHARE_TOKEN_HEADER } from '@/lib/inbox/gateShareLink'
 import type { ScopedSessionModelCatalog } from '@/lib/solo/useSessionModelCatalog'
@@ -82,8 +83,7 @@ export function publicAppPreviewClient(token: string) {
       body: body ? JSON.stringify(body) : undefined,
     })
     if (!response.ok) {
-      const error = await response.json().catch(() => null)
-      throw Object.assign(new Error(error?.error || String(response.status)), { status: response.status, code: error?.code })
+      throw await responseError(response, String(response.status))
     }
     return decode(response)
   }
