@@ -1,11 +1,11 @@
 package services
 
 import (
-	"errors"
-	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/envauth"
 )
 
@@ -14,12 +14,8 @@ const (
 	EnvGitSSHKnownHosts = envauth.EnvGitSSHKnownHosts
 )
 
-// ErrSecretEnvKey is returned when an Agent / shared Agent env carries a
-// secret key (envauth.SecretEnvKeys); secrets are configured only through
-// workspace credentials.
-var ErrSecretEnvKey = errors.New("密钥请在工作区凭据中配置，环境变量不支持")
-
-// RejectSecretEnvKeys fails when env declares any envauth.SecretEnvKeys entry.
+// RejectSecretEnvKeys fails when env declares any envauth.SecretEnvKeys entry:
+// secrets are configured only through workspace credentials.
 func RejectSecretEnvKeys(env map[string]string) error {
 	var hits []string
 	for k := range env {
@@ -31,5 +27,6 @@ func RejectSecretEnvKeys(env map[string]string) error {
 		return nil
 	}
 	sort.Strings(hits)
-	return fmt.Errorf("%w %s", ErrSecretEnvKey, strings.Join(hits, " / "))
+	return apperr.New(http.StatusBadRequest, apperr.SecretEnvKey, "configure secrets as workspace credentials; environment variables cannot hold "+strings.Join(hits, ", "),
+		map[string]any{"keys": hits})
 }

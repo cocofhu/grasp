@@ -89,9 +89,9 @@ func (h *ModelConnectionHandlers) Capabilities(c *gin.Context) {
 func writeModelConnectionErr(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, services.ErrModelConnectionNotFound), errors.Is(err, services.ErrCredentialNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusNotFound, err)
 	case errors.Is(err, services.ErrModelConnectionInvalid), errors.Is(err, services.ErrModelBindingInvalid):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 	default:
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "model connection operation failed"})
 	}

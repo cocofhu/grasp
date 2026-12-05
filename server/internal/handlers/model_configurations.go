@@ -71,9 +71,9 @@ func (h *ModelConfigurationHandlers) Delete(c *gin.Context) {
 func writeModelConfigurationErr(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, services.ErrModelConfigurationNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusNotFound, err)
 	case errors.Is(err, services.ErrModelConfigurationInvalid), errors.Is(err, services.ErrModelBindingInvalid):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 	default:
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "model configuration operation failed"})
 	}

@@ -37,14 +37,12 @@ vi.mock('@/lib/api/api', () => ({
         listToolCapabilities: async () => ({ items: ['cursor','claude_code','codebuddy','trae','codex'].map((toolId) => ({ toolId, modes: ['platform'], protocols: [], adapterState: 'existing' })).concat([{ toolId: 'opencode', modes: ['connection'], protocols: ['openai-chat-completions'], adapterState: 'existing' }]) }),
     listAgentTeamTemplates: async () => ({
       items: [
-        { id: 'test', embedName: 'TestAgent', roleLabelZh: '测试工程师', summary: '测试验证' },
+        { id: 'test', embedName: 'TestAgent' },
         {
           id: 'preflight',
           embedName: 'PreflightAgent',
-          roleLabelZh: '环境确认工程师',
-          summary: '环境确认',
         },
-        { id: 'implement', embedName: 'ImplementAgent', roleLabelZh: '实现工程师', summary: '实现' },
+        { id: 'implement', embedName: 'ImplementAgent' },
       ],
     }),
     getSharedAgentConfig: () => getSharedAgentConfig(),
@@ -297,7 +295,7 @@ describe('AgentCreateWizard 3-step IA', () => {
     const search = document.body.querySelector(
       '[data-testid="agent-template-select-search"]',
     ) as HTMLInputElement
-    search.value = '测试'
+    search.value = 'TestAgent'
     search.dispatchEvent(new Event('input', { bubbles: true }))
     await flushPromises()
     const testOpt = document.body.querySelector(

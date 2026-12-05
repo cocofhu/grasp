@@ -42,8 +42,7 @@ func (h *Handlers) CreatePreviewIssue(c *gin.Context) {
 	}
 	issue, err := h.Issues.Create(runID, nodeID, body.Body, strings.TrimSpace(body.Selector), body.Port, body.Images)
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, issue)
@@ -68,8 +67,7 @@ func (h *Handlers) DeletePreviewIssue(c *gin.Context) {
 		return
 	}
 	if err := h.Issues.Delete(c.Param("id"), c.Param("nodeId"), c.Param("issueId")); err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})

@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -143,7 +145,7 @@ func (s *AgentService) ImportZIP(raw []byte, targetName string, mode ImportZIPMo
 func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int) (agentExportJSON, []AgentFile, error) {
 	zr, err := zip.NewReader(r, size)
 	if err != nil {
-		return agentExportJSON{}, nil, fmt.Errorf("ZIP 格式非法：%v", err)
+		return agentExportJSON{}, nil, errZIPInvalid(err)
 	}
 	prefix = strings.TrimPrefix(filepath.ToSlash(prefix), "./")
 	if prefix != "" && !strings.HasSuffix(prefix, "/") {
@@ -171,22 +173,22 @@ func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int) (
 		}
 		if name == "agent.json" {
 			if foundMeta {
-				return agentExportJSON{}, nil, fmt.Errorf("ZIP 包含多个 agent.json")
+				return agentExportJSON{}, nil, apperr.New(http.StatusBadRequest, apperr.AgentJSONDuplicate, "the ZIP contains more than one agent.json", nil)
 			}
 			rc, err := f.Open()
 			if err != nil {
-				return agentExportJSON{}, nil, fmt.Errorf("无法读取 agent.json：%v", err)
+				return agentExportJSON{}, nil, errZIPRead(f.Name, err)
 			}
 			b, err := io.ReadAll(rc)
 			_ = rc.Close()
 			if err != nil {
-				return agentExportJSON{}, nil, fmt.Errorf("无法读取 agent.json：%v", err)
+				return agentExportJSON{}, nil, errZIPRead(f.Name, err)
 			}
 			if err := json.Unmarshal(b, &export); err != nil {
-				return agentExportJSON{}, nil, fmt.Errorf("agent.json 格式无效：%w", err)
+				return agentExportJSON{}, nil, apperr.Wrap(err, http.StatusBadRequest, apperr.AgentJSONInvalid, "agent.json is invalid: "+err.Error(), map[string]any{"detail": err.Error()})
 			}
 			if export.SchemaVersion != AgentExportSchemaVersion {
-				return agentExportJSON{}, nil, fmt.Errorf("不支持的 schemaVersion：%d。当前仅支持 schemaVersion=%d。", export.SchemaVersion, AgentExportSchemaVersion)
+				return agentExportJSON{}, nil, errSchemaUnsupported(export.SchemaVersion, AgentExportSchemaVersion)
 			}
 			if err := validateAgentLanguage(export.Language); err != nil {
 				return agentExportJSON{}, nil, err
@@ -197,25 +199,25 @@ func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int) (
 
 		rel := safeRel(name)
 		if rel == "" || strings.Contains(name, "..") || strings.HasPrefix(name, "/") || filepath.IsAbs(name) {
-			return agentExportJSON{}, nil, fmt.Errorf("ZIP 包含非法路径：%s", f.Name)
+			return agentExportJSON{}, nil, errZIPPath(f.Name)
 		}
 		rc, err := f.Open()
 		if err != nil {
-			return agentExportJSON{}, nil, fmt.Errorf("无法读取 %s：%v", f.Name, err)
+			return agentExportJSON{}, nil, errZIPRead(f.Name, err)
 		}
 		body, err := io.ReadAll(rc)
 		_ = rc.Close()
 		if err != nil {
-			return agentExportJSON{}, nil, fmt.Errorf("无法读取 %s：%v", f.Name, err)
+			return agentExportJSON{}, nil, errZIPRead(f.Name, err)
 		}
 		if maxFileBytes > 0 && len(body) > maxFileBytes {
-			return agentExportJSON{}, nil, fmt.Errorf("工作区文件 %s %w", name, ErrWorkspaceFileTooLarge)
+			return agentExportJSON{}, nil, apperr.New(http.StatusBadRequest, apperr.WorkspaceFileTooLarge, "workspace file "+name+" exceeds the 1 MiB limit", map[string]any{"file": name})
 		}
 		files = append(files, AgentFile{Path: rel, Content: string(body)})
 	}
 
 	if !foundMeta {
-		return agentExportJSON{}, nil, fmt.Errorf("ZIP 缺少根目录 agent.json")
+		return agentExportJSON{}, nil, apperr.New(http.StatusBadRequest, apperr.AgentJSONMissing, "the ZIP has no agent.json at its root", nil)
 	}
 	return export, files, nil
 }
@@ -246,7 +248,7 @@ func (s *AgentService) applyAgentExport(export agentExportJSON, files []AgentFil
 	workRoot := filepath.Join(s.root, safeName, WorkDirName)
 	for _, f := range files {
 		if _, err := underRoot(workRoot, f.Path); err != nil {
-			return Agent{}, fmt.Errorf("ZIP 包含非法路径：%s", f.Path)
+			return Agent{}, errZIPPath(f.Path)
 		}
 	}
 
@@ -282,4 +284,16 @@ func (s *AgentService) applyAgentExport(export agentExportJSON, files []AgentFil
 		return Agent{}, fmt.Errorf("import succeeded but agent %q missing", targetName)
 	}
 	return out, nil
+}
+
+func errZIPInvalid(cause error) error {
+	return apperr.Wrap(cause, http.StatusBadRequest, apperr.ZIPInvalid, "the ZIP is invalid or damaged", nil)
+}
+
+func errZIPPath(path string) error {
+	return apperr.New(http.StatusBadRequest, apperr.ZIPPathInvalid, "the ZIP contains an invalid path: "+path, map[string]any{"path": path})
+}
+
+func errZIPRead(file string, cause error) error {
+	return apperr.Wrap(cause, http.StatusBadRequest, apperr.ZIPReadFailed, fmt.Sprintf("cannot read %s: %v", file, cause), map[string]any{"file": file, "detail": cause.Error()})
 }

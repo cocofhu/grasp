@@ -106,11 +106,10 @@ func (h *Handlers) PlatformStatus(c *gin.Context) {
 	st, err := h.Dash.PlatformStatus(c.Request.Context(), q)
 	if err != nil {
 		if errors.Is(err, services.ErrInvalidTokenStatsTimezone) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusBadRequest, err)
 			return
 		}
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	st.RunningCount += h.workingWaitingRunCount()

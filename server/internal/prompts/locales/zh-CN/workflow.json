@@ -1,0 +1,4 @@
+{
+  "copy_name": "{{.Name}} 副本",
+  "copy_name_numbered": "{{.Name}} 副本({{.N}})"
+}

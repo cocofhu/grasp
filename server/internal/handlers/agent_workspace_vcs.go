@@ -26,8 +26,7 @@ func (h *Handlers) ListAgentWorkspaceRevisions(c *gin.Context) {
 	}
 	revs, err := h.Agents.Vcs.ListRevisions(name, 100)
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"revisions": revs})
@@ -63,7 +62,7 @@ func (h *Handlers) RestoreAgentWorkspaceRevision(c *gin.Context) {
 	}
 	var b restoreWorkspaceBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	newSha, err := h.Agents.RestoreWorkspaceVcs(name, sha, sessionUsername(c), strings.TrimSpace(b.Reason))

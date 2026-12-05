@@ -32,7 +32,7 @@ func (h *Handlers) SaveRunArtifact(c *gin.Context) {
 		_ = c.Error(err)
 		ae, ok := engine.AsArtifactEditError(err)
 		if !ok {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			writeError(c, err)
 			return
 		}
 		body := gin.H{"error": ae.Msg, "code": ae.Code}

@@ -40,7 +40,7 @@ func (h *Handlers) SetVisitModel(c *gin.Context) {
 	}
 	var body visitModelBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	runID, nodeID := c.Param("id"), c.Param("nodeId")

@@ -949,4 +949,7 @@ const (
 	VerdictReviewRequestChanges Key = "verdict.review_request_changes"
 	VerdictTestResultUnreadable Key = "verdict.test_result_unreadable"
 	VerdictTestsFailed          Key = "verdict.tests_failed"
+
+	WorkflowCopyName         Key = "workflow.copy_name"
+	WorkflowCopyNameNumbered Key = "workflow.copy_name_numbered"
 )

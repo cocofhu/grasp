@@ -25,6 +25,27 @@ describe('req error mapping', () => {
     await expect(req('/x')).rejects.toMatchObject({ status: 400, code: 'repo_dir_conflict', message, params })
   })
 
+  it.each([
+    ['en', 'The import failed and was rolled back: The ZIP contains an invalid path: ../x'],
+    ['zh-CN', '导入失败，已整次回滚：ZIP 包含非法路径：../x'],
+  ] as const)('translates a cause carried as a coded parameter in %s', async (locale, message) => {
+    i18n.global.setLocaleMessage(locale, await loadLocaleMessages(locale))
+    i18n.global.locale.value = locale
+    const cause = { code: 'zip_path_invalid', message: 'the ZIP contains an invalid path: ../x', params: { path: '../x' } }
+    respond(400, { code: 'import_rolled_back', message: 'fallback', params: { detail: cause } })
+    await expect(req('/x')).rejects.toMatchObject({ code: 'import_rolled_back', message })
+  })
+
+  it.each([
+    ['en', 'Agent inactivity timeout cannot be greater than 120.'],
+    ['zh-CN', 'Agent 无活动超时 不能大于 120'],
+  ] as const)('names the setting of a range error in %s', async (locale, message) => {
+    i18n.global.setLocaleMessage(locale, await loadLocaleMessages(locale))
+    i18n.global.locale.value = locale
+    respond(400, { code: 'setting_above_max', message: 'fallback', params: { setting: 'agent_idle_timeout_minutes', max: 120 } })
+    await expect(req('/x')).rejects.toMatchObject({ code: 'setting_above_max', message })
+  })
+
   it('keeps the legacy copy when another endpoint uses the same code', async () => {
     i18n.global.setLocaleMessage('en', await loadLocaleMessages('en'))
     i18n.global.locale.value = 'en'

@@ -59,7 +59,7 @@ func (h *Handlers) PutSharedAgent(c *gin.Context) {
 	}
 	var b sharedAgentBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	cfg := services.SharedAgentConfig{
@@ -73,12 +73,11 @@ func (h *Handlers) PutSharedAgent(c *gin.Context) {
 		cfg.Env = map[string]string{}
 	}
 	if err := h.SharedAgent.Save(cfg); err != nil {
-		_ = c.Error(err)
 		status := http.StatusInternalServerError
-		if errors.Is(err, services.ErrSecretEnvKey) || errors.Is(err, services.ErrInvalidAcpBackend) || errors.Is(err, services.ErrInvalidAgent) {
+		if errors.Is(err, services.ErrInvalidAcpBackend) || errors.Is(err, services.ErrInvalidAgent) {
 			status = http.StatusBadRequest
 		}
-		c.JSON(status, gin.H{"error": err.Error()})
+		writeErrorStatus(c, status, err)
 		return
 	}
 	c.JSON(http.StatusOK, sharedAgentDTO(h.SharedAgent.Get()))

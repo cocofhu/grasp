@@ -67,7 +67,7 @@ func (h *Handlers) RunNodeSandbox(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"found": false})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, v)
@@ -124,7 +124,7 @@ func (h *Handlers) GetSandbox(c *gin.Context) {
 	}
 	v, err := h.Sbx.GetView(c.Request.Context(), id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusNotFound, err)
 		return
 	}
 	c.JSON(http.StatusOK, v)
@@ -144,8 +144,7 @@ func (h *Handlers) SandboxCapacity(c *gin.Context) {
 func (h *Handlers) ListSandboxes(c *gin.Context) {
 	views, err := h.Sbx.List(c.Request.Context())
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, views)
@@ -159,7 +158,7 @@ func (h *Handlers) StopSandbox(c *gin.Context) {
 		return
 	}
 	if err := h.Sbx.Stop(c.Request.Context(), id); err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "stopped"})
@@ -173,7 +172,7 @@ func (h *Handlers) DestroySandbox(c *gin.Context) {
 		return
 	}
 	if err := h.Sbx.Destroy(c.Request.Context(), id); err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})

@@ -63,17 +63,17 @@ func (h *Handlers) ImportWorkspaceAgents(c *gin.Context) {
 	}
 	f, err := file.Open()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	defer func() { _ = f.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(f, services.WorkspaceAgentsBundleMaxBytes+1))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if int64(len(raw)) > services.WorkspaceAgentsBundleMaxBytes {
-		c.JSON(http.StatusBadRequest, gin.H{"error": services.ErrWorkspaceBundleTooLarge.Error()})
+		writeError(c, services.ErrWorkspaceBundleTooLarge)
 		return
 	}
 	result, err := h.Agents.ImportWorkspaceAgentsZIP(raw, mode)
@@ -85,29 +85,15 @@ func (h *Handlers) ImportWorkspaceAgents(c *gin.Context) {
 }
 
 func writeWorkspaceAgentsError(c *gin.Context, err error) {
+	status := http.StatusInternalServerError
 	switch {
-	case errors.Is(err, services.ErrWorkspaceBundleTooLarge),
-		errors.Is(err, services.ErrWorkspaceBundleMissingManifest),
-		errors.Is(err, services.ErrWorkspaceBundleSingleAgent),
-		errors.Is(err, services.ErrWorkspaceBundleInvalidKind),
-		errors.Is(err, services.ErrWorkspaceBundleBadSchema),
-		errors.Is(err, services.ErrWorkspaceBundleInvalidZip),
-		errors.Is(err, services.ErrWorkspaceBundleRootAgentJSON),
-		errors.Is(err, services.ErrWorkspaceBundleNestedZip),
-		errors.Is(err, services.ErrWorkspaceBundleReadManifest),
-		errors.Is(err, services.ErrWorkspaceBundleInvalidManifest),
-		errors.Is(err, services.ErrWorkspaceImportMode),
-		errors.Is(err, services.ErrWorkspaceImportRolledBack),
-		errors.Is(err, services.ErrWorkspaceFileTooLarge),
+	case errors.Is(err, services.ErrWorkspaceImportMode),
 		errors.Is(err, services.ErrInvalidAgentName),
 		errors.Is(err, services.ErrInvalidAcpBackend),
-		errors.Is(err, services.ErrInvalidAgentLanguage),
-		errors.Is(err, services.ErrSecretEnvKey):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-	default:
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		errors.Is(err, services.ErrInvalidAgentLanguage):
+		status = http.StatusBadRequest
 	}
+	writeErrorStatus(c, status, err)
 }
 
 // contentDispositionAttachment quotes filename and adds RFC 5987 filename*.

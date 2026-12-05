@@ -105,12 +105,12 @@ func (h *Handlers) StartRun(c *gin.Context) {
 	}
 	trigger, err := models.ResolveTrigger(b.Trigger, models.TriggerManual)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	tags, err := models.NormalizeRunTags(b.Tags)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	launch := launchChoiceFromBody(b)
@@ -276,7 +276,7 @@ func (h *Handlers) CancelRun(c *gin.Context) {
 	}
 	actor := h.auditActorFromContext(c)
 	if err := h.Eng.Cancel(runID); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	h.recordAudit(services.AuditRecord{
@@ -302,10 +302,9 @@ func (h *Handlers) DeleteRun(c *gin.Context) {
 		case errors.Is(err, services.ErrRunNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 		case errors.Is(err, services.ErrRunNotDeletable):
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusConflict, err)
 		default:
-			_ = c.Error(err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			writeError(c, err)
 		}
 		return
 	}
@@ -332,7 +331,7 @@ func (h *Handlers) UpdateRunPriority(c *gin.Context) {
 	}
 	run, err := h.Eng.UpdateRunPriority(runID, b.Priority)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -362,7 +361,7 @@ func (h *Handlers) UpdateRunTitle(c *gin.Context) {
 	}
 	run, err := h.Eng.UpdateRunTitle(runID, b.Title)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -383,7 +382,7 @@ func (h *Handlers) SetRunKeepAlive(c *gin.Context) {
 		return
 	}
 	if err := h.Sbx.SetRunKeepAlive(runID, on); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"id": runID, "keepAlive": on})
@@ -408,7 +407,7 @@ func (h *Handlers) ResumeRun(c *gin.Context) {
 		return
 	}
 	if err := h.Eng.ResumeFrom(runID, b.NodeID); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "resumed"})

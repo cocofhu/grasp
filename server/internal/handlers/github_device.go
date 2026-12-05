@@ -46,7 +46,7 @@ func (h *Handlers) StartGitHubDevice(c *gin.Context) {
 	}
 	var b githubDeviceStartBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	out, err := h.GitHubDevice.Start(c.Request.Context(), githubDeviceOwner(c), b.Name, b.CredentialID)

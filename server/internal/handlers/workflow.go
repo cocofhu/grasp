@@ -58,7 +58,7 @@ type workflowBody struct {
 func (h *Handlers) SaveWorkflow(c *gin.Context) {
 	var b workflowBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if id := c.Param("id"); id != "" {
@@ -87,18 +87,11 @@ func (h *Handlers) SaveWorkflow(c *gin.Context) {
 		wf.ShowOnHome = existing.ShowOnHome
 	}
 	if err := h.WF.Save(&wf); err != nil {
-		switch {
-		case errors.Is(err, services.ErrEmptyWorkflowName), errors.Is(err, services.ErrWorkflowRepo),
-			errors.Is(err, services.ErrInvalidWorkflowLanguage),
-			errors.Is(err, services.ErrSecretPlaceholderOnNewKey),
-			errors.Is(err, services.ErrSecretPlaceholderOnPublicValue):
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		case errors.Is(err, services.ErrWorkflowNameExists):
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-		default:
-			_ = c.Error(err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		status := http.StatusInternalServerError
+		if errors.Is(err, services.ErrInvalidWorkflowLanguage) {
+			status = http.StatusBadRequest
 		}
+		writeErrorStatus(c, status, err)
 		return
 	}
 	action := models.AuditActionWorkflowUpdate
@@ -133,7 +126,7 @@ type workflowHomeVisibilityBody struct {
 func (h *Handlers) PatchWorkflowHomeVisibility(c *gin.Context) {
 	var b workflowHomeVisibilityBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if b.ShowOnHome == nil {
@@ -145,10 +138,9 @@ func (h *Handlers) PatchWorkflowHomeVisibility(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, services.ErrWorkflowNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusNotFound, err)
 		default:
-			_ = c.Error(err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			writeError(c, err)
 		}
 		return
 	}
@@ -207,7 +199,7 @@ func (h *Handlers) WorkflowVersionGraph(c *gin.Context) {
 	}
 	graph, err := h.WF.VersionGraph(c.Param("id"), version)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusNotFound, err)
 		return
 	}
 	c.JSON(http.StatusOK, graphDTO(graph))
@@ -219,9 +211,9 @@ func (h *Handlers) ImportWorkflow(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "request body could not be read", nil))
 		return
 	}
-	wf, err := h.WF.Import(raw)
+	wf, err := h.WF.Import(requestLanguage(c), raw)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, workflowDTO(wf))
@@ -235,14 +227,11 @@ func (h *Handlers) RestoreWorkflowVersion(c *gin.Context) {
 	}
 	wf, err := h.WF.Restore(c.Param("id"), version)
 	if err != nil {
-		switch {
-		case errors.Is(err, services.ErrWorkflowNotFound), errors.Is(err, services.ErrWorkflowVersionNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		case errors.Is(err, services.ErrWorkflowNameExists):
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-		default:
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		status := http.StatusBadRequest
+		if errors.Is(err, services.ErrWorkflowNotFound) || errors.Is(err, services.ErrWorkflowVersionNotFound) {
+			status = http.StatusNotFound
 		}
+		writeErrorStatus(c, status, err)
 		return
 	}
 	h.recordAudit(services.AuditRecord{
@@ -262,8 +251,7 @@ func (h *Handlers) DeleteWorkflow(c *gin.Context) {
 	_, existed := h.WF.Get(id)
 	actor := h.auditActorFromContext(c)
 	if err := h.WF.Delete(id); err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	if existed {
@@ -281,14 +269,13 @@ func (h *Handlers) DeleteWorkflow(c *gin.Context) {
 }
 
 func (h *Handlers) CopyWorkflowPreview(c *gin.Context) {
-	suggested, sourceName, sourceID, err := h.WF.CopyPreview(c.Param("id"))
+	suggested, sourceName, sourceID, err := h.WF.CopyPreview(requestLanguage(c), c.Param("id"))
 	if errors.Is(err, services.ErrWorkflowNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 		return
 	}
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -313,17 +300,12 @@ func (h *Handlers) CopyWorkflow(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 		return
 	}
-	if errors.Is(err, services.ErrEmptyWorkflowName) || errors.Is(err, services.ErrInvalidWorkflowLanguage) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	if errors.Is(err, services.ErrWorkflowNameExists) {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+	if errors.Is(err, services.ErrInvalidWorkflowLanguage) {
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, workflowDTO(wf))

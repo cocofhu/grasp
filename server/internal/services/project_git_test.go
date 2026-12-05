@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -114,10 +115,10 @@ func TestWorkflowSaveValidatesBoundRepos(t *testing.T) {
 	if len(got.Defaults.Repos) != 1 || got.Defaults.Repos[0] != (models.RepoChoice{ProjectID: web.ID, Branch: "dev"}) {
 		t.Fatalf("repos = %+v", got.Defaults.Repos)
 	}
-	for _, bad := range []models.RepoChoice{{ProjectID: "missing"}, {ProjectID: web.ID, Branch: "a b"}} {
+	for code, bad := range map[string]models.RepoChoice{apperr.WorkflowRepoNotFound: {ProjectID: "missing"}, apperr.BranchInvalidRepo: {ProjectID: web.ID, Branch: "a b"}} {
 		next := got
 		next.Defaults = &models.WorkflowDefaults{Repos: []models.RepoChoice{bad}}
-		if err := workflows.Save(&next); !errors.Is(err, ErrWorkflowRepo) {
+		if err := workflows.Save(&next); !hasCode(err, code) {
 			t.Fatalf("%+v: err = %v", bad, err)
 		}
 	}

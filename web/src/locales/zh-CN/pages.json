@@ -644,7 +644,8 @@
         "emptyRunsTitle": "当前时间范围内暂无 Run",
         "emptyRunsDesc": "可切换到",
         "outcomeOk": "成功",
-        "outcomeFail": "失败"
+        "outcomeFail": "失败",
+        "runHasMcp": "含 MCP"
       },
       "adminRequired": "需要平台管理员权限",
       "metaTitle": "工作区信息",

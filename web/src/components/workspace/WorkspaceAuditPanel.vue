@@ -75,7 +75,9 @@ const runDdOptions = computed<AuditDdOption[]>(() =>
   runOptions.value.map((r) => ({
     value: r.runId,
     label: r.label,
-    sub: r.sub,
+    sub: [t(r.failed ? 'pages.workspace.audit.outcomeFail' : 'pages.workspace.audit.outcomeOk'), r.mcp ? t('pages.workspace.audit.runHasMcp') : '']
+      .filter(Boolean)
+      .join(' · '),
     dot: 'run',
   })),
 )

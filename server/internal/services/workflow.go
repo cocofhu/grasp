@@ -4,14 +4,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"reflect"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -19,9 +22,9 @@ import (
 
 var (
 	// ErrEmptyWorkflowName is returned when a workflow name is blank or whitespace-only.
-	ErrEmptyWorkflowName = errors.New("名称不能为空")
+	ErrEmptyWorkflowName = apperr.New(http.StatusBadRequest, apperr.WorkflowNameRequired, "enter a name", nil)
 	// ErrWorkflowNameExists is returned when another workflow already uses the name.
-	ErrWorkflowNameExists = errors.New("工作流名称已存在")
+	ErrWorkflowNameExists = apperr.New(http.StatusConflict, apperr.WorkflowNameExists, "a workflow with this name already exists", nil)
 	// ErrWorkflowNotFound is returned when the requested workflow does not exist.
 	ErrWorkflowNotFound = errors.New("workflow not found")
 	// ErrInvalidWorkflowLanguage is returned for unsupported workflow languages.
@@ -84,31 +87,29 @@ func (s *WorkflowService) listNames() []string {
 	return names
 }
 
-// SuggestCopyName returns a unique copy name following the page.html algorithm:
-// "{source} 副本", then "{source} 副本(2)", "(3)", … until unused.
-func SuggestCopyName(sourceName string, existingNames []string) string {
+// SuggestCopyName returns the first unused copy name in language l:
+// "{source} copy", then "{source} copy (2)", "(3)", ….
+func SuggestCopyName(l lang.Tag, sourceName string, existingNames []string) string {
 	existing := make(map[string]struct{}, len(existingNames))
 	for _, n := range existingNames {
 		existing[n] = struct{}{}
 	}
-	candidate := sourceName + " 副本"
-	n := 2
-	for {
+	candidate := prompts.Text(l, prompts.WorkflowCopyName, prompts.Args{"Name": sourceName})
+	for n := 2; ; n++ {
 		if _, ok := existing[candidate]; !ok {
 			return candidate
 		}
-		candidate = fmt.Sprintf("%s 副本(%d)", sourceName, n)
-		n++
+		candidate = prompts.Text(l, prompts.WorkflowCopyNameNumbered, prompts.Args{"Name": sourceName, "N": n})
 	}
 }
 
 // CopyPreview returns a unique suggested name for copying the source workflow.
-func (s *WorkflowService) CopyPreview(id string) (suggestedName, sourceName, sourceID string, err error) {
+func (s *WorkflowService) CopyPreview(l lang.Tag, id string) (suggestedName, sourceName, sourceID string, err error) {
 	src, ok := s.Get(id)
 	if !ok {
 		return "", "", "", ErrWorkflowNotFound
 	}
-	return SuggestCopyName(src.Name, s.listNames()), src.Name, src.ID, nil
+	return SuggestCopyName(l, src.Name, s.listNames()), src.Name, src.ID, nil
 }
 
 func deepCopyGraph(g models.Graph) (models.Graph, error) {
@@ -185,10 +186,6 @@ func newVersionRow(wf *models.WorkflowDef, source string, restoredFrom *int, at 
 	}
 }
 
-// ErrWorkflowRepo rejects a bound repository that is missing or has an
-// unusable branch.
-var ErrWorkflowRepo = errors.New("工作流绑定的仓库无效")
-
 // boundRepos trims and dedupes the bound repositories and checks each exists.
 func (s *WorkflowService) boundRepos(in []models.RepoChoice) ([]models.RepoChoice, error) {
 	if len(in) == 0 {
@@ -206,11 +203,11 @@ func (s *WorkflowService) boundRepos(in []models.RepoChoice) ([]models.RepoChoic
 			return nil, err
 		}
 		if n == 0 {
-			return nil, fmt.Errorf("%w：仓库 %s 不存在", ErrWorkflowRepo, id)
+			return nil, apperr.New(http.StatusBadRequest, apperr.WorkflowRepoNotFound, fmt.Sprintf("repository %s bound to the workflow does not exist", id), map[string]any{"repo": id})
 		}
 		branch := strings.TrimSpace(r.Branch)
 		if strings.ContainsAny(branch, " |,") {
-			return nil, fmt.Errorf("%w：仓库 %s 的分支名不能包含空格、| 或 ,", ErrWorkflowRepo, id)
+			return nil, apperr.New(http.StatusBadRequest, apperr.BranchInvalidRepo, fmt.Sprintf("the branch of repository %s cannot contain spaces, | or ,", id), map[string]any{"repo": id})
 		}
 		seen[id] = true
 		out = append(out, models.RepoChoice{ProjectID: id, Branch: branch})
@@ -685,13 +682,13 @@ func ValidateAgentProfiles(skills AgentGetter, g models.Graph) error {
 			label = n.ID
 		}
 		if _, ok := skills.Get(profile); !ok {
-			bad = append(bad, fmt.Sprintf("%s → %s（已删除）", label, profile))
+			bad = append(bad, label+" → "+profile)
 		}
 	}
 	if len(bad) == 0 {
 		return nil
 	}
-	return fmt.Errorf("存在不可用 Agent profile，请改选有效 Agent 后再保存：%s", strings.Join(bad, "；"))
+	return apperr.New(http.StatusBadRequest, apperr.WorkflowAgentsDeleted, "these nodes use deleted Agents: "+strings.Join(bad, ", "), map[string]any{"agents": bad})
 }
 
 // Catalog reads navigation metadata without graph bodies.

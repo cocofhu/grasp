@@ -1,7 +1,11 @@
 // Package apperr carries stable API error codes with localizable parameters.
 package apperr
 
-import "github.com/cocofhu/grasp/internal/lang"
+import (
+	"errors"
+
+	"github.com/cocofhu/grasp/internal/lang"
+)
 
 type Error struct {
 	Code   string
@@ -39,6 +43,20 @@ func (e *Error) Text(l lang.Tag) string {
 }
 
 func (e *Error) Unwrap() error { return e.cause }
+
+// Param carries err as a parameter of another error. A coded error keeps its
+// code and parameters, so the browser translates it as well; any other
+// renders in English when it can.
+func Param(err error) any {
+	var coded *Error
+	if errors.As(err, &coded) {
+		return coded.Response()
+	}
+	if t, ok := err.(interface{ Text(lang.Tag) string }); ok {
+		return t.Text(lang.EN)
+	}
+	return err.Error()
+}
 
 type Response struct {
 	Code    string         `json:"code"`

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
@@ -38,24 +39,26 @@ func TestPublicReactErrorUsesSessionSentinels(t *testing.T) {
 
 func TestWorkspaceAgentsErrorUsesImportSentinels(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	for _, sentinel := range []error{
-		services.ErrWorkspaceImportRolledBack, services.ErrWorkspaceImportMode, services.ErrWorkspaceFileTooLarge,
-		services.ErrWorkspaceBundleReadManifest, services.ErrWorkspaceBundleInvalidManifest,
+	for _, tc := range []struct {
+		err  error
+		code int
+	}{
+		{fmt.Errorf("import failed: %w", services.ErrWorkspaceImportMode), http.StatusBadRequest},
+		{errors.New(services.ErrWorkspaceImportMode.Error()), http.StatusInternalServerError},
+		{fmt.Errorf("import failed: %w", services.ErrWorkspaceBundleNestedZip), http.StatusBadRequest},
 	} {
-		for _, tc := range []struct {
-			err  error
-			code int
-		}{
-			{fmt.Errorf("import failed: %w", sentinel), http.StatusBadRequest},
-			{errors.New(sentinel.Error()), http.StatusInternalServerError},
-		} {
-			w := httptest.NewRecorder()
-			c, _ := gin.CreateTestContext(w)
-			writeWorkspaceAgentsError(c, tc.err)
-			if w.Code != tc.code {
-				t.Errorf("error %v yielded %d %s, want %d", tc.err, w.Code, w.Body, tc.code)
-			}
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		writeWorkspaceAgentsError(c, tc.err)
+		if w.Code != tc.code {
+			t.Errorf("error %v yielded %d %s, want %d", tc.err, w.Code, w.Body, tc.code)
 		}
+	}
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	writeWorkspaceAgentsError(c, services.ErrWorkspaceBundleNestedZip)
+	if !strings.Contains(w.Body.String(), `"code":"`+apperr.BundleNestedZIP+`"`) {
+		t.Errorf("coded import error lost its code: %s", w.Body)
 	}
 }
 

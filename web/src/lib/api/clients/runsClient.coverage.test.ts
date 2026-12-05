@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '../../shared/i18n'
 import { apiState } from '../httpCore'
 import { runsClient } from './runsClient'
 
@@ -53,7 +54,7 @@ describe('runsClient request coverage', () => {
 
     expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/runs', {
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Accept-Language': i18n.global.locale.value },
     })
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,

@@ -262,11 +262,13 @@ type AuditFacetResource struct {
 	Resource     string `json:"resource"`
 }
 
-// AuditFacetRun is a readable Run option for "按 Run 查看".
+// AuditFacetRun is a readable Run option for filtering by Run. Failed and MCP
+// say whether the Run has failed events and MCP calls in the filter.
 type AuditFacetRun struct {
-	RunID string `json:"runId"`
-	Label string `json:"label"`
-	Sub   string `json:"sub,omitempty"`
+	RunID  string `json:"runId"`
+	Label  string `json:"label"`
+	Failed bool   `json:"failed"`
+	MCP    bool   `json:"mcp"`
 }
 
 // AuditFacetNode is a node option scoped to a selected Run.
@@ -335,11 +337,9 @@ func (s *AuditService) listFacetRuns(base AuditListFilter) ([]AuditFacetRun, err
 			continue
 		}
 		seen[id] = true
-		out = append(out, AuditFacetRun{
-			RunID: id,
-			Label: ev.OccurredAt.Local().Format("2006-01-02 15:04") + " · " + shortRunID(id),
-			Sub:   s.runFacetSub(base, id),
-		})
+		run := AuditFacetRun{RunID: id, Label: ev.OccurredAt.Local().Format("2006-01-02 15:04") + " · " + shortRunID(id)}
+		run.Failed, run.MCP = s.runFacetOutcome(base, id)
+		out = append(out, run)
 	}
 	return out, nil
 }
@@ -355,7 +355,7 @@ func shortRunID(id string) string {
 	return short
 }
 
-func (s *AuditService) runFacetSub(base AuditListFilter, runID string) string {
+func (s *AuditService) runFacetOutcome(base AuditListFilter, runID string) (failed, hasMCP bool) {
 	f := base
 	f.RunID = runID
 	var mcp, fail int64
@@ -365,16 +365,7 @@ func (s *AuditService) runFacetSub(base AuditListFilter, runID string) string {
 	_ = s.applyFilter(s.db.Model(&models.AuditEvent{}), f).
 		Where("outcome = ?", models.AuditOutcomeFail).
 		Count(&fail).Error
-	parts := []string{}
-	if fail > 0 {
-		parts = append(parts, "失败")
-	} else {
-		parts = append(parts, "成功")
-	}
-	if mcp > 0 {
-		parts = append(parts, "含 MCP")
-	}
-	return strings.Join(parts, " · ")
+	return fail > 0, mcp > 0
 }
 
 func (s *AuditService) listFacetNodes(f AuditListFilter) ([]AuditFacetNode, error) {

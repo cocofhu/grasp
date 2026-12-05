@@ -4,9 +4,13 @@ import "slices"
 
 // Codes currently translated by the API error catalog.
 const (
+	AgentJSONDuplicate             = "agent_json_duplicate"
+	AgentJSONInvalid               = "agent_json_invalid"
+	AgentJSONMissing               = "agent_json_missing"
 	AgentModelConfigurationInvalid = "agent_model_configuration_invalid"
 	AgentNoBackend                 = "agent_no_backend"
 	AgentNotFound                  = "agent_not_found"
+	AgentProtected                 = "agent_protected"
 	AlreadyDone                    = "already_done"
 	AuditRequired                  = "audit_required"
 	BackupUnavailable              = "backup_unavailable"
@@ -14,6 +18,19 @@ const (
 	BindingsStaleRepo              = "bindings_stale_repo"
 	BranchInvalid                  = "branch_invalid"
 	BranchInvalidRepo              = "branch_invalid_repo"
+	BrandHomeSubtitleTooLong       = "brand_home_subtitle_too_long"
+	BrandProductNameTooLong        = "brand_product_name_too_long"
+	BundleAgentMissing             = "bundle_agent_missing"
+	BundleAgentNameInvalid         = "bundle_agent_name_invalid"
+	BundleAgentRenameFailed        = "bundle_agent_rename_failed"
+	BundleKindInvalid              = "bundle_kind_invalid"
+	BundleManifestInvalid          = "bundle_manifest_invalid"
+	BundleManifestMissing          = "bundle_manifest_missing"
+	BundleNestedZIP                = "bundle_nested_zip"
+	BundleRootAgentJSON            = "bundle_root_agent_json"
+	BundleSchemaUnsupported        = "bundle_schema_unsupported"
+	BundleSingleAgent              = "bundle_single_agent"
+	BundleTooLarge                 = "bundle_too_large"
 	ClarifyQueueFull               = "clarify_queue_full"
 	CommandContextShared           = "command_context_shared"
 	CommandHasAttachments          = "command_has_attachments"
@@ -45,8 +62,15 @@ const (
 	GitHubStatus                   = "github_status"
 	GitHubTimeout                  = "github_timeout"
 	GitHubUnauthorized             = "github_unauthorized"
+	ImportEdgeDangling             = "import_edge_dangling"
+	ImportFieldMissing             = "import_field_missing"
+	ImportJSONInvalid              = "import_json_invalid"
+	ImportRolledBack               = "import_rolled_back"
+	ImportSchemaUnsupported        = "import_schema_unsupported"
 	InvalidRequestBody             = "invalid_request_body"
+	KimiCodeAPIKeyOnly             = "kimi_code_api_key_only"
 	LiveUnsupported                = "live_unsupported"
+	ModelDisplayNameTooLong        = "model_display_name_too_long"
 	ModelNotInConfiguration        = "model_not_in_configuration"
 	ModelSwitchFailed              = "model_switch_failed"
 	ModelUnavailable               = "model_unavailable"
@@ -84,6 +108,9 @@ const (
 	SandboxNotRunning              = "sandbox_not_running"
 	SandboxRecoveryFailed          = "sandbox_recovery_failed"
 	SandboxSwitching               = "sandbox_switching"
+	SecretEnvKey                   = "secret_env_key"
+	SecretPlaceholderNewKey        = "secret_placeholder_new_key"
+	SecretPlaceholderPublicValue   = "secret_placeholder_public_value"
 	SelfReference                  = "self_reference"
 	ServiceTierUnavailable         = "service_tier_unavailable"
 	SessionActive                  = "session_active"
@@ -98,6 +125,9 @@ const (
 	SessionNotStopped              = "session_not_stopped"
 	SessionRecovering              = "session_recovering"
 	SessionStopped                 = "session_stopped"
+	SettingAboveMax                = "setting_above_max"
+	SettingBelowMin                = "setting_below_min"
+	SettingMemoryTooSmall          = "setting_memory_too_small"
 	ShareCancelDenied              = "share_cancel_denied"
 	ShareChatUnsupported           = "share_chat_unsupported"
 	ShareDecisionDenied            = "share_decision_denied"
@@ -108,6 +138,12 @@ const (
 	SkillNotFound                  = "skill_not_found"
 	SkillRequired                  = "skill_required"
 	SoloQueueFull                  = "solo_queue_full"
+	SSHKeyExists                   = "ssh_key_exists"
+	SSHKeyInvalid                  = "ssh_key_invalid"
+	SSHKeyLimit                    = "ssh_key_limit"
+	SSHKeyNotFound                 = "ssh_key_not_found"
+	SSHKeyRSATooShort              = "ssh_key_rsa_too_short"
+	SSHKeyTypeUnsupported          = "ssh_key_type_unsupported"
 	TitleRequired                  = "title_required"
 	TurnChanged                    = "turn_changed"
 	TurnNotFound                   = "turn_not_found"
@@ -119,13 +155,26 @@ const (
 	VisitorRequired                = "visitor_required"
 	VisitorsFull                   = "visitors_full"
 	WakeFailed                     = "wake_failed"
+	WorkflowAgentsDeleted          = "workflow_agents_deleted"
+	WorkflowNameExists             = "workflow_name_exists"
+	WorkflowNameRequired           = "workflow_name_required"
 	WorkflowReferenceRenameFailed  = "workflow_reference_rename_failed"
+	WorkflowRepoNotFound           = "workflow_repo_not_found"
+	WorkspaceFileTooLarge          = "workspace_file_too_large"
+	WorkspaceNameRequired          = "workspace_name_required"
+	ZIPInvalid                     = "zip_invalid"
+	ZIPPathInvalid                 = "zip_path_invalid"
+	ZIPReadFailed                  = "zip_read_failed"
 )
 
 var codes = []string{
+	AgentJSONDuplicate,
+	AgentJSONInvalid,
+	AgentJSONMissing,
 	AgentModelConfigurationInvalid,
 	AgentNoBackend,
 	AgentNotFound,
+	AgentProtected,
 	AlreadyDone,
 	AuditRequired,
 	BackupUnavailable,
@@ -133,6 +182,19 @@ var codes = []string{
 	BindingsStaleRepo,
 	BranchInvalid,
 	BranchInvalidRepo,
+	BrandHomeSubtitleTooLong,
+	BrandProductNameTooLong,
+	BundleAgentMissing,
+	BundleAgentNameInvalid,
+	BundleAgentRenameFailed,
+	BundleKindInvalid,
+	BundleManifestInvalid,
+	BundleManifestMissing,
+	BundleNestedZIP,
+	BundleRootAgentJSON,
+	BundleSchemaUnsupported,
+	BundleSingleAgent,
+	BundleTooLarge,
 	ClarifyQueueFull,
 	CommandContextShared,
 	CommandHasAttachments,
@@ -164,8 +226,15 @@ var codes = []string{
 	GitHubStatus,
 	GitHubTimeout,
 	GitHubUnauthorized,
+	ImportEdgeDangling,
+	ImportFieldMissing,
+	ImportJSONInvalid,
+	ImportRolledBack,
+	ImportSchemaUnsupported,
 	InvalidRequestBody,
+	KimiCodeAPIKeyOnly,
 	LiveUnsupported,
+	ModelDisplayNameTooLong,
 	ModelNotInConfiguration,
 	ModelSwitchFailed,
 	ModelUnavailable,
@@ -203,6 +272,9 @@ var codes = []string{
 	SandboxNotRunning,
 	SandboxRecoveryFailed,
 	SandboxSwitching,
+	SecretEnvKey,
+	SecretPlaceholderNewKey,
+	SecretPlaceholderPublicValue,
 	SelfReference,
 	ServiceTierUnavailable,
 	SessionActive,
@@ -217,6 +289,9 @@ var codes = []string{
 	SessionNotStopped,
 	SessionRecovering,
 	SessionStopped,
+	SettingAboveMax,
+	SettingBelowMin,
+	SettingMemoryTooSmall,
 	ShareCancelDenied,
 	ShareChatUnsupported,
 	ShareDecisionDenied,
@@ -227,6 +302,12 @@ var codes = []string{
 	SkillNotFound,
 	SkillRequired,
 	SoloQueueFull,
+	SSHKeyExists,
+	SSHKeyInvalid,
+	SSHKeyLimit,
+	SSHKeyNotFound,
+	SSHKeyRSATooShort,
+	SSHKeyTypeUnsupported,
 	TitleRequired,
 	TurnChanged,
 	TurnNotFound,
@@ -238,7 +319,16 @@ var codes = []string{
 	VisitorRequired,
 	VisitorsFull,
 	WakeFailed,
+	WorkflowAgentsDeleted,
+	WorkflowNameExists,
+	WorkflowNameRequired,
 	WorkflowReferenceRenameFailed,
+	WorkflowRepoNotFound,
+	WorkspaceFileTooLarge,
+	WorkspaceNameRequired,
+	ZIPInvalid,
+	ZIPPathInvalid,
+	ZIPReadFailed,
 }
 
 // Codes returns the stable codes that must have translations.

@@ -90,7 +90,7 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const sentAt = Date.now()
   const res = await fetch(BASE + path, {
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+    headers: { 'Content-Type': 'application/json', 'Accept-Language': i18n.global.locale.value, ...(init?.headers || {}) },
     ...init,
   })
   noteServerDate(res.headers?.get?.('date'), sentAt, Date.now())

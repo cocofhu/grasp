@@ -80,7 +80,7 @@ func (h *Handlers) CreateProject(c *gin.Context) {
 	}
 	var in services.ProjectInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	p, err := h.Solo.Projects().Create(in, user)
@@ -99,7 +99,7 @@ func (h *Handlers) UpdateProject(c *gin.Context) {
 	}
 	var in services.ProjectInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	p, err := h.Solo.Projects().Update(c.Param("id"), in)
@@ -160,7 +160,7 @@ func (h *Handlers) CreateSoloSession(c *gin.Context) {
 	}
 	var in services.SoloCreateInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	v, err := h.Solo.Create(c.Request.Context(), user, in)
@@ -239,7 +239,7 @@ func (h *Handlers) PatchSoloSession(c *gin.Context) {
 		Title string `json:"title"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	row, err := h.Solo.Rename(c.Param("id"), user, body.Title)
@@ -296,7 +296,7 @@ func (h *Handlers) SetSoloSessionModel(c *gin.Context) {
 		ServiceTier     *string `json:"serviceTier"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	v, err := h.Solo.SetCurrentModelRouteSettings(c.Request.Context(), c.Param("id"), user, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
@@ -490,7 +490,7 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 		Steer bool `json:"steer"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if body.Steer {
@@ -562,7 +562,7 @@ func (h *Handlers) ReorderSoloQueue(c *gin.Context) {
 		IDs []string `json:"ids"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if err := h.Solo.ReorderQueued(c.Param("id"), user, body.IDs); err != nil {

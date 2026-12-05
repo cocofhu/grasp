@@ -100,8 +100,8 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     apiMocks.exportAuditUrl.mockReturnValue('http://example.test/export')
     apiMocks.listAuditFacets.mockResolvedValue({
       runs: [
-        { runId: 'run-1', label: 'Run 1', sub: 'ok' },
-        { runId: 'run-2', label: 'Run 2', sub: 'fail' },
+        { runId: 'run-1', label: 'Run 1', failed: false, mcp: false },
+        { runId: 'run-2', label: 'Run 2', failed: true, mcp: true },
       ],
       nodes: [{ nodeId: 'n1', label: 'Node 1' }],
       resources: [

@@ -60,6 +60,10 @@ func TestAPIError(t *testing.T) {
 	if err.Params["detail"] != Text(lang.EN, ErrorsSandboxNotRunning, Args{"Status": "stopped"}) {
 		t.Fatalf("params = %v", err.Params)
 	}
+	coded := APIError(http.StatusConflict, ErrorsSandboxRecoveryFailed, Args{"Detail": errors.Join(APIError(http.StatusConflict, ErrorsSandboxNotRunning, Args{"Status": "stopped"}))})
+	if nested, ok := coded.Params["detail"].(apperr.Response); !ok || nested.Code != apperr.SandboxNotRunning || nested.Params["status"] != "stopped" {
+		t.Fatalf("a coded error arg must keep its code: %#v", coded.Params["detail"])
+	}
 	if got := Message(lang.ZH, err); got != Text(lang.ZH, ErrorsSandboxRecoveryFailed, Args{"Detail": cause}) {
 		t.Fatalf("Message(zh) = %q", got)
 	}

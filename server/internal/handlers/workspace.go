@@ -46,7 +46,7 @@ func (h *Handlers) UpdateWorkspace(c *gin.Context) {
 	}
 	var b workspaceUpdateBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	p, err := h.Workspace.Update(b.Name, b.Description, b.UnknownModelDisplayName)
@@ -118,7 +118,7 @@ func (h *Handlers) CreateCredential(c *gin.Context) {
 	}
 	var b services.CredentialInput
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	v, err := h.Credentials.Create(b)
@@ -137,7 +137,7 @@ func (h *Handlers) UpdateCredential(c *gin.Context) {
 	}
 	var b services.CredentialInput
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	v, err := h.Credentials.Update(c.Param("credentialId"), b)
@@ -222,29 +222,21 @@ func writeCredentialErr(c *gin.Context, err error) {
 			alias = taken.Alias
 		}
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "alias_taken", "alias": alias})
-	case errors.Is(err, models.ErrGitCredentialHost), errors.Is(err, services.ErrCredentialPurpose), errors.Is(err, services.ErrCredentialKnownHosts), errors.Is(err, services.ErrCredentialType), errors.Is(err, services.ErrCredentialName), errors.Is(err, services.ErrCredentialTarget), errors.Is(err, services.ErrCredentialEnvKey), errors.Is(err, services.ErrKimiCodeAPIKeyOnly), errors.Is(err, runtime.ErrCodexLoginFileEmpty), errors.Is(err, runtime.ErrCodexLoginFileAPIKey), errors.Is(err, runtime.ErrCodexLoginFileInvalid), errors.Is(err, runtime.ErrCodexLoginFileNoRefreshToken):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	case errors.Is(err, models.ErrGitCredentialHost), errors.Is(err, services.ErrCredentialPurpose), errors.Is(err, services.ErrCredentialKnownHosts), errors.Is(err, services.ErrCredentialType), errors.Is(err, services.ErrCredentialName), errors.Is(err, services.ErrCredentialTarget), errors.Is(err, services.ErrCredentialEnvKey), errors.Is(err, runtime.ErrCodexLoginFileEmpty), errors.Is(err, runtime.ErrCodexLoginFileAPIKey), errors.Is(err, runtime.ErrCodexLoginFileInvalid), errors.Is(err, runtime.ErrCodexLoginFileNoRefreshToken):
+		writeErrorStatus(c, http.StatusBadRequest, err)
 	case errors.Is(err, services.ErrCredentialNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusNotFound, err)
 	case isSecretsKeyErr(err):
 		writeSecretsKeyErr(c, err)
 	default:
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 	}
 }
 
 func writeWorkspaceErr(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, services.ErrEmptyWorkspaceName),
-		errors.Is(err, services.ErrSecretPlaceholderOnNewKey),
-		errors.Is(err, services.ErrSecretPlaceholderOnPublicValue),
-		errors.Is(err, services.ErrUnknownModelDisplayNameTooLong):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-	case errors.Is(err, services.ErrWorkspaceMissing):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	default:
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	status := http.StatusInternalServerError
+	if errors.Is(err, services.ErrWorkspaceMissing) {
+		status = http.StatusNotFound
 	}
+	writeErrorStatus(c, status, err)
 }

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/apperr"
 )
 
 func saveBundleAgent(t *testing.T, s *AgentService, a Agent) {
@@ -140,7 +142,7 @@ func TestWorkspaceAgentsBundleRejectsInvalidInput(t *testing.T) {
 	if _, err := s.ImportWorkspaceAgentsZIP(single, ImportWorkspaceAgentsRename); !errors.Is(err, ErrWorkspaceBundleSingleAgent) {
 		t.Fatalf("single agent zip: %v", err)
 	}
-	if _, err := s.ImportWorkspaceAgentsZIP([]byte("not a zip"), ImportWorkspaceAgentsRename); !errors.Is(err, ErrWorkspaceBundleInvalidZip) {
+	if _, err := s.ImportWorkspaceAgentsZIP([]byte("not a zip"), ImportWorkspaceAgentsRename); !hasCode(err, apperr.ZIPInvalid) {
 		t.Fatalf("invalid zip: %v", err)
 	}
 	bundle, err := s.ExportWorkspaceAgentsZIP()

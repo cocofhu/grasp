@@ -182,8 +182,6 @@ export interface AgentCapabilities {
 export interface AgentTemplate {
   id: string
   embedName: string
-  roleLabelZh: string
-  summary: string
   capabilities?: AgentCapabilities
 }
 
@@ -481,8 +479,6 @@ export interface PlatformStatusMetrics {
 /** A setting's configured value, source, and editability. */
 export interface SettingItem {
   key: string
-  label: string
-  unit?: string
   value: number
   min: number
   // max is the ceiling, absent when the knob has none.

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -42,7 +43,7 @@ func TestWorkflowGraphLanguageImportAndCopy(t *testing.T) {
 	env := validEnvelope("English workflow")
 	env.Graph.Language = "en"
 	env.Graph.Nodes[0].Language = "zh-CN"
-	wf, err := s.Import(envelopeJSON(env))
+	wf, err := s.Import(lang.ZH, envelopeJSON(env))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +57,7 @@ func TestWorkflowGraphLanguageImportAndCopy(t *testing.T) {
 		}
 	}
 	env.Graph.Language = "fr"
-	if _, err := s.Import(envelopeJSON(env)); !errors.Is(err, ErrInvalidWorkflowLanguage) {
+	if _, err := s.Import(lang.ZH, envelopeJSON(env)); !errors.Is(err, ErrInvalidWorkflowLanguage) {
 		t.Fatalf("invalid import language: %v", err)
 	}
 	wf.Graph.Language = "fr"
@@ -135,7 +136,7 @@ func TestWorkflowImportCreatesDraft(t *testing.T) {
 	}
 
 	raw := envelopeJSON(validEnvelope("工作流 A"))
-	imported, err := s.Import(raw)
+	imported, err := s.Import(lang.ZH, raw)
 	if err != nil {
 		t.Fatalf("Import: %v", err)
 	}
@@ -168,7 +169,7 @@ func TestWorkflowImportRetainsDefaultsAndRejectsMaskedSecretAsValue(t *testing.T
 	svc := NewWorkflowService(db)
 	env := validEnvelope("Configured")
 	env.Defaults = &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "TOKEN", Secret: true}, {Name: "REGION", Value: "east"}}}
-	wf, err := svc.Import(envelopeJSON(env))
+	wf, err := svc.Import(lang.ZH, envelopeJSON(env))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +182,7 @@ func TestWorkflowImportRetainsDefaultsAndRejectsMaskedSecretAsValue(t *testing.T
 		t.Fatalf("copy defaults=%+v %v", copy.Defaults, err)
 	}
 	env.Defaults.Variables[0].Value = SecretMask
-	if _, err = svc.Import(envelopeJSON(env)); !errors.Is(err, ErrSecretPlaceholderOnNewKey) {
+	if _, err = svc.Import(lang.ZH, envelopeJSON(env)); !errors.Is(err, ErrSecretPlaceholderOnNewKey) {
 		t.Fatalf("masked secret accepted: %v", err)
 	}
 }

@@ -50,7 +50,7 @@ func (h *Handlers) CreateAPIKey(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 			return
 		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{
@@ -99,7 +99,7 @@ func (h *Handlers) V1StartRun(c *gin.Context) {
 	}
 	tags, err := models.NormalizeRunTags(b.Tags)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	run, err := h.Eng.StartRunFromPublished(wfID, b.Inputs, b.Trigger, tags, b.Env)
@@ -211,7 +211,7 @@ func (h *Handlers) V1CancelRun(c *gin.Context) {
 		return
 	}
 	if err := h.Eng.Cancel(runID); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	h.recordAudit(services.AuditRecord{

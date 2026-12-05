@@ -923,5 +923,7 @@
   "verdict.review_reject": "bd0afcc38083876a",
   "verdict.review_request_changes": "fff521922c6953bb",
   "verdict.test_result_unreadable": "ea7c530611ca8946",
-  "verdict.tests_failed": "0c84e9621df2e4b5"
+  "verdict.tests_failed": "0c84e9621df2e4b5",
+  "workflow.copy_name": "975e63ce82fa71c3",
+  "workflow.copy_name_numbered": "d118094f2c1d4e48"
 }

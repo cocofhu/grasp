@@ -158,7 +158,8 @@ export interface AuditEvent {
 export interface AuditFacetRun {
   runId: string
   label: string
-  sub?: string
+  failed: boolean
+  mcp: boolean
 }
 
 export interface AuditFacetNode {

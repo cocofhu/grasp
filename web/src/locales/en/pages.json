@@ -644,7 +644,8 @@
         "emptyRunsTitle": "No runs in this time range",
         "emptyRunsDesc": "Switch to",
         "outcomeOk": "OK",
-        "outcomeFail": "Failed"
+        "outcomeFail": "Failed",
+        "runHasMcp": "Includes MCP"
       },
       "adminRequired": "Platform admin required",
       "metaTitle": "Workspace information",
