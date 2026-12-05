@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/sandbox"
 
@@ -133,24 +134,29 @@ func (h *Handlers) serveDesktopVNC(c *gin.Context, sandboxName, sandboxIP string
 		}
 	}
 
+	reportUnavailable := func(err error) {
+		log.Warn().Err(err).Msg("desktop preview connection failed")
+		_ = writeJSON(gin.H{"type": "error", "code": apperr.DesktopPreviewUnavailable, "message": "desktop preview unavailable"})
+	}
+
 	const navigateURL = "about:blank"
 	openCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	sess, err := h.Browser.OpenInSandbox(openCtx, sandboxName, sandboxIP, navigateURL)
 	if err != nil {
-		_ = writeJSON(gin.H{"type": "error", "message": err.Error()})
+		reportUnavailable(err)
 		return
 	}
 	defer sess.Close()
 
 	vncURL, err := sess.VNCWebSocketURL()
 	if err != nil {
-		_ = writeJSON(gin.H{"type": "error", "message": err.Error()})
+		reportUnavailable(err)
 		return
 	}
 	upstream, _, err := websocket.DefaultDialer.Dial(vncURL, nil)
 	if err != nil {
-		_ = writeJSON(gin.H{"type": "error", "message": "vnc upstream failed"})
+		reportUnavailable(err)
 		return
 	}
 	defer func() { _ = upstream.Close() }()

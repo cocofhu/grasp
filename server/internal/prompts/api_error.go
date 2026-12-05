@@ -14,6 +14,31 @@ import (
 // apperr.Param. Error-valued args are wrapped, as with NewError.
 func APIError(status int, key Key, args Args) *apperr.Error {
 	code := strings.TrimPrefix(string(key), "errors.")
+	cause := errors.Join((&Error{Args: args}).Unwrap()...)
+	return apperr.Localized(cause, status, code, errorParams(args), func(l lang.Tag) string { return Text(l, key, args) })
+}
+
+// APIError exposes registered validation errors to API clients while allowing
+// Agent messages and stored records to keep using the prompt catalog.
+func (e *Error) APIError(status int) *apperr.Error {
+	code := strings.ReplaceAll(string(e.Key), ".", "_")
+	switch e.Key {
+	case CommandAttachments:
+		code = apperr.CommandHasAttachments
+	case CommandSharedContext:
+		code = apperr.CommandContextShared
+	case CommandSkillRequired:
+		code = apperr.SkillRequired
+	case CommandSkillUnknown:
+		code = apperr.SkillNotFound
+	}
+	if !apperr.Registered(code) {
+		return nil
+	}
+	return apperr.Wrap(e, status, code, e.Text(lang.EN), errorParams(e.Args))
+}
+
+func errorParams(args Args) map[string]any {
 	var params map[string]any
 	if len(args) > 0 {
 		params = make(map[string]any, len(args))
@@ -24,6 +49,5 @@ func APIError(status int, key Key, args Args) *apperr.Error {
 			params[strings.ToLower(k[:1])+k[1:]] = v
 		}
 	}
-	cause := errors.Join((&Error{Args: args}).Unwrap()...)
-	return apperr.Localized(cause, status, code, params, func(l lang.Tag) string { return Text(l, key, args) })
+	return params
 }

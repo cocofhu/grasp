@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
@@ -19,7 +20,7 @@ func (h *Handlers) ListArtifacts(c *gin.Context) {
 		Q:          c.Query("q"),
 	}
 	if f.Session && f.WorkflowID != "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "workflowId and session are mutually exclusive"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ArtifactFilterConflict, "workflowId and session are mutually exclusive", nil))
 		return
 	}
 	pg, ok := parsePagination(c)
@@ -51,7 +52,7 @@ func (h *Handlers) ArtifactTree(c *gin.Context) {
 func (h *Handlers) ArtifactContent(c *gin.Context) {
 	a, ok := h.Arts.GetByID(c.Param("id"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errArtifactRecordNotFound)
 		return
 	}
 
@@ -82,7 +83,7 @@ func (h *Handlers) ArtifactContent(c *gin.Context) {
 func (h *Handlers) ArtifactVersions(c *gin.Context) {
 	a, ok := h.Arts.GetByID(c.Param("id"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errArtifactRecordNotFound)
 		return
 	}
 	c.JSON(http.StatusOK, h.Arts.ListVersions(a.ID))
@@ -92,17 +93,17 @@ func (h *Handlers) ArtifactVersions(c *gin.Context) {
 func (h *Handlers) ArtifactVersionContent(c *gin.Context) {
 	a, ok := h.Arts.GetByID(c.Param("id"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errArtifactRecordNotFound)
 		return
 	}
 	rev, err := strconv.Atoi(c.Param("rev"))
 	if err != nil || rev < 1 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid revision"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ArtifactRevisionInvalid, "invalid revision", nil))
 		return
 	}
 	ver, ok := h.Arts.GetVersion(a.ID, rev)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, apperr.New(http.StatusNotFound, apperr.ArtifactVersionNotFound, "artifact version not found", nil))
 		return
 	}
 	if ver.Kind == "video" || ver.Kind == "audio" || ver.Kind == "pdf" || ver.Kind == "file" {
@@ -131,7 +132,7 @@ func (h *Handlers) DeleteArtifact(c *gin.Context) {
 	if err := h.Arts.DeleteByID(c.Param("id")); err != nil {
 		switch {
 		case errors.Is(err, services.ErrArtifactNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+			writeError(c, errArtifactRecordNotFound)
 		case errors.Is(err, services.ErrArtifactRunNotTerminal):
 			writeErrorStatus(c, http.StatusConflict, err)
 		default:

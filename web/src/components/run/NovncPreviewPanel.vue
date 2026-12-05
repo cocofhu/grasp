@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiErrorText } from '@/lib/api/apiErrors'
 import { ref, nextTick, onMounted, onBeforeUnmount, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
@@ -754,12 +755,7 @@ function handleCtrlText(data: string) {
       onConnectionLost(typeof msg.reason === 'string' ? msg.reason : '')
       break
     case 'error':
-      fail(
-        msg.message ||
-          (consoleMode.value
-            ? t('pages.sandboxConsole.novncUnavailable')
-            : t('pages.appPreview.novnc.error')),
-      )
+      fail(apiErrorText(msg, consoleMode.value ? t('pages.sandboxConsole.novncUnavailable') : t('pages.appPreview.novnc.error')))
       break
   }
 }

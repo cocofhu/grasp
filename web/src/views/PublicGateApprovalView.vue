@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { codedErrorMessage } from '@/lib/api/apiErrors'
 import type { ReferenceInput } from '@/lib/api/apiTypes'
 import type { ScopedReferenceSearch } from '@/lib/solo/useReferenceSearch'
 import type { VisitModelTransport } from '@/components/run/VisitModelSelect.vue'
@@ -662,7 +663,7 @@ async function loadPreview(opts?: { silent?: boolean; issueNonce?: boolean }) {
     } else if (!opts?.silent) {
       preview.value = null
       networkFailed.value = true
-      errorText.value = t('pages.publicGate.networkError')
+      errorText.value = codedErrorMessage(e) || t('pages.publicGate.networkError')
     } else {
       noteIdlePoll(true)
     }
@@ -872,7 +873,7 @@ function onComposerFinishAbort() {
 
 type DecideFailure = {
   status?: number
-  body?: { error?: string; status?: string; message?: string }
+  body?: { code?: string; error?: string; status?: string; message?: string }
   message?: string
   name?: string
 }
@@ -889,7 +890,8 @@ function decideFailureOf(e: unknown): DecideFailure {
 }
 
 function isNonceError(e: unknown): boolean {
-  return String(decideFailureOf(e).body?.error || '').toLowerCase() === 'nonce'
+  const body = decideFailureOf(e).body
+  return (body?.code ?? body?.error) === 'nonce'
 }
 
 function isLinkInvalidStatus(status?: string, error?: string): boolean {
@@ -911,13 +913,13 @@ function noteWorkbenchLinkInvalid(p?: PublicGatePreview | null) {
 
 function mapDecideFootnote(e: unknown): { key: string; linkInvalid: boolean } {
   const f = decideFailureOf(e)
-  const code = String(f.body?.error || '').toLowerCase()
+  const code = f.body?.code ?? f.body?.error ?? ''
   const st = String(f.body?.status || '').toLowerCase()
   const msg = String(f.message || '')
   if (f.status === 429 || code === 'rate_limited') {
     return { key: 'pages.publicGate.rateLimited', linkInvalid: false }
   }
-  if (f.status === 409 || isLinkInvalidStatus(st, code)) {
+  if ((!f.body?.code && f.status === 409) || code === 'share_decision_conflict' || isLinkInvalidStatus(st, code)) {
     return { key: 'pages.publicGate.linkInvalid', linkInvalid: true }
   }
   const networkLike =
@@ -1049,7 +1051,8 @@ async function submitFinal(kind: 'confirm' | 'reject', abortRunning = false) {
   } catch (e) {
     if (isAbortError(e)) return
     const mapped = mapDecideFootnote(e)
-    errorText.value = t(mapped.key)
+    const body = decideFailureOf(e).body
+    errorText.value = body?.code ? publicShareErrorText(body, t(mapped.key)) : t(mapped.key)
     if (mapped.linkInvalid) {
       linkInvalid.value = true
     }
@@ -1497,7 +1500,7 @@ defineExpose({
       role="alert"
     >
       <Icon name="alert" :size="28" class="text-warn" />
-      <h1 class="text-lg font-semibold">{{ t('pages.publicGate.networkError') }}</h1>
+      <h1 class="text-lg font-semibold">{{ errorText || t('pages.publicGate.networkError') }}</h1>
       <button
         type="button"
         class="rounded-lg inline-flex min-h-11 items-center justify-center border border-line bg-surface px-4 text-sm font-medium text-txt"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { codedErrorMessage } from '@/lib/api/apiErrors'
 import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -73,6 +74,7 @@ const runId = String(route.params.runId || '')
 const nodeId = String(route.params.nodeId || '')
 
 const phase = ref<'connecting' | 'ready' | 'expired' | 'network'>('connecting')
+const connectionError = ref('')
 const token = ref('')
 const solo = ref<ReturnType<typeof soloEmbedClient>>()
 const workflowModel = ref<VisitModelTransport>()
@@ -229,6 +231,7 @@ function takeHash(): string {
 
 async function connect() {
   phase.value = 'connecting'
+  connectionError.value = ''
   const hash = takeHash()
   const theme = parseEmbedThemeFromHash(hash)
   if (theme) setThemeOverride(theme)
@@ -243,8 +246,9 @@ async function connect() {
         await activateSession(s, lang)
         return
       }
-    } catch {
+    } catch (err) {
       if (!loadEmbedSession(runId, nodeId, Date.now(), props.shared)) {
+        connectionError.value = codedErrorMessage(err)
         phase.value = 'network'
         return
       }
@@ -448,7 +452,7 @@ onUnmounted(() => {
       data-testid="embed-chat-network"
     >
       <Icon name="alert" :size="24" class="text-warn" />
-      <p class="max-w-[36ch] text-sm text-txt2">{{ t('pages.embedChat.networkError') }}</p>
+      <p class="max-w-[36ch] text-sm text-txt2">{{ connectionError || t('pages.embedChat.networkError') }}</p>
     </div>
     <div
       v-else

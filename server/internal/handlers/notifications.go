@@ -6,11 +6,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
+
+var errNotificationsUnavailable = apperr.New(http.StatusServiceUnavailable, apperr.NotificationsUnavailable, "notifications unavailable", nil)
 
 type markNotificationReadBody struct {
 	RunID string `json:"runId"`
@@ -19,12 +22,12 @@ type markNotificationReadBody struct {
 func (h *Handlers) notificationUsername(c *gin.Context) (string, bool) {
 	sess, ok := auth.GetSession(c)
 	if !ok || sess == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, errAuthenticationRequired)
 		return "", false
 	}
 	username := strings.TrimSpace(sess.Username)
 	if username == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, errAuthenticationRequired)
 		return "", false
 	}
 	return username, true
@@ -33,7 +36,7 @@ func (h *Handlers) notificationUsername(c *gin.Context) (string, bool) {
 // ListNotifications returns a paginated slice of terminal-run inbox rows plus true totals.
 func (h *Handlers) ListNotifications(c *gin.Context) {
 	if h.Notifications == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "notifications unavailable"})
+		writeError(c, errNotificationsUnavailable)
 		return
 	}
 	username, ok := h.notificationUsername(c)
@@ -61,7 +64,7 @@ func (h *Handlers) ListNotifications(c *gin.Context) {
 	result, err := h.Notifications.ListPage(username, filter, page, pageSize)
 	if err != nil {
 		if errors.Is(err, services.ErrNotificationUsernameRequired) {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			writeError(c, errAuthenticationRequired)
 			return
 		}
 		writeError(c, err)
@@ -76,7 +79,7 @@ func (h *Handlers) ListNotifications(c *gin.Context) {
 // MarkNotificationRead inserts a read row for one runId.
 func (h *Handlers) MarkNotificationRead(c *gin.Context) {
 	if h.Notifications == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "notifications unavailable"})
+		writeError(c, errNotificationsUnavailable)
 		return
 	}
 	username, ok := h.notificationUsername(c)
@@ -85,7 +88,7 @@ func (h *Handlers) MarkNotificationRead(c *gin.Context) {
 	}
 	var body markNotificationReadBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	if err := h.Notifications.MarkRead(username, body.RunID); err != nil {
@@ -94,7 +97,7 @@ func (h *Handlers) MarkNotificationRead(c *gin.Context) {
 			return
 		}
 		if errors.Is(err, services.ErrNotificationUsernameRequired) {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			writeError(c, errAuthenticationRequired)
 			return
 		}
 		writeError(c, err)
@@ -107,7 +110,7 @@ func (h *Handlers) MarkNotificationRead(c *gin.Context) {
 // The client must not send an id list; the server scans the inbox itself.
 func (h *Handlers) MarkAllNotificationsRead(c *gin.Context) {
 	if h.Notifications == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "notifications unavailable"})
+		writeError(c, errNotificationsUnavailable)
 		return
 	}
 	username, ok := h.notificationUsername(c)
@@ -116,7 +119,7 @@ func (h *Handlers) MarkAllNotificationsRead(c *gin.Context) {
 	}
 	if err := h.Notifications.MarkAllRead(username); err != nil {
 		if errors.Is(err, services.ErrNotificationUsernameRequired) {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			writeError(c, errAuthenticationRequired)
 			return
 		}
 		writeError(c, err)

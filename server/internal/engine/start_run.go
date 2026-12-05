@@ -51,7 +51,7 @@ func (e *Engine) StartRunWithTitle(workflowID string, inputs map[string]any, tri
 // immediately instead of polling for the pause and sending the message itself.
 func (e *Engine) StartRunWithFirstMessage(workflowID string, inputs map[string]any, trigger, priorityLabel string, tags []string, env []models.EnvEntry, title string, firstMessage *models.CompositeText, launch LaunchChoice) (*models.Run, error) {
 	if e.IsHalted() {
-		return nil, fmt.Errorf("server is shutting down")
+		return nil, errServerHalting
 	}
 	pri, err := models.ParsePriorityLabel(priorityLabel)
 	if err != nil {
@@ -75,7 +75,7 @@ func (e *Engine) publishedSnapshot(workflowID string) (models.WorkflowDef, model
 		return def, models.WorkflowVersion{}, fmt.Errorf("workflow not found: %w", err)
 	}
 	if def.PublishedVersion == 0 {
-		return def, models.WorkflowVersion{}, fmt.Errorf("workflow not published")
+		return def, models.WorkflowVersion{}, apperr.New(http.StatusBadRequest, apperr.WorkflowNotPublished, "workflow not published", nil)
 	}
 	var snap models.WorkflowVersion
 	if err := e.db.Where("workflow_id = ? AND version = ?", def.ID, def.PublishedVersion).First(&snap).Error; err != nil {
@@ -91,7 +91,7 @@ func (e *Engine) publishedSnapshot(workflowID string) (models.WorkflowDef, model
 // Priority is always normal (non-UI paths cannot set priority this period).
 func (e *Engine) StartRunFromPublished(workflowID string, inputs map[string]any, trigger string, tags []string, env []models.EnvEntry) (*models.Run, error) {
 	if e.IsHalted() {
-		return nil, fmt.Errorf("server is shutting down")
+		return nil, errServerHalting
 	}
 	resolved, err := models.ResolveTrigger(trigger, models.TriggerAPI)
 	if err != nil {
@@ -111,7 +111,7 @@ func (e *Engine) StartRunFromPublished(workflowID string, inputs map[string]any,
 // a newer draft head.
 func (e *Engine) StartRunFromPublishedWithFirstMessage(workflowID string, inputs map[string]any, trigger, priorityLabel string, tags []string, env []models.EnvEntry, title string, firstMessage *models.CompositeText, launch LaunchChoice) (*models.Run, error) {
 	if e.IsHalted() {
-		return nil, fmt.Errorf("server is shutting down")
+		return nil, errServerHalting
 	}
 	pri, err := models.ParsePriorityLabel(priorityLabel)
 	if err != nil {

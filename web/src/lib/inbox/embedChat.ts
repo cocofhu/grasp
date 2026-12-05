@@ -1,4 +1,4 @@
-import { readErrorBody } from '@/lib/api/apiErrors'
+import { readErrorBody, responseError } from '@/lib/api/apiErrors'
 import { acceptLanguage } from '@/lib/shared/i18n'
 import { isLoopbackHostname, publicShareErrorText } from '@/lib/inbox/gateShareLink'
 import type { AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
@@ -172,11 +172,11 @@ export async function redeemEmbedTicket(ticket: string, runId: string, nodeId: s
   const res = await fetch('/embed-api/session', {
     method: 'POST',
     credentials: 'omit',
-    headers: { 'Content-Type': 'application/json', [EMBED_REQUEST_HEADER]: '1' },
+    headers: { 'Content-Type': 'application/json', [EMBED_REQUEST_HEADER]: '1', ...acceptLanguage() },
     body: JSON.stringify({ ticket }),
   })
-  if (res.status === 401 || res.status === 403) return null
-  if (!res.ok) throw Object.assign(new Error(`${res.status}`), { status: res.status })
+  if (res.status === 401) return null
+  if (!res.ok) throw await responseError(res, String(res.status))
   const body = (await res.json()) as RedeemResponse
   if (!body.token || body.runId !== runId || body.nodeId !== nodeId) return null
   return { token: body.token, expiresAt: body.expiresAt, ...embedKind(body.kind) }

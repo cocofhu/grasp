@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -93,7 +94,7 @@ func (h *Handlers) PublicGateArtifactContent(c *gin.Context) {
 	}
 	name := strings.TrimSpace(c.Param("name"))
 	if name == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_name"})
+		writeLegacyError(c, apperr.New(http.StatusBadRequest, apperr.ArtifactNameInvalid, "The artifact name is invalid", nil), "invalid_name", nil)
 		return
 	}
 	if st != models.ShareLinkStateActive {
@@ -101,13 +102,13 @@ func (h *Handlers) PublicGateArtifactContent(c *gin.Context) {
 		return
 	}
 	if h.Arts == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not_found"})
+		writeLegacyError(c, errArtifactRecordNotFound, "not_found", nil)
 		return
 	}
 	// The feedback ledger stays internal; answer as if it did not exist.
 	a, ok := h.Arts.GetRecord(lookup.Link.RunID, name)
 	if !ok || a.PrivateFile || mcp.IsFeedbackArtifactName(a.Name) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not_found"})
+		writeLegacyError(c, errArtifactRecordNotFound, "not_found", nil)
 		return
 	}
 	content := a.Content
@@ -134,7 +135,7 @@ func (h *Handlers) PublicGateArtifactContent(c *gin.Context) {
 // ValidTokenShape).
 func (h *Handlers) publicReviewShareLookup(c *gin.Context) (*gateshare.LookupResult, string, bool) {
 	if h.GateShare == nil || h.Eng == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return nil, "", false
 	}
 	token := strings.TrimSpace(c.GetHeader(headerShareToken))
@@ -148,7 +149,7 @@ func (h *Handlers) publicReviewShareLookup(c *gin.Context) (*gateshare.LookupRes
 		return nil, "", false
 	}
 	if publicShareKind(lookup) != models.ShareLinkKindReview {
-		c.JSON(http.StatusForbidden, gin.H{"error": "not_review_share"})
+		writeLegacyError(c, apperr.New(http.StatusForbidden, apperr.ReviewShareRequired, "This action requires a review link", nil), "not_review_share", nil)
 		return nil, "", false
 	}
 	return lookup, st, true

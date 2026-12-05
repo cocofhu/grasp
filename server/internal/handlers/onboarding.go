@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -16,12 +17,12 @@ import (
 // resources created.
 func (h *Handlers) BootstrapOnboarding(c *gin.Context) {
 	if h.Onboarding == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "onboarding unavailable"})
+		writeError(c, apperr.New(http.StatusInternalServerError, apperr.OnboardingUnavailable, "onboarding unavailable", nil))
 		return
 	}
 	var req services.OnboardingBootstrapRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	result, err := h.Onboarding.Bootstrap(req)
@@ -45,12 +46,12 @@ func (h *Handlers) BootstrapOnboarding(c *gin.Context) {
 // CreateWorkflowFromBaseline handles POST /api/workflows/from-baseline.
 func (h *Handlers) CreateWorkflowFromBaseline(c *gin.Context) {
 	if h.Onboarding == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "baseline workflow service unavailable"})
+		writeError(c, apperr.New(http.StatusInternalServerError, apperr.BaselineWorkflowUnavailable, "baseline workflow service unavailable", nil))
 		return
 	}
 	var req services.CreateBaselineWorkflowRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	wf, err := h.Onboarding.CreateFromBaseline(req)

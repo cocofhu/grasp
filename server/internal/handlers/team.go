@@ -4,20 +4,23 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
 
+var errTeamUnavailable = apperr.New(http.StatusServiceUnavailable, apperr.TeamUnavailable, "team service unavailable", nil)
+
 // BootstrapAgentTeam handles POST /api/agent-teams/bootstrap.
 func (h *Handlers) BootstrapAgentTeam(c *gin.Context) {
 	if h.Team == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "team service unavailable"})
+		writeError(c, errTeamUnavailable)
 		return
 	}
 	var req services.TeamBootstrapRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	sess, err := h.Team.Bootstrap(req)
@@ -41,7 +44,7 @@ func (h *Handlers) BootstrapAgentTeam(c *gin.Context) {
 // GetAgentTeamBootstrap handles GET /api/agent-teams/bootstrap/:id.
 func (h *Handlers) GetAgentTeamBootstrap(c *gin.Context) {
 	if h.Team == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "team service unavailable"})
+		writeError(c, errTeamUnavailable)
 		return
 	}
 	sess, err := h.Team.GetSession(c.Param("id"))
@@ -59,7 +62,7 @@ func (h *Handlers) GetAgentTeamBootstrap(c *gin.Context) {
 // RetryAgentTeamBootstrap handles POST /api/agent-teams/bootstrap/:id/retry.
 func (h *Handlers) RetryAgentTeamBootstrap(c *gin.Context) {
 	if h.Team == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "team service unavailable"})
+		writeError(c, errTeamUnavailable)
 		return
 	}
 	sess, err := h.Team.Retry(c.Param("id"))

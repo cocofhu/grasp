@@ -28,6 +28,8 @@ import (
 // Review Cancel clears this queue; clarify Cancel keeps it and pumps the next item.
 const MaxReviewQueueItems = chatsession.DefaultCapacity
 
+var errReviewSessionMissing = apperr.New(http.StatusBadRequest, apperr.ReviewSessionUnavailable, "no session", nil)
+
 // sessionKind distinguishes post-run review (ReviseInPlace) from classic react
 // clarify (ReactReply). Both share FIFO / WS frames; Cancel policy forks.
 type sessionKind string
@@ -471,10 +473,10 @@ func (e *Engine) EnqueueClarifyFirstMessageAs(owner, runID, nodeID, text string,
 	var conv models.ReactConversation
 	if err := e.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
 		Order("iteration desc, id desc").First(&conv).Error; err != nil {
-		return 0, errors.New("no react conversation")
+		return 0, errNoReviewConversation
 	}
 	if conv.Done {
-		return 0, errors.New("react already done")
+		return 0, ErrReactAlreadyDone
 	}
 	return e.enqueueReactTurn(runID, nodeID, text, images, nil, "node", "", sessionKindClarify, false, owner, true, "", refs...)
 }
@@ -489,10 +491,10 @@ func (e *Engine) enqueueClarifyRetryLast(owner, runID, nodeID string) (waiting i
 	var conv models.ReactConversation
 	if err := e.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
 		Order("iteration desc, id desc").First(&conv).Error; err != nil {
-		return 0, errors.New("no react conversation")
+		return 0, errNoReviewConversation
 	}
 	if conv.Done {
-		return 0, errors.New("react already done")
+		return 0, ErrReactAlreadyDone
 	}
 	// Live display text is not the original authorized event/parameter
 	// snapshot. Replaying it as ordinary chat would lose the state transition.
@@ -547,10 +549,10 @@ func lastHumanMessage(msgs []models.ReactMessage) models.ReactMessage {
 
 func (e *Engine) enqueueReactTurn(runID, producerID, text string, images []models.PromptImage, annotations []models.ReactAnnotation, source, gateNodeID string, kind sessionKind, retryLast bool, owner string, autoRetryOnResume bool, clientMessageID string, refs ...models.MessageReference) (waiting int, err error) {
 	if e.IsHalted() {
-		return 0, errors.New("server is shutting down")
+		return 0, errServerHalting
 	}
 	if !retryLast && strings.TrimSpace(text) == "" && len(images) == 0 && len(annotations) == 0 && len(refs) == 0 {
-		return 0, errors.New("text, images, or annotations required")
+		return 0, errEmptyReply
 	}
 	if kind == sessionKindClarify {
 		// Best-effort early refusal. A Cancel landing after this check is
@@ -591,7 +593,7 @@ func (e *Engine) enqueueReviewItem(runID, producerID string, kind sessionKind, i
 
 func (e *Engine) enqueueLaneItem(runID, producerID, lane, linkID string, kind sessionKind, item *reviewQueueItem) (waiting int, err error) {
 	if e.IsHalted() {
-		return 0, errors.New("server is shutting down")
+		return 0, errServerHalting
 	}
 	item.Command = chatcmd.Parse(item.Text)
 	item.LiveTurn = new(item.Live != nil && !item.LiveWritesDenied)
@@ -667,11 +669,11 @@ func (e *Engine) RemoveQueuedItem(runID, producerID, itemID string) error {
 
 func (e *Engine) removeLaneQueuedItem(runID, producerID, lane, itemID string) error {
 	if strings.TrimSpace(itemID) == "" {
-		return errors.New("item id required")
+		return chatsession.ErrItemIDRequired
 	}
 	s := e.laneSession(runID, producerID, lane)
 	if s == nil {
-		return errors.New("no session")
+		return errReviewSessionMissing
 	}
 	return s.Remove(itemID)
 }
@@ -686,7 +688,7 @@ func (e *Engine) SteerQueuedItem(ctx context.Context, runID, producerID, itemID 
 func (e *Engine) steerLaneQueuedItem(ctx context.Context, runID, producerID, lane, itemID string) (chatsession.SteerOutcome, error) {
 	s := e.laneSession(runID, producerID, lane)
 	if s == nil {
-		return "", errors.New("no session")
+		return "", errReviewSessionMissing
 	}
 	out, err := s.Steer(ctx, itemID)
 	if errors.Is(err, chatsession.ErrItemActive) {
@@ -703,11 +705,11 @@ func (e *Engine) ReorderQueuedItems(runID, producerID string, itemIDs []string) 
 
 func (e *Engine) reorderLaneQueuedItems(runID, producerID, lane string, itemIDs []string) error {
 	if len(itemIDs) == 0 {
-		return errors.New("item ids required")
+		return chatsession.ErrItemIDsRequired
 	}
 	s := e.laneSession(runID, producerID, lane)
 	if s == nil {
-		return errors.New("no session")
+		return errReviewSessionMissing
 	}
 	return s.Reorder(itemIDs)
 }
@@ -799,16 +801,16 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 	}
 	node := c.graph.FindNode(s.producerID)
 	if node == nil || !node.Caps.Clarify() {
-		return false, errors.New("react node not found")
+		return false, errReactNodeNotFound
 	}
 
 	var conv models.ReactConversation
 	if cerr := e.db.Where("run_id = ? AND node_id = ?", s.runID, s.producerID).
 		Order("iteration desc, id desc").First(&conv).Error; cerr != nil {
-		return false, errors.New("no react conversation")
+		return false, errNoReviewConversation
 	}
 	if conv.Done {
-		return false, errors.New("react already done")
+		return false, ErrReactAlreadyDone
 	}
 	if item.PreviewIteration != 0 && item.PreviewIteration != conv.Iteration {
 		return false, ErrClarifyVisitEnded
@@ -991,7 +993,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 		iter = 1
 	}
 	if item.PreviewIteration != 0 && item.PreviewIteration != iter {
-		return false, errors.New("shared review visit ended")
+		return false, apperr.New(http.StatusBadRequest, apperr.VisitEnded, "shared review visit ended", nil)
 	}
 	var conv models.ReactConversation
 	cerr := e.db.Where("run_id = ? AND node_id = ? AND iteration = ?", s.runID, s.producerID, iter).
@@ -1003,7 +1005,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 					At: time.Now().Format(time.RFC3339), GateNodeID: item.GateNodeID}}}
 			logDB(e.db.Create(&conv), s.runID, "seed gate-react producer conversation")
 		} else {
-			return false, errors.New("no react conversation")
+			return false, errNoReviewConversation
 		}
 	}
 	if conv.Done {

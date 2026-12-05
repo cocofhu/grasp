@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/gin-gonic/gin"
 )
 
@@ -12,12 +13,12 @@ import (
 func (h *Handlers) NodeDialogue(c *gin.Context) {
 	runID, nodeID := c.Param("id"), c.Param("nodeId")
 	if _, ok := h.Runs.Get(runID); !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	st, ok := h.Eng.DialogueSnapshot(runID, nodeID)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, apperr.New(http.StatusNotFound, apperr.DialogueNotFound, "The conversation for this node and visit was not found", nil))
 		return
 	}
 	c.JSON(http.StatusOK, st)

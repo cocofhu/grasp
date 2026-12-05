@@ -37,6 +37,9 @@ var ErrLiveDisabled = apperr.New(http.StatusBadRequest, apperr.LiveDisabled, "Li
 // working on a candidate set.
 var ErrLiveBusy = apperr.New(http.StatusConflict, apperr.LiveBusy, "this candidate is still being processed", nil)
 
+var errNoReviewConversation = apperr.New(http.StatusBadRequest, apperr.ReviewConversationMissing, "no react conversation", nil)
+var ErrReactAlreadyDone = apperr.New(http.StatusBadRequest, apperr.AlreadyDone, "react already done", nil)
+
 const liveScanTimeout = 40 * time.Second
 
 // LiveEnabled reports whether this node supports direct-preview Live editing.
@@ -116,10 +119,13 @@ func (e *Engine) reviewConvOpen(runID, nodeID string) error {
 	var conv models.ReactConversation
 	if err := e.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
 		Order("iteration desc, id desc").First(&conv).Error; err != nil {
-		return errors.New("no react conversation")
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errNoReviewConversation
+		}
+		return err
 	}
 	if conv.Done {
-		return errors.New("react already done")
+		return ErrReactAlreadyDone
 	}
 	return nil
 }
@@ -136,7 +142,7 @@ func (e *Engine) ReactLiveAs(owner, runID, nodeID string, ev models.LiveEvent) (
 func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev models.LiveEvent, images []models.PromptImage, annotations []models.ReactAnnotation) (*models.LiveSession, error) {
 	l := e.nodeLanguageOf(runID, nodeID)
 	if e.IsHalted() {
-		return nil, errors.New("server is shutting down")
+		return nil, errServerHalting
 	}
 	if strings.TrimSpace(ev.Op) == models.LiveOpGenerate && strings.TrimSpace(ev.Scope) == "page" && strings.TrimSpace(ev.Prompt) == "" && (len(images) > 0 || len(annotations) > 0) {
 		ev.Prompt = prompts.Text(l, prompts.LiveAttachmentsDefaultPrompt, nil)
@@ -335,7 +341,7 @@ func (e *Engine) ReactReplyLiveCtxWithIDAs(owner, runID, nodeID, clientMessageID
 func (e *Engine) reactReplyLiveCtx(owner, runID, nodeID, clientMessageID, text string, images []models.PromptImage, annotations []models.ReactAnnotation, ctx *models.LiveCtx, allowLive bool, refs ...models.MessageReference) error {
 	l := e.nodeLanguageOf(runID, nodeID)
 	if e.IsHalted() {
-		return errors.New("server is shutting down")
+		return errServerHalting
 	}
 	var sess *models.LiveSession
 	var err error
@@ -352,7 +358,7 @@ func (e *Engine) reactReplyLiveCtx(owner, runID, nodeID, clientMessageID, text s
 		return e.reactReply(owner, runID, nodeID, text, images, annotations, false, false, false, clientMessageID, refs...)
 	}
 	if strings.TrimSpace(text) == "" && len(images) == 0 && len(annotations) == 0 && len(refs) == 0 {
-		return errors.New("text, images, or annotations required")
+		return errEmptyReply
 	}
 	if err := e.reviewConvOpen(runID, nodeID); err != nil {
 		return err

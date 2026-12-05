@@ -7,12 +7,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
+
+var errAuditUnavailable = apperr.New(http.StatusServiceUnavailable, apperr.AuditUnavailable, "audit unavailable", nil)
 
 // auditActorFromContext returns the Session username or system+unattributable.
 func (h *Handlers) auditActorFromContext(c *gin.Context) services.AuditActor {
@@ -54,7 +57,7 @@ func (h *Handlers) canViewAudit(c *gin.Context) bool {
 
 func (h *Handlers) requireAuditAccess(c *gin.Context) bool {
 	if !h.canViewAudit(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden: cannot view audit"})
+		writeError(c, apperr.New(http.StatusForbidden, apperr.AuditViewDenied, "forbidden: cannot view audit", nil))
 		return false
 	}
 	return true
@@ -86,7 +89,7 @@ func (h *Handlers) parseAuditListFilter(c *gin.Context) (services.AuditListFilte
 	if raw := strings.TrimSpace(c.Query("from")); raw != "" {
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid from (RFC3339)"})
+			writeError(c, apperr.New(http.StatusBadRequest, apperr.AuditFromInvalid, "invalid from (RFC3339)", nil))
 			return services.AuditListFilter{}, false
 		}
 		from = &t
@@ -94,7 +97,7 @@ func (h *Handlers) parseAuditListFilter(c *gin.Context) (services.AuditListFilte
 	if raw := strings.TrimSpace(c.Query("to")); raw != "" {
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid to (RFC3339)"})
+			writeError(c, apperr.New(http.StatusBadRequest, apperr.AuditToInvalid, "invalid to (RFC3339)", nil))
 			return services.AuditListFilter{}, false
 		}
 		to = &t
@@ -152,7 +155,7 @@ func (h *Handlers) parseAuditFacetsFilter(c *gin.Context) (services.AuditListFil
 	if raw := strings.TrimSpace(c.Query("from")); raw != "" {
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid from (RFC3339)"})
+			writeError(c, apperr.New(http.StatusBadRequest, apperr.AuditFromInvalid, "invalid from (RFC3339)", nil))
 			return services.AuditListFilter{}, false
 		}
 		from = &t
@@ -160,7 +163,7 @@ func (h *Handlers) parseAuditFacetsFilter(c *gin.Context) (services.AuditListFil
 	if raw := strings.TrimSpace(c.Query("to")); raw != "" {
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid to (RFC3339)"})
+			writeError(c, apperr.New(http.StatusBadRequest, apperr.AuditToInvalid, "invalid to (RFC3339)", nil))
 			return services.AuditListFilter{}, false
 		}
 		to = &t
@@ -176,7 +179,7 @@ func (h *Handlers) parseAuditFacetsFilter(c *gin.Context) (services.AuditListFil
 // GET /api/workspace/audit/facets
 func (h *Handlers) ListAuditFacets(c *gin.Context) {
 	if h.Audit == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "audit unavailable"})
+		writeError(c, errAuditUnavailable)
 		return
 	}
 	if !h.requireAuditAccess(c) {
@@ -198,7 +201,7 @@ func (h *Handlers) ListAuditFacets(c *gin.Context) {
 // GET /api/workspace/audit
 func (h *Handlers) ListAudit(c *gin.Context) {
 	if h.Audit == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "audit unavailable"})
+		writeError(c, errAuditUnavailable)
 		return
 	}
 	if !h.requireAuditAccess(c) {
@@ -236,7 +239,7 @@ func (h *Handlers) ListAudit(c *gin.Context) {
 // GET /api/workspace/audit/export?format=json|text
 func (h *Handlers) ExportAudit(c *gin.Context) {
 	if h.Audit == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "audit unavailable"})
+		writeError(c, errAuditUnavailable)
 		return
 	}
 	if !h.requireAuditAccess(c) {
@@ -244,7 +247,7 @@ func (h *Handlers) ExportAudit(c *gin.Context) {
 	}
 	format := strings.ToLower(strings.TrimSpace(c.DefaultQuery("format", "json")))
 	if format != "json" && format != "text" && format != "txt" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "format must be json or text"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.AuditFormatInvalid, "format must be json or text", nil))
 		return
 	}
 	if format == "txt" {
@@ -271,7 +274,7 @@ func (h *Handlers) ExportAudit(c *gin.Context) {
 		raw, err := json.MarshalIndent(dtos, "", "  ")
 		if err != nil {
 			_ = c.Error(err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "export marshal failed"})
+			writeError(c, apperr.New(http.StatusInternalServerError, apperr.AuditExportFailed, "export marshal failed", nil))
 			return
 		}
 		body = raw

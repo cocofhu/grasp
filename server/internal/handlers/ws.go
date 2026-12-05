@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/engine"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 
@@ -112,7 +111,7 @@ func (h *Handlers) RunEvents(c *gin.Context) {
 				return
 			}
 			_ = conn.SetReadDeadline(time.Now().Add(eventPongWait))
-			h.handleRunWSControl(requestLanguage(c), runID, owner, data, w.write)
+			h.handleRunWSControl(runID, owner, data, w.write)
 		}
 	}()
 
@@ -136,7 +135,7 @@ func (h *Handlers) RunEvents(c *gin.Context) {
 }
 
 // reply sends a frame to the connection that sent data only.
-func (h *Handlers) handleRunWSControl(l lang.Tag, runID, owner string, data []byte, reply func([]byte) error) {
+func (h *Handlers) handleRunWSControl(runID, owner string, data []byte, reply func([]byte) error) {
 	var m struct {
 		// ClientMessageID: optional client UUID for a chat turn (see reactReplyBody).
 		ClientMessageID string                   `json:"clientMessageId"`
@@ -176,7 +175,7 @@ func (h *Handlers) handleRunWSControl(l lang.Tag, runID, owner string, data []by
 			err = h.Eng.CancelClarifyTurn(runID, nodeID)
 		}
 		if err != nil {
-			reject(nodeID, errorFrame(l, err))
+			reject(nodeID, errorFrame(err))
 		}
 	case "review_chat", "chat":
 		nodeID := strings.TrimSpace(m.NodeID)
@@ -186,7 +185,7 @@ func (h *Handlers) handleRunWSControl(l lang.Tag, runID, owner string, data []by
 		gateID := strings.TrimSpace(m.GateNodeID)
 		if gateID != "" {
 			if err := h.Eng.GateReactReviseAs(owner, runID, gateID, m.Content, m.Images, m.Annotations); err != nil {
-				reject(nodeID, errorFrame(l, err))
+				reject(nodeID, errorFrame(err))
 			}
 			return
 		}
@@ -204,14 +203,14 @@ func (h *Handlers) handleRunWSControl(l lang.Tag, runID, owner string, data []by
 						// goes back on this connection only, never the broker.
 						reject(nodeID, ve.FrameExtra(true))
 					} else {
-						reject(nodeID, errorFrame(l, err))
+						reject(nodeID, errorFrame(err))
 					}
 				}
 				return
 			}
 		}
 		if _, err := h.Eng.EnqueueReviewTurnAs(owner, runID, nodeID, m.Content, m.Images, m.Annotations, "node", ""); err != nil {
-			reject(nodeID, errorFrame(l, err))
+			reject(nodeID, errorFrame(err))
 		}
 	}
 }

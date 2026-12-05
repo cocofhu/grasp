@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/gateshare"
@@ -25,11 +26,11 @@ var (
 func writePreviewMainError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, errPreviewMainUnavailable):
-		c.JSON(http.StatusConflict, gin.H{"error": "main conversation unavailable"})
+		writeError(c, errMainChatUnavailable)
 	case errors.Is(err, errPreviewMainServiceUnavailable):
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewChatServiceUnavailable, "The main conversation service is unavailable", nil), "unavailable", nil)
 	default:
-		writeError(c, err)
+		writePublicServiceError(c, http.StatusInternalServerError, err)
 	}
 }
 

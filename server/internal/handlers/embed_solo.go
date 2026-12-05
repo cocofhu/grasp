@@ -3,11 +3,14 @@ package handlers
 import (
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 )
+
+var errEmbedSessionInvalid = apperr.New(http.StatusUnauthorized, apperr.EmbedSessionInvalid, "The embedded session has expired or is invalid. Reopen the preview", nil)
 
 const soloEmbedProtocol = "grasp-solo-embed"
 
@@ -19,7 +22,7 @@ func (h *Handlers) CreateSoloEmbedTicket(c *gin.Context) {
 		return
 	}
 	if h.Embed == nil || h.Preview == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "embed unavailable"})
+		writeError(c, errEmbedUnavailable)
 		return
 	}
 	sb, err := h.Solo.ResourceSandbox(c.Param("id"), user)
@@ -28,7 +31,7 @@ func (h *Handlers) CreateSoloEmbedTicket(c *gin.Context) {
 		return
 	}
 	if _, active := h.Preview.SoloPreviewSession(sb.RunID, user); !active || h.directPreviewOrigin(sb.RunID, "solo") == "" {
-		c.JSON(http.StatusConflict, gin.H{"error": "no active direct preview"})
+		writeError(c, apperr.New(http.StatusConflict, apperr.DirectPreviewUnavailable, "no active direct preview", nil))
 		return
 	}
 	h.issueEmbedTicket(c, embed.Claims{
@@ -49,7 +52,8 @@ func (h *Handlers) authorizeSoloEmbed(c *gin.Context, token string) (*embed.Clai
 			}
 		}
 	}
-	c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid_session"})
+	c.Abort()
+	writeLegacyError(c, errEmbedSessionInvalid, "invalid_session", nil)
 	return nil, models.Sandbox{}
 }
 
@@ -63,7 +67,7 @@ func (h *Handlers) SoloEmbedChat(c *gin.Context) {
 	// request subprotocol and only echo the fixed protocol name.
 	protocols := websocket.Subprotocols(c.Request)
 	if !sameOriginRequest(c) || len(protocols) != 2 || protocols[0] != soloEmbedProtocol {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid_session"})
+		writeLegacyError(c, errEmbedSessionInvalid, "invalid_session", nil)
 		return
 	}
 	claims, sb := h.authorizeSoloEmbed(c, protocols[1])
@@ -83,7 +87,7 @@ func (h *Handlers) SoloEmbedArtifacts(c *gin.Context) {
 func (h *Handlers) SoloEmbedAttachment(c *gin.Context) {
 	id := c.Param("blobId")
 	if !h.Solo.MessageHasAttachment(c.Param("id"), c.Param("messageId"), "blob:"+id) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "attachment not found"})
+		writeError(c, apperr.New(http.StatusNotFound, apperr.AttachmentNotFound, "attachment not found", nil))
 		return
 	}
 	h.serveBlob(c, id)

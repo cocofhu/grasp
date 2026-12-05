@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
@@ -28,7 +29,7 @@ func (h *Handlers) SoloWorkspaceChanges(c *gin.Context) {
 func (h *Handlers) RunWorkspaceChanges(c *gin.Context) {
 	run, ok := h.Runs.Get(c.Param("id"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "run not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	iteration, _ := strconv.Atoi(c.Query("iteration"))
@@ -41,7 +42,7 @@ func (h *Handlers) RunWorkspaceChanges(c *gin.Context) {
 
 func (h *Handlers) serveWorkspaceChanges(c *gin.Context, scope workspacechanges.Scope, live bool) {
 	if h.Changes == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "workspace changes unavailable"})
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.WorkspaceChangesUnavailable, "workspace changes unavailable", nil))
 		return
 	}
 	c.Header("Cache-Control", "private, no-store")
@@ -89,11 +90,11 @@ func (h *Handlers) serveWorkspaceChanges(c *gin.Context, scope workspacechanges.
 func writeWorkspaceChangesError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": "workspace change not found"})
+		writeError(c, apperr.New(http.StatusNotFound, apperr.WorkspaceChangeNotFound, "workspace change not found", nil))
 	case errors.Is(err, workspacechanges.ErrUnavailable):
-		c.JSON(http.StatusConflict, gin.H{"error": "workspace is unavailable"})
+		writeError(c, apperr.New(http.StatusConflict, apperr.WorkspaceUnavailable, "workspace is unavailable", nil))
 	default:
 		_ = c.Error(err)
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "workspace changes unavailable"})
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.WorkspaceChangesUnavailable, "workspace changes unavailable", nil))
 	}
 }

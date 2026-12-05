@@ -62,7 +62,7 @@ func (e *Engine) ListGatePrimaryProducts(runID, gateNodeID string) ([]gatenode.G
 // with a conflict error (last-write-wins still applies when ifMatch is omitted).
 func (e *Engine) SaveGateArtifact(runID, gateNodeID, name, content, ifMatch string) (*GateArtifactSaveResult, error) {
 	if e.IsHalted() {
-		return nil, errors.New("server is shutting down")
+		return nil, errServerHalting
 	}
 	unlock := e.lockResume(runID + ":" + gateNodeID + ":artifact")
 	defer unlock()
@@ -156,7 +156,7 @@ func (e *Engine) SaveGateArtifact(runID, gateNodeID, name, content, ifMatch stri
 }
 
 // errArtifactConflict is returned when If-Match does not match current ETag.
-var errArtifactConflict = errors.New("artifact was updated externally; refresh and retry")
+var errArtifactConflict = apperr.New(http.StatusConflict, apperr.ArtifactConflict, "artifact was updated externally; refresh and retry", nil)
 
 func (e *Engine) loadPendingGate(runID, gateNodeID string) (*execCtx, models.Gate, *models.Node, error) {
 	c, err := e.loadCtx(runID)
@@ -165,7 +165,7 @@ func (e *Engine) loadPendingGate(runID, gateNodeID string) (*execCtx, models.Gat
 	}
 	switch c.run.Status {
 	case "cancelled", "failed", "completed":
-		return nil, models.Gate{}, nil, errors.New("run already ended")
+		return nil, models.Gate{}, nil, errRunAlreadyEnded
 	case "waiting_human":
 		// ok
 	default:
@@ -173,14 +173,11 @@ func (e *Engine) loadPendingGate(runID, gateNodeID string) (*execCtx, models.Gat
 	}
 	node := c.graph.FindNode(gateNodeID)
 	if node == nil || node.Type != "human_gate" {
-		return nil, models.Gate{}, nil, errors.New("gate node not found")
+		return nil, models.Gate{}, nil, errGateNodeNotFound
 	}
-	var gate models.Gate
-	if err := e.db.Where("run_id = ? AND node_id = ?", runID, gateNodeID).Order("iteration desc, id desc").First(&gate).Error; err != nil {
-		return nil, models.Gate{}, nil, errors.New("no pending gate")
-	}
-	if gate.Resolved {
-		return nil, models.Gate{}, nil, errors.New("gate already resolved")
+	gate, err := e.latestPendingGate(runID, gateNodeID)
+	if err != nil {
+		return nil, models.Gate{}, nil, err
 	}
 	return c, gate, node, nil
 }
