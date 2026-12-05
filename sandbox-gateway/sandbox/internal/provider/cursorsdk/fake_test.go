@@ -15,7 +15,8 @@ import (
 // text and finishes. A steer containing "decline" is handed back; one
 // containing "wait" stays unanswered until the run ends and is then handed
 // back, as Cursor does with input a run ends without; one containing "silent"
-// is never answered.
+// is never answered. The slow-start cases hold the send response until cancel
+// so the test can stop the prompt during startup.
 func TestFakeBridge(t *testing.T) {
 	if os.Getenv("GRASP_FAKE_CURSOR_BRIDGE") == "" {
 		return
@@ -33,10 +34,11 @@ func TestFakeBridge(t *testing.T) {
 }
 
 type fakeBridge struct {
-	out     sync.Mutex
-	mu      sync.Mutex
-	running bool
-	waiting []map[string]any
+	out      sync.Mutex
+	mu       sync.Mutex
+	running  bool
+	starting map[string]any
+	waiting  []map[string]any
 }
 
 func (f *fakeBridge) emit(v map[string]any) {
@@ -48,6 +50,10 @@ func (f *fakeBridge) emit(v map[string]any) {
 
 func (f *fakeBridge) reply(cmd map[string]any, data any) {
 	f.emit(map[string]any{"type": "response", "id": cmd["id"], "ok": true, "data": data})
+}
+
+func (f *fakeBridge) reject(cmd map[string]any, reason string) {
+	f.emit(map[string]any{"type": "response", "id": cmd["id"], "ok": false, "error": reason})
 }
 
 func (f *fakeBridge) delta(u map[string]any) { f.emit(map[string]any{"type": "delta", "update": u}) }
@@ -84,8 +90,18 @@ func (f *fakeBridge) handle(cmd map[string]any) {
 	case "send":
 		text, _ := cmd["text"].(string)
 		f.mu.Lock()
+		if f.running {
+			f.mu.Unlock()
+			f.reject(cmd, "a turn is already running")
+			return
+		}
 		f.running = true
 		f.mu.Unlock()
+		if strings.HasPrefix(text, "slow start") {
+			f.starting = cmd
+			f.delta(map[string]any{"type": "thinking-delta", "text": "starting"})
+			return
+		}
 		f.reply(cmd, map[string]any{"runId": "run-1"})
 		switch {
 		case strings.HasSuffix(text, "hang"):
@@ -123,10 +139,24 @@ func (f *fakeBridge) handle(cmd map[string]any) {
 			f.end(map[string]any{"status": "finished", "usage": fakeUsage})
 		}
 	case "cancel":
-		f.reply(cmd, nil)
+		if f.starting != nil {
+			switch f.starting["text"] {
+			case "slow start hangs":
+				return
+			case "slow start rejected":
+				f.reject(f.starting, "send rejected")
+				f.mu.Lock()
+				f.running = false
+				f.mu.Unlock()
+			default:
+				f.reply(f.starting, map[string]any{"runId": "run-1"})
+			}
+			f.starting = nil
+		}
 		f.mu.Lock()
 		running := f.running
 		f.mu.Unlock()
+		f.reply(cmd, running)
 		if running {
 			f.end(map[string]any{"status": "cancelled", "checkpointed": false})
 		}
