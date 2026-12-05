@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -96,7 +97,7 @@ func TestLiveUpdateValidation(t *testing.T) {
 	if txt, isErr := liveCall(t, h, "bad-token", `{"session_id":"sid001","state":"ready"}`); !isErr || txt == "" {
 		t.Fatalf("unauthorized txt=%q", txt)
 	}
-	if formatLiveReportResult(nil) != "ok" {
+	if formatLiveReportResult(lang.ZH, nil) != "ok" {
 		t.Fatal("nil session result")
 	}
 }

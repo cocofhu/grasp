@@ -8,7 +8,7 @@
   "internal/engine": 215,
   "internal/gateshare": 7,
   "internal/handlers": 53,
-  "internal/mcp": 118,
+  "internal/mcp": 46,
   "internal/mcp/structured": 1,
   "internal/models": 139,
   "internal/nodereg": 21,

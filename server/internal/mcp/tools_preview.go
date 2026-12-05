@@ -38,7 +38,7 @@ func (h *Host) toolSetPreview(runID, token string, args map[string]any) (string,
 	if err != nil {
 		return "set_preview failed: " + h.message(runID, err), true
 	}
-	return previewPortResult(port, reg), false
+	return previewPortResult(h.ActiveLanguage(runID), port, reg), false
 }
 
 // toolSetArtifactPreview pins an existing artifact as the preview.

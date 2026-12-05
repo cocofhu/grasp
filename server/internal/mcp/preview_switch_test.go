@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 // switchPreviewOps is a direct-preview sandbox whose injector can switch ports.
@@ -374,17 +376,17 @@ func TestSetPreviewNonDirectNeverSwitches(t *testing.T) {
 }
 
 func TestPreviewPortResult(t *testing.T) {
-	got := previewPortResult(5173, PreviewRegistration{ProxyURL: "/preview/r/n/5173/", PublicURL: "http://10.0.0.8:18081/", Picked: true})
+	got := previewPortResult(lang.ZH, 5173, PreviewRegistration{ProxyURL: "/preview/r/n/5173/", PublicURL: "http://10.0.0.8:18081/", Picked: true})
 	for _, want := range []string{"审批人入口 http://10.0.0.8:18081/(已注入取点脚本)", "http://127.0.0.1:5173/", "你自测也用这个地址", "/preview/r/n/5173/"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("%q missing %q", got, want)
 		}
 	}
-	got = previewPortResult(3001, PreviewRegistration{ProxyURL: "/p/", PublicURL: "http://10.0.0.8:49153/", Note: "busy"})
+	got = previewPortResult(lang.ZH, 3001, PreviewRegistration{ProxyURL: "/p/", PublicURL: "http://10.0.0.8:49153/", Note: "busy"})
 	if strings.Contains(got, "已注入取点脚本") || !strings.HasSuffix(got, ";注意:busy") {
 		t.Fatalf("%q", got)
 	}
-	got = previewPortResult(3000, PreviewRegistration{ProxyURL: "/p/"})
+	got = previewPortResult(lang.ZH, 3000, PreviewRegistration{ProxyURL: "/p/"})
 	if strings.Contains(got, "审批人入口") {
 		t.Fatalf("non-direct has no public entry: %q", got)
 	}

@@ -36,7 +36,7 @@ func Text(l lang.Tag, key Key, args Args) string {
 		return string(key)
 	}
 	var b strings.Builder
-	if err := t.Execute(&b, args); err != nil {
+	if err := t.Execute(&b, localizedArgs(l, args)); err != nil {
 		log.Error().Err(err).Str("key", string(key)).Str("lang", string(l)).Msg("prompt render failed")
 		return string(key)
 	}

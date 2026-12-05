@@ -11,7 +11,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/rs/zerolog/log"
 )
 
@@ -85,17 +87,18 @@ type AttachedListenerError struct {
 	Cwd, Cmd string
 }
 
-func (e *AttachedListenerError) Error() string {
+func (e *AttachedListenerError) Error() string { return e.Text(lang.ZH) }
+
+// Text renders the error in language l.
+func (e *AttachedListenerError) Text(l lang.Tag) string {
 	cwd, cmd := e.Cwd, e.Cmd
 	if cwd == "" {
-		cwd = "<工作目录>"
+		cwd = prompts.Text(l, prompts.McpWorkdirPlaceholder, nil)
 	}
 	if cmd == "" {
-		cmd = "<启动命令>"
+		cmd = prompts.Text(l, prompts.McpCommandPlaceholder, nil)
 	}
-	return fmt.Sprintf("预览端口 %d 的服务(pid %d)还挂在 Agent 的终端里，本轮结束时会被一起关掉，平台不会替你重启。"+
-		"请结束它，用独立会话重新启动后再调用 set_preview：kill %d; (cd %s && setsid nohup %s </dev/null >/tmp/preview-%d.log 2>&1 &)",
-		e.Port, e.PID, e.PID, cwd, cmd, e.Port)
+	return prompts.Text(l, prompts.McpPreviewAttached, prompts.Args{"Port": e.Port, "PID": e.PID, "Dir": cwd, "Cmd": cmd})
 }
 
 // previewDirectChecker is optionally implemented by PreviewSandboxOps.
@@ -152,23 +155,23 @@ func retryProbe(ctx context.Context, probe func() bool) bool {
 func previewUnreachableError(ctx context.Context, ops PreviewSandboxOps, sandboxName string, port int) error {
 	insp, ok := ops.(previewListenInspector)
 	if !ok {
-		return fmt.Errorf("预览端口 %d 不可达：请确认服务已启动并监听 0.0.0.0:%d，然后重试 set_preview", port, port)
+		return prompts.NewError(prompts.McpPreviewUnreachable, prompts.Args{"Port": port})
 	}
 	addrs, err := insp.ListenAddrs(ctx, sandboxName, port)
 	if err != nil {
-		return fmt.Errorf("预览端口 %d 不可达：请确认服务已启动并监听 0.0.0.0:%d，然后重试 set_preview", port, port)
+		return prompts.NewError(prompts.McpPreviewUnreachable, prompts.Args{"Port": port})
 	}
 	if len(addrs) == 0 {
-		return fmt.Errorf("预览端口 %d 没有进程在监听：请先在沙箱里启动服务并监听 0.0.0.0:%d，然后重试 set_preview", port, port)
+		return prompts.NewError(prompts.McpPreviewNotListening, prompts.Args{"Port": port})
 	}
 	list := strings.Join(addrs, ", ")
 	if allLoopback(addrs) {
-		return fmt.Errorf("预览端口 %d 只监听在 %s，平台访问不到：请改为监听 0.0.0.0:%d，然后重试 set_preview", port, list, port)
+		return prompts.NewError(prompts.McpPreviewLoopbackOnly, prompts.Args{"Port": port, "Addresses": list})
 	}
 	if _, ok := ops.PreviewUpstream(ctx, sandboxName, port); !ok {
-		return fmt.Errorf("预览端口 %d 已在 %s 监听，但网关没有可用的端口映射：请使用沙箱已映射的端口后重试 set_preview", port, list)
+		return prompts.NewError(prompts.McpPreviewNoMapping, prompts.Args{"Port": port, "Addresses": list})
 	}
-	return fmt.Errorf("预览端口 %d 已在 %s 监听，但平台请求没有响应（服务可能还在启动或卡住）：确认服务能正常返回后重试 set_preview", port, list)
+	return prompts.NewError(prompts.McpPreviewNoResponse, prompts.Args{"Port": port, "Addresses": list})
 }
 
 func allLoopback(addrs []string) bool {
@@ -235,7 +238,7 @@ func previewPortReserved(port int) bool {
 }
 
 func reservedPreviewPortError(port int) error {
-	return fmt.Errorf("端口 %d 是沙箱自带的服务（SSH、远程桌面、IDE、浏览器调试、沙箱后端或桌面内部服务 6090–6099），不能登记为预览；请登记你启动的前端页面端口", port)
+	return prompts.NewError(prompts.McpPreviewReservedPort, prompts.Args{"Port": port})
 }
 
 // previewPortPublisher is optionally implemented to PATCH k8s Services for unpublished ports.
@@ -441,19 +444,19 @@ type PreviewRegistration struct {
 
 // previewPortResult is the set_preview(port) reply: the reviewer's entry and
 // the desktop address are different on purpose, so name both.
-func previewPortResult(port int, reg PreviewRegistration) string {
+func previewPortResult(l lang.Tag, port int, reg PreviewRegistration) string {
 	var b strings.Builder
-	b.WriteString("ok: 预览已注册")
+	b.WriteString(prompts.Text(l, prompts.McpPreviewOk, nil))
 	if reg.PublicURL != "" {
-		fmt.Fprintf(&b, ";审批人入口 %s", reg.PublicURL)
+		b.WriteString(prompts.Text(l, prompts.McpPreviewPublicURL, prompts.Args{"URL": reg.PublicURL}))
 		if reg.Picked {
-			b.WriteString("(已注入取点脚本)")
+			b.WriteString(prompts.Text(l, prompts.McpPreviewPicked, nil))
 		}
 	}
-	fmt.Fprintf(&b, ";沙箱桌面浏览器已切到 http://127.0.0.1:%d/(用户在远程桌面里看到的就是这一页,你自测也用这个地址)", port)
-	fmt.Fprintf(&b, ";代理 URL: %s", reg.ProxyURL)
+	b.WriteString(prompts.Text(l, prompts.McpPreviewDesktop, prompts.Args{"Port": port}))
+	b.WriteString(prompts.Text(l, prompts.McpPreviewProxyURL, prompts.Args{"URL": reg.ProxyURL}))
 	if reg.Note != "" {
-		b.WriteString(";注意:")
+		b.WriteString(prompts.Text(l, prompts.McpPreviewNote, nil))
 		b.WriteString(reg.Note)
 	}
 	return b.String()
@@ -491,7 +494,7 @@ func (h *Host) setPreviewPort(runID, nodeID string, port int, label string) (Pre
 		}
 	}
 	if ops == nil || sandboxName == "" {
-		return PreviewRegistration{}, fmt.Errorf("无法探测预览端口:沙箱未就绪")
+		return PreviewRegistration{}, prompts.NewError(prompts.McpPreviewSandboxNotReady, nil)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -518,7 +521,7 @@ func (h *Host) setPreviewPort(runID, nodeID string, port int, label string) (Pre
 	case InjectDenied:
 		return PreviewRegistration{}, reservedPreviewPortError(port)
 	case InjectNoListen:
-		return PreviewRegistration{}, fmt.Errorf("预览端口 %d 没有进程在监听：请先在沙箱里启动服务，然后重试 set_preview", port)
+		return PreviewRegistration{}, prompts.NewError(prompts.McpPreviewNotListeningShort, prompts.Args{"Port": port})
 	case InjectSwitched:
 		return h.registerSwitchedPreview(ctx, ops, switcher, runID, nodeID, sandboxName, port, sw.PreviewPort, label, previous)
 	}
@@ -558,9 +561,9 @@ func (h *Host) setPreviewPort(runID, nodeID string, port int, label string) (Pre
 		var injectNote string
 		switch sw.Result {
 		case InjectBusy:
-			injectNote = fmt.Sprintf("$PREVIEW_PORT(=%d) 当前无法切换，端口 %d 的活动预览不会注入取点脚本；需要取点时请把服务开在 $PREVIEW_PORT", sw.PreviewPort, port)
+			injectNote = h.text(runID, prompts.McpPreviewSwitchUnavailable, prompts.Args{"PreviewPort": sw.PreviewPort, "Port": port})
 		case InjectUnsupported:
-			injectNote = fmt.Sprintf("沙箱的预览注入代理不支持切换端口（运行时较旧），端口 %d 的活动预览可能没有取点；需要取点请把服务开在 $PREVIEW_PORT", port)
+			injectNote = h.text(runID, prompts.McpPreviewSwitchUnsupported, prompts.Args{"Port": port})
 		}
 		if injectNote != "" {
 			if reg.Note != "" {
@@ -583,7 +586,7 @@ func (h *Host) registerSwitchedPreview(ctx context.Context, ops PreviewSandboxOp
 	}
 	if !probeInjectUpstream(ctx, sw, sandboxName, previewPort, port) {
 		h.restorePreviousInjectUpstream(ctx, sw, sandboxName, previewPort, previous)
-		return PreviewRegistration{}, fmt.Errorf("预览端口 %d 已接到 $PREVIEW_PORT(=%d)，但平台经 $PREVIEW_PORT 访问不到它：确认服务能正常返回 HTTP 后重试 set_preview", port, previewPort)
+		return PreviewRegistration{}, prompts.NewError(prompts.McpPreviewSwitchUnreachable, prompts.Args{"Port": port, "PreviewPort": previewPort})
 	}
 	keepalivePID, err := h.detachedPreview(ctx, ops, runID, nodeID, sandboxName, port)
 	if err != nil {
@@ -641,7 +644,7 @@ func (h *Host) detachedPreview(ctx context.Context, ops PreviewSandboxOps, runID
 	}
 	log.Warn().Err(err).Str("run_id", runID).Str("node_id", nodeID).
 		Int("port", port).Msg("preview listener check failed")
-	return 0, fmt.Errorf("预览端口 %d 可以访问，但无法确认服务已脱离 Agent 终端独立运行：%w；可稍后重试 set_preview", port, err)
+	return 0, prompts.NewError(prompts.McpPreviewDetachUnknown, prompts.Args{"Port": port, "Err": err})
 }
 
 func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, runID, nodeID, sandboxName string, port, injectorPort int, label, host string, keepalivePID int) (PreviewRegistration, error) {
@@ -672,7 +675,7 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, runID
 				Str("sandbox", sandboxName).Str("strategy", exp.Name()).
 				Msg("preview expose bind failed; degrading to none")
 			binding = previewexpose.Binding{Strategy: previewexpose.StrategyNone}
-			bindNote = "预览独立入口绑定失败，已降级为仅远程桌面预览"
+			bindNote = h.text(runID, prompts.McpPreviewBindDegraded, nil)
 		}
 	}
 

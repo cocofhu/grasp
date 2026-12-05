@@ -223,27 +223,27 @@ func TestPageCommandArgs(t *testing.T) {
 }
 
 func TestFormatPageResultBranches(t *testing.T) {
-	txt, isErr := formatPageResult("page_click", pagebridge.Result{Unconfirmed: true}, pagebridge.ErrLost)
+	txt, isErr := formatPageResult(lang.ZH, "page_click", pagebridge.Result{Unconfirmed: true}, pagebridge.ErrLost)
 	if !isErr || !strings.Contains(txt, "结果无法确认") || !strings.Contains(txt, "page_state") {
 		t.Fatalf("lost: %q %v", txt, isErr)
 	}
-	txt, isErr = formatPageResult("page_click", pagebridge.Result{}, nil)
+	txt, isErr = formatPageResult(lang.ZH, "page_click", pagebridge.Result{}, nil)
 	if !isErr || !strings.Contains(txt, "页面没有执行该操作") {
 		t.Fatalf("empty failure: %q %v", txt, isErr)
 	}
-	txt, isErr = formatPageResult("page_click", pagebridge.Result{OK: true, Note: "已点击"}, nil)
+	txt, isErr = formatPageResult(lang.ZH, "page_click", pagebridge.Result{OK: true, Note: "已点击"}, nil)
 	if isErr || txt != "ok: 已点击" {
 		t.Fatalf("ok without state: %q %v", txt, isErr)
 	}
 	big := strings.Repeat("页", pageContentMaxBytes)
-	txt, _ = formatPageResult("page_state", pagebridge.Result{OK: true, State: map[string]any{"stateId": "s", "content": big}}, nil)
+	txt, _ = formatPageResult(lang.ZH, "page_state", pagebridge.Result{OK: true, State: map[string]any{"stateId": "s", "content": big}}, nil)
 	if !strings.Contains(txt, "已截断") || len(txt) > pageContentMaxBytes+2048 || !utf8.ValidString(txt) {
 		t.Fatalf("truncation: len=%d", len(txt))
 	}
 	if strings.Contains(txt, "url:") || strings.Contains(txt, "title:") {
 		t.Fatal("empty url/title should be omitted")
 	}
-	txt, _ = formatPageResult("page_state", pagebridge.Result{OK: true, State: map[string]any{"stateId": "s", "content": "x", "truncated": true}}, nil)
+	txt, _ = formatPageResult(lang.ZH, "page_state", pagebridge.Result{OK: true, State: map[string]any{"stateId": "s", "content": "x", "truncated": true}}, nil)
 	if !strings.Contains(txt, "已截断") {
 		t.Fatalf("page-reported truncation: %q", txt)
 	}

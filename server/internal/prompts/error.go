@@ -1,8 +1,6 @@
 package prompts
 
 import (
-	"errors"
-
 	"github.com/cocofhu/grasp/internal/lang"
 )
 
@@ -15,8 +13,7 @@ type Error struct {
 }
 
 // NewError returns a catalog error. Error-valued args are wrapped: errors.Is
-// and errors.As see through them, and Message renders them in the same
-// language as the entry.
+// and errors.As see through them.
 func NewError(key Key, args Args) error {
 	return &Error{Key: key, Args: args}
 }
@@ -25,7 +22,7 @@ func (e *Error) Error() string { return e.Text(lang.ZH) }
 
 // Text renders the error in language l.
 func (e *Error) Text(l lang.Tag) string {
-	return Text(l, e.Key, localizedArgs(l, e.Args))
+	return Text(l, e.Key, e.Args)
 }
 
 func (e *Error) Unwrap() []error {
@@ -38,12 +35,11 @@ func (e *Error) Unwrap() []error {
 	return out
 }
 
-// Message renders err in language l when it is a catalog error, and returns
-// its plain message otherwise.
+// Message renders err in language l when it renders itself (a catalog error
+// or any error with a Text method), and returns its plain message otherwise.
 func Message(l lang.Tag, err error) string {
-	var e *Error
-	if errors.As(err, &e) && error(e) == err {
-		return e.Text(l)
+	if t, ok := err.(Localized); ok {
+		return t.Text(l)
 	}
 	return err.Error()
 }

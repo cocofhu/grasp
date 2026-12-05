@@ -62,10 +62,10 @@ func (h *Host) runLiveUpdate(runID, token string, args map[string]any) (string, 
 	}
 	u, nodeID, ok := h.liveUpdaterFor(runID)
 	if !ok {
-		return liveUpdateTool + " 仅在可预览 Agent 的澄清对话或复审阶段可用。", true
+		return h.text(runID, prompts.McpLiveUnavailable, prompts.Args{"Tool": liveUpdateTool}), true
 	}
 	if h.ActiveCaps(runID).ReviewEnabled() && !h.InReviewPhase(runID) {
-		return liveUpdateTool + " 仅在复审阶段可用。", true
+		return h.text(runID, prompts.McpLiveReviewOnly, prompts.Args{"Tool": liveUpdateTool}), true
 	}
 	r, err := parseLiveReport(args)
 	if err != nil {
@@ -75,7 +75,7 @@ func (h *Host) runLiveUpdate(runID, token string, args map[string]any) (string, 
 	if err != nil {
 		return liveUpdateTool + " failed: " + h.message(runID, err), true
 	}
-	return formatLiveReportResult(sess), false
+	return formatLiveReportResult(h.ActiveLanguage(runID), sess), false
 }
 
 func parseLiveReport(args map[string]any) (LiveReport, error) {
@@ -94,7 +94,7 @@ func parseLiveReport(args map[string]any) (LiveReport, error) {
 	if v, ok := args["variant"]; ok {
 		n, numeric := v.(float64)
 		if !numeric || n != math.Trunc(n) || n < 1 || n > models.LiveMaxTotal {
-			return r, fmt.Errorf("'variant' 需要是有效变体编号")
+			return r, prompts.NewError(prompts.McpLiveVariantInvalid, nil)
 		}
 		r.Variant = int(n)
 	}
@@ -104,40 +104,40 @@ func parseLiveReport(args map[string]any) (LiveReport, error) {
 	}
 	list, ok := raw.([]any)
 	if !ok {
-		return r, fmt.Errorf("'variants' 需要是数组")
+		return r, prompts.NewError(prompts.McpLiveVariantsNotArray, nil)
 	}
 	r.Variants = make([]models.LiveVariant, 0, len(list))
 	for _, it := range list {
 		m, ok := it.(map[string]any)
 		if !ok {
-			return r, fmt.Errorf("'variants' 的每一项需要是 {n, label}")
+			return r, prompts.NewError(prompts.McpLiveVariantItemInvalid, nil)
 		}
 		r.Variants = append(r.Variants, models.LiveVariant{N: asInt(m["n"]), Label: asString(m["label"])})
 	}
 	return r, nil
 }
 
-func formatLiveReportResult(s *models.LiveSession) string {
+func formatLiveReportResult(l lang.Tag, s *models.LiveSession) string {
 	if s == nil {
 		return "ok"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "ok: Live 会话 %s → %s", s.ID, s.State)
+	b.WriteString(prompts.Text(l, prompts.McpLiveOk, prompts.Args{"ID": s.ID, "State": s.State}))
 	if len(s.Variants) > 0 && s.State == models.LiveStateReady {
-		fmt.Fprintf(&b, "(%d 个变体)", len(s.Variants))
+		b.WriteString(prompts.Text(l, prompts.McpLiveVariants, prompts.Args{"Count": len(s.Variants)}))
 	}
 	switch s.State {
 	case models.LiveStateAccepting:
-		fmt.Fprintf(&b, "。仅采用本轮 Chat 的变体 %d;最终参数: ", s.Selected)
+		b.WriteString(prompts.Text(l, prompts.McpLiveAccepting, prompts.Args{"N": s.Selected}))
 		params, _ := json.Marshal(s.FinalParams)
 		b.Write(params)
-		b.WriteString("。现在按 accept 清理源码,完成后报告 accepted;不要改变采用目标。")
+		b.WriteString(prompts.Text(l, prompts.McpLiveAcceptingNext, nil))
 	case models.LiveStateRefining:
-		fmt.Fprintf(&b, "。现在只修改变体 %d,完成后报告 ready。", s.Selected)
+		b.WriteString(prompts.Text(l, prompts.McpLiveRefining, prompts.Args{"N": s.Selected}))
 	case models.LiveStateReady:
-		b.WriteString("。页面会自动显示变体切换条;等待用户采用、放弃或继续修改,不要自行采用。")
+		b.WriteString(prompts.Text(l, prompts.McpLiveReady, nil))
 	case models.LiveStateAccepted, models.LiveStateDiscarded:
-		b.WriteString("。会话已结束。")
+		b.WriteString(prompts.Text(l, prompts.McpLiveEnded, nil))
 	}
 	return b.String()
 }

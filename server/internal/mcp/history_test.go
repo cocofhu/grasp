@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -214,11 +215,11 @@ func TestPeekMcpCallsAndHostHooks(t *testing.T) {
 }
 
 func TestTrunc(t *testing.T) {
-	if got := trunc("abc", 10); got != "abc" {
+	if got := trunc(lang.ZH, "abc", 10); got != "abc" {
 		t.Fatalf("short string should be unchanged, got %q", got)
 	}
 	long := strings.Repeat("x", 50)
-	got := trunc(long, 10)
+	got := trunc(lang.ZH, long, 10)
 	if !strings.HasPrefix(got, strings.Repeat("x", 10)) || !strings.Contains(got, "共50字") {
 		t.Fatalf("trunc marker wrong: %q", got)
 	}
