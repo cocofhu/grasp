@@ -10,7 +10,7 @@
   "internal/models/token_usage_by_model.go#TokenUsageModelUnknownDisplay": "Default alias of the unknown usage bucket, which clients recognize as unset.",
   "internal/runtime/acp_prompt.go#isLiveTurn": "Recognizes Live headings in turns queued before turns carried LiveTurn.",
   "internal/runtime/acp_react.go#isClarifyFailedOpenMessage": "Recognizes failure placeholders in transcripts saved before replies carried FailureKind.",
-  "internal/runtime/codex_auth.go#codexGatewayRepaste": "Text the separately deployed sandbox gateway writes for a refused Codex login; recognized only.",
+  "internal/runtime/codex_auth.go#codexGatewayRepaste": "Text older sandbox runtimes write for a refused Codex login; recognized only.",
   "internal/runtime/codex_auth.go#codexRepasteMark": "Phrase refused-login records from older servers and gateways share; recognized only.",
   "internal/sandbox/confighome.go#outcomeRuleHeadings": "Per-language headings of the bundled role packs, matched to strip a section.",
   "internal/services/notifications.go#noisyNotificationTitle": "Recognizes progress wording in notification titles in both languages.",

@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"backend/internal/agents"
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -51,7 +52,7 @@ func (b *Bridge) executeChatCommand(ctx context.Context, session provider.Sessio
 	}
 
 	if len(item.Images) != 0 {
-		b.finishChatCommand(session.SessionID(), opID, "", errors.New("请单独发送 /new 或 /compact"))
+		b.finishChatCommand(session.SessionID(), opID, "", errors.New(i18n.T(i18n.CommandAlone)))
 		return "", true
 	}
 	if err := ctx.Err(); err != nil {
@@ -59,10 +60,10 @@ func (b *Bridge) executeChatCommand(ctx context.Context, session provider.Sessio
 		return "", true
 	}
 	preamble := ""
-	status := "已开启新对话。"
+	status := i18n.T(i18n.CommandNewDone)
 	if name == "/compact" {
 		preamble = b.compactTranscript(opID)
-		status = "已压缩上下文。下一条消息将带上近期对话摘录。"
+		status = i18n.T(i18n.CommandCompactDone)
 	}
 	next, err := b.restartChatContext(preamble, false)
 	if err != nil {
@@ -91,10 +92,10 @@ func (b *Bridge) finishChatCommand(sessionID, opID, status string, err error) {
 
 func consoleSkillPrompt(name, task string) (string, error) {
 	if name == "" {
-		return "", errors.New("请输入 /skill 和 skill 名称")
+		return "", errors.New(i18n.T(i18n.SkillNameRequired))
 	}
 	if name == "." || name == ".." || strings.ContainsAny(name, "/\\") || strings.ContainsFunc(name, unicode.IsControl) {
-		return "", fmt.Errorf("无效的 skill 名称 %q", name)
+		return "", fmt.Errorf(i18n.F(i18n.SkillNameInvalid), name)
 	}
 	root := os.Getenv("CONFIG_ROOT")
 	if root == "" {
@@ -102,9 +103,9 @@ func consoleSkillPrompt(name, task string) (string, error) {
 	}
 	entry, ok := consoleSkillEntry(root, name)
 	if !ok {
-		return "", fmt.Errorf("当前 Agent 没有名为 %q 的 skill", name)
+		return "", fmt.Errorf(i18n.F(i18n.SkillMissing), name)
 	}
-	instruction := fmt.Sprintf("本轮请使用 skill %q，先阅读 %q。skill 中的相对路径以 %q 为基准。", name, entry, filepath.Dir(entry))
+	instruction := i18n.T(i18n.SkillUse, name, entry, filepath.Dir(entry))
 	return strings.TrimSpace(instruction + "\n\n" + task), nil
 }
 
@@ -157,7 +158,7 @@ func (b *Bridge) compactTranscript(currentOp string) string {
 			switch event.Type {
 			case "prompt_begin":
 				control = event.OpID == currentOp
-				text.WriteString("用户：" + excerpt(event.Text, 750) + "\nAgent：")
+				text.WriteString(i18n.T(i18n.TranscriptUser) + excerpt(event.Text, 750) + "\nAgent：")
 			case "context_command":
 				control = true
 				if event.Command == "/new" {

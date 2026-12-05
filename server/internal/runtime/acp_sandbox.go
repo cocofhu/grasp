@@ -630,6 +630,7 @@ func (c *acpProvider) spec(req NodeReq) (sandbox.Spec, error) {
 		ConfigHome:     home,
 		ConfigRoot:     layout.ConfigRoot,
 		WorkspaceDir:   layout.WorkspaceDir,
+		Language:       req.Language,
 	}
 	return spec, nil
 }

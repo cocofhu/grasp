@@ -131,7 +131,14 @@ type Spec struct {
 	// from the bound repositories. An empty catalog still owns transport: Git
 	// identity never comes from Env.
 	GitCredentials []GitCredential
+	// Language is the language of the Agent the sandbox serves; the runtime
+	// writes its own words for that Agent and its user in it.
+	Language lang.Tag
 }
+
+// EnvAgentLanguage tells the sandbox runtime the language of its Agent. It is
+// set at creation only, outside Env, so it never changes a spec fingerprint.
+const EnvAgentLanguage = "GRASP_AGENT_LANGUAGE"
 
 // Repo credential kinds understood by the Agent Git catalog and startup.sh.
 const (
@@ -433,6 +440,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 		}
 		env[k] = v
 	}
+	env[EnvAgentLanguage] = string(lang.OrDefault(spec.Language))
 	bridgePassword := strings.TrimSpace(env[BridgePasswordEnv])
 	if bridgePassword == "" {
 		return nil, fmt.Errorf("sandbox spec missing %s", BridgePasswordEnv)

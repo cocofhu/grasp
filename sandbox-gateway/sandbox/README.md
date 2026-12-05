@@ -226,6 +226,7 @@ docker run --privileged -d --add-host host.docker.internal:host-gateway \
 | `ACP_BRIDGE_MODEL` | 空 | 默认 agent 模型（不设则用后端默认）；AgentChat 各 Tab 可另选 |
 | `ACP_BRIDGE_REASONING_EFFORT` | 空 | 仅 `codex`：思考强度，透传为 `-c model_reasoning_effort=<值>`（`minimal` / `low` / `medium` / `high`，视模型而定）；空或 `auto` 用 codex 默认 |
 | `SANDBOX_MAX_CHATS` | `8` | AgentChat 同时存在的会话（Tab）上限，含 `default` |
+| `GRASP_AGENT_LANGUAGE` | `zh-CN` | 沙箱所服务 Agent 的语言（`zh-CN` / `en`），Grasp 创建沙箱时设置。运行时写给 Agent 和用户的文字（提示词框架、附件说明、桌面工具说明与结果、失败原因）按它选择；日志始终为英文 |
 | `CONFIG_ROOT` | 随后端 | 能力发现的配置树根，默认按后端取 `/root/.cursor` `/.claude` `/.codebuddy` `/.trae` `/.config/opencode` `/.codex` `/.dsh`；DeepSeek Harness 同步映射为 `DSH_HOME` |
 
 ### 6. 后端鉴权（通用别名，归一化到各 CLI 原生变量）

@@ -98,6 +98,7 @@ func TestSteerTextNamesItsAttachments(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cases []struct {
+		Lang  lang.Tag `json:"lang"`
 		Event struct {
 			Text      string   `json:"text"`
 			FileNames []string `json:"fileNames"`
@@ -110,8 +111,9 @@ func TestSteerTextNamesItsAttachments(t *testing.T) {
 	}
 	for _, c := range cases {
 		e := c.Event
-		if got := models.SteerText(lang.ZH, e.Text, e.FileNames, len(e.ImageURLs)); got != c.Want {
-			t.Errorf("SteerText(lang.ZH, %q, %v, %d) = %q, want %q", e.Text, e.FileNames, len(e.ImageURLs), got, c.Want)
+		l := lang.OrDefault(c.Lang)
+		if got := models.SteerText(l, e.Text, e.FileNames, len(e.ImageURLs)); got != c.Want {
+			t.Errorf("SteerText(%s, %q, %v, %d) = %q, want %q", l, e.Text, e.FileNames, len(e.ImageURLs), got, c.Want)
 		}
 	}
 }

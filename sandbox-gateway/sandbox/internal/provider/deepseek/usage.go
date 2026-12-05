@@ -163,7 +163,7 @@ func (t *usageTracker) read() usageSnapshot {
 	snap, err := readUsageSnapshot(t.path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) && !t.warned {
 		t.warned = true
-		log.Printf("dsh: 读取 token 用量缓存失败（%s），本轮不上报用量: %v", t.path, err)
+		log.Printf("dsh: reading the token usage cache failed (%s); not reporting usage this turn: %v", t.path, err)
 	}
 	return snap
 }

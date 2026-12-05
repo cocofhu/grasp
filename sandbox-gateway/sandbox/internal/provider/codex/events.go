@@ -239,7 +239,7 @@ func (s *session) onNotification(raw json.RawMessage) error {
 		}
 		_ = json.Unmarshal(n.Params, &p)
 		if p.WillRetry {
-			log.Printf("codex: 可重试错误（app-server 自动重试）: %s", p.Error.Message)
+			log.Printf("codex: retryable error (app-server retries automatically): %s", p.Error.Message)
 			return nil
 		}
 		if t := s.currentTurn(p.turnRef); t != nil {

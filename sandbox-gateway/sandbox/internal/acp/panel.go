@@ -167,14 +167,14 @@ func NewPanel(procCtx, rpcCtx context.Context, spec PanelSpec) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	log.Printf("acp: 路径已规范化 cwd=%q fsRoot=%q", cwd, fsRoot)
+	log.Printf("acp: normalized paths cwd=%q fsRoot=%q", cwd, fsRoot)
 
 	conn, err := StartAgent(procCtx, spec.Bin, spec.Args, spec.Env)
 	if err != nil {
 		return nil, err
 	}
 	if proc := conn.Process(); proc != nil {
-		log.Printf("acp: 子进程已启动 pid=%d argv0=%q", proc.Pid, spec.Bin)
+		log.Printf("acp: child process started pid=%d argv0=%q", proc.Pid, spec.Bin)
 	}
 	p := &Panel{
 		conn:        conn,
@@ -203,7 +203,7 @@ func NewPanel(procCtx, rpcCtx context.Context, spec PanelSpec) (*Panel, error) {
 			"version": "0.1.0",
 		},
 	}
-	log.Printf("acp: 等待 JSON-RPC 应答 method=initialize …")
+	log.Printf("acp: waiting for the JSON-RPC reply method=initialize …")
 	res, err := conn.Call(rpcCtx, "initialize", initParams)
 	if err != nil {
 		_ = conn.Close()
@@ -236,7 +236,7 @@ func NewPanel(procCtx, rpcCtx context.Context, spec PanelSpec) (*Panel, error) {
 	case caps.LoadSession:
 		p.reopenMethod = "session/load"
 	}
-	log.Printf("acp: initialize 完成 agent name=%q version=%q reopen=%q", p.AgentName, p.AgentVersion, p.reopenMethod)
+	log.Printf("acp: initialize done agent name=%q version=%q reopen=%q", p.AgentName, p.AgentVersion, p.reopenMethod)
 	if spec.AuthMethod != "" {
 		if _, err := conn.Call(rpcCtx, "authenticate", map[string]any{"methodId": spec.AuthMethod}); err != nil {
 			_ = conn.Close()
@@ -258,13 +258,13 @@ func NewPanel(procCtx, rpcCtx context.Context, spec PanelSpec) (*Panel, error) {
 			_ = conn.Close()
 			return nil, err
 		}
-		log.Printf("acp: 接回会话 %q 失败，改开新会话: %v", spec.ResumeSessionID, err)
+		log.Printf("acp: resuming session %q failed, opening a new session: %v", spec.ResumeSessionID, err)
 	}
 	snParams := map[string]any{
 		"cwd":        cwd,
 		"mcpServers": mcp,
 	}
-	log.Printf("acp: 等待 JSON-RPC 应答 method=session/new …")
+	log.Printf("acp: waiting for the JSON-RPC reply method=session/new …")
 	snRes, err := conn.Call(rpcCtx, "session/new", snParams)
 	if err != nil {
 		_ = conn.Close()
@@ -284,7 +284,7 @@ func NewPanel(procCtx, rpcCtx context.Context, spec PanelSpec) (*Panel, error) {
 	}
 	p.SessionID = sn.SessionID
 	conn.SetLogSID(p.SessionID)
-	log.Printf("acp: session/new 完成 sessionId=%q", p.SessionID)
+	log.Printf("acp: session/new done sessionId=%q", p.SessionID)
 
 	p.parseAndSyncConfigOptions(sn.ConfigOptions)
 
@@ -300,7 +300,7 @@ func (p *Panel) CanResume() bool { return p.reopenMethod != "" }
 // loop delivers notifications in order ahead of the response.
 func (p *Panel) reopenSession(ctx context.Context, sessionID, cwd string, mcp json.RawMessage) error {
 	method := p.reopenMethod
-	log.Printf("acp: 等待 JSON-RPC 应答 method=%s sessionId=%q …", method, sessionID)
+	log.Printf("acp: waiting for the JSON-RPC reply method=%s sessionId=%q …", method, sessionID)
 	res, err := p.conn.Call(ctx, method, map[string]any{
 		"sessionId":  sessionID,
 		"cwd":        cwd,
@@ -319,7 +319,7 @@ func (p *Panel) reopenSession(ctx context.Context, sessionID, cwd string, mcp js
 	}
 	p.SessionID = sessionID
 	p.conn.SetLogSID(sessionID)
-	log.Printf("acp: %s 完成 sessionId=%q", method, sessionID)
+	log.Printf("acp: %s done sessionId=%q", method, sessionID)
 	p.parseAndSyncConfigOptions(out.ConfigOptions)
 	return nil
 }
@@ -332,7 +332,7 @@ func (p *Panel) parseAndSyncConfigOptions(raw json.RawMessage) {
 	}
 	var opts []ConfigOption
 	if err := json.Unmarshal(raw, &opts); err != nil {
-		log.Printf("acp sid=%s: configOptions 解析失败: %v", p.SessionID, err)
+		log.Printf("acp sid=%s: parsing configOptions failed: %v", p.SessionID, err)
 		return
 	}
 	p.ConfigOptions = opts
@@ -343,7 +343,7 @@ func (p *Panel) parseAndSyncConfigOptions(raw json.RawMessage) {
 			if p.ModelName == "" {
 				p.ModelName = p.ModelID
 			}
-			log.Printf("acp sid=%s: 当前模型 id=%q name=%q（共 %d 可选）",
+			log.Printf("acp sid=%s: current model id=%q name=%q (%d available)",
 				p.SessionID, p.ModelID, p.ModelName, countOptions(opt))
 			break
 		}
@@ -402,7 +402,7 @@ func (p *Panel) emit(ev map[string]any) {
 	}
 	b, err := json.Marshal(ev)
 	if err != nil {
-		log.Printf("acp sid=%s: 事件序列化失败: %v", p.SessionID, err)
+		log.Printf("acp sid=%s: serializing an event failed: %v", p.SessionID, err)
 		return
 	}
 	p.OnEvent(b)
@@ -414,7 +414,7 @@ func (p *Panel) onAgentNotification(raw json.RawMessage) error {
 		Params json.RawMessage `json:"params"`
 	}
 	if err := json.Unmarshal(raw, &env); err != nil {
-		log.Printf("acp sid=%s: 通知 JSON 解析失败: %v", p.SessionID, err)
+		log.Printf("acp sid=%s: parsing notification JSON failed: %v", p.SessionID, err)
 		return err
 	}
 	if env.Method != "session/update" {
@@ -425,7 +425,7 @@ func (p *Panel) onAgentNotification(raw json.RawMessage) error {
 		Update    json.RawMessage `json:"update"`
 	}
 	if err := json.Unmarshal(env.Params, &params); err != nil {
-		log.Printf("acp sid=%s: session/update params 解析失败: %v", p.SessionID, err)
+		log.Printf("acp sid=%s: parsing session/update params failed: %v", p.SessionID, err)
 		return err
 	}
 	if params.SessionID != p.SessionID {
@@ -459,7 +459,7 @@ func (p *Panel) onAgentRequest(ctx context.Context, method string, id json.RawMe
 		return p.handlePermission(ctx, id, raw)
 	default:
 		if err := p.conn.RespondError(id, -32601, "method not implemented: "+method); err != nil {
-			log.Printf("acp sid=%s: 回复未实现方法错误失败 method=%q: %v", p.SessionID, method, err)
+			log.Printf("acp sid=%s: replying with a method-not-implemented error failed method=%q: %v", p.SessionID, method, err)
 			return fmt.Errorf("respond error for unimplemented method %q: %w", method, err)
 		}
 		return nil
@@ -812,13 +812,13 @@ func (p *Panel) callPrompt(ctx context.Context, params any) (json.RawMessage, er
 	default:
 	}
 	if err := p.Cancel(); err != nil {
-		log.Printf("acp: session %s 取消通知失败: %v", p.SessionID, err)
+		log.Printf("acp: cancel notification for session %s failed: %v", p.SessionID, err)
 	}
 	var last reply
 	select {
 	case last = <-answered:
 	case <-time.After(provider.InterruptGrace):
-		log.Printf("acp: session %s 未在 %s 内响应中断，结束 Agent", p.SessionID, provider.InterruptGrace)
+		log.Printf("acp: session %s did not answer the interrupt within %s, ending the Agent", p.SessionID, provider.InterruptGrace)
 		_ = p.conn.Close()
 		last = <-answered
 	}

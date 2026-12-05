@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"backend/internal/i18n"
 )
 
 func newMCP(t *testing.T, desktop bool) (*MCPServer, *fakeRunner, *ControlStore) {
@@ -176,7 +178,7 @@ func TestMCPNoDesktopImage(t *testing.T) {
 	s, fr, _ := newMCP(t, false)
 	for _, name := range []string{"screenshot", "click", "list_apps"} {
 		r := callTool(s, name, `{"x":1,"y":1}`)
-		if !r.IsError || text(r) != MsgNoDesktop {
+		if !r.IsError || text(r) != i18n.T(i18n.DesktopMissing) {
 			t.Fatalf("%s: %+v", name, r)
 		}
 	}
@@ -204,7 +206,7 @@ func TestMCPSoftInterlock(t *testing.T) {
 		{"launch_app", `{"id":"mousepad"}`},
 	} {
 		r := callTool(s, tc.name, tc.args)
-		if !r.IsError || text(r) != MsgUserControl {
+		if !r.IsError || text(r) != i18n.T(i18n.DesktopUserControl) {
 			t.Fatalf("%s must be refused while the user holds control: %+v", tc.name, r)
 		}
 	}

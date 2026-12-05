@@ -253,7 +253,7 @@ func FromEnv() Name {
 		if _, ok := registry[Name(v)]; ok {
 			return Name(v)
 		}
-		log.Printf("agents: 未知 AGENT_PROVIDER=%q，回退 cursor", v)
+		log.Printf("agents: unknown AGENT_PROVIDER=%q, falling back to cursor", v)
 	}
 	return provider.Cursor
 }
@@ -263,7 +263,7 @@ func Get(n Name) provider.Provider {
 	if p, ok := registry[n]; ok {
 		return p
 	}
-	log.Printf("agents: 未知 provider=%q，回退 cursor", n)
+	log.Printf("agents: unknown provider=%q, falling back to cursor", n)
 	return registry[provider.Cursor]
 }
 

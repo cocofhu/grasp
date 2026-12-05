@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"backend/internal/envutil"
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -96,7 +97,7 @@ func (p *sdkProvider) ListModels(ctx context.Context) ([]provider.Model, error) 
 func (p *sdkProvider) catalog(ctx context.Context, env []string) ([]sdkModel, error) {
 	key := envutil.Get(env, "CURSOR_API_KEY")
 	if key == "" {
-		return nil, errors.New("Cursor 需要 CURSOR_API_KEY")
+		return nil, errors.New(i18n.T(i18n.CursorNeedsKey))
 	}
 	return p.models.get(key, func() ([]sdkModel, error) {
 		proc, err := p.start(ctx, "", env)
@@ -111,7 +112,7 @@ func (p *sdkProvider) catalog(ctx context.Context, env []string) ([]sdkModel, er
 		}
 		var models []sdkModel
 		if err := json.Unmarshal(r.Data, &models); err != nil {
-			return nil, fmt.Errorf("Cursor 模型列表无法解析: %w", err)
+			return nil, fmt.Errorf(i18n.F(i18n.CursorModelsInvalid), err)
 		}
 		return models, nil
 	})
@@ -124,7 +125,7 @@ func (p *sdkProvider) Open(procCtx, handshakeCtx context.Context, opts provider.
 	env := p.AuthEnv(os.Environ())
 	key := envutil.Get(env, "CURSOR_API_KEY")
 	if key == "" {
-		return nil, errors.New("Cursor 需要 CURSOR_API_KEY")
+		return nil, errors.New(i18n.T(i18n.CursorNeedsKey))
 	}
 	if _, err := configDir(env); err != nil {
 		return nil, err
@@ -151,7 +152,7 @@ func (p *sdkProvider) Open(procCtx, handshakeCtx context.Context, opts provider.
 		_ = s.Close()
 		return nil, errors.New(provider.RedactDiagnostic(err.Error(), env))
 	}
-	log.Printf("cursor: 已就绪 agent=%s model=%s transport=sdk", s.agentID, model.label())
+	log.Printf("cursor: ready agent=%s model=%s transport=sdk", s.agentID, model.label())
 	return s, nil
 }
 
@@ -169,7 +170,7 @@ func configDir(env []string) (string, error) {
 	}
 	dir := filepath.Join(home, ".cursor")
 	if root := strings.TrimSpace(envutil.Get(env, "CONFIG_ROOT")); root != "" && filepath.Clean(root) != dir {
-		return "", fmt.Errorf("@cursor/sdk 只读取 %s，不支持 CONFIG_ROOT=%s；请把 Agent 的配置目录设为 %s", dir, root, dir)
+		return "", fmt.Errorf(i18n.F(i18n.CursorConfigRoot), dir, root, dir)
 	}
 	return dir, nil
 }
@@ -178,11 +179,11 @@ func configDir(env []string) (string, error) {
 func (p *sdkProvider) start(ctx context.Context, dir string, env []string) (*process, error) {
 	node, err := exec.LookPath(p.node())
 	if err != nil {
-		return nil, fmt.Errorf("Cursor 需要 Node.js（%s）: %w", p.node(), err)
+		return nil, fmt.Errorf(i18n.F(i18n.CursorNeedsNode), p.node(), err)
 	}
 	sdkDir := p.sdkDir(env)
 	if _, err := os.Stat(filepath.Join(sdkDir, "node_modules", "@cursor", "sdk", "package.json")); err != nil {
-		return nil, fmt.Errorf("沙箱镜像缺少 @cursor/sdk（%s）；请用包含 cursor 的 AGENT_PROVIDERS 重建镜像: %w", sdkDir, err)
+		return nil, fmt.Errorf(i18n.F(i18n.CursorSDKMissing), sdkDir, err)
 	}
 	script, err := writeBridge()
 	if err != nil {

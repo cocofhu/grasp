@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -381,7 +382,7 @@ func TestFailedTurnsReportDiagnostics(t *testing.T) {
 	if errs := rec.ofType("error_text"); len(errs) != 1 || errs[0]["text"] != "provider exploded" {
 		t.Fatalf("error_text = %v", errs)
 	}
-	if _, err := prompt(t, s, nil, "auth"); err == nil || err.Error() != codexLoginRepaste {
+	if _, err := prompt(t, s, nil, "auth"); err == nil || err.Error() != i18n.T(i18n.CodexLoginRepaste) {
 		t.Fatalf("auth failure = %v", err)
 	}
 	t.Setenv("GRASP_MODEL_CONNECTION", `{"x":1}`)

@@ -12,8 +12,9 @@ import (
 	"net/url"
 	"time"
 
-	"backend/internal/envutil"
 	"golang.org/x/net/http/httpproxy"
+
+	"backend/internal/envutil"
 )
 
 // Codex omits the default tier on the wire. Apply the chat's tier at the

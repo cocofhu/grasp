@@ -12,7 +12,7 @@ func SendFrame(send func(json.RawMessage), frame map[string]any) {
 	}
 	b, err := json.Marshal(frame)
 	if err != nil {
-		log.Printf("provider: 事件序列化失败: %v", err)
+		log.Printf("provider: serializing an event failed: %v", err)
 		return
 	}
 	send(b)

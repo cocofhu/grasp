@@ -79,6 +79,9 @@ func TestCodexLoginRejectionIsRecognizedInEveryLanguage(t *testing.T) {
 		prompts.Message(lang.EN, ErrCodexLoginRejected),
 		"gateway: " + codexGatewayRepaste,
 		"gateway: " + codexRepasteMark,
+		// The English sandbox runtime writes the English catalog entry verbatim
+		// (sandbox-gateway/sandbox/internal/i18n CodexLoginRepaste).
+		"agent chat: The Codex login expired or cannot be refreshed. Sign in to ChatGPT again with a device code in the workspace credentials, or re-paste the login file (~/.codex/auth.json).",
 		prompts.Message(lang.EN, CodexLoginRejected(errors.New("agent chat: 401"))),
 	} {
 		if !IsCodexAuthRejectionText(text) {

@@ -29,9 +29,9 @@ const (
 	CodexConfigRoot = "/root/.codex"
 	// CodexAuthFileName is the file Codex CLI reads for a ChatGPT login.
 	CodexAuthFileName = "auth.json"
-	// codexGatewayRepaste is the text the sandbox gateway, deployed on its own,
-	// writes for a refused login. Recognized only; users see
-	// ErrCodexLoginRejected in their language.
+	// codexGatewayRepaste is the text older sandbox runtimes write for a
+	// refused login. Recognized only; users see ErrCodexLoginRejected in their
+	// language, which current runtimes write verbatim.
 	codexGatewayRepaste = "Codex 登录已失效或无法刷新，请在工作区凭据中用设备码重新登录 ChatGPT，或请重新粘贴登录文件（~/.codex/auth.json）"
 	// codexRepasteMark is the phrase older failure records and gateways share.
 	codexRepasteMark = "请重新粘贴登录文件"

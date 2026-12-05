@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/rs/zerolog/log"
@@ -146,6 +147,10 @@ func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedT
 		extra.OnEnv(track.sources)
 	}
 
+	language := lang.OrDefault(lang.Tag(agent.Language))
+	if threadID != "" {
+		language = soloSessionLanguage(s.db, threadID)
+	}
 	spec := sandbox.Spec{
 		GitCredentials: gitCredentials,
 		Name:           name,
@@ -153,6 +158,7 @@ func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedT
 		ConfigHome:     home,
 		ConfigRoot:     configRoot,
 		WorkspaceDir:   agent.Layout.WorkspaceDir,
+		Language:       language,
 	}
 
 	return &preparedAgentContainer{spec: spec, specs: specs, backend: backend, modelFingerprint: modelFingerprint, codexCredentialID: codexCredentialID, codexVersion: codexVersion}, nil

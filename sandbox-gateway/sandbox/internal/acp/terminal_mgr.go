@@ -133,7 +133,7 @@ func (m *TerminalManager) pumpOutput(ts *termSession, stdout, stderr io.Reader) 
 			code := ee.ExitCode()
 			ts.exitCode = &code
 		} else {
-			log.Printf("terminal: 子进程 Wait 返回非 ExitError: %v", waitErr)
+			log.Printf("terminal: child process Wait returned a non-ExitError: %v", waitErr)
 		}
 	} else {
 		z := 0
@@ -206,7 +206,7 @@ func (m *TerminalManager) Release(terminalID string) error {
 	}
 	if ts.cmd != nil && ts.cmd.Process != nil {
 		if err := ts.cmd.Process.Kill(); err != nil {
-			log.Printf("terminal: Release kill 失败 id=%q: %v", terminalID, err)
+			log.Printf("terminal: Release kill failed id=%q: %v", terminalID, err)
 		}
 	}
 	m.mu.Lock()
