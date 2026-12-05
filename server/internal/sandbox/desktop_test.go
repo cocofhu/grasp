@@ -4,8 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 )
 
@@ -21,6 +25,90 @@ func desktopBridge(t *testing.T, handler http.HandlerFunc) (string, int) {
 	}))
 	t.Cleanup(srv.Close)
 	return splitTestHost(t, srv.URL)
+}
+
+func TestDesktopClipboardReusesBridgeSession(t *testing.T) {
+	var logins, writes atomic.Int32
+	var expire atomic.Bool
+	var connections atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/login" {
+			http.SetCookie(w, &http.Cookie{Name: acpSessionCookieName, Value: fmt.Sprint(logins.Add(1))})
+			return
+		}
+		cookie, err := r.Cookie(acpSessionCookieName)
+		if expire.Swap(false) || err != nil || cookie.Value != fmt.Sprint(logins.Load()) {
+			http.Error(w, "expired", http.StatusUnauthorized)
+			return
+		}
+		if r.Method == http.MethodPut {
+			var input struct{ Text string }
+			if r.URL.Query().Get("state") != "1" || json.NewDecoder(r.Body).Decode(&input) != nil || input.Text != "next" {
+				t.Errorf("bad clipboard write")
+			}
+			writes.Add(1)
+		}
+		_, _ = io.WriteString(w, `{"generation":"x11","revision":8,"owned":true}`)
+	}))
+	srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			connections.Add(1)
+		}
+	}
+	srv.Start()
+	defer srv.Close()
+	host, port := splitTestHost(t, srv.URL)
+	var session BridgeSession
+	first, err := session.GetDesktopClipboardState(t.Context(), host, port, "pw", DesktopClipboardState{})
+	if err != nil || !first.Owned {
+		t.Fatalf("initial read = %+v, %v", first, err)
+	}
+	write := func(password string) {
+		t.Helper()
+		if state, err := session.SetDesktopClipboard(t.Context(), host, port, password, "next"); err != nil || state != first {
+			t.Fatalf("write = %+v, %v", state, err)
+		}
+	}
+	write("pw")
+	if logins.Load() != 1 || connections.Load() != 1 {
+		t.Fatalf("reads and writes used %d logins and %d connections", logins.Load(), connections.Load())
+	}
+	expire.Store(true)
+	write("pw")
+	write("rotated password")
+	if logins.Load() != 3 || writes.Load() != 3 {
+		t.Fatalf("expiry and rotation: logins=%d writes=%d", logins.Load(), writes.Load())
+	}
+	otherHost, otherPort := desktopBridge(t, func(w http.ResponseWriter, r *http.Request) {
+		if cookie, err := r.Cookie(acpSessionCookieName); err != nil || cookie.Value != "c" {
+			t.Error("clipboard reused a login from a different bridge")
+		}
+		_, _ = io.WriteString(w, `{"generation":"other","revision":0,"owned":false}`)
+	})
+	if state, err := session.GetDesktopClipboardState(t.Context(), otherHost, otherPort, "rotated password", first); err != nil || state.Generation != "other" {
+		t.Fatalf("new bridge: %+v, %v", state, err)
+	}
+}
+
+func TestDesktopClipboardLegacyWriteWaitsForOwnership(t *testing.T) {
+	host, port := desktopBridge(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPut:
+			w.WriteHeader(http.StatusNoContent)
+		case r.URL.Query().Get("after") == "":
+			_, _ = io.WriteString(w, `{"generation":"x11","revision":7,"owned":true}`)
+		case r.URL.Query().Get("after") == "x11:7":
+			_, _ = io.WriteString(w, `{"generation":"x11","revision":8,"owned":true}`)
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+			http.Error(w, "invalid baseline", http.StatusBadRequest)
+		}
+	})
+	var session BridgeSession
+	got, err := session.SetDesktopClipboard(t.Context(), host, port, "pw", "first local text")
+	if err != nil || got != (DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}) {
+		t.Fatalf("legacy write: %+v, %v", got, err)
+	}
 }
 
 func TestDesktopStatusAndControl(t *testing.T) {

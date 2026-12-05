@@ -296,8 +296,8 @@ function pasteBrowserText(text: string, shift: boolean, shortcut: boolean) {
     clipboardCheck = {
       id, text, shift,
       release: channel.holdOutgoing(),
-      // A missing result may hide a new remote copy. Keep it available for paste.
-      timeout: setTimeout(() => finishClipboardCheck(id, 'remote-once'), 2_400),
+      // Without a result, paste the text delivered by the browser's paste event.
+      timeout: setTimeout(() => finishClipboardCheck(id, 'local'), 2_400),
     }
   })
 }

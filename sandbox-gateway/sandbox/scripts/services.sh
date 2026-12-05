@@ -265,6 +265,10 @@ main() {
         wait_backend || exit 1
       else
         # Runtime updates restart this service while the desktop stays running.
+        if pid_alive "$(read_pid "${VNC_PID_DIR:-/tmp/sandbox-vnc}/x11vnc.pid")"; then
+          timeout 3s x11vnc -display "${DISPLAY:-:99}" -sync -R seldir:recv ||
+            echo "services: could not update the running x11vnc clipboard direction" >&2
+        fi
         if [ -x "$BIN_DIR/desktop-session.sh" ]; then
           "$BIN_DIR/desktop-session.sh" refresh-launchers || echo "services: could not refresh desktop launchers" >&2
         fi

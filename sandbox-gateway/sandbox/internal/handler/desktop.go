@@ -17,8 +17,8 @@ import (
 // Leave room for the ChangeProperty header in a standard X11 request.
 const desktopClipboardMaxBytes = 128 << 10
 
-// DesktopClipboard puts text on the sandbox's X11 CLIPBOARD selection.
-func DesktopClipboard(writeText func(context.Context, string) error) gin.HandlerFunc {
+// Set puts text on the sandbox's X11 CLIPBOARD selection.
+func (m *ClipboardMonitor) Set(writeText func(context.Context, string) error) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// JSON escape sequences can take up to six bytes per byte of text.
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 6*desktopClipboardMaxBytes+1024)
@@ -29,22 +29,27 @@ func DesktopClipboard(writeText func(context.Context, string) error) gin.Handler
 			c.Status(http.StatusBadRequest)
 			return
 		}
-		if err := writeText(c.Request.Context(), body.Text); err != nil {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+		defer cancel()
+		if err := writeText(ctx, body.Text); err != nil {
 			c.Status(http.StatusServiceUnavailable)
 			return
 		}
-		c.Status(http.StatusNoContent)
+		if c.Query("state") != "1" {
+			c.Status(http.StatusNoContent)
+			return
+		}
+		state, err := m.written(ctx)
+		if err != nil {
+			// The text was written even when the observer is unavailable.
+			c.Status(http.StatusNoContent)
+			return
+		}
+		c.JSON(http.StatusOK, state)
 	}
 }
 
 func WriteDesktopClipboard(ctx context.Context, text string) error {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	// x11vnc otherwise broadcasts changes to every connected viewer. Apply
-	// this to the running process as well, so updating the bundle is enough.
-	if err := exec.CommandContext(ctx, "x11vnc", "-sync", "-R", "seldir:recv").Run(); err != nil {
-		return err
-	}
 	if err := clipboard.Init(); err != nil {
 		return err
 	}

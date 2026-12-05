@@ -221,7 +221,17 @@ mv "$TMP/bin/backend" "$TMP/bin/backend.off"
 rc=0; svc start backend || rc=$?; [ "$rc" = 1 ] || fail "missing binary exit=$rc"
 mv "$TMP/bin/backend.off" "$TMP/bin/backend"
 
-svc restart preview-inject || fail "preview-inject without PREVIEW_DIRECT should skip"
+# A hot update configures the existing x11vnc even on a desktop without direct preview.
+export VNC_PID_DIR="$TMP/vnc"
+mkdir -p "$VNC_PID_DIR"
+echo "$$" >"$VNC_PID_DIR/x11vnc.pid"
+cat >"$TMP/bin/x11vnc" <<'EOF'
+#!/bin/sh
+echo "$*" >"$VNC_PID_DIR/args"
+EOF
+chmod +x "$TMP/bin/x11vnc"
+PATH="$TMP/bin:$PATH" svc restart preview-inject || fail "preview-inject without PREVIEW_DIRECT should skip"
+[ "$(cat "$VNC_PID_DIR/args")" = "-display ${DISPLAY:-:99} -sync -R seldir:recv" ] || fail "running x11vnc clipboard direction"
 svc start preview-inject
 grep -q "PREVIEW_DIRECT not set" "$TMP/services.out" || fail "preview-inject skip message"
 [ "$(bash "$SERVICES" status preview-inject)" = "preview-inject: stopped" ] || fail "preview-inject status"
