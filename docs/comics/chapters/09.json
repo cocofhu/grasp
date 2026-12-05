@@ -1,0 +1,508 @@
+{
+  "number": 9,
+  "season": 2,
+  "title": {"zh-CN": "预览与本地 IDE", "en": "Previews and local IDEs"},
+  "description": {"zh-CN": "在浏览器验收、标注界面或用本地编辑器接手。", "en": "Verify results in the browser, mark up the interface, or take over in your editor."},
+  "episodes": [
+    {
+      "id": "161",
+      "zh-CN": {
+        "title": "原型 vs 预览",
+        "summary": "`page.html`静态沙盘看布局，应用预览活程序测真功！",
+        "sheet": {"width": 1600, "height": 1343, "panels": [[32, 110, 769, 642], [801, 110, 767, 642], [32, 752, 769, 503], [801, 752, 767, 503]]},
+        "dialogue": [
+          [["DeepSeek娘", "澄清看过`page.html`，写完咋又出个应用预览？"]],
+          [["Gemini娘", "`page.html`是假数据沙盘，应用预览是活程序真房！"]],
+          [["GPT娘", "沙盘只看脸，预览真能查库干活验真功。"]],
+          [["Gemini娘", "先过`page.html`样板间，再验应用预览真房子！"]]
+        ]
+      },
+      "en": {
+        "title": "Prototype vs. Live Preview",
+        "summary": "page.html is a static mock for layout; App Preview runs your real app end-to-end!",
+        "sheet": {"width": 1600, "height": 1373, "panels": [[32, 110, 769, 633], [801, 110, 767, 633], [32, 743, 769, 494], [801, 743, 767, 494]]},
+        "dialogue": [
+          [["DeepSeek-chan", "We already checked page.html earlier—why is there an App Preview too?"]],
+          [["Gemini-chan", "page.html is a static mock dollhouse; App Preview is the real running house!"]],
+          [["GPT-chan", "Mocks only check looks; live preview proves real APIs and data work."]],
+          [["Gemini-chan", "Approve layout on page.html first, then test real features in App Preview!"]]
+        ]
+      }
+    },
+    {
+      "id": "162",
+      "zh-CN": {
+        "title": "服务起了为啥没预览",
+        "summary": "服务起了没预览？调`set_preview`登记端口！",
+        "sheet": {"width": 1600, "height": 1236, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 525], [800, 623, 768, 525]]},
+        "dialogue": [
+          [["DeepSeek娘", "前端5173都跑起来了，右边预览咋一片空白呀？"]],
+          [["Claude娘", "还得调`set_preview`登记端口，平台才代理过去！"]],
+          [["DeepSeek娘", "哈哈，原来是屋里开业忘了去总台挂招牌！"]],
+          [["Gemini娘", "起了端口没入口，提醒调`set_preview`一秒通电！"]]
+        ]
+      },
+      "en": {
+        "title": "Why Is Preview Blank?",
+        "summary": "Server running but preview empty? Tell the AI to call set_preview for that port!",
+        "sheet": {"width": 1600, "height": 1227, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 516], [800, 623, 768, 516]]},
+        "dialogue": [
+          [["DeepSeek-chan", "My dev server is live on 5173—why is the right preview pane blank?"]],
+          [["Claude-chan", "Call set_preview to register the port so Grasp can proxy it over!"]],
+          [["DeepSeek-chan", "Haha, we opened the shop inside and forgot to hang the street sign!"]],
+          [["Gemini-chan", "Port running with no preview? Ping set_preview and light it right up!"]]
+        ]
+      }
+    },
+    {
+      "id": "163",
+      "zh-CN": {
+        "title": "端口与外部站",
+        "summary": "`set_preview`选`port`/`url`，每箱限1个！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["豆包娘", "`set_preview`能嵌外部测试URL吗？能同时挂仨不？"]],
+          [["Gemini娘", "`port`和`url`二选一，但每间沙箱同时只留1个！"]],
+          [["Claude娘", "内外都能接，但预览舞台一次只留一位主角！"]],
+          [["Gemini娘", "`port`与`url`二选一，一箱一活动预览不打架！"]]
+        ]
+      },
+      "en": {
+        "title": "One Preview Per Sandbox",
+        "summary": "set_preview takes either a sandbox port or external URL—one active preview per sandbox!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "Can set_preview embed external staging URLs—and pin three at once?"]],
+          [["Gemini-chan", "Pick either port or url—each sandbox keeps just 1 active preview!"]],
+          [["Claude-chan", "Local or external both work, just one spotlight on stage at a time!"]],
+          [["Gemini-chan", "Choose port or url—one active preview per sandbox keeps things clean!"]]
+        ]
+      }
+    },
+    {
+      "id": "164",
+      "zh-CN": {
+        "title": "自带端口不让登",
+        "summary": "禁登`8765`/`6080`等系统端口，新业务端口自动顶旧！",
+        "sheet": {"width": 1600, "height": 1286, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 575], [800, 623, 768, 575]]},
+        "dialogue": [
+          [["DeepSeek娘", "把`8765`和`6080`登记预览，咋直接被系统拦了？"]],
+          [["Claude娘", "禁止挂系统自带端口！业务端口重登会自动顶替旧的！"]],
+          [["Grok娘", "把沙箱自己后门代理成预览，亏你想得出来！"]],
+          [["Claude娘", "系统端口严禁乱挂，业务端口随时替换最防呆！"]]
+        ]
+      },
+      "en": {
+        "title": "System Ports Are Blocked",
+        "summary": "System ports 8765/6080 are blocked; registering a new app port replaces the old!",
+        "sheet": {"width": 1600, "height": 1335, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 576], [800, 623, 768, 576]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I passed 8765 and 6080 into set_preview—why did the system block them?"]],
+          [["Claude-chan", "System ports are off-limits! Registering a new app port swaps out the old one!"]],
+          [["Grok-chan", "Trying to proxy the sandbox's own admin ports—only you would try that!"]],
+          [["Claude-chan", "System ports stay locked down; app ports swap in seamlessly anytime!"]]
+        ]
+      }
+    },
+    {
+      "id": "165",
+      "zh-CN": {
+        "title": "新标签打开的秘密",
+        "summary": "从界面点「新标签打开」，才注入对话抽屉与取点！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["豆包娘", "复制地址去新标签，对话抽屉和取点咋没了？"]],
+          [["Gemini娘", "点界面『新标签打开』才自动注入抽屉和取点！"]],
+          [["GPT娘", "走官方大门才发外挂，手粘裸链当然素颜。"]],
+          [["Gemini娘", "全屏互动别手粘，认准界面『新标签打开』！"]]
+        ]
+      },
+      "en": {
+        "title": "Use Open in New Tab",
+        "summary": "Click Grasp's Open in New Tab button so chat drawer and Pick stay auto-injected!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "I pasted the link in a new tab—where did chat and Pick go?"]],
+          [["Gemini-chan", "Click Grasp's Open in New Tab button to auto-inject chat and Pick!"]],
+          [["GPT-chan", "Use the front door to get your gear; bare links come empty-handed."]],
+          [["Gemini-chan", "Skip manual URL copying—always launch fullscreen via Open in New Tab!"]]
+        ]
+      }
+    },
+    {
+      "id": "166",
+      "zh-CN": {
+        "title": "取点到底传了啥",
+        "summary": "取点按`Ctrl/⌘+Enter`直传DOM和截图！",
+        "sheet": {"width": 1600, "height": 1265, "panels": [[32, 110, 768, 554], [800, 110, 768, 554], [32, 664, 768, 513], [800, 664, 768, 513]]},
+        "dialogue": [
+          [["DeepSeek娘", "只圈了下写三个字，AI咋从几百文件秒找这行？"]],
+          [["Gemini娘", "发取点自动打包DOM、HTML、网址和截图！"]],
+          [["GPT娘", "自带坐标和截图，改UI终于不用考语文作文了。"]],
+          [["Gemini娘", "指哪打哪自带四件宝，取点就是UI沟通神器！"]]
+        ]
+      },
+      "en": {
+        "title": "What Element Pick Sends",
+        "summary": "Pick an element and press Ctrl/Cmd+Enter to send DOM, HTML, URL, and screenshot!",
+        "sheet": {"width": 1600, "height": 1303, "panels": [[32, 110, 768, 554], [800, 110, 768, 554], [32, 664, 768, 503], [800, 664, 768, 503]]},
+        "dialogue": [
+          [["DeepSeek-chan", "One click and two words—how did AI pinpoint that exact line instantly?!"]],
+          [["Gemini-chan", "Pick automatically bundles DOM selector, HTML snippet, URL, and a screenshot!"]],
+          [["GPT-chan", "Exact coordinates plus screenshot—no more writing essays about UI tweaks."]],
+          [["Gemini-chan", "Point, shoot, and pack four clues—Pick is the ultimate UI shortcut!"]]
+        ]
+      }
+    },
+    {
+      "id": "167",
+      "zh-CN": {
+        "title": "跨域页面取不了点",
+        "summary": "跨域iframe禁读DOM，仅沙箱本地代理页支持取点！",
+        "sheet": {"width": 1600, "height": 1238, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 528], [800, 622, 768, 528]]},
+        "dialogue": [
+          [["DeepSeek娘", "沙箱页面一戳就中，外部URL咋完全圈不中呀？"]],
+          [["Claude娘", "跨域iframe脚本进不去DOM！仅沙箱代理页可取点！"]],
+          [["Gemini娘", "要是外站都能被扒DOM，网银岂不全裸奔啦！"]],
+          [["Claude娘", "外站只看不越界，想指哪改哪跑沙箱本地代理！"]]
+        ]
+      },
+      "en": {
+        "title": "Why Cross-Origin Won't Pick",
+        "summary": "Cross-origin iframes block DOM reads—element picking only works on sandbox-proxied pages!",
+        "sheet": {"width": 1600, "height": 1277, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 519], [800, 622, 768, 519]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Sandbox pages pick right away—why can't I select anything on this external URL?"]],
+          [["Claude-chan", "Scripts can't inspect cross-origin iframes—only sandbox-proxied pages allow Pick!"]],
+          [["Gemini-chan", "If any page could read external DOMs, online banking would be wide open!"]],
+          [["Claude-chan", "View external sites safely—run locally inside the sandbox proxy to use Pick!"]]
+        ]
+      }
+    },
+    {
+      "id": "168",
+      "zh-CN": {
+        "title": "AI 自点网页",
+        "summary": "开启「允许Agent操作页面」，解锁五大招前端自测！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 511], [801, 110, 767, 511], [32, 621, 769, 513], [801, 621, 767, 513]]},
+        "dialogue": [
+          [["DeepSeek娘", "每次都要我填表点导出，能让AI自己点网页测吗？"]],
+          [["Gemini娘", "开『允许Agent操作页面』，解锁查态点击输入选滚五招！"]],
+          [["DeepSeek娘", "真在自己填表排Bug！我升级成监工啦！"]],
+          [["GPT娘", "开个开关让AI自测自己写的页面，省心。"]]
+        ]
+      },
+      "en": {
+        "title": "AI Browser Self-Testing",
+        "summary": "Enable Allow Agent Page Control to unlock 5 live browser actions for self-testing!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 511], [801, 110, 767, 511], [32, 621, 769, 513], [801, 621, 767, 513]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I'm tired of filling ten form fields every time—can't the AI click and test?"]],
+          [["Gemini-chan", "Flip on Agent Page Control to unlock page_state, click, input, select, and scroll!"]],
+          [["DeepSeek-chan", "It's filling forms and catching bugs on its own—I've been promoted to supervisor!"]],
+          [["GPT-chan", "Flip one toggle and let the AI test the UI it wrote. Much nicer."]]
+        ]
+      }
+    },
+    {
+      "id": "169",
+      "zh-CN": {
+        "title": "登录后自测",
+        "summary": "手登测试号再开页面操控，禁登生产号与聊天传密！",
+        "sheet": {"width": 1600, "height": 1238, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 527], [801, 623, 767, 527]]},
+        "dialogue": [
+          [["DeepSeek娘", "要登录才能测，我把生产账号密码发给AI让它登？"]],
+          [["Claude娘", "千万别！自己用测试号先登，再开权限给AI测！"]],
+          [["Grok娘", "读到的页面会进对话，登生产真号可就泄底啦！"]],
+          [["Claude娘", "手登测试号、禁登生产号、禁传密码，三连保平安！"]]
+        ]
+      },
+      "en": {
+        "title": "Safe Login for Self-Testing",
+        "summary": "Sign in yourself with a test account first—never use prod accounts or paste passwords!",
+        "sheet": {"width": 1600, "height": 1277, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 518], [801, 623, 767, 518]]},
+        "dialogue": [
+          [["DeepSeek-chan", "This page needs login to test—should I drop my prod password in chat?"]],
+          [["Claude-chan", "Stop! Sign into the preview yourself with a test account, then enable control!"]],
+          [["Grok-chan", "Everything the AI reads lands in chat history—prod logins leak real data!"]],
+          [["Claude-chan", "Log in manually, use test accounts only, never paste passwords—stay safe!"]]
+        ]
+      }
+    },
+    {
+      "id": "170",
+      "zh-CN": {
+        "title": "切到后台就暂停",
+        "summary": "页面操控仅前台预览生效，切后台自动暂停不偷跑！",
+        "sheet": {"width": 1600, "height": 1226, "panels": [[32, 110, 769, 545], [801, 110, 767, 545], [32, 655, 769, 483], [801, 655, 767, 483]]},
+        "dialogue": [
+          [["DeepSeek娘", "糟了！我切去别的标签页，AI会背着我乱点吗？"]],
+          [["Gemini娘", "只对当前前台预览生效！切走自动停、切回才继续！"]],
+          [["GPT娘", "人在才动、转头就定格，跟木头人似的，稳。"]],
+          [["Gemini娘", "眼皮底下才动手，切后台自动停，可控又安心！"]]
+        ]
+      },
+      "en": {
+        "title": "Auto-Pause in Background Tabs",
+        "summary": "Page control runs only in the active foreground preview—switching tabs pauses automatically!",
+        "sheet": {"width": 1600, "height": 1279, "panels": [[32, 110, 769, 545], [801, 110, 767, 545], [32, 655, 769, 488], [801, 655, 767, 488]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Oops! I switched browser tabs—is the AI clicking wildly behind my back?!"]],
+          [["Gemini-chan", "It only runs on the active foreground preview—switch away and it pauses!"]],
+          [["GPT-chan", "Moves when you watch, freezes when you look away—very polite."]],
+          [["Gemini-chan", "Only acts right before your eyes—auto-pauses in background tabs for total control!"]]
+        ]
+      }
+    },
+    {
+      "id": "171",
+      "zh-CN": {
+        "title": "Live 模式三选一",
+        "summary": "预览Live模式发≤2000字，一次出3候选一键采用！",
+        "sheet": {"width": 1600, "height": 1237, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 527], [800, 622, 768, 527]]},
+        "dialogue": [
+          [["千问娘", "配色布局拿不准，好想一次看三版方案再挑呀！"]],
+          [["Gemini娘", "开Live模式发≤2000字需求，一次出3版候选！"]],
+          [["千问娘", "一发三选一直接点采用，体验一把甲方快乐！"]],
+          [["GPT娘", "拿不准风格别盲猜，Live一次出三版货比三家。"]]
+        ]
+      },
+      "en": {
+        "title": "Live Mode: Pick From Three",
+        "summary": "Live Mode takes <=2000 chars to generate 3 previews—apply your favorite in one click!",
+        "sheet": {"width": 1600, "height": 1314, "panels": [[32, 110, 768, 521], [800, 110, 768, 521], [32, 631, 768, 547], [800, 631, 768, 547]]},
+        "dialogue": [
+          [["Qwen-chan", "Can't decide on styling—wish I could compare three options at once!"]],
+          [["Gemini-chan", "Enable Live Mode with up to 2000 chars—get 3 live candidates in one shot!"]],
+          [["Qwen-chan", "Three designs in one click and instant Apply—now I feel like the VIP client!"]],
+          [["GPT-chan", "Unsure on styling? Don't guess—Live Mode shows three choices side by side."]]
+        ]
+      }
+    },
+    {
+      "id": "172",
+      "zh-CN": {
+        "title": "在候选上继续微调",
+        "summary": "Live停候选上发消息继续微调，切回原版则重抽三版！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["豆包娘", "我就想改B的字号，切回原版一发咋全重抽啦？"]],
+          [["Gemini娘", "停候选上发是继续微调，回原版发是推倒重抽三版！"]],
+          [["豆包娘", "懂啦！候选上发话精修，回原版发话换一批！"]],
+          [["Claude娘", "微调别切回原版，想重抽再回原版，看准标签！"]]
+        ]
+      },
+      "en": {
+        "title": "Refine Candidate vs. Reroll",
+        "summary": "Stay on a Live candidate to refine it; switch to Original to reroll three!",
+        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 512], [801, 623, 767, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "I only wanted bigger text on B—why did Original reroll all three?!"]],
+          [["Gemini-chan", "Messaging on a candidate refines it; messaging on Original rerolls 3 brand-new picks!"]],
+          [["Doubao-chan", "Got it! Stay on a candidate to refine, use Original to reroll!"]],
+          [["Claude-chan", "Check your active tab—stay on a candidate to polish, return to Original to reroll!"]]
+        ]
+      }
+    },
+    {
+      "id": "173",
+      "zh-CN": {
+        "title": "打开沙箱完整桌面",
+        "summary": "开noVNC云桌面看全景，首次约30–60秒！",
+        "sheet": {"width": 1600, "height": 1226, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 516], [800, 622, 768, 516]]},
+        "dialogue": [
+          [["DeepSeek娘", "纯预览看不见浏览器弹窗和桌面软件，去哪看全景？"]],
+          [["Gemini娘", "开沙箱桌面noVNC！首次拉浏览器等约30–60秒！"]],
+          [["海螺娘", "完整系统画面直接投屏，再也不用盲猜卡哪了！"]],
+          [["Gemini娘", "想看全景不靠猜，开noVNC沙箱桌面围观真机！"]]
+        ]
+      },
+      "en": {
+        "title": "Open Full Cloud Desktop",
+        "summary": "Open Sandbox Desktop (noVNC) for full Linux GUI visibility—first launch takes ~30–60s!",
+        "sheet": {"width": 1600, "height": 1275, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 517], [800, 622, 768, 517]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Web preview hides browser popups and desktop apps—where do I see the full screen?"]],
+          [["Gemini-chan", "Open Sandbox Desktop via noVNC! First browser startup takes about 30 to 60 seconds!"]],
+          [["MiniMax-chan", "Full live OS view straight in the browser—zero blind guessing anymore!"]],
+          [["Gemini-chan", "Want the whole picture? Open noVNC cloud desktop and watch live!"]]
+        ]
+      }
+    },
+    {
+      "id": "174",
+      "zh-CN": {
+        "title": "内置浏览器",
+        "summary": "默认配`chrome-devtools`连Chromium！",
+        "sheet": {"width": 1600, "height": 1226, "panels": [[32, 110, 768, 516], [800, 110, 768, 516], [32, 626, 768, 512], [800, 626, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "我啥也没装，AI咋拉起真Chromium还自动切标签？"]],
+          [["Gemini娘", "默认带`chrome-devtools`直连真Chromium！"]],
+          [["海螺娘", "切标签自动推到前台，免折腾驱动还送导播镜头！"]],
+          [["Gemini娘", "自带真浏览器与MCP，E2E开箱看直播！"]]
+        ]
+      },
+      "en": {
+        "title": "Built-In Real Chromium",
+        "summary": "Workspaces ship with chrome-devtools MCP wired to real Chromium—E2E works out of the box!",
+        "sheet": {"width": 1600, "height": 1294, "panels": [[32, 110, 768, 536], [800, 110, 768, 536], [32, 646, 768, 512], [800, 646, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I didn't install anything—how is AI driving real Chromium and switching tabs?!"]],
+          [["Gemini-chan", "New workspaces come with chrome-devtools MCP wired to real Chromium!"]],
+          [["MiniMax-chan", "Auto-focuses every tab switch—zero driver setup plus free live camera cuts!"]],
+          [["Gemini-chan", "Built-in real browser plus MCP—watch E2E runs live right out of the box!"]]
+        ]
+      }
+    },
+    {
+      "id": "175",
+      "zh-CN": {
+        "title": "云桌面与 3D",
+        "summary": "`desktop`镜像配19软件+键鼠与Blender！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["GPT娘", "画架构图、修图还要3D建模，代码沙箱办得到？"]],
+          [["Gemini娘", "换`desktop`镜像，自带12键鼠与Blender MCP！"], ["海螺娘", "还预装19款专业桌面软件！"]],
+          [["海螺娘", "画图修图CAD游戏引擎连3D全齐，妥妥云工作站！"]],
+          [["Gemini娘", "换`desktop`云桌面镜像，写码做图搞3D一起起飞！"]]
+        ]
+      },
+      "en": {
+        "title": "Cloud Desktop & 3D Studio",
+        "summary": "Switch to the desktop image for 19 creative apps plus desktop and Blender MCPs!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["GPT-chan", "Architecture diagrams, image edits, and 3D modeling—in a code sandbox?"]],
+          [["Gemini-chan", "Use the desktop image—12 GUI tools plus Blender MCP!"], ["MiniMax-chan", "And 19 pro desktop apps preinstalled out of the box!"]],
+          [["MiniMax-chan", "Diagrams, GIMP, CAD, Godot, and 3D all ready—it's a full cloud workstation!"]],
+          [["Gemini-chan", "Switch to the desktop image—code, design, and build 3D all in one studio!"]]
+        ]
+      }
+    },
+    {
+      "id": "176",
+      "zh-CN": {
+        "title": "抢回鼠标再交还",
+        "summary": "点云桌面随时接管不抢鼠，点完一键交还AI续跑！",
+        "sheet": {"width": 1600, "height": 1234, "panels": [[32, 110, 769, 524], [801, 110, 767, 524], [32, 634, 769, 512], [801, 634, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "偏了一像素啦！我伸手替它点会跟AI抢鼠标吗？"]],
+          [["Gemini娘", "点画面直接接管！AI会乖乖停手绝不抢鼠标！"]],
+          [["GLM娘", "点完一键交还，像接力赛交棒一样丝滑默契！"]],
+          [["Gemini娘", "随时点画面接管救急，搞定交还无缝续航！"]]
+        ]
+      },
+      "en": {
+        "title": "Take Over & Return Mouse",
+        "summary": "Click cloud desktop to take over without fighting the cursor—click Return to hand back!",
+        "sheet": {"width": 1600, "height": 1302, "panels": [[32, 110, 769, 544], [801, 110, 767, 544], [32, 654, 769, 512], [801, 654, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Just one pixel off! If I click it myself, will we tug-of-war the mouse?"]],
+          [["Gemini-chan", "Just click the screen to take over—the AI pauses neatly with zero cursor fights!"]],
+          [["GLM-chan", "Click Return when done—smooth as passing a relay baton!"]],
+          [["Gemini-chan", "Click anytime to step in, hit Return to hand back—seamless teamwork!"]]
+        ]
+      }
+    },
+    {
+      "id": "177",
+      "zh-CN": {
+        "title": "桌面终端粘贴避坑",
+        "summary": "桌面粘贴限128KiB，终端勾`Ctrl+Shift+V`！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "终端粘出乱码啦！按`Ctrl+C`会冲掉我本机复制吗？"]],
+          [["Claude娘", "普通框限128 KiB，终端勾`Ctrl+Shift+V`开关！"], ["Gemini娘", "`Ctrl+C`不盖本机剪贴板！"]],
+          [["DeepSeek娘", "一字不差落进终端，连误覆盖剪贴板都防住了！"]],
+          [["Claude娘", "普通框128KiB内，终端认准`Ctrl+Shift+V`！"]]
+        ]
+      },
+      "en": {
+        "title": "Desktop Terminal Paste Tips",
+        "summary": "Cloud paste caps at 128 KiB; enable Ctrl+Shift+V for terminals—Ctrl+C won't wipe clipboard!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Paste dumped ^V junk! And will Ctrl+C wipe my local clipboard too?!"]],
+          [["Claude-chan", "Normal inputs take 128 KiB; toggle Ctrl+Shift+V for terminals!"], ["Gemini-chan", "And Ctrl+C never overwrites your local clipboard!"]],
+          [["DeepSeek-chan", "Clean paste to the exact character—and my local clipboard stayed untouched!"]],
+          [["Claude-chan", "Stay under 128 KiB in regular boxes, and use Ctrl+Shift+V in terminals!"]]
+        ]
+      }
+    },
+    {
+      "id": "178",
+      "zh-CN": {
+        "title": "终端与网页IDE",
+        "summary": "查日志点终端，翻代码点code-server，秒开！",
+        "sheet": {"width": 1600, "height": 1289, "panels": [[32, 110, 768, 511], [800, 110, 768, 511], [32, 621, 768, 580], [800, 621, 768, 580]]},
+        "dialogue": [
+          [["豆包娘", "我就看眼日志翻两下代码，非要开整套云桌面吗？"]],
+          [["Claude娘", "点『终端』秒查日志，或点code-server网页翻目录！"]],
+          [["GPT娘", "重活看大屏开桌面，轻活走终端和网页IDE快得多。"]],
+          [["Claude娘", "按需选门不傻等，轻重通道搭配快人一步！"]]
+        ]
+      },
+      "en": {
+        "title": "Fast Terminal & Web IDE",
+        "summary": "Use Terminal for quick logs and code-server for browsing files—both open in a blink!",
+        "sheet": {"width": 1600, "height": 1327, "panels": [[32, 110, 768, 511], [800, 110, 768, 511], [32, 621, 768, 570], [800, 621, 768, 570]]},
+        "dialogue": [
+          [["Doubao-chan", "Just checking a log and config—do I really need the full desktop?"]],
+          [["Claude-chan", "Click Terminal for instant logs, or code-server to browse files in-browser!"]],
+          [["GPT-chan", "Use desktop for heavy GUI; Terminal and web IDE win for quick checks."]],
+          [["Claude-chan", "Pick the right door for the job—mix fast and heavy tools to fly!"]]
+        ]
+      }
+    },
+    {
+      "id": "179",
+      "zh-CN": {
+        "title": "本地 IDE 接手",
+        "summary": "开启内置SSH网关填公钥，本地IDE直连云端工作区！",
+        "sheet": {"width": 1600, "height": 1237, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 527], [800, 622, 768, 527]]},
+        "dialogue": [
+          [["DeepSeek娘", "还是本地Cursor顺手，能直接改云端沙箱代码吗？"]],
+          [["Claude娘", "管理员开了内置SSH网关，左下填公钥就能直连！"]],
+          [["GPT娘", "本地插件加云端沙箱同目录共编，梦中情班。"]],
+          [["Claude娘", "填好SSH公钥直连沙箱，AI写大头、你用爱机精修！"]]
+        ]
+      },
+      "en": {
+        "title": "Take Over in Local IDE",
+        "summary": "Enable built-in SSH gateway and add your public key to code in local IDEs!",
+        "sheet": {"width": 1600, "height": 1257, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 547], [800, 622, 768, 547]]},
+        "dialogue": [
+          [["DeepSeek-chan", "My local Cursor feels like home—can I edit the cloud sandbox directly from it?"]],
+          [["Claude-chan", "Once admins enable built-in SSH gateway, paste your public key to connect!"]],
+          [["GPT-chan", "Local plugins plus cloud sandbox sharing one folder—dream workflow."]],
+          [["Claude-chan", "Add your SSH public key to connect—AI does heavy lifting, you polish locally!"]]
+        ]
+      }
+    },
+    {
+      "id": "180",
+      "zh-CN": {
+        "title": "免配 SSH",
+        "summary": "只贴公钥免改SSH配置，6款主流IDE一键直连！",
+        "sheet": {"width": 1600, "height": 1252, "panels": [[32, 110, 768, 567], [800, 110, 768, 567], [32, 677, 768, 487], [800, 677, 768, 487]]},
+        "dialogue": [
+          [["DeepSeek娘", "配SSH好难！网页框里贴公钥还是私钥呀？"]],
+          [["Claude娘", "只贴公钥！点菜单一键直连6款主流IDE！"]],
+          [["GPT娘", "不用改`~/.ssh/config`就直达工作区？"]],
+          [["Claude娘", "公钥贴平台、私钥守本机，免配SSH秒接手！"]]
+        ]
+      },
+      "en": {
+        "title": "Zero-Config SSH Launch",
+        "summary": "Paste only your public key—skip ~/.ssh/config and launch 6 major IDEs in one click!",
+        "sheet": {"width": 1600, "height": 1285, "panels": [[32, 110, 768, 562], [800, 110, 768, 562], [32, 672, 768, 477], [800, 672, 768, 477]]},
+        "dialogue": [
+          [["DeepSeek-chan", "SSH config hurts! Wait—do I paste my public or private key here?"]],
+          [["Claude-chan", "Public key ONLY! Click SSH Connect to launch 6 major IDEs instantly!"]],
+          [["GPT-chan", "Jumped straight into /root/workspace without touching ~/.ssh/config?"]],
+          [["Claude-chan", "Public key on platform, private key local—zero-config SSH in one click!"]]
+        ]
+      }
+    }
+  ]
+}

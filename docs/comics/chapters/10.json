@@ -1,0 +1,508 @@
+{
+  "number": 10,
+  "season": 2,
+  "title": {"zh-CN": "会话与模型切换", "en": "Sessions and model switching"},
+  "description": {"zh-CN": "暂停、重试、换模型和保留工作状态。", "en": "Pause, retry, switch models, and preserve work in progress."},
+  "episodes": [
+    {
+      "id": "181",
+      "zh-CN": {
+        "title": "排队消息可反悔",
+        "summary": "底部排队消息随时可编辑、删除、拖拽调顺位！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["豆包娘", "连发三条打错字还排反了，没法撤回咋办啊？"]],
+          [["Claude娘", "没执行前全在排队区！可编辑、删除还能拖排序！"]],
+          [["DeepSeek娘", "发完还能反悔改字加插队，手滑星人狂喜！"]],
+          [["Claude娘", "排队区可改可删可拖拽，想反悔随时来得及！"]]
+        ]
+      },
+      "en": {
+        "title": "Edit & Reorder Queued Messages",
+        "summary": "Edit, delete, or drag-reorder queued messages below the composer anytime before they run!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "I fired off three messages with a typo and wrong order—am I stuck now?!"]],
+          [["Claude-chan", "They wait in the Queue until executed—edit, delete, or drag to reorder!"]],
+          [["DeepSeek-chan", "Edit typos and cut the line after hitting send—clumsy typers rejoice!"]],
+          [["Claude-chan", "Edit, remove, or reorder in the Queue—second thoughts are always welcome!"]]
+        ]
+      }
+    },
+    {
+      "id": "182",
+      "zh-CN": {
+        "title": "急刹插话：立即引导",
+        "summary": "点「立即引导」半路纠偏，原生并轨、非原生秒断抢先！",
+        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 513], [800, 622, 768, 513]]},
+        "dialogue": [
+          [["DeepSeek娘", "说错字段名啦！只能干等五分钟看它全写错吗？"]],
+          [["GPT娘", "点立即引导！原生工具直接并入当前回合拐弯！"], ["Kimi娘", "非原生自动中断抢先执行！"]],
+          [["DeepSeek娘", "半路拉方向盘一秒不浪费，省时又省Token！"]],
+          [["GPT娘", "原生并轨、非原生秒断抢先，说错需求别干等。"]]
+        ]
+      },
+      "en": {
+        "title": "Mid-Turn Course Correction",
+        "summary": "Hit Steer to pivot mid-turn—native tools merge live; others interrupt and run next!",
+        "sheet": {"width": 1600, "height": 1281, "panels": [[32, 110, 768, 522], [800, 110, 768, 522], [32, 632, 768, 513], [800, 632, 768, 513]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Wrong field name! Must I wait five minutes watching it code the wrong thing?"]],
+          [["GPT-chan", "Hit Steer! Native tools merge right into this turn!"], ["Kimi-chan", "Non-native ones auto-interrupt and jump straight to it!"]],
+          [["DeepSeek-chan", "Mid-flight steering with zero wasted seconds—saves time and tokens!"]],
+          [["GPT-chan", "Native merges live, non-native cuts in fast—never sit idle on a typo."]]
+        ]
+      }
+    },
+    {
+      "id": "183",
+      "zh-CN": {
+        "title": "插话到底生效没",
+        "summary": "看角标辨进度：「引导中」即刻进弯，「结束后处理」紧接！",
+        "sheet": {"width": 1600, "height": 1227, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 517], [800, 622, 768, 517]]},
+        "dialogue": [
+          [["DeepSeek娘", "点了立即引导它还在写，咋知道它听进去没呀？"]],
+          [["GLM娘", "『引导中』是正往本轮送，『本轮结束后处理』紧接上场！"]],
+          [["Claude娘", "状态角标明明白白给回执，不用盲猜干祈祷！"]],
+          [["GLM娘", "盯紧状态角标，插话进弯还是紧接一目了然！"]]
+        ]
+      },
+      "en": {
+        "title": "Did My Steer Take Effect?",
+        "summary": "Watch the status pill: Steering merges right in; After Turn queues up immediately next!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I clicked Steer but it's still typing—how do I know it even heard me?"]],
+          [["GLM-chan", "'Steering' means injecting right now; 'After Turn' runs immediately next!"]],
+          [["Claude-chan", "Live status pills give a clear receipt—no blind guessing or hoping!"]],
+          [["GLM-chan", "Watch the pill to see instantly whether your steer cuts in or runs next!"]]
+        ]
+      }
+    },
+    {
+      "id": "184",
+      "zh-CN": {
+        "title": "断网重连不丢戏",
+        "summary": "云端托管`dialogue_state`，断网重连不丢戏！",
+        "sheet": {"width": 1600, "height": 1256, "panels": [[32, 110, 769, 545], [801, 110, 767, 545], [32, 655, 769, 513], [801, 655, 767, 513]]},
+        "dialogue": [
+          [["DeepSeek娘", "高铁断网30秒，正在跑的AI不会一起死了吧？"]],
+          [["Claude娘", "服务端托管`dialogue_state`，云端一直稳稳干活！"]],
+          [["海螺娘", "只是信号眨个眼，云端剧组一直没停机照常拍！"]],
+          [["Claude娘", "状态由云端托管，断网重连自动续播一帧不丢！"]]
+        ]
+      },
+      "en": {
+        "title": "Reconnect Without Losing Progress",
+        "summary": "The server hosts dialogue_state in the cloud—drop Wi-Fi and reconnect with zero lost frames!",
+        "sheet": {"width": 1600, "height": 1295, "panels": [[32, 110, 769, 545], [801, 110, 767, 545], [32, 655, 769, 504], [801, 655, 767, 504]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Thirty seconds offline in a train tunnel—did my running AI crash too?!"]],
+          [["Claude-chan", "The server owns dialogue_state—your AI keeps working steadily in the cloud!"]],
+          [["MiniMax-chan", "Your Wi-Fi only blinked—the cloud crew never stopped rolling!"]],
+          [["Claude-chan", "Cloud-hosted state auto-resumes on reconnect—not a single frame lost!"]]
+        ]
+      }
+    },
+    {
+      "id": "185",
+      "zh-CN": {
+        "title": "别按错两个「停止」",
+        "summary": "「停止回复」只停嘴，「停止沙箱」拉总闸，别按错！",
+        "sheet": {"width": 1600, "height": 1295, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 585], [800, 622, 768, 585]]},
+        "dialogue": [
+          [["DeepSeek娘", "我就让AI停一下回复，咋连测试服务和沙箱全关了？"]],
+          [["Claude娘", "『停止回复』只闭嘴不关服务，『停止沙箱』是拉总闸！"]],
+          [["Grok娘", "想按主播静音键，结果把电视台大楼总闸拉了！"]],
+          [["Claude娘", "停话点『停止回复』，收工才点『停止沙箱』，看清再按！"]]
+        ]
+      },
+      "en": {
+        "title": "Two Very Different Stop Buttons",
+        "summary": "Stop Reply only halts speech; Stop Sandbox kills the main power—look before clicking!",
+        "sheet": {"width": 1600, "height": 1334, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 576], [800, 622, 768, 576]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I only wanted AI to stop replying—why did my whole sandbox shut down?!"]],
+          [["Claude-chan", "Stop Reply only mutes the turn; Stop Sandbox pulls the master breaker!"]],
+          [["Grok-chan", "Tried to mute the host and killed power to the whole TV station!"]],
+          [["Claude-chan", "Hit Stop Reply to pause chat, Stop Sandbox only when wrapping up!"]]
+        ]
+      }
+    },
+    {
+      "id": "186",
+      "zh-CN": {
+        "title": "半路换模型何时生效",
+        "summary": "思考中途换模型，本轮原模型跑完、下一轮生效！",
+        "sheet": {"width": 1600, "height": 1253, "panels": [[32, 110, 768, 527], [800, 110, 768, 527], [32, 637, 768, 528], [800, 637, 768, 528]]},
+        "dialogue": [
+          [["DeepSeek娘", "中途切了旗舰模型，这轮是不是立刻变聪明呀？"]],
+          [["Claude娘", "当前轮按原模型跑完，新模型从下一轮消息生效！"]],
+          [["GPT娘", "写到一半硬换脑子，上下文精分才更惨呢。"]],
+          [["Claude娘", "本轮稳收尾不精分，新模型下一轮满血登场！"]]
+        ]
+      },
+      "en": {
+        "title": "When Mid-Run Model Switches Hit",
+        "summary": "Mid-turn model switches finish this turn as-is and apply on the next turn!",
+        "sheet": {"width": 1600, "height": 1264, "panels": [[32, 110, 768, 547], [800, 110, 768, 547], [32, 657, 768, 519], [800, 657, 768, 519]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I switched to our Flagship model mid-turn—will it get smarter right this second?"]],
+          [["Claude-chan", "This turn finishes on the original model; the new one takes over next turn!"]],
+          [["GPT-chan", "Swapping brains mid-sentence only scrambles context into spaghetti."]],
+          [["Claude-chan", "Clean finish this turn, full-power new model on the very next message!"]]
+        ]
+      }
+    },
+    {
+      "id": "187",
+      "zh-CN": {
+        "title": "跨工具热切换不丢代码",
+        "summary": "跨工具同沙箱热切换，未提交代码与Git授权全保留！",
+        "sheet": {"width": 1600, "height": 1235, "panels": [[32, 110, 769, 526], [801, 110, 767, 526], [32, 636, 769, 511], [801, 636, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "写一半没提交就切Codex，会重开沙箱把代码冲没吗？"]],
+          [["Claude娘", "同一沙箱换环境重启工具，代码和授权原样全留！"]],
+          [["GPT娘", "换厨师不换厨房，锅里热菜接着炒就是。"]],
+          [["Claude娘", "同沙箱热切换绝不重克隆，哪个趁手随时换！"]]
+        ]
+      },
+      "en": {
+        "title": "Hot-Swap Tools, Keep Your Code",
+        "summary": "Switching coding tools reuses the same sandbox—uncommitted code and Git auth stay intact!",
+        "sheet": {"width": 1600, "height": 1292, "panels": [[32, 110, 769, 535], [801, 110, 767, 535], [32, 645, 769, 511], [801, 645, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I haven't committed yet—will switching to Codex wipe my sandbox and code?!"]],
+          [["Claude-chan", "It restarts the tool inside the SAME sandbox—code and Git auth stay put!"]],
+          [["GPT-chan", "Swap the chef, keep the kitchen—just keep cooking what's in the pan."]],
+          [["Claude-chan", "Zero re-cloning on hot-swap—switch to whichever coding tool fits best!"]]
+        ]
+      }
+    },
+    {
+      "id": "188",
+      "zh-CN": {
+        "title": "换大脑不怕失忆",
+        "summary": "切工具交接上下文，翻旧账调`get_history`！",
+        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 523], [800, 622, 768, 523]]},
+        "dialogue": [
+          [["DeepSeek娘", "新工具没参与前20轮聊天，一上来不会失忆乱改吗？"]],
+          [["Kimi娘", "平台交接上下文，查早年原话还能调`get_history`！"]],
+          [["GPT娘", "记忆移植加翻旧账，比真人交接还丝滑。"]],
+          [["Kimi娘", "换工具不失忆，交接上下文加`get_history`稳接力！"]]
+        ]
+      },
+      "en": {
+        "title": "Switch Tools Without Amnesia",
+        "summary": "Tool switches pass handoff context automatically, and AI can call get_history for older turns!",
+        "sheet": {"width": 1600, "height": 1301, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 543], [800, 622, 768, 543]]},
+        "dialogue": [
+          [["DeepSeek-chan", "This new tool missed our first 20 turns—won't it wake up with amnesia?"]],
+          [["Kimi-chan", "Grasp hands over context automatically—and it can call get_history for old quotes!"]],
+          [["GPT-chan", "Memory transfer plus instant log lookup—smoother than human handoffs."]],
+          [["Kimi-chan", "Switch brains with zero amnesia—handoff context plus get_history keeps the baton!"]]
+        ]
+      }
+    },
+    {
+      "id": "189",
+      "zh-CN": {
+        "title": "切工具翻车自动兜底",
+        "summary": "切工具失败自动回退保底，看底部选择器确认生效组！",
+        "sheet": {"width": 1600, "height": 1239, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 529], [800, 622, 768, 529]]},
+        "dialogue": [
+          [["豆包娘", "填错Key启动报错了！我聊一下午的会话报废了吗？"]],
+          [["Claude娘", "失败自动回退原工具兜底！看底部选择器以实为准！"]],
+          [["GPT娘", "切得成上新、翻车秒回退，放心大胆试错。"]],
+          [["Claude娘", "切工具自带自动回退，会话毫发无伤永不报废！"]]
+        ]
+      },
+      "en": {
+        "title": "Safe Rollback on Bad Switch",
+        "summary": "Failed tool switches auto-rollback safely—check the bottom picker for the active tool!",
+        "sheet": {"width": 1600, "height": 1277, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 519], [800, 622, 768, 519]]},
+        "dialogue": [
+          [["Doubao-chan", "My typoed key broke startup—is my whole afternoon session ruined?!"]],
+          [["Claude-chan", "Failed switches auto-rollback to your prior tool! Check the bottom picker to confirm!"]],
+          [["GPT-chan", "Works if valid, snaps right back if broken—experiment fearlessly."]],
+          [["Claude-chan", "Built-in rollback keeps every session unharmed—never fear switching tools!"]]
+        ]
+      }
+    },
+    {
+      "id": "190",
+      "zh-CN": {
+        "title": "推理深度与闪电加速",
+        "summary": "推理按需换挡，Codex/Cursor闪电开Fast！",
+        "sheet": {"width": 1600, "height": 1295, "panels": [[32, 110, 768, 575], [800, 110, 768, 575], [32, 685, 768, 522], [800, 685, 768, 522]]},
+        "dialogue": [
+          [["DeepSeek娘", "小活想太久、大活怕想浅，能像开车按需换挡吗？"]],
+          [["GPT娘", "推理强度随心调，官方Codex/Cursor可开Fast！"]],
+          [["千问娘", "小活省钱飙速、大活深度死磕，效率预算全拿捏！"]],
+          [["GPT娘", "推理深浅按需换挡，点闪电开启Fast狂飙！"]]
+        ]
+      },
+      "en": {
+        "title": "Shift Gears: Reasoning & Fast",
+        "summary": "Tune reasoning depth per task, and hit lightning Fast on official Codex or Cursor!",
+        "sheet": {"width": 1600, "height": 1354, "panels": [[32, 110, 768, 595], [800, 110, 768, 595], [32, 705, 768, 513], [800, 705, 768, 513]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Small fixes overthink, hard bugs need depth—can I shift gears on demand?"]],
+          [["GPT-chan", "Tune reasoning effort anytime—and official Codex or Cursor unlocks Fast mode!"]],
+          [["Qwen-chan", "Fast and cheap for quick tweaks, deep thinking for boss bugs—budget nailed!"]],
+          [["GPT-chan", "Shift reasoning depth on demand—tap the lightning bolt to go Fast!"]]
+        ]
+      }
+    },
+    {
+      "id": "191",
+      "zh-CN": {
+        "title": "压缩记忆",
+        "summary": "长会话烧钱发昏？单发`/compact`提炼精华轻装续跑！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["千问娘", "聊八十轮快爆窗烧钱了，重开又舍不得前面积累！"]],
+          [["Kimi娘", "单发`/compact`！重开底层会话只喂精华摘录！"]],
+          [["DeepSeek娘", "像给棉被抽真空，留住暖和干货还省大半衣柜！"]],
+          [["Kimi娘", "长聊发昏烧钱时单发`/compact`，甩水词留干货！"]]
+        ]
+      },
+      "en": {
+        "title": "Vacuum-Pack Chat With /compact",
+        "summary": "Long chat foggy or pricey? Send /compact solo to distill context and run light!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Qwen-chan", "Eighty turns in—context is nearly full and pricey, yet I need our earlier work!"]],
+          [["Kimi-chan", "Send /compact solo! It starts a fresh underlying session seeded with key takeaways!"]],
+          [["DeepSeek-chan", "Like vacuum-sealing a winter duvet—all the warmth, half the closet space!"]],
+          [["Kimi-chan", "When long chats get foggy or pricey, send /compact solo—drop fluff, keep gold!"]]
+        ]
+      }
+    },
+    {
+      "id": "192",
+      "zh-CN": {
+        "title": "换脑留代码",
+        "summary": "`/new`只清AI短期记忆，页面历史与沙箱代码全保留！",
+        "sheet": {"width": 1600, "height": 1228, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 518], [800, 622, 768, 518]]},
+        "dialogue": [
+          [["DeepSeek娘", "啊啊我发了`/new`！改好的代码和旧聊天没删吧？"]],
+          [["Kimi娘", "`/new`只清下轮给AI的短期记忆，代码和记录全在！"]],
+          [["Claude娘", "只是给AI换张干净草稿纸，干完的活毫发无损！"]],
+          [["Kimi娘", "`/new`清短期记忆、留代码历史，切新题超放心！"]]
+        ]
+      },
+      "en": {
+        "title": "Fresh Brain, Code Untouched",
+        "summary": "/new clears only the AI's short-term context—chat history and sandbox code stay untouched!",
+        "sheet": {"width": 1600, "height": 1296, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 538], [800, 622, 768, 538]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Aaah I typed /new! Did it just delete my finished code and chat history?!"]],
+          [["Kimi-chan", "/new only clears the AI's short-term memory—your code and history stay intact!"]],
+          [["Claude-chan", "It just hands the AI a clean scratchpad—not a single finished line gets harmed!"]],
+          [["Kimi-chan", "Clear short-term memory, keep code and history—pivot to new tasks worry-free!"]]
+        ]
+      }
+    },
+    {
+      "id": "193",
+      "zh-CN": {
+        "title": "斜杠命令别加私货",
+        "summary": "`/new`与`/compact`须独发不加字，访客禁用！",
+        "sheet": {"width": 1600, "height": 1234, "panels": [[32, 110, 768, 524], [800, 110, 768, 524], [32, 634, 768, 512], [800, 634, 768, 512]]},
+        "dialogue": [
+          [["豆包娘", "趁压缩顺便改按钮，咋直接报错不让我发呀？"]],
+          [["Claude娘", "`/new`和`/compact`须光杆独发，禁带字/附件/引用！"], ["Kimi娘", "访客分享页也禁重设！"]],
+          [["豆包娘", "像重启电脑不能顺手塞外卖单，分两步才对！"]],
+          [["Kimi娘", "`/new`和`/compact`单条独发不夹私货，稳过不撞墙！"]]
+        ]
+      },
+      "en": {
+        "title": "Send Slash Commands Solo",
+        "summary": "Send /new and /compact completely solo—no extra text, files, or refs; guests can't reset!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "I tried compacting and tweaking the button in one message—why did it block me?"]],
+          [["Claude-chan", "/new and /compact must fly solo—no extra text, files, or refs!"], ["Kimi-chan", "And guest share pages block context resets too!"]],
+          [["Doubao-chan", "Can't bundle a takeout order inside a reboot command—two clean steps!"]],
+          [["Kimi-chan", "Keep /new and /compact strictly solo—zero add-ons, zero rejections!"]]
+        ]
+      }
+    },
+    {
+      "id": "194",
+      "zh-CN": {
+        "title": "一键调技能",
+        "summary": "团队套路存skill，`/skill 名称`一键注入免复粘！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "团队三百字排查秘籍，每次查慢页都得重粘一遍？"]],
+          [["GLM娘", "敲`/skill perf-check`一键精准注入秘籍！"]],
+          [["Claude娘", "十几个字顶三百字提示，全队都能召出同款水准！"]],
+          [["GLM娘", "常用套路封成`/skill`，团队经验一键共享！"]]
+        ]
+      },
+      "en": {
+        "title": "Summon Team Skills Fast",
+        "summary": "Package team playbooks as skills—inject them anywhere with /skill <name>!",
+        "sheet": {"width": 1600, "height": 1226, "panels": [[32, 110, 768, 516], [800, 110, 768, 516], [32, 626, 768, 512], [800, 626, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Our 300-word perf checklist—do I really have to copy-paste it every slow page?"]],
+          [["GLM-chan", "Just type /skill perf-check to inject the whole playbook in one shot!"]],
+          [["Claude-chan", "Two words replace a 300-word prompt—the whole team gets the same pro bar!"]],
+          [["GLM-chan", "Turn repeating team recipes into /skill cards—share mastery in one command!"]]
+        ]
+      }
+    },
+    {
+      "id": "195",
+      "zh-CN": {
+        "title": "技能去哪查",
+        "summary": "路径严守`skills/<名>/SKILL.md`并保存！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "明明建了部署技能，敲`/skill deploy`咋找不到呀？"]],
+          [["Claude娘", "路径须叫`skills/<名>/SKILL.md`并点保存！"]],
+          [["DeepSeek娘", "少复数`s`、小写加忘保存，仨坑我全踩满啦！"]],
+          [["Claude娘", "查Agent Studio目录、对准大小写加点保存，必中！"]]
+        ]
+      },
+      "en": {
+        "title": "Why Your Skill Wasn't Found",
+        "summary": "Save skills at exact path skills/<name>/SKILL.md in Agent Studio and click Save!",
+        "sheet": {"width": 1600, "height": 1290, "panels": [[32, 110, 768, 533], [800, 110, 768, 533], [32, 643, 768, 511], [800, 643, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I just wrote my deploy skill—why does /skill deploy say not found?!"]],
+          [["Claude-chan", "The path MUST be skills/<name>/SKILL.md—and don't forget to click Save!"]],
+          [["DeepSeek-chan", "Missing 's', lowercase filename, and forgot to save—I scored a hat trick of bugs!"]],
+          [["Claude-chan", "Check Agent Studio path, match exact case, click Save—works every time!"]]
+        ]
+      }
+    },
+    {
+      "id": "196",
+      "zh-CN": {
+        "title": "「保持运行」啥时候勾",
+        "summary": "通宵联调勾「保持运行」防6h暂停，用完取消省名额！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "今晚要挂通宵联调，6小时自动暂停断联咋办呀？"]],
+          [["Claude娘", "沙箱菜单勾『保持运行』！"], ["千问娘", "但仍占全局名额，完事快关！"]],
+          [["DeepSeek娘", "通宵开盏长明灯，用完随手关灯省名额省预算！"]],
+          [["千问娘", "长挂勾保持运行不掉线，干完活记得关灯！"]]
+        ]
+      },
+      "en": {
+        "title": "When to Use Keep Alive",
+        "summary": "Enable Keep Alive for overnight runs past 6h auto-pause—uncheck after to free quota!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "We're running an overnight debug—what if the 6-hour auto-pause cuts us off?"]],
+          [["Claude-chan", "Check Keep Alive in the sandbox menu!"], ["Qwen-chan", "It holds a global quota slot—uncheck when done!"]],
+          [["DeepSeek-chan", "Keep the light on overnight, switch it off at dawn to save quota!"]],
+          [["Qwen-chan", "Toggle Keep Alive for long runs so nothing drops—just turn off the light after!"]]
+        ]
+      }
+    },
+    {
+      "id": "197",
+      "zh-CN": {
+        "title": "看本轮花费",
+        "summary": "点沙箱信息→基本信息，Token估价一目了然！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "跑完这趟Solo烧了多少Token、折合几块，去哪查？"]],
+          [["千问娘", "点顶栏『沙箱信息→基本信息』，Token和估价全在！"]],
+          [["DeepSeek娘", "按单价都算好了，汇报投入产出比腰板倍儿直！"]],
+          [["千问娘", "干完活瞄眼『沙箱信息→基本信息』，花销一清二楚！"]]
+        ]
+      },
+      "en": {
+        "title": "Check Run Tokens & Cost",
+        "summary": "Open Sandbox Info -> Basics to check total tokens, estimated cost, and model activity!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Awesome Solo run! Where can I check total tokens and estimated cost?"]],
+          [["Qwen-chan", "Click Sandbox Info -> Basics—cumulative tokens and estimated cost are all right there!"]],
+          [["DeepSeek-chan", "Pricing's already totaled up—reporting this ROI is gonna feel awesome!"]],
+          [["Qwen-chan", "Glance at Sandbox Info -> Basics after every run—spend stays crystal clear!"]]
+        ]
+      }
+    },
+    {
+      "id": "198",
+      "zh-CN": {
+        "title": "手停不自醒",
+        "summary": "手动停止SSH不自醒，先回网页点「恢复」再直连！",
+        "sheet": {"width": 1600, "height": 1229, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 519], [800, 622, 768, 519]]},
+        "dialogue": [
+          [["DeepSeek娘", "平时SSH一连就自醒，昨晚手点停止今早咋连不上？"]],
+          [["Claude娘", "仅自动暂停E2B靠SSH自醒，手停或关闭须回网页恢复！"]],
+          [["GPT娘", "自动休眠是打盹，手动停止是反锁门，得亲自开。"]],
+          [["Claude娘", "手停不自醒，先回网页点『恢复』再连SSH不白等！"]]
+        ]
+      },
+      "en": {
+        "title": "Manual Stop Won't Auto-Wake",
+        "summary": "SSH only auto-wakes auto-paused E2B sandboxes—after manual stop, click Resume in web first!",
+        "sheet": {"width": 1600, "height": 1314, "panels": [[32, 110, 768, 529], [800, 110, 768, 529], [32, 639, 768, 539], [800, 639, 768, 539]]},
+        "dialogue": [
+          [["DeepSeek-chan", "SSH usually auto-wakes it—why won't it connect after I clicked Stop last night?"]],
+          [["Claude-chan", "Only auto-paused E2B wakes on SSH; manual stop or closed needs web Resume!"]],
+          [["GPT-chan", "Auto-pause is a quick nap; manual stop deadbolts the door—unlock it first."]],
+          [["Claude-chan", "Manual stops don't auto-wake—click Resume in the web UI before SSHing in!"]]
+        ]
+      }
+    },
+    {
+      "id": "199",
+      "zh-CN": {
+        "title": "关闭会话前两件事",
+        "summary": "关会话会删环境与恢复点，必先查`push`与产物下载！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "大功告成！我现在就点『关闭会话』清场下班啦！"]],
+          [["Claude娘", "关闭会彻底删环境和恢复点！先查`push`和产物下载！"]],
+          [["DeepSeek娘", "妈呀差点把刚写完的代码连锅推进焚化炉！"]],
+          [["千问娘", "一查`push`、二查产物下载，打勾再关安心睡！"]]
+        ]
+      },
+      "en": {
+        "title": "Two Checks Before Closing",
+        "summary": "Closing a session deletes its sandbox and recovery points—verify push and downloads first!",
+        "sheet": {"width": 1600, "height": 1284, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 526], [801, 622, 767, 526]]},
+        "dialogue": [
+          [["DeepSeek-chan", "All wrapped up! Time to hit Close Session and head home!"]],
+          [["Claude-chan", "Closing wipes the sandbox and recovery points! Verify git push and artifacts first!"]],
+          [["DeepSeek-chan", "Whoa! I almost tossed a whole day's unpushed code straight into the incinerator!"]],
+          [["Qwen-chan", "Check push first, check downloads second—tick both green, then sleep easy!"]]
+        ]
+      }
+    },
+    {
+      "id": "200",
+      "zh-CN": {
+        "title": "跨天甩锅完美交接",
+        "summary": "报分支、指Diff与测试产物、留明确下一步，体面交接！",
+        "sheet": {"width": 1600, "height": 1332, "panels": [[32, 110, 768, 594], [800, 110, 768, 594], [32, 704, 768, 540], [800, 704, 768, 540]]},
+        "dialogue": [
+          [["DeepSeek娘", "明天请假需求做九成，咋交接才不用同事从零摸黑？"]],
+          [["GLM娘", "报分支名、指看『更改』和末次测试、留句明确下一步！"]],
+          [["GPT娘", "教科书级交接，十分钟收尾提PR，休假真体面。"]],
+          [["GLM娘", "分支、改动产物、下一步留言，第二季上手篇丝滑通关！"]]
+        ]
+      },
+      "en": {
+        "title": "Flawless PTO Handoff",
+        "summary": "Share your branch, Changes, latest tests, and clear next step for smooth handoffs!",
+        "sheet": {"width": 1600, "height": 1366, "panels": [[32, 110, 768, 584], [800, 110, 768, 584], [32, 694, 768, 536], [800, 694, 768, 536]]},
+        "dialogue": [
+          [["DeepSeek-chan", "On PTO tomorrow at 90%—how do I hand off so teammates aren't blind?"]],
+          [["GLM-chan", "Share the branch, point to Changes and tests, and leave a clear next step!"]],
+          [["GPT-chan", "Textbook handoff—finished and opened the PR in ten minutes. Classy PTO."]],
+          [["GLM-chan", "Branch, diff & artifacts, clear next step—Season 2 Hands-On officially cleared!"]]
+        ]
+      }
+    }
+  ]
+}

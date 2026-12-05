@@ -1,0 +1,508 @@
+{
+  "number": 13,
+  "season": 3,
+  "title": {"zh-CN": "运行与接管", "en": "Runs and handover"},
+  "description": {"zh-CN": "查看任务状态，处理重试、超时和人工接手。", "en": "Track runs, handle retries and timeouts, and take over when needed."},
+  "episodes": [
+    {
+      "id": "241",
+      "zh-CN": {
+        "title": "发车前三秒核对",
+        "summary": "发车三秒核对：工作流版本、仓库分支、启动变量全对再开跑！",
+        "sheet": {"width": 1600, "height": 1235, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 525], [800, 622, 768, 525]]},
+        "dialogue": [
+          [["DeepSeek娘", "呜呜又跑错仓库啦！发车前到底必须瞄哪三眼？"]],
+          [["Claude娘", "一瞄流程和版本，二瞄仓库分支，三瞄启动变量！"]],
+          [["豆包娘", "就花三秒瞄三眼，比跑错重来省半小时呀！"]],
+          [["Claude娘", "三秒瞄准再发车，绝不跑半步冤枉路！"]]
+        ]
+      },
+      "en": {
+        "title": "3-Second Launch Check",
+        "summary": "Three-second launch check: verify workflow version, repo branch, and launch vars!",
+        "sheet": {"width": 1600, "height": 1274, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 516], [800, 622, 768, 516]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Ugh, wrong repo again! Which three things must I check before launch?"]],
+          [["Claude-chan", "Check three boxes: workflow version, repo branch, and launch variables!"]],
+          [["Doubao-chan", "Three quick seconds saved me half an hour of rerunning the wrong branch!"]],
+          [["Claude-chan", "Aim for three seconds before launch—zero wasted mileage!"]]
+        ]
+      }
+    },
+    {
+      "id": "242",
+      "zh-CN": {
+        "title": "为啥一直「排队中」",
+        "summary": "卡排队先查max_sandboxes，关闲置旧沙箱秒进！",
+        "sheet": {"width": 1600, "height": 1293, "panels": [[32, 110, 768, 553], [800, 110, 768, 553], [32, 663, 768, 542], [800, 663, 768, 542]]},
+        "dialogue": [
+          [["DeepSeek娘", "一直`queued`排队中，后台服务是不是崩啦？！"]],
+          [["千问娘", "别拍啦！在等`max_sandboxes`，旧沙箱占满啦！"]],
+          [["DeepSeek娘", "哈哈！原来是昨天的旧任务占着包间没退房！"]],
+          [["GPT娘", "卡`queued`先查沙箱名额，清掉僵尸间秒进场。"]]
+        ]
+      },
+      "en": {
+        "title": "Why Stuck in Queued?",
+        "summary": "Stuck queued? Check max_sandboxes and close idle sandboxes to start immediately!",
+        "sheet": {"width": 1600, "height": 1291, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 533], [800, 622, 768, 533]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Stuck on queued for two minutes—did the backend server just crash?!"]],
+          [["Qwen-chan", "Relax! You hit max_sandboxes—old idle sandboxes took every slot!"]],
+          [["DeepSeek-chan", "Haha! Yesterday's finished tasks never checked out of their rooms!"]],
+          [["GPT-chan", "Stuck on queued? Check sandbox slots and clear zombie rooms."]]
+        ]
+      }
+    },
+    {
+      "id": "243",
+      "zh-CN": {
+        "title": "十秒查进度",
+        "summary": "十秒查进度不啃日志：一眼画布活跃节点，一眼执行时间线！",
+        "sheet": {"width": 1600, "height": 1264, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 554], [800, 622, 768, 554]]},
+        "dialogue": [
+          [["DeepSeek娘", "日志长得像天书，点进详情页先看哪最省眼呀？"]],
+          [["Kimi娘", "别啃日志！先看画布高亮节点，再扫执行时间线。"]],
+          [["DeepSeek娘", "十秒看清是在写码、返工还是等审批，太爽啦！"]],
+          [["Claude娘", "一眼高亮看在哪，一眼时间线看干嘛，十秒破案！"]]
+        ]
+      },
+      "en": {
+        "title": "10-Second Status Check",
+        "summary": "Skip raw logs: check the active canvas node plus Timeline for instant status!",
+        "sheet": {"width": 1600, "height": 1284, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 574], [800, 622, 768, 574]]},
+        "dialogue": [
+          [["DeepSeek-chan", "These logs look like ancient runes—where do I look first?"]],
+          [["Kimi-chan", "Skip raw logs! Glance at the highlighted canvas node, then Timeline."]],
+          [["DeepSeek-chan", "Ten seconds tells me if it's coding, reworking, or awaiting approval!"]],
+          [["Claude-chan", "Active node shows where; Timeline shows why—case closed in ten seconds!"]]
+        ]
+      }
+    },
+    {
+      "id": "244",
+      "zh-CN": {
+        "title": "单线程共沙箱的好处",
+        "summary": "同运行单线程共沙箱：省成本免重装依赖，接力零文件冲突！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "为啥单线程挤同一间沙箱，不一人发台新电脑呀？"]],
+          [["千问娘", "既省机器钱、免重拉装依赖，还防抢文件冲突！"]],
+          [["Grok娘", "不用重配环境直接开测，这接力比拆家快多了！"]],
+          [["千问娘", "同屋单跑不打架，代码留痕无缝接，稳才是真快！"]]
+        ]
+      },
+      "en": {
+        "title": "Why Share One Sandbox",
+        "summary": "Sharing one single-threaded sandbox cuts cost, skips reinstalls, and avoids file conflicts!",
+        "sheet": {"width": 1600, "height": 1280, "panels": [[32, 110, 769, 523], [801, 110, 767, 523], [32, 633, 769, 511], [801, 633, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Why share one single-threaded sandbox instead of four separate machines?"]],
+          [["Qwen-chan", "Saves compute, skips reinstalling deps, and prevents file-write collisions!"]],
+          [["Grok-chan", "Zero setup delay—I test straight on your fresh edits right away!"]],
+          [["Qwen-chan", "One clean workspace, seamless handoffs—stability is real speed!"]]
+        ]
+      }
+    },
+    {
+      "id": "245",
+      "zh-CN": {
+        "title": "确保测试没测老代码",
+        "summary": "防测老代码出假绿：核时间线分支交接与更改页分支名！",
+        "sheet": {"width": 1600, "height": 1229, "panels": [[32, 110, 769, 514], [801, 110, 767, 514], [32, 624, 769, 517], [801, 624, 767, 517]]},
+        "dialogue": [
+          [["DeepSeek娘", "咋确认你测的是我新改的码，不是旧分支老代码呀？"]],
+          [["Kimi娘", "共沙箱！查时间线分支交接，再核更改页分支！"]],
+          [["Grok娘", "哼，本小姐验的就是你最新提交，铁证如山！"]],
+          [["Kimi娘", "时间线看交接，更改页看分支，假绿灯无处藏。"]]
+        ]
+      },
+      "en": {
+        "title": "Verify Fresh Code Tested",
+        "summary": "Prevent stale-branch passes: verify Timeline branch handoffs and the Changes tab!",
+        "sheet": {"width": 1600, "height": 1297, "panels": [[32, 110, 769, 514], [801, 110, 767, 514], [32, 624, 769, 537], [801, 624, 767, 537]]},
+        "dialogue": [
+          [["DeepSeek-chan", "How do I know you tested my fresh code, not some old branch?"]],
+          [["Kimi-chan", "Same sandbox! Check branch handoff in Timeline and verify in Changes!"]],
+          [["Grok-chan", "Hmph! Tested your exact latest commit—ironclad receipts right here!"]],
+          [["Kimi-chan", "Check Timeline handoffs and the Changes branch—no fake green can hide."]]
+        ]
+      }
+    },
+    {
+      "id": "246",
+      "zh-CN": {
+        "title": "别只回一句「测挂了」",
+        "summary": "打回别当谜语人：条件、现状、预期写进测试报告一次准！",
+        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 769, 531], [801, 110, 767, 531], [32, 641, 769, 504], [801, 641, 767, 504]]},
+        "dialogue": [
+          [["DeepSeek娘", "呜呜你只说测挂了，我猜三轮越改越偏啦！"]],
+          [["Kimi娘", "把筛选条件、实际多出行、预期行数写进报告！"]],
+          [["DeepSeek娘", "有准病历30秒就修好啦！刚才像算命似的！"]],
+          [["Kimi娘", "条件、现状、预期三件齐，返工绝不绕弯路。"]]
+        ]
+      },
+      "en": {
+        "title": "Actionable Bug Reports",
+        "summary": "Skip vague rejections—put conditions, actual, and expected in test_result for instant fixes!",
+        "sheet": {"width": 1600, "height": 1288, "panels": [[32, 110, 769, 531], [801, 110, 767, 531], [32, 641, 769, 511], [801, 641, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "You only wrote 'test failed'—I guessed three rounds and drifted further!"]],
+          [["Kimi-chan", "Log filter inputs, actual extra rows, and expected count in test_result!"]],
+          [["DeepSeek-chan", "With a real diagnosis I nailed it in thirty seconds—no fortune-telling!"]],
+          [["Kimi-chan", "Inputs, actual, expected—give all three and rework hits bullseye once."]]
+        ]
+      }
+    },
+    {
+      "id": "247",
+      "zh-CN": {
+        "title": "交白卷会被「催写」",
+        "summary": "漏产物或计划先同会话催写（默认3轮/0–10），再判挂！",
+        "sheet": {"width": 1600, "height": 1244, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 534], [800, 622, 768, 534]]},
+        "dialogue": [
+          [["DeepSeek娘", "哎呀漏勾两项漏交产物，整条流程会直接判死刑吗？"]],
+          [["Claude娘", "同会话催写Nudge！默认3轮可配0–10！"]],
+          [["DeepSeek娘", "不用重头跑！原地把我拽回来补齐作业啦！"]],
+          [["GPT娘", "先礼后兵原地催写，能补救就不轻易一刀切。"]]
+        ]
+      },
+      "en": {
+        "title": "Auto-Nudge Incomplete Work",
+        "summary": "Missing artifacts or plan items trigger in-session Nudge (default 3, 0–10) before failing!",
+        "sheet": {"width": 1600, "height": 1282, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 524], [800, 622, 768, 524]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Yikes, two unchecked steps and a missing file—is the whole run dead?!"]],
+          [["Claude-chan", "In-session Nudge first! Defaults to 3 rounds, configurable from 0 to 10!"]],
+          [["DeepSeek-chan", "No full restart needed! It pulled me right back to finish cleanly!"]],
+          [["GPT-chan", "Polite nudge in place first—why kill a run you can save?"]]
+        ]
+      }
+    },
+    {
+      "id": "248",
+      "zh-CN": {
+        "title": "大模型抖动自动重试",
+        "summary": "临时故障无失败边等5秒重试最多3次，硬伤秒停不瞎等！",
+        "sheet": {"width": 1600, "height": 1240, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 530], [800, 622, 768, 530]]},
+        "dialogue": [
+          [["DeepSeek娘", "半夜上游抽风502，我一整晚流水线全白跑了吗？！"]],
+          [["Claude娘", "无失败边遇临时故障，等5秒自动重试最多3次！"]],
+          [["千问娘", "可重试才等5秒救活，凭据契约硬伤秒停不烧钱！"]],
+          [["Claude娘", "抽风自动救，硬伤不装傻，夜班稳稳睡！"]]
+        ]
+      },
+      "en": {
+        "title": "Smart 502 Auto-Retry",
+        "summary": "Transient errors with no failure edge auto-retry 3x after 5s; hard errors stop fast!",
+        "sheet": {"width": 1600, "height": 1278, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 520], [800, 622, 768, 520]]},
+        "dialogue": [
+          [["DeepSeek-chan", "An upstream 502 at 2 AM?! Did my overnight pipeline just die?!"]],
+          [["Claude-chan", "Transient glitch with no failure edge? Wait 5s, auto-retry up to 3x!"]],
+          [["Qwen-chan", "Glitches wait 5s and recover; bad keys or contract bugs stop cold!"]],
+          [["Claude-chan", "Auto-heals blips, never fakes past real bugs—sleep easy on night runs!"]]
+        ]
+      }
+    },
+    {
+      "id": "249",
+      "zh-CN": {
+        "title": "失败流转铁顺序",
+        "summary": "失败铁序：Nudge→回滚→失败边→自动重试→整单失败！",
+        "sheet": {"width": 1600, "height": 1294, "panels": [[32, 110, 767, 537], [799, 110, 769, 537], [32, 647, 767, 559], [799, 647, 769, 559]]},
+        "dialogue": [
+          [["DeepSeek娘", "节点挂了又是催写又是回滚重试，到底先听谁的呀？"]],
+          [["Claude娘", "先Nudge、再回滚、再失败边，无边才自动重试！"]],
+          [["Grok娘", "四步都救不了才整单失败，排错再也不打架！"]],
+          [["DeepSeek娘", "催写、回滚、失败、重试、判挂，五步背牢啦！"]]
+        ]
+      },
+      "en": {
+        "title": "5-Step Failure Precedence",
+        "summary": "Ironclad failure order: Nudge, rollback, failure edge, auto-retry, then run fail!",
+        "sheet": {"width": 1600, "height": 1275, "panels": [[32, 110, 767, 528], [799, 110, 769, 528], [32, 638, 767, 549], [799, 638, 769, 549]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Nudge, rollback, failure edge, retry—which one actually triggers first?!"]],
+          [["Claude-chan", "Nudge first, then rollback, then failure edge—auto-retry only if none exist!"]],
+          [["Grok-chan", "Only after all four fail does the run stop—zero routing guesswork!"]],
+          [["DeepSeek-chan", "Nudge, rollback, failure, retry, stop—got all five steps memorized!"]]
+        ]
+      }
+    },
+    {
+      "id": "250",
+      "zh-CN": {
+        "title": "具名出口没连线咋办",
+        "summary": "具名出口只认同名连线，未连线即断头路，绝不乱拐普通边！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "`fail`忘拉线啦，会顺手拐进普通`failure`边吧？"]],
+          [["Claude娘", "具名出口只认同名边！没连就是死胡同，绝不乱拐！"]],
+          [["Grok娘", "真要乱拐去别边，出线上事故都查不清咋跳的！"]],
+          [["Claude娘", "具名门配具名线，画双出口务必两条全接上！"]]
+        ]
+      },
+      "en": {
+        "title": "Unwired Named Exits",
+        "summary": "Named exits only follow matching named edges—unwired ports stop cold, never silently reroute!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Oops, I forgot to wire fail—it'll just use the plain failure edge, right?"]],
+          [["Claude-chan", "Named exits only match same-name edges! Unwired means dead end, never fallback!"]],
+          [["Grok-chan", "Random fallbacks would make production routing impossible to trace!"]],
+          [["Claude-chan", "Named door needs a named wire—always connect both dual-exit ports!"]]
+        ]
+      }
+    },
+    {
+      "id": "251",
+      "zh-CN": {
+        "title": "检查点到底存了啥",
+        "summary": "检查点只存进入节点时的`vars`变量快照，轻巧秒回档！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "勾了检查点，是把50G沙箱硬盘全拍快照了吗？"]],
+          [["Kimi娘", "只拍入站那一刻的工作流变量`vars`快照，超轻！"]],
+          [["DeepSeek娘", "原来只存变量快照！不占空间还不拖速度呀！"]],
+          [["Claude娘", "检查点不是重型镜像，拍变量存档轻装秒回档！"]]
+        ]
+      },
+      "en": {
+        "title": "What Checkpoints Save",
+        "summary": "Checkpoints only snapshot workflow vars at node entry—feather-light and instant to rewind!",
+        "sheet": {"width": 1600, "height": 1274, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 516], [800, 622, 768, 516]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Wait—does ticking Checkpoint snapshot the whole 50GB sandbox disk?!"]],
+          [["Kimi-chan", "Nope! It only snaps entry-time workflow vars—super tiny and instant!"]],
+          [["DeepSeek-chan", "Just a variable snapshot! Zero disk bloat and zero slowdown!"]],
+          [["Claude-chan", "Checkpoints aren't heavy VM images—lightweight var snapshots rewind in a flash!"]]
+        ]
+      }
+    },
+    {
+      "id": "252",
+      "zh-CN": {
+        "title": "回滚 ≠ 撤销代码！",
+        "summary": "检查点回滚只还原变量，沙箱代码与Git提交原样保留！",
+        "sheet": {"width": 1600, "height": 1274, "panels": [[32, 110, 769, 565], [801, 110, 767, 565], [32, 675, 769, 511], [801, 675, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "呜哇！刚写的三百行代码全白写了吗？！"]],
+          [["Claude娘", "别哭！检查点只回滚变量，代码和提交全留着！"]],
+          [["DeepSeek娘", "不用推倒重敲，踩着半成品两行就修好啦！"]],
+          [["Claude娘", "变量倒带、代码留着接着修——回滚不拆家！"]]
+        ]
+      },
+      "en": {
+        "title": "Rollback Keeps Your Code",
+        "summary": "Checkpoint rollback only restores vars—sandbox code and Git commits remain intact!",
+        "sheet": {"width": 1600, "height": 1312, "panels": [[32, 110, 769, 555], [801, 110, 767, 555], [32, 665, 769, 511], [801, 665, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Waaah! Did Rollback just wipe out all 300 lines I wrote?!"]],
+          [["Claude-chan", "Dry your eyes! Rollback only resets vars—code and commits stay intact!"]],
+          [["DeepSeek-chan", "No starting from scratch—I fixed the whole bug in two lines!"]],
+          [["Claude-chan", "Rewind vars, keep code ready to patch—rollback never wrecks your work!"]]
+        ]
+      }
+    },
+    {
+      "id": "253",
+      "zh-CN": {
+        "title": "防死循环",
+        "summary": "回滚边必配尝试上限熔断，防死循环烧光Token！",
+        "sheet": {"width": 1600, "height": 1225, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 514], [800, 623, 768, 514]]},
+        "dialogue": [
+          [["DeepSeek娘", "要是测不过修不好来回踢皮球，Token不烧光吗？"]],
+          [["千问娘", "必配`MaxAttempts`！超次停滚转失败或喊人！"]],
+          [["Grok娘", "三次没修好直接熔断喊人，休想半夜烧爆账单！"]],
+          [["千问娘", "回滚诚可贵，钱包价更高，必装`MaxAttempts`！"]]
+        ]
+      },
+      "en": {
+        "title": "Stop Infinite Loops",
+        "summary": "Always cap rollback edges with MaxAttempts to stop infinite token-burning loops!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "If we bounce bugs back and forth forever, won't it burn all tokens?!"]],
+          [["Qwen-chan", "Always set MaxAttempts! Hit the cap, stop looping, fail or alert humans!"]],
+          [["Grok-chan", "Three strikes trip the breaker—no midnight token bonfires on my watch!"]],
+          [["Qwen-chan", "Rework loops are gold, wallets are pricier—never skip MaxAttempts!"]]
+        ]
+      }
+    },
+    {
+      "id": "254",
+      "zh-CN": {
+        "title": "带报错返工",
+        "summary": "失败自动记报错，回滚配Carry带病历返工！",
+        "sheet": {"width": 1600, "height": 1254, "panels": [[32, 110, 768, 544], [800, 110, 768, 544], [32, 654, 768, 512], [800, 654, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "回滚回来我咋知道哪挂了，不会失忆再踩坑吗？"]],
+          [["Kimi娘", "失败记进`last_error`，回滚配Carry带回！"]],
+          [["DeepSeek娘", "带着报错病历返工，精准定位再也不用瞎蒙！"]],
+          [["Grok娘", "裸奔返工靠猜，带`last_error`回来才能对症下药！"]]
+        ]
+      },
+      "en": {
+        "title": "Rework With last_error",
+        "summary": "Failures write to last_error—set Carry on rollback edges so rework knows what broke!",
+        "sheet": {"width": 1600, "height": 1293, "panels": [[32, 110, 768, 535], [800, 110, 768, 535], [32, 645, 768, 512], [800, 645, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Rolling back without context—won't I forget and hit the exact same bug?"]],
+          [["Kimi-chan", "Failures auto-log into last_error—enable Carry on rollback to deliver it!"]],
+          [["DeepSeek-chan", "Bringing the error chart back lets me pinpoint the line—zero guessing!"]],
+          [["Grok-chan", "Blind rework wastes rounds—carry last_error back to treat the real cause!"]]
+        ]
+      }
+    },
+    {
+      "id": "255",
+      "zh-CN": {
+        "title": "分清三种运行超时",
+        "summary": "三超时互不打架：总24h、无动作20m、等人工不算卡死！",
+        "sheet": {"width": 1600, "height": 1235, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 524], [800, 623, 768, 524]]},
+        "dialogue": [
+          [["DeepSeek娘", "又是总时限又是无动作时限，吃顿午饭会超时吗？"]],
+          [["Claude娘", "总时限24h，无动作20m抓卡死，等人工不算卡死！"]],
+          [["DeepSeek娘", "真跑编译不误杀，等审批也不催命，干饭去咯！"]],
+          [["GPT娘", "24小时兜底、20分钟抓卡死、等人工放心吃。"]]
+        ]
+      },
+      "en": {
+        "title": "3 Run Timeout Rules",
+        "summary": "Three clean timeouts: 24h total cap, 20m hang check, human wait excluded!",
+        "sheet": {"width": 1600, "height": 1255, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 544], [800, 623, 768, 544]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Total timeout, idle timeout—will grabbing lunch kill my waiting run?"]],
+          [["Claude-chan", "24h total cap, 20m idle detector, and waiting for humans never counts!"]],
+          [["DeepSeek-chan", "Active builds stay alive and gates wait patiently—lunchtime here I come!"]],
+          [["GPT-chan", "24-hour ceiling, 20-minute hang check, human wait excluded—eat in peace."]]
+        ]
+      }
+    },
+    {
+      "id": "256",
+      "zh-CN": {
+        "title": "半路接管",
+        "summary": "自动节点跑偏一键Takeover接管，下轮循环自动复原！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "呀！全自动节点跑歪了，只能干瞪眼看它翻车吗？"]],
+          [["Claude娘", "点Takeover半路接管纠偏！下轮循环自动复原！"]],
+          [["GPT娘", "抢方向盘扶正就行，后头循环照常全自动。"]],
+          [["Claude娘", "自动跑偏别硬扛，一键Takeover扶正不毁循环！"]]
+        ]
+      },
+      "en": {
+        "title": "Mid-Run Takeover",
+        "summary": "Auto node drifting? Click Takeover to steer live—next cycle restores Auto automatically!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Uh oh! An Auto node went off-track—do I just watch it crash?"]],
+          [["Claude-chan", "Hit Takeover to steer mid-run! Next loop auto-resets back to Auto!"]],
+          [["GPT-chan", "Grab the wheel, straighten the course, and let future loops stay automatic."]],
+          [["Claude-chan", "Don't let drift snowball—one Takeover click steers right without breaking loops!"]]
+        ]
+      }
+    },
+    {
+      "id": "257",
+      "zh-CN": {
+        "title": "取消运行后还能复盘吗",
+        "summary": "取消运行立即释放沙箱，对话、产物与归档差异全留存复盘！",
+        "sheet": {"width": 1600, "height": 1226, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 515], [801, 623, 767, 515]]},
+        "dialogue": [
+          [["DeepSeek娘", "点取消运行，刚聊出的线索和代码Diff会全没吗？"]],
+          [["Kimi娘", "沙箱立刻释放省资源，对话、产物和归档差异全保留！"]],
+          [["DeepSeek娘", "太爽啦！及时止损关沙箱，半路线索照样继承！"]],
+          [["千问娘", "取消只关机器不删记忆，止损果断复盘有据。"]]
+        ]
+      },
+      "en": {
+        "title": "Postmortem After Cancel",
+        "summary": "Canceling frees the sandbox immediately while keeping chat, artifacts, and archived diffs!",
+        "sheet": {"width": 1600, "height": 1305, "panels": [[32, 110, 769, 524], [801, 110, 767, 524], [32, 634, 769, 535], [801, 634, 767, 535]]},
+        "dialogue": [
+          [["DeepSeek-chan", "If I hit Cancel Run, do my chat clues and code diffs evaporate?"]],
+          [["Kimi-chan", "Sandbox frees instantly to save cost—chat, artifacts, and archived diffs remain!"]],
+          [["DeepSeek-chan", "Awesome! Cut losses fast while keeping every clue for the fresh run!"]],
+          [["Qwen-chan", "Cancel shuts down compute, never memory—cut losses cleanly with full receipts."]]
+        ]
+      }
+    },
+    {
+      "id": "258",
+      "zh-CN": {
+        "title": "返工三轮找最终报告",
+        "summary": "多轮返工认终版：查时间线最末通过节点或产物最新版本号！",
+        "sheet": {"width": 1600, "height": 1242, "panels": [[32, 110, 768, 542], [800, 110, 768, 542], [32, 652, 768, 502], [800, 652, 768, 502]]},
+        "dialogue": [
+          [["DeepSeek娘", "三份`test_result`长一样，哪份才对应最终代码呀？"]],
+          [["Kimi娘", "看时间线最后一轮通过节点，或直接挑最新`v3`！"]],
+          [["Grok娘", "蠢鱼！差点把第一轮挂红灯的旧病历交上去！"]],
+          [["Kimi娘", "看终轮时间线，认最新版本号，绝不交旧报告。"]]
+        ]
+      },
+      "en": {
+        "title": "Find Final Rework Report",
+        "summary": "After rework, grab the report from the last green Timeline node or latest version!",
+        "sheet": {"width": 1600, "height": 1307, "panels": [[32, 110, 768, 542], [800, 110, 768, 542], [32, 652, 768, 519], [800, 652, 768, 519]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Three test_result files look identical—which one matches my final code?"]],
+          [["Kimi-chan", "Check the final passing node on Timeline, or grab latest version v3!"]],
+          [["Grok-chan", "Silly whale! You almost sent the round-one failure sheet to the boss!"]],
+          [["Kimi-chan", "Follow the final Timeline pass and latest version—never ship stale reports."]]
+        ]
+      }
+    },
+    {
+      "id": "259",
+      "zh-CN": {
+        "title": "开机就挂不瞎重试",
+        "summary": "沙箱启动引导报错属短路失败，不瞎重试直接甩日志修环境！",
+        "sheet": {"width": 1600, "height": 1230, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 519], [801, 623, 767, 519]]},
+        "dialogue": [
+          [["DeepSeek娘", "沙箱启动引导挂了，咋没走回滚也没等5秒重试呀？"]],
+          [["Claude娘", "环境没起属启动期短路失败！直接判挂甩引导日志！"]],
+          [["DeepSeek娘", "原来车都没打着火，甩日志修根因反倒最省时！"]],
+          [["GPT娘", "连火都没着硬踩三次油门干嘛，短路最诚实。"]]
+        ]
+      },
+      "en": {
+        "title": "Fast-Fail Bootstrap Errors",
+        "summary": "Sandbox bootstrap errors short-circuit immediately—no blind retries, straight to startup logs!",
+        "sheet": {"width": 1600, "height": 1277, "panels": [[32, 110, 769, 520], [801, 110, 767, 520], [32, 630, 769, 511], [801, 630, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Sandbox bootstrap died—why didn't it rollback or auto-retry after 5s?"]],
+          [["Claude-chan", "Environment never started—short-circuit fail drops Bootstrap Logs right away!"]],
+          [["DeepSeek-chan", "Aha, the engine never even ignited! Instant logs saved tons of time!"]],
+          [["GPT-chan", "Why floor the gas thrice when the engine's dead? Fast-fail is honest."]]
+        ]
+      }
+    },
+    {
+      "id": "260",
+      "zh-CN": {
+        "title": "总在同一站翻车查哪",
+        "summary": "总在同一站翻车三问定位：补验收例、紧规矩、修环境超时！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 511], [800, 110, 768, 511], [32, 621, 768, 513], [800, 621, 768, 513]]},
+        "dialogue": [
+          [["DeepSeek娘", "连翻三次车啦！我该改需求、改角色还是改超时呀？"]],
+          [["GPT娘", "错业务补例，偷懒紧`AGENTS.md`，卡死修环境。"]],
+          [["Grok娘", "哼，验收样例给清楚了，第四趟总算像点样！"]],
+          [["GPT娘", "需求、规矩、环境三步确诊，专治顽固翻车站。"]]
+        ]
+      },
+      "en": {
+        "title": "Fix Repeat Node Crashes",
+        "summary": "Repeat failures at one station? Check three fixes: acceptance examples, AGENTS.md, env!",
+        "sheet": {"width": 1600, "height": 1278, "panels": [[32, 110, 768, 519], [800, 110, 768, 519], [32, 629, 768, 513], [800, 629, 768, 513]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Derailed three times at the same node—fix specs, role, or timeout?"]],
+          [["GPT-chan", "Wrong logic? Add examples. Cutting corners? Tighten AGENTS.md. Hung? Fix env."]],
+          [["Grok-chan", "Hmph! Clear acceptance examples made round four pass like a charm!"]],
+          [["GPT-chan", "Spec, rules, environment—three quick checks cure any repeat-crash station."]]
+        ]
+      }
+    }
+  ]
+}

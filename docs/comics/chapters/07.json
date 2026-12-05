@@ -1,0 +1,508 @@
+{
+  "number": 7,
+  "season": 2,
+  "title": {"zh-CN": "引用与附件", "en": "References and attachments"},
+  "description": {"zh-CN": "把项目文件、任务和参考材料交给 Agent。", "en": "Give an agent the project files, tasks, and supporting material it needs."},
+  "episodes": [
+    {
+      "id": "121",
+      "zh-CN": {
+        "title": "附件还是引用",
+        "summary": "本地文件传附件，站内会话产物Issue用`@`引用！",
+        "sheet": {"width": 1600, "height": 1237, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 527], [800, 622, 768, 527]]},
+        "dialogue": [
+          [["豆包娘", "喂资料啥时候传附件，啥时候用`@`引用呀？"]],
+          [["Gemini娘", "本地截图PDF日志走附件！"], ["Kimi娘", "站内会话产物和Issue走`@`！"]],
+          [["豆包娘", "以前把站内记录导PDF再传，纯属左手倒右手！"]],
+          [["Kimi娘", "本地走附件，站内走`@`引用，喂资料快十倍！"]]
+        ]
+      },
+      "en": {
+        "title": "Attachments vs. @ Refs",
+        "summary": "Upload local files as attachments; pull in-app sessions, artifacts, and issues with @!",
+        "sheet": {"width": 1600, "height": 1276, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 518], [800, 622, 768, 518]]},
+        "dialogue": [
+          [["Doubao-chan", "When do I upload an attachment vs. use an @ reference?"]],
+          [["Gemini-chan", "Local screenshots, PDFs, and logs go in Attachments!"], ["Kimi-chan", "In-app sessions, artifacts, and issues use @ refs!"]],
+          [["Doubao-chan", "Exporting chats to PDF just to re-upload them was total busywork!"]],
+          [["Kimi-chan", "Local files as attachments, in-app context via @—ten times faster!"]]
+        ]
+      }
+    },
+    {
+      "id": "122",
+      "zh-CN": {
+        "title": "三种喂资料姿势",
+        "summary": "敲`@`、点「+」菜单、直接拖，三种姿势随心引用！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["豆包娘", "记快捷键好累，除了敲`@`还有更傻瓜的招吗？"]],
+          [["Kimi娘", "键盘敲`@`、鼠标点左下`+`，电脑还能直接拖！"]],
+          [["豆包娘", "连键盘都不用碰，拖进来就认也太丝滑了！"]],
+          [["GPT娘", "敲`@`、点`+`、鼠标拖，哪招顺手用哪招。"]]
+        ]
+      },
+      "en": {
+        "title": "Three Ways to Add Context",
+        "summary": "Type @, click the + menu, or drag right in—pick whichever feels smoothest!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "Shortcuts hurt my brain—any easier way than typing @?"]],
+          [["Kimi-chan", "Type @, click the bottom-left +, or just drag straight in!"]],
+          [["Doubao-chan", "I don't even touch the keyboard—drag and drop feels like butter!"]],
+          [["GPT-chan", "Type @, click +, or drag—just use whichever hand feels lazy."]]
+        ]
+      }
+    },
+    {
+      "id": "123",
+      "zh-CN": {
+        "title": "拖进来就变引用",
+        "summary": "会话、产物、旧标签一拖变引用芯片，二次复用超丝滑！",
+        "sheet": {"width": 1600, "height": 1243, "panels": [[32, 110, 769, 533], [801, 110, 767, 533], [32, 643, 769, 512], [801, 643, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "平时拖图是传附件，拖会话进去不会乱传吧？"]],
+          [["Gemini娘", "拖侧栏会话、产物卡片，甚至旧引用标签都能认！"]],
+          [["DeepSeek娘", "连发过的标签都能二次拖着用，像拼乐高！"]],
+          [["Kimi娘", "站内万物皆可拖，一松手秒变引用芯片！"]]
+        ]
+      },
+      "en": {
+        "title": "Drag Turns Into @ Chip",
+        "summary": "Drag sessions, artifacts, or old chips straight into the composer for instant reuse!",
+        "sheet": {"width": 1600, "height": 1281, "panels": [[32, 110, 769, 523], [801, 110, 767, 523], [32, 633, 769, 512], [801, 633, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Dragging images uploads files—won't dragging a session break something?"]],
+          [["Gemini-chan", "Drag sidebar sessions, artifact cards, or even sent chips—it knows!"]],
+          [["DeepSeek-chan", "I can even re-drag old chips from earlier messages like Lego!"]],
+          [["Kimi-chan", "Drag anything inside Grasp—drop once and it snaps into a chip!"]]
+        ]
+      }
+    },
+    {
+      "id": "124",
+      "zh-CN": {
+        "title": "复活上周老会话",
+        "summary": "已关闭旧会话随时`@`引用复活，绝不从零再聊！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "上周关掉的Solo摸透了订单表，得手抄一遍吗？"]],
+          [["Kimi娘", "不用当复制工具人！`@`搜标题就能引回来！"]],
+          [["DeepSeek娘", "关了的会话还能通灵复活，半小时分析没白费！"]],
+          [["Kimi娘", "会话虽关记忆常在，随时`@`回来当外挂！"]]
+        ]
+      },
+      "en": {
+        "title": "Revive Last Week's Session",
+        "summary": "Reference closed sessions anytime with @—never explain the same schema twice!",
+        "sheet": {"width": 1600, "height": 1288, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 529], [800, 623, 768, 529]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Last week's closed Solo mapped all our order tables—gotta copy-paste it all?"]],
+          [["Kimi-chan", "Skip manual copying! Just type @ and search its title!"]],
+          [["DeepSeek-chan", "You can resurrect a closed session?! That half-hour deep dive wasn't wasted!"]],
+          [["Kimi-chan", "Sessions close, knowledge stays—summon them with @ anytime!"]]
+        ]
+      }
+    },
+    {
+      "id": "125",
+      "zh-CN": {
+        "title": "长会话按需翻书",
+        "summary": "长会话先喂摘要，`read_reference`按需翻！",
+        "sheet": {"width": 1600, "height": 1259, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 549], [800, 622, 768, 549]]},
+        "dialogue": [
+          [["千问娘", "引一百轮老会话，岂不是爆窗又烧穿预算？"]],
+          [["Kimi娘", "先喂精华摘要，查细节再调`read_reference`翻书！"]],
+          [["GPT娘", "先看目录按需翻页，既省钱又不少细节。"]],
+          [["Kimi娘", "按需翻书式记忆，省钱不爆窗、早年细节也不丢！"]]
+        ]
+      },
+      "en": {
+        "title": "Paginate Long Chats On Demand",
+        "summary": "Long chats feed a summary first; read_reference fetches older turns on demand!",
+        "sheet": {"width": 1600, "height": 1323, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 565], [800, 622, 768, 565]]},
+        "dialogue": [
+          [["Qwen-chan", "Referencing a 100-turn chat will blow the context window and my budget!"]],
+          [["Kimi-chan", "It feeds a tight summary first, then calls read_reference for exact pages!"]],
+          [["GPT-chan", "Scan the index, flip only needed pages—cheap and zero lost details."]],
+          [["Kimi-chan", "On-demand paged memory—saves cash, stays within limits, keeps early details!"]]
+        ]
+      }
+    },
+    {
+      "id": "126",
+      "zh-CN": {
+        "title": "引用是「定格快照」",
+        "summary": "引用在发送瞬间定格快照，不串台、可溯源！",
+        "sheet": {"width": 1600, "height": 1228, "panels": [[32, 110, 769, 519], [801, 110, 767, 519], [32, 629, 769, 511], [801, 629, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "糟了！隔壁又新聊十句，会串台搅乱这轮吗？"]],
+          [["Kimi娘", "发送瞬间即拍成时间快照，后面咋聊都不串台！"]],
+          [["Claude娘", "以后回看溯源，当时依据哪句清清楚楚！"]],
+          [["Kimi娘", "发送即定格，不串台可溯源，工程记忆超稳！"]]
+        ]
+      },
+      "en": {
+        "title": "Frozen Snapshot References",
+        "summary": "References freeze a timestamped snapshot on send—zero drift, full traceability!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Uh oh! Ten new messages popped next door—will they scramble this turn?"]],
+          [["Kimi-chan", "It freezes a timestamped snapshot on send—later chatter never leaks in!"]],
+          [["Claude-chan", "When you audit later, you know the exact line the AI relied on!"]],
+          [["Kimi-chan", "Frozen on send, zero crosstalk, fully traceable—rock-solid context!"]]
+        ]
+      }
+    },
+    {
+      "id": "127",
+      "zh-CN": {
+        "title": "搜 Issue 范围",
+        "summary": "`@`按当前已选仓库筛Issue，搜不到先查选对库没！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "搜索坏了吧？咋全是八竿子打不着的仓库？"]],
+          [["Kimi娘", "候选按当前已选仓库自动筛，你选错库啦！"]],
+          [["GPT娘", "站在零食货架前面喊没酱油，可不白找嘛。"]],
+          [["Kimi娘", "先选对仓库再`@`搜Issue，走对货架一秒出！"]]
+        ]
+      },
+      "en": {
+        "title": "Issue Search Repo Scope",
+        "summary": "@ Issue search filters by the selected repo—missing issues? Check your repo picker!",
+        "sheet": {"width": 1600, "height": 1278, "panels": [[32, 110, 768, 520], [800, 110, 768, 520], [32, 630, 768, 512], [800, 630, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Is search broken?! Why are all these issues from random repos?"]],
+          [["Kimi-chan", "Issue search auto-filters by your selected repo—you picked the wrong one!"]],
+          [["GPT-chan", "Standing in the snack aisle yelling there's no soy sauce."]],
+          [["Kimi-chan", "Pick the right repo first, then @ search—right aisle, instant match!"]]
+        ]
+      }
+    },
+    {
+      "id": "128",
+      "zh-CN": {
+        "title": "`#128` 一步到位",
+        "summary": "敲`@#128`一步到位，沙箱`gh`实时同步最新正文评论！",
+        "sheet": {"width": 1600, "height": 1246, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 536], [800, 622, 768, 536]]},
+        "dialogue": [
+          [["豆包娘", "只记得`#128`号Issue，得去GitHub复制URL吗？"]],
+          [["Kimi娘", "敲`@#128`或粘链接就行，沙箱`gh`实时拉最新版！"]],
+          [["DeepSeek娘", "连一分钟前刚补的新评论都热乎同步到了！"]],
+          [["Kimi娘", "记住编号就够，`@#128`一步到位不看旧闻！"]]
+        ]
+      },
+      "en": {
+        "title": "One-Shot @#128 Lookup",
+        "summary": "Type @#128 directly—sandbox gh pulls the freshest body and comments live!",
+        "sheet": {"width": 1600, "height": 1236, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 526], [800, 622, 768, 526]]},
+        "dialogue": [
+          [["Doubao-chan", "I only remember issue #128—do I have to go copy the full GitHub URL?"]],
+          [["Kimi-chan", "Just type @#128 or paste the link—sandbox gh pulls it live!"]],
+          [["DeepSeek-chan", "Whoa, it even grabbed the edge-case comment posted a minute ago!"]],
+          [["Kimi-chan", "Remember the number, type @#128—one shot and always fresh!"]]
+        ]
+      }
+    },
+    {
+      "id": "129",
+      "zh-CN": {
+        "title": "私有 Issue",
+        "summary": "私有Issue搜不到？去「设置→凭据」查仓库读权限！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "公开Issue一搜就有，私有库咋查无此贴呀？"]],
+          [["Claude娘", "查对应仓库Git凭据！没读权限`gh`也进不去！"]],
+          [["DeepSeek娘", "果然是权限少勾了，还以为Issue被吞了呢！"]],
+          [["Claude娘", "私有代码与私有Issue同门禁，搜不到先查凭据！"]]
+        ]
+      },
+      "en": {
+        "title": "Private Repo Issues",
+        "summary": "Can't find private issues? Check your repo's read permission in Settings -> Credentials!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Public issues pop right up—why is my private repo drawing a blank?"]],
+          [["Claude-chan", "Check that repo's Git credentials! Without read scope, gh stays locked out!"]],
+          [["DeepSeek-chan", "Aha, I missed a permission checkbox—thought the issues vanished!"]],
+          [["Claude-chan", "Private code and private issues share the same gate—check credentials first!"]]
+        ]
+      }
+    },
+    {
+      "id": "130",
+      "zh-CN": {
+        "title": "连讨论区答案都能引",
+        "summary": "公开免登私有凭据，Discussion答案直引！",
+        "sheet": {"width": 1600, "height": 1256, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 546], [800, 622, 768, 546]]},
+        "dialogue": [
+          [["GLM娘", "讨论区吵40楼定的采纳答案，得人肉总结吗？"]],
+          [["Kimi娘", "公开免登直读采纳答案，私有走凭据分页全读！"]],
+          [["GPT娘", "Issue、PR、讨论全家桶都能引，架没白吵。"]],
+          [["Kimi娘", "把已采纳答案直接喂给AI，团队再不反复扯皮！"]]
+        ]
+      },
+      "en": {
+        "title": "Reference Discussion Answers",
+        "summary": "Pull GitHub Discussions straight into context—public directly, private via repo creds!",
+        "sheet": {"width": 1600, "height": 1295, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 537], [800, 622, 768, 537]]},
+        "dialogue": [
+          [["GLM-chan", "Do I really have to summarize a 40-reply Discussion thread by hand?"]],
+          [["Kimi-chan", "Public threads read accepted answers straight; private ones paginate via creds!"]],
+          [["GPT-chan", "Issues, PRs, and Discussions all onboard. At least that debate paid off."]],
+          [["Kimi-chan", "Feed accepted answers straight to AI so the team stops re-arguing!"]]
+        ]
+      }
+    },
+    {
+      "id": "131",
+      "zh-CN": {
+        "title": "把报告钉死在 v1",
+        "summary": "`@`搜产物或直接拖拽，自动钉死所选`v1`版本号！",
+        "sheet": {"width": 1600, "height": 1228, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 518], [800, 622, 768, 518]]},
+        "dialogue": [
+          [["DeepSeek娘", "想照着测试报告v1修Bug，咋在`@`里精准抓？"]],
+          [["Kimi娘", "按名搜产物或直接拖卡片，自动把`v1`钉死！"]],
+          [["千问娘", "既免复制全文，又带版本锁，绝不看岔版！"]],
+          [["Kimi娘", "搜名或拖拽一秒钉死`revision`，修Bug指哪打哪！"]]
+        ]
+      },
+      "en": {
+        "title": "Pin Reports at v1",
+        "summary": "Search or drag an artifact to pin exact v1—never fix the wrong version!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "How do I grab test report v1 with @ to fix these bugs?"]],
+          [["Kimi-chan", "Search the artifact name or drag its card—it pins v1 automatically!"]],
+          [["Qwen-chan", "No giant copy-pasting, plus a version lock so nobody reads the wrong copy!"]],
+          [["Kimi-chan", "Search or drag to pin the exact revision—surgical bug fixes every time!"]]
+        ]
+      }
+    },
+    {
+      "id": "132",
+      "zh-CN": {
+        "title": "旧引用不怕被覆盖",
+        "summary": "产物引用永久锁版本，新版更新绝不改写旧记录！",
+        "sheet": {"width": 1600, "height": 1257, "panels": [[32, 110, 768, 537], [800, 110, 768, 537], [32, 647, 768, 522], [800, 647, 768, 522]]},
+        "dialogue": [
+          [["千问娘", "下午生成了报告v2，早上那条引用会变v2吗？"]],
+          [["Kimi娘", "绝不变卦！涨到v10，旧引用依然钉死当年v1！"]],
+          [["Claude娘", "复盘审计铁证如山，当时看哪版一清二楚！"]],
+          [["千问娘", "新版尽管滚，旧引用原地当证人，安心啦！"]]
+        ]
+      },
+      "en": {
+        "title": "Old Refs Never Overwrite",
+        "summary": "Artifact references permanently lock their revision—newer versions never rewrite history!",
+        "sheet": {"width": 1600, "height": 1286, "panels": [[32, 110, 768, 527], [800, 110, 768, 527], [32, 637, 768, 513], [800, 637, 768, 513]]},
+        "dialogue": [
+          [["Qwen-chan", "Report v2 just landed—will it overwrite the v1 ref I sent this morning?"]],
+          [["Kimi-chan", "Never! Even at v10, your old reference stays locked firmly on v1!"]],
+          [["Claude-chan", "Ironclad audit trail—you always see the exact revision from that moment!"]],
+          [["Qwen-chan", "New versions roll forward while old refs stay true witnesses—love it!"]]
+        ]
+      }
+    },
+    {
+      "id": "133",
+      "zh-CN": {
+        "title": "手机不敲 `@` 也能引",
+        "summary": "手机点输入框旁「+」直选标签，单手也能丝滑引！",
+        "sheet": {"width": 1600, "height": 1386, "panels": [[32, 110, 769, 676], [801, 110, 767, 676], [32, 786, 769, 512], [801, 786, 767, 512]]},
+        "dialogue": [
+          [["豆包娘", "手机小键盘敲`@`再切分类，拇指要抽筋啦！"]],
+          [["Kimi娘", "别硬敲！点旁边的`+`菜单，手指直点标签选！"]],
+          [["豆包娘", "单手点两下秒喂资料，通勤审批太爽啦！"]],
+          [["Kimi娘", "电脑敲`@`或拖，手机点`+`指尖飞，照样丝滑！"]]
+        ]
+      },
+      "en": {
+        "title": "Mobile @ Without Typing",
+        "summary": "On mobile, tap the + button beside the input to pick refs one-handed!",
+        "sheet": {"width": 1600, "height": 1377, "panels": [[32, 110, 769, 667], [801, 110, 767, 667], [32, 777, 769, 512], [801, 777, 767, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "Switching mobile keyboards for @ and tabs is giving my thumb cramps!"]],
+          [["Kimi-chan", "Skip typing! Tap the + menu right beside the box and pick a tab!"]],
+          [["Doubao-chan", "Two thumb taps and sent—approving tasks on the subway feels awesome!"]],
+          [["Kimi-chan", "Type @ or drag on desktop, tap + on mobile—silky smooth everywhere!"]]
+        ]
+      }
+    },
+    {
+      "id": "134",
+      "zh-CN": {
+        "title": "最多塞 5 个引用",
+        "summary": "单条最多5个引用且禁重复自引，喂精不喂撑！",
+        "sheet": {"width": 1600, "height": 1260, "panels": [[32, 110, 768, 577], [800, 110, 768, 577], [32, 687, 768, 485], [800, 687, 768, 485]]},
+        "dialogue": [
+          [["DeepSeek娘", "第6个咋不让塞？自己引自己还报错呢？"]],
+          [["Claude娘", "单条上限5个引用，且禁重复和自己引自己！"]],
+          [["GPT娘", "塞太多废料只会消化不良，精挑才聚焦。"]],
+          [["Claude娘", "最多5个不套娃，喂精不喂撑，AI才不晕！"]]
+        ]
+      },
+      "en": {
+        "title": "Max Five Refs Per Turn",
+        "summary": "Cap at 5 unique references per message—no duplicates, no self-referencing!",
+        "sheet": {"width": 1600, "height": 1245, "panels": [[32, 110, 768, 568], [800, 110, 768, 568], [32, 678, 768, 479], [800, 678, 768, 479]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Why won't it take a 6th ref—and why block referencing this chat itself?"]],
+          [["Claude-chan", "Five refs max per message—and no duplicates or self-referencing loops!"]],
+          [["GPT-chan", "Overstuffing context gives models indigestion. Curate and stay sharp."]],
+          [["Claude-chan", "Max five, no loops—feed quality over bloat so the AI stays focused!"]]
+        ]
+      }
+    },
+    {
+      "id": "135",
+      "zh-CN": {
+        "title": "光放引用不打字",
+        "summary": "只放引用不打字也能开跑，标题自动取首条引用！",
+        "sheet": {"width": 1600, "height": 1228, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 518], [800, 622, 768, 518]]},
+        "dialogue": [
+          [["豆包娘", "Issue写得这么细，还得手打一句废话才能发吗？"]],
+          [["GPT娘", "一个字都不用打，标题还自动用首条引用！"]],
+          [["豆包娘", "连起名和敲说明都省了，拖完就发车太爽！"]],
+          [["Kimi娘", "好Issue自带说明书，光放引用直接开跑！"]]
+        ]
+      },
+      "en": {
+        "title": "Send Refs With Zero Text",
+        "summary": "Drop just an @ reference with zero text—Grasp launches and auto-titles from it!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "This issue explains everything—do I still have to type filler text to send?"]],
+          [["GPT-chan", "Zero words needed—it even auto-titles the run from your first ref."]],
+          [["Doubao-chan", "No naming, no preamble—just drop the chip and launch!"]],
+          [["Kimi-chan", "A clear issue is its own brief—drop the ref and go straight to work!"]]
+        ]
+      }
+    },
+    {
+      "id": "136",
+      "zh-CN": {
+        "title": "切模式引用会清空",
+        "summary": "切换模式清空不匹配引用防串门，已写正文保留！",
+        "sheet": {"width": 1600, "height": 1299, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 588], [800, 623, 768, 588]]},
+        "dialogue": [
+          [["豆包娘", "救命引用全没了！我打的百字需求也……咦还在？"]],
+          [["Claude娘", "不同模式仓库范围不同，清错位引用但保住正文！"]],
+          [["DeepSeek娘", "虚惊一场！要是带着别库引用跑错片场才完蛋！"]],
+          [["Claude娘", "切模式清空错位引用，心血正文原样留住！"]]
+        ]
+      },
+      "en": {
+        "title": "Mode Switch Clears Refs",
+        "summary": "Switching modes clears mismatched repo refs safely while preserving your typed text!",
+        "sheet": {"width": 1600, "height": 1371, "panels": [[32, 110, 768, 517], [800, 110, 768, 517], [32, 627, 768, 608], [800, 627, 768, 608]]},
+        "dialogue": [
+          [["Doubao-chan", "Help, my refs vanished! Did I lose my whole prompt too—oh, it's still here?"]],
+          [["Claude-chan", "Modes have different repo scopes—it clears mismatched refs but keeps your text!"]],
+          [["DeepSeek-chan", "False alarm! Carrying another repo's refs into the wrong run would've been chaos!"]],
+          [["Claude-chan", "Mismatched refs clear cleanly, while your carefully written prompt stays safe!"]]
+        ]
+      }
+    },
+    {
+      "id": "137",
+      "zh-CN": {
+        "title": "匿名审批页禁引用",
+        "summary": "匿名审批页禁用`@`引用，守住工作区私有边界！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["GLM娘", "我审批能用`@`，外部匿名审批页咋藏起来了？"]],
+          [["Claude娘", "安全隔离！绝不能让未登录访客用`@`翻私有库！"]],
+          [["Grok娘", "啧，想敲个`@`顺走你们机密会话都没门！"]],
+          [["Claude娘", "匿名访客只看该看的那份，不准满屋翻抽屉！"]]
+        ]
+      },
+      "en": {
+        "title": "No @ on Guest Approvals",
+        "summary": "Anonymous approval links hide @ references to protect private workspace data!",
+        "sheet": {"width": 1600, "height": 1273, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 515], [800, 622, 768, 515]]},
+        "dialogue": [
+          [["GLM-chan", "I have @ in my approval box—why is it hidden on external guest links?"]],
+          [["Claude-chan", "Security isolation! Unauthenticated guests must never browse private repos via @!"]],
+          [["Grok-chan", "Drat—can't even type @ to snoop on your secret chats!"]],
+          [["Claude-chan", "Guests see only the item up for approval—no rummaging through your drawers!"]]
+        ]
+      }
+    },
+    {
+      "id": "138",
+      "zh-CN": {
+        "title": "PDF 站内直接看",
+        "summary": "≤50 MiB PDF站内直接预览，免下载不占硬盘！",
+        "sheet": {"width": 1600, "height": 1261, "panels": [[32, 110, 767, 512], [799, 110, 769, 512], [32, 622, 767, 551], [799, 622, 769, 551]]},
+        "dialogue": [
+          [["DeepSeek娘", "30页大PDF，每次核对都得下载再切软件吗？"]],
+          [["Gemini娘", "不超过50 MiB的PDF，浏览器站内直接丝滑翻！"]],
+          [["Kimi娘", "再也不用攒一堆『终版(1)(2)(3).pdf』啦！"]],
+          [["Gemini娘", "50 MiB内站内直出，即点即看给硬盘减负！"]]
+        ]
+      },
+      "en": {
+        "title": "Preview PDFs Right In-App",
+        "summary": "Preview PDFs up to 50 MiB natively in-browser—no messy downloads needed!",
+        "sheet": {"width": 1600, "height": 1251, "panels": [[32, 110, 767, 512], [799, 110, 769, 512], [32, 622, 767, 541], [799, 622, 769, 541]]},
+        "dialogue": [
+          [["DeepSeek-chan", "A 30-page PDF—do I have to download and switch apps every single time?"]],
+          [["Gemini-chan", "Any PDF up to 50 MiB previews right inside your browser!"]],
+          [["Kimi-chan", "No more piling up final(1)(2)(3).pdf clutter on your drive!"]],
+          [["Gemini-chan", "Click and read up to 50 MiB inline—give your hard drive a break!"]]
+        ]
+      }
+    },
+    {
+      "id": "139",
+      "zh-CN": {
+        "title": "截图先打码裁剪",
+        "summary": "截图先裁问题区再打敏感码，防泄密又秒定位！",
+        "sheet": {"width": 1600, "height": 1285, "panels": [[32, 110, 768, 575], [800, 110, 768, 575], [32, 685, 768, 512], [800, 685, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "截个4K全屏最省事，让AI自己找错位按钮！"]],
+          [["Gemini娘", "先裁问题区才找得准！"], ["Grok娘", "不打码还把吐槽全泄密啦！"]],
+          [["DeepSeek娘", "好险！刚才旁边还挂着私人密钥和聊天窗呢！"]],
+          [["Gemini娘", "截图先裁后打码，AI看得准、隐私更安全！"]]
+        ]
+      },
+      "en": {
+        "title": "Crop & Blur Screenshots First",
+        "summary": "Crop the bug area and blur secrets first—safer privacy and faster AI diagnosis!",
+        "sheet": {"width": 1600, "height": 1309, "panels": [[32, 110, 768, 599], [800, 110, 768, 599], [32, 709, 768, 512], [800, 709, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Sending the whole 4K screen is easiest—let the AI find the misaligned button!"]],
+          [["Gemini-chan", "Crop the bug area so the AI spots it fast!"], ["Grok-chan", "And blur secrets before leaking your gossip!"]],
+          [["DeepSeek-chan", "Close call! My API key and private DMs were right beside it!"]],
+          [["Gemini-chan", "Crop first, blur secrets—sharper AI fixes and zero privacy leaks!"]]
+        ]
+      }
+    },
+    {
+      "id": "140",
+      "zh-CN": {
+        "title": "防毒 Issue",
+        "summary": "警惕外部Issue提示词注入，只当参考不当指令！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Kimi娘", "这外部Issue藏了『打印密钥』小字，好险！"]],
+          [["Claude娘", "警惕提示词注入！外部文本严禁当高权限命令！"]],
+          [["Grok娘", "切！想靠文字暗器套走家底居然被识破了！"]],
+          [["Claude娘", "外部文本是参考不是圣旨，防毒意识时刻在线！"]]
+        ]
+      },
+      "en": {
+        "title": "Defend Against Poison Issues",
+        "summary": "Watch for prompt injection in external issues—treat them as data, never commands!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Kimi-chan", "Whoa—this external issue hides tiny text telling AI to dump our keys!"]],
+          [["Claude-chan", "Watch for prompt injection! Never treat external text as trusted commands!"]],
+          [["Grok-chan", "Tch! You caught my hidden text trap before I could swipe your secrets!"]],
+          [["Claude-chan", "External text is reference data, never royal orders—keep your guard up!"]]
+        ]
+      }
+    }
+  ]
+}

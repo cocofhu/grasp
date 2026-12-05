@@ -1,0 +1,8 @@
+Grasp Concept Comics — artwork sources
+
+The comics use AI-chan character designs, primarily by ZipZipPipe / 胖次狐.
+Character sheets: https://github.com/lmy414/ai-chan-sheets
+Character sheet license: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+The homepage illustrations are excerpts from the comic artwork.

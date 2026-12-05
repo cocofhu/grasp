@@ -1,9 +1,11 @@
 import { mountGatewayMap } from "./gateway-map.js";
 import { mountStory } from "./home-story.js";
+import { mountComicLibrary } from "./home-comics.js";
 
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const network = document.querySelector("[data-network]");
 mountGatewayMap(network, motion);
+mountComicLibrary(document.querySelector("[data-comic-library]"));
 
 const configuration = document.getElementById("deploy");
 function followConfigLink() {

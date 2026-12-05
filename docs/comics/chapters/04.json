@@ -1,0 +1,508 @@
+{
+  "number": 4,
+  "season": 1,
+  "title": {"zh-CN": "需求与反馈", "en": "Requirements and feedback"},
+  "description": {"zh-CN": "描述改动、补充示例和验收条件。", "en": "Describe the change, provide examples, and define what success looks like."},
+  "episodes": [
+    {
+      "id": "061",
+      "zh-CN": {
+        "title": "别只说五个字",
+        "summary": "别只发五个字让 AI 猜，说清「给谁、导啥、放哪」！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "就说『订单页加导出』，咋做得完全两码事？！"]],
+          [["Claude娘", "五字藏八坑！至少写清：给谁用、导哪批、放哪儿！"]],
+          [["DeepSeek娘", "多打二十字，居然一遍命中零返工？！"]],
+          [["Claude娘", "补清『给谁、导啥、放哪』，一次命中率翻倍！"]]
+        ]
+      },
+      "en": {
+        "title": "Say More Than Four Words",
+        "summary": "Skip vague prompts—always specify who it's for, what data, and where!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I said 'add export to Orders'—why is this totally wrong?!"]],
+          [["Claude-chan", "Short prompts hide traps! State who uses it, what data, and where!"]],
+          [["DeepSeek-chan", "Twenty extra words and it nailed it on try one?!"]],
+          [["Claude-chan", "Spell out who, what, and where—first-try accuracy doubles instantly!"]]
+        ]
+      }
+    },
+    {
+      "id": "062",
+      "zh-CN": {
+        "title": "不懂目录也能指路",
+        "summary": "不用背代码文件名，按界面菜单和按钮文案指路就行！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["豆包娘", "不懂代码路径和文件名，怎么给AI指路改哪页？"]],
+          [["Gemini娘", "别背路径！按你点鼠标的菜单和按钮文案指路！"]],
+          [["豆包娘", "它自己能顺着中文界面文案反查到源码？！"]],
+          [["Kimi娘", "按你平时点鼠标的路线说人话，AI自己找文件！"]]
+        ]
+      },
+      "en": {
+        "title": "Point Without File Paths",
+        "summary": "Skip file names—point AI straight using menu names and button text!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "I don't know code paths—how do I point AI to the right page?"]],
+          [["Gemini-chan", "Skip file names! Describe the menus and buttons you actually click!"]],
+          [["Doubao-chan", "Wait—it tracks down the exact code file just from button labels?!"]],
+          [["Kimi-chan", "Give plain click-by-click directions—AI hunts down the files itself!"]]
+        ]
+      }
+    },
+    {
+      "id": "063",
+      "zh-CN": {
+        "title": "当前页还是全量",
+        "summary": "导出需求提前写死「筛选全量」还是「本页勾选」！",
+        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 512], [800, 623, 768, 512]]},
+        "dialogue": [
+          [["Grok娘", "点导出只吐本页10条，运营要把你吃了！"]],
+          [["Claude娘", "范围没写死！必须写明导『筛选全量』还是『本页勾选』！"]],
+          [["DeepSeek娘", "真是差几个字，干出来两套完全不同的逻辑！"]],
+          [["Claude娘", "导出需求焊死数据范围，再也不挨运营的刀！"]]
+        ]
+      },
+      "en": {
+        "title": "This Page or All Rows?",
+        "summary": "Always lock export scope upfront—all filtered rows or selected page only!",
+        "sheet": {"width": 1600, "height": 1243, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 532], [800, 623, 768, 532]]},
+        "dialogue": [
+          [["Grok-chan", "Export only dumped 10 rows from page one—Ops will eat you alive!"]],
+          [["Claude-chan", "Scope wasn't pinned down! Specify 'all filtered rows' or 'selected on page'!"]],
+          [["DeepSeek-chan", "Just three words changed the entire backend export logic!"]],
+          [["Claude-chan", "Weld data scope into every export prompt—never dodge Ops knives again!"]]
+        ]
+      }
+    },
+    {
+      "id": "064",
+      "zh-CN": {
+        "title": "画出禁止碰的红线",
+        "summary": "提需求顺手画红线，写清「严禁碰什么」管住 AI 的手！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "只让加导出按钮，它咋顺手把老分页『优化』崩了？！"]],
+          [["Claude娘", "补条红线：只加导出，禁改现有筛选、排序和分页！"]],
+          [["DeepSeek娘", "提前说清不许动啥，比事后回滚省心百倍！"]],
+          [["GPT娘", "好需求既写做什么，更要画清严禁碰什么。"]]
+        ]
+      },
+      "en": {
+        "title": "Draw Your No-Touch Red Lines",
+        "summary": "State what to build AND what's off-limits—keep AI's hands steady!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I only asked for Export—why did it 'improve' and break pagination?!"]],
+          [["Claude-chan", "Add a red line: only add Export—never touch filters, sorting, or paging!"]],
+          [["DeepSeek-chan", "Stating what NOT to touch beats rolling back messes a hundred times!"]],
+          [["GPT-chan", "Great specs explain both what to build and what is strictly off-limits."]]
+        ]
+      }
+    },
+    {
+      "id": "065",
+      "zh-CN": {
+        "title": "一图胜千言",
+        "summary": "能截图画红框贴进去，就别写三百字小作文！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "按钮放哪儿写了三百字，我自己读着都晕！"]],
+          [["Gemini娘", "别写作文啦！截图画红框，拖进或Ctrl+V贴进去！"]],
+          [["豆包娘", "一毫米没偏！刚才敲三百字简直像大冤种！"]],
+          [["Gemini娘", "能截图画红框就别靠嘴讲，AI也是视觉动物！"]]
+        ]
+      },
+      "en": {
+        "title": "One Screenshot Beats 300 Words",
+        "summary": "Screenshot, draw a red box, and paste—skip 300-word location essays!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I typed 300 words explaining button placement and even I'm dizzy!"]],
+          [["Gemini-chan", "Stop writing novels! Screenshot, draw a red box, and paste with Ctrl+V!"]],
+          [["Doubao-chan", "Not one millimeter off! Typing 300 words was pure self-torture!"]],
+          [["Gemini-chan", "Never describe what a red-boxed screenshot shows—AI loves visuals too!"]]
+        ]
+      }
+    },
+    {
+      "id": "066",
+      "zh-CN": {
+        "title": "50 MiB 随便塞",
+        "summary": "图、PDF、音视频 50 MiB 直传，站内预览！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["豆包娘", "PDF、录屏、样例表堆成山，还得手敲成文字喂AI？"]],
+          [["海螺娘", "图、PDF、音视频、文档全支持，单文件上限50 MiB！"]],
+          [["豆包娘", "连PDF都能站内高清预览，不用切回本地翻文件夹！"]],
+          [["GLM娘", "50 MiB内直接拖原始素材，少转一手少丢信息！"]]
+        ]
+      },
+      "en": {
+        "title": "Upload 50 MiB Files",
+        "summary": "Upload images, PDFs, and videos up to 50 MiB—preview right inside Grasp!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "PDFs, recordings, sample sheets—do I have to retype all this as text?"]],
+          [["MiniMax-chan", "Drop images, PDFs, audio, video, and docs straight in—up to 50 MiB each!"]],
+          [["Doubao-chan", "I can flip through crisp PDFs right inside Grasp without switching folders!"]],
+          [["GLM-chan", "Drag raw files under 50 MiB directly—fewer conversions, zero lost detail!"]]
+        ]
+      }
+    },
+    {
+      "id": "067",
+      "zh-CN": {
+        "title": "Excel 防乱码",
+        "summary": "导出防乱码：UTF-8 BOM、定格式、长单按文本！",
+        "sheet": {"width": 1600, "height": 1246, "panels": [[32, 110, 768, 536], [800, 110, 768, 536], [32, 646, 768, 512], [800, 646, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "记事本看好好的，财务Excel一开全乱码还科学计数？！"]],
+          [["Claude娘", "记住三件套：UTF-8带BOM、定格式、长单号按文本！"]],
+          [["DeepSeek娘", "财务大小姐居然笑了！提前一句三件套就治本？"]],
+          [["千问娘", "Excel打开不乱码才叫真交付，三件套速速收藏！"]]
+        ]
+      },
+      "en": {
+        "title": "No More Garbled Excel CSVs",
+        "summary": "Stop Excel garbling: UTF-8 BOM, explicit formats, and text IDs!",
+        "sheet": {"width": 1600, "height": 1266, "panels": [[32, 110, 768, 556], [800, 110, 768, 556], [32, 666, 768, 512], [800, 666, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Looked fine in Notepad—why did Excel turn order IDs into 1.23E+17?!"]],
+          [["Claude-chan", "Always specify three rules: UTF-8 BOM, exact formats, and text-formatted IDs!"]],
+          [["DeepSeek-chan", "Finance actually smiled! One three-part rule cured Excel forever?"]],
+          [["Qwen-chan", "Clean Excel opens are real delivery—bookmark this trio right now!"]]
+        ]
+      }
+    },
+    {
+      "id": "068",
+      "zh-CN": {
+        "title": "空数据先约好",
+        "summary": "提需求提前约好 0 条与超大数据边界，线上绝不吐报错！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "0条订单点导出，居然下了个报错JSON，好草率！"]],
+          [["Claude娘", "提前约好边界：0条置灰或提示无数据，超限怎提示！"]],
+          [["DeepSeek娘", "把空数据和超限提前写明，少扯两轮返工皮！"]],
+          [["Claude娘", "高手提需求必写异常边界，空数据先约好不丢人！"]]
+        ]
+      },
+      "en": {
+        "title": "Define Empty-Data Edge Cases",
+        "summary": "Specify 0-row and max-limit behavior upfront—never download error JSON!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Clicking Export on zero rows downloaded an error.json—how embarrassing!"]],
+          [["Claude-chan", "Agree on edges upfront: disable on zero rows, warn cleanly over limits!"]],
+          [["DeepSeek-chan", "Writing empty and limit rules early saves two full rounds of rework!"]],
+          [["Claude-chan", "Pros always specify edge cases—handling zero rows cleanly prevents production bugs!"]]
+        ]
+      }
+    },
+    {
+      "id": "069",
+      "zh-CN": {
+        "title": "两条假数据定乾坤",
+        "summary": "写死 2 条典型假数据与期望结果，瞬间消灭理解歧义！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "写了大段导出规则，我、AI和测试理解各不一样！"]],
+          [["Kimi娘", "少扯抽象词！造2条假订单，写死期望导出的两行！"]],
+          [["GLM娘", "金额正负、优惠券和退款怎么显，两行数据零歧义！"]],
+          [["Kimi娘", "千句抽象规则不如两条假数据，谁都别想跑偏！"]]
+        ]
+      },
+      "en": {
+        "title": "Two Fake Rows Beat Paragraphs",
+        "summary": "Write 2 sample orders and exact expected rows—zero ambiguity!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I wrote a whole paragraph—yet AI, QA, and I imagined three CSVs!"]],
+          [["Kimi-chan", "Skip abstract prose! Give 2 sample orders and the exact 2 CSV rows!"]],
+          [["GLM-chan", "Signs, coupons, and refunds—two sample rows leave literally zero ambiguity!"]],
+          [["Kimi-chan", "Two concrete examples beat a thousand abstract rules—nobody drifts off spec!"]]
+        ]
+      }
+    },
+    {
+      "id": "070",
+      "zh-CN": {
+        "title": "不会写就让它问",
+        "summary": "写不出 PRD 就开澄清模式，一次一题点卡聊出完整规格！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["豆包娘", "脑里只有模糊想法，实在憋不出完整PRD文档啊！"]],
+          [["GLM娘", "别硬憋！丢给澄清模式，用选择卡『一次一题』问你！"]],
+          [["豆包娘", "我啥长文没写，光点选择题就聊出专业规格书？！"]],
+          [["Kimi娘", "把模糊念头丢给澄清模式，让AI带你把需求聊透！"]]
+        ]
+      },
+      "en": {
+        "title": "Let Clarify Mode Interview You",
+        "summary": "Blank PRD? Let Clarify mode build your spec one card at a time!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["Doubao-chan", "I only have a rough idea—I can't write a full 20-field PRD!"]],
+          [["GLM-chan", "Don't force it! Turn on Clarify mode—one quick choice card at a time!"]],
+          [["Doubao-chan", "I didn't write one essay—four clicks built a pro-grade spec?!"]],
+          [["Kimi-chan", "Drop your fuzzy idea into Clarify—let AI guide you to a tight spec!"]]
+        ]
+      }
+    },
+    {
+      "id": "071",
+      "zh-CN": {
+        "title": "推荐≠圣旨",
+        "summary": "澄清卡「推荐」仅作技术参考，业务红线必须自己拍板！",
+        "sheet": {"width": 1600, "height": 1258, "panels": [[32, 110, 768, 548], [800, 110, 768, 548], [32, 658, 768, 512], [800, 658, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "一路无脑点『推荐』省事，咋把权限口径点错了？！"]],
+          [["Claude娘", "推荐不是圣旨！权限、金额口径、字段必须按你规矩来！"]],
+          [["千问娘", "技术实现可听AI，自家生意规矩绝不能外包！"]],
+          [["Claude娘", "推荐只当参考，业务红线一定自己攥紧！"]]
+        ]
+      },
+      "en": {
+        "title": "Recommended Isn't Gospel",
+        "summary": "Treat 'Recommended' as tech advice—always own your business red lines!",
+        "sheet": {"width": 1600, "height": 1278, "panels": [[32, 110, 768, 568], [800, 110, 768, 568], [32, 678, 768, 512], [800, 678, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I clicked 'Recommended' every time—how did permissions get messed up?!"]],
+          [["Claude-chan", "Recommended isn't gospel! Permissions, pricing, and fields must follow YOUR rules!"]],
+          [["Qwen-chan", "Let AI recommend tech stacks, never outsource your own business rules!"]],
+          [["Claude-chan", "Use Recommended as a hint—always keep business red lines in your hands!"]]
+        ]
+      }
+    },
+    {
+      "id": "072",
+      "zh-CN": {
+        "title": "先画原型再写码",
+        "summary": "先出 1 分钟 page.html 原型，满意再写码！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["千问娘", "写完三千行才发现排版不对重来，Token全烧光！"]],
+          [["Gemini娘", "先出一分钟可点page.html原型，验完排版再写真码！"]],
+          [["千问娘", "改原型几毛钱一分钟搞定，省下好大一笔Token！"]],
+          [["Gemini娘", "盖楼先看沙盘，写码先验page.html原型绝不瞎返工！"]]
+        ]
+      },
+      "en": {
+        "title": "Prototype Before Coding",
+        "summary": "Test a 1-minute clickable page.html prototype first—save huge token waste!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Qwen-chan", "Rewriting 3,000 lines just because the layout feels off burned all our tokens!"]],
+          [["Gemini-chan", "Build a clickable 1-minute page.html prototype first—verify layout before real code!"]],
+          [["Qwen-chan", "Fixing a prototype costs pennies and ten seconds—huge token savings!"]],
+          [["Gemini-chan", "Check the floor plan before pouring concrete—verify page.html first!"]]
+        ]
+      }
+    },
+    {
+      "id": "073",
+      "zh-CN": {
+        "title": "假数据能验啥",
+        "summary": "静态假数据原型能提前消灭 80% 交互与文案分歧！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Grok娘", "全是写死的假订单，又没连真库，点它有啥用？"]],
+          [["Gemini娘", "按钮位、文案、空状态、字段序，假数据全能先验！"]],
+          [["Grok娘", "80%上线前才吵架的扯皮，写码前就全消灭了？！"]],
+          [["GLM娘", "先把80%交互分歧摁死摇篮里，后面写码一路顺！"]]
+        ]
+      },
+      "en": {
+        "title": "What Fake Data Catches",
+        "summary": "Static mock-data prototypes eliminate 80% of UI and copy arguments early!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Grok-chan", "Hardcoded fake orders with no database—what's the point of clicking this?"]],
+          [["Gemini-chan", "Button placement, copy wording, empty states, and column order—all caught here!"]],
+          [["Grok-chan", "80% of our pre-launch arguments died before writing one line of code?!"]],
+          [["GLM-chan", "Crush 80% of UI disagreements early—then coding cruises smoothly!"]]
+        ]
+      }
+    },
+    {
+      "id": "074",
+      "zh-CN": {
+        "title": "手机端别挤成一团",
+        "summary": "原型和预览顶栏一键切手机视口，3 秒避开窄屏叠罗汉！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "电脑看着好宽敞，前辈手机一开按钮全叠一起了！"]],
+          [["Gemini娘", "验收多点一下！内置『手机视口』3秒看真实窄屏！"]],
+          [["DeepSeek娘", "375px一扫就抓现行，早点切就不在手机翻车啦！"]],
+          [["GPT娘", "宽屏美不算美，手机视口扫一眼再交卷。"]]
+        ]
+      },
+      "en": {
+        "title": "Check Mobile Viewport Too",
+        "summary": "Click Mobile Viewport (375px) in the toolbar—catch squished layouts in 3 seconds!",
+        "sheet": {"width": 1600, "height": 1299, "panels": [[32, 110, 769, 523], [801, 110, 767, 523], [32, 633, 769, 530], [801, 633, 767, 530]]},
+        "dialogue": [
+          [["DeepSeek-chan", "It looked spacious on desktop—why are buttons piled up on mobile?!"]],
+          [["Gemini-chan", "One extra click! Built-in Mobile Viewport shows real narrow screens in 3 seconds!"]],
+          [["DeepSeek-chan", "Caught red-handed at 375px—toggling early prevents mobile trainwrecks!"]],
+          [["GPT-chan", "Desktop pretty isn't enough—give Mobile Viewport a quick check before shipping."]]
+        ]
+      }
+    },
+    {
+      "id": "075",
+      "zh-CN": {
+        "title": "圈哪改哪",
+        "summary": "预览「取点」框选批注，带坐标 DOM 精准改 UI！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 533], [801, 110, 767, 533], [32, 643, 769, 491], [801, 643, 767, 491]]},
+        "dialogue": [
+          [["DeepSeek娘", "五个蓝按钮我喊改右边那个，它偏把左边改没了！"]],
+          [["Gemini娘", "别靠嘴猜谜！开预览点『取点』，直接框住写批注！"]],
+          [["Grok娘", "自带坐标、DOM和截图，指哪打哪连数都不用数！"]],
+          [["Gemini娘", "语言有盲区，『取点』带定位，精准改UI一枪准！"]]
+        ]
+      },
+      "en": {
+        "title": "Point & Pick Exact UI",
+        "summary": "Use Preview Pick Element—box UI with coordinates and DOM for pinpoint fixes!",
+        "sheet": {"width": 1600, "height": 1276, "panels": [[32, 110, 769, 533], [801, 110, 767, 533], [32, 643, 769, 497], [801, 643, 767, 497]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Five blue buttons—I said 'the right one' and it deleted the left one!"]],
+          [["Gemini-chan", "Stop guessing with words! Hit Pick Element, box the button, add a note!"]],
+          [["Grok-chan", "Coordinates, DOM path, and crop included—sniper accuracy without counting!"]],
+          [["Gemini-chan", "Words have blind spots; Pick Element locks the target on shot one!"]]
+        ]
+      }
+    },
+    {
+      "id": "076",
+      "zh-CN": {
+        "title": "复现三板斧",
+        "summary": "报 Bug 给足步骤、预期、实际和截图，一轮修绿！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 562], [801, 110, 767, 562], [32, 672, 769, 462], [801, 672, 767, 462]]},
+        "dialogue": [
+          [["DeepSeek娘", "我喊三遍『点导出没反应』，咋越修越不对？！"]],
+          [["Claude娘", "报Bug亮三板斧：步骤、预期、实际现象加截图！"]],
+          [["DeepSeek娘", "一轮就抓现行修绿了！原来是我报案线索给太少！"]],
+          [["海螺娘", "步骤、预期、实际配图录屏，AI治病药到病除！"]]
+        ]
+      },
+      "en": {
+        "title": "The Bug-Report Trio",
+        "summary": "Give Steps, Expected, Actual, and a screenshot—watch AI fix bugs in round one!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 562], [801, 110, 767, 562], [32, 672, 769, 462], [801, 672, 767, 462]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I repeated 'Export does nothing' three times—why is it still broken?!"]],
+          [["Claude-chan", "Send the bug-report trio: exact steps, expected result, and actual screenshot!"]],
+          [["DeepSeek-chan", "Fixed in a single turn! My original bug report was way too bare!"]],
+          [["MiniMax-chan", "Steps, expected, actual, plus a clip—AI cures the bug on round one!"]]
+        ]
+      }
+    },
+    {
+      "id": "077",
+      "zh-CN": {
+        "title": "别只收一张截图",
+        "summary": "验收不止看截图颜值，样例 CSV 加全绿测试报告才放行！",
+        "sheet": {"width": 1600, "height": 1247, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 537], [800, 622, 768, 537]]},
+        "dialogue": [
+          [["豆包娘", "截图里按钮长得好标致，收了图就能过关了吧？"]],
+          [["Grok娘", "截图只看外壳！点下去吐CSV还是报错你哪知道？"]],
+          [["豆包娘", "还好没光看颜值放行，真CSV和绿报告全齐才踏实！"]],
+          [["Claude娘", "截图看脸，样例文件与测试报告看里子，缺一不放！"]]
+        ]
+      },
+      "en": {
+        "title": "Don't Sign Off on Screenshots",
+        "summary": "Screenshots only show the shell—require a sample CSV and green test report!",
+        "sheet": {"width": 1600, "height": 1267, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 557], [800, 622, 768, 557]]},
+        "dialogue": [
+          [["Doubao-chan", "The button looks super cute in this screenshot—good enough to pass?"]],
+          [["Grok-chan", "Screenshots only show paint! Does clicking dump a CSV or crash?!"]],
+          [["Doubao-chan", "Good catch! Real CSV output plus green tests feels way safer!"]],
+          [["Claude-chan", "Screenshots check looks; sample outputs and test reports prove it works!"]]
+        ]
+      }
+    },
+    {
+      "id": "078",
+      "zh-CN": {
+        "title": "中途改需求防翻车",
+        "summary": "中途改需求用「保留清单 + 变更清单」，微创落地不翻车！",
+        "sheet": {"width": 1600, "height": 1275, "panels": [[32, 110, 769, 567], [801, 110, 767, 567], [32, 677, 769, 510], [801, 677, 767, 510]]},
+        "dialogue": [
+          [["DeepSeek娘", "中途改需求，咋说才不把做好列和样式全掀翻？"]],
+          [["Kimi娘", "用『保留清单 + 变更清单』划清保护区和手术区！"]],
+          [["DeepSeek娘", "像外科微创手术！想保的全留，想改的精准落刀！"]],
+          [["GPT娘", "中途变需求先写保留啥、再写只改啥，稳控全场。"]]
+        ]
+      },
+      "en": {
+        "title": "Change Scope Safely Mid-Run",
+        "summary": "Changing plans mid-flight? Use a Keep List and Change List for surgical edits!",
+        "sheet": {"width": 1600, "height": 1265, "panels": [[32, 110, 769, 557], [801, 110, 767, 557], [32, 667, 769, 510], [801, 667, 767, 510]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Mid-way scope change! How do I stop it trashing my finished styles?"]],
+          [["Kimi-chan", "Send a 'Keep List + Change List' to separate safe zones from edits!"]],
+          [["DeepSeek-chan", "Pure micro-surgery! Everything I loved stayed intact, only permissions changed!"]],
+          [["GPT-chan", "Mid-run pivot? List what stays, list what changes—zero collateral damage."]]
+        ]
+      }
+    },
+    {
+      "id": "079",
+      "zh-CN": {
+        "title": "聊太长忘初心了",
+        "summary": "聊长变晕别硬扛，/compact 减负、/new 重开！",
+        "sheet": {"width": 1600, "height": 1273, "panels": [[32, 110, 769, 578], [801, 110, 767, 578], [32, 688, 769, 497], [801, 688, 767, 497]]},
+        "dialogue": [
+          [["DeepSeek娘", "聊了五十轮越改越晕，连开头定的字段名都忘啦！"]],
+          [["Kimi娘", "塞爆啦！单发/compact压成精简摘要！"]],
+          [["DeepSeek娘", "哇！压完摘要或带核心清单/new重开，立刻清醒！"]],
+          [["Kimi娘", "聊晕别硬扛，/compact减负、/new轻装！"]]
+        ]
+      },
+      "en": {
+        "title": "50 Turns & Losing Track?",
+        "summary": "Long thread getting foggy? Run /compact to trim or /new with core decisions!",
+        "sheet": {"width": 1600, "height": 1298, "panels": [[32, 110, 769, 598], [801, 110, 767, 598], [32, 708, 769, 502], [801, 708, 767, 502]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Fifty turns in and we're both dizzy—it forgot our original field names!"]],
+          [["Kimi-chan", "Context's stuffed! Send /compact alone to vacuum it into a crisp summary!"]],
+          [["DeepSeek-chan", "Whoa! Compacting or starting /new with key notes snapped its focus right back!"]],
+          [["Kimi-chan", "Never power through brain fog—/compact to lighten up, /new to travel fresh!"]]
+        ]
+      }
+    },
+    {
+      "id": "080",
+      "zh-CN": {
+        "title": "一句话验收单",
+        "summary": "交接别写基本可用，一句话验收单 30 秒过审！",
+        "sheet": {"width": 1600, "height": 1247, "panels": [[32, 110, 769, 539], [801, 110, 767, 539], [32, 649, 769, 510], [801, 649, 767, 510]]},
+        "dialogue": [
+          [["Grok娘", "啥叫『基本可用』？复核标准模糊老扯皮！"]],
+          [["GLM娘", "形容词全换可执行动作！写一句真页面能点通的话！"]],
+          [["DeepSeek娘", "30秒零废话就复核通过？连拉群解释都省了！"]],
+          [["GLM娘", "好交接靠一句可执行验收标准，不扯皮效率起飞！"]]
+        ]
+      },
+      "en": {
+        "title": "One-Sentence Checklists",
+        "summary": "Drop vague handoffs—a runnable one-sentence check clears review in 30 seconds!",
+        "sheet": {"width": 1600, "height": 1286, "panels": [[32, 110, 769, 530], [801, 110, 767, 530], [32, 640, 769, 510], [801, 640, 767, 510]]},
+        "dialogue": [
+          [["Grok-chan", "What does 'basically works' even mean?! Vague checks cause endless debates!"]],
+          [["GLM-chan", "Swap adjectives for real actions—write one check anyone can click through!"]],
+          [["DeepSeek-chan", "Approved in 30 seconds with zero back-and-forth—no meeting needed!"]],
+          [["GLM-chan", "Great handoffs end with one runnable check—zero arguing, instant velocity!"]]
+        ]
+      }
+    }
+  ]
+}

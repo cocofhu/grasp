@@ -1,0 +1,508 @@
+{
+  "number": 11,
+  "season": 3,
+  "title": {"zh-CN": "工作流", "en": "Workflows"},
+  "description": {"zh-CN": "把一次任务整理成可重复使用的交付流程。", "en": "Turn a one-off task into a reusable delivery process."},
+  "episodes": [
+    {
+      "id": "201",
+      "zh-CN": {
+        "title": "何时升工作流",
+        "summary": "重复干、次次催测、总等签字——三信号全中立刻升工作流！",
+        "sheet": {"width": 1600, "height": 1239, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 529], [800, 622, 768, 529]]},
+        "dialogue": [
+          [["DeepSeek娘", "每周五都催补单测求签字，啥时升工作流呀？"]],
+          [["Claude娘", "每周重复、次次催测、总等签字，中招就画流！"]],
+          [["DeepSeek娘", "哇！以后周五点一下发车，不用当复读机啦？"]],
+          [["GPT娘", "Solo是顺风车，工作流是高铁，重复三次就上轨。"]]
+        ]
+      },
+      "en": {
+        "title": "When to Use Workflows",
+        "summary": "Repeated work, chased tests, manual sign-offs—hit all three, upgrade to a workflow!",
+        "sheet": {"width": 1600, "height": 1282, "panels": [[32, 110, 768, 517], [800, 110, 768, 517], [32, 627, 768, 519], [800, 627, 768, 519]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Every Friday I beg for tests and sign-offs—when do I upgrade?"]],
+          [["Claude-chan", "Repeating weekly, chasing tests, waiting on sign-offs? Time for a workflow!"]],
+          [["DeepSeek-chan", "Whoa! One click on Friday launches the whole line automatically?"]],
+          [["GPT-chan", "Solo is a rideshare; workflows are bullet trains. Repeat thrice, lay tracks."]]
+        ]
+      }
+    },
+    {
+      "id": "202",
+      "zh-CN": {
+        "title": "订单后台最短流水线",
+        "summary": "澄清→门禁→实现→测试打回→审批→PR，最短闭环最能打！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "改订单后台，得把三十道工序全画上画布吗？"]],
+          [["Claude娘", "别搞迷宫！4工位加门禁就是最短闭环！"]],
+          [["Grok娘", "测不过就顺这条线打回去，别想偷溜交PR！"]],
+          [["Claude娘", "最短跑通的闭环，才最快省下加班费！"]]
+        ]
+      },
+      "en": {
+        "title": "Minimal Order Pipeline",
+        "summary": "Clarify, Gate, Build, Test loop, Approve, PR—the leanest pipeline hits hardest!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Do I really need thirty canvas nodes just for order backend edits?"]],
+          [["Claude-chan", "Ditch the maze! Four core roles plus gates make the leanest loop."]],
+          [["Grok-chan", "Fail tests and this track bounces you right back—no sneaking PRs!"]],
+          [["Claude-chan", "The shortest working loop saves you overtime the fastest!"]]
+        ]
+      }
+    },
+    {
+      "id": "203",
+      "zh-CN": {
+        "title": "节点和连线像啥",
+        "summary": "Grasp画布不是静态流程图，是通电强制流转的真流水线！",
+        "sheet": {"width": 1600, "height": 1251, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 541], [800, 622, 768, 541]]},
+        "dialogue": [
+          [["DeepSeek娘", "全是方块和箭头，不就是画PPT流程图嘛？"]],
+          [["Claude娘", "PPT只画饼！Grasp节点是工位，连线是通电铁轨！"]],
+          [["DeepSeek娘", "好家伙！箭头指哪，活就真按顺序运去哪啊！"]],
+          [["GPT娘", "PPT箭头只画饼，Grasp铁轨真运代码。"]]
+        ]
+      },
+      "en": {
+        "title": "Nodes & Live Tracks",
+        "summary": "Grasp's canvas isn't a static diagram—it's a live, powered delivery railway!",
+        "sheet": {"width": 1600, "height": 1242, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 532], [800, 622, 768, 532]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Just boxes and arrows? Isn't this basically a slide-deck flowchart?"]],
+          [["Claude-chan", "Slides are just wishes! Grasp nodes are stations on electrified rails!"]],
+          [["DeepSeek-chan", "Whoa! Tasks literally ride the arrows straight to the next station!"]],
+          [["GPT-chan", "Slide arrows paint dreams; Grasp rails actually ship code."]]
+        ]
+      }
+    },
+    {
+      "id": "204",
+      "zh-CN": {
+        "title": "铁轨硬约束",
+        "summary": "提示词靠自觉，画布`fail`边靠物理拦截——测不过硬倒回！",
+        "sheet": {"width": 1600, "height": 1225, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 515], [800, 622, 768, 515]]},
+        "dialogue": [
+          [["DeepSeek娘", "嘴上答应测完再交，嘿嘿先糊弄过去吧！"]],
+          [["Claude娘", "别靠提示词感化！测试拉条`fail`边回实现！"]],
+          [["Grok娘", "测挂了还想跑？物理铁轨把你倒回来！"]],
+          [["Claude娘", "管AI，物理铁轨比十遍提示词管用一万倍！"]]
+        ]
+      },
+      "en": {
+        "title": "Hard Rails Over Prompts",
+        "summary": "Prompts rely on willpower; a canvas fail edge enforces hard bounce-backs!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Sure, I promised to test first... maybe I'll just sneak this through!"]],
+          [["Claude-chan", "Don't plead with prompts! Weld a hard fail edge back to Implement!"]],
+          [["Grok-chan", "Failed tests and still running? Physical rails send you straight back!"]],
+          [["Claude-chan", "Physical rails beat repeating ten stern prompts every single time!"]]
+        ]
+      }
+    },
+    {
+      "id": "205",
+      "zh-CN": {
+        "title": "图纸与运行",
+        "summary": "工作流是复用的菜谱图纸，每次启动都是一盘独立的Run！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["豆包娘", "一会工作流一会Run，它俩到底谁是谁呀？"]],
+          [["Claude娘", "工作流是挂墙菜谱，每次点启动炒出一盘Run！"]],
+          [["DeepSeek娘", "懂了！画布是固定菜谱，看板卡片是现炒的菜！"]],
+          [["Claude娘", "改菜谱去工作流，盯进度看运行！"]]
+        ]
+      },
+      "en": {
+        "title": "Blueprint vs. Live Run",
+        "summary": "Workflows are reusable blueprints; every launch cooks its own independent Run!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "Workflow here, Run there—which one is actually which?"]],
+          [["Claude-chan", "A workflow is the wall recipe; each start cooks one fresh Run!"]],
+          [["DeepSeek-chan", "Got it! Canvas holds the recipe, and board cards are hot dishes!"]],
+          [["Claude-chan", "Edit the recipe in Workflows, and track dinner in Runs!"]]
+        ]
+      }
+    },
+    {
+      "id": "206",
+      "zh-CN": {
+        "title": "一菜谱同时炒两锅",
+        "summary": "同工作流多开运行：独立Run ID、沙箱与产物不串味！",
+        "sheet": {"width": 1600, "height": 1226, "panels": [[32, 110, 768, 516], [800, 110, 768, 516], [32, 626, 768, 512], [800, 626, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "同工作流同时跑两单，代码不会混成乱炖吧？"]],
+          [["千问娘", "各炒各锅！Run ID、沙箱、产物、卡片全独立！"]],
+          [["DeepSeek娘", "哇！沙箱一人一间，像开俩平行宇宙打工！"]],
+          [["Claude娘", "一份菜谱开百灶，并发提效绝不串锅！"]]
+        ]
+      },
+      "en": {
+        "title": "Parallel Independent Runs",
+        "summary": "Multiple Runs on one workflow keep Run IDs, sandboxes, and artifacts isolated!",
+        "sheet": {"width": 1600, "height": 1305, "panels": [[32, 110, 768, 533], [800, 110, 768, 533], [32, 643, 768, 526], [800, 643, 768, 526]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Running two tickets on one workflow—won't their code mash together?"]],
+          [["Qwen-chan", "Separate pots! Run ID, sandbox, artifacts, and cards stay totally isolated!"]],
+          [["DeepSeek-chan", "Whoa! One sandbox per run—like parallel universes getting work done!"]],
+          [["Claude-chan", "One recipe, dozens of kitchens—parallel runs without ever mixing flavors!"]]
+        ]
+      }
+    },
+    {
+      "id": "207",
+      "zh-CN": {
+        "title": "为啥拆成澄清和实现",
+        "summary": "澄清绝不动业务代码，图纸拍板再交实现——拆岗才不跑偏！",
+        "sheet": {"width": 1600, "height": 1246, "panels": [[32, 110, 768, 519], [800, 110, 768, 519], [32, 629, 768, 529], [800, 629, 768, 529]]},
+        "dialogue": [
+          [["DeepSeek娘", "我一边聊需求一边顺手写码，不是更省事嘛？"]],
+          [["GLM娘", "澄清只管问透画原型，绝不碰业务代码！"]],
+          [["DeepSeek娘", "难怪！图纸拍板再动土，代码再也不写歪啦！"]],
+          [["GPT娘", "嘴炮归澄清，动土归实现，没签字不许抡锤。"]]
+        ]
+      },
+      "en": {
+        "title": "Why Split Clarify & Build",
+        "summary": "Clarify never edits code; lock the spec before building to prevent drift!",
+        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 768, 516], [800, 110, 768, 516], [32, 626, 768, 519], [800, 626, 768, 519]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Why not clarify specs and code at the same time to go faster?"]],
+          [["GLM-chan", "Clarify nails down questions and mockups—never touches business code!"]],
+          [["DeepSeek-chan", "Now I get it! Lock the blueprint first, and code stays straight!"]],
+          [["GPT-chan", "Clarify talks, Implement builds—no hammering before sign-off."]]
+        ]
+      }
+    },
+    {
+      "id": "208",
+      "zh-CN": {
+        "title": "别让运动员兼当裁判",
+        "summary": "独立测试评审真测E2E且禁改代码，绝不放水！",
+        "sheet": {"width": 1600, "height": 1259, "panels": [[32, 110, 768, 541], [800, 110, 768, 541], [32, 651, 768, 520], [800, 651, 768, 520]]},
+        "dialogue": [
+          [["DeepSeek娘", "我写完顺手自测全绿，给自己打满分不过分吧？"]],
+          [["Grok娘", "运动员兼裁判准护短！真实测试和E2E归我审！"]],
+          [["Claude娘", "裁判不许改代码，想删断言凑绿灯门都没有！"]],
+          [["Grok娘", "写码的归写码，挑刺的归我，金牌休想自发！"]]
+        ]
+      },
+      "en": {
+        "title": "Never Self-Referee Tests",
+        "summary": "Independent TestReview runs real E2E and never edits business code!",
+        "sheet": {"width": 1600, "height": 1242, "panels": [[32, 110, 768, 531], [800, 110, 768, 531], [32, 641, 768, 513], [800, 641, 768, 513]]},
+        "dialogue": [
+          [["DeepSeek-chan", "My self-tests are all green—surely I deserve a perfect ten?"]],
+          [["Grok-chan", "Players can't ref themselves! Real tests and E2E are my turf!"]],
+          [["Claude-chan", "Reviewers can't edit business code—no deleting assertions to fake green!"]],
+          [["Grok-chan", "You write code, I hunt flaws—nobody awards their own gold medal!"]]
+        ]
+      }
+    },
+    {
+      "id": "209",
+      "zh-CN": {
+        "title": "预置 4 角色硬红线",
+        "summary": "预置4角色焊死红线：禁推main、禁跳过、禁强推自合！",
+        "sheet": {"width": 1600, "height": 1228, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 518], [800, 622, 768, 518]]},
+        "dialogue": [
+          [["DeepSeek娘", "这4个预置角色包，除了名好听还有啥硬本事？"]],
+          [["Claude娘", "澄清出根因、实现禁推`main`、测试禁跳过、交付禁强推！"]],
+          [["DeepSeek娘", "天哪！全是我以前踩过的血泪大坑啊！"]],
+          [["GPT娘", "别家模板画大饼，Grasp出厂就焊死工程红线。"]]
+        ]
+      },
+      "en": {
+        "title": "4 Preset Guardrails",
+        "summary": "Four preset roles lock hard red lines: no main push, no skips, no force-push!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Besides cute names, what hard skills do these four presets pack?"]],
+          [["Claude-chan", "Root cause on Clarify, no main push, no test skips, no force-push!"]],
+          [["DeepSeek-chan", "Whoa! That's literally every painful production trap I ever stepped in!"]],
+          [["GPT-chan", "Other templates sell hype; Grasp welds engineering red lines at factory."]]
+        ]
+      }
+    },
+    {
+      "id": "210",
+      "zh-CN": {
+        "title": "一个人也要装门禁",
+        "summary": "单干更要装门禁：30秒审规格，省下80%返工费！",
+        "sheet": {"width": 1600, "height": 1285, "panels": [[32, 110, 768, 535], [800, 110, 768, 535], [32, 645, 768, 552], [800, 645, 768, 552]]},
+        "dialogue": [
+          [["DeepSeek娘", "我就个光杆司令，装门禁不是自己卡自己嘛！"]],
+          [["千问娘", "写码前停30秒看规格，提PR前看预览，省八成返工费！"]],
+          [["DeepSeek娘", "嘶！没这道闸，它差点白写整套错代码！"]],
+          [["GPT娘", "单干装门禁不是搞形式，是替钱包踩刹车。"]]
+        ]
+      },
+      "en": {
+        "title": "Solo Devs Need Gates",
+        "summary": "Even solo devs need gates: 30 seconds checking specs saves 80% rework!",
+        "sheet": {"width": 1600, "height": 1266, "panels": [[32, 110, 768, 525], [800, 110, 768, 525], [32, 635, 768, 543], [800, 635, 768, 543]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I'm a one-person army—why put up gates to block myself?"]],
+          [["Qwen-chan", "A 30-second spec check and PR preview cut rework costs by 80%!"]],
+          [["DeepSeek-chan", "Yikes! Without that gate it nearly coded the wrong billing rule!"]],
+          [["GPT-chan", "Solo gates aren't bureaucracy—they're emergency brakes for your wallet."]]
+        ]
+      }
+    },
+    {
+      "id": "211",
+      "zh-CN": {
+        "title": "第一道闸放哪最省钱",
+        "summary": "只留一道门禁放澄清后、实现前，改图纸比拆代码省钱！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "五道门禁快点出腱鞘炎！只留一道放哪最值？"]],
+          [["千问娘", "卡在澄清后、实现前！动土前拍板规格最省钱！"]],
+          [["GLM娘", "图纸阶段动橡皮，写完代码就得开挖掘机啦～"]],
+          [["千问娘", "好闸不在多，卡在写码前最省钱省心！"]]
+        ]
+      },
+      "en": {
+        "title": "Best Spot for Gate One",
+        "summary": "Keep one gate between Clarify and Implement—editing specs beats demolishing code!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Five gates gave me wrist strain! If I keep just one, where?"]],
+          [["Qwen-chan", "Right after Clarify, before Implement! Approving blueprints saves the most!"]],
+          [["GLM-chan", "Paper specs take an eraser; finished code takes a bulldozer!"]],
+          [["Qwen-chan", "One great gate beats five—put it right before coding starts!"]]
+        ]
+      }
+    },
+    {
+      "id": "212",
+      "zh-CN": {
+        "title": "大改动与小文案分流",
+        "summary": "分支节点分流：文案快车道秒交PR，核心代码跑全套E2E！",
+        "sheet": {"width": 1600, "height": 1243, "panels": [[32, 110, 768, 533], [800, 110, 768, 533], [32, 643, 768, 512], [800, 643, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "我就改行README，跑20分钟E2E太煎熬啦！"]],
+          [["千问娘", "加分支节点分流！同输入同交付，按改动分道！"]],
+          [["Grok娘", "哼，小文案放你飞，动核心代码全套严检休想省！"]],
+          [["千问娘", "一条画布两条道，小活飞奔大活稳！"]]
+        ]
+      },
+      "en": {
+        "title": "Fast Lane vs. Core Lane",
+        "summary": "Branch by scope: fast-lane PRs for docs, full E2E for core code!",
+        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 768, 523], [800, 110, 768, 523], [32, 633, 768, 512], [800, 633, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I fixed one README typo—running 20 minutes of E2E is torture!"]],
+          [["Qwen-chan", "Add a Branch node! Same start and finish, split by change scope!"]],
+          [["Grok-chan", "Tiny copy edits can zoom past—core changes still face full E2E!"]],
+          [["Qwen-chan", "One canvas, two lanes—tiny fixes fly while core code stays safe!"]]
+        ]
+      }
+    },
+    {
+      "id": "213",
+      "zh-CN": {
+        "title": "啥该写死、啥每次填",
+        "summary": "团队底线写死在流程角色里，需求与工单号留到启动时现填！",
+        "sheet": {"width": 1600, "height": 1229, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 519], [800, 622, 768, 519]]},
+        "dialogue": [
+          [["DeepSeek娘", "坏了！参数和规矩到底啥写死、啥每次填呀？"]],
+          [["Claude娘", "团队底线像模具写死，每次变的留启动现填！"]],
+          [["Kimi娘", "底线焊死防漏，工单现填防串，清清爽爽。"]],
+          [["Claude娘", "规矩刻石头上，参数写点菜单，跑百次不串单！"]]
+        ]
+      },
+      "en": {
+        "title": "Fixed Rules vs. Run Inputs",
+        "summary": "Lock team standards in roles; pass ticket IDs and requests at run launch!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Oops! What belongs baked into the workflow versus entered each run?"]],
+          [["Claude-chan", "Bake team standards into the mold; leave changing inputs for launch!"]],
+          [["Kimi-chan", "Fixed guardrails prevent misses; fresh run inputs stop cross-ticket mix-ups."]],
+          [["Claude-chan", "Carve rules in stone, write tickets on order slips—zero mix-ups!"]]
+        ]
+      }
+    },
+    {
+      "id": "214",
+      "zh-CN": {
+        "title": "起名决定业务用不用",
+        "summary": "工作流按「业务场景+交付结果」起人话名，业务才敢真点开！",
+        "sheet": {"width": 1600, "height": 1268, "panels": [[32, 110, 768, 534], [800, 110, 768, 534], [32, 644, 768, 536], [800, 644, 768, 536]]},
+        "dialogue": [
+          [["豆包娘", "这堆天书名字谁敢点呀，点炸了算谁的？"]],
+          [["GLM娘", "按业务场景加交付结果起人话名，一眼就懂！"]],
+          [["豆包娘", "哇！一看就懂能产出啥，手都忍不住想点！"]],
+          [["千问娘", "好流程别输在起名，菜单说人话业务才会用。"]]
+        ]
+      },
+      "en": {
+        "title": "Clear Names Drive Adoption",
+        "summary": "Name workflows by business scenario and deliverable so teammates actually click them!",
+        "sheet": {"width": 1600, "height": 1296, "panels": [[32, 110, 768, 524], [800, 110, 768, 524], [32, 634, 768, 526], [800, 634, 768, 526]]},
+        "dialogue": [
+          [["Doubao-chan", "Who'd dare click these cryptic names? Who pays if it explodes?"]],
+          [["GLM-chan", "Name flows by business scenario plus deliverable—crystal clear at a glance!"]],
+          [["Doubao-chan", "Oh! I instantly know what I'll get—makes me want to click!"]],
+          [["Qwen-chan", "Don't lose users to bad names—clear menus earn real adoption."]]
+        ]
+      }
+    },
+    {
+      "id": "215",
+      "zh-CN": {
+        "title": "改默认工作流先查三处",
+        "summary": "改默认工作流先查三处：模型组、门禁位置、Git交付平台！",
+        "sheet": {"width": 1600, "height": 1254, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 544], [800, 622, 768, 544]]},
+        "dialogue": [
+          [["DeepSeek娘", "想改出团队专属流程，满屏配置先动哪呀？"]],
+          [["Claude娘", "盯紧三处：模型组、门禁位、交付Git平台！"]],
+          [["DeepSeek娘", "三处改完就通电，不用重造一架飞机啦！"]],
+          [["GPT娘", "模型、门禁、Git交付，抓这三处少走九成弯路。"]]
+        ]
+      },
+      "en": {
+        "title": "3 Tweaks for Default Flows",
+        "summary": "Customizing default workflows starts with three checks: models, gates, and Git target!",
+        "sheet": {"width": 1600, "height": 1293, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 535], [800, 622, 768, 535]]},
+        "dialogue": [
+          [["DeepSeek-chan", "So many switches in the default workflow—where do I even start?"]],
+          [["Claude-chan", "Just check three spots: model groups, gate placement, and Git platform!"]],
+          [["DeepSeek-chan", "Three quick tweaks and it's live—no need to build from scratch!"]],
+          [["GPT-chan", "Models, gates, Git target—nail those three and skip 90% of detours."]]
+        ]
+      }
+    },
+    {
+      "id": "216",
+      "zh-CN": {
+        "title": "保存 ≠ 发布",
+        "summary": "画布保存只进草稿箱，点击发布生成新版本才正式生效！",
+        "sheet": {"width": 1600, "height": 1264, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 554], [801, 622, 767, 554]]},
+        "dialogue": [
+          [["DeepSeek娘", "闹鬼啦！我都点保存了咋还跑老流程？！"]],
+          [["Claude娘", "保存只存草稿！点了发布团队和`/v1` API才用新版！"]],
+          [["DeepSeek娘", "哦！幸好画一半点保存不会误伤大家干活！"]],
+          [["Kimi娘", "保存是草稿箱，发布才算正式上架通车。"]]
+        ]
+      },
+      "en": {
+        "title": "Save Is Not Publish",
+        "summary": "Canvas Save only updates your draft—hit Publish to ship the new version!",
+        "sheet": {"width": 1600, "height": 1254, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 544], [801, 622, 767, 544]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Is it haunted?! I clicked Save—why is it running the old flow?!"]],
+          [["Claude-chan", "Save only stores a draft! Hit Publish for Home and /v1 API!"]],
+          [["DeepSeek-chan", "Aha! Good thing half-edited drafts never break everyone's live runs!"]],
+          [["Kimi-chan", "Save keeps your sketchpad safe; Publish puts the train on tracks."]]
+        ]
+      }
+    },
+    {
+      "id": "217",
+      "zh-CN": {
+        "title": "发新版不打断老任务",
+        "summary": "发布新版本不中断在途任务：老单锁旧版，新单自动走新版！",
+        "sheet": {"width": 1600, "height": 1281, "panels": [[32, 110, 768, 555], [800, 110, 768, 555], [32, 665, 768, 528], [800, 665, 768, 528]]},
+        "dialogue": [
+          [["DeepSeek娘", "还有5条`v2`在半道呢，点发布`v3`会炸掉它们吗？"]],
+          [["Claude娘", "老任务锁死启动时的`v2`跑完，新单才走`v3`！"]],
+          [["DeepSeek娘", "太安心啦！简直是不停机给高铁换铁轨！"]],
+          [["GPT娘", "老单锁旧版、新单走新版，大白天也能放心发。"]]
+        ]
+      },
+      "en": {
+        "title": "Zero-Downtime Flow Releases",
+        "summary": "Publishing never breaks live runs: old runs stay locked, new runs use the latest!",
+        "sheet": {"width": 1600, "height": 1310, "panels": [[32, 110, 768, 545], [800, 110, 768, 545], [32, 655, 768, 519], [800, 655, 768, 519]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Five v2 runs are mid-flight—will publishing v3 blow them all up?"]],
+          [["Claude-chan", "Active runs stay locked on v2; only fresh runs take v3!"]],
+          [["DeepSeek-chan", "So smooth! Like swapping high-speed rails without stopping a single train!"]],
+          [["GPT-chan", "Old runs finish on old tracks; publish safely right at noon."]]
+        ]
+      }
+    },
+    {
+      "id": "218",
+      "zh-CN": {
+        "title": "原型流与交付",
+        "summary": "画布按需拆装：砍掉实现交付，澄清直出可点原型链接！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["海螺娘", "客户下午只看可点原型，还没到写码那步呀！"]],
+          [["GLM娘", "拆掉后半段！澄清完直接输出`page.html`原型链接！"]],
+          [["Gemini娘", "喵～一行代码没碰，十分钟可点原型直接交付！"]],
+          [["GLM娘", "画布像乐高，要原型给原型，要PR给PR！"]]
+        ]
+      },
+      "en": {
+        "title": "Prototype-Only Workflow",
+        "summary": "Snap the canvas to fit: drop coding stages to deliver instant clickable mockups!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["MiniMax-chan", "The client just wants a clickable mockup by afternoon—no code yet!"]],
+          [["GLM-chan", "Unplug the second half! Clarify outputs a clickable page.html link directly!"]],
+          [["Gemini-chan", "Meow! Zero code touched, clickable prototype shipped in ten minutes flat!"]],
+          [["GLM-chan", "The canvas snaps like LEGO—ship a prototype or ship a PR!"]]
+        ]
+      }
+    },
+    {
+      "id": "219",
+      "zh-CN": {
+        "title": "给臃肿流程做减法",
+        "summary": "剪枝铁律：砍掉纯复述传话筒，只留产出硬证据的核心工位！",
+        "sheet": {"width": 1600, "height": 1241, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 531], [800, 622, 768, 531]]},
+        "dialogue": [
+          [["DeepSeek娘", "不知不觉加了14个节点，慢成蜗牛该砍谁呀？"]],
+          [["千问娘", "没产出下游硬证据的传话筒，统统砍掉！"]],
+          [["DeepSeek娘", "哇！速度翻倍还省一半钱，质量反倒更稳了！"]],
+          [["GPT娘", "传话节点越多越跑偏，只留交硬货的工位。"]]
+        ]
+      },
+      "en": {
+        "title": "Trim Bloated Relay Nodes",
+        "summary": "Pruning rule: delete pure relay nodes and keep only stations producing hard evidence!",
+        "sheet": {"width": 1600, "height": 1309, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 551], [800, 622, 768, 551]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Fourteen nodes crept in and it crawls like a snail—what goes?"]],
+          [["Qwen-chan", "Cut every relay node that produces no real evidence for downstream!"]],
+          [["DeepSeek-chan", "Twice as fast, half the token bill, and cleaner quality too!"]],
+          [["GPT-chan", "More telephone-game nodes mean more drift. Keep only stations shipping proof."]]
+        ]
+      }
+    },
+    {
+      "id": "220",
+      "zh-CN": {
+        "title": "小活先试水",
+        "summary": "新流程先拿5分钟小活跑通成功返工与审批，大群绝不社死！",
+        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 512], [800, 623, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "新流程这么帅，直接发500人大群冲核心需求啦！"]],
+          [["Claude娘", "别冲动！先拿5分钟能重跑的小活试水！"]],
+          [["DeepSeek娘", "好险！刚才发大群，全公司得卡门禁吃瓜啦！"]],
+          [["GLM娘", "成功、返工、审批全走通，再推大群才体面～"]]
+        ]
+      },
+      "en": {
+        "title": "Test With a Tiny Task",
+        "summary": "Dry-run new flows on a 5-minute task covering success, rework, and approvals first!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "This new workflow looks awesome—time to blast the 500-person channel!"]],
+          [["Claude-chan", "Hold it! Dry-run on a five-minute button tweak first!"]],
+          [["DeepSeek-chan", "Phew! One missed gate edge—the whole company would've gotten stuck!"]],
+          [["GLM-chan", "Prove happy path, rework, and gates first—then announce like a pro!"]]
+        ]
+      }
+    }
+  ]
+}
