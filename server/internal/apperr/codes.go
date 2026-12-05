@@ -7,6 +7,7 @@ const (
 	AgentJSONDuplicate             = "agent_json_duplicate"
 	AgentJSONInvalid               = "agent_json_invalid"
 	AgentJSONMissing               = "agent_json_missing"
+	AgentLanguageInvalid           = "agent_language_invalid"
 	AgentModelConfigurationInvalid = "agent_model_configuration_invalid"
 	AgentNoBackend                 = "agent_no_backend"
 	AgentNoCapabilities            = "agent_no_capabilities"
@@ -211,6 +212,7 @@ const (
 	VisitorsFull                   = "visitors_full"
 	WakeFailed                     = "wake_failed"
 	WorkflowAgentsDeleted          = "workflow_agents_deleted"
+	WorkflowLanguageInvalid        = "workflow_language_invalid"
 	WorkflowNameExists             = "workflow_name_exists"
 	WorkflowNameRequired           = "workflow_name_required"
 	WorkflowReferenceRenameFailed  = "workflow_reference_rename_failed"
@@ -226,6 +228,7 @@ var codes = []string{
 	AgentJSONDuplicate,
 	AgentJSONInvalid,
 	AgentJSONMissing,
+	AgentLanguageInvalid,
 	AgentModelConfigurationInvalid,
 	AgentNoBackend,
 	AgentNoCapabilities,
@@ -430,6 +433,7 @@ var codes = []string{
 	VisitorsFull,
 	WakeFailed,
 	WorkflowAgentsDeleted,
+	WorkflowLanguageInvalid,
 	WorkflowNameExists,
 	WorkflowNameRequired,
 	WorkflowReferenceRenameFailed,

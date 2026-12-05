@@ -164,11 +164,10 @@ func (e *Engine) pauseStillPending(runID string, node *models.Node) bool {
 	}
 }
 
-// failRun records a human-readable reason (vars.last_error) then finishes the
-// run as failed. Used by early-exit paths (loadCtx / node-not-found / panic /
-// empty graph) that never wrote StateRun.error, so AggregateRunFailure still
-// has a non-empty source before the default fallback.
-// failRun ends a run as failed with a reason in the run's language.
+// failRun records a reason in the run's language (vars.last_error) then
+// finishes the run as failed. Used by early-exit paths (loadCtx /
+// node-not-found / panic / empty graph) that never wrote StateRun.error, so
+// AggregateRunFailure still has a non-empty source before the default fallback.
 func (e *Engine) failRun(runID string, reason prompts.Key, args prompts.Args) {
 	e.persistVar(runID, "last_error", prompts.Text(e.runLanguage(runID), reason, args))
 	e.finish(runID, "failed")

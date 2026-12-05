@@ -18,7 +18,7 @@ func NewError(key Key, args Args) error {
 	return &Error{Key: key, Args: args}
 }
 
-func (e *Error) Error() string { return e.Text(lang.ZH) }
+func (e *Error) Error() string { return e.Text(lang.Default) }
 
 // Text renders the error in language l.
 func (e *Error) Text(l lang.Tag) string {
@@ -38,15 +38,10 @@ func (e *Error) Unwrap() []error {
 // Message renders err in language l when it renders itself (a catalog error
 // or any error with a Text method), and returns its plain message otherwise.
 func Message(l lang.Tag, err error) string {
-	if t, ok := err.(Localized); ok {
+	if t, ok := err.(lang.Localized); ok {
 		return t.Text(l)
 	}
 	return err.Error()
-}
-
-// Localized is an argument that renders itself in the reader's language.
-type Localized interface {
-	Text(l lang.Tag) string
 }
 
 func localizedArgs(l lang.Tag, args Args) Args {
@@ -58,7 +53,7 @@ func localizedArgs(l lang.Tag, args Args) Args {
 		switch x := v.(type) {
 		case error:
 			v = Message(l, x)
-		case Localized:
+		case lang.Localized:
 			v = x.Text(l)
 		}
 		out[k] = v

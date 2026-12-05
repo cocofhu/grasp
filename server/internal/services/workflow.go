@@ -634,7 +634,7 @@ func (s *WorkflowService) Delete(id string) error {
 // snapshots out of definitions and their version history.
 func prepareWorkflowGraph(graph *models.Graph) error {
 	if _, err := lang.Parse(graph.Language); err != nil {
-		return fmt.Errorf("%w: %w", ErrInvalidWorkflowLanguage, err)
+		return apperr.Wrap(ErrInvalidWorkflowLanguage, http.StatusBadRequest, apperr.WorkflowLanguageInvalid, err.Error(), map[string]any{"language": graph.Language})
 	}
 	graph.Nodes = slices.Clone(graph.Nodes)
 	for i := range graph.Nodes {

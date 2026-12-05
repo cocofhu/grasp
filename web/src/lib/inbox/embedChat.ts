@@ -1,4 +1,5 @@
 import { readErrorBody } from '@/lib/api/apiErrors'
+import { acceptLanguage } from '@/lib/shared/i18n'
 import { isLoopbackHostname, publicShareErrorText } from '@/lib/inbox/gateShareLink'
 import type { AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
 import type { ThemeName } from '@/lib/shared/theme'
@@ -267,7 +268,7 @@ export function previewSessionRequest(base: string, token: string, onExpired?: (
     const res = await fetch(base + path, {
       ...init,
       credentials: 'omit',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...acceptLanguage() },
     })
     if (res.status === 401) onExpired?.()
     if (!res.ok) {

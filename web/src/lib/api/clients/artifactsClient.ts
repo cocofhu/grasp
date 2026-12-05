@@ -1,6 +1,6 @@
 import { apiErrorText, readErrorBody, responseErrorText } from '../apiErrors'
 import type { Artifact, ArtifactTree } from '../../shared/types'
-import { i18n } from '../../shared/i18n'
+import { acceptLanguage, i18n } from '../../shared/i18n'
 import {
   isDraining,
   mutationsBlocked,
@@ -87,6 +87,7 @@ export const artifactsClient = {
   packRunArtifacts: async (runId: string): Promise<{ blob: Blob; filename: string }> => {
     const res = await fetch(`${BASE}/runs/${encodeURIComponent(runId)}/artifacts/pack`, {
       credentials: 'include',
+      headers: acceptLanguage(),
     })
     if (res.status === 401) {
       redirectToLogin()
@@ -114,7 +115,7 @@ export const artifactsClient = {
     const res = await fetch(BASE + path, {
       method: 'DELETE',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...acceptLanguage() },
     })
     apiState.checked = true
     if (res.status === 204) {

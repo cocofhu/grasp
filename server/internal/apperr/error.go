@@ -44,9 +44,6 @@ func (e *Error) Text(l lang.Tag) string {
 
 func (e *Error) Unwrap() error { return e.cause }
 
-// localized is a value that renders itself in a reader's language.
-type localized interface{ Text(lang.Tag) string }
-
 // Param carries err as a parameter of another error. A coded error keeps its
 // code and parameters, so the browser translates it as well; one that renders
 // itself does so in the response's language.
@@ -55,7 +52,7 @@ func Param(err error) any {
 	if errors.As(err, &coded) {
 		return coded
 	}
-	if _, ok := err.(localized); ok {
+	if _, ok := err.(lang.Localized); ok {
 		return err
 	}
 	return err.Error()
@@ -79,7 +76,7 @@ func (e *Error) Response(l lang.Tag) Response {
 			switch x := v.(type) {
 			case *Error:
 				v = x.Response(l)
-			case localized:
+			case lang.Localized:
 				v = x.Text(l)
 			}
 			r.Params[k] = v

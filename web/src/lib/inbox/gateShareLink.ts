@@ -3,6 +3,7 @@ import type { AgentPart, Artifact, ClarifyImage, ClarifyInboxItem, ClarifyTurn, 
 import type { EmbedTicket } from '@/lib/inbox/embedChat'
 import type { AgentInteraction, ReferenceInput } from '@/lib/api/apiTypes'
 import { apiErrorText } from '@/lib/api/apiErrors'
+import { acceptLanguage } from '@/lib/shared/i18n'
 
 export const GATE_SHARE_TTL_TIERS = ['1h', '8h', '24h', '72h', '7d'] as const
 export type GateShareTTLTier = (typeof GATE_SHARE_TTL_TIERS)[number]
@@ -51,6 +52,7 @@ function publicShareHeaders(token?: string, json = false): Record<string, string
   const headers: Record<string, string> = {
     [GATE_SHARE_REQUEST_HEADER]: '1',
     [GATE_SHARE_VISITOR_HEADER]: getShareVisitorId(),
+    ...acceptLanguage(),
   }
   if (token != null) headers[GATE_SHARE_TOKEN_HEADER] = token
   if (json) headers['Content-Type'] = 'application/json'

@@ -28,6 +28,8 @@ All notable public-release changes are documented here.
 
 - 工作流、导入（工作流 JSON、Agent ZIP、工作区 Agent 包）、工作区变量与凭据、SSH 公钥、平台设置等接口的报错都带错误码，英文界面显示英文；导入失败回滚时，原因同样按界面语言显示。复制或导入工作流时自动生成的名称按界面语言加后缀（英文为「copy」）。审计「按 Run 查看」的结果标注由界面生成。设置接口不再返回中文的 `label` / `unit` 字段，模板接口不再返回 `summary` 字段（界面一直使用自己的文案）。新手引导「从默认基线创建」引用的仓库不存在时，提示与保存工作流时一致。
 
+- Agent 文件里写了不支持的语言时按中文处理，不再导致提示词显示内部键名或平台规则缺失。导入 Agent、工作流时语言不受支持的报错带错误码，按界面语言显示。导入导出 Agent、打包产物、公开复审页等请求也带上界面语言，服务端生成的说明随界面语言显示；带 `If-Match` 的产物保存请求不再丢失界面语言。
+
 - CodeBuddy、Trae、Kimi Code 的服务站点改在「新建模型组」选择平台凭据时设置（CodeBuddy 新增 iOA），使用该模型组的 Agent 都连接这个站点；Agent Studio、新建 Agent 和新手引导不再单独选站点。未设置站点的旧模型组仍沿用 Agent 原有的站点配置，编辑模型组选好站点后即以模型组为准。
 
 - CodeBuddy 的推荐模型改为按站点列出国际站、国内站和 iOA 账号实际可用的模型，修复选了旧列表里的 `deepseek-v3.1` 等模型后对话报 `400 model ... service info not found` 的问题；已保存这类模型的模型组会提示模型不可用，请改选新模型或「工具默认」。Cursor 的模型列表补上 GPT-6.2 Sol / Astra、GPT-6.1 Sol / Terra、GPT-6 Sol / Astra / Luna。

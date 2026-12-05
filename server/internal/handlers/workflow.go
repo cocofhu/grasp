@@ -87,11 +87,7 @@ func (h *Handlers) SaveWorkflow(c *gin.Context) {
 		wf.ShowOnHome = existing.ShowOnHome
 	}
 	if err := h.WF.Save(&wf); err != nil {
-		status := http.StatusInternalServerError
-		if errors.Is(err, services.ErrInvalidWorkflowLanguage) {
-			status = http.StatusBadRequest
-		}
-		writeErrorStatus(c, status, err)
+		writeError(c, err)
 		return
 	}
 	action := models.AuditActionWorkflowUpdate
@@ -298,10 +294,6 @@ func (h *Handlers) CopyWorkflow(c *gin.Context) {
 	wf, err := h.WF.Copy(c.Param("id"), b.Name)
 	if errors.Is(err, services.ErrWorkflowNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
-		return
-	}
-	if errors.Is(err, services.ErrInvalidWorkflowLanguage) {
-		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if err != nil {

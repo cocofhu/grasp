@@ -15,9 +15,17 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestOrDefault(t *testing.T) {
+	for value, want := range map[Tag]Tag{"": ZH, ZH: ZH, EN: EN, "fr": ZH, "EN": ZH} {
+		if got := OrDefault(value); got != want {
+			t.Errorf("OrDefault(%q) = %q, want %q", value, got, want)
+		}
+	}
+}
+
 func TestResolve(t *testing.T) {
-	configured := []string{"", string(ZH), string(EN)}
-	want := [][]Tag{{ZH, ZH, EN}, {ZH, ZH, ZH}, {EN, EN, EN}}
+	configured := []string{"", string(ZH), string(EN), "fr"}
+	want := [][]Tag{{ZH, ZH, EN, ZH}, {ZH, ZH, ZH, ZH}, {EN, EN, EN, EN}, {ZH, ZH, EN, ZH}}
 	for i, workflow := range configured {
 		for j, agent := range configured {
 			if got := Resolve(workflow, agent); got != want[i][j] {

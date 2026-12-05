@@ -17,7 +17,7 @@ import (
 // ErrSandboxLimit rejects admission without changing any existing workload.
 type ErrSandboxLimit struct{ Max int }
 
-func (e ErrSandboxLimit) Error() string { return e.Text(lang.ZH) }
+func (e ErrSandboxLimit) Error() string { return e.Text(lang.Default) }
 
 // Text renders the limit in language l.
 func (e ErrSandboxLimit) Text(l lang.Tag) string {

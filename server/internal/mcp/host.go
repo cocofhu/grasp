@@ -358,7 +358,7 @@ func (h *Host) ActiveCaps(runID string) *models.AgentCapabilities {
 	return caps
 }
 
-// ActiveLanguage returns the current node's frozen language, or Chinese when unset.
+// ActiveLanguage returns the current node's frozen language, or the default when unset.
 func (h *Host) ActiveLanguage(runID string) lang.Tag {
 	_, _, l := h.activeBinding(runID)
 	return lang.OrDefault(l)

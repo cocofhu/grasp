@@ -2,7 +2,7 @@ import { reactive } from 'vue'
 import { invalidateWorkflowCatalog } from './workflowCatalogEvents'
 import { invalidateModelCatalog } from './modelCatalogEvents'
 import { apiErrorText, readErrorBody } from './apiErrors'
-import { i18n } from '../shared/i18n'
+import { acceptLanguage, i18n } from '../shared/i18n'
 import {
   isDraining,
   isMutationMethod,
@@ -90,8 +90,8 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const sentAt = Date.now()
   const res = await fetch(BASE + path, {
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', 'Accept-Language': i18n.global.locale.value, ...(init?.headers || {}) },
     ...init,
+    headers: { 'Content-Type': 'application/json', ...acceptLanguage(), ...(init?.headers || {}) },
   })
   noteServerDate(res.headers?.get?.('date'), sentAt, Date.now())
   apiState.checked = true

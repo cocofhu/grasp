@@ -25,7 +25,7 @@ func wireArtifactMCPPersistence(host *mcp.Host, db *gorm.DB, runs *services.RunS
 					return "solo", caps, language, true
 				}
 			}
-			return "", nil, lang.ZH, false
+			return "", nil, lang.Default, false
 		}
 		// Prefer the active visit. Between visits (the next node is still
 		// queued) attribute the call to the node owning the latest sandbox.
@@ -34,13 +34,13 @@ func wireArtifactMCPPersistence(host *mcp.Host, db *gorm.DB, runs *services.RunS
 			var sb models.Sandbox
 			if db.Where("run_id = ? AND purpose = ?", runID, "run").
 				Order("updated_at desc").First(&sb).Error != nil || strings.TrimSpace(sb.NodeID) == "" {
-				return "", nil, lang.ZH, false
+				return "", nil, lang.Default, false
 			}
 			nodeID = sb.NodeID
 		}
 		if n := services.EffectiveNode(db, run, nodeID); n != nil {
 			return nodeID, n.Caps, n.EffectiveLanguage(), true
 		}
-		return nodeID, nil, lang.ZH, true
+		return nodeID, nil, lang.Default, true
 	})
 }

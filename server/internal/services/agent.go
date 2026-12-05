@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -129,7 +131,7 @@ var ErrInvalidAgentLanguage = errors.New("invalid Agent language")
 
 func validateAgentLanguage(language string) error {
 	if _, err := lang.Parse(language); err != nil {
-		return fmt.Errorf("%w: %w", ErrInvalidAgentLanguage, err)
+		return apperr.Wrap(ErrInvalidAgentLanguage, http.StatusBadRequest, apperr.AgentLanguageInvalid, err.Error(), map[string]any{"language": language})
 	}
 	return nil
 }

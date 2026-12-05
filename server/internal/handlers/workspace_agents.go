@@ -89,8 +89,7 @@ func writeWorkspaceAgentsError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, services.ErrWorkspaceImportMode),
 		errors.Is(err, services.ErrInvalidAgentName),
-		errors.Is(err, services.ErrInvalidAcpBackend),
-		errors.Is(err, services.ErrInvalidAgentLanguage):
+		errors.Is(err, services.ErrInvalidAcpBackend):
 		status = http.StatusBadRequest
 	}
 	writeErrorStatus(c, status, err)

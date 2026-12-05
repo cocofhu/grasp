@@ -161,12 +161,12 @@ describe('runsClient request coverage', () => {
       '/api/runs/r/nodes/n/artifacts/report%20%2F%20final.json',
       expect.objectContaining({
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'If-Match': 'etag-1' },
+        headers: { 'Content-Type': 'application/json', 'Accept-Language': 'zh-CN', 'If-Match': 'etag-1' },
         body: JSON.stringify({ content: '{}' }),
       }),
     )
     await runsClient.saveGateArtifact('r', 'n', 'x.txt', 'x')
-    expect(fetchMock.mock.calls.at(-1)![1].headers).toEqual({ 'Content-Type': 'application/json' })
+    expect(fetchMock.mock.calls.at(-1)![1].headers).toEqual({ 'Content-Type': 'application/json', 'Accept-Language': 'zh-CN' })
     const annotation = { annotations: [{ seq: 1, selector: '#x', comment: 'fix', screenshot: 'MISSING' }] } as never
     await runsClient.saveAnnotationArtifact('r', 'n', annotation)
     await runsClient.reactReply('r', 'n', 'text', [], true, [{ selector: '#x' }])

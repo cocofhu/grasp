@@ -14,6 +14,7 @@ import type { InboxContextResponse, InboxLeftPending } from '../../inbox/inboxCo
 import type { RunChainResponse } from '../../inbox/runConversationChain'
 import type { EmbedTicket } from '../../inbox/embedChat'
 import { apiState, BASE, origin, req, wsUrl } from '../httpCore'
+import { acceptLanguage } from '../../shared/i18n'
 import type {
   EventPaginatedResponse,
   LlmTranscriptResponse,
@@ -458,7 +459,7 @@ export const runsClient = {
   getRunNodeSandbox: async (runId: string, nodeId: string): Promise<SandboxView | null> => {
     const res = await fetch(BASE + `/runs/${runId}/nodes/${nodeId}/sandbox`, {
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...acceptLanguage() },
     })
     if (!res.ok) {
       throw new Error(await responseErrorText(res, `${res.status} /runs/${runId}/nodes/${nodeId}/sandbox`))

@@ -31,9 +31,9 @@ type SoloReferenceItem struct {
 	LastActiveAt *time.Time `json:"lastActiveAt,omitempty"`
 }
 
-// ReferenceSearchError is a lane failure shown inside that lane only.
-// ReferenceSearchError is a lane's failure: code, message and params read
-// like an API error, and reason is the GitHub failure the picker branches on.
+// ReferenceSearchError is a lane's failure, shown inside that lane only:
+// code, message and params read like an API error, and reason is the GitHub
+// failure the picker branches on.
 type ReferenceSearchError struct {
 	Code         string         `json:"code"`
 	Message      string         `json:"message"`

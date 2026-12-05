@@ -3,6 +3,7 @@ package lang
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -15,6 +16,11 @@ const (
 	// Default is the language of text no Agent or workflow configures.
 	Default = ZH
 )
+
+// Localized is a value that renders itself in a reader's language.
+type Localized interface {
+	Text(l Tag) string
+}
 
 // Supported lists every language, the default first.
 var Supported = []Tag{ZH, EN}
@@ -29,18 +35,19 @@ func Parse(s string) (Tag, error) {
 	}
 }
 
-// OrDefault resolves an unset language, including snapshots from older runs.
+// OrDefault resolves an unset language, including snapshots from older runs,
+// and an unsupported one, such as a hand-edited agent.json, to the default.
 func OrDefault(t Tag) Tag {
-	if t == "" {
-		return Default
+	if slices.Contains(Supported, t) {
+		return t
 	}
-	return t
+	return Default
 }
 
 // Resolve picks the workflow override, then the Agent's configured language.
 func Resolve(workflow, agent string) Tag {
-	if workflow != "" {
-		return Tag(workflow)
+	if t := Tag(workflow); slices.Contains(Supported, t) {
+		return t
 	}
 	return OrDefault(Tag(agent))
 }

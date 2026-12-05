@@ -87,7 +87,7 @@ type AttachedListenerError struct {
 	Cwd, Cmd string
 }
 
-func (e *AttachedListenerError) Error() string { return e.Text(lang.ZH) }
+func (e *AttachedListenerError) Error() string { return e.Text(lang.Default) }
 
 // Text renders the error in language l.
 func (e *AttachedListenerError) Text(l lang.Tag) string {

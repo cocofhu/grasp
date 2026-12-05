@@ -1,5 +1,6 @@
 import { responseErrorText } from '../apiErrors'
 import { BASE, req } from '../httpCore'
+import { acceptLanguage } from '../../shared/i18n'
 import { invalidateModelCatalog } from '../modelCatalogEvents'
 import type {
   Agent,
@@ -100,6 +101,7 @@ export const agentsClient = {
   exportAgent: async (name: string): Promise<Blob> => {
     const res = await fetch(`${BASE}/agents/${encodeURIComponent(name)}/export`, {
       credentials: 'include',
+      headers: acceptLanguage(),
     })
     if (!res.ok) {
       throw new Error(await responseErrorText(res, `${res.status} export failed`))
@@ -109,6 +111,7 @@ export const agentsClient = {
   exportWorkspaceAgents: async (): Promise<{ blob: Blob; filename: string }> => {
     const res = await fetch(`${BASE}/workspace/agents/export`, {
       credentials: 'include',
+      headers: acceptLanguage(),
     })
     if (!res.ok) {
       throw new Error(await responseErrorText(res, `${res.status} export failed`))
@@ -130,6 +133,7 @@ export const agentsClient = {
     const res = await fetch(`${BASE}/workspace/agents/import`, {
       method: 'POST',
       credentials: 'include',
+      headers: acceptLanguage(),
       body: fd,
     })
     if (!res.ok) {
@@ -153,6 +157,7 @@ export const agentsClient = {
     const res = await fetch(`${BASE}/agents/import`, {
       method: 'POST',
       credentials: 'include',
+      headers: acceptLanguage(),
       body: fd,
     })
     if (!res.ok) {

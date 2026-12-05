@@ -74,8 +74,7 @@ func (b agentBody) toAgent(name string) services.Agent {
 
 // agentSaveStatus maps Agent save errors to HTTP status.
 func agentSaveStatus(err error) int {
-	if errors.Is(err, services.ErrInvalidAcpBackend) ||
-		errors.Is(err, services.ErrInvalidAgent) || errors.Is(err, services.ErrInvalidAgentLanguage) {
+	if errors.Is(err, services.ErrInvalidAcpBackend) || errors.Is(err, services.ErrInvalidAgent) {
 		return http.StatusBadRequest
 	}
 	return http.StatusInternalServerError

@@ -6,6 +6,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"gorm.io/gorm"
 )
 
 // Text the platform stores on a Solo session or a sandbox renders in the
@@ -30,33 +31,24 @@ func failureText(l lang.Tag, err error) string {
 	return s[:n]
 }
 
-// sessionLanguage is the language of Solo session id.
-func (s *SoloService) sessionLanguage(id string) lang.Tag {
+// soloSessionLanguage is the language of Solo session id.
+func soloSessionLanguage(db *gorm.DB, id string) lang.Tag {
 	var row models.SoloSession
-	if s.db.Select("agent_language").First(&row, "id = ?", id).Error != nil {
+	if id == "" || db.Select("agent_language").First(&row, "id = ?", id).Error != nil {
 		return lang.Default
 	}
 	return row.Language()
 }
 
-// soloLanguage is the language of the Solo session row serves.
-func (s *SandboxService) soloLanguage(row *models.Sandbox) lang.Tag {
-	var session models.SoloSession
-	if row.ThreadID == "" || s.db.Select("agent_language").First(&session, "id = ?", row.ThreadID).Error != nil {
-		return lang.Default
-	}
-	return session.Language()
-}
-
-// rowLanguage is the language of the Agent a sandbox serves: its Solo
+// sandboxLanguage is the language of the Agent a sandbox serves: its Solo
 // session's, or its run node's. A run sandbox shared by several nodes uses
 // the language they agree on.
-func (s *SandboxService) rowLanguage(row *models.Sandbox) lang.Tag {
+func sandboxLanguage(db *gorm.DB, row *models.Sandbox) lang.Tag {
 	if row.Purpose == SandboxPurposeSolo {
-		return s.soloLanguage(row)
+		return soloSessionLanguage(db, row.ThreadID)
 	}
 	var run models.Run
-	if row.RunID == "" || s.db.Select("id", "graph").First(&run, "id = ?", row.RunID).Error != nil {
+	if row.RunID == "" || db.Select("id", "graph").First(&run, "id = ?", row.RunID).Error != nil {
 		return lang.Default
 	}
 	if row.NodeID == "" {
@@ -65,6 +57,14 @@ func (s *SandboxService) rowLanguage(row *models.Sandbox) lang.Tag {
 	return run.Graph.NodeLanguage(row.NodeID)
 }
 
+func (s *SoloService) sessionLanguage(id string) lang.Tag { return soloSessionLanguage(s.db, id) }
+
+func (s *SandboxService) soloLanguage(row *models.Sandbox) lang.Tag {
+	return soloSessionLanguage(s.db, row.ThreadID)
+}
+
+func (s *SandboxService) rowLanguage(row *models.Sandbox) lang.Tag { return sandboxLanguage(s.db, row) }
+
 // Language is the language of the Agent sandbox id serves.
 func (s *SandboxService) Language(id uint) lang.Tag {
 	var row models.Sandbox
@@ -72,4 +72,12 @@ func (s *SandboxService) Language(id uint) lang.Tag {
 		return lang.Default
 	}
 	return s.rowLanguage(&row)
+}
+
+// SandboxAgentLanguage is the language of the Agent that sb runs.
+func (s *PreviewService) SandboxAgentLanguage(sb models.Sandbox) lang.Tag {
+	if s == nil || s.db == nil {
+		return lang.Default
+	}
+	return sandboxLanguage(s.db, &sb)
 }

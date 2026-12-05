@@ -50,7 +50,7 @@ type Options struct {
 	TokenCap int
 	// Notes are extra instructions placed after Notice.
 	Notes []string
-	// Language is the recipient's language; empty means lang.ZH.
+	// Language is the recipient's language; empty means lang.Default.
 	Language lang.Tag
 }
 

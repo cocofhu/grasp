@@ -179,7 +179,7 @@ func (s *PreviewService) PreviewSandbox(runID, nodeID string) (models.Sandbox, b
 // Checking the session's SandboxID also rejects previous restart generations.
 func (s *PreviewService) soloPreviewSandbox(runID, nodeID string) (models.Sandbox, lang.Tag, bool) {
 	if s.db == nil || runID == "" || nodeID != "solo" {
-		return models.Sandbox{}, lang.ZH, false
+		return models.Sandbox{}, lang.Default, false
 	}
 	var row struct {
 		models.Sandbox
@@ -232,36 +232,13 @@ func (s *PreviewService) PinSoloArtifact(runID, nodeID, name string) error {
 func (s *PreviewService) SoloMCPBinding(runID string) (models.Sandbox, *models.AgentCapabilities, lang.Tag, bool) {
 	row, language, ok := s.soloPreviewSandbox(runID, "solo")
 	if !ok || s.agents == nil {
-		return models.Sandbox{}, nil, lang.ZH, false
+		return models.Sandbox{}, nil, lang.Default, false
 	}
 	agent, ok := s.agents.Get(row.Profile)
 	if !ok {
-		return models.Sandbox{}, nil, lang.ZH, false
+		return models.Sandbox{}, nil, lang.Default, false
 	}
 	return row, agent.Capabilities.Clone(), language, true
-}
-
-// SandboxAgentLanguage is the frozen language of the Agent that sb runs: the
-// Solo session's, or the run graph node's.
-func (s *PreviewService) SandboxAgentLanguage(sb models.Sandbox) lang.Tag {
-	if s == nil || s.db == nil {
-		return lang.ZH
-	}
-	if sb.Purpose == SandboxPurposeSolo {
-		var session models.SoloSession
-		if s.db.Select("agent_language").First(&session, "id = ?", sb.ThreadID).Error != nil {
-			return lang.ZH
-		}
-		return session.Language()
-	}
-	var run models.Run
-	if s.db.Select("id", "graph").First(&run, "id = ?", sb.RunID).Error != nil {
-		return lang.ZH
-	}
-	if node := run.Graph.FindNode(sb.NodeID); node != nil {
-		return node.EffectiveLanguage()
-	}
-	return lang.ZH
 }
 
 // PreviewConnection returns the owning gateway connection ID for sandboxName.
