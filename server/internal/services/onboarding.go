@@ -77,10 +77,11 @@ var OnboardingRequiredTemplateIDs = []string{"clarify", "implement", "test_revie
 
 // OnboardingBootstrapResult is returned after a successful (idempotent) bootstrap.
 type OnboardingBootstrapResult struct {
-	AgentIDs    []string `json:"agentIds"`
-	SoloAgentID string   `json:"soloAgentId"`
-	WorkflowID  string   `json:"workflowId"`
-	Published   bool     `json:"published"`
+	AgentIDs         []string `json:"agentIds"`
+	SoloAgentID      string   `json:"soloAgentId"`
+	SoloLanguageKept bool     `json:"soloLanguageKept,omitempty"`
+	WorkflowID       string   `json:"workflowId"`
+	Published        bool     `json:"published"`
 }
 
 // CreateBaselineWorkflowRequest is the body for POST /api/workflows/from-baseline.
@@ -352,27 +353,9 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 		agentIDs = append(agentIDs, tmpl.Name)
 	}
 
-	if _, ok := s.Skills.Get(OnboardingSoloAgentName); !ok {
-		solo := Agent{
-			Name:         OnboardingSoloAgentName,
-			Language:     string(loc.Language),
-			AcpBackend:   configuration.Backend,
-			ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), req.ModelConfigurationIDs...)},
-			Capabilities: &models.AgentCapabilities{Interaction: models.InteractionAuto, Tools: []string{
-				models.ToolAskQuestion, models.ToolAskForm, models.ToolSetArtifactPreview, models.ToolSetPreview,
-			}, Reads: []string{"*"}},
-			Files: []AgentFile{{Path: "AGENTS.md", Content: loc.SoloAgentsMD}},
-			MCP:   soloDefaultMCP(),
-			Env:   map[string]string{},
-			Layout: AgentLayout{
-				ConfigRoot:   DefaultConfigRootForBackend(configuration.Backend),
-				WorkspaceDir: DefaultWorkspaceDir,
-			},
-		}
-		applyOnboardingAgentRegion(solo.Env, configuration.Backend, region)
-		if err := s.Skills.Save(solo); err != nil {
-			return OnboardingBootstrapResult{}, fmt.Errorf("save Solo agent: %w", err)
-		}
+	soloLanguageKept, err := s.Skills.ensureOnboardingSolo(loc, configuration, req.ModelConfigurationIDs, region)
+	if err != nil {
+		return OnboardingBootstrapResult{}, fmt.Errorf("configure Solo agent: %w", err)
 	}
 
 	wf, err := s.upsertDefaultWorkflow(envelope, repo)
@@ -389,10 +372,11 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 	}
 
 	return OnboardingBootstrapResult{
-		AgentIDs:    agentIDs,
-		SoloAgentID: OnboardingSoloAgentName,
-		WorkflowID:  published.ID,
-		Published:   published.Status() == models.WorkflowStatusPublished,
+		AgentIDs:         agentIDs,
+		SoloAgentID:      OnboardingSoloAgentName,
+		SoloLanguageKept: soloLanguageKept,
+		WorkflowID:       published.ID,
+		Published:        published.Status() == models.WorkflowStatusPublished,
 	}, nil
 }
 

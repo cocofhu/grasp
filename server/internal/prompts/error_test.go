@@ -44,8 +44,26 @@ func TestErrorRendersPerLanguage(t *testing.T) {
 		t.Error("errors.Is must see a wrapped plain error")
 	}
 
-	plain := fmt.Errorf("context: %w", inner)
-	if got := Message(lang.EN, plain); got != plain.Error() {
-		t.Errorf("a non-catalog error keeps its own message, got %q", got)
+	context := fmt.Errorf("validate: %w (field 1)", inner)
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{context, "validate: summary must not be empty (field 1)"},
+		{fmt.Errorf("save: %w", context), "save: validate: summary must not be empty (field 1)"},
+		{NewError("e.outer", Args{"Err": context}), "parse failed: validate: summary must not be empty (field 1)"},
+		{errors.Join(context, cause), "validate: summary must not be empty (field 1)\nunexpected EOF"},
+		{fmt.Errorf("%w / %w", inner, NewError("e.inner", Args{"Field": "name"})), "summary must not be empty / name must not be empty"},
+		{fmt.Errorf("%[2]w / %[1]w", inner, cause), "unexpected EOF / summary must not be empty"},
+		{errors.Join(errors.New(inner.Error()), inner), inner.Error() + "\nsummary must not be empty"},
+		{fmt.Errorf("original %s: %w", inner, inner), "original " + inner.Error() + ": summary must not be empty"},
+		{fmt.Errorf("read: %w", cause), "read: unexpected EOF"},
+	} {
+		if got := Message(lang.EN, tc.err); got != tc.want {
+			t.Errorf("Message(en, %v) = %q, want %q", tc.err, got, tc.want)
+		}
+		if got := Message(lang.ZH, tc.err); got != tc.err.Error() {
+			t.Errorf("Message(zh, %v) = %q", tc.err, got)
+		}
 	}
 }

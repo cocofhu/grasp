@@ -548,8 +548,9 @@
       },
       "prefsMeta": "界面语言与主题，以及 Agent 可用的预览能力。",
       "solo": {
-        "emptyShort": "空白 Agent · Solo 专用",
-        "description": "默认创建一个空白 Solo Agent，使用上面选择的模型与 Git 配置，供 Solo 对话使用。"
+        "emptyShort": "独立会话",
+        "languageKept": "已保留 Solo 的已有配置。如需切换语言，请在 Agent Studio 中检查语言设置和 AGENTS.md。",
+        "description": "新建的 Solo Agent 使用所选模型和向导语言，可用于独立对话。"
       },
       "toolSetup": {
         "title": "配置编码工具",

@@ -1705,7 +1705,7 @@
       "name": "set_artifact_preview"
     },
     {
-      "description": "Available to all Agent nodes: mark the result before ending this node. status is success|failed; optional summary/error/outputs/checks. failed only means this node could not do its work; failing tests and review rejections are verdicts: write the verdict product and still mark success, and the platform takes the fail outlet from it. You must call this tool after writing the products (set_* / write_artifact); the platform runs its default checks (products, gates and so on) first and only then possibly a business RPC check. A submit_mr node reports its result in outputs.mr_url and similar; the platform no longer verifies git pushes, MRs or conflicts for it. When the node has a downstream, handoff is required (on success and on failure): a handoff note for the downstream node, shown on the flow chart.",
+      "description": "Report the outcome of an Agent node after writing its products with set_* or write_artifact. Set status to success when the node completed its work, including when its test or review verdict sends the workflow down the fail branch. Use failed when the node could not complete its work. A node with a downstream node must supply handoff for either status. The workflow graph displays this note for the next node. The summary, error, outputs and checks fields are optional. The platform runs its default product and gate checks before any business RPC check. A submit_mr node reports the result in outputs.mr_url. The platform relies on the node to verify its push, merge request and conflict resolution.",
       "inputSchema": {
         "properties": {
           "checks": {

@@ -3,6 +3,7 @@ package prompts
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -73,5 +74,16 @@ func TestAPIError(t *testing.T) {
 	}
 	if !errors.Is(err, cause) {
 		t.Fatal("APIError does not wrap its error args")
+	}
+	for _, inner := range []error{cause, APIError(http.StatusConflict, ErrorsSandboxNotRunning, Args{"Status": "stopped"})} {
+		wrapped := APIError(http.StatusServiceUnavailable, ErrorsSandboxRecoveryFailed, Args{"Detail": fmt.Errorf("resume: %w", inner)})
+		wantMessage := Text(lang.EN, ErrorsSandboxRecoveryFailed, Args{"Detail": "resume: " + Message(lang.EN, inner)})
+		for _, l := range lang.Supported {
+			r := wrapped.Response(l)
+			wantDetail := "resume: " + Message(l, inner)
+			if r.Params["detail"] != wantDetail || r.Message != wantMessage || r.Error != wantMessage {
+				t.Fatalf("%s: wrapped response = %+v, want message %q and detail %q", l, r, wantMessage, wantDetail)
+			}
+		}
 	}
 }

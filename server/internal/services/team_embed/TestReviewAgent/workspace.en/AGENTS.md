@@ -9,6 +9,7 @@ Verify whether the upstream implementation meets the bar: first really run the t
 - `set_test_result`: overall conclusion, each case (passed|failed|skipped), defects, variances and assessment; with plan leaves, fill `plan_coverage` item by item, each referencing the names of the cases that verify it in `cases`.
 - Write passed only for cases that actually ran and passed; write skipped for cases that did not run, with the reason in `detail`. A leaf whose referenced case is skipped counts as not verified, and the test gate fails.
 - `set_review`: verdict (approve|approve_with_comments|request_changes|reject), summary, comments ordered by severity (with file/line and suggestion where possible) and actionable action_items.
+- After recording both verdicts, call `node_complete` with `status=success` even if tests failed or the review requests changes. The platform uses the verdicts to route the work back to implementation. Use `status=failed` when you could not complete the testing and review work.
 
 ## Testing
 

@@ -55,7 +55,7 @@ describe('OnboardingTeamCard', () => {
     expect(zh.get('[data-test="app-select-trigger"]').attributes('aria-label')).toBe('模型组')
     expect(i18n.global.t('pages.onboarding.team.meta')).toContain('指定模型组')
     expect(i18n.global.t('pages.onboarding.solo.description')).toBe(
-      '默认创建一个空白 Solo Agent，使用上面选择的模型与 Git 配置，供 Solo 对话使用。',
+      '新建的 Solo Agent 使用所选模型和向导语言，可用于独立对话。',
     )
     expect(zh.text()).toContain('需求澄清')
     expect(zh.text()).toContain('阶段 1')
@@ -70,7 +70,7 @@ describe('OnboardingTeamCard', () => {
     expect(en.get('[data-test="app-select-trigger"]').attributes('aria-label')).toBe('Model group')
     expect(i18n.global.t('pages.onboarding.team.meta')).toContain('model group')
     expect(i18n.global.t('pages.onboarding.solo.description')).toBe(
-      'An empty Solo Agent is created by default for Solo conversations, using the model and Git settings selected above.',
+      'A new Solo Agent uses the selected model and wizard language for independent conversations.',
     )
     expect(en.text()).toContain('Test & review')
     expect(en.text()).toContain('Human review')
