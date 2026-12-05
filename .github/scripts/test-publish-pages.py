@@ -94,6 +94,14 @@ os.execv(os.environ['TEST_REAL_GIT'], ['git', *args])
         self.assertNotEqual(self.git("cat-file", "-e", f"{branch}:old.txt",
                                     cwd=self.remote, check=False).returncode, 0)
 
+    def test_lightweight_comic_preview_does_not_reach_pages(self):
+        (self.repo / "docs/public/.comics-preview-only").touch()
+        result, attempts = self.publish()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Cannot publish a lightweight", result.stderr)
+        self.assertEqual(attempts, {})
+        self.assertEqual(self.git("rev-parse", "main", cwd=self.remote).stdout, self.initial_head)
+
     def test_transient_failures_recover_and_preserve_the_domain(self):
         result, attempts = self.publish({"ls-remote": 1, "clone": 1, "push": 1})
         self.assertEqual(result.returncode, 0, result.stderr)

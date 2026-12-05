@@ -6,6 +6,9 @@ web/dist-live-overlay/
 docs/node_modules/
 docs/public/
 docs/.deploy_git/
+docs/.comic-assets/
+docs/site/assets/comics/zh/
+docs/site/assets/comics/en/
 # local Pages deploy key material (never commit)
 /approving-pages-deploy
 /approving-pages-deploy.pub

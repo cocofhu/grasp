@@ -174,6 +174,7 @@ help pages are Markdown under `content/` (built to `public/`).
 ```bash
 cd docs
 npm ci --no-audit --no-fund
+python3 scripts/test_comic_assets.py
 npm run build
 npm_config_registry=https://registry.npmjs.org npm run audit:check
 # optional local preview (root-relative assets):
@@ -184,6 +185,8 @@ npm_config_registry=https://registry.npmjs.org npm run audit:check
 `docs/audit-allowlist.json`). The same command is the `npm audit (docs)` job
 in `security.yml`. An expired allowlist entry fails the command.
 
+For the full Pages build, `ci-docs` runs `npm run comics:fetch` and
+`npm run build -- --require-comics`. A normal clone builds a lightweight preview.
 On push to `main`, `ci-docs` also runs `.github/scripts/publish-pages.sh` when
 Secret `PAGES_DEPLOY_KEY` is set (SSH deploy key with write access on
 `cocofhu/approving-pages`).
