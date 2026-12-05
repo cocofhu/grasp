@@ -3,6 +3,7 @@ package services_test
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -439,6 +440,20 @@ func TestOnboardingBootstrapEnglishNamesLabelTheWorkflow(t *testing.T) {
 			t.Fatalf("node %s label = %q, want %q", n.ID, n.Label, name)
 		}
 	}
+	assertNoChineseInGraph(t, wf.Graph)
+}
+
+// assertNoChineseInGraph fails on any Chinese text an English default
+// workflow would brief its Agents with: labels, prompts or other config.
+func assertNoChineseInGraph(t *testing.T, g models.Graph) {
+	t.Helper()
+	raw, err := json.Marshal(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := strings.IndexFunc(string(raw), func(r rune) bool { return unicode.Is(unicode.Han, r) }); i >= 0 {
+		t.Fatalf("English workflow graph has Chinese near %q", string(raw)[max(0, i-60):min(len(raw), i+60)])
+	}
 }
 
 func TestOnboardingBootstrapRejectsMissingRole(t *testing.T) {
@@ -641,6 +656,7 @@ func TestCreateFromBaselineBindsEnglishSet(t *testing.T) {
 	if n := len(svc.Skills.List()); n != len(services.OnboardingAgentNamesEN) {
 		t.Fatalf("agents = %d, want %d", n, len(services.OnboardingAgentNamesEN))
 	}
+	assertNoChineseInGraph(t, wf.Graph)
 }
 
 func TestCreateFromBaselinePrefersChineseWhenBothSetsExist(t *testing.T) {

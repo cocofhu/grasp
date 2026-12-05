@@ -2419,10 +2419,10 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
       s.onload = function () {
         var a = window.__graspPageControl;
         if (a && a.version === 1) resolve(makeExec(a));
-        else reject(new Error('页面操作脚本版本不匹配,请用户刷新预览页'));
+        else reject(codedError('script_mismatch', 'page control script version mismatch'));
       };
       s.onerror = function () {
-        reject(new Error('无法加载页面操作脚本(可能被页面的内容安全策略 CSP 拦截)'));
+        reject(codedError('script_blocked', 'page control script failed to load'));
       };
       (document.head || document.documentElement).appendChild(s);
     }).then(
@@ -2468,9 +2468,17 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
     postDrawer({ type: EMBED_CONTROL, stop: true });
   }
 
+  // Codes name outcomes the server words for the Agent in its language;
+  // error and note stay as the fallback older servers show.
+  function codedError(code, message) {
+    var e = new Error(message);
+    e.code = code;
+    return e;
+  }
+
   function replyCmd(nonce, r) {
     r = r || {};
-    postDrawer({ type: EMBED_CMD_RESULT, nonce: nonce, ok: !!r.ok, error: r.error, note: r.note, state: r.state });
+    postDrawer({ type: EMBED_CMD_RESULT, nonce: nonce, ok: !!r.ok, code: r.code, params: r.params, error: r.error, note: r.note, state: r.state });
   }
 
   function onCmd(d) {
@@ -2482,7 +2490,7 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
       return;
     }
     if (!control.on) {
-      replyCmd(nonce, { ok: false, error: '用户没有开启页面操作' });
+      replyCmd(nonce, { ok: false, code: 'control_off', error: 'page control is off' });
       return;
     }
     if (pickActive()) exitPick();
@@ -2500,7 +2508,7 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
           replyCmd(nonce, r);
         },
         function (e) {
-          replyCmd(nonce, { ok: false, error: String((e && e.message) || e) });
+          replyCmd(nonce, { ok: false, code: e && e.code, error: String((e && e.message) || e) });
         },
       )
       .then(function () {

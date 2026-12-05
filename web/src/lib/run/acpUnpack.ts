@@ -4,6 +4,8 @@
  * agent_message_chunk text across string / array / parts content shapes.
  */
 
+import { i18n } from '../shared/i18n'
+
 /** Peel a persisted event frame ({op:"event",data:{…}}) down to the bare event. */
 function unwrapFrame(f: unknown): any {
   const frame = f as { op?: string; data?: unknown } | null
@@ -80,8 +82,9 @@ export function extractAgentMessageDelta(raw: unknown): AcpMessageDelta | null {
 
 /**
  * How a user_steer event reads in the reply: its text, then what it attached,
- * so input that is only attachments still shows. Must match the server's
- * models.SteerText, which the persisted timeline uses; both are tested against
+ * so input that is only attachments still shows. In the UI language; when
+ * that is the node's language it matches the server's models.SteerText,
+ * which the persisted timeline uses; both are tested against
  * __fixtures__/steer_text.json.
  */
 export function steerText(ev: any): string {
@@ -90,9 +93,10 @@ export function steerText(ev: any): string {
     .map((name: string) => name.trim())
     .filter(Boolean)
   const images = Array.isArray(ev?.imageURLs) ? ev.imageURLs.length : 0
-  if (images > 0) attached.push(`图片 ×${images}`)
+  const t = i18n.global.t
+  if (images > 0) attached.push(t(images === 1 ? 'common.steer.image' : 'common.steer.images', { n: images }))
   const text = typeof ev?.text === 'string' ? ev.text.trim() : ''
   if (!attached.length) return text
-  const line = `[附件] ${attached.join('、')}`
+  const line = t('common.steer.attachments', { list: attached.join(t('common.listSeparator')) })
   return text ? `${text}\n${line}` : line
 }

@@ -1,4 +1,4 @@
-import { apiErrorText, readErrorBody, responseErrorText } from '../apiErrors'
+import { apiErrorText, readErrorBody, responseError } from '../apiErrors'
 import type { Artifact, ArtifactTree } from '../../shared/types'
 import { acceptLanguage, i18n } from '../../shared/i18n'
 import {
@@ -94,7 +94,7 @@ export const artifactsClient = {
       throw Object.assign(new Error('unauthorized'), { status: 401 })
     }
     if (!res.ok) {
-      throw Object.assign(new Error(await responseErrorText(res, `${res.status} pack failed`)), { status: res.status })
+      throw await responseError(res, `${res.status} pack failed`)
     }
     const blob = await res.blob()
     const filename = filenameFromContentDisposition(

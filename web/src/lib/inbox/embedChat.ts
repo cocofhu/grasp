@@ -202,6 +202,8 @@ export function parseEmbedControlMessage(data: unknown): EmbedControlMessage | n
 export type EmbedCmdResult = {
   nonce: string
   ok: boolean
+  code?: string
+  params?: Record<string, unknown>
   error?: string
   note?: string
   state?: Record<string, unknown>
@@ -212,8 +214,8 @@ export function parseEmbedCmdResult(data: unknown): EmbedCmdResult | null {
   const m = data as Record<string, unknown>
   if (m.type !== EMBED_CMD_RESULT_MESSAGE || typeof m.nonce !== 'string' || !m.nonce) return null
   const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
-  const state = m.state && typeof m.state === 'object' && !Array.isArray(m.state) ? (m.state as Record<string, unknown>) : undefined
-  return { nonce: m.nonce, ok: m.ok === true, error: str(m.error), note: str(m.note), state }
+  const record = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined)
+  return { nonce: m.nonce, ok: m.ok === true, code: str(m.code), params: record(m.params), error: str(m.error), note: str(m.note), state: record(m.state) }
 }
 
 function pageControlKey(runId: string, nodeId: string): string {

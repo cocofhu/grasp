@@ -191,6 +191,9 @@ var pageResultCodes = map[string]prompts.Key{
 	"typed":              prompts.PageBridgeResultTyped,
 	"selected":           prompts.PageBridgeResultSelected,
 	"action_unsupported": prompts.PageBridgeResultActionUnsupported,
+	"control_off":        prompts.PageBridgeResultControlOff,
+	"script_mismatch":    prompts.PageBridgeResultScriptMismatch,
+	"script_blocked":     prompts.PageBridgeResultScriptBlocked,
 }
 
 // pageResultText words res for the Agent in language l, or falls back to
@@ -199,7 +202,9 @@ func pageResultText(l lang.Tag, res pagebridge.Result, said string) string {
 	if key, ok := pageResultCodes[res.Code]; ok {
 		args := make(prompts.Args, len(res.Params))
 		for k, v := range res.Params {
-			args[strings.ToUpper(k[:1])+k[1:]] = v
+			if k != "" {
+				args[strings.ToUpper(k[:1])+k[1:]] = v
+			}
 		}
 		return prompts.Text(l, key, args)
 	}

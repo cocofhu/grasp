@@ -1,0 +1,124 @@
+{
+  "components/onboarding/OnboardingWizard.vue": {
+    "reason": "Language picker: each language is named in itself, with its name in the other language as a hint.",
+    "literals": [
+      "简体中文",
+      "英语"
+    ]
+  },
+  "components/run/AgentSteerBubble.vue": {
+    "reason": "Recognizes the Chinese attachment line of steerText and the server's SteerText, and the older inline image count; the English format sits beside them.",
+    "literals": [
+      "/(?:^|\\n)\\[附件\\] ([^\\n]*)$/u",
+      "/(?:、)?图片 ×\\d+/gu",
+      "/^图片 ×\\d+$/u",
+      "[附件]"
+    ]
+  },
+  "components/run/LiveVariantCard.vue": {
+    "reason": "Recognizes the server's page-scope Live summary in either Agent language.",
+    "literals": [
+      "页面候选"
+    ]
+  },
+  "components/run/PlanView.vue": {
+    "reason": "Recognizes the Chinese not-applicable value Agents write in plans, beside N/A.",
+    "literals": [
+      "不涉及"
+    ]
+  },
+  "components/shell/BrandLogo.vue": {
+    "reason": "Tagline shown before locale messages load, in both languages.",
+    "literals": [
+      "开发工作流编排"
+    ]
+  },
+  "lib/agent/agentCreateWizard.ts": {
+    "reason": "Starter workspace files the Agent reads, written in the Agent's language rather than the UI's; STARTER_TEXT holds both.",
+    "literals": [
+      "描述该 Agent 的职责与行为。",
+      "描述该 Command 的用途与触发方式。",
+      "描述该 Skill 的用途与用法。",
+      "身份"
+    ]
+  },
+  "lib/agent/identityIcons.ts": {
+    "reason": "Icon search keywords, listed in both languages so either finds the icon.",
+    "literals": [
+      "*"
+    ]
+  },
+  "lib/agent/modelRouting.ts": {
+    "reason": "Brand names of model providers, shown as the providers name themselves.",
+    "literals": [
+      "Doubao / 火山方舟",
+      "Qwen / 阿里云百炼",
+      "SiliconFlow / 硅基流动",
+      "智谱 / GLM",
+      "百度千帆",
+      "腾讯混元 / TokenHub"
+    ]
+  },
+  "lib/inbox/clarifyEmptyFail.ts": {
+    "reason": "Recognizes clarify failure banners in transcripts saved before replies carried failureKind, in both languages.",
+    "literals": [
+      "/^\\((澄清回复失败|澄清会话已失效|复审修改失败|Clarification reply failed|Clarification session expired|Review edit failed):([\\s\\S]*)\\)$/"
+    ]
+  },
+  "lib/inbox/clarifyReplyText.ts": {
+    "reason": "Prefixes of the Chinese clarify reply protocol the server also recognizes; the English prefixes sit beside them.",
+    "literals": [
+      "回答已跳过",
+      "我的填写:",
+      "我的选择:"
+    ]
+  },
+  "lib/inbox/useGatesInbox.ts": {
+    "reason": "Recognizes failure wording in run trace details written in either run language.",
+    "literals": [
+      "/fail|失败/i"
+    ]
+  },
+  "lib/onboarding/onboardingWizard.ts": {
+    "reason": "Chinese names of the default workflow and built-in Agents, mirroring the server so existing ones are found again; the English names sit beside them.",
+    "literals": [
+      "交付",
+      "实现",
+      "测试评审",
+      "需求澄清",
+      "默认工作流"
+    ]
+  },
+  "lib/run/tokenUsage.ts": {
+    "reason": "Stored unknown-model bucket key and its default alias, matching the server and persisted usage rows.",
+    "literals": [
+      "未知/未分桶",
+      "未知模型"
+    ]
+  },
+  "lib/run/useRunTerminalNotifications.ts": {
+    "reason": "Recognizes progress wording in notification titles in both languages, including titles stored before they were localized.",
+    "literals": [
+      "/运行中|排队中?|等待人工|等待中|(?:^|[\\s·\\-_/，,])(queued|running|waiting)(?:[\\s·\\-_/，,]|$)|waiting[_ ]human|in\\s*progress/i"
+    ]
+  },
+  "lib/shared/locale.ts": {
+    "reason": "The Chinese language option is named in Chinese.",
+    "literals": [
+      "中文"
+    ]
+  },
+  "liveoverlay/i18n.ts": {
+    "reason": "The Live overlay runs inside the preview page without vue-i18n and carries its own zh-CN and en strings.",
+    "literals": [
+      "*"
+    ]
+  },
+  "views/TokenAnalyticsView.vue": {
+    "reason": "Recognizes the stored unknown-model bucket key and its default alias, which persisted usage rows use.",
+    "literals": [
+      "未知/未分桶",
+      "未知模型"
+    ]
+  }
+}

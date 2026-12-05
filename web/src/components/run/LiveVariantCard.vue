@@ -18,8 +18,8 @@ const props = defineProps<{
   loading?: boolean
 }>()
 
-/** Server summary for page-scope sessions (engine/live.go). */
-const PAGE_SUMMARY = '页面候选'
+/** Server summary for page-scope sessions (engine/live.go), in either Agent language. */
+const PAGE_SUMMARIES = new Set(['页面候选', 'page candidates'])
 
 const { t } = useI18n()
 const host = inject(LIVE_CARD_HOST, null)
@@ -40,7 +40,7 @@ const stateKey = computed(() => (state.value ? state.value : 'unknown'))
 /** `p「Sign in」` reads as markup; the quoted text alone names the element. */
 const target = computed(() => {
   const s = session.value?.summary || ''
-  return s === PAGE_SUMMARY ? '' : s.replace(/^[\w-]+(?=「)/, '')
+  return PAGE_SUMMARIES.has(s) ? '' : s.replace(/^[\w-]+(?=「)/, '')
 })
 const headline = computed(() => {
   const op = opKey.value

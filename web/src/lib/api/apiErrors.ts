@@ -57,6 +57,9 @@ export async function readErrorBody(res: Response) {
   }
 }
 
-export async function responseErrorText(res: Response, fallback: string): Promise<string> {
-  return apiErrorText(await readErrorBody(res), fallback)
+/** The error a failed response throws: its translated text, status and code. */
+export async function responseError(res: Response, fallback: string): Promise<Error & { status: number; code?: string }> {
+  const body = await readErrorBody(res)
+  const code = typeof body?.code === 'string' ? body.code : undefined
+  return Object.assign(new Error(apiErrorText(body, fallback)), { status: res.status, code })
 }

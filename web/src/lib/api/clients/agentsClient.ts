@@ -1,4 +1,4 @@
-import { responseErrorText } from '../apiErrors'
+import { responseError } from '../apiErrors'
 import { BASE, req } from '../httpCore'
 import { acceptLanguage } from '../../shared/i18n'
 import { invalidateModelCatalog } from '../modelCatalogEvents'
@@ -104,7 +104,7 @@ export const agentsClient = {
       headers: acceptLanguage(),
     })
     if (!res.ok) {
-      throw new Error(await responseErrorText(res, `${res.status} export failed`))
+      throw await responseError(res, `${res.status} export failed`)
     }
     return res.blob()
   },
@@ -114,7 +114,7 @@ export const agentsClient = {
       headers: acceptLanguage(),
     })
     if (!res.ok) {
-      throw new Error(await responseErrorText(res, `${res.status} export failed`))
+      throw await responseError(res, `${res.status} export failed`)
     }
     const blob = await res.blob()
     const filename = filenameFromContentDisposition(
@@ -137,7 +137,7 @@ export const agentsClient = {
       body: fd,
     })
     if (!res.ok) {
-      throw new Error(await responseErrorText(res, `${res.status} import failed`))
+      throw await responseError(res, `${res.status} import failed`)
     }
     const result = (await res.json()) as WorkspaceAgentsImportResult
     invalidateModelCatalog()
@@ -161,7 +161,7 @@ export const agentsClient = {
       body: fd,
     })
     if (!res.ok) {
-      throw new Error(await responseErrorText(res, `${res.status} import failed`))
+      throw await responseError(res, `${res.status} import failed`)
     }
     const result = (await res.json()) as Agent
     invalidateModelCatalog()

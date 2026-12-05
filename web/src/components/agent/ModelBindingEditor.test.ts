@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { mount, flushPromises } from '@vue/test-utils'
+import { modelSettingsMessages } from '@/test/modelSettingsMessages'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ModelBindingEditor from './ModelBindingEditor.vue'
@@ -12,7 +13,7 @@ const key = { id: 'key', name: 'Team key', purpose: 'model_api', configured: tru
 const connection = { id: 'service', protocol: 'anthropic-messages', credentialId: 'key', auth: { scheme: 'bearer' }, models: [{ id: 'vendor/main' }], state: 'active' }
 const configuration = { id: 'profile', name: 'Team Claude', backend: 'claude_code', binding: { kind: 'connection', connectionId: 'service', modelId: 'vendor/main' }, state: 'active' }
 function setup(backend = 'claude_code', binding?: ModelBinding) {
-  return mount(ModelBindingEditor, { props: { backend, modelValue: binding }, global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} } })], stubs: { Teleport: true } } })
+  return mount(ModelBindingEditor, { props: { backend, modelValue: binding }, global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: modelSettingsMessages.en } })], stubs: { Teleport: true } } })
 }
 beforeEach(() => {
   vi.clearAllMocks()
@@ -192,7 +193,7 @@ describe('named Agent model selector', () => {
   })
 
   it('describes the default configuration and cross-tool switching scope in Chinese', async () => {
-    const w = mount(ModelBindingEditor, { props: { backend: '', modelValue: { kind: 'configuration', configurationId: 'profile', allConfigurations: true } }, global: { plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': {} } })], stubs: { Teleport: true } } })
+    const w = mount(ModelBindingEditor, { props: { backend: '', modelValue: { kind: 'configuration', configurationId: 'profile', allConfigurations: true } }, global: { plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': modelSettingsMessages['zh-CN'] } })], stubs: { Teleport: true } } })
     await flushPromises()
     expect(w.get('[data-testid="model-binding-scope"]').attributes('aria-label')).toBe('允许切换的配置范围')
     expect(w.findAll('[role="radio"]').map(row => row.text())).toEqual(['全部已启用配置', '仅选定配置'])

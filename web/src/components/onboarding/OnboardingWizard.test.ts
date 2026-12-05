@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { modelSettingsMessages } from '@/test/modelSettingsMessages'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import OnboardingWizard from './OnboardingWizard.vue'
@@ -33,7 +34,7 @@ vi.mock('@/lib/composables/useToast', () => ({
 }))
 vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
-  return { ...actual, useI18n: () => ({ locale: { value: 'zh-CN' }, t: (key: string) => key, te: () => false }) }
+  return { ...actual, useI18n: () => ({ locale: { value: 'zh-CN' }, t: (key: string) => key, te: () => false, tm: (key: string) => (key === 'common.routing' ? modelSettingsMessages['zh-CN'].common.routing : {}) }) }
 })
 const ModelPicker = {
   name: 'ModelBindingEditor',

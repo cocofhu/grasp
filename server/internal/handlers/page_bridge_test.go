@@ -106,6 +106,22 @@ func TestDrawerRegistersPageControlAndRelaysCommands(t *testing.T) {
 		t.Fatal("command did not return")
 	}
 
+	// A coded result keeps its code and params, so the server words it for the Agent.
+	go func() {
+		res, err := hub.Do(context.Background(), key, pagebridge.Command{Action: "input", Args: map[string]any{"index": 2}})
+		done <- out{res, err}
+	}()
+	cmd = readFrame(t, drawer, "page_cmd")
+	_ = drawer.WriteJSON(map[string]any{"type": "page_result", "id": cmd["id"], "ok": true, "code": "typed", "params": map[string]any{"count": 3}})
+	select {
+	case o := <-done:
+		if o.err != nil || o.res.Code != "typed" || o.res.Params["count"] != float64(3) {
+			t.Fatalf("coded result = %+v %v", o.res, o.err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("coded command did not return")
+	}
+
 	// The same user's workbench sees the status, with the node id.
 	bench, _, err := websocket.DefaultDialer.Dial(wsURL(srv.URL, "/api/runs/run-page/events"), hn.wsHeader())
 	if err != nil {

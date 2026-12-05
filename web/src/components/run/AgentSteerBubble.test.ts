@@ -57,6 +57,18 @@ describe('AgentSteerBubble', () => {
     expect(w.find('.agent-steer-label').exists()).toBe(false)
   })
 
+  it('drops the image count from an English attachment line and keeps the files', () => {
+    const w = mountBubble({
+      text: 'make it blue\n[attachments] spec.pdf, 2 images',
+      imageUrls: ['https://example.com/a.png', 'data:image/png;base64,BBBB'],
+    })
+    const body = w.get('.agent-steer-markdown').text()
+    expect(body).toContain('[attachments] spec.pdf')
+    expect(body).not.toContain('images')
+    const imagesOnly = mountBubble({ text: '[attachments] 1 image', imageUrls: ['https://example.com/a.png'] })
+    expect(imagesOnly.find('.agent-steer-markdown').exists()).toBe(false)
+  })
+
   it('opens a clicked thumbnail in the image preview', async () => {
     const w = mountBubble({ text: '', imageUrls: ['https://example.com/a.png'] })
     const modal = w.getComponent(ChatImagePreviewModal)

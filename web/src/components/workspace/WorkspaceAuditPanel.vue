@@ -7,7 +7,7 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import { api } from '@/lib/api/api'
 import { prettyAuditPayload } from '@/lib/shared/auditPayload'
-import { AUDIT_SYSTEM_LABEL, formatAuditNodeName, formatAuditNodeTitle } from '@/lib/shared/auditNodeLabel'
+import { auditSystemLabel, formatAuditNodeName, formatAuditNodeTitle } from '@/lib/shared/auditNodeLabel'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
 import { useToast } from '@/lib/composables/useToast'
 import { fmtTime } from '@/lib/shared/format'
@@ -238,7 +238,7 @@ function auditTime(iso: string) {
 }
 
 function nodeLabel(id?: string) {
-  if (!id) return AUDIT_SYSTEM_LABEL
+  if (!id) return auditSystemLabel()
   return formatAuditNodeTitle(id)
 }
 

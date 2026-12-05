@@ -300,7 +300,8 @@
         "remove": "Remove",
         "saved": "Prices saved",
         "saveFailed": "Save failed"
-      }
+      },
+      "displayNameTooLong": "The display name can be at most {max} characters. Shorten it and save again."
     },
     "board": {
       "title": "Run board",
@@ -934,7 +935,8 @@
           "locked": "Locked",
           "lockedTitle": "Locked to default at launch",
           "add": "Add variable",
-          "help": "Shared across nodes; reference with {syntax}; modify with Set variable. {askAtLaunch} makes a run input."
+          "help": "Shared across nodes; reference with {syntax}; modify with Set variable. {askAtLaunch} makes a run input.",
+          "syntaxName": "name"
         },
         "assignments": {
           "selectVar": "Select variable…",
@@ -1560,7 +1562,17 @@
         "add": "Add env var",
         "parseError": "Invalid env JSON:",
         "secretCredentialsOnly": "Secrets (ACP keys, Git tokens, SSH) must be configured in Workspace credentials; env vars cannot contain this key",
-        "goCredentials": "Open credentials"
+        "goCredentials": "Open credentials",
+        "authNotes": {
+          "cursor": "Cursor SDK authentication",
+          "claude_code": "Claude Code ACP authentication",
+          "codebuddy": "CodeBuddy ACP authentication",
+          "trae": "Trae ACP authentication (CLI login token)",
+          "opencode": "OpenCode API key authentication",
+          "deepseek_harness": "DeepSeek Harness API key authentication",
+          "kimi_code": "Kimi Code subscription API key authentication",
+          "codex": "Codex ChatGPT login file"
+        }
       },
       "mcpHelp": {
         "link": "Help",
@@ -1907,7 +1919,11 @@
         "inheritDefault": "Inherit default config",
         "inheritDefaultFrom": "Workspace default",
         "pickOne": "Choose a model",
-        "specifySub": "Only this Agent"
+        "specifySub": "Only this Agent",
+        "defaultUnavailable": "Default configuration is unavailable.",
+        "customConfiguration": "Custom configuration",
+        "customConfigurationHint": "Settings for this Agent",
+        "missingDefaultModel": "Select a model in Agent defaults first."
       }
     },
     "runLaunch": {
@@ -2495,7 +2511,10 @@
         "writtenToast": "Artifact written for next node (not sent to Agent)",
         "writeFailed": "Failed to write annotation artifact",
         "invalidateFailed": "Local commit cleared, but clearing the server artifact failed; retry or write again",
-        "screenshotWarn": "Screenshot failed; you can still annotate (no image)"
+        "screenshotWarn": "Screenshot failed; you can still annotate (no image)",
+        "previewEmpty": "(no annotations)",
+        "previewRouteNote": "not sent to the Agent",
+        "previewHardScope": "Change only the marked areas; ask before going beyond them"
       },
       "reviewFeedback": {
         "title": "Review feedback",
@@ -2797,7 +2816,8 @@
       "avg": "Avg",
       "rankByNode": "Avg duration by node (selected runs)",
       "rankByType": "Avg duration by type (selected runs)",
-      "times": "{n}×"
+      "times": "{n}×",
+      "monthDay": "{monthName} {day}"
     },
     "variablesPanel": {
       "header": "Global variables · shared at runtime (set_var / rollback)",
@@ -2815,7 +2835,11 @@
       "retry": "Retry",
       "retrying": "Retrying…",
       "noPage": "No web page generated yet (page.html)",
-      "noStructured": "No structured artifact written yet"
+      "noStructured": "No structured artifact written yet",
+      "versionSelect": "Choose a version of the visual product",
+      "version": "Round {n}",
+      "versionLatest": "Round {n} · latest",
+      "historical": "Earlier version · read-only"
     },
     "plan": {
       "defaultTitle": "Implementation plan",
@@ -3016,6 +3040,33 @@
         "screenshotError": "Failed to load screenshot",
         "prev": "Previous",
         "next": "Next"
+      },
+      "annotate": {
+        "acceptance": "Acceptance {n}",
+        "button": "Annotate {path}",
+        "case": "Case {n}",
+        "change": "Change {n}",
+        "conclusion": "{name} conclusion",
+        "defect": "Defect {n}",
+        "description": "{name} description",
+        "detail": "{name} details",
+        "entity": "Entity {n}",
+        "finding": "Finding {n}",
+        "functionalRequirement": "Functional requirement {n}",
+        "goal": "Goal {n}",
+        "interface": "Interface {n}",
+        "mitigation": "Mitigation {n}",
+        "opinion": "Finding {n}",
+        "persona": "Persona {n}",
+        "personaGoal": "{name} goal {n}",
+        "repo": "Repository {n}",
+        "risk": "Risk {n}",
+        "scenario": "Scenario {n}",
+        "scenarios": "{name} scenarios",
+        "subgoal": "Subgoal {n}",
+        "suggestion": "{name} suggestion",
+        "summary": "Summary",
+        "term": "Term {n}"
       }
     },
     "markdownEditor": {
@@ -3936,6 +3987,27 @@
       "deleted": "Deleted",
       "renamed": "Renamed",
       "copied": "Copied"
+    },
+    "selectionChat": {
+      "crossField": "Select text within one field",
+      "empty": "Nothing is selected",
+      "toolbar": "Selection actions",
+      "add": "Add to Chat"
+    },
+    "audit": {
+      "stages": {
+        "input": "Input",
+        "output": "Output",
+        "set_var": "Set variable",
+        "branch": "Branch",
+        "agent": "Agent",
+        "human_gate": "Gate",
+        "clarify": "Clarify",
+        "implement": "Implement",
+        "test_review": "Test review",
+        "deliver": "Deliver"
+      },
+      "system": "System / unowned"
     }
   }
 }

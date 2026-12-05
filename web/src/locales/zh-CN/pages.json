@@ -300,7 +300,8 @@
         "remove": "移除",
         "saved": "单价已保存",
         "saveFailed": "保存失败"
-      }
+      },
+      "displayNameTooLong": "显示名最多 {max} 个字符，请缩短后再保存。"
     },
     "board": {
       "title": "运行看板",
@@ -934,7 +935,8 @@
           "locked": "锁定",
           "lockedTitle": "启动时锁定为默认值",
           "add": "添加变量",
-          "help": "所有节点共享、引擎逐步持久化;在任意节点用 {syntax} 引用,用「赋值」节点修改。勾选{askAtLaunch}的变量即运行入参。"
+          "help": "所有节点共享、引擎逐步持久化;在任意节点用 {syntax} 引用,用「赋值」节点修改。勾选{askAtLaunch}的变量即运行入参。",
+          "syntaxName": "名称"
         },
         "assignments": {
           "selectVar": "选择变量…",
@@ -1560,7 +1562,17 @@
         "add": "添加环境变量",
         "parseError": "环境变量 JSON 无法解析:",
         "secretCredentialsOnly": "密钥（ACP Key、Git Token、SSH）请在工作区「凭据」中配置，环境变量不支持该变量",
-        "goCredentials": "前往凭据"
+        "goCredentials": "前往凭据",
+        "authNotes": {
+          "cursor": "Cursor SDK 鉴权",
+          "claude_code": "Claude Code ACP 鉴权",
+          "codebuddy": "CodeBuddy ACP 鉴权",
+          "trae": "Trae ACP 鉴权 (CLI 登录令牌)",
+          "opencode": "OpenCode API Key 鉴权",
+          "deepseek_harness": "DeepSeek Harness API Key 鉴权",
+          "kimi_code": "Kimi Code 订阅 API Key 鉴权",
+          "codex": "Codex ChatGPT 登录文件"
+        }
       },
       "mcpHelp": {
         "link": "帮助",
@@ -1907,7 +1919,11 @@
         "inheritDefault": "继承默认配置",
         "inheritDefaultFrom": "工作区默认",
         "pickOne": "选择一个模型",
-        "specifySub": "只对这个 Agent 生效"
+        "specifySub": "只对这个 Agent 生效",
+        "defaultUnavailable": "默认配置不可用。",
+        "customConfiguration": "自定义配置",
+        "customConfigurationHint": "仅用于当前 Agent",
+        "missingDefaultModel": "请先在默认配置中选择模型。"
       }
     },
     "runLaunch": {
@@ -2495,7 +2511,10 @@
         "writtenToast": "已写入产物 · 交给下一节点（未发给 Agent）",
         "writeFailed": "写入标注产物失败",
         "invalidateFailed": "已取消本地已写入态，但清空服务端产物失败；请重试或再次写入",
-        "screenshotWarn": "元素截图失败，仍可标注（无截图）"
+        "screenshotWarn": "元素截图失败，仍可标注（无截图）",
+        "previewEmpty": "（暂无标注）",
+        "previewRouteNote": "不发送 Agent",
+        "previewHardScope": "仅改标中区域；越界先问"
       },
       "reviewFeedback": {
         "title": "评审意见",
@@ -2797,7 +2816,8 @@
       "avg": "平均",
       "rankByNode": "节点平均耗时排行（跨所选 Run）",
       "rankByType": "类型平均耗时排行（跨所选 Run）",
-      "times": "{n} 次"
+      "times": "{n} 次",
+      "monthDay": "{month} 月 {day} 日"
     },
     "variablesPanel": {
       "header": "全局变量 · 运行期共享(随 set_var / 回滚变化)",
@@ -2815,7 +2835,11 @@
       "retry": "重试",
       "retrying": "重试中…",
       "noPage": "该节点尚未生成网页(page.html)",
-      "noStructured": "该节点尚未写入结构化产物"
+      "noStructured": "该节点尚未写入结构化产物",
+      "versionSelect": "选择视觉产物版本",
+      "version": "第 {n} 次",
+      "versionLatest": "第 {n} 次 · 最新",
+      "historical": "历史版本 · 只读"
     },
     "plan": {
       "defaultTitle": "实施计划",
@@ -3016,6 +3040,33 @@
         "screenshotError": "截图加载失败",
         "prev": "上一张",
         "next": "下一张"
+      },
+      "annotate": {
+        "acceptance": "验收 {n}",
+        "button": "标注 {path}",
+        "case": "用例 {n}",
+        "change": "改动 {n}",
+        "conclusion": "{name} 结论",
+        "defect": "缺陷 {n}",
+        "description": "{name} 描述",
+        "detail": "{name} 详情",
+        "entity": "实体 {n}",
+        "finding": "发现 {n}",
+        "functionalRequirement": "功能需求 {n}",
+        "goal": "目标 {n}",
+        "interface": "接口 {n}",
+        "mitigation": "缓解 {n}",
+        "opinion": "意见 {n}",
+        "persona": "画像 {n}",
+        "personaGoal": "{name} 目标 {n}",
+        "repo": "仓库 {n}",
+        "risk": "风险 {n}",
+        "scenario": "场景 {n}",
+        "scenarios": "{name} 场景",
+        "subgoal": "小目标 {n}",
+        "suggestion": "{name} 建议",
+        "summary": "概述",
+        "term": "术语 {n}"
       }
     },
     "markdownEditor": {
@@ -3936,6 +3987,27 @@
       "deleted": "已删除",
       "renamed": "已重命名",
       "copied": "已复制"
+    },
+    "selectionChat": {
+      "crossField": "请在同一字段内划选",
+      "empty": "没有可用选区",
+      "toolbar": "选区操作",
+      "add": "添加到聊天"
+    },
+    "audit": {
+      "stages": {
+        "input": "输入",
+        "output": "输出",
+        "set_var": "赋值",
+        "branch": "分支",
+        "agent": "Agent",
+        "human_gate": "门禁",
+        "clarify": "需求澄清",
+        "implement": "实现",
+        "test_review": "测试评审",
+        "deliver": "交付"
+      },
+      "system": "系统/未归属"
     }
   }
 }

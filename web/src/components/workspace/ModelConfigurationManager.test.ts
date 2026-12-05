@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { defineComponent } from 'vue'
+import { modelSettingsMessages } from '@/test/modelSettingsMessages'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -36,7 +37,7 @@ function setup(options: { hoverInk?: boolean; inline?: boolean; locale?: string 
   return mount(ModelConfigurationManager, {
     props: { inline: options.inline },
     global: {
-      plugins: [createI18n({ legacy: false, locale, messages: { en: {}, 'zh-CN': {} } })],
+      plugins: [createI18n({ legacy: false, locale, messages: { en: modelSettingsMessages.en, 'zh-CN': modelSettingsMessages['zh-CN'] } })],
       ...(options.hoverInk ? { directives: { 'hover-ink': vHoverInk } } : {}),
       stubs: {
         Teleport: true, Icon: true,

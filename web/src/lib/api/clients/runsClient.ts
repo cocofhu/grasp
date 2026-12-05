@@ -1,4 +1,4 @@
-import { responseErrorText } from '../apiErrors'
+import { responseError } from '../apiErrors'
 import { toReferenceInput } from '@/lib/solo/referenceTokens'
 import type {
   Run,
@@ -292,7 +292,6 @@ export const runsClient = {
       kind?: string
       consumer?: string
       route?: string
-      hardScope?: string
       count?: number
       annotations: Array<{
         seq: number
@@ -462,7 +461,7 @@ export const runsClient = {
       headers: { 'Content-Type': 'application/json', ...acceptLanguage() },
     })
     if (!res.ok) {
-      throw new Error(await responseErrorText(res, `${res.status} /runs/${runId}/nodes/${nodeId}/sandbox`))
+      throw await responseError(res, `${res.status} /runs/${runId}/nodes/${nodeId}/sandbox`)
     }
     const body = await res.json()
     apiState.checked = true

@@ -243,6 +243,13 @@ func TestFormatPageResultBranches(t *testing.T) {
 	if txt, isErr = formatPageResult(lang.EN, "page_input", typed, nil); isErr || txt != "ok: Typed 2 characters" {
 		t.Fatalf("coded note: %q %v", txt, isErr)
 	}
+	off := pagebridge.Result{Code: "control_off", Error: "page control is off", Params: map[string]any{"": "x"}}
+	if txt, isErr = formatPageResult(lang.EN, "page_click", off, nil); !isErr || txt != "page_click failed: The user has not turned on page control" {
+		t.Fatalf("control off: %q %v", txt, isErr)
+	}
+	if txt, _ = formatPageResult(lang.ZH, "page_click", pagebridge.Result{Code: "script_blocked"}, nil); !strings.Contains(txt, "CSP") {
+		t.Fatalf("blocked script: %q", txt)
+	}
 	missing := pagebridge.Result{Code: "element_missing", Params: map[string]any{"index": 9}, Error: "ignored"}
 	if txt, isErr = formatPageResult(lang.ZH, "page_click", missing, nil); !isErr || txt != "page_click failed: 当前状态里没有序号 9 的元素" {
 		t.Fatalf("coded refusal: %q %v", txt, isErr)

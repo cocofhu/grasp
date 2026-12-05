@@ -128,6 +128,7 @@ func (s *OnboardingService) CreateFromBaseline(req CreateBaselineWorkflowRequest
 	}
 	if set == "en" {
 		rebindBaselineProfilesToEnglish(&envelope.Graph)
+		localizeOnboardingGraph(&envelope.Graph, onboardingLocaleEN)
 	}
 	if err := envelope.Graph.Validate(); err != nil {
 		return models.WorkflowDef{}, fmt.Errorf("default workflow graph invalid: %w", err)

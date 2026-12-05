@@ -96,6 +96,9 @@ type onboardingLocale struct {
 	BaselineDesc string
 	InputLabel   string
 	OutputLabel  string
+	// NodePrompts replace the default workflow's Agent node prompts by node
+	// id; nil keeps the embedded Chinese prompts.
+	NodePrompts map[string]string
 	// SoloAgentsMD is the Solo Agent's AGENTS.md. The CLI's own AskQuestion
 	// cannot be answered mid-turn; grasp-tool ask_question can.
 	SoloAgentsMD string
@@ -118,6 +121,12 @@ var (
 		BaselineDesc: "Created from the default baseline. Pick repositories and branches when you start a run.",
 		InputLabel:   "Start",
 		OutputLabel:  "End",
+		NodePrompts: map[string]string{
+			"clarify":     "Align with me on what to do this time: clarify the requirement and write an implementation plan; for a defect, find its root cause.",
+			"implement":   "Implement according to the requirement and plan; once local tests pass, commit and push the working branch. If test review failed, first read test_result and review and fix each finding, reusing the existing working branch.",
+			"test_review": "Test the upstream implementation and review its code; record the test results and review conclusions truthfully.",
+			"deliver":     "Test review has passed: merge each repository's working branch into the target branch, create or reuse the MR/PR, and record the merge request result truthfully.",
+		},
 		SoloAgentsMD: "# Solo\n\nWhen you need the user to choose or confirm something, call the grasp-tool `ask_question` tool with the options and mark the one you recommend; call `ask_form` when you need the user to fill in values. Then end the turn and wait for the user's answer in the UI. Do not call the coding tool's own AskQuestion: Solo cannot answer it mid-turn, so the call fails.\n",
 	}
 	// onboardingLocales lists every language so re-running onboarding in another
@@ -147,12 +156,23 @@ func isOnboardingWorkflowName(name string) bool {
 func localizeOnboardingWorkflow(env *models.ExportEnvelope, loc onboardingLocale) {
 	env.Name = loc.WorkflowName
 	env.Description = loc.WorkflowDesc
-	for i := range env.Graph.Nodes {
-		switch env.Graph.Nodes[i].Type {
+	localizeOnboardingGraph(&env.Graph, loc)
+}
+
+// localizeOnboardingGraph writes the default workflow's start and end labels
+// and its Agent node prompts in the locale's language, so its Agents are not
+// briefed in another one.
+func localizeOnboardingGraph(g *models.Graph, loc onboardingLocale) {
+	for i := range g.Nodes {
+		n := &g.Nodes[i]
+		switch n.Type {
 		case "input":
-			env.Graph.Nodes[i].Label = loc.InputLabel
+			n.Label = loc.InputLabel
 		case "output":
-			env.Graph.Nodes[i].Label = loc.OutputLabel
+			n.Label = loc.OutputLabel
+		}
+		if prompt, ok := loc.NodePrompts[n.ID]; ok && n.Config != nil {
+			n.Config["prompt"] = prompt
 		}
 	}
 }

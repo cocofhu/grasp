@@ -52,7 +52,7 @@ export type ExecutionStatsEmit = { (e: 'update:statsTab', tab: StatsTab): void }
 
 export function useExecutionStats(props: ExecutionStatsProps, emit: ExecutionStatsEmit) {
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
 const localTab = ref<StatsTab>('single')
 const tabControlled = computed(() => props.statsTab != null)
@@ -262,11 +262,11 @@ function fmtOlderDateLabel(iso: string): string {
   if (isInvalidStart(iso)) return t('pages.executionStats.unknownTime')
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return t('pages.executionStats.unknownTime')
-  const loc = String(locale.value || 'zh-CN')
-  if (loc.toLowerCase().startsWith('zh')) {
-    return `${d.getMonth() + 1} 月 ${d.getDate()} 日`
-  }
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return t('pages.executionStats.monthDay', {
+    month: d.getMonth() + 1,
+    monthName: d.toLocaleDateString('en-US', { month: 'short' }),
+    day: d.getDate(),
+  })
 }
 
 function dayGroupLabel(iso: string): string {
