@@ -4,6 +4,8 @@ import "strings"
 
 // RestoreWorkspaceVcs restores workspace to a revision.
 func (s *AgentService) RestoreWorkspaceVcs(agent, sha, author, reason string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.Vcs.RestoreRevision(agent, sha, author, strings.TrimSpace(reason))
 }
 

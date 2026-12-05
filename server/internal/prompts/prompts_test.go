@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"text/template/parse"
 	"unicode"
 
@@ -26,6 +27,28 @@ var update = flag.Bool("update", false, "accept the current Chinese source of ev
 // sourceHashesPath records which Chinese text each English entry translates.
 // Embedding skips dot files, so it never ships.
 const sourceHashesPath = "locales/en/.source-hashes.json"
+
+func TestMarkdownCatalogEntries(t *testing.T) {
+	const source = "\n\n## {{.Heading}}\n"
+	files := fstest.MapFS{
+		"locales/en/contract/example.md": {Data: []byte(source)},
+	}
+	entries, err := entries(files, lang.EN)
+	if err != nil || entries["contract.example"] != source {
+		t.Fatalf("Markdown source = %q, %v", entries["contract.example"], err)
+	}
+	if _, err := load(files); err == nil {
+		t.Fatal("accepted a missing Chinese template")
+	}
+	files["locales/zh-CN/contract/example.md"] = &fstest.MapFile{Data: []byte(source)}
+	if _, err := load(files); err != nil {
+		t.Fatal(err)
+	}
+	files["locales/en/contract.json"] = &fstest.MapFile{Data: []byte(`{"example":"duplicate"}`)}
+	if _, err := load(files); err == nil || !strings.Contains(err.Error(), "duplicate prompt key contract.example") {
+		t.Fatalf("duplicate Markdown and JSON key: %v", err)
+	}
+}
 
 func TestKeysMatchCatalog(t *testing.T) {
 	file, err := parser.ParseFile(token.NewFileSet(), "keys.go", nil, 0)

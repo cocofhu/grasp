@@ -22,6 +22,9 @@ are **not** published to the public help site.
 Same filename, different jobs: root `AGENTS.md` is the repo rule. A role-pack
 `AGENTS.md` is not.
 
+For Agent text, API error codes, bilingual snapshots and translation review,
+see the [Agent i18n maintenance guide](../dev/agent-i18n.md).
+
 ## Development log
 
 After a change worth a later reader, add one new file

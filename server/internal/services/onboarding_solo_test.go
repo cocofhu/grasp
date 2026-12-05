@@ -1,6 +1,9 @@
 package services_test
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -116,5 +119,144 @@ func TestOnboardingKeepsExistingSolo(t *testing.T) {
 	}
 	if len(svc.Skills.List()) != 5 {
 		t.Fatalf("bootstrap should create one Solo and four workflow Agents: %d", len(svc.Skills.List()))
+	}
+}
+
+func TestOnboardingSwitchesSoloLanguage(t *testing.T) {
+	for _, first := range []string{"zh-CN", "en"} {
+		t.Run(first, func(t *testing.T) {
+			svc := newOnboardingHarness(t)
+			bootstrap := func(language string) services.Agent {
+				t.Helper()
+				result, err := svc.Bootstrap(services.OnboardingBootstrapRequest{Language: language, ModelConfigurationID: "model-onboarding"})
+				if err != nil || result.SoloLanguageKept {
+					t.Fatalf("bootstrap(%s) = %+v, %v", language, result, err)
+				}
+				solo, _ := svc.Skills.Get(result.SoloAgentID)
+				return solo
+			}
+			solo := bootstrap(first)
+			original := solo.Files[0]
+			solo.Files = append(solo.Files, services.AgentFile{Path: "skills/custom.md", Content: "user notes"})
+			solo.Env["CUSTOM"] = "yes"
+			solo.ModelBinding.ConfigurationID = "model-onboarding-alt"
+			if err := svc.Skills.Save(solo); err != nil {
+				t.Fatal(err)
+			}
+			before, _ := svc.Skills.Get(solo.Name)
+			next := "en"
+			if first == next {
+				next = "zh-CN"
+			}
+			after := bootstrap(next)
+			if after.Language != next || after.Files[0].Content == original.Content ||
+				strings.Contains(after.Files[0].Content, "不要调用") != (next == "zh-CN") {
+				t.Fatalf("Solo after switching to %s: %+v", next, after)
+			}
+			if again := bootstrap(next); !reflect.DeepEqual(again, after) {
+				t.Fatalf("same-language rerun changed Solo: %+v", again)
+			}
+			if restored := bootstrap(first); !reflect.DeepEqual(restored, before) {
+				t.Fatalf("round trip changed Solo: before=%+v after=%+v", before, restored)
+			}
+			// Old wizards installed either template before Agent had a language field.
+			after.Language = ""
+			if err := svc.Skills.Save(after); err != nil {
+				t.Fatal(err)
+			}
+			if restored := bootstrap(first); !reflect.DeepEqual(restored, before) {
+				t.Fatalf("legacy Solo changed unrelated settings: %+v", restored)
+			}
+		})
+	}
+}
+
+func TestOnboardingReportsCustomizedSoloLanguage(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		edit   func(*services.Agent)
+		target string
+	}{
+		{"edited instructions", func(a *services.Agent) { a.Files[0].Content += "custom" }, "en"},
+		{"removed instructions", func(a *services.Agent) { a.Files = nil }, "en"},
+		{"edited language", func(a *services.Agent) { a.Language = "en" }, "zh-CN"},
+		{"instructions and language disagree", func(a *services.Agent) { a.Language = "en" }, "en"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := newOnboardingHarness(t)
+			req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "zh-CN"}
+			result, err := svc.Bootstrap(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			solo, _ := svc.Skills.Get(result.SoloAgentID)
+			tc.edit(&solo)
+			if err := svc.Skills.Save(solo); err != nil {
+				t.Fatal(err)
+			}
+			before, _ := svc.Skills.Get(solo.Name)
+			req.Language = tc.target
+			result, err = svc.Bootstrap(req)
+			if err != nil || !result.SoloLanguageKept {
+				t.Fatalf("bootstrap = %+v, %v", result, err)
+			}
+			if after, _ := svc.Skills.Get(solo.Name); !reflect.DeepEqual(after, before) {
+				t.Fatalf("customized Solo changed: before=%+v after=%+v", before, after)
+			}
+		})
+	}
+}
+
+func TestOnboardingUpdatesOnlySoloLanguageFiles(t *testing.T) {
+	svc := newOnboardingHarness(t)
+	req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}
+	result, err := svc.Bootstrap(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := svc.Skills.WorkDir(result.SoloAgentID)
+	script := filepath.Join(work, "my-tool")
+	if err := os.WriteFile(script, []byte("custom"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stat, err := os.Stat(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	config := filepath.Join(filepath.Dir(work), "agent.json")
+	data, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		t.Fatal(err)
+	}
+	fields["userExtension"] = json.RawMessage(`{"value":42}`)
+	data, err = json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	req.Language = "zh-CN"
+	if result, err := svc.Bootstrap(req); err != nil || result.SoloLanguageKept {
+		t.Fatalf("bootstrap = %+v, %v", result, err)
+	}
+	if current, err := os.Stat(script); err != nil || !os.SameFile(stat, current) || current.Mode() != stat.Mode() {
+		t.Fatalf("custom executable replaced: %v, %v", current, err)
+	}
+	data, err = os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Language      string
+		UserExtension struct{ Value int }
+	}
+	if err := json.Unmarshal(data, &got); err != nil || got.Language != "zh-CN" || got.UserExtension.Value != 42 {
+		t.Fatalf("updated config = %s, %v", data, err)
 	}
 }

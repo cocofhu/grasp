@@ -2,6 +2,7 @@ import { responseError } from '../apiErrors'
 import { BASE, req } from '../httpCore'
 import { acceptLanguage } from '../../shared/i18n'
 import { invalidateModelCatalog } from '../modelCatalogEvents'
+import type { OnboardingBootstrapResult } from '../../onboarding/onboardingWizard'
 import type {
   Agent,
   AgentTemplate,
@@ -49,11 +50,7 @@ export const agentsClient = {
       agents?: { templateId: string; name?: string; modelConfigurationId?: string }[]
     },
   ) =>
-    req<{
-      agentIds: string[]
-      workflowId: string
-      published: boolean
-    }>(`/workspace/bootstrap-onboarding`, {
+    req<OnboardingBootstrapResult>(`/workspace/bootstrap-onboarding`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),
