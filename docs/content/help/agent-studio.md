@@ -54,4 +54,4 @@ keywords: [Agent Studio, 智能体, AGENTS.md, skill, skills, MCP, mcp.json, 环
 - **单个 Agent** 导出为 ZIP，根目录包含 `agent.json` 与工作目录。仅导出已保存版本，存在未保存修改时会先提示。
 - **工作区 Agent 包**一次导出全部 Agent。导出包内含环境变量，下载前会弹出确认，请仅分发给可信接收方。
 - **导入**时若遇到同名 Agent，可选择覆盖、重命名导入（按 `name_v2` 规则）或取消。任一步骤失败都会整次回滚，不留半成品。
-- 仓库内置四个预置角色，在仓库根目录执行 `./agents/pack.sh` 生成 ZIP 后导入，再在 Studio 中指定编码工具与模型组。
+- 仓库内置四个预置角色，在仓库根目录执行 `./agents/pack.sh` 生成 ZIP（英文版加 `--lang en`）后导入，再在 Studio 中指定编码工具与模型组。
