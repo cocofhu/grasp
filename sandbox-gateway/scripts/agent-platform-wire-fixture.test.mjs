@@ -179,11 +179,15 @@ async function cursorBridge(env, commands) {
     return frames.find(match)
   }
   try {
-    for (const [index, command] of commands.entries()) {
-      child.stdin.write(JSON.stringify({id: index+1, ...command})+'\n')
-      const response = await until((frame) => frame.type === 'response' && frame.id === index+1)
-      assert.ok(response.ok, response.error+errors)
-      if (command.type === 'send') await until((frame) => frame.type === 'run_end' && frame.runId === response.data.runId)
+    let id = 0
+    for (const step of commands) {
+      const batch = (Array.isArray(step) ? step : [step]).map((command) => ({...command, id: ++id}))
+      child.stdin.write(batch.map((command) => JSON.stringify(command)).join('\n')+'\n')
+      for (const command of batch) {
+        const response = await until((frame) => frame.type === 'response' && frame.id === command.id)
+        assert.ok(response.ok, response.error+errors)
+        if (command.type === 'send') await until((frame) => frame.type === 'run_end' && frame.runId === response.data.runId)
+      }
     }
   } finally {
     child.stdin.end()
@@ -191,6 +195,36 @@ async function cursorBridge(env, commands) {
   }
   return frames
 }
+
+test('Cursor bridge honours a cancel received before the SDK returns the run', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'grasp-cursor-start-'))
+  try {
+    const pkg = path.join(root, 'node_modules', '@cursor', 'sdk')
+    mkdirSync(pkg, {recursive: true})
+    writeFileSync(path.join(pkg, 'index.js'), `
+      exports.Agent = {create: async () => ({
+        agentId: 'agent-stub',
+        async send(text) {
+          await new Promise((resolve) => setImmediate(resolve))
+          let finish
+          const result = new Promise((resolve) => { finish = resolve })
+          setImmediate(() => finish({status: 'finished'}))
+          return {id: text, wait: () => result, cancel: () => finish({status: 'cancelled'})}
+        }
+      })}
+    `)
+    const frames = await cursorBridge({PATH: process.env.PATH, GRASP_CURSOR_SDK_DIR: root}, [
+      {type: 'open', cwd: root},
+      [{type: 'send', text: 'first'}, {type: 'cancel'}],
+      {type: 'send', text: 'next'},
+    ])
+    assert.deepEqual(frames.filter((frame) => frame.type === 'run_end').map(({runId, status}) => [runId, status]), [
+      ['first', 'cancelled'], ['next', 'finished'],
+    ])
+  } finally {
+    rmSync(root, {recursive: true, force: true})
+  }
+})
 
 test('Cursor bridge drives the SDK stand-in: MCP, reasoning, usage and resume', async () => {
   const root = mkdtempSync(path.join(tmpdir(), 'grasp-cursor-sdk-'))
