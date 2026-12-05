@@ -160,7 +160,7 @@ func (e *Engine) SaveRunArtifact(runID, name, content, ifMatch, actor string) (*
 
 	norm, err := mcp.ValidateHumanArtifactContent(name, content)
 	if err != nil {
-		invalid := artifactEditErr(http.StatusBadRequest, apperr.ArtifactInvalid, err.Error(), map[string]any{"detail": apperr.Param(err)})
+		invalid := artifactEditErr(http.StatusBadRequest, apperr.ArtifactInvalid, prompts.Message(lang.EN, err), map[string]any{"detail": apperr.Param(err)})
 		invalid.Field = artifactErrorField(err.Error())
 		return nil, invalid
 	}

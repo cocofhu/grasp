@@ -127,7 +127,7 @@ func writeErrorStatus(c *gin.Context, status int, err error) {
 	if failure.Status >= http.StatusInternalServerError {
 		_ = c.Error(diagnosticError(err))
 	}
-	c.JSON(failure.Status, failure.Response(lang.EN))
+	c.JSON(failure.Status, failure.Response(requestLanguage(c)))
 }
 
 // A coded error's Error method returns its public message. Keep the wrapped
@@ -161,14 +161,14 @@ func safePublicError(failure *apperr.Error) bool {
 func writePublicServiceError(c *gin.Context, status int, err error) {
 	if failure := knownAPIError(status, err); failure != nil {
 		if safePublicError(failure) {
-			c.JSON(failure.Status, failure.Response(lang.EN))
+			c.JSON(failure.Status, failure.Response(requestLanguage(c)))
 			return
 		}
 		status = failure.Status
 	}
 	_ = c.Error(diagnosticError(err))
 	failure := fallbackError(status, err)
-	c.JSON(status, failure.Response(lang.EN))
+	c.JSON(status, failure.Response(requestLanguage(c)))
 }
 
 func writePublicOperationError(c *gin.Context, err error, fallback *apperr.Error, legacy string) {
@@ -184,12 +184,12 @@ func writePublicOperationError(c *gin.Context, err error, fallback *apperr.Error
 	writeLegacyError(c, apperr.New(status, fallback.Code, fallback.Msg, nil), legacy, nil)
 }
 
-func errorFrame(err error) map[string]any {
+func errorFrame(readerLanguage lang.Tag, err error) map[string]any {
 	failure := knownAPIError(http.StatusBadRequest, err)
 	if failure == nil {
 		failure = fallbackError(http.StatusBadRequest, err)
 	}
-	r := failure.Response(lang.EN)
+	r := failure.Response(readerLanguage)
 	frame := map[string]any{"code": r.Code, "message": r.Message}
 	if len(r.Params) > 0 {
 		frame["params"] = r.Params
@@ -222,7 +222,7 @@ func writeCodedError(c *gin.Context, err *apperr.Error, extra gin.H) {
 	if err.Status >= http.StatusInternalServerError && err.Unwrap() != nil {
 		_ = c.Error(diagnosticError(err))
 	}
-	r := err.Response(lang.EN)
+	r := err.Response(requestLanguage(c))
 	body := gin.H{"code": r.Code, "message": r.Message, "error": r.Error}
 	if len(r.Params) > 0 {
 		body["params"] = r.Params
