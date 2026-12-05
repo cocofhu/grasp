@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -316,7 +317,7 @@ func (c *acpProvider) ensurePlanComplete(ctx context.Context, req NodeReq, acp *
 		return nil
 	}
 	if len(inc) > 0 {
-		return fmt.Errorf("计划未全部完成,仍有 %d 项未完成: %s", len(inc), strings.Join(inc, "; "))
+		return errors.New(prompts.Text(req.Language, prompts.RuntimePlanIncomplete, prompts.Args{"Count": len(inc), "Items": strings.Join(inc, "; ")}))
 	}
 	return nil
 }

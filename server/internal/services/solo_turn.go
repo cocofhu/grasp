@@ -96,16 +96,17 @@ func (c *soloChat) waitSandbox(ctx context.Context) (uint, *models.SoloSession, 
 		if err != nil {
 			return 0, nil, err
 		}
+		l := lang.OrDefault(lang.Tag(row.AgentLanguage))
 		switch row.Status {
 		case models.SoloStatusClosed:
-			return 0, nil, errors.New("会话已关闭")
+			return 0, nil, errors.New(prompts.Text(l, prompts.SoloSessionClosed, nil))
 		case models.SoloStatusStopped, models.SoloStatusStopping:
-			return 0, nil, errors.New("会话已停止")
+			return 0, nil, errors.New(prompts.Text(l, prompts.SoloSessionStopped, nil))
 		case models.SoloStatusError:
 			if row.Error != "" {
 				return 0, nil, errors.New(row.Error)
 			}
-			return 0, nil, errors.New("沙箱启动失败")
+			return 0, nil, errors.New(prompts.Text(l, prompts.SoloSandboxStartFailed, nil))
 		}
 		if row.SandboxID != 0 {
 			if row.Status == models.SoloStatusRunning && s.modelAlign == nil {

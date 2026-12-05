@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 
@@ -43,7 +44,7 @@ func (e *Engine) execClarifyEnter(c *execCtx, node *models.Node) nodeOutcome {
 				fullErr = t.Msg
 			}
 			return nodeOutcome{
-				status: "failed", err: fullErr, outputMd: "沙箱启动失败",
+				status: "failed", err: fullErr, outputMd: prompts.Text(node.EffectiveLanguage(), prompts.RuntimeSandboxStartFailed, nil),
 				events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel, sandboxSetup: true,
 			}
 		}
