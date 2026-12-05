@@ -1,0 +1,7 @@
+{
+  "review_invalid": "评审结果无效:无法读取 review.json 或 verdict 不合法",
+  "review_reject": "评审结论为 reject:方案/实现被否决,需整改后重新评审",
+  "review_request_changes": "评审结论为 request_changes:需按评审意见修改后重新评审",
+  "test_result_unreadable": "测试结果解析失败:无法读取 test_result.json",
+  "tests_failed": "测试未通过:{{.Failed}} 个用例失败,需修复后重新测试"
+}

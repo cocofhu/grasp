@@ -53,9 +53,9 @@ func (b stdBridge) Write(p []byte) (int, error) {
 	switch {
 	case strings.Contains(lower, "panic"), strings.Contains(lower, "fatal"):
 		level = zerolog.ErrorLevel
-	case strings.Contains(lower, "失败"), strings.Contains(lower, "error"), strings.Contains(lower, "err:"):
+	case strings.Contains(lower, "fail"), strings.Contains(lower, "error"), strings.Contains(lower, "err:"):
 		level = zerolog.ErrorLevel
-	case strings.Contains(lower, "warn"), strings.Contains(lower, "超时"):
+	case strings.Contains(lower, "warn"), strings.Contains(lower, "timed out"), strings.Contains(lower, "timeout"):
 		level = zerolog.WarnLevel
 	}
 	b.l.WithLevel(level).Str("via", "stdlib").Msg(msg)

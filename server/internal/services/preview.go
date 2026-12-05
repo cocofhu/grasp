@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/browser"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -165,7 +166,7 @@ func (s *PreviewService) PreviewSandbox(runID, nodeID string) (models.Sandbox, b
 			return models.Sandbox{}, false
 		}
 		var ok bool
-		row, ok = s.soloPreviewSandbox(runID, nodeID)
+		row, _, ok = s.soloPreviewSandbox(runID, nodeID)
 		if !ok {
 			return models.Sandbox{}, false
 		}
@@ -176,13 +177,17 @@ func (s *PreviewService) PreviewSandbox(runID, nodeID string) (models.Sandbox, b
 // soloPreviewSandbox resolves only the current sandbox of a running Solo
 // session. Older rows have no NodeID; the MCP node has always been "solo".
 // Checking the session's SandboxID also rejects previous restart generations.
-func (s *PreviewService) soloPreviewSandbox(runID, nodeID string) (models.Sandbox, bool) {
-	var row models.Sandbox
+func (s *PreviewService) soloPreviewSandbox(runID, nodeID string) (models.Sandbox, lang.Tag, bool) {
 	if s.db == nil || runID == "" || nodeID != "solo" {
-		return row, false
+		return models.Sandbox{}, lang.Default, false
 	}
-	err := s.soloPreviewSandboxes(runID).Order("sandboxes.updated_at desc").First(&row).Error
-	return row, err == nil && strings.TrimSpace(row.Name) != ""
+	var row struct {
+		models.Sandbox
+		AgentLanguage string
+	}
+	err := s.soloPreviewSandboxes(runID).Select("sandboxes.*, solo_sessions.agent_language").
+		Order("sandboxes.updated_at desc").First(&row).Error
+	return row.Sandbox, lang.OrDefault(lang.Tag(row.AgentLanguage)), err == nil && strings.TrimSpace(row.Name) != ""
 }
 
 func (s *PreviewService) soloPreviewSandboxes(runID string) *gorm.DB {
@@ -220,20 +225,20 @@ func (s *PreviewService) PinSoloArtifact(runID, nodeID, name string) error {
 	return nil
 }
 
-// SoloMCPBinding resolves a running Solo session's current sandbox and Agent
-// capabilities, including after a server restart. A run ID alone never grants
-// access: both the current session binding and the persisted Agent must exist.
+// SoloMCPBinding resolves a running Solo session's sandbox, Agent capabilities
+// and frozen language, including after a server restart. Both the current
+// session binding and the persisted Agent must exist.
 // Nil capabilities preserve basic artifact access without granting node tools.
-func (s *PreviewService) SoloMCPBinding(runID string) (models.Sandbox, *models.AgentCapabilities, bool) {
-	row, ok := s.soloPreviewSandbox(runID, "solo")
+func (s *PreviewService) SoloMCPBinding(runID string) (models.Sandbox, *models.AgentCapabilities, lang.Tag, bool) {
+	row, language, ok := s.soloPreviewSandbox(runID, "solo")
 	if !ok || s.agents == nil {
-		return models.Sandbox{}, nil, false
+		return models.Sandbox{}, nil, lang.Default, false
 	}
 	agent, ok := s.agents.Get(row.Profile)
 	if !ok {
-		return models.Sandbox{}, nil, false
+		return models.Sandbox{}, nil, lang.Default, false
 	}
-	return row, agent.Capabilities.Clone(), true
+	return row, agent.Capabilities.Clone(), language, true
 }
 
 // PreviewConnection returns the owning gateway connection ID for sandboxName.
@@ -279,7 +284,7 @@ func (s *PreviewService) DirectPreview(runID, nodeID string) bool {
 	if !errors.Is(err, gorm.ErrRecordNotFound) || nodeID != "solo" {
 		return false
 	}
-	_, caps, ok := s.SoloMCPBinding(runID)
+	_, caps, _, ok := s.SoloMCPBinding(runID)
 	return ok && caps.CanPreview()
 }
 

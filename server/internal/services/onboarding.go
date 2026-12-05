@@ -3,8 +3,10 @@ package services
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -37,7 +39,7 @@ var (
 	ErrOnboardingAgentsIncomplete = errors.New("onboarding agents incomplete")
 	// ErrProtectedOnboardingAgent is returned when a canonical onboarding Agent
 	// would be deleted or renamed. The Agent is required by workflows.
-	ErrProtectedOnboardingAgent = errors.New("该 Agent 被工作流使用，不能删除或重命名")
+	ErrProtectedOnboardingAgent = apperr.New(http.StatusConflict, apperr.AgentProtected, "this Agent is used by the default workflow and cannot be deleted or renamed", nil)
 )
 
 // OnboardingBootstrapRequest is the body for POST .../bootstrap-onboarding.
@@ -109,7 +111,7 @@ func (s *OnboardingService) CreateFromBaseline(req CreateBaselineWorkflowRequest
 	if err := s.WF.validateWorkflowName(name, ""); err != nil {
 		return models.WorkflowDef{}, err
 	}
-	repos, err := s.boundRepos(req.Repos)
+	repos, err := s.WF.boundRepos(req.Repos)
 	if err != nil {
 		return models.WorkflowDef{}, err
 	}
@@ -126,6 +128,7 @@ func (s *OnboardingService) CreateFromBaseline(req CreateBaselineWorkflowRequest
 	}
 	if set == "en" {
 		rebindBaselineProfilesToEnglish(&envelope.Graph)
+		localizeOnboardingGraph(&envelope.Graph, onboardingLocaleEN)
 	}
 	if err := envelope.Graph.Validate(); err != nil {
 		return models.WorkflowDef{}, fmt.Errorf("default workflow graph invalid: %w", err)
@@ -137,7 +140,7 @@ func (s *OnboardingService) CreateFromBaseline(req CreateBaselineWorkflowRequest
 	wf := models.WorkflowDef{
 		ID:          "wf-" + uuid.NewString()[:8],
 		Name:        name,
-		Description: "从默认基线创建。启动运行时可以挑选仓库和分支。",
+		Description: onboardingLocaleFor(set).BaselineDesc,
 		NeedsRepo:   true,
 		Graph:       envelope.Graph,
 		Defaults:    withBoundRepos(envelope.Defaults, repos),
@@ -296,7 +299,7 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 
 	templates := make([]Agent, 0, len(team))
 	for _, m := range team {
-		tmpl, err := onboardingTemplateAgent(m.Role)
+		tmpl, err := onboardingTemplateAgent(m.Role, loc.Language)
 		if err != nil {
 			return OnboardingBootstrapResult{}, err
 		}
@@ -352,6 +355,7 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 	if _, ok := s.Skills.Get(OnboardingSoloAgentName); !ok {
 		solo := Agent{
 			Name:         OnboardingSoloAgentName,
+			Language:     string(loc.Language),
 			AcpBackend:   configuration.Backend,
 			ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), req.ModelConfigurationIDs...)},
 			Capabilities: &models.AgentCapabilities{Interaction: models.InteractionAuto, Tools: []string{
@@ -656,27 +660,6 @@ func withBoundRepos(defaults *models.WorkflowDefaults, repos []models.RepoChoice
 		}
 	}
 	return &out
-}
-
-// boundRepos checks that every chosen repository exists.
-func (s *OnboardingService) boundRepos(choices []models.RepoChoice) ([]models.RepoChoice, error) {
-	out := make([]models.RepoChoice, 0, len(choices))
-	seen := map[string]bool{}
-	for _, c := range choices {
-		id := strings.TrimSpace(c.ProjectID)
-		if id == "" || seen[id] {
-			continue
-		}
-		if s.Projects == nil {
-			return nil, errors.New("project service unavailable")
-		}
-		if _, err := s.Projects.Get(id); err != nil {
-			return nil, err
-		}
-		seen[id] = true
-		out = append(out, models.RepoChoice{ProjectID: id, Branch: strings.TrimSpace(c.Branch)})
-	}
-	return out, nil
 }
 
 // onboardingRepo saves the wizard's repository and returns its id; empty when

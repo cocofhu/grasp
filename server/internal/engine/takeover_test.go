@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"gorm.io/gorm"
@@ -201,7 +203,7 @@ func TestTakeoverRunningAutoNodeBecomesManual(t *testing.T) {
 	}
 	// With the auto timeline attached, the narration is not repeated in
 	// the text (the chat renders the events); the auto phase's span is set.
-	if !conv.Takeover || conv.Done || len(conv.Messages) == 0 || conv.Messages[0].Text != takeoverOpening ||
+	if !conv.Takeover || conv.Done || len(conv.Messages) == 0 || conv.Messages[0].Text != prompts.Text(lang.ZH, prompts.NodeTakeoverOpening, nil) ||
 		strings.Contains(conv.Messages[0].Text, "partial narration") ||
 		!strings.Contains(conv.Messages[0].Narration, "partial narration") ||
 		conv.Messages[0].StartedAt == nil || conv.Messages[0].EndedAt == nil ||

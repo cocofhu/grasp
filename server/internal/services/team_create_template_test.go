@@ -3,6 +3,7 @@ package services
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
 )
@@ -46,7 +47,7 @@ func TestAllCreateTemplates_BuiltInAgentsDeclareCapabilities(t *testing.T) {
 
 func TestBuiltInTemplates_ReviewOffExceptClarify(t *testing.T) {
 	for _, r := range TeamEngineerTemplates {
-		tmpl, err := loadTeamAgentTemplate(r.EmbedName)
+		tmpl, err := loadTeamAgentTemplate(r.EmbedName, lang.ZH)
 		if err != nil {
 			t.Fatalf("%s: %v", r.ID, err)
 		}

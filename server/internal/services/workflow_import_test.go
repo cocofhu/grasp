@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -33,6 +34,38 @@ func TestValidateImportRejectsBadSchema(t *testing.T) {
 	_, err := ValidateImport(envelopeJSON(env))
 	if err == nil || !strings.Contains(err.Error(), "schemaVersion") {
 		t.Fatalf("want schemaVersion error, got %v", err)
+	}
+}
+
+func TestWorkflowGraphLanguageImportAndCopy(t *testing.T) {
+	db := newTestDB(t)
+	s := NewWorkflowService(db)
+	env := validEnvelope("English workflow")
+	env.Graph.Language = "en"
+	env.Graph.Nodes[0].Language = "zh-CN"
+	wf, err := s.Import(lang.ZH, envelopeJSON(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy, err := s.Copy(wf.ID, "English copy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, graph := range []models.Graph{wf.Graph, copy.Graph} {
+		if graph.Language != "en" || graph.Nodes[0].Language != "" {
+			t.Fatalf("graph override = %q, node snapshot = %q", graph.Language, graph.Nodes[0].Language)
+		}
+	}
+	env.Graph.Language = "fr"
+	if _, err := s.Import(lang.ZH, envelopeJSON(env)); !errors.Is(err, ErrInvalidWorkflowLanguage) {
+		t.Fatalf("invalid import language: %v", err)
+	}
+	wf.Graph.Language = "fr"
+	if err := db.Save(&wf).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Copy(wf.ID, "Invalid copy"); !errors.Is(err, ErrInvalidWorkflowLanguage) {
+		t.Fatalf("invalid source workflow language: %v", err)
 	}
 }
 
@@ -103,7 +136,7 @@ func TestWorkflowImportCreatesDraft(t *testing.T) {
 	}
 
 	raw := envelopeJSON(validEnvelope("工作流 A"))
-	imported, err := s.Import(raw)
+	imported, err := s.Import(lang.ZH, raw)
 	if err != nil {
 		t.Fatalf("Import: %v", err)
 	}
@@ -136,7 +169,7 @@ func TestWorkflowImportRetainsDefaultsAndRejectsMaskedSecretAsValue(t *testing.T
 	svc := NewWorkflowService(db)
 	env := validEnvelope("Configured")
 	env.Defaults = &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "TOKEN", Secret: true}, {Name: "REGION", Value: "east"}}}
-	wf, err := svc.Import(envelopeJSON(env))
+	wf, err := svc.Import(lang.ZH, envelopeJSON(env))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +182,7 @@ func TestWorkflowImportRetainsDefaultsAndRejectsMaskedSecretAsValue(t *testing.T
 		t.Fatalf("copy defaults=%+v %v", copy.Defaults, err)
 	}
 	env.Defaults.Variables[0].Value = SecretMask
-	if _, err = svc.Import(envelopeJSON(env)); !errors.Is(err, ErrSecretPlaceholderOnNewKey) {
+	if _, err = svc.Import(lang.ZH, envelopeJSON(env)); !errors.Is(err, ErrSecretPlaceholderOnNewKey) {
 		t.Fatalf("masked secret accepted: %v", err)
 	}
 }

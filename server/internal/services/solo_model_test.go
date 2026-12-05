@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -243,7 +244,7 @@ func TestSoloModelSwitchFailureRollsBack(t *testing.T) {
 		t.Fatal("failed switch sent the request under the old model")
 	}
 	row, _ := solo.Require(v.ID, "alice")
-	if row.CurrentModelID != "aux" || row.ModelNotice != soloModelSwitchFailed || row.InitialModelID != "aux" {
+	if row.CurrentModelID != "aux" || row.ModelNotice != apperr.ModelSwitchFailed || row.InitialModelID != "aux" {
 		t.Fatalf("rollback: current=%q notice=%q initial=%q", row.CurrentModelID, row.ModelNotice, row.InitialModelID)
 	}
 	msgs, _ := solo.Messages(v.ID, "alice")
@@ -344,7 +345,7 @@ func TestSoloModelNoticeClearsAfterLaterTurn(t *testing.T) {
 	waitFor(t, "rolled back", func() bool {
 		row, err := solo.Require(v.ID, "alice")
 		c := solo.lookup(v.ID)
-		return err == nil && row.ModelNotice == soloModelSwitchFailed && c != nil && c.sess.Ready()
+		return err == nil && row.ModelNotice == apperr.ModelSwitchFailed && c != nil && c.sess.Ready()
 	})
 	aligner.mu.Lock()
 	aligner.err = nil

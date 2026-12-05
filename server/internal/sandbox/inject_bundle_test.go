@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func TestPackConfigHomeTarGz(t *testing.T) {
@@ -125,6 +126,9 @@ func TestManagerCreateUsesSANDBOXInject(t *testing.T) {
 	if env == nil {
 		t.Fatalf("create missing env: %+v", fg.lastCreate)
 	}
+	if env[EnvAgentLanguage] != string(lang.ZH) {
+		t.Errorf("an unset language reaches the runtime as the default, got %v", env[EnvAgentLanguage])
+	}
 	inj, _ := env["SANDBOX_INJECT"].(string)
 	if !strings.Contains(inj, "http://api.example.com/sandbox-inject/") || !strings.Contains(inj, ".tgz|/root/.cursor") {
 		t.Fatalf("SANDBOX_INJECT=%q", inj)
@@ -182,12 +186,21 @@ func TestManagerCreateGitCatalogAndConfigMultiInject(t *testing.T) {
 			BridgePasswordEnv: testBridgePassword,
 		},
 		GitCredentials: []GitCredential{{ID: "gh", Kind: RepoCredentialGitHubHTTPS, Secret: "catalog-token"}},
+		Language:       lang.EN,
 	}
 
 	if _, err := m.Create(context.Background(), spec); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	env, _ := fg.lastCreate["env"].(map[string]any)
+	if env[EnvAgentLanguage] != string(lang.EN) {
+		t.Errorf("Agent language env = %v", env[EnvAgentLanguage])
+	}
+	chinese := spec
+	chinese.Language = lang.ZH
+	if SpecFingerprint(chinese) == SpecFingerprint(spec) {
+		t.Error("a different Agent language must trigger an in-place re-prime")
+	}
 	inj, _ := env["SANDBOX_INJECT"].(string)
 	parts := strings.Split(inj, ",")
 	if len(parts) != 2 {

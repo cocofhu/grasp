@@ -10,7 +10,7 @@ import (
 func TestNodeCompleteRequiresHandoffWithDownstream(t *testing.T) {
 	h := NewHost(&memOutcomeStore{})
 	tok := grantScope(h, "r-ho")
-	h.SetActiveNode("r-ho", "impl", capsImplement)
+	h.SetActiveNode("r-ho", "impl", capsImplement, "")
 	h.SetDownstreamSource(func(runID, nodeID string) []models.HandoffTarget {
 		if runID == "r-ho" && nodeID == "impl" {
 			return []models.HandoffTarget{{NodeID: "test", Label: "测试评审", Outlet: "success"}}
@@ -49,7 +49,7 @@ func TestNodeCompleteRequiresHandoffWithDownstream(t *testing.T) {
 func TestNodeCompleteWithoutDownstreamNeedsNoHandoff(t *testing.T) {
 	h := NewHost(&memOutcomeStore{})
 	tok := grantScope(h, "r-leaf")
-	h.SetActiveNode("r-leaf", "last", capsImplement)
+	h.SetActiveNode("r-leaf", "last", capsImplement, "")
 	if msg, isErr := h.runTool("r-leaf", tok, "node_complete", map[string]any{"status": "success"}); isErr {
 		t.Fatalf("leaf node_complete: %s", msg)
 	}

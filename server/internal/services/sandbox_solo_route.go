@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"gorm.io/gorm"
@@ -22,7 +24,7 @@ import (
 type soloRouteOps interface {
 	SwitchTool(context.Context, *sandbox.Sandbox, sandbox.Spec, []string) error
 	Ready(context.Context, *sandbox.Sandbox) error
-	Connect(context.Context, *sandbox.Sandbox, []sandbox.MCPServerSpec) (*sandbox.ACPClient, error)
+	Connect(context.Context, *sandbox.Sandbox, []sandbox.MCPServerSpec, lang.Tag) (*sandbox.ACPClient, error)
 }
 
 type liveSoloRouteOps struct{ manager *sandbox.Manager }
@@ -35,8 +37,8 @@ func (liveSoloRouteOps) Ready(ctx context.Context, sb *sandbox.Sandbox) error {
 	return sandbox.WaitForACPReady(ctx, sb.Host, sb.Port, sb.Password, 120*time.Second)
 }
 
-func (liveSoloRouteOps) Connect(ctx context.Context, sb *sandbox.Sandbox, specs []sandbox.MCPServerSpec) (*sandbox.ACPClient, error) {
-	acp := sb.ACP().WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs))
+func (liveSoloRouteOps) Connect(ctx context.Context, sb *sandbox.Sandbox, specs []sandbox.MCPServerSpec, language lang.Tag) (*sandbox.ACPClient, error) {
+	acp := sb.ACP(language).WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs))
 	if err := acp.Connect(ctx); err != nil {
 		acp.Close()
 		return nil, err
@@ -92,7 +94,7 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 		return false, fmt.Errorf("sandbox not found")
 	}
 	if row.Purpose != SandboxPurposeSolo || row.Status != "running" {
-		return false, fmt.Errorf("只能切换运行中的 Solo 沙箱")
+		return false, prompts.NewError(prompts.StatusRouteNotRunning, nil)
 	}
 	modelFingerprint, gitFingerprint, err := s.currentBindingFingerprints(agent, row.Repos)
 	if err != nil {
@@ -100,7 +102,7 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 	}
 	// Model switching is not permission to refresh unrelated repository grants.
 	if row.GitBindingsFingerprint != gitFingerprint {
-		return false, fmt.Errorf("仓库凭据已变更或尚未同步，请重新打开沙箱")
+		return false, errStaleRepoBinding
 	}
 	s.mu.Lock()
 	ls := s.live[id]
@@ -122,11 +124,11 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 
 	profile, ok := s.skills.Get(row.Profile)
 	if !ok {
-		return false, fmt.Errorf("Agent %q 不存在", row.Profile)
+		return false, prompts.NewError(prompts.StatusRouteAgentMissing, prompts.Args{"Agent": row.Profile})
 	}
 	var session models.SoloSession
 	if err := s.db.Where("id = ? AND sandbox_id = ?", row.ThreadID, row.ID).First(&session).Error; err != nil {
-		return false, fmt.Errorf("Solo 会话与当前沙箱不匹配")
+		return false, prompts.NewError(prompts.StatusRouteSessionMismatch, nil)
 	}
 	previousKnown := true
 	var previousAgent Agent
@@ -163,14 +165,14 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 		s.mu.Unlock()
 	}
 	if agent.Layout.WorkspaceDir != "" && agent.Layout.WorkspaceDir != ls.sb.WorkspaceDir {
-		return false, fmt.Errorf("目标工具的工作目录与当前会话不一致")
+		return false, prompts.NewError(prompts.StatusRouteWorkdirMismatch, nil)
 	}
 	platformSpecs := s.soloPlatformSpecs(&row)
 	selection := &session
 	if rollbackSelection != nil {
 		selection = rollbackSelection
 	}
-	extra := agentContainerExtra{Resident: true, Repos: session.Repos, InitialChatModel: chatModelID(selection), InitialChatReasoningEffort: &selection.CurrentReasoningEffort, InitialChatServiceTier: &selection.CurrentServiceTier}
+	extra := agentContainerExtra{Resident: true, Repos: session.Repos, Language: session.Language(), InitialChatModel: chatModelID(selection), InitialChatReasoningEffort: &selection.CurrentReasoningEffort, InitialChatServiceTier: &selection.CurrentServiceTier}
 	selectedConfiguration := chatConfigurationID(selection)
 	if selectedConfiguration == "" {
 		if original := s.effectiveAgent(profile); original.ModelBinding != nil {
@@ -190,7 +192,7 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 	}
 	if gitBindingsFingerprint(prepared.spec.GitCredentials) != row.GitBindingsFingerprint {
 		_ = os.RemoveAll(prepared.spec.ConfigHome)
-		return false, fmt.Errorf("仓库凭据已变更或尚未同步，请重新打开沙箱")
+		return false, errStaleRepoBinding
 	}
 	modelFingerprint = prepared.modelFingerprint
 	rollbackAvailable := true
@@ -225,7 +227,7 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 	// the retained sandbox is attached on the next request.
 	if err := s.db.Model(&models.SoloSession{}).Where("id = ? AND sandbox_id = ?", row.ThreadID, id).Update("model_context_pending", true).Error; err != nil {
 		_ = os.RemoveAll(prepared.spec.ConfigHome)
-		return false, fmt.Errorf("保存上下文交接状态失败: %w", err)
+		return false, prompts.NewError(prompts.StatusRouteHandoffSaveFailed, prompts.Args{"Detail": err})
 	}
 	// Detach before closing: every exit below either installs a new client or
 	// leaves none, never the closed one.
@@ -245,7 +247,7 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 		if err := ops.Ready(applyCtx, ls.sb); err != nil {
 			return nil, err
 		}
-		acp, err := ops.Connect(applyCtx, ls.sb, target.specs)
+		acp, err := ops.Connect(applyCtx, ls.sb, target.specs, session.Language())
 		if err != nil {
 			return nil, err
 		}
@@ -259,7 +261,7 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 		if !rollbackAvailable {
 			s.invalidateSoloRoute(id, ls)
 			_ = os.RemoveAll(prepared.spec.ConfigHome)
-			return fmt.Errorf("%s: %w", stage.noRollback, cause)
+			return prompts.NewError(stage.noRollback, prompts.Args{"Detail": cause})
 		}
 		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Minute)
 		restored, rollbackErr := apply(rollbackCtx, previous, prepared)
@@ -273,9 +275,9 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 		_ = os.RemoveAll(prepared.spec.ConfigHome)
 		if rollbackErr != nil {
 			s.invalidateSoloRoute(id, ls)
-			return fmt.Errorf("%s: %w", stage.rollbackFailed, cause)
+			return prompts.NewError(stage.rollbackFailed, prompts.Args{"Detail": cause})
 		}
-		return fmt.Errorf("%s: %w", stage.restored, cause)
+		return prompts.NewError(stage.restored, prompts.Args{"Detail": cause})
 	}
 	acp, err := apply(ctx, prepared, previous)
 	if err != nil {
@@ -299,18 +301,18 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 }
 
 // soloRouteStage keeps each failure stage's own user-facing wording.
-type soloRouteStage struct{ noRollback, rollbackFailed, restored string }
+type soloRouteStage struct{ noRollback, rollbackFailed, restored prompts.Key }
 
 var (
 	soloRouteSwitchFailed = soloRouteStage{
-		noRollback:     "切换工具失败，原配置已失效；工作区已保留，请重新选择模型重试",
-		rollbackFailed: "切换工具失败，恢复原配置也失败",
-		restored:       "切换工具失败，已恢复原配置",
+		noRollback:     prompts.StatusRouteSwitchNoRollback,
+		rollbackFailed: prompts.StatusRouteSwitchRollbackFailed,
+		restored:       prompts.StatusRouteSwitchRestored,
 	}
 	soloRouteSaveFailed = soloRouteStage{
-		noRollback:     "保存切换状态失败，原配置已失效；工作区已保留，请重新选择模型重试",
-		rollbackFailed: "保存切换状态失败，恢复原配置也失败",
-		restored:       "保存切换状态失败，已恢复原配置",
+		noRollback:     prompts.StatusRouteSaveNoRollback,
+		rollbackFailed: prompts.StatusRouteSaveRollbackFailed,
+		restored:       prompts.StatusRouteSaveRestored,
 	}
 )
 

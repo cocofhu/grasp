@@ -39,10 +39,10 @@ const model = computed(() => inheritModel.value ? baseline.value?.modelBinding :
 const modelValid = ref(false)
 const waiting = computed(() => loading.value || !baseline.value)
 watch([modelValid, inheritModel, waiting], () => emit('modelValidity', modelValid.value && (!inheritModel.value || !waiting.value)), { immediate: true })
-const unavailable = computed(() => locale.value.startsWith('en') ? 'Default configuration is unavailable.' : '默认配置不可用。')
-const customConfiguration = computed(() => locale.value.startsWith('en') ? 'Custom configuration' : '自定义配置')
-const customConfigurationHint = computed(() => locale.value.startsWith('en') ? 'Settings for this Agent' : '仅用于当前 Agent')
-const missingDefaultModel = computed(() => locale.value.startsWith('en') ? 'Select a model in Agent defaults first.' : '请先在默认配置中选择模型。')
+const unavailable = computed(() => t('pages.agentStudio.cliModel.defaultUnavailable'))
+const customConfiguration = computed(() => t('pages.agentStudio.cliModel.customConfiguration'))
+const customConfigurationHint = computed(() => t('pages.agentStudio.cliModel.customConfigurationHint'))
+const missingDefaultModel = computed(() => t('pages.agentStudio.cliModel.missingDefaultModel'))
 
 async function loadDefaults() {
   if (!props.inheritance || props.defaults) return

@@ -41,7 +41,7 @@ type toolCall struct {
 func (s *session) onEvent(raw json.RawMessage) {
 	var ev event
 	if err := json.Unmarshal(raw, &ev); err != nil {
-		log.Printf("cursor: 事件无法解析: %v", err)
+		log.Printf("cursor: cannot parse an event: %v", err)
 		return
 	}
 	switch ev.Type {
@@ -58,7 +58,7 @@ func (s *session) onEvent(raw json.RawMessage) {
 		}
 		s.mu.Unlock()
 	case "connection":
-		log.Printf("cursor: 连接状态 %s", ev.State)
+		log.Printf("cursor: connection state %s", ev.State)
 	}
 }
 

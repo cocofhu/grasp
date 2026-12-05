@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
@@ -111,7 +113,7 @@ func TestPastedDiscussionReferenceWithoutRepositoryCredentials(t *testing.T) {
 		refs[0].Target != "acme/web#42" || refs[0].URL != link || refs[0].Access != models.ReferenceAccessUnchecked {
 		t.Fatalf("prepared Discussion: %+v %v", refs, err)
 	}
-	block := solo.RenderReferenceBlock(refs)
+	block := solo.RenderReferenceBlock(lang.ZH, refs)
 	if !strings.Contains(block, `read-github-discussion.py" `+link) || strings.Contains(block, "/issues/") {
 		t.Fatalf("Discussion reference block: %s", block)
 	}
@@ -159,10 +161,10 @@ func TestSoloSendPinsReferencesWhenTheTurnBegins(t *testing.T) {
 		code string
 	}{
 		{[]ReferenceInput{{Kind: "solo", Target: id}}, "self_reference"},
-		{[]ReferenceInput{{Kind: "solo", Target: "bobs"}}, "reference_not_found"},
-		{[]ReferenceInput{{Kind: "solo", Target: ""}}, "reference_not_found"},
+		{[]ReferenceInput{{Kind: "solo", Target: "bobs"}}, "reference_session_not_found"},
+		{[]ReferenceInput{{Kind: "solo", Target: ""}}, "reference_session_not_found"},
 		{[]ReferenceInput{{Kind: "jira", Target: "X-1"}}, "reference_kind_invalid"},
-		{[]ReferenceInput{{Kind: "github_issue", Target: "#3"}}, "reference_target_invalid"},
+		{[]ReferenceInput{{Kind: "github_issue", Target: "#3"}}, "reference_github_invalid"},
 		{[]ReferenceInput{{Kind: "github_issue", Target: "a/b#1"}, {Kind: "github_issue", Target: "a/b#2"}, {Kind: "github_issue", Target: "a/b#3"}, {Kind: "github_issue", Target: "a/b#4"}, {Kind: "github_issue", Target: "a/b#5"}, {Kind: "github_issue", Target: "a/b#6"}}, "reference_limit"},
 	} {
 		_, err := solo.SendWithReferences(id, "alice", "x", nil, tc.refs)
@@ -276,16 +278,16 @@ func TestPinReferencesMarksMissingTargets(t *testing.T) {
 	if out[0].Error != models.ReferenceErrorDeleted || out[1].Anchor != "" || out[1].Messages != 0 || out[1].Title != "新会话" || out[2].Anchor != "" {
 		t.Fatalf("pins: %+v", out)
 	}
-	block := solo.renderReferenceBlock(append(out, models.MessageReference{ID: "ref-d", Kind: "solo", Target: "x", Title: "坏", Error: "snapshot_unavailable"}))
+	block := solo.renderReferenceBlock(lang.ZH, append(out, models.MessageReference{ID: "ref-d", Kind: "solo", Target: "x", Title: "坏", Error: "snapshot_unavailable"}))
 	for _, want := range []string{"已被删除", "还没有消息", "暂时无法读取", "gh issue view 3"} {
 		if !strings.Contains(block, want) {
 			t.Fatalf("block missing %q:\n%s", want, block)
 		}
 	}
-	if solo.renderReferenceBlock(nil) != "" {
+	if solo.renderReferenceBlock(lang.ZH, nil) != "" {
 		t.Fatal("empty block")
 	}
-	if solo.referenceSummary(models.MessageReference{Target: "x", Anchor: "missing"}) != "" {
+	if solo.referenceSummary(lang.ZH, models.MessageReference{Target: "x", Anchor: "missing"}) != "" {
 		t.Fatal("missing anchor summary")
 	}
 }
@@ -302,7 +304,7 @@ func TestReferenceBlockStaysWithinBudget(t *testing.T) {
 		seedSoloMessages(t, db, sid, time.Now(), models.SoloMessage{ID: sid + "m", Role: "user", Content: strings.Repeat("长", 5000)})
 		refs = append(refs, models.MessageReference{ID: "ref-" + sid, Kind: "solo", Target: sid})
 	}
-	block := solo.renderReferenceBlock(solo.pinReferences(row, refs))
+	block := solo.renderReferenceBlock(lang.ZH, solo.pinReferences(row, refs))
 	if n := len([]rune(block)); n > referenceBlockBudget+500 {
 		t.Fatalf("block too long: %d", n)
 	}
@@ -362,7 +364,7 @@ func TestSearchReferences(t *testing.T) {
 		t.Fatalf("scoped to session repo: %q", q)
 	}
 	res, _ = solo.SearchReferences(ctx, id, "alice", ReferenceSearchQuery{Lane: "github", Query: "repo:x/y"})
-	if res.Error == nil || res.Error.Code != githubErrInvalid || len(res.Items.([]githubItem)) != 0 {
+	if res.Error == nil || res.Error.Reason != githubErrInvalid || res.Error.Code != apperr.GitHubQualifierScoped || res.Error.Params["qualifier"] != "repo" || len(res.Items.([]githubItem)) != 0 {
 		t.Fatalf("lane error: %+v", res)
 	}
 	gh.mu.Lock()
@@ -373,7 +375,7 @@ func TestSearchReferences(t *testing.T) {
 	}
 	gh.mu.Unlock()
 	res, _ = solo.SearchReferences(ctx, id, "alice", ReferenceSearchQuery{Lane: "github", Query: "acme/web#55"})
-	if res.Error == nil || res.Error.Code != githubErrRateLimited || res.Error.RetryAfterMs != 3000 {
+	if res.Error == nil || res.Error.Reason != githubErrRateLimited || res.Error.Code != apperr.GitHubRateLimited || res.Error.RetryAfterMs != 3000 {
 		t.Fatalf("rate limited: %+v", res.Error)
 	}
 }
@@ -436,7 +438,7 @@ func TestSearchLaunchReferences(t *testing.T) {
 		t.Fatalf("launch solo lane lists every own session: %+v %v", items, err)
 	}
 	res, _ = solo.SearchLaunchReferences(ctx, "alice", "agentA", nil, ReferenceSearchQuery{Lane: "github", Query: "bug"})
-	if res.Source != "none" || !strings.Contains(res.Hint, "没有选择 GitHub 仓库") {
+	if res.Source != "none" || res.Hint != referenceHintNoRepo {
 		t.Fatalf("no repos picked: %+v", res)
 	}
 	var p models.Project

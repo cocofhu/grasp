@@ -5,6 +5,8 @@
  * Does not touch PreviewIssue / Agent enqueue.
  */
 
+import { i18n } from '@/lib/shared/i18n'
+
 export type CommentPinScreenshot = 'present' | 'MISSING'
 
 export interface CommentPinBounds {
@@ -37,8 +39,6 @@ interface CommentPinRoundState {
   /** Fingerprint of pins when last written (detect dirty after commit). */
   committedFingerprint: string
 }
-
-const ANNOTATION_HARD_SCOPE = '仅改标中区域；越界先问'
 
 function pinKey(runId: string, gateNodeId: string, iteration: number): string {
   return `appr.commentPins:${runId}:${gateNodeId}:${iteration}`
@@ -264,7 +264,6 @@ export function buildAnnotationArtifactPayload(pins: CommentPin[]): {
   kind: string
   consumer: string
   route: string
-  hardScope: string
   count: number
   annotations: Array<{
     seq: number
@@ -282,7 +281,6 @@ export function buildAnnotationArtifactPayload(pins: CommentPin[]): {
     kind: 'preview_annotations',
     consumer: 'next_node',
     route: 'artifact_only',
-    hardScope: ANNOTATION_HARD_SCOPE,
     count: sorted.length,
     annotations: sorted.map((p) => ({
       seq: p.seq,
@@ -299,12 +297,13 @@ export function buildAnnotationArtifactPayload(pins: CommentPin[]): {
 
 /** Human-readable draft preview (Demo-aligned). */
 export function formatAnnotationArtifactPreview(pins: CommentPin[]): string {
-  if (!pins.length) return '（暂无标注）'
+  const t = i18n.global.t
+  if (!pins.length) return t('pages.gateApproval.commentPins.previewEmpty')
   const lines = [
     'kind: preview_annotations',
     'consumer: next_node',
-    'route: artifact_only  # 不发送 Agent',
-    `hardScope: ${ANNOTATION_HARD_SCOPE}`,
+    `route: artifact_only  # ${t('pages.gateApproval.commentPins.previewRouteNote')}`,
+    `hardScope: ${t('pages.gateApproval.commentPins.previewHardScope')}`,
     `count: ${pins.length}`,
     'annotations:',
   ]

@@ -2,6 +2,8 @@ package services
 
 import (
 	"strconv"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func (s *NotificationService) List(username string) ([]NotificationItemDTO, error) {
@@ -13,7 +15,7 @@ func (s *NotificationService) List(username string) ([]NotificationItemDTO, erro
 }
 
 func (s *SoloService) contextPreamble(sessionID, exceptMsgID, header string) string {
-	text, _, _ := s.contextPreambleChecked(sessionID, exceptMsgID, header, "", false)
+	text, _, _ := s.contextPreambleChecked(lang.ZH, sessionID, exceptMsgID, header, "", false)
 	return text
 }
 

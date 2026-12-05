@@ -2,10 +2,12 @@ package engine
 
 import (
 	"errors"
+	"net/http"
 	"strings"
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
@@ -22,18 +24,18 @@ type SandboxBusyError struct {
 }
 
 func (e *SandboxBusyError) Error() string {
-	return "沙箱内仍有未结束的 Agent 回合，确认会排在它后面无法执行；请中止当前回合后再确认"
+	return "an Agent turn is still running in the sandbox; stop it before confirming"
 }
 
 func (e *SandboxBusyError) Is(target error) bool { return target == ErrSandboxBusy }
 
 // errSandboxAbortFailed is returned when abortRunning was requested but the
 // bridge never confirmed the cancel.
-var errSandboxAbortFailed = errors.New("中止沙箱内的 Agent 回合失败（沙箱无响应），请稍后重试")
+var errSandboxAbortFailed = apperr.New(http.StatusServiceUnavailable, apperr.SandboxAbortFailed, "stopping the Agent turn in the sandbox failed; the sandbox did not respond", nil)
 
 // errConfirmTurnTimeout: the confirm turn itself was cut by a timeout (the
 // sandbox watchdog or the platform idle window) before the agent wrapped up.
-var errConfirmTurnTimeout = errors.New("确认回合超时（Agent 无响应），本轮已中断，请重试确认")
+var errConfirmTurnTimeout = apperr.New(http.StatusGatewayTimeout, apperr.ConfirmTurnTimeout, "the confirmation turn timed out and was stopped; try confirming again", nil)
 
 // ensureSandboxIdleForConfirm guards force confirm against a sandbox whose
 // bridge is still busy while the platform FIFO is idle. With abortRunning the

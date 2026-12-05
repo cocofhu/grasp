@@ -3,6 +3,8 @@ package mcp
 import (
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func TestPlanLeafIDs(t *testing.T) {
@@ -44,19 +46,19 @@ func TestPlanCoverageOK(t *testing.T) {
 	]}`
 
 	t.Run("full pass", func(t *testing.T) {
-		ok, reason := PlanCoverageOK(full, plan)
+		ok, reason := PlanCoverageOK(lang.ZH, full, plan)
 		if !ok || reason != "" {
 			t.Fatalf("want pass, got ok=%v reason=%q", ok, reason)
 		}
 	})
 	t.Run("missing coverage field", func(t *testing.T) {
-		ok, reason := PlanCoverageOK(`{"summary":"s"}`, plan)
+		ok, reason := PlanCoverageOK(lang.ZH, `{"summary":"s"}`, plan)
 		if ok || !strings.Contains(reason, "缺少 plan_coverage") {
 			t.Fatalf("want missing coverage fail, got ok=%v reason=%q", ok, reason)
 		}
 	})
 	t.Run("missing leaf", func(t *testing.T) {
-		ok, reason := PlanCoverageOK(`{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
+		ok, reason := PlanCoverageOK(lang.ZH, `{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
 			{"plan_id":"g1.1","passed":true,"evidence":"ok","cases":["a"]}
 		]}`, plan)
 		if ok || !strings.Contains(reason, "未覆盖") || !strings.Contains(reason, "g1.2") {
@@ -64,7 +66,7 @@ func TestPlanCoverageOK(t *testing.T) {
 		}
 	})
 	t.Run("unknown plan_id", func(t *testing.T) {
-		ok, reason := PlanCoverageOK(`{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
+		ok, reason := PlanCoverageOK(lang.ZH, `{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
 			{"plan_id":"g1.1","passed":true,"evidence":"ok","cases":["a"]},
 			{"plan_id":"g9","passed":true,"evidence":"ok","cases":["a"]}
 		]}`, plan)
@@ -73,7 +75,7 @@ func TestPlanCoverageOK(t *testing.T) {
 		}
 	})
 	t.Run("duplicate plan_id", func(t *testing.T) {
-		ok, reason := PlanCoverageOK(`{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
+		ok, reason := PlanCoverageOK(lang.ZH, `{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
 			{"plan_id":"g1.1","passed":true,"evidence":"ok","cases":["a"]},
 			{"plan_id":"g1.1","passed":true,"evidence":"ok2","cases":["a"]},
 			{"plan_id":"g1.2","passed":true,"evidence":"ok","cases":["a"]}
@@ -83,7 +85,7 @@ func TestPlanCoverageOK(t *testing.T) {
 		}
 	})
 	t.Run("passed false", func(t *testing.T) {
-		ok, reason := PlanCoverageOK(`{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
+		ok, reason := PlanCoverageOK(lang.ZH, `{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
 			{"plan_id":"g1.1","passed":false,"evidence":"ok"},
 			{"plan_id":"g1.2","passed":true,"evidence":"ok","cases":["a"]}
 		]}`, plan)
@@ -92,7 +94,7 @@ func TestPlanCoverageOK(t *testing.T) {
 		}
 	})
 	t.Run("blank evidence", func(t *testing.T) {
-		ok, reason := PlanCoverageOK(`{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
+		ok, reason := PlanCoverageOK(lang.ZH, `{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
 			{"plan_id":"g1.1","passed":true,"evidence":"  "},
 			{"plan_id":"g1.2","passed":true,"evidence":"ok","cases":["a"]}
 		]}`, plan)
@@ -101,7 +103,7 @@ func TestPlanCoverageOK(t *testing.T) {
 		}
 	})
 	t.Run("missing case refs", func(t *testing.T) {
-		ok, reason := PlanCoverageOK(`{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
+		ok, reason := PlanCoverageOK(lang.ZH, `{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
 			{"plan_id":"g1.1","passed":true,"evidence":"ok"},
 			{"plan_id":"g1.2","passed":true,"evidence":"ok","cases":["a"]}
 		]}`, plan)
@@ -110,7 +112,7 @@ func TestPlanCoverageOK(t *testing.T) {
 		}
 	})
 	t.Run("blank case refs only", func(t *testing.T) {
-		ok, reason := PlanCoverageOK(`{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
+		ok, reason := PlanCoverageOK(lang.ZH, `{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
 			{"plan_id":"g1.1","passed":true,"evidence":"ok","cases":["  "]},
 			{"plan_id":"g1.2","passed":true,"evidence":"ok","cases":["a"]}
 		]}`, plan)
@@ -119,7 +121,7 @@ func TestPlanCoverageOK(t *testing.T) {
 		}
 	})
 	t.Run("referenced case skipped", func(t *testing.T) {
-		ok, reason := PlanCoverageOK(`{"summary":"s","cases":[{"name":"a","status":"passed"},{"name":"e2e","status":"skipped","detail":"no time"}],"plan_coverage":[
+		ok, reason := PlanCoverageOK(lang.ZH, `{"summary":"s","cases":[{"name":"a","status":"passed"},{"name":"e2e","status":"skipped","detail":"no time"}],"plan_coverage":[
 			{"plan_id":"g1.1","passed":true,"evidence":"ok","cases":["a"]},
 			{"plan_id":"g1.2","passed":true,"evidence":"ok","cases":["a","e2e"]}
 		]}`, plan)
@@ -128,7 +130,7 @@ func TestPlanCoverageOK(t *testing.T) {
 		}
 	})
 	t.Run("referenced case unknown", func(t *testing.T) {
-		ok, reason := PlanCoverageOK(`{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
+		ok, reason := PlanCoverageOK(lang.ZH, `{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[
 			{"plan_id":"g1.1","passed":true,"evidence":"ok","cases":["a"]},
 			{"plan_id":"g1.2","passed":true,"evidence":"ok","cases":["ghost"]}
 		]}`, plan)
@@ -137,7 +139,7 @@ func TestPlanCoverageOK(t *testing.T) {
 		}
 	})
 	t.Run("unreferenced skipped case allowed", func(t *testing.T) {
-		ok, reason := PlanCoverageOK(`{"summary":"s","cases":[{"name":"a","status":"PASS"},{"name":"perf","status":"skipped","detail":"out of scope"}],"plan_coverage":[
+		ok, reason := PlanCoverageOK(lang.ZH, `{"summary":"s","cases":[{"name":"a","status":"PASS"},{"name":"perf","status":"skipped","detail":"out of scope"}],"plan_coverage":[
 			{"plan_id":"g1.1","passed":true,"evidence":"ok","cases":["a"]},
 			{"plan_id":"g1.2","passed":true,"evidence":"ok","cases":["a"]}
 		]}`, plan)
@@ -146,13 +148,13 @@ func TestPlanCoverageOK(t *testing.T) {
 		}
 	})
 	t.Run("no plan fail-open", func(t *testing.T) {
-		ok, reason := PlanCoverageOK(`{"summary":"s"}`, "")
+		ok, reason := PlanCoverageOK(lang.ZH, `{"summary":"s"}`, "")
 		if !ok || reason != "" {
 			t.Fatalf("no plan should pass, got ok=%v reason=%q", ok, reason)
 		}
 	})
 	t.Run("empty leaves fail-open", func(t *testing.T) {
-		ok, reason := PlanCoverageOK(`{"summary":"s"}`, `{"goals":[]}`)
+		ok, reason := PlanCoverageOK(lang.ZH, `{"summary":"s"}`, `{"goals":[]}`)
 		if !ok || reason != "" {
 			t.Fatalf("empty leaves should pass, got ok=%v reason=%q", ok, reason)
 		}

@@ -101,6 +101,6 @@ func (p openCodeProvider) Open(procCtx, handshakeCtx context.Context, opts provi
 		_ = s.Close()
 		return nil, errors.New(provider.RedactDiagnostic(err.Error(), prepared.Env))
 	}
-	log.Printf("opencode: 已就绪 session=%s version=%s bin=%s transport=serve", s.id, s.version, path)
+	log.Printf("opencode: ready session=%s version=%s bin=%s transport=serve", s.id, s.version, path)
 	return s, nil
 }

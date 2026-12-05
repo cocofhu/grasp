@@ -3,15 +3,17 @@ package runtime
 import (
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
 func TestSandboxResourcesText(t *testing.T) {
-	if got := sandboxResourcesText(0); got != "" {
+	if got := sandboxResourcesText(lang.ZH, 0); got != "" {
 		t.Fatalf("no limit: got %q, want empty", got)
 	}
-	got := sandboxResourcesText(8192)
+	got := sandboxResourcesText(lang.ZH, 8192)
 	for _, want := range []string{
 		"## 沙箱资源",
 		"8192 MiB",
@@ -41,5 +43,20 @@ func TestPromptMemoryPrefersGatewayResolvedLimit(t *testing.T) {
 	}
 	if got := promptMemoryMB(&sandbox.Sandbox{MemoryMB: 4096}); got != 4096 {
 		t.Fatalf("actual sandbox limit must win: got %d", got)
+	}
+}
+
+func TestTimeLimitsTextEnglishUnits(t *testing.T) {
+	got := timeLimitsText(NodeReq{Language: lang.EN, Config: map[string]any{"timeout": 1}}, 90*time.Second)
+	for _, want := range []string{"## Time limits", "- 1 minute in a row", "total time limit of 1 minute and"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %q", want, got)
+		}
+	}
+	got = timeLimitsText(NodeReq{Language: lang.EN, Config: map[string]any{"timeout": 30}}, 15*time.Minute)
+	for _, want := range []string{"- 15 minutes in a row", "total time limit of 30 minutes and"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %q", want, got)
+		}
 	}
 }

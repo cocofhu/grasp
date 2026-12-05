@@ -190,12 +190,12 @@ func loadBaseline(dir, session string) *sessionBaseline {
 	raw, err := os.ReadFile(baselinePath(dir, session))
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			log.Printf("oneshot: 读取用量基线失败: %v", err)
+			log.Printf("oneshot: reading the usage baseline failed: %v", err)
 		}
 		return b
 	}
 	if err := json.Unmarshal(raw, b); err != nil {
-		log.Printf("oneshot: 用量基线无法解析，忽略: %v", err)
+		log.Printf("oneshot: cannot parse the usage baseline, ignoring it: %v", err)
 		return &sessionBaseline{}
 	}
 	return b
@@ -208,7 +208,7 @@ func saveBaseline(dir, session string, b *sessionBaseline) {
 		return
 	}
 	if err := writeBaseline(baselinePath(dir, session), b); err != nil {
-		log.Printf("oneshot: 保存用量基线失败: %v", err)
+		log.Printf("oneshot: saving the usage baseline failed: %v", err)
 		return
 	}
 	pruneBaselines(filepath.Join(dir, "usage"))

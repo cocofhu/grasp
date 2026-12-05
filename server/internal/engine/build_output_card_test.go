@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 func mustBuildCard(t *testing.T, e *Engine, c *execCtx, tmpl string) map[string]any {
@@ -45,7 +47,7 @@ func TestBuildOutputCardBranches(t *testing.T) {
 
 	// failed upstream — distinguishable failTitle (g1.2)
 	card := mustBuildCard(t, e, c, "{{nodes.n1.outputs.content}}")
-	if card["status"] != "failed" || card["failTitle"] != failTitleSourceFailed {
+	if card["status"] != "failed" || card["failTitle"] != prompts.Text(lang.ZH, prompts.OutputFailSourceFailed, nil) {
 		t.Fatalf("failed node: %+v", card)
 	}
 	if strings.Contains(fmtSprint(card["errorReason"]), "上游节点无输出") {
@@ -55,7 +57,7 @@ func TestBuildOutputCardBranches(t *testing.T) {
 	// missing outputs on an executed node → still a fail card, missing-product title (g1.2 / g4.1)
 	c2 := &execCtx{run: run, graph: run.Graph, nodeOutputs: map[string]map[string]any{}}
 	card = mustBuildCard(t, e, c2, "{{nodes.n2.outputs.content}}")
-	if card["status"] != "failed" || card["failTitle"] != failTitleMissingOut {
+	if card["status"] != "failed" || card["failTitle"] != prompts.Text(lang.ZH, prompts.OutputFailMissing, nil) {
 		t.Fatalf("no outs: %+v", card)
 	}
 	if card["errorReason"] == "上游节点无输出" {
@@ -63,17 +65,17 @@ func TestBuildOutputCardBranches(t *testing.T) {
 	}
 	// missing key
 	card = mustBuildCard(t, e, c, "{{nodes.n2.outputs.missing}}")
-	if card["status"] != "failed" || card["failTitle"] != failTitleMissingOut {
+	if card["status"] != "failed" || card["failTitle"] != prompts.Text(lang.ZH, prompts.OutputFailMissing, nil) {
 		t.Fatalf("missing key: %+v", card)
 	}
 	// content ok
 	card = mustBuildCard(t, e, c, "{{nodes.n2.outputs.content}}")
-	if card["status"] != "ok" || card["typeTag"] != "Markdown" {
+	if card["status"] != "ok" || card["typeTag"] != cardKindMarkdown {
 		t.Fatalf("content: %+v", card)
 	}
 	// page is a custom HTML product; artifactName is node-scoped (g2.2 / g4.1)
 	card = mustBuildCard(t, e, c, "{{nodes.n2.outputs.page}}")
-	if card["status"] != "ok" || card["typeTag"] != "自定义产物" || card["artifactName"] != "n2.page.html" {
+	if card["status"] != "ok" || card["typeTag"] != cardKindCustom || card["artifactName"] != "n2.page.html" {
 		t.Fatalf("page: %+v", card)
 	}
 	if card["structuredArtifactName"] != nil {
@@ -86,11 +88,11 @@ func TestBuildOutputCardBranches(t *testing.T) {
 		t.Fatalf("page should keep markdown for HtmlPreview fallback: %+v", card)
 	}
 	card = mustBuildCard(t, e, c, "{{nodes.n2.outputs.plan}}")
-	if card["typeTag"] != "结构化产物" {
+	if card["typeTag"] != cardKindStructured {
 		t.Fatalf("plan: %+v", card)
 	}
 	card = mustBuildCard(t, e, c, "{{nodes.n2.outputs.empty_custom}}")
-	if card["status"] != "failed" || card["failTitle"] != failTitleMissingOut {
+	if card["status"] != "failed" || card["failTitle"] != prompts.Text(lang.ZH, prompts.OutputFailMissing, nil) {
 		t.Fatalf("empty custom: %+v", card)
 	}
 	card = mustBuildCard(t, e, c, "{{nodes.n2.outputs.custom}}")
@@ -106,7 +108,7 @@ func TestBuildOutputCardBranches(t *testing.T) {
 		t.Fatal(err)
 	}
 	card = mustBuildCard(t, e, c, "{{artifact(\"page.html\")}}")
-	if card["status"] != "ok" || card["typeTag"] != "自定义产物" || card["artifactName"] != "page.html" {
+	if card["status"] != "ok" || card["typeTag"] != cardKindCustom || card["artifactName"] != "page.html" {
 		t.Fatalf("artifact page.html: %+v", card)
 	}
 	if card["structuredArtifactName"] != nil {
@@ -121,7 +123,7 @@ func TestBuildOutputCardBranches(t *testing.T) {
 		},
 	}
 	card = mustBuildCard(t, e, cEmpty, "{{nodes.n2.outputs.page}}")
-	if card["status"] != "failed" || card["typeTag"] != "来源失败" || card["failTitle"] != failTitleMissingOut {
+	if card["status"] != "failed" || card["typeTag"] != cardKindFailed || card["failTitle"] != prompts.Text(lang.ZH, prompts.OutputFailMissing, nil) {
 		t.Fatalf("empty page: %+v", card)
 	}
 	card = mustBuildCard(t, e, c, "plain-text")
@@ -180,7 +182,7 @@ func TestBuildOutputCardCancelledAndWaitingWithOutput(t *testing.T) {
 		},
 	}
 	card := mustBuildCard(t, e, c, "{{nodes.cn.outputs.content}}")
-	if card["status"] != "failed" || card["failTitle"] != failTitleCancelled {
+	if card["status"] != "failed" || card["failTitle"] != prompts.Text(lang.ZH, prompts.OutputFailSourceCancelled, nil) {
 		t.Fatalf("cancelled: %+v", card)
 	}
 	card = mustBuildCard(t, e, c, "{{nodes.wh.outputs.page}}")

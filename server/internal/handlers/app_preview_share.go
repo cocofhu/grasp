@@ -50,7 +50,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 		}
 		sb, err := h.Solo.ResourceSandbox(runID, user)
 		if err != nil {
-			writeSoloErr(c, err)
+			writeError(c, err)
 			return
 		}
 		runID, nodeID = sb.RunID, "solo"
@@ -328,7 +328,7 @@ func (h *Handlers) PublicAppPreviewMainChat(c *gin.Context) {
 	}
 	refs, err := h.prepareAppPreviewReferences(c.Request.Context(), link, sb, body.References)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if solo {

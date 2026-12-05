@@ -44,7 +44,7 @@ func BackgroundGrace() time.Duration {
 	if d, err := time.ParseDuration(v); err == nil && d >= 0 {
 		return d
 	}
-	log.Printf("oneshot: %s=%q 不是合法的时长，使用默认 %s", envBackgroundGrace, v, defaultBackgroundGrace)
+	log.Printf("oneshot: %s=%q is not a valid duration, using the default %s", envBackgroundGrace, v, defaultBackgroundGrace)
 	return defaultBackgroundGrace
 }
 
@@ -96,7 +96,7 @@ func (b *backgroundShells) toolFinished(id string, bgPID int) {
 	if bgPID > 0 {
 		sh, owned = ownedBackgroundShell(b.cliPID, bgPID)
 		if !owned {
-			log.Printf("oneshot: 后台 shell pid=%d 不属于本回合的 Agent 进程，不接管", bgPID)
+			log.Printf("oneshot: background shell pid=%d does not belong to this turn's Agent process, not taking it over", bgPID)
 		}
 	}
 	b.mu.Lock()

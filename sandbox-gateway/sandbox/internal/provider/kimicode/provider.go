@@ -6,10 +6,13 @@ package kimicode
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"sync"
+
+	"backend/internal/i18n"
 
 	"backend/internal/acp"
 	"backend/internal/envutil"
@@ -82,13 +85,13 @@ func (p *Provider) Open(procCtx, handshakeCtx context.Context, opts provider.Ope
 	}
 	if prepared.Connection != nil {
 		prepared.Cleanup()
-		return nil, fmt.Errorf("Kimi Code 只使用 Coding Plan，不接受自定义模型接口")
+		return nil, errors.New(i18n.T(i18n.KimiCodingPlanOnly))
 	}
 	env := p.AuthEnv(prepared.Env)
 	secret := strings.TrimSpace(envutil.Get(env, APIKeyEnv))
 	if secret == "" || strings.ContainsAny(secret, "\r\n\x00") {
 		prepared.Cleanup()
-		return nil, fmt.Errorf("%s", MsgMissingKey)
+		return nil, errors.New(i18n.T(i18n.KimiMissingKey))
 	}
 	baseURL, err := BaseURL(envutil.Get(env, RegionEnv))
 	if err != nil {
@@ -101,7 +104,7 @@ func (p *Provider) Open(procCtx, handshakeCtx context.Context, opts provider.Ope
 	}
 	if _, supported := canonicalModel(model); !supported {
 		prepared.Cleanup()
-		return nil, fmt.Errorf("%s", MsgModelUnavailable)
+		return nil, errors.New(i18n.T(i18n.KimiModelUnavailable))
 	}
 	effort := strings.TrimSpace(opts.ReasoningEffort)
 	if err := validateReasoningEffort(model, effort); err != nil {

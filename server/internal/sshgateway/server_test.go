@@ -14,6 +14,8 @@ import (
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func TestParseUser(t *testing.T) {
@@ -207,6 +209,22 @@ func TestAuthenticationFailuresAndRateLimit(t *testing.T) {
 	}
 	if h.sbx.dialCount() != 0 {
 		t.Fatal("failed authentication must never reach the sandbox")
+	}
+}
+
+func TestSandboxUnavailableIsExplainedInItsLanguage(t *testing.T) {
+	h := newHarness(t, Options{})
+	h.sbx.mu.Lock()
+	h.sbx.dialErr, h.sbx.language = errors.New("stopped"), lang.EN
+	h.sbx.mu.Unlock()
+	sess, err := h.mustDial(t, "sbx-1").NewSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	sess.Stderr = &stderr
+	if err := sess.Run("ls"); err == nil || !strings.Contains(stderr.String(), "grasp: Cannot connect to sandbox 1: stopped") {
+		t.Fatalf("stderr = %q", stderr.String())
 	}
 }
 

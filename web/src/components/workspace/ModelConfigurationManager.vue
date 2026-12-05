@@ -227,7 +227,7 @@ function slotUnavailable(id: string) {
   return !slotCatalog.value.some((option) => option.value === value)
 }
 function auxiliaryCount(row: ModelConfiguration) { return row.binding.auxiliaryModelIds?.length || 0 }
-function auxiliaryCountLabel(row: ModelConfiguration) { return c.value.auxiliaryCount.replace('{n}', String(auxiliaryCount(row))) }
+function auxiliaryCountLabel(row: ModelConfiguration) { return t('common.routing.auxiliaryCount', { n: auxiliaryCount(row) }) }
 function toolLabel(id: string) { return ACP_BACKENDS.find((tool) => tool.id === id)?.label || id }
 function credentialProvider(value: string) { return credentialOptions.value.find((option) => option.value === value)?.provider || '' }
 function problem(row: ModelConfiguration) { return bindingProblem(row.binding, row.backend, connections.value, credentials.value, capabilities.value) }

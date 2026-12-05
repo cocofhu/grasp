@@ -1,11 +1,12 @@
 package engine
 
 import (
-	"fmt"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // routedFrom returns the node that most recently transitioned into nodeID,
@@ -136,22 +137,24 @@ func ensureHandoff(c *execCtx, node *models.Node, oc *nodeOutcome) {
 	if oc.outputs == nil {
 		oc.outputs = map[string]any{}
 	}
-	oc.outputs[models.OutputHandoff] = platformHandoff(oc)
+	oc.outputs[models.OutputHandoff] = platformHandoff(node.EffectiveLanguage(), oc)
 	oc.outputs[models.OutputHandoffSource] = models.HandoffSourcePlatform
 }
 
-func platformHandoff(oc *nodeOutcome) string {
+// platformHandoff stands in for a handoff the node did not write, in the
+// node's language l like the handoffs Agents write.
+func platformHandoff(l lang.Tag, oc *nodeOutcome) string {
 	if oc.status == "failed" {
 		reason := strings.TrimSpace(oc.err)
 		if reason == "" {
-			reason = "未知原因"
+			reason = prompts.Text(l, prompts.HandoffPlatformFailedUnknown, nil)
 		}
-		return truncateRunes(fmt.Sprintf("上游节点执行失败,未留下交接说明。失败原因:%s", reason), models.HandoffMaxRunes)
+		return truncateRunes(prompts.Text(l, prompts.HandoffPlatformFailed, prompts.Args{"Reason": reason}), models.HandoffMaxRunes)
 	}
 	if sum := strings.TrimSpace(str(oc.outputs["outcome_summary"])); sum != "" {
-		return truncateRunes("上游节点未留下交接说明。完成摘要:"+sum, models.HandoffMaxRunes)
+		return truncateRunes(prompts.Text(l, prompts.HandoffPlatformSummary, prompts.Args{"Summary": sum}), models.HandoffMaxRunes)
 	}
-	return "上游节点已完成,但未留下交接说明。"
+	return prompts.Text(l, prompts.HandoffPlatformDone, nil)
 }
 
 func truncateRunes(s string, max int) string {

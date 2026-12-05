@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { loadAppMessages } from '@/test/appMessages'
 import {
   effectiveModelUsageRows,
   fmtCompactTokenCount,
@@ -18,6 +19,8 @@ import {
 } from './tokenUsage'
 
 describe('tokenUsage', () => {
+  beforeAll(() => loadAppMessages())
+
   it('sums four components', () => {
     expect(
       tokenUsageTotal({

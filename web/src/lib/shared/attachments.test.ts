@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { loadAppMessages } from '@/test/appMessages'
 import {
   SITE_ATTACH_MAX_BYTES,
   attachmentByteLength,
@@ -17,6 +18,8 @@ import {
 } from './attachments'
 
 describe('attachments helpers', () => {
+  beforeAll(() => loadAppMessages())
+
   it('allows attachment transports and rejects executable download URLs', () => {
     for (const src of ['/api/blobs/abc', 'blob:https://grasp.test/abc', 'data:audio/wav;base64,QQ==', 'https://grasp.test/file']) expect(attachmentDownloadUrl(src)).toBe(src)
     for (const src of ['javascript:alert(1)', 'java\nscript:alert(1)', 'file:///private/file', 'https://[', '']) expect(attachmentDownloadUrl(src)).toBe('')

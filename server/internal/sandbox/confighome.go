@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 //go:embed skills_embed
@@ -38,11 +40,13 @@ type ConfigHomeSpec struct {
 	// e.g. "skills/live-variants") copied into the config home. They land
 	// after the agent workspace, so the platform copy wins on a name clash.
 	EmbeddedSkills []string
+	// Language selects the platform rules and skills; empty means Chinese.
+	Language lang.Tag
 	// IncludeGraspTool writes the grasp-tool convention rule. Only set
 	// when the Agent has opted into the grasp-tool MCP (convention-first):
 	// the platform never auto-injects it.
 	IncludeGraspTool bool
-	// OmitOutcomeRule strips the「完成标记」section from grasp-tool.md.
+	// OmitOutcomeRule strips the completion-mark section from grasp-tool.md.
 	// Used for clarify Agents so the always-on rule file never names the
 	// outcome tool; the confirm turn introduces it instead.
 	OmitOutcomeRule bool
@@ -123,13 +127,14 @@ func BuildConfigHome(spec ConfigHomeSpec) (string, error) {
 	if spec.IncludeGraspTool {
 		embedded = append(embedded, "rules/grasp-tool.md")
 	}
+	assets := embeddedRoot(spec.Language)
 	for _, name := range embedded {
-		b, err := skillAssets.ReadFile("skills_embed/" + name)
+		b, err := skillAssets.ReadFile(assets + "/" + name)
 		if err != nil {
 			return "", fmt.Errorf("resolve platform rule %s: %w", name, err)
 		}
 		if spec.OmitOutcomeRule && name == "rules/grasp-tool.md" {
-			b = stripOutcomeRuleSection(b)
+			b = stripOutcomeRuleSection(spec.Language, b)
 		}
 		if err := os.WriteFile(filepath.Join(dir, name), b, 0o644); err != nil {
 			return "", err
@@ -137,7 +142,7 @@ func BuildConfigHome(spec ConfigHomeSpec) (string, error) {
 	}
 
 	for _, rel := range spec.EmbeddedSkills {
-		if err := copyEmbeddedDir(rel, dir); err != nil {
+		if err := copyEmbeddedDir(assets, rel, dir); err != nil {
 			return "", fmt.Errorf("embed platform skill %s: %w", rel, err)
 		}
 	}
@@ -396,10 +401,27 @@ func asStringAnyMap(v any) map[string]any {
 	}
 }
 
-// stripOutcomeRuleSection removes the「完成标记」section from grasp-tool.md
-// so a clarify Agent never sees the outcome tool name in always-on rules.
-func stripOutcomeRuleSection(b []byte) []byte {
-	const heading = "## 完成标记"
+// embeddedRoot is where a language's platform rules and skills live: the
+// Chinese originals at the root, translations under their language tag with
+// the same relative paths.
+func embeddedRoot(l lang.Tag) string {
+	if l = lang.OrDefault(l); l != lang.ZH {
+		return "skills_embed/" + string(l)
+	}
+	return "skills_embed"
+}
+
+// outcomeRuleHeadings open the completion-mark section of grasp-tool.md.
+var outcomeRuleHeadings = map[lang.Tag]string{
+	lang.ZH: "## 完成标记",
+	lang.EN: "## Completion mark",
+}
+
+// stripOutcomeRuleSection removes the completion-mark section from
+// grasp-tool.md so a clarify Agent never sees the outcome tool name in
+// always-on rules.
+func stripOutcomeRuleSection(l lang.Tag, b []byte) []byte {
+	heading := outcomeRuleHeadings[lang.OrDefault(l)]
 	s := string(b)
 	i := strings.Index(s, heading)
 	if i < 0 {
@@ -413,14 +435,14 @@ func stripOutcomeRuleSection(b []byte) []byte {
 	return []byte(s[:i] + rest[next+1:])
 }
 
-// copyEmbeddedDir copies skills_embed/<rel> (a directory) to dst/<rel>,
+// copyEmbeddedDir copies <assets>/<rel> (a directory) to dst/<rel>,
 // replacing whatever the agent workspace put there.
-func copyEmbeddedDir(rel, dst string) error {
+func copyEmbeddedDir(assets, rel, dst string) error {
 	rel = filepath.ToSlash(filepath.Clean(rel))
 	if rel == "." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
 		return fmt.Errorf("invalid embedded path %q", rel)
 	}
-	root := "skills_embed/" + rel
+	root := assets + "/" + rel
 	if _, err := fs.ReadDir(skillAssets, root); err != nil {
 		return err
 	}

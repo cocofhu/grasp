@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { modelSettingsMessages } from '@/test/modelSettingsMessages'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import ModelRecordActions from './ModelRecordActions.vue'
@@ -10,7 +11,7 @@ function setup(active = true, recordId = 'service') {
     attachTo: document.body,
     props: { name: 'Team model service', active, prefix: 'model-connection', recordId },
     global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} } })],
+      plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: modelSettingsMessages.en } })],
       stubs: { Icon: true },
     },
   })
@@ -144,7 +145,7 @@ describe('ModelRecordActions', () => {
       attachTo: document.body,
       props: { name: '1', prefix: 'api-account', recordId: 'empty-api', showEdit: false, showToggle: false },
       global: {
-        plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} } })],
+        plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: modelSettingsMessages.en } })],
         stubs: { Icon: true },
       },
     })

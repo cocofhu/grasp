@@ -40,7 +40,7 @@ func (h *Handlers) ListArtifacts(c *gin.Context) {
 func (h *Handlers) ArtifactTree(c *gin.Context) {
 	tree, err := h.Arts.Tree()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, tree)
@@ -133,10 +133,9 @@ func (h *Handlers) DeleteArtifact(c *gin.Context) {
 		case errors.Is(err, services.ErrArtifactNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 		case errors.Is(err, services.ErrArtifactRunNotTerminal):
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusConflict, err)
 		default:
-			_ = c.Error(err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			writeError(c, err)
 		}
 		return
 	}

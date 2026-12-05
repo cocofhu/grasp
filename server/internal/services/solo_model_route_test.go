@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
@@ -214,7 +215,8 @@ func TestSoloGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *testing.T) 
 		t.Fatalf("invalid group borrowed default tool/settings: %+v %v", view, err)
 	}
 	missing := "not-bound"
-	if _, err := solo.SetCurrentModelRouteSettings(ctx, row.ID, "alice", &missing, &primary, nil, nil); err == nil || !strings.Contains(err.Error(), "未绑定") {
+	var unbound *SoloError
+	if _, err := solo.SetCurrentModelRouteSettings(ctx, row.ID, "alice", &missing, &primary, nil, nil); !errors.As(err, &unbound) || unbound.Code != apperr.ConfigurationNotBound {
 		t.Fatalf("unbound group: %v", err)
 	}
 	if _, err := solo.SetCurrentModelRouteSettings(ctx, row.ID, "bob", &missing, &primary, nil, nil); err == nil {

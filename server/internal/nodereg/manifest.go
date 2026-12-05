@@ -5,7 +5,6 @@ import "github.com/cocofhu/grasp/internal/models"
 // ManifestSchema is the web-facing summary of a product schema.
 type ManifestSchema struct {
 	Name          string `json:"name"`
-	Label         string `json:"label"`
 	ArtifactName  string `json:"artifactName"`
 	SetTool       string `json:"setTool,omitempty"`
 	OutputKey     string `json:"outputKey"`
@@ -32,7 +31,7 @@ func BuildManifest() Manifest {
 	}
 	for _, s := range Schemas() {
 		e := ManifestSchema{
-			Name: s.Name, Label: s.Label, ArtifactName: s.ArtifactName,
+			Name: s.Name, ArtifactName: s.ArtifactName,
 			SetTool: s.SetTool, OutputKey: s.OutputKey(), Verdict: s.Verdict != nil,
 		}
 		if s.Render != nil {

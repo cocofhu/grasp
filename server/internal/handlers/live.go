@@ -100,7 +100,7 @@ func (h *Handlers) PublicLiveDiscardAll(c *gin.Context) {
 		return
 	}
 	if !h.checkPublicCSRF(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "csrf", "message": "请求未通过安全校验"})
+		writePublicError(c, errPublicCSRF, nil)
 		return
 	}
 	var body publicCancelBody
@@ -113,7 +113,7 @@ func (h *Handlers) PublicLiveDiscardAll(c *gin.Context) {
 		return
 	}
 	if !gateshare.Allow(lookup.Link.PermissionPreset, gateshare.ActionLive) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "permission_denied", "message": "当前链接权限不允许操作 Live 变体"})
+		writePublicError(c, errPublicLiveDenied, nil)
 		return
 	}
 	lane, ok := h.requestLane(c, body.Token, lookup)

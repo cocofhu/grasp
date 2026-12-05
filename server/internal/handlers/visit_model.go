@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -23,7 +24,7 @@ func (h *Handlers) GetVisitModel(c *gin.Context) {
 	iteration, _ := strconv.Atoi(c.Query("iteration"))
 	choice, err := services.GetVisitModel(h.Runs.DB(), c.Param("id"), c.Param("nodeId"), iteration)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, choice)
@@ -39,7 +40,7 @@ func (h *Handlers) SetVisitModel(c *gin.Context) {
 	}
 	var body visitModelBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	runID, nodeID := c.Param("id"), c.Param("nodeId")
@@ -55,12 +56,12 @@ func (h *Handlers) SetVisitModel(c *gin.Context) {
 	}
 	agent, found := h.previewModelAgent(models.AgentProfile(node.Config))
 	if !found {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Agent 不存在", "code": "agent_not_found"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.AgentNotFound, "agent not found", map[string]any{"agent": models.AgentProfile(node.Config)}))
 		return
 	}
 	choice, err := services.SetVisitModel(h.Runs.DB(), agent, runID, nodeID, body.Iteration, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, choice)

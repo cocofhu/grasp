@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -267,7 +268,7 @@ func TestResumeFromNoStateRunsError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	if !strings.Contains(err.Error(), "无任何节点执行记录") {
+	if !hasCode(err, apperr.ResumeNoHistory) {
 		t.Errorf("error = %q, want no-state-runs message", err.Error())
 	}
 }

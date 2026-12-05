@@ -3,11 +3,14 @@ package kimicode
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"backend/internal/i18n"
 )
 
 const (
@@ -34,7 +37,7 @@ func BaseURL(region string) (string, error) {
 	case "cn", "china", "domestic", "internal":
 		return cnBase, nil
 	default:
-		return "", fmt.Errorf("未知的 Kimi Code 服务站点")
+		return "", errors.New(i18n.T(i18n.KimiUnknownSite))
 	}
 }
 
@@ -134,7 +137,7 @@ func writeConfigAt(directory *os.Root, baseURL, model, effort string) error {
 		model = ""
 	}
 	if _, supported := canonicalModel(model); model != "" && !supported {
-		return fmt.Errorf("%s", MsgModelUnavailable)
+		return errors.New(i18n.T(i18n.KimiModelUnavailable))
 	}
 	if err := validateReasoningEffort(model, effort); err != nil {
 		return err

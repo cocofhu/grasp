@@ -10,10 +10,12 @@ package structured
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // Reserved artifact names for the structured products.
@@ -210,7 +212,7 @@ func requireNonEmptyList(name string, items flexStrings) (flexStrings, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("%s 至少需要 1 条", name)
+		return nil, prompts.NewError(prompts.ProductListRequired, prompts.Args{"Field": name})
 	}
 	return out, nil
 }
@@ -231,24 +233,24 @@ func trimStringList(items flexStrings) flexStrings {
 func ParseClarifiedRequirement(args map[string]any) (clarifiedRequirementDoc, error) {
 	var doc clarifiedRequirementDoc
 	if err := decodeArgs(args, &doc); err != nil {
-		return doc, fmt.Errorf("解析需求失败: %w", err)
+		return doc, prompts.NewError(prompts.ProductClarifiedRequirementParse, prompts.Args{"Err": err})
 	}
 	doc.Title = strings.TrimSpace(doc.Title)
 	doc.Summary = strings.TrimSpace(doc.Summary)
 	doc.Background = strings.TrimSpace(doc.Background)
 	doc.WorkKind = NormalizeWorkKind(doc.WorkKind)
 	if doc.Title == "" {
-		return doc, errors.New("title 不能为空")
+		return doc, prompts.NewError(prompts.ProductTitleRequired, nil)
 	}
 	if doc.Summary == "" {
-		return doc, errors.New("summary 不能为空")
+		return doc, prompts.NewError(prompts.ProductSummaryRequired, nil)
 	}
 	if doc.Background == "" {
-		return doc, errors.New("background 不能为空")
+		return doc, prompts.NewError(prompts.ProductBackgroundRequired, nil)
 	}
 	// work_kind is optional for independent react; when present must be valid.
 	if doc.WorkKind != "" && !ValidWorkKind(doc.WorkKind) {
-		return doc, errors.New("work_kind 须为 bug、feature 或 other")
+		return doc, prompts.NewError(prompts.ProductWorkKindInvalid, nil)
 	}
 
 	var err error
@@ -314,11 +316,11 @@ func ParseClarifiedRequirement(args map[string]any) (clarifiedRequirementDoc, er
 			continue
 		}
 		if f.Detail == "" {
-			return doc, fmt.Errorf("functional_requirements[%q] detail 不能为空", f.Title)
+			return doc, prompts.NewError(prompts.ProductRequirementDetailRequired, prompts.Args{"Title": f.Title})
 		}
 		acs := trimStringList(f.AcceptanceCriteria)
 		if len(acs) == 0 {
-			return doc, fmt.Errorf("functional_requirements[%q] acceptance_criteria 至少需要 1 条", f.Title)
+			return doc, prompts.NewError(prompts.ProductRequirementAcceptanceRequired, prompts.Args{"Title": f.Title})
 		}
 		f.AcceptanceCriteria = acs
 		pri := strings.ToLower(strings.TrimSpace(f.Priority))
@@ -326,7 +328,7 @@ func ParseClarifiedRequirement(args map[string]any) (clarifiedRequirementDoc, er
 			pri = "must"
 		}
 		if !frPriorities[pri] {
-			return doc, fmt.Errorf("functional_requirements[%q] priority 无效(须为 must|should|could)", f.Title)
+			return doc, prompts.NewError(prompts.ProductRequirementPriorityInvalid, prompts.Args{"Title": f.Title})
 		}
 		f.Priority = pri
 		refs := make(flexStrings, 0)
@@ -341,7 +343,7 @@ func ParseClarifiedRequirement(args map[string]any) (clarifiedRequirementDoc, er
 		fr = append(fr, f)
 	}
 	if len(fr) == 0 {
-		return doc, errors.New("functional_requirements 至少需要 1 条")
+		return doc, prompts.NewError(prompts.ProductRequirementsRequired, nil)
 	}
 	doc.FunctionalRequirements = fr
 
@@ -356,7 +358,7 @@ func ParseClarifiedRequirement(args map[string]any) (clarifiedRequirementDoc, er
 			cat = "other"
 		}
 		if !nfrCategories[cat] {
-			return doc, fmt.Errorf("non_functional_requirements category 无效(须为 performance|security|usability|reliability|compatibility|other)")
+			return doc, prompts.NewError(prompts.ProductNfrCategoryInvalid, nil)
 		}
 		n.ID = fmt.Sprintf("n%d", len(nf)+1)
 		n.Category = cat
@@ -376,14 +378,14 @@ func ParseClarifiedRequirement(args map[string]any) (clarifiedRequirementDoc, er
 			kind = "system"
 		}
 		if !ifaceKinds[kind] {
-			return doc, fmt.Errorf("external_interfaces[%q] kind 无效(须为 user|system|hardware|software|communication)", i.Name)
+			return doc, prompts.NewError(prompts.ProductInterfaceKindInvalid, prompts.Args{"Name": i.Name})
 		}
 		dir := strings.ToLower(strings.TrimSpace(i.Direction))
 		if dir == "" {
 			dir = "both"
 		}
 		if !ifaceDirections[dir] {
-			return doc, fmt.Errorf("external_interfaces[%q] direction 无效(须为 in|out|both)", i.Name)
+			return doc, prompts.NewError(prompts.ProductInterfaceDirectionInvalid, prompts.Args{"Name": i.Name})
 		}
 		i.ID = fmt.Sprintf("i%d", len(ifaces)+1)
 		i.Kind = kind
@@ -456,7 +458,7 @@ func ClarifiedOpenQuestions(content string) []string {
 // RenderClarifiedRequirementMarkdown renders clarified_requirement.json as a
 // readable spec. Returns the raw content unchanged on parse error.
 // Missing optional sections are skipped so older thin artifacts still render.
-func RenderClarifiedRequirementMarkdown(content string) string {
+func RenderClarifiedRequirementMarkdown(l lang.Tag, content string) string {
 	var doc clarifiedRequirementDoc
 	if json.Unmarshal([]byte(content), &doc) != nil || doc.Summary == "" {
 		return content
@@ -465,23 +467,23 @@ func RenderClarifiedRequirementMarkdown(content string) string {
 	if doc.Title != "" {
 		b.WriteString("### " + doc.Title + "\n\n")
 	}
-	b.WriteString("#### 概述\n")
+	b.WriteString(prompts.Text(l, prompts.MarkdownOverviewFirst, nil))
 	b.WriteString(doc.Summary + "\n")
 	if wk := NormalizeWorkKind(doc.WorkKind); wk != "" {
-		b.WriteString("\n#### 工作类型\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownWorkKind, nil))
 		b.WriteString(wk + "\n")
 	}
 	if doc.Background != "" {
-		b.WriteString("\n#### 背景\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownBackground, nil))
 		b.WriteString(doc.Background + "\n")
 	}
-	writeBulletSection(&b, "目标", doc.Goals)
-	writeBulletSection(&b, "成功指标", doc.SuccessMetrics)
-	writeBulletSection(&b, "范围内", doc.InScope)
-	writeBulletSection(&b, "不在范围内", doc.OutOfScope)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownGoals, nil), doc.Goals)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownSuccessMetrics, nil), doc.SuccessMetrics)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownInScope, nil), doc.InScope)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownOutOfScope, nil), doc.OutOfScope)
 
 	if len(doc.Personas) > 0 {
-		b.WriteString("\n#### 用户画像\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownPersonas, nil))
 		for _, p := range doc.Personas {
 			b.WriteString(fmt.Sprintf("- **`%s` %s**", p.ID, p.Name))
 			if p.Description != "" {
@@ -489,26 +491,26 @@ func RenderClarifiedRequirementMarkdown(content string) string {
 			}
 			b.WriteString("\n")
 			for _, g := range p.Goals {
-				b.WriteString("  - [目标] " + g + "\n")
+				b.WriteString(prompts.Text(l, prompts.MarkdownPersonaGoal, prompts.Args{"Goal": g}))
 			}
 		}
 	}
 	if len(doc.UserScenarios) > 0 {
-		b.WriteString("\n#### 用户场景\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownUserScenarios, nil))
 		for _, s := range doc.UserScenarios {
 			b.WriteString(fmt.Sprintf("- **`%s` %s**", s.ID, s.Name))
 			parts := make([]string, 0, 4)
 			if s.Actor != "" {
-				parts = append(parts, "角色: "+s.Actor)
+				parts = append(parts, prompts.Text(l, prompts.MarkdownScenarioActor, prompts.Args{"Text": s.Actor}))
 			}
 			if s.Trigger != "" {
-				parts = append(parts, "触发: "+s.Trigger)
+				parts = append(parts, prompts.Text(l, prompts.MarkdownScenarioTrigger, prompts.Args{"Text": s.Trigger}))
 			}
 			if s.Flow != "" {
-				parts = append(parts, "流程: "+s.Flow)
+				parts = append(parts, prompts.Text(l, prompts.MarkdownScenarioFlow, prompts.Args{"Text": s.Flow}))
 			}
 			if s.Outcome != "" {
-				parts = append(parts, "结果: "+s.Outcome)
+				parts = append(parts, prompts.Text(l, prompts.MarkdownScenarioOutcome, prompts.Args{"Text": s.Outcome}))
 			}
 			if len(parts) > 0 {
 				b.WriteString(" — " + strings.Join(parts, "; "))
@@ -518,7 +520,7 @@ func RenderClarifiedRequirementMarkdown(content string) string {
 	}
 
 	if len(doc.FunctionalRequirements) > 0 {
-		b.WriteString("\n#### 功能需求\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownFunctionalRequirements, nil))
 		for _, f := range doc.FunctionalRequirements {
 			b.WriteString(fmt.Sprintf("- **`%s` %s**", f.ID, f.Title))
 			if f.Priority != "" {
@@ -529,15 +531,15 @@ func RenderClarifiedRequirementMarkdown(content string) string {
 			}
 			b.WriteString("\n")
 			if len(f.ScenarioIDs) > 0 {
-				b.WriteString("  - [场景] " + strings.Join(f.ScenarioIDs, ", ") + "\n")
+				b.WriteString(prompts.Text(l, prompts.MarkdownRequirementScenarios, prompts.Args{"IDs": strings.Join(f.ScenarioIDs, ", ")}))
 			}
 			for _, ac := range f.AcceptanceCriteria {
-				b.WriteString("  - [验收] " + ac + "\n")
+				b.WriteString(prompts.Text(l, prompts.MarkdownRequirementAcceptance, prompts.Args{"Text": ac}))
 			}
 		}
 	}
 	if len(doc.NonFunctionalRequirements) > 0 {
-		b.WriteString("\n#### 非功能需求\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownNonFunctionalRequirements, nil))
 		for _, n := range doc.NonFunctionalRequirements {
 			if n.Category != "" {
 				b.WriteString(fmt.Sprintf("- _(%s)_ %s", n.Category, n.Detail))
@@ -545,13 +547,13 @@ func RenderClarifiedRequirementMarkdown(content string) string {
 				b.WriteString("- " + n.Detail)
 			}
 			if n.Metric != "" {
-				b.WriteString(" 〔指标: " + n.Metric + "〕")
+				b.WriteString(prompts.Text(l, prompts.MarkdownNfrMetric, prompts.Args{"Metric": n.Metric}))
 			}
 			b.WriteString("\n")
 		}
 	}
 	if len(doc.ExternalInterfaces) > 0 {
-		b.WriteString("\n#### 外部接口\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownExternalInterfaces, nil))
 		for _, i := range doc.ExternalInterfaces {
 			b.WriteString(fmt.Sprintf("- **`%s` %s**", i.ID, i.Name))
 			meta := make([]string, 0, 2)
@@ -571,7 +573,7 @@ func RenderClarifiedRequirementMarkdown(content string) string {
 		}
 	}
 	if len(doc.DataEntities) > 0 {
-		b.WriteString("\n#### 数据实体\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownDataEntities, nil))
 		for _, d := range doc.DataEntities {
 			b.WriteString(fmt.Sprintf("- **`%s` %s**", d.ID, d.Name))
 			if d.Description != "" {
@@ -583,29 +585,29 @@ func RenderClarifiedRequirementMarkdown(content string) string {
 			}
 		}
 	}
-	writeBulletSection(&b, "业务规则", doc.BusinessRules)
-	writeBulletSection(&b, "边界与异常", doc.EdgeCases)
-	writeBulletSection(&b, "假设", doc.Assumptions)
-	writeBulletSection(&b, "依赖", doc.Dependencies)
-	writeBulletSection(&b, "约束", doc.Constraints)
-	writeBulletSection(&b, "限制", doc.Limitations)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownBusinessRules, nil), doc.BusinessRules)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownEdgeCases, nil), doc.EdgeCases)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownAssumptions, nil), doc.Assumptions)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownDependencies, nil), doc.Dependencies)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownConstraints, nil), doc.Constraints)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownLimitations, nil), doc.Limitations)
 	if len(doc.Risks) > 0 {
-		b.WriteString("\n#### 风险\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownRisks, nil))
 		for _, r := range doc.Risks {
 			b.WriteString(fmt.Sprintf("- **`%s`** %s", r.ID, r.Description))
 			if r.Mitigation != "" {
-				b.WriteString(" — 缓解: " + r.Mitigation)
+				b.WriteString(prompts.Text(l, prompts.MarkdownRiskMitigation, prompts.Args{"Text": r.Mitigation}))
 			}
 			b.WriteString("\n")
 		}
 	}
 	if len(doc.Glossary) > 0 {
-		b.WriteString("\n#### 术语表\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownGlossary, nil))
 		for _, g := range doc.Glossary {
 			b.WriteString(fmt.Sprintf("- **%s**: %s\n", g.Term, g.Definition))
 		}
 	}
-	writeBulletSection(&b, "待确认问题", doc.OpenQuestions)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownOpenQuestions, nil), doc.OpenQuestions)
 	return strings.TrimRight(b.String(), "\n")
 }
 
@@ -636,13 +638,13 @@ type researchDoc struct {
 func ParseResearch(args map[string]any) (researchDoc, error) {
 	var doc researchDoc
 	if err := decodeArgs(args, &doc); err != nil {
-		return doc, fmt.Errorf("解析调研失败: %w", err)
+		return doc, prompts.NewError(prompts.ProductResearchParse, prompts.Args{"Err": err})
 	}
 	doc.Title = strings.TrimSpace(doc.Title)
 	doc.Summary = strings.TrimSpace(doc.Summary)
 	doc.Recommendation = strings.TrimSpace(doc.Recommendation)
 	if doc.Summary == "" {
-		return doc, errors.New("summary 不能为空")
+		return doc, prompts.NewError(prompts.ProductSummaryRequired, nil)
 	}
 	qs := make([]researchQA, 0, len(doc.Questions))
 	for _, q := range doc.Questions {
@@ -667,13 +669,13 @@ func ParseResearch(args map[string]any) (researchDoc, error) {
 	}
 	doc.Findings = fs
 	if len(doc.Questions) == 0 && len(doc.Findings) == 0 {
-		return doc, errors.New("questions 与 findings 至少一类非空")
+		return doc, prompts.NewError(prompts.ProductResearchEmpty, nil)
 	}
 	return doc, nil
 }
 
 // RenderResearchMarkdown renders research.json. Raw content on parse error.
-func RenderResearchMarkdown(content string) string {
+func RenderResearchMarkdown(l lang.Tag, content string) string {
 	var doc researchDoc
 	if json.Unmarshal([]byte(content), &doc) != nil || doc.Summary == "" {
 		return content
@@ -684,16 +686,16 @@ func RenderResearchMarkdown(content string) string {
 	}
 	b.WriteString(doc.Summary + "\n")
 	if len(doc.Questions) > 0 {
-		b.WriteString("\n#### 调研问题\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownResearchQuestions, nil))
 		for _, q := range doc.Questions {
 			b.WriteString(fmt.Sprintf("- **%s** %s\n", q.ID, q.Question))
 			if q.Answer != "" {
-				b.WriteString("  - 答:" + q.Answer + "\n")
+				b.WriteString(prompts.Text(l, prompts.MarkdownResearchAnswer, prompts.Args{"Text": q.Answer}))
 			}
 		}
 	}
 	if len(doc.Findings) > 0 {
-		b.WriteString("\n#### 发现\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownFindings, nil))
 		for _, f := range doc.Findings {
 			b.WriteString(fmt.Sprintf("- **`%s` %s**", f.ID, f.Title))
 			if f.Detail != "" {
@@ -703,10 +705,10 @@ func RenderResearchMarkdown(content string) string {
 		}
 	}
 	if doc.Recommendation != "" {
-		b.WriteString("\n#### 建议\n" + doc.Recommendation + "\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownRecommendation, prompts.Args{"Text": doc.Recommendation}))
 	}
-	writeBulletSection(&b, "后续任务", doc.FollowUps)
-	writeBulletSection(&b, "参考", doc.References)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownFollowUpTasks, nil), doc.FollowUps)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownReferences, nil), doc.References)
 	return strings.TrimRight(b.String(), "\n")
 }
 
@@ -785,13 +787,13 @@ func normTestStatus(s string) string {
 func ParseTestResult(args map[string]any) (testResultDoc, error) {
 	var doc testResultDoc
 	if err := decodeArgs(args, &doc); err != nil {
-		return doc, fmt.Errorf("解析测试结果失败: %w", err)
+		return doc, prompts.NewError(prompts.ProductTestResultParse, prompts.Args{"Err": err})
 	}
 	doc.Summary = strings.TrimSpace(doc.Summary)
 	doc.Variances = strings.TrimSpace(doc.Variances)
 	doc.Assessment = strings.TrimSpace(doc.Assessment)
 	if doc.Summary == "" {
-		return doc, errors.New("summary 不能为空")
+		return doc, prompts.NewError(prompts.ProductSummaryRequired, nil)
 	}
 	cs := make([]testCase, 0, len(doc.Cases))
 	doc.Passed, doc.Failed, doc.Skipped = 0, 0, 0
@@ -808,7 +810,7 @@ func ParseTestResult(args map[string]any) (testResultDoc, error) {
 			doc.Passed++
 		case "skipped":
 			if c.Detail == "" {
-				return doc, fmt.Errorf("用例「%s」为 skipped,detail 必须写明未执行的原因", c.Name)
+				return doc, prompts.NewError(prompts.ProductSkippedCaseReason, prompts.Args{"Name": c.Name})
 			}
 			doc.Skipped++
 		default:
@@ -849,10 +851,10 @@ func checkPlanCoverageCases(items []planCoverageItem, cases []testCase) error {
 		for _, ref := range item.Cases {
 			st, ok := status[ref]
 			if !ok {
-				return fmt.Errorf("plan_coverage %s 关联的用例「%s」不在 cases 中(须与 cases[].name 完全一致)", item.PlanID, ref)
+				return prompts.NewError(prompts.ProductCoverageCaseUnknown, prompts.Args{"PlanID": item.PlanID, "Case": ref})
 			}
 			if item.Passed && st != "passed" {
-				return fmt.Errorf("plan_coverage %s 声明 passed=true,但关联用例「%s」状态为 %s;未实际通过的叶子请如实填 passed=false", item.PlanID, ref, st)
+				return prompts.NewError(prompts.ProductCoverageCaseNotPassed, prompts.Args{"PlanID": item.PlanID, "Case": ref, "Status": st})
 			}
 		}
 	}
@@ -986,7 +988,7 @@ func TestSkippedCount(content string) int {
 }
 
 // RenderTestResultMarkdown renders test_result.json. Raw on parse error.
-func RenderTestResultMarkdown(content string) string {
+func RenderTestResultMarkdown(l lang.Tag, content string) string {
 	var doc testResultDoc
 	if json.Unmarshal([]byte(content), &doc) != nil || doc.Summary == "" {
 		return content
@@ -994,7 +996,7 @@ func RenderTestResultMarkdown(content string) string {
 	var b strings.Builder
 	b.WriteString(doc.Summary + "\n")
 	if len(doc.Cases) > 0 {
-		b.WriteString(fmt.Sprintf("\n**结果**:✅ %d 通过 · ❌ %d 失败 · ⏭️ %d 跳过\n\n", doc.Passed, doc.Failed, doc.Skipped))
+		b.WriteString(prompts.Text(l, prompts.MarkdownTestTotals, prompts.Args{"Passed": doc.Passed, "Failed": doc.Failed, "Skipped": doc.Skipped}))
 		for _, c := range doc.Cases {
 			icon := "❌"
 			switch c.Status {
@@ -1011,7 +1013,7 @@ func RenderTestResultMarkdown(content string) string {
 		}
 	}
 	if len(doc.Defects) > 0 {
-		b.WriteString("\n#### 缺陷\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownDefects, nil))
 		for _, d := range doc.Defects {
 			line := "- " + d.Title
 			if d.Severity != "" {
@@ -1024,7 +1026,7 @@ func RenderTestResultMarkdown(content string) string {
 		}
 	}
 	if len(doc.PlanCoverage) > 0 {
-		b.WriteString("\n#### 计划贴合度\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownPlanCoverage, nil))
 		for _, item := range doc.PlanCoverage {
 			icon := "❌"
 			if item.Passed {
@@ -1039,27 +1041,27 @@ func RenderTestResultMarkdown(content string) string {
 				b.WriteString(" — " + item.Evidence)
 			}
 			if len(item.Cases) > 0 {
-				b.WriteString("(用例:" + strings.Join(item.Cases, "、") + ")")
+				b.WriteString(prompts.Text(l, prompts.MarkdownCoverageCases, prompts.Args{"Cases": strings.Join(item.Cases, prompts.Text(l, prompts.CommonListSeparator, nil))}))
 			}
 			b.WriteString("\n")
 		}
 	}
 	if doc.Variances != "" {
-		b.WriteString("\n#### 与计划偏差\n" + doc.Variances + "\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownVariances, prompts.Args{"Text": doc.Variances}))
 	}
 	if doc.Assessment != "" {
-		b.WriteString("\n#### 评估\n" + doc.Assessment + "\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownAssessment, prompts.Args{"Text": doc.Assessment}))
 	}
 	if n := len(doc.Screenshots); n > 0 {
-		b.WriteString(fmt.Sprintf("\n#### 测试截图(%d 张)\n", n))
+		b.WriteString(prompts.Text(l, prompts.MarkdownScreenshots, prompts.Args{"Count": n}))
 		for i, s := range doc.Screenshots {
 			cap := strings.TrimSpace(s.Caption)
 			if cap == "" {
-				cap = fmt.Sprintf("截图 %d", i+1)
+				cap = prompts.Text(l, prompts.MarkdownScreenshot, prompts.Args{"N": i + 1})
 			}
 			b.WriteString("- " + cap + "\n")
 		}
-		b.WriteString("\n在「产物」标签查看截图。\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownScreenshotsHint, nil))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -1118,15 +1120,15 @@ func normSeverity(s string) string {
 func ParseReview(args map[string]any) (reviewDoc, error) {
 	var doc reviewDoc
 	if err := decodeArgs(args, &doc); err != nil {
-		return doc, fmt.Errorf("解析评审失败: %w", err)
+		return doc, prompts.NewError(prompts.ProductReviewParse, prompts.Args{"Err": err})
 	}
 	doc.Summary = strings.TrimSpace(doc.Summary)
 	doc.Verdict = strings.ToLower(strings.TrimSpace(doc.Verdict))
 	if doc.Summary == "" {
-		return doc, errors.New("summary 不能为空")
+		return doc, prompts.NewError(prompts.ProductSummaryRequired, nil)
 	}
 	if !validVerdict(doc.Verdict) {
-		return doc, errors.New("verdict 须为 approve|approve_with_comments|request_changes|reject")
+		return doc, prompts.NewError(prompts.ProductVerdictInvalid, nil)
 	}
 	fs := make([]reviewFinding, 0, len(doc.Findings))
 	for _, f := range doc.Findings {
@@ -1149,16 +1151,16 @@ func ParseReview(args map[string]any) (reviewDoc, error) {
 }
 
 // RenderReviewMarkdown renders review.json. Raw on parse error.
-func RenderReviewMarkdown(content string) string {
+func RenderReviewMarkdown(l lang.Tag, content string) string {
 	var doc reviewDoc
 	if json.Unmarshal([]byte(content), &doc) != nil || doc.Summary == "" {
 		return content
 	}
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("**结论**:`%s`\n\n", doc.Verdict))
+	b.WriteString(prompts.Text(l, prompts.MarkdownReviewVerdict, prompts.Args{"Verdict": doc.Verdict}))
 	b.WriteString(doc.Summary + "\n")
 	if len(doc.Findings) > 0 {
-		b.WriteString("\n#### 评审意见\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownReviewFindings, nil))
 		for _, f := range doc.Findings {
 			loc := ""
 			if f.File != "" {
@@ -1173,11 +1175,11 @@ func RenderReviewMarkdown(content string) string {
 				b.WriteString("  - " + f.Detail + "\n")
 			}
 			if f.Suggestion != "" {
-				b.WriteString("  - 建议:" + f.Suggestion + "\n")
+				b.WriteString(prompts.Text(l, prompts.MarkdownReviewSuggestion, prompts.Args{"Text": f.Suggestion}))
 			}
 		}
 	}
-	writeBulletSection(&b, "待处理项", doc.ActionItems)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownActionItems, nil), doc.ActionItems)
 	return strings.TrimRight(b.String(), "\n")
 }
 
@@ -1227,12 +1229,12 @@ type implementationResultDoc struct {
 func ParseImplementationResult(args map[string]any) (implementationResultDoc, error) {
 	var doc implementationResultDoc
 	if err := decodeArgs(args, &doc); err != nil {
-		return doc, fmt.Errorf("解析实现结果失败: %w", err)
+		return doc, prompts.NewError(prompts.ProductImplementationResultParse, prompts.Args{"Err": err})
 	}
 	doc.Summary = strings.TrimSpace(doc.Summary)
 	doc.ChangeType = strings.TrimSpace(doc.ChangeType)
 	if doc.Summary == "" {
-		return doc, errors.New("summary 不能为空")
+		return doc, prompts.NewError(prompts.ProductSummaryRequired, nil)
 	}
 	cas := make([]implChangedArea, 0, len(doc.ChangedAreas))
 	for _, ca := range doc.ChangedAreas {
@@ -1248,7 +1250,7 @@ func ParseImplementationResult(args map[string]any) (implementationResultDoc, er
 }
 
 // RenderImplementationResultMarkdown renders implementation_result.json.
-func RenderImplementationResultMarkdown(content string) string {
+func RenderImplementationResultMarkdown(l lang.Tag, content string) string {
 	var doc implementationResultDoc
 	if json.Unmarshal([]byte(content), &doc) != nil || doc.Summary == "" {
 		return content
@@ -1259,7 +1261,7 @@ func RenderImplementationResultMarkdown(content string) string {
 	}
 	b.WriteString(doc.Summary + "\n")
 	if len(doc.ChangedAreas) > 0 {
-		b.WriteString("\n#### 改动\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownChanges, nil))
 		for _, ca := range doc.ChangedAreas {
 			b.WriteString("- **" + ca.Title + "**")
 			if ca.Detail != "" {
@@ -1268,9 +1270,9 @@ func RenderImplementationResultMarkdown(content string) string {
 			b.WriteString("\n")
 		}
 	}
-	writeBulletSection(&b, "测试", doc.Tests)
-	writeBulletSection(&b, "破坏性变更", doc.BreakingChanges)
-	writeBulletSection(&b, "后续", doc.FollowUps)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownTests, nil), doc.Tests)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownBreakingChanges, nil), doc.BreakingChanges)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownFollowUps, nil), doc.FollowUps)
 	return strings.TrimRight(b.String(), "\n")
 }
 

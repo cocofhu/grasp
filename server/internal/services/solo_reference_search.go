@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -30,12 +31,25 @@ type SoloReferenceItem struct {
 	LastActiveAt *time.Time `json:"lastActiveAt,omitempty"`
 }
 
-// ReferenceSearchError is a lane failure shown inside that lane only.
+// ReferenceSearchError is a lane's failure, shown inside that lane only:
+// code, message and params read like an API error, and reason is the GitHub
+// failure the picker branches on.
 type ReferenceSearchError struct {
-	Code         string `json:"code"`
-	Message      string `json:"message"`
-	RetryAfterMs int64  `json:"retryAfterMs,omitempty"`
+	Code         string         `json:"code"`
+	Message      string         `json:"message"`
+	Params       map[string]any `json:"params,omitempty"`
+	Reason       string         `json:"reason"`
+	RetryAfterMs int64          `json:"retryAfterMs,omitempty"`
 }
+
+// Search hints the picker shows when a lane cannot search; the web app
+// translates them.
+const (
+	referenceHintNoRepo               = "no_repo"
+	referenceHintQueryTooShort        = "query_too_short"
+	referenceHintDiscussionCredential = "discussion_credential"
+	referenceHintDiscussionNoRepo     = "discussion_no_repo"
+)
 
 // ReferenceSearchResult holds exactly one lane.
 type ReferenceSearchResult struct {
@@ -88,7 +102,8 @@ func (s *SoloService) searchReferences(ctx context.Context, row *models.SoloSess
 	case "artifact":
 		return (&ArtifactService{db: s.db}).searchArtifactReferences(ctx, q)
 	}
-	return ReferenceSearchResult{}, soloErr(http.StatusBadRequest, "reference_lane_invalid", "不支持的引用搜索类型 %q", q.Lane)
+	return ReferenceSearchResult{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceLaneInvalid, "unsupported reference search lane %q",
+		map[string]any{"lane": q.Lane}, q.Lane)
 }
 
 func (s *SoloService) searchSoloReferences(row *models.SoloSession, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
@@ -140,14 +155,11 @@ func (s *SoloService) searchGitHubReferences(ctx context.Context, row *models.So
 	}
 	found, err := search(ctx, req)
 	if err != nil {
-		res := ReferenceSearchResult{Lane: q.Lane, Items: []githubItem{}, Error: &ReferenceSearchError{Code: githubErrCode(err), Message: err.Error()}}
-		if res.Error.Code == "" {
-			res.Error.Code = githubErrUpstream
-		}
+		failure := &ReferenceSearchError{Code: apperr.GitHubFailed, Message: err.Error(), Reason: githubErrUpstream}
 		if ge, ok := err.(*githubError); ok {
-			res.Error.RetryAfterMs = ge.RetryAfter.Milliseconds()
+			failure.Code, failure.Params, failure.Reason, failure.RetryAfterMs = ge.TextCode, ge.Params, ge.Code, ge.RetryAfter.Milliseconds()
 		}
-		return res
+		return ReferenceSearchResult{Lane: q.Lane, Items: []githubItem{}, Error: failure}
 	}
 	return ReferenceSearchResult{Lane: q.Lane, Items: found.Items, Total: found.Total, NextPage: found.NextPage, Incomplete: found.Incomplete,
 		Source: found.Source, Hint: found.Hint, RateLimit: found.RateLimit, Counts: found.Counts}

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"backend/internal/i18n"
 	"backend/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -59,7 +60,7 @@ func ModelPOST(chats *service.ChatManager) gin.HandlerFunc {
 			model = strings.TrimSpace(*body.Model)
 		}
 		if !service.ModelSelectable(model) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "该模型不在当前配置中"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": i18n.T(i18n.ModelNotConfigured)})
 			return
 		}
 		effectiveModel := model
@@ -70,7 +71,7 @@ func ModelPOST(chats *service.ChatManager) gin.HandlerFunc {
 		if body.ReasoningEffort != nil {
 			effort = strings.TrimSpace(*body.ReasoningEffort)
 			if !bridge.ReasoningEffortSelectable(effectiveModel, effort) {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "该模型不支持所选思考强度"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": i18n.T(i18n.ModelEffortUnsupported)})
 				return
 			}
 		} else if !bridge.ReasoningEffortSelectable(effectiveModel, effort) {
@@ -80,7 +81,7 @@ func ModelPOST(chats *service.ChatManager) gin.HandlerFunc {
 		if body.ServiceTier != nil {
 			tier = strings.TrimSpace(*body.ServiceTier)
 			if !service.ServiceTierSelectable(effectiveModel, tier) {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "该模型不支持所选速度档位", "code": "service_tier_unavailable"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": i18n.T(i18n.ModelTierUnsupported), "code": "service_tier_unavailable"})
 				return
 			}
 		} else if !service.ServiceTierSelectable(effectiveModel, tier) {

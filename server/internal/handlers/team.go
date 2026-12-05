@@ -17,7 +17,7 @@ func (h *Handlers) BootstrapAgentTeam(c *gin.Context) {
 	}
 	var req services.TeamBootstrapRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	sess, err := h.Team.Bootstrap(req)
@@ -32,7 +32,7 @@ func (h *Handlers) BootstrapAgentTeam(c *gin.Context) {
 		default:
 			status = http.StatusInternalServerError
 		}
-		c.JSON(status, gin.H{"error": err.Error()})
+		writeErrorStatus(c, status, err)
 		return
 	}
 	c.JSON(http.StatusAccepted, sess)
@@ -47,10 +47,10 @@ func (h *Handlers) GetAgentTeamBootstrap(c *gin.Context) {
 	sess, err := h.Team.GetSession(c.Param("id"))
 	if err != nil {
 		if errors.Is(err, services.ErrTeamSessionNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusNotFound, err)
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, sess)
@@ -68,7 +68,7 @@ func (h *Handlers) RetryAgentTeamBootstrap(c *gin.Context) {
 		if errors.Is(err, services.ErrTeamSessionNotFound) {
 			status = http.StatusNotFound
 		}
-		c.JSON(status, gin.H{"error": err.Error()})
+		writeErrorStatus(c, status, err)
 		return
 	}
 	c.JSON(http.StatusAccepted, sess)

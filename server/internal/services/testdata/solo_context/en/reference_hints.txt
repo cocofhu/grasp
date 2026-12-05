@@ -1,0 +1,4 @@
+Read GitHub references directly with gh: gh issue view 7 -R acme/web; comments: gh issue view 7 -R acme/web --comments
+---
+Read the GitHub Discussion, its accepted answer and replies in the sandbox:
+python3 "${GRASP_RUNTIME_ROOT:-/opt/grasp-runtime}/current/scripts/read-github-discussion.py" https://github.com/acme/web/discussions/9

@@ -1,9 +1,9 @@
 package engine
 
 import (
-	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -64,13 +64,13 @@ func TestStartRunSnapshotsBoundRepos(t *testing.T) {
 
 	var before int64
 	db.Model(&models.Run{}).Count(&before)
-	if _, err := start(&[]models.RepoChoice{{ProjectID: "p-other"}}); err == nil || !strings.Contains(err.Error(), "没有绑定") {
+	if _, err := start(&[]models.RepoChoice{{ProjectID: "p-other"}}); !hasCode(err, apperr.RunRepoUnbound) {
 		t.Fatalf("unbound repository accepted: %v", err)
 	}
 	if err := db.Delete(&models.Project{}, "id = ?", "p-web").Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := start(nil); err == nil || !strings.Contains(err.Error(), "已删除") {
+	if _, err := start(nil); !hasCode(err, apperr.RunRepoDeleted) {
 		t.Fatalf("deleted repository accepted: %v", err)
 	}
 	var after int64

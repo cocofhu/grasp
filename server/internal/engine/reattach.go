@@ -3,6 +3,7 @@ package engine
 import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/rs/zerolog/log"
 )
 
@@ -70,7 +71,7 @@ func (e *Engine) reconcileInterrupted() {
 		}
 		logDB(e.db.Model(&models.StateRun{}).Where("id = ?", sr.ID).Updates(map[string]any{
 			"status": "cancelled",
-			"error":  "控制面重启，节点重新进入",
+			"error":  prompts.Text(e.nodeLanguageOf(sr.RunID, sr.NodeID), prompts.NodeRestartReentered, nil),
 		}), sr.RunID, "reconcile state_run")
 		if e.enqueueAdmission(sr.RunID, sr.NodeID, true) {
 			handled[sr.RunID] = true
@@ -136,7 +137,7 @@ func (e *Engine) reconcileInterrupted() {
 func (e *Engine) settlePendingHandoff(run *models.Run) bool {
 	if target, ok := e.pendingTransitionTarget(run); ok {
 		if run.Graph.FindNode(target) == nil {
-			e.failRun(run.ID, "流转目标不在图上: "+target)
+			e.failRun(run.ID, prompts.RunTargetMissing, prompts.Args{"Node": target})
 			log.Warn().Str("run_id", run.ID).Str("node_id", target).
 				Msg("startup reconciliation: transition target missing, run failed")
 			return true
@@ -242,7 +243,7 @@ func (e *Engine) reopenAbandonedConfirm(run *models.Run) bool {
 func (e *Engine) failStateRun(id uint, runID string) {
 	logDB(e.db.Model(&models.StateRun{}).Where("id = ?", id).Updates(map[string]any{
 		"status": "failed",
-		"error":  "服务重启中断,执行协程丢失,节点未收尾",
+		"error":  prompts.Text(e.runLanguage(runID), prompts.NodeRestartLost, nil),
 	}), runID, "reconcile state_run")
 }
 

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // PageArtifactName is the reserved single-file HTML page product.
@@ -101,13 +102,13 @@ func (h *Host) readAllowed(runID, token, name string) bool {
 	return h.artifactWriterNode(runID, token, name) == active
 }
 
-func readDeniedMsg(tool, name string) string {
-	return tool + " failed: 当前 Agent 未被授权读取产物 " + name + "(在 Agent 能力的「可读产物」中添加)"
+func (h *Host) readDeniedMsg(runID, tool, name string) string {
+	return h.text(runID, prompts.McpReadDenied, prompts.Args{"Tool": tool, "Name": name})
 }
 
-func toolDeniedMsg(tool string) string {
+func (h *Host) toolDeniedMsg(runID, tool string) string {
 	if s, ok := schemaForSetTool(tool); ok {
-		return tool + " 不可用:当前 Agent 未声明产物 " + s.Name + "(在 Agent 能力的「写产物」中添加)。"
+		return h.text(runID, prompts.McpToolDeniedProduct, prompts.Args{"Tool": tool, "Product": s.Name})
 	}
-	return tool + " 不可用:当前 Agent 未被授予该工具(在 Agent 能力的「工具」中添加)。"
+	return h.text(runID, prompts.McpToolDenied, prompts.Args{"Tool": tool})
 }

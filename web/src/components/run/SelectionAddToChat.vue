@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toRef } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { ReactAnnotation } from '@/lib/shared/types'
 import { useReviewTextSelection } from '@/lib/inbox/useReviewTextSelection'
 import { useToast } from '@/lib/composables/useToast'
@@ -14,17 +15,18 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const { t } = useI18n()
 
 const { visible, style, clearSelection, takeSelection, preserveOnMouseDown } = useReviewTextSelection({
   enabled: toRef(props, 'enabled'),
   root: toRef(props, 'root'),
-  onCrossField: () => toast.warn('请在同一字段内划选'),
+  onCrossField: () => toast.warn(t('pages.selectionChat.crossField')),
 })
 
 function onAdd() {
   const sel = takeSelection()
   if (!sel?.quote) {
-    toast.warn('没有可用选区')
+    toast.warn(t('pages.selectionChat.empty'))
     return
   }
   emit('add', {
@@ -45,7 +47,7 @@ function onAdd() {
       class="rounded-lg fixed z-50 inline-flex items-center border border-accent-2/55 bg-elevated shadow-lg"
       :style="style"
       role="toolbar"
-      aria-label="选区操作"
+      :aria-label="t('pages.selectionChat.toolbar')"
     >
       <button
         type="button"
@@ -54,7 +56,7 @@ function onAdd() {
         @mousedown="preserveOnMouseDown"
         @click="onAdd"
       >
-        添加到聊天 <span class="text-[11px] font-normal text-txt3">/ Add to Chat</span>
+        {{ t('pages.selectionChat.add') }}
       </button>
     </div>
   </Teleport>

@@ -7,6 +7,9 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // ExitInfo is the gateway's account of the sandbox container's last exit.
@@ -20,17 +23,17 @@ type ExitInfo struct {
 	At        time.Time `json:"at,omitempty"`
 }
 
-// Describe renders the exit for node errors and the timeline.
-func (e *ExitInfo) Describe() string {
+// Describe renders the exit for node errors and the timeline, in language l.
+func (e *ExitInfo) Describe(l lang.Tag) string {
 	switch {
 	case e.OOMKilled && e.MemoryMB > 0:
-		return fmt.Sprintf("沙箱 OOM 被杀(%dMiB)", e.MemoryMB)
+		return prompts.Text(l, prompts.TurnExitOomLimit, prompts.Args{"MB": e.MemoryMB})
 	case e.OOMKilled:
-		return "沙箱 OOM 被杀"
+		return prompts.Text(l, prompts.TurnExitOom, nil)
 	case e.Reason == "Evicted":
-		return strings.TrimSpace("沙箱被驱逐 " + e.Message)
+		return strings.TrimSpace(prompts.Text(l, prompts.TurnExitEvicted, prompts.Args{"Message": e.Message}))
 	}
-	return fmt.Sprintf("沙箱容器退出(%s,退出码 %d)", e.Reason, e.ExitCode)
+	return prompts.Text(l, prompts.TurnExitCode, prompts.Args{"Reason": e.Reason, "Code": e.ExitCode})
 }
 
 // ErrExitUnknown means the gateway cannot report exits (older gateway, or the
@@ -58,7 +61,12 @@ type ExitError struct {
 	Exit *ExitInfo
 }
 
-func (e *ExitError) Error() string { return e.Exit.Describe() + ": " + e.Err.Error() }
+func (e *ExitError) Error() string { return e.Text(lang.Default) }
+
+// Text renders the exit and its cause in language l.
+func (e *ExitError) Text(l lang.Tag) string {
+	return e.Exit.Describe(l) + ": " + prompts.Message(l, e.Err)
+}
 func (e *ExitError) Unwrap() error { return e.Err }
 
 var (

@@ -31,13 +31,13 @@ func (b *Bridge) permissionChooser(ctx context.Context, rpcID json.RawMessage, r
 		"rpcId":  key,
 		"params": rawParams,
 	})
-	log.Printf("perm %s: 等待用户选择 rpcIdKey=%q", b.AgentLogPrefix(), key)
+	log.Printf("perm %s: waiting for the user's choice rpcIdKey=%q", b.AgentLogPrefix(), key)
 	select {
 	case <-ctx.Done():
-		log.Printf("perm %s: 超时/取消 rpcIdKey=%q: %v", b.AgentLogPrefix(), key, ctx.Err())
+		log.Printf("perm %s: timed out or cancelled rpcIdKey=%q: %v", b.AgentLogPrefix(), key, ctx.Err())
 		return "", ctx.Err()
 	case opt := <-ch:
-		log.Printf("perm %s: 已选择 rpcIdKey=%q optionId=%q", b.AgentLogPrefix(), key, opt)
+		log.Printf("perm %s: chosen rpcIdKey=%q optionId=%q", b.AgentLogPrefix(), key, opt)
 		return opt, nil
 	}
 }
@@ -47,15 +47,15 @@ func (b *Bridge) ResolvePermission(rpcID, optionID string) error {
 	ch, ok := b.permWait[rpcID]
 	b.mu.Unlock()
 	if !ok {
-		log.Printf("perm %s: ResolvePermission 无等待中的请求 rpcId=%q", b.AgentLogPrefix(), rpcID)
+		log.Printf("perm %s: ResolvePermission has no pending request rpcId=%q", b.AgentLogPrefix(), rpcID)
 		return fmt.Errorf("unknown permission request %q", rpcID)
 	}
 	select {
 	case ch <- optionID:
-		log.Printf("perm %s: ResolvePermission 已投递 rpcId=%q optionId=%q", b.AgentLogPrefix(), rpcID, optionID)
+		log.Printf("perm %s: ResolvePermission delivered rpcId=%q optionId=%q", b.AgentLogPrefix(), rpcID, optionID)
 		return nil
 	default:
-		log.Printf("perm %s: ResolvePermission 通道已满（重复提交?） rpcId=%q", b.AgentLogPrefix(), rpcID)
+		log.Printf("perm %s: ResolvePermission channel full (submitted twice?) rpcId=%q", b.AgentLogPrefix(), rpcID)
 		return fmt.Errorf("permission channel full for %q", rpcID)
 	}
 }

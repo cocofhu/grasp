@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,6 +19,8 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/plumbing/storer"
 	"github.com/go-git/go-git/v5/storage/filesystem"
+
+	"github.com/cocofhu/grasp/internal/apperr"
 )
 
 const (
@@ -30,10 +33,9 @@ const (
 )
 
 var (
-	ErrVcsReasonRequired = errors.New("变更原因不能为空")
-	ErrVcsRevisionMiss   = errors.New("目标版本不存在")
-	ErrVcsGitFailed      = errors.New("版本记录失败")
-	ErrVcsNoChanges      = git.ErrEmptyCommit
+	ErrVcsRevisionMiss = apperr.New(http.StatusNotFound, apperr.VCSRevisionNotFound, "revision not found", nil)
+	ErrVcsGitFailed    = apperr.New(http.StatusInternalServerError, apperr.VCSFailed, "workspace version record failed", nil)
+	ErrVcsNoChanges    = git.ErrEmptyCommit
 )
 
 // VcsCommitMeta is metadata stored in each workspace revision.
@@ -185,7 +187,6 @@ func (v *WorkspaceVcsService) ensureBaseline(agent string) error {
 	_, err = v.commitAll(repo, VcsCommitMeta{
 		Author:  "system",
 		Source:  VcsSourceSystem,
-		Reason:  "基线",
 		Changes: []VcsPathChange{{Path: ".", Op: "baseline"}},
 	}, true)
 	return err
@@ -278,9 +279,6 @@ func (v *WorkspaceVcsService) EnsureBaseline(agent string) error {
 
 // CommitChange records one workspace mutation as a single revision.
 func (v *WorkspaceVcsService) CommitChange(agent string, meta VcsCommitMeta) (string, error) {
-	if strings.TrimSpace(meta.Reason) == "" && meta.Source != VcsSourceSystem {
-		return "", ErrVcsReasonRequired
-	}
 	repo, err := v.openRepo(agent)
 	if err != nil {
 		return "", err
@@ -444,9 +442,6 @@ func checkoutTree(workTree string, tree *object.Tree) error {
 
 // RestoreRevision restores workspace to target sha and appends a restore revision.
 func (v *WorkspaceVcsService) RestoreRevision(agent, sha, author, reason string) (string, error) {
-	if strings.TrimSpace(reason) == "" {
-		return "", ErrVcsReasonRequired
-	}
 	if err := v.ensureBaseline(agent); err != nil {
 		return "", err
 	}
@@ -541,9 +536,6 @@ func DiffAgentFiles(before, after []AgentFile) []VcsPathChange {
 
 // CommitStudioSave records each changed path as its own revision with shared reason.
 func (v *WorkspaceVcsService) CommitStudioSave(agent string, before, after []AgentFile, author, reason string) ([]string, error) {
-	if strings.TrimSpace(reason) == "" {
-		reason = "Studio 保存"
-	}
 	changes := DiffAgentFiles(before, after)
 	if len(changes) == 0 {
 		return nil, nil

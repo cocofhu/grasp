@@ -92,7 +92,7 @@ func TestSSHKeyHandlersCRUD(t *testing.T) {
 	if w := doJSON(r, http.MethodPost, "/api/me/ssh-keys", "bob", string(body)); w.Code != http.StatusConflict {
 		t.Fatalf("duplicate = %d", w.Code)
 	}
-	if w := doJSON(r, http.MethodPost, "/api/me/ssh-keys", "alice", `{"publicKey":"nope"}`); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "无法识别") {
+	if w := doJSON(r, http.MethodPost, "/api/me/ssh-keys", "alice", `{"publicKey":"nope"}`); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"code":"ssh_key_invalid"`) {
 		t.Fatalf("invalid = %d %s", w.Code, w.Body)
 	}
 	if w := doJSON(r, http.MethodPost, "/api/me/ssh-keys", "alice", `{`); w.Code != http.StatusBadRequest {

@@ -68,6 +68,8 @@ type publicPageFrame struct {
 	Tab     string         `json:"tab"`
 	ID      string         `json:"id"`
 	OK      bool           `json:"ok"`
+	Code    string         `json:"code"`
+	Params  map[string]any `json:"params"`
 	Error   string         `json:"error"`
 	Note    string         `json:"note"`
 	State   map[string]any `json:"state"`
@@ -87,7 +89,7 @@ func handlePublicPageFrame(pc *pagebridge.Conn, data []byte) {
 		pc.SetControl(f.On, f.Visible)
 	case "page_result":
 		if f.ID != "" {
-			pc.Deliver(f.ID, pagebridge.Result{OK: f.OK, Error: f.Error, Note: f.Note, State: f.State})
+			pc.Deliver(f.ID, pagebridge.Result{OK: f.OK, Code: f.Code, Params: f.Params, Error: f.Error, Note: f.Note, State: f.State})
 		}
 	}
 }

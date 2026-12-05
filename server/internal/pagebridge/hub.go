@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 type Status string
@@ -36,14 +38,14 @@ const (
 )
 
 var (
-	ErrBadSession = errors.New("缺少或无效的 session_id:请使用本轮对话说明里给出的 session_id;如果本轮没有给出,说明这一轮不是由用户发起的,不能操作页面")
-	ErrOffline    = errors.New("用户没有打开允许 Agent 操作的直连预览页(或已关闭开关);请在回复里请用户在预览页抽屉打开「允许 Agent 操作页面」")
-	ErrPaused     = errors.New("用户已切到其他标签页,预览页暂停操作;请在回复里请用户切回预览页后再继续")
-	ErrTimeout    = errors.New("页面没有在规定时间内返回结果,操作结果未知;页面可能弹出了 alert/confirm 等对话框,需要用户手动关闭。请先调用 page_state 确认页面现状,仍无响应时请用户查看预览页")
-	ErrStopped    = errors.New("用户停止了页面操作")
-	ErrCancelled  = errors.New("本轮已取消,页面操作已停止")
-	ErrLost       = errors.New("页面在操作过程中断开且没有恢复,操作结果无法确认")
-	ErrPinnedGone = errors.New("本轮页面操作所在的标签页已关闭或关掉了开关;本轮不会改用其他标签页,请在回复里请用户回到那个预览页重新打开「允许 Agent 操作页面」")
+	ErrBadSession = prompts.NewError(prompts.PageBridgeBadSession, nil)
+	ErrOffline    = prompts.NewError(prompts.PageBridgeOffline, nil)
+	ErrPaused     = prompts.NewError(prompts.PageBridgePaused, nil)
+	ErrTimeout    = prompts.NewError(prompts.PageBridgeTimeout, nil)
+	ErrStopped    = prompts.NewError(prompts.PageBridgeStopped, nil)
+	ErrCancelled  = prompts.NewError(prompts.PageBridgeCancelled, nil)
+	ErrLost       = prompts.NewError(prompts.PageBridgeLost, nil)
+	ErrPinnedGone = prompts.NewError(prompts.PageBridgePinnedGone, nil)
 	errLost       = errors.New("controller lost")
 )
 
@@ -62,10 +64,15 @@ type Command struct {
 
 // Result is what the page reported for a command.
 type Result struct {
-	OK    bool           `json:"ok"`
-	Error string         `json:"error,omitempty"`
-	Note  string         `json:"note,omitempty"`
-	State map[string]any `json:"state,omitempty"`
+	OK bool `json:"ok"`
+	// Code names the page executor's own outcome, worded for the Agent by
+	// the server; Params fill it. Error and Note pass through what the page
+	// controller said, and are all that older executors send.
+	Code   string         `json:"code,omitempty"`
+	Params map[string]any `json:"params,omitempty"`
+	Error  string         `json:"error,omitempty"`
+	Note   string         `json:"note,omitempty"`
+	State  map[string]any `json:"state,omitempty"`
 	// Unconfirmed means the page went away mid-command; State, when present,
 	// is the page as it looked after it came back.
 	Unconfirmed bool `json:"-"`

@@ -733,7 +733,6 @@ function editWorkflow() {
                       :index="i"
                       :member="m"
                       :capabilities="templateFor(m.templateId)?.capabilities"
-                      :summary="templateFor(m.templateId)?.summary"
                       :name-placeholder="t('pages.onboarding.team.namePlaceholder')"
                       :default-model-id="selectedModel?.id || ''"
                       :default-model-backend="selectedModel?.backend"

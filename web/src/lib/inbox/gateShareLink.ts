@@ -2,7 +2,8 @@ import type { LiveCtx, LiveEvent } from '@/lib/inbox/liveVariants'
 import type { AgentPart, Artifact, ClarifyImage, ClarifyInboxItem, ClarifyTurn, GateInboxItem, GateShareInboxStatus, InboxItem, ReactForm, ReactQuestion } from '@/lib/shared/types'
 import type { EmbedTicket } from '@/lib/inbox/embedChat'
 import type { AgentInteraction, ReferenceInput } from '@/lib/api/apiTypes'
-import { localizedErrorText } from '@/lib/api/httpCore'
+import { apiErrorText } from '@/lib/api/apiErrors'
+import { acceptLanguage } from '@/lib/shared/i18n'
 
 export const GATE_SHARE_TTL_TIERS = ['1h', '8h', '24h', '72h', '7d'] as const
 export type GateShareTTLTier = (typeof GATE_SHARE_TTL_TIERS)[number]
@@ -51,6 +52,7 @@ function publicShareHeaders(token?: string, json = false): Record<string, string
   const headers: Record<string, string> = {
     [GATE_SHARE_REQUEST_HEADER]: '1',
     [GATE_SHARE_VISITOR_HEADER]: getShareVisitorId(),
+    ...acceptLanguage(),
   }
   if (token != null) headers[GATE_SHARE_TOKEN_HEADER] = token
   if (json) headers['Content-Type'] = 'application/json'
@@ -124,9 +126,9 @@ export function inboxShareKind(item: InboxItem | null | undefined): 'human_gate'
   return isReviewInboxItem(item) || isClarifyInboxItem(item) ? 'review' : 'human_gate'
 }
 
-/** Public responses carry a machine code in `error` and Chinese copy in `message`. */
-export function publicShareErrorText(body: { error?: string; message?: string }, fallback: string): string {
-  return localizedErrorText(body.error, body.message || body.error || fallback)
+/** Older public responses carry the code in `error`. */
+export function publicShareErrorText(body: { code?: string; error?: string; message?: string; params?: Record<string, unknown> }, fallback: string): string {
+  return apiErrorText({ ...body, code: body.code ?? body.error }, fallback)
 }
 
 function publicShareError(res: Response, body: { error?: string; message?: string }, status?: string) {

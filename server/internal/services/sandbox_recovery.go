@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	"github.com/google/uuid"
@@ -275,7 +276,7 @@ func (s *SandboxService) recordReclaimFailure(ctx context.Context, row *models.S
 	// has stopped. Releasing quota is not a claim that its backup cleanup or
 	// physical storage reclamation has completed; wake must finish this intent.
 	_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND recovery_phase = ? AND cleanup_pending = ?", row.ID, row.RecoveryPhase, false).Updates(map[string]any{
-		"status": next, "error": "保存或释放未完成，可重试：" + truncErr(cause),
+		"status": next, "error": failureText(s.rowLanguage(row), prompts.NewError(prompts.StatusReclaimIncomplete, prompts.Args{"Detail": cause})),
 	}).Error
 }
 
@@ -396,7 +397,7 @@ func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*san
 		if probeErr == nil && (observed == "stopped" || observed == "exited") {
 			failedStatus = "stopped"
 		}
-		_ = s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"status": failedStatus, "error": "恢复未完成，恢复点仍保留：" + truncErr(err)}).Error
+		_ = s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"status": failedStatus, "error": failureText(s.rowLanguage(row), prompts.NewError(prompts.StatusRestoreIncompleteKept, prompts.Args{"Detail": err}))}).Error
 		return nil, false, err
 	}
 	sb.Password = row.Token
@@ -600,7 +601,7 @@ func (s *SandboxService) reconcileRecoveryState(ctx context.Context, row *models
 	if row.Status == "resuming" && kind == "snapshot" && observed == "running" {
 		status = "running"
 	}
-	if err := s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ?", row.ID, row.Status).Updates(map[string]any{"status": status, "recovery_kind": kind, "recovery_phase": "", "error": "服务重启中断操作，已核对环境状态"}).Error; err != nil {
+	if err := s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ?", row.ID, row.Status).Updates(map[string]any{"status": status, "recovery_kind": kind, "recovery_phase": "", "error": prompts.Text(s.rowLanguage(row), prompts.StatusRestartReconciled, nil)}).Error; err != nil {
 		return
 	}
 	if row.Purpose == SandboxPurposeSolo {

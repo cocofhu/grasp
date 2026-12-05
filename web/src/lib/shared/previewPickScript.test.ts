@@ -1183,7 +1183,7 @@ describe('preview-pick.js page control', () => {
     send({ type: EMBED_CMD_MESSAGE, nonce: 'n1', action: 'state', args: {} })
     await settle()
     expect(results(inbox)).toEqual([
-      expect.objectContaining({ nonce: 'n1', ok: false, error: '用户没有开启页面操作' }),
+      expect.objectContaining({ nonce: 'n1', ok: false, code: 'control_off' }),
     ])
   })
 
@@ -1279,7 +1279,7 @@ describe('preview-pick.js page control', () => {
     script.dispatchEvent(new p.win.Event('error') as unknown as Event)
     await settle()
     await settle()
-    expect(results(inbox)).toEqual([expect.objectContaining({ nonce: 'c', ok: false, error: expect.stringContaining('CSP') })])
+    expect(results(inbox)).toEqual([expect.objectContaining({ nonce: 'c', ok: false, code: 'script_blocked' })])
   })
 
   it('ignores control messages from other origins', async () => {

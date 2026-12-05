@@ -6,13 +6,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	gatenode "github.com/cocofhu/grasp/internal/models/nodereg"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 
 	"github.com/rs/zerolog/log"
 )
@@ -70,7 +74,7 @@ func (e *Engine) SaveGateArtifact(runID, gateNodeID, name, content, ifMatch stri
 
 	produces := collectUpstreamProduces(c, node)
 	if !gatenode.GateAllowsArtifact(node, name, produces) {
-		return nil, fmt.Errorf("产物 %q 不是该门禁的主产物，不可编辑", name)
+		return nil, apperr.New(http.StatusBadRequest, apperr.GateArtifactNotPrimary, fmt.Sprintf("artifact %q is not this gate's primary artifact", name), map[string]any{"name": name})
 	}
 
 	storeKind := ""
@@ -78,7 +82,7 @@ func (e *Engine) SaveGateArtifact(runID, gateNodeID, name, content, ifMatch stri
 		storeKind = a.Kind
 	}
 	if gatenode.IsNonTextPrimary(name, storeKind) {
-		return nil, fmt.Errorf("产物 %q 为非文本主产物，只读不可保存", name)
+		return nil, errArtifactReadonly(name)
 	}
 
 	norm, err := mcp.ValidateHumanArtifactContent(name, content)
@@ -120,7 +124,7 @@ func (e *Engine) SaveGateArtifact(runID, gateNodeID, name, content, ifMatch stri
 		}
 	}
 
-	detail := fmt.Sprintf("人改产物 name=%s kind=%s size=%d reviewer=operator", norm.Name, norm.Kind, len(norm.Content))
+	detail := c.runText(prompts.TraceGateArtifactEdit, prompts.Args{"Name": norm.Name, "Kind": norm.Kind, "Size": len(norm.Content)})
 	e.appendTrace(c, models.TraceEntry{NodeID: gateNodeID, Event: "artifact_edit", Detail: detail})
 
 	// Notify UI subscribers (run detail / inbox) to refresh.
@@ -165,7 +169,7 @@ func (e *Engine) loadPendingGate(runID, gateNodeID string) (*execCtx, models.Gat
 	case "waiting_human":
 		// ok
 	default:
-		return nil, models.Gate{}, nil, fmt.Errorf("run 状态 %q 不允许编辑产物（需要 waiting_human）", c.run.Status)
+		return nil, models.Gate{}, nil, apperr.New(http.StatusConflict, apperr.GateRunNotWaiting, "artifacts cannot be edited while the run is "+c.run.Status, map[string]any{"status": c.run.Status})
 	}
 	node := c.graph.FindNode(gateNodeID)
 	if node == nil || node.Type != "human_gate" {
@@ -237,7 +241,7 @@ func (e *Engine) syncUpstreamOutputs(c *execCtx, gate *models.Gate, gateNode *mo
 	if outs == nil {
 		outs = map[string]any{}
 	}
-	applyHumanArtifactOutputs(outs, norm)
+	applyHumanArtifactOutputs(c.nodeLanguage(upNodeID), outs, norm)
 	sr.Outputs = outs
 	logDB(e.db.Omit(stateRunTakeoverCols...).Save(&sr), c.run.ID, "sync upstream outputs after human artifact edit")
 	c.nodeOutputs[upNodeID] = outs
@@ -328,7 +332,7 @@ func (e *Engine) syncAfterPrimaryArtifactWrite(runID, nodeID, name, content, kin
 		// Structured products: keep raw JSON + rendered markdown when possible.
 		outs[outKey+"_json"] = content
 		if render := structuredRenderForArtifact(name); render != nil {
-			outs[outKey] = render(content)
+			outs[outKey] = render(e.host.ActiveLanguage(runID), content)
 		}
 	}
 	sr.Outputs = outs
@@ -371,7 +375,7 @@ func (e *Engine) noteArtifactVisitWrite(runID, nodeID, name string) {
 
 // structuredRenderForArtifact returns a markdown renderer for known structured
 // artifact names, or nil when the artifact has no companion markdown output.
-func structuredRenderForArtifact(name string) func(string) string {
+func structuredRenderForArtifact(name string) func(lang.Tag, string) string {
 	switch name {
 	case mcp.ResearchArtifactName:
 		return mcp.RenderResearchMarkdown

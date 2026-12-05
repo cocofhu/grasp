@@ -70,7 +70,7 @@ func maxChatsFromEnv() int {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 1 {
-		log.Printf("acp-bridge: SANDBOX_MAX_CHATS=%q 无效，使用默认 %d", v, DefaultMaxChats)
+		log.Printf("acp-bridge: SANDBOX_MAX_CHATS=%q is invalid, using the default %d", v, DefaultMaxChats)
 		return DefaultMaxChats
 	}
 	return n
@@ -220,7 +220,7 @@ func (m *ChatManager) Create(title, model string) (*Bridge, error) {
 	b.model = strings.TrimSpace(model)
 	m.chats[id] = b
 	m.order = append(m.order, id)
-	log.Printf("acp-bridge: 新建会话 chat=%s title=%q model=%q", id, title, b.model)
+	log.Printf("acp-bridge: new session chat=%s title=%q model=%q", id, title, b.model)
 	return b, nil
 }
 
@@ -257,7 +257,7 @@ func (m *ChatManager) Delete(id string) error {
 		return ErrChatNotFound
 	}
 	b.shutdown()
-	log.Printf("acp-bridge: 已删除会话 chat=%s", id)
+	log.Printf("acp-bridge: deleted session chat=%s", id)
 	return nil
 }
 

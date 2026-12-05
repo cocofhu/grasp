@@ -5,14 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/gateshare"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 
 	"github.com/google/uuid"
@@ -34,6 +38,8 @@ const (
 // ErrVisitorsFull is returned when a link already has its maximum number of
 // concurrent visitor lanes.
 var ErrVisitorsFull = runtime.ErrVisitorsFull
+
+var errVisitorUnsupported = apperr.New(http.StatusNotImplemented, apperr.VisitorUnsupported, "the execution backend does not support visitor conversations", nil)
 
 // VisitorTarget names one share-link visitor lane on a producer session.
 type VisitorTarget struct {
@@ -74,7 +80,7 @@ func (e *Engine) EnqueueVisitorTurn(t VisitorTarget, text string, images []model
 		return 0, errors.New("server is shutting down")
 	}
 	if _, ok := e.provider.(runtime.VisitorLaneProvider); !ok {
-		return 0, errors.New("当前执行后端不支持访客对话")
+		return 0, errVisitorUnsupported
 	}
 	if strings.TrimSpace(text) == "" && len(images) == 0 && len(annotations) == 0 {
 		return 0, errors.New("text, images, or annotations required")
@@ -92,7 +98,7 @@ func (e *Engine) EnqueueVisitorTurn(t VisitorTarget, text string, images []model
 	item := &reviewQueueItem{
 		ID:          uuid.NewString(),
 		Text:        text,
-		Effective:   renderReviewHuman(text, annotations),
+		Effective:   renderReviewHuman(e.nodeLanguageOf(t.RunID, t.ProducerID), text, annotations),
 		Images:      images,
 		Annotations: annotations,
 		Source:      firstNonEmptyStr(t.Source, "node"),
@@ -340,7 +346,7 @@ func (e *Engine) loadOrSeedVisitorConversation(s *reviewSession) (*models.GateSh
 func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item *reviewQueueItem) (interrupted bool, err error) {
 	vp, ok := e.provider.(runtime.VisitorLaneProvider)
 	if !ok {
-		return false, errors.New("当前执行后端不支持访客对话")
+		return false, errVisitorUnsupported
 	}
 	c, err := e.loadCtx(s.runID)
 	if err != nil {
@@ -348,14 +354,14 @@ func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item 
 	}
 	producer := c.graph.FindNode(s.producerID)
 	if producer == nil {
-		return false, errors.New("上游生产节点不存在")
+		return false, errReviewProducerMissing
 	}
 	conv, err := e.loadOrSeedVisitorConversation(s)
 	if err != nil {
 		return false, err
 	}
 	if item.Command.ChangesContext() {
-		conv.Messages = appendContextCommand(conv.Messages, item)
+		conv.Messages = appendContextCommand(producer.EffectiveLanguage(), conv.Messages, item)
 		conv.LastActiveAt = time.Now()
 		if err := e.db.WithContext(ctx).Save(conv).Error; err != nil {
 			return ctx.Err() != nil, err
@@ -388,7 +394,7 @@ func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item 
 	req := e.nodeReq(c, producer)
 	req.UserSkill = item.Command.Skill
 	req.VisitorContextReset = ownContext.Pending
-	t := vp.VisitorTurn(ctx, req, s.lane, prelude, withPageSession(item.PageSession, item.Effective), item.Images, func(events []models.AcpEvent, busy bool) {
+	t := vp.VisitorTurn(ctx, req, s.lane, prelude, withPageSession(producer.EffectiveLanguage(), item.PageSession, item.Effective), item.Images, func(events []models.AcpEvent, busy bool) {
 		s.SetLiveEvents(events)
 		e.publishVisitorAcp(s, events, busy)
 	})
@@ -411,7 +417,8 @@ func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item 
 	}
 	applyReplyMetadata(&agentMsg, t)
 	if interrupted && strings.TrimSpace(agentMsg.Text) == "" {
-		agentMsg.Text = "(已中断)"
+		agentMsg.Text = prompts.Text(producer.EffectiveLanguage(), prompts.NodeReplyInterrupted, nil)
+		agentMsg.FailureKind = models.ReplyFailureInterrupted
 	}
 	agentMsg.Outcome = models.ReplyOutcome(agentMsg)
 	conv.Messages = append(conv.Messages, agentMsg)
@@ -475,27 +482,27 @@ func (e *Engine) visitorPrelude(c *execCtx, node *models.Node, msgs []models.Rea
 	if historyLen > len(msgs) {
 		historyLen = len(msgs)
 	}
+	l := node.EffectiveLanguage()
 	var b strings.Builder
-	b.WriteString("# 访客对话说明\n")
-	b.WriteString("你正在与一位通过临时审批链接访问的访客单独对话。其他访客各有独立会话,彼此不可见;")
-	b.WriteString("工作区与产物和本节点共享,可按访客意见就地修改。确认或驳回由访客在页面上操作,不要自行结束会话。\n")
+	b.WriteString(prompts.Text(l, prompts.EngineVisitorIntro, nil))
+	section := func(heading prompts.Key) { b.WriteString("\n" + prompts.Text(l, heading, nil) + "\n") }
 	if task := strings.TrimSpace(str(node.Config["prompt"])); task != "" {
-		b.WriteString("\n## 节点任务\n")
+		section(prompts.EngineVisitorTask)
 		b.WriteString(clipRunes(e.interpolate(c, task), visitorPreludeBlockChars))
 		b.WriteString("\n")
 	}
-	b.WriteString("\n## 当前产物\n")
+	section(prompts.EngineVisitorProduct)
 	b.WriteString(clipRunes(e.reviewSummaryMarkdown(c, node), visitorPreludeBlockChars))
 	b.WriteString("\n")
 	history := tailTurns(msgs[:historyLen], visitorPreludeHistoryTurns)
 	own := tailTurns(msgs[historyLen:], visitorPreludeOwnTurns)
 	if len(history) > 0 {
-		b.WriteString("\n## 节点此前的对话(节选)\n")
-		writePreludeTurns(&b, history)
+		section(prompts.EngineVisitorHistory)
+		writePreludeTurns(l, &b, history)
 	}
 	if len(own) > 0 {
-		b.WriteString("\n## 你与该访客此前的对话\n")
-		writePreludeTurns(&b, own)
+		section(prompts.EngineVisitorOwn)
+		writePreludeTurns(l, &b, own)
 	}
 	return b.String()
 }
@@ -514,11 +521,11 @@ func tailTurns(msgs []models.ReactMessage, n int) []models.ReactMessage {
 	return out
 }
 
-func writePreludeTurns(b *strings.Builder, msgs []models.ReactMessage) {
+func writePreludeTurns(l lang.Tag, b *strings.Builder, msgs []models.ReactMessage) {
 	for _, m := range msgs {
 		who := "Agent"
 		if m.Role == "human" {
-			who = "用户"
+			who = prompts.Text(l, prompts.HandoffRoleUser, nil)
 		}
 		fmt.Fprintf(b, "**%s**: %s\n\n", who, clipRunes(strings.TrimSpace(m.Text), visitorPreludeTurnChars))
 	}

@@ -1,0 +1,17 @@
+{
+  "apply_hint": "(make the changes the annotations above describe)",
+  "attachments": "[attachments] {{.List}}",
+  "bound": "{{.N}}. [{{.Kind}}] `{{.Ref}}`{{.Label}}\n   quoted text: \"{{.Quote}}\"",
+  "excerpt": "{{.N}}. [excerpt] quoted text: \"{{.Quote}}\"",
+  "header": "## Annotations for this turn (change exactly what they reference)\n",
+  "images": "{{.Count}} {{if eq .Count 1}}image{{else}}images{{end}}",
+  "kind_element": "page element",
+  "kind_field": "field path",
+  "note_below": "(see the text below)",
+  "page_url": "   page URL: {{.URL}}\n",
+  "pick_tag": "   tag: {{.Tag}}\n",
+  "pick_tag_text": "   tag: {{.Tag}} · visible text: \"{{.Text}}\"\n",
+  "pick_text": "   visible text: \"{{.Text}}\"\n",
+  "truncated": " (truncated)",
+  "unbound": "{{.N}}. [unbound] {{.Label}} → {{.Note}}\n"
+}

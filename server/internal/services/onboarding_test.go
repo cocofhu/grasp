@@ -3,10 +3,13 @@ package services_test
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/database"
@@ -248,6 +251,31 @@ func TestOnboardingBootstrapIdempotent(t *testing.T) {
 	}
 }
 
+func TestEnglishOnboardingPublishesLanguageWithLegacyAgent(t *testing.T) {
+	svc := newOnboardingHarness(t)
+	req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}
+	if _, err := svc.Bootstrap(req); err != nil {
+		t.Fatal(err)
+	}
+	agent, _ := svc.Skills.Get(services.OnboardingAgentNamesEN[0])
+	agent.Language = ""
+	if err := svc.Skills.Save(agent); err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.Bootstrap(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf, _ := svc.WF.Get(res.WorkflowID)
+	graph, err := svc.WF.VersionGraph(wf.ID, wf.PublishedVersion)
+	if err != nil || graph.Language != "en" {
+		t.Fatalf("published workflow: language=%q err=%v", graph.Language, err)
+	}
+	if saved, _ := svc.Skills.Get(agent.Name); saved.Language != "" {
+		t.Fatal("wizard overwrote existing Agent settings")
+	}
+}
+
 func TestOnboardingBootstrapLanguageSwitchReusesWorkflow(t *testing.T) {
 	svc := newOnboardingHarness(t)
 	req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}
@@ -436,6 +464,20 @@ func TestOnboardingBootstrapEnglishNamesLabelTheWorkflow(t *testing.T) {
 		if n.Label != name {
 			t.Fatalf("node %s label = %q, want %q", n.ID, n.Label, name)
 		}
+	}
+	assertNoChineseInGraph(t, wf.Graph)
+}
+
+// assertNoChineseInGraph fails on any Chinese text an English default
+// workflow would brief its Agents with: labels, prompts or other config.
+func assertNoChineseInGraph(t *testing.T, g models.Graph) {
+	t.Helper()
+	raw, err := json.Marshal(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := strings.IndexFunc(string(raw), func(r rune) bool { return unicode.Is(unicode.Han, r) }); i >= 0 {
+		t.Fatalf("English workflow graph has Chinese near %q", string(raw)[max(0, i-60):min(len(raw), i+60)])
 	}
 }
 
@@ -639,6 +681,7 @@ func TestCreateFromBaselineBindsEnglishSet(t *testing.T) {
 	if n := len(svc.Skills.List()); n != len(services.OnboardingAgentNamesEN) {
 		t.Fatalf("agents = %d, want %d", n, len(services.OnboardingAgentNamesEN))
 	}
+	assertNoChineseInGraph(t, wf.Graph)
 }
 
 func TestCreateFromBaselinePrefersChineseWhenBothSetsExist(t *testing.T) {
@@ -809,5 +852,30 @@ func TestOnboardingRejectsRevokedOrMissingReferences(t *testing.T) {
 				t.Fatal("unavailable reference created partial resources")
 			}
 		})
+	}
+}
+
+// An English wizard creates English Agents: their language and their role
+// packs, the Solo Agent included.
+func TestOnboardingBootstrapCreatesAgentsInWizardLanguage(t *testing.T) {
+	svc := newOnboardingHarness(t)
+	if _, err := svc.Bootstrap(services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range append(append([]string(nil), services.OnboardingAgentNamesEN...), services.OnboardingSoloAgentName) {
+		agent, ok := svc.Skills.Get(name)
+		if !ok {
+			t.Fatalf("missing Agent %s", name)
+		}
+		if agent.Language != "en" {
+			t.Errorf("%s language = %q, want en", name, agent.Language)
+		}
+		md, err := os.ReadFile(filepath.Join(svc.Skills.WorkDir(name), "AGENTS.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.ContainsFunc(string(md), func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+			t.Errorf("%s AGENTS.md is not English:\n%s", name, md)
+		}
 	}
 }

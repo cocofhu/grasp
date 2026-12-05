@@ -1,0 +1,5 @@
+{
+  "proxy_unreachable_body": "The platform cannot connect to the sandbox upstream <code>{{.Addr}}</code>.",
+  "proxy_unreachable_heading": "The {{.Channel}} channel is unreachable",
+  "proxy_unreachable_title": "{{.Channel}} is unreachable"
+}

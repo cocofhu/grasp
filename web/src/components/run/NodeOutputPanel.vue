@@ -5,6 +5,7 @@ import Icon from '../ui/Icon.vue'
 import StatusPill from '../ui/StatusPill.vue'
 import { renderMarkdown } from '@/lib/shared/markdown'
 import { fmtDuration } from '@/lib/shared/format'
+import { LANGUAGE_NAMES } from '@/lib/shared/locale'
 import { api } from '@/lib/api/api'
 import { nodeColor } from '@/data/nodeRegistry'
 import { useNodeDefs } from '@/lib/run/useNodeDefs'
@@ -18,6 +19,7 @@ import type { NodeRun, WFNode, Run, OutputCard } from '@/lib/shared/types'
 import { isClarifyNode as isClarifyAgent, isPreviewNode } from '@/lib/shared/clarifyInteractive'
 import { declaredProducts, hasTool, writesSchema } from '@/lib/workflow/agentCapabilities'
 import { getAgentProfile } from '@/lib/run/workflowIO'
+import { readOutputCards } from '@/lib/run/outputCards'
 
 const props = defineProps<{ node: WFNode; nodeRun: NodeRun; run: Run }>()
 
@@ -60,8 +62,7 @@ const hasRun = computed(() => props.nodeRun.status !== 'pending')
 
 const outputCards = computed<OutputCard[]>(() => {
   if (props.node.type !== 'output') return []
-  const raw = outputs.value.outputCards
-  return Array.isArray(raw) ? (raw as OutputCard[]) : []
+  return readOutputCards(outputs.value.outputCards)
 })
 const isOutputNode = computed(() => props.node.type === 'output')
 const showOutputMd = computed(() => !!props.nodeRun.outputMd && !isOutputNode.value)
@@ -287,6 +288,7 @@ function fileStatusClass(s: string): string {
 
     <div class="mb-3 flex flex-wrap gap-2 text-[11px] text-txt3">
       <span v-if="displayDuration != null" class="chip"><Icon name="clock" :size="11" /> {{ fmtDuration(displayDuration) }}</span>
+      <span v-if="node.type === 'agent' && node.language" class="chip" data-testid="node-output-language">{{ t('common.agentLanguage.current', { language: LANGUAGE_NAMES[node.language] }) }}</span>
     </div>
 
     <!-- ============ type-specific panel ============ -->

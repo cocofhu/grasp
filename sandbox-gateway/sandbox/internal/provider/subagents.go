@@ -3,9 +3,10 @@ package provider
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"time"
+
+	"backend/internal/i18n"
 )
 
 // SubagentPoll is how often a finished turn re-checks the subagents it waits
@@ -40,10 +41,10 @@ func AwaitSubagents(ctx context.Context, w SubagentWait) error {
 	if err == nil && n == 0 {
 		return nil
 	}
-	title := fmt.Sprintf("等待 %d 个子 Agent 完成", n)
+	title := i18n.T(i18n.WaitingSubagentsN, n)
 	if err != nil {
-		log.Printf("provider: 子 Agent 状态未知，继续等待: %v", err)
-		title = "等待子 Agent 完成"
+		log.Printf("provider: sub-Agent state unknown, still waiting: %v", err)
+		title = i18n.T(i18n.WaitingSubagents)
 	}
 	w.Emit(map[string]any{"sessionUpdate": "tool_call", "toolCallId": w.CallID, "status": "in_progress", "title": title})
 	end := func(status string) {
@@ -62,7 +63,7 @@ func AwaitSubagents(ctx context.Context, w SubagentWait) error {
 			return ErrSubagentHostExited
 		case <-tick.C:
 			if n, err = w.Running(ctx); err != nil {
-				log.Printf("provider: 子 Agent 状态未知，继续等待: %v", err)
+				log.Printf("provider: sub-Agent state unknown, still waiting: %v", err)
 			}
 		}
 	}

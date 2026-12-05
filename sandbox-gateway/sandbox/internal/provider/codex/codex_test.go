@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -68,7 +69,7 @@ func TestSandboxMode(t *testing.T) {
 func TestCodexAuthRejected(t *testing.T) {
 	for _, text := range []string{
 		"Not logged in", "refresh_token_reused", "401 Unauthorized at https://chatgpt.com/backend-api/codex",
-		codexLoginRepaste, "请重新粘贴登录文件",
+		i18n.T(i18n.CodexLoginRepaste), "请重新粘贴登录文件",
 	} {
 		if !codexAuthRejected(text) {
 			t.Fatalf("%q should be an auth rejection", text)

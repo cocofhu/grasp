@@ -107,7 +107,7 @@ func TestPreflightToolsDispatch(t *testing.T) {
 		return `{"jsonrpc":"2.0","id":` + itoa(id) + `,"method":"tools/call","params":{"name":"` + name + `","arguments":` + argsJSON + `}}`
 	}
 
-	h.SetActiveNode(runID, "n", capsPlain)
+	h.SetActiveNode(runID, "n", capsPlain, "")
 	if _, isErr := toolText(t, call(t, h, runID, tok, tc(1, "ask_form", `{"fields":[{"name":"h","label":"主机","type":"text"}]}`))); !isErr {
 		t.Fatal("ask_form on agent")
 	}
@@ -118,7 +118,7 @@ func TestPreflightToolsDispatch(t *testing.T) {
 		t.Fatal("ask_form bad token")
 	}
 
-	h.SetActiveNode(runID, "pf", capsPreflight)
+	h.SetActiveNode(runID, "pf", capsPreflight, "")
 	if _, isErr := toolText(t, call(t, h, runID, tok, tc(4, "ask_form", `{"fields":[]}`))); !isErr {
 		t.Fatal("ask_form empty fields")
 	}
@@ -160,7 +160,7 @@ func TestPreflightToolsDispatch(t *testing.T) {
 		t.Fatal("set_preflight empty summary")
 	}
 
-	if toolDeniedMsg("set_preflight") == "" || toolDeniedMsg("ask_form") == "" || toolDeniedMsg("other") == "" {
+	if h.toolDeniedMsg(runID, "set_preflight") == "" || h.toolDeniedMsg(runID, "ask_form") == "" || h.toolDeniedMsg(runID, "other") == "" {
 		t.Fatal("toolDeniedMsg")
 	}
 }

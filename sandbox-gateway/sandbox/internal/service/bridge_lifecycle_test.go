@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"backend/internal/i18n"
 	"backend/internal/provider"
 
 	"github.com/gorilla/websocket"
@@ -348,7 +349,7 @@ func TestSoloBrowserUploadIntroUsesMCPAndRunsOncePerSession(t *testing.T) {
 	files := []PromptImage{{Name: "report.txt", MimeType: "text/plain", Data: "aGk=", Ref: "blob:browser-upload"}}
 	prompt := send(sess, soloChatAction, msg, files)
 	file := filepath.Join(tmp, "sbx-attach", "browser-upload", "report.txt")
-	if !strings.HasPrefix(prompt, soloBrowserUploadIntro) ||
+	if !strings.HasPrefix(prompt, i18n.T(i18n.BrowserUploadIntro)) ||
 		!strings.Contains(prompt, msg) || !strings.Contains(prompt, file) {
 		t.Fatalf("missing attachment path or browser upload instructions: %q", prompt)
 	}
@@ -367,7 +368,7 @@ func TestSoloBrowserUploadIntroUsesMCPAndRunsOncePerSession(t *testing.T) {
 	fresh := native.(*lifeSess)
 	close(fresh.release)
 	const followUp = "继续上传报告"
-	want := soloBrowserUploadIntro + "\n\n此前对话（节选）：\n" + excerpt + "\n\n本轮用户消息：\n" + followUp
+	want := i18n.T(i18n.BrowserUploadIntro) + "\n\n此前对话（节选）：\n" + excerpt + "\n\n本轮用户消息：\n" + followUp
 	if prompt := send(fresh, soloChatAction, followUp, nil); prompt != want {
 		t.Fatalf("first prompt after compaction = %q, want %q", prompt, want)
 	}

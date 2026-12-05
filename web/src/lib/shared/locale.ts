@@ -9,6 +9,12 @@ import {
 
 export type { AppLocale }
 
+/** Each language named in itself, so it is recognizable whatever the UI language. */
+export const LANGUAGE_NAMES: Record<AppLocale, string> = {
+  en: 'English',
+  'zh-CN': '中文',
+}
+
 export const LOCALE_STORAGE_KEY = 'grasp-locale'
 const STORAGE_KEY = LOCALE_STORAGE_KEY
 

@@ -24,7 +24,7 @@ func (h *Handlers) CreateSoloEmbedTicket(c *gin.Context) {
 	}
 	sb, err := h.Solo.ResourceSandbox(c.Param("id"), user)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	if _, active := h.Preview.SoloPreviewSession(sb.RunID, user); !active || h.directPreviewOrigin(sb.RunID, "solo") == "" {

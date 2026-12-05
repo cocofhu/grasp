@@ -182,10 +182,10 @@ export function filesFromClipboard(e: ClipboardEvent): File[] {
 
 /** Human-readable reject toast: selection stage. */
 export function formatSelectRejectMessage(names: string[], maxMiB = SITE_ATTACH_MAX_MIB): string {
-  return `已拒绝超限文件：${names.join(', ')}。单文件上限 ${maxMiB} MiB，未进入待发送列表。`
+  return i18n.global.t('common.attachments.rejectedOnSelect', { names: names.join(', '), max: maxMiB })
 }
 
 /** Human-readable reject toast: send stage (blocks whole message). */
 export function formatSendRejectMessage(names: string[], maxMiB = SITE_ATTACH_MAX_MIB): string {
-  return `发送已阻止：存在超限文件（${names.join(', ')}）。上限 ${maxMiB} MiB，整条消息未发送。`
+  return i18n.global.t('common.attachments.rejectedOnSend', { names: names.join(', '), max: maxMiB })
 }

@@ -128,7 +128,7 @@ func (p codexProvider) Open(procCtx, handshakeCtx context.Context, opts provider
 		_ = s.Close()
 		return nil, errors.New(s.diagnostic(err.Error()))
 	}
-	log.Printf("codex: 已就绪 thread=%s bin=%s transport=app-server", s.threadID, path)
+	log.Printf("codex: ready thread=%s bin=%s transport=app-server", s.threadID, path)
 	return s, nil
 }
 

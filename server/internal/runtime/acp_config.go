@@ -39,6 +39,7 @@ func (c *acpProvider) buildConfigHome(req NodeReq, env map[string]string) (strin
 		BaseWorkDirSrc:   c.sharedWorkDir(req),
 		WorkDirSrc:       c.workDir(profile),
 		EmbeddedSkills:   liveVariantSkills(req),
+		Language:         req.Language,
 		IncludeGraspTool: hasGraspTool(specs),
 		OmitOutcomeRule:  req.Caps.Clarify(),
 		MCP:              specs,
@@ -382,8 +383,8 @@ func (c *acpProvider) mcpServers(req NodeReq) json.RawMessage {
 
 // runSession wires a sandbox ACP client to the run: its workspace, MCP
 // servers, idle limit and MCP tool-list generation.
-func (c *acpProvider) runSession(acp *sandbox.ACPClient, sb *sandbox.Sandbox, req NodeReq) *sandbox.ACPClient {
-	acp = acp.WithSession(sb.WorkspaceDir, c.mcpServers(req)).WithIdleTimeoutFunc(c.agentIdle)
+func (c *acpProvider) runSession(sb *sandbox.Sandbox, req NodeReq) *sandbox.ACPClient {
+	acp := sb.ACP(req.Language).WithSession(sb.WorkspaceDir, c.mcpServers(req)).WithIdleTimeoutFunc(c.agentIdle)
 	if c.host != nil {
 		runID := req.RunID
 		acp = acp.WithToolsGeneration(func() int { return c.host.ToolsListGeneration(runID) })

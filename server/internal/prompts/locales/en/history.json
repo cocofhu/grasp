@@ -1,0 +1,14 @@
+{
+  "excerpt": "\n(This is an excerpt; page through messages with {{.Tool}} for the full text.)",
+  "ledger_header": "User requirements and corrections (oldest first; newer corrections win):\n",
+  "ledger_item": "[User requirement · {{.ID}}] {{.Content}}\n\n",
+  "ledger_omitted": "({{.Count}} earlier user messages, {{.From}} to {{.To}}, are not in this record. Before relying on earlier constraints, page back with {{.Tool}}; do not infer current decisions from old requirements.)\n",
+  "new_conversation": "New conversation",
+  "reference_session_unavailable": "the referenced session was deleted or is unavailable",
+  "steer": "[User · added during the turn] {{.Text}}\n",
+  "steers_omitted": "({{.Count}} more additions from this turn are not included; read them with get_history.)\n",
+  "summary_empty": "Current task: {{.Title}}\nNo conversation yet.",
+  "summary_footer": "Recent messages are in messages; earlier text is behind next_cursor. Judge task progress by the assistant's actual results and the current workspace.",
+  "summary_task": "Current task: {{.Title}}\n",
+  "unavailable": "conversation history is unavailable"
+}

@@ -1,4 +1,6 @@
-import { isLoopbackHostname } from '@/lib/inbox/gateShareLink'
+import { readErrorBody } from '@/lib/api/apiErrors'
+import { acceptLanguage } from '@/lib/shared/i18n'
+import { isLoopbackHostname, publicShareErrorText } from '@/lib/inbox/gateShareLink'
 import type { AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
 import type { ThemeName } from '@/lib/shared/theme'
 import type { AppLocale } from '@/lib/shared/locale'
@@ -200,6 +202,8 @@ export function parseEmbedControlMessage(data: unknown): EmbedControlMessage | n
 export type EmbedCmdResult = {
   nonce: string
   ok: boolean
+  code?: string
+  params?: Record<string, unknown>
   error?: string
   note?: string
   state?: Record<string, unknown>
@@ -210,8 +214,8 @@ export function parseEmbedCmdResult(data: unknown): EmbedCmdResult | null {
   const m = data as Record<string, unknown>
   if (m.type !== EMBED_CMD_RESULT_MESSAGE || typeof m.nonce !== 'string' || !m.nonce) return null
   const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
-  const state = m.state && typeof m.state === 'object' && !Array.isArray(m.state) ? (m.state as Record<string, unknown>) : undefined
-  return { nonce: m.nonce, ok: m.ok === true, error: str(m.error), note: str(m.note), state }
+  const record = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined)
+  return { nonce: m.nonce, ok: m.ok === true, code: str(m.code), params: record(m.params), error: str(m.error), note: str(m.note), state: record(m.state) }
 }
 
 function pageControlKey(runId: string, nodeId: string): string {
@@ -266,12 +270,16 @@ export function previewSessionRequest(base: string, token: string, onExpired?: (
     const res = await fetch(base + path, {
       ...init,
       credentials: 'omit',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...acceptLanguage() },
     })
     if (res.status === 401) onExpired?.()
     if (!res.ok) {
-      const body = await res.json().catch(() => null)
-      throw Object.assign(new Error(body?.error || String(res.status)), { status: res.status, code: body?.code })
+      const body = await readErrorBody(res)
+      throw Object.assign(new Error(publicShareErrorText(body ?? {}, String(res.status))), {
+        status: res.status,
+        code: body?.code,
+        params: body?.params,
+      })
     }
     return decode(res)
   }

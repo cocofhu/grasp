@@ -46,7 +46,7 @@ func (h *Handlers) PublicAppPreviewReferences(c *gin.Context) {
 	}
 	res, err := h.Solo.SearchScopedReferences(c.Request.Context(), scope, q)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, res)

@@ -3,6 +3,8 @@ package kimicode
 import (
 	"strings"
 	"testing"
+
+	"backend/internal/i18n"
 )
 
 func TestExplainClassifiesFailuresWithoutTheKey(t *testing.T) {
@@ -10,13 +12,13 @@ func TestExplainClassifiesFailuresWithoutTheKey(t *testing.T) {
 	cases := []struct {
 		in, want string
 	}{
-		{"KIMI_CODE_API_KEY is unset", MsgMissingKey},
-		{"api_key_env KIMI_CODE_API_KEY missing", MsgMissingKey},
-		{"401 Unauthorized: invalid api key " + secret, MsgSiteMismatch},
-		{`{"error":{"type":"invalid_api_key"}}`, MsgSiteMismatch},
-		{"404 resource_not_found_error model " + secret, MsgModelUnavailable},
-		{"model does not exist", MsgModelUnavailable},
-		{"模型不存在", MsgModelUnavailable},
+		{"KIMI_CODE_API_KEY is unset", i18n.T(i18n.KimiMissingKey)},
+		{"api_key_env KIMI_CODE_API_KEY missing", i18n.T(i18n.KimiMissingKey)},
+		{"401 Unauthorized: invalid api key " + secret, i18n.T(i18n.KimiSiteMismatch)},
+		{`{"error":{"type":"invalid_api_key"}}`, i18n.T(i18n.KimiSiteMismatch)},
+		{"404 resource_not_found_error model " + secret, i18n.T(i18n.KimiModelUnavailable)},
+		{"model does not exist", i18n.T(i18n.KimiModelUnavailable)},
+		{"模型不存在", i18n.T(i18n.KimiModelUnavailable)},
 	}
 	for _, tc := range cases {
 		got := Explain(tc.in, secret)

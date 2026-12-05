@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
@@ -190,7 +191,7 @@ func (s *acpTimelineStore) stop(runID, nodeID string) {
 // startIngest polls the sandbox event log for runID/nodeID. busy gates the
 // poll: each pull dials the bridge /ws, so an idle parked session must not be
 // dialed every tick. A nil busy polls unconditionally.
-func (s *acpTimelineStore) startIngest(runID, nodeID, host string, port int, password string, busy func() bool) {
+func (s *acpTimelineStore) startIngest(runID, nodeID, host string, port int, password string, l lang.Tag, busy func() bool) {
 	if s == nil || host == "" || port <= 0 {
 		return
 	}
@@ -209,13 +210,13 @@ func (s *acpTimelineStore) startIngest(runID, nodeID, host string, port int, pas
 	if every <= 0 {
 		every = defaultTimelineIngestEvery
 	}
-	go s.ingestLoop(ctx, runID, nodeID, host, port, password, busy, every)
+	go s.ingestLoop(ctx, runID, nodeID, host, port, password, l, busy, every)
 }
 
-func (s *acpTimelineStore) ingestLoop(ctx context.Context, runID, nodeID, host string, port int, password string, busy func() bool, every time.Duration) {
+func (s *acpTimelineStore) ingestLoop(ctx context.Context, runID, nodeID, host string, port int, password string, l lang.Tag, busy func() bool, every time.Duration) {
 	// Keep one cookie for this ingest lifecycle; polling must not allocate a
 	// new bridge session (and hash the login secret) every two seconds.
-	reader := sandbox.NewEventLogReader(host, port, password)
+	reader := sandbox.NewEventLogReader(host, port, password).WithLanguage(l)
 	// Immediate first pull so cold page loads see history without waiting.
 	s.pull(ctx, runID, nodeID, reader)
 

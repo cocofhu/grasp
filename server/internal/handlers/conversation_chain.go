@@ -43,8 +43,7 @@ func (h *Handlers) ConversationChain(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "until_not_found", "message": "no such execution in the chain"})
 			return
 		}
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	if h.Eng != nil {

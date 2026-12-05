@@ -300,7 +300,8 @@
         "remove": "Remove",
         "saved": "Prices saved",
         "saveFailed": "Save failed"
-      }
+      },
+      "displayNameTooLong": "The display name can be at most {max} characters. Shorten it and save again."
     },
     "board": {
       "title": "Run board",
@@ -644,7 +645,52 @@
         "emptyRunsTitle": "No runs in this time range",
         "emptyRunsDesc": "Switch to",
         "outcomeOk": "OK",
-        "outcomeFail": "Failed"
+        "outcomeFail": "Failed",
+        "runHasMcp": "Includes MCP",
+        "mcpActions": {
+          "read_artifact": "read artifact {detail}",
+          "write_artifact": "write artifact {detail}",
+          "list_artifacts": "list artifacts",
+          "node_complete": "complete node",
+          "node_complete_status": "complete node · {detail}",
+          "ask_question": "ask question",
+          "ask_form": "ask form",
+          "list_run_history": "read run history",
+          "get_history": "read session history",
+          "read_reference": "read reference {detail}",
+          "get_history_detail": "read history detail {detail}",
+          "set_preview": "register preview",
+          "set_preview_label": "register preview · {detail}",
+          "set_preview_port": "register preview · port {detail}",
+          "page_state": "read preview page",
+          "page_click": "click preview element",
+          "page_input": "fill preview input",
+          "page_select": "select preview option",
+          "page_scroll": "scroll preview page",
+          "update_plan_status": "update plan status",
+          "update_plan_status_value": "update plan status · {detail}",
+          "call": "call {detail}",
+          "get_research": "read research",
+          "set_research": "write research {detail}",
+          "get_root_cause": "read root cause",
+          "set_root_cause": "write root cause {detail}",
+          "get_clarified_requirement": "read clarified requirement",
+          "set_clarified_requirement": "write clarified requirement {detail}",
+          "get_plan": "read plan",
+          "set_plan": "write plan {detail}",
+          "get_test_result": "read test result",
+          "set_test_result": "write test result {detail}",
+          "get_review": "read review",
+          "set_review": "write review {detail}",
+          "get_implementation_result": "read implementation result",
+          "set_implementation_result": "write implementation result {detail}",
+          "get_merge_request": "read merge request",
+          "set_merge_request": "write merge request {detail}",
+          "get_preflight": "read preflight",
+          "set_preflight": "write preflight {detail}"
+        },
+        "summaryReason": "{summary} · {reason}",
+        "summaryFailed": "{summary} failed · {reason}"
       },
       "adminRequired": "Platform admin required",
       "metaTitle": "Workspace information",
@@ -933,7 +979,8 @@
           "locked": "Locked",
           "lockedTitle": "Locked to default at launch",
           "add": "Add variable",
-          "help": "Shared across nodes; reference with {syntax}; modify with Set variable. {askAtLaunch} makes a run input."
+          "help": "Shared across nodes; reference with {syntax}; modify with Set variable. {askAtLaunch} makes a run input.",
+          "syntaxName": "name"
         },
         "assignments": {
           "selectVar": "Select variable…",
@@ -1559,7 +1606,17 @@
         "add": "Add env var",
         "parseError": "Invalid env JSON:",
         "secretCredentialsOnly": "Secrets (ACP keys, Git tokens, SSH) must be configured in Workspace credentials; env vars cannot contain this key",
-        "goCredentials": "Open credentials"
+        "goCredentials": "Open credentials",
+        "authNotes": {
+          "cursor": "Cursor SDK authentication",
+          "claude_code": "Claude Code ACP authentication",
+          "codebuddy": "CodeBuddy ACP authentication",
+          "trae": "Trae ACP authentication (CLI login token)",
+          "opencode": "OpenCode API key authentication",
+          "deepseek_harness": "DeepSeek Harness API key authentication",
+          "kimi_code": "Kimi Code subscription API key authentication",
+          "codex": "Codex ChatGPT login file"
+        }
       },
       "mcpHelp": {
         "link": "Help",
@@ -1906,7 +1963,11 @@
         "inheritDefault": "Inherit default config",
         "inheritDefaultFrom": "Workspace default",
         "pickOne": "Choose a model",
-        "specifySub": "Only this Agent"
+        "specifySub": "Only this Agent",
+        "defaultUnavailable": "Default configuration is unavailable.",
+        "customConfiguration": "Custom configuration",
+        "customConfigurationHint": "Settings for this Agent",
+        "missingDefaultModel": "Select a model in Agent defaults first."
       }
     },
     "runLaunch": {
@@ -2494,7 +2555,10 @@
         "writtenToast": "Artifact written for next node (not sent to Agent)",
         "writeFailed": "Failed to write annotation artifact",
         "invalidateFailed": "Local commit cleared, but clearing the server artifact failed; retry or write again",
-        "screenshotWarn": "Screenshot failed; you can still annotate (no image)"
+        "screenshotWarn": "Screenshot failed; you can still annotate (no image)",
+        "previewEmpty": "(no annotations)",
+        "previewRouteNote": "not sent to the Agent",
+        "previewHardScope": "Change only the marked areas; ask before going beyond them"
       },
       "reviewFeedback": {
         "title": "Review feedback",
@@ -2597,6 +2661,10 @@
         "kindCustom": "Custom",
         "kindCustomHtml": "Custom · HTML",
         "kindFailed": "Failed",
+        "detailStructured": "Structured artifact",
+        "detailCustom": "Custom artifact",
+        "detailMarkdown": "Markdown",
+        "detailFailed": "Source failed",
         "previewLoadErrorLabel": "Preview unavailable",
         "previewLoadErrorTitle": "Unable to load visual page",
         "previewLoadErrorBody": "Artifact fetch failed. Markdown source fallback is disabled.",
@@ -2792,7 +2860,8 @@
       "avg": "Avg",
       "rankByNode": "Avg duration by node (selected runs)",
       "rankByType": "Avg duration by type (selected runs)",
-      "times": "{n}×"
+      "times": "{n}×",
+      "monthDay": "{monthName} {day}"
     },
     "variablesPanel": {
       "header": "Global variables · shared at runtime (set_var / rollback)",
@@ -2810,7 +2879,11 @@
       "retry": "Retry",
       "retrying": "Retrying…",
       "noPage": "No web page generated yet (page.html)",
-      "noStructured": "No structured artifact written yet"
+      "noStructured": "No structured artifact written yet",
+      "versionSelect": "Choose a version of the visual product",
+      "version": "Round {n}",
+      "versionLatest": "Round {n} · latest",
+      "historical": "Earlier version · read-only"
     },
     "plan": {
       "defaultTitle": "Implementation plan",
@@ -3011,6 +3084,33 @@
         "screenshotError": "Failed to load screenshot",
         "prev": "Previous",
         "next": "Next"
+      },
+      "annotate": {
+        "acceptance": "Acceptance {n}",
+        "button": "Annotate {path}",
+        "case": "Case {n}",
+        "change": "Change {n}",
+        "conclusion": "{name} conclusion",
+        "defect": "Defect {n}",
+        "description": "{name} description",
+        "detail": "{name} details",
+        "entity": "Entity {n}",
+        "finding": "Finding {n}",
+        "functionalRequirement": "Functional requirement {n}",
+        "goal": "Goal {n}",
+        "interface": "Interface {n}",
+        "mitigation": "Mitigation {n}",
+        "opinion": "Finding {n}",
+        "persona": "Persona {n}",
+        "personaGoal": "{name} goal {n}",
+        "repo": "Repository {n}",
+        "risk": "Risk {n}",
+        "scenario": "Scenario {n}",
+        "scenarios": "{name} scenarios",
+        "subgoal": "Subgoal {n}",
+        "suggestion": "{name} suggestion",
+        "summary": "Summary",
+        "term": "Term {n}"
       }
     },
     "markdownEditor": {
@@ -3416,35 +3516,6 @@
       "env": {
         "remoteDefault": "Remote default branch"
       },
-      "errors": {
-        "session_closed": "The session is closed. Restart it first.",
-        "session_error": "The sandbox is unavailable. Restart the session.",
-        "content_required": "The message is empty",
-        "command_has_attachments": "Remove attachments, references, and annotations before sending /new or /compact",
-        "command_context_shared": "Reset context from a workspace chat or an isolated conversation",
-        "skill_required": "Enter /skill followed by a skill name and an optional task",
-        "skill_not_found": "This Agent has no skill named {skill}",
-        "agent_not_found": "Agent not found",
-        "model_not_in_configuration": "That model is not in this Agent's model configuration",
-        "model_unavailable": "That model is no longer available",
-        "model_switch_failed": "Could not switch model settings. Restored the previous model and reasoning effort.",
-        "project_not_found": "Repository not found",
-        "name_required": "Enter a repository name",
-        "name_too_long": "Repository names are at most 80 characters",
-        "name_taken": "A repository with this name already exists",
-        "repo_url_invalid": "Invalid repository URL",
-        "branch_invalid": "Branch names cannot contain spaces, {'|'} or ,",
-        "branch_invalid_repo": "Branch names cannot contain spaces, {'|'} or , ({repo})",
-        "repo_dir_conflict": "Directory name {dir} is used by repositories {repos}. Change the directory name in repository settings.",
-        "repo_dir_invalid": "Directory names may only contain letters, digits, dots, underscores and hyphens",
-        "reasoning_effort_unavailable": "The selected reasoning effort is unavailable for this model. Choose another level.",
-        "service_tier_unavailable": "The selected speed tier is unavailable for this model. Choose another option.",
-        "commit_name_invalid": "The commit name cannot contain angle brackets or line breaks and must be at most 120 characters",
-        "commit_email_invalid": "Invalid commit email",
-        "credential_invalid": "The repository credential cannot be used: make sure it is not revoked and matches the address's protocol and host",
-        "credential_unavailable": "The credential service is unavailable. Try again later.",
-        "sandbox_limit": "Sandbox limit reached. Stop an idle environment first."
-      },
       "reference": {
         "pickerLabel": "Reference a session, GitHub item, or artifact",
         "typeLabel": "Reference type",
@@ -3487,6 +3558,11 @@
         "deleted": "The referenced session was deleted",
         "artifactDeleted": "The referenced artifact was deleted",
         "denied": "No access: {reason}",
+        "deniedReasons": {
+          "not_found": "GitHub 404: the repository is not visible or the number does not exist",
+          "unauthorized": "The GitHub credential is invalid or expired",
+          "forbidden": "GitHub denied access: the credential cannot read this repository"
+        },
         "unchecked": "Access could not be checked at send time; the agent will read it itself",
         "pinned": "{n} messages as of sending",
         "menu": {
@@ -3496,6 +3572,12 @@
           "github": "Reference an issue / PR",
           "discussion": "Reference a discussion",
           "artifact": "Reference an artifact"
+        },
+        "hint": {
+          "no_repo": "No GitHub repository is selected. Type owner/repo#number or paste an issue/PR link.",
+          "query_too_short": "Type at least 2 characters to search GitHub, or type #number or paste a link.",
+          "discussion_credential": "Searching GitHub Discussions needs a repository credential. You can also paste a Discussion link.",
+          "discussion_no_repo": "No GitHub repository is selected. You can paste a Discussion link."
         }
       },
       "stop": {
@@ -3949,6 +4031,27 @@
       "deleted": "Deleted",
       "renamed": "Renamed",
       "copied": "Copied"
+    },
+    "selectionChat": {
+      "crossField": "Select text within one field",
+      "empty": "Nothing is selected",
+      "toolbar": "Selection actions",
+      "add": "Add to Chat"
+    },
+    "audit": {
+      "stages": {
+        "input": "Input",
+        "output": "Output",
+        "set_var": "Set variable",
+        "branch": "Branch",
+        "agent": "Agent",
+        "human_gate": "Gate",
+        "clarify": "Clarify",
+        "implement": "Implement",
+        "test_review": "Test review",
+        "deliver": "Deliver"
+      },
+      "system": "System / unowned"
     }
   }
 }

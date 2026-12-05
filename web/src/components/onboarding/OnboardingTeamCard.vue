@@ -11,8 +11,6 @@ import { type OnboardingTeamMember, type TeamNameIssue } from '@/lib/onboarding/
 const props = defineProps<{
   member: OnboardingTeamMember
   capabilities?: AgentCapabilities | null
-  /** Server summary, shown when the locale has no copy for this template. */
-  summary?: string
   namePlaceholder?: string
   /** Wizard default model group. An empty card selection displays and follows this id. */
   defaultModelId?: string
@@ -35,7 +33,7 @@ const keyBase = computed(() => `pages.onboarding.team.templates.${props.member.t
 const title = computed(() => t(`${keyBase.value}.title`))
 const requiredWrites = computed(() => caps.value?.writes.filter((w) => w.required) ?? [])
 const optionalWrites = computed(() => caps.value?.writes.filter((w) => !w.required) ?? [])
-const desc = computed(() => (te(`${keyBase.value}.desc`) ? t(`${keyBase.value}.desc`) : props.summary || ''))
+const desc = computed(() => (te(`${keyBase.value}.desc`) ? t(`${keyBase.value}.desc`) : ''))
 const activeModelGroups = computed(() => props.modelConfigurations.filter((row) => row.state === 'active'))
 /** Shown selection. An unset card still points at the wizard default without storing that id. */
 const effectiveModelId = computed(() => props.member.modelConfigurationId || props.defaultModelId || '')
@@ -50,9 +48,9 @@ function onModel(value: string) {
   emit('update:model', value === props.defaultModelId ? '' : value)
 }
 
-function schemaLabel(schema: string, fallback: string) {
+function schemaLabel(schema: string) {
   const key = `pages.onboarding.team.schemaNames.${schema}`
-  return te(key) ? t(key) : fallback
+  return t(te(key) ? key : `nodes.schemas.${schema}.label`)
 }
 </script>
 
@@ -86,11 +84,11 @@ function schemaLabel(schema: string, fallback: string) {
       <li v-if="requiredWrites.length">
         <Icon name="artifact" :size="13" />
         <span>
-          {{ requiredWrites.map((w) => schemaLabel(w.name, w.label)).join(t('pages.onboarding.team.listSep')) }}
+          {{ requiredWrites.map((w) => schemaLabel(w.name)).join(t('pages.onboarding.team.listSep')) }}
           <span
             v-if="optionalWrites.length"
             class="text-txt3"
-            :title="optionalWrites.map((w) => schemaLabel(w.name, w.label)).join(t('pages.onboarding.team.listSep'))"
+            :title="optionalWrites.map((w) => schemaLabel(w.name)).join(t('pages.onboarding.team.listSep'))"
             >{{ t('pages.onboarding.team.moreWrites', { n: optionalWrites.length }) }}</span
           >
         </span>

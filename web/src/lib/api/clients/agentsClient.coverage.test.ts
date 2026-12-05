@@ -67,6 +67,7 @@ describe('agentsClient request coverage', () => {
     await expect(agentsClient.exportAgent('a / b')).resolves.toBeInstanceOf(Blob)
     expect(fetchMock).toHaveBeenLastCalledWith('/api/agents/a%20%2F%20b/export', {
       credentials: 'include',
+      headers: { 'Accept-Language': 'zh-CN' },
     })
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'export denied' }, { status: 403 }))
@@ -94,6 +95,7 @@ describe('agentsClient request coverage', () => {
     }
     expect(fetchMock).toHaveBeenCalledWith('/api/workspace/agents/export', {
       credentials: 'include',
+      headers: { 'Accept-Language': 'zh-CN' },
     })
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'workspace denied' }, { status: 403 }))

@@ -102,7 +102,7 @@ export function usePageControl(opts: PageControlOptions) {
     const id = inflight.get(r.nonce)
     if (!id) return
     inflight.delete(r.nonce)
-    opts.send({ type: 'page_result', id, ok: r.ok, error: r.error, note: r.note, state: r.state })
+    opts.send({ type: 'page_result', id, ok: r.ok, code: r.code, params: r.params, error: r.error, note: r.note, state: r.state })
   }
 
   /** Handles page_* frames from the events WebSocket. */
@@ -116,7 +116,7 @@ export function usePageControl(opts: PageControlOptions) {
         const id = typeof m.id === 'string' ? m.id : ''
         if (!id) return
         if (!enabled.value || supported.value !== true) {
-          opts.send({ type: 'page_result', id, ok: false, error: '用户没有开启页面操作' })
+          opts.send({ type: 'page_result', id, ok: false, code: 'control_off', error: 'page control is off' })
           return
         }
         const n = nonce()

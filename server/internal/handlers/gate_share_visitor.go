@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/gateshare"
@@ -43,7 +44,7 @@ func (h *Handlers) publicLane(token string, lookup *gateshare.LookupResult, visi
 func (h *Handlers) requestLane(c *gin.Context, token string, lookup *gateshare.LookupResult) (string, bool) {
 	lane, ok := h.publicLane(token, lookup, c.GetHeader(headerShareVisitor))
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "visitor_required", "message": "缺少访客标识，请刷新页面后重试"})
+		writePublicError(c, errPublicVisitorRequired, nil)
 	}
 	return lane, ok
 }
@@ -52,7 +53,7 @@ func writeVisitorsFull(c *gin.Context, err error) bool {
 	if !errors.Is(err, engine.ErrVisitorsFull) {
 		return false
 	}
-	c.JSON(http.StatusTooManyRequests, gin.H{"error": "visitors_full", "message": "同时对话的访客已满，请稍后再试"})
+	writePublicError(c, apperr.New(http.StatusTooManyRequests, apperr.VisitorsFull, "too many visitors are chatting", nil), nil)
 	return true
 }
 

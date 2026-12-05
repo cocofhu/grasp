@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { loadAppMessages } from '@/test/appMessages'
 import type { ModelConfiguration } from '@/lib/api/apiTypes'
 import { boundModelChoices, configurationCatalog, configuredModelChoices, defaultReasoningEffort } from './configuredModels'
 
 describe('defaultReasoningEffort', () => {
+  beforeAll(() => loadAppMessages())
+
   it('prefers the tool\'s listed default, then max, then the last level', () => {
     expect(defaultReasoningEffort(['low', 'medium', 'max'], 'medium')).toBe('medium')
     expect(defaultReasoningEffort(['low', 'medium', 'max'], 'xhigh')).toBe('max')

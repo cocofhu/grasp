@@ -12,6 +12,7 @@ import (
 
 	"backend/internal/acp"
 	"backend/internal/correl"
+	"backend/internal/i18n"
 	"backend/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -30,7 +31,7 @@ func wsPayloadPreview(b []byte, maxLen int) string {
 	if len(b) <= maxLen {
 		return string(b)
 	}
-	return string(b[:maxLen]) + fmt.Sprintf("…(共%d字节)", len(b))
+	return string(b[:maxLen]) + fmt.Sprintf("…(%d bytes total)", len(b))
 }
 
 // WebSocket 处理与前端的 ACP 控制消息；?chat=<id> 选择会话，缺省为 default。
@@ -43,33 +44,33 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 		}
 		conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 		if err != nil {
-			log.Printf("ws: WebSocket 升级失败 remote=%s: %v", c.ClientIP(), err)
+			log.Printf("ws: WebSocket upgrade failed remote=%s: %v", c.ClientIP(), err)
 			return
 		}
 		cid := correl.ID()
 		remote := c.ClientIP()
-		log.Printf("ws cid=%s remote=%s chat=%s: 已连接", cid, remote, bridge.ID())
+		log.Printf("ws cid=%s remote=%s chat=%s: connected", cid, remote, bridge.ID())
 
 		defer func() {
 			bridge.UnregisterClient(conn)
-			log.Printf("ws cid=%s remote=%s: 已断开", cid, remote)
+			log.Printf("ws cid=%s remote=%s: disconnected", cid, remote)
 		}()
 		defer func() {
 			if err := conn.Close(); err != nil {
-				log.Printf("ws cid=%s: 关闭连接失败: %v", cid, err)
+				log.Printf("ws cid=%s: closing the connection failed: %v", cid, err)
 			}
 		}()
 
 		if !bridge.RegisterClient(conn) {
-			log.Printf("ws cid=%s chat=%s: 会话已删除，拒绝连接", cid, bridge.ID())
+			log.Printf("ws cid=%s chat=%s: the session was deleted, refusing the connection", cid, bridge.ID())
 			return
 		}
 
 		if p := bridge.Session(); p != nil {
 			if err := bridge.WriteJSONWS(conn, bridge.ConnectedPayload(p)); err != nil {
-				log.Printf("ws cid=%s: 同步 connected 失败: %v", cid, err)
+				log.Printf("ws cid=%s: syncing connected failed: %v", cid, err)
 			} else {
-				log.Printf("ws cid=%s: 已同步当前会话 sid=%s", cid, p.SessionID())
+				log.Printf("ws cid=%s: synced the current session sid=%s", cid, p.SessionID())
 			}
 		}
 		bridge.BroadcastQueueState()
@@ -79,9 +80,9 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 			if err != nil {
 				var ce *websocket.CloseError
 				if errors.As(err, &ce) {
-					log.Printf("ws cid=%s: 对端关闭 code=%d text=%q", cid, ce.Code, ce.Text)
+					log.Printf("ws cid=%s: peer closed code=%d text=%q", cid, ce.Code, ce.Text)
 				} else {
-					log.Printf("ws cid=%s: ReadMessage 结束: %v", cid, err)
+					log.Printf("ws cid=%s: ReadMessage ended: %v", cid, err)
 				}
 				return
 			}
@@ -89,15 +90,15 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 				Op string `json:"op"`
 			}
 			if err := json.Unmarshal(payload, &msg); err != nil {
-				log.Printf("ws cid=%s: 无法解析消息 JSON（忽略）: %v body=%q", cid, err, wsPayloadPreview(payload, 180))
+				log.Printf("ws cid=%s: cannot parse the message JSON (ignored): %v body=%q", cid, err, wsPayloadPreview(payload, 180))
 				continue
 			}
 			switch msg.Op {
 			case "connect":
 				if err := handleConnect(cid, conn, bridge, payload); err != nil {
-					log.Printf("ws cid=%s: connect 失败: %v", cid, err)
+					log.Printf("ws cid=%s: connect failed: %v", cid, err)
 					if errors.Is(err, context.Canceled) {
-						writeWSError(bridge, conn, "连接被取消：请勿多标签同时连同一服务；请只保留一个页面并刷新。")
+						writeWSError(bridge, conn, i18n.T(i18n.MultiTabCancelled))
 					} else {
 						writeWSError(bridge, conn, acp.UserFacingAny(err))
 					}
@@ -105,7 +106,7 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 			case "chat", "chat_command":
 				chatOpID, err := handleChat(bridge, payload)
 				if err != nil {
-					log.Printf("ws cid=%s oid=%s: chat 失败: %v", cid, chatOpID, err)
+					log.Printf("ws cid=%s oid=%s: chat failed: %v", cid, chatOpID, err)
 					writeWSError(bridge, conn, acp.UserFacingAny(err))
 				}
 			case "cancel":
@@ -122,7 +123,7 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 					Images  []service.PromptImage `json:"images"`
 				}
 				if err := json.Unmarshal(payload, &body); err != nil {
-					writeWSError(bridge, conn, "引导消息格式错误")
+					writeWSError(bridge, conn, i18n.T(i18n.SteerMalformed))
 					continue
 				}
 				// The answer is a steer_ack; a cancel on this socket must not
@@ -139,7 +140,7 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 				}
 				panel, err := restart()
 				if err != nil {
-					log.Printf("ws cid=%s: restart_agent 失败: %v", cid, err)
+					log.Printf("ws cid=%s: restart_agent failed: %v", cid, err)
 					writeWSError(bridge, conn, acp.UserFacingAny(err))
 				} else {
 					bridge.Broadcast(bridge.ConnectedPayload(panel))
@@ -151,17 +152,17 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 					OptionID string `json:"optionId"`
 				}
 				if err := json.Unmarshal(payload, &body); err != nil {
-					log.Printf("ws cid=%s: permission 消息无效: %v", cid, err)
-					writeWSError(bridge, conn, "权限响应格式错误")
+					log.Printf("ws cid=%s: invalid permission message: %v", cid, err)
+					writeWSError(bridge, conn, i18n.T(i18n.PermissionMalformed))
 					continue
 				}
 				if err := bridge.ResolvePermission(body.RpcID, body.OptionID); err != nil {
-					log.Printf("ws cid=%s: permission 处理失败: %v", cid, err)
+					log.Printf("ws cid=%s: handling permission failed: %v", cid, err)
 					writeWSError(bridge, conn, acp.UserFacingAny(err))
 				}
 			default:
-				log.Printf("ws cid=%s: 未知 op=%q", cid, msg.Op)
-				writeWSError(bridge, conn, "未知操作: "+msg.Op)
+				log.Printf("ws cid=%s: unknown op=%q", cid, msg.Op)
+				writeWSError(bridge, conn, i18n.T(i18n.UnknownOperation, msg.Op))
 			}
 		}
 	}
@@ -175,13 +176,13 @@ func handleConnect(cid string, conn *websocket.Conn, bridge *service.Bridge, pay
 	noteToolsGeneration(bridge, payload)
 	// 全局单例：由 agents.Current() 决定 provider/argv，不使用浏览器 JSON 里的 argv。
 	// 始终走 EnsureAgent：已有会话且 MCP 无需升级时复用；空 MCP→非空时重建。
-	log.Printf("ws cid=%s: connect 将 EnsureAgent cwd=%q fsRoot=%q", cid, cwd, fsRoot)
+	log.Printf("ws cid=%s: connect will EnsureAgent cwd=%q fsRoot=%q", cid, cwd, fsRoot)
 	sess, err := bridge.EnsureAgent(cwd, fsRoot, mcp, auto)
 	if err != nil {
-		log.Printf("ws cid=%s: EnsureAgent/握手失败: %v", cid, err)
+		log.Printf("ws cid=%s: EnsureAgent/handshake failed: %v", cid, err)
 		return err
 	}
-	log.Printf("ws cid=%s sid=%s: 握手成功 agent=%s", cid, sess.SessionID(), sess.Info().Name)
+	log.Printf("ws cid=%s sid=%s: handshake succeeded agent=%s", cid, sess.SessionID(), sess.Info().Name)
 	var req struct {
 		ConnectID string `json:"connectId"`
 	}
@@ -263,10 +264,10 @@ func handleChat(bridge *service.Bridge, payload []byte) (opID string, err error)
 func writeWSError(bridge *service.Bridge, c *websocket.Conn, msg string) {
 	b, err := json.Marshal(map[string]any{"op": "error", "message": msg})
 	if err != nil {
-		log.Printf("ws: 构造 error JSON 失败: %v", err)
+		log.Printf("ws: building the error JSON failed: %v", err)
 		return
 	}
 	if err := bridge.WriteTextWS(c, b); err != nil {
-		log.Printf("ws: 写入 error 帧失败: %v（原消息: %q）", err, msg)
+		log.Printf("ws: writing an error frame failed: %v (message: %q)", err, msg)
 	}
 }

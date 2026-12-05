@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -77,7 +78,7 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 		t.Fatalf("bind: conc=%+v sbx=%+v", lateConc, lateSbx)
 	}
 	svc.apply()
-	if _, err := svc.UpdateWithBrand(map[string]int{KeyAgentIdleMin: 121}, BrandPatch{}); err == nil || !strings.Contains(err.Error(), "不能大于 120") {
+	if _, err := svc.UpdateWithBrand(map[string]int{KeyAgentIdleMin: 121}, BrandPatch{}); !hasCode(err, apperr.SettingAboveMax) || err.(*apperr.Error).Params["max"] != 120 {
 		t.Fatalf("expected agent idle max validation error, got %v", err)
 	}
 	if _, err := svc.UpdateWithBrand(map[string]int{KeyAgentIdleMin: 1}, BrandPatch{}); err == nil {

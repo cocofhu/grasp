@@ -106,6 +106,22 @@ func TestDrawerRegistersPageControlAndRelaysCommands(t *testing.T) {
 		t.Fatal("command did not return")
 	}
 
+	// A coded result keeps its code and params, so the server words it for the Agent.
+	go func() {
+		res, err := hub.Do(context.Background(), key, pagebridge.Command{Action: "input", Args: map[string]any{"index": 2}})
+		done <- out{res, err}
+	}()
+	cmd = readFrame(t, drawer, "page_cmd")
+	_ = drawer.WriteJSON(map[string]any{"type": "page_result", "id": cmd["id"], "ok": true, "code": "typed", "params": map[string]any{"count": 3}})
+	select {
+	case o := <-done:
+		if o.err != nil || o.res.Code != "typed" || o.res.Params["count"] != float64(3) {
+			t.Fatalf("coded result = %+v %v", o.res, o.err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("coded command did not return")
+	}
+
 	// The same user's workbench sees the status, with the node id.
 	bench, _, err := websocket.DefaultDialer.Dial(wsURL(srv.URL, "/api/runs/run-page/events"), hn.wsHeader())
 	if err != nil {
@@ -135,7 +151,7 @@ func TestMCPPageToolRoutesBySessionID(t *testing.T) {
 	hub := pagebridge.NewHub()
 	hn.host.SetPageBridge(&pagebridge.Router{Hub: hub, Turns: sessionTurns{"ps_a": "embed:a", "ps_b": "embed:b"}})
 	tok := runToken(t, hn, "run-page-sid")
-	hn.host.SetActiveNode("run-page-sid", "ap1", testPreviewCaps)
+	hn.host.SetActiveNode("run-page-sid", "ap1", testPreviewCaps, "")
 	hn.host.SetActiveReview("run-page-sid", true)
 
 	frames := map[string]chan map[string]any{"embed:a": make(chan map[string]any, 4), "embed:b": make(chan map[string]any, 4)}

@@ -4,6 +4,7 @@ import { effortChoices, validEffortToken } from '@/lib/agent/fixedEffort'
 import { credentialUsable } from '@/lib/agent/modelRouting'
 import { boundConfigurationIds, modelRouteValue } from '@/lib/agent/modelBindings'
 import { cliCatalogKey } from '@/lib/agent/cliCatalogKey'
+import { i18n } from '@/lib/shared/i18n'
 
 /** The CLI shortlist a group reads: its tool, narrowed to its platform site. */
 export function configurationCatalog(configuration: Pick<ModelConfiguration, 'backend' | 'binding'>): { key: string; backend: string; site: string } {
@@ -110,7 +111,7 @@ export function configuredModelChoices(input: {
     if (seen.has(id)) continue
     seen.add(id)
     if (!id) {
-      choices.push({ id: '', name: configurationName || '自动', hint: '交给编码工具选择', vendor: input.backend, backend: true, unavailable: false })
+      choices.push({ id: '', name: configurationName || i18n.global.t('common.modelChoice.auto'), hint: i18n.global.t('common.modelChoice.autoHint'), vendor: input.backend, backend: true, unavailable: false })
       continue
     }
     const cli = (input.cliModels || []).find((model) => model.id === id || model.aliases?.includes(id))

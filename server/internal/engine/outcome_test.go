@@ -6,8 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
 )
@@ -60,7 +62,7 @@ func TestConsumeNodeOutcomeEmptyMCPSurface(t *testing.T) {
 	runID := "r-empty-mcp"
 	nodeID := "research"
 	grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsResearch)
+	eng.host.SetActiveNode(runID, nodeID, capsResearch, "")
 
 	c := &execCtx{run: &models.Run{ID: runID}}
 	node := &models.Node{ID: nodeID, Type: "agent", Caps: capsResearch}
@@ -69,13 +71,13 @@ func TestConsumeNodeOutcomeEmptyMCPSurface(t *testing.T) {
 	if ok {
 		t.Fatal("want missing outcome failure")
 	}
-	if fail.err != errMCPSurfaceEmpty {
-		t.Fatalf("err=%q want %q", fail.err, errMCPSurfaceEmpty)
+	if fail.err != prompts.Text(lang.ZH, prompts.NodeMcpSurfaceEmpty, nil) {
+		t.Fatalf("err=%q want %q", fail.err, prompts.Text(lang.ZH, prompts.NodeMcpSurfaceEmpty, nil))
 	}
 	if !fail.retryable {
 		t.Fatal("empty MCP surface must be retryable for NodeAutoRetryMax")
 	}
-	if !strings.Contains(fail.outputMd, errMCPSurfaceEmpty) {
+	if !strings.Contains(fail.outputMd, prompts.Text(lang.ZH, prompts.NodeMcpSurfaceEmpty, nil)) {
 		t.Fatalf("outputMd=%q", fail.outputMd)
 	}
 }
@@ -87,7 +89,7 @@ func TestConsumeNodeOutcomeMissingNodeComplete(t *testing.T) {
 	runID := "r-has-mcp"
 	nodeID := "research"
 	tok := grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsResearch)
+	eng.host.SetActiveNode(runID, nodeID, capsResearch, "")
 
 	st, resp := eng.host.ServeRPC(runID, tok, []byte(
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"note.md","content":"x","kind":"markdown"}}}`))
@@ -105,8 +107,8 @@ func TestConsumeNodeOutcomeMissingNodeComplete(t *testing.T) {
 	if ok {
 		t.Fatal("want missing outcome failure")
 	}
-	if fail.err != errMissingNodeComplete {
-		t.Fatalf("err=%q want %q", fail.err, errMissingNodeComplete)
+	if fail.err != prompts.Text(lang.ZH, prompts.NodeMissingNodeComplete, nil) {
+		t.Fatalf("err=%q want %q", fail.err, prompts.Text(lang.ZH, prompts.NodeMissingNodeComplete, nil))
 	}
 	if fail.retryable {
 		t.Fatal("missing node_complete with MCP evidence must not be auto-retryable")
@@ -124,7 +126,7 @@ func TestConsumeNodeOutcomeAdoptsArtifactAfterFlush(t *testing.T) {
 	seedArtifactOwner(t, eng.db, runID)
 	nodeID := "react_rlze"
 	tok := grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsClarify)
+	eng.host.SetActiveNode(runID, nodeID, capsClarify, "")
 
 	// Business call then node_complete (writes Host mark + artifact).
 	st, resp := eng.host.ServeRPC(runID, tok, []byte(
@@ -183,7 +185,7 @@ func TestConsumeNodeOutcomeStateRunOnlyNotEmptySurface(t *testing.T) {
 	runID := "r-state-only"
 	nodeID := "research"
 	grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsResearch)
+	eng.host.SetActiveNode(runID, nodeID, capsResearch, "")
 
 	now := time.Now()
 	if err := db.Create(&models.StateRun{
@@ -200,8 +202,8 @@ func TestConsumeNodeOutcomeStateRunOnlyNotEmptySurface(t *testing.T) {
 	if ok {
 		t.Fatal("want failure")
 	}
-	if fail.err != errMissingNodeComplete {
-		t.Fatalf("err=%q want %q", fail.err, errMissingNodeComplete)
+	if fail.err != prompts.Text(lang.ZH, prompts.NodeMissingNodeComplete, nil) {
+		t.Fatalf("err=%q want %q", fail.err, prompts.Text(lang.ZH, prompts.NodeMissingNodeComplete, nil))
 	}
 }
 
@@ -213,7 +215,7 @@ func TestConsumeNodeOutcomeCorruptArtifact(t *testing.T) {
 	seedArtifactOwner(t, eng.db, runID)
 	nodeID := "test"
 	tok := grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsTest)
+	eng.host.SetActiveNode(runID, nodeID, capsTest, "")
 	if _, err := eng.store.Save(runID, nodeID, mcp.NodeOutcomeArtifactName, "json", "{not-json"); err != nil {
 		t.Fatal(err)
 	}
@@ -227,8 +229,8 @@ func TestConsumeNodeOutcomeCorruptArtifact(t *testing.T) {
 	if ok {
 		t.Fatal("want failure")
 	}
-	if fail.err != errOutcomeMarkLost {
-		t.Fatalf("err=%q want %q", fail.err, errOutcomeMarkLost)
+	if fail.err != prompts.Text(lang.ZH, prompts.NodeOutcomeMarkLost, nil) {
+		t.Fatalf("err=%q want %q", fail.err, prompts.Text(lang.ZH, prompts.NodeOutcomeMarkLost, nil))
 	}
 }
 
@@ -240,7 +242,7 @@ func TestConsumeNodeOutcomeAdoptsFailedArtifact(t *testing.T) {
 	seedArtifactOwner(t, eng.db, runID)
 	nodeID := "implement"
 	grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsImplement)
+	eng.host.SetActiveNode(runID, nodeID, capsImplement, "")
 	if _, err := eng.store.Save(runID, nodeID, mcp.NodeOutcomeArtifactName, "json",
 		mcp.OutcomeJSON(mcp.NodeOutcome{Status: mcp.OutcomeFailed, Error: "plan incomplete"})); err != nil {
 		t.Fatal(err)
@@ -265,7 +267,7 @@ func TestNodeReqDoesNotClearOutcome(t *testing.T) {
 	runID := "r-keep-mark"
 	nodeID := "work"
 	tok := grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsPlain)
+	eng.host.SetActiveNode(runID, nodeID, capsPlain, "")
 	st, resp := eng.host.ServeRPC(runID, tok, []byte(
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"node_complete","arguments":{"status":"success","summary":"ok"}}}`))
 	if st != 200 {
@@ -288,7 +290,7 @@ func TestStartNodeRunClearsOutcome(t *testing.T) {
 	seedArtifactOwner(t, eng.db, runID)
 	nodeID := "research"
 	tok := grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, nodeID, capsResearch)
+	eng.host.SetActiveNode(runID, nodeID, capsResearch, "")
 	_, _ = eng.host.ServeRPC(runID, tok, []byte(
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"node_complete","arguments":{"status":"success"}}}`))
 	if !eng.host.HasOutcome(runID, nodeID) {
@@ -308,19 +310,19 @@ func TestStartNodeRunClearsOutcome(t *testing.T) {
 }
 
 func TestMissingOutcomeErrBranches(t *testing.T) {
-	if got := missingOutcomeErr(nil, nil, mcp.OutcomeArtifactAbsent); got != errMCPSurfaceEmpty {
+	if got := missingOutcomeErr(nil, nil, mcp.OutcomeArtifactAbsent); got != prompts.NodeMcpSurfaceEmpty {
 		t.Fatalf("zero evidence: %q", got)
 	}
-	if got := missingOutcomeErr([]models.McpCall{{Tool: "write_artifact"}}, nil, mcp.OutcomeArtifactAbsent); got != errMissingNodeComplete {
+	if got := missingOutcomeErr([]models.McpCall{{Tool: "write_artifact"}}, nil, mcp.OutcomeArtifactAbsent); got != prompts.NodeMissingNodeComplete {
 		t.Fatalf("host calls: %q", got)
 	}
-	if got := missingOutcomeErr(nil, []models.McpCall{{Tool: "set_research"}}, mcp.OutcomeArtifactAbsent); got != errMissingNodeComplete {
+	if got := missingOutcomeErr(nil, []models.McpCall{{Tool: "set_research"}}, mcp.OutcomeArtifactAbsent); got != prompts.NodeMissingNodeComplete {
 		t.Fatalf("state calls: %q", got)
 	}
-	if got := missingOutcomeErr(nil, nil, mcp.OutcomeArtifactCorrupt); got != errOutcomeMarkLost {
+	if got := missingOutcomeErr(nil, nil, mcp.OutcomeArtifactCorrupt); got != prompts.NodeOutcomeMarkLost {
 		t.Fatalf("corrupt: %q", got)
 	}
-	if got := missingOutcomeErr([]models.McpCall{{Tool: "x"}}, nil, mcp.OutcomeArtifactCorrupt); got != errOutcomeMarkLost {
+	if got := missingOutcomeErr([]models.McpCall{{Tool: "x"}}, nil, mcp.OutcomeArtifactCorrupt); got != prompts.NodeOutcomeMarkLost {
 		t.Fatalf("corrupt with MCP: %q", got)
 	}
 }
@@ -330,15 +332,21 @@ func TestAggregateRunFailureDegradeNote(t *testing.T) {
 	s := services.NewRunService(db)
 	db.Create(&models.Run{ID: "rf-degrade", Status: "failed"})
 	db.Create(&models.StateRun{RunID: "rf-degrade", NodeID: "research", Status: "failed", Error: "boom"})
-	info := s.AggregateRunFailure("rf-degrade", "容器已销毁，未能拉取 live logs")
+	info := s.AggregateRunFailure("rf-degrade", prompts.RunFailureLogEmpty)
 	if !info.NoSandboxLog {
 		t.Fatal("expected noSandboxLog")
 	}
-	if info.SandboxLogNote != "容器已销毁，未能拉取 live logs" {
+	note := prompts.Text(lang.ZH, prompts.RunFailureLogEmpty, nil)
+	if info.SandboxLogNote != note {
 		t.Fatalf("note=%q", info.SandboxLogNote)
 	}
-	display := info.DisplayReason()
-	if !strings.Contains(display, "容器已销毁") {
+	if display := info.DisplayReason(); display != "boom（节点 research） · "+note {
 		t.Fatalf("display=%q", display)
+	}
+
+	db.Create(&models.Run{ID: "rf-en", Status: "failed", Graph: models.Graph{Nodes: []models.Node{{ID: "research", Type: "agent", Language: "en"}}}})
+	db.Create(&models.StateRun{RunID: "rf-en", NodeID: "research", Status: "failed", Error: "boom"})
+	if display := s.AggregateRunFailure("rf-en", prompts.RunFailureLogEmpty).DisplayReason(); display != "boom (node research) · The containers are gone or their logs are empty, so live logs could not be archived" {
+		t.Fatalf("English run display=%q", display)
 	}
 }

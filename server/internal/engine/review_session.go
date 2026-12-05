@@ -5,13 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -66,6 +70,9 @@ type reviewQueueItem struct {
 	// LiveChat snapshots the variant and knobs when the human sends a plain
 	// message. Only this active turn may begin implicit refinement/adoption.
 	LiveChat *models.LiveCtx
+	// LiveTurn preserves whether the prompt carries an operable Live context.
+	// Older queued items lack it and use the runtime's legacy prompt check.
+	LiveTurn *bool `json:",omitempty"`
 	// LiveWritesDenied is server-derived share permission, never client input.
 	LiveWritesDenied bool
 	// Preview shares authorize a particular visit, even while a turn waits.
@@ -107,29 +114,29 @@ func referencesSender(refs []models.MessageReference) string {
 // pinTurnReferences fixes the turn's reference snapshots now that it begins
 // and returns the agent prompt with the reference block in front, where
 // annotations go.
-func (e *Engine) pinTurnReferences(runID, nodeID string, item *reviewQueueItem) string {
+func (e *Engine) pinTurnReferences(l lang.Tag, runID, nodeID string, item *reviewQueueItem) string {
 	if len(item.References) == 0 || e.refs == nil {
 		return item.Effective
 	}
 	item.References = e.refs.PinRunReferences(runID, nodeID, item.ReferenceUser, item.References)
-	return withReferenceBlock(e.refs.RenderReferenceBlock(item.References), item.Effective)
+	return withReferenceBlock(e.refs.RenderReferenceBlock(l, item.References), item.Effective)
 }
 
 // pinSyncReferences is pinTurnReferences for the synchronous confirm path,
 // which runs its turn without a queue item.
-func (e *Engine) pinSyncReferences(runID, nodeID string, refs []models.MessageReference, prompt string) ([]models.MessageReference, string) {
+func (e *Engine) pinSyncReferences(l lang.Tag, runID, nodeID string, refs []models.MessageReference, prompt string) ([]models.MessageReference, string) {
 	item := &reviewQueueItem{References: refs, ReferenceUser: referencesSender(refs), Effective: prompt}
-	prompt = e.pinTurnReferences(runID, nodeID, item)
+	prompt = e.pinTurnReferences(l, runID, nodeID, item)
 	return item.References, prompt
 }
 
 // renderedReferences re-renders the block of references pinned earlier (a
 // retried turn keeps its original snapshot).
-func (e *Engine) renderedReferences(refs []models.MessageReference, prompt string) string {
+func (e *Engine) renderedReferences(l lang.Tag, refs []models.MessageReference, prompt string) string {
 	if len(refs) == 0 || e.refs == nil {
 		return prompt
 	}
-	return withReferenceBlock(e.refs.RenderReferenceBlock(refs), prompt)
+	return withReferenceBlock(e.refs.RenderReferenceBlock(l, refs), prompt)
 }
 
 func withReferenceBlock(block, prompt string) string {
@@ -167,11 +174,19 @@ func (e *Engine) laneSessionKey(runID, producerID, lane string) string {
 	return runID + "|" + producerID + "|" + lane
 }
 
+var (
+	errReviewProducerMissing = apperr.New(http.StatusConflict, apperr.ReviewProducerMissing, "the upstream producer node does not exist", nil)
+	errRetryNothing          = apperr.New(http.StatusConflict, apperr.RetryNothing, "there is no earlier user message to retry", nil)
+	errChoiceSubmitted       = apperr.New(http.StatusConflict, apperr.ChoiceAlreadySubmitted, "the choices for this turn are already submitted", nil)
+	errReviewQueueFull       = apperr.New(http.StatusConflict, apperr.ReviewQueueFull, "the review queue is full; wait a moment", nil)
+	errClarifyQueueFull      = apperr.New(http.StatusConflict, apperr.ClarifyQueueFull, "the clarification queue is full; wait a moment", nil)
+)
+
 func (e *Engine) newReviewSession(runID, producerID, lane, linkID string, kind sessionKind) *reviewSession {
 	s := &reviewSession{runID: runID, producerID: producerID, kind: kind, lane: lane, linkID: linkID}
-	fullMsg := "复审消息队列已满,请稍候"
+	full := errReviewQueueFull
 	if kind == sessionKindClarify {
-		fullMsg = "澄清消息队列已满,请稍候"
+		full = errClarifyQueueFull
 	}
 	var persist func(*reviewQueueItem, bool, []*reviewQueueItem)
 	if lane == "" {
@@ -180,7 +195,8 @@ func (e *Engine) newReviewSession(runID, producerID, lane, linkID string, kind s
 	}
 	s.Session = chatsession.New(chatsession.Config[*reviewQueueItem]{
 		Capacity:   MaxReviewQueueItems,
-		FullError:  fullMsg,
+		Full:       full,
+		Language:   e.nodeLanguageOf(runID, producerID),
 		View:       reviewItemView,
 		Persist:    persist,
 		FrameExtra: map[string]any{"kind": string(kind)},
@@ -428,7 +444,7 @@ func (e *Engine) EnqueuePreviewShareTurn(owner, runID, nodeID, text string, imag
 		return err
 	}
 	_, err = e.enqueueReviewItem(runID, nodeID, kind, &reviewQueueItem{
-		ID: uuid.NewString(), Text: text, Effective: renderReviewHuman(text, annotations),
+		ID: uuid.NewString(), Text: text, Effective: renderReviewHuman(e.nodeLanguageOf(runID, nodeID), text, annotations),
 		Images: images, Annotations: annotations, References: refs, Source: "node", Owner: owner,
 		PreviewIteration: iteration, LiveWritesDenied: true,
 	})
@@ -481,11 +497,11 @@ func (e *Engine) enqueueClarifyRetryLast(owner, runID, nodeID string) (waiting i
 	// Live display text is not the original authorized event/parameter
 	// snapshot. Replaying it as ordinary chat would lose the state transition.
 	if lastHumanMessage(conv.Messages).Live != nil {
-		return 0, errors.New("请使用 Live 卡片重试或放弃该变体请求")
+		return 0, apperr.New(http.StatusConflict, apperr.LiveRetryUnsupported, "retry or discard this variant request from its Live card", nil)
 	}
 	text, images, annotations, ok := lastRetryableHuman(conv.Messages)
 	if !ok {
-		return 0, errors.New("没有可重试的上一轮用户消息")
+		return 0, errRetryNothing
 	}
 	return e.enqueueReactTurn(runID, nodeID, text, images, annotations, "node", "", sessionKindClarify, true, owner, false, "")
 }
@@ -552,7 +568,7 @@ func (e *Engine) enqueueReactTurn(runID, producerID, text string, images []model
 	item := &reviewQueueItem{
 		ID:                uuid.NewString(),
 		Text:              text,
-		Effective:         renderReviewHuman(text, annotations),
+		Effective:         renderReviewHuman(e.nodeLanguageOf(runID, producerID), text, annotations),
 		Images:            images,
 		Annotations:       annotations,
 		References:        refs,
@@ -578,6 +594,7 @@ func (e *Engine) enqueueLaneItem(runID, producerID, lane, linkID string, kind se
 		return 0, errors.New("server is shutting down")
 	}
 	item.Command = chatcmd.Parse(item.Text)
+	item.LiveTurn = new(item.Live != nil && !item.LiveWritesDenied)
 	if item.Command.ChangesContext() && lane == "" && item.LiveWritesDenied {
 		return 0, chatcmd.ErrSharedContext
 	}
@@ -585,7 +602,8 @@ func (e *Engine) enqueueLaneItem(runID, producerID, lane, linkID string, kind se
 		return 0, err
 	}
 	if item.Command.Name == chatcmd.Skill {
-		item.Effective = renderReviewHuman(item.Command.Prompt, item.Annotations)
+		item.Effective = renderReviewHuman(e.nodeLanguageOf(runID, producerID), item.Command.Prompt, item.Annotations)
+		item.LiveTurn = new(false)
 	}
 	s, release := e.reviewSess.AcquireOrCreate(e.laneSessionKey(runID, producerID, lane), func() *reviewSession {
 		return e.newReviewSession(runID, producerID, lane, linkID, kind)
@@ -594,11 +612,11 @@ func (e *Engine) enqueueLaneItem(runID, producerID, lane, linkID string, kind se
 	retryLast, text := item.RetryLast, item.Text
 	choiceDup := models.IsChoiceReply(text)
 	if lane == "" && !retryLast && choiceDup && e.transcriptHasChoiceAfterLatestAsk(runID, producerID) {
-		return 0, errors.New("本轮选择题已提交,请等待回复")
+		return 0, errChoiceSubmitted
 	}
 	return s.Enqueue(item, func(active *reviewQueueItem, hasActive bool, pending []*reviewQueueItem) error {
 		if !retryLast && choiceDup && hasChoice(active, hasActive, pending) {
-			return errors.New("本轮选择题已提交,请等待回复")
+			return errChoiceSubmitted
 		}
 		return nil
 	})
@@ -831,16 +849,16 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 			conv.Messages = conv.Messages[:n-1]
 		}
 		if n := len(conv.Messages); n == 0 || conv.Messages[n-1].Role != "human" {
-			return false, errors.New("没有可重试的上一轮用户消息")
+			return false, errRetryNothing
 		}
 		// The retried request now belongs to this turn: one human row per turn.
 		conv.Messages[len(conv.Messages)-1].TurnID = item.ID
 		humanMsg = conv.Messages[len(conv.Messages)-1]
 		// Ensure Effective uses the persisted human (item already carries it).
 		logDB(e.db.Save(&conv), s.runID, "clarify retryLast drop failed agent")
-		prompt = e.renderedReferences(humanMsg.References, prompt)
+		prompt = e.renderedReferences(node.EffectiveLanguage(), humanMsg.References, prompt)
 	} else {
-		prompt = e.pinTurnReferences(s.runID, s.producerID, item)
+		prompt = e.pinTurnReferences(node.EffectiveLanguage(), s.runID, s.producerID, item)
 		humanMsg = models.ReactMessage{
 			Role: "human", Text: item.Text, At: now, TurnID: item.ID,
 			ClientMessageID: item.ClientMessageID,
@@ -853,16 +871,17 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 	e.publishReact(s.runID, s.producerID)
 
 	req := e.nodeReq(c, node)
+	req.LiveTurn = item.LiveTurn
 	req.UserSkill = item.Command.Skill
 	req.WorkspaceChangeTurnID = item.ID
 	req.WorkspaceChangeIteration = conv.Iteration
 	e.prepareVisitModel(ctx, &req, &conv, s.runID, s.producerID)
 	force := item.Force
 	var t runtime.ReactTurn
-	if err := e.prepareLiveTurn(ctx, s.runID, s.producerID, item); err != nil {
-		t = runtime.ReactTurn{Msg: "Live 初始化失败: " + err.Error(), Err: err}
+	if err := e.prepareLiveTurn(ctx, node.EffectiveLanguage(), s.runID, s.producerID, item); err != nil {
+		t = runtime.ReactTurn{Msg: prompts.Text(node.EffectiveLanguage(), prompts.NodeLiveSetupFailed, prompts.Args{"Error": err}), Err: err}
 	} else {
-		t = e.provider.ReactReply(ctx, req, conv.Messages, withPageSession(item.PageSession, prompt), item.Images, force)
+		t = e.provider.ReactReply(ctx, req, conv.Messages, withPageSession(node.EffectiveLanguage(), item.PageSession, prompt), item.Images, force)
 	}
 
 	cancelled := s.CancelRequested() || ctx.Err() != nil
@@ -895,7 +914,8 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 	}
 	applyReplyMetadata(&agentMsg, t)
 	if interrupted && strings.TrimSpace(agentMsg.Text) == "" {
-		agentMsg.Text = "(已中断)"
+		agentMsg.Text = prompts.Text(node.EffectiveLanguage(), prompts.NodeReplyInterrupted, nil)
+		agentMsg.FailureKind = models.ReplyFailureInterrupted
 	}
 	sealReplyOutcome(&agentMsg, t.Err)
 	agentMsg.Files = services.ArtifactTurnFiles(e.db, s.runID, s.producerID, item.ID)
@@ -932,11 +952,11 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 	logDB(e.db.Save(&conv), s.runID, "finish clarify conversation")
 
 	outcome := nodeOutcome{status: "completed", result: &t.Result}
-	detail := "react 完成"
+	detail := prompts.TraceReactDone
 	if t.Err != nil {
-		outcome = nodeOutcome{status: "failed", err: t.Err.Error(), outputMd: t.Msg,
+		outcome = nodeOutcome{status: "failed", err: prompts.Message(node.EffectiveLanguage(), t.Err), outputMd: t.Msg,
 			retryable: true, events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel}
-		detail = "react 失败"
+		detail = prompts.TraceReactFailed
 	}
 	r := e.finishNode(c, node, outcome,
 		finishOpts{trigger: triggerConfirm, retire: true, conv: &conv, resumeDetail: detail})
@@ -959,11 +979,11 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	}
 	producer := c.graph.FindNode(s.producerID)
 	if producer == nil {
-		return false, errors.New("上游生产节点不存在")
+		return false, errReviewProducerMissing
 	}
 	rp, ok := e.provider.(runtime.ReviewProvider)
 	if !ok {
-		return false, errors.New("当前执行后端不支持 ReAct 复审")
+		return false, apperr.New(http.StatusNotImplemented, apperr.ReactReviewUnsupported, "the execution backend does not support ReAct review", nil)
 	}
 
 	iter := c.iter[s.producerID]
@@ -987,7 +1007,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 		}
 	}
 	if conv.Done {
-		return false, errors.New("上游复审会话已结束")
+		return false, apperr.New(http.StatusConflict, apperr.ReviewSessionEnded, "the upstream review session has ended", nil)
 	}
 	if item.Command.ChangesContext() {
 		return e.saveContextCommand(ctx, &conv, item)
@@ -1000,7 +1020,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 		gateTag = item.GateNodeID
 	}
 	now := time.Now().Format(time.RFC3339)
-	prompt := e.pinTurnReferences(s.runID, s.producerID, item)
+	prompt := e.pinTurnReferences(producer.EffectiveLanguage(), s.runID, s.producerID, item)
 	conv.Messages = append(conv.Messages, models.ReactMessage{
 		Role: "human", Text: item.Text, At: now, TurnID: item.ID,
 		ClientMessageID: item.ClientMessageID,
@@ -1013,6 +1033,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	humanMsg := conv.Messages[len(conv.Messages)-1]
 
 	req := e.nodeReq(c, producer)
+	req.LiveTurn = item.LiveTurn
 	req.UserSkill = item.Command.Skill
 	req.WorkspaceChangeTurnID = item.ID
 	req.WorkspaceChangeIteration = conv.Iteration
@@ -1023,10 +1044,10 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	e.publishReact(s.runID, s.producerID)
 
 	var t runtime.ReactTurn
-	if err := e.prepareLiveTurn(ctx, s.runID, s.producerID, item); err != nil {
-		t = runtime.ReactTurn{Msg: "Live 初始化失败: " + err.Error(), Err: err}
+	if err := e.prepareLiveTurn(ctx, producer.EffectiveLanguage(), s.runID, s.producerID, item); err != nil {
+		t = runtime.ReactTurn{Msg: prompts.Text(producer.EffectiveLanguage(), prompts.NodeLiveSetupFailed, prompts.Args{"Error": err}), Err: err}
 	} else {
-		t = rp.ReviseInPlace(ctx, req, conv.Messages, withPageSession(item.PageSession, prompt), item.Images)
+		t = rp.ReviseInPlace(ctx, req, conv.Messages, withPageSession(producer.EffectiveLanguage(), item.PageSession, prompt), item.Images)
 	}
 
 	cancelled := s.CancelRequested() || ctx.Err() != nil
@@ -1053,7 +1074,8 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	}
 	applyReplyMetadata(&agentMsg, t)
 	if interrupted && strings.TrimSpace(agentMsg.Text) == "" && t.Err != nil {
-		agentMsg.Text = "(已中断)"
+		agentMsg.Text = prompts.Text(producer.EffectiveLanguage(), prompts.NodeReplyInterrupted, nil)
+		agentMsg.FailureKind = models.ReplyFailureInterrupted
 	}
 	sealReplyOutcome(&agentMsg, t.Err)
 	agentMsg.Files = services.ArtifactTurnFiles(e.db, s.runID, s.producerID, item.ID)
@@ -1084,7 +1106,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	if item.Source == "gate" && item.GateNodeID != "" {
 		e.refreshGateBodyAfterRevise(c, item.GateNodeID)
 		e.appendTrace(c, models.TraceEntry{NodeID: item.GateNodeID, Event: "resume",
-			Detail: "ReAct 打回 → 上游 " + s.producerID + " 就地修改"})
+			Detail: c.runText(prompts.TraceReviewRevise, prompts.Args{"Node": s.producerID})})
 		e.broker.Publish(s.runID, jsonMsg("artifact_edit", s.runID, item.GateNodeID))
 	} else {
 		e.refreshPendingGatesForProducer(c, s.producerID)

@@ -50,7 +50,7 @@ function linkLabel(provider?: string) {
   <div class="space-y-4">
     <div v-if="doc.summary" class="report-summary group flex items-start gap-1 text-[13px] leading-relaxed text-txt2">
       <span class="min-w-0 flex-1">{{ doc.summary }}</span>
-      <AnnotateBtn json-path="summary" label="概述" />
+      <AnnotateBtn json-path="summary" :label="t('pages.product.annotate.summary')" />
     </div>
 
     <section v-if="doc.items?.length" class="report-section">
@@ -71,7 +71,7 @@ function linkLabel(provider?: string) {
               :class="stateCls(it.state)"
               data-testid="merge-request-state"
             >{{ stateLabel(it.state) }}</span>
-            <AnnotateBtn :json-path="`items[${i}]`" :label="it.repo || `仓库 ${i + 1}`" />
+            <AnnotateBtn :json-path="`items[${i}]`" :label="it.repo || t('pages.product.annotate.repo', { n: i + 1 })" />
             <a
               v-if="it.url"
               :href="it.url"

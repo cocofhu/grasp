@@ -24,7 +24,7 @@ func (h *Handlers) TakeoverNode(c *gin.Context) {
 	runID, nodeID := c.Param("id"), c.Param("nodeId")
 	var b takeoverBody
 	if err := c.ShouldBindJSON(&b); err != nil && !errors.Is(err, io.EOF) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if b.Iteration < 0 {
@@ -43,8 +43,7 @@ func (h *Handlers) TakeoverNode(c *gin.Context) {
 			c.JSON(http.StatusConflict, gin.H{"error": te.Code, "message": te.Message, "current": te.Current})
 			return
 		}
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	if res.Status == engine.TakeoverStatusTakenOver {

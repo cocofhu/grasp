@@ -4,13 +4,11 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
 )
-
-// VisitModelSwitchFailed is the stable notice code after a sandbox align rolls back.
-const VisitModelSwitchFailed = "model_switch_failed"
 
 // VisitModelChoice is the selection stored for one node visit. Empty model
 // follows that visit's Agent primary model. It is not an Agent binding.
@@ -57,7 +55,7 @@ func SetVisitModel(db *gorm.DB, agent Agent, runID, nodeID string, iteration int
 		return VisitModelChoice{}, err
 	}
 	if conv.Done {
-		return VisitModelChoice{}, soloErr(http.StatusConflict, "session_closed", "这次访问已经结束")
+		return VisitModelChoice{}, soloErr(http.StatusConflict, apperr.VisitEnded, "visit has ended")
 	}
 	nextConfig := conv.CurrentConfigurationID
 	if !conv.CurrentModelSet {
@@ -115,7 +113,7 @@ func loadVisitConversation(db *gorm.DB, runID, nodeID string, iteration int) (mo
 	var conv models.ReactConversation
 	err := db.Where("run_id = ? AND node_id = ? AND iteration = ?", runID, nodeID, iteration).Order("id desc").First(&conv).Error
 	if err != nil {
-		return models.ReactConversation{}, soloErr(http.StatusNotFound, "session_not_found", "这次访问还没有对话")
+		return models.ReactConversation{}, soloErr(http.StatusNotFound, apperr.VisitNotStarted, "visit has no conversation yet")
 	}
 	return conv, nil
 }
@@ -134,20 +132,20 @@ func acceptVisitSelection(db *gorm.DB, agent Agent, configurationID, modelID, ef
 		return "", "", "", "", err
 	}
 	if selected.ModelBinding == nil {
-		return "", "", "", "", soloErr(http.StatusBadRequest, "model_not_in_configuration", "所选模型不在该 Agent 的模型配置中")
+		return "", "", "", "", modelNotInConfiguration()
 	}
 	configuration, err := NewModelConfigurationService(db).Get(selected.ModelBinding.ConfigurationID)
 	if err != nil || configuration.State != "active" || configuration.Backend != strings.TrimSpace(selected.AcpBackend) {
-		return "", "", "", "", soloErr(http.StatusBadRequest, "model_unavailable", "所选模型组不存在或已停用")
+		return "", "", "", "", configurationUnavailable()
 	}
 	modelID = strings.TrimSpace(modelID)
 	if modelID != "" && !modelrouting.AcceptsConfiguredModel(configuration.Binding, modelID) {
-		return "", "", "", "", soloErr(http.StatusBadRequest, "model_not_in_configuration", "所选模型不在该 Agent 的模型配置中")
+		return "", "", "", "", modelNotInConfiguration()
 	}
 	if modelID != "" && configuration.Binding.Kind == "connection" {
 		connection, connErr := NewModelConnectionService(db).Get(configuration.Binding.ConnectionID)
 		if connErr != nil || connection.State != "active" || !modelrouting.ModelInCatalog(connection, modelID) {
-			return "", "", "", "", soloErr(http.StatusBadRequest, "model_unavailable", "所选模型已不可用")
+			return "", "", "", "", modelUnavailable()
 		}
 	}
 	if modelID == strings.TrimSpace(configuration.Binding.ModelID) {
@@ -172,7 +170,7 @@ func acceptVisitEffort(db *gorm.DB, configuration modelrouting.Configuration, mo
 	if configuration.Binding.Kind == "connection" {
 		loaded, err := NewModelConnectionService(db).Get(configuration.Binding.ConnectionID)
 		if err != nil || loaded.State != "active" {
-			return soloErr(http.StatusBadRequest, "reasoning_effort_unavailable", "所选模型不支持该推理强度")
+			return reasoningEffortUnavailable()
 		}
 		connection = &loaded
 	}
@@ -181,5 +179,5 @@ func acceptVisitEffort(db *gorm.DB, configuration modelrouting.Configuration, mo
 			return nil
 		}
 	}
-	return soloErr(http.StatusBadRequest, "reasoning_effort_unavailable", "所选模型不支持该推理强度")
+	return reasoningEffortUnavailable()
 }

@@ -3,11 +3,12 @@ package engine
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/rs/zerolog/log"
@@ -15,6 +16,36 @@ import (
 )
 
 func (c *execCtx) setVar(name string, v any) { c.vars[name] = v }
+
+// nodeLanguage is the frozen language of a node in this run; text the node
+// writes into outputs renders in it.
+func (c *execCtx) nodeLanguage(nodeID string) lang.Tag { return c.graph.NodeLanguage(nodeID) }
+
+// runText renders text about the run as a whole, such as its trace, in the
+// run's agreed language.
+func (c *execCtx) runText(key prompts.Key, args prompts.Args) string {
+	return prompts.Text(c.graph.AgreedLanguage(), key, args)
+}
+
+// runLanguage is the agreed language of a run, for text that belongs to the
+// run rather than one node.
+func (e *Engine) runLanguage(runID string) lang.Tag {
+	var run models.Run
+	if err := e.db.Select("id", "graph").First(&run, "id = ?", runID).Error; err != nil {
+		return lang.Default
+	}
+	return run.Graph.AgreedLanguage()
+}
+
+// nodeLanguageOf is nodeLanguage for callers outside a run's execution, such
+// as Live requests against a node waiting on its user.
+func (e *Engine) nodeLanguageOf(runID, nodeID string) lang.Tag {
+	var run models.Run
+	if err := e.db.Select("id", "graph").First(&run, "id = ?", runID).Error; err != nil {
+		return lang.Default
+	}
+	return run.Graph.NodeLanguage(nodeID)
+}
 
 func (e *Engine) persistVar(runID, name string, v any) {
 	v = blob.StripDataInValue(v)
@@ -71,10 +102,11 @@ func (e *Engine) finalizeActiveStateRuns(runID, status string) {
 	if status != "failed" && status != "cancelled" {
 		return
 	}
-	errMsg := "服务重启中断,执行协程丢失,节点未收尾"
+	reason := prompts.NodeRestartLost
 	if status == "cancelled" {
-		errMsg = "run 已取消,节点未收尾"
+		reason = prompts.NodeCancelledUnfinished
 	}
+	errMsg := prompts.Text(e.runLanguage(runID), reason, nil)
 	logDB(e.db.Model(&models.StateRun{}).
 		Where("run_id = ? AND status IN ?", runID, []string{"running", "waiting_human"}).
 		Updates(map[string]any{"status": status, "error": errMsg}), runID, "finalize active state_runs")
@@ -132,14 +164,12 @@ func (e *Engine) pauseStillPending(runID string, node *models.Node) bool {
 	}
 }
 
-// failRun records a human-readable reason (vars.last_error) then finishes the
-// run as failed. Used by early-exit paths (loadCtx / node-not-found / panic /
-// empty graph) that never wrote StateRun.error, so AggregateRunFailure still
-// has a non-empty source before the default fallback.
-func (e *Engine) failRun(runID, reason string) {
-	if strings.TrimSpace(reason) != "" {
-		e.persistVar(runID, "last_error", reason)
-	}
+// failRun records a reason in the run's language (vars.last_error) then
+// finishes the run as failed. Used by early-exit paths (loadCtx /
+// node-not-found / panic / empty graph) that never wrote StateRun.error, so
+// AggregateRunFailure still has a non-empty source before the default fallback.
+func (e *Engine) failRun(runID string, reason prompts.Key, args prompts.Args) {
+	e.persistVar(runID, "last_error", prompts.Text(e.runLanguage(runID), reason, args))
 	e.finish(runID, "failed")
 }
 
@@ -251,7 +281,7 @@ func (e *Engine) persistRunErrorArtifact(runID string) {
 	if e.store == nil {
 		return
 	}
-	degrade := ""
+	var degrade prompts.Key
 	if a, ok := e.provider.(runtime.RunSandboxLogArchiver); ok {
 		if n, note := a.ArchiveRunSandboxLogs(context.Background(), runID); n == 0 && note != "" {
 			degrade = note

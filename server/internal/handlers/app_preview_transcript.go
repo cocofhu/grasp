@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/gateshare"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/services"
@@ -28,11 +29,13 @@ func writePreviewMainError(c *gin.Context, err error) {
 	case errors.Is(err, errPreviewMainServiceUnavailable):
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
 	default:
-		writeSoloErr(c, err)
+		writeError(c, err)
 	}
 }
 
 type previewMainHistory struct {
+	// language is the sandbox Agent's; replayed turns render in it.
+	language     lang.Tag
 	Rows         []sharedPreviewRow  `json:"rows"`
 	Queue        []previewQueuedItem `json:"queue"`
 	Busy         bool                `json:"busy"`
@@ -99,7 +102,7 @@ func previewWorkflowQueue(state engine.PublicDialogueState) []previewQueuedItem 
 // appPreviewMainHistory is shared by live pushes and reconnect/poll recovery.
 // Raw ACP frames and tool arguments/outputs never cross the public boundary.
 func (h *Handlers) appPreviewMainHistory(link *models.GateShareLink, sb models.Sandbox) (*previewMainHistory, error) {
-	out := &previewMainHistory{Rows: []sharedPreviewRow{}, Queue: []previewQueuedItem{}}
+	out := &previewMainHistory{Rows: []sharedPreviewRow{}, Queue: []previewQueuedItem{}, language: h.Preview.SandboxAgentLanguage(sb)}
 	if sb.Purpose == services.SandboxPurposeSolo {
 		if h.Solo == nil {
 			return nil, errPreviewMainServiceUnavailable
@@ -114,7 +117,7 @@ func (h *Handlers) appPreviewMainHistory(link *models.GateShareLink, sb models.S
 			out.Queue = append(out.Queue, previewPending(item))
 		}
 		for _, message := range messages {
-			out.Rows = append(out.Rows, previewSoloRow(message))
+			out.Rows = append(out.Rows, previewSoloRow(out.language, message))
 		}
 	} else {
 		state, active := h.workflowPreviewDialogue(link.RunID, link.NodeID)
@@ -155,7 +158,7 @@ func (h *Handlers) appPreviewMainHistory(link *models.GateShareLink, sb models.S
 	return out, nil
 }
 
-func previewSoloRow(message models.SoloMessage) sharedPreviewRow {
+func previewSoloRow(l lang.Tag, message models.SoloMessage) sharedPreviewRow {
 	row := sharedPreviewRow{ID: message.ID, Role: message.Role, Text: message.Content,
 		Streaming: strings.HasPrefix(message.ID, "live:"), Annotations: gateshare.SanitizeAnnotations(message.Annotations),
 		Interrupted: message.Status == "stopped"}
@@ -175,7 +178,7 @@ func previewSoloRow(message models.SoloMessage) sharedPreviewRow {
 		row.Usage = models.CloneTokenUsage(message.Usage)
 		row.UsageByModel = models.CloneTokenUsageByModel(message.UsageByModel)
 		row.DurationMs = message.DurationMs
-		events := sandbox.AggregateFrames(message.Events)
+		events := sandbox.AggregateFrames(l, message.Events)
 		row.Parts = gateshare.SanitizeParts(models.PartsForReply(events, message.Content))
 		if len(row.Parts) == 0 {
 			for _, event := range gateshare.SanitizeLiveEvents(events) {

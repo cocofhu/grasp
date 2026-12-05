@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
@@ -65,7 +67,7 @@ func (h *Handlers) RunNodeSandbox(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"found": false})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, v)
@@ -122,7 +124,7 @@ func (h *Handlers) GetSandbox(c *gin.Context) {
 	}
 	v, err := h.Sbx.GetView(c.Request.Context(), id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusNotFound, err)
 		return
 	}
 	c.JSON(http.StatusOK, v)
@@ -142,8 +144,7 @@ func (h *Handlers) SandboxCapacity(c *gin.Context) {
 func (h *Handlers) ListSandboxes(c *gin.Context) {
 	views, err := h.Sbx.List(c.Request.Context())
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, views)
@@ -157,7 +158,7 @@ func (h *Handlers) StopSandbox(c *gin.Context) {
 		return
 	}
 	if err := h.Sbx.Stop(c.Request.Context(), id); err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "stopped"})
@@ -171,7 +172,7 @@ func (h *Handlers) DestroySandbox(c *gin.Context) {
 		return
 	}
 	if err := h.Sbx.Destroy(c.Request.Context(), id); err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
@@ -385,12 +386,12 @@ func (h *Handlers) serveSandboxUpstream(c *gin.Context, sandboxID uint, channel,
 			TLSHandshakeTimeout:   3 * time.Second,
 			ExpectContinueTimeout: 1 * time.Second,
 		},
-		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			log.Warn().Err(err).Uint("sandboxId", sandboxID).Str("channel", channel).
 				Str("upstream", dialAddr).Msg("sandbox upstream unreachable")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadGateway)
-			_, _ = w.Write([]byte(sandboxProxyErrorHTML(channel, dialAddr, err)))
+			_, _ = w.Write([]byte(sandboxProxyErrorHTML(lang.FromAcceptLanguage(r.Header.Get("Accept-Language")), channel, dialAddr, err)))
 		},
 	}
 
@@ -456,17 +457,18 @@ func (h *Handlers) serveSandboxUpstream(c *gin.Context, sandboxID uint, channel,
 
 // sandboxProxyErrorHTML renders a console-dark friendly iframe error page that
 // surfaces the dial target (host:port) without leaking auth tokens.
-func sandboxProxyErrorHTML(channel, dialAddr string, err error) string {
+func sandboxProxyErrorHTML(l lang.Tag, channel, dialAddr string, err error) string {
 	reason := "connection failed"
 	if err != nil {
 		reason = err.Error()
 	}
-	ch := html.EscapeString(channel)
-	addr := html.EscapeString(dialAddr)
+	// Arguments are escaped; the catalog text is trusted markup.
+	args := prompts.Args{"Channel": html.EscapeString(channel), "Addr": html.EscapeString(dialAddr)}
+	text := func(key prompts.Key) string { return prompts.Text(l, key, args) }
 	why := html.EscapeString(reason)
-	return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">` +
+	return `<!DOCTYPE html><html lang="` + string(l) + `"><head><meta charset="utf-8">` +
 		`<meta name="viewport" content="width=device-width,initial-scale=1">` +
-		`<title>` + ch + ` 不可达</title>` +
+		`<title>` + text(prompts.PageProxyUnreachableTitle) + `</title>` +
 		`<style>
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
 background:#0f1419;color:#e7ecf3;font:14px/1.55 ui-sans-serif,system-ui,sans-serif}
@@ -475,8 +477,8 @@ h1{font-size:1.05rem;font-weight:600;margin:0 0 .6rem;color:#f3f6fb}
 code{background:#1a2332;color:#9ecbff;padding:.12rem .4rem;border-radius:4px;font-size:12px}
 .muted{color:#8b9bb4;margin-top:.85rem;font-size:12px;word-break:break-word}
 </style></head><body><div class="card">` +
-		`<h1>` + ch + ` 通道不可达</h1>` +
-		`<p>平台无法连接到沙箱上游 <code>` + addr + `</code>。</p>` +
+		`<h1>` + text(prompts.PageProxyUnreachableHeading) + `</h1>` +
+		`<p>` + text(prompts.PageProxyUnreachableBody) + `</p>` +
 		`<p class="muted">` + why + `</p>` +
 		`</div></body></html>`
 }

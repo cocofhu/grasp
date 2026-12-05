@@ -77,7 +77,7 @@ func (h *Handlers) DoctorSandbox(c *gin.Context) {
 			Labels: map[string]string{"approving.doctor": "true"},
 		})
 		if err != nil {
-			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusBadGateway, err)
 			return
 		}
 		c.JSON(http.StatusCreated, gin.H{"id": sb.ID})
@@ -90,7 +90,7 @@ func (h *Handlers) DoctorSandbox(c *gin.Context) {
 		cleanupCtx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
 		defer cancel()
 		if err := h.Sbx.Manager().DestroyByName(cleanupCtx, id); err != nil {
-			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusBadGateway, err)
 			return
 		}
 		c.Status(http.StatusNoContent)

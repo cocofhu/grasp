@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -148,18 +149,18 @@ func TestLiveBaselinePreparesAtExecutionAndFailureKeepsDialogue(t *testing.T) {
 func TestLiveBaselinePreparesSteerButNotCleanupOrRefine(t *testing.T) {
 	p := &livePreparingProvider{fakeProvider: &fakeProvider{}, repoReady: true}
 	e := &Engine{provider: p}
-	if err := e.prepareLiveTurn(context.Background(), "run", "node", &reviewQueueItem{Live: &models.LiveRef{Op: models.LiveOpSteer}}); err != nil {
+	if err := e.prepareLiveTurn(context.Background(), lang.ZH, "run", "node", &reviewQueueItem{Live: &models.LiveRef{Op: models.LiveOpSteer}}); err != nil {
 		t.Fatal(err)
 	}
 	if p.prepares != 1 {
 		t.Fatal("first whole-page edit must freeze source baseline")
 	}
 	for _, op := range []string{models.LiveOpAccept, models.LiveOpRefine, models.LiveOpDiscard, models.LiveOpMountFailed} {
-		if err := e.prepareLiveTurn(context.Background(), "run", "node", &reviewQueueItem{Live: &models.LiveRef{Op: op}}); err != nil {
+		if err := e.prepareLiveTurn(context.Background(), lang.ZH, "run", "node", &reviewQueueItem{Live: &models.LiveRef{Op: op}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := e.prepareLiveTurn(context.Background(), "run", "node", &reviewQueueItem{Force: true}); err != nil {
+	if err := e.prepareLiveTurn(context.Background(), lang.ZH, "run", "node", &reviewQueueItem{Force: true}); err != nil {
 		t.Fatal(err)
 	}
 	if p.prepares != 1 {

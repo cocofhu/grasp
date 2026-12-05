@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -126,7 +127,7 @@ func TestSandboxCreationRequiresSelectedModelConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := s.OpenSoloSandbox(context.Background(), SoloSandboxOpts{Profile: "agentA", SessionID: "missing-model"})
-	if err == nil || !strings.Contains(err.Error(), "模型配置") {
+	if !hasCode(err, apperr.AgentModelConfigurationInvalid) {
 		t.Fatalf("an unconfigured Agent started: %v", err)
 	}
 	var count int64

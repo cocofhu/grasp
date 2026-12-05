@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -406,7 +407,7 @@ func TestSoloFailedSettingsRollbackBothAndPreserveNewerChoice(t *testing.T) {
 				if got.CurrentReasoningEffort != "low" || got.ModelNotice != "" {
 					t.Fatalf("newer choice lost: %+v", got)
 				}
-			} else if got.CurrentReasoningEffort != "high" || got.ModelNotice != soloModelSwitchFailed {
+			} else if got.CurrentReasoningEffort != "high" || got.ModelNotice != apperr.ModelSwitchFailed {
 				t.Fatalf("settings not rolled back together: %+v", got)
 			}
 		})
@@ -519,7 +520,7 @@ func TestSoloLegacyNullEffortStillRollsBackModel(t *testing.T) {
 		t.Fatal("rejection ignored")
 	}
 	after, _ := solo.Require(row.ID, "alice")
-	if after.CurrentModelID != "" || after.ModelNotice != soloModelSwitchFailed {
+	if after.CurrentModelID != "" || after.ModelNotice != apperr.ModelSwitchFailed {
 		t.Fatalf("migrated session did not roll back: %+v", after)
 	}
 }

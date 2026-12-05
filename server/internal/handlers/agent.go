@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -33,6 +34,7 @@ type agentBody struct {
 	CredentialBindings map[string]*string        `json:"credentialBindings,omitempty"`
 	TemplateID         string                    `json:"templateId"`
 	AcpBackend         string                    `json:"acpBackend"`
+	Language           string                    `json:"language,omitempty"`
 	Files              []services.AgentFile      `json:"files"`
 	MCP                []services.MCPServer      `json:"mcp"`
 	Env                map[string]string         `json:"env"`
@@ -64,7 +66,7 @@ func (b *agentBody) UnmarshalJSON(data []byte) error {
 func (b agentBody) toAgent(name string) services.Agent {
 	return services.Agent{
 		InheritModel: b.InheritModel,
-		Name:         name, CredentialBindings: b.CredentialBindings, AcpBackend: b.AcpBackend, ModelBinding: b.ModelBinding,
+		Name:         name, CredentialBindings: b.CredentialBindings, AcpBackend: b.AcpBackend, ModelBinding: b.ModelBinding, Language: b.Language,
 		Files: b.Files, MCP: b.MCP, Env: b.Env, Layout: b.Layout, Capabilities: b.Capabilities,
 		Icon: b.Icon,
 	}
@@ -72,8 +74,7 @@ func (b agentBody) toAgent(name string) services.Agent {
 
 // agentSaveStatus maps Agent save errors to HTTP status.
 func agentSaveStatus(err error) int {
-	if errors.Is(err, services.ErrSecretEnvKey) || errors.Is(err, services.ErrInvalidAcpBackend) ||
-		errors.Is(err, services.ErrInvalidAgent) {
+	if errors.Is(err, services.ErrInvalidAcpBackend) || errors.Is(err, services.ErrInvalidAgent) {
 		return http.StatusBadRequest
 	}
 	return http.StatusInternalServerError
@@ -84,12 +85,12 @@ func agentSaveStatus(err error) int {
 func (h *Handlers) CreateAgent(c *gin.Context) {
 	var b agentBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	name, err := services.NormalizeAndValidateAgentName(b.Name)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if h.Agents.Exists(name) {
@@ -100,7 +101,7 @@ func (h *Handlers) CreateAgent(c *gin.Context) {
 	templateID := strings.TrimSpace(b.TemplateID)
 	if templateID != "" {
 		if err := services.ApplyCreateTemplate(templateID, &agent); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusBadRequest, err)
 			return
 		}
 	}
@@ -109,8 +110,7 @@ func (h *Handlers) CreateAgent(c *gin.Context) {
 		agent.MCP = services.DefaultPlatformMCP()
 	}
 	if err := h.Agents.Save(agent); err != nil {
-		_ = c.Error(err)
-		c.JSON(agentSaveStatus(err), gin.H{"error": err.Error()})
+		writeErrorStatus(c, agentSaveStatus(err), err)
 		return
 	}
 	a, _ := h.Agents.Get(name)
@@ -120,36 +120,30 @@ func (h *Handlers) CreateAgent(c *gin.Context) {
 func (h *Handlers) SaveAgent(c *gin.Context) {
 	var b agentBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	name := c.Param("name")
 	agent := b.toAgent(name)
 	if err := services.RejectSecretEnvKeys(agent.Env); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
-	reason := strings.TrimSpace(b.Reason)
-	if reason == "" {
-		reason = "Studio 保存"
-	}
-	if _, err := h.Agents.SaveAgentWithVcs(agent, sessionUsername(c), reason, true); err != nil {
-		_ = c.Error(err)
-		c.JSON(agentSaveStatus(err), gin.H{"error": err.Error()})
+	if _, err := h.Agents.SaveAgentWithVcs(agent, sessionUsername(c), strings.TrimSpace(b.Reason), true); err != nil {
+		writeErrorStatus(c, agentSaveStatus(err), err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "saved"})
+	c.JSON(http.StatusOK, gin.H{"status": "saved", "language": agent.Language})
 }
 
 func (h *Handlers) DeleteAgent(c *gin.Context) {
 	name := c.Param("name")
 	if services.IsProtectedOnboardingAgentName(name) {
-		c.JSON(http.StatusConflict, gin.H{"error": services.ErrProtectedOnboardingAgent.Error()})
+		writeError(c, services.ErrProtectedOnboardingAgent)
 		return
 	}
 	if err := h.Agents.Delete(name); err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
@@ -169,20 +163,20 @@ func (h *Handlers) RenameAgent(c *gin.Context) {
 		Name string `json:"name"`
 	}
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if services.IsProtectedOnboardingAgentName(old) || services.IsProtectedOnboardingAgentName(b.Name) {
-		c.JSON(http.StatusConflict, gin.H{"error": services.ErrProtectedOnboardingAgent.Error()})
+		writeError(c, services.ErrProtectedOnboardingAgent)
 		return
 	}
 	name, err := services.NormalizeAndValidateAgentName(b.Name)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if services.IsProtectedOnboardingAgentName(name) {
-		c.JSON(http.StatusConflict, gin.H{"error": services.ErrProtectedOnboardingAgent.Error()})
+		writeError(c, services.ErrProtectedOnboardingAgent)
 		return
 	}
 	if !h.Agents.Exists(old) {
@@ -194,8 +188,7 @@ func (h *Handlers) RenameAgent(c *gin.Context) {
 		return
 	}
 	if err := h.Agents.Rename(old, name); err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	updatedWorkflowCount := 0
@@ -212,7 +205,7 @@ func (h *Handlers) RenameAgent(c *gin.Context) {
 				return
 			}
 			_ = c.Error(err)
-			c.JSON(http.StatusInternalServerError, gin.H{"code": "workflow_reference_rename_failed", "error": "重命名工作流引用失败：" + err.Error()})
+			writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.WorkflowReferenceRenameFailed, "rename workflow references: "+err.Error(), map[string]any{"detail": err.Error()}))
 			return
 		}
 		updatedWorkflowCount = n
@@ -230,8 +223,7 @@ func (h *Handlers) ExportAgent(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 			return
 		}
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.Header("Content-Type", "application/zip")
@@ -259,7 +251,7 @@ func (h *Handlers) ImportAgent(c *gin.Context) {
 	if mode == services.ImportZIPCreate {
 		normalized, err := services.NormalizeAndValidateAgentName(targetName)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusBadRequest, err)
 			return
 		}
 		targetName = normalized
@@ -267,19 +259,19 @@ func (h *Handlers) ImportAgent(c *gin.Context) {
 
 	f, err := file.Open()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	raw, err := io.ReadAll(f)
 	_ = f.Close()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 
 	agent, err := h.Agents.ImportZIP(raw, targetName, mode)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, agent)

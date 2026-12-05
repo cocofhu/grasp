@@ -33,6 +33,15 @@ describe('Agent creation data contract', () => {
   expect(buildDefaultRule('reviewer')).toContain('alwaysApply: true')
   d.rulesEdited = true; d.rulesContent = '# custom'; expect(assembleCreatePayload(d).files?.[0].content).toBe('# custom')
  })
+ it('writes starter files in the Agent language, not the UI language', () => {
+  const d = freshDraft('en'); d.name = 'reviewer'
+  d.skills = [{ name: 'git', content: '' }]
+  d.commands = [{ name: 'ship', content: '' }]
+  const files = assembleCreatePayload(d).files ?? []
+  expect(files.map(f => f.content).join('\n')).not.toMatch(/\p{Script=Han}/u)
+  expect(files[0].content).toContain('description: reviewer identity')
+  expect(buildDefaultRule('reviewer')).toContain('reviewer 身份')
+ })
  it('uses role packs without synthesizing identity files or capabilities', () => {
   const d = freshDraft(); d.name = 'planner'; d.templateId = '需求澄清工程师'
   const p = assembleCreatePayload(d); expect(p.templateId).toBe('需求澄清工程师'); expect(p.files).toEqual([]); expect(p).not.toHaveProperty('capabilities')
@@ -69,5 +78,12 @@ describe('Agent creation data contract', () => {
   d.icon = null
   expect(assembleCreatePayload(d)).not.toHaveProperty('icon')
   d.env.push({ k: 'FEATURE', v: 'on' }, { k: '', v: '' })
+ })
+ it('creates the Agent in the chosen language, Chinese unless the wizard says otherwise', () => {
+  expect(freshDraft().language).toBe('zh-CN')
+  const d = freshDraft('en'); d.name = 'writer'
+  expect(assembleCreatePayload(d).language).toBe('en')
+  d.language = 'zh-CN'
+  expect(assembleCreatePayload(d).language).toBe('zh-CN')
  })
 })

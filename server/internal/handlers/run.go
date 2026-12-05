@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -69,7 +70,7 @@ func (h *Handlers) firstMessage(c *gin.Context, workflowID string, b *firstMessa
 	}
 	refs, err := h.Solo.PrepareScopedReferences(c.Request.Context(), scope, b.References)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return nil, false
 	}
 	msg.References, msg.ReferenceUser = refs, user
@@ -104,12 +105,12 @@ func (h *Handlers) StartRun(c *gin.Context) {
 	}
 	trigger, err := models.ResolveTrigger(b.Trigger, models.TriggerManual)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	tags, err := models.NormalizeRunTags(b.Tags)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	launch := launchChoiceFromBody(b)
@@ -125,7 +126,7 @@ func (h *Handlers) StartRun(c *gin.Context) {
 	}
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if _, ok := h.WF.Get(c.Param("id")); ok {
@@ -214,7 +215,7 @@ func (h *Handlers) ListRuns(c *gin.Context) {
 	runs, total, err := h.Runs.ListPageByTags(statuses, wf, tags, pg.Page, pg.PageSize, sort, order)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"code": "run_read_failed", "error": "读取运行记录失败: " + err.Error()})
+		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.RunReadFailed, "read run: "+err.Error(), map[string]any{"detail": err.Error()}))
 		return
 	}
 	current := h.runCurrentNodes(runs)
@@ -275,7 +276,7 @@ func (h *Handlers) CancelRun(c *gin.Context) {
 	}
 	actor := h.auditActorFromContext(c)
 	if err := h.Eng.Cancel(runID); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	h.recordAudit(services.AuditRecord{
@@ -301,10 +302,9 @@ func (h *Handlers) DeleteRun(c *gin.Context) {
 		case errors.Is(err, services.ErrRunNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 		case errors.Is(err, services.ErrRunNotDeletable):
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusConflict, err)
 		default:
-			_ = c.Error(err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			writeError(c, err)
 		}
 		return
 	}
@@ -331,7 +331,7 @@ func (h *Handlers) UpdateRunPriority(c *gin.Context) {
 	}
 	run, err := h.Eng.UpdateRunPriority(runID, b.Priority)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -361,7 +361,7 @@ func (h *Handlers) UpdateRunTitle(c *gin.Context) {
 	}
 	run, err := h.Eng.UpdateRunTitle(runID, b.Title)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -382,7 +382,7 @@ func (h *Handlers) SetRunKeepAlive(c *gin.Context) {
 		return
 	}
 	if err := h.Sbx.SetRunKeepAlive(runID, on); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"id": runID, "keepAlive": on})
@@ -407,7 +407,7 @@ func (h *Handlers) ResumeRun(c *gin.Context) {
 		return
 	}
 	if err := h.Eng.ResumeFrom(runID, b.NodeID); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "resumed"})

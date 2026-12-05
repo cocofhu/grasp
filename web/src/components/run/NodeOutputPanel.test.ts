@@ -101,6 +101,19 @@ describe('NodeOutputPanel', () => {
     wrapper.unmount()
   })
 
+  it('shows the language the run pinned on an Agent node', async () => {
+    const node: WFNode = { id: 'impl', type: 'agent', label: '实现', position: { x: 0, y: 0 }, config: { agent_profile: 'impl' }, language: 'en' }
+    const nodeRun: NodeRun = { nodeId: 'impl', iteration: 1, status: 'completed', outputs: {} }
+    const wrapper = mountPanel(node, nodeRun, { id: 'run-1', artifacts: [] } as unknown as Run)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="node-output-language"]').text()).toBe('Agent 语言：English')
+    wrapper.unmount()
+    const unpinned = mountPanel({ ...node, language: undefined }, nodeRun, { id: 'run-1', artifacts: [] } as unknown as Run)
+    await flushPromises()
+    expect(unpinned.find('[data-testid="node-output-language"]').exists()).toBe(false)
+    unpinned.unmount()
+  })
+
   it('loads plan.json for a plan-writing agent', async () => {
     const planDoc = { title: '计划', goals: [{ id: 'g1', title: '目标', status: 'pending' }] }
     const node: WFNode = {

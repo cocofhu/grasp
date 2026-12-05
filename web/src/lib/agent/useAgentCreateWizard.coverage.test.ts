@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { defineComponent, nextTick, reactive } from 'vue'
+import { modelSettingsMessages } from '@/test/modelSettingsMessages'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +12,7 @@ const mounted: ReturnType<typeof mount>[] = []
 function setup(open = true, existingNames: string[] = []) {
  let w!: ReturnType<typeof useAgentCreateWizard>
  const emit = vi.fn(); const props = reactive({ open, existingNames })
- const wrapper = mount(defineComponent({ setup() { w = useAgentCreateWizard(props, emit as never); return () => null } }), { global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} } })] } })
+ const wrapper = mount(defineComponent({ setup() { w = useAgentCreateWizard(props, emit as never); return () => null } }), { global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: modelSettingsMessages.en } })] } })
  mounted.push(wrapper); return { w, props, emit }
 }
 beforeEach(() => {

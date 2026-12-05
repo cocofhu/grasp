@@ -16,7 +16,7 @@ import (
 func (b *Bridge) Broadcast(v any) {
 	payload, err := json.Marshal(v)
 	if err != nil {
-		log.Printf("bridge %s: Broadcast 序列化失败: %v", b.AgentLogPrefix(), err)
+		log.Printf("bridge %s: serializing a broadcast failed: %v", b.AgentLogPrefix(), err)
 		return
 	}
 	payload = b.stampUsageEvent(payload)
@@ -35,7 +35,7 @@ func (b *Bridge) Broadcast(v any) {
 
 	for _, wc := range list {
 		if err := wc.writeMessage(websocket.TextMessage, payload, deadline); err != nil {
-			log.Printf("bridge %s: 向客户端广播失败（将移除连接）: %v", b.AgentLogPrefix(), err)
+			log.Printf("bridge %s: broadcasting to a client failed (removing the connection): %v", b.AgentLogPrefix(), err)
 			logging.WarnErr(wc.conn.Close(), "ws close after broadcast failure", map[string]any{
 				"agent": b.AgentLogPrefix(),
 			})

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -21,7 +22,7 @@ type gateResumeBody struct {
 func (h *Handlers) ResumeGate(c *gin.Context) {
 	var b gateResumeBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	actor := h.auditActorFromContext(c)
@@ -30,8 +31,7 @@ func (h *Handlers) ResumeGate(c *gin.Context) {
 		reviewer = actor.Username
 	}
 	if err := h.Eng.ResumeGateAs(c.Param("id"), c.Param("nodeId"), b.Action, b.Form, reviewer); err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "resumed"})
@@ -45,8 +45,7 @@ type gateArtifactSaveBody struct {
 func (h *Handlers) ListGatePrimaryArtifacts(c *gin.Context) {
 	items, err := h.Eng.ListGatePrimaryProducts(c.Param("id"), c.Param("nodeId"))
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if items == nil {
@@ -61,7 +60,7 @@ func (h *Handlers) ListGatePrimaryArtifacts(c *gin.Context) {
 func (h *Handlers) SaveGateArtifact(c *gin.Context) {
 	var b gateArtifactSaveBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	name := c.Param("name")
@@ -70,10 +69,10 @@ func (h *Handlers) SaveGateArtifact(c *gin.Context) {
 	if err != nil {
 		_ = c.Error(err)
 		if engine.IsArtifactConflict(err) {
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusConflict, err)
 			return
 		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.Header("ETag", res.ETag)
@@ -89,13 +88,12 @@ func (h *Handlers) SaveGateArtifact(c *gin.Context) {
 func (h *Handlers) SaveAnnotationArtifact(c *gin.Context) {
 	var doc engine.AnnotationArtifactDoc
 	if err := c.ShouldBindJSON(&doc); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	res, err := h.Eng.SaveAnnotationArtifact(c.Param("id"), c.Param("nodeId"), doc)
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.Header("ETag", res.ETag)
@@ -145,7 +143,7 @@ func validClientMessageID(id string) bool {
 func (h *Handlers) ReactReply(c *gin.Context) {
 	var b reactReplyBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if !validClientMessageID(b.ClientMessageID) {
@@ -213,8 +211,7 @@ func (h *Handlers) ReactCancel(c *gin.Context) {
 		err = h.Eng.CancelClarifyTurn(runID, nodeID)
 	}
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -234,7 +231,7 @@ type gateReactReviseBody struct {
 func (h *Handlers) GateReactRevise(c *gin.Context) {
 	var b gateReactReviseBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if strings.TrimSpace(b.Text) == "" && len(b.Images) == 0 && len(b.Annotations) == 0 && len(b.References) == 0 {
@@ -247,8 +244,7 @@ func (h *Handlers) GateReactRevise(c *gin.Context) {
 		return
 	}
 	if err := h.Eng.GateReactReviseIDAs(sessionTurnOwner(c), runID, gateNodeID, "", b.Text, b.Images, b.Annotations, refs...); err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	producerID, _ := h.Eng.GateReactInfo(runID, gateNodeID)
@@ -268,13 +264,12 @@ type reactQueueReorderBody struct {
 func (h *Handlers) ReactQueueRemove(c *gin.Context) {
 	var b reactQueueItemBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	runID, nodeID := c.Param("id"), c.Param("nodeId")
 	if err := h.Eng.RemoveQueuedItem(runID, nodeID, b.ItemID); err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -285,13 +280,12 @@ func (h *Handlers) ReactQueueRemove(c *gin.Context) {
 func (h *Handlers) ReactQueueSteer(c *gin.Context) {
 	var b reactQueueItemBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	outcome, err := h.Eng.SteerQueuedItem(c.Request.Context(), c.Param("id"), c.Param("nodeId"), b.ItemID)
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok", "steer": outcome})
@@ -301,13 +295,12 @@ func (h *Handlers) ReactQueueSteer(c *gin.Context) {
 func (h *Handlers) ReactQueueReorder(c *gin.Context) {
 	var b reactQueueReorderBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	runID, nodeID := c.Param("id"), c.Param("nodeId")
 	if err := h.Eng.ReorderQueuedItems(runID, nodeID, b.ItemIDs); err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -317,18 +310,17 @@ func (h *Handlers) ReactQueueReorder(c *gin.Context) {
 func (h *Handlers) GateReactQueueRemove(c *gin.Context) {
 	var b reactQueueItemBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	runID, gateNodeID := c.Param("id"), c.Param("nodeId")
 	producerID, alive := h.Eng.GateReactInfo(runID, gateNodeID)
 	if producerID == "" || !alive {
-		c.JSON(http.StatusBadRequest, gin.H{"code": "review_session_unavailable", "error": "上游复审会话不可用"})
+		writeError(c, errReviewSessionGone)
 		return
 	}
 	if err := h.Eng.RemoveQueuedItem(runID, producerID, b.ItemID); err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok", "producerNodeId": producerID})
@@ -338,19 +330,18 @@ func (h *Handlers) GateReactQueueRemove(c *gin.Context) {
 func (h *Handlers) GateReactQueueSteer(c *gin.Context) {
 	var b reactQueueItemBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	runID, gateNodeID := c.Param("id"), c.Param("nodeId")
 	producerID, alive := h.Eng.GateReactInfo(runID, gateNodeID)
 	if producerID == "" || !alive {
-		c.JSON(http.StatusBadRequest, gin.H{"code": "review_session_unavailable", "error": "上游复审会话不可用"})
+		writeError(c, errReviewSessionGone)
 		return
 	}
 	outcome, err := h.Eng.SteerQueuedItem(c.Request.Context(), runID, producerID, b.ItemID)
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok", "steer": outcome, "producerNodeId": producerID})
@@ -360,18 +351,17 @@ func (h *Handlers) GateReactQueueSteer(c *gin.Context) {
 func (h *Handlers) GateReactQueueReorder(c *gin.Context) {
 	var b reactQueueReorderBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	runID, gateNodeID := c.Param("id"), c.Param("nodeId")
 	producerID, alive := h.Eng.GateReactInfo(runID, gateNodeID)
 	if producerID == "" || !alive {
-		c.JSON(http.StatusBadRequest, gin.H{"code": "review_session_unavailable", "error": "上游复审会话不可用"})
+		writeError(c, errReviewSessionGone)
 		return
 	}
 	if err := h.Eng.ReorderQueuedItems(runID, producerID, b.ItemIDs); err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok", "producerNodeId": producerID})
@@ -382,12 +372,11 @@ func (h *Handlers) GateReactCancel(c *gin.Context) {
 	runID, gateNodeID := c.Param("id"), c.Param("nodeId")
 	producerID, alive := h.Eng.GateReactInfo(runID, gateNodeID)
 	if producerID == "" || !alive {
-		c.JSON(http.StatusBadRequest, gin.H{"code": "review_session_unavailable", "error": "上游复审会话不可用"})
+		writeError(c, errReviewSessionGone)
 		return
 	}
 	if err := h.Eng.CancelReviewSession(runID, producerID); err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok", "producerNodeId": producerID})
@@ -425,44 +414,31 @@ func (h *Handlers) attachInboxReplying(items []any) {
 // orphan turn is 409 sandbox_busy so the UI can offer abort-and-confirm;
 // a clarify turn against an ended visit is 409 clarify_visit_ended.
 func writeReactReplyError(c *gin.Context, err error) {
-	_ = c.Error(err)
 	var busy *engine.SandboxBusyError
 	if errors.As(err, &busy) {
-		c.JSON(http.StatusConflict, gin.H{
-			"error":       busy.Error(),
-			"code":        "sandbox_busy",
-			"runningOpId": busy.RunningOpID,
-			"desynced":    busy.Desynced,
-		})
+		writeCodedError(c, errSandboxBusy, gin.H{"runningOpId": busy.RunningOpID, "desynced": busy.Desynced})
 		return
 	}
 	var visitEnded *engine.ClarifyVisitEndedError
 	if errors.As(err, &visitEnded) {
-		body := gin.H{
-			"error":             visitEnded.Error(),
-			"code":              "clarify_visit_ended",
-			"autoRetryOnResume": visitEnded.AutoRetryOnResume,
-		}
+		extra := gin.H{"autoRetryOnResume": visitEnded.AutoRetryOnResume}
 		if d := visitEnded.DroppedPayload(); d != nil {
-			body["dropped"] = d
+			extra["dropped"] = d
 		}
 		if visitEnded.ClientMessageID != "" {
-			body["clientMessageId"] = visitEnded.ClientMessageID
+			extra["clientMessageId"] = visitEnded.ClientMessageID
 		}
-		c.JSON(http.StatusConflict, body)
-		return
-	}
-	if errors.Is(err, engine.ErrLiveOpen) {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "live_open"})
-		return
-	}
-	if errors.Is(err, engine.ErrLiveScanFailed) {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "live_scan_failed"})
+		writeCodedError(c, errClarifyVisitEnded, extra)
 		return
 	}
 	if errors.Is(err, engine.ErrSandboxBusy) {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "sandbox_busy"})
+		writeError(c, errSandboxBusy)
 		return
 	}
-	c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	writeErrorStatus(c, http.StatusBadRequest, err)
 }
+
+var (
+	errSandboxBusy       = apperr.New(http.StatusConflict, apperr.SandboxBusy, "an Agent turn is still running in the sandbox; stop it before confirming", nil)
+	errClarifyVisitEnded = apperr.New(http.StatusConflict, apperr.ClarifyVisitEnded, engine.ClarifyVisitEndedMessage, nil)
+)

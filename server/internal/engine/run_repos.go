@@ -2,9 +2,10 @@ package engine
 
 import (
 	"errors"
-	"fmt"
+	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"gorm.io/gorm"
@@ -29,7 +30,7 @@ func (e *Engine) snapshotRunRepos(def models.WorkflowDef, picked *[]models.RepoC
 		for _, c := range *picked {
 			id := strings.TrimSpace(c.ProjectID)
 			if !allowed[id] {
-				return nil, fmt.Errorf("仓库 %s 没有绑定到这个工作流", id)
+				return nil, apperr.New(http.StatusBadRequest, apperr.RunRepoUnbound, "repository "+id+" is not bound to this workflow", map[string]any{"repo": id})
 			}
 			if seen[id] {
 				continue
@@ -46,7 +47,7 @@ func (e *Engine) snapshotRunRepos(def models.WorkflowDef, picked *[]models.RepoC
 		var p models.Project
 		if err := e.db.First(&p, "id = ?", strings.TrimSpace(c.ProjectID)).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil, fmt.Errorf("工作流绑定的仓库 %s 已删除，请在工作流设置里移除", c.ProjectID)
+				return nil, apperr.New(http.StatusBadRequest, apperr.RunRepoDeleted, "repository "+c.ProjectID+" bound to the workflow was deleted", map[string]any{"repo": c.ProjectID})
 			}
 			return nil, err
 		}
