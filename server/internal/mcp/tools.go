@@ -105,30 +105,30 @@ func (h *Host) toolNodeComplete(runID, token string, args map[string]any) (strin
 // Host.ValidateOutcome runs the full Default→RPC chain at finalize time.
 func (h *Host) nodeComplete(runID, token string, args map[string]any) (string, bool) {
 	if !h.authorize(runID, token) {
-		return "node_complete failed: " + ErrUnauthorized.Error(), true
+		return "node_complete failed: " + h.message(runID, ErrUnauthorized), true
 	}
 	nodeID := h.ActiveNode(runID)
 	if nodeID == "" || nodeID == "mcp" {
-		return "node_complete failed: 当前无活跃节点", true
+		return h.text(runID, prompts.McpNodeCompleteNoActiveNode, nil), true
 	}
 	o, err := ParseNodeOutcome(args)
 	if err != nil {
-		return "node_complete failed: " + err.Error(), true
+		return "node_complete failed: " + h.message(runID, err), true
 	}
 	if err := validateHandoff(o, h.ActiveDownstream(runID, nodeID)); err != nil {
-		return "node_complete failed: " + err.Error(), true
+		return "node_complete failed: " + h.message(runID, err), true
 	}
 	// Shape-only default check at mark time (not the full engine DefaultChecks).
 	out, verr := (DefaultOutcomeValidator{}).Validate(context.Background(), OutcomeValidateIn{
 		RunID: runID, NodeID: nodeID, Outcome: o,
 	})
 	if verr != nil {
-		return "node_complete failed: " + verr.Error(), true
+		return "node_complete failed: " + h.message(runID, verr), true
 	}
 	if !out.Accept {
 		msg := out.Message
 		if msg == "" {
-			msg = "outcome 未被接受"
+			msg = h.text(runID, prompts.McpOutcomeNotAccepted, nil)
 		}
 		return "node_complete failed: " + msg, true
 	}
@@ -146,13 +146,13 @@ func (h *Host) nodeComplete(runID, token string, args map[string]any) (string, b
 		if errMsg == "" {
 			errMsg = "agent reported failure"
 		}
-		return fmt.Sprintf("ok: 已记录失败标记(%s)", errMsg), false
+		return h.text(runID, prompts.McpNodeCompleteFailedOk, prompts.Args{"Error": errMsg}), false
 	}
 	sum := o.Summary
 	if sum == "" {
 		sum = "success"
 	}
-	return fmt.Sprintf("ok: 已记录完成标记(%s)", sum), false
+	return h.text(runID, prompts.McpNodeCompleteOk, prompts.Args{"Summary": sum}), false
 }
 
 // reviewAgentInReview reports whether the active node is an auto Agent

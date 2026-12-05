@@ -67,7 +67,7 @@ func (h *Host) SetConversationHistoryProvider(provider ConversationHistoryProvid
 
 func (h *Host) getConversationHistory(runID, token string, args map[string]any) (string, bool) {
 	if !h.authorize(runID, token) {
-		return "get_history failed: " + ErrUnauthorized.Error(), true
+		return "get_history failed: " + h.message(runID, ErrUnauthorized), true
 	}
 	h.mu.RLock()
 	provider := h.conversationHistory
@@ -98,11 +98,11 @@ func (h *Host) getConversationHistory(runID, token string, args map[string]any) 
 	}
 	page, err := provider.ReadConversationHistory(runID, req)
 	if err != nil {
-		return "get_history failed: " + err.Error(), true
+		return "get_history failed: " + h.message(runID, err), true
 	}
 	data, err := json.Marshal(page)
 	if err != nil {
-		return "get_history failed: " + err.Error(), true
+		return "get_history failed: " + h.message(runID, err), true
 	}
 	return string(data), false
 }

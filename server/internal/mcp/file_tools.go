@@ -70,7 +70,7 @@ func (h *Host) runFileTool(runID, token, name string, args map[string]any) (stri
 		err = errors.New("unknown file tool")
 	}
 	if err != nil {
-		return name + " failed: " + err.Error(), true
+		return name + " failed: " + h.message(runID, err), true
 	}
 	encoded, _ := json.Marshal(attachment)
 	return string(encoded), false

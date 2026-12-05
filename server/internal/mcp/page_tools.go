@@ -52,7 +52,7 @@ func (h *Host) pageToolsListed(runID string) bool {
 
 func (h *Host) runPageTool(runID, token, name string, args map[string]any) (string, bool) {
 	if !h.authorize(runID, token) {
-		return name + " failed: " + ErrUnauthorized.Error(), true
+		return name + " failed: " + h.message(runID, ErrUnauthorized), true
 	}
 	caps := h.ActiveCaps(runID)
 	if !models.LiveNodeSupported(caps) || (caps.ReviewEnabled() && !h.InReviewPhase(runID)) {
@@ -70,7 +70,7 @@ func (h *Host) runPageTool(runID, token, name string, args map[string]any) (stri
 	}
 	cmd, err := pageCommand(name, args)
 	if err != nil {
-		return name + " failed: " + err.Error(), true
+		return name + " failed: " + h.message(runID, err), true
 	}
 	res, err := bridge.Do(runID, nodeID, strings.TrimSpace(asString(args["session_id"])), cmd)
 	return formatPageResult(name, res, err)

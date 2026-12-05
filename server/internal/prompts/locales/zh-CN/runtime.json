@@ -10,7 +10,6 @@
   "handoff_steer": "（回合进行中补充）",
   "handoff_target": "「{{.Name}}」({{.ID}})",
   "handoff_target_outlet": " 经 {{.Outlet}} 出口",
-  "handoff_tool_separator": "；",
   "handoff_tools": "工具: {{.Tools}}",
   "handoff_unnamed_attachment": "未命名附件",
   "must_complete": "【必须完成】",

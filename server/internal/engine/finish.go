@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
@@ -15,6 +16,15 @@ import (
 )
 
 func (c *execCtx) setVar(name string, v any) { c.vars[name] = v }
+
+// nodeLanguage is the frozen language of a node in this run; text the node
+// writes into outputs renders in it.
+func (c *execCtx) nodeLanguage(nodeID string) lang.Tag {
+	if n := c.run.Graph.FindNode(nodeID); n != nil {
+		return n.EffectiveLanguage()
+	}
+	return lang.ZH
+}
 
 func (e *Engine) persistVar(runID, name string, v any) {
 	v = blob.StripDataInValue(v)

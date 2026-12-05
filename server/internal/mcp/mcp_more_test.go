@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
@@ -406,7 +407,7 @@ func TestParsePlanEdgeCases(t *testing.T) {
 func TestRenderMarkdownAll(t *testing.T) {
 	checks := []struct {
 		name   string
-		render func(string) string
+		render func(lang.Tag, string) string
 		json   string
 		want   string
 	}{
@@ -424,7 +425,7 @@ func TestRenderMarkdownAll(t *testing.T) {
 			`{"title":"计划","goals":[{"id":"g1","title":"G1","status":"in_progress","subgoals":[{"id":"g1.1","title":"S1","status":"done"}]},{"id":"g2","title":"G2","status":"pending"}]}`, "G1"},
 	}
 	for _, c := range checks {
-		got := c.render(c.json)
+		got := c.render(lang.ZH, c.json)
 		if strings.TrimSpace(got) == "" {
 			t.Errorf("%s: empty markdown", c.name)
 		}
@@ -432,8 +433,24 @@ func TestRenderMarkdownAll(t *testing.T) {
 			t.Errorf("%s: markdown missing %q:\n%s", c.name, c.want, got)
 		}
 		// Malformed JSON must not panic.
-		_ = c.render("{not json")
+		_ = c.render(lang.ZH, "{not json")
+
+		en := c.render(lang.EN, c.json)
+		if !strings.Contains(en, c.want) || strings.Contains(en, "####") && hanOutsideFixture(en, c.json) {
+			t.Errorf("%s: English markdown carries Chinese platform text:\n%s", c.name, en)
+		}
 	}
+}
+
+// hanOutsideFixture reports Han characters in md that the fixture json did
+// not supply.
+func hanOutsideFixture(md, fixture string) bool {
+	for _, r := range md {
+		if unicode.Is(unicode.Han, r) && !strings.ContainsRune(fixture, r) {
+			return true
+		}
+	}
+	return false
 }
 
 // TestScopeSourceDecidesAuthorization: authorization is read from the owning

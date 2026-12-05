@@ -10,7 +10,6 @@
   "handoff_steer": "(added during the turn)",
   "handoff_target": "\"{{.Name}}\" ({{.ID}})",
   "handoff_target_outlet": " via the {{.Outlet}} outlet",
-  "handoff_tool_separator": "; ",
   "handoff_tools": "Tools: {{.Tools}}",
   "handoff_unnamed_attachment": "unnamed attachment",
   "must_complete": "[Must complete] ",

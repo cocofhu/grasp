@@ -1,0 +1,10 @@
+{
+  "review_opening": "{{.Body}}\n\n---\n请审阅以上产物:可逐字段/元素标注并说明要改哪里,我会在同一沙箱里就地修改;确认无误后点「确认并流转」结束复审。",
+  "review_page_ready": "已生成可视化网页 {{.Page}}。请在预览中取点标注要调整的元素,或直接描述修改点。",
+  "review_preview_hint": "如已启动预览服务,可在预览中取点标注问题元素,或直接对话说明要改哪里。",
+  "review_products_ready": "本节点产物已生成。",
+  "review_waiting": "等待人工复审(ReAct)…",
+  "verdict_failed": "验证未通过:{{.Reason}}",
+  "verdict_failed_appendix": "\n\n---\n**验证未通过**:{{.Reason}}",
+  "verdict_passed": "验证全部通过"
+}

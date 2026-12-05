@@ -24,6 +24,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/rs/zerolog/log"
 )
 
@@ -604,14 +605,14 @@ func (h *Host) UploadImageArtifact(runID, token, nodeID, name, content string) (
 		return "", err
 	}
 	if content == "" {
-		return "", fmt.Errorf("upload_image_artifact: content 不能为空")
+		return "", prompts.NewError(prompts.McpImageUploadEmpty, nil)
 	}
 	raw, err := base64.StdEncoding.DecodeString(content)
 	if err != nil {
-		return "", fmt.Errorf("upload_image_artifact: content 不是合法 base64")
+		return "", prompts.NewError(prompts.McpImageUploadNotBase64, nil)
 	}
 	if mime := http.DetectContentType(raw); !strings.HasPrefix(mime, "image/") {
-		return "", fmt.Errorf("upload_image_artifact: 只接受图片，检测到 %s；HTML/文本产物请改用 write_artifact", mime)
+		return "", prompts.NewError(prompts.McpImageUploadNotImage, prompts.Args{"MIME": mime})
 	}
 	if strings.TrimSpace(nodeID) == "" {
 		nodeID = "artifact-upload"

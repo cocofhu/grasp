@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	gatenode "github.com/cocofhu/grasp/internal/models/nodereg"
@@ -247,14 +248,14 @@ func (e *Engine) syncWriterOutputs(c *execCtx, writer string, norm mcp.HumanArti
 	if outs == nil {
 		outs = map[string]any{}
 	}
-	applyHumanArtifactOutputs(outs, norm)
+	applyHumanArtifactOutputs(c.nodeLanguage(writer), outs, norm)
 	sr.Outputs = outs
 	logDB(e.db.Omit(stateRunTakeoverCols...).Save(&sr), c.run.ID, "sync writer outputs after human artifact edit")
 	c.nodeOutputs[writer] = outs
 }
 
 // applyHumanArtifactOutputs writes a normalized human edit into an outputs map.
-func applyHumanArtifactOutputs(outs map[string]any, norm mcp.HumanArtifactNormalized) {
+func applyHumanArtifactOutputs(l lang.Tag, outs map[string]any, norm mcp.HumanArtifactNormalized) {
 	outKey := norm.OutKey
 	if outKey == "" {
 		outKey = gatenode.ArtifactToOutputKey[norm.Name]
@@ -263,7 +264,7 @@ func applyHumanArtifactOutputs(outs map[string]any, norm mcp.HumanArtifactNormal
 	case outKey == "page" || norm.Name == "page.html":
 		outs["page"] = norm.Content
 	case outKey != "":
-		outs[outKey] = norm.Rendered
+		outs[outKey] = norm.Rendered(l)
 		jsonKey := norm.JSONKey
 		if jsonKey == "" {
 			jsonKey = outKey + "_json"

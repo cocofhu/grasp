@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	gatenode "github.com/cocofhu/grasp/internal/models/nodereg"
@@ -237,7 +238,7 @@ func (e *Engine) syncUpstreamOutputs(c *execCtx, gate *models.Gate, gateNode *mo
 	if outs == nil {
 		outs = map[string]any{}
 	}
-	applyHumanArtifactOutputs(outs, norm)
+	applyHumanArtifactOutputs(c.nodeLanguage(upNodeID), outs, norm)
 	sr.Outputs = outs
 	logDB(e.db.Omit(stateRunTakeoverCols...).Save(&sr), c.run.ID, "sync upstream outputs after human artifact edit")
 	c.nodeOutputs[upNodeID] = outs
@@ -328,7 +329,7 @@ func (e *Engine) syncAfterPrimaryArtifactWrite(runID, nodeID, name, content, kin
 		// Structured products: keep raw JSON + rendered markdown when possible.
 		outs[outKey+"_json"] = content
 		if render := structuredRenderForArtifact(name); render != nil {
-			outs[outKey] = render(content)
+			outs[outKey] = render(e.host.ActiveLanguage(runID), content)
 		}
 	}
 	sr.Outputs = outs
@@ -371,7 +372,7 @@ func (e *Engine) noteArtifactVisitWrite(runID, nodeID, name string) {
 
 // structuredRenderForArtifact returns a markdown renderer for known structured
 // artifact names, or nil when the artifact has no companion markdown output.
-func structuredRenderForArtifact(name string) func(string) string {
+func structuredRenderForArtifact(name string) func(lang.Tag, string) string {
 	switch name {
 	case mcp.ResearchArtifactName:
 		return mcp.RenderResearchMarkdown

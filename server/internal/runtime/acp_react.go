@@ -714,8 +714,8 @@ func (c *acpProvider) enforcePreflightGate(ctx context.Context, req NodeReq, ses
 	reason := ""
 	if err != nil {
 		reason = prompts.Text(req.Language, prompts.RuntimePreflightMissing, nil)
-	} else if inc := mcp.PreflightIncomplete(content); inc != "" {
-		reason = inc
+	} else if inc := mcp.PreflightIncomplete(content); inc != nil {
+		reason = prompts.Message(req.Language, inc)
 	} else {
 		return clarifyPending{}, "", nil, nil, nil, false
 	}
@@ -737,7 +737,7 @@ func (c *acpProvider) enforcePreflightGate(ctx context.Context, req NodeReq, ses
 	}
 	// Re-check: agent may have set_preflight without asking again.
 	content, err = c.host.ReadArtifact(req.RunID, req.Token, mcp.PreflightArtifactName)
-	if err == nil && mcp.PreflightIncomplete(content) == "" {
+	if err == nil && mcp.PreflightIncomplete(content) == nil {
 		return clarifyPending{}, "", events, usage, usageByModel, false
 	}
 	log.Warn().Str("run", req.RunID).Str("node", req.NodeID).Str("reason", reason).

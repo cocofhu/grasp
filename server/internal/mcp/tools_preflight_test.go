@@ -160,7 +160,7 @@ func TestPreflightToolsDispatch(t *testing.T) {
 		t.Fatal("set_preflight empty summary")
 	}
 
-	if toolDeniedMsg("set_preflight") == "" || toolDeniedMsg("ask_form") == "" || toolDeniedMsg("other") == "" {
+	if h.toolDeniedMsg(runID, "set_preflight") == "" || h.toolDeniedMsg(runID, "ask_form") == "" || h.toolDeniedMsg(runID, "other") == "" {
 		t.Fatal("toolDeniedMsg")
 	}
 }

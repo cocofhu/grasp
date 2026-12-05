@@ -3,13 +3,14 @@ package nodereg
 import (
 	"fmt"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/structured"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 // Verdict judges a verdict product. planJSON is the run's plan (may be empty).
-type Verdict func(content, planJSON string) (pass bool, reason string)
+type Verdict func(l lang.Tag, content, planJSON string) (pass bool, reason string)
 
 // Schema is one product schema an Agent may write: its MCP protocol, how it
 // renders into node outputs, and whether it carries a pass/fail verdict.
@@ -17,7 +18,7 @@ type Schema struct {
 	mcp.ProductSchema
 	Label string
 	// Render turns the stored JSON into markdown; nil keeps raw content (page).
-	Render func(string) string
+	Render func(l lang.Tag, content string) string
 	// Verdict is non-nil for products that gate the flow (pass / fail outlets).
 	Verdict Verdict
 }
@@ -38,7 +39,7 @@ var schemaLabels = map[string]string{
 	models.SchemaPage:                 "页面稿",
 }
 
-var schemaRenderers = map[string]func(string) string{
+var schemaRenderers = map[string]func(lang.Tag, string) string{
 	models.SchemaClarifiedRequirement: mcp.RenderClarifiedRequirementMarkdown,
 	models.SchemaPlan:                 mcp.RenderPlanMarkdown,
 	models.SchemaResearch:             mcp.RenderResearchMarkdown,
@@ -52,7 +53,7 @@ var schemaRenderers = map[string]func(string) string{
 
 var schemaVerdicts = map[string]Verdict{
 	models.SchemaTestResult: TestVerdict,
-	models.SchemaReview:     func(content, _ string) (bool, string) { return ReviewVerdict(content) },
+	models.SchemaReview:     func(l lang.Tag, content, _ string) (bool, string) { return ReviewVerdict(l, content) },
 }
 
 // SchemaByName looks a product schema up.

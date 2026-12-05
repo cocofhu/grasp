@@ -76,7 +76,7 @@ func reactHandoffEntries(l lang.Tag, history []models.ReactMessage) []handoff.En
 			}
 		}
 		if tools := handoffToolNames(m); len(tools) > 0 {
-			e.Details = append(e.Details, prompts.Text(l, prompts.RuntimeHandoffTools, prompts.Args{"Tools": strings.Join(tools, prompts.Text(l, prompts.RuntimeHandoffToolSeparator, nil))}))
+			e.Details = append(e.Details, prompts.Text(l, prompts.RuntimeHandoffTools, prompts.Args{"Tools": strings.Join(tools, prompts.Text(l, prompts.CommonClauseSeparator, nil))}))
 		}
 		out = append(out, e)
 	}

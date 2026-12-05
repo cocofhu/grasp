@@ -67,6 +67,7 @@ func (e *Engine) gateProducerNodeID(_ *execCtx, gate *models.Node) string {
 // for this visit is reused. Marks the run's review phase so MCP ask_question is
 // permitted and set_*/get_* stay authorized across turns.
 func (e *Engine) enterReview(c *execCtx, node *models.Node, completed nodeOutcome) nodeOutcome {
+	l := node.EffectiveLanguage()
 	iter := c.iter[node.ID]
 	var conv models.ReactConversation
 	err := e.db.Where("run_id = ? AND node_id = ? AND iteration = ?", c.run.ID, node.ID, iter).First(&conv).Error
@@ -78,7 +79,7 @@ func (e *Engine) enterReview(c *execCtx, node *models.Node, completed nodeOutcom
 		e.host.SetActiveReview(c.run.ID, true)
 		// Carry completed.usage so saveState still merges production-phase tokens
 		// onto this StateRun (nil usage would leave the timeline as "—").
-		return nodeOutcome{status: "paused", outputMd: "等待人工复审(ReAct)…",
+		return nodeOutcome{status: "paused", outputMd: prompts.Text(l, prompts.EngineReviewWaiting, nil),
 			outputs: completed.outputs, events: completed.events, usage: completed.usage, usageByModel: completed.usageByModel, execution: completed.execution}
 	}
 	summary := e.reviewSummaryMarkdown(c, node)
@@ -87,12 +88,13 @@ func (e *Engine) enterReview(c *execCtx, node *models.Node, completed nodeOutcom
 	logDB(e.db.Create(&conv), c.run.ID, "seed review conversation")
 	e.host.SetActiveReview(c.run.ID, true)
 	log.Info().Str("run_id", c.run.ID).Str("node_id", node.ID).Msg("entered post-run ReAct review phase")
-	return nodeOutcome{status: "paused", outputMd: "等待人工复审(ReAct)…",
+	return nodeOutcome{status: "paused", outputMd: prompts.Text(l, prompts.EngineReviewWaiting, nil),
 		outputs: completed.outputs, events: completed.events, usage: completed.usage, usageByModel: completed.usageByModel, execution: completed.execution}
 }
 
 // reviewSummaryMarkdown renders the node's products as the opening review turn.
 func (e *Engine) reviewSummaryMarkdown(c *execCtx, node *models.Node) string {
+	l := node.EffectiveLanguage()
 	var parts []string
 	for _, sc := range nodereg.DeclaredSchemas(node.Caps) {
 		content, ok := e.artifactDeliveredThisVisit(c, node, sc.ArtifactName)
@@ -101,19 +103,19 @@ func (e *Engine) reviewSummaryMarkdown(c *execCtx, node *models.Node) string {
 		}
 		switch {
 		case sc.Name == models.SchemaPage:
-			parts = append(parts, "已生成可视化网页 "+mcp.PageArtifactName+"。请在预览中取点标注要调整的元素,或直接描述修改点。")
+			parts = append(parts, prompts.Text(l, prompts.EngineReviewPageReady, prompts.Args{"Page": mcp.PageArtifactName}))
 		case sc.Render != nil:
-			parts = append(parts, sc.Render(content))
+			parts = append(parts, sc.Render(node.EffectiveLanguage(), content))
 		}
 	}
 	if node.Caps.CanPreview() {
-		parts = append(parts, "如已启动预览服务,可在预览中取点标注问题元素,或直接对话说明要改哪里。")
+		parts = append(parts, prompts.Text(l, prompts.EngineReviewPreviewHint, nil))
 	}
 	body := strings.TrimSpace(strings.Join(parts, "\n\n"))
 	if body == "" {
-		body = "本节点产物已生成。"
+		body = prompts.Text(l, prompts.EngineReviewProductsReady, nil)
 	}
-	return body + "\n\n---\n请审阅以上产物:可逐字段/元素标注并说明要改哪里,我会在同一沙箱里就地修改;确认无误后点「确认并流转」结束复审。"
+	return prompts.Text(l, prompts.EngineReviewOpening, prompts.Args{"Body": body})
 }
 
 // isReviewNode reports whether a node uses the post-run ReAct review path.

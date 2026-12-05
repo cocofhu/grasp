@@ -39,6 +39,11 @@ type UpstreamHandoff struct {
 	Status string // the upstream node's status: completed | failed
 }
 
+// HandoffTargets renders in the language of whoever reads the text.
+type HandoffTargets []HandoffTarget
+
+func (t HandoffTargets) Text(l lang.Tag) string { return HandoffTargetsText(l, t) }
+
 // HandoffTargetsText renders targets for prompts / tool errors.
 func HandoffTargetsText(l lang.Tag, targets []HandoffTarget) string {
 	parts := make([]string, 0, len(targets))

@@ -58,7 +58,7 @@ func (h *Host) liveToolListed(runID string) bool {
 
 func (h *Host) runLiveUpdate(runID, token string, args map[string]any) (string, bool) {
 	if !h.authorize(runID, token) {
-		return liveUpdateTool + " failed: " + ErrUnauthorized.Error(), true
+		return liveUpdateTool + " failed: " + h.message(runID, ErrUnauthorized), true
 	}
 	u, nodeID, ok := h.liveUpdaterFor(runID)
 	if !ok {
@@ -69,11 +69,11 @@ func (h *Host) runLiveUpdate(runID, token string, args map[string]any) (string, 
 	}
 	r, err := parseLiveReport(args)
 	if err != nil {
-		return liveUpdateTool + " failed: " + err.Error(), true
+		return liveUpdateTool + " failed: " + h.message(runID, err), true
 	}
 	sess, err := u.ApplyLiveReport(runID, nodeID, r)
 	if err != nil {
-		return liveUpdateTool + " failed: " + err.Error(), true
+		return liveUpdateTool + " failed: " + h.message(runID, err), true
 	}
 	return formatLiveReportResult(sess), false
 }
