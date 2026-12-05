@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 func TestResolveOutputResults(t *testing.T) {
@@ -53,7 +55,7 @@ func TestExecOutputMultiSourceAndFallback(t *testing.T) {
 	if err := db.Where("run_id = ? AND node_id = ?", run.ID, "output").First(&sr).Error; err != nil {
 		t.Fatal(err)
 	}
-	if sr.OutputMd != outputCompleteMd {
+	if sr.OutputMd != prompts.Text(lang.ZH, prompts.OutputComplete, nil) {
 		t.Errorf("outputMd = %q, want fixed complete message", sr.OutputMd)
 	}
 	if sr.Status != "completed" {
@@ -64,11 +66,11 @@ func TestExecOutputMultiSourceAndFallback(t *testing.T) {
 		t.Fatalf("outputCards = %T %#v", sr.Outputs["outputCards"], sr.Outputs["outputCards"])
 	}
 	c0, _ := cards[0].(map[string]any)
-	if c0["typeTag"] != "结构化产物" {
+	if c0["typeTag"] != cardKindStructured {
 		t.Errorf("card0 type = %v", c0["typeTag"])
 	}
 	c2, _ := cards[2].(map[string]any)
-	if c2["status"] != "failed" || c2["typeTag"] != "来源失败" {
+	if c2["status"] != "failed" || c2["typeTag"] != cardKindFailed {
 		t.Errorf("missing artifact card = %#v", c2)
 	}
 	_ = fp
@@ -87,7 +89,7 @@ func TestExecOutputEmptyResults(t *testing.T) {
 	waitRunStatus(t, db, run.ID, "completed")
 	var sr models.StateRun
 	db.Where("run_id = ? AND node_id = ?", run.ID, "output").First(&sr)
-	if sr.OutputMd != outputCompleteMd {
+	if sr.OutputMd != prompts.Text(lang.ZH, prompts.OutputComplete, nil) {
 		t.Errorf("empty results outputMd = %q", sr.OutputMd)
 	}
 	cards, _ := sr.Outputs["outputCards"].([]any)

@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -22,18 +24,18 @@ import (
 
 // ErrLiveOpen blocks 确认并流转 while Live variant previews are still in
 // source (a session not yet accepted or discarded, or leftover markers).
-var ErrLiveOpen = errors.New("还有未采用或放弃的 Live 变体,请先在预览页采用或放弃(或选择「全部放弃」)后再确认")
+var ErrLiveOpen = apperr.New(http.StatusConflict, apperr.LiveOpen, "some Live variants are neither adopted nor discarded", nil)
 
 // ErrLiveScanFailed blocks confirm when Live is on but the worktree cannot
 // be scanned. Fail closed so leftover data-grasp-live markers cannot ship.
-var ErrLiveScanFailed = errors.New("无法确认预览页 Live 标记已清除,请稍后重试确认")
+var ErrLiveScanFailed = apperr.New(http.StatusConflict, apperr.LiveScanFailed, "could not verify that the Live markers were cleared", nil)
 
 // ErrLiveDisabled means the node is not a supported IP-direct node with Live on.
-var ErrLiveDisabled = errors.New("该节点未开启 Live 变体")
+var ErrLiveDisabled = apperr.New(http.StatusBadRequest, apperr.LiveDisabled, "Live variants are not enabled for this node", nil)
 
 // ErrLiveBusy rejects a replacing page generate while the agent is still
 // working on a candidate set.
-var ErrLiveBusy = errors.New("当前候选正在处理中,请稍候再发送")
+var ErrLiveBusy = apperr.New(http.StatusConflict, apperr.LiveBusy, "this candidate is still being processed", nil)
 
 const liveScanTimeout = 40 * time.Second
 

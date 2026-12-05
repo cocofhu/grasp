@@ -53,9 +53,17 @@ func writePublicError(c *gin.Context, err *apperr.Error, extra gin.H) {
 	if !ok {
 		legacy = err.Code
 	}
-	body := gin.H{"code": err.Code, "error": legacy, "message": err.Msg}
-	if len(err.Params) > 0 {
-		body["params"] = err.Params
+	fields := gin.H{"error": legacy}
+	maps.Copy(fields, extra)
+	writeCodedError(c, err, fields)
+}
+
+// writeCodedError writes err as writeError does, with extra fields beside it.
+func writeCodedError(c *gin.Context, err *apperr.Error, extra gin.H) {
+	r := err.Response()
+	body := gin.H{"code": r.Code, "message": r.Message, "error": r.Error}
+	if len(r.Params) > 0 {
+		body["params"] = r.Params
 	}
 	maps.Copy(body, extra)
 	c.JSON(err.Status, body)

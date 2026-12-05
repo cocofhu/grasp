@@ -19,6 +19,7 @@ import type { NodeRun, WFNode, Run, OutputCard } from '@/lib/shared/types'
 import { isClarifyNode as isClarifyAgent, isPreviewNode } from '@/lib/shared/clarifyInteractive'
 import { declaredProducts, hasTool, writesSchema } from '@/lib/workflow/agentCapabilities'
 import { getAgentProfile } from '@/lib/run/workflowIO'
+import { readOutputCards } from '@/lib/run/outputCards'
 
 const props = defineProps<{ node: WFNode; nodeRun: NodeRun; run: Run }>()
 
@@ -61,8 +62,7 @@ const hasRun = computed(() => props.nodeRun.status !== 'pending')
 
 const outputCards = computed<OutputCard[]>(() => {
   if (props.node.type !== 'output') return []
-  const raw = outputs.value.outputCards
-  return Array.isArray(raw) ? (raw as OutputCard[]) : []
+  return readOutputCards(outputs.value.outputCards)
 })
 const isOutputNode = computed(() => props.node.type === 'output')
 const showOutputMd = computed(() => !!props.nodeRun.outputMd && !isOutputNode.value)

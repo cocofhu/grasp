@@ -513,14 +513,6 @@ func (h *Handlers) writePublicReactErr(c *gin.Context, err error) {
 	if err == nil {
 		return
 	}
-	if errors.Is(err, engine.ErrLiveOpen) {
-		c.JSON(http.StatusConflict, gin.H{"error": "live_open", "code": "live_open", "message": err.Error()})
-		return
-	}
-	if errors.Is(err, engine.ErrLiveScanFailed) {
-		c.JSON(http.StatusConflict, gin.H{"error": "live_scan_failed", "code": "live_scan_failed", "message": err.Error()})
-		return
-	}
 	if errors.Is(err, engine.ErrUpstreamSessionGone) || errors.Is(err, runtime.ErrNoParkedSession) {
 		writePublicError(c, errPublicSessionCold, gin.H{"status": "cold"})
 		return

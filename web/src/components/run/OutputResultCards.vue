@@ -11,6 +11,7 @@ import AppButton from '../ui/AppButton.vue'
 import AppModal from '../ui/AppModal.vue'
 import Icon from '../ui/Icon.vue'
 import type { OutputCard, Run } from '@/lib/shared/types'
+import { outputCardKindKeys } from '@/lib/run/outputCards'
 
 const props = defineProps<{ cards: OutputCard[]; run: Run }>()
 
@@ -85,7 +86,7 @@ watch(
       void loadArtifactContent(c)
       return
     }
-    if (c.typeTag === '自定义产物' && c.artifactName && !c.structuredArtifactName) {
+    if (c.typeTag === 'custom' && c.artifactName && !c.structuredArtifactName) {
       void loadArtifactContent(c)
     }
   },
@@ -116,12 +117,12 @@ function hasRenderableBody(card: OutputCard | undefined): boolean {
     const body = fetched.trim() || card.markdown?.trim() || ''
     return !!body
   }
-  if (card.typeTag === '结构化产物') {
+  if (card.typeTag === 'structured') {
     if (card.structuredArtifactName && parsed != null) return true
     return !!card.markdown?.trim()
   }
-  if (card.typeTag === '自定义产物') return !!card.artifactName
-  if (card.typeTag === 'Markdown') return !!card.markdown?.trim()
+  if (card.typeTag === 'custom') return !!card.artifactName
+  if (card.typeTag === 'markdown') return !!card.markdown?.trim()
   return false
 }
 
@@ -140,21 +141,20 @@ function cardVisualHtml(card: OutputCard): boolean {
   })
 }
 
-/** Short list label: failed → 失败; visual HTML → HTML; else map typeTag. */
-function shortKindLabel(card: OutputCard): string {
-  if (card.status === 'failed') return t('pages.nodeOutput.outputCards.kindFailed')
-  if (cardVisualHtml(card)) return t('pages.nodeOutput.outputCards.kindHtml')
-  if (card.typeTag === '结构化产物') return t('pages.nodeOutput.outputCards.kindStructured')
-  if (card.typeTag === 'Markdown') return t('pages.nodeOutput.outputCards.kindMarkdown')
-  if (card.typeTag === '自定义产物') return t('pages.nodeOutput.outputCards.kindCustom')
-  return card.typeTag
+function kindKeys(card: OutputCard) {
+  return outputCardKindKeys[card.status === 'failed' ? 'failed' : card.typeTag] ?? outputCardKindKeys.custom
 }
 
-/** Detail bar kind: visual HTML cards always show「自定义产物 · HTML」. */
+/** Short list label: visual HTML shows as HTML. */
+function shortKindLabel(card: OutputCard): string {
+  if (card.status !== 'failed' && cardVisualHtml(card)) return t('pages.nodeOutput.outputCards.kindHtml')
+  return t(kindKeys(card).short)
+}
+
+/** Detail bar kind: visual HTML shows as a custom HTML artifact. */
 function detailKindLabel(card: OutputCard): string {
-  if (card.status === 'failed') return card.typeTag
-  if (cardVisualHtml(card)) return t('pages.nodeOutput.outputCards.kindCustomHtml')
-  return card.typeTag
+  if (card.status !== 'failed' && cardVisualHtml(card)) return t('pages.nodeOutput.outputCards.kindCustomHtml')
+  return t(kindKeys(card).full)
 }
 
 function artifactLoadError(card: OutputCard | undefined): boolean {

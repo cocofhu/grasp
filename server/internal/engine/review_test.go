@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -268,7 +269,7 @@ func TestReviewForceRejectedWhileQueued(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	err = eng.ReactReply(run.ID, "prop", "确认", nil, nil, true)
-	if err == nil || !strings.Contains(err.Error(), "Cancel") {
+	if !errors.Is(err, ErrReviewBusy) {
 		t.Fatalf("expected ready-gate error, got %v", err)
 	}
 	close(hold)

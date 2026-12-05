@@ -59,7 +59,7 @@ function artifact(partial: Partial<Artifact> & Pick<Artifact, 'id' | 'name' | 'k
 function outputCard(partial: Partial<OutputCard> & Pick<OutputCard, 'index' | 'title'>): OutputCard {
   return {
     template: partial.template ?? `artifact("${partial.artifactName || 'page.html'}")`,
-    typeTag: partial.typeTag ?? '自定义产物',
+    typeTag: partial.typeTag ?? 'custom',
     status: partial.status ?? 'ok',
     artifactName: partial.artifactName ?? 'page.html',
     ...partial,

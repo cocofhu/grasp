@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -413,44 +414,31 @@ func (h *Handlers) attachInboxReplying(items []any) {
 // orphan turn is 409 sandbox_busy so the UI can offer abort-and-confirm;
 // a clarify turn against an ended visit is 409 clarify_visit_ended.
 func writeReactReplyError(c *gin.Context, err error) {
-	_ = c.Error(err)
 	var busy *engine.SandboxBusyError
 	if errors.As(err, &busy) {
-		c.JSON(http.StatusConflict, gin.H{
-			"error":       busy.Error(),
-			"code":        "sandbox_busy",
-			"runningOpId": busy.RunningOpID,
-			"desynced":    busy.Desynced,
-		})
+		writeCodedError(c, errSandboxBusy, gin.H{"runningOpId": busy.RunningOpID, "desynced": busy.Desynced})
 		return
 	}
 	var visitEnded *engine.ClarifyVisitEndedError
 	if errors.As(err, &visitEnded) {
-		body := gin.H{
-			"error":             visitEnded.Error(),
-			"code":              "clarify_visit_ended",
-			"autoRetryOnResume": visitEnded.AutoRetryOnResume,
-		}
+		extra := gin.H{"autoRetryOnResume": visitEnded.AutoRetryOnResume}
 		if d := visitEnded.DroppedPayload(); d != nil {
-			body["dropped"] = d
+			extra["dropped"] = d
 		}
 		if visitEnded.ClientMessageID != "" {
-			body["clientMessageId"] = visitEnded.ClientMessageID
+			extra["clientMessageId"] = visitEnded.ClientMessageID
 		}
-		c.JSON(http.StatusConflict, body)
-		return
-	}
-	if errors.Is(err, engine.ErrLiveOpen) {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "live_open"})
-		return
-	}
-	if errors.Is(err, engine.ErrLiveScanFailed) {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "live_scan_failed"})
+		writeCodedError(c, errClarifyVisitEnded, extra)
 		return
 	}
 	if errors.Is(err, engine.ErrSandboxBusy) {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "sandbox_busy"})
+		writeError(c, errSandboxBusy)
 		return
 	}
 	writeErrorStatus(c, http.StatusBadRequest, err)
 }
+
+var (
+	errSandboxBusy       = apperr.New(http.StatusConflict, apperr.SandboxBusy, "an Agent turn is still running in the sandbox; stop it before confirming", nil)
+	errClarifyVisitEnded = apperr.New(http.StatusConflict, apperr.ClarifyVisitEnded, engine.ClarifyVisitEndedMessage, nil)
+)

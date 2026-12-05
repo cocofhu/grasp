@@ -26,7 +26,7 @@ const (
 // optionally enter post-run review.
 func (e *Engine) execAgent(c *execCtx, node *models.Node) nodeOutcome {
 	if node.Caps == nil {
-		return execFailed(node, prompts.Text(node.EffectiveLanguage(), prompts.NodeAgentNoCaps, prompts.Args{"Agent": agentProfile(node)}))
+		return execFailed(c, node, prompts.NodeAgentNoCaps, prompts.Args{"Agent": agentProfile(node)})
 	}
 	if node.Caps.Clarify() {
 		return e.execClarifyEnter(c, node)

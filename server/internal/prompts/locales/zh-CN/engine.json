@@ -1,6 +1,9 @@
 {
   "annotation_hard_scope": "仅改标中区域；越界先问",
+  "confirm_and_continue": "确认并流转",
   "page_session": "本轮页面操作 session_id: {{.ID}}(调用 page_* 时必须原样传入,不要写进文件或回复)\n\n{{.Prompt}}",
+  "preview_issue_images": "(附 {{.N}} 张截图)",
+  "preview_issue_selected": "[选中: {{.Selector}}] ",
   "review_opening": "{{.Body}}\n\n---\n请审阅以上产物:可逐字段/元素标注并说明要改哪里,我会在同一沙箱里就地修改;确认无误后点「确认并流转」结束复审。",
   "review_page_ready": "已生成可视化网页 {{.Page}}。请在预览中取点标注要调整的元素,或直接描述修改点。",
   "review_preview_hint": "如已启动预览服务,可在预览中取点标注问题元素,或直接对话说明要改哪里。",

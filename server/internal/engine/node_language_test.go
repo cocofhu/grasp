@@ -1,12 +1,19 @@
 package engine
 
 import (
+	"errors"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
+
+func hasCode(err error, code string) bool {
+	var coded *apperr.Error
+	return errors.As(err, &coded) && coded.Code == code
+}
 
 func TestPlatformTextFollowsTheNodeLanguage(t *testing.T) {
 	failed := &nodeOutcome{status: "failed", err: "boom"}

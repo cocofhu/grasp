@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -75,7 +76,7 @@ func TestGateArtifactSaveAndListPrimary(t *testing.T) {
 	}
 
 	_, err = eng.SaveGateArtifact(runID, "gate", "secret.md", "x", "")
-	if err == nil || !IsArtifactConflict(err) && !strings.Contains(err.Error(), "不是该门禁的主产物") {
+	if err == nil || !IsArtifactConflict(err) && !hasCode(err, apperr.GateArtifactNotPrimary) {
 		t.Fatalf("non-primary err=%v", err)
 	}
 

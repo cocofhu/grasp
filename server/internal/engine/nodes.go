@@ -61,13 +61,13 @@ func (e *Engine) executeNode(c *execCtx, node *models.Node) nodeOutcome {
 	}()
 
 	if err := e.checkAgentProfile(c, node); err != nil {
-		msg := err.Error()
+		msg := prompts.Message(c.graph.LanguageOf(node), err)
 		return nodeOutcome{status: "failed", err: msg, outputMd: msg}
 	}
 
 	spec, ok := nodereg.Get(node.Type)
 	if !ok {
-		return execFailed(node, prompts.Text(node.EffectiveLanguage(), prompts.NodeUnknownType, prompts.Args{"Type": node.Type}))
+		return execFailed(c, node, prompts.NodeUnknownType, prompts.Args{"Type": node.Type})
 	}
 	switch spec.Exec {
 	case nodereg.ExecInput:
@@ -83,13 +83,15 @@ func (e *Engine) executeNode(c *execCtx, node *models.Node) nodeOutcome {
 	case nodereg.ExecHumanGate:
 		return e.execGate(c, node)
 	default:
-		return execFailed(node, prompts.Text(node.EffectiveLanguage(), prompts.NodeNoExecutor, prompts.Args{"Type": node.Type}))
+		return execFailed(c, node, prompts.NodeNoExecutor, prompts.Args{"Type": node.Type})
 	}
 }
 
 // execFailed is the outcome of a node that could not run at all.
-func execFailed(node *models.Node, msg string) nodeOutcome {
-	return nodeOutcome{status: "failed", err: msg, outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeExecFailed, prompts.Args{"Error": msg})}
+func execFailed(c *execCtx, node *models.Node, reason prompts.Key, args prompts.Args) nodeOutcome {
+	l := c.graph.LanguageOf(node)
+	msg := prompts.Text(l, reason, args)
+	return nodeOutcome{status: "failed", err: msg, outputMd: prompts.Text(l, prompts.NodeExecFailed, prompts.Args{"Error": msg})}
 }
 
 func (e *Engine) execInput(c *execCtx, node *models.Node) nodeOutcome {
@@ -97,7 +99,7 @@ func (e *Engine) execInput(c *execCtx, node *models.Node) nodeOutcome {
 	for k, v := range c.vars {
 		out[k] = v
 	}
-	return nodeOutcome{status: "completed", outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeInputValidated, nil), outputs: out}
+	return nodeOutcome{status: "completed", outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeInputValidated, nil), outputs: out}
 }
 
 func (e *Engine) execSetVar(c *execCtx, node *models.Node) nodeOutcome {
@@ -123,7 +125,7 @@ func (e *Engine) execSetVar(c *execCtx, node *models.Node) nodeOutcome {
 	for k, v := range c.vars {
 		snap[k] = v
 	}
-	return nodeOutcome{status: "completed", outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeVarsAssigned, prompts.Args{"Vars": fmt.Sprint(snap)}), outputs: map[string]any{"vars": snap}}
+	return nodeOutcome{status: "completed", outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeVarsAssigned, prompts.Args{"Vars": fmt.Sprint(snap)}), outputs: map[string]any{"vars": snap}}
 }
 
 // branchElse is the handle a branch leaves through when no case matches.
@@ -143,10 +145,10 @@ func (e *Engine) execBranch(c *execCtx, node *models.Node) nodeOutcome {
 		when, _ := m["when"].(string)
 		if id != "" && guardPasses(when, ec) {
 			return nodeOutcome{status: "completed",
-				outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeBranchMatched, prompts.Args{"N": i + 1, "Case": id}),
+				outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeBranchMatched, prompts.Args{"N": i + 1, "Case": id}),
 				outputs:  map[string]any{"matched": id}, handle: id}
 		}
 	}
-	return nodeOutcome{status: "completed", outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeBranchElse, nil),
+	return nodeOutcome{status: "completed", outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeBranchElse, nil),
 		outputs: map[string]any{"matched": branchElse}, handle: branchElse}
 }

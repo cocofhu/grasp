@@ -3,14 +3,17 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	gatenode "github.com/cocofhu/grasp/internal/models/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 
 	"github.com/rs/zerolog/log"
 )
@@ -21,12 +24,6 @@ const (
 	ArtifactEditReasonRunning     = "run_running"
 	ArtifactEditReasonEnded       = "run_ended"
 	ArtifactEditReasonSessionBusy = "session_busy"
-
-	ArtifactEditCodeRunNotEditable = "run_not_editable"
-	ArtifactEditCodeSessionBusy    = "session_busy"
-	ArtifactEditCodeConflict       = "artifact_conflict"
-	ArtifactEditCodeNotFound       = "artifact_not_found"
-	ArtifactEditCodeInvalid        = "invalid"
 )
 
 // ArtifactEditState tells whether a run's text artifacts can be edited by a human.
@@ -35,17 +32,30 @@ type ArtifactEditState struct {
 	Reason   string `json:"reason"`
 }
 
-// ArtifactEditError is a SaveRunArtifact failure carrying a stable code.
-// Revision is the current live revision on conflict; Field is the schema path
-// the validation message names, when one could be recognized.
+// ArtifactEditError is a SaveRunArtifact failure. Revision is the current
+// live revision on conflict; Field is the schema path the validation message
+// names, when one could be recognized.
 type ArtifactEditError struct {
-	Code     string
-	Msg      string
+	Err      *apperr.Error
 	Revision int
 	Field    string
 }
 
-func (e *ArtifactEditError) Error() string { return e.Msg }
+func (e *ArtifactEditError) Error() string { return e.Err.Msg }
+
+func (e *ArtifactEditError) Unwrap() error { return e.Err }
+
+func artifactEditErr(status int, code, msg string, params map[string]any) *ArtifactEditError {
+	return &ArtifactEditError{Err: apperr.New(status, code, msg, params)}
+}
+
+func errArtifactNotFound(name string) *ArtifactEditError {
+	return artifactEditErr(http.StatusNotFound, apperr.ArtifactNotFound, fmt.Sprintf("artifact %q does not exist", name), map[string]any{"name": name})
+}
+
+func errArtifactReadonly(name string) *apperr.Error {
+	return apperr.New(http.StatusBadRequest, apperr.ArtifactReadonly, fmt.Sprintf("artifact %q is not text, so it is read-only", name), map[string]any{"name": name})
+}
 
 // AsArtifactEditError unwraps err into an *ArtifactEditError.
 func AsArtifactEditError(err error) (*ArtifactEditError, bool) {
@@ -121,41 +131,45 @@ func (e *Engine) SaveRunArtifact(runID, name, content, ifMatch, actor string) (*
 
 	c, err := e.loadCtx(runID)
 	if err != nil {
-		return nil, &ArtifactEditError{Code: ArtifactEditCodeNotFound, Msg: "运行不存在"}
+		return nil, artifactEditErr(http.StatusNotFound, apperr.RunNotFound, "the run does not exist", nil)
 	}
 	switch st := e.artifactEditStateFor(*c.run); {
 	case st.Editable:
 	case st.Reason == ArtifactEditReasonSessionBusy:
-		return nil, &ArtifactEditError{Code: ArtifactEditCodeSessionBusy, Msg: "Agent 正在回复，结束后再保存"}
+		return nil, artifactEditErr(http.StatusConflict, apperr.ArtifactSessionBusy, "the Agent is replying; save after it finishes", nil)
 	case st.Reason == ArtifactEditReasonEnded:
-		return nil, &ArtifactEditError{Code: ArtifactEditCodeRunNotEditable, Msg: "运行已结束，产物只读"}
+		return nil, artifactEditErr(http.StatusConflict, apperr.ArtifactRunEnded, "the run has ended, so its artifacts are read-only", nil)
 	default:
-		return nil, &ArtifactEditError{Code: ArtifactEditCodeRunNotEditable, Msg: "运行正在执行，暂停或失败后才能编辑产物"}
+		return nil, artifactEditErr(http.StatusConflict, apperr.ArtifactRunRunning, "artifacts can be edited once the run pauses or fails", nil)
 	}
 
 	name = strings.TrimSpace(name)
 	switch {
 	case name == "" || strings.ContainsAny(name, "/\\#") || strings.Contains(name, ".."):
-		return nil, &ArtifactEditError{Code: ArtifactEditCodeInvalid, Msg: "产物名非法"}
+		return nil, artifactEditErr(http.StatusBadRequest, apperr.ArtifactNameInvalid, "the artifact name is invalid", nil)
 	case mcp.IsFeedbackArtifactName(name):
-		return nil, &ArtifactEditError{Code: ArtifactEditCodeNotFound, Msg: fmt.Sprintf("产物 %q 不存在", name)}
+		return nil, errArtifactNotFound(name)
 	}
 	cur, ok := e.artifactMeta(runID, name)
 	if !ok {
-		return nil, &ArtifactEditError{Code: ArtifactEditCodeNotFound, Msg: fmt.Sprintf("产物 %q 不存在", name)}
+		return nil, errArtifactNotFound(name)
 	}
 	if gatenode.IsNonTextPrimary(name, cur.Kind) || gatenode.IsReadonlyArtifactKind(cur.Kind) {
-		return nil, &ArtifactEditError{Code: ArtifactEditCodeInvalid, Msg: fmt.Sprintf("产物 %q 为非文本产物，只读不可保存", name)}
+		return nil, &ArtifactEditError{Err: errArtifactReadonly(name)}
 	}
 
 	norm, err := mcp.ValidateHumanArtifactContent(name, content)
 	if err != nil {
-		return nil, &ArtifactEditError{Code: ArtifactEditCodeInvalid, Msg: err.Error(), Field: artifactErrorField(err.Error())}
+		invalid := artifactEditErr(http.StatusBadRequest, apperr.ArtifactInvalid, err.Error(), map[string]any{"detail": apperr.Param(err)})
+		invalid.Field = artifactErrorField(err.Error())
+		return nil, invalid
 	}
 
 	curETag := ArtifactETag(cur.Content, cur.SizeBytes, cur.UpdatedAt)
 	if ifMatch != "" && ifMatch != curETag {
-		return nil, &ArtifactEditError{Code: ArtifactEditCodeConflict, Msg: "产物已被更新，请载入最新或仍然保存", Revision: liveRevision(cur)}
+		conflict := artifactEditErr(http.StatusConflict, apperr.ArtifactConflict, "the artifact was updated meanwhile", nil)
+		conflict.Revision = liveRevision(cur)
+		return nil, conflict
 	}
 
 	if norm.Content == cur.Content {
@@ -184,7 +198,7 @@ func (e *Engine) SaveRunArtifact(runID, name, content, ifMatch, actor string) (*
 	if actorName == "" {
 		actorName = "operator"
 	}
-	detail := fmt.Sprintf("人改产物 name=%s revision=%d size=%d reviewer=%s", norm.Name, saved.Revision, len(norm.Content), actorName)
+	detail := c.runText(prompts.TraceRunArtifactEdit, prompts.Args{"Name": norm.Name, "Revision": saved.Revision, "Size": len(norm.Content), "Reviewer": actorName})
 	e.appendTrace(c, models.TraceEntry{NodeID: writer, Event: "artifact_edit", Detail: detail})
 	e.broker.Publish(runID, artifactEditMsg(runID, writer, norm.Name, ""))
 	if writer != "" {

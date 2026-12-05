@@ -175,8 +175,11 @@ func (e *Engine) laneSessionKey(runID, producerID, lane string) string {
 }
 
 var (
-	errReviewQueueFull  = apperr.New(http.StatusConflict, apperr.ReviewQueueFull, "the review queue is full; wait a moment", nil)
-	errClarifyQueueFull = apperr.New(http.StatusConflict, apperr.ClarifyQueueFull, "the clarification queue is full; wait a moment", nil)
+	errReviewProducerMissing = apperr.New(http.StatusConflict, apperr.ReviewProducerMissing, "the upstream producer node does not exist", nil)
+	errRetryNothing          = apperr.New(http.StatusConflict, apperr.RetryNothing, "there is no earlier user message to retry", nil)
+	errChoiceSubmitted       = apperr.New(http.StatusConflict, apperr.ChoiceAlreadySubmitted, "the choices for this turn are already submitted", nil)
+	errReviewQueueFull       = apperr.New(http.StatusConflict, apperr.ReviewQueueFull, "the review queue is full; wait a moment", nil)
+	errClarifyQueueFull      = apperr.New(http.StatusConflict, apperr.ClarifyQueueFull, "the clarification queue is full; wait a moment", nil)
 )
 
 func (e *Engine) newReviewSession(runID, producerID, lane, linkID string, kind sessionKind) *reviewSession {
@@ -494,11 +497,11 @@ func (e *Engine) enqueueClarifyRetryLast(owner, runID, nodeID string) (waiting i
 	// Live display text is not the original authorized event/parameter
 	// snapshot. Replaying it as ordinary chat would lose the state transition.
 	if lastHumanMessage(conv.Messages).Live != nil {
-		return 0, errors.New("请使用 Live 卡片重试或放弃该变体请求")
+		return 0, apperr.New(http.StatusConflict, apperr.LiveRetryUnsupported, "retry or discard this variant request from its Live card", nil)
 	}
 	text, images, annotations, ok := lastRetryableHuman(conv.Messages)
 	if !ok {
-		return 0, errors.New("没有可重试的上一轮用户消息")
+		return 0, errRetryNothing
 	}
 	return e.enqueueReactTurn(runID, nodeID, text, images, annotations, "node", "", sessionKindClarify, true, owner, false, "")
 }
@@ -609,11 +612,11 @@ func (e *Engine) enqueueLaneItem(runID, producerID, lane, linkID string, kind se
 	retryLast, text := item.RetryLast, item.Text
 	choiceDup := models.IsChoiceReply(text)
 	if lane == "" && !retryLast && choiceDup && e.transcriptHasChoiceAfterLatestAsk(runID, producerID) {
-		return 0, errors.New("本轮选择题已提交,请等待回复")
+		return 0, errChoiceSubmitted
 	}
 	return s.Enqueue(item, func(active *reviewQueueItem, hasActive bool, pending []*reviewQueueItem) error {
 		if !retryLast && choiceDup && hasChoice(active, hasActive, pending) {
-			return errors.New("本轮选择题已提交,请等待回复")
+			return errChoiceSubmitted
 		}
 		return nil
 	})
@@ -846,7 +849,7 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 			conv.Messages = conv.Messages[:n-1]
 		}
 		if n := len(conv.Messages); n == 0 || conv.Messages[n-1].Role != "human" {
-			return false, errors.New("没有可重试的上一轮用户消息")
+			return false, errRetryNothing
 		}
 		// The retried request now belongs to this turn: one human row per turn.
 		conv.Messages[len(conv.Messages)-1].TurnID = item.ID
@@ -949,11 +952,11 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 	logDB(e.db.Save(&conv), s.runID, "finish clarify conversation")
 
 	outcome := nodeOutcome{status: "completed", result: &t.Result}
-	detail := "react 完成"
+	detail := prompts.TraceReactDone
 	if t.Err != nil {
 		outcome = nodeOutcome{status: "failed", err: t.Err.Error(), outputMd: t.Msg,
 			retryable: true, events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel}
-		detail = "react 失败"
+		detail = prompts.TraceReactFailed
 	}
 	r := e.finishNode(c, node, outcome,
 		finishOpts{trigger: triggerConfirm, retire: true, conv: &conv, resumeDetail: detail})
@@ -976,11 +979,11 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	}
 	producer := c.graph.FindNode(s.producerID)
 	if producer == nil {
-		return false, errors.New("上游生产节点不存在")
+		return false, errReviewProducerMissing
 	}
 	rp, ok := e.provider.(runtime.ReviewProvider)
 	if !ok {
-		return false, errors.New("当前执行后端不支持 ReAct 复审")
+		return false, apperr.New(http.StatusNotImplemented, apperr.ReactReviewUnsupported, "the execution backend does not support ReAct review", nil)
 	}
 
 	iter := c.iter[s.producerID]
@@ -1004,7 +1007,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 		}
 	}
 	if conv.Done {
-		return false, errors.New("上游复审会话已结束")
+		return false, apperr.New(http.StatusConflict, apperr.ReviewSessionEnded, "the upstream review session has ended", nil)
 	}
 	if item.Command.ChangesContext() {
 		return e.saveContextCommand(ctx, &conv, item)
@@ -1103,7 +1106,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	if item.Source == "gate" && item.GateNodeID != "" {
 		e.refreshGateBodyAfterRevise(c, item.GateNodeID)
 		e.appendTrace(c, models.TraceEntry{NodeID: item.GateNodeID, Event: "resume",
-			Detail: "ReAct 打回 → 上游 " + s.producerID + " 就地修改"})
+			Detail: c.runText(prompts.TraceReviewRevise, prompts.Args{"Node": s.producerID})})
 		e.broker.Publish(s.runID, jsonMsg("artifact_edit", s.runID, item.GateNodeID))
 	} else {
 		e.refreshPendingGatesForProducer(c, s.producerID)

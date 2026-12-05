@@ -9,9 +9,22 @@ const (
 	AgentJSONMissing               = "agent_json_missing"
 	AgentModelConfigurationInvalid = "agent_model_configuration_invalid"
 	AgentNoBackend                 = "agent_no_backend"
+	AgentNoCapabilities            = "agent_no_capabilities"
 	AgentNotFound                  = "agent_not_found"
 	AgentProtected                 = "agent_protected"
 	AlreadyDone                    = "already_done"
+	AnnotationFieldRequired        = "annotation_field_required"
+	AnnotationScreenshotInvalid    = "annotation_screenshot_invalid"
+	AnnotationSeqDuplicate         = "annotation_seq_duplicate"
+	AnnotationSeqInvalid           = "annotation_seq_invalid"
+	ArtifactConflict               = "artifact_conflict"
+	ArtifactInvalid                = "artifact_invalid"
+	ArtifactNameInvalid            = "artifact_name_invalid"
+	ArtifactNotFound               = "artifact_not_found"
+	ArtifactReadonly               = "artifact_readonly"
+	ArtifactRunEnded               = "artifact_run_ended"
+	ArtifactRunRunning             = "artifact_run_running"
+	ArtifactSessionBusy            = "artifact_session_busy"
 	AuditRequired                  = "audit_required"
 	BackupUnavailable              = "backup_unavailable"
 	BindingsStaleModel             = "bindings_stale_model"
@@ -31,13 +44,18 @@ const (
 	BundleSchemaUnsupported        = "bundle_schema_unsupported"
 	BundleSingleAgent              = "bundle_single_agent"
 	BundleTooLarge                 = "bundle_too_large"
+	ChoiceAlreadySubmitted         = "choice_already_submitted"
+	ClarifyPending                 = "clarify_pending"
 	ClarifyQueueFull               = "clarify_queue_full"
+	ClarifyVisitEnded              = "clarify_visit_ended"
 	CommandContextShared           = "command_context_shared"
 	CommandHasAttachments          = "command_has_attachments"
 	CommitEmailInvalid             = "commit_email_invalid"
 	CommitNameInvalid              = "commit_name_invalid"
 	ConfigurationNotBound          = "configuration_not_bound"
 	ConfigurationUnavailable       = "configuration_unavailable"
+	ConfirmIncomplete              = "confirm_incomplete"
+	ConfirmTurnTimeout             = "confirm_turn_timeout"
 	ContentRequired                = "content_required"
 	CredentialHostMismatch         = "credential_host_mismatch"
 	CredentialInvalid              = "credential_invalid"
@@ -47,6 +65,9 @@ const (
 	CredentialUnavailable          = "credential_unavailable"
 	CSRF                           = "csrf"
 	EmptyReply                     = "empty_reply"
+	GateArtifactNotPrimary         = "gate_artifact_not_primary"
+	GateFormRequired               = "gate_form_required"
+	GateRunNotWaiting              = "gate_run_not_waiting"
 	GitHubDiscussionFailed         = "github_discussion_failed"
 	GitHubDiscussionForbidden      = "github_discussion_forbidden"
 	GitHubDiscussionNotFound       = "github_discussion_not_found"
@@ -69,6 +90,13 @@ const (
 	ImportSchemaUnsupported        = "import_schema_unsupported"
 	InvalidRequestBody             = "invalid_request_body"
 	KimiCodeAPIKeyOnly             = "kimi_code_api_key_only"
+	LaunchModelNotClarify          = "launch_model_not_clarify"
+	LaunchModelUnverifiable        = "launch_model_unverifiable"
+	LiveBusy                       = "live_busy"
+	LiveDisabled                   = "live_disabled"
+	LiveOpen                       = "live_open"
+	LiveRetryUnsupported           = "live_retry_unsupported"
+	LiveScanFailed                 = "live_scan_failed"
 	LiveUnsupported                = "live_unsupported"
 	ModelDisplayNameTooLong        = "model_display_name_too_long"
 	ModelNotInConfiguration        = "model_not_in_configuration"
@@ -77,12 +105,16 @@ const (
 	NameRequired                   = "name_required"
 	NameTaken                      = "name_taken"
 	NameTooLong                    = "name_too_long"
+	NodeAgentDeleted               = "node_agent_deleted"
+	NodeAgentMissing               = "node_agent_missing"
+	NodeAgentUnset                 = "node_agent_unset"
 	Nonce                          = "nonce"
 	PausePending                   = "pause_pending"
 	PortNotRegistered              = "port_not_registered"
 	ProjectNotFound                = "project_not_found"
 	QueueFull                      = "queue_full"
 	RateLimited                    = "rate_limited"
+	ReactReviewUnsupported         = "react_review_unsupported"
 	ReasoningEffortUnavailable     = "reasoning_effort_unavailable"
 	ReferenceArtifactNotFound      = "reference_artifact_not_found"
 	ReferenceGitHubInvalid         = "reference_github_invalid"
@@ -95,12 +127,29 @@ const (
 	RepoDirConflict                = "repo_dir_conflict"
 	RepoDirInvalid                 = "repo_dir_invalid"
 	RepoURLInvalid                 = "repo_url_invalid"
+	ResumeAdmissionFailed          = "resume_admission_failed"
+	ResumeNoHistory                = "resume_no_history"
+	ResumeNoNode                   = "resume_no_node"
+	ResumeNodeMissing              = "resume_node_missing"
+	ResumeStatusInvalid            = "resume_status_invalid"
+	RetryNothing                   = "retry_nothing"
 	ReviewBusy                     = "review_busy"
+	ReviewPending                  = "review_pending"
+	ReviewProducerMissing          = "review_producer_missing"
+	ReviewProducerUnknown          = "review_producer_unknown"
 	ReviewQueueFull                = "review_queue_full"
+	ReviewSessionEnded             = "review_session_ended"
 	ReviewSessionUnavailable       = "review_session_unavailable"
 	ReviewValidationFailed         = "review_validation_failed"
+	RunExecuting                   = "run_executing"
+	RunInputRequired               = "run_input_required"
+	RunNotFound                    = "run_not_found"
 	RunReadFailed                  = "run_read_failed"
+	RunRepoDeleted                 = "run_repo_deleted"
+	RunRepoUnbound                 = "run_repo_unbound"
+	SandboxAbortFailed             = "sandbox_abort_failed"
 	SandboxBridgeNotReady          = "sandbox_bridge_not_ready"
+	SandboxBusy                    = "sandbox_busy"
 	SandboxDestroyBusy             = "sandbox_destroy_busy"
 	SandboxLimit                   = "sandbox_limit"
 	SandboxNotFound                = "sandbox_not_found"
@@ -153,6 +202,7 @@ const (
 	VisitEnded                     = "visit_ended"
 	VisitNotStarted                = "visit_not_started"
 	VisitorRequired                = "visitor_required"
+	VisitorUnsupported             = "visitor_unsupported"
 	VisitorsFull                   = "visitors_full"
 	WakeFailed                     = "wake_failed"
 	WorkflowAgentsDeleted          = "workflow_agents_deleted"
@@ -173,9 +223,22 @@ var codes = []string{
 	AgentJSONMissing,
 	AgentModelConfigurationInvalid,
 	AgentNoBackend,
+	AgentNoCapabilities,
 	AgentNotFound,
 	AgentProtected,
 	AlreadyDone,
+	AnnotationFieldRequired,
+	AnnotationScreenshotInvalid,
+	AnnotationSeqDuplicate,
+	AnnotationSeqInvalid,
+	ArtifactConflict,
+	ArtifactInvalid,
+	ArtifactNameInvalid,
+	ArtifactNotFound,
+	ArtifactReadonly,
+	ArtifactRunEnded,
+	ArtifactRunRunning,
+	ArtifactSessionBusy,
 	AuditRequired,
 	BackupUnavailable,
 	BindingsStaleModel,
@@ -195,13 +258,18 @@ var codes = []string{
 	BundleSchemaUnsupported,
 	BundleSingleAgent,
 	BundleTooLarge,
+	ChoiceAlreadySubmitted,
+	ClarifyPending,
 	ClarifyQueueFull,
+	ClarifyVisitEnded,
 	CommandContextShared,
 	CommandHasAttachments,
 	CommitEmailInvalid,
 	CommitNameInvalid,
 	ConfigurationNotBound,
 	ConfigurationUnavailable,
+	ConfirmIncomplete,
+	ConfirmTurnTimeout,
 	ContentRequired,
 	CredentialHostMismatch,
 	CredentialInvalid,
@@ -211,6 +279,9 @@ var codes = []string{
 	CredentialUnavailable,
 	CSRF,
 	EmptyReply,
+	GateArtifactNotPrimary,
+	GateFormRequired,
+	GateRunNotWaiting,
 	GitHubDiscussionFailed,
 	GitHubDiscussionForbidden,
 	GitHubDiscussionNotFound,
@@ -233,6 +304,13 @@ var codes = []string{
 	ImportSchemaUnsupported,
 	InvalidRequestBody,
 	KimiCodeAPIKeyOnly,
+	LaunchModelNotClarify,
+	LaunchModelUnverifiable,
+	LiveBusy,
+	LiveDisabled,
+	LiveOpen,
+	LiveRetryUnsupported,
+	LiveScanFailed,
 	LiveUnsupported,
 	ModelDisplayNameTooLong,
 	ModelNotInConfiguration,
@@ -241,12 +319,16 @@ var codes = []string{
 	NameRequired,
 	NameTaken,
 	NameTooLong,
+	NodeAgentDeleted,
+	NodeAgentMissing,
+	NodeAgentUnset,
 	Nonce,
 	PausePending,
 	PortNotRegistered,
 	ProjectNotFound,
 	QueueFull,
 	RateLimited,
+	ReactReviewUnsupported,
 	ReasoningEffortUnavailable,
 	ReferenceArtifactNotFound,
 	ReferenceGitHubInvalid,
@@ -259,12 +341,29 @@ var codes = []string{
 	RepoDirConflict,
 	RepoDirInvalid,
 	RepoURLInvalid,
+	ResumeAdmissionFailed,
+	ResumeNoHistory,
+	ResumeNoNode,
+	ResumeNodeMissing,
+	ResumeStatusInvalid,
+	RetryNothing,
 	ReviewBusy,
+	ReviewPending,
+	ReviewProducerMissing,
+	ReviewProducerUnknown,
 	ReviewQueueFull,
+	ReviewSessionEnded,
 	ReviewSessionUnavailable,
 	ReviewValidationFailed,
+	RunExecuting,
+	RunInputRequired,
+	RunNotFound,
 	RunReadFailed,
+	RunRepoDeleted,
+	RunRepoUnbound,
+	SandboxAbortFailed,
 	SandboxBridgeNotReady,
+	SandboxBusy,
 	SandboxDestroyBusy,
 	SandboxLimit,
 	SandboxNotFound,
@@ -317,6 +416,7 @@ var codes = []string{
 	VisitEnded,
 	VisitNotStarted,
 	VisitorRequired,
+	VisitorUnsupported,
 	VisitorsFull,
 	WakeFailed,
 	WorkflowAgentsDeleted,

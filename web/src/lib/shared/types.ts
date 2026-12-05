@@ -440,7 +440,7 @@ export interface WorkflowGraph {
 }
 
 // ---- field schema for inspector ----
-export type OutputCardTypeTag = '结构化产物' | '自定义产物' | 'Markdown' | '来源失败'
+export type OutputCardTypeTag = 'structured' | 'custom' | 'markdown' | 'failed'
 
 export interface OutputCard {
   index: number
@@ -449,7 +449,7 @@ export interface OutputCard {
   typeTag: OutputCardTypeTag
   status: 'ok' | 'failed'
   errorReason?: string
-  /** Server-issued fail heading (e.g. 缺少可展示产出 / 来源状态失败). */
+  /** Server-issued fail heading, in the run's language. */
   failTitle?: string
   /** Parsed JSON snapshot for structured framework products. */
   jsonSnapshot?: string

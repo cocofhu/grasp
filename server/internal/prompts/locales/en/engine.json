@@ -1,6 +1,9 @@
 {
   "annotation_hard_scope": "Change only the marked areas; ask before going beyond them",
+  "confirm_and_continue": "Confirm & continue",
   "page_session": "Page session_id for this turn: {{.ID}} (pass it unchanged to page_* tools; do not write it into files or replies)\n\n{{.Prompt}}",
+  "preview_issue_images": "({{.N}} screenshots attached)",
+  "preview_issue_selected": "[selected: {{.Selector}}] ",
   "review_opening": "{{.Body}}\n\n---\nPlease review the products above: annotate fields/elements and say what to change, and I will edit them in place in the same sandbox; when everything is right, click \"Confirm & continue\" to end the review.",
   "review_page_ready": "The visual page {{.Page}} is generated. Pick and annotate the elements to adjust in the preview, or describe the changes directly.",
   "review_preview_hint": "If a preview service is running, pick and annotate the problem elements in the preview, or say in the conversation what to change.",

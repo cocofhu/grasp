@@ -18,7 +18,7 @@ func (e *Engine) execGate(c *execCtx, node *models.Node) nodeOutcome {
 	var gate models.Gate
 	err := e.db.Where("run_id = ? AND node_id = ? AND iteration = ?", c.run.ID, node.ID, iter).First(&gate).Error
 	if err == nil && gate.Resolved {
-		return nodeOutcome{status: "completed", outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeGateResolved, nil), outputs: map[string]any{"resolved": true}}
+		return nodeOutcome{status: "completed", outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeGateResolved, nil), outputs: map[string]any{"resolved": true}}
 	}
 	if err != nil {
 		upNodeID, upIter := e.resolveGateUpstreamPointer(c, node)
@@ -35,7 +35,7 @@ func (e *Engine) execGate(c *execCtx, node *models.Node) nodeOutcome {
 			e.shareRevoker.RevokeUnusedForNode(c.run.ID, node.ID)
 		}
 	}
-	return nodeOutcome{status: "paused", outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeGateWaiting, nil)}
+	return nodeOutcome{status: "paused", outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeGateWaiting, nil)}
 }
 
 // resolveGateUpstreamPointer picks the main upstream node (page preferred) and

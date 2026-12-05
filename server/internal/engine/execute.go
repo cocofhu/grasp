@@ -336,7 +336,7 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 			return
 		}
 		if re == nil && e.IsHalted() {
-			e.appendTrace(c, models.TraceEntry{NodeID: cur, Event: "pause", Detail: "控制面停机，重启后从此节点继续"})
+			e.appendTrace(c, models.TraceEntry{NodeID: cur, Event: "pause", Detail: c.runText(prompts.TraceHalted, nil)})
 			e.requeueRun(runID, cur)
 			return
 		}
@@ -352,7 +352,7 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 			c.reattachSandbox = re.sandbox
 			e.refreshReviewFlag(c, node)
 			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "reattach", Iteration: re.iteration,
-				Detail: "控制面重启，已接管沙箱 " + re.sandbox})
+				Detail: c.runText(prompts.TraceReattached, prompts.Args{"Sandbox": re.sandbox})})
 		} else {
 			if node.Checkpoint {
 				e.snapshotCheckpoint(c, node.ID)

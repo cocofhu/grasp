@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/gateshare"
@@ -36,6 +38,8 @@ const (
 // ErrVisitorsFull is returned when a link already has its maximum number of
 // concurrent visitor lanes.
 var ErrVisitorsFull = runtime.ErrVisitorsFull
+
+var errVisitorUnsupported = apperr.New(http.StatusNotImplemented, apperr.VisitorUnsupported, "the execution backend does not support visitor conversations", nil)
 
 // VisitorTarget names one share-link visitor lane on a producer session.
 type VisitorTarget struct {
@@ -76,7 +80,7 @@ func (e *Engine) EnqueueVisitorTurn(t VisitorTarget, text string, images []model
 		return 0, errors.New("server is shutting down")
 	}
 	if _, ok := e.provider.(runtime.VisitorLaneProvider); !ok {
-		return 0, errors.New("当前执行后端不支持访客对话")
+		return 0, errVisitorUnsupported
 	}
 	if strings.TrimSpace(text) == "" && len(images) == 0 && len(annotations) == 0 {
 		return 0, errors.New("text, images, or annotations required")
@@ -342,7 +346,7 @@ func (e *Engine) loadOrSeedVisitorConversation(s *reviewSession) (*models.GateSh
 func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item *reviewQueueItem) (interrupted bool, err error) {
 	vp, ok := e.provider.(runtime.VisitorLaneProvider)
 	if !ok {
-		return false, errors.New("当前执行后端不支持访客对话")
+		return false, errVisitorUnsupported
 	}
 	c, err := e.loadCtx(s.runID)
 	if err != nil {
@@ -350,7 +354,7 @@ func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item 
 	}
 	producer := c.graph.FindNode(s.producerID)
 	if producer == nil {
-		return false, errors.New("上游生产节点不存在")
+		return false, errReviewProducerMissing
 	}
 	conv, err := e.loadOrSeedVisitorConversation(s)
 	if err != nil {

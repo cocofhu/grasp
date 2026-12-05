@@ -11,6 +11,7 @@
   "confirm_check_failed": "复审确认校验失败",
   "exec_failed": "执行失败:{{.Error}}",
   "failed": "节点失败:{{.Error}}",
+  "gate_decision": "审批:{{.Action}}",
   "gate_resolved": "审批已完成",
   "gate_waiting": "等待人工门禁审批…",
   "input_validated": "输入校验通过。",

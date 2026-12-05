@@ -11,6 +11,7 @@
   "confirm_check_failed": "The confirmation failed its checks",
   "exec_failed": "Execution failed: {{.Error}}",
   "failed": "Node failed: {{.Error}}",
+  "gate_decision": "Approval: {{.Action}}",
   "gate_resolved": "Approval completed",
   "gate_waiting": "Waiting for a human approval…",
   "input_validated": "Input validated.",

@@ -21,6 +21,12 @@ func (c *execCtx) setVar(name string, v any) { c.vars[name] = v }
 // writes into outputs renders in it.
 func (c *execCtx) nodeLanguage(nodeID string) lang.Tag { return c.graph.NodeLanguage(nodeID) }
 
+// runText renders text about the run as a whole, such as its trace, in the
+// run's agreed language.
+func (c *execCtx) runText(key prompts.Key, args prompts.Args) string {
+	return prompts.Text(c.graph.AgreedLanguage(), key, args)
+}
+
 // runLanguage is the agreed language of a run, for text that belongs to the
 // run rather than one node.
 func (e *Engine) runLanguage(runID string) lang.Tag {

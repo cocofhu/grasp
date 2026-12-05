@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"sort"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/tokenledger"
 	"github.com/rs/zerolog/log"
@@ -35,7 +37,7 @@ func (e *Engine) checkAgentProfile(c *execCtx, node *models.Node) error {
 		return nil
 	}
 	if _, ok := e.skills.Get(profile); !ok {
-		return fmt.Errorf("节点「%s」的 Agent「%s」不可用：已删除", label, profile)
+		return prompts.APIError(http.StatusConflict, prompts.ErrorsNodeAgentDeleted, prompts.Args{"Node": label, "Agent": profile})
 	}
 	return nil
 }

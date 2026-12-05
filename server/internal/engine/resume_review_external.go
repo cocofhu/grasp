@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // ResumeReviewExternalOpts consumes a review share link (CAS) then
@@ -93,7 +94,8 @@ func (e *Engine) ResumeReviewExternalOpts(share *gateshare.Service, token, actio
 		return &ExternalResumeResult{Status: "busy", Link: usedLink}, gateshare.ErrReviewBusy
 	}
 
-	err = e.ReactConfirmAs("", lookup.Link.RunID, lookup.Link.NodeID, "确认并流转", nil, nil, abortRunning)
+	confirm := prompts.Text(e.nodeLanguageOf(lookup.Link.RunID, lookup.Link.NodeID), prompts.EngineConfirmAndContinue, nil)
+	err = e.ReactConfirmAs("", lookup.Link.RunID, lookup.Link.NodeID, confirm, nil, nil, abortRunning)
 	if err != nil {
 		_ = share.RollbackConsume(usedLink.ID)
 		if errors.Is(err, ErrSandboxBusy) {

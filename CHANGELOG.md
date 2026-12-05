@@ -22,6 +22,8 @@ All notable public-release changes are documented here.
 
 - 语言为 `en` 的工作流，平台写入的节点结果与失败原因改为英文：等待审批或回复、分支命中、校验失败、未调用 node_complete、接管提示、服务重启中断等；运行失败横幅、`run_error.json` 与日志缺失说明按运行的语言显示（各 Agent 节点语言不一致时为中文）。发给 Agent 的访客对话说明、页面操作 session 提示、标注范围和平台代写的交接说明也按节点语言生成。
 
+- 工作流运行相关接口的报错带错误码，英文界面显示英文：续跑、确认并流转、复审与澄清排队、Live 变体、启动时的输入与 Agent 校验、启动模型、绑定仓库、门禁与运行产物编辑、标注保存等。产物编辑错误的码 `session_busy`、`invalid`、`run_not_editable` 改为 `artifact_session_busy`、`artifact_invalid`、`artifact_run_ended` / `artifact_run_running`，与 Solo 的同名码不再冲突。英文工作流的输出卡片标题与失败说明、运行轨迹、运行标题和人工门禁的结果为英文；输出卡片的类型改为语言无关的标识（旧运行的卡片照常显示），英文界面的卡片详情不再显示中文类型。
+
 - 工作流、导入（工作流 JSON、Agent ZIP、工作区 Agent 包）、工作区变量与凭据、SSH 公钥、平台设置等接口的报错都带错误码，英文界面显示英文；导入失败回滚时，原因同样按界面语言显示。复制或导入工作流时自动生成的名称按界面语言加后缀（英文为「copy」）。审计「按 Run 查看」的结果标注由界面生成。设置接口不再返回中文的 `label` / `unit` 字段，模板接口不再返回 `summary` 字段（界面一直使用自己的文案）。新手引导「从默认基线创建」引用的仓库不存在时，提示与保存工作流时一致。
 
 - CodeBuddy、Trae、Kimi Code 的服务站点改在「新建模型组」选择平台凭据时设置（CodeBuddy 新增 iOA），使用该模型组的 Agent 都连接这个站点；Agent Studio、新建 Agent 和新手引导不再单独选站点。未设置站点的旧模型组仍沿用 Agent 原有的站点配置，编辑模型组选好站点后即以模型组为准。

@@ -3,9 +3,11 @@ package engine
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -17,7 +19,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-var ErrUpstreamSessionGone = errors.New("上游会话已不存在,请改用普通打回(冷启动)")
+var ErrUpstreamSessionGone = apperr.New(http.StatusConflict, apperr.ReviewSessionUnavailable, "the upstream session no longer exists; send it back with a cold restart instead", nil)
 
 // hasDownstreamReactGate reports whether some approval gate reachable forward of
 // this producer node binds its product as the primary upstream — in which case
@@ -171,7 +173,7 @@ func (e *Engine) reviewReply(c *execCtx, node *models.Node, conv *models.ReactCo
 	}
 
 	r := e.finishNode(c, node, nodeOutcome{status: "completed", result: &runtime.NodeResult{}},
-		finishOpts{trigger: triggerConfirm, retire: true, conv: conv, resumeDetail: "复审完成"})
+		finishOpts{trigger: triggerConfirm, retire: true, conv: conv, resumeDetail: prompts.TraceReviewDone})
 	if r.reopen != nil {
 		return r.reopen
 	}
@@ -212,10 +214,10 @@ func (e *Engine) GateReactReviseIDAs(owner, runID, gateNodeID, clientMessageID, 
 	}
 	producerID := e.gateProducerNodeID(c, gateNode)
 	if producerID == "" {
-		return errors.New("无法定位上游生产节点,无法就地修改")
+		return apperr.New(http.StatusConflict, apperr.ReviewProducerUnknown, "the upstream producer node cannot be found", nil)
 	}
 	if c.graph.FindNode(producerID) == nil {
-		return errors.New("上游生产节点不存在")
+		return errReviewProducerMissing
 	}
 	rp, ok := e.provider.(runtime.ReviewProvider)
 	if !ok || !rp.HasLiveSession(runID, producerID) {

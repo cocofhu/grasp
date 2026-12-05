@@ -37,11 +37,20 @@ type Node struct {
 // EffectiveLanguage resolves the snapshot, defaulting older run graphs to Chinese.
 func (n Node) EffectiveLanguage() lang.Tag { return lang.OrDefault(lang.Tag(n.Language)) }
 
-// NodeLanguage is the language of node id, or the default when the graph has
-// no such node.
+// LanguageOf is the language of text about node n: an Agent node's own, and
+// the run's agreed language for nodes that run no Agent.
+func (g Graph) LanguageOf(n *Node) lang.Tag {
+	if n.Type == "agent" {
+		return n.EffectiveLanguage()
+	}
+	return g.AgreedLanguage()
+}
+
+// NodeLanguage is LanguageOf node id, or the default when the graph has no
+// such node.
 func (g Graph) NodeLanguage(id string) lang.Tag {
 	if n := g.FindNode(id); n != nil {
-		return n.EffectiveLanguage()
+		return g.LanguageOf(n)
 	}
 	return lang.Default
 }

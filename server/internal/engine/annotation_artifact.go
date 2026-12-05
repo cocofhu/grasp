@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -187,16 +189,16 @@ func normalizeAnnotationDoc(l lang.Tag, doc AnnotationArtifactDoc, gateNodeID st
 		sel := strings.TrimSpace(a.Selector)
 		comment := strings.TrimSpace(a.Comment)
 		if sel == "" {
-			return out, fmt.Errorf("annotations[%d].selector 不能为空", i)
+			return out, errAnnotationFieldRequired(i, "selector")
 		}
 		if comment == "" {
-			return out, fmt.Errorf("annotations[%d].comment 不能为空", i)
+			return out, errAnnotationFieldRequired(i, "comment")
 		}
 		if a.Seq <= 0 {
-			return out, fmt.Errorf("annotations[%d].seq 必须为正整数", i)
+			return out, apperr.New(http.StatusBadRequest, apperr.AnnotationSeqInvalid, fmt.Sprintf("annotations[%d].seq must be a positive integer", i), map[string]any{"index": i})
 		}
 		if seenSeq[a.Seq] {
-			return out, fmt.Errorf("annotations[%d].seq %d 重复", i, a.Seq)
+			return out, apperr.New(http.StatusBadRequest, apperr.AnnotationSeqDuplicate, fmt.Sprintf("annotations[%d].seq %d is a duplicate", i, a.Seq), map[string]any{"index": i, "seq": a.Seq})
 		}
 		seenSeq[a.Seq] = true
 
@@ -210,7 +212,7 @@ func normalizeAnnotationDoc(l lang.Tag, doc AnnotationArtifactDoc, gateNodeID st
 			if strings.EqualFold(shot, "present") {
 				shot = "present"
 			} else {
-				return out, fmt.Errorf("annotations[%d].screenshot 须为 present 或 MISSING", i)
+				return out, apperr.New(http.StatusBadRequest, apperr.AnnotationScreenshotInvalid, fmt.Sprintf("annotations[%d].screenshot must be present or MISSING", i), map[string]any{"index": i})
 			}
 		}
 
@@ -300,4 +302,8 @@ func (e *Engine) loadGateStateRun(c *execCtx, gateNodeID string, gateIter int) (
 		return models.StateRun{}, false
 	}
 	return sr, true
+}
+
+func errAnnotationFieldRequired(index int, field string) error {
+	return apperr.New(http.StatusBadRequest, apperr.AnnotationFieldRequired, fmt.Sprintf("annotations[%d].%s is required", index, field), map[string]any{"index": index, "field": field})
 }

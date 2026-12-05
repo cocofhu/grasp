@@ -107,7 +107,7 @@ func TestWriteReactReplyErrorClarifyVisitEndedUser(t *testing.T) {
 	if body["code"] != "clarify_visit_ended" {
 		t.Fatalf("code=%v body=%s", body["code"], w.Body.String())
 	}
-	if body["error"] != "运行已结束，这条消息没有发送" {
+	if body["error"] != engine.ClarifyVisitEndedMessage {
 		t.Fatalf("error=%v", body["error"])
 	}
 	if body["autoRetryOnResume"] != false {
@@ -133,7 +133,7 @@ func TestWriteReactReplyErrorClarifyVisitEndedFirstMessage(t *testing.T) {
 	if body["code"] != "clarify_visit_ended" || body["autoRetryOnResume"] != true {
 		t.Fatalf("body=%s", w.Body.String())
 	}
-	if body["error"] != "运行已结束，这条消息没有发送" {
+	if body["error"] != engine.ClarifyVisitEndedMessage {
 		t.Fatalf("error=%v", body["error"])
 	}
 }

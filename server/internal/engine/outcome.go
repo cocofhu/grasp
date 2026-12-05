@@ -138,12 +138,12 @@ func (e *Engine) afterDefaultChecks(c *execCtx, node *models.Node, oc nodeOutcom
 	out, err := e.host.ValidateOutcome(context.Background(), in)
 	if err != nil {
 		oc.status = "failed"
-		oc.err = prompts.Text(node.EffectiveLanguage(), prompts.NodeValidationFailed, prompts.Args{"Error": err})
+		oc.err = prompts.Text(c.graph.LanguageOf(node), prompts.NodeValidationFailed, prompts.Args{"Error": err})
 		oc.outputMd = oc.err
 		return oc
 	}
 	if !out.Accept {
-		l := node.EffectiveLanguage()
+		l := c.graph.LanguageOf(node)
 		msg := strings.TrimSpace(out.Message)
 		if msg == "" {
 			msg = prompts.Text(l, prompts.NodeValidationRejected, nil)

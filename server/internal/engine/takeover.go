@@ -133,7 +133,7 @@ func (e *Engine) settleAutoAgent(runID, nodeID string, ar *autoRun) bool {
 func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResult, error) {
 	res := TakeoverResult{RunID: runID, NodeID: nodeID, Mode: models.NodeModeManual}
 	if e.IsHalted() {
-		return res, &TakeoverError{Code: TakeoverServerHalting, Message: "服务正在停机"}
+		return res, &TakeoverError{Code: TakeoverServerHalting, Message: "the server is shutting down"}
 	}
 	var run models.Run
 	if err := e.db.First(&run, "id = ?", runID).Error; err != nil {
@@ -157,7 +157,7 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 		return res, &TakeoverError{Code: code, Message: msg, Current: cur}
 	}
 	if node.Type != "agent" || node.Caps == nil || node.Caps.Clarify() {
-		return refuse(TakeoverNotAutoNode, "只有自动 Agent 节点可以接管")
+		return refuse(TakeoverNotAutoNode, "only an automatic Agent node can be taken over")
 	}
 	staleIter := iteration > 0 && hasSR && iteration != sr.Iteration
 	// Idempotent: this visit is already manual (taken over, or parked in its
@@ -180,12 +180,12 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 	switch run.Status {
 	case "running":
 	case "waiting_human":
-		return refuse(TakeoverNodeNotCurrent, "该节点不是当前执行中的节点")
+		return refuse(TakeoverNodeNotCurrent, "the node is not the one currently running")
 	default:
-		return refuse(TakeoverRunNotRunning, "运行未在执行中: "+run.Status)
+		return refuse(TakeoverRunNotRunning, "the run is not running: "+run.Status)
 	}
 	if !hasSR || staleIter || sr.Status != "running" {
-		return refuse(TakeoverNodeNotCurrent, "该节点不是当前执行中的节点")
+		return refuse(TakeoverNodeNotCurrent, "the node is not the one currently running")
 	}
 
 	e.autoMu.Lock()
@@ -199,7 +199,7 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 	}
 	if ar == nil || ar.iter != sr.Iteration || ar.state != autoRunning {
 		e.autoMu.Unlock()
-		return refuse(TakeoverNodeFinishing, "节点正在结算或切换，请刷新后重试")
+		return refuse(TakeoverNodeFinishing, "the node is settling or moving on; refresh and try again")
 	}
 	now := time.Now()
 	upd := e.db.Model(&models.StateRun{}).
@@ -223,9 +223,9 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 		// report the terminal run, not a retryable "finishing".
 		if st := e.runStatus(runID); st != "running" && st != "waiting_human" {
 			cur.RunStatus = st
-			return refuse(TakeoverRunNotRunning, "运行未在执行中: "+st)
+			return refuse(TakeoverRunNotRunning, "the run is not running: "+st)
 		}
-		return refuse(TakeoverNodeFinishing, "节点正在结算或切换，请刷新后重试")
+		return refuse(TakeoverNodeFinishing, "the node is settling or moving on; refresh and try again")
 	}
 	ar.state = autoTaken
 	ar.cancel(runtime.ErrNodeTakenOver)

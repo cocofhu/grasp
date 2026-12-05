@@ -1,11 +1,11 @@
 package engine
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/rs/zerolog/log"
 )
@@ -65,7 +65,7 @@ func (e *Engine) tryAutoRetry(c *execCtx, node *models.Node, outcome nodeOutcome
 		reason = outcome.outputMd
 	}
 	e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "resume",
-		Detail: fmt.Sprintf("自动从失败位置重试 %d/%d:%s", c.autoRetries[node.ID], max, shortReason(reason))})
+		Detail: c.runText(prompts.TraceAutoRetry, prompts.Args{"N": c.autoRetries[node.ID], "Max": max, "Reason": shortReason(reason)})})
 	log.Info().Str("run_id", c.run.ID).Str("node_id", node.ID).
 		Int("attempt", c.autoRetries[node.ID]).Int("max", max).Str("err", outcome.err).
 		Msg("auto-retrying failed node from failure position")

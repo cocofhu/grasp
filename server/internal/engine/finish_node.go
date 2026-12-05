@@ -45,7 +45,7 @@ type finishOpts struct {
 	// appended to it and a reopen flips it back open.
 	conv *models.ReactConversation
 	// resumeDetail, when set, is traced as the resume event before routing.
-	resumeDetail string
+	resumeDetail prompts.Key
 }
 
 // finishResult tells the entry point how to continue.
@@ -259,7 +259,7 @@ func (e *Engine) stepReopen(c *execCtx, node *models.Node, oc nodeOutcome, conv 
 func (e *Engine) stepRoute(c *execCtx, node *models.Node, oc nodeOutcome, opts finishOpts) finishResult {
 	runID := c.run.ID
 	if opts.resumeDetail != "" {
-		e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "resume", Detail: opts.resumeDetail})
+		e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "resume", Detail: c.runText(opts.resumeDetail, nil)})
 	}
 	e.saveState(c, node, oc)
 	if oc.status == "failed" {
