@@ -92,7 +92,7 @@ func (e *Engine) EnqueueVisitorTurn(t VisitorTarget, text string, images []model
 	item := &reviewQueueItem{
 		ID:          uuid.NewString(),
 		Text:        text,
-		Effective:   renderReviewHuman(text, annotations),
+		Effective:   renderReviewHuman(e.nodeLanguageOf(t.RunID, t.ProducerID), text, annotations),
 		Images:      images,
 		Annotations: annotations,
 		Source:      firstNonEmptyStr(t.Source, "node"),

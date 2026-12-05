@@ -1,0 +1,3 @@
+{
+  "skill": "本轮请使用 skill {{printf \"%q\" .Name}}。先阅读 {{printf \"%q\" .Path}}，按其中的指引处理本轮任务。skill 中的相对路径以 {{printf \"%q\" .Root}} 为基准。"
+}

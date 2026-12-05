@@ -306,7 +306,7 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 	}
 	prompt := text
 	if len(q.Annotations) > 0 {
-		prompt = models.RenderAnnotatedPrompt(text, q.Annotations)
+		prompt = models.RenderAnnotatedPrompt(l, text, q.Annotations)
 	} else if prompt == "" && len(q.Images) > 0 {
 		prompt = prompts.Text(l, prompts.SoloAttachmentsPrompt, nil)
 	} else if prompt == "" && (q.Command.Name != chatcmd.Skill || len(refs) > 0) {
@@ -322,7 +322,7 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 			in.err = err
 			return in
 		}
-		prompt = chatcmd.WithSkill(configRoot, q.Command.Skill, prompt)
+		prompt = chatcmd.WithSkill(l, configRoot, q.Command.Skill, prompt)
 	}
 	// A recreated sandbox still uses the restart summary. A model switch only
 	// restarts the coding agent, so it must not claim the sandbox or the

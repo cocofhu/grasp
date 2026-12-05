@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -456,17 +457,17 @@ func TestDownstreamGateKeepAlive(t *testing.T) {
 
 // TestRenderReviewHuman folds annotations into the agent-facing instruction.
 func TestRenderReviewHuman(t *testing.T) {
-	if got := renderReviewHuman("  ", nil); got != "" {
+	if got := renderReviewHuman(lang.ZH, "  ", nil); got != "" {
 		t.Fatalf("empty: %q", got)
 	}
 	anns := []models.ReactAnnotation{{JSONPath: "a.b", Note: "改这里"}}
-	got := renderReviewHuman("请处理", anns)
+	got := renderReviewHuman(lang.ZH, "请处理", anns)
 	for _, part := range []string{"a.b", "改这里", "请处理"} {
 		if !strings.Contains(got, part) {
 			t.Fatalf("missing %q in %q", part, got)
 		}
 	}
-	got = renderReviewHuman("", anns)
+	got = renderReviewHuman(lang.ZH, "", anns)
 	for _, part := range []string{"a.b", "按上述标注修改"} {
 		if !strings.Contains(got, part) {
 			t.Fatalf("anns-only missing %q in %q", part, got)

@@ -194,7 +194,7 @@ func (s *ConversationHistoryService) readSession(scope historyScope, req mcp.Con
 	newest := make([]mcp.ConversationHistoryMessage, 0, len(rows))
 	size := len(page.Summary)
 	for i, row := range rows {
-		message := conversationMessage(row)
+		message := conversationMessage(req.Language, row)
 		encoded, _ := json.Marshal(message)
 		if i > 0 && size+len(encoded) > historyPageBytes {
 			rows, page.HasMore = rows[:i], true
@@ -308,31 +308,31 @@ func findAttachedReference(db *gorm.DB, session *models.SoloSession, refID strin
 	return nil, errors.New("ref not attached to this conversation")
 }
 
-func conversationMessage(row models.SoloMessage) mcp.ConversationHistoryMessage {
+func conversationMessage(l lang.Tag, row models.SoloMessage) mcp.ConversationHistoryMessage {
 	images := append([]models.PromptImage(nil), row.Images...)
 	for i := range images {
 		images[i].Data = ""
 	}
-	reply := replyOf(row.Events)
-	return mcp.ConversationHistoryMessage{ID: row.ID, Role: row.Role, Content: soloHistoryContent(row), Status: row.Status, Files: row.Files,
+	reply := replyOf(l, row.Events)
+	return mcp.ConversationHistoryMessage{ID: row.ID, Role: row.Role, Content: soloHistoryContent(l, row), Status: row.Status, Files: row.Files,
 		Error: row.Error, Images: images, CreatedAt: row.CreatedAt, ToolResults: conversationTools(reply), Steers: reply.Steers()}
 }
 
 // replyOf folds a reply's persisted frames. A steer the turn joined has no
 // message row of its own; these frames are its only record.
-func replyOf(events []json.RawMessage) *sandbox.Reply {
-	var reply sandbox.Reply
+func replyOf(l lang.Tag, events []json.RawMessage) *sandbox.Reply {
+	reply := sandbox.NewReply(l)
 	for _, raw := range events {
 		reply.Add(raw)
 	}
-	return &reply
+	return reply
 }
 
-func soloHistoryContent(row models.SoloMessage) string {
+func soloHistoryContent(l lang.Tag, row models.SoloMessage) string {
 	if len(row.Annotations) == 0 {
 		return row.Content
 	}
-	return models.RenderAnnotatedPrompt(row.Content, row.Annotations)
+	return models.RenderAnnotatedPrompt(l, row.Content, row.Annotations)
 }
 
 // conversationTools reads a reply's tool calls as the transcript showed them,
@@ -414,7 +414,7 @@ func renderUserInstructions(l lang.Tag, rows []models.SoloMessage, budget int, v
 			omitted = i + 1
 			break
 		}
-		part := prompts.Text(l, prompts.HistoryLedgerItem, prompts.Args{"ID": row.ID, "Content": historyExcerpt(l, soloHistoryContent(row), min(2000, budget-200), via)})
+		part := prompts.Text(l, prompts.HistoryLedgerItem, prompts.Args{"ID": row.ID, "Content": historyExcerpt(l, soloHistoryContent(l, row), min(2000, budget-200), via)})
 		parts = append(parts, part)
 		budget -= len([]rune(part))
 	}
@@ -511,8 +511,8 @@ func (s *SoloService) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID,
 			break
 		}
 		var part strings.Builder
-		reply := replyOf(row.Events)
-		content := historyExcerpt(l, strings.TrimSpace(soloHistoryContent(row)), min(budget-200, 8000), ownHistoryTool)
+		reply := replyOf(l, row.Events)
+		content := historyExcerpt(l, strings.TrimSpace(soloHistoryContent(l, row)), min(budget-200, 8000), ownHistoryTool)
 		role := prompts.Text(l, prompts.SoloRoleUser, nil)
 		if row.Role == "assistant" {
 			role = prompts.Text(l, prompts.SoloRoleAssistant, nil)

@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
@@ -101,11 +103,17 @@ func TestClarifyFailedOpenMessageUsesFailureKind(t *testing.T) {
 }
 
 func TestWithFailureBanner(t *testing.T) {
-	if got := withFailureBanner("", "澄清回复失败", "boom"); got != "(澄清回复失败:boom)" {
+	banner := func(l lang.Tag) string {
+		return prompts.Text(l, prompts.TurnClarifyReplyFailed, prompts.Args{"Detail": "boom"})
+	}
+	if got := withFailureBanner("", banner(lang.ZH)); got != "(澄清回复失败:boom)" {
 		t.Fatalf("empty narration: %q", got)
 	}
-	if got := withFailureBanner("partial", "澄清回复失败", "boom"); got != "partial\n(澄清回复失败:boom)" {
+	if got := withFailureBanner("partial", banner(lang.ZH)); got != "partial\n(澄清回复失败:boom)" {
 		t.Fatalf("append: %q", got)
+	}
+	if got := withFailureBanner("", banner(lang.EN)); got != "(Clarification reply failed: boom)" {
+		t.Fatalf("English banner: %q", got)
 	}
 }
 

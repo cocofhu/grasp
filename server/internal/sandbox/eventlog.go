@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gorilla/websocket"
@@ -25,6 +26,8 @@ type EventLogReader struct {
 	password string
 	mu       sync.Mutex
 	cookie   string
+	// language is the Agent's language for the turns read back.
+	language lang.Tag
 }
 
 func NewEventLogReader(host string, port int, password string) *EventLogReader {
@@ -32,6 +35,12 @@ func NewEventLogReader(host string, port int, password string) *EventLogReader {
 		host = "127.0.0.1"
 	}
 	return &EventLogReader{host: host, port: port, password: strings.TrimSpace(password)}
+}
+
+// WithLanguage sets the language the turns read back are written in.
+func (r *EventLogReader) WithLanguage(l lang.Tag) *EventLogReader {
+	r.language = l
+	return r
 }
 
 func (r *EventLogReader) sessionCookie(ctx context.Context, rejected string) (string, error) {
@@ -78,8 +87,8 @@ func (r *EventLogReader) dial(ctx context.Context) (*websocket.Conn, error) {
 // folds only the frames after the last prompt_begin. Used for nodeEvents / timeline
 // streaming seeds so the live bubble never receives cross-turn narration. The
 // sandbox still keeps the full eventLog for console replay.
-func FetchEventLogLastTurnWithPassword(ctx context.Context, host string, port int, password string) (*ChatResult, string, error) {
-	return NewEventLogReader(host, port, password).LastTurn(ctx)
+func FetchEventLogLastTurnWithPassword(ctx context.Context, l lang.Tag, host string, port int, password string) (*ChatResult, string, error) {
+	return NewEventLogReader(host, port, password).WithLanguage(l).LastTurn(ctx)
 }
 
 // LastTurn reads only the current turn, suitable for streaming timeline seeds.
@@ -88,7 +97,7 @@ func (r *EventLogReader) LastTurn(ctx context.Context) (*ChatResult, string, err
 	if err != nil {
 		return nil, "", err
 	}
-	result := &ChatResult{}
+	result := &ChatResult{language: r.language}
 	for _, frame := range FramesAfterLastPromptBegin(all) {
 		dispatchFrame(frame, result)
 	}
@@ -291,9 +300,10 @@ func (r *EventLogReader) Page(ctx context.Context, cursor string, limit int) (*E
 	return &EventLogPageResult{Events: events, NextCursor: nextCursor, HasMore: hasMore}, nil
 }
 
-// AggregateFrames folds raw event frames into AcpEvents.
-func AggregateFrames(frames []json.RawMessage) []models.AcpEvent {
-	result := &ChatResult{}
+// AggregateFrames folds raw event frames into AcpEvents, writing the
+// platform's own words in language l.
+func AggregateFrames(l lang.Tag, frames []json.RawMessage) []models.AcpEvent {
+	result := &ChatResult{language: l}
 	for _, frame := range frames {
 		dispatchFrame(frame, result)
 	}
@@ -303,8 +313,8 @@ func AggregateFrames(frames []json.RawMessage) []models.AcpEvent {
 // AggregateLastTurnFrames folds only the last prompt_begin turn into AcpEvents.
 // Streaming seeds must use this (or FetchEventLogLastTurn) so message/thought
 // rails stay current-turn-only.
-func AggregateLastTurnFrames(frames []json.RawMessage) []models.AcpEvent {
-	return AggregateFrames(FramesAfterLastPromptBegin(frames))
+func AggregateLastTurnFrames(l lang.Tag, frames []json.RawMessage) []models.AcpEvent {
+	return AggregateFrames(l, FramesAfterLastPromptBegin(frames))
 }
 
 // FramesAfterLastPromptBegin returns frames from the last prompt_begin onward

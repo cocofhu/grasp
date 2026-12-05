@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	gatenode "github.com/cocofhu/grasp/internal/models/nodereg"
@@ -352,6 +353,6 @@ func gateBindsProducer(gate *models.Gate, gateNode *models.Node, producerID stri
 
 // renderReviewHuman folds review annotations into the human instruction text
 // sent to the agent, so the agent edits exactly the cited fields/elements.
-func renderReviewHuman(text string, anns []models.ReactAnnotation) string {
-	return models.RenderAnnotatedPrompt(text, anns)
+func renderReviewHuman(l lang.Tag, text string, anns []models.ReactAnnotation) string {
+	return models.RenderAnnotatedPrompt(l, text, anns)
 }

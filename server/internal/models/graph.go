@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // Graph is the workflow definition body (mirrors the frontend WFNode/WFEdge
@@ -190,8 +191,8 @@ func eventsForReply(events []AcpEvent) []AcpEvent {
 }
 
 // SteerText is how a steer reads in the record: its text, then what it
-// attached, so input that is only attachments still shows.
-func SteerText(text string, fileNames []string, images int) string {
+// attached in language l, so input that is only attachments still shows.
+func SteerText(l lang.Tag, text string, fileNames []string, images int) string {
 	var attached []string
 	for _, name := range fileNames {
 		if name = strings.TrimSpace(name); name != "" {
@@ -199,13 +200,13 @@ func SteerText(text string, fileNames []string, images int) string {
 		}
 	}
 	if images > 0 {
-		attached = append(attached, fmt.Sprintf("图片 ×%d", images))
+		attached = append(attached, prompts.Text(l, prompts.AnnotationImages, prompts.Args{"Count": images}))
 	}
 	text = strings.TrimSpace(text)
 	if len(attached) == 0 {
 		return text
 	}
-	line := "[附件] " + strings.Join(attached, "、")
+	line := prompts.Text(l, prompts.AnnotationAttachments, prompts.Args{"List": strings.Join(attached, prompts.Text(l, prompts.CommonListSeparator, nil))})
 	if text == "" {
 		return line
 	}

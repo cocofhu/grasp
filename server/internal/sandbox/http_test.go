@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func httpHostPort(t *testing.T, srv *httptest.Server) (string, int) {
@@ -89,7 +91,7 @@ func TestEventLogRawPagingErrorIsPartial(t *testing.T) {
 }
 
 func TestFetchEventLogDialError(t *testing.T) {
-	if _, _, err := FetchEventLogLastTurnWithPassword(context.Background(), "127.0.0.1", 1, testBridgePassword); err == nil {
+	if _, _, err := FetchEventLogLastTurnWithPassword(context.Background(), lang.ZH, "127.0.0.1", 1, testBridgePassword); err == nil {
 		t.Error("expected dial error")
 	}
 	if _, _, err := NewEventLogReader("127.0.0.1", 1, testBridgePassword).Raw(context.Background()); err == nil {

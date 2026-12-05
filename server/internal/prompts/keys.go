@@ -2,6 +2,24 @@ package prompts
 
 // Catalog entries; TestKeysMatchCatalog keeps this list and the locales in sync.
 const (
+	AnnotationApplyHint   Key = "annotation.apply_hint"
+	AnnotationAttachments Key = "annotation.attachments"
+	AnnotationBound       Key = "annotation.bound"
+	AnnotationExcerpt     Key = "annotation.excerpt"
+	AnnotationHeader      Key = "annotation.header"
+	AnnotationImages      Key = "annotation.images"
+	AnnotationKindElement Key = "annotation.kind_element"
+	AnnotationKindField   Key = "annotation.kind_field"
+	AnnotationNoteBelow   Key = "annotation.note_below"
+	AnnotationPageURL     Key = "annotation.page_url"
+	AnnotationPickTag     Key = "annotation.pick_tag"
+	AnnotationPickTagText Key = "annotation.pick_tag_text"
+	AnnotationPickText    Key = "annotation.pick_text"
+	AnnotationTruncated   Key = "annotation.truncated"
+	AnnotationUnbound     Key = "annotation.unbound"
+
+	CommandSkill Key = "command.skill"
+
 	CommonClauseSeparator Key = "common.clause_separator"
 	CommonListSeparator   Key = "common.list_separator"
 
@@ -408,6 +426,15 @@ const (
 	McpTruncated                      Key = "mcp.truncated"
 	McpWorkKindRequired               Key = "mcp.work_kind_required"
 	McpWorkdirPlaceholder             Key = "mcp.workdir_placeholder"
+
+	PageBridgeBadSession Key = "page_bridge.bad_session"
+	PageBridgeCancelled  Key = "page_bridge.cancelled"
+	PageBridgeLost       Key = "page_bridge.lost"
+	PageBridgeOffline    Key = "page_bridge.offline"
+	PageBridgePaused     Key = "page_bridge.paused"
+	PageBridgePinnedGone Key = "page_bridge.pinned_gone"
+	PageBridgeStopped    Key = "page_bridge.stopped"
+	PageBridgeTimeout    Key = "page_bridge.timeout"
 
 	ProductBackgroundRequired            Key = "product.background_required"
 	ProductClarifiedRequirementParse     Key = "product.clarified_requirement_parse"
@@ -842,6 +869,17 @@ const (
 	ToolReadReferenceDescription Key = "tools.read_reference_description"
 	ToolReadReferenceRef         Key = "tools.read_reference_ref"
 	ToolReferenceUnavailable     Key = "tools.reference_unavailable"
+
+	TurnClarifyOpenFailed   Key = "turn.clarify_open_failed"
+	TurnClarifyReplyFailed  Key = "turn.clarify_reply_failed"
+	TurnClarifyResumeFailed Key = "turn.clarify_resume_failed"
+	TurnClarifySessionLost  Key = "turn.clarify_session_lost"
+	TurnModelHandoffFailed  Key = "turn.model_handoff_failed"
+	TurnModelSwitchFailed   Key = "turn.model_switch_failed"
+	TurnReviewEditFailed    Key = "turn.review_edit_failed"
+	TurnVisitorFailed       Key = "turn.visitor_failed"
+	TurnVisitorOpenFailed   Key = "turn.visitor_open_failed"
+	TurnVisitorsFull        Key = "turn.visitors_full"
 
 	VerdictReviewInvalid        Key = "verdict.review_invalid"
 	VerdictReviewReject         Key = "verdict.review_reject"

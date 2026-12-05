@@ -26,7 +26,7 @@ func (c *acpProvider) skillPrompt(req NodeReq, sb *sandbox.Sandbox, home, human 
 	if root == "" {
 		root = c.agentLayout(profile, c.effectiveAgent(req)).ConfigRoot
 	}
-	return chatcmd.WithSkill(root, req.UserSkill, human), nil
+	return chatcmd.WithSkill(req.Language, root, req.UserSkill, human), nil
 }
 
 func workflowContextPrompt(l lang.Tag, base string, state models.ChatContext, human string) string {

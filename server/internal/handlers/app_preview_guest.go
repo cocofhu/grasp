@@ -234,7 +234,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 			if command.Name == chatcmd.Skill {
 				text = command.Prompt
 			}
-			instruction := models.RenderAnnotatedPrompt(text, request.Annotations)
+			instruction := models.RenderAnnotatedPrompt(language, text, request.Annotations)
 			if len(refs) > 0 {
 				instruction = h.Solo.RenderReferenceBlock(language, refs) + "\n\n" + instruction
 			}

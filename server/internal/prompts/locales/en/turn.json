@@ -1,0 +1,12 @@
+{
+  "clarify_open_failed": "(Sandbox failed to start, so clarification cannot begin: {{.Detail}})",
+  "clarify_reply_failed": "(Clarification reply failed: {{.Detail}})",
+  "clarify_resume_failed": "(Sandbox failed to start, so the clarification dialogue cannot resume)",
+  "clarify_session_lost": "(The clarification session expired and rebuilding the sandbox failed; try again later)",
+  "model_handoff_failed": "(Handing the context over after the model switch failed: {{.Detail}})",
+  "model_switch_failed": "(Model switch failed: {{.Detail}})",
+  "review_edit_failed": "(Review edit failed: {{.Detail}})",
+  "visitor_failed": "(Visitor chat failed: {{.Detail}})",
+  "visitor_open_failed": "(Visitor session failed to start: {{.Detail}})",
+  "visitors_full": "(Too many visitors are chatting at once; try again later)"
+}

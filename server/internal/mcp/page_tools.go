@@ -155,7 +155,7 @@ func formatPageResult(l lang.Tag, name string, res pagebridge.Result, err error)
 		b.WriteString(prompts.Text(l, prompts.McpPageUnconfirmed, prompts.Args{"Tool": name, "Err": err}))
 		return b.String(), true
 	case err != nil:
-		return name + " failed: " + err.Error(), true
+		return name + " failed: " + prompts.Message(l, err), true
 	case res.Unconfirmed:
 		b.WriteString(prompts.Text(l, prompts.McpPageReloaded, nil))
 	case !res.OK:

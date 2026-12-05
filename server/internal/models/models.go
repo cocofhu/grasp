@@ -10,6 +10,8 @@ import (
 	"unicode/utf8"
 
 	_ "github.com/cocofhu/grasp/internal/filestore" // registers file-backed payload serializers
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // EnvEntry is one run-scoped sandbox OS environment variable (key/value + secret flag).
@@ -682,16 +684,16 @@ func clipRunes(s string, max int) string {
 	return string(r[:max]) + "…"
 }
 
-func writePickContext(b *strings.Builder, a ReactAnnotation) {
+func writePickContext(l lang.Tag, b *strings.Builder, a ReactAnnotation) {
 	tag := strings.TrimSpace(a.TagName)
 	text := clipRunes(strings.Join(strings.Fields(a.Text), " "), annotationTextMaxRunes)
 	switch {
 	case tag != "" && text != "":
-		fmt.Fprintf(b, "   标签: %s · 可见文本: 「%s」\n", tag, text)
+		b.WriteString(prompts.Text(l, prompts.AnnotationPickTagText, prompts.Args{"Tag": tag, "Text": text}))
 	case tag != "":
-		fmt.Fprintf(b, "   标签: %s\n", tag)
+		b.WriteString(prompts.Text(l, prompts.AnnotationPickTag, prompts.Args{"Tag": tag}))
 	case text != "":
-		fmt.Fprintf(b, "   可见文本: 「%s」\n", text)
+		b.WriteString(prompts.Text(l, prompts.AnnotationPickText, prompts.Args{"Text": text}))
 	}
 	if html := strings.TrimSpace(a.OuterHTML); html != "" {
 		html = clipRunes(strings.Join(strings.Fields(html), " "), annotationHTMLMaxRunes)
@@ -722,34 +724,37 @@ func NormalizePreviewPicks(picks []ReactAnnotation, limit int) []ReactAnnotation
 	return out
 }
 
-// RenderAnnotatedPrompt combines the display text and the Agent's pick context.
-func RenderAnnotatedPrompt(text string, anns []ReactAnnotation) string {
-	block := RenderAnnotations(anns)
+// RenderAnnotatedPrompt combines the display text and the Agent's pick
+// context, in the Agent's language l.
+func RenderAnnotatedPrompt(l lang.Tag, text string, anns []ReactAnnotation) string {
+	block := RenderAnnotations(l, anns)
 	text = strings.TrimSpace(text)
 	if block == "" {
 		return text
 	}
 	if text == "" {
-		return block + "\n(按上述标注修改)"
+		return block + "\n" + prompts.Text(l, prompts.AnnotationApplyHint, nil)
 	}
 	return block + "\n" + text
 }
 
 // RenderAnnotations renders review annotations into a structured prompt block
 // the agent can act on precisely, or "" when there are none.
-func RenderAnnotations(anns []ReactAnnotation) string {
+func RenderAnnotations(l lang.Tag, anns []ReactAnnotation) string {
 	if len(anns) == 0 {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("## 本轮标注(请精确修改被引用处)\n")
+	b.WriteString(prompts.Text(l, prompts.AnnotationHeader, nil))
 	for i, a := range anns {
+		n := i + 1
 		quote := strings.TrimSpace(a.Quote)
 		ref := strings.TrimSpace(a.JSONPath)
-		kind := "字段路径"
-		if ref == "" {
+		element := ref == ""
+		kind := prompts.Text(l, prompts.AnnotationKindField, nil)
+		if element {
 			ref = strings.TrimSpace(a.Selector)
-			kind = "页面元素"
+			kind = prompts.Text(l, prompts.AnnotationKindElement, nil)
 		}
 		label := strings.TrimSpace(a.Label)
 		if label != "" {
@@ -757,44 +762,35 @@ func RenderAnnotations(anns []ReactAnnotation) string {
 		}
 		note := strings.TrimSpace(a.Note)
 		if note == "" {
-			note = "(见下方文字说明)"
+			note = prompts.Text(l, prompts.AnnotationNoteBelow, nil)
 		}
-		pageURL := strings.TrimSpace(a.URL)
-		if quote != "" {
-			if ref == "" {
-				fmt.Fprintf(&b, "%d. [段落摘录] 引用原文: 「%s」", i+1, quote)
-				if a.Truncated {
-					b.WriteString(" (已截断)")
-				}
-				if label != "" {
-					fmt.Fprintf(&b, " %s", label)
-				}
-				fmt.Fprintf(&b, " → %s\n", note)
-				continue
-			}
-			fmt.Fprintf(&b, "%d. [%s] `%s`%s\n   引用原文: 「%s」", i+1, kind, ref, label, quote)
-			if a.Truncated {
-				b.WriteString(" (已截断)")
+		truncated := ""
+		if a.Truncated {
+			truncated = prompts.Text(l, prompts.AnnotationTruncated, nil)
+		}
+		if quote != "" && ref == "" {
+			b.WriteString(prompts.Text(l, prompts.AnnotationExcerpt, prompts.Args{"N": n, "Quote": quote}) + truncated)
+			if label != "" {
+				fmt.Fprintf(&b, " %s", label)
 			}
 			fmt.Fprintf(&b, " → %s\n", note)
-			if kind == "页面元素" {
-				if pageURL != "" {
-					fmt.Fprintf(&b, "   页面 URL: %s\n", pageURL)
-				}
-				writePickContext(&b, a)
-			}
 			continue
 		}
 		if ref == "" {
-			fmt.Fprintf(&b, "%d. [未绑定] %s → %s\n", i+1, label, note)
+			b.WriteString(prompts.Text(l, prompts.AnnotationUnbound, prompts.Args{"N": n, "Label": label, "Note": note}))
 			continue
 		}
-		fmt.Fprintf(&b, "%d. [%s] `%s`%s → %s\n", i+1, kind, ref, label, note)
-		if kind == "页面元素" {
-			if pageURL != "" {
-				fmt.Fprintf(&b, "   页面 URL: %s\n", pageURL)
+		if quote != "" {
+			b.WriteString(prompts.Text(l, prompts.AnnotationBound, prompts.Args{"N": n, "Kind": kind, "Ref": ref, "Label": label, "Quote": quote}) + truncated)
+			fmt.Fprintf(&b, " → %s\n", note)
+		} else {
+			fmt.Fprintf(&b, "%d. [%s] `%s`%s → %s\n", n, kind, ref, label, note)
+		}
+		if element {
+			if pageURL := strings.TrimSpace(a.URL); pageURL != "" {
+				b.WriteString(prompts.Text(l, prompts.AnnotationPageURL, prompts.Args{"URL": pageURL}))
 			}
-			writePickContext(&b, a)
+			writePickContext(l, &b, a)
 		}
 	}
 	return b.String()

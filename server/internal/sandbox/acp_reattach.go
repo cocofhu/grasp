@@ -105,7 +105,7 @@ func (c *ACPClient) AwaitTurn(ctx context.Context, opID string) error {
 // outcome rules as a live turn: a stuck stop is ErrAgentStuck and an empty
 // timed-out turn is ErrSandboxTurnTimeout.
 func (c *ACPClient) ReplayTurn(frames []json.RawMessage) (*ChatResult, error) {
-	result := &ChatResult{}
+	result := &ChatResult{language: c.language}
 	done := false
 	for _, raw := range frames {
 		if c.dispatchEventData(raw, result) {

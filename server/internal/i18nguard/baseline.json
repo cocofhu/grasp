@@ -1,7 +1,7 @@
 {
   "internal/auth": 1,
   "internal/browser": 1,
-  "internal/chatcmd": 7,
+  "internal/chatcmd": 6,
   "internal/chatsession": 2,
   "internal/config": 58,
   "internal/crypto": 3,
@@ -10,11 +10,10 @@
   "internal/handlers": 53,
   "internal/mcp": 46,
   "internal/mcp/structured": 1,
-  "internal/models": 44,
+  "internal/models": 25,
   "internal/nodereg": 21,
-  "internal/pagebridge": 8,
   "internal/router": 1,
-  "internal/runtime": 79,
+  "internal/runtime": 62,
   "internal/sandbox": 15,
   "internal/services": 184,
   "internal/sshgateway": 3

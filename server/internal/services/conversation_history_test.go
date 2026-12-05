@@ -215,7 +215,7 @@ func TestConversationHistoryKeepsToolCallsAndFailures(t *testing.T) {
 		json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call_update","toolCallId":"test","status":"failed","content":[{"content":{"type":"text","text":"2 tests failed"}},{"content":{"type":"image","data":"binary must not appear"}}]}}}`),
 		json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"build","title":"npm run build","status":"completed","content":[{"content":{"type":"text","text":"long build log"}}]}}}`),
 	}}
-	message := conversationMessage(row)
+	message := conversationMessage(lang.ZH, row)
 	tools := message.ToolResults
 	if len(tools) != 2 || tools[0].Title != "npm test" || tools[0].Status != "failed" || tools[0].Text != "2 tests failed" {
 		t.Fatalf("failed tool keeps its output: %+v", tools)
@@ -244,7 +244,7 @@ func TestContextPreambleReplaysSteers(t *testing.T) {
 	if err != nil || !strings.Contains(pre, "[用户·回合中补充] 顺便加上测试\n[助手] 登录和测试都完成了") {
 		t.Fatalf("steer missing from the preamble: %s %v", pre, err)
 	}
-	if got := conversationMessage(rows[1]).Steers; len(got) != 1 || got[0] != "顺便加上测试" {
+	if got := conversationMessage(lang.ZH, rows[1]).Steers; len(got) != 1 || got[0] != "顺便加上测试" {
 		t.Fatalf("history steers = %v", got)
 	}
 }
@@ -252,7 +252,7 @@ func TestContextPreambleReplaysSteers(t *testing.T) {
 func TestHistoryKeepsAttachmentOnlySteers(t *testing.T) {
 	steer := json.RawMessage(`{"op":"event","data":{"type":"user_steer","text":"","fileNames":["diagram.pdf"]}}`)
 	row := models.SoloMessage{ID: "reply:u1", Role: "assistant", Content: "看过了", Events: []json.RawMessage{steer}}
-	if got := conversationMessage(row).Steers; len(got) != 1 || got[0] != "[附件] diagram.pdf" {
+	if got := conversationMessage(lang.ZH, row).Steers; len(got) != 1 || got[0] != "[附件] diagram.pdf" {
 		t.Fatalf("history steers = %v", got)
 	}
 }
@@ -297,7 +297,7 @@ func TestConversationHistoryKeepsSteersPastTheTimelineCap(t *testing.T) {
 	for i := range sandbox.MaxTimelineSteps {
 		events = append(events, json.RawMessage(fmt.Sprintf(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"t%d","title":"ls","status":"completed"}}}`, i)))
 	}
-	if steers := conversationMessage(models.SoloMessage{Role: "assistant", Events: events}).Steers; len(steers) != 1 || steers[0] != "keep the API stable" {
+	if steers := conversationMessage(lang.ZH, models.SoloMessage{Role: "assistant", Events: events}).Steers; len(steers) != 1 || steers[0] != "keep the API stable" {
 		t.Fatalf("steers = %q", steers)
 	}
 }
@@ -306,7 +306,7 @@ func TestConversationHistoryOmitsHistoryReadThroughARunner(t *testing.T) {
 	page := `{"conversationId":"c","history_version":"v1","messages":[{"content":"` + strings.Repeat("old ", 2000) + `"}]}`
 	row := models.SoloMessage{Events: []json.RawMessage{json.RawMessage(fmt.Sprintf(
 		`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"d","title":"DeferExecuteTool","status":"failed","content":[{"type":"content","content":{"type":"text","text":%q}}]}}}`, page))}}
-	if tools := conversationMessage(row).ToolResults; len(tools) != 0 {
+	if tools := conversationMessage(lang.ZH, row).ToolResults; len(tools) != 0 {
 		t.Fatalf("truncated history page listed: %+v", tools)
 	}
 }
@@ -317,13 +317,13 @@ func TestConversationHistoryOmitsHistoryReads(t *testing.T) {
 			json.RawMessage(fmt.Sprintf(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"history","title":%q}}}`, title)),
 			json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call_update","toolCallId":"history","status":"completed","content":[{"content":{"type":"text","text":"{\"conversationId\":\"c\",\"history_version\":\"v1\",\"messages\":[{\"content\":\"nested old history must not recur\"}]}"}}]}}}`),
 		}}
-		if tools := conversationMessage(row).ToolResults; len(tools) != 0 {
+		if tools := conversationMessage(lang.ZH, row).ToolResults; len(tools) != 0 {
 			t.Fatalf("history read listed as a tool result: %+v", tools)
 		}
 	}
 	grep := models.SoloMessage{Events: []json.RawMessage{json.RawMessage(
 		`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"g","title":"grep","status":"completed","content":[{"type":"content","content":{"type":"text","text":"mcp/conversation_history.go: \"history_version\" ... \"messages\""}}]}}}`)}}
-	if tools := conversationMessage(grep).ToolResults; len(tools) != 1 {
+	if tools := conversationMessage(lang.ZH, grep).ToolResults; len(tools) != 1 {
 		t.Fatalf("a tool result that merely mentions the page keys was dropped: %+v", tools)
 	}
 }

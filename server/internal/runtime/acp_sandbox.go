@@ -96,7 +96,7 @@ func (c *acpProvider) registerLiveLocked(req NodeReq, sb *sandbox.Sandbox, acp *
 	}
 	c.mu.Unlock()
 	if c.timeline != nil && sb != nil {
-		c.timeline.startIngest(req.RunID, req.NodeID, host, port, sb.Password, acpTurnBusy(acp, c.emit != nil))
+		c.timeline.startIngest(req.RunID, req.NodeID, host, port, sb.Password, req.Language, acpTurnBusy(acp, c.emit != nil))
 	}
 }
 
@@ -129,7 +129,7 @@ func (c *acpProvider) LiveNodeEvents(ctx context.Context, runID, nodeID string) 
 	if sb == nil {
 		return nil, false, nil
 	}
-	res, _, err := sandbox.FetchEventLogLastTurnWithPassword(ctx, sb.Host, sb.Port, sb.Password)
+	res, _, err := sandbox.FetchEventLogLastTurnWithPassword(ctx, sb.Language, sb.Host, sb.Port, sb.Password)
 	if err != nil {
 		return nil, false, err
 	}
@@ -167,7 +167,7 @@ func (c *acpProvider) LiveNodeEventsPage(ctx context.Context, runID, nodeID, cur
 		return nil, "", false, false, fmt.Errorf("event log page unavailable")
 	}
 	// Page may span multiple recent turns; seed/timeline only keep the last.
-	events := sandbox.AggregateLastTurnFrames(page.Events)
+	events := sandbox.AggregateLastTurnFrames(sb.Language, page.Events)
 	if c.timeline != nil {
 		c.timeline.upsert(runID, nodeID, events)
 	}
@@ -190,11 +190,11 @@ func (c *acpProvider) snapshotEvents(ctx context.Context, sb *sandbox.Sandbox, f
 		chunks := sandbox.SplitFramesByPromptBegin(frames)
 		turns := make([][]models.AcpEvent, len(chunks))
 		for i, chunk := range chunks {
-			turns[i] = sandbox.AggregateFrames(chunk)
+			turns[i] = sandbox.AggregateFrames(sb.Language, chunk)
 		}
 		return mergeTranscriptSnapshot(turns, fallback)
 	}
-	if se := sandbox.AggregateFrames(frames); len(se) > 0 {
+	if se := sandbox.AggregateFrames(sb.Language, frames); len(se) > 0 {
 		return se
 	}
 	return fallback

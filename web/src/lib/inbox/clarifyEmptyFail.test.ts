@@ -34,6 +34,11 @@ describe('clarifyEmptyFail', () => {
     ).toBe("We're having trouble.")
   })
 
+  it('strips the English failure banner of English Agents', () => {
+    expect(failureDetailText('(Clarification reply failed: boom)')).toBe('boom')
+    expect(failureDetailText('(Review edit failed: exit status 1; stderr: NonRetriableError: quota)')).toBe('quota')
+  })
+
   it('draws a failed turn from its own steps, not the capped tool list', () => {
     const failed: ClarifyTurn = {
       role: 'agent',

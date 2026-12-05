@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/models"
@@ -567,7 +568,7 @@ func TestDebugFetchPage(t *testing.T) {
 	page, err := sandbox.FetchEventLogPageWithPassword(context.Background(), host, port, "", 20, testBridgePassword)
 	t.Logf("page=%+v err=%v", page, err)
 	if page != nil {
-		ev := sandbox.AggregateFrames(page.Events)
+		ev := sandbox.AggregateFrames(lang.ZH, page.Events)
 		t.Logf("events=%+v", ev)
 	}
 }

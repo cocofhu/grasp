@@ -11,6 +11,9 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 const (
@@ -140,10 +143,11 @@ func installedSkillIn(home, name string) bool {
 	return false
 }
 
-func WithSkill(configRoot, name, prompt string) string {
+// WithSkill prepends the instruction to use skill name, in the Agent's
+// language l.
+func WithSkill(l lang.Tag, configRoot, name, prompt string) string {
 	root := path.Join(configRoot, "skills", name)
-	instruction := fmt.Sprintf("本轮请使用 skill %q。先阅读 %q，按其中的指引处理本轮任务。skill 中的相对路径以 %q 为基准。",
-		name, path.Join(root, "SKILL.md"), root)
+	instruction := prompts.Text(l, prompts.CommandSkill, prompts.Args{"Name": name, "Path": path.Join(root, "SKILL.md"), "Root": root})
 	return strings.TrimSpace(instruction + "\n\n" + prompt)
 }
 

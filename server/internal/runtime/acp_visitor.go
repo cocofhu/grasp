@@ -33,13 +33,13 @@ func (c *acpProvider) VisitorTurn(ctx context.Context, req NodeReq, lane, prelud
 	vl, err := c.openVisitorLane(ctx, req, lane)
 	if err != nil {
 		if errors.Is(err, ErrVisitorsFull) {
-			return ReactTurn{Msg: "(同时对话的访客已满,请稍后再试)", Err: err}
+			return ReactTurn{Msg: prompts.Text(req.Language, prompts.TurnVisitorsFull, nil), Err: err}
 		}
 		if errors.Is(err, ErrNoParkedSession) {
 			return ReactTurn{Msg: "(" + err.Error() + ")", Err: err}
 		}
 		log.Warn().Err(err).Str("run", req.RunID).Str("node", req.NodeID).Msg("visitor chat open failed")
-		return ReactTurn{Msg: "(访客会话启动失败:" + err.Error() + ")", Err: err}
+		return ReactTurn{Msg: prompts.Text(req.Language, prompts.TurnVisitorOpenFailed, prompts.Args{"Detail": err.Error()}), Err: err}
 	}
 	defer finishChatTurn(&out, vl.acp, time.Now())
 	human, err = c.skillPrompt(req, vl.sb, "", human)
@@ -87,13 +87,13 @@ func (c *acpProvider) VisitorTurn(ctx context.Context, req NodeReq, lane, prelud
 		if !vl.acp.IsConnected() {
 			c.RetireVisitorLane(req.RunID, req.NodeID, lane)
 		}
-		return ReactTurn{Msg: "(访客对话失败:" + err.Error() + ")", Err: err, Interrupted: isTurnTimeoutErr(err), Usage: usage, UsageByModel: usageByModel, Events: events}
+		return ReactTurn{Msg: prompts.Text(req.Language, prompts.TurnVisitorFailed, prompts.Args{"Detail": err.Error()}), Err: err, Interrupted: isTurnTimeoutErr(err), Usage: usage, UsageByModel: usageByModel, Events: events}
 	}
 	vl.primed = true
 	out = ReactTurn{Msg: res.Narration, Events: events, Usage: usage, UsageByModel: usageByModel,
 		Handoffs: handoffNarrations(res), OpID: res.OpID}
 	if fail := chatFailure(res); fail != "" {
-		out.Msg = withFailureBanner(res.Narration, "访客对话失败", fail)
+		out.Msg = withFailureBanner(res.Narration, prompts.Text(req.Language, prompts.TurnVisitorFailed, prompts.Args{"Detail": fail}))
 		out.Err = errors.New(fail)
 		out.Interrupted = res.Interrupted
 	}

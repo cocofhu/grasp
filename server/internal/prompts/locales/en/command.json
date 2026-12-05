@@ -1,0 +1,3 @@
+{
+  "skill": "Use the skill {{printf \"%q\" .Name}} for this turn. Read {{printf \"%q\" .Path}} first and handle this turn's task by its guidance. Relative paths in the skill are relative to {{printf \"%q\" .Root}}."
+}

@@ -284,7 +284,7 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 	}
 
 	effective := models.RenderLiveEvent(l, ev, sess)
-	if block := models.RenderAnnotations(annotations); block != "" {
+	if block := models.RenderAnnotations(l, annotations); block != "" {
 		effective += "\n" + block
 	}
 	item := &reviewQueueItem{
@@ -365,7 +365,7 @@ func (e *Engine) reactReplyLiveCtx(owner, runID, nodeID, clientMessageID, text s
 	if err != nil {
 		return fmt.Errorf("ingest attachments: %w", err)
 	}
-	effective := renderReviewHuman(text, annotations)
+	effective := renderReviewHuman(l, text, annotations)
 	item := &reviewQueueItem{
 		ID: uuid.NewString(), Text: text, Images: images, Annotations: annotations,
 		References: refs, ReferenceUser: referencesSender(refs),

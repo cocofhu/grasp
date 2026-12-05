@@ -518,7 +518,7 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 			return errors.New("internal: review non-force must enqueue")
 		}
 		now := time.Now().Format(time.RFC3339)
-		refs, prompt := e.pinSyncReferences(node.EffectiveLanguage(), runID, nodeID, refs, renderReviewHuman(humanText, annotations))
+		refs, prompt := e.pinSyncReferences(node.EffectiveLanguage(), runID, nodeID, refs, renderReviewHuman(node.EffectiveLanguage(), humanText, annotations))
 		conv.Messages = append(conv.Messages, models.ReactMessage{Role: "human", Text: humanText, At: now,
 			Images: images, Annotations: annotations, References: refs})
 		logDB(e.db.Save(&conv), runID, "save react human turn")
@@ -532,7 +532,7 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 	}
 
 	now := time.Now().Format(time.RFC3339)
-	refs, effective := e.pinSyncReferences(node.EffectiveLanguage(), runID, nodeID, refs, renderReviewHuman(humanText, annotations))
+	refs, effective := e.pinSyncReferences(node.EffectiveLanguage(), runID, nodeID, refs, renderReviewHuman(node.EffectiveLanguage(), humanText, annotations))
 	humanMsg := models.ReactMessage{Role: "human", Text: humanText, At: now,
 		Images: images, Annotations: annotations, References: refs}
 	conv.Messages = append(conv.Messages, humanMsg)

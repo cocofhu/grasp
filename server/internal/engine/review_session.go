@@ -432,7 +432,7 @@ func (e *Engine) EnqueuePreviewShareTurn(owner, runID, nodeID, text string, imag
 		return err
 	}
 	_, err = e.enqueueReviewItem(runID, nodeID, kind, &reviewQueueItem{
-		ID: uuid.NewString(), Text: text, Effective: renderReviewHuman(text, annotations),
+		ID: uuid.NewString(), Text: text, Effective: renderReviewHuman(e.nodeLanguageOf(runID, nodeID), text, annotations),
 		Images: images, Annotations: annotations, References: refs, Source: "node", Owner: owner,
 		PreviewIteration: iteration, LiveWritesDenied: true,
 	})
@@ -556,7 +556,7 @@ func (e *Engine) enqueueReactTurn(runID, producerID, text string, images []model
 	item := &reviewQueueItem{
 		ID:                uuid.NewString(),
 		Text:              text,
-		Effective:         renderReviewHuman(text, annotations),
+		Effective:         renderReviewHuman(e.nodeLanguageOf(runID, producerID), text, annotations),
 		Images:            images,
 		Annotations:       annotations,
 		References:        refs,
@@ -590,7 +590,7 @@ func (e *Engine) enqueueLaneItem(runID, producerID, lane, linkID string, kind se
 		return 0, err
 	}
 	if item.Command.Name == chatcmd.Skill {
-		item.Effective = renderReviewHuman(item.Command.Prompt, item.Annotations)
+		item.Effective = renderReviewHuman(e.nodeLanguageOf(runID, producerID), item.Command.Prompt, item.Annotations)
 		item.LiveTurn = new(false)
 	}
 	s, release := e.reviewSess.AcquireOrCreate(e.laneSessionKey(runID, producerID, lane), func() *reviewSession {

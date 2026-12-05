@@ -39,7 +39,7 @@ func (s *SandboxService) PreviewGuestSkillPrompt(row models.Sandbox, name, promp
 	if root == "" {
 		root = s.effectiveAgent(agent).Layout.ConfigRoot
 	}
-	return chatcmd.WithSkill(root, name, prompt), nil
+	return chatcmd.WithSkill(s.soloLanguage(&row), root, name, prompt), nil
 }
 
 // OpenPreviewGuest creates a separate Agent chat inside the preview's existing

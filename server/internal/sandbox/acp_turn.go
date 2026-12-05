@@ -202,7 +202,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 		return nil, fmt.Errorf("%w: send chat: %v", ErrConnClosed, err)
 	}
 
-	result := &ChatResult{OpID: opID}
+	result := &ChatResult{OpID: opID, language: c.language}
 	// Until the bridge proves it sends heartbeats, give it the full window it
 	// needs to resume and then stop a silent Agent itself; afterwards any
 	// frame gap past bridgeLostAfter means the bridge is gone.

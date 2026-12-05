@@ -11,6 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/lang"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -304,6 +305,9 @@ func DecodeRepos(s string) []RepoSpec {
 // endpoint (8765) the gateway published; SSHHost/SSHPort at the sshd endpoint
 // (22) used for the data plane.
 type Sandbox struct {
+	// Language is the language of the Agent bound to the sandbox; its turn
+	// records write the platform's own words in it.
+	Language       lang.Tag
 	ID             string // gateway sandbox id (authoritative handle)
 	Name           string // == ID (kept for API/DB compatibility)
 	Image          string // gateway-reported image of the existing container
@@ -1134,7 +1138,7 @@ func (s *Sandbox) Destroy(ctx context.Context) {
 // ACP returns a new ACP client wired to this sandbox's session endpoint,
 // pre-authenticated with the sandbox token when the bridge requires it.
 func (s *Sandbox) ACP() *ACPClient {
-	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password)
+	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password).WithLanguage(s.Language)
 	if s.Blobs != nil {
 		c = c.WithBlobs(s.Blobs)
 	}
