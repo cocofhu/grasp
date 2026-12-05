@@ -450,12 +450,13 @@
 @keyframes iconMotion_download_m34_39998{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(0px,1.5px) rotate(0deg) scale(1)}}
 
 /* icon: sparkles */
-.app-icon[data-icon="sparkles"] path:nth-of-type(1){transform-box:fill-box;transform-origin:center}
-.app-icon[data-icon="sparkles"][data-icon-motion="once"] path:nth-of-type(1){animation:iconMotion_sparkles_m35_39998 460ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
-@keyframes iconMotion_sparkles_m35_39998{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(0px,0px) rotate(0deg) scale(1.08)}}
-.app-icon[data-icon="sparkles"] path:nth-of-type(2){transform-box:fill-box;transform-origin:center}
-.app-icon[data-icon="sparkles"][data-icon-motion="once"] path:nth-of-type(2){animation:iconMotion_sparkles_m35_98868 460ms 110ms cubic-bezier(.25,.7,.3,1) 1 both}
-@keyframes iconMotion_sparkles_m35_98868{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(0px,0px) rotate(0deg) scale(1.08)}}
+.app-icon[data-icon="sparkles"] .core-dot{transform-box:fill-box;transform-origin:center}
+.app-icon[data-icon="sparkles"][data-icon-motion="once"] .core-dot{animation:iconMotion_sparkles_core 570ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
+@keyframes iconMotion_sparkles_core{0%,100%{transform:scale(1);opacity:1}40%{transform:scale(.6);opacity:.55}72%{transform:scale(1.15);opacity:1}}
+
+/* icon: computer */
+.app-icon[data-icon="computer"][data-icon-motion="once"] .computer-chin{stroke-dasharray:1;animation:iconMotion_computer_chin 520ms cubic-bezier(.4,0,.2,1) 1 both}
+@keyframes iconMotion_computer_chin{0%{stroke-dashoffset:1}100%{stroke-dashoffset:0}}
 
 /* icon: ci */
 .app-icon[data-icon="ci"][data-icon-motion="once"] path{animation:iconMotion_ci_d37_14382 530ms 0ms ease-in-out 1 both}
