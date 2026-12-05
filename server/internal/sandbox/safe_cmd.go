@@ -39,7 +39,7 @@ func (c safeCmd) render() (string, error) {
 		if err := validateShellArg(a); err != nil {
 			return "", fmt.Errorf("argv[%d]: %w", i, err)
 		}
-		parts[i] = shellQuote(a)
+		parts[i] = ShellQuote(a)
 	}
 	return strings.Join(parts, " "), nil
 }

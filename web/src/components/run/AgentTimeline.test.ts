@@ -51,7 +51,7 @@ describe('AgentTimeline', () => {
     expect(Array.from(work.element.children).map((el) => el.getAttribute('data-testid'))).toEqual([
       'agent-timeline-thought', 'agent-tool-group', 'agent-timeline-message', 'agent-tool-group',
     ])
-    expect(work.findAll('[data-testid="agent-tool-group"]')[0]!.text()).toContain('使用了 2 个工具')
+    expect(work.findAll('[data-testid="agent-tool-group"]')[0]!.findAll('[data-testid="agent-tool-row"]').map((r) => r.text())).toEqual(['ls', '读取文件'])
     const msgs = w.findAll('[data-testid="agent-timeline-message"]')
     expect(msgs[0]!.html()).toContain('<strong>bold</strong>')
     expect(msgs.map((m) => m.text())).toEqual(['first bold', 'second'])
@@ -60,7 +60,43 @@ describe('AgentTimeline', () => {
     const thought = work.get('[data-testid="agent-timeline-thought"]')
     expect(thought.element.tagName).toBe('DETAILS')
     expect((thought.element as HTMLDetailsElement).open).toBe(false)
-    expect(thought.get('summary').text()).toBe('思考过程')
+    expect(thought.get('summary').text()).toBe('已思考')
+  })
+
+  it('folds a thought to its headline and keeps the live one in a pinned window', async () => {
+    const thoughts: AgentPart[] = [
+      { kind: 'thought', text: '**Checking merge rules** read mcp_merge.go first\n\nthen the tests' },
+      { kind: 'message', text: 'note' },
+      { kind: 'thought', text: 'still weighing it' },
+    ]
+    const w = mountTimeline({ parts: thoughts, streaming: true })
+    const [done, live] = w.findAll('[data-testid="agent-timeline-thought"]')
+    expect(done!.get('[data-testid="agent-thought-label"]').text()).toBe('Checking merge rules')
+    expect(done!.find('[data-testid="agent-thought-preview"]').exists()).toBe(false)
+    expect(done!.get('icon-stub.agent-thought-icon').attributes('name')).toBe('brain')
+    expect(done!.find('.agent-thought-head').exists()).toBe(false)
+    expect(done!.get('.agent-thought-body').text()).toBe('read mcp_merge.go firstthen the tests')
+    const plain = live!
+    expect(plain.get('[data-testid="agent-thought-label"]').text()).toBe('思考过程')
+    expect(done!.get('.agent-thought-body').classes()).not.toContain('agent-thought-body--live')
+    expect(live!.get('[data-testid="thought-summary-state"]').attributes('data-state')).toBe('streaming')
+    expect(live!.get('[data-testid="thinking-sheen"]').text()).toBe('思考过程')
+    expect(live!.find('[data-testid="thinking-lamp"]').exists()).toBe(false)
+    expect(live!.find('[data-testid="agent-thought-preview"]').exists()).toBe(false)
+    expect(live!.get('.agent-thought-body').classes()).toContain('agent-thought-body--live')
+
+    await w.setProps({ parts: [...thoughts.slice(0, 2), { kind: 'thought', text: '**Answering t' }] })
+    expect(w.findAll('[data-testid="agent-thought-label"]')[1]!.text()).toBe('Answering t')
+    expect(w.findAll('.agent-thought-body')[1]!.text()).not.toContain('**')
+    await w.setProps({ parts: thoughts })
+
+    await w.setProps({ quietThought: true })
+    expect(w.findAll('[data-testid="thought-summary-state"]')[1]!.attributes('data-state')).toBe('idle')
+    expect(w.find('[data-testid="thinking-sheen"]').exists()).toBe(false)
+
+    await w.setProps({ streaming: false, interrupted: true, quietThought: false })
+    expect(w.get('[data-testid="agent-timeline-elapsed-status"]').text()).toBe('已中断')
+    w.unmount()
   })
 
   it('shows steers inline while streaming and keeps them outside the fold once settled', () => {
@@ -263,7 +299,7 @@ describe('AgentTimeline', () => {
     const w = mountTimeline({ expanded: true, bare: true, startedAt, endedAt })
     expect(w.find('[data-testid="agent-timeline-work"]').exists()).toBe(true)
     expect(w.find('[data-testid="agent-timeline-thought"]').text()).toContain('plan it')
-    expect(w.findAll('[data-testid="agent-tool-list"]')).toHaveLength(2)
+    expect(w.findAll('[data-testid="agent-tool-row"]')).toHaveLength(3)
     expect(w.find('[data-testid="agent-timeline-message"]').classes()).not.toContain('rounded-lg')
     const hidden = mountTimeline({ hideThought: true, expanded: true, startedAt, endedAt })
     expect(hidden.find('[data-testid="agent-timeline-thought"]').exists()).toBe(false)
@@ -374,8 +410,8 @@ describe('AgentTimeline', () => {
     expect(failed.get('[data-testid="agent-timeline-message"]').text()).toBe('没做成')
     await line.trigger('click')
     const group = failed.get('[data-testid="agent-tool-group"]')
-    expect(group.text()).toContain('1 个失败')
-    expect(group.text()).toContain('运行命令')
+    expect(group.get('[data-state="failed"]').text()).toContain('运行命令失败')
+    expect(group.get('[data-testid="agent-tool-output"]').text()).toBe('exit 1')
     const ok = mountTimeline({ completed: true, startedAt, endedAt })
     expect(ok.find('[data-testid="agent-timeline-elapsed-failed"]').exists()).toBe(false)
     const stopped = mountTimeline({

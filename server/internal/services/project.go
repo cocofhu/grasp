@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -17,23 +19,49 @@ import (
 	"gorm.io/gorm"
 )
 
-// SoloError carries an HTTP status for Solo / project API failures.
-// Params are interpolation values for localized clients (names, keys).
-type SoloError struct {
-	Status int
-	Code   string
-	Msg    string
-	Params map[string]any
-}
-
-func (e *SoloError) Error() string { return e.Msg }
+// SoloError is the API error used by Solo and project services.
+type SoloError = apperr.Error
 
 func soloErr(status int, code, format string, args ...any) error {
-	return &SoloError{Status: status, Code: code, Msg: fmt.Sprintf(format, args...)}
+	return apperr.New(status, code, fmt.Sprintf(format, args...), nil)
 }
 
 func soloErrParams(status int, code, format string, params map[string]any, args ...any) error {
-	return &SoloError{Status: status, Code: code, Msg: fmt.Sprintf(format, args...), Params: params}
+	return apperr.New(status, code, fmt.Sprintf(format, args...), params)
+}
+
+// soloWrap keeps err matchable with errors.Is behind a coded API error.
+func soloWrap(err error, status int, code, msg string, params map[string]any) error {
+	return apperr.Wrap(err, status, code, msg, params)
+}
+
+func agentNotFound(name string) error {
+	return soloErrParams(http.StatusBadRequest, apperr.AgentNotFound, "agent %q not found", map[string]any{"agent": name}, name)
+}
+
+func sessionClosed() error {
+	return soloErr(http.StatusConflict, apperr.SessionClosed, "session is closed; restart it first")
+}
+
+func modelNotInConfiguration() error {
+	return soloErr(http.StatusBadRequest, apperr.ModelNotInConfiguration, "model is not in the agent's model configuration")
+}
+
+func modelUnavailable() error {
+	return soloErr(http.StatusBadRequest, apperr.ModelUnavailable, "model is no longer available")
+}
+
+func configurationUnavailable() error {
+	return soloErr(http.StatusBadRequest, apperr.ConfigurationUnavailable, "model group does not exist or is disabled")
+}
+
+func reasoningEffortUnavailable() error {
+	return soloErr(http.StatusBadRequest, apperr.ReasoningEffortUnavailable, "model does not support this reasoning effort")
+}
+
+func sandboxLimit(lim ErrSandboxLimit) error {
+	return soloWrap(lim, http.StatusConflict, apperr.SandboxLimit, lim.Text(lang.EN),
+		map[string]any{"max": lim.Max})
 }
 
 // ProjectInput is the create / update shape of a project.
@@ -90,28 +118,28 @@ func normalizeProjectInput(in ProjectInput) (ProjectInput, error) {
 	in.CommitEmail = strings.TrimSpace(in.CommitEmail)
 
 	if in.Name == "" {
-		return in, soloErr(http.StatusBadRequest, "name_required", "仓库名称不能为空")
+		return in, soloErr(http.StatusBadRequest, apperr.NameRequired, "repository name is required")
 	}
 	if len([]rune(in.Name)) > 80 {
-		return in, soloErr(http.StatusBadRequest, "name_too_long", "仓库名称不能超过 80 个字符")
+		return in, soloErr(http.StatusBadRequest, apperr.NameTooLong, "repository name exceeds 80 characters")
 	}
 	if !validRepoURL(in.RepoURL) {
-		return in, soloErr(http.StatusBadRequest, "repo_url_invalid", "仓库地址需以 https://、ssh:// 或 git@ 开头")
+		return in, soloErr(http.StatusBadRequest, apperr.RepoURLInvalid, "repository URL must start with https://, ssh:// or git@")
 	}
 	if strings.ContainsAny(in.DefaultBranch, " |,") {
-		return in, soloErr(http.StatusBadRequest, "branch_invalid", "分支名不能包含空格、| 或 ,")
+		return in, soloErr(http.StatusBadRequest, apperr.BranchInvalid, "branch name must not contain spaces, | or ,")
 	}
 	if in.RepoDirName == "" {
 		in.RepoDirName = sandbox.RepoNameFromURL(in.RepoURL)
 	}
 	if in.RepoDirName != "" && (!repoDirPattern.MatchString(in.RepoDirName) || in.RepoDirName == "." || in.RepoDirName == "..") {
-		return in, soloErr(http.StatusBadRequest, "repo_dir_invalid", "目录名只能包含字母、数字、. _ -")
+		return in, soloErr(http.StatusBadRequest, apperr.RepoDirInvalid, "directory name may contain only letters, digits, '.', '_' and '-'")
 	}
 	if len([]rune(in.CommitName)) > 120 || strings.ContainsAny(in.CommitName, "<>\r\n\x00") {
-		return in, soloErr(http.StatusBadRequest, "commit_name_invalid", "提交用户名不能包含 <、>、换行，且不超过 120 个字符")
+		return in, soloErr(http.StatusBadRequest, apperr.CommitNameInvalid, "commit author name must be at most 120 characters without <, > or line breaks")
 	}
 	if in.CommitEmail != "" && !commitEmailPattern.MatchString(in.CommitEmail) {
-		return in, soloErr(http.StatusBadRequest, "commit_email_invalid", "提交邮箱格式不正确")
+		return in, soloErr(http.StatusBadRequest, apperr.CommitEmailInvalid, "commit email address is invalid")
 	}
 	return in, nil
 }
@@ -126,12 +154,27 @@ func (s *ProjectService) checkCredential(in ProjectInput) error {
 		return nil
 	}
 	if s.gitCredential == nil {
-		return soloErr(http.StatusServiceUnavailable, "credential_unavailable", "凭据服务不可用")
+		return soloErr(http.StatusServiceUnavailable, apperr.CredentialUnavailable, "credential service is unavailable")
 	}
 	if err := runtime.CheckRepoCredential(in.RepoURL, in.CredentialID, s.gitCredential); err != nil {
-		return soloErr(http.StatusBadRequest, "credential_invalid", "仓库凭据不可用：%s", err.Error())
+		return soloWrap(err, http.StatusBadRequest, repoCredentialCode(err), "repository credential cannot be used", nil)
 	}
 	return nil
+}
+
+func repoCredentialCode(err error) string {
+	switch {
+	case errors.Is(err, runtime.ErrRepoCredentialMissing):
+		return apperr.CredentialMissing
+	case errors.Is(err, runtime.ErrRepoCredentialToken):
+		return apperr.CredentialTokenInvalid
+	case errors.Is(err, runtime.ErrRepoCredentialProtocol):
+		return apperr.CredentialProtocolMismatch
+	case errors.Is(err, runtime.ErrRepoCredentialHost):
+		return apperr.CredentialHostMismatch
+	default:
+		return apperr.CredentialInvalid
+	}
 }
 
 func applyProjectInput(p *models.Project, in ProjectInput) {
@@ -171,7 +214,7 @@ func (s *ProjectService) Get(id string) (*models.Project, error) {
 	var p models.Project
 	if err := s.db.Where("id = ?", strings.TrimSpace(id)).First(&p).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, soloErr(http.StatusNotFound, "project_not_found", "仓库不存在")
+			return nil, soloErr(http.StatusNotFound, apperr.ProjectNotFound, "repository not found")
 		}
 		return nil, err
 	}
@@ -191,7 +234,7 @@ func (s *ProjectService) Create(in ProjectInput, user string) (*models.Project, 
 		return nil, err
 	}
 	if s.nameTaken(in.Name, "") {
-		return nil, soloErr(http.StatusConflict, "name_taken", "已存在同名仓库")
+		return nil, soloErr(http.StatusConflict, apperr.NameTaken, "a repository with this name already exists")
 	}
 	if err := s.checkCredential(in); err != nil {
 		return nil, err
@@ -215,7 +258,7 @@ func (s *ProjectService) Update(id string, in ProjectInput) (*models.Project, er
 		return nil, err
 	}
 	if s.nameTaken(in.Name, p.ID) {
-		return nil, soloErr(http.StatusConflict, "name_taken", "已存在同名仓库")
+		return nil, soloErr(http.StatusConflict, apperr.NameTaken, "a repository with this name already exists")
 	}
 	if err := s.checkCredential(in); err != nil {
 		return nil, err

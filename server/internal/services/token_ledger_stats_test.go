@@ -38,8 +38,8 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 		models.TokenUsageEvent{CreatedAt: at, Source: "workflow", Phase: "interactive", Status: "failed",
 			WorkflowID: "wf1", WorkflowName: "main",
 			RunID: "r1", NodeID: "n2", NodeType: "clarify", ModelKey: "m-free", InputTokens: 100},
-		models.TokenUsageEvent{CreatedAt: at, Source: "studio", Phase: "chat", Status: "ok",
-			SandboxID: 3, ModelKey: "m-priced", CacheReadTokens: 1_000_000},
+		models.TokenUsageEvent{CreatedAt: at, Source: "solo", Phase: "chat", Status: "ok",
+			ThreadID: "th1", SandboxID: 3, ModelKey: "m-priced", CacheReadTokens: 1_000_000},
 		models.TokenUsageEvent{CreatedAt: at, Source: "solo", Phase: "chat", Status: "cancelled",
 			ThreadID: "th1", ModelKey: "m-priced", OutputTokens: 10},
 	)
@@ -54,7 +54,7 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 		t.Fatal(err)
 	}
 	k := res.KPI
-	if k.Total != 2_500_110 || k.StudioTotal != 1_000_000 || k.SoloTotal != 10 || k.FailedTotal != 110 {
+	if k.Total != 2_500_110 || k.WorkflowTotal != 1_500_100 || k.SoloTotal != 1_000_010 || k.FailedTotal != 110 {
 		t.Fatalf("kpi=%+v", k)
 	}
 	// 1M in*2 + 0.5M out*10 + 1M cacheRead*0.5 + 10 out*10/1e6
@@ -79,7 +79,7 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 		}
 		return m
 	}
-	if src := byKey(res.Sources); src["studio"] != 1_000_000 || src["solo"] != 10 || src["workflow"] != 1_500_100 {
+	if src := byKey(res.Sources); len(src) != 2 || src["solo"] != 1_000_010 || src["workflow"] != 1_500_100 {
 		t.Fatalf("sources=%v", src)
 	}
 	if st := byKey(res.Statuses); st["failed"] != 100 || st["cancelled"] != 10 {
@@ -95,18 +95,18 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 	if len(res.TopRuns) != 1 || res.TopRuns[0].Status != "failed" || res.TopRuns[0].NodeCount != 2 || res.TopRuns[0].ModelKey != "m-priced" {
 		t.Fatalf("topRuns=%+v", res.TopRuns)
 	}
-	if len(res.Tree) != 3 || res.Tree[0].Key != "wf1" || len(res.Tree[0].Children) != 2 {
+	if len(res.Tree) != 2 || res.Tree[0].Key != "wf1" || len(res.Tree[0].Children) != 2 {
 		t.Fatalf("tree=%+v", res.Tree)
 	}
 
-	studio, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
-		Window: TokenStatsWindow7d, Timezone: "UTC", Now: now, Source: GlobalTokenStatsSourceStudio,
+	solo, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
+		Window: TokenStatsWindow7d, Timezone: "UTC", Now: now, Source: GlobalTokenStatsSourceSolo,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if studio.KPI.Total != 1_000_000 {
-		t.Fatalf("studio filter total=%d", studio.KPI.Total)
+	if solo.KPI.Total != 1_000_010 {
+		t.Fatalf("solo filter total=%d", solo.KPI.Total)
 	}
 	failed, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Window: TokenStatsWindow7d, Timezone: "UTC", Now: now, Status: "failed", NodeType: "clarify",
@@ -123,9 +123,9 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Studio cache-read 1_000_000 + Solo output 10. Production and interactive stay out.
-	if chat.KPI.Total != 1_000_010 || chat.KPI.StudioTotal != 1_000_000 {
-		t.Fatalf("phase=chat total=%d studio=%d", chat.KPI.Total, chat.KPI.StudioTotal)
+	// Solo cache-read 1_000_000 + output 10. Production and interactive stay out.
+	if chat.KPI.Total != 1_000_010 || chat.KPI.SoloTotal != 1_000_010 {
+		t.Fatalf("phase=chat total=%d solo=%d", chat.KPI.Total, chat.KPI.SoloTotal)
 	}
 }
 

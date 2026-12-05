@@ -43,3 +43,11 @@ describe('ReferenceChip drag', () => {
     }
   })
 })
+
+describe('ReferenceChip denied reason', () => {
+  it('translates a stored denial code and keeps an older stored message', () => {
+    const denied = (error: string) => render({ kind: 'github_issue', target: 'acme/web#3', title: 'Bug', access: 'denied', error }).attributes('title')
+    expect(denied('forbidden')).toBe('无权访问：GitHub 拒绝访问：凭据没有该仓库的读权限')
+    expect(denied('GitHub 凭据无效或已过期')).toBe('无权访问：GitHub 凭据无效或已过期')
+  })
+})

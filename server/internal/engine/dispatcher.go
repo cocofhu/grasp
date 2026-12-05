@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -59,7 +60,7 @@ func (e *Engine) drainQueue() {
 		e.haltMu.RUnlock()
 		if noStart != "" {
 			// failRun → finish does provider / store work; keep it outside the lock.
-			e.failRun(noStart, "工作流没有可执行节点")
+			e.failRun(noStart, prompts.RunNoStartNode, nil)
 		}
 		if !ok {
 			e.sem.Release()

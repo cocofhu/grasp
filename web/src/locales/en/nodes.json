@@ -17,6 +17,9 @@
         "validated": {
           "desc": "Validated input passthrough"
         }
+      },
+      "defaults": {
+        "featureDesc": "Feature description"
       }
     },
     "output": {
@@ -117,7 +120,13 @@
           "desc": "Preview send-back issues (selector and screenshot)"
         }
       },
-      "help": "### Human gate (human_gate)\n\nSuspends at the orchestrator and appears in the **Pending approvals** inbox. Review the content and pick an action to continue. The same approval UI can also open from run detail.\n\n**Outlets**: each action is one outlet on the node; connect it to the node that action should lead to.\n\n**Display content / primary whitelist**\n\n- `body_template` controls which primary artifacts appear in the gate editor\n- Reference with `{'{{nodes.*.outputs.*}}'}` or `artifact(\"name\")`\n- **Any artifact humans must edit must be listed in body_template**; other artifacts are not editable\n- Non-text primaries (e.g. images) show as read-only tabs and cannot be saved\n\n**Output variable**\n\n- The selected action id is written to the output variable (default `action`) for downstream nodes and branches"
+      "help": "### Human gate (human_gate)\n\nSuspends at the orchestrator and appears in the **Pending approvals** inbox. Review the content and pick an action to continue. The same approval UI can also open from run detail.\n\n**Outlets**: each action is one outlet on the node; connect it to the node that action should lead to.\n\n**Display content / primary whitelist**\n\n- `body_template` controls which primary artifacts appear in the gate editor\n- Reference with `{'{{nodes.*.outputs.*}}'}` or `artifact(\"name\")`\n- **Any artifact humans must edit must be listed in body_template**; other artifacts are not editable\n- Non-text primaries (e.g. images) show as read-only tabs and cannot be saved\n\n**Output variable**\n\n- The selected action id is written to the output variable (default `action`) for downstream nodes and branches",
+      "defaults": {
+        "title": "Human review",
+        "approve": "Approve",
+        "revise": "Request changes",
+        "comment": "Review comments"
+      }
     },
     "branch": {
       "label": "Branch",

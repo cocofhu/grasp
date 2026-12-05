@@ -63,17 +63,17 @@ func (h *Handlers) ImportWorkspaceAgents(c *gin.Context) {
 	}
 	f, err := file.Open()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	defer func() { _ = f.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(f, services.WorkspaceAgentsBundleMaxBytes+1))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if int64(len(raw)) > services.WorkspaceAgentsBundleMaxBytes {
-		c.JSON(http.StatusBadRequest, gin.H{"error": services.ErrWorkspaceBundleTooLarge.Error()})
+		writeError(c, services.ErrWorkspaceBundleTooLarge)
 		return
 	}
 	result, err := h.Agents.ImportWorkspaceAgentsZIP(raw, mode)
@@ -85,31 +85,14 @@ func (h *Handlers) ImportWorkspaceAgents(c *gin.Context) {
 }
 
 func writeWorkspaceAgentsError(c *gin.Context, err error) {
+	status := http.StatusInternalServerError
 	switch {
-	case errors.Is(err, services.ErrWorkspaceBundleTooLarge),
-		errors.Is(err, services.ErrWorkspaceBundleMissingManifest),
-		errors.Is(err, services.ErrWorkspaceBundleSingleAgent),
-		errors.Is(err, services.ErrWorkspaceBundleInvalidKind),
-		errors.Is(err, services.ErrWorkspaceBundleBadSchema),
-		errors.Is(err, services.ErrWorkspaceBundleInvalidZip),
-		errors.Is(err, services.ErrWorkspaceBundleRootAgentJSON),
-		errors.Is(err, services.ErrWorkspaceBundleNestedZip),
+	case errors.Is(err, services.ErrWorkspaceImportMode),
 		errors.Is(err, services.ErrInvalidAgentName),
-		errors.Is(err, services.ErrInvalidAcpBackend),
-		errors.Is(err, services.ErrSecretEnvKey):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-	default:
-		msg := err.Error()
-		if strings.Contains(msg, "导入失败，已整次回滚") ||
-			strings.Contains(msg, "workspace.json") ||
-			strings.Contains(msg, "1MiB") ||
-			strings.Contains(msg, "invalid import mode") {
-			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
-			return
-		}
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
+		errors.Is(err, services.ErrInvalidAcpBackend):
+		status = http.StatusBadRequest
 	}
+	writeErrorStatus(c, status, err)
 }
 
 // contentDispositionAttachment quotes filename and adds RFC 5987 filename*.

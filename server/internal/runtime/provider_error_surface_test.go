@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
@@ -69,6 +71,9 @@ func TestReactReplySurfacesProviderRefusal(t *testing.T) {
 			if result.Done || !strings.Contains(result.Msg, "澄清回复失败") || !strings.Contains(result.Msg, "stopReason=refusal") {
 				t.Fatalf("refusal must keep dialogue open with its failure: %+v", result)
 			}
+			if result.FailureKind != models.ReplyFailureClarifyReply {
+				t.Fatalf("refusal kind = %q", result.FailureKind)
+			}
 			if !p.HasLiveSession(req.RunID, req.NodeID) {
 				t.Fatal("session must stay parked after refusal")
 			}
@@ -76,12 +81,39 @@ func TestReactReplySurfacesProviderRefusal(t *testing.T) {
 	}
 }
 
+func TestClarifyFailedOpenMessageUsesFailureKind(t *testing.T) {
+	for _, test := range []struct {
+		text    string
+		kind    models.ReplyFailureKind
+		outcome string
+		want    bool
+	}{
+		{"Could not connect.", models.ReplyFailureClarifySessionLost, "", true},
+		{"The reply timed out.", models.ReplyFailureClarifyReply, "", true},
+		{"(澄清回复失败:boom)", "", models.OutcomeFailed, true},
+		{"(澄清会话已失效,自动重建沙箱失败,请稍后重试)", "", "", true},
+		{"(已中断)", "", "", true},
+		{"(澄清回复失败:boom)", "", models.OutcomeOK, false},
+	} {
+		msg := models.ReactMessage{Role: "agent", Text: test.text, FailureKind: test.kind, Outcome: test.outcome}
+		if got := isClarifyFailedOpenMessage(msg); got != test.want {
+			t.Errorf("isClarifyFailedOpenMessage(%q, %q) = %v, want %v", test.text, test.kind, got, test.want)
+		}
+	}
+}
+
 func TestWithFailureBanner(t *testing.T) {
-	if got := withFailureBanner("", "澄清回复失败", "boom"); got != "(澄清回复失败:boom)" {
+	banner := func(l lang.Tag) string {
+		return prompts.Text(l, prompts.TurnClarifyReplyFailed, prompts.Args{"Detail": "boom"})
+	}
+	if got := withFailureBanner("", banner(lang.ZH)); got != "(澄清回复失败:boom)" {
 		t.Fatalf("empty narration: %q", got)
 	}
-	if got := withFailureBanner("partial", "澄清回复失败", "boom"); got != "partial\n(澄清回复失败:boom)" {
+	if got := withFailureBanner("partial", banner(lang.ZH)); got != "partial\n(澄清回复失败:boom)" {
 		t.Fatalf("append: %q", got)
+	}
+	if got := withFailureBanner("", banner(lang.EN)); got != "(Clarification reply failed: boom)" {
+		t.Fatalf("English banner: %q", got)
 	}
 }
 

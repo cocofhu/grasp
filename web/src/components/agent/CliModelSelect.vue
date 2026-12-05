@@ -51,8 +51,10 @@ const props = withDefaults(
     excludeIds?: string[]
     /** When set, only these catalog vendors stay selectable. The current value stays visible. */
     allowedVendors?: string[]
+    /** Vendor site of the credential; lists only the models that site accepts. */
+    site?: string
   }>(),
-  { variant: 'full', disabled: false, hideAutoSub: false, emptyMode: 'auto', hideCommand: false, hideReset: false, excludeIds: () => [], allowedVendors: () => [] },
+  { variant: 'full', disabled: false, hideAutoSub: false, emptyMode: 'auto', hideCommand: false, hideReset: false, excludeIds: () => [], allowedVendors: () => [], site: '' },
 )
 const emit = defineEmits<{ (e: 'update:modelValue', v: string): void }>()
 
@@ -85,16 +87,16 @@ const panelStyle = ref<Record<string, string>>({})
 const narrow = ref(false)
 
 watch(
-  () => props.backend,
-  async (backend) => {
+  () => [props.backend, props.site] as const,
+  async ([backend, site]) => {
     models.value = []
     failed.value = false
     if (!backend) return
     loading.value = true
-    const list = await loadCliModels(backend)
-    if (backend !== props.backend) return
+    const list = await loadCliModels(backend, site)
+    if (backend !== props.backend || site !== props.site) return
     models.value = list
-    failed.value = cliCatalogFailed(backend)
+    failed.value = cliCatalogFailed(backend, site)
     loading.value = false
   },
   { immediate: true },

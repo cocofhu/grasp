@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { mount, flushPromises } from '@vue/test-utils'
+import { modelSettingsMessages } from '@/test/modelSettingsMessages'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ModelPicker from './ModelPicker.vue'
@@ -9,7 +10,7 @@ const key = { id: 'key', name: 'Team key', purpose: 'model_api', configured: tru
 const service = { id: 'service', name: 'API', credentialId: 'key', state: 'active', protocol: 'openai-chat-completions', baseUrl: 'https://model.example', models: [{ id: 'vendor/main' }] }
 const config = { id: 'cfg', name: 'Team model', backend: 'opencode', state: 'active', binding: { kind: 'connection', connectionId: 'service', modelId: 'vendor/main' } }
 function setup(agent: any = { name: 'dev', acpBackend: 'opencode', modelBinding: { kind: 'configuration', configurationId: 'cfg' } }, credentials: any = [key]) {
- return mount(ModelPicker, { props: { agent, credentials }, global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} } })], stubs: { RouterLink: true } } })
+ return mount(ModelPicker, { props: { agent, credentials }, global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: modelSettingsMessages.en } })], stubs: { RouterLink: true } } })
 }
 beforeEach(() => { vi.clearAllMocks(); mocks.getSharedAgentConfig.mockResolvedValue({ acpBackend: 'opencode', modelBinding: { kind: 'configuration', configurationId: 'cfg' } }); mocks.listModelConfigurations.mockResolvedValue({ items: [config] }); mocks.listModelConnections.mockResolvedValue({ items: [service] }) })
 describe('workflow model summary', () => {

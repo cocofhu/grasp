@@ -6,6 +6,7 @@ import (
 )
 
 var (
+	diagnosticUsage      = regexp.MustCompile(`(?:^|_)(?:max(?:_(?:input|output|completion|thinking|reasoning))?|input|output|prompt|completion|total|reasoning|cached|cache_read|cache_write)_tokens$`)
 	diagnosticAuth       = regexp.MustCompile(`(?i)\b((?:proxy-)?authorization["']?\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\r\n,;}]+)`)
 	diagnosticCredential = regexp.MustCompile(`(?i)\b([a-z0-9_-]*(?:api[_-]?key|token|password|passwd|secret|credential)["']?\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;&"'}]+)`)
 	diagnosticBearer     = regexp.MustCompile(`(?i)\b(?:Bearer|Basic)\s+[a-z0-9._~+/=-]+`)
@@ -23,10 +24,14 @@ var (
 func RedactDiagnostic(text string, env []string) string {
 	for _, entry := range env {
 		name, value, ok := strings.Cut(entry, "=")
-		if !ok || value == "" {
+		if !ok || len(value) < 8 {
 			continue
 		}
 		name = strings.ToLower(name)
+		// Model limits can also be long strings of digits.
+		if diagnosticUsage.MatchString(name) {
+			continue
+		}
 		for _, hint := range []string{"api_key", "apikey", "token", "secret", "password", "passwd", "credential", "authorization", "cookie", "private_key"} {
 			if strings.Contains(name, hint) {
 				text = strings.ReplaceAll(text, value, "[redacted]")

@@ -29,7 +29,7 @@ func TestClarifyReplyAfterCancelReturnsVisitEnded(t *testing.T) {
 	if !errors.As(err, &visit) || visit.AutoRetryOnResume {
 		t.Fatalf("want AutoRetryOnResume=false, got %#v err=%v", visit, err)
 	}
-	if visit.Error() != "运行已结束，这条消息没有发送" {
+	if visit.Error() != ClarifyVisitEndedMessage {
 		t.Fatalf("error text=%q", visit.Error())
 	}
 }

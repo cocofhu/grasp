@@ -29,12 +29,8 @@ type preparedAgentContainer struct {
 }
 
 func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedToken, name string, platformSpecs []sandbox.MCPServerSpec, agent Agent, extra agentContainerExtra) (*preparedAgentContainer, error) {
-	vars := map[string]string{}
-	if extra.LaunchKind == "test" {
-		vars = s.mcpVars(runID, sharedToken)
-	}
 	agentEnv := envauth.StripSecretEnvKeys(agent.Env)
-	vars = runtime.MergeEnvIntoTemplateVars(vars, agentEnv)
+	vars := runtime.MergeEnvIntoTemplateVars(nil, agentEnv)
 	mcpVars := vars
 	if s.credentialReferences != nil {
 		// Credential references are scoped to user-authored MCP templates. Keep
@@ -96,13 +92,12 @@ func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedT
 	}
 	env = merged
 	track.mark(env, EnvSourceCredential)
-	if extra.LaunchKind == "solo" {
-		runtime.ApplyPreviewEnv(env, agent.Capabilities)
-		track.mark(env, EnvSourceSystem)
-	}
+	runtime.ApplyPreviewEnv(env, agent.Capabilities)
+	track.mark(env, EnvSourceSystem)
 	home, err := sandbox.BuildConfigHome(sandbox.ConfigHomeSpec{
 		BaseWorkDirSrc:   sharedWorkDir,
 		WorkDirSrc:       s.skills.WorkDir(profile),
+		Language:         extra.Language,
 		IncludeGraspTool: false,
 		MCP:              specs,
 		OpenCode:         backend == runtime.BackendOpenCode,
@@ -161,6 +156,7 @@ func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedT
 		ConfigHome:     home,
 		ConfigRoot:     configRoot,
 		WorkspaceDir:   agent.Layout.WorkspaceDir,
+		Language:       extra.Language,
 	}
 
 	var bound []string

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -55,7 +56,7 @@ type message struct {
 func (s *session) onEvent(raw json.RawMessage) {
 	var ev event
 	if err := json.Unmarshal(raw, &ev); err != nil {
-		log.Printf("pi: 事件无法解析: %v", err)
+		log.Printf("pi: cannot parse an event: %v", err)
 		return
 	}
 	if ev.Type == "extension_ui_request" {
@@ -117,7 +118,7 @@ func (s *session) onEvent(raw json.RawMessage) {
 		updates = append(updates, update)
 	case "auto_retry_end":
 		if !ev.Success {
-			t.errText = cmp.Or(ev.FinalError, t.errText, "Pi 自动重试失败")
+			t.errText = cmp.Or(ev.FinalError, t.errText, i18n.T(i18n.PiRetryFailed))
 		}
 	}
 	s.mu.Unlock()
@@ -161,7 +162,7 @@ func (s *session) messageEndLocked(t *activeTurn, m message) {
 		case "error":
 			t.errText = m.ErrorMessage
 			if t.errText == "" {
-				t.errText = "Pi 模型请求失败"
+				t.errText = i18n.T(i18n.PiRequestFailed)
 			}
 		}
 	}
@@ -180,7 +181,7 @@ func (s *session) answerDialog(id, method string) {
 	case "select", "confirm", "input", "editor":
 		go func() {
 			if err := s.proc.send(map[string]any{"type": "extension_ui_response", "id": id, "cancelled": true}); err != nil {
-				log.Printf("pi: 应答扩展对话框失败: %v", err)
+				log.Printf("pi: answering an extension dialog failed: %v", err)
 			}
 		}()
 	}

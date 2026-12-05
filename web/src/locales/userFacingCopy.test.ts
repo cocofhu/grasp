@@ -44,24 +44,11 @@ describe('user-facing copy remediation keys', () => {
     expect(en.global.t('common.buttons.saving')).toBe('Saving…')
   })
 
-  it('attachment fallback is neutral without 仅* / only', () => {
-    expect(zh.global.t('pages.agentChatTester.imagesOnly')).toBe('附件')
-    expect(zh.global.t('pages.agentChatTester.imagesOnly')).not.toMatch(/仅/)
-  })
-
-  it('chat-test entry copy points to Agent Studio Chat test (g2.3)', () => {
-    expect(zh.global.t('pages.agentChatTester.missingCreateTest')).toContain('Agent Studio')
-    expect(zh.global.t('pages.agentChatTester.missingCreateTest')).toContain('对话测试')
-    expect(en.global.t('pages.agentChatTester.missingCreateTest')).toMatch(/Agent Studio/i)
-    expect(en.global.t('pages.agentChatTester.missingCreateTest')).toMatch(/Chat test/i)
-    expect(zh.global.t('pages.sandboxes.empty')).toContain('Agent Studio「对话测试」')
-    expect(en.global.t('pages.sandboxes.empty')).toMatch(/Agent Studio → Chat test/i)
-    expect(zh.global.t('pages.workspace.sharedAgent.extendHint')).toContain('Agent Studio「对话测试」')
-    expect(zh.global.t('pages.workspace.sharedAgent.extendHint')).not.toContain('仅在此入口')
-    expect(en.global.t('pages.workspace.sharedAgent.extendHint')).toMatch(/Agent Studio Chat test/i)
-    expect(en.global.t('pages.workspace.sharedAgent.extendHint')).not.toMatch(/only from this panel/i)
-    expect(zh.global.t('pages.agentStudio.tabs.test')).toBe('对话测试')
-    expect(en.global.t('pages.agentStudio.tabs.test')).toBe('Chat test')
+  it('sandbox and shared-defaults copy name workflow runs and Solo sessions', () => {
+    expect(zh.global.t('pages.sandboxes.empty')).toContain('Solo 会话')
+    expect(en.global.t('pages.sandboxes.empty')).toMatch(/Solo sessions/)
+    expect(zh.global.t('pages.workspace.sharedAgent.extendHint')).toContain('Run 与 Solo 会话')
+    expect(en.global.t('pages.workspace.sharedAgent.extendHint')).toMatch(/Runs and Solo sessions/)
   })
 
   // Freeze contract: Approve opening hint stays exact zh「请先描述目标…」(en existing).
@@ -197,7 +184,6 @@ describe('user-facing copy remediation keys', () => {
       'pages.workspace.unknownModelDisplayNamePlaceholder',
       'pages.workspace.unknownModelDisplayNameHelp',
       'pages.workspace.unknownModelDisplayNameClear',
-      'pages.workspace.metaHint',
     ]
     for (const k of keys) {
       expect(zh.global.t(k)).not.toMatch(/分桶/)

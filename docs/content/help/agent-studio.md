@@ -1,7 +1,7 @@
 ---
 title: 在 Agent Studio 编辑智能体
 navTitle: Agent Studio
-description: 管理 Agent 的工作目录、规则与 skill、MCP、环境变量和能力声明，测试对话，导入导出 Agent 与团队。
+description: 管理 Agent 的工作目录、规则与 skill、MCP、环境变量和能力声明，导入导出 Agent 与团队。
 section: use
 order: 35
 keywords: [Agent Studio, 智能体, AGENTS.md, skill, skills, MCP, mcp.json, 环境变量, 能力, capabilities, 导入, 导出, ZIP, 团队]
@@ -49,13 +49,9 @@ keywords: [Agent Studio, 智能体, AGENTS.md, skill, skills, MCP, mcp.json, 环
 
 保存后在节点下次启动（含续跑）时生效，已在复审中的节点不受影响。
 
-## 对话测试 {#test}
-
-「对话测试」在真实沙箱中以当前配置与 Agent 对话，便于在接入工作流前验证规则、skill、MCP 与模型组是否符合预期。
-
 ## 导入与导出 {#import-export}
 
 - **单个 Agent** 导出为 ZIP，根目录包含 `agent.json` 与工作目录。仅导出已保存版本，存在未保存修改时会先提示。
 - **工作区 Agent 包**一次导出全部 Agent。导出包内含环境变量，下载前会弹出确认，请仅分发给可信接收方。
 - **导入**时若遇到同名 Agent，可选择覆盖、重命名导入（按 `name_v2` 规则）或取消。任一步骤失败都会整次回滚，不留半成品。
-- 仓库内置四个预置角色，在仓库根目录执行 `./agents/pack.sh` 生成 ZIP 后导入，再在 Studio 中指定编码工具与模型组。
+- 仓库内置四个预置角色，在仓库根目录执行 `./agents/pack.sh` 生成 ZIP（英文版加 `--lang en`）后导入，再在 Studio 中指定编码工具与模型组。

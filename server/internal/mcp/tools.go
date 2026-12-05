@@ -7,8 +7,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp/structured"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 
 	"github.com/rs/zerolog/log"
 )
@@ -114,30 +116,30 @@ func (h *Host) toolNodeComplete(runID, token string, args map[string]any) (strin
 // Host.ValidateOutcome runs the full Default→RPC chain at finalize time.
 func (h *Host) nodeComplete(runID, token string, args map[string]any) (string, bool) {
 	if !h.authorize(runID, token) {
-		return "node_complete failed: " + ErrUnauthorized.Error(), true
+		return "node_complete failed: " + h.message(runID, ErrUnauthorized), true
 	}
 	nodeID := h.ActiveNode(runID)
 	if nodeID == "" || nodeID == "mcp" {
-		return "node_complete failed: 当前无活跃节点", true
+		return h.text(runID, prompts.McpNodeCompleteNoActiveNode, nil), true
 	}
 	o, err := ParseNodeOutcome(args)
 	if err != nil {
-		return "node_complete failed: " + err.Error(), true
+		return "node_complete failed: " + h.message(runID, err), true
 	}
 	if err := validateHandoff(o, h.ActiveDownstream(runID, nodeID)); err != nil {
-		return "node_complete failed: " + err.Error(), true
+		return "node_complete failed: " + h.message(runID, err), true
 	}
 	// Shape-only default check at mark time (not the full engine DefaultChecks).
 	out, verr := (DefaultOutcomeValidator{}).Validate(context.Background(), OutcomeValidateIn{
-		RunID: runID, NodeID: nodeID, Outcome: o,
+		RunID: runID, NodeID: nodeID, Outcome: o, Language: h.ActiveLanguage(runID),
 	})
 	if verr != nil {
-		return "node_complete failed: " + verr.Error(), true
+		return "node_complete failed: " + h.message(runID, verr), true
 	}
 	if !out.Accept {
 		msg := out.Message
 		if msg == "" {
-			msg = "outcome 未被接受"
+			msg = h.text(runID, prompts.McpOutcomeNotAccepted, nil)
 		}
 		return "node_complete failed: " + msg, true
 	}
@@ -155,13 +157,13 @@ func (h *Host) nodeComplete(runID, token string, args map[string]any) (string, b
 		if errMsg == "" {
 			errMsg = "agent reported failure"
 		}
-		return fmt.Sprintf("ok: 已记录失败标记(%s)", errMsg), false
+		return h.text(runID, prompts.McpNodeCompleteFailedOk, prompts.Args{"Error": errMsg}), false
 	}
 	sum := o.Summary
 	if sum == "" {
 		sum = "success"
 	}
-	return fmt.Sprintf("ok: 已记录完成标记(%s)", sum), false
+	return h.text(runID, prompts.McpNodeCompleteOk, prompts.Args{"Summary": sum}), false
 }
 
 // reviewAgentInReview reports whether the active node is an auto Agent
@@ -350,7 +352,8 @@ func asInt(v any) int {
 	}
 }
 
-func artifactTools() []map[string]any {
+func artifactTools(l lang.Tag) []map[string]any {
+	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
 	strProp := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 	strList := func(desc string) map[string]any {
 		return map[string]any{"type": "array", "description": desc, "items": map[string]any{"type": "string"}}
@@ -368,19 +371,16 @@ func artifactTools() []map[string]any {
 	}
 	planDiagramSchema := func() map[string]any {
 		return map[string]any{
-			"type": "object",
-			"description": "可选图:按需提供,非强制四种图。" +
-				"format 缺省 mermaid;出现对象则 source 必填非空;format 为 mermaid(含缺省)时按 Mermaid 11.x 做语法校验,失败则整份 set_plan 拒绝;" +
-				"可选 kind/title/scope/fallback_artifact/caption。" +
-				"一等 kind: activity|flowchart|sequence|er;其它值归「其他」仍可渲染。",
+			"type":        "object",
+			"description": d(prompts.ToolSpecPlanDiagram),
 			"properties": map[string]any{
-				"kind":              strProp("可选:activity|flowchart|sequence|er;缺省按所在节推断"),
-				"title":             strProp("可选:图标题,多图 Tab 主文案"),
-				"scope":             strProp("可选:子模块/范围标注"),
-				"format":            strProp("缺省 mermaid;其它值可保留但不保证原生渲染"),
-				"source":            strProp("图源文本(对象存在时必填)"),
-				"fallback_artifact": strProp("可选:同 run 图片产物名,渲染失败时降级"),
-				"caption":           strProp("可选:图注"),
+				"kind":              strProp(d(prompts.ToolSpecPlanDiagramKind)),
+				"title":             strProp(d(prompts.ToolSpecPlanDiagramTitle)),
+				"scope":             strProp(d(prompts.ToolSpecPlanDiagramScope)),
+				"format":            strProp(d(prompts.ToolSpecPlanDiagramFormat)),
+				"source":            strProp(d(prompts.ToolSpecPlanDiagramSource)),
+				"fallback_artifact": strProp(d(prompts.ToolSpecPlanDiagramFallbackArtifact)),
+				"caption":           strProp(d(prompts.ToolSpecPlanDiagramCaption)),
 			},
 			"required": []string{"source"},
 		}
@@ -388,98 +388,91 @@ func artifactTools() []map[string]any {
 	planDiagramsSchema := func() map[string]any {
 		return map[string]any{
 			"type":        "array",
-			"description": "按需多图(可空);有项则每项 source 必填,source 重复的项只保留一张。前端同节≥2 张用节内小 Tab,不是左目录。",
+			"description": d(prompts.ToolSpecPlanDiagrams),
 			"items":       planDiagramSchema(),
 		}
 	}
 	return []map[string]any{
 		{
-			"name": "write_artifact",
-			"description": "把文本产物写入平台产物存储(按本次运行隔离),返回 artifact_id。" +
-				"content 仅限文本(markdown/json/yaml/html/text);节点声明的 produces 文本文件必须用本工具写回。" +
-				"禁止把图片/截图的 base64 或 data URL 塞进 content。" +
-				"浏览器/UI 截图须先在沙箱执行 `artifact-upload <文件>`,再把打印出的产物名填入 set_test_result.screenshots[].artifact。",
+			"name":        "write_artifact",
+			"description": d(prompts.ToolSpecWriteArtifact),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"name":    strProp("产物文件名,如 design.md / result.json / page.html"),
-					"content": strProp("产物完整文本内容;禁止内联图片 base64 或 data:image/..."),
-					"kind":    strProp("可选:markdown|json|yaml|html|text,默认按扩展名推断;图片请用 artifact-upload,不要用本工具传图"),
+					"name":    strProp(d(prompts.ToolSpecWriteArtifactName)),
+					"content": strProp(d(prompts.ToolSpecWriteArtifactContent)),
+					"kind":    strProp(d(prompts.ToolSpecWriteArtifactKind)),
 				},
 				"required": []string{"name", "content"},
 			},
 		},
 		{
 			"name":        "read_artifact",
-			"description": "读取本次运行内已生成的上游产物内容。",
+			"description": d(prompts.ToolSpecReadArtifact),
 			"inputSchema": map[string]any{
 				"type":       "object",
-				"properties": map[string]any{"name": strProp("产物文件名")},
+				"properties": map[string]any{"name": strProp(d(prompts.ToolSpecReadArtifactName))},
 				"required":   []string{"name"},
 			},
 		},
 		{
 			"name":        "list_artifacts",
-			"description": "列出本次运行已有产物清单([{name,node,size}])。",
+			"description": d(prompts.ToolSpecListArtifacts),
 			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
 		},
 		{
-			"name": "list_run_history",
-			"description": "回看本次运行的执行历史概览(渐进式披露)。默认只返回与当前阶段相关的记录:本节点的历次执行、指向本节点的门禁决定、人改产物,以及回退到本节点的记录。" +
-				"每条都标注了来自哪个节点、第几次执行。门禁决定与人改产物仍在历史里;执行细节用 get_history_detail 下钻。",
+			"name":        "list_run_history",
+			"description": d(prompts.ToolSpecListRunHistory),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"all":           map[string]any{"type": "boolean", "description": "可选:true 则返回整条时间线(忽略当前阶段作用域)"},
-					"only_feedback": map[string]any{"type": "boolean", "description": "可选:true 则只返回人工反馈(门禁决定、人改产物),不含机器回退与普通执行"},
-					"node_id":       strProp("可选:指定节点 id 作为作用域,默认当前执行节点"),
+					"all":           map[string]any{"type": "boolean", "description": d(prompts.ToolSpecListRunHistoryAll)},
+					"only_feedback": map[string]any{"type": "boolean", "description": d(prompts.ToolSpecListRunHistoryOnlyFeedback)},
+					"node_id":       strProp(d(prompts.ToolSpecListRunHistoryNodeID)),
 				},
 			},
 		},
 		{
 			"name":        "get_history_detail",
-			"description": "下钻查看某次执行/门禁的完整细节(状态、错误、输出摘要、关键输出、变量快照;门禁则含人工的动作与填写)。配合 list_run_history 使用。",
+			"description": d(prompts.ToolSpecGetHistoryDetail),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"node_id":     strProp("节点/门禁 id"),
-					"iteration":   map[string]any{"type": "integer", "description": "可选:第几次执行,缺省取最新一次"},
-					"include_log": map[string]any{"type": "boolean", "description": "可选:true 则附带事件日志"},
+					"node_id":     strProp(d(prompts.ToolSpecGetHistoryDetailNodeID)),
+					"iteration":   map[string]any{"type": "integer", "description": d(prompts.ToolSpecGetHistoryDetailIteration)},
+					"include_log": map[string]any{"type": "boolean", "description": d(prompts.ToolSpecGetHistoryDetailIncludeLog)},
 				},
 				"required": []string{"node_id"},
 			},
 		},
 		{
-			"name": "ask_question",
-			"description": "仅澄清(react)、Grasp、环境确认(preflight)节点或复审阶段可用:向用户提出结构化的选择题(问题+候选选项),界面会渲染成单选/多选卡片让用户点选。" +
-				"当需要用户在有限选项中做决定时使用;调用后应结束本轮回复,等待用户完成选择。" +
-				"澄清是门禁:任何还不确定、需要用户拍板的点都必须用本工具让用户确认,不能留成未决问题就结束。" +
-				"只有当信息已充分、没有任何待确认问题时,才不要调用本工具,直接调用 set_clarified_requirement 收敛结论——届时视为澄清结束。",
+			"name":        "ask_question",
+			"description": d(prompts.ToolSpecAskQuestion),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
 					"questions": map[string]any{
 						"type":        "array",
-						"description": "一个或多个问题",
+						"description": d(prompts.ToolSpecAskQuestionQuestions),
 						"items": map[string]any{
 							"type": "object",
 							"properties": map[string]any{
-								"id":     strProp("可选:问题标识,不填按序号生成"),
-								"prompt": strProp("问题内容"),
+								"id":     strProp(d(prompts.ToolSpecAskQuestionQuestionsItemID)),
+								"prompt": strProp(d(prompts.ToolSpecAskQuestionQuestionsItemPrompt)),
 								"options": map[string]any{
 									"type":        "array",
-									"description": "候选选项(对象 {id?,label} 或纯字符串)",
+									"description": d(prompts.ToolSpecAskQuestionQuestionsItemOptions),
 									"items": map[string]any{
 										"type": "object",
 										"properties": map[string]any{
-											"id":          strProp("可选:选项标识"),
-											"label":       strProp("选项显示文本"),
-											"recommended": map[string]any{"type": "boolean", "description": "可选:是否推荐;单选每题最多 1 个,多选应标记 1 个或多个;界面高亮,自动模式会选中全部推荐项(未标记则回退该题首项)"},
-											"demoHtml":    strProp("可选:完整 HTML 文档(<!doctype html> 开头),用于 UI/交互/布局类视觉决策的 iframe 预览;运行于 Gates HtmlPreview sandbox(allow-scripts allow-forms,无 allow-same-origin,opaque origin),禁止依赖 localStorage/sessionStorage/cookie;完整 SPA/持久化请改用 set_preview 应用预览,勿引导恢复 allow-same-origin;允许 CDN 外链;缺省时不展示 Demo"),
+											"id":          strProp(d(prompts.ToolSpecAskQuestionQuestionsItemOptionsItemID)),
+											"label":       strProp(d(prompts.ToolSpecAskQuestionQuestionsItemOptionsItemLabel)),
+											"recommended": map[string]any{"type": "boolean", "description": d(prompts.ToolSpecAskQuestionQuestionsItemOptionsItemRecommended)},
+											"demoHtml":    strProp(d(prompts.ToolSpecAskQuestionQuestionsItemOptionsItemDemoHtml)),
 										},
 									},
 								},
-								"allowMultiple": map[string]any{"type": "boolean", "description": "是否允许多选,默认单选"},
+								"allowMultiple": map[string]any{"type": "boolean", "description": d(prompts.ToolSpecAskQuestionQuestionsItemAllowMultiple)},
 							},
 							"required": []string{"prompt", "options"},
 						},
@@ -489,28 +482,25 @@ func artifactTools() []map[string]any {
 			},
 		},
 		{
-			"name": "ask_form",
-			"description": "仅环境确认(preflight)节点可用:向用户展示明文表单采集环境值(如地址、账号、密码)。" +
-				"fields 每项需 name+label;type 仅 text|url(默认 text,密码也用 text 明文,无 password 类型);" +
-				"可选 required/placeholder/value/why(悬停说明计划缺口)。调用后应结束本轮回复,等待用户填写。" +
-				"表单提交只进入对话,不能代替 set_preflight。",
+			"name":        "ask_form",
+			"description": d(prompts.ToolSpecAskForm),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"title": strProp("可选:表单标题"),
+					"title": strProp(d(prompts.ToolSpecAskFormTitle)),
 					"fields": map[string]any{
 						"type":        "array",
-						"description": "表单字段",
+						"description": d(prompts.ToolSpecAskFormFields),
 						"items": map[string]any{
 							"type": "object",
 							"properties": map[string]any{
-								"name":        strProp("字段名(导出到 vars 的键)"),
-								"label":       strProp("给人看的标签"),
-								"type":        strProp("text|url,默认 text;密码用 text 明文"),
-								"required":    map[string]any{"type": "boolean", "description": "可选:是否必填"},
-								"placeholder": strProp("可选:占位提示"),
-								"value":       strProp("可选:预填值(明文)"),
-								"why":         strProp("可选:悬停说明为何要填(计划缺口)"),
+								"name":        strProp(d(prompts.ToolSpecAskFormFieldsItemName)),
+								"label":       strProp(d(prompts.ToolSpecAskFormFieldsItemLabel)),
+								"type":        strProp(d(prompts.ToolSpecAskFormFieldsItemType)),
+								"required":    map[string]any{"type": "boolean", "description": d(prompts.ToolSpecAskFormFieldsItemRequired)},
+								"placeholder": strProp(d(prompts.ToolSpecAskFormFieldsItemPlaceholder)),
+								"value":       strProp(d(prompts.ToolSpecAskFormFieldsItemValue)),
+								"why":         strProp(d(prompts.ToolSpecAskFormFieldsItemWhy)),
 							},
 							"required": []string{"name", "label"},
 						},
@@ -520,75 +510,68 @@ func artifactTools() []map[string]any {
 			},
 		},
 		{
-			"name": "set_plan",
-			"description": "仅计划(plan)、Grasp 节点,或可复审 Agent 节点的复审阶段可用:写入本次运行的全局结构化计划。计划最多两级:大目标 goals[] → 小目标 subgoals[](小目标是叶子,其下不能再有子目标)。" +
-				"可选 SDD 设计区(architecture/data_design/interfaces/components/interaction/test_design);写入设计区时应六节齐全,无内容用「不涉及」占位。" +
-				"图按需、非强制:architecture/data_design/interaction 可挂 diagrams[];interfaces/components 项亦可选同结构。" +
-				"一等图种 activity/flowchart/sequence/er——涉及活动/业务流/时序/数据时尽量都提供便于审批,缺可选图种不失败;禁止「必须四种图」。多子模块按需补图并写 scope。" +
-				"前端同节多图用节内小 Tab(不是左目录+右画布)。" +
-				"当 data_design.summary 非「不涉及」/N/A 时(实质数据设计),必须提供至少一张 ER(diagrams[] 中 kind=er)、至少 1 个实体,且每个实体至少 1 个结构化 fields[](name+type 必填;可选 pk/nullable/fk/description)。" +
-				"流程:Agent 调用 set_plan → 解析与硬门禁 → 入库 → PlanView 展示。存量仅 goals 的计划仍合法。" +
-				"在计划节点这是唯一交付;在 Grasp 节点这是两份强制交付之一(另一份是 set_clarified_requirement)。不要写代码或改仓库。",
+			"name":        "set_plan",
+			"description": d(prompts.ToolSpecSetPlan),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"title": strProp("可选:计划标题"),
+					"title": strProp(d(prompts.ToolSpecSetPlanTitle)),
 					"architecture": map[string]any{
 						"type":        "object",
-						"description": "架构设计;summary 可为「不涉及」;按需 diagrams[](默认 kind=flowchart)",
+						"description": d(prompts.ToolSpecSetPlanArchitecture),
 						"properties": map[string]any{
-							"summary":  strProp("架构摘要,可为「不涉及」"),
+							"summary":  strProp(d(prompts.ToolSpecSetPlanArchitectureSummary)),
 							"diagrams": planDiagramsSchema(),
 						},
 					},
 					"data_design": map[string]any{
 						"type":        "object",
-						"description": "数据设计;summary 可为「不涉及」;实质启用时须至少一张 ER + entities[].fields;按需 diagrams[]",
+						"description": d(prompts.ToolSpecSetPlanDataDesign),
 						"properties": map[string]any{
-							"summary": strProp("数据设计摘要,可为「不涉及」"),
+							"summary": strProp(d(prompts.ToolSpecSetPlanDataDesignSummary)),
 							"entities": map[string]any{
 								"type": "array",
 								"items": map[string]any{
 									"type": "object",
 									"properties": map[string]any{
-										"name": strProp("实体名"),
+										"name": strProp(d(prompts.ToolSpecEntityName)),
 										"fields": map[string]any{
 											"type":        "array",
-											"description": "结构化表字段(实质 data_design 必填);name+type 必填",
+											"description": d(prompts.ToolSpecSetPlanDataDesignEntitiesItemFields),
 											"items": map[string]any{
 												"type": "object",
 												"properties": map[string]any{
-													"name":        strProp("字段名"),
-													"type":        strProp("字段类型"),
-													"pk":          map[string]any{"type": "boolean", "description": "可选:主键"},
-													"nullable":    map[string]any{"type": "boolean", "description": "可选:可空"},
-													"fk":          strProp("可选:外键引用,如 Entity.field"),
-													"description": strProp("可选:说明"),
+													"name":        strProp(d(prompts.ToolSpecSetPlanDataDesignEntitiesItemFieldsItemName)),
+													"type":        strProp(d(prompts.ToolSpecSetPlanDataDesignEntitiesItemFieldsItemType)),
+													"pk":          map[string]any{"type": "boolean", "description": d(prompts.ToolSpecSetPlanDataDesignEntitiesItemFieldsItemPk)},
+													"nullable":    map[string]any{"type": "boolean", "description": d(prompts.ToolSpecSetPlanDataDesignEntitiesItemFieldsItemNullable)},
+													"fk":          strProp(d(prompts.ToolSpecSetPlanDataDesignEntitiesItemFieldsItemFk)),
+													"description": strProp(d(prompts.ToolSpecOptionalDescription)),
 												},
 												"required": []string{"name", "type"},
 											},
 										},
-										"description":   strProp("可选:说明"),
-										"relationships": strList("可选:实体级关系说明"),
+										"description":   strProp(d(prompts.ToolSpecOptionalDescription)),
+										"relationships": strList(d(prompts.ToolSpecSetPlanDataDesignEntitiesItemRelationships)),
 									},
 									"required": []string{"name"},
 								},
 							},
-							"relationships": strList("可选:顶层关系说明"),
+							"relationships": strList(d(prompts.ToolSpecSetPlanDataDesignRelationships)),
 							"diagrams":      planDiagramsSchema(),
 						},
 					},
 					"interfaces": map[string]any{
 						"type":        "array",
-						"description": "接口列表;不涉及时用 [{name:\"不涉及\",summary:\"…\"}];项可选 diagrams[]",
+						"description": d(prompts.ToolSpecSetPlanInterfaces),
 						"items": map[string]any{
 							"type": "object",
 							"properties": map[string]any{
-								"name":      strProp("接口名"),
-								"kind":      strProp("可选:software|user|…"),
-								"direction": strProp("可选:in|out|inout"),
-								"summary":   strProp("可选:摘要"),
-								"detail":    strProp("可选:细节"),
+								"name":      strProp(d(prompts.ToolSpecInterfaceName)),
+								"kind":      strProp(d(prompts.ToolSpecSetPlanInterfacesItemKind)),
+								"direction": strProp(d(prompts.ToolSpecSetPlanInterfacesItemDirection)),
+								"summary":   strProp(d(prompts.ToolSpecSetPlanInterfacesItemSummary)),
+								"detail":    strProp(d(prompts.ToolSpecOptionalDetail)),
 								"diagrams":  planDiagramsSchema(),
 							},
 							"required": []string{"name"},
@@ -596,14 +579,14 @@ func artifactTools() []map[string]any {
 					},
 					"components": map[string]any{
 						"type":        "array",
-						"description": "组件列表;不涉及时用 [{name:\"不涉及\"}];项可选 diagrams[]",
+						"description": d(prompts.ToolSpecSetPlanComponents),
 						"items": map[string]any{
 							"type": "object",
 							"properties": map[string]any{
-								"name":           strProp("组件/文件名"),
-								"responsibility": strProp("可选:职责"),
-								"dependencies":   strList("可选:依赖"),
-								"detail":         strProp("可选:细节"),
+								"name":           strProp(d(prompts.ToolSpecSetPlanComponentsItemName)),
+								"responsibility": strProp(d(prompts.ToolSpecSetPlanComponentsItemResponsibility)),
+								"dependencies":   strList(d(prompts.ToolSpecSetPlanComponentsItemDependencies)),
+								"detail":         strProp(d(prompts.ToolSpecOptionalDetail)),
 								"diagrams":       planDiagramsSchema(),
 							},
 							"required": []string{"name"},
@@ -611,29 +594,29 @@ func artifactTools() []map[string]any {
 					},
 					"interaction": map[string]any{
 						"type":        "object",
-						"description": "交互设计;summary 可为「不涉及」;按需 diagrams[](默认 kind=sequence)",
+						"description": d(prompts.ToolSpecSetPlanInteraction),
 						"properties": map[string]any{
-							"summary":  strProp("交互摘要,可为「不涉及」"),
+							"summary":  strProp(d(prompts.ToolSpecSetPlanInteractionSummary)),
 							"diagrams": planDiagramsSchema(),
 						},
 					},
-					"test_design": strProp("测试设计说明,可为「不涉及」"),
+					"test_design": strProp(d(prompts.ToolSpecSetPlanTestDesign)),
 					"goals": map[string]any{
 						"type":        "array",
-						"description": "大目标列表(每个含 title 与可选 subgoals 小目标)",
+						"description": d(prompts.ToolSpecSetPlanGoals),
 						"items": map[string]any{
 							"type": "object",
 							"properties": map[string]any{
-								"title":  strProp("大目标标题"),
-								"detail": strProp("可选:大目标说明"),
+								"title":  strProp(d(prompts.ToolSpecSetPlanGoalsItemTitle)),
+								"detail": strProp(d(prompts.ToolSpecSetPlanGoalsItemDetail)),
 								"subgoals": map[string]any{
 									"type":        "array",
-									"description": "该大目标下的小目标(叶子,不能再嵌套)",
+									"description": d(prompts.ToolSpecSetPlanGoalsItemSubgoals),
 									"items": map[string]any{
 										"type": "object",
 										"properties": map[string]any{
-											"title":  strProp("小目标标题"),
-											"detail": strProp("可选:小目标说明"),
+											"title":  strProp(d(prompts.ToolSpecSetPlanGoalsItemSubgoalsItemTitle)),
+											"detail": strProp(d(prompts.ToolSpecSetPlanGoalsItemSubgoalsItemDetail)),
 										},
 										"required": []string{"title"},
 									},
@@ -648,90 +631,85 @@ func artifactTools() []map[string]any {
 		},
 		{
 			"name":        "get_plan",
-			"description": "读取本次运行的全局计划(plan.json,含每项 status)。实现(implement)节点消费计划时使用。",
+			"description": d(prompts.ToolSpecGetPlan),
 			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
 		},
 		{
-			"name": "update_plan_status",
-			"description": "仅实现(implement)节点可用:更新某个计划项的进度状态(只改状态,不改计划结构)。" +
-				"id 为大目标(如 g1)或小目标(如 g1.2);status 取 pending|in_progress|done。开始一项前标 in_progress,完成后标 done。",
+			"name":        "update_plan_status",
+			"description": d(prompts.ToolSpecUpdatePlanStatus),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"id":     strProp("计划项 id,如 g1 或 g1.2"),
+					"id":     strProp(d(prompts.ToolSpecUpdatePlanStatusID)),
 					"status": strProp("pending|in_progress|done"),
 				},
 				"required": []string{"id", "status"},
 			},
 		},
 		{
-			"name": "set_clarified_requirement",
-			"description": "仅澄清(react)、Grasp 节点,或可复审 Agent 节点的复审阶段可用:写入结构化需求规格(对齐 ISO/IEC/IEEE 29148 SRS 与 PRD 子集)。" +
-				"在澄清节点这是唯一结构化交付;在 Grasp 节点这是两份强制交付之一(另一份是 set_plan)。信息充分后调用它。" +
-				"视觉/文案预览材料应 write_artifact 后立刻 set_artifact_preview,不要把需求规格写成普通产物文件。" +
-				"澄清是门禁:调用前所有不确定的点都应已通过 ask_question 让用户确认,open_questions 必须为空,否则平台会驳回并要求继续澄清。" +
-				"禁止写入排期/里程碑/交付日期,禁止写入技术选型、架构或详细 API/DB 设计(留给调研/方案节点)。",
+			"name":        "set_clarified_requirement",
+			"description": d(prompts.ToolSpecSetClarifiedRequirement),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"title":           strProp("需求标题"),
-					"summary":         strProp("需求整体概述(1-3 句)"),
-					"background":      strProp("背景与问题陈述"),
-					"work_kind":       strProp("工作类型 bug|feature|other;Grasp 必填,独立澄清节点可缺省"),
-					"goals":           strList("产品/功能目标(至少 1 条)"),
-					"success_metrics": strList("可选:成功指标"),
-					"in_scope":        strList("范围内事项(至少 1 条)"),
-					"out_of_scope":    strList("明确不做的范围(至少 1 条)"),
-					"personas": objList("可选:用户画像", map[string]any{
-						"name":        strProp("画像名称"),
-						"description": strProp("可选:描述"),
-						"goals":       strList("可选:该用户目标"),
+					"title":           strProp(d(prompts.ToolSpecRequirementTitle)),
+					"summary":         strProp(d(prompts.ToolSpecSetClarifiedRequirementSummary)),
+					"background":      strProp(d(prompts.ToolSpecSetClarifiedRequirementBackground)),
+					"work_kind":       strProp(d(prompts.ToolSpecSetClarifiedRequirementWorkKind)),
+					"goals":           strList(d(prompts.ToolSpecSetClarifiedRequirementGoals)),
+					"success_metrics": strList(d(prompts.ToolSpecSetClarifiedRequirementSuccessMetrics)),
+					"in_scope":        strList(d(prompts.ToolSpecSetClarifiedRequirementInScope)),
+					"out_of_scope":    strList(d(prompts.ToolSpecSetClarifiedRequirementOutOfScope)),
+					"personas": objList(d(prompts.ToolSpecSetClarifiedRequirementPersonas), map[string]any{
+						"name":        strProp(d(prompts.ToolSpecSetClarifiedRequirementPersonasItemName)),
+						"description": strProp(d(prompts.ToolSpecSetClarifiedRequirementPersonasItemDescription)),
+						"goals":       strList(d(prompts.ToolSpecSetClarifiedRequirementPersonasItemGoals)),
 					}, "name"),
-					"user_scenarios": objList("可选:用户场景", map[string]any{
-						"name":    strProp("场景名称"),
-						"actor":   strProp("可选:角色"),
-						"trigger": strProp("可选:触发条件"),
-						"flow":    strProp("可选:主流程"),
-						"outcome": strProp("可选:期望结果"),
+					"user_scenarios": objList(d(prompts.ToolSpecSetClarifiedRequirementUserScenarios), map[string]any{
+						"name":    strProp(d(prompts.ToolSpecSetClarifiedRequirementUserScenariosItemName)),
+						"actor":   strProp(d(prompts.ToolSpecSetClarifiedRequirementUserScenariosItemActor)),
+						"trigger": strProp(d(prompts.ToolSpecSetClarifiedRequirementUserScenariosItemTrigger)),
+						"flow":    strProp(d(prompts.ToolSpecSetClarifiedRequirementUserScenariosItemFlow)),
+						"outcome": strProp(d(prompts.ToolSpecSetClarifiedRequirementUserScenariosItemOutcome)),
 					}, "name"),
-					"functional_requirements": objList("功能需求列表(至少 1 条)", map[string]any{
-						"title":               strProp("需求标题"),
-						"detail":              strProp("需求说明"),
-						"priority":            strProp("优先级 must|should|could,缺省 must"),
-						"acceptance_criteria": strList("验收标准(至少 1 条)"),
-						"scenario_ids":        strList("可选:关联用户场景 id,如 s1"),
+					"functional_requirements": objList(d(prompts.ToolSpecSetClarifiedRequirementFunctionalRequirements), map[string]any{
+						"title":               strProp(d(prompts.ToolSpecRequirementTitle)),
+						"detail":              strProp(d(prompts.ToolSpecSetClarifiedRequirementFunctionalRequirementsItemDetail)),
+						"priority":            strProp(d(prompts.ToolSpecSetClarifiedRequirementFunctionalRequirementsItemPriority)),
+						"acceptance_criteria": strList(d(prompts.ToolSpecSetClarifiedRequirementFunctionalRequirementsItemAcceptanceCriteria)),
+						"scenario_ids":        strList(d(prompts.ToolSpecSetClarifiedRequirementFunctionalRequirementsItemScenarioIds)),
 					}, "title", "detail", "acceptance_criteria"),
-					"non_functional_requirements": objList("可选:非功能需求", map[string]any{
-						"category": strProp("类别: performance|security|usability|reliability|compatibility|other"),
-						"detail":   strProp("非功能需求说明"),
-						"metric":   strProp("可选:可度量指标"),
+					"non_functional_requirements": objList(d(prompts.ToolSpecSetClarifiedRequirementNonFunctionalRequirements), map[string]any{
+						"category": strProp(d(prompts.ToolSpecSetClarifiedRequirementNonFunctionalRequirementsItemCategory)),
+						"detail":   strProp(d(prompts.ToolSpecSetClarifiedRequirementNonFunctionalRequirementsItemDetail)),
+						"metric":   strProp(d(prompts.ToolSpecSetClarifiedRequirementNonFunctionalRequirementsItemMetric)),
 					}, "detail"),
-					"external_interfaces": objList("可选:外部接口(轻量,不做协议设计)", map[string]any{
-						"name":        strProp("接口名"),
+					"external_interfaces": objList(d(prompts.ToolSpecSetClarifiedRequirementExternalInterfaces), map[string]any{
+						"name":        strProp(d(prompts.ToolSpecInterfaceName)),
 						"kind":        strProp("user|system|hardware|software|communication"),
 						"direction":   strProp("in|out|both"),
-						"description": strProp("可选:说明"),
+						"description": strProp(d(prompts.ToolSpecOptionalDescription)),
 					}, "name"),
-					"data_entities": objList("可选:逻辑数据实体(轻量,不做 schema 设计)", map[string]any{
-						"name":        strProp("实体名"),
-						"description": strProp("可选:说明"),
-						"attributes":  strList("可选:关键属性意图"),
+					"data_entities": objList(d(prompts.ToolSpecSetClarifiedRequirementDataEntities), map[string]any{
+						"name":        strProp(d(prompts.ToolSpecEntityName)),
+						"description": strProp(d(prompts.ToolSpecOptionalDescription)),
+						"attributes":  strList(d(prompts.ToolSpecSetClarifiedRequirementDataEntitiesItemAttributes)),
 					}, "name"),
-					"business_rules": strList("可选:业务规则"),
-					"edge_cases":     strList("可选:边界与异常"),
-					"assumptions":    strList("假设(至少 1 条;无则写明确「无额外假设(已与用户确认)」)"),
-					"dependencies":   strList("依赖(至少 1 条;无则写明确「无额外依赖(已与用户确认)」)"),
-					"constraints":    strList("约束(至少 1 条;无则写明确「无额外约束(已与用户确认)」)"),
-					"limitations":    strList("可选:限制"),
-					"risks": objList("可选:需求/范围风险", map[string]any{
-						"description": strProp("风险描述"),
-						"mitigation":  strProp("可选:缓解措施"),
+					"business_rules": strList(d(prompts.ToolSpecSetClarifiedRequirementBusinessRules)),
+					"edge_cases":     strList(d(prompts.ToolSpecSetClarifiedRequirementEdgeCases)),
+					"assumptions":    strList(d(prompts.ToolSpecSetClarifiedRequirementAssumptions)),
+					"dependencies":   strList(d(prompts.ToolSpecSetClarifiedRequirementDependencies)),
+					"constraints":    strList(d(prompts.ToolSpecSetClarifiedRequirementConstraints)),
+					"limitations":    strList(d(prompts.ToolSpecSetClarifiedRequirementLimitations)),
+					"risks": objList(d(prompts.ToolSpecSetClarifiedRequirementRisks), map[string]any{
+						"description": strProp(d(prompts.ToolSpecSetClarifiedRequirementRisksItemDescription)),
+						"mitigation":  strProp(d(prompts.ToolSpecSetClarifiedRequirementRisksItemMitigation)),
 					}, "description"),
-					"glossary": objList("可选:术语表", map[string]any{
-						"term":       strProp("术语"),
-						"definition": strProp("定义"),
+					"glossary": objList(d(prompts.ToolSpecSetClarifiedRequirementGlossary), map[string]any{
+						"term":       strProp(d(prompts.ToolSpecSetClarifiedRequirementGlossaryItemTerm)),
+						"definition": strProp(d(prompts.ToolSpecSetClarifiedRequirementGlossaryItemDefinition)),
 					}, "term", "definition"),
-					"open_questions": strList("结束澄清时必须为空:任何待确认的问题都应先用 ask_question 让用户拍板,不要留在这里"),
+					"open_questions": strList(d(prompts.ToolSpecSetClarifiedRequirementOpenQuestions)),
 				},
 				"required": []string{
 					"title", "summary", "background", "goals", "in_scope", "out_of_scope",
@@ -739,40 +717,36 @@ func artifactTools() []map[string]any {
 				},
 			},
 		},
-		getTool("get_clarified_requirement", "读取本次运行的需求澄清结论(clarified_requirement.json)。"),
+		getTool("get_clarified_requirement", d(prompts.ToolSpecGetClarifiedRequirement)),
 		{
-			"name": "set_root_cause",
-			"description": "仅 Grasp 可用:提交一份问题根因 JSON(root_cause.json)。" +
-				"仅当清需求 work_kind 为 bug(或尚未写入清需求)时可写;非 bug 直接拒绝。" +
-				"必填 title/summary/symptom/expected/actual/reproduction/impact/root_cause/evidence/diagrams。" +
-				"根因须是原因说明,不接受只有符号名;不接受修复步骤、补丁或日期字段。图源按计划图同一套 Mermaid 11 规则校验。" +
-				"普通 write_artifact 或 page.html 都不算交付。",
+			"name":        "set_root_cause",
+			"description": d(prompts.ToolSpecSetRootCause),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"title":        strProp("报告标题,也是卡片摘录标题"),
-					"summary":      strProp("一段话概述,也是卡片摘录正文"),
-					"symptom":      strProp("观察到的现象"),
-					"expected":     strProp("期望行为"),
-					"actual":       strProp("实际行为"),
-					"reproduction": strList("复现步骤(至少一步)"),
-					"impact":       strProp("影响谁、影响什么"),
-					"root_cause":   strProp("为什么会出现,不能只有符号名"),
-					"evidence": objList("支撑根因的文字证据(至少 1 条)", map[string]any{
-						"title":  strProp("证据标题"),
-						"detail": strProp("证据详情"),
+					"title":        strProp(d(prompts.ToolSpecSetRootCauseTitle)),
+					"summary":      strProp(d(prompts.ToolSpecSetRootCauseSummary)),
+					"symptom":      strProp(d(prompts.ToolSpecSetRootCauseSymptom)),
+					"expected":     strProp(d(prompts.ToolSpecSetRootCauseExpected)),
+					"actual":       strProp(d(prompts.ToolSpecSetRootCauseActual)),
+					"reproduction": strList(d(prompts.ToolSpecSetRootCauseReproduction)),
+					"impact":       strProp(d(prompts.ToolSpecSetRootCauseImpact)),
+					"root_cause":   strProp(d(prompts.ToolSpecSetRootCauseRootCause)),
+					"evidence": objList(d(prompts.ToolSpecSetRootCauseEvidence), map[string]any{
+						"title":  strProp(d(prompts.ToolSpecSetRootCauseEvidenceItemTitle)),
+						"detail": strProp(d(prompts.ToolSpecSetRootCauseEvidenceItemDetail)),
 					}, "title", "detail"),
-					"diagrams": objList("至少一张图;图种 flowchart|sequence|activity|chart|other", map[string]any{
+					"diagrams": objList(d(prompts.ToolSpecSetRootCauseDiagrams), map[string]any{
 						"kind":    strProp("flowchart|sequence|activity|chart|other"),
-						"title":   strProp("与 caption 至少有一个非空"),
-						"format":  strProp("缺省 mermaid"),
-						"source":  strProp("非空图源"),
-						"caption": strProp("可选图注"),
+						"title":   strProp(d(prompts.ToolSpecSetRootCauseDiagramsItemTitle)),
+						"format":  strProp(d(prompts.ToolSpecSetRootCauseDiagramsItemFormat)),
+						"source":  strProp(d(prompts.ToolSpecSetRootCauseDiagramsItemSource)),
+						"caption": strProp(d(prompts.ToolSpecSetRootCauseDiagramsItemCaption)),
 					}, "source"),
-					"ruled_out":            strList("可选:已排除的假设"),
-					"contributing_factors": strList("可选:促成因素"),
-					"affected_scope":       strProp("可选:影响范围"),
-					"causal_chain":         strProp("可选:一句话补充图示的因果链"),
+					"ruled_out":            strList(d(prompts.ToolSpecSetRootCauseRuledOut)),
+					"contributing_factors": strList(d(prompts.ToolSpecSetRootCauseContributingFactors)),
+					"affected_scope":       strProp(d(prompts.ToolSpecSetRootCauseAffectedScope)),
+					"causal_chain":         strProp(d(prompts.ToolSpecSetRootCauseCausalChain)),
 				},
 				"required": []string{
 					"title", "summary", "symptom", "expected", "actual",
@@ -780,221 +754,202 @@ func artifactTools() []map[string]any {
 				},
 			},
 		},
-		getTool("get_root_cause", "读回当前运行已写入的根因 JSON(root_cause.json),供前端渲染与本节点复核。"),
+		getTool("get_root_cause", d(prompts.ToolSpecGetRootCause)),
 		{
-			"name": "set_research",
-			"description": "仅调研(research)、Grasp 节点,或可复审 Agent 节点的复审阶段可用:写入结构化的技术调研结论(technical spike)。" +
-				"在调研节点这是唯一交付;在 Grasp 节点为可选(有助于拍板,不是完成条件)。",
+			"name":        "set_research",
+			"description": d(prompts.ToolSpecSetResearch),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"title":   strProp("可选:调研标题"),
-					"summary": strProp("调研概述"),
-					"questions": objList("调研问题及结论", map[string]any{
-						"question": strProp("调研问题"),
-						"answer":   strProp("可选:结论/答案"),
+					"title":   strProp(d(prompts.ToolSpecSetResearchTitle)),
+					"summary": strProp(d(prompts.ToolSpecSetResearchSummary)),
+					"questions": objList(d(prompts.ToolSpecSetResearchQuestions), map[string]any{
+						"question": strProp(d(prompts.ToolSpecSetResearchQuestionsItemQuestion)),
+						"answer":   strProp(d(prompts.ToolSpecSetResearchQuestionsItemAnswer)),
 					}, "question"),
-					"findings": objList("关键发现", map[string]any{
-						"title":  strProp("发现标题"),
-						"detail": strProp("可选:详情"),
+					"findings": objList(d(prompts.ToolSpecSetResearchFindings), map[string]any{
+						"title":  strProp(d(prompts.ToolSpecSetResearchFindingsItemTitle)),
+						"detail": strProp(d(prompts.ToolSpecOptionalDetails)),
 					}, "title"),
-					"recommendation": strProp("可选:建议方向"),
-					"references":     strList("可选:参考链接/资料"),
-					"follow_ups":     strList("可选:后续任务"),
+					"recommendation": strProp(d(prompts.ToolSpecSetResearchRecommendation)),
+					"references":     strList(d(prompts.ToolSpecSetResearchReferences)),
+					"follow_ups":     strList(d(prompts.ToolSpecSetResearchFollowUps)),
 				},
 				"required": []string{"summary"},
 			},
 		},
-		getTool("get_research", "读取本次运行的调研结论(research.json)。"),
+		getTool("get_research", d(prompts.ToolSpecGetResearch)),
 		{
-			"name": "set_test_result",
-			"description": "仅测试(test)节点可用:写入结构化的测试总结报告(对齐 IEEE 829 Test Summary Report)。" +
-				"这是测试节点的唯一交付。",
+			"name":        "set_test_result",
+			"description": d(prompts.ToolSpecSetTestResult),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"summary": strProp("测试总体结论"),
-					"cases": objList("测试用例结果", map[string]any{
-						"name":   strProp("用例名称"),
-						"status": strProp("passed|failed|skipped;只有实际执行且通过才写 passed,未执行写 skipped"),
-						"detail": strProp("说明;status=skipped 时必填,写明未执行的原因"),
+					"summary": strProp(d(prompts.ToolSpecSetTestResultSummary)),
+					"cases": objList(d(prompts.ToolSpecSetTestResultCases), map[string]any{
+						"name":   strProp(d(prompts.ToolSpecSetTestResultCasesItemName)),
+						"status": strProp(d(prompts.ToolSpecSetTestResultCasesItemStatus)),
+						"detail": strProp(d(prompts.ToolSpecSetTestResultCasesItemDetail)),
 					}, "name", "status"),
-					"defects": objList("发现的缺陷", map[string]any{
-						"title":    strProp("缺陷标题"),
-						"severity": strProp("可选:严重级别"),
-						"detail":   strProp("可选:详情"),
+					"defects": objList(d(prompts.ToolSpecSetTestResultDefects), map[string]any{
+						"title":    strProp(d(prompts.ToolSpecSetTestResultDefectsItemTitle)),
+						"severity": strProp(d(prompts.ToolSpecSetTestResultDefectsItemSeverity)),
+						"detail":   strProp(d(prompts.ToolSpecOptionalDetails)),
 					}, "title"),
-					"variances":  strProp("可选:与计划的偏差"),
-					"assessment": strProp("可选:综合评估/是否可发布"),
-					"plan_coverage": objList("有 plan 叶子时必填:逐叶子声明是否通过、非空 evidence,并用 cases 引用验证它的用例;"+
-						"须覆盖全部叶子,全部 passed=true 且引用的用例全部 passed,否则测试门禁失败并回修。无 plan 叶子时可省略", map[string]any{
-						"plan_id":  strProp("计划叶子 id(如 g1 或 g1.2)"),
-						"title":    strProp("可选:叶子标题,便于阅读"),
-						"passed":   map[string]any{"type": "boolean", "description": "该叶子是否通过;引用的用例有 skipped/failed 时必须为 false"},
-						"evidence": strProp("非空证据:执行了什么、看到了什么结果"),
-						"cases":    strList("验证该叶子的用例名,须与 cases[].name 完全一致,至少一个"),
+					"variances":  strProp(d(prompts.ToolSpecSetTestResultVariances)),
+					"assessment": strProp(d(prompts.ToolSpecSetTestResultAssessment)),
+					"plan_coverage": objList(d(prompts.ToolSpecSetTestResultPlanCoverage), map[string]any{
+						"plan_id":  strProp(d(prompts.ToolSpecSetTestResultPlanCoverageItemPlanID)),
+						"title":    strProp(d(prompts.ToolSpecSetTestResultPlanCoverageItemTitle)),
+						"passed":   map[string]any{"type": "boolean", "description": d(prompts.ToolSpecSetTestResultPlanCoverageItemPassed)},
+						"evidence": strProp(d(prompts.ToolSpecSetTestResultPlanCoverageItemEvidence)),
+						"cases":    strList(d(prompts.ToolSpecSetTestResultPlanCoverageItemCases)),
 					}, "plan_id", "passed", "evidence", "cases"),
-					"screenshots": objList("可选:0-10 张浏览器/UI 测试截图,仅在做了浏览器/UI 测试时提供;超过 10 张会被截断。"+
-						"必须先用沙箱内的 `artifact-upload <文件>` CLI 上传截图文件,再用它打印出的产物名填 artifact 字段;不支持内联 base64", map[string]any{
-						"artifact": strProp("引用由 `artifact-upload <文件>` 上传得到的截图产物名"),
-						"mimeType": strProp("可选:图片 MIME,默认按产物名后缀推断(image/png)"),
-						"caption":  strProp("可选:截图说明"),
+					"screenshots": objList(d(prompts.ToolSpecSetTestResultScreenshots), map[string]any{
+						"artifact": strProp(d(prompts.ToolSpecSetTestResultScreenshotsItemArtifact)),
+						"mimeType": strProp(d(prompts.ToolSpecSetTestResultScreenshotsItemMimeType)),
+						"caption":  strProp(d(prompts.ToolSpecSetTestResultScreenshotsItemCaption)),
 					}, "artifact"),
 				},
 				"required": []string{"summary"},
 			},
 		},
-		getTool("get_test_result", "读取本次运行的测试结果(test_result.json)。"),
+		getTool("get_test_result", d(prompts.ToolSpecGetTestResult)),
 		{
-			"name": "set_review",
-			"description": "仅评审(review)节点可用:写入结构化的代码/设计评审结论(含结论与按严重度排序的意见)。" +
-				"这是评审节点的唯一交付。",
+			"name":        "set_review",
+			"description": d(prompts.ToolSpecSetReview),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"summary": strProp("评审概述"),
-					"verdict": strProp("结论 approve|approve_with_comments|request_changes|reject"),
-					"findings": objList("评审意见", map[string]any{
+					"summary": strProp(d(prompts.ToolSpecSetReviewSummary)),
+					"verdict": strProp(d(prompts.ToolSpecSetReviewVerdict)),
+					"findings": objList(d(prompts.ToolSpecSetReviewFindings), map[string]any{
 						"severity":   strProp("critical|high|medium|low"),
-						"file":       strProp("可选:文件"),
-						"line":       map[string]any{"type": "integer", "description": "可选:行号"},
-						"title":      strProp("意见标题"),
-						"detail":     strProp("可选:详情"),
-						"suggestion": strProp("可选:修改建议"),
+						"file":       strProp(d(prompts.ToolSpecSetReviewFindingsItemFile)),
+						"line":       map[string]any{"type": "integer", "description": d(prompts.ToolSpecSetReviewFindingsItemLine)},
+						"title":      strProp(d(prompts.ToolSpecSetReviewFindingsItemTitle)),
+						"detail":     strProp(d(prompts.ToolSpecOptionalDetails)),
+						"suggestion": strProp(d(prompts.ToolSpecSetReviewFindingsItemSuggestion)),
 					}, "title", "severity"),
-					"action_items": strList("可选:需处理事项"),
+					"action_items": strList(d(prompts.ToolSpecSetReviewActionItems)),
 				},
 				"required": []string{"summary", "verdict"},
 			},
 		},
-		getTool("get_review", "读取本次运行的评审结论(review.json)。"),
+		getTool("get_review", d(prompts.ToolSpecGetReview)),
 		{
-			"name": "set_implementation_result",
-			"description": "仅实现(implement)节点可用:写入结构化的实现结果说明(对齐 PR 描述规范)。" +
-				"在完成计划实现后调用,概述改动、测试与影响。",
+			"name":        "set_implementation_result",
+			"description": d(prompts.ToolSpecSetImplementationResult),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"summary":     strProp("实现概述"),
-					"change_type": strProp("可选:feature|fix|refactor|docs|test|chore"),
-					"changed_areas": objList("主要改动点", map[string]any{
-						"title":  strProp("改动点标题"),
-						"detail": strProp("可选:详情"),
+					"summary":     strProp(d(prompts.ToolSpecSetImplementationResultSummary)),
+					"change_type": strProp(d(prompts.ToolSpecSetImplementationResultChangeType)),
+					"changed_areas": objList(d(prompts.ToolSpecSetImplementationResultChangedAreas), map[string]any{
+						"title":  strProp(d(prompts.ToolSpecSetImplementationResultChangedAreasItemTitle)),
+						"detail": strProp(d(prompts.ToolSpecOptionalDetails)),
 					}, "title"),
-					"tests":            strList("可选:测试情况"),
-					"breaking_changes": strList("可选:破坏性变更"),
-					"follow_ups":       strList("可选:后续事项"),
+					"tests":            strList(d(prompts.ToolSpecSetImplementationResultTests)),
+					"breaking_changes": strList(d(prompts.ToolSpecSetImplementationResultBreakingChanges)),
+					"follow_ups":       strList(d(prompts.ToolSpecSetImplementationResultFollowUps)),
 				},
 				"required": []string{"summary"},
 			},
 		},
-		getTool("get_implementation_result", "读取本次运行的实现结果(implementation_result.json)。"),
+		getTool("get_implementation_result", d(prompts.ToolSpecGetImplementationResult)),
 		{
-			"name": "set_merge_request",
-			"description": "仅交付(deliver)节点可用:写入结构化的合并请求结果(merge_request.json),每个有改动的仓库一条。" +
-				"把目标分支合入工作分支、创建或复用 MR/PR 后调用,如实填写链接与状态;state 不是 unsupported 时 url 必填。",
+			"name":        "set_merge_request",
+			"description": d(prompts.ToolSpecSetMergeRequest),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"summary": strProp("交付概述"),
-					"items": objList("每个仓库的合并请求", map[string]any{
-						"repo":         strProp("仓库名(/root/workspace/<name>)"),
-						"sourceBranch": strProp("源分支(工作分支)"),
-						"targetBranch": strProp("目标分支"),
-						"url":          strProp("MR/PR 链接;state=unsupported 时可省略"),
+					"summary": strProp(d(prompts.ToolSpecSetMergeRequestSummary)),
+					"items": objList(d(prompts.ToolSpecSetMergeRequestItem), map[string]any{
+						"repo":         strProp(d(prompts.ToolSpecSetMergeRequestItemItemRepo)),
+						"sourceBranch": strProp(d(prompts.ToolSpecSetMergeRequestItemItemSourceBranch)),
+						"targetBranch": strProp(d(prompts.ToolSpecSetMergeRequestItemItemTargetBranch)),
+						"url":          strProp(d(prompts.ToolSpecSetMergeRequestItemItemURL)),
 						"provider":     strProp("github|gitlab|other"),
 						"state":        strProp("created|reused|merged|unsupported"),
-						"note":         strProp("可选:说明(unsupported 时写原因与手动操作方式)"),
+						"note":         strProp(d(prompts.ToolSpecSetMergeRequestItemItemNote)),
 					}, "repo", "sourceBranch", "targetBranch", "provider", "state"),
 				},
 				"required": []string{"summary", "items"},
 			},
 		},
-		getTool("get_merge_request", "读取本次运行的合并请求结果(merge_request.json)。"),
+		getTool("get_merge_request", d(prompts.ToolSpecGetMergeRequest)),
 		{
-			"name": "set_preflight",
-			"description": "仅环境确认(preflight)节点可用:写入已确认的环境清单(preflight.json)。" +
-				"必填 summary、confirmed=true;fields[] 每项 name+value 明文(可为空数组表示无缺口);" +
-				"unresolved 必须为空。密码与其它值一律明文。表单提交不能代替本工具。写完后按本节点完成标记契约收尾。",
+			"name":        "set_preflight",
+			"description": d(prompts.ToolSpecSetPreflight),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"summary":   strProp("核对摘要"),
-					"confirmed": map[string]any{"type": "boolean", "description": "必须为 true"},
+					"summary":   strProp(d(prompts.ToolSpecSetPreflightSummary)),
+					"confirmed": map[string]any{"type": "boolean", "description": d(prompts.ToolSpecSetPreflightConfirmed)},
 					"fields": map[string]any{
 						"type":        "array",
-						"description": "环境字段(可空);每项 name+value 必填明文",
+						"description": d(prompts.ToolSpecSetPreflightFields),
 						"items": map[string]any{
 							"type": "object",
 							"properties": map[string]any{
-								"name":         strProp("变量名"),
-								"label":        strProp("可选:显示标签"),
-								"value":        strProp("确认值(明文,含密码)"),
-								"verified":     map[string]any{"type": "boolean", "description": "可选:是否已核验"},
-								"verification": strProp("可选:sandbox_probe|user_attested|mixed"),
-								"source":       strProp("可选:form|choice|chat"),
-								"notes":        strProp("可选:核验说明"),
+								"name":         strProp(d(prompts.ToolSpecSetPreflightFieldsItemName)),
+								"label":        strProp(d(prompts.ToolSpecSetPreflightFieldsItemLabel)),
+								"value":        strProp(d(prompts.ToolSpecSetPreflightFieldsItemValue)),
+								"verified":     map[string]any{"type": "boolean", "description": d(prompts.ToolSpecSetPreflightFieldsItemVerified)},
+								"verification": strProp(d(prompts.ToolSpecSetPreflightFieldsItemVerification)),
+								"source":       strProp(d(prompts.ToolSpecSetPreflightFieldsItemSource)),
+								"notes":        strProp(d(prompts.ToolSpecSetPreflightFieldsItemNotes)),
 							},
 							"required": []string{"name", "value"},
 						},
 					},
-					"unresolved": strList("结束时必须为空"),
+					"unresolved": strList(d(prompts.ToolSpecSetPreflightUnresolved)),
 				},
 				"required": []string{"summary", "confirmed"},
 			},
 		},
-		getTool("get_preflight", "读取本次运行的环境确认清单(preflight.json)。"),
+		getTool("get_preflight", d(prompts.ToolSpecGetPreflight)),
 		{
-			"name": "set_preview",
-			"description": "仅授予了 set_preview 的 Agent 可用(包括 Solo 会话、工作流澄清、自动运行及复审):注册沙箱内应用预览端口或外部 http(s) URL。" +
-				"参数 port? 与 url? 二选一(恰好其一);label(可选)用于 UI 标签。只登记审批人要看的前端页面;后端 API、数据库等端口不要登记(页面会自己调用,登记后没有取点,还会让前端失去取点),除非用户明确要求。沙箱自带服务的端口会被拒绝。每个沙箱只保留一个活动预览,再次调用会替换当前预览。端口不必是 $PREVIEW_PORT:IP 直连时平台会把对外入口 $PREVIEW_PORT 接到该端口并注入取点脚本。登记端口后平台会把沙箱桌面浏览器(用户远程桌面里看到的那块屏幕,也是 chrome-devtools MCP 操作的浏览器)切到 http://127.0.0.1:<port>/;自测用这个地址,不要用 $PREVIEW_PORT。外部 URL 由浏览器 iframe 直连,不做服务端探测,取点可能降级。" +
-				"服务须先用 (setsid nohup <命令> </dev/null >日志 2>&1 &) 脱离你的终端启动;平台不会替你重启,还挂在终端里会返回错误和重启命令。" +
-				"这是可选预览,不是完成条件,成功后不会结束本节点。",
+			"name":        "set_preview",
+			"description": d(prompts.ToolSpecSetPreview),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"port":  map[string]any{"type": "integer", "description": "沙箱内服务监听端口(port 与 url 二选一)"},
-					"url":   strProp("外部绝对 http/https URL,可含端口(如 https://host:8443/path);port 与 url 二选一"),
-					"label": strProp("可选:UI 标签,如「前端」「Staging」"),
+					"port":  map[string]any{"type": "integer", "description": d(prompts.ToolSpecSetPreviewPort)},
+					"url":   strProp(d(prompts.ToolSpecSetPreviewURL)),
+					"label": strProp(d(prompts.ToolSpecSetPreviewLabel)),
 				},
 			},
 		},
 		{
-			"name": "set_artifact_preview",
-			"description": "把已写入的产物钉到当前 Solo 会话或工作流对话的预览界面。Solo Agent 必须授予 set_artifact_preview;工作流可用于澄清(react)、Grasp、环境确认(preflight)节点及可复审 Agent 的复审阶段。" +
-				"参数 name 为 list_artifacts / write_artifact 中的产物名,必须已存在。可多次调用切换预览;同名再次 write_artifact 后预览会热更新。" +
-				"与 ask_question.demoHtml 分工:选项级并排对比用 demoHtml;独立成稿、需热更新或取点标注用本工具。",
+			"name":        "set_artifact_preview",
+			"description": d(prompts.ToolSpecSetArtifactPreview),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"name": strProp("要预览的产物名(必填,须已存在)"),
+					"name": strProp(d(prompts.ToolSpecSetArtifactPreviewName)),
 				},
 				"required": []string{"name"},
 			},
 		},
 		{
-			"name": "node_complete",
-			"description": "所有 Agent 类节点可用:在结束本节点前标记完成结果。" +
-				"status 取 success|failed;可选 summary/error/outputs/checks。" +
-				"failed 只表示本节点无法完成工作;测试不通过、评审打回是判定结论,写入判定产物后仍标 success,平台据此走 fail 出口。" +
-				"写完产物(set_* / write_artifact)后必须调用本工具;平台先跑默认校验(产物/门禁等),通过后才可能做业务 RPC 校验。" +
-				"submit_mr 节点用 outputs.mr_url 等申报结果,平台不再代验 git 推送/MR/冲突。" +
-				"节点有下游时 handoff 必填(success 和 failed 都要),写给下游节点的交接说明,会显示在流程图上。",
+			"name":        "node_complete",
+			"description": d(prompts.ToolSpecNodeComplete),
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"status":  strProp("success|failed;判定不通过仍为 success"),
-					"summary": strProp("可选:给人看的一句话摘要"),
-					"error":   strProp("可选:status=failed 时的错误说明"),
-					"handoff": strProp("给下游节点的交接说明(有下游时必填,失败也要写;2000 字以内):做了什么、产物/分支在哪、下游需要注意或接着做什么"),
+					"status":  strProp(d(prompts.ToolSpecNodeCompleteStatus)),
+					"summary": strProp(d(prompts.ToolSpecNodeCompleteSummary)),
+					"error":   strProp(d(prompts.ToolSpecNodeCompleteError)),
+					"handoff": strProp(d(prompts.ToolSpecNodeCompleteHandoff)),
 					"outputs": map[string]any{
 						"type":        "object",
-						"description": "可选:并入节点 outputs(如 submit_mr 的 mr_url)",
+						"description": d(prompts.ToolSpecNodeCompleteOutputs),
 					},
-					"checks": objList("可选:Agent 自证清单(平台不解释业务语义)", map[string]any{
-						"name":   strProp("检查项名称"),
-						"passed": map[string]any{"type": "boolean", "description": "是否通过"},
-						"detail": strProp("可选:说明"),
+					"checks": objList(d(prompts.ToolSpecNodeCompleteChecks), map[string]any{
+						"name":   strProp(d(prompts.ToolSpecNodeCompleteChecksItemName)),
+						"passed": map[string]any{"type": "boolean", "description": d(prompts.ToolSpecNodeCompleteChecksItemPassed)},
+						"detail": strProp(d(prompts.ToolSpecOptionalDescription)),
 					}, "name", "passed"),
 				},
 				"required": []string{"status"},

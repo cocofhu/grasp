@@ -32,6 +32,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 const (
@@ -345,6 +348,8 @@ type restartModel struct {
 // calls must execute before the first run can finish.
 func (s *stack) configureRestartFixture(endpoint string, markers ...string) restartModel {
 	s.t.Helper()
+	// onboard runs the wizard in English, so the Agents get English tool results.
+	implementationWritten := prompts.Text(lang.EN, prompts.McpImplementationResultOk, nil)
 	base, err := url.Parse(endpoint)
 	if err != nil || base.Scheme != "http" || base.Hostname() != "127.0.0.1" || base.Port() == "" {
 		s.t.Fatal("restart model fixture must listen on an explicit loopback port")
@@ -358,7 +363,7 @@ func (s *stack) configureRestartFixture(endpoint string, markers ...string) rest
 				"id": "restart", "reply": marker,
 				"actions": []map[string]any{
 					{"kind": "shell", "command": command, "expect": []string{marker}},
-					{"kind": "tool", "name": "grasp-tool_set_implementation_result", "expect": []string{"已写入实现结果"},
+					{"kind": "tool", "name": "grasp-tool_set_implementation_result", "expect": []string{implementationWritten},
 						"arguments": map[string]string{"summary": marker}},
 					{"kind": "tool", "name": "grasp-tool_node_complete", "expect": []string{marker},
 						"arguments": map[string]string{"status": "success", "summary": marker, "handoff": marker}},

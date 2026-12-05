@@ -60,6 +60,13 @@ func (s *DiagnosticSource) observe(records, size int, from, to time.Time) {
 func (a *diagnosticExport) observeGateway(row models.SoloDiagnosticEvent, size int) {
 	a.instanceSource(row.SandboxID, row.Source).observe(1, size, row.At, row.At)
 	if row.Instance == "" {
+		if row.Status == "running" {
+			for _, state := range []*DiagnosticSource{a.instanceSource(row.SandboxID, row.Source), a.sources[row.Source]} {
+				if state.Reason == "" {
+					state.Status, state.Reason = "partial", "provider_instance_unavailable"
+				}
+			}
+		}
 		return
 	}
 	values := a.providers[row.SandboxID]

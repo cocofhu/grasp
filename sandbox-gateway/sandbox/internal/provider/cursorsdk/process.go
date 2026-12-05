@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -197,7 +198,7 @@ func (p *process) exitText() string {
 	if p.waitErr != nil {
 		var ee *exec.ExitError
 		if errors.As(p.waitErr, &ee) {
-			text = fmt.Sprintf("退出码=%d", ee.ExitCode())
+			text = i18n.T(i18n.ExitCode, ee.ExitCode())
 		} else {
 			text = p.waitErr.Error()
 		}

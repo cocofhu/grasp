@@ -2,9 +2,11 @@ package structured
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // PreflightArtifactName is the reserved env-checklist product for preflight nodes.
@@ -56,18 +58,18 @@ func normPreflightSource(s string) (string, bool) {
 func ParsePreflight(args map[string]any) (preflightDoc, error) {
 	var doc preflightDoc
 	if err := decodeArgs(args, &doc); err != nil {
-		return doc, fmt.Errorf("解析环境确认失败: %w", err)
+		return doc, prompts.NewError(prompts.ProductPreflightParse, prompts.Args{"Err": err})
 	}
 	doc.Summary = strings.TrimSpace(doc.Summary)
 	if doc.Summary == "" {
-		return doc, errors.New("summary 不能为空")
+		return doc, prompts.NewError(prompts.ProductSummaryRequired, nil)
 	}
 	if !doc.Confirmed {
-		return doc, errors.New("confirmed 必须为 true")
+		return doc, prompts.NewError(prompts.ProductConfirmedRequired, nil)
 	}
 	for _, u := range doc.Unresolved {
 		if strings.TrimSpace(u) != "" {
-			return doc, errors.New("unresolved 必须为空")
+			return doc, prompts.NewError(prompts.ProductUnresolvedNotEmpty, nil)
 		}
 	}
 	doc.Unresolved = nil
@@ -78,15 +80,15 @@ func ParsePreflight(args map[string]any) (preflightDoc, error) {
 		name := strings.TrimSpace(f.Name)
 		value := strings.TrimSpace(f.Value)
 		if name == "" || value == "" {
-			return doc, fmt.Errorf("fields[%d] 需要非空 name 与 value", i)
+			return doc, prompts.NewError(prompts.ProductPreflightFieldRequired, prompts.Args{"Index": i})
 		}
 		ver, ok := normPreflightVerification(f.Verification)
 		if !ok {
-			return doc, fmt.Errorf("fields[%d].verification 须为 sandbox_probe|user_attested|mixed", i)
+			return doc, prompts.NewError(prompts.ProductPreflightVerificationInvalid, prompts.Args{"Index": i})
 		}
 		src, ok := normPreflightSource(f.Source)
 		if !ok {
-			return doc, fmt.Errorf("fields[%d].source 须为 form|choice|chat", i)
+			return doc, prompts.NewError(prompts.ProductPreflightSourceInvalid, prompts.Args{"Index": i})
 		}
 		nf := preflightField{
 			Name:         name,
@@ -112,47 +114,47 @@ func ParsePreflight(args map[string]any) (preflightDoc, error) {
 
 // PreflightIncomplete reports why a stored preflight.json is not ready to
 // finish: missing/unparseable, confirmed≠true, or unresolved nonempty.
-// Empty string means the checklist is complete (including no-gap empty fields).
-func PreflightIncomplete(content string) string {
+// Nil means the checklist is complete (including no-gap empty fields).
+func PreflightIncomplete(content string) error {
 	var doc preflightDoc
 	if json.Unmarshal([]byte(content), &doc) != nil {
-		return "preflight.json 无法解析"
+		return prompts.NewError(prompts.ProductPreflightUnparsable, nil)
 	}
 	if strings.TrimSpace(doc.Summary) == "" {
-		return "summary 不能为空"
+		return prompts.NewError(prompts.ProductSummaryRequired, nil)
 	}
 	if !doc.Confirmed {
-		return "confirmed 必须为 true"
+		return prompts.NewError(prompts.ProductConfirmedRequired, nil)
 	}
 	for _, u := range doc.Unresolved {
 		if strings.TrimSpace(u) != "" {
-			return "仍有 unresolved 未决项"
+			return prompts.NewError(prompts.ProductUnresolvedLeft, nil)
 		}
 	}
 	for i, f := range doc.Fields {
 		if strings.TrimSpace(f.Name) == "" || strings.TrimSpace(f.Value) == "" {
-			return fmt.Sprintf("fields[%d] 缺少 name 或 value", i)
+			return prompts.NewError(prompts.ProductPreflightFieldIncomplete, prompts.Args{"Index": i})
 		}
 	}
-	return ""
+	return nil
 }
 
 // RenderPreflightMarkdown renders preflight.json. Raw content on parse error.
-func RenderPreflightMarkdown(content string) string {
+func RenderPreflightMarkdown(l lang.Tag, content string) string {
 	var doc preflightDoc
 	if json.Unmarshal([]byte(content), &doc) != nil || strings.TrimSpace(doc.Summary) == "" {
 		return content
 	}
 	var b strings.Builder
-	b.WriteString("### 环境确认\n\n")
+	b.WriteString(prompts.Text(l, prompts.MarkdownPreflight, nil))
 	b.WriteString(doc.Summary + "\n")
 	if doc.Confirmed {
-		b.WriteString("\n**已确认**\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownPreflightConfirmed, nil))
 	} else {
-		b.WriteString("\n**未确认**\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownPreflightUnconfirmed, nil))
 	}
 	if len(doc.Fields) > 0 {
-		b.WriteString("\n#### 字段\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownPreflightFields, nil))
 		for _, f := range doc.Fields {
 			label := f.Label
 			if label == "" {
@@ -171,6 +173,6 @@ func RenderPreflightMarkdown(content string) string {
 			b.WriteString("\n")
 		}
 	}
-	writeBulletSection(&b, "未决项", doc.Unresolved)
+	writeBulletSection(&b, prompts.Text(l, prompts.MarkdownUnresolved, nil), doc.Unresolved)
 	return strings.TrimRight(b.String(), "\n")
 }

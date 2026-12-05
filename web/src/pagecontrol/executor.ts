@@ -10,12 +10,36 @@ export type PageState = {
   truncated: boolean
 }
 
+/**
+ * code names the executor's own outcome; the server words it for the Agent in
+ * its language. error and note pass through what the page controller said.
+ */
 export type PageResult = {
   ok: boolean
+  code?: PageResultCode
+  params?: Record<string, string | number>
   error?: string
   note?: string
   state?: PageState
 }
+
+export type PageResultCode =
+  | 'cancelled'
+  | 'state_missing'
+  | 'state_reloaded'
+  | 'state_expired'
+  | 'element_missing'
+  | 'element_detached'
+  | 'index_missing'
+  | 'clicked'
+  | 'clicked_new_tab'
+  | 'password_rejected'
+  | 'password_typed'
+  | 'typed'
+  | 'selected'
+  | 'action_unsupported'
+
+type Refusal = Pick<PageResult, 'code' | 'params'>
 
 type ExecutorOptions = {
   /** Hides Grasp's own UI while the page is read so it never shows up as page content. */
@@ -97,7 +121,7 @@ function hidePasswordAttrs(): () => void {
 }
 
 function abortError(signal?: AbortSignal): PageResult | null {
-  return signal?.aborted ? { ok: false, error: '操作已取消' } : null
+  return signal?.aborted ? { ok: false, code: 'cancelled' } : null
 }
 
 /** Resolves once the DOM has been quiet for idleMs, or after maxMs. */
@@ -190,18 +214,17 @@ export function createExecutor(opts: ExecutorOptions = {}) {
     return { stateId: current, url: bs.url, title: bs.title, content, truncated }
   }
 
-  function checkState(args: Record<string, unknown>): string | null {
+  function checkState(args: Record<string, unknown>): Refusal | null {
     const id = typeof args.stateId === 'string' ? args.stateId : ''
-    if (!current) return '页面还没有读取过状态,请先调用 page_state'
+    if (!current) return { code: 'state_missing' }
     if (id === current) return null
-    if (!id.startsWith(pageId + '-')) return '页面已刷新或跳转,这个 stateId 已失效;请先调用 page_state'
-    return '页面状态已更新,这个 stateId 已过期;请用最近一次返回的 stateId(或先调用 page_state)'
+    return { code: id.startsWith(pageId + '-') ? 'state_expired' : 'state_reloaded' }
   }
 
-  function target(index: number): { el: HTMLElement } | { error: string } {
+  function target(index: number): { el: HTMLElement } | { refusal: Refusal } {
     const el = controller().elementAt(index)
-    if (!el) return { error: `当前状态里没有序号 ${index} 的元素` }
-    if (!el.isConnected) return { error: `序号 ${index} 的元素已不在页面上;请先调用 page_state` }
+    if (!el) return { refusal: { code: 'element_missing', params: { index } } }
+    if (!el.isConnected) return { refusal: { code: 'element_detached', params: { index } } }
     return { el }
   }
 
@@ -225,11 +248,11 @@ export function createExecutor(opts: ExecutorOptions = {}) {
       return after(signal, { ok: true, note: r.message })
     }
     const stale = checkState(args)
-    if (stale) return { ok: false, error: stale }
+    if (stale) return { ok: false, ...stale }
     const index = num(args.index)
-    if (index === null) return { ok: false, error: '缺少有效的 index' }
+    if (index === null) return { ok: false, code: 'index_missing' }
     const t = target(index)
-    if ('error' in t) return { ok: false, error: t.error }
+    if ('refusal' in t) return { ok: false, ...t.refusal }
     const c = controller()
     switch (cmd.action) {
       case 'click': {
@@ -247,25 +270,20 @@ export function createExecutor(opts: ExecutorOptions = {}) {
           window.open = open
         }
         if (!r.success) return { ok: false, error: r.message }
-        const note =
-          blank || opened
-            ? '已点击;页面打开了新标签页,新标签页不受 Agent 控制,需要时请用户在新标签页里操作'
-            : '已点击'
-        return after(signal, { ok: true, note })
+        return after(signal, { ok: true, code: blank || opened ? 'clicked_new_tab' : 'clicked' })
       }
       case 'input': {
         const text = typeof args.text === 'string' ? args.text : ''
         const secret = isPasswordField(t.el)
         const r = await c.inputText(index, text)
-        if (!r.success) return { ok: false, error: secret ? '无法在该密码框中输入' : r.message }
-        const note = secret ? '已输入密码(内容不回显)' : `已输入 ${[...text].length} 个字符`
-        return after(signal, { ok: true, note })
+        if (!r.success) return secret ? { ok: false, code: 'password_rejected' } : { ok: false, error: r.message }
+        return after(signal, secret ? { ok: true, code: 'password_typed' } : { ok: true, code: 'typed', params: { count: [...text].length } })
       }
       case 'select': {
         const option = typeof args.option === 'string' ? args.option : ''
         const r = await c.selectOption(index, option)
         if (!r.success) return { ok: false, error: r.message }
-        return after(signal, { ok: true, note: `已选择「${option}」` })
+        return after(signal, { ok: true, code: 'selected', params: { option } })
       }
       case 'scroll': {
         const pages = typeof args.pages === 'number' && args.pages > 0 ? args.pages : 1
@@ -274,7 +292,7 @@ export function createExecutor(opts: ExecutorOptions = {}) {
         return after(signal, { ok: true, note: r.message })
       }
     }
-    return { ok: false, error: `不支持的页面操作: ${cmd.action}` }
+    return { ok: false, code: 'action_unsupported', params: { action: String(cmd.action) } }
   }
 
   /** Commands run one at a time in arrival order. */

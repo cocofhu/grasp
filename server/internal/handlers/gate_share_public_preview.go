@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
 
@@ -34,7 +35,7 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 		return
 	}
 	if !h.checkPublicCSRF(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "csrf", "message": "请求未通过安全校验"})
+		writePublicError(c, errPublicCSRF, nil)
 		return
 	}
 	token := strings.TrimSpace(c.GetHeader(headerShareToken))
@@ -67,13 +68,13 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 		return
 	}
 	if lookup.Kind != models.ShareLinkKindReview || lookup.Node == nil || !lookup.Node.Caps.CanPreview() {
-		c.JSON(http.StatusForbidden, gin.H{"error": "unsupported", "message": "当前分享链不支持远程预览"})
+		writePublicError(c, apperr.New(http.StatusForbidden, apperr.SharePreviewUnsupported, "this share link does not support the remote preview", nil), nil)
 		return
 	}
 	if body.Port > 0 {
 		preview := h.publicAppPreview(lookup.Link.RunID, lookup.Link.NodeID)
 		if preview == nil || preview.Port != body.Port {
-			c.JSON(http.StatusNotFound, gin.H{"error": "port_not_registered", "message": "预览端口未注册"})
+			writePublicError(c, apperr.New(http.StatusNotFound, apperr.PortNotRegistered, "preview port is not registered", nil), nil)
 			return
 		}
 		purpose = publicTicketPurpose(*preview, purpose)

@@ -2,10 +2,11 @@ package mcp
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	s "github.com/cocofhu/grasp/internal/mcp/structured"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // PlanCoverageOK checks test_result.json plan_coverage against plan.json leaves.
@@ -20,7 +21,7 @@ import (
 //   - unknown or duplicate plan_id → fail
 //
 // Distinguishable reason strings help agents repair on exits.fail → implement.
-func PlanCoverageOK(testJSON, planJSON string) (bool, string) {
+func PlanCoverageOK(l lang.Tag, testJSON, planJSON string) (bool, string) {
 	leaves := PlanLeafIDs(planJSON)
 	if len(leaves) == 0 {
 		return true, ""
@@ -39,10 +40,10 @@ func PlanCoverageOK(testJSON, planJSON string) (bool, string) {
 		} `json:"plan_coverage"`
 	}
 	if json.Unmarshal([]byte(testJSON), &doc) != nil {
-		return false, "计划贴合度校验失败:无法解析 test_result.json"
+		return false, prompts.Text(l, prompts.MarkdownCoverageUnparsable, nil)
 	}
 	if len(doc.PlanCoverage) == 0 {
-		return false, "计划贴合度校验失败:缺少 plan_coverage(有计划叶子时必填)"
+		return false, prompts.Text(l, prompts.MarkdownCoverageMissing, nil)
 	}
 
 	caseStatus := make(map[string]string, len(doc.Cases))
@@ -59,22 +60,22 @@ func PlanCoverageOK(testJSON, planJSON string) (bool, string) {
 	for _, item := range doc.PlanCoverage {
 		id := strings.TrimSpace(item.PlanID)
 		if id == "" {
-			return false, "计划贴合度校验失败:plan_coverage 存在空 plan_id"
+			return false, prompts.Text(l, prompts.MarkdownCoverageEmptyID, nil)
 		}
 		if _, ok := leafSet[id]; !ok {
-			return false, fmt.Sprintf("计划贴合度校验失败:未知 plan_id %s", id)
+			return false, prompts.Text(l, prompts.MarkdownCoverageUnknownID, prompts.Args{"ID": id})
 		}
 		if _, dup := seen[id]; dup {
-			return false, fmt.Sprintf("计划贴合度校验失败:重复 plan_id %s", id)
+			return false, prompts.Text(l, prompts.MarkdownCoverageDuplicateID, prompts.Args{"ID": id})
 		}
 		seen[id] = struct{}{}
 		if !item.Passed {
-			return false, fmt.Sprintf("计划贴合度校验失败:%s 未通过(passed≠true)", id)
+			return false, prompts.Text(l, prompts.MarkdownCoverageNotPassed, prompts.Args{"ID": id})
 		}
 		if strings.TrimSpace(item.Evidence) == "" {
-			return false, fmt.Sprintf("计划贴合度校验失败:%s 的 evidence 为空", id)
+			return false, prompts.Text(l, prompts.MarkdownCoverageNoEvidence, prompts.Args{"ID": id})
 		}
-		if reason := coverageCasesProblem(id, item.Cases, caseStatus); reason != "" {
+		if reason := coverageCasesProblem(l, id, item.Cases, caseStatus); reason != "" {
 			return false, reason
 		}
 	}
@@ -86,14 +87,14 @@ func PlanCoverageOK(testJSON, planJSON string) (bool, string) {
 		}
 	}
 	if len(missing) > 0 {
-		return false, fmt.Sprintf("计划贴合度校验失败:未覆盖计划叶子 %s", strings.Join(missing, ", "))
+		return false, prompts.Text(l, prompts.MarkdownCoverageUncovered, prompts.Args{"IDs": strings.Join(missing, ", ")})
 	}
 	return true, ""
 }
 
 // coverageCasesProblem returns the gate failure reason for one plan leaf's
 // referenced cases, or "" when every reference exists and passed.
-func coverageCasesProblem(id string, refs []string, caseStatus map[string]string) string {
+func coverageCasesProblem(l lang.Tag, id string, refs []string, caseStatus map[string]string) string {
 	n := 0
 	for _, ref := range refs {
 		name := strings.TrimSpace(ref)
@@ -103,14 +104,14 @@ func coverageCasesProblem(id string, refs []string, caseStatus map[string]string
 		n++
 		st, ok := caseStatus[name]
 		if !ok {
-			return fmt.Sprintf("计划贴合度校验失败:%s 关联的用例「%s」不存在于 cases", id, name)
+			return prompts.Text(l, prompts.MarkdownCoverageCaseMissing, prompts.Args{"ID": id, "Case": name})
 		}
 		if st != "passed" {
-			return fmt.Sprintf("计划贴合度校验失败:%s 关联的用例「%s」未通过(%s)", id, name, st)
+			return prompts.Text(l, prompts.MarkdownCoverageCaseFailed, prompts.Args{"ID": id, "Case": name, "Status": st})
 		}
 	}
 	if n == 0 {
-		return fmt.Sprintf("计划贴合度校验失败:%s 未关联任何用例(plan_coverage.cases 必填)", id)
+		return prompts.Text(l, prompts.MarkdownCoverageNoCases, prompts.Args{"ID": id})
 	}
 	return ""
 }

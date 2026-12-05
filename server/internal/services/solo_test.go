@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
@@ -90,6 +92,65 @@ func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxS
 	})
 	sbx.soloBridgeReady = bridgeAlwaysReady
 	return NewSoloService(db, sbx, skills, NewProjectService(db)), sbx, fg, db
+}
+
+func assertSoloEnglishClient(t *testing.T, client *sandbox.ACPClient) {
+	t.Helper()
+	res, _ := client.ReplayTurn([]json.RawMessage{json.RawMessage(`{"type":"prompt_done","stopReason":"stuck"}`)})
+	if want := prompts.Text(lang.EN, prompts.TurnAgentIdle, nil); res.ErrorText != want {
+		t.Fatalf("Solo turn error = %q, want %q", res.ErrorText, want)
+	}
+}
+
+func TestSoloLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	solo, sbx, _, db := newSoloFixture(t, port, 3)
+	agent, _ := solo.agents.Get("agentA")
+	agent.Language = "en"
+	if err := solo.agents.Save(agent); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	view, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: agent.Name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sandboxRow, err := sbx.Get(view.SandboxID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.AgentLanguage != "en" || sbx.host.ActiveLanguage(sandboxRow.RunID) != "en" {
+		t.Fatalf("session language = %q, MCP language = %q", view.AgentLanguage, sbx.host.ActiveLanguage(sandboxRow.RunID))
+	}
+	waitFor(t, "initial Solo client", func() bool {
+		sbx.mu.Lock()
+		defer sbx.mu.Unlock()
+		live := sbx.live[view.SandboxID]
+		if live == nil || live.acp == nil {
+			return false
+		}
+		assertSoloEnglishClient(t, live.acp)
+		return true
+	})
+	agent.Language = ""
+	if err := solo.agents.Save(agent); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: agent.Name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh.AgentLanguage != "zh-CN" {
+		t.Fatalf("new session language = %q, want zh-CN", fresh.AgentLanguage)
+	}
+	var stored models.SoloSession
+	if err := db.First(&stored, "id = ?", view.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.AgentLanguage != "en" || sbx.host.ActiveLanguage(sandboxRow.RunID) != "en" {
+		t.Fatalf("session language changed after edit: stored = %q, MCP = %q", stored.AgentLanguage, sbx.host.ActiveLanguage(sandboxRow.RunID))
+	}
 }
 
 func TestSoloPreviewPickStaysOutOfMessageText(t *testing.T) {
@@ -253,7 +314,7 @@ func TestSoloSessionLifecycle(t *testing.T) {
 	if row.Restarts != 1 || !row.NeedsPreamble {
 		t.Fatalf("restart flags: restarts=%d preamble=%v", row.Restarts, row.NeedsPreamble)
 	}
-	if pre := solo.contextPreamble(id, "", soloRestartPreambleHeader); !strings.Contains(pre, "hello there") {
+	if pre := solo.contextPreamble(id, "", prompts.Text(lang.ZH, prompts.SoloRestartHeader, nil)); !strings.Contains(pre, "hello there") {
 		t.Fatalf("preamble missing history: %q", pre)
 	}
 

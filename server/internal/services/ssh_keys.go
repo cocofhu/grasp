@@ -4,11 +4,13 @@ import (
 	"crypto/rsa"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sshgateway"
@@ -16,20 +18,17 @@ import (
 	"gorm.io/gorm"
 )
 
-// SSHKeyError is a rejected key submission; its message is shown to the user.
-type SSHKeyError struct{ Msg string }
-
-func (e *SSHKeyError) Error() string { return e.Msg }
+const maxSSHKeysPerUser = 20
 
 var (
-	ErrSSHKeyInvalid  = &SSHKeyError{"无法识别的 SSH 公钥，请粘贴 ~/.ssh/*.pub 中的一整行"}
-	ErrSSHKeyLimit    = &SSHKeyError{"每个账号最多登记 20 个公钥"}
-	ErrSSHKeyExists   = errors.New("该公钥已经登记过")
-	ErrSSHKeyNotFound = errors.New("公钥不存在")
+	ErrSSHKeyInvalid     = apperr.New(http.StatusBadRequest, apperr.SSHKeyInvalid, "this is not a valid SSH public key; paste a whole line from ~/.ssh/*.pub", nil)
+	ErrSSHKeyLimit       = apperr.New(http.StatusBadRequest, apperr.SSHKeyLimit, fmt.Sprintf("an account can register at most %d public keys", maxSSHKeysPerUser), map[string]any{"max": maxSSHKeysPerUser})
+	ErrSSHKeyExists      = apperr.New(http.StatusConflict, apperr.SSHKeyExists, "this public key is already registered", nil)
+	ErrSSHKeyNotFound    = apperr.New(http.StatusNotFound, apperr.SSHKeyNotFound, "the public key does not exist", nil)
+	errSSHKeyRSATooShort = apperr.New(http.StatusBadRequest, apperr.SSHKeyRSATooShort, "an RSA public key needs at least 2048 bits", nil)
 )
 
 const (
-	maxSSHKeysPerUser  = 20
 	maxSSHKeyNameRunes = 100
 	sshKeyTouchEvery   = time.Minute
 )
@@ -90,11 +89,11 @@ func ParseSSHPublicKey(line string) (ssh.PublicKey, string, error) {
 		return nil, "", ErrSSHKeyInvalid
 	}
 	if !allowedSSHKeyTypes[key.Type()] {
-		return nil, "", &SSHKeyError{fmt.Sprintf("不支持 %s 类型的公钥，请使用 ed25519、ECDSA 或 RSA", key.Type())}
+		return nil, "", apperr.New(http.StatusBadRequest, apperr.SSHKeyTypeUnsupported, key.Type()+" keys are not supported; use ed25519, ECDSA or RSA", map[string]any{"type": key.Type()})
 	}
 	if crypto, ok := key.(ssh.CryptoPublicKey); ok {
 		if rsaKey, ok := crypto.CryptoPublicKey().(*rsa.PublicKey); ok && rsaKey.N.BitLen() < 2048 {
-			return nil, "", &SSHKeyError{"RSA 公钥至少需要 2048 位"}
+			return nil, "", errSSHKeyRSATooShort
 		}
 	}
 	return key, strings.TrimSpace(comment), nil

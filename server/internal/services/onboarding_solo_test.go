@@ -52,8 +52,24 @@ func TestOnboardingCreatesEmptySoloOutsideWorkflow(t *testing.T) {
 			if !reflect.DeepEqual(solo.Capabilities.Reads, []string{"*"}) {
 				t.Fatalf("Solo reads = %v, want all artifacts", solo.Capabilities.Reads)
 			}
-			if len(solo.MCP) != 0 || len(solo.Env) != 0 || len(solo.CredentialBindings) != 0 {
+			if len(solo.Env) != 0 || len(solo.CredentialBindings) != 0 {
 				t.Fatalf("Solo must have no skills or workflow settings: %+v", solo)
+			}
+			wantMCP := []services.MCPServer{}
+			for _, id := range []string{services.MCPPresetGraspTool, services.MCPPresetBrowser, services.MCPPresetDesktop} {
+				m, ok := services.MCPPresetServer(id)
+				if !ok {
+					t.Fatalf("preset %q is missing", id)
+				}
+				wantMCP = append(wantMCP, m)
+			}
+			if !reflect.DeepEqual(solo.MCP, wantMCP) {
+				t.Fatalf("Solo MCP = %+v, want computer-use presets %+v", solo.MCP, wantMCP)
+			}
+			for _, m := range solo.MCP {
+				if m.Name == "blender" {
+					t.Fatalf("Solo must not default to the desktop-image-only Blender MCP: %+v", solo.MCP)
+				}
 			}
 			if solo.AcpBackend != "cursor" || solo.InheritModel || solo.ModelBinding == nil || solo.ModelBinding.Kind != "configuration" || solo.ModelBinding.ConfigurationID != "model-onboarding" {
 				t.Fatalf("Solo must use the selected default model: %+v", solo)

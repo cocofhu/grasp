@@ -7,5 +7,5 @@ func quoteShellPath(path string) (string, error) {
 	if err := validateShellArg(path); err != nil {
 		return "", err
 	}
-	return shellQuote(path), nil
+	return ShellQuote(path), nil
 }

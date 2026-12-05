@@ -1,0 +1,5 @@
+{
+  "proxy_unreachable_body": "平台无法连接到沙箱上游 <code>{{.Addr}}</code>。",
+  "proxy_unreachable_heading": "{{.Channel}} 通道不可达",
+  "proxy_unreachable_title": "{{.Channel}} 不可达"
+}

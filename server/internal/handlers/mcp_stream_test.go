@@ -138,7 +138,7 @@ func expectToolsChanged(t *testing.T, scan *bufio.Scanner) {
 func TestMCPStreamRefreshesCachedPhase1Tools(t *testing.T) {
 	h := newHarness(t)
 	token := mcptest.Grant(h.host, "run-stream")
-	h.host.SetActiveNode("run-stream", "clarify", &models.AgentCapabilities{Interaction: models.InteractionClarify})
+	h.host.SetActiveNode("run-stream", "clarify", &models.AgentCapabilities{Interaction: models.InteractionClarify}, "")
 	srv := httptest.NewServer(h.r)
 	defer srv.Close()
 	c := newMCPHTTPClient(t, srv, "run-stream", token)

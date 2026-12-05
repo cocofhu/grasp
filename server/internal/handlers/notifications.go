@@ -64,7 +64,7 @@ func (h *Handlers) ListNotifications(c *gin.Context) {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	if result.Items == nil {
@@ -90,14 +90,14 @@ func (h *Handlers) MarkNotificationRead(c *gin.Context) {
 	}
 	if err := h.Notifications.MarkRead(username, body.RunID); err != nil {
 		if errors.Is(err, services.ErrNotificationRunIDRequired) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusBadRequest, err)
 			return
 		}
 		if errors.Is(err, services.ErrNotificationUsernameRequired) {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -119,7 +119,7 @@ func (h *Handlers) MarkAllNotificationsRead(c *gin.Context) {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})

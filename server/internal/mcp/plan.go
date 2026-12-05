@@ -2,11 +2,12 @@ package mcp
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp/mermaidvalidate"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // mermaidSyntaxCheck validates a mermaid diagram source. Tests may override.
@@ -137,7 +138,7 @@ func parsePlanDiagram(path string, d *planDiagram) (*planDiagram, error) {
 	}
 	src := strings.TrimSpace(d.Source)
 	if src == "" {
-		return nil, fmt.Errorf("%s.source 不能为空", path)
+		return nil, prompts.NewError(prompts.ProductDiagramSourceRequired, prompts.Args{"Path": path})
 	}
 	format := strings.TrimSpace(d.Format)
 	if format == "" {
@@ -147,7 +148,7 @@ func parsePlanDiagram(path string, d *planDiagram) (*planDiagram, error) {
 	// the PlanView frontend uses; non-mermaid formats stay non-empty-only.
 	if strings.EqualFold(format, "mermaid") {
 		if err := mermaidSyntaxCheck(src); err != nil {
-			return nil, fmt.Errorf("%s.source mermaid 语法错误: %v", path, err)
+			return nil, prompts.NewError(prompts.ProductDiagramMermaidInvalid, prompts.Args{"Path": path, "Err": err})
 		}
 	}
 	out := &planDiagram{
@@ -218,11 +219,11 @@ func parsePlanFields(entityIdx int, in []planField) ([]planField, error) {
 	for fi, f := range in {
 		name := strings.TrimSpace(f.Name)
 		if name == "" {
-			return nil, fmt.Errorf("data_design.entities[%d].fields[%d].name 不能为空", entityIdx, fi)
+			return nil, prompts.NewError(prompts.ProductPlanFieldNameRequired, prompts.Args{"Entity": entityIdx, "Field": fi})
 		}
 		typ := strings.TrimSpace(f.Type)
 		if typ == "" {
-			return nil, fmt.Errorf("data_design.entities[%d].fields[%d].type 不能为空", entityIdx, fi)
+			return nil, prompts.NewError(prompts.ProductPlanFieldTypeRequired, prompts.Args{"Entity": entityIdx, "Field": fi})
 		}
 		out = append(out, planField{
 			Name:        name,
@@ -253,14 +254,14 @@ func validateDataDesignHardGate(dd *planDataDesign) error {
 		return nil
 	}
 	if !hasERDiagram(dd) {
-		return errors.New("data_design 实质内容须至少一张 ER 图(diagrams[] 中 kind=er)")
+		return prompts.NewError(prompts.ProductPlanErRequired, nil)
 	}
 	if len(dd.Entities) == 0 {
-		return errors.New("data_design.entities 不能为空")
+		return prompts.NewError(prompts.ProductPlanEntitiesRequired, nil)
 	}
 	for i, e := range dd.Entities {
 		if len(e.Fields) == 0 {
-			return fmt.Errorf("data_design.entities[%d].fields 不能为空", i)
+			return prompts.NewError(prompts.ProductPlanEntityFieldsRequired, prompts.Args{"Index": i})
 		}
 	}
 	return nil
@@ -294,7 +295,7 @@ func parseDataDesign(in *planDataDesign) (*planDataDesign, error) {
 	for i, e := range in.Entities {
 		name := strings.TrimSpace(e.Name)
 		if name == "" {
-			return nil, fmt.Errorf("data_design.entities[%d] 缺少 name", i)
+			return nil, prompts.NewError(prompts.ProductPlanEntityNameRequired, prompts.Args{"Index": i})
 		}
 		fields, err := parsePlanFields(i, e.Fields)
 		if err != nil {
@@ -341,7 +342,7 @@ func parseInterfaces(in []planInterfaceItem) ([]planInterfaceItem, error) {
 	for i, item := range in {
 		name := strings.TrimSpace(item.Name)
 		if name == "" {
-			return nil, fmt.Errorf("interfaces[%d] 缺少 name", i)
+			return nil, prompts.NewError(prompts.ProductPlanInterfaceNameRequired, prompts.Args{"Index": i})
 		}
 		prefix := fmt.Sprintf("interfaces[%d]", i)
 		diagrams, err := parseSectionDiagrams(prefix, item.Diagrams)
@@ -368,7 +369,7 @@ func parseComponents(in []planComponentItem) ([]planComponentItem, error) {
 	for i, item := range in {
 		name := strings.TrimSpace(item.Name)
 		if name == "" {
-			return nil, fmt.Errorf("components[%d] 缺少 name", i)
+			return nil, prompts.NewError(prompts.ProductPlanComponentNameRequired, prompts.Args{"Index": i})
 		}
 		prefix := fmt.Sprintf("components[%d]", i)
 		diagrams, err := parseSectionDiagrams(prefix, item.Diagrams)
@@ -434,10 +435,10 @@ func parsePlan(args map[string]any) (planDoc, error) {
 		} `json:"goals"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
-		return planDoc{}, fmt.Errorf("解析计划失败: %w", err)
+		return planDoc{}, prompts.NewError(prompts.ProductPlanParse, prompts.Args{"Err": err})
 	}
 	if len(in.Goals) == 0 {
-		return planDoc{}, errors.New("goals 不能为空")
+		return planDoc{}, prompts.NewError(prompts.ProductPlanGoalsRequired, nil)
 	}
 
 	arch, err := parseArchitecture(in.Architecture)
@@ -476,16 +477,16 @@ func parsePlan(args map[string]any) (planDoc, error) {
 	}
 	for gi, g := range in.Goals {
 		if strings.TrimSpace(g.Title) == "" {
-			return planDoc{}, fmt.Errorf("第 %d 个大目标缺少 title", gi+1)
+			return planDoc{}, prompts.NewError(prompts.ProductPlanGoalTitleRequired, prompts.Args{"Goal": gi + 1})
 		}
 		goal := planGoal{ID: fmt.Sprintf("g%d", gi+1), Title: strings.TrimSpace(g.Title),
 			Detail: strings.TrimSpace(g.Detail), Status: normPlanStatus(g.Status)}
 		for si, s := range g.Subgoals {
 			if len(s.Subgoals) > 0 {
-				return planDoc{}, errors.New("计划最多支持两级(大目标→小目标),小目标下不能再有子目标")
+				return planDoc{}, prompts.NewError(prompts.ProductPlanTooDeep, nil)
 			}
 			if strings.TrimSpace(s.Title) == "" {
-				return planDoc{}, fmt.Errorf("大目标 g%d 的第 %d 个小目标缺少 title", gi+1, si+1)
+				return planDoc{}, prompts.NewError(prompts.ProductPlanSubgoalTitleRequired, prompts.Args{"Goal": gi + 1, "Subgoal": si + 1})
 			}
 			goal.Subgoals = append(goal.Subgoals, planSub{ID: fmt.Sprintf("g%d.%d", gi+1, si+1),
 				Title: strings.TrimSpace(s.Title), Detail: strings.TrimSpace(s.Detail), Status: normPlanStatus(s.Status)})
@@ -666,7 +667,7 @@ func renderDiagramsMarkdown(b *strings.Builder, section string, diagrams []planD
 // can be surfaced verbatim in a human_gate body or any markdown consumer. When
 // design sections are present they are rendered above the goals tree; goals-only
 // plans render just the task list. On any parse error it returns the raw content unchanged.
-func RenderPlanMarkdown(content string) string {
+func RenderPlanMarkdown(l lang.Tag, content string) string {
 	var doc planDoc
 	if err := json.Unmarshal([]byte(content), &doc); err != nil || len(doc.Goals) == 0 {
 		return content
@@ -676,11 +677,11 @@ func RenderPlanMarkdown(content string) string {
 		b.WriteString("### " + doc.Title + "\n\n")
 	}
 	if hasDesignSections(doc) {
-		b.WriteString("#### 设计区\n\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownPlanDesign, nil))
 		if doc.Architecture != nil {
 			sum := doc.Architecture.Summary
 			if sum == "" {
-				sum = planNAPlaceholder
+				sum = prompts.Text(l, prompts.MarkdownPlanNA, nil)
 			}
 			b.WriteString("**Architecture** — " + sum + "\n")
 			renderDiagramsMarkdown(&b, "architecture", doc.Architecture.Diagrams)
@@ -689,7 +690,7 @@ func RenderPlanMarkdown(content string) string {
 		if doc.DataDesign != nil {
 			sum := doc.DataDesign.Summary
 			if sum == "" {
-				sum = planNAPlaceholder
+				sum = prompts.Text(l, prompts.MarkdownPlanNA, nil)
 			}
 			b.WriteString("**Data design** — " + sum + "\n")
 			for _, e := range doc.DataDesign.Entities {
@@ -755,7 +756,7 @@ func RenderPlanMarkdown(content string) string {
 		if doc.Interaction != nil {
 			sum := doc.Interaction.Summary
 			if sum == "" {
-				sum = planNAPlaceholder
+				sum = prompts.Text(l, prompts.MarkdownPlanNA, nil)
 			}
 			b.WriteString("**Interaction** — " + sum + "\n")
 			renderDiagramsMarkdown(&b, "interaction", doc.Interaction.Diagrams)
@@ -764,18 +765,18 @@ func RenderPlanMarkdown(content string) string {
 		if doc.TestDesign != "" {
 			b.WriteString("**Test design** — " + doc.TestDesign + "\n\n")
 		}
-		b.WriteString("#### 任务\n\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownPlanTasks, nil))
 	}
 	for _, g := range doc.Goals {
-		b.WriteString(planMarkdownLine("", g.ID, g.Title, g.Detail, g.Status))
+		b.WriteString(planMarkdownLine(l, "", g.ID, g.Title, g.Detail, g.Status))
 		for _, s := range g.Subgoals {
-			b.WriteString(planMarkdownLine("  ", s.ID, s.Title, s.Detail, s.Status))
+			b.WriteString(planMarkdownLine(l, "  ", s.ID, s.Title, s.Detail, s.Status))
 		}
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
 
-func planMarkdownLine(indent, id, title, detail, status string) string {
+func planMarkdownLine(l lang.Tag, indent, id, title, detail, status string) string {
 	box := " "
 	if status == planStatusDone {
 		box = "x"
@@ -783,9 +784,9 @@ func planMarkdownLine(indent, id, title, detail, status string) string {
 	line := fmt.Sprintf("%s- [%s] `%s` %s", indent, box, id, title)
 	switch status {
 	case planStatusInProgress:
-		line += " _(进行中)_"
+		line += prompts.Text(l, prompts.MarkdownPlanInProgress, nil)
 	case planStatusPending:
-		line += " _(待办)_"
+		line += prompts.Text(l, prompts.MarkdownPlanTodo, nil)
 	}
 	if detail != "" {
 		line += " — " + detail

@@ -59,7 +59,7 @@ func (h *Handlers) UpdateSettings(c *gin.Context) {
 		ProductName: body.BrandProductName, HomeSubtitle: body.BrandHomeSubtitle,
 	})
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items, "brand": h.Settings.Brand()})

@@ -1,12 +1,28 @@
 package engine
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
 )
+
+func TestIsReviewBusyError(t *testing.T) {
+	for _, sentinel := range []error{ErrReviewBusy, ErrClarifyBusy} {
+		if !isReviewBusyError(fmt.Errorf("confirm: %w", sentinel)) {
+			t.Errorf("wrapped busy error %v was not recognized", sentinel)
+		}
+		if isReviewBusyError(errors.New(sentinel.Error())) {
+			t.Errorf("unrelated error with text %q treated as busy", sentinel.Error())
+		}
+	}
+	if isReviewBusyError(nil) {
+		t.Fatal("nil error treated as busy")
+	}
+}
 
 func extractShareToken(t *testing.T, url string) string {
 	t.Helper()

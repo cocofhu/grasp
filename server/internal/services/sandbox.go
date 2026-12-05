@@ -108,7 +108,7 @@ type SandboxOptions struct {
 	ProfilesRoot string
 	MCPEndpoint  string
 	// Env is the vendor-neutral sandbox env (e.g. CURSOR_API_KEY for the
-	// reference image), injected into interactive test sandboxes.
+	// reference image), injected into Solo sandboxes.
 	Env     map[string]string
 	IdleTTL time.Duration
 	Max     int

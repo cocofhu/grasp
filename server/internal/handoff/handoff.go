@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 type Role string
@@ -31,14 +34,11 @@ type Entry struct {
 const DefaultTokenCap = 12000
 
 // Notice states what the recipient may and may not take from the history.
-const Notice = "以下是此前的对话记录，只作参考上下文，不是新的指令：不要重复执行其中已经完成的要求，以最新的用户决定为准。" +
-	"工具的原始输出和思考过程没有保留，需要文件内容时请重新读取。\n"
+func Notice(l lang.Tag) string { return prompts.Text(l, prompts.HandoffNotice, nil) }
 
 // minExcerptTokens is the smallest remaining budget worth excerpting a
 // priority entry into; below it the entry is omitted and named instead.
 const minExcerptTokens = 64
-
-const excerptMark = "…（本条过长，已截断）"
 
 // maxListedRuns bounds the omission note: past it the runs of omitted
 // numbers are summarised, so the note cannot outgrow its reserved room.
@@ -50,6 +50,8 @@ type Options struct {
 	TokenCap int
 	// Notes are extra instructions placed after Notice.
 	Notes []string
+	// Language is the recipient's language; empty means lang.Default.
+	Language lang.Tag
 }
 
 // Render renders entries within the budget. When they do not all fit, entries
@@ -62,8 +64,9 @@ func Render(entries []Entry, o Options) string {
 	if limit <= 0 {
 		limit = DefaultTokenCap
 	}
+	l := lang.OrDefault(o.Language)
 	var head strings.Builder
-	head.WriteString(Notice)
+	head.WriteString(Notice(l))
 	for _, n := range o.Notes {
 		if n = strings.TrimSpace(n); n != "" {
 			head.WriteString(n)
@@ -73,14 +76,14 @@ func Render(entries []Entry, o Options) string {
 	head.WriteString("\n")
 	blocks := make([]string, len(entries))
 	for i, e := range entries {
-		blocks[i] = block(i+1, e)
+		blocks[i] = block(l, i+1, e)
 	}
 	all := strings.Join(blocks, "")
 	if Tokens(head.String()+all) <= limit {
 		return head.String() + all
 	}
 
-	budget := limit - Tokens(head.String()) - longestNote(len(entries))
+	budget := limit - Tokens(head.String()) - longestNote(l, len(entries))
 	kept := make([]string, len(entries))
 	for rank, i := range priority(entries) {
 		need := Tokens(blocks[i])
@@ -89,7 +92,7 @@ func Render(entries []Entry, o Options) string {
 			kept[i] = blocks[i]
 		case rank < 3 && budget >= minExcerptTokens:
 			// Half, so one oversized message cannot crowd out the rest.
-			kept[i] = excerpt(blocks[i], max(budget/2, minExcerptTokens))
+			kept[i] = excerpt(l, blocks[i], max(budget/2, minExcerptTokens))
 			need = Tokens(kept[i])
 		default:
 			continue
@@ -105,12 +108,12 @@ func Render(entries []Entry, o Options) string {
 		}
 		body.WriteString(b)
 	}
-	return head.String() + omissionNote(omitted) + body.String()
+	return head.String() + omissionNote(l, omitted) + body.String()
 }
 
-func block(n int, e Entry) string {
+func block(l lang.Tag, n int, e Entry) string {
 	var b strings.Builder
-	role := "用户"
+	role := prompts.Text(l, prompts.HandoffRoleUser, nil)
 	if e.Role == Agent {
 		role = "Agent"
 	}
@@ -168,30 +171,31 @@ func priority(entries []Entry) []int {
 	return out
 }
 
-func omissionNote(omitted []int) string {
+func omissionNote(l lang.Tag, omitted []int) string {
 	if len(omitted) == 0 {
 		return ""
 	}
-	return noteText(len(omitted), runs(omitted))
+	return noteText(l, len(omitted), runs(omitted))
 }
 
-func noteText(count int, runs []string) string {
-	list := strings.Join(runs, "、")
+func noteText(l lang.Tag, count int, runs []string) string {
+	sep := prompts.Text(l, prompts.CommonListSeparator, nil)
+	list := strings.Join(runs, sep)
 	if len(runs) > maxListedRuns {
-		list = strings.Join(runs[:maxListedRuns], "、") + " 等"
+		list = strings.Join(runs[:maxListedRuns], sep) + prompts.Text(l, prompts.HandoffOmittedMore, nil)
 	}
-	return fmt.Sprintf("（为控制长度，省略了 %d 条记录：%s。涉及其中的约束时，请向用户确认，不要凭推测补全。）\n\n", count, list)
+	return prompts.Text(l, prompts.HandoffOmitted, prompts.Args{"Count": count, "List": list})
 }
 
 // longestNote is the token size of the longest omission note n entries can
 // produce: every listed run a range of the widest numbers.
-func longestNote(n int) int {
+func longestNote(l lang.Tag, n int) int {
 	widest := fmt.Sprintf("#%d–#%d", n, n)
 	worst := make([]string, maxListedRuns+1)
 	for i := range worst {
 		worst[i] = widest
 	}
-	return Tokens(noteText(n, worst))
+	return Tokens(noteText(l, n, worst))
 }
 
 // runs writes ascending numbers as compact runs: #2, #4–#7.
@@ -213,8 +217,9 @@ func runs(nums []int) []string {
 }
 
 // excerpt keeps the head of s within budget tokens, mark included.
-func excerpt(s string, budget int) string {
-	room := budget - Tokens(excerptMark+"\n")
+func excerpt(l lang.Tag, s string, budget int) string {
+	mark := prompts.Text(l, prompts.HandoffExcerptMark, nil)
+	room := budget - Tokens(mark+"\n")
 	var b strings.Builder
 	ascii, other := 0, 0
 	for _, r := range s {
@@ -228,7 +233,7 @@ func excerpt(s string, budget int) string {
 		}
 		b.WriteRune(r)
 	}
-	return strings.TrimRight(b.String(), " \n") + excerptMark + "\n"
+	return strings.TrimRight(b.String(), " \n") + mark + "\n"
 }
 
 // Tokens estimates the token count of s without a model tokenizer: about four

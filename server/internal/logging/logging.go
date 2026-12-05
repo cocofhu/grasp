@@ -43,7 +43,7 @@ func (w diagnosticLogWriter) Write(p []byte) (int, error) {
 // Setup builds the global logger and returns it. Production emits JSON
 // (the only shape log-center / Promtail can parse); LOG_PRETTY=1 flips
 // to a console writer for readability during local development.
-func Setup() zerolog.Logger {
+func Setup(out io.Writer) zerolog.Logger {
 	zerolog.TimeFieldFormat = time.RFC3339Nano
 	zerolog.TimestampFieldName = "ts"
 	zerolog.LevelFieldName = "level"
@@ -52,9 +52,8 @@ func Setup() zerolog.Logger {
 	level := parseLevel(os.Getenv("LOG_LEVEL"))
 	zerolog.SetGlobalLevel(level)
 
-	var out io.Writer = os.Stdout
 	if strings.TrimSpace(os.Getenv("LOG_PRETTY")) == "1" {
-		out = zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: time.RFC3339}
+		out = zerolog.ConsoleWriter{Out: out, TimeFormat: time.RFC3339}
 	}
 	lg := zerolog.New(diagnosticLogWriter{out}).With().Timestamp().Str("svc", "approving").Logger()
 	zerolog.DefaultContextLogger = &lg

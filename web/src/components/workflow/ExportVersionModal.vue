@@ -5,9 +5,9 @@ import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import { api } from '@/lib/api/api'
-import { buildEnvelope, downloadJson, sanitizeFilename, type WorkflowGraphPayload } from '@/lib/run/workflowIO'
+import { buildEnvelope, downloadJson, sanitizeFilename } from '@/lib/run/workflowIO'
 import { useToast } from '@/lib/composables/useToast'
-import type { Workflow, WorkflowVersion } from '@/lib/shared/types'
+import type { Workflow, WorkflowGraph, WorkflowVersion } from '@/lib/shared/types'
 
 const props = defineProps<{
   open: boolean
@@ -19,7 +19,7 @@ const props = defineProps<{
   /** Current runtime defaults apply to every graph version; editor may include unsaved overrides. */
   defaults?: Workflow['defaults']
   /** When set (editor), draft export uses this graph including unsaved edits. */
-  localDraft?: WorkflowGraphPayload | null
+  localDraft?: WorkflowGraph | null
 }>()
 
 const emit = defineEmits<{ (e: 'close'): void }>()
@@ -109,7 +109,7 @@ async function confirmExport() {
   exportError.value = ''
   try {
     const meta = { name: props.workflowName, description: props.description, needsRepo: props.needsRepo, defaults: props.defaults }
-    let graph: WorkflowGraphPayload
+    let graph: WorkflowGraph
 
     if (selected.value === 'draft') {
       if (props.localDraft) {
@@ -117,7 +117,7 @@ async function confirmExport() {
       } else {
         const wf = await api.getWorkflow(props.workflowId, { signal: exportAbort.signal })
         meta.defaults = wf.defaults
-        graph = { nodes: wf.nodes, edges: wf.edges, variables: (wf as any).variables }
+        graph = wf
       }
     } else {
       const version = parseInt(selected.value.slice(1), 10)

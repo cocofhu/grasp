@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
@@ -132,7 +133,7 @@ func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
 		return
 	}
 	if !h.checkPublicCSRF(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "csrf", "message": "请求未通过安全校验"})
+		writePublicError(c, errPublicCSRF, nil)
 		return
 	}
 	token := strings.TrimSpace(c.GetHeader(headerShareToken))
@@ -151,11 +152,11 @@ func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
 		return
 	}
 	if lookup.Kind != models.ShareLinkKindReview || lookup.Node == nil || !models.PreviewCapableNode(lookup.Node.Caps) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "unsupported", "message": "当前分享链不支持预览页对话"})
+		writePublicError(c, apperr.New(http.StatusForbidden, apperr.ShareChatUnsupported, "this share link does not support preview page chat", nil), nil)
 		return
 	}
 	if !gateshare.Allow(lookup.Link.PermissionPreset, gateshare.ActionReply) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "permission_denied", "message": "当前链接权限不允许回复"})
+		writePublicError(c, errPublicReplyDenied, nil)
 		return
 	}
 	lane, ok := h.requestLane(c, token, lookup)
@@ -211,7 +212,7 @@ func (h *Handlers) RedeemEmbedSession(c *gin.Context) {
 		return
 	}
 	if strings.TrimSpace(c.GetHeader(headerEmbedRequest)) != "1" || !sameOriginRequest(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "csrf"})
+		writePublicError(c, errPublicCSRF, nil)
 		return
 	}
 	var body redeemEmbedBody

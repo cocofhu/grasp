@@ -1046,8 +1046,6 @@ func (d *Driver) Logs(ctx context.Context, id string, tail int) (string, error) 
 	return out, nil
 }
 
-// pickPodForLogs prefers a Running pod; otherwise picks the newest by
-// CreationTimestamp. Returns nil when the list is empty.
 func (d *Driver) InstanceID(ctx context.Context, id string) (string, error) {
 	list, err := d.cs.CoreV1().Pods(d.opts.Namespace).List(ctx, metav1.ListOptions{
 		LabelSelector: labels.Set(d.selector(id)).String(),
@@ -1061,6 +1059,8 @@ func (d *Driver) InstanceID(ctx context.Context, id string) (string, error) {
 	return "", nil
 }
 
+// pickPodForLogs prefers a Running pod; otherwise picks the newest by
+// CreationTimestamp. Returns nil when the list is empty.
 func pickPodForLogs(pods []corev1.Pod) *corev1.Pod {
 	if len(pods) == 0 {
 		return nil

@@ -1,11 +1,11 @@
 package engine
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/rs/zerolog/log"
 )
@@ -20,13 +20,7 @@ import (
 // through execAgent and is therefore retryable. A refused Codex login is never
 // retried: every attempt fails the same way until the user re-pastes the file.
 func isAutoRetryable(oc nodeOutcome) bool {
-	return oc.retryable && !codexLoginRejected(oc.err)
-}
-
-// codexLoginRejected reports a node failure caused by a refused or
-// unrefreshable Codex login (runtime sentinel or the gateway's re-paste text).
-func codexLoginRejected(msg string) bool {
-	return strings.Contains(msg, runtime.CodexLoginRepasteMark)
+	return oc.retryable && !runtime.IsCodexAuthRejectionText(oc.err)
 }
 
 // shortReason renders a failure message as a single trimmed line, capped in
@@ -65,7 +59,7 @@ func (e *Engine) tryAutoRetry(c *execCtx, node *models.Node, outcome nodeOutcome
 		reason = outcome.outputMd
 	}
 	e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "resume",
-		Detail: fmt.Sprintf("自动从失败位置重试 %d/%d:%s", c.autoRetries[node.ID], max, shortReason(reason))})
+		Detail: c.runText(prompts.TraceAutoRetry, prompts.Args{"N": c.autoRetries[node.ID], "Max": max, "Reason": shortReason(reason)})})
 	log.Info().Str("run_id", c.run.ID).Str("node_id", node.ID).
 		Int("attempt", c.autoRetries[node.ID]).Int("max", max).Str("err", outcome.err).
 		Msg("auto-retrying failed node from failure position")

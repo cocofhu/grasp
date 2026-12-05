@@ -264,7 +264,7 @@ func (m *livenessMonitor) check() bool {
 	if err != nil {
 		m.disabled = true
 		procWarnOnce.Do(func() {
-			log.Printf("bridge: 无法读取进程 CPU/IO（%v），Agent 活性只看输出事件", err)
+			log.Printf("bridge: cannot read process CPU/IO (%v); Agent liveness only watches output events", err)
 		})
 		return false
 	}

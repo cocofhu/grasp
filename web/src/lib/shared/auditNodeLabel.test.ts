@@ -1,12 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { loadAppMessages } from '@/test/appMessages'
 import {
-  AUDIT_SYSTEM_LABEL,
+  auditSystemLabel,
   formatAuditNodeName,
   formatAuditNodeTitle,
   matchAuditNodeType,
 } from './auditNodeLabel'
 
 describe('matchAuditNodeType', () => {
+  beforeAll(() => loadAppMessages())
+
   it('matches instance ids of the current node types and template roles', () => {
     expect(matchAuditNodeType('agent_2wn4')).toBe('agent')
     expect(matchAuditNodeType('human_gate_vis01')).toBe('human_gate')
@@ -42,9 +45,10 @@ describe('formatAuditNodeName', () => {
   })
 
   it('maps empty nodeId to 系统/未归属', () => {
-    expect(formatAuditNodeName(undefined).title).toBe(AUDIT_SYSTEM_LABEL)
+    expect(formatAuditNodeName(undefined).title).toBe(auditSystemLabel())
+    expect(auditSystemLabel()).toBe('系统/未归属')
     expect(formatAuditNodeName('').type).toBe('system')
-    expect(formatAuditNodeTitle(null)).toBe(AUDIT_SYSTEM_LABEL)
+    expect(formatAuditNodeTitle(null)).toBe(auditSystemLabel())
   })
 
   it('passes through unknown ids', () => {

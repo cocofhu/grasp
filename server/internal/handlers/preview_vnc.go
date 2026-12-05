@@ -138,11 +138,7 @@ func (h *Handlers) serveDesktopVNC(c *gin.Context, sandboxName, sandboxIP string
 	defer cancel()
 	sess, err := h.Browser.OpenInSandbox(openCtx, sandboxName, sandboxIP, navigateURL)
 	if err != nil {
-		msg := err.Error()
-		if msg == "" {
-			msg = "未启动浏览器组件"
-		}
-		_ = writeJSON(gin.H{"type": "error", "message": msg})
+		_ = writeJSON(gin.H{"type": "error", "message": err.Error()})
 		return
 	}
 	defer sess.Close()

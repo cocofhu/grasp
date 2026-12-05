@@ -1122,21 +1122,16 @@ func (d *Driver) Reinstall(ctx context.Context, spec driver.Spec, preserveData b
 	return err
 }
 func (d *Driver) InstanceID(ctx context.Context, id string) (string, error) {
-	e, err := d.lookup(id)
-	if err != nil {
-		return "", err
-	}
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if !e.mu.TryLock() {
-		return "", errors.New("E2B instance has an operation in progress")
-	}
-	defer e.mu.Unlock()
-	if !d.currentEntry(e) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	e := d.entries[id]
+	if e == nil {
 		return "", ErrNotFound
 	}
-	return e.record.Provider.ID, nil
+	return e.providerID, nil
 }
 
 func (d *Driver) Logs(ctx context.Context, id string, tail int) (string, error) {

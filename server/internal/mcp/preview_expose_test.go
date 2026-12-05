@@ -55,7 +55,7 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 	h.SetPreviewSandboxOps(ops)
 	h.SetPreviewExposePolicy(pol)
 	tok := grantScope(h, "r1")
-	h.SetActiveNode("r1", "n1", capsPreview)
+	h.SetActiveNode("r1", "n1", capsPreview, "")
 
 	// 1. First set_preview mints a 32-hex subdomain key.
 	resp := callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":5173,"label":"App"}}}`)

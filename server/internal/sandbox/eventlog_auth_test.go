@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 type eventLogAuthCounts struct {
@@ -82,18 +84,14 @@ func TestAuthenticatedEventLogReaders(t *testing.T) {
 		t.Run(cookieName, func(t *testing.T) {
 			host, port, counts := protectedEventLogServer(t, cookieName)
 			ctx := context.Background()
-			frames, session, err := FetchEventLogRawWithPassword(ctx, host, port, "bridge-secret")
+			frames, session, err := NewEventLogReader(host, port, "bridge-secret").Raw(ctx)
 			if err != nil || session != "protected-session" || len(frames) != 22 {
 				t.Fatalf("full WS + HTTP history: frames=%d session=%q err=%v", len(frames), session, err)
 			}
 			if counts.logins.Load() != 1 || counts.reads.Load() != 2 {
 				t.Fatalf("login cookie was not shared: logins=%d reads=%d", counts.logins.Load(), counts.reads.Load())
 			}
-			result, _, err := FetchEventLogWithPassword(ctx, host, port, "bridge-secret")
-			if err != nil || !strings.HasPrefix(result.Narration, "olderrecent-1") {
-				t.Fatalf("aggregate: result=%+v err=%v", result, err)
-			}
-			last, _, err := FetchEventLogLastTurnWithPassword(ctx, host, port, "bridge-secret")
+			last, _, err := FetchEventLogLastTurnWithPassword(ctx, lang.ZH, host, port, "bridge-secret")
 			if err != nil || last.Narration != "recent-10" {
 				t.Fatalf("last turn: result=%+v err=%v", last, err)
 			}
@@ -112,7 +110,7 @@ func TestAuthenticatedEventLogReaders(t *testing.T) {
 func TestEventLogRejectedCredentialsNeverRetryAnonymous(t *testing.T) {
 	host, port, counts := protectedEventLogServer(t, "agentchat_session")
 	ctx := context.Background()
-	if frames, _, err := FetchEventLogRawWithPassword(ctx, host, port, "wrong-token"); err == nil || len(frames) != 0 || strings.Contains(err.Error(), "wrong-token") {
+	if frames, _, err := NewEventLogReader(host, port, "wrong-token").Raw(ctx); err == nil || len(frames) != 0 || strings.Contains(err.Error(), "wrong-token") {
 		t.Fatalf("raw rejected credentials: frames=%d err=%v", len(frames), err)
 	}
 	for _, cursor := range []string{"", "1"} {
@@ -123,7 +121,7 @@ func TestEventLogRejectedCredentialsNeverRetryAnonymous(t *testing.T) {
 	if counts.logins.Load() != 3 || counts.reads.Load() != 0 {
 		t.Fatalf("rejected token attempted history access: logins=%d reads=%d", counts.logins.Load(), counts.reads.Load())
 	}
-	frames, _, err := FetchEventLogRawWithPassword(ctx, host, port, "bridge-secret")
+	frames, _, err := NewEventLogReader(host, port, "bridge-secret").Raw(ctx)
 	if err != nil || len(frames) != 22 {
 		t.Fatalf("retry: frames=%d err=%v", len(frames), err)
 	}

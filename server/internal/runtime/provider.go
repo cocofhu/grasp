@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 )
@@ -75,8 +77,7 @@ type Options struct {
 	// copied into the per-node /root/.cursor mount.
 	ProfilesRoot string
 	// SharedAgent, when set, returns the workspace shared Agent baseline used
-	// as the extend layer before overlaying the Agent. Applied to workflow
-	// nodes only — Agent Studio interactive tests must not get it.
+	// as the extend layer before overlaying the Agent.
 	SharedAgent func() SharedAgentView
 	// CredentialKeys returns registered credential bindings, including empty
 	// slots. Run-scoped env entries cannot shadow these keys.
@@ -146,9 +147,11 @@ type NodeReq struct {
 	NodeID       string
 	NodeType     string
 	// Caps is the Agent's capability snapshot for this run (nil for non-Agent nodes).
-	Caps   *models.AgentCapabilities
-	Config map[string]any
-	Vars   map[string]any
+	Caps *models.AgentCapabilities
+	// Language selects platform text for this node from the run's snapshot.
+	Language lang.Tag
+	Config   map[string]any
+	Vars     map[string]any
 	// Repos are the run's repositories frozen at start, in clone order.
 	Repos                    []models.SessionRepo
 	WorkspaceChangeIteration int
@@ -182,6 +185,9 @@ type NodeReq struct {
 	// ResetToDefaultModel clears a shared sandbox back to this node's primary
 	// model before an automatic turn or a visit that never switched.
 	ResetToDefaultModel bool
+	// LiveTurn is set for platform-classified turns. Nil identifies legacy
+	// queued turns whose Live intent was encoded only in the prompt.
+	LiveTurn *bool
 	// LiveEdits marks a visit that ran Live sessions. A clarify Agent's
 	// adopted Live source edits are committable at CheckGit even though the
 	// Agent never commits code otherwise.
@@ -246,12 +252,13 @@ type NodeResult struct {
 // Done, at which point the produces contract has been ensured and Result holds
 // the node's outputs/artifacts.
 type ReactTurn struct {
-	Msg       string
-	Questions []models.ReactQuestion
-	Forms     []models.ReactForm
-	Done      bool
-	Result    NodeResult        // populated when Done (outputs/git)
-	Events    []models.AcpEvent // this turn's event log (live/persisted timeline)
+	Msg         string
+	FailureKind models.ReplyFailureKind
+	Questions   []models.ReactQuestion
+	Forms       []models.ReactForm
+	Done        bool
+	Result      NodeResult        // populated when Done (outputs/git)
+	Events      []models.AcpEvent // this turn's event log (live/persisted timeline)
 	// Usage is this provider call's token delta (open/reply/finish chats).
 	// Engine adds it onto the StateRun so mid-turn pauses still surface usage.
 	Usage *models.TokenUsage
@@ -364,7 +371,7 @@ var ErrVisitorsFull = errors.New("visitor chats full")
 // turns it into a manual review-style session, never a failure or retry.
 var ErrNodeTakenOver = errors.New("node taken over by user")
 
-var ErrNoParkedSession = errors.New("上游会话已不存在 (cold)")
+var ErrNoParkedSession = prompts.NewError(prompts.RuntimeNoParkedSession, nil)
 
 // VisitorLaneProvider is an optional provider capability for share-link
 // visitors: each lane is an extra bridge chat in the node's parked sandbox, so
@@ -459,7 +466,7 @@ type RunResourceCanceller interface {
 
 // SandboxRegistry records and clears live per-run node sandboxes. It is
 // implemented by the platform SandboxService so per-run (ephemeral) node
-// sandboxes appear in the same sandbox list as interactive test sandboxes.
+// sandboxes appear in the same sandbox list as Solo sandboxes.
 // Optional: when nil (e.g. unit tests), run sandboxes stay invisible.
 type SandboxRegistry interface {
 	RegisterRunSandbox(info RunSandboxInfo)
@@ -502,7 +509,7 @@ type RunSandboxRecovery interface {
 // forwarder): before AggregateRunFailure, best-effort archive live container
 // logs so CAPA failures after retire still have sandbox_logs.
 type RunSandboxLogArchiver interface {
-	ArchiveRunSandboxLogs(ctx context.Context, runID string) (archived int, degradeNote string)
+	ArchiveRunSandboxLogs(ctx context.Context, runID string) (archived int, degradeNote prompts.Key)
 }
 
 // SandboxRegistrar is the optional provider capability used to inject the

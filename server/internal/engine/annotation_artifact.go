@@ -4,10 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 
 	"github.com/rs/zerolog/log"
 )
@@ -19,9 +23,6 @@ const PreviewAnnotationsArtifactName = "preview_annotations.json"
 
 // PreviewAnnotationsKind is the artifact store kind for annotation packages.
 const PreviewAnnotationsKind = "preview_annotations"
-
-// AnnotationHardScope is the Hard scope string written into every package.
-const AnnotationHardScope = "仅改标中区域；越界先问"
 
 // AnnotationArtifactDoc is the upsert payload for preview_annotations.json.
 // Empty Annotations is allowed and means "clear delivery" (f4 dirty/delete-all):
@@ -97,7 +98,7 @@ func (e *Engine) SaveAnnotationArtifact(runID, gateNodeID string, doc Annotation
 		return nil, err
 	}
 
-	normalized, err := normalizeAnnotationDoc(doc, gateNodeID, gate.Iteration)
+	normalized, err := normalizeAnnotationDoc(c.graph.AgreedLanguage(), doc, gateNodeID, gate.Iteration)
 	if err != nil {
 		return nil, err
 	}
@@ -165,12 +166,14 @@ func (e *Engine) SaveAnnotationArtifact(runID, gateNodeID string, doc Annotation
 	}, nil
 }
 
-func normalizeAnnotationDoc(doc AnnotationArtifactDoc, gateNodeID string, gateIter int) (AnnotationArtifactDoc, error) {
+// normalizeAnnotationDoc writes the package's hard scope in language l, for
+// the Agent that reads it next.
+func normalizeAnnotationDoc(l lang.Tag, doc AnnotationArtifactDoc, gateNodeID string, gateIter int) (AnnotationArtifactDoc, error) {
 	out := AnnotationArtifactDoc{
 		Kind:       PreviewAnnotationsKind,
 		Consumer:   "next_node",
 		Route:      "artifact_only",
-		HardScope:  AnnotationHardScope,
+		HardScope:  prompts.Text(l, prompts.EngineAnnotationHardScope, nil),
 		WrittenAt:  time.Now().UTC().Format(time.RFC3339),
 		GateNodeID: gateNodeID,
 		GateIter:   gateIter,
@@ -186,16 +189,16 @@ func normalizeAnnotationDoc(doc AnnotationArtifactDoc, gateNodeID string, gateIt
 		sel := strings.TrimSpace(a.Selector)
 		comment := strings.TrimSpace(a.Comment)
 		if sel == "" {
-			return out, fmt.Errorf("annotations[%d].selector 不能为空", i)
+			return out, errAnnotationFieldRequired(i, "selector")
 		}
 		if comment == "" {
-			return out, fmt.Errorf("annotations[%d].comment 不能为空", i)
+			return out, errAnnotationFieldRequired(i, "comment")
 		}
 		if a.Seq <= 0 {
-			return out, fmt.Errorf("annotations[%d].seq 必须为正整数", i)
+			return out, apperr.New(http.StatusBadRequest, apperr.AnnotationSeqInvalid, fmt.Sprintf("annotations[%d].seq must be a positive integer", i), map[string]any{"index": i})
 		}
 		if seenSeq[a.Seq] {
-			return out, fmt.Errorf("annotations[%d].seq %d 重复", i, a.Seq)
+			return out, apperr.New(http.StatusBadRequest, apperr.AnnotationSeqDuplicate, fmt.Sprintf("annotations[%d].seq %d is a duplicate", i, a.Seq), map[string]any{"index": i, "seq": a.Seq})
 		}
 		seenSeq[a.Seq] = true
 
@@ -209,7 +212,7 @@ func normalizeAnnotationDoc(doc AnnotationArtifactDoc, gateNodeID string, gateIt
 			if strings.EqualFold(shot, "present") {
 				shot = "present"
 			} else {
-				return out, fmt.Errorf("annotations[%d].screenshot 须为 present 或 MISSING", i)
+				return out, apperr.New(http.StatusBadRequest, apperr.AnnotationScreenshotInvalid, fmt.Sprintf("annotations[%d].screenshot must be present or MISSING", i), map[string]any{"index": i})
 			}
 		}
 
@@ -299,4 +302,8 @@ func (e *Engine) loadGateStateRun(c *execCtx, gateNodeID string, gateIter int) (
 		return models.StateRun{}, false
 	}
 	return sr, true
+}
+
+func errAnnotationFieldRequired(index int, field string) error {
+	return apperr.New(http.StatusBadRequest, apperr.AnnotationFieldRequired, fmt.Sprintf("annotations[%d].%s is required", index, field), map[string]any{"index": index, "field": field})
 }

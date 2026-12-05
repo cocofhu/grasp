@@ -109,7 +109,7 @@ func TestSaveRunArtifactHTTP(t *testing.T) {
 
 	h.db.Model(&models.Run{}).Where("id = ?", runID).Update("status", "completed")
 	w = h.putArtifact(runID, "notes.md", "v4", "", true)
-	if c := decodeRunArtifact(t, w); w.Code != http.StatusConflict || c.Code != "run_not_editable" {
+	if c := decodeRunArtifact(t, w); w.Code != http.StatusConflict || c.Code != "artifact_run_ended" {
 		t.Fatalf("ended: %d %s", w.Code, w.Body.String())
 	}
 	detail = h.do(http.MethodGet, "/api/runs/"+runID, nil)

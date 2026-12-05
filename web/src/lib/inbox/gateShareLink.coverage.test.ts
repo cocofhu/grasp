@@ -149,6 +149,7 @@ describe('gateShareLink additional coverage', () => {
         'X-Gate-Share-Token': 'token',
         'X-Gate-Share-Requested': '1',
         'X-Gate-Share-Visitor': getShareVisitorId(),
+        'Accept-Language': 'zh-CN',
         'X-Gate-Known-Visual-Html-Hash': 'vh',
         'X-Gate-Known-Upstream-Hash': 'uh',
         'X-Gate-Known-Structured-Hash': 'sh',
@@ -172,6 +173,7 @@ describe('gateShareLink additional coverage', () => {
         'X-Gate-Share-Token': 'token',
         'X-Gate-Share-Requested': '1',
         'X-Gate-Share-Visitor': getShareVisitorId(),
+        'Accept-Language': 'zh-CN',
       },
     }))
     fetchMock.mockResolvedValueOnce(response({ message: 'upstream denied' }, 403))

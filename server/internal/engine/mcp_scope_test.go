@@ -81,7 +81,7 @@ func TestNodeCompleteHandoffFromRunGraph(t *testing.T) {
 	if got := eng.host.ActiveDownstream("missing", "impl"); got != nil {
 		t.Errorf("unknown run downstream = %+v", got)
 	}
-	eng.host.SetActiveNode("ho", "impl", capsPlain)
+	eng.host.SetActiveNode("ho", "impl", capsPlain, "")
 	_, resp := eng.host.ServeRPC("ho", "tok", []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"node_complete","arguments":{"status":"success"}}}`))
 	if !strings.Contains(string(resp), "handoff") {
 		t.Fatalf("node_complete without handoff accepted: %s", resp)
@@ -95,7 +95,7 @@ func TestFinishReleasesRunMCPState(t *testing.T) {
 	if err := db.Create(&models.Run{ID: "fin", WorkflowID: "w", WorkflowName: "w", Status: "running", McpToken: "tok"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	eng.host.SetActiveNode("fin", "n", capsPlain)
+	eng.host.SetActiveNode("fin", "n", capsPlain, "")
 	eng.finish("fin", "completed")
 	if got := eng.host.ActiveNode("fin"); got != "mcp" {
 		t.Fatalf("active node after finish = %q", got)

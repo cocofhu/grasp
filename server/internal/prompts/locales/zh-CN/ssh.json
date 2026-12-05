@@ -1,0 +1,5 @@
+{
+  "dial_failed": "无法连接沙箱 {{.Sandbox}}：{{.Detail}}",
+  "gateway_full": "Grasp SSH 网关连接数已达上限，请稍后重试",
+  "sandbox_full": "沙箱 {{.Sandbox}} 的连接数已达上限（{{.Max}}）"
+}

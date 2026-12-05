@@ -6,7 +6,6 @@ import type {
 } from '../../shared/types'
 import { origin, req } from '../httpCore'
 import type {
-  CreateSharedAgentTestPayload,
   PaginatedResponse,
   CredentialItem,
   CredentialPutBody,
@@ -18,7 +17,6 @@ import type {
   GitHubDeviceLoginSession,
   GitHubDeviceLoginStatus,
   SharedAgentConfig,
-  SandboxView,
   ModelConnection,
   ModelConnectionBody,
   ToolCapability,
@@ -48,12 +46,6 @@ export const workspaceClient = {
   ) =>
     req<SharedAgentConfig>(`/workspace/shared-agent-config`, {
       method: 'PUT',
-      body: JSON.stringify(body),
-    }),
-  /** Workspace-context chat test: extend shared config then overlay chosen Agent. */
-  createSharedAgentTest: (body: CreateSharedAgentTestPayload) =>
-    req<SandboxView>(`/workspace/shared-agent-config/test`, {
-      method: 'POST',
       body: JSON.stringify(body),
     }),
 

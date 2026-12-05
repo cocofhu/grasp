@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"gorm.io/gorm"
@@ -16,6 +17,7 @@ type fakePinner struct {
 	mu    sync.Mutex
 	users []string
 	nodes []string
+	langs []lang.Tag
 }
 
 func (p *fakePinner) PinRunReferences(runID, nodeID, userID string, refs []models.MessageReference) []models.MessageReference {
@@ -31,7 +33,10 @@ func (p *fakePinner) PinRunReferences(runID, nodeID, userID string, refs []model
 	return out
 }
 
-func (p *fakePinner) RenderReferenceBlock(refs []models.MessageReference) string {
+func (p *fakePinner) RenderReferenceBlock(l lang.Tag, refs []models.MessageReference) string {
+	p.mu.Lock()
+	p.langs = append(p.langs, l)
+	p.mu.Unlock()
 	ids := make([]string, 0, len(refs))
 	for _, r := range refs {
 		ids = append(ids, r.ID)
@@ -192,13 +197,32 @@ func TestQueuedItemFrameCarriesReferencesWithoutSender(t *testing.T) {
 	}
 	// Without a pinner references stay on the turn and the prompt is unchanged.
 	e := &Engine{}
-	if got := e.pinTurnReferences("r", "n", &reviewQueueItem{Effective: "p", References: item.References}); got != "p" {
+	if got := e.pinTurnReferences(lang.ZH, "r", "n", &reviewQueueItem{Effective: "p", References: item.References}); got != "p" {
 		t.Fatalf("no pinner: %q", got)
 	}
-	if got := e.renderedReferences(item.References, "p"); got != "p" {
+	if got := e.renderedReferences(lang.ZH, item.References, "p"); got != "p" {
 		t.Fatalf("no pinner render: %q", got)
 	}
-	if got := (&Engine{refs: &fakePinner{}}).renderedReferences(item.References, "p"); got != "[引用块 ref-1]\n\np" {
+	if got := (&Engine{refs: &fakePinner{}}).renderedReferences(lang.ZH, item.References, "p"); got != "[引用块 ref-1]\n\np" {
 		t.Fatalf("render: %q", got)
+	}
+}
+
+func TestReferenceBlockUsesTheNodeLanguage(t *testing.T) {
+	graph := clarifyOnlyGraph()
+	graph.Language = string(lang.EN)
+	eng, db, _ := setupEngineGraphP(t, graph)
+	pinner := &fakePinner{}
+	eng.SetReferencePinner(pinner)
+	msg := &models.CompositeText{References: []models.MessageReference{{ID: "ref-1", Kind: models.ReferenceKindSolo, Target: "s1", Title: "Login", UserID: "alice"}}}
+	run, err := eng.StartRunWithFirstMessage("wf", nil, "test", "", nil, nil, "", msg, LaunchChoice{})
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	humanTurns(t, db, run.ID, "predev", 1)
+	pinner.mu.Lock()
+	defer pinner.mu.Unlock()
+	if len(pinner.langs) == 0 || pinner.langs[0] != lang.EN {
+		t.Fatalf("reference block languages = %v", pinner.langs)
 	}
 }

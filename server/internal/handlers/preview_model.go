@@ -70,9 +70,14 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 				unavailable = append(unavailable, config.ID)
 			}
 		}
-		if _, loaded := cli[config.Backend]; !loaded {
-			models, err := h.cliBackendModels(c.Request.Context(), config.Backend)
-			cli[config.Backend] = models
+		site := ""
+		if binding.Kind == "platform" {
+			site = binding.ToolSettings.Site
+		}
+		key := clicatalog.CatalogKey(config.Backend, site)
+		if _, loaded := cli[key]; !loaded {
+			models, err := h.cliSiteModels(c.Request.Context(), config.Backend, site)
+			cli[key] = models
 			cliFailed = cliFailed || err != nil
 		}
 		efforts[config.ID] = make(map[string][]string)
@@ -84,7 +89,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 			efforts[config.ID][id] = options
 		}
 		config.Binding.CredentialID = ""
-		config.Binding.ToolSettings = modelrouting.ToolSettings{}
+		config.Binding.ToolSettings = modelrouting.ToolSettings{Site: site}
 		allowed = append(allowed, config)
 	}
 	pickerConnections := make([]modelrouting.Connection, 0, len(connections))
@@ -112,7 +117,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 func (h *Handlers) SoloEmbedModelCatalog(c *gin.Context) {
 	row, err := h.Solo.Require(c.Param("id"), c.GetString(soloEmbedUserKey))
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	agent, found := h.previewModelAgent(row.AgentName)
@@ -198,7 +203,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 	if c.Request.Method == http.MethodGet {
 		choice, err := h.mainPreviewModel(link, sb)
 		if err != nil {
-			writeSoloErr(c, err)
+			writeError(c, err)
 			return
 		}
 		c.JSON(http.StatusOK, choice)
@@ -211,7 +216,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 		}
 		row, err := h.Solo.SetCurrentModelRouteSettings(c.Request.Context(), sb.ThreadID, link.CreatedBy, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
 		if err != nil {
-			writeSoloErr(c, err)
+			writeError(c, err)
 			return
 		}
 		c.JSON(http.StatusOK, soloPreviewModel(&row.SoloSession, row.ServiceTiers))
@@ -224,7 +229,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 	}
 	choice, err := services.SetVisitModel(h.Runs.DB(), agent, link.RunID, link.NodeID, link.Iteration, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, choice)

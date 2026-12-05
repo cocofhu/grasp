@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/textutil"
@@ -251,20 +252,20 @@ func (s *SandboxService) CancelRunSandboxes(ctx context.Context, runID string) e
 
 // ArchiveRunSandboxLogs best-effort archives live logs for every per-run node
 // sandbox still recorded for runID. Returns how many containers were archived
-// and a non-empty note when none could be captured (for DisplayReason degrade).
-func (s *SandboxService) ArchiveRunSandboxLogs(ctx context.Context, runID string) (archived int, degradeNote string) {
+// and, when none could be captured, the note that says why.
+func (s *SandboxService) ArchiveRunSandboxLogs(ctx context.Context, runID string) (archived int, degradeNote prompts.Key) {
 	if s == nil || runID == "" {
-		return 0, "无沙箱服务，未能拉取 live logs"
+		return 0, prompts.RunFailureLogNoService
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	var rows []models.Sandbox
 	if err := s.db.Where("run_id = ? AND purpose = ?", runID, "run").Find(&rows).Error; err != nil {
-		return 0, "查询沙箱失败，未能拉取 live logs"
+		return 0, prompts.RunFailureLogQueryFailed
 	}
 	if len(rows) == 0 {
-		return 0, "无存活沙箱记录，未能拉取 live logs"
+		return 0, prompts.RunFailureLogNoSandbox
 	}
 	for _, row := range rows {
 		s.archiveLog(ctx, row.Name)
@@ -273,7 +274,7 @@ func (s *SandboxService) ArchiveRunSandboxLogs(ctx context.Context, runID string
 		}
 	}
 	if archived == 0 {
-		return 0, "容器已销毁或日志为空，未能归档 live logs"
+		return 0, prompts.RunFailureLogEmpty
 	}
 	return archived, ""
 }

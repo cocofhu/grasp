@@ -38,7 +38,7 @@ func (s *Sandbox) GitChanges(ctx context.Context, dir string) (*Changes, bool) {
 // tab-separated records describing dir's git state. It never exits non-zero.
 // dir must already pass validateShellArg.
 func gitChangesScript(dir string) string {
-	return `d=` + shellQuote(dir) + `
+	return `d=` + ShellQuote(dir) + `
 cd "$d" 2>/dev/null || { echo NONE; exit 0; }
 git rev-parse --git-dir >/dev/null 2>&1 || { echo NONE; exit 0; }
 g(){ git -c core.quotepath=false "$@" 2>/dev/null; }

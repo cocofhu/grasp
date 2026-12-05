@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 
 	"github.com/google/uuid"
@@ -334,7 +335,7 @@ func (s *TeamService) CreateAgentFromTemplate(args CreateFromTemplateArgs) (Agen
 		}
 		return Agent{}, fmt.Errorf("%w: %s", ErrTeamAgentConflict, name)
 	}
-	tmpl, err := loadTeamAgentTemplate(role.EmbedName)
+	tmpl, err := loadTeamAgentTemplate(role.EmbedName, lang.Default)
 	if err != nil {
 		return Agent{}, err
 	}

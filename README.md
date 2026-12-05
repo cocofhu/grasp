@@ -131,7 +131,7 @@ The sandbox runtime image is pulled when the first sandbox is created, or ahead 
   ```
 
   Image tags and digests can be overridden in `.env`; see [`.env.example`](.env.example).
-- **Bundled role agents.** `agents/` contains `ClarifyAgent`, `ImplementAgent`, `TestReviewAgent` and `DeliverAgent`. Run `./agents/pack.sh` (or `./agents/pack.sh ClarifyAgent`) to build ZIPs in `agents/dist/`, then import them in Agent Studio. ZIP import defaults `acpBackend` to `cursor`; change the backend in the UI if needed.
+- **Bundled role agents.** `ClarifyAgent`, `ImplementAgent`, `TestReviewAgent` and `DeliverAgent` live in `server/internal/services/team_embed/`, in Chinese and English. Run `./agents/pack.sh` (or `./agents/pack.sh --lang en ClarifyAgent`) to build ZIPs in `agents/dist/`, then import them in Agent Studio. ZIP import defaults `acpBackend` to `cursor`; change the backend in the UI if needed.
 
 </details>
 

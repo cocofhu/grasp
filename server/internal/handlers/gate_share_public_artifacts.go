@@ -38,7 +38,7 @@ func (h *Handlers) PublicGateArtifacts(c *gin.Context) {
 	}
 	out := gin.H{"status": st, "artifacts": arts}
 	if lookup.Run.Graph.Nodes != nil {
-		out["nodes"] = graphNodesDTO(lookup.Run.Graph)
+		out["nodes"] = graphNodesDTO(lookup.Run.Graph, true)
 	}
 	// The stage draws a read-only workflow for this conversation's node.
 	// Status is the latest execution only — never outputs, events, or tokens.

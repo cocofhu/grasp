@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { loadAppMessages } from '@/test/appMessages'
 import manifest from './nodeManifest.generated.json'
 import {
   NODE_DEFS,
@@ -16,6 +17,8 @@ function lookup(obj: unknown, key: string): unknown {
 }
 
 describe('nodeRegistry', () => {
+  beforeAll(() => loadAppMessages())
+
   it('defines exactly the manifest node types', () => {
     expect(Object.keys(NODE_DEFS).sort()).toEqual(manifest.nodeTypes.map((n) => n.type).sort())
   })

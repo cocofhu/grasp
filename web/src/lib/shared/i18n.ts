@@ -9,3 +9,8 @@ export const i18n = createI18n({
   fallbackWarn: false,
   messages: {},
 })
+
+/** Request headers that ask the server to render its text in the UI language. */
+export function acceptLanguage(): { 'Accept-Language': string } {
+  return { 'Accept-Language': i18n.global.locale.value }
+}

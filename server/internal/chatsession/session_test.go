@@ -43,7 +43,7 @@ func (h *harness) hold(id string) chan struct{} {
 func (h *harness) config() Config[*testItem] {
 	return Config[*testItem]{
 		Capacity:   2,
-		FullError:  "full",
+		Full:       errors.New("full"),
 		View:       func(it *testItem) ItemView { return ItemView{ID: it.id, Text: it.text} },
 		FrameExtra: map[string]any{"kind": "test"},
 		Publish: func(event string, payload map[string]any) {

@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func toolNames(defs []map[string]any) []string {
@@ -20,7 +22,7 @@ func toolNames(defs []map[string]any) []string {
 // tools dispatched by their own files are never also in the registry.
 func TestBuiltinToolsDeclaredAndHandled(t *testing.T) {
 	declared := map[string]bool{}
-	for _, name := range append(toolNames(artifactTools()), toolNames([]map[string]any{conversationHistoryTool(), referenceTool()})...) {
+	for _, name := range append(toolNames(artifactTools(lang.ZH)), toolNames([]map[string]any{conversationHistoryTool(lang.ZH), referenceTool(lang.ZH)})...) {
 		if declared[name] {
 			t.Errorf("tool %q declared twice", name)
 		}
@@ -41,7 +43,7 @@ func TestBuiltinToolsDeclaredAndHandled(t *testing.T) {
 	if len(extra) > 0 {
 		t.Errorf("handlers without a declaration: %s", strings.Join(extra, ", "))
 	}
-	for _, name := range append(append(toolNames(fileTools()), toolNames(pageTools())...), toolNames(liveTools())...) {
+	for _, name := range append(append(toolNames(fileTools(lang.ZH)), toolNames(pageTools(lang.ZH))...), toolNames(liveTools(lang.ZH))...) {
 		if _, ok := builtinToolHandlers[name]; ok {
 			t.Errorf("tool %q has its own dispatcher and must not be registered", name)
 		}

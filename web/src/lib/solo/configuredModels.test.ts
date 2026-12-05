@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { configuredModelChoices, defaultReasoningEffort } from './configuredModels'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { loadAppMessages } from '@/test/appMessages'
+import type { ModelConfiguration } from '@/lib/api/apiTypes'
+import { boundModelChoices, configurationCatalog, configuredModelChoices, defaultReasoningEffort } from './configuredModels'
 
 describe('defaultReasoningEffort', () => {
+  beforeAll(() => loadAppMessages())
+
   it('prefers the tool\'s listed default, then max, then the last level', () => {
     expect(defaultReasoningEffort(['low', 'medium', 'max'], 'medium')).toBe('medium')
     expect(defaultReasoningEffort(['low', 'medium', 'max'], 'xhigh')).toBe('max')
@@ -284,5 +288,32 @@ describe('configuredModelChoices', () => {
       catalogReady: true,
     })
     expect(choices[1]).toMatchObject({ id: 'gone', unavailable: true })
+  })
+})
+
+describe('boundModelChoices site catalogs', () => {
+  const iOA: ModelConfiguration = { id: 'ioa', name: 'CodeBuddy iOA', backend: 'codebuddy', binding: { kind: 'platform', credentialId: 'k', modelId: 'claude-sonnet-5', toolSettings: { site: 'ioa' } }, state: 'active', revision: 1 }
+  const legacy: ModelConfiguration = { id: 'old', name: 'Old', backend: 'codebuddy', binding: { kind: 'platform', credentialId: 'k', modelId: 'deepseek-v4.1-flash' }, state: 'active', revision: 1 }
+
+  it('reads a platform group from its site list and an unsited group from the tool list', () => {
+    const choices = boundModelChoices({
+      binding: { kind: 'configuration', configurationId: 'ioa', configurationIds: ['ioa', 'old'] },
+      configurations: [iOA, legacy],
+      connections: [],
+      cliModels: {
+        'codebuddy@ioa': [{ id: 'claude-sonnet-5', name: 'Claude Sonnet 5', vendor: 'anthropic' }],
+        codebuddy: [{ id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash', vendor: 'deepseek' }],
+      },
+      cliReady: true,
+    })
+    expect(choices.map(choice => [choice.modelId, choice.name, choice.unavailable])).toEqual([
+      ['claude-sonnet-5', 'Claude Sonnet 5', false],
+      ['deepseek-v4.1-flash', 'DeepSeek V4.1 Flash', false],
+    ])
+  })
+
+  it('keys catalogs by tool and site', () => {
+    expect(configurationCatalog(iOA)).toEqual({ key: 'codebuddy@ioa', backend: 'codebuddy', site: 'ioa' })
+    expect(configurationCatalog(legacy)).toEqual({ key: 'codebuddy', backend: 'codebuddy', site: '' })
   })
 })

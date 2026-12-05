@@ -9,6 +9,7 @@ import { api } from '@/lib/api/api'
 import { resolveOutputFocusNodeId } from '@/lib/run/runOutputSelection'
 import { resolveNodeDisplayLabelFromNode } from '@/lib/run/resolveNodeDisplayLabel'
 import type { OutputCard, Run, WFNode } from '@/lib/shared/types'
+import { readOutputCards } from '@/lib/run/outputCards'
 
 const props = defineProps<{
   open: boolean
@@ -51,8 +52,7 @@ function graphNodes(r: Run): WFNode[] {
 function cardsForFocus(r: Run, nodeId: string | null): OutputCard[] {
   if (!nodeId) return []
   const nr = r.nodeRuns?.[nodeId]
-  const raw = nr?.outputs?.outputCards
-  return Array.isArray(raw) ? (raw as OutputCard[]) : []
+  return readOutputCards(nr?.outputs?.outputCards)
 }
 
 function resetState() {

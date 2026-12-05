@@ -71,13 +71,13 @@ describe('page-control executor', () => {
   it('rejects indexes from stale or foreign states', async () => {
     const { ex, c } = setup()
     const none = await ex.run({ action: 'click', args: { index: 0, stateId: 'x-1' } })
-    expect(none).toMatchObject({ ok: false, error: expect.stringContaining('page_state') })
+    expect(none).toMatchObject({ ok: false, code: 'state_missing' })
     const first = (await ex.run({ action: 'state' })).state!.stateId
     await ex.run({ action: 'state' })
     const stale = await ex.run({ action: 'click', args: { index: 0, stateId: first } })
-    expect(stale).toMatchObject({ ok: false, error: expect.stringContaining('已过期') })
+    expect(stale).toMatchObject({ ok: false, code: 'state_expired' })
     const other = await ex.run({ action: 'click', args: { index: 0, stateId: 'otherpage-9' } })
-    expect(other).toMatchObject({ ok: false, error: expect.stringContaining('已失效') })
+    expect(other).toMatchObject({ ok: false, code: 'state_reloaded' })
     expect(c.calls).toEqual([])
   })
 
@@ -86,7 +86,7 @@ describe('page-control executor', () => {
     const s = (await ex.run({ action: 'state' })).state!.stateId
     const r = await ex.run({ action: 'click', args: { index: 0, stateId: s } })
     expect(c.calls).toEqual(['click 0'])
-    expect(r).toMatchObject({ ok: true, note: '已点击' })
+    expect(r).toMatchObject({ ok: true, code: 'clicked' })
     expect(r.state?.stateId).not.toBe(s)
   })
 
@@ -94,7 +94,7 @@ describe('page-control executor', () => {
     const { ex } = setup()
     const s = (await ex.run({ action: 'state' })).state!.stateId
     const r = await ex.run({ action: 'click', args: { index: 2, stateId: s } })
-    expect(r.note).toContain('新标签页')
+    expect(r.code).toBe('clicked_new_tab')
   })
 
   it('reports elements that left the page', async () => {
@@ -102,9 +102,9 @@ describe('page-control executor', () => {
     const s = (await ex.run({ action: 'state' })).state!.stateId
     document.getElementById('b')?.remove()
     const r = await ex.run({ action: 'click', args: { index: 0, stateId: s } })
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('不在页面上') })
+    expect(r).toMatchObject({ ok: false, code: 'element_detached', params: { index: 0 } })
     const missing = await ex.run({ action: 'click', args: { index: 9, stateId: s } })
-    expect(missing).toMatchObject({ ok: false, error: expect.stringContaining('9') })
+    expect(missing).toMatchObject({ ok: false, code: 'element_missing', params: { index: 9 } })
     expect(c.calls).toEqual([])
   })
 
@@ -116,14 +116,14 @@ describe('page-control executor', () => {
     expect(JSON.stringify(r)).not.toContain('s3cret')
     const s2 = r.state!.stateId
     const t = await ex.run({ action: 'input', args: { index: 0, stateId: s2, text: '你好' } })
-    expect(t.note).toBe('已输入 2 个字符')
+    expect(t).toMatchObject({ code: 'typed', params: { count: 2 } })
   })
 
   it('selects and scrolls', async () => {
     const { ex, c } = setup()
     const s = (await ex.run({ action: 'scroll', args: { down: false, pages: 2 } })).state!.stateId
     const r = await ex.run({ action: 'select', args: { index: 0, stateId: s, option: 'Pro' } })
-    expect(r.note).toBe('已选择「Pro」')
+    expect(r).toMatchObject({ code: 'selected', params: { option: 'Pro' } })
     await ex.run({ action: 'scroll', args: { index: 0, stateId: r.state!.stateId, down: true, pages: 1 } })
     expect(c.calls).toEqual([
       'scroll {"down":false,"numPages":2}',
@@ -138,7 +138,7 @@ describe('page-control executor', () => {
     const ac = new AbortController()
     const p = ex.run({ action: 'click', args: { index: 0, stateId: s } }, ac.signal)
     ac.abort()
-    expect(await p).toMatchObject({ ok: false, error: '操作已取消' })
+    expect(await p).toMatchObject({ ok: false, code: 'cancelled' })
   })
 
   it('runs commands one at a time and turns controller errors into results', async () => {

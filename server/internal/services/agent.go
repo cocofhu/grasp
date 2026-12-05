@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -12,7 +13,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
@@ -123,6 +126,16 @@ const (
 // ErrInvalidAcpBackend is returned when a required acpBackend is empty or unknown.
 var ErrInvalidAcpBackend = errors.New("invalid acpBackend")
 
+// ErrInvalidAgentLanguage is returned when an Agent uses an unsupported language.
+var ErrInvalidAgentLanguage = errors.New("invalid Agent language")
+
+func validateAgentLanguage(language string) error {
+	if _, err := lang.Parse(language); err != nil {
+		return apperr.Wrap(ErrInvalidAgentLanguage, http.StatusBadRequest, apperr.AgentLanguageInvalid, err.Error(), map[string]any{"language": language})
+	}
+	return nil
+}
+
 // NormalizeAcpBackend returns the trimmed backend when it is known, else "".
 func NormalizeAcpBackend(raw string) string {
 	switch strings.TrimSpace(raw) {
@@ -176,6 +189,8 @@ type Agent struct {
 	// AcpBackend selects the ACP bridge (cursor | claude_code | codebuddy | trae | opencode | codex | deepseek_harness | kimi_code).
 	// Required on save.
 	AcpBackend string `json:"acpBackend"`
+	// Language describes the Agent's workspace and sets its Solo language.
+	Language string `json:"language,omitempty"`
 	// Files is the agent's working directory, copied into ConfigRoot at run.
 	Files []AgentFile `json:"files"`
 	// MCP lists the MCP servers wired into the sandbox for this agent.
@@ -200,6 +215,7 @@ type agentConfig struct {
 	ModelBinding       *modelrouting.Binding     `json:"modelBinding,omitempty"`
 	CredentialBindings map[string]*string        `json:"credentialBindings,omitempty"`
 	AcpBackend         string                    `json:"acpBackend,omitempty"`
+	Language           string                    `json:"language,omitempty"`
 	MCP                []MCPServer               `json:"mcp,omitempty"`
 	Env                map[string]string         `json:"env,omitempty"`
 	Layout             *AgentLayout              `json:"layout,omitempty"`
@@ -261,6 +277,7 @@ func (s *AgentService) Get(name string) (Agent, bool) {
 		CredentialBindings: cfg.CredentialBindings,
 		ModelBinding:       cfg.ModelBinding,
 		AcpBackend:         backend,
+		Language:           cfg.Language,
 		Files:              s.readFiles(name),
 		MCP:                cfg.MCP,
 		Env:                env,
@@ -414,6 +431,9 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 	if name == "" {
 		return agentWrite{}, fmt.Errorf("%w: invalid agent name", ErrInvalidAgent)
 	}
+	if err := validateAgentLanguage(a.Language); err != nil {
+		return agentWrite{}, err
+	}
 	if err := ValidateAgentIcon(a.Icon); err != nil {
 		return agentWrite{}, err
 	}
@@ -480,6 +500,7 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 		CredentialBindings: a.CredentialBindings,
 		ModelBinding:       a.ModelBinding,
 		AcpBackend:         storedBackend,
+		Language:           a.Language,
 		MCP:                a.MCP,
 		Env:                a.Env,
 		Layout:             &layout,

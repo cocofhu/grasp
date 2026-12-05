@@ -356,8 +356,7 @@ test('live page: a healthy automatic observer recovers tool-output changes while
   const { state, send, quiet, push, observe } = await setup(page)
   const shell = (output: string): Step => ({ kind: 'tool', title: 'Shell', status: 'in_progress', input: 'npm test', output })
   observe('impl', [shell('line one')])
-  await expect(page.getByTestId('agent-tool-group-head')).toBeVisible()
-  await page.getByTestId('agent-tool-group-head').click()
+  await expect(page.getByTestId('agent-tool-row-toggle')).toBeVisible()
   await page.getByTestId('agent-tool-row-toggle').click()
   await expect(page.getByTestId('agent-tool-output')).toContainText('line one')
   // The same state arriving again changes nothing.

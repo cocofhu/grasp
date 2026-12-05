@@ -5,18 +5,12 @@ import {
   flattenUpdate,
   normalizeKind,
   steerText,
-  unwrapFrame,
 } from './acpUnpack'
 import steerTextCases from './__fixtures__/steer_text.json'
+import { i18n } from '../shared/i18n'
+import { loadLocaleMessages } from '../shared/loadLocaleMessages'
 
 describe('acpUnpack', () => {
-  it('unwrapFrame peels op:event', () => {
-    expect(unwrapFrame({ op: 'event', data: { type: 'session_update' } })).toEqual({
-      type: 'session_update',
-    })
-    expect(unwrapFrame({ type: 'session_update' })).toEqual({ type: 'session_update' })
-  })
-
   it('normalizeKind handles camelCase and kebab', () => {
     expect(normalizeKind('agentMessageChunk')).toBe('agent_message_chunk')
     expect(normalizeKind('agent-message-chunk')).toBe('agent_message_chunk')
@@ -32,7 +26,6 @@ describe('acpUnpack', () => {
     expect(contentText({ nope: true })).toBe('')
     expect(contentText([{ type: 'content', content: { type: 'text', text: 'out' } }, { type: 'content', content: { type: 'image', data: 'x' } }])).toBe('out')
     expect(normalizeKind('toolCall-Update')).toBe('tool_call_update')
-    expect(unwrapFrame(null)).toBeNull()
   })
 
   it('flattenUpdate lifts nested sessionUpdate fields without overriding', () => {
@@ -79,9 +72,18 @@ describe('acpUnpack', () => {
     expect(extractAgentMessageDelta(frame)?.text).toBe('AB')
   })
 
-  it('names the attachments of a steer exactly as the server does', () => {
+  it('names the attachments of a steer exactly as the server does', async () => {
     // Shared with server/internal/sandbox/steer_timeline_test.go (models.SteerText).
     expect(steerTextCases.length).toBeGreaterThan(0)
-    for (const c of steerTextCases) expect(steerText(c.event)).toBe(c.want)
+    const previous = i18n.global.locale.value
+    for (const locale of ['zh-CN', 'en'] as const) i18n.global.setLocaleMessage(locale, await loadLocaleMessages(locale))
+    try {
+      for (const c of steerTextCases) {
+        i18n.global.locale.value = (c as { lang?: 'en' }).lang ?? 'zh-CN'
+        expect(steerText(c.event)).toBe(c.want)
+      }
+    } finally {
+      i18n.global.locale.value = previous
+    }
   })
 })

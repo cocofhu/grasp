@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func validRootCauseArgs() map[string]any {
@@ -39,13 +41,13 @@ func TestParseAndRenderRootCause(t *testing.T) {
 		t.Fatalf("unexpected doc: %+v", doc)
 	}
 	raw, _ := json.Marshal(doc)
-	md := RenderRootCauseMarkdown(string(raw))
+	md := RenderRootCauseMarkdown(lang.ZH, string(raw))
 	for _, want := range []string{"概述", "期望", "实际", "根因", "失败路径"} {
 		if !strings.Contains(md, want) {
 			t.Fatalf("render missing %q in %s", want, md)
 		}
 	}
-	if RenderRootCauseMarkdown(`{bad`) != `{bad` {
+	if RenderRootCauseMarkdown(lang.ZH, `{bad`) != `{bad` {
 		t.Fatal("bad json should passthrough")
 	}
 }

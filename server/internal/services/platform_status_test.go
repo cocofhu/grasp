@@ -140,13 +140,8 @@ func TestPlatformStatus_allLedgerSources(t *testing.T) {
 		units   int64
 	}{
 		{name: "solo_only", sources: []string{models.TokenLedgerSourceSolo}, units: 1},
-		{name: "studio_only", sources: []string{models.TokenLedgerSourceStudio}, units: 1},
-		{name: "all_sources", sources: []string{
-			models.TokenLedgerSourceWorkflow,
-			models.TokenLedgerSourceSolo, models.TokenLedgerSourceStudio,
-		}, units: 1},
+		{name: "all_sources", sources: []string{models.TokenLedgerSourceWorkflow, models.TokenLedgerSourceSolo}, units: 1},
 		{name: "solo_reported_zero", sources: []string{models.TokenLedgerSourceSolo}},
-		{name: "studio_reported_zero", sources: []string{models.TokenLedgerSourceStudio}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_sources.db"))

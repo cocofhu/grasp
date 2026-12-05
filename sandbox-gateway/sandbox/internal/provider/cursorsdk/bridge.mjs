@@ -142,6 +142,18 @@ function follow(t, run) {
     });
 }
 
+async function startRun(message, options) {
+  try {
+    return await agent.send(message, options);
+  } catch (err) {
+    // This process runs one turn at a time, so a persisted active run here
+    // was left by a bridge that died mid-turn and would block the Agent for
+    // good. The SDK's force send expires it.
+    if (!/already has active run/.test(err?.message ?? "")) throw err;
+    return agent.send(message, { ...options, local: { force: true } });
+  }
+}
+
 async function send({ text, images }) {
   if (!agent) throw new Error("agent is not open");
   if (turn) throw new Error("a turn is already running");
@@ -154,16 +166,8 @@ async function send({ text, images }) {
         if (turn === t) emit({ type: "delta", update });
       },
     };
-    let run;
-    try {
-      run = await agent.send(message, options);
-    } catch (err) {
-      // This process runs one turn at a time, so a persisted active run here
-      // was left by a bridge that died mid-turn and would block the Agent for
-      // good. The SDK's force send expires it.
-      if (!/already has active run/.test(err?.message ?? "")) throw err;
-      run = await agent.send(message, { ...options, local: { force: true } });
-    }
+    t.start = startRun(message, options);
+    const run = await t.start;
     follow(t, run);
     return { runId: run.id };
   } catch (err) {
@@ -187,14 +191,18 @@ async function steer({ text }) {
 }
 
 async function cancel() {
-  const run = turn?.current;
-  if (!run) return null;
+  const t = turn;
+  if (!t) return false;
+  // An early stop follows this send (including a force retry) until the SDK
+  // supplies its handle. A rejected send has no run_end to wait for.
+  const run = t.current ?? await t.start.catch(() => null);
+  if (!run) return false;
   try {
     await run.cancel();
   } catch (err) {
     if (run.status === "running") throw err;
   }
-  return null;
+  return true;
 }
 
 async function models({ apiKey }) {

@@ -8,10 +8,7 @@ import (
 )
 
 func TestAgentPacksUseGraspEnv(t *testing.T) {
-	roots := []string{
-		filepath.Join("..", "..", "..", "agents"),
-		"team_embed",
-	}
+	roots := []string{"team_embed"}
 	var files []string
 	for _, root := range roots {
 		err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {

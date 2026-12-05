@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"backend/internal/acp"
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -116,15 +117,15 @@ func (s *session) Done() <-chan struct{} {
 func (s *session) ExitInfo() (string, error) {
 	conn := s.p.Conn()
 	if conn == nil {
-		return "Agent 子进程已结束。", nil
+		return i18n.T(i18n.AgentProcessEnded), nil
 	}
 	waitErr := conn.Wait()
 	var sb strings.Builder
-	sb.WriteString("Agent 子进程已结束。")
+	sb.WriteString(i18n.T(i18n.AgentProcessEnded))
 	if waitErr != nil {
 		var ee *exec.ExitError
 		if errors.As(waitErr, &ee) {
-			fmt.Fprintf(&sb, " 退出码=%d。", ee.ExitCode())
+			fmt.Fprintf(&sb, i18n.T(i18n.ExitCodeSuffix), ee.ExitCode())
 		} else {
 			fmt.Fprintf(&sb, " %v。", waitErr)
 		}
@@ -132,7 +133,7 @@ func (s *session) ExitInfo() (string, error) {
 	if re := conn.ReadErr(); re != nil {
 		fmt.Fprintf(&sb, " stdout: %v。", re)
 	}
-	sb.WriteString(" 请在运行 backend 的同一终端查看「agent stderr」完整输出；" +
-		"确认 agent CLI 可运行且已完成 login 或配置 API 密钥。")
+	sb.WriteString(i18n.T(i18n.CheckAgentStderr) +
+		i18n.T(i18n.CheckAgentLogin))
 	return sb.String(), waitErr
 }

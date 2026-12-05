@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
 
@@ -161,6 +162,10 @@ type ACPClient struct {
 	// blobs resolves blob:{id} attachments to base64 for the wire format.
 	blobs blob.Store
 
+	// language is the Agent's language; the turn record writes the
+	// platform's own words (such as a steer's attachment line) in it.
+	language lang.Tag
+
 	// password is the sandbox token the acp-bridge expects
 	// (ACP_BRIDGE_PASSWORD). Connect logs in first (POST /api/login) and
 	// carries the returned agentchat_session cookie on the /ws handshake.
@@ -252,6 +257,12 @@ func (c *ACPClient) WithSession(cwd string, mcpServers json.RawMessage) *ACPClie
 }
 
 // WithIdleTimeout sets the per-turn idle (no-activity) window; 0 disables it.
+// WithLanguage sets the language the turn record is written in.
+func (c *ACPClient) WithLanguage(l lang.Tag) *ACPClient {
+	c.language = l
+	return c
+}
+
 func (c *ACPClient) WithIdleTimeout(d time.Duration) *ACPClient {
 	c.idleTimeout = d
 	return c

@@ -10,12 +10,15 @@ function read(name: string) {
 }
 
 describe('settings-family narrow-screen stacking (g3)', () => {
-  it('Settings uses a natural-height single column with mobile control stacking', () => {
+  it('General settings uses a narrow form with touch-sized mobile controls', () => {
     const src = read('SettingsView.vue')
-    const row = readFileSync(join(dir, '../components/settings/SettingsRow.vue'), 'utf8')
-    expect(src).toMatch(/max-width: 960px/)
+    expect(src).toMatch(/max-width: 640px/)
     expect(src).not.toMatch(/overflow-y-auto/)
-    expect(src).toMatch(/min-h-11 sm:min-h-9/)
+    expect(src).toMatch(/min-height: 44px/)
+  })
+
+  it('shared settings rows can stack on narrow screens', () => {
+    const row = readFileSync(join(dir, '../components/settings/SettingsRow.vue'), 'utf8')
     expect(row).toMatch(/@media \(max-width: 639px\)/)
     expect(row).toMatch(/flex-direction: column; align-items: stretch/)
     expect(row).toMatch(/settings-row-inline \.settings-row-main \{ flex-direction: row; align-items: center/)

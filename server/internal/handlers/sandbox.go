@@ -13,15 +13,13 @@ import (
 	"path"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -34,56 +32,6 @@ func parseUintParam(c *gin.Context, name string) (uint, bool) {
 		return 0, false
 	}
 	return uint(v), true
-}
-
-// SandboxEvents returns a sandbox's full agent event log, read directly from
-// the container's acp-bridge service (no platform-side persistence).
-func (h *Handlers) SandboxEvents(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "bad id"})
-		return
-	}
-	ev, err := h.Sbx.Events(c.Request.Context(), id)
-	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"events": ev})
-}
-
-// SandboxEventLog returns the raw agent event frames (unaggregated), used by the
-// chat tester to rebuild the transcript (incl. original user prompts) when a
-// reused sandbox is reopened.
-func (h *Handlers) SandboxEventLog(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "bad id"})
-		return
-	}
-	cp, ok := parseCursorPagination(c)
-	if !ok {
-		return
-	}
-	if !cp.Active {
-		frames, err := h.Sbx.EventLog(c.Request.Context(), id)
-		if err != nil {
-			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
-			return
-		}
-		c.JSON(http.StatusOK, gin.H{"events": frames})
-		return
-	}
-	page, err := h.Sbx.EventLogPage(c.Request.Context(), id, cp.Cursor, cp.Limit)
-	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"events":     page.Events,
-		"nextCursor": page.NextCursor,
-		"hasMore":    page.HasMore,
-	})
 }
 
 // SandboxLog returns a sandbox container's raw stdout/stderr (docker logs),
@@ -119,7 +67,7 @@ func (h *Handlers) RunNodeSandbox(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"found": false})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, v)
@@ -167,8 +115,7 @@ func isSandboxLogNoSource(err error) bool {
 	return msg == "not found" || strings.Contains(msg, "record not found")
 }
 
-// GetSandbox returns one sandbox with live-derived status. The UI polls this
-// to watch a "creating" sandbox flip to running/error after test creation.
+// GetSandbox returns one sandbox with live-derived status.
 func (h *Handlers) GetSandbox(c *gin.Context) {
 	id, ok := parseUintParam(c, "id")
 	if !ok {
@@ -177,7 +124,7 @@ func (h *Handlers) GetSandbox(c *gin.Context) {
 	}
 	v, err := h.Sbx.GetView(c.Request.Context(), id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusNotFound, err)
 		return
 	}
 	c.JSON(http.StatusOK, v)
@@ -197,8 +144,7 @@ func (h *Handlers) SandboxCapacity(c *gin.Context) {
 func (h *Handlers) ListSandboxes(c *gin.Context) {
 	views, err := h.Sbx.List(c.Request.Context())
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, views)
@@ -212,7 +158,7 @@ func (h *Handlers) StopSandbox(c *gin.Context) {
 		return
 	}
 	if err := h.Sbx.Stop(c.Request.Context(), id); err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "stopped"})
@@ -225,11 +171,8 @@ func (h *Handlers) DestroySandbox(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "bad id"})
 		return
 	}
-	if h.SbxChats != nil {
-		h.SbxChats.Cancel(id)
-	}
 	if err := h.Sbx.Destroy(c.Request.Context(), id); err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
@@ -239,128 +182,6 @@ func (h *Handlers) DestroySandbox(c *gin.Context) {
 func (h *Handlers) CleanupSandboxes(c *gin.Context) {
 	destroyed, skipped := h.Sbx.CleanupIdle(c.Request.Context())
 	c.JSON(http.StatusOK, gin.H{"destroyed": destroyed, "skipped": skipped})
-}
-
-// maxPendingSteers bounds the steers one chat socket has waiting.
-const maxPendingSteers = 8
-
-// runSteers delivers steers in order until the channel closes. Once ctx ends
-// the ones still waiting are dropped.
-func runSteers(ctx context.Context, steers <-chan string, deliver func(itemID string)) {
-	for itemID := range steers {
-		if ctx.Err() == nil {
-			deliver(itemID)
-		}
-	}
-}
-
-// SandboxChat is the Agent Studio / sandbox-console chat WebSocket. Turns run
-// in the sandbox's chatsession FIFO and outlive the connection. On connect the
-// server sends a queue_state snapshot and, while busy, replays the active turn;
-// then live frames follow: {"type":"session","event":"queue_state"|
-// "turn_begin"|"turn_done"|"error",…} and {"type":"acp","data":{…}}. The client
-// sends {"type":"chat","id":"…","content":"…","images":[…]} to queue a turn and
-// {"type":"cancel"} to stop the running turn and clear the queue.
-func (h *Handlers) SandboxChat(c *gin.Context) {
-	if h.Auth != nil {
-		if _, ok := h.Auth.RequireSession(c); !ok {
-			return
-		}
-	}
-	id, ok := parseUintParam(c, "id")
-	if !ok {
-		return
-	}
-	if h.SbxChats == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "sandbox chat unavailable"})
-		return
-	}
-	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
-	if err != nil {
-		log.Debug().Uint64("sandbox_id", uint64(id)).Err(err).Msg("sandbox websocket upgrade failed")
-		return
-	}
-	defer func() { _ = conn.Close() }()
-
-	var wmu sync.Mutex
-	write := func(v any) error {
-		wmu.Lock()
-		defer wmu.Unlock()
-		return writeChatJSON(conn, v)
-	}
-
-	ch, unsub := h.SbxChats.Subscribe(id, -1)
-	writeDone := make(chan struct{})
-	go func() {
-		defer close(writeDone)
-		pumpChatSubscription(conn, ch, write, nil)
-	}()
-	defer func() {
-		unsub()
-		_ = conn.Close()
-		<-writeDone
-	}()
-
-	// Steers run in order on one worker beside the read loop: each waits for
-	// the native delivery, and a cancel on this socket must not wait behind
-	// it. A delivery in progress completes after the socket closes; steers
-	// still waiting are dropped. A missing item already ran or was removed:
-	// nothing left to steer.
-	steerCtx, stopSteers := context.WithCancel(c.Request.Context())
-	steers := make(chan string, maxPendingSteers)
-	defer func() { stopSteers(); close(steers) }()
-	go runSteers(steerCtx, steers, func(itemID string) {
-		if _, err := h.SbxChats.Steer(steerCtx, id, itemID); err != nil && !errors.Is(err, chatsession.ErrNotFound) && steerCtx.Err() == nil {
-			_ = write(gin.H{"type": "session", "event": "error", "message": err.Error(), "interrupted": false})
-		}
-	})
-	steer := func(itemID string) {
-		select {
-		case steers <- itemID:
-		default:
-			_ = write(gin.H{"type": "session", "event": "error", "message": "引导请求过多，请稍后再试", "interrupted": false})
-		}
-	}
-
-	for {
-		_, data, err := conn.ReadMessage()
-		if err != nil {
-			return
-		}
-		var m struct {
-			Type    string               `json:"type"`
-			ID      string               `json:"id"`
-			Content string               `json:"content"`
-			Images  []models.PromptImage `json:"images"`
-			// Steer asks for the turn to be handled now (SandboxChats.Steer).
-			Steer bool `json:"steer"`
-		}
-		if json.Unmarshal(data, &m) != nil {
-			continue
-		}
-		switch m.Type {
-		case "cancel":
-			h.SbxChats.Cancel(id)
-		case "steer":
-			steer(strings.TrimSpace(m.ID))
-		case "chat", "":
-			if m.Content == "" && len(m.Images) == 0 {
-				continue
-			}
-			h.Sbx.TouchActivity(id)
-			itemID := strings.TrimSpace(m.ID)
-			if itemID == "" {
-				itemID = uuid.NewString()
-			}
-			if _, err := h.SbxChats.Enqueue(id, services.SandboxChatItem{ID: itemID, Content: m.Content, Images: m.Images}); err != nil {
-				_ = write(gin.H{"type": "session", "event": "error", "message": err.Error(), "interrupted": false})
-				continue
-			}
-			if m.Steer {
-				steer(itemID)
-			}
-		}
-	}
 }
 
 // SandboxTerminal bridges a browser xterm to an interactive shell inside the
@@ -466,8 +287,8 @@ func (h *Handlers) SandboxProxy(c *gin.Context) {
 }
 
 // SandboxACPProxy reverse-proxies /sandbox-bridge/:id/* to the sandbox's in-container acp-bridge server (port 8765). This exposes the
-// native ACP web UI (and its /ws + /api/* endpoints) directly in the browser,
-// complementing the platform-mediated chat tester. The mount prefix is stripped
+// native ACP web UI (and its /ws + /api/* endpoints) directly in the browser.
+// The mount prefix is stripped
 // so acp-bridge sees root paths; its web UI resolves assets/WS against
 // document.baseURI, so it works transparently behind this subpath.
 func (h *Handlers) SandboxACPProxy(c *gin.Context) {
@@ -565,12 +386,12 @@ func (h *Handlers) serveSandboxUpstream(c *gin.Context, sandboxID uint, channel,
 			TLSHandshakeTimeout:   3 * time.Second,
 			ExpectContinueTimeout: 1 * time.Second,
 		},
-		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			log.Warn().Err(err).Uint("sandboxId", sandboxID).Str("channel", channel).
 				Str("upstream", dialAddr).Msg("sandbox upstream unreachable")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadGateway)
-			_, _ = w.Write([]byte(sandboxProxyErrorHTML(channel, dialAddr, err)))
+			_, _ = w.Write([]byte(sandboxProxyErrorHTML(lang.FromAcceptLanguage(r.Header.Get("Accept-Language")), channel, dialAddr, err)))
 		},
 	}
 
@@ -636,17 +457,18 @@ func (h *Handlers) serveSandboxUpstream(c *gin.Context, sandboxID uint, channel,
 
 // sandboxProxyErrorHTML renders a console-dark friendly iframe error page that
 // surfaces the dial target (host:port) without leaking auth tokens.
-func sandboxProxyErrorHTML(channel, dialAddr string, err error) string {
+func sandboxProxyErrorHTML(l lang.Tag, channel, dialAddr string, err error) string {
 	reason := "connection failed"
 	if err != nil {
 		reason = err.Error()
 	}
-	ch := html.EscapeString(channel)
-	addr := html.EscapeString(dialAddr)
+	// Arguments are escaped; the catalog text is trusted markup.
+	args := prompts.Args{"Channel": html.EscapeString(channel), "Addr": html.EscapeString(dialAddr)}
+	text := func(key prompts.Key) string { return prompts.Text(l, key, args) }
 	why := html.EscapeString(reason)
-	return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">` +
+	return `<!DOCTYPE html><html lang="` + string(l) + `"><head><meta charset="utf-8">` +
 		`<meta name="viewport" content="width=device-width,initial-scale=1">` +
-		`<title>` + ch + ` 不可达</title>` +
+		`<title>` + text(prompts.PageProxyUnreachableTitle) + `</title>` +
 		`<style>
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
 background:#0f1419;color:#e7ecf3;font:14px/1.55 ui-sans-serif,system-ui,sans-serif}
@@ -655,8 +477,8 @@ h1{font-size:1.05rem;font-weight:600;margin:0 0 .6rem;color:#f3f6fb}
 code{background:#1a2332;color:#9ecbff;padding:.12rem .4rem;border-radius:4px;font-size:12px}
 .muted{color:#8b9bb4;margin-top:.85rem;font-size:12px;word-break:break-word}
 </style></head><body><div class="card">` +
-		`<h1>` + ch + ` 通道不可达</h1>` +
-		`<p>平台无法连接到沙箱上游 <code>` + addr + `</code>。</p>` +
+		`<h1>` + text(prompts.PageProxyUnreachableHeading) + `</h1>` +
+		`<p>` + text(prompts.PageProxyUnreachableBody) + `</p>` +
 		`<p class="muted">` + why + `</p>` +
 		`</div></body></html>`
 }

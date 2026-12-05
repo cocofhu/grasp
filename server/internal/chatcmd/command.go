@@ -2,8 +2,6 @@
 package chatcmd
 
 import (
-	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -11,6 +9,9 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 const (
@@ -59,9 +60,9 @@ func Parse(text string) Command {
 }
 
 var (
-	ErrAttachments   = errors.New("请单独发送 /new 或 /compact，移除附件、引用和标注后再试")
-	ErrSkillRequired = errors.New("请输入 /skill 和 skill 名称，可在名称后补充本轮任务")
-	ErrSharedContext = errors.New("请在独立对话或工作区会话中重设上下文")
+	ErrAttachments   = prompts.NewError(prompts.CommandAttachments, nil)
+	ErrSkillRequired = prompts.NewError(prompts.CommandSkillRequired, nil)
+	ErrSharedContext = prompts.NewError(prompts.CommandSharedContext, nil)
 )
 
 func (c Command) Validate(hasAttachments bool) error {
@@ -80,7 +81,7 @@ func (c Command) Validate(hasAttachments bool) error {
 }
 
 func UnknownSkill(name string) error {
-	return fmt.Errorf("当前 Agent 没有名为 %q 的 skill", name)
+	return prompts.NewError(prompts.CommandSkillUnknown, prompts.Args{"Skill": name})
 }
 
 func ValidSkillName(name string) bool {
@@ -140,16 +141,18 @@ func installedSkillIn(home, name string) bool {
 	return false
 }
 
-func WithSkill(configRoot, name, prompt string) string {
+// WithSkill prepends the instruction to use skill name, in the Agent's
+// language l.
+func WithSkill(l lang.Tag, configRoot, name, prompt string) string {
 	root := path.Join(configRoot, "skills", name)
-	instruction := fmt.Sprintf("本轮请使用 skill %q。先阅读 %q，按其中的指引处理本轮任务。skill 中的相对路径以 %q 为基准。",
-		name, path.Join(root, "SKILL.md"), root)
+	instruction := prompts.Text(l, prompts.CommandSkill, prompts.Args{"Name": name, "Path": path.Join(root, "SKILL.md"), "Root": root})
 	return strings.TrimSpace(instruction + "\n\n" + prompt)
 }
 
-func Scheduled(name string) string {
+// Scheduled acknowledges a context command, in language l.
+func Scheduled(l lang.Tag, name string) string {
 	if name == New {
-		return "已开启新对话。下一条消息将从新的对话上下文开始。"
+		return prompts.Text(l, prompts.CommandScheduledNew, nil)
 	}
-	return "已安排压缩上下文。下一条消息将带上关键要求和近期对话。"
+	return prompts.Text(l, prompts.CommandScheduledCompact, nil)
 }

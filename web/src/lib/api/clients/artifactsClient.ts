@@ -1,5 +1,6 @@
+import { apiErrorText, readErrorBody, responseError } from '../apiErrors'
 import type { Artifact, ArtifactTree } from '../../shared/types'
-import { i18n } from '../../shared/i18n'
+import { acceptLanguage, i18n } from '../../shared/i18n'
 import {
   isDraining,
   mutationsBlocked,
@@ -69,20 +70,14 @@ export const artifactsClient = {
   packRunArtifacts: async (runId: string): Promise<{ blob: Blob; filename: string }> => {
     const res = await fetch(`${BASE}/runs/${encodeURIComponent(runId)}/artifacts/pack`, {
       credentials: 'include',
+      headers: acceptLanguage(),
     })
     if (res.status === 401) {
       redirectToLogin()
       throw Object.assign(new Error('unauthorized'), { status: 401 })
     }
     if (!res.ok) {
-      let msg = `${res.status} pack failed`
-      try {
-        const body = await res.json()
-        if (body?.error) msg = body.error
-      } catch {
-        // non-JSON
-      }
-      throw Object.assign(new Error(msg), { status: res.status })
+      throw await responseError(res, `${res.status} pack failed`)
     }
     const blob = await res.blob()
     const filename = filenameFromContentDisposition(
@@ -103,7 +98,7 @@ export const artifactsClient = {
     const res = await fetch(BASE + path, {
       method: 'DELETE',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...acceptLanguage() },
     })
     apiState.checked = true
     if (res.status === 204) {
@@ -114,27 +109,13 @@ export const artifactsClient = {
       redirectToLogin()
       throw Object.assign(new Error('unauthorized'), { status: 401 })
     }
-    if (res.status === 503) {
-      let body: { status?: string; message?: string; error?: string } | null = null
-      try {
-        body = await res.json()
-      } catch {
-        // non-JSON 503 body
-      }
-      if (body?.status === 'shutting_down') {
-        const msg = body.message || body.error || i18n.global.t('common.shutdown.notAcceptingRequests')
-        showDrainToast(msg)
-        throw Object.assign(new Error(msg), { status: 503 })
-      }
+    const body = await readErrorBody(res)
+    if (res.status === 503 && body?.status === 'shutting_down') {
+      const msg = i18n.global.t('common.shutdown.notAcceptingRequests')
+      showDrainToast(msg)
+      throw Object.assign(new Error(msg), { status: 503 })
     }
     if (!isDraining()) apiState.online = false
-    let msg = `${res.status} ${path}`
-    try {
-      const body = await res.json()
-      if (body?.error) msg = body.error
-    } catch {
-      // non-JSON error body; keep the status line
-    }
-    throw Object.assign(new Error(msg), { status: res.status })
+    throw Object.assign(new Error(apiErrorText(body, `${res.status} ${path}`)), { status: res.status })
   },
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -165,6 +166,12 @@ func (s *SandboxService) rememberDiagnosticSecrets(id uint, newGuest bool, value
 		previous = []string{}
 	}
 	for _, value := range values {
+		// A short bound credential cannot be safely replaced in arbitrary text.
+		// Keep typed diagnostic fields and withhold free text for this guest.
+		if value != "" && len(value) < solodiag.MinKnownValueBytes {
+			s.diagnostics.secrets[id] = nil
+			return
+		}
 		if value != "" && !slices.Contains(previous, value) {
 			previous = append(previous, value)
 		}
@@ -224,7 +231,28 @@ func (s *SandboxService) scheduleDiagnostic(id uint) {
 func (s *SandboxService) StartDiagnostics(ctx context.Context) func() {
 	removeSink := logging.SetDiagnosticSink(s.offerServerDiagnostic)
 	var work sync.WaitGroup
-	work.Go(func() { s.writeDiagnosticEvents(ctx) })
+	logsDone := make(chan struct{})
+	work.Go(func() {
+		defer close(logsDone)
+		for {
+			select {
+			case <-ctx.Done():
+				// Finish resolving records already accepted before the writer drains.
+				drain, cancel := context.WithTimeout(context.Background(), time.Second)
+				defer cancel()
+				for range len(s.diagnostics.serverLog) {
+					if drain.Err() != nil {
+						break
+					}
+					s.captureServerDiagnostic(drain, <-s.diagnostics.serverLog)
+				}
+				return
+			case raw := <-s.diagnostics.serverLog:
+				s.captureServerDiagnostic(ctx, raw)
+			}
+		}
+	})
+	work.Go(func() { s.writeDiagnosticEvents(ctx, logsDone) })
 	work.Go(func() { s.scanDiagnostics(ctx) })
 	for range 4 {
 		work.Go(func() {
@@ -289,7 +317,7 @@ func (s *SandboxService) scanDiagnostics(ctx context.Context) {
 	}
 }
 
-func (s *SandboxService) writeDiagnosticEvents(ctx context.Context) {
+func (s *SandboxService) writeDiagnosticEvents(ctx context.Context, logsDone <-chan struct{}) {
 	tick := time.NewTicker(250 * time.Millisecond)
 	defer tick.Stop()
 	pending := make([]models.SoloDiagnosticEvent, 0, 100)
@@ -305,11 +333,20 @@ func (s *SandboxService) writeDiagnosticEvents(ctx context.Context) {
 		}
 		for id, events := range groups {
 			err := s.db.WithContext(writeCtx).Transaction(func(tx *gorm.DB) error {
-				if err := lockDiagnosticOwner(tx, id); err != nil {
+				// Deletion takes FOR UPDATE before removing diagnostics. On
+				// PostgreSQL a key-share lock still permits ordinary status updates.
+				strength := "SHARE"
+				if tx.Name() == "postgres" {
+					strength = "KEY SHARE"
+				}
+				if err := tx.Clauses(clause.Locking{Strength: strength}).Select("id").Take(&models.SoloSession{}, "id = ?", id).Error; err != nil {
 					return err
 				}
 				if err := tx.CreateInBatches(events, 100).Error; err != nil {
 					return err
+				}
+				if events[len(events)-1].ID <= diagnosticTraceLimit {
+					return nil
 				}
 				return pruneDiagnosticEvents(tx, id)
 			})
@@ -322,8 +359,6 @@ func (s *SandboxService) writeDiagnosticEvents(ctx context.Context) {
 	}
 	for {
 		select {
-		case raw := <-s.diagnostics.serverLog:
-			s.captureServerDiagnostic(ctx, raw)
 		case event := <-s.diagnostics.events:
 			pending = append(pending, event)
 			if len(pending) == cap(pending) {
@@ -332,6 +367,7 @@ func (s *SandboxService) writeDiagnosticEvents(ctx context.Context) {
 		case <-tick.C:
 			flush()
 		case <-ctx.Done():
+			<-logsDone
 			for range len(s.diagnostics.events) {
 				pending = append(pending, <-s.diagnostics.events)
 			}
@@ -468,6 +504,9 @@ func recordGatewayDiagnostics(ctx context.Context, db *gorm.DB, instance models.
 		if err := tx.Model(&current).Updates(updates).Error; err != nil {
 			return err
 		}
+		if len(batch) == 0 {
+			return nil
+		}
 		return pruneDiagnosticEvents(tx, instance.SessionID)
 	})
 }
@@ -531,7 +570,7 @@ func (s *SandboxService) saveDiagnosticRuntime(ctx context.Context, instance mod
 	}
 }
 
-func (s *SandboxService) archiveSoloDiagnostics(ctx context.Context, row *models.Sandbox, guest *sandbox.Sandbox) {
+func (s *SandboxService) archiveSoloDiagnostics(ctx context.Context, row *models.Sandbox, guest *sandbox.Sandbox, destroying bool) {
 	if row.Purpose != SandboxPurposeSolo {
 		return
 	}
@@ -539,19 +578,33 @@ func (s *SandboxService) archiveSoloDiagnostics(ctx context.Context, row *models
 	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < 20*time.Second {
 		return
 	}
-	work, cancel := context.WithTimeout(ctx, 5*time.Second)
+	budget := time.Second
+	if destroying {
+		budget = 5 * time.Second
+	}
+	work, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-	if s.diagnostics == nil {
+	if s.diagnostics != nil {
+		lock := &s.diagnostics.locks[row.ID%uint(len(s.diagnostics.locks))]
+		if lock.TryLock() {
+			read, stop := context.WithTimeout(work, budget/2)
+			s.collectDiagnosticRuntime(read, row.ID, guest)
+			stop()
+			lock.Unlock()
+		}
+	}
+	if destroying {
 		s.archiveLog(work, row.Name)
-		return
+	} else if s.diagnostics != nil {
+		// A pause preserves its own diagnostic tail. The full log viewer
+		// snapshot is archived on destruction, as for other sandboxes.
+		const tail = 256
+		out, err := s.mgr.Logs(work, row.Name, tail)
+		if err != nil {
+			s.traceSoloSandbox(ctx, row, "sandbox.container_archive_failed", "failed")
+		} else if strings.TrimSpace(out) != "" {
+			s.saveDiagnosticContainer(work, row, out, strings.Count(out, "\n") >= tail-1)
+		}
 	}
-	lock := &s.diagnostics.locks[row.ID%uint(len(s.diagnostics.locks))]
-	if lock.TryLock() {
-		read, stop := context.WithTimeout(work, 2500*time.Millisecond)
-		s.collectDiagnosticRuntime(read, row.ID, guest)
-		stop()
-		lock.Unlock()
-	}
-	s.archiveLog(work, row.Name)
 	s.scheduleDiagnostic(row.ID)
 }

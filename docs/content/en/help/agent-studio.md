@@ -1,7 +1,7 @@
 ---
 title: Edit agents in Agent Studio
 navTitle: Agent Studio
-description: Manage an agent's working directory, rules and skills, MCP, environment, and capabilities, test it in chat, and import or export agents and teams.
+description: Manage an agent's working directory, rules and skills, MCP, environment, and capabilities, and import or export agents and teams.
 section: use
 order: 35
 keywords: [Agent Studio, agents, AGENTS.md, skill, skills, MCP, mcp.json, environment variables, capabilities, import, export, ZIP, team]
@@ -49,13 +49,9 @@ Workflow nodes can only run agents with declared capabilities; otherwise the run
 
 Changes take effect the next time a node starts (including resumes); nodes already in review are unaffected.
 
-## Test chat {#test}
-
-Test chat connects to the agent in a real sandbox using the current configuration so you can verify rules, skills, MCP servers, and model groups before wiring the agent into a workflow.
-
 ## Import and export {#import-export}
 
 - **A single agent** exports as a ZIP with `agent.json` and the working directory at its root. Only the saved revision is exported; unsaved changes trigger a prompt first.
 - **The workspace agent bundle** exports every agent at once. Because it includes environment variables, a confirmation dialog appears before download; share it only with trusted recipients.
 - **On import**, name collisions offer overwrite, rename (following the `name_v2` convention), or cancel. Any failure rolls back the entire import.
-- The repository ships four preset roles. Run `./agents/pack.sh` in the repository root to generate their ZIPs, import them, and assign a coding tool and model group in Studio.
+- The repository ships four preset roles. Run `./agents/pack.sh --lang en` in the repository root to generate their English ZIPs (omit `--lang en` for Chinese), import them, and assign a coding tool and model group in Studio.

@@ -17,8 +17,12 @@ func (s *SandboxService) SetRunRecoveryPreparer(preparer runtime.SandboxRecovery
 }
 
 func (s *SandboxService) prepareRecoveryInputs(row *models.Sandbox) (sandbox.Spec, error) {
-	if row.Purpose == "run" {
+	switch row.Purpose {
+	case "run":
 		return s.prepareRunRecoveryInputs(row)
+	case SandboxPurposeSolo:
+	default:
+		return sandbox.Spec{}, fmt.Errorf("unknown sandbox purpose %q", row.Purpose)
 	}
 	if s.skills == nil {
 		return sandbox.Spec{}, errors.New("agent configuration service is unavailable")
@@ -28,33 +32,24 @@ func (s *SandboxService) prepareRecoveryInputs(row *models.Sandbox) (sandbox.Spe
 		return sandbox.Spec{}, fmt.Errorf("recovery agent %q is unavailable", row.Profile)
 	}
 	agent = s.effectiveAgent(agent)
-	extra := agentContainerExtra{Repos: row.Repos, Recovering: true}
-	var specs []sandbox.MCPServerSpec
-	switch row.Purpose {
-	case SandboxPurposeSolo:
-		var session models.SoloSession
-		if err := s.db.Where("id = ? AND sandbox_id = ?", row.ThreadID, row.ID).First(&session).Error; err != nil {
-			return sandbox.Spec{}, fmt.Errorf("load recovery session: %w", err)
-		}
-		if session.Status == models.SoloStatusClosed {
-			return sandbox.Spec{}, errors.New("session has been cancelled")
-		}
-		var err error
-		agent, err = s.appliedSoloAgent(row, nil, agent)
-		if err != nil {
-			return sandbox.Spec{}, err
-		}
-		specs = s.soloPlatformSpecs(row)
-		extra.LaunchKind, extra.InitialChatModel = "solo", appliedChatModelID(&session)
-		extra.InitialChatReasoningEffort = &session.AppliedReasoningEffort
-		extra.InitialChatServiceTier = &session.AppliedServiceTier
-	case "test":
-		specs = s.buildTestSandboxSpecs(agent, s.mcpVars(row.RunID, row.Token))
-		extra.LaunchKind = "test"
-	default:
-		return sandbox.Spec{}, fmt.Errorf("unknown sandbox purpose %q", row.Purpose)
+	var session models.SoloSession
+	if err := s.db.Where("id = ? AND sandbox_id = ?", row.ThreadID, row.ID).First(&session).Error; err != nil {
+		return sandbox.Spec{}, fmt.Errorf("load recovery session: %w", err)
 	}
-	prepared, err := s.prepareAgentContainer(row.Profile, row.ThreadID, row.RunID, row.Token, row.Name, specs, agent, extra)
+	if session.Status == models.SoloStatusClosed {
+		return sandbox.Spec{}, errors.New("session has been cancelled")
+	}
+	agent, err := s.appliedSoloAgent(row, nil, agent)
+	if err != nil {
+		return sandbox.Spec{}, err
+	}
+	extra := agentContainerExtra{
+		Repos: row.Repos, Recovering: true, Language: session.Language(),
+		InitialChatModel:           appliedChatModelID(&session),
+		InitialChatReasoningEffort: &session.AppliedReasoningEffort,
+		InitialChatServiceTier:     &session.AppliedServiceTier,
+	}
+	prepared, err := s.prepareAgentContainer(row.Profile, row.ThreadID, row.RunID, row.Token, row.Name, s.soloPlatformSpecs(row), agent, extra)
 	if err != nil {
 		return sandbox.Spec{}, err
 	}
@@ -94,7 +89,7 @@ func (s *SandboxService) prepareRunRecoveryInputs(row *models.Sandbox) (sandbox.
 	}
 	req := runtime.NodeReq{RunID: run.ID, WorkflowID: run.WorkflowID, WorkflowName: run.WorkflowName,
 		NodeID: node.ID, NodeType: node.Type, Token: row.Token, Config: node.Config,
-		Vars: vars, Repos: run.Repos, Caps: node.Caps}
+		Vars: vars, Repos: run.Repos, Caps: node.Caps, Language: node.EffectiveLanguage()}
 	var conversation models.ReactConversation
 	err := s.db.Where("run_id = ? AND node_id = ?", run.ID, node.ID).Order("iteration desc, id desc").First(&conversation).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {

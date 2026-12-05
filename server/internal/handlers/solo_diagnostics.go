@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
@@ -12,7 +13,7 @@ import (
 
 func (h *Handlers) diagnosticUser(c *gin.Context) (string, bool) {
 	if c.GetString(soloEmbedUserKey) != "" {
-		c.JSON(http.StatusForbidden, gin.H{"code": "diagnostics_forbidden", "error": "共享视图无法导出诊断包"})
+		writeError(c, apperr.New(http.StatusForbidden, apperr.DiagnosticsForbidden, "shared views cannot export diagnostics", nil))
 		return "", false
 	}
 	return h.soloReady(c)
@@ -39,7 +40,7 @@ func (h *Handlers) ExportSoloDiagnostics(c *gin.Context) {
 	}
 	content := c.DefaultQuery("content", "0")
 	if content != "0" && content != "1" {
-		c.JSON(http.StatusBadRequest, gin.H{"code": "diagnostics_invalid_options", "error": "诊断包选项无效"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.DiagnosticsInvalidOptions, "invalid diagnostic export options", nil))
 		return
 	}
 	id := c.Param("id")
@@ -69,10 +70,10 @@ func (h *Handlers) ExportSoloDiagnostics(c *gin.Context) {
 func writeDiagnosticError(c *gin.Context, err error) {
 	var solo *services.SoloError
 	if errors.As(err, &solo) {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusServiceUnavailable, gin.H{"code": "diagnostics_unavailable", "error": "无法生成诊断包"})
+	writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.DiagnosticsUnavailable, "cannot generate diagnostic archive", nil))
 }
 
 func (h *Handlers) recordSoloDiagnosticAudit(c *gin.Context, id string, include bool, start time.Time, outcome string, d *services.SoloDiagnosticsDownload) {

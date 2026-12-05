@@ -1,6 +1,7 @@
 package logging
 
 import (
+	"io"
 	"testing"
 
 	"github.com/rs/zerolog"
@@ -24,7 +25,7 @@ func TestParseLevel(t *testing.T) {
 
 func TestSetupJSON(t *testing.T) {
 	t.Setenv("LOG_LEVEL", "debug")
-	lg := Setup()
+	lg := Setup(io.Discard)
 	lg.Info().Msg("test") // should not panic
 	if zerolog.GlobalLevel() != zerolog.DebugLevel {
 		t.Errorf("global level = %v, want debug", zerolog.GlobalLevel())
@@ -33,6 +34,6 @@ func TestSetupJSON(t *testing.T) {
 
 func TestSetupPretty(t *testing.T) {
 	t.Setenv("LOG_PRETTY", "1")
-	lg := Setup()
+	lg := Setup(io.Discard)
 	lg.Info().Msg("pretty") // console writer path
 }

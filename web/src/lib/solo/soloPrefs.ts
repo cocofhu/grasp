@@ -67,7 +67,7 @@ function writeLastProjects(ids: string[]) {
 }
 
 export const soloPrefs = {
-  homeMode: (): HomeMode => (read(MODE_KEY) === 'solo' ? 'solo' : 'workflow'),
+  homeMode: (): HomeMode => (read(MODE_KEY) === 'workflow' ? 'workflow' : 'solo'),
   setHomeMode: (m: HomeMode) => write(MODE_KEY, m),
   lastAgent: () => read(AGENT_KEY),
   setLastAgent: (name: string) => write(AGENT_KEY, name),

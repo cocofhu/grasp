@@ -1,12 +1,10 @@
 package handlers
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -28,8 +26,7 @@ func (h *Handlers) ListAgentWorkspaceRevisions(c *gin.Context) {
 	}
 	revs, err := h.Agents.Vcs.ListRevisions(name, 100)
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"revisions": revs})
@@ -45,12 +42,7 @@ func (h *Handlers) GetAgentWorkspaceRevisionDiff(c *gin.Context) {
 	}
 	diff, err := h.Agents.Vcs.DiffRevision(name, sha)
 	if err != nil {
-		if errors.Is(err, services.ErrVcsRevisionMiss) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "revision not found"})
-			return
-		}
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"sha": sha, "diff": diff})
@@ -70,25 +62,12 @@ func (h *Handlers) RestoreAgentWorkspaceRevision(c *gin.Context) {
 	}
 	var b restoreWorkspaceBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	reason := strings.TrimSpace(b.Reason)
-	if reason == "" {
-		reason = "回滚到 " + sha
-	}
-	newSha, err := h.Agents.RestoreWorkspaceVcs(name, sha, sessionUsername(c), reason)
+	newSha, err := h.Agents.RestoreWorkspaceVcs(name, sha, sessionUsername(c), strings.TrimSpace(b.Reason))
 	if err != nil {
-		if errors.Is(err, services.ErrVcsReasonRequired) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
-		if errors.Is(err, services.ErrVcsRevisionMiss) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "revision not found"})
-			return
-		}
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	a, _ := h.Agents.Get(name)

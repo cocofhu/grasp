@@ -5,7 +5,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -15,8 +17,11 @@ import (
 // ErrSandboxLimit rejects admission without changing any existing workload.
 type ErrSandboxLimit struct{ Max int }
 
-func (e ErrSandboxLimit) Error() string {
-	return fmt.Sprintf("已达到沙箱总上限（%d），请等待空闲沙箱回收或停止不用的环境", e.Max)
+func (e ErrSandboxLimit) Error() string { return e.Text(lang.Default) }
+
+// Text renders the limit in language l.
+func (e ErrSandboxLimit) Text(l lang.Tag) string {
+	return prompts.Text(l, prompts.ErrorsSandboxLimit, prompts.Args{"Max": e.Max})
 }
 
 func (e ErrSandboxLimit) Is(target error) bool { return target == runtime.ErrSandboxCapacity }

@@ -148,7 +148,7 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 	for _, tc := range []struct {
 		revision int
 		code     string
-	}{{9, "reference_not_found"}, {-1, "reference_target_invalid"}} {
+	}{{9, "reference_revision_not_found"}, {-1, "reference_revision_invalid"}} {
 		_, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []services.ReferenceInput{{Kind: models.ReferenceKindArtifact, Target: fileID, Revision: tc.revision}})
 		var se *services.SoloError
 		if !errors.As(err, &se) || se.Code != tc.code {
@@ -204,7 +204,7 @@ func TestWorkflowReferenceSearchAndLaunch(t *testing.T) {
 	res = hn.do(http.MethodPost, "/api/workflows/wf-ref/runs", map[string]any{
 		"firstMessage": map[string]any{"text": "看看", "references": []map[string]string{{"kind": "solo", "target": "bobs"}}},
 	})
-	if res.Code != http.StatusNotFound || errorCode(t, res.Body.Bytes()) != "reference_not_found" {
+	if res.Code != http.StatusNotFound || errorCode(t, res.Body.Bytes()) != "reference_session_not_found" {
 		t.Fatalf("foreign reference: %d %s", res.Code, res.Body)
 	}
 	var after int64
@@ -262,7 +262,7 @@ func TestRunNodeReferenceSearchAndReply(t *testing.T) {
 		t.Fatalf("retryLast with references: %d %s", res.Code, res.Body)
 	}
 	res = hn.do(http.MethodPost, "/api/runs/"+runID+"/nodes/react/reply", map[string]any{"text": "x", "references": []map[string]string{{"kind": "solo", "target": "bobs"}}})
-	if res.Code != http.StatusNotFound || errorCode(t, res.Body.Bytes()) != "reference_not_found" {
+	if res.Code != http.StatusNotFound || errorCode(t, res.Body.Bytes()) != "reference_session_not_found" {
 		t.Fatalf("foreign reference on reply: %d %s", res.Code, res.Body)
 	}
 	if res := hn.do(http.MethodPost, "/api/runs/"+runID+"/nodes/react/reply", map[string]any{"text": "x", "references": []map[string]string{{"kind": "jira", "target": "x"}}}); res.Code != http.StatusBadRequest {

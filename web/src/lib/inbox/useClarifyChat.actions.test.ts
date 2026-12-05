@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { createApp, defineComponent, nextTick, reactive, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadAppMessages } from '@/test/appMessages'
 import { flushPromises } from '@vue/test-utils'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
@@ -129,6 +130,8 @@ const waiter = (id: string, pos: number, item: Omit<Human, 'text'> & { text?: st
   queuedTurn(id, pos, item, { clientMessageId: item.clientMessageId })
 
 describe('useClarifyChat actions', () => {
+  beforeAll(() => loadAppMessages())
+
   beforeEach(() => {
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
       cb(0)

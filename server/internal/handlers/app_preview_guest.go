@@ -10,7 +10,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/gateshare"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/textutil"
 	"github.com/gin-gonic/gin"
@@ -119,6 +121,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 	requests := make(chan previewGuestRequest, 1)
 	go readPreviewGuestRequests(ctx, cancel, conn, requests, &previewGuestTurns{})
 	go h.watchAppPreviewChat(ctx, cancel, conn, claims)
+	language := h.Preview.SandboxAgentLanguage(sb)
 	var client *sandbox.ACPClient
 	var closeChat func()
 	var history []string
@@ -206,7 +209,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 			}
 			command := chatcmd.Parse(request.Text)
 			if err := command.Validate(len(request.Images)+len(request.Annotations)+len(request.References) > 0); err != nil {
-				if !writePreviewGuestCommand(conn, "", err) {
+				if !writePreviewGuestCommand(conn, language, "", err) {
 					return
 				}
 				continue
@@ -219,7 +222,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 					}
 					restoreHistory = len(history) > 0
 				}
-				if !writePreviewGuestCommand(conn, command.Name, err) {
+				if !writePreviewGuestCommand(conn, language, command.Name, err) {
 					return
 				}
 				continue
@@ -233,15 +236,15 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 			if command.Name == chatcmd.Skill {
 				text = command.Prompt
 			}
-			instruction := models.RenderAnnotatedPrompt(text, request.Annotations)
+			instruction := models.RenderAnnotatedPrompt(language, text, request.Annotations)
 			if len(refs) > 0 {
-				instruction = h.Solo.RenderReferenceBlock(refs) + "\n\n" + instruction
+				instruction = h.Solo.RenderReferenceBlock(language, refs) + "\n\n" + instruction
 			}
 			prompt := instruction
 			if command.Name == chatcmd.Skill {
 				prompt, err = h.Sbx.PreviewGuestSkillPrompt(sb, command.Skill, prompt)
 				if err != nil {
-					if !writePreviewGuestCommand(conn, "", err) {
+					if !writePreviewGuestCommand(conn, language, "", err) {
 						return
 					}
 					continue
@@ -275,12 +278,12 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 	}
 }
 
-func writePreviewGuestCommand(conn *websocket.Conn, command string, err error) bool {
+func writePreviewGuestCommand(conn *websocket.Conn, l lang.Tag, command string, err error) bool {
 	frame := gin.H{"type": "done", "failed": err != nil, "endedAt": time.Now().Format(time.RFC3339Nano)}
 	if err != nil {
-		frame["text"] = err.Error()
+		frame["text"] = prompts.Message(l, err)
 	} else {
-		frame["text"] = chatcmd.Scheduled(command)
+		frame["text"] = chatcmd.Scheduled(l, command)
 		frame["contextCommand"] = command
 	}
 	return writeChatJSON(conn, frame) == nil

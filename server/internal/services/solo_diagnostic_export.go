@@ -11,6 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/solodiag"
 	"gorm.io/gorm"
@@ -265,10 +266,11 @@ func (a *diagnosticExport) collect(tx *gorm.DB) error {
 		{a.collectMessages, []string{"session.messages", "agent.acp"}},
 		{a.collectPlatform, []string{"platform.trace", "server.log", "gateway.events", "mcp.activity"}},
 		{a.collectSandboxLogs, []string{"sandbox.runtime_log", "sandbox.container_log"}},
-		{a.collectLegacyDiagnostics, []string{"sandbox.container_log"}},
+		{a.discoverLegacyRuns, []string{"sandbox.container_log", "mcp.audit"}},
 		{a.collectMCP, []string{"mcp.audit"}},
+		{a.collectLegacyDiagnostics, []string{"sandbox.container_log"}},
 	} {
-		if err := part.read(tx); err != nil {
+		if err := readDiagnosticPart(tx, part.read); err != nil {
 			a.complete = false
 			var archiveErr diagnosticArchiveError
 			if errors.As(err, &archiveErr) || tx.Statement.Context.Err() != nil {
@@ -284,6 +286,15 @@ func (a *diagnosticExport) collect(tx *gorm.DB) error {
 		}
 	}
 	return nil
+}
+
+// PostgreSQL aborts a transaction after a query error. A savepoint keeps
+// a missing optional source from invalidating the rest of the read snapshot.
+func readDiagnosticPart(tx *gorm.DB, read func(*gorm.DB) error) error {
+	if tx.Name() == "postgres" {
+		return tx.Transaction(read)
+	}
+	return read(tx)
 }
 
 func (a *diagnosticExport) addMetadata() error {
@@ -304,6 +315,8 @@ func (a *diagnosticExport) addMetadata() error {
 		}
 		if a.include && a.live.Trace.ContentReady {
 			item["input"], item["reply"] = a.live.Trace.Input, a.live.Trace.Reply
+		} else if a.include {
+			a.sources["session.messages"].Status, a.sources["session.messages"].Reason = "partial", "unverified_content"
 		}
 		entries = append(entries, struct {
 			path  string
@@ -707,67 +720,68 @@ func (a *diagnosticExport) finish() error {
 
 func (a *diagnosticExport) summary() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Grasp Solo 诊断摘要\n会话 %s · %s\n截止 %s\n", a.session.ID, a.session.Status, a.cutoff.Format(time.RFC3339Nano))
+	l := a.session.Language()
+	b.WriteString(prompts.Text(l, prompts.DiagnosticsHeader, prompts.Args{"ID": a.session.ID, "Status": a.session.Status, "Cutoff": a.cutoff.Format(time.RFC3339Nano)}))
 	model := a.lastModel
 	if a.live != nil && a.live.Execution != nil {
 		model = a.live.Execution
 	}
 	if model != nil {
-		fmt.Fprintf(&b, "Agent %s · 后端 %s · 模型 %s\n", solodiag.ID(model.AgentName), solodiag.ID(model.Backend), solodiag.ID(model.ModelID))
+		b.WriteString(prompts.Text(l, prompts.DiagnosticsModel, prompts.Args{"Agent": solodiag.ID(model.AgentName), "Backend": solodiag.ID(model.Backend), "Model": solodiag.ID(model.ModelID)}))
 	}
 	if a.live != nil {
-		message := "等待位置尚未确认"
+		message := prompts.DiagnosticsUnknown
 		switch a.lastTurn.Kind {
 		case "turn.sandbox_wait":
-			message = "等待沙箱创建或唤醒"
+			message = prompts.DiagnosticsAwaitSandbox
 		case "model.align_started":
-			message = "正在对齐 Agent 的模型配置"
+			message = prompts.DiagnosticsAlignModel
 		case "agent.sandbox_ready":
-			message = "正在建立 Agent 会话连接"
+			message = prompts.DiagnosticsConnect
 		case "agent.connected":
-			message = "等待 ACP 确认收到请求"
+			message = prompts.DiagnosticsAwaitAck
 		case "agent.prompt_written":
-			message = "提示已写入 ACP，等待 Agent 事件"
+			message = prompts.DiagnosticsAwaitEvent
 		case "tool.start", "tool.update":
-			message = "最近观测到工具调用"
+			message = prompts.DiagnosticsTool
 		case "model.output", "model.thinking":
-			message = "最近观测到模型输出"
+			message = prompts.DiagnosticsOutput
 		}
 		if a.live.Phase == "settling" {
-			message = "回合已结束，正在保存结果"
+			message = prompts.DiagnosticsSettling
 		}
 		for _, pending := range a.pendingMCP {
 			if pending.SandboxID == a.live.SandboxID && !pending.At.Before(a.live.Trace.StartedAt) {
-				message = "存在尚未返回的 MCP 调用"
+				message = prompts.DiagnosticsAwaitMcp
 				break
 			}
 		}
 		switch a.lastLifecycle.Status {
 		case "exited", "stopped", "not_found":
-			message = "网关已观测到沙箱不可用，后续运行时日志可能未采集"
+			message = prompts.DiagnosticsUnavailable
 		}
-		fmt.Fprintf(&b, "回合 %s · %s\n", a.live.TurnID, message)
+		b.WriteString(prompts.Text(l, prompts.DiagnosticsTurn, prompts.Args{"ID": a.live.TurnID, "State": prompts.Text(l, message, nil)}))
 		if !a.lastTurn.At.IsZero() {
-			fmt.Fprintf(&b, "回合证据 %s · %s\n", a.lastTurn.Kind, a.lastTurn.At.Format(time.RFC3339Nano))
+			b.WriteString(prompts.Text(l, prompts.DiagnosticsEvidence, prompts.Args{"Kind": a.lastTurn.Kind, "Time": a.lastTurn.At.Format(time.RFC3339Nano)}))
 		}
 	}
 	if a.live == nil && len(a.queue) > 0 {
-		fmt.Fprintf(&b, "排队回合 %d\n", len(a.queue))
+		b.WriteString(prompts.Text(l, prompts.DiagnosticsQueue, prompts.Args{"Count": len(a.queue)}))
 	}
 	if !a.lastLifecycle.At.IsZero() {
-		fmt.Fprintf(&b, "最近沙箱状态 %s · %s · %s\n", a.lastLifecycle.Status, a.lastLifecycle.Kind, a.lastLifecycle.At.Format(time.RFC3339Nano))
+		b.WriteString(prompts.Text(l, prompts.DiagnosticsSandbox, prompts.Args{"Status": a.lastLifecycle.Status, "Kind": a.lastLifecycle.Kind, "Time": a.lastLifecycle.At.Format(time.RFC3339Nano)}))
 	}
 	for _, info := range []struct {
-		label string
+		label prompts.Key
 		line  diagnosticLine
 	}{
-		{"最后进展", a.latest}, {"最近错误", a.latestError}, {"最近重试", a.latestRetry},
+		{prompts.DiagnosticsLastProgress, a.latest}, {prompts.DiagnosticsLastError, a.latestError}, {prompts.DiagnosticsLastRetry, a.latestRetry},
 	} {
 		if !info.line.At.IsZero() {
-			fmt.Fprintf(&b, "%s %s · %s · %s\n", info.label, info.line.At.Format(time.RFC3339Nano), info.line.Source, info.line.Kind)
+			fmt.Fprintf(&b, "%s %s · %s · %s\n", prompts.Text(l, info.label, nil), info.line.At.Format(time.RFC3339Nano), info.line.Source, info.line.Kind)
 		}
 	}
-	b.WriteString("\n来源覆盖\n")
+	b.WriteString(prompts.Text(l, prompts.DiagnosticsCoverage, nil))
 	for _, source := range a.sourceList() {
 		fmt.Fprintf(&b, "%s %s (%d) %s\n", source.ID, source.Status, source.Records, source.Reason)
 	}

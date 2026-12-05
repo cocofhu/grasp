@@ -1,0 +1,17 @@
+{
+  "apply_hint": "(按上述标注修改)",
+  "attachments": "[附件] {{.List}}",
+  "bound": "{{.N}}. [{{.Kind}}] `{{.Ref}}`{{.Label}}\n   引用原文: 「{{.Quote}}」",
+  "excerpt": "{{.N}}. [段落摘录] 引用原文: 「{{.Quote}}」",
+  "header": "## 本轮标注(请精确修改被引用处)\n",
+  "images": "图片 ×{{.Count}}",
+  "kind_element": "页面元素",
+  "kind_field": "字段路径",
+  "note_below": "(见下方文字说明)",
+  "page_url": "   页面 URL: {{.URL}}\n",
+  "pick_tag": "   标签: {{.Tag}}\n",
+  "pick_tag_text": "   标签: {{.Tag}} · 可见文本: 「{{.Text}}」\n",
+  "pick_text": "   可见文本: 「{{.Text}}」\n",
+  "truncated": " (已截断)",
+  "unbound": "{{.N}}. [未绑定] {{.Label}} → {{.Note}}\n"
+}

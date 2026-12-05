@@ -131,6 +131,7 @@ async function gotoBoardHarness(
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('grasp.home.mode', 'workflow'))
   await page.route('**/api/workspace', async (route) => route.fulfill({ json: { name: '工作区', description: '', variables: [] } }))
 })
 

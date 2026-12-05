@@ -1,11 +1,9 @@
 package handlers
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -53,7 +51,7 @@ func (h *Handlers) ListSSHKeys(c *gin.Context) {
 	}
 	keys, err := h.SSHKeys.List(username)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"keys": keys})
@@ -71,17 +69,11 @@ func (h *Handlers) AddSSHKey(c *gin.Context) {
 		return
 	}
 	key, err := h.SSHKeys.Add(username, body.Name, body.PublicKey)
-	var invalid *services.SSHKeyError
-	switch {
-	case errors.Is(err, services.ErrSSHKeyExists):
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-	case errors.As(err, &invalid):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-	case err != nil:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-	default:
-		c.JSON(http.StatusCreated, key)
+	if err != nil {
+		writeError(c, err)
+		return
 	}
+	c.JSON(http.StatusCreated, key)
 }
 
 // DeleteSSHKey handles DELETE /api/me/ssh-keys/:id and closes sessions using it.
@@ -96,11 +88,7 @@ func (h *Handlers) DeleteSSHKey(c *gin.Context) {
 		return
 	}
 	if err := h.SSHKeys.Delete(username, uint(id)); err != nil {
-		status := http.StatusInternalServerError
-		if errors.Is(err, services.ErrSSHKeyNotFound) {
-			status = http.StatusNotFound
-		}
-		c.JSON(status, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})

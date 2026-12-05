@@ -281,7 +281,6 @@ describe('PublicGateApprovalView workbench', () => {
     expect(w.findAll('[data-testid="agent-timeline"]')).toHaveLength(1)
     expect(w.get('[data-testid="clarify-agent-message"]').text()).toContain('改好了')
     await w.get('[data-testid="agent-timeline-elapsed"]').trigger('click')
-    await w.get('[data-testid="agent-tool-group-head"]').trigger('click')
     expect(w.find('[data-testid="agent-tool-summary"]').exists()).toBe(false)
     expect(w.find('[data-testid="agent-tool-row-toggle"]').exists()).toBe(false)
     expect(w.text()).not.toContain('/secret/path')

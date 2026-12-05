@@ -156,7 +156,6 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		SharedAgent:       sharedAgent,
 		Dash:              services.NewDashboardService(db, workspaceSvc),
 		Sbx:               sbx,
-		SbxChats:          services.NewSandboxChats(sbx),
 		Eng:               eng,
 		MCP:               host,
 		Auth:              authSvc,
@@ -855,7 +854,7 @@ func TestSandboxEndpoints(t *testing.T) {
 		t.Fatalf("destroy bad id: %d", w.Code)
 	}
 	// Seed a stopped sandbox and exercise stop/destroy/log endpoints.
-	h.db.Create(&models.Sandbox{Name: "grasp-sb-h1", Purpose: "test", Status: "stopped"})
+	h.db.Create(&models.Sandbox{Name: "grasp-sb-h1", Purpose: "solo", Status: "stopped"})
 	var row models.Sandbox
 	h.db.Where("name = ?", "grasp-sb-h1").First(&row)
 	if w := h.do("GET", "/api/sandboxes/999/log", nil); w.Code != 200 {
@@ -865,19 +864,6 @@ func TestSandboxEndpoints(t *testing.T) {
 	path := "/api/sandboxes/" + uintToStr(row.ID)
 	if w := h.do("GET", path+"/log", nil); w.Code != 200 {
 		t.Fatalf("log: %d", w.Code)
-	}
-	// Events / eventlog: bad id -> 400; live-less sandbox -> 502 bad gateway.
-	if w := h.do("GET", "/api/sandboxes/abc/events", nil); w.Code != 400 {
-		t.Fatalf("events bad id: %d", w.Code)
-	}
-	if w := h.do("GET", "/api/sandboxes/abc/eventlog", nil); w.Code != 400 {
-		t.Fatalf("eventlog bad id: %d", w.Code)
-	}
-	if w := h.do("GET", path+"/events", nil); w.Code != 502 {
-		t.Fatalf("events no conn: %d", w.Code)
-	}
-	if w := h.do("GET", path+"/eventlog", nil); w.Code != 502 {
-		t.Fatalf("eventlog no conn: %d", w.Code)
 	}
 
 	if w := h.do("POST", path+"/stop", nil); w.Code != 200 {
@@ -900,7 +886,7 @@ func TestSandboxProxyEndpoints(t *testing.T) {
 		t.Fatalf("removed /sandbox-acp mount: %d", w.Code)
 	}
 	// No code-server / no acp -> 404.
-	h.db.Create(&models.Sandbox{Name: "grasp-sb-p1", Purpose: "test", Status: "running"})
+	h.db.Create(&models.Sandbox{Name: "grasp-sb-p1", Purpose: "solo", Status: "running"})
 	var row models.Sandbox
 	h.db.Where("name = ?", "grasp-sb-p1").First(&row)
 	if w := h.do("GET", "/sandbox/"+uintToStr(row.ID)+"/", nil); w.Code != 404 {
@@ -953,7 +939,7 @@ func TestSandboxProxySuccess(t *testing.T) {
 		"session": upHost,
 		"ssh":     "127.0.0.1:2222",
 	})
-	h.db.Create(&models.Sandbox{Name: sbName, Purpose: "test", Status: "running", CodeServerPort: port, ACPPort: port})
+	h.db.Create(&models.Sandbox{Name: sbName, Purpose: "solo", Status: "running", CodeServerPort: port, ACPPort: port})
 	var row models.Sandbox
 	h.db.Where("name = ?", sbName).First(&row)
 
@@ -1013,7 +999,7 @@ func TestSandboxProxyAutoLogin(t *testing.T) {
 		"ssh":     "127.0.0.1:2222",
 	})
 	h.db.Create(&models.Sandbox{
-		Name: sbName, Purpose: "test", Status: "running",
+		Name: sbName, Purpose: "solo", Status: "running",
 		CodeServerPort: port, ACPPort: port, Token: "tok-secret",
 	})
 	var row models.Sandbox
@@ -1071,7 +1057,7 @@ func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
 		"ssh":     "10.42.9.9:22",
 	})
 	h.db.Create(&models.Sandbox{
-		Name: sbName, Purpose: "test", Status: "running",
+		Name: sbName, Purpose: "solo", Status: "running",
 		Host: "10.42.9.10", CodeServerPort: port, ACPPort: port,
 	})
 	var row models.Sandbox
@@ -1127,7 +1113,7 @@ func TestSandboxProxyErrorHandler(t *testing.T) {
 		"ssh":     "127.0.0.1:1",
 	})
 	h.db.Create(&models.Sandbox{
-		Name: sbName, Purpose: "test", Status: "running",
+		Name: sbName, Purpose: "solo", Status: "running",
 		Host: "127.0.0.1", CodeServerPort: 1, ACPPort: 1,
 	})
 	var row models.Sandbox

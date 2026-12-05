@@ -2,14 +2,9 @@ package services
 
 import (
 	"strconv"
-)
 
-func (c *SandboxChats) Active(id uint) bool {
-	c.mu.Lock()
-	sc := c.chats[id]
-	c.mu.Unlock()
-	return sc != nil && !sc.sess.Ready()
-}
+	"github.com/cocofhu/grasp/internal/lang"
+)
 
 func (s *NotificationService) List(username string) ([]NotificationItemDTO, error) {
 	res, err := s.ListPage(username, "all", 1, 1<<31-1)
@@ -20,7 +15,7 @@ func (s *NotificationService) List(username string) ([]NotificationItemDTO, erro
 }
 
 func (s *SoloService) contextPreamble(sessionID, exceptMsgID, header string) string {
-	text, _, _ := s.contextPreambleChecked(sessionID, exceptMsgID, header, "", false)
+	text, _, _ := s.contextPreambleChecked(lang.ZH, sessionID, exceptMsgID, header, "", false)
 	return text
 }
 

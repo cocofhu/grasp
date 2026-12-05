@@ -107,7 +107,7 @@ func TestNodeCompleteMorePaths(t *testing.T) {
 		t.Fatalf("want no active node, got %q err=%v", msg, isErr)
 	}
 
-	h.SetActiveNode("r1", "n1", capsWriting(models.SchemaResearch))
+	h.SetActiveNode("r1", "n1", capsWriting(models.SchemaResearch), "")
 	msg, isErr = h.runTool("r1", tok, "node_complete", map[string]any{
 		"status": "failed",
 		"error":  "boom",
@@ -124,7 +124,7 @@ func TestNodeCompleteMorePaths(t *testing.T) {
 
 	h2 := NewHost(&failAuditStore{})
 	tok2 := grantScope(h2, "r2")
-	h2.SetActiveNode("r2", "n2", capsWriting(models.SchemaResearch))
+	h2.SetActiveNode("r2", "n2", capsWriting(models.SchemaResearch), "")
 	msg, isErr = h2.runTool("r2", tok2, "node_complete", map[string]any{"status": "success", "summary": "audit"})
 	if isErr || !strings.Contains(msg, "audit") {
 		t.Fatalf("audit write failure should still succeed mark: %q err=%v", msg, isErr)
@@ -134,7 +134,7 @@ func TestNodeCompleteMorePaths(t *testing.T) {
 func TestNodeCompleteTool(t *testing.T) {
 	h := NewHost(&memOutcomeStore{})
 	tok := grantScope(h, "r1")
-	h.SetActiveNode("r1", "n1", capsWriting(models.SchemaResearch))
+	h.SetActiveNode("r1", "n1", capsWriting(models.SchemaResearch), "")
 
 	msg, isErr := h.runTool("r1", tok, "node_complete", map[string]any{
 		"status":  "success",
@@ -167,7 +167,7 @@ func TestClearOutcome(t *testing.T) {
 	store := &memOutcomeStore{}
 	h := NewHost(store)
 	tok := grantScope(h, "r1")
-	h.SetActiveNode("r1", "n1", capsPlain)
+	h.SetActiveNode("r1", "n1", capsPlain, "")
 	if msg, isErr := h.runTool("r1", tok, "node_complete", map[string]any{
 		"status": "success", "summary": "stale",
 	}); isErr {
@@ -193,7 +193,7 @@ func TestClassifyAndRestoreOutcomeArtifact(t *testing.T) {
 	store := &memOutcomeStore{}
 	h := NewHost(store)
 	grantScope(h, "r1")
-	h.SetActiveNode("r1", "n1", capsPlain)
+	h.SetActiveNode("r1", "n1", capsPlain, "")
 	_, _ = store.Save("r1", "n1", NodeOutcomeArtifactName, "json",
 		OutcomeJSON(NodeOutcome{Status: OutcomeSuccess, Summary: "from art"}))
 	if h.HasOutcome("r1", "n1") {

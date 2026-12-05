@@ -163,8 +163,7 @@ function sourceText(s: SandboxView): string {
     const run = s.runId || '—'
     return s.nodeId ? `${wf} / run ${run} / ${s.nodeId}` : `${wf} / run ${run}`
   }
-  const key = sandboxSourceTextKey(s.purpose)
-  return key ? t(key) : t('pages.sandboxes.source.chatTest')
+  return t(sandboxSourceTextKey(s.purpose)!)
 }
 
 function proxyPaths(id: number) {

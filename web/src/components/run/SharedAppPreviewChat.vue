@@ -94,7 +94,7 @@ const modelTransport: VisitModelTransport = {
         guestModelReply = (ok) => {
           guestModelReply = undefined
           if (ok) resolve()
-          else reject(new Error(t('pages.solo.errors.model_switch_failed')))
+          else reject(new Error(t('errors.model_switch_failed')))
         }
         activeSocket.send(JSON.stringify({ modelId: body.modelId || '', reasoningEffort: body.reasoningEffort || '', ...(body.serviceTier === undefined ? {} : { serviceTier: body.serviceTier }) }))
       })

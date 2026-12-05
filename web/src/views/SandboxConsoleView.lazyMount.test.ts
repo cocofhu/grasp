@@ -89,7 +89,7 @@ const MOCK_SANDBOX: SandboxView = {
   id: 42,
   name: 'sb-42',
   profile: 'default',
-  purpose: 'test',
+  purpose: 'solo',
   status: 'running',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -281,6 +281,17 @@ describe('SandboxConsoleView IDE/ACP lazy mount', () => {
     const active = wrapper.findAll('button').find((b) => b.attributes('data-active') === 'true')
     expect(active?.text()).toContain('浏览器')
     wrapper.unmount()
+  })
+
+  it('?tab=computer keeps 电脑 selected while the desktop probe is pending', async () => {
+    const browser = apiMocks.sandboxDesktop.getMockImplementation()
+    apiMocks.sandboxDesktop.mockImplementation(() => new Promise(() => {}))
+    const wrapper = await mountConsole('computer')
+    const active = wrapper.findAll('button').find((b) => b.attributes('data-active') === 'true')
+    expect(active?.text()).toContain('电脑')
+    expect(wrapper.findAll('button').some((b) => b.text().includes('浏览器'))).toBe(false)
+    wrapper.unmount()
+    apiMocks.sandboxDesktop.mockImplementation(browser ?? (async () => ({ mode: 'browser' })))
   })
 
   it('mounts IDE iframe on first IDE tab click and keeps it after switch back', async () => {

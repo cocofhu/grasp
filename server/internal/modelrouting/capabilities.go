@@ -2,6 +2,7 @@ package modelrouting
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -54,6 +55,18 @@ func Capabilities() []Capability {
 	return capabilities
 }
 
+// PlatformSites lists the sites a platform credential may target, in the
+// values the runtime site env keys accept. Nil means the tool has one site.
+func PlatformSites(backend string) []string {
+	switch strings.TrimSpace(backend) {
+	case "codebuddy":
+		return []string{"public", "internal", "ioa"}
+	case "trae", "kimi_code":
+		return []string{"intl", "cn"}
+	}
+	return nil
+}
+
 func CapabilityFor(backend string) (Capability, bool) {
 	for _, capability := range Capabilities() {
 		if capability.ToolID == strings.TrimSpace(backend) {
@@ -93,6 +106,9 @@ func ValidateBinding(backend string, binding Binding, connection *Connection) er
 		if len(binding.ToolSettings.ModelRoles) != 0 {
 			return fmt.Errorf("platform role mappings are not supported")
 		}
+		if site := binding.ToolSettings.Site; site != "" && !slices.Contains(PlatformSites(backend), site) {
+			return fmt.Errorf("unsupported %s site %q", backend, site)
+		}
 		if len(binding.ToolSettings.ModelEfforts) != 0 {
 			if backend != "opencode" {
 				return fmt.Errorf("reasoning effort is only available for OpenCode")
@@ -110,6 +126,9 @@ func ValidateBinding(backend string, binding Binding, connection *Connection) er
 	}
 	if binding.ConnectionID == "" || binding.CredentialID != "" || binding.ModelID == "" || connection == nil {
 		return fmt.Errorf("connection binding requires connectionId and modelId")
+	}
+	if binding.ToolSettings.Site != "" {
+		return fmt.Errorf("a site applies only to platform credentials")
 	}
 	allowed = false
 	for _, protocol := range capability.Protocols {

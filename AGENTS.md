@@ -3,8 +3,9 @@
 **This file is the short, hard contribution / change-code rules for this
 repository.** It is for humans and coding agents working on Grasp.
 
-It is **not** `agents/*/workspace/AGENTS.md` (platform role-pack mission and
-delivery contracts). Do not mix them; nested role-pack files must not replace
+It is **not** `server/internal/services/team_embed/*/workspace/AGENTS.md` or
+its English twin `team_embed/*/workspace.en/AGENTS.md` (platform role-pack
+mission and delivery contracts). Do not mix them; nested role-pack files must not replace
 these repo rules.
 
 This file does **not** replace [`CONTRIBUTING.md`](CONTRIBUTING.md),
@@ -320,6 +321,15 @@ not a substitute for these gates.
    retry attempt, hidden / reordered queue rows, Stop pending, cancelled orphan),
    each of which gives way as soon as a newer server state disagrees. `props.turns`
    is read only for history that has no server dialogue state.
+7. **Chinese text in server code** — UI copy belongs in `web/src/locales`. An API
+   error carries an `apperr` code the browser translates, or is a catalog error
+   (`prompts.NewError`) the server renders in the request's `Accept-Language`.
+   Text the server stores or sends to Agents lives in `server/internal/prompts` and
+   renders in its owner's frozen language: the node's (`Graph.LanguageOf`), the
+   run's (`Graph.AgreedLanguage`) or the Solo session's. After changing Chinese in
+   `prompts/locales/zh-CN`, update `en` and run `go test ./internal/prompts -update`.
+   `internal/i18nguard` fails on any Chinese string literal outside the entries of
+   its `allowlist.json`, each of which states why it stays.
 
 ---
 
@@ -329,4 +339,4 @@ not a substitute for these gates.
 2. `.github/workflows` and publish/image contracts unless the task explicitly requires it.
 3. Orphan `coverage-badges` branch payload.
 4. Direct push to protected `main`.
-5. Treat or rewrite `agents/*/workspace/AGENTS.md` as repo contribution rules.
+5. Treat or rewrite `server/internal/services/team_embed/*/workspace*/AGENTS.md` as repo contribution rules.

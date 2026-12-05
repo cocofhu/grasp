@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gorilla/websocket"
@@ -25,6 +26,8 @@ type EventLogReader struct {
 	password string
 	mu       sync.Mutex
 	cookie   string
+	// language is the Agent's language for the turns read back.
+	language lang.Tag
 }
 
 func NewEventLogReader(host string, port int, password string) *EventLogReader {
@@ -32,6 +35,12 @@ func NewEventLogReader(host string, port int, password string) *EventLogReader {
 		host = "127.0.0.1"
 	}
 	return &EventLogReader{host: host, port: port, password: strings.TrimSpace(password)}
+}
+
+// WithLanguage sets the language the turns read back are written in.
+func (r *EventLogReader) WithLanguage(l lang.Tag) *EventLogReader {
+	r.language = l
+	return r
 }
 
 func (r *EventLogReader) sessionCookie(ctx context.Context, rejected string) (string, error) {
@@ -74,47 +83,12 @@ func (r *EventLogReader) dial(ctx context.Context) (*websocket.Conn, error) {
 	}
 }
 
-// FetchEventLog reads the full agent event history straight from a live
-// sandbox's acp-bridge — the bridge records every op:event payload it
-// ever broadcast and serves them via the {op:connect} handshake (eventLog +
-// totalTurns + hasMoreTurns) and GET /api/events?before=&limit= for older
-// turns. We connect as a passive observer (autoPermission=true), aggregate the
-// raw frames into a ChatResult and return it, so the platform never has to
-// re-persist the log: the sandbox is the single source of truth while it lives.
-//
-// Best-effort: callers treat a nil/empty result as "no live log available" and
-// fall back to the persisted final snapshot.
-//
-// NOTE: Full-session aggregation concatenates every turn's message/thought.
-// Streaming bubble seeds and timeline ingest must use FetchEventLogLastTurn /
-// AggregateLastTurnFrames instead — otherwise a hard refresh stitches the
-// previous turn into the live bubble.
-//
-// It authenticates with the sandbox token before reading history. The cookie is
-// shared by the WebSocket handshake and older HTTP pages.
-func FetchEventLogWithPassword(ctx context.Context, host string, port int, password string) (*ChatResult, string, error) {
-	return NewEventLogReader(host, port, password).Fetch(ctx)
-}
-
-// Fetch aggregates the full history using this reader's authenticated session.
-func (r *EventLogReader) Fetch(ctx context.Context) (*ChatResult, string, error) {
-	all, sessionID, err := r.Raw(ctx)
-	if err != nil {
-		return nil, "", err
-	}
-	result := &ChatResult{}
-	for _, frame := range all {
-		dispatchFrame(frame, result)
-	}
-	return result, sessionID, nil
-}
-
-// FetchEventLogLastTurnWithPassword is like FetchEventLogWithPassword but only
-// folds frames after the last prompt_begin. Used for nodeEvents / timeline
+// FetchEventLogLastTurnWithPassword reads a live sandbox's event history and
+// folds only the frames after the last prompt_begin. Used for nodeEvents / timeline
 // streaming seeds so the live bubble never receives cross-turn narration. The
 // sandbox still keeps the full eventLog for console replay.
-func FetchEventLogLastTurnWithPassword(ctx context.Context, host string, port int, password string) (*ChatResult, string, error) {
-	return NewEventLogReader(host, port, password).LastTurn(ctx)
+func FetchEventLogLastTurnWithPassword(ctx context.Context, l lang.Tag, host string, port int, password string) (*ChatResult, string, error) {
+	return NewEventLogReader(host, port, password).WithLanguage(l).LastTurn(ctx)
 }
 
 // LastTurn reads only the current turn, suitable for streaming timeline seeds.
@@ -123,22 +97,11 @@ func (r *EventLogReader) LastTurn(ctx context.Context) (*ChatResult, string, err
 	if err != nil {
 		return nil, "", err
 	}
-	result := &ChatResult{}
+	result := &ChatResult{language: r.language}
 	for _, frame := range FramesAfterLastPromptBegin(all) {
 		dispatchFrame(frame, result)
 	}
 	return result, sessionID, nil
-}
-
-// FetchEventLogRawWithPassword is like FetchEventLogWithPassword but returns the
-// raw event frames (full {op:"event",...} / bare {type,update} JSON) instead of
-// an aggregated ChatResult. Callers that need per-turn structure — e.g.
-// rebuilding a Q→A→Q→A transcript with the original user prompts (prompt_begin
-// frames carry promptText + imageURLs, which the aggregate drops) — use this.
-// Login failures are returned directly; a rejected token is never retried
-// anonymously.
-func FetchEventLogRawWithPassword(ctx context.Context, host string, port int, password string) ([]json.RawMessage, string, error) {
-	return NewEventLogReader(host, port, password).Raw(ctx)
 }
 
 // Raw reads the complete event history, retaining the session for later reads.
@@ -337,9 +300,10 @@ func (r *EventLogReader) Page(ctx context.Context, cursor string, limit int) (*E
 	return &EventLogPageResult{Events: events, NextCursor: nextCursor, HasMore: hasMore}, nil
 }
 
-// AggregateFrames folds raw event frames into AcpEvents.
-func AggregateFrames(frames []json.RawMessage) []models.AcpEvent {
-	result := &ChatResult{}
+// AggregateFrames folds raw event frames into AcpEvents, writing the
+// platform's own words in language l.
+func AggregateFrames(l lang.Tag, frames []json.RawMessage) []models.AcpEvent {
+	result := &ChatResult{language: l}
 	for _, frame := range frames {
 		dispatchFrame(frame, result)
 	}
@@ -349,8 +313,8 @@ func AggregateFrames(frames []json.RawMessage) []models.AcpEvent {
 // AggregateLastTurnFrames folds only the last prompt_begin turn into AcpEvents.
 // Streaming seeds must use this (or FetchEventLogLastTurn) so message/thought
 // rails stay current-turn-only.
-func AggregateLastTurnFrames(frames []json.RawMessage) []models.AcpEvent {
-	return AggregateFrames(FramesAfterLastPromptBegin(frames))
+func AggregateLastTurnFrames(l lang.Tag, frames []json.RawMessage) []models.AcpEvent {
+	return AggregateFrames(l, FramesAfterLastPromptBegin(frames))
 }
 
 // FramesAfterLastPromptBegin returns frames from the last prompt_begin onward

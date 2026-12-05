@@ -186,7 +186,6 @@
         "details": "Details"
       },
       "filterApplied": "Filtered: {name}",
-      "sourceStudio": "Agent Studio",
       "workflowAll": "Workflow: all",
       "nodeTypeAll": "Node type: all",
       "statusAll": "Status: all",
@@ -301,7 +300,8 @@
         "remove": "Remove",
         "saved": "Prices saved",
         "saveFailed": "Save failed"
-      }
+      },
+      "displayNameTooLong": "The display name can be at most {max} characters. Shorten it and save again."
     },
     "board": {
       "title": "Run board",
@@ -645,23 +645,66 @@
         "emptyRunsTitle": "No runs in this time range",
         "emptyRunsDesc": "Switch to",
         "outcomeOk": "OK",
-        "outcomeFail": "Failed"
+        "outcomeFail": "Failed",
+        "runHasMcp": "Includes MCP",
+        "mcpActions": {
+          "read_artifact": "read artifact {detail}",
+          "write_artifact": "write artifact {detail}",
+          "list_artifacts": "list artifacts",
+          "node_complete": "complete node",
+          "node_complete_status": "complete node · {detail}",
+          "ask_question": "ask question",
+          "ask_form": "ask form",
+          "list_run_history": "read run history",
+          "get_history": "read session history",
+          "read_reference": "read reference {detail}",
+          "get_history_detail": "read history detail {detail}",
+          "set_preview": "register preview",
+          "set_preview_label": "register preview · {detail}",
+          "set_preview_port": "register preview · port {detail}",
+          "page_state": "read preview page",
+          "page_click": "click preview element",
+          "page_input": "fill preview input",
+          "page_select": "select preview option",
+          "page_scroll": "scroll preview page",
+          "update_plan_status": "update plan status",
+          "update_plan_status_value": "update plan status · {detail}",
+          "call": "call {detail}",
+          "get_research": "read research",
+          "set_research": "write research {detail}",
+          "get_root_cause": "read root cause",
+          "set_root_cause": "write root cause {detail}",
+          "get_clarified_requirement": "read clarified requirement",
+          "set_clarified_requirement": "write clarified requirement {detail}",
+          "get_plan": "read plan",
+          "set_plan": "write plan {detail}",
+          "get_test_result": "read test result",
+          "set_test_result": "write test result {detail}",
+          "get_review": "read review",
+          "set_review": "write review {detail}",
+          "get_implementation_result": "read implementation result",
+          "set_implementation_result": "write implementation result {detail}",
+          "get_merge_request": "read merge request",
+          "set_merge_request": "write merge request {detail}",
+          "get_preflight": "read preflight",
+          "set_preflight": "write preflight {detail}"
+        },
+        "summaryReason": "{summary} · {reason}",
+        "summaryFailed": "{summary} failed · {reason}"
       },
       "adminRequired": "Platform admin required",
       "metaTitle": "Workspace information",
-      "metaHint": "Use Save at the bottom of the page after editing the name, description, or unknown-model display name. The header and usage views update after a successful save.",
       "nameRequired": "Workspace name cannot be empty",
-      "metaDescPlaceholder": "Briefly describe this workspace",
       "unknownModelDisplayNameLabel": "Unknown model display name",
-      "unknownModelDisplayNamePlaceholder": "e.g. gpt-5; leave blank to keep the default",
-      "unknownModelDisplayNameHelp": "Used in usage analytics, composition legends, and Run per-model usage. Does not change recorded data or merge with a reported model of the same name.",
+      "unknownModelDisplayNamePlaceholder": "e.g. gpt-5",
+      "unknownModelDisplayNameHelp": "For display in usage reports; recorded data is unchanged",
       "unknownModelDisplayNameClear": "Clear display name",
       "unknownModelDisplayNameTooLong": "Display name must be at most 64 characters.",
       "colName": "Name",
       "colStatus": "Status",
       "colUpdated": "Updated",
       "sharedAgent": {
-        "extendHint": "Workspace Runs and Agent Studio Chat test overlay Agent settings on shared files, MCP and environment variables. Each Agent separately opts into model and Git defaults.",
+        "extendHint": "Workspace Runs and Solo sessions overlay Agent settings on shared files, MCP and environment variables. Each Agent separately opts into model and Git defaults.",
         "discard": "Discard"
       },
       "credentials": {
@@ -936,7 +979,8 @@
           "locked": "Locked",
           "lockedTitle": "Locked to default at launch",
           "add": "Add variable",
-          "help": "Shared across nodes; reference with {syntax}; modify with Set variable. {askAtLaunch} makes a run input."
+          "help": "Shared across nodes; reference with {syntax}; modify with Set variable. {askAtLaunch} makes a run input.",
+          "syntaxName": "name"
         },
         "assignments": {
           "selectVar": "Select variable…",
@@ -1247,74 +1291,55 @@
       "noMatchingSources": "No matching sources"
     },
     "settings": {
-      "followGateway": "Follow gateway",
       "title": "General",
-      "subtitle": "Manage workspace information, brand copy, and sandbox resources.",
       "saved": "Saved",
       "workspaceSaveFailed": "Workspace information failed to save: {reason}",
       "platformSaveFailed": "Platform settings failed to save: {reason}",
       "loadFailed": "Load failed",
       "saveFailed": "Save failed",
       "usageRefreshFailed": "Usage refresh failed",
-      "priorityNote": "Priority: env (locked) > UI override > config file > default. Takes effect immediately.",
+      "priorityNote": "Environment variables take precedence over page settings, followed by configuration files and built-in defaults.",
       "brand": {
         "title": "Brand copy",
-        "desc": "Set instance-wide copy used by the sidebar and Home for all signed-in users. Leave blank for built-in defaults.",
         "readOnly": "Only administrators can change brand copy.",
         "productName": "Product name",
         "productNamePlaceholder": "Grasp",
-        "productNameHint": "Shared by the sidebar and Home typewriter, up to 40 characters. Blank uses Grasp.",
         "homeSubtitle": "Home subtitle",
         "homeSubtitlePlaceholder": "What should we do?",
-        "homeSubtitleHint": "Up to 80 characters. Blank uses the current locale default."
-      },
-      "groups": {
-        "recycle": {
-          "title": "Sandbox recycle",
-          "desc": "All sandboxes share one idle timeout. Runtime resources are released after saving succeeds."
-        },
-        "capacity": {
-          "title": "Sandbox capacity",
-          "desc": "View total sandbox usage and set one shared limit. It also caps concurrent workflow runs."
-        },
-        "resources": {
-          "title": "Sandbox resources",
-          "desc": "Set sandbox memory and the agent no-activity limit."
-        }
-      },
-      "summaries": {
-        "sandbox_memory_mb": "0 uses gateway or template memory. Enter MiB only to override it for new sandboxes.",
-        "agent_idle_timeout_minutes": "Try recovery, then end the turn when an agent has no output, CPU, or disk activity for this long."
+        "scope": "Visible to all users"
       },
       "labels": {
-        "sandbox_memory_mb": "Sandbox memory override",
-        "agent_idle_timeout_minutes": "Agent no-activity limit",
-        "sandbox_idle_ttl_minutes": "Sandbox idle timeout",
-        "max_sandboxes": "Maximum running sandboxes"
+        "sandbox_memory_mb": "Memory per sandbox",
+        "agent_idle_timeout_minutes": "Agent inactivity timeout",
+        "sandbox_idle_ttl_minutes": "E2B idle reclaim time",
+        "max_sandboxes": "Sandbox limit"
       },
       "settings": {
-        "sandbox_memory_mb": "0 follows the gateway defaults or selected E2B template. An override must be at least 1024 MiB, within Docker/K8s resource caps, and exactly match E2B template memory. The browser, Docker and builds share this memory; exceeding it can trigger OOM. Applies to new sandboxes. Read-only when locked by GRASP_SANDBOX_MEMORY_MB.",
-        "agent_idle_timeout_minutes": "When the agent shows no output, CPU or disk activity for this long, the sandbox tries to resume it once and, if it stays silent, stops the turn as stuck (the node retries once in a fresh sandbox). Agents running builds, tests or long reasoning keep CPU/IO busy and are not stopped. Applies from the next turn (2–120 minutes, default 20). Read-only when locked by GRASP_CHAT_IDLE_SEC.",
-        "sandbox_idle_ttl_minutes": "E2B sandboxes only: save and release resources this long after the last model turn ended with no queued requests. Open pages, the IDE, previews and terminals do not extend it. Defaults to 360 minutes. The environment resumes when needed; use Never auto-reclaim in the sidebar menu to keep one. Docker/Kubernetes sandboxes are never released for idleness, only by Stop, closing the session or cancelling the run.",
-        "max_sandboxes": "One limit for all sandboxes, including those starting, running or waiting to release resources. Creation and resume require a free slot, and new workflow runs queue until one opens. Lowering the limit does not stop existing sandboxes or runs."
+        "sandbox_memory_mb": "Applies to new sandboxes. Custom limits start at 1024 MiB. Docker and Kubernetes enforce the gateway maximum. An E2B override must match the selected template. The browser, Docker, and builds share this memory; exceeding it can trigger OOM. Read-only when GRASP_SANDBOX_MEMORY_MB is set.",
+        "agent_idle_timeout_minutes": "After this long without output, CPU, or disk activity, the sandbox tries to resume the agent once before ending the turn. A workflow node retries once in a fresh sandbox. Set 2–120 minutes (default 20), effective from the next turn. Read-only when GRASP_CHAT_IDLE_SEC is set.",
+        "sandbox_idle_ttl_minutes": "The timer starts when a turn ends with no queued requests. It continues while the IDE, preview, or terminal is open. At expiry, E2B saves the environment and releases its resources. It resumes on next use. A session can opt out with “Never auto-reclaim” in its menu.",
+        "max_sandboxes": "Usage refreshes every 5 seconds and includes sandboxes starting, running, or releasing resources. At capacity, creation and resume pause and workflow runs queue. Existing sandboxes keep running when the limit is lowered."
       },
       "units": {
         "mib": "MiB"
       },
       "sourceLabels": {
         "env": "Environment",
-        "db": "Customized",
+        "db": "Page setting",
         "config": "Default"
       },
       "envLocked": "Env locked",
-      "envLockedTitle": "Locked by environment variable",
-      "sourceTitle": "Source: {source}",
       "capacity": {
-        "activeSandboxes": "Sandbox usage / limit",
-        "autoRefresh": "Auto-refresh every 5s",
-        "note": "Includes all purposes and backends. Slots are freed only after resources are released; saved environments do not use a slot."
+        "activeSandboxes": "Sandboxes in use"
       },
-      "positiveInteger": "{setting} must be a whole number of at least 1"
+      "positiveInteger": "{setting} must be a whole number of at least 1",
+      "resourcesTitle": "Sandbox resources",
+      "resourceHelp": "About these limits",
+      "memoryHint": "0 uses the default",
+      "memoryStatus": {
+        "template": "Set by template",
+        "unavailable": "Gateway type unknown"
+      }
     },
     "sandboxes": {
       "title": "Sandboxes",
@@ -1340,7 +1365,7 @@
         "creatingHint": "Preparing resources"
       },
       "errorPrefix": "Error:",
-      "empty": "No sandboxes. Created on workflow runs or from Agent Studio → Chat test.",
+      "empty": "No sandboxes. Workflow runs and Solo sessions create them as needed.",
       "copyId": "Copy ID",
       "copied": "Copied",
       "destroy": "Destroy",
@@ -1356,7 +1381,7 @@
       },
       "purpose": {
         "run": "Run",
-        "test": "Test"
+        "solo": "Solo"
       },
       "status": {
         "busy": "In chat",
@@ -1369,7 +1394,7 @@
       },
       "source": {
         "workflow": "Workflow",
-        "chatTest": "Chat test"
+        "solo": "Solo session"
       },
       "ttl": {
         "busy": "Running (recycle paused)",
@@ -1478,7 +1503,6 @@
         "files": "Workspace",
         "mcp": "MCP",
         "env": "Env vars",
-        "test": "Chat test",
         "meta": "Metadata",
         "capabilities": "Capabilities"
       },
@@ -1582,7 +1606,17 @@
         "add": "Add env var",
         "parseError": "Invalid env JSON:",
         "secretCredentialsOnly": "Secrets (ACP keys, Git tokens, SSH) must be configured in Workspace credentials; env vars cannot contain this key",
-        "goCredentials": "Open credentials"
+        "goCredentials": "Open credentials",
+        "authNotes": {
+          "cursor": "Cursor SDK authentication",
+          "claude_code": "Claude Code ACP authentication",
+          "codebuddy": "CodeBuddy ACP authentication",
+          "trae": "Trae ACP authentication (CLI login token)",
+          "opencode": "OpenCode API key authentication",
+          "deepseek_harness": "DeepSeek Harness API key authentication",
+          "kimi_code": "Kimi Code subscription API key authentication",
+          "codex": "Codex ChatGPT login file"
+        }
       },
       "mcpHelp": {
         "link": "Help",
@@ -1609,8 +1643,11 @@
         "traeInternationalHint": "www.trae.ai · intl",
         "kimiDomesticHint": "api.kimi.com/coding/v1 · cn",
         "kimiInternationalHint": "api.kimi.ai/coding/v1 · intl",
-        "managedByAcp": "This reserved variable is managed by the ACP site selection and cannot be edited or removed in ENV.",
-        "managedConflict": "Region keys are managed by ACP. Choose the site in the ACP step.",
+        "ioa": "iOA",
+        "codebuddyIoaHint": "tencent.sso.copilot.tencent.com · ioa",
+        "managedByAcp": "This reserved variable is the fallback site for older model groups. Choose new sites in the model group; it cannot be edited or removed in ENV.",
+        "managedConflict": "Region keys are managed by the platform. Choose the service site in the model group.",
+        "officialOverride": "{key} overrides the service site chosen in the model group. If they differ, the model group's models may be unavailable.",
         "managedKey": "ACP-managed region variable",
         "managedValue": "ACP-managed region value",
         "special": "Existing special configuration: {value}"
@@ -1926,7 +1963,11 @@
         "inheritDefault": "Inherit default config",
         "inheritDefaultFrom": "Workspace default",
         "pickOne": "Choose a model",
-        "specifySub": "Only this Agent"
+        "specifySub": "Only this Agent",
+        "defaultUnavailable": "Default configuration is unavailable.",
+        "customConfiguration": "Custom configuration",
+        "customConfigurationHint": "Settings for this Agent",
+        "missingDefaultModel": "Select a model in Agent defaults first."
       }
     },
     "runLaunch": {
@@ -2027,6 +2068,41 @@
       "thoughtGenerating": "Generating…",
       "thoughtInterrupted": "Interrupted",
       "toolsUsed": "Used {n} tool | Used {n} tools",
+      "explored": "Explored",
+      "exploring": "Exploring",
+      "exploreFiles": "{n} file | {n} files",
+      "exploreSearches": "{n} search | {n} searches",
+      "exploreLists": "{n} listing | {n} listings",
+      "toolSentence": {
+        "done": {
+          "read": "Read {target}",
+          "edit": "Edited {target}",
+          "write": "Wrote {target}",
+          "delete": "Deleted {target}",
+          "grep": "Searched for “{target}”",
+          "glob": "Found files matching {target}",
+          "ls": "Listed files in {target}",
+          "webFetch": "Opened {target}",
+          "webSearch": "Searched the web for “{target}”",
+          "lsHere": "Listed files"
+        },
+        "running": {
+          "read": "Reading {target}",
+          "edit": "Editing {target}",
+          "write": "Writing {target}",
+          "delete": "Deleting {target}",
+          "grep": "Searching for “{target}”",
+          "glob": "Finding files matching {target}",
+          "ls": "Listing files in {target}",
+          "webFetch": "Opening {target}",
+          "webSearch": "Searching the web for “{target}”",
+          "lsHere": "Listing files"
+        },
+        "failed": {
+          "shell": "Command failed ({target})"
+        }
+      },
+      "thoughtDone": "Thought",
       "toolRunning": "Running",
       "toolFailed": "Failed",
       "toolDone": "Done",
@@ -2154,6 +2230,7 @@
       "readonly": "Read-only",
       "unreadFab": "{n} new messages — click to jump to bottom",
       "queueDragTitle": "Drag to reorder",
+      "queueTitle": "Outbound queue · {n}",
       "queueDragAria": "Drag to change send order",
       "queueEditTitle": "Re-edit",
       "queueEditAria": "Re-edit queued item",
@@ -2478,7 +2555,10 @@
         "writtenToast": "Artifact written for next node (not sent to Agent)",
         "writeFailed": "Failed to write annotation artifact",
         "invalidateFailed": "Local commit cleared, but clearing the server artifact failed; retry or write again",
-        "screenshotWarn": "Screenshot failed; you can still annotate (no image)"
+        "screenshotWarn": "Screenshot failed; you can still annotate (no image)",
+        "previewEmpty": "(no annotations)",
+        "previewRouteNote": "not sent to the Agent",
+        "previewHardScope": "Change only the marked areas; ask before going beyond them"
       },
       "reviewFeedback": {
         "title": "Review feedback",
@@ -2581,6 +2661,10 @@
         "kindCustom": "Custom",
         "kindCustomHtml": "Custom · HTML",
         "kindFailed": "Failed",
+        "detailStructured": "Structured artifact",
+        "detailCustom": "Custom artifact",
+        "detailMarkdown": "Markdown",
+        "detailFailed": "Source failed",
         "previewLoadErrorLabel": "Preview unavailable",
         "previewLoadErrorTitle": "Unable to load visual page",
         "previewLoadErrorBody": "Artifact fetch failed. Markdown source fallback is disabled.",
@@ -2776,7 +2860,8 @@
       "avg": "Avg",
       "rankByNode": "Avg duration by node (selected runs)",
       "rankByType": "Avg duration by type (selected runs)",
-      "times": "{n}×"
+      "times": "{n}×",
+      "monthDay": "{monthName} {day}"
     },
     "variablesPanel": {
       "header": "Global variables · shared at runtime (set_var / rollback)",
@@ -2794,7 +2879,11 @@
       "retry": "Retry",
       "retrying": "Retrying…",
       "noPage": "No web page generated yet (page.html)",
-      "noStructured": "No structured artifact written yet"
+      "noStructured": "No structured artifact written yet",
+      "versionSelect": "Choose a version of the visual product",
+      "version": "Round {n}",
+      "versionLatest": "Round {n} · latest",
+      "historical": "Earlier version · read-only"
     },
     "plan": {
       "defaultTitle": "Implementation plan",
@@ -2995,94 +3084,33 @@
         "screenshotError": "Failed to load screenshot",
         "prev": "Previous",
         "next": "Next"
-      }
-    },
-    "agentChatTester": {
-      "status": {
-        "idle": "Not started",
-        "starting": "Starting sandbox…",
-        "ready": "Ready",
-        "thinking": "Agent thinking…",
-        "closed": "Session ended",
-        "error": "Error"
       },
-      "console": "Console",
-      "startTest": "Start test",
-      "destroy": "End & destroy",
-      "acpSession": "ACP session",
-      "idleHint": "Start a sandbox bound to “{profile}” (workspace / MCP / env) for multi-turn chat testing.",
-      "missingCreateTest": "Chat test launcher not configured. Open Chat test inside Agent Studio.",
-      "mode": {
-        "sectionLabel": "Workspace mode",
-        "empty": {
-          "title": "Empty workspace",
-          "desc": "Artifact-only flow with no git clones. Good for artifact nodes and MCP tools."
-        },
-        "clone": {
-          "title": "Clone repositories",
-          "desc": "Pick repositories from Settings → Repositories; each is cloned side by side under /root/workspace/."
-        }
-      },
-      "repos": {
-        "sectionLabel": "Repositories",
-        "hint": "Pick repositories registered in Settings → Repositories. Credentials and commit authors come from each repository; an empty branch uses its default."
-      },
-      "stepSandbox": {
-        "title": "Preparing the workspace…",
-        "hint": "First-time setup may take a moment."
-      },
-      "stepPulling": {
-        "title": "Pulling image…",
-        "hint": "First use of this Agent backend downloads the sandbox runtime; this can take a while."
-      },
-      "stepRuntime": {
-        "title": "Starting the Agent…",
-        "hint": "Setting up the environment. This may take a moment."
-      },
-      "stepAcp": {
-        "title": "Connecting to the Agent…",
-        "hint": "Almost ready."
-      },
-      "stepReady": {
-        "title": "Almost ready…",
-        "hint": "Finishing setup."
-      },
-      "sandboxStartFailed": "Sandbox failed to start",
-      "sandboxTimeout": "Sandbox start timed out",
-      "wsFailed": "WebSocket connection failed",
-      "execError": "Execution error",
-      "loadingHistory": "Loading conversation history…",
-      "plan": "Plan",
-      "generating": "Generating…",
-      "queue": "Outbound queue · {n}",
-      "imagesCount": "att×{n}",
-      "imagesOnly": "Attachments",
-      "empty": "(empty)",
-      "images": "Attach",
-      "inputPlaceholder": "Message to test this agent… (Enter send, Shift+Enter newline, paste files ≤50 MiB)",
-      "cancel": "Cancel",
-      "send": "Send",
-      "destroyTitle": "End and destroy sandbox",
-      "destroyWarning": "Cannot be undone: ends this test and deletes the sandbox container and workspace.",
-      "destroyConfirm": "End and destroy this test sandbox?",
-      "toolFallback": "Tool call",
-      "tools": {
-        "read_file": "Read file",
-        "write": "Write file",
-        "write_file": "Write file",
-        "search_replace": "Search & replace",
-        "edit_file": "Edit file",
-        "delete_file": "Delete file",
-        "list_dir": "List directory",
-        "glob_file_search": "Glob search",
-        "grep": "Text search",
-        "codebase_search": "Codebase search",
-        "read_lints": "Read diagnostics",
-        "run_terminal_cmd": "Terminal command",
-        "web_search": "Web search",
-        "fetch": "Fetch URL",
-        "todo_write": "Todo list",
-        "plan": "Plan"
+      "annotate": {
+        "acceptance": "Acceptance {n}",
+        "button": "Annotate {path}",
+        "case": "Case {n}",
+        "change": "Change {n}",
+        "conclusion": "{name} conclusion",
+        "defect": "Defect {n}",
+        "description": "{name} description",
+        "detail": "{name} details",
+        "entity": "Entity {n}",
+        "finding": "Finding {n}",
+        "functionalRequirement": "Functional requirement {n}",
+        "goal": "Goal {n}",
+        "interface": "Interface {n}",
+        "mitigation": "Mitigation {n}",
+        "opinion": "Finding {n}",
+        "persona": "Persona {n}",
+        "personaGoal": "{name} goal {n}",
+        "repo": "Repository {n}",
+        "risk": "Risk {n}",
+        "scenario": "Scenario {n}",
+        "scenarios": "{name} scenarios",
+        "subgoal": "Subgoal {n}",
+        "suggestion": "{name} suggestion",
+        "summary": "Summary",
+        "term": "Term {n}"
       }
     },
     "markdownEditor": {
@@ -3488,35 +3516,6 @@
       "env": {
         "remoteDefault": "Remote default branch"
       },
-      "errors": {
-        "session_closed": "The session is closed. Restart it first.",
-        "session_error": "The sandbox is unavailable. Restart the session.",
-        "content_required": "The message is empty",
-        "command_has_attachments": "Remove attachments, references, and annotations before sending /new or /compact",
-        "command_context_shared": "Reset context from a workspace chat or an isolated conversation",
-        "skill_required": "Enter /skill followed by a skill name and an optional task",
-        "skill_not_found": "This Agent has no skill named {skill}",
-        "agent_not_found": "Agent not found",
-        "model_not_in_configuration": "That model is not in this Agent's model configuration",
-        "model_unavailable": "That model is no longer available",
-        "model_switch_failed": "Could not switch model settings. Restored the previous model and reasoning effort.",
-        "project_not_found": "Repository not found",
-        "name_required": "Enter a repository name",
-        "name_too_long": "Repository names are at most 80 characters",
-        "name_taken": "A repository with this name already exists",
-        "repo_url_invalid": "Invalid repository URL",
-        "branch_invalid": "Branch names cannot contain spaces, {'|'} or ,",
-        "branch_invalid_repo": "Branch names cannot contain spaces, {'|'} or , ({repo})",
-        "repo_dir_conflict": "Directory name {dir} is used by repositories {repos}. Change the directory name in repository settings.",
-        "repo_dir_invalid": "Directory names may only contain letters, digits, dots, underscores and hyphens",
-        "reasoning_effort_unavailable": "The selected reasoning effort is unavailable for this model. Choose another level.",
-        "service_tier_unavailable": "The selected speed tier is unavailable for this model. Choose another option.",
-        "commit_name_invalid": "The commit name cannot contain angle brackets or line breaks and must be at most 120 characters",
-        "commit_email_invalid": "Invalid commit email",
-        "credential_invalid": "The repository credential cannot be used: make sure it is not revoked and matches the address's protocol and host",
-        "credential_unavailable": "The credential service is unavailable. Try again later.",
-        "sandbox_limit": "Sandbox limit reached. Stop an idle environment first."
-      },
       "reference": {
         "pickerLabel": "Reference a session, GitHub item, or artifact",
         "typeLabel": "Reference type",
@@ -3559,6 +3558,11 @@
         "deleted": "The referenced session was deleted",
         "artifactDeleted": "The referenced artifact was deleted",
         "denied": "No access: {reason}",
+        "deniedReasons": {
+          "not_found": "GitHub 404: the repository is not visible or the number does not exist",
+          "unauthorized": "The GitHub credential is invalid or expired",
+          "forbidden": "GitHub denied access: the credential cannot read this repository"
+        },
         "unchecked": "Access could not be checked at send time; the agent will read it itself",
         "pinned": "{n} messages as of sending",
         "menu": {
@@ -3568,6 +3572,12 @@
           "github": "Reference an issue / PR",
           "discussion": "Reference a discussion",
           "artifact": "Reference an artifact"
+        },
+        "hint": {
+          "no_repo": "No GitHub repository is selected. Type owner/repo#number or paste an issue/PR link.",
+          "query_too_short": "Type at least 2 characters to search GitHub, or type #number or paste a link.",
+          "discussion_credential": "Searching GitHub Discussions needs a repository credential. You can also paste a Discussion link.",
+          "discussion_no_repo": "No GitHub repository is selected. You can paste a Discussion link."
         }
       },
       "stop": {
@@ -3729,6 +3739,25 @@
         "copy": "Copy",
         "copied": "Copied",
         "webIde": "Browser IDE"
+      },
+      "toolFallback": "Tool call",
+      "tools": {
+        "read_file": "Read file",
+        "write": "Write file",
+        "write_file": "Write file",
+        "search_replace": "Search & replace",
+        "edit_file": "Edit file",
+        "delete_file": "Delete file",
+        "list_dir": "List directory",
+        "glob_file_search": "Glob search",
+        "grep": "Text search",
+        "codebase_search": "Codebase search",
+        "read_lints": "Read diagnostics",
+        "run_terminal_cmd": "Terminal command",
+        "web_search": "Web search",
+        "fetch": "Fetch URL",
+        "todo_write": "Todo list",
+        "plan": "Plan"
       }
     },
     "projects": {
@@ -3801,11 +3830,9 @@
         "modelsTools": "Coding tools",
         "modelsProblems": "Need attention",
         "toolUnit": "tools",
-        "sandboxMemory": "Sandbox memory limit",
         "projectsTotal": "Repositories",
         "projectsUsed": "Used",
-        "projectsHosts": "Repository hosts",
-        "sandboxes": "Sandboxes / limit"
+        "projectsHosts": "Repository hosts"
       },
       "modelStatus": {
         "available": "Available",
@@ -4047,6 +4074,27 @@
       "deleted": "Deleted",
       "renamed": "Renamed",
       "copied": "Copied"
+    },
+    "selectionChat": {
+      "crossField": "Select text within one field",
+      "empty": "Nothing is selected",
+      "toolbar": "Selection actions",
+      "add": "Add to Chat"
+    },
+    "audit": {
+      "stages": {
+        "input": "Input",
+        "output": "Output",
+        "set_var": "Set variable",
+        "branch": "Branch",
+        "agent": "Agent",
+        "human_gate": "Gate",
+        "clarify": "Clarify",
+        "implement": "Implement",
+        "test_review": "Test review",
+        "deliver": "Deliver"
+      },
+      "system": "System / unowned"
     }
   }
 }

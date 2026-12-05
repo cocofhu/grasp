@@ -198,7 +198,7 @@ func setupReattach(t *testing.T, b *survivorBridge) (*acpProvider, *reattachMana
 }
 
 func markComplete(p *acpProvider, req NodeReq) {
-	p.host.SetActiveNode(req.RunID, req.NodeID, req.Caps)
+	p.host.SetActiveNode(req.RunID, req.NodeID, req.Caps, req.Language)
 	_, _ = p.host.ServeRPC(req.RunID, req.Token, []byte(
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"node_complete","arguments":{"status":"success","summary":"done"}}}`))
 }

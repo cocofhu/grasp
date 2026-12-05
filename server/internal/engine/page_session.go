@@ -5,7 +5,9 @@ import (
 	"encoding/base64"
 	"fmt"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/pagebridge"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // pageSession binds one running turn to the page of whoever sent it. The id
@@ -89,10 +91,11 @@ func (e *Engine) PageTurn(runID, nodeID, sessionID string) (owner string, done <
 	return ps.owner, ps.done, true
 }
 
-// withPageSession prefixes the agent prompt with the turn's page session id.
-func withPageSession(id, prompt string) string {
+// withPageSession prefixes the agent prompt with the turn's page session id,
+// worded in the Agent's language l.
+func withPageSession(l lang.Tag, id, prompt string) string {
 	if id == "" {
 		return prompt
 	}
-	return "本轮页面操作 session_id: " + id + "(调用 page_* 时必须原样传入,不要写进文件或回复)\n\n" + prompt
+	return prompts.Text(l, prompts.EnginePageSession, prompts.Args{"ID": id, "Prompt": prompt})
 }

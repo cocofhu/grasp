@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/draw"
@@ -16,18 +17,9 @@ import (
 	"strings"
 	"sync"
 	"time"
-)
 
-// Messages returned to the agent.
-const (
-	MsgNoDesktop   = "当前镜像没有桌面（缺少 /etc/grasp-desktop）。请改用桌面镜像，或用命令行与浏览器 MCP 完成任务。"
-	MsgUserControl = "用户正在控制桌面，键鼠操作已被拒绝。请稍后重试；截图与列表类工具仍可使用。"
+	"backend/internal/i18n"
 )
-
-const mcpInstructions = `Grasp 云电脑（desktop MCP）。
-- 用户要求使用桌面界面或验证系统文件选择器时，先 screenshot 确认位置，再用 move / click / type_text / key 操作并验证结果。
-- 其他任务命令行优先，可用 list_apps 查看应用的 cli 字段。有专属 MCP 的应用（如 Blender）可用其工具操作。需要键鼠时用本 MCP。
-- 截图和键鼠使用整屏像素坐标。局部截图会标明它在整屏中的位置。用户接管时键鼠类工具会返回「用户正在控制」。此时仍可截图、列出窗口和应用。`
 
 // MCPServer is the desktop MCP (stdio, newline-delimited JSON-RPC 2.0).
 type MCPServer struct {
@@ -198,7 +190,7 @@ func (s *MCPServer) handle(ctx context.Context, req rpcRequest) (rpcResponse, bo
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "grasp-desktop", "version": "1.0.0"},
-			"instructions":    mcpInstructions,
+			"instructions":    i18n.T(i18n.DesktopInstructions),
 		}
 	case "ping":
 		resp.Result = map[string]any{}
@@ -244,41 +236,41 @@ func toolDefs() []map[string]any {
 		return map[string]any{"name": name, "description": desc, "inputSchema": schema}
 	}
 	return []map[string]any{
-		tool("screenshot", "截取整个桌面或指定区域（PNG）。返回屏幕尺寸和所截区域的位置，键鼠使用整屏坐标。", obj(map[string]any{
+		tool("screenshot", i18n.T(i18n.DesktopToolScreenshot), obj(map[string]any{
 			"region": obj(map[string]any{
-				"x":      intProp("区域左上角 x 像素"),
-				"y":      intProp("区域左上角 y 像素"),
-				"width":  map[string]any{"type": "integer", "minimum": 1, "description": "区域宽度"},
-				"height": map[string]any{"type": "integer", "minimum": 1, "description": "区域高度"},
+				"x":      intProp(i18n.T(i18n.DesktopRegionX)),
+				"y":      intProp(i18n.T(i18n.DesktopRegionY)),
+				"width":  map[string]any{"type": "integer", "minimum": 1, "description": i18n.T(i18n.DesktopRegionWidth)},
+				"height": map[string]any{"type": "integer", "minimum": 1, "description": i18n.T(i18n.DesktopRegionHeight)},
 			}, "x", "y", "width", "height"),
 		})),
-		tool("list_windows", "列出桌面窗口：窗口 id、位置、尺寸与标题。", obj(map[string]any{})),
-		tool("list_apps", "列出已安装的桌面应用及其命令行用法（cli）。", obj(map[string]any{})),
-		tool("move", "将鼠标指针移到屏幕坐标，可触发悬停。用户接管时拒绝。", obj(map[string]any{
-			"x": intProp("屏幕 x 像素"), "y": intProp("屏幕 y 像素"),
+		tool("list_windows", i18n.T(i18n.DesktopToolListWindows), obj(map[string]any{})),
+		tool("list_apps", i18n.T(i18n.DesktopToolListApps), obj(map[string]any{})),
+		tool("move", i18n.T(i18n.DesktopToolMove), obj(map[string]any{
+			"x": intProp(i18n.T(i18n.DesktopScreenXPixels)), "y": intProp(i18n.T(i18n.DesktopScreenYPixels)),
 		}, "x", "y")),
-		tool("wait", "短暂等待界面更新，最长 5 秒，可取消。", obj(map[string]any{
+		tool("wait", i18n.T(i18n.DesktopToolWait), obj(map[string]any{
 			"milliseconds": map[string]any{"type": "integer", "minimum": 1, "maximum": maxWaitMilliseconds},
 		}, "milliseconds")),
-		tool("click", "在屏幕坐标处点击。用户接管时拒绝。", obj(map[string]any{
-			"x": intProp("屏幕 x 像素"), "y": intProp("屏幕 y 像素"),
+		tool("click", i18n.T(i18n.DesktopToolClick), obj(map[string]any{
+			"x": intProp(i18n.T(i18n.DesktopScreenXPixels)), "y": intProp(i18n.T(i18n.DesktopScreenYPixels)),
 			"button": map[string]any{"type": "string", "enum": []string{"left", "middle", "right"}},
 			"double": map[string]any{"type": "boolean"},
 		}, "x", "y")),
-		tool("drag", "按住左键从一点拖到另一点。用户接管时拒绝。", obj(map[string]any{
-			"from_x": intProp("起点 x"), "from_y": intProp("起点 y"), "to_x": intProp("终点 x"), "to_y": intProp("终点 y"),
+		tool("drag", i18n.T(i18n.DesktopToolDrag), obj(map[string]any{
+			"from_x": intProp(i18n.T(i18n.DesktopFromX)), "from_y": intProp(i18n.T(i18n.DesktopFromY)), "to_x": intProp(i18n.T(i18n.DesktopToX)), "to_y": intProp(i18n.T(i18n.DesktopToY)),
 		}, "from_x", "from_y", "to_x", "to_y")),
-		tool("type_text", "向当前焦点输入文本（支持中文）。用户接管时拒绝。", obj(map[string]any{"text": strProp("要输入的文本")}, "text")),
-		tool("key", "按键或组合键，如 ctrl+s、Return、alt+F4；多个用空格分隔。用户接管时拒绝。", obj(map[string]any{"keys": strProp("xdotool 键名")}, "keys")),
-		tool("scroll", "在屏幕坐标处滚动。用户接管时拒绝。", obj(map[string]any{
-			"x": intProp("屏幕 x"), "y": intProp("屏幕 y"),
+		tool("type_text", i18n.T(i18n.DesktopToolTypeText), obj(map[string]any{"text": strProp(i18n.T(i18n.DesktopTextToType))}, "text")),
+		tool("key", i18n.T(i18n.DesktopToolKey), obj(map[string]any{"keys": strProp(i18n.T(i18n.DesktopKeyNames))}, "keys")),
+		tool("scroll", i18n.T(i18n.DesktopToolScroll), obj(map[string]any{
+			"x": intProp(i18n.T(i18n.DesktopScreenX)), "y": intProp(i18n.T(i18n.DesktopScreenY)),
 			"direction": map[string]any{"type": "string", "enum": []string{"up", "down", "left", "right"}},
 			"amount":    map[string]any{"type": "integer", "minimum": 1, "maximum": 20},
 		}, "x", "y", "direction")),
-		tool("focus_window", "激活窗口（按 list_windows 的 window_id 或标题片段）。用户接管时拒绝。", obj(map[string]any{
-			"window_id": strProp("如 0x03a00007"), "title": strProp("窗口标题片段"),
+		tool("focus_window", i18n.T(i18n.DesktopToolFocusWindow), obj(map[string]any{
+			"window_id": strProp(i18n.T(i18n.DesktopWindowIDExample)), "title": strProp(i18n.T(i18n.DesktopWindowTitlePart)),
 		})),
-		tool("launch_app", "按 list_apps 的 id 启动应用。用户接管时拒绝。", obj(map[string]any{"id": strProp("应用 id")}, "id")),
+		tool("launch_app", i18n.T(i18n.DesktopToolLaunchApp), obj(map[string]any{"id": strProp(i18n.T(i18n.DesktopAppID))}, "id")),
 	}
 }
 
@@ -298,17 +290,17 @@ func (a toolArgs) intArg(name string, required bool, def int) (int, error) {
 	raw, ok := a[name]
 	if !ok {
 		if required {
-			return 0, fmt.Errorf("缺少参数 %s", name)
+			return 0, fmt.Errorf(i18n.F(i18n.DesktopArgMissing), name)
 		}
 		return def, nil
 	}
 	var f *float64
 	if err := json.Unmarshal(raw, &f); err != nil || f == nil || *f != float64(int(*f)) {
-		return 0, fmt.Errorf("参数 %s 必须是整数", name)
+		return 0, fmt.Errorf(i18n.F(i18n.DesktopArgNotInt), name)
 	}
 	n := int(*f)
 	if n < 0 || n > maxCoord {
-		return 0, fmt.Errorf("参数 %s 超出范围 0–%d", name, maxCoord)
+		return 0, fmt.Errorf(i18n.F(i18n.DesktopArgRange), name, maxCoord)
 	}
 	return n, nil
 }
@@ -320,7 +312,7 @@ func (a toolArgs) strArg(name string) (string, bool, error) {
 	}
 	var s string
 	if err := json.Unmarshal(raw, &s); err != nil {
-		return "", true, fmt.Errorf("参数 %s 必须是字符串", name)
+		return "", true, fmt.Errorf(i18n.F(i18n.DesktopArgNotString), name)
 	}
 	return s, true, nil
 }
@@ -332,7 +324,7 @@ func (a toolArgs) boolArg(name string) (bool, error) {
 	}
 	var b bool
 	if err := json.Unmarshal(raw, &b); err != nil {
-		return false, fmt.Errorf("参数 %s 必须是布尔值", name)
+		return false, fmt.Errorf(i18n.F(i18n.DesktopArgNotBool), name)
 	}
 	return b, nil
 }
@@ -347,19 +339,19 @@ func (s *MCPServer) Call(ctx context.Context, name string, rawArgs json.RawMessa
 		}
 	}
 	if !known {
-		return errResult("未知工具：" + name)
+		return errResult(i18n.T(i18n.DesktopUnknownTool, name))
 	}
 	args := toolArgs{}
 	if len(rawArgs) > 0 && string(rawArgs) != "null" {
 		if err := json.Unmarshal(rawArgs, &args); err != nil {
-			return errResult("参数必须是 JSON 对象")
+			return errResult(i18n.T(i18n.DesktopArgsNotObject))
 		}
 	}
 	if !s.Paths.Available() {
-		return errResult(MsgNoDesktop)
+		return errResult(i18n.T(i18n.DesktopMissing))
 	}
 	if mutating[name] && s.Control != nil && s.Control.Read().Holder == HolderUser {
-		return errResult(MsgUserControl)
+		return errResult(i18n.T(i18n.DesktopUserControl))
 	}
 	timeout := s.Timeout
 	if timeout <= 0 {
@@ -376,7 +368,7 @@ func (s *MCPServer) Call(ctx context.Context, name string, rawArgs json.RawMessa
 
 func (s *MCPServer) xdo(ctx context.Context, args ...string) error {
 	if out, err := s.Runner.Output(ctx, "xdotool", args...); err != nil {
-		return fmt.Errorf("xdotool 失败：%v %s", err, strings.TrimSpace(string(out)))
+		return fmt.Errorf(i18n.F(i18n.DesktopXdotoolFailed), err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
@@ -403,22 +395,22 @@ func (s *MCPServer) dispatch(ctx context.Context, name string, a toolArgs) (tool
 		if err := s.xdo(ctx, "mousemove", "--sync", strconv.Itoa(x), strconv.Itoa(y)); err != nil {
 			return toolResult{}, err
 		}
-		return textResult(fmt.Sprintf("鼠标已移到 (%d, %d)", x, y)), nil
+		return textResult(i18n.T(i18n.DesktopMoved, x, y)), nil
 	case "wait":
 		ms, err := a.intArg("milliseconds", true, 0)
 		if err != nil {
 			return toolResult{}, err
 		}
 		if ms < 1 || ms > maxWaitMilliseconds {
-			return toolResult{}, fmt.Errorf("参数 milliseconds 超出范围 1–%d", maxWaitMilliseconds)
+			return toolResult{}, fmt.Errorf(i18n.F(i18n.DesktopWaitRange), maxWaitMilliseconds)
 		}
 		timer := time.NewTimer(time.Duration(ms) * time.Millisecond)
 		defer timer.Stop()
 		select {
 		case <-ctx.Done():
-			return toolResult{}, fmt.Errorf("等待已取消：%w", ctx.Err())
+			return toolResult{}, fmt.Errorf(i18n.F(i18n.DesktopWaitCancelled), ctx.Err())
 		case <-timer.C:
-			return textResult(fmt.Sprintf("已等待 %d 毫秒", ms)), nil
+			return textResult(i18n.T(i18n.DesktopWaited, ms)), nil
 		}
 	case "click":
 		x, err := a.intArg("x", true, 0)
@@ -435,7 +427,7 @@ func (s *MCPServer) dispatch(ctx context.Context, name string, a toolArgs) (tool
 		}
 		code := map[string]string{"": "1", "left": "1", "middle": "2", "right": "3"}[btn]
 		if code == "" {
-			return toolResult{}, fmt.Errorf("参数 button 只能是 left、middle 或 right")
+			return toolResult{}, errors.New(i18n.T(i18n.DesktopButtonInvalid))
 		}
 		double, err := a.boolArg("double")
 		if err != nil {
@@ -448,7 +440,7 @@ func (s *MCPServer) dispatch(ctx context.Context, name string, a toolArgs) (tool
 		if err := s.xdo(ctx, append(cmd, code)...); err != nil {
 			return toolResult{}, err
 		}
-		return textResult(fmt.Sprintf("已点击 (%d, %d)", x, y)), nil
+		return textResult(i18n.T(i18n.DesktopClicked, x, y)), nil
 	case "drag":
 		var c [4]int
 		for i, k := range []string{"from_x", "from_y", "to_x", "to_y"} {
@@ -462,19 +454,19 @@ func (s *MCPServer) dispatch(ctx context.Context, name string, a toolArgs) (tool
 			"mousemove", "--sync", strconv.Itoa(c[2]), strconv.Itoa(c[3]), "mouseup", "1"); err != nil {
 			return toolResult{}, err
 		}
-		return textResult(fmt.Sprintf("已从 (%d, %d) 拖到 (%d, %d)", c[0], c[1], c[2], c[3])), nil
+		return textResult(i18n.T(i18n.DesktopDragged, c[0], c[1], c[2], c[3])), nil
 	case "type_text":
 		text, ok, err := a.strArg("text")
 		if err != nil {
 			return toolResult{}, err
 		}
 		if !ok || text == "" {
-			return toolResult{}, fmt.Errorf("缺少参数 text")
+			return toolResult{}, errors.New(i18n.T(i18n.DesktopTextMissing))
 		}
 		if err := s.xdo(ctx, "type", "--delay", "12", "--", text); err != nil {
 			return toolResult{}, err
 		}
-		return textResult(fmt.Sprintf("已输入 %d 个字符", len([]rune(text)))), nil
+		return textResult(i18n.T(i18n.DesktopTyped, len([]rune(text)))), nil
 	case "key":
 		keys, _, err := a.strArg("keys")
 		if err != nil {
@@ -482,12 +474,12 @@ func (s *MCPServer) dispatch(ctx context.Context, name string, a toolArgs) (tool
 		}
 		keys = strings.TrimSpace(keys)
 		if !keysRe.MatchString(keys) {
-			return toolResult{}, fmt.Errorf("参数 keys 无效：用 xdotool 键名，如 ctrl+s 或 Return")
+			return toolResult{}, errors.New(i18n.T(i18n.DesktopKeysInvalid))
 		}
 		if err := s.xdo(ctx, append([]string{"key", "--"}, strings.Fields(keys)...)...); err != nil {
 			return toolResult{}, err
 		}
-		return textResult("已按键 " + keys), nil
+		return textResult(i18n.T(i18n.DesktopKeysPressed, keys)), nil
 	case "scroll":
 		x, err := a.intArg("x", true, 0)
 		if err != nil {
@@ -503,19 +495,19 @@ func (s *MCPServer) dispatch(ctx context.Context, name string, a toolArgs) (tool
 		}
 		btn := map[string]string{"up": "4", "down": "5", "left": "6", "right": "7"}[dir]
 		if btn == "" {
-			return toolResult{}, fmt.Errorf("参数 direction 只能是 up、down、left 或 right")
+			return toolResult{}, errors.New(i18n.T(i18n.DesktopDirectionInvalid))
 		}
 		amount, err := a.intArg("amount", false, 3)
 		if err != nil {
 			return toolResult{}, err
 		}
 		if amount < 1 || amount > 20 {
-			return toolResult{}, fmt.Errorf("参数 amount 超出范围 1–20")
+			return toolResult{}, errors.New(i18n.T(i18n.DesktopAmountRange))
 		}
 		if err := s.xdo(ctx, "mousemove", "--sync", strconv.Itoa(x), strconv.Itoa(y), "click", "--repeat", strconv.Itoa(amount), btn); err != nil {
 			return toolResult{}, err
 		}
-		return textResult(fmt.Sprintf("已在 (%d, %d) 向 %s 滚动 %d 格", x, y, dir, amount)), nil
+		return textResult(i18n.T(i18n.DesktopScrolled, x, y, dir, amount)), nil
 	case "focus_window":
 		id, hasID, err := a.strArg("window_id")
 		if err != nil {
@@ -528,18 +520,18 @@ func (s *MCPServer) dispatch(ctx context.Context, name string, a toolArgs) (tool
 		switch {
 		case hasID && windowIDRe.MatchString(id):
 			if out, err := s.Runner.Output(ctx, "wmctrl", "-i", "-a", id); err != nil {
-				return toolResult{}, fmt.Errorf("没有找到窗口 %s：%v %s", id, err, strings.TrimSpace(string(out)))
+				return toolResult{}, fmt.Errorf(i18n.F(i18n.DesktopWindowNotFound), id, err, strings.TrimSpace(string(out)))
 			}
-			return textResult("已激活窗口 " + id), nil
+			return textResult(i18n.T(i18n.DesktopWindowActivated, id)), nil
 		case hasID:
-			return toolResult{}, fmt.Errorf("参数 window_id 无效，应形如 0x03a00007")
+			return toolResult{}, errors.New(i18n.T(i18n.DesktopWindowIDInvalid))
 		case hasTitle && strings.TrimSpace(title) != "":
 			if out, err := s.Runner.Output(ctx, "wmctrl", "-a", title); err != nil {
-				return toolResult{}, fmt.Errorf("没有找到标题含「%s」的窗口：%v %s", title, err, strings.TrimSpace(string(out)))
+				return toolResult{}, fmt.Errorf(i18n.F(i18n.DesktopTitleNotFound), title, err, strings.TrimSpace(string(out)))
 			}
-			return textResult("已激活窗口「" + title + "」"), nil
+			return textResult(i18n.T(i18n.DesktopTitleActivated, title)), nil
 		default:
-			return toolResult{}, fmt.Errorf("需要 window_id 或 title")
+			return toolResult{}, errors.New(i18n.T(i18n.DesktopWindowRequired))
 		}
 	case "launch_app":
 		id, _, err := a.strArg("id")
@@ -548,14 +540,14 @@ func (s *MCPServer) dispatch(ctx context.Context, name string, a toolArgs) (tool
 		}
 		app, ok := FindApp(InstalledApps(LoadApps(s.Paths.Apps), s.LookPath), id)
 		if !ok {
-			return toolResult{}, fmt.Errorf("未安装的应用：%s（用 list_apps 查看可用 id）", id)
+			return toolResult{}, fmt.Errorf(i18n.F(i18n.DesktopAppMissing), id)
 		}
 		if err := LaunchApp(s.Runner, app); err != nil {
-			return toolResult{}, fmt.Errorf("启动 %s 失败：%v", app.Name, err)
+			return toolResult{}, fmt.Errorf(i18n.F(i18n.DesktopLaunchFailed), app.Name, err)
 		}
-		return textResult("已启动 " + app.Name + "，稍后用 screenshot 确认窗口"), nil
+		return textResult(i18n.T(i18n.DesktopLaunched, app.Name)), nil
 	}
-	return toolResult{}, fmt.Errorf("未知工具：%s", name)
+	return toolResult{}, fmt.Errorf(i18n.F(i18n.DesktopUnknownTool), name)
 }
 
 func (s *MCPServer) screenSize(ctx context.Context) (int, int) {
@@ -579,7 +571,7 @@ func screenshotRegion(raw json.RawMessage) (image.Rectangle, error) {
 	}
 	var a toolArgs
 	if err := json.Unmarshal(raw, &a); err != nil || a == nil {
-		return image.Rectangle{}, fmt.Errorf("参数 region 必须是 JSON 对象")
+		return image.Rectangle{}, errors.New(i18n.T(i18n.DesktopRegionNotObject))
 	}
 	var values [4]int
 	for i, key := range []string{"x", "y", "width", "height"} {
@@ -591,7 +583,7 @@ func screenshotRegion(raw json.RawMessage) (image.Rectangle, error) {
 	}
 	x, y, w, h := values[0], values[1], values[2], values[3]
 	if w == 0 || h == 0 {
-		return image.Rectangle{}, fmt.Errorf("参数 region 的 width 和 height 必须大于 0")
+		return image.Rectangle{}, errors.New(i18n.T(i18n.DesktopRegionEmpty))
 	}
 	return image.Rect(x, y, x+w, y+h), nil
 }
@@ -603,29 +595,29 @@ func (s *MCPServer) screenshot(ctx context.Context, rawRegion json.RawMessage) (
 	}
 	data, err := s.Runner.Output(ctx, "import", "-silent", "-window", "root", "png:-")
 	if err != nil || len(data) == 0 {
-		return toolResult{}, fmt.Errorf("截图失败：%v", err)
+		return toolResult{}, fmt.Errorf(i18n.F(i18n.DesktopScreenshotFailed), err)
 	}
 	var detail string
 	if region.Empty() {
 		w, h := s.screenSize(ctx)
-		detail = fmt.Sprintf("屏幕 %dx%d 像素；click 等工具使用同一坐标。", w, h)
+		detail = i18n.T(i18n.DesktopScreenSize, w, h)
 	} else {
 		img, err := png.Decode(bytes.NewReader(data))
 		if err != nil {
-			return toolResult{}, fmt.Errorf("读取截图失败：%w", err)
+			return toolResult{}, fmt.Errorf(i18n.F(i18n.DesktopReadShotFailed), err)
 		}
 		screen := img.Bounds()
 		if !region.In(screen) {
-			return toolResult{}, fmt.Errorf("截图区域超出 %dx%d 像素的屏幕", screen.Dx(), screen.Dy())
+			return toolResult{}, fmt.Errorf(i18n.F(i18n.DesktopRegionOutside), screen.Dx(), screen.Dy())
 		}
 		crop := image.NewNRGBA(image.Rect(0, 0, region.Dx(), region.Dy()))
 		draw.Draw(crop, crop.Bounds(), img, region.Min, draw.Src)
 		var out bytes.Buffer
 		if err := png.Encode(&out, crop); err != nil {
-			return toolResult{}, fmt.Errorf("编码局部截图失败：%w", err)
+			return toolResult{}, fmt.Errorf(i18n.F(i18n.DesktopEncodeFailed), err)
 		}
 		data = out.Bytes()
-		detail = fmt.Sprintf("屏幕 %dx%d 像素。截图区域 x=%d, y=%d, width=%d, height=%d。键鼠使用整屏坐标。",
+		detail = i18n.T(i18n.DesktopRegionSize,
 			screen.Dx(), screen.Dy(), region.Min.X, region.Min.Y, region.Dx(), region.Dy())
 	}
 	return toolResult{Content: []map[string]any{
@@ -678,7 +670,7 @@ func ParseWmctrl(out string) []Window {
 func (s *MCPServer) listWindows(ctx context.Context) (toolResult, error) {
 	out, err := s.Runner.Output(ctx, "wmctrl", "-lG")
 	if err != nil {
-		return toolResult{}, fmt.Errorf("列出窗口失败：%v", err)
+		return toolResult{}, fmt.Errorf(i18n.F(i18n.DesktopListFailed), err)
 	}
 	b, _ := json.MarshalIndent(ParseWmctrl(string(out)), "", "  ")
 	return textResult(string(b)), nil

@@ -23,7 +23,7 @@ func (h *Handlers) SearchWorkflowReferences(c *gin.Context) {
 	}
 	res, err := h.Solo.SearchScopedReferences(c.Request.Context(), scope, referenceQuery(c))
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -44,7 +44,7 @@ func (h *Handlers) SearchRunNodeReferences(c *gin.Context) {
 	}
 	res, err := h.Solo.SearchScopedReferences(c.Request.Context(), scope, referenceQuery(c))
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -142,7 +142,7 @@ func (h *Handlers) prepareRunReferences(c *gin.Context, runID, nodeID string, in
 	}
 	refs, err := h.Solo.PrepareScopedReferences(c.Request.Context(), scope, inputs)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return nil, false
 	}
 	return refs, true

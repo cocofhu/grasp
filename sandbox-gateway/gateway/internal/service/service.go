@@ -73,6 +73,7 @@ type SandboxService struct {
 	imagePullMu    sync.Mutex
 	imagePullWait  map[string]*imagePullFlight
 	lifecycleLocks sync.Map
+	diagnostics    diagnosticWriter
 	// Process-local attempts distinguish an active async handoff from a
 	// creating record left behind by an earlier crashed gateway process.
 	provisioning sync.Map
@@ -96,6 +97,11 @@ func New(drv driver.Driver, st *store.Store, cfg Config) *SandboxService {
 		store:         st,
 		cfg:           cfg,
 		imagePullWait: map[string]*imagePullFlight{},
+		diagnostics: diagnosticWriter{
+			tails:   make(map[string]chan struct{}),
+			slots:   make(chan struct{}, 512),
+			workers: make(chan struct{}, 8),
+		},
 	}
 }
 

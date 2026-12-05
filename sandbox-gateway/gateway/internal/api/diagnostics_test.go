@@ -31,6 +31,9 @@ func TestDiagnosticEventsRequireAuthAndSurviveDeletion(t *testing.T) {
 		t.Fatalf("create %d %s", created.Code, created.Body.String())
 	}
 	waitRunning(t, svc, sandbox.ID)
+	if _, err := svc.DiagnosticEvents(t.Context(), sandbox.ID, 0, 20); err != nil {
+		t.Fatal(err)
+	}
 	path := "/api/v1/sandboxes/" + sandbox.ID
 	if response := request(http.MethodDelete, path, "", true); response.Code >= 300 {
 		t.Fatalf("destroy %d %s", response.Code, response.Body.String())

@@ -2,24 +2,35 @@ package mcp
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp/structured"
 	gatenode "github.com/cocofhu/grasp/internal/models/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // HumanArtifactNormalized is the result of validating human-edited content
 // with the same Parse* path as set_* (without ActiveNodeType gating).
 type HumanArtifactNormalized struct {
-	Name     string
-	Kind     string
-	Content  string // normalized JSON or original text/html
-	Rendered string // markdown (or raw html/text) for node outputs snapshot
-	OutKey   string // e.g. research / page
-	JSONKey  string // e.g. research_json; empty for page.html / freeform
+	Name    string
+	Kind    string
+	Content string // normalized JSON or original text/html
+	OutKey  string // e.g. research / page
+	JSONKey string // e.g. research_json; empty for page.html / freeform
+	render  func(lang.Tag, string) string
 }
+
+// Rendered is the node-output text in language l: markdown for structured
+// products, the content itself otherwise.
+func (n HumanArtifactNormalized) Rendered(l lang.Tag) string {
+	if n.render == nil {
+		return n.Content
+	}
+	return n.render(l, n.Content)
+}
+
+var errHumanArtifactEmpty = prompts.NewError(prompts.McpHumanArtifactEmpty, nil)
 
 // ValidateHumanArtifactContent parses and normalizes content for a named
 // artifact. Structured reserved names use Parse*; markdown/html/text get
@@ -27,16 +38,16 @@ type HumanArtifactNormalized struct {
 func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return HumanArtifactNormalized{}, errors.New("产物名不能为空")
+		return HumanArtifactNormalized{}, prompts.NewError(prompts.McpHumanArtifactNameRequired, nil)
 	}
 	if strings.ContainsAny(name, "/\\") || strings.Contains(name, "..") {
-		return HumanArtifactNormalized{}, errors.New("产物名非法")
+		return HumanArtifactNormalized{}, prompts.NewError(prompts.McpHumanArtifactNameInvalid, nil)
 	}
 	kind := gatenode.InferArtifactKind(name)
 	out := HumanArtifactNormalized{Name: name, Kind: kind, Content: content, OutKey: gatenode.ArtifactToOutputKey[name]}
 
 	if gatenode.IsReadonlyArtifactKind(kind) {
-		return out, fmt.Errorf("产物 %q 为非文本主产物，只读不可保存", name)
+		return out, prompts.NewError(prompts.McpHumanArtifactReadonly, prompts.Args{"Name": name})
 	}
 
 	switch name {
@@ -50,7 +61,7 @@ func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized
 			return out, err
 		}
 		out.Content = string(b)
-		out.Rendered = structured.RenderClarifiedRequirementMarkdown(out.Content)
+		out.render = structured.RenderClarifiedRequirementMarkdown
 		out.JSONKey = "clarified_requirement_json"
 		return out, nil
 	case ResearchArtifactName:
@@ -63,7 +74,7 @@ func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized
 			return out, err
 		}
 		out.Content = string(b)
-		out.Rendered = structured.RenderResearchMarkdown(out.Content)
+		out.render = structured.RenderResearchMarkdown
 		out.JSONKey = "research_json"
 		return out, nil
 	case RootCauseArtifactName:
@@ -76,7 +87,7 @@ func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized
 			return out, err
 		}
 		out.Content = string(b)
-		out.Rendered = structured.RenderRootCauseMarkdown(out.Content)
+		out.render = structured.RenderRootCauseMarkdown
 		out.JSONKey = "root_cause_json"
 		return out, nil
 	case TestResultArtifactName:
@@ -89,7 +100,7 @@ func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized
 			return out, err
 		}
 		out.Content = string(b)
-		out.Rendered = structured.RenderTestResultMarkdown(out.Content)
+		out.render = structured.RenderTestResultMarkdown
 		out.JSONKey = "test_result_json"
 		return out, nil
 	case ReviewArtifactName:
@@ -102,7 +113,7 @@ func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized
 			return out, err
 		}
 		out.Content = string(b)
-		out.Rendered = structured.RenderReviewMarkdown(out.Content)
+		out.render = structured.RenderReviewMarkdown
 		out.JSONKey = "review_json"
 		return out, nil
 	case ImplementationResultArtifactName:
@@ -115,7 +126,7 @@ func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized
 			return out, err
 		}
 		out.Content = string(b)
-		out.Rendered = structured.RenderImplementationResultMarkdown(out.Content)
+		out.render = structured.RenderImplementationResultMarkdown
 		out.JSONKey = "implementation_result_json"
 		return out, nil
 	case MergeRequestArtifactName:
@@ -128,7 +139,7 @@ func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized
 			return out, err
 		}
 		out.Content = string(b)
-		out.Rendered = structured.RenderMergeRequestMarkdown(out.Content)
+		out.render = structured.RenderMergeRequestMarkdown
 		out.JSONKey = "merge_request_json"
 		return out, nil
 	case PreflightArtifactName:
@@ -141,7 +152,7 @@ func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized
 			return out, err
 		}
 		out.Content = string(b)
-		out.Rendered = structured.RenderPreflightMarkdown(out.Content)
+		out.render = structured.RenderPreflightMarkdown
 		out.JSONKey = "preflight_json"
 		return out, nil
 	case PlanArtifactName:
@@ -154,16 +165,15 @@ func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized
 			return out, err
 		}
 		out.Content = string(b)
-		out.Rendered = RenderPlanMarkdown(out.Content)
+		out.render = RenderPlanMarkdown
 		out.JSONKey = "plan_json"
 		out.OutKey = "plan"
 		return out, nil
 	case "page.html":
 		if strings.TrimSpace(content) == "" {
-			return out, errors.New("page.html 内容不能为空")
+			return out, prompts.NewError(prompts.McpHumanArtifactPageEmpty, nil)
 		}
 		out.Content = content
-		out.Rendered = content
 		out.OutKey = "page"
 		out.Kind = "html"
 		return out, nil
@@ -172,28 +182,25 @@ func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized
 		case "json":
 			var m any
 			if err := json.Unmarshal([]byte(content), &m); err != nil {
-				return out, fmt.Errorf("JSON 无效: %w", err)
+				return out, prompts.NewError(prompts.McpHumanArtifactJSONInvalid, prompts.Args{"Detail": err})
 			}
 			b, err := json.MarshalIndent(m, "", "  ")
 			if err != nil {
 				return out, err
 			}
 			out.Content = string(b)
-			out.Rendered = out.Content
 			return out, nil
 		case "html", "markdown", "text":
 			if strings.TrimSpace(content) == "" {
-				return out, errors.New("内容不能为空")
+				return out, errHumanArtifactEmpty
 			}
 			out.Content = content
-			out.Rendered = content
 			return out, nil
 		default:
 			if strings.TrimSpace(content) == "" {
-				return out, errors.New("内容不能为空")
+				return out, errHumanArtifactEmpty
 			}
 			out.Content = content
-			out.Rendered = content
 			return out, nil
 		}
 	}

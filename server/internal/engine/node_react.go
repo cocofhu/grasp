@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 
@@ -20,7 +21,7 @@ func (e *Engine) execClarifyEnter(c *execCtx, node *models.Node) nodeOutcome {
 	if err == nil && conv.Done {
 		// Same-iteration re-entry must not skip the product gate: Done only
 		// means the dialogue closed, not that required artifacts exist.
-		return e.finalizeAgent(c, node, runtime.NodeResult{OutputMd: "澄清已完成"})
+		return e.finalizeAgent(c, node, runtime.NodeResult{OutputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeClarifyDone, nil)})
 	}
 	if err != nil {
 
@@ -43,7 +44,7 @@ func (e *Engine) execClarifyEnter(c *execCtx, node *models.Node) nodeOutcome {
 				fullErr = t.Msg
 			}
 			return nodeOutcome{
-				status: "failed", err: fullErr, outputMd: "沙箱启动失败",
+				status: "failed", err: fullErr, outputMd: prompts.Text(node.EffectiveLanguage(), prompts.RuntimeSandboxStartFailed, nil),
 				events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel, sandboxSetup: true,
 			}
 		}
@@ -67,15 +68,15 @@ func (e *Engine) execClarifyEnter(c *execCtx, node *models.Node) nodeOutcome {
 
 		if t.Done {
 			if t.Err != nil {
-				return nodeOutcome{status: "failed", err: t.Err.Error(), outputMd: t.Msg,
+				return nodeOutcome{status: "failed", err: prompts.Message(node.EffectiveLanguage(), t.Err), outputMd: t.Msg,
 					retryable: true, events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel}
 			}
 			return nodeOutcome{status: "completed", result: &t.Result}
 		}
-		return nodeOutcome{status: "paused", outputMd: "等待人工回复(ReAct 澄清)…", events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel,
+		return nodeOutcome{status: "paused", outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeClarifyWaiting, nil), events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel,
 			clarifyReplyToResume: unansweredClarifyMessage(msgs)}
 	}
-	return nodeOutcome{status: "paused", outputMd: "等待人工回复(ReAct 澄清)…",
+	return nodeOutcome{status: "paused", outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeClarifyWaiting, nil),
 		clarifyReplyToResume: unansweredClarifyMessage(conv.Messages)}
 }
 

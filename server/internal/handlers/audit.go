@@ -188,8 +188,7 @@ func (h *Handlers) ListAuditFacets(c *gin.Context) {
 	}
 	facets, err := h.Audit.ListFacets(f)
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, facets)
@@ -211,14 +210,12 @@ func (h *Handlers) ListAudit(c *gin.Context) {
 	}
 	items, total, err := h.Audit.ListPage(f)
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	stats, err := h.Audit.CountStats(f)
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	out := make([]gin.H, 0, len(items))
@@ -259,8 +256,7 @@ func (h *Handlers) ExportAudit(c *gin.Context) {
 	}
 	items, err := h.Audit.ListAllMatching(f, 5000)
 	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 

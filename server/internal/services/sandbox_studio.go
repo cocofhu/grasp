@@ -5,355 +5,25 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
-	"path/filepath"
-	"runtime/debug"
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/rs/zerolog/log"
 )
-
-// findReusable returns an existing interactive test sandbox for the same agent
-// profile with an empty-workspace (no repo) that can be reused, preferring a
-// live/running container. A row still "creating" is returned as-is (the UI will
-// poll it to running). "running" rows are only reused when the container is
-// actually alive; stale rows are skipped so the caller creates a fresh one.
-// Returns nil when nothing suitable exists. Callers only invoke this for the
-// no-repo case (repo-backed sandboxes always get a fresh workspace).
-func (s *SandboxService) findReusable(ctx context.Context, profile string) *models.Sandbox {
-	var rows []models.Sandbox
-	if err := s.db.
-		Where("purpose = ? AND profile = ? AND repo_url = ? AND cleanup_pending = ? AND status IN ?",
-			"test", profile, "", false, []string{"running", "creating", "pulling", "stopped", "saving", "resuming", "error"}).
-		Order("created_at desc").Find(&rows).Error; err != nil {
-		return nil
-	}
-	// Prefer a confirmed-running container; fall back to one still launching.
-	for i := range rows {
-		if rows[i].Status == "running" && s.mgr.Status(ctx, rows[i].Name) == "running" {
-			return &rows[i]
-		}
-	}
-	for i := range rows {
-		if rows[i].RecoveryKind != "" {
-			return &rows[i]
-		}
-		if rows[i].Status == "creating" || rows[i].Status == "pulling" {
-			return &rows[i]
-		}
-	}
-	return nil
-}
-
-// Open binds an interactive sandbox to an Agent profile. It persists a
-// "creating" record and returns immediately; the (potentially slow) container
-// launch + ACP handshake runs in the background and flips the record to
-// "running" on success or "error" on failure. Callers (the UI) poll Get /
-// List to observe the transition. repos empty/nil = empty workspace.
-// Existing live sandboxes for the same agent are reused when no repos are
-// configured (see findReusable); any configured clone list forces a fresh sandbox.
-func (s *SandboxService) Open(ctx context.Context, profile string, repos []models.SessionRepo) (*models.Sandbox, error) {
-	agent, ok := s.skills.Get(profile)
-	if !ok {
-		return nil, fmt.Errorf("agent %q not found", profile)
-	}
-	// Shared workspace files and ordinary defaults remain independent of authorization.
-	agent = s.effectiveAgent(agent)
-	bindings, err := s.currentSandboxBindings(agent, repos)
-	if err != nil {
-		return nil, err
-	}
-	// Reuse an existing test sandbox bound to the same agent when one is still
-	// alive, instead of spinning up a fresh container every time. The chat path
-	// (ensureConnected) transparently re-attaches if the live ACP connection was
-	// dropped, so a reused "running" row is immediately usable.
-	//
-	// Skip reuse when any repos are configured: the caller wants those clones
-	// in a fresh workspace, so always create a new sandbox for them.
-	if len(repos) == 0 {
-		if row := s.findReusable(ctx, profile); row != nil {
-			s.mu.Lock()
-			bindingErr := checkAppliedBindings(bindings, row, s.live[row.ID])
-			s.mu.Unlock()
-			if bindingErr != nil && !(row.RecoveryKind == "files" && row.Status == "stopped") {
-				return nil, bindingErr
-			}
-			if row.Status != "creating" && row.Status != "pulling" {
-				unlock, err := s.lockSoloRecovery(ctx, row.ID)
-				if err != nil {
-					return nil, err
-				}
-				defer unlock()
-				if _, _, err := s.ensureRunningLocked(ctx, row.ID); err != nil {
-					return nil, err
-				}
-				return s.Get(row.ID)
-			}
-			s.TouchActivity(row.ID)
-			log.Info().Str("name", row.Name).Str("profile", profile).Uint("id", row.ID).Msg("reusing existing test sandbox")
-			return row, nil
-		}
-	}
-
-	runID := "test-" + strings.ReplaceAll(filepath.Base(profile), "/", "") + "-" + randID()
-	token := mcp.NewToken()
-	// Pre-allocate the container name so the "creating" record references the
-	// same container the background launch will create (keeps startup reconcile
-	// consistent even if the process restarts mid-launch).
-	name := sandbox.NewContainerName()
-
-	row := &models.Sandbox{
-		ModelBindingFingerprint: bindings.model, GitBindingsFingerprint: bindings.git,
-		Name: name, Profile: profile, Purpose: "test", Status: "creating",
-		RepoURL: firstRepoURL(repos), Repos: repos, RunID: runID, Token: token,
-	}
-	if err := s.createSandboxRow(row); err != nil {
-		return nil, err
-	}
-	log.Info().Str("name", name).Str("profile", profile).Uint("id", row.ID).Msg("test sandbox creating")
-	go s.startContainer(row.ID, name, profile, runID, token, repos, agent, "")
-	return row, nil
-}
-
-// OpenWithEffective is like Open but injects a pre-merged effective Agent
-// (shared extend → Agent overlay) and optionally overlays shared workspace
-// files under BaseWorkDirSrc. Used by shared-context chat tests.
-func (s *SandboxService) OpenWithEffective(ctx context.Context, profile string, repos []models.SessionRepo, effective Agent, sharedWorkDir string) (*models.Sandbox, error) {
-	if _, ok := s.skills.Get(profile); !ok {
-		return nil, fmt.Errorf("agent %q not found", profile)
-	}
-	modelFingerprint, gitFingerprint, err := s.currentBindingFingerprints(effective, repos)
-	if err != nil {
-		return nil, err
-	}
-
-	runID := "ptest-" + strings.ReplaceAll(filepath.Base(profile), "/", "") + "-" + randID()
-	token := mcp.NewToken()
-	name := sandbox.NewContainerName()
-
-	row := &models.Sandbox{
-		ModelBindingFingerprint: modelFingerprint, GitBindingsFingerprint: gitFingerprint,
-		Name: name, Profile: profile, Purpose: "test", Status: "creating",
-		RepoURL: firstRepoURL(repos), Repos: repos, RunID: runID, Token: token,
-	}
-	if err := s.createSandboxRow(row); err != nil {
-		return nil, err
-	}
-	log.Info().Str("name", name).Str("profile", profile).
-		Uint("id", row.ID).Msg("shared-context test sandbox creating")
-	go s.startContainer(row.ID, name, profile, runID, token, repos, effective, sharedWorkDir)
-	return row, nil
-}
 
 func firstRepoURL(repos []models.SessionRepo) string {
 	if len(repos) == 0 {
 		return ""
 	}
 	return repos[0].RepoURL
-}
-
-// startContainer performs the slow part of Open in the background: build the
-// cursor home, launch the container, wait for ACP, connect, then flip the DB
-// record to running. A failure leaves a durable cleanup intent for the retry
-// worker. Runs on a detached context since the
-// originating HTTP request has already returned.
-func (s *SandboxService) startContainer(id uint, name, profile, runID, token string, snapshots []models.SessionRepo, agent Agent, sharedWorkDir string) {
-	// Cover on-demand image pull + create (same budget as Manager createTimeout / g2.3).
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
-	defer cancel()
-
-	fail := func(err error) {
-		log.Warn().Err(err).Str("name", name).Uint("id", id).Msg("test sandbox start failed")
-		s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-			"status": "error", "error": truncErr(err), "cleanup_pending": true, "updated_at": time.Now(),
-		})
-		s.releaseSandboxScope("test", runID, "test_sandbox_failed")
-	}
-	// This runs detached from the originating request; a panic here would leave
-	// the row stuck in "creating" forever. Recover and route through fail() so
-	// the idle sweeper can reclaim it.
-	defer func() {
-		if r := recover(); r != nil {
-			log.Error().Str("name", name).Uint("id", id).Interface("panic", r).
-				Bytes("stack", debug.Stack()).Msg("test sandbox start panicked")
-			fail(fmt.Errorf("panic during sandbox start: %v", r))
-		}
-	}()
-
-	agentEnv := envauth.StripSecretEnvKeys(agent.Env)
-	vars := runtime.MergeEnvIntoTemplateVars(s.mcpVars(runID, token), agentEnv)
-	specs := s.buildTestSandboxSpecs(agent, vars)
-
-	env := map[string]string{}
-	for k, v := range s.env {
-		if envauth.IsSecretEnvKey(k) {
-			log.Warn().Str("key", k).Msg("dropped secret key from platform sandbox.env; configure it in workspace credentials")
-			continue
-		}
-		env[k] = v
-	}
-	for k, v := range agentEnv {
-		env[k] = runtime.SubstVars(v, vars)
-	}
-	// Expose run-scoped coordinates as process env. Do this before auth/model
-	// normalization: vars also contains the Agent's original env for template
-	// substitution, so applying it afterwards would restore a bare
-	// ACP_BRIDGE_MODEL and undo the OpenCode provider prefix.
-	for k, v := range vars {
-		if v != "" {
-			env[k] = v
-		}
-	}
-	creds := map[string]string{}
-	backend, err := runtime.ParseBackend(agent.AcpBackend)
-	if err != nil {
-		fail(err)
-		return
-	}
-	runtime.ApplyCredentialBindings(env, creds, agent.CredentialBindings, s.selectedCredential)
-	runtime.StripGitAuthorizationEnv(env, creds)
-	repos, repoCreds := s.repoGit(snapshots)
-	gitCredentials, err := runtime.ResolveRepoCredentials(repoCreds, s.gitCredential)
-	if err != nil {
-		fail(err)
-		return
-	}
-	if err := runtime.ApplyModelBinding(env, string(backend), agent.ModelBinding, s.modelBinding); err != nil {
-		fail(err)
-		return
-	}
-	modelFingerprint := modelBindingFingerprint(agent, env)
-	workDir := s.skills.WorkDir(profile)
-	codexLogin := runtime.CodexLoginFileFromEnv(backend, env)
-	// Align auth gate with BuildConfigHome: shared extend then Agent overlay.
-	merged, err := runtime.PrepareBoundAuth(backend, env, workDir, sharedWorkDir)
-	if err != nil {
-		fail(err)
-		return
-	}
-	env = merged
-	home, err := sandbox.BuildConfigHome(sandbox.ConfigHomeSpec{
-		BaseWorkDirSrc:   sharedWorkDir,
-		WorkDirSrc:       s.skills.WorkDir(profile),
-		IncludeGraspTool: hasGraspToolSpec(specs),
-		MCP:              specs,
-		OpenCode:         backend == runtime.BackendOpenCode,
-		Codex:            backend == runtime.BackendCodex,
-		DeepSeekHarness:  backend == runtime.BackendDeepSeekHarness,
-		Settings:         runtime.CodeBuddySettingsForEnv(backend, env),
-	})
-	if err != nil {
-		fail(fmt.Errorf("build cursor home: %w", err))
-		return
-	}
-	codexCredentialID, codexVersion, err := s.installCodexLogin(backend, home, codexLogin, env)
-	if err != nil {
-		_ = os.RemoveAll(home)
-		fail(err)
-		return
-	}
-
-	env["AGENT_PROVIDER"] = string(backend)
-	configRoot := agent.Layout.ConfigRoot
-	if backend == runtime.BackendCodex && strings.TrimSpace(configRoot) == "" {
-		configRoot = runtime.CodexConfigRoot
-	}
-	env["CONFIG_ROOT"] = configRoot
-	if backend == runtime.BackendCodex {
-		env["CODEX_HOME"] = configRoot
-	}
-	// remote-dev parity: ROOT_PASSWORD / ACP_BRIDGE_PASSWORD so
-	// code-server (8744) and ACP bridge (8765) accept the same secret for
-	// proxied auto-login and direct host:port access.
-	sandbox.ApplyPasswords(env, token)
-	sandbox.ApplyRepoEnv(env, repos)
-	env["GRASP_RUN_ID"] = runID
-
-	spec := sandbox.Spec{
-		GitCredentials: gitCredentials,
-		Name:           name,
-		Env:            env,
-		ConfigHome:     home,
-		ConfigRoot:     configRoot,
-		WorkspaceDir:   agent.Layout.WorkspaceDir,
-	}
-	sb, err := s.mgr.Create(ctx, spec)
-	if err != nil {
-		_ = os.RemoveAll(home)
-		fail(fmt.Errorf("create sandbox: %w", err))
-		return
-	}
-
-	if err := sandbox.WaitForACPReady(ctx, sb.Host, sb.Port, sb.Password, 120*time.Second); err != nil {
-		sb.Destroy(context.Background())
-		_ = os.RemoveAll(home)
-		fail(fmt.Errorf("acp not ready: %w", err))
-		return
-	}
-	acp := sb.ACP().
-		WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs)).
-		WithBridgeModel(env["ACP_BRIDGE_MODEL"])
-	if err := acp.Connect(ctx); err != nil {
-		acp.Close()
-		sb.Destroy(context.Background())
-		_ = os.RemoveAll(home)
-		fail(fmt.Errorf("acp connect: %w", err))
-		return
-	}
-
-	// The gateway assigns the authoritative sandbox id; adopt it as the row's
-	// Name (the pre-allocated placeholder was only a correlation label) so all
-	// later control-plane calls (Status/Attach/Destroy) address the real id.
-	res := s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-		"model_binding_fingerprint": modelFingerprint,
-		"git_bindings_fingerprint":  gitBindingsFingerprint(gitCredentials),
-		"status":                    "running", "name": sb.Name, "host": sb.Host, "acp_port": sb.Port,
-		"code_server_port": sb.CodeServerPort, "error": "", "home_dir": home,
-		"last_active_at": time.Now(), "model_active_at": time.Now(), "updated_at": time.Now(),
-	})
-	// Row gone (user destroyed it mid-launch) or update failed: tear everything
-	// down instead of leaking an orphan container.
-	if res.Error != nil || res.RowsAffected == 0 {
-		acp.Close()
-		sb.Destroy(context.Background())
-		_ = os.RemoveAll(home)
-		s.releaseSandboxScope("test", runID, "test_sandbox_removed")
-		return
-	}
-	s.mu.Lock()
-	s.live[id] = &liveSandbox{
-		sb: sb, acp: acp, home: home,
-		modelBindingFingerprint: modelFingerprint,
-		gitBindingsFingerprint:  gitBindingsFingerprint(gitCredentials),
-	}
-	s.mu.Unlock()
-	s.registerLiveCodex(id, sb, codexCredentialID, codexLiveAuthPath(backend, configRoot), codexVersion)
-	log.Info().Str("name", sb.Name).Str("profile", profile).Uint("id", id).Msg("test sandbox opened")
-}
-
-// Chat runs one streaming chat turn (text + optional image attachments)
-// against a sandbox, forwarding each raw ACP event frame to onEvent. While a
-// turn runs the sandbox is marked busy and its idle TTL is suspended. The busy
-// guard stays as a safety net; serial ordering of multiple messages is handled
-// by the caller's single-worker queue (see handlers.SandboxChat).
-func (s *SandboxService) Chat(ctx context.Context, id uint, text string, images []models.PromptImage, onEvent func(json.RawMessage)) error {
-	command := chatcmd.Parse(text)
-	if err := command.Validate(len(images) > 0); err != nil {
-		return err
-	}
-	if command.Name != "" {
-		ctx = sandbox.WithUserChatCommand(ctx)
-	}
-	_, _, err := s.ChatWithTimeout(ctx, id, text, images, 0, nil, onEvent)
-	return err
 }
 
 // restartSoloAgent drops the native conversation inside the running sandbox.
@@ -452,12 +122,14 @@ func (s *SandboxService) ChatWithTimeout(ctx context.Context, id uint, text stri
 	// surface an unexpected interruption before discarding that flag. Explicit
 	// cancellation and terminal timeout outcomes retain their existing handling.
 	if err == nil && result.Interrupted && result.StopReason == "" && chatCtx.Err() == nil {
-		failure := strings.TrimSpace(result.ErrorText)
-		if failure == "" {
-			failure = "沙箱回合已中断，本轮未完成"
-		}
+		var closed error
 		if !ls.acp.IsConnected() {
-			err = fmt.Errorf("%w: %s", sandbox.ErrConnClosed, failure)
+			closed = sandbox.ErrConnClosed
+		}
+		if failure := strings.TrimSpace(result.ErrorText); failure == "" {
+			err = prompts.NewError(prompts.StatusTurnInterrupted, prompts.Args{"Cause": closed})
+		} else if closed != nil {
+			err = fmt.Errorf("%w: %s", closed, failure)
 		} else {
 			err = errors.New(failure)
 		}
@@ -467,15 +139,14 @@ func (s *SandboxService) ChatWithTimeout(ctx context.Context, id uint, text stri
 	// so preserve the failure before discarding the rest of that result. Keep
 	// existing transport errors and partial timeout/cancel outcomes unchanged.
 	if err == nil && (result.Failed || !result.Interrupted && strings.TrimSpace(result.ErrorText) != "") {
-		failure := strings.TrimSpace(result.ErrorText)
-		if failure == "" {
-			if result.StopReason == "refusal" {
-				failure = "Agent 拒绝了本轮请求（stopReason=refusal）"
-			} else {
-				failure = "Agent 本轮执行失败（stopReason=failed）"
-			}
+		switch failure := strings.TrimSpace(result.ErrorText); {
+		case failure != "":
+			err = errors.New(failure)
+		case result.StopReason == "refusal":
+			err = prompts.NewError(prompts.StatusTurnRefused, nil)
+		default:
+			err = prompts.NewError(prompts.StatusTurnFailed, nil)
 		}
-		err = errors.New(failure)
 	}
 	return models.CloneTokenUsage(result.Usage), models.CloneTokenUsageByModel(result.UsageByModel), err
 }
@@ -492,28 +163,27 @@ func (s *SandboxService) Cancel(id uint) {
 	}
 }
 
-// ensureConnected returns the live connection, re-establishing it lazily if the
-// process restarted while the container kept running.
+// ensureConnected returns the live connection of a Solo sandbox, re-establishing
+// it lazily if the process restarted while the container kept running.
 func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSandbox, *models.Sandbox, error) {
 	var row models.Sandbox
 	if err := s.db.First(&row, id).Error; err != nil {
 		return nil, nil, fmt.Errorf("sandbox not found")
+	}
+	if row.Purpose != SandboxPurposeSolo {
+		return nil, nil, fmt.Errorf("sandbox %d is not a Solo sandbox", id)
 	}
 	s.mu.Lock()
 	ls := s.live[id]
 	switching := ls != nil && ls.switching
 	s.mu.Unlock()
 	if switching {
-		return nil, nil, fmt.Errorf("sandbox 正在切换编码工具")
+		return nil, nil, errSandboxSwitching
 	}
 	agent, _ := s.skills.Get(row.Profile)
-	effective := s.effectiveAgent(agent)
-	if row.Purpose == SandboxPurposeSolo {
-		selected, routeErr := s.appliedSoloAgent(&row, ls, effective)
-		if routeErr != nil {
-			return nil, nil, routeErr
-		}
-		effective = selected
+	effective, err := s.appliedSoloAgent(&row, ls, s.effectiveAgent(agent))
+	if err != nil {
+		return nil, nil, err
 	}
 	bindings, err := s.currentSandboxBindings(effective, row.Repos)
 	if err != nil {
@@ -530,7 +200,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 		return ls, &row, nil
 	}
 	if s.mgr.Status(ctx, row.Name) != "running" {
-		return nil, nil, fmt.Errorf("sandbox container 不在运行(状态:%s)", row.Status)
+		return nil, nil, errSandboxNotRunning(row.Status)
 	}
 	sb, err := s.mgr.Attach(ctx, row.Name)
 	if err != nil {
@@ -544,17 +214,13 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 	if agent.Layout.ConfigRoot != "" {
 		sb.ConfigRoot = agent.Layout.ConfigRoot
 	}
-	var specs []sandbox.MCPServerSpec
-	if row.Purpose == SandboxPurposeSolo {
-		mcpVars := runtime.MergeEnvIntoTemplateVars(nil, envauth.StripSecretEnvKeys(agent.Env))
-		if s.credentialReferences != nil {
-			mcpVars = runtime.MergeEnvIntoTemplateVars(s.credentialReferences(), mcpVars)
-		}
-		specs = filterAgentPlatformMCP(resolveAgentMCP(agent.MCP, mcpVars))
-		specs = append(specs, s.soloPlatformSpecs(&row)...)
-	} else {
-		specs = s.buildTestSandboxSpecs(agent, s.mcpVars(row.RunID, row.Token))
+	mcpVars := runtime.MergeEnvIntoTemplateVars(nil, envauth.StripSecretEnvKeys(agent.Env))
+	if s.credentialReferences != nil {
+		mcpVars = runtime.MergeEnvIntoTemplateVars(s.credentialReferences(), mcpVars)
 	}
+	specs := filterAgentPlatformMCP(resolveAgentMCP(agent.MCP, mcpVars))
+	specs = append(specs, s.soloPlatformSpecs(&row)...)
+	language := s.soloLanguage(&row)
 	// Rebuild + SSH-sync ConfigHome so remote pods missing mcp.json/rules
 	// (hostPath ignored by K8s gateway) heal on reconnect.
 	if s.mgr != nil {
@@ -566,6 +232,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 		if home, err := sandbox.BuildConfigHome(sandbox.ConfigHomeSpec{
 			BaseWorkDirSrc:   sharedWorkDir,
 			WorkDirSrc:       s.skills.WorkDir(row.Profile),
+			Language:         language,
 			DeepSeekHarness:  deepSeekHarness,
 			IncludeGraspTool: hasGraspToolSpec(specs),
 			MCP:              specs,
@@ -584,7 +251,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 		// artifact-upload land after control-plane upgrades. Idempotent.
 		s.mgr.EnsureHelpers(ctx, sb)
 	}
-	acp := sb.ACP().
+	acp := sb.ACP(language).
 		WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs)).
 		WithBridgeModel(agent.Env["ACP_BRIDGE_MODEL"])
 	if err := acp.Connect(ctx); err != nil {
@@ -633,7 +300,7 @@ func (s *SandboxService) Destroy(ctx context.Context, id uint) error {
 		return err
 	}
 	if s.isBusyRow(row) {
-		return fmt.Errorf("sandbox 正在执行任务,无法销毁")
+		return prompts.APIError(http.StatusConflict, prompts.ErrorsSandboxDestroyBusy, nil)
 	}
 	s.traceSoloSandbox(ctx, row, "sandbox.destroy_started", "deleting")
 	if row.Purpose == SandboxPurposeSolo {
@@ -644,7 +311,7 @@ func (s *SandboxService) Destroy(ctx context.Context, id uint) error {
 			guest = live.sb
 		}
 		s.mu.Unlock()
-		s.archiveSoloDiagnostics(ctx, row, guest)
+		s.archiveSoloDiagnostics(ctx, row, guest, true)
 	}
 	s.archiveWorkspaceChanges(ctx, row, nil)
 	if err := s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"cleanup_pending": true, "status": "deleting"}).Error; err != nil {
@@ -689,18 +356,18 @@ func (s *SandboxService) Destroy(ctx context.Context, id uint) error {
 }
 
 func (s *SandboxService) cleanupFailure(id uint, err error, workloadReleased bool) error {
-	updates := map[string]any{"error": "资源清理未完成，将自动重试：" + truncErr(err)}
+	updates := map[string]any{"error": failureText(s.Language(id), prompts.NewError(prompts.StatusCleanupPending, prompts.Args{"Detail": err}))}
 	if workloadReleased {
 		updates["status"] = "stopped"
 	}
 	return errors.Join(err, s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(updates).Error)
 }
 
-// releaseSandboxScope frees the host's in-memory state for a namespace the
-// sandbox owns (Solo / test) once its row is gone or errored. Workflow run
-// namespaces belong to the engine and are never released here.
+// releaseSandboxScope frees the host's in-memory state for a namespace a Solo
+// sandbox owns once its row is gone. Workflow run namespaces belong to the
+// engine and are never released here.
 func (s *SandboxService) releaseSandboxScope(purpose, runID, reason string) {
-	if s.host == nil || runID == "" || (purpose != SandboxPurposeSolo && purpose != "test") {
+	if s.host == nil || runID == "" || purpose != SandboxPurposeSolo {
 		return
 	}
 	s.host.ReleaseRun(runID, reason)
@@ -777,12 +444,6 @@ func (s *SandboxService) sweepRows(ctx context.Context, rows []models.Sandbox) {
 	}
 }
 
-// reconcileCreatingGrace keeps young "creating" rows (and their correlated
-// gateway sandboxes) through startup reconcile so an in-flight Create that
-// has not yet adopted the gateway id into Name is not destroyed. Aligns with
-// sandbox-gateway orphanGC.minAge (10m default).
-const reconcileCreatingGrace = 10 * time.Minute
-
 // ReconcileOnStartup syncs DB rows with live gateway state after a restart and
 // drops orphan managed sandboxes not tracked in the DB. Dropping a local row
 // always Destroy()s the gateway instance first so sandbox_gateway.sandboxes
@@ -800,11 +461,17 @@ func (s *SandboxService) ReconcileOnStartup(ctx context.Context, adopted map[str
 	// tracked = gateway ids / names that must survive the orphan pass.
 	// Only rows we keep are recorded — recycled names must not block Destroy.
 	tracked := map[string]bool{}
-	// protectedCorr = placeholder Names of in-grace creating rows; orphan pass
-	// skips gateway sandboxes labeled grasp.name=<placeholder>.
+	// protectedCorr = Names of kept Solo rows, which may still be placeholders;
+	// orphan pass skips gateway sandboxes labeled grasp.name=<placeholder>.
 	protectedCorr := map[string]bool{}
 	for i := range rows {
 		row := &rows[i]
+		// Only workflow runs and Solo sessions own sandboxes; any other row has
+		// no owner left to resume or release it.
+		if row.Purpose != "run" && row.Purpose != SandboxPurposeSolo {
+			s.destroyLocalSandbox(ctx, row)
+			continue
+		}
 		if row.CleanupPending || row.RecoveryKind != "" || len(row.RecoveryPoints) > 0 || row.Status == "stopped" || row.Status == "saving" || row.Status == "resuming" {
 			tracked[row.Name] = true
 			continue
@@ -813,39 +480,7 @@ func (s *SandboxService) ReconcileOnStartup(ctx context.Context, adopted map[str
 			s.reconcileRunSandbox(ctx, row, adopted[row.Name], tracked)
 			continue
 		}
-		if row.Purpose == SandboxPurposeSolo {
-			s.reconcileSoloSandbox(ctx, row, tracked, protectedCorr)
-			continue
-		}
-		// Young creating rows still use a placeholder Name; the gateway id is
-		// adopted only after Create succeeds. Keep them and protect the
-		// correlated gateway sandbox from the orphan sweep.
-		if (row.Status == "creating" || row.Status == "pulling") && time.Since(row.CreatedAt) < reconcileCreatingGrace {
-			tracked[row.Name] = true
-			protectedCorr[row.Name] = true
-			continue
-		}
-		status, err := s.mgr.ProbeStatus(ctx, row.Name)
-		if sandbox.GatewayRecordMissing(err) {
-			status, err = "not_found", nil // retain the existing non-resident cleanup policy
-		}
-		if err != nil {
-			tracked[row.Name], protectedCorr[row.Name] = true, true
-			log.Warn().Err(err).Str("name", row.Name).Msg("sandbox status unavailable; retaining sandbox")
-			continue
-		}
-		switch status {
-		case "running":
-			tracked[row.Name] = true
-			if sb, err := s.mgr.Attach(ctx, row.Name); err == nil {
-				upd := map[string]any{"status": "running", "host": sb.Host, "acp_port": sb.Port, "code_server_port": sb.CodeServerPort}
-				s.db.Model(&models.Sandbox{}).Where("id = ?", row.ID).Updates(upd)
-			}
-		default:
-			// Non-running (creating past grace / error / stopped / not_found):
-			// Destroy gateway first, then drop the list row (g1.1).
-			s.destroyLocalSandbox(ctx, row)
-		}
+		s.reconcileSoloSandbox(ctx, row, tracked, protectedCorr)
 	}
 	// Recycle managed gateway sandboxes with no surviving local Name (g1.3).
 	managed, err := s.mgr.ListManaged(ctx)
@@ -932,30 +567,6 @@ func truncErr(err error) string {
 		s = s[:500]
 	}
 	return s
-}
-
-func (s *SandboxService) mcpVars(runID, token string) map[string]string {
-	url := ""
-	base := config.ResolveMCPAdvertise(s.mcpEndpoint)
-	if base != "" {
-		url = base + "/mcp/runs/" + runID
-	}
-	return map[string]string{
-		"GRASP_ARTIFACT_URL":   url,
-		"GRASP_ARTIFACT_TOKEN": token,
-		"GRASP_RUN_ID":         runID,
-		"GRASP_NODE_ID":        "test",
-	}
-}
-
-func (s *SandboxService) buildTestSandboxSpecs(agent Agent, vars map[string]string) []sandbox.MCPServerSpec {
-	mcpVars := vars
-	if s.credentialReferences != nil {
-		// Resolve credential references only while rendering MCP configuration;
-		// do not copy their plaintext values into the sandbox environment.
-		mcpVars = runtime.MergeEnvIntoTemplateVars(s.credentialReferences(), vars)
-	}
-	return filterAgentPlatformMCP(resolveAgentMCP(agent.MCP, mcpVars))
 }
 
 // resolveAgentMCP maps an Agent's MCP entries to sandbox specs, substituting

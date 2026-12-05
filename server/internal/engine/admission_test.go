@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -27,6 +28,7 @@ type blockingFake struct {
 	blocking     map[string]bool
 	releasedRuns map[string]bool
 	abortGen     map[string]uint64
+	languages    map[string]lang.Tag
 	held         atomic.Bool
 }
 
@@ -36,6 +38,7 @@ func newBlockingFake(host *mcp.Host) *blockingFake {
 		blocking:     map[string]bool{},
 		releasedRuns: map[string]bool{},
 		abortGen:     map[string]uint64{},
+		languages:    map[string]lang.Tag{},
 	}
 	b.held.Store(true)
 	return b
@@ -45,6 +48,13 @@ func (b *blockingFake) blockNode(nodeID string) {
 	b.mu.Lock()
 	b.blocking[nodeID] = true
 	b.mu.Unlock()
+}
+
+// language is the language the provider last received for a node.
+func (b *blockingFake) language(runID, nodeID string) lang.Tag {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.languages[runID+"|"+nodeID]
 }
 
 func (b *blockingFake) ReleaseAll() {
@@ -66,6 +76,7 @@ func (b *blockingFake) AbortRun(runID string) {
 
 func (b *blockingFake) RunAgent(ctx context.Context, req runtime.NodeReq) (runtime.NodeResult, error) {
 	b.mu.Lock()
+	b.languages[req.RunID+"|"+req.NodeID] = req.Language
 	wait := b.blocking[req.NodeID]
 	startAbort := b.abortGen[req.RunID]
 	b.mu.Unlock()

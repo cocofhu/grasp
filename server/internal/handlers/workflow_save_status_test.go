@@ -2,8 +2,62 @@ package handlers_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
+
+func TestWorkflowLanguageIsVersioned(t *testing.T) {
+	h := newHarness(t)
+	body := map[string]any{
+		"name": "Workflow language", "language": "en",
+		"nodes": []map[string]any{
+			{"id": "in", "type": "input", "label": "Start", "language": "zh-CN"},
+			{"id": "out", "type": "output", "label": "End"},
+		},
+		"edges": []map[string]any{{"id": "e", "source": "in", "target": "out"}},
+	}
+	created := h.do("POST", "/api/workflows", body)
+	if created.Code != 200 {
+		t.Fatalf("create: %d %s", created.Code, created.Body)
+	}
+	var draft struct {
+		ID       string                       `json:"id"`
+		Language string                       `json:"language"`
+		Nodes    []struct{ Language *string } `json:"nodes"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &draft); err != nil {
+		t.Fatal(err)
+	}
+	if draft.Language != "en" || len(draft.Nodes) != 2 || draft.Nodes[0].Language != nil {
+		t.Fatalf("workflow persisted node language: %s", created.Body)
+	}
+	if saved, ok := h.h.WF.Get(draft.ID); !ok || saved.Graph.Nodes[0].Language != "" {
+		t.Fatalf("stored workflow contains a node language: %+v", saved.Graph.Nodes)
+	}
+	path := "/api/workflows/" + draft.ID
+	if w := h.do("POST", path+"/publish", nil); w.Code != 200 {
+		t.Fatalf("publish: %d %s", w.Code, w.Body)
+	}
+	body["language"] = "zh-CN"
+	if w := h.do("PUT", path, body); w.Code != 200 || !strings.Contains(w.Body.String(), `"version":2`) {
+		t.Fatalf("save language as a new version: %d %s", w.Code, w.Body)
+	}
+	body["language"] = "en-US"
+	if w := h.do("PUT", path, body); w.Code != 400 {
+		t.Fatalf("invalid language: %d %s", w.Code, w.Body)
+	}
+	if w := h.do("GET", path+"/versions/1/graph", nil); w.Code != 200 || !strings.Contains(w.Body.String(), `"language":"en"`) {
+		t.Fatalf("version graph language: %d %s", w.Code, w.Body)
+	}
+	var got struct {
+		Language          string                    `json:"language"`
+		PublishedSnapshot struct{ Language string } `json:"publishedSnapshot"`
+	}
+	w := h.do("GET", path, nil)
+	if err := json.Unmarshal(w.Body.Bytes(), &got); w.Code != 200 || err != nil || got.Language != "zh-CN" || got.PublishedSnapshot.Language != "en" {
+		t.Fatalf("draft and published languages: %d %s (%v)", w.Code, w.Body, err)
+	}
+}
 
 // TestSaveWorkflowStatusGuard covers f6/f7: after publish, PUT with no graph
 // diff keeps published (even when client always sends draft intent); graph

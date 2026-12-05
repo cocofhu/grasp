@@ -93,12 +93,23 @@ describe('usePageControl', () => {
     pc.dispose()
   })
 
+  it('relays a coded result so the server can word it for the Agent', () => {
+    const { pc, posted, sent } = setup()
+    pc.onPageControl(hello)
+    pc.setEnabled(true)
+    pc.onServerFrame({ type: 'page_cmd', id: 'c8', action: 'input', args: { index: 1, text: 'hi' } })
+    const cmd = posted.at(-1) as { nonce: string }
+    pc.onPageResult({ nonce: cmd.nonce, ok: true, code: 'typed', params: { count: 2 } })
+    expect(sent.at(-1)).toMatchObject({ type: 'page_result', id: 'c8', ok: true, code: 'typed', params: { count: 2 } })
+    pc.dispose()
+  })
+
   it('refuses commands while the toggle is off', () => {
     const { pc, posted, sent } = setup()
     pc.onPageControl(hello)
     pc.onServerFrame({ type: 'page_cmd', id: 'c1', action: 'state' })
     expect(posted.some((m) => m.type === 'grasp-embed:cmd')).toBe(false)
-    expect(sent.at(-1)).toMatchObject({ type: 'page_result', id: 'c1', ok: false })
+    expect(sent.at(-1)).toMatchObject({ type: 'page_result', id: 'c1', ok: false, code: 'control_off' })
     pc.dispose()
   })
 

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
 
 	"github.com/gin-gonic/gin"
@@ -18,7 +19,7 @@ type runArtifactSaveBody struct {
 func (h *Handlers) SaveRunArtifact(c *gin.Context) {
 	var b runArtifactSaveBody
 	if err := c.ShouldBindJSON(&b); err != nil || b.Content == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "请求体须为 {content}", "code": engine.ArtifactEditCodeInvalid})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "the request body must be {content}", nil))
 		return
 	}
 	actor := h.auditActorFromContext(c)
@@ -29,27 +30,19 @@ func (h *Handlers) SaveRunArtifact(c *gin.Context) {
 	ifMatch := strings.TrimSpace(c.GetHeader("If-Match"))
 	res, err := h.Eng.SaveRunArtifact(c.Param("id"), c.Param("name"), *b.Content, ifMatch, username)
 	if err != nil {
-		_ = c.Error(err)
 		ae, ok := engine.AsArtifactEditError(err)
 		if !ok {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			writeError(c, err)
 			return
 		}
-		body := gin.H{"error": ae.Msg, "code": ae.Code}
-		status := http.StatusBadRequest
-		switch ae.Code {
-		case engine.ArtifactEditCodeNotFound:
-			status = http.StatusNotFound
-		case engine.ArtifactEditCodeRunNotEditable, engine.ArtifactEditCodeSessionBusy:
-			status = http.StatusConflict
-		case engine.ArtifactEditCodeConflict:
-			status = http.StatusConflict
-			body["revision"] = ae.Revision
+		extra := gin.H{}
+		if ae.Revision > 0 {
+			extra["revision"] = ae.Revision
 		}
 		if ae.Field != "" {
-			body["field"] = ae.Field
+			extra["field"] = ae.Field
 		}
-		c.JSON(status, body)
+		writeCodedError(c, ae.Err, extra)
 		return
 	}
 	c.Header("ETag", res.ETag)

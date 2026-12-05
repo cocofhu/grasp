@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func validMergeRequestArgs() map[string]any {
@@ -39,13 +41,13 @@ func TestParseAndRenderMergeRequest(t *testing.T) {
 		t.Fatalf("unexpected doc: %+v", doc)
 	}
 	raw, _ := json.Marshal(doc)
-	md := RenderMergeRequestMarkdown(string(raw))
+	md := RenderMergeRequestMarkdown(lang.ZH, string(raw))
 	for _, want := range []string{"两个仓库", "**web**", "`grasp/feat-login` → `main`", "已创建", "[PR](https://github.com/acme/web/pull/12)", "不支持", "自建 Git 服务"} {
 		if !strings.Contains(md, want) {
 			t.Fatalf("render missing %q in %s", want, md)
 		}
 	}
-	if RenderMergeRequestMarkdown(`{bad`) != `{bad` {
+	if RenderMergeRequestMarkdown(lang.ZH, `{bad`) != `{bad` {
 		t.Fatal("bad json should passthrough")
 	}
 }

@@ -67,7 +67,7 @@ func TestGetHistoryIsListedOnlyForSoloWithProvider(t *testing.T) {
 	h := NewHost(&memStore{})
 	const runID = "solo-current"
 	grantScope(h, runID)
-	h.SetActiveNode(runID, "solo", nil)
+	h.SetActiveNode(runID, "solo", nil, "")
 	listed := func() bool {
 		for _, tool := range h.listedTools(runID) {
 			if tool["name"] == "get_history" {
@@ -87,11 +87,11 @@ func TestGetHistoryIsListedOnlyForSoloWithProvider(t *testing.T) {
 	if !listed() {
 		t.Fatal("Solo cannot discover history")
 	}
-	h.SetActiveNode(runID, "workflow-node", nil)
+	h.SetActiveNode(runID, "workflow-node", nil, "")
 	if listed() {
 		t.Fatal("Solo-only history advertised to workflow")
 	}
-	if got := FormatMCPAuditSummary("get_history", nil, "private conversation", false); got != "读取当前会话历史" {
+	if got := DescribeMCPAudit("get_history", nil, "private conversation", false).Text; got != "read session history" {
 		t.Fatalf("audit summary: %q", got)
 	}
 }

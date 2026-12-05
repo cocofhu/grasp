@@ -263,11 +263,9 @@ const runFailureReason = computed(() => {
   return (run.value.error || '').trim()
 })
 const showRunFailureBanner = computed(() => !!runFailureReason.value)
-// Same phrase as server runtime.CodexLoginRepasteMark; server and gateway tests pin their messages to it.
-const CODEX_LOGIN_REPASTE_MARK = '请重新粘贴登录文件'
 /** Workspace credentials route when the run failed on a refused Codex login. */
 const runFailureCredentialsRoute = computed(() => {
-  if (!runFailureReason.value.includes(CODEX_LOGIN_REPASTE_MARK)) return null
+  if (!showRunFailureBanner.value || !run.value.failureNeedsCredentials) return null
   return { path: '/settings/credentials' }
 })
 const { draft: clarifyDraft, attachments: clarifyAttachments, annotations: clarifyAnnotations } = useClarifyDraft(() => runId.value, () => selected.value)

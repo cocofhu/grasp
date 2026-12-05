@@ -88,8 +88,8 @@ func TestDiagnosticInstanceIDDoesNotWaitOnE2BOperation(t *testing.T) {
 	}
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
-	if got, err := d.InstanceID(t.Context(), h.ID); err == nil || got != "" {
-		t.Fatalf("identity leaked during an in-progress update: %q, %v", got, err)
+	if got, err := d.InstanceID(t.Context(), h.ID); err != nil || got == "" || got != entry.record.Provider.ID {
+		t.Fatalf("lost committed identity during an operation: %q, %v", got, err)
 	}
 }
 

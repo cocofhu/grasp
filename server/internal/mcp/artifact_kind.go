@@ -1,8 +1,9 @@
 package mcp
 
 import (
-	"fmt"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // reservedArtifactExpectedKind maps platform contract / reserved artifact names
@@ -78,19 +79,13 @@ func ResolveWriteArtifactKind(name, kind string) (string, error) {
 
 	if kind == "image" {
 		if exp, ok := ExpectedKindForReservedName(name); ok {
-			return "", fmt.Errorf(
-				"产物 %q 期望 kind=%q，不能使用 image；图片请改用沙箱 `artifact-upload` 上传，不要经 write_artifact 写入",
-				name, exp,
-			)
+			return "", prompts.NewError(prompts.McpArtifactKindImageReserved, prompts.Args{"Name": name, "Expected": exp})
 		}
-		return "", fmt.Errorf(
-			"write_artifact 禁止 kind=image（name=%q）；图片请改用沙箱 `artifact-upload` 上传",
-			name,
-		)
+		return "", prompts.NewError(prompts.McpArtifactKindImageForbidden, prompts.Args{"Name": name})
 	}
 
 	if exp, ok := ExpectedKindForReservedName(name); ok && kind != exp {
-		return "", fmt.Errorf("产物 %q 期望 kind=%q，收到 %q", name, exp, kind)
+		return "", prompts.NewError(prompts.McpArtifactKindMismatch, prompts.Args{"Name": name, "Expected": exp, "Kind": kind})
 	}
 
 	return kind, nil
@@ -101,13 +96,10 @@ func ResolveWriteArtifactKind(name, kind string) (string, error) {
 func ValidateImageArtifactUpload(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return fmt.Errorf("产物名不能为空")
+		return prompts.NewError(prompts.McpArtifactNameEmpty, nil)
 	}
 	if exp, ok := ExpectedKindForReservedName(name); ok {
-		return fmt.Errorf(
-			"产物 %q 为平台保留名(期望 kind=%q),不能作为截图上传;请使用自动生成的截图文件名",
-			name, exp,
-		)
+		return prompts.NewError(prompts.McpScreenshotReservedName, prompts.Args{"Name": name, "Expected": exp})
 	}
 	return nil
 }

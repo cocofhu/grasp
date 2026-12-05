@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -25,13 +26,18 @@ func (a *diagnosticExport) discoverLegacyRuns(tx *gorm.DB) error {
 		return nil
 	}
 	prefix := models.SoloArtifactRunPrefix + sanitizeID(a.session.ID) + "-"
+	var discoveryErr error
 	for _, query := range []*gorm.DB{
 		tx.Model(&models.SandboxLog{}).Where("updated_at <= ?", a.cutoff),
 		tx.Model(&models.AuditEvent{}).Where("action = ? AND occurred_at <= ?", models.AuditActionMCPCall, a.cutoff),
 	} {
 		var values []string
-		if err := query.Where("run_id LIKE ?", prefix+"%").Distinct("run_id").Order("run_id").Limit(1000).Pluck("run_id", &values).Error; err != nil {
-			return err
+		err := readDiagnosticPart(query, func(part *gorm.DB) error {
+			return part.Where("run_id LIKE ?", prefix+"%").Distinct("run_id").Order("run_id").Limit(1000).Pluck("run_id", &values).Error
+		})
+		if err != nil {
+			discoveryErr = errors.Join(discoveryErr, err)
+			continue
 		}
 		for _, run := range values {
 			short, match := strings.CutPrefix(run, prefix)
@@ -46,13 +52,10 @@ func (a *diagnosticExport) discoverLegacyRuns(tx *gorm.DB) error {
 			}
 		}
 	}
-	return nil
+	return discoveryErr
 }
 
 func (a *diagnosticExport) collectLegacyDiagnostics(tx *gorm.DB) error {
-	if err := a.discoverLegacyRuns(tx); err != nil {
-		return err
-	}
 	runs := slices.Clone(a.legacyRunIDs)
 	for _, instance := range a.instances {
 		if instance.RunID == "" {

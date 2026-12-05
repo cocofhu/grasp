@@ -25,6 +25,8 @@ function newClientId(): string {
 export function useDesktopControl(sandboxId: () => number | undefined, control: Ref<boolean>) {
   const status = ref<DesktopStatus | null>(null)
   const isDesktop = computed(() => status.value?.mode === 'desktop')
+  /** Polling stopped after repeated failures without the sandbox ever answering. */
+  const unavailable = ref(false)
   const client = newClientId()
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let beatTimer: ReturnType<typeof setInterval> | null = null
@@ -39,11 +41,15 @@ export function useDesktopControl(sandboxId: () => number | undefined, control: 
       if (id !== sandboxId()) return null
       status.value = current
       failures = 0
+      unavailable.value = false
       if (current.mode !== 'desktop') stopPolling()
       return current
     } catch {
       // Older runtimes have no desktop status endpoint; stop asking.
-      if (id === sandboxId() && ++failures >= DESKTOP_POLL_MAX_FAILURES) stopPolling()
+      if (id === sandboxId() && ++failures >= DESKTOP_POLL_MAX_FAILURES) {
+        stopPolling()
+        if (!status.value) unavailable.value = true
+      }
       return null
     }
   }
@@ -110,9 +116,18 @@ export function useDesktopControl(sandboxId: () => number | undefined, control: 
     control.value = false
     status.value = null
     failures = 0
+    unavailable.value = false
     stopPolling()
     startPolling()
   })
+
+  /** Polls again after giving up, e.g. once the screen connects and the sandbox is up. */
+  function resume() {
+    if (!unavailable.value || pollTimer != null) return
+    failures = 0
+    unavailable.value = false
+    startPolling()
+  }
 
   onMounted(() => {
     startPolling()
@@ -131,5 +146,5 @@ export function useDesktopControl(sandboxId: () => number | undefined, control: 
   const agentBusy = computed(() => !!status.value?.agentActive)
   const userHolds = computed(() => status.value?.holder === 'user')
 
-  return { status, isDesktop, agentBusy, userHolds, refresh }
+  return { status, isDesktop, unavailable, agentBusy, userHolds, refresh, resume }
 }

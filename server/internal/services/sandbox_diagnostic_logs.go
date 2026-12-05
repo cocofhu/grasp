@@ -104,6 +104,15 @@ func (s *SandboxService) saveDiagnosticContainer(ctx context.Context, row *model
 		if err := lockDiagnosticOwner(tx, row.ThreadID); err != nil {
 			return err
 		}
+		var previous models.SoloDiagnosticLog
+		err := tx.Select("data").Where("sandbox_id = ? AND source = ?", row.ID, capture.Source).Order("id DESC").Take(&previous).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		capture.Data = containerLogDelta(previous.Data, capture.Data)
+		if len(capture.Data) == 0 {
+			return nil
+		}
 		if err := tx.Create(&capture).Error; err != nil {
 			return err
 		}
@@ -112,6 +121,28 @@ func (s *SandboxService) saveDiagnosticContainer(ctx context.Context, row *model
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		log.Warn().Msg("write Solo container diagnostics failed")
 	}
+}
+
+// The last timestamped row identifies the overlap between two container log
+// tails, even when the older rows have rotated out. Keep unstructured lines
+// when an overlap cannot be established.
+func containerLogDelta(previous, current []byte) []byte {
+	last := bytes.TrimRight(previous, "\r\n")
+	last = last[bytes.LastIndexByte(last, '\n')+1:]
+	var row struct {
+		At time.Time `json:"ts"`
+	}
+	if len(last) == 0 || json.Unmarshal(last, &row) != nil || row.At.IsZero() {
+		return current
+	}
+	for rest := current; len(rest) > 0; {
+		line, next, _ := bytes.Cut(rest, []byte{'\n'})
+		if bytes.Equal(bytes.TrimSuffix(line, []byte{'\r'}), last) {
+			return next
+		}
+		rest = next
+	}
+	return current
 }
 
 func pruneDiagnosticLogs(tx *gorm.DB, id uint, source string, maxBytes, keep int, counter string) error {

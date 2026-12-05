@@ -34,8 +34,23 @@ func ID(value string) string {
 	return ""
 }
 
+// Token usage fields in ACP and MCP payloads are measurements. A plural
+// credential field such as access_tokens still needs the usual secret mask.
 func SensitiveKey(key string) bool {
 	key = strings.ToLower(key)
+	for _, suffix := range []string{"_max_tokens", "_max_input_tokens", "_max_output_tokens", "_max_completion_tokens", "_max_thinking_tokens", "_max_reasoning_tokens"} {
+		if strings.HasSuffix(key, suffix) {
+			return false
+		}
+	}
+	name := strings.ReplaceAll(strings.ReplaceAll(key, "_", ""), "-", "")
+	switch strings.TrimSuffix(name, "details") {
+	case "inputtokens", "outputtokens", "prompttokens", "completiontokens", "totaltokens",
+		"maxtokens", "maxinputtokens", "maxoutputtokens", "maxcompletiontokens", "maxthinkingtokens", "maxreasoningtokens",
+		"cachedtokens", "cachereadtokens", "cachewritetokens", "reasoningtokens", "thinkingtokens",
+		"cachereadinputtokens", "cachecreationinputtokens", "tokencount", "prompttokencount", "candidatestokencount", "totaltokencount":
+		return false
+	}
 	for _, term := range []string{"token", "secret", "password", "passwd", "apikey", "api_key", "credential", "cookie", "authorization", "private_key", "signature"} {
 		if strings.Contains(key, term) {
 			return true
@@ -43,6 +58,9 @@ func SensitiveKey(key string) bool {
 	}
 	return false
 }
+
+// MinKnownValueBytes avoids replacing short literals throughout unrelated text.
+const MinKnownValueBytes = 8
 
 // Redactor holds only values associated with the current live sandbox.
 // The reusable archive never stores these values.
@@ -52,7 +70,7 @@ func NewRedactor(values []string) Redactor {
 	unique := make(map[string]bool)
 	var items []string
 	for _, value := range values {
-		if value != "" && !unique[value] {
+		if len(value) >= MinKnownValueBytes && !unique[value] {
 			items = append(items, value)
 			unique[value] = true
 		}

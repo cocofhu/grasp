@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -136,7 +137,7 @@ func TestCopyAndImportResetShowOnHome(t *testing.T) {
 		t.Fatal("copy inherited showOnHome")
 	}
 
-	imported, err := svc.Import(envelopeJSON(validEnvelope("Imported Home")))
+	imported, err := svc.Import(lang.ZH, envelopeJSON(validEnvelope("Imported Home")))
 	if err != nil {
 		t.Fatalf("Import: %v", err)
 	}

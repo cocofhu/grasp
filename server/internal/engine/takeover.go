@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/rs/zerolog/log"
@@ -132,7 +133,7 @@ func (e *Engine) settleAutoAgent(runID, nodeID string, ar *autoRun) bool {
 func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResult, error) {
 	res := TakeoverResult{RunID: runID, NodeID: nodeID, Mode: models.NodeModeManual}
 	if e.IsHalted() {
-		return res, &TakeoverError{Code: TakeoverServerHalting, Message: "服务正在停机"}
+		return res, &TakeoverError{Code: TakeoverServerHalting, Message: "the server is shutting down"}
 	}
 	var run models.Run
 	if err := e.db.First(&run, "id = ?", runID).Error; err != nil {
@@ -156,7 +157,7 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 		return res, &TakeoverError{Code: code, Message: msg, Current: cur}
 	}
 	if node.Type != "agent" || node.Caps == nil || node.Caps.Clarify() {
-		return refuse(TakeoverNotAutoNode, "只有自动 Agent 节点可以接管")
+		return refuse(TakeoverNotAutoNode, "only an automatic Agent node can be taken over")
 	}
 	staleIter := iteration > 0 && hasSR && iteration != sr.Iteration
 	// Idempotent: this visit is already manual (taken over, or parked in its
@@ -179,12 +180,12 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 	switch run.Status {
 	case "running":
 	case "waiting_human":
-		return refuse(TakeoverNodeNotCurrent, "该节点不是当前执行中的节点")
+		return refuse(TakeoverNodeNotCurrent, "the node is not the one currently running")
 	default:
-		return refuse(TakeoverRunNotRunning, "运行未在执行中: "+run.Status)
+		return refuse(TakeoverRunNotRunning, "the run is not running: "+run.Status)
 	}
 	if !hasSR || staleIter || sr.Status != "running" {
-		return refuse(TakeoverNodeNotCurrent, "该节点不是当前执行中的节点")
+		return refuse(TakeoverNodeNotCurrent, "the node is not the one currently running")
 	}
 
 	e.autoMu.Lock()
@@ -198,7 +199,7 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 	}
 	if ar == nil || ar.iter != sr.Iteration || ar.state != autoRunning {
 		e.autoMu.Unlock()
-		return refuse(TakeoverNodeFinishing, "节点正在结算或切换，请刷新后重试")
+		return refuse(TakeoverNodeFinishing, "the node is settling or moving on; refresh and try again")
 	}
 	now := time.Now()
 	upd := e.db.Model(&models.StateRun{}).
@@ -222,9 +223,9 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 		// report the terminal run, not a retryable "finishing".
 		if st := e.runStatus(runID); st != "running" && st != "waiting_human" {
 			cur.RunStatus = st
-			return refuse(TakeoverRunNotRunning, "运行未在执行中: "+st)
+			return refuse(TakeoverRunNotRunning, "the run is not running: "+st)
 		}
-		return refuse(TakeoverNodeFinishing, "节点正在结算或切换，请刷新后重试")
+		return refuse(TakeoverNodeFinishing, "the node is settling or moving on; refresh and try again")
 	}
 	ar.state = autoTaken
 	ar.cancel(runtime.ErrNodeTakenOver)
@@ -280,7 +281,7 @@ func (e *Engine) publishNodeEnter(c *execCtx, node *models.Node) {
 // a paused outcome, so executeFrom parks the run at waiting_human. It never
 // yields failed / retryable, whatever RunAgent returned.
 func (e *Engine) enterTakeover(c *execCtx, node *models.Node, res runtime.NodeResult, runErr error) nodeOutcome {
-	out := nodeOutcome{status: "paused", outputMd: "已中断自动执行，转人工接管…", outputs: res.Outputs,
+	out := nodeOutcome{status: "paused", outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeTakeoverEntering, nil), outputs: res.Outputs,
 		events: res.Events, usage: res.Usage, usageByModel: res.UsageByModel, execution: res.Execution, takeover: true}
 	// The run was cancelled / failed (or this driver lost exec ownership)
 	// while the taken-over agent was unwinding: executeFrom drops this
@@ -293,7 +294,8 @@ func (e *Engine) enterTakeover(c *execCtx, node *models.Node, res runtime.NodeRe
 	}
 	e.seedTakeoverConversation(c.run.ID, node, c.iter[node.ID], res.OutputMd, res.Events, res.ReplyMetadata(), time.Now())
 	e.applyTakeoverCaps(c, node.ID)
-	e.host.SetActiveNode(c.run.ID, node.ID, c.graph.FindNode(node.ID).Caps)
+	active := c.graph.FindNode(node.ID)
+	e.host.SetActiveNode(c.run.ID, node.ID, active.Caps, active.EffectiveLanguage())
 	e.host.SetActiveReview(c.run.ID, true)
 	if runErr != nil && !errors.Is(runErr, runtime.ErrNodeTakenOver) {
 		log.Info().Str("run_id", c.run.ID).Str("node_id", node.ID).Err(runErr).
@@ -320,8 +322,6 @@ func (e *Engine) closeTakeoverConversation(runID, nodeID string, iter int) {
 		Where("run_id = ? AND node_id = ? AND iteration = ? AND takeover = ? AND done = ?", runID, nodeID, iter, true, false).
 		Update("done", true), runID, "close dropped takeover conversation")
 }
-
-const takeoverOpening = "已中断自动执行，本节点转为人工接管（不会再自动执行）。可以继续对话让我修改；确认无误后点「确认并流转」进入下一节点。"
 
 // seedTakeoverConversation creates (or reopens) the visit's Takeover
 // conversation. Idempotent per (run, node, iteration). The opening turn
@@ -354,9 +354,9 @@ func (e *Engine) seedTakeoverConversation(runID string, node *models.Node, iter 
 		return
 	}
 	auto := autoPhaseEvents(events)
-	text := takeoverOpening
+	text := prompts.Text(node.EffectiveLanguage(), prompts.NodeTakeoverOpening, nil)
 	if n := strings.TrimSpace(narration); n != "" && len(auto) == 0 {
-		text = n + "\n\n---\n" + takeoverOpening
+		text = n + "\n\n---\n" + text
 	}
 	opening := models.ReactMessage{Role: "agent", Text: text, At: time.Now().Format(time.RFC3339), Events: auto, ReplyMetadata: meta}
 	if len(auto) > 0 {
@@ -428,7 +428,7 @@ func (e *Engine) reconcileManualVisit(run *models.Run, sr models.StateRun) {
 		e.seedTakeoverConversation(run.ID, node, sr.Iteration, "", sr.Events, sr.ReplyMetadata(), ended)
 	}
 	logDB(e.db.Model(&models.StateRun{}).Where("id = ?", sr.ID).
-		Updates(map[string]any{"status": "waiting_human", "output_md": "已转人工接管（控制面重启，沙箱需冷启动）"}), run.ID, "reconcile manual visit")
+		Updates(map[string]any{"status": "waiting_human", "output_md": prompts.Text(run.Graph.NodeLanguage(sr.NodeID), prompts.NodeTakeoverCold, nil)}), run.ID, "reconcile manual visit")
 	logDB(e.db.Model(&models.Run{}).Where("id = ? AND status = ?", run.ID, "running").
 		Updates(map[string]any{"status": "waiting_human", "last_activity_at": time.Now()}), run.ID, "reconcile manual run")
 	log.Info().Str("run_id", run.ID).Str("node_id", sr.NodeID).

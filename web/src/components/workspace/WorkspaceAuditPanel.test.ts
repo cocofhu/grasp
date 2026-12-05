@@ -84,7 +84,7 @@ describe('WorkspaceAuditPanel', () => {
     breakpoint.isMobile.value = false
     apiMocks.exportAuditUrl.mockReturnValue('http://example.test/export')
     apiMocks.listAuditFacets.mockResolvedValue({
-      runs: [{ runId: 'run-1', label: 'Run 1', sub: 'ok' }],
+      runs: [{ runId: 'run-1', label: 'Run 1', failed: false, mcp: false }],
       nodes: [{ nodeId: 'n1', label: 'Node 1' }],
       resources: [{ resourceType: 'mcp', resourceId: 'tool', resource: 'mcp/tool' }],
     })

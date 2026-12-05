@@ -68,6 +68,7 @@ vi.mock('@/components/canvas/WorkflowCanvas.vue', async () => {
 })
 
 import WorkflowEditorView from './WorkflowEditorView.vue'
+import WorkflowLanguageSetting from '@/components/workflow/WorkflowLanguageSetting.vue'
 import { BACKUP_PREFIX } from '@/components/canvas/composables/useWorkflowSave'
 
 const i18n = createI18n({
@@ -102,7 +103,7 @@ function workflow(over: Record<string, unknown> = {}) {
 
 const mounted: { unmount: () => void }[] = []
 
-async function mountEditor(path = '/workflows/wf-1/edit') {
+async function mountEditor(path = '/workflows/wf-1/edit', stubs: Record<string, unknown> = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -131,6 +132,7 @@ async function mountEditor(path = '/workflows/wf-1/edit') {
           props: ['open'],
           template: '<div v-if="open" data-testid="modal"><slot /><slot name="footer" /></div>',
         },
+        ...stubs,
       },
     },
     attachTo: document.body,
@@ -169,6 +171,23 @@ const status = (w: Awaited<ReturnType<typeof mountEditor>>['wrapper']) =>
   w.get('[data-testid="editor-save-status"]').attributes('data-status')
 
 describe('WorkflowEditorView', () => {
+  it('keeps the Agent language through a save and counts a change as unsaved', async () => {
+    apiMocks.getWorkflow.mockResolvedValue(workflow({ language: 'en' }))
+    const { wrapper } = await mountEditor(undefined, { AppDrawer: { props: ['open'], template: '<div v-if="open"><slot /></div>' } })
+    expect(status(wrapper)).toBe('saved')
+    await wrapper.get('[data-testid="editor-more"]').trigger('click')
+    await wrapper.get('[data-testid="editor-menu-details"]').trigger('click')
+    const setting = wrapper.getComponent(WorkflowLanguageSetting)
+    expect(setting.props('language')).toBe('en')
+    expect(wrapper.get('[data-testid="editor-language-overridden"]').text()).toContain('测试评审')
+    setting.vm.$emit('update:language', '')
+    await nextTick()
+    expect(status(wrapper)).toBe('dirty')
+    await wrapper.get('[data-testid="editor-save"]').trigger('click')
+    await flushPromises()
+    expect(apiMocks.saveWorkflow.mock.calls.at(-1)?.[0]).toMatchObject({ language: '' })
+  })
+
   it('loads the workflow into an editable canvas with breadcrumb and saved state', async () => {
     const { wrapper } = await mountEditor()
     expect(apiMocks.getWorkflow).toHaveBeenCalledWith('wf-1')

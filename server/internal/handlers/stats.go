@@ -13,7 +13,7 @@ import (
 // parseGlobalTokenStatsQuery reads the shared /stats/token filter params.
 // Query: window=24h|7d|30d|90d|all (default all), from/to=YYYY-MM-DD (custom
 // range, overrides window), granularity=hour|day|week, timezone,
-// utcOffsetMinutes, source=all|workflow|studio|solo, status=ok|failed|cancelled,
+// utcOffsetMinutes, source=all|workflow|solo, status=ok|failed|cancelled,
 // phase=production|interactive|chat, modelKey, workflowId, nodeType, runId.
 func parseGlobalTokenStatsQuery(c *gin.Context) (services.GlobalTokenStatsQuery, bool) {
 	return parseTokenStatsQuery(c, services.TokenStatsWindowAll)
@@ -55,15 +55,14 @@ func writeTokenStatsError(c *gin.Context, err error) {
 	case errors.Is(err, services.ErrInvalidTokenStatsWindow),
 		errors.Is(err, services.ErrInvalidTokenStatsTimezone),
 		errors.Is(err, services.ErrInvalidTokenStatsRange):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 	case errors.Is(err, services.ErrTokenStatsTimeout):
 		c.JSON(http.StatusServiceUnavailable, gin.H{
 			"error":     err.Error(),
 			"retryable": true,
 		})
 	default:
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 	}
 }
 
@@ -134,11 +133,10 @@ func (h *Handlers) UpdateTokenPricing(c *gin.Context) {
 	out, err := h.Workspace.SaveTokenPricing(body)
 	if err != nil {
 		if errors.Is(err, services.ErrInvalidTokenPricing) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusBadRequest, err)
 			return
 		}
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, out)

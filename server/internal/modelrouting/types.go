@@ -17,6 +17,9 @@ type ToolSettings struct {
 	// An omitted key is the default and is not sent to OpenCode. A stored value
 	// is a catalog variant or the single custom variant for that model.
 	ModelEfforts map[string]string `json:"modelEfforts,omitempty"`
+	// Site is the vendor site a platform credential belongs to. When set it
+	// overrides the Agent's own site settings; empty keeps them (older rows).
+	Site string `json:"site,omitempty"`
 }
 
 type Binding struct {

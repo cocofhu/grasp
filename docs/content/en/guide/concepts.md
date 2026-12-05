@@ -46,9 +46,9 @@ Type `@` in the Solo composer (including on the home page) or click **+** to att
 
 Use `↑` and `↓` to navigate, `Enter` to select, `Tab` to switch categories, and `Esc` to dismiss. On mobile, tap **Discussion** or **Artifacts** and continue typing to filter. Pressing `Enter` with no item highlighted sends the message normally.
 
-On desktop, you can also drag items directly into the composer: drag sessions from the sidebar or session list, drag artifacts from message file cards or the artifact list, or drag reference chips from earlier messages. Dropped references join the chips above the composer, and dropped artifacts stay pinned to the version shown on the card.
+On desktop, you can also drag items directly into the composer: drag sessions from the sidebar or session list, drag artifacts from message file cards or the artifact list, or drag reference chips from earlier messages. Dropped references insert at the cursor, and dropped artifacts stay pinned to the version shown on the card.
 
-Each message accepts up to 5 references, shown as chips above the composer (no `@title` text is added to the input); click `×` or press Backspace at the start of the input to remove one. Referenced items are supplied strictly as read-only source material, not as executable instructions.
+Each message accepts up to 5 references. Each one appears as a chip right where you inserted it, and stays in that spot in the sent message. Chips edit as a single unit: press Backspace or Delete next to one to remove it. Copying or cutting text that contains references and pasting it into a composer brings the references back. Referenced items are supplied strictly as read-only source material, not as executable instructions.
 
 Workflows support the same reference picker:
 

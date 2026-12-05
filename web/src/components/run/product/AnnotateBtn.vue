@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { useReviewAnnotate } from '@/lib/inbox/reviewAnnotate'
 import Icon from '../../ui/Icon.vue'
 
@@ -7,6 +8,7 @@ import Icon from '../../ui/Icon.vue'
 // enabled), so read-only product views are unaffected.
 const props = defineProps<{ jsonPath: string; label?: string }>()
 
+const { t } = useI18n()
 const channel = useReviewAnnotate()
 function pick(e: MouseEvent) {
   e.stopPropagation()
@@ -19,7 +21,7 @@ function pick(e: MouseEvent) {
     v-if="channel && channel.enabled"
     type="button"
     class="ml-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border border-accent/40 text-accent-2 opacity-0 transition hover:bg-accent/15 group-hover:opacity-100"
-    :title="`标注 ${jsonPath}`"
+    :title="t('pages.product.annotate.button', { path: jsonPath })"
     @click="pick"
   >
     <Icon name="crosshair" :size="10" />

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
@@ -53,7 +54,7 @@ func (c *acpProvider) refreshParkedReact(ctx context.Context, req NodeReq, sess 
 	}
 	restored, found, err := c.restoreReactEnvironment(ctx, req, history)
 	if err != nil {
-		return nil, fmt.Errorf("恢复工作区失败，已保留恢复点：%w", err)
+		return nil, prompts.NewError(prompts.RuntimeWorkspaceRestoreFailed, prompts.Args{"Detail": err})
 	}
 	if found {
 		return restored, nil
@@ -83,7 +84,7 @@ func (c *acpProvider) restoreReactEnvironment(ctx context.Context, req NodeReq, 
 	}
 	req.workspaceTurn.capture(ctx, sb)
 	routeEnv := readSandboxRouteEnv(ctx, sb)
-	acp := c.runSession(sb.ACP(), sb, req).
+	acp := c.runSession(sb, req).
 		WithBridgeModel(routeEnv[EnvACPBridgeModel]).WithExecution(c.executionForEnvironment(req, routeEnv))
 	if err := acp.Connect(ctx); err != nil {
 		acp.Close()
@@ -92,7 +93,7 @@ func (c *acpProvider) restoreReactEnvironment(ctx context.Context, req NodeReq, 
 	key := reactKey(req)
 	c.mu.Lock()
 	previous := c.sessions[key]
-	c.live[key] = sb
+	c.live[key] = liveNodeSandbox{sb: sb, language: req.Language}
 	c.mu.Unlock()
 	if previous != nil && previous.acp != nil {
 		previous.acp.Close()

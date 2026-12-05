@@ -591,7 +591,7 @@ describe('TokenAnalyticsView', () => {
     wrapper.unmount()
   })
 
-  it('requests a custom date range and studio source', async () => {
+  it('requests a custom date range and solo source', async () => {
     const wrapper = mount(TokenAnalyticsView, { global: { plugins: [i18n] } })
     await flushPromises()
     vi.mocked(api.getGlobalTokenStats).mockClear()
@@ -609,10 +609,10 @@ describe('TokenAnalyticsView', () => {
     await to.trigger('change')
     wrapper.findComponent<typeof AppSelect>('[data-testid="token-analytics-granularity"]').vm.$emit('update:modelValue', 'hour')
     await flushPromises()
-    await wrapper.find('[data-testid="token-analytics-source-studio"]').trigger('click')
+    await wrapper.find('[data-testid="token-analytics-source-solo"]').trigger('click')
     await flushPromises()
     expect(api.getGlobalTokenStats).toHaveBeenLastCalledWith(
-      expect.objectContaining({ window: 'custom', from: '2026-07-01', to: '2026-07-03', granularity: 'hour', source: 'studio' }),
+      expect.objectContaining({ window: 'custom', from: '2026-07-01', to: '2026-07-03', granularity: 'hour', source: 'solo' }),
       expect.anything(),
     )
     wrapper.unmount()
@@ -648,7 +648,7 @@ describe('TokenAnalyticsView', () => {
       ...sampleData,
       sources: [
         { key: 'workflow', name: 'workflow', total: 100, inputTokens: 60, outputTokens: 40, cost: 1.5 },
-        { key: 'studio', name: 'studio', total: 40, inputTokens: 20, outputTokens: 20, cost: 0.5 },
+        { key: 'solo', name: 'solo', total: 40, inputTokens: 20, outputTokens: 20, cost: 0.5 },
       ],
       statuses: [
         { key: 'ok', name: 'ok', total: 90, inputTokens: 50, outputTokens: 40, cost: 1 },

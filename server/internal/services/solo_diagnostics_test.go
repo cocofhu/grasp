@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,6 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/google/uuid"
@@ -237,6 +241,15 @@ func TestSoloDiagnosticOwnershipOptInAndStablePagination(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	history, err := solo.Messages(row.ID, "alice")
+	if err != nil || len(history) != 20 {
+		t.Fatalf("message list: %d, %v", len(history), err)
+	}
+	for _, message := range history {
+		if message.Diagnostic != nil {
+			t.Fatal("ordinary history loaded diagnostic payloads")
+		}
+	}
 	legacyRun := models.SoloArtifactRunPrefix + sanitizeID(row.ID) + "-abcdef12"
 	for i, run := range []string{legacyRun, legacyRun + "-forged"} {
 		if err := db.Create(&models.SandboxLog{Name: fmt.Sprintf("legacy-%d", i), RunID: run, UpdatedAt: now,
@@ -313,5 +326,149 @@ func TestSoloDiagnosticConcurrentGatewayReplay(t *testing.T) {
 	var bad int64
 	if err := db.Raw("SELECT count(*) FROM (SELECT gateway_id FROM solo_diagnostic_events GROUP BY gateway_id HAVING count(*) > 1) AS duplicated").Scan(&bad).Error; err != nil || bad != 0 {
 		t.Fatalf("duplicate gateway event: %d, %v", bad, err)
+	}
+}
+
+func TestSoloDiagnosticSettlingContentAndShortCredential(t *testing.T) {
+	db := newTestDB(t)
+	sbx := &SandboxService{db: db, diagnostics: newSandboxDiagnostics()}
+	solo := NewSoloService(db, nil, nil, nil)
+	solo.sbx = sbx
+	row := models.SoloSession{ID: uuid.NewString(), UserID: "alice", AgentLanguage: "en"}
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	sbx.diagnosticCredentials(42, sandbox.Spec{Env: map[string]string{"MODEL_MAX_TOKENS": "1", "MODEL_API_KEY": "bound-credential"}}, "", true)
+	c := solo.acquire(row.ID)
+	c.settling = &soloDiagnosticLive{Phase: "settling", TurnID: "turn", SandboxID: 42,
+		Trace: models.SoloDiagnosticTurn{Input: "my input bound-credential", Reply: "my reply bound-credential"}}
+	for _, tc := range []struct{ include, known bool }{{false, true}, {true, true}, {true, false}} {
+		if !tc.known {
+			sbx.rememberDiagnosticSecrets(42, false, "abc")
+		}
+		d, err := solo.ExportDiagnostics(t.Context(), row.ID, "alice", tc.include)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files := readSoloDiagnosticZIP(t, d)
+		d.Close()
+		live := files["session/live-turn.json"]
+		if strings.Contains(live, "bound-credential") || strings.Contains(live, "my input") != (tc.include && tc.known) || strings.Contains(live, "my reply") != (tc.include && tc.known) {
+			t.Fatalf("incorrect settling content: %s", live)
+		}
+		if strings.Contains(files["manifest.json"], "unverified_content") != (tc.include && !tc.known) {
+			t.Fatal("incorrect reason for omitted turn content")
+		}
+		if !strings.Contains(files["summary.txt"], "Saving the completed turn") {
+			t.Fatalf("wrong language in summary: %s", files["summary.txt"])
+		}
+	}
+}
+
+func TestSoloDiagnosticLegacyAuditSurvivesUnavailableContainerHistory(t *testing.T) {
+	checkLegacyDiagnosticGap(t, newTestDB(t))
+}
+
+func TestPostgresSoloDiagnosticLegacyAuditGap(t *testing.T) {
+	checkLegacyDiagnosticGap(t, postgresSoloDiagnosticDB(t))
+}
+
+func postgresSoloDiagnosticDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	cfg := config.DatabaseConfig{Driver: "postgres", DSN: databasetest.PostgresDSN(t)}
+	db, err := database.OpenWithFiles(cfg, filepath.Join(t.TempDir(), "payloads"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close(db) })
+	return db
+}
+
+func checkLegacyDiagnosticGap(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	solo := NewSoloService(db, nil, nil, nil)
+	row := models.SoloSession{ID: uuid.NewString(), UserID: "alice"}
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	run := models.SoloArtifactRunPrefix + sanitizeID(row.ID) + "-abcdef12"
+	if err := db.Create(&models.AuditEvent{ID: "audit", OccurredAt: time.Now().UTC(), RunID: run, Action: models.AuditActionMCPCall, Outcome: "ok"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrator().DropTable(&models.SandboxLog{}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := solo.ExportDiagnostics(t.Context(), row.ID, "alice", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	files := readSoloDiagnosticZIP(t, d)
+	if !strings.Contains(files["platform/mcp-audit.jsonl"], run) {
+		t.Fatal("lost an independently attributable MCP audit event")
+	}
+	for _, src := range d.Sources {
+		if src.ID == "mcp.audit" && (src.Status != "partial" || src.Reason != "read_failed") {
+			t.Fatalf("missing history gap: %+v", src)
+		}
+	}
+}
+
+func TestSoloDiagnosticContainerLogOverlap(t *testing.T) {
+	first := "{\"ts\":\"2026-12-05T10:00:00Z\",\"msg\":\"starting\"}\n"
+	second := "{\"ts\":\"2026-12-05T10:00:01Z\",\"msg\":\"ready\"}\n"
+	third := "{\"ts\":\"2026-12-05T10:00:02Z\",\"msg\":\"pausing\"}\n"
+	for _, tc := range []struct{ previous, current, want string }{
+		{first + second, second + third, third},
+		{first + second, first + second, ""},
+		{first, third, third},
+		{"repeated\n", "repeated\n", "repeated\n"},
+	} {
+		if got := string(containerLogDelta([]byte(tc.previous), []byte(tc.current))); got != tc.want {
+			t.Errorf("delta = %q, want %q", got, tc.want)
+		}
+	}
+}
+
+func TestPostgresSoloDiagnosticEventsDuringStatusUpdate(t *testing.T) {
+	db := postgresSoloDiagnosticDB(t)
+	row := models.SoloSession{ID: uuid.NewString(), UserID: "alice"}
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	s := &SandboxService{db: db, diagnostics: newSandboxDiagnostics()}
+	ctx, cancel := context.WithCancel(t.Context())
+	stop := s.StartDiagnostics(ctx)
+	t.Cleanup(func() { cancel(); stop() })
+	err := db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&row).Update("status", models.SoloStatusClosed).Error; err != nil {
+			return err
+		}
+		// The status transaction keeps its row lock until the diagnostic event
+		// commits on another connection.
+		s.recordDiagnostic(ctx, models.SoloDiagnosticEvent{SessionID: row.ID, Kind: "turn.finished"})
+		waitFor(t, "event written during status update", func() bool {
+			var count int64
+			return db.Model(&models.SoloDiagnosticEvent{}).Where("session_id = ?", row.ID).Count(&count).Error == nil && count == 1
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if err := deleteSoloDiagnostics(tx, row.ID); err != nil {
+			return err
+		}
+		s.recordDiagnostic(ctx, models.SoloDiagnosticEvent{SessionID: row.ID, Kind: "late"})
+		return tx.Delete(&row).Error
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	stop()
+	var count int64
+	if err := db.Model(&models.SoloDiagnosticEvent{}).Where("session_id = ?", row.ID).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("collector left orphan events: count=%d err=%v", count, err)
 	}
 }

@@ -2,17 +2,12 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from './Icon.vue'
-import type { AppLocale } from '@/lib/shared/locale'
+import { LANGUAGE_NAMES, type AppLocale } from '@/lib/shared/locale'
 import {
   placeFixedOverlayAbove,
   useFixedOverlayAboveListeners,
   type FixedOverlayAboveStyle,
 } from '@/lib/composables/useFixedOverlayAbove'
-
-const LOCALE_LABELS: Record<AppLocale, string> = {
-  en: 'English',
-  'zh-CN': '中文',
-}
 
 const LANG_OPTIONS: AppLocale[] = ['en', 'zh-CN']
 
@@ -37,7 +32,7 @@ const menuStyle = ref<FixedOverlayAboveStyle | null>(null)
 
 const usePortaledMenu = computed(() => props.variant === 'ghost')
 
-const currentLabel = computed(() => LOCALE_LABELS[props.modelValue])
+const currentLabel = computed(() => LANGUAGE_NAMES[props.modelValue])
 
 async function repositionMenu() {
   if (!open.value || !usePortaledMenu.value) return
@@ -123,7 +118,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
             :aria-selected="modelValue === loc"
             @click.stop="choose(loc)"
           >
-            <span class="flex-1">{{ LOCALE_LABELS[loc] }}</span>
+            <span class="flex-1">{{ LANGUAGE_NAMES[loc] }}</span>
             <Icon v-if="modelValue === loc" name="check" :size="14" class="text-accent-2" />
           </button>
         </div>
@@ -152,7 +147,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
               :aria-selected="modelValue === loc"
               @click.stop="choose(loc)"
             >
-              <span class="flex-1">{{ LOCALE_LABELS[loc] }}</span>
+              <span class="flex-1">{{ LANGUAGE_NAMES[loc] }}</span>
               <Icon v-if="modelValue === loc" name="check" :size="14" class="text-accent-2" />
             </button>
           </div>

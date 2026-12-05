@@ -24,15 +24,17 @@ describe('buildEnvelope', () => {
         position: { x: 0, y: 0 },
         config: { variables: [{ name: 'repo_url', type: 'string' }] },
       },
-      { id: 'out', type: 'output', label: 'End', position: { x: 0, y: 0 }, config: {} },
+      { id: 'out', type: 'output', label: 'End', position: { x: 0, y: 0 }, config: {}, language: 'zh-CN' },
     ]
     const env = buildEnvelope(
       { name: 'Demo', description: 'd', needsRepo: true },
-      { nodes, edges: [{ id: 'e1', source: 'in', target: 'out' }] },
+      { nodes, edges: [{ id: 'e1', source: 'in', target: 'out' }], language: 'en' },
     )
     expect(env.schemaVersion).toBe(1)
     expect(env.name).toBe('Demo')
     expect(env.graph.variables).toHaveLength(1)
+    expect(env.graph.language).toBe('en')
+    expect(env.graph.nodes[1]).not.toHaveProperty('language')
     expect(env.graph.nodes[0].config.variables).toBeUndefined()
     expect(env.exportedAt).toBeTruthy()
   })

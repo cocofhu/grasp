@@ -11,6 +11,7 @@ import NodeInspector from '@/components/canvas/NodeInspector.vue'
 import WorkflowVersionDrawer from '@/components/canvas/WorkflowVersionDrawer.vue'
 import AppDrawer from '@/components/ui/AppDrawer.vue'
 import AppModal from '@/components/ui/AppModal.vue'
+import WorkflowLanguageSetting from '@/components/workflow/WorkflowLanguageSetting.vue'
 import RunLaunchModal, { type InputField } from '@/components/workflow/RunLaunchModal.vue'
 import ExportVersionModal from '@/components/workflow/ExportVersionModal.vue'
 import CopyWorkflowModal from '@/components/workflow/CopyWorkflowModal.vue'
@@ -169,9 +170,9 @@ function absorb(res: Partial<Workflow> | null | undefined) {
 }
 
 /** The editable content; a change from the last saved value means unsaved changes. */
-type EditableSnapshot = Pick<Workflow, 'name' | 'description' | 'needsRepo' | 'nodes' | 'edges' | 'defaults'>
+type EditableSnapshot = Pick<Workflow, 'name' | 'description' | 'needsRepo' | 'nodes' | 'edges' | 'defaults' | 'language'>
 function snapshotOf(w: EditableSnapshot): string {
-  return JSON.stringify({ name: w.name, description: w.description, needsRepo: w.needsRepo, nodes: w.nodes, edges: w.edges, defaults: w.defaults })
+  return JSON.stringify({ name: w.name, description: w.description, needsRepo: w.needsRepo, nodes: w.nodes, edges: w.edges, defaults: w.defaults, language: w.language || '' })
 }
 
 let deleting = false
@@ -254,7 +255,7 @@ function restoreBackup() {
   try {
     const snap = JSON.parse(b.snapshot) as EditableSnapshot
     editor.clearSelection()
-    Object.assign(wf, { ...(restoreBackupName.value ? { name: snap.name } : {}), description: snap.description, needsRepo: snap.needsRepo, ...(snap.defaults ? { defaults: snap.defaults } : {}) })
+    Object.assign(wf, { ...(restoreBackupName.value ? { name: snap.name } : {}), description: snap.description, needsRepo: snap.needsRepo, language: snap.language || '', ...(snap.defaults ? { defaults: snap.defaults } : {}) })
     backupComparisonOpen.value = false
     restoreBackupName.value = false
     editor.replaceGraph(snap.nodes || [], snap.edges || [])
@@ -820,7 +821,7 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
             <Icon name="copy" :size="14" />{{ t('canvas.topbar.menu.duplicate') }}
           </button>
           <div class="my-1 h-px bg-line" />
-          <button type="button" role="menuitem" class="editor-menu-item" :disabled="!wf.nodes.length" @click="menu(() => (showOverview = true))">
+          <button type="button" role="menuitem" class="editor-menu-item" :disabled="!wf.nodes.length" data-testid="editor-menu-details" @click="menu(() => (showOverview = true))">
             <Icon name="doc" :size="14" />{{ t('canvas.topbar.menu.details') }}
           </button>
           <div class="my-1 h-px bg-line" />
@@ -1093,6 +1094,7 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
             data-testid="editor-description"
           />
         </div>
+        <WorkflowLanguageSetting v-model:language="wf.language" :nodes="wf.nodes" :agents="allAgents || []" />
         <div
           class="flex items-start gap-2 rounded-md border px-3 py-2 text-[12px]"
           :class="graphError ? 'border-err/30 bg-err/10 text-err' : 'border-ok/30 bg-ok/10 text-ok'"
@@ -1167,7 +1169,7 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
       :description="wf.description"
       :needs-repo="wf.needsRepo"
       :status="wf.status"
-      :local-draft="{ nodes: wf.nodes, edges: wf.edges }"
+      :local-draft="{ nodes: wf.nodes, edges: wf.edges, language: wf.language }"
       :defaults="wf.defaults"
       @close="showExport = false"
     />

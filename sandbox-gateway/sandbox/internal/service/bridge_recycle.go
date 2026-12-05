@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"backend/internal/agents"
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -68,17 +69,17 @@ func (b *Bridge) recycleStaleAgent() {
 		b.recycling = false
 		b.turnMu.Unlock()
 	}()
-	log.Printf("acp: %s，回合前重建 Agent 进程并接回会话 %s", why, sess.SessionID())
+	log.Printf("acp: %s; rebuilding the Agent process before the turn and resuming session %s", why, sess.SessionID())
 	next, err := b.replaceLocked(sess)
 	if err != nil {
 		// The old process is gone and its watcher no longer owns the chat,
 		// so the queue and the notice are left to this path.
-		log.Printf("acp: 重建 Agent 进程失败: %v", err)
+		log.Printf("acp: rebuilding the Agent process failed: %v", err)
 		b.enqueueMu.Lock()
 		b.clearPromptQueue()
 		b.enqueueMu.Unlock()
 		b.BroadcastQueueState()
-		b.broadcastAgentExitDebounced("Agent 进程重建失败。 请重新连接 Agent 后继续。")
+		b.broadcastAgentExitDebounced(i18n.T(i18n.AgentRebuildFailed))
 		return
 	}
 	b.Broadcast(b.ConnectedPayload(next))
@@ -101,16 +102,16 @@ func (b *Bridge) staleReason(o openedSession) string {
 		return ""
 	}
 	if thawCount() != o.thaw {
-		return "沙箱从休眠中恢复"
+		return i18n.T(i18n.RecycleResumed)
 	}
 	if b.maxAgentAge > 0 && !o.at.IsZero() && time.Since(o.at) >= b.maxAgentAge {
-		return fmt.Sprintf("Agent 进程已运行超过 %s", b.maxAgentAge)
+		return i18n.T(i18n.RecycleLongRunning, b.maxAgentAge)
 	}
 	if configStamp(o.sess) != o.config {
-		return "Agent 的登录或配置文件已更新"
+		return i18n.T(i18n.RecycleAuthChanged)
 	}
 	if o.announcedToolsGen != o.toolsGen && loadsToolsAtStart(o.sess) {
-		return "MCP 服务的工具列表已变化"
+		return i18n.T(i18n.RecycleMCPChanged)
 	}
 	return ""
 }
@@ -154,7 +155,7 @@ func watchThaws(every time.Duration) {
 	for now := range tick.C {
 		if froze(now.Sub(last), now.Round(0).Sub(last.Round(0))) {
 			thaws.Add(1)
-			log.Printf("acp: 检测到沙箱曾被冻结（墙上时间比单调时钟多走了 %s）", now.Round(0).Sub(last.Round(0))-now.Sub(last))
+			log.Printf("acp: the sandbox was frozen (wall time ran %s ahead of the monotonic clock)", now.Round(0).Sub(last.Round(0))-now.Sub(last))
 		}
 		last = now
 	}

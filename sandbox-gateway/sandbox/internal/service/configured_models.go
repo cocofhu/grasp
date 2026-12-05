@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"backend/internal/agents"
+	"backend/internal/i18n"
 	"backend/internal/provider"
 	"backend/internal/provider/kimicode"
 )
@@ -60,7 +61,7 @@ func ChatModelList() (models []AgentModel, configured bool, err error) {
 	}
 	catalog, catalogErr := ListAgentModels()
 	if catalogErr != nil {
-		log.Printf("acp-bridge: 配置模型目录读取失败，仍按标识展示: %v", catalogErr)
+		log.Printf("acp-bridge: reading the configured model catalog failed; showing models by id: %v", catalogErr)
 	}
 	models = projectConfiguredModels(spec, catalog, catalogErr)
 	chatModelsCache = append([]AgentModel(nil), models...)
@@ -228,7 +229,7 @@ func projectConfiguredModels(spec []configuredModelSpec, catalog []AgentModel, c
 			item.ReasoningEfforts = nil
 		}
 		if id == "" {
-			out = append(out, AgentModel{Name: "自动", Vendor: vendor, ReasoningEfforts: append([]string(nil), item.ReasoningEfforts...)})
+			out = append(out, AgentModel{Name: i18n.T(i18n.ModelAuto), Vendor: vendor, ReasoningEfforts: append([]string(nil), item.ReasoningEfforts...)})
 			continue
 		}
 		if known, ok := byID[id]; ok {

@@ -1,12 +1,22 @@
 package sandbox
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/cocofhu/grasp/internal/lang"
+)
 
 // Reply folds a turn's frames, as the bridge sent them, into what the turn
 // showed. It reads frames the same way the turn itself was aggregated, so a
 // caller holding raw frames never parses them again.
 type Reply struct {
 	r ChatResult
+}
+
+// NewReply folds frames writing the platform's own words (such as a steer's
+// attachment line) in language l; the zero Reply writes Chinese.
+func NewReply(l lang.Tag) *Reply {
+	return &Reply{r: ChatResult{language: l}}
 }
 
 // ReplyTool is one tool call of a reply, with its output as the transcript

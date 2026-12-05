@@ -498,7 +498,7 @@ export function useHomeApproveChat() {
     await goGates(runId, knownNodeId || undefined)
   }
 
-  /** References come from the composer's chips; the draft text does not repeat them. */
+  /** References come from the composer's @ tokens; their labels are already in the draft. */
   async function send(references: ReferenceInput[] = []) {
     const wf = selected.value
     const text = draft.value.trim()
@@ -552,7 +552,7 @@ export function useHomeApproveChat() {
       await afterStart(res.id, text, images, wf)
     } catch (e: any) {
       const msg = String(e?.message || e)
-      if (msg.includes('缺少必填项')) {
+      if (e?.code === 'run_input_required') {
         toast.warn(t('pages.dashboard.missingRequired'))
         await seedLaunch(wf)
         return

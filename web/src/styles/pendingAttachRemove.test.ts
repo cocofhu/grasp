@@ -68,12 +68,6 @@ describe('pending attachment remove button colors', () => {
         click: '@click.stop="removeAttachment(ii)"',
         disabled: ':disabled="disabled"',
       },
-      {
-        file: 'components/agent/AgentChatTester.vue',
-        radius: 'rounded-full',
-        forbiddenRadius: ['rounded-none'],
-        click: '@click.stop="removeAttachment(ii)"',
-      },
     ] as const
 
     for (const site of sites) {

@@ -9,9 +9,10 @@ export function isRetryableFailedAgent(t: ClarifyTurn | null | undefined): boole
   return t.outcome === 'empty' || t.outcome === 'failed'
 }
 
-const FAILURE_BANNER_RE = /^\((澄清回复失败|澄清会话已失效|复审修改失败):([\s\S]*)\)$/
+const FAILURE_BANNER_RE =
+  /^\((澄清回复失败|澄清会话已失效|复审修改失败|Clarification reply failed|Clarification session expired|Review edit failed):([\s\S]*)\)$/
 
-/** Drop the persisted "(澄清回复失败:…)" wrapper and the bridge's stderr prefix. */
+/** Drop the persisted "(澄清回复失败:…)" / "(Review edit failed: …)" wrapper and the bridge's stderr prefix. */
 export function failureDetailText(text: string): string {
   const raw = text.trim()
   const banner = raw.match(FAILURE_BANNER_RE)

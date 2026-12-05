@@ -27,7 +27,7 @@ const { t } = useI18n()
       <span v-if="doc.change_type" class="mb-1.5 inline-block rounded-md bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent-2">{{ doc.change_type }}</span>
       <div v-if="doc.summary" class="flex items-start gap-1 text-[13px] leading-relaxed text-txt2">
         <span class="min-w-0 flex-1">{{ doc.summary }}</span>
-        <AnnotateBtn json-path="summary" label="概述" />
+        <AnnotateBtn json-path="summary" :label="t('pages.product.annotate.summary')" />
       </div>
     </div>
 
@@ -39,7 +39,7 @@ const { t } = useI18n()
         <div v-for="(c, i) in doc.changed_areas" :key="i" class="report-item group">
           <div class="flex items-center gap-1 text-[13px] font-semibold text-txt">
             <span class="min-w-0 flex-1">{{ c.title }}</span>
-            <AnnotateBtn :json-path="`changed_areas[${i}]`" :label="c.title || `改动 ${i + 1}`" />
+            <AnnotateBtn :json-path="`changed_areas[${i}]`" :label="c.title || t('pages.product.annotate.change', { n: i + 1 })" />
           </div>
           <div v-if="c.detail" class="mt-1 text-[13px] leading-relaxed text-txt2">{{ c.detail }}</div>
         </div>

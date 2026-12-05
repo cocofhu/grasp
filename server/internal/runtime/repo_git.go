@@ -1,13 +1,12 @@
 package runtime
 
 import (
-	"errors"
-	"fmt"
 	"net/url"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
@@ -31,7 +30,7 @@ func ResolveRepoCredentials(repos []RepoCredential, resolve GitCredentialFunc) (
 		}
 		credential, err := resolveRepoCredential(repo, id, resolve)
 		if err != nil {
-			return nil, fmt.Errorf("仓库「%s」的凭据不可用：%w", repo.Repo, err)
+			return nil, prompts.NewError(prompts.RuntimeRepoCredentialUnusable, prompts.Args{"Repo": repo.Repo, "Detail": err})
 		}
 		out = append(out, credential)
 	}
@@ -45,10 +44,10 @@ func CheckRepoCredential(repoURL, credentialID string, resolve GitCredentialFunc
 }
 
 var (
-	ErrRepoCredentialMissing  = errors.New("凭据不存在、已清空或已吊销，或不是 Git token / SSH 私钥")
-	ErrRepoCredentialToken    = errors.New("token 含有换行等非法字符")
-	ErrRepoCredentialProtocol = errors.New("SSH 私钥只能用于 SSH 地址，token 只能用于 HTTP(S) 地址")
-	ErrRepoCredentialHost     = errors.New("仓库地址不在凭据的主机上")
+	ErrRepoCredentialMissing  = prompts.NewError(prompts.RuntimeRepoCredentialMissing, nil)
+	ErrRepoCredentialToken    = prompts.NewError(prompts.RuntimeRepoCredentialToken, nil)
+	ErrRepoCredentialProtocol = prompts.NewError(prompts.RuntimeRepoCredentialProtocol, nil)
+	ErrRepoCredentialHost     = prompts.NewError(prompts.RuntimeRepoCredentialHost, nil)
 )
 
 func resolveRepoCredential(repo RepoCredential, id string, resolve GitCredentialFunc) (sandbox.GitCredential, error) {

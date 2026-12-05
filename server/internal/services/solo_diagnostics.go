@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/solodiag"
@@ -117,15 +118,15 @@ func (s *SoloService) ExportDiagnostics(ctx context.Context, id, user string, co
 	}
 	release, ok := s.beginDiagnosticExport(id)
 	if !ok {
-		return nil, soloErr(http.StatusTooManyRequests, "diagnostics_busy", "诊断包正在生成，请稍后重试")
+		return nil, soloErr(http.StatusTooManyRequests, apperr.DiagnosticsBusy, "diagnostic export is busy")
 	}
 	file, err := os.CreateTemp("", "grasp-solo-trace-*.zip")
 	if err != nil {
 		release()
-		return nil, soloErr(http.StatusServiceUnavailable, "diagnostics_unavailable", "无法生成诊断包")
+		return nil, soloErr(http.StatusServiceUnavailable, apperr.DiagnosticsUnavailable, "cannot create diagnostic archive")
 	}
 	cutoff, live, queue := s.diagnosticCutoff(id, content)
-	if live != nil && content && live.Phase != "settling" {
+	if live != nil && content && !live.Trace.ContentReady {
 		s.diagnosticTurnContent(&live.Trace, live.SandboxID, live.Trace.Input, live.Trace.Reply, live.Events)
 	}
 	stem := fmt.Sprintf("grasp-solo-trace-%s-%s", SanitizeDownloadFilename(row.ID[:min(8, len(row.ID))]), cutoff.Format("20060102T150405Z"))
@@ -145,7 +146,7 @@ func (s *SoloService) ExportDiagnostics(ctx context.Context, id, user string, co
 	}
 	if err != nil && !packTimedOut {
 		d.Close()
-		return nil, soloErr(http.StatusServiceUnavailable, "diagnostics_unavailable", "无法读取诊断记录")
+		return nil, soloErr(http.StatusServiceUnavailable, apperr.DiagnosticsUnavailable, "cannot read diagnostic records")
 	}
 	if packTimedOut {
 		col.markPending("timeout", "deadline")
@@ -156,11 +157,11 @@ func (s *SoloService) ExportDiagnostics(ctx context.Context, id, user string, co
 	col.serverVersion = version.ShortSHA()
 	if err := col.finish(); err != nil {
 		d.Close()
-		return nil, soloErr(http.StatusServiceUnavailable, "diagnostics_unavailable", "无法写入诊断包")
+		return nil, soloErr(http.StatusServiceUnavailable, apperr.DiagnosticsUnavailable, "cannot write diagnostic archive")
 	}
 	if _, err := file.Seek(0, 0); err != nil {
 		d.Close()
-		return nil, soloErr(http.StatusServiceUnavailable, "diagnostics_unavailable", "无法打开诊断包")
+		return nil, soloErr(http.StatusServiceUnavailable, apperr.DiagnosticsUnavailable, "cannot open diagnostic archive")
 	}
 	d.Sources = col.sourceList()
 	return d, nil

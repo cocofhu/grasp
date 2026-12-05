@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"backend/internal/i18n"
 )
 
 // attachmentRoot holds every materialized attachment for the sandbox's
@@ -209,9 +211,9 @@ func AppendAttachmentRefs(text string, files []Attachment) string {
 		b.WriteString("\n\n")
 	}
 	b.WriteString("<attached_files>\n")
-	b.WriteString("（系统附加说明，不属于用户消息正文，不要改写或复述本段。需要了解附件内容时，用读文件工具打开下列本地路径；这些文件在后续对话中仍保留在原路径。）\n")
-	writeAttachmentList(&b, "本轮用户上传的附件：", current)
-	writeAttachmentList(&b, "此前对话中上传的附件：", history)
+	b.WriteString(i18n.T(i18n.AttachmentsNote))
+	writeAttachmentList(&b, i18n.T(i18n.AttachmentsCurrent), current)
+	writeAttachmentList(&b, i18n.T(i18n.AttachmentsHistory), history)
 	b.WriteString("</attached_files>\n")
 	return b.String()
 }

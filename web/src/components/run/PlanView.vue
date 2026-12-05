@@ -477,7 +477,7 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
             <div class="group flex flex-wrap items-center gap-2">
               <code class="shrink-0 rounded bg-base px-1.5 py-0.5 font-mono text-[11px] text-txt3">{{ g.id }}</code>
               <span class="report-heading">{{ g.title }}</span>
-              <AnnotateBtn :json-path="`goals[${g.id || gi}]`" :label="g.title || `目标 ${gi + 1}`" />
+              <AnnotateBtn :json-path="`goals[${g.id || gi}]`" :label="g.title || t('pages.product.annotate.goal', { n: gi + 1 })" />
               <span class="ml-auto shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium" :class="st(g.status).cls">{{ st(g.status).label }}</span>
             </div>
             <div v-if="g.detail" class="mt-1 text-[13px] leading-relaxed text-txt2" data-testid="plan-body-goal-detail">{{ g.detail }}</div>
@@ -491,7 +491,7 @@ function diagramJsonPath(section: 'architecture' | 'data_design' | 'interaction'
               <div class="group flex flex-wrap items-center gap-2">
                 <code class="shrink-0 rounded bg-base px-1.5 py-0.5 font-mono text-[11px] text-txt3">{{ s.id }}</code>
                 <span class="text-[13px] text-txt2">{{ s.title }}</span>
-                <AnnotateBtn :json-path="`goals[${g.id || gi}].subgoals[${s.id || si}]`" :label="s.title || `小目标 ${si + 1}`" />
+                <AnnotateBtn :json-path="`goals[${g.id || gi}].subgoals[${s.id || si}]`" :label="s.title || t('pages.product.annotate.subgoal', { n: si + 1 })" />
                 <span class="ml-auto shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium" :class="st(s.status).cls">{{ st(s.status).label }}</span>
               </div>
               <div v-if="s.detail" class="mt-1 text-[13px] leading-relaxed text-txt2" data-testid="plan-body-subgoal-detail">{{ s.detail }}</div>

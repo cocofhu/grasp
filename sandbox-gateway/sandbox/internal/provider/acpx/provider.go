@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"backend/internal/acp"
+	"backend/internal/i18n"
 	"backend/internal/provider"
 	"backend/internal/provider/modelconnection"
 )
@@ -136,7 +137,7 @@ func selectConfig(ctx context.Context, panel *acp.Panel, agent provider.Name, mo
 	model = strings.TrimSpace(model)
 	if model != "" && model != "auto" && panel.ModelID != model {
 		if !offers(panel.ConfigOptions, "model", "", model) {
-			return fmt.Errorf("%s 不提供模型 %q", agent, model)
+			return fmt.Errorf(i18n.F(i18n.ToolModelMissing), agent, model)
 		}
 		if err := panel.SetConfigOption(ctx, "model", model); err != nil {
 			return err
@@ -154,11 +155,11 @@ func selectConfig(ctx context.Context, panel *acp.Panel, agent provider.Name, mo
 			return nil
 		}
 		if !offers(panel.ConfigOptions, option.ID, "thought_level", effort) {
-			return fmt.Errorf("%s 不支持思考强度 %q", agent, effort)
+			return fmt.Errorf(i18n.F(i18n.ToolEffortUnsupported), agent, effort)
 		}
 		return panel.SetConfigOption(ctx, option.ID, effort)
 	}
-	return fmt.Errorf("%s 不支持设置思考强度", agent)
+	return fmt.Errorf(i18n.F(i18n.ToolEffortUnavailable), agent)
 }
 
 func offers(options []acp.ConfigOption, id, category, value string) bool {

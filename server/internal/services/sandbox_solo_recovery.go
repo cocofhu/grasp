@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"sync"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 
 	"github.com/rs/zerolog/log"
@@ -102,7 +104,7 @@ func (s *SandboxService) recordSoloRecoveryFailure(id uint, err error) {
 		// reacquire quota for a workload whose release was already confirmed.
 		"status": gorm.Expr("CASE WHEN status IN ? OR cleanup_pending = ? THEN status ELSE ? END",
 			[]string{"saving", "resuming", "stopped", "deleting"}, true, "error"),
-		"error": "沙箱恢复暂未完成，工作区已保留，可重试：" + truncErr(err),
+		"error": failureText(s.Language(id), prompts.NewError(prompts.StatusRecoveryPending, prompts.Args{"Detail": err})),
 	})
 	log.Warn().Err(err).Uint("sandbox", id).Msg("solo recovery deferred; workspace retained")
 }
@@ -126,15 +128,15 @@ func (s *SandboxService) EnsureSoloRunning(ctx context.Context, id uint) error {
 		return fmt.Errorf("sandbox is not a Solo sandbox")
 	}
 	if s.soloSessionClosed(row) {
-		return fmt.Errorf("Solo 会话已关闭")
+		return errSoloClosed
 	}
 	if s.soloSessionStopped(row) {
-		return fmt.Errorf("Solo 会话已停止，请先恢复")
+		return errSoloStopped
 	}
 	sb, warm, err := s.ensureRunningLocked(ctx, id)
 	if err != nil {
 		s.recordSoloRecoveryFailure(id, err)
-		return fmt.Errorf("沙箱恢复未完成，可重试：%w", err)
+		return prompts.APIError(http.StatusServiceUnavailable, prompts.ErrorsSandboxRecoveryFailed, prompts.Args{"Detail": err})
 	}
 	if !warm {
 		s.db.Model(&models.SoloSession{}).Where("sandbox_id = ?", id).Update("resume_context_pending", true)
@@ -142,12 +144,12 @@ func (s *SandboxService) EnsureSoloRunning(ctx context.Context, id uint) error {
 	if err := s.waitSoloBridge(ctx, row, sb); err != nil {
 		// Workspace restoration has already committed. A delayed bridge must
 		// not make the next attempt extract an older archive over this guest.
-		s.db.Model(&models.Sandbox{}).Where("id = ?", id).Update("error", "会话服务暂未就绪，可重试："+truncErr(err))
-		return fmt.Errorf("沙箱恢复未完成，可重试：%w", err)
+		s.db.Model(&models.Sandbox{}).Where("id = ?", id).Update("error", failureText(s.rowLanguage(row), prompts.NewError(prompts.StatusBridgePending, prompts.Args{"Detail": err})))
+		return prompts.APIError(http.StatusServiceUnavailable, prompts.ErrorsSandboxRecoveryFailed, prompts.Args{"Detail": err})
 	}
 
 	if s.soloSessionClosed(row) {
-		return fmt.Errorf("Solo 会话已关闭")
+		return errSoloClosed
 	}
 	return s.recordSoloRecovered(row, sb)
 }
@@ -163,7 +165,7 @@ func (s *SandboxService) waitSoloBridge(ctx context.Context, row *models.Sandbox
 		return s.soloBridgeReady(ctx, sb)
 	}
 	if err := sandbox.WaitForACPReady(ctx, sb.Host, sb.Port, sb.Password, soloRecoveryTimeout); err != nil {
-		return fmt.Errorf("沙箱已启动但会话服务尚未就绪: %w", err)
+		return prompts.APIError(http.StatusServiceUnavailable, prompts.ErrorsSandboxBridgeNotReady, prompts.Args{"Detail": err})
 	}
 	return nil
 }

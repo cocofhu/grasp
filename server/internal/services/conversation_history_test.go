@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -184,7 +185,7 @@ func TestContextPreambleResendsRecentAttachments(t *testing.T) {
 		}
 	}
 	solo := &SoloService{db: db}
-	pre, history, err := solo.contextPreambleChecked(sb.ThreadID, "now", "handoff\n", "", false)
+	pre, history, err := solo.contextPreambleChecked(lang.ZH, sb.ThreadID, "now", "handoff\n", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +201,7 @@ func TestContextPreambleResendsRecentAttachments(t *testing.T) {
 	if err := db.Model(&models.SoloMessage{}).Where("id = ?", "big").Update("images", []models.PromptImage{}).Error; err != nil {
 		t.Fatal(err)
 	}
-	_, history, _ = solo.contextPreambleChecked(sb.ThreadID, "now", "handoff\n", "", false)
+	_, history, _ = solo.contextPreambleChecked(lang.ZH, sb.ThreadID, "now", "handoff\n", "", false)
 	if len(history) != 1 || history[0].Ref != "blob:892fe2a4" {
 		t.Fatalf("older attachment should be re-sent once the bound allows: %+v", history)
 	}
@@ -214,7 +215,7 @@ func TestConversationHistoryKeepsToolCallsAndFailures(t *testing.T) {
 		json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call_update","toolCallId":"test","status":"failed","content":[{"content":{"type":"text","text":"2 tests failed"}},{"content":{"type":"image","data":"binary must not appear"}}]}}}`),
 		json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"build","title":"npm run build","status":"completed","content":[{"content":{"type":"text","text":"long build log"}}]}}}`),
 	}}
-	message := conversationMessage(row)
+	message := conversationMessage(lang.ZH, row)
 	tools := message.ToolResults
 	if len(tools) != 2 || tools[0].Title != "npm test" || tools[0].Status != "failed" || tools[0].Text != "2 tests failed" {
 		t.Fatalf("failed tool keeps its output: %+v", tools)
@@ -222,7 +223,7 @@ func TestConversationHistoryKeepsToolCallsAndFailures(t *testing.T) {
 	if tools[1].Title != "npm run build" || tools[1].Status != "completed" || tools[1].Text != "" {
 		t.Fatalf("successful tool keeps title and status only: %+v", tools)
 	}
-	if got := historyExcerpt(strings.Repeat("大", 4000), 2000, ownHistoryTool); !strings.Contains(got, "摘录") || !strings.Contains(got, "get_history") {
+	if got := historyExcerpt(lang.ZH, strings.Repeat("大", 4000), 2000, ownHistoryTool); !strings.Contains(got, "摘录") || !strings.Contains(got, "get_history") {
 		t.Fatal("large excerpts need an explicit retrieval instruction")
 	}
 }
@@ -239,11 +240,11 @@ func TestContextPreambleReplaysSteers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pre, _, err := (&SoloService{db: db}).contextPreambleChecked(sb.ThreadID, "", "handoff\n", "", false)
+	pre, _, err := (&SoloService{db: db}).contextPreambleChecked(lang.ZH, sb.ThreadID, "", "handoff\n", "", false)
 	if err != nil || !strings.Contains(pre, "[用户·回合中补充] 顺便加上测试\n[助手] 登录和测试都完成了") {
 		t.Fatalf("steer missing from the preamble: %s %v", pre, err)
 	}
-	if got := conversationMessage(rows[1]).Steers; len(got) != 1 || got[0] != "顺便加上测试" {
+	if got := conversationMessage(lang.ZH, rows[1]).Steers; len(got) != 1 || got[0] != "顺便加上测试" {
 		t.Fatalf("history steers = %v", got)
 	}
 }
@@ -251,7 +252,7 @@ func TestContextPreambleReplaysSteers(t *testing.T) {
 func TestHistoryKeepsAttachmentOnlySteers(t *testing.T) {
 	steer := json.RawMessage(`{"op":"event","data":{"type":"user_steer","text":"","fileNames":["diagram.pdf"]}}`)
 	row := models.SoloMessage{ID: "reply:u1", Role: "assistant", Content: "看过了", Events: []json.RawMessage{steer}}
-	if got := conversationMessage(row).Steers; len(got) != 1 || got[0] != "[附件] diagram.pdf" {
+	if got := conversationMessage(lang.ZH, row).Steers; len(got) != 1 || got[0] != "[附件] diagram.pdf" {
 		t.Fatalf("history steers = %v", got)
 	}
 }
@@ -273,7 +274,7 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 		}
 	}
 	solo := &SoloService{db: db}
-	pre, _, err := solo.contextPreambleChecked(sb.ThreadID, "", "handoff\n", "", false)
+	pre, _, err := solo.contextPreambleChecked(lang.ZH, sb.ThreadID, "", "handoff\n", "", false)
 	if err != nil || !strings.Contains(pre, "改用 React，取消支付功能") || !strings.Contains(pre, "较新的更正优先") || !strings.Contains(pre, "较早的 18 条对话正文") {
 		t.Fatalf("middle correction disappeared: %s %v", pre, err)
 	}
@@ -285,7 +286,7 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		users = append(users, models.SoloMessage{ID: fmt.Sprint(i), Content: strings.Repeat("要求", 1000)})
 	}
-	ledger := renderUserInstructions(users, 3000, ownHistoryTool)
+	ledger := renderUserInstructions(lang.ZH, users, 3000, ownHistoryTool)
 	if !strings.Contains(ledger, "条用户消息未装入") || !strings.Contains(ledger, "[用户要求 · 19]") {
 		t.Fatalf("missing budget disclosure/latest decision: %s", ledger)
 	}
@@ -296,7 +297,7 @@ func TestConversationHistoryKeepsSteersPastTheTimelineCap(t *testing.T) {
 	for i := range sandbox.MaxTimelineSteps {
 		events = append(events, json.RawMessage(fmt.Sprintf(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"t%d","title":"ls","status":"completed"}}}`, i)))
 	}
-	if steers := conversationMessage(models.SoloMessage{Role: "assistant", Events: events}).Steers; len(steers) != 1 || steers[0] != "keep the API stable" {
+	if steers := conversationMessage(lang.ZH, models.SoloMessage{Role: "assistant", Events: events}).Steers; len(steers) != 1 || steers[0] != "keep the API stable" {
 		t.Fatalf("steers = %q", steers)
 	}
 }
@@ -305,7 +306,7 @@ func TestConversationHistoryOmitsHistoryReadThroughARunner(t *testing.T) {
 	page := `{"conversationId":"c","history_version":"v1","messages":[{"content":"` + strings.Repeat("old ", 2000) + `"}]}`
 	row := models.SoloMessage{Events: []json.RawMessage{json.RawMessage(fmt.Sprintf(
 		`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"d","title":"DeferExecuteTool","status":"failed","content":[{"type":"content","content":{"type":"text","text":%q}}]}}}`, page))}}
-	if tools := conversationMessage(row).ToolResults; len(tools) != 0 {
+	if tools := conversationMessage(lang.ZH, row).ToolResults; len(tools) != 0 {
 		t.Fatalf("truncated history page listed: %+v", tools)
 	}
 }
@@ -316,13 +317,13 @@ func TestConversationHistoryOmitsHistoryReads(t *testing.T) {
 			json.RawMessage(fmt.Sprintf(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"history","title":%q}}}`, title)),
 			json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call_update","toolCallId":"history","status":"completed","content":[{"content":{"type":"text","text":"{\"conversationId\":\"c\",\"history_version\":\"v1\",\"messages\":[{\"content\":\"nested old history must not recur\"}]}"}}]}}}`),
 		}}
-		if tools := conversationMessage(row).ToolResults; len(tools) != 0 {
+		if tools := conversationMessage(lang.ZH, row).ToolResults; len(tools) != 0 {
 			t.Fatalf("history read listed as a tool result: %+v", tools)
 		}
 	}
 	grep := models.SoloMessage{Events: []json.RawMessage{json.RawMessage(
 		`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"g","title":"grep","status":"completed","content":[{"type":"content","content":{"type":"text","text":"mcp/conversation_history.go: \"history_version\" ... \"messages\""}}]}}}`)}}
-	if tools := conversationMessage(grep).ToolResults; len(tools) != 1 {
+	if tools := conversationMessage(lang.ZH, grep).ToolResults; len(tools) != 1 {
 		t.Fatalf("a tool result that merely mentions the page keys was dropped: %+v", tools)
 	}
 }
@@ -332,11 +333,11 @@ func TestSteersStayWithinTheirBudget(t *testing.T) {
 	for i := range steers {
 		steers[i] = strings.Repeat("补", 3000)
 	}
-	out := renderSteers(steers, 4000)
+	out := renderSteers(lang.ZH, steers, 4000)
 	if n := len([]rune(out)); n > 4000+100 || !strings.Contains(out, "另有 49 条回合中补充未附上") {
 		t.Fatalf("%d runes: %q", n, out[len(out)-200:])
 	}
-	if out := renderSteers([]string{"短"}, 4000); out != "[用户·回合中补充] 短\n" {
+	if out := renderSteers(lang.ZH, []string{"短"}, 4000); out != "[用户·回合中补充] 短\n" {
 		t.Fatalf("short steer: %q", out)
 	}
 }

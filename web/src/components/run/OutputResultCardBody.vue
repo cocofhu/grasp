@@ -119,7 +119,7 @@ const htmlPreviewState = computed<'loading' | 'load-error' | 'empty' | 'ready'>(
       />
     </template>
   </template>
-  <template v-else-if="card.typeTag === '结构化产物' && card.structuredArtifactName && doc">
+  <template v-else-if="card.typeTag === 'structured' && card.structuredArtifactName && doc">
     <StructuredArtifactView
       :name="card.structuredArtifactName"
       :doc="doc"
@@ -128,10 +128,10 @@ const htmlPreviewState = computed<'loading' | 'load-error' | 'empty' | 'ready'>(
       :run-status="run.status"
     />
   </template>
-  <template v-else-if="card.typeTag === '结构化产物' && card.markdown">
+  <template v-else-if="card.typeTag === 'structured' && card.markdown">
     <div class="md text-[12px] leading-relaxed text-txt2" v-html="renderMarkdown(card.markdown)" />
   </template>
-  <template v-else-if="card.typeTag === '自定义产物' && card.artifactName">
+  <template v-else-if="card.typeTag === 'custom' && card.artifactName">
     <div v-if="loading && !htmlBody" class="text-[12px] text-txt3">…</div>
     <pre
       v-else
@@ -139,7 +139,7 @@ const htmlPreviewState = computed<'loading' | 'load-error' | 'empty' | 'ready'>(
       :class="variant === 'detail' ? 'scroll-area max-h-48 overflow-y-auto' : ''"
     >{{ artifactHtml }}</pre>
   </template>
-  <template v-else-if="card.typeTag === 'Markdown' && card.markdown">
+  <template v-else-if="card.typeTag === 'markdown' && card.markdown">
     <div class="md text-[12px] leading-relaxed text-txt2" v-html="renderMarkdown(card.markdown)" />
   </template>
   <template v-else>

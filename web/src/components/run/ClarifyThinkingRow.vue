@@ -44,6 +44,8 @@ const { t } = useI18n()
 </template>
 
 <style scoped>
-.clarify-thinking { padding-inline: 4px; }
-.clarify-thinking :deep(.thinking-busy) { gap: 6px; }
+/* Same metrics as the process rows above it: the 12px lamp centres on their 16px
+   glyph column (2px inset) and the copy starts on their text edge (2 + 12 + 12 = 26px). */
+.clarify-thinking { padding-inline: 2px; }
+.clarify-thinking :deep(.thinking-busy) { gap: 12px; font-size: 14px; line-height: 32px; }
 </style>

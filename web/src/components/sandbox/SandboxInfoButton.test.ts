@@ -226,6 +226,16 @@ describe('SandboxInfoButton', () => {
     expect(signal.aborted).toBe(true)
   })
 
+  it('lists the language the session pinned next to its Agent', async () => {
+    const wrapper = await render({ session: session({ agentLanguage: 'en' }) })
+    await openPanel(wrapper)
+    q('sandbox-info-details-toggle')!.click()
+    await flushPromises()
+    const language = q('sandbox-info-agent-language')!
+    expect(language.textContent).toBe('English')
+    expect(language.previousElementSibling?.textContent).toBe('Agent 语言')
+  })
+
   it('disables stop while the agent is busy and hides actions when read-only', async () => {
     const wrapper = await render({ busy: true })
     await openPanel(wrapper)

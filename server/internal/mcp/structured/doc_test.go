@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func TestParseAndRenderImplementationResult(t *testing.T) {
@@ -34,13 +36,13 @@ func TestParseAndRenderImplementationResult(t *testing.T) {
 		t.Fatal("bad changed_areas should error")
 	}
 
-	md := RenderImplementationResultMarkdown(`{"summary":"done","change_type":"feat","changed_areas":[{"title":"a","detail":"d"},{"title":"b"}],"tests":["t"],"breaking_changes":["bc"],"follow_ups":["f"]}`)
+	md := RenderImplementationResultMarkdown(lang.ZH, `{"summary":"done","change_type":"feat","changed_areas":[{"title":"a","detail":"d"},{"title":"b"}],"tests":["t"],"breaking_changes":["bc"],"follow_ups":["f"]}`)
 	for _, want := range []string{"feat", "改动", "测试", "破坏性变更", "后续", "**a**", "**b**"} {
 		if !strings.Contains(md, want) {
 			t.Fatalf("impl md missing %q: %s", want, md)
 		}
 	}
-	if RenderImplementationResultMarkdown(`{bad`) != `{bad` {
+	if RenderImplementationResultMarkdown(lang.ZH, `{bad`) != `{bad` {
 		t.Fatal("bad json returns raw")
 	}
 }
@@ -71,13 +73,13 @@ func TestParseAndRenderTestResult(t *testing.T) {
 		t.Fatal("empty summary should error")
 	}
 
-	md := RenderTestResultMarkdown(`{"summary":"s","cases":[{"id":"c1","name":"login","status":"passed","detail":"ok"},{"id":"c2","name":"logout","status":"failed"}],"defects":[{"id":"d1","title":"crash","severity":"high","detail":"x","status":"open"}],"variances":"v","assessment":"a","passed":1,"failed":1,"skipped":0}`)
+	md := RenderTestResultMarkdown(lang.ZH, `{"summary":"s","cases":[{"id":"c1","name":"login","status":"passed","detail":"ok"},{"id":"c2","name":"logout","status":"failed"}],"defects":[{"id":"d1","title":"crash","severity":"high","detail":"x","status":"open"}],"variances":"v","assessment":"a","passed":1,"failed":1,"skipped":0}`)
 	for _, want := range []string{"login", "logout", "crash", "v", "a"} {
 		if !strings.Contains(md, want) {
 			t.Fatalf("test md missing %q: %s", want, md)
 		}
 	}
-	if RenderTestResultMarkdown(`{bad`) != `{bad` {
+	if RenderTestResultMarkdown(lang.ZH, `{bad`) != `{bad` {
 		t.Fatal("bad json raw")
 	}
 	if TestFailedCount(`{bad`) != -1 {
@@ -116,7 +118,7 @@ func TestParseTestResultPlanCoverage(t *testing.T) {
 	if doc.PlanCoverage[1].PlanID != "g1.2" || doc.PlanCoverage[1].Passed || doc.PlanCoverage[1].Evidence != "" {
 		t.Fatalf("second item not normalized: %+v", doc.PlanCoverage[1])
 	}
-	md := RenderTestResultMarkdown(`{"summary":"s","plan_coverage":[{"plan_id":"g1.1","title":"x","passed":true,"evidence":"ok","cases":["a","b"]}]}`)
+	md := RenderTestResultMarkdown(lang.ZH, `{"summary":"s","plan_coverage":[{"plan_id":"g1.1","title":"x","passed":true,"evidence":"ok","cases":["a","b"]}]}`)
 	if !strings.Contains(md, "计划贴合度") || !strings.Contains(md, "g1.1") || !strings.Contains(md, "(用例:a、b)") {
 		t.Fatalf("md missing plan coverage: %s", md)
 	}
@@ -176,14 +178,14 @@ func TestParseTestResultScreenshots(t *testing.T) {
 	}
 
 	// no screenshots -> nil, markdown has no screenshot section
-	mdNone := RenderTestResultMarkdown(`{"summary":"s"}`)
+	mdNone := RenderTestResultMarkdown(lang.ZH, `{"summary":"s"}`)
 	if strings.Contains(mdNone, "测试截图") {
 		t.Errorf("markdown should omit screenshot section when none: %s", mdNone)
 	}
 
 	// with screenshots -> section present, captions listed, no base64 inlined
 	b, _ := json.Marshal(doc)
-	md := RenderTestResultMarkdown(string(b))
+	md := RenderTestResultMarkdown(lang.ZH, string(b))
 	if !strings.Contains(md, "测试截图(10 张)") {
 		t.Errorf("markdown missing screenshot section: %s", md)
 	}
@@ -304,7 +306,7 @@ func TestParseAndRenderClarifiedRequirement(t *testing.T) {
 		t.Fatal("thin payload should error")
 	}
 
-	md := RenderClarifiedRequirementMarkdown(`{
+	md := RenderClarifiedRequirementMarkdown(lang.ZH, `{
 		"title":"T","summary":"s","background":"bg","goals":["g1"],"in_scope":["in"],
 		"functional_requirements":[{"id":"f1","title":"登录","detail":"d","priority":"must","acceptance_criteria":["ac"]}],
 		"non_functional_requirements":[{"id":"n1","category":"performance","detail":"fast","metric":"p95"}],
@@ -315,7 +317,7 @@ func TestParseAndRenderClarifiedRequirement(t *testing.T) {
 			t.Fatalf("clarified md missing %q: %s", want, md)
 		}
 	}
-	if RenderClarifiedRequirementMarkdown(`{bad`) != `{bad` {
+	if RenderClarifiedRequirementMarkdown(lang.ZH, `{bad`) != `{bad` {
 		t.Fatal("bad json raw")
 	}
 
@@ -472,7 +474,7 @@ func TestParseClarifiedRequirementRichAndRender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	md := RenderClarifiedRequirementMarkdown(string(raw))
+	md := RenderClarifiedRequirementMarkdown(lang.ZH, string(raw))
 	for _, want := range []string{
 		"用户画像", "运营", "用户场景", "首次", "角色:", "触发:", "流程:", "结果:",
 		"外部接口", "邮件网关", "数据实体", "验证码", "业务规则", "边界与异常",
@@ -484,7 +486,7 @@ func TestParseClarifiedRequirementRichAndRender(t *testing.T) {
 		}
 	}
 	// NFR without category branch in render
-	md2 := RenderClarifiedRequirementMarkdown(`{"summary":"s","non_functional_requirements":[{"detail":"plain"}]}`)
+	md2 := RenderClarifiedRequirementMarkdown(lang.ZH, `{"summary":"s","non_functional_requirements":[{"detail":"plain"}]}`)
 	if !strings.Contains(md2, "- plain") {
 		t.Fatalf("nfr no-category render: %s", md2)
 	}
@@ -537,13 +539,13 @@ func TestParseAndRenderReview(t *testing.T) {
 		t.Error("invalid verdict should error")
 	}
 
-	md := RenderReviewMarkdown(`{"summary":"s","verdict":"reject","findings":[{"id":"v1","title":"bug","severity":"high","file":"x.go","line":5,"detail":"d","suggestion":"fix"}],"action_items":["do it"]}`)
+	md := RenderReviewMarkdown(lang.ZH, `{"summary":"s","verdict":"reject","findings":[{"id":"v1","title":"bug","severity":"high","file":"x.go","line":5,"detail":"d","suggestion":"fix"}],"action_items":["do it"]}`)
 	for _, want := range []string{"reject", "评审意见", "bug", "x.go:5", "建议", "待处理项", "do it"} {
 		if !strings.Contains(md, want) {
 			t.Fatalf("review md missing %q: %s", want, md)
 		}
 	}
-	if RenderReviewMarkdown(`{bad`) != `{bad` {
+	if RenderReviewMarkdown(lang.ZH, `{bad`) != `{bad` {
 		t.Error("bad json raw")
 	}
 
@@ -598,13 +600,13 @@ func TestParseAndRenderResearch(t *testing.T) {
 	}
 
 	raw := `{"title":"T","summary":"s","questions":[{"id":"q1","question":"Q","answer":"A"}],"findings":[{"id":"r1","title":"F","detail":"d"}],"recommendation":"go","references":["r"],"follow_ups":["f"]}`
-	md := RenderResearchMarkdown(raw)
+	md := RenderResearchMarkdown(lang.ZH, raw)
 	for _, want := range []string{"T", "Q", "F", "go", "r", "f"} {
 		if !strings.Contains(md, want) {
 			t.Fatalf("research md missing %q: %s", want, md)
 		}
 	}
-	if RenderResearchMarkdown(`{bad`) != `{bad` {
+	if RenderResearchMarkdown(lang.ZH, `{bad`) != `{bad` {
 		t.Fatal("bad json raw")
 	}
 }

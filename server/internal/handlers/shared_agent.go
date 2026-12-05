@@ -3,10 +3,8 @@ package handlers
 import (
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
@@ -61,7 +59,7 @@ func (h *Handlers) PutSharedAgent(c *gin.Context) {
 	}
 	var b sharedAgentBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	cfg := services.SharedAgentConfig{
@@ -75,60 +73,12 @@ func (h *Handlers) PutSharedAgent(c *gin.Context) {
 		cfg.Env = map[string]string{}
 	}
 	if err := h.SharedAgent.Save(cfg); err != nil {
-		_ = c.Error(err)
 		status := http.StatusInternalServerError
-		if errors.Is(err, services.ErrSecretEnvKey) || errors.Is(err, services.ErrInvalidAcpBackend) || errors.Is(err, services.ErrInvalidAgent) {
+		if errors.Is(err, services.ErrInvalidAcpBackend) || errors.Is(err, services.ErrInvalidAgent) {
 			status = http.StatusBadRequest
 		}
-		c.JSON(status, gin.H{"error": err.Error()})
+		writeErrorStatus(c, status, err)
 		return
 	}
 	c.JSON(http.StatusOK, sharedAgentDTO(h.SharedAgent.Get()))
-}
-
-// CreateSharedAgentTest starts a chat-test sandbox with extend→overlay
-// against the shared config + a chosen Agent.
-func (h *Handlers) CreateSharedAgentTest(c *gin.Context) {
-	if h.SharedAgent == nil || h.Sbx == nil || h.Agents == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "shared agent test unavailable"})
-		return
-	}
-	var b struct {
-		AgentName string              `json:"agentName"`
-		Repos     []models.RepoChoice `json:"repos"`
-	}
-	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	agentName := strings.TrimSpace(b.AgentName)
-	if agentName == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "agentName required"})
-		return
-	}
-	agent, ok := h.Agents.Get(agentName)
-	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "agent not found"})
-		return
-	}
-	shared := h.SharedAgent.Get()
-	effective := services.ExtendOverlay(shared, agent)
-	var repos []models.SessionRepo
-	if len(b.Repos) > 0 {
-		if h.Solo == nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "repositories unavailable"})
-			return
-		}
-		var err error
-		if repos, err = h.Solo.Projects().Snapshot(b.Repos); err != nil {
-			writeSoloErr(c, err)
-			return
-		}
-	}
-	row, err := h.Sbx.OpenWithEffective(c.Request.Context(), agentName, repos, effective, h.SharedAgent.WorkDir())
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, row)
 }

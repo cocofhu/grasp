@@ -5,17 +5,25 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/models"
 	gatenode "github.com/cocofhu/grasp/internal/models/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
+)
+
+var (
+	ErrReviewBusy  = apperr.New(http.StatusConflict, apperr.ReviewPending, "a review is running or has queued messages; cancel it or wait before confirming", nil)
+	ErrClarifyBusy = apperr.New(http.StatusConflict, apperr.ClarifyPending, "a clarification is running or has queued messages; cancel it or wait before ending it", nil)
 )
 
 // validateGateForm enforces a human_gate's form contract on resume. A field is
@@ -39,7 +47,7 @@ func validateGateForm(gate models.Gate, action string, form map[string]any) erro
 			if label == "" {
 				label = f.Key
 			}
-			return fmt.Errorf("请先填写「%s」再提交", label)
+			return apperr.New(http.StatusBadRequest, apperr.GateFormRequired, "fill in "+label+" before submitting", map[string]any{"field": label})
 		}
 	}
 	return nil
@@ -163,7 +171,7 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 	if reviewerActor.Unattributable {
 		outputs["reviewer_unattributable"] = true
 	}
-	outcome := nodeOutcome{status: "completed", outputs: outputs, outputMd: "审批:" + action, handle: action}
+	outcome := nodeOutcome{status: "completed", outputs: outputs, outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeGateDecision, prompts.Args{"Action": action}), handle: action}
 	e.saveState(c, node, outcome)
 	c.nodeOutputs[nodeID] = outcome.outputs
 	// Retire the upstream producer's parked review session (kept alive so this
@@ -320,11 +328,11 @@ func (e *Engine) snapshotPreviewIssues(c *execCtx, runID, nodeID string) error {
 	for i, is := range issues {
 		fmt.Fprintf(&b, "%d. ", i+1)
 		if s := strings.TrimSpace(is.Selector); s != "" {
-			fmt.Fprintf(&b, "[选中: %s] ", s)
+			b.WriteString(c.runText(prompts.EnginePreviewIssueSelected, prompts.Args{"Selector": s}))
 		}
 		b.WriteString(strings.TrimSpace(is.Body))
 		if n := len(is.Images); n > 0 {
-			fmt.Fprintf(&b, "(附 %d 张截图)", n)
+			b.WriteString(c.runText(prompts.EnginePreviewIssueImages, prompts.Args{"N": n}))
 			images = append(images, is.Images...)
 		}
 		b.WriteString("\n")
@@ -354,7 +362,7 @@ func (e *Engine) snapshotPreviewIssues(c *execCtx, runID, nodeID string) error {
 // exact cited spots on revise turns.
 //
 // Non-force clarify and review turns enqueue onto the platform FIFO and return
-// immediately (SandboxChat-aligned); human/agent bubbles materialize on turn_begin.
+// immediately; human/agent bubbles materialize on turn_begin.
 func (e *Engine) ReactReply(runID, nodeID, humanText string, images []models.PromptImage, annotations []models.ReactAnnotation, force bool) error {
 	return e.ReactReplyAs("", runID, nodeID, humanText, images, annotations, force)
 }
@@ -407,8 +415,8 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 				if retryLast {
 					return errors.New("retryLast is only supported for clarify/approve dialogues")
 				}
-				// Review !force: enqueue onto the platform FIFO (SandboxChat-aligned)
-				// and return immediately — human/agent bubbles materialize on turn_begin.
+				// Review !force: enqueue onto the platform FIFO and return
+				// immediately — human/agent bubbles materialize on turn_begin.
 				if !force {
 					var convPeek models.ReactConversation
 					if err := e.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
@@ -424,7 +432,7 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 				// Review force (确认并流转): only when ready (no active turn, empty queue).
 				// Cancel ≠ confirm — do not preempt via RetireSession while busy.
 				if !e.ReviewSessionReady(runID, nodeID) {
-					return errors.New("复审进行中或待发送队列非空,请先 Cancel 或等待完成后再确认")
+					return ErrReviewBusy
 				}
 				if err := e.checkLiveClosed(runID, nodeID); err != nil {
 					return err
@@ -451,7 +459,7 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 			} else if n.Caps.Clarify() && force {
 				// Clarify force finish: only when session idle (no in-flight / queue).
 				if !e.ReviewSessionReady(runID, nodeID) {
-					return errors.New("澄清进行中或待发送队列非空,请先 Cancel 或等待完成后再结束")
+					return ErrClarifyBusy
 				}
 				if err := e.checkLiveClosed(runID, nodeID); err != nil {
 					return err
@@ -513,7 +521,7 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 			return errors.New("internal: review non-force must enqueue")
 		}
 		now := time.Now().Format(time.RFC3339)
-		refs, prompt := e.pinSyncReferences(runID, nodeID, refs, renderReviewHuman(humanText, annotations))
+		refs, prompt := e.pinSyncReferences(node.EffectiveLanguage(), runID, nodeID, refs, renderReviewHuman(node.EffectiveLanguage(), humanText, annotations))
 		conv.Messages = append(conv.Messages, models.ReactMessage{Role: "human", Text: humanText, At: now,
 			Images: images, Annotations: annotations, References: refs})
 		logDB(e.db.Save(&conv), runID, "save react human turn")
@@ -527,7 +535,7 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 	}
 
 	now := time.Now().Format(time.RFC3339)
-	refs, effective := e.pinSyncReferences(runID, nodeID, refs, renderReviewHuman(humanText, annotations))
+	refs, effective := e.pinSyncReferences(node.EffectiveLanguage(), runID, nodeID, refs, renderReviewHuman(node.EffectiveLanguage(), humanText, annotations))
 	humanMsg := models.ReactMessage{Role: "human", Text: humanText, At: now,
 		Images: images, Annotations: annotations, References: refs}
 	conv.Messages = append(conv.Messages, humanMsg)
@@ -579,13 +587,13 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 		if t.Err != nil {
 			return t.Err
 		}
-		return errors.New("仍有待确认问题或收尾未完成，无法确认并流转")
+		return apperr.New(http.StatusConflict, apperr.ConfirmIncomplete, "there are open questions or unfinished wrap-up work", nil)
 	}
 
 	logDB(e.db.Save(&conv), runID, "finish react conversation")
 
 	r := e.finishNode(c, node, nodeOutcome{status: "completed", result: &t.Result},
-		finishOpts{trigger: triggerConfirm, retire: true, conv: &conv, resumeDetail: "react 完成"})
+		finishOpts{trigger: triggerConfirm, retire: true, conv: &conv, resumeDetail: prompts.TraceReactDone})
 	if r.reopen != nil {
 		return r.reopen
 	}
@@ -672,9 +680,9 @@ func (e *Engine) ResumeFrom(runID, nodeID string) error {
 			var cnt int64
 			e.db.Model(&models.StateRun{}).Where("run_id = ?", runID).Count(&cnt)
 			if cnt == 0 {
-				return errors.New("run 无任何节点执行记录，无法续跑")
+				return apperr.New(http.StatusConflict, apperr.ResumeNoHistory, "the run has no node history to resume from", nil)
 			}
-			return errors.New("没有可续跑的节点")
+			return apperr.New(http.StatusConflict, apperr.ResumeNoNode, "there is no node to resume", nil)
 		}
 	}
 	// Only a terminated-but-retryable run, or a running run whose target node
@@ -687,13 +695,13 @@ func (e *Engine) ResumeFrom(runID, nodeID string) error {
 		var sr models.StateRun
 		if err := e.db.Where("run_id = ? AND node_id = ? AND status = ?", runID, nodeID, "failed").
 			Order("iteration desc, id desc").First(&sr).Error; err != nil {
-			return fmt.Errorf("run 当前状态 %q 不可续跑", c.run.Status)
+			return errResumeStatus(c.run.Status)
 		}
 	default:
-		return fmt.Errorf("run 当前状态 %q 不可续跑", c.run.Status)
+		return errResumeStatus(c.run.Status)
 	}
 	if c.graph.FindNode(nodeID) == nil {
-		return fmt.Errorf("节点 %q 不在该 run 的流程图中", nodeID)
+		return apperr.New(http.StatusBadRequest, apperr.ResumeNodeMissing, "node "+nodeID+" is not in this run's graph", map[string]any{"node": nodeID})
 	}
 	// Guard against a second concurrent driver. The previous execute() goroutine
 	// may still be unwinding (finish/saveState/endExecute) after status flips to
@@ -713,7 +721,7 @@ func (e *Engine) ResumeFrom(runID, nodeID string) error {
 				ab.AbortRun(runID)
 			}
 		} else {
-			return errors.New("run 正在执行中")
+			return apperr.New(http.StatusConflict, apperr.RunExecuting, "the run is executing", nil)
 		}
 	}
 	// Restore the variable state as it was when the target node last started, so
@@ -732,14 +740,14 @@ func (e *Engine) ResumeFrom(runID, nodeID string) error {
 	// Record the manual resume in the trace before handing off to admission.
 	// The persisted Run.McpToken authorizes again as soon as the run leaves
 	// its terminal status.
-	e.appendTrace(c, models.TraceEntry{NodeID: nodeID, Event: "resume", Detail: "从失败位置继续"})
+	e.appendTrace(c, models.TraceEntry{NodeID: nodeID, Event: "resume", Detail: c.runText(prompts.TraceResumed, nil)})
 	log.Info().Str("run_id", runID).Str("node_id", nodeID).Str("transition", "resume-from").Msg("run resumed from node")
 
 	// History only lists completed, failed, and cancelled. Write queued or
 	// running before returning so the caller does not still observe a terminal
 	// status. The driver itself still starts asynchronously once a slot is held.
 	if !e.resumeAdmitted(runID, nodeID) {
-		return errors.New("续跑入场失败")
+		return apperr.New(http.StatusServiceUnavailable, apperr.ResumeAdmissionFailed, "the resumed run could not be admitted", nil)
 	}
 	return nil
 }
@@ -894,4 +902,8 @@ func artifactEditMsg(runID, nodeID, name, previewArtifact string) []byte {
 		PreviewArtifact string `json:"previewArtifact,omitempty"`
 	}{"artifact_edit", runID, nodeID, name, previewArtifact})
 	return b
+}
+
+func errResumeStatus(status string) error {
+	return apperr.New(http.StatusConflict, apperr.ResumeStatusInvalid, "a run in status "+status+" cannot be resumed", map[string]any{"status": status})
 }

@@ -7,7 +7,9 @@ const search = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api/api', () => ({ api: { searchSoloReferences: search } }))
 
 import ReferencePicker from './ReferencePicker.vue'
+import errors from '@/locales/zh-CN/errors.json'
 import pages from '@/locales/zh-CN/pages.json'
+import { i18n } from '@/lib/shared/i18n'
 
 const sessions = (n: number, more = false) => ({
   lane: 'solo',
@@ -237,7 +239,7 @@ describe('ReferencePicker', () => {
   })
 
   it('shows a dash when a count cannot be known', async () => {
-    respond({ solo: () => sessions(1), github: () => gh([], { error: { code: 'rate_limited', message: 'GitHub 限流' } }) })
+    respond({ solo: () => sessions(1), github: () => gh([], { error: { code: 'github_rate_limited', message: 'GitHub search is rate limited for 3s', params: { seconds: 3 }, reason: 'rate_limited' } }) })
     const w = mountPicker()
     await settle()
     expect(states(w)).toEqual(['value', 'na', 'na'])
@@ -270,14 +272,16 @@ describe('ReferencePicker', () => {
   })
 
   it('shows lane errors and hints without failing the other lane', async () => {
-    respond({ solo: () => sessions(0), github: () => gh([], { error: { code: 'rate_limited', message: 'GitHub 限流' } }) })
+    i18n.global.setLocaleMessage('zh-CN', { ...i18n.global.getLocaleMessage('zh-CN'), ...errors })
+    i18n.global.locale.value = 'zh-CN'
+    respond({ solo: () => sessions(0), github: () => gh([], { error: { code: 'github_rate_limited', message: 'GitHub search is rate limited for 3s', params: { seconds: 3 }, reason: 'rate_limited' } }) })
     const w = mountPicker()
     await settle()
-    expect(w.text()).toContain('GitHub 限流')
-    respond({ solo: () => sessions(0), github: () => gh([], { hint: '至少输入 2 个字符' }) })
+    expect(w.text()).toContain('GitHub 搜索已限流，3s 后恢复')
+    respond({ solo: () => sessions(0), github: () => gh([], { hint: 'query_too_short' }) })
     await w.setProps({ query: 'x' })
     await settle()
-    expect(w.text()).toContain('至少输入 2 个字符')
+    expect(w.text()).toContain(pages.pages.solo.reference.hint.query_too_short)
     respond({ github: () => gh([]) })
     await w.setProps({ query: 'xy' })
     await settle()
@@ -336,5 +340,38 @@ describe('ReferencePicker', () => {
     expect(w.find('[data-testid="solo-reference-option-s0"]').exists()).toBe(false)
     expect(w.find('.ref-picker__list--stale').exists()).toBe(false)
     expect(w.text()).toContain(pages.pages.solo.reference.noMatch)
+  })
+
+  it('on a phone keeps the picker above the composer when innerHeight stops at the keyboard', async () => {
+    respond({ solo: () => sessions(2), github: () => gh([]) })
+    const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 390, width: 390, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
+    // iOS Safari: the layout viewport for fixed boxes is 750px tall, innerHeight only the 400px above the keyboard.
+    vi.stubGlobal('innerWidth', 390)
+    vi.stubGlobal('innerHeight', 400)
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('ref-picker-frame')) return rect(0, 750)
+      if (this.classList.contains('ref-picker-anchor')) return rect(225, 225)
+      return rect(0, 0)
+    })
+    try {
+      const w = mount(ReferencePicker, {
+        attachTo: document.body,
+        props: { scope: { sessionId: 'me' }, query: '', taken: [], full: false },
+        global: {
+          plugins: [createI18n({ legacy: false, locale: 'zh-CN', missingWarn: false, fallbackWarn: false, messages: { 'zh-CN': pages } })],
+          stubs: { Icon: true },
+        },
+      })
+      await settle()
+      const panel = document.querySelector<HTMLElement>('.ref-picker--phone')!
+      expect(panel.style.getPropertyValue('--ref-anchor')).toBe('525px')
+      expect(panel.style.getPropertyValue('--ref-space')).toBe('217px')
+      w.unmount()
+    } finally {
+      width.mockRestore()
+      box.mockRestore()
+      vi.unstubAllGlobals()
+    }
   })
 })

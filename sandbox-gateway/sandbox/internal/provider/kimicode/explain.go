@@ -3,30 +3,24 @@ package kimicode
 import (
 	"encoding/json"
 	"strings"
-)
 
-const (
-	// MsgMissingKey is shown when the Coding Plan key was not injected.
-	// The CLI must not be started into /login in that case.
-	MsgMissingKey = "需要 Kimi Code 的 Coding Plan API Key：请在工作区凭据中配置 GRASP_KIMI_CODE_API_KEY"
-	// MsgSiteMismatch explains a 401 without echoing the key or changing site.
-	MsgSiteMismatch = "密钥需与所选站点一致：请使用国内站 kimi.com/code/console 或国际站 kimi.ai/code/console 的 Coding Plan API Key。"
-	// MsgModelUnavailable explains a missing or forbidden model id.
-	MsgModelUnavailable = "模型不可用：请确认模型 ID 在所选站点存在，且当前账号可以使用。"
+	"backend/internal/i18n"
 )
 
 // Explain turns a CLI or API failure into one of the three user-facing
-// messages. Other text is returned with the secret removed.
+// messages: a missing Coding Plan key (the CLI must not be started into /login
+// then), a key from another site, or an unusable model. Other text is
+// returned with the secret removed.
 func Explain(text, secret string) string {
 	text = redact(text, secret)
 	low := strings.ToLower(text)
 	switch {
 	case isMissingKey(low):
-		return MsgMissingKey
+		return i18n.T(i18n.KimiMissingKey)
 	case isAuthFailure(low):
-		return MsgSiteMismatch
+		return i18n.T(i18n.KimiSiteMismatch)
 	case isModelFailure(low):
-		return MsgModelUnavailable
+		return i18n.T(i18n.KimiModelUnavailable)
 	default:
 		return text
 	}
