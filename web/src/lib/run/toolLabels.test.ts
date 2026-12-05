@@ -33,6 +33,14 @@ describe('toolMeta', () => {
     expect(toolMeta({ title: 'StrReplace' }).kind).toBe('edit')
   })
 
+  it('marks browser and desktop tools as computer use', () => {
+    for (const title of ['Fill Form', 'Click', 'Take Screenshot', 'fill_form', 'mcp__chrome-devtools__navigate_page', 'chrome-devtools-take_snapshot', 'desktop.type_text', 'computer']) {
+      expect(toolMeta({ title })).toEqual({ labelKey: '', kind: 'computer' })
+    }
+    expect(toolMeta({ title: 'mcp__files__move_file' }).kind).toBe('mcp')
+    expect(toolMeta({ title: 'file_move' }).kind).toBe('other')
+  })
+
   it('leaves unknown tools on their raw name', () => {
     expect(toolMeta({ title: 'mcp__other__thing' })).toEqual({ labelKey: '', kind: 'mcp' })
     expect(toolMeta({ title: 'whatever' })).toEqual({ labelKey: '', kind: 'other' })
