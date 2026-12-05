@@ -1,6 +1,7 @@
 import { escape, layout, localized, repository } from "./layout.mjs";
 import { arrow, gatewayTraces, graphicDefs, glyph } from "./home-graphics.mjs";
 import { runtimeArt } from "./runtime-art.mjs";
+import { renderComicSection } from "./comics.mjs";
 
 const providers = ["e2b", "kubernetes", "docker", "cloud"];
 // Agent Studio accepts these eight backends (server/internal/runtime/acp_backend.go).
@@ -332,6 +333,7 @@ export function renderHome(locale, url) {
     </div></section>
     ${bounds(c, href)}
     ${infrastructure(c, url, gatewayGuides, tencentGuide)}
+    ${renderComicSection(locale, url)}
     ${closing(c, href)}
   </main>`;
   return layout({ locale, route: localized(locale, "/"), kind: "home", title: c.title, description: c.description }, url, main);

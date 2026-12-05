@@ -65,7 +65,7 @@ func (h *Handlers) firstMessage(c *gin.Context, workflowID string, b *firstMessa
 	}
 	scope, ok := h.workflowReferenceScope(user, workflowID)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "workflow not found"})
+		writeError(c, errWorkflowNotFound)
 		return nil, false
 	}
 	refs, err := h.Solo.PrepareScopedReferences(c.Request.Context(), scope, b.References)
@@ -100,7 +100,7 @@ func launchChoiceFromBody(b startRunBody) engine.LaunchChoice {
 func (h *Handlers) StartRun(c *gin.Context) {
 	var b startRunBody
 	if err := c.ShouldBindJSON(&b); err != nil && !errors.Is(err, io.EOF) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON: " + err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	trigger, err := models.ResolveTrigger(b.Trigger, models.TriggerManual)
@@ -261,7 +261,7 @@ func parseRunListSort(sort, order string) (string, string) {
 func (h *Handlers) GetRun(c *gin.Context) {
 	run, ok := h.Runs.Get(c.Param("id"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	c.JSON(http.StatusOK, h.runDetailDTO(run))
@@ -271,7 +271,7 @@ func (h *Handlers) CancelRun(c *gin.Context) {
 	runID := c.Param("id")
 	run, ok := h.Runs.Get(runID)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	actor := h.auditActorFromContext(c)
@@ -300,7 +300,7 @@ func (h *Handlers) DeleteRun(c *gin.Context) {
 	if err := h.Runs.Delete(c.Param("id")); err != nil {
 		switch {
 		case errors.Is(err, services.ErrRunNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+			writeError(c, errRunNotFound)
 		case errors.Is(err, services.ErrRunNotDeletable):
 			writeErrorStatus(c, http.StatusConflict, err)
 		default:
@@ -321,12 +321,12 @@ type updateRunPriorityBody struct {
 func (h *Handlers) UpdateRunPriority(c *gin.Context) {
 	runID := c.Param("id")
 	if _, ok := h.Runs.Get(runID); !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	var b updateRunPriorityBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON: " + err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	run, err := h.Eng.UpdateRunPriority(runID, b.Priority)
@@ -351,12 +351,12 @@ type updateRunTitleBody struct {
 func (h *Handlers) UpdateRunTitle(c *gin.Context) {
 	runID := c.Param("id")
 	if _, ok := h.Runs.Get(runID); !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	var b updateRunTitleBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON: " + err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	run, err := h.Eng.UpdateRunTitle(runID, b.Title)
@@ -374,7 +374,7 @@ func (h *Handlers) UpdateRunTitle(c *gin.Context) {
 func (h *Handlers) SetRunKeepAlive(c *gin.Context) {
 	runID := c.Param("id")
 	if _, ok := h.Runs.Get(runID); !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	on, ok := bindKeepAlive(c)
@@ -398,12 +398,12 @@ type resumeRunBody struct {
 func (h *Handlers) ResumeRun(c *gin.Context) {
 	var b resumeRunBody
 	if err := c.ShouldBindJSON(&b); err != nil && !errors.Is(err, io.EOF) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON: " + err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	runID := c.Param("id")
 	if _, ok := h.Runs.Get(runID); !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	if err := h.Eng.ResumeFrom(runID, b.NodeID); err != nil {
@@ -430,13 +430,12 @@ func writeNodeEventsLiveReadErr(c *gin.Context, paginated bool) {
 		"events":      []models.AcpEvent{},
 		"live":        false,
 		"unavailable": true,
-		"error":       "live event log read failed",
 	}
 	if paginated {
 		body["nextCursor"] = ""
 		body["hasMore"] = false
 	}
-	c.JSON(http.StatusOK, body)
+	writeCodedError(c, apperr.New(http.StatusOK, apperr.LiveEventLogUnavailable, "live event log read failed", nil), body)
 }
 
 // NodeEvents returns a run node's agent event log. While the node is executing

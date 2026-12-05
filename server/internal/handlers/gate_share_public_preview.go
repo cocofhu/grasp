@@ -31,7 +31,7 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 		return
 	}
 	if h.GateShare == nil || h.GateShareTickets == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewTicketUnavailable, "Preview tickets are unavailable", nil), "unavailable", nil)
 		return
 	}
 	if !h.checkPublicCSRF(c) {
@@ -45,7 +45,7 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 	}
 	var body publicPreviewTicketBody
 	if err := c.ShouldBindJSON(&body); err != nil || body.Port < 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	purpose := strings.TrimSpace(body.Purpose)
@@ -55,7 +55,7 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 	// The remote desktop is the node's sandbox screen and needs no port; the
 	// API proxy serves one registered port.
 	if body.Port == 0 && purpose != gateshare.PreviewPurposeVNC {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	lookup, st, err := h.GateShare.LookupByToken(token)
@@ -83,7 +83,7 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 		lookup.Link.TokenHash, lookup.Link.RunID, lookup.Link.NodeID, body.Port, purpose,
 	)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.PreviewTicketFailed, "The preview ticket could not be issued", nil), "unavailable", nil)
 		return
 	}
 	out := gin.H{
@@ -122,27 +122,27 @@ func publicTicketPurpose(p gateshare.PublicPreview, requested string) string {
 func (h *Handlers) PublicPreviewVNC(c *gin.Context) {
 	applyPublicSecurityHeaders(c)
 	if h.GateShare == nil || h.GateShareTickets == nil || h.Browser == nil || h.Preview == nil {
-		c.String(http.StatusServiceUnavailable, "vnc preview disabled")
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.DesktopPreviewUnavailable, "vnc preview disabled", nil))
 		return
 	}
 	ticket := strings.TrimSpace(c.Query("ticket"))
 	claims, ok := h.GateShareTickets.Lookup(ticket)
 	if !ok || claims.Purpose != gateshare.PreviewPurposeVNC {
-		c.String(http.StatusUnauthorized, "invalid ticket")
+		writeError(c, apperr.New(http.StatusUnauthorized, apperr.PreviewTicketInvalid, "invalid ticket", nil))
 		return
 	}
 	if !h.publicTicketLinkActive(claims.TokenHash) {
-		c.String(http.StatusForbidden, "share link inactive")
+		writeError(c, apperr.New(http.StatusForbidden, apperr.ShareLinkInactive, "share link inactive", nil))
 		return
 	}
 	sandboxName, ok := h.Preview.SandboxForRunNode(claims.RunID, claims.NodeID)
 	if !ok {
-		c.String(http.StatusNotFound, "sandbox not found")
+		writeError(c, apperr.New(http.StatusNotFound, apperr.PreviewSandboxGone, "sandbox not found", nil))
 		return
 	}
-	sandboxIP, code, msg := h.resolveDesktopSandbox(c.Request.Context(), sandboxName)
-	if code != 0 {
-		c.String(code, msg)
+	sandboxIP, status, diagnostic := h.resolveDesktopSandbox(c.Request.Context(), sandboxName)
+	if status != 0 {
+		writeError(c, apperr.New(status, apperr.DesktopPreviewUnavailable, diagnostic, nil))
 		return
 	}
 	h.serveDesktopVNC(c, sandboxName, sandboxIP, desktopVNCOptions{
@@ -189,25 +189,25 @@ func publicVncMsgAllowed(m vncClientMsg) bool {
 func (h *Handlers) PublicPreviewAPIProxy(c *gin.Context) {
 	applyPublicPreviewAPIHeaders(c)
 	if h.GateShare == nil || h.GateShareTickets == nil || h.MCP == nil || h.Preview == nil {
-		c.String(http.StatusServiceUnavailable, "preview unavailable")
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewUnavailable, "preview unavailable", nil))
 		return
 	}
 	ticket := strings.TrimSpace(c.Param("ticket"))
 	claims, ok := h.GateShareTickets.Lookup(ticket)
 	if !ok || claims.Purpose != gateshare.PreviewPurposeAPI {
-		c.String(http.StatusUnauthorized, "invalid ticket")
+		writeError(c, apperr.New(http.StatusUnauthorized, apperr.PreviewTicketInvalid, "invalid ticket", nil))
 		return
 	}
 	link := h.activePreviewLink(claims.TokenHash)
 	if link == nil {
-		c.String(http.StatusForbidden, "share link inactive")
+		writeError(c, apperr.New(http.StatusForbidden, apperr.ShareLinkInactive, "share link inactive", nil))
 		return
 	}
 	sharedApp := link.Kind == models.ShareLinkKindAppPreview
 	opaqueOrigin := c.GetHeader("Origin") == "null"
 	if sharedApp {
 		if active, _ := h.activeAppPreviewTicket(claims); active == nil {
-			c.String(http.StatusGone, "share link inactive")
+			writeError(c, apperr.New(http.StatusGone, apperr.ShareLinkInactive, "share link inactive", nil))
 			return
 		}
 		path := c.Param("path")
@@ -237,13 +237,13 @@ func (h *Handlers) PublicPreviewAPIProxy(c *gin.Context) {
 	host, sandboxName := reg.Host, reg.SandboxName
 	private := h.previewProxyHardening()
 	if private && !h.privatePreviewBound(reg) {
-		c.String(http.StatusGone, "preview expired")
+		writeError(c, apperr.New(http.StatusGone, apperr.PreviewExpired, "preview expired", nil))
 		return
 	}
 	if h.Sbx != nil {
 		if mgr := h.Sbx.Manager(); mgr != nil && sandboxName != "" {
 			if mgr.Status(ctx, sandboxName) != "running" {
-				c.String(http.StatusGone, "sandbox recycled")
+				writeError(c, apperr.New(http.StatusGone, apperr.PreviewSandboxGone, "sandbox recycled", nil))
 				return
 			}
 			var ok bool
@@ -253,12 +253,12 @@ func (h *Handlers) PublicPreviewAPIProxy(c *gin.Context) {
 		}
 	}
 	if host == "" {
-		c.String(http.StatusNotFound, "preview not registered")
+		writeError(c, apperr.New(http.StatusNotFound, apperr.PreviewNotRegistered, "preview not registered", nil))
 		return
 	}
 	target, err := url.Parse(host)
 	if err != nil || target.Host == "" {
-		c.String(http.StatusBadGateway, "bad upstream host")
+		writeError(c, apperr.New(http.StatusBadGateway, apperr.UpstreamUnavailable, "bad upstream host", nil))
 		return
 	}
 
@@ -297,10 +297,9 @@ func (h *Handlers) PublicPreviewAPIProxy(c *gin.Context) {
 			c.Request.Header.Del(header)
 		}
 	}
-	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
+	proxy.ErrorHandler = func(_ http.ResponseWriter, _ *http.Request, err error) {
 		log.Warn().Err(err).Int("port", port).Msg("public preview-api upstream unreachable")
-		w.WriteHeader(http.StatusBadGateway)
-		_, _ = w.Write([]byte("preview upstream unreachable"))
+		writeError(c, apperr.New(http.StatusBadGateway, apperr.UpstreamUnavailable, "preview upstream unreachable", nil))
 	}
 	servePreviewUpstream(c, proxy, target, prefix, private)
 }

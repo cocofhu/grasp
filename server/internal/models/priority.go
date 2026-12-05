@@ -2,8 +2,10 @@ package models
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"gorm.io/gorm"
 )
 
@@ -32,7 +34,7 @@ func ParsePriorityLabel(s string) (int, error) {
 	case PriorityLabelLow:
 		return PriorityLow, nil
 	default:
-		return 0, fmt.Errorf("invalid priority %q (want high|normal|low)", s)
+		return 0, apperr.New(http.StatusBadRequest, apperr.RunPriorityInvalid, fmt.Sprintf("invalid priority %q (want high|normal|low)", s), nil)
 	}
 }
 

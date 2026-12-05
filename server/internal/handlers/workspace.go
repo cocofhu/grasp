@@ -4,12 +4,15 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
+
+var errCredentialUnavailable = apperr.New(http.StatusNotFound, apperr.CredentialUnavailable, "credentials unavailable", nil)
 
 type workspaceUpdateBody struct {
 	Name                    *string `json:"name"`
@@ -19,7 +22,7 @@ type workspaceUpdateBody struct {
 
 func (h *Handlers) GetWorkspace(c *gin.Context) {
 	if h.Workspace == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "workspace unavailable"})
+		writeError(c, errWorkspaceUnavailable)
 		return
 	}
 	p, err := h.Workspace.Workspace()
@@ -32,7 +35,7 @@ func (h *Handlers) GetWorkspace(c *gin.Context) {
 
 func (h *Handlers) ListRunTags(c *gin.Context) {
 	if h.Runs == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, apperr.New(http.StatusNotFound, apperr.RunTagsUnavailable, "Run tags are unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"tags": h.Runs.RunTags()})
@@ -40,12 +43,12 @@ func (h *Handlers) ListRunTags(c *gin.Context) {
 
 func (h *Handlers) UpdateWorkspace(c *gin.Context) {
 	if h.Workspace == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "workspace unavailable"})
+		writeError(c, errWorkspaceUnavailable)
 		return
 	}
 	var b workspaceUpdateBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	p, err := h.Workspace.Update(b.Name, b.Description, b.UnknownModelDisplayName)
@@ -78,7 +81,7 @@ func (h *Handlers) UpdateWorkspace(c *gin.Context) {
 // ListCredentials returns metadata and masked values only.
 func (h *Handlers) ListCredentials(c *gin.Context) {
 	if h.Credentials == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "credentials unavailable"})
+		writeError(c, errCredentialUnavailable)
 		return
 	}
 	rows, err := h.Credentials.List()
@@ -112,12 +115,12 @@ func (h *Handlers) credentialAdapters() []services.CredentialView {
 
 func (h *Handlers) CreateCredential(c *gin.Context) {
 	if h.Credentials == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "credentials unavailable"})
+		writeError(c, errCredentialUnavailable)
 		return
 	}
 	var b services.CredentialInput
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	v, err := h.Credentials.Create(b)
@@ -131,12 +134,12 @@ func (h *Handlers) CreateCredential(c *gin.Context) {
 
 func (h *Handlers) UpdateCredential(c *gin.Context) {
 	if h.Credentials == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "credentials unavailable"})
+		writeError(c, errCredentialUnavailable)
 		return
 	}
 	var b services.CredentialInput
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	v, err := h.Credentials.Update(c.Param("credentialId"), b)
@@ -150,7 +153,7 @@ func (h *Handlers) UpdateCredential(c *gin.Context) {
 
 func (h *Handlers) RevokeCredential(c *gin.Context) {
 	if h.Credentials == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "credentials unavailable"})
+		writeError(c, errCredentialUnavailable)
 		return
 	}
 	credentialID := c.Param("credentialId")
@@ -164,7 +167,7 @@ func (h *Handlers) RevokeCredential(c *gin.Context) {
 
 func (h *Handlers) ClearCredential(c *gin.Context) {
 	if h.Credentials == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "credentials unavailable"})
+		writeError(c, errCredentialUnavailable)
 		return
 	}
 	credentialID := c.Param("credentialId")
@@ -184,7 +187,7 @@ func (h *Handlers) ClearCredential(c *gin.Context) {
 // replace ClearCredential: DELETE without the /account suffix still only wipes the secret.
 func (h *Handlers) RemoveCredential(c *gin.Context) {
 	if h.Credentials == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "credentials unavailable"})
+		writeError(c, errCredentialUnavailable)
 		return
 	}
 	credentialID := c.Param("credentialId")

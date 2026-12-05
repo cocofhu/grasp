@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { codedErrorMessage } from '@/lib/api/apiErrors'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -29,6 +30,7 @@ const runId = String(route.params.runId || '')
 const nodeId = String(route.params.nodeId || '')
 
 const phase = ref<'connecting' | 'ready' | 'expired' | 'network'>('connecting')
+const connectionError = ref('')
 const token = ref('')
 const solo = ref(false)
 const preview = ref<PublicGatePreview | null>(null)
@@ -57,6 +59,7 @@ function takeHash(): string {
 
 async function connect() {
   phase.value = 'connecting'
+  connectionError.value = ''
   const hash = takeHash()
   const theme = parseEmbedThemeFromHash(hash)
   if (theme) setThemeOverride(theme)
@@ -73,8 +76,9 @@ async function connect() {
         startPoll()
         return
       }
-    } catch {
+    } catch (err) {
       if (!loadEmbedSession(runId, nodeId)) {
+        connectionError.value = codedErrorMessage(err)
         phase.value = 'network'
         return
       }
@@ -263,7 +267,7 @@ onUnmounted(() => {
       role="alert"
       data-testid="embed-artifacts-network"
     >
-      <p class="max-w-[36ch] text-sm text-txt2">{{ t('pages.embedArtifacts.networkError') }}</p>
+      <p class="max-w-[36ch] text-sm text-txt2">{{ connectionError || t('pages.embedArtifacts.networkError') }}</p>
     </div>
     <div
       v-else

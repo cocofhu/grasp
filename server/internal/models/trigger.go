@@ -2,7 +2,10 @@ package models
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/apperr"
 )
 
 // Run trigger codes (stable English storage values).
@@ -27,7 +30,7 @@ func ParseTrigger(s string) (string, error) {
 	case TriggerManual, TriggerAPI:
 		return trimmed, nil
 	default:
-		return "", fmt.Errorf("invalid trigger %q (want manual|api)", s)
+		return "", apperr.New(http.StatusBadRequest, apperr.RunTriggerInvalid, fmt.Sprintf("invalid trigger %q (want manual|api)", s), nil)
 	}
 }
 

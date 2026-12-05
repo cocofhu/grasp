@@ -226,6 +226,7 @@ type OnboardingBootstrapBody = {
 export type OnboardingBootstrapResult = {
   agentIds: string[]
   soloAgentId?: string
+  soloLanguageKept?: boolean
   workflowId: string
   published: boolean
 }

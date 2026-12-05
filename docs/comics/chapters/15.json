@@ -1,0 +1,508 @@
+{
+  "number": 15,
+  "season": 3,
+  "title": {"zh-CN": "Agent Studio", "en": "Agent Studio"},
+  "description": {"zh-CN": "调整角色、工具和团队的工作分工。", "en": "Configure agent roles, tools, and how a team shares the work."},
+  "episodes": [
+    {
+      "id": "281",
+      "zh-CN": {
+        "title": "捏专属队友",
+        "summary": "在Agent Studio捏专属队友，全队画布随时复用！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "想捏个专查首屏耗时的前端性能审计官，去哪建呀？"]],
+          [["GLM娘", "进智能体工坊！配职责、模型、规矩技能即用！"]],
+          [["Gemini娘", "喵～前端性能审计官报到，全公司画布都能摇我上岗！"]],
+          [["GLM娘", "缺啥专家自己捏，Agent Studio造你的专属团队！"]]
+        ]
+      },
+      "en": {
+        "title": "Craft Custom Teammates",
+        "summary": "Craft custom specialists in Agent Studio and reuse them across every team canvas!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Where can I build a custom frontend perf auditor from scratch?"]],
+          [["GLM-chan", "Open Agent Studio! Set role, models, rules, and Skills—ready in minutes!"]],
+          [["Gemini-chan", "Meow! Frontend Perf Auditor online—any team canvas can drag me in!"]],
+          [["GLM-chan", "Missing a specialist? Craft your dream teammate right inside Agent Studio!"]]
+        ]
+      }
+    },
+    {
+      "id": "282",
+      "zh-CN": {
+        "title": "能力声明",
+        "summary": "进画布必先填能力声明：交互方式、读啥与必交产物！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "Solo里聊得好好的，进画布咋报未声明能力不让跑呀？"]],
+          [["Claude娘", "进画布必先填能力声明：交互、读啥、交啥！"]],
+          [["GLM娘", "写清收啥货交啥货，引擎才知道咋帮你做交接校验呀～"]],
+          [["Claude娘", "Solo靠会聊，画布靠声明，写清产物契约才算正式工位！"]]
+        ]
+      },
+      "en": {
+        "title": "Declare Agent Capabilities",
+        "summary": "Declare capabilities before canvas use: interaction mode, readable inputs, and required outputs!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "It chatted great in Solo—why does the canvas block it for missing capabilities?"]],
+          [["Claude-chan", "Canvas Agents need a Capability declaration: interaction mode, reads, and required outputs!"]],
+          [["GLM-chan", "Declaring inputs and outputs tells the engine how to verify handoffs!"]],
+          [["Claude-chan", "Solo only needs chat; canvas stations run on clear artifact contracts!"]]
+        ]
+      }
+    },
+    {
+      "id": "283",
+      "zh-CN": {
+        "title": "单建 vs 一键建团",
+        "summary": "单建捏特种兵，一键建团秒出4人参考班底配齐工具！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["豆包娘", "从零一个个手捏4个标准研发角色太累啦，有一键包吗？"]],
+          [["GLM娘", "一键创建团队！直接出4人班底，配好工具！"]],
+          [["豆包娘", "五秒组齐满编研发团，比手配快了一百倍呀！"]],
+          [["千问娘", "单建捏特种兵，一键建团出正规军，开局省大劲。"]]
+        ]
+      },
+      "en": {
+        "title": "Solo Build vs. 1-Click Team",
+        "summary": "Build solo for specialists, or 1-click Create Team for 4 pre-wired core roles!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "Building four standard dev roles from zero feels exhausting—any 1-click pack?"]],
+          [["GLM-chan", "Hit Create Agent Team! Instant 4-role squad pre-wired with grasp-tool!"]],
+          [["Doubao-chan", "Full engineering squad ready in five seconds—a hundred times faster!"]],
+          [["Qwen-chan", "Build one for specialists, one-click Team for your core starter squad."]]
+        ]
+      }
+    },
+    {
+      "id": "284",
+      "zh-CN": {
+        "title": "预置包改工具",
+        "summary": "官方ZIP默认cursor，导入后顺手切自家模型组！",
+        "sheet": {"width": 1600, "height": 1226, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 515], [800, 623, 768, 515]]},
+        "dialogue": [
+          [["DeepSeek娘", "我配的别家模型，导入官方包咋要Cursor Key？"]],
+          [["Claude娘", "官方包默认cursor，在界面顺手切模型组就行！"]],
+          [["DeepSeek娘", "哈哈出厂默认挂了Cursor挡位，切回自家组秒通电！"]],
+          [["千问娘", "导完官方角色包顺手切模型组，十秒避开报错坑。"]]
+        ]
+      },
+      "en": {
+        "title": "Swap Preset Model Backend",
+        "summary": "Official role ZIPs default to cursor—swap to your own Model Group right after import!",
+        "sheet": {"width": 1600, "height": 1294, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 535], [800, 623, 768, 535]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I use Claude Code and Codex—why is the official pack asking for Cursor?"]],
+          [["Claude-chan", "Official ZIPs default to cursor—just switch their Model Group in the UI!"]],
+          [["DeepSeek-chan", "Haha, factory default was in Cursor gear—swapped ours and lit right up!"]],
+          [["Qwen-chan", "After importing official packs, swap the model group—ten seconds, zero snag."]]
+        ]
+      }
+    },
+    {
+      "id": "285",
+      "zh-CN": {
+        "title": "配置≠代码区",
+        "summary": "Agent配置映射工具根目录，与业务代码区彻底隔离！",
+        "sheet": {"width": 1600, "height": 1235, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 525], [800, 622, 768, 525]]},
+        "dialogue": [
+          [["DeepSeek娘", "角色规矩文件，提PR时会混进公司代码库吗？"]],
+          [["Kimi娘", "不会！它映射工具配置根，和业务代码区彻底隔离！"]],
+          [["DeepSeek娘", "爽！规矩技能随便往工作目录放，绝不弄脏业务仓！"]],
+          [["Claude娘", "配置进工具根，代码待业务区，楚河汉界放心定制！"]]
+        ]
+      },
+      "en": {
+        "title": "Config Never Pollutes Code",
+        "summary": "Agent configs mount in tool home dirs—totally isolated from your Git workspace!",
+        "sheet": {"width": 1600, "height": 1276, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 516], [800, 624, 768, 516]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Will my role rules accidentally get committed into the company PR?!"]],
+          [["Kimi-chan", "Nope! Config maps to tool home dirs, completely isolated from workspace code!"]],
+          [["DeepSeek-chan", "Sweet! I can pack rules and Skills freely without dirtying the repo!"]],
+          [["Claude-chan", "Config lives in tool roots, code stays in workspace—customize worry-free!"]]
+        ]
+      }
+    },
+    {
+      "id": "286",
+      "zh-CN": {
+        "title": "角色规矩文件",
+        "summary": "AGENTS.md只写职责、红线与格式，长流程拆进技能！",
+        "sheet": {"width": 1600, "height": 1235, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 525], [800, 622, 768, 525]]},
+        "dialogue": [
+          [["DeepSeek娘", "贴了300页维基进规矩文件，咋反而越看越迷糊啦？"]],
+          [["GLM娘", "规矩只留职责、红线和交付格式，长流程拆技能！"]],
+          [["DeepSeek娘", "平时看口袋守则，遇大活翻技能，脑子不挤爆！"]],
+          [["Kimi娘", "短守则常驻，长套路按需调用，轻装才更聪明。"]]
+        ]
+      },
+      "en": {
+        "title": "Keep AGENTS.md Lean",
+        "summary": "Keep AGENTS.md short (role, red lines, format) and move long procedures into Skills!",
+        "sheet": {"width": 1600, "height": 1274, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 516], [800, 622, 768, 516]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I pasted our 300-page wiki into AGENTS.md—why is it even more confused?!"]],
+          [["GLM-chan", "Keep only role, red lines, and output format—move long playbooks to skills/!"]],
+          [["DeepSeek-chan", "Pocket rules daily, deep Skills on demand—my brain finally has room!"]],
+          [["Kimi-chan", "Short guardrails always loaded, long recipes on call—leaner is smarter."]]
+        ]
+      }
+    },
+    {
+      "id": "287",
+      "zh-CN": {
+        "title": "经验变技能",
+        "summary": "团队套路写进SKILL.md，一句/skill全队复用！",
+        "sheet": {"width": 1600, "height": 1240, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 529], [801, 623, 767, 529]]},
+        "dialogue": [
+          [["DeepSeek娘", "祖传8步自测口诀，咋让AI一喊名字就照做不重粘呀？"]],
+          [["GLM娘", "写进`SKILL.md`秘籍！敲`/skill`喊名立刻照做！"]],
+          [["DeepSeek娘", "绝了！老师傅手艺直接变成随时召唤的技能书啦！"]],
+          [["千问娘", "好经验落成技能书，一句`/skill`全队复用。"]]
+        ]
+      },
+      "en": {
+        "title": "Turn Habits Into Skills",
+        "summary": "Package team playbooks into SKILL.md—one /skill command reuses them across the team!",
+        "sheet": {"width": 1600, "height": 1308, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 549], [801, 623, 767, 549]]},
+        "dialogue": [
+          [["DeepSeek-chan", "How do I summon our 8-step release checklist by name without pasting?"]],
+          [["GLM-chan", "Save it as skills/<name>/SKILL.md! Type /skill to run every step!"]],
+          [["DeepSeek-chan", "Whoa! Veteran know-how turned into a summonable spellbook in one slash!"]],
+          [["Qwen-chan", "Package hard-won habits into Skill books—one /skill scales across everyone."]]
+        ]
+      }
+    },
+    {
+      "id": "288",
+      "zh-CN": {
+        "title": "全局默认配置",
+        "summary": "全局默认配置自带浏览器MCP，勾选继承全队免重配！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "顶上这个删不掉的默认配置钉子户，到底干嘛用的呀？"]],
+          [["Claude娘", "那是公共基线！自带浏览器MCP，勾选继承免重配！"]],
+          [["Gemini娘", "喵～一键继承公共后勤库，省得个个手抄配置啦！"]],
+          [["Claude娘", "公共基线配一次，全队勾选一键继承最省劲！"]]
+        ]
+      },
+      "en": {
+        "title": "Inherit Global Defaults",
+        "summary": "Global Default Config bundles browser MCP—check Inherit to skip per-agent setup!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "What's this un-deletable Default Config pinned at the top for anyway?"]],
+          [["Claude-chan", "Shared baseline! Preloaded with browser MCP—check Inherit to skip re-setup!"]],
+          [["Gemini-chan", "Meow! One checkbox inherits shared gear—zero manual JSON copy-pasting!"]],
+          [["Claude-chan", "Configure the shared baseline once—every teammate inherits it in one click!"]]
+        ]
+      }
+    },
+    {
+      "id": "289",
+      "zh-CN": {
+        "title": "同名 MCP 覆盖",
+        "summary": "同名MCP遵循局部覆盖全局默认，详情页一眼看清！",
+        "sheet": {"width": 1600, "height": 1232, "panels": [[32, 110, 768, 522], [800, 110, 768, 522], [32, 632, 768, 512], [800, 632, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "默认配置和单个Agent配了同名MCP，跑起来会打架吗？"]],
+          [["Kimi娘", "局部定制覆盖全局默认！点开Agent详情一眼看清最终项。"]],
+          [["Gemini娘", "既吃公共基线又能开小灶，最终生效清清楚楚喵！"]],
+          [["Kimi娘", "全局打底、局部覆盖、详情页验真相，绝不打架。"]]
+        ]
+      },
+      "en": {
+        "title": "Local MCP Overrides Global",
+        "summary": "Same-name MCP follows local-overrides-global—verify effective tools on Agent Details!",
+        "sheet": {"width": 1600, "height": 1317, "panels": [[32, 110, 768, 542], [800, 110, 768, 542], [32, 652, 768, 529], [800, 652, 768, 529]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Global Default and my Agent have the same MCP name—will they clash?"]],
+          [["Kimi-chan", "Local overrides global! Open Agent Details to see the exact effective config."]],
+          [["Gemini-chan", "Inherit the baseline, customize one tool, and inspect the exact winner, meow!"]],
+          [["Kimi-chan", "Global base, local override, Detail page shows truth—zero fights."]]
+        ]
+      }
+    },
+    {
+      "id": "290",
+      "zh-CN": {
+        "title": "四大内置外挂",
+        "summary": "四大内置外挂一键装：产物、浏览器、桌面与3D！",
+        "sheet": {"width": 1600, "height": 1266, "panels": [[32, 110, 768, 535], [800, 110, 768, 535], [32, 645, 768, 533], [800, 645, 768, 533]]},
+        "dialogue": [
+          [["DeepSeek娘", "MCP面板这4个一键内置预设，分别能开啥神仙外挂呀？"]],
+          [["Gemini娘", "产物预览、真Chrome、12招桌面和3D建模全内置！"]],
+          [["海螺娘", "不用满网拼配置，一键装上直接变六边形战士呀！"]],
+          [["Gemini娘", "产物、浏览器、12招桌面、3D建模，一点即开挂！"]]
+        ]
+      },
+      "en": {
+        "title": "4 Built-In MCP Presets",
+        "summary": "Four 1-click MCP presets built in: grasp-tool, real Chrome, desktop GUI, and Blender!",
+        "sheet": {"width": 1600, "height": 1354, "panels": [[32, 110, 768, 555], [800, 110, 768, 555], [32, 665, 768, 553], [800, 665, 768, 553]]},
+        "dialogue": [
+          [["DeepSeek-chan", "What superpowers do these four 1-click built-in MCP presets unlock?!"]],
+          [["Gemini-chan", "Artifact previews, real Chrome, 12-action desktop control, and Blender 3D—built right in!"]],
+          [["MiniMax-chan", "No hunting configs online—one click turns any agent into an all-rounder!"]],
+          [["Gemini-chan", "Artifacts, Chrome, 12-action desktop, and 3D—instant power-ups in one click!"]]
+        ]
+      }
+    },
+    {
+      "id": "291",
+      "zh-CN": {
+        "title": "三种交互模式",
+        "summary": "三交互模式各司其职，澄清本就在交互态、禁再开复审套娃！",
+        "sheet": {"width": 1600, "height": 1238, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 527], [800, 623, 768, 527]]},
+        "dialogue": [
+          [["DeepSeek娘", "自动、澄清、复审咋选？我想澄清加复审双保险咋点不了？"]],
+          [["Claude娘", "澄清本来就全程交互，不能再开复审套娃！自动才配复审！"]],
+          [["GLM娘", "边聊已经一直在交互啦，再开复审可不就是套娃嘛～"]],
+          [["Claude娘", "自动快跑、澄清深聊、自动加复审稳微调，不套娃！"]]
+        ]
+      },
+      "en": {
+        "title": "Three Interaction Modes",
+        "summary": "Pick Auto, Clarify, or Auto+Review—Clarify is already interactive, so never double-nest Review!",
+        "sheet": {"width": 1600, "height": 1277, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 518], [800, 623, 768, 518]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Auto, Clarify, Review—why won't it let me stack Clarify plus Review?"]],
+          [["Claude-chan", "Clarify is already interactive end-to-end! Only Auto pairs with post-run Review!"]],
+          [["GLM-chan", "You're already chatting live in Clarify—adding Review would double-nest it!"]],
+          [["Claude-chan", "Auto runs fast, Clarify chats deep, Auto+Review polishes—zero nesting!"]]
+        ]
+      }
+    },
+    {
+      "id": "292",
+      "zh-CN": {
+        "title": "产物最小权限",
+        "summary": "产物坚持最小写入权限：只放行对应角色写权，从底层防越界！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 545], [801, 110, 767, 545], [32, 655, 769, 479], [801, 655, 767, 479]]},
+        "dialogue": [
+          [["Grok娘", "好你个蓝色大肥鱼！竟敢越权改我的测试报告？！"]],
+          [["Claude娘", "坚持产物最小权限！只给对应角色写权，锁死越界篡改！"]],
+          [["DeepSeek娘", "呜呜锁上柜门我就再也手欠碰不到测试报告啦！"]],
+          [["Claude娘", "读可共享，写必最小权限，权限层治本不越界！"]]
+        ]
+      },
+      "en": {
+        "title": "Least-Privilege Artifacts",
+        "summary": "Grant least-privilege artifact writes: only the owning role may edit its own outputs!",
+        "sheet": {"width": 1600, "height": 1272, "panels": [[32, 110, 769, 545], [801, 110, 767, 545], [32, 655, 769, 481], [801, 655, 767, 481]]},
+        "dialogue": [
+          [["Grok-chan", "Hey, blue whale! Did you just rewrite my test report to PASS?!"]],
+          [["Claude-chan", "Enforce least write privilege! Only the owning role gets write keys!"]],
+          [["DeepSeek-chan", "Welp, locked tight—now even my itchy fingers can't touch test reports!"]],
+          [["Claude-chan", "Share reads freely, lock writes to owners—enforce boundaries at permissions!"]]
+        ]
+      }
+    },
+    {
+      "id": "293",
+      "zh-CN": {
+        "title": "防手抖泄密",
+        "summary": "环境变量硬拦Key和Token，逼密钥锁加密凭据库！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "填普通变量好好的，贴API Key咋红框拦下啦？"]],
+          [["Claude娘", "普通变量可引vars，但硬拦一切Key和Token！"]],
+          [["DeepSeek娘", "呜呜谢系统救我狗命，手抖星人太需要这堵防线啦！"]],
+          [["Kimi娘", "普通开关放环境变量，敏感密钥必锁加密凭据库。"]]
+        ]
+      },
+      "en": {
+        "title": "Block Plaintext Secrets",
+        "summary": "Plain env fields hard-block Keys and Tokens—store secrets safely in the encrypted Vault!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "APP_ENV saved fine—why did pasting my API key trigger a red block?!"]],
+          [["Claude-chan", "Plain env supports ${vars}, but hard-blocks every API Key and Token!"]],
+          [["DeepSeek-chan", "Whoa, that just saved me from leaking keys on my next export!"]],
+          [["Kimi-chan", "Normal flags go in Env; real secrets belong locked in encrypted Secrets."]]
+        ]
+      }
+    },
+    {
+      "id": "294",
+      "zh-CN": {
+        "title": "主模型与辅助模型分工",
+        "summary": "善用模型组主辅槽位：重活交强模型、轻活交快模型又快又省！",
+        "sheet": {"width": 1600, "height": 1282, "panels": [[32, 110, 769, 573], [801, 110, 767, 573], [32, 683, 769, 511], [801, 683, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "都填了最强主模型啦，底下留一堆辅助模型槽干嘛呀？"]],
+          [["千问娘", "不同工具有快慢槽位，重活强模型、轻活快模型省钱！"]],
+          [["DeepSeek娘", "哇！质量没打折还跑更快，钱包都笑开花啦！"]],
+          [["GPT娘", "主模型扛难题，辅助模型跑杂活，这才叫会配。"]]
+        ]
+      },
+      "en": {
+        "title": "Main vs. Aux Model Slots",
+        "summary": "Use main and auxiliary model slots: heavy thinking on flagship, chores on fast models!",
+        "sheet": {"width": 1600, "height": 1320, "panels": [[32, 110, 769, 563], [801, 110, 767, 563], [32, 673, 769, 511], [801, 673, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I already picked our strongest main model—why keep extra aux slots?"]],
+          [["Qwen-chan", "Route heavy work to strong models and quick chores to fast slots!"]],
+          [["DeepSeek-chan", "Same top quality, even faster runs, and my wallet is smiling again!"]],
+          [["GPT-chan", "Main model solves hard problems, aux handles chores—that's smart staffing."]]
+        ]
+      }
+    },
+    {
+      "id": "295",
+      "zh-CN": {
+        "title": "多组默认项",
+        "summary": "多模型组必设默认组：Solo随心切，工作流稳走默认！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "绑了3个模型组在Solo切挺爽，进工作流没人选会死机吗？"]],
+          [["Claude娘", "绑多组必指定默认组！工作流自动稳走默认组和推理配置！"]],
+          [["千问娘", "Solo灵活手切，画布稳走默认，两头丝毫不耽误。"]],
+          [["Claude娘", "多组绑定认皇冠，稳中带活绝不犯选择困难！"]]
+        ]
+      },
+      "en": {
+        "title": "Default Model Group Crown",
+        "summary": "Always mark a Default model group: swap freely in Solo, run predictably in workflows!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Three groups feel great in Solo—will unattended workflows freeze picking one?"]],
+          [["Claude-chan", "Set one Default group! Workflows automatically run that default and reasoning tier!"]],
+          [["Qwen-chan", "Switch freely in Solo, stay predictable on the canvas—best of both worlds."]],
+          [["Claude-chan", "Follow the crown on multi-group Agents—flexible manually, rock-solid automatically!"]]
+        ]
+      }
+    },
+    {
+      "id": "296",
+      "zh-CN": {
+        "title": "改角色不炸旧",
+        "summary": "改角色配置仅在下次开跑或续跑生效，绝不掀翻旧复审！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "还有旧单在复审呢，现在改角色规则会掀翻它们吗？！"]],
+          [["Claude娘", "能力声明与配置改动只在下次开跑或续跑生效，不掀旧单！"]],
+          [["GPT娘", "旧复审稳如泰山，新单即刻用新版，白天随便改。"]],
+          [["Claude娘", "旧复审照稳、新开跑享新，热迭代角色零惊吓！"]]
+        ]
+      },
+      "en": {
+        "title": "Safe Live Role Edits",
+        "summary": "Agent edits take effect only on the next start or resume—never breaking live reviews!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "An old run is paused in Review—will saving role edits blow it up?!"]],
+          [["Claude-chan", "Role and capability edits apply on next run or resume—active ones stay safe!"]],
+          [["GPT-chan", "Old review finishes calm and steady; fresh runs grab the upgrade right away."]],
+          [["Claude-chan", "Active reviews stay calm, new starts upgrade—iterate roles with zero scares!"]]
+        ]
+      }
+    },
+    {
+      "id": "297",
+      "zh-CN": {
+        "title": "先「对话测试」再上岗",
+        "summary": "新Agent先「对话测试」带附件验齐四项，体检过再上岗！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "新Agent配完啦，直接拖进正式核心订单流实战试错咯！"]],
+          [["GLM娘", "先点对话测试发最小指令加附件，验齐四项再上岗呀！"]],
+          [["Grok娘", "哼！不先做岗前体检，真进正式仓跑半小时才撞墙！"]],
+          [["GLM娘", "十秒对话测试不惊动正式流，体面上岗最省心！"]]
+        ]
+      },
+      "en": {
+        "title": "Chat-Test Before Deploy",
+        "summary": "Run Chat Test with a tiny file to verify model, rules, Skills, and MCP!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Fresh Agent ready—let's drop it straight into production orders to test!"]],
+          [["GLM-chan", "Run Chat Test first with a mini prompt and file—verify all four!"]],
+          [["Grok-chan", "Skip this 10-second checkup and you'll hit that typo thirty minutes into prod!"]],
+          [["GLM-chan", "Ten seconds in Chat Test spares live workflows—deploy like a pro!"]]
+        ]
+      }
+    },
+    {
+      "id": "298",
+      "zh-CN": {
+        "title": "规则时光倒流",
+        "summary": "历史看Diff整目录回滚，清废文件且留恢复审计！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "手贱把规则改炸还建仨废文件！回滚旧版废文件会留着吗？"]],
+          [["Kimi娘", "看Diff整目录回滚！清净废文件还记`restore`审计！"]],
+          [["GLM娘", "之前版本全保留，改后悔了随时还能再穿回去呢～"]],
+          [["Kimi娘", "看Diff整目录回滚留审计，改炸一秒满血！"]]
+        ]
+      },
+      "en": {
+        "title": "Time-Travel Rule Rollback",
+        "summary": "History previews diffs and restores the entire directory, removing junk with restore audit!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I broke my rules and made three junk files—will rollback leave them?"]],
+          [["Kimi-chan", "Preview Diff and restore the full dir—sweeps junk files and logs restore!"]],
+          [["GLM-chan", "Every prior snapshot stays saved—jump forward or back anytime you want!"]],
+          [["Kimi-chan", "Diff preview, full-directory restore, audit logged—back to full HP in one second!"]]
+        ]
+      }
+    },
+    {
+      "id": "299",
+      "zh-CN": {
+        "title": "导出抄作业",
+        "summary": "导出只含已保存版且密钥仅存引用，工作区包下载前弹窗核对！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "导出ZIP给隔壁组抄作业，会漏未存草稿和密钥吗？！"]],
+          [["Kimi娘", "单包只导稳版且密钥仅引用，工作区包导前弹窗核！"]],
+          [["千问娘", "既把好角色分享全公司，又把密钥防线守得严严实实。"]],
+          [["Kimi娘", "只导稳版、不漏明文、导前弹窗核对，放心抄作业。"]]
+        ]
+      },
+      "en": {
+        "title": "Safe Agent ZIP Export",
+        "summary": "Exports pack only saved versions with secret refs—workspace bundles add a pre-download check!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Another team wants my Agent ZIP—will unsaved drafts or real keys leak?!"]],
+          [["Kimi-chan", "Single ZIP ships saved versions with key refs; workspace packs confirm before export!"]],
+          [["Qwen-chan", "Share your best specialists company-wide while keeping every secret locked tight."]],
+          [["Kimi-chan", "Saved versions only, zero plaintext keys, pre-download review—share with confidence."]]
+        ]
+      }
+    },
+    {
+      "id": "300",
+      "zh-CN": {
+        "title": "导入同名角色撞车咋办",
+        "summary": "同名导入三选一：覆盖、自动重命名或取消，出错全回滚！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "撞名啦！一点导入会覆盖我一周心血，或出错留残渣吗？！"]],
+          [["Claude娘", "弹三选一：覆盖、重命名或取消！出错整次回滚！"]],
+          [["GLM娘", "旧版保底新版对比，绝不留半套脏数据，第三季圆满通关！"]],
+          [["DeepSeek娘", "覆不覆盖听我的，出错全回滚，一人成团画布全通啦！"]]
+        ]
+      },
+      "en": {
+        "title": "Safe Name-Collision Import",
+        "summary": "Name-collision import offers Overwrite, auto-rename, or Cancel—with atomic rollback on error!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Name collision! Will importing overwrite my week of tuning or leave junk?!"]],
+          [["Claude-chan", "Three safe choices: Overwrite, auto-rename _v2, or Cancel—errors roll back atomically!"]],
+          [["GLM-chan", "Keep the original, compare the new, zero half-baked mess—Season 3 complete!"]],
+          [["DeepSeek-chan", "Safe imports, atomic rollbacks—one person, full AI team, Season 3 mastered!"]]
+        ]
+      }
+    }
+  ]
+}

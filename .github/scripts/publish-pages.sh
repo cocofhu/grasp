@@ -28,6 +28,10 @@ if [[ ! -f "$src/index.html" ]]; then
   echo "missing ${src}/index.html — run docs build first" >&2
   exit 1
 fi
+if [[ -e "$src/.comics-preview-only" ]]; then
+  echo "Cannot publish a lightweight or incomplete comic build. Run npm run comics:fetch and npm run build -- --require-comics in docs/." >&2
+  exit 1
+fi
 
 work="$(mktemp -d)"
 ssh_dir="$(mktemp -d)"

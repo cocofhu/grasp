@@ -35,6 +35,14 @@ describe('locale guard', () => {
     }
   })
 
+  it('uses the same named parameters in both API error catalogs', () => {
+    const params = (text: string) => [...new Set(text.match(/\{\w+\}/g))].sort()
+    const english = new Map(en)
+    for (const [key, value] of zh.filter(([key]) => key.startsWith('errors.'))) {
+      expect(params(value), key).toEqual(params(english.get(key) || ''))
+    }
+  })
+
   it('zh-CN and en have the same keys', () => {
     const zhKeys = new Set(zh.map(([k]) => k))
     const enKeys = new Set(en.map(([k]) => k))

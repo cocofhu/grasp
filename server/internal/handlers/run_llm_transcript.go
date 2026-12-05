@@ -81,7 +81,7 @@ func promptBefore(at string, startedAt *time.Time) bool {
 func (h *Handlers) RunLlmTranscript(c *gin.Context) {
 	runID := c.Param("id")
 	if _, ok := h.Runs.Get(runID); !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	states := h.Runs.States(runID)

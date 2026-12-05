@@ -1,0 +1,508 @@
+{
+  "number": 3,
+  "season": 1,
+  "title": {"zh-CN": "Solo 会话", "en": "Solo sessions"},
+  "description": {"zh-CN": "从创建会话到打开预览，跑通第一次任务。", "en": "Run one task, from creating the session to opening the preview."},
+  "episodes": [
+    {
+      "id": "041",
+      "zh-CN": {
+        "title": "秒切 Solo 模式",
+        "summary": "输入框上方一键切 Solo，像发微信一样零阻力开工！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["豆包娘", "首页默认工作流，想拉AI查小问题去哪建？"]],
+          [["GLM娘", "输入框上方一点切Solo，选好Agent和模型就聊！"]],
+          [["豆包娘", "像发微信一样顺手，不用先画流程节点！"]],
+          [["GLM娘", "一点切Solo，打字即开工，探路零阻力！"]]
+        ]
+      },
+      "en": {
+        "title": "Instant Solo Switch",
+        "summary": "Click Solo above the input box—start chatting with zero friction!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "Home opens in Workflow—where do I ask AI one quick question?"]],
+          [["GLM-chan", "Tap Solo above the box, pick an agent and model, and chat!"]],
+          [["Doubao-chan", "Smooth as texting a friend—no flowchart setup needed at all!"]],
+          [["GLM-chan", "One click into Solo—type and roll with zero resistance!"]]
+        ]
+      }
+    },
+    {
+      "id": "042",
+      "zh-CN": {
+        "title": "开局三连选",
+        "summary": "Agent 定规矩、模型定智商，不选仓库也能白纸写原型！",
+        "sheet": {"width": 1600, "height": 1263, "panels": [[32, 110, 768, 554], [800, 110, 768, 554], [32, 664, 768, 511], [800, 664, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "开Solo要选这仨，不选仓库会报错崩掉吗？"]],
+          [["千问娘", "Agent定规矩，模型定智商，仓库定食材！"]],
+          [["DeepSeek娘", "咦没崩！不选仓库它干啥去？"]],
+          [["Gemini娘", "给你一张干净白纸，从零写原型跑脚本照干！"]]
+        ]
+      },
+      "en": {
+        "title": "Three Startup Dropdowns",
+        "summary": "Agent sets rules, Model brings brains—skip Repo for a blank canvas!",
+        "sheet": {"width": 1600, "height": 1253, "panels": [[32, 110, 768, 544], [800, 110, 768, 544], [32, 654, 768, 511], [800, 654, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Three dropdowns to start Solo—will leaving Repo blank crash it?"]],
+          [["Qwen-chan", "Agent sets the rules, Model brings brains, and Repo holds ingredients!"]],
+          [["DeepSeek-chan", "Hey, no crash! What can it do without a repo?"]],
+          [["Gemini-chan", "You get a clean blank canvas—build prototypes or scripts from scratch!"]]
+        ]
+      }
+    },
+    {
+      "id": "043",
+      "zh-CN": {
+        "title": "破冰第一句",
+        "summary": "破冰发一句只读检查，10 秒看见工具回传即算通车！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 770, 513], [802, 110, 766, 513], [32, 623, 770, 511], [802, 623, 766, 511]]},
+        "dialogue": [
+          [["豆包娘", "第一句发啥，才能10秒验明它真连上沙箱？"]],
+          [["GLM娘", "发：列工作区文件，查系统版本，先别改代码！"]],
+          [["豆包娘", "真翻了文件敲了命令，而且一行代码没动！"]],
+          [["Claude娘", "看见真实工具回传就算通车，零风险验货！"]]
+        ]
+      },
+      "en": {
+        "title": "Your First Icebreaker",
+        "summary": "Start with a read-only check—see tool results in 10 seconds!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 770, 513], [802, 110, 766, 513], [32, 623, 770, 511], [802, 623, 766, 511]]},
+        "dialogue": [
+          [["Doubao-chan", "What's the best first prompt to verify the sandbox in 10 seconds?"]],
+          [["GLM-chan", "Try: 'List workspace files, check OS version, and don't edit code!'"]],
+          [["Doubao-chan", "It really checked the files and OS—without touching one line!"]],
+          [["Claude-chan", "Real tool output means green light—zero-risk sandbox smoke test!"]]
+        ]
+      }
+    },
+    {
+      "id": "044",
+      "zh-CN": {
+        "title": "还在「准备中」",
+        "summary": "看到「准备中」别乱刷新，后台正在开沙箱铺红毯！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 529], [801, 110, 767, 529], [32, 639, 769, 495], [801, 639, 767, 495]]},
+        "dialogue": [
+          [["DeepSeek娘", "好几秒没吐字一直『准备中』，是不是卡死了？！"]],
+          [["GLM娘", "别刷新！后台正现开沙箱、拉代码、配工具！"]],
+          [["DeepSeek娘", "状态变思考、冒出工具步骤，就说明备齐啦？"]],
+          [["GPT娘", "准备中是在铺红毯，台子搭好一路狂飙。"]]
+        ]
+      },
+      "en": {
+        "title": "Stuck on Preparing?",
+        "summary": "Don't refresh on 'Preparing'—Grasp is spinning up your sandbox!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 529], [801, 110, 767, 529], [32, 639, 769, 495], [801, 639, 767, 495]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Still stuck on 'Preparing' after several seconds—did it freeze?!"]],
+          [["GLM-chan", "Don't refresh! Backstage it's booting your sandbox, pulling code, and prepping tools!"]],
+          [["DeepSeek-chan", "Once it switches to Thinking and prints tool steps, we're rolling?"]],
+          [["GPT-chan", "Preparing just rolls out the red carpet—then it flies."]]
+        ]
+      }
+    },
+    {
+      "id": "045",
+      "zh-CN": {
+        "title": "在干活还是说完了",
+        "summary": "看进度条知动向、看停止钮识完工，人机配合不抢话！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["豆包娘", "屏幕一直跳，咋分清它还在忙还是说完了？"]],
+          [["Claude娘", "看两信号：实时进度条，以及红亮的停止钮！"]],
+          [["豆包娘", "停止钮亮就在忙，等结论落地恢复再接话！"]],
+          [["Claude娘", "看进度知动向，看停止识完工，绝不抢话！"]]
+        ]
+      },
+      "en": {
+        "title": "Still Working or Done?",
+        "summary": "Watch the progress bar and red Stop button—never interrupt mid-turn!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "Logs keep scrolling—how do I tell if it's busy or finished?"]],
+          [["Claude-chan", "Check two cues: the live progress bar and the glowing red Stop button!"]],
+          [["Doubao-chan", "Red Stop means busy; once the answer lands and Send returns, I reply!"]],
+          [["Claude-chan", "Progress shows motion, Stop shows busy—smooth teamwork, zero cross-talk!"]]
+        ]
+      }
+    },
+    {
+      "id": "046",
+      "zh-CN": {
+        "title": "别打字，直接点卡",
+        "summary": "点卡免打字，推荐省力、自选补充守规矩！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["豆包娘", "突然弹张带『推荐』的选择卡，必须选推荐吗？"]],
+          [["GLM娘", "这是ask_question卡！合适直接一键点推荐！"]],
+          [["Grok娘", "不爽也能自选，旁边还能硬塞自家规矩！"]],
+          [["GLM娘", "能点卡就别狂敲字，推荐省力、自选守规矩！"]]
+        ]
+      },
+      "en": {
+        "title": "Click Cards, Skip Typing",
+        "summary": "Tap option cards instead of typing—take Recommended or add your own rules!",
+        "sheet": {"width": 1600, "height": 1236, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 525], [800, 623, 768, 525]]},
+        "dialogue": [
+          [["Doubao-chan", "A choice card popped up with 'Recommended'—am I forced to pick it?"]],
+          [["GLM-chan", "That's an ask_question card! If the default fits, one click and done!"]],
+          [["Grok-chan", "Disagree? Pick another option and slip your own rules in the note!"]],
+          [["GLM-chan", "Click instead of typing—Recommended saves effort, custom notes guard your rules!"]]
+        ]
+      }
+    },
+    {
+      "id": "047",
+      "zh-CN": {
+        "title": "表单与放大预览",
+        "summary": "ask_form 配演示预览，一键放大看清再填！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["豆包娘", "要填网址的表单，旁边演示图小得像邮票！"]],
+          [["Gemini娘", "ask_form配demoHtml，点放大全屏看！"]],
+          [["豆包娘", "先开大窗验清楚再填表，再也不用瞎猜！"]],
+          [["Kimi娘", "demoHtml一键放大，看爽了再交ask_form！"]]
+        ]
+      },
+      "en": {
+        "title": "Forms & Full-Screen Preview",
+        "summary": "Expand demoHtml full-screen first, then submit your ask_form with confidence!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["Doubao-chan", "This form wants a URL, but its demo thumbnail is stamp-sized!"]],
+          [["Gemini-chan", "ask_form pairs with demoHtml—hit Expand to inspect it full-screen!"]],
+          [["Doubao-chan", "Check the big live view first, then submit—zero blind guessing!"]],
+          [["Kimi-chan", "Expand demoHtml in one click—inspect cleanly before sending ask_form!"]]
+        ]
+      }
+    },
+    {
+      "id": "048",
+      "zh-CN": {
+        "title": "查它到底干了啥",
+        "summary": "展开工具调用时间线，AI 读了啥敲了啥全程像黑匣子！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 515], [800, 110, 768, 515], [32, 625, 768, 509], [800, 625, 768, 509]]},
+        "dialogue": [
+          [["Grok娘", "就甩四个字『已修复完』，鬼知道你干了啥！"]],
+          [["Kimi娘", "点开工具时间线！读的文件、敲的命令全透明！"]],
+          [["Grok娘", "连中途踩坑怎么修回来都留黑匣子，装不了蒜！"]],
+          [["Kimi娘", "不听口头汇报，工具时间线全程摊在阳光下！"]]
+        ]
+      },
+      "en": {
+        "title": "See What AI Actually Did",
+        "summary": "Open the tool timeline—every file read and command stays transparent!",
+        "sheet": {"width": 1600, "height": 1241, "panels": [[32, 110, 768, 515], [800, 110, 768, 515], [32, 625, 768, 528], [800, 625, 768, 528]]},
+        "dialogue": [
+          [["Grok-chan", "Just two words—'All fixed'? How do I know what you touched?!"]],
+          [["Kimi-chan", "Open the Tool Timeline—every file read and command run is right here!"]],
+          [["Grok-chan", "Even the bug it hit and fixed is recorded like a black box!"]],
+          [["Kimi-chan", "Skip vague promises—the Tool Timeline puts every action in broad daylight!"]]
+        ]
+      }
+    },
+    {
+      "id": "049",
+      "zh-CN": {
+        "title": "一键复制 + 画图",
+        "summary": "代码块悬停一键复制，mermaid 聊天原地渲染流程图！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "每次拖鼠标复制代码块，手一滑就选歪！"]],
+          [["GLM娘", "别拖啦！悬停右上角点『一键复制』秒进剪贴板！"]],
+          [["DeepSeek娘", "哇！mermaid不用贴外部网站，直接原地画图？！"]],
+          [["Gemini娘", "一键抄代码、mermaid原地出图，汇报颜值拉满！"]]
+        ]
+      },
+      "en": {
+        "title": "One-Click Copy & Diagrams",
+        "summary": "Hover to one-click copy code, and render Mermaid flowcharts inline!",
+        "sheet": {"width": 1600, "height": 1227, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 517], [800, 622, 768, 517]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Dragging to highlight code blocks always slips at the very last line!"]],
+          [["GLM-chan", "Stop dragging! Hover top-right and hit Copy—straight to your clipboard!"]],
+          [["DeepSeek-chan", "Whoa! Mermaid draws clean diagrams right in chat without external sites?!"]],
+          [["Gemini-chan", "One-click copy and native Mermaid charts—instant presentation-ready output!"]]
+        ]
+      }
+    },
+    {
+      "id": "050",
+      "zh-CN": {
+        "title": "先看别乱动",
+        "summary": "先说「只读排查、确认再改」，管住 AI 不擅自大动土！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 516], [801, 110, 767, 516], [32, 626, 769, 508], [801, 626, 767, 508]]},
+        "dialogue": [
+          [["DeepSeek娘", "只想让它找老按钮，怕它太勤快上来乱改！"]],
+          [["Claude娘", "先立规矩：只读排查、列文件和方案，确认再动！"]],
+          [["DeepSeek娘", "真的一行没动！看完方案点头它才动扳手？"]],
+          [["Claude娘", "一句『只读排查』管住手，绝不擅自大拆大建！"]]
+        ]
+      },
+      "en": {
+        "title": "Look First, Don't Touch",
+        "summary": "Say 'read-only check, confirm before editing' so AI never overreaches!",
+        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 769, 527], [801, 110, 767, 527], [32, 637, 769, 508], [801, 637, 767, 508]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I just want to locate an old button—what if AI rewrites 30 files?!"]],
+          [["Claude-chan", "Set one boundary first: 'Read-only check—list files and plan before editing!'"]],
+          [["DeepSeek-chan", "Not one line touched! It waits for my nod before picking up wrenches?"]],
+          [["Claude-chan", "One 'read-only check' rule keeps AI hands steady—zero surprise remodels!"]]
+        ]
+      }
+    },
+    {
+      "id": "051",
+      "zh-CN": {
+        "title": "跑偏了赶紧刹停",
+        "summary": "发现跑偏秒拍红色「停止」，省回滚功夫更省 Token！",
+        "sheet": {"width": 1600, "height": 1224, "panels": [[32, 110, 769, 515], [801, 110, 767, 515], [32, 625, 769, 511], [801, 625, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "坏了！它跑去改支付页了，咋拦脱缰野马？！"]],
+          [["Claude娘", "立刻拍输入框旁红色『停止』键，一秒急刹！"]],
+          [["DeepSeek娘", "真的一点就定住啦！没把无关文件全改花！"]],
+          [["千问娘", "苗头不对立刻刹停，省回滚更省真金Token！"]]
+        ]
+      },
+      "en": {
+        "title": "Hit the Emergency Brake",
+        "summary": "Going off track? Hit red Stop instantly—save rollbacks and tokens!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Uh oh! It's editing the Payment page—how do I stop this runaway train?!"]],
+          [["Claude-chan", "Smack the red Stop button right by the input box—instant emergency brake!"]],
+          [["DeepSeek-chan", "It froze on the spot! Unrelated files stayed totally untouched!"]],
+          [["Qwen-chan", "Brake early when it drifts—save cleanup time and real token cash!"]]
+        ]
+      }
+    },
+    {
+      "id": "052",
+      "zh-CN": {
+        "title": "边跑边补需求",
+        "summary": "边跑边补需求，不急排队接力、火急点「立即引导」！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["豆包娘", "忘写导出带表头！必须干等它跑完这轮吗？"]],
+          [["GLM娘", "直接发！自动进底部排队区，跑完立刻接上！"]],
+          [["豆包娘", "火急点『立即引导』，还能中途把话塞进耳朵？！"]],
+          [["GLM娘", "不急排队接力，火急立即引导，节奏全由你！"]]
+        ]
+      },
+      "en": {
+        "title": "Add Details Mid-Run",
+        "summary": "Send extra notes anytime—Queue for next turn or Steer Now for urgent tweaks!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "Forgot to say 'include CSV headers'! Do I have to wait it out?"]],
+          [["GLM-chan", "Just send it! It joins the bottom Queue and runs automatically next!"]],
+          [["Doubao-chan", "Urgent? Hit 'Steer Now' to whisper directions straight into the active turn?!"]],
+          [["GLM-chan", "Queue for non-urgent follow-ups, Steer Now for emergencies—you hold the wheel!"]]
+        ]
+      }
+    },
+    {
+      "id": "053",
+      "zh-CN": {
+        "title": "叫停后的现场",
+        "summary": "急刹后先点右上角「更改」清点现场，摸清底数再纠偏！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "半路叫停好心里发毛，鬼知道它改了哪几个文件？"]],
+          [["Kimi娘", "点右上角『更改』，改过的文件和行号全清清楚楚！"]],
+          [["DeepSeek娘", "支付页完好无损！这下我放心发纠偏指令了！"]],
+          [["Claude娘", "刹停先看『更改』摸底数，再纠偏稳得一批！"]]
+        ]
+      },
+      "en": {
+        "title": "Inspect After Braking",
+        "summary": "After hitting Stop, click top-right Changes to inspect before steering!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Stopping mid-run feels sketchy—who knows which files it half-edited?"]],
+          [["Kimi-chan", "Click top-right 'Changes'—every modified file and line is crystal clear!"]],
+          [["DeepSeek-chan", "Payment page wasn't touched at all! Now I can steer back safely!"]],
+          [["Claude-chan", "Check 'Changes' right after braking—know the exact ground before steering!"]]
+        ]
+      }
+    },
+    {
+      "id": "054",
+      "zh-CN": {
+        "title": "亲手点点看",
+        "summary": "不用本地启服务，打开「应用预览」直接点活网页验货！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["豆包娘", "我本机不会启服务，咋亲自点一下试真假？"]],
+          [["Gemini娘", "点会话里的『应用预览』，沙箱真网页直投过来！"]],
+          [["豆包娘", "哇！不是假截图，是真能点、真能跑的活网页！"]],
+          [["Gemini娘", "本机零配置，打开『应用预览』亲手点两下验真伪！"]]
+        ]
+      },
+      "en": {
+        "title": "Click the Live App Yourself",
+        "summary": "Zero local setup—open App Preview to test the live sandbox web app!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "I can't spin up a dev server locally—how do I click-test it?"]],
+          [["Gemini-chan", "Open 'App Preview' inside the session—the live sandbox app streams straight in!"]],
+          [["Doubao-chan", "Whoa! Not a fake screenshot—it's a real clickable live web app!"]],
+          [["Gemini-chan", "Zero local install—pop open App Preview and test it with two clicks!"]]
+        ]
+      }
+    },
+    {
+      "id": "055",
+      "zh-CN": {
+        "title": "两处看代码改动",
+        "summary": "全局总账看「更改」，单轮返工盯「本轮改动」！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Grok娘", "右上角『更改』加底下『本轮改动』，放重了吧？"]],
+          [["Kimi娘", "没放重！『更改』看累计总账，『本轮改动』只看刚动！"]],
+          [["Grok娘", "返工验收点『本轮改动』，不用从五十个文件里捞针！"]],
+          [["Claude娘", "全局看『更改』，返工盯『本轮改动』，验收快十倍！"]]
+        ]
+      },
+      "en": {
+        "title": "Two Places to View Diffs",
+        "summary": "Check top-right Changes for the full total, This Turn for the latest tweak!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Grok-chan", "'Changes' up top AND 'This Turn' below—did they duplicate the button?"]],
+          [["Kimi-chan", "No duplicate! 'Changes' shows total diffs; 'This Turn' shows only the latest edit!"]],
+          [["Grok-chan", "Re-checking a fix in 'This Turn' beats hunting through 50 files!"]],
+          [["Claude-chan", "Full scope in 'Changes', latest tweak in 'This Turn'—10x faster review!"]]
+        ]
+      }
+    },
+    {
+      "id": "056",
+      "zh-CN": {
+        "title": "文件直接塞聊天里",
+        "summary": "send_file 直投聊天，表格 PDF 视频一键看！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["豆包娘", "CSV和PDF都在沙箱里，得背Linux命令拷出来？"]],
+          [["海螺娘", "用send_file直发！表、图、PDF和音视频都行！"]],
+          [["豆包娘", "居然能聊天里直接预览和一键下载，不用进沙箱！"]],
+          [["Gemini娘", "产物直投聊天框，小白点一下就验收完事！"]]
+        ]
+      },
+      "en": {
+        "title": "Drop Files Right Into Chat",
+        "summary": "send_file delivers spreadsheets, PDFs, and videos straight into chat!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "The CSV and PDF are inside /tmp—do I need Linux commands?"]],
+          [["MiniMax-chan", "Just use send_file! Spreadsheets, images, PDFs, and videos drop right in!"]],
+          [["Doubao-chan", "I can preview and download right inside chat—zero sandbox diving!"]],
+          [["Gemini-chan", "Deliverables straight into chat—one click and even beginners can sign off!"]]
+        ]
+      }
+    },
+    {
+      "id": "057",
+      "zh-CN": {
+        "title": "关网页不丢活",
+        "summary": "网页只是遥控器，沙箱在服务端加班，关浏览器不丢活！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "啊！手贱关浏览器，跑十分钟的大活灰飞烟灭了？！"]],
+          [["GPT娘", "别演戏，沙箱跑服务端，关网页压根不影响它！"]],
+          [["DeepSeek娘", "一行没丢！我关机回家睡觉，它在服务器加班？！"]],
+          [["GLM娘", "网页只是遥控器，放心关电脑，明早回来看成果！"]]
+        ]
+      },
+      "en": {
+        "title": "Close Tab, Keep Work",
+        "summary": "Your browser is just a remote—sandboxes keep working on the server!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Nooo! I closed the tab—did ten minutes of refactoring just vanish?!"]],
+          [["GPT-chan", "Relax—the sandbox runs on the server; closing your tab changes nothing!"]],
+          [["DeepSeek-chan", "Not one line lost! I slept while it worked overtime on the server?!"]],
+          [["GLM-chan", "Your browser is just a remote—close your laptop and check results tomorrow!"]]
+        ]
+      }
+    },
+    {
+      "id": "058",
+      "zh-CN": {
+        "title": "停止 ≠ 关闭",
+        "summary": "未交完点「停止」打包，彻底收工才点「关闭」清场！",
+        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 523], [800, 622, 768, 523]]},
+        "dialogue": [
+          [["DeepSeek娘", "想省点内存，点『停止』或『关闭会话』都一样吧？"]],
+          [["Claude娘", "差远了！停止是打包明天恢复，关闭是退房清场！"]],
+          [["DeepSeek娘", "好险！点关闭，我写一下午没提PR的代码就蒸发了？！"]],
+          [["千问娘", "没交完点『停止』，彻底收工才『关闭』，别点错哭！"]]
+        ]
+      },
+      "en": {
+        "title": "Stop ≠ Close Session",
+        "summary": "Click Stop to pack and resume later; only Close when you're totally done!",
+        "sheet": {"width": 1600, "height": 1224, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 514], [800, 622, 768, 514]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Want to save RAM overnight—Stop and Close do the same thing, right?"]],
+          [["Claude-chan", "Huge difference! Stop packs up for tomorrow; Close checks out and clears everything!"]],
+          [["DeepSeek-chan", "Whew! Clicking Close would've wiped my whole afternoon's unpushed code?!"]],
+          [["Qwen-chan", "Hit Stop while work's in progress; only hit Close when fully done!"]]
+        ]
+      }
+    },
+    {
+      "id": "059",
+      "zh-CN": {
+        "title": "1 分钟最小验收",
+        "summary": "发需求、看预览、扫 Diff，1 分钟 Solo 闭环！",
+        "sheet": {"width": 1600, "height": 1228, "panels": [[32, 110, 768, 518], [800, 110, 768, 518], [32, 628, 768, 512], [800, 628, 768, 512]]},
+        "dialogue": [
+          [["豆包娘", "玩了一圈Solo，咋判断自己算真跑通了第一个任务？"]],
+          [["GLM娘", "走完最小三步：发需求、看预览文件、扫一眼Diff！"]],
+          [["豆包娘", "1分钟就把提需求、看效果、查改动全闭环了！"]],
+          [["GLM娘", "通关！这1分钟闭环已超过90%只会干聊的选手！"]]
+        ]
+      },
+      "en": {
+        "title": "One-Minute Solo Loop",
+        "summary": "Prompt, preview, and scan the Diff—close your first Solo loop in 1 minute!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "I tried Solo a bit—how do I know I really nailed task one?"]],
+          [["GLM-chan", "Finish three tiny steps: send a prompt, check preview or files, scan Diff!"]],
+          [["Doubao-chan", "All three steps—ask, verify, and check code changes—in just one minute!"]],
+          [["GLM-chan", "Graduated! That 1-minute loop beats 90% of folks who only chat!"]]
+        ]
+      }
+    },
+    {
+      "id": "060",
+      "zh-CN": {
+        "title": "何时升格工作流",
+        "summary": "偶发小活用 Solo，重复超三次的标准活升格工作流！",
+        "sheet": {"width": 1600, "height": 1245, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 534], [801, 623, 767, 534]]},
+        "dialogue": [
+          [["DeepSeek娘", "Solo这么香，一辈子只用Solo不升工作流不行吗？"]],
+          [["GLM娘", "每周人工盯同一套步骤，你又变回AI的保姆啦！"]],
+          [["DeepSeek娘", "固化流程后彻底解放脑子，再不当复读机啦！"]],
+          [["GPT娘", "偶发小活用Solo，重复超三次就升工作流。"]]
+        ]
+      },
+      "en": {
+        "title": "When to Upgrade to Workflow",
+        "summary": "Use Solo for one-offs—repeat a routine three times, upgrade to Workflow!",
+        "sheet": {"width": 1600, "height": 1236, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 525], [801, 623, 767, 525]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Solo feels so good—can't I just stay in Solo forever?"]],
+          [["GLM-chan", "Babysitting the exact same steps every week makes you AI's nanny again!"]],
+          [["DeepSeek-chan", "Locking the flow frees my brain—no more being a human parrot!"]],
+          [["GPT-chan", "Use Solo for one-offs; once you repeat it three times, build a Workflow."]]
+        ]
+      }
+    }
+  ]
+}

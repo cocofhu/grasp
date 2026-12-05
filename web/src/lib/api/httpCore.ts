@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 import { invalidateWorkflowCatalog } from './workflowCatalogEvents'
 import { invalidateModelCatalog } from './modelCatalogEvents'
-import { apiErrorText, readErrorBody } from './apiErrors'
+import { apiErrorCode, apiErrorText, readErrorBody } from './apiErrors'
 import { acceptLanguage, i18n } from '../shared/i18n'
 import {
   isDraining,
@@ -110,18 +110,18 @@ export async function req<T>(path: string, init?: RequestInit, decode?: (respons
   apiState.checked = true
 
   if (!res.ok) {
+    const body = await readErrorBody(res)
     if (res.status === 401 && !AUTH_WHITELIST.has(path)) {
       redirectToLogin()
-      throw new Error('unauthorized')
+      throw Object.assign(new Error(apiErrorText(body, i18n.global.t('errors.authentication_required'))), { status: 401, code: apiErrorCode(body) })
     }
-    const body = await readErrorBody(res)
     if (res.status === 503 && body?.status === 'shutting_down') {
       const msg = i18n.global.t('common.shutdown.notAcceptingRequests')
       if (isMutationMethod(method)) showDrainToast(msg)
       throw new Error(msg)
     }
     if (!isDraining()) apiState.online = false
-    const msg = apiErrorText(body, `${res.status} ${path}`, true)
+    const msg = apiErrorText(body, `${res.status} ${path}`)
     const extra: {
       code?: string
       runningOpId?: string
@@ -133,7 +133,7 @@ export async function req<T>(path: string, init?: RequestInit, decode?: (respons
       revision?: number
       field?: string
     } = {}
-    if (typeof body?.code === 'string') extra.code = body.code
+    extra.code = apiErrorCode(body)
     if (typeof body?.runningOpId === 'string') extra.runningOpId = body.runningOpId
     if (typeof body?.alias === 'string') extra.alias = body.alias
     if (typeof body?.autoRetryOnResume === 'boolean') extra.autoRetryOnResume = body.autoRetryOnResume
@@ -146,10 +146,14 @@ export async function req<T>(path: string, init?: RequestInit, decode?: (respons
     throw Object.assign(new Error(msg), { status: res.status, ...extra })
   }
   apiState.online = true
-  const result = decode ? await decode(res) : (res.status === 204 ? undefined : await res.json()) as T
+  const result = decode ? await decode(res) : (res.status === 204 ? undefined : await res.json())
+  // Log and catalog endpoints can return usable data alongside a coded read failure.
+  if (!decode && typeof result?.code === 'string' && typeof result.error === 'string' && result.message) {
+    result.error = apiErrorText(result, result.error)
+  }
   if (writesWorkflowCatalog(method, path)) invalidateWorkflowCatalog()
   if (isMutationMethod(method) && /^(?:\/workspace\/(?:model-configurations|model-connections|credentials)(?:\/|$)|\/workspace\/(?:shared-agent-config|bootstrap-onboarding)$|\/agents(?:$|\/[^/]+$|\/[^/]+\/rename$)|\/agent-teams\/bootstrap$)/.test(path)) invalidateModelCatalog()
-  return result
+  return result as T
 }
 
 /** Successful writes that publish or change the workflow directory. */

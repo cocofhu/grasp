@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/gin-gonic/gin"
 )
@@ -16,7 +17,8 @@ import (
 func (h *Handlers) ListCliBackendModels(c *gin.Context) {
 	models, err := h.cliSiteModels(c.Request.Context(), c.Param("backend"), c.Query("site"))
 	if err != nil {
-		c.JSON(http.StatusOK, gin.H{"models": models, "error": err.Error()})
+		_ = c.Error(err)
+		writeCodedError(c, apperr.New(http.StatusOK, apperr.ModelCatalogUnavailable, "The model list is unavailable", nil), gin.H{"models": models})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"models": models})

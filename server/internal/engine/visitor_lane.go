@@ -74,16 +74,16 @@ func (e *Engine) VisitorLanesSupported() bool {
 // talks to a separate sandbox chat that shares the node's workspace.
 func (e *Engine) EnqueueVisitorTurn(t VisitorTarget, text string, images []models.PromptImage, annotations []models.ReactAnnotation) (waiting int, err error) {
 	if t.Lane == "" || t.LinkID == "" || t.RunID == "" || t.ProducerID == "" {
-		return 0, errors.New("visitor lane required")
+		return 0, apperr.New(http.StatusBadRequest, apperr.VisitorRequired, "visitor lane required", nil)
 	}
 	if e.IsHalted() {
-		return 0, errors.New("server is shutting down")
+		return 0, errServerHalting
 	}
 	if _, ok := e.provider.(runtime.VisitorLaneProvider); !ok {
 		return 0, errVisitorUnsupported
 	}
 	if strings.TrimSpace(text) == "" && len(images) == 0 && len(annotations) == 0 {
-		return 0, errors.New("text, images, or annotations required")
+		return 0, errEmptyReply
 	}
 	if !e.HasLiveReviewSession(t.RunID, t.ProducerID) {
 		return 0, runtime.ErrNoParkedSession

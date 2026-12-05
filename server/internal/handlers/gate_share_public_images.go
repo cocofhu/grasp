@@ -7,12 +7,15 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
 )
+
+var errImageNotFound = apperr.New(http.StatusNotFound, apperr.ImageNotFound, "The image was not found", nil)
 
 // PublicGateImage streams one dialogue image by opaque index for a valid share
 // or embed credential. Indexes only resolve inside this dialogue's turns +
@@ -23,7 +26,7 @@ func (h *Handlers) PublicGateImage(c *gin.Context) {
 		return
 	}
 	if h.GateShare == nil || h.Eng == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
 	token := strings.TrimSpace(c.GetHeader(headerShareToken))
@@ -45,7 +48,7 @@ func (h *Handlers) PublicGateImage(c *gin.Context) {
 	}
 	idx, err := strconv.Atoi(strings.TrimSpace(c.Param("index")))
 	if err != nil || idx < 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_index"})
+		writeLegacyError(c, apperr.New(http.StatusBadRequest, apperr.ImageIndexInvalid, "The image index is invalid", nil), "invalid_index", nil)
 		return
 	}
 	visitor := strings.TrimSpace(c.GetHeader(headerShareVisitor))
@@ -59,7 +62,7 @@ func (h *Handlers) PublicGateImage(c *gin.Context) {
 	}
 	img, ok := h.resolvePublicDialogueImage(lookup, lane, idx)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not_found"})
+		writeLegacyError(c, errImageNotFound, "not_found", nil)
 		return
 	}
 	h.writePublicPromptImage(c, img)
@@ -87,12 +90,12 @@ func (h *Handlers) writePublicPromptImage(c *gin.Context, img models.PromptImage
 	if ref != "" {
 		parsed, err := blob.ParseRef(ref)
 		if err != nil || h.Blobs == nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "not_found"})
+			writeLegacyError(c, errImageNotFound, "not_found", nil)
 			return
 		}
 		rc, meta, err := h.Blobs.Open(c.Request.Context(), parsed)
 		if err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "not_found"})
+			writeLegacyError(c, errImageNotFound, "not_found", nil)
 			return
 		}
 		defer func() { _ = rc.Close() }()
@@ -110,12 +113,12 @@ func (h *Handlers) writePublicPromptImage(c *gin.Context, img models.PromptImage
 
 	data := strings.TrimSpace(img.Data)
 	if data == "" {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not_found"})
+		writeLegacyError(c, errImageNotFound, "not_found", nil)
 		return
 	}
 	raw, err := base64.StdEncoding.DecodeString(data)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not_found"})
+		writeLegacyError(c, errImageNotFound, "not_found", nil)
 		return
 	}
 	c.Header("Cache-Control", "private, max-age=60")

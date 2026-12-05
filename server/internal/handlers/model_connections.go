@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
@@ -36,7 +37,8 @@ func (h *ModelConnectionHandlers) Get(c *gin.Context) {
 func (h *ModelConnectionHandlers) Models(c *gin.Context) {
 	models, err := h.Service.DiscoverModels(c.Request.Context(), c.Param("connectionId"))
 	if errors.Is(err, services.ErrModelDiscovery) {
-		c.JSON(http.StatusOK, gin.H{"models": []modelrouting.Model{}, "error": err.Error()})
+		_ = c.Error(err)
+		writeCodedError(c, apperr.New(http.StatusOK, apperr.ModelDiscoveryFailed, "The models for this connection could not be loaded", nil), gin.H{"models": []modelrouting.Model{}})
 		return
 	}
 	if err != nil {
@@ -49,7 +51,7 @@ func (h *ModelConnectionHandlers) Models(c *gin.Context) {
 func (h *ModelConnectionHandlers) Create(c *gin.Context) {
 	var input modelrouting.Connection
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid model connection request"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ModelConnectionRequestInvalid, "invalid model connection request", nil))
 		return
 	}
 	item, err := h.Service.Create(input)
@@ -63,7 +65,7 @@ func (h *ModelConnectionHandlers) Create(c *gin.Context) {
 func (h *ModelConnectionHandlers) Update(c *gin.Context) {
 	var input modelrouting.Connection
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid model connection request"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ModelConnectionRequestInvalid, "invalid model connection request", nil))
 		return
 	}
 	item, err := h.Service.Update(c.Param("connectionId"), input)
@@ -93,6 +95,6 @@ func writeModelConnectionErr(c *gin.Context, err error) {
 	case errors.Is(err, services.ErrModelConnectionInvalid), errors.Is(err, services.ErrModelBindingInvalid):
 		writeErrorStatus(c, http.StatusBadRequest, err)
 	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "model connection operation failed"})
+		writeError(c, apperr.New(http.StatusInternalServerError, apperr.ModelConnectionFailed, "model connection operation failed", nil))
 	}
 }

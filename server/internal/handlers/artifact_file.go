@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
@@ -21,7 +22,7 @@ func artifactRevisionQuery(c *gin.Context) (int, bool) {
 	}
 	rev, err := strconv.Atoi(raw)
 	if err != nil || rev < 1 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_revision"})
+		writeLegacyError(c, apperr.New(http.StatusBadRequest, apperr.ArtifactRevisionInvalid, "The artifact revision must be a positive integer", nil), "invalid_revision", nil)
 		return 0, false
 	}
 	return rev, true
@@ -42,16 +43,16 @@ func (h *Handlers) serveArtifactFile(c *gin.Context, download bool) {
 // MCPReferenceArtifact streams the same version exposed by read_reference.
 func (h *Handlers) MCPReferenceArtifact(c *gin.Context) {
 	if h.MCP == nil || h.Arts == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "artifact_file_unavailable"})
+		writePublicError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactFileUnavailable, "The artifact file is unavailable", nil), nil)
 		return
 	}
 	id, rev, err := h.MCP.ResolveArtifactReference(c.Param("runId"), bearer(c.GetHeader("Authorization")), c.Param("refId"))
 	if errors.Is(err, mcp.ErrUnauthorized) {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, errAuthenticationRequired)
 		return
 	}
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "artifact_not_found"})
+		writeLegacyError(c, errArtifactRecordNotFound, "artifact_not_found", nil)
 		return
 	}
 	h.serveArtifactVersion(c, id, rev, true)
@@ -61,9 +62,9 @@ func (h *Handlers) serveArtifactVersion(c *gin.Context, id string, rev int, down
 	file, err := h.Arts.OpenFile(c.Request.Context(), id, rev)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "artifact_not_found"})
+			writeLegacyError(c, errArtifactRecordNotFound, "artifact_not_found", nil)
 		} else {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "artifact_file_unavailable"})
+			writePublicError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactFileUnavailable, "The artifact file is unavailable", nil), nil)
 		}
 		return
 	}

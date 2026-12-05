@@ -2,7 +2,7 @@ import type { LiveCtx, LiveEvent } from '@/lib/inbox/liveVariants'
 import type { AgentPart, Artifact, ClarifyImage, ClarifyInboxItem, ClarifyTurn, GateInboxItem, GateShareInboxStatus, InboxItem, ReactForm, ReactQuestion } from '@/lib/shared/types'
 import type { EmbedTicket } from '@/lib/inbox/embedChat'
 import type { AgentInteraction, ReferenceInput } from '@/lib/api/apiTypes'
-import { apiErrorText } from '@/lib/api/apiErrors'
+import { apiErrorCode, apiErrorText } from '@/lib/api/apiErrors'
 import { acceptLanguage } from '@/lib/shared/i18n'
 
 export const GATE_SHARE_TTL_TIERS = ['1h', '8h', '24h', '72h', '7d'] as const
@@ -132,7 +132,7 @@ export function publicShareErrorText(body: { code?: string; error?: string; mess
 }
 
 function publicShareError(res: Response, body: { error?: string; message?: string }, status?: string) {
-  return Object.assign(new Error(publicShareErrorText(body, status || `${res.status}`)), { status: res.status, body })
+  return Object.assign(new Error(publicShareErrorText(body, status || `${res.status}`)), { status: res.status, code: apiErrorCode(body), body })
 }
 
 const SHARE_API_ERROR_KEYS: Record<string, string> = {
@@ -158,7 +158,9 @@ export function shareApiErrorMessage(
   t: (key: string, values?: Record<string, unknown>) => string,
 ): string {
   const msg = err instanceof Error ? err.message : String(err || '')
-  const code = msg.trim()
+  const code = err instanceof Error && 'code' in err && typeof err.code === 'string' ? err.code : msg.trim()
+  // A current server supplies translated text. Older share endpoints return just the code.
+  if (code !== msg.trim()) return msg
   const key = SHARE_API_ERROR_KEYS[code]
   if (key) return t(key)
   return msg || t('pages.gatesInbox.share.errors.shareFailed')
@@ -428,6 +430,9 @@ type PublicLiveSessionsResult = {
   status: string
   enabled?: boolean
   sessions?: unknown[]
+  code?: string
+  message?: string
+  error?: string
 }
 
 /** Public review-share artifact list item (metadata only; no runId). */
@@ -689,7 +694,7 @@ export const publicGateApi = {
       if (body.status === 'sandbox_busy' || body.code === 'sandbox_busy') {
         return { ...body, status: 'sandbox_busy' }
       }
-      if (!res.ok && res.status !== 409) {
+      if (!res.ok && !(res.status === 409 && (!body.code || body.code === 'share_decision_conflict'))) {
         throw publicShareError(res, body)
       }
       return { ...body, status: body.status || (res.status === 409 ? 'used' : body.status) }
@@ -732,7 +737,7 @@ export const publicGateApi = {
       headers: publicShareHeaders(token),
     }).then(async (res) => {
       const body = await readJson<PublicLiveSessionsResult>(res)
-      if (!res.ok) throw Object.assign(new Error(`${res.status}`), { status: res.status, body })
+      if (!res.ok) throw publicShareError(res, body)
       return body
     })
   },

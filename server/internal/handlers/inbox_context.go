@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -21,17 +22,17 @@ func (h *Handlers) RunInboxContext(c *gin.Context) {
 	}
 	iterStr := c.Query("iteration")
 	if nodeID == "" || iterStr == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "nodeId and iteration are required"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.NodeIterationRequired, "nodeId and iteration are required", nil))
 		return
 	}
 	iteration, err := strconv.Atoi(iterStr)
 	if err != nil || iteration < 1 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "iteration must be a positive integer"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.IterationInvalid, "iteration must be a positive integer", nil))
 		return
 	}
 	run, ok := h.Runs.Get(runID)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 
@@ -63,7 +64,7 @@ func writeInboxLeftPending(c *gin.Context) {
 func (h *Handlers) inboxContextGate(c *gin.Context, runID, gateNodeID string, iteration int) {
 	run, ok := h.Runs.Get(runID)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	arts := h.Arts.ByRun(runID)
@@ -139,7 +140,7 @@ func (h *Handlers) inboxContextStarting(c *gin.Context, run models.Run, nodeID s
 func (h *Handlers) inboxContextClarify(c *gin.Context, runID, nodeID string, iteration int) {
 	conv, run, ok := h.Runs.ClarifyContext(runID, nodeID, iteration)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, apperr.New(http.StatusNotFound, apperr.DialogueNotFound, "The conversation for this node and visit was not found", nil))
 		return
 	}
 	arts := h.Arts.ByRun(runID)

@@ -481,6 +481,10 @@ function editWorkflow() {
                     {{ t('pages.onboarding.success.written') }}
                   </div>
                   <ul class="mt-3 space-y-2.5 text-[12.5px] leading-5">
+                    <li v-if="result?.soloLanguageKept" class="onb-status is-warn" data-testid="onboarding-success-solo-language">
+                      <Icon name="alert" :size="14" />
+                      <span>{{ t('pages.onboarding.solo.languageKept') }}</span>
+                    </li>
                     <li class="onb-status" :class="repoOk ? 'is-ok' : 'is-warn'" data-testid="onboarding-success-repo">
                       <Icon :name="repoOk ? 'check' : 'alert'" :size="14" />
                       <span>{{

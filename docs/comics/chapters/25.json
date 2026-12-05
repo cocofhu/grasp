@@ -1,0 +1,508 @@
+{
+  "number": 25,
+  "season": 5,
+  "title": {"zh-CN": "试点、升级与贡献", "en": "Pilots, upgrades, and contributions"},
+  "description": {"zh-CN": "在团队试用、安排升级并参与开源开发。", "en": "Try Grasp with a team, plan upgrades, and contribute to the open-source project."},
+  "episodes": [
+    {
+      "id": "481",
+      "zh-CN": {
+        "title": "低风险首试点",
+        "summary": "首试点挑低风险、好重跑、两分钟可验的需求打响头炮！",
+        "sheet": {"width": 1600, "height": 1231, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 521], [801, 622, 767, 521]]},
+        "dialogue": [
+          [["DeepSeek娘", "首单就干票大的！重构十年前核心支付系统一战封神！"]],
+          [["GLM娘", "别上来挑地狱难度！首单炸了全队信心直接归零！"]],
+          [["DeepSeek娘", "首炮必须打响！那好试点需求到底有哪几条金标准？"]],
+          [["GLM娘", "风险低、好重跑、两分钟能验完——先尝甜头再上硬菜！"]]
+        ]
+      },
+      "en": {
+        "title": "Pick a Low-Risk First Pilot",
+        "summary": "Pick a first pilot that's low-risk, easy to rerun, and human-verifiable in 2 minutes!",
+        "sheet": {"width": 1600, "height": 1274, "panels": [[32, 110, 769, 516], [801, 110, 767, 516], [32, 626, 769, 512], [801, 626, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Go big on pilot day one! Let's rewrite our ten-year-old payment core!"]],
+          [["GLM-chan", "Don't pick nightmare difficulty first! One early crash wipes out team confidence!"]],
+          [["DeepSeek-chan", "We need a guaranteed first win! What three rules define a great pilot task?"]],
+          [["GLM-chan", "Low risk, easy to rerun, verifiable in 2 minutes—win quick before going big!"]]
+        ]
+      }
+    },
+    {
+      "id": "482",
+      "zh-CN": {
+        "title": "故意埋颗雷验回滚闭环",
+        "summary": "演示埋雷演活「失败→退回自修→复测绿」闭环！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["海螺娘", "一遍全绿这么顺？万一测不过是不是也糊弄放行呀？"]],
+          [["Grok娘", "看一帆风顺哪够震撼？故意埋颗雷演场翻车自救大戏！"]],
+          [["GLM娘", "看！测试失败自动退回，带`last_error`修好复测秒绿！"]],
+          [["海螺娘", "翻车还能稳稳兜回来，这闭环比吹一万句智能都服气！"]]
+        ]
+      },
+      "en": {
+        "title": "Plant a Bug, Prove Self-Fix",
+        "summary": "Plant an edge-case bug in demos to prove the fail-fix-retest loop live!",
+        "sheet": {"width": 1600, "height": 1247, "panels": [[32, 110, 769, 529], [801, 110, 767, 529], [32, 639, 769, 520], [801, 639, 767, 520]]},
+        "dialogue": [
+          [["MiniMax-chan", "All green first try? Sure it wouldn't wave a real bug right through?"]],
+          [["Grok-chan", "Smooth demos aren't convincing—let's plant an edge-case mine and watch it self-heal!"]],
+          [["GLM-chan", "Watch! Test failure loops back with last_error, patches itself, and retests green!"]],
+          [["MiniMax-chan", "Recovering cleanly from a real failure beats a thousand marketing slides!"]]
+        ]
+      }
+    },
+    {
+      "id": "483",
+      "zh-CN": {
+        "title": "双开不打架",
+        "summary": "每任务独享沙箱副本，同仓库并发双开改文件零冲突！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["Grok娘", "俩AI并发改同一仓库，代码不搅成一锅粥我倒立喝可乐！"]],
+          [["GLM娘", "吵一天不如跑一分钟！同库同文件并发双开走起！"]],
+          [["DeepSeek娘", "快看！左改第5行右改第50行，两边干干净净零串味！"]],
+          [["GLM娘", "每任务独立沙箱副本，并发双开零冲突，一分钟圈粉！"]]
+        ]
+      },
+      "en": {
+        "title": "Parallel Runs Never Collide",
+        "summary": "Each run gets an isolated sandbox copy—parallel edits on the same repo never clash!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["Grok-chan", "Two AIs editing one repo concurrently? Zero conflicts, or I chug cola upside-down!"]],
+          [["GLM-chan", "Less arguing, more running! Launching two parallel edits on the exact same file!"]],
+          [["DeepSeek-chan", "Look! Line 5 on the left, line 50 on the right—spotless diffs, zero cross-talk!"]],
+          [["GLM-chan", "Every run gets its own isolated sandbox copy—zero conflicts, instant believers!"]]
+        ]
+      }
+    },
+    {
+      "id": "484",
+      "zh-CN": {
+        "title": "约好谁审批",
+        "summary": "人机协作先签审批三约定：停哪关、谁主审、超时谁顶班！",
+        "sheet": {"width": 1600, "height": 1243, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 533], [800, 622, 768, 533]]},
+        "dialogue": [
+          [["DeepSeek娘", "大伙嫌流太慢，一查AI只干5分钟，门禁卡了两天没人批！"]],
+          [["千问娘", "机器飞奔人掉链子，不约审批规则肯定堵成停车场！"]],
+          [["DeepSeek娘", "那试点启动前，我们得先把哪三件事白纸黑字定死？"]],
+          [["GLM娘", "约好停哪门禁、谁是一审、超时谁顶班，不断档秒起飞！"]]
+        ]
+      },
+      "en": {
+        "title": "Agree Approval Rules Upfront",
+        "summary": "Set three approval rules upfront: which gates pause, primary owner, and timeout backup!",
+        "sheet": {"width": 1600, "height": 1319, "panels": [[32, 110, 768, 520], [800, 110, 768, 520], [32, 630, 768, 553], [800, 630, 768, 553]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Folks called it slow—turns out AI ran 5 minutes while gates sat unapproved 48h!"]],
+          [["Qwen-chan", "Fast AI, empty tollbooth! Without approval rules, every workflow jams into traffic!"]],
+          [["DeepSeek-chan", "Which three approval rules should we write down before kicking off a pilot?"]],
+          [["GLM-chan", "Lock down which gates pause, who approves first, and who covers timeouts!"]]
+        ]
+      }
+    },
+    {
+      "id": "485",
+      "zh-CN": {
+        "title": "数据交答卷",
+        "summary": "试点汇报用四组硬数据交卷：通过率、返工、耗时与成本！",
+        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 513], [800, 622, 768, 513]]},
+        "dialogue": [
+          [["DeepSeek娘", "两周试点结束啦，咋证明是真降本增效不是跟风赶时髦？"]],
+          [["千问娘", "少聊主观感受！直接甩四组前后硬数字对比，数据会说话！"]],
+          [["GLM娘", "快报菜名！汇报答卷最硬核的到底是哪四组指标？"]],
+          [["千问娘", "通过率、返工轮次、提PR总耗时和单任务双本账成本！"]]
+        ]
+      },
+      "en": {
+        "title": "Prove Pilot ROI With Data",
+        "summary": "Prove pilot ROI with 4 KPIs: pass rate, rework, lead time, and cost!",
+        "sheet": {"width": 1600, "height": 1243, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 533], [800, 622, 768, 533]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Our two-week pilot wrapped—how do we prove real gains instead of hype?"]],
+          [["Qwen-chan", "Skip gut feelings! Put four hard before-and-after metrics right on screen!"]],
+          [["GLM-chan", "Spill the list! Which four core numbers make the strongest pilot scorecard?"]],
+          [["Qwen-chan", "First-pass rate, rework rounds, prompt-to-PR time, and combined token plus sandbox cost!"]]
+        ]
+      }
+    },
+    {
+      "id": "486",
+      "zh-CN": {
+        "title": "公共与专精流",
+        "summary": "保留「澄清→门禁→交付」公共基线，按技术栈拆专精小流！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "三技术栈塞一条大流，画布咋越改越像毛线球？！"]],
+          [["GPT娘", "构建测试天差地别，硬炖一锅必串味！公共复用、专精拆开！"]],
+          [["DeepSeek娘", "瞬间舒服多啦！那公共基线思路留哪一串最实用？"]],
+          [["GLM娘", "『澄清→门禁→交付』当公共基线，差异大的栈拆专精小流！"]]
+        ]
+      },
+      "en": {
+        "title": "Shared Baseline, Focused Flows",
+        "summary": "Share a Clarify -> Gate -> Deliver baseline; split specialized flows per tech stack!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I stuffed all three stacks into one workflow—why does it look like yarn?!"]],
+          [["GPT-chan", "Builds and tests differ wildly! Reuse one common spine, split specialized stacks!"]],
+          [["DeepSeek-chan", "So much cleaner! What sequence works best as our reusable shared baseline?"]],
+          [["GLM-chan", "Keep Clarify -> Gate -> Deliver as baseline, and split divergent stacks cleanly!"]]
+        ]
+      }
+    },
+    {
+      "id": "487",
+      "zh-CN": {
+        "title": "路人盲测体验",
+        "summary": "全员推广前找纯路人零提示盲测，补齐文案默认值再铺开！",
+        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 512], [800, 623, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "咱哥几个测一周顺手极了，明天直接全公司群发推广！"]],
+          [["GLM娘", "自己搭的闭眼都会！先让纯路人零口头提示盲测一圈！"]],
+          [["豆包娘", "这变量名啥意思呀？"], ["DeepSeek娘", "唔唔原来真会卡壳！"]],
+          [["GLM娘", "一人盲测先排雷，省得推广后百人围堵你工位！"]]
+        ]
+      },
+      "en": {
+        "title": "Blind-Test Before Full Rollout",
+        "summary": "Blind-test with a fresh teammate zero-hints and polish defaults before full rollout!",
+        "sheet": {"width": 1600, "height": 1291, "panels": [[32, 110, 768, 533], [800, 110, 768, 533], [32, 643, 768, 512], [800, 643, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Our core group loved it all week—blasting the company-wide launch email now!"]],
+          [["GLM-chan", "Builders know every button blindfolded! Run a zero-hint newcomer blind test first!"]],
+          [["Doubao-chan", "Wait, what does this variable name even mean?"], ["DeepSeek-chan", "Mmph—outsiders really do get stuck here!"]],
+          [["GLM-chan", "Fix one blind tester's friction now instead of fielding a hundred DMs tomorrow!"]]
+        ]
+      }
+    },
+    {
+      "id": "488",
+      "zh-CN": {
+        "title": "先查升级方式",
+        "summary": "升级先翻变更日志，旧文件迁移盯deferred=0！",
+        "sheet": {"width": 1600, "height": 1291, "panels": [[32, 110, 769, 567], [801, 110, 767, 567], [32, 677, 769, 526], [801, 677, 767, 526]]},
+        "dialogue": [
+          [["DeepSeek娘", "出新版啦！直接`pull`最新镜像原地重启，三分钟收工！"]],
+          [["Kimi娘", "停！升级第一件事永远先翻`CHANGELOG.md`，防破坏性变更！"]],
+          [["DeepSeek娘", "要看支持原地还是空库新装！旧文件迁移咋验迁干净了？"]],
+          [["GPT娘", "先跑文件迁移盯紧`deferred=0`，再切新版！"]]
+        ]
+      },
+      "en": {
+        "title": "Check Changelog Before Upgrading",
+        "summary": "Always read CHANGELOG.md before upgrading and verify deferred=0 on file migration!",
+        "sheet": {"width": 1600, "height": 1346, "panels": [[32, 110, 769, 554], [801, 110, 767, 554], [32, 664, 769, 546], [801, 664, 767, 546]]},
+        "dialogue": [
+          [["DeepSeek-chan", "New release dropped! Just pull the latest image and restart—done in 3 minutes!"]],
+          [["Kimi-chan", "Halt! Step one of every upgrade is reading CHANGELOG.md for breaking changes!"]],
+          [["DeepSeek-chan", "Got it—check in-place versus fresh install! How do I verify file migration?"]],
+          [["GPT-chan", "Run cmd/migrate-files and confirm deferred=0 before cutting over to the new version!"]]
+        ]
+      }
+    },
+    {
+      "id": "489",
+      "zh-CN": {
+        "title": "先服务端后镜像",
+        "summary": "升级铁律绝不反序：永远先升服务端，再升沙箱镜像！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "我先升了沙箱镜像再升服务端，咋沙箱直接罢工趴窝了？！"]],
+          [["Kimi娘", "新镜像靠新服务端发运行时包，后勤没升必趴窝！"]],
+          [["DeepSeek娘", "记牢啦！升级顺序反一步，全员沙箱直接躺平啊！"]],
+          [["Claude娘", "背死升级铁律：永远先升服务端，再升沙箱镜像！"]]
+        ]
+      },
+      "en": {
+        "title": "Server First, Sandbox Image Second",
+        "summary": "Never reverse upgrade order: always release Grasp Server first, then the Sandbox Image!",
+        "sheet": {"width": 1600, "height": 1277, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 519], [800, 622, 768, 519]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I upgraded the sandbox image first before the server—why won't sandboxes start?!"]],
+          [["Kimi-chan", "New images boot from the new server's runtime bundle—old servers can't serve it!"]],
+          [["DeepSeek-chan", "Noted! Flip the upgrade order by one step and every sandbox stalls out!"]],
+          [["Claude-chan", "Memorize the iron upgrade rule: always upgrade Server first, then Sandbox Image!"]]
+        ]
+      }
+    },
+    {
+      "id": "490",
+      "zh-CN": {
+        "title": "镜像等级不足",
+        "summary": "平时靠运行时包热更，见退出码4再同步升镜像！",
+        "sheet": {"width": 1600, "height": 1257, "panels": [[32, 110, 769, 521], [801, 110, 767, 521], [32, 631, 769, 538], [801, 631, 767, 538]]},
+        "dialogue": [
+          [["DeepSeek娘", "我老实先升服务端了！咋还甩退出码`4`说镜像等级不足？！"]],
+          [["Kimi娘", "撞上`IMAGE_LEVEL`升档啦！新逻辑依赖了镜像新组件！"]],
+          [["DeepSeek娘", "退出码`4`不是乱崩，是在精准提醒我同步升底座镜像？"]],
+          [["GPT娘", "平时只升服务端，见`IMAGE_LEVEL`退出码`4`再同步升镜像！"]]
+        ]
+      },
+      "en": {
+        "title": "Exit Code 4 Means IMAGE_LEVEL",
+        "summary": "Runtime hot-updates handle normal changes; upgrade the sandbox image on exit 4 IMAGE_LEVEL!",
+        "sheet": {"width": 1600, "height": 1312, "panels": [[32, 110, 769, 541], [801, 110, 767, 541], [32, 651, 769, 525], [801, 651, 767, 525]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I upgraded Server first! Why did exit 4 complain about low image level?!"]],
+          [["Kimi-chan", "You hit an IMAGE_LEVEL bump! New runtime logic now requires a new image dependency!"]],
+          [["DeepSeek-chan", "So exit 4 isn't a crash—it's telling me to upgrade the base image?"]],
+          [["GPT-chan", "Normally just update Server; when exit 4 flags IMAGE_LEVEL, upgrade the image too!"]]
+        ]
+      }
+    },
+    {
+      "id": "491",
+      "zh-CN": {
+        "title": "升级完新老会话都要验",
+        "summary": "升级完必须双线验收：新沙箱对话预览，老会话恢复续聊！",
+        "sheet": {"width": 1600, "height": 1227, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 517], [800, 622, 768, 517]]},
+        "dialogue": [
+          [["DeepSeek娘", "新Solo聊两句没报错，升级收工！下班吃火锅去咯！"]],
+          [["Claude娘", "火锅先放放！只验新会话，明天老同事唤醒旧会话全炸咋办？"]],
+          [["DeepSeek娘", "有道理！完整的升级验收具体要查哪两条线才不漏老用户？"]],
+          [["Kimi娘", "双线验收：新沙箱对话预览，老暂停停止会话恢复续聊！"]]
+        ]
+      },
+      "en": {
+        "title": "Verify New & Old Sessions",
+        "summary": "Verify upgrades on two tracks: new sandbox chat/preview AND resuming old sessions!",
+        "sheet": {"width": 1600, "height": 1303, "panels": [[32, 110, 768, 520], [800, 110, 768, 520], [32, 630, 768, 537], [800, 630, 768, 537]]},
+        "dialogue": [
+          [["DeepSeek-chan", "New Solo replied without error—upgrade verified! Time to go eat hotpot!"]],
+          [["Claude-chan", "Hold the hotpot! Only checking new chats—what if old paused sessions crash tomorrow?"]],
+          [["DeepSeek-chan", "Good catch! What two tracks make a complete post-upgrade acceptance check?"]],
+          [["Kimi-chan", "Dual check: new sandbox chat plus preview, and old paused sessions resume cleanly!"]]
+        ]
+      }
+    },
+    {
+      "id": "492",
+      "zh-CN": {
+        "title": "仓库 CI 门禁",
+        "summary": "提PR跑对应CI：Go 90%、Web 85%加E2E！",
+        "sheet": {"width": 1600, "height": 1240, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 529], [800, 623, 768, 529]]},
+        "dialogue": [
+          [["DeepSeek娘", "提PR挂着冒烟脚本和一堆`ci-*`，个个防谁的？"]],
+          [["GPT娘", "冒烟验发布镜像，`ci-*`按改动目录精准把关！"]],
+          [["DeepSeek娘", "哇连测试覆盖率和全工具真机切换都死守在门禁里呀！"]],
+          [["Claude娘", "Go 90%、Web 85%覆盖加全工具E2E，本地先绿！"]]
+        ]
+      },
+      "en": {
+        "title": "Grasp Repo CI Quality Gates",
+        "summary": "Pass local CI gates before PRs: Go 90%, Web 85%, lint, and E2E!",
+        "sheet": {"width": 1600, "height": 1268, "panels": [[32, 110, 768, 531], [800, 110, 768, 531], [32, 641, 768, 539], [800, 641, 768, 539]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Opening a PR—what do release-smoke.sh and all these ci-* workflows guard?"]],
+          [["GPT-chan", "Smoke tests guard release images; path-filtered ci-* workflows guard each touched tree!"]],
+          [["DeepSeek-chan", "Whoa, even coverage floors and real tool-switching E2E are enforced as hard gates!"]],
+          [["Claude-chan", "Go 90%, Web 85%, lint, plus real multi-agent E2E—pass them locally first!"]]
+        ]
+      }
+    },
+    {
+      "id": "493",
+      "zh-CN": {
+        "title": "改界面源码从哪进门",
+        "summary": "改前端三站进门：整页、复用组件与状态逻辑！",
+        "sheet": {"width": 1600, "height": 1266, "panels": [[32, 110, 768, 539], [800, 110, 768, 539], [32, 649, 768, 529], [800, 649, 768, 529]]},
+        "dialogue": [
+          [["DeepSeek娘", "我想改首页和画布样式，进`web/src/`一堆目录该先迈哪脚？"]],
+          [["Gemini娘", "别在目录树绕晕！认准前端三站速通图，五分钟摸清家底！"]],
+          [["DeepSeek娘", "整页入口、复用组件和状态交互逻辑分得明明白白！"]],
+          [["Gemini娘", "三站直通整页、复用组件和状态逻辑，前端秒懂！"]]
+        ]
+      },
+      "en": {
+        "title": "3-Stop Frontend Source Map",
+        "summary": "Navigate web/src/ in 3 stops: views/ for pages, components/ for UI, composables/ for state!",
+        "sheet": {"width": 1600, "height": 1297, "panels": [[32, 110, 768, 532], [800, 110, 768, 532], [32, 642, 768, 519], [800, 642, 768, 519]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I want to tweak homepage and canvas UI—where do I even start inside web/src/?"]],
+          [["Gemini-chan", "Don't get lost in folders! Follow this 3-stop subway map—five minutes to master!"]],
+          [["DeepSeek-chan", "Pages, reusable components, and reactive state logic—split so cleanly!"]],
+          [["Gemini-chan", "Three stops straight to pages, reusable UI, and state logic—frontend unlocked!"]]
+        ]
+      }
+    },
+    {
+      "id": "494",
+      "zh-CN": {
+        "title": "前端严禁瞎猜",
+        "summary": "前端严禁瞎猜失败，状态唯一真相在服务端！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Gemini娘", "我好心补个文本为空报失败的兜底，ESLint凭啥红牌拦我？！"]],
+          [["Claude娘", "前端严禁瞎猜！状态全听服务端`dialogue_state`！"]],
+          [["Gemini娘", "哦！断线或工具只干活不说话时，前端瞎猜反会造假报错！"]],
+          [["Claude娘", "状态真相只在服务端，前端老实渲染不加戏，告别错乱！"]]
+        ]
+      },
+      "en": {
+        "title": "Never Guess Errors in UI",
+        "summary": "Never guess turn failures in frontend code—server dialogue_state.go is the sole truth!",
+        "sheet": {"width": 1600, "height": 1290, "panels": [[32, 110, 768, 532], [800, 110, 768, 532], [32, 642, 768, 512], [800, 642, 768, 512]]},
+        "dialogue": [
+          [["Gemini-chan", "I just added an empty-text error fallback—why did ESLint red-card me?!"]],
+          [["Claude-chan", "Zero frontend guessing! Chat UI renders strictly from server dialogue_state!"]],
+          [["Gemini-chan", "Oh! On reconnects or silent tool calls, guessing empty text makes fake errors!"]],
+          [["Claude-chan", "Truth lives only on the server—let UI render honestly and goodbye ghost bugs!"]]
+        ]
+      }
+    },
+    {
+      "id": "495",
+      "zh-CN": {
+        "title": "节点前后端对齐",
+        "summary": "节点单一真相在Go注册表，自动生成对齐前端！",
+        "sheet": {"width": 1600, "height": 1301, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 591], [800, 622, 768, 591]]},
+        "dialogue": [
+          [["DeepSeek娘", "6种节点属性校验前端Vue一套、后端Go一套，不会写岔吗？"]],
+          [["GPT娘", "单一真相源！前端清单不是手抄的，是从Go模具自动生成的！"]],
+          [["Gemini娘", "难怪自动生成！改节点只需动Go注册表再同步！"]],
+          [["GPT娘", "改`registry.go`自动生成前端清单，永不打架！"]]
+        ]
+      },
+      "en": {
+        "title": "Auto-Sync Canvas Node Specs",
+        "summary": "Go's nodereg registry is the single truth—run cmd/gen-nodereg to keep Vue in sync!",
+        "sheet": {"width": 1600, "height": 1345, "panels": [[32, 110, 768, 517], [800, 110, 768, 517], [32, 627, 768, 582], [800, 627, 768, 582]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Six node schemas in Vue and Go separately—won't frontend and backend drift apart?"]],
+          [["GPT-chan", "Single source of truth! Frontend manifests aren't hand-typed—Go generates them!"]],
+          [["Gemini-chan", "No wonder it says generated! Just edit the Go registry and run codegen!"]],
+          [["GPT-chan", "Update registry.go and auto-generate the frontend manifest—zero drift ever!"]]
+        ]
+      }
+    },
+    {
+      "id": "496",
+      "zh-CN": {
+        "title": "WSP 与 ACP 分界",
+        "summary": "外走WSP/1连8765，内走ACP接各家CLI！",
+        "sheet": {"width": 1600, "height": 1248, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 538], [800, 622, 768, 538]]},
+        "dialogue": [
+          [["DeepSeek娘", "读底层源码一会WSP一会ACP，它俩到底谁管哪一段路啊？！"]],
+          [["Kimi娘", "认准沙箱那堵墙就秒懂！一段管进门前，一段管进门后！"]],
+          [["DeepSeek娘", "通透啦！跨界连`8765`归`WSP/1`，屋内接CLI归ACP和桥接！"]],
+          [["GPT娘", "外`WSP/1`连`8765`，内ACP桥接CLI，秒读透！"]]
+        ]
+      },
+      "en": {
+        "title": "WSP vs ACP Boundary Line",
+        "summary": "Use WSP/1 to sandbox port 8765 outside, and ACP bridges to CLIs inside!",
+        "sheet": {"width": 1600, "height": 1244, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 534], [800, 622, 768, 534]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Reading agent code—WSP here, ACP there! Which one handles which leg?!"]],
+          [["Kimi-chan", "Look at the sandbox wall! One crosses into the box, one talks inside!"]],
+          [["DeepSeek-chan", "Crystal clear! WSP/1 crosses to port 8765, and ACP bridges CLIs inside!"]],
+          [["GPT-chan", "Outside uses WSP/1 to port 8765; inside uses ACP to each CLI—mastered!"]]
+        ]
+      }
+    },
+    {
+      "id": "497",
+      "zh-CN": {
+        "title": "扩驱动与新工具",
+        "summary": "接新工具禁skip，补齐能力注册、镜像与全切换E2E！",
+        "sheet": {"width": 1600, "height": 1243, "panels": [[32, 110, 769, 516], [801, 110, 767, 516], [32, 626, 769, 529], [801, 626, 767, 529]]},
+        "dialogue": [
+          [["DeepSeek娘", "我想加新沙箱驱动或第9种编码工具，测试顺手`skip`能过PR吧？"]],
+          [["Claude娘", "绝不许缺工具凭据就偷偷`skip`！"], ["GPT娘", "新驱动先看网关契约！"]],
+          [["DeepSeek娘", "佩服较真劲！接新编码工具要同步改齐哪几处？"]],
+          [["GPT娘", "补齐能力注册、镜像安装和全切换E2E才算数！"]]
+        ]
+      },
+      "en": {
+        "title": "Adding Drivers & New Tools",
+        "summary": "Never skip new-tool tests—update capabilities, sandbox image CLI, and full switching E2E!",
+        "sheet": {"width": 1600, "height": 1311, "panels": [[32, 110, 769, 516], [801, 110, 767, 516], [32, 626, 769, 549], [801, 626, 767, 549]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Adding a new driver or 9th coding tool—can I skip tests without creds?"]],
+          [["Claude-chan", "Never silently skip tests when a binary or credential is missing!"], ["GPT-chan", "Check the gateway driver contract first!"]],
+          [["DeepSeek-chan", "Respect the rigor! Which exact files must a new coding tool update together?"]],
+          [["GPT-chan", "Register capabilities, install CLI in the image, and pass full-matrix switching E2E!"]]
+        ]
+      }
+    },
+    {
+      "id": "498",
+      "zh-CN": {
+        "title": "本地验文档",
+        "summary": "改文档别盲提，本地构建预览并过audit:check！",
+        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 512], [801, 623, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "就改个错别字嘛，直接网页盲提PR秒混贡献者徽章！"]],
+          [["Kimi娘", "小改动最易翻大车！进`docs/`花一分钟本地亲眼验验！"]],
+          [["DeepSeek娘", "我乖乖本地验！进`docs/`跑哪三条命令就能稳稳提PR？"]],
+          [["Kimi娘", "本地构建预览看排版，再过`audit:check`拿徽章！"]]
+        ]
+      },
+      "en": {
+        "title": "Preview Docs Locally First",
+        "summary": "Never blind-PR docs—build, preview locally, and pass audit:check inside docs/ first!",
+        "sheet": {"width": 1600, "height": 1291, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 532], [801, 623, 767, 532]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Just one tiny typo fix! Blind-PRing via web UI for an instant badge!"]],
+          [["Kimi-chan", "Tiny edits cause giant layout wrecks! Spend one minute verifying inside docs/ locally!"]],
+          [["DeepSeek-chan", "Okay, I'll check locally! Which three commands inside docs/ make a clean PR?"]],
+          [["Kimi-chan", "Build, preview locally with BASE_PATH=/, and pass audit:check—badge earned cleanly!"]]
+        ]
+      }
+    },
+    {
+      "id": "499",
+      "zh-CN": {
+        "title": "提文档还是Bug",
+        "summary": "Issue三分法：不懂补文档、出错报Bug、要新功能！",
+        "sheet": {"width": 1600, "height": 1276, "panels": [[32, 110, 768, 544], [800, 110, 768, 544], [32, 654, 768, 534], [800, 654, 768, 534]]},
+        "dialogue": [
+          [["DeepSeek娘", "我用着卡住了，这到底该提文档、报Bug还是提Feature呀？！"]],
+          [["GLM娘", "别纠结！用『三分法』对号入座，三秒选对篮子维护者最爱！"]],
+          [["DeepSeek娘", "快念一遍三分法口诀，我抄下以后提Issue绝不投错篮！"]],
+          [["Kimi娘", "不懂补文档、出错带五件套报Bug、新需求提Feature讲场景！"]]
+        ]
+      },
+      "en": {
+        "title": "Docs, Bug, or Feature Issue?",
+        "summary": "3-bin Issue rule: unclear to Docs, broken to Bug, new ideas to Feature!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I got stuck using Grasp—should I file Docs, a Bug, or a Feature Request?!"]],
+          [["GLM-chan", "Don't sweat it! Use the 3-bin rule—pick the right bin in three seconds!"]],
+          [["DeepSeek-chan", "Teach me the 3-bin rule so I never file an Issue wrong again!"]],
+          [["Kimi-chan", "Unclear goes to Docs, broken goes to Bug with 5-kit, new ideas to Feature!"]]
+        ]
+      }
+    },
+    {
+      "id": "500",
+      "zh-CN": {
+        "title": "三句话安利给新同事",
+        "summary": "云里独立沙箱干活、真凭实据验收、何时合代码永远由你拍板！",
+        "sheet": {"width": 1600, "height": 1275, "panels": [[32, 110, 768, 534], [800, 110, 768, 534], [32, 644, 768, 543], [800, 644, 768, 543]]},
+        "dialogue": [
+          [["DeepSeek娘", "500篇追完啦！明天分享会只用三句话安利Grasp，咋说炸场？！"]],
+          [["GPT娘", "别背参数！把Grasp最硬核的底气浓缩成三句大白话！"]],
+          [["DeepSeek娘", "跑在你云里独立沙箱不打架，靠预览、Diff和报告验收不听吹牛！"]],
+          [["Claude娘", "何时交PR、何时合代码，永远由你拍板——欢迎上车Grasp！"]]
+        ]
+      },
+      "en": {
+        "title": "Pitch Grasp in 3 Lines",
+        "summary": "Isolated cloud sandboxes, proof via previews and diffs, and merge always stays your call!",
+        "sheet": {"width": 1600, "height": 1305, "panels": [[32, 110, 768, 521], [800, 110, 768, 521], [32, 631, 768, 538], [800, 631, 768, 538]]},
+        "dialogue": [
+          [["DeepSeek-chan", "All 500 comics done! How do I pitch Grasp in three unforgettable lines tomorrow?!"]],
+          [["GPT-chan", "Skip dry spec sheets! Boil Grasp's core strength down to three plain-English lines!"]],
+          [["DeepSeek-chan", "Isolated cloud sandboxes that never clash—verified by real previews, diffs, and reports!"]],
+          [["Claude-chan", "When to open PRs and merge stays forever your call—welcome aboard Grasp!"]]
+        ]
+      }
+    }
+  ]
+}

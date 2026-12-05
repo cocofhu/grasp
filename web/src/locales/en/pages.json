@@ -548,8 +548,9 @@
       },
       "prefsMeta": "Interface language and theme, plus the preview abilities Agents get.",
       "solo": {
-        "emptyShort": "Empty Agent for Solo",
-        "description": "An empty Solo Agent is created by default for Solo conversations, using the model and Git settings selected above."
+        "emptyShort": "Solo conversations",
+        "languageKept": "Solo kept its existing settings. To change its language, review the language and AGENTS.md in Agent Studio.",
+        "description": "A new Solo Agent uses the selected model and wizard language for independent conversations."
       },
       "toolSetup": {
         "title": "Configure coding tool",

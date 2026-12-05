@@ -1,10 +1,10 @@
 package handlers
 
 import (
-	"errors"
 	"net/http"
 	"slices"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -26,12 +26,12 @@ func (h *Handlers) previewModelAgent(name string) (services.Agent, bool) {
 
 func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent, found bool) {
 	if !found || h.ModelConfigurations == nil || h.ModelConnections == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "model catalog unavailable"})
+		writeError(c, errModelCatalogUnavailable)
 		return
 	}
 	configs, err := h.ModelConfigurations.List()
 	if err != nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "model catalog unavailable"})
+		writeError(c, errModelCatalogUnavailable)
 		return
 	}
 	allowed := make([]modelrouting.Configuration, 0)
@@ -117,7 +117,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 func (h *Handlers) SoloEmbedModelCatalog(c *gin.Context) {
 	row, err := h.Solo.Require(c.Param("id"), c.GetString(soloEmbedUserKey))
 	if err != nil {
-		writeError(c, err)
+		writePublicServiceError(c, http.StatusInternalServerError, err)
 		return
 	}
 	agent, found := h.previewModelAgent(row.AgentName)
@@ -139,7 +139,8 @@ func (h *Handlers) AuthorizeEmbedNode(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	user, ok := h.ownerEmbedUser(bearer(c.GetHeader("Authorization")), c.Param("id"), c.Param("nodeId"))
 	if !ok {
-		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid_session"})
+		c.Abort()
+		writeLegacyError(c, errEmbedSessionInvalid, "invalid_session", nil)
 		return
 	}
 	c.Set(soloEmbedUserKey, user)
@@ -183,27 +184,27 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 		return
 	}
 	if link.PreviewChatMode != models.PreviewChatMain {
-		c.JSON(http.StatusForbidden, gin.H{"error": "main conversation is private"})
+		writeError(c, errMainChatPrivate)
 		return
 	}
 	c.Header("Cache-Control", "no-store")
 	var body visitModelBody
 	if c.Request.Method == http.MethodPost && c.ShouldBindJSON(&body) != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	solo := sb.Purpose == services.SandboxPurposeSolo
 	if !solo {
 		state, active := h.workflowPreviewDialogue(link.RunID, link.NodeID)
 		if !active || state.Iteration != link.Iteration {
-			c.JSON(http.StatusConflict, gin.H{"error": "main conversation unavailable"})
+			writeError(c, errMainChatUnavailable)
 			return
 		}
 	}
 	if c.Request.Method == http.MethodGet {
 		choice, err := h.mainPreviewModel(link, sb)
 		if err != nil {
-			writeError(c, err)
+			writePublicServiceError(c, http.StatusInternalServerError, err)
 			return
 		}
 		c.JSON(http.StatusOK, choice)
@@ -211,12 +212,12 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 	}
 	if solo {
 		if h.Solo == nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+			writeLegacyError(c, errSoloUnavailable, "unavailable", nil)
 			return
 		}
 		row, err := h.Solo.SetCurrentModelRouteSettings(c.Request.Context(), sb.ThreadID, link.CreatedBy, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
 		if err != nil {
-			writeError(c, err)
+			writePublicServiceError(c, http.StatusInternalServerError, err)
 			return
 		}
 		c.JSON(http.StatusOK, soloPreviewModel(&row.SoloSession, row.ServiceTiers))
@@ -224,12 +225,12 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 	}
 	agent, found := h.visitModelAgent(link.RunID, link.NodeID)
 	if !found {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "model choice unavailable"})
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.ModelChoiceUnavailable, "model choice unavailable", nil))
 		return
 	}
 	choice, err := services.SetVisitModel(h.Runs.DB(), agent, link.RunID, link.NodeID, link.Iteration, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
 	if err != nil {
-		writeError(c, err)
+		writePublicServiceError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, choice)
@@ -238,7 +239,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 func (h *Handlers) mainPreviewModel(link *models.GateShareLink, sb models.Sandbox) (services.VisitModelChoice, error) {
 	if sb.Purpose == services.SandboxPurposeSolo {
 		if h.Solo == nil {
-			return services.VisitModelChoice{}, errors.New("solo unavailable")
+			return services.VisitModelChoice{}, errSoloUnavailable
 		}
 		row, err := h.Solo.Require(sb.ThreadID, link.CreatedBy)
 		if err != nil {

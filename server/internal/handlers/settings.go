@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
@@ -33,11 +34,11 @@ func (h *Handlers) UpdateSettings(c *gin.Context) {
 	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	if err := decoder.Decode(new(any)); err != io.EOF {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	if (body.BrandProductName != nil || body.BrandHomeSubtitle != nil) && !h.requireAdmin(c) {
@@ -69,7 +70,7 @@ func (h *Handlers) UpdateSettings(c *gin.Context) {
 func (h *Handlers) requireAdmin(c *gin.Context) bool {
 	sess, ok := auth.GetSession(c)
 	if !ok || h.Auth == nil || !h.Auth.IsAdmin(sess.Username) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "admin required"})
+		writeError(c, apperr.New(http.StatusForbidden, apperr.AdminRequired, "admin required", nil))
 		return false
 	}
 	return true

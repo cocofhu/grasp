@@ -1,0 +1,508 @@
+{
+  "number": 23,
+  "season": 5,
+  "title": {"zh-CN": "故障排查", "en": "Troubleshooting"},
+  "description": {"zh-CN": "定位启动、授权、执行、预览和交付问题。", "en": "Identify where startup, authorization, execution, preview, or delivery went wrong."},
+  "episodes": [
+    {
+      "id": "441",
+      "zh-CN": {
+        "title": "抓第一个红灯",
+        "summary": "排错别看日志尾巴，直奔首个红灯抓原始报错第一句！",
+        "sheet": {"width": 1600, "height": 1247, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 537], [800, 622, 768, 537]]},
+        "dialogue": [
+          [["DeepSeek娘", "五百行红字最底只写`Task failed`，鬼知道哪儿炸了？！"]],
+          [["Grok娘", "看尾巴全是连锁陪葬尸体！看时间线直奔第一个红灯！"]],
+          [["DeepSeek娘", "后面四百九十九行全被它带崩的，答案在头一句！"]],
+          [["Grok娘", "抓首个红灯原样拷第一句报错，九成翻车当场破案！"]]
+        ]
+      },
+      "en": {
+        "title": "Grab the First Red Light",
+        "summary": "Skip the log tail—check the first red stage and its first error line!",
+        "sheet": {"width": 1600, "height": 1237, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 527], [800, 622, 768, 527]]},
+        "dialogue": [
+          [["DeepSeek-chan", "500 red lines ending in 'Task failed'—how am I supposed to debug this?!"]],
+          [["Grok-chan", "The tail is just fallout! Jump straight to the timeline's first red light!"]],
+          [["DeepSeek-chan", "Those other 499 lines were just dominoes—the answer was on line one!"]],
+          [["Grok-chan", "Copy line one of the first red stage—solves 90% of failures instantly!"]]
+        ]
+      }
+    },
+    {
+      "id": "442",
+      "zh-CN": {
+        "title": "模型下拉列表一片空白",
+        "summary": "内网模型表空白非假Key，配镜像或手填ID测！",
+        "sheet": {"width": 1600, "height": 1232, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 522], [800, 622, 768, 522]]},
+        "dialogue": [
+          [["DeepSeek娘", "新Key填完模型列表一片白，供应商卖我假Key？！"]],
+          [["Grok娘", "先别骂Key！OpenCode默认拉公网目录，内网不通自然空！"]],
+          [["DeepSeek娘", "冤枉好Key啦！那内网怎么补目录、咋验Key好不好使？"]],
+          [["GPT娘", "配内网目录镜像，或手填模型ID测一句就明！"]]
+        ]
+      },
+      "en": {
+        "title": "Blank Model Dropdown Fix",
+        "summary": "Blank intranet model lists aren't bad keys—set a catalog mirror or type the ID!",
+        "sheet": {"width": 1600, "height": 1272, "panels": [[32, 110, 768, 532], [800, 110, 768, 532], [32, 642, 768, 542], [800, 642, 768, 542]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Fresh key entered and the model list is totally blank! Fake key?!"]],
+          [["Grok-chan", "Spare the key! OpenCode fetches the public catalog—your intranet blocked it!"]],
+          [["DeepSeek-chan", "Oops, my bad! How do I fix the list and verify the key offline?"]],
+          [["GPT-chan", "Point opencode_catalog_url to an internal mirror, or type the model ID directly!"]]
+        ]
+      }
+    },
+    {
+      "id": "443",
+      "zh-CN": {
+        "title": "401 四步排雷",
+        "summary": "遇401四步排雷：查Key、协议、/v1与鉴权头！",
+        "sheet": {"width": 1600, "height": 1238, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 528], [800, 622, 768, 528]]},
+        "dialogue": [
+          [["DeepSeek娘", "又`401`！Key明明填了，上游怎么就是不认我？！"]],
+          [["Grok娘", "先查头两步：Key漏字过期没？接口协议选对没？"]],
+          [["DeepSeek娘", "Key好着协议也对，怎么还是401不放行呀？"]],
+          [["Grok娘", "再查Base URL多写少写`/v1`，和中转自定义鉴权头！"]]
+        ]
+      },
+      "en": {
+        "title": "4-Step 401 Auth Triage",
+        "summary": "Fix 401 in 4 checks: key validity, protocol, /v1 path, and custom auth headers!",
+        "sheet": {"width": 1600, "height": 1229, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 519], [800, 622, 768, 519]]},
+        "dialogue": [
+          [["DeepSeek-chan", "401 again! I entered the key—why won't upstream recognize me?!"]],
+          [["Grok-chan", "Check the first two: typo or expired key? Right API protocol selected?"]],
+          [["DeepSeek-chan", "Key is valid and protocol matches—why am I still getting 401?"]],
+          [["Grok-chan", "Next check missing or doubled /v1 in Base URL, plus custom proxy headers!"]]
+        ]
+      }
+    },
+    {
+      "id": "444",
+      "zh-CN": {
+        "title": "工作流绑错组",
+        "summary": "Solo能聊工作流报缺？进工作室查绑组和默认组！",
+        "sheet": {"width": 1600, "height": 1245, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 534], [800, 623, 768, 534]]},
+        "dialogue": [
+          [["DeepSeek娘", "同一模型Solo好好的，进工作流报不可用，搞歧视啊？！"]],
+          [["Grok娘", "哪是模型挑食，你压根没在Agent Studio给角色绑组！"]],
+          [["DeepSeek娘", "绑进槽里啦，咋还是报错不肯跑呀？"]],
+          [["Gemini娘", "多组绑定还要核对『默认组』指对没，一挪就绿！"]]
+        ]
+      },
+      "en": {
+        "title": "Check Workflow Model Binding",
+        "summary": "Works in Solo, missing in Workflow? Check role binding and Default Group!",
+        "sheet": {"width": 1600, "height": 1265, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 554], [800, 623, 768, 554]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Same model chats great in Solo but fails in Workflow—favoritism?!"]],
+          [["Grok-chan", "Not picky—you never bound a model group to that role in Agent Studio!"]],
+          [["DeepSeek-chan", "I bound the group! Why is the workflow still refusing to run?"]],
+          [["Gemini-chan", "With multiple groups bound, check that the Default Group flag points right!"]]
+        ]
+      }
+    },
+    {
+      "id": "445",
+      "zh-CN": {
+        "title": "单模型找不到",
+        "summary": "单模型找不到别默写，原样复制官方API ID！",
+        "sheet": {"width": 1600, "height": 1276, "panels": [[32, 110, 768, 529], [800, 110, 768, 529], [32, 639, 768, 549], [800, 639, 768, 549]]},
+        "dialogue": [
+          [["DeepSeek娘", "同把Key，A秒回，手敲B咋报找不到模型？！"]],
+          [["Grok娘", "别默写模型名！上游API认死理，差一字符都不认亲！"]],
+          [["DeepSeek娘", "好家伙，真实API ID还带供应商前缀和日期尾巴呢！"]],
+          [["Grok娘", "配模型绝不默写，从官方文档一字不差复制API ID！"]]
+        ]
+      },
+      "en": {
+        "title": "Never Type Model IDs Blind",
+        "summary": "Getting Model not found? Never type from memory—copy the verbatim official API ID!",
+        "sheet": {"width": 1600, "height": 1305, "panels": [[32, 110, 768, 519], [800, 110, 768, 519], [32, 629, 768, 540], [800, 629, 768, 540]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Same key—Model A replies fast, why does Model B say not found?!"]],
+          [["Grok-chan", "Stop guessing names! Upstream APIs are strict—one wrong char breaks it!"]],
+          [["DeepSeek-chan", "Whoa! The real API ID has a vendor prefix and a date suffix!"]],
+          [["Grok-chan", "Never type model IDs from memory—copy them verbatim from official docs!"]]
+        ]
+      }
+    },
+    {
+      "id": "446",
+      "zh-CN": {
+        "title": "克隆报 403",
+        "summary": "克隆403别看浏览器，查匹配Git凭据与repo权！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "我浏览器明明打得开私有库，沙箱克隆凭啥报`403`？！"]],
+          [["Claude娘", "沙箱在云里干活，只认Grasp凭据库匹配的那把Git凭据！"]],
+          [["DeepSeek娘", "好家伙！匹配到了去年只读旧Token，漏勾了`repo`！"]],
+          [["Grok娘", "克隆403别拿浏览器自证，去查匹配凭据和`repo`权限！"]]
+        ]
+      },
+      "en": {
+        "title": "Fixing Git Clone 403",
+        "summary": "Git clone 403? Ignore your browser login—check the matched credential and repo scope!",
+        "sheet": {"width": 1600, "height": 1277, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 519], [801, 622, 767, 519]]},
+        "dialogue": [
+          [["DeepSeek-chan", "My browser opens this private repo fine—why does sandbox clone hit 403?!"]],
+          [["Claude-chan", "Sandboxes run in the cloud—they only use the matched Grasp Git credential!"]],
+          [["DeepSeek-chan", "Busted! It matched an ancient read-only token missing the repo scope!"]],
+          [["Grok-chan", "Skip browser proof on 403—check the matched Git credential and repo scope!"]]
+        ]
+      }
+    },
+    {
+      "id": "447",
+      "zh-CN": {
+        "title": "克隆报分支不存在咋查",
+        "summary": "开局找不到分支查两头：主库分支名与多仓库副库授权！",
+        "sheet": {"width": 1600, "height": 1224, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 513], [800, 623, 768, 513]]},
+        "dialogue": [
+          [["DeepSeek娘", "刚点启动一秒变红说找不到分支，这锅谁背啊？！"]],
+          [["Grok娘", "先查第一头：发起选错分支，或分支早被合并删啦！"]],
+          [["DeepSeek娘", "主库分支明明还在，多仓库任务咋照样开局熔断？"]],
+          [["Grok娘", "再查副库！多仓库任一阵地缺权错分支都全体熔断！"]]
+        ]
+      },
+      "en": {
+        "title": "Missing Branch on Clone",
+        "summary": "Clone fails on missing branch? Check the main branch plus every multi-repo sub-repo!",
+        "sheet": {"width": 1600, "height": 1292, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 533], [800, 623, 768, 533]]},
+        "dialogue": [
+          [["DeepSeek-chan", "It went red in one second saying branch not found—whose fault is this?!"]],
+          [["Grok-chan", "Check side one first: typo in launch branch, or already deleted after merge!"]],
+          [["DeepSeek-chan", "The main repo branch exists! Why does this multi-repo run still fail fast?"]],
+          [["Grok-chan", "Check secondary repos! Any missing permission or branch aborts the whole clone!"]]
+        ]
+      }
+    },
+    {
+      "id": "448",
+      "zh-CN": {
+        "title": "准备中卡住",
+        "summary": "沙箱卡准备中别瞎刷，看网关与 E2B 引导日志尾部定因！",
+        "sheet": {"width": 1600, "height": 1230, "panels": [[32, 110, 769, 548], [801, 110, 767, 548], [32, 658, 769, 484], [801, 658, 767, 484]]},
+        "dialogue": [
+          [["DeepSeek娘", "卡『准备中』半天不动（默认冷启超时20分），到底咋了？！"]],
+          [["Kimi娘", "别傻刷新！看`sandbox-gateway`和E2B引导日志尾部！"]],
+          [["DeepSeek娘", "看日志尾部一下就分清是慢拉镜像还是断网啦！"]],
+          [["Grok娘", "拉大镜像慢换近源，拉包失败查网络，看日志别猜！"]]
+        ]
+      },
+      "en": {
+        "title": "Stuck in Preparing State",
+        "summary": "Stuck Preparing? Stop refreshing—check sandbox-gateway and E2B bootstrap log tails!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 540], [801, 110, 767, 540], [32, 650, 769, 484], [801, 650, 767, 484]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Stuck on Preparing forever (20m default cold-start)—what is going on?!"]],
+          [["Kimi-chan", "Quit spamming refresh! Read sandbox-gateway and the E2B bootstrap log tail!"]],
+          [["DeepSeek-chan", "One glance at the log tail tells slow image pull from broken network!"]],
+          [["Grok-chan", "Use a closer registry for slow pulls, fix network for fetch errors—read logs!"]]
+        ]
+      }
+    },
+    {
+      "id": "449",
+      "zh-CN": {
+        "title": "K8s 查 PVC",
+        "summary": "K8s沙箱Pending无日志，先查PVC事件！",
+        "sheet": {"width": 1600, "height": 1242, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 531], [800, 623, 768, 531]]},
+        "dialogue": [
+          [["DeepSeek娘", "Pod一直`Pending`，查日志全空咋排错？！"]],
+          [["Grok娘", "容器都没起哪来的日志？先低头查存储卷PVC绑没绑！"]],
+          [["DeepSeek娘", "哇！Events一行字直接把病因抖得清清楚楚！"]],
+          [["GPT娘", "配额满、存储类错、可用区不合，Events全报清！"]]
+        ]
+      },
+      "en": {
+        "title": "Pending K8s Pod? Check PVC",
+        "summary": "Pending K8s sandbox with empty logs? Describe the PVC and read its Events first!",
+        "sheet": {"width": 1600, "height": 1281, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 522], [800, 623, 768, 522]]},
+        "dialogue": [
+          [["DeepSeek-chan", "The Pod is stuck Pending and kubectl logs is empty—how do I debug?!"]],
+          [["Grok-chan", "No container means no logs! Look down and check if its PVC bound!"]],
+          [["DeepSeek-chan", "Whoa! One line under PVC Events spilled the exact root cause immediately!"]],
+          [["GPT-chan", "Full disk quota, wrong StorageClass, or AZ mismatch—PVC Events reveals all!"]]
+        ]
+      }
+    },
+    {
+      "id": "450",
+      "zh-CN": {
+        "title": "起好却不就绪",
+        "summary": "网关起好控制面超时？沙箱curl查mcp回连！",
+        "sheet": {"width": 1600, "height": 1278, "panels": [[32, 110, 768, 542], [800, 110, 768, 542], [32, 652, 768, 538], [800, 652, 768, 538]]},
+        "dialogue": [
+          [["DeepSeek娘", "网关说沙箱起好了，控制面咋死活不就绪直接超时？！"]],
+          [["Claude娘", "这是『回连断路』！沙箱醒了，却摸不到控制面门牌！"]],
+          [["Grok娘", "进沙箱`curl`一下`mcp_advertise`，果然连不上控制面！"]],
+          [["Claude娘", "修通`mcp_advertise`回连，秒亮绿灯！"]]
+        ]
+      },
+      "en": {
+        "title": "Running Yet Never Ready",
+        "summary": "Gateway says up but control plane times out? Curl mcp_advertise from inside the sandbox!",
+        "sheet": {"width": 1600, "height": 1299, "panels": [[32, 110, 768, 542], [800, 110, 768, 542], [32, 652, 768, 511], [800, 652, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Gateway says sandbox is running—why does the control plane time out?!"]],
+          [["Claude-chan", "Broken callback! The sandbox woke up but can't reach your control plane!"]],
+          [["Grok-chan", "Ran curl on mcp_advertise inside the sandbox—sure enough, unreachable!"]],
+          [["Claude-chan", "Fix the reachable mcp_advertise address and firewall—turns green in seconds!"]]
+        ]
+      }
+    },
+    {
+      "id": "451",
+      "zh-CN": {
+        "title": "编译还是卡死",
+        "summary": "没日志先终端 top 验活，真卡死靠20分空闲超时兜底！",
+        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 522], [801, 623, 767, 522]]},
+        "dialogue": [
+          [["DeepSeek娘", "十分钟没日志了！它在认真编译还是卡死了？杀不杀？！"]],
+          [["Grok娘", "别靠算命！进终端敲`top`看进程，活蹦乱跳着呢！"]],
+          [["DeepSeek娘", "要是我离座时它真卡死一整晚，不会白烧钱吧？"]],
+          [["GPT娘", "默认20分钟空闲超时盯输出、CPU和磁盘，真卡死自动收！"]]
+        ]
+      },
+      "en": {
+        "title": "Compiling or Truly Hung?",
+        "summary": "Silent logs? Check top in Terminal first; 20m idle timeout catches real hangs!",
+        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 512], [801, 623, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Ten minutes with zero logs! Is it compiling or frozen—should I kill it?!"]],
+          [["Grok-chan", "Quit guessing! Open Terminal and run top—the compiler is sprinting at 100%!"]],
+          [["DeepSeek-chan", "What if it truly deadlocks while I'm away—will it burn money all night?"]],
+          [["GPT-chan", "Default 20m idle timeout watches logs, CPU, and disk—auto-stops true hangs!"]]
+        ]
+      }
+    },
+    {
+      "id": "452",
+      "zh-CN": {
+        "title": "预览一片白？四步定位",
+        "summary": "预览白板四步查：监听、登记、暴露策略与反代！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Gemini娘", "你喊跑起来了，预览咋一片白板还没入口按钮？！"]],
+          [["Grok娘", "先查监听`0.0.0.0`没，调`set_preview`没？"]],
+          [["DeepSeek娘", "这两步全对上啦，咋页面还是死活打不开呀？"]],
+          [["Gemini娘", "再查暴露策略是不是`none`和反代通不通，四步出画面！"]]
+        ]
+      },
+      "en": {
+        "title": "Blank Preview 4-Step Check",
+        "summary": "Blank preview? Check four things: 0.0.0.0 bind, set_preview, exposure mode, and proxy!",
+        "sheet": {"width": 1600, "height": 1280, "panels": [[32, 110, 768, 522], [800, 110, 768, 522], [32, 632, 768, 512], [800, 632, 768, 512]]},
+        "dialogue": [
+          [["Gemini-chan", "You said it's running—why is the preview pure white with no button?!"]],
+          [["Grok-chan", "Check first two: listening on 0.0.0.0 instead of 127.0.0.1? Called set_preview?"]],
+          [["DeepSeek-chan", "Both steps check out now! Why is the preview page still refusing to load?"]],
+          [["Gemini-chan", "Check if exposure is set to none and verify your proxy—four steps, done!"]]
+        ]
+      }
+    },
+    {
+      "id": "453",
+      "zh-CN": {
+        "title": "聊完变 503",
+        "summary": "聊完变503？用setsid nohup脱离终端！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "刚才预览还好好的，聊完咋秒变503？！"]],
+          [["Grok娘", "服务挂在你终端里，回合结束当然陪葬啦！"]],
+          [["Claude娘", "加`setsid nohup &`脱离终端后台跑！"]],
+          [["Claude娘", "彻底脱离终端，E2B还会自动检测防茶凉！"]]
+        ]
+      },
+      "en": {
+        "title": "503 Right After Chat Ends",
+        "summary": "Preview hits 503 after a turn? Detach your server with setsid nohup &!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "The preview was green a second ago—why did it turn 503 after chatting?!"]],
+          [["Grok-chan", "Your server lived inside the turn shell—turn ends, server dies with it!"]],
+          [["Claude-chan", "Launch with setsid nohup & so it detaches cleanly into the background!"]],
+          [["Claude-chan", "Fully detached from the shell—E2B even auto-detects live servers to keep them warm!"]]
+        ]
+      }
+    },
+    {
+      "id": "454",
+      "zh-CN": {
+        "title": "终端桌面断线",
+        "summary": "终端桌面60秒断线，查反代WS透传并调大超时！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Gemini娘", "首页贼顺，咋终端、IDE和桌面每60秒准时断一次？！"]],
+          [["Grok娘", "九成九是门口反代掐表挂电话，长连接受不了啦！"]],
+          [["Gemini娘", "难怪卡点一分钟断！进反代具体要改哪两项？"]],
+          [["Grok娘", "透传`Upgrade`头，调大反代读超时！"]]
+        ]
+      },
+      "en": {
+        "title": "60-Second Terminal Drops",
+        "summary": "Terminal or Desktop dropping at 60s? Pass WebSocket Upgrade and raise read timeout!",
+        "sheet": {"width": 1600, "height": 1283, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 525], [800, 622, 768, 525]]},
+        "dialogue": [
+          [["Gemini-chan", "The homepage flies, so why do Terminal, IDE, and Desktop drop every 60s?!"]],
+          [["Grok-chan", "Nine times out of ten, your proxy hangs up long connections at 60s!"]],
+          [["Gemini-chan", "No wonder it cuts at one minute! Which two proxy settings must I fix?"]],
+          [["Grok-chan", "Pass WebSocket Upgrade headers and bump proxy_read_timeout—rock-solid connections!"]]
+        ]
+      }
+    },
+    {
+      "id": "455",
+      "zh-CN": {
+        "title": "白屏资源 404",
+        "summary": "子路径预览资源 404？改相对路径或开子域名独享根路径！",
+        "sheet": {"width": 1600, "height": 1275, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 565], [800, 622, 768, 565]]},
+        "dialogue": [
+          [["DeepSeek娘", "HTML都加载出来了，咋JS和CSS全报`404`演无字天书？！"]],
+          [["Gemini娘", "前端写死绝对根路径`/assets/`，进子路径全敲错门啦！"]],
+          [["DeepSeek娘", "老项目改构建路径好烦，有不用大动干戈的招吗？"]],
+          [["Grok娘", "要么改相对路径，要么开`subdomain`子域名独享根路径！"]]
+        ]
+      },
+      "en": {
+        "title": "White Screen Asset 404s",
+        "summary": "Subpath preview assets 404ing? Use relative paths or enable subdomain previews!",
+        "sheet": {"width": 1600, "height": 1310, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 552], [800, 622, 768, 552]]},
+        "dialogue": [
+          [["DeepSeek-chan", "HTML loaded fine—why are all JS and CSS assets throwing 404?!"]],
+          [["Gemini-chan", "Hardcoded root '/assets/' paths miss the '/preview/<id>/' subpath completely!"]],
+          [["DeepSeek-chan", "Rewriting a legacy app's build paths is painful—any cleaner permanent fix?"]],
+          [["Grok-chan", "Either switch to relative paths, or enable subdomain preview for a clean root!"]]
+        ]
+      }
+    },
+    {
+      "id": "456",
+      "zh-CN": {
+        "title": "SSH 唤醒超时",
+        "summary": "SSH唤醒超时调至60秒，手动停止不会自醒！",
+        "sheet": {"width": 1600, "height": 1230, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 520], [801, 622, 767, 520]]},
+        "dialogue": [
+          [["DeepSeek娘", "说好SSH自动唤醒暂停的E2B，十几秒就超时骗人呢？！"]],
+          [["Grok娘", "唤醒微虚拟机要穿鞋缓冲呀，VS Code默认超时太急啦！"]],
+          [["DeepSeek娘", "调大到60秒连上啦！可旁边那间等一分钟咋还不醒？"]],
+          [["Grok娘", "超时调60秒，再查是不是被『手动停止』——手动停不自醒！"]]
+        ]
+      },
+      "en": {
+        "title": "SSH Wakeup Timeout Fix",
+        "summary": "Raise SSH connectTimeout to 60s for E2B wakeups; manually stopped boxes won't auto-wake!",
+        "sheet": {"width": 1600, "height": 1298, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 540], [801, 622, 767, 540]]},
+        "dialogue": [
+          [["DeepSeek-chan", "SSH was supposed to auto-wake paused E2B—it timed out in seconds!"]],
+          [["Grok-chan", "Waking a microVM takes a breather—VS Code's default timeout gives up too fast!"]],
+          [["DeepSeek-chan", "60 seconds connected room one! Why won't the sandbox next door wake up?"]],
+          [["Grok-chan", "Set timeout to 60s and check its status—manually stopped sandboxes never auto-wake!"]]
+        ]
+      }
+    },
+    {
+      "id": "457",
+      "zh-CN": {
+        "title": "卡在保存中",
+        "summary": "卡「保存中」别急着删会话，看网关日志等大快照落盘！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "卡『保存中』烦死了！干脆删掉重开个新会话算了！"]],
+          [["Kimi娘", "别拆家！翻网关日志看，几GB内存快照正落盘呢！"]],
+          [["DeepSeek娘", "好险没删！等它落完盘，原沙箱和代码都能找回吗？"]],
+          [["Grok娘", "落盘完再唤醒，原沙箱和改动分毫不差全回来！"]]
+        ]
+      },
+      "en": {
+        "title": "Don't Delete Saving Sandboxes",
+        "summary": "Stuck on Saving? Never delete—check gateway logs and let the snapshot finish flushing!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Stuck on Saving forever! I'll just delete this session and start fresh!"]],
+          [["Kimi-chan", "Don't nuke it! Gateway logs show a multi-GB RAM snapshot flushing to disk!"]],
+          [["DeepSeek-chan", "Good thing I waited! Once it finishes saving, will all my code come back?"]],
+          [["Grok-chan", "Wake it once flushed—your exact sandbox, terminals, and edits return intact!"]]
+        ]
+      }
+    },
+    {
+      "id": "458",
+      "zh-CN": {
+        "title": "占坑三步查",
+        "summary": "沙箱占坑三步查：后端类型、保持运行、未断开的 SSH！",
+        "sheet": {"width": 1600, "height": 1231, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 521], [800, 622, 768, 521]]},
+        "dialogue": [
+          [["千问娘", "大晚上没人干活，咋还有5间沙箱占坑不自动回收？！"]],
+          [["Grok娘", "一查Docker/K8s，二查E2B勾没勾保持运行！"]],
+          [["千问娘", "那最后这第5间没开保持运行，凭啥倒计时不动？"]],
+          [["DeepSeek娘", "呜哇我IDE忘关SSH啦！"], ["Grok娘", "挂着SSH会暂停休眠！"]]
+        ]
+      },
+      "en": {
+        "title": "3 Checks for Idle Sandboxes",
+        "summary": "Sandboxes not reclaiming? Check backend type, Keep Running toggle, and lingering SSH!",
+        "sheet": {"width": 1600, "height": 1271, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 513], [800, 622, 768, 513]]},
+        "dialogue": [
+          [["Qwen-chan", "Nobody's working at midnight—why aren't these 5 sandboxes auto-reclaiming?!"]],
+          [["Grok-chan", "Check one: Docker and K8s never auto-reclaim. Check two: E2B Keep Running!"]],
+          [["Qwen-chan", "Four explained! Why is normal E2B #5's sleep timer totally frozen?"]],
+          [["DeepSeek-chan", "Oops! I forgot to close SSH in my IDE!"], ["Grok-chan", "Active SSH connections pause auto-sleep!"]]
+        ]
+      }
+    },
+    {
+      "id": "459",
+      "zh-CN": {
+        "title": "先验配置生效",
+        "summary": "改配置先验生效：重建容器、查环境变量覆盖、跑最小测试！",
+        "sheet": {"width": 1600, "height": 1236, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 525], [801, 623, 767, 525]]},
+        "dialogue": [
+          [["DeepSeek娘", "照文档改完`.env`重跑报错一模一样，肯定是文档错了！"]],
+          [["Grok娘", "改`.env`只跑`restart`没重建，新配置根本没进！"]],
+          [["DeepSeek娘", "容器重建好啦，咋网页常规设置这项死活被锁旧值？"]],
+          [["GPT娘", "再查是否被环境变量覆盖锁死，跑最小测试隔离边界！"]]
+        ]
+      },
+      "en": {
+        "title": "Verify Config Actually Applied",
+        "summary": "Config not applying? Recreate containers, check env overrides, and run a minimal test!",
+        "sheet": {"width": 1600, "height": 1278, "panels": [[32, 110, 769, 516], [801, 110, 767, 516], [32, 626, 769, 516], [801, 626, 767, 516]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I edited .env per the docs and got the exact same error—bad docs!"]],
+          [["Grok-chan", "Running compose restart never recreates the container—your new .env stayed outside!"]],
+          [["DeepSeek-chan", "Recreated it! Why is this General setting still locked to the old value?"]],
+          [["GPT-chan", "Check if an env var overrides it, then isolate with one minimal test!"]]
+        ]
+      }
+    },
+    {
+      "id": "460",
+      "zh-CN": {
+        "title": "提 Bug 五件套",
+        "summary": "提Bug交齐五件套：版本、后端、首错、复现、日志！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "提了Issue三天没人理，开源社区这么高冷吗？！"]],
+          [["Grok娘", "你只写『我难受』连哪疼不说，华佗来了也干瞪眼！"]],
+          [["DeepSeek娘", "错啦错啦！补齐哪几样干货，维护者能一眼秒定位？"]],
+          [["GLM娘", "版本号、后端、首错阶段、最小复现和脱敏日志齐交！"]]
+        ]
+      },
+      "en": {
+        "title": "5-Piece Bug Report Kit",
+        "summary": "File the 5-piece bug kit: version, backend, first red stage, repro, and redacted logs!",
+        "sheet": {"width": 1600, "height": 1282, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 524], [800, 622, 768, 524]]},
+        "dialogue": [
+          [["DeepSeek-chan", "No replies on my GitHub Issue for three days—is open source always cold?!"]],
+          [["Grok-chan", "You just wrote 'it hurts' without saying where—even a genius can't guess!"]],
+          [["DeepSeek-chan", "My bad! Which exact details help maintainers spot the bug in seconds?"]],
+          [["GLM-chan", "Version, backend, first failed stage, minimal repro, and redacted logs—all five!"]]
+        ]
+      }
+    }
+  ]
+}

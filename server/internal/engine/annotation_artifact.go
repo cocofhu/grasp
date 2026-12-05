@@ -2,7 +2,6 @@ package engine
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -88,7 +87,7 @@ const maxAnnotationImageBytes = 384 * 1024
 // Empty annotations[] clears delivery (vars emptied, gate outputs keys removed).
 func (e *Engine) SaveAnnotationArtifact(runID, gateNodeID string, doc AnnotationArtifactDoc) (*SaveAnnotationArtifactResult, error) {
 	if e.IsHalted() {
-		return nil, errors.New("server is shutting down")
+		return nil, errServerHalting
 	}
 	unlock := e.lockResume(runID + ":" + gateNodeID + ":annotation-artifact")
 	defer unlock()

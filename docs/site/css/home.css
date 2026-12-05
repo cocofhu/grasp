@@ -666,3 +666,6 @@ a.hero-explore:hover { background: var(--accent-soft); }
   .tool-logos li { padding: .6rem .9rem .6rem .8rem; font-size: .9rem; }
   .story-step { padding-block: 2.5rem; }
 }
+@media (max-width: 23rem) {
+  .page-home:lang(en) .site-nav a { white-space: normal; text-align: center; line-height: 1.2; }
+}
