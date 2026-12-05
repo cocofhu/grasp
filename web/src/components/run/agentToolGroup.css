@@ -55,6 +55,8 @@ button.agent-tool-row-main:focus-visible,
 }
 .agent-tool-icon,
 .agent-tool-chevron { flex-shrink: 0; }
+/* Inter sits high in its line box; centring the boxes leaves 16px glyphs about 1px below the text. */
+.agent-tool-icon { position: relative; top: -1px; }
 .agent-tool-chevron {
   color: rgb(var(--c-txt3));
   transition: transform var(--dur-ui);

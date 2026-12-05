@@ -1,7 +1,7 @@
 import type { AgentTool } from '../shared/types'
 
 /** Kind of a tool call; picks its icon and (for Grasp tools) its stage link. */
-type ToolKind = 'shell' | 'read' | 'edit' | 'search' | 'web' | 'artifact' | 'plan' | 'preview' | 'page' | 'ask' | 'mcp' | 'other'
+type ToolKind = 'shell' | 'read' | 'edit' | 'search' | 'web' | 'artifact' | 'plan' | 'preview' | 'page' | 'ask' | 'computer' | 'mcp' | 'other'
 
 interface ToolMeta {
   /** i18n key under pages.clarify.tools, or '' to show the raw title. */
@@ -88,6 +88,29 @@ const BUILTIN: Record<string, { key: string; kind: ToolKind }> = {
   task: { key: 'task', kind: 'other' },
 }
 
+/** Computer-use tools: the sandbox browser (chrome-devtools MCP), desktop mouse/keyboard (desktop MCP) and Claude's `computer`. */
+const COMPUTER_TOOLS = new Set([
+  'computer',
+  'click', 'close_page', 'drag', 'emulate', 'evaluate_script', 'fill', 'fill_form', 'get_console_message', 'get_css_styles',
+  'get_network_request', 'handle_dialog', 'hover', 'lighthouse_audit', 'list_console_messages', 'list_network_requests',
+  'list_pages', 'navigate_page', 'new_page', 'performance_analyze_insight', 'performance_start_trace', 'performance_stop_trace',
+  'press_key', 'resize_page', 'screencast_start', 'screencast_stop', 'select_page', 'set_logpoints', 'take_heapsnapshot',
+  'take_screenshot', 'take_snapshot', 'type_text', 'upload_file', 'wait_for',
+  'screenshot', 'list_windows', 'list_apps', 'move', 'wait', 'key', 'scroll', 'focus_window', 'launch_app',
+])
+
+/**
+ * Whether a title names a computer-use tool, bare (`fill_form`, `Take Screenshot`) or behind an
+ * MCP server prefix (`mcp__chrome-devtools__click`). Prefixes must end in a server delimiter so
+ * `mcp__files__move_file` or `file_move` stay unmatched.
+ */
+function isComputerTool(title: string): boolean {
+  const s = title.trim().toLowerCase().replace(/[\s-]+/g, '_')
+  if (COMPUTER_TOOLS.has(s)) return true
+  const m = /(?:__|[.:/]|^chrome_devtools_|^desktop_)([a-z]+(?:_[a-z]+)*)$/.exec(s)
+  return !!m && COMPUTER_TOOLS.has(m[1]!)
+}
+
 /**
  * The Grasp MCP tool a title names, whatever prefix the agent puts on it
  * (`set_plan`, `mcp__grasp__set_plan`, `grasp-set_plan`, `grasp-tool.write_artifact`).
@@ -112,6 +135,7 @@ export function toolMeta(tool: Pick<AgentTool, 'title' | 'summary'>): ToolMeta {
   }
   const b = BUILTIN[tool.title.toLowerCase().replace(/[\s_-]+/g, '')]
   if (b) return { labelKey: b.key, kind: b.kind }
+  if (isComputerTool(tool.title)) return { labelKey: '', kind: 'computer' }
   return { labelKey: '', kind: /^mcp|mcp_|__/i.test(tool.title) ? 'mcp' : 'other' }
 }
 
@@ -126,6 +150,7 @@ export const TOOL_ICONS: Record<ToolKind, string> = {
   preview: 'monitor',
   page: 'crosshair',
   ask: 'chat',
+  computer: 'computer',
   mcp: 'connector',
   other: 'sparkles',
 }
