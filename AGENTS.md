@@ -3,8 +3,9 @@
 **This file is the short, hard contribution / change-code rules for this
 repository.** It is for humans and coding agents working on Grasp.
 
-It is **not** `agents/*/workspace/AGENTS.md` (platform role-pack mission and
-delivery contracts). Do not mix them; nested role-pack files must not replace
+It is **not** `agents/*/workspace/AGENTS.md` or its English twin
+`agents/*/workspace.en/AGENTS.md` (platform role-pack mission and delivery
+contracts). Do not mix them; nested role-pack files must not replace
 these repo rules.
 
 This file does **not** replace [`CONTRIBUTING.md`](CONTRIBUTING.md),
@@ -335,4 +336,4 @@ not a substitute for these gates.
 2. `.github/workflows` and publish/image contracts unless the task explicitly requires it.
 3. Orphan `coverage-badges` branch payload.
 4. Direct push to protected `main`.
-5. Treat or rewrite `agents/*/workspace/AGENTS.md` as repo contribution rules.
+5. Treat or rewrite `agents/*/workspace*/AGENTS.md` as repo contribution rules.

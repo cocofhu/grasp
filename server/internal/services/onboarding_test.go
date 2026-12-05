@@ -4,9 +4,11 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/database"
@@ -809,5 +811,30 @@ func TestOnboardingRejectsRevokedOrMissingReferences(t *testing.T) {
 				t.Fatal("unavailable reference created partial resources")
 			}
 		})
+	}
+}
+
+// An English wizard creates English Agents: their language and their role
+// packs, the Solo Agent included.
+func TestOnboardingBootstrapCreatesAgentsInWizardLanguage(t *testing.T) {
+	svc := newOnboardingHarness(t)
+	if _, err := svc.Bootstrap(services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range append(append([]string(nil), services.OnboardingAgentNamesEN...), services.OnboardingSoloAgentName) {
+		agent, ok := svc.Skills.Get(name)
+		if !ok {
+			t.Fatalf("missing Agent %s", name)
+		}
+		if agent.Language != "en" {
+			t.Errorf("%s language = %q, want en", name, agent.Language)
+		}
+		md, err := os.ReadFile(filepath.Join(svc.Skills.WorkDir(name), "AGENTS.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.ContainsFunc(string(md), func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+			t.Errorf("%s AGENTS.md is not English:\n%s", name, md)
+		}
 	}
 }

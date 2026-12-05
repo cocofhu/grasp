@@ -3,6 +3,7 @@ package services
 import (
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -87,6 +88,8 @@ func onboardingSetComplete(have map[string]struct{}, set []string) bool {
 
 // onboardingLocale is the wizard-language copy of what onboarding names.
 type onboardingLocale struct {
+	// Language is the Agent language the wizard's Agents start with.
+	Language     lang.Tag
 	WorkflowName string
 	WorkflowDesc string
 	InputLabel   string
@@ -98,6 +101,7 @@ type onboardingLocale struct {
 
 var (
 	onboardingLocaleZH = onboardingLocale{
+		Language:     lang.ZH,
 		WorkflowName: OnboardingWorkflowName,
 		WorkflowDesc: "需求澄清 → 实现 → 测试评审 → 提交 MR/PR;测试评审未通过时回到实现。仓库在工作流设置里绑定，运行时可挑选。",
 		InputLabel:   "开始",
@@ -105,6 +109,7 @@ var (
 		SoloAgentsMD: "# Solo\n\n需要用户做选择或确认时，调用 grasp-tool 的 `ask_question` 工具列出选项并标出推荐项，需要用户填写信息时调用 `ask_form`，调用后结束本轮，等用户在界面回答。不要调用编码工具自带的 AskQuestion：Solo 无法在回合中途回答它，调用会直接失败。\n",
 	}
 	onboardingLocaleEN = onboardingLocale{
+		Language:     lang.EN,
 		WorkflowName: OnboardingWorkflowNameEN,
 		WorkflowDesc: "Clarify → Implement → Test & review → Submit MR/PR; a failed review goes back to Implement. Bind repositories in the workflow settings; pick them when you start a run.",
 		InputLabel:   "Start",

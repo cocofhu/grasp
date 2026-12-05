@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -18,6 +19,9 @@ import (
 // agentContainerExtra carries the launch knobs of Solo agent containers.
 type agentContainerExtra struct {
 	Repos []models.SessionRepo
+	// Language is the Solo session's frozen Agent language; it selects the
+	// platform rules and skills the sandbox gets.
+	Language lang.Tag
 	// Resident selects Solo ownership callbacks; its idle policy is shared.
 	Resident bool
 	// OnEnv receives the env key provenance once the env is final.

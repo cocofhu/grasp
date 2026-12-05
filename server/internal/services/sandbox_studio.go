@@ -223,6 +223,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 		if home, err := sandbox.BuildConfigHome(sandbox.ConfigHomeSpec{
 			BaseWorkDirSrc:   sharedWorkDir,
 			WorkDirSrc:       s.skills.WorkDir(row.Profile),
+			Language:         s.soloLanguage(&row),
 			DeepSeekHarness:  deepSeekHarness,
 			IncludeGraspTool: hasGraspToolSpec(specs),
 			MCP:              specs,

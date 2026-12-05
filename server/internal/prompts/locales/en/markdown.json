@@ -85,7 +85,7 @@
   "scenario_trigger": "Trigger: {{.Text}}",
   "screenshot": "Screenshot {{.N}}",
   "screenshots": "\n#### Test screenshots ({{.Count}})\n",
-  "screenshots_hint": "\nSee the screenshots in the \"Products\" tab.\n",
+  "screenshots_hint": "\nSee the screenshots in the \"Artifacts\" tab.\n",
   "success_metrics": "Success metrics",
   "symptom": "Symptom",
   "test_totals": "\n**Result**: ✅ {{.Passed}} passed · ❌ {{.Failed}} failed · ⏭️ {{.Skipped}} skipped\n\n",

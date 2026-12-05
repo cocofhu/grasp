@@ -39,6 +39,7 @@ func (c *acpProvider) buildConfigHome(req NodeReq, env map[string]string) (strin
 		BaseWorkDirSrc:   c.sharedWorkDir(req),
 		WorkDirSrc:       c.workDir(profile),
 		EmbeddedSkills:   liveVariantSkills(req),
+		Language:         req.Language,
 		IncludeGraspTool: hasGraspTool(specs),
 		OmitOutcomeRule:  req.Caps.Clarify(),
 		MCP:              specs,

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 
@@ -67,6 +68,15 @@ func (s *SandboxService) reconcileSoloSandbox(ctx context.Context, row *models.S
 		err = fmt.Errorf("sandbox status=%s; waiting for recovery", status)
 	}
 	s.recordSoloRecoveryFailure(row.ID, err)
+}
+
+// soloLanguage is the frozen Agent language of the Solo session row serves.
+func (s *SandboxService) soloLanguage(row *models.Sandbox) lang.Tag {
+	var session models.SoloSession
+	if row.ThreadID == "" || s.db.Select("agent_language").First(&session, "id = ?", row.ThreadID).Error != nil {
+		return lang.ZH
+	}
+	return lang.OrDefault(lang.Tag(session.AgentLanguage))
 }
 
 func (s *SandboxService) soloSessionClosed(row *models.Sandbox) bool {

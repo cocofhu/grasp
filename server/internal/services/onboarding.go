@@ -296,7 +296,7 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 
 	templates := make([]Agent, 0, len(team))
 	for _, m := range team {
-		tmpl, err := onboardingTemplateAgent(m.Role)
+		tmpl, err := onboardingTemplateAgent(m.Role, loc.Language)
 		if err != nil {
 			return OnboardingBootstrapResult{}, err
 		}
@@ -352,6 +352,7 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 	if _, ok := s.Skills.Get(OnboardingSoloAgentName); !ok {
 		solo := Agent{
 			Name:         OnboardingSoloAgentName,
+			Language:     string(loc.Language),
 			AcpBackend:   configuration.Backend,
 			ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), req.ModelConfigurationIDs...)},
 			Capabilities: &models.AgentCapabilities{Interaction: models.InteractionAuto, Tools: []string{
