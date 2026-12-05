@@ -37,6 +37,33 @@ type Node struct {
 // EffectiveLanguage resolves the snapshot, defaulting older run graphs to Chinese.
 func (n Node) EffectiveLanguage() lang.Tag { return lang.OrDefault(lang.Tag(n.Language)) }
 
+// NodeLanguage is the language of node id, or the default when the graph has
+// no such node.
+func (g Graph) NodeLanguage(id string) lang.Tag {
+	if n := g.FindNode(id); n != nil {
+		return n.EffectiveLanguage()
+	}
+	return lang.Default
+}
+
+// AgreedLanguage is the language of a run graph's Agent nodes when they all
+// share one, and the default otherwise. Text that belongs to the run as a
+// whole renders in it.
+func (g Graph) AgreedLanguage() lang.Tag {
+	var agreed lang.Tag
+	for _, n := range g.Nodes {
+		if n.Type != "agent" {
+			continue
+		}
+		if l := n.EffectiveLanguage(); agreed == "" {
+			agreed = l
+		} else if l != agreed {
+			return lang.Default
+		}
+	}
+	return lang.OrDefault(agreed)
+}
+
 // Position is the canvas coordinate (carried for round-tripping the UI).
 type Position struct {
 	X float64 `json:"x"`

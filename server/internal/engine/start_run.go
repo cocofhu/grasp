@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -226,7 +227,7 @@ func (e *Engine) startRun(def models.WorkflowDef, graph models.Graph, inputs map
 
 	start := graph.StartNode()
 	if start == nil {
-		e.failRun(runID, "工作流没有可执行节点")
+		e.failRun(runID, prompts.RunNoStartNode, nil)
 		return &run, fmt.Errorf("workflow has no nodes")
 	}
 	log.Info().Str("run_id", runID).Str("node_id", start.ID).Int("priority", priority).Msg("run queued")

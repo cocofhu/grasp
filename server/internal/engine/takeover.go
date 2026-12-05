@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/rs/zerolog/log"
@@ -280,7 +281,7 @@ func (e *Engine) publishNodeEnter(c *execCtx, node *models.Node) {
 // a paused outcome, so executeFrom parks the run at waiting_human. It never
 // yields failed / retryable, whatever RunAgent returned.
 func (e *Engine) enterTakeover(c *execCtx, node *models.Node, res runtime.NodeResult, runErr error) nodeOutcome {
-	out := nodeOutcome{status: "paused", outputMd: "已中断自动执行，转人工接管…", outputs: res.Outputs,
+	out := nodeOutcome{status: "paused", outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeTakeoverEntering, nil), outputs: res.Outputs,
 		events: res.Events, usage: res.Usage, usageByModel: res.UsageByModel, execution: res.Execution, takeover: true}
 	// The run was cancelled / failed (or this driver lost exec ownership)
 	// while the taken-over agent was unwinding: executeFrom drops this
@@ -322,8 +323,6 @@ func (e *Engine) closeTakeoverConversation(runID, nodeID string, iter int) {
 		Update("done", true), runID, "close dropped takeover conversation")
 }
 
-const takeoverOpening = "已中断自动执行，本节点转为人工接管（不会再自动执行）。可以继续对话让我修改；确认无误后点「确认并流转」进入下一节点。"
-
 // seedTakeoverConversation creates (or reopens) the visit's Takeover
 // conversation. Idempotent per (run, node, iteration). The opening turn
 // carries the auto phase: its aggregated ACP events and its time span
@@ -355,9 +354,9 @@ func (e *Engine) seedTakeoverConversation(runID string, node *models.Node, iter 
 		return
 	}
 	auto := autoPhaseEvents(events)
-	text := takeoverOpening
+	text := prompts.Text(node.EffectiveLanguage(), prompts.NodeTakeoverOpening, nil)
 	if n := strings.TrimSpace(narration); n != "" && len(auto) == 0 {
-		text = n + "\n\n---\n" + takeoverOpening
+		text = n + "\n\n---\n" + text
 	}
 	opening := models.ReactMessage{Role: "agent", Text: text, At: time.Now().Format(time.RFC3339), Events: auto, ReplyMetadata: meta}
 	if len(auto) > 0 {
@@ -429,7 +428,7 @@ func (e *Engine) reconcileManualVisit(run *models.Run, sr models.StateRun) {
 		e.seedTakeoverConversation(run.ID, node, sr.Iteration, "", sr.Events, sr.ReplyMetadata(), ended)
 	}
 	logDB(e.db.Model(&models.StateRun{}).Where("id = ?", sr.ID).
-		Updates(map[string]any{"status": "waiting_human", "output_md": "已转人工接管（控制面重启，沙箱需冷启动）"}), run.ID, "reconcile manual visit")
+		Updates(map[string]any{"status": "waiting_human", "output_md": prompts.Text(run.Graph.NodeLanguage(sr.NodeID), prompts.NodeTakeoverCold, nil)}), run.ID, "reconcile manual visit")
 	logDB(e.db.Model(&models.Run{}).Where("id = ? AND status = ?", run.ID, "running").
 		Updates(map[string]any{"status": "waiting_human", "last_activity_at": time.Now()}), run.ID, "reconcile manual run")
 	log.Info().Str("run_id", run.ID).Str("node_id", sr.NodeID).

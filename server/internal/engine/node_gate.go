@@ -7,6 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	gatenode "github.com/cocofhu/grasp/internal/models/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/rs/zerolog/log"
 )
@@ -17,7 +18,7 @@ func (e *Engine) execGate(c *execCtx, node *models.Node) nodeOutcome {
 	var gate models.Gate
 	err := e.db.Where("run_id = ? AND node_id = ? AND iteration = ?", c.run.ID, node.ID, iter).First(&gate).Error
 	if err == nil && gate.Resolved {
-		return nodeOutcome{status: "completed", outputMd: "审批已完成", outputs: map[string]any{"resolved": true}}
+		return nodeOutcome{status: "completed", outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeGateResolved, nil), outputs: map[string]any{"resolved": true}}
 	}
 	if err != nil {
 		upNodeID, upIter := e.resolveGateUpstreamPointer(c, node)
@@ -34,7 +35,7 @@ func (e *Engine) execGate(c *execCtx, node *models.Node) nodeOutcome {
 			e.shareRevoker.RevokeUnusedForNode(c.run.ID, node.ID)
 		}
 	}
-	return nodeOutcome{status: "paused", outputMd: "等待人工门禁审批…"}
+	return nodeOutcome{status: "paused", outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeGateWaiting, nil)}
 }
 
 // resolveGateUpstreamPointer picks the main upstream node (page preferred) and

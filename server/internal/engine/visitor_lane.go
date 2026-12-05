@@ -12,7 +12,9 @@ import (
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/gateshare"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 
 	"github.com/google/uuid"
@@ -388,7 +390,7 @@ func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item 
 	req := e.nodeReq(c, producer)
 	req.UserSkill = item.Command.Skill
 	req.VisitorContextReset = ownContext.Pending
-	t := vp.VisitorTurn(ctx, req, s.lane, prelude, withPageSession(item.PageSession, item.Effective), item.Images, func(events []models.AcpEvent, busy bool) {
+	t := vp.VisitorTurn(ctx, req, s.lane, prelude, withPageSession(producer.EffectiveLanguage(), item.PageSession, item.Effective), item.Images, func(events []models.AcpEvent, busy bool) {
 		s.SetLiveEvents(events)
 		e.publishVisitorAcp(s, events, busy)
 	})
@@ -411,7 +413,7 @@ func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item 
 	}
 	applyReplyMetadata(&agentMsg, t)
 	if interrupted && strings.TrimSpace(agentMsg.Text) == "" {
-		agentMsg.Text = "(已中断)"
+		agentMsg.Text = prompts.Text(producer.EffectiveLanguage(), prompts.NodeReplyInterrupted, nil)
 		agentMsg.FailureKind = models.ReplyFailureInterrupted
 	}
 	agentMsg.Outcome = models.ReplyOutcome(agentMsg)
@@ -476,27 +478,27 @@ func (e *Engine) visitorPrelude(c *execCtx, node *models.Node, msgs []models.Rea
 	if historyLen > len(msgs) {
 		historyLen = len(msgs)
 	}
+	l := node.EffectiveLanguage()
 	var b strings.Builder
-	b.WriteString("# 访客对话说明\n")
-	b.WriteString("你正在与一位通过临时审批链接访问的访客单独对话。其他访客各有独立会话,彼此不可见;")
-	b.WriteString("工作区与产物和本节点共享,可按访客意见就地修改。确认或驳回由访客在页面上操作,不要自行结束会话。\n")
+	b.WriteString(prompts.Text(l, prompts.EngineVisitorIntro, nil))
+	section := func(heading prompts.Key) { b.WriteString("\n" + prompts.Text(l, heading, nil) + "\n") }
 	if task := strings.TrimSpace(str(node.Config["prompt"])); task != "" {
-		b.WriteString("\n## 节点任务\n")
+		section(prompts.EngineVisitorTask)
 		b.WriteString(clipRunes(e.interpolate(c, task), visitorPreludeBlockChars))
 		b.WriteString("\n")
 	}
-	b.WriteString("\n## 当前产物\n")
+	section(prompts.EngineVisitorProduct)
 	b.WriteString(clipRunes(e.reviewSummaryMarkdown(c, node), visitorPreludeBlockChars))
 	b.WriteString("\n")
 	history := tailTurns(msgs[:historyLen], visitorPreludeHistoryTurns)
 	own := tailTurns(msgs[historyLen:], visitorPreludeOwnTurns)
 	if len(history) > 0 {
-		b.WriteString("\n## 节点此前的对话(节选)\n")
-		writePreludeTurns(&b, history)
+		section(prompts.EngineVisitorHistory)
+		writePreludeTurns(l, &b, history)
 	}
 	if len(own) > 0 {
-		b.WriteString("\n## 你与该访客此前的对话\n")
-		writePreludeTurns(&b, own)
+		section(prompts.EngineVisitorOwn)
+		writePreludeTurns(l, &b, own)
 	}
 	return b.String()
 }
@@ -515,11 +517,11 @@ func tailTurns(msgs []models.ReactMessage, n int) []models.ReactMessage {
 	return out
 }
 
-func writePreludeTurns(b *strings.Builder, msgs []models.ReactMessage) {
+func writePreludeTurns(l lang.Tag, b *strings.Builder, msgs []models.ReactMessage) {
 	for _, m := range msgs {
 		who := "Agent"
 		if m.Role == "human" {
-			who = "用户"
+			who = prompts.Text(l, prompts.HandoffRoleUser, nil)
 		}
 		fmt.Fprintf(b, "**%s**: %s\n\n", who, clipRunes(strings.TrimSpace(m.Text), visitorPreludeTurnChars))
 	}

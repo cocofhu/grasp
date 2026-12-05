@@ -402,7 +402,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 	// (and clients) can read a human message without opening a node. Successful
 	// runs omit these fields entirely.
 	if r.Status == "failed" && h.Runs != nil {
-		info := h.Runs.AggregateRunFailure(r.ID)
+		info := h.Runs.AggregateRunFailure(r.ID, "")
 		reason := info.DisplayReason()
 		out["error"] = reason
 		out["failedReason"] = reason

@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 
 	"github.com/rs/zerolog/log"
 )
@@ -14,9 +15,6 @@ import (
 const (
 	pendingSurfaceClarify = "workflow.clarify"
 	pendingSurfaceReview  = "workflow.review"
-
-	clarifyRestartStopped = "澄清回复失败：服务重启，本轮回复已中断，请重试"
-	reviewRestartStopped  = "复审修改失败：服务重启，本轮修改已中断，请重试"
 )
 
 func pendingSurface(kind sessionKind) string {
@@ -102,12 +100,11 @@ func (e *Engine) settleInterruptedReviewTurn(runID, producerID string, kind sess
 	}
 	if idx == len(conv.Messages)-1 && !conv.Done {
 		human := conv.Messages[idx]
-		text := reviewRestartStopped
-		kindOfFailure := models.ReplyFailureReviewEdit
+		stopped, kindOfFailure := prompts.NodeReviewRestartStopped, models.ReplyFailureReviewEdit
 		if kind == sessionKindClarify {
-			text = clarifyRestartStopped
-			kindOfFailure = models.ReplyFailureClarifyReply
+			stopped, kindOfFailure = prompts.NodeClarifyRestartStopped, models.ReplyFailureClarifyReply
 		}
+		text := prompts.Text(e.nodeLanguageOf(runID, producerID), stopped, nil)
 		conv.Messages = append(conv.Messages, models.ReactMessage{Role: "agent", Text: text,
 			FailureKind: kindOfFailure,
 			At:          time.Now().Format(time.RFC3339), ClientMessageID: human.ClientMessageID, GateNodeID: human.GateNodeID})

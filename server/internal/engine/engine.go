@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -274,7 +275,7 @@ func (e *Engine) issueService() IssueResolver {
 // RunFailureAggregator is the narrow failure-report port used when a run ends
 // failed. Composition root injects *services.RunService.
 type RunFailureAggregator interface {
-	AggregateRunFailure(runID string, optDegradeNote ...string) services.RunFailureInfo
+	AggregateRunFailure(runID string, degradeNote prompts.Key) services.RunFailureInfo
 }
 
 // SetRunFailureAggregator wires the run_error.json aggregation used on finish.

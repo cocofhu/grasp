@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 )
@@ -508,7 +509,7 @@ type RunSandboxRecovery interface {
 // forwarder): before AggregateRunFailure, best-effort archive live container
 // logs so CAPA failures after retire still have sandbox_logs.
 type RunSandboxLogArchiver interface {
-	ArchiveRunSandboxLogs(ctx context.Context, runID string) (archived int, degradeNote string)
+	ArchiveRunSandboxLogs(ctx context.Context, runID string) (archived int, degradeNote prompts.Key)
 }
 
 // SandboxRegistrar is the optional provider capability used to inject the

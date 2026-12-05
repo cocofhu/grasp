@@ -7,7 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 
 	"github.com/rs/zerolog/log"
 )
@@ -19,9 +21,6 @@ const PreviewAnnotationsArtifactName = "preview_annotations.json"
 
 // PreviewAnnotationsKind is the artifact store kind for annotation packages.
 const PreviewAnnotationsKind = "preview_annotations"
-
-// AnnotationHardScope is the Hard scope string written into every package.
-const AnnotationHardScope = "仅改标中区域；越界先问"
 
 // AnnotationArtifactDoc is the upsert payload for preview_annotations.json.
 // Empty Annotations is allowed and means "clear delivery" (f4 dirty/delete-all):
@@ -97,7 +96,7 @@ func (e *Engine) SaveAnnotationArtifact(runID, gateNodeID string, doc Annotation
 		return nil, err
 	}
 
-	normalized, err := normalizeAnnotationDoc(doc, gateNodeID, gate.Iteration)
+	normalized, err := normalizeAnnotationDoc(c.graph.AgreedLanguage(), doc, gateNodeID, gate.Iteration)
 	if err != nil {
 		return nil, err
 	}
@@ -165,12 +164,14 @@ func (e *Engine) SaveAnnotationArtifact(runID, gateNodeID string, doc Annotation
 	}, nil
 }
 
-func normalizeAnnotationDoc(doc AnnotationArtifactDoc, gateNodeID string, gateIter int) (AnnotationArtifactDoc, error) {
+// normalizeAnnotationDoc writes the package's hard scope in language l, for
+// the Agent that reads it next.
+func normalizeAnnotationDoc(l lang.Tag, doc AnnotationArtifactDoc, gateNodeID string, gateIter int) (AnnotationArtifactDoc, error) {
 	out := AnnotationArtifactDoc{
 		Kind:       PreviewAnnotationsKind,
 		Consumer:   "next_node",
 		Route:      "artifact_only",
-		HardScope:  AnnotationHardScope,
+		HardScope:  prompts.Text(l, prompts.EngineAnnotationHardScope, nil),
 		WrittenAt:  time.Now().UTC().Format(time.RFC3339),
 		GateNodeID: gateNodeID,
 		GateIter:   gateIter,

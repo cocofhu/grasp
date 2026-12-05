@@ -10,6 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 
 	"github.com/rs/zerolog/log"
@@ -431,13 +432,13 @@ func (r *ProviderRegistry) SetSandboxRegistry(reg SandboxRegistry) {
 
 // ArchiveRunSandboxLogs forwards to the shared sandbox registry when it
 // implements RunSandboxLogArchiver (production SandboxService).
-func (r *ProviderRegistry) ArchiveRunSandboxLogs(ctx context.Context, runID string) (int, string) {
+func (r *ProviderRegistry) ArchiveRunSandboxLogs(ctx context.Context, runID string) (int, prompts.Key) {
 	for _, p := range r.providers {
 		if a, ok := p.(RunSandboxLogArchiver); ok {
 			return a.ArchiveRunSandboxLogs(ctx, runID)
 		}
 	}
-	return 0, "执行后端未暴露沙箱日志归档"
+	return 0, prompts.RunFailureLogNoService
 }
 
 // CancelRunResources forwards deletion intent to each backend registry. Calls

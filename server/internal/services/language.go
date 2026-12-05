@@ -34,7 +34,7 @@ func failureText(l lang.Tag, err error) string {
 func (s *SoloService) sessionLanguage(id string) lang.Tag {
 	var row models.SoloSession
 	if s.db.Select("agent_language").First(&row, "id = ?", id).Error != nil {
-		return lang.ZH
+		return lang.Default
 	}
 	return row.Language()
 }
@@ -43,7 +43,7 @@ func (s *SoloService) sessionLanguage(id string) lang.Tag {
 func (s *SandboxService) soloLanguage(row *models.Sandbox) lang.Tag {
 	var session models.SoloSession
 	if row.ThreadID == "" || s.db.Select("agent_language").First(&session, "id = ?", row.ThreadID).Error != nil {
-		return lang.ZH
+		return lang.Default
 	}
 	return session.Language()
 }
@@ -57,33 +57,19 @@ func (s *SandboxService) rowLanguage(row *models.Sandbox) lang.Tag {
 	}
 	var run models.Run
 	if row.RunID == "" || s.db.Select("id", "graph").First(&run, "id = ?", row.RunID).Error != nil {
-		return lang.ZH
+		return lang.Default
 	}
-	if row.NodeID != "" {
-		if n := run.Graph.FindNode(row.NodeID); n != nil {
-			return n.EffectiveLanguage()
-		}
-		return lang.ZH
+	if row.NodeID == "" {
+		return run.Graph.AgreedLanguage()
 	}
-	var agreed lang.Tag
-	for _, n := range run.Graph.Nodes {
-		if n.Type != "agent" {
-			continue
-		}
-		if l := n.EffectiveLanguage(); agreed == "" {
-			agreed = l
-		} else if l != agreed {
-			return lang.ZH
-		}
-	}
-	return lang.OrDefault(agreed)
+	return run.Graph.NodeLanguage(row.NodeID)
 }
 
 // Language is the language of the Agent sandbox id serves.
 func (s *SandboxService) Language(id uint) lang.Tag {
 	var row models.Sandbox
 	if s.db.Select("id", "purpose", "run_id", "node_id", "thread_id").First(&row, id).Error != nil {
-		return lang.ZH
+		return lang.Default
 	}
 	return s.rowLanguage(&row)
 }

@@ -8,8 +8,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/services"
 )
 
@@ -74,7 +76,7 @@ func TestClarifyQueuedTurnsSurviveRestart(t *testing.T) {
 	}
 	msgs := conv.Messages
 	if len(msgs) != 6 || msgs[0].Role != "human" || msgs[0].Text != "把登录做清楚" ||
-		msgs[1].Role != "agent" || msgs[1].Text != clarifyRestartStopped ||
+		msgs[1].Role != "agent" || msgs[1].Text != prompts.Text(lang.ZH, prompts.NodeClarifyRestartStopped, nil) ||
 		msgs[2].Text != "第二条" || msgs[2].ClientMessageID != "cm-2" || msgs[3].Role != "agent" ||
 		msgs[4].Text != "第三条" || msgs[4].ClientMessageID != "cm-3" || msgs[5].Role != "agent" {
 		t.Fatalf("dialogue = %s", dialogueSummary(msgs))
@@ -176,7 +178,7 @@ func TestReviewTurnCutOffByRestartGetsRetryableReply(t *testing.T) {
 	}
 	db.First(&conv, conv.ID)
 	last := conv.Messages[len(conv.Messages)-1]
-	if len(conv.Messages) != 3 || last.Text != reviewRestartStopped || last.GateNodeID != "gate1" || !models.RetryableReply(last) {
+	if len(conv.Messages) != 3 || last.Text != prompts.Text(lang.ZH, prompts.NodeReviewRestartStopped, nil) || last.GateNodeID != "gate1" || !models.RetryableReply(last) {
 		t.Fatalf("dialogue = %s (last %+v)", dialogueSummary(conv.Messages), last)
 	}
 	if last.FailureKind != models.ReplyFailureReviewEdit {

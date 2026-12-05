@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -875,9 +876,9 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 	force := item.Force
 	var t runtime.ReactTurn
 	if err := e.prepareLiveTurn(ctx, s.runID, s.producerID, item); err != nil {
-		t = runtime.ReactTurn{Msg: "Live 初始化失败: " + err.Error(), Err: err}
+		t = runtime.ReactTurn{Msg: prompts.Text(node.EffectiveLanguage(), prompts.NodeLiveSetupFailed, prompts.Args{"Error": err}), Err: err}
 	} else {
-		t = e.provider.ReactReply(ctx, req, conv.Messages, withPageSession(item.PageSession, prompt), item.Images, force)
+		t = e.provider.ReactReply(ctx, req, conv.Messages, withPageSession(node.EffectiveLanguage(), item.PageSession, prompt), item.Images, force)
 	}
 
 	cancelled := s.CancelRequested() || ctx.Err() != nil
@@ -910,7 +911,7 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 	}
 	applyReplyMetadata(&agentMsg, t)
 	if interrupted && strings.TrimSpace(agentMsg.Text) == "" {
-		agentMsg.Text = "(已中断)"
+		agentMsg.Text = prompts.Text(node.EffectiveLanguage(), prompts.NodeReplyInterrupted, nil)
 		agentMsg.FailureKind = models.ReplyFailureInterrupted
 	}
 	sealReplyOutcome(&agentMsg, t.Err)
@@ -1041,9 +1042,9 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 
 	var t runtime.ReactTurn
 	if err := e.prepareLiveTurn(ctx, s.runID, s.producerID, item); err != nil {
-		t = runtime.ReactTurn{Msg: "Live 初始化失败: " + err.Error(), Err: err}
+		t = runtime.ReactTurn{Msg: prompts.Text(producer.EffectiveLanguage(), prompts.NodeLiveSetupFailed, prompts.Args{"Error": err}), Err: err}
 	} else {
-		t = rp.ReviseInPlace(ctx, req, conv.Messages, withPageSession(item.PageSession, prompt), item.Images)
+		t = rp.ReviseInPlace(ctx, req, conv.Messages, withPageSession(producer.EffectiveLanguage(), item.PageSession, prompt), item.Images)
 	}
 
 	cancelled := s.CancelRequested() || ctx.Err() != nil
@@ -1070,7 +1071,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	}
 	applyReplyMetadata(&agentMsg, t)
 	if interrupted && strings.TrimSpace(agentMsg.Text) == "" && t.Err != nil {
-		agentMsg.Text = "(已中断)"
+		agentMsg.Text = prompts.Text(producer.EffectiveLanguage(), prompts.NodeReplyInterrupted, nil)
 		agentMsg.FailureKind = models.ReplyFailureInterrupted
 	}
 	sealReplyOutcome(&agentMsg, t.Err)

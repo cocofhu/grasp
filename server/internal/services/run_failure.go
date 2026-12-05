@@ -5,21 +5,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // RunErrorArtifactName is the unified failure product written when a run ends
 // as failed. Infrastructure failures must not synthesize node_complete.json.
 const RunErrorArtifactName = "run_error.json"
-
-// Human-readable fallbacks for early-exit paths that never wrote StateRun.error.
-const (
-	DefaultRunFailureReason = "运行失败，未记录具体错误原因"
-	NoSandboxLogMarker      = "无可用沙箱日志"
-	// SandboxLogDegradeMarker distinguishes "archive/pull failed" from a bare
-	// no-log flag so operators know why logs are missing (FR6 / Demo S5).
-	SandboxLogDegradeMarker = "无可用沙箱日志（未能归档或拉取 live logs）"
-)
 
 // Log summary caps for run_error.json (tail of archived sandbox logs).
 const (
@@ -37,6 +30,8 @@ type RunFailureInfo struct {
 	// SandboxLogNote explains why logs are missing when NoSandboxLog is true
 	// (archive/pull degrade). Empty when logs are present or never attempted.
 	SandboxLogNote string `json:"sandboxLogNote,omitempty"`
+	// language renders the platform's own wording: the run's agreed language.
+	language lang.Tag
 }
 
 // AggregateRunFailure builds RunFailureInfo from the latest non-empty failed
@@ -45,16 +40,20 @@ type RunFailureInfo struct {
 // human-readable default. Call after finalizeActiveStateRuns when possible so
 // in-flight nodes that were force-failed contribute their error text.
 //
-// optDegradeNote, when non-empty and no archived log is found, is stored on
-// SandboxLogNote so DisplayReason can distinguish archive failure from "never
-// produced logs".
-func (s *RunService) AggregateRunFailure(runID string, optDegradeNote ...string) RunFailureInfo {
-	info := RunFailureInfo{}
+// degradeNote, when set and no archived log is found, explains on
+// SandboxLogNote why the logs are missing, as opposed to never produced.
+// Platform wording renders in the run's agreed language.
+func (s *RunService) AggregateRunFailure(runID string, degradeNote prompts.Key) RunFailureInfo {
+	info := RunFailureInfo{language: lang.Default}
 	if runID == "" || s == nil || s.db == nil {
-		info.Reason = DefaultRunFailureReason
+		info.Reason = info.text(prompts.RunFailureDefaultReason)
 		info.NoSandboxLog = true
-		info.SandboxLogNote = SandboxLogDegradeMarker
+		info.SandboxLogNote = info.text(prompts.RunFailureLogDegraded)
 		return info
+	}
+	var run models.Run
+	if s.db.Select("id", "graph").First(&run, "id = ?", runID).Error == nil {
+		info.language = run.Graph.AgreedLanguage()
 	}
 
 	var sr models.StateRun
@@ -74,7 +73,7 @@ func (s *RunService) AggregateRunFailure(runID string, optDegradeNote ...string)
 		}
 	}
 	if info.Reason == "" {
-		info.Reason = DefaultRunFailureReason
+		info.Reason = info.text(prompts.RunFailureDefaultReason)
 	}
 
 	logContent := s.sandboxLogContent(runID, info.FailedNode)
@@ -83,17 +82,16 @@ func (s *RunService) AggregateRunFailure(runID string, optDegradeNote ...string)
 		info.NoSandboxLog = false
 	} else {
 		info.NoSandboxLog = true
-		note := ""
-		if len(optDegradeNote) > 0 {
-			note = strings.TrimSpace(optDegradeNote[0])
+		if degradeNote == "" {
+			degradeNote = prompts.RunFailureLogDegraded
 		}
-		if note != "" {
-			info.SandboxLogNote = note
-		} else {
-			info.SandboxLogNote = SandboxLogDegradeMarker
-		}
+		info.SandboxLogNote = info.text(degradeNote)
 	}
 	return info
+}
+
+func (info RunFailureInfo) text(key prompts.Key) string {
+	return prompts.Text(info.language, key, nil)
 }
 
 // DisplayReason returns a one-line human-readable failure reason suitable for
@@ -101,17 +99,17 @@ func (s *RunService) AggregateRunFailure(runID string, optDegradeNote ...string)
 func (info RunFailureInfo) DisplayReason() string {
 	reason := strings.TrimSpace(info.Reason)
 	if reason == "" {
-		reason = DefaultRunFailureReason
+		reason = info.text(prompts.RunFailureDefaultReason)
 	}
 	if info.FailedNode != "" && !strings.Contains(reason, info.FailedNode) {
-		reason = fmt.Sprintf("%s（节点 %s）", reason, info.FailedNode)
+		reason = prompts.Text(info.language, prompts.RunFailureReasonOnNode, prompts.Args{"Reason": reason, "Node": info.FailedNode})
 	}
 	if info.NoSandboxLog {
 		marker := strings.TrimSpace(info.SandboxLogNote)
 		if marker == "" {
-			marker = SandboxLogDegradeMarker
+			marker = info.text(prompts.RunFailureLogDegraded)
 		}
-		if !strings.Contains(reason, NoSandboxLogMarker) && !strings.Contains(reason, marker) {
+		if !strings.Contains(reason, info.text(prompts.RunFailureNoSandboxLog)) && !strings.Contains(reason, marker) {
 			reason = reason + " · " + marker
 		}
 	}

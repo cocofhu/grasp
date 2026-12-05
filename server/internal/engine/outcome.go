@@ -4,17 +4,12 @@ import (
 	"context"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/rs/zerolog/log"
-)
-
-// CAPA A7 failure reasons (Demo S2/S3/S4) — keep wording stable for tests/UI.
-const (
-	errMCPSurfaceEmpty     = "MCP 工具面为空/不可达，无法完成 node_complete"
-	errMissingNodeComplete = "未调用 node_complete 标记完成"
-	errOutcomeMarkLost     = "node_complete 标记丢失/不可用（产物无法解析或无法采纳）"
 )
 
 // consumeNodeOutcome drains the agent's node_complete mark and merges its
@@ -32,28 +27,30 @@ func (e *Engine) consumeNodeOutcome(c *execCtx, node *models.Node, res *runtime.
 			ok = true
 		}
 	}
+	l := node.EffectiveLanguage()
 	if !ok {
-		errMsg := e.missingOutcomeErr(c, node)
+		reason := e.missingOutcomeErr(c, node)
 		// True-zero MCP + no artifact usually means the tool surface was
 		// unreachable (API/transport blip), not that the agent forgot a call —
 		// mark retryable so NodeAutoRetryMax can recover with a fresh attempt.
-		retryable := errMsg == errMCPSurfaceEmpty
+		retryable := reason == prompts.NodeMcpSurfaceEmpty
+		errMsg := prompts.Text(l, reason, nil)
 		return nodeOutcome{
 			status:   "failed",
 			err:      errMsg,
-			outputMd: "节点失败:" + errMsg,
+			outputMd: prompts.Text(l, prompts.NodeFailed, prompts.Args{"Error": errMsg}),
 			outputs:  res.Outputs,
 			events:   res.Events,
 			usage:    res.Usage, usageByModel: res.UsageByModel, execution: res.Execution,
 			retryable: retryable,
 		}, false
 	}
-	return applyNodeOutcome(res, o)
+	return applyNodeOutcome(l, res, o)
 }
 
 // applyNodeOutcome merges a drained node_complete mark into res. A mark with
-// status=failed yields the node's failing verdict.
-func applyNodeOutcome(res *runtime.NodeResult, o mcp.NodeOutcome) (nodeOutcome, bool) {
+// status=failed yields the node's failing verdict, worded in language l.
+func applyNodeOutcome(l lang.Tag, res *runtime.NodeResult, o mcp.NodeOutcome) (nodeOutcome, bool) {
 	res.Outputs = mcp.MergeOutcomeOutputs(res.Outputs, o)
 	if o.Status == mcp.OutcomeFailed {
 		errMsg := strings.TrimSpace(o.Error)
@@ -63,7 +60,7 @@ func applyNodeOutcome(res *runtime.NodeResult, o mcp.NodeOutcome) (nodeOutcome, 
 		if errMsg == "" {
 			errMsg = "agent reported failure"
 		}
-		md := "节点失败:" + errMsg
+		md := prompts.Text(l, prompts.NodeFailed, prompts.Args{"Error": errMsg})
 		if strings.TrimSpace(res.OutputMd) != "" {
 			md = res.OutputMd + "\n\n---\n**outcome failed**:" + errMsg
 		}
@@ -141,21 +138,22 @@ func (e *Engine) afterDefaultChecks(c *execCtx, node *models.Node, oc nodeOutcom
 	out, err := e.host.ValidateOutcome(context.Background(), in)
 	if err != nil {
 		oc.status = "failed"
-		oc.err = "业务校验失败:" + err.Error()
-		oc.outputMd = "业务校验失败:" + err.Error()
+		oc.err = prompts.Text(node.EffectiveLanguage(), prompts.NodeValidationFailed, prompts.Args{"Error": err})
+		oc.outputMd = oc.err
 		return oc
 	}
 	if !out.Accept {
+		l := node.EffectiveLanguage()
 		msg := strings.TrimSpace(out.Message)
 		if msg == "" {
-			msg = "业务校验未通过"
+			msg = prompts.Text(l, prompts.NodeValidationRejected, nil)
 		}
 		oc.status = "failed"
 		oc.err = msg
 		if strings.TrimSpace(oc.outputMd) != "" {
-			oc.outputMd += "\n\n---\n**业务校验未通过**:" + msg
+			oc.outputMd += "\n\n---\n" + prompts.Text(l, prompts.NodeValidationRejectedNote, prompts.Args{"Reason": msg})
 		} else {
-			oc.outputMd = "业务校验未通过:" + msg
+			oc.outputMd = prompts.Text(l, prompts.NodeValidationRejectedDetail, prompts.Args{"Reason": msg})
 		}
 		return oc
 	}
@@ -175,7 +173,7 @@ func (e *Engine) afterDefaultChecks(c *execCtx, node *models.Node, oc nodeOutcom
 // ① true-zero MCP + no artifact → empty surface
 // ② MCP evidence but no usable mark → forgot node_complete
 // ③ artifact present but corrupt/unadoptable → mark lost
-func (e *Engine) missingOutcomeErr(c *execCtx, node *models.Node) string {
+func (e *Engine) missingOutcomeErr(c *execCtx, node *models.Node) prompts.Key {
 	hostCalls := e.host.PeekMcpCalls(c.run.ID, node.ID)
 	stateCalls := e.currentIterationMcpCalls(c.run.ID, node.ID)
 	_, artState := e.host.PeekOutcomeArtifact(c.run.ID)
@@ -183,21 +181,21 @@ func (e *Engine) missingOutcomeErr(c *execCtx, node *models.Node) string {
 }
 
 // missingOutcomeErr is the pure classifier (testable without Engine).
-func missingOutcomeErr(hostCalls, stateCalls []models.McpCall, artState mcp.OutcomeArtifactState) string {
+func missingOutcomeErr(hostCalls, stateCalls []models.McpCall, artState mcp.OutcomeArtifactState) prompts.Key {
 	if artState == mcp.OutcomeArtifactCorrupt {
-		return errOutcomeMarkLost
+		return prompts.NodeOutcomeMarkLost
 	}
 	hasMCP := len(hostCalls) > 0 || len(stateCalls) > 0
 	if !hasMCP && artState == mcp.OutcomeArtifactAbsent {
-		return errMCPSurfaceEmpty
+		return prompts.NodeMcpSurfaceEmpty
 	}
 	// Adoptable artifacts are handled before this helper; if we still see
 	// Adoptable here it means adoption failed unexpectedly — treat as mark lost.
 	if artState == mcp.OutcomeArtifactAdoptable {
-		return errOutcomeMarkLost
+		return prompts.NodeOutcomeMarkLost
 	}
 	if hasMCP {
-		return errMissingNodeComplete
+		return prompts.NodeMissingNodeComplete
 	}
-	return errMCPSurfaceEmpty
+	return prompts.NodeMcpSurfaceEmpty
 }

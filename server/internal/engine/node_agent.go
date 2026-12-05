@@ -3,7 +3,6 @@ package engine
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"sort"
 	"strings"
 
@@ -27,8 +26,7 @@ const (
 // optionally enter post-run review.
 func (e *Engine) execAgent(c *execCtx, node *models.Node) nodeOutcome {
 	if node.Caps == nil {
-		msg := fmt.Sprintf("Agent %s 未声明能力", agentProfile(node))
-		return nodeOutcome{status: "failed", err: msg, outputMd: "执行失败:" + msg}
+		return execFailed(node, prompts.Text(node.EffectiveLanguage(), prompts.NodeAgentNoCaps, prompts.Args{"Agent": agentProfile(node)}))
 	}
 	if node.Caps.Clarify() {
 		return e.execClarifyEnter(c, node)
@@ -65,15 +63,19 @@ func (e *Engine) runAutoAgent(c *execCtx, node *models.Node) nodeOutcome {
 		return e.enterTakeover(c, node, res, err)
 	}
 	if errors.Is(err, runtime.ErrCodexLoginRejected) {
-		return nodeOutcome{status: "failed", err: err.Error(), outputMd: "Agent 执行失败:" + err.Error(),
+		return nodeOutcome{status: "failed", err: err.Error(), outputMd: agentFailedMd(node, err),
 			events: res.Events, usage: res.Usage, usageByModel: res.UsageByModel, execution: res.Execution}
 	}
 	if err != nil {
 		return nodeOutcome{status: "failed", err: err.Error(),
-			outputMd: "Agent 执行失败:" + err.Error(), retryable: true, events: res.Events, usage: res.Usage, usageByModel: res.UsageByModel, execution: res.Execution}
+			outputMd: agentFailedMd(node, err), retryable: true, events: res.Events, usage: res.Usage, usageByModel: res.UsageByModel, execution: res.Execution}
 	}
 	return nodeOutcome{status: "completed", result: &res,
 		events: res.Events, usage: res.Usage, usageByModel: res.UsageByModel, execution: res.Execution}
+}
+
+func agentFailedMd(node *models.Node, err error) string {
+	return prompts.Text(node.EffectiveLanguage(), prompts.NodeAgentFailed, prompts.Args{"Error": err})
 }
 
 func agentProfile(node *models.Node) string {
@@ -96,7 +98,7 @@ func (e *Engine) finalizeAgent(c *execCtx, node *models.Node, res runtime.NodeRe
 	}
 	for _, sc := range nodereg.RequiredSchemas(caps, e.runWorkKind(c.run.ID)) {
 		if _, ok := e.artifactDeliveredThisVisit(c, node, sc.ArtifactName); !ok {
-			msg := "产物契约未满足:本次执行未写入 " + sc.ArtifactName
+			msg := prompts.Text(node.EffectiveLanguage(), prompts.NodeArtifactContractUnmet, prompts.Args{"Artifact": sc.ArtifactName})
 			return nodeOutcome{status: "failed", err: msg, outputMd: msg, events: res.Events}
 		}
 	}

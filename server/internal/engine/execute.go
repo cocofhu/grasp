@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/tokenledger"
 	"github.com/rs/zerolog/log"
@@ -309,14 +310,14 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 		if r := recover(); r != nil {
 			log.Error().Str("run_id", runID).Interface("panic", r).
 				Bytes("stack", debug.Stack()).Msg("execute goroutine panicked; marking run failed")
-			e.failRun(runID, fmt.Sprintf("执行协程异常: %v", r))
+			e.failRun(runID, prompts.RunDriverPanicked, prompts.Args{"Detail": fmt.Sprint(r)})
 		}
 	}()
 
 	c, err := e.loadCtx(runID)
 	if err != nil {
 		log.Error().Str("run_id", runID).Err(err).Msg("load run context failed")
-		e.failRun(runID, "加载运行上下文失败: "+err.Error())
+		e.failRun(runID, prompts.RunContextLoadFailed, prompts.Args{"Detail": err})
 		return
 	}
 	c.execGen = gen
@@ -342,7 +343,7 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 		node := c.graph.FindNode(cur)
 		if node == nil {
 			e.appendTrace(c, models.TraceEntry{NodeID: cur, Event: "exit", Detail: "node not found"})
-			e.failRun(runID, "节点不存在: "+cur)
+			e.failRun(runID, prompts.RunNodeMissing, prompts.Args{"Node": cur})
 			return
 		}
 

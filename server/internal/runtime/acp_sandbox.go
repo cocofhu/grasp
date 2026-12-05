@@ -11,6 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/rs/zerolog/log"
 )
@@ -228,13 +229,13 @@ func (c *acpProvider) SetSandboxRegistry(r SandboxRegistry) {
 
 // ArchiveRunSandboxLogs best-effort archives live logs via the platform
 // SandboxService when wired as registry.
-func (c *acpProvider) ArchiveRunSandboxLogs(ctx context.Context, runID string) (int, string) {
+func (c *acpProvider) ArchiveRunSandboxLogs(ctx context.Context, runID string) (int, prompts.Key) {
 	if c == nil || c.registry == nil {
-		return 0, "未接线沙箱注册表，未能拉取 live logs"
+		return 0, prompts.RunFailureLogNoService
 	}
 	a, ok := c.registry.(RunSandboxLogArchiver)
 	if !ok {
-		return 0, "沙箱注册表不支持归档 live logs"
+		return 0, prompts.RunFailureLogNoService
 	}
 	return a.ArchiveRunSandboxLogs(ctx, runID)
 }
