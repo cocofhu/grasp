@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 英文新手向导会将英语写入发布的工作流。共享沙箱切换节点、Solo 重连或切换模型时，会话记录和沙箱工具跟随已保存的语言。工作区的新 MCP 审计摘要可随界面切换中英文，历史摘要保留原文。
+
 - Agent 和工作流接口支持填写 `zh-CN` 或 `en`。已启动的 Run 和 Solo 会话会保留各自的语言配置，供后续双语提示词使用。
 
 - Agent Studio 的 Agent 设置和新建 Agent 向导可以选择 Agent 语言，新建时默认取当前界面语言；工作流编辑器的「详情」里可以设置 Agent 语言，或选择「跟随各 Agent」，并提示哪些 Agent 的语言会被工作流覆盖。Run 的 Agent 节点和 Solo 会话的沙箱信息里显示实际使用的语言。未设置语言的 Agent 和工作流保持中文。

@@ -126,7 +126,7 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 	if extra.Resident {
 		s.initializeSoloWorkspaceChanges(ctx, sb, threadID)
 	}
-	acp := sb.ACP().WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs))
+	acp := sb.ACP(spec.Language).WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs))
 	if err := acp.Connect(ctx); err != nil {
 		acp.Close()
 		sb.Destroy(context.Background())

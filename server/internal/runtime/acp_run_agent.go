@@ -199,29 +199,29 @@ func (c *acpProvider) runAgentOnce(ctx context.Context, req NodeReq, abortSnap u
 			snapCtx, stop = context.WithTimeout(context.WithoutCancel(ctx), takeoverSnapshotWait)
 			defer stop()
 		}
-		events := c.snapshotEvents(snapCtx, sb, turnEvents)
+		events := c.snapshotEvents(snapCtx, req.Language, sb, turnEvents)
 		return NodeResult{Events: events, Usage: usage, UsageByModel: usageByModel}, fmt.Errorf("agent chat: %w", err)
 	}
 	absorbChat(&usage, &usageByModel, &turnEvents, chatRes)
 	if lerr := c.codexTurnLoginErr(chatRes, req); lerr != nil {
-		events := c.snapshotEvents(ctx, sb, turnEvents)
+		events := c.snapshotEvents(ctx, req.Language, sb, turnEvents)
 		return NodeResult{OutputMd: chatRes.Narration, Events: events, Usage: usage, UsageByModel: usageByModel}, lerr
 	}
 	out := map[string]any{"content": chatRes.Narration, "narration_summary": firstLine(chatRes.Narration)}
 
 	if req.Caps.TracksPlanProgress() {
 		if perr := c.ensurePlanComplete(ctx, req, acp, &turnEvents, &usage, &usageByModel); perr != nil {
-			events := c.snapshotEvents(ctx, sb, turnEvents)
+			events := c.snapshotEvents(ctx, req.Language, sb, turnEvents)
 			return NodeResult{OutputMd: chatRes.Narration, Outputs: out, Events: events, Usage: usage, UsageByModel: usageByModel}, perr
 		}
 	}
 
 	if _, serr := c.ensureRequiredProducts(ctx, req, acp, &turnEvents, &usage, &usageByModel); serr != nil {
-		events := c.snapshotEvents(ctx, sb, turnEvents)
+		events := c.snapshotEvents(ctx, req.Language, sb, turnEvents)
 		return NodeResult{OutputMd: chatRes.Narration, Outputs: out, Events: events, Usage: usage, UsageByModel: usageByModel}, serr
 	}
 
-	events := c.snapshotEvents(ctx, sb, turnEvents)
+	events := c.snapshotEvents(ctx, req.Language, sb, turnEvents)
 
 	if req.Caps.CommitsCode() {
 		c.ensurePushed(ctx, sb, req)
@@ -237,7 +237,7 @@ func (c *acpProvider) runAgentOnce(ctx context.Context, req NodeReq, abortSnap u
 		key := reactKey(req)
 		c.mu.Lock()
 		c.sessions[key] = &reactSession{sb: sb, acp: acp, home: home}
-		c.live[key] = sb
+		c.live[key] = liveNodeSandbox{sb: sb, language: req.Language}
 		delete(c.inflightACP, key)
 		c.mu.Unlock()
 		c.noteBridgeLive(req.RunID, req.NodeID, "")
@@ -472,7 +472,7 @@ func (c *acpProvider) AbortRun(runID string) {
 		}
 		agentKeys = append(agentKeys, k)
 		agentACPs = append(agentACPs, acp)
-		agentSBs = append(agentSBs, c.live[k])
+		agentSBs = append(agentSBs, c.live[k].sb)
 		nodeID := k
 		if i := strings.IndexByte(k, '|'); i >= 0 {
 			nodeID = k[i+1:]
@@ -597,7 +597,7 @@ func (c *acpProvider) parkTakenOver(req NodeReq, sb *sandbox.Sandbox, acp *sandb
 		return false
 	}
 	c.sessions[key] = &reactSession{sb: sb, acp: acp, home: home}
-	c.live[key] = sb
+	c.live[key] = liveNodeSandbox{sb: sb, language: req.Language}
 	delete(c.inflightACP, key)
 	c.mu.Unlock()
 	c.noteBridgeLive(req.RunID, req.NodeID, "")

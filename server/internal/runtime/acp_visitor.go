@@ -129,7 +129,7 @@ func (c *acpProvider) openVisitorLane(ctx context.Context, req NodeReq, lane str
 	if err != nil {
 		return nil, err
 	}
-	acp := c.runSession(sb.ACP().WithChat(chatID), sb, req).
+	acp := c.runSession(sb, req).WithChat(chatID).
 		WithBridgeModel(parked.acp.BridgeModel()).
 		WithExecution(parked.acp.Execution())
 	if err := acp.Connect(ctx); err != nil {

@@ -39,7 +39,7 @@ func (s *SandboxService) PreviewGuestSkillPrompt(row models.Sandbox, name, promp
 	if root == "" {
 		root = s.effectiveAgent(agent).Layout.ConfigRoot
 	}
-	return chatcmd.WithSkill(s.soloLanguage(&row), root, name, prompt), nil
+	return chatcmd.WithSkill(s.rowLanguage(&row), root, name, prompt), nil
 }
 
 // OpenPreviewGuest creates a separate Agent chat inside the preview's existing
@@ -62,7 +62,7 @@ func (s *SandboxService) OpenPreviewGuest(ctx context.Context, row models.Sandbo
 			cwd = agent.Layout.WorkspaceDir
 		}
 	}
-	client := sandbox.NewACPClient(host, port).WithPassword(password).WithChat(chatID).
+	client := sandbox.NewACPClient(host, port).WithPassword(password).WithChat(chatID).WithLanguage(s.rowLanguage(&row)).
 		WithSession(cwd, nil).WithIdleTimeout(2 * time.Minute)
 	closeChat := func() {
 		client.Close()

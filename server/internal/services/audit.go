@@ -533,12 +533,19 @@ func MaskAuditPayload(in map[string]any) map[string]any {
 	if len(raw) <= MaxAuditPayloadBytes {
 		return out
 	}
-	return map[string]any{
+	truncated := map[string]any{
 		"_truncated": true,
 		"_note":      "payload exceeded size cap; structure summarized",
 		"keys":       mapKeys(out),
 		"preview":    string(raw[:MaxAuditPayloadBytes/4]) + "…",
 	}
+	// Large tool arguments should not erase the small display descriptor.
+	if summary, ok := out["mcpSummary"].(map[string]any); ok {
+		if encoded, err := json.Marshal(summary); err == nil && len(encoded) <= MaxAuditPayloadBytes/4 {
+			truncated["mcpSummary"] = summary
+		}
+	}
+	return truncated
 }
 
 func mapKeys(m map[string]any) []string {

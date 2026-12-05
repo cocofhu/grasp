@@ -136,9 +136,21 @@ type Spec struct {
 	Language lang.Tag
 }
 
-// EnvAgentLanguage tells the sandbox runtime the language of its Agent. It is
-// set at creation only, outside Env, so it never changes a spec fingerprint.
+// EnvAgentLanguage tells the sandbox runtime the language of the current Agent.
 const EnvAgentLanguage = "GRASP_AGENT_LANGUAGE"
+
+// runtimeEnv is the environment common to provisioning and in-place switches.
+func (spec Spec) runtimeEnv() map[string]string {
+	env := map[string]string{}
+	for k, v := range spec.Env {
+		if gitCredentialEnv[k] {
+			continue
+		}
+		env[k] = v
+	}
+	env[EnvAgentLanguage] = string(lang.OrDefault(spec.Language))
+	return env
+}
 
 // Repo credential kinds understood by the Agent Git catalog and startup.sh.
 const (
@@ -312,9 +324,6 @@ func DecodeRepos(s string) []RepoSpec {
 // endpoint (8765) the gateway published; SSHHost/SSHPort at the sshd endpoint
 // (22) used for the data plane.
 type Sandbox struct {
-	// Language is the language of the Agent bound to the sandbox; its turn
-	// records write the platform's own words in it.
-	Language       lang.Tag
 	ID             string // gateway sandbox id (authoritative handle)
 	Name           string // == ID (kept for API/DB compatibility)
 	Image          string // gateway-reported image of the existing container
@@ -433,14 +442,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 		configRoot = "/root/.cursor"
 	}
 
-	env := map[string]string{}
-	for k, v := range spec.Env {
-		if gitCredentialEnv[k] {
-			continue
-		}
-		env[k] = v
-	}
-	env[EnvAgentLanguage] = string(lang.OrDefault(spec.Language))
+	env := spec.runtimeEnv()
 	bridgePassword := strings.TrimSpace(env[BridgePasswordEnv])
 	if bridgePassword == "" {
 		return nil, fmt.Errorf("sandbox spec missing %s", BridgePasswordEnv)
@@ -1145,8 +1147,8 @@ func (s *Sandbox) Destroy(ctx context.Context) {
 
 // ACP returns a new ACP client wired to this sandbox's session endpoint,
 // pre-authenticated with the sandbox token when the bridge requires it.
-func (s *Sandbox) ACP() *ACPClient {
-	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password).WithLanguage(s.Language)
+func (s *Sandbox) ACP(language lang.Tag) *ACPClient {
+	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password).WithLanguage(language)
 	if s.Blobs != nil {
 		c = c.WithBlobs(s.Blobs)
 	}

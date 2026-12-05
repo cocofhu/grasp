@@ -133,7 +133,7 @@ func TestAttachmentOnlySteerInEnglish(t *testing.T) {
 		t.Fatalf("reply steers = %v", s)
 	}
 	c := (&ACPClient{}).WithLanguage(lang.EN)
-	if got := (&Sandbox{Language: lang.EN}).ACP().language; got != lang.EN {
+	if got := (&Sandbox{}).ACP(lang.EN).language; got != lang.EN {
 		t.Fatalf("ACP() language = %q", got)
 	}
 	res := &ChatResult{language: c.language}

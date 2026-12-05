@@ -311,7 +311,7 @@ func TestPageToolAuditLabels(t *testing.T) {
 		"page_select": "select preview option",
 		"page_scroll": "scroll preview page",
 	} {
-		if got := formatMCPAuditAction(tool, map[string]any{"text": "secret"}); got != want {
+		if got := describeAuditAction(tool, map[string]any{"text": "secret"}).Text; got != want {
 			t.Errorf("%s: %q", tool, got)
 		}
 	}

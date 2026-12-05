@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/rs/zerolog/log"
 )
 
@@ -52,9 +53,13 @@ var gitCredentialEnv = map[string]bool{
 // ReprimeEnvKeys lists the spec env names Reprime applies, so the caller can
 // hand them back as prevKeys on the next Reprime.
 func ReprimeEnvKeys(spec Spec) []string {
-	keys := make([]string, 0, len(spec.Env))
-	for k := range spec.Env {
-		if envNameRE.MatchString(k) && !reprimeSkipEnv[k] && !gitCredentialEnv[k] {
+	return reprimeEnvKeys(spec.runtimeEnv())
+}
+
+func reprimeEnvKeys(env map[string]string) []string {
+	keys := make([]string, 0, len(env))
+	for k := range env {
+		if envNameRE.MatchString(k) && !reprimeSkipEnv[k] {
 			keys = append(keys, k)
 		}
 	}
@@ -127,10 +132,11 @@ func packReprimeBundle(spec Spec, prevKeys []string) ([]byte, error) {
 		return err
 	}
 
-	keys := ReprimeEnvKeys(spec)
+	values := spec.runtimeEnv()
+	keys := reprimeEnvKeys(values)
 	var env strings.Builder
 	for _, k := range keys {
-		fmt.Fprintf(&env, "%s=%s\n", k, base64.StdEncoding.EncodeToString([]byte(spec.Env[k])))
+		fmt.Fprintf(&env, "%s=%s\n", k, base64.StdEncoding.EncodeToString([]byte(values[k])))
 	}
 	if err := add("env", []byte(env.String()), 0o600); err != nil {
 		return nil, err
@@ -242,8 +248,14 @@ func SpecFingerprint(spec Spec) string {
 	// HMAC keeps this deterministic change detector out of password-hashing
 	// code paths while still making the fingerprint opaque to its inputs.
 	h := hmac.New(sha256.New, []byte("grasp-reprime-spec-fingerprint-v1"))
-	for _, k := range ReprimeEnvKeys(spec) {
-		_, _ = fmt.Fprintf(h, "env\x00%s\x00%s\x00", k, spec.Env[k])
+	values := spec.runtimeEnv()
+	for _, k := range reprimeEnvKeys(values) {
+		// Default Chinese has the pre-language encoding. Credential-only specs
+		// use this hash for the Git binding saved on existing Solo sandboxes.
+		if k == EnvAgentLanguage && values[k] == string(lang.Default) {
+			continue
+		}
+		_, _ = fmt.Fprintf(h, "env\x00%s\x00%s\x00", k, values[k])
 	}
 	_, _ = fmt.Fprintf(h, "root\x00%s\x00", spec.ConfigRoot)
 	for _, credential := range spec.GitCredentials {

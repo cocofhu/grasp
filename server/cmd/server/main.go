@@ -366,6 +366,7 @@ func main() {
 		if node == "mcp" {
 			node = ""
 		}
+		summary := mcp.DescribeMCPAudit(tool, args, resultText, isError)
 		auditSvc.Record(services.AuditRecord{
 			Actor:        services.SystemActor(), // MCP host has no Session
 			CallerKind:   models.CallerKindSystem,
@@ -377,14 +378,15 @@ func main() {
 			Outcome:      outcome,
 			// Semantic summary from original args (before Record masks payload).
 			// History is not backfilled; export emits the stored Summary as-is.
-			Summary: mcp.FormatMCPAuditSummary(tool, args, resultText, isError),
+			Summary: summary.Text,
 			Payload: map[string]any{
-				"tool":      tool,
-				"runId":     runID,
-				"nodeId":    node,
-				"arguments": args,
-				"result":    resultPayload,
-				"isError":   isError,
+				"tool":       tool,
+				"runId":      runID,
+				"nodeId":     node,
+				"mcpSummary": map[string]any{"action": summary.Action, "detail": summary.Detail, "reason": summary.Reason},
+				"arguments":  args,
+				"result":     resultPayload,
+				"isError":    isError,
 			},
 		})
 	})

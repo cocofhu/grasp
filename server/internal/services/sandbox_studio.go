@@ -215,6 +215,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 	}
 	specs := filterAgentPlatformMCP(resolveAgentMCP(agent.MCP, mcpVars))
 	specs = append(specs, s.soloPlatformSpecs(&row)...)
+	language := s.soloLanguage(&row)
 	// Rebuild + SSH-sync ConfigHome so remote pods missing mcp.json/rules
 	// (hostPath ignored by K8s gateway) heal on reconnect.
 	if s.mgr != nil {
@@ -226,7 +227,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 		if home, err := sandbox.BuildConfigHome(sandbox.ConfigHomeSpec{
 			BaseWorkDirSrc:   sharedWorkDir,
 			WorkDirSrc:       s.skills.WorkDir(row.Profile),
-			Language:         s.soloLanguage(&row),
+			Language:         language,
 			DeepSeekHarness:  deepSeekHarness,
 			IncludeGraspTool: hasGraspToolSpec(specs),
 			MCP:              specs,
@@ -245,7 +246,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 		// artifact-upload land after control-plane upgrades. Idempotent.
 		s.mgr.EnsureHelpers(ctx, sb)
 	}
-	acp := sb.ACP().
+	acp := sb.ACP(language).
 		WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs)).
 		WithBridgeModel(agent.Env["ACP_BRIDGE_MODEL"])
 	if err := acp.Connect(ctx); err != nil {

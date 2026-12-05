@@ -196,8 +196,10 @@ func TestManagerCreateGitCatalogAndConfigMultiInject(t *testing.T) {
 	if env[EnvAgentLanguage] != string(lang.EN) {
 		t.Errorf("Agent language env = %v", env[EnvAgentLanguage])
 	}
-	if fp := SpecFingerprint(spec); fp != SpecFingerprint(Spec{Name: spec.Name, ConfigHome: spec.ConfigHome, ConfigRoot: spec.ConfigRoot, Env: spec.Env, GitCredentials: spec.GitCredentials}) {
-		t.Error("the Agent language must not change a spec fingerprint")
+	chinese := spec
+	chinese.Language = lang.ZH
+	if SpecFingerprint(chinese) == SpecFingerprint(spec) {
+		t.Error("a different Agent language must trigger an in-place re-prime")
 	}
 	inj, _ := env["SANDBOX_INJECT"].(string)
 	parts := strings.Split(inj, ",")

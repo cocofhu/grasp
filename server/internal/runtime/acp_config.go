@@ -383,9 +383,8 @@ func (c *acpProvider) mcpServers(req NodeReq) json.RawMessage {
 
 // runSession wires a sandbox ACP client to the run: its workspace, MCP
 // servers, idle limit and MCP tool-list generation.
-func (c *acpProvider) runSession(acp *sandbox.ACPClient, sb *sandbox.Sandbox, req NodeReq) *sandbox.ACPClient {
-	sb.Language = req.Language
-	acp = acp.WithSession(sb.WorkspaceDir, c.mcpServers(req)).WithIdleTimeoutFunc(c.agentIdle).WithLanguage(req.Language)
+func (c *acpProvider) runSession(sb *sandbox.Sandbox, req NodeReq) *sandbox.ACPClient {
+	acp := sb.ACP(req.Language).WithSession(sb.WorkspaceDir, c.mcpServers(req)).WithIdleTimeoutFunc(c.agentIdle)
 	if c.host != nil {
 		runID := req.RunID
 		acp = acp.WithToolsGeneration(func() int { return c.host.ToolsListGeneration(runID) })

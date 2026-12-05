@@ -12,17 +12,41 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/textutil"
 
 	"github.com/gorilla/websocket"
 )
+
+func TestConcurrentRunSessionsKeepOwnLanguage(t *testing.T) {
+	p := &acpProvider{}
+	sb := &sandbox.Sandbox{WorkspaceDir: "/work"}
+	frames := []json.RawMessage{json.RawMessage(`{"type":"prompt_done","stopReason":"stuck"}`)}
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, language := range lang.Supported {
+		wg.Go(func() {
+			<-start
+			for range 8 {
+				client := p.runSession(sb, NodeReq{Language: language})
+				res, _ := client.ReplayTurn(frames)
+				if res.ErrorText != prompts.Text(language, prompts.TurnAgentIdle, nil) {
+					t.Errorf("session language %q: %q", language, res.ErrorText)
+				}
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+}
 
 func TestPureHelpers(t *testing.T) {
 	if got := gitRepoScheme("https://github.com/o/r.git"); got != "https" {
@@ -172,7 +196,7 @@ func TestAbortRunRetiresWhenPreviewKeepalivePID(t *testing.T) {
 	sb := &sandbox.Sandbox{Name: "preview-sb"}
 	cp.mu.Lock()
 	cp.inflightACP[key] = nil
-	cp.live[key] = sb
+	cp.live[key] = liveNodeSandbox{sb: sb}
 	cp.mu.Unlock()
 
 	cp.AbortRun("runKeep")

@@ -43,7 +43,7 @@ func TestSessionBridgeStateDropsFinishedEchoWhenIdle(t *testing.T) {
 func TestParkReactSessionNotifiesBridgeLive(t *testing.T) {
 	acp := sandbox.NewACPClient("127.0.0.1", 9)
 	acp.SeedBridgeForTest(sandbox.BridgeState{Known: true}, "", "")
-	p := &acpProvider{sessions: map[string]*reactSession{}, live: map[string]*sandbox.Sandbox{}}
+	p := &acpProvider{sessions: map[string]*reactSession{}, live: map[string]liveNodeSandbox{}}
 	type call struct {
 		runID, nodeID, lane string
 		live                bool

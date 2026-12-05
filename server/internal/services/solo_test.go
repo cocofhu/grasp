@@ -94,6 +94,14 @@ func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxS
 	return NewSoloService(db, sbx, skills, NewProjectService(db)), sbx, fg, db
 }
 
+func assertSoloEnglishClient(t *testing.T, client *sandbox.ACPClient) {
+	t.Helper()
+	res, _ := client.ReplayTurn([]json.RawMessage{json.RawMessage(`{"type":"prompt_done","stopReason":"stuck"}`)})
+	if want := prompts.Text(lang.EN, prompts.TurnAgentIdle, nil); res.ErrorText != want {
+		t.Fatalf("Solo turn error = %q, want %q", res.ErrorText, want)
+	}
+}
+
 func TestSoloLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
@@ -115,6 +123,16 @@ func TestSoloLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	if view.AgentLanguage != "en" || sbx.host.ActiveLanguage(sandboxRow.RunID) != "en" {
 		t.Fatalf("session language = %q, MCP language = %q", view.AgentLanguage, sbx.host.ActiveLanguage(sandboxRow.RunID))
 	}
+	waitFor(t, "initial Solo client", func() bool {
+		sbx.mu.Lock()
+		defer sbx.mu.Unlock()
+		live := sbx.live[view.SandboxID]
+		if live == nil || live.acp == nil {
+			return false
+		}
+		assertSoloEnglishClient(t, live.acp)
+		return true
+	})
 	agent.Language = ""
 	if err := solo.agents.Save(agent); err != nil {
 		t.Fatal(err)

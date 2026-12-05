@@ -84,7 +84,7 @@ func (c *acpProvider) restoreReactEnvironment(ctx context.Context, req NodeReq, 
 	}
 	req.workspaceTurn.capture(ctx, sb)
 	routeEnv := readSandboxRouteEnv(ctx, sb)
-	acp := c.runSession(sb.ACP(), sb, req).
+	acp := c.runSession(sb, req).
 		WithBridgeModel(routeEnv[EnvACPBridgeModel]).WithExecution(c.executionForEnvironment(req, routeEnv))
 	if err := acp.Connect(ctx); err != nil {
 		acp.Close()
@@ -93,7 +93,7 @@ func (c *acpProvider) restoreReactEnvironment(ctx context.Context, req NodeReq, 
 	key := reactKey(req)
 	c.mu.Lock()
 	previous := c.sessions[key]
-	c.live[key] = sb
+	c.live[key] = liveNodeSandbox{sb: sb, language: req.Language}
 	c.mu.Unlock()
 	if previous != nil && previous.acp != nil {
 		previous.acp.Close()

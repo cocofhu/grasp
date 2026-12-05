@@ -212,7 +212,7 @@ func TestParkReactSessionRecordsLaunchedModelGroup(t *testing.T) {
 	}))
 	defer srv.Close()
 	host, port := splitRouteHost(t, srv.URL)
-	p := &acpProvider{sessions: map[string]*reactSession{}, live: map[string]*sandbox.Sandbox{}, backend: BackendCursor}
+	p := &acpProvider{sessions: map[string]*reactSession{}, live: map[string]liveNodeSandbox{}, backend: BackendCursor}
 	req := NodeReq{RunID: "run", NodeID: "clarify", ChatRoute: &ChatRoute{ConfigurationID: "grp-b", ModelID: "aux", ReasoningEffort: "high", Set: true}}
 
 	launched := sandbox.NewACPClient(host, port).WithPassword("secret").WithBridgeModel("aux").

@@ -5,8 +5,8 @@ Starts a real Grasp server, sandbox gateway and Docker sandboxes built from
 this checkout, onboards in the given language with DeepSeek Harness, then runs
 one Solo session and the default workflow end to end, answering the clarify
 Agent like a user would. Writes report.json with every reply, node output and
-artifact and its share of Chinese characters, so an English run can be
-checked for Chinese and a Chinese run for regressions.
+artifact and its share of Chinese characters. Enabled scenarios fail on an
+incomplete run or a language mismatch; report.json is retained on failure.
 
 Build the inputs as ci-agent-e2e.yml does (server, gateway, runtime bundle and
 a sandbox image with deepseek_harness), then for each language:
@@ -57,6 +57,16 @@ COPY = {
 def han_share(text):
     words = WORD.findall(text or '')
     return round(len(HAN.findall(text or '')) / len(words), 3) if words else 0.0
+
+
+def check_language(language, label, texts):
+    """Check the original output; a rounded share can hide a single Han character."""
+    text = '\n'.join(texts)
+    if language == 'en' and HAN.search(text):
+        raise AssertionError(f'{label} contains Chinese in the English run')
+    expected = HAN if language == 'zh-CN' else re.compile('[A-Za-z]')
+    if not expected.search(text):
+        raise AssertionError(f'{label} has no {language} text')
 
 
 def free_port():
@@ -184,6 +194,7 @@ class Run:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.repo_url = f'http://host.docker.internal:{self.git_port}/demo.git'
         self.repo = repo
+        self.seed_commit = subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip()
 
     def start_platform(self):
         env = {k: v for k, v in os.environ.items() if k in ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ', 'DOCKER_HOST']}
@@ -203,7 +214,7 @@ class Run:
         self.launch([str(Path(self.args.server).resolve()), str(cfg)], senv, 'server')
         self.wait(lambda: self.req('/api/health').get('ready'), 'server', 90)
         code = subprocess.check_output([str(Path(self.args.server).resolve()), 'setup-code', str(cfg)], cwd=ROOT, env=senv, text=True).strip()
-        self.req('/api/auth/setup', {'username': 'admin', 'password': 'bilingual-regression-pass', 'setup_code': code})
+        self.req('/api/auth/setup', {'username': 'admin', 'password': secrets.token_urlsafe(32), 'setup_code': code})
 
     def req_abs(self, url):
         with urllib.request.urlopen(url, timeout=10) as r:
@@ -240,6 +251,13 @@ class Run:
         self.report['solo'] = {'agentLanguage': st.get('agentLanguage'), 'reply': reply.get('content', ''), 'hanShare': han_share(reply.get('content', '')), 'tools': names, 'status': reply.get('status'), 'error': reply.get('error'), 'system': system}
         self.log(f'solo reply ({han_share(reply.get("content", ""))} Han): {reply.get("content", "")[:300]!r} tools={names}')
 
+        status = reply.get('status')
+        if status != 'ok' or reply.get('error'):
+            raise AssertionError(f'Solo reply ended with {status}: {reply.get("error")}')
+        if st.get('agentLanguage') != self.lang:
+            raise AssertionError(f'Solo language is {st.get("agentLanguage")}, expected {self.lang}')
+        check_language(self.lang, 'Solo reply', [reply.get('content', '')])
+
     def workflow(self):
         run = self.req(f'/api/workflows/{self.workflow_id}/runs', {'inputs': {'feature': self.copy['feature']}, 'trigger': 'manual'})
         rid = run['id']
@@ -247,6 +265,7 @@ class Run:
         answered, agent_turns, passed = 0, 0, False
         deadline = time.monotonic()+self.args.run_timeout
         seen = {}
+        r = run
         while time.monotonic() < deadline:
             r = self.req('/api/runs/'+rid)
             status = r.get('status')
@@ -276,32 +295,50 @@ class Run:
                         answered += 1
                         self.log(f'answered clarify #{answered}')
             time.sleep(10)
-        self.collect(rid)
+        else:
+            self.report['run'] = {'status': r.get('status'), 'nodes': seen}
+            raise TimeoutError(f'workflow {rid} timed out in {r.get("status")}')
+        self.collect(rid, r)
 
-    def collect(self, rid):
-        r = self.req('/api/runs/'+rid)
+    def collect(self, rid, r):
         self.report['run'] = {'status': r.get('status'), 'error': r.get('failureReason') or r.get('error'), 'nodes': {}}
         for nid, nr in (r.get('nodeRuns') or {}).items():
             out = nr.get('outputMd') or ''
-            self.report['run']['nodes'][nid] = {'status': nr.get('status'), 'error': nr.get('error'), 'output': out[:4000], 'outputHan': han_share(out),
+            self.report['run']['nodes'][nid] = {'status': nr.get('status'), 'error': nr.get('error'), 'output': out, 'outputHan': han_share(out),
                                                 'mcp': [c.get('tool') for c in nr.get('mcpCalls') or []]}
-        try:
-            d = self.req(f'/api/runs/{rid}/nodes/clarify/dialogue')
-            rows = [{'role': row.get('role') or row.get('kind'), 'text': (row.get('text') or row.get('content') or '')[:3000]} for row in d.get('rows') or []]
-            self.report['clarifyDialogue'] = [dict(row, han=han_share(row['text'])) for row in rows]
-        except RuntimeError as e:
-            self.report['clarifyDialogue'] = str(e)
-        arts = []
+        if r.get('status') != 'completed':
+            raise AssertionError(f'workflow ended with {r.get("status")}: {self.report["run"]["error"]}')
+        d = self.req(f'/api/runs/{rid}/nodes/clarify/dialogue')
+        rows = [{'role': row.get('role'), 'text': row.get('text') or ''} for row in d.get('rows') or []]
+        self.report['clarifyDialogue'] = [dict(row, han=han_share(row['text'])) for row in rows]
+        arts = self.report['artifacts'] = []
         for a in self.req(f'/api/runs/{rid}/artifacts') or []:
+            content = self.req(f'/api/artifacts/{a["id"]}/content')['content']
+            arts.append({'name': a.get('name'), 'node': a.get('nodeId'), 'han': han_share(content), 'content': content})
+        git_log = ['git', '-C', str(self.repo), 'log', '--all']
+        self.report['gitLog'] = subprocess.check_output(git_log + ['--format=%h %s'], text=True).strip().splitlines()
+        messages = subprocess.check_output(git_log + ['^'+self.seed_commit, '--format=%B'], text=True)
+
+        check_language(self.lang, 'clarify Agent replies', [row['text'] for row in rows if row['role'] == 'agent'])
+        agent_nodes = self.report['onboarding']['prompts']
+        nodes = self.report['run']['nodes']
+        check_language(self.lang, 'Agent node outputs', [nodes[nid]['output'] for nid in agent_nodes if nid in nodes])
+        check_language(self.lang, 'artifacts', [a['content'] for a in arts])
+        check_language(self.lang, 'new commit messages', [messages])
+
+    def scenarios(self):
+        failures = []
+        for name, skip, execute in [('solo', self.args.skip_solo, self.solo), ('workflow', self.args.skip_workflow, self.workflow)]:
+            if skip:
+                continue
             try:
-                content = self.req(f'/api/artifacts/{a["id"]}/content')
-                text = content.get('content', '') if isinstance(content, dict) else str(content)
-            except RuntimeError as e:
-                text = str(e)
-            arts.append({'name': a.get('name'), 'node': a.get('nodeId'), 'han': han_share(text), 'content': text[:4000]})
-        self.report['artifacts'] = arts
-        log = subprocess.run(['git', '-C', str(self.repo), 'log', '--all', '--format=%h %s'], capture_output=True, text=True).stdout
-        self.report['gitLog'] = log.strip().splitlines()
+                execute()
+            except Exception as e:  # A failed Solo still leaves the workflow runnable.
+                self.report[name+'Error'] = str(e)
+                failures.append(f'{name}: {e}')
+                self.log(f'{name} failed: {e}')
+        if failures:
+            raise RuntimeError('; '.join(failures))
 
     def stop(self):
         for p in self.procs:
@@ -326,19 +363,14 @@ def main():
     ap.add_argument('--skip-solo', action='store_true')
     ap.add_argument('--skip-workflow', action='store_true')
     args = ap.parse_args()
+    if args.skip_solo and args.skip_workflow:
+        ap.error('enable Solo or the workflow')
     run = Run(args)
     try:
         run.start_git()
         run.start_platform()
         run.onboard()
-        if not args.skip_solo:
-            try:
-                run.solo()
-            except Exception as e:  # keep going to the workflow; the report records it
-                run.report['soloError'] = str(e)
-                run.log(f'solo failed: {e}')
-        if not args.skip_workflow:
-            run.workflow()
+        run.scenarios()
     except Exception as e:
         run.report['error'] = str(e)
         run.log(f'error: {e}')

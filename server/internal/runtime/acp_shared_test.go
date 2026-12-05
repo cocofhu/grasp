@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -87,15 +88,20 @@ func (h *sharedHarness) run(t *testing.T, req NodeReq) {
 
 func TestSharedSandboxReusedAcrossNodes(t *testing.T) {
 	h := newSharedHarness(t, nil)
-	h.run(t, h.req("n1"))
-	h.run(t, h.req("n2"))
-	h.run(t, h.req("n3"))
+	first, second, third := h.req("n1"), h.req("n2"), h.req("n3")
+	first.Language, second.Language, third.Language = lang.ZH, lang.EN, lang.ZH
+	h.run(t, first)
+	h.run(t, second)
+	h.run(t, third)
 	if got := h.mgr.createCount(); got != 1 {
 		t.Fatalf("containers created = %d, want 1", got)
 	}
 	// Every other node differs at least in GRASP_NODE_ID.
 	if got := h.mgr.reprimeCount(); got != 2 {
 		t.Fatalf("re-primes = %d, want 2", got)
+	}
+	if h.mgr.reprimes[0].Language != lang.EN || h.mgr.reprimes[1].Language != lang.ZH {
+		t.Fatal("shared container did not follow node languages")
 	}
 	if env := h.mgr.reprimes[1].Env; env["GRASP_NODE_ID"] != "n3" {
 		t.Fatalf("second re-prime node = %q", env["GRASP_NODE_ID"])

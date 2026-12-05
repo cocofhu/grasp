@@ -1,7 +1,7 @@
 // Package i18n holds the runtime's own words for the Agent a sandbox serves
 // and for that Agent's user: prompt framing, tool descriptions and results,
-// and the failures it reports. Grasp sets GRASP_AGENT_LANGUAGE when it creates
-// the sandbox; sandboxes created before it carry no value and stay Chinese.
+// and the failures it reports. Grasp sets GRASP_AGENT_LANGUAGE at creation and
+// updates it when the sandbox switches Agents. An unset value defaults to Chinese.
 // Entries are fmt formats, the same verbs in every language.
 package i18n
 

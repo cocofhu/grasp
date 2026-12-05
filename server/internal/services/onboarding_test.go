@@ -251,6 +251,31 @@ func TestOnboardingBootstrapIdempotent(t *testing.T) {
 	}
 }
 
+func TestEnglishOnboardingPublishesLanguageWithLegacyAgent(t *testing.T) {
+	svc := newOnboardingHarness(t)
+	req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}
+	if _, err := svc.Bootstrap(req); err != nil {
+		t.Fatal(err)
+	}
+	agent, _ := svc.Skills.Get(services.OnboardingAgentNamesEN[0])
+	agent.Language = ""
+	if err := svc.Skills.Save(agent); err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.Bootstrap(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf, _ := svc.WF.Get(res.WorkflowID)
+	graph, err := svc.WF.VersionGraph(wf.ID, wf.PublishedVersion)
+	if err != nil || graph.Language != "en" {
+		t.Fatalf("published workflow: language=%q err=%v", graph.Language, err)
+	}
+	if saved, _ := svc.Skills.Get(agent.Name); saved.Language != "" {
+		t.Fatal("wizard overwrote existing Agent settings")
+	}
+}
+
 func TestOnboardingBootstrapLanguageSwitchReusesWorkflow(t *testing.T) {
 	svc := newOnboardingHarness(t)
 	req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}

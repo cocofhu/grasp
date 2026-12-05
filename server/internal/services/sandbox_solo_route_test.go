@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -25,6 +26,7 @@ type fakeSoloRouteRuntime struct {
 	failConnect int
 	readyCalls  int
 	connects    int
+	languages   []lang.Tag
 	onConnect   func(call int)
 }
 
@@ -47,7 +49,8 @@ func (f *fakeSoloRouteRuntime) Ready(context.Context, *sandbox.Sandbox) error {
 	return nil
 }
 
-func (f *fakeSoloRouteRuntime) Connect(context.Context, *sandbox.Sandbox, []sandbox.MCPServerSpec) (*sandbox.ACPClient, error) {
+func (f *fakeSoloRouteRuntime) Connect(_ context.Context, _ *sandbox.Sandbox, _ []sandbox.MCPServerSpec, language lang.Tag) (*sandbox.ACPClient, error) {
+	f.languages = append(f.languages, language)
 	f.connects++
 	if f.onConnect != nil {
 		f.onConnect(f.connects)
@@ -73,10 +76,10 @@ func soloRouteFixture(t *testing.T) (*SandboxService, *models.Sandbox, Agent, Ag
 	if err := db.Create(row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.SoloSession{ID: row.ThreadID, AgentName: agent.Name, UserID: "alice", SandboxID: row.ID, Status: models.SoloStatusRunning, InitialConfigurationID: "sandbox-fixture"}).Error; err != nil {
+	if err := db.Create(&models.SoloSession{ID: row.ThreadID, AgentName: agent.Name, AgentLanguage: "en", UserID: "alice", SandboxID: row.ID, Status: models.SoloStatusRunning, InitialConfigurationID: "sandbox-fixture"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := s.prepareAgentContainer(row.Profile, row.ThreadID, row.RunID, row.Token, row.Name, s.soloPlatformSpecs(row), agent, agentContainerExtra{Resident: true})
+	prepared, err := s.prepareAgentContainer(row.Profile, row.ThreadID, row.RunID, row.Token, row.Name, s.soloPlatformSpecs(row), agent, agentContainerExtra{Resident: true, Language: lang.EN})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +130,9 @@ func TestSoloRouteSwitchPreservesWorkspaceAndActualGroup(t *testing.T) {
 	if changed, err := s.AlignSoloModelRoute(context.Background(), row.ID, original); err != nil || !changed || len(ops.specs) != 2 || ops.containers[1] != container {
 		t.Fatalf("switch back: changed=%v err=%v calls=%d", changed, err, len(ops.specs))
 	}
+	if !slices.Equal(ops.languages, []lang.Tag{lang.EN, lang.EN}) || ops.specs[1].Language != lang.EN {
+		t.Fatal("route switches lost the session language")
+	}
 	if container.ConfigRoot != original.Layout.ConfigRoot || ops.specs[1].Env["AGENT_PROVIDER"] != original.AcpBackend {
 		t.Fatal("previous tool config was not restored")
 	}
@@ -151,6 +157,9 @@ func TestSoloRouteSwitchFailureRestoresPreviousRuntime(t *testing.T) {
 			}
 			if len(ops.specs) != 2 || ops.specs[1].Env["AGENT_PROVIDER"] != original.AcpBackend || ops.containers[0] != ops.containers[1] {
 				t.Fatalf("rollback did not retain container: %+v", ops.specs)
+			}
+			if ops.languages[len(ops.languages)-1] != lang.EN || ops.specs[1].Language != lang.EN {
+				t.Fatal("rollback lost the session language")
 			}
 			var stored models.Sandbox
 			s.db.First(&stored, row.ID)

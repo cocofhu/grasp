@@ -303,7 +303,7 @@ func (c *acpProvider) switchSessionTool(ctx context.Context, req NodeReq, sess *
 	if err := sandbox.WaitForACPReady(ctx, sess.sb.Host, sess.sb.Port, sess.sb.Password, reprimeReadyWait); err != nil {
 		return err
 	}
-	next := c.runSession(sess.sb.ACP().WithChat(chat), sess.sb, req).
+	next := c.runSession(sess.sb, req).WithChat(chat).
 		WithBridgeModel(want.Env[EnvACPBridgeModel]).
 		WithExecution(c.executionForEnvironment(req, want.Env))
 	if err := next.Connect(ctx); err != nil {

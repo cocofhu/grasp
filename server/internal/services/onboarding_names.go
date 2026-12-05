@@ -163,6 +163,11 @@ func localizeOnboardingWorkflow(env *models.ExportEnvelope, loc onboardingLocale
 // and its Agent node prompts in the locale's language, so its Agents are not
 // briefed in another one.
 func localizeOnboardingGraph(g *models.Graph, loc onboardingLocale) {
+	// A previously saved Agent can predate language settings. The English
+	// workflow must still run with the language the wizard just selected.
+	if loc.Language == lang.EN {
+		g.Language = string(lang.EN)
+	}
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
 		switch n.Type {

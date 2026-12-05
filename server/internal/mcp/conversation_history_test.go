@@ -91,7 +91,7 @@ func TestGetHistoryIsListedOnlyForSoloWithProvider(t *testing.T) {
 	if listed() {
 		t.Fatal("Solo-only history advertised to workflow")
 	}
-	if got := FormatMCPAuditSummary("get_history", nil, "private conversation", false); got != "read session history" {
+	if got := DescribeMCPAudit("get_history", nil, "private conversation", false).Text; got != "read session history" {
 		t.Fatalf("audit summary: %q", got)
 	}
 }

@@ -1114,13 +1114,17 @@ func TestSandboxChatReconnect(t *testing.T) {
 	// re-attach (Attach -> ACP Connect) lazily.
 	name := "grasp-sb-reconn"
 	ds.setStatus(name, "running")
-	row := &models.Sandbox{Name: name, Profile: "agentA", Purpose: SandboxPurposeSolo, Status: "running", Token: "test-password"}
+	row := &models.Sandbox{Name: name, Profile: "agentA", Purpose: SandboxPurposeSolo, ThreadID: "english-reconnect", Status: "running", Token: "test-password"}
 	sandboxTestAppliedBindings(t, s, row)
 	db.Create(row)
+	if err := db.Create(&models.SoloSession{ID: row.ThreadID, SandboxID: row.ID, AgentLanguage: "en"}).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	if _, _, err := s.ChatWithTimeout(ctx, row.ID, "hi", nil, 0, nil, func(json.RawMessage) {}); err != nil {
 		t.Fatalf("chat reconnect: %v", err)
 	}
+	assertSoloEnglishClient(t, s.live[row.ID].acp)
 	// A second chat reuses the now-live connection (IsConnected path).
 	if _, _, err := s.ChatWithTimeout(ctx, row.ID, "again", nil, 0, nil, func(json.RawMessage) {}); err != nil {
 		t.Fatalf("second chat: %v", err)

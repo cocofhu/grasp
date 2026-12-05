@@ -269,7 +269,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 	if fail := chatFailure(res); fail != "" {
 		msg := withFailureBanner(narration, prompts.Text(req.Language, prompts.TurnClarifyReplyFailed, prompts.Args{"Detail": fail}))
 		c.host.ClearOutcome(req.RunID, req.NodeID)
-		events = c.snapshotEvents(ctx, sess.sb, events)
+		events = c.snapshotEvents(ctx, req.Language, sess.sb, events)
 		events = append(events, models.AcpEvent{Kind: "message", Text: "react reply chat failed: " + fail})
 		return withHandoffs(ReactTurn{Msg: msg, Done: false, Err: errors.New(fail), Events: events, Usage: usage, UsageByModel: usageByModel,
 			Interrupted: res.Interrupted, FailureKind: models.ReplyFailureClarifyReply})
@@ -280,7 +280,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 		// failure — do not Done / finishReact / node-failed.
 		if strings.TrimSpace(narration) == "" {
 			c.host.ClearOutcome(req.RunID, req.NodeID)
-			events = c.snapshotEvents(ctx, sess.sb, events)
+			events = c.snapshotEvents(ctx, req.Language, sess.sb, events)
 			return withHandoffs(ReactTurn{Msg: narration, Done: false, Events: events, Usage: usage, UsageByModel: usageByModel})
 		}
 		if gq, msg, ge, gu, gum, ok := c.enforceOpenQuestionsGate(ctx, req, sess); ok {
@@ -313,7 +313,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 		}
 		// The dialogue only ends when the human confirms.
 		c.host.ClearOutcome(req.RunID, req.NodeID)
-		events = c.snapshotEvents(ctx, sess.sb, events)
+		events = c.snapshotEvents(ctx, req.Language, sess.sb, events)
 		return withHandoffs(ReactTurn{Msg: narration, Done: false, Events: events, Usage: usage, UsageByModel: usageByModel})
 	}
 	done := c.finishReact(ctx, req, key, sess, narration, history, events, usage, usageByModel)
@@ -451,7 +451,7 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 	if _, serr := c.ensureRequiredProducts(ctx, req, sess.acp, &events, &usage, &usageByModel); serr != nil {
 		log.Warn().Err(serr).Str("node", req.NodeID).Msg("review revise ensure product failed")
 	}
-	events = c.snapshotEvents(ctx, sess.sb, events)
+	events = c.snapshotEvents(ctx, req.Language, sess.sb, events)
 	return ReactTurn{Msg: res.Narration, Done: false, Events: events, Usage: usage, UsageByModel: usageByModel, Handoffs: handoffs}
 }
 
@@ -760,7 +760,7 @@ func (c *acpProvider) finishReact(ctx context.Context, req NodeReq, key string, 
 		msg := narration
 		return ReactTurn{Msg: msg, Questions: pending.Questions, Forms: pending.Forms, Done: false, Events: events, Usage: usage, UsageByModel: usageByModel}
 	} else if err != nil {
-		events = c.snapshotEvents(ctx, sess.sb, events)
+		events = c.snapshotEvents(ctx, req.Language, sess.sb, events)
 		c.closeSession(key)
 		return ReactTurn{Done: true, Err: err, Msg: err.Error(), Events: events, Usage: usage,
 			Result: NodeResult{Events: events, Usage: usage, UsageByModel: usageByModel}}
@@ -785,12 +785,12 @@ func (c *acpProvider) finishReact(ctx context.Context, req NodeReq, key string, 
 		return ReactTurn{Msg: narration, Questions: pending.Questions, Forms: pending.Forms, Done: false, Events: events, Usage: usage, UsageByModel: usageByModel}
 	}
 	if err != nil {
-		events = c.snapshotEvents(ctx, sess.sb, events)
+		events = c.snapshotEvents(ctx, req.Language, sess.sb, events)
 		c.closeSession(key)
 		return ReactTurn{Done: true, Err: err, Msg: err.Error(), Events: events, Usage: usage,
 			Result: NodeResult{Events: events, Usage: usage, UsageByModel: usageByModel}}
 	}
-	events = c.snapshotEvents(ctx, sess.sb, events)
+	events = c.snapshotEvents(ctx, req.Language, sess.sb, events)
 	out := map[string]any{"clarified_requirement": narration, "content": narration, "transcript": renderTranscript(history)}
 	git := c.captureChanges(ctx, sess.sb, req, out)
 	// The session stays parked: the engine's end-of-node git and handoff
@@ -914,7 +914,7 @@ func (c *acpProvider) parkReactSession(req NodeReq, sb *sandbox.Sandbox, acp *sa
 	}
 	c.mu.Lock()
 	c.sessions[key] = sess
-	c.live[key] = sb
+	c.live[key] = liveNodeSandbox{sb: sb, language: req.Language}
 	host, port := "", 0
 	if sb != nil {
 		host, port = sb.Host, sb.Port

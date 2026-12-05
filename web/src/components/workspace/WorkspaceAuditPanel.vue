@@ -6,7 +6,7 @@ import Icon from '@/components/ui/Icon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import { api } from '@/lib/api/api'
-import { prettyAuditPayload } from '@/lib/shared/auditPayload'
+import { formatAuditSummary, prettyAuditPayload } from '@/lib/shared/auditPayload'
 import { auditSystemLabel, formatAuditNodeName, formatAuditNodeTitle } from '@/lib/shared/auditNodeLabel'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
 import { useToast } from '@/lib/composables/useToast'
@@ -783,7 +783,7 @@ onUnmounted(() => {
             <span class="ec-time mono" :title="ev.occurredAt">{{ auditTime(ev.occurredAt) }}</span>
             <span class="outcome" :class="ev.outcome === 'fail' ? 'bad' : 'ok'"><i aria-hidden="true" />{{ outcomeLabel(ev) }}<Icon :interactive="false" name="chevron-down" :size="12" class="event-chevron" :class="{ expanded: openId === ev.id }" /></span>
           </div>
-          <div class="ec-sum" :class="{ open: openId === ev.id }">{{ ev.summary }}</div>
+          <div class="ec-sum" :class="{ open: openId === ev.id }">{{ formatAuditSummary(ev) }}</div>
           <div class="ec-row">
             <span class="k">{{ t('pages.workspace.audit.colNode') }}</span>
             {{ nodeLabel(ev.nodeId) }}
@@ -883,7 +883,7 @@ onUnmounted(() => {
                       <div class="time-main mono" :title="ev.occurredAt">{{ auditTime(ev.occurredAt) }}</div>
                     </td>
                     <td class="summary">
-                      <button type="button" class="summary-main" :title="ev.summary" :aria-expanded="openId === ev.id" :aria-controls="`${detailId}-${ev.id}`" @click.stop="toggleOpen(ev.id)">{{ ev.summary }}</button>
+                      <button type="button" class="summary-main" :title="formatAuditSummary(ev)" :aria-expanded="openId === ev.id" :aria-controls="`${detailId}-${ev.id}`" @click.stop="toggleOpen(ev.id)">{{ formatAuditSummary(ev) }}</button>
                       <div v-if="resourceAux(ev)" class="summary-aux" :title="resourceAux(ev)">{{ resourceAux(ev) }}</div>
                     </td>
                     <td>
@@ -945,7 +945,7 @@ onUnmounted(() => {
                   <span class="node">{{ nodeLabel(ev.nodeId) }}</span>
                 </td>
                 <td class="summary">
-                  <button type="button" class="summary-main" :title="ev.summary" :aria-expanded="openId === ev.id" :aria-controls="`${detailId}-${ev.id}`" @click.stop="toggleOpen(ev.id)">{{ ev.summary }}</button>
+                  <button type="button" class="summary-main" :title="formatAuditSummary(ev)" :aria-expanded="openId === ev.id" :aria-controls="`${detailId}-${ev.id}`" @click.stop="toggleOpen(ev.id)">{{ formatAuditSummary(ev) }}</button>
                   <div v-if="resourceAux(ev)" class="summary-aux" :title="resourceAux(ev)">{{ resourceAux(ev) }}</div>
                 </td>
                 <td>

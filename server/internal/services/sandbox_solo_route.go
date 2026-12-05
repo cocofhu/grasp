@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -23,7 +24,7 @@ import (
 type soloRouteOps interface {
 	SwitchTool(context.Context, *sandbox.Sandbox, sandbox.Spec, []string) error
 	Ready(context.Context, *sandbox.Sandbox) error
-	Connect(context.Context, *sandbox.Sandbox, []sandbox.MCPServerSpec) (*sandbox.ACPClient, error)
+	Connect(context.Context, *sandbox.Sandbox, []sandbox.MCPServerSpec, lang.Tag) (*sandbox.ACPClient, error)
 }
 
 type liveSoloRouteOps struct{ manager *sandbox.Manager }
@@ -36,8 +37,8 @@ func (liveSoloRouteOps) Ready(ctx context.Context, sb *sandbox.Sandbox) error {
 	return sandbox.WaitForACPReady(ctx, sb.Host, sb.Port, sb.Password, 120*time.Second)
 }
 
-func (liveSoloRouteOps) Connect(ctx context.Context, sb *sandbox.Sandbox, specs []sandbox.MCPServerSpec) (*sandbox.ACPClient, error) {
-	acp := sb.ACP().WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs))
+func (liveSoloRouteOps) Connect(ctx context.Context, sb *sandbox.Sandbox, specs []sandbox.MCPServerSpec, language lang.Tag) (*sandbox.ACPClient, error) {
+	acp := sb.ACP(language).WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs))
 	if err := acp.Connect(ctx); err != nil {
 		acp.Close()
 		return nil, err
@@ -246,7 +247,7 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 		if err := ops.Ready(applyCtx, ls.sb); err != nil {
 			return nil, err
 		}
-		acp, err := ops.Connect(applyCtx, ls.sb, target.specs)
+		acp, err := ops.Connect(applyCtx, ls.sb, target.specs, session.Language())
 		if err != nil {
 			return nil, err
 		}
