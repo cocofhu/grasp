@@ -6,8 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -58,16 +58,16 @@ func updateSoloLanguage(dir string, loc onboardingLocale) (bool, error) {
 	if json.Unmarshal(configData, &cfg) != nil || cfg == nil {
 		return true, nil
 	}
-	var language string
+	var savedLanguage lang.Tag
 	if field, ok := cfg["language"]; ok {
-		if err := json.Unmarshal(field, &language); err != nil {
+		if err := json.Unmarshal(field, &savedLanguage); err != nil {
 			return true, nil
 		}
 	}
 	workspace := filepath.Join(dir, WorkDirName)
 	info, err := os.Lstat(workspace)
 	if errors.Is(err, fs.ErrNotExist) || (err == nil && !info.IsDir()) {
-		return true, nil
+		return savedLanguage != loc.Language, nil
 	}
 	if err != nil {
 		return false, err
@@ -77,13 +77,22 @@ func updateSoloLanguage(dir string, loc onboardingLocale) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	var templateLanguage lang.Tag
+	for _, source := range onboardingLocales {
+		if string(instructions) == source.SoloAgentsMD {
+			templateLanguage = source.Language
+			break
+		}
+	}
+	if templateLanguage == "" {
+		// For custom or removed instructions, only the saved setting identifies the language.
+		return savedLanguage != loc.Language, nil
+	}
 	// Before the language field existed the wizard could write either template.
-	if !slices.ContainsFunc(onboardingLocales, func(source onboardingLocale) bool {
-		return string(instructions) == source.SoloAgentsMD && (language == "" || language == string(source.Language))
-	}) {
+	if savedLanguage != "" && savedLanguage != templateLanguage {
 		return true, nil
 	}
-	if language == string(loc.Language) {
+	if savedLanguage == loc.Language {
 		return false, nil
 	}
 	cfg["language"], err = json.Marshal(loc.Language)
@@ -94,7 +103,7 @@ func updateSoloLanguage(dir string, loc onboardingLocale) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if string(instructions) == loc.SoloAgentsMD {
+	if templateLanguage == loc.Language {
 		return false, replaceSoloFile(configPath, updated)
 	}
 	if err := replaceSoloFile(path, []byte(loc.SoloAgentsMD)); err != nil {

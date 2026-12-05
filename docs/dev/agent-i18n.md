@@ -9,7 +9,9 @@
 | Web 界面、浏览器代表用户发给 Agent 的固定文字 | `web/src/locales/{zh-CN,en}/` 下相同的 JSON 文件和键 | vue-i18n 的 `t(key, { count })` 对应 `{count}`。使用新分组文件时，也要在 `web/src/lib/shared/loadLocaleMessages.ts` 两种语言的加载表登记 |
 | 角色使命、工作区技能、平台注入的规则 | `server/internal/services/team_embed/<Role>/workspace/` 与 `workspace.en/`，或 `server/internal/sandbox/skills_embed/` 与其 `en/` | 两套目录用相同的相对路径。向导的节点提示另见 `team_embed/default-workflow.json` 和 `onboarding_names.go` |
 
-重跑向导时，Solo 通过已保存的语言和 `AGENTS.md` 全文识别内置模板。早期安装没有语言字段，中英文模板都可识别。改过或删除的说明、与模板不一致的语言都会保留，完成页提示用户在 Agent Studio 中检查。若以后修改内置模板，也要考虑旧模板是否仍可识别。
+重跑向导时，Solo 按 `workspace/AGENTS.md` 全文识别内置模板，并核对 `agent.json` 中的语言。用户改写或删除的说明会保留，只有请求切换已保存的语言时才需要提示。若配置语言与已识别的内置模板冲突，或配置无法解析，完成页会提示用户在 Agent Studio 中检查。早期安装缺少语言字段时，向导可以从任一内置模板识别原语言。若说明也已自定义，则保留并提示。以后修改内置模板时，要考虑旧模板能否继续识别。
+
+Agent Studio 的版本历史只记录 `workspace/`。向导切换语言时会更新 Solo，工作区历史中不会新增版本。例如，从中文切换到英文后恢复旧的工作区版本，`AGENTS.md` 会回到当时的中文内容，目录外的 `agent.json` 仍保存英文设置。此时在 Agent Studio 打开 Solo，核对 Agent 语言和 `AGENTS.md`，按需要调整后保存。
 
 ## 服务端提示词与快照
 

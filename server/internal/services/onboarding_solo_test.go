@@ -112,6 +112,9 @@ func TestOnboardingKeepsExistingSolo(t *testing.T) {
 		if result.SoloAgentID != services.OnboardingSoloAgentName {
 			t.Fatalf("existing Solo identity = %q", result.SoloAgentID)
 		}
+		if !result.SoloLanguageKept {
+			t.Fatal("expected a warning for custom instructions without a saved language")
+		}
 	}
 	after, ok := svc.Skills.Get(services.OnboardingSoloAgentName)
 	if !ok || !reflect.DeepEqual(after, before) {
@@ -172,19 +175,25 @@ func TestOnboardingSwitchesSoloLanguage(t *testing.T) {
 }
 
 func TestOnboardingReportsCustomizedSoloLanguage(t *testing.T) {
+	editInstructions := func(a *services.Agent) { a.Files[0].Content += "\nUser instructions" }
+	removeInstructions := func(a *services.Agent) { a.Files = nil }
+	setEnglish := func(a *services.Agent) { a.Language = "en" }
 	for _, tc := range []struct {
-		name   string
-		edit   func(*services.Agent)
-		target string
+		name, initial, target string
+		edit                  func(*services.Agent)
+		wantWarning           bool
 	}{
-		{"edited instructions", func(a *services.Agent) { a.Files[0].Content += "custom" }, "en"},
-		{"removed instructions", func(a *services.Agent) { a.Files = nil }, "en"},
-		{"edited language", func(a *services.Agent) { a.Language = "en" }, "zh-CN"},
-		{"instructions and language disagree", func(a *services.Agent) { a.Language = "en" }, "en"},
+		{"edited Chinese instructions", "zh-CN", "zh-CN", editInstructions, false},
+		{"edited English instructions", "en", "en", editInstructions, false},
+		{"removed instructions", "en", "en", removeInstructions, false},
+		{"switch with edited instructions", "zh-CN", "en", editInstructions, true},
+		{"switch with removed instructions", "zh-CN", "en", removeInstructions, true},
+		{"edited language", "zh-CN", "zh-CN", setEnglish, true},
+		{"instructions and language disagree", "zh-CN", "en", setEnglish, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := newOnboardingHarness(t)
-			req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "zh-CN"}
+			req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: tc.initial}
 			result, err := svc.Bootstrap(req)
 			if err != nil {
 				t.Fatal(err)
@@ -197,11 +206,47 @@ func TestOnboardingReportsCustomizedSoloLanguage(t *testing.T) {
 			before, _ := svc.Skills.Get(solo.Name)
 			req.Language = tc.target
 			result, err = svc.Bootstrap(req)
-			if err != nil || !result.SoloLanguageKept {
-				t.Fatalf("bootstrap = %+v, %v", result, err)
+			if err != nil || result.SoloLanguageKept != tc.wantWarning {
+				t.Fatalf("bootstrap(%s): warning = %v, want %v, err = %v", tc.target, result.SoloLanguageKept, tc.wantWarning, err)
 			}
 			if after, _ := svc.Skills.Get(solo.Name); !reflect.DeepEqual(after, before) {
 				t.Fatalf("customized Solo changed: before=%+v after=%+v", before, after)
+			}
+		})
+	}
+}
+
+func TestOnboardingKeepsUnusableSoloFiles(t *testing.T) {
+	for _, file := range []string{services.WorkDirName, "agent.json"} {
+		t.Run(file, func(t *testing.T) {
+			svc := newOnboardingHarness(t)
+			req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "zh-CN"}
+			result, err := svc.Bootstrap(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			workspace := svc.Skills.WorkDir(result.SoloAgentID)
+			if workspace == "" {
+				t.Fatal("bootstrap did not create a Solo workspace")
+			}
+			path := filepath.Join(filepath.Dir(workspace), file)
+			if err := os.Rename(path, path+".original"); err != nil {
+				t.Fatal(err)
+			}
+			const content = "user data"
+			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for _, target := range []string{"zh-CN", "en"} {
+				req.Language = target
+				result, err := svc.Bootstrap(req)
+				wantWarning := file == "agent.json" || target != "zh-CN"
+				if err != nil || result.SoloLanguageKept != wantWarning {
+					t.Fatalf("bootstrap(%s): warning = %v, want %v, err = %v", target, result.SoloLanguageKept, wantWarning, err)
+				}
+				if data, err := os.ReadFile(path); err != nil || string(data) != content {
+					t.Fatalf("preserved %s = %q, %v", file, data, err)
+				}
 			}
 		})
 	}
