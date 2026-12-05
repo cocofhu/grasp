@@ -20,7 +20,20 @@ func (c *execCtx) setVar(name string, v any) { c.vars[name] = v }
 // nodeLanguage is the frozen language of a node in this run; text the node
 // writes into outputs renders in it.
 func (c *execCtx) nodeLanguage(nodeID string) lang.Tag {
-	if n := c.run.Graph.FindNode(nodeID); n != nil {
+	if n := c.graph.FindNode(nodeID); n != nil {
+		return n.EffectiveLanguage()
+	}
+	return lang.ZH
+}
+
+// nodeLanguageOf is nodeLanguage for callers outside a run's execution, such
+// as Live requests against a node waiting on its user.
+func (e *Engine) nodeLanguageOf(runID, nodeID string) lang.Tag {
+	var run models.Run
+	if err := e.db.Select("id", "graph").First(&run, "id = ?", runID).Error; err != nil {
+		return lang.ZH
+	}
+	if n := run.Graph.FindNode(nodeID); n != nil {
 		return n.EffectiveLanguage()
 	}
 	return lang.ZH
