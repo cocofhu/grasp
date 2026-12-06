@@ -2,6 +2,7 @@
 """Offline download, cache, cleanup and exit-status checks for pinned CI tools."""
 
 import io
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -18,6 +19,7 @@ TOOLS = {
         "shellcheck-0.11.0",
         "w:xz",
     ),
+    "trivy-image.sh": ("trivy", "trivy-0.77.0", "w:gz"),
 }
 MOCK_CURL = """#!/usr/bin/env python3
 import os
@@ -43,10 +45,36 @@ else:
 MOCK_TOOL = b"""#!/usr/bin/env python3
 import os
 from pathlib import Path
+import shutil
+import sys
 log = Path(os.environ['GRASP_CI_TOOL_TEST_RUNS'])
 with log.open('a') as output:
     output.write('run\\n')
-raise SystemExit(int(os.environ['GRASP_CI_TOOL_TEST_STATUS']))
+status = int(os.environ['GRASP_CI_TOOL_TEST_STATUS'])
+if status:
+    raise SystemExit(status)
+if Path(sys.argv[0]).name.startswith('trivy-'):
+    args = sys.argv[1:]
+    target = os.environ['GRASP_CI_TOOL_TEST_SCAN_TARGET']
+    assert args[0] == 'image'
+    assert args[args.index('--image-src') + 1] == 'docker'
+    assert args[args.index('--scanners') + 1] == 'vuln'
+    assert args[args.index('--severity') + 1] == 'CRITICAL'
+    assert args[args.index('--format') + 1] == 'json'
+    assert Path(args[args.index('--ignorefile') + 1]).name == f'trivy-{target}-ignore.yaml'
+    assert args[-1] == {'server': 'grasp-server:ci', 'sandbox': 'universal-sandbox:ci'}[target]
+    assert '--show-suppressed' in args
+    shutil.copyfile(os.environ['GRASP_CI_TOOL_TEST_SCAN_FIXTURE'], args[args.index('--output') + 1])
+"""
+MOCK_SHASUM = """#!/usr/bin/env python3
+from pathlib import Path
+import os
+import sys
+assert sys.argv[1:] == ['-a', '256', '--check']
+digest, archive = sys.stdin.read().strip().split(maxsplit=1)
+assert len(digest) == 64 and all(digit in '0123456789abcdef' for digit in digest)
+assert Path(archive).is_file()
+raise SystemExit(int(os.environ['GRASP_CI_TOOL_TEST_CHECKSUM_MISMATCH']))
 """
 
 
@@ -61,7 +89,11 @@ class CIToolDownloads(unittest.TestCase):
         root.mkdir()
         commands = root / "bin"
         commands.mkdir()
-        for name, source in (("curl", MOCK_CURL), ("sleep", "#!/bin/sh\nexit 0\n")):
+        for name, source in (
+            ("curl", MOCK_CURL),
+            ("sleep", "#!/bin/sh\nexit 0\n"),
+            ("shasum", MOCK_SHASUM),
+        ):
             path = commands / name
             path.write_text(source)
             path.chmod(0o755)
@@ -74,6 +106,8 @@ class CIToolDownloads(unittest.TestCase):
             info.mode = 0o755
             info.size = len(MOCK_TOOL)
             output.addfile(info, io.BytesIO(MOCK_TOOL))
+        scan_fixture = root / "trivy-fixture.json"
+        scan_fixture.write_text('{"SchemaVersion": 2, "Results": []}')
         env = {
             **os.environ,
             "PATH": str(commands) + os.pathsep + os.environ["PATH"],
@@ -85,12 +119,19 @@ class CIToolDownloads(unittest.TestCase):
             "GRASP_CI_TOOL_TEST_FAILURES": str(failures),
             "GRASP_CI_TOOL_TEST_CORRUPT": str(int(corrupt)),
             "GRASP_CI_TOOL_TEST_STATUS": str(status),
+            "GRASP_CI_TOOL_TEST_CHECKSUM_MISMATCH": "0",
+            "GRASP_CI_TOOL_TEST_SCAN_TARGET": "server",
+            "GRASP_CI_TOOL_TEST_SCAN_FIXTURE": str(scan_fixture),
+            "GRASP_CI_TOOL_TEST_SCAN_REPORT": str(root / "trivy-report.json"),
         }
         return env, root / "cache" / "grasp-ci" / cached
 
     def run_tool(self, tool, env):
+        cmd = [str(SCRIPTS / tool)]
+        if tool == "trivy-image.sh":
+            cmd.extend([env["GRASP_CI_TOOL_TEST_SCAN_TARGET"], env["GRASP_CI_TOOL_TEST_SCAN_REPORT"]])
         result = subprocess.run(
-            [str(SCRIPTS / tool)],
+            cmd,
             env=env,
             text=True,
             capture_output=True,
@@ -133,7 +174,7 @@ class CIToolDownloads(unittest.TestCase):
                 self.assertFalse(cached.exists())
                 self.assertFalse(Path(env["GRASP_CI_TOOL_TEST_RUNS"]).exists())
 
-    def test_linter_failure_is_preserved_and_never_retried(self):
+    def test_tool_failure_is_preserved_and_never_retried(self):
         for tool in TOOLS:
             with self.subTest(tool=tool):
                 env, cached = self.fixture(tool, status=42)
@@ -142,6 +183,42 @@ class CIToolDownloads(unittest.TestCase):
                 self.assertTrue(cached.is_file())
                 self.assertEqual(Path(env["GRASP_CI_TOOL_TEST_ATTEMPTS"]).read_text(), "1")
                 self.assertEqual(Path(env["GRASP_CI_TOOL_TEST_RUNS"]).read_text(), "run\n")
+
+    def test_trivy_rejects_a_checksum_mismatch_before_install(self):
+        tool = "trivy-image.sh"
+        env, cached = self.fixture(tool)
+        env["GRASP_CI_TOOL_TEST_CHECKSUM_MISMATCH"] = "1"
+        result = self.run_tool(tool, env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(cached.exists())
+        self.assertFalse(Path(env["GRASP_CI_TOOL_TEST_RUNS"]).exists())
+
+    def test_trivy_gate_requires_a_fixed_critical_finding(self):
+        tool = "trivy-image.sh"
+        env, _ = self.fixture(tool)
+        env["GRASP_CI_TOOL_TEST_SCAN_TARGET"] = "sandbox"
+        fixture = Path(env["GRASP_CI_TOOL_TEST_SCAN_FIXTURE"])
+        report = Path(env["GRASP_CI_TOOL_TEST_SCAN_REPORT"])
+        findings = [{"Severity": "CRITICAL", "FixedVersion": ""}, {"Severity": "HIGH", "FixedVersion": "1.2.3"}]
+        scan = {"SchemaVersion": 2, "Results": [{"Vulnerabilities": findings}]}
+        fixture.write_text(json.dumps(scan))
+        result = self.run_tool(tool, env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        findings.append({"Severity": "CRITICAL", "FixedVersion": "1.2.3"})
+        fixture.write_text(json.dumps(scan))
+        result = self.run_tool(tool, env)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("1 CRITICAL findings with available fixes", result.stdout)
+        self.assertEqual(json.loads(report.read_text()), scan)
+
+    def test_trivy_rejects_an_invalid_report(self):
+        tool = "trivy-image.sh"
+        env, _ = self.fixture(tool)
+        Path(env["GRASP_CI_TOOL_TEST_SCAN_FIXTURE"]).write_text("{}")
+        result = self.run_tool(tool, env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid Trivy report", result.stderr)
 
 
 if __name__ == "__main__":

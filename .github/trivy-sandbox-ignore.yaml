@@ -1,0 +1,3 @@
+# Scope each existing finding to the affected package or path where possible.
+# Each entry must have an id, statement (reason) and expired_at (YYYY-MM-DD).
+vulnerabilities: []
