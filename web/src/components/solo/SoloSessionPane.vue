@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import WorkspaceChangesEntry from '@/components/changes/WorkspaceChangesEntry.vue'
 import ArtifactFileAttachments from '@/components/chat/ArtifactFileAttachments.vue'
 import ChatFileAttachment from '@/components/chat/ChatFileAttachment.vue'
+import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
+import WorkspaceChangesEntry from '@/components/changes/WorkspaceChangesEntry.vue'
+import { workspaceChangesToolbarEntry } from '@/components/changes/workspaceChangesToolbar'
+import { sandboxInfoToolbarEntry } from '@/components/sandbox/sandboxInfoToolbar'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
@@ -22,6 +25,7 @@ import type { soloEmbedClient } from '@/lib/solo/soloEmbedClient'
 import { appendPreviewPick, readPreviewMessage, type AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
 import ReviewShell from '@/components/run/ReviewShell.vue'
 import { useChatTailScroll } from '@/lib/chat/chatScroll'
+import type { ConversationToolbarContext } from '@/lib/chat/conversationToolbarRegistry'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ContextCommandNotice from '@/components/chat/ContextCommandNotice.vue'
 import { useChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
@@ -30,7 +34,6 @@ import PendingSendQueuePanel, { type PendingQueueRow } from '@/components/run/Pe
 import SoloStartupCard from './SoloStartupCard.vue'
 import SoloLimitModal from './SoloLimitModal.vue'
 import SoloModelSelect from './SoloModelSelect.vue'
-import SandboxInfoButton from '@/components/sandbox/SandboxInfoButton.vue'
 import type { SandboxAction } from '@/lib/sandbox/sandboxDisplayState'
 import ReferenceChip from './ReferenceChip.vue'
 import { api } from '@/lib/api/api'
@@ -472,6 +475,28 @@ async function setKeepAlive(value: boolean) {
   }
 }
 
+const toolbar = computed<ConversationToolbarContext>(() => ({
+  surface: 'solo',
+  widgets: [workspaceChangesToolbarEntry, sandboxInfoToolbarEntry],
+  workspaceChanges: !embedded && repos.value.length ? {
+    target: { kind: 'solo', id: props.sessionId },
+    revision: status.value + ':' + sandboxId.value + ':' + (latestChangeTurn.value || ''),
+  } : undefined,
+  sandboxInfo: session.value ? {
+    session: session.value,
+    busy: busy.value,
+    queued: queued.value.length,
+    paused: sandboxPaused.value,
+    waking: sandboxWaking.value,
+    readonly: !!embedded,
+    pending: pendingSandboxAction.value,
+    keepAliveSaving: keepAliveSaving.value,
+    onAction: onSandboxAction,
+    onKeepAlive: setKeepAlive,
+    onRefresh: () => chat.refreshSession(),
+  } : undefined,
+}))
+
 function onLimitFreed() {
   limitOpen.value = false
   if (stopped.value) void doResume()
@@ -534,32 +559,13 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       :scope-key="`solo:${props.sessionId}:${session.artifactRunId || 'pending'}`"
       :run-id="session.artifactRunId || ''"
       :run-name="title"
+      :toolbar="toolbar"
       :chat-only="!!embedded"
       split-drawer
       remember-artifact-panel
       :panel-memory-key="`solo:${props.sessionId}`"
       class="solo-workspace min-h-0 min-w-0 flex-1"
     >
-      <template #actions>
-        <WorkspaceChangesEntry
-          v-if="!embedded && repos.length"
-          :target="{ kind: 'solo', id: props.sessionId }"
-          :revision="status + ':' + sandboxId + ':' + (latestChangeTurn || '')"
-        />
-        <SandboxInfoButton
-          :session="session"
-          :busy="busy"
-          :queued="queued.length"
-          :paused="sandboxPaused"
-          :waking="sandboxWaking"
-          :readonly="!!embedded"
-          :pending="pendingSandboxAction"
-          :keep-alive-saving="keepAliveSaving"
-          @action="onSandboxAction"
-          @keep-alive="setKeepAlive"
-          @refresh="chat.refreshSession()"
-        />
-      </template>
       <template #stage>
         <ReactArtifactStage
           :artifacts="resources?.artifacts || []"

@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
-import ArtifactUnreadMark from '@/components/chat/ArtifactUnreadMark.vue'
 import Icon from '@/components/ui/Icon.vue'
+import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
 import {
-  artifactButtonAriaLabel,
   nextRunArtifactUnread,
   onRunArtifactEdit,
   runArtifactUnreadOnPanel,
 } from '@/lib/chat/artifactUnread'
 import { CONVERSATION_PANEL_SHOWN_EVENT, conversationPanelVisibleKey } from '@/lib/chat/conversationArtifacts'
+import { conversationPanels, type ConversationPanelMode } from '@/lib/chat/conversationPanelRegistry'
+import { resolveConversationToolbar, type ConversationToolbarContext } from '@/lib/chat/conversationToolbarRegistry'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
 import { mobileNavAvailable, openMobileNav, useInlineMobileNav } from '@/lib/shared/mobileNav'
 
@@ -26,13 +27,14 @@ const props = withDefaults(defineProps<{
   panelWidth?: number
   panelEnabled?: boolean
   showToolbar?: boolean
+  toolbar?: ConversationToolbarContext
   /** Sandbox stage: icon-only resource and artifact toggles share this drawer. */
   splitModes?: boolean
   /** Keep the open flag across scope changes. The parent owns that session switch. */
   retainOpen?: boolean
 }>(), { title: '', storageKey: 'grasp.conversation.panelWidth', panelWidth: 440, panelEnabled: true, showToolbar: true, splitModes: false, retainOpen: false })
 const open = defineModel<boolean>('open', { default: false })
-const mode = defineModel<'resources' | 'artifacts' | null>('mode', { default: null })
+const mode = defineModel<ConversationPanelMode | null>('mode', { default: null })
 provide(conversationPanelVisibleKey, computed(() => open.value && props.panelEnabled))
 const { t } = useI18n()
 const { isMobile } = useBreakpoint()
@@ -41,10 +43,8 @@ useInlineMobileNav(inlineNav)
 const root = ref<HTMLElement | null>(null)
 const main = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
-const toggle = ref<HTMLButtonElement | null>(null)
-const resourceToggle = ref<HTMLButtonElement | null>(null)
-const artifactToggle = ref<HTMLButtonElement | null>(null)
-const pressedToggle = ref<'resources' | 'artifacts' | null>(null)
+const panelToggles = new Map<ConversationPanelMode, HTMLButtonElement>()
+const pressedToggle = ref<ConversationPanelMode | null>(null)
 const closeButton = ref<HTMLButtonElement | null>(null)
 const SASH_WIDTH = 4
 const SNAP_DISTANCE = 16
@@ -69,25 +69,44 @@ const mastheadInert = computed(() => props.panelEnabled && open.value && compact
 const runNameProvided = computed(() => props.runName !== undefined)
 const runNameLabel = computed(() => (props.runName ?? '').trim())
 const runNamePending = computed(() => runNameProvided.value && !runNameLabel.value)
-const panelTitle = computed(() => {
-  if (props.splitModes) {
-    return mode.value === 'resources'
-      ? t('pages.conversationWorkspace.resources')
-      : t('pages.conversationWorkspace.artifacts')
-  }
-  return props.title || t('pages.conversationWorkspace.artifacts')
-})
-const headingIcon = computed(() => {
-  if (!props.splitModes) return 'artifact'
-  return mode.value === 'resources' ? 'stage-resources' : 'doc'
-})
+const activePanel = computed(() =>
+  (props.splitModes && mode.value && conversationPanels[mode.value]) || conversationPanels.artifacts,
+)
+const panelTitle = computed(() => (!props.splitModes && props.title) || t(activePanel.value.titleKey))
+const headingIcon = computed(() => props.splitModes ? activePanel.value.icon : 'artifact')
 const artifactPanelOpen = computed(() => props.splitModes ? open.value && mode.value === 'artifacts' : open.value)
 const unreadCount = ref(0)
-const artifactToggleLabel = computed(() => artifactButtonAriaLabel(artifactPanelOpen.value, unreadCount.value, {
-  open: t('pages.conversationWorkspace.openArtifacts'),
-  close: t('pages.conversationWorkspace.closeArtifacts'),
-  unread: (count) => t('pages.conversationWorkspace.openArtifactsUnread', { n: count }),
-  cap: t('pages.conversationWorkspace.openArtifactsUnreadCap'),
+const panelControls = computed(() => resolveConversationToolbar({
+  surface: props.toolbar?.surface ?? 'conversation',
+  panelEnabled: props.panelEnabled,
+  splitModes: props.splitModes,
+}).panels.map(panel => {
+  const split = props.splitModes
+  const active = split ? mode.value === panel.id : open.value
+  const panelOpen = open.value && active
+  const count = panel.badge?.count({ artifactEdits: unreadCount.value }) ?? 0
+  return {
+    id: panel.id,
+    component: panel.toggle,
+    register: (value: Element | ComponentPublicInstance | null) => setPanelToggle(panel.id, value),
+    bindings: {
+      icon: split ? panel.icon : 'chat-artifacts',
+      testId: panel.testId,
+      split,
+      active,
+      label: panel.badge?.ariaLabel({
+        open: panelOpen,
+        count,
+        openLabel: t(panel.openKey),
+        closeLabel: t(panel.closeKey),
+        translate: (key, params) => params ? t(key, params) : t(key),
+      }) ?? t(active ? panel.closeKey : panel.openKey),
+      title: split ? t(panel.tipKey) : undefined,
+      text: split ? undefined : t(panel.titleKey),
+      badge: panel.badge && { component: panel.badge.component, count, panelOpen },
+      onClick: split ? () => toggleMode(panel.id) : togglePanel,
+    },
+  }
 }))
 const stopArtifactEdit = onRunArtifactEdit(() => {
   if (!props.showToolbar || !props.panelEnabled) return
@@ -176,7 +195,7 @@ function togglePanel() {
   if (open.value) close()
   else openAtDefault()
 }
-function toggleMode(next: 'resources' | 'artifacts') {
+function toggleMode(next: ConversationPanelMode) {
   pressedToggle.value = next
   if (mode.value === next) close()
   else if (open.value) {
@@ -185,6 +204,11 @@ function toggleMode(next: 'resources' | 'artifacts') {
     mode.value = next
     openAtDefault()
   }
+}
+function setPanelToggle(id: ConversationPanelMode, value: Element | ComponentPublicInstance | null) {
+  const element = value && '$el' in value ? value.$el : value
+  if (element instanceof HTMLButtonElement) panelToggles.set(id, element)
+  else panelToggles.delete(id)
 }
 function onPanelKeydown(event: KeyboardEvent) {
   if (event.defaultPrevented) return
@@ -269,9 +293,7 @@ watch(open, async value => {
   restore?.()
   if (value && compact.value) closeButton.value?.focus()
   if (!value) {
-    const fallback = props.splitModes
-      ? (pressedToggle.value === 'resources' ? resourceToggle.value : artifactToggle.value)
-      : toggle.value
+    const fallback = panelToggles.get(props.splitModes ? pressedToggle.value ?? 'artifacts' : 'artifacts')
     const target = returnFocus?.isConnected ? returnFocus : fallback
     target?.focus({ preventScroll: true })
   }
@@ -335,11 +357,13 @@ defineExpose({ toggleFromArtifactIcon, openAtDefault, hidePanel, close })
         </span>
         <div class="ml-auto flex shrink-0 items-center gap-2">
           <slot name="actions" />
+          <ConversationToolbarWidgets v-if="toolbar" :context="toolbar" />
           <div v-if="panelEnabled && splitModes" class="flex items-center gap-0.5">
-            <button ref="resourceToggle" type="button" class="conversation-mode-toggle" data-testid="conversation-resource-toggle" :aria-pressed="mode === 'resources'" :aria-expanded="mode === 'resources'" :aria-label="mode === 'resources' ? t('pages.conversationWorkspace.closeResources') : t('pages.conversationWorkspace.openResources')" :title="t('pages.conversationWorkspace.resourceTip')" @click="toggleMode('resources')"><Icon name="stage-resources" :size="16" aria-hidden="true" /></button>
-            <button ref="artifactToggle" type="button" class="conversation-mode-toggle" data-testid="conversation-panel-toggle" :aria-pressed="mode === 'artifacts'" :aria-expanded="mode === 'artifacts'" :aria-label="artifactToggleLabel" :title="t('pages.conversationWorkspace.artifacts')" @click="toggleMode('artifacts')"><ArtifactUnreadMark :count="unreadCount" :panel-open="artifactPanelOpen"><Icon name="doc" :size="16" aria-hidden="true" /></ArtifactUnreadMark></button>
+            <component v-for="control in panelControls" :key="control.id" :is="control.component" :ref="control.register" v-bind="control.bindings" />
           </div>
-          <button v-else-if="panelEnabled" ref="toggle" type="button" class="conversation-panel-toggle" data-testid="conversation-panel-toggle" :aria-expanded="open" :aria-label="artifactToggleLabel" @click="togglePanel"><ArtifactUnreadMark :count="unreadCount" :panel-open="open"><Icon name="chat-artifacts" :size="16" aria-hidden="true" /></ArtifactUnreadMark>{{ t('pages.conversationWorkspace.artifacts') }}</button>
+          <template v-else-if="panelEnabled">
+            <component v-for="control in panelControls" :key="control.id" :is="control.component" :ref="control.register" v-bind="control.bindings" />
+          </template>
         </div>
       </slot>
     </header>
@@ -354,9 +378,9 @@ defineExpose({ toggleFromArtifactIcon, openAtDefault, hidePanel, close })
         <header v-if="!splitModes || compact" class="conversation-panel-heading">
           <Icon v-if="!compact" :name="headingIcon" :size="15" class="shrink-0 text-txt3" />
           <span class="min-w-0 flex-1 truncate text-xs font-medium text-txt2" :title="panelTitle">{{ panelTitle }}</span>
-          <button ref="closeButton" type="button" class="conversation-close" data-testid="conversation-panel-close" :aria-label="compact ? t('pages.conversationWorkspace.backToChat') : (splitModes && mode === 'resources' ? t('pages.conversationWorkspace.closeResources') : t('pages.conversationWorkspace.closeArtifacts'))" @click="close"><Icon :key="compact ? 'back' : 'close'" :name="compact ? 'arrow-left' : 'close'" :size="16" /><span v-if="compact" class="text-xs">{{ t('pages.conversationWorkspace.backToChat') }}</span></button>
+          <button ref="closeButton" type="button" class="conversation-close" data-testid="conversation-panel-close" :aria-label="compact ? t('pages.conversationWorkspace.backToChat') : t(activePanel.closeKey)" @click="close"><Icon :key="compact ? 'back' : 'close'" :name="compact ? 'arrow-left' : 'close'" :size="16" /><span v-if="compact" class="text-xs">{{ t('pages.conversationWorkspace.backToChat') }}</span></button>
         </header>
-        <div class="conversation-panel-content"><slot name="panel" /></div>
+        <component :is="activePanel.component"><slot name="panel" /></component>
       </aside>
     </div>
   </div>

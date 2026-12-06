@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
+import { CONVERSATION_PANEL_SHOWN_EVENT } from '@/lib/chat/conversationArtifacts'
 import type { Artifact } from '@/lib/shared/types'
 
 const apiMocks = vi.hoisted(() => ({
@@ -100,6 +101,23 @@ describe('ArtifactPreview loading/pending (专项三 g6)', () => {
       expect(signal?.aborted).toBe(true)
     } finally {
       vi.unstubAllGlobals()
+    }
+  })
+
+  it('removes the HTML renderer listener when the artifact switches to markdown', async () => {
+    const addListener = vi.spyOn(window, 'addEventListener')
+    const removeListener = vi.spyOn(window, 'removeEventListener')
+    const wrapper = mountPreview({ ...textArtifact, name: 'report.html', kind: 'html', content: '<p>Report</p>' })
+    try {
+      const htmlListener = addListener.mock.calls.find(([event]) => event === CONVERSATION_PANEL_SHOWN_EVENT)
+      expect(htmlListener?.[1]).toBeTypeOf('function')
+      await wrapper.setProps({ artifact: { ...textArtifact, id: 'art-text-2', content: '# Updated' } })
+      expect(wrapper.get('.md').text()).toBe('Updated')
+      expect(removeListener).toHaveBeenCalledWith(CONVERSATION_PANEL_SHOWN_EVENT, htmlListener?.[1])
+    } finally {
+      wrapper.unmount()
+      addListener.mockRestore()
+      removeListener.mockRestore()
     }
   })
 

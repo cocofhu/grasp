@@ -6,7 +6,12 @@ import { useI18n } from 'vue-i18n'
 import { isAbortError } from '@/lib/run/liveLogRehydrate'
 import { useReviewAnnotate } from '@/lib/inbox/reviewAnnotate'
 import type { ReactAnnotation } from '@/lib/shared/types'
-import { isImagePreviewArtifact, resolveArtifactPreviewBranch } from '@/components/run/artifactPreviewBranch'
+import {
+  emptyArtifactPreview,
+  isImagePreviewArtifact,
+  isMediaPreviewKind,
+  resolveArtifactPreview,
+} from '@/lib/run/artifactPreviewRegistry'
 import {
   artifactFingerprint,
   isHistoricalStageArtifact,
@@ -145,7 +150,7 @@ const currentChipLabel = computed(() => {
 async function selectVersion(choice: ArtifactVersionChoice) {
   if (!choice.available) return
   const a = props.artifact
-  if (a && !choice.latest && !['video', 'audio', 'pdf', 'file'].includes(versions.resolveVersionedArtifact(a, choice).kind)) {
+  if (a && !choice.latest && !isMediaPreviewKind(versions.resolveVersionedArtifact(a, choice).kind)) {
     try {
       await versions.ensureVersionContent(a.id, choice.revision)
     } catch {
@@ -185,15 +190,17 @@ const jsonState = computed(() => {
 })
 
 /** Reserved structured JSON (any scope). Shared by inline preview and zoom modal. */
-const previewBranch = computed(() => {
+const preview = computed(() => {
   const a = displayArtifact.value
-  if (!a) return { kind: 'empty' as const }
-  return resolveArtifactPreviewBranch({
+  if (!a) return emptyArtifactPreview
+  return resolveArtifactPreview({
     name: a.name,
     kind: a.kind,
     content: activeContent.value,
   })
 })
+const previewBranch = computed(() => preview.value.branch)
+const previewComponent = computed(() => preview.value.component)
 
 const isStructuredPreview = computed(() => previewBranch.value.kind === 'structured')
 
@@ -313,7 +320,7 @@ function handleImageLoadError() {
 }
 
 async function loadContent(a: Artifact, opts?: { force?: boolean; silent?: boolean }) {
-  if (['video', 'audio', 'pdf', 'file'].includes(a.kind)) { loading.value = false; loadErr.value = ''; return }
+  if (isMediaPreviewKind(a.kind)) { loading.value = false; loadErr.value = ''; return }
   if (!opts?.force && contentCache.value[a.id] !== undefined) return
   if (typeof a.content === 'string') {
     contentCache.value[a.id] = a.content
@@ -530,6 +537,7 @@ onBeforeUnmount(() => {
   activeIsHtml,
   jsonState,
   previewBranch,
+  previewComponent,
   isStructuredPreview,
   showStructuredUi,
   showRawJson,
