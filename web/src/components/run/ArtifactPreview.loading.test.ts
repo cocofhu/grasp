@@ -86,6 +86,23 @@ describe('ArtifactPreview loading/pending (专项三 g6)', () => {
     wrapper.unmount()
   })
 
+  it('aborts a pending media request when its preview unmounts', async () => {
+    const fetcher = vi.fn<typeof fetch>(() => new Promise(() => {}))
+    vi.stubGlobal('fetch', fetcher)
+    try {
+      const wrapper = mountPreview({ ...textArtifact, name: 'research.json', kind: 'pdf' })
+      await flushPromises()
+      expect(wrapper.get('[data-testid="artifact-file-preview"]').exists()).toBe(true)
+      expect(apiMocks.artifactContent).not.toHaveBeenCalled()
+      const signal = fetcher.mock.calls.find(([url]) => String(url).includes('/raw?revision='))?.[1]?.signal
+      expect(signal?.aborted).toBe(false)
+      wrapper.unmount()
+      expect(signal?.aborted).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('discards stale loadContent when artifact switches', async () => {
     let resolveFirst!: (v: { content: string }) => void
     apiMocks.artifactContent

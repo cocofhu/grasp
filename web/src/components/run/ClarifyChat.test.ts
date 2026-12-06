@@ -11,6 +11,7 @@ import commonEn from '@/locales/en/common.json'
 import pagesEn from '@/locales/en/pages.json'
 import { i18n } from '@/lib/shared/i18n'
 import { loadLocaleMessages } from '@/lib/shared/loadLocaleMessages'
+import { workspaceChangesClient } from '@/lib/api/clients/workspaceChangesClient'
 import type { AgentPart, ClarifyImage, ClarifyTurn, DialogueOutcome, ReactAnnotation } from '@/lib/shared/types'
 import ClarifyChat from './ClarifyChat.vue'
 import { acceptConfirmFlowDialog } from '@/test/acceptConfirmFlowDialog'
@@ -155,6 +156,49 @@ function expectConfirmHidden(wrapper: ReturnType<typeof mountChat>) {
 }
 
 describe('ClarifyChat', () => {
+  it('places the latest completed turn changes in the hot composer and hides them in observe mode', async () => {
+    const list = vi.spyOn(workspaceChangesClient, 'list').mockResolvedValue({
+      status: 'ready',
+      canRefresh: false,
+      snapshot: {
+        id: 'snapshot-2',
+        workspace: 'workspace-1',
+        capturedAt: '',
+        repos: [{
+          name: 'Example', directory: 'repo', branch: 'main', baseBranch: 'main', baseSha: 'before', headSha: 'after',
+          added: 1, deleted: 0, fileCount: 1, files: [],
+        }],
+      },
+    })
+    try {
+      const wrapper = mountChat()
+      feed({
+        rows: [
+          { role: 'agent', text: 'Earlier changes', at: '1', turnId: 'earlier' },
+          { role: 'agent', text: 'Latest changes', at: '2', turnId: 'latest' },
+          { role: 'agent', text: 'Still working', at: '3', turnId: 'streaming', streaming: true },
+        ],
+        turns: [endedTurn('earlier', 'ok'), endedTurn('latest', 'ok'), runningTurn('streaming')],
+        busy: true,
+      })
+      await flushPromises()
+      expect(wrapper.find('[data-testid="workspace-turn-changes"]').exists()).toBe(false)
+      expect(list).not.toHaveBeenCalled()
+      await wrapper.setProps({ showWorkspaceChanges: true })
+      await flushPromises()
+      expect(list).toHaveBeenCalledWith(
+        { kind: 'run', id: 'run-1', nodeId: 'react-1', iteration: 1, turnId: 'latest' },
+        undefined,
+        expect.any(AbortSignal),
+      )
+      expect(wrapper.get('[data-testid="clarify-hot-actions"]').find('[data-testid="workspace-turn-changes"]').exists()).toBe(true)
+      await wrapper.setProps({ observe: true })
+      expect(wrapper.find('[data-testid="workspace-turn-changes"]').exists()).toBe(false)
+    } finally {
+      list.mockRestore()
+    }
+  })
+
   beforeEach(() => {
     sessionStorage.clear()
     vi.unstubAllGlobals()

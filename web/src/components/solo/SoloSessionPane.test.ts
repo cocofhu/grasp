@@ -156,6 +156,37 @@ function turn(id: string, role: SoloTurn['role'], text: string): SoloTurn {
 }
 
 describe('SoloSessionPane', () => {
+  it('keeps the workspace, sandbox, resource, and artifact controls in toolbar order', async () => {
+    const previous = sessionState.value
+    sessionState.value = {
+      ...previous,
+      repos: [{ position: 0, projectId: 'p1', name: 'Example', repoUrl: 'https://example.com/repo.git', repoDirName: 'repo', branch: 'main' }],
+    }
+    const wrapper = mountPane(pages, { ReviewShell: false })
+    const toolbarIds = () => wrapper.get('.conversation-toolbar').findAll('button[data-testid]')
+      .map(button => button.attributes('data-testid'))
+      .filter(id => id !== 'conversation-mobile-nav')
+    try {
+      await flushPromises()
+      expect(toolbarIds()).toEqual([
+        'workspace-changes',
+        'sandbox-info-toggle',
+        'conversation-resource-toggle',
+        'conversation-panel-toggle',
+      ])
+      sessionState.value = { ...sessionState.value, repos: [] }
+      await flushPromises()
+      expect(toolbarIds()).toEqual([
+        'sandbox-info-toggle',
+        'conversation-resource-toggle',
+        'conversation-panel-toggle',
+      ])
+    } finally {
+      wrapper.unmount()
+      sessionState.value = previous
+    }
+  })
+
   it('loads older history from the top of the transcript', async () => {
     box.loadOlder.mockClear()
     const wrapper = mountPane(pages)
