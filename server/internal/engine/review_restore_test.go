@@ -173,7 +173,7 @@ func TestReviewTurnCutOffByRestartGetsRetryableReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	it := &reviewQueueItem{ID: "r1", Text: "改一下标题", Source: "gate", GateNodeID: "gate1"}
-	if !eng.settleInterruptedReviewTurn("run-review", "design", sessionKindReview, it, enqueued) {
+	if !eng.settleInterruptedReviewTurn("run-review", "design", models.ConversationKindReview, it, enqueued) {
 		t.Fatal("a landed review turn must be settled, not run again")
 	}
 	db.First(&conv, conv.ID)
@@ -184,7 +184,7 @@ func TestReviewTurnCutOffByRestartGetsRetryableReply(t *testing.T) {
 	if last.FailureKind != models.ReplyFailureReviewEdit {
 		t.Fatalf("persisted review restart failure kind = %q", last.FailureKind)
 	}
-	if eng.settleInterruptedReviewTurn("run-none", "design", sessionKindReview, it, enqueued) {
+	if eng.settleInterruptedReviewTurn("run-none", "design", models.ConversationKindReview, it, enqueued) {
 		t.Fatal("a turn without a conversation never landed")
 	}
 }

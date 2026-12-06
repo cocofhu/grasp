@@ -49,22 +49,22 @@ type DialogueOrphan struct {
 // review, or an observed automatic visit). The same value is sent over the
 // run WebSocket (type "dialogue") and returned by REST.
 type DialogueState struct {
-	Type         string          `json:"type"`
-	RunID        string          `json:"runId"`
-	NodeID       string          `json:"nodeId"`
-	Lane         string          `json:"lane,omitempty"`
-	Iteration    int             `json:"iteration"`
-	Kind         sessionKind     `json:"kind,omitempty"`
-	Epoch        int64           `json:"epoch"`
-	Seq          uint64          `json:"seq"`
-	Mode         string          `json:"mode"`
-	PrefixLen    int             `json:"prefixLen,omitempty"`
-	PrefixDigest string          `json:"prefixDigest,omitempty"`
-	Rows         []DialogueRow   `json:"rows"`
-	Turns        []DialogueTurn  `json:"turns"`
-	Orphan       *DialogueOrphan `json:"orphan,omitempty"`
-	Busy         bool            `json:"busy"`
-	Steerable    bool            `json:"steerable"`
+	Type         string                  `json:"type"`
+	RunID        string                  `json:"runId"`
+	NodeID       string                  `json:"nodeId"`
+	Lane         string                  `json:"lane,omitempty"`
+	Iteration    int                     `json:"iteration"`
+	Kind         models.ConversationKind `json:"kind,omitempty"`
+	Epoch        int64                   `json:"epoch"`
+	Seq          uint64                  `json:"seq"`
+	Mode         string                  `json:"mode"`
+	PrefixLen    int                     `json:"prefixLen,omitempty"`
+	PrefixDigest string                  `json:"prefixDigest,omitempty"`
+	Rows         []DialogueRow           `json:"rows"`
+	Turns        []DialogueTurn          `json:"turns"`
+	Orphan       *DialogueOrphan         `json:"orphan,omitempty"`
+	Busy         bool                    `json:"busy"`
+	Steerable    bool                    `json:"steerable"`
 	// SteerPending: a turn is running but its sandbox session has not
 	// connected yet, so whether it can steer is not known.
 	SteerPending bool `json:"steerPending,omitempty"`
@@ -152,10 +152,10 @@ func (e *Engine) buildDialogue(entry *dialogueEntry, runID, nodeID string) (Dial
 	if conv != nil {
 		st.Iteration = conv.Iteration
 		st.Done = conv.Done
-		if st.Kind == sessionKindUnset {
-			st.Kind = sessionKindReview
+		if st.Kind == models.ConversationKindUnset {
+			st.Kind = models.ConversationKindReview
 			if !conv.Takeover && e.nodeIsClarify(runID, nodeID) {
-				st.Kind = sessionKindClarify
+				st.Kind = models.ConversationKindClarify
 			}
 		}
 		if entry.iteration != conv.Iteration {
@@ -228,7 +228,7 @@ func (e *Engine) buildDialogue(entry *dialogueEntry, runID, nodeID string) (Dial
 // iterations, observed visits or orphan sandbox turns.
 func (e *Engine) buildLaneDialogue(entry *dialogueEntry, st DialogueState) DialogueState {
 	st.Lane = entry.lane
-	st.Kind = sessionKindReview
+	st.Kind = models.ConversationKindReview
 	var view chatsession.View[*reviewQueueItem]
 	if s := e.laneSession(entry.runID, entry.nodeID, entry.lane); s != nil {
 		view = s.View()

@@ -386,7 +386,7 @@ func (s *RunService) startingClarifies(tags []string) []ClarifyInboxItem {
 			startedAt = *sr.StartedAt
 		}
 		out = append(out, ClarifyInboxItem{
-			Type: string(models.InboxItemTypeClarify), Kind: string(models.InboxConversationKindClarify), State: string(models.InboxConversationStateStarting),
+			Type: string(models.InboxItemTypeClarify), Kind: string(models.ConversationKindClarify), State: string(models.InboxConversationStateStarting),
 			RunID: sr.RunID, NodeID: sr.NodeID, Iteration: sr.Iteration,
 			WorkflowID: run.WorkflowID, WorkflowName: run.WorkflowName,
 			RunTitle: strings.TrimSpace(run.Title),

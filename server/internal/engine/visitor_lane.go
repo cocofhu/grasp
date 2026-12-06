@@ -107,7 +107,7 @@ func (e *Engine) EnqueueVisitorTurn(t VisitorTarget, text string, images []model
 
 		ClientMessageID: t.ClientMessageID,
 	}
-	return e.enqueueLaneItem(t.RunID, t.ProducerID, t.Lane, t.LinkID, sessionKindReview, item)
+	return e.enqueueLaneItem(t.RunID, t.ProducerID, t.Lane, t.LinkID, models.ConversationKindReview, item)
 }
 
 // admitVisitorLane registers the lane, refusing a new one past the link cap.

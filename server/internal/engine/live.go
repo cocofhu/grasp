@@ -63,13 +63,13 @@ func (e *Engine) reviewAgentNode(runID, nodeID string) bool {
 
 // liveQueueKind preserves the node's normal execution contract: clarify
 // Agents use ReactReply (clarification/force-confirm), others use review.
-func (e *Engine) liveQueueKind(runID, nodeID string) sessionKind {
+func (e *Engine) liveQueueKind(runID, nodeID string) models.ConversationKind {
 	if c, err := e.loadCtx(runID); err == nil {
 		if n := c.graph.FindNode(nodeID); n != nil && n.Caps.Clarify() {
-			return sessionKindClarify
+			return models.ConversationKindClarify
 		}
 	}
-	return sessionKindReview
+	return models.ConversationKindReview
 }
 
 // LiveSessions lists a node's Live sessions, newest first. openOnly keeps
@@ -753,7 +753,7 @@ func (e *Engine) checkLiveClosed(runID, nodeID string) error {
 	// editing source, so it does not depend on a live sandbox merely because
 	// it can preview. Once Live has been used, the fail-closed scan applies,
 	// including terminal sessions.
-	if e.liveQueueKind(runID, nodeID) == sessionKindClarify || e.reviewAgentNode(runID, nodeID) {
+	if e.liveQueueKind(runID, nodeID) == models.ConversationKindClarify || e.reviewAgentNode(runID, nodeID) {
 		var count int64
 		if err := e.db.Model(&models.LiveSession{}).Where("run_id = ? AND node_id = ?", runID, nodeID).Count(&count).Error; err != nil {
 			return ErrLiveScanFailed

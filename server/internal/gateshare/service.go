@@ -677,7 +677,7 @@ func (s *Service) AttachInboxStatus(items []any) {
 			seen[k] = struct{}{}
 			keys = append(keys, k)
 		case services.ClarifyInboxItem:
-			if v.Kind != string(models.InboxConversationKindReview) && v.Kind != string(models.InboxConversationKindClarify) {
+			if v.Kind != string(models.ConversationKindReview) && v.Kind != string(models.ConversationKindClarify) {
 				continue
 			}
 			// Sandbox still booting: there is no session to share yet.
@@ -734,7 +734,7 @@ func (s *Service) AttachInboxStatus(items []any) {
 			v.ShareLink = inboxStatusPtr(st)
 			items[i] = v
 		case services.ClarifyInboxItem:
-			if v.Kind != string(models.InboxConversationKindReview) && v.Kind != string(models.InboxConversationKindClarify) {
+			if v.Kind != string(models.ConversationKindReview) && v.Kind != string(models.ConversationKindClarify) {
 				continue
 			}
 			if v.State == string(models.InboxConversationStateStarting) {

@@ -45,17 +45,6 @@ const (
 	cardStatusFailed outputCardStatus = "failed"
 )
 
-// sessionKind distinguishes a post-run review from a clarify session for queue and cancellation policies.
-//
-//grasp:enum
-type sessionKind string
-
-const (
-	sessionKindReview  sessionKind = "review"
-	sessionKindClarify sessionKind = "clarify"
-	sessionKindUnset   sessionKind = ""
-)
-
 // ArtifactEditReason explains why a run artifact cannot be edited.
 //
 //grasp:enum

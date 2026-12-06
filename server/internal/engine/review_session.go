@@ -149,7 +149,7 @@ type reviewSession struct {
 	*chatsession.Session[*reviewQueueItem]
 	runID      string
 	producerID string
-	kind       sessionKind
+	kind       models.ConversationKind
 	// lane is "" for the node's own dialogue; a share-link visitor lane runs
 	// its own FIFO against a separate sandbox chat (see visitor_lane.go).
 	lane   string
@@ -175,10 +175,10 @@ var (
 	errClarifyQueueFull      = apperr.New(http.StatusConflict, apperr.ClarifyQueueFull, "the clarification queue is full; wait a moment", nil)
 )
 
-func (e *Engine) newReviewSession(runID, producerID, lane, linkID string, kind sessionKind) *reviewSession {
+func (e *Engine) newReviewSession(runID, producerID, lane, linkID string, kind models.ConversationKind) *reviewSession {
 	s := &reviewSession{runID: runID, producerID: producerID, kind: kind, lane: lane, linkID: linkID}
 	full := errReviewQueueFull
-	if kind == sessionKindClarify {
+	if kind == models.ConversationKindClarify {
 		full = errClarifyQueueFull
 	}
 	var persist func(*reviewQueueItem, bool, []*reviewQueueItem)
@@ -209,7 +209,7 @@ func (e *Engine) newReviewSession(runID, producerID, lane, linkID string, kind s
 			switch {
 			case lane != "":
 				return e.executeVisitorTurn(ctx, s, it)
-			case kind == sessionKindClarify:
+			case kind == models.ConversationKindClarify:
 				return e.executeClarifyTurn(ctx, s, it)
 			default:
 				return e.executeReviewTurn(ctx, s, it)
@@ -422,15 +422,15 @@ func (e *Engine) SendReviewSessions(runID string, write func([]byte) error) erro
 // waiting count. Serial pump starts if idle. Both ReactReply(force=false) and
 // GateReactRevise share this entry (FR5).
 func (e *Engine) EnqueueReviewTurnAs(owner, runID, producerID, text string, images []models.PromptImage, annotations []models.ReactAnnotation, source, gateNodeID string) (waiting int, err error) {
-	return e.enqueueReactTurn(runID, producerID, text, images, annotations, source, gateNodeID, sessionKindReview, false, owner, false, "")
+	return e.enqueueReactTurn(runID, producerID, text, images, annotations, source, gateNodeID, models.ConversationKindReview, false, owner, false, "")
 }
 
 // EnqueuePreviewShareTurn adds a guest turn to the existing
 // conversation and binds it to the workflow visit the owner shared.
 func (e *Engine) EnqueuePreviewShareTurn(owner, runID, nodeID, text string, images []models.PromptImage, annotations []models.ReactAnnotation, refs []models.MessageReference, iteration int) error {
-	kind := sessionKindReview
+	kind := models.ConversationKindReview
 	if e.nodeIsClarify(runID, nodeID) {
-		kind = sessionKindClarify
+		kind = models.ConversationKindClarify
 	}
 	images, err := blob.IngestPromptImages(context.Background(), e.blobs, images)
 	if err != nil {
@@ -454,7 +454,7 @@ func (e *Engine) EnqueueClarifyTurnAs(owner, runID, nodeID, text string, images 
 // EnqueueClarifyTurnWithIDAs is EnqueueClarifyTurnAs carrying the sender's
 // optional clientMessageID with the queued turn.
 func (e *Engine) EnqueueClarifyTurnWithIDAs(owner, runID, nodeID, clientMessageID, text string, images []models.PromptImage, annotations []models.ReactAnnotation, refs ...models.MessageReference) (waiting int, err error) {
-	return e.enqueueReactTurn(runID, nodeID, text, images, annotations, "node", "", sessionKindClarify, false, owner, false, clientMessageID, refs...)
+	return e.enqueueReactTurn(runID, nodeID, text, images, annotations, "node", "", models.ConversationKindClarify, false, owner, false, clientMessageID, refs...)
 }
 
 // EnqueueClarifyFirstMessageAs queues Run.FirstMessage for a clarify visit.
@@ -469,7 +469,7 @@ func (e *Engine) EnqueueClarifyFirstMessageAs(owner, runID, nodeID, text string,
 	if conv.Done {
 		return 0, ErrReactAlreadyDone
 	}
-	return e.enqueueReactTurn(runID, nodeID, text, images, nil, "node", "", sessionKindClarify, false, owner, true, "", refs...)
+	return e.enqueueReactTurn(runID, nodeID, text, images, nil, "node", "", models.ConversationKindClarify, false, owner, true, "", refs...)
 }
 
 // EnqueueClarifyRetryLast re-runs the latest human turn without inserting a new
@@ -496,7 +496,7 @@ func (e *Engine) enqueueClarifyRetryLast(owner, runID, nodeID string) (waiting i
 	if !ok {
 		return 0, errRetryNothing
 	}
-	return e.enqueueReactTurn(runID, nodeID, text, images, annotations, "node", "", sessionKindClarify, true, owner, false, "")
+	return e.enqueueReactTurn(runID, nodeID, text, images, annotations, "node", "", models.ConversationKindClarify, true, owner, false, "")
 }
 
 // lastRetryableHuman finds the latest human whose following agent (if any) is
@@ -538,14 +538,14 @@ func lastHumanMessage(msgs []models.ReactMessage) models.ReactMessage {
 	return models.ReactMessage{}
 }
 
-func (e *Engine) enqueueReactTurn(runID, producerID, text string, images []models.PromptImage, annotations []models.ReactAnnotation, source, gateNodeID string, kind sessionKind, retryLast bool, owner string, autoRetryOnResume bool, clientMessageID string, refs ...models.MessageReference) (waiting int, err error) {
+func (e *Engine) enqueueReactTurn(runID, producerID, text string, images []models.PromptImage, annotations []models.ReactAnnotation, source, gateNodeID string, kind models.ConversationKind, retryLast bool, owner string, autoRetryOnResume bool, clientMessageID string, refs ...models.MessageReference) (waiting int, err error) {
 	if e.IsHalted() {
 		return 0, errServerHalting
 	}
 	if !retryLast && strings.TrimSpace(text) == "" && len(images) == 0 && len(annotations) == 0 && len(refs) == 0 {
 		return 0, errEmptyReply
 	}
-	if kind == sessionKindClarify {
+	if kind == models.ConversationKindClarify {
 		// Best-effort early refusal. A Cancel landing after this check is
 		// caught again when the turn starts (executeClarifyTurn), which sends
 		// the same contract as a WS error frame.
@@ -578,11 +578,11 @@ func (e *Engine) enqueueReactTurn(runID, producerID, text string, images []model
 
 // enqueueReviewItem appends a built turn to the producer session FIFO and
 // starts the pump. Attachments must already be ingested.
-func (e *Engine) enqueueReviewItem(runID, producerID string, kind sessionKind, item *reviewQueueItem) (waiting int, err error) {
+func (e *Engine) enqueueReviewItem(runID, producerID string, kind models.ConversationKind, item *reviewQueueItem) (waiting int, err error) {
 	return e.enqueueLaneItem(runID, producerID, "", "", kind, item)
 }
 
-func (e *Engine) enqueueLaneItem(runID, producerID, lane, linkID string, kind sessionKind, item *reviewQueueItem) (waiting int, err error) {
+func (e *Engine) enqueueLaneItem(runID, producerID, lane, linkID string, kind models.ConversationKind, item *reviewQueueItem) (waiting int, err error) {
 	if e.IsHalted() {
 		return 0, errServerHalting
 	}
@@ -724,7 +724,7 @@ func (e *Engine) CancelClarifyTurn(runID, nodeID string) error {
 // session or falls back to cancelling whichever native turn is running now.
 func (e *Engine) CancelPreviewShareTurn(runID, nodeID, turnID string) bool {
 	s := e.laneSession(runID, nodeID, "")
-	return s != nil && s.CancelActive(turnID, s.kind != sessionKindClarify)
+	return s != nil && s.CancelActive(turnID, s.kind != models.ConversationKindClarify)
 }
 
 // cancelReactSession aborts the active turn. When clearQueue is true (review),
@@ -738,9 +738,9 @@ func (e *Engine) cancelLaneSession(runID, producerID, lane string, clearQueue bo
 		// Even an orphan cancellation owns a FIFO lease. A concurrent sender
 		// must share its transition gate instead of creating a new provider
 		// target between a nil lookup and the native cancel call.
-		kind := sessionKindReview
+		kind := models.ConversationKindReview
 		if !clearQueue {
-			kind = sessionKindClarify
+			kind = models.ConversationKindClarify
 		}
 		s, release := e.reviewSess.AcquireOrCreate(e.laneSessionKey(runID, producerID, lane), func() *reviewSession {
 			return e.newReviewSession(runID, producerID, lane, "", kind)
