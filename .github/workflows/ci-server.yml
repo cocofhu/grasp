@@ -36,6 +36,28 @@ jobs:
         working-directory: server
     env:
       GOPROXY: https://proxy.golang.org|direct
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: grasp-test
+          MYSQL_ROOT_HOST: "%"
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: grasp_test
+          POSTGRES_PASSWORD: grasp-test
+          POSTGRES_DB: postgres
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U grasp_test -d postgres"
+          --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -50,7 +72,11 @@ jobs:
           args: --config=${{ github.workspace }}/.golangci.yml
       - run: go vet ./...
       - run: go run ./cmd/gen-configdoc -out CONFIGURATION.md -check
-      - run: go test ./...
+      - name: Go tests with SQLite, MySQL and PostgreSQL
+        env:
+          TEST_MYSQL_DSN: root:grasp-test@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/
+          TEST_POSTGRES_DSN: postgres://grasp_test:grasp-test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
+        run: go test ./...
       - name: Server Go coverage gate
         id: cover
         run: ./scripts/cover-check-server.sh 90
