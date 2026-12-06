@@ -294,13 +294,13 @@ type ArtifactMeta struct {
 // Iteration is the per-node execution index at the time of the event (set on
 // enter), letting the UI label repeated visits ("第 N 次执行").
 type TraceEntry struct {
-	At        string   `json:"at"`
-	NodeID    string   `json:"nodeId"`
-	Event     string   `json:"event"`
-	Iteration int      `json:"iteration,omitempty"`
-	Detail    string   `json:"detail,omitempty"`
-	Kind      EdgeKind `json:"kind,omitempty"`
-	To        string   `json:"to,omitempty"`
+	At        string     `json:"at"`
+	NodeID    string     `json:"nodeId"`
+	Event     TraceEvent `json:"event"`
+	Iteration int        `json:"iteration,omitempty"`
+	Detail    string     `json:"detail,omitempty"`
+	Kind      EdgeKind   `json:"kind,omitempty"`
+	To        string     `json:"to,omitempty"`
 }
 
 // FindNode returns the node with the given id, or nil.

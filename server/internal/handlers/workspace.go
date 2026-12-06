@@ -102,9 +102,9 @@ func (h *Handlers) credentialAdapters() []services.CredentialView {
 		for _, wf := range h.WF.List() {
 			for _, key := range h.APIKeys.List(wf.ID) {
 				out = append(out, services.CredentialView{
-					ID: "workflow:" + key.ID, Type: "workflow",
+					ID: "workflow:" + key.ID, Type: string(models.CredentialTypeWorkflow),
 					Name: key.Name, Target: wf.ID, TargetType: "workflow", TargetID: wf.ID,
-					Masked: key.KeyPrefix, Source: "workflow", Configured: true, Enabled: key.RevokedAt == nil,
+					Masked: key.KeyPrefix, Source: string(services.CredentialViewSourceWorkflow), Configured: true, Enabled: key.RevokedAt == nil,
 					RevokedAt: key.RevokedAt, CreatedAt: key.CreatedAt,
 				})
 			}
@@ -180,7 +180,7 @@ func (h *Handlers) ClearCredential(c *gin.Context) {
 		return
 	}
 	h.recordAudit(services.AuditRecord{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: models.AuditOutcomeOK, Summary: "clear credential"})
-	c.JSON(http.StatusOK, gin.H{"status": "cleared"})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusCleared})
 }
 
 // RemoveCredential deletes a workspace credential row of any kind. It does not

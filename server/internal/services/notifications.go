@@ -84,7 +84,7 @@ func (s *NotificationService) ListPage(username, filter string, page, pageSize i
 		filter = "all"
 	}
 	switch filter {
-	case "all", "unread", "read":
+	case string(notificationFilterAll), string(notificationFilterUnread), string(notificationFilterRead):
 	default:
 		filter = "all"
 	}
@@ -110,11 +110,11 @@ func (s *NotificationService) ListPage(username, filter string, page, pageSize i
 			readCount++
 		}
 		switch filter {
-		case "unread":
+		case string(notificationFilterUnread):
 			if e.item.Unread {
 				filtered = append(filtered, e)
 			}
-		case "read":
+		case string(notificationFilterRead):
 			if !e.item.Unread {
 				filtered = append(filtered, e)
 			}

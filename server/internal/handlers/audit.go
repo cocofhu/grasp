@@ -66,16 +66,16 @@ func (h *Handlers) requireAuditAccess(c *gin.Context) bool {
 func parseAuditTimeWindow(raw string) (from *time.Time, to *time.Time) {
 	now := time.Now()
 	switch strings.TrimSpace(raw) {
-	case "", "24h":
+	case "", string(auditTimeWindow24h):
 		t := now.Add(-24 * time.Hour)
 		return &t, nil
-	case "7d":
+	case string(auditTimeWindow7d):
 		t := now.Add(-7 * 24 * time.Hour)
 		return &t, nil
-	case "30d":
+	case string(auditTimeWindow30d):
 		t := now.Add(-30 * 24 * time.Hour)
 		return &t, nil
-	case "all":
+	case string(auditTimeWindowAll):
 		return nil, nil
 	default:
 		t := now.Add(-24 * time.Hour)
@@ -246,11 +246,11 @@ func (h *Handlers) ExportAudit(c *gin.Context) {
 		return
 	}
 	format := strings.ToLower(strings.TrimSpace(c.DefaultQuery("format", "json")))
-	if format != "json" && format != "text" && format != "txt" {
+	if format != string(auditExportFormatJSON) && format != string(auditExportFormatText) && format != string(auditExportFormatTxt) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.AuditFormatInvalid, "format must be json or text", nil))
 		return
 	}
-	if format == "txt" {
+	if format == string(auditExportFormatTxt) {
 		format = "text"
 	}
 	f, ok := h.parseAuditListFilter(c)
@@ -266,7 +266,7 @@ func (h *Handlers) ExportAudit(c *gin.Context) {
 	filename := fmt.Sprintf("workspace-audit.%s", map[string]string{"json": "json", "text": "txt"}[format])
 	var body []byte
 	var contentType string
-	if format == "json" {
+	if format == string(auditExportFormatJSON) {
 		dtos := make([]gin.H, 0, len(items))
 		for _, ev := range items {
 			dtos = append(dtos, auditEventDTO(ev))

@@ -659,7 +659,7 @@ func (h *Handlers) serveSoloChat(c *gin.Context, user string, socketUpgrader web
 		if json.Unmarshal(data, &m) != nil {
 			continue
 		}
-		if m.Type == "cancel" && expiresAt.IsZero() {
+		if m.Type == string(soloClientMessageCancel) && expiresAt.IsZero() {
 			_ = h.Solo.Cancel(id, user)
 		}
 	}

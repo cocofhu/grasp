@@ -265,7 +265,7 @@ func (s *SandboxService) recordReclaimFailure(ctx context.Context, row *models.S
 	}
 	status, probeErr := s.mgr.ProbeStatus(ctx, row.Name)
 	next := "saving"
-	if probeErr == nil && status == "running" && row.RecoveryPhase != models.SandboxRecoveryPhaseReleasing {
+	if probeErr == nil && status == string(models.SandboxObservationRunning) && row.RecoveryPhase != models.SandboxRecoveryPhaseReleasing {
 		next = "running"
 	}
 	if probeErr == nil && row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing && workloadReleasedStatus(status) {
@@ -309,7 +309,7 @@ func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*san
 	if err != nil {
 		return nil, false, err
 	}
-	if row.Status == models.SandboxStatusSaving && status == "running" {
+	if row.Status == models.SandboxStatusSaving && status == string(models.SandboxObservationRunning) {
 		// A failed/interrupted save never replaced this original workload. Its
 		// files may have changed since the archive; do not extract that archive
 		// over the still-running guest when the status endpoint recovers.
@@ -318,7 +318,7 @@ func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*san
 		}
 		row.Status = models.SandboxStatusRunning
 	}
-	if row.Status == models.SandboxStatusRunning && status == "running" {
+	if row.Status == models.SandboxStatusRunning && status == string(models.SandboxObservationRunning) {
 		sb, err := s.mgr.AttachNoEnsure(ctx, row.Name)
 		if err == nil {
 			sb.Password = row.Token
@@ -326,7 +326,7 @@ func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*san
 		}
 		return sb, true, err
 	}
-	if status == "not_found" {
+	if status == string(models.SandboxObservationNotFound) {
 		if _, saved := latestRecoveryPoint(row); row.RecoveryKind != models.SandboxRecoveryKindFiles || !saved {
 			return nil, false, ErrSoloSandboxGone
 		}
@@ -334,7 +334,7 @@ func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*san
 		// workload. The latest file archive can safely retry StartPrepared; a
 		// truly missing gateway record still fails its required Get below.
 	}
-	if row.Purpose == models.SandboxPurposeSolo && (status == "stopped" || status == "exited") {
+	if row.Purpose == models.SandboxPurposeSolo && (status == string(models.SandboxObservationStopped) || status == string(models.SandboxObservationExited)) {
 		s.invokeSoloPausedHook(row.ID)
 	}
 	kind := row.RecoveryKind
@@ -357,7 +357,7 @@ func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*san
 		}
 	}
 	var prepared *sandbox.Spec
-	if kind == models.SandboxRecoveryKindFiles && hasPoint && status != "running" {
+	if kind == models.SandboxRecoveryKindFiles && hasPoint && status != string(models.SandboxObservationRunning) {
 		spec, err := s.prepareRecoveryInputs(row)
 		if err != nil {
 			return nil, false, fmt.Errorf("prepare saved sandbox configuration: %w", err)
@@ -377,7 +377,7 @@ func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*san
 	// may release the slot; reservation rollback is no longer safe.
 	keepReservation = true
 	var sb *sandbox.Sandbox
-	if status == "running" {
+	if status == string(models.SandboxObservationRunning) {
 		sb, err = s.mgr.AttachNoEnsure(ctx, row.Name)
 	} else if prepared != nil {
 		sb, err = s.mgr.ResumePrepared(ctx, row.Name, *prepared)
@@ -394,7 +394,7 @@ func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*san
 	if err != nil {
 		observed, probeErr := s.mgr.ProbeStatus(ctx, row.Name)
 		failedStatus := "error"
-		if probeErr == nil && (observed == "stopped" || observed == "exited") {
+		if probeErr == nil && (observed == string(models.SandboxObservationStopped) || observed == string(models.SandboxObservationExited)) {
 			failedStatus = "stopped"
 		}
 		_ = s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"status": failedStatus, "error": failureText(s.rowLanguage(row), prompts.NewError(prompts.StatusRestoreIncompleteKept, prompts.Args{"Detail": err}))}).Error
@@ -576,7 +576,7 @@ func (s *SandboxService) reconcileRecoveryState(ctx context.Context, row *models
 		return
 	}
 	status := "error"
-	if observed == "stopped" || observed == "exited" {
+	if observed == string(models.SandboxObservationStopped) || observed == string(models.SandboxObservationExited) {
 		if fresh.Status == models.SandboxStatusSaving && fresh.RecoveryKind == models.SandboxRecoveryKindFiles {
 			return // no durable release intent: an older archive cannot authorize deletion
 		}
@@ -592,13 +592,13 @@ func (s *SandboxService) reconcileRecoveryState(ctx context.Context, row *models
 		// without manufacturing a new recovery point; Start owns readiness.
 		status = "stopped"
 	}
-	if row.Status == models.SandboxStatusSaving && observed == "running" {
+	if row.Status == models.SandboxStatusSaving && observed == string(models.SandboxObservationRunning) {
 		status = "running"
 	}
-	if row.Status == models.SandboxStatusSaving && status == "error" {
+	if row.Status == models.SandboxStatusSaving && status == string(models.SandboxObservationError) {
 		return // uncertain archive state stays retryable and continues to occupy capacity
 	}
-	if row.Status == models.SandboxStatusResuming && kind == models.SandboxRecoveryKindSnapshot && observed == "running" {
+	if row.Status == models.SandboxStatusResuming && kind == models.SandboxRecoveryKindSnapshot && observed == string(models.SandboxObservationRunning) {
 		status = "running"
 	}
 	if err := s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ?", row.ID, row.Status).Updates(map[string]any{"status": status, "recovery_kind": kind, "recovery_phase": "", "error": prompts.Text(s.rowLanguage(row), prompts.StatusRestartReconciled, nil)}).Error; err != nil {
@@ -606,7 +606,7 @@ func (s *SandboxService) reconcileRecoveryState(ctx context.Context, row *models
 	}
 	if row.Purpose == models.SandboxPurposeSolo {
 		sessionStatus := models.SoloStatusStopped
-		if status == "running" {
+		if status == string(models.SandboxObservationRunning) {
 			sessionStatus = models.SoloStatusRunning
 		}
 		s.db.Model(&models.SoloSession{}).Where("sandbox_id = ? AND status IN ?", row.ID, []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusStopping}).Update("status", sessionStatus)

@@ -12,13 +12,6 @@ import (
 )
 
 const (
-	GlobalTokenStatsSourceAll      = "all"
-	GlobalTokenStatsSourceWorkflow = "workflow"
-	GlobalTokenStatsSourceSolo     = "solo"
-
-	// TokenStatsWindowCustom is echoed when an explicit from/to range is used.
-	TokenStatsWindowCustom = "custom"
-
 	globalTokenStatsTopModels    = 10
 	globalTokenStatsTopWorkflows = 10
 	globalTokenStatsTopRuns      = 20
@@ -32,13 +25,13 @@ var ErrInvalidTokenStatsRange = errors.New("invalid token-stats range")
 
 // GlobalTokenStatsQuery filters token aggregation.
 type GlobalTokenStatsQuery struct {
-	Window           string // 24h|7d|30d|90d|all (ignored when From is set)
-	From             string // optional local date YYYY-MM-DD (inclusive)
-	To               string // optional local date YYYY-MM-DD (inclusive)
-	Granularity      string // optional hour|day|week override
+	Window           TokenStatsWindow // ignored when From is set
+	From             string           // optional local date YYYY-MM-DD (inclusive)
+	To               string           // optional local date YYYY-MM-DD (inclusive)
+	Granularity      TokenStatsBucket // optional override
 	Timezone         string
 	UTCOffsetMinutes *int
-	Source           string // all|workflow|solo
+	Source           GlobalTokenStatsSource
 	Status           string // ok|failed|cancelled
 	Phase            string // production|interactive|chat
 	ModelKey         string
@@ -119,9 +112,9 @@ type GlobalTokenStatsTreeNode struct {
 
 // GlobalTokenStatsSeries is a multi-line trend group (Top models).
 type GlobalTokenStatsSeries struct {
-	Key   string             `json:"key"`
-	Name  string             `json:"name"`
-	Trend []TokenStatsBucket `json:"trend"`
+	Key   string                  `json:"key"`
+	Name  string                  `json:"name"`
+	Trend []TokenStatsTrendBucket `json:"trend"`
 }
 
 // GlobalTokenStatsFilterOption is a dropdown option for model/workflow filters.
@@ -146,15 +139,15 @@ type GlobalTokenStatsRange struct {
 // GlobalTokenStatsResult is GET /api/stats/token payload.
 type GlobalTokenStatsResult struct {
 	Accounting     TokenAccountingStatus         `json:"accounting"`
-	Window         string                        `json:"window"`
-	BucketWidth    string                        `json:"bucketWidth"`
+	Window         TokenStatsWindow              `json:"window"`
+	BucketWidth    TokenStatsBucket              `json:"bucketWidth"`
 	Timezone       string                        `json:"timezone"`
 	Range          GlobalTokenStatsRange         `json:"range"`
 	Currency       string                        `json:"currency"`
 	Empty          bool                          `json:"empty"`
 	KPI            GlobalTokenStatsKPI           `json:"kpi"`
-	Trend          []TokenStatsBucket            `json:"trend"`
-	PrevTrend      []TokenStatsBucket            `json:"prevTrend"`
+	Trend          []TokenStatsTrendBucket       `json:"trend"`
+	PrevTrend      []TokenStatsTrendBucket       `json:"prevTrend"`
 	Composition    TokenStatsComposition         `json:"composition"`
 	ModelRanking   []TokenStatsModel             `json:"modelRanking"`
 	NodeTypes      []GlobalTokenStatsNamedBucket `json:"nodeTypes"`
@@ -220,8 +213,8 @@ func (s *WorkspaceService) GlobalTokenStats(ctx context.Context, q GlobalTokenSt
 	}
 	window, bucketWidth, curWin, prevWin := plan.window, plan.bucketWidth, plan.cur, plan.prev
 
-	sourceFilter := strings.TrimSpace(q.Source)
-	if sourceFilter == "" {
+	sourceFilter := GlobalTokenStatsSource(strings.TrimSpace(string(q.Source)))
+	if sourceFilter == GlobalTokenStatsSourceUnset {
 		sourceFilter = GlobalTokenStatsSourceAll
 	}
 	modelFilter := strings.TrimSpace(q.ModelKey)
@@ -302,8 +295,8 @@ func (s *WorkspaceService) GlobalTokenStats(ctx context.Context, q GlobalTokenSt
 		Range:          rangeOut,
 		Currency:       pricing.Currency,
 		Empty:          true,
-		Trend:          []TokenStatsBucket{},
-		PrevTrend:      []TokenStatsBucket{},
+		Trend:          []TokenStatsTrendBucket{},
+		PrevTrend:      []TokenStatsTrendBucket{},
 		ModelRanking:   []TokenStatsModel{},
 		NodeTypes:      []GlobalTokenStatsNamedBucket{},
 		Sources:        []GlobalTokenStatsNamedBucket{},
@@ -371,8 +364,8 @@ func (s *WorkspaceService) GlobalTokenStats(ctx context.Context, q GlobalTokenSt
 }
 
 type globalWindowPlan struct {
-	window      string
-	bucketWidth string
+	window      TokenStatsWindow
+	bucketWidth TokenStatsBucket
 	cur, prev   windowSlice
 	prevEnd     time.Time
 }
@@ -381,8 +374,8 @@ type globalWindowPlan struct {
 func resolveGlobalWindow(q GlobalTokenStatsQuery, nowLocal time.Time) (globalWindowPlan, error) {
 	from := strings.TrimSpace(q.From)
 	to := strings.TrimSpace(q.To)
-	gran := strings.TrimSpace(q.Granularity)
-	if gran != "" && gran != TokenStatsBucketHour && gran != TokenStatsBucketDay && gran != TokenStatsBucketWeek {
+	gran := TokenStatsBucket(strings.TrimSpace(string(q.Granularity)))
+	if gran != TokenStatsBucketUnset && gran != TokenStatsBucketHour && gran != TokenStatsBucketDay && gran != TokenStatsBucketWeek {
 		return globalWindowPlan{}, ErrInvalidTokenStatsWindow
 	}
 	loc := nowLocal.Location()
@@ -423,8 +416,8 @@ func resolveGlobalWindow(q GlobalTokenStatsQuery, nowLocal time.Time) (globalWin
 		return globalWindowPlan{window: TokenStatsWindowCustom, bucketWidth: bw, cur: cur, prev: prev, prevEnd: prevEnd}, nil
 	}
 
-	window := strings.TrimSpace(q.Window)
-	if window == "" {
+	window := TokenStatsWindow(strings.TrimSpace(string(q.Window)))
+	if window == TokenStatsWindowUnset {
 		window = TokenStatsWindowAll
 	}
 	spec, err := parseTokenStatsWindow(window)
@@ -449,8 +442,8 @@ func resolveGlobalWindow(q GlobalTokenStatsQuery, nowLocal time.Time) (globalWin
 
 // applyGranularity honours an explicit granularity unless it would explode the
 // bucket count (hour over an unbounded or > 14 day span falls back).
-func applyGranularity(def, gran string, span time.Duration, bounded bool) string {
-	if gran == "" {
+func applyGranularity(def, gran TokenStatsBucket, span time.Duration, bounded bool) TokenStatsBucket {
+	if gran == TokenStatsBucketUnset {
 		return def
 	}
 	if gran == TokenStatsBucketHour && (!bounded || span > tokenStatsMaxHourSpan) {
@@ -534,8 +527,8 @@ func narrowGlobalRowByModel(row *globalTokenUsageRow, modelKey string, unknownAl
 	row.byModel = models.TokenUsageByModel{modelKey: merged}
 }
 
-func filterGlobalRowUsage(row globalTokenUsageRow, q GlobalTokenStatsQuery, source, modelKey string, unknownAlias string) (models.TokenUsage, bool) {
-	if source != GlobalTokenStatsSourceAll && row.source != source {
+func filterGlobalRowUsage(row globalTokenUsageRow, q GlobalTokenStatsQuery, source GlobalTokenStatsSource, modelKey, unknownAlias string) (models.TokenUsage, bool) {
+	if source != GlobalTokenStatsSourceAll && row.source != string(source) {
 		return models.TokenUsage{}, false
 	}
 	if st := strings.TrimSpace(q.Status); st != "" && row.status != st {
@@ -688,7 +681,7 @@ func isoWeekday(t time.Time) int {
 	return (int(t.Weekday()) + 6) % 7
 }
 
-func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketWidth string, nowLocal time.Time, win windowSlice, unknownAlias string) *globalAgg {
+func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketWidth TokenStatsBucket, nowLocal time.Time, win windowSlice, unknownAlias string) *globalAgg {
 	agg := &globalAgg{
 		buckets:      map[string]*tokenBucketAgg{},
 		models:       map[string]*tokenModelAgg{},
@@ -737,7 +730,7 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 			agg.unpricedTot += total
 		}
 
-		if row.source == GlobalTokenStatsSourceSolo {
+		if row.source == string(models.TokenLedgerSourceSolo) {
 			agg.soloTot += total
 		} else {
 			agg.workflowTot += total
@@ -746,7 +739,7 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 			agg.threadSet[row.threadID] = struct{}{}
 		}
 
-		namedAddTo(agg.sources, orDefault(row.source, TokenStatsKindWorkflow), row)
+		namedAddTo(agg.sources, orDefault(row.source, string(models.TokenLedgerSourceWorkflow)), row)
 		namedAddTo(agg.statuses, orDefault(row.status, string(models.TokenLedgerStatusOK)), row)
 		namedAddTo(agg.phases, orDefault(row.phase, string(models.TokenLedgerPhaseProduction)), row)
 		if row.nodeType != "" {
@@ -755,7 +748,7 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 
 		addTreeRow(agg.tree, row)
 
-		if row.source == TokenStatsKindWorkflow && row.workflowID != "" {
+		if row.source == string(models.TokenLedgerSourceWorkflow) && row.workflowID != "" {
 			wa := agg.workflows[row.workflowID]
 			if wa == nil {
 				wa = &globalWorkflowAgg{}
@@ -877,7 +870,7 @@ func namedAddTo(m map[string]*namedAgg, key string, row globalTokenUsageRow) {
 func addTreeRow(p *treeAgg, row globalTokenUsageRow) {
 	total := row.usage.Total()
 	var mid *treeAgg
-	if row.source == GlobalTokenStatsSourceSolo {
+	if row.source == string(models.TokenLedgerSourceSolo) {
 		mid = p.child("_solo", "Solo", "solo")
 	} else {
 		wfKey := orDefault(row.workflowID, "_unknown")
@@ -885,7 +878,7 @@ func addTreeRow(p *treeAgg, row globalTokenUsageRow) {
 	}
 	mid.total += total
 	mid.cost += row.cost
-	if row.source == TokenStatsKindWorkflow || row.source == "" {
+	if row.source == string(models.TokenLedgerSourceWorkflow) || row.source == "" {
 		nt := orDefault(row.nodeType, "unknown")
 		leaf := mid.child(nt, nt, "nodeType")
 		leaf.total += total
@@ -944,14 +937,14 @@ func addUsageToBucket(b *tokenBucketAgg, u models.TokenUsage, source string) {
 	b.cacheRead += u.CacheReadTokens
 	b.cacheWrite += u.CacheWriteTokens
 	tot := u.Total()
-	if source == GlobalTokenStatsSourceSolo {
+	if source == string(models.TokenLedgerSourceSolo) {
 		b.solo += tot
 	} else {
 		b.workflow += tot
 	}
 }
 
-func bucketsFromAgg(buckets map[string]*tokenBucketAgg, nowLocal time.Time, win windowSlice, bucketWidth string) []TokenStatsBucket {
+func bucketsFromAgg(buckets map[string]*tokenBucketAgg, nowLocal time.Time, win windowSlice, bucketWidth TokenStatsBucket) []TokenStatsTrendBucket {
 	present := map[string]struct{}{}
 	for k := range buckets {
 		present[k] = struct{}{}
@@ -962,14 +955,14 @@ func bucketsFromAgg(buckets map[string]*tokenBucketAgg, nowLocal time.Time, win 
 		start = win.start
 	}
 	keys := fillBucketKeys(nowLocal, start, hasStart, bucketWidth, present)
-	out := make([]TokenStatsBucket, 0, len(keys))
+	out := make([]TokenStatsTrendBucket, 0, len(keys))
 	for _, k := range keys {
 		b := buckets[k]
 		if b == nil {
-			out = append(out, TokenStatsBucket{Bucket: k})
+			out = append(out, TokenStatsTrendBucket{Bucket: k})
 			continue
 		}
-		out = append(out, TokenStatsBucket{
+		out = append(out, TokenStatsTrendBucket{
 			Bucket:           k,
 			Total:            b.input + b.output + b.cacheRead + b.cacheWrite,
 			WorkflowTotal:    b.workflow,
@@ -985,7 +978,7 @@ func bucketsFromAgg(buckets map[string]*tokenBucketAgg, nowLocal time.Time, win 
 	return out
 }
 
-func fillTrendBuckets(nowLocal time.Time, win windowSlice, bucketWidth string, buckets map[string]*tokenBucketAgg) []TokenStatsBucket {
+func fillTrendBuckets(nowLocal time.Time, win windowSlice, bucketWidth TokenStatsBucket, buckets map[string]*tokenBucketAgg) []TokenStatsTrendBucket {
 	return bucketsFromAgg(buckets, nowLocal, win, bucketWidth)
 }
 
@@ -1027,19 +1020,19 @@ func buildGlobalKPI(cur, prev *globalAgg) GlobalTokenStatsKPI {
 	return kpi
 }
 
-func trendFromBuckets(buckets map[string]*tokenBucketAgg) []TokenStatsBucket {
+func trendFromBuckets(buckets map[string]*tokenBucketAgg) []TokenStatsTrendBucket {
 	if len(buckets) == 0 {
-		return []TokenStatsBucket{}
+		return []TokenStatsTrendBucket{}
 	}
 	keys := make([]string, 0, len(buckets))
 	for k := range buckets {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	out := make([]TokenStatsBucket, 0, len(keys))
+	out := make([]TokenStatsTrendBucket, 0, len(keys))
 	for _, k := range keys {
 		b := buckets[k]
-		out = append(out, TokenStatsBucket{
+		out = append(out, TokenStatsTrendBucket{
 			Bucket:        k,
 			Total:         b.input + b.output + b.cacheRead + b.cacheWrite,
 			WorkflowTotal: b.workflow,

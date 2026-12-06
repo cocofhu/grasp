@@ -73,7 +73,7 @@ func TestSoloExecutionSnapshotSurvivesSelectionChangesAndFailures(t *testing.T) 
 			for execution == nil {
 				select {
 				case frame := <-frames:
-					if frame.Event == SoloEventExecution {
+					if frame.Event == string(SoloEventExecution) {
 						execution, _ = frame.Payload["execution"].(*models.ChatExecution)
 					}
 				case <-deadline:

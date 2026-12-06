@@ -28,6 +28,17 @@ import (
 )
 
 const (
+	githubURLPartDiscussions  = "discussions"
+	githubURLPartIssues       = "issues"
+	githubURLPartPull         = "pull"
+	githubURLPartRepos        = "repos"
+	githubSearchQualifierRepo = "repo"
+	githubSearchQualifierOrg  = "org"
+	githubSearchQualifierUser = "user"
+	githubAnyIssueStateAll    = "all"
+)
+
+const (
 	githubAPIBase        = "https://api.github.com"
 	githubCacheTTL       = 60 * time.Second
 	githubCacheSize      = 500
@@ -39,22 +50,11 @@ const (
 	githubSearchReserve = 5
 )
 
-// Error codes mirror the reference-provider plugin protocol.
-const (
-	githubErrNotFound     = "not_found"
-	githubErrUnauthorized = "unauthorized"
-	githubErrForbidden    = "forbidden"
-	githubErrRateLimited  = "rate_limited"
-	githubErrTimeout      = "timeout"
-	githubErrUpstream     = "upstream"
-	githubErrInvalid      = "invalid"
-)
-
 // githubError is a GitHub failure. Code is the reason references store and the
 // picker branches on; TextCode and Params are what the picker translates, and
 // Msg is the English fallback logs keep.
 type githubError struct {
-	Code       string
+	Code       githubRefError
 	TextCode   apperr.Code
 	Params     map[string]any
 	Msg        string
@@ -69,12 +69,12 @@ func githubPageLimit() *githubError {
 		Msg: fmt.Sprintf("results stop at item %d", githubMaxDepth)}
 }
 
-func githubErrCode(err error) string {
+func githubErrCode(err error) githubRefError {
 	var ge *githubError
 	if errors.As(err, &ge) {
 		return ge.Code
 	}
-	return ""
+	return githubErrNone
 }
 
 // isGitHubDenied reports an access-check failure the credential explains;
@@ -414,7 +414,7 @@ type githubSearchResult struct {
 	NextPage   int              `json:"nextPage,omitempty"`
 	Incomplete bool             `json:"incomplete,omitempty"`
 	Source     string           `json:"source"`
-	Hint       string           `json:"hint,omitempty"`
+	Hint       referenceHint    `json:"hint,omitempty"`
 	RateLimit  *githubRateLimit `json:"rateLimit,omitempty"`
 	Counts     *githubCounts    `json:"counts,omitempty"`
 }
@@ -447,15 +447,15 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 		defaultRepo = &req.Repos[0]
 	}
 	query := strings.TrimSpace(req.Query)
-	if githubURLSegment(query) == "discussions" {
-		return githubSearchResult{Items: []githubItem{}, Source: "none"}, nil
+	if githubURLSegment(query) == githubURLPartDiscussions {
+		return githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceNone)}, nil
 	}
 	if t, ok := parseGitHubTarget(query, defaultRepo); ok {
 		item, err := c.Exact(ctx, t, tokenOf(githubRepo{Owner: t.Owner, Repo: t.Repo}))
 		if err != nil {
 			return githubSearchResult{}, err
 		}
-		res := githubSearchResult{Items: []githubItem{}, Source: "exact"}
+		res := githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceExact)}
 		if want[item.Kind] {
 			res.Items = append(res.Items, item)
 		}
@@ -464,7 +464,7 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 		return res, nil
 	}
 	if len(req.Repos) == 0 {
-		return githubSearchResult{Items: []githubItem{}, Source: "none", Hint: referenceHintNoRepo}, nil
+		return githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceNone), Hint: referenceHintNoRepo}, nil
 	}
 	page := max(req.Page, 1)
 	if (page-1)*githubPageSize >= githubMaxDepth {
@@ -504,7 +504,7 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 			return githubSearchResult{}, err
 		}
 		if len([]rune(terms)) < 2 && len(qualifiers) == 0 {
-			return githubSearchResult{Items: []githubItem{}, Source: "none", Hint: referenceHintQueryTooShort}, nil
+			return githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceNone), Hint: referenceHintQueryTooShort}, nil
 		}
 		if c.searchExhausted(token) {
 			r, _ := c.rateLimit(token, "search")
@@ -521,7 +521,7 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 	if err := c.get(ctx, path, token, &body); err != nil {
 		return githubSearchResult{}, err
 	}
-	res := githubSearchResult{Items: []githubItem{}, Total: &body.TotalCount, Incomplete: body.IncompleteResults, Source: "search"}
+	res := githubSearchResult{Items: []githubItem{}, Total: &body.TotalCount, Incomplete: body.IncompleteResults, Source: string(referenceSearchSourceSearch)}
 	for _, it := range body.Items {
 		t, ok := targetFromRepositoryURL(it.RepoURL, it.Number)
 		if !ok {
@@ -554,7 +554,7 @@ func githubSearchParts(repos []githubRepo, state string, kind models.ReferenceKi
 	for _, r := range repos {
 		parts = append(parts, "repo:"+r.Owner+"/"+r.Repo)
 	}
-	if state != "all" {
+	if state != githubAnyIssueStateAll {
 		parts = append(parts, "is:open")
 	}
 	switch kind {
@@ -613,10 +613,10 @@ func (c *githubRefClient) counts(ctx context.Context, repos []githubRepo, state 
 // recent lists recently updated items without search quota; the issues
 // endpoint returns issues and pull requests together.
 func (c *githubRefClient) recent(ctx context.Context, repos []githubRepo, state string, page int, want map[models.ReferenceKind]bool, tokenOf func(githubRepo) string) (githubSearchResult, error) {
-	if state != "all" {
+	if state != githubAnyIssueStateAll {
 		state = "open"
 	}
-	res := githubSearchResult{Items: []githubItem{}, Source: "recent"}
+	res := githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceRecent)}
 	for _, r := range repos[:min(len(repos), 3)] {
 		var body []githubIssue
 		path := fmt.Sprintf("/repos/%s/%s/issues?state=%s&sort=updated&direction=desc&per_page=%d&page=%d",
@@ -639,7 +639,7 @@ func (c *githubRefClient) recent(ctx context.Context, repos []githubRepo, state 
 
 func targetFromRepositoryURL(repositoryURL string, number int) (githubTarget, bool) {
 	parts := strings.Split(strings.TrimRight(repositoryURL, "/"), "/")
-	if len(parts) < 3 || parts[len(parts)-3] != "repos" {
+	if len(parts) < 3 || parts[len(parts)-3] != githubURLPartRepos {
 		return githubTarget{}, false
 	}
 	return githubTarget{Owner: parts[len(parts)-2], Repo: parts[len(parts)-1], Number: number}, true
@@ -676,7 +676,7 @@ func splitGitHubQuery(query string) (string, []string, error) {
 			continue
 		}
 		key, value := strings.ToLower(q[2]), strings.Trim(q[3], `"`)
-		if key == "repo" || key == "org" || key == "user" {
+		if key == githubSearchQualifierRepo || key == githubSearchQualifierOrg || key == githubSearchQualifierUser {
 			return "", nil, &githubError{Code: githubErrInvalid, TextCode: apperr.GitHubQualifierScoped, Params: map[string]any{"qualifier": key},
 				Msg: "qualifier " + key + ": is not supported; search is scoped to the session's repositories"}
 		}
@@ -804,11 +804,11 @@ func renderGitHubReference(l lang.Tag, ref models.MessageReference) string {
 // pinned before codes were stored keep their message, which passes through.
 func githubDeniedReason(l lang.Tag, reason string) string {
 	switch reason {
-	case githubErrNotFound:
+	case string(githubErrNotFound):
 		return prompts.Text(l, prompts.ReferenceGitHubReasonNotFound, nil)
-	case githubErrUnauthorized:
+	case string(githubErrUnauthorized):
 		return prompts.Text(l, prompts.ReferenceGitHubReasonUnauthorized, nil)
-	case githubErrForbidden:
+	case string(githubErrForbidden):
 		return prompts.Text(l, prompts.ReferenceGitHubReasonForbidden, nil)
 	default:
 		return reason

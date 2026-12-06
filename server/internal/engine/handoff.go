@@ -17,7 +17,7 @@ func routedFrom(c *execCtx, nodeID string) string {
 		src := ""
 		for i := len(c.run.Trace) - 1; i >= 0; i-- {
 			t := c.run.Trace[i]
-			if t.Event == "transition" && t.To == cur {
+			if t.Event == models.TraceEventTransition && t.To == cur {
 				src = t.NodeID
 				break
 			}

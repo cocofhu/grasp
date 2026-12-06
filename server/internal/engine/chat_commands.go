@@ -26,7 +26,7 @@ func (e *Engine) saveContextCommand(ctx context.Context, conv *models.ReactConve
 	if err := e.db.WithContext(ctx).Model(conv).Select("Messages").Updates(conv).Error; err != nil {
 		return ctx.Err() != nil, err
 	}
-	if item.Source == "gate" {
+	if item.Source == string(models.ReviewTurnSourceGate) {
 		// Gate preview also renders acknowledgments through the live event stream.
 		e.publishAcp(conv.RunID, conv.NodeID, []models.AcpEvent{{Kind: models.AcpKindMessage, Text: conv.Messages[len(conv.Messages)-1].Text}}, true)
 	}

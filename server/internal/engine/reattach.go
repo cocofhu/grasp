@@ -166,7 +166,7 @@ func (e *Engine) pendingTransitionTarget(run *models.Run) (string, bool) {
 	}
 	idx := -1
 	for i := len(run.Trace) - 1; i >= 0; i-- {
-		if run.Trace[i].Event == "transition" && run.Trace[i].To != "" {
+		if run.Trace[i].Event == models.TraceEventTransition && run.Trace[i].To != "" {
 			idx = i
 			break
 		}
@@ -191,7 +191,7 @@ func (e *Engine) pendingTransitionTarget(run *models.Run) (string, bool) {
 		return "", false
 	}
 	for _, later := range run.Trace[idx+1:] {
-		if later.NodeID == te.To && (later.Event == "enter" || later.Event == "reattach") {
+		if later.NodeID == te.To && (later.Event == models.TraceEventEnter || later.Event == models.TraceEventReattach) {
 			return "", false
 		}
 	}

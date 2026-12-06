@@ -12,12 +12,12 @@ import (
 func (h *Host) toolSetClarifiedRequirement(runID, token string, args map[string]any) (string, bool) {
 	doc, err := structured.ParseClarifiedRequirement(args)
 	tracksRootCause := h.ActiveCaps(runID).WritesSchema(models.SchemaRootCause)
-	if err == nil && tracksRootCause && doc.WorkKind == "" {
+	if err == nil && tracksRootCause && doc.WorkKind == structured.WorkKindUnset {
 		err = prompts.NewError(prompts.McpWorkKindRequired, nil)
 	}
 	msg, isErr := h.structuredSet(runID, token, "set_clarified_requirement", structured.ClarifiedRequirementArtifactName, doc, err,
 		h.text(runID, prompts.McpClarifiedRequirementOk, prompts.Args{"Goals": len(doc.Goals), "Requirements": len(doc.FunctionalRequirements)}))
-	if !isErr && tracksRootCause && doc.WorkKind != "" && doc.WorkKind != structured.WorkKindBug {
+	if !isErr && tracksRootCause && doc.WorkKind != structured.WorkKindUnset && doc.WorkKind != structured.WorkKindBug {
 		// Non-bug work must not keep a leftover root_cause.json.
 		h.deleteArtifactIfPresent(runID, token, structured.RootCauseArtifactName)
 	}
@@ -36,7 +36,7 @@ func (h *Host) toolSetRootCause(runID, token string, args map[string]any) (strin
 	doc, err := structured.ParseRootCause(args)
 	if err == nil {
 		if cr, rerr := h.ReadArtifact(runID, token, structured.ClarifiedRequirementArtifactName); rerr == nil {
-			if wk := structured.ClarifiedWorkKind(cr); wk != "" && wk != structured.WorkKindBug {
+			if wk := structured.ClarifiedWorkKind(cr); wk != structured.WorkKindUnset && wk != structured.WorkKindBug {
 				err = prompts.NewError(prompts.McpRootCauseNotBug, prompts.Args{"WorkKind": wk})
 			}
 		}

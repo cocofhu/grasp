@@ -8,7 +8,7 @@ import (
 )
 
 func (s *SoloService) CurrentArtifactTurn(runID, nodeID string) (ArtifactTurn, error) {
-	if nodeID != "solo" {
+	if nodeID != models.SoloNodeID {
 		return ArtifactTurn{}, errors.New("invalid Solo node")
 	}
 	var sb models.Sandbox
@@ -53,6 +53,6 @@ func (s *SoloService) takeSoloAsks(runID string) ([]models.ReactQuestion, []mode
 
 func (s *SoloService) ArtifactDelivered(_, _ string, turn ArtifactTurn, file models.ArtifactAttachment) {
 	if c := s.lookup(turn.SessionID); c != nil {
-		c.stream.Session("artifact", map[string]any{"userMsgId": turn.TurnID, "file": file}, chatsession.KeepAppend)
+		c.stream.Session(string(SoloEventArtifact), map[string]any{"userMsgId": turn.TurnID, "file": file}, chatsession.KeepAppend)
 	}
 }

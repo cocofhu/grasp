@@ -46,7 +46,7 @@ func faultSandboxWhileBusy(on bool) {
 		}
 		for i := range st.Turns {
 			tr := &st.Turns[i]
-			if tr.Phase != turnRunning || turnHasSealedReply(st.Rows, tr.TurnID) {
+			if tr.Phase != DialogueTurnRunning || turnHasSealedReply(st.Rows, tr.TurnID) {
 				continue
 			}
 			rows := st.Rows[:0:0]

@@ -11,28 +11,12 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-// Row phases. A row keeps its id across all of them: sealing a reply is a
-// phase change, never a new row.
-const (
-	rowRunning = "running"
-	rowOrphan  = "orphan"
-	rowSealed  = "sealed"
-)
-
-// Turn phases.
-const (
-	turnQueued  = "queued"
-	turnRunning = "running"
-	turnOrphan  = "orphan"
-	turnEnded   = "ended"
-)
-
 // DialogueRow is one row of a node dialogue. Persisted rows and in-flight
 // rows share this shape; Phase says which one it is.
 type DialogueRow struct {
 	models.ReactMessage
-	ID    string `json:"id"`
-	Phase string `json:"phase"`
+	ID    string           `json:"id"`
+	Phase dialogueRowPhase `json:"phase"`
 	// Rev is the version at which this row's content last changed.
 	Rev       uint64 `json:"rev"`
 	Thought   string `json:"thought,omitempty"`
@@ -44,7 +28,7 @@ type DialogueRow struct {
 type DialogueTurn struct {
 	TurnID            string              `json:"turnId"`
 	ClientMessageID   string              `json:"clientMessageId,omitempty"`
-	Phase             string              `json:"phase"`
+	Phase             dialoguePhase       `json:"phase"`
 	Position          *int                `json:"position,omitempty"`
 	Outcome           models.ReplyOutcome `json:"outcome,omitempty"`
 	Error             string              `json:"error,omitempty"`
@@ -70,7 +54,7 @@ type DialogueState struct {
 	NodeID       string          `json:"nodeId"`
 	Lane         string          `json:"lane,omitempty"`
 	Iteration    int             `json:"iteration"`
-	Kind         string          `json:"kind,omitempty"`
+	Kind         sessionKind     `json:"kind,omitempty"`
 	Epoch        int64           `json:"epoch"`
 	Seq          uint64          `json:"seq"`
 	Mode         string          `json:"mode"`
@@ -116,7 +100,7 @@ const maxEndedTurns = 16
 // bridge. ok is false when the node has no dialogue to show. Callers hold
 // entry.mu.
 func (e *Engine) buildDialogue(entry *dialogueEntry, runID, nodeID string) (DialogueState, bool) {
-	st := DialogueState{Type: "dialogue", RunID: runID, NodeID: nodeID, Mode: "full",
+	st := DialogueState{Type: string(models.PublicRunFrameKindDialogue), RunID: runID, NodeID: nodeID, Mode: string(dialogueDeliveryModeFull),
 		Rows: []DialogueRow{}, Turns: []DialogueTurn{}}
 	if entry.lane != "" {
 		return e.buildLaneDialogue(entry, st), true
@@ -139,7 +123,7 @@ func (e *Engine) buildDialogue(entry *dialogueEntry, runID, nodeID string) (Dial
 	sess := e.laneSession(runID, nodeID, "")
 	if sess != nil {
 		view = sess.View()
-		st.Kind = string(sess.kind)
+		st.Kind = sess.kind
 	}
 	platformBusy := view.HasActive || len(view.Pending) > 0
 	if bridge, live := e.SandboxBridgeState(runID, nodeID); live {
@@ -168,10 +152,10 @@ func (e *Engine) buildDialogue(entry *dialogueEntry, runID, nodeID string) (Dial
 	if conv != nil {
 		st.Iteration = conv.Iteration
 		st.Done = conv.Done
-		if st.Kind == "" {
-			st.Kind = string(sessionKindReview)
+		if st.Kind == sessionKindUnset {
+			st.Kind = sessionKindReview
 			if !conv.Takeover && e.nodeIsClarify(runID, nodeID) {
-				st.Kind = string(sessionKindClarify)
+				st.Kind = sessionKindClarify
 			}
 		}
 		if entry.iteration != conv.Iteration {
@@ -244,11 +228,11 @@ func (e *Engine) buildDialogue(entry *dialogueEntry, runID, nodeID string) (Dial
 // iterations, observed visits or orphan sandbox turns.
 func (e *Engine) buildLaneDialogue(entry *dialogueEntry, st DialogueState) DialogueState {
 	st.Lane = entry.lane
-	st.Kind = string(sessionKindReview)
+	st.Kind = sessionKindReview
 	var view chatsession.View[*reviewQueueItem]
 	if s := e.laneSession(entry.runID, entry.nodeID, entry.lane); s != nil {
 		view = s.View()
-		st.Kind = string(s.kind)
+		st.Kind = s.kind
 		if s.linkID != "" {
 			entry.linkID = s.linkID
 		}
@@ -279,15 +263,15 @@ func (e *Engine) buildLaneDialogue(entry *dialogueEntry, st DialogueState) Dialo
 	return st
 }
 
-func appendQueuedTurns(st *DialogueState, pending []*reviewQueueItem, marks map[string]string) {
+func appendQueuedTurns(st *DialogueState, pending []*reviewQueueItem, marks map[string]chatsession.SteerMark) {
 	for i, it := range pending {
 		pos := i
 		item := reviewItemView(it).Frame()
-		if mark := marks[it.ID]; mark != "" {
-			item["steer"] = mark
+		if mark := marks[it.ID]; mark != chatsession.SteerMarkNone {
+			item["steer"] = string(mark)
 		}
 		st.Turns = append(st.Turns, DialogueTurn{TurnID: it.ID, ClientMessageID: it.ClientMessageID,
-			Phase: turnQueued, Position: &pos, Item: item})
+			Phase: DialogueTurnQueued, Position: &pos, Item: item})
 	}
 }
 
@@ -304,7 +288,7 @@ func (e *Engine) appendActiveTurn(entry *dialogueEntry, st *DialogueState, activ
 		entry.started[active.ID] = started
 	}
 	v := reviewItemView(active)
-	turn := DialogueTurn{TurnID: active.ID, ClientMessageID: active.ClientMessageID, Phase: turnRunning, Item: v.Frame()}
+	turn := DialogueTurn{TurnID: active.ID, ClientMessageID: active.ClientMessageID, Phase: DialogueTurnRunning, Item: v.Frame()}
 
 	if !hasTurnHuman(persisted, active.ID) && !rowsHaveTurnHuman(st.Rows, active.ID) {
 		st.Rows = append(st.Rows, DialogueRow{
@@ -392,7 +376,7 @@ func (e *Engine) buildObserved(entry *dialogueEntry, st *DialogueState, sr *mode
 	if !running && len(sr.Events) > 0 {
 		events = sr.Events
 	}
-	turn := DialogueTurn{TurnID: turnID, Phase: turnRunning}
+	turn := DialogueTurn{TurnID: turnID, Phase: DialogueTurnRunning}
 	outcome := models.OutcomeUnset
 	if !running {
 		turn.Phase = turnEnded
@@ -509,7 +493,7 @@ func turnHasReply(msgs []models.ReactMessage, turnID string) bool {
 }
 
 func gateTagOf(it *reviewQueueItem) string {
-	if it.Source == "gate" {
+	if it.Source == string(models.ReviewTurnSourceGate) {
 		return it.GateNodeID
 	}
 	return ""

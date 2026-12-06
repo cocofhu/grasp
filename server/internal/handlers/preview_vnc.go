@@ -13,6 +13,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/browser"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 
 	"github.com/gin-gonic/gin"
@@ -85,7 +86,7 @@ func (h *Handlers) resolveDesktopSandbox(ctx context.Context, sandboxName string
 	}
 	rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if status := mgr.Status(rctx, sandboxName); status != "running" {
+	if status := mgr.Status(rctx, sandboxName); status != string(models.SandboxObservationRunning) {
 		return "", http.StatusGone, "sandbox recycled"
 	}
 	ip, err := mgr.ContainerIP(rctx, sandboxName)
@@ -209,7 +210,7 @@ func (h *Handlers) serveDesktopVNC(c *gin.Context, sandboxName, sandboxIP string
 						continue
 					}
 					switch m.Type {
-					case "clipboard":
+					case string(previewClientMessageClipboard):
 						if opts.setClipboard != nil {
 							if !clipboard.write(upstream, opts.setClipboard, m, pushJSON) {
 								return
@@ -453,7 +454,7 @@ func rfbPasteKeys(shift bool) []byte {
 
 func (h *Handlers) applyVncMsg(page browser.Page, m vncClientMsg, pushJSON func(any)) {
 	switch m.Type {
-	case "inspect":
+	case string(previewClientMessageInspect):
 		if err := page.SetInspect(m.On); err != nil {
 			log.Warn().Err(err).Bool("on", m.On).Msg("desktop vnc SetInspect failed")
 			if pushJSON != nil {
@@ -466,16 +467,16 @@ func (h *Handlers) applyVncMsg(page browser.Page, m vncClientMsg, pushJSON func(
 				}
 			}
 		}
-	case "navigate":
-		if m.Action == "open" {
-			if u, err := url.Parse(strings.TrimSpace(m.URL)); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
+	case string(previewClientMessageNavigate):
+		if m.Action == string(previewNavigateActionOpen) {
+			if u, err := url.Parse(strings.TrimSpace(m.URL)); err == nil && (u.Scheme == httpSchemeHTTP || u.Scheme == httpSchemeHTTPS) {
 				if err := page.OpenTab(u.String()); err != nil {
 					log.Warn().Err(err).Str("url", m.URL).Msg("desktop vnc OpenTab failed")
 				}
 			}
 			return
 		}
-		if m.Action == "goto" || m.URL != "" {
+		if m.Action == string(previewNavigateActionGoto) || m.URL != "" {
 			url := m.URL
 			if url == "" {
 				url = "about:blank"

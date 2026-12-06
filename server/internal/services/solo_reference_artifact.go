@@ -39,7 +39,7 @@ func (s *ArtifactService) searchArtifactReferences(ctx context.Context, q Refere
 	items := []artifactReferenceItem{}
 	total := int(count)
 	page := max(q.Page, 1)
-	res := ReferenceSearchResult{Lane: "artifact", Items: items, Total: &total, Source: "search"}
+	res := ReferenceSearchResult{Lane: "artifact", Items: items, Total: &total, Source: string(referenceSearchSourceSearch)}
 	if total == 0 || page > (total-1)/artifactReferencePageSize+1 {
 		return res, nil
 	}

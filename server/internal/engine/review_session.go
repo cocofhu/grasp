@@ -30,15 +30,6 @@ const MaxReviewQueueItems = chatsession.DefaultCapacity
 
 var errReviewSessionMissing = apperr.New(http.StatusBadRequest, apperr.ReviewSessionUnavailable, "no session", nil)
 
-// sessionKind distinguishes post-run review (ReviseInPlace) from classic react
-// clarify (ReactReply). Both share FIFO / WS frames; Cancel policy forks.
-type sessionKind string
-
-const (
-	sessionKindReview  sessionKind = "review"
-	sessionKindClarify sessionKind = "clarify"
-)
-
 // reviewQueueItem is one not-yet-started (or active) turn on a producer
 // session. Source distinguishes node-inline review vs gate hot-revise for
 // turn_begin/gate BodyMd refresh; both share the same FIFO.
@@ -447,7 +438,7 @@ func (e *Engine) EnqueuePreviewShareTurn(owner, runID, nodeID, text string, imag
 	}
 	_, err = e.enqueueReviewItem(runID, nodeID, kind, &reviewQueueItem{
 		ID: uuid.NewString(), Text: text, Effective: renderReviewHuman(e.nodeLanguageOf(runID, nodeID), text, annotations),
-		Images: images, Annotations: annotations, References: refs, Source: "node", Owner: owner,
+		Images: images, Annotations: annotations, References: refs, Source: string(models.ReviewTurnSourceNode), Owner: owner,
 		PreviewIteration: iteration, LiveWritesDenied: true,
 	})
 	return err
@@ -688,7 +679,7 @@ func (e *Engine) SteerQueuedItem(ctx context.Context, runID, producerID, itemID 
 func (e *Engine) steerLaneQueuedItem(ctx context.Context, runID, producerID, lane, itemID string) (chatsession.SteerOutcome, error) {
 	s := e.laneSession(runID, producerID, lane)
 	if s == nil {
-		return "", errReviewSessionMissing
+		return chatsession.SteerOutcomeUnset, errReviewSessionMissing
 	}
 	out, err := s.Steer(ctx, itemID)
 	if errors.Is(err, chatsession.ErrItemActive) {
@@ -999,7 +990,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	cerr := e.db.Where("run_id = ? AND node_id = ? AND iteration = ?", s.runID, s.producerID, iter).
 		Order("id desc").First(&conv).Error
 	if cerr != nil {
-		if item.Source == "gate" {
+		if item.Source == string(models.ReviewTurnSourceGate) {
 			conv = models.ReactConversation{RunID: s.runID, NodeID: s.producerID, Iteration: iter, Done: false,
 				Messages: []models.ReactMessage{{Role: models.ReactMessageRoleAgent, Text: e.reviewSummaryMarkdown(c, producer),
 					At: time.Now().Format(time.RFC3339), GateNodeID: item.GateNodeID}}}
@@ -1018,7 +1009,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	// Turns of a gate hot-revise are tagged with the gate so read views can
 	// attribute them to the gate visit rather than to the producer.
 	gateTag := ""
-	if item.Source == "gate" {
+	if item.Source == string(models.ReviewTurnSourceGate) {
 		gateTag = item.GateNodeID
 	}
 	now := time.Now().Format(time.RFC3339)
@@ -1105,9 +1096,9 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	}
 
 	e.refreshProducerOutputs(c, producer)
-	if item.Source == "gate" && item.GateNodeID != "" {
+	if item.Source == string(models.ReviewTurnSourceGate) && item.GateNodeID != "" {
 		e.refreshGateBodyAfterRevise(c, item.GateNodeID)
-		e.appendTrace(c, models.TraceEntry{NodeID: item.GateNodeID, Event: "resume",
+		e.appendTrace(c, models.TraceEntry{NodeID: item.GateNodeID, Event: models.TraceEventResume,
 			Detail: c.runText(prompts.TraceReviewRevise, prompts.Args{"Node": s.producerID})})
 		e.broker.Publish(s.runID, jsonMsg("artifact_edit", s.runID, item.GateNodeID))
 	} else {
@@ -1166,7 +1157,7 @@ func (e *Engine) publishReviewLane(runID, nodeID, lane, event string, extra map[
 		payload["type"] = "visitor"
 		payload["kind"] = "review"
 		payload["lane"] = lane
-	} else if event == "queue_state" {
+	} else if event == chatsession.EventQueueState {
 		e.attachSandboxState(runID, nodeID, payload)
 	}
 	msg, err := json.Marshal(payload)

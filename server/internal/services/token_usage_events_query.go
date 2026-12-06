@@ -85,8 +85,8 @@ func (s *WorkspaceService) TokenUsageEvents(ctx context.Context, q TokenUsageEve
 	rows = filterRowsByWindow(rows, plan.cur, loc)
 
 	unknownAlias := unknownModelAlias(s.db)
-	source := strings.TrimSpace(q.Source)
-	if source == "" {
+	source := GlobalTokenStatsSource(strings.TrimSpace(string(q.Source)))
+	if source == GlobalTokenStatsSourceUnset {
 		source = GlobalTokenStatsSourceAll
 	}
 	modelFilter := strings.TrimSpace(q.ModelKey)
@@ -115,9 +115,9 @@ func (s *WorkspaceService) TokenUsageEvents(ctx context.Context, q TokenUsageEve
 	}
 
 	switch q.Sort {
-	case "total":
+	case string(tokenUsageOrderTotal):
 		sort.SliceStable(items, func(i, j int) bool { return items[i].Total > items[j].Total })
-	case "cost":
+	case string(tokenUsageOrderCost):
 		sort.SliceStable(items, func(i, j int) bool { return items[i].Cost > items[j].Cost })
 	default:
 		sort.SliceStable(items, func(i, j int) bool {

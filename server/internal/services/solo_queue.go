@@ -315,11 +315,11 @@ func (s *SoloService) CancelPreviewTurn(id, user, turnID string) error {
 func (s *SoloService) SendAndSteer(ctx context.Context, id, user, text string, images []models.PromptImage, refs []ReferenceInput, picks ...models.ReactAnnotation) (chatsession.SteerOutcome, error) {
 	row, err := s.Require(id, user)
 	if err != nil {
-		return "", err
+		return chatsession.SteerOutcomeUnset, err
 	}
 	turn := &soloTurn{Text: text, Images: images, Annotations: picks}
 	if _, err := s.sendSoloTurn(row, turn, refs); err != nil {
-		return "", err
+		return chatsession.SteerOutcomeUnset, err
 	}
 	return s.steer(ctx, id, turn.ID)
 }
@@ -329,7 +329,7 @@ func (s *SoloService) SendAndSteer(ctx context.Context, id, user, text string, i
 // runs next.
 func (s *SoloService) SteerQueued(ctx context.Context, id, user, turnID string) (chatsession.SteerOutcome, error) {
 	if _, err := s.Require(id, user); err != nil {
-		return "", err
+		return chatsession.SteerOutcomeUnset, err
 	}
 	return s.steer(ctx, id, turnID)
 }
@@ -337,7 +337,7 @@ func (s *SoloService) SteerQueued(ctx context.Context, id, user, turnID string) 
 func (s *SoloService) steer(ctx context.Context, id, turnID string) (chatsession.SteerOutcome, error) {
 	c := s.lookup(id)
 	if c == nil {
-		return "", soloErr(http.StatusNotFound, apperr.TurnNotFound, "queued message not found")
+		return chatsession.SteerOutcomeUnset, soloErr(http.StatusNotFound, apperr.TurnNotFound, "queued message not found")
 	}
 	out, err := c.sess.Steer(ctx, turnID)
 	switch {
@@ -345,7 +345,7 @@ func (s *SoloService) steer(ctx context.Context, id, turnID string) (chatsession
 		// It started on its own meanwhile; that is what steering asked for.
 		return chatsession.SteerOutcomeNext, nil
 	case errors.Is(err, chatsession.ErrNotFound):
-		return "", soloErr(http.StatusNotFound, apperr.TurnNotFound, "queued message not found")
+		return chatsession.SteerOutcomeUnset, soloErr(http.StatusNotFound, apperr.TurnNotFound, "queued message not found")
 	}
 	return out, err
 }
@@ -388,8 +388,8 @@ func (s *SoloService) Subscribe(id, user string, afterSeq int) (<-chan chatsessi
 		sn := c.sess.Snapshot()
 		qs := sn.QueueState()
 		c.mu.Lock()
-		if sn.Busy && c.phase != "" {
-			qs["phase"] = c.phase
+		if sn.Busy && c.phase != SoloPhaseIdle {
+			qs["phase"] = string(c.phase)
 			qs["userMsgId"] = c.turnID
 			if c.execution != nil {
 				qs["execution"] = c.execution

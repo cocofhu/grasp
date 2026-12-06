@@ -82,7 +82,7 @@ func gateInboxItem(g models.Gate, meta runInboxMeta) GateInboxItem {
 		nodeType = n.Type
 	}
 	return GateInboxItem{
-		Type: "gate", NodeType: nodeType, RunID: g.RunID, NodeID: g.NodeID, Iteration: g.Iteration,
+		Type: string(models.InboxItemTypeGate), NodeType: nodeType, RunID: g.RunID, NodeID: g.NodeID, Iteration: g.Iteration,
 		WorkflowID: g.WorkflowID, WorkflowName: g.WorkflowName, RunTitle: meta.Title,
 		Title: g.Title, BodyMd: g.BodyMd, Actions: g.Actions, Form: g.Form,
 		UpstreamNodeID: g.UpstreamNodeID, UpstreamIteration: g.UpstreamIteration,
@@ -319,7 +319,7 @@ func (s *RunService) pendingClarifications(tags []string) []ClarifyInboxItem {
 
 		sortAt := latestMessageAt(conv.Messages, run.StartedAt)
 		out = append(out, ClarifyInboxItem{
-			Type: "clarify", Kind: clarifyInboxKindFor(node, conv),
+			Type: string(models.InboxItemTypeClarify), Kind: clarifyInboxKindFor(node, conv),
 			RunID: conv.RunID, NodeID: conv.NodeID, Iteration: conv.Iteration,
 			WorkflowID: run.WorkflowID, WorkflowName: run.WorkflowName,
 			RunTitle: strings.TrimSpace(run.Title),
@@ -386,7 +386,7 @@ func (s *RunService) startingClarifies(tags []string) []ClarifyInboxItem {
 			startedAt = *sr.StartedAt
 		}
 		out = append(out, ClarifyInboxItem{
-			Type: "clarify", Kind: "clarify", State: "starting",
+			Type: string(models.InboxItemTypeClarify), Kind: string(models.InboxConversationKindClarify), State: string(models.InboxConversationStateStarting),
 			RunID: sr.RunID, NodeID: sr.NodeID, Iteration: sr.Iteration,
 			WorkflowID: run.WorkflowID, WorkflowName: run.WorkflowName,
 			RunTitle: strings.TrimSpace(run.Title),
@@ -413,15 +413,15 @@ func AttachInboxReplyingState(items []any, busy ReviewSessionBusy) {
 		if !ok {
 			continue
 		}
-		if c.State == "starting" {
+		if c.State == string(models.InboxConversationStateStarting) {
 			continue
 		}
 		if busy(c.RunID, c.NodeID) {
-			c.State = "replying"
+			c.State = string(models.InboxConversationStateReplying)
 			items[i] = c
 			continue
 		}
-		if c.State == "replying" {
+		if c.State == string(models.InboxConversationStateReplying) {
 			c.State = ""
 			items[i] = c
 		}

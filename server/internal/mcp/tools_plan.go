@@ -55,7 +55,7 @@ func (h *Host) toolUpdatePlanStatus(runID, token string, args map[string]any) (s
 	}
 	// Any authorized node may advance item status; plan structure stays plan-node-only.
 	id := asString(args["id"])
-	status := asString(args["status"])
+	status := planStatus(asString(args["status"]))
 	if id == "" {
 		return "update_plan_status failed: 'id' is required", true
 	}
@@ -84,5 +84,5 @@ func (h *Host) toolUpdatePlanStatus(runID, token string, args map[string]any) (s
 	if _, err := h.WriteArtifact(runID, token, writer, PlanArtifactName, string(b), "json"); err != nil {
 		return "update_plan_status failed: " + h.message(runID, err), true
 	}
-	return h.text(runID, prompts.McpPlanStatusOk, prompts.Args{"ID": id, "Status": status, "Remaining": len(planIncomplete(doc))}), false
+	return h.text(runID, prompts.McpPlanStatusOk, prompts.Args{"ID": id, "Status": string(status), "Remaining": len(planIncomplete(doc))}), false
 }

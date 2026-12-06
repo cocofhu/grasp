@@ -639,7 +639,7 @@ func (c *acpProvider) clarifyProductsSettled(req NodeReq) bool {
 		if err != nil || !json.Valid([]byte(cr)) || len(mcp.ClarifiedOpenQuestions(cr)) > 0 {
 			return false
 		}
-		workKind = mcp.ClarifiedWorkKind(cr)
+		workKind = string(mcp.ClarifiedWorkKind(cr))
 	}
 	for _, s := range nodereg.RequiredSchemas(req.Caps, workKind) {
 		if !artifactOwnedByNode(c.host, req.RunID, req.Token, req.NodeID, s.ArtifactName) {

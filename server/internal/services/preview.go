@@ -178,7 +178,7 @@ func (s *PreviewService) PreviewSandbox(runID, nodeID string) (models.Sandbox, b
 // session. Older rows have no NodeID; the MCP node has always been "solo".
 // Checking the session's SandboxID also rejects previous restart generations.
 func (s *PreviewService) soloPreviewSandbox(runID, nodeID string) (models.Sandbox, lang.Tag, bool) {
-	if s.db == nil || runID == "" || nodeID != "solo" {
+	if s.db == nil || runID == "" || nodeID != models.SoloNodeID {
 		return models.Sandbox{}, lang.Default, false
 	}
 	var row struct {
@@ -210,7 +210,7 @@ func (s *PreviewService) SoloPreviewSession(runID, user string) (models.Sandbox,
 
 // PinSoloArtifact persists the pin only for the session's current sandbox.
 func (s *PreviewService) PinSoloArtifact(runID, nodeID, name string) error {
-	if nodeID != "solo" {
+	if nodeID != models.SoloNodeID {
 		return errors.New("Solo sandbox is not active")
 	}
 	result := s.db.Model(&models.Sandbox{}).
@@ -281,7 +281,7 @@ func (s *PreviewService) DirectPreview(runID, nodeID string) bool {
 		n := run.Graph.FindNode(nodeID)
 		return n != nil && n.Caps.CanPreview()
 	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) || nodeID != "solo" {
+	if !errors.Is(err, gorm.ErrRecordNotFound) || nodeID != models.SoloNodeID {
 		return false
 	}
 	_, caps, _, ok := s.SoloMCPBinding(runID)
@@ -311,7 +311,7 @@ func (s *PreviewService) ProbeHTTPPort(ctx context.Context, sandboxName string, 
 	if s.mgr == nil || sandboxName == "" || port <= 0 {
 		return false
 	}
-	if s.mgr.Status(ctx, sandboxName) != "running" {
+	if s.mgr.Status(ctx, sandboxName) != string(models.SandboxObservationRunning) {
 		return false
 	}
 	base, ok := s.PreviewUpstream(ctx, sandboxName, port)
@@ -398,9 +398,9 @@ func parseInjectSwitch(out string) (mcp.InjectSwitch, error) {
 		for _, f := range strings.Fields(line) {
 			k, v, _ := strings.Cut(f, "=")
 			switch k {
-			case "result":
+			case string(agentOutputMappingKeyResult):
 				res.Result = v
-			case "preview_port":
+			case string(agentOutputMappingKeyPreviewPort):
 				res.PreviewPort, _ = strconv.Atoi(v)
 			}
 		}

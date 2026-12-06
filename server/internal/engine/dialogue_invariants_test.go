@@ -70,7 +70,7 @@ func (c *dialogueChecker) check(step int, st DialogueState, activeBefore, active
 		if tr.Phase == turnEnded && tr.Outcome == "" {
 			c.failf("step %d: ended turn %s has no outcome", step, tr.TurnID)
 		}
-		if tr.Phase == turnRunning && humans[tr.TurnID] != 1 {
+		if tr.Phase == DialogueTurnRunning && humans[tr.TurnID] != 1 {
 			c.failf("step %d: running turn %s has %d request rows", step, tr.TurnID, humans[tr.TurnID])
 		}
 	}
@@ -85,7 +85,7 @@ func (c *dialogueChecker) check(step int, st DialogueState, activeBefore, active
 		}
 	}
 	if activeBefore != "" && activeBefore == activeAfter {
-		if tr, ok := turns[activeBefore]; !ok || tr.Phase != turnRunning {
+		if tr, ok := turns[activeBefore]; !ok || tr.Phase != DialogueTurnRunning {
 			c.failf("step %d: platform runs %s but the dialogue shows %+v", step, activeBefore, tr)
 		}
 		if st.Orphan != nil {

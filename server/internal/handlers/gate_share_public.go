@@ -68,7 +68,7 @@ type publicQueueRequest struct {
 	lane          string
 }
 
-func (h *Handlers) publicRateLimit(c *gin.Context, bucket string) bool {
+func (h *Handlers) publicRateLimit(c *gin.Context, bucket gateshare.RateBucket) bool {
 	if h.GateShareLimiter == nil {
 		return true
 	}
@@ -288,7 +288,7 @@ func (h *Handlers) publicVisitorReply(c *gin.Context, lookup *gateshare.LookupRe
 	kind := publicShareKind(lookup)
 	t := engine.VisitorTarget{
 		LinkID: lookup.Link.ID, RunID: lookup.Link.RunID, Lane: lane, Owner: owner,
-		ProducerID: lookup.Link.NodeID, Source: "node", ClientMessageID: body.ClientMessageID,
+		ProducerID: lookup.Link.NodeID, Source: string(models.ReviewTurnSourceNode), ClientMessageID: body.ClientMessageID,
 	}
 	if kind != models.ShareLinkKindReview {
 		producerID, alive := h.Eng.GateReactInfo(lookup.Link.RunID, lookup.Link.NodeID)
@@ -296,7 +296,7 @@ func (h *Handlers) publicVisitorReply(c *gin.Context, lookup *gateshare.LookupRe
 			writePublicError(c, errPublicSessionCold, gin.H{"status": "cold"})
 			return
 		}
-		t.ProducerID, t.Source, t.GateNodeID = producerID, "gate", lookup.Link.NodeID
+		t.ProducerID, t.Source, t.GateNodeID = producerID, string(models.ReviewTurnSourceGate), lookup.Link.NodeID
 	}
 	if _, err := h.Eng.EnqueueVisitorTurn(t, text, body.Images, body.Annotations); err != nil {
 		if writeVisitorsFull(c, err) {
@@ -661,7 +661,7 @@ func (h *Handlers) publicReviewDecide(c *gin.Context, lookup *gateshare.LookupRe
 	if action == "" {
 		action = "confirm"
 	}
-	if action != "confirm" && action != "pass" {
+	if action != string(models.GateActionKeywordConfirm) && action != string(models.GateActionKeywordPass) {
 		writePublicError(c, errPublicUnsupportedAction, nil)
 		return
 	}
@@ -672,15 +672,15 @@ func (h *Handlers) publicReviewDecide(c *gin.Context, lookup *gateshare.LookupRe
 			return
 		}
 		if errors.Is(err, gateshare.ErrReviewBusy) {
-			writePublicError(c, apperr.New(http.StatusOK, apperr.ReviewBusy, "a review is in progress", nil), gin.H{"status": "busy"})
+			writePublicError(c, apperr.New(http.StatusOK, apperr.ReviewBusy, "a review is in progress", nil), gin.H{"status": models.ExternalResumeStatusBusy})
 			return
 		}
 		if errors.Is(err, gateshare.ErrReviewValidation) {
-			writePublicError(c, apperr.New(http.StatusOK, apperr.ReviewValidationFailed, "artifact validation failed; the link is still valid", nil), gin.H{"status": "validation_failed"})
+			writePublicError(c, apperr.New(http.StatusOK, apperr.ReviewValidationFailed, "artifact validation failed; the link is still valid", nil), gin.H{"status": models.ExternalResumeStatusValidationFailed})
 			return
 		}
 		if errors.Is(err, gateshare.ErrActionConflict) && res != nil {
-			writeLegacyError(c, apperr.New(http.StatusConflict, apperr.ShareDecisionConflict, "This link has already been used for a different decision", nil), "conflict", gin.H{"status": "used", "action": res.Action})
+			writeLegacyError(c, apperr.New(http.StatusConflict, apperr.ShareDecisionConflict, "This link has already been used for a different decision", nil), "conflict", gin.H{"status": models.ExternalResumeStatusUsed, "action": res.Action})
 			return
 		}
 		if errors.Is(err, gateshare.ErrNotActive) && res != nil {
@@ -752,7 +752,7 @@ func (h *Handlers) publicReviewExtras(lookup *gateshare.LookupResult, lane, visu
 	}
 	if lookup.Node != nil && lookup.Node.Caps.CanPreview() {
 		ex.Preview = h.publicAppPreview(runID, nodeID)
-		if ex.ProductKind == "" {
+		if ex.ProductKind == gateshare.ProductKindUnset {
 			ex.ProductKind = gateshare.ProductKindAppPreview
 		}
 	}

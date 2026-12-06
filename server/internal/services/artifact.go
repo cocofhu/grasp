@@ -32,7 +32,7 @@ func visibleArtifactName(name string) bool {
 
 func excludeHiddenArtifacts(db *gorm.DB, column string) *gorm.DB {
 	match := " NOT LIKE ?"
-	if db.Name() == "postgres" {
+	if db.Name() == gormDialectPostgres {
 		match = ` COLLATE "C" NOT ILIKE ?`
 	}
 	return db.Where(column+" <> ? AND "+column+match, mcp.FeedbackIndexArtifactName, mcp.FeedbackArtifactPrefix+"%")
@@ -251,7 +251,7 @@ func (s *ArtifactService) allQuery(f ArtifactFilter) *gorm.DB {
 		pattern := "%" + strings.ToLower(escapeLikePattern(q)) + "%"
 		like := " LIKE ? ESCAPE '\\'"
 		collation := ""
-		if s.db.Name() == "postgres" {
+		if s.db.Name() == gormDialectPostgres {
 			// Keep SQLite's ASCII-only SQL case folding with any database locale.
 			collation = ` COLLATE "C"`
 		}

@@ -104,7 +104,7 @@ func RequiredSchemas(caps *models.AgentCapabilities, workKind string) []Schema {
 	for _, w := range caps.Writes {
 		required := w.Required
 		if w.Schema == models.SchemaRootCause {
-			required = workKind == structured.WorkKindBug
+			required = workKind == string(structured.WorkKindBug)
 		}
 		if !required {
 			continue

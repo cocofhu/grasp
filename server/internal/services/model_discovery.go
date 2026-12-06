@@ -13,6 +13,11 @@ import (
 
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/models"
+)
+
+const (
+	jsonLiteralNull = "null"
 )
 
 var ErrModelDiscovery = errors.New("model discovery unavailable")
@@ -31,7 +36,7 @@ func (s *ModelConnectionService) DiscoverModels(ctx context.Context, id string) 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.validateConnection(&connection); err != nil || connection.State != "active" {
+	if err := s.validateConnection(&connection); err != nil || connection.State != string(models.ModelRoutingStateActive) {
 		return nil, fmt.Errorf("%w: connection is not active or valid", ErrModelDiscovery)
 	}
 	credential, err := s.modelCredential(connection.CredentialID)
@@ -144,12 +149,12 @@ type discoveredModel map[string]json.RawMessage
 
 func (row discoveredModel) model() modelrouting.Model {
 	model := modelrouting.Model{
-		ID: row.stringValue("id"), Name: row.stringValue("name", "display_name"), Source: "discovered",
+		ID: row.stringValue("id"), Name: row.stringValue("name", "display_name"), Source: string(models.ModelCatalogSourceDiscovered),
 		ContextWindow: row.positiveInt("context_window", "max_input_tokens"),
 		MaxTokens:     row.positiveInt("max_tokens", "max_output_tokens"),
 	}
 	for _, input := range row.stringList("input") {
-		if input == "text" || input == "image" {
+		if input == string(models.ModelInputText) || input == string(models.ModelInputImage) {
 			model.Input = append(model.Input, input)
 		}
 	}
@@ -201,7 +206,7 @@ func (row discoveredModel) stringList(name string) []string {
 func discoveredCapability(values map[string]json.RawMessage, names ...string) *bool {
 	for _, name := range names {
 		raw := values[name]
-		if len(raw) == 0 || string(raw) == "null" {
+		if len(raw) == 0 || string(raw) == jsonLiteralNull {
 			continue
 		}
 		var supported bool

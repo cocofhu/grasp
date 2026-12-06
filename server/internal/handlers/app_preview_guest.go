@@ -328,7 +328,7 @@ func readPreviewGuestRequests(ctx context.Context, cancel context.CancelFunc, co
 		if len(frame.ID) > 128 {
 			return
 		}
-		if frame.Type == "cancel" {
+		if frame.Type == string(soloClientMessageCancel) {
 			if frame.ID == "" || frame.ModelID != nil || frame.Text != "" || frame.ReasoningEffort != "" || frame.ServiceTier != nil || len(frame.Annotations)+len(frame.Images)+len(frame.References) != 0 {
 				return
 			}

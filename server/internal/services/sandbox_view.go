@@ -59,7 +59,7 @@ func (s *SandboxService) acpConnection(ctx context.Context, id uint) (string, in
 		return host, port, password, err
 	}
 	if host == "" || port == 0 {
-		if status := s.mgr.Status(ctx, row.Name); status != "running" {
+		if status := s.mgr.Status(ctx, row.Name); status != string(models.SandboxObservationRunning) {
 			return "", 0, "", errSandboxNotRunning(status)
 		}
 		sb, aerr := s.mgr.Attach(ctx, row.Name)
@@ -194,7 +194,7 @@ func (s *SandboxService) IDEUpstream(ctx context.Context, id uint) (string, erro
 		if addr, herr := s.mgr.HostForPort(ctx, row.Name, row.CodeServerPort); herr == nil && strings.TrimSpace(addr) != "" {
 			return addr, nil
 		}
-		if s.mgr.Status(ctx, row.Name) == "running" {
+		if s.mgr.Status(ctx, row.Name) == string(models.SandboxObservationRunning) {
 			if sb, aerr := s.mgr.Attach(ctx, row.Name); aerr == nil && sb != nil && sb.CodeServerPort > 0 {
 				host := sb.Host
 				if host == "" {
@@ -223,7 +223,7 @@ func (s *SandboxService) OpenTerminal(ctx context.Context, id uint) (*sandbox.SS
 	if err := s.resumeForAccess(ctx, row); err != nil {
 		return nil, err
 	}
-	if status := s.mgr.Status(ctx, row.Name); status != "running" {
+	if status := s.mgr.Status(ctx, row.Name); status != string(models.SandboxObservationRunning) {
 		return nil, errSandboxNotRunning(status)
 	}
 	return s.mgr.ExecPTYWithToken(ctx, row.Name, row.Token, nil)
@@ -519,20 +519,20 @@ func (s *SandboxService) applyGatewayLifecycle(ctx context.Context, row *models.
 	}
 	gwStatus := s.lookupGatewayLifecycleStatus(ctx, row.Name)
 	switch gwStatus {
-	case "pulling":
+	case string(models.SandboxGatewayPulling):
 		v.Status = models.SandboxStatusPulling
 		// Best-effort persist so list badges stay aligned without waiting for Register.
 		if local != models.SandboxStatusPulling {
 			_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND status IN ?", row.ID, []string{string(models.SandboxStatusCreating), string(models.SandboxStatusPulling)}).
 				Updates(map[string]any{"status": models.SandboxStatusPulling}).Error
 		}
-	case "creating":
+	case string(models.SandboxGatewayCreating):
 		if local == models.SandboxStatusPulling {
 			v.Status = models.SandboxStatusCreating
 			_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ?", row.ID, models.SandboxStatusPulling).
 				Updates(map[string]any{"status": models.SandboxStatusCreating}).Error
 		}
-	case "error":
+	case string(models.SandboxGatewayError):
 		// Leave local status; startContainer / WaitRunning will fail the row.
 	}
 }

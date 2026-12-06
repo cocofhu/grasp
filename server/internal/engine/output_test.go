@@ -66,11 +66,11 @@ func TestExecOutputMultiSourceAndFallback(t *testing.T) {
 		t.Fatalf("outputCards = %T %#v", sr.Outputs["outputCards"], sr.Outputs["outputCards"])
 	}
 	c0, _ := cards[0].(map[string]any)
-	if c0["typeTag"] != cardKindStructured {
+	if c0["typeTag"] != string(cardKindStructured) {
 		t.Errorf("card0 type = %v", c0["typeTag"])
 	}
 	c2, _ := cards[2].(map[string]any)
-	if c2["status"] != "failed" || c2["typeTag"] != cardKindFailed {
+	if c2["status"] != "failed" || c2["typeTag"] != string(cardKindFailed) {
 		t.Errorf("missing artifact card = %#v", c2)
 	}
 	_ = fp

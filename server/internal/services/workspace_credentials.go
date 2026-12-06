@@ -20,6 +20,15 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	gitCredentialProviderAliasGitHub       = "github"
+	gitCredentialProviderAliasGh           = "gh"
+	gitCredentialProviderAliasGitlab       = "gitlab"
+	gitCredentialProviderAliasGlab         = "glab"
+	claudeCredentialProviderAliasClaude    = "claude"
+	claudeCredentialProviderAliasAnthropic = "anthropic"
+)
+
 var credentialEnvKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // validCredentialEnvKey accepts an empty key (no binding) or a plain env
@@ -158,7 +167,7 @@ func (s *CredentialService) githubLoginOnce(token string) func(envKey, host stri
 // a read-only adapter view over their own service and cannot be created here.
 func validCredentialType(t string) bool {
 	switch strings.ToLower(strings.TrimSpace(t)) {
-	case "ai", "git", "ssh", "mcp", "custom":
+	case string(models.CredentialTypeAI), string(models.CredentialTypeGit), string(models.CredentialTypeSSH), string(models.CredentialTypeMCP), string(models.CredentialTypeCustom):
 		return true
 	default:
 		return false
@@ -169,33 +178,33 @@ func defaultCredentialEnvKey(in CredentialInput) string {
 	t := strings.ToLower(strings.TrimSpace(in.Type))
 	p := strings.ToLower(strings.TrimSpace(in.Provider))
 	switch t {
-	case "ai":
+	case string(models.CredentialTypeAI):
 		switch p {
-		case "cursor":
+		case string(models.AcpBackendCursor):
 			return envauth.EnvCursorAPIKey
-		case "claude", "claude_code", "anthropic":
+		case claudeCredentialProviderAliasClaude, string(models.AcpBackendClaudeCode), claudeCredentialProviderAliasAnthropic:
 			return envauth.EnvClaudeAPIKey
-		case "codebuddy":
+		case string(models.AcpBackendCodeBuddy):
 			return envauth.EnvCodeBuddyAPIKey
-		case "trae":
+		case string(models.AcpBackendTrae):
 			return envauth.EnvTraeAPIKey
-		case "codex":
+		case string(models.AcpBackendCodex):
 			return envauth.EnvCodexAuthFile
-		case "opencode":
+		case string(models.AcpBackendOpenCode):
 			return envauth.EnvOpenCodeAPIKey
-		case "deepseek_harness":
+		case string(models.AcpBackendDeepSeekHarness):
 			return envauth.EnvDeepSeekAPIKey
-		case "kimi_code":
+		case string(models.AcpBackendKimiCode):
 			return envauth.EnvKimiCodeAPIKey
 		}
-	case "git":
+	case string(models.CredentialTypeGit):
 		switch p {
-		case "github", "gh":
+		case gitCredentialProviderAliasGitHub, gitCredentialProviderAliasGh:
 			return envauth.EnvGitHubToken
-		case "gitlab", "glab":
+		case gitCredentialProviderAliasGitlab, gitCredentialProviderAliasGlab:
 			return envauth.EnvGitLabToken
 		}
-	case "ssh":
+	case string(models.CredentialTypeSSH):
 		return envauth.EnvGitSSHPrivateKey
 	}
 	return ""
@@ -204,7 +213,7 @@ func defaultCredentialEnvKey(in CredentialInput) string {
 // normalizeKnownHosts validates the optional known_hosts text of an SSH key.
 // Line endings become LF and surrounding blank space is dropped; lines are kept.
 func normalizeKnownHosts(purpose string, raw *string) (string, error) {
-	if purpose != "ssh" {
+	if purpose != string(models.CredentialPurposeSSH) {
 		return "", ErrCredentialPurpose
 	}
 	if strings.ContainsRune(*raw, 0) {
@@ -224,7 +233,7 @@ func credentialView(row models.Credential) CredentialView {
 				return ""
 			}
 			return "••••••••"
-		}(), Source: "workspace", Configured: strings.TrimSpace(row.ValueEnc) != "",
+		}(), Source: string(CredentialViewSourceWorkspace), Configured: strings.TrimSpace(row.ValueEnc) != "",
 		Enabled: row.Enabled, RevokedAt: row.RevokedAt, Metadata: row.Metadata,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
@@ -270,20 +279,20 @@ func (s *CredentialService) create(in CredentialInput, metadata map[string]any) 
 	if in.Name == "" {
 		return CredentialView{}, ErrCredentialName
 	}
-	if in.EnvKey == "" && in.Purpose != "model_api" {
+	if in.EnvKey == "" && in.Purpose != string(models.CredentialPurposeModelAPI) {
 		in.EnvKey = defaultCredentialEnvKey(in)
 	}
 	if !validCredentialEnvKey(in.EnvKey) {
 		return CredentialView{}, ErrCredentialEnvKey
 	}
-	if in.Purpose == "custom" || in.Purpose == "mcp" {
+	if in.Purpose == string(models.CredentialPurposeCustom) || in.Purpose == string(models.CredentialPurposeMCP) {
 		if envauth.IsSecretEnvKey(in.EnvKey) || runtime.IsGitAuthorizationEnvKey(in.EnvKey) {
 			return CredentialView{}, ErrCredentialEnvKey
 		}
-	} else if in.Purpose != "model_api" && in.EnvKey != defaultCredentialEnvKey(in) {
+	} else if in.Purpose != string(models.CredentialPurposeModelAPI) && in.EnvKey != defaultCredentialEnvKey(in) {
 		return CredentialView{}, ErrCredentialEnvKey
 	}
-	if in.Type == "custom" && strings.TrimSpace(in.EnvKey) == "" && strings.TrimSpace(in.Target) == "" && strings.TrimSpace(in.TargetID) == "" {
+	if in.Type == string(models.CredentialTypeCustom) && strings.TrimSpace(in.EnvKey) == "" && strings.TrimSpace(in.Target) == "" && strings.TrimSpace(in.TargetID) == "" {
 		return CredentialView{}, ErrCredentialTarget
 	}
 	if strings.TrimSpace(in.Value) == "" {
@@ -309,7 +318,7 @@ func (s *CredentialService) create(in CredentialInput, metadata map[string]any) 
 	if err := rejectKimiCodeLoginValue(in.ToolID, in.Provider, in.EnvKey, in.Value); err != nil {
 		return CredentialView{}, err
 	}
-	if metadata == nil && in.Purpose == "git" {
+	if metadata == nil && in.Purpose == string(models.CredentialPurposeGit) {
 		metadata = s.githubLoginMetadata(in.EnvKey, in.Host, in.Value)
 	}
 	enc, err := crypto.Encrypt(in.Value)
@@ -564,7 +573,7 @@ func (s *CredentialService) Remove(id string) error {
 		if !currentCredential(row) {
 			return ErrCredentialNotFound
 		}
-		if purpose, _, _, _ := credentialDomain(row); purpose == "model_api" {
+		if purpose, _, _, _ := credentialDomain(row); purpose == string(models.CredentialPurposeModelAPI) {
 			if err := tx.Where("credential_id = ?", id).Delete(&models.ModelConnection{}).Error; err != nil {
 				return err
 			}
@@ -703,7 +712,7 @@ func isCodexCredential(provider, envKey string) bool {
 var ErrKimiCodeAPIKeyOnly = apperr.New(http.StatusBadRequest, apperr.KimiCodeAPIKeyOnly, "only a Kimi Code subscription API key is accepted here", nil)
 
 func rejectKimiCodeLoginValue(toolID, provider, envKey, value string) error {
-	if toolID != "kimi_code" && !strings.EqualFold(strings.TrimSpace(provider), "kimi_code") && strings.TrimSpace(envKey) != envauth.EnvKimiCodeAPIKey {
+	if toolID != string(models.AcpBackendKimiCode) && !strings.EqualFold(strings.TrimSpace(provider), "kimi_code") && strings.TrimSpace(envKey) != envauth.EnvKimiCodeAPIKey {
 		return nil
 	}
 	if looksLikeOAuthLoginFile(value) {

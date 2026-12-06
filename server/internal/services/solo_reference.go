@@ -107,7 +107,7 @@ func (s *SoloService) prepareSoloReference(row *models.SoloSession, target strin
 func (s *SoloService) prepareGitHubReference(ctx context.Context, row *models.SoloSession, kind models.ReferenceKind, target string) (models.MessageReference, error) {
 	t, ok := parseGitHubTarget(target, nil)
 	segment := githubURLSegment(target)
-	if !ok || (segment != "" && (segment == "discussions") != (kind == models.ReferenceKindGitHubDiscussion)) {
+	if !ok || (segment != "" && (segment == githubURLPartDiscussions) != (kind == models.ReferenceKindGitHubDiscussion)) {
 		return models.MessageReference{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceGitHubInvalid,
 			"unrecognized GitHub reference %q", map[string]any{"target": target}, target)
 	}
@@ -125,7 +125,7 @@ func (s *SoloService) prepareGitHubReference(ctx context.Context, row *models.So
 	case err == nil:
 		ref.Kind, ref.Title, ref.State, ref.URL, ref.Access = item.Kind, item.Title, item.State, item.URL, models.ReferenceAccessOK
 	case isGitHubDenied(err):
-		ref.Access, ref.Error = models.ReferenceAccessDenied, githubErrCode(err)
+		ref.Access, ref.Error = models.ReferenceAccessDenied, string(githubErrCode(err))
 	default:
 		log.Debug().Err(err).Str("target", ref.Target).Msg("github reference access check skipped")
 	}

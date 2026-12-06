@@ -236,13 +236,13 @@ func (h *Handlers) ListRuns(c *gin.Context) {
 func parseRunListSort(sort, order string) (string, string) {
 	sort = strings.TrimSpace(sort)
 	order = strings.ToLower(strings.TrimSpace(order))
-	switch sort {
-	case "started_at", "priority", "last_activity":
+	switch models.RunListSort(sort) {
+	case models.RunListSortStartedAt, models.RunListSortPriority, models.RunListSortLastActivity:
 	default:
 		return "", ""
 	}
-	switch order {
-	case "asc", "desc":
+	switch models.RunListOrder(order) {
+	case models.RunListOrderAsc, models.RunListOrderDesc:
 		return sort, order
 	default:
 		return "", ""

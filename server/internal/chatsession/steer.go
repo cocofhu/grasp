@@ -27,29 +27,6 @@ const (
 	SteerDeclined
 )
 
-// SteerOutcome is what Steer did with the item.
-type SteerOutcome string
-
-const (
-	// SteerOutcomeJoined: the item became part of the active turn.
-	SteerOutcomeJoined SteerOutcome = "joined"
-	// SteerOutcomeNext: the item moved to the head of the queue; an active
-	// turn that could not take input at all was interrupted.
-	SteerOutcomeNext SteerOutcome = "next"
-	// SteerOutcomeQueued: the active turn did not take the item; it waits at
-	// the head of the queue for that turn to finish.
-	SteerOutcomeQueued SteerOutcome = "queued"
-)
-
-// Steer marks on a pending item, carried as its "steer" field in queue_state.
-const (
-	// SteerMarkPending: the item is being offered to the active turn.
-	SteerMarkPending = "pending"
-	// SteerMarkQueued: the active turn did not take the item; it runs once
-	// that turn finishes.
-	SteerMarkQueued = "queued"
-)
-
 // steerTurnEndGrace bounds a delivery once the active turn has ended. The
 // runtime answers by the end of its turn; this covers an answer lost in
 // transit and exceeds the sandbox client's own wait for it. A var so tests
@@ -78,7 +55,7 @@ var ErrItemActive = errors.New("item is already running")
 func (s *Session[T]) Steer(ctx context.Context, id string) (SteerOutcome, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
-		return "", ErrItemIDRequired
+		return SteerOutcomeUnset, ErrItemIDRequired
 	}
 	if frame := s.markSteerPending(id); frame != nil {
 		s.publish(*frame)
@@ -92,7 +69,7 @@ func (s *Session[T]) Steer(ctx context.Context, id string) (SteerOutcome, error)
 		s.publish(*frame)
 	}
 	if err != nil {
-		return "", err
+		return SteerOutcomeUnset, err
 	}
 	return outcome, nil
 }
@@ -106,7 +83,7 @@ func (s *Session[T]) markSteerPending(id string) *sessionFrame {
 		return nil
 	}
 	if s.steerMarks == nil {
-		s.steerMarks = map[string]string{}
+		s.steerMarks = map[string]SteerMark{}
 	}
 	s.steerMarks[id] = SteerMarkPending
 	frame := s.queueFrameLocked(s.hasActive)
@@ -134,12 +111,12 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 	s.mu.Lock()
 	if s.hasActive && s.cfg.View(s.active).ID == id {
 		s.mu.Unlock()
-		return "", nil, ErrItemActive
+		return SteerOutcomeUnset, nil, ErrItemActive
 	}
 	idx := s.indexLocked(id)
 	if idx < 0 {
 		s.mu.Unlock()
-		return "", nil, ErrNotFound
+		return SteerOutcomeUnset, nil, ErrNotFound
 	}
 	item, active, hasActive, turn := s.queue[idx], s.active, s.hasActive, s.turnCtx
 	// Once sent, input may land whatever the caller does; giving up on the
@@ -174,7 +151,7 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 		if result == SteerJoined {
 			return SteerOutcomeJoined, &frame, nil
 		}
-		return "", &frame, ErrNotFound
+		return SteerOutcomeUnset, &frame, ErrNotFound
 	}
 	s.queue = append(s.queue[:idx], s.queue[idx+1:]...)
 	outcome := SteerOutcomeJoined
@@ -185,7 +162,7 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 		s.queue = append([]T{item}, s.queue...)
 		if s.hasActive {
 			if s.steerMarks == nil {
-				s.steerMarks = map[string]string{}
+				s.steerMarks = map[string]SteerMark{}
 			}
 			s.steerMarks[id] = SteerMarkQueued
 		}

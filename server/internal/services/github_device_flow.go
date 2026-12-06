@@ -13,8 +13,16 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
+)
+
+const (
+	oauthDeviceAccessDenied         = "access_denied"
+	oauthDeviceExpiredToken         = "expired_token"
+	oauthDeviceAuthorizationPending = "authorization_pending"
+	oauthDeviceSlowDown             = "slow_down"
 )
 
 // GitHubDeviceScopes is the fixed OAuth scope set requested by the device flow.
@@ -30,15 +38,6 @@ const (
 	githubDeviceDefaultTTL    = 15 * time.Minute
 	githubDeviceMaxPerOwner   = 5
 	githubDeviceResponseLimit = 1 << 20
-)
-
-// Device-flow poll states returned to the browser.
-const (
-	GitHubDevicePending    = "pending"
-	GitHubDeviceAuthorized = "authorized"
-	GitHubDeviceDenied     = "denied"
-	GitHubDeviceExpired    = "expired"
-	GitHubDeviceError      = "error"
 )
 
 var (
@@ -77,15 +76,15 @@ type GitHubDeviceStart struct {
 
 // GitHubDevicePoll is one poll outcome. Credential carries only the masked view.
 type GitHubDevicePoll struct {
-	Status       string          `json:"status"`
-	Interval     int             `json:"interval,omitempty"`
-	ExpiresIn    int             `json:"expiresIn,omitempty"`
-	Credential   *CredentialView `json:"credential,omitempty"`
-	GitHubLogin  string          `json:"githubLogin,omitempty"`
-	Scopes       []string        `json:"scopes,omitempty"`
-	ScopeWarning bool            `json:"scopeWarning,omitempty"`
-	Error        string          `json:"error,omitempty"`
-	Alias        string          `json:"alias,omitempty"`
+	Status       GitHubDeviceStatus `json:"status"`
+	Interval     int                `json:"interval,omitempty"`
+	ExpiresIn    int                `json:"expiresIn,omitempty"`
+	Credential   *CredentialView    `json:"credential,omitempty"`
+	GitHubLogin  string             `json:"githubLogin,omitempty"`
+	Scopes       []string           `json:"scopes,omitempty"`
+	ScopeWarning bool               `json:"scopeWarning,omitempty"`
+	Error        DeviceLoginError   `json:"error,omitempty"`
+	Alias        string             `json:"alias,omitempty"`
 	// Updated is true when an existing credential received the new token.
 	Updated bool `json:"updated,omitempty"`
 }
@@ -264,11 +263,11 @@ func (s *GitHubDeviceFlowService) Poll(ctx context.Context, owner, sessionID str
 			return out, nil
 		}
 		switch apiErr.Code {
-		case "authorization_pending":
+		case oauthDeviceAuthorizationPending:
 			out := s.pendingLocked(sess, now)
 			s.mu.Unlock()
 			return out, nil
-		case "slow_down":
+		case oauthDeviceSlowDown:
 			sess.interval += githubDeviceSlowDownStep
 			if tok.Interval > 0 && time.Duration(tok.Interval)*time.Second > sess.interval {
 				sess.interval = time.Duration(tok.Interval) * time.Second
@@ -281,17 +280,17 @@ func (s *GitHubDeviceFlowService) Poll(ctx context.Context, owner, sessionID str
 		delete(s.sessions, sessionID)
 		s.mu.Unlock()
 		switch apiErr.Code {
-		case "access_denied":
+		case oauthDeviceAccessDenied:
 			return GitHubDevicePoll{Status: GitHubDeviceDenied}, nil
-		case "expired_token":
+		case oauthDeviceExpiredToken:
 			return GitHubDevicePoll{Status: GitHubDeviceExpired}, nil
 		}
-		return GitHubDevicePoll{Status: GitHubDeviceError, Error: apiErr.Code}, nil
+		return GitHubDevicePoll{Status: GitHubDeviceError, Error: DeviceLoginError(apiErr.Code)}, nil
 	}
 	if tok.AccessToken == "" {
 		delete(s.sessions, sessionID)
 		s.mu.Unlock()
-		return GitHubDevicePoll{Status: GitHubDeviceError, Error: "invalid_response"}, nil
+		return GitHubDevicePoll{Status: GitHubDeviceError, Error: DeviceLoginInvalidResponse}, nil
 	}
 	// Stay busy during the account lookup so concurrent polls return pending
 	// and a Cancel in the meantime still prevents the save.
@@ -361,7 +360,7 @@ func (s *GitHubDeviceFlowService) reloginTarget(id string) (CredentialView, erro
 	if err != nil {
 		return CredentialView{}, err
 	}
-	if v.Purpose != "git" || !strings.EqualFold(v.Provider, "github") || v.Host != GitHubDeviceHost || v.RevokedAt != nil {
+	if v.Purpose != string(models.CredentialPurposeGit) || !strings.EqualFold(v.Provider, "github") || v.Host != GitHubDeviceHost || v.RevokedAt != nil {
 		return CredentialView{}, ErrGitHubDeviceTarget
 	}
 	return v, nil
@@ -390,22 +389,22 @@ func (s *GitHubDeviceFlowService) save(sess *githubDeviceSession, token, login s
 	updated := sess.credentialID != ""
 	if updated {
 		if _, err = s.reloginTarget(sess.credentialID); err == nil {
-			view, err = s.creds.update(sess.credentialID, CredentialInput{Purpose: "git", Value: token}, metadata)
+			view, err = s.creds.update(sess.credentialID, CredentialInput{Purpose: string(models.CredentialPurposeGit), Value: token}, metadata)
 		}
 	} else {
 		view, err = s.creds.create(CredentialInput{
-			Purpose: "git", Type: "git", Provider: "github", Issuer: "github", Host: GitHubDeviceHost,
+			Purpose: string(models.CredentialPurposeGit), Type: string(models.CredentialTypeGit), Provider: "github", Issuer: "github", Host: GitHubDeviceHost,
 			EnvKey: envauth.EnvGitHubToken, Name: sess.name, Value: token,
 		}, metadata)
 	}
 	if err != nil {
-		out := GitHubDevicePoll{Status: GitHubDeviceError, Error: "save_failed"}
+		out := GitHubDevicePoll{Status: GitHubDeviceError, Error: DeviceLoginSaveFailed}
 		var taken *CredentialAliasTakenError
 		switch {
 		case errors.As(err, &taken):
-			out.Error, out.Alias = "alias_taken", taken.Alias
+			out.Error, out.Alias = DeviceLoginAliasTaken, taken.Alias
 		case errors.Is(err, ErrCredentialNotFound), errors.Is(err, ErrGitHubDeviceTarget):
-			out.Error = "credential_unavailable"
+			out.Error = DeviceLoginCredentialUnavailable
 		default:
 			log.Warn().Err(err).Str("session", sess.id).Msg("save GitHub device-flow credential failed")
 		}

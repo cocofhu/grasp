@@ -22,8 +22,8 @@ func (c *soloChat) publish(event string, payload map[string]any) {
 	switch event {
 	case chatsession.EventQueueState:
 		c.mu.Lock()
-		if busy, _ := payload["busy"].(bool); busy && c.phase != "" {
-			payload["phase"] = c.phase
+		if busy, _ := payload["busy"].(bool); busy && c.phase != SoloPhaseIdle {
+			payload["phase"] = string(c.phase)
 			payload["userMsgId"] = c.turnID
 			if c.execution != nil {
 				payload["execution"] = c.execution
@@ -42,7 +42,7 @@ func (c *soloChat) publish(event string, payload map[string]any) {
 		if c.execution != nil {
 			payload["execution"] = c.execution
 		}
-		c.phase = ""
+		c.phase = SoloPhaseIdle
 		c.sandboxID = 0
 		c.mu.Unlock()
 		keep = chatsession.KeepEnd
@@ -50,9 +50,9 @@ func (c *soloChat) publish(event string, payload map[string]any) {
 	c.stream.Session(event, payload, keep)
 }
 
-func (c *soloChat) setPhase(phase string) {
+func (c *soloChat) setPhase(phase SoloPhase) {
 	c.mu.Lock()
-	if phase == "" || c.phase == phase {
+	if phase == SoloPhaseIdle || c.phase == phase {
 		c.mu.Unlock()
 		return
 	}
@@ -65,13 +65,13 @@ func (c *soloChat) setPhase(phase string) {
 // once the turn has a sandbox.
 func (c *soloChat) publishPhase() {
 	c.mu.Lock()
-	payload := map[string]any{"phase": c.phase}
+	payload := map[string]any{"phase": string(c.phase)}
 	sid := c.sandboxID
 	c.mu.Unlock()
 	if c.svc.sbx != nil && sid != 0 {
 		payload["steerable"] = c.svc.sbx.SupportsSteer(sid)
 	}
-	c.stream.Session(SoloEventPhase, payload, chatsession.KeepAppend)
+	c.stream.Session(string(SoloEventPhase), payload, chatsession.KeepAppend)
 }
 
 func (c *soloChat) onAcp(raw json.RawMessage) {
@@ -289,7 +289,7 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 	c.execution = prep.execution
 	c.mu.Unlock()
 	if prep.execution != nil {
-		c.stream.Session(SoloEventExecution, map[string]any{"userMsgId": turnID, "execution": prep.execution}, chatsession.KeepAppend)
+		c.stream.Session(string(SoloEventExecution), map[string]any{"userMsgId": turnID, "execution": prep.execution}, chatsession.KeepAppend)
 	}
 	return prep, false, nil
 }

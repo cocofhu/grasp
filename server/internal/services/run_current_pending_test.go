@@ -127,17 +127,17 @@ func TestCurrentNodesPendingAutoYieldsToRealState(t *testing.T) {
 	db.Where("id IN ?", []string{"moved", "failed-confirm", "gate", "review", "reopened", "done", "gap", "branch"}).Find(&runs)
 	got := s.CurrentNodes(runs)
 	want := map[string][4]string{
-		"moved":          {"impl", CurrentKindAgent, string(models.NodeModeAuto), "running"},
-		"failed-confirm": {"clarify", CurrentKindClarify, string(models.NodeModeManual), "waiting_human"},
-		"gate":           {"gate", CurrentKindGate, string(models.NodeModeManual), "waiting_human"},
-		"review":         {"impl", CurrentKindReview, string(models.NodeModeManual), "waiting_human"},
-		"reopened":       {"clarify", CurrentKindClarify, string(models.NodeModeManual), "waiting_human"},
-		"gap":            {"impl", CurrentKindAgent, string(models.NodeModeAuto), string(models.NodeStateEntering)},
-		"branch":         {"clarify", CurrentKindClarify, string(models.NodeModeManual), "waiting_human"},
+		"moved":          {"impl", string(CurrentKindAgent), string(models.NodeModeAuto), "running"},
+		"failed-confirm": {"clarify", string(CurrentKindClarify), string(models.NodeModeManual), "waiting_human"},
+		"gate":           {"gate", string(CurrentKindGate), string(models.NodeModeManual), "waiting_human"},
+		"review":         {"impl", string(CurrentKindReview), string(models.NodeModeManual), "waiting_human"},
+		"reopened":       {"clarify", string(CurrentKindClarify), string(models.NodeModeManual), "waiting_human"},
+		"gap":            {"impl", string(CurrentKindAgent), string(models.NodeModeAuto), string(models.NodeStateEntering)},
+		"branch":         {"clarify", string(CurrentKindClarify), string(models.NodeModeManual), "waiting_human"},
 	}
 	for id, w := range want {
 		cn, ok := got[id]
-		if !ok || cn.ID != w[0] || cn.Kind != w[1] || string(cn.Mode) != w[2] || string(cn.State) != w[3] {
+		if !ok || cn.ID != w[0] || string(cn.Kind) != w[1] || string(cn.Mode) != w[2] || string(cn.State) != w[3] {
 			t.Fatalf("%s: got %+v ok=%v, want %v", id, cn, ok, w)
 		}
 	}

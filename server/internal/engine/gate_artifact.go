@@ -125,7 +125,7 @@ func (e *Engine) SaveGateArtifact(runID, gateNodeID, name, content, ifMatch stri
 	}
 
 	detail := c.runText(prompts.TraceGateArtifactEdit, prompts.Args{"Name": norm.Name, "Kind": norm.Kind, "Size": len(norm.Content)})
-	e.appendTrace(c, models.TraceEntry{NodeID: gateNodeID, Event: "artifact_edit", Detail: detail})
+	e.appendTrace(c, models.TraceEntry{NodeID: gateNodeID, Event: models.TraceEventArtifactEdit, Detail: detail})
 
 	// Notify UI subscribers (run detail / inbox) to refresh.
 	msg, _ := json.Marshal(map[string]any{
@@ -323,7 +323,7 @@ func (e *Engine) syncAfterPrimaryArtifactWrite(runID, nodeID, name, content, kin
 	if outs == nil {
 		outs = map[string]any{}
 	}
-	if outKey == "page" || name == "page.html" {
+	if outKey == string(models.WorkflowOutputKeyPage) || name == "page.html" {
 		outs["page"] = content
 	} else {
 		// Structured products: keep raw JSON + rendered markdown when possible.

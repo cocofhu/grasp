@@ -29,7 +29,7 @@ func (s *AgentService) ensureOnboardingSolo(loc onboardingLocale, configuration 
 		Name:         OnboardingSoloAgentName,
 		Language:     string(loc.Language),
 		AcpBackend:   models.AcpBackend(configuration.Backend),
-		ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), ids...)},
+		ModelBinding: &modelrouting.Binding{Kind: string(models.ModelBindingConfiguration), ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), ids...)},
 		Capabilities: &models.AgentCapabilities{Interaction: models.InteractionAuto, Tools: []string{
 			models.ToolAskQuestion, models.ToolAskForm, models.ToolSetArtifactPreview, models.ToolSetPreview,
 		}, Reads: []string{"*"}},

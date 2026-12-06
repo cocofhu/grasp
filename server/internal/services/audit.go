@@ -111,7 +111,7 @@ func resolveCallerKind(explicit models.CallerKind, actor AuditActor) models.Call
 	case models.CallerKindMember, models.CallerKindAPIKey, models.CallerKindSystem, models.CallerKindExternal:
 		return kind
 	}
-	if actor.Unattributable || actor.Username == "" || actor.Username == "system" {
+	if actor.Unattributable || actor.Username == "" || actor.Username == string(auditActorNameSystem) {
 		return models.CallerKindSystem
 	}
 	return models.CallerKindMember
@@ -423,7 +423,7 @@ func (s *AuditService) listFacetResources(f AuditListFilter) ([]AuditFacetResour
 }
 
 func auditLikeClause(db *gorm.DB) string {
-	if db.Name() == "postgres" {
+	if db.Name() == gormDialectPostgres {
 		// Match SQLite's ASCII case folding and treat backslashes as text.
 		return ` COLLATE "C" ILIKE ? ESCAPE ''`
 	}

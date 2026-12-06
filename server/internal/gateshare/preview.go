@@ -13,10 +13,6 @@ import (
 )
 
 const (
-	ProductKindVisual     = "visual"
-	ProductKindStructured = "structured"
-	ProductKindAppPreview = "app"
-
 	// HeaderKnown* let silent pollers ask the server to omit unchanged large
 	// fields (field-level sparse update).
 	HeaderKnownVisualHTMLHash = "X-Gate-Known-Visual-Html-Hash"
@@ -53,7 +49,7 @@ type PreviewDTO struct {
 	Waiting           int                   `json:"waiting,omitempty"`
 	QueueItems        []PreviewQueueItem    `json:"queueItems,omitempty"`
 	ActiveItem        *PreviewActiveItem    `json:"activeItem,omitempty"`
-	ProductKind       string                `json:"productKind,omitempty"`
+	ProductKind       ProductKind           `json:"productKind,omitempty"`
 	ProductName       string                `json:"productName,omitempty"`
 	// Preview is the desensitized active preview (no runId/nodeId/paths).
 	Preview *PublicPreview `json:"preview,omitempty"`
@@ -106,7 +102,7 @@ type PreviewExtras struct {
 	Waiting           int
 	QueueItems        []map[string]any
 	ActiveItem        map[string]any
-	ProductKind       string
+	ProductKind       ProductKind
 	ProductName       string
 	Preview           *PublicPreview
 	LiveEvents        []models.AcpEvent
@@ -200,7 +196,7 @@ func applyPreviewArtifacts(dto *PreviewDTO, visualHTML, structuredName, structur
 		dto.Structured = s
 	}
 	kind, name := extras.ProductKind, strings.TrimSpace(extras.ProductName)
-	if kind == "" {
+	if kind == ProductKindUnset {
 		kind, name = inferProductKind(visualHTML, structuredName, extras.ProductKind)
 	}
 	if name == "" && dto.Structured != nil {
@@ -346,7 +342,7 @@ func WantPreviewNonce(silentPoll, issueNonce bool) bool {
 	return !silentPoll
 }
 
-func inferProductKind(visualHTML, structuredName, hinted string) (kind, name string) {
+func inferProductKind(visualHTML, structuredName string, hinted ProductKind) (kind ProductKind, name string) {
 	if hinted == ProductKindAppPreview {
 		return ProductKindAppPreview, "app"
 	}

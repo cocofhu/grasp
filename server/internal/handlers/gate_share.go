@@ -27,7 +27,7 @@ func (h *Handlers) shareOrigin(c *gin.Context) string {
 	if c.Request.TLS != nil {
 		scheme = "https"
 	}
-	if fwd := strings.ToLower(strings.TrimSpace(c.GetHeader("X-Forwarded-Proto"))); fwd == "http" || fwd == "https" {
+	if fwd := strings.ToLower(strings.TrimSpace(c.GetHeader("X-Forwarded-Proto"))); fwd == httpSchemeHTTP || fwd == httpSchemeHTTPS {
 		scheme = fwd
 	}
 	return gateshare.PublicOriginFromRequest(scheme, c.Request.Host)

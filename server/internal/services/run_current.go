@@ -23,22 +23,13 @@ type CurrentNode struct {
 	ID        string           `json:"id"`
 	Name      string           `json:"name"`
 	Iteration int              `json:"iteration"`
-	Kind      string           `json:"kind"`
+	Kind      CurrentKind      `json:"kind"`
 	Mode      models.NodeMode  `json:"mode"`
 	State     models.NodeState `json:"state"`
 	// Task is the node's task preview; only the run detail sets it (Agent
 	// nodes with a non-blank prompt).
 	Task string `json:"task,omitempty"`
 }
-
-// Current node kinds.
-const (
-	CurrentKindAgent    = "agent"
-	CurrentKindGate     = "gate"
-	CurrentKindClarify  = "clarify"
-	CurrentKindReview   = "review"
-	CurrentKindTakeover = "takeover"
-)
 
 // PendingAutoCheckpoint is written when a confirm has already settled on one
 // automatic successor, before that successor's visit is running. The run list

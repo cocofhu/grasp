@@ -259,7 +259,7 @@ func (e *Engine) stepReopen(c *execCtx, node *models.Node, oc nodeOutcome, conv 
 func (e *Engine) stepRoute(c *execCtx, node *models.Node, oc nodeOutcome, opts finishOpts) finishResult {
 	runID := c.run.ID
 	if opts.resumeDetail != "" {
-		e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "resume", Detail: c.runText(opts.resumeDetail, nil)})
+		e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventResume, Detail: c.runText(opts.resumeDetail, nil)})
 	}
 	e.saveState(c, node, oc)
 	if oc.status == models.NodeRunStatusFailed {
@@ -274,7 +274,7 @@ func (e *Engine) stepRoute(c *execCtx, node *models.Node, oc nodeOutcome, opts f
 				e.refreshProgress(c)
 				return finishResult{next: node.ID}
 			}
-			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "exit", Detail: "no failure transition; run failed"})
+			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventExit, Detail: "no failure transition; run failed"})
 			if opts.trigger == triggerConfirm {
 				e.clearPendingAuto(c)
 			}
@@ -284,7 +284,7 @@ func (e *Engine) stepRoute(c *execCtx, node *models.Node, oc nodeOutcome, opts f
 		return e.continueTo(c, next, opts.trigger)
 	}
 	c.nodeOutputs[node.ID] = oc.outputs
-	e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "exit"})
+	e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventExit})
 	next := e.routeSuccess(c, node, oc)
 	if next == "" && opts.trigger == triggerConfirm {
 		e.clearPendingAuto(c)

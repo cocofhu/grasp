@@ -106,7 +106,7 @@ func (e *Engine) SaveAnnotationArtifact(runID, gateNodeID string, doc Annotation
 		return nil, err
 	}
 	content := string(raw)
-	cleared := normalized.Count == 0 || normalized.Status == "cleared"
+	cleared := normalized.Count == 0 || normalized.Status == string(annotationArtifactStatusCleared)
 
 	id, err := e.store.Save(runID, gateNodeID, PreviewAnnotationsArtifactName, PreviewAnnotationsKind, content)
 	if err != nil {
@@ -132,7 +132,7 @@ func (e *Engine) SaveAnnotationArtifact(runID, gateNodeID string, doc Annotation
 		"annotation artifact name=%s count=%d cleared=%v route=artifact_only reviewer=operator",
 		PreviewAnnotationsArtifactName, normalized.Count, cleared,
 	)
-	e.appendTrace(c, models.TraceEntry{NodeID: gateNodeID, Event: "annotation_artifact_write", Detail: detail})
+	e.appendTrace(c, models.TraceEntry{NodeID: gateNodeID, Event: models.TraceEventAnnotationArtifactWrite, Detail: detail})
 
 	msg, _ := json.Marshal(map[string]any{
 		"type": "annotation_artifact", "runId": runID, "nodeId": gateNodeID,
@@ -180,7 +180,7 @@ func normalizeAnnotationDoc(l lang.Tag, doc AnnotationArtifactDoc, gateNodeID st
 	if len(doc.Annotations) == 0 {
 		out.Count = 0
 		out.Annotations = []AnnotationPinEntry{}
-		out.Status = "cleared"
+		out.Status = string(annotationArtifactStatusCleared)
 		return out, nil
 	}
 	seenSeq := map[int]bool{}
@@ -204,12 +204,12 @@ func normalizeAnnotationDoc(l lang.Tag, doc AnnotationArtifactDoc, gateNodeID st
 		shot := strings.TrimSpace(a.Screenshot)
 		switch strings.ToUpper(shot) {
 		case "MISSING", "":
-			shot = "MISSING"
+			shot = string(annotationScreenshotStateMissing)
 		case "PRESENT":
-			shot = "present"
+			shot = string(annotationScreenshotStatePresent)
 		default:
-			if strings.EqualFold(shot, "present") {
-				shot = "present"
+			if strings.EqualFold(shot, string(annotationScreenshotStatePresent)) {
+				shot = string(annotationScreenshotStatePresent)
 			} else {
 				return out, apperr.New(http.StatusBadRequest, apperr.AnnotationScreenshotInvalid, fmt.Sprintf("annotations[%d].screenshot must be present or MISSING", i), map[string]any{"index": i})
 			}
@@ -229,7 +229,7 @@ func normalizeAnnotationDoc(l lang.Tag, doc AnnotationArtifactDoc, gateNodeID st
 			MarkKind:    mark,
 			Bounds:      a.Bounds,
 		}
-		if shot == "present" {
+		if shot == string(annotationScreenshotStatePresent) {
 			img := strings.TrimSpace(a.ImageDataUrl)
 			if img != "" {
 				// Volume policy: keep data URL when reasonably small; otherwise
@@ -237,7 +237,7 @@ func normalizeAnnotationDoc(l lang.Tag, doc AnnotationArtifactDoc, gateNodeID st
 				if len(img) <= maxAnnotationImageBytes*4/3+64 {
 					entry.ImageDataUrl = img
 				} else {
-					entry.Screenshot = "MISSING"
+					entry.Screenshot = string(annotationScreenshotStateMissing)
 					entry.ScreenshotReason = "oversized"
 					entry.ImageDataUrl = ""
 				}

@@ -210,14 +210,14 @@ func traceHistoryLines(l lang.Tag, run models.Run, g models.Graph, currentNode s
 	var out []string
 	for _, te := range run.Trace {
 		switch te.Event {
-		case "artifact_edit":
+		case models.TraceEventArtifactEdit:
 			if !all {
 				if currentNode == "" || (te.NodeID != currentNode && !gateReviewScope(g, te.NodeID)[currentNode]) {
 					continue
 				}
 			}
 			out = append(out, prompts.Text(l, prompts.McpArtifactEditLine, prompts.Args{"Gate": te.NodeID, "Title": gateTitle(g, te.NodeID), "Detail": trunc(l, te.Detail, 240)}))
-		case "rollback":
+		case models.TraceEventRollback:
 			// A rollback is a machine routing decision, not human feedback.
 			if onlyFeedback {
 				continue

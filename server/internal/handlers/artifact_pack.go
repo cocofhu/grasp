@@ -31,7 +31,7 @@ func (h *Handlers) PackRunArtifacts(c *gin.Context) {
 		dirLabel = runID
 	}
 	dirName := services.SanitizeDownloadFilename(dirLabel)
-	if dirName == "" || dirName == "folder" {
+	if dirName == "" || dirName == string(artifactDirectoryFallbackFolder) {
 		dirName = services.SanitizeDownloadFilename(runID)
 	}
 	downloadName := dirName + "-artifacts.zip"
@@ -118,7 +118,7 @@ func zipMemberBaseName(raw string) string {
 
 func safeZipEntry(dirName, fileName string) string {
 	dir := services.SanitizeDownloadFilename(dirName)
-	if dir == "" || dir == "folder" {
+	if dir == "" || dir == string(artifactDirectoryFallbackFolder) {
 		dir = "run"
 	}
 	file := zipMemberBaseName(fileName)

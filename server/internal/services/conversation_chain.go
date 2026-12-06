@@ -34,7 +34,7 @@ type ChainSegment struct {
 	NodeID     string               `json:"nodeId"`
 	Iteration  int                  `json:"iteration"`
 	Name       string               `json:"name"`
-	Kind       string               `json:"kind"`
+	Kind       CurrentKind          `json:"kind"`
 	Mode       string               `json:"mode"`
 	Status     models.NodeRunStatus `json:"status"`
 	StartedAt  *time.Time           `json:"startedAt,omitempty"`
@@ -83,7 +83,7 @@ var ErrChainUntilNotFound = errors.New("until segment not found")
 // priority as currentNode (takeover > gate > clarify > review > agent).
 // parkedForHuman is true when the visit is (or was) a human session: it is
 // waiting_human now, or a conversation exists for that iteration.
-func ClassifyVisit(node *models.Node, sr models.StateRun, parkedForHuman bool) (kind, mode string) {
+func ClassifyVisit(node *models.Node, sr models.StateRun, parkedForHuman bool) (kind CurrentKind, mode string) {
 	cn := CurrentNode{}
 	classifyCurrentNode(&cn, node, sr, parkedForHuman)
 	return cn.Kind, string(cn.Mode)
@@ -109,9 +109,9 @@ func (s *RunService) chainEventCounts(runID string) map[uint]int {
 	}
 	fn := ""
 	switch s.db.Name() {
-	case "sqlite":
+	case gormDialectSqlite:
 		fn = "json_array_length"
-	case "mysql":
+	case gormDialectMysql:
 		fn = "JSON_LENGTH"
 	}
 	if _, err := filestore.FromDB(s.db); err == nil {
@@ -338,9 +338,9 @@ func gateDecision(sr models.StateRun) string {
 	}
 	action, _ := sr.Outputs["action"].(string)
 	switch action {
-	case "approve", "pass":
+	case string(models.GateActionKeywordApprove), string(models.GateActionKeywordPass):
 		return ChainDecisionApproved
-	case "revise", "fail":
+	case string(models.GateActionKeywordRevise), string(models.GateActionKeywordFail):
 		return ChainDecisionRejected
 	}
 	return ""

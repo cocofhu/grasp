@@ -50,7 +50,7 @@ type TeamBootstrapResource struct {
 // TeamBootstrapSession tracks an in-flight or finished team bootstrap.
 type TeamBootstrapSession struct {
 	ID         string                  `json:"id"`
-	Status     string                  `json:"status"` // starting|running|ready|failed
+	Status     TeamSessionStatus       `json:"status"` // starting|running|ready|failed
 	Error      string                  `json:"error,omitempty"`
 	Prefix     string                  `json:"prefix,omitempty"`
 	AgentNames []string                `json:"agentNames,omitempty"`
@@ -117,7 +117,7 @@ func (s *TeamService) Bootstrap(req TeamBootstrapRequest) (TeamBootstrapSession,
 
 	sess := &TeamBootstrapSession{
 		ID:        "team-" + uuid.NewString()[:12],
-		Status:    "starting",
+		Status:    TeamSessionStarting,
 		Prefix:    norm.Prefix,
 		CreatedAt: time.Now().UTC(),
 		UpdatedAt: time.Now().UTC(),
@@ -139,7 +139,7 @@ func (s *TeamService) Retry(sessionID string) (TeamBootstrapSession, error) {
 	if err != nil {
 		return TeamBootstrapSession{}, err
 	}
-	if cur.Status != "failed" {
+	if cur.Status != TeamSessionFailed {
 		return TeamBootstrapSession{}, fmt.Errorf("%w: only failed sessions can be retried", ErrTeamValidation)
 	}
 	s.mu.Lock()
@@ -149,7 +149,7 @@ func (s *TeamService) Retry(sessionID string) (TeamBootstrapSession, error) {
 		return TeamBootstrapSession{}, fmt.Errorf("%w: bootstrap request no longer available", ErrTeamValidation)
 	}
 	s.patchSession(sessionID, func(sess *TeamBootstrapSession) {
-		sess.Status = "starting"
+		sess.Status = TeamSessionStarting
 		sess.Error = ""
 	})
 	s.appendEvent(sessionID, "sys", "retry bootstrap "+sessionID)
@@ -205,7 +205,7 @@ func (s *TeamService) normalizeRequest(req TeamBootstrapRequest) (normalizedTeam
 
 func (s *TeamService) runBootstrap(sessionID string, req normalizedTeamReq) {
 	fail := func(err error) {
-		s.setStatus(sessionID, "failed", err.Error())
+		s.setStatus(sessionID, TeamSessionFailed, err.Error())
 		s.appendEvent(sessionID, "err", err.Error())
 	}
 
@@ -216,7 +216,7 @@ func (s *TeamService) runBootstrap(sessionID string, req normalizedTeamReq) {
 		return
 	}
 	s.patchSession(sessionID, func(sess *TeamBootstrapSession) {
-		sess.Status = "running"
+		sess.Status = TeamSessionRunning
 	})
 	s.addResource(sessionID, "workspace", ws.Name, "")
 	s.appendEvent(sessionID, "ok", "workspace ready: "+ws.Name)
@@ -250,10 +250,10 @@ func (s *TeamService) runBootstrap(sessionID string, req normalizedTeamReq) {
 
 func (s *TeamService) runRetry(sessionID string, req normalizedTeamReq) {
 	fail := func(err error) {
-		s.setStatus(sessionID, "failed", err.Error())
+		s.setStatus(sessionID, TeamSessionFailed, err.Error())
 		s.appendEvent(sessionID, "err", err.Error())
 	}
-	s.setStatus(sessionID, "running", "")
+	s.setStatus(sessionID, TeamSessionRunning, "")
 	s.appendEvent(sessionID, "sys", "retry: continue engineer provision (skip existing)")
 
 	for _, role := range TeamEngineerTemplates {
@@ -288,7 +288,7 @@ func (s *TeamService) runRetry(sessionID string, req normalizedTeamReq) {
 		}
 		hasRes := false
 		for _, r := range cur2.Resources {
-			if r.Kind == "agent" && r.Name == created.Name {
+			if r.Kind == string(TeamResourceKindAgent) && r.Name == created.Name {
 				hasRes = true
 				break
 			}
@@ -305,7 +305,7 @@ func (s *TeamService) runRetry(sessionID string, req normalizedTeamReq) {
 
 func (s *TeamService) finishBootstrap(sessionID string) {
 	s.appendEvent(sessionID, "ok", fmt.Sprintf("done: %d engineers", len(TeamEngineerTemplates)))
-	s.setStatus(sessionID, "ready", "")
+	s.setStatus(sessionID, TeamSessionReady, "")
 }
 
 // CreateFromTemplateArgs is used by bootstrap.
@@ -347,7 +347,7 @@ func (s *TeamService) CreateAgentFromTemplate(args CreateFromTemplateArgs) (Agen
 	}
 	backend := configuration.Backend
 	tmpl.InheritModel = false
-	tmpl.ModelBinding = &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), args.ModelConfigurationIDs...)}
+	tmpl.ModelBinding = &modelrouting.Binding{Kind: string(models.ModelBindingConfiguration), ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), args.ModelConfigurationIDs...)}
 	tmpl.AcpBackend = models.AcpBackend(backend)
 	tmpl.Layout.ConfigRoot = DefaultConfigRootForBackend(tmpl.AcpBackend)
 	if strings.TrimSpace(tmpl.Layout.WorkspaceDir) == "" {
@@ -416,7 +416,7 @@ func (s *TeamService) addResource(id, kind, name, detail string) {
 	sess.UpdatedAt = time.Now().UTC()
 }
 
-func (s *TeamService) setStatus(id, status, errMsg string) {
+func (s *TeamService) setStatus(id string, status TeamSessionStatus, errMsg string) {
 	s.patchSession(id, func(sess *TeamBootstrapSession) {
 		sess.Status = status
 		sess.Error = errMsg

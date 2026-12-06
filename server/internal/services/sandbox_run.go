@@ -370,7 +370,7 @@ func (s *SandboxService) SandboxViewForRunNode(ctx context.Context, runID, nodeI
 	// A sandbox still provisioning (pulling image / creating container) is
 	// surfaced as-is so the UI can render pull/create loading instead of absence.
 	// Running rows require a live container.
-	if row.Status != models.SandboxStatusCreating && row.Status != models.SandboxStatusPulling && s.mgr.Status(ctx, row.Name) != "running" {
+	if row.Status != models.SandboxStatusCreating && row.Status != models.SandboxStatusPulling && s.mgr.Status(ctx, row.Name) != string(models.SandboxObservationRunning) {
 		return nil, ErrSandboxAbsent
 	}
 	v := s.view(ctx, &row)
@@ -391,7 +391,7 @@ func (s *SandboxService) NodeSandboxLog(ctx context.Context, runID, nodeID strin
 		e = s.db.Where("run_id = ? AND purpose = ?", runID, "run").Order("updated_at desc").First(&row).Error
 	}
 	if e == nil {
-		if s.mgr.Status(ctx, row.Name) == "running" {
+		if s.mgr.Status(ctx, row.Name) == string(models.SandboxObservationRunning) {
 			out, lerr := s.mgr.Logs(ctx, row.Name, 5000)
 			if lerr != nil {
 				return "", false, lerr
@@ -433,7 +433,7 @@ func (s *SandboxService) SandboxLogByID(ctx context.Context, id uint) (content s
 	if err != nil {
 		return "", false, err
 	}
-	if s.mgr.Status(ctx, row.Name) == "running" {
+	if s.mgr.Status(ctx, row.Name) == string(models.SandboxObservationRunning) {
 		out, lerr := s.mgr.Logs(ctx, row.Name, 5000)
 		if lerr != nil {
 			return "", false, lerr

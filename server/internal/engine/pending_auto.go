@@ -63,9 +63,9 @@ func certainSuccessTarget(g models.Graph, from, handle string) (string, bool) {
 			continue
 		}
 		switch guardCertainty(ed.When) {
-		case "fail":
+		case string(guardCertaintyValueFail):
 			continue
-		case "unknown":
+		case string(guardCertaintyValueUnknown):
 			return "", false
 		}
 		if ed.KindOrDefault() == models.EdgeRollback {
@@ -78,12 +78,12 @@ func certainSuccessTarget(g models.Graph, from, handle string) (string, bool) {
 
 func guardCertainty(when string) string {
 	switch strings.TrimSpace(when) {
-	case "", "default", "true":
-		return "pass"
-	case "false":
-		return "fail"
+	case "", string(guardKeywordDefault), string(guardKeywordTrue):
+		return string(guardCertaintyValuePass)
+	case string(guardKeywordFalse):
+		return string(guardCertaintyValueFail)
 	default:
-		return "unknown"
+		return string(guardCertaintyValueUnknown)
 	}
 }
 

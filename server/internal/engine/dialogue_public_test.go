@@ -59,7 +59,7 @@ func TestPublicDialogueRedacts(t *testing.T) {
 		},
 		Turns: []DialogueTurn{
 			{TurnID: "t1", Phase: turnEnded, Outcome: models.OutcomeFailed, Error: "dial tcp 10.0.0.3: secret"},
-			{TurnID: "t2", Phase: turnQueued, Position: &pos, Item: map[string]any{"id": "t2", "text": "下一条",
+			{TurnID: "t2", Phase: DialogueTurnQueued, Position: &pos, Item: map[string]any{"id": "t2", "text": "下一条",
 				"images": []models.PromptImage{{Ref: "blob:queued-ref", MimeType: "image/png"}}}},
 			{TurnID: "orphan:op-secret", Phase: turnOrphan, RunningOpID: "op-secret"},
 		},

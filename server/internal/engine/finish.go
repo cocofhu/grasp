@@ -67,7 +67,7 @@ func (e *Engine) appendTrace(c *execCtx, te models.TraceEntry) {
 	// one that enters the node. Queuing here would race it and start a second.
 	row := &models.Run{Trace: c.run.Trace}
 	cols := []string{"Trace"}
-	if te.Event == "transition" && te.To != "" {
+	if te.Event == models.TraceEventTransition && te.To != "" {
 		e.setAdmissionTarget(c, te.To)
 		row.Checkpoints = c.run.Checkpoints
 		cols = append(cols, "Checkpoints")

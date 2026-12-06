@@ -28,7 +28,7 @@ func (h *Handlers) ListArtifacts(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if c.Query("groupBy") == "run" {
+	if c.Query("groupBy") == string(artifactGroupingRun) {
 		arts, total := h.Arts.AllPageByRun(f, pg.Page, pg.PageSize)
 		c.JSON(http.StatusOK, paginatedResponse(arts, int(total), pg.Page, pg.PageSize))
 		return

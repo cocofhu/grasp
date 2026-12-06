@@ -42,15 +42,15 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 	unavailable := make([]string, 0)
 	cliFailed := false
 	for _, config := range configs {
-		if config.State != "active" || !modelrouting.HasConfiguration(agent.ModelBinding, config.ID) {
+		if config.State != string(models.ModelRoutingStateActive) || !modelrouting.HasConfiguration(agent.ModelBinding, config.ID) {
 			continue
 		}
 		binding := &config.Binding
 		credentialID := binding.CredentialID
 		var original *modelrouting.Connection
-		if binding.Kind == "connection" {
+		if binding.Kind == string(models.ModelBindingConnection) {
 			conn, err := h.ModelConnections.Get(binding.ConnectionID)
-			if err == nil && conn.State == "active" {
+			if err == nil && conn.State == string(models.ModelRoutingStateActive) {
 				credentialID = conn.CredentialID
 				original = &conn
 				if connectionModels[conn.ID] == nil {
@@ -71,7 +71,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 			}
 		}
 		site := ""
-		if binding.Kind == "platform" {
+		if binding.Kind == string(models.ModelBindingPlatform) {
 			site = binding.ToolSettings.Site
 		}
 		key := clicatalog.CatalogKey(config.Backend, site)
@@ -83,7 +83,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 		efforts[config.ID] = make(map[string][]string)
 		for _, id := range append([]string{binding.ModelID}, binding.AuxiliaryModelIDs...) {
 			options := modelrouting.ReasoningEfforts(config.Backend, id, original)
-			if config.Backend == "opencode" {
+			if config.Backend == string(models.AcpBackendOpenCode) {
 				options = modelrouting.SessionEffortChoices(options, binding.ToolSettings.ModelEfforts[id])
 			}
 			efforts[config.ID][id] = options
@@ -100,7 +100,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 		pickerConnections = append(pickerConnections, conn)
 	}
 	var agentBinding *modelrouting.Binding
-	if binding := agent.ModelBinding; binding != nil && binding.Kind == "configuration" {
+	if binding := agent.ModelBinding; binding != nil && binding.Kind == string(models.ModelBindingConfiguration) {
 		agentBinding = &modelrouting.Binding{
 			Kind: binding.Kind, ConfigurationID: binding.ConfigurationID,
 			ConfigurationIDs: binding.ConfigurationIDs, AllConfigurations: binding.AllConfigurations,

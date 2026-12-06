@@ -19,6 +19,10 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+const (
+	acpStudioStopReasonRefusal = "refusal"
+)
+
 func firstRepoURL(repos []models.SessionRepo) string {
 	if len(repos) == 0 {
 		return ""
@@ -137,7 +141,7 @@ func (s *SandboxService) ChatWithTimeout(ctx context.Context, id uint, text stri
 		switch failure := strings.TrimSpace(result.ErrorText); {
 		case failure != "":
 			err = errors.New(failure)
-		case result.StopReason == "refusal":
+		case result.StopReason == acpStudioStopReasonRefusal:
 			err = prompts.NewError(prompts.StatusTurnRefused, nil)
 		default:
 			err = prompts.NewError(prompts.StatusTurnFailed, nil)
@@ -194,7 +198,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 	if ls != nil && ls.acp != nil && ls.acp.IsConnected() {
 		return ls, &row, nil
 	}
-	if s.mgr.Status(ctx, row.Name) != "running" {
+	if s.mgr.Status(ctx, row.Name) != string(models.SandboxObservationRunning) {
 		return nil, nil, errSandboxNotRunning(string(row.Status))
 	}
 	sb, err := s.mgr.Attach(ctx, row.Name)
@@ -492,7 +496,7 @@ func (s *SandboxService) reconcileRunSandbox(ctx context.Context, row *models.Sa
 		log.Warn().Err(err).Str("name", row.Name).Msg("run sandbox status unavailable; retaining sandbox")
 		return
 	}
-	if status != "running" {
+	if status != string(models.SandboxObservationRunning) {
 		tracked[row.Name] = true
 		return
 	}

@@ -18,18 +18,10 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// Artifact edit reasons / error codes shared by ArtifactEditState and
-// SaveRunArtifact. The web client keys its copy on these strings.
-const (
-	ArtifactEditReasonRunning     = "run_running"
-	ArtifactEditReasonEnded       = "run_ended"
-	ArtifactEditReasonSessionBusy = "session_busy"
-)
-
 // ArtifactEditState tells whether a run's text artifacts can be edited by a human.
 type ArtifactEditState struct {
-	Editable bool   `json:"editable"`
-	Reason   string `json:"reason"`
+	Editable bool               `json:"editable"`
+	Reason   ArtifactEditReason `json:"reason"`
 }
 
 // ArtifactEditError is a SaveRunArtifact failure. Revision is the current
@@ -199,7 +191,7 @@ func (e *Engine) SaveRunArtifact(runID, name, content, ifMatch, actor string) (*
 		actorName = "operator"
 	}
 	detail := c.runText(prompts.TraceRunArtifactEdit, prompts.Args{"Name": norm.Name, "Revision": saved.Revision, "Size": len(norm.Content), "Reviewer": actorName})
-	e.appendTrace(c, models.TraceEntry{NodeID: writer, Event: "artifact_edit", Detail: detail})
+	e.appendTrace(c, models.TraceEntry{NodeID: writer, Event: models.TraceEventArtifactEdit, Detail: detail})
 	e.broker.Publish(runID, artifactEditMsg(runID, writer, norm.Name, ""))
 	if writer != "" {
 		e.refreshPendingGatesForProducer(c, writer)
@@ -275,7 +267,7 @@ func applyHumanArtifactOutputs(l lang.Tag, outs map[string]any, norm mcp.HumanAr
 		outKey = gatenode.ArtifactToOutputKey[norm.Name]
 	}
 	switch {
-	case outKey == "page" || norm.Name == "page.html":
+	case outKey == string(models.WorkflowOutputKeyPage) || norm.Name == "page.html":
 		outs["page"] = norm.Content
 	case outKey != "":
 		outs[outKey] = norm.Rendered(l)

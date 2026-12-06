@@ -13,16 +13,6 @@ import (
 
 // Token-stats window presets and errors.
 const (
-	TokenStatsWindow24h = "24h"
-	TokenStatsWindow7d  = "7d"
-	TokenStatsWindow30d = "30d"
-	TokenStatsWindow90d = "90d"
-	TokenStatsWindowAll = "all"
-
-	TokenStatsBucketHour = "hour"
-	TokenStatsBucketDay  = "day"
-	TokenStatsBucketWeek = "week"
-
 	// tokenStatsTimeout is the server-side soft deadline for large ledger scans.
 	tokenStatsTimeout = 30 * time.Second
 )
@@ -38,9 +28,9 @@ var (
 	ErrTokenStatsTimeout = errors.New("token-stats aggregation timed out")
 )
 
-// TokenStatsBucket is one hour, day, or week bucket with totals, source split, and
+// TokenStatsTrendBucket is one hour, day, or week bucket with totals, source split, and
 // four components (sum of all reported sources in the bucket).
-type TokenStatsBucket struct {
+type TokenStatsTrendBucket struct {
 	Bucket           string `json:"bucket"`
 	Total            int64  `json:"total"`
 	WorkflowTotal    int64  `json:"workflowTotal"`
@@ -63,23 +53,17 @@ type TokenStatsComposition struct {
 	Total            int64 `json:"total"`
 }
 
-// Token-stats rank kinds.
-const (
-	TokenStatsKindWorkflow = "workflow"
-	TokenStatsKindOther    = "other"
-)
-
 // TokenStatsWorkflow is one consumption-rank row (workflow Top-N or other).
 type TokenStatsWorkflow struct {
-	WorkflowID       string `json:"workflowId,omitempty"`
-	Name             string `json:"name"`
-	Total            int64  `json:"total"`
-	InputTokens      int64  `json:"inputTokens,omitempty"`
-	OutputTokens     int64  `json:"outputTokens,omitempty"`
-	CacheReadTokens  int64  `json:"cacheReadTokens,omitempty"`
-	CacheWriteTokens int64  `json:"cacheWriteTokens,omitempty"`
-	Other            bool   `json:"other,omitempty"`
-	Kind             string `json:"kind,omitempty"` // workflow | other
+	WorkflowID       string         `json:"workflowId,omitempty"`
+	Name             string         `json:"name"`
+	Total            int64          `json:"total"`
+	InputTokens      int64          `json:"inputTokens,omitempty"`
+	OutputTokens     int64          `json:"outputTokens,omitempty"`
+	CacheReadTokens  int64          `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens int64          `json:"cacheWriteTokens,omitempty"`
+	Other            bool           `json:"other,omitempty"`
+	Kind             TokenStatsKind `json:"kind,omitempty"` // workflow | other
 	// Cost is the estimated spend (global stats only).
 	Cost float64 `json:"cost,omitempty"`
 }
@@ -113,10 +97,10 @@ type TokenStatsModel struct {
 type tokenStatsWindowSpec struct {
 	days        int
 	duration    time.Duration
-	bucketWidth string
+	bucketWidth TokenStatsBucket
 }
 
-func parseTokenStatsWindow(window string) (tokenStatsWindowSpec, error) {
+func parseTokenStatsWindow(window TokenStatsWindow) (tokenStatsWindowSpec, error) {
 	switch window {
 	case TokenStatsWindow24h:
 		return tokenStatsWindowSpec{duration: 24 * time.Hour, bucketWidth: TokenStatsBucketHour}, nil
@@ -169,7 +153,7 @@ func truncateLocalHour(t time.Time) time.Time {
 	return time.Date(y, m, d, t.Hour(), 0, 0, 0, t.Location())
 }
 
-func bucketKey(local time.Time, width string) string {
+func bucketKey(local time.Time, width TokenStatsBucket) string {
 	if width == TokenStatsBucketHour {
 		return local.Format("2006-01-02T15")
 	}
@@ -211,7 +195,7 @@ func parseHourKey(key string, loc *time.Location) (time.Time, bool) {
 	return t, true
 }
 
-func fillBucketKeys(nowLocal, windowStart time.Time, hasStart bool, width string, present map[string]struct{}) []string {
+func fillBucketKeys(nowLocal, windowStart time.Time, hasStart bool, width TokenStatsBucket, present map[string]struct{}) []string {
 	if width == TokenStatsBucketHour {
 		return fillHourBucketKeys(nowLocal, windowStart, hasStart, present)
 	}
