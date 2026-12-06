@@ -19,8 +19,13 @@ type diagnosticGap struct {
 	Reason string    `json:"reason"`
 }
 
+type soloDiagnosticInstance struct {
+	models.DiagnosticSandbox
+	SessionID string `json:"sessionId"`
+}
+
 type diagnosticInstanceCoverage struct {
-	models.SoloDiagnosticSandbox
+	soloDiagnosticInstance
 	Generation int                  `json:"generation"`
 	Providers  []diagnosticProvider `json:"providerInstances,omitempty"`
 	Sources    []DiagnosticSource   `json:"sources"`
@@ -57,7 +62,7 @@ func (s *DiagnosticSource) observe(records, size int, from, to time.Time) {
 	}
 }
 
-func (a *diagnosticExport) observeGateway(row models.SoloDiagnosticEvent, size int) {
+func (a *diagnosticExport) observeGateway(row models.DiagnosticEvent, size int) {
 	a.instanceSource(row.SandboxID, row.Source).observe(1, size, row.At, row.At)
 	if row.Instance == "" {
 		if row.Status == "running" {
@@ -81,13 +86,13 @@ func (a *diagnosticExport) observeGateway(row models.SoloDiagnosticEvent, size i
 func (a *diagnosticExport) instanceCoverage() []diagnosticInstanceCoverage {
 	result := make([]diagnosticInstanceCoverage, 0, len(a.instances))
 	for i, instance := range a.instances {
-		item := diagnosticInstanceCoverage{SoloDiagnosticSandbox: instance, Generation: i, Providers: a.providers[instance.SandboxID]}
+		item := diagnosticInstanceCoverage{soloDiagnosticInstance: soloDiagnosticInstance{instance, instance.OwnerID}, Generation: i, Providers: a.providers[instance.SandboxID]}
 		if gap, ok := runtimeDiagnosticGap(instance, a.cutoff); ok {
 			item.Gaps = append(item.Gaps, gap)
 		}
 		for _, sourceID := range []string{"gateway.events", "sandbox.runtime_log", "sandbox.container_log"} {
 			source := *a.instanceSource(instance.SandboxID, sourceID)
-			initial := diagnosticCoverage([]models.SoloDiagnosticSandbox{instance}, sourceID)
+			initial := diagnosticCoverage([]models.DiagnosticSandbox{instance}, sourceID)
 			if source.Status == "empty" || initial.Status == "expired" {
 				if initial.Status != "empty" {
 					source.Status, source.Reason = initial.Status, initial.Reason
@@ -109,7 +114,7 @@ func (a *diagnosticExport) instanceCoverage() []diagnosticInstanceCoverage {
 	return result
 }
 
-func runtimeDiagnosticGap(instance models.SoloDiagnosticSandbox, cutoff time.Time) (diagnosticGap, bool) {
+func runtimeDiagnosticGap(instance models.DiagnosticSandbox, cutoff time.Time) (diagnosticGap, bool) {
 	end, reason := cutoff, "awaiting_periodic_collection"
 	if instance.UnavailableAt != nil && instance.UnavailableAt.Before(cutoff) {
 		end, reason = *instance.UnavailableAt, "unavailable_before_archive"

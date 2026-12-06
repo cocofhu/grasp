@@ -13,8 +13,8 @@ import (
 )
 
 type diagnosticRunBinding struct {
-	session string
-	sandbox uint
+	kind, ownerID string
+	sandbox       uint
 }
 
 func (s *SandboxService) offerServerDiagnostic(raw []byte) {
@@ -57,15 +57,15 @@ func (s *SandboxService) captureServerDiagnostic(ctx context.Context, raw []byte
 	id := max(line.Sandbox, line.SandboxID)
 	if id != 0 || line.RunID != "" {
 		scope, ok := s.diagnosticLogScope(ctx, line.RunID, id)
-		if !ok || (session != "" && session != scope.session) {
+		if !ok || (session != "" && session != scope.ownerID) {
 			return
 		}
-		session, id = scope.session, scope.sandbox
+		session, id = scope.ownerID, scope.sandbox
 	}
 	if session == "" {
 		return
 	}
-	event := models.SoloDiagnosticEvent{SessionID: session, SandboxID: id, At: line.At.UTC(),
+	event := models.DiagnosticEvent{OwnerKind: models.DiagnosticOwnerSolo, OwnerID: session, SandboxID: id, At: line.At.UTC(),
 		Source: "server.log", Kind: "server.log", Level: line.Level, RequestID: solodiag.ID(line.RequestID)}
 	if mask, known := s.diagnosticRedactor(id); known {
 		event.Detail = diagnosticDetail(mask, map[string]any{"message": line.Message, "error": line.Error})
@@ -80,19 +80,19 @@ func (s *SandboxService) diagnosticLogScope(ctx context.Context, run string, id 
 		}
 		if v, ok := s.diagnostics.runs.Load(run); ok {
 			scope := v.(diagnosticRunBinding)
-			return scope, id == 0 || scope.sandbox == id
+			return scope, scope.kind == models.DiagnosticOwnerSolo && (id == 0 || scope.sandbox == id)
 		}
 	}
-	q := s.db.WithContext(ctx).Select("session_id", "sandbox_id")
+	q := s.db.WithContext(ctx).Select("owner_kind", "owner_id", "sandbox_id").Where("owner_kind = ?", models.DiagnosticOwnerSolo)
 	if id != 0 {
 		q = q.Where("sandbox_id = ?", id)
 	}
 	if run != "" {
 		q = q.Where("run_id = ?", run)
 	}
-	var instance models.SoloDiagnosticSandbox
+	var instance models.DiagnosticSandbox
 	err := q.Take(&instance).Error
-	return diagnosticRunBinding{instance.SessionID, instance.SandboxID}, err == nil
+	return diagnosticRunBinding{kind: instance.OwnerKind, ownerID: instance.OwnerID, sandbox: instance.SandboxID}, err == nil
 }
 
 // ObserveDiagnosticMCP is called only after MCP transport authorization. The
@@ -106,7 +106,7 @@ func (s *SandboxService) ObserveDiagnosticMCP(run, tool string) func(map[string]
 	ctx := context.Background()
 	start := time.Now().UTC()
 	op := uuid.NewString()
-	base := models.SoloDiagnosticEvent{SessionID: scope.session, SandboxID: scope.sandbox,
+	base := models.DiagnosticEvent{OwnerKind: scope.kind, OwnerID: scope.ownerID, SandboxID: scope.sandbox,
 		Source: "mcp.activity", Tool: tool, OpID: op, At: start, Kind: "mcp.start", Level: "info"}
 	s.recordDiagnostic(ctx, base)
 	return func(args map[string]any, result string, failed bool) {

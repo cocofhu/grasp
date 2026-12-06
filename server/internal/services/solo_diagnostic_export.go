@@ -53,7 +53,7 @@ type diagnosticExport struct {
 	include       bool
 	live          *soloDiagnosticLive
 	queue         []diagnosticQueueEntry
-	instances     []models.SoloDiagnosticSandbox
+	instances     []models.DiagnosticSandbox
 	legacyRunIDs  []string
 	sources       map[string]*DiagnosticSource
 	timeline      []diagnosticLine
@@ -226,7 +226,7 @@ func (a *diagnosticExport) collect(tx *gorm.DB) error {
 	if err != nil {
 		return err
 	}
-	a.instances = slices.DeleteFunc(a.instances, func(instance models.SoloDiagnosticSandbox) bool { return instance.OpenedAt.After(a.cutoff) })
+	a.instances = slices.DeleteFunc(a.instances, func(instance models.DiagnosticSandbox) bool { return instance.OpenedAt.After(a.cutoff) })
 	for i := range a.instances {
 		instance := &a.instances[i]
 		if instance.EndedAt != nil && instance.EndedAt.After(a.cutoff) {
@@ -246,7 +246,11 @@ func (a *diagnosticExport) collect(tx *gorm.DB) error {
 	if err := a.addMetadata(); err != nil {
 		return err
 	}
-	instances, err := json.Marshal(a.instances)
+	wireInstances := make([]soloDiagnosticInstance, 0, len(a.instances))
+	for _, instance := range a.instances {
+		wireInstances = append(wireInstances, soloDiagnosticInstance{instance, instance.OwnerID})
+	}
+	instances, err := json.Marshal(wireInstances)
 	if err != nil {
 		return err
 	}
@@ -481,18 +485,19 @@ func (a *diagnosticExport) collectPlatform(tx *gorm.DB) error {
 		var buf bytes.Buffer
 		var from, to time.Time
 		count := 0
-		err := pageDiagnosticRows(tx.Where("session_id = ? AND source = ?", a.session.ID, spec.source), "at", a.cutoff, 200,
-			func(row models.SoloDiagnosticEvent) (time.Time, any) { return row.At, row.ID },
-			func(row models.SoloDiagnosticEvent) error {
+		err := pageDiagnosticRows(tx.Where(diagnosticOwnerWhere, models.DiagnosticOwnerSolo, a.session.ID).Where("source = ?", spec.source), "at", a.cutoff, 200,
+			func(row models.DiagnosticEvent) (time.Time, any) { return row.At, row.ID },
+			func(row models.DiagnosticEvent) error {
 				var detail json.RawMessage
 				if a.include && json.Valid(row.Detail) {
 					detail = row.Detail
 				}
 				before := buf.Len()
 				if !addDiagnosticJSON(&buf, struct {
-					models.SoloDiagnosticEvent
-					Detail json.RawMessage `json:"detail,omitempty"`
-				}{row, detail}) {
+					models.DiagnosticEvent
+					SessionID string          `json:"sessionId"`
+					Detail    json.RawMessage `json:"detail,omitempty"`
+				}{row, row.OwnerID, detail}) {
 					a.sources[spec.source].Status, a.sources[spec.source].Reason = "truncated", "source_limit"
 					return solodiag.ErrArchiveBudget
 				}
@@ -566,9 +571,9 @@ func (a *diagnosticExport) collectMCP(tx *gorm.DB) error {
 }
 
 func (a *diagnosticExport) collectSandboxLogs(tx *gorm.DB) error {
-	return pageDiagnosticRows(tx.Where("session_id = ?", a.session.ID), "at", a.cutoff, 8,
-		func(row models.SoloDiagnosticLog) (time.Time, any) { return row.At, row.ID },
-		func(row models.SoloDiagnosticLog) error {
+	return pageDiagnosticRows(tx.Where(diagnosticOwnerWhere, models.DiagnosticOwnerSolo, a.session.ID), "at", a.cutoff, 8,
+		func(row models.DiagnosticLog) (time.Time, any) { return row.At, row.ID },
+		func(row models.DiagnosticLog) error {
 			source := a.sources[row.Source]
 			if source == nil {
 				return nil
@@ -606,7 +611,7 @@ func (a *diagnosticExport) collectSandboxLogs(tx *gorm.DB) error {
 		})
 }
 
-func (a *diagnosticExport) projectDiagnosticLog(row models.SoloDiagnosticLog) ([]byte, int, time.Time, time.Time) {
+func (a *diagnosticExport) projectDiagnosticLog(row models.DiagnosticLog) ([]byte, int, time.Time, time.Time) {
 	var buf bytes.Buffer
 	count := 0
 	var first, last time.Time

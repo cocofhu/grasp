@@ -167,7 +167,7 @@ func (s *SoloService) enqueueTurn(id string, turn *soloTurn) (int, error) {
 	queuedAt := time.Now().UTC()
 	count, err := s.acquire(id).sess.Enqueue(turn, nil)
 	if err == nil {
-		s.sbx.recordDiagnostic(context.Background(), models.SoloDiagnosticEvent{SessionID: id, TurnID: turn.ID, At: queuedAt, Kind: "turn.queued", Status: "queued", Count: int64(count)})
+		s.sbx.recordDiagnostic(context.Background(), models.DiagnosticEvent{OwnerKind: models.DiagnosticOwnerSolo, OwnerID: id, TurnID: turn.ID, At: queuedAt, Kind: "turn.queued", Status: "queued", Count: int64(count)})
 	}
 	return count, err
 }

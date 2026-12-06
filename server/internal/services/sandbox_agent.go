@@ -89,7 +89,7 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 			"status": "error", "error": failureText(s.Language(id), err), "cleanup_pending": true, "updated_at": time.Now(),
 		})
 		if extra.Resident {
-			s.recordDiagnostic(ctx, models.SoloDiagnosticEvent{SessionID: threadID, SandboxID: id, Kind: "sandbox.start_failed", Status: "failed"})
+			s.recordDiagnostic(ctx, models.DiagnosticEvent{OwnerKind: models.DiagnosticOwnerSolo, OwnerID: threadID, SandboxID: id, Kind: "sandbox.start_failed", Status: "failed"})
 			s.scheduleDiagnostic(id)
 			s.releaseSandboxScope(SandboxPurposeSolo, runID, "solo_sandbox_failed")
 		}
@@ -171,7 +171,7 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 	}
 	s.mu.Unlock()
 	if extra.Resident {
-		s.recordDiagnostic(ctx, models.SoloDiagnosticEvent{SessionID: threadID, SandboxID: id, Kind: "sandbox.ready", Status: "running"})
+		s.recordDiagnostic(ctx, models.DiagnosticEvent{OwnerKind: models.DiagnosticOwnerSolo, OwnerID: threadID, SandboxID: id, Kind: "sandbox.ready", Status: "running"})
 		s.scheduleDiagnostic(id)
 	}
 	s.registerLiveCodex(id, sb, prepared.codexCredentialID, codexLiveAuthPath(backend, configRoot), prepared.codexVersion)

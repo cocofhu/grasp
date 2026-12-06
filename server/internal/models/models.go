@@ -1070,7 +1070,7 @@ func AllModels() []any {
 		&TokenUsageEvent{},
 		&TokenUsageReport{},
 		&Project{}, &SoloSession{}, &SoloMessage{},
-		&SoloDiagnosticSandbox{}, &SoloDiagnosticEvent{}, &SoloDiagnosticEventRetention{}, &SoloDiagnosticLog{}, &SoloDiagnosticStream{},
+		&DiagnosticSandbox{}, &DiagnosticEvent{}, &DiagnosticEventRetention{}, &DiagnosticLog{}, &DiagnosticStream{},
 		&ChatPendingTurn{},
 		&UserSSHKey{},
 	}

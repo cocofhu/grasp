@@ -33,15 +33,15 @@ type diagnosticQueueEntry struct {
 }
 
 func (s *SoloService) traceDiagnosticSession(ctx context.Context, row *models.SoloSession, kind, status string) {
-	s.sbx.recordDiagnostic(ctx, models.SoloDiagnosticEvent{SessionID: row.ID, SandboxID: row.SandboxID, Kind: kind, Status: status})
+	s.sbx.recordDiagnostic(ctx, models.DiagnosticEvent{OwnerKind: models.DiagnosticOwnerSolo, OwnerID: row.ID, SandboxID: row.SandboxID, Kind: kind, Status: status})
 }
 
 func (c *soloChat) recordTurnDiagnostic(ctx context.Context, kind, status string, sandboxID uint, opID string) {
 	c.mu.Lock()
 	turnID := c.turnID
 	c.mu.Unlock()
-	c.svc.sbx.recordDiagnostic(ctx, models.SoloDiagnosticEvent{
-		SessionID: c.id, TurnID: turnID, SandboxID: sandboxID, Kind: kind, Status: status, OpID: opID,
+	c.svc.sbx.recordDiagnostic(ctx, models.DiagnosticEvent{
+		OwnerKind: models.DiagnosticOwnerSolo, OwnerID: c.id, TurnID: turnID, SandboxID: sandboxID, Kind: kind, Status: status, OpID: opID,
 	})
 }
 

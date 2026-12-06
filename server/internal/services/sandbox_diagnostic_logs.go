@@ -16,12 +16,12 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-func saveDiagnosticBlock(tx *gorm.DB, instance models.SoloDiagnosticSandbox, block sandbox.RuntimeDiagnosticBlock, cursors map[string]int64, mask solodiag.Redactor, known bool, at time.Time) error {
+func saveDiagnosticBlock(tx *gorm.DB, instance models.DiagnosticSandbox, block sandbox.RuntimeDiagnosticBlock, cursors map[string]int64, mask solodiag.Redactor, known bool, at time.Time) error {
 	if len(block.Stream) > 64 || solodiag.ID(block.Stream) == "" ||
 		block.From < 0 || block.To <= block.From || len(block.Content) > 1<<20 {
 		return nil
 	}
-	var stream models.SoloDiagnosticStream
+	var stream models.DiagnosticStream
 	err := tx.Take(&stream, "sandbox_id = ? AND stream = ?", instance.SandboxID, block.Stream).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
@@ -62,19 +62,19 @@ func saveDiagnosticBlock(tx *gorm.DB, instance models.SoloDiagnosticSandbox, blo
 		content.Write(clean)
 		content.WriteByte('\n')
 	}
-	capture := models.SoloDiagnosticLog{
-		SandboxID: instance.SandboxID, SessionID: instance.SessionID, Source: "sandbox.runtime_log", At: at, Stream: block.Stream,
+	capture := models.DiagnosticLog{
+		SandboxID: instance.SandboxID, OwnerKind: instance.OwnerKind, OwnerID: instance.OwnerID, Source: "sandbox.runtime_log", At: at, Stream: block.Stream,
 		FromOffset: block.From, ToOffset: block.To, Gap: block.Gap, Truncated: capped, Restricted: !known, Data: content.Bytes(),
 	}
 	if err := tx.Create(&capture).Error; err != nil {
 		return err
 	}
-	stream = models.SoloDiagnosticStream{SandboxID: instance.SandboxID, Stream: block.Stream, Offset: block.To}
+	stream = models.DiagnosticStream{SandboxID: instance.SandboxID, Stream: block.Stream, Offset: block.To}
 	if err := tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&stream).Error; err != nil {
 		return err
 	}
 	cursors[block.Stream] = block.To
-	return pruneDiagnosticLogs(tx, instance.SandboxID, capture.Source, diagnosticRuntimeSize, 256, "runtime_pruned")
+	return pruneDiagnosticLogs(tx, capture, diagnosticRuntimeSize, 256, "runtime_pruned")
 }
 
 func (s *SandboxService) saveDiagnosticContainer(ctx context.Context, row *models.Sandbox, text string, truncated bool) {
@@ -86,8 +86,8 @@ func (s *SandboxService) saveDiagnosticContainer(ctx context.Context, row *model
 	// whose value is no longer available here. Keep the existing log viewer
 	// independent and withhold that unverified text from diagnostic ZIPs.
 	if !known {
-		s.recordDiagnostic(ctx, models.SoloDiagnosticEvent{
-			SessionID: row.ThreadID, SandboxID: row.ID, Kind: "sandbox.container_content_unverified",
+		s.recordDiagnostic(ctx, models.DiagnosticEvent{
+			OwnerKind: models.DiagnosticOwnerSolo, OwnerID: row.ThreadID, SandboxID: row.ID, Kind: "sandbox.container_content_unverified",
 		})
 		return
 	}
@@ -96,16 +96,16 @@ func (s *SandboxService) saveDiagnosticContainer(ctx context.Context, row *model
 		clean = textutil.TruncateTailBytes(clean, diagnosticContainerSize, "…(truncated)…\n")
 		truncated = true
 	}
-	capture := models.SoloDiagnosticLog{
-		SandboxID: row.ID, SessionID: row.ThreadID, Source: "sandbox.container_log", At: time.Now().UTC(),
+	capture := models.DiagnosticLog{
+		SandboxID: row.ID, OwnerKind: models.DiagnosticOwnerSolo, OwnerID: row.ThreadID, Source: "sandbox.container_log", At: time.Now().UTC(),
 		Truncated: truncated, Data: []byte(clean),
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := lockDiagnosticOwner(tx, row.ThreadID); err != nil {
+		if err := lockDiagnosticOwner(tx.Clauses(clause.Locking{Strength: "UPDATE"}), models.DiagnosticOwnerSolo, row.ThreadID); err != nil {
 			return err
 		}
-		var previous models.SoloDiagnosticLog
-		err := tx.Select("data").Where("sandbox_id = ? AND source = ?", row.ID, capture.Source).Order("id DESC").Take(&previous).Error
+		var previous models.DiagnosticLog
+		err := tx.Select("data").Where(diagnosticOwnerWhere, capture.OwnerKind, capture.OwnerID).Where("sandbox_id = ? AND source = ?", row.ID, capture.Source).Order("id DESC").Take(&previous).Error
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
@@ -116,7 +116,7 @@ func (s *SandboxService) saveDiagnosticContainer(ctx context.Context, row *model
 		if err := tx.Create(&capture).Error; err != nil {
 			return err
 		}
-		return pruneDiagnosticLogs(tx, row.ID, capture.Source, 6*diagnosticContainerSize, 6, "container_pruned")
+		return pruneDiagnosticLogs(tx, capture, 6*diagnosticContainerSize, 6, "container_pruned")
 	})
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		log.Warn().Msg("write Solo container diagnostics failed")
@@ -145,13 +145,13 @@ func containerLogDelta(previous, current []byte) []byte {
 	return current
 }
 
-func pruneDiagnosticLogs(tx *gorm.DB, id uint, source string, maxBytes, keep int, counter string) error {
+func pruneDiagnosticLogs(tx *gorm.DB, capture models.DiagnosticLog, maxBytes, keep int, counter string) error {
 	var rows []struct {
 		ID   uint64
 		Size int
 	}
-	if err := tx.Model(&models.SoloDiagnosticLog{}).Select("id, length(data) AS size").
-		Where("sandbox_id = ? AND source = ?", id, source).Order("id DESC").Scan(&rows).Error; err != nil {
+	if err := tx.Model(&models.DiagnosticLog{}).Select("id, length(data) AS size").
+		Where(diagnosticOwnerWhere, capture.OwnerKind, capture.OwnerID).Where("sandbox_id = ? AND source = ?", capture.SandboxID, capture.Source).Order("id DESC").Scan(&rows).Error; err != nil {
 		return err
 	}
 	var removed []uint64
@@ -166,23 +166,23 @@ func pruneDiagnosticLogs(tx *gorm.DB, id uint, source string, maxBytes, keep int
 	if len(removed) == 0 {
 		return nil
 	}
-	if err := tx.Delete(&models.SoloDiagnosticLog{}, "id IN ?", removed).Error; err != nil {
+	if err := tx.Where(diagnosticOwnerWhere, capture.OwnerKind, capture.OwnerID).Delete(&models.DiagnosticLog{}, "id IN ?", removed).Error; err != nil {
 		return err
 	}
-	return tx.Model(&models.SoloDiagnosticSandbox{}).Where("sandbox_id = ?", id).
+	return tx.Model(&models.DiagnosticSandbox{}).Where(diagnosticOwnerWhere, capture.OwnerKind, capture.OwnerID).Where("sandbox_id = ?", capture.SandboxID).
 		UpdateColumn(counter, gorm.Expr(counter+" + ?", expired)).Error
 }
 
 func deleteSoloDiagnostics(tx *gorm.DB, id string) error {
-	if err := lockDiagnosticOwner(tx, id); err != nil {
+	if err := lockDiagnosticOwner(tx.Clauses(clause.Locking{Strength: "UPDATE"}), models.DiagnosticOwnerSolo, id); err != nil {
 		return err
 	}
-	instances := tx.Model(&models.SoloDiagnosticSandbox{}).Select("sandbox_id").Where("session_id = ?", id)
-	if err := tx.Delete(&models.SoloDiagnosticStream{}, "sandbox_id IN (?)", instances).Error; err != nil {
+	instances := tx.Model(&models.DiagnosticSandbox{}).Select("sandbox_id").Where(diagnosticOwnerWhere, models.DiagnosticOwnerSolo, id)
+	if err := tx.Delete(&models.DiagnosticStream{}, "sandbox_id IN (?)", instances).Error; err != nil {
 		return err
 	}
-	for _, table := range []any{&models.SoloDiagnosticEventRetention{}, &models.SoloDiagnosticEvent{}, &models.SoloDiagnosticLog{}, &models.SoloDiagnosticSandbox{}} {
-		if err := tx.Delete(table, "session_id = ?", id).Error; err != nil {
+	for _, table := range []any{&models.DiagnosticEventRetention{}, &models.DiagnosticEvent{}, &models.DiagnosticLog{}, &models.DiagnosticSandbox{}} {
+		if err := tx.Where(diagnosticOwnerWhere, models.DiagnosticOwnerSolo, id).Delete(table).Error; err != nil {
 			return err
 		}
 	}

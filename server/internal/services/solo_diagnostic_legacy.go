@@ -77,7 +77,7 @@ func (a *diagnosticExport) collectLegacyDiagnostics(tx *gorm.DB) error {
 		func(row models.SandboxLog) error {
 			// The old archive predates capture-time binding data. Its only
 			// exportable part is the same typed projection as the default ZIP.
-			record := models.SoloDiagnosticLog{At: row.UpdatedAt, Source: source, Data: []byte(row.Content), Restricted: true}
+			record := models.DiagnosticLog{At: row.UpdatedAt, Source: source, Data: []byte(row.Content), Restricted: true}
 			for _, instance := range a.instances {
 				if instance.RunID == row.RunID {
 					record.SandboxID = instance.SandboxID
@@ -99,7 +99,7 @@ func (a *diagnosticExport) collectLegacyDiagnostics(tx *gorm.DB) error {
 func (a *diagnosticExport) legacyInstances() []legacyDiagnosticInstance {
 	var out []legacyDiagnosticInstance
 	for _, run := range a.legacyRunIDs {
-		if !slices.ContainsFunc(a.instances, func(instance models.SoloDiagnosticSandbox) bool { return instance.RunID == run }) {
+		if !slices.ContainsFunc(a.instances, func(instance models.DiagnosticSandbox) bool { return instance.RunID == run }) {
 			out = append(out, legacyDiagnosticInstance{RunID: run, Attribution: "inferred_prefix"})
 		}
 	}

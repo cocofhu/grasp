@@ -152,7 +152,7 @@ func (s *SoloService) ExportDiagnostics(ctx context.Context, id, user string, co
 		col.markPending("timeout", "deadline")
 	}
 	if s.sbx != nil && s.sbx.diagnostics != nil {
-		col.dropped = s.sbx.diagnostics.sessionDrops(id)
+		col.dropped = s.sbx.diagnostics.ownerDrops(diagnosticOwner{models.DiagnosticOwnerSolo, id})
 	}
 	col.serverVersion = version.ShortSHA()
 	if err := col.finish(); err != nil {
@@ -167,9 +167,9 @@ func (s *SoloService) ExportDiagnostics(ctx context.Context, id, user string, co
 	return d, nil
 }
 
-func readDiagnosticInstances(db *gorm.DB, session models.SoloSession) ([]models.SoloDiagnosticSandbox, error) {
-	var rows []models.SoloDiagnosticSandbox
-	err := db.Where("session_id = ?", session.ID).Order("opened_at, sandbox_id").Limit(1000).Find(&rows).Error
+func readDiagnosticInstances(db *gorm.DB, session models.SoloSession) ([]models.DiagnosticSandbox, error) {
+	var rows []models.DiagnosticSandbox
+	err := db.Where(diagnosticOwnerWhere, models.DiagnosticOwnerSolo, session.ID).Order("opened_at, sandbox_id").Limit(1000).Find(&rows).Error
 	for i := range rows {
 		rows[i].Attribution = "recorded"
 	}
@@ -191,15 +191,15 @@ func readDiagnosticInstances(db *gorm.DB, session models.SoloSession) ([]models.
 	if err != nil {
 		return nil, err
 	}
-	rows = append(rows, models.SoloDiagnosticSandbox{
-		SandboxID: current.ID, SessionID: session.ID, GatewayID: current.Name, RunID: current.RunID, OpenedAt: current.CreatedAt, Attribution: "current_sandbox",
+	rows = append(rows, models.DiagnosticSandbox{
+		SandboxID: current.ID, OwnerKind: models.DiagnosticOwnerSolo, OwnerID: session.ID, GatewayID: current.Name, RunID: current.RunID, OpenedAt: current.CreatedAt, Attribution: "current_sandbox",
 	})
 	return rows, nil
 }
 
 var diagnosticSources = []string{"session.messages", "agent.acp", "platform.trace", "server.log", "gateway.events", "mcp.activity", "mcp.audit", "sandbox.runtime_log", "sandbox.container_log", "timeline"}
 
-func diagnosticCoverage(instances []models.SoloDiagnosticSandbox, source string) DiagnosticSource {
+func diagnosticCoverage(instances []models.DiagnosticSandbox, source string) DiagnosticSource {
 	out := DiagnosticSource{ID: source, Status: "empty"}
 	for _, instance := range instances {
 		switch source {

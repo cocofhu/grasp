@@ -85,13 +85,13 @@ func TestSoloDiagnosticFirstTurnProviderPause(t *testing.T) {
 	waitFor(t, "automatic collection request", func() bool {
 		sbx.scheduleDiagnostic(sid)
 		var n int64
-		return db.Model(&models.SoloDiagnosticLog{}).Where("sandbox_id = ?", sid).Count(&n).Error == nil && n > 0
+		return db.Model(&models.DiagnosticLog{}).Where("sandbox_id = ?", sid).Count(&n).Error == nil && n > 0
 	})
 	waitFor(t, "collection completed", func() bool {
 		_, active := sbx.diagnostics.scheduled.Load(sid)
 		return !active
 	})
-	var before models.SoloDiagnosticSandbox
+	var before models.DiagnosticSandbox
 	if err := db.Take(&before, "sandbox_id = ?", sid).Error; err != nil || before.LastRuntimeAt == nil {
 		t.Fatalf("missing durable sample: %v %+v", err, before)
 	}
@@ -104,7 +104,7 @@ func TestSoloDiagnosticFirstTurnProviderPause(t *testing.T) {
 	fg.SetStatus(row.Name, "stopped")
 	sbx.ReleaseVanishedSoloSandboxes(ctx)
 	waitFor(t, "persist observed pause", func() bool {
-		var instance models.SoloDiagnosticSandbox
+		var instance models.DiagnosticSandbox
 		return db.Take(&instance, "sandbox_id = ?", sid).Error == nil && instance.UnavailableAt != nil
 	})
 	cancel()
@@ -128,6 +128,9 @@ func TestSoloDiagnosticFirstTurnProviderPause(t *testing.T) {
 	}
 	var runtime string
 	for path, content := range files {
+		if strings.Contains(content, `"ownerKind"`) || strings.Contains(content, `"ownerId"`) {
+			t.Errorf("internal owner fields in %s", path)
+		}
 		if strings.Contains(path, "/runtime/") {
 			runtime += content
 		}
@@ -150,6 +153,14 @@ func TestSoloDiagnosticFirstTurnProviderPause(t *testing.T) {
 		t.Fatalf("manifest: %v %s", err, files["manifest.json"])
 	}
 	instance := manifest.Instances[0]
+	if instance.SessionID != view.ID {
+		t.Fatalf("manifest sessionId = %q, want %q", instance.SessionID, view.ID)
+	}
+	for _, path := range []string{"sandbox/instances.json", "platform/solo-trace.jsonl", "platform/gateway-events.jsonl"} {
+		if !strings.Contains(files[path], `"sessionId":"`+view.ID+`"`) {
+			t.Errorf("%s lost the Solo sessionId", path)
+		}
+	}
 	if len(instance.Gaps) != 1 || !instance.Gaps[0].From.Equal(*before.LastRuntimeAt) || !instance.Gaps[0].To.Equal(at) || instance.Gaps[0].Reason != "unavailable_before_archive" {
 		t.Fatalf("wrong pause gap = %+v", instance.Gaps)
 	}
@@ -201,7 +212,7 @@ func TestSoloDiagnosticOwnershipOptInAndStablePagination(t *testing.T) {
 	solo.sbx = sbx
 	row := models.SoloSession{ID: uuid.NewString(), UserID: "alice", Status: models.SoloStatusClosed}
 	now := time.Now().Add(-time.Minute).UTC()
-	instance := models.SoloDiagnosticSandbox{SandboxID: 42, SessionID: row.ID, RunID: "solo-owned-run", GatewayID: "owned-gateway", OpenedAt: now}
+	instance := models.DiagnosticSandbox{SandboxID: 42, OwnerKind: models.DiagnosticOwnerSolo, OwnerID: row.ID, RunID: "solo-owned-run", GatewayID: "owned-gateway", OpenedAt: now}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +221,7 @@ func TestSoloDiagnosticOwnershipOptInAndStablePagination(t *testing.T) {
 	}
 	sbx.diagnosticCredentials(42, sandbox.Spec{Env: map[string]string{"MODEL_API_KEY": "opaque-rotated-old"}}, "", true)
 	sbx.diagnosticCredentials(42, sandbox.Spec{Env: map[string]string{"MODEL_API_KEY": "opaque-rotated-new"}}, "", false)
-	sbx.diagnostics.runs.Store(instance.RunID, diagnosticRunBinding{row.ID, instance.SandboxID})
+	sbx.diagnostics.runs.Store(instance.RunID, diagnosticRunBinding{kind: models.DiagnosticOwnerSolo, ownerID: row.ID, sandbox: instance.SandboxID})
 	ctx, cancel := context.WithCancel(t.Context())
 	stop := sbx.StartDiagnostics(ctx)
 	t.Cleanup(func() { cancel(); stop() })
@@ -219,7 +230,7 @@ func TestSoloDiagnosticOwnershipOptInAndStablePagination(t *testing.T) {
 	observe(map[string]any{"title": "private arguments opaque-rotated-new"}, "private MCP result opaque-rotated-old", false)
 	waitFor(t, "scoped server and MCP events", func() bool {
 		var n int64
-		return db.Model(&models.SoloDiagnosticEvent{}).Where("session_id = ?", row.ID).Count(&n).Error == nil && n == 3
+		return db.Model(&models.DiagnosticEvent{}).Where(diagnosticOwnerWhere, models.DiagnosticOwnerSolo, row.ID).Count(&n).Error == nil && n == 3
 	})
 	cancel()
 	stop()
@@ -297,7 +308,7 @@ func TestSoloDiagnosticConcurrentGatewayReplay(t *testing.T) {
 	db := newTestDB(t)
 	now := time.Now().UTC()
 	row := models.SoloSession{ID: "cursor-owner", UserID: "alice"}
-	instance := models.SoloDiagnosticSandbox{SandboxID: 1, SessionID: row.ID, GatewayID: "stable-gateway"}
+	instance := models.DiagnosticSandbox{SandboxID: 1, OwnerKind: models.DiagnosticOwnerSolo, OwnerID: row.ID, GatewayID: "stable-gateway"}
 	if err := db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&row).Error; err != nil {
 			return err
@@ -319,12 +330,12 @@ func TestSoloDiagnosticConcurrentGatewayReplay(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	var got models.SoloDiagnosticSandbox
+	var got models.DiagnosticSandbox
 	if err := db.Take(&got, "sandbox_id = ?", instance.SandboxID).Error; err != nil || got.GatewayCursor != 20 || got.GatewayPruned != 0 {
 		t.Fatalf("invalid checkpoint: %v %+v", err, got)
 	}
 	var bad int64
-	if err := db.Raw("SELECT count(*) FROM (SELECT gateway_id FROM solo_diagnostic_events GROUP BY gateway_id HAVING count(*) > 1) AS duplicated").Scan(&bad).Error; err != nil || bad != 0 {
+	if err := db.Raw("SELECT count(*) FROM (SELECT gateway_id FROM diagnostic_events GROUP BY gateway_id HAVING count(*) > 1) AS duplicated").Scan(&bad).Error; err != nil || bad != 0 {
 		t.Fatalf("duplicate gateway event: %d, %v", bad, err)
 	}
 }
@@ -459,11 +470,28 @@ func checkDiagnosticEventRetention(t *testing.T, db *gorm.DB) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	legacy := make([]models.SoloDiagnosticEvent, diagnosticTraceLimit+1)
-	for i := range legacy {
-		legacy[i] = models.SoloDiagnosticEvent{SessionID: "busy", At: now}
+	// A workflow can have exactly the same ID as the Solo session. Its
+	// oldest event must survive Solo pruning, and all its data must survive
+	// deleting the Solo owner.
+	runInstance := models.DiagnosticSandbox{SandboxID: 99, OwnerKind: "run", OwnerID: "busy", OpenedAt: now}
+	runRetention := models.DiagnosticEventRetention{OwnerKind: "run", OwnerID: "busy", EventsSeen: 1}
+	runRows := []any{
+		&runInstance,
+		&models.DiagnosticLog{OwnerKind: "run", OwnerID: "busy", SandboxID: 99, At: now},
+		&models.DiagnosticStream{SandboxID: 99, Stream: "backend", Offset: 42},
+		&models.DiagnosticEvent{OwnerKind: "run", OwnerID: "busy", At: now, Kind: "workflow.private"},
+		&runRetention,
 	}
-	if err := db.Select("session_id", "at").CreateInBatches(&legacy, 250).Error; err != nil {
+	for _, row := range runRows {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	legacy := make([]models.DiagnosticEvent, diagnosticTraceLimit+1)
+	for i := range legacy {
+		legacy[i] = models.DiagnosticEvent{OwnerKind: models.DiagnosticOwnerSolo, OwnerID: "busy", At: now}
+	}
+	if err := db.Select("owner_kind", "owner_id", "at").CreateInBatches(&legacy, 250).Error; err != nil {
 		t.Fatal(err)
 	}
 	// Restart the collector between batches. Global IDs are already above the
@@ -474,7 +502,7 @@ func checkDiagnosticEventRetention(t *testing.T, db *gorm.DB) {
 		s := &SandboxService{db: db, diagnostics: newSandboxDiagnostics()}
 		ctx, cancel := context.WithCancel(t.Context())
 		for _, id := range ids {
-			s.recordDiagnostic(ctx, models.SoloDiagnosticEvent{SessionID: id, Kind: "turn.finished"})
+			s.recordDiagnostic(ctx, models.DiagnosticEvent{OwnerKind: models.DiagnosticOwnerSolo, OwnerID: id, Kind: "turn.finished"})
 		}
 		cancel()
 		s.writeDiagnosticEvents(ctx, logsDone)
@@ -483,7 +511,7 @@ func checkDiagnosticEventRetention(t *testing.T, db *gorm.DB) {
 	var historyReads atomic.Int32
 	const callback = "test:diagnostic_event_retention"
 	if err := db.Callback().Query().Before("gorm:query").Register(callback, func(q *gorm.DB) {
-		if q.Statement.Table == "solo_diagnostic_events" {
+		if q.Statement.Table == "diagnostic_events" {
 			historyReads.Add(1)
 		}
 	}); err != nil {
@@ -496,7 +524,7 @@ func checkDiagnosticEventRetention(t *testing.T, db *gorm.DB) {
 	if historyReads.Load() != 0 {
 		t.Fatal("a small session reread its event history")
 	}
-	instance := models.SoloDiagnosticSandbox{SandboxID: 1, SessionID: "busy", GatewayID: "gw", OpenedAt: now}
+	instance := models.DiagnosticSandbox{SandboxID: 1, OwnerKind: models.DiagnosticOwnerSolo, OwnerID: "busy", GatewayID: "gw", OpenedAt: now}
 	if err := db.Create(&instance).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -524,17 +552,28 @@ func checkDiagnosticEventRetention(t *testing.T, db *gorm.DB) {
 	writers.Wait()
 	for id, want := range map[string]int64{"busy": diagnosticTraceLimit, "small": 2} {
 		var count int64
-		if err := db.Model(&models.SoloDiagnosticEvent{}).Where("session_id = ?", id).Count(&count).Error; err != nil || count != want {
+		if err := db.Model(&models.DiagnosticEvent{}).Where(diagnosticOwnerWhere, models.DiagnosticOwnerSolo, id).Count(&count).Error; err != nil || count != want {
 			t.Fatalf("%s retained %d events, want %d: %v", id, count, want, err)
 		}
 	}
-	var oldest models.SoloDiagnosticEvent
-	if err := db.Where("session_id = ?", "busy").First(&oldest).Error; err != nil || oldest.ID != legacy[6].ID {
+	var oldest models.DiagnosticEvent
+	if err := db.Where(diagnosticOwnerWhere, models.DiagnosticOwnerSolo, "busy").First(&oldest).Error; err != nil || oldest.ID != legacy[6].ID {
 		t.Fatalf("oldest event = %d, want %d: %v", oldest.ID, legacy[6].ID, err)
 	}
-	var state models.SoloDiagnosticEventRetention
-	if err := db.Take(&state, "session_id = ?", "busy").Error; err != nil || state.EventsSeen != diagnosticTraceLimit+6 {
+	var state models.DiagnosticEventRetention
+	if err := db.Take(&state, diagnosticOwnerWhere, models.DiagnosticOwnerSolo, "busy").Error; err != nil || state.EventsSeen != diagnosticTraceLimit+6 {
 		t.Fatalf("committed events = %d, want %d: %v", state.EventsSeen, diagnosticTraceLimit+6, err)
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error { return deleteSoloDiagnostics(tx, "busy") }); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range runRows {
+		if err := db.First(row).Error; err != nil {
+			t.Fatalf("lost another owner's %T: %v", row, err)
+		}
+	}
+	if runRetention.EventsSeen != 1 {
+		t.Fatalf("another owner's retention counter changed to %d", runRetention.EventsSeen)
 	}
 }
 
@@ -554,10 +593,10 @@ func TestPostgresSoloDiagnosticEventsDuringStatusUpdate(t *testing.T) {
 		}
 		// The status transaction keeps its row lock until the diagnostic event
 		// commits on another connection.
-		s.recordDiagnostic(ctx, models.SoloDiagnosticEvent{SessionID: row.ID, Kind: "turn.finished"})
+		s.recordDiagnostic(ctx, models.DiagnosticEvent{OwnerKind: models.DiagnosticOwnerSolo, OwnerID: row.ID, Kind: "turn.finished"})
 		waitFor(t, "event written during status update", func() bool {
 			var count int64
-			return db.Model(&models.SoloDiagnosticEvent{}).Where("session_id = ?", row.ID).Count(&count).Error == nil && count == 1
+			return db.Model(&models.DiagnosticEvent{}).Where(diagnosticOwnerWhere, models.DiagnosticOwnerSolo, row.ID).Count(&count).Error == nil && count == 1
 		})
 		return nil
 	})
@@ -568,7 +607,7 @@ func TestPostgresSoloDiagnosticEventsDuringStatusUpdate(t *testing.T) {
 		if err := deleteSoloDiagnostics(tx, row.ID); err != nil {
 			return err
 		}
-		s.recordDiagnostic(ctx, models.SoloDiagnosticEvent{SessionID: row.ID, Kind: "late"})
+		s.recordDiagnostic(ctx, models.DiagnosticEvent{OwnerKind: models.DiagnosticOwnerSolo, OwnerID: row.ID, Kind: "late"})
 		return tx.Delete(&row).Error
 	}); err != nil {
 		t.Fatal(err)
@@ -576,10 +615,10 @@ func TestPostgresSoloDiagnosticEventsDuringStatusUpdate(t *testing.T) {
 	cancel()
 	stop()
 	var count int64
-	if err := db.Model(&models.SoloDiagnosticEvent{}).Where("session_id = ?", row.ID).Count(&count).Error; err != nil || count != 0 {
+	if err := db.Model(&models.DiagnosticEvent{}).Where(diagnosticOwnerWhere, models.DiagnosticOwnerSolo, row.ID).Count(&count).Error; err != nil || count != 0 {
 		t.Fatalf("collector left orphan events: count=%d err=%v", count, err)
 	}
-	if err := db.Model(&models.SoloDiagnosticEventRetention{}).Where("session_id = ?", row.ID).Count(&count).Error; err != nil || count != 0 {
+	if err := db.Model(&models.DiagnosticEventRetention{}).Where(diagnosticOwnerWhere, models.DiagnosticOwnerSolo, row.ID).Count(&count).Error; err != nil || count != 0 {
 		t.Fatalf("collector left orphan retention state: count=%d err=%v", count, err)
 	}
 }
