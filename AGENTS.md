@@ -337,13 +337,15 @@ not a substitute for these gates.
    `RunStatus`, `NodeRunStatus`, `NodeState`, and `NodeType`. Use their constants
    and methods (`IsTerminal`, `IsActive`, `Valid`) in comparisons, assignments,
    and queries. `internal/enumguard` flags raw constants in these types,
-   inline string values bound to GORM status or node-type columns or used
-   under a `"status"` or `"node_type"` map key, and status values hard-coded
-   in SQL string literals. Use the suggested constant or bind the SQL value.
-   An `allowlist.json` entry must explain why a literal belongs to another
-   domain or handles legacy data. For a new persisted or API enum, declare
-   `type X string` and its typed constants in `enums.go` and register the type
-   in `enumguard`'s `guarded` list.
+   inline string values bound to GORM status or node-type columns, values
+   under `"status"` or `"node_type"` keys in map literals, and status values
+   hard-coded in SQL string literals. The map check covers literals only.
+   Use the corresponding constant in later index assignments such as
+   `m["status"] = models.RunStatusFailed`. Prefer a declaration-scoped
+   `allowlist.json` entry (`path#Decl`) and explain why the literal belongs
+   to another domain or handles legacy data. For a new persisted or API enum,
+   declare `type X string` and its typed constants in `enums.go` and register
+   the type in `enumguard`'s `guarded` list.
 
 ---
 

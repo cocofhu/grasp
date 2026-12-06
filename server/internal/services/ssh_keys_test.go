@@ -135,10 +135,7 @@ func newCertSigner(t *testing.T) ssh.PublicKey {
 	}
 	key, _ := ssh.NewPublicKey(pub)
 	ca, _ := ssh.NewSignerFromKey(priv)
-	cert := &ssh.Certificate{
-		Key: key, CertType: ssh.UserCert, ValidPrincipals: []string{"alice"},
-		ValidBefore: ssh.CertTimeInfinity,
-	}
+	cert := &ssh.Certificate{Key: key, CertType: ssh.UserCert, ValidBefore: ssh.CertTimeInfinity}
 	if err := cert.SignCert(rand.Reader, ca); err != nil {
 		t.Fatal(err)
 	}
