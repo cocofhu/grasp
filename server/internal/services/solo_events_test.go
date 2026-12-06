@@ -84,7 +84,6 @@ func TestSoloEventLogFoldsChunksWithoutChangingTheReply(t *testing.T) {
 	}
 }
 
-
 func TestSoloEventLogFoldsOnlyTheExactChunkShape(t *testing.T) {
 	frames := []json.RawMessage{
 		soloChunk("g1", "agent_message_chunk", "a"),
