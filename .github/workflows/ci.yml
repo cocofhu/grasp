@@ -48,6 +48,8 @@ jobs:
         run: ./.github/scripts/shellcheck-error.sh
       - name: Docs publish transport regressions
         run: python3 .github/scripts/test-publish-pages.py
+      - name: Code health report regressions
+        run: python3 .github/scripts/test-code-health.py
 
   changes:
     runs-on: ubuntu-latest
