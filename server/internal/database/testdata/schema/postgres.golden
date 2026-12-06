@@ -1,0 +1,837 @@
+table "accounts"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "disabled" type="boolean" nullable=false default=none
+  column "is_admin" type="boolean" nullable=false default=none
+  column "password_hash" type="character varying(60)" nullable=false default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  column "username" type="character varying(32)" nullable=false default=none
+  column "version" type="bigint" nullable=false default="1"
+  primary key ("username")
+  index "accounts_pkey" ("username") unique=true
+
+table "artifact_deliveries"
+  column "artifact_id" type="text" nullable=true default=none
+  column "caption" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "id" type="character varying(80)" nullable=false default=none
+  column "iteration" type="bigint" nullable=true default=none
+  column "kind" type="text" nullable=true default=none
+  column "mime_type" type="text" nullable=true default=none
+  column "name" type="text" nullable=true default=none
+  column "node_id" type="character varying(128)" nullable=true default=none
+  column "revision" type="bigint" nullable=true default=none
+  column "run_id" type="character varying(64)" nullable=true default=none
+  column "session_id" type="character varying(191)" nullable=true default=none
+  column "size_bytes" type="bigint" nullable=true default=none
+  column "state_run_id" type="bigint" nullable=true default=none
+  column "turn_id" type="character varying(191)" nullable=true default=none
+  primary key ("id")
+  index "artifact_deliveries_pkey" ("id") unique=true
+  index "idx_artifact_deliveries_session_id" ("session_id") unique=false
+  index "idx_artifact_deliveries_state_run_id" ("state_run_id") unique=false
+  index "idx_delivery_turn" ("run_id", "node_id", "turn_id") unique=false
+
+table "artifact_versions"
+  column "artifact_id" type="text" nullable=true default=none
+  column "content" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "id" type="bigint" nullable=false default="nextval('artifact_versions_id_seq'::regclass)"
+  column "kind" type="text" nullable=true default=none
+  column "mime_type" type="text" nullable=true default=none
+  column "node_id" type="text" nullable=true default=none
+  column "revision" type="bigint" nullable=true default=none
+  column "run_id" type="text" nullable=true default=none
+  column "sha256" type="text" nullable=true default=none
+  column "size_bytes" type="bigint" nullable=true default=none
+  primary key ("id")
+  index "artifact_versions_pkey" ("id") unique=true
+  index "idx_artifact_versions_run_id" ("run_id") unique=false
+  index "idx_artver_art_rev" ("artifact_id", "revision") unique=false
+
+table "artifacts"
+  column "content" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "kind" type="text" nullable=true default=none
+  column "mime_type" type="text" nullable=true default=none
+  column "name" type="text" nullable=true default=none
+  column "node_id" type="text" nullable=true default=none
+  column "private_file" type="boolean" nullable=true default=none
+  column "revision" type="bigint" nullable=true default=none
+  column "run_id" type="text" nullable=true default=none
+  column "run_title" type="text" nullable=true default=none
+  column "session_id" type="character varying(191)" nullable=true default=none
+  column "sha256" type="text" nullable=true default=none
+  column "size_bytes" type="bigint" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  column "workflow_id" type="text" nullable=true default=none
+  column "workflow_name" type="text" nullable=true default=none
+  primary key ("id")
+  index "artifacts_pkey" ("id") unique=true
+  index "idx_artifacts_run_id" ("run_id") unique=false
+  index "idx_artifacts_session_id" ("session_id") unique=false
+  index "idx_artifacts_workflow_id" ("workflow_id") unique=false
+
+table "audit_events"
+  column "action" type="text" nullable=true default=none
+  column "actor" type="text" nullable=true default=none
+  column "caller_kind" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "node_id" type="text" nullable=true default=none
+  column "occurred_at" type="timestamp with time zone" nullable=true default=none
+  column "outcome" type="text" nullable=true default=none
+  column "payload" type="text" nullable=true default=none
+  column "resource_id" type="text" nullable=true default=none
+  column "resource_type" type="text" nullable=true default=none
+  column "run_id" type="text" nullable=true default=none
+  column "summary" type="text" nullable=true default=none
+  column "unattributable" type="boolean" nullable=true default=none
+  primary key ("id")
+  index "audit_events_pkey" ("id") unique=true
+  index "idx_audit_events_action" ("action") unique=false
+  index "idx_audit_events_actor" ("actor") unique=false
+  index "idx_audit_events_caller_kind" ("caller_kind") unique=false
+  index "idx_audit_events_node_id" ("node_id") unique=false
+  index "idx_audit_events_occurred_at" ("occurred_at") unique=false
+  index "idx_audit_events_resource_id" ("resource_id") unique=false
+  index "idx_audit_events_resource_type" ("resource_type") unique=false
+  index "idx_audit_events_run_id" ("run_id") unique=false
+
+table "chat_pending_turns"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "id" type="character varying(191)" nullable=false default=none
+  column "payload" type="text" nullable=true default=none
+  column "position" type="bigint" nullable=true default=none
+  column "session_key" type="character varying(191)" nullable=true default=none
+  column "started" type="boolean" nullable=true default=none
+  column "surface" type="character varying(64)" nullable=true default=none
+  primary key ("id")
+  index "chat_pending_turns_pkey" ("id") unique=true
+  index "idx_chat_pending_session" ("surface", "session_key") unique=false
+
+table "credentials"
+  column "builtin_slot" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "enabled" type="boolean" nullable=true default=none
+  column "env_key" type="text" nullable=true default=none
+  column "host" type="text" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "issuer" type="text" nullable=true default=none
+  column "known_hosts" type="text" nullable=true default=none
+  column "metadata" type="text" nullable=true default=none
+  column "name" type="text" nullable=true default=none
+  column "provider" type="text" nullable=true default=none
+  column "purpose" type="text" nullable=true default=none
+  column "revoked_at" type="timestamp with time zone" nullable=true default=none
+  column "secret_kind" type="text" nullable=true default=none
+  column "secret_revision" type="bigint" nullable=true default=none
+  column "target" type="text" nullable=true default=none
+  column "tool_id" type="text" nullable=true default=none
+  column "type" type="text" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  column "value_enc" type="text" nullable=true default=none
+  primary key ("id")
+  index "credentials_pkey" ("id") unique=true
+  index "idx_credentials_env_key" ("env_key") unique=false
+  index "idx_credentials_purpose" ("purpose") unique=false
+
+table "embed_sessions"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "expires_at" type="timestamp with time zone" nullable=true default=none
+  column "id" type="bigint" nullable=false default="nextval('embed_sessions_id_seq'::regclass)"
+  column "kind" type="character varying(16)" nullable=false default=none
+  column "lane" type="character varying(16)" nullable=true default=none
+  column "node_id" type="character varying(128)" nullable=false default=none
+  column "run_id" type="character varying(64)" nullable=false default=none
+  column "share_token_hash" type="character varying(64)" nullable=true default=none
+  column "token_hash" type="character varying(64)" nullable=false default=none
+  column "username" type="character varying(128)" nullable=true default=none
+  primary key ("id")
+  index "embed_sessions_pkey" ("id") unique=true
+  index "idx_embed_sessions_expires_at" ("expires_at") unique=false
+  index "idx_embed_sessions_run_id" ("run_id") unique=false
+  index "idx_embed_sessions_share_token_hash" ("share_token_hash") unique=false
+  index "idx_embed_sessions_token_hash" ("token_hash") unique=true
+
+table "embed_tickets"
+  column "consumed_at" type="timestamp with time zone" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "expires_at" type="timestamp with time zone" nullable=true default=none
+  column "grasp_origin" type="character varying(512)" nullable=false default=none
+  column "id" type="bigint" nullable=false default="nextval('embed_tickets_id_seq'::regclass)"
+  column "kind" type="character varying(16)" nullable=false default=none
+  column "lane" type="character varying(16)" nullable=true default=none
+  column "node_id" type="character varying(128)" nullable=false default=none
+  column "run_id" type="character varying(64)" nullable=false default=none
+  column "share_token_hash" type="character varying(64)" nullable=true default=none
+  column "ticket_hash" type="character varying(64)" nullable=false default=none
+  column "username" type="character varying(128)" nullable=true default=none
+  primary key ("id")
+  index "embed_tickets_pkey" ("id") unique=true
+  index "idx_embed_tickets_expires_at" ("expires_at") unique=false
+  index "idx_embed_tickets_run_id" ("run_id") unique=false
+  index "idx_embed_tickets_ticket_hash" ("ticket_hash") unique=true
+
+table "gate_share_links"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "created_by" type="character varying(128)" nullable=true default=none
+  column "expires_at" type="timestamp with time zone" nullable=true default=none
+  column "gate_id" type="bigint" nullable=true default=none
+  column "id" type="character varying(40)" nullable=false default=none
+  column "iteration" type="bigint" nullable=true default=none
+  column "kind" type="character varying(32)" nullable=false default=none
+  column "node_id" type="character varying(128)" nullable=true default=none
+  column "permission_preset" type="character varying(32)" nullable=false default=none
+  column "preview_chat_mode" type="character varying(16)" nullable=true default=none
+  column "preview_port" type="bigint" nullable=true default=none
+  column "preview_sandbox_id" type="bigint" nullable=true default=none
+  column "revoked_at" type="timestamp with time zone" nullable=true default=none
+  column "run_id" type="character varying(64)" nullable=true default=none
+  column "token_hash" type="character varying(64)" nullable=false default=none
+  column "ttl_tier" type="character varying(8)" nullable=true default=none
+  column "used_action" type="character varying(64)" nullable=true default=none
+  column "used_at" type="timestamp with time zone" nullable=true default=none
+  column "used_lane" type="character varying(16)" nullable=true default=none
+  primary key ("id")
+  index "gate_share_links_pkey" ("id") unique=true
+  index "idx_gate_share_links_expires_at" ("expires_at") unique=false
+  index "idx_gate_share_links_gate_id" ("gate_id") unique=false
+  index "idx_gate_share_links_run_id" ("run_id") unique=false
+  index "idx_gate_share_links_token_hash" ("token_hash") unique=true
+  index "idx_gsl_instance" ("run_id", "node_id", "iteration") unique=false
+  index "idx_gsl_kind_instance" ("kind", "run_id", "node_id", "iteration") unique=false
+
+table "gate_share_nonces"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "expires_at" type="timestamp with time zone" nullable=true default=none
+  column "id" type="bigint" nullable=false default="nextval('gate_share_nonces_id_seq'::regclass)"
+  column "nonce" type="character varying(64)" nullable=false default=none
+  column "token_hash" type="character varying(64)" nullable=false default=none
+  primary key ("id")
+  index "gate_share_nonces_pkey" ("id") unique=true
+  index "idx_gate_share_nonces_expires_at" ("expires_at") unique=false
+  index "idx_gsn_token_hash" ("token_hash") unique=false
+
+table "gate_share_preview_tickets"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "expires_at" type="timestamp with time zone" nullable=true default=none
+  column "id" type="bigint" nullable=false default="nextval('gate_share_preview_tickets_id_seq'::regclass)"
+  column "node_id" type="character varying(128)" nullable=false default=none
+  column "port" type="bigint" nullable=false default=none
+  column "purpose" type="character varying(16)" nullable=false default=none
+  column "run_id" type="character varying(64)" nullable=false default=none
+  column "ticket" type="character varying(64)" nullable=false default=none
+  column "token_hash" type="character varying(64)" nullable=false default=none
+  primary key ("id")
+  index "gate_share_preview_tickets_pkey" ("id") unique=true
+  index "idx_gate_share_preview_tickets_expires_at" ("expires_at") unique=false
+  index "idx_gate_share_preview_tickets_ticket" ("ticket") unique=true
+  index "idx_gspt_token_hash" ("token_hash") unique=false
+
+table "gate_share_visitor_conversations"
+  column "chat_id" type="character varying(64)" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "history_len" type="bigint" nullable=true default=none
+  column "id" type="bigint" nullable=false default="nextval('gate_share_visitor_conversations_id_seq'::regclass)"
+  column "lane" type="character varying(16)" nullable=false default=none
+  column "last_active_at" type="timestamp with time zone" nullable=true default=none
+  column "link_id" type="character varying(40)" nullable=false default=none
+  column "messages" type="text" nullable=true default=none
+  column "node_id" type="character varying(128)" nullable=true default=none
+  column "run_id" type="character varying(64)" nullable=true default=none
+  primary key ("id")
+  index "gate_share_visitor_conversations_pkey" ("id") unique=true
+  index "idx_gate_share_visitor_conversations_run_id" ("run_id") unique=false
+  index "idx_gsvc_link_lane" ("link_id", "lane") unique=true
+
+table "gates"
+  column "actions" type="text" nullable=true default=none
+  column "body_md" type="text" nullable=true default=none
+  column "form" type="text" nullable=true default=none
+  column "id" type="bigint" nullable=false default="nextval('gates_id_seq'::regclass)"
+  column "iteration" type="bigint" nullable=true default=none
+  column "node_id" type="text" nullable=true default=none
+  column "requested_at" type="timestamp with time zone" nullable=true default=none
+  column "resolved" type="boolean" nullable=true default=none
+  column "run_id" type="text" nullable=true default=none
+  column "title" type="text" nullable=true default=none
+  column "upstream_iteration" type="bigint" nullable=true default=none
+  column "upstream_node_id" type="text" nullable=true default=none
+  column "workflow_id" type="text" nullable=true default=none
+  column "workflow_name" type="text" nullable=true default=none
+  primary key ("id")
+  index "gates_pkey" ("id") unique=true
+  index "idx_gates_run_id" ("run_id") unique=false
+  index "idx_gates_workflow_id" ("workflow_id") unique=false
+
+table "grasp_schema_v1"
+  column "id" type="bigint" nullable=false default=none
+  primary key ("id")
+  index "grasp_schema_v1_pkey" ("id") unique=true
+
+table "installations"
+  column "account_revision" type="bigint" nullable=false default="0"
+  column "id" type="bigint" nullable=false default=none
+  column "identity" type="character varying(32)" nullable=false default=none
+  column "initialized_at" type="timestamp with time zone" nullable=true default=none
+  column "setup_code_hash" type="character varying(64)" nullable=false default="''::character varying"
+  column "setup_expires_at" type="timestamp with time zone" nullable=true default=none
+  primary key ("id")
+  index "installations_pkey" ("id") unique=true
+
+table "live_sessions"
+  column "action" type="character varying(32)" nullable=true default=none
+  column "count" type="bigint" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "error" type="text" nullable=true default=none
+  column "file" type="text" nullable=true default=none
+  column "final_params" type="text" nullable=true default=none
+  column "id" type="character varying(64)" nullable=false default=none
+  column "mode" type="character varying(16)" nullable=true default=none
+  column "mount_auto_reported" type="boolean" nullable=true default=none
+  column "node_id" type="character varying(128)" nullable=false default=none
+  column "owner" type="character varying(128)" nullable=true default=none
+  column "prompt" type="text" nullable=true default=none
+  column "retry_accept" type="boolean" nullable=true default=none
+  column "run_id" type="character varying(64)" nullable=false default=none
+  column "selected" type="bigint" nullable=true default=none
+  column "selector" type="text" nullable=true default=none
+  column "state" type="character varying(16)" nullable=true default=none
+  column "summary" type="text" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  column "url" type="text" nullable=true default=none
+  column "variants" type="text" nullable=true default=none
+  primary key ("id")
+  index "idx_live_run_node" ("run_id", "node_id") unique=false
+  index "idx_live_sessions_state" ("state") unique=false
+  index "live_sessions_pkey" ("id") unique=true
+
+table "model_configurations"
+  column "backend" type="text" nullable=true default=none
+  column "binding" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "name" type="text" nullable=true default=none
+  column "revision" type="bigint" nullable=true default=none
+  column "state" type="text" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  primary key ("id")
+  index "model_configurations_pkey" ("id") unique=true
+
+table "model_connections"
+  column "auth" type="text" nullable=true default=none
+  column "base_url" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "credential_id" type="text" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "models" type="text" nullable=true default=none
+  column "name" type="text" nullable=true default=none
+  column "protocol" type="text" nullable=true default=none
+  column "provider_id" type="text" nullable=true default=none
+  column "revision" type="bigint" nullable=true default=none
+  column "service" type="text" nullable=true default=none
+  column "state" type="text" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  primary key ("id")
+  index "idx_model_connections_credential_id" ("credential_id") unique=false
+  index "model_connections_pkey" ("id") unique=true
+
+table "notification_baselines"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "enabled_at" type="timestamp with time zone" nullable=true default=none
+  column "username" type="character varying(191)" nullable=false default=none
+  primary key ("username")
+  index "notification_baselines_pkey" ("username") unique=true
+
+table "notification_reads"
+  column "id" type="bigint" nullable=false default="nextval('notification_reads_id_seq'::regclass)"
+  column "read_at" type="timestamp with time zone" nullable=true default=none
+  column "run_id" type="character varying(191)" nullable=false default=none
+  column "username" type="character varying(191)" nullable=false default=none
+  primary key ("id")
+  index "idx_notif_read_user_run" ("username", "run_id") unique=true
+  index "notification_reads_pkey" ("id") unique=true
+
+table "preview_issues"
+  column "body" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "images" type="text" nullable=true default=none
+  column "node_id" type="text" nullable=true default=none
+  column "port" type="bigint" nullable=true default=none
+  column "run_id" type="text" nullable=true default=none
+  column "selector" type="text" nullable=true default=none
+  column "status" type="text" nullable=true default=none
+  column "workflow_id" type="text" nullable=true default=none
+  column "workflow_name" type="text" nullable=true default=none
+  primary key ("id")
+  index "idx_preview_issues_run_id" ("run_id") unique=false
+  index "idx_preview_issues_workflow_id" ("workflow_id") unique=false
+  index "preview_issues_pkey" ("id") unique=true
+
+table "projects"
+  column "commit_email" type="text" nullable=true default=none
+  column "commit_name" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "created_by" type="text" nullable=true default=none
+  column "credential_id" type="text" nullable=true default=none
+  column "default_branch" type="text" nullable=true default=none
+  column "description" type="text" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "last_used_at" type="timestamp with time zone" nullable=true default=none
+  column "name" type="character varying(191)" nullable=true default=none
+  column "repo_dir_name" type="text" nullable=true default=none
+  column "repo_url" type="text" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  primary key ("id")
+  index "idx_projects_name" ("name") unique=true
+  index "projects_pkey" ("id") unique=true
+
+table "react_conversations"
+  column "applied_configuration_id" type="text" nullable=true default=none
+  column "applied_model_id" type="text" nullable=true default=none
+  column "applied_model_set" type="boolean" nullable=true default=none
+  column "applied_reasoning_effort" type="text" nullable=true default=none
+  column "applied_service_tier" type="text" nullable=true default=none
+  column "current_configuration_id" type="text" nullable=true default=none
+  column "current_model_id" type="text" nullable=true default=none
+  column "current_model_set" type="boolean" nullable=true default=none
+  column "current_reasoning_effort" type="text" nullable=true default=none
+  column "current_service_tier" type="text" nullable=true default=none
+  column "done" type="boolean" nullable=true default=none
+  column "has_file_deliveries" type="boolean" nullable=true default=none
+  column "id" type="bigint" nullable=false default="nextval('react_conversations_id_seq'::regclass)"
+  column "iteration" type="bigint" nullable=true default=none
+  column "messages" type="text" nullable=true default=none
+  column "model_notice" type="text" nullable=true default=none
+  column "node_id" type="text" nullable=true default=none
+  column "preview_artifact" type="text" nullable=true default=none
+  column "run_id" type="text" nullable=true default=none
+  column "takeover" type="boolean" nullable=true default=none
+  primary key ("id")
+  index "idx_react_conversations_run_id" ("run_id") unique=false
+  index "react_conversations_pkey" ("id") unique=true
+
+table "run_preview_ports"
+  column "expose_key" type="character varying(191)" nullable=true default=none
+  column "expose_strategy" type="text" nullable=true default=none
+  column "external_url" type="text" nullable=true default=none
+  column "healthy" type="boolean" nullable=true default=none
+  column "host" type="text" nullable=true default=none
+  column "id" type="bigint" nullable=false default="nextval('run_preview_ports_id_seq'::regclass)"
+  column "injector_port" type="bigint" nullable=true default=none
+  column "keepalive_p_id" type="bigint" nullable=true default=none
+  column "kind" type="text" nullable=true default="'port'::text"
+  column "label" type="text" nullable=true default=none
+  column "node_id" type="text" nullable=true default=none
+  column "port" type="bigint" nullable=true default=none
+  column "proxy_url" type="text" nullable=true default=none
+  column "registered_at" type="timestamp with time zone" nullable=true default=none
+  column "run_id" type="text" nullable=true default=none
+  column "sandbox_name" type="text" nullable=true default=none
+  primary key ("id")
+  index "idx_preview_expose_key" ("expose_key") unique=true
+  index "idx_preview_run_node" ("run_id", "node_id") unique=true
+  index "run_preview_ports_pkey" ("id") unique=true
+
+table "run_references"
+  column "anchor" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "kind" type="text" nullable=true default=none
+  column "node_id" type="text" nullable=true default=none
+  column "run_id" type="text" nullable=true default=none
+  column "target" type="text" nullable=true default=none
+  column "title" type="text" nullable=true default=none
+  column "user_id" type="text" nullable=true default=none
+  primary key ("id")
+  index "idx_run_references_run_id" ("run_id") unique=false
+  index "run_references_pkey" ("id") unique=true
+
+table "run_variables"
+  column "id" type="bigint" nullable=false default="nextval('run_variables_id_seq'::regclass)"
+  column "name" type="text" nullable=true default=none
+  column "run_id" type="text" nullable=true default=none
+  column "secret" type="boolean" nullable=true default=none
+  column "type" type="text" nullable=true default=none
+  column "value" type="text" nullable=true default=none
+  primary key ("id")
+  index "idx_run_variables_run_id" ("run_id") unique=false
+  index "run_variables_pkey" ("id") unique=true
+
+table "runs"
+  column "attempt" type="bigint" nullable=true default=none
+  column "branch" type="text" nullable=true default=none
+  column "checkpoints" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "duration_sec" type="bigint" nullable=true default=none
+  column "first_message" type="text" nullable=true default=none
+  column "first_message_delivered_at" type="timestamp with time zone" nullable=true default=none
+  column "graph" type="text" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "inputs" type="text" nullable=true default=none
+  column "keep_alive" type="boolean" nullable=false default="false"
+  column "last_activity_at" type="timestamp with time zone" nullable=true default=none
+  column "launch_configuration_id" type="text" nullable=true default=none
+  column "launch_model_id" type="text" nullable=true default=none
+  column "launch_model_set" type="boolean" nullable=true default=none
+  column "launch_reasoning_effort" type="text" nullable=true default=none
+  column "launch_service_tier" type="text" nullable=true default=none
+  column "mcp_token" type="text" nullable=true default=none
+  column "priority" type="bigint" nullable=false default="2"
+  column "progress" type="numeric" nullable=true default=none
+  column "repos" type="text" nullable=true default=none
+  column "sandbox_env" type="text" nullable=true default=none
+  column "started_at" type="timestamp with time zone" nullable=true default=none
+  column "status" type="text" nullable=true default=none
+  column "tags" type="text" nullable=true default=none
+  column "title" type="text" nullable=true default=none
+  column "trace" type="text" nullable=true default=none
+  column "trigger" type="text" nullable=true default=none
+  column "workflow_id" type="text" nullable=true default=none
+  column "workflow_name" type="text" nullable=true default=none
+  column "workflow_version" type="bigint" nullable=true default=none
+  column "workspace_changes_enabled" type="boolean" nullable=true default=none
+  primary key ("id")
+  index "idx_runs_last_activity_at" ("last_activity_at") unique=false
+  index "idx_runs_priority" ("priority") unique=false
+  index "idx_runs_workflow_id" ("workflow_id") unique=false
+  index "runs_pkey" ("id") unique=true
+
+table "sandbox_logs"
+  column "content" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "id" type="bigint" nullable=false default="nextval('sandbox_logs_id_seq'::regclass)"
+  column "name" type="character varying(191)" nullable=true default=none
+  column "node_id" type="text" nullable=true default=none
+  column "profile" type="text" nullable=true default=none
+  column "run_id" type="text" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  primary key ("id")
+  index "idx_sandbox_logs_name" ("name") unique=true
+  index "idx_sandbox_logs_run_id" ("run_id") unique=false
+  index "sandbox_logs_pkey" ("id") unique=true
+
+table "sandboxes"
+  column "acp_port" type="bigint" nullable=true default=none
+  column "cleanup_pending" type="boolean" nullable=false default="false"
+  column "code_server_port" type="bigint" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "error" type="text" nullable=true default=none
+  column "git_bindings_fingerprint" type="text" nullable=true default=none
+  column "home_dir" type="text" nullable=true default=none
+  column "host" type="text" nullable=true default=none
+  column "id" type="bigint" nullable=false default="nextval('sandboxes_id_seq'::regclass)"
+  column "last_active_at" type="timestamp with time zone" nullable=true default=none
+  column "model_active_at" type="timestamp with time zone" nullable=true default=none
+  column "model_binding_fingerprint" type="text" nullable=true default=none
+  column "name" type="character varying(191)" nullable=true default=none
+  column "node_id" type="text" nullable=true default=none
+  column "preview_artifact" type="text" nullable=true default=none
+  column "profile" type="text" nullable=true default=none
+  column "purpose" type="text" nullable=true default=none
+  column "recovery_kind" type="text" nullable=true default=none
+  column "recovery_phase" type="text" nullable=true default=none
+  column "recovery_points" type="text" nullable=true default=none
+  column "repo_url" type="text" nullable=true default=none
+  column "repos" type="text" nullable=true default=none
+  column "run_id" type="text" nullable=true default=none
+  column "shared" type="boolean" nullable=true default=none
+  column "status" type="text" nullable=true default=none
+  column "thread_id" type="text" nullable=true default=none
+  column "token" type="text" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  column "workflow_id" type="text" nullable=true default=none
+  column "workflow_name" type="text" nullable=true default=none
+  primary key ("id")
+  index "idx_sandboxes_cleanup_pending" ("cleanup_pending") unique=false
+  index "idx_sandboxes_last_active_at" ("last_active_at") unique=false
+  index "idx_sandboxes_name" ("name") unique=true
+  index "sandboxes_pkey" ("id") unique=true
+
+table "sessions"
+  column "account_version" type="bigint" nullable=false default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "expires_at" type="timestamp with time zone" nullable=false default=none
+  column "id" type="character varying(64)" nullable=false default=none
+  column "username" type="character varying(32)" nullable=false default=none
+  primary key ("id")
+  index "idx_sessions_expires_at" ("expires_at") unique=false
+  index "idx_sessions_username" ("username") unique=false
+  index "sessions_pkey" ("id") unique=true
+
+table "settings"
+  column "key" type="text" nullable=false default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  column "value" type="text" nullable=true default=none
+  primary key ("key")
+  index "settings_pkey" ("key") unique=true
+
+table "solo_messages"
+  column "annotations" type="text" nullable=true default=none
+  column "content" type="text" nullable=true default=none
+  column "context_id" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "duration_ms" type="bigint" nullable=true default=none
+  column "error" type="text" nullable=true default=none
+  column "events" type="text" nullable=true default=none
+  column "execution" type="text" nullable=true default=none
+  column "files" type="text" nullable=true default=none
+  column "forms" type="text" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "images" type="text" nullable=true default=none
+  column "message_references" type="text" nullable=true default=none
+  column "preview_shared" type="boolean" nullable=true default=none
+  column "questions" type="text" nullable=true default=none
+  column "role" type="text" nullable=true default=none
+  column "session_id" type="text" nullable=true default=none
+  column "status" type="text" nullable=true default=none
+  column "turn_id" type="text" nullable=true default=none
+  column "usage" type="text" nullable=true default=none
+  column "usage_by_model" type="text" nullable=true default=none
+  primary key ("id")
+  index "idx_solo_messages_session_id" ("session_id") unique=false
+  index "idx_solo_messages_turn_id" ("turn_id") unique=false
+  index "solo_messages_pkey" ("id") unique=true
+
+table "solo_sessions"
+  column "agent_language" type="text" nullable=true default=none
+  column "agent_name" type="text" nullable=true default=none
+  column "applied_configuration_id" type="text" nullable=true default=none
+  column "applied_model_id" type="text" nullable=true default=none
+  column "applied_model_set" type="boolean" nullable=true default=none
+  column "applied_reasoning_effort" type="text" nullable=true default=none
+  column "applied_service_tier" type="text" nullable=true default=none
+  column "closed_at" type="timestamp with time zone" nullable=true default=none
+  column "context_id" type="text" nullable=true default=none
+  column "context_reset_pending" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "current_configuration_id" type="text" nullable=true default=none
+  column "current_model_id" type="text" nullable=true default=none
+  column "current_model_set" type="boolean" nullable=true default=none
+  column "current_reasoning_effort" type="text" nullable=true default=none
+  column "current_service_tier" type="text" nullable=true default=none
+  column "env_sources" type="text" nullable=true default=none
+  column "error" type="text" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "initial_configuration_id" type="text" nullable=true default=none
+  column "initial_model_id" type="text" nullable=true default=none
+  column "keep_alive" type="boolean" nullable=false default="false"
+  column "last_active_at" type="timestamp with time zone" nullable=true default=none
+  column "model_context_pending" type="boolean" nullable=true default=none
+  column "model_notice" type="text" nullable=true default=none
+  column "needs_preamble" type="boolean" nullable=true default=none
+  column "repos" type="text" nullable=true default=none
+  column "restarts" type="bigint" nullable=true default=none
+  column "resume_context_pending" type="boolean" nullable=true default=none
+  column "sandbox_id" type="bigint" nullable=true default=none
+  column "session_context_pending" type="boolean" nullable=true default=none
+  column "status" type="text" nullable=true default=none
+  column "title" type="text" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  column "user_id" type="text" nullable=true default=none
+  primary key ("id")
+  index "idx_solo_sessions_agent_name" ("agent_name") unique=false
+  index "idx_solo_sessions_sandbox_id" ("sandbox_id") unique=false
+  index "idx_solo_sessions_status" ("status") unique=false
+  index "idx_solo_sessions_user_id" ("user_id") unique=false
+  index "solo_sessions_pkey" ("id") unique=true
+
+table "state_runs"
+  column "artifact_base_rev" type="text" nullable=true default=none
+  column "artifact_base_set" type="boolean" nullable=true default=none
+  column "artifact_visit_writes" type="text" nullable=true default=none
+  column "attempt" type="bigint" nullable=true default=none
+  column "duration_sec" type="bigint" nullable=true default=none
+  column "error" type="text" nullable=true default=none
+  column "events" type="text" nullable=true default=none
+  column "execution" type="text" nullable=true default=none
+  column "has_file_deliveries" type="boolean" nullable=true default=none
+  column "id" type="bigint" nullable=false default="nextval('state_runs_id_seq'::regclass)"
+  column "iteration" type="bigint" nullable=true default=none
+  column "mcp_calls" type="text" nullable=true default=none
+  column "mode" type="text" nullable=true default="'auto'::text"
+  column "node_id" type="text" nullable=true default=none
+  column "node_type" type="text" nullable=true default=none
+  column "output_md" type="text" nullable=true default=none
+  column "outputs" type="text" nullable=true default=none
+  column "run_id" type="text" nullable=true default=none
+  column "sandbox_ready_at" type="timestamp with time zone" nullable=true default=none
+  column "started_at" type="timestamp with time zone" nullable=true default=none
+  column "status" type="text" nullable=true default=none
+  column "taken_over_at" type="timestamp with time zone" nullable=true default=none
+  column "usage" type="text" nullable=true default=none
+  column "usage_by_model" type="text" nullable=true default=none
+  column "vars_before" type="text" nullable=true default=none
+  column "vars_snapshot" type="text" nullable=true default=none
+  primary key ("id")
+  index "idx_state_runs_run_id" ("run_id") unique=false
+  index "state_runs_pkey" ("id") unique=true
+
+table "token_usage_events"
+  column "cache_read_tokens" type="bigint" nullable=true default=none
+  column "cache_write_tokens" type="bigint" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "id" type="bigint" nullable=false default="nextval('token_usage_events_id_seq'::regclass)"
+  column "input_tokens" type="bigint" nullable=true default=none
+  column "model_filled" type="boolean" nullable=true default=none
+  column "model_key" type="text" nullable=true default=none
+  column "model_source" type="character varying(32)" nullable=true default=none
+  column "node_id" type="text" nullable=true default=none
+  column "node_type" type="character varying(64)" nullable=true default=none
+  column "output_tokens" type="bigint" nullable=true default=none
+  column "phase" type="character varying(32)" nullable=true default=none
+  column "report_id" type="character varying(64)" nullable=true default=none
+  column "run_id" type="text" nullable=true default=none
+  column "run_title" type="text" nullable=true default=none
+  column "sandbox_id" type="bigint" nullable=true default=none
+  column "source" type="character varying(16)" nullable=true default=none
+  column "status" type="character varying(16)" nullable=true default=none
+  column "thread_id" type="text" nullable=true default=none
+  column "workflow_id" type="text" nullable=true default=none
+  column "workflow_name" type="text" nullable=true default=none
+  primary key ("id")
+  index "idx_token_usage_events_created_at" ("created_at") unique=false
+  index "idx_token_usage_events_model_key" ("model_key") unique=false
+  index "idx_token_usage_events_report_id" ("report_id") unique=false
+  index "idx_token_usage_events_run_id" ("run_id") unique=false
+  index "idx_token_usage_events_source" ("source") unique=false
+  index "idx_token_usage_events_status" ("status") unique=false
+  index "idx_token_usage_events_thread_id" ("thread_id") unique=false
+  index "idx_token_usage_events_workflow_id" ("workflow_id") unique=false
+  index "token_usage_events_pkey" ("id") unique=true
+
+table "token_usage_reports"
+  column "committed" type="boolean" nullable=false default="false"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "id" type="character varying(64)" nullable=false default=none
+  column "node_id" type="text" nullable=true default=none
+  column "node_type" type="text" nullable=true default=none
+  column "partial" type="boolean" nullable=true default=none
+  column "phase" type="character varying(32)" nullable=true default=none
+  column "reported" type="boolean" nullable=true default=none
+  column "run_id" type="text" nullable=true default=none
+  column "source" type="character varying(16)" nullable=true default=none
+  column "status" type="character varying(16)" nullable=true default=none
+  column "thread_id" type="text" nullable=true default=none
+  column "total" type="bigint" nullable=true default=none
+  column "workflow_id" type="text" nullable=true default=none
+  primary key ("id")
+  index "idx_token_usage_reports_created_at" ("created_at") unique=false
+  index "idx_token_usage_reports_reported" ("reported") unique=false
+  index "idx_token_usage_reports_run_id" ("run_id") unique=false
+  index "idx_token_usage_reports_source" ("source") unique=false
+  index "idx_token_usage_reports_thread_id" ("thread_id") unique=false
+  index "idx_token_usage_reports_workflow_id" ("workflow_id") unique=false
+  index "token_usage_reports_pkey" ("id") unique=true
+
+table "user_ssh_keys"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "fingerprint" type="character varying(191)" nullable=false default=none
+  column "id" type="bigint" nullable=false default="nextval('user_ssh_keys_id_seq'::regclass)"
+  column "last_used_at" type="timestamp with time zone" nullable=true default=none
+  column "name" type="character varying(191)" nullable=false default=none
+  column "public_key" type="text" nullable=false default=none
+  column "username" type="character varying(191)" nullable=false default=none
+  primary key ("id")
+  index "idx_user_ssh_keys_fingerprint" ("fingerprint") unique=true
+  index "idx_user_ssh_keys_username" ("username") unique=false
+  index "user_ssh_keys_pkey" ("id") unique=true
+
+table "workflow_api_keys"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "key_hash" type="text" nullable=true default=none
+  column "key_prefix" type="text" nullable=true default=none
+  column "name" type="text" nullable=true default=none
+  column "revoked_at" type="timestamp with time zone" nullable=true default=none
+  column "workflow_id" type="text" nullable=true default=none
+  primary key ("id")
+  index "idx_workflow_api_keys_workflow_id" ("workflow_id") unique=false
+  index "workflow_api_keys_pkey" ("id") unique=true
+
+table "workflow_defs"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "defaults" type="text" nullable=true default=none
+  column "description" type="text" nullable=true default=none
+  column "graph" type="text" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "last_run_at" type="timestamp with time zone" nullable=true default=none
+  column "name" type="character varying(191)" nullable=true default=none
+  column "needs_repo" type="boolean" nullable=true default=none
+  column "published_version" type="bigint" nullable=true default="0"
+  column "show_on_home" type="boolean" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  column "version" type="bigint" nullable=true default=none
+  primary key ("id")
+  index "idx_wf_name" ("name") unique=true
+  index "workflow_defs_pkey" ("id") unique=true
+
+table "workflow_versions"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "description" type="text" nullable=true default=none
+  column "graph" type="text" nullable=true default=none
+  column "id" type="bigint" nullable=false default="nextval('workflow_versions_id_seq'::regclass)"
+  column "name" type="text" nullable=true default=none
+  column "node_count" type="bigint" nullable=true default="0"
+  column "published_at" type="timestamp with time zone" nullable=true default=none
+  column "restored_from" type="bigint" nullable=true default=none
+  column "source" type="text" nullable=true default=none
+  column "version" type="bigint" nullable=true default=none
+  column "workflow_id" type="text" nullable=true default=none
+  primary key ("id")
+  index "idx_wf_version" ("workflow_id", "version") unique=true
+  index "idx_workflow_versions_workflow_id" ("workflow_id") unique=false
+  index "workflow_versions_pkey" ("id") unique=true
+
+table "workspace_change_baselines"
+  column "archive_id" type="character varying(36)" nullable=true default=none
+  column "generation" type="bigint" nullable=false default=none
+  column "owner_id" type="character varying(128)" nullable=false default=none
+  column "owner_kind" type="character varying(8)" nullable=false default=none
+  column "trees" type="text" nullable=true default=none
+  primary key ("owner_kind", "owner_id", "generation")
+  index "workspace_change_baselines_pkey" ("owner_kind", "owner_id", "generation") unique=true
+
+table "workspace_change_contents"
+  column "after" type="text" nullable=true default=none
+  column "before" type="text" nullable=true default=none
+  column "file_id" type="character varying(36)" nullable=false default=none
+  column "patch" type="text" nullable=true default=none
+  column "snapshot_id" type="character varying(36)" nullable=false default=none
+  primary key ("snapshot_id", "file_id")
+  index "workspace_change_contents_pkey" ("snapshot_id", "file_id") unique=true
+
+table "workspace_change_garbages"
+  column "id" type="character varying(36)" nullable=false default=none
+  column "ready_at" type="timestamp with time zone" nullable=true default=none
+  primary key ("id")
+  index "idx_workspace_change_garbages_ready_at" ("ready_at") unique=false
+  index "workspace_change_garbages_pkey" ("id") unique=true
+
+table "workspace_change_snapshots"
+  column "captured_at" type="timestamp with time zone" nullable=true default=none
+  column "generation" type="bigint" nullable=true default=none
+  column "id" type="character varying(36)" nullable=false default=none
+  column "interrupted" type="boolean" nullable=true default=none
+  column "iteration" type="bigint" nullable=true default=none
+  column "node_id" type="character varying(128)" nullable=true default=none
+  column "owner_id" type="character varying(128)" nullable=true default=none
+  column "owner_kind" type="character varying(8)" nullable=true default=none
+  column "repos" type="text" nullable=true default=none
+  column "turn_id" type="character varying(128)" nullable=true default=none
+  column "workspace" type="character varying(255)" nullable=true default=none
+  primary key ("id")
+  index "idx_change_owner" ("owner_kind", "owner_id", "generation") unique=false
+  index "workspace_change_snapshots_pkey" ("id") unique=true
+
+table "workspaces"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "description" type="text" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "name" type="character varying(191)" nullable=true default=none
+  column "unknown_model_display_name" type="text" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  primary key ("id")
+  index "workspaces_pkey" ("id") unique=true
