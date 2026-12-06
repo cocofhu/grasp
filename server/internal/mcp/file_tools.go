@@ -26,7 +26,7 @@ func (h *Host) SetArtifactFiles(files ArtifactFiles) {
 }
 
 func isFileTool(name string) bool {
-	return name == "send_file" || name == "upload_file_artifact" || name == "send_artifact"
+	return name == string(toolNameSendFile) || name == string(toolNameUploadFileArtifact) || name == string(toolNameSendArtifact)
 }
 
 func (h *Host) runFileTool(runID, token, name string, args map[string]any) (string, bool) {
@@ -39,7 +39,7 @@ func (h *Host) runFileTool(runID, token, name string, args map[string]any) (stri
 	if files == nil {
 		return "file delivery is unavailable", true
 	}
-	if name == "send_artifact" {
+	if name == string(toolNameSendArtifact) {
 		if revision, supplied := args["revision"]; supplied && asInt(revision) < 1 {
 			return "revision must be positive", true
 		}
@@ -60,11 +60,11 @@ func (h *Host) runFileTool(runID, token, name string, args map[string]any) (stri
 	var attachment models.ArtifactAttachment
 	var err error
 	switch name {
-	case "upload_file_artifact":
+	case string(toolNameUploadFileArtifact):
 		attachment, err = files.Import(ctx, runID, nodeID, asString(args["path"]), asString(args["name"]))
-	case "send_file":
+	case string(toolNameSendFile):
 		attachment, err = files.SendFile(ctx, runID, nodeID, asString(args["path"]), asString(args["name"]), asString(args["caption"]))
-	case "send_artifact":
+	case string(toolNameSendArtifact):
 		attachment, err = files.SendExisting(ctx, runID, nodeID, asString(args["artifact_id"]), asInt(args["revision"]), asString(args["caption"]))
 	default:
 		err = errors.New("unknown file tool")

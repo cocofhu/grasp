@@ -27,11 +27,11 @@ func loadTokenAccountingStatus(ctx context.Context, db *gorm.DB, filter GlobalTo
 			q = q.Where("created_at <= ?", window.end.UTC())
 		}
 		for _, field := range []struct{ key, value string }{
-			{"source", filter.Source}, {"run_id", filter.RunID}, {"workflow_id", filter.WorkflowID},
+			{"source", string(filter.Source)}, {"run_id", filter.RunID}, {"workflow_id", filter.WorkflowID},
 			{"node_type", filter.NodeType}, {"phase", filter.Phase}, {"status", filter.Status},
 		} {
 			value := strings.TrimSpace(field.value)
-			if value != "" && value != "all" {
+			if value != "" && value != string(GlobalTokenStatsSourceAll) {
 				q = q.Where(field.key+" = ?", value)
 			}
 		}

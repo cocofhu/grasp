@@ -3,6 +3,7 @@ package mcp
 import (
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
@@ -77,7 +78,7 @@ func ResolveWriteArtifactKind(name, kind string) (string, error) {
 		}
 	}
 
-	if kind == "image" {
+	if kind == string(models.ArtifactKindImage) {
 		if exp, ok := ExpectedKindForReservedName(name); ok {
 			return "", prompts.NewError(prompts.McpArtifactKindImageReserved, prompts.Args{"Name": name, "Expected": exp})
 		}

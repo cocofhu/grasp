@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -127,7 +128,7 @@ func (s *OnboardingService) CreateFromBaseline(req CreateBaselineWorkflowRequest
 	if set == "" {
 		return models.WorkflowDef{}, ErrOnboardingAgentsIncomplete
 	}
-	if set == "en" {
+	if set == string(lang.EN) {
 		rebindBaselineProfilesToEnglish(&envelope.Graph)
 		localizeOnboardingGraph(&envelope.Graph, onboardingLocaleEN)
 	}
@@ -205,7 +206,7 @@ func rebindBaselineProfilesToEnglish(g *models.Graph) {
 // requireBaselineAgents rejects a workflow whose selected canonical Agents are not configured.
 func (s *OnboardingService) requireBaselineAgents(set string) error {
 	names := OnboardingAgentNames
-	if set == "en" {
+	if set == string(lang.EN) {
 		names = OnboardingAgentNamesEN
 	}
 	for _, name := range names {
@@ -243,12 +244,12 @@ func (s *CredentialService) requireModelConfiguration(id string) (modelrouting.C
 	if err != nil {
 		return modelrouting.Configuration{}, err
 	}
-	_, err = NewModelConnectionService(s.db).Resolve(configuration.Backend, modelrouting.Binding{Kind: "configuration", ConfigurationID: id})
+	_, err = NewModelConnectionService(s.db).Resolve(configuration.Backend, modelrouting.Binding{Kind: string(models.ModelBindingConfiguration), ConfigurationID: id})
 	return configuration, err
 }
 
 func (s *CredentialService) requireModelConfigurationSet(defaultID string, ids []string) (modelrouting.Configuration, error) {
-	ref := &modelrouting.Binding{Kind: "configuration", ConfigurationID: defaultID, ConfigurationIDs: ids}
+	ref := &modelrouting.Binding{Kind: string(models.ModelBindingConfiguration), ConfigurationID: defaultID, ConfigurationIDs: ids}
 	if len(ids) > 0 {
 		if err := modelrouting.ValidateConfigurationReference(ref); err != nil {
 			return modelrouting.Configuration{}, err
@@ -317,7 +318,7 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 		backend := selected.Backend
 		tmpl.AcpBackend = models.AcpBackend(backend)
 		tmpl.InheritModel = false
-		tmpl.ModelBinding = &modelrouting.Binding{Kind: "configuration", ConfigurationID: selected.ID, ConfigurationIDs: append([]string(nil), configurationIDs...)}
+		tmpl.ModelBinding = &modelrouting.Binding{Kind: string(models.ModelBindingConfiguration), ConfigurationID: selected.ID, ConfigurationIDs: append([]string(nil), configurationIDs...)}
 		tmpl.Layout.ConfigRoot = DefaultConfigRootForBackend(tmpl.AcpBackend)
 		if strings.TrimSpace(tmpl.Layout.WorkspaceDir) == "" {
 			tmpl.Layout.WorkspaceDir = DefaultWorkspaceDir
@@ -486,7 +487,7 @@ func dropOnboardingAgentNode(g *models.Graph, nodeID string) {
 				incoming = append(incoming, e)
 			}
 		case e.Source == nodeID && e.Target != nodeID:
-			if e.KindOrDefault() == models.EdgeSuccess && (e.SourceHandle == "" || e.SourceHandle == "pass") {
+			if e.KindOrDefault() == models.EdgeSuccess && (e.SourceHandle == "" || e.SourceHandle == string(models.GateActionKeywordPass)) {
 				outgoing = append(outgoing, e)
 			}
 		case e.Source == nodeID || e.Target == nodeID:

@@ -18,13 +18,8 @@ var (
 	artifactRefRE = regexp.MustCompile(`^\{\{artifact\("([^"]+)"\)\}\}$`)
 )
 
-const (
-	cardStatusOK     = "ok"
-	cardStatusFailed = "failed"
-)
-
 type outputSourceRef struct {
-	kind      string // node | artifact | unknown
+	kind      outputSourceKind
 	nodeID    string
 	outputKey string
 	artifact  string
@@ -34,12 +29,12 @@ type outputSourceRef struct {
 func parseOutputSourceRef(tmpl string) outputSourceRef {
 	t := strings.TrimSpace(tmpl)
 	if m := nodeOutRefRE.FindStringSubmatch(t); len(m) == 3 {
-		return outputSourceRef{kind: "node", nodeID: m[1], outputKey: m[2], raw: t}
+		return outputSourceRef{kind: outputSourceKindNode, nodeID: m[1], outputKey: m[2], raw: t}
 	}
 	if m := artifactRefRE.FindStringSubmatch(t); len(m) == 2 {
-		return outputSourceRef{kind: "artifact", artifact: m[1], raw: t}
+		return outputSourceRef{kind: outputSourceKindArtifact, artifact: m[1], raw: t}
 	}
-	return outputSourceRef{kind: "unknown", raw: t}
+	return outputSourceRef{kind: outputSourceKindUnknown, raw: t}
 }
 
 func resolveOutputResults(cfg map[string]any) []string {
@@ -110,18 +105,9 @@ func visualNodePageName(nodeID string) string {
 	return nodeID + "." + mcp.PageArtifactName
 }
 
-// Output card kinds. Cards saved before these ids carry Chinese labels,
-// which the web client maps to them.
-const (
-	cardKindStructured = "structured"
-	cardKindCustom     = "custom"
-	cardKindMarkdown   = "markdown"
-	cardKindFailed     = "failed"
-)
-
 func markFailCard(l lang.Tag, card map[string]any, failTitle, reason prompts.Key, args prompts.Args) map[string]any {
-	card["typeTag"] = cardKindFailed
-	card["status"] = cardStatusFailed
+	card["typeTag"] = string(cardKindFailed)
+	card["status"] = string(cardStatusFailed)
 	card["failTitle"] = prompts.Text(l, failTitle, nil)
 	card["errorReason"] = prompts.Text(l, reason, args)
 	return card
@@ -138,7 +124,7 @@ func hasDisplayableNodeOutput(outs map[string]any, key string) bool {
 	if strings.TrimSpace(models.VarDisplayText(val)) != "" {
 		return true
 	}
-	if artName := structuredArtifactForKey(key); artName != "" && key != "page" {
+	if artName := structuredArtifactForKey(key); artName != "" && key != string(models.WorkflowOutputKeyPage) {
 		m := nodereg.BuildManifest()
 		if jsonKey, mapped := m.ArtifactToOutputJSON[artName]; mapped {
 			if snap, exists := outs[jsonKey]; exists {
@@ -160,11 +146,11 @@ func (e *Engine) buildOutputCard(c *execCtx, idx int, tmpl string) (map[string]a
 	card := map[string]any{
 		"index":    idx,
 		"template": tmpl,
-		"status":   cardStatusOK,
+		"status":   string(cardStatusOK),
 	}
 
 	switch ref.kind {
-	case "node":
+	case outputSourceKindNode:
 		card["nodeId"] = ref.nodeID
 		card["outputKey"] = ref.outputKey
 		card["title"] = cardTitleForNodeRef(l, c, ref)
@@ -192,8 +178,8 @@ func (e *Engine) buildOutputCard(c *execCtx, idx int, tmpl string) (map[string]a
 		// page→page.html is in OutputKeyToArtifact for artifact naming, but it is a
 		// custom HTML product (no *_json). Exclude it so the dedicated branch below
 		// is reachable and ends up as a custom card with artifactName={nodeId}.page.html.
-		if artName := structuredArtifactForKey(ref.outputKey); artName != "" && ref.outputKey != "page" {
-			card["typeTag"] = cardKindStructured
+		if artName := structuredArtifactForKey(ref.outputKey); artName != "" && ref.outputKey != string(models.WorkflowOutputKeyPage) {
+			card["typeTag"] = string(cardKindStructured)
 			card["structuredArtifactName"] = artName
 			m := nodereg.BuildManifest()
 			if jsonKey, ok := m.ArtifactToOutputJSON[artName]; ok {
@@ -213,17 +199,17 @@ func (e *Engine) buildOutputCard(c *execCtx, idx int, tmpl string) (map[string]a
 			}
 			return card, true
 		}
-		if ref.outputKey == "content" || ref.outputKey == "page" {
+		if ref.outputKey == string(models.WorkflowOutputKeyContent) || ref.outputKey == string(models.WorkflowOutputKeyPage) {
 			md := models.VarDisplayText(val)
 			if strings.TrimSpace(md) == "" {
 				return markFailCard(l, card, prompts.OutputFailMissing, prompts.OutputReasonNoOutput, nil), true
 			}
-			if ref.outputKey == "page" {
-				card["typeTag"] = cardKindCustom
+			if ref.outputKey == string(models.WorkflowOutputKeyPage) {
+				card["typeTag"] = string(cardKindCustom)
 				card["artifactName"] = visualNodePageName(ref.nodeID)
 				card["markdown"] = md
 			} else {
-				card["typeTag"] = cardKindMarkdown
+				card["typeTag"] = string(cardKindMarkdown)
 				card["markdown"] = md
 			}
 			return card, true
@@ -232,11 +218,11 @@ func (e *Engine) buildOutputCard(c *execCtx, idx int, tmpl string) (map[string]a
 		if strings.TrimSpace(md) == "" {
 			return markFailCard(l, card, prompts.OutputFailMissing, prompts.OutputReasonNoOutput, nil), true
 		}
-		card["typeTag"] = cardKindMarkdown
+		card["typeTag"] = string(cardKindMarkdown)
 		card["markdown"] = md
 		return card, true
 
-	case "artifact":
+	case outputSourceKindArtifact:
 		card["title"] = prompts.Text(l, prompts.OutputTitleArtifact, prompts.Args{"Name": ref.artifact})
 		card["artifactName"] = ref.artifact
 		content, ok := e.store.Get(c.run.ID, ref.artifact)
@@ -244,12 +230,12 @@ func (e *Engine) buildOutputCard(c *execCtx, idx int, tmpl string) (map[string]a
 			return markFailCard(l, card, prompts.OutputFailMissing, prompts.OutputReasonArtifactMissing, prompts.Args{"Name": ref.artifact}), true
 		}
 		if isKnownStructuredArtifact(ref.artifact) {
-			card["typeTag"] = cardKindStructured
+			card["typeTag"] = string(cardKindStructured)
 			card["structuredArtifactName"] = ref.artifact
 			card["jsonSnapshot"] = content
 			return card, true
 		}
-		card["typeTag"] = cardKindCustom
+		card["typeTag"] = string(cardKindCustom)
 		return card, true
 
 	default:

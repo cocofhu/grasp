@@ -20,7 +20,7 @@ type EvalContext struct {
 // or resolved evaluate to false (fail-closed routing).
 func guardPasses(when string, ctx EvalContext) bool {
 	w := strings.TrimSpace(when)
-	if w == "" || w == "default" {
+	if w == "" || w == string(guardKeywordDefault) {
 		return true
 	}
 	v, err := evalExpr(w, ctx)
@@ -39,7 +39,7 @@ func truthy(v any) bool {
 	case int:
 		return n != 0
 	case string:
-		return n != "" && n != "false"
+		return n != "" && n != string(guardKeywordFalse)
 	case nil:
 		return false
 	default:
@@ -292,7 +292,7 @@ func (p *parser) parseCall(name string) (any, error) {
 	// tokenizer keeps ".path" separate only if it followed without spaces; for
 	// json() we accept an optional following ident chain via the parser caller.
 	switch name {
-	case "exists":
+	case string(guardFunctionExists):
 		if len(args) != 1 {
 			return false, nil
 		}
@@ -302,7 +302,7 @@ func (p *parser) parseCall(name string) (any, error) {
 		}
 		_, ok := p.ctx.Artifact(fname)
 		return ok, nil
-	case "artifact":
+	case string(guardFunctionArtifact):
 		// artifact("name") → the raw content of a run artifact (empty when
 		// absent). Used e.g. by a human_gate body to display a produced file.
 		if len(args) != 1 || p.ctx.Artifact == nil {
@@ -311,7 +311,7 @@ func (p *parser) parseCall(name string) (any, error) {
 		fname, _ := args[0].(string)
 		content, _ := p.ctx.Artifact(fname)
 		return content, nil
-	case "json":
+	case string(guardFunctionJSON):
 		if len(args) != 1 || p.ctx.Artifact == nil {
 			return nil, nil
 		}
@@ -337,17 +337,17 @@ func (p *parser) parseCall(name string) (any, error) {
 func (p *parser) resolveRef(ref string) (any, error) {
 	parts := strings.Split(ref, ".")
 	switch parts[0] {
-	case "true":
+	case string(guardKeywordTrue):
 		return true, nil
-	case "false":
+	case string(guardKeywordFalse):
 		return false, nil
-	case "vars":
+	case string(guardReferencePartVars):
 		if len(parts) >= 2 {
 			return p.ctx.Vars[parts[1]], nil
 		}
-	case "nodes":
+	case string(guardReferencePartNodes):
 		// nodes.<id>.outputs.<field>
-		if len(parts) >= 4 && parts[2] == "outputs" {
+		if len(parts) >= 4 && parts[2] == string(guardReferencePartOutputs) {
 			if outs, ok := p.ctx.Nodes[parts[1]]; ok {
 				return digPath(outs, strings.Join(parts[3:], ".")), nil
 			}

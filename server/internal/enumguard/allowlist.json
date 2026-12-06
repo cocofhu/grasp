@@ -1,6 +1,3 @@
 {
-  "internal/engine/dialogue_state.go#Engine.buildObserved": "Legacy StateRun status retained for historical rows.",
-  "internal/handlers/codex_device.go#Handlers.CancelCodexDevice": "Codex device authorization cancellation response.",
-  "internal/handlers/gate_share_public.go#Handlers.publicReviewDecide": "Public review decision response for a busy session.",
-  "internal/handlers/github_device.go#Handlers.CancelGitHubDevice": "GitHub device authorization cancellation response."
+  "internal/engine/dialogue_state.go#Engine.buildObserved": "Legacy StateRun status retained for historical rows."
 }

@@ -21,7 +21,7 @@ func configuredServiceTiers(db *gorm.DB, configurationID, modelID string) []stri
 		return []string{}
 	}
 	configuration, err := NewModelConfigurationService(db).Get(configurationID)
-	if err != nil || configuration.State != "active" {
+	if err != nil || configuration.State != string(models.ModelRoutingStateActive) {
 		return []string{}
 	}
 	binding := configuration.Binding
@@ -34,13 +34,13 @@ func configuredServiceTiers(db *gorm.DB, configurationID, modelID string) []stri
 	}
 	var connection *modelrouting.Connection
 	switch binding.Kind {
-	case "connection":
+	case string(models.ModelBindingConnection):
 		loaded, err := NewModelConnectionService(db).Get(binding.ConnectionID)
 		if err != nil {
 			return []string{}
 		}
 		connection = &loaded
-	case "platform":
+	case string(models.ModelBindingPlatform):
 	default:
 		return []string{}
 	}
@@ -74,7 +74,7 @@ func AcceptServiceTier(db *gorm.DB, configurationID, modelID, tier string) error
 }
 
 func (s *SoloService) serviceTiers(agent Agent, modelID string) []string {
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != "configuration" {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != string(models.ModelBindingConfiguration) {
 		return []string{}
 	}
 	return configuredServiceTiers(s.db, agent.ModelBinding.ConfigurationID, modelID)

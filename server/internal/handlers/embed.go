@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/gateshare"
+	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -43,7 +44,7 @@ func (h *Handlers) directPreviewOrigin(runID, nodeID string) string {
 		return ""
 	}
 	p, ok := h.MCP.ActivePreview(runID, nodeID)
-	if !ok || p.Mode != "direct" {
+	if !ok || p.Mode != string(mcp.PreviewModeDirect) {
 		return ""
 	}
 	return originOf(p.DirectURL)
@@ -51,7 +52,7 @@ func (h *Handlers) directPreviewOrigin(runID, nodeID string) string {
 
 func originOf(raw string) string {
 	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+	if err != nil || u.Host == "" || (u.Scheme != httpSchemeHTTP && u.Scheme != httpSchemeHTTPS) {
 		return ""
 	}
 	return u.Scheme + "://" + u.Host

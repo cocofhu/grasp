@@ -115,23 +115,23 @@ func FilterPublicLaneFrame(raw []byte, producerID, lane string, imageBase func()
 	typ = strings.ToLower(strings.TrimSpace(typ))
 	if lane != "" {
 		switch typ {
-		case "visitor":
+		case string(models.PublicRunFrameKindVisitor):
 			if l, _ := m["lane"].(string); l != lane {
 				return nil, false
 			}
 			typ, _ = m["kind"].(string)
-		case "review", "acp":
+		case string(models.PublicRunFrameKindReview), string(models.PublicRunFrameKindACP):
 			return nil, false
 		}
-	} else if typ == "visitor" {
+	} else if typ == string(models.PublicRunFrameKindVisitor) {
 		return nil, false
 	}
 	switch typ {
-	case "review":
+	case string(models.PublicRunFrameKindReview):
 		return marshalPublicReviewFrame(m, imageBase())
-	case "acp":
+	case string(models.PublicRunFrameKindACP):
 		return marshalPublicAcpFrame(m)
-	case "live":
+	case string(models.PublicRunFrameKindLive):
 		return marshalPublicLiveFrame(m)
 	default:
 		return nil, false

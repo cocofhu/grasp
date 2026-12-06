@@ -245,10 +245,10 @@ func (h *Handlers) SandboxTerminal(c *gin.Context) {
 		}
 		if json.Unmarshal(data, &m) == nil && m.Type != "" {
 			switch m.Type {
-			case "input":
+			case string(terminalClientMessageInput):
 				h.Sbx.TouchActivity(id)
 				_, _ = io.WriteString(term, m.Data)
-			case "resize":
+			case string(terminalClientMessageResize):
 				_ = term.Resize(m.Rows, m.Cols)
 			}
 			continue

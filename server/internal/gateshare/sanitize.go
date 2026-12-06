@@ -235,10 +235,10 @@ func sanitizeJSONValue(v any, depth int) any {
 			lk := strings.ToLower(strings.ReplaceAll(k, "-", "_"))
 			if strings.Contains(lk, "token") || strings.Contains(lk, "secret") ||
 				strings.Contains(lk, "password") || strings.Contains(lk, "apikey") ||
-				strings.Contains(lk, "env") || lk == "runid" || lk == "run_id" ||
-				lk == "workflowid" ||
-				lk == "workflow_id" || lk == "workflow_name" || lk == "workflowname" ||
-				strings.Contains(lk, "member") || lk == "url" || lk == "href" ||
+				strings.Contains(lk, "env") || lk == string(publicPayloadFieldRunid) || lk == string(publicPayloadFieldRunID) ||
+				lk == string(publicPayloadFieldWorkflowid) ||
+				lk == string(publicPayloadFieldWorkflowID) || lk == string(publicPayloadFieldWorkflowName) || lk == string(publicPayloadFieldWorkflowname) ||
+				strings.Contains(lk, "member") || lk == string(publicPayloadFieldURL) || lk == string(publicPayloadFieldHref) ||
 				strings.Contains(lk, "blob") {
 				continue
 			}

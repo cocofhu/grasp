@@ -134,7 +134,7 @@ func TestSoloSteerDeclinedWaitsForTheRunningTurn(t *testing.T) {
 				t.Fatal("a declined steer must not interrupt the running turn")
 			}
 			items := sess.Snapshot().Items
-			if len(items) != 1 || items[0]["id"] != two || items[0]["steer"] != chatsession.SteerMarkQueued {
+			if len(items) != 1 || items[0]["id"] != two || items[0]["steer"] != string(chatsession.SteerMarkQueued) {
 				t.Fatalf("queue = %v", items)
 			}
 			chat.release()

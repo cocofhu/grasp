@@ -39,17 +39,6 @@ type agentContainerExtra struct {
 	InitialChatServiceTier     *string
 }
 
-// Env key provenance labels reported to the Solo environment panel.
-// EnvSourceProject remains so sessions recorded before repository env was
-// removed still display that source. New starts do not assign it.
-const (
-	EnvSourcePlatform   = "platform"
-	EnvSourceAgent      = "agent"
-	EnvSourceProject    = "project"
-	EnvSourceCredential = "credential"
-	EnvSourceSystem     = "system"
-)
-
 // envTracker labels keys that a layering stage added or changed.
 type envTracker struct {
 	sources map[string]string
@@ -60,10 +49,10 @@ func newEnvTracker() *envTracker {
 	return &envTracker{sources: map[string]string{}, prev: map[string]string{}}
 }
 
-func (t *envTracker) mark(env map[string]string, label string) {
+func (t *envTracker) mark(env map[string]string, label EnvSource) {
 	for k, v := range env {
 		if old, ok := t.prev[k]; !ok || old != v {
-			t.sources[k] = label
+			t.sources[k] = string(label)
 		}
 	}
 	for k := range t.prev {

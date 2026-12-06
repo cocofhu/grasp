@@ -18,6 +18,10 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
+const (
+	jsonLiteralNull = "null"
+)
+
 // Reserved artifact names for the structured products.
 const (
 	ClarifiedRequirementArtifactName = "clarified_requirement.json"
@@ -34,7 +38,7 @@ type flexStrings []string
 
 func (fs *flexStrings) UnmarshalJSON(b []byte) error {
 	b = []byte(strings.TrimSpace(string(b)))
-	if len(b) == 0 || string(b) == "null" {
+	if len(b) == 0 || string(b) == jsonLiteralNull {
 		return nil
 	}
 	switch b[0] {
@@ -182,7 +186,7 @@ type clarifiedRequirementDoc struct {
 	Summary    string `json:"summary"`
 	Background string `json:"background,omitempty"`
 	// WorkKind is bug|feature|other.
-	WorkKind                  string          `json:"work_kind,omitempty"`
+	WorkKind                  WorkKind        `json:"work_kind,omitempty"`
 	Goals                     flexStrings     `json:"goals,omitempty"`
 	SuccessMetrics            flexStrings     `json:"success_metrics,omitempty"`
 	InScope                   flexStrings     `json:"in_scope,omitempty"`
@@ -249,7 +253,7 @@ func ParseClarifiedRequirement(args map[string]any) (clarifiedRequirementDoc, er
 		return doc, prompts.NewError(prompts.ProductBackgroundRequired, nil)
 	}
 	// work_kind is optional for independent react; when present must be valid.
-	if doc.WorkKind != "" && !ValidWorkKind(doc.WorkKind) {
+	if doc.WorkKind != WorkKindUnset && !ValidWorkKind(doc.WorkKind) {
 		return doc, prompts.NewError(prompts.ProductWorkKindInvalid, nil)
 	}
 
@@ -469,9 +473,9 @@ func RenderClarifiedRequirementMarkdown(l lang.Tag, content string) string {
 	}
 	b.WriteString(prompts.Text(l, prompts.MarkdownOverviewFirst, nil))
 	b.WriteString(doc.Summary + "\n")
-	if wk := NormalizeWorkKind(doc.WorkKind); wk != "" {
+	if wk := NormalizeWorkKind(doc.WorkKind); wk != WorkKindUnset {
 		b.WriteString(prompts.Text(l, prompts.MarkdownWorkKind, nil))
-		b.WriteString(wk + "\n")
+		b.WriteString(string(wk) + "\n")
 	}
 	if doc.Background != "" {
 		b.WriteString(prompts.Text(l, prompts.MarkdownBackground, nil))
@@ -775,9 +779,9 @@ func NormTestStatus(s string) string { return normTestStatus(s) }
 
 func normTestStatus(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "passed", "pass", "ok", "success":
+	case string(TestResultStatusPassed), string(testResultStatusAliasPass), string(testResultStatusAliasOk), string(testResultStatusAliasSuccess):
 		return "passed"
-	case "skipped", "skip":
+	case string(TestResultStatusSkipped), string(testResultStatusAliasSkip):
 		return "skipped"
 	default:
 		return "failed"
@@ -806,9 +810,9 @@ func ParseTestResult(args map[string]any) (testResultDoc, error) {
 		c.Status = normTestStatus(c.Status)
 		c.Detail = strings.TrimSpace(c.Detail)
 		switch c.Status {
-		case "passed":
+		case string(TestResultStatusPassed):
 			doc.Passed++
-		case "skipped":
+		case string(TestResultStatusSkipped):
 			if c.Detail == "" {
 				return doc, prompts.NewError(prompts.ProductSkippedCaseReason, prompts.Args{"Name": c.Name})
 			}
@@ -853,7 +857,7 @@ func checkPlanCoverageCases(items []planCoverageItem, cases []testCase) error {
 			if !ok {
 				return prompts.NewError(prompts.ProductCoverageCaseUnknown, prompts.Args{"PlanID": item.PlanID, "Case": ref})
 			}
-			if item.Passed && st != "passed" {
+			if item.Passed && st != string(TestResultStatusPassed) {
 				return prompts.NewError(prompts.ProductCoverageCaseNotPassed, prompts.Args{"PlanID": item.PlanID, "Case": ref, "Status": st})
 			}
 		}
@@ -960,7 +964,7 @@ func TestFailedCount(content string) int {
 	}
 	n := 0
 	for _, c := range doc.Cases {
-		if strings.TrimSpace(c.Name) != "" && normTestStatus(c.Status) == "failed" {
+		if strings.TrimSpace(c.Name) != "" && normTestStatus(c.Status) == string(TestResultStatusFailed) {
 			n++
 		}
 	}
@@ -980,7 +984,7 @@ func TestSkippedCount(content string) int {
 	}
 	n := 0
 	for _, c := range doc.Cases {
-		if strings.TrimSpace(c.Name) != "" && normTestStatus(c.Status) == "skipped" {
+		if strings.TrimSpace(c.Name) != "" && normTestStatus(c.Status) == string(TestResultStatusSkipped) {
 			n++
 		}
 	}
@@ -1000,9 +1004,9 @@ func RenderTestResultMarkdown(l lang.Tag, content string) string {
 		for _, c := range doc.Cases {
 			icon := "❌"
 			switch c.Status {
-			case "passed":
+			case string(TestResultStatusPassed):
 				icon = "✅"
-			case "skipped":
+			case string(TestResultStatusSkipped):
 				icon = "⏭️"
 			}
 			b.WriteString(fmt.Sprintf("- %s %s", icon, c.Name))
@@ -1087,7 +1091,7 @@ type reviewDoc struct {
 
 func validVerdict(s string) bool {
 	switch s {
-	case "approve", "approve_with_comments", "request_changes", "reject":
+	case string(reviewDecisionApprove), string(reviewDecisionApproveWithComments), string(reviewDecisionRequestChanges), string(reviewDecisionReject):
 		return true
 	}
 	return false
@@ -1095,13 +1099,13 @@ func validVerdict(s string) bool {
 
 func severityRank(s string) int {
 	switch strings.ToLower(s) {
-	case "critical":
+	case string(findingSeverityCritical):
 		return 0
-	case "high":
+	case string(findingSeverityHigh):
 		return 1
-	case "medium":
+	case string(findingSeverityMedium):
 		return 2
-	case "low":
+	case string(findingSeverityLow):
 		return 3
 	default:
 		return 4
@@ -1110,7 +1114,7 @@ func severityRank(s string) int {
 
 func normSeverity(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "critical", "high", "medium", "low":
+	case string(findingSeverityCritical), string(findingSeverityHigh), string(findingSeverityMedium), string(findingSeverityLow):
 		return strings.ToLower(strings.TrimSpace(s))
 	default:
 		return "medium"

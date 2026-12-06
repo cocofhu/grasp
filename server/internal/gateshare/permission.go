@@ -49,7 +49,7 @@ func FilterActionsByPreset(actions map[string]string, preset string) map[string]
 	out := make(map[string]string, len(actions))
 	for k, v := range actions {
 		switch k {
-		case "approve", "confirm", "reject":
+		case string(models.GateActionKeywordApprove), string(models.GateActionKeywordConfirm), string(models.GateActionKeywordReject):
 			continue
 		default:
 			out[k] = v

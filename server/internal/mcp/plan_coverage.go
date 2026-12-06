@@ -106,7 +106,7 @@ func coverageCasesProblem(l lang.Tag, id string, refs []string, caseStatus map[s
 		if !ok {
 			return prompts.Text(l, prompts.MarkdownCoverageCaseMissing, prompts.Args{"ID": id, "Case": name})
 		}
-		if st != "passed" {
+		if st != string(s.TestResultStatusPassed) {
 			return prompts.Text(l, prompts.MarkdownCoverageCaseFailed, prompts.Args{"ID": id, "Case": name, "Status": st})
 		}
 	}

@@ -667,7 +667,7 @@ func (s *Service) AttachInboxStatus(items []any) {
 	for _, it := range items {
 		switch v := it.(type) {
 		case services.GateInboxItem:
-			if v.Type != "gate" {
+			if v.Type != string(models.InboxItemTypeGate) {
 				continue
 			}
 			k := key{v.RunID, v.NodeID, v.Iteration}
@@ -677,11 +677,11 @@ func (s *Service) AttachInboxStatus(items []any) {
 			seen[k] = struct{}{}
 			keys = append(keys, k)
 		case services.ClarifyInboxItem:
-			if v.Kind != "review" && v.Kind != "clarify" {
+			if v.Kind != string(models.InboxConversationKindReview) && v.Kind != string(models.InboxConversationKindClarify) {
 				continue
 			}
 			// Sandbox still booting: there is no session to share yet.
-			if v.State == "starting" {
+			if v.State == string(models.InboxConversationStateStarting) {
 				continue
 			}
 			k := key{v.RunID, v.NodeID, v.Iteration}
@@ -734,10 +734,10 @@ func (s *Service) AttachInboxStatus(items []any) {
 			v.ShareLink = inboxStatusPtr(st)
 			items[i] = v
 		case services.ClarifyInboxItem:
-			if v.Kind != "review" && v.Kind != "clarify" {
+			if v.Kind != string(models.InboxConversationKindReview) && v.Kind != string(models.InboxConversationKindClarify) {
 				continue
 			}
-			if v.State == "starting" {
+			if v.State == string(models.InboxConversationStateStarting) {
 				continue
 			}
 			k := key{v.RunID, v.NodeID, v.Iteration}

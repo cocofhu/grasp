@@ -41,7 +41,7 @@ func statusFrames(ch <-chan chatsession.Event) int {
 	for {
 		select {
 		case ev := <-ch:
-			if ev.Event == SoloEventStatus {
+			if ev.Event == string(SoloEventStatus) {
 				n++
 			}
 		default:

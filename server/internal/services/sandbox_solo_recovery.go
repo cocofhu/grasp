@@ -47,7 +47,7 @@ func (s *SandboxService) reconcileSoloSandbox(ctx context.Context, row *models.S
 			}
 		}
 	}
-	if err == nil && status == "not_found" {
+	if err == nil && status == string(models.SandboxObservationNotFound) {
 		// This is a successful live-driver observation, not an HTTP 404 or a
 		// failed probe. The data-bearing resource is already absent.
 		s.destroyLocalSandbox(ctx, row)
@@ -55,7 +55,7 @@ func (s *SandboxService) reconcileSoloSandbox(ctx context.Context, row *models.S
 		delete(correlated, row.Name)
 		return
 	}
-	if err == nil && status == "running" {
+	if err == nil && status == string(models.SandboxObservationRunning) {
 		var sb *sandbox.Sandbox
 		sb, err = s.mgr.AttachNoEnsure(ctx, row.Name)
 		if err == nil {
@@ -255,10 +255,10 @@ func (s *SandboxService) releaseIfVanished(ctx context.Context, row *models.Sand
 		return
 	}
 	switch status {
-	case "exited", "stopped":
+	case string(models.SandboxObservationExited), string(models.SandboxObservationStopped):
 		s.invokeSoloPausedHook(row.ID)
 		return
-	case "not_found":
+	case string(models.SandboxObservationNotFound):
 	default:
 		return
 	}

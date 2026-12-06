@@ -58,7 +58,7 @@ func (e *Engine) tryAutoRetry(c *execCtx, node *models.Node, outcome nodeOutcome
 	if strings.TrimSpace(reason) == "" {
 		reason = outcome.outputMd
 	}
-	e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "resume",
+	e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventResume,
 		Detail: c.runText(prompts.TraceAutoRetry, prompts.Args{"N": c.autoRetries[node.ID], "Max": max, "Reason": shortReason(reason)})})
 	log.Info().Str("run_id", c.run.ID).Str("node_id", node.ID).
 		Int("attempt", c.autoRetries[node.ID]).Int("max", max).Str("err", outcome.err).

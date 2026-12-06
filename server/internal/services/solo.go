@@ -40,20 +40,6 @@ const (
 // soloWakeRetryDelay separates wake attempts of one turn; tests shrink it.
 var soloWakeRetryDelay = 3 * time.Second
 
-// Solo stream events beyond the chatsession control frames.
-const (
-	SoloEventStatus    = "status"
-	SoloEventPhase     = "phase"
-	SoloEventModel     = "model"
-	SoloEventExecution = "execution"
-)
-
-// Solo turn phases reported while busy.
-const (
-	SoloPhasePreparing = "preparing"
-	SoloPhaseRunning   = "running"
-)
-
 // SoloCreateInput starts a session. Repos is the ordered selection; an empty
 // list starts an empty workspace.
 type SoloCreateInput struct {
@@ -122,8 +108,8 @@ type SoloSessionView struct {
 
 // SoloEnvEntry is one injected env key and where it came from.
 type SoloEnvEntry struct {
-	Key    string `json:"key"`
-	Source string `json:"source"`
+	Key    string    `json:"key"`
+	Source EnvSource `json:"source"`
 }
 
 type soloChatter interface {
@@ -171,7 +157,7 @@ type soloChat struct {
 	// begins, filled by execute and onAcp, cleared by the turn-end publish,
 	// and read by Subscribe and the preview readers.
 	mu        sync.Mutex
-	phase     string
+	phase     SoloPhase
 	sandboxID uint
 	turnID    string
 	reply     sandbox.Reply
@@ -295,17 +281,17 @@ func (s *SoloService) acceptInitialModel(agent Agent, requested string) (string,
 	if requested == "" {
 		return "", nil
 	}
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != "configuration" || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != string(models.ModelBindingConfiguration) || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
 		return "", modelNotInConfiguration()
 	}
 	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != "active" || configuration.Backend != strings.TrimSpace(string(agent.AcpBackend)) {
+	if err != nil || configuration.State != string(models.ModelRoutingStateActive) || configuration.Backend != strings.TrimSpace(string(agent.AcpBackend)) {
 		return "", modelNotInConfiguration()
 	}
 	if !modelrouting.AcceptsConfiguredModel(configuration.Binding, requested) {
 		return "", modelNotInConfiguration()
 	}
-	if configuration.Binding.Kind == "connection" {
+	if configuration.Binding.Kind == string(models.ModelBindingConnection) {
 		connection, connErr := NewModelConnectionService(s.db).Get(configuration.Binding.ConnectionID)
 		if connErr != nil || !modelrouting.ModelInCatalog(connection, requested) {
 			return "", modelUnavailable()
@@ -412,7 +398,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 			info.HasCodeServer = gv.HasCodeServer
 			info.DestroyAt = gv.DestroyAt
 			info.Paused = row.Status == models.SoloStatusRunning &&
-				(gv.ContainerStatus == "exited" || gv.ContainerStatus == "stopped")
+				(gv.ContainerStatus == string(models.SandboxObservationExited) || gv.ContainerStatus == string(models.SandboxObservationStopped))
 		}
 	}
 	v.Sandbox = info
@@ -423,7 +409,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 // to "active" (starting/running) when set.
 func (s *SoloService) List(ctx context.Context, user, status string) ([]SoloSessionView, error) {
 	q := s.db.Where("user_id = ?", user)
-	if status == "active" {
+	if status == string(SoloListFilterActive) {
 		q = q.Where("status IN ?", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning,
 			models.SoloStatusStopping, models.SoloStatusStopped})
 	}
@@ -806,7 +792,7 @@ func (s *SoloService) Env(id, user string) ([]SoloEnvEntry, error) {
 	}
 	out := make([]SoloEnvEntry, 0, len(row.EnvSources))
 	for k, src := range row.EnvSources {
-		out = append(out, SoloEnvEntry{Key: k, Source: src})
+		out = append(out, SoloEnvEntry{Key: k, Source: EnvSource(src)})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Source != out[j].Source {
@@ -817,7 +803,7 @@ func (s *SoloService) Env(id, user string) ([]SoloEnvEntry, error) {
 	return out, nil
 }
 
-func soloSourceRank(src string) int {
+func soloSourceRank(src EnvSource) int {
 	switch src {
 	case EnvSourceCredential:
 		return 0
@@ -863,7 +849,7 @@ func (s *SoloService) publishStatus(id string) {
 		return
 	}
 	c := s.acquire(id)
-	c.stream.Session(SoloEventStatus, map[string]any{
+	c.stream.Session(string(SoloEventStatus), map[string]any{
 		"status": string(row.Status), "error": row.Error, "sandboxId": row.SandboxID,
 	}, chatsession.KeepNone)
 }

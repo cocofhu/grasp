@@ -25,7 +25,7 @@ func (e *Engine) routeSuccess(c *execCtx, node *models.Node, outcome nodeOutcome
 			}
 			continue
 		}
-		e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "transition", To: ed.Target, Kind: ed.KindOrDefault()})
+		e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventTransition, To: ed.Target, Kind: ed.KindOrDefault()})
 		return ed.Target
 	}
 	return ""
@@ -47,7 +47,7 @@ func (e *Engine) routeFailure(c *execCtx, node *models.Node, outcome nodeOutcome
 				}
 				continue
 			}
-			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "transition", To: ed.Target, Kind: ed.KindOrDefault()})
+			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventTransition, To: ed.Target, Kind: ed.KindOrDefault()})
 			return ed.Target
 		}
 		return ""
@@ -61,7 +61,7 @@ func (e *Engine) routeFailure(c *execCtx, node *models.Node, outcome nodeOutcome
 	}
 	for _, ed := range edges {
 		if ed.KindOrDefault() == models.EdgeFailure {
-			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "transition", To: ed.Target, Kind: models.EdgeFailure})
+			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventTransition, To: ed.Target, Kind: models.EdgeFailure})
 			return ed.Target
 		}
 	}
@@ -80,7 +80,7 @@ func outcomeAction(outcome nodeOutcome) map[string]any {
 func (e *Engine) doRollback(c *execCtx, ed models.Edge) (string, bool) {
 	c.run.Attempt++
 	if ed.MaxAttempts > 0 && c.run.Attempt > ed.MaxAttempts {
-		e.appendTrace(c, models.TraceEntry{NodeID: ed.Source, Event: "exit", Detail: "rollback attempts exhausted"})
+		e.appendTrace(c, models.TraceEntry{NodeID: ed.Source, Event: models.TraceEventExit, Detail: "rollback attempts exhausted"})
 		c.run.Attempt--
 		return "", false
 	}
@@ -99,7 +99,7 @@ func (e *Engine) doRollback(c *execCtx, ed models.Edge) (string, bool) {
 			e.persistVar(c.run.ID, name, "")
 		}
 	}
-	e.appendTrace(c, models.TraceEntry{NodeID: ed.Source, Event: "rollback", To: ed.Target, Kind: models.EdgeRollback,
+	e.appendTrace(c, models.TraceEntry{NodeID: ed.Source, Event: models.TraceEventRollback, To: ed.Target, Kind: models.EdgeRollback,
 		Detail: c.runText(prompts.TraceCheckpointRollback, prompts.Args{"Attempt": c.run.Attempt, "Carry": fmt.Sprint(ed.Carry)})})
 	return ed.Target, true
 }

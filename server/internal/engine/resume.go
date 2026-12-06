@@ -195,8 +195,8 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 	// gate could ReAct-reject into it): the decision is final now, so its
 	// sandbox is released. No-op when there was no parked session.
 	e.retireGateUpstreamSession(c, node)
-	e.appendTrace(c, models.TraceEntry{NodeID: nodeID, Event: "resume", Detail: "action=" + action})
-	e.appendTrace(c, models.TraceEntry{NodeID: nodeID, Event: "exit"})
+	e.appendTrace(c, models.TraceEntry{NodeID: nodeID, Event: models.TraceEventResume, Detail: "action=" + action})
+	e.appendTrace(c, models.TraceEntry{NodeID: nodeID, Event: models.TraceEventExit})
 	log.Info().Str("run_id", runID).Str("node_id", nodeID).Str("transition", "resume").Msg("gate resumed")
 
 	// Audit: gate decision with real Session actor when provided.
@@ -254,7 +254,7 @@ func shouldSnapshotPreviewIssues(node *models.Node) bool {
 		return false
 	}
 	for _, p := range gatenode.GatePrimaryProducts(node, nil) {
-		if p.Name == "page.html" || p.OutputKey == "page" {
+		if p.Name == "page.html" || p.OutputKey == string(models.WorkflowOutputKeyPage) {
 			return true
 		}
 	}
@@ -281,7 +281,7 @@ func previewIssuesVarNonEmpty(v any) bool {
 // isPassGateAction reports whether the gate action is a Pass/approve path
 // (same ids as GateApproval PASS_ACTION_IDS).
 func isPassGateAction(action string) bool {
-	return action == "pass" || action == "approve"
+	return action == string(models.GateActionKeywordPass) || action == string(models.GateActionKeywordApprove)
 }
 
 // forceClearPreviewIssueVars clears the PreviewIssue snapshot variables so Pass
@@ -755,7 +755,7 @@ func (e *Engine) ResumeFrom(runID, nodeID string) error {
 	// Record the manual resume in the trace before handing off to admission.
 	// The persisted Run.McpToken authorizes again as soon as the run leaves
 	// its terminal status.
-	e.appendTrace(c, models.TraceEntry{NodeID: nodeID, Event: "resume", Detail: c.runText(prompts.TraceResumed, nil)})
+	e.appendTrace(c, models.TraceEntry{NodeID: nodeID, Event: models.TraceEventResume, Detail: c.runText(prompts.TraceResumed, nil)})
 	log.Info().Str("run_id", runID).Str("node_id", nodeID).Str("transition", "resume-from").Msg("run resumed from node")
 
 	// History only lists completed, failed, and cancelled. Write queued or

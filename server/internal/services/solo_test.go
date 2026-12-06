@@ -275,7 +275,7 @@ func TestSoloSessionLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := map[string]string{}
+	src := map[string]EnvSource{}
 	for _, e := range entries {
 		src[e.Key] = e.Source
 	}

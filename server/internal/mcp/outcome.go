@@ -248,7 +248,7 @@ func (h *Host) hideNodeComplete(runID string) bool {
 
 func workflowOnlyTool(name string) bool {
 	switch name {
-	case "node_complete", "list_run_history", "get_history_detail", liveUpdateTool:
+	case string(toolNameNodeComplete), string(toolNameListRunHistory), string(toolNameGetHistoryDetail), liveUpdateTool:
 		return true
 	default:
 		return isPageTool(name)
@@ -265,7 +265,7 @@ func (h *Host) listedTools(runID string) []map[string]any {
 	var out []map[string]any
 	for _, t := range artifactTools(l) {
 		name, _ := t["name"].(string)
-		if (solo && workflowOnlyTool(name)) || (name == "node_complete" && hideOutcome) || !toolListed(caps, name) {
+		if (solo && workflowOnlyTool(name)) || (name == string(toolNameNodeComplete) && hideOutcome) || !toolListed(caps, name) {
 			continue
 		}
 		out = append(out, t)
@@ -279,13 +279,13 @@ func (h *Host) listedTools(runID string) []map[string]any {
 	}
 	if hasConversationHistory {
 		node := h.ActiveNode(runID)
-		if solo && node == "solo" {
+		if solo && node == models.SoloNodeID {
 			out = append(out, conversationHistoryTool(l))
 		}
 		// Listed for every Solo run and workflow node: CLIs rarely refetch
 		// tools/list, and the first @ may arrive turns after the CLI started.
 		// Workflow reads are limited to references pinned on the same run.
-		if h.referenceReader() != nil && node != "" && node != "mcp" {
+		if h.referenceReader() != nil && node != "" && node != string(syntheticScopeNodeMCP) {
 			out = append(out, referenceTool(l))
 		}
 	}
@@ -337,7 +337,7 @@ func (h *Host) RestoreOutcomeFromArtifact(runID, nodeID string) bool {
 	if nodeID == "" {
 		nodeID = h.ActiveNode(runID)
 	}
-	if nodeID == "" || nodeID == "mcp" {
+	if nodeID == "" || nodeID == string(syntheticScopeNodeMCP) {
 		return false
 	}
 	h.storeOutcome(runID, nodeID, o)

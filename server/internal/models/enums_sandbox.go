@@ -1,5 +1,39 @@
 package models
 
+// SoloNodeID is the synthetic node identifier used for Solo preview resources.
+const SoloNodeID = "solo"
+
+// SandboxObservationStatus records a live gateway or driver probe result.
+//
+//grasp:enum
+type SandboxObservationStatus string
+
+const (
+	SandboxObservationRunning  SandboxObservationStatus = "running"
+	SandboxObservationStopped  SandboxObservationStatus = "stopped"
+	SandboxObservationExited   SandboxObservationStatus = "exited"
+	SandboxObservationNotFound SandboxObservationStatus = "not_found"
+	SandboxObservationUnknown  SandboxObservationStatus = "unknown"
+	SandboxObservationCreating SandboxObservationStatus = "creating"
+	SandboxObservationPending  SandboxObservationStatus = "pending"
+	SandboxObservationError    SandboxObservationStatus = "error"
+)
+
+// SandboxGatewayStatus is the lifecycle state stored by the sandbox gateway.
+//
+//grasp:enum
+type SandboxGatewayStatus string
+
+const (
+	SandboxGatewayPulling  SandboxGatewayStatus = "pulling"
+	SandboxGatewayCreating SandboxGatewayStatus = "creating"
+	SandboxGatewayRunning  SandboxGatewayStatus = "running"
+	SandboxGatewayStopped  SandboxGatewayStatus = "stopped"
+	SandboxGatewayStopping SandboxGatewayStatus = "stopping"
+	SandboxGatewayDeleting SandboxGatewayStatus = "deleting"
+	SandboxGatewayError    SandboxGatewayStatus = "error"
+)
+
 // SandboxStatus tracks the lifecycle of a guest container in Sandbox.Status.
 //
 //grasp:enum

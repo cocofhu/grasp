@@ -129,7 +129,7 @@ func (e *Engine) runWorkKind(runID string) string {
 	if !ok {
 		return ""
 	}
-	return structured.ClarifiedWorkKind(content)
+	return string(structured.ClarifiedWorkKind(content))
 }
 
 // artifactDeliveredThisVisit returns content when this execution itself wrote

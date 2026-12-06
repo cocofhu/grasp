@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/gateshare"
+	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/services"
@@ -100,7 +101,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 
 func (h *Handlers) directAppPreviewURL(runID, nodeID string, port int) string {
 	p, ok := h.MCP.ActivePreview(runID, nodeID)
-	if ok && p.Port == port && p.Mode == "direct" && originOf(p.DirectURL) != "" {
+	if ok && p.Port == port && p.Mode == string(mcp.PreviewModeDirect) && originOf(p.DirectURL) != "" {
 		return p.DirectURL
 	}
 	return ""
@@ -115,7 +116,7 @@ func (h *Handlers) appPreviewSandbox(runID, nodeID string, port int) (models.San
 		return models.Sandbox{}, false
 	}
 	reg, ok := h.MCP.ActivePreview(runID, nodeID)
-	if ok && reg.Port == port && reg.Kind != "url" && (reg.SandboxName == "" || reg.SandboxName == sb.Name) &&
+	if ok && reg.Port == port && reg.Kind != string(models.PreviewPortKindURL) && (reg.SandboxName == "" || reg.SandboxName == sb.Name) &&
 		(reg.Host != "" || reg.SandboxName != "") {
 		return sb, true
 	}

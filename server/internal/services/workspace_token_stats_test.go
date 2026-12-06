@@ -302,7 +302,7 @@ func TestParseTokenStatsWindow(t *testing.T) {
 		t.Fatalf("empty window err=%v spec=%+v", err, spec)
 	}
 	for _, bad := range []string{"1d", "1y", "today"} {
-		if _, err := parseTokenStatsWindow(bad); err != ErrInvalidTokenStatsWindow {
+		if _, err := parseTokenStatsWindow(TokenStatsWindow(bad)); err != ErrInvalidTokenStatsWindow {
 			t.Fatalf("%s err=%v", bad, err)
 		}
 	}

@@ -301,7 +301,7 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 		Effective:   effective,
 		Images:      images,
 		Annotations: annotations,
-		Source:      "node",
+		Source:      string(models.ReviewTurnSourceNode),
 		Owner:       owner,
 		Live:        models.NewLiveRef(ev, sess.ID),
 	}
@@ -377,7 +377,7 @@ func (e *Engine) reactReplyLiveCtx(owner, runID, nodeID, clientMessageID, text s
 	item := &reviewQueueItem{
 		ID: uuid.NewString(), Text: text, Images: images, Annotations: annotations,
 		References: refs, ReferenceUser: referencesSender(refs),
-		Source: "node", Owner: owner, LiveWritesDenied: !allowLive, ClientMessageID: clientMessageID,
+		Source: string(models.ReviewTurnSourceNode), Owner: owner, LiveWritesDenied: !allowLive, ClientMessageID: clientMessageID,
 	}
 	if sess != nil {
 		if !liveVariantExists(sess, ctx.Current) {

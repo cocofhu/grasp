@@ -29,21 +29,21 @@ func (e *Engine) ResumeReviewExternalOpts(share *gateshare.Service, token, actio
 	}
 	switch st {
 	case models.ShareLinkStateExpired:
-		return &ExternalResumeResult{Status: "expired", Link: &lookup.Link}, gateshare.ErrNotActive
+		return &ExternalResumeResult{Status: models.ExternalResumeStatusExpired, Link: &lookup.Link}, gateshare.ErrNotActive
 	case models.ShareLinkStateRevoked:
-		return &ExternalResumeResult{Status: "revoked", Link: &lookup.Link}, gateshare.ErrNotActive
+		return &ExternalResumeResult{Status: models.ExternalResumeStatusRevoked, Link: &lookup.Link}, gateshare.ErrNotActive
 	case models.ShareLinkStateUsed:
 		if strings.TrimSpace(lookup.Link.UsedAction) != "" && isReviewConfirmAction(lookup.Link.UsedAction) && isReviewConfirmAction(action) {
 			if !shareConfirmSettled(e, lookup.Link.RunID, lookup.Link.NodeID, lookup.Link.Iteration) {
-				return &ExternalResumeResult{Status: "busy", Link: &lookup.Link}, gateshare.ErrReviewBusy
+				return &ExternalResumeResult{Status: models.ExternalResumeStatusBusy, Link: &lookup.Link}, gateshare.ErrReviewBusy
 			}
 			return &ExternalResumeResult{
-				Status: "confirmed", Action: lookup.Link.UsedAction, AlreadyProcessed: true,
+				Status: models.ExternalResumeStatusConfirmed, Action: lookup.Link.UsedAction, AlreadyProcessed: true,
 				Link: &lookup.Link,
 			}, nil
 		}
 		return &ExternalResumeResult{
-			Status: "used", Action: lookup.Link.UsedAction,
+			Status: models.ExternalResumeStatusUsed, Action: lookup.Link.UsedAction,
 			Conflict: lookup.Link.UsedAction != "" && !isReviewConfirmAction(action),
 			Link:     &lookup.Link,
 		}, gateshare.ErrActionConflict
@@ -59,14 +59,14 @@ func (e *Engine) ResumeReviewExternalOpts(share *gateshare.Service, token, actio
 
 	// Check busy before CAS so a mid-stream confirm does not flicker consume/rollback.
 	if !e.ReviewSessionReady(lookup.Link.RunID, lookup.Link.NodeID) {
-		return &ExternalResumeResult{Status: "busy", Link: &lookup.Link}, gateshare.ErrReviewBusy
+		return &ExternalResumeResult{Status: models.ExternalResumeStatusBusy, Link: &lookup.Link}, gateshare.ErrReviewBusy
 	}
 	if err := e.ensureSandboxIdleForConfirm(lookup.Link.RunID, lookup.Link.NodeID, abortRunning); err != nil {
 		var busy *SandboxBusyError
 		if errors.As(err, &busy) {
-			return &ExternalResumeResult{Status: "sandbox_busy", Link: &lookup.Link}, err
+			return &ExternalResumeResult{Status: models.ExternalResumeStatusSandboxBusy, Link: &lookup.Link}, err
 		}
-		return &ExternalResumeResult{Status: "busy", Link: &lookup.Link}, err
+		return &ExternalResumeResult{Status: models.ExternalResumeStatusBusy, Link: &lookup.Link}, err
 	}
 
 	consumed, usedLink, err := share.ConsumeCAS(lookup.Link.ID, "confirm")
@@ -76,22 +76,22 @@ func (e *Engine) ResumeReviewExternalOpts(share *gateshare.Service, token, actio
 	if !consumed {
 		if usedLink != nil && isReviewConfirmAction(usedLink.UsedAction) {
 			if !shareConfirmSettled(e, lookup.Link.RunID, lookup.Link.NodeID, lookup.Link.Iteration) {
-				return &ExternalResumeResult{Status: "busy", Link: usedLink}, gateshare.ErrReviewBusy
+				return &ExternalResumeResult{Status: models.ExternalResumeStatusBusy, Link: usedLink}, gateshare.ErrReviewBusy
 			}
 			return &ExternalResumeResult{
-				Status: "confirmed", Action: usedLink.UsedAction, AlreadyProcessed: true,
+				Status: models.ExternalResumeStatusConfirmed, Action: usedLink.UsedAction, AlreadyProcessed: true,
 				Link: usedLink,
 			}, nil
 		}
 		return &ExternalResumeResult{
-			Status: "used", Action: usedLinkAction(usedLink), Conflict: true,
+			Status: models.ExternalResumeStatusUsed, Action: usedLinkAction(usedLink), Conflict: true,
 			Link: usedLink,
 		}, gateshare.ErrActionConflict
 	}
 
 	if !e.ReviewSessionReady(lookup.Link.RunID, lookup.Link.NodeID) {
 		_ = share.RollbackConsume(usedLink.ID)
-		return &ExternalResumeResult{Status: "busy", Link: usedLink}, gateshare.ErrReviewBusy
+		return &ExternalResumeResult{Status: models.ExternalResumeStatusBusy, Link: usedLink}, gateshare.ErrReviewBusy
 	}
 
 	confirm := prompts.Text(e.nodeLanguageOf(lookup.Link.RunID, lookup.Link.NodeID), prompts.EngineConfirmAndContinue, nil)
@@ -99,29 +99,29 @@ func (e *Engine) ResumeReviewExternalOpts(share *gateshare.Service, token, actio
 	if err != nil {
 		_ = share.RollbackConsume(usedLink.ID)
 		if errors.Is(err, ErrSandboxBusy) {
-			return &ExternalResumeResult{Status: "sandbox_busy", Link: usedLink}, err
+			return &ExternalResumeResult{Status: models.ExternalResumeStatusSandboxBusy, Link: usedLink}, err
 		}
 		if isReviewBusyError(err) || !e.ReviewSessionReady(lookup.Link.RunID, lookup.Link.NodeID) {
-			return &ExternalResumeResult{Status: "busy", Link: usedLink}, gateshare.ErrReviewBusy
+			return &ExternalResumeResult{Status: models.ExternalResumeStatusBusy, Link: usedLink}, gateshare.ErrReviewBusy
 		}
 		if stillWaitingHuman(e, lookup.Link.RunID, lookup.Link.NodeID, lookup.Link.Iteration) {
-			return &ExternalResumeResult{Status: "validation_failed", Link: usedLink}, gateshare.ErrReviewValidation
+			return &ExternalResumeResult{Status: models.ExternalResumeStatusValidationFailed, Link: usedLink}, gateshare.ErrReviewValidation
 		}
 		if errors.Is(err, ErrReactAlreadyDone) {
 			if !shareConfirmSettled(e, lookup.Link.RunID, lookup.Link.NodeID, lookup.Link.Iteration) {
-				return &ExternalResumeResult{Status: "busy", Link: usedLink}, gateshare.ErrReviewBusy
+				return &ExternalResumeResult{Status: models.ExternalResumeStatusBusy, Link: usedLink}, gateshare.ErrReviewBusy
 			}
 			return &ExternalResumeResult{
-				Status: "confirmed", Action: "confirm", AlreadyProcessed: true, Link: usedLink,
+				Status: models.ExternalResumeStatusConfirmed, Action: "confirm", AlreadyProcessed: true, Link: usedLink,
 			}, nil
 		}
 		return nil, err
 	}
 	if !shareConfirmSettled(e, lookup.Link.RunID, lookup.Link.NodeID, lookup.Link.Iteration) {
 		_ = share.RollbackConsume(usedLink.ID)
-		return &ExternalResumeResult{Status: "validation_failed", Link: usedLink}, gateshare.ErrReviewValidation
+		return &ExternalResumeResult{Status: models.ExternalResumeStatusValidationFailed, Link: usedLink}, gateshare.ErrReviewValidation
 	}
-	return &ExternalResumeResult{Status: "confirmed", Action: "confirm", Link: usedLink}, nil
+	return &ExternalResumeResult{Status: models.ExternalResumeStatusConfirmed, Action: "confirm", Link: usedLink}, nil
 }
 
 // isShareableReviewConfirmNode allows review-enabled and clarify Agents.
@@ -162,7 +162,7 @@ func normalizeLookupKind(lookup *gateshare.LookupResult) models.ShareLinkKind {
 
 func isReviewConfirmAction(action string) bool {
 	a := strings.ToLower(strings.TrimSpace(action))
-	return a == "confirm" || a == "pass"
+	return a == string(models.GateActionKeywordConfirm) || a == string(models.GateActionKeywordPass)
 }
 
 func isReviewBusyError(err error) bool {

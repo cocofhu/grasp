@@ -252,7 +252,7 @@ func TestGitHubExactCachesAndMapsErrors(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		write  func(w http.ResponseWriter)
-		code   string
+		code   githubRefError
 		denied bool
 	}{
 		{"401", func(w http.ResponseWriter) { w.WriteHeader(401) }, githubErrUnauthorized, true},

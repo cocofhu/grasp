@@ -15,20 +15,10 @@ var clarifyNodeOutputRef = regexp.MustCompile(`nodes\.([^.}\s"']+)\.outputs\.`)
 // Matches artifact("name") / artifact('name') whether or not wrapped in {{ }}.
 var clarifyArtifactRef = regexp.MustCompile(`artifact\s*\(\s*["']([^"']+)["']\s*\)`)
 
-// Inbox context kinds returned by InboxContextKind.
-const (
-	InboxKindGate = "gate"
-	// InboxKindClarify is a react/approve node parked on a live conversation.
-	InboxKindClarify = "clarify"
-	// InboxKindClarifyStarting is a clarify Agent whose sandbox is still booting:
-	// listed in the inbox as a loading card, but with no conversation to serve.
-	InboxKindClarifyStarting = "clarify_starting"
-)
-
 // InboxContextKind reports whether run+node+iteration is a pending gate, a
 // parked clarify item, or a still-booting clarify node. Gate takes priority when
 // both could match. Returns ("", false) when nothing is pending.
-func (s *RunService) InboxContextKind(runID, nodeID string, iteration int) (string, bool) {
+func (s *RunService) InboxContextKind(runID, nodeID string, iteration int) (InboxKind, bool) {
 	var gate models.Gate
 	if err := pendingGateScope(s.db).
 		Where("gates.run_id = ? AND gates.node_id = ? AND gates.iteration = ?",
@@ -46,7 +36,7 @@ func (s *RunService) InboxContextKind(runID, nodeID string, iteration int) (stri
 	if s.IsStartingClarify(runID, nodeID, iteration) {
 		return InboxKindClarifyStarting, true
 	}
-	return "", false
+	return InboxKindNone, false
 }
 
 // IsStartingClarify reports whether run+node+iteration is a clarify Agent whose

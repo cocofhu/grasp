@@ -14,7 +14,7 @@ type PublicDialogueRow struct {
 	ID              string              `json:"id"`
 	TurnID          string              `json:"turnId,omitempty"`
 	ClientMessageID string              `json:"clientMessageId,omitempty"`
-	Phase           string              `json:"phase"`
+	Phase           dialogueRowPhase    `json:"phase"`
 	Rev             uint64              `json:"rev"`
 	Outcome         models.ReplyOutcome `json:"outcome,omitempty"`
 	Handoff         bool                `json:"handoff,omitempty"`
@@ -26,7 +26,7 @@ type PublicDialogueRow struct {
 type PublicDialogueTurn struct {
 	TurnID            string                       `json:"turnId"`
 	ClientMessageID   string                       `json:"clientMessageId,omitempty"`
-	Phase             string                       `json:"phase"`
+	Phase             dialoguePhase                `json:"phase"`
 	Position          *int                         `json:"position,omitempty"`
 	Outcome           models.ReplyOutcome          `json:"outcome,omitempty"`
 	Code              string                       `json:"code,omitempty"`
@@ -62,8 +62,8 @@ type PublicDialogueState struct {
 // PublicDialogue redacts st for share-link viewers. Opaque image indexes run
 // over rows, then queued items, the order DialogueImageCatalog uses.
 func PublicDialogue(st DialogueState) PublicDialogueState {
-	out := PublicDialogueState{Type: "dialogue", NodeID: gateshare.PublicDialogueNodeID, Iteration: st.Iteration,
-		Epoch: st.Epoch, Seq: st.Seq, Mode: "full", Rows: []PublicDialogueRow{}, Turns: []PublicDialogueTurn{},
+	out := PublicDialogueState{Type: string(models.PublicRunFrameKindDialogue), NodeID: gateshare.PublicDialogueNodeID, Iteration: st.Iteration,
+		Epoch: st.Epoch, Seq: st.Seq, Mode: string(dialogueDeliveryModeFull), Rows: []PublicDialogueRow{}, Turns: []PublicDialogueTurn{},
 		Busy: st.Busy, Steerable: st.Steerable, SteerPending: st.SteerPending, Done: st.Done, Observe: st.Observe}
 	idx := 0
 	for _, r := range st.Rows {
@@ -80,7 +80,7 @@ func PublicDialogue(st DialogueState) PublicDialogueState {
 	for _, t := range st.Turns {
 		pt := PublicDialogueTurn{TurnID: publicOrphanID(t.TurnID), ClientMessageID: t.ClientMessageID, Phase: t.Phase,
 			Position: t.Position, Outcome: t.Outcome, Code: t.Code, AutoRetryOnResume: t.AutoRetryOnResume}
-		if t.Phase == turnQueued && t.Item != nil {
+		if t.Phase == DialogueTurnQueued && t.Item != nil {
 			pt.Item, idx = gateshare.SanitizeActiveItemFrom(t.Item, idx)
 		}
 		out.Turns = append(out.Turns, pt)

@@ -87,7 +87,7 @@ func previewWorkflowQueue(state engine.PublicDialogueState) []previewQueuedItem 
 	})
 	queue := []previewQueuedItem{}
 	for _, turn := range turns {
-		if turn.Phase != "queued" || turn.Item == nil {
+		if turn.Phase != engine.DialogueTurnQueued || turn.Item == nil {
 			continue
 		}
 		item := previewQueuedItem{ID: turn.TurnID, Text: turn.Item.Text, Annotations: turn.Item.Annotations}
@@ -126,7 +126,7 @@ func (h *Handlers) appPreviewMainHistory(link *models.GateShareLink, sb models.S
 		}
 		out.Busy = state.Busy
 		for _, turn := range state.Turns {
-			if turn.Phase == "running" {
+			if turn.Phase == engine.DialogueTurnRunning {
 				out.ActiveTurnID = turn.TurnID
 				break
 			}
@@ -138,7 +138,7 @@ func (h *Handlers) appPreviewMainHistory(link *models.GateShareLink, sb models.S
 			item := sharedPreviewRow{ID: row.ID, Role: row.Role, Text: row.Text, At: row.At,
 				Streaming: row.Streaming, Thought: row.Thought, Parts: row.Parts, Tools: row.Tools,
 				Interrupted: row.Interrupted, Annotations: row.Annotations, ContextCommand: row.ContextCommand}
-			if row.Role == "agent" {
+			if row.Role == string(models.ReactMessageRoleAgent) {
 				item.Execution = previewExecution(source.Execution)
 				item.Usage = models.CloneTokenUsage(source.Usage)
 				item.UsageByModel = models.CloneTokenUsageByModel(source.UsageByModel)

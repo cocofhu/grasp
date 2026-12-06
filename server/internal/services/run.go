@@ -16,6 +16,12 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+const (
+	gormDialectPostgres = "postgres"
+	gormDialectSqlite   = "sqlite"
+	gormDialectMysql    = "mysql"
+)
+
 const runStartSortTime = "CASE WHEN status = ? THEN created_at ELSE started_at END"
 
 // defaultRunListOrder is the production default: hybrid time DESC + id DESC.
@@ -32,20 +38,20 @@ func runListOrderBy(sort, order string) clause.Expr {
 	order = strings.ToLower(strings.TrimSpace(order))
 	expr := clause.Expr{SQL: defaultRunListOrder, Vars: []any{models.RunStatusQueued}}
 	var dir string
-	switch order {
-	case "asc":
+	switch models.RunListOrder(order) {
+	case models.RunListOrderAsc:
 		dir = "ASC"
-	case "desc":
+	case models.RunListOrderDesc:
 		dir = "DESC"
 	default:
 		return expr
 	}
-	switch sort {
-	case "started_at":
+	switch models.RunListSort(sort) {
+	case models.RunListSortStartedAt:
 		expr.SQL = runStartSortTime + " " + dir + ", id DESC"
-	case "priority":
+	case models.RunListSortPriority:
 		return clause.Expr{SQL: "priority " + dir + ", id DESC"}
-	case "last_activity":
+	case models.RunListSortLastActivity:
 		expr.SQL = "COALESCE(last_activity_at, " + runStartSortTime + ") " + dir + ", id DESC"
 	}
 	return expr
@@ -68,10 +74,10 @@ func NewRunService(db *gorm.DB) *RunService { return &RunService{db: db} }
 func applyRunTagsFilter(q *gorm.DB, column string, tags []string) *gorm.DB {
 	for _, tag := range tags {
 		switch q.Dialector.Name() {
-		case "mysql":
+		case gormDialectMysql:
 			candidate, _ := json.Marshal(tag)
 			q = q.Where("JSON_CONTAINS(COALESCE("+column+", JSON_ARRAY()), ?, '$')", string(candidate))
-		case "postgres":
+		case gormDialectPostgres:
 			candidate, _ := json.Marshal([]string{tag})
 			q = q.Where("CAST(NULLIF("+column+", '') AS jsonb) @> CAST(? AS jsonb)", string(candidate))
 		default:

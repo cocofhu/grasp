@@ -16,10 +16,17 @@ import (
 
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
+)
+
+const (
+	httpSchemeHTTP   = "http"
+	httpSchemeHTTPS  = "https"
+	opaqueOriginNull = "null"
 )
 
 // GetNodePreview returns the active preview for a run/node (null when none).
@@ -139,7 +146,7 @@ func (h *Handlers) livePreviewUpstream(c *gin.Context, reg mcp.PreviewPort, requ
 	if h.Sbx != nil {
 		if mgr := h.Sbx.Manager(); mgr != nil && sandboxName != "" {
 			ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-			if mgr.Status(ctx, sandboxName) != "running" {
+			if mgr.Status(ctx, sandboxName) != string(models.SandboxObservationRunning) {
 				cancel()
 				// Restoration can exceed the short upstream health-probe budget.
 				if err := h.Sbx.EnsureRunningByName(c.Request.Context(), sandboxName); err != nil {
@@ -321,7 +328,7 @@ const previewStorageShim = `<script>(function(){` +
 // in: the app's requests to its own paths arrive with Origin: null.
 func writePreviewCORS(c *gin.Context) {
 	header := c.Writer.Header()
-	if c.GetHeader("Origin") == "null" {
+	if c.GetHeader("Origin") == opaqueOriginNull {
 		header.Set("Access-Control-Allow-Origin", "null")
 		header.Set("Access-Control-Allow-Credentials", "true")
 		header.Add("Vary", "Origin")

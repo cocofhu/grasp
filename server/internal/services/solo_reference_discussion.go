@@ -92,13 +92,13 @@ func (c *githubRefClient) exactDiscussion(ctx context.Context, target githubTarg
 }
 
 func (c *githubRefClient) searchDiscussions(ctx context.Context, req githubSearchRequest) (githubSearchResult, error) {
-	res := githubSearchResult{Items: []githubItem{}, Source: "none"}
+	res := githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceNone)}
 	var defaultRepo *githubRepo
 	if len(req.Repos) == 1 {
 		defaultRepo = &req.Repos[0]
 	}
 	segment := githubURLSegment(req.Query)
-	if segment == "issues" || segment == "pull" {
+	if segment == githubURLPartIssues || segment == githubURLPartPull {
 		return res, nil
 	}
 	if target, ok := parseGitHubTarget(req.Query, defaultRepo); ok {
@@ -115,7 +115,7 @@ func (c *githubRefClient) searchDiscussions(ctx context.Context, req githubSearc
 			return res, err
 		}
 		total := 1
-		return githubSearchResult{Items: []githubItem{item}, Total: &total, Source: "exact"}, nil
+		return githubSearchResult{Items: []githubItem{item}, Total: &total, Source: string(referenceSearchSourceExact)}, nil
 	}
 	if len(req.Repos) == 0 {
 		res.Hint = referenceHintDiscussionNoRepo
@@ -175,7 +175,7 @@ func (c *githubRefClient) searchDiscussions(ctx context.Context, req githubSearc
 	})
 	start := min((page-1)*githubPageSize, len(res.Items))
 	res.Items = res.Items[start:min(page*githubPageSize, len(res.Items))]
-	res.Source, res.Total = "search", &total
+	res.Source, res.Total = string(referenceSearchSourceSearch), &total
 	res.Incomplete = lastErr != nil
 	if page*githubPageSize < min(total, githubMaxDepth) {
 		res.NextPage = page + 1
@@ -191,7 +191,7 @@ func (c *githubRefClient) discussionSearchBatch(ctx context.Context, token strin
 		allowed[strings.ToLower(name)] = repo
 		parts = append(parts, "repo:"+name)
 	}
-	if req.State != "all" {
+	if req.State != githubAnyIssueStateAll {
 		parts = append(parts, "is:open")
 	}
 	// Quote the keywords as a phrase so typed text cannot add search qualifiers.
@@ -210,7 +210,7 @@ func (c *githubRefClient) discussionSearchBatch(ctx context.Context, token strin
 	items := make([]githubItem, 0, len(data.Search.Nodes))
 	for _, d := range data.Search.Nodes {
 		repo, ok := allowed[strings.ToLower(d.Repository.NameWithOwner)]
-		if !ok || d.Number < 1 || (req.State != "all" && d.Closed) {
+		if !ok || d.Number < 1 || (req.State != githubAnyIssueStateAll && d.Closed) {
 			continue
 		}
 		items = append(items, d.item(githubTarget{Owner: repo.Owner, Repo: repo.Repo, Number: d.Number}))

@@ -13,6 +13,11 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	httpSchemeHTTP  = "http"
+	httpSchemeHTTPS = "https"
+)
+
 var (
 	ErrModelConnectionNotFound = errors.New("model connection not found")
 	ErrModelConnectionInvalid  = errors.New("invalid model connection")
@@ -107,7 +112,7 @@ func (s *ModelConnectionService) validateConnection(c *modelrouting.Connection) 
 		return fmt.Errorf("%w: unsupported protocol", ErrModelConnectionInvalid)
 	}
 	u, err := url.Parse(c.BaseURL)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.Host == "" || (u.Scheme != httpSchemeHTTP && u.Scheme != httpSchemeHTTPS) || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return fmt.Errorf("%w: baseUrl must be an HTTP(S) base URL without credentials, query or fragment", ErrModelConnectionInvalid)
 	}
 	if c.Auth.Scheme == "" {
@@ -116,16 +121,16 @@ func (s *ModelConnectionService) validateConnection(c *modelrouting.Connection) 
 			c.Auth.Scheme = "x-api-key"
 		}
 	}
-	if c.Auth.Scheme != "bearer" && c.Auth.Scheme != "x-api-key" {
+	if c.Auth.Scheme != string(models.ModelAuthBearer) && c.Auth.Scheme != "x-api-key" {
 		return fmt.Errorf("%w: unsupported authentication scheme", ErrModelConnectionInvalid)
 	}
 	if c.Auth.HeaderName != "" {
 		return fmt.Errorf("%w: custom authentication headers are not supported", ErrModelConnectionInvalid)
 	}
 	if c.State == "" {
-		c.State = "active"
+		c.State = string(models.ModelRoutingStateActive)
 	}
-	if c.State != "active" && c.State != "disabled" {
+	if c.State != string(models.ModelRoutingStateActive) && c.State != string(models.ModelRoutingStateDisabled) {
 		return fmt.Errorf("%w: unsupported state", ErrModelConnectionInvalid)
 	}
 	if _, err := s.modelCredential(c.CredentialID); err != nil {
@@ -143,16 +148,16 @@ func (s *ModelConnectionService) validateConnection(c *modelrouting.Connection) 
 		}
 		seen[model.ID] = true
 		if model.Source == "" {
-			model.Source = "manual"
+			model.Source = string(models.ModelCatalogSourceManual)
 		}
-		if model.Source != "manual" && model.Source != "discovered" {
+		if model.Source != string(models.ModelCatalogSourceManual) && model.Source != string(models.ModelCatalogSourceDiscovered) {
 			return fmt.Errorf("%w: unsupported model source", ErrModelConnectionInvalid)
 		}
 		if model.ContextWindow < 0 || model.MaxTokens < 0 {
 			return fmt.Errorf("%w: model token limits must be positive", ErrModelConnectionInvalid)
 		}
 		for _, input := range model.Input {
-			if input != "text" && input != "image" {
+			if input != string(models.ModelInputText) && input != string(models.ModelInputImage) {
 				return fmt.Errorf("%w: unsupported model input", ErrModelConnectionInvalid)
 			}
 		}
@@ -169,7 +174,7 @@ func (s *ModelConnectionService) modelCredential(id string) (models.Credential, 
 		return credential, err
 	}
 	purpose, _, _, _ := credentialDomain(credential)
-	if !currentCredential(credential) || purpose != "model_api" {
+	if !currentCredential(credential) || purpose != string(models.CredentialPurposeModelAPI) {
 		return credential, fmt.Errorf("model connection requires a model_api credential")
 	}
 	return credential, nil
@@ -179,7 +184,7 @@ func (s *ModelConnectionService) modelCredential(id string) (models.Credential, 
 // No key, model or connection fallback occurs here.
 func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Binding) (modelrouting.Resolved, error) {
 	resolved := modelrouting.Resolved{Backend: backend, Binding: binding}
-	if binding.Kind == "configuration" {
+	if binding.Kind == string(models.ModelBindingConfiguration) {
 		if binding.ConfigurationID == "" || binding.CredentialID != "" || binding.ConnectionID != "" || binding.ModelID != "" || len(binding.AuxiliaryModelIDs) != 0 || len(binding.ToolSettings.ModelRoles) != 0 || binding.ToolSettings.RouteProfile != "" || len(binding.ToolSettings.ModelEfforts) != 0 || binding.ToolSettings.Site != "" {
 			return resolved, fmt.Errorf("%w: configuration binding requires only configurationId", ErrModelBindingInvalid)
 		}
@@ -190,10 +195,10 @@ func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Bi
 		if err != nil {
 			return resolved, fmt.Errorf("%w: %w", ErrModelBindingInvalid, err)
 		}
-		if configuration.State != "active" || configuration.Backend != backend {
+		if configuration.State != string(models.ModelRoutingStateActive) || configuration.Backend != backend {
 			return resolved, fmt.Errorf("%w: model configuration is disabled or belongs to a different coding tool", ErrModelBindingInvalid)
 		}
-		if configuration.Binding.Kind != "platform" && configuration.Binding.Kind != "connection" {
+		if configuration.Binding.Kind != string(models.ModelBindingPlatform) && configuration.Binding.Kind != string(models.ModelBindingConnection) {
 			return resolved, fmt.Errorf("%w: model configuration must contain a concrete binding", ErrModelBindingInvalid)
 		}
 		concrete, err := s.Resolve(backend, configuration.Binding)
@@ -201,24 +206,24 @@ func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Bi
 	}
 	var credential models.Credential
 	var err error
-	if binding.Kind == "connection" {
+	if binding.Kind == string(models.ModelBindingConnection) {
 		connection, getErr := s.Get(binding.ConnectionID)
 		if getErr != nil {
 			return resolved, getErr
 		}
 		resolved.Connection = &connection
-		if connection.State != "active" {
+		if connection.State != string(models.ModelRoutingStateActive) {
 			return resolved, fmt.Errorf("%w: connection is not active", ErrModelBindingInvalid)
 		}
 		credential, err = s.modelCredential(connection.CredentialID)
-	} else if binding.Kind == "platform" {
+	} else if binding.Kind == string(models.ModelBindingPlatform) {
 		err = s.db.First(&credential, "id = ?", binding.CredentialID).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			err = ErrCredentialNotFound
 		}
 		if err == nil {
 			purpose, _, tool, _ := credentialDomain(credential)
-			if !currentCredential(credential) || purpose != "tool_auth" || tool != backend {
+			if !currentCredential(credential) || purpose != string(models.CredentialPurposeToolAuth) || tool != backend {
 				err = fmt.Errorf("platform credential does not match coding tool")
 			}
 		}
@@ -248,11 +253,11 @@ func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Bi
 		return resolved, fmt.Errorf("%w: credential could not be decrypted", ErrModelBindingInvalid)
 	}
 	_, _, _, resolved.SecretKind = credentialDomain(credential)
-	if binding.Kind == "connection" || backend != "codex" {
-		if resolved.SecretKind != "api_key" && resolved.SecretKind != "token" {
+	if binding.Kind == string(models.ModelBindingConnection) || backend != string(models.AcpBackendCodex) {
+		if resolved.SecretKind != string(models.CredentialSecretKindAPIKey) && resolved.SecretKind != string(models.CredentialSecretKindToken) {
 			return resolved, fmt.Errorf("%w: credential has an incompatible secret kind", ErrModelBindingInvalid)
 		}
-	} else if resolved.SecretKind != "login_file" {
+	} else if resolved.SecretKind != string(models.CredentialSecretKindLoginFile) {
 		return resolved, fmt.Errorf("%w: Codex requires a login file", ErrModelBindingInvalid)
 	}
 	resolved.CredentialID, resolved.SecretRevision, resolved.Secret = credential.ID, credential.SecretRevision, secret

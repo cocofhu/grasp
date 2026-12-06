@@ -92,7 +92,7 @@ func (h *Handlers) CancelGitHubDevice(c *gin.Context) {
 		return
 	}
 	h.GitHubDevice.Cancel(githubDeviceOwner(c), c.Param("sessionId"))
-	c.JSON(http.StatusOK, gin.H{"status": "cancelled"})
+	c.JSON(http.StatusOK, gin.H{"status": services.GitHubDeviceCancelled})
 }
 
 func writeGitHubDeviceErr(c *gin.Context, err error) {

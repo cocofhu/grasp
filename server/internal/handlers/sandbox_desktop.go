@@ -90,7 +90,7 @@ func (h *Handlers) SandboxDesktopControl(c *gin.Context) {
 		return
 	}
 	body.Holder = strings.TrimSpace(body.Holder)
-	if body.Holder != "user" && body.Holder != "agent" {
+	if body.Holder != string(desktopHolderUser) && body.Holder != string(desktopHolderAgent) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.DesktopHolderInvalid, "holder must be user or agent", nil))
 		return
 	}

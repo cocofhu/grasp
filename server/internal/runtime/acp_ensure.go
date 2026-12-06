@@ -194,7 +194,7 @@ func (c *acpProvider) ensureRootCauseConsistency(ctx context.Context, req NodeRe
 		if err != nil {
 			return "" // required clarified product handled separately
 		}
-		wk := mcp.ClarifiedWorkKind(cr)
+		wk := string(mcp.ClarifiedWorkKind(cr))
 		hasRC := artifactOwnedByNode(c.host, req.RunID, req.Token, req.NodeID, mcp.RootCauseArtifactName)
 		if wk == "" {
 			return prompts.Text(req.Language, prompts.RuntimeRootCauseWorkKindMissing, nil)

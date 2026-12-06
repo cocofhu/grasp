@@ -90,8 +90,8 @@ func TestVisitorLaneDialogueIsItsOwnState(t *testing.T) {
 	}
 }
 
-func turnPhase(st DialogueState, turnID string) string {
-	phase := ""
+func turnPhase(st DialogueState, turnID string) dialoguePhase {
+	var phase dialoguePhase
 	for _, tr := range st.Turns {
 		if tr.TurnID == turnID {
 			phase = tr.Phase

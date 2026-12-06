@@ -92,7 +92,7 @@ func TestCurrentNodesKindAndMode(t *testing.T) {
 	}
 	for id, w := range want {
 		cn, ok := got[id]
-		if !ok || cn.Kind != w[0] || string(cn.Mode) != w[1] || string(cn.State) != w[2] || cn.Name == "" {
+		if !ok || string(cn.Kind) != w[0] || string(cn.Mode) != w[1] || string(cn.State) != w[2] || cn.Name == "" {
 			t.Fatalf("%s: got %+v (ok=%v), want kind/mode/state %v", id, cn, ok, w)
 		}
 	}

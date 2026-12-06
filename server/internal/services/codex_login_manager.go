@@ -12,13 +12,6 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// Codex login states shown on the credentials page.
-const (
-	CodexLoginOK           = "ok"
-	CodexLoginNeedsRelogin = "needs_relogin"
-	CodexLoginNetworkError = "network_error"
-)
-
 const (
 	defaultCodexRefreshLead   = 96 * time.Hour
 	defaultCodexCheckInterval = 10 * time.Minute
@@ -47,7 +40,7 @@ type CodexLoginManagerConfig struct {
 
 type codexLoginState struct {
 	revision uint64
-	status   string
+	status   CodexLoginStatus
 	failures int
 	nextTry  time.Time
 }
@@ -348,7 +341,7 @@ func (m *CodexLoginManager) accessValid(auth *codexoauth.AuthFile) bool {
 
 // state is the status recorded for the login's current revision; a newer
 // revision (the user signed in again) starts clean.
-func (m *CodexLoginManager) state(credentialID string, revision uint64) string {
+func (m *CodexLoginManager) state(credentialID string, revision uint64) CodexLoginStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if st := m.states[credentialID]; st != nil && st.revision == revision {

@@ -80,7 +80,7 @@ func (h *Handlers) CancelCodexDevice(c *gin.Context) {
 		return
 	}
 	h.CodexDevice.Cancel(githubDeviceOwner(c), c.Param("sessionId"))
-	c.JSON(http.StatusOK, gin.H{"status": "cancelled"})
+	c.JSON(http.StatusOK, gin.H{"status": services.CodexDeviceCancelled})
 }
 
 func writeCodexDeviceErr(c *gin.Context, err error) {

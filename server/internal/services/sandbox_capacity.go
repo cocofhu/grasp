@@ -39,7 +39,7 @@ func occupiedSandboxes(db *gorm.DB) *gorm.DB {
 }
 
 func workloadReleasedStatus(status string) bool {
-	return status == "stopped" || status == "exited" || status == "not_found"
+	return status == string(models.SandboxObservationStopped) || status == string(models.SandboxObservationExited) || status == string(models.SandboxObservationNotFound)
 }
 
 func (s *SandboxService) Capacity() (SandboxCapacity, error) {

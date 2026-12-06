@@ -65,7 +65,7 @@ func soloTaskUsage(db *gorm.DB, id string) (SoloTaskUsage, error) {
 	scope := db.Where("source = ? AND thread_id = ?", models.TokenLedgerSourceSolo, id)
 	// Group by the exact key even when the database uses a case-insensitive collation.
 	modelKeyGroup := "HEX(model_key)"
-	if db.Dialector.Name() == "postgres" {
+	if db.Dialector.Name() == gormDialectPostgres {
 		modelKeyGroup = `model_key COLLATE "C"`
 	}
 	if err := scope.Session(&gorm.Session{}).Model(&models.TokenUsageEvent{}).

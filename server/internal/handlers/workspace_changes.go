@@ -56,7 +56,7 @@ func (h *Handlers) serveWorkspaceChanges(c *gin.Context, scope workspacechanges.
 		c.JSON(http.StatusOK, file)
 		return
 	}
-	turn := c.Query("scope") == "turn"
+	turn := c.Query("scope") == string(workspaceChangeQueryScopeTurn)
 	workspace := c.Query("workspace")
 	var current *models.Sandbox
 	if live && !turn && h.Sbx != nil && len(scope.Repos) > 0 {
