@@ -128,4 +128,21 @@ describe('resolveArtifactPreviewBranch (ArtifactPreview routing)', () => {
     })
     expect(branch).toEqual({ kind: 'image' })
   })
+
+  it.each(['video', 'audio', 'pdf', 'file'])('prefers %s over a valid reserved JSON name', (kind) => {
+    expect(resolveArtifactPreviewBranch({ name: 'research.json', kind, content: '{}' })).toEqual({ kind })
+  })
+
+  it('prefers a nonempty HTML artifact over its reserved JSON name', () => {
+    expect(resolveArtifactPreviewBranch({ name: 'research.json', kind: 'html', content: '{}' })).toEqual({ kind: 'html' })
+  })
+
+  it('prefers JSON source for a JSON filename with content even when marked as an image', () => {
+    expect(resolveArtifactPreviewBranch({ name: 'data.json', kind: 'image', content: '{}' })).toEqual({ kind: 'json' })
+    expect(resolveArtifactPreviewBranch({ name: 'data.json', kind: 'image', content: '' })).toEqual({ kind: 'image' })
+  })
+
+  it('returns an empty resolver branch for HTML without content', () => {
+    expect(resolveArtifactPreviewBranch({ name: 'page.html', kind: 'html', content: '' })).toEqual({ kind: 'empty' })
+  })
 })

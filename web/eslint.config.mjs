@@ -1,6 +1,19 @@
 import pluginVue from 'eslint-plugin-vue'
 import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript'
 
+function requireRegistry(components, registry) {
+  const source = String.raw`(^|\u002f)(${components.join('|')})(\.vue)?$`
+  const message = `Use the ${registry} to select this component.`
+  return {
+    'no-restricted-imports': ['error', { patterns: [{ regex: source, message }] }],
+    'no-restricted-syntax': [
+      'error',
+      { selector: `ImportExpression > Literal.source[value=/${source}/]`, message },
+      { selector: `ImportExpression > TemplateLiteral.source > TemplateElement[value.cooked=/${source}/]`, message },
+    ],
+  }
+}
+
 // First-pass: essential Vue + recommended TS (not type-aware). High-noise
 // rules are off so CI can gate on errors without a huge backlog.
 export default defineConfigWithVueTs(
@@ -60,6 +73,34 @@ export default defineConfigWithVueTs(
         },
       ],
     },
+  },
+  {
+    files: ['src/components/chat/ConversationWorkspace.vue'],
+    rules: requireRegistry(
+      [
+        'WorkspaceChangesEntry',
+        'SandboxInfoButton',
+        'ArtifactUnreadMark',
+        'ConversationPanelToggle',
+        'ConversationPanelContent',
+        'ReactArtifactStage',
+      ],
+      'conversation toolbar and panel registries',
+    ),
+  },
+  {
+    files: ['src/components/run/ArtifactPreview.vue'],
+    rules: requireRegistry(
+      [
+        'ArtifactEmptyPreview',
+        'ArtifactFilePreview',
+        'ArtifactJsonPreview',
+        'ArtifactMarkdownPreview',
+        'HtmlPreview',
+        'StructuredArtifactView',
+      ],
+      'artifact preview registry',
+    ),
   },
   // Dead-symbol anti-churn: warn only under src/lib (not views). Keep as warn —
   // do not promote to error or enable for views/knip.

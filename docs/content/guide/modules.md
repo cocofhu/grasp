@@ -149,7 +149,15 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | 加一个对话命令 | `chatcmd`。 |
 | 加一个错误码 | 在 `apperr/codes.go` 声明，经 `cmd/gen-errcodes` 生成类型，再补齐 `errors.json` 的文案。 |
 | 定义一组固定取值 | 声明带 `//grasp:enum` 的具名类型，见根目录 `AGENTS.md` 第 8 条。 |
-| 加会话工具栏按钮、会话面板或产物预览 | 当前在 `ConversationWorkspace` 和 `ArtifactPreview` 中维护，#1493 落地后通过前端登记表注册。 |
+| 加会话工具栏按钮、会话面板或产物预览 | 在前端对应的登记表添加一个条目，并为组件补上挂载和卸载测试。 |
+
+### 会话和产物界面的登记表
+
+工具栏登记表位于 `web/src/lib/chat/conversationToolbarRegistry.ts`。条目声明标识、顺序、图标、标题、适用场景和显示条件。工作区改动入口保留在各自的页头或输入区，沙箱信息沿用 Solo 页头。新增入口时，由该功能提供组件和显示条件。
+
+面板登记表位于 `web/src/lib/chat/conversationPanelRegistry.ts`。条目声明模式、顺序、标题、图标和未读来源。会话外壳负责键盘操作、焦点和面板宽度。切换资源与产物时，面板继续使用当前工作区实例。
+
+产物预览登记表位于 `web/src/lib/run/artifactPreviewRegistry.ts`。条目声明匹配条件和优先顺序。预览外壳保留加载、重试、放大和导出操作。组件卸载时清理自己创建的监听、计时和请求。
 
 ## sandbox-gateway {#gateway}
 

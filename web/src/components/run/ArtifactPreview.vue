@@ -5,8 +5,6 @@ import AppModal from '../ui/AppModal.vue'
 import AppButton from '../ui/AppButton.vue'
 import RefreshStrip from './RefreshStrip.vue'
 import HardLoadLayer from './HardLoadLayer.vue'
-import HtmlPreview from '../ui/HtmlPreview.vue'
-import StructuredArtifactView from './StructuredArtifactView.vue'
 import SelectionAddToChat from './SelectionAddToChat.vue'
 
 import ArtifactVersionSelect from '@/components/ui/ArtifactVersionSelect.vue'
@@ -17,9 +15,9 @@ import {
 } from '@/lib/run/reactArtifactPreview'
 import type { ArtifactPreviewProps, ArtifactPreviewEmit } from '@/lib/run/useArtifactPreview'
 import type { ArtifactVersionChoice } from '@/lib/run/reactArtifactPreview'
+import { artifactPreviewRegistry, isMediaPreviewKind } from '@/lib/run/artifactPreviewRegistry'
 import SlidingTabs from '../ui/SlidingTabs.vue'
 import ArtifactEditor from './editor/ArtifactEditor.vue'
-import ArtifactFilePreview from './ArtifactFilePreview.vue'
 import './editor/artifactEditor.css'
 import { useArtifactEditor } from '@/lib/run/useArtifactEditor'
 import { artifactFormFor, type ArtifactEditorMode } from '@/lib/run/artifactForms'
@@ -87,6 +85,7 @@ const {
   activeIsHtml,
   jsonState,
   previewBranch,
+  previewComponent,
   isStructuredPreview,
   showStructuredUi,
   showRawJson,
@@ -109,15 +108,19 @@ const {
   openDeleteConfirm,
   closeDeleteConfirm,
   confirmDelete,
-  renderMarkdown,
   fmtTime,
 } = useArtifactPreview(props, emit, { annotateSuspended: () => editing.value })
 
-const isMediaFile = computed(() => ['video', 'audio', 'pdf', 'file'].includes(displayArtifact.value?.kind || ''))
+const isMediaFile = computed(() => isMediaPreviewKind(previewBranch.value.kind))
 const mediaFile = computed(() => {
   const file = displayArtifact.value
   return file ? { artifactId: file.id, revision: selectedChoice.value?.revision || file.revision || 1, name: file.name, kind: file.kind, mimeType: file.mimeType, sizeBytes: file.sizeBytes } : null
 })
+
+// The HTML shell also hosts its pending/empty states. Raw mode uses the JSON renderer.
+const htmlPreview = computed(() => previewBranch.value.kind === 'html' ? previewComponent.value : artifactPreviewRegistry.html.component)
+const jsonPreview = computed(() => isStructuredPreview.value ? artifactPreviewRegistry.json.component : previewComponent.value)
+const zoomTextPreview = computed(() => previewBranch.value.kind === 'markdown' ? previewComponent.value : artifactPreviewRegistry.markdown.component)
 
 const editableArtifact = computed(
   () => !!props.editable && !props.shareToken && !!editor.runId.value && isEditableArtifact(props.artifact),
@@ -398,7 +401,7 @@ const htmlCanvasOverlay = computed(
           @update:content="onEditorContent"
         />
       </div>
-      <ArtifactFilePreview v-else-if="isMediaFile && mediaFile" :file="mediaFile" />
+      <component v-else-if="isMediaFile && mediaFile" :is="previewComponent" :file="mediaFile" />
       <template v-else-if="displayArtifact && isImageBranch">
         <div v-if="loadErr" class="flex h-full items-center justify-center text-center text-[12px] text-err" role="alert">
           {{ t('pages.artifactPreview.loadFailed') }}
@@ -425,7 +428,8 @@ const htmlCanvasOverlay = computed(
           class="flex h-full min-h-48 w-full items-center justify-center py-3"
           data-testid="artifact-preview-image-wrap"
         >
-          <img
+          <component
+            :is="previewComponent"
             :src="imageSrc!"
             :alt="displayArtifact.name"
             class="max-h-full max-w-full rounded-md border border-line object-contain shadow-sm"
@@ -457,8 +461,9 @@ const htmlCanvasOverlay = computed(
             {{ t('pages.artifactPreview.retry') }}
           </button>
         </div>
-        <HtmlPreview
+        <component
           v-if="activeIsHtml"
+          :is="htmlPreview"
           :html="activeContent"
           fill-parent
           :inspectable="canAnnotate"
@@ -555,14 +560,15 @@ const htmlCanvasOverlay = computed(
               {{ t('pages.artifactPreview.contentEmpty') }}
             </div>
           </template>
-        </HtmlPreview>
+        </component>
         <div
           v-else-if="showStructuredUi"
           ref="structuredExportRootInline"
           data-testid="structured-artifact-export-root"
           class="structured-artifact-export-root"
         >
-          <StructuredArtifactView
+          <component
+            :is="previewComponent"
             :name="displayArtifact.name"
             :doc="structuredDoc"
             :artifacts="artifacts"
@@ -577,25 +583,26 @@ const htmlCanvasOverlay = computed(
           @dblclick="!blockZoomGesture && (zoom = true)"
         >
           <div v-if="!jsonState.ok" class="fallback-tag">{{ t('pages.artifactPreview.fallbackPlainText') }}</div>
-          <pre v-html="jsonState.html" />
+          <component :is="jsonPreview" :html="jsonState.html" />
         </div>
-        <div
+        <component
           v-else-if="previewBranch.kind === 'markdown' && activeContent"
+          :is="previewComponent"
+          :content="activeContent"
           class="md"
           :class="blockZoomGesture ? '' : 'cursor-zoom-in'"
-          v-html="renderMarkdown(activeContent)"
           @dblclick="!blockZoomGesture && (zoom = true)"
         />
         <div
           v-else-if="!loading && !loadErr"
           class="flex h-full items-center justify-center text-center text-[12px] text-txt3"
         >
-          {{ t('pages.artifactPreview.contentEmpty') }}
+          <component :is="artifactPreviewRegistry.empty.component" :hint="t('pages.artifactPreview.contentEmpty')" />
         </div>
       </template>
       <div v-else class="flex h-full flex-col items-center justify-center gap-3 px-5 text-center text-[12px] leading-6 text-txt3">
         <Icon name="doc" :size="26" class="opacity-60" />
-        <p>{{ emptyHint || t('pages.artifactPreview.emptyHint') }}</p>
+        <component :is="artifactPreviewRegistry.empty.component" :hint="emptyHint || t('pages.artifactPreview.emptyHint')" paragraph />
       </div>
     </div>
   </div>
@@ -614,7 +621,8 @@ const htmlCanvasOverlay = computed(
       data-testid="structured-artifact-export-root-zoom"
       class="structured-artifact-export-root"
     >
-      <StructuredArtifactView
+      <component
+        :is="previewComponent"
         :name="displayArtifact.name"
         :doc="structuredDoc"
         :artifacts="artifacts"
@@ -628,13 +636,13 @@ const htmlCanvasOverlay = computed(
     >
       <template v-if="jsonState">
         <div v-if="!jsonState.ok" class="fallback-tag">{{ t('pages.artifactPreview.fallbackPlainText') }}</div>
-        <pre v-html="jsonState.html" />
+        <component :is="jsonPreview" :html="jsonState.html" />
       </template>
       <div v-else class="py-8 text-center text-[12px] text-txt3">
         {{ t('pages.artifactPreview.contentEmpty') }}
       </div>
     </div>
-    <ArtifactFilePreview v-else-if="isMediaFile && mediaFile" :file="mediaFile" />
+    <component v-else-if="isMediaFile && mediaFile" :is="previewComponent" :file="mediaFile" />
     <div
       v-else-if="displayArtifact && previewBranch.kind === 'image'"
       class="flex min-h-[280px] items-center justify-center"
@@ -659,7 +667,8 @@ const htmlCanvasOverlay = computed(
         {{ t('pages.artifactPreview.loading') }}
       </div>
       <div v-else class="flex h-full min-h-[360px] w-full items-center justify-center p-3">
-        <img
+        <component
+          :is="previewComponent"
           :src="imageSrc!"
           :alt="displayArtifact.name"
           class="max-h-[70vh] max-w-full object-contain"
@@ -667,7 +676,7 @@ const htmlCanvasOverlay = computed(
         />
       </div>
     </div>
-    <div v-else-if="displayArtifact" class="md mx-auto max-w-3xl" v-html="renderMarkdown(activeContent)" />
+    <component v-else-if="displayArtifact" :is="zoomTextPreview" :content="activeContent" class="md mx-auto max-w-3xl" />
     <template #footer>
       <span class="mr-auto text-[11px] text-txt3">
         <template v-if="scope === 'platform' && displayArtifact?.workflowName">{{ displayArtifact.workflowName }} · </template>
