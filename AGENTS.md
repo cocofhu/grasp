@@ -96,6 +96,25 @@ go test ./...
 go test ./internal/runtime/ -count=1 -run 'TestRunAgent|TestReact'
 ```
 
+The schema snapshot uses a fresh SQLite database and disposable MySQL and
+PostgreSQL test databases. From `server/`, run the first two commands to start
+the test services. Run the snapshot once both services are ready.
+
+```bash
+docker run --rm -d --name grasp-test-mysql -p 127.0.0.1:33306:3306 \
+  -e MYSQL_ROOT_PASSWORD=grasp-test -e MYSQL_ROOT_HOST=% mysql:8.4
+docker run --rm -d --name grasp-test-postgres -p 127.0.0.1:35432:5432 \
+  -e POSTGRES_USER=grasp_test -e POSTGRES_PASSWORD=grasp-test postgres:16
+TEST_MYSQL_DSN='root:grasp-test@tcp(127.0.0.1:33306)/' \
+  TEST_POSTGRES_DSN='postgres://grasp_test:grasp-test@127.0.0.1:35432/grasp_test?sslmode=disable' \
+  go test ./internal/database -run TestSchemaSnapshot -count=1 -v
+docker stop grasp-test-mysql grasp-test-postgres
+```
+
+The MySQL test user needs permission to create and drop databases. Use dedicated
+test services for both DSNs. Update the golden files with `-update` only for an
+intentional schema change.
+
 ### `web/**` → `ci-web`
 
 Working directory: `web/` (Node 24).
