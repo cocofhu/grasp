@@ -26,16 +26,7 @@
       "resetFor": "重置 {username} 的密码",
       "saved": "已保存。",
       "errors": {
-        "unavailable": "账号服务暂不可用，请重试。",
-        "setup_complete": "安装已完成，请直接登录。",
-        "invalid_setup_code": "安装码无效或已过期，请重新签发。",
-        "invalid_username": "用户名须为 3–32 位英文字母、数字、点、下划线或连字符。",
-        "invalid_password": "密码至少 12 个字符，最多 72 字节。",
-        "invalid_credentials": "当前密码错误。",
-        "account_exists": "用户名已存在。",
-        "last_admin": "至少保留一名启用的管理员。",
-        "forbidden": "当前账号无权执行此操作。",
-        "rate_limited": "尝试次数过多，请一分钟后重试。"
+        "unavailable": "账号服务暂不可用，请重试。"
       }
     },
     "artifactFiles": {
@@ -830,8 +821,6 @@
             "alias_taken": "别名「{alias}」已被占用，未保存凭据。请换个别名后重试。",
             "credential_unavailable": "目标凭据已被删除或吊销，未保存。",
             "session_not_found": "登录会话已失效（服务可能已重启），请重新获取验证码。",
-            "device_login_disabled": "当前部署未开启 GitHub 登录。",
-            "invalid_target": "只有 github.com 的 GitHub 凭据可以用 GitHub 重新登录。",
             "unknown": "GitHub 登录未完成，请重试。"
           }
         },
@@ -878,9 +867,6 @@
             "alias_taken": "别名「{alias}」已被占用，未保存凭据。请换个别名后重试。",
             "credential_unavailable": "目标凭据已被删除或吊销，未保存。",
             "session_not_found": "登录会话已失效（服务可能已重启），请重新获取验证码。",
-            "device_login_disabled": "当前部署未开启 Codex 设备码登录。",
-            "invalid_target": "只有 Codex 登录凭据可以用设备码重新登录。",
-            "upstream_error": "连接 OpenAI 登录服务失败，请检查网络或代理后重试。",
             "exchange_failed": "换取登录令牌失败，请重试。",
             "invalid_response": "OpenAI 返回的登录信息不完整，请重试。",
             "unknown": "Codex 登录未完成，请重试。"

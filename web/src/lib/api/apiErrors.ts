@@ -38,9 +38,7 @@ export function apiErrorText(body: ErrorBody | null | undefined, fallback: strin
   const serverText = message || oldError || fallback
   if (!code) return serverText
   const translator = i18n.global
-  if (code === 'secrets_key_missing') return translator.t('common.errors.secretsKeyMissing')
-  // Responses without a message predate registered codes, and some reuse a
-  // code with another meaning (a device login's session_not_found).
+  // Responses without a message predate registered codes.
   if (message && migratedCodes.has(code)) {
     return translator.t(`errors.${code}`, errorParams(body?.params, translator.locale.value))
   }

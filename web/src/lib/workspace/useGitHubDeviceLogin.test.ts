@@ -136,14 +136,14 @@ describe('useGitHubDeviceLogin', () => {
 
   it('keeps waiting through transient poll failures and stops on a lost session', async () => {
     mocks.poll.mockRejectedValueOnce(Object.assign(new Error('offline'), { status: 502 }))
-    mocks.poll.mockRejectedValueOnce(Object.assign(new Error('gone'), { status: 404, code: 'session_not_found' }))
+    mocks.poll.mockRejectedValueOnce(Object.assign(new Error('gone'), { status: 404, code: 'device_login_session_not_found' }))
     const { login, scope } = setup()
     await login.start({ name: 'a' })
     await vi.advanceTimersByTimeAsync(5000)
     expect(login.state.value).toBe('waiting')
     await vi.advanceTimersByTimeAsync(5000)
     expect(login.state.value).toBe('error')
-    expect(login.failure.value?.code).toBe('session_not_found')
+    expect(login.failure.value?.code).toBe('device_login_session_not_found')
     scope.stop()
   })
 
