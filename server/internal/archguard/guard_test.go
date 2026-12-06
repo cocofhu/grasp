@@ -1,0 +1,463 @@
+package archguard
+
+import (
+	"fmt"
+	"go/ast"
+	"go/constant"
+	"go/types"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"golang.org/x/tools/go/packages"
+	"gorm.io/gorm/schema"
+
+	"github.com/cocofhu/grasp/internal/models"
+)
+
+type rule string
+
+const (
+	coverageRule rule = "ownership"
+	layerRule    rule = "layers"
+	depRule      rule = "dependencies"
+	cycleRule    rule = "cycles"
+	tableRule    rule = "tables"
+	lineRule     rule = "package lines"
+)
+
+type finding struct {
+	rule     rule
+	key      string // non-empty only for checks with an allowlist
+	location string
+	detail   string
+	lines    int // package size for the ratcheted line check
+}
+
+func (f finding) String() string {
+	if f.key != "" {
+		return fmt.Sprintf("%s: %s [%s: %s]", f.location, f.detail, f.rule, f.key)
+	}
+	return f.location + ": " + f.detail
+}
+
+func TestArchitecture(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsys := os.DirFS(root)
+	var m manifest
+	if err := readJSON(fsys, "modules.json", &m); err != nil {
+		t.Fatal(err)
+	}
+	var allowlist map[string]string
+	if err := readJSON(fsys, "internal/archguard/allowlist.json", &allowlist); err != nil {
+		t.Fatal(err)
+	}
+	findings := inspect(t, root, m, registeredTables(), "./internal/...", "./cmd/...")
+	violations, counts := applyAllowlist(findings, allowlist)
+	if report := os.Getenv("ARCHGUARD_REPORT"); report != "" {
+		if err := appendReport(report, counts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range violations {
+		t.Error(f)
+	}
+}
+
+func registeredTables() []tableInfo {
+	names := schema.NamingStrategy{}
+	var tables []tableInfo
+	for _, model := range models.AllModels() {
+		typ := reflect.TypeOf(model).Elem()
+		name := typ.Name()
+		if typ.PkgPath() == "github.com/cocofhu/grasp/internal/modelrouting" {
+			name = "Model" + name
+		}
+		sql := names.TableName(typ.Name())
+		if named, ok := model.(schema.Tabler); ok {
+			sql = named.TableName()
+		}
+		tables = append(tables, tableInfo{name: name, sql: sql, typeID: typ.PkgPath() + "." + typ.Name()})
+	}
+	return tables
+}
+
+func inspect(t *testing.T, root string, m manifest, tables []tableInfo, patterns ...string) []finding {
+	t.Helper()
+	fsys := os.DirFS(root)
+	files, err := inventory(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owners, findings := m.resolve(fsys, files, tables)
+	pkgs, err := packages.Load(&packages.Config{
+		Dir: root,
+		Mode: packages.NeedName | packages.NeedFiles | packages.NeedSyntax |
+			packages.NeedTypes | packages.NeedTypesInfo,
+		Tests: false,
+	}, patterns...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if packages.PrintErrors(pkgs) != 0 {
+		t.Fatal("cannot type-check packages for archguard")
+	}
+	findings = append(findings, m.inspectPackages(root, pkgs, owners, tables)...)
+	findings = append(findings, m.domainCycles()...)
+	findings = append(findings, packageSizes(files)...)
+	return findings
+}
+
+func (m manifest) inspectPackages(root string, pkgs []*packages.Package, owners ownership, tables []tableInfo) []finding {
+	byType, bySQL := make(map[string]string), make(map[string]string)
+	for _, table := range tables {
+		byType[table.typeID] = table.name
+		bySQL[table.sql] = table.name
+	}
+	seen := make(map[string]bool)
+	unitDecls := make(map[string]bool)
+	var findings []finding
+	report := func(f finding) {
+		id := string(f.rule) + ":" + f.detail
+		if !seen[id] {
+			seen[id] = true
+			findings = append(findings, f)
+		}
+	}
+	// A production import of a testkit package is invalid even if it only
+	// imports the package for its side effects.
+	testkits := make(map[string]string)
+	for _, pkg := range pkgs {
+		for _, filename := range pkg.GoFiles {
+			name := owners.files[within(root, filename)]
+			if m.Modules[name].Layer == "testkit" {
+				testkits[pkg.PkgPath] = name
+			}
+		}
+	}
+	for _, pkg := range pkgs {
+		info := pkg.TypesInfo
+		for _, file := range pkg.Syntax {
+			filename := within(root, pkg.Fset.Position(file.Package).Filename)
+			from := owners.files[filename]
+			if from == "" {
+				continue
+			}
+			for _, spec := range file.Imports {
+				importPath, _ := strconv.Unquote(spec.Path.Value)
+				if to := testkits[importPath]; to != "" {
+					report(finding{rule: layerRule, location: filename, detail: fmt.Sprintf(
+						"module %s imports testkit module %s in production code; import it only from tests", from, to)})
+				}
+			}
+			for _, declaration := range file.Decls {
+				if fn, ok := declaration.(*ast.FuncDecl); ok {
+					obj := info.Defs[fn.Name].(*types.Func)
+					unitDecls[filename+"#"+declarationName(obj)] = true
+				}
+			}
+			var definitions map[ast.Node]bool
+			if m.Modules[from].Layer == "platform" {
+				definitions = tableDefinitions(pkg.PkgPath, file, info, byType)
+			}
+			ast.Inspect(file, func(node ast.Node) bool {
+				var tableName string
+				switch n := node.(type) {
+				case *ast.Ident:
+					obj := info.Uses[n]
+					if !moduleSymbol(obj) {
+						return true
+					}
+					to := owners.files[within(root, pkg.Fset.Position(obj.Pos()).Filename)]
+					if to != "" && from != to {
+						for _, f := range m.checkDependency(filename, from, to) {
+							report(f)
+						}
+					}
+					if typeName, ok := obj.(*types.TypeName); ok && !definitions[n] {
+						tableName = byType[typeID(typeName.Type())]
+					}
+				case *ast.CallExpr:
+					tableName = bySQL[gormTable(info, n)]
+				}
+				if tableName != "" && owners.tables[tableName] != "" && owners.tables[tableName] != from {
+					report(finding{
+						rule: tableRule, key: from + " -> " + tableName, location: filename,
+						detail: fmt.Sprintf("module %s uses table %s owned by %s; go through that module's API",
+							from, tableName, owners.tables[tableName]),
+					})
+				}
+				return true
+			})
+		}
+	}
+	for _, unit := range m.UnitsOfWork {
+		filename, _, _ := strings.Cut(unit, "#")
+		if !unitDecls[unit] || m.Modules[owners.files[filename]].Layer != "app" {
+			findings = append(findings, finding{rule: coverageRule, location: "modules.json",
+				detail: fmt.Sprintf("work unit %q must name an existing app-layer function or method", unit)})
+		}
+	}
+	return findings
+}
+
+// Table declarations and the migration inventory belong to the legacy models
+// registry. Executable references from their methods still count.
+func tableDefinitions(pkg string, file *ast.File, info *types.Info, byType map[string]string) map[ast.Node]bool {
+	marked := make(map[ast.Node]bool)
+	mark := func(node ast.Node) {
+		ast.Inspect(node, func(n ast.Node) bool {
+			if n != nil {
+				marked[n] = true
+			}
+			return true
+		})
+	}
+	for _, declaration := range file.Decls {
+		switch decl := declaration.(type) {
+		case *ast.GenDecl:
+			for _, spec := range decl.Specs {
+				if typ, ok := spec.(*ast.TypeSpec); ok && byType[typeID(info.Defs[typ.Name].Type())] != "" {
+					mark(typ)
+				}
+			}
+		case *ast.FuncDecl:
+			if decl.Recv != nil {
+				receiver := info.TypeOf(decl.Recv.List[0].Type)
+				if byType[typeID(receiver)] != "" {
+					mark(decl.Recv)
+				}
+			}
+			if pkg == "github.com/cocofhu/grasp/internal/models" && decl.Name.Name == "AllModels" {
+				for _, statement := range decl.Body.List {
+					if ret, ok := statement.(*ast.ReturnStmt); ok {
+						mark(ret)
+					}
+				}
+			}
+		}
+	}
+	return marked
+}
+
+func within(root, filename string) string {
+	if filename == "" {
+		return ""
+	}
+	rel, err := filepath.Rel(root, filename)
+	if err != nil {
+		return ""
+	}
+	return filepath.ToSlash(rel)
+}
+
+func moduleSymbol(obj types.Object) bool {
+	if obj == nil || obj.Pkg() == nil {
+		return false
+	}
+	if _, ok := obj.(*types.Func); ok {
+		return true
+	}
+	return obj.Parent() == obj.Pkg().Scope()
+}
+
+func typeID(typ types.Type) string {
+	switch t := types.Unalias(typ).(type) {
+	case *types.Named:
+		if t.Obj().Pkg() != nil {
+			return t.Obj().Pkg().Path() + "." + t.Obj().Name()
+		}
+	case *types.Pointer:
+		return typeID(t.Elem())
+	case *types.Slice:
+		return typeID(t.Elem())
+	case *types.Array:
+		return typeID(t.Elem())
+	}
+	return ""
+}
+
+func declarationName(fn *types.Func) string {
+	if recv := fn.Signature().Recv(); recv != nil {
+		typ := types.Unalias(recv.Type())
+		if ptr, ok := typ.(*types.Pointer); ok {
+			typ = ptr.Elem()
+		}
+		return typ.(*types.Named).Obj().Name() + "." + fn.Name()
+	}
+	return fn.Name()
+}
+
+func gormTable(info *types.Info, call *ast.CallExpr) string {
+	selector, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || selector.Sel.Name != "Table" || len(call.Args) == 0 {
+		return ""
+	}
+	fn, ok := info.Uses[selector.Sel].(*types.Func)
+	if !ok || fn.Pkg().Path() != "gorm.io/gorm" || fn.Signature().Recv() == nil {
+		return ""
+	}
+	argument := info.Types[call.Args[0]].Value
+	if argument == nil || argument.Kind() != constant.String {
+		return ""
+	}
+	return constant.StringVal(argument)
+}
+
+func (m manifest) checkDependency(filename, from, to string) []finding {
+	source, target := m.Modules[from], m.Modules[to]
+	key := from + " -> " + to
+	if source.Layer == "testkit" || target.Layer == "testkit" {
+		// Testkit imports are checked separately using the import declaration.
+		return nil
+	}
+	var result []finding
+	if slices.Index(m.Layers, source.Layer) < slices.Index(m.Layers, target.Layer) {
+		result = append(result, finding{rule: layerRule, key: key, location: filename,
+			detail: fmt.Sprintf("module %s (%s) uses %s (%s); move the orchestration to the higher layer",
+				from, source.Layer, to, target.Layer)})
+	}
+	if target.Layer != "platform" && !slices.Contains(source.Deps, to) {
+		result = append(result, finding{rule: depRule, location: filename,
+			detail: fmt.Sprintf("declare dependency %s in modules.json", key)})
+	}
+	return result
+}
+
+func (m manifest) domainCycles() []finding {
+	forward, reverse := make(map[string][]string), make(map[string][]string)
+	for name, mod := range m.Modules {
+		if mod.Layer != "domain" {
+			continue
+		}
+		for _, other := range mod.Deps {
+			if m.Modules[other].Layer == "domain" {
+				forward[name] = append(forward[name], other)
+				reverse[other] = append(reverse[other], name)
+			}
+		}
+	}
+	seen := make(map[string]bool)
+	var findings []finding
+	for _, start := range slices.Sorted(maps.Keys(forward)) {
+		if seen[start] {
+			continue
+		}
+		upstream := reachable(reverse, start)
+		var members []string
+		for member := range reachable(forward, start) {
+			if upstream[member] {
+				members = append(members, member)
+				seen[member] = true
+			}
+		}
+		if len(members) > 1 {
+			slices.Sort(members)
+			names := strings.Join(members, ", ")
+			findings = append(findings, finding{rule: cycleRule, key: "cycle: " + names, location: "modules.json",
+				detail: "domain modules form a cycle; break dependencies among " + names})
+		}
+	}
+	return findings
+}
+
+func reachable(edges map[string][]string, start string) map[string]bool {
+	seen := make(map[string]bool)
+	var visit func(string)
+	visit = func(node string) {
+		if seen[node] {
+			return
+		}
+		seen[node] = true
+		for _, next := range edges[node] {
+			visit(next)
+		}
+	}
+	visit(start)
+	return seen
+}
+
+func packageSizes(files []sourceFile) []finding {
+	packages := make(map[string]int)
+	for _, file := range files {
+		packages[path.Dir(file.path)] += file.lines
+	}
+	var findings []finding
+	for _, name := range slices.Sorted(maps.Keys(packages)) {
+		if lines := packages[name]; lines > packageLineBudget {
+			findings = append(findings, finding{rule: lineRule, key: name, location: name, lines: lines,
+				detail: fmt.Sprintf("%d non-test lines exceeds the %d-line budget; put new code in a module package",
+					lines, packageLineBudget)})
+		}
+	}
+	return findings
+}
+
+func applyAllowlist(findings []finding, allowlist map[string]string) ([]finding, map[rule]int) {
+	used := make(map[string]bool)
+	counts := make(map[rule]int)
+	var violations []finding
+	for _, f := range findings {
+		entry, ok := allowlist[f.key]
+		if f.key == "" || !ok {
+			violations = append(violations, f)
+			continue
+		}
+		if !used[f.key] {
+			counts[f.rule]++
+			used[f.key] = true
+		}
+		reason := entry
+		if f.rule == lineRule {
+			limit, rest, ok := strings.Cut(entry, ":")
+			cap, err := strconv.Atoi(strings.TrimSpace(limit))
+			if !ok || err != nil || cap <= packageLineBudget {
+				f.detail = "write the cap as a line count above the budget, followed by a colon and a reason"
+				violations = append(violations, f)
+				continue
+			}
+			if f.lines > cap {
+				f.detail += fmt.Sprintf("; recorded cap is %d", cap)
+				violations = append(violations, f)
+			}
+			reason = rest
+		}
+		if strings.TrimSpace(reason) == "" {
+			f.detail = "allowlist entry has no reason"
+			violations = append(violations, f)
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(allowlist)) {
+		if !used[key] {
+			violations = append(violations, finding{rule: coverageRule, location: "allowlist.json",
+				detail: fmt.Sprintf("entry %q matches no finding; remove it", key)})
+		}
+	}
+	return violations, counts
+}
+
+func appendReport(filename string, counts map[rule]int) error {
+	f, err := os.OpenFile(filename, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	if _, err := fmt.Fprint(f, "\n| Archguard check | Allowlist entries |\n| --- | ---: |\n"); err != nil {
+		return err
+	}
+	for _, key := range []rule{layerRule, cycleRule, tableRule, lineRule} {
+		if _, err := fmt.Fprintf(f, "| %s | %d |\n", key, counts[key]); err != nil {
+			return err
+		}
+	}
+	return nil
+}

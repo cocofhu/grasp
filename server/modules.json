@@ -1,0 +1,738 @@
+{
+  "layers": [
+    "platform",
+    "domain",
+    "app",
+    "entry",
+    "root"
+  ],
+  "unitsOfWork": [],
+  "modules": {
+    "agentcatalog": {
+      "layer": "domain",
+      "context": "Agent 与模型",
+      "summary": "Agent 定义、MCP 预设与工作区 Agent 文件",
+      "paths": [
+        "internal/services/agent*.go",
+        "internal/services/mcp_presets.go",
+        "internal/services/onboarding_solo.go",
+        "internal/services/shared_agent.go",
+        "internal/services/workspace_agents_bundle.go",
+        "internal/services/workspace_vcs*.go"
+      ],
+      "tables": [],
+      "deps": [
+        "credential",
+        "inbox",
+        "modelconfig",
+        "nodereg",
+        "onboarding",
+        "runtime",
+        "workflow"
+      ]
+    },
+    "artifact": {
+      "layer": "domain",
+      "context": "产物、预览与工具",
+      "summary": "产物记录、版本与交付",
+      "paths": [
+        "internal/services/artifact*.go"
+      ],
+      "tables": [
+        "Artifact",
+        "ArtifactDelivery",
+        "ArtifactVersion"
+      ],
+      "deps": [
+        "mcp",
+        "preview",
+        "run",
+        "workflow"
+      ]
+    },
+    "audit": {
+      "layer": "domain",
+      "context": "平台通用",
+      "summary": "审计事件记录",
+      "paths": [
+        "internal/services/audit.go"
+      ],
+      "tables": [
+        "AuditEvent"
+      ],
+      "deps": [
+        "run",
+        "workspace"
+      ]
+    },
+    "browser": {
+      "layer": "entry",
+      "context": "入口",
+      "summary": "浏览器连接、页面控制与桌面预览",
+      "paths": [
+        "internal/browser"
+      ],
+      "tables": [],
+      "deps": []
+    },
+    "chatcmd": {
+      "layer": "app",
+      "context": "Solo 与会话",
+      "summary": "对话命令解析及执行约定",
+      "paths": [
+        "internal/chatcmd"
+      ],
+      "tables": [],
+      "deps": []
+    },
+    "chatsession": {
+      "layer": "app",
+      "context": "Solo 与会话",
+      "summary": "对话队列、取消与重连",
+      "paths": [
+        "internal/chatsession"
+      ],
+      "tables": [
+        "ChatPendingTurn"
+      ],
+      "deps": []
+    },
+    "credential": {
+      "layer": "domain",
+      "context": "Agent 与模型",
+      "summary": "工作区密钥与设备授权登录",
+      "paths": [
+        "internal/services/codex_device_flow.go",
+        "internal/services/codex_login_manager.go",
+        "internal/services/codex_login_store.go",
+        "internal/services/credential_domain.go",
+        "internal/services/git_ssh_meta.go",
+        "internal/services/github_device_flow.go",
+        "internal/services/workspace_credentials.go"
+      ],
+      "tables": [
+        "Credential"
+      ],
+      "deps": [
+        "modelconfig",
+        "runtime"
+      ]
+    },
+    "engine": {
+      "layer": "app",
+      "context": "工作流与运行",
+      "summary": "工作流状态机与人工对话编排",
+      "paths": [
+        "internal/engine"
+      ],
+      "tables": [],
+      "deps": [
+        "agentcatalog",
+        "artifact",
+        "audit",
+        "chatcmd",
+        "chatsession",
+        "mcp",
+        "modelconfig",
+        "nodereg",
+        "pagebridge",
+        "preview",
+        "run",
+        "runtime",
+        "share",
+        "solo",
+        "tokenledger",
+        "workflow"
+      ]
+    },
+    "handoff": {
+      "layer": "app",
+      "context": "Solo 与会话",
+      "summary": "跨 Agent 会话的上下文交接",
+      "paths": [
+        "internal/handoff"
+      ],
+      "tables": [],
+      "deps": []
+    },
+    "history": {
+      "layer": "app",
+      "context": "查询与引导",
+      "summary": "跨会话的对话历史查询",
+      "paths": [
+        "internal/services/conversation_history.go"
+      ],
+      "tables": [],
+      "deps": [
+        "artifact",
+        "mcp",
+        "reference",
+        "solo"
+      ]
+    },
+    "http": {
+      "layer": "entry",
+      "context": "入口",
+      "summary": "HTTP 路由与 REST、WebSocket 协议适配",
+      "paths": [
+        "internal/handlers",
+        "internal/router"
+      ],
+      "tables": [],
+      "deps": [
+        "agentcatalog",
+        "artifact",
+        "audit",
+        "browser",
+        "chatcmd",
+        "chatsession",
+        "credential",
+        "engine",
+        "identity",
+        "inbox",
+        "mcp",
+        "modelconfig",
+        "nodereg",
+        "notification",
+        "onboarding",
+        "pagebridge",
+        "preview",
+        "project",
+        "reference",
+        "reporting",
+        "run",
+        "runtime",
+        "sandbox",
+        "share",
+        "solo",
+        "soloflow",
+        "workflow",
+        "workspace",
+        "workspacechanges"
+      ]
+    },
+    "identity": {
+      "layer": "domain",
+      "context": "平台通用",
+      "summary": "安装、账户、会话与认证密钥",
+      "paths": [
+        "internal/auth",
+        "internal/auth/apikey",
+        "internal/services/apikey.go",
+        "internal/services/ssh_keys.go"
+      ],
+      "tables": [
+        "Account",
+        "Installation",
+        "Session",
+        "UserSSHKey",
+        "WorkflowAPIKey"
+      ],
+      "deps": [
+        "sshgateway",
+        "workflow"
+      ]
+    },
+    "inbox": {
+      "layer": "app",
+      "context": "查询与引导",
+      "summary": "门禁与澄清等收件箱查询",
+      "paths": [
+        "internal/services/inbox*.go"
+      ],
+      "tables": [],
+      "deps": [
+        "run",
+        "workflow"
+      ]
+    },
+    "mcp": {
+      "layer": "app",
+      "context": "产物、预览与工具",
+      "summary": "内置 MCP 服务与结构化工具协议",
+      "paths": [
+        "internal/mcp",
+        "internal/mcp/structured"
+      ],
+      "tables": [],
+      "deps": [
+        "pagebridge"
+      ]
+    },
+    "modelconfig": {
+      "layer": "domain",
+      "context": "Agent 与模型",
+      "summary": "模型连接、路由、配置与发现",
+      "paths": [
+        "internal/modelrouting",
+        "internal/services/model_configurations.go",
+        "internal/services/model_connections.go",
+        "internal/services/model_discovery.go",
+        "internal/services/visit_model.go"
+      ],
+      "tables": [
+        "ModelConfiguration",
+        "ModelConnection"
+      ],
+      "deps": [
+        "agentcatalog",
+        "credential",
+        "project",
+        "solo"
+      ]
+    },
+    "nodereg": {
+      "layer": "app",
+      "context": "工作流与运行",
+      "summary": "节点类型与能力登记",
+      "paths": [
+        "internal/nodereg"
+      ],
+      "tables": [],
+      "deps": [
+        "mcp"
+      ]
+    },
+    "notification": {
+      "layer": "domain",
+      "context": "平台通用",
+      "summary": "通知的已读状态与基线",
+      "paths": [
+        "internal/services/notifications.go"
+      ],
+      "tables": [
+        "NotificationBaseline",
+        "NotificationRead"
+      ],
+      "deps": [
+        "run"
+      ]
+    },
+    "onboarding": {
+      "layer": "app",
+      "context": "查询与引导",
+      "summary": "团队初始化与新手引导",
+      "paths": [
+        "internal/services/onboarding.go",
+        "internal/services/onboarding_names.go",
+        "internal/services/team*.go"
+      ],
+      "tables": [],
+      "deps": [
+        "agentcatalog",
+        "credential",
+        "modelconfig",
+        "project",
+        "runtime",
+        "workflow",
+        "workspace"
+      ]
+    },
+    "pagebridge": {
+      "layer": "app",
+      "context": "产物、预览与工具",
+      "summary": "Agent 页面操作与浏览器的会话内转发",
+      "paths": [
+        "internal/pagebridge"
+      ],
+      "tables": [],
+      "deps": []
+    },
+    "platform": {
+      "layer": "platform",
+      "context": "平台基础",
+      "summary": "基础设施与过渡期共享数据类型",
+      "paths": [
+        "internal/acpchunk",
+        "internal/apperr",
+        "internal/archguard",
+        "internal/blob",
+        "internal/clicatalog",
+        "internal/codexoauth",
+        "internal/config",
+        "internal/crypto",
+        "internal/database",
+        "internal/enumguard",
+        "internal/envauth",
+        "internal/filestore",
+        "internal/i18nguard",
+        "internal/lang",
+        "internal/logging",
+        "internal/mcp/mermaidvalidate",
+        "internal/models",
+        "internal/models/nodereg",
+        "internal/opencodecatalog",
+        "internal/previewexpose",
+        "internal/prompts",
+        "internal/services/enums.go",
+        "internal/shutdown",
+        "internal/solobackup",
+        "internal/textutil",
+        "internal/version"
+      ],
+      "tables": [],
+      "deps": [
+        "modelconfig"
+      ]
+    },
+    "preview": {
+      "layer": "domain",
+      "context": "产物、预览与工具",
+      "summary": "应用预览、问题与实时会话",
+      "paths": [
+        "internal/services/issue.go",
+        "internal/services/preview.go",
+        "internal/services/preview_listener.go"
+      ],
+      "tables": [
+        "LiveSession",
+        "PreviewIssue",
+        "RunPreviewPort"
+      ],
+      "deps": [
+        "browser",
+        "mcp",
+        "sandbox",
+        "workflow"
+      ]
+    },
+    "project": {
+      "layer": "domain",
+      "context": "平台通用",
+      "summary": "项目与仓库选择",
+      "paths": [
+        "internal/services/project.go"
+      ],
+      "tables": [
+        "Project"
+      ],
+      "deps": [
+        "runtime",
+        "sandbox",
+        "solo"
+      ]
+    },
+    "reference": {
+      "layer": "app",
+      "context": "Solo 与会话",
+      "summary": "会话、产物与代码的引用搜索",
+      "paths": [
+        "internal/services/solo_reference*.go"
+      ],
+      "tables": [],
+      "deps": [
+        "artifact",
+        "history",
+        "mcp",
+        "project",
+        "run",
+        "runtime",
+        "sandbox",
+        "solo"
+      ]
+    },
+    "reporting": {
+      "layer": "app",
+      "context": "查询与引导",
+      "summary": "看板、平台状态与 Token 用量查询",
+      "paths": [
+        "internal/services/dashboard.go",
+        "internal/services/global_token_stats.go",
+        "internal/services/platform_status.go",
+        "internal/services/token_*.go",
+        "internal/services/workspace_token_stats.go"
+      ],
+      "tables": [],
+      "deps": [
+        "solo",
+        "tokenledger",
+        "workspace"
+      ]
+    },
+    "root": {
+      "layer": "root",
+      "context": "组合根",
+      "summary": "服务装配、诊断和代码生成命令",
+      "paths": [
+        "cmd/acpsmoke",
+        "cmd/doctor",
+        "cmd/gen-configdoc",
+        "cmd/gen-errcodes",
+        "cmd/gen-nodereg",
+        "cmd/server"
+      ],
+      "tables": [],
+      "deps": [
+        "agentcatalog",
+        "artifact",
+        "audit",
+        "browser",
+        "credential",
+        "engine",
+        "history",
+        "http",
+        "identity",
+        "mcp",
+        "modelconfig",
+        "nodereg",
+        "notification",
+        "onboarding",
+        "pagebridge",
+        "preview",
+        "project",
+        "reporting",
+        "run",
+        "runtime",
+        "sandbox",
+        "share",
+        "solo",
+        "soloflow",
+        "sshgateway",
+        "tokenledger",
+        "workflow",
+        "workspace",
+        "workspacechanges"
+      ]
+    },
+    "run": {
+      "layer": "domain",
+      "context": "工作流与运行",
+      "summary": "运行、节点记录、门禁与运行引用",
+      "paths": [
+        "internal/services/conversation_chain.go",
+        "internal/services/effective_caps.go",
+        "internal/services/run*.go"
+      ],
+      "tables": [
+        "Gate",
+        "ReactConversation",
+        "Run",
+        "RunReference",
+        "RunVariable",
+        "StateRun"
+      ],
+      "deps": [
+        "inbox",
+        "runtime",
+        "workflow",
+        "workspacechanges"
+      ]
+    },
+    "runtime": {
+      "layer": "app",
+      "context": "沙箱与执行",
+      "summary": "Agent 回合执行",
+      "paths": [
+        "internal/runtime"
+      ],
+      "tables": [],
+      "deps": [
+        "chatcmd",
+        "chatsession",
+        "handoff",
+        "mcp",
+        "modelconfig",
+        "nodereg",
+        "workspacechanges"
+      ]
+    },
+    "sandbox": {
+      "layer": "domain",
+      "context": "沙箱与执行",
+      "summary": "沙箱状态、容量、绑定与日志",
+      "paths": [
+        "internal/services/language.go",
+        "internal/services/maintenance.go",
+        "internal/services/preview_guest.go",
+        "internal/services/sandbox*.go",
+        "internal/services/turn_*.go",
+        "internal/services/workspace_changes.go"
+      ],
+      "tables": [
+        "Sandbox",
+        "SandboxLog"
+      ],
+      "deps": [
+        "agentcatalog",
+        "artifact",
+        "chatcmd",
+        "chatsession",
+        "mcp",
+        "modelconfig",
+        "preview",
+        "runtime",
+        "solo",
+        "soloflow",
+        "tokenledger",
+        "workflow",
+        "workspacechanges"
+      ]
+    },
+    "sandboxgw": {
+      "layer": "platform",
+      "context": "沙箱与执行",
+      "summary": "沙箱网关、SSH 与 WSP 客户端",
+      "paths": [
+        "internal/sandbox"
+      ],
+      "tables": [],
+      "deps": []
+    },
+    "share": {
+      "layer": "domain",
+      "context": "产物、预览与工具",
+      "summary": "公开门禁链接和嵌入会话",
+      "paths": [
+        "internal/embed",
+        "internal/gateshare"
+      ],
+      "tables": [
+        "EmbedSession",
+        "EmbedTicket",
+        "GateShareLink",
+        "GateShareNonce",
+        "GateSharePreviewTicket",
+        "GateShareVisitorConversation"
+      ],
+      "deps": [
+        "audit",
+        "inbox",
+        "run"
+      ]
+    },
+    "solo": {
+      "layer": "domain",
+      "context": "Solo 与会话",
+      "summary": "Solo 会话与消息",
+      "paths": [
+        "internal/services/service_tier.go",
+        "internal/services/solo*.go"
+      ],
+      "tables": [
+        "SoloMessage",
+        "SoloSession"
+      ],
+      "deps": [
+        "agentcatalog",
+        "artifact",
+        "chatcmd",
+        "chatsession",
+        "history",
+        "mcp",
+        "modelconfig",
+        "project",
+        "reference",
+        "reporting",
+        "run",
+        "runtime",
+        "sandbox",
+        "soloflow",
+        "workspacechanges"
+      ]
+    },
+    "soloflow": {
+      "layer": "app",
+      "context": "Solo 与会话",
+      "summary": "Solo 专用的沙箱会话编排",
+      "paths": [
+        "internal/services/sandbox_solo*.go"
+      ],
+      "tables": [],
+      "deps": [
+        "agentcatalog",
+        "mcp",
+        "modelconfig",
+        "runtime",
+        "sandbox",
+        "solo"
+      ]
+    },
+    "sshgateway": {
+      "layer": "entry",
+      "context": "入口",
+      "summary": "沙箱 SSH 接入与客户端认证",
+      "paths": [
+        "internal/sshgateway"
+      ],
+      "tables": [],
+      "deps": []
+    },
+    "testkit": {
+      "layer": "testkit",
+      "context": "",
+      "summary": "测试专用的数据库、认证及模块辅助代码",
+      "paths": [
+        "internal/authtest",
+        "internal/databasetest",
+        "internal/mcp/mcptest",
+        "internal/sandbox/sandboxtest",
+        "internal/tokenledger/ledgertest"
+      ],
+      "tables": [],
+      "deps": []
+    },
+    "tokenledger": {
+      "layer": "domain",
+      "context": "平台通用",
+      "summary": "Token 用量账本与汇总",
+      "paths": [
+        "internal/tokenledger"
+      ],
+      "tables": [
+        "TokenUsageEvent",
+        "TokenUsageReport"
+      ],
+      "deps": []
+    },
+    "workflow": {
+      "layer": "domain",
+      "context": "工作流与运行",
+      "summary": "工作流定义、版本与图",
+      "paths": [
+        "internal/services/graph_*.go",
+        "internal/services/workflow*.go"
+      ],
+      "tables": [
+        "WorkflowDef",
+        "WorkflowVersion"
+      ],
+      "deps": [
+        "agentcatalog",
+        "nodereg",
+        "workspace"
+      ]
+    },
+    "workspace": {
+      "layer": "domain",
+      "context": "平台通用",
+      "summary": "工作区、设置与变量",
+      "paths": [
+        "internal/services/settings.go",
+        "internal/services/workspace.go",
+        "internal/services/workspace_vars.go"
+      ],
+      "tables": [
+        "Setting",
+        "Workspace"
+      ],
+      "deps": [
+        "reporting"
+      ]
+    },
+    "workspacechanges": {
+      "layer": "domain",
+      "context": "产物、预览与工具",
+      "summary": "工作区基线、快照与差异数据",
+      "paths": [
+        "internal/workspacechanges"
+      ],
+      "tables": [
+        "WorkspaceChangeBaseline",
+        "WorkspaceChangeContent",
+        "WorkspaceChangeGarbage",
+        "WorkspaceChangeSnapshot"
+      ],
+      "deps": []
+    }
+  }
+}
