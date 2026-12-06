@@ -36,7 +36,7 @@ func (s *ModelConnectionService) DiscoverModels(ctx context.Context, id string) 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.validateConnection(&connection); err != nil || connection.State != string(models.ModelRoutingStateActive) {
+	if err := s.validateConnection(&connection); err != nil || connection.State != models.ModelRoutingStateActive {
 		return nil, fmt.Errorf("%w: connection is not active or valid", ErrModelDiscovery)
 	}
 	credential, err := s.modelCredential(connection.CredentialID)
@@ -83,7 +83,7 @@ func (s *ModelConnectionService) DiscoverModels(ctx context.Context, id string) 
 			return nil, fmt.Errorf("%w: invalid request", ErrModelDiscovery)
 		}
 		req.Header.Set("Accept", "application/json")
-		if connection.Auth.Scheme == "x-api-key" {
+		if connection.Auth.Scheme == modelrouting.AuthAPIKey {
 			req.Header.Set("x-api-key", strings.TrimSpace(secret))
 		} else {
 			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(secret))
@@ -149,7 +149,7 @@ type discoveredModel map[string]json.RawMessage
 
 func (row discoveredModel) model() modelrouting.Model {
 	model := modelrouting.Model{
-		ID: row.stringValue("id"), Name: row.stringValue("name", "display_name"), Source: string(models.ModelCatalogSourceDiscovered),
+		ID: row.stringValue("id"), Name: row.stringValue("name", "display_name"), Source: models.ModelCatalogSourceDiscovered,
 		ContextWindow: row.positiveInt("context_window", "max_input_tokens"),
 		MaxTokens:     row.positiveInt("max_tokens", "max_output_tokens"),
 	}

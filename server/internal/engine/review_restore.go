@@ -17,8 +17,8 @@ const (
 	pendingSurfaceReview  = "workflow.review"
 )
 
-func pendingSurface(kind sessionKind) string {
-	if kind == sessionKindClarify {
+func pendingSurface(kind models.ConversationKind) string {
+	if kind == models.ConversationKindClarify {
 		return pendingSurfaceClarify
 	}
 	return pendingSurfaceReview
@@ -28,7 +28,7 @@ func pendingSurface(kind sessionKind) string {
 // the previous process exited back into their sessions, in order. Call it once
 // at startup, after the provider hooks are wired.
 func (e *Engine) RestoreQueuedTurns() {
-	for _, kind := range []sessionKind{sessionKindClarify, sessionKindReview} {
+	for _, kind := range []models.ConversationKind{models.ConversationKindClarify, models.ConversationKindReview} {
 		surface := pendingSurface(kind)
 		sessions, keys, err := e.pendingTurns.Load(surface)
 		if err != nil {
@@ -41,7 +41,7 @@ func (e *Engine) RestoreQueuedTurns() {
 	}
 }
 
-func (e *Engine) restoreReviewSession(kind sessionKind, key string, stored []chatsession.PendingTurn) {
+func (e *Engine) restoreReviewSession(kind models.ConversationKind, key string, stored []chatsession.PendingTurn) {
 	surface := pendingSurface(kind)
 	runID, producerID, ok := strings.Cut(key, "|")
 	var items []*reviewQueueItem
@@ -65,7 +65,7 @@ func (e *Engine) restoreReviewSession(kind sessionKind, key string, stored []cha
 		}
 		items = append(items, &it)
 	}
-	if len(items) > 0 && kind == sessionKindClarify && e.errIfClarifyVisitEnded(runID, producerID, false, nil) != nil {
+	if len(items) > 0 && kind == models.ConversationKindClarify && e.errIfClarifyVisitEnded(runID, producerID, false, nil) != nil {
 		log.Info().Str("run_id", runID).Str("node_id", producerID).Int("turns", len(items)).
 			Msg("queued clarify turns dropped: the visit ended")
 		items = nil
@@ -88,7 +88,7 @@ func (e *Engine) restoreReviewSession(kind sessionKind, key string, stored []cha
 // settleInterruptedReviewTurn closes a turn the restart cut off with a
 // retryable failure reply. It reports false when the turn's human message
 // never reached the transcript, so it can simply run again.
-func (e *Engine) settleInterruptedReviewTurn(runID, producerID string, kind sessionKind, it *reviewQueueItem, enqueuedAt time.Time) bool {
+func (e *Engine) settleInterruptedReviewTurn(runID, producerID string, kind models.ConversationKind, it *reviewQueueItem, enqueuedAt time.Time) bool {
 	var conv models.ReactConversation
 	if err := e.db.Where("run_id = ? AND node_id = ?", runID, producerID).
 		Order("iteration desc, id desc").First(&conv).Error; err != nil {
@@ -101,7 +101,7 @@ func (e *Engine) settleInterruptedReviewTurn(runID, producerID string, kind sess
 	if idx == len(conv.Messages)-1 && !conv.Done {
 		human := conv.Messages[idx]
 		stopped, kindOfFailure := prompts.NodeReviewRestartStopped, models.ReplyFailureReviewEdit
-		if kind == sessionKindClarify {
+		if kind == models.ConversationKindClarify {
 			stopped, kindOfFailure = prompts.NodeClarifyRestartStopped, models.ReplyFailureClarifyReply
 		}
 		text := prompts.Text(e.nodeLanguageOf(runID, producerID), stopped, nil)

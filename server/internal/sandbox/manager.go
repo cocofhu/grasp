@@ -863,7 +863,7 @@ func (m *Manager) ListStatuses(ctx context.Context) (map[string]string, error) {
 	}
 	out := make(map[string]string, len(all))
 	for i := range all {
-		out[all[i].ID] = normalizeGWStatus(all[i].Status)
+		out[all[i].ID] = normalizeGWStatus(string(all[i].Status))
 	}
 	return out, nil
 }

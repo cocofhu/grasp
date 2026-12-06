@@ -130,11 +130,11 @@ type SandboxOptions struct {
 // SandboxView is the API shape: the persisted record plus live-derived flags.
 type SandboxView struct {
 	models.Sandbox
-	ContainerStatus string `json:"containerStatus"`
-	Busy            bool   `json:"busy"`
-	Connected       bool   `json:"connected"`
-	HasCodeServer   bool   `json:"hasCodeServer"`
-	HasACP          bool   `json:"hasAcp"`
+	ContainerStatus models.SandboxObservationStatus `json:"containerStatus"`
+	Busy            bool                            `json:"busy"`
+	Connected       bool                            `json:"connected"`
+	HasCodeServer   bool                            `json:"hasCodeServer"`
+	HasACP          bool                            `json:"hasAcp"`
 	// Password is the sandbox Token also injected as ROOT_PASSWORD /
 	// ACP_BRIDGE_PASSWORD. Exposed so operators can log into
 	// code-server / ACP when opening the published host:port directly

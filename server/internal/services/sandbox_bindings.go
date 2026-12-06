@@ -61,7 +61,7 @@ func (s *SandboxService) currentBindingFingerprints(agent Agent, repos []models.
 }
 
 func (s *SandboxService) currentSandboxBindings(agent Agent, repos []models.SessionRepo) (sandboxBindings, error) {
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != string(models.ModelBindingConfiguration) || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != models.ModelBindingConfiguration || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
 		return sandboxBindings{}, errNoModelConfiguration
 	}
 	_, repoCreds := s.repoGit(repos)

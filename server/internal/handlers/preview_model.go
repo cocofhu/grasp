@@ -42,15 +42,15 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 	unavailable := make([]string, 0)
 	cliFailed := false
 	for _, config := range configs {
-		if config.State != string(models.ModelRoutingStateActive) || !modelrouting.HasConfiguration(agent.ModelBinding, config.ID) {
+		if config.State != models.ModelRoutingStateActive || !modelrouting.HasConfiguration(agent.ModelBinding, config.ID) {
 			continue
 		}
 		binding := &config.Binding
 		credentialID := binding.CredentialID
 		var original *modelrouting.Connection
-		if binding.Kind == string(models.ModelBindingConnection) {
+		if binding.Kind == models.ModelBindingConnection {
 			conn, err := h.ModelConnections.Get(binding.ConnectionID)
-			if err == nil && conn.State == string(models.ModelRoutingStateActive) {
+			if err == nil && conn.State == models.ModelRoutingStateActive {
 				credentialID = conn.CredentialID
 				original = &conn
 				if connectionModels[conn.ID] == nil {
@@ -71,19 +71,20 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 			}
 		}
 		site := ""
-		if binding.Kind == string(models.ModelBindingPlatform) {
+		if binding.Kind == models.ModelBindingPlatform {
 			site = binding.ToolSettings.Site
 		}
-		key := clicatalog.CatalogKey(config.Backend, site)
+		backend := string(config.Backend)
+		key := clicatalog.CatalogKey(backend, site)
 		if _, loaded := cli[key]; !loaded {
-			models, err := h.cliSiteModels(c.Request.Context(), config.Backend, site)
+			models, err := h.cliSiteModels(c.Request.Context(), backend, site)
 			cli[key] = models
 			cliFailed = cliFailed || err != nil
 		}
 		efforts[config.ID] = make(map[string][]string)
 		for _, id := range append([]string{binding.ModelID}, binding.AuxiliaryModelIDs...) {
-			options := modelrouting.ReasoningEfforts(config.Backend, id, original)
-			if config.Backend == string(models.AcpBackendOpenCode) {
+			options := modelrouting.ReasoningEfforts(backend, id, original)
+			if config.Backend == models.AcpBackendOpenCode {
 				options = modelrouting.SessionEffortChoices(options, binding.ToolSettings.ModelEfforts[id])
 			}
 			efforts[config.ID][id] = options
@@ -100,7 +101,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 		pickerConnections = append(pickerConnections, conn)
 	}
 	var agentBinding *modelrouting.Binding
-	if binding := agent.ModelBinding; binding != nil && binding.Kind == string(models.ModelBindingConfiguration) {
+	if binding := agent.ModelBinding; binding != nil && binding.Kind == models.ModelBindingConfiguration {
 		agentBinding = &modelrouting.Binding{
 			Kind: binding.Kind, ConfigurationID: binding.ConfigurationID,
 			ConfigurationIDs: binding.ConfigurationIDs, AllConfigurations: binding.AllConfigurations,

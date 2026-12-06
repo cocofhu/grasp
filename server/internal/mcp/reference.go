@@ -78,12 +78,12 @@ func (h *Host) readReference(runID, token string, args map[string]any) (string, 
 	if ref == "" {
 		return "read_reference failed: ref is required", true
 	}
-	req := ConversationHistoryRequest{View: asString(args["view"]), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
+	req := ConversationHistoryRequest{View: models.ConversationHistoryView(asString(args["view"])), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
 		Language: h.ActiveLanguage(runID)}
-	if req.View == "" {
-		req.View = "summary"
+	if req.View == models.ConversationHistoryViewUnset {
+		req.View = models.ConversationHistoryViewSummary
 	}
-	if req.View != string(models.ConversationHistoryViewSummary) && req.View != string(models.ConversationHistoryViewMessages) {
+	if req.View != models.ConversationHistoryViewSummary && req.View != models.ConversationHistoryViewMessages {
 		return "read_reference failed: view must be summary or messages", true
 	}
 	if req.Limit == 0 {

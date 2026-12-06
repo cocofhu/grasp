@@ -353,7 +353,7 @@ func TestContainerSandboxesAreNeverIdleReclaimed(t *testing.T) {
 		for _, purpose := range []string{"solo", "run"} {
 			t.Run(driver+"/"+purpose, func(t *testing.T) {
 				f := newStopFixture(t)
-				f.fg.Driver = driver
+				f.fg.Driver = sandbox.Driver(driver)
 				row := f.recovery(t)
 				f.db.Model(&models.Sandbox{}).Where("id = ?", row.ID).Update("purpose", purpose)
 				expireModelIdle(t, f.sbx, row.ID)

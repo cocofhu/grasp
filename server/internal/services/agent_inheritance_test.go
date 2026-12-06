@@ -34,7 +34,7 @@ func TestAgentMissingInheritanceSwitchesUseCurrentDefaultsWithoutWriting(t *test
 		t.Fatal("missing switches did not select workspace defaults")
 	}
 	effective := agents.Effective(agent)
-	if string(effective.AcpBackend) != configuration.Backend || effective.ModelBinding.ConfigurationID != configuration.ID {
+	if string(effective.AcpBackend) != string(configuration.Backend) || effective.ModelBinding.ConfigurationID != configuration.ID {
 		t.Fatal("missing switches selected local values instead of current defaults")
 	}
 	after, err := os.ReadFile(file)

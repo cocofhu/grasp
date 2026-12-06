@@ -101,12 +101,12 @@ func knobs() []knob {
 
 // SettingItem is the API shape for one effective knob.
 type SettingItem struct {
-	Key    string `json:"key"`
-	Value  int    `json:"value"`
-	Min    int    `json:"min"`
-	Max    int    `json:"max,omitempty"`
-	Source string `json:"source"` // env | db | config
-	Locked bool   `json:"locked"` // true when pinned by an env var (UI read-only)
+	Key    string        `json:"key"`
+	Value  int           `json:"value"`
+	Min    int           `json:"min"`
+	Max    int           `json:"max,omitempty"`
+	Source settingSource `json:"source"` // env | db | config
+	Locked bool          `json:"locked"` // true when pinned by an env var (UI read-only)
 }
 
 // Effective returns every knob's current effective value with provenance.
@@ -146,15 +146,15 @@ func (s *SettingsService) Brand() BrandSettings {
 // resolve applies the precedence env > DB > config(file/default) for one knob.
 // The config snapshot already folds env over file over default, so when a knob
 // is env-locked its config value is exactly the env value.
-func (s *SettingsService) resolve(k knob, cfg *config.Config) (value int, source string, locked bool) {
+func (s *SettingsService) resolve(k knob, cfg *config.Config) (value int, source settingSource, locked bool) {
 	cfgVal := k.fromCfg(cfg)
 	if k.envVar != "" && os.Getenv(k.envVar) != "" {
-		return cfgVal, string(settingSourceEnv), true
+		return cfgVal, settingSourceEnv, true
 	}
 	if v, ok := s.dbInt(k.key); ok {
-		return v, string(settingSourceDB), false
+		return v, settingSourceDB, false
 	}
-	return cfgVal, string(settingSourceConfig), false
+	return cfgVal, settingSourceConfig, false
 }
 
 // UpdateWithBrand validates the complete patch before writing, then persists
@@ -239,7 +239,7 @@ func (s *SettingsService) apply() {
 	for _, it := range s.Effective() {
 		m[it.Key] = it.Value
 		if it.Key == KeyAgentIdleMin {
-			idleFromCfg = it.Source != string(settingSourceDB)
+			idleFromCfg = it.Source != settingSourceDB
 		}
 	}
 	if s.conc != nil {

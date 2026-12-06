@@ -21,8 +21,8 @@ func currentCredential(row models.Credential) bool {
 	if row.BuiltinSlot != "" || row.SecretRevision < 1 || row.Name == "" || strings.TrimSpace(row.Name) != row.Name {
 		return false
 	}
-	in := CredentialInput{Purpose: string(row.Purpose), Type: string(row.Type), Issuer: row.Issuer, Provider: row.Provider, ToolID: row.ToolID, SecretKind: string(row.SecretKind), Host: row.Host, EnvKey: row.EnvKey, Metadata: row.Metadata}
-	if normalizeCredentialDomainInput(&in) != nil || in.Purpose != string(row.Purpose) || in.Type != string(row.Type) || in.ToolID != row.ToolID || in.SecretKind != string(row.SecretKind) || in.Issuer != row.Issuer || in.Provider != row.Provider || in.Host != row.Host {
+	in := CredentialInput{Purpose: row.Purpose, Type: row.Type, Issuer: row.Issuer, Provider: row.Provider, ToolID: row.ToolID, SecretKind: row.SecretKind, Host: row.Host, EnvKey: row.EnvKey, Metadata: row.Metadata}
+	if normalizeCredentialDomainInput(&in) != nil || in.Purpose != row.Purpose || in.Type != row.Type || in.ToolID != row.ToolID || in.SecretKind != row.SecretKind || in.Issuer != row.Issuer || in.Provider != row.Provider || in.Host != row.Host {
 		return false
 	}
 	if !validCredentialEnvKey(row.EnvKey) {
@@ -38,31 +38,31 @@ func currentCredential(row models.Credential) bool {
 }
 
 func normalizeCredentialDomainInput(in *CredentialInput) error {
-	in.Purpose = strings.ToLower(strings.TrimSpace(in.Purpose))
-	in.Type = strings.ToLower(strings.TrimSpace(in.Type))
+	in.Purpose = models.CredentialPurpose(strings.ToLower(strings.TrimSpace(string(in.Purpose))))
+	in.Type = models.CredentialType(strings.ToLower(strings.TrimSpace(string(in.Type))))
 	in.Provider = strings.TrimSpace(in.Provider)
 	in.Issuer = strings.TrimSpace(in.Issuer)
 	in.ToolID = strings.TrimSpace(in.ToolID)
-	in.SecretKind = strings.TrimSpace(in.SecretKind)
-	if in.Purpose == "" {
+	in.SecretKind = models.CredentialSecretKind(strings.TrimSpace(string(in.SecretKind)))
+	if in.Purpose == models.CredentialPurposeUnset {
 		return ErrCredentialPurpose
 	}
 	switch in.Purpose {
-	case string(models.CredentialPurposeModelAPI):
+	case models.CredentialPurposeModelAPI:
 		if in.ToolID != "" || in.EnvKey != "" || len(in.Metadata) != 0 {
 			return ErrCredentialPurpose
 		}
-		in.Type = string(models.CredentialTypeAI)
+		in.Type = models.CredentialTypeAI
 		if in.Provider == "" {
 			in.Provider = in.Issuer
 		}
-		if in.SecretKind == "" {
-			in.SecretKind = string(models.CredentialSecretKindAPIKey)
+		if in.SecretKind == models.CredentialSecretKindUnset {
+			in.SecretKind = models.CredentialSecretKindAPIKey
 		}
-		if in.SecretKind != string(models.CredentialSecretKindAPIKey) && in.SecretKind != string(models.CredentialSecretKindToken) {
+		if in.SecretKind != models.CredentialSecretKindAPIKey && in.SecretKind != models.CredentialSecretKindToken {
 			return ErrCredentialPurpose
 		}
-	case string(models.CredentialPurposeToolAuth):
+	case models.CredentialPurposeToolAuth:
 		capability, ok := modelrouting.CapabilityFor(in.ToolID)
 		if !ok {
 			return ErrCredentialPurpose
@@ -76,47 +76,47 @@ func normalizeCredentialDomainInput(in *CredentialInput) error {
 		if !platform {
 			return ErrCredentialPurpose
 		}
-		in.Type, in.Provider = string(models.CredentialTypeAI), in.ToolID
+		in.Type, in.Provider = models.CredentialTypeAI, in.ToolID
 		if in.Issuer == "" {
 			in.Issuer = in.ToolID
 		}
-		if in.SecretKind == "" {
-			in.SecretKind = string(models.CredentialSecretKindAPIKey)
+		if in.SecretKind == models.CredentialSecretKindUnset {
+			in.SecretKind = models.CredentialSecretKindAPIKey
 			if in.ToolID == string(models.AcpBackendCodex) {
-				in.SecretKind = string(models.CredentialSecretKindLoginFile)
+				in.SecretKind = models.CredentialSecretKindLoginFile
 			} else if in.ToolID == string(models.AcpBackendTrae) {
-				in.SecretKind = string(models.CredentialSecretKindToken)
+				in.SecretKind = models.CredentialSecretKindToken
 			}
 		}
-		if in.ToolID == string(models.AcpBackendCodex) && in.SecretKind != string(models.CredentialSecretKindLoginFile) {
+		if in.ToolID == string(models.AcpBackendCodex) && in.SecretKind != models.CredentialSecretKindLoginFile {
 			return ErrCredentialPurpose
 		}
-		if (in.ToolID == string(models.AcpBackendOpenCode) || in.ToolID == string(models.AcpBackendDeepSeekHarness) || in.ToolID == string(models.AcpBackendKimiCode)) && in.SecretKind != string(models.CredentialSecretKindAPIKey) {
+		if (in.ToolID == string(models.AcpBackendOpenCode) || in.ToolID == string(models.AcpBackendDeepSeekHarness) || in.ToolID == string(models.AcpBackendKimiCode)) && in.SecretKind != models.CredentialSecretKindAPIKey {
 			return ErrCredentialPurpose
 		}
-		if in.ToolID != string(models.AcpBackendCodex) && in.SecretKind != string(models.CredentialSecretKindAPIKey) && in.SecretKind != string(models.CredentialSecretKindToken) {
+		if in.ToolID != string(models.AcpBackendCodex) && in.SecretKind != models.CredentialSecretKindAPIKey && in.SecretKind != models.CredentialSecretKindToken {
 			return ErrCredentialPurpose
 		}
-	case string(models.CredentialPurposeGit):
-		in.Type = string(models.CredentialTypeGit)
-		if in.SecretKind == "" {
-			in.SecretKind = string(models.CredentialSecretKindToken)
+	case models.CredentialPurposeGit:
+		in.Type = models.CredentialTypeGit
+		if in.SecretKind == models.CredentialSecretKindUnset {
+			in.SecretKind = models.CredentialSecretKindToken
 		}
-		if in.SecretKind != string(models.CredentialSecretKindToken) && in.SecretKind != string(models.CredentialSecretKindAPIKey) {
+		if in.SecretKind != models.CredentialSecretKindToken && in.SecretKind != models.CredentialSecretKindAPIKey {
 			return ErrCredentialPurpose
 		}
-	case string(models.CredentialPurposeSSH):
-		in.Type = string(models.CredentialTypeSSH)
-		if in.SecretKind == "" {
-			in.SecretKind = string(models.CredentialSecretKindSSHPrivateKey)
+	case models.CredentialPurposeSSH:
+		in.Type = models.CredentialTypeSSH
+		if in.SecretKind == models.CredentialSecretKindUnset {
+			in.SecretKind = models.CredentialSecretKindSSHPrivateKey
 		}
-		if in.SecretKind != string(models.CredentialSecretKindSSHPrivateKey) {
+		if in.SecretKind != models.CredentialSecretKindSSHPrivateKey {
 			return ErrCredentialPurpose
 		}
-	case string(models.CredentialPurposeMCP), string(models.CredentialPurposeCustom):
-		in.Type = in.Purpose
-		if in.SecretKind == "" {
-			in.SecretKind = string(models.CredentialSecretKindToken)
+	case models.CredentialPurposeMCP, models.CredentialPurposeCustom:
+		in.Type = models.CredentialType(in.Purpose)
+		if in.SecretKind == models.CredentialSecretKindUnset {
+			in.SecretKind = models.CredentialSecretKindToken
 		}
 	default:
 		return ErrCredentialPurpose
@@ -124,7 +124,7 @@ func normalizeCredentialDomainInput(in *CredentialInput) error {
 	if in.Issuer == "" {
 		in.Issuer = in.Provider
 	}
-	if in.Purpose == string(models.CredentialPurposeGit) {
+	if in.Purpose == models.CredentialPurposeGit {
 		var err error
 		in.Host, err = models.NormalizeGitCredentialHost(in.Provider, in.Host)
 		if err != nil {

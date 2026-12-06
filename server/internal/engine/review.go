@@ -223,7 +223,7 @@ func (e *Engine) GateReactReviseIDAs(owner, runID, gateNodeID, clientMessageID, 
 	if !ok || !rp.HasLiveSession(runID, producerID) {
 		return ErrUpstreamSessionGone
 	}
-	_, err = e.enqueueReactTurn(runID, producerID, text, images, annotations, "gate", gateNodeID, sessionKindReview, false, owner, false, clientMessageID, refs...)
+	_, err = e.enqueueReactTurn(runID, producerID, text, images, annotations, "gate", gateNodeID, models.ConversationKindReview, false, owner, false, clientMessageID, refs...)
 	return err
 }
 

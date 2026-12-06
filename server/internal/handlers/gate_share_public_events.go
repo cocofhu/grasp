@@ -258,11 +258,11 @@ func isDialogueFrameFor(raw []byte, producerID, lane string) bool {
 		return false
 	}
 	var head struct {
-		Type   string `json:"type"`
-		NodeID string `json:"nodeId"`
-		Lane   string `json:"lane"`
+		Type   models.PublicRunFrameKind `json:"type"`
+		NodeID string                    `json:"nodeId"`
+		Lane   string                    `json:"lane"`
 	}
-	return json.Unmarshal(raw, &head) == nil && head.Type == string(models.PublicRunFrameKindDialogue) && head.NodeID == producerID && head.Lane == lane
+	return json.Unmarshal(raw, &head) == nil && head.Type == models.PublicRunFrameKindDialogue && head.NodeID == producerID && head.Lane == lane
 }
 
 // publicDialogueFrame is the node's current dialogue, redacted, as one full

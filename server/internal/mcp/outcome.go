@@ -285,7 +285,7 @@ func (h *Host) listedTools(runID string) []map[string]any {
 		// Listed for every Solo run and workflow node: CLIs rarely refetch
 		// tools/list, and the first @ may arrive turns after the CLI started.
 		// Workflow reads are limited to references pinned on the same run.
-		if h.referenceReader() != nil && node != "" && node != string(syntheticScopeNodeMCP) {
+		if h.referenceReader() != nil && node != "" && node != syntheticScopeNodeMCP {
 			out = append(out, referenceTool(l))
 		}
 	}
@@ -337,7 +337,7 @@ func (h *Host) RestoreOutcomeFromArtifact(runID, nodeID string) bool {
 	if nodeID == "" {
 		nodeID = h.ActiveNode(runID)
 	}
-	if nodeID == "" || nodeID == string(syntheticScopeNodeMCP) {
+	if nodeID == "" || nodeID == syntheticScopeNodeMCP {
 		return false
 	}
 	h.storeOutcome(runID, nodeID, o)

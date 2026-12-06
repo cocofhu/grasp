@@ -69,7 +69,7 @@ func PublicDialogue(st DialogueState) PublicDialogueState {
 	for _, r := range st.Rows {
 		var turns []gateshare.PreviewTurn
 		turns, idx = gateshare.SanitizeTurnsFrom([]models.ReactMessage{r.ReactMessage}, idx)
-		pt := gateshare.PreviewTurn{Role: string(r.Role), At: r.At}
+		pt := gateshare.PreviewTurn{Role: r.Role, At: r.At}
 		if len(turns) == 1 {
 			pt = turns[0]
 		}

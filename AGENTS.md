@@ -340,11 +340,15 @@ not a substitute for these gates.
    `internal/enumguard` rejects literals used as an enum type, bare snake_case
    literals compared with plain strings or written to status-like fields,
    status literals in GORM queries and map writes, statuses hard-coded in SQL,
-   and comparisons between interface values and enum types. Send ordinary
-   strings for enum values in in-process event payloads. Use `string(enum)`
+   comparisons between interface values and enum types, and fields of this
+   module compared with `string(enum)` while still typed `string` (make the
+   field the enum type, or list an open-ended field in
+   `enumguard/field_allowlist.json` with the reason). Send ordinary strings
+   for enum values in in-process event payloads. Use `string(enum)`
    when comparing against an interface holding an ordinary string. Every
    match for the bare comparison and status-like field rules fails the guard.
    An `allowlist.json` entry must use `path#Decl` and explain why the literal stays.
+   A type with a single value that never types a field is a plain constant, not an enum.
 9. **API error codes** — Browser-facing errors are `*apperr.Error` values with a
    typed `apperr.Code` declared in `server/internal/apperr/codes.go`, written by
    `writeError` / `writeErrorStatus` (handlers) or `writeAuthError` (auth). One

@@ -111,7 +111,7 @@ func resolveCallerKind(explicit models.CallerKind, actor AuditActor) models.Call
 	case models.CallerKindMember, models.CallerKindAPIKey, models.CallerKindSystem, models.CallerKindExternal:
 		return kind
 	}
-	if actor.Unattributable || actor.Username == "" || actor.Username == string(auditActorNameSystem) {
+	if actor.Unattributable || actor.Username == "" || actor.Username == auditActorNameSystem {
 		return models.CallerKindSystem
 	}
 	return models.CallerKindMember

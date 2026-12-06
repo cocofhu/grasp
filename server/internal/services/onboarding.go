@@ -224,7 +224,7 @@ func (s *OnboardingService) requireBaselineAgents(set string) error {
 		if err != nil {
 			return fmt.Errorf("Agent %s: %w", agent.Name, err)
 		}
-		if configuration.Backend != string(agent.AcpBackend) {
+		if configuration.Backend != agent.AcpBackend {
 			return fmt.Errorf("Agent %s: model configuration belongs to another coding tool", agent.Name)
 		}
 	}
@@ -244,12 +244,12 @@ func (s *CredentialService) requireModelConfiguration(id string) (modelrouting.C
 	if err != nil {
 		return modelrouting.Configuration{}, err
 	}
-	_, err = NewModelConnectionService(s.db).Resolve(configuration.Backend, modelrouting.Binding{Kind: string(models.ModelBindingConfiguration), ConfigurationID: id})
+	_, err = NewModelConnectionService(s.db).Resolve(string(configuration.Backend), modelrouting.Binding{Kind: models.ModelBindingConfiguration, ConfigurationID: id})
 	return configuration, err
 }
 
 func (s *CredentialService) requireModelConfigurationSet(defaultID string, ids []string) (modelrouting.Configuration, error) {
-	ref := &modelrouting.Binding{Kind: string(models.ModelBindingConfiguration), ConfigurationID: defaultID, ConfigurationIDs: ids}
+	ref := &modelrouting.Binding{Kind: models.ModelBindingConfiguration, ConfigurationID: defaultID, ConfigurationIDs: ids}
 	if len(ids) > 0 {
 		if err := modelrouting.ValidateConfigurationReference(ref); err != nil {
 			return modelrouting.Configuration{}, err
@@ -315,10 +315,9 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 				return OnboardingBootstrapResult{}, err
 			}
 		}
-		backend := selected.Backend
-		tmpl.AcpBackend = models.AcpBackend(backend)
+		tmpl.AcpBackend = selected.Backend
 		tmpl.InheritModel = false
-		tmpl.ModelBinding = &modelrouting.Binding{Kind: string(models.ModelBindingConfiguration), ConfigurationID: selected.ID, ConfigurationIDs: append([]string(nil), configurationIDs...)}
+		tmpl.ModelBinding = &modelrouting.Binding{Kind: models.ModelBindingConfiguration, ConfigurationID: selected.ID, ConfigurationIDs: append([]string(nil), configurationIDs...)}
 		tmpl.Layout.ConfigRoot = DefaultConfigRootForBackend(tmpl.AcpBackend)
 		if strings.TrimSpace(tmpl.Layout.WorkspaceDir) == "" {
 			tmpl.Layout.WorkspaceDir = DefaultWorkspaceDir
@@ -329,7 +328,7 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 		tmpl.Env = stripTokenKeysFromEnvMap(tmpl.Env)
 		delete(tmpl.Env, runtime.EnvCodeBuddyRegion)
 		delete(tmpl.Env, runtime.EnvTraeRegion)
-		applyOnboardingAgentRegion(tmpl.Env, backend, region)
+		applyOnboardingAgentRegion(tmpl.Env, string(selected.Backend), region)
 		templates = append(templates, tmpl)
 	}
 

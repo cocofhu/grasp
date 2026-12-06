@@ -26,14 +26,14 @@ func selectSoloConfiguration(db *gorm.DB, agent Agent, configurationID string) (
 		return Agent{}, soloErr(http.StatusBadRequest, apperr.ConfigurationNotBound, "model group is not bound to the agent")
 	}
 	configuration, err := NewModelConfigurationService(db).Get(id)
-	if err != nil || configuration.State != string(models.ModelRoutingStateActive) {
+	if err != nil || configuration.State != models.ModelRoutingStateActive {
 		return Agent{}, configurationUnavailable()
 	}
-	if _, err := ParseAcpBackend(configuration.Backend); err != nil {
+	if _, err := ParseAcpBackend(string(configuration.Backend)); err != nil {
 		return Agent{}, fmt.Errorf("selected model group: %w", err)
 	}
 	previousBackend := agent.AcpBackend
-	agent.AcpBackend = models.AcpBackend(configuration.Backend)
+	agent.AcpBackend = configuration.Backend
 	agent.ModelBinding = modelrouting.ConfigurationReference(id)
 	if agent.Layout.ConfigRoot == "" || agent.Layout.ConfigRoot == DefaultConfigRootForBackend(previousBackend) {
 		agent.Layout.ConfigRoot = DefaultConfigRootForBackend(agent.AcpBackend)

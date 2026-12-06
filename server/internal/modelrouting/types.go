@@ -23,8 +23,8 @@ type ToolSettings struct {
 }
 
 type Binding struct {
-	Kind            string `json:"kind"`
-	ConfigurationID string `json:"configurationId,omitempty"`
+	Kind            BindingKind `json:"kind"`
+	ConfigurationID string      `json:"configurationId,omitempty"`
 	// ConfigurationIDs is the ordered set available to an Agent. ConfigurationID
 	// remains its explicit default; an omitted list is a single-group binding.
 	ConfigurationIDs []string `json:"configurationIds,omitempty"`
@@ -44,19 +44,19 @@ type Binding struct {
 // Configuration saves a coding tool and its complete, concrete model binding.
 // It contains references only; the secret is resolved separately for each run.
 type Configuration struct {
-	ID        string    `gorm:"primaryKey" json:"id"`
-	Name      string    `json:"name"`
-	Backend   string    `json:"backend"`
-	Binding   Binding   `gorm:"serializer:json" json:"binding"`
-	State     string    `json:"state"`
-	Revision  uint64    `json:"revision"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	ID        string       `gorm:"primaryKey" json:"id"`
+	Name      string       `json:"name"`
+	Backend   Backend      `json:"backend"`
+	Binding   Binding      `gorm:"serializer:json" json:"binding"`
+	State     RoutingState `json:"state"`
+	Revision  uint64       `json:"revision"`
+	CreatedAt time.Time    `json:"createdAt"`
+	UpdatedAt time.Time    `json:"updatedAt"`
 }
 
 type Auth struct {
-	Scheme     string `json:"scheme"`
-	HeaderName string `json:"headerName,omitempty"`
+	Scheme     AuthScheme `json:"scheme"`
+	HeaderName string     `json:"headerName,omitempty"`
 }
 
 type Service struct {
@@ -73,7 +73,7 @@ type ModelCapabilities struct {
 type Model struct {
 	ID               string            `json:"id"`
 	Name             string            `json:"name,omitempty"`
-	Source           string            `json:"source"`
+	Source           CatalogSource     `json:"source"`
 	Capabilities     ModelCapabilities `json:"capabilities,omitempty"`
 	Input            []string          `json:"input,omitempty"`
 	ContextWindow    int               `json:"contextWindow,omitempty"`
@@ -82,26 +82,26 @@ type Model struct {
 }
 
 type Connection struct {
-	ID           string    `gorm:"primaryKey" json:"id"`
-	Name         string    `json:"name"`
-	ProviderID   string    `json:"providerId"`
-	Protocol     string    `json:"protocol"`
-	BaseURL      string    `json:"baseUrl"`
-	CredentialID string    `gorm:"index" json:"credentialId"`
-	Auth         Auth      `gorm:"serializer:json" json:"auth"`
-	Service      Service   `gorm:"serializer:json" json:"service,omitempty"`
-	Models       []Model   `gorm:"serializer:json" json:"models"`
-	State        string    `json:"state"`
-	Revision     uint64    `json:"revision"`
-	CreatedAt    time.Time `json:"createdAt"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	ID           string       `gorm:"primaryKey" json:"id"`
+	Name         string       `json:"name"`
+	ProviderID   string       `json:"providerId"`
+	Protocol     string       `json:"protocol"`
+	BaseURL      string       `json:"baseUrl"`
+	CredentialID string       `gorm:"index" json:"credentialId"`
+	Auth         Auth         `gorm:"serializer:json" json:"auth"`
+	Service      Service      `gorm:"serializer:json" json:"service,omitempty"`
+	Models       []Model      `gorm:"serializer:json" json:"models"`
+	State        RoutingState `json:"state"`
+	Revision     uint64       `json:"revision"`
+	CreatedAt    time.Time    `json:"createdAt"`
+	UpdatedAt    time.Time    `json:"updatedAt"`
 	// Read-only capabilities derived from the endpoint and saved model IDs.
 	ModelServiceTiers map[string][]string `gorm:"-" json:"modelServiceTiers,omitempty"`
 }
 
 // Resolved exists only while assembling a run. JSON never contains its secret.
 type Resolved struct {
-	Backend        string      `json:"backend"`
+	Backend        Backend     `json:"backend"`
 	Binding        Binding     `json:"binding"`
 	Connection     *Connection `json:"connection,omitempty"`
 	CredentialID   string      `json:"credentialId"`

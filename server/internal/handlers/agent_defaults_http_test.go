@@ -35,8 +35,8 @@ func TestSharedConfigurationExposesExplicitModelDefaults(t *testing.T) {
 		if err != nil {
 			return "", err
 		}
-		_, err = services.NewModelConnectionService(h.db).Resolve(cfg.Backend, *binding)
-		return cfg.Backend, err
+		_, err = services.NewModelConnectionService(h.db).Resolve(string(cfg.Backend), *binding)
+		return string(cfg.Backend), err
 	}
 	h.h.SharedAgent.SetModelResolver(resolve)
 	h.h.Agents.SetSharedAgent(h.h.SharedAgent)

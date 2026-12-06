@@ -473,18 +473,18 @@ func (s *SandboxService) viewWithStatus(ctx context.Context, row *models.Sandbox
 	connected := ls != nil && ls.acp != nil && ls.acp.IsConnected()
 	s.mu.Unlock()
 
-	var containerStatus string
+	var containerStatus models.SandboxObservationStatus
 	switch {
 	case dockerFailed:
-		containerStatus = "unknown"
+		containerStatus = models.SandboxObservationUnknown
 	case statusMap != nil:
 		if st, ok := statusMap[row.Name]; ok {
-			containerStatus = st
+			containerStatus = models.SandboxObservationStatus(st)
 		} else {
-			containerStatus = "not_found"
+			containerStatus = models.SandboxObservationNotFound
 		}
 	default:
-		containerStatus = s.mgr.Status(ctx, row.Name)
+		containerStatus = models.SandboxObservationStatus(s.mgr.Status(ctx, row.Name))
 	}
 
 	v := SandboxView{
@@ -547,7 +547,7 @@ func (s *SandboxService) lookupGatewayLifecycleStatus(ctx context.Context, nameO
 		return ""
 	}
 	if sb, err := gw.Get(ctx, nameOrID); err == nil && sb != nil {
-		return strings.TrimSpace(sb.Status)
+		return strings.TrimSpace(string(sb.Status))
 	}
 	all, err := s.mgr.ListManaged(ctx)
 	if err != nil {
@@ -556,7 +556,7 @@ func (s *SandboxService) lookupGatewayLifecycleStatus(ctx context.Context, nameO
 	key := sandbox.CorrelationNameKey()
 	for i := range all {
 		if all[i].Labels[key] == nameOrID {
-			return strings.TrimSpace(all[i].Status)
+			return strings.TrimSpace(string(all[i].Status))
 		}
 	}
 	return ""

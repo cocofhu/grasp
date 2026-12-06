@@ -246,16 +246,6 @@ const (
 	settingSourceConfig settingSource = "config"
 )
 
-// SoloListFilter selects which Solo session statuses to list.
-//
-//grasp:enum
-type SoloListFilter string
-
-const (
-	SoloListFilterUnset  SoloListFilter = ""
-	SoloListFilterActive SoloListFilter = "active"
-)
-
 // referenceSearchSource describes how the results of a reference search were obtained.
 //
 //grasp:enum
@@ -344,11 +334,11 @@ const (
 	agentOutputMappingKeyPreviewPort agentOutputMappingKey = "preview_port"
 )
 
-// auditActorName identifies the reserved system audit actor.
-//
-//grasp:enum
-type auditActorName string
-
 const (
-	auditActorNameSystem auditActorName = "system"
+	// SoloListFilter selects which Solo session statuses to list.
+	SoloListFilterUnset  = ""
+	SoloListFilterActive = "active"
+
+	// auditActorName identifies the reserved system audit actor.
+	auditActorNameSystem = "system"
 )

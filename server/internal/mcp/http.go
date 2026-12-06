@@ -77,7 +77,7 @@ func (h *Host) ServeRunHTTP(w http.ResponseWriter, r *http.Request, runID, token
 		}
 		status, resp := h.ServeRPC(runID, token, body)
 		var req rpcRequest
-		if json.Unmarshal(body, &req) == nil && req.Method == string(rpcMethodInitialize) && status == http.StatusOK {
+		if json.Unmarshal(body, &req) == nil && req.Method == rpcMethodInitialize && status == http.StatusOK {
 			w.Header().Set(mcpSessionHeader, h.newToolSession(runID))
 		}
 		if resp != nil {

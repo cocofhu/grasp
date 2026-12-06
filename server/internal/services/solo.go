@@ -279,17 +279,17 @@ func (s *SoloService) acceptInitialModel(agent Agent, requested string) (string,
 	if requested == "" {
 		return "", nil
 	}
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != string(models.ModelBindingConfiguration) || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != models.ModelBindingConfiguration || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
 		return "", modelNotInConfiguration()
 	}
 	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != string(models.ModelRoutingStateActive) || configuration.Backend != strings.TrimSpace(string(agent.AcpBackend)) {
+	if err != nil || configuration.State != models.ModelRoutingStateActive || configuration.Backend != models.AcpBackend(strings.TrimSpace(string(agent.AcpBackend))) {
 		return "", modelNotInConfiguration()
 	}
 	if !modelrouting.AcceptsConfiguredModel(configuration.Binding, requested) {
 		return "", modelNotInConfiguration()
 	}
-	if configuration.Binding.Kind == string(models.ModelBindingConnection) {
+	if configuration.Binding.Kind == models.ModelBindingConnection {
 		connection, connErr := NewModelConnectionService(s.db).Get(configuration.Binding.ConnectionID)
 		if connErr != nil || !modelrouting.ModelInCatalog(connection, requested) {
 			return "", modelUnavailable()
@@ -391,12 +391,12 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 	if live {
 		if gv, err := s.sbx.GetView(ctx, sb.ID); err == nil && gv != nil {
 			info.Status = gv.Status
-			info.ContainerStatus = gv.ContainerStatus
+			info.ContainerStatus = string(gv.ContainerStatus)
 			info.Connected = gv.Connected
 			info.HasCodeServer = gv.HasCodeServer
 			info.DestroyAt = gv.DestroyAt
 			info.Paused = row.Status == models.SoloStatusRunning &&
-				(gv.ContainerStatus == string(models.SandboxObservationExited) || gv.ContainerStatus == string(models.SandboxObservationStopped))
+				(gv.ContainerStatus == models.SandboxObservationExited || gv.ContainerStatus == models.SandboxObservationStopped)
 		}
 	}
 	v.Sandbox = info
@@ -407,7 +407,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 // to "active" (starting/running) when set.
 func (s *SoloService) List(ctx context.Context, user, status string) ([]SoloSessionView, error) {
 	q := s.db.Where("user_id = ?", user)
-	if status == string(SoloListFilterActive) {
+	if status == SoloListFilterActive {
 		q = q.Where("status IN ?", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning,
 			models.SoloStatusStopping, models.SoloStatusStopped})
 	}

@@ -32,7 +32,7 @@ func (h *Host) AuthorizeRun(runID, token string) bool { return h.authorize(runID
 type rpcRequest struct {
 	JSONRPC string          `json:"jsonrpc"`
 	ID      json.RawMessage `json:"id"`
-	Method  string          `json:"method"`
+	Method  rpcMethod       `json:"method"`
 	Params  json.RawMessage `json:"params"`
 }
 
@@ -62,7 +62,7 @@ func (h *Host) ServeRPC(runID, token string, body []byte) (status int, resp []by
 	isNotification := len(req.ID) == 0 || string(req.ID) == jsonLiteralNull
 
 	switch req.Method {
-	case string(rpcMethodInitialize):
+	case rpcMethodInitialize:
 		// Echo the client's protocol version when present (compat across
 		// MCP revisions); fall back to our supported version.
 		ver := mcpProtocolVersion
@@ -77,19 +77,19 @@ func (h *Host) ServeRPC(runID, token string, body []byte) (status int, resp []by
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": true}},
 			"serverInfo":      map[string]any{"name": "grasp-tool", "version": "1.0.0"},
 		})
-	case string(rpcMethodNotificationsInitialized), string(rpcMethodNotificationsCancelled):
+	case rpcMethodNotificationsInitialized, rpcMethodNotificationsCancelled:
 		return 202, nil
-	case string(rpcMethodPing):
+	case rpcMethodPing:
 		return h.ok(req, map[string]any{})
-	case string(rpcMethodToolsList):
+	case rpcMethodToolsList:
 		return h.ok(req, map[string]any{"tools": h.listedTools(runID)})
-	case string(rpcMethodToolsCall):
+	case rpcMethodToolsCall:
 		return h.callTool(runID, token, req)
 	default:
 		if isNotification {
 			return 202, nil
 		}
-		return h.err(req, -32601, "method not found: "+req.Method)
+		return h.err(req, -32601, "method not found: "+string(req.Method))
 	}
 }
 
@@ -109,11 +109,13 @@ func toolResult(text string, isErr bool) map[string]any {
 	}
 }
 
+type toolsCallParams struct {
+	Name      string         `json:"name"`
+	Arguments map[string]any `json:"arguments"`
+}
+
 func (h *Host) callTool(runID, token string, req rpcRequest) (int, []byte) {
-	var p struct {
-		Name      string         `json:"name"`
-		Arguments map[string]any `json:"arguments"`
-	}
+	var p toolsCallParams
 	if err := json.Unmarshal(req.Params, &p); err != nil {
 		log.Warn().Err(err).Str("run_id", runID).Msg("mcp tools/call params parse failed")
 	}

@@ -16,7 +16,7 @@ func TestSoloToolRollbackRestoresAppliedTierInsteadOfNewerSelection(t *testing.T
 			resolve := s.modelBinding
 			s.modelBinding = func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
 				if backend == "codex" {
-					return modelrouting.Resolved{Backend: backend, CredentialID: "fixture-login", Secret: `{"auth_mode":"chatgpt","tokens":{"access_token":"fixture-token","refresh_token":""}}`, Binding: modelrouting.Binding{Kind: "platform", ModelID: "gpt-6.2-sol"}}, nil
+					return modelrouting.Resolved{Backend: modelrouting.Backend(backend), CredentialID: "fixture-login", Secret: `{"auth_mode":"chatgpt","tokens":{"access_token":"fixture-token","refresh_token":""}}`, Binding: modelrouting.Binding{Kind: "platform", ModelID: "gpt-6.2-sol"}}, nil
 				}
 				return resolve(backend, binding)
 			}

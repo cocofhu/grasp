@@ -101,7 +101,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 
 func (h *Handlers) directAppPreviewURL(runID, nodeID string, port int) string {
 	p, ok := h.MCP.ActivePreview(runID, nodeID)
-	if ok && p.Port == port && p.Mode == string(mcp.PreviewModeDirect) && originOf(p.DirectURL) != "" {
+	if ok && p.Port == port && p.Mode == mcp.PreviewModeDirect && originOf(p.DirectURL) != "" {
 		return p.DirectURL
 	}
 	return ""
@@ -116,7 +116,7 @@ func (h *Handlers) appPreviewSandbox(runID, nodeID string, port int) (models.San
 		return models.Sandbox{}, false
 	}
 	reg, ok := h.MCP.ActivePreview(runID, nodeID)
-	if ok && reg.Port == port && reg.Kind != string(models.PreviewPortKindURL) && (reg.SandboxName == "" || reg.SandboxName == sb.Name) &&
+	if ok && reg.Port == port && reg.Kind != models.PreviewPortKindURL && (reg.SandboxName == "" || reg.SandboxName == sb.Name) &&
 		(reg.Host != "" || reg.SandboxName != "") {
 		return sb, true
 	}
@@ -249,7 +249,7 @@ func (h *Handlers) workflowPreviewDialogue(runID, nodeID string) (engine.Dialogu
 type sharedPreviewRow struct {
 	ContextCommand string                        `json:"contextCommand,omitempty"`
 	ID             string                        `json:"id"`
-	Role           string                        `json:"role"`
+	Role           models.SoloMessageRole        `json:"role"`
 	Text           string                        `json:"text"`
 	At             string                        `json:"at,omitempty"`
 	Streaming      bool                          `json:"streaming,omitempty"`

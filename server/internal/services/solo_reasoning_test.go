@@ -157,7 +157,7 @@ func TestSoloTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *testing.T) {
 			if err := db.Create(&connection).Error; err != nil {
 				t.Fatal(err)
 			}
-			current := models.ModelConfiguration{ID: "sandbox-fixture", State: "active", Backend: currentBackend, Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "same-model"}}
+			current := models.ModelConfiguration{ID: "sandbox-fixture", State: "active", Backend: modelrouting.Backend(currentBackend), Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "same-model"}}
 			target := models.ModelConfiguration{ID: "target-dsh", State: "active", Backend: "deepseek_harness", Binding: modelrouting.Binding{Kind: "connection", ConnectionID: connection.ID, ModelID: "same-model"}}
 			for _, configuration := range []models.ModelConfiguration{current, target} {
 				if err := db.Save(&configuration).Error; err != nil {
@@ -169,7 +169,7 @@ func TestSoloTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *testing.T) {
 			agent.ModelBinding.ConfigurationIDs = []string{current.ID, target.ID}
 			solo.agents.SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
 				if binding.ConfigurationID == target.ID {
-					return target.Backend, nil
+					return string(target.Backend), nil
 				}
 				return currentBackend, nil
 			})
@@ -215,7 +215,7 @@ func prepareSoloEfforts(t *testing.T, solo *SoloService) {
 		t.Fatal(err)
 	}
 	solo.sbx.modelBinding = func(backend string, _ *modelrouting.Binding) (modelrouting.Resolved, error) {
-		return modelrouting.Resolved{Backend: backend, Binding: configuration.Binding, CredentialID: "fixture", Secret: "test-key", Connection: &connection}, nil
+		return modelrouting.Resolved{Backend: modelrouting.Backend(backend), Binding: configuration.Binding, CredentialID: "fixture", Secret: "test-key", Connection: &connection}, nil
 	}
 }
 

@@ -135,10 +135,11 @@ func (h *Handlers) appPreviewMainHistory(link *models.GateShareLink, sb models.S
 		out.Queue = previewWorkflowQueue(public)
 		for i, row := range public.Rows {
 			source := state.Rows[i]
-			item := sharedPreviewRow{ID: row.ID, Role: row.Role, Text: row.Text, At: row.At,
+			// Workflow previews keep their human/agent role values in the shared JSON.
+			item := sharedPreviewRow{ID: row.ID, Role: models.SoloMessageRole(row.Role), Text: row.Text, At: row.At,
 				Streaming: row.Streaming, Thought: row.Thought, Parts: row.Parts, Tools: row.Tools,
 				Interrupted: row.Interrupted, Annotations: row.Annotations, ContextCommand: row.ContextCommand}
-			if row.Role == string(models.ReactMessageRoleAgent) {
+			if row.Role == models.ReactMessageRoleAgent {
 				item.Execution = previewExecution(source.Execution)
 				item.Usage = models.CloneTokenUsage(source.Usage)
 				item.UsageByModel = models.CloneTokenUsageByModel(source.UsageByModel)
@@ -159,7 +160,7 @@ func (h *Handlers) appPreviewMainHistory(link *models.GateShareLink, sb models.S
 }
 
 func previewSoloRow(l lang.Tag, message models.SoloMessage) sharedPreviewRow {
-	row := sharedPreviewRow{ID: message.ID, Role: string(message.Role), Text: message.Content,
+	row := sharedPreviewRow{ID: message.ID, Role: message.Role, Text: message.Content,
 		Streaming: strings.HasPrefix(message.ID, "live:"), Annotations: gateshare.SanitizeAnnotations(message.Annotations),
 		Interrupted: message.Status == models.SoloMessageStatusStopped}
 	if message.Role == models.SoloMessageRoleSystem {

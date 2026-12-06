@@ -11,7 +11,7 @@ func TestCapabilityBoundaries(t *testing.T) {
 		if capability.ToolID == "" || len(capability.Evidence) == 0 || capability.Verification != "not-run" {
 			t.Fatalf("incomplete capability: %+v", capability)
 		}
-		if _, ok := CapabilityFor(capability.ToolID); !ok {
+		if _, ok := CapabilityFor(string(capability.ToolID)); !ok {
 			t.Fatal("missing tool")
 		}
 	}

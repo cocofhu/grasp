@@ -3,37 +3,31 @@ package models
 import "github.com/cocofhu/grasp/internal/modelrouting"
 
 // ModelBindingKind describes how a model selection resolves its credential.
-//
-//grasp:enum
-type ModelBindingKind string
+type ModelBindingKind = modelrouting.BindingKind
 
 const (
-	ModelBindingUnset         ModelBindingKind = ""
-	ModelBindingPlatform      ModelBindingKind = modelrouting.BindingPlatform
-	ModelBindingConnection    ModelBindingKind = modelrouting.BindingConnection
-	ModelBindingConfiguration ModelBindingKind = modelrouting.BindingConfiguration
+	ModelBindingUnset         = modelrouting.BindingKindUnset
+	ModelBindingPlatform      = modelrouting.BindingPlatform
+	ModelBindingConnection    = modelrouting.BindingConnection
+	ModelBindingConfiguration = modelrouting.BindingConfiguration
 )
 
 // ModelRoutingState is the activation state of a saved connection or configuration.
-//
-//grasp:enum
-type ModelRoutingState string
+type ModelRoutingState = modelrouting.RoutingState
 
 const (
-	ModelRoutingStateUnset    ModelRoutingState = ""
-	ModelRoutingStateActive   ModelRoutingState = modelrouting.RoutingActive
-	ModelRoutingStateDisabled ModelRoutingState = modelrouting.RoutingDisabled
+	ModelRoutingStateUnset    = modelrouting.RoutingStateUnset
+	ModelRoutingStateActive   = modelrouting.RoutingActive
+	ModelRoutingStateDisabled = modelrouting.RoutingDisabled
 )
 
 // ModelCatalogSource identifies how a model entered a connection's catalog.
-//
-//grasp:enum
-type ModelCatalogSource string
+type ModelCatalogSource = modelrouting.CatalogSource
 
 const (
-	ModelCatalogSourceUnset      ModelCatalogSource = ""
-	ModelCatalogSourceManual     ModelCatalogSource = "manual"
-	ModelCatalogSourceDiscovered ModelCatalogSource = "discovered"
+	ModelCatalogSourceUnset      = modelrouting.CatalogSourceUnset
+	ModelCatalogSourceManual     = modelrouting.CatalogSourceManual
+	ModelCatalogSourceDiscovered = modelrouting.CatalogSourceDiscovered
 )
 
 // ModelInputKind is an input modality accepted by a catalog model.
@@ -47,12 +41,10 @@ const (
 )
 
 // ModelAuthScheme selects the request header used to authenticate to a connection.
-//
-//grasp:enum
-type ModelAuthScheme string
+type ModelAuthScheme = modelrouting.AuthScheme
 
 const (
-	ModelAuthUnset  ModelAuthScheme = ""
-	ModelAuthBearer ModelAuthScheme = modelrouting.AuthBearer
-	ModelAuthAPIKey ModelAuthScheme = modelrouting.AuthAPIKey
+	ModelAuthUnset  = modelrouting.AuthSchemeUnset
+	ModelAuthBearer = modelrouting.AuthBearer
+	ModelAuthAPIKey = modelrouting.AuthAPIKey
 )

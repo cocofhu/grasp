@@ -35,7 +35,7 @@ func TestSoloRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *testing.T) 
 	agent.ModelBinding.ConfigurationIDs = []string{"sandbox-fixture", other.ID}
 	base.agents.SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
 		if binding.ConfigurationID == other.ID {
-			return other.Backend, nil
+			return string(other.Backend), nil
 		}
 		return "cursor", nil
 	})
@@ -156,7 +156,7 @@ func TestSoloGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *testing.T) 
 	agent.ModelBinding.ConfigurationIDs = []string{"sandbox-fixture", other.ID}
 	base.agents.SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
 		if binding.ConfigurationID == other.ID {
-			return other.Backend, nil
+			return string(other.Backend), nil
 		}
 		return "cursor", nil
 	})

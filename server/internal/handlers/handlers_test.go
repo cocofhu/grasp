@@ -100,7 +100,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 			if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
 				return modelrouting.Resolved{}, err
 			}
-			return modelrouting.Resolved{Backend: backend, Binding: modelrouting.Binding{Kind: "platform", CredentialID: "handler-model-key", ModelID: "auto"}, CredentialID: "handler-model-key", Secret: "test-key"}, nil
+			return modelrouting.Resolved{Backend: modelrouting.Backend(backend), Binding: modelrouting.Binding{Kind: "platform", CredentialID: "handler-model-key", ModelID: "auto"}, CredentialID: "handler-model-key", Secret: "test-key"}, nil
 		},
 	})
 	var provider runtime.ExecProvider = fakeProvider{}

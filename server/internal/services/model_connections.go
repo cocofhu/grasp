@@ -115,22 +115,22 @@ func (s *ModelConnectionService) validateConnection(c *modelrouting.Connection) 
 	if err != nil || u.Host == "" || (u.Scheme != httpSchemeHTTP && u.Scheme != httpSchemeHTTPS) || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return fmt.Errorf("%w: baseUrl must be an HTTP(S) base URL without credentials, query or fragment", ErrModelConnectionInvalid)
 	}
-	if c.Auth.Scheme == "" {
-		c.Auth.Scheme = "bearer"
+	if c.Auth.Scheme == models.ModelAuthUnset {
+		c.Auth.Scheme = models.ModelAuthBearer
 		if c.Protocol == modelrouting.ProtocolAnthropic {
-			c.Auth.Scheme = "x-api-key"
+			c.Auth.Scheme = models.ModelAuthAPIKey
 		}
 	}
-	if c.Auth.Scheme != string(models.ModelAuthBearer) && c.Auth.Scheme != "x-api-key" {
+	if c.Auth.Scheme != models.ModelAuthBearer && c.Auth.Scheme != models.ModelAuthAPIKey {
 		return fmt.Errorf("%w: unsupported authentication scheme", ErrModelConnectionInvalid)
 	}
 	if c.Auth.HeaderName != "" {
 		return fmt.Errorf("%w: custom authentication headers are not supported", ErrModelConnectionInvalid)
 	}
-	if c.State == "" {
-		c.State = string(models.ModelRoutingStateActive)
+	if c.State == models.ModelRoutingStateUnset {
+		c.State = models.ModelRoutingStateActive
 	}
-	if c.State != string(models.ModelRoutingStateActive) && c.State != string(models.ModelRoutingStateDisabled) {
+	if c.State != models.ModelRoutingStateActive && c.State != models.ModelRoutingStateDisabled {
 		return fmt.Errorf("%w: unsupported state", ErrModelConnectionInvalid)
 	}
 	if _, err := s.modelCredential(c.CredentialID); err != nil {
@@ -147,10 +147,10 @@ func (s *ModelConnectionService) validateConnection(c *modelrouting.Connection) 
 			return fmt.Errorf("%w: model IDs must be nonempty and unique", ErrModelConnectionInvalid)
 		}
 		seen[model.ID] = true
-		if model.Source == "" {
-			model.Source = string(models.ModelCatalogSourceManual)
+		if model.Source == models.ModelCatalogSourceUnset {
+			model.Source = models.ModelCatalogSourceManual
 		}
-		if model.Source != string(models.ModelCatalogSourceManual) && model.Source != string(models.ModelCatalogSourceDiscovered) {
+		if model.Source != models.ModelCatalogSourceManual && model.Source != models.ModelCatalogSourceDiscovered {
 			return fmt.Errorf("%w: unsupported model source", ErrModelConnectionInvalid)
 		}
 		if model.ContextWindow < 0 || model.MaxTokens < 0 {
@@ -183,8 +183,8 @@ func (s *ModelConnectionService) modelCredential(id string) (models.Credential, 
 // Resolve expands a named configuration or validates its concrete internal source.
 // No key, model or connection fallback occurs here.
 func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Binding) (modelrouting.Resolved, error) {
-	resolved := modelrouting.Resolved{Backend: backend, Binding: binding}
-	if binding.Kind == string(models.ModelBindingConfiguration) {
+	resolved := modelrouting.Resolved{Backend: models.AcpBackend(backend), Binding: binding}
+	if binding.Kind == models.ModelBindingConfiguration {
 		if binding.ConfigurationID == "" || binding.CredentialID != "" || binding.ConnectionID != "" || binding.ModelID != "" || len(binding.AuxiliaryModelIDs) != 0 || len(binding.ToolSettings.ModelRoles) != 0 || binding.ToolSettings.RouteProfile != "" || len(binding.ToolSettings.ModelEfforts) != 0 || binding.ToolSettings.Site != "" {
 			return resolved, fmt.Errorf("%w: configuration binding requires only configurationId", ErrModelBindingInvalid)
 		}
@@ -195,10 +195,10 @@ func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Bi
 		if err != nil {
 			return resolved, fmt.Errorf("%w: %w", ErrModelBindingInvalid, err)
 		}
-		if configuration.State != string(models.ModelRoutingStateActive) || configuration.Backend != backend {
+		if configuration.State != models.ModelRoutingStateActive || configuration.Backend != resolved.Backend {
 			return resolved, fmt.Errorf("%w: model configuration is disabled or belongs to a different coding tool", ErrModelBindingInvalid)
 		}
-		if configuration.Binding.Kind != string(models.ModelBindingPlatform) && configuration.Binding.Kind != string(models.ModelBindingConnection) {
+		if configuration.Binding.Kind != models.ModelBindingPlatform && configuration.Binding.Kind != models.ModelBindingConnection {
 			return resolved, fmt.Errorf("%w: model configuration must contain a concrete binding", ErrModelBindingInvalid)
 		}
 		concrete, err := s.Resolve(backend, configuration.Binding)
@@ -206,17 +206,17 @@ func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Bi
 	}
 	var credential models.Credential
 	var err error
-	if binding.Kind == string(models.ModelBindingConnection) {
+	if binding.Kind == models.ModelBindingConnection {
 		connection, getErr := s.Get(binding.ConnectionID)
 		if getErr != nil {
 			return resolved, getErr
 		}
 		resolved.Connection = &connection
-		if connection.State != string(models.ModelRoutingStateActive) {
+		if connection.State != models.ModelRoutingStateActive {
 			return resolved, fmt.Errorf("%w: connection is not active", ErrModelBindingInvalid)
 		}
 		credential, err = s.modelCredential(connection.CredentialID)
-	} else if binding.Kind == string(models.ModelBindingPlatform) {
+	} else if binding.Kind == models.ModelBindingPlatform {
 		err = s.db.First(&credential, "id = ?", binding.CredentialID).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			err = ErrCredentialNotFound
@@ -253,7 +253,7 @@ func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Bi
 		return resolved, fmt.Errorf("%w: credential could not be decrypted", ErrModelBindingInvalid)
 	}
 	_, _, _, resolved.SecretKind = credentialDomain(credential)
-	if binding.Kind == string(models.ModelBindingConnection) || backend != string(models.AcpBackendCodex) {
+	if binding.Kind == models.ModelBindingConnection || resolved.Backend != models.AcpBackendCodex {
 		if resolved.SecretKind != string(models.CredentialSecretKindAPIKey) && resolved.SecretKind != string(models.CredentialSecretKindToken) {
 			return resolved, fmt.Errorf("%w: credential has an incompatible secret kind", ErrModelBindingInvalid)
 		}

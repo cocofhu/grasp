@@ -2,6 +2,7 @@ package sample
 
 import (
 	"fmt"
+	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
@@ -11,6 +12,12 @@ import (
 
 const raw = "queued"
 const wrong models.RunStatus = "running" // want
+
+type runStatusAlias = models.RunStatus
+
+const reexported runStatusAlias = models.RunStatusRunning
+const localAlias runStatusAlias = reexported
+const wrongAlias runStatusAlias = "running" // want
 
 func usesErrorCodes() {
 	_ = apperr.New(400, "x_y", "m", nil) // want
@@ -66,6 +73,36 @@ type sampleRow struct {
 	Status string
 	Kind   string
 	Name   string
+}
+
+func comparesEnumFields(row sampleRow, ptr *sampleRow, local string, run models.Run, request *http.Request) {
+	type runStatus = models.RunStatus
+	var status runStatus = models.RunStatusRunning
+	_ = (row.Status) == string(status) // want
+	_ = string(status) != ptr.Status   // want
+	switch row.Status {
+	case string(models.RunStatusRunning), // want
+		string(models.RunStatusFailed): // want
+	}
+	type promoted struct{ *sampleRow }
+	var embedded promoted
+	_ = embedded.Status == string(models.RunStatusRunning) // want
+	var anonymous struct{ Status string }
+	_ = anonymous.Status == string(models.RunStatusRunning) // want
+	type plain = string
+	_ = row.Status == plain(models.RunStatusRunning) // want
+
+	_ = local == string(models.RunStatusRunning)
+	_ = run.Status == models.RunStatusRunning
+	_ = request.Method == string(models.RunStatusRunning)
+	type distinct string
+	var other struct{ Status distinct }
+	_ = string(other.Status) == string(models.RunStatusRunning)
+}
+
+func comparesStringFunction(row sampleRow) {
+	string := func(status models.RunStatus) string { return fmt.Sprint(status) }
+	_ = row.Status == string(models.RunStatusRunning)
 }
 
 func usesBareLiterals(s string, row sampleRow) {

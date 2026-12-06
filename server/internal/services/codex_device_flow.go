@@ -272,7 +272,7 @@ func (s *CodexDeviceFlowService) reloginTarget(id string) (CredentialView, error
 	if err != nil {
 		return CredentialView{}, err
 	}
-	if v.Purpose != string(models.CredentialPurposeToolAuth) || v.ToolID != string(models.AcpBackendCodex) || v.EnvKey != envauth.EnvCodexAuthFile {
+	if v.Purpose != models.CredentialPurposeToolAuth || v.ToolID != string(models.AcpBackendCodex) || v.EnvKey != envauth.EnvCodexAuthFile {
 		return CredentialView{}, ErrCodexDeviceTarget
 	}
 	return v, nil
@@ -289,11 +289,11 @@ func (s *CodexDeviceFlowService) save(sess *codexDeviceSession, tokens codexoaut
 	updated := sess.credentialID != ""
 	if updated {
 		if _, err = s.reloginTarget(sess.credentialID); err == nil {
-			view, err = s.creds.update(sess.credentialID, CredentialInput{Purpose: string(models.CredentialPurposeToolAuth), Value: content}, metadata)
+			view, err = s.creds.update(sess.credentialID, CredentialInput{Purpose: models.CredentialPurposeToolAuth, Value: content}, metadata)
 		}
 	} else {
 		view, err = s.creds.create(CredentialInput{
-			Purpose: string(models.CredentialPurposeToolAuth), ToolID: "codex", Type: string(models.CredentialTypeAI), Provider: "codex",
+			Purpose: models.CredentialPurposeToolAuth, ToolID: "codex", Type: models.CredentialTypeAI, Provider: "codex",
 			EnvKey: envauth.EnvCodexAuthFile, Name: sess.name, Value: content,
 		}, metadata)
 	}

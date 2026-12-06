@@ -6,9 +6,12 @@ package handlers
 type previewClientMessage string
 
 const (
-	previewClientMessageClipboard previewClientMessage = "clipboard"
-	previewClientMessageNavigate  previewClientMessage = "navigate"
-	previewClientMessageInspect   previewClientMessage = "inspect"
+	previewClientMessageClipboard      previewClientMessage = "clipboard"
+	previewClientMessageClipboardWatch previewClientMessage = "clipboard-watch"
+	previewClientMessageClipboardReset previewClientMessage = "clipboard-reset"
+	previewClientMessageClipboardCheck previewClientMessage = "clipboard-check"
+	previewClientMessageNavigate       previewClientMessage = "navigate"
+	previewClientMessageInspect        previewClientMessage = "inspect"
 )
 
 // previewNavigateAction identifies the browser navigation operation.
@@ -31,15 +34,6 @@ const (
 	pageBridgeMessagePageResult  pageBridgeMessage = "page_result"
 )
 
-// soloClientMessage identifies messages handled on a Solo chat socket.
-//
-//grasp:enum
-type soloClientMessage string
-
-const (
-	soloClientMessageCancel soloClientMessage = "cancel"
-)
-
 // runChatClientMessage identifies review and chat requests sent over a run socket.
 //
 //grasp:enum
@@ -57,6 +51,7 @@ const (
 type terminalClientMessage string
 
 const (
+	terminalClientMessageUnset  terminalClientMessage = ""
 	terminalClientMessageInput  terminalClientMessage = "input"
 	terminalClientMessageResize terminalClientMessage = "resize"
 )
@@ -82,24 +77,6 @@ const (
 	auditExportFormatTxt  auditExportFormat = "txt"
 )
 
-// artifactGrouping selects grouped artifact results from the list endpoint.
-//
-//grasp:enum
-type artifactGrouping string
-
-const (
-	artifactGroupingRun artifactGrouping = "run"
-)
-
-// workspaceChangeQueryScope limits a workspace changes request to a single turn.
-//
-//grasp:enum
-type workspaceChangeQueryScope string
-
-const (
-	workspaceChangeQueryScopeTurn workspaceChangeQueryScope = "turn"
-)
-
 // auditTimeWindow selects a preset for the audit list time filter.
 //
 //grasp:enum
@@ -112,18 +89,19 @@ const (
 	auditTimeWindowAll auditTimeWindow = "all"
 )
 
-// artifactDirectoryFallback identifies an empty artifact directory name after sanitization.
-//
-//grasp:enum
-type artifactDirectoryFallback string
-
 const (
-	artifactDirectoryFallbackFolder artifactDirectoryFallback = "folder"
+	// soloClientMessage identifies messages handled on a Solo chat socket.
+	soloClientMessageCancel = "cancel"
+
+	// artifactGrouping selects grouped artifact results from the list endpoint.
+	artifactGroupingRun = "run"
+
+	// workspaceChangeQueryScope limits a workspace changes request to a single turn.
+	workspaceChangeQueryScopeTurn = "turn"
+
+	// artifactDirectoryFallback identifies an empty artifact directory name after sanitization.
+	artifactDirectoryFallbackFolder = "folder"
+
+	// deletionResult is the acknowledgment returned by a resource deletion endpoint.
+	deletionResultDeleted = "deleted"
 )
-
-// deletionResult is the acknowledgment returned by a resource deletion endpoint.
-//
-//grasp:enum
-type deletionResult string
-
-const deletionResultDeleted deletionResult = "deleted"
