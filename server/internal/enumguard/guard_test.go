@@ -228,9 +228,7 @@ func (g enumGuard) check(t *testing.T, root string, pkg *packages.Package) []fin
 					}
 					if bindings {
 						g.checkBindings(info, n, func(expr ast.Expr, column, value string) {
-							message := fmt.Sprintf("%q used for %s as a plain string. Use the matching models constant. "+
-								"For a value from another domain, document the exception under %q in enumguard/allowlist.json", value, column, key)
-							report(plainBinding, expr, value, message)
+							report(plainBinding, expr, value, fmt.Sprintf("%q used for %s as a plain string; use the matching models constant, or add %q to enumguard/allowlist.json with the reason if it is another concept", value, column, key))
 						})
 					}
 					return true
@@ -311,7 +309,6 @@ var (
 	hardCodedStatus = regexp.MustCompile("(?i)(?:\"status\"|\x60status\x60|\\bstatus\\b)\\s*" + statusSQLOperator + "\\s*\\(?\\s*'(?:[^']|'')*'")
 )
 
-// Map checks inspect composite literals. Index assignments are outside this check.
 func (g enumGuard) checkBindings(info *types.Info, node ast.Node, report func(ast.Expr, string, string)) {
 	switch n := node.(type) {
 	case *ast.CompositeLit:
