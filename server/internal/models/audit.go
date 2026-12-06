@@ -52,6 +52,7 @@ const (
 	AuditActionRunCancelled    = "run.cancelled"
 	AuditActionMCPCall         = "mcp.call"
 	AuditActionAuditExport     = "audit.export"
+	AuditActionRunDiagnostics  = "run.diagnostics.export"
 	AuditActionSoloDiagnostics = "solo.diagnostics.export"
 )
 

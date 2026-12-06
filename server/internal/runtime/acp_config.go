@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -31,9 +32,8 @@ func (c *acpProvider) agentLayout(profile string, cfg agentFile) agentLayout {
 }
 
 // buildConfigHome materializes the per-node config home (rules/skills + mcp.json).
-func (c *acpProvider) buildConfigHome(req NodeReq, env map[string]string) (string, error) {
+func (c *acpProvider) buildConfigHome(req NodeReq, env map[string]string, specs []sandbox.MCPServerSpec) (string, error) {
 	profile := models.AgentProfile(req.Config)
-	specs := c.resolvedMCPSpecs(req)
 	backend := c.routeTool(req)
 	home, err := sandbox.BuildConfigHome(sandbox.ConfigHomeSpec{
 		BaseWorkDirSrc:   c.sharedWorkDir(req),
@@ -325,7 +325,8 @@ func SubstSlice(s []string, vars map[string]string) []string {
 // whose URL/command resolves to empty (e.g. grasp-tool while the MCP
 // endpoint is disabled) is dropped.
 func (c *acpProvider) resolvedMCPSpecs(req NodeReq) []sandbox.MCPServerSpec {
-	mcp := c.effectiveAgent(req).MCP
+	agent := c.effectiveAgent(req)
+	mcp := agent.MCP
 	if len(mcp) == 0 {
 		return nil
 	}
@@ -340,16 +341,59 @@ func (c *acpProvider) resolvedMCPSpecs(req NodeReq) []sandbox.MCPServerSpec {
 		if url == "" && cmd == "" {
 			continue
 		}
-		out = append(out, sandbox.MCPServerSpec{
+		spec := sandbox.MCPServerSpec{
 			Name:    m.Name,
 			URL:     url,
 			Headers: SubstMap(m.Headers, vars),
 			Command: cmd,
 			Args:    SubstSlice(m.Args, vars),
 			Env:     SubstMap(m.Env, vars),
-		})
+		}
+		// Only template substitutions actually bound to this MCP server enter
+		// its redaction scope. Literal headers and environment are handled by
+		// DiagnosticValues on the resolved spec.
+		collect := func(raw, actual string) {
+			for key := range referencedVars(raw) {
+				refs := referencedVars(agent.Env[key])
+				refs[key] = true
+				for ref := range refs {
+					value := vars[ref]
+					if strings.HasPrefix(ref, "credential:") && value != "" && strings.Contains(actual, value) {
+						spec.DiagnosticSecrets = append(spec.DiagnosticSecrets, value)
+					}
+				}
+			}
+		}
+		collect(m.URL, spec.URL)
+		collect(m.Command, spec.Command)
+		for k, v := range m.Headers {
+			collect(v, spec.Headers[k])
+		}
+		for k, v := range m.Env {
+			collect(v, spec.Env[k])
+		}
+		for j, v := range m.Args {
+			collect(v, spec.Args[j])
+		}
+		out = append(out, spec)
 	}
 	return out
+}
+
+func referencedVars(text string) map[string]bool {
+	keys := map[string]bool{}
+	for {
+		_, rest, found := strings.Cut(text, "${")
+		if !found {
+			return keys
+		}
+		key, tail, found := strings.Cut(rest, "}")
+		if !found {
+			return keys
+		}
+		keys[key] = true
+		text = tail
+	}
 }
 
 // hasGraspTool reports whether a server named grasp-tool survived
@@ -377,14 +421,24 @@ func (c *acpProvider) mcpURL(req NodeReq) string {
 // mcpServers builds the ACP mcpServers array injected at session/new from the
 // Agent's declared MCP servers (with grasp-tool resolved to its run-scoped
 // URL+token). Returns nil when the Agent declares none.
-func (c *acpProvider) mcpServers(req NodeReq) json.RawMessage {
-	return MCPServersJSON(c.resolvedMCPSpecs(req))
+func (c *acpProvider) mcpServers(req NodeReq, guest *sandbox.Sandbox) json.RawMessage {
+	specs := c.resolvedMCPSpecs(req)
+	if r, ok := c.registry.(RunSandboxDiagnostics); ok && guest != nil {
+		var bound []string
+		for _, s := range specs {
+			bound = append(bound, s.DiagnosticValues()...)
+		}
+		if len(bound) > 0 {
+			r.BindRunDiagnostics(context.Background(), req.RunID, guest.Name, guest.Name, sandbox.Spec{DiagnosticSecrets: bound}, req.Token, false)
+		}
+	}
+	return MCPServersJSON(specs)
 }
 
 // runSession wires a sandbox ACP client to the run: its workspace, MCP
 // servers, idle limit and MCP tool-list generation.
 func (c *acpProvider) runSession(sb *sandbox.Sandbox, req NodeReq) *sandbox.ACPClient {
-	acp := sb.ACP(req.Language).WithSession(sb.WorkspaceDir, c.mcpServers(req)).WithIdleTimeoutFunc(c.agentIdle)
+	acp := sb.ACP(req.Language).WithSession(sb.WorkspaceDir, c.mcpServers(req, sb)).WithIdleTimeoutFunc(c.agentIdle)
 	if c.host != nil {
 		runID := req.RunID
 		acp = acp.WithToolsGeneration(func() int { return c.host.ToolsListGeneration(runID) })

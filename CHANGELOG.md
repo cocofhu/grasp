@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 工作流运行详情和对话工具栏支持下载诊断 ZIP，默认只含时间线、节点与沙箱记录，勾选后可包含已脱敏的正文。现有纯文本日志下载也会脱敏，凭据范围无法核实时会省略正文。Solo 和工作流 ZIP 使用共同的清单版本 `grasp.diagnostics/1`，Solo 保留原有文件路径和 `sessionId`。
+
 - 保存空白文本产物时，中文界面会显示「内容不能为空」。HTTP 错误和 WebSocket 拒绝提示中的校验详情也会跟随请求语言。
 
 - 预览分享页、公开审批、嵌入式会话和 Live 变体按界面语言提示失败原因。链接失效、权限不足或回复失败时，访客可以看到中英文提示，内部服务诊断只写入服务端日志。

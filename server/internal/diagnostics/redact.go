@@ -1,5 +1,5 @@
-// Package solodiag contains the diagnostic archive's data boundary.
-package solodiag
+// Package diagnostics contains the diagnostic archive's data boundary.
+package diagnostics
 
 import (
 	"encoding/json"

@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
+	"gorm.io/gorm"
 	"net/http"
 	"strings"
 	"time"
@@ -21,9 +23,13 @@ import (
 //     alongside the node's first execution
 func (h *Handlers) ExportRunLogs(c *gin.Context) {
 	runID := c.Param("id")
-	run, ok := h.Runs.Get(runID)
-	if !ok {
-		writeError(c, errRunNotFound)
+	run, states, logs, scope, err := h.Sbx.RunLogSnapshot(c.Request.Context(), runID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			writeError(c, errRunNotFound)
+		} else {
+			writeDiagnosticError(c, err)
+		}
 		return
 	}
 
@@ -31,9 +37,11 @@ func (h *Handlers) ExportRunLogs(c *gin.Context) {
 	writeRunHeader(&b, run)
 	writeTrace(&b, run.Trace)
 
-	states := h.Runs.States(runID)
+	if !scope.Verified {
+		b.WriteString("\nUnverified content withheld.\n")
+	}
 	sbxByNode := map[string][]models.SandboxLog{}
-	for _, l := range h.Sbx.RunSandboxLogs(runID) {
+	for _, l := range logs {
 		sbxByNode[l.NodeID] = append(sbxByNode[l.NodeID], l)
 	}
 	usedSbx := map[string]bool{}
@@ -55,7 +63,8 @@ func (h *Handlers) ExportRunLogs(c *gin.Context) {
 
 	filename := fmt.Sprintf("%s-logs.txt", sanitizeFilename(runID))
 	c.Header("Content-Disposition", "attachment; filename=\""+filename+"\"")
-	c.Data(http.StatusOK, "text/plain; charset=utf-8", []byte(b.String()))
+	c.Header("Cache-Control", "no-store")
+	c.Data(http.StatusOK, "text/plain; charset=utf-8", []byte(scope.Mask.Text(b.String())))
 }
 
 // sanitizeFilename keeps only characters safe for a Content-Disposition

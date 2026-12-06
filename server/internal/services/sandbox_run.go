@@ -101,11 +101,14 @@ func (s *SandboxService) RegisterRunSandbox(info runtime.RunSandboxInfo) {
 		}
 		s.runActive[info.Name] = true
 		s.mu.Unlock()
+		s.registerDiagnosticVisit(info)
 		return
 	}
 	if err := s.db.Where(models.Sandbox{Name: info.Name}).
 		Assign(fields).FirstOrCreate(&models.Sandbox{}).Error; err != nil {
 		log.Warn().Err(err).Str("name", info.Name).Msg("register run sandbox failed")
+	} else {
+		s.registerDiagnosticVisit(info)
 	}
 	s.mu.Lock()
 	s.runActive[info.Name] = true
@@ -324,6 +327,13 @@ func (s *SandboxService) archiveLog(ctx context.Context, name string) {
 	if name == "" {
 		return
 	}
+	var row models.Sandbox
+	haveRow := s.db.WithContext(ctx).Where("name = ?", name).Take(&row).Error == nil
+	if haveRow && row.Purpose == "run" {
+		if gateway := s.archiveRunRuntime(ctx, &row); gateway != "" {
+			name = gateway
+		}
+	}
 	out, err := s.mgr.Logs(ctx, name, 5000)
 	if err != nil {
 		log.Warn().Err(err).Str("name", name).Msg("archive sandbox log: read failed")
@@ -339,9 +349,8 @@ func (s *SandboxService) archiveLog(ctx context.Context, name string) {
 	if len(out) > maxBytes {
 		out = textutil.TruncateTailBytes(out, maxBytes, "…(truncated)…\n")
 	}
-	var row models.Sandbox
 	rec := models.SandboxLog{Name: name, Content: out}
-	if err := s.db.Where("name = ?", name).First(&row).Error; err == nil {
+	if haveRow {
 		rec.RunID = row.RunID
 		rec.NodeID = row.NodeID
 		rec.Profile = row.Profile
@@ -416,8 +425,7 @@ func (s *SandboxService) NodeSandboxLog(ctx context.Context, runID, nodeID strin
 }
 
 // RunSandboxLogs returns all archived sandbox log snapshots for a run, ordered
-// by node then capture time. Used by the run log export to bundle the raw
-// container stdout/stderr (docker logs) alongside the agent event logs.
+// by node then capture time for the in-product log viewer.
 func (s *SandboxService) RunSandboxLogs(runID string) []models.SandboxLog {
 	var rows []models.SandboxLog
 	if err := s.db.Where("run_id = ?", runID).

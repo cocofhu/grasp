@@ -7,17 +7,17 @@ import (
 	"errors"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/diagnostics"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/solodiag"
 	"github.com/cocofhu/grasp/internal/textutil"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
-func saveDiagnosticBlock(tx *gorm.DB, instance models.DiagnosticSandbox, block sandbox.RuntimeDiagnosticBlock, cursors map[string]int64, mask solodiag.Redactor, known bool, at time.Time) error {
-	if len(block.Stream) > 64 || solodiag.ID(block.Stream) == "" ||
+func saveDiagnosticBlock(tx *gorm.DB, instance models.DiagnosticSandbox, block sandbox.RuntimeDiagnosticBlock, cursors map[string]int64, mask diagnostics.Redactor, known bool, at time.Time) error {
+	if len(block.Stream) > 64 || diagnostics.ID(block.Stream) == "" ||
 		block.From < 0 || block.To <= block.From || len(block.Content) > 1<<20 {
 		return nil
 	}
@@ -50,8 +50,8 @@ func saveDiagnosticBlock(tx *gorm.DB, instance models.DiagnosticSandbox, block s
 				Dropped int64     `json:"dropped,omitempty"`
 			}
 			if json.Unmarshal(line, &row) == nil {
-				row.Level, row.Event = solodiag.ID(row.Level), solodiag.ID(row.Event)
-				row.SID, row.OID = solodiag.ID(row.SID), solodiag.ID(row.OID)
+				row.Level, row.Event = diagnostics.ID(row.Level), diagnostics.ID(row.Event)
+				row.SID, row.OID = diagnostics.ID(row.SID), diagnostics.ID(row.OID)
 				clean, _ = json.Marshal(row)
 			}
 		}
@@ -78,7 +78,8 @@ func saveDiagnosticBlock(tx *gorm.DB, instance models.DiagnosticSandbox, block s
 }
 
 func (s *SandboxService) saveDiagnosticContainer(ctx context.Context, row *models.Sandbox, text string, truncated bool) {
-	if row.Purpose != SandboxPurposeSolo || row.ThreadID == "" {
+	kind, owner := sandboxDiagnosticOwner(row)
+	if owner == "" {
 		return
 	}
 	mask, known := s.diagnosticRedactor(row.ID)
@@ -87,7 +88,7 @@ func (s *SandboxService) saveDiagnosticContainer(ctx context.Context, row *model
 	// independent and withhold that unverified text from diagnostic ZIPs.
 	if !known {
 		s.recordDiagnostic(ctx, models.DiagnosticEvent{
-			OwnerKind: models.DiagnosticOwnerSolo, OwnerID: row.ThreadID, SandboxID: row.ID, Kind: "sandbox.container_content_unverified",
+			OwnerKind: kind, OwnerID: owner, SandboxID: row.ID, Kind: "sandbox.container_content_unverified",
 		})
 		return
 	}
@@ -97,11 +98,11 @@ func (s *SandboxService) saveDiagnosticContainer(ctx context.Context, row *model
 		truncated = true
 	}
 	capture := models.DiagnosticLog{
-		SandboxID: row.ID, OwnerKind: models.DiagnosticOwnerSolo, OwnerID: row.ThreadID, Source: "sandbox.container_log", At: time.Now().UTC(),
+		SandboxID: row.ID, OwnerKind: kind, OwnerID: owner, Source: "sandbox.container_log", At: time.Now().UTC(),
 		Truncated: truncated, Data: []byte(clean),
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := lockDiagnosticOwner(tx.Clauses(clause.Locking{Strength: "UPDATE"}), models.DiagnosticOwnerSolo, row.ThreadID); err != nil {
+		if err := lockDiagnosticOwner(tx.Clauses(clause.Locking{Strength: "UPDATE"}), kind, owner); err != nil {
 			return err
 		}
 		var previous models.DiagnosticLog
@@ -173,16 +174,16 @@ func pruneDiagnosticLogs(tx *gorm.DB, capture models.DiagnosticLog, maxBytes, ke
 		UpdateColumn(counter, gorm.Expr(counter+" + ?", expired)).Error
 }
 
-func deleteSoloDiagnostics(tx *gorm.DB, id string) error {
-	if err := lockDiagnosticOwner(tx.Clauses(clause.Locking{Strength: "UPDATE"}), models.DiagnosticOwnerSolo, id); err != nil {
+func deleteDiagnostics(tx *gorm.DB, kind, id string) error {
+	if err := lockDiagnosticOwner(tx.Clauses(clause.Locking{Strength: "UPDATE"}), kind, id); err != nil {
 		return err
 	}
-	instances := tx.Model(&models.DiagnosticSandbox{}).Select("sandbox_id").Where(diagnosticOwnerWhere, models.DiagnosticOwnerSolo, id)
+	instances := tx.Model(&models.DiagnosticSandbox{}).Select("sandbox_id").Where(diagnosticOwnerWhere, kind, id)
 	if err := tx.Delete(&models.DiagnosticStream{}, "sandbox_id IN (?)", instances).Error; err != nil {
 		return err
 	}
 	for _, table := range []any{&models.DiagnosticEventRetention{}, &models.DiagnosticEvent{}, &models.DiagnosticLog{}, &models.DiagnosticSandbox{}} {
-		if err := tx.Where(diagnosticOwnerWhere, models.DiagnosticOwnerSolo, id).Delete(table).Error; err != nil {
+		if err := tx.Where(diagnosticOwnerWhere, kind, id).Delete(table).Error; err != nil {
 			return err
 		}
 	}

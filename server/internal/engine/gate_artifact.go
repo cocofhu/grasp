@@ -240,7 +240,7 @@ func (e *Engine) syncUpstreamOutputs(c *execCtx, gate *models.Gate, gateNode *mo
 	}
 	applyHumanArtifactOutputs(c.nodeLanguage(upNodeID), outs, norm)
 	sr.Outputs = outs
-	logDB(e.db.Omit(stateRunTakeoverCols...).Save(&sr), c.run.ID, "sync upstream outputs after human artifact edit")
+	logDB(e.db.Omit(stateRunExternalCols...).Save(&sr), c.run.ID, "sync upstream outputs after human artifact edit")
 	c.nodeOutputs[upNodeID] = outs
 }
 
@@ -333,7 +333,7 @@ func (e *Engine) syncAfterPrimaryArtifactWrite(runID, nodeID, name, content, kin
 		}
 	}
 	sr.Outputs = outs
-	logDB(e.db.Omit(stateRunTakeoverCols...).Save(&sr), runID, "sync outputs after WriteArtifact")
+	logDB(e.db.Omit(stateRunExternalCols...).Save(&sr), runID, "sync outputs after WriteArtifact")
 
 	c, err := e.loadCtx(runID)
 	if err != nil {

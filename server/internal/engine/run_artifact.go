@@ -264,7 +264,7 @@ func (e *Engine) syncWriterOutputs(c *execCtx, writer string, norm mcp.HumanArti
 	}
 	applyHumanArtifactOutputs(c.nodeLanguage(writer), outs, norm)
 	sr.Outputs = outs
-	logDB(e.db.Omit(stateRunTakeoverCols...).Save(&sr), c.run.ID, "sync writer outputs after human artifact edit")
+	logDB(e.db.Omit(stateRunExternalCols...).Save(&sr), c.run.ID, "sync writer outputs after human artifact edit")
 	c.nodeOutputs[writer] = outs
 }
 

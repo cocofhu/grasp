@@ -438,7 +438,13 @@ type RunAborter interface {
 
 // RunSandboxInfo describes a per-run node sandbox so it can be recorded in the
 // platform sandbox store and shown in the sandbox UI while the node runs.
+type RunSandboxDiagnostics interface {
+	BindRunDiagnostics(context.Context, string, string, string, sandbox.Spec, string, bool)
+	RunDiagnosticLoginTarget(string, *sandbox.Sandbox) CodexFileIO
+}
+
 type RunSandboxInfo struct {
+	Iteration      int
 	Name           string
 	Profile        string
 	RunID          string

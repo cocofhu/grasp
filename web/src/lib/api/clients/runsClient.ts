@@ -1,3 +1,4 @@
+import { exportDiagnostics, previewDiagnostics } from './diagnosticsClient'
 import { responseError } from '../apiErrors'
 import { toReferenceInput } from '@/lib/solo/referenceTokens'
 import type {
@@ -421,6 +422,10 @@ export const runsClient = {
       { method: 'POST', body: JSON.stringify({ itemIds }) },
     ),
 
+  previewRunDiagnostics: (id: string, signal?: AbortSignal) =>
+    previewDiagnostics(`/runs/${encodeURIComponent(id)}`, signal),
+  exportRunDiagnostics: (id: string, options: { content: boolean; signal?: AbortSignal }) =>
+    exportDiagnostics(`/runs/${encodeURIComponent(id)}`, 'grasp-run-trace.zip', options),
   exportRunLogsUrl: (id: string) => `${origin()}/api/runs/${id}/logs/export`,
   // Every node execution with full prompts (run detail only carries previews).
   llmTranscript: (runId: string, opts?: { signal?: AbortSignal }) =>

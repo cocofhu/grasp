@@ -9,7 +9,6 @@ import (
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/solodiag"
 	"github.com/rs/zerolog/log"
 )
 
@@ -167,16 +166,7 @@ func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedT
 			}
 		}
 		for _, mcpSpec := range specs {
-			for key, value := range mcpSpec.Env {
-				if solodiag.SensitiveKey(key) {
-					bound = append(bound, value)
-				}
-			}
-			for key, value := range mcpSpec.Headers {
-				if solodiag.SensitiveKey(key) {
-					bound = append(bound, value)
-				}
-			}
+			bound = append(bound, mcpSpec.DiagnosticValues()...)
 		}
 		if backend == runtime.BackendCodex {
 			if installed, err := os.ReadFile(filepath.Join(home, runtime.CodexAuthFileName)); err == nil {

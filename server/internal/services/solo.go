@@ -150,9 +150,7 @@ type SoloService struct {
 	deferredRestores map[string]bool
 	restoreEnabled   bool
 
-	diagnosticMu     sync.Mutex
-	diagnosticActive map[string]bool
-	diagnosticSlots  chan struct{}
+	exports diagnosticExportLimiter
 
 	// mu guards chats, github and pausedSandboxes.
 	mu     sync.Mutex
@@ -209,7 +207,7 @@ func (q *soloTurn) joinsRunningTurn() bool {
 func NewSoloService(db *gorm.DB, sbx *SandboxService, agents *AgentService, projects *ProjectService) *SoloService {
 	s := &SoloService{db: db, sbx: sbx, agents: agents, projects: projects, chats: map[string]*soloChat{},
 		pending: chatsession.NewPendingStore(db), pausedSandboxes: map[uint]bool{},
-		diagnosticActive: map[string]bool{}, diagnosticSlots: make(chan struct{}, 4)}
+	}
 	// Protect saved queues before HTTP accepts messages. They must not be
 	// overwritten by a newly opened in-memory FIFO while residents recover.
 	if _, keys, err := s.pending.Load(soloPendingSurface); err == nil {
@@ -685,7 +683,7 @@ func (s *SoloService) Delete(ctx context.Context, id, user string) error {
 	delete(s.chats, id)
 	s.mu.Unlock()
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		if err := deleteSoloDiagnostics(tx, id); err != nil {
+		if err := deleteDiagnostics(tx, models.DiagnosticOwnerSolo, id); err != nil {
 			return err
 		}
 		if err := tx.Delete(&models.SoloMessage{}, "session_id = ?", id).Error; err != nil {

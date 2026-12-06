@@ -112,6 +112,8 @@ type Spec struct {
 	// OnGatewayCreated observes the authenticated control-plane ID before the
 	// possibly long readiness poll. It is never sent to the gateway.
 	OnGatewayCreated func(string) `json:"-"`
+	// Bound values with user-defined environment names, scoped to this spec.
+	DiagnosticSecrets []string `json:"-"`
 	// Name is an optional caller-allocated correlation id (see NewContainerName)
 	// recorded as a gateway label; the authoritative handle is the gateway id.
 	Name string

@@ -368,7 +368,7 @@ func TestAgentConfigAndMCP(t *testing.T) {
 	if len(specs) != 1 || !strings.Contains(specs[0].URL, "9099") {
 		t.Errorf("resolvedMCPSpecs = %+v", specs)
 	}
-	if raw := p.mcpServers(req); len(raw) == 0 {
+	if raw := p.mcpServers(req, nil); len(raw) == 0 {
 		t.Error("mcpServers should be non-empty when grasp-tool present")
 	}
 	if wd := p.workDir("dev"); wd != "" { // no cursor/ dir exists
@@ -439,7 +439,7 @@ func TestWorkspaceWorkDirSrc(t *testing.T) {
 		t.Fatalf("workDir = %q, want %q", wd, workDir)
 	}
 
-	home, err := p.buildConfigHome(req, nil)
+	home, err := p.buildConfigHome(req, nil, p.resolvedMCPSpecs(req))
 	if err != nil {
 		t.Fatal(err)
 	}

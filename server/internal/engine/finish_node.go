@@ -345,6 +345,6 @@ func (e *Engine) writeBackHandoff(c *execCtx, node *models.Node, outputs map[str
 	}
 	sr.Outputs[models.OutputHandoff] = text
 	sr.Outputs[models.OutputHandoffSource] = firstNonEmptyStr(str(outputs[models.OutputHandoffSource]), models.HandoffSourceAgent)
-	logDB(e.db.Omit(stateRunTakeoverCols...).Save(&sr), c.run.ID, "write back refreshed handoff")
+	logDB(e.db.Omit(stateRunExternalCols...).Save(&sr), c.run.ID, "write back refreshed handoff")
 	c.nodeOutputs[node.ID] = sr.Outputs
 }

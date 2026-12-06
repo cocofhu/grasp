@@ -638,7 +638,7 @@ func TestStateRunSaveDoesNotClobberManualMode(t *testing.T) {
 	stale := latestVisit(t, env.db, run.ID, "impl")
 	env.db.Model(&models.StateRun{}).Where("id = ?", stale.ID).Updates(map[string]any{"mode": "manual", "taken_over_at": time.Now()})
 	stale.OutputMd = "synced"
-	if err := env.eng.db.Omit(stateRunTakeoverCols...).Save(&stale).Error; err != nil {
+	if err := env.eng.db.Omit(stateRunExternalCols...).Save(&stale).Error; err != nil {
 		t.Fatal(err)
 	}
 	got := latestVisit(t, env.db, run.ID, "impl")
@@ -647,7 +647,7 @@ func TestStateRunSaveDoesNotClobberManualMode(t *testing.T) {
 	}
 	// Fresh inserts through the same path still default to auto.
 	fresh := models.StateRun{RunID: run.ID, NodeID: "output", Iteration: 1, Status: "running"}
-	env.eng.db.Omit(stateRunTakeoverCols...).Save(&fresh)
+	env.eng.db.Omit(stateRunExternalCols...).Save(&fresh)
 	if latestVisit(t, env.db, run.ID, "output").IsManual() {
 		t.Fatal("new visits must default to auto")
 	}

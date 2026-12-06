@@ -32,38 +32,8 @@ type diagnosticInstanceCoverage struct {
 	Gaps       []diagnosticGap      `json:"runtimeGaps,omitempty"`
 }
 
-func (a *diagnosticExport) instanceSource(id uint, source string) *DiagnosticSource {
-	if a.instanceLogs[id] == nil {
-		a.instanceLogs[id] = make(map[string]*DiagnosticSource)
-	}
-	if a.instanceLogs[id][source] == nil {
-		a.instanceLogs[id][source] = &DiagnosticSource{ID: source, Status: "empty"}
-	}
-	return a.instanceLogs[id][source]
-}
-
-func (s *DiagnosticSource) observe(records, size int, from, to time.Time) {
-	if s.Status == "empty" {
-		s.Status = "ok"
-	}
-	if records > 0 {
-		switch s.Status {
-		case "failed", "timeout", "not_supported", "missing":
-			s.Status = "partial"
-		}
-	}
-	s.Records += records
-	s.Bytes += size
-	if !from.IsZero() && (s.From == nil || from.Before(*s.From)) {
-		s.From = &from
-	}
-	if !to.IsZero() && (s.To == nil || to.After(*s.To)) {
-		s.To = &to
-	}
-}
-
 func (a *diagnosticExport) observeGateway(row models.DiagnosticEvent, size int) {
-	a.instanceSource(row.SandboxID, row.Source).observe(1, size, row.At, row.At)
+	a.instanceSource(row.SandboxID, row.Source).Observe(1, size, row.At, row.At)
 	if row.Instance == "" {
 		if row.Status == "running" {
 			for _, state := range []*DiagnosticSource{a.instanceSource(row.SandboxID, row.Source), a.sources[row.Source]} {

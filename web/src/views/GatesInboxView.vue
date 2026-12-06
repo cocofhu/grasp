@@ -158,6 +158,7 @@ const inboxConversationRunName = useConversationToolbarRunName(() => {
             />
             <InboxStartFailedPane v-else-if="startFailedActive" @dismiss="dismissStartFailure" />
             <ReviewShell
+              run-diagnostics
               v-else-if="showClarifyReviewShell"
               :scope-key="`inbox:${active.runId}:${active.nodeId}:${clarifyComposerIteration}`"
               :run-id="active.runId"

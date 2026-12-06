@@ -1,4 +1,4 @@
-package solodiag
+package diagnostics
 
 import (
 	"archive/zip"

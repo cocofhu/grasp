@@ -2,7 +2,10 @@ package models
 
 import "time"
 
-const DiagnosticOwnerSolo = "solo"
+const (
+	DiagnosticOwnerSolo = "solo"
+	DiagnosticOwnerRun  = "run"
+)
 
 // DiagnosticSandbox records the owner and lifetime of a sandbox. A
 // gateway alias remains routable after the live sandbox row is removed.
@@ -12,6 +15,8 @@ type DiagnosticSandbox struct {
 	OwnerID          string     `gorm:"size:191;not null;index:idx_diag_sandbox_owner,priority:2" json:"-"`
 	GatewayID        string     `gorm:"size:191" json:"gatewayId,omitempty"`
 	RunID            string     `gorm:"size:191;index" json:"runId,omitempty"`
+	NodeID           string     `gorm:"size:191" json:"nodeId,omitempty"`
+	Iteration        int        `json:"iteration,omitempty"`
 	OpenedAt         time.Time  `json:"openedAt"`
 	EndedAt          *time.Time `json:"endedAt,omitempty"`
 	GatewayCursor    uint64     `json:"-"`

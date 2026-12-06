@@ -308,6 +308,7 @@ func (h *Handlers) DeleteRun(c *gin.Context) {
 		}
 		return
 	}
+	h.Sbx.ForgetRunDiagnostics(c.Param("id"))
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
 }
 

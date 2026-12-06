@@ -74,12 +74,13 @@ type ConfigHomeSpec struct {
 // MCPServerSpec is one MCP server entry for mcp.json. URL-based (streamable
 // HTTP, optional headers) or command-based (stdio).
 type MCPServerSpec struct {
-	Name    string
-	URL     string
-	Headers map[string]string
-	Command string
-	Args    []string
-	Env     map[string]string
+	DiagnosticSecrets []string `json:"-"`
+	Name              string
+	URL               string
+	Headers           map[string]string
+	Command           string
+	Args              []string
+	Env               map[string]string
 }
 
 // BuildConfigHome materializes (rules/, commands/, skills/, mcp.json) to be

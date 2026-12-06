@@ -1,5 +1,6 @@
+import { exportDiagnostics, previewDiagnostics } from './diagnosticsClient'
 import type { ClarifyImage, ReactAnnotation } from '../../shared/types'
-import { filenameFromContentDisposition, req, wsUrl } from '../httpCore'
+import { req, wsUrl } from '../httpCore'
 import type {
   Project,
   ProjectInput,
@@ -17,14 +18,6 @@ import type {
 import type { EmbedTicket } from '../../inbox/embedChat'
 
 const enc = encodeURIComponent
-
-export interface SoloDiagnosticsPreview {
-  mode: 'live' | 'archived'
-  busy: boolean
-  instances: number
-  sources: { id: string; status: string; reason?: string }[]
-  gaps: boolean
-}
 
 export type ReferenceSearchParams = { lane: ReferenceSearchLane; q: string; kind?: string; state?: string; page?: number }
 
@@ -89,12 +82,9 @@ export const soloClient = {
   getSoloTaskInfo: (id: string, signal?: AbortSignal) =>
     req<SoloTaskInfo>(`/solo/sessions/${enc(id)}/task-info`, { signal }),
   previewSoloDiagnostics: (id: string, signal?: AbortSignal) =>
-    req<SoloDiagnosticsPreview>(`/solo/sessions/${enc(id)}/diagnostics/preview`, { signal }),
+    previewDiagnostics(`/solo/sessions/${enc(id)}`, signal),
   exportSoloDiagnostics: (id: string, options: { content: boolean; signal?: AbortSignal }) =>
-    req(`/solo/sessions/${enc(id)}/diagnostics?content=${Number(options.content)}`, { signal: options.signal }, async response => ({
-      blob: await response.blob(),
-      filename: filenameFromContentDisposition(response.headers.get('Content-Disposition'), 'grasp-solo-trace.zip'),
-    })),
+    exportDiagnostics(`/solo/sessions/${enc(id)}`, 'grasp-solo-trace.zip', options),
   soloEmbedTicket: (id: string) =>
     req<EmbedTicket>(`/solo/sessions/${enc(id)}/embed-ticket`, { method: 'POST' }),
   renameSoloSession: (id: string, title: string) =>

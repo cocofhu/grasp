@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/diagnostics"
 	"github.com/cocofhu/grasp/internal/logging"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/solodiag"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -23,6 +23,9 @@ const (
 	diagnosticContainerSize = 256 << 10
 )
 
+const diagnosticSecretCount = 512
+const diagnosticSecretBytes = 1 << 20
+
 const diagnosticOwnerWhere = "owner_kind = ? AND owner_id = ?"
 
 type diagnosticOwner struct {
@@ -30,16 +33,21 @@ type diagnosticOwner struct {
 }
 
 type sandboxDiagnostics struct {
-	events    chan models.DiagnosticEvent
-	serverLog chan []byte
-	samples   chan uint
-	scheduled sync.Map
-	locks     [64]sync.Mutex
-	dropMu    sync.Mutex
-	dropped   map[diagnosticOwner]uint64
-	mu        sync.Mutex
-	secrets   map[uint][]string
-	runs      sync.Map // authenticated, in-process Solo run bindings
+	runOwners    map[uint]string
+	retired      []retiredRunScope
+	retiredBytes int
+	runArchives  sync.Map // sandbox ID to in-progress lifecycle capture
+	exports      diagnosticExportLimiter
+	events       chan models.DiagnosticEvent
+	serverLog    chan []byte
+	samples      chan uint
+	scheduled    sync.Map
+	locks        [64]sync.Mutex
+	dropMu       sync.Mutex
+	dropped      map[diagnosticOwner]uint64
+	mu           sync.Mutex
+	secrets      map[uint][]string
+	runs         sync.Map // authenticated, in-process Solo run bindings
 }
 
 func newSandboxDiagnostics() *sandboxDiagnostics {
@@ -48,13 +56,14 @@ func newSandboxDiagnostics() *sandboxDiagnostics {
 		serverLog: make(chan []byte, 256),
 		samples:   make(chan uint, 128),
 		secrets:   make(map[uint][]string),
+		runOwners: make(map[uint]string),
 		dropped:   make(map[diagnosticOwner]uint64),
 	}
 }
 
 // recordDiagnostic never performs storage IO in a turn callback.
 func (s *SandboxService) recordDiagnostic(ctx context.Context, event models.DiagnosticEvent) {
-	if s == nil || s.diagnostics == nil || event.OwnerKind != models.DiagnosticOwnerSolo || event.OwnerID == "" {
+	if s == nil || s.diagnostics == nil || (event.OwnerKind != models.DiagnosticOwnerSolo && event.OwnerKind != models.DiagnosticOwnerRun) || event.OwnerID == "" {
 		return
 	}
 	if event.At.IsZero() {
@@ -98,26 +107,43 @@ func (s *SandboxService) traceSoloSandbox(ctx context.Context, row *models.Sandb
 }
 
 func (s *SandboxService) diagnosticInstance(ctx context.Context, row *models.Sandbox, gatewayID string) error {
-	if row.Purpose != SandboxPurposeSolo || row.ThreadID == "" {
+	kind, owner := sandboxDiagnosticOwner(row)
+	if owner == "" {
 		return nil
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := lockDiagnosticOwner(tx.Clauses(clause.Locking{Strength: "UPDATE"}), models.DiagnosticOwnerSolo, row.ThreadID); err != nil {
+		if err := lockDiagnosticOwner(tx.Clauses(clause.Locking{Strength: "UPDATE"}), kind, owner); err != nil {
 			return err
 		}
 		instance := models.DiagnosticSandbox{
-			SandboxID: row.ID, OwnerKind: models.DiagnosticOwnerSolo, OwnerID: row.ThreadID, GatewayID: gatewayID, RunID: row.RunID, OpenedAt: row.CreatedAt.UTC(),
+			SandboxID: row.ID, OwnerKind: kind, OwnerID: owner, GatewayID: gatewayID, RunID: row.RunID, OpenedAt: row.CreatedAt.UTC(),
+		}
+		if kind == models.DiagnosticOwnerRun {
+			instance.NodeID = row.NodeID
 		}
 		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&instance).Error
 	})
-	if err == nil && s.diagnostics != nil && row.RunID != "" {
+	if err == nil && s.diagnostics != nil && kind == models.DiagnosticOwnerSolo && row.RunID != "" {
 		s.diagnostics.runs.Store(row.RunID, diagnosticRunBinding{kind: models.DiagnosticOwnerSolo, ownerID: row.ThreadID, sandbox: row.ID})
 	}
 	return err
 }
 
-// lockDiagnosticOwner coordinates collector writes with deleting the session.
+func sandboxDiagnosticOwner(row *models.Sandbox) (string, string) {
+	switch row.Purpose {
+	case SandboxPurposeSolo:
+		return models.DiagnosticOwnerSolo, row.ThreadID
+	case "run":
+		return models.DiagnosticOwnerRun, row.RunID
+	}
+	return "", ""
+}
+
+// lockDiagnosticOwner coordinates collection with deletion of its parent.
 func lockDiagnosticOwner(tx *gorm.DB, kind, id string) error {
+	if kind == models.DiagnosticOwnerRun {
+		return tx.Select("id").Take(&models.Run{}, "id = ?", id).Error
+	}
 	if kind != models.DiagnosticOwnerSolo {
 		return gorm.ErrRecordNotFound
 	}
@@ -148,7 +174,7 @@ func (s *SandboxService) diagnosticCredentials(id uint, spec sandbox.Spec, token
 	}
 	var values []string
 	for name, value := range spec.Env {
-		if solodiag.SensitiveKey(name) {
+		if diagnostics.SensitiveKey(name) {
 			values = append(values, value)
 		}
 	}
@@ -176,7 +202,7 @@ func (s *SandboxService) rememberDiagnosticSecrets(id uint, newGuest bool, value
 	for _, value := range values {
 		// A short bound credential cannot be safely replaced in arbitrary text.
 		// Keep typed diagnostic fields and withhold free text for this guest.
-		if value != "" && len(value) < solodiag.MinKnownValueBytes {
+		if value != "" && len(value) < diagnostics.MinKnownValueBytes {
 			s.diagnostics.secrets[id] = nil
 			return
 		}
@@ -188,36 +214,43 @@ func (s *SandboxService) rememberDiagnosticSecrets(id uint, newGuest bool, value
 	for _, value := range previous {
 		total += len(value)
 	}
-	if len(previous) > 512 || total > 1<<20 {
+	if len(previous) > diagnosticSecretCount || total > diagnosticSecretBytes {
 		previous = nil // withhold free text if the complete scope cannot fit
 	}
 	s.diagnostics.secrets[id] = previous
 }
 
-func (s *SandboxService) diagnosticRedactor(id uint) (solodiag.Redactor, bool) {
+func (s *SandboxService) diagnosticRedactor(id uint) (diagnostics.Redactor, bool) {
 	if s == nil || s.diagnostics == nil {
-		return solodiag.Redactor{}, false
+		return diagnostics.Redactor{}, false
 	}
 	s.diagnostics.mu.Lock()
 	values, known := s.diagnostics.secrets[id]
 	values = slices.Clone(values)
 	s.diagnostics.mu.Unlock()
-	return solodiag.NewRedactor(values), known && values != nil
+	return diagnostics.NewRedactor(values), known && values != nil
 }
 
 func (s *SandboxService) finishDiagnosticInstance(ctx context.Context, row *models.Sandbox) {
-	if s.diagnostics == nil || row.Purpose != SandboxPurposeSolo {
+	kind, owner := sandboxDiagnosticOwner(row)
+	if s.diagnostics == nil || owner == "" {
 		return
 	}
 	if err := s.db.WithContext(ctx).Model(&models.DiagnosticSandbox{}).
-		Where(diagnosticOwnerWhere, models.DiagnosticOwnerSolo, row.ThreadID).Where("sandbox_id = ?", row.ID).Update("ended_at", time.Now().UTC()).Error; err != nil {
+		Where(diagnosticOwnerWhere, kind, owner).Where("sandbox_id = ?", row.ID).Update("ended_at", time.Now().UTC()).Error; err != nil {
 		log.Warn().Msg("record sandbox diagnostic termination failed")
 	}
 	s.diagnostics.mu.Lock()
-	delete(s.diagnostics.secrets, row.ID)
+	if kind == models.DiagnosticOwnerRun {
+		s.diagnostics.retireRunScope(row.ID, time.Now())
+	} else {
+		delete(s.diagnostics.secrets, row.ID)
+	}
 	s.diagnostics.mu.Unlock()
-	s.diagnostics.runs.Delete(row.RunID)
-	s.scheduleDiagnostic(row.ID)
+	if kind == models.DiagnosticOwnerSolo {
+		s.diagnostics.runs.Delete(row.RunID)
+		s.scheduleDiagnostic(row.ID)
+	}
 }
 
 func (s *SandboxService) scheduleDiagnostic(id uint) {
@@ -292,6 +325,9 @@ func (s *SandboxService) scanDiagnostics(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-tick.C:
+			s.diagnostics.mu.Lock()
+			s.diagnostics.trimRunScopes(now)
+			s.diagnostics.mu.Unlock()
 			var rows []models.Sandbox
 			if err := s.db.WithContext(ctx).Where("purpose = ? AND status = ?", SandboxPurposeSolo, "running").Find(&rows).Error; err != nil {
 				continue
@@ -497,23 +533,23 @@ func recordGatewayDiagnostics(ctx context.Context, db *gorm.DB, instance models.
 		next := current.GatewayCursor
 		provider := current.ProviderInstance
 		for _, item := range page.Events {
-			if item.ID <= current.GatewayCursor || item.At.IsZero() || solodiag.ID(item.Kind) == "" {
+			if item.ID <= current.GatewayCursor || item.At.IsZero() || diagnostics.ID(item.Kind) == "" {
 				continue
 			}
 			eventID := item.ID
-			instanceID := solodiag.ID(item.Instance)
+			instanceID := diagnostics.ID(item.Instance)
 			if provider != "" && instanceID != "" && instanceID != provider {
 				batch = append(batch, models.DiagnosticEvent{OwnerKind: instance.OwnerKind, OwnerID: instance.OwnerID, SandboxID: instance.SandboxID,
 					At: item.At.UTC(), Source: "platform.trace", Kind: "sandbox.provider_instance_changed", Level: "warn",
-					Instance: instanceID, PriorInstance: provider, RequestID: solodiag.ID(item.RequestID)})
+					Instance: instanceID, PriorInstance: provider, RequestID: diagnostics.ID(item.RequestID)})
 			}
 			if instanceID != "" {
 				provider = instanceID
 			}
 			batch = append(batch, models.DiagnosticEvent{
 				OwnerKind: instance.OwnerKind, OwnerID: instance.OwnerID, SandboxID: instance.SandboxID, GatewayID: &eventID, At: item.At.UTC(),
-				Source: "gateway.events", Kind: item.Kind, RequestID: solodiag.ID(item.RequestID), Instance: instanceID,
-				Status: solodiag.ID(item.To), Previous: solodiag.ID(item.From),
+				Source: "gateway.events", Kind: item.Kind, RequestID: diagnostics.ID(item.RequestID), Instance: instanceID,
+				Status: diagnostics.ID(item.To), Previous: diagnostics.ID(item.From),
 			})
 			next = max(next, item.ID)
 		}
@@ -558,7 +594,7 @@ func (s *SandboxService) updateDiagnosticState(id uint, column, state string) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	if err := s.db.WithContext(ctx).Model(&models.DiagnosticSandbox{}).
-		Where("owner_kind = ? AND sandbox_id = ?", models.DiagnosticOwnerSolo, id).UpdateColumn(column, state).Error; err != nil {
+		Where("sandbox_id = ?", id).UpdateColumn(column, state).Error; err != nil {
 		log.Warn().Msg("update diagnostic coverage failed")
 	}
 }
@@ -568,7 +604,7 @@ func (s *SandboxService) collectDiagnosticRuntime(ctx context.Context, id uint, 
 		return
 	}
 	var instance models.DiagnosticSandbox
-	if err := s.db.WithContext(ctx).Where("owner_kind = ?", models.DiagnosticOwnerSolo).Take(&instance, "sandbox_id = ?", id).Error; err != nil {
+	if err := s.db.WithContext(ctx).Take(&instance, "sandbox_id = ?", id).Error; err != nil {
 		return
 	}
 	var streams []models.DiagnosticStream

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import RunDiagnosticsButton from './RunDiagnosticsButton.vue'
 import ConversationWorkspace from '@/components/chat/ConversationWorkspace.vue'
 import ConfirmFlowOverlay from '@/components/run/ConfirmFlowOverlay.vue'
 import { provideConfirmFlowCeremony } from '@/lib/inbox/confirmFlowCeremony'
@@ -12,6 +13,7 @@ const props = withDefaults(defineProps<{
   /** Run + node + iteration (or public scene); resets a previous panel selection. */
   scopeKey?: string
   runId?: string
+  runDiagnostics?: boolean
   /** GateApproval owns the success ceremony outside this shell. */
   hostConfirmFlow?: boolean
   /** Embedded page already hosts the product; only render its conversation. */
@@ -149,7 +151,10 @@ defineExpose({
         </section>
       </template>
       <template v-if="$slots.leading" #leading><slot name="leading" /></template>
-      <template v-if="$slots.actions" #actions><slot name="actions" /></template>
+      <template v-if="$slots.actions || (runDiagnostics && runId && !chatOnly)" #actions>
+        <slot name="actions" />
+        <RunDiagnosticsButton v-if="runDiagnostics && runId && !chatOnly" :run-id="runId" compact />
+      </template>
     </ConversationWorkspace>
     <ConfirmFlowOverlay
       v-if="hostConfirmFlow && confirmFlowPhase"
