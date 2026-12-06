@@ -210,12 +210,13 @@ type SoloMessage struct {
 	SessionID string               `gorm:"index" json:"sessionId"`
 	ContextID string               `json:"-"`
 	// Role: user | assistant | system (system marks restarts).
-	Role          string            `json:"role"`
-	Content       string            `gorm:"serializer:filetext" json:"content"`
-	Images        []PromptImage     `gorm:"serializer:filejson" json:"images,omitempty"`
-	Annotations   []ReactAnnotation `gorm:"serializer:filejson" json:"annotations,omitempty"`
-	PreviewShared bool              `json:"-"`
-	Events        []json.RawMessage `gorm:"serializer:filejson" json:"events,omitempty"`
+	Role          string              `json:"role"`
+	Content       string              `gorm:"serializer:filetext" json:"content"`
+	Images        []PromptImage       `gorm:"serializer:filejson" json:"images,omitempty"`
+	Annotations   []ReactAnnotation   `gorm:"serializer:filejson" json:"annotations,omitempty"`
+	PreviewShared bool                `json:"-"`
+	Events        []json.RawMessage   `gorm:"serializer:filejson" json:"events,omitempty"`
+	Diagnostic    *SoloDiagnosticTurn `gorm:"serializer:json" json:"-"`
 	// References are the contexts the user explicitly picked for this turn.
 	// They are the only authority read_reference accepts.
 	References []MessageReference `gorm:"column:message_references;serializer:json" json:"references,omitempty"`

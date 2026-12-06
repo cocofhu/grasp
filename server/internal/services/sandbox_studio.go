@@ -70,18 +70,23 @@ func (s *SandboxService) ChatWithTimeout(ctx context.Context, id uint, text stri
 		return nil, nil, err
 	}
 	if _, _, err := s.ensureRunningLocked(ctx, id); err != nil {
+		sandbox.ReportDiagnosticStage(ctx, "agent.sandbox_unavailable", "")
 		unlock()
 		return nil, nil, err
 	}
+	sandbox.ReportDiagnosticStage(ctx, "agent.sandbox_ready", "")
 	ls, row, err := s.ensureConnected(ctx, id)
 	if err != nil {
+		sandbox.ReportDiagnosticStage(ctx, "agent.connect_failed", "")
 		unlock()
 		return nil, nil, err
 	}
+	sandbox.ReportDiagnosticStage(ctx, "agent.connected", "")
 	s.mu.Lock()
 	if ls.busy || ls.switching {
 		s.mu.Unlock()
 		unlock()
+		sandbox.ReportDiagnosticStage(ctx, "agent.busy", "")
 		return nil, nil, fmt.Errorf("sandbox busy")
 	}
 	ls.busy = true
@@ -297,13 +302,28 @@ func (s *SandboxService) Destroy(ctx context.Context, id uint) error {
 	if s.isBusyRow(row) {
 		return prompts.APIError(http.StatusConflict, prompts.ErrorsSandboxDestroyBusy, nil)
 	}
+	s.traceSoloSandbox(ctx, row, "sandbox.destroy_started", "deleting")
+	if row.Purpose == SandboxPurposeSolo {
+		s.mu.Lock()
+		live := s.live[id]
+		var guest *sandbox.Sandbox
+		if live != nil {
+			guest = live.sb
+		}
+		s.mu.Unlock()
+		s.archiveSoloDiagnostics(ctx, row, guest, true)
+	}
 	s.archiveWorkspaceChanges(ctx, row, nil)
 	if err := s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"cleanup_pending": true, "status": "deleting"}).Error; err != nil {
 		return err
 	}
 	s.teardownLive(id)
-	s.archiveLog(ctx, row.Name)
+	if row.Purpose != SandboxPurposeSolo {
+		s.archiveLog(ctx, row.Name)
+	}
 	if err := s.mgr.DestroyByName(ctx, row.Name); err != nil {
+		s.traceSoloSandbox(ctx, row, "sandbox.destroy_failed", "failed")
+		s.scheduleDiagnostic(row.ID)
 		status, probeErr := s.mgr.ProbeStatus(ctx, row.Name)
 		released := probeErr == nil && workloadReleasedStatus(status)
 		return s.cleanupFailure(id, err, released)
@@ -328,6 +348,8 @@ func (s *SandboxService) Destroy(ctx context.Context, id uint) error {
 	if err := s.db.Delete(&models.Sandbox{}, id).Error; err != nil {
 		return err
 	}
+	s.traceSoloSandbox(ctx, row, "sandbox.destroyed", "deleted")
+	s.finishDiagnosticInstance(ctx, row)
 	s.forgetModelActivity(id)
 	s.releaseSandboxScope(row.Purpose, row.RunID, "sandbox_destroyed")
 	return nil

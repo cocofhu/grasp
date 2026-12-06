@@ -57,13 +57,14 @@ func (s *SoloService) Stop(ctx context.Context, id, user string) (*SoloSessionVi
 	if res.RowsAffected == 0 {
 		return nil, soloErr(http.StatusConflict, apperr.SessionNotRunning, "session is not running")
 	}
+	s.traceDiagnosticSession(ctx, row, "session.stop_requested", "stopping")
 	s.publishStatus(id)
-	go s.finishStop(*row)
+	go s.finishStop(sandbox.WithDiagnosticRequestID(context.Background(), sandbox.DiagnosticRequestID(ctx)), *row)
 	return s.Get(ctx, id, user)
 }
 
-func (s *SoloService) finishStop(row models.SoloSession) {
-	ctx, cancel := context.WithTimeout(context.Background(), soloStopTimeout)
+func (s *SoloService) finishStop(parent context.Context, row models.SoloSession) {
+	ctx, cancel := context.WithTimeout(parent, soloStopTimeout)
 	defer cancel()
 	if err := s.sbx.Reclaim(ctx, row.SandboxID); err != nil {
 		if errors.Is(err, sandbox.ErrPausePending) {
@@ -114,8 +115,9 @@ func (s *SoloService) Resume(ctx context.Context, id, user string) (*SoloSession
 	if res.RowsAffected == 0 {
 		return nil, soloErr(http.StatusConflict, apperr.SessionNotStopped, "session is not stopped")
 	}
+	s.traceDiagnosticSession(ctx, row, "session.resume_requested", "starting")
 	s.publishStatus(id)
-	go s.finishResume(*row)
+	go s.finishResume(sandbox.WithDiagnosticRequestID(context.Background(), sandbox.DiagnosticRequestID(ctx)), *row)
 	return s.Get(ctx, id, user)
 }
 
@@ -133,6 +135,7 @@ func (s *SoloService) Wake(ctx context.Context, id, user string) (*SoloSessionVi
 	if s.sbx == nil {
 		return nil, errors.New("solo unavailable")
 	}
+	s.traceDiagnosticSession(ctx, row, "session.wake_requested", "starting")
 	if err := s.sbx.EnsureSoloRunning(ctx, row.SandboxID); err != nil {
 		if errors.Is(err, sandbox.ErrPausePending) {
 			return nil, soloWrap(err, http.StatusServiceUnavailable, apperr.PausePending, "sandbox is saving a snapshot; retry shortly", nil)
@@ -148,8 +151,7 @@ func (s *SoloService) Wake(ctx context.Context, id, user string) (*SoloSessionVi
 	return s.Get(ctx, id, user)
 }
 
-func (s *SoloService) finishResume(row models.SoloSession) {
-	ctx := context.Background()
+func (s *SoloService) finishResume(ctx context.Context, row models.SoloSession) {
 	if row.SandboxID != 0 {
 		warm, err := s.sbx.ResumeSolo(ctx, row.SandboxID)
 		if err == nil {

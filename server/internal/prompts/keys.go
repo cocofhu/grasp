@@ -1169,3 +1169,27 @@ const (
 	WorkflowCopyName         Key = "workflow.copy_name"
 	WorkflowCopyNameNumbered Key = "workflow.copy_name_numbered"
 )
+
+const (
+	DiagnosticsAlignModel   Key = "diagnostics.align_model"
+	DiagnosticsAwaitAck     Key = "diagnostics.await_ack"
+	DiagnosticsAwaitEvent   Key = "diagnostics.await_event"
+	DiagnosticsAwaitMcp     Key = "diagnostics.await_mcp"
+	DiagnosticsAwaitSandbox Key = "diagnostics.await_sandbox"
+	DiagnosticsConnect      Key = "diagnostics.connect"
+	DiagnosticsCoverage     Key = "diagnostics.coverage"
+	DiagnosticsEvidence     Key = "diagnostics.evidence"
+	DiagnosticsHeader       Key = "diagnostics.header"
+	DiagnosticsLastError    Key = "diagnostics.last_error"
+	DiagnosticsLastProgress Key = "diagnostics.last_progress"
+	DiagnosticsLastRetry    Key = "diagnostics.last_retry"
+	DiagnosticsModel        Key = "diagnostics.model"
+	DiagnosticsOutput       Key = "diagnostics.output"
+	DiagnosticsQueue        Key = "diagnostics.queue"
+	DiagnosticsSandbox      Key = "diagnostics.sandbox"
+	DiagnosticsSettling     Key = "diagnostics.settling"
+	DiagnosticsTool         Key = "diagnostics.tool"
+	DiagnosticsTurn         Key = "diagnostics.turn"
+	DiagnosticsUnavailable  Key = "diagnostics.unavailable"
+	DiagnosticsUnknown      Key = "diagnostics.unknown"
+)

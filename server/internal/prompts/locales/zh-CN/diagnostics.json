@@ -1,0 +1,23 @@
+{
+  "align_model": "正在对齐 Agent 的模型配置",
+  "await_ack": "等待 ACP 确认收到请求",
+  "await_event": "提示已写入 ACP，等待 Agent 事件",
+  "await_mcp": "存在尚未返回的 MCP 调用",
+  "await_sandbox": "等待沙箱创建或唤醒",
+  "connect": "正在建立 Agent 会话连接",
+  "coverage": "\n来源覆盖\n",
+  "evidence": "回合证据 {{.Kind}} · {{.Time}}\n",
+  "header": "Grasp Solo 诊断摘要\n会话 {{.ID}} · {{.Status}}\n截止 {{.Cutoff}}\n",
+  "last_error": "最近错误",
+  "last_progress": "最后进展",
+  "last_retry": "最近重试",
+  "model": "Agent {{.Agent}} · 后端 {{.Backend}} · 模型 {{.Model}}\n",
+  "output": "最近观测到模型输出",
+  "queue": "排队回合 {{.Count}}\n",
+  "sandbox": "最近沙箱状态 {{.Status}} · {{.Kind}} · {{.Time}}\n",
+  "settling": "回合已结束，正在保存结果",
+  "tool": "最近观测到工具调用",
+  "turn": "回合 {{.ID}} · {{.State}}\n",
+  "unavailable": "网关已观测到沙箱不可用，后续运行时日志可能未采集",
+  "unknown": "等待位置尚未确认"
+}

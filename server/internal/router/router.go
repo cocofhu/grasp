@@ -11,8 +11,10 @@ import (
 	"github.com/cocofhu/grasp/internal/auth/apikey"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/internal/sandbox"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 )
 
@@ -25,6 +27,7 @@ func New(h *handlers.Handlers) http.Handler {
 func newPlatform(h *handlers.Handlers) *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Recovery())
+	r.Use(requestID())
 	r.Use(errorLogger())
 	r.Use(cors())
 	var server config.ServerConfig
@@ -165,6 +168,8 @@ func newPlatform(h *handlers.Handlers) *gin.Engine {
 		api.POST("/solo/sessions/:id/changes/refresh", h.SoloWorkspaceChanges)
 		api.GET("/solo/sessions/:id/changes/:snapshotId/files/:fileId", h.SoloWorkspaceChanges)
 		api.GET("/solo/sessions/:id/task-info", h.GetSoloTaskInfo)
+		api.GET("/solo/sessions/:id/diagnostics/preview", h.PreviewSoloDiagnostics)
+		api.GET("/solo/sessions/:id/diagnostics", h.ExportSoloDiagnostics)
 		api.POST("/solo/sessions/:id/embed-ticket", h.CreateSoloEmbedTicket)
 		api.POST("/solo/sessions/:id/preview-share", h.ManageAppPreviewShare)
 		api.DELETE("/solo/sessions/:id/preview-share", h.ManageAppPreviewShare)
@@ -507,6 +512,7 @@ func errorLogger() gin.HandlerFunc {
 			ev = log.Warn()
 		}
 		ev = ev.
+			Str("request_id", sandbox.DiagnosticRequestID(c.Request.Context())).
 			Str("method", c.Request.Method).
 			Str("path", c.Request.URL.Path).
 			Int("status", status).
@@ -516,6 +522,20 @@ func errorLogger() gin.HandlerFunc {
 			ev = ev.Strs("errors", errs)
 		}
 		ev.Msg("request failed")
+	}
+}
+
+var requestIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+func requestID() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.GetHeader("X-Request-ID")
+		if !requestIDPattern.MatchString(id) {
+			id = uuid.NewString()
+		}
+		c.Header("X-Request-ID", id)
+		c.Request = c.Request.WithContext(sandbox.WithDiagnosticRequestID(c.Request.Context(), id))
+		c.Next()
 	}
 }
 

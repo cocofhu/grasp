@@ -1121,6 +1121,19 @@ func (d *Driver) Reinstall(ctx context.Context, spec driver.Spec, preserveData b
 	_, err := d.Create(ctx, spec)
 	return err
 }
+func (d *Driver) InstanceID(ctx context.Context, id string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	e := d.entries[id]
+	if e == nil {
+		return "", ErrNotFound
+	}
+	return e.providerID, nil
+}
+
 func (d *Driver) Logs(ctx context.Context, id string, tail int) (string, error) {
 	e, err := d.lockEntry(id)
 	if err != nil {

@@ -664,6 +664,7 @@ func TestStatusPassthrough(t *testing.T) {
 
 func TestStatusRecordsProviderSideChanges(t *testing.T) {
 	svc, drv, st := testService(t)
+	observed := WithDiagnosticRequestID(t.Context(), "observed-change")
 	sb, err := svc.Create(context.Background(), CreateRequest{})
 	if err != nil {
 		t.Fatal(err)
@@ -682,7 +683,7 @@ func TestStatusRecordsProviderSideChanges(t *testing.T) {
 	if err := drv.Stop(context.Background(), sb.ID); err != nil {
 		t.Fatal(err)
 	}
-	if live, err := svc.Status(context.Background(), sb.ID); err != nil || live != driver.StatusStopped {
+	if live, err := svc.Status(observed, sb.ID); err != nil || live != driver.StatusStopped {
 		t.Fatalf("status %s: %v", live, err)
 	}
 	if got := stored(); got.Status != models.StatusStopped {
@@ -708,6 +709,15 @@ func TestStatusRecordsProviderSideChanges(t *testing.T) {
 	}
 	if got := stored(); got.Status != models.StatusError || got.Error == "" {
 		t.Fatalf("stored status %q error %q after provider kill", got.Status, got.Error)
+	}
+	page, err := svc.DiagnosticEvents(t.Context(), sb.ID, 0, 20)
+	if err != nil || len(page.Events) < 3 {
+		t.Fatalf("diagnostic observations: %+v, %v", page, err)
+	}
+	paused := page.Events[len(page.Events)-3]
+	vanished := page.Events[len(page.Events)-1]
+	if paused.Kind != "status.observed_change" || paused.To != "stopped" || paused.RequestID != "observed-change" || vanished.To != "not_found" {
+		t.Fatalf("incorrect provider observations: %+v / %+v", paused, vanished)
 	}
 }
 
@@ -822,7 +832,7 @@ func TestCreateDriverErrorMarksRecord(t *testing.T) {
 
 func TestFailMissingSandbox(t *testing.T) {
 	svc, _, _ := testService(t)
-	svc.fail("does-not-exist", "ignored")
+	svc.fail(context.Background(), "does-not-exist", "ignored")
 }
 
 func TestDriverOpErrors(t *testing.T) {

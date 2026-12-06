@@ -3,6 +3,7 @@ package mcp
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
@@ -117,6 +118,13 @@ func (h *Host) callTool(runID, token string, req rpcRequest) (int, []byte) {
 	if args == nil {
 		args = map[string]any{}
 	}
+	var finishDiagnostic func(map[string]any, string, bool)
+	h.mu.RLock()
+	observe := h.diagnosticCall
+	h.mu.RUnlock()
+	if observe != nil && strings.HasPrefix(runID, models.SoloArtifactRunPrefix) {
+		finishDiagnostic = observe(runID, DiagnosticToolName(p.Name))
+	}
 	text, isErr := h.runTool(runID, token, p.Name, args)
 	args = redactToolArgs(p.Name, args)
 	loggedResult := text
@@ -124,6 +132,13 @@ func (h *Host) callTool(runID, token string, req rpcRequest) (int, []byte) {
 		loggedResult = fmt.Sprintf("[artifact body omitted: %d bytes]", len(text))
 	} else if !isErr && p.Name == "read_reference" {
 		loggedResult = fmt.Sprintf("[reference body omitted: %d bytes]", len(text))
+	}
+	if finishDiagnostic != nil {
+		details := args
+		if len(req.Params) > 16<<10 {
+			details = map[string]any{"omitted": "capture_limit"}
+		}
+		finishDiagnostic(details, loggedResult, isErr)
 	}
 	if isErr {
 		// Tool failures are surfaced to the agent in the result text and recorded

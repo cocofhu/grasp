@@ -14,6 +14,8 @@ import (
 	"backend/internal/correl"
 	"backend/internal/i18n"
 	"backend/internal/provider"
+
+	zlog "github.com/rs/zerolog/log"
 )
 
 func (b *Bridge) clearPromptQueue() {
@@ -99,7 +101,8 @@ func (b *Bridge) pumpPromptQueue() {
 	b.turnMu.Unlock()
 	b.enqueueMu.Unlock()
 
-	log.Printf("prompt %s oid=%s: starting session/prompt textLen=%d", b.AgentLogPrefix(), oid, len(item.Text))
+	zlog.Info().Str("event", "agent.prompt_begin").Str("oid", oid).
+		Str("sid", p.SessionID()).Int("text_len", len(item.Text)).Msg("starting session/prompt")
 
 	b.BroadcastQueueState()
 	// 每轮 prompt 边界：避免上一轮未收到 prompt_done 时前端仍把新正文流式接到同一助手块（见 chat_view appendStreamAgent）

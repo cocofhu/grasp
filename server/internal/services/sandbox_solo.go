@@ -62,6 +62,7 @@ func (s *SandboxService) SetSoloSandboxPausedHook(fn func(sandboxID uint)) {
 }
 
 func (s *SandboxService) invokeSoloPausedHook(id uint) {
+	s.scheduleDiagnostic(id)
 	s.mu.Lock()
 	fn := s.soloOnPaused
 	s.mu.Unlock()
@@ -130,10 +131,14 @@ func (s *SandboxService) OpenSoloSandbox(ctx context.Context, opts SoloSandboxOp
 	if err := s.createSandboxRow(row); err != nil {
 		return nil, err
 	}
+	if err := s.diagnosticInstance(ctx, row, ""); err != nil {
+		log.Warn().Msg("record Solo sandbox diagnostic ownership failed")
+	}
+	s.traceSoloSandbox(ctx, row, "sandbox.create", "creating")
 	if s.host != nil {
 		s.host.SetActiveNode(runID, "solo", agent.Capabilities.Clone(), opts.Language)
 	}
-	extra := agentContainerExtra{Repos: snapshots, Language: opts.Language, Resident: true, OnEnv: opts.OnEnv, InitialChatModel: strings.TrimSpace(opts.InitialModelID), InitialChatReasoningEffort: &opts.ReasoningEffort, InitialChatServiceTier: &opts.ServiceTier}
+	extra := agentContainerExtra{Repos: snapshots, Language: opts.Language, Resident: true, DiagnosticRequestID: sandbox.DiagnosticRequestID(ctx), OnEnv: opts.OnEnv, InitialChatModel: strings.TrimSpace(opts.InitialModelID), InitialChatReasoningEffort: &opts.ReasoningEffort, InitialChatServiceTier: &opts.ServiceTier}
 	id := row.ID
 	if opts.OnReady != nil {
 		extra.OnReady = func() { opts.OnReady(id) }

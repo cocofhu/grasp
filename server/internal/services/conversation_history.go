@@ -106,7 +106,7 @@ func (s *ConversationHistoryService) ReadConversationHistory(runID string, req m
 }
 
 func soloHistoryQuery(db *gorm.DB, sessionID, contextID string) *gorm.DB {
-	query := db.Model(&models.SoloMessage{}).Where("session_id = ?", sessionID)
+	query := db.Model(&models.SoloMessage{}).Omit("diagnostic").Where("session_id = ?", sessionID)
 	if contextID != "" {
 		query = query.Where("context_id = ?", contextID)
 	}

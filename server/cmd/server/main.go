@@ -55,7 +55,6 @@ const (
 )
 
 func main() {
-	logging.Setup()
 	// Capture termination before startup can expose readiness. Recovery may
 	// still be running when the first signal arrives; keep it buffered for the
 	// existing drain path once all shutdown dependencies have been initialized.
@@ -71,9 +70,13 @@ func main() {
 	}
 	args := os.Args[1:]
 	setupCode := len(args) > 0 && args[0] == "setup-code"
+	logOutput := os.Stdout
 	if setupCode {
+		// stdout is the machine-readable installation code.
+		logOutput = os.Stderr
 		args = args[1:]
 	}
+	logging.Setup(logOutput)
 	if len(args) > 0 {
 		cfgPath = args[0]
 	}
@@ -459,6 +462,8 @@ func main() {
 	sbxSvc.ReconcileOnStartup(context.Background(), eng.AdoptedSandboxes())
 	soloSvc.ReconcileSandboxReferences()
 	sweeperCtx, stopSweeper := context.WithCancel(context.Background())
+	stopDiagnostics := sbxSvc.StartDiagnostics(sweeperCtx)
+	host.SetDiagnosticHook(sbxSvc.ObserveDiagnosticMCP)
 	go sbxSvc.RunSweeper(sweeperCtx)
 	go changes.RunCleanup(sweeperCtx)
 	codexLoginMgr.Start(sweeperCtx)
@@ -668,6 +673,7 @@ func main() {
 	// client makes the in-flight turn fail and discard its sandbox, while the
 	// next process reattaches running agent sandboxes and resumes their nodes.
 	stopSweeper()
+	stopDiagnostics()
 	codexLoginMgr.Stop()
 	browserSvc.Stop()
 	if sshGateway != nil {

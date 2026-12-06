@@ -23,7 +23,8 @@ type agentContainerExtra struct {
 	// platform rules and skills the sandbox gets.
 	Language lang.Tag
 	// Resident selects Solo ownership callbacks; its idle policy is shared.
-	Resident bool
+	Resident            bool
+	DiagnosticRequestID string
 	// OnEnv receives the env key provenance once the env is final.
 	OnEnv func(sources map[string]string)
 	// OnFail runs after the row is marked as error.
@@ -79,7 +80,7 @@ func (t *envTracker) mark(env map[string]string, label string) {
 
 func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, runID, sharedToken string, platformSpecs []sandbox.MCPServerSpec, agent Agent, extra agentContainerExtra) {
 	// Cover on-demand image pull + create (same budget as Manager createTimeout / g2.3).
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	ctx, cancel := context.WithTimeout(sandbox.WithDiagnosticRequestID(context.Background(), extra.DiagnosticRequestID), 20*time.Minute)
 	defer cancel()
 
 	fail := func(err error) {
@@ -88,6 +89,8 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 			"status": "error", "error": failureText(s.Language(id), err), "cleanup_pending": true, "updated_at": time.Now(),
 		})
 		if extra.Resident {
+			s.recordDiagnostic(ctx, models.DiagnosticEvent{OwnerKind: models.DiagnosticOwnerSolo, OwnerID: threadID, SandboxID: id, Kind: "sandbox.start_failed", Status: "failed"})
+			s.scheduleDiagnostic(id)
 			s.releaseSandboxScope(SandboxPurposeSolo, runID, "solo_sandbox_failed")
 		}
 		if extra.OnFail != nil {
@@ -110,6 +113,10 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 	spec, specs, backend := prepared.spec, prepared.specs, prepared.backend
 	home, modelFingerprint := spec.ConfigHome, prepared.modelFingerprint
 	configRoot, gitCredentials := spec.ConfigRoot, spec.GitCredentials
+	if extra.Resident {
+		s.diagnosticCredentials(id, spec, sharedToken, true, prepared.boundSecrets...)
+		spec.OnGatewayCreated = func(gatewayID string) { s.diagnosticBinding(ctx, id, gatewayID) }
+	}
 
 	sb, err := s.mgr.Create(ctx, spec)
 	if err != nil {
@@ -163,6 +170,10 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 		gitBindingsFingerprint:  gitBindingsFingerprint(gitCredentials),
 	}
 	s.mu.Unlock()
+	if extra.Resident {
+		s.recordDiagnostic(ctx, models.DiagnosticEvent{OwnerKind: models.DiagnosticOwnerSolo, OwnerID: threadID, SandboxID: id, Kind: "sandbox.ready", Status: "running"})
+		s.scheduleDiagnostic(id)
+	}
 	s.registerLiveCodex(id, sb, prepared.codexCredentialID, codexLiveAuthPath(backend, configRoot), prepared.codexVersion)
 	log.Info().Str("name", sb.Name).Str("profile", profile).Str("thread", threadID).
 		Uint("id", id).Bool("resident", extra.Resident).Msg("agent sandbox opened")

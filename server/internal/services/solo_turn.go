@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
+	"github.com/cocofhu/grasp/internal/textutil"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm/clause"
 )
@@ -77,6 +78,7 @@ func (c *soloChat) publishPhase() {
 func (c *soloChat) onAcp(raw json.RawMessage) {
 	c.mu.Lock()
 	c.reply.Add(raw)
+	c.observeDiagnosticFrame(raw, time.Now())
 	if len(c.events) < soloMaxEvents {
 		c.events = append(c.events, append(json.RawMessage(nil), raw...))
 	}
@@ -113,6 +115,7 @@ func (c *soloChat) waitSandbox(ctx context.Context) (uint, *models.SoloSession, 
 					if wakeFailures >= soloWakeAttempts || ctx.Err() != nil || errors.Is(err, sandbox.ErrPausePending) {
 						return 0, nil, err
 					}
+					c.recordTurnDiagnostic(ctx, "sandbox.wake_retry", "retrying", row.SandboxID, "")
 					log.Warn().Err(err).Str("session", c.id).Int("attempt", wakeFailures).Msg("solo sandbox wake failed; retrying")
 					select {
 					case <-ctx.Done():
@@ -163,6 +166,8 @@ func (c *soloChat) recordPreparationFailure(ctx context.Context, user models.Sol
 // save the result. The bool reports a turn stopped by its context.
 func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 	started := time.Now()
+	ctx = sandbox.WithDiagnosticRequestID(ctx, q.ID)
+	c.recordTurnDiagnostic(ctx, "turn.started", "running", 0, "")
 	if q.Command.ChangesContext() {
 		err := c.executeContextCommand(ctx, q, started)
 		if err != nil {
@@ -176,12 +181,16 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	c.recordTurnDiagnostic(ctx, "turn.sandbox_wait", "preparing", 0, "")
 	prep, stopped, err := c.prepareTurn(ctx, q.ID, started)
 	if err != nil {
+		c.recordTurnDiagnostic(ctx, "turn.prepare_failed", "failed", prep.sandboxID, "")
 		c.recordPreparationFailure(ctx, userMsg, started, err)
 		return stopped, err
 	}
+	c.recordTurnDiagnostic(ctx, "turn.prepared", "running", prep.sandboxID, "")
 	in := c.svc.buildTurnInput(c.id, q, userMsg.References, prep)
+	in.diagnosticInput = userMsg.Content
 	finishChanges := c.svc.beginWorkspaceChanges(ctx, prep, q.ID)
 	if q.Command.Name == "" {
 		ctx = sandbox.WithSoloChat(ctx)
@@ -189,6 +198,13 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 	out := c.runAgent(ctx, prep, in)
 	finishChanges(out.err != nil || ctx.Err() != nil)
 	c.saveTurnResult(q.ID, started, prep, in, out)
+	c.mu.Lock()
+	c.settling = nil
+	c.mu.Unlock()
+	c.recordTurnDiagnostic(ctx, "turn.finished", out.status, prep.sandboxID, "")
+	if c.svc.sbx != nil {
+		c.svc.sbx.scheduleDiagnostic(prep.sandboxID)
+	}
 	if out.err != nil {
 		return ctx.Err() != nil, out.err
 	}
@@ -210,23 +226,25 @@ type soloTurnPrep struct {
 // soloTurnInput is the prompt for the Agent. err is a context preamble
 // failure; the Agent is then not called and the turn fails.
 type soloTurnInput struct {
-	prompt       string
-	images       []models.PromptImage
-	usedPreamble bool
-	err          error
+	diagnosticInput string
+	prompt          string
+	images          []models.PromptImage
+	usedPreamble    bool
+	err             error
 }
 
 // soloTurnOutput is what the Agent call produced and how the turn ended.
 type soloTurnOutput struct {
-	text      string
-	events    []json.RawMessage
-	usage     *models.TokenUsage
-	byModel   models.TokenUsageByModel
-	questions []models.ReactQuestion
-	forms     []models.ReactForm
-	status    string
-	errText   string
-	err       error
+	diagnostic *models.SoloDiagnosticTurn
+	text       string
+	events     []json.RawMessage
+	usage      *models.TokenUsage
+	byModel    models.TokenUsageByModel
+	questions  []models.ReactQuestion
+	forms      []models.ReactForm
+	status     string
+	errText    string
+	err        error
 }
 
 // saveUserMessage persists the user row, pinning its references first.
@@ -272,9 +290,12 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 	c.setPhase(SoloPhaseRunning)
 
 	prep = soloTurnPrep{sandboxID: sandboxID, row: row, noticeBefore: strings.TrimSpace(row.ModelNotice)}
+	c.recordTurnDiagnostic(ctx, "model.align_started", "preparing", sandboxID, "")
 	if prep.switched, err = s.alignSessionModel(ctx, c, sandboxID, row); err != nil {
+		c.recordTurnDiagnostic(ctx, "model.align_failed", "failed", sandboxID, "")
 		return prep, ctx.Err() != nil, err
 	}
+	c.recordTurnDiagnostic(ctx, "model.aligned", "ready", sandboxID, "")
 	if prep.switched {
 		// The switch reconnected the agent, which may steer differently.
 		c.publishPhase()
@@ -366,15 +387,22 @@ func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloTurnI
 	askRunID := s.soloAskRunID(sandboxID)
 	s.takeSoloAsks(askRunID)
 	if out.err == nil {
+		if mask, known := s.sbx.diagnosticRedactor(sandboxID); known {
+			input := textutil.TruncateBytes(mask.Text(in.diagnosticInput), 64<<10, "…")
+			c.mu.Lock()
+			c.diagnostic.Input = input
+			c.mu.Unlock()
+		}
+		c.recordTurnDiagnostic(ctx, "turn.agent_call", "running", sandboxID, "")
+		ctx = sandbox.WithDiagnosticProbe(ctx, func(kind, opID string) {
+			c.recordTurnDiagnostic(ctx, kind, "", sandboxID, opID)
+			if kind == "agent.prompt_written" && s.sbx != nil {
+				s.sbx.scheduleDiagnostic(sandboxID)
+			}
+		})
 		out.usage, out.byModel, out.err = s.chat.ChatWithTimeout(ctx, sandboxID, in.prompt, in.images, 0, prep.execution, c.onAcp)
 	}
 	out.questions, out.forms = s.takeSoloAsks(askRunID)
-
-	c.mu.Lock()
-	out.text = strings.TrimSpace(c.reply.Text())
-	out.events = c.events
-	c.events = nil
-	c.mu.Unlock()
 
 	out.status = "ok"
 	switch {
@@ -385,6 +413,24 @@ func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloTurnI
 	case out.err != nil:
 		out.status, out.errText = "failed", failureText(prep.row.Language(), out.err)
 	}
+	c.mu.Lock()
+	out.text = strings.TrimSpace(c.reply.Text())
+	out.events = c.events
+	trace := cloneDiagnosticTurn(c.diagnostic)
+	// Keep the immutable input and reply with the frames until the scrubbed
+	// copy is ready. An opt-in export can redact its own cutoff snapshot.
+	trace.Input, trace.Reply = in.diagnosticInput, out.text
+	c.events = nil
+	c.settling = &soloDiagnosticLive{
+		TurnID: c.turnID, Phase: "settling", Status: out.status, SandboxID: sandboxID,
+		Execution: prep.execution, Events: out.events, Trace: trace,
+	}
+	c.mu.Unlock()
+	c.svc.diagnosticTurnContent(&trace, sandboxID, in.diagnosticInput, out.text, out.events)
+	out.diagnostic = &trace
+	c.mu.Lock()
+	c.settling.Trace = trace
+	c.mu.Unlock()
 	return out
 }
 
@@ -397,6 +443,7 @@ func (c *soloChat) saveTurnResult(turnID string, started time.Time, prep soloTur
 		Status: out.status, Error: out.errText, Usage: out.usage, UsageByModel: out.byModel,
 		Questions: out.questions, Forms: out.forms,
 		Execution:  prep.execution,
+		Diagnostic: out.diagnostic,
 		DurationMs: time.Since(started).Milliseconds(),
 	}
 	var deliveries []models.ArtifactDelivery
@@ -409,7 +456,7 @@ func (c *soloChat) saveTurnResult(turnID string, started time.Time, prep soloTur
 	if out.text != "" || len(out.events) > 0 || out.err != nil || len(reply.Files) > 0 || len(out.questions) > 0 || len(out.forms) > 0 {
 		// Delivery owns the placeholder's files. A tool may finish between the
 		// delivery query above and this upsert; never overwrite its attachments.
-		if perr := s.db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"content", "events", "questions", "forms", "status", "error", "usage", "usage_by_model", "execution", "duration_ms", "turn_id"})}).Create(&reply).Error; perr != nil {
+		if perr := s.db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"content", "events", "questions", "forms", "status", "error", "usage", "usage_by_model", "execution", "duration_ms", "turn_id", "diagnostic"})}).Create(&reply).Error; perr != nil {
 			log.Warn().Err(perr).Str("session", c.id).Msg("solo reply persist failed")
 		}
 	}

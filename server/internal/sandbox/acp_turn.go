@@ -200,8 +200,10 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 	turnLimitFields(msg, ctx, idle)
 	c.toolsGenerationField(msg)
 	if err := c.send(msg); err != nil {
+		ReportDiagnosticStage(ctx, "agent.prompt_write_failed", opID)
 		return nil, fmt.Errorf("%w: send chat: %v", ErrConnClosed, err)
 	}
+	ReportDiagnosticStage(ctx, "agent.prompt_written", opID)
 
 	result := &ChatResult{OpID: opID, language: c.language}
 	// Until the bridge proves it sends heartbeats, give it the full window it
@@ -215,12 +217,14 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 		select {
 		case raw = <-c.eventCh:
 		case <-idleC:
+			ReportDiagnosticStage(ctx, "agent.bridge_timeout", opID)
 			c.lg.Warn().Dur("watch", watch).Bool("heartbeats", result.Liveness != nil).
 				Str("op_id", opID).Msg("acp bridge silent; turn abandoned")
 			return c.abortTurn(result,
 				prompts.Text(c.language, prompts.TurnSandboxSilent, prompts.Args{"Watch": watch.String()}),
 				fmt.Errorf("%w: no frame from the sandbox for %s", ErrChatIdle, watch))
 		case <-ctx.Done():
+			ReportDiagnosticStage(ctx, "agent.cancelled", opID)
 			c.lg.Warn().Err(ctx.Err()).Int("narration_bytes", len(result.Narration)).Str("op_id", opID).Msg("acp chat ctx done")
 			cause := context.Cause(ctx)
 			reason := prompts.Text(c.language, prompts.TurnStopped, nil)
@@ -238,6 +242,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 			select {
 			case raw = <-c.eventCh:
 			default:
+				ReportDiagnosticStage(ctx, "agent.disconnected", opID)
 				if hasContent(result) {
 					result.Interrupted = true
 					result.appendErrorText(prompts.Text(c.language, prompts.TurnConnectionLost, nil))

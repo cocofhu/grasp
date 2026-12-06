@@ -18,7 +18,7 @@ import (
 // Env:
 //   - LOG_LEVEL: debug|info|warn|error (default info)
 //   - LOG_PRETTY: "1"/"true" → human-readable console (dev only)
-func Init(svc string) {
+func Init(svc string) func() {
 	zerolog.TimeFieldFormat = time.RFC3339Nano
 	zerolog.TimestampFieldName = "ts"
 	zerolog.LevelFieldName = "level"
@@ -31,8 +31,14 @@ func Init(svc string) {
 	if truthy(os.Getenv("LOG_PRETTY")) {
 		w = zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: time.RFC3339}
 	}
+	closeSpool := func() {}
+	if spool, err := newSegmentWriter(diagnosticDir, 1<<20, 16, os.Environ()); err == nil {
+		w = io.MultiWriter(spool, w)
+		closeSpool = spool.Close
+	}
 
 	log.Logger = zerolog.New(w).With().Timestamp().Str("svc", svc).Logger()
+	return closeSpool
 }
 
 // StdBridge returns an io.Writer for log.SetOutput so stdlib log lines become

@@ -7,25 +7,8 @@ import {
   showDrainToast,
   shutdownState,
 } from '../../composables/useShutdownState'
-import { apiState, BASE, blobContentUrl, origin, redirectToLogin, req } from '../httpCore'
+import { apiState, BASE, blobContentUrl, filenameFromContentDisposition, origin, redirectToLogin, req } from '../httpCore'
 import type { PaginatedResponse } from '../apiTypes'
-
-function filenameFromContentDisposition(header: string | null, fallback: string): string {
-  if (!header) return fallback
-  const star = /filename\*=(?:UTF-8''|utf-8'')([^;]+)/i.exec(header)
-  if (star?.[1]) {
-    try {
-      return decodeURIComponent(star[1])
-    } catch {
-      /* ignore */
-    }
-  }
-  const quoted = /filename="([^"]+)"/i.exec(header)
-  if (quoted?.[1]) return quoted[1]
-  const plain = /filename=([^;]+)/i.exec(header)
-  if (plain?.[1]) return plain[1].trim()
-  return fallback
-}
 
 /** Scope of one artifacts page: everything, one workflow, or the Agent-session bucket. */
 export type ArtifactListScope =

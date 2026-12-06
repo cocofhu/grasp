@@ -3607,6 +3607,49 @@
         "resume": "恢复"
       },
       "sandboxInfo": {
+        "traceExport": {
+          "entry": "导出 Trace 日志",
+          "title": "导出 Trace 日志",
+          "sandbox": "沙箱 #{id}",
+          "session": "会话 {id}",
+          "scope": {
+            "title": "当前会话的全部可用日志",
+            "live": "包含截至导出时的当前轮次，Agent 会继续运行。",
+            "archived": "将使用已归档的日志。",
+            "gaps": "部分日志可能缺失或被截断，具体范围见包内 manifest.json。",
+            "previewFailed": "暂时无法预检日志范围，下载后可在 manifest.json 中查看。"
+          },
+          "rows": {
+            "session": {
+              "label": "会话与 Agent",
+              "desc": "回合状态、模型活动、ACP 事件与 MCP 调用"
+            },
+            "platform": {
+              "label": "平台与沙箱",
+              "empty": "覆盖范围见采集清单"
+            },
+            "summary": {
+              "label": "诊断摘要、时间线和采集清单",
+              "desc": "标明最后进展、等待环节和各来源的覆盖时间"
+            }
+          },
+          "sources": {
+            "server": "Server 日志",
+            "gateway": "Gateway 事件",
+            "sandbox": "沙箱运行时与 CLI 输出",
+            "lifecycle": "生命周期记录"
+          },
+          "includeContent": "包含消息正文与工具参数、结果",
+          "redaction": "凭据自动脱敏",
+          "download": "下载 ZIP",
+          "retry": "重试",
+          "packing": "正在打包…",
+          "done": "诊断包已下载",
+          "errors": {
+            "busy": "诊断包正在生成，请稍后重试。",
+            "generic": "无法生成诊断包，请重试。"
+          }
+        },
         "button": "沙箱信息",
         "title": "沙箱",
         "state": {

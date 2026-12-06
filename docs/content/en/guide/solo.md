@@ -46,4 +46,8 @@ Send `/new` and `/compact` by themselves without attachments, references, or ann
 
 Open the sandbox info panel in the session header to check the environment backend and status. Click **Stop** when stepping away to save workspace state and release your running slot, then **Resume** when ready. File archives and E2B snapshots preserve different state; see [Sandbox lifecycle](/en/help/sandbox-lifecycle/).
 
+For troubleshooting, open **Sandbox info → Basic info → Export trace logs**. The ZIP includes available records across the session's sandbox instances. Read `summary.txt` for the last recorded progress, then use `timeline.jsonl` to correlate turns, ACP, MCP and sandbox events. `manifest.json` lists coverage and explains missing or truncated records. A live export captures records up to the time of the request while the agent continues running. Paused and stopped sessions use previously collected records.
+
+The default archive includes diagnostic fields. Select the checkbox to include available message text and tool arguments and results. Bound credentials are redacted automatically. Gateway events and segmented runtime logs start collecting after the corresponding Gateway and sandbox runtime updates.
+
 Closing a session permanently removes its sandbox and all recovery points, so commit or export important code first. If sandbox capacity is full, review which environments are stopped versus actively consuming slots before resuming a session.

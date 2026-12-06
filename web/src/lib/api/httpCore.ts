@@ -16,6 +16,19 @@ import {
 // an empty/error state.
 export const BASE = ((import.meta as any).env?.VITE_API_BASE ?? '/api').replace(/\/$/, '')
 
+export function filenameFromContentDisposition(header: string | null, fallback: string): string {
+  if (!header) return fallback
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header)?.[1]
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded)
+    } catch {
+      // Fall back to the plain filename.
+    }
+  }
+  return /filename="([^"]+)"/i.exec(header)?.[1] ?? /filename=([^;]+)/i.exec(header)?.[1]?.trim() ?? fallback
+}
+
 /** Browser URL for a stored attachment (`blob:{id}` → `/api/blobs/{id}`). */
 export function blobContentUrl(ref: string): string {
   const id = String(ref || '').trim().replace(/^blob:/, '')
@@ -79,7 +92,7 @@ export function serverNow(): number {
   return Date.now() + serverClockOffsetMs
 }
 
-export async function req<T>(path: string, init?: RequestInit): Promise<T> {
+export async function req<T>(path: string, init?: RequestInit, decode?: (response: Response) => Promise<T>): Promise<T> {
   const method = (init?.method ?? 'GET').toUpperCase()
   if (mutationsBlocked() && isMutationMethod(method)) {
     const msg = shutdownState.message || i18n.global.t('common.shutdown.notAcceptingRequests')
@@ -133,9 +146,9 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
     throw Object.assign(new Error(msg), { status: res.status, ...extra })
   }
   apiState.online = true
-  const result = res.status === 204 ? undefined : await res.json()
+  const result = decode ? await decode(res) : (res.status === 204 ? undefined : await res.json())
   // Log and catalog endpoints can return usable data alongside a coded read failure.
-  if (typeof result?.code === 'string' && typeof result.error === 'string' && result.message) {
+  if (!decode && typeof result?.code === 'string' && typeof result.error === 'string' && result.message) {
     result.error = apiErrorText(result, result.error)
   }
   if (writesWorkflowCatalog(method, path)) invalidateWorkflowCatalog()

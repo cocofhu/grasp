@@ -1,0 +1,23 @@
+{
+  "align_model": "Applying the agent model configuration",
+  "await_ack": "Waiting for ACP to acknowledge the request",
+  "await_event": "Prompt sent to ACP, waiting for an agent event",
+  "await_mcp": "Waiting for an MCP call to return",
+  "await_sandbox": "Waiting for the sandbox to start or resume",
+  "connect": "Connecting to the agent session",
+  "coverage": "\nSource coverage\n",
+  "evidence": "Observed turn event {{.Kind}} · {{.Time}}\n",
+  "header": "Grasp Solo diagnostics\nSession {{.ID}} · {{.Status}}\nCutoff {{.Cutoff}}\n",
+  "last_error": "Latest error",
+  "last_progress": "Last progress",
+  "last_retry": "Latest retry",
+  "model": "Agent {{.Agent}} · Backend {{.Backend}} · Model {{.Model}}\n",
+  "output": "Last observed model output",
+  "queue": "Queued turns {{.Count}}\n",
+  "sandbox": "Last sandbox status {{.Status}} · {{.Kind}} · {{.Time}}\n",
+  "settling": "Saving the completed turn",
+  "tool": "Last observed a tool call",
+  "turn": "Turn {{.ID}} · {{.State}}\n",
+  "unavailable": "The gateway observed an unavailable sandbox. Later runtime logs may be missing.",
+  "unknown": "Waiting stage unknown"
+}

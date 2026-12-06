@@ -15,6 +15,17 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// DiagnosticToolName returns only a server-defined tool identifier.
+func DiagnosticToolName(name string) string {
+	if workflowOnlyTool(name) {
+		return "unknown"
+	}
+	if _, known := builtinToolHandlers[name]; known || isPageTool(name) || isFileTool(name) || name == liveUpdateTool {
+		return name
+	}
+	return "unknown"
+}
+
 // runTool dispatches a single built-in MCP tool call and returns its result
 // text plus an error flag (callTool wraps this into a JSON-RPC response and
 // records the trace). Splitting dispatch from transport keeps every tool's

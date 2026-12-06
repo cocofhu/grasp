@@ -84,6 +84,8 @@ func (s *SandboxService) recordSoloRecovered(row *models.Sandbox, sb *sandbox.Sa
 	}).Error; err != nil {
 		return err
 	}
+	s.traceSoloSandbox(context.Background(), row, "sandbox.recovered", "running")
+	s.scheduleDiagnostic(row.ID)
 	s.mu.Lock()
 	fn := s.soloOnRecovered
 	s.mu.Unlock()

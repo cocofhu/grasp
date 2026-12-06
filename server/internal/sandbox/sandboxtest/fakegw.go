@@ -68,6 +68,8 @@ type FakeGateway struct {
 	RequirePublishedPort bool
 	OnStart              func(sandbox.GWStartOptions)
 	OnStop               func()
+	OnDiagnosticEvents   func(*http.Request, string) sandbox.GatewayDiagnosticPage
+	OnRequest            func(*http.Request)
 
 	ListCalls int // number of GET /sandboxes (list) calls served
 }
@@ -198,6 +200,9 @@ func (fg *FakeGateway) SetEndpoints(id string, endpoints map[string]string) {
 }
 
 func (fg *FakeGateway) handle(w http.ResponseWriter, r *http.Request) {
+	if fg.OnRequest != nil {
+		fg.OnRequest(r)
+	}
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v1/sandboxes"), "/"), "/")
 	// parts: [] for collection, [id], [id, "status"], [id, "stop"|"start"],
 	// [id, "hosts", port].
@@ -226,6 +231,8 @@ func (fg *FakeGateway) handle(w http.ResponseWriter, r *http.Request) {
 		fg.stopStart(w, r, parts[0], parts[1])
 	case len(parts) == 2 && parts[1] == "logs" && r.Method == http.MethodGet:
 		fg.logs(w, parts[0])
+	case len(parts) == 2 && parts[1] == "events" && r.Method == http.MethodGet && fg.OnDiagnosticEvents != nil:
+		writeJSON(w, fg.OnDiagnosticEvents(r, parts[0]))
 	case len(parts) == 3 && parts[1] == "hosts" && r.Method == http.MethodGet:
 		fg.hostForPort(w, parts[0], parts[2])
 	default:

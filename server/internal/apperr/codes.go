@@ -115,6 +115,10 @@ const (
 	DesktopHolderInvalid           = "desktop_holder_invalid"
 	DesktopPreviewUnavailable      = "desktop_preview_unavailable"
 	DesktopStatusUnavailable       = "desktop_status_unavailable"
+	DiagnosticsBusy                = "diagnostics_busy"
+	DiagnosticsForbidden           = "diagnostics_forbidden"
+	DiagnosticsInvalidOptions      = "diagnostics_invalid_options"
+	DiagnosticsUnavailable         = "diagnostics_unavailable"
 	DialogueNotFound               = "dialogue_not_found"
 	DirectPreviewUnavailable       = "direct_preview_unavailable"
 	DoctorSessionNotFound          = "doctor_session_not_found"
@@ -609,6 +613,10 @@ var codes = []string{
 	DesktopHolderInvalid,
 	DesktopPreviewUnavailable,
 	DesktopStatusUnavailable,
+	DiagnosticsBusy,
+	DiagnosticsForbidden,
+	DiagnosticsInvalidOptions,
+	DiagnosticsUnavailable,
 	DialogueNotFound,
 	DirectPreviewUnavailable,
 	DoctorSessionNotFound,

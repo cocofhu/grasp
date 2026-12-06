@@ -12,8 +12,11 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
+
+	"backend/internal/provider"
 )
 
 // Conn is a bidirectional JSON-RPC connection over NDJSON on a subprocess stdio pair.
@@ -50,8 +53,9 @@ type Conn struct {
 	logSID string // sessionId 或握手阶段的 handshake，日志统一 sid= 前缀
 }
 
-// pumpAgentStderr 把子进程 stderr 打到标准 log（带时间戳），并原样复制到 os.Stderr，避免「终端里完全看不到 Agent 报错」。
-func pumpAgentStderr(r *os.File, pid int) {
+// pumpAgentStderr keeps CLI diagnostics in the log and terminal after
+// redacting the exact credentials passed to that particular child process.
+func pumpAgentStderr(r *os.File, pid int, env []string) {
 	defer func() {
 		if err := r.Close(); err != nil {
 			log.Printf("agent pid=%d stderr close: %v", pid, err)
@@ -60,8 +64,18 @@ func pumpAgentStderr(r *os.File, pid int) {
 	s := bufio.NewScanner(r)
 	buf := make([]byte, 0, 64*1024)
 	s.Buffer(buf, 1024*1024)
+	privateKey := false
 	for s.Scan() {
 		line := s.Text()
+		if strings.Contains(line, "-----BEGIN ") && strings.Contains(line, "PRIVATE KEY-----") {
+			privateKey = true
+		}
+		if privateKey {
+			privateKey = !strings.Contains(line, "-----END ") || !strings.Contains(line, "PRIVATE KEY-----")
+			line = "[redacted]"
+		} else {
+			line = provider.RedactDiagnostic(line, env)
+		}
 		log.Printf("agent pid=%d stderr | %s", pid, line)
 		_, _ = fmt.Fprintln(os.Stderr, line)
 	}
@@ -106,7 +120,7 @@ func StartAgent(ctx context.Context, bin string, args, env []string) (*Conn, err
 	if c.Process != nil {
 		pid = c.Process.Pid
 	}
-	go pumpAgentStderr(stderrR, pid)
+	go pumpAgentStderr(stderrR, pid, env)
 	conn := &Conn{
 		cmd:     c,
 		stdin:   stdin,

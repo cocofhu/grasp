@@ -43,10 +43,12 @@ type record struct {
 }
 
 type entry struct {
-	mu       sync.Mutex
-	statusAt time.Time
-	status   driver.Status
-	record   record
+	// providerID is the last journaled identity, protected by Driver.mu.
+	providerID string
+	mu         sync.Mutex
+	statusAt   time.Time
+	status     driver.Status
+	record     record
 	// leaseCapAt is the capped provider expiry last reported, so each cap is
 	// logged once rather than on every renewal.
 	leaseCapAt time.Time
@@ -89,6 +91,11 @@ func (d *Driver) save(r *record) error {
 	if err != nil {
 		return errors.New("cannot sync private E2B recovery state")
 	}
+	d.mu.Lock()
+	if e := d.entries[r.ID]; e != nil && &e.record == r {
+		e.providerID = r.Provider.ID
+	}
+	d.mu.Unlock()
 	return nil
 }
 
@@ -173,7 +180,7 @@ func (d *Driver) load() error {
 		if r.Phase == "creating" {
 			r.Phase = "deleting"
 		}
-		d.entries[r.ID] = &entry{record: r}
+		d.entries[r.ID] = &entry{record: r, providerID: r.Provider.ID}
 	}
 	return nil
 }

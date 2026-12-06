@@ -109,6 +109,7 @@ func (s *SandboxService) reclaimLocked(ctx context.Context, id uint, automatic b
 		return errors.New("sandbox changed before it could be saved")
 	}
 	row.RecoveryKind, row.RecoveryPhase = kind, "archiving"
+	s.traceSoloSandbox(ctx, row, "sandbox.save_started", "saving")
 	ctx, cancel := context.WithTimeout(ctx, sandboxSaveTimeout)
 	defer cancel()
 	if kind == "files" {
@@ -116,6 +117,7 @@ func (s *SandboxService) reclaimLocked(ctx context.Context, id uint, automatic b
 	}
 	if err == nil {
 		s.archiveWorkspaceChanges(ctx, row, sb)
+		s.archiveSoloDiagnostics(ctx, row, sb, false)
 		// Archiving can take minutes. A turn or keep-alive choice made during
 		// the save wins over releasing the workload.
 		err = s.recheckBeforeRelease(ctx, row, sb, idleSince, automatic)
@@ -136,6 +138,7 @@ func (s *SandboxService) reclaimLocked(ctx context.Context, id uint, automatic b
 	}
 	if err != nil {
 		s.recordReclaimFailure(ctx, row, err)
+		s.traceSoloSandbox(ctx, row, "sandbox.save_failed", "failed")
 		return err
 	}
 	s.teardownLive(id)
@@ -146,6 +149,7 @@ func (s *SandboxService) reclaimLocked(ctx context.Context, id uint, automatic b
 		return err
 	}
 	row.Status, row.RecoveryKind = "stopped", kind
+	s.traceSoloSandbox(ctx, row, "sandbox.stopped", "stopped")
 	if row.Purpose == SandboxPurposeSolo {
 		// Idle reclamation keeps the conversation open: its next message wakes
 		// the saved environment. A manual stop changes the session explicitly.
@@ -380,8 +384,13 @@ func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*san
 	if status == "running" {
 		sb, err = s.mgr.AttachNoEnsure(ctx, row.Name)
 	} else if prepared != nil {
+		s.traceSoloSandbox(ctx, row, "sandbox.restore_started", "resuming")
+		if row.Purpose == SandboxPurposeSolo {
+			s.diagnosticCredentials(id, *prepared, row.Token, false)
+		}
 		sb, err = s.mgr.ResumePrepared(ctx, row.Name, *prepared)
 	} else {
+		s.traceSoloSandbox(ctx, row, "sandbox.resume_started", "resuming")
 		sb, err = s.mgr.Resume(ctx, row.Name)
 	}
 	if err == nil && kind == "files" && hasPoint {
@@ -392,6 +401,8 @@ func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*san
 		return nil, false, err
 	}
 	if err != nil {
+		s.traceSoloSandbox(ctx, row, "sandbox.resume_failed", "failed")
+		s.scheduleDiagnostic(id)
 		observed, probeErr := s.mgr.ProbeStatus(ctx, row.Name)
 		failedStatus := "error"
 		if probeErr == nil && (observed == "stopped" || observed == "exited") {
@@ -409,6 +420,8 @@ func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*san
 	}).Error; err != nil {
 		return nil, false, err
 	}
+	s.traceSoloSandbox(ctx, row, "sandbox.resumed", "running")
+	s.scheduleDiagnostic(id)
 	return sb, kind == "snapshot", nil
 }
 

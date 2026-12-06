@@ -64,7 +64,7 @@ func initializeSchema(db *gorm.DB, stateDirs []string) error {
 			return err
 		}
 	}
-	if err := db.AutoMigrate(&models.Sandbox{}); err != nil {
+	if err := db.AutoMigrate(&models.Sandbox{}, &models.DiagnosticEvent{}, &models.DiagnosticWatermark{}); err != nil {
 		return err
 	}
 	if count == 1 {

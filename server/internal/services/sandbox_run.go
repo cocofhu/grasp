@@ -335,6 +335,7 @@ func (s *SandboxService) archiveLog(ctx context.Context, name string) {
 	// Cap stored size to keep the DB lean while preserving the tail (where
 	// failures usually surface).
 	const maxBytes = 256 * 1024
+	raw := out
 	if len(out) > maxBytes {
 		out = textutil.TruncateTailBytes(out, maxBytes, "…(truncated)…\n")
 	}
@@ -344,6 +345,7 @@ func (s *SandboxService) archiveLog(ctx context.Context, name string) {
 		rec.RunID = row.RunID
 		rec.NodeID = row.NodeID
 		rec.Profile = row.Profile
+		s.saveDiagnosticContainer(ctx, &row, raw, len(raw) > maxBytes || strings.Count(raw, "\n") >= 4999)
 	}
 	if err := s.db.Where(models.SandboxLog{Name: name}).
 		Assign(map[string]any{

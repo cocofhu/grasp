@@ -442,6 +442,17 @@ func TestStatusNotFound(t *testing.T) {
 	}
 }
 
+func TestDiagnosticInstanceIDUsesOwnedContainer(t *testing.T) {
+	m := newMock()
+	m.on("inspect", " physical-id\n", nil)
+	d := New(Options{NamePrefix: "sbx-install-"})
+	d.run = m.run
+	got, err := d.InstanceID(t.Context(), "workload")
+	if err != nil || got != "physical-id" || !containsArg(m.lastCall(), d.containerName("workload")) {
+		t.Fatalf("instance identity = %q, %v; %q", got, err, m.lastCall())
+	}
+}
+
 func TestMapState(t *testing.T) {
 	cases := map[string]driver.Status{
 		"running":    driver.StatusRunning,
