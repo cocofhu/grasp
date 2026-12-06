@@ -438,6 +438,32 @@ func TestFailedRunEndsTheTurnFailed(t *testing.T) {
 
 func TestCloseStopsTheBridge(t *testing.T) {
 	s, _ := open(t, installFake(t), provider.OpenOptions{})
+	// Hold close on the pipe after it has chosen the idle shutdown budget.
+	// A racing Prompt must not start a run needing the longer startup budget.
+	t.Run("rejects new turns during close", func(t *testing.T) {
+		s.proc.writeMu.Lock()
+		defer s.proc.writeMu.Unlock()
+		go func() { _ = s.Close() }()
+		waitFor(t, func() bool {
+			s.proc.mu.Lock()
+			defer s.proc.mu.Unlock()
+			return len(s.proc.pending) > 0
+		})
+		rejected := make(chan error, 1)
+		ctx := turnCtx(t)
+		go func() {
+			_, err := s.Prompt(ctx, "new turn", nil)
+			rejected <- err
+		}()
+		select {
+		case err := <-rejected:
+			if err == nil {
+				t.Fatal("started a new turn during close")
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("prompt waited on a closing bridge")
+		}
+	})
 	_ = s.Close()
 	select {
 	case <-s.Done():

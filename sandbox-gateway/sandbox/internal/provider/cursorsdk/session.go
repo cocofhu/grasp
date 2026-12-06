@@ -32,6 +32,7 @@ type session struct {
 	turnMu sync.Mutex
 
 	mu        sync.Mutex
+	closing   bool
 	turn      *activeTurn
 	cumUsage  map[string]provider.TokenUsage
 	openTools map[string]bool
@@ -171,6 +172,10 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s.mu.Lock()
+	if s.closing {
+		s.mu.Unlock()
+		return s.finishFailed(ctx, errors.New(i18n.T(i18n.CursorExited)))
+	}
 	// The replayed input rides on this turn, so a run Cursor drops again
 	// replays it again.
 	t := &activeTurn{done: make(chan struct{}), cancel: cancel, inputs: append(slices.Clone(s.lost), text)}
@@ -411,6 +416,7 @@ func (s *session) Done() <-chan struct{} { return s.proc.done }
 func (s *session) Close() error {
 	s.closeOnce.Do(func() {
 		s.mu.Lock()
+		s.closing = true
 		var startWait time.Duration
 		if s.turn != nil && !s.turn.started {
 			startWait = startGrace
