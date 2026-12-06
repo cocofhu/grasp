@@ -342,13 +342,11 @@ func (s *SandboxService) writeDiagnosticEvents(ctx context.Context, logsDone <-c
 				if err := tx.Clauses(clause.Locking{Strength: strength}).Select("id").Take(&models.SoloSession{}, "id = ?", id).Error; err != nil {
 					return err
 				}
-				if err := tx.CreateInBatches(events, 100).Error; err != nil {
-					return err
+				insert := tx.CreateInBatches(events, 100)
+				if insert.Error != nil {
+					return insert.Error
 				}
-				if events[len(events)-1].ID <= diagnosticTraceLimit {
-					return nil
-				}
-				return pruneDiagnosticEvents(tx, id)
+				return pruneDiagnosticEvents(tx, id, insert.RowsAffected)
 			})
 			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				s.diagnostics.droppedEvents(id, uint64(len(events)))
@@ -377,10 +375,46 @@ func (s *SandboxService) writeDiagnosticEvents(ctx context.Context, logsDone <-c
 	}
 }
 
-func pruneDiagnosticEvents(tx *gorm.DB, id string) error {
+// Account for the rows inserted by this transaction. A full session only needs
+// to find the oldest rows displaced by this batch in the (session_id, id) index.
+func pruneDiagnosticEvents(tx *gorm.DB, id string, added int64) error {
+	if added == 0 {
+		return nil
+	}
+	state := models.SoloDiagnosticEventRetention{SessionID: id}
+	seen := clause.Column{Table: clause.CurrentTable, Name: "events_seen"}
+	upsert := clause.OnConflict{
+		Columns:   []clause.Column{{Name: "session_id"}},
+		DoUpdates: clause.Assignments(map[string]any{"events_seen": gorm.Expr("? + ?", seen, added)}),
+	}
+	if err := tx.Clauses(upsert, clause.Returning{Columns: []clause.Column{{Name: "events_seen"}}}).Create(&state).Error; err != nil {
+		return err
+	}
+	if tx.Name() == "mysql" {
+		// MySQL has no INSERT ... RETURNING. Read the row locked by the upsert.
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&state).Error; err != nil {
+			return err
+		}
+	}
+	overflow := min(added, state.EventsSeen-diagnosticTraceLimit)
+	if state.EventsSeen == 0 {
+		// Only the first writer creates a zero counter. Include rows saved
+		// by older servers and the current batch in the same transaction.
+		var retained int64
+		if err := tx.Model(&models.SoloDiagnosticEvent{}).Where("session_id = ?", id).Count(&retained).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&state).UpdateColumn("events_seen", retained).Error; err != nil {
+			return err
+		}
+		overflow = retained - diagnosticTraceLimit
+	}
+	if overflow <= 0 {
+		return nil
+	}
 	var boundary []uint64
-	if err := tx.Model(&models.SoloDiagnosticEvent{}).Where("session_id = ?", id).Order("id DESC").
-		Offset(diagnosticTraceLimit).Limit(1).Pluck("id", &boundary).Error; err != nil || len(boundary) == 0 {
+	if err := tx.Model(&models.SoloDiagnosticEvent{}).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("session_id = ?", id).Order("id ASC").Offset(int(overflow-1)).Limit(1).Pluck("id", &boundary).Error; err != nil || len(boundary) == 0 {
 		return err
 	}
 	return tx.Where("session_id = ? AND id <= ?", id, boundary[0]).Delete(&models.SoloDiagnosticEvent{}).Error
@@ -474,10 +508,13 @@ func recordGatewayDiagnostics(ctx context.Context, db *gorm.DB, instance models.
 			})
 			next = max(next, item.ID)
 		}
+		var added int64
 		if len(batch) > 0 {
-			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(batch, 100).Error; err != nil {
-				return err
+			insert := tx.Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(batch, 100)
+			if insert.Error != nil {
+				return insert.Error
 			}
+			added = insert.RowsAffected
 		}
 		pruned := current.GatewayPruned
 		if page.PrunedThrough > current.GatewayCursor {
@@ -504,10 +541,7 @@ func recordGatewayDiagnostics(ctx context.Context, db *gorm.DB, instance models.
 		if err := tx.Model(&current).Updates(updates).Error; err != nil {
 			return err
 		}
-		if len(batch) == 0 {
-			return nil
-		}
-		return pruneDiagnosticEvents(tx, instance.SessionID)
+		return pruneDiagnosticEvents(tx, instance.SessionID, added)
 	})
 }
 

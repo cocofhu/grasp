@@ -181,7 +181,7 @@ func deleteSoloDiagnostics(tx *gorm.DB, id string) error {
 	if err := tx.Delete(&models.SoloDiagnosticStream{}, "sandbox_id IN (?)", instances).Error; err != nil {
 		return err
 	}
-	for _, table := range []any{&models.SoloDiagnosticEvent{}, &models.SoloDiagnosticLog{}, &models.SoloDiagnosticSandbox{}} {
+	for _, table := range []any{&models.SoloDiagnosticEventRetention{}, &models.SoloDiagnosticEvent{}, &models.SoloDiagnosticLog{}, &models.SoloDiagnosticSandbox{}} {
 		if err := tx.Delete(table, "session_id = ?", id).Error; err != nil {
 			return err
 		}

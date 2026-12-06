@@ -27,6 +27,13 @@ type SoloDiagnosticSandbox struct {
 	Attribution      string     `gorm:"-" json:"attribution"`
 }
 
+// SoloDiagnosticEventRetention counts committed inserts from both collectors.
+// Existing sessions initialize from their retained rows on the next write.
+type SoloDiagnosticEventRetention struct {
+	SessionID  string `gorm:"size:191;primaryKey"`
+	EventsSeen int64
+}
+
 type SoloDiagnosticEvent struct {
 	ID            uint64    `gorm:"primaryKey;autoIncrement;index:idx_solo_diag_events_id,priority:2" json:"id"`
 	SessionID     string    `gorm:"size:191;index:idx_solo_diag_events_at,priority:1;index:idx_solo_diag_events_id,priority:1" json:"sessionId"`

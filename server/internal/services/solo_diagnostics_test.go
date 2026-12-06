@@ -430,6 +430,114 @@ func TestSoloDiagnosticContainerLogOverlap(t *testing.T) {
 	}
 }
 
+func TestSoloDiagnosticEventRetention(t *testing.T) {
+	for _, driver := range []string{"sqlite", "postgres", "mysql"} {
+		t.Run(driver, func(t *testing.T) {
+			var db *gorm.DB
+			switch driver {
+			case "sqlite":
+				db = newTestDB(t)
+			case "postgres":
+				db = postgresSoloDiagnosticDB(t)
+			case "mysql":
+				cfg := config.DatabaseConfig{Driver: driver, DSN: databasetest.MySQLDSN(t)}
+				var err error
+				db, err = database.OpenWithFiles(cfg, filepath.Join(t.TempDir(), "payloads"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = database.Close(db) })
+			}
+			checkDiagnosticEventRetention(t, db)
+		})
+	}
+}
+
+func checkDiagnosticEventRetention(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	if err := db.Create(&[]models.SoloSession{{ID: "busy", UserID: "alice"}, {ID: "small", UserID: "alice"}}).Error; err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	legacy := make([]models.SoloDiagnosticEvent, diagnosticTraceLimit+1)
+	for i := range legacy {
+		legacy[i] = models.SoloDiagnosticEvent{SessionID: "busy", At: now}
+	}
+	if err := db.Select("session_id", "at").CreateInBatches(&legacy, 250).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Restart the collector between batches. Global IDs are already above the
+	// limit before the small session receives its first event.
+	logsDone := make(chan struct{})
+	close(logsDone)
+	flush := func(ids ...string) {
+		s := &SandboxService{db: db, diagnostics: newSandboxDiagnostics()}
+		ctx, cancel := context.WithCancel(t.Context())
+		for _, id := range ids {
+			s.recordDiagnostic(ctx, models.SoloDiagnosticEvent{SessionID: id, Kind: "turn.finished"})
+		}
+		cancel()
+		s.writeDiagnosticEvents(ctx, logsDone)
+	}
+	flush("busy", "small")
+	var historyReads atomic.Int32
+	const callback = "test:diagnostic_event_retention"
+	if err := db.Callback().Query().Before("gorm:query").Register(callback, func(q *gorm.DB) {
+		if q.Statement.Table == "solo_diagnostic_events" {
+			historyReads.Add(1)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	flush("small")
+	if err := db.Callback().Query().Remove(callback); err != nil {
+		t.Fatal(err)
+	}
+	if historyReads.Load() != 0 {
+		t.Fatal("a small session reread its event history")
+	}
+	instance := models.SoloDiagnosticSandbox{SandboxID: 1, SessionID: "busy", GatewayID: "gw", OpenedAt: now}
+	if err := db.Create(&instance).Error; err != nil {
+		t.Fatal(err)
+	}
+	page := sandbox.GatewayDiagnosticPage{Events: []sandbox.GatewayDiagnosticEvent{
+		{ID: 1, At: now, Kind: "create.accepted"}, {ID: 2, At: now, Kind: "provision.ready"},
+	}}
+	rollback := errors.New("roll back gateway page")
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if err := recordGatewayDiagnostics(t.Context(), tx, instance, page); err != nil {
+			return err
+		}
+		return rollback
+	}); !errors.Is(err, rollback) {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := recordGatewayDiagnostics(t.Context(), db, instance, page); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var writers sync.WaitGroup
+	for range 2 {
+		writers.Go(func() { flush("busy") })
+	}
+	writers.Wait()
+	for id, want := range map[string]int64{"busy": diagnosticTraceLimit, "small": 2} {
+		var count int64
+		if err := db.Model(&models.SoloDiagnosticEvent{}).Where("session_id = ?", id).Count(&count).Error; err != nil || count != want {
+			t.Fatalf("%s retained %d events, want %d: %v", id, count, want, err)
+		}
+	}
+	var oldest models.SoloDiagnosticEvent
+	if err := db.Where("session_id = ?", "busy").First(&oldest).Error; err != nil || oldest.ID != legacy[6].ID {
+		t.Fatalf("oldest event = %d, want %d: %v", oldest.ID, legacy[6].ID, err)
+	}
+	var state models.SoloDiagnosticEventRetention
+	if err := db.Take(&state, "session_id = ?", "busy").Error; err != nil || state.EventsSeen != diagnosticTraceLimit+6 {
+		t.Fatalf("committed events = %d, want %d: %v", state.EventsSeen, diagnosticTraceLimit+6, err)
+	}
+}
+
 func TestPostgresSoloDiagnosticEventsDuringStatusUpdate(t *testing.T) {
 	db := postgresSoloDiagnosticDB(t)
 	row := models.SoloSession{ID: uuid.NewString(), UserID: "alice"}
@@ -470,5 +578,8 @@ func TestPostgresSoloDiagnosticEventsDuringStatusUpdate(t *testing.T) {
 	var count int64
 	if err := db.Model(&models.SoloDiagnosticEvent{}).Where("session_id = ?", row.ID).Count(&count).Error; err != nil || count != 0 {
 		t.Fatalf("collector left orphan events: count=%d err=%v", count, err)
+	}
+	if err := db.Model(&models.SoloDiagnosticEventRetention{}).Where("session_id = ?", row.ID).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("collector left orphan retention state: count=%d err=%v", count, err)
 	}
 }
