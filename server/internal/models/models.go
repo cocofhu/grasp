@@ -149,7 +149,7 @@ type Run struct {
 	WorkflowID      string         `gorm:"index" json:"workflowId"`
 	WorkflowName    string         `json:"workflowName"`
 	WorkflowVersion int            `json:"workflowVersion"`
-	Status          string         `json:"status"` // queued|running|waiting_human|completed|failed|cancelled
+	Status          RunStatus      `json:"status"` // RunStatus* constants
 	Trigger         string         `json:"trigger"`
 	Inputs          map[string]any `gorm:"serializer:filejson" json:"inputs"`
 	Tags            []string       `gorm:"serializer:json" json:"tags"`
@@ -322,9 +322,9 @@ type StateRun struct {
 	ID                uint                 `gorm:"primaryKey" json:"-"`
 	RunID             string               `gorm:"index" json:"runId"`
 	NodeID            string               `json:"nodeId"`
-	NodeType          string               `json:"nodeType"`
+	NodeType          NodeType             `json:"nodeType"`
 	Iteration         int                  `json:"iteration"`
-	Status            string               `json:"status"`
+	Status            NodeRunStatus        `json:"status"`
 	OutputMd          string               `gorm:"serializer:filetext" json:"outputMd"`
 	Outputs           map[string]any       `gorm:"serializer:filejson" json:"outputs"`
 	// VarsSnapshot is the global-variable state captured when this execution
@@ -1094,8 +1094,7 @@ func (s StateRun) IsManual() bool { return s.Mode == NodeModeManual }
 // node's latest iteration, and still running (unwinding) or waiting_human.
 // Such a visit is driven through the review path (see ManualReviewCaps).
 func ManualVisitLive(sr StateRun, latestIter int) bool {
-	return sr.IsManual() && sr.Iteration == latestIter &&
-		(sr.Status == "running" || sr.Status == "waiting_human")
+	return sr.IsManual() && sr.Iteration == latestIter && sr.Status.IsActive()
 }
 
 // ManualReviewCaps is the effective capability view of a live taken-over

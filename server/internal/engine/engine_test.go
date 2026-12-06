@@ -91,7 +91,7 @@ func waitRunStatus(t *testing.T, db *gorm.DB, runID, status string) {
 	for time.Now().Before(deadline) {
 		var r models.Run
 		db.First(&r, "id = ?", runID)
-		if r.Status == status {
+		if string(r.Status) == status {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)

@@ -188,7 +188,7 @@ func TestTakeoverRunningAutoNodeBecomesManual(t *testing.T) {
 	if err != nil {
 		t.Fatalf("takeover: %v", err)
 	}
-	if res.Status != TakeoverStatusTakenOver || res.State != NodeStateStopping || res.Mode != "manual" || res.Iteration != 1 {
+	if res.Status != TakeoverStatusTakenOver || res.State != models.NodeStateStopping || res.Mode != "manual" || res.Iteration != 1 {
 		t.Fatalf("unexpected result %+v", res)
 	}
 	waitRunStatus(t, env.db, run.ID, "waiting_human")
@@ -448,13 +448,13 @@ func TestTakeoverIdempotent(t *testing.T) {
 		t.Fatalf("first: %+v %v", first, err)
 	}
 	second, err := env.eng.TakeoverNode(run.ID, "impl", 1)
-	if err != nil || second.Status != TakeoverStatusAlreadyManual || second.State != NodeStateStopping {
+	if err != nil || second.Status != TakeoverStatusAlreadyManual || second.State != models.NodeStateStopping {
 		t.Fatalf("second: %+v %v", second, err)
 	}
 	env.provider.releaseHold("impl")
 	waitRunStatus(t, env.db, run.ID, "waiting_human")
 	third, err := env.eng.TakeoverNode(run.ID, "impl", 0)
-	if err != nil || third.Status != TakeoverStatusAlreadyManual || third.State != NodeStateWaitingHuman {
+	if err != nil || third.Status != TakeoverStatusAlreadyManual || third.State != models.NodeStateWaitingHuman {
 		t.Fatalf("third: %+v %v", third, err)
 	}
 	_, err = env.eng.TakeoverNode(run.ID, "impl", 7)
@@ -605,7 +605,7 @@ func TestTakeoverReviewNodeInReviewIsAlreadyManual(t *testing.T) {
 	waitReactPause(t, db, run.ID, "prop")
 	waitRunStatus(t, db, run.ID, "waiting_human")
 	res, err := eng.TakeoverNode(run.ID, "prop", 0)
-	if err != nil || res.Status != TakeoverStatusAlreadyManual || res.State != NodeStateWaitingHuman {
+	if err != nil || res.Status != TakeoverStatusAlreadyManual || res.State != models.NodeStateWaitingHuman {
 		t.Fatalf("got %+v %v", res, err)
 	}
 }

@@ -22,8 +22,8 @@ const (
 
 // Spec describes one workflow node type.
 type Spec struct {
-	Type string   `json:"type"`
-	Exec ExecKind `json:"-"`
+	Type models.NodeType `json:"type"`
+	Exec ExecKind        `json:"-"`
 }
 
 var specs = []Spec{
@@ -36,7 +36,7 @@ var specs = []Spec{
 }
 
 // Get returns the spec for a node type.
-func Get(nodeType string) (Spec, bool) {
+func Get(nodeType models.NodeType) (Spec, bool) {
 	for _, s := range specs {
 		if s.Type == nodeType {
 			return s, true

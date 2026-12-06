@@ -98,7 +98,7 @@ func (e *Engine) refreshProgress(c *execCtx) {
 // paused visit lingers as "awaiting input" and the auto-resume picker can't tell
 // it was terminated. Normal failure paths already call saveState first, so this
 // is a no-op there.
-func (e *Engine) finalizeActiveStateRuns(runID, status string) {
+func (e *Engine) finalizeActiveStateRuns(runID string, status models.RunStatus) {
 	if status != "failed" && status != "cancelled" {
 		return
 	}
@@ -109,7 +109,7 @@ func (e *Engine) finalizeActiveStateRuns(runID, status string) {
 	errMsg := prompts.Text(e.runLanguage(runID), reason, nil)
 	logDB(e.db.Model(&models.StateRun{}).
 		Where("run_id = ? AND status IN ?", runID, []string{"running", "waiting_human"}).
-		Updates(map[string]any{"status": status, "error": errMsg}), runID, "finalize active state_runs")
+		Updates(map[string]any{"status": models.NodeRunStatus(status), "error": errMsg}), runID, "finalize active state_runs")
 }
 
 // supersedePendingGates resolves any still-open gate for a terminated run. When a
@@ -118,7 +118,7 @@ func (e *Engine) finalizeActiveStateRuns(runID, status string) {
 // new iteration and opens a *second* gate — leaving two approvals (and a phantom
 // pending gate surfaced on the completed run). Marking the old gate resolved
 // supersedes it so only the fresh (post-resume) gate remains actionable.
-func (e *Engine) supersedePendingGates(runID, status string) {
+func (e *Engine) supersedePendingGates(runID string, status models.RunStatus) {
 	if status != "failed" && status != "cancelled" {
 		return
 	}
@@ -128,7 +128,7 @@ func (e *Engine) supersedePendingGates(runID, status string) {
 }
 
 // runStatus returns the persisted run status, or "" when the row is missing.
-func (e *Engine) runStatus(runID string) string {
+func (e *Engine) runStatus(runID string) models.RunStatus {
 	var run models.Run
 	if err := e.db.Select("status").First(&run, "id = ?", runID).Error; err != nil {
 		return ""
@@ -173,8 +173,9 @@ func (e *Engine) failRun(runID string, reason prompts.Key, args prompts.Args) {
 	e.finish(runID, "failed")
 }
 
-func (e *Engine) finish(runID, status string) bool {
-	updates := map[string]any{"status": status, "last_activity_at": time.Now()}
+func (e *Engine) finish(runID string, status models.RunStatus) bool {
+	// GORM update callbacks read the status as a string.
+	updates := map[string]any{"status": string(status), "last_activity_at": time.Now()}
 	if status == "completed" {
 		updates["progress"] = 1.0
 	}
@@ -247,7 +248,7 @@ func (e *Engine) finish(runID, status string) bool {
 				cancelCleanup()
 			}
 		}
-		e.host.ReleaseRun(runID, "run_"+status)
+		e.host.ReleaseRun(runID, "run_"+string(status))
 
 		action := models.AuditActionRunCompleted
 		switch status {
@@ -264,7 +265,7 @@ func (e *Engine) finish(runID, status string) bool {
 			ResourceID:   runID,
 			RunID:        runID,
 			Outcome:      models.AuditOutcomeOK,
-			Summary:      "run " + status,
+			Summary:      "run " + string(status),
 			Payload:      map[string]any{"status": status, "trigger": "engine", "runId": runID},
 		})
 	}

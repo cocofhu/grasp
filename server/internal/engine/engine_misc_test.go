@@ -157,7 +157,7 @@ func TestFinishWaitingHumanDoesNotClobberResume(t *testing.T) {
 			// Graph is required for queued fixtures: a dispatcher that races past
 			// Halt would otherwise claimNextQueued → StartNode nil → finish(failed).
 			if err := db.Create(&models.Run{
-				ID: id, WorkflowID: "w", WorkflowName: "w", Status: before,
+				ID: id, WorkflowID: "w", WorkflowName: "w", Status: models.RunStatus(before),
 				Graph: testClarifyGraph(),
 			}).Error; err != nil {
 				t.Fatalf("create: %v", err)
@@ -167,7 +167,7 @@ func TestFinishWaitingHumanDoesNotClobberResume(t *testing.T) {
 			if err := db.First(&got, "id = ?", id).Error; err != nil {
 				t.Fatalf("reload: %v", err)
 			}
-			if got.Status != before {
+			if string(got.Status) != before {
 				t.Fatalf("status = %q, want preserved %q", got.Status, before)
 			}
 		})

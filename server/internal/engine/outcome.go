@@ -128,7 +128,7 @@ func (e *Engine) afterDefaultChecks(c *execCtx, node *models.Node, oc nodeOutcom
 	in := mcp.OutcomeValidateIn{
 		RunID:    c.run.ID,
 		NodeID:   node.ID,
-		NodeType: node.Type,
+		NodeType: string(node.Type),
 		Language: c.graph.LanguageOf(node),
 		Outcome: mcp.NodeOutcome{
 			Status:  status,

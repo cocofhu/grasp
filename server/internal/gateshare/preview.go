@@ -58,7 +58,7 @@ type PreviewDTO struct {
 	// Preview is the desensitized active preview (no runId/nodeId/paths).
 	Preview *PublicPreview `json:"preview,omitempty"`
 	// NodeType is the graph node type (always "agent" for producers).
-	NodeType string `json:"nodeType,omitempty"`
+	NodeType models.NodeType `json:"nodeType,omitempty"`
 	// Interaction is the producer Agent's capability interaction ("clarify" |
 	// "auto"). Kind stays "review" for ShareLinkKindReview; clients use it to
 	// distinguish Inbox 待澄清 from 待复审 without leaking the graph.
@@ -164,7 +164,7 @@ func BuildReviewPreviewDTO(st string, lookup *LookupResult, visualHTML, structur
 		return dto
 	}
 	if lookup.Node != nil {
-		dto.NodeType = strings.TrimSpace(lookup.Node.Type)
+		dto.NodeType = models.NodeType(strings.TrimSpace(string(lookup.Node.Type)))
 		if lookup.Node.Caps != nil {
 			dto.Interaction = lookup.Node.Caps.Interaction
 		}

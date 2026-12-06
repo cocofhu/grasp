@@ -654,10 +654,8 @@ func (e *Engine) rememberHandoffTarget(c *execCtx, target string) {
 // false, so finish(waiting_human) never lands and the run stays "running".
 // A confirm that already advanced the FSM leaves this node completed, failed,
 // or cancelled, and a late duplicate stays "react already done".
-func (e *Engine) confirmStillWaiting(runID, nodeID, runStatus string) bool {
-	switch runStatus {
-	case "waiting_human", "running":
-	default:
+func (e *Engine) confirmStillWaiting(runID, nodeID string, runStatus models.RunStatus) bool {
+	if !runStatus.IsActive() {
 		return false
 	}
 	var sr models.StateRun
@@ -728,7 +726,7 @@ func (e *Engine) ResumeFrom(runID, nodeID string) error {
 	// the operator can continue instead of being stuck on "正在执行中".
 	if !e.waitExecIdle(runID) {
 		if c.run.Status == "failed" || c.run.Status == "cancelled" {
-			log.Warn().Str("run_id", runID).Str("status", c.run.Status).
+			log.Warn().Str("run_id", runID).Str("status", string(c.run.Status)).
 				Msg("resume-from: force-clear zombie exec slot on terminal run")
 			e.forceEndExecute(runID)
 			e.finalizeActiveStateRuns(runID, c.run.Status)
@@ -921,6 +919,6 @@ func artifactEditMsg(runID, nodeID, name, previewArtifact string) []byte {
 	return b
 }
 
-func errResumeStatus(status string) error {
-	return apperr.New(http.StatusConflict, apperr.ResumeStatusInvalid, "a run in status "+status+" cannot be resumed", map[string]any{"status": status})
+func errResumeStatus(status models.RunStatus) error {
+	return apperr.New(http.StatusConflict, apperr.ResumeStatusInvalid, "a run in status "+string(status)+" cannot be resumed", map[string]any{"status": string(status)})
 }

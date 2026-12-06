@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/version"
 	"github.com/gin-gonic/gin"
@@ -126,8 +126,8 @@ func (h *Handlers) workingWaitingRunCount() int64 {
 		return 0
 	}
 	var n int64
-	for _, cn := range h.runCurrentNodes(h.Runs.List([]string{"waiting_human"}, "")) {
-		if cn.State != engine.NodeStateWaitingHuman {
+	for _, cn := range h.runCurrentNodes(h.Runs.List([]models.RunStatus{"waiting_human"}, "")) {
+		if cn.State != models.NodeStateWaitingHuman {
 			n++
 		}
 	}

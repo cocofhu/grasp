@@ -41,15 +41,15 @@ func NewNotificationService(db *gorm.DB, runs *RunService) *NotificationService 
 
 // NotificationItemDTO is one inbox row. Unread is computed server-side; no id array.
 type NotificationItemDTO struct {
-	RunID          string `json:"runId"`
-	Status         string `json:"status"`
-	Title          string `json:"title"`
-	TitleNeutral   bool   `json:"titleNeutral"`
-	WorkflowName   string `json:"workflowName"`
-	StartedAt      string `json:"startedAt"`
-	FinishedApprox string `json:"finishedApprox"`
-	Unread         bool   `json:"unread"`
-	BeforeBaseline bool   `json:"beforeBaseline"`
+	RunID          string           `json:"runId"`
+	Status         models.RunStatus `json:"status"`
+	Title          string           `json:"title"`
+	TitleNeutral   bool             `json:"titleNeutral"`
+	WorkflowName   string           `json:"workflowName"`
+	StartedAt      string           `json:"startedAt"`
+	FinishedApprox string           `json:"finishedApprox"`
+	Unread         bool             `json:"unread"`
+	BeforeBaseline bool             `json:"beforeBaseline"`
 }
 
 // NotificationListResult is a paginated inbox slice plus global counts.
@@ -192,7 +192,7 @@ func (s *NotificationService) MarkAllRead(username string) error {
 }
 
 func (s *NotificationService) buildEnrichedList(username string, enabledAt time.Time) ([]notificationEnriched, error) {
-	runs := s.runs.List([]string{"completed", "failed"}, "", "started_at", "desc")
+	runs := s.runs.List([]models.RunStatus{"completed", "failed"}, "", "started_at", "desc")
 	ids := make([]string, 0, len(runs))
 	enriched := make([]notificationEnriched, 0, len(runs))
 	for _, r := range runs {
@@ -319,7 +319,7 @@ func MapRunToNotification(r models.Run) (NotificationItemDTO, bool) {
 		if name == "" {
 			name = r.ID
 		}
-		title = name + " · " + r.Status
+		title = name + " · " + string(r.Status)
 		titleNeutral = true
 	}
 

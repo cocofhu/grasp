@@ -1194,5 +1194,5 @@ func (e *Engine) clarifyVisitLive(runID, nodeID string, iteration int) bool {
 		// run-status check above.
 		return true
 	}
-	return sr.Status == "running" || sr.Status == "waiting_human"
+	return sr.Status.IsActive()
 }

@@ -24,10 +24,10 @@ const (
 // HandoffTarget is one downstream consumer of a node's handoff. Outlet is the
 // source handle (pass / fail / gate action) or edge kind the path leaves by.
 type HandoffTarget struct {
-	NodeID string `json:"nodeId"`
-	Label  string `json:"label,omitempty"`
-	Type   string `json:"type,omitempty"`
-	Outlet string `json:"outlet,omitempty"`
+	NodeID string   `json:"nodeId"`
+	Label  string   `json:"label,omitempty"`
+	Type   NodeType `json:"type,omitempty"`
+	Outlet string   `json:"outlet,omitempty"`
 }
 
 // UpstreamHandoff is the handoff a node receives from the node that routed to it.
@@ -63,7 +63,7 @@ func HandoffTargetsText(l lang.Tag, targets []HandoffTarget) string {
 
 // PassThroughNode reports node types that only route or set variables; the
 // handoff passes through them to the next real consumer.
-func PassThroughNode(t string) bool { return t == "branch" || t == "set_var" }
+func PassThroughNode(t NodeType) bool { return t == NodeTypeBranch || t == NodeTypeSetVar }
 
 // HandoffTargets lists the nodes that consume node's handoff: each outgoing
 // edge's target, looking through branch / set_var nodes and past approval

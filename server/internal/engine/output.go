@@ -48,7 +48,7 @@ func resolveOutputResults(cfg map[string]any) []string {
 	return out
 }
 
-func (e *Engine) nodeLatestStatus(c *execCtx, nodeID string) string {
+func (e *Engine) nodeLatestStatus(c *execCtx, nodeID string) models.NodeRunStatus {
 	var sr models.StateRun
 	err := e.db.Where("run_id = ? AND node_id = ?", c.run.ID, nodeID).
 		Order("iteration desc, id desc").First(&sr).Error
@@ -122,10 +122,6 @@ func markFailCard(l lang.Tag, card map[string]any, failTitle, reason prompts.Key
 	return card
 }
 
-func isNonTerminalNodeStatus(st string) bool {
-	return st == "running" || st == "waiting_human"
-}
-
 func hasDisplayableNodeOutput(outs map[string]any, key string) bool {
 	if outs == nil {
 		return false
@@ -172,7 +168,7 @@ func (e *Engine) buildOutputCard(c *execCtx, idx int, tmpl string) (map[string]a
 		if st == "" || st == "skipped" {
 			return nil, false
 		}
-		if isNonTerminalNodeStatus(st) && !hasDisplayableNodeOutput(outs, ref.outputKey) {
+		if st.IsActive() && !hasDisplayableNodeOutput(outs, ref.outputKey) {
 			return nil, false
 		}
 		if st == "failed" {

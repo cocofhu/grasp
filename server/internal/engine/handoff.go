@@ -69,7 +69,7 @@ func (e *Engine) upstreamHandoff(c *execCtx, node *models.Node) *models.Upstream
 	}
 	return &models.UpstreamHandoff{
 		NodeID: src, Label: label, Text: text,
-		Source: str(sr.Outputs[models.OutputHandoffSource]), Status: sr.Status,
+		Source: str(sr.Outputs[models.OutputHandoffSource]), Status: string(sr.Status),
 	}
 }
 

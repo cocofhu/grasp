@@ -28,7 +28,7 @@ func setupNotificationDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-func seedTerminalRun(t *testing.T, db *gorm.DB, id, status, title string, started time.Time, durSec int) {
+func seedTerminalRun(t *testing.T, db *gorm.DB, id string, status models.RunStatus, title string, started time.Time, durSec int) {
 	t.Helper()
 	if err := db.Create(&models.Run{
 		ID:           id,

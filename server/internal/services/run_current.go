@@ -20,12 +20,12 @@ import (
 // takeover. Mode is auto only for kind=agent; every human-driven kind is
 // manual.
 type CurrentNode struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Iteration int    `json:"iteration"`
-	Kind      string `json:"kind"`
-	Mode      string `json:"mode"`
-	State     string `json:"state"`
+	ID        string           `json:"id"`
+	Name      string           `json:"name"`
+	Iteration int              `json:"iteration"`
+	Kind      string           `json:"kind"`
+	Mode      string           `json:"mode"`
+	State     models.NodeState `json:"state"`
 	// Task is the node's task preview; only the run detail sets it (Agent
 	// nodes with a non-blank prompt).
 	Task string `json:"task,omitempty"`
@@ -45,11 +45,6 @@ const (
 // reads it so a refresh can group the row. It is not the control-plane
 // admission cursor.
 const PendingAutoCheckpoint = "__pending_auto__"
-
-// CurrentStateEntering is currentNode.state for that successor while its
-// visit has not started. The sidebar counts it as an automatic process. The
-// live page does not: only state=running is observable.
-const CurrentStateEntering = "entering"
 
 // classifyCurrentNode fills Kind and Mode for a current visit.
 func classifyCurrentNode(cn *CurrentNode, node *models.Node, sr models.StateRun, waiting bool) {
@@ -74,7 +69,7 @@ func classifyCurrentNode(cn *CurrentNode, node *models.Node, sr models.StateRun,
 
 // currentFromVisit is one active StateRun as a CurrentNode. A manual visit
 // that is still running is stopping (takeover unwind), not a live auto agent.
-func currentFromVisit(r models.Run, sr models.StateRun, state string, waiting bool) CurrentNode {
+func currentFromVisit(r models.Run, sr models.StateRun, state models.NodeState, waiting bool) CurrentNode {
 	cn := CurrentNode{ID: sr.NodeID, Iteration: sr.Iteration, State: state}
 	classifyCurrentNode(&cn, r.Graph.FindNode(sr.NodeID), sr, waiting)
 	if state == "running" && sr.IsManual() {
@@ -89,7 +84,7 @@ func (s *RunService) CurrentNodes(runs []models.Run) map[string]CurrentNode {
 	activeIDs := make([]string, 0)
 	runByID := make(map[string]models.Run)
 	for _, r := range runs {
-		if r.Status == "running" || r.Status == "waiting_human" {
+		if r.Status.IsActive() {
 			activeIDs = append(activeIDs, r.ID)
 			runByID[r.ID] = r
 		}
@@ -275,7 +270,7 @@ func enteringAutoSuccessor(r models.Run, hasWait bool, wait models.StateRun) (Cu
 		ID:    mark.nodeID,
 		Kind:  CurrentKindAgent,
 		Mode:  models.NodeModeAuto,
-		State: CurrentStateEntering,
+		State: models.NodeStateEntering,
 	}, true
 }
 

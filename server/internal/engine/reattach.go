@@ -198,7 +198,7 @@ func (e *Engine) pendingTransitionTarget(run *models.Run) (string, bool) {
 	var tgt models.StateRun
 	if err := e.db.Where("run_id = ? AND node_id = ?", run.ID, te.To).
 		Order("iteration desc, id desc").First(&tgt).Error; err == nil {
-		if tgt.Status == "running" || tgt.Status == "waiting_human" {
+		if tgt.Status.IsActive() {
 			return "", false
 		}
 	}
@@ -209,7 +209,7 @@ func (e *Engine) pendingTransitionTarget(run *models.Run) (string, bool) {
 // The dialogue was marked done so it would leave the inbox, but the visit is
 // still waiting and no next node was written. The model wrap-up is not replayed.
 func (e *Engine) reopenAbandonedConfirm(run *models.Run) bool {
-	if run == nil || (run.Status != "waiting_human" && run.Status != "running") {
+	if run == nil || !run.Status.IsActive() {
 		return false
 	}
 	var convs []models.ReactConversation

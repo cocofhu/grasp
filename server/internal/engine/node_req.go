@@ -66,7 +66,7 @@ func (e *Engine) nodeReq(c *execCtx, node *models.Node) runtime.NodeReq {
 		promptImages = collectAllVarImages(c)
 	}
 	req := runtime.NodeReq{RunID: c.run.ID, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName,
-		Token: c.token, NodeID: node.ID, NodeType: node.Type, Config: cfg, Vars: c.vars,
+		Token: c.token, NodeID: node.ID, NodeType: string(node.Type), Config: cfg, Vars: c.vars,
 		Repos: c.run.Repos, Caps: node.Caps, Language: language, PromptImages: promptImages, WorkspaceChangeIteration: c.iter[node.ID]}
 
 	req.KeepAliveForReview = node.Caps.ReviewEnabled() || e.hasDownstreamReactGate(c, node)
@@ -185,13 +185,13 @@ func (e *Engine) saveState(c *execCtx, node *models.Node, o nodeOutcome) {
 
 	// Ledger first: tokens were spent even when the guards below drop a late
 	// outcome for an already-terminal execution.
-	ledgerStatus := tokenledger.StatusFromNode(o.status)
+	ledgerStatus := tokenledger.StatusFromNode(string(o.status))
 	if sr.Status == "cancelled" || sr.Status == "failed" {
-		ledgerStatus = tokenledger.StatusFromNode(sr.Status)
+		ledgerStatus = tokenledger.StatusFromNode(string(sr.Status))
 	}
 	e.recordTokenUsage(tokenledger.Entry{
 		RunID: c.run.ID, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName, RunTitle: c.run.Title,
-		NodeID: node.ID, NodeType: node.Type, Phase: models.TokenLedgerPhaseProduction, Status: ledgerStatus,
+		NodeID: node.ID, NodeType: string(node.Type), Phase: models.TokenLedgerPhaseProduction, Status: ledgerStatus,
 		Usage: o.usage, ByModel: o.usageByModel,
 	})
 
@@ -289,8 +289,8 @@ func (e *Engine) flushTokenUsageAt(runID, nodeID string, iteration int, delta *m
 		return
 	}
 	e.recordTokenUsage(tokenledger.Entry{
-		RunID: runID, NodeID: nodeID, NodeType: sr.NodeType, Phase: models.TokenLedgerPhaseInteractive,
-		Status: tokenledger.StatusFromNode(sr.Status), Usage: delta, ByModel: byModel,
+		RunID: runID, NodeID: nodeID, NodeType: string(sr.NodeType), Phase: models.TokenLedgerPhaseInteractive,
+		Status: tokenledger.StatusFromNode(string(sr.Status)), Usage: delta, ByModel: byModel,
 	})
 	sr.Usage = models.AddTokenUsage(sr.Usage, delta)
 	sr.UsageByModel = models.AddTokenUsageByModel(sr.UsageByModel, byModel)

@@ -322,8 +322,8 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 	}
 	c.execGen = gen
 
-	if st := e.runStatus(runID); st == "cancelled" || st == "failed" || st == "completed" {
-		log.Info().Str("run_id", runID).Str("status", st).Msg("execute aborted: run already terminal")
+	if st := e.runStatus(runID); st.IsTerminal() {
+		log.Info().Str("run_id", runID).Str("status", string(st)).Msg("execute aborted: run already terminal")
 		return
 	}
 
@@ -388,8 +388,8 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 		}
 
 		if st := e.runStatus(runID); st == "cancelled" || st == "failed" {
-			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "exit", Detail: "run " + st + " during node; drop late outcome"})
-			log.Info().Str("run_id", runID).Str("node_id", node.ID).Str("status", st).
+			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "exit", Detail: "run " + string(st) + " during node; drop late outcome"})
+			log.Info().Str("run_id", runID).Str("node_id", node.ID).Str("status", string(st)).
 				Msg("execute stopped: run became terminal while node was in flight")
 			if outcome.takeover {
 				e.rollbackTakeover(runID, node.ID, c.iter[node.ID])
@@ -411,7 +411,7 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 			if e.pauseStillPending(runID, node) {
 				if e.finish(runID, "waiting_human") {
 					if outcome.takeover {
-						e.publishTakeover(runID, node.ID, c.iter[node.ID], NodeStateWaitingHuman)
+						e.publishTakeover(runID, node.ID, c.iter[node.ID], models.NodeStateWaitingHuman)
 					}
 					e.fireClarifyFirstMessage(c, node, outcome.clarifyReplyToResume)
 				}
@@ -465,7 +465,7 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 func (e *Engine) recordDroppedOutcomeUsage(c *execCtx, node *models.Node, o nodeOutcome, status string) {
 	e.recordTokenUsage(tokenledger.Entry{
 		RunID: c.run.ID, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName, RunTitle: c.run.Title,
-		NodeID: node.ID, NodeType: node.Type, Phase: models.TokenLedgerPhaseProduction,
+		NodeID: node.ID, NodeType: string(node.Type), Phase: models.TokenLedgerPhaseProduction,
 		Status: status, Usage: o.usage, ByModel: o.usageByModel,
 	})
 }

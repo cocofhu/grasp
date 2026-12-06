@@ -51,7 +51,7 @@ func TestCurrentNodesKindAndMode(t *testing.T) {
 		{ID: "cl", Type: "agent", Label: "澄清", Caps: clarify},
 		{ID: "gate", Type: "human_gate", Label: "门禁"},
 	}}
-	mk := func(id, status string) models.Run {
+	mk := func(id string, status models.RunStatus) models.Run {
 		r := models.Run{ID: id, WorkflowID: "wf", Status: status, Graph: graph}
 		db.Create(&r)
 		return r
@@ -92,7 +92,7 @@ func TestCurrentNodesKindAndMode(t *testing.T) {
 	}
 	for id, w := range want {
 		cn, ok := got[id]
-		if !ok || cn.Kind != w[0] || cn.Mode != w[1] || cn.State != w[2] || cn.Name == "" {
+		if !ok || cn.Kind != w[0] || cn.Mode != w[1] || string(cn.State) != w[2] || cn.Name == "" {
 			t.Fatalf("%s: got %+v (ok=%v), want kind/mode/state %v", id, cn, ok, w)
 		}
 	}

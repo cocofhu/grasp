@@ -56,7 +56,7 @@ func (s *RunService) IsStartingClarify(runID, nodeID string, iteration int) bool
 	if err := s.db.Select("id", "status", "graph").First(&run, "id = ?", runID).Error; err != nil {
 		return false
 	}
-	if containsString(terminalRunStatuses, run.Status) {
+	if run.Status.IsTerminal() {
 		return false
 	}
 	var n int64
@@ -70,7 +70,7 @@ func (s *RunService) IsStartingClarify(runID, nodeID string, iteration int) bool
 		Order("id desc").First(&sr).Error; err != nil {
 		return false
 	}
-	return sr.Status == "running" && run.Graph.FindNode(nodeID).Caps.Clarify()
+	return sr.Status == models.NodeRunStatusRunning && run.Graph.FindNode(nodeID).Caps.Clarify()
 }
 
 func (s *RunService) isPendingClarification(runID, nodeID string, iteration int) bool {
@@ -83,12 +83,12 @@ func (s *RunService) isPendingClarification(runID, nodeID string, iteration int)
 	if err := s.db.First(&run, "id = ?", runID).Error; err != nil {
 		return false
 	}
-	if containsString(terminalRunStatuses, run.Status) {
+	if run.Status.IsTerminal() {
 		return false
 	}
 	var sr models.StateRun
 	if err := s.db.Where("run_id = ? AND node_id = ? AND iteration = ?", runID, nodeID, iteration).
-		Order("id desc").First(&sr).Error; err != nil || sr.Status != "waiting_human" {
+		Order("id desc").First(&sr).Error; err != nil || sr.Status != models.NodeRunStatusWaitingHuman {
 		return false
 	}
 	return true
@@ -197,7 +197,7 @@ func (s *RunService) NodeStatuses(runID string) map[string]map[string]any {
 		Where("run_id = ?", runID).Order("iteration asc, id asc").Find(&states)
 	out := make(map[string]map[string]any, len(states))
 	for _, st := range states {
-		out[st.NodeID] = map[string]any{"nodeId": st.NodeID, "iteration": st.Iteration, "status": st.Status}
+		out[st.NodeID] = map[string]any{"nodeId": st.NodeID, "iteration": st.Iteration, "status": string(st.Status)}
 	}
 	return out
 }
@@ -218,7 +218,7 @@ func (s *RunService) SlimNodeExecutions(runID string, nodeIDs []string) map[stri
 		for _, st := range states {
 			execs = append(execs, map[string]any{
 				"iteration": st.Iteration,
-				"status":    st.Status,
+				"status":    string(st.Status),
 				"outputs":   copyOutputs(st.Outputs),
 			})
 		}

@@ -31,18 +31,18 @@ type ChainTurn struct {
 // for agent / review / takeover segments; Decision for resolved gates with a
 // standard action; Task by the handler (interpolated node prompt preview).
 type ChainSegment struct {
-	NodeID     string       `json:"nodeId"`
-	Iteration  int          `json:"iteration"`
-	Name       string       `json:"name"`
-	Kind       string       `json:"kind"`
-	Mode       string       `json:"mode"`
-	Status     string       `json:"status"`
-	StartedAt  *time.Time   `json:"startedAt,omitempty"`
-	EndedAt    *time.Time   `json:"endedAt,omitempty"`
-	Turns      *[]ChainTurn `json:"turns,omitempty"`
-	EventCount *int         `json:"eventCount,omitempty"`
-	Decision   string       `json:"decision,omitempty"`
-	Task       string       `json:"task,omitempty"`
+	NodeID     string               `json:"nodeId"`
+	Iteration  int                  `json:"iteration"`
+	Name       string               `json:"name"`
+	Kind       string               `json:"kind"`
+	Mode       string               `json:"mode"`
+	Status     models.NodeRunStatus `json:"status"`
+	StartedAt  *time.Time           `json:"startedAt,omitempty"`
+	EndedAt    *time.Time           `json:"endedAt,omitempty"`
+	Turns      *[]ChainTurn         `json:"turns,omitempty"`
+	EventCount *int                 `json:"eventCount,omitempty"`
+	Decision   string               `json:"decision,omitempty"`
+	Task       string               `json:"task,omitempty"`
 	// Handoff is the note this visit left for the next node (outputs.handoff);
 	// HandoffSource is agent or platform (written for a silent upstream).
 	Handoff       string `json:"handoff,omitempty"`
@@ -54,8 +54,8 @@ type ChainSegment struct {
 	*models.ReplyMetadata
 
 	// StateRunID / NodeType are internal (task derivation in the handler).
-	StateRunID uint   `json:"-"`
-	NodeType   string `json:"-"`
+	StateRunID uint            `json:"-"`
+	NodeType   models.NodeType `json:"-"`
 }
 
 // ChainBoot is one visit's sandbox start-up: Status is pulling / creating
@@ -87,14 +87,6 @@ func ClassifyVisit(node *models.Node, sr models.StateRun, parkedForHuman bool) (
 	cn := CurrentNode{}
 	classifyCurrentNode(&cn, node, sr, parkedForHuman)
 	return cn.Kind, cn.Mode
-}
-
-func terminalVisit(status string) bool {
-	switch status {
-	case "completed", "failed", "cancelled", "skipped":
-		return true
-	}
-	return false
 }
 
 // chainStateColumns is every StateRun column the chain needs. The heavy JSON
@@ -275,7 +267,7 @@ func visitBoot(sr models.StateRun, booting map[string]string) *ChainBoot {
 	if sr.SandboxReadyAt != nil {
 		return &ChainBoot{Status: ChainBootReady, ReadyAt: sr.SandboxReadyAt}
 	}
-	if sr.Status != "running" && sr.Status != "waiting_human" {
+	if !sr.Status.IsActive() {
 		return nil
 	}
 	if st, ok := booting[sr.NodeID]; ok {
@@ -320,7 +312,7 @@ type visitKey struct {
 }
 
 func visitEnd(sr models.StateRun) (time.Time, bool) {
-	if sr.StartedAt == nil || !terminalVisit(sr.Status) {
+	if sr.StartedAt == nil || !sr.Status.IsTerminal() {
 		return time.Time{}, false
 	}
 	return sr.StartedAt.Add(time.Duration(sr.DurationSec) * time.Second), true

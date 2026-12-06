@@ -261,7 +261,7 @@ func (e *Engine) UpdateRunPriority(runID, priorityLabel string) (*models.Run, er
 		return nil, err
 	}
 	run.Priority = pri
-	log.Info().Str("run_id", runID).Str("status", run.Status).Int("priority", pri).Msg("run priority updated")
+	log.Info().Str("run_id", runID).Str("status", string(run.Status)).Int("priority", pri).Msg("run priority updated")
 	return &run, nil
 }
 
@@ -284,7 +284,7 @@ func (e *Engine) UpdateRunTitle(runID, title string) (*models.Run, error) {
 		return nil, err
 	}
 	run.Title = title
-	log.Info().Str("run_id", runID).Str("status", run.Status).Msg("run title updated")
+	log.Info().Str("run_id", runID).Str("status", string(run.Status)).Msg("run title updated")
 	return &run, nil
 }
 

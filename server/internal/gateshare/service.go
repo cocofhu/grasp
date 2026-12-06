@@ -135,15 +135,6 @@ func newShareID() string {
 	return "gsl-" + uuid.NewString()[:12]
 }
 
-func terminalRun(status string) bool {
-	switch status {
-	case "completed", "failed", "cancelled":
-		return true
-	default:
-		return false
-	}
-}
-
 func linkState(link *models.GateShareLink, now time.Time) string {
 	if link == nil || link.ID == "" {
 		return models.ShareLinkStateNone
@@ -181,7 +172,7 @@ func (s *Service) currentPendingGate(runID, nodeID string) (models.Gate, models.
 	if err := s.db.First(&run, "id = ?", runID).Error; err != nil {
 		return models.Gate{}, models.Run{}, ErrGateNotPending
 	}
-	if terminalRun(run.Status) {
+	if run.Status.IsTerminal() {
 		return models.Gate{}, run, ErrRunEnded
 	}
 	var gate models.Gate
@@ -247,7 +238,7 @@ func (s *Service) statusFrom(link *models.GateShareLink, gate models.Gate, run m
 			st.RemainingSec = &rem
 		}
 	}
-	pending := !gate.Resolved && !terminalRun(run.Status)
+	pending := !gate.Resolved && !run.Status.IsTerminal()
 	hasStd := HasStandardAction(gate.Actions)
 	switch st.State {
 	case models.ShareLinkStateNone, models.ShareLinkStateRevoked, models.ShareLinkStateExpired:
@@ -524,7 +515,7 @@ func (s *Service) LookupByToken(token string) (*LookupResult, string, error) {
 	res := &LookupResult{Link: link, Kind: kind, Run: run, Node: services.EffectiveNode(s.db, run, link.NodeID)}
 	if kind == models.ShareLinkKindReview {
 		if st == models.ShareLinkStateActive {
-			if terminalRun(run.Status) {
+			if run.Status.IsTerminal() {
 				st = models.ShareLinkStateUsed
 			} else {
 				var conv models.ReactConversation
@@ -553,7 +544,7 @@ func (s *Service) LookupByToken(token string) (*LookupResult, string, error) {
 	}
 	res.Gate = gate
 	if st == models.ShareLinkStateActive {
-		if terminalRun(run.Status) || gate.Resolved {
+		if run.Status.IsTerminal() || gate.Resolved {
 			st = models.ShareLinkStateUsed
 		} else {
 			var latest models.Gate
@@ -596,7 +587,7 @@ func (s *Service) lookupRunNodeReview(ref EmbedRef, tokenHash string) (*LookupRe
 		ExpiresAt:        ref.ExpiresAt,
 	}
 	st := models.ShareLinkStateActive
-	if terminalRun(run.Status) || conv.Done || run.Status != "waiting_human" {
+	if run.Status.IsTerminal() || conv.Done || run.Status != "waiting_human" {
 		st = models.ShareLinkStateUsed
 	}
 	return &LookupResult{Link: link, Kind: models.ShareLinkKindReview, Run: run, Node: node}, st, nil

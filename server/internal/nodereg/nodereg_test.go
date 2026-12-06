@@ -16,7 +16,7 @@ func TestNodeTypes(t *testing.T) {
 		t.Fatalf("specs = %d, want %d", len(specs), len(want))
 	}
 	for i, s := range specs {
-		if s.Type != want[i] {
+		if string(s.Type) != want[i] {
 			t.Fatalf("spec[%d] = %s, want %s", i, s.Type, want[i])
 		}
 		if got, ok := Get(s.Type); !ok || got.Exec != s.Exec {

@@ -54,8 +54,8 @@ func gateFeedback(s models.StateRun) (action, comment string) {
 
 // isGateType reports whether a node type is a human decision point (delimits a
 // gate segment and is rendered as feedback in history).
-func isGateType(t string) bool {
-	return t == "human_gate"
+func isGateType(t models.NodeType) bool {
+	return t == models.NodeTypeHumanGate
 }
 
 // gateReviewScope returns the stages a gate reviews: a BFS *backward* over the

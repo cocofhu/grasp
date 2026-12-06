@@ -169,7 +169,7 @@ func (e *Engine) loadPendingGate(runID, gateNodeID string) (*execCtx, models.Gat
 	case "waiting_human":
 		// ok
 	default:
-		return nil, models.Gate{}, nil, apperr.New(http.StatusConflict, apperr.GateRunNotWaiting, "artifacts cannot be edited while the run is "+c.run.Status, map[string]any{"status": c.run.Status})
+		return nil, models.Gate{}, nil, apperr.New(http.StatusConflict, apperr.GateRunNotWaiting, "artifacts cannot be edited while the run is "+string(c.run.Status), map[string]any{"status": string(c.run.Status)})
 	}
 	node := c.graph.FindNode(gateNodeID)
 	if node == nil || node.Type != "human_gate" {

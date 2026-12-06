@@ -26,15 +26,10 @@ func runTagsDTO(tags []string) []string {
 // the duration stamped at finish(). This keeps the 耗时 column honest instead of
 // showing 00:00 for a run that clearly took time.
 func effectiveRunDuration(r models.Run) int {
-	switch r.Status {
-	case "completed", "failed", "cancelled":
-		return r.DurationSec
-	default:
-		if !r.StartedAt.IsZero() {
-			return int(time.Since(r.StartedAt).Seconds())
-		}
-		return r.DurationSec
+	if !r.Status.IsTerminal() && !r.StartedAt.IsZero() {
+		return int(time.Since(r.StartedAt).Seconds())
 	}
+	return r.DurationSec
 }
 
 // graphNodesDTO shapes a graph's nodes for the frontend canvas. Global

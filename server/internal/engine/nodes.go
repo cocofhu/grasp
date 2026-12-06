@@ -15,7 +15,7 @@ import (
 
 // nodeOutcome is the result of executing a single state.
 type nodeOutcome struct {
-	status   string // completed | failed | paused
+	status   models.NodeRunStatus // completed | failed | cancelled | paused
 	outputMd string
 	outputs  map[string]any
 	events   []models.AcpEvent
@@ -56,7 +56,7 @@ func (e *Engine) executeNode(c *execCtx, node *models.Node) nodeOutcome {
 	start := time.Now()
 	defer func() {
 		log.Info().Str("run_id", c.run.ID).Str("node_id", node.ID).
-			Str("node_type", node.Type).Int("cost_ms", int(time.Since(start).Milliseconds())).
+			Str("node_type", string(node.Type)).Int("cost_ms", int(time.Since(start).Milliseconds())).
 			Msg("node executed")
 	}()
 

@@ -28,22 +28,18 @@ const (
 	TakeoverNodeNotFound   = apperr.NodeNotFound
 )
 
-// Takeover result statuses / node states.
+// Takeover result statuses.
 const (
 	TakeoverStatusTakenOver     = "taken_over"
 	TakeoverStatusAlreadyManual = "already_manual"
-	NodeStateRunning            = "running"
-	NodeStateStopping           = "stopping"
-	NodeStateWaitingHuman       = "waiting_human"
-	NodeStateBusy               = "busy"
 )
 
 // TakeoverCurrent is the server's view returned alongside a 409.
 type TakeoverCurrent struct {
-	RunStatus string `json:"runStatus"`
-	NodeID    string `json:"nodeId,omitempty"`
-	Iteration int    `json:"iteration,omitempty"`
-	Mode      string `json:"mode,omitempty"`
+	RunStatus models.RunStatus `json:"runStatus"`
+	NodeID    string           `json:"nodeId,omitempty"`
+	Iteration int              `json:"iteration,omitempty"`
+	Mode      string           `json:"mode,omitempty"`
 }
 
 // TakeoverError is a typed refusal of a takeover request.
@@ -62,12 +58,12 @@ func (e *TakeoverError) NotFound() bool {
 
 // TakeoverResult is the 200 body of a takeover request.
 type TakeoverResult struct {
-	Status    string `json:"status"`
-	RunID     string `json:"runId"`
-	NodeID    string `json:"nodeId"`
-	Iteration int    `json:"iteration"`
-	Mode      string `json:"mode"`
-	State     string `json:"state"`
+	Status    string           `json:"status"`
+	RunID     string           `json:"runId"`
+	NodeID    string           `json:"nodeId"`
+	Iteration int              `json:"iteration"`
+	Mode      string           `json:"mode"`
+	State     models.NodeState `json:"state"`
 }
 
 // autoRun tracks one in-flight auto Agent call so a takeover can cancel it.
@@ -165,16 +161,16 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 	// post-run review which is already a human session).
 	if hasSR && !staleIter {
 		res.Iteration = sr.Iteration
-		if sr.IsManual() && (sr.Status == "running" || sr.Status == "waiting_human") {
+		if sr.IsManual() && sr.Status.IsActive() {
 			res.Status = TakeoverStatusAlreadyManual
-			res.State = NodeStateStopping
+			res.State = models.NodeStateStopping
 			if sr.Status == "waiting_human" {
-				res.State = NodeStateWaitingHuman
+				res.State = models.NodeStateWaitingHuman
 			}
 			return res, nil
 		}
 		if sr.Status == "waiting_human" && node.Caps.ReviewEnabled() {
-			res.Status, res.State = TakeoverStatusAlreadyManual, NodeStateWaitingHuman
+			res.Status, res.State = TakeoverStatusAlreadyManual, models.NodeStateWaitingHuman
 			return res, nil
 		}
 	}
@@ -183,7 +179,7 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 	case "waiting_human":
 		return refuse(TakeoverNodeNotCurrent, "the node is not the one currently running")
 	default:
-		return refuse(TakeoverRunNotRunning, "the run is not running: "+run.Status)
+		return refuse(TakeoverRunNotRunning, "the run is not running: "+string(run.Status))
 	}
 	if !hasSR || staleIter || sr.Status != "running" {
 		return refuse(TakeoverNodeNotCurrent, "the node is not the one currently running")
@@ -195,7 +191,7 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 		// A concurrent request (double click / second tab) already won this
 		// visit's takeover between our pre-lock read and the lock: idempotent.
 		e.autoMu.Unlock()
-		res.Iteration, res.Status, res.State = sr.Iteration, TakeoverStatusAlreadyManual, NodeStateStopping
+		res.Iteration, res.Status, res.State = sr.Iteration, TakeoverStatusAlreadyManual, models.NodeStateStopping
 		return res, nil
 	}
 	if ar == nil || ar.iter != sr.Iteration || ar.state != autoRunning {
@@ -212,19 +208,18 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 			return res, upd.Error
 		}
 		var again models.StateRun
-		if e.db.First(&again, sr.ID).Error == nil && again.IsManual() &&
-			(again.Status == "running" || again.Status == "waiting_human") {
-			res.Iteration, res.Status, res.State = again.Iteration, TakeoverStatusAlreadyManual, NodeStateStopping
+		if e.db.First(&again, sr.ID).Error == nil && again.IsManual() && again.Status.IsActive() {
+			res.Iteration, res.Status, res.State = again.Iteration, TakeoverStatusAlreadyManual, models.NodeStateStopping
 			if again.Status == "waiting_human" {
-				res.State = NodeStateWaitingHuman
+				res.State = models.NodeStateWaitingHuman
 			}
 			return res, nil
 		}
 		// The CAS lost to a run cancel / failure that settled the visit:
 		// report the terminal run, not a retryable "finishing".
-		if st := e.runStatus(runID); st != "running" && st != "waiting_human" {
+		if st := e.runStatus(runID); !st.IsActive() {
 			cur.RunStatus = st
-			return refuse(TakeoverRunNotRunning, "the run is not running: "+st)
+			return refuse(TakeoverRunNotRunning, "the run is not running: "+string(st))
 		}
 		return refuse(TakeoverNodeFinishing, "the node is settling or moving on; refresh and try again")
 	}
@@ -232,11 +227,11 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 	ar.cancel(runtime.ErrNodeTakenOver)
 	e.autoMu.Unlock()
 
-	res.Iteration, res.Status, res.State = sr.Iteration, TakeoverStatusTakenOver, NodeStateStopping
+	res.Iteration, res.Status, res.State = sr.Iteration, TakeoverStatusTakenOver, models.NodeStateStopping
 	log.Info().Str("run_id", runID).Str("node_id", nodeID).Int("iteration", sr.Iteration).
 		Msg("auto node taken over by user")
 	e.touchActivity(runID, true)
-	e.publishTakeover(runID, nodeID, sr.Iteration, NodeStateStopping)
+	e.publishTakeover(runID, nodeID, sr.Iteration, models.NodeStateStopping)
 	return res, nil
 }
 
@@ -249,7 +244,7 @@ func visitMode(sr models.StateRun) string {
 
 // publishTakeover pushes a node_takeover frame on the run's broker topic (the
 // same channel GET /api/runs/:id/events streams).
-func (e *Engine) publishTakeover(runID, nodeID string, iteration int, state string) {
+func (e *Engine) publishTakeover(runID, nodeID string, iteration int, state models.NodeState) {
 	b, err := json.Marshal(map[string]any{
 		"type": "node_takeover", "runId": runID, "nodeId": nodeID,
 		"iteration": iteration, "mode": models.NodeModeManual, "state": state,
@@ -288,8 +283,8 @@ func (e *Engine) enterTakeover(c *execCtx, node *models.Node, res runtime.NodeRe
 	// while the taken-over agent was unwinding: executeFrom drops this
 	// outcome, so open no manual session and leave the MCP host alone —
 	// finish() already unregistered the run.
-	if st := e.runStatus(c.run.ID); (st != "running" && st != "waiting_human") || !e.isExecOwner(c.run.ID, c.execGen) {
-		log.Info().Str("run_id", c.run.ID).Str("node_id", node.ID).Str("run_status", st).
+	if st := e.runStatus(c.run.ID); !st.IsActive() || !e.isExecOwner(c.run.ID, c.execGen) {
+		log.Info().Str("run_id", c.run.ID).Str("node_id", node.ID).Str("run_status", string(st)).
 			Msg("takeover settled after run ended / ownership moved; no manual session")
 		return out
 	}
@@ -486,7 +481,7 @@ func (e *Engine) touchActivity(runID string, force bool) {
 		return
 	}
 	t.mu.Unlock()
-	if !ok && terminalRunStatus(e.runStatus(runID)) {
+	if !ok && e.runStatus(runID).IsTerminal() {
 		// A late ACP frame / save after finish() forgot the run: neither
 		// stamp a finished run nor re-grow the debounce map for it.
 		return
@@ -519,10 +514,6 @@ func isActivityEvent(events []models.AcpEvent) bool {
 // load-modify-Save of a StateRun omits them so a stale copy loaded before a
 // concurrent takeover can never write mode back to auto.
 var stateRunTakeoverCols = []string{"mode", "taken_over_at"}
-
-func terminalRunStatus(st string) bool {
-	return st == "completed" || st == "failed" || st == "cancelled"
-}
 
 // autoPhaseEvents is the auto phase's timeline as carried on the takeover
 // conversation's opening turn: the aggregated ACP events minus the auto

@@ -20,7 +20,7 @@ type Graph struct {
 // Node is a single FSM state.
 type Node struct {
 	ID         string         `json:"id"`
-	Type       string         `json:"type"`
+	Type       NodeType       `json:"type"`
 	Label      string         `json:"label"`
 	Position   Position       `json:"position"`
 	Config     map[string]any `json:"config"`
@@ -472,7 +472,7 @@ func (g Graph) validateSuccessFanout() error {
 	return nil
 }
 
-func (g Graph) firstOfType(t string) *Node {
+func (g Graph) firstOfType(t NodeType) *Node {
 	for i := range g.Nodes {
 		if g.Nodes[i].Type == t {
 			return &g.Nodes[i]

@@ -48,15 +48,11 @@ func runListOrderBy(sort, order string) string {
 	}
 }
 
-// deletableRunStatuses is the allowlist for DeleteRun. Matches terminal statuses
-// (completed/failed/cancelled); active runs remain non-deletable.
-var deletableRunStatuses = []string{"completed", "failed", "cancelled"}
-
 var (
 	// ErrRunNotFound is returned when Delete targets a missing run id.
 	ErrRunNotFound = errors.New("run not found")
 	// ErrRunNotDeletable is returned when the run status is outside
-	// deletableRunStatuses (queued/running/waiting_human, etc.).
+	// the terminal set (queued/running/waiting_human, etc.).
 	ErrRunNotDeletable = errors.New("cannot delete run: only completed, failed or cancelled runs can be deleted")
 )
 
@@ -82,7 +78,7 @@ func applyRunTagsFilter(q *gorm.DB, column string, tags []string) *gorm.DB {
 	return q
 }
 
-func (s *RunService) listQuery(statuses []string, wf string, tags []string) *gorm.DB {
+func (s *RunService) listQuery(statuses []models.RunStatus, wf string, tags []string) *gorm.DB {
 	q := s.db.Model(&models.Run{})
 	if len(statuses) > 0 {
 		q = q.Where("status IN ?", statuses)
@@ -102,11 +98,11 @@ func (s *RunService) listQuery(statuses []string, wf string, tags []string) *gor
 // Optional trailing sortOrder is [sort, order]. Allowed sort: started_at|priority;
 // allowed order: asc|desc. Both must be valid as a pair; otherwise the default
 // hybrid-time DESC + id DESC is kept. Omitted args keep the default.
-func (s *RunService) List(statuses []string, wf string, sortOrder ...string) []models.Run {
+func (s *RunService) List(statuses []models.RunStatus, wf string, sortOrder ...string) []models.Run {
 	return s.ListByTags(statuses, wf, nil, sortOrder...)
 }
 
-func (s *RunService) ListByTags(statuses []string, wf string, tags []string, sortOrder ...string) []models.Run {
+func (s *RunService) ListByTags(statuses []models.RunStatus, wf string, tags []string, sortOrder ...string) []models.Run {
 	sort, order := parseSortOrderArgs(sortOrder)
 	var runs []models.Run
 	if err := s.listQuery(statuses, wf, tags).
@@ -119,13 +115,13 @@ func (s *RunService) ListByTags(statuses []string, wf string, tags []string, sor
 
 // ListPage returns a page of runs plus the total matching count.
 // Optional trailing sortOrder is [sort, order]; see List for whitelist rules.
-func (s *RunService) ListPage(statuses []string, wf string, page, pageSize int, sortOrder ...string) ([]models.Run, int64, error) {
+func (s *RunService) ListPage(statuses []models.RunStatus, wf string, page, pageSize int, sortOrder ...string) ([]models.Run, int64, error) {
 	return s.ListPageByTags(statuses, wf, nil, page, pageSize, sortOrder...)
 }
 
 // ListPageByTags is ListPage with a tag filter. A database error is returned
 // rather than an empty page, so an unreadable store is not shown as "no runs".
-func (s *RunService) ListPageByTags(statuses []string, wf string, tags []string, page, pageSize int, sortOrder ...string) ([]models.Run, int64, error) {
+func (s *RunService) ListPageByTags(statuses []models.RunStatus, wf string, tags []string, page, pageSize int, sortOrder ...string) ([]models.Run, int64, error) {
 	sort, order := parseSortOrderArgs(sortOrder)
 	q := s.listQuery(statuses, wf, tags)
 	var total int64
@@ -328,8 +324,9 @@ func (s *RunService) Delete(id string) error {
 	})
 }
 
-func rejectIfNotDeletable(status string) error {
-	if containsString(deletableRunStatuses, status) {
+// DeleteRun permits only the terminal statuses (completed, failed, cancelled).
+func rejectIfNotDeletable(status models.RunStatus) error {
+	if status.IsTerminal() {
 		return nil
 	}
 	switch status {
