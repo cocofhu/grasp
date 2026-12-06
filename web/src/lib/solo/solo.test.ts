@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SoloMessage } from '@/lib/api/apiTypes'
-import { turnsFromMessages } from './acpTurn'
+import { textAfter, turnsFromMessages } from './acpTurn'
 import { draftFromProject, draftProblems, emptyDraft, inputFromDraft, isRepoUrl, repoNameFromUrl } from './projectForm'
 import { repoShort, soloPrefs } from './soloPrefs'
 import { soloErrorText } from './soloErrors'
@@ -92,6 +92,37 @@ describe('acpTurn', () => {
       events: [{ data: { type: 'error_text', text: 'Provider interrupted' } }],
     }], label, 'Tool')
     expect(turn).toMatchObject({ status: 'stopped', error: 'Stopped by user' })
+  })
+
+  const tool = { op: 'event', data: { type: 'session_update', update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Shell' } } }
+
+  it('finishes a reply whose saved timeline was cut, from its content', () => {
+    const legacy = [chunk('agent_message_chunk', 'Checking.'), tool, ...Array.from({ length: 5997 }, () => chunk('agent_thought_chunk', '.')), chunk('agent_message_chunk', 'Half')]
+    const marked = [chunk('agent_message_chunk', 'Checking.'), tool, chunk('agent_message_chunk', 'Half'), chunk('agent_thought_chunk', 'next'), { op: 'event', data: { type: 'events_truncated', droppedTextBytes: 9 } }]
+    const content = 'Checking.\n\nHalf way.\n\nDone: **#1**.'
+    const [cut, flagged] = turnsFromMessages([
+      { id: 'a1', sessionId: 's', role: 'assistant', content, createdAt: '', events: legacy },
+      { id: 'a2', sessionId: 's', role: 'assistant', content, createdAt: '', events: marked },
+    ], label, 'Tool')
+    expect(legacy).toHaveLength(6000)
+    expect(cut!.text).toBe(content)
+    expect(cut!.steps.at(-1)).toEqual({ kind: 'message', text: 'Half way.\n\nDone: **#1**.' })
+    expect(flagged!.text).toBe(content)
+    expect(flagged!.steps.slice(-2)).toEqual([{ kind: 'thought', text: 'next' }, { kind: 'message', text: 'way.\n\nDone: **#1**.' }])
+  })
+
+  it('leaves complete or unrelated timelines as they were', () => {
+    const events = [chunk('agent_message_chunk', 'Checking.'), tool, chunk('agent_message_chunk', 'Half')]
+    const [whole, other] = turnsFromMessages([
+      { id: 'a1', sessionId: 's', role: 'assistant', content: 'Checking.\n\nHalf way.', createdAt: '', events },
+      { id: 'a2', sessionId: 's', role: 'assistant', content: 'Something else', createdAt: '', events: [...events, { data: { type: 'events_truncated' } }] },
+    ], label, 'Tool')
+    expect(whole!.text).toBe('Checking.\n\nHalf')
+    expect(other!.text).toBe('Checking.\n\nHalf')
+    expect(textAfter('a b', 'a\nb c  ')).toBe(' c')
+    expect(textAfter('ab', 'ab\n')).toBe('')
+    expect(textAfter('ab', 'ab')).toBe('')
+    expect(textAfter('ax', 'ab')).toBeNull()
   })
 })
 

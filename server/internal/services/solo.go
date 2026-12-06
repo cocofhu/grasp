@@ -33,8 +33,6 @@ const (
 	soloWakeAttempts   = 3
 	soloQueueCapacity  = 16
 	soloStreamBuffer   = 4096
-	// soloMaxEvents caps persisted ACP frames per assistant message.
-	soloMaxEvents = 6000
 )
 
 // soloWakeRetryDelay separates wake attempts of one turn; tests shrink it.
@@ -175,7 +173,7 @@ type soloChat struct {
 	sandboxID uint
 	turnID    string
 	reply     sandbox.Reply
-	events    []json.RawMessage
+	events    soloEventLog
 	execution *models.ChatExecution
 }
 
@@ -760,14 +758,10 @@ func (s *SoloService) PreviewLiveReply(id string) (*models.SoloMessage, bool) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.turnID == "" || len(c.events) == 0 {
+	if c.turnID == "" || c.events.Empty() {
 		return nil, true
 	}
-	events := make([]json.RawMessage, len(c.events))
-	for i, event := range c.events {
-		events[i] = append(json.RawMessage(nil), event...)
-	}
-	return &models.SoloMessage{ID: "live:" + c.turnID, Role: "assistant", Content: c.reply.Text(), Events: events, Execution: c.execution}, true
+	return &models.SoloMessage{ID: "live:" + c.turnID, Role: "assistant", Content: c.reply.Text(), Events: c.events.Frames(), Execution: c.execution}, true
 }
 
 // PreviewPending reads the authoritative FIFO without querying stored history.

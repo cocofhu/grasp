@@ -36,6 +36,26 @@ function addMs(iso: string, ms?: number): string | undefined {
   return new Date(t - ms).toISOString()
 }
 
+/** Replies saved before the event budget (#1475) were cut at exactly this many frames. */
+const LEGACY_EVENT_CAP = 6000
+
+function timelineTruncated(events: unknown[]): boolean {
+  return events.length === LEGACY_EVENT_CAP || events.some((ev: any) => (ev?.data ?? ev)?.type === 'events_truncated')
+}
+
+/** What full says after the text shown, with its own leading whitespace, comparing without whitespace; null when shown is not where full starts. */
+export function textAfter(shown: string, full: string): string | null {
+  let i = 0
+  for (let j = 0; j < shown.length; j++) {
+    if (/\s/.test(shown[j]!)) continue
+    while (i < full.length && /\s/.test(full[i]!)) i++
+    if (full[i] !== shown[j]) return null
+    i++
+  }
+  const rest = full.slice(i)
+  return rest.trim() ? rest.trimEnd() : ''
+}
+
 /** Rebuilds the transcript from persisted messages. */
 export function turnsFromMessages(messages: SoloMessage[], label: ToolLabeler, toolFallback: string): SoloTurn[] {
   const out: SoloTurn[] = []
@@ -74,6 +94,15 @@ export function turnsFromMessages(messages: SoloMessage[], label: ToolLabeler, t
       if (!turn.steps.length && m.content) {
         turn.text = m.content
         turn.steps.push({ kind: 'message', text: m.content })
+      } else if (m.content && timelineTruncated(m.events ?? [])) {
+        // The saved content keeps the whole reply; show what the cut timeline lost.
+        const rest = textAfter(turn.text, m.content)
+        if (rest) {
+          const last = turn.steps[turn.steps.length - 1]
+          if (last?.kind === 'message') last.text = last.text.replace(/\s+$/, '') + rest
+          else turn.steps.push({ kind: 'message', text: rest.trimStart() })
+          turn.text = m.content
+        }
       }
       if (m.status && m.status !== 'ok') turn.status = m.status
       if (m.error) turn.error = m.error
