@@ -33,6 +33,7 @@ const (
 	sqlLiteral
 	invalidMarker
 	interfaceComparison
+	plainEnumField
 )
 
 type finding struct {
@@ -40,7 +41,7 @@ type finding struct {
 	path    string
 	decl    string
 	rule    rule
-	value   string
+	value   string // a literal, or the Rule 7 field key
 	message string
 }
 
@@ -57,9 +58,12 @@ func TestNoEnumLiterals(t *testing.T) {
 		t.Fatal(err)
 	}
 	used := map[string]bool{}
+	var fieldHits []finding
 	for _, pkg := range pkgs {
 		for _, hit := range guard.check(t, root, pkg) {
 			switch {
+			case hit.rule == plainEnumField:
+				fieldHits = append(fieldHits, hit)
 			case hit.canAllow() && strings.TrimSpace(allowed[hit.decl]) != "":
 				used[hit.decl] = true
 			default:
@@ -77,6 +81,9 @@ func TestNoEnumLiterals(t *testing.T) {
 		if !used[key] {
 			t.Errorf("%s: allowlist entry matches no permitted literal; remove it", key)
 		}
+	}
+	for _, message := range fieldAllowlistDiagnostics(fieldHits, readFieldAllowlist(t)) {
+		t.Error(message)
 	}
 }
 
@@ -280,6 +287,9 @@ func (g enumGuard) check(t *testing.T, root string, pkg *packages.Package) []fin
 					}
 					g.checkInterfaceComparisons(info, n, func(expr ast.Expr, message string) {
 						report(interfaceComparison, expr, "", message)
+					})
+					g.checkFieldComparisons(info, n, func(expr ast.Expr, key, message string) {
+						report(plainEnumField, expr, key, message)
 					})
 					if bindings {
 						g.checkBindings(info, n, func(expr ast.Expr, column, value string) {
