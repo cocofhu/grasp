@@ -342,10 +342,9 @@ not a substitute for these gates.
    status literals in GORM queries and map writes, statuses hard-coded in SQL,
    and comparisons between interface values and enum types. Send ordinary
    strings for enum values in in-process event payloads. Use `string(enum)`
-   when comparing against an interface holding an ordinary string. Existing
-   literal violations are listed in `enumguard/literal_baseline.json`, which may
-   only shrink. An `allowlist.json` entry must use `path#Decl` and explain why
-   the literal stays.
+   when comparing against an interface holding an ordinary string. Every
+   match for the bare comparison and status-like field rules fails the guard.
+   An `allowlist.json` entry must use `path#Decl` and explain why the literal stays.
 9. **API error codes** — Browser-facing errors are `*apperr.Error` values with a
    typed `apperr.Code` declared in `server/internal/apperr/codes.go`, written by
    `writeError` / `writeErrorStatus` (handlers) or `writeAuthError` (auth). One
