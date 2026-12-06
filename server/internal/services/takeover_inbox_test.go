@@ -109,11 +109,13 @@ func TestCurrentNodesKindAndMode(t *testing.T) {
 func TestRunListOrderByLastActivity(t *testing.T) {
 	for dir, want := range map[string]string{"desc": "DESC", "asc": "ASC"} {
 		got := runListOrderBy("last_activity", dir)
-		if got != "COALESCE(last_activity_at, CASE WHEN status = 'queued' THEN created_at ELSE started_at END) "+want+", id DESC" {
-			t.Fatalf("%s: %q", dir, got)
+		if got.SQL != "COALESCE(last_activity_at, CASE WHEN status = ? THEN created_at ELSE started_at END) "+want+", id DESC" ||
+			len(got.Vars) != 1 || got.Vars[0] != models.RunStatus("queued") {
+			t.Fatalf("%s: %+v", dir, got)
 		}
 	}
-	if got := runListOrderBy("last_activity", "sideways"); got != defaultRunListOrder {
-		t.Fatalf("bad order must fall back, got %q", got)
+	if got := runListOrderBy("last_activity", "sideways"); got.SQL != defaultRunListOrder ||
+		len(got.Vars) != 1 || got.Vars[0] != models.RunStatus("queued") {
+		t.Fatalf("bad order must fall back, got %+v", got)
 	}
 }

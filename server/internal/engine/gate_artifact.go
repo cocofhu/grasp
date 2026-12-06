@@ -164,15 +164,15 @@ func (e *Engine) loadPendingGate(runID, gateNodeID string) (*execCtx, models.Gat
 		return nil, models.Gate{}, nil, err
 	}
 	switch c.run.Status {
-	case "cancelled", "failed", "completed":
+	case models.RunStatusCancelled, models.RunStatusFailed, models.RunStatusCompleted:
 		return nil, models.Gate{}, nil, errRunAlreadyEnded
-	case "waiting_human":
+	case models.RunStatusWaitingHuman:
 		// ok
 	default:
 		return nil, models.Gate{}, nil, apperr.New(http.StatusConflict, apperr.GateRunNotWaiting, "artifacts cannot be edited while the run is "+string(c.run.Status), map[string]any{"status": string(c.run.Status)})
 	}
 	node := c.graph.FindNode(gateNodeID)
-	if node == nil || node.Type != "human_gate" {
+	if node == nil || node.Type != models.NodeTypeHumanGate {
 		return nil, models.Gate{}, nil, errGateNodeNotFound
 	}
 	gate, err := e.latestPendingGate(runID, gateNodeID)
@@ -303,7 +303,7 @@ func (e *Engine) syncAfterPrimaryArtifactWrite(runID, nodeID, name, content, kin
 	// first-pass agent writes so we do not race finalize*/saveState.
 	if !e.host.InReviewPhase(runID) {
 		var run models.Run
-		if err := e.db.Select("status").Where("id = ?", runID).First(&run).Error; err != nil || run.Status != "waiting_human" {
+		if err := e.db.Select("status").Where("id = ?", runID).First(&run).Error; err != nil || run.Status != models.RunStatusWaitingHuman {
 			return
 		}
 	}
@@ -315,7 +315,7 @@ func (e *Engine) syncAfterPrimaryArtifactWrite(runID, nodeID, name, content, kin
 	if err != nil {
 		return
 	}
-	if sr.Status == "failed" || sr.Status == "cancelled" {
+	if sr.Status == models.NodeRunStatusFailed || sr.Status == models.NodeRunStatusCancelled {
 		return
 	}
 

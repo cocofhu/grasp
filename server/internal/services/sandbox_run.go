@@ -120,7 +120,7 @@ func (s *SandboxService) markVisitSandboxReady(runID, nodeID string, at time.Tim
 	}
 	var sr models.StateRun
 	if err := s.db.Select("id").Where("run_id = ? AND node_id = ? AND status IN ?", runID, nodeID,
-		[]string{"running", "waiting_human"}).Order("id desc").First(&sr).Error; err != nil {
+		[]models.NodeRunStatus{models.NodeRunStatusRunning, models.NodeRunStatusWaitingHuman}).Order("id desc").First(&sr).Error; err != nil {
 		return
 	}
 	if err := s.db.Model(&models.StateRun{}).Where("id = ? AND sandbox_ready_at IS NULL", sr.ID).

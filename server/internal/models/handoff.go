@@ -86,7 +86,7 @@ func (g Graph) HandoffTargets(node *Node) []HandoffTarget {
 				}
 			}
 			tn := g.FindNode(ed.Target)
-			if tn == nil || tn.Type == "output" || visited[tn.ID] {
+			if tn == nil || tn.Type == NodeTypeOutput || visited[tn.ID] {
 				continue
 			}
 			if PassThroughNode(tn.Type) {
@@ -105,7 +105,7 @@ func (g Graph) HandoffTargets(node *Node) []HandoffTarget {
 			out = append(out, HandoffTarget{NodeID: tn.ID, Label: tn.Label, Type: tn.Type, Outlet: o})
 			// An approval gate forwards the result it judged: the nodes it
 			// releases consume the handoff too.
-			if tn.Type == "human_gate" {
+			if tn.Type == NodeTypeHumanGate {
 				next := map[string]bool{tn.ID: true}
 				for k := range visited {
 					next[k] = true

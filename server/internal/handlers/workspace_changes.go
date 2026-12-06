@@ -33,7 +33,7 @@ func (h *Handlers) RunWorkspaceChanges(c *gin.Context) {
 		return
 	}
 	iteration, _ := strconv.Atoi(c.Query("iteration"))
-	live := run.Status != "completed" && run.Status != "failed" && run.Status != "cancelled"
+	live := run.Status != models.RunStatusCompleted && run.Status != models.RunStatusFailed && run.Status != models.RunStatusCancelled
 	h.serveWorkspaceChanges(c, workspacechanges.Scope{
 		Kind: models.WorkspaceChangesRun, OwnerID: run.ID, Repos: run.Repos,
 		NodeID: c.Query("nodeId"), Iteration: iteration,

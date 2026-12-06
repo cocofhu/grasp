@@ -175,5 +175,5 @@ func stillWaitingHuman(e *Engine, runID, nodeID string, iteration int) bool {
 		Order("id desc").First(&sr).Error; err != nil {
 		return false
 	}
-	return sr.Status == "waiting_human"
+	return sr.Status == models.NodeRunStatusWaitingHuman
 }

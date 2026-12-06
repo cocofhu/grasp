@@ -35,7 +35,7 @@ func normalizeGraph(g models.Graph) models.Graph {
 		if cfg == nil {
 			cfg = map[string]any{}
 		}
-		if n.Type == "output" {
+		if n.Type == models.NodeTypeOutput {
 			cfg = normalizeOutputConfig(cfg)
 		}
 		out.Nodes = append(out.Nodes, models.Node{

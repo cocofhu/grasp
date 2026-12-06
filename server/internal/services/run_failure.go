@@ -61,11 +61,11 @@ func (s *RunService) AggregateRunFailure(runID string, degradeNote prompts.Key) 
 	}
 
 	var sr models.StateRun
-	if err := s.db.Where("run_id = ? AND status = ? AND error != ''", runID, "failed").
+	if err := s.db.Where("run_id = ? AND status = ? AND error != ''", runID, models.NodeRunStatusFailed).
 		Order("id desc").First(&sr).Error; err == nil {
 		info.Reason = strings.TrimSpace(sr.Error)
 		info.FailedNode = sr.NodeID
-	} else if err := s.db.Where("run_id = ? AND status = ?", runID, "failed").
+	} else if err := s.db.Where("run_id = ? AND status = ?", runID, models.NodeRunStatusFailed).
 		Order("id desc").First(&sr).Error; err == nil {
 		info.FailedNode = sr.NodeID
 		info.Reason = strings.TrimSpace(sr.Error)

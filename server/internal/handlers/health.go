@@ -126,7 +126,7 @@ func (h *Handlers) workingWaitingRunCount() int64 {
 		return 0
 	}
 	var n int64
-	for _, cn := range h.runCurrentNodes(h.Runs.List([]models.RunStatus{"waiting_human"}, "")) {
+	for _, cn := range h.runCurrentNodes(h.Runs.List([]models.RunStatus{models.RunStatusWaitingHuman}, "")) {
 		if cn.State != models.NodeStateWaitingHuman {
 			n++
 		}

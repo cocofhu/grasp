@@ -209,8 +209,8 @@ func (s *RunService) ConversationChain(run models.Run, until string, untilIter i
 		node := run.Graph.FindNode(sr.NodeID)
 		k := visitKey{sr.NodeID, sr.Iteration}
 		msgs, hasConv := ownTurns[k]
-		parked := sr.Status == "waiting_human" ||
-			(hasConv && node != nil && node.Type == "agent")
+		parked := sr.Status == models.NodeRunStatusWaitingHuman ||
+			(hasConv && node != nil && node.Type == models.NodeTypeAgent)
 		kind, mode := ClassifyVisit(node, sr, parked)
 		seg := ChainSegment{
 			NodeID: sr.NodeID, Iteration: sr.Iteration, Name: GraphNodeLabel(run.Graph, sr.NodeID),
@@ -281,7 +281,7 @@ func visitBoot(sr models.StateRun, booting map[string]string) *ChainBoot {
 // in the resumed visit.
 func dropCarriedTurns(rows []models.StateRun, own map[visitKey][]models.ReactMessage) {
 	for i, sr := range rows {
-		if sr.Status != "failed" && sr.Status != "cancelled" {
+		if sr.Status != models.NodeRunStatusFailed && sr.Status != models.NodeRunStatusCancelled {
 			continue
 		}
 		k := visitKey{sr.NodeID, sr.Iteration}
@@ -333,7 +333,7 @@ func chainTurns(msgs []models.ReactMessage) *[]ChainTurn {
 // gateDecision maps a resolved gate's action to approved / rejected; custom
 // actions (and open gates) have none.
 func gateDecision(sr models.StateRun) string {
-	if sr.Status != "completed" {
+	if sr.Status != models.NodeRunStatusCompleted {
 		return ""
 	}
 	action, _ := sr.Outputs["action"].(string)
@@ -365,7 +365,7 @@ func attributeGateTurns(g models.Graph, rows []models.StateRun, convs map[visitK
 	gates = map[visitKey][]models.ReactMessage{}
 	upstreamOf := map[string]string{}
 	for i := range g.Nodes {
-		if n := &g.Nodes[i]; n.Type == "human_gate" {
+		if n := &g.Nodes[i]; n.Type == models.NodeTypeHumanGate {
 			upstreamOf[n.ID] = nodereg.GatePrimaryUpstreamNodeID(n)
 		}
 	}

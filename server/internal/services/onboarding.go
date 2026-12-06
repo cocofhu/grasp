@@ -520,7 +520,7 @@ func dropOnboardingAgentNode(g *models.Graph, nodeID string) {
 	g.Nodes = append(g.Nodes[:idx:idx], g.Nodes[idx+1:]...)
 	ref := "nodes." + nodeID + "."
 	for i := range g.Nodes {
-		if g.Nodes[i].Type != "output" || g.Nodes[i].Config == nil {
+		if g.Nodes[i].Type != models.NodeTypeOutput || g.Nodes[i].Config == nil {
 			continue
 		}
 		results, ok := g.Nodes[i].Config["results"].([]any)

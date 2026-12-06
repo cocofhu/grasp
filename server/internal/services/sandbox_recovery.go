@@ -479,7 +479,7 @@ func (s *SandboxService) RetryRecoveryCleanup(ctx context.Context) {
 				continue
 			}
 			var run models.Run
-			if s.db.Select("status").First(&run, "id = ?", row.RunID).Error == nil && run.Status == "cancelled" {
+			if s.db.Select("status").First(&run, "id = ?", row.RunID).Error == nil && run.Status == models.RunStatusCancelled {
 				_ = s.CancelRunSandboxes(ctx, row.RunID)
 				cancelledRuns[row.RunID] = true
 				continue

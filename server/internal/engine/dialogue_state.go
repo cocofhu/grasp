@@ -151,7 +151,7 @@ func (e *Engine) buildDialogue(entry *dialogueEntry, runID, nodeID string) (Dial
 	// A finished automatic visit stays observed only for viewers who watched
 	// it run; its transcript is otherwise the node's own history.
 	observe := !platformBusy && sr != nil && (conv == nil || conv.Iteration < sr.Iteration) &&
-		(sr.Status == "running" || entry.observed == sr.Iteration) && e.nodeIsAgent(runID, nodeID)
+		(sr.Status == models.NodeRunStatusRunning || entry.observed == sr.Iteration) && e.nodeIsAgent(runID, nodeID)
 	if conv == nil && !observe {
 		if !platformBusy {
 			return st, false
@@ -387,7 +387,7 @@ func (e *Engine) buildObserved(entry *dialogueEntry, st *DialogueState, sr *mode
 		entry.idleEvents = nil
 	}
 	turnID := fmt.Sprintf("auto:%d", sr.Iteration)
-	running := sr.Status == "running"
+	running := sr.Status == models.NodeRunStatusRunning
 	events := entry.idleEvents
 	if !running && len(sr.Events) > 0 {
 		events = sr.Events
@@ -397,10 +397,10 @@ func (e *Engine) buildObserved(entry *dialogueEntry, st *DialogueState, sr *mode
 	if !running {
 		turn.Phase = turnEnded
 		switch sr.Status {
-		case "failed":
+		case models.NodeRunStatusFailed:
 			outcome = models.OutcomeFailed
 			turn.Error = sr.Error
-		case "cancelled", "interrupted":
+		case models.NodeRunStatusCancelled, "interrupted":
 			outcome = models.OutcomeInterrupted
 		default:
 			outcome = models.OutcomeOK
@@ -441,7 +441,7 @@ func (e *Engine) nodeIsAgent(runID, nodeID string) bool {
 		return false
 	}
 	n := run.Graph.FindNode(nodeID)
-	return n != nil && n.Type == "agent"
+	return n != nil && n.Type == models.NodeTypeAgent
 }
 
 func endedDialogueTurn(et endedTurn, rows []DialogueRow) DialogueTurn {

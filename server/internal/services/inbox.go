@@ -17,7 +17,7 @@ func pendingGateScope(db *gorm.DB) *gorm.DB {
 	return db.Joins("JOIN runs ON runs.id = gates.run_id").
 		Joins("JOIN state_runs ON state_runs.run_id = gates.run_id AND state_runs.node_id = gates.node_id AND state_runs.iteration = gates.iteration").
 		Where("gates.resolved = ? AND state_runs.status = ? AND runs.status NOT IN ?",
-			false, "waiting_human", models.TerminalRunStatuses())
+			false, models.NodeRunStatusWaitingHuman, models.TerminalRunStatuses())
 }
 
 func nodeLabel(g models.Graph, nodeID string) string {
@@ -313,7 +313,7 @@ func (s *RunService) pendingClarifications(tags []string) []ClarifyInboxItem {
 		// conversation row exists from before the fix).
 		var sr models.StateRun
 		if err := s.db.Where("run_id = ? AND node_id = ? AND iteration = ?", conv.RunID, conv.NodeID, conv.Iteration).
-			Order("id desc").First(&sr).Error; err != nil || sr.Status != "waiting_human" {
+			Order("id desc").First(&sr).Error; err != nil || sr.Status != models.NodeRunStatusWaitingHuman {
 			continue
 		}
 
@@ -340,7 +340,7 @@ func (s *RunService) startingClarifies(tags []string) []ClarifyInboxItem {
 	s.db.Model(&models.StateRun{}).
 		Joins("JOIN runs ON runs.id = state_runs.run_id").
 		Where("state_runs.node_type = ? AND state_runs.status = ? AND runs.status NOT IN ?",
-			"agent", "running", models.TerminalRunStatuses()).
+			models.NodeTypeAgent, models.NodeRunStatusRunning, models.TerminalRunStatuses()).
 		Scopes(func(db *gorm.DB) *gorm.DB { return applyRunTagsFilter(db, "runs.tags", tags) }).
 		Order("state_runs.id asc").
 		Find(&states)

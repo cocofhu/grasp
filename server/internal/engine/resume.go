@@ -120,13 +120,13 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 		return err
 	}
 	node := c.graph.FindNode(nodeID)
-	if node == nil || node.Type != "human_gate" {
+	if node == nil || node.Type != models.NodeTypeHumanGate {
 		return errGateNodeNotFound
 	}
 	// A gate on a terminated run is no longer actionable (the run was cancelled
 	// or already finished while paused); reject rather than reviving it.
 	switch c.run.Status {
-	case "cancelled", "failed", "completed":
+	case models.RunStatusCancelled, models.RunStatusFailed, models.RunStatusCompleted:
 		return errRunAlreadyEnded
 	}
 	gate, err := e.latestPendingGate(runID, nodeID)
@@ -188,7 +188,7 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 	if reviewerActor.Unattributable {
 		outputs["reviewer_unattributable"] = true
 	}
-	outcome := nodeOutcome{status: "completed", outputs: outputs, outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeGateDecision, prompts.Args{"Action": action}), handle: action}
+	outcome := nodeOutcome{status: models.NodeRunStatusCompleted, outputs: outputs, outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeGateDecision, prompts.Args{"Action": action}), handle: action}
 	e.saveState(c, node, outcome)
 	c.nodeOutputs[nodeID] = outcome.outputs
 	// Retire the upstream producer's parked review session (kept alive so this
@@ -228,13 +228,13 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 	}
 	e.recordAudit(rec)
 
-	if e.shareRevoker != nil && node.Type == "human_gate" {
+	if e.shareRevoker != nil && node.Type == models.NodeTypeHumanGate {
 		e.shareRevoker.RevokeUnusedForGate(runID, nodeID, gate.Iteration)
 	}
 
 	next := e.routeSuccess(c, node, outcome)
 	if next == "" {
-		e.finish(runID, "completed")
+		e.finish(runID, models.RunStatusCompleted)
 		return nil
 	}
 	e.rememberHandoffTarget(c, next)
@@ -250,7 +250,7 @@ func shouldSnapshotPreviewIssues(node *models.Node) bool {
 	if node == nil {
 		return false
 	}
-	if node.Type != "human_gate" {
+	if node.Type != models.NodeTypeHumanGate {
 		return false
 	}
 	for _, p := range gatenode.GatePrimaryProducts(node, nil) {
@@ -591,7 +591,7 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 		// Early Done made pauseStillPending false, so the opening driver's
 		// finish("waiting_human") may have been skipped and the run left
 		// "running". Restore the pause now that the dialogue is open again.
-		e.finish(runID, "waiting_human")
+		e.finish(runID, models.RunStatusWaitingHuman)
 		// Persist this turn's MCP tool calls now (the node stays paused without a
 		// saveState) so the timeline reflects every react round, not just the
 		// opening one.
@@ -609,7 +609,7 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 
 	logDB(e.db.Save(&conv), runID, "finish react conversation")
 
-	r := e.finishNode(c, node, nodeOutcome{status: "completed", result: &t.Result},
+	r := e.finishNode(c, node, nodeOutcome{status: models.NodeRunStatusCompleted, result: &t.Result},
 		finishOpts{trigger: triggerConfirm, retire: true, conv: &conv, resumeDetail: prompts.TraceReactDone})
 	if r.reopen != nil {
 		return r.reopen
@@ -663,7 +663,7 @@ func (e *Engine) confirmStillWaiting(runID, nodeID string, runStatus models.RunS
 		Order("iteration desc, id desc").First(&sr).Error; err != nil {
 		return false
 	}
-	return sr.Status == "waiting_human"
+	return sr.Status == models.NodeRunStatusWaitingHuman
 }
 
 // ResumeFrom re-drives a terminated (failed/cancelled) run from a chosen node,
@@ -705,10 +705,10 @@ func (e *Engine) ResumeFrom(runID, nodeID string) error {
 	// already has (or will get) a driver; a completed run has nothing to retry;
 	// a waiting_human run continues through its gate/react reply.
 	switch c.run.Status {
-	case "failed", "cancelled":
-	case "running":
+	case models.RunStatusFailed, models.RunStatusCancelled:
+	case models.RunStatusRunning:
 		var sr models.StateRun
-		if err := e.db.Where("run_id = ? AND node_id = ? AND status = ?", runID, nodeID, "failed").
+		if err := e.db.Where("run_id = ? AND node_id = ? AND status = ?", runID, nodeID, models.NodeRunStatusFailed).
 			Order("iteration desc, id desc").First(&sr).Error; err != nil {
 			return errResumeStatus(c.run.Status)
 		}
@@ -725,7 +725,7 @@ func (e *Engine) ResumeFrom(runID, nodeID string) error {
 	// terminal but execRuns stays set: force-clear the slot (generation bump) so
 	// the operator can continue instead of being stuck on "正在执行中".
 	if !e.waitExecIdle(runID) {
-		if c.run.Status == "failed" || c.run.Status == "cancelled" {
+		if c.run.Status == models.RunStatusFailed || c.run.Status == models.RunStatusCancelled {
 			log.Warn().Str("run_id", runID).Str("status", string(c.run.Status)).
 				Msg("resume-from: force-clear zombie exec slot on terminal run")
 			e.forceEndExecute(runID)
@@ -827,11 +827,11 @@ func (e *Engine) restoreVars(c *execCtx, snap map[string]any) {
 // StateRun of any status (re-run the last visited node).
 func (e *Engine) pickAutoResumeNode(runID string) string {
 	var sr models.StateRun
-	if err := e.db.Where("run_id = ? AND status IN ?", runID, []string{"failed", "cancelled"}).
+	if err := e.db.Where("run_id = ? AND status IN ?", runID, []models.NodeRunStatus{models.NodeRunStatusFailed, models.NodeRunStatusCancelled}).
 		Order("iteration desc, id desc").First(&sr).Error; err == nil {
 		return sr.NodeID
 	}
-	if err := e.db.Where("run_id = ? AND status = ?", runID, "running").
+	if err := e.db.Where("run_id = ? AND status = ?", runID, models.NodeRunStatusRunning).
 		Order("iteration desc, id desc").First(&sr).Error; err == nil {
 		return sr.NodeID
 	}
@@ -873,9 +873,9 @@ func (e *Engine) Cancel(runID string) error {
 		return fmt.Errorf("load run: %w", err)
 	}
 	switch run.Status {
-	case "completed":
+	case models.RunStatusCompleted:
 		return fmt.Errorf("run already finished: %s", run.Status)
-	case "failed", "cancelled":
+	case models.RunStatusFailed, models.RunStatusCancelled:
 		// Idempotent heal: Cancel-during-agent can leave StateRuns "running" and
 		// a zombie execRuns claim that blocks ResumeFrom. Re-finalize + drop the
 		// slot so the operator can continue without restarting the server.
@@ -886,7 +886,7 @@ func (e *Engine) Cancel(runID string) error {
 		}
 		return nil
 	}
-	e.finish(runID, "cancelled")
+	e.finish(runID, models.RunStatusCancelled)
 	// Drop the in-memory driver claim immediately so ResumeFrom is not blocked
 	// for the remainder of a long RunAgent call. The late driver observes the
 	// terminal status and exits without routing; its endExecute is gen-guarded.

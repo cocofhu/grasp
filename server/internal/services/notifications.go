@@ -192,7 +192,7 @@ func (s *NotificationService) MarkAllRead(username string) error {
 }
 
 func (s *NotificationService) buildEnrichedList(username string, enabledAt time.Time) ([]notificationEnriched, error) {
-	runs := s.runs.List([]models.RunStatus{"completed", "failed"}, "", "started_at", "desc")
+	runs := s.runs.List([]models.RunStatus{models.RunStatusCompleted, models.RunStatusFailed}, "", "started_at", "desc")
 	ids := make([]string, 0, len(runs))
 	enriched := make([]notificationEnriched, 0, len(runs))
 	for _, r := range runs {
@@ -295,7 +295,7 @@ func IsNoisyNotificationTitle(title string) bool {
 
 // MapRunToNotification projects a terminal run into an inbox item (no unread flags).
 func MapRunToNotification(r models.Run) (NotificationItemDTO, bool) {
-	if r.Status != "completed" && r.Status != "failed" {
+	if r.Status != models.RunStatusCompleted && r.Status != models.RunStatusFailed {
 		return NotificationItemDTO{}, false
 	}
 	raw := strings.TrimSpace(r.Title)

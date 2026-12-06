@@ -280,7 +280,7 @@ func (h *Handlers) CancelRun(c *gin.Context) {
 		Summary:      "cancel run",
 		Payload:      map[string]any{"workflowId": run.WorkflowID, "runId": runID},
 	})
-	c.JSON(http.StatusOK, gin.H{"status": "cancelled"})
+	c.JSON(http.StatusOK, gin.H{"status": models.RunStatusCancelled})
 }
 
 // DeleteRun hard-deletes a completed/failed/cancelled run and its associated

@@ -953,10 +953,10 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 	conv.Done = true
 	logDB(e.db.Save(&conv), s.runID, "finish clarify conversation")
 
-	outcome := nodeOutcome{status: "completed", result: &t.Result}
+	outcome := nodeOutcome{status: models.NodeRunStatusCompleted, result: &t.Result}
 	detail := prompts.TraceReactDone
 	if t.Err != nil {
-		outcome = nodeOutcome{status: "failed", err: prompts.Message(node.EffectiveLanguage(), t.Err), outputMd: t.Msg,
+		outcome = nodeOutcome{status: models.NodeRunStatusFailed, err: prompts.Message(node.EffectiveLanguage(), t.Err), outputMd: t.Msg,
 			retryable: true, events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel}
 		detail = prompts.TraceReactFailed
 	}
@@ -1184,7 +1184,7 @@ func (e *Engine) publishReviewLane(runID, nodeID, lane, event string, extra map[
 // older visit's in-flight turn stale.
 func (e *Engine) clarifyVisitLive(runID, nodeID string, iteration int) bool {
 	switch e.runStatus(runID) {
-	case "cancelled", "failed", "completed", "":
+	case models.RunStatusCancelled, models.RunStatusFailed, models.RunStatusCompleted, models.RunStatusUnknown:
 		return false
 	}
 	var sr models.StateRun

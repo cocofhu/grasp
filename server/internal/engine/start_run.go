@@ -196,7 +196,7 @@ func (e *Engine) startRun(def models.WorkflowDef, graph models.Graph, inputs map
 
 	run := models.Run{
 		ID: runID, WorkflowID: def.ID, WorkflowName: def.Name, WorkflowVersion: def.Version,
-		Status: "queued", Trigger: trigger, Inputs: inputs, Graph: graph, Title: title,
+		Status: models.RunStatusQueued, Trigger: trigger, Inputs: inputs, Graph: graph, Title: title,
 		FirstMessage:   firstMessage,
 		LaunchModelSet: storedLaunch.Set, LaunchConfigurationID: storedLaunch.ConfigurationID,
 		LaunchModelID: storedLaunch.ModelID, LaunchReasoningEffort: storedLaunch.ReasoningEffort, LaunchServiceTier: storedLaunch.ServiceTier,
@@ -252,7 +252,7 @@ func (e *Engine) UpdateRunPriority(runID, priorityLabel string) (*models.Run, er
 		return nil, fmt.Errorf("run not found")
 	}
 	switch run.Status {
-	case "queued", "running", "waiting_human":
+	case models.RunStatusQueued, models.RunStatusRunning, models.RunStatusWaitingHuman:
 
 	default:
 		return nil, fmt.Errorf("cannot change priority of run in status %q", run.Status)
@@ -449,7 +449,7 @@ func coerceVar(v any, t string) any {
 func (e *Engine) snapshotCaps(g *models.Graph) error {
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
-		if n.Type != "agent" {
+		if n.Type != models.NodeTypeAgent {
 			continue
 		}
 		if e.skills == nil {
@@ -482,7 +482,7 @@ func (e *Engine) snapshotCaps(g *models.Graph) error {
 // stay frozen to the run-start snapshot. The change is persisted on run.Graph
 // because reply routing, the inbox and live sync reload the graph from the DB.
 func (e *Engine) refreshReviewFlag(c *execCtx, node *models.Node) {
-	if e.skills == nil || node == nil || node.Type != "agent" || node.Caps == nil {
+	if e.skills == nil || node == nil || node.Type != models.NodeTypeAgent || node.Caps == nil {
 		return
 	}
 	agent, ok := e.skills.Get(models.AgentProfile(node.Config))

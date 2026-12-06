@@ -367,7 +367,7 @@ func reviewPreviewCopy(node *models.Node) (title, description string) {
 	}
 	l := node.EffectiveLanguage()
 	title = strings.TrimSpace(node.Label)
-	if title == "" && node.Type == "agent" {
+	if title == "" && node.Type == models.NodeTypeAgent {
 		title = "Agent"
 	}
 	if node.Caps.Clarify() {
@@ -377,7 +377,7 @@ func reviewPreviewCopy(node *models.Node) (title, description string) {
 		title = prompts.Text(l, prompts.ShareReviewTitle, nil)
 	}
 	description = prompts.Text(l, prompts.ShareReviewDescription, nil)
-	if node.Type == "agent" {
+	if node.Type == models.NodeTypeAgent {
 		description = "Agent · " + description
 	}
 	return title, description

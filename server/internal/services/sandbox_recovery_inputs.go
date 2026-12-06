@@ -66,7 +66,7 @@ func (s *SandboxService) prepareRunRecoveryInputs(row *models.Sandbox) (sandbox.
 	if err := s.db.First(&run, "id = ?", row.RunID).Error; err != nil {
 		return sandbox.Spec{}, fmt.Errorf("load recovery workflow: %w", err)
 	}
-	if run.Status == "cancelled" {
+	if run.Status == models.RunStatusCancelled {
 		return sandbox.Spec{}, errors.New("workflow has been cancelled")
 	}
 	var node *models.Node

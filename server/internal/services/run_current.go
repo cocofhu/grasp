@@ -51,7 +51,7 @@ func classifyCurrentNode(cn *CurrentNode, node *models.Node, sr models.StateRun,
 	switch {
 	case sr.IsManual():
 		cn.Kind = CurrentKindTakeover
-	case node != nil && node.Type == "human_gate":
+	case node != nil && node.Type == models.NodeTypeHumanGate:
 		cn.Kind = CurrentKindGate
 	case node != nil && node.Caps.Clarify():
 		cn.Kind = CurrentKindClarify
@@ -72,8 +72,8 @@ func classifyCurrentNode(cn *CurrentNode, node *models.Node, sr models.StateRun,
 func currentFromVisit(r models.Run, sr models.StateRun, state models.NodeState, waiting bool) CurrentNode {
 	cn := CurrentNode{ID: sr.NodeID, Iteration: sr.Iteration, State: state}
 	classifyCurrentNode(&cn, r.Graph.FindNode(sr.NodeID), sr, waiting)
-	if state == "running" && sr.IsManual() {
-		cn.State = "stopping"
+	if state == models.NodeStateRunning && sr.IsManual() {
+		cn.State = models.NodeStateStopping
 	}
 	return cn
 }
@@ -102,17 +102,17 @@ func (s *RunService) CurrentNodes(runs []models.Run) map[string]CurrentNode {
 	}
 	var states []models.StateRun
 	s.db.Select("id", "run_id", "node_id", "iteration", "status", "mode").
-		Where("run_id IN ? AND status IN ?", activeIDs, []string{"running", "waiting_human"}).
+		Where("run_id IN ? AND status IN ?", activeIDs, []models.NodeRunStatus{models.NodeRunStatusRunning, models.NodeRunStatusWaitingHuman}).
 		Order("id desc").Find(&states)
 	running := make(map[string]models.StateRun)
 	waiting := make(map[string]models.StateRun)
 	for _, sr := range states {
 		switch sr.Status {
-		case "running":
+		case models.NodeRunStatusRunning:
 			if _, ok := running[sr.RunID]; !ok {
 				running[sr.RunID] = sr
 			}
-		case "waiting_human":
+		case models.NodeRunStatusWaitingHuman:
 			if _, ok := waiting[sr.RunID]; !ok {
 				waiting[sr.RunID] = sr
 			}
@@ -125,18 +125,18 @@ func (s *RunService) CurrentNodes(runs []models.Run) map[string]CurrentNode {
 		srWait, hasWait := waiting[id]
 		var cn CurrentNode
 		switch r.Status {
-		case "waiting_human":
+		case models.RunStatusWaitingHuman:
 			// Confirm returns before the run status leaves waiting_human.
 			// resumeAdmitted may already have opened a later running visit;
 			// that visit is current, and the older waiting_human row is the
 			// node just left. A running visit that is not newer stays hidden
 			// so a gate or a still-waiting human node remains current.
 			if hasRun && hasWait && srRun.ID > srWait.ID {
-				cn = currentFromVisit(r, srRun, "running", false)
+				cn = currentFromVisit(r, srRun, models.NodeStateRunning, false)
 				break
 			}
 			if g, ok := gateByRun[id]; ok {
-				cn = CurrentNode{ID: g.NodeID, Iteration: g.Iteration, Kind: CurrentKindGate, Mode: models.NodeModeManual, State: "waiting_human"}
+				cn = CurrentNode{ID: g.NodeID, Iteration: g.Iteration, Kind: CurrentKindGate, Mode: models.NodeModeManual, State: models.NodeStateWaitingHuman}
 				break
 			}
 			// The successor's visit is already running and the human visit
@@ -144,7 +144,7 @@ func (s *RunService) CurrentNodes(runs []models.Run) map[string]CurrentNode {
 			// running row stays hidden, same as before this mark existed.
 			if hasRun && !hasWait {
 				if mark, ok := pendingAutoTarget(r); ok && srRun.NodeID == mark.nodeID {
-					cn = currentFromVisit(r, srRun, "running", false)
+					cn = currentFromVisit(r, srRun, models.NodeStateRunning, false)
 					break
 				}
 			}
@@ -153,11 +153,11 @@ func (s *RunService) CurrentNodes(runs []models.Run) map[string]CurrentNode {
 				break
 			}
 			if hasWait {
-				cn = currentFromVisit(r, srWait, "waiting_human", true)
+				cn = currentFromVisit(r, srWait, models.NodeStateWaitingHuman, true)
 			}
-		case "running":
+		case models.RunStatusRunning:
 			if hasRun {
-				cn = currentFromVisit(r, srRun, "running", false)
+				cn = currentFromVisit(r, srRun, models.NodeStateRunning, false)
 				break
 			}
 			// Early Done can leave the run "running" with only the human
@@ -170,7 +170,7 @@ func (s *RunService) CurrentNodes(runs []models.Run) map[string]CurrentNode {
 			// pauses the run. Until its successor is settled or starts, the
 			// waiting visit remains current even while the run is running.
 			if hasWait {
-				cn = currentFromVisit(r, srWait, "waiting_human", true)
+				cn = currentFromVisit(r, srWait, models.NodeStateWaitingHuman, true)
 			}
 		}
 		if cn.ID == "" {
@@ -207,7 +207,7 @@ func pendingAutoTarget(r models.Run) (pendingAuto, bool) {
 		return pendingAuto{}, false
 	}
 	n := r.Graph.FindNode(nodeID)
-	if n == nil || n.Type != "agent" || n.Caps == nil || n.Caps.Interaction != models.InteractionAuto || n.Caps.Clarify() {
+	if n == nil || n.Type != models.NodeTypeAgent || n.Caps == nil || n.Caps.Interaction != models.InteractionAuto || n.Caps.Clarify() {
 		return pendingAuto{}, false
 	}
 	return pendingAuto{nodeID: nodeID, fromID: fromID, visitID: visitID}, true
@@ -280,7 +280,7 @@ func RunLastActivity(r models.Run) time.Time {
 	if r.LastActivityAt != nil && !r.LastActivityAt.IsZero() {
 		return *r.LastActivityAt
 	}
-	if r.Status == "queued" || r.StartedAt.IsZero() {
+	if r.Status == models.RunStatusQueued || r.StartedAt.IsZero() {
 		return r.CreatedAt
 	}
 	return r.StartedAt

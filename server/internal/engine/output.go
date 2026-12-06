@@ -53,7 +53,7 @@ func (e *Engine) nodeLatestStatus(c *execCtx, nodeID string) models.NodeRunStatu
 	err := e.db.Where("run_id = ? AND node_id = ?", c.run.ID, nodeID).
 		Order("iteration desc, id desc").First(&sr).Error
 	if err != nil {
-		return ""
+		return models.NodeRunStatusUnknown
 	}
 	return sr.Status
 }
@@ -165,16 +165,16 @@ func (e *Engine) buildOutputCard(c *execCtx, idx int, tmpl string) (map[string]a
 		card["title"] = cardTitleForNodeRef(l, c, ref)
 		st := e.nodeLatestStatus(c, ref.nodeID)
 		outs := c.nodeOutputs[ref.nodeID]
-		if st == "" || st == "skipped" {
+		if st == models.NodeRunStatusUnknown || st == models.NodeRunStatusSkipped {
 			return nil, false
 		}
 		if st.IsActive() && !hasDisplayableNodeOutput(outs, ref.outputKey) {
 			return nil, false
 		}
-		if st == "failed" {
+		if st == models.NodeRunStatusFailed {
 			return markFailCard(l, card, prompts.OutputFailSourceFailed, prompts.OutputReasonUpstreamStatus, prompts.Args{"Status": st}), true
 		}
-		if st == "cancelled" {
+		if st == models.NodeRunStatusCancelled {
 			return markFailCard(l, card, prompts.OutputFailSourceCancelled, prompts.OutputReasonUpstreamStatus, prompts.Args{"Status": st}), true
 		}
 		if outs == nil {
@@ -273,5 +273,5 @@ func (e *Engine) execOutput(c *execCtx, node *models.Node) nodeOutcome {
 		"outputCards": cards,
 		"results":     templates,
 	}
-	return nodeOutcome{status: "completed", outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.OutputComplete, nil), outputs: outputs}
+	return nodeOutcome{status: models.NodeRunStatusCompleted, outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.OutputComplete, nil), outputs: outputs}
 }

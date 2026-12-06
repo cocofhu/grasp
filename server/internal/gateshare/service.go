@@ -184,7 +184,7 @@ func (s *Service) currentPendingGate(runID, nodeID string) (models.Gate, models.
 		return gate, run, ErrGateNotPending
 	}
 	node := run.Graph.FindNode(nodeID)
-	if node == nil || node.Type != "human_gate" {
+	if node == nil || node.Type != models.NodeTypeHumanGate {
 		return gate, run, ErrNotHumanGate
 	}
 	return gate, run, nil
@@ -520,7 +520,7 @@ func (s *Service) LookupByToken(token string) (*LookupResult, string, error) {
 			} else {
 				var conv models.ReactConversation
 				if err := s.db.Where("run_id = ? AND node_id = ? AND iteration = ?", link.RunID, link.NodeID, link.Iteration).
-					First(&conv).Error; err != nil || conv.Done || run.Status != "waiting_human" {
+					First(&conv).Error; err != nil || conv.Done || run.Status != models.RunStatusWaitingHuman {
 					st = models.ShareLinkStateUsed
 				} else {
 					var latest models.ReactConversation
@@ -587,7 +587,7 @@ func (s *Service) lookupRunNodeReview(ref EmbedRef, tokenHash string) (*LookupRe
 		ExpiresAt:        ref.ExpiresAt,
 	}
 	st := models.ShareLinkStateActive
-	if run.Status.IsTerminal() || conv.Done || run.Status != "waiting_human" {
+	if run.Status.IsTerminal() || conv.Done || run.Status != models.RunStatusWaitingHuman {
 		st = models.ShareLinkStateUsed
 	}
 	return &LookupResult{Link: link, Kind: models.ShareLinkKindReview, Run: run, Node: node}, st, nil

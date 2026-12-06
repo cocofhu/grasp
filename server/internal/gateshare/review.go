@@ -31,7 +31,7 @@ func (s *Service) statusFromReview(link *models.GateShareLink, convDone bool, ru
 			st.RemainingSec = &rem
 		}
 	}
-	pending := !convDone && !run.Status.IsTerminal() && run.Status == "waiting_human"
+	pending := !convDone && !run.Status.IsTerminal() && run.Status == models.RunStatusWaitingHuman
 	switch st.State {
 	case models.ShareLinkStateNone, models.ShareLinkStateRevoked, models.ShareLinkStateExpired:
 		st.CanCreate = pending
@@ -68,7 +68,7 @@ func (s *Service) currentPendingReview(runID, nodeID string) (models.ReactConver
 	}
 	var sr models.StateRun
 	if err := s.db.Where("run_id = ? AND node_id = ? AND iteration = ?", runID, nodeID, conv.Iteration).
-		Order("id desc").First(&sr).Error; err != nil || sr.Status != "waiting_human" || run.Status != "waiting_human" {
+		Order("id desc").First(&sr).Error; err != nil || sr.Status != models.NodeRunStatusWaitingHuman || run.Status != models.RunStatusWaitingHuman {
 		return conv, run, ErrReviewNotPending
 	}
 	return conv, run, nil
