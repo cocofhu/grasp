@@ -1,7 +1,5 @@
 package models
 
-import "github.com/cocofhu/grasp/internal/chatcmd"
-
 // ChatContext separates the model's current dialogue from the archived rows.
 // A reset remains pending until a subsequent Agent turn succeeds.
 type ChatContext struct {
@@ -15,13 +13,13 @@ func ActiveChatContext(history []ReactMessage) ChatContext {
 	start, hasCommands := 0, false
 	for i, row := range history {
 		switch row.ContextCommand {
-		case chatcmd.New:
+		case ContextCommandNew:
 			context.Started = true
 			start = i + 1
-			context.Pending = chatcmd.New
+			context.Pending = ContextCommandNew
 			hasCommands = true
-		case chatcmd.Compact:
-			context.Pending = chatcmd.Compact
+		case ContextCommandCompact:
+			context.Pending = ContextCommandCompact
 			hasCommands = true
 		default:
 			if context.Pending != "" && row.Role == ReactMessageRoleAgent && !row.Handoff && ReplyOutcomeOf(row) == OutcomeOK {

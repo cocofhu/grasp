@@ -11,14 +11,15 @@ import (
 	"unicode"
 
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 const newChatArgument = "chat"
 
 const (
-	New     = "new"
-	Compact = "compact"
+	New     = models.ContextCommandNew
+	Compact = models.ContextCommandCompact
 	Skill   = "skill"
 )
 

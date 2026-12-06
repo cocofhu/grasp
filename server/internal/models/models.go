@@ -527,6 +527,13 @@ func (c ReactConversation) Turns() []ReactMessage {
 	return c.Messages
 }
 
+const (
+	// ContextCommandNew starts a new context in the current conversation.
+	ContextCommandNew = "new"
+	// ContextCommandCompact schedules compaction of the current context.
+	ContextCommandCompact = "compact"
+)
+
 // ReactMessage is one turn in a react conversation.
 type ReactMessage struct {
 	Files []ArtifactAttachment `json:"files,omitempty"`
