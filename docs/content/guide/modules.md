@@ -7,16 +7,30 @@ order: 45
 keywords: [模块, modules, 包, package, server/internal, engine, runtime, sandbox, gateway, driver, backend, ACP, Vue]
 ---
 
-本页按代码模块介绍 Grasp。整体分工和连接方向见[系统架构](/guide/architecture/)。下图从左到右依次是 Web 前端、服务端的四层、sandbox-gateway 和沙箱内的 backend。实线是调用和依赖方向，虚线是沙箱回连控制面。
+本页按代码模块介绍 Grasp。整体连接方向见[系统架构](/guide/architecture/)。下图按请求到达沙箱的调用路径分组，实线表示调用，虚线表示沙箱回连控制面。服务端代码的模块归属及分层以 `server/modules.json` 为准。
 
-![Grasp 模块架构：web/src 经 HTTP 调用服务端入口层；服务端 server/internal 自上而下分为入口与接入、编排与会话、沙箱与工作区、数据与基础四层；沙箱与工作区层调用 sandbox-gateway 的 api、service、driver 和 store，并经 WSP/1 和 SSH 连接沙箱内的 router、handler、service、agents、provider、acp 链路，最终驱动 Agent CLI；沙箱回连编排层的 MCP。](/assets/help/modules-zh.svg)
+![Web 前端经 HTTP 连接服务端，服务端通过 sandbox-gateway、WSP/1 和 SSH 调用沙箱内的 backend，沙箱回连服务端的 MCP。](/assets/help/modules-zh.svg)
 
 ## 依赖规则 {#rules}
 
-- 服务端按层向下依赖：入口层只解析请求和鉴权，业务规则放在编排层和 `services`；只有沙箱与工作区层直接和网关、沙箱通信。
+- 服务端按平台、领域、编排、入口、组合根逐层向上组织。依赖向下，同层依赖也在 `server/modules.json` 的 `deps` 中声明。领域模块管理自己的表和业务规则，编排模块负责跨模块用例，入口负责请求解析、鉴权与协议转换。`testkit` 仅供测试使用。
 - 节点类型以 Go 侧的 `nodereg` 为准。`cmd/gen-nodereg` 生成 `web/src/data/nodeManifest.generated.json`，前端画布读这份清单，不另写一套。
 - 对话状态以服务端为准。前端只按 `chatsession` 推送的状态绘制，断线重连后从服务端重建，不在页面上猜测回合结果。
 - 沙箱 backend 也按层分开：`handler` 不持有队列，`service` 不关心具体 CLI 协议，新增 Agent 传输方式只改 `provider` 一层。
+
+`server/internal/archguard` 读取 `server/modules.json`。存量白名单的每项都记录保留原因和清理它的 issue，条目失效时要删除。
+
+| # | 检查 | 约束 |
+| --- | --- | --- |
+| 1 | 归属完整 | 每个非测试 Go 文件和 `models.AllModels()` 中的每张表只归到一个模块，清单路径和表必须存在。模块拆分期间的通配符只用于 `internal/services/`。 |
+| 2 | 层级方向 | 按被引用对象的声明文件判定跨模块依赖，低层不得依赖高层，生产代码不得引用 `testkit`。 |
+| 3 | 声明依赖与无环 | 对平台层以上的模块依赖必须登记，领域模块之间不能形成依赖环。 |
+| 4 | 表归属 | 只有所有者可以直接使用表类型或在 GORM `Table(...)` 调用中使用表名。 |
+| 5 | 事务边界（#1474） | 跨模块事务由编排层的工作单元负责，登记在 `unitsOfWork`，通过同一个事务调用各模块的 API。 |
+| 6 | 包大小 | 一个 Go 包最多 6,000 行非测试代码，已有的大包按白名单保留当前上限。 |
+| 7 | 契约宽度（#1469） | 模块 `api` 包最多导出 40 个标识符。 |
+
+表归属检查识别 Go 类型及 GORM `Table(...)` 的常量表名。原生 SQL `Exec`、`Raw` 中的表名需要在审阅时核对。事务检查落地后以事务闭包中可见的表操作和跨模块调用判定参与者，同模块辅助函数的内部操作仍需审阅。
 
 ## Web 前端 {#web}
 
@@ -34,7 +48,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 ## 服务端 {#server}
 
-代码在 `server/`，是 Go 服务，HTTP 框架是 Gin，数据访问用 GORM。代码在 `server/internal/` 下，按下面四层组织。
+代码在 `server/`，是 Go 服务，HTTP 框架是 Gin，数据访问用 GORM。`cmd/server` 是组合根，装配以下四层。模块拆分期间，许多实现仍在 `internal/services` 里，各文件的归属见 `server/modules.json`。
 
 ### 入口与接入层 {#server-entry}
 
@@ -42,13 +56,8 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | --- | --- |
 | `router` | 注册所有 HTTP 路由：`/api` 会话接口、`/v1` 外部接口、`/mcp/runs/:runId`，以及沙箱代理和公开审批路由 |
 | `handlers` | REST 与 WebSocket 处理函数，将服务层与工作流引擎暴露为 HTTP/WebSocket 接口，返回结构与前端类型对齐 |
-| `auth`、`auth/apikey` | 数据库账号、安装码与服务端会话；`/v1` 使用的工作流 API Key 鉴权 |
-| `gateshare` | 门禁的公开分享链接：权限预设（回复、取消、决定、实时）、一次性随机数、预览票据和公开事件流 |
-| `embed` | 预览页聊天抽屉的凭证：一次性、短时有效的票据，只能从 Grasp 源换成绑定到单个运行节点的会话 |
 | `sshgateway` | 本地 IDE 的 SSH 入口，按 `sbx-<id>` 用户名选择沙箱，用登记的公钥认证 |
 | `browser` | 沙箱桌面预览：连接沙箱的 CDP（`9222`）做页面选取和导航，把 websockify（`6080`）的画面经 noVNC 推给界面 |
-| `previewexpose` | 按网关连接决定应用预览怎样暴露给浏览器：直连、通配子域名反向代理或关闭 |
-| `pagebridge` | 把 Agent 发出的页面操作转给用户打开的预览抽屉，并把结果带回。命令只发给发起这一轮的用户 |
 
 ### 编排与会话层 {#server-orchestration}
 
@@ -60,19 +69,46 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | `handoff` | 原生会话丢失、续接点失效或上下文被压缩时，把已保存的对话交给新的 Agent 会话。受 Token 预算限制，放不下的部分会明确列出 |
 | `chatcmd` | 平台提供的 Agent 对话命令 |
 | `runtime` | 执行 Agent 节点：按 Agent 配置的 `acpBackend` 选择后端，所有后端共用同一套 ACP 执行链路 |
-| `modelrouting` | 与编码工具无关的模型连接和绑定。不负责保存密钥，也不执行 CLI |
-| `clicatalog`、`opencodecatalog`、`codexoauth` | 模型选择辅助：各 CLI 的常用模型清单、从 models.dev 读取的 OpenCode 目录、Codex 的 ChatGPT 登录与刷新 |
 | `mcp` | 内置 `grasp-tool` MCP 服务。每次运行或会话有独立端点和令牌，读写都限定在该运行的命名空间内 |
+| `pagebridge` | 在 Agent 回合与用户预览之间转发页面操作，维护进程内状态。命令只发给发起这一轮的用户 |
+| `soloflow` | `services/sandbox_solo*.go` 中 Solo 专用的沙箱会话编排 |
+| `reference` | `services/solo_reference*.go` 中跨会话、产物与凭据的 @ 引用查询 |
+| `inbox`、`reporting`、`history`、`onboarding` | `services` 中的收件箱、看板与 Token 统计、对话历史及初始化用例 |
 
-### 沙箱与工作区层 {#server-sandbox}
+### 领域层 {#server-domain}
+
+| 模块与当前位置 | 职责 |
+| --- | --- |
+| `identity`（`auth`、`auth/apikey`、`services`） | 安装、账号、会话、工作流 API Key 和 SSH 公钥 |
+| `share`（`gateshare`、`embed`） | 公开门禁链接、一次性随机数、预览票据及嵌入视图的会话 |
+| `modelconfig`（`modelrouting`、`services`）、`credential`（`services`） | 模型连接、绑定与路由；模型 API、Git、MCP 与工具共用的密钥库 |
+| `workflow`、`run`（`services`） | 工作流定义和版本，以及运行、节点记录、门禁和对话 |
+| `solo`、`sandbox`（`services`） | Solo 会话和消息，以及沙箱状态、容量、绑定和日志 |
+| `artifact`、`preview`（`services`） | 产物记录、版本与交付，以及应用预览、问题和实时会话 |
+| `workspacechanges` | Solo 和工作流运行的工作区快照。为「更改」面板提供分支、增删行和逐文件差异 |
+| `tokenledger` | 只追加的 Token 用量账本，供统计页、看板和顶栏读取 |
+| `agentcatalog`、`workspace`、`project`、`audit`、`notification`（`services`） | Agent 定义、工作区与设置、项目、审计事件和通知状态 |
+
+`auth`、`gateshare` 和 `embed` 实现领域规则并管理数据表。`LiveSession` 表归 `preview`，现有写入还在 `engine/live.go`，由 #1472 迁出。
+
+### 平台层 {#server-foundation}
 
 | 包 | 职责 |
 | --- | --- |
-| `sandbox` | 控制面与沙箱之间的全部交互，见下表 |
-| `workspacechanges` | Solo 和工作流运行工作区的只读视图，提供「更改」面板的分支、增删行和逐文件差异 |
-| `solobackup` | 已停止沙箱的工作区归档存储，配置了 S3 兼容存储时用对象存储，否则用本地目录 |
+| `sandbox`（模块名 `sandboxgw`） | 控制面调用网关、WSP 和 SSH 的客户端 |
+| `previewexpose` | 计算应用预览暴露策略，包括直连、通配子域名反向代理和关闭 |
+| `solobackup` | 已停止沙箱的工作区归档存储，支持使用 S3 兼容存储或本地目录 |
+| `clicatalog`、`opencodecatalog`、`codexoauth` | 编码工具的模型目录，以及 Codex 的 ChatGPT 登录与刷新客户端 |
+| `models` | 暂存共享表结构及类型定义。每张表归清单中的领域或编排模块，表结构随模块化迁入 |
+| `database` | 打开 SQLite、MySQL 或 PostgreSQL，执行迁移及工作区初始化 |
+| `filestore`、`blob` | 数据库之外的文件存储。`filestore` 管理按内容寻址的引用，`blob` 保存附件并提供 `blob:{id}` 引用 |
+| `crypto`、`envauth` | 凭据加密设施及编码工具对应的凭据环境变量名 |
+| `config` | YAML 配置与热加载，优先级为环境变量、配置文件、代码默认值 |
+| `logging`、`shutdown`、`textutil`、`version` | JSON 日志、排空状态、脱敏与截断、版本号 |
 
-`sandbox` 包内部的主要部分：
+`acpchunk` 作为无会话状态的 ACP 帧处理代码登记在平台层。`services/enums.go` 暂时与 `models` 同属平台模块，里面的固定值类型由 #1472 随业务代码拆分。
+
+#### 沙箱客户端 {#server-sandbox}
 
 | 文件 | 作用 |
 | --- | --- |
@@ -86,29 +122,34 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | `idle_activity.go`、`memory_trim.go` | 判断沙箱内是否仍有模型回合在执行，用于空闲回收；E2B 空闲内存归还 |
 | `reprime.go` | 在运行中的共享沙箱上按新规格重新初始化环境 |
 
-### 数据与基础层 {#server-foundation}
-
-| 包 | 职责 |
-| --- | --- |
-| `services` | 处理函数与数据库、引擎之间的查询和持久化封装，按业务领域（如沙箱、Solo、工作流等）拆分文件 |
-| `models` | GORM 数据模型：智能体配置、工作流图、对话、产物交付、门禁分享、模型连接、SSH 公钥、Token 用量等 |
-| `database` | 打开配置的数据库（SQLite、MySQL 或 PostgreSQL），执行迁移，初始化唯一的工作区 |
-| `filestore`、`blob` | 数据库之外的文件存储。`filestore` 管理按内容寻址的引用；`blob` 保存附件并提供 `blob:{id}` 引用。引用本身不是授权凭证 |
-| `crypto`、`envauth` | 凭据加密存储，主密钥来自 `security.secrets_key`；各编码工具对应的凭据环境变量名 |
-| `tokenledger` | 只追加的 Token 用量账本，统计页、看板和顶栏都从这里读取 |
-| `config` | 单个 YAML 配置文件，支持热加载。优先级是环境变量、配置文件、代码默认值 |
-| `logging`、`shutdown`、`textutil`、`version` | 单行 JSON 日志；Kubernetes 收到 SIGTERM 时的排空状态；脱敏与截断；版本号 |
-
-### 命令 {#server-commands}
+### 组合根和命令 {#server-commands}
 
 | 命令 | 作用 |
 | --- | --- |
-| `cmd/server` | 主服务 |
+| `cmd/server` | 装配 HTTP、模块实现与客户端，启动主服务 |
 | `cmd/doctor` | 健康检查，发布栈的容器健康检查调用它 |
-| `cmd/migrate-files` | 把旧数据里的文件内容迁出数据库并校验，可中断后继续 |
 | `cmd/gen-configdoc` | 从配置定义生成 `CONFIGURATION.md`，CI 检查是否同步 |
+| `cmd/gen-errcodes` | 从服务端的错误码定义生成前端类型 |
 | `cmd/gen-nodereg` | 从 `nodereg` 生成前端节点清单 |
 | `cmd/acpsmoke` | 手动测试沙箱 ACP 客户端 |
+
+## 新行为放哪里 {#where-new-behavior-goes}
+
+| 想做的事 | 放在哪里 |
+| --- | --- |
+| 加一张表或一个字段 | 在负责该表的模块修改，归属见 `tables`。#1488 落地后还要更新模式快照，由维护者加 `schema-change` 标签。 |
+| 加一个 HTTP 接口 | 所属模块的 handler。#1473 落地后同时更新 `server/openapi.yaml`。 |
+| 加一个跨模块的原子操作 | 编排层的工作单元，按 #1474 登记到 `modules.json` 的 `unitsOfWork`。 |
+| 加一种 Agent 后端 | `runtime.ProviderRegistry` 的提供者和沙箱 `acp-bridge` 中对应的 provider。 |
+| 加一个节点类型 | 在 `nodereg` 登记规格，在 `engine` 实现执行，通过 `cmd/gen-nodereg` 生成前端清单。 |
+| 加一个内置工具 | `mcp/tools.go` 的工具登记表。 |
+| 加一种文件存储 | 附件用 `blob.Store`。产物和负载的存储接口由 #1491 抽出。 |
+| 加一种沙箱云厂商 | 实现网关契约的适配网关，或网关的 `driver.Driver`。 |
+| 加一种预览暴露方式 | `previewexpose` 的策略。 |
+| 加一个对话命令 | `chatcmd`。 |
+| 加一个错误码 | 在 `apperr/codes.go` 声明，经 `cmd/gen-errcodes` 生成类型，再补齐 `errors.json` 的文案。 |
+| 定义一组固定取值 | 声明带 `//grasp:enum` 的具名类型，见根目录 `AGENTS.md` 第 8 条。 |
+| 加会话工具栏按钮、会话面板或产物预览 | 当前在 `ConversationWorkspace` 和 `ArtifactPreview` 中维护，#1493 落地后通过前端登记表注册。 |
 
 ## sandbox-gateway {#gateway}
 

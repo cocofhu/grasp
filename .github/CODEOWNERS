@@ -1,1 +1,3 @@
 /server/internal/enumguard/*.json @cocofhu
+/server/modules.json @cocofhu
+/server/internal/archguard/allowlist.json @cocofhu

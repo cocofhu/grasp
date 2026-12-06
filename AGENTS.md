@@ -18,6 +18,8 @@ setup and layout.
 | Need | File |
 |------|------|
 | Commands, gates, pitfalls, do-not-touch | This file |
+| Module map, layers and allowed dependencies | [`server/modules.json`](server/modules.json) |
+| Where new behavior goes | [Module guide](docs/content/guide/modules.md), section “新行为放哪里” |
 | Which document to edit, and when to log | [`docs/agent/README.md`](docs/agent/README.md) |
 | Internal development log | [`docs/dev/devlog/`](docs/dev/devlog/README.md) |
 | Environment and full contribution flow | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
@@ -355,6 +357,16 @@ not a substitute for these gates.
    `enumguard` reject them. After adding a code run `go run ./cmd/gen-errcodes`
    and add both `errors.json` entries. Errors the server renders into stored
    records use `prompts.NewError` instead (see `docs/dev/agent-i18n.md`).
+10. **Module boundaries in server code** — `server/modules.json` assigns every
+    server file and table to one module, gives each module a layer
+    (platform < domain < app < entry < root) and lists the modules it may use.
+    `internal/archguard` fails when code uses a higher layer or an undeclared
+    module, touches another module's table, or grows a package past 6,000
+    non-test lines. Fix the dependency instead of adding an allowlist entry; an
+    entry must say why it stays and which issue removes it. Put new code in the
+    module that owns its tables, and register a new package or table in
+    `modules.json` in the same PR. See "Where new behavior goes" in
+    `docs/content/guide/modules.md`.
 
 ---
 
