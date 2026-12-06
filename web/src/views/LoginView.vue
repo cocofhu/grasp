@@ -8,6 +8,7 @@ import AppButton from '@/components/ui/AppButton.vue'
 import Icon from '@/components/ui/Icon.vue'
 import TruncatedTextTooltip from '@/components/ui/TruncatedTextTooltip.vue'
 import { authApi } from '@/lib/api/api'
+import { codedErrorMessage } from '@/lib/api/apiErrors'
 import { authRedirectPath, useAuth } from '@/lib/composables/useAuth'
 
 const route = useRoute()
@@ -64,13 +65,7 @@ async function onSubmit() {
       password.value = ''
       setupState.value = 'ready'
     }
-    if (code && ['setup_complete', 'invalid_setup_code', 'invalid_username', 'invalid_password', 'rate_limited'].includes(code)) {
-      error.value = t(`pages.account.errors.${code}`)
-    } else if (needsSetup.value || code === 'auth_unavailable') {
-      error.value = t('pages.account.errors.unavailable')
-    } else {
-      error.value = t('pages.login.badCredentials')
-    }
+    error.value = codedErrorMessage(e) || t(needsSetup.value ? 'pages.account.errors.unavailable' : 'pages.login.badCredentials')
     fieldError.value = true
   } finally {
     loading.value = false

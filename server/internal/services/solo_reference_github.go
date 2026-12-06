@@ -55,7 +55,7 @@ const (
 // Msg is the English fallback logs keep.
 type githubError struct {
 	Code       string
-	TextCode   string
+	TextCode   apperr.Code
 	Params     map[string]any
 	Msg        string
 	RetryAfter time.Duration

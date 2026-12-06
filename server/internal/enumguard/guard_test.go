@@ -22,6 +22,7 @@ import (
 const (
 	serverModule = "github.com/cocofhu/grasp"
 	nodeTypeID   = serverModule + "/internal/models.NodeType"
+	errorCodeID  = serverModule + "/internal/apperr.Code"
 )
 
 type rule int
@@ -86,7 +87,7 @@ func (f finding) canAllow() bool {
 func TestGuardSample(t *testing.T) {
 	root := serverRoot(t)
 	const fixture = "./internal/enumguard/testdata/sample"
-	pkgs := load(t, root, "./internal/models", fixture)
+	pkgs := load(t, root, "./internal/models", "./internal/apperr", fixture)
 	guard := newGuard(t, pkgs)
 	for _, pkg := range pkgs {
 		if pkg.PkgPath != serverModule+strings.TrimPrefix(fixture, ".") {
@@ -348,6 +349,9 @@ func (g enumGuard) typeMessage(pkgPath, enum, value string) string {
 	prefix := ""
 	if pkgPath != definition.packagePath {
 		prefix = definition.packageName + "."
+	}
+	if enum == errorCodeID {
+		return fmt.Sprintf("%q used as %s%s; declare the code in internal/apperr/codes.go and use the constant", value, prefix, displayType)
 	}
 	if name := definition.constants[value]; name != "" {
 		return fmt.Sprintf("%q used as %s%s; write %s%s", value, prefix, displayType, prefix, name)

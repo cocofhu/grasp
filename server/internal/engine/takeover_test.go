@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -115,7 +116,7 @@ func latestVisit(t *testing.T, db *gorm.DB, runID, nodeID string) models.StateRu
 	return sr
 }
 
-func takeoverCode(t *testing.T, err error) string {
+func takeoverCode(t *testing.T, err error) apperr.Code {
 	t.Helper()
 	var te *TakeoverError
 	if !errors.As(err, &te) {
@@ -378,7 +379,7 @@ func TestTakeoverRaceCompletionWins(t *testing.T) {
 		t.Fatal("settle must release the RunAgent ctx")
 	}
 	_, err = env.eng.TakeoverNode(run.ID, "impl", 0)
-	if code := takeoverCode(t, err); code != TakeoverNodeFinishing {
+	if code := takeoverCode(t, err); code != apperr.NodeFinishing {
 		t.Fatalf("code=%s, want node_finishing", code)
 	}
 	if sr := latestVisit(t, env.db, run.ID, "impl"); sr.IsManual() {
@@ -458,7 +459,7 @@ func TestTakeoverIdempotent(t *testing.T) {
 		t.Fatalf("third: %+v %v", third, err)
 	}
 	_, err = env.eng.TakeoverNode(run.ID, "impl", 7)
-	if code := takeoverCode(t, err); code != TakeoverNodeNotCurrent {
+	if code := takeoverCode(t, err); code != apperr.NodeNotCurrent {
 		t.Fatalf("stale iteration code=%s", code)
 	}
 	var audits int64
@@ -480,7 +481,7 @@ func TestTakeoverAfterCancelRefused(t *testing.T) {
 		t.Fatalf("cancel: %v", err)
 	}
 	_, err = env.eng.TakeoverNode(run.ID, "impl", 0)
-	if code := takeoverCode(t, err); code != TakeoverRunNotRunning {
+	if code := takeoverCode(t, err); code != apperr.RunNotRunning {
 		t.Fatalf("code=%s, want run_not_running", code)
 	}
 }
@@ -561,14 +562,15 @@ func TestTakeoverRefusals(t *testing.T) {
 	env.db.Create(&done)
 
 	cases := []struct {
-		run, node, want string
+		run, node string
+		want      apperr.Code
 	}{
-		{"nope", "impl", TakeoverRunNotFound},
-		{run.ID, "nope", TakeoverNodeNotFound},
-		{run.ID, "gate", TakeoverNotAutoNode},
-		{run.ID, "input", TakeoverNotAutoNode},
-		{run.ID, "impl", TakeoverNodeNotCurrent},
-		{done.ID, "impl", TakeoverRunNotRunning},
+		{"nope", "impl", apperr.RunNotFound},
+		{run.ID, "nope", apperr.NodeNotFound},
+		{run.ID, "gate", apperr.NotAutoNode},
+		{run.ID, "input", apperr.NotAutoNode},
+		{run.ID, "impl", apperr.NodeNotCurrent},
+		{done.ID, "impl", apperr.RunNotRunning},
 	}
 	for _, tc := range cases {
 		_, err := env.eng.TakeoverNode(tc.run, tc.node, 0)
@@ -578,7 +580,7 @@ func TestTakeoverRefusals(t *testing.T) {
 	}
 	env.eng.Halt()
 	_, err := env.eng.TakeoverNode(run.ID, "impl", 0)
-	if got := takeoverCode(t, err); got != TakeoverServerHalting {
+	if got := takeoverCode(t, err); got != apperr.ServerHalting {
 		t.Fatalf("halted code=%s", got)
 	}
 }
@@ -589,7 +591,7 @@ func TestTakeoverClarifyNodeRefused(t *testing.T) {
 	run := models.Run{ID: "run-cl", WorkflowID: "wf", Status: "running", Graph: takeoverPlainGraph(capsClarify), StartedAt: time.Now()}
 	env.db.Create(&run)
 	_, err := env.eng.TakeoverNode(run.ID, "impl", 0)
-	if got := takeoverCode(t, err); got != TakeoverNotAutoNode {
+	if got := takeoverCode(t, err); got != apperr.NotAutoNode {
 		t.Fatalf("code=%s", got)
 	}
 }

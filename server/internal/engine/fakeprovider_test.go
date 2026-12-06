@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -72,7 +73,7 @@ type fakeProvider struct {
 	// reactOpenRouteApplied / reactOpenNotice simulate a sandbox reset that
 	// reports the route, so visit-model writes can be checked against it.
 	reactOpenRouteApplied bool
-	reactOpenNotice       string
+	reactOpenNotice       apperr.Code
 	chatRoutes            []chatRouteSnap
 	// reactTools are extra tool_call events a follow-up ReactReply turn reports.
 	reactTools []models.AcpEvent

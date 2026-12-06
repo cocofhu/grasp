@@ -1,6 +1,7 @@
 package router
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -47,6 +48,21 @@ func TestDrainMiddleware(t *testing.T) {
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/workflows", nil))
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("draining POST: %d %s", w.Code, w.Body.String())
+	}
+	var body struct {
+		Code                  string `json:"code"`
+		Message               string `json:"message"`
+		Error                 string `json:"error"`
+		Status                string `json:"status"`
+		GraceRemainingSeconds *int   `json:"grace_remaining_seconds"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	const legacyError = "the server is shutting down and accepts no new requests"
+	if body.Code != "server_halting" || body.Status != "shutting_down" || body.Error != legacyError || body.Message != legacyError ||
+		body.GraceRemainingSeconds == nil || *body.GraceRemainingSeconds < 0 || *body.GraceRemainingSeconds > 30 {
+		t.Fatalf("draining response: %s", w.Body)
 	}
 
 	w = httptest.NewRecorder()

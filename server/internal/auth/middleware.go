@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
@@ -35,7 +36,7 @@ func (s *Service) APIMiddleware() gin.HandlerFunc {
 		}
 		sess, err := s.SessionFromRequest(c)
 		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			writeAuthError(c, apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil))
 			c.Abort()
 			return
 		}
@@ -70,7 +71,7 @@ func (s *Service) RequireSession(c *gin.Context) (*models.Session, bool) {
 	}
 	sess, err := s.SessionFromRequest(c)
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeAuthError(c, apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil))
 		c.Abort()
 		return nil, false
 	}
@@ -108,7 +109,8 @@ func rejectCrossOrigin(c *gin.Context) bool {
 	if sessionOriginAllowed(c) {
 		return false
 	}
-	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "cross_origin_session_request"})
+	writeAuthError(c, apperr.New(http.StatusForbidden, apperr.CrossOriginSessionRequest, "cross_origin_session_request", nil))
+	c.Abort()
 	return true
 }
 

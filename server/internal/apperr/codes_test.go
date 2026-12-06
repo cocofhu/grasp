@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"maps"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,10 +30,14 @@ func declaredCodes(t *testing.T) map[string]string {
 		}
 		for _, spec := range gen.Specs {
 			value := spec.(*ast.ValueSpec)
+			typ, ok := value.Type.(*ast.Ident)
+			if !ok || typ.Name != "Code" || len(value.Values) != len(value.Names) {
+				t.Fatalf("%s must explicitly declare Code constants with values", value.Names[0])
+			}
 			for i, name := range value.Names {
 				lit, ok := value.Values[i].(*ast.BasicLit)
 				if !ok || lit.Kind != token.STRING {
-					continue
+					t.Fatalf("%s must have a string literal value", name)
 				}
 				code, err := strconv.Unquote(lit.Value)
 				if err != nil {
@@ -73,24 +78,118 @@ func TestTranslatedCodesUseEnglishFallbacks(t *testing.T) {
 	})
 }
 
-func TestErrorsUseDeclaredCodes(t *testing.T) {
+func TestErrorResponsesUseAppErr(t *testing.T) {
 	inspectServerCalls(t, func(fset *token.FileSet, call *ast.CallExpr) {
 		sel, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok || len(call.Args) < 3 {
+		if !ok {
 			return
 		}
-		pkg, ok := sel.X.(*ast.Ident)
-		if !ok || pkg.Name != "apperr" || (sel.Sel.Name != "New" && sel.Sel.Name != "Wrap") {
+		switch sel.Sel.Name {
+		case "JSON", "AbortWithStatusJSON", "IndentedJSON", "PureJSON":
+		default:
 			return
 		}
-		code := call.Args[1]
-		if sel.Sel.Name == "Wrap" {
-			code = call.Args[2]
-		}
-		if lit, ok := code.(*ast.BasicLit); ok {
-			t.Errorf("%s: declare code %s in codes.go", fset.Position(lit.Pos()), lit.Value)
+		for _, arg := range call.Args {
+			body, ok := ast.Unparen(arg).(*ast.CompositeLit)
+			if !ok || !isJSONResponseMap(body.Type) {
+				continue
+			}
+			for _, element := range body.Elts {
+				if kv, ok := element.(*ast.KeyValueExpr); ok {
+					key := stringLiteral(kv.Key)
+					if key == "code" || key == "error" {
+						t.Errorf("%s: error response built by hand; return an *apperr.Error through writeError / writeErrorStatus (handlers) or writeAuthError (auth)", fset.Position(body.Pos()))
+						break
+					}
+				}
+			}
 		}
 	})
+}
+
+func isJSONResponseMap(expr ast.Expr) bool {
+	if selector(expr, "gin") == "H" {
+		return true
+	}
+	m, ok := expr.(*ast.MapType)
+	if !ok || !isIdent(m.Key, "string") {
+		return false
+	}
+	if isIdent(m.Value, "any") {
+		return true
+	}
+	i, ok := m.Value.(*ast.InterfaceType)
+	return ok && len(i.Methods.List) == 0
+}
+
+func TestErrorTextIsNotACode(t *testing.T) {
+	looksLikeCode := regexp.MustCompile(`^[a-z]+(_[a-z0-9]+)+$`)
+	inspectServerCalls(t, func(fset *token.FileSet, call *ast.CallExpr) {
+		if len(call.Args) == 0 || (selector(call.Fun, "errors") != "New" && selector(call.Fun, "fmt") != "Errorf") {
+			return
+		}
+		if message := stringLiteral(call.Args[0]); looksLikeCode.MatchString(message) {
+			t.Errorf("%s: error text %q looks like an API code; declare the code in apperr and give the error an English sentence", fset.Position(call.Args[0].Pos()), message)
+		}
+	})
+}
+
+// statusExceptions are codes returned with more than one HTTP status. Each
+// entry predates this test; give a new one a reason, or use one status.
+var statusExceptions = map[string]string{
+	"AgentNotFound":              "pre-existing: 400 and 404; review",
+	"AlreadyDone":                "pre-existing: 400 and in-band 200",
+	"EmbedTicketInvalid":         "pre-existing: 401 and 404; review",
+	"GateNotPending":             "pre-existing: 400 and 404; review",
+	"ModelCatalogUnavailable":    "pre-existing: 503 and in-band 200",
+	"NodeNotFound":               "pre-existing: 400 and 404; review",
+	"OpenCodeCatalogUnavailable": "pre-existing: 503 and in-band 200",
+	"PreviewSandboxGone":         "pre-existing: 404 and 410; review",
+	"ReviewBusy":                 "pre-existing: 409 and in-band 200",
+	"ReviewSessionUnavailable":   "pre-existing: 400 and 409; review",
+	"ReviewValidationFailed":     "pre-existing: 409 and in-band 200",
+	"RunEnded":                   "pre-existing: 400 and 409; review",
+	"ShareLinkInactive":          "pre-existing: 403 and 410; review",
+	"SharedAgentUnavailable":     "pre-existing: 404 and 500; review",
+	"WorkspaceUnavailable":       "pre-existing: 409 and 500; review",
+}
+
+func TestCodeKeepsOneStatus(t *testing.T) {
+	statuses := map[string]map[string]struct{}{}
+	codes := declaredCodes(t)
+	inspectServerCalls(t, func(_ *token.FileSet, call *ast.CallExpr) {
+		var codeIndex int
+		switch selector(call.Fun, "apperr") {
+		case "New":
+			codeIndex = 1
+		case "Wrap":
+			codeIndex = 2
+		default:
+			return
+		}
+		if len(call.Args) <= codeIndex {
+			return
+		}
+		code := selector(call.Args[codeIndex], "apperr")
+		status := selector(call.Args[codeIndex-1], "http")
+		if _, declared := codes[code]; !declared || !strings.HasPrefix(status, "Status") {
+			return
+		}
+		if statuses[code] == nil {
+			statuses[code] = map[string]struct{}{}
+		}
+		statuses[code][status] = struct{}{}
+	})
+	for _, code := range slices.Sorted(maps.Keys(statuses)) {
+		if len(statuses[code]) > 1 && statusExceptions[code] == "" {
+			t.Errorf("%s is returned with statuses %v; use one status, or add it to statusExceptions with the reason", code, slices.Sorted(maps.Keys(statuses[code])))
+		}
+	}
+	for _, code := range slices.Sorted(maps.Keys(statusExceptions)) {
+		if len(statuses[code]) < 2 {
+			t.Errorf("%s is returned with statuses %v; remove it from statusExceptions", code, slices.Sorted(maps.Keys(statuses[code])))
+		}
+	}
 }
 
 // inspectServerCalls visits every call in the server module's non-test sources.
@@ -119,13 +218,28 @@ func inspectServerCalls(t *testing.T, visit func(fset *token.FileSet, call *ast.
 }
 
 func isCodeRef(expr ast.Expr, codes map[string]string) bool {
-	sel, ok := expr.(*ast.SelectorExpr)
-	if !ok {
-		return false
+	_, declared := codes[selector(expr, "apperr")]
+	return declared
+}
+
+func selector(expr ast.Expr, pkg string) string {
+	if sel, ok := ast.Unparen(expr).(*ast.SelectorExpr); ok && isIdent(sel.X, pkg) {
+		return sel.Sel.Name
 	}
-	pkg, ok := sel.X.(*ast.Ident)
-	_, declared := codes[sel.Sel.Name]
-	return ok && pkg.Name == "apperr" && declared
+	return ""
+}
+
+func isIdent(expr ast.Expr, name string) bool {
+	id, ok := expr.(*ast.Ident)
+	return ok && id.Name == name
+}
+
+func stringLiteral(expr ast.Expr) string {
+	if lit, ok := ast.Unparen(expr).(*ast.BasicLit); ok && lit.Kind == token.STRING {
+		value, _ := strconv.Unquote(lit.Value)
+		return value
+	}
+	return ""
 }
 
 func isHan(r rune) bool { return unicode.Is(unicode.Han, r) }

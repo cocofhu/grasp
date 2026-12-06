@@ -203,16 +203,12 @@ func (h *Handlers) RemoveCredential(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "removed"})
 }
 
-// SecretsKeyMissingCode tells the UI to show a plain "server has no encryption
-// key" message instead of the operator-facing error text.
-const SecretsKeyMissingCode = "secrets_key_missing"
-
 func isSecretsKeyErr(err error) bool {
 	return errors.Is(err, crypto.ErrNoSecretsKey) || errors.Is(err, crypto.ErrInvalidSecretsKey)
 }
 
 func writeSecretsKeyErr(c *gin.Context, err error) {
-	c.JSON(http.StatusPreconditionFailed, gin.H{"error": err.Error(), "code": SecretsKeyMissingCode})
+	writeError(c, apperr.Wrap(err, http.StatusPreconditionFailed, apperr.SecretsKeyMissing, "server secrets key is missing or invalid", nil))
 }
 
 func writeCredentialErr(c *gin.Context, err error) {
@@ -223,7 +219,7 @@ func writeCredentialErr(c *gin.Context, err error) {
 		if errors.As(err, &taken) {
 			alias = taken.Alias
 		}
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "alias_taken", "alias": alias})
+		writeError(c, apperr.Wrap(err, http.StatusConflict, apperr.AliasTaken, err.Error(), map[string]any{"alias": alias}))
 	case errors.Is(err, models.ErrGitCredentialHost), errors.Is(err, services.ErrCredentialPurpose), errors.Is(err, services.ErrCredentialKnownHosts), errors.Is(err, services.ErrCredentialType), errors.Is(err, services.ErrCredentialName), errors.Is(err, services.ErrCredentialTarget), errors.Is(err, services.ErrCredentialEnvKey):
 		writeErrorStatus(c, http.StatusBadRequest, err)
 	case errors.Is(err, services.ErrCredentialNotFound):

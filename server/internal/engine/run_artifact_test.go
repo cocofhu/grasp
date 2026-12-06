@@ -51,7 +51,7 @@ func TestArtifactEditStateMatrix(t *testing.T) {
 
 func TestSaveRunArtifactRejectsNonEditableRuns(t *testing.T) {
 	eng, db := setupEngine(t)
-	for status, code := range map[string]string{
+	for status, code := range map[string]apperr.Code{
 		"running":   apperr.ArtifactRunRunning,
 		"completed": apperr.ArtifactRunEnded,
 		"cancelled": apperr.ArtifactRunEnded,
@@ -231,7 +231,7 @@ func TestSaveRunArtifactRejectsReadonlyNames(t *testing.T) {
 	if _, err := eng.store.Save(runID, "clarify", mcp.FeedbackIndexArtifactName, "json", "{}"); err != nil {
 		t.Fatal(err)
 	}
-	for name, code := range map[string]string{
+	for name, code := range map[string]apperr.Code{
 		"shot.png":                    apperr.ArtifactReadonly,
 		mcp.FeedbackIndexArtifactName: apperr.ArtifactNotFound,
 		"../etc/passwd":               apperr.ArtifactNameInvalid,

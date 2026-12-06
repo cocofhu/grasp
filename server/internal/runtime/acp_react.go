@@ -165,7 +165,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 	}
 	defer func() {
 		finishChatTurn(&out, sess.acp, started)
-		if notice != "" {
+		if len(notice) != 0 {
 			out.ModelNotice = notice
 		}
 		if aligned {
@@ -375,7 +375,7 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 	}
 	defer func() {
 		finishChatTurn(&out, sess.acp, started)
-		if notice != "" {
+		if len(notice) != 0 {
 			out.ModelNotice = notice
 		}
 		if aligned {

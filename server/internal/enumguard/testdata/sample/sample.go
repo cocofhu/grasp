@@ -3,6 +3,7 @@ package sample
 import (
 	"fmt"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -10,6 +11,11 @@ import (
 
 const raw = "queued"
 const wrong models.RunStatus = "running" // want
+
+func usesErrorCodes() {
+	_ = apperr.New(400, "x_y", "m", nil) // want
+	_ = apperr.New(400, apperr.RequestInvalid, "m", nil)
+}
 
 func usesEnums(run models.Run, node models.Node, db *gorm.DB, n int) {
 	_ = run.Status == "running" // want

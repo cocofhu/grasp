@@ -13,17 +13,17 @@ import (
 // VisitModelChoice is the selection stored for one node visit. Empty model
 // follows that visit's Agent primary model. It is not an Agent binding.
 type VisitModelChoice struct {
-	RunID                  string   `json:"runId"`
-	NodeID                 string   `json:"nodeId"`
-	Iteration              int      `json:"iteration"`
-	CurrentConfigurationID string   `json:"currentConfigurationId,omitempty"`
-	CurrentModelID         string   `json:"currentModelId,omitempty"`
-	CurrentModelSet        bool     `json:"currentModelSet"`
-	ReasoningEffort        string   `json:"reasoningEffort,omitempty"`
-	ServiceTier            string   `json:"serviceTier"`
-	ServiceTiers           []string `json:"serviceTiers"`
-	ModelNotice            string   `json:"modelNotice,omitempty"`
-	Backend                string   `json:"backend,omitempty"`
+	RunID                  string      `json:"runId"`
+	NodeID                 string      `json:"nodeId"`
+	Iteration              int         `json:"iteration"`
+	CurrentConfigurationID string      `json:"currentConfigurationId,omitempty"`
+	CurrentModelID         string      `json:"currentModelId,omitempty"`
+	CurrentModelSet        bool        `json:"currentModelSet"`
+	ReasoningEffort        string      `json:"reasoningEffort,omitempty"`
+	ServiceTier            string      `json:"serviceTier"`
+	ServiceTiers           []string    `json:"serviceTiers"`
+	ModelNotice            apperr.Code `json:"modelNotice,omitempty"`
+	Backend                string      `json:"backend,omitempty"`
 }
 
 func visitModelChoice(conv models.ReactConversation, backend string, tiers []string) VisitModelChoice {
@@ -102,7 +102,8 @@ func SetVisitModel(db *gorm.DB, agent Agent, runID, nodeID string, iteration int
 	conv.CurrentModelSet = true
 	conv.CurrentReasoningEffort = storedEffort
 	conv.CurrentServiceTier = storedTier
-	conv.ModelNotice = ""
+	var noNotice apperr.Code
+	conv.ModelNotice = noNotice
 	return visitModelChoice(conv, backend, tiers), nil
 }
 

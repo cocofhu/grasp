@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 )
@@ -147,7 +148,7 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		revision int
-		code     string
+		code     apperr.Code
 	}{{9, "reference_revision_not_found"}, {-1, "reference_revision_invalid"}} {
 		_, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []services.ReferenceInput{{Kind: models.ReferenceKindArtifact, Target: fileID, Revision: tc.revision}})
 		var se *services.SoloError

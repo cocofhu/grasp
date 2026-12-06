@@ -1,11 +1,14 @@
 package handlers
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
@@ -31,5 +34,38 @@ func TestWriteWorkspaceErrBranches(t *testing.T) {
 		if w.Code != tc.code {
 			t.Fatalf("%v: got %d want %d body=%s", tc.err, w.Code, tc.code, w.Body.String())
 		}
+	}
+}
+
+func TestWriteCredentialErrUsesCodedResponse(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		err     error
+		status  int
+		code    apperr.Code
+		message string
+		alias   any
+	}{
+		{"alias taken", &services.CredentialAliasTakenError{Alias: "example"}, http.StatusConflict,
+			apperr.AliasTaken, services.ErrCredentialAliasTaken.Error(), "example"},
+		{"missing secrets key", crypto.ErrNoSecretsKey, http.StatusPreconditionFailed,
+			apperr.SecretsKeyMissing, "server secrets key is missing or invalid", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			writeCredentialErr(c, tc.err)
+			var body struct {
+				apperr.Response
+				Alias *string `json:"alias"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if w.Code != tc.status || body.Code != tc.code || body.Message != tc.message || body.Error != tc.message ||
+				body.Alias != nil || body.Params["alias"] != tc.alias {
+				t.Fatalf("credential response: %d %s", w.Code, w.Body)
+			}
+		})
 	}
 }

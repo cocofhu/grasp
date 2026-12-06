@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 )
 
@@ -101,7 +102,7 @@ type SoloSession struct {
 	AppliedReasoningEffort string `json:"-"`
 	AppliedServiceTier     string `json:"-"`
 	// ModelNotice is a stable error code shown after a switch is rolled back.
-	ModelNotice string `json:"modelNotice,omitempty"`
+	ModelNotice apperr.Code `json:"modelNotice,omitempty"`
 	// ModelContextPending survives a cancelled switch after the coding tool was
 	// restarted, so the next turn still receives the existing task history.
 	ModelContextPending bool `json:"-"`

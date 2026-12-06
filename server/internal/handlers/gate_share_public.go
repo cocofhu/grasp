@@ -521,7 +521,7 @@ func (h *Handlers) writePublicReactErr(c *gin.Context, err error) {
 		writePublicError(c, apperr.New(http.StatusOK, apperr.AlreadyDone, "session has already ended", nil), gin.H{"status": "used"})
 		return
 	}
-	writePublicOperationError(c, err, errPublicReactFailed, apperr.ReactFailed)
+	writePublicOperationError(c, err, errPublicReactFailed, string(apperr.ReactFailed))
 }
 
 func (h *Handlers) PublicGateDecide(c *gin.Context) {

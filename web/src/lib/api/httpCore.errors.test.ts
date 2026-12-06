@@ -66,11 +66,21 @@ describe('req error mapping', () => {
   })
 
   it('replaces the operator-facing missing-key error with plain copy', async () => {
-    respond(412, { error: 'encrypt credential: 加密主密钥未配置(config: security.secrets_key 或 GRASP_SECRETS_KEY)', code: 'secrets_key_missing' })
+    i18n.global.setLocaleMessage('en', await loadLocaleMessages('en'))
+    i18n.global.locale.value = 'en'
+    const diagnostic = 'server secrets key is missing or invalid'
+    respond(412, { code: 'secrets_key_missing', message: diagnostic, error: diagnostic })
     const err = await req('/workspace/credentials', { method: 'POST', body: '{}' }).catch((e) => e)
     expect(err).toMatchObject({ status: 412, code: 'secrets_key_missing' })
-    expect(err.message).toBe(i18n.global.t('common.errors.secretsKeyMissing'))
-    expect(err.message).not.toMatch(/GRASP_|secrets_key/)
+    expect(err.message).toBe(i18n.global.t('errors.secrets_key_missing'))
+    expect(err.message).not.toBe(diagnostic)
+  })
+
+  it.each([{ alias: 'example' }, { params: { alias: 'example' } }])('passes through the credential alias with %j', async (extra) => {
+    respond(409, { code: 'alias_taken', message: 'credential alias is taken', ...extra })
+    await expect(req('/workspace/credentials', { method: 'POST', body: '{}' })).rejects.toMatchObject({
+      status: 409, code: 'alias_taken', alias: 'example',
+    })
   })
 
   it('keeps the server message for other errors', async () => {

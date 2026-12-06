@@ -306,9 +306,6 @@
       "cannotDisplay": "无法显示",
       "attachmentUnavailable": "附件不可用"
     },
-    "errors": {
-      "secretsKeyMissing": "服务器尚未配置加密密钥，暂时无法保存凭据。请让管理员用启动脚本重新启动服务。"
-    },
     "repoChoices": {
       "loading": "正在加载仓库…",
       "empty": "还没有登记仓库。先到「设置 → 仓库」添加，并在那里配置凭据和提交身份。",

@@ -12,7 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-func hasCode(err error, code string) bool {
+func hasCode(err error, code apperr.Code) bool {
 	var coded *apperr.Error
 	return errors.As(err, &coded) && coded.Code == code
 }

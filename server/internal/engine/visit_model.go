@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 
@@ -51,11 +52,12 @@ func (e *Engine) routeFrom(configurationID, modelID, effort, tier string) runtim
 
 // noteChatRoute records a successful align, or rolls the stored choice back to
 // the route the sandbox still has. Completed messages are left untouched.
-func (e *Engine) noteChatRoute(conv *models.ReactConversation, req *runtime.NodeReq, notice string) {
+func (e *Engine) noteChatRoute(conv *models.ReactConversation, req *runtime.NodeReq, notice apperr.Code) {
 	if conv == nil || req == nil {
 		return
 	}
-	if notice != "" {
+	var noNotice apperr.Code
+	if notice != noNotice {
 		conv.ModelNotice = notice
 		if conv.AppliedModelSet {
 			conv.CurrentConfigurationID = conv.AppliedConfigurationID
@@ -72,7 +74,7 @@ func (e *Engine) noteChatRoute(conv *models.ReactConversation, req *runtime.Node
 		}
 		return
 	}
-	conv.ModelNotice = ""
+	conv.ModelNotice = noNotice
 	if req.ChatRoute != nil && req.ChatRoute.Set {
 		conv.AppliedConfigurationID = req.ChatRoute.ConfigurationID
 		conv.AppliedModelID = req.ChatRoute.ModelID
@@ -107,7 +109,7 @@ func (e *Engine) prepareVisitModel(ctx context.Context, req *runtime.NodeReq, co
 		log.Warn().Err(err).Str("run", runID).Str("node", nodeID).Msg("visit model align failed")
 		return
 	}
-	if !aligned && notice == "" {
+	if !aligned && len(notice) == 0 {
 		return
 	}
 	e.noteChatRoute(conv, req, notice)
@@ -124,15 +126,15 @@ func (e *Engine) rememberTurnRoute(conv *models.ReactConversation, req *runtime.
 	}
 	// A rollback recorded before the prompt must survive the restored turn,
 	// which aligns cleanly and therefore has no notice of its own.
-	kept := ""
-	if t.ModelNotice == "" && conv.ModelNotice != "" {
+	var noNotice, kept apperr.Code
+	if t.ModelNotice == noNotice && conv.ModelNotice != noNotice {
 		kept = conv.ModelNotice
 	}
-	if t.ModelNotice == "" && !t.RouteApplied && kept == "" {
+	if t.ModelNotice == noNotice && !t.RouteApplied && kept == noNotice {
 		return
 	}
 	e.noteChatRoute(conv, req, t.ModelNotice)
-	if kept != "" {
+	if kept != noNotice {
 		conv.ModelNotice = kept
 	}
 }

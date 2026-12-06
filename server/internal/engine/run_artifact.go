@@ -45,7 +45,7 @@ func (e *ArtifactEditError) Error() string { return e.Err.Msg }
 
 func (e *ArtifactEditError) Unwrap() error { return e.Err }
 
-func artifactEditErr(status int, code, msg string, params map[string]any) *ArtifactEditError {
+func artifactEditErr(status int, code apperr.Code, msg string, params map[string]any) *ArtifactEditError {
 	return &ArtifactEditError{Err: apperr.New(status, code, msg, params)}
 }
 

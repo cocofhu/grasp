@@ -135,7 +135,7 @@ func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user
 		"currentConfigurationId": view.CurrentConfigurationID, "currentModelId": view.CurrentModelID, "currentModelSet": view.CurrentModelSet,
 		"reasoningEffort": view.CurrentReasoningEffort, "reasoningEfforts": view.ReasoningEfforts,
 		"serviceTier": view.CurrentServiceTier, "serviceTiers": view.ServiceTiers,
-		"backend": view.Backend, "modelNotice": view.ModelNotice, "pendingChange": pendingChange,
+		"backend": view.Backend, "modelNotice": string(view.ModelNotice), "pendingChange": pendingChange,
 	}, chatsession.KeepNone)
 	return view, nil
 }
@@ -398,7 +398,7 @@ func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandbo
 				"currentConfigurationId": appliedConfiguration, "currentModelId": applied, "currentModelSet": true, "reasoningEffort": appliedEffort,
 				"serviceTier":  appliedTier,
 				"serviceTiers": configuredServiceTiers(s.db, appliedConfiguration, applied),
-				"modelNotice":  apperr.ModelSwitchFailed, "error": "model switch failed; previous settings were restored",
+				"modelNotice":  string(apperr.ModelSwitchFailed), "error": "model switch failed; previous settings were restored",
 			}, chatsession.KeepNone)
 		}
 		log.Warn().Err(err).Str("session", row.ID).Str("configuration", desiredConfiguration).Str("model", desired).Msg("solo model switch rolled back")

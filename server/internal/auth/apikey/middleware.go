@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
@@ -19,20 +21,24 @@ func Middleware(svc *services.APIKeyService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		raw := c.GetHeader("Authorization")
 		if !strings.HasPrefix(strings.ToLower(raw), "bearer ") {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			writeAuthError(c, apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil))
 			c.Abort()
 			return
 		}
 		token := strings.TrimSpace(raw[7:])
 		wfID, ok := svc.ValidateBearer(token)
 		if !ok {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			writeAuthError(c, apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil))
 			c.Abort()
 			return
 		}
 		c.Set(ContextKey, wfID)
 		c.Next()
 	}
+}
+
+func writeAuthError(c *gin.Context, failure *apperr.Error) {
+	c.JSON(failure.Status, failure.Response(lang.FromAcceptLanguage(c.GetHeader("Accept-Language"))))
 }
 
 // WorkflowID returns the workflow ID from context (set by Middleware).

@@ -854,7 +854,7 @@ func applySoloResumeSnapshot(qs map[string]any, row *models.SoloSession) {
 	qs["currentModelSet"] = row.CurrentModelSet
 	qs["reasoningEffort"] = row.CurrentReasoningEffort
 	qs["serviceTier"] = row.CurrentServiceTier
-	qs["modelNotice"] = row.ModelNotice
+	qs["modelNotice"] = string(row.ModelNotice)
 }
 
 func (s *SoloService) publishStatus(id string) {

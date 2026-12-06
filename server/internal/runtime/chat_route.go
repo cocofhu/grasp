@@ -62,34 +62,35 @@ func (c *acpProvider) defaultConfigurationID(req NodeReq) string {
 // AlignChatRoute applies req to the parked visit session. A missing,
 // disconnected or unreachable session reports aligned=false so the turn
 // rebuilds the sandbox and aligns it there.
-func (c *acpProvider) AlignChatRoute(ctx context.Context, req NodeReq) (string, bool, error) {
+func (c *acpProvider) AlignChatRoute(ctx context.Context, req NodeReq) (apperr.Code, bool, error) {
 	notice, aligned, _, err := c.alignParkedRoute(ctx, req)
 	return notice, aligned, err
 }
 
 // alignParkedRoute is AlignChatRoute that also reports lost=true when the
 // parked sandbox stopped answering during alignment, so a turn can rebuild it.
-func (c *acpProvider) alignParkedRoute(ctx context.Context, req NodeReq) (notice string, aligned, lost bool, err error) {
+func (c *acpProvider) alignParkedRoute(ctx context.Context, req NodeReq) (notice apperr.Code, aligned, lost bool, err error) {
+	var noNotice apperr.Code
 	if !req.ResetToDefaultModel && (req.ChatRoute == nil || !req.ChatRoute.Set) {
-		return "", false, false, nil
+		return noNotice, false, false, nil
 	}
 	key := reactKey(req)
 	c.mu.Lock()
 	sess := c.sessions[key]
 	c.mu.Unlock()
 	if sess == nil || sess.sb == nil || sess.acp == nil {
-		return "", false, false, nil
+		return noNotice, false, false, nil
 	}
 	if !sess.acp.IsConnected() {
-		return "", false, true, nil
+		return noNotice, false, true, nil
 	}
 	notice, err = c.alignVisitRoute(ctx, req, sess)
 	if err != nil {
 		if isSandboxUnreachable(sess, err) {
 			log.Warn().Err(err).Str("run", req.RunID).Str("node", req.NodeID).Msg("visit sandbox unreachable during model alignment")
-			return "", false, true, nil
+			return noNotice, false, true, nil
 		}
-		return "", true, false, err
+		return noNotice, true, false, err
 	}
 	return notice, true, false, nil
 }
@@ -127,20 +128,21 @@ func isGatewayUnavailable(status int) bool {
 	return status == http.StatusBadGateway || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout
 }
 
-func (c *acpProvider) alignVisitRoute(ctx context.Context, req NodeReq, sess *reactSession) (string, error) {
+func (c *acpProvider) alignVisitRoute(ctx context.Context, req NodeReq, sess *reactSession) (apperr.Code, error) {
+	var noNotice apperr.Code
 	if req.ResetToDefaultModel || req.ChatRoute == nil || !req.ChatRoute.Set {
 		if err := c.restoreDefaultRoute(ctx, req, sess); err != nil {
-			return "", err
+			return noNotice, err
 		}
 		if err := c.alignChatSettings(ctx, sess, "", "", ""); err != nil {
-			return "", err
+			return noNotice, err
 		}
 		c.stampRouteExecution(sess, nil)
-		return "", nil
+		return noNotice, nil
 	}
 	if err := c.applyChatRoute(ctx, req, sess, req.ChatRoute); err != nil {
 		if isSandboxUnreachable(sess, err) {
-			return "", fmt.Errorf("%w: %w", errSandboxUnreachable, err)
+			return noNotice, fmt.Errorf("%w: %w", errSandboxUnreachable, err)
 		}
 		if rerr := c.rollbackChatRoute(ctx, req, sess); rerr != nil {
 			log.Error().Err(rerr).Str("run", req.RunID).Str("node", req.NodeID).Msg("visit model rollback failed")
@@ -148,7 +150,7 @@ func (c *acpProvider) alignVisitRoute(ctx context.Context, req NodeReq, sess *re
 		return apperr.ModelSwitchFailed, nil
 	}
 	c.stampRouteExecution(sess, req.ChatRoute)
-	return "", nil
+	return noNotice, nil
 }
 
 func (c *acpProvider) restoreDefaultRoute(ctx context.Context, req NodeReq, sess *reactSession) error {

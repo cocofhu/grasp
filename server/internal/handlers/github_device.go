@@ -41,7 +41,7 @@ func (h *Handlers) GitHubDeviceStatus(c *gin.Context) {
 // POST /api/workspace/credentials/github/device
 func (h *Handlers) StartGitHubDevice(c *gin.Context) {
 	if !h.githubDeviceEnabled() {
-		c.JSON(http.StatusNotFound, gin.H{"error": services.ErrGitHubDeviceFlowDisabled.Error(), "code": "device_login_disabled"})
+		writeGitHubDeviceErr(c, services.ErrGitHubDeviceFlowDisabled)
 		return
 	}
 	var b githubDeviceStartBody
@@ -61,7 +61,7 @@ func (h *Handlers) StartGitHubDevice(c *gin.Context) {
 // POST /api/workspace/credentials/github/device/:sessionId/poll
 func (h *Handlers) PollGitHubDevice(c *gin.Context) {
 	if !h.githubDeviceEnabled() {
-		c.JSON(http.StatusNotFound, gin.H{"error": services.ErrGitHubDeviceFlowDisabled.Error(), "code": "device_login_disabled"})
+		writeGitHubDeviceErr(c, services.ErrGitHubDeviceFlowDisabled)
 		return
 	}
 	out, err := h.GitHubDevice.Poll(c.Request.Context(), githubDeviceOwner(c), c.Param("sessionId"))
@@ -88,7 +88,7 @@ func (h *Handlers) PollGitHubDevice(c *gin.Context) {
 // DELETE /api/workspace/credentials/github/device/:sessionId
 func (h *Handlers) CancelGitHubDevice(c *gin.Context) {
 	if !h.githubDeviceEnabled() {
-		c.JSON(http.StatusNotFound, gin.H{"error": services.ErrGitHubDeviceFlowDisabled.Error(), "code": "device_login_disabled"})
+		writeGitHubDeviceErr(c, services.ErrGitHubDeviceFlowDisabled)
 		return
 	}
 	h.GitHubDevice.Cancel(githubDeviceOwner(c), c.Param("sessionId"))
@@ -99,13 +99,14 @@ func writeGitHubDeviceErr(c *gin.Context, err error) {
 	var apiErr *services.GitHubAPIError
 	switch {
 	case errors.Is(err, services.ErrGitHubDeviceFlowDisabled):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error(), "code": "device_login_disabled"})
+		writeError(c, apperr.Wrap(err, http.StatusNotFound, apperr.GitHubDeviceLoginDisabled, err.Error(), nil))
 	case errors.Is(err, services.ErrGitHubDeviceSessionNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error(), "code": "session_not_found"})
+		writeError(c, apperr.Wrap(err, http.StatusNotFound, apperr.DeviceLoginSessionNotFound, err.Error(), nil))
 	case errors.Is(err, services.ErrGitHubDeviceTarget):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "code": "invalid_target"})
+		writeError(c, apperr.Wrap(err, http.StatusBadRequest, apperr.GitHubDeviceInvalidTarget, err.Error(), nil))
 	case errors.As(err, &apiErr):
-		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apiErr.Code, apiErr.Error(), nil))
+		// Preserve the upstream GitHub OAuth code in the response.
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.Code(apiErr.Code), apiErr.Error(), nil))
 	default:
 		writeCredentialErr(c, err)
 	}

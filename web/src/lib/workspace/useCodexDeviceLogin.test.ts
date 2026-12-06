@@ -188,10 +188,10 @@ describe('useCodexDeviceLogin', () => {
   })
 
   it('reports start failures, including a disabled device flow, and can retry', async () => {
-    mocks.start.mockRejectedValueOnce(Object.assign(new Error('not enabled'), { status: 409, code: 'not_enabled' }))
+    mocks.start.mockRejectedValueOnce(Object.assign(new Error('not enabled'), { status: 409, code: 'codex_device_not_enabled' }))
     mocks.start.mockRejectedValueOnce(new Error('boom'))
     const { login, scope } = setup()
-    expect(await login.start({ name: 'a' })).toEqual(expect.objectContaining({ code: 'not_enabled' }))
+    expect(await login.start({ name: 'a' })).toEqual(expect.objectContaining({ code: 'codex_device_not_enabled' }))
     expect(login.state.value).toBe('not_enabled')
     expect(await login.start({})).toEqual(expect.objectContaining({ code: 'unknown', message: 'boom' }))
     expect(mocks.start).toHaveBeenLastCalledWith({ name: '' })

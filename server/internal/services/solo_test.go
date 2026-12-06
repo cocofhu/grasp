@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -30,7 +31,7 @@ func TestProjectValidation(t *testing.T) {
 	cases := []struct {
 		name string
 		in   ProjectInput
-		code string
+		code apperr.Code
 	}{
 		{"empty name", ProjectInput{RepoURL: "https://x/y.git"}, "name_required"},
 		{"bad url", ProjectInput{Name: "a", RepoURL: "ftp://x"}, "repo_url_invalid"},
@@ -487,7 +488,7 @@ func TestSoloCreateRejectsConflicts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	assertRejected := func(in SoloCreateInput, code string, parts ...string) {
+	assertRejected := func(in SoloCreateInput, code apperr.Code, parts ...string) {
 		t.Helper()
 		beforeS, beforeB := counts(t, db)
 		_, err := solo.Create(ctx, "alice", in)

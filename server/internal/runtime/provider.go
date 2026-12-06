@@ -10,6 +10,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -286,7 +287,7 @@ type ReactTurn struct {
 	// message so a later refresh can match it to the bridge.
 	OpID string
 	// ModelNotice is a stable code when this turn's model switch rolled back.
-	ModelNotice string
+	ModelNotice apperr.Code
 	// RouteApplied is true when a live session was aligned before the prompt.
 	RouteApplied bool
 }
@@ -295,7 +296,7 @@ type ReactTurn struct {
 // next prompt. notice is empty on success. aligned is false when no session
 // exists yet. A rollback returns notice and a nil error so the turn continues.
 type ChatRouteAligner interface {
-	AlignChatRoute(ctx context.Context, req NodeReq) (notice string, aligned bool, err error)
+	AlignChatRoute(ctx context.Context, req NodeReq) (notice apperr.Code, aligned bool, err error)
 }
 
 // ExecProvider runs the two user-defined agent node kinds.

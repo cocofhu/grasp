@@ -158,7 +158,7 @@ func TestSoloSendPinsReferencesWhenTheTurnBegins(t *testing.T) {
 
 	for _, tc := range []struct {
 		refs []ReferenceInput
-		code string
+		code apperr.Code
 	}{
 		{[]ReferenceInput{{Kind: "solo", Target: id}}, "self_reference"},
 		{[]ReferenceInput{{Kind: "solo", Target: "bobs"}}, "reference_session_not_found"},
