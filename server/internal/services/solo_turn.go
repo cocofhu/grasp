@@ -371,13 +371,8 @@ func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloTurnI
 	c.mu.Lock()
 	out.text = strings.TrimSpace(c.reply.Text())
 	out.events = c.events.Frames()
-	droppedText, droppedFrames := c.events.Truncated()
 	c.events = soloEventLog{}
 	c.mu.Unlock()
-	if droppedText > 0 || droppedFrames > 0 {
-		log.Warn().Str("session", c.id).Int("droppedTextBytes", droppedText).Int("droppedFrames", droppedFrames).
-			Msg("solo turn exceeded its event budget; the saved timeline is truncated")
-	}
 
 	out.status = "ok"
 	switch {

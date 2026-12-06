@@ -97,25 +97,28 @@ describe('acpTurn', () => {
   const tool = { op: 'event', data: { type: 'session_update', update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Shell' } } }
 
   it('finishes a reply whose saved timeline was cut, from its content', () => {
-    const legacy = [chunk('agent_message_chunk', 'Checking.'), tool, ...Array.from({ length: 5997 }, () => chunk('agent_thought_chunk', '.')), chunk('agent_message_chunk', 'Half')]
-    const marked = [chunk('agent_message_chunk', 'Checking.'), tool, chunk('agent_message_chunk', 'Half'), chunk('agent_thought_chunk', 'next'), { op: 'event', data: { type: 'events_truncated', droppedTextBytes: 9 } }]
+    const dots = Array.from({ length: 5997 }, () => chunk('agent_thought_chunk', '.'))
+    const midSentence = [chunk('agent_message_chunk', 'Checking.'), tool, ...dots, chunk('agent_message_chunk', 'Half')]
+    const afterThinking = [chunk('agent_message_chunk', 'Checking.'), tool, chunk('agent_message_chunk', 'Half'), ...dots]
     const content = 'Checking.\n\nHalf way.\n\nDone: **#1**.'
-    const [cut, flagged] = turnsFromMessages([
-      { id: 'a1', sessionId: 's', role: 'assistant', content, createdAt: '', events: legacy },
-      { id: 'a2', sessionId: 's', role: 'assistant', content, createdAt: '', events: marked },
+    const [cut, afterThought] = turnsFromMessages([
+      { id: 'a1', sessionId: 's', role: 'assistant', content, createdAt: '', events: midSentence },
+      { id: 'a2', sessionId: 's', role: 'assistant', content, createdAt: '', events: afterThinking },
     ], label, 'Tool')
-    expect(legacy).toHaveLength(6000)
+    expect(midSentence).toHaveLength(6000)
+    expect(afterThinking).toHaveLength(6000)
     expect(cut!.text).toBe(content)
     expect(cut!.steps.at(-1)).toEqual({ kind: 'message', text: 'Half way.\n\nDone: **#1**.' })
-    expect(flagged!.text).toBe(content)
-    expect(flagged!.steps.slice(-2)).toEqual([{ kind: 'thought', text: 'next' }, { kind: 'message', text: 'way.\n\nDone: **#1**.' }])
+    expect(afterThought!.text).toBe(content)
+    expect(afterThought!.steps.at(-1)).toEqual({ kind: 'message', text: 'way.\n\nDone: **#1**.' })
   })
 
   it('leaves complete or unrelated timelines as they were', () => {
     const events = [chunk('agent_message_chunk', 'Checking.'), tool, chunk('agent_message_chunk', 'Half')]
+    const full = [...events, ...Array.from({ length: 5997 }, () => chunk('agent_thought_chunk', '.'))]
     const [whole, other] = turnsFromMessages([
       { id: 'a1', sessionId: 's', role: 'assistant', content: 'Checking.\n\nHalf way.', createdAt: '', events },
-      { id: 'a2', sessionId: 's', role: 'assistant', content: 'Something else', createdAt: '', events: [...events, { data: { type: 'events_truncated' } }] },
+      { id: 'a2', sessionId: 's', role: 'assistant', content: 'Something else', createdAt: '', events: full },
     ], label, 'Tool')
     expect(whole!.text).toBe('Checking.\n\nHalf')
     expect(other!.text).toBe('Checking.\n\nHalf')
