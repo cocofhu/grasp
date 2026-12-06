@@ -41,7 +41,7 @@ func (l *soloEventLog) Frames() []json.RawMessage {
 	if l.Empty() {
 		return nil
 	}
-	out := make([]json.RawMessage, 0, len(l.frames)+1)
+	out := make([]json.RawMessage, 0, len(l.frames))
 	for _, f := range l.frames {
 		out = append(out, append(json.RawMessage(nil), f...))
 	}
