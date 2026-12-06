@@ -15,6 +15,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
@@ -27,7 +29,7 @@ type GatewayClient struct {
 	http           *http.Client
 	id             string
 	profile        string
-	transport      string
+	transport      previewexpose.GatewayTransport
 	gateways       map[string]*GatewayClient
 	defaultGateway string
 	bridge         *gatewayBridge
@@ -330,11 +332,11 @@ func (g *GatewayClient) WaitRunning(ctx context.Context, id string, timeout time
 		if err == nil {
 			last = sb
 			switch sb.Status {
-			case "running":
+			case string(models.SandboxGatewayRunning):
 				if sb.Endpoint("session") != "" {
 					return sb, nil
 				}
-			case "error":
+			case string(models.SandboxGatewayError):
 				return sb, fmt.Errorf("sandbox %s error: %s", id, sb.Error)
 			}
 		} else {

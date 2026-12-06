@@ -44,12 +44,12 @@ func Setup() zerolog.Logger {
 }
 
 func parseLevel(raw string) zerolog.Level {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "debug":
+	switch logLevel(strings.ToLower(strings.TrimSpace(raw))) {
+	case logLevelDebug:
 		return zerolog.DebugLevel
-	case "warn":
+	case logLevelWarn:
 		return zerolog.WarnLevel
-	case "error":
+	case logLevelError:
 		return zerolog.ErrorLevel
 	default:
 		return zerolog.InfoLevel

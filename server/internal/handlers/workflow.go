@@ -261,7 +261,7 @@ func (h *Handlers) DeleteWorkflow(c *gin.Context) {
 			Payload:      map[string]any{"deleted": true},
 		})
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+	c.JSON(http.StatusOK, gin.H{"status": deletionResultDeleted})
 }
 
 func (h *Handlers) CopyWorkflowPreview(c *gin.Context) {

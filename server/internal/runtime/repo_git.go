@@ -10,6 +10,8 @@ import (
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
+const gitSSHScheme = "ssh"
+
 // RepoCredential is the authorization a repository grants for its own clone
 // URL. An empty CredentialID clones without authorization.
 type RepoCredential struct {
@@ -67,7 +69,7 @@ func resolveRepoCredential(repo RepoCredential, id string, resolve GitCredential
 	if err != nil || scope == "" {
 		return sandbox.GitCredential{}, ErrRepoCredentialProtocol
 	}
-	if (kind == sandbox.RepoCredentialSSH) != (parseGitScope(scope).scheme == "ssh") {
+	if (kind == sandbox.RepoCredentialSSH) != (parseGitScope(scope).scheme == gitSSHScheme) {
 		return sandbox.GitCredential{}, ErrRepoCredentialProtocol
 	}
 	if kind != sandbox.RepoCredentialSSH {

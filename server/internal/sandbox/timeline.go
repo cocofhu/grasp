@@ -9,6 +9,8 @@ import (
 	"github.com/cocofhu/grasp/internal/textutil"
 )
 
+const mediaDataKey = "data"
+
 // ChatStep is one entry of the open row's timeline: a run of thought or
 // narration text, or a pointer into ToolCalls.
 type ChatStep struct {
@@ -230,7 +232,7 @@ func toolDetail(raw json.RawMessage, output bool) string {
 		s = string(buf)
 	}
 	s = strings.TrimSpace(textutil.RedactSecrets(s))
-	if s == "" || s == "{}" || s == "[]" || s == "null" || s == `""` {
+	if s == "" || s == "{}" || s == "[]" || s == jsonNull || s == `""` {
 		return ""
 	}
 	return textutil.TruncateBytes(s, maxToolDetail, "\n…(truncated)")
@@ -285,7 +287,7 @@ func maskKeys(v any, depth int) any {
 		out := make(map[string]any, len(t))
 		media := t["type"] == "image" || t["type"] == "audio"
 		for k, x := range t {
-			if media && k == "data" {
+			if media && k == mediaDataKey {
 				out[k] = "…"
 			} else if secretKey(k) {
 				out[k] = textutil.SecretMask

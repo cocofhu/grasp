@@ -3,6 +3,7 @@ package nodereg
 import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
@@ -29,9 +30,9 @@ func ReviewVerdict(l lang.Tag, content string) (bool, string) {
 		return false, prompts.Text(l, prompts.VerdictReviewInvalid, nil)
 	}
 	switch verdict {
-	case "request_changes":
+	case string(models.ReviewDecisionRequestChanges):
 		return false, prompts.Text(l, prompts.VerdictReviewRequestChanges, nil)
-	case "reject":
+	case string(models.ReviewDecisionReject):
 		return false, prompts.Text(l, prompts.VerdictReviewReject, nil)
 	default:
 		return true, ""

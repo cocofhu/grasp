@@ -299,7 +299,7 @@ func (h *Handlers) DeleteRun(c *gin.Context) {
 		}
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+	c.JSON(http.StatusOK, gin.H{"status": deletionResultDeleted})
 }
 
 type updateRunPriorityBody struct {

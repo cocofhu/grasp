@@ -11,7 +11,11 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/previewexpose"
 )
+
+const gatewayHealthOK = "ok"
 
 // WaitReady gates private-endpoint startup before any database or engine
 // reconciliation. A listening gateway must confirm both readiness and the
@@ -23,7 +27,7 @@ func (g *GatewayClient) WaitReady(ctx context.Context, expectedDriver string) er
 		return errors.New("private gateway readiness configuration is invalid")
 	}
 	target, err := url.Parse(g.baseURL + "/healthz")
-	if err != nil || target.Host == "" || (target.Scheme != "http" && target.Scheme != "https") ||
+	if err != nil || target.Host == "" || !previewexpose.HTTPScheme(target.Scheme).Valid() ||
 		target.User != nil || target.RawQuery != "" || target.ForceQuery || target.Fragment != "" || target.Opaque != "" {
 		return errors.New("private gateway readiness requires an HTTP(S) base URL without credentials or query")
 	}
@@ -76,5 +80,5 @@ func privateGatewayReadyResponse(response *http.Response, expectedDriver string)
 		Status string `json:"status"`
 		Driver string `json:"driver"`
 	}
-	return json.Unmarshal(data, &health) == nil && health.Status == "ok" && health.Driver == expectedDriver
+	return json.Unmarshal(data, &health) == nil && health.Status == gatewayHealthOK && health.Driver == expectedDriver
 }

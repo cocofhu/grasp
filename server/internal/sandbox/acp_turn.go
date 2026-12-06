@@ -14,10 +14,6 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// stopReasonTimeout is the prompt_done stopReason of a turn the sandbox bridge
-// watchdog aborted (idle / total-duration limit).
-const stopReasonTimeout = "timeout"
-
 // ErrSandboxTurnTimeout marks a turn the sandbox bridge itself aborted. It wraps
 // ErrChatIdle so callers that retry stuck turns treat both the same.
 var ErrSandboxTurnTimeout = fmt.Errorf("sandbox turn timeout: %w", ErrChatIdle)
@@ -121,14 +117,14 @@ func (c *ACPClient) setDesynced() {
 // observeQueueState updates the bridge mirror from a queue_state frame.
 func (c *ACPClient) observeQueueState(raw []byte) {
 	var m struct {
-		Op          string `json:"op"`
-		Busy        *bool  `json:"busy"`
-		QueueLength int    `json:"queue_length"`
+		Op          bridgeOp `json:"op"`
+		Busy        *bool    `json:"busy"`
+		QueueLength int      `json:"queue_length"`
 		Running     *struct {
 			OpID string `json:"opId"`
 		} `json:"running"`
 	}
-	if json.Unmarshal(raw, &m) != nil || m.Op != "queue_state" || m.Busy == nil {
+	if json.Unmarshal(raw, &m) != nil || m.Op != bridgeOpQueueState || m.Busy == nil {
 		return
 	}
 	c.stateMu.Lock()
@@ -157,7 +153,7 @@ func (c *ACPClient) belongsTo(f frame, opID string) bool {
 		return f.OpID == opID
 	}
 	switch f.Op {
-	case "error", "queue_state":
+	case bridgeOpError, bridgeOpQueueState:
 		return true
 	}
 	return false
@@ -251,7 +247,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 			continue
 		}
 		switch f.Op {
-		case "event":
+		case bridgeOpEvent:
 			idleReset()
 			if onEvent != nil {
 				onEvent(raw)
@@ -263,7 +259,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 			if done {
 				return c.finishTurn(result)
 			}
-		case "liveness":
+		case bridgeOpLiveness:
 			if result.Liveness == nil && idle > 0 {
 				idleStop()
 				watch = bridgeLostAfter
@@ -278,7 +274,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 			if onProgress != nil {
 				onProgress(result)
 			}
-		case "queue_state":
+		case bridgeOpQueueState:
 			if f.Busy != nil {
 				result.Busy, result.BusySet = *f.Busy, true
 			}
@@ -288,7 +284,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 			if onProgress != nil && f.Busy != nil {
 				onProgress(result)
 			}
-		case "error":
+		case bridgeOpError:
 			idleReset()
 			errMsg := parseErrorMessage(raw)
 			c.lg.Warn().Str("err", errMsg).Str("op_id", opID).Msg("acp chat error event")
@@ -311,7 +307,7 @@ func (c *ACPClient) finishTurn(result *ChatResult) (*ChatResult, error) {
 		Int("narration_bytes", len(result.Narration)).
 		Int("tools", len(result.ToolCalls)).
 		Str("op_id", result.OpID).
-		Str("stop", result.StopReason).
+		Str("stop", string(result.StopReason)).
 		Msg("acp chat complete")
 	if result.StopReason == stopReasonStuck {
 		if result.ErrorText == "" {
@@ -336,7 +332,7 @@ func (c *ACPClient) finishTurn(result *ChatResult) (*ChatResult, error) {
 func (c *ACPClient) abortTurn(result *ChatResult, reason string, cause error) (*ChatResult, error) {
 	if !c.cancelTurnAndWait(result.OpID, cancelAckWait, func(raw json.RawMessage) {
 		f := c.decode(raw)
-		if f.Op == "event" && f.OpID == result.OpID {
+		if f.Op == bridgeOpEvent && f.OpID == result.OpID {
 			c.applyFrame(f, result)
 		}
 	}) {
@@ -395,12 +391,12 @@ func (c *ACPClient) cancelTurnAndWait(opID string, wait time.Duration, onFrame f
 
 func (c *ACPClient) cancelConfirmed(f frame, opID string) bool {
 	switch f.Op {
-	case "cancel_ack":
-		return f.OpID == opID && (f.Status == "removed" || f.Status == "unknown")
-	case "queue_state":
+	case bridgeOpCancelAck:
+		return f.OpID == opID && (f.Status == cancelAckRemoved || f.Status == cancelAckUnknown)
+	case bridgeOpQueueState:
 		return f.Busy != nil && !*f.Busy
-	case "event":
-		if f.ev.Type != "prompt_done" {
+	case bridgeOpEvent:
+		if f.ev.Type != bridgeEventPromptDone {
 			return false
 		}
 		if f.OpID != "" && (opID == "" || f.OpID == opID) {

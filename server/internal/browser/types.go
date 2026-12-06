@@ -19,23 +19,23 @@ type Frame struct {
 
 // MouseEvent is a pointer event forwarded from the client to the page.
 type MouseEvent struct {
-	Type       string  // "move" | "down" | "up" | "wheel"
-	X          float64 `json:"x"`
-	Y          float64 `json:"y"`
-	Button     string  `json:"button"`     // "left" | "middle" | "right" | "none"
-	Buttons    int     `json:"buttons"`    // bitmask of pressed buttons
-	ClickCount int     `json:"clickCount"` // for double-click etc.
-	DeltaX     float64 `json:"deltaX"`     // wheel
-	DeltaY     float64 `json:"deltaY"`     // wheel
+	Type       MouseEventType // "move" | "down" | "up" | "wheel"
+	X          float64        `json:"x"`
+	Y          float64        `json:"y"`
+	Button     MouseButton    `json:"button"`     // "left" | "middle" | "right" | "none"
+	Buttons    int            `json:"buttons"`    // bitmask of pressed buttons
+	ClickCount int            `json:"clickCount"` // for double-click etc.
+	DeltaX     float64        `json:"deltaX"`     // wheel
+	DeltaY     float64        `json:"deltaY"`     // wheel
 }
 
 // KeyEvent is a keyboard event forwarded from the client to the page.
 type KeyEvent struct {
-	Type    string `json:"type"`    // "down" | "up" | "char"
-	Key     string `json:"key"`     // KeyboardEvent.key
-	Code    string `json:"code"`    // KeyboardEvent.code
-	Text    string `json:"text"`    // resulting text (for char)
-	KeyCode int    `json:"keyCode"` // windows virtual key code (best effort)
+	Type    KeyEventType `json:"type"`    // "down" | "up" | "char"
+	Key     string       `json:"key"`     // KeyboardEvent.key
+	Code    string       `json:"code"`    // KeyboardEvent.code
+	Text    string       `json:"text"`    // resulting text (for char)
+	KeyCode int          `json:"keyCode"` // windows virtual key code (best effort)
 }
 
 // Pick is a DOM element the user selected in inspect mode.

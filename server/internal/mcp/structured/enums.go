@@ -35,18 +35,6 @@ const (
 	testResultStatusAliasSkip    testResultStatusAlias = "skip"
 )
 
-// reviewDecision identifies the decision reported by a structured review.
-//
-//grasp:enum
-type reviewDecision string
-
-const (
-	reviewDecisionApprove             reviewDecision = "approve"
-	reviewDecisionApproveWithComments reviewDecision = "approve_with_comments"
-	reviewDecisionRequestChanges      reviewDecision = "request_changes"
-	reviewDecisionReject              reviewDecision = "reject"
-)
-
 // findingSeverity is the severity of a structured review finding.
 //
 //grasp:enum

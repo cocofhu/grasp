@@ -11,7 +11,7 @@ import (
 
 // UsageStatus describes the actual turn, including failures with no reply text.
 func (r *ChatResult) UsageStatus(err error) models.TokenLedgerStatus {
-	if errors.Is(err, context.Canceled) || r.StopReason == "cancelled" {
+	if errors.Is(err, context.Canceled) || r.StopReason == acpStopCancelled {
 		return models.TokenLedgerStatusCancelled
 	}
 	if err != nil || r.Failed || r.Interrupted || strings.TrimSpace(r.ErrorText) != "" {
@@ -44,7 +44,7 @@ func MergeAttemptUsage(previous, current *ChatResult) *ChatResult {
 // callers can distinguish "reported 0" from "not reported". By-model is always
 // non-nil when total is non-nil (may be empty for `{}`).
 func parsePromptDoneUsage(raw json.RawMessage, bridgeModel string) (*models.TokenUsage, models.TokenUsageByModel) {
-	if len(raw) == 0 || string(raw) == "null" {
+	if len(raw) == 0 || string(raw) == jsonNull {
 		return nil, nil
 	}
 	var byModel map[string]models.TokenUsage

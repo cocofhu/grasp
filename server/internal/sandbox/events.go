@@ -11,6 +11,8 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
+const jsonNull = "null"
+
 // Liveness is one {op:"liveness"} heartbeat: what the bridge's no-activity
 // watchdog sees while the turn runs.
 type Liveness struct {
@@ -79,7 +81,7 @@ type ChatResult struct {
 	// on every frame of the turn.
 	OpID string `json:"-"`
 	// StopReason is prompt_done.stopReason (empty when the turn never finished).
-	StopReason string `json:"-"`
+	StopReason ACPStopReason `json:"-"`
 	// Interrupted marks a turn that did not finish on its own: the bridge
 	// watchdog timed it out, it was cancelled, or this client gave up after its
 	// idle window. Narration is partial; ErrorText carries the reason.
@@ -183,9 +185,9 @@ type ACPPlan struct {
 }
 
 type ACPPlanEntry struct {
-	Content  string `json:"content"`
-	Status   string `json:"status,omitempty"`
-	Priority string `json:"priority,omitempty"`
+	Content  string        `json:"content"`
+	Status   acpPlanStatus `json:"status,omitempty"`
+	Priority string        `json:"priority,omitempty"`
 }
 
 type ACPToolCall struct {
@@ -214,16 +216,16 @@ var planToolNames = map[string]bool{
 
 // normalizeSessionUpdate normalises agent version differences into
 // snake_case kind + a flattened map (nested sessionUpdate object lifted up).
-func normalizeSessionUpdate(update json.RawMessage) (kind string, flat map[string]any) {
+func normalizeSessionUpdate(update json.RawMessage) (kind ACPSessionUpdate, flat map[string]any) {
 	if len(update) == 0 {
-		return "", nil
+		return acpUpdateUnset, nil
 	}
 	var raw map[string]any
 	if err := json.Unmarshal(update, &raw); err != nil {
-		return "", nil
+		return acpUpdateUnset, nil
 	}
 	flat = mergeNested(raw)
-	kind = normalizeKindString(extractKindString(flat))
+	kind = ACPSessionUpdate(normalizeKindString(extractKindString(flat)))
 	return kind, flat
 }
 
@@ -288,13 +290,13 @@ func normalizeKindString(s string) string {
 	return b.String()
 }
 
-func isToolKind(k string) bool {
+func isToolKind(k ACPSessionUpdate) bool {
 	switch k {
-	case "tool_call", "tool_call_update", "toolcall", "toolcall_update",
-		"mcp_tool_call", "mcp_tool_call_update":
+	case acpUpdateToolCall, acpUpdateToolCallUpdate, acpUpdateToolCallLegacy, acpUpdateToolCallUpdateLegacy,
+		acpUpdateMCPToolCall, acpUpdateMCPToolCallUpdate:
 		return true
 	}
-	return strings.Contains(k, "tool_call") || strings.Contains(k, "toolcall")
+	return strings.Contains(string(k), string(acpUpdateToolCall)) || strings.Contains(string(k), string(acpUpdateToolCallLegacy))
 }
 
 // AcpEvents flattens an aggregated ChatResult into the ordered AcpEvent
@@ -329,7 +331,7 @@ func (r *ChatResult) AcpEvents() []models.AcpEvent {
 	if r.Plan != nil && len(r.Plan.Entries) > 0 {
 		var lines []string
 		for _, e := range r.Plan.Entries {
-			lines = append(lines, "- ["+e.Status+"] "+e.Content)
+			lines = append(lines, "- ["+string(e.Status)+"] "+e.Content)
 		}
 		ev = append(ev, models.AcpEvent{T: t, Kind: models.AcpKindPlan, Text: strings.Join(lines, "\n")})
 		t++
@@ -354,30 +356,30 @@ func (r *ChatResult) AcpEvents() []models.AcpEvent {
 	return ev
 }
 
-func dispatchSessionUpdate(kind string, flat map[string]any, result *ChatResult) {
+func dispatchSessionUpdate(kind ACPSessionUpdate, flat map[string]any, result *ChatResult) {
 	if result == nil || flat == nil {
 		return
 	}
 	switch {
-	case kind == "agent_message_chunk":
+	case kind == acpUpdateMessage:
 		if t := extractContentText(flat["content"]); t != "" {
 			result.addMessage(t)
 		}
-	case kind == "agent_thought_chunk":
+	case kind == acpUpdateThought:
 		if t := extractContentText(flat["content"]); t != "" {
 			result.Thought += t
 			result.addText(models.AcpPartThought, t)
 			result.paragraph = true
 		}
-	case kind == "plan":
+	case kind == acpUpdatePlan:
 		if entries := extractPlanEntries(flat); len(entries) > 0 {
 			result.Plan = &ACPPlan{Entries: entries}
 		}
-	case kind == "available_commands_update":
+	case kind == acpUpdateCommands:
 		if cmds := extractCommands(flat); len(cmds) > 0 {
 			result.Commands = cmds
 		}
-	case kind == "current_mode_update", kind == "session_info_update":
+	case kind == acpUpdateMode, kind == acpUpdateSessionInfo:
 		// silent meta
 	case isToolKind(kind):
 		applyToolCall(flat, result)
@@ -530,19 +532,19 @@ func convertPlanEntries(raw any) []ACPPlanEntry {
 	return out
 }
 
-func normalizeStatus(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
-	switch s {
-	case "":
-		return "pending"
-	case "in-progress", "running", "executing":
-		return "in_progress"
-	case "complete", "success", "done":
-		return "completed"
-	case "canceled":
-		return "cancelled"
+func normalizeStatus(s string) acpPlanStatus {
+	status := acpPlanStatus(strings.ToLower(strings.TrimSpace(s)))
+	switch status {
+	case acpPlanUnset:
+		return acpPlanPending
+	case acpPlanInProgressLegacy, acpPlanRunning, acpPlanExecuting:
+		return acpPlanInProgress
+	case acpPlanComplete, acpPlanSuccess, acpPlanDone:
+		return acpPlanCompleted
+	case acpPlanCanceledLegacy:
+		return acpPlanCancelled
 	}
-	return s
+	return status
 }
 
 func extractCommands(flat map[string]any) []ACPCommand {
@@ -616,7 +618,7 @@ func rawField(m map[string]any, keys ...string) json.RawMessage {
 			continue
 		}
 		buf, err := json.Marshal(v)
-		if err != nil || len(buf) == 0 || string(buf) == "null" {
+		if err != nil || len(buf) == 0 || string(buf) == jsonNull {
 			continue
 		}
 		return json.RawMessage(buf)

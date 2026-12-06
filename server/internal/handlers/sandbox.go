@@ -175,7 +175,7 @@ func (h *Handlers) DestroySandbox(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+	c.JSON(http.StatusOK, gin.H{"status": deletionResultDeleted})
 }
 
 // CleanupSandboxes saves and releases idle sandboxes across every purpose.

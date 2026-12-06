@@ -5,18 +5,20 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/previewexpose"
 )
 
 // IDs are durable routing keys, not backend names. Keep the old entry while
 // its sandboxes exist. Secrets can be supplied through APIKeyEnv.
 type GatewayConnectionConfig struct {
-	ID            string               `yaml:"id"`
-	URL           string               `yaml:"url"`
-	APIKey        string               `yaml:"api_key" json:"-"`
-	APIKeyEnv     string               `yaml:"api_key_env"`
-	Transport     string               `yaml:"transport"`
-	Profile       string               `yaml:"profile"`
-	PreviewExpose *PreviewExposeConfig `yaml:"preview_expose"`
+	ID            string                         `yaml:"id"`
+	URL           string                         `yaml:"url"`
+	APIKey        string                         `yaml:"api_key" json:"-"`
+	APIKeyEnv     string                         `yaml:"api_key_env"`
+	Transport     previewexpose.GatewayTransport `yaml:"transport"`
+	Profile       string                         `yaml:"profile"`
+	PreviewExpose *PreviewExposeConfig           `yaml:"preview_expose"`
 }
 
 var gatewayIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
@@ -29,11 +31,11 @@ func (s SandboxConfig) PreviewProxyHardening() bool {
 }
 
 func (s SandboxConfig) UsesGatewayTransport() bool {
-	if s.GatewayTransport == "gateway" {
+	if s.GatewayTransport == previewexpose.TransportGateway {
 		return true
 	}
 	for _, g := range s.Gateways {
-		if g.Transport == "gateway" || g.Transport == "" {
+		if g.Transport == previewexpose.TransportGateway || g.Transport == previewexpose.TransportUnset {
 			return true
 		}
 	}
@@ -41,12 +43,12 @@ func (s SandboxConfig) UsesGatewayTransport() bool {
 }
 
 func (s SandboxConfig) ValidateGateways() error {
-	if err := validateGatewayConnection("legacy", s.GatewayURL, s.GatewayTransport, s.GatewayAPIKey, ""); err != nil {
+	if err := validateGatewayConnection(previewexpose.LegacyGatewayID, s.GatewayURL, s.GatewayTransport, s.GatewayAPIKey, ""); err != nil {
 		return err
 	}
 	ids, urls := map[string]bool{}, map[string]bool{}
 	for _, g := range s.Gateways {
-		if !gatewayIDPattern.MatchString(g.ID) || g.ID == "legacy" || ids[g.ID] {
+		if !gatewayIDPattern.MatchString(g.ID) || g.ID == previewexpose.LegacyGatewayID || ids[g.ID] {
 			return fmt.Errorf("sandbox.gateways: invalid or duplicate id %q", g.ID)
 		}
 		ids[g.ID] = true
@@ -65,15 +67,15 @@ func (s SandboxConfig) ValidateGateways() error {
 	return nil
 }
 
-func validateGatewayConnection(id, rawURL, transport, key, keyEnv string) error {
+func validateGatewayConnection(id, rawURL string, transport previewexpose.GatewayTransport, key, keyEnv string) error {
 	u, err := url.Parse(rawURL)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+	if err != nil || u.Host == "" || !previewexpose.HTTPScheme(u.Scheme).Valid() || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		return fmt.Errorf("sandbox gateway %q requires an HTTP(S) URL without credentials, query or fragment", id)
 	}
-	if transport != "" && transport != "direct" && transport != "gateway" {
+	if transport != previewexpose.TransportUnset && transport != previewexpose.TransportDirect && transport != previewexpose.TransportGateway {
 		return fmt.Errorf("sandbox gateway %q transport must be direct or gateway", id)
 	}
-	if transport == "gateway" && strings.TrimSpace(key) == "" && strings.TrimSpace(keyEnv) == "" {
+	if transport == previewexpose.TransportGateway && strings.TrimSpace(key) == "" && strings.TrimSpace(keyEnv) == "" {
 		return fmt.Errorf("sandbox gateway %q transport requires an API key", id)
 	}
 	if strings.ContainsAny(key, "\r\n") {

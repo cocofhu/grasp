@@ -12,6 +12,8 @@ import (
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
+const booleanTextFalse = "false"
+
 func (c *acpProvider) buildAgentPrompt(req NodeReq, seeded []string, sb *sandbox.Sandbox) string {
 	l := req.Language
 	var b strings.Builder
@@ -163,7 +165,7 @@ func runInputSeed(req NodeReq) string {
 			continue
 		}
 		text := strings.TrimSpace(models.VarDisplayText(v))
-		if text == "" || text == "false" {
+		if text == "" || text == booleanTextFalse {
 			continue
 		}
 		if !wrote {

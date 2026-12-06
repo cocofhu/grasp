@@ -1,5 +1,7 @@
 package models
 
+import "github.com/cocofhu/grasp/internal/filestore"
+
 // ArtifactKind describes the content of an Artifact, ArtifactVersion or ArtifactAttachment.
 //
 //grasp:enum
@@ -12,7 +14,7 @@ const (
 	ArtifactKindJSON     ArtifactKind = "json"
 	ArtifactKindYAML     ArtifactKind = "yaml"
 	ArtifactKindHTML     ArtifactKind = "html"
-	ArtifactKindImage    ArtifactKind = "image"
+	ArtifactKindImage    ArtifactKind = filestore.ArtifactImageKind
 	ArtifactKindPDF      ArtifactKind = "pdf"
 	ArtifactKindAudio    ArtifactKind = "audio"
 	ArtifactKindVideo    ArtifactKind = "video"

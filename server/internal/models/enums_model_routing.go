@@ -1,5 +1,7 @@
 package models
 
+import "github.com/cocofhu/grasp/internal/modelrouting"
+
 // ModelBindingKind describes how a model selection resolves its credential.
 //
 //grasp:enum
@@ -7,9 +9,9 @@ type ModelBindingKind string
 
 const (
 	ModelBindingUnset         ModelBindingKind = ""
-	ModelBindingPlatform      ModelBindingKind = "platform"
-	ModelBindingConnection    ModelBindingKind = "connection"
-	ModelBindingConfiguration ModelBindingKind = "configuration"
+	ModelBindingPlatform      ModelBindingKind = modelrouting.BindingPlatform
+	ModelBindingConnection    ModelBindingKind = modelrouting.BindingConnection
+	ModelBindingConfiguration ModelBindingKind = modelrouting.BindingConfiguration
 )
 
 // ModelRoutingState is the activation state of a saved connection or configuration.
@@ -19,8 +21,8 @@ type ModelRoutingState string
 
 const (
 	ModelRoutingStateUnset    ModelRoutingState = ""
-	ModelRoutingStateActive   ModelRoutingState = "active"
-	ModelRoutingStateDisabled ModelRoutingState = "disabled"
+	ModelRoutingStateActive   ModelRoutingState = modelrouting.RoutingActive
+	ModelRoutingStateDisabled ModelRoutingState = modelrouting.RoutingDisabled
 )
 
 // ModelCatalogSource identifies how a model entered a connection's catalog.
@@ -51,6 +53,6 @@ type ModelAuthScheme string
 
 const (
 	ModelAuthUnset  ModelAuthScheme = ""
-	ModelAuthBearer ModelAuthScheme = "bearer"
-	ModelAuthAPIKey ModelAuthScheme = "x-api-key"
+	ModelAuthBearer ModelAuthScheme = modelrouting.AuthBearer
+	ModelAuthAPIKey ModelAuthScheme = modelrouting.AuthAPIKey
 )

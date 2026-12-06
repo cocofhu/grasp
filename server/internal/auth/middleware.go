@@ -7,11 +7,14 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
-
-	"github.com/gin-gonic/gin"
+	"github.com/cocofhu/grasp/internal/previewexpose"
 )
+
+const fetchDestDocument = "document"
 
 var apiWhitelist = map[string]struct{}{
 	"/api/auth/login":  {},
@@ -48,7 +51,7 @@ func (s *Service) APIMiddleware() gin.HandlerFunc {
 // SandboxRedirectMiddleware redirects unauthenticated browser requests to /login.
 func (s *Service) SandboxRedirectMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		topLevelNavigation := c.Request.Method == http.MethodGet && c.GetHeader("Sec-Fetch-Dest") == "document"
+		topLevelNavigation := c.Request.Method == http.MethodGet && c.GetHeader("Sec-Fetch-Dest") == fetchDestDocument
 		if !topLevelNavigation && rejectCrossOrigin(c) {
 			return
 		}
@@ -127,7 +130,7 @@ func sessionOriginAllowed(c *gin.Context) bool {
 		return true
 	}
 	u, err := url.Parse(origin)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+	if err != nil || !previewexpose.HTTPScheme(u.Scheme).Valid() {
 		return false
 	}
 	// The scheme is not compared: a TLS-terminating proxy may omit
@@ -154,7 +157,7 @@ func requestHostPort(host, scheme string) string {
 }
 
 func defaultPort(scheme string) string {
-	if scheme == "https" {
+	if scheme == string(previewexpose.SchemeHTTPS) {
 		return "443"
 	}
 	return "80"

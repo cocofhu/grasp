@@ -40,8 +40,8 @@ func CodeBuddySettingsForEnv(backend models.AcpBackend, env map[string]string) m
 	if NormalizeBackend(string(backend)) != models.AcpBackendCodeBuddy {
 		return nil
 	}
-	region := strings.ToLower(strings.TrimSpace(env[EnvCodeBuddyRegion]))
-	if region != "staging" {
+	region := codeBuddyRegion(strings.ToLower(strings.TrimSpace(env[EnvCodeBuddyRegion])))
+	if region != codeBuddyRegionStaging {
 		return nil
 	}
 	endpoint := strings.TrimSpace(env[EnvCodeBuddyBaseURL])
@@ -49,10 +49,10 @@ func CodeBuddySettingsForEnv(backend models.AcpBackend, env map[string]string) m
 		endpoint = CodeBuddyStagingEndpoint
 	}
 	return map[string]any{
-		"envRouteMode": "staging",
+		"envRouteMode": string(codeBuddyRegionStaging),
 		"endpoint":     endpoint,
 		"env": map[string]string{
-			EnvCodeBuddyInternet: "public",
+			EnvCodeBuddyInternet: string(codeBuddyRegionPublic),
 		},
 	}
 }
@@ -350,11 +350,11 @@ func mergeRegionEnv(backend models.AcpBackend, env map[string]string) error {
 }
 
 func mergeKimiCodeRegion(env map[string]string) error {
-	switch strings.ToLower(strings.TrimSpace(env[EnvKimiCodeRegion])) {
-	case "cn", "china", "domestic", "internal":
-		env[EnvKimiCodeRegion] = "cn"
-	case "", "intl", "international", "public", "global", "ai":
-		env[EnvKimiCodeRegion] = "intl"
+	switch kimiCodeRegion(strings.ToLower(strings.TrimSpace(env[EnvKimiCodeRegion]))) {
+	case kimiRegionCN, kimiRegionChina, kimiRegionDomestic, kimiRegionInternal:
+		env[EnvKimiCodeRegion] = string(kimiRegionCN)
+	case kimiRegionUnset, kimiRegionIntl, kimiRegionInternational, kimiRegionPublic, kimiRegionGlobal, kimiRegionAI:
+		env[EnvKimiCodeRegion] = string(kimiRegionIntl)
 	default:
 		return prompts.NewError(prompts.RuntimeKimiRegionUnknown, nil)
 	}
@@ -369,27 +369,27 @@ func mergeCodeBuddyRegion(env map[string]string) {
 	explicitInternet := strings.TrimSpace(env[EnvCodeBuddyInternet]) != ""
 	explicitBase := strings.TrimSpace(env[EnvCodeBuddyBaseURL]) != ""
 
-	switch region {
-	case "", "public", "intl", "international":
+	switch codeBuddyRegion(region) {
+	case codeBuddyRegionUnset, codeBuddyRegionPublic, codeBuddyRegionIntl, codeBuddyRegionInternational:
 		if !explicitInternet {
-			env[EnvCodeBuddyInternet] = "public"
+			env[EnvCodeBuddyInternet] = string(codeBuddyRegionPublic)
 		}
-	case "internal", "cn", "china":
+	case codeBuddyRegionInternal, codeBuddyRegionCN, codeBuddyRegionChina:
 		if !explicitInternet {
-			env[EnvCodeBuddyInternet] = "internal"
+			env[EnvCodeBuddyInternet] = string(codeBuddyRegionInternal)
 		}
-	case "ioa":
+	case codeBuddyRegionIOA:
 		if !explicitInternet {
-			env[EnvCodeBuddyInternet] = "ioa"
+			env[EnvCodeBuddyInternet] = string(codeBuddyRegionIOA)
 		}
-	case "staging":
+	case codeBuddyRegionStaging:
 		// Staging needs settings.json envRouteMode+endpoint (BASE_URL alone
 		// hits the wrong chat path). Mark via region; config-home writer applies it.
 		if !explicitInternet {
-			env[EnvCodeBuddyInternet] = "public"
+			env[EnvCodeBuddyInternet] = string(codeBuddyRegionPublic)
 		}
 		_ = explicitBase // keep any user BASE_URL; do not invent one for staging
-		env[EnvCodeBuddyRegion] = "staging"
+		env[EnvCodeBuddyRegion] = string(codeBuddyRegionStaging)
 	default:
 		// Unknown region alias: leave as-is; if it looks like an official
 		// INTERNET_ENVIRONMENT value already present, keep it.
@@ -404,12 +404,12 @@ func mergeTraeRegion(env map[string]string) {
 		env[EnvTraeRegion],
 	)))
 	explicitHost := strings.TrimSpace(env[EnvTraeCLIHost]) != ""
-	switch region {
-	case "intl", "international", "public", "ai":
+	switch traeRegion(region) {
+	case traeRegionIntl, traeRegionInternational, traeRegionPublic, traeRegionAI:
 		if !explicitHost {
 			env[EnvTraeCLIHost] = TraeIntlHost
 		}
-	case "", "cn", "china", "internal":
+	case traeRegionUnset, traeRegionCN, traeRegionChina, traeRegionInternal:
 		// CN is the default for the sandbox Trae install (docs.trae.cn); do not
 		// force TRAECLI_HOST so enterprise custom domains remain unsettable.
 	default:

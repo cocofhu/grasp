@@ -10,6 +10,8 @@ import (
 	"strconv"
 )
 
+const desktopModeBrowser = "browser"
+
 // DesktopStatus is the sandbox GET /api/desktop/status body.
 type DesktopStatus struct {
 	Mode           string   `json:"mode"`
@@ -23,7 +25,7 @@ type DesktopStatus struct {
 
 // browserDesktop is what a runtime bundle without the desktop API reports.
 func browserDesktop() DesktopStatus {
-	return DesktopStatus{Mode: "browser", Holder: "agent", Apps: []string{}}
+	return DesktopStatus{Mode: desktopModeBrowser, Holder: "agent", Apps: []string{}}
 }
 
 // GetDesktopStatus reads the desktop status. Older runtime bundles answer

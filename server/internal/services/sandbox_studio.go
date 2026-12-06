@@ -19,9 +19,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-const (
-	acpStudioStopReasonRefusal = "refusal"
-)
+const ()
 
 func firstRepoURL(repos []models.SessionRepo) string {
 	if len(repos) == 0 {
@@ -120,7 +118,7 @@ func (s *SandboxService) ChatWithTimeout(ctx context.Context, id uint, text stri
 	// nil error for callers that inspect Interrupted; this usage-only API must
 	// surface an unexpected interruption before discarding that flag. Explicit
 	// cancellation and terminal timeout outcomes retain their existing handling.
-	if err == nil && result.Interrupted && result.StopReason == "" && chatCtx.Err() == nil {
+	if err == nil && result.Interrupted && result.StopReason == sandbox.ACPStopUnset && chatCtx.Err() == nil {
 		var closed error
 		if !ls.acp.IsConnected() {
 			closed = sandbox.ErrConnClosed
@@ -141,7 +139,7 @@ func (s *SandboxService) ChatWithTimeout(ctx context.Context, id uint, text stri
 		switch failure := strings.TrimSpace(result.ErrorText); {
 		case failure != "":
 			err = errors.New(failure)
-		case result.StopReason == acpStudioStopReasonRefusal:
+		case result.StopReason == sandbox.ACPStopRefusal:
 			err = prompts.NewError(prompts.StatusTurnRefused, nil)
 		default:
 			err = prompts.NewError(prompts.StatusTurnFailed, nil)

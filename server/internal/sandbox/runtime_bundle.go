@@ -150,12 +150,12 @@ func parseManifestText(s string) (RuntimeManifest, error) {
 		if !ok {
 			continue
 		}
-		switch k {
-		case "version":
+		switch runtimeManifestField(k) {
+		case manifestVersion:
 			m.Version = v
-		case "arch":
+		case manifestArch:
 			m.Arch = v
-		case "min_image":
+		case manifestMinImage:
 			minImage = v
 		}
 	}

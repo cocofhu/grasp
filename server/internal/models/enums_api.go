@@ -149,3 +149,15 @@ const (
 	AgentModelModePlatform   AgentModelMode = "platform"
 	AgentModelModeConnection AgentModelMode = "connection"
 )
+
+// ReviewDecision identifies the decision reported by a structured review.
+//
+//grasp:enum
+type ReviewDecision string
+
+const (
+	ReviewDecisionApprove             ReviewDecision = "approve"
+	ReviewDecisionApproveWithComments ReviewDecision = "approve_with_comments"
+	ReviewDecisionRequestChanges      ReviewDecision = "request_changes"
+	ReviewDecisionReject              ReviewDecision = "reject"
+)
