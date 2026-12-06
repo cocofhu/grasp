@@ -4,6 +4,8 @@ import "slices"
 
 // Code is a stable API error code. Declare every value in codes.go; the
 // browser translates it from web/src/locales/*/errors.json.
+//
+//grasp:enum
 type Code string
 
 // Codes currently translated by the API error catalog.

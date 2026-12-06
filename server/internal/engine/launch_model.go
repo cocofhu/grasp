@@ -141,7 +141,8 @@ func (e *Engine) applyVisitLaunchModel(conv *models.ReactConversation, run *mode
 	conv.CurrentModelSet = true
 	conv.CurrentReasoningEffort = run.LaunchReasoningEffort
 	conv.CurrentServiceTier = run.LaunchServiceTier
-	conv.ModelNotice = ""
+	var noNotice apperr.Code
+	conv.ModelNotice = noNotice
 }
 
 // previousOpenConversation is the dialogue carried into this visit when the

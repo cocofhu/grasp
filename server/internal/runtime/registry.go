@@ -139,13 +139,14 @@ func (r *ProviderRegistry) providerFor(req NodeReq) (ExecProvider, error) {
 // AlignChatRoute forwards a visit model switch to the backend that owns the
 // parked session. Providers without the capability leave the choice untouched.
 func (r *ProviderRegistry) AlignChatRoute(ctx context.Context, req NodeReq) (apperr.Code, bool, error) {
+	var noNotice apperr.Code
 	p, err := r.providerFor(req)
 	if err != nil {
-		return "", false, err
+		return noNotice, false, err
 	}
 	aligner, ok := p.(ChatRouteAligner)
 	if !ok {
-		return "", false, nil
+		return noNotice, false, nil
 	}
 	return aligner.AlignChatRoute(ctx, req)
 }

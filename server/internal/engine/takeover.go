@@ -17,17 +17,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// Takeover error codes (HTTP 409 bodies; 404 for the not-found pair).
-const (
-	TakeoverNotAutoNode    = apperr.NotAutoNode
-	TakeoverNodeNotCurrent = apperr.NodeNotCurrent
-	TakeoverNodeFinishing  = apperr.NodeFinishing
-	TakeoverRunNotRunning  = apperr.RunNotRunning
-	TakeoverServerHalting  = apperr.ServerHalting
-	TakeoverRunNotFound    = apperr.RunNotFound
-	TakeoverNodeNotFound   = apperr.NodeNotFound
-)
-
 // Takeover result statuses.
 const (
 	TakeoverStatusTakenOver     = "taken_over"
@@ -53,7 +42,7 @@ func (e *TakeoverError) Error() string { return string(e.Code) + ": " + e.Messag
 
 // NotFound reports whether the error maps to HTTP 404.
 func (e *TakeoverError) NotFound() bool {
-	return e.Code == TakeoverRunNotFound || e.Code == TakeoverNodeNotFound
+	return e.Code == apperr.RunNotFound || e.Code == apperr.NodeNotFound
 }
 
 // TakeoverResult is the 200 body of a takeover request.
@@ -130,18 +119,18 @@ func (e *Engine) settleAutoAgent(runID, nodeID string, ar *autoRun) bool {
 func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResult, error) {
 	res := TakeoverResult{RunID: runID, NodeID: nodeID, Mode: models.NodeModeManual}
 	if e.IsHalted() {
-		return res, &TakeoverError{Code: TakeoverServerHalting, Message: "the server is shutting down"}
+		return res, &TakeoverError{Code: apperr.ServerHalting, Message: "the server is shutting down"}
 	}
 	var run models.Run
 	if err := e.db.First(&run, "id = ?", runID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return res, &TakeoverError{Code: TakeoverRunNotFound, Message: "run not found"}
+			return res, &TakeoverError{Code: apperr.RunNotFound, Message: "run not found"}
 		}
 		return res, err
 	}
 	node := run.Graph.FindNode(nodeID)
 	if node == nil {
-		return res, &TakeoverError{Code: TakeoverNodeNotFound, Message: "node not found"}
+		return res, &TakeoverError{Code: apperr.NodeNotFound, Message: "node not found"}
 	}
 	var sr models.StateRun
 	hasSR := e.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
@@ -154,7 +143,7 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 		return res, &TakeoverError{Code: code, Message: msg, Current: cur}
 	}
 	if node.Type != models.NodeTypeAgent || node.Caps == nil || node.Caps.Clarify() {
-		return refuse(TakeoverNotAutoNode, "only an automatic Agent node can be taken over")
+		return refuse(apperr.NotAutoNode, "only an automatic Agent node can be taken over")
 	}
 	staleIter := iteration > 0 && hasSR && iteration != sr.Iteration
 	// Idempotent: this visit is already manual (taken over, or parked in its
@@ -177,12 +166,12 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 	switch run.Status {
 	case models.RunStatusRunning:
 	case models.RunStatusWaitingHuman:
-		return refuse(TakeoverNodeNotCurrent, "the node is not the one currently running")
+		return refuse(apperr.NodeNotCurrent, "the node is not the one currently running")
 	default:
-		return refuse(TakeoverRunNotRunning, "the run is not running: "+string(run.Status))
+		return refuse(apperr.RunNotRunning, "the run is not running: "+string(run.Status))
 	}
 	if !hasSR || staleIter || sr.Status != models.NodeRunStatusRunning {
-		return refuse(TakeoverNodeNotCurrent, "the node is not the one currently running")
+		return refuse(apperr.NodeNotCurrent, "the node is not the one currently running")
 	}
 
 	e.autoMu.Lock()
@@ -196,7 +185,7 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 	}
 	if ar == nil || ar.iter != sr.Iteration || ar.state != autoRunning {
 		e.autoMu.Unlock()
-		return refuse(TakeoverNodeFinishing, "the node is settling or moving on; refresh and try again")
+		return refuse(apperr.NodeFinishing, "the node is settling or moving on; refresh and try again")
 	}
 	now := time.Now()
 	upd := e.db.Model(&models.StateRun{}).
@@ -219,9 +208,9 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 		// report the terminal run, not a retryable "finishing".
 		if st := e.runStatus(runID); !st.IsActive() {
 			cur.RunStatus = st
-			return refuse(TakeoverRunNotRunning, "the run is not running: "+string(st))
+			return refuse(apperr.RunNotRunning, "the run is not running: "+string(st))
 		}
-		return refuse(TakeoverNodeFinishing, "the node is settling or moving on; refresh and try again")
+		return refuse(apperr.NodeFinishing, "the node is settling or moving on; refresh and try again")
 	}
 	ar.state = autoTaken
 	ar.cancel(runtime.ErrNodeTakenOver)
@@ -345,7 +334,8 @@ func (e *Engine) seedTakeoverConversation(runID string, node *models.Node, iter 
 		conv.AppliedConfigurationID, conv.AppliedModelID, conv.AppliedReasoningEffort = "", "", ""
 		conv.AppliedServiceTier = ""
 		conv.AppliedModelSet = false
-		conv.ModelNotice = ""
+		var noNotice apperr.Code
+		conv.ModelNotice = noNotice
 		logDB(e.db.Save(&conv), runID, "reopen takeover conversation")
 		return
 	}

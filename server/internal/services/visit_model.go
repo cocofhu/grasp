@@ -102,7 +102,8 @@ func SetVisitModel(db *gorm.DB, agent Agent, runID, nodeID string, iteration int
 	conv.CurrentModelSet = true
 	conv.CurrentReasoningEffort = storedEffort
 	conv.CurrentServiceTier = storedTier
-	conv.ModelNotice = ""
+	var noNotice apperr.Code
+	conv.ModelNotice = noNotice
 	return visitModelChoice(conv, backend, tiers), nil
 }
 

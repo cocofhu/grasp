@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -297,7 +298,7 @@ func TestTakeoverCASLostToCancelIsRunNotRunning(t *testing.T) {
 	if !fired {
 		t.Fatal("hook never fired")
 	}
-	if code := takeoverCode(t, err); code != TakeoverRunNotRunning {
+	if code := takeoverCode(t, err); code != apperr.RunNotRunning {
 		t.Fatalf("code=%s, want run_not_running", code)
 	}
 	if err.(*TakeoverError).Current.RunStatus != "cancelled" {
@@ -323,7 +324,7 @@ func TestRunAutoAgentPanicSettles(t *testing.T) {
 	if left != 0 {
 		t.Fatalf("autoRuns still holds %d entries after a provider panic", left)
 	}
-	if code := takeoverCode(t, firstErr(env.eng.TakeoverNode(run.ID, "impl", 0))); code != TakeoverNodeFinishing {
+	if code := takeoverCode(t, firstErr(env.eng.TakeoverNode(run.ID, "impl", 0))); code != apperr.NodeFinishing {
 		t.Fatalf("code=%s, want node_finishing", code)
 	}
 }
