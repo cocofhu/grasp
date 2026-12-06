@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   ACP_BACKENDS,
+  configurationSites,
+  defaultConfigurationSite,
   getRegionPolicy,
   isManagedRegionKey,
   normalizeRegions,
@@ -101,6 +103,16 @@ describe('region policy', () => {
       site: 'domestic',
       special: false,
     })
+  })
+
+  it('lists model group sites, with iOA only for CodeBuddy', () => {
+    expect(configurationSites('codebuddy').map((item) => item.id)).toEqual(['internal', 'public', 'ioa'])
+    expect(configurationSites('trae').map((item) => item.id)).toEqual(['cn', 'intl'])
+    expect(configurationSites('kimi_code').map((item) => item.id)).toEqual(['cn', 'intl'])
+    expect(configurationSites('cursor')).toEqual([])
+    expect(defaultConfigurationSite('codebuddy')).toBe('public')
+    expect(defaultConfigurationSite('opencode')).toBe('')
+    expect(getRegionPolicy('codebuddy')?.options.map((item) => item.id)).not.toContain('ioa')
   })
 
   it('recognizes managed keys only', () => {

@@ -9,8 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -59,13 +61,13 @@ type agentScope struct {
 func (b *AgentCredentialBroker) scope(runID, nodeID string) (agentScope, error) {
 	row, ok := b.sandboxOf(runID, nodeID)
 	if !ok || strings.TrimSpace(row.Name) == "" {
-		return agentScope{}, errors.New("当前沙箱未就绪，稍后再试")
+		return agentScope{}, prompts.NewError(prompts.CredentialSandboxUnavailable, nil)
 	}
 	sc := agentScope{sandbox: row}
 	if strings.HasPrefix(runID, models.SoloArtifactRunPrefix) {
 		var session models.SoloSession
 		if row.ThreadID == "" || b.db.Select("id", "user_id").Where("id = ?", row.ThreadID).First(&session).Error != nil || session.UserID == "" {
-			return agentScope{}, errors.New("找不到当前会话")
+			return agentScope{}, prompts.NewError(prompts.CredentialSessionUnavailable, nil)
 		}
 		sc.viewer = session.UserID
 	}
@@ -106,7 +108,7 @@ func (b *AgentCredentialBroker) placement(credentialID, sandboxName string) (mod
 }
 
 // ListAgentCredentials lists what the scope may use, without secrets.
-func (b *AgentCredentialBroker) ListAgentCredentials(runID, nodeID string) ([]mcp.AgentCredential, error) {
+func (b *AgentCredentialBroker) ListAgentCredentials(runID, nodeID string, l lang.Tag) ([]mcp.AgentCredential, error) {
 	sc, err := b.scope(runID, nodeID)
 	if err != nil {
 		return nil, err
@@ -119,8 +121,8 @@ func (b *AgentCredentialBroker) ListAgentCredentials(runID, nodeID string) ([]mc
 	for _, row := range rows {
 		item := mcp.AgentCredential{ID: row.ID, Name: row.Name, Kind: row.SecretKind, Scope: agentCredentialScope(row), Note: row.Note,
 			Fields: agentToolFields(row), TOTP: agentHasSecret(row, "totpSecret")}
-		if p, ok := b.placement(row.ID, sc.sandbox.Name); ok && p.Revision == row.SecretRevision {
-			use := describeAgentCredentialUse(row)
+		if p, ok := b.placement(row.ID, sc.sandbox.Name); ok && !p.ReclaimPending && p.Revision == row.SecretRevision {
+			use := describeAgentCredentialUse(l, row)
 			item.InSandbox = &use
 		}
 		out = append(out, item)
@@ -129,7 +131,7 @@ func (b *AgentCredentialBroker) ListAgentCredentials(runID, nodeID string) ([]mc
 }
 
 // UseAgentCredential writes one credential into the scope's sandbox.
-func (b *AgentCredentialBroker) UseAgentCredential(ctx context.Context, runID, nodeID, credentialID string) (mcp.CredentialUse, error) {
+func (b *AgentCredentialBroker) UseAgentCredential(ctx context.Context, runID, nodeID, credentialID string, l lang.Tag) (mcp.CredentialUse, error) {
 	sc, err := b.scope(runID, nodeID)
 	if err != nil {
 		return mcp.CredentialUse{}, err
@@ -141,7 +143,7 @@ func (b *AgentCredentialBroker) UseAgentCredential(ctx context.Context, runID, n
 	secrets, err := decryptAgentSecrets(row)
 	if err != nil {
 		log.Warn().Err(err).Str("credential", row.ID).Msg("agent credential undecryptable")
-		return mcp.CredentialUse{}, errors.New("凭据无法解密，请在工作区凭据页重新填写")
+		return mcp.CredentialUse{}, prompts.NewError(prompts.CredentialDecryptFailed, nil)
 	}
 	previous, _ := b.placement(row.ID, sc.sandbox.Name)
 	var script strings.Builder
@@ -153,11 +155,11 @@ func (b *AgentCredentialBroker) UseAgentCredential(ctx context.Context, runID, n
 	ctx, cancel := context.WithTimeout(ctx, credentialPlaceTimeout)
 	defer cancel()
 	if out, err := b.runner.ExecScript(ctx, sc.sandbox.Name, credentialPlaceTimeout, "bash", script.String()); err != nil {
-		log.Warn().Err(err).Str("credential", row.ID).Str("sandbox", sc.sandbox.Name).Str("out", strings.TrimSpace(out)).Msg("agent credential placement failed")
+		log.Warn().Err(err).Str("credential", row.ID).Str("sandbox", sc.sandbox.Name).Msg("agent credential placement failed")
 		if strings.Contains(out, "grasp:path-in-workspace") {
-			return mcp.CredentialUse{}, errors.New("目标路径位于工作目录内，平台拒绝写入；请在工作区凭据页把路径改到工作目录之外")
+			return mcp.CredentialUse{}, prompts.NewError(prompts.CredentialPathInWorkspace, nil)
 		}
-		return mcp.CredentialUse{}, errors.New("写入沙箱失败，请稍后重试")
+		return mcp.CredentialUse{}, prompts.NewError(prompts.CredentialWriteFailed, nil)
 	}
 	now := b.now()
 	p := models.AgentCredentialPlacement{ID: "acp-" + uuid.NewString()[:12], CredentialID: row.ID, SandboxName: sc.sandbox.Name,
@@ -169,7 +171,7 @@ func (b *AgentCredentialBroker) UseAgentCredential(ctx context.Context, runID, n
 		log.Warn().Err(err).Str("credential", row.ID).Msg("record agent credential placement")
 	}
 	b.recordUse(sc, row, runID, nodeID, mcp.CredentialToolUse)
-	return describeAgentCredentialUse(row), nil
+	return describeAgentCredentialUse(l, row), nil
 }
 
 // AgentCredentialTOTP computes the current one-time code of a login credential.
@@ -184,11 +186,11 @@ func (b *AgentCredentialBroker) AgentCredentialTOTP(runID, nodeID, credentialID 
 	}
 	secrets, err := decryptAgentSecrets(row)
 	if err != nil || secrets["totpSecret"] == "" {
-		return "", 0, errors.New("该凭据没有配置动态码")
+		return "", 0, prompts.NewError(prompts.CredentialOTPMissing, nil)
 	}
 	code, valid, err := totpCode(secrets["totpSecret"], b.now())
 	if err != nil {
-		return "", 0, errors.New("动态码密钥无效，请在工作区凭据页重新填写")
+		return "", 0, prompts.NewError(prompts.CredentialOTPInvalid, nil)
 	}
 	b.recordUse(sc, row, runID, nodeID, mcp.CredentialToolTOTP)
 	return code, valid, nil
@@ -205,7 +207,7 @@ func (b *AgentCredentialBroker) recordUse(sc agentScope, row models.Credential, 
 		Actor: ActorFromUsername(sc.viewer), CallerKind: models.CallerKindSystem,
 		Action: models.AuditActionCredentialUse, ResourceType: "credential", ResourceID: row.ID,
 		RunID: runID, NodeID: nodeID, Outcome: models.AuditOutcomeOK,
-		Summary: "Agent 取用凭据 " + row.Name,
+		Summary: "Agent used credential " + row.Name,
 		Payload: map[string]any{"tool": tool, "name": row.Name, "kind": row.SecretKind, "sandbox": sc.sandbox.Name, "revision": row.SecretRevision},
 	})
 }
@@ -220,38 +222,42 @@ func (b *AgentCredentialBroker) Reclaim(credentialID string) {
 	}
 	for _, p := range rows {
 		var sb models.Sandbox
-		if b.db.Select("name", "status").Where("name = ?", p.SandboxName).First(&sb).Error != nil {
+		err := b.db.Select("name", "status").Where("name = ?", p.SandboxName).First(&sb).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
 			b.db.Delete(&models.AgentCredentialPlacement{}, "id = ?", p.ID)
 			continue
 		}
-		if sb.Status != "running" || !b.reclaimPlacement(p) {
-			b.db.Model(&models.AgentCredentialPlacement{}).Where("id = ?", p.ID).Update("reclaim_pending", true)
+		if err == nil && sb.Status == "running" {
+			if err := b.reclaimPlacement(context.Background(), p); err == nil {
+				continue
+			}
 		}
+		b.db.Model(&models.AgentCredentialPlacement{}).Where("id = ?", p.ID).Update("reclaim_pending", true)
 	}
 }
 
-// ReclaimResumed takes back what changed while sandboxName was not running.
-// Call it once the sandbox runs again, before the Agent continues.
-func (b *AgentCredentialBroker) ReclaimResumed(sandboxName string) {
+// ReclaimPending retries outstanding cleanup before a sandbox can be used.
+func (b *AgentCredentialBroker) ReclaimPending(ctx context.Context, sandboxName string) error {
 	var rows []models.AgentCredentialPlacement
-	if b.db.Where("sandbox_name = ? AND reclaim_pending = ?", sandboxName, true).Find(&rows).Error != nil {
-		return
+	if err := b.db.WithContext(ctx).Where("sandbox_name = ? AND reclaim_pending = ?", sandboxName, true).Find(&rows).Error; err != nil {
+		return err
 	}
 	for _, p := range rows {
-		b.reclaimPlacement(p)
+		if err := b.reclaimPlacement(ctx, p); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
-// reclaimPlacement removes p's files and forgets p. It reports success.
-func (b *AgentCredentialBroker) reclaimPlacement(p models.AgentCredentialPlacement) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), credentialReclaimTimeout)
+func (b *AgentCredentialBroker) reclaimPlacement(ctx context.Context, p models.AgentCredentialPlacement) error {
+	ctx, cancel := context.WithTimeout(ctx, credentialReclaimTimeout)
 	defer cancel()
 	if _, err := b.runner.ExecScript(ctx, p.SandboxName, credentialReclaimTimeout, "bash", scriptPrelude+reclaimScript(p.Entries)); err != nil {
 		log.Warn().Err(err).Str("credential", p.CredentialID).Str("sandbox", p.SandboxName).Msg("agent credential reclaim failed")
-		return false
+		return fmt.Errorf("reclaim credential %s: %w", p.CredentialID, err)
 	}
-	b.db.Delete(&models.AgentCredentialPlacement{}, "id = ?", p.ID)
-	return true
+	return b.db.Delete(&models.AgentCredentialPlacement{}, "id = ?", p.ID).Error
 }
 
 // --- what the Agent sees -----------------------------------------------------
@@ -289,7 +295,7 @@ func credentialSlug(id string) string { return strings.TrimPrefix(id, "cred-") }
 
 func sshHostAlias(id string) string { return "grasp-" + credentialSlug(id) }
 
-func describeAgentCredentialUse(row models.Credential) mcp.CredentialUse {
+func describeAgentCredentialUse(l lang.Tag, row models.Credential) mcp.CredentialUse {
 	use := mcp.CredentialUse{ID: row.ID, Name: row.Name, Kind: row.SecretKind, Fields: agentToolFields(row)}
 	fields := agentPublicFields(row)
 	slug := credentialSlug(row.ID)
@@ -297,20 +303,20 @@ func describeAgentCredentialUse(row models.Credential) mcp.CredentialUse {
 	case models.AgentCredentialAPIKey:
 		file := agentCredentialDir + "/" + slug + ".env"
 		use.Files = []string{file}
-		use.Usage = fmt.Sprintf("在需要的命令前加载：source %s && <命令>；它只设置 %s。不要 export 到全局 shell，也不要打印变量值。", file, fields["envKey"])
+		use.Usage = prompts.Text(l, prompts.CredentialUsageKey, prompts.Args{"File": file, "EnvKey": fields["envKey"]})
 	case models.AgentCredentialLogin:
 		file := agentCredentialDir + "/" + slug + ".json"
 		use.Files = []string{file}
-		use.Usage = fmt.Sprintf("登录地址 %s，用户名 %s。密码在 %s 的 password 字段（jq -r .password %s），读出后直接填进登录表单，不要在回复里复述。", fields["url"], fields["username"], file, file)
+		use.Usage = prompts.Text(l, prompts.CredentialUsageLogin, prompts.Args{"URL": fields["url"], "User": fields["username"], "File": file})
 		if agentHasSecret(row, "totpSecret") {
-			use.Usage += fmt.Sprintf("需要动态码时调用 get_totp(id=%q)。", row.ID)
+			use.Usage += prompts.Text(l, prompts.CredentialUsageOTP, prompts.Args{"ID": row.ID})
 		}
 	case models.AgentCredentialFile:
 		use.Files = []string{fields["path"]}
-		use.Usage = fmt.Sprintf("已写入 %s（权限 600）。原有同名文件已备份，凭据收回时会恢复。不要把它复制进工作目录。", fields["path"])
+		use.Usage = prompts.Text(l, prompts.CredentialUsageFile, prompts.Args{"Path": fields["path"]})
 	case models.AgentCredentialSSH:
 		use.Files = []string{"~/.ssh/grasp_" + slug}
-		use.Usage = fmt.Sprintf("已写入私钥和 ~/.ssh/config 条目，直接 ssh %s 登录 %s@%s；scp、rsync、git 也用这个主机别名。", sshHostAlias(row.ID), fields["user"], fields["host"])
+		use.Usage = prompts.Text(l, prompts.CredentialUsageSSH, prompts.Args{"Alias": sshHostAlias(row.ID), "User": fields["user"], "Host": fields["host"]})
 	}
 	return use
 }
@@ -369,7 +375,7 @@ func placeScript(b *strings.Builder, row models.Credential, secrets map[string]s
 	fields := agentPublicFields(row)
 	slug := credentialSlug(row.ID)
 	if !isAgentCredentialID(row.ID) {
-		return nil, errors.New("凭据 ID 无效")
+		return nil, prompts.NewError(prompts.CredentialIDInvalid, nil)
 	}
 	next := agentPlacementEntries(row)
 	keep := map[string]bool{}

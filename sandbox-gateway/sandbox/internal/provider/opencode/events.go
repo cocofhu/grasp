@@ -90,7 +90,7 @@ var settledPart = &partState{}
 func (s *session) onEvent(raw json.RawMessage) {
 	var ev event
 	if err := json.Unmarshal(raw, &ev); err != nil {
-		log.Printf("opencode: 事件无法解析: %v", err)
+		log.Printf("opencode: cannot parse an event: %v", err)
 		return
 	}
 	switch ev.Type {
@@ -165,7 +165,7 @@ func (s *session) onEvent(raw json.RawMessage) {
 			}
 			s.mu.Unlock()
 		case "retry":
-			log.Printf("opencode: 模型请求重试中: %s", p.Status.Message)
+			log.Printf("opencode: retrying the model request: %s", p.Status.Message)
 		case "idle":
 			s.idle()
 		}
@@ -395,7 +395,7 @@ func (s *session) answer(props json.RawMessage, pathFormat string, body any) {
 	}
 	go func() {
 		if err := s.srv.call(context.Background(), http.MethodPost, sprintfPath(pathFormat, p.ID), body, nil); err != nil {
-			log.Printf("opencode: 应答请求 %s 失败: %v", p.ID, err)
+			log.Printf("opencode: answering request %s failed: %v", p.ID, err)
 		}
 	}()
 }

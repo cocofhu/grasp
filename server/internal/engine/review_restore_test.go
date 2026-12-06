@@ -8,8 +8,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/services"
 )
 
@@ -44,6 +46,10 @@ func TestClarifyQueuedTurnsSurviveRestart(t *testing.T) {
 	if len(stored) != 3 || !stored[0].Started || stored[1].Started || stored[2].Started {
 		t.Fatalf("stored turns = %+v, want the active turn and two waiters", stored)
 	}
+	var waiting reviewQueueItem
+	if err := json.Unmarshal(stored[1].Payload, &waiting); err != nil || waiting.LiveTurn == nil || *waiting.LiveTurn {
+		t.Fatalf("stored plain turn: LiveTurn = %v, err = %v", waiting.LiveTurn, err)
+	}
 
 	// A second engine on the same database stands in for the next process.
 	arts := services.NewArtifactService(db)
@@ -70,13 +76,16 @@ func TestClarifyQueuedTurnsSurviveRestart(t *testing.T) {
 	}
 	msgs := conv.Messages
 	if len(msgs) != 6 || msgs[0].Role != "human" || msgs[0].Text != "把登录做清楚" ||
-		msgs[1].Role != "agent" || msgs[1].Text != clarifyRestartStopped ||
+		msgs[1].Role != "agent" || msgs[1].Text != prompts.Text(lang.ZH, prompts.NodeClarifyRestartStopped, nil) ||
 		msgs[2].Text != "第二条" || msgs[2].ClientMessageID != "cm-2" || msgs[3].Role != "agent" ||
 		msgs[4].Text != "第三条" || msgs[4].ClientMessageID != "cm-3" || msgs[5].Role != "agent" {
 		t.Fatalf("dialogue = %s", dialogueSummary(msgs))
 	}
 	if !models.RetryableReply(msgs[1]) {
 		t.Fatal("the cut-off turn's reply must offer a retry")
+	}
+	if msgs[1].FailureKind != models.ReplyFailureClarifyReply {
+		t.Fatalf("persisted restart failure kind = %q", msgs[1].FailureKind)
 	}
 	if left := storedDialogueTurns(t, next, run.ID); len(left) != 0 {
 		t.Fatalf("stored turns left = %+v", left)
@@ -169,8 +178,11 @@ func TestReviewTurnCutOffByRestartGetsRetryableReply(t *testing.T) {
 	}
 	db.First(&conv, conv.ID)
 	last := conv.Messages[len(conv.Messages)-1]
-	if len(conv.Messages) != 3 || last.Text != reviewRestartStopped || last.GateNodeID != "gate1" || !models.RetryableReply(last) {
+	if len(conv.Messages) != 3 || last.Text != prompts.Text(lang.ZH, prompts.NodeReviewRestartStopped, nil) || last.GateNodeID != "gate1" || !models.RetryableReply(last) {
 		t.Fatalf("dialogue = %s (last %+v)", dialogueSummary(conv.Messages), last)
+	}
+	if last.FailureKind != models.ReplyFailureReviewEdit {
+		t.Fatalf("persisted review restart failure kind = %q", last.FailureKind)
 	}
 	if eng.settleInterruptedReviewTurn("run-none", "design", sessionKindReview, it, enqueued) {
 		t.Fatal("a turn without a conversation never landed")

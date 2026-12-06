@@ -59,10 +59,10 @@ type SoloChatTransport = Pick<typeof api, 'getSoloSession' | 'listSoloMessages' 
 export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport = api) {
   const { t, te, locale } = useI18n()
   const label = (key: string) => {
-    const k = `pages.agentChatTester.tools.${key}`
+    const k = `pages.solo.tools.${key}`
     return te(k) ? t(k) : ''
   }
-  const toolFallback = () => t('pages.agentChatTester.toolFallback')
+  const toolFallback = () => t('pages.solo.toolFallback')
   const sessions = useSoloSessions()
 
   const session = shallowRef<SoloSession | null>(null)

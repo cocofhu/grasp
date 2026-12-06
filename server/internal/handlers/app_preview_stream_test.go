@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
 )
@@ -160,7 +161,7 @@ func TestPreviewMainErrorsKeepTheirHTTPStatus(t *testing.T) {
 }
 
 func TestPreviewSoloPartsDoNotDuplicateThoughtAndTools(t *testing.T) {
-	row := previewSoloRow(models.SoloMessage{ID: "reply", Role: "assistant", Content: "Done", Events: []json.RawMessage{
+	row := previewSoloRow(lang.ZH, models.SoloMessage{ID: "reply", Role: "assistant", Content: "Done", Events: []json.RawMessage{
 		json.RawMessage(`{"type":"session_update","update":{"sessionUpdate":"agent_thought_chunk","content":{"text":"Thinking"}}}`),
 		json.RawMessage(`{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"read","title":"read_file","status":"completed"}}`),
 		json.RawMessage(`{"type":"session_update","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"Done"}}}`),

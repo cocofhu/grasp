@@ -261,6 +261,7 @@ describe('DashboardView home composer', () => {
     localStorage.removeItem(HOME_COMPOSER_DRAFT_KEY)
     localStorage.removeItem(HOME_PRIORITY_MEMORY_KEY)
     localStorage.removeItem(HOME_LAUNCH_MODEL_MEMORY_KEY)
+    localStorage.setItem('grasp.home.mode', 'workflow')
     vi.useFakeTimers()
   })
 
@@ -268,6 +269,7 @@ describe('DashboardView home composer', () => {
     localStorage.removeItem(HOME_COMPOSER_DRAFT_KEY)
     localStorage.removeItem(HOME_PRIORITY_MEMORY_KEY)
     localStorage.removeItem(HOME_LAUNCH_MODEL_MEMORY_KEY)
+    localStorage.removeItem('grasp.home.mode')
     vi.useRealTimers()
     vi.unstubAllGlobals()
     document.body.innerHTML = ''

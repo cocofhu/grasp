@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -44,6 +45,7 @@ type session struct {
 // activeTurn is the running turn as seen through bridge events.
 type activeTurn struct {
 	done   chan struct{}
+	cancel context.CancelFunc
 	ended  bool
 	end    runEnd
 	inputs []string
@@ -97,7 +99,7 @@ func (s *session) open(ctx context.Context, key string, mcp map[string]any) erro
 	r, err := s.proc.call(ctx, cmd)
 	if err != nil {
 		if errors.Is(err, errExited) {
-			return fmt.Errorf("Cursor SDK 桥接进程启动时退出: %s", s.proc.exitText())
+			return fmt.Errorf(i18n.F(i18n.CursorBridgeStartExit), s.proc.exitText())
 		}
 		return err
 	}
@@ -107,10 +109,10 @@ func (s *session) open(ctx context.Context, key string, mcp map[string]any) erro
 		ResumeError string `json:"resumeError"`
 	}
 	if err := json.Unmarshal(r.Data, &opened); err != nil || opened.AgentID == "" {
-		return errors.New("Cursor SDK 没有返回 agent id")
+		return errors.New(i18n.T(i18n.CursorNoAgentID))
 	}
 	if s.opts.ResumeSessionID != "" && !opened.Resumed {
-		log.Printf("cursor: 接回 agent %s 失败，改开新会话: %s", s.opts.ResumeSessionID, opened.ResumeError)
+		log.Printf("cursor: resuming agent %s failed, opening a new session: %s", s.opts.ResumeSessionID, opened.ResumeError)
 	}
 	s.agentID = opened.AgentID
 	return nil
@@ -158,27 +160,32 @@ func (s *session) LoadsToolsAtStart() bool { return true }
 func (s *session) Prompt(ctx context.Context, text string, images []provider.PromptImage) (provider.TurnResult, error) {
 	s.turnMu.Lock()
 	defer s.turnMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return s.finishFailed(ctx, err)
+	}
 	text, err := provider.WithAttachments(text, images)
 	if err != nil {
 		return s.finishFailed(ctx, err)
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	s.mu.Lock()
 	// The replayed input rides on this turn, so a run Cursor drops again
 	// replays it again.
-	t := &activeTurn{done: make(chan struct{}), inputs: append(slices.Clone(s.lost), text)}
+	t := &activeTurn{done: make(chan struct{}), cancel: cancel, inputs: append(slices.Clone(s.lost), text)}
 	message := withLost(s.lost, text)
 	s.turn = t
 	s.mu.Unlock()
-	if _, err := s.proc.call(ctx, map[string]any{"type": "send", "text": message}); err != nil {
+	// call writes send before it observes cancellation. If only the wait was
+	// interrupted, the bridge still owns this turn until cancel settles it.
+	_, err = s.proc.call(ctx, map[string]any{"type": "send", "text": message})
+	if err != nil && !errors.Is(err, ctx.Err()) {
 		s.endTurn()
 		if errors.Is(err, errExited) {
-			err = fmt.Errorf("Cursor SDK 桥接进程已退出: %s", s.proc.exitText())
+			err = fmt.Errorf(i18n.F(i18n.CursorBridgeExited), s.proc.exitText())
 		}
 		return s.finishFailed(ctx, err)
 	}
-	s.mu.Lock()
-	s.lost = nil
-	s.mu.Unlock()
 	select {
 	case <-t.done:
 		return s.finishTurn(ctx, t)
@@ -187,7 +194,7 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 		return s.finishTurn(ctx, t)
 	case <-s.proc.done:
 		s.endTurn()
-		return s.finishFailed(ctx, fmt.Errorf("Cursor SDK 桥接进程在回合中退出: %s", s.proc.exitText()))
+		return s.finishFailed(ctx, fmt.Errorf(i18n.F(i18n.CursorBridgeTurnExit), s.proc.exitText()))
 	}
 }
 
@@ -205,14 +212,19 @@ func withLost(lost []string, text string) string {
 func (s *session) cancelRun(t *activeTurn) {
 	ctx, cancel := context.WithTimeout(context.Background(), provider.InterruptGrace)
 	defer cancel()
-	if _, err := s.proc.call(ctx, map[string]any{"type": "cancel"}); err != nil && !errors.Is(err, errExited) {
-		log.Printf("cursor: 中断失败: %v", err)
+	reply, err := s.proc.call(ctx, map[string]any{"type": "cancel"})
+	if err == nil && string(reply.Data) == "false" {
+		// The send was rejected or run_end was already emitted.
+		return
+	}
+	if err != nil && !errors.Is(err, errExited) {
+		log.Printf("cursor: interrupt failed: %v", err)
 	}
 	select {
 	case <-t.done:
 	case <-s.proc.done:
 	case <-ctx.Done():
-		log.Printf("cursor: 回合未在 %s 内停止，结束桥接进程", provider.InterruptGrace)
+		log.Printf("cursor: the turn did not stop within %s, ending the bridge process", provider.InterruptGrace)
 		s.proc.stop()
 	}
 }
@@ -276,19 +288,13 @@ func (s *session) Steer(text string) error {
 	}
 }
 
-// Cancel cancels the running run; Prompt waits for it to end.
+// Cancel wakes only the current Prompt. It owns the ordered send and cancel
+// commands until the run has stopped.
 func (s *session) Cancel() error {
 	s.mu.Lock()
-	running := s.turn != nil
-	s.mu.Unlock()
-	if running {
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), provider.InterruptGrace)
-			defer cancel()
-			if _, err := s.proc.call(ctx, map[string]any{"type": "cancel"}); err != nil {
-				log.Printf("cursor: 中断失败: %v", err)
-			}
-		}()
+	defer s.mu.Unlock()
+	if s.turn != nil {
+		s.turn.cancel()
 	}
 	return nil
 }
@@ -308,8 +314,11 @@ func (s *session) finishTurn(ctx context.Context, t *activeTurn) (provider.TurnR
 		usage = map[string]provider.TokenUsage{s.model.ID: u}
 		provider.AddUsage(s.cumUsage, usage)
 	}
-	if end.Status == "cancelled" && end.Checkpointed != nil && !*end.Checkpointed {
-		s.lost = append(s.lost, t.inputs...)
+	if ended {
+		s.lost = nil
+		if end.Status == "cancelled" && end.Checkpointed != nil && !*end.Checkpointed {
+			s.lost = t.inputs
+		}
 	}
 	s.mu.Unlock()
 	if ctx.Err() != nil || !ended || end.Status == "cancelled" {
@@ -321,7 +330,7 @@ func (s *session) finishTurn(ctx context.Context, t *activeTurn) (provider.TurnR
 	res := provider.TurnResult{Usage: usage}
 	if end.Status != "finished" {
 		res.StopReason = "failed"
-		msg := provider.RedactDiagnostic(strings.TrimSpace("Cursor 回合失败: "+end.Error), s.env)
+		msg := provider.RedactDiagnostic(strings.TrimSpace(i18n.T(i18n.CursorTurnFailed, end.Error)), s.env)
 		s.emit(provider.ErrorFrame(msg))
 		res.UsagePartial = len(usage) > 0
 		s.emit(provider.PromptDoneFrame(s.agentID, res.StopReason, usage, res.UsagePartial))
@@ -369,7 +378,7 @@ func (s *session) Close() error {
 // ExitInfo reaps the process and composes the operator-facing banner.
 func (s *session) ExitInfo() (string, error) {
 	<-s.proc.done
-	msg := "Cursor 已退出。"
+	msg := i18n.T(i18n.CursorExited)
 	if text := s.proc.exitText(); text != "" {
 		msg += " " + provider.RedactDiagnostic(text, s.env) + "。"
 	}

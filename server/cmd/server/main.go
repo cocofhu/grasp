@@ -366,6 +366,7 @@ func main() {
 		if node == "mcp" {
 			node = ""
 		}
+		summary := mcp.DescribeMCPAudit(tool, args, resultText, isError)
 		auditSvc.Record(services.AuditRecord{
 			Actor:        services.SystemActor(), // MCP host has no Session
 			CallerKind:   models.CallerKindSystem,
@@ -377,14 +378,15 @@ func main() {
 			Outcome:      outcome,
 			// Semantic summary from original args (before Record masks payload).
 			// History is not backfilled; export emits the stored Summary as-is.
-			Summary: mcp.FormatMCPAuditSummary(tool, args, resultText, isError),
+			Summary: summary.Text,
 			Payload: map[string]any{
-				"tool":      tool,
-				"runId":     runID,
-				"nodeId":    node,
-				"arguments": args,
-				"result":    resultPayload,
-				"isError":   isError,
+				"tool":       tool,
+				"runId":      runID,
+				"nodeId":     node,
+				"mcpSummary": map[string]any{"action": summary.Action, "detail": summary.Detail, "reason": summary.Reason},
+				"arguments":  args,
+				"result":     resultPayload,
+				"isError":    isError,
 			},
 		})
 	})
@@ -445,7 +447,7 @@ func main() {
 	log.Info().Str("store", soloBackups.Kind()).Int("keep", cfg.SoloBackup.Keep).Msg("sandbox recovery storage")
 	eng.SetReferencePinner(soloSvc)
 	// Let the exec provider record per-run node sandboxes in the same store so
-	// they show up in the sandbox UI alongside interactive test sandboxes.
+	// they show up in the sandbox UI alongside Solo sandboxes.
 	if rr, ok := provider.(runtime.SandboxRegistrar); ok {
 		rr.SetSandboxRegistry(sbxSvc)
 	}
@@ -477,7 +479,7 @@ func main() {
 	previewSvc := services.NewPreviewService(db, sbxMgr)
 	previewSvc.SetAgents(agentSvc)
 	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (models.Sandbox, bool) {
-		row, _, ok := previewSvc.SoloMCPBinding(runID)
+		row, _, _, ok := previewSvc.SoloMCPBinding(runID)
 		return row, ok
 	}))
 	wireArtifactMCPPersistence(host, db, runSvc, previewSvc)
@@ -500,7 +502,7 @@ func main() {
 	credentialBroker := services.NewAgentCredentialBroker(db, previewSvc.PreviewSandbox, sbxMgr, auditSvc, sbxMgr.WorkspaceDir)
 	host.SetCredentialBroker(credentialBroker)
 	credentialSvc.SetAgentReclaimer(credentialBroker.Reclaim)
-	sbxSvc.SetResumedHook(credentialBroker.ReclaimResumed)
+	sbxSvc.SetBeforeUseHook(credentialBroker.ReclaimPending)
 	credentialSvc.LoadAgentSecretLiterals()
 	host.SetPreviewBaseURL(cfg.Server.PublicAdvertise)
 	host.SetPreviewProxyHardening(cfg.Sandbox.PreviewProxyHardening())
@@ -556,7 +558,6 @@ func main() {
 		Dash:                services.NewDashboardService(db, workspaceSvc),
 		Sbx:                 sbxSvc,
 		Changes:             changes,
-		SbxChats:            services.NewSandboxChats(sbxSvc),
 		Preview:             previewSvc,
 		Issues:              issueSvc,
 		Notifications:       notificationSvc,

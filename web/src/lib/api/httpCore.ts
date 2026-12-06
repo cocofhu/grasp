@@ -1,7 +1,8 @@
 import { reactive } from 'vue'
 import { invalidateWorkflowCatalog } from './workflowCatalogEvents'
 import { invalidateModelCatalog } from './modelCatalogEvents'
-import { i18n } from '../shared/i18n'
+import { apiErrorCode, apiErrorText, readErrorBody } from './apiErrors'
+import { acceptLanguage, i18n } from '../shared/i18n'
 import {
   isDraining,
   isMutationMethod,
@@ -89,32 +90,25 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const sentAt = Date.now()
   const res = await fetch(BASE + path, {
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
     ...init,
+    headers: { 'Content-Type': 'application/json', ...acceptLanguage(), ...(init?.headers || {}) },
   })
   noteServerDate(res.headers?.get?.('date'), sentAt, Date.now())
   apiState.checked = true
 
   if (!res.ok) {
+    const body = await readErrorBody(res)
     if (res.status === 401 && !AUTH_WHITELIST.has(path)) {
       redirectToLogin()
-      throw new Error('unauthorized')
+      throw Object.assign(new Error(apiErrorText(body, i18n.global.t('errors.authentication_required'))), { status: 401, code: apiErrorCode(body) })
     }
-    if (res.status === 503) {
-      let body: { status?: string; message?: string; error?: string } | null = null
-      try {
-        body = await res.json()
-      } catch {
-        // non-JSON 503 body
-      }
-      if (body?.status === 'shutting_down') {
-        const msg = body.message || body.error || i18n.global.t('common.shutdown.notAcceptingRequests')
-        if (isMutationMethod(method)) showDrainToast(msg)
-        throw new Error(msg)
-      }
+    if (res.status === 503 && body?.status === 'shutting_down') {
+      const msg = i18n.global.t('common.shutdown.notAcceptingRequests')
+      if (isMutationMethod(method)) showDrainToast(msg)
+      throw new Error(msg)
     }
     if (!isDraining()) apiState.online = false
-    let msg = `${res.status} ${path}`
+    const msg = apiErrorText(body, `${res.status} ${path}`)
     const extra: {
       code?: string
       runningOpId?: string
@@ -126,41 +120,27 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
       revision?: number
       field?: string
     } = {}
-    try {
-      const body = await res.json()
-      if (body?.error) msg = body.error
-      if (typeof body?.code === 'string') extra.code = body.code
-      if (typeof body?.runningOpId === 'string') extra.runningOpId = body.runningOpId
-      if (typeof body?.alias === 'string') extra.alias = body.alias
-      if (typeof body?.autoRetryOnResume === 'boolean') extra.autoRetryOnResume = body.autoRetryOnResume
-      if (body?.dropped && typeof body.dropped === 'object') extra.dropped = body.dropped
-      // Typed 409s (e.g. takeover) carry the server's re-read state.
-      if (body?.current && typeof body.current === 'object' && !Array.isArray(body.current)) extra.current = body.current
-      if (body?.params && typeof body.params === 'object' && !Array.isArray(body.params)) extra.params = body.params
-      if (typeof body?.revision === 'number') extra.revision = body.revision
-      if (typeof body?.field === 'string' && body.field) extra.field = body.field
-    } catch {
-      // non-JSON error body; keep the status line
-    }
-    if (extra.code === 'secrets_key_missing') msg = i18n.global.t('common.errors.secretsKeyMissing')
-    else msg = localizedErrorText(extra.code, msg)
+    extra.code = apiErrorCode(body)
+    if (typeof body?.runningOpId === 'string') extra.runningOpId = body.runningOpId
+    if (typeof body?.alias === 'string') extra.alias = body.alias
+    if (typeof body?.autoRetryOnResume === 'boolean') extra.autoRetryOnResume = body.autoRetryOnResume
+    if (body?.dropped && typeof body.dropped === 'object') extra.dropped = body.dropped
+    // Typed 409s (e.g. takeover) carry the server's re-read state.
+    if (body?.current && typeof body.current === 'object' && !Array.isArray(body.current)) extra.current = body.current
+    if (body?.params && typeof body.params === 'object' && !Array.isArray(body.params)) extra.params = body.params
+    if (typeof body?.revision === 'number') extra.revision = body.revision
+    if (typeof body?.field === 'string' && body.field) extra.field = body.field
     throw Object.assign(new Error(msg), { status: res.status, ...extra })
   }
   apiState.online = true
-  const result = (res.status === 204 ? undefined : await res.json()) as T
+  const result = res.status === 204 ? undefined : await res.json()
+  // Log and catalog endpoints can return usable data alongside a coded read failure.
+  if (typeof result?.code === 'string' && typeof result.error === 'string' && result.message) {
+    result.error = apiErrorText(result, result.error)
+  }
   if (writesWorkflowCatalog(method, path)) invalidateWorkflowCatalog()
   if (isMutationMethod(method) && /^(?:\/workspace\/(?:model-configurations|model-connections|credentials)(?:\/|$)|\/workspace\/(?:shared-agent-config|bootstrap-onboarding)$|\/agents(?:$|\/[^/]+$|\/[^/]+\/rename$)|\/agent-teams\/bootstrap$)/.test(path)) invalidateModelCatalog()
-  return result
-}
-
-/**
- * Server error copy is Chinese and often more specific, so the Chinese UI keeps
- * it; other locales show the translation for a known error code.
- */
-export function localizedErrorText(code: string | undefined, serverText: string): string {
-  if (!code || i18n.global.locale.value === 'zh-CN') return serverText
-  const key = `common.apiErrors.${code}`
-  return i18n.global.te(key) ? i18n.global.t(key) : serverText
+  return result as T
 }
 
 /** Successful writes that publish or change the workflow directory. */

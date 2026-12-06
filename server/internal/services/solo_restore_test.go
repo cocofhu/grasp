@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // restoreChat blocks every turn until release closes and records prompts.
@@ -140,7 +142,7 @@ func TestSoloQueuedTurnsSurviveRestart(t *testing.T) {
 	if got := after.seen(); len(got) != 2 || !strings.HasSuffix(got[0], "second") || !strings.HasSuffix(got[1], "third") {
 		t.Fatalf("restored prompts = %q, want second then third", got)
 	}
-	if got := after.seen()[0]; !strings.HasPrefix(got, soloResumePreambleHeader) || !strings.Contains(got, "first") || strings.Contains(got, "未提交的改动已丢失") {
+	if got := after.seen()[0]; !strings.HasPrefix(got, prompts.Text(lang.ZH, prompts.SoloResumeHeader, nil)) || !strings.Contains(got, "first") || strings.Contains(got, "未提交的改动已丢失") {
 		t.Fatalf("recovered turn lost history or falsely reported data loss: %q", got)
 	}
 	msgs, _ := restarted.Messages(id, "alice")
@@ -154,7 +156,7 @@ func TestSoloQueuedTurnsSurviveRestart(t *testing.T) {
 		}
 	}
 	want := []string{
-		"user:first:stopped", "assistant:stopped:" + soloRestartStopped,
+		"user:first:stopped", "assistant:stopped:" + prompts.Text(lang.ZH, prompts.StatusRestartStopped, nil),
 		"user:second:", "assistant:ok:", "user:third:", "assistant:ok:",
 	}
 	if strings.Join(order, "|") != strings.Join(want, "|") {
@@ -255,7 +257,7 @@ func TestSoloStartupRestoreDoesNotInterruptNewTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, message := range messages {
-		if message.Role == "user" && message.Status == "stopped" || message.Role == "assistant" && message.Error == soloRestartStopped {
+		if message.Role == "user" && message.Status == "stopped" || message.Role == "assistant" && message.Error == prompts.Text(lang.ZH, prompts.StatusRestartStopped, nil) {
 			t.Fatal("startup restore interrupted a turn accepted by the new process")
 		}
 	}

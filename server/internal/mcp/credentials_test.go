@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/textutil"
 )
 
 type brokerFake struct {
@@ -15,12 +17,12 @@ type brokerFake struct {
 	err               error
 }
 
-func (f *brokerFake) ListAgentCredentials(runID, nodeID string) ([]AgentCredential, error) {
+func (f *brokerFake) ListAgentCredentials(runID, nodeID string, _ lang.Tag) ([]AgentCredential, error) {
 	f.runID, f.nodeID = runID, nodeID
 	return []AgentCredential{{ID: "cred-1", Name: "Admin", Kind: "login", Scope: "workspace"}}, f.err
 }
 
-func (f *brokerFake) UseAgentCredential(_ context.Context, runID, nodeID, id string) (CredentialUse, error) {
+func (f *brokerFake) UseAgentCredential(_ context.Context, runID, nodeID, id string, _ lang.Tag) (CredentialUse, error) {
 	f.runID, f.nodeID, f.id = runID, nodeID, id
 	return CredentialUse{ID: id, Name: "Admin", Kind: "login", Files: []string{"~/.grasp/credentials/1.json"}, Usage: "read the file"}, f.err
 }
@@ -42,9 +44,9 @@ func listedToolNames(h *Host, runID string) map[string]bool {
 func TestCredentialToolsListing(t *testing.T) {
 	h := NewHost(&memStore{})
 	solo := models.SoloArtifactRunPrefix + "s1-x"
-	h.SetActiveNode(solo, "solo", &models.AgentCapabilities{Interaction: models.InteractionAuto})
-	h.SetActiveNode("run-1", "impl", &models.AgentCapabilities{Interaction: models.InteractionAuto})
-	h.SetActiveNode("run-2", "impl", &models.AgentCapabilities{Interaction: models.InteractionAuto, Tools: []string{models.ToolUseCredentials}})
+	h.SetActiveNode(solo, "solo", &models.AgentCapabilities{Interaction: models.InteractionAuto}, lang.ZH)
+	h.SetActiveNode("run-1", "impl", &models.AgentCapabilities{Interaction: models.InteractionAuto}, lang.ZH)
+	h.SetActiveNode("run-2", "impl", &models.AgentCapabilities{Interaction: models.InteractionAuto, Tools: []string{models.ToolUseCredentials}}, lang.ZH)
 	if listedToolNames(h, solo)[useCredentialTool] {
 		t.Fatal("listed without a broker")
 	}
@@ -68,9 +70,9 @@ func TestCredentialToolsDispatch(t *testing.T) {
 	h.SetCredentialBroker(fake)
 	solo := models.SoloArtifactRunPrefix + "s1-x"
 	token := grantScope(h, solo)
-	h.SetActiveNode(solo, "solo", &models.AgentCapabilities{Interaction: models.InteractionAuto})
+	h.SetActiveNode(solo, "solo", &models.AgentCapabilities{Interaction: models.InteractionAuto}, lang.ZH)
 	other := grantScope(h, "run-1")
-	h.SetActiveNode("run-1", "impl", &models.AgentCapabilities{Interaction: models.InteractionAuto})
+	h.SetActiveNode("run-1", "impl", &models.AgentCapabilities{Interaction: models.InteractionAuto}, lang.ZH)
 
 	text, failed := h.runTool(solo, token, listCredentialsTool, nil)
 	var list struct {
@@ -113,10 +115,10 @@ func TestCredentialToolAuditOmitsTOTP(t *testing.T) {
 	h.SetCredentialBroker(&brokerFake{})
 	solo := models.SoloArtifactRunPrefix + "s1-x"
 	token := grantScope(h, solo)
-	h.SetActiveNode(solo, "solo", &models.AgentCapabilities{Interaction: models.InteractionAuto})
+	h.SetActiveNode(solo, "solo", &models.AgentCapabilities{Interaction: models.InteractionAuto}, lang.ZH)
 	var audited []string
 	h.SetAuditHook(func(_, _, tool string, args map[string]any, result string, _ bool) {
-		audited = append(audited, FormatMCPAuditSummary(tool, args, result, false)+"|"+result)
+		audited = append(audited, DescribeMCPAudit(tool, args, result, false).Text+"|"+result)
 	})
 	resp := call(t, h, solo, token, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_totp","arguments":{"id":"cred-1"}}}`)
 	if raw, _ := json.Marshal(resp); !strings.Contains(string(raw), "123456") {
@@ -124,13 +126,33 @@ func TestCredentialToolAuditOmitsTOTP(t *testing.T) {
 	}
 	call(t, h, solo, token, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"use_credential","arguments":{"id":"cred-1"}}}`)
 	call(t, h, solo, token, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_credentials","arguments":{}}}`)
-	if len(audited) != 3 || strings.Contains(audited[0], "123456") || !strings.HasPrefix(audited[0], "获取动态码 cred-1|") ||
-		!strings.HasPrefix(audited[1], "取用 Agent 凭据 cred-1|") || !strings.HasPrefix(audited[2], "列出 Agent 凭据|") {
+	if len(audited) != 3 || strings.Contains(audited[0], "123456") || !strings.HasPrefix(audited[0], "get TOTP code cred-1|") ||
+		!strings.HasPrefix(audited[1], "use Agent credential cred-1|") || !strings.HasPrefix(audited[2], "list Agent credentials|") {
 		t.Fatalf("audit = %q", audited)
 	}
 	for _, c := range h.TakeMcpCalls(solo, "solo") {
 		if strings.Contains(c.Result, "123456") {
 			t.Fatalf("trace keeps the code: %+v", c)
 		}
+	}
+}
+
+func TestMCPTraceMasksCredentialValuesBeforeClipping(t *testing.T) {
+	const value = "sample-trace-token"
+	textutil.AgentSecretLiterals.Set("trace-test", "Demo", []string{value})
+	t.Cleanup(func() { textutil.AgentSecretLiterals.Drop("trace-test") })
+	h := NewHost(&memStore{})
+	h.SetCredentialBroker(&brokerFake{err: errors.New("service returned " + value)})
+	runID := models.SoloArtifactRunPrefix + "trace"
+	token := grantScope(h, runID)
+	h.SetActiveNode(runID, "solo", nil, lang.EN)
+	call(t, h, runID, token, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"use_credential","arguments":{"id":"sample-trace-token"}}}`)
+	calls := h.TakeMcpCalls(runID, "solo")
+	if len(calls) != 1 || !strings.Contains(calls[0].Result, "[REDACTED:Demo]") || !strings.Contains(calls[0].Args, "[REDACTED:Demo]") {
+		t.Fatalf("recorded calls = %+v", calls)
+	}
+	prefix := strings.Repeat("a", 1986)
+	if got := truncJSON(lang.EN, map[string]string{"id": prefix + value}, 2000); strings.Contains(got, "sample-") {
+		t.Fatal("trace clipped the credential before masking it")
 	}
 }

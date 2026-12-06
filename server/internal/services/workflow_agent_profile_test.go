@@ -1,9 +1,10 @@
 package services
 
 import (
-	"strings"
+	"slices"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -44,7 +45,7 @@ func TestValidateAgentProfiles(t *testing.T) {
 			{ID: "c", Type: "agent", Label: "计划", Config: map[string]any{"agent_profile": "ghost"}},
 		}}
 		err := ValidateAgentProfiles(skills, g2)
-		if err == nil || !strings.Contains(err.Error(), "已删除") || !strings.Contains(err.Error(), "计划 → ghost") {
+		if !hasCode(err, apperr.WorkflowAgentsDeleted) || !slices.Equal(err.(*apperr.Error).Params["agents"].([]string), []string{"计划 → ghost"}) {
 			t.Fatalf("got %v", err)
 		}
 	})
@@ -71,7 +72,7 @@ func TestWorkflowServiceSavePublishAgentProfileGate(t *testing.T) {
 			{ID: "e2", Source: "ag", Target: "out"},
 		}},
 	}
-	if err := s.Save(wf); err == nil || !strings.Contains(err.Error(), "已删除") {
+	if err := s.Save(wf); !hasCode(err, apperr.WorkflowAgentsDeleted) {
 		t.Fatalf("Save want deleted reject, got %v", err)
 	}
 

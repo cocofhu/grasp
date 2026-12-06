@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { defineComponent } from 'vue'
+import { modelSettingsMessages } from '@/test/modelSettingsMessages'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -36,7 +37,7 @@ function setup(options: { hoverInk?: boolean; inline?: boolean; locale?: string 
   return mount(ModelConfigurationManager, {
     props: { inline: options.inline },
     global: {
-      plugins: [createI18n({ legacy: false, locale, messages: { en: {}, 'zh-CN': {} } })],
+      plugins: [createI18n({ legacy: false, locale, messages: { en: modelSettingsMessages.en, 'zh-CN': modelSettingsMessages['zh-CN'] } })],
       ...(options.hoverInk ? { directives: { 'hover-ink': vHoverInk } } : {}),
       stubs: {
         Teleport: true, Icon: true,
@@ -573,10 +574,53 @@ describe('ModelConfigurationManager', () => {
     expect(wrapper.find('[data-testid="model-configuration-effort-custom"]').exists()).toBe(backend === 'opencode')
     await wrapper.get('[data-testid="model-configuration-save"]').trigger('click')
     await flushPromises()
-    expect(mocks.cliModels).toHaveBeenCalledWith(backend)
+    expect(mocks.cliModels).toHaveBeenCalledWith(backend, '')
     expect(mocks.create).toHaveBeenCalledWith({ name: 'Team configuration', backend, binding: { kind: 'platform', credentialId: officialKey.id, modelId }, state: 'active' })
     expect(mocks.updateConnection).not.toHaveBeenCalled()
     expect(mocks.connectionModels).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('chooses the CodeBuddy site with the platform credential and saves it on the model group', async () => {
+    const codebuddyKey: CredentialItem = { id: 'codebuddy-key', type: 'ai', name: 'CodeBuddy iOA', purpose: 'tool_auth', toolId: 'codebuddy', provider: 'codebuddy', secretKind: 'api_key', configured: true }
+    mocks.credentials.mockResolvedValue({ items: [codebuddyKey, modelKey] })
+    mocks.capabilities.mockResolvedValue({ items: [{ toolId: 'codebuddy', modes: ['platform', 'connection'], protocols: ['openai-chat-completions'], adapterState: 'existing' }] })
+    const wrapper = setup()
+    await openStepTwo(wrapper, 'codebuddy')
+    await chooseCredential(wrapper, 'platform:codebuddy-key')
+    const site = wrapper.get('[data-testid="model-configuration-site-choice"]')
+    expect(site.get('[data-test="app-select-trigger"]').text()).toContain('pages.agentStudio.region.international')
+    await site.get('[data-test="app-select-trigger"]').trigger('click')
+    expect(site.findAll('[data-test^="app-select-option-"]').map((option) => option.attributes('data-test'))).toEqual(['app-select-option-internal', 'app-select-option-public', 'app-select-option-ioa'])
+    await site.get('[data-test="app-select-option-ioa"]').trigger('click')
+    await chooseCredential(wrapper, `connection:${service.id}`)
+    expect(wrapper.find('[data-testid="model-configuration-site"]').exists()).toBe(false)
+    await chooseCredential(wrapper, 'platform:codebuddy-key')
+    await wrapper.get('[data-testid="model-configuration-next"]').trigger('click')
+    expect(wrapper.text()).toContain('CodeBuddy iOA · pages.agentStudio.region.ioa')
+    await flushPromises()
+    expect(mocks.cliModels).toHaveBeenLastCalledWith('codebuddy', 'ioa')
+    await wrapper.get('[data-testid="model-configuration-save"]').trigger('click')
+    await flushPromises()
+    expect(mocks.create).toHaveBeenCalledWith({ name: 'Team configuration', backend: 'codebuddy', binding: { kind: 'platform', credentialId: codebuddyKey.id, toolSettings: { site: 'ioa' } }, state: 'active' })
+    wrapper.unmount()
+  })
+
+  it('keeps an older model group without a site on the Agent site until one is chosen', async () => {
+    const codebuddyKey: CredentialItem = { id: 'codebuddy-key', type: 'ai', name: 'CodeBuddy', purpose: 'tool_auth', toolId: 'codebuddy', provider: 'codebuddy', secretKind: 'api_key', configured: true }
+    mocks.credentials.mockResolvedValue({ items: [codebuddyKey] })
+    mocks.capabilities.mockResolvedValue({ items: [{ toolId: 'codebuddy', modes: ['platform'], protocols: [], adapterState: 'existing' }] })
+    mocks.configurations.mockResolvedValue({ items: [{ id: 'legacy', name: 'Legacy', backend: 'codebuddy', binding: { kind: 'platform', credentialId: codebuddyKey.id }, state: 'active', revision: 1 }] })
+    const wrapper = setup()
+    await flushPromises()
+    expect(wrapper.get('[data-testid="model-configuration-tool-legacy"]').text()).toBe('CodeBuddy')
+    await wrapper.get('[data-testid="model-configuration-edit-legacy"]').trigger('click')
+    await wrapper.get('[data-testid="model-configuration-next"]').trigger('click')
+    expect(wrapper.get('[data-testid="model-configuration-site-choice"] [data-test="app-select-trigger"]').text()).toContain('Not set (uses the Agent site)')
+    await wrapper.get('[data-testid="model-configuration-next"]').trigger('click')
+    await wrapper.get('[data-testid="model-configuration-save"]').trigger('click')
+    await flushPromises()
+    expect(mocks.update).toHaveBeenCalledWith('legacy', { name: 'Legacy', backend: 'codebuddy', binding: { kind: 'platform', credentialId: codebuddyKey.id }, state: 'active' })
     wrapper.unmount()
   })
 

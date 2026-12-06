@@ -4,14 +4,16 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/auth/apikey"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
+
+var errAPIKeyRequired = apperr.New(http.StatusUnauthorized, apperr.APIKeyRequired, "unauthorized", nil)
 
 // --- API Key management (/api/*, session auth) ------------------------------
 
@@ -22,7 +24,7 @@ type createAPIKeyBody struct {
 func (h *Handlers) ListAPIKeys(c *gin.Context) {
 	wfID := c.Param("id")
 	if _, ok := h.WF.Get(wfID); !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errWorkflowNotFound)
 		return
 	}
 	keys := h.APIKeys.List(wfID)
@@ -36,21 +38,21 @@ func (h *Handlers) ListAPIKeys(c *gin.Context) {
 func (h *Handlers) CreateAPIKey(c *gin.Context) {
 	wfID := c.Param("id")
 	if _, ok := h.WF.Get(wfID); !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errWorkflowNotFound)
 		return
 	}
 	var b createAPIKeyBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	res, err := h.APIKeys.Create(wfID, b.Name)
 	if err != nil {
 		if errors.Is(err, services.ErrWorkflowNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+			writeError(c, errWorkflowNotFound)
 			return
 		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{
@@ -66,7 +68,7 @@ func (h *Handlers) RevokeAPIKey(c *gin.Context) {
 	wfID := c.Param("id")
 	keyID := c.Param("keyId")
 	if !h.APIKeys.Revoke(wfID, keyID) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, apperr.New(http.StatusNotFound, apperr.APIKeyNotFound, "The API key was not found", nil))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "revoked"})
@@ -84,32 +86,27 @@ type v1StartRunBody struct {
 func (h *Handlers) V1StartRun(c *gin.Context) {
 	wfID, ok := apikey.WorkflowID(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, errAPIKeyRequired)
 		return
 	}
 	pathID := c.Param("id")
 	if pathID != wfID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errWorkflowNotFound)
 		return
 	}
 	var b v1StartRunBody
 	if err := c.ShouldBindJSON(&b); err != nil && !errors.Is(err, io.EOF) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON: " + err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	tags, err := models.NormalizeRunTags(b.Tags)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	run, err := h.Eng.StartRunFromPublished(wfID, b.Inputs, b.Trigger, tags, b.Env)
 	if err != nil {
-		msg := err.Error()
-		if strings.Contains(msg, "not published") {
-			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if h.WF != nil {
@@ -146,12 +143,12 @@ func (h *Handlers) V1StartRun(c *gin.Context) {
 func (h *Handlers) V1GetRun(c *gin.Context) {
 	wfID, ok := apikey.WorkflowID(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, errAPIKeyRequired)
 		return
 	}
 	run, ok := h.Runs.Get(c.Param("id"))
 	if !ok || run.WorkflowID != wfID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	nodeIDs := h.Runs.CurrentNodeIDs([]models.Run{run})
@@ -159,7 +156,7 @@ func (h *Handlers) V1GetRun(c *gin.Context) {
 	if run.Status == "failed" {
 		// Prefer the aggregated display reason (covers early-exit fallbacks
 		// where StateRun.error was never written).
-		errMsg = h.Runs.AggregateRunFailure(run.ID).DisplayReason()
+		errMsg = h.Runs.AggregateRunFailure(run.ID, "").DisplayReason()
 	}
 	c.JSON(http.StatusOK, v1RunDTO(run, nodeIDs[run.ID], errMsg))
 }
@@ -167,13 +164,13 @@ func (h *Handlers) V1GetRun(c *gin.Context) {
 func (h *Handlers) V1RunArtifacts(c *gin.Context) {
 	wfID, ok := apikey.WorkflowID(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, errAPIKeyRequired)
 		return
 	}
 	runID := c.Param("id")
 	run, ok := h.Runs.Get(runID)
 	if !ok || run.WorkflowID != wfID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	arts := h.Arts.ByRun(runID)
@@ -187,12 +184,12 @@ func (h *Handlers) V1RunArtifacts(c *gin.Context) {
 func (h *Handlers) V1DownloadArtifact(c *gin.Context) {
 	wfID, ok := apikey.WorkflowID(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, errAPIKeyRequired)
 		return
 	}
 	a, ok := h.Arts.GetByID(c.Param("id"))
 	if !ok || a.WorkflowID != wfID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errArtifactRecordNotFound)
 		return
 	}
 	h.serveArtifactFile(c, true)
@@ -201,17 +198,17 @@ func (h *Handlers) V1DownloadArtifact(c *gin.Context) {
 func (h *Handlers) V1CancelRun(c *gin.Context) {
 	wfID, ok := apikey.WorkflowID(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, errAPIKeyRequired)
 		return
 	}
 	runID := c.Param("id")
 	run, ok := h.Runs.Get(runID)
 	if !ok || run.WorkflowID != wfID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	if err := h.Eng.Cancel(runID); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	h.recordAudit(services.AuditRecord{

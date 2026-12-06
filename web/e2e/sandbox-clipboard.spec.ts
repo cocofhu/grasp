@@ -152,35 +152,46 @@ test('interrupting a terminal without changing its clipboard keeps local paste a
   expect(remoteKeys).toHaveLength(0)
 })
 
-for (const firstCheck of ['timeout', 'remote-once'] as const) {
-  test(`clipboard fallback (${firstCheck}) only applies to the current paste`, async ({ page }) => {
-    const { clipboardMessages, remoteKeys, watched, copyInSandbox } = await mockClipboard(page, firstCheck)
-    await page.goto('/console.html?tab=novnc')
-    await page.getByTestId('novnc-control-toggle').click()
-    const canvas = page.locator('.novnc-canvas-host canvas')
-    await canvas.focus()
-    await page.evaluate(() => navigator.clipboard.writeText('Local text that should stay on the device'))
-    await page.keyboard.press('Control+c')
-    await expect.poll(() => watched.size).toBe(1)
-    copyInSandbox()
-    await page.keyboard.press('ControlOrMeta+V')
-    await expect.poll(() => remoteKeys).toEqual(remotePaste)
-    expect(clipboardMessages).toHaveLength(0)
+test('a missing clipboard check pastes the new local text after a quick key', async ({ page }) => {
+  const { clipboardMessages, remoteKeys, watched } = await mockClipboard(page, 'timeout')
+  await page.goto('/console.html?tab=novnc')
+  await page.getByTestId('novnc-control-toggle').click()
+  await page.locator('.novnc-canvas-host canvas').focus()
+  await page.evaluate(() => navigator.clipboard.writeText('First local text'))
+  await page.keyboard.press('ControlOrMeta+V')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => watched.size).toBe(1)
+  await page.evaluate(() => navigator.clipboard.writeText('Second local text'))
+  await page.keyboard.press('ControlOrMeta+V')
+  await expect.poll(() => clipboardMessages.map(msg => msg.text)).toEqual(['First local text', 'Second local text'])
+  expect(remoteKeys).toHaveLength(0)
+})
 
-    const localText = 'New local text after the fallback'
-    await page.evaluate(text => navigator.clipboard.writeText(text), localText)
-    await expect(canvas).toBeFocused()
-    if (firstCheck === 'remote-once') {
-      await page.keyboard.press('a')
-      await expect.poll(() => watched.size).toBe(2)
-    }
-    await page.keyboard.press('ControlOrMeta+V')
-    await expect.poll(() => clipboardMessages).toMatchObject([
-      { type: 'clipboard', text: localText, paste: true, shift: false },
-    ])
-    expect(remoteKeys).toEqual(remotePaste)
-  })
-}
+test('a remote-once result only applies to the current paste', async ({ page }) => {
+  const { clipboardMessages, remoteKeys, watched, copyInSandbox } = await mockClipboard(page, 'remote-once')
+  await page.goto('/console.html?tab=novnc')
+  await page.getByTestId('novnc-control-toggle').click()
+  const canvas = page.locator('.novnc-canvas-host canvas')
+  await canvas.focus()
+  await page.evaluate(() => navigator.clipboard.writeText('Local text that should stay on the device'))
+  await page.keyboard.press('Control+c')
+  await expect.poll(() => watched.size).toBe(1)
+  copyInSandbox()
+  await page.keyboard.press('ControlOrMeta+V')
+  await expect.poll(() => remoteKeys).toEqual(remotePaste)
+  expect(clipboardMessages).toHaveLength(0)
+
+  const localText = 'New local text after the fallback'
+  await page.evaluate(text => navigator.clipboard.writeText(text), localText)
+  await expect(canvas).toBeFocused()
+  await page.keyboard.press('a')
+  await expect.poll(() => watched.size).toBe(2)
+  await page.keyboard.press('ControlOrMeta+V')
+  await expect.poll(() => clipboardMessages).toMatchObject([
+    { type: 'clipboard', text: localText, paste: true, shift: false },
+  ])
+  expect(remoteKeys).toEqual(remotePaste)
+})
 
 test('paste restores held modifiers before forwarding the next key to noVNC', async ({ page }) => {
   const { clipboardMessages } = await mockClipboard(page)

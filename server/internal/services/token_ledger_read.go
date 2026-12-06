@@ -66,6 +66,15 @@ func ledgerByModel(ev models.TokenUsageEvent) models.TokenUsageByModel {
 	}}
 }
 
+// ledgerSource classifies a ledger row: every source other than Solo counts as
+// workflow usage.
+func ledgerSource(source string) string {
+	if source == models.TokenLedgerSourceSolo {
+		return source
+	}
+	return models.TokenLedgerSourceWorkflow
+}
+
 // loadLedgerTokenUsageRows maps ledger rows onto the global aggregation shape.
 func (s *WorkspaceService) loadLedgerTokenUsageRows(ctx context.Context, f ledgerRowFilter) ([]globalTokenUsageRow, error) {
 	out := make([]globalTokenUsageRow, 0, 256)
@@ -82,7 +91,7 @@ func (s *WorkspaceService) loadLedgerTokenUsageRows(ctx context.Context, f ledge
 			nodeID:       ev.NodeID,
 			nodeType:     ev.NodeType,
 			threadID:     ev.ThreadID,
-			source:       orDefault(ev.Source, models.TokenLedgerSourceWorkflow),
+			source:       ledgerSource(ev.Source),
 			status:       orDefault(ev.Status, models.TokenLedgerStatusOK),
 			phase:        ev.Phase,
 		})

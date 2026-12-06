@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { loadAppMessages } from '@/test/appMessages'
 import {
   SITE_ATTACH_MAX_BYTES,
   attachmentByteLength,
@@ -12,12 +13,13 @@ import {
   readFilesAsAttachments,
   formatSelectRejectMessage,
   formatSendRejectMessage,
-  inferImageMimeFromUrl,
   isImageAttachment,
   isLikelyImageUrl,
 } from './attachments'
 
 describe('attachments helpers', () => {
+  beforeAll(() => loadAppMessages())
+
   it('allows attachment transports and rejects executable download URLs', () => {
     for (const src of ['/api/blobs/abc', 'blob:https://grasp.test/abc', 'data:audio/wav;base64,QQ==', 'https://grasp.test/file']) expect(attachmentDownloadUrl(src)).toBe(src)
     for (const src of ['javascript:alert(1)', 'java\nscript:alert(1)', 'file:///private/file', 'https://[', '']) expect(attachmentDownloadUrl(src)).toBe('')
@@ -47,9 +49,6 @@ describe('attachments helpers', () => {
     expect(isLikelyImageUrl('https://cdn.example/note.pdf')).toBe(false)
     expect(isImageAttachment({ mimeType: '', name: '', url: 'data:image/jpeg;base64,BBB' })).toBe(true)
     expect(isImageAttachment({ mimeType: '', name: '', url: 'https://x.test/a.webp' })).toBe(true)
-    expect(inferImageMimeFromUrl('data:image/jpeg;base64,BBB')).toBe('image/jpeg')
-    expect(inferImageMimeFromUrl('https://x.test/a.webp')).toBe('image/webp')
-    expect(inferImageMimeFromUrl('https://x.test/screenshot')).toBe('image/png')
   })
 
   it('detects oversized base64 payloads for send-stage gate', () => {

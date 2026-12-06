@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/rs/zerolog/log"
 )
 
@@ -324,21 +325,16 @@ func mergeAuthEnv(backend AcpBackend, env map[string]string, requireAuth bool) (
 	val := strings.TrimSpace(out[spec.credKey])
 	if val == "" {
 		if requireAuth {
-			if backend == BackendDeepSeekHarness {
-				return out, fmt.Errorf("鉴权未配置:请在工作区凭据中配置 %s", spec.credKey)
+			missing := prompts.RuntimeAuthMissing
+			switch backend {
+			case BackendDeepSeekHarness:
+				missing = prompts.RuntimeAuthMissingDeepseek
+			case BackendKimiCode:
+				missing = prompts.RuntimeAuthMissingKimi
+			case BackendOpenCode:
+				missing = prompts.RuntimeAuthMissingOpencode
 			}
-			if backend == BackendKimiCode {
-				return out, fmt.Errorf("需要 Kimi Code 的订阅 API Key：请在工作区凭据中配置 %s", spec.credKey)
-			}
-			cfgHint := "settings.json"
-			if backend == BackendOpenCode {
-				cfgHint = "opencode.json 或 settings.json"
-			}
-			return out, fmt.Errorf(
-				"鉴权未配置:请在工作区凭据中配置 %s，或在工作区共享 Agent 工作目录或该 Agent 工作目录添加 %s",
-				spec.credKey,
-				cfgHint,
-			)
+			return out, prompts.NewError(missing, prompts.Args{"Key": spec.credKey})
 		}
 		if err := mergeRegionEnv(backend, out); err != nil {
 			return nil, err
@@ -373,7 +369,7 @@ func mergeKimiCodeRegion(env map[string]string) error {
 	case "", "intl", "international", "public", "global", "ai":
 		env[EnvKimiCodeRegion] = "intl"
 	default:
-		return fmt.Errorf("未知的 Kimi Code 服务站点")
+		return prompts.NewError(prompts.RuntimeKimiRegionUnknown, nil)
 	}
 	return nil
 }

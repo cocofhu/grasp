@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"backend/internal/i18n"
 	"backend/internal/logging"
 	"backend/internal/provider"
 )
@@ -124,10 +125,10 @@ func (b *Bridge) StartDefaultAgent() {
 		t := true
 		_, err := b.EnsureAgent("", "", nil, &t)
 		if err != nil {
-			log.Printf("acp: 启动时默认 Agent 未拉起（前端 connect 将重试）: %v", err)
+			log.Printf("acp: the default Agent did not start at boot (the page's connect will retry): %v", err)
 			return
 		}
-		log.Printf("acp: 已建立全局 Agent 会话（单例）")
+		log.Printf("acp: established the global Agent session (singleton)")
 	}()
 }
 
@@ -150,7 +151,7 @@ func (b *Bridge) EnsureAgent(cwd, fsRoot string, mcp json.RawMessage, auto *bool
 			b.mu.Unlock()
 			return p, nil
 		}
-		log.Printf("acp: connect 带来新的 MCP 列表，重开 Agent 并接回会话")
+		log.Printf("acp: connect brought a new MCP list, reopening the Agent and resuming the session")
 		resume, history := resumePointer(b.sess), b.sessHistory
 		b.mu.Unlock()
 		return b.connectOrTest(openSpec{cwd: cwd, fsRoot: fsRoot, mcp: mcp, auto: auto, keepHistory: true,
@@ -254,7 +255,7 @@ func (b *Bridge) connect(spec openSpec) (provider.Session, error) {
 		spec.resumeID, spec.resumeHistory = b.storedSession(cwd)
 	}
 	count, names := mcpServerSummary(mcp)
-	log.Printf("acp: 实际使用目录 cwd=%q fsRoot=%q（前端留空时已用服务端当前目录或默认与 cwd 相同） mcp_servers_count=%d names=%v", cwd, fsEff, count, names)
+	log.Printf("acp: directories in use cwd=%q fsRoot=%q (an empty value from the page uses the server's working directory, or defaults to cwd) mcp_servers_count=%d names=%v", cwd, fsEff, count, names)
 
 	b.enqueueMu.Lock()
 	b.mu.Lock()
@@ -436,7 +437,7 @@ func (b *Bridge) watchAgentConn(watched provider.Session) {
 	defer b.ensureMu.Unlock()
 	if notify {
 		b.broadcastAgentExitDebounced(exitMsg +
-			" 请重新连接 Agent 后继续。")
+			i18n.T(i18n.ReconnectAgent))
 	}
 }
 
@@ -444,10 +445,10 @@ func (b *Bridge) watchAgentConn(watched provider.Session) {
 // session. The turn it was running has already failed; queued prompts run
 // on the replacement.
 func (b *Bridge) reviveLocked(dead provider.Session, exitMsg string) bool {
-	log.Printf("acp: Agent 意外退出（%s），用原会话 %s 自动重启", exitMsg, dead.SessionID())
+	log.Printf("acp: the Agent exited unexpectedly (%s), restarting it with session %s", exitMsg, dead.SessionID())
 	sess, err := b.replaceLocked(dead)
 	if err != nil {
-		log.Printf("acp: Agent 自动重启失败: %v", err)
+		log.Printf("acp: restarting the Agent failed: %v", err)
 		return false
 	}
 	b.Broadcast(b.ConnectedPayload(sess))
@@ -464,7 +465,7 @@ func (b *Bridge) replaceLocked(prev provider.Session) (provider.Session, error) 
 		return nil, err
 	}
 	if !resumed {
-		log.Printf("acp: 新进程未带上会话 %s 的对话（当前会话 %s）", prev.SessionID(), sess.SessionID())
+		log.Printf("acp: the new process did not bring the conversation of session %s (current session %s)", prev.SessionID(), sess.SessionID())
 		b.lostSession.Store(prev.SessionID())
 	}
 	return sess, nil
@@ -539,7 +540,7 @@ func (b *Bridge) broadcastAgentExitDebounced(msg string) {
 	b.exitNoticeMu.Lock()
 	defer b.exitNoticeMu.Unlock()
 	if !b.lastExitBroadcast.IsZero() && time.Since(b.lastExitBroadcast) < agentExitBroadcastMinInterval {
-		log.Printf("acp: 已抑制短时间内重复的 Agent 退出通知")
+		log.Printf("acp: suppressed a repeated Agent exit notice")
 		return
 	}
 	b.lastExitBroadcast = time.Now()
@@ -667,7 +668,7 @@ func (b *Bridge) reopenLocked(prev provider.Session, mode restartMode) (provider
 	if mode == restartContinue {
 		spec.resumeID, spec.resumeHistory = resumePointer(prev), history
 	}
-	log.Printf("acp: 重建 Agent（cwd=%q fsRoot=%q resume=%q）", cwd, fsRoot, spec.resumeID)
+	log.Printf("acp: rebuilding the Agent (cwd=%q fsRoot=%q resume=%q)", cwd, fsRoot, spec.resumeID)
 	session, err := b.connectOrTest(spec)
 	if err != nil {
 		return nil, false, err

@@ -53,8 +53,17 @@ jobs:
           cache: npm
           cache-dependency-path: docs/package-lock.json
       - run: npm ci --no-audit --no-fund
-      - name: Build site
+      - run: python3 scripts/test_comic_assets.py
+      - name: Build lightweight site
+        if: github.event_name == 'pull_request'
         run: npm run build
+        env:
+          BASE_PATH: /approving-pages
+      - name: Restore comic artwork and build the complete site
+        if: github.event_name == 'push'
+        run: |
+          ../.github/scripts/retry-network.sh npm run comics:fetch
+          npm run build -- --require-comics
         env:
           BASE_PATH: /approving-pages
       - name: Publish to approving-pages

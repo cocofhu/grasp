@@ -35,7 +35,7 @@ func (h *Handlers) StartCodexDevice(c *gin.Context) {
 	}
 	var b githubDeviceStartBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	out, err := h.CodexDevice.Start(c.Request.Context(), githubDeviceOwner(c), b.Name, b.CredentialID)

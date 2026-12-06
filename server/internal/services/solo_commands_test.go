@@ -8,18 +8,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/chatcmd"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 func TestSoloCommandsUseTheSameSandbox(t *testing.T) {
-	prompts := make(chan string, 12)
+	sent := make(chan string, 12)
 	acp, port := fakeACPServerFramesOnChat(t, func(raw []byte) {
 		var message struct{ Content string }
 		if err := json.Unmarshal(raw, &message); err != nil {
 			t.Error(err)
 		}
-		prompts <- message.Content
+		sent <- message.Content
 	},
 		map[string]any{"type": "session_update", "update": map[string]any{
 			"sessionUpdate": "agent_message_chunk",
@@ -71,22 +74,22 @@ func TestSoloCommandsUseTheSameSandbox(t *testing.T) {
 		state := c.sess.Snapshot()
 		return !state.Busy && state.Waiting == 0
 	})
-	if got := len(prompts); got != 4 {
+	if got := len(sent); got != 4 {
 		t.Fatalf("model calls = %d, want four regular turns", got)
 	}
-	<-prompts
-	compacted := <-prompts
-	if !strings.HasPrefix(compacted, soloCompactPreambleHeader) || !strings.Contains(compacted, "old requirement") ||
+	<-sent
+	compacted := <-sent
+	if !strings.HasPrefix(compacted, prompts.Text(lang.ZH, prompts.SoloCompactHeader, nil)) || !strings.Contains(compacted, "old requirement") ||
 		!strings.HasSuffix(compacted, "continue the same task") || len([]rune(compacted)) > 16200 {
 		t.Fatalf("unexpected compacted prompt (%d runes)", len([]rune(compacted)))
 	}
-	skillPrompt := <-prompts
+	skillPrompt := <-sent
 	if !strings.Contains(skillPrompt, "/root/.cursor/skills/review/SKILL.md") ||
 		!strings.HasSuffix(skillPrompt, "check this draft\nkeep the examples") ||
 		strings.Contains(skillPrompt, "old requirement") {
 		t.Fatalf("new chat skill prompt = %q", skillPrompt)
 	}
-	if got := <-prompts; got != "/tmp/work.txt" {
+	if got := <-sent; got != "/tmp/work.txt" {
 		t.Fatalf("ordinary slash-leading text = %q", got)
 	}
 	row, err := solo.load(view.ID)
@@ -117,9 +120,9 @@ func TestSoloCommandsUseTheSameSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	send("continue after recovery")
-	waitFor(t, "recovered Solo turn", func() bool { return len(prompts) == 1 })
-	recovered := <-prompts
-	if !strings.HasPrefix(recovered, soloSessionResetPreambleHeader) ||
+	waitFor(t, "recovered Solo turn", func() bool { return len(sent) == 1 })
+	recovered := <-sent
+	if !strings.HasPrefix(recovered, prompts.Text(lang.ZH, prompts.SoloSessionResetHeader, nil)) ||
 		!strings.Contains(recovered, "check this draft") || strings.Contains(recovered, "old requirement") {
 		t.Fatalf("recovered prompt = %q", recovered)
 	}
@@ -129,17 +132,22 @@ func TestSoloCommandsUseTheSameSandbox(t *testing.T) {
 func TestSoloCommandValidation(t *testing.T) {
 	solo := &SoloService{}
 	for _, tc := range []struct {
-		turn soloTurn
-		code string
+		turn  soloTurn
+		code  string
+		cause error
 	}{
-		{soloTurn{Text: "/skill"}, "skill_required"},
-		{soloTurn{Text: "/skill ../private"}, "skill_not_found"},
-		{soloTurn{Text: "/new", Images: []models.PromptImage{{Name: "draft"}}}, "command_has_attachments"},
-		{soloTurn{Text: "/new", PreviewShared: true}, "command_context_shared"},
+		{soloTurn{Text: "/skill"}, "skill_required", chatcmd.ErrSkillRequired},
+		{soloTurn{Text: "/skill ../private"}, "skill_not_found", nil},
+		{soloTurn{Text: "/new", Images: []models.PromptImage{{Name: "draft"}}}, "command_has_attachments", chatcmd.ErrAttachments},
+		{soloTurn{Text: "/new", PreviewShared: true}, "command_context_shared", chatcmd.ErrSharedContext},
 	} {
 		var rejection *SoloError
-		if err := solo.prepareSoloCommand("agent", &tc.turn, false); !errors.As(err, &rejection) || rejection.Code != tc.code {
+		err := solo.prepareSoloCommand("agent", &tc.turn, false)
+		if !errors.As(err, &rejection) || rejection.Code != tc.code {
 			t.Fatalf("%q: expected %s, got %v", tc.turn.Text, tc.code, err)
+		}
+		if tc.cause != nil && !errors.Is(err, tc.cause) {
+			t.Fatalf("%q: expected cause %v, got %v", tc.turn.Text, tc.cause, err)
 		}
 	}
 }

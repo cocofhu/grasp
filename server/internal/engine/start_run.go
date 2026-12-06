@@ -3,15 +3,19 @@ package engine
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -47,7 +51,7 @@ func (e *Engine) StartRunWithTitle(workflowID string, inputs map[string]any, tri
 // immediately instead of polling for the pause and sending the message itself.
 func (e *Engine) StartRunWithFirstMessage(workflowID string, inputs map[string]any, trigger, priorityLabel string, tags []string, env []models.EnvEntry, title string, firstMessage *models.CompositeText, launch LaunchChoice) (*models.Run, error) {
 	if e.IsHalted() {
-		return nil, fmt.Errorf("server is shutting down")
+		return nil, errServerHalting
 	}
 	pri, err := models.ParsePriorityLabel(priorityLabel)
 	if err != nil {
@@ -71,7 +75,7 @@ func (e *Engine) publishedSnapshot(workflowID string) (models.WorkflowDef, model
 		return def, models.WorkflowVersion{}, fmt.Errorf("workflow not found: %w", err)
 	}
 	if def.PublishedVersion == 0 {
-		return def, models.WorkflowVersion{}, fmt.Errorf("workflow not published")
+		return def, models.WorkflowVersion{}, apperr.New(http.StatusBadRequest, apperr.WorkflowNotPublished, "workflow not published", nil)
 	}
 	var snap models.WorkflowVersion
 	if err := e.db.Where("workflow_id = ? AND version = ?", def.ID, def.PublishedVersion).First(&snap).Error; err != nil {
@@ -87,7 +91,7 @@ func (e *Engine) publishedSnapshot(workflowID string) (models.WorkflowDef, model
 // Priority is always normal (non-UI paths cannot set priority this period).
 func (e *Engine) StartRunFromPublished(workflowID string, inputs map[string]any, trigger string, tags []string, env []models.EnvEntry) (*models.Run, error) {
 	if e.IsHalted() {
-		return nil, fmt.Errorf("server is shutting down")
+		return nil, errServerHalting
 	}
 	resolved, err := models.ResolveTrigger(trigger, models.TriggerAPI)
 	if err != nil {
@@ -107,7 +111,7 @@ func (e *Engine) StartRunFromPublished(workflowID string, inputs map[string]any,
 // a newer draft head.
 func (e *Engine) StartRunFromPublishedWithFirstMessage(workflowID string, inputs map[string]any, trigger, priorityLabel string, tags []string, env []models.EnvEntry, title string, firstMessage *models.CompositeText, launch LaunchChoice) (*models.Run, error) {
 	if e.IsHalted() {
-		return nil, fmt.Errorf("server is shutting down")
+		return nil, errServerHalting
 	}
 	pri, err := models.ParsePriorityLabel(priorityLabel)
 	if err != nil {
@@ -225,7 +229,7 @@ func (e *Engine) startRun(def models.WorkflowDef, graph models.Graph, inputs map
 
 	start := graph.StartNode()
 	if start == nil {
-		e.failRun(runID, "工作流没有可执行节点")
+		e.failRun(runID, prompts.RunNoStartNode, nil)
 		return &run, fmt.Errorf("workflow has no nodes")
 	}
 	log.Info().Str("run_id", runID).Str("node_id", start.ID).Int("priority", priority).Msg("run queued")
@@ -319,7 +323,7 @@ func resolveStartVars(g models.Graph, submitted map[string]any, defaultVars []mo
 				if label == "" {
 					label = v.Name
 				}
-				return nil, fmt.Errorf("缺少必填项: %s", label)
+				return nil, apperr.New(http.StatusBadRequest, apperr.RunInputRequired, "the required input "+label+" is missing", map[string]any{"field": label})
 			}
 		}
 		if _, exists := byName[v.Name]; !exists {
@@ -354,6 +358,7 @@ func applyRunTitleOverride(computed, override string) string {
 
 // computeRunTitle returns the string title for a run: the coerced value of the
 // first ask=true global variable (by Graph.Variables order), or "" if none.
+// The graph's Agent languages are already snapshotted.
 func computeRunTitle(g models.Graph, seeded []models.RunVariable) string {
 	byName := make(map[string]models.RunVariable, len(seeded))
 	for _, rv := range seeded {
@@ -367,14 +372,14 @@ func computeRunTitle(g models.Graph, seeded []models.RunVariable) string {
 		if !ok || isBlank(rv.Value) {
 			return ""
 		}
-		if title := varValueToTitleString(rv.Value, v.Type); title != "" {
+		if title := varValueToTitleString(g.AgreedLanguage(), rv.Value, v.Type); title != "" {
 			return title
 		}
 	}
 	return ""
 }
 
-func varValueToTitleString(val any, typ string) string {
+func varValueToTitleString(l lang.Tag, val any, typ string) string {
 	switch typ {
 	case "bool":
 		if b, ok := val.(bool); ok {
@@ -391,10 +396,10 @@ func varValueToTitleString(val any, typ string) string {
 		t := strings.TrimSpace(ct.Text)
 		n := len(ct.Images)
 		if t != "" && n > 0 {
-			return fmt.Sprintf("%s · %d图", t, n)
+			return prompts.Text(l, prompts.RunTitleWithImages, prompts.Args{"Text": t, "N": n})
 		}
 		if n > 0 {
-			return fmt.Sprintf("%d张图", n)
+			return prompts.Text(l, prompts.RunTitleImages, prompts.Args{"N": n})
 		}
 		return t
 	}
@@ -439,33 +444,34 @@ func coerceVar(v any, t string) any {
 	return v
 }
 
-// snapshotCaps copies each Agent node's capabilities from its Agent onto the
-// run graph, so a run keeps the permissions it started with even if the Agent
-// is edited later. Without an Agent catalog (tests) pre-set caps are kept.
+// snapshotCaps pins each Agent node's capabilities and language to the run
+// graph. Without an Agent catalog (tests), pre-set capabilities are kept.
 func (e *Engine) snapshotCaps(g *models.Graph) error {
-	if e.skills == nil {
-		return nil
-	}
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
 		if n.Type != "agent" {
 			continue
 		}
+		if e.skills == nil {
+			n.Language = string(lang.Resolve(g.Language, ""))
+			continue
+		}
 		profile := models.AgentProfile(n.Config)
 		if profile == "" {
-			return fmt.Errorf("节点 %s 未选择 Agent", n.ID)
+			return apperr.New(http.StatusBadRequest, apperr.NodeAgentUnset, "node "+n.ID+" has no Agent selected", map[string]any{"node": n.ID})
 		}
 		agent, ok := e.skills.Get(profile)
 		if !ok {
-			return fmt.Errorf("节点 %s 的 Agent %s 不存在", n.ID, profile)
+			return errNodeAgentMissing(n.ID, profile)
 		}
 		if agent.Capabilities == nil {
-			return fmt.Errorf("Agent %s 未声明能力", profile)
+			return apperr.New(http.StatusBadRequest, apperr.AgentNoCapabilities, "Agent "+profile+" declares no capabilities", map[string]any{"agent": profile})
 		}
 		if err := nodereg.ValidateCapabilities(profile, agent.Capabilities); err != nil {
 			return err
 		}
 		n.Caps = agent.Capabilities.Clone()
+		n.Language = string(lang.Resolve(g.Language, agent.Language))
 	}
 	return nil
 }
@@ -511,4 +517,8 @@ func (e *Engine) persistNodeReviewFlag(runID, nodeID string, want bool) {
 	n.Caps.Review = want
 	logDB(e.db.Model(&models.Run{}).Where("id = ?", runID).Select("graph").
 		Updates(&models.Run{Graph: run.Graph}), runID, "refresh review flag")
+}
+
+func errNodeAgentMissing(node, agent string) error {
+	return apperr.New(http.StatusBadRequest, apperr.NodeAgentMissing, fmt.Sprintf("Agent %s of node %s does not exist", agent, node), map[string]any{"node": node, "agent": agent})
 }

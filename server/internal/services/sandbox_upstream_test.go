@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -22,7 +21,7 @@ func TestACPAndIDEUpstream(t *testing.T) {
 	}
 
 	row := models.Sandbox{
-		Name: "up-sb", Profile: "agentA", Purpose: "test", Status: "running",
+		Name: "up-sb", Profile: "agentA", Purpose: SandboxPurposeSolo, Status: "running",
 		Host: "10.0.0.8", ACPPort: 34567, CodeServerPort: 8080,
 		Token: "tok",
 	}
@@ -46,7 +45,7 @@ func TestACPAndIDEUpstream(t *testing.T) {
 	}
 
 	// no code-server port
-	row2 := models.Sandbox{Name: "up-sb2", Profile: "agentA", Purpose: "test", Status: "running", ACPPort: 1}
+	row2 := models.Sandbox{Name: "up-sb2", Profile: "agentA", Purpose: SandboxPurposeSolo, Status: "running", ACPPort: 1}
 	db.Create(&row2)
 	if _, err := s.IDEUpstream(ctx, row2.ID); err == nil {
 		t.Fatal("expected no code-server error")
@@ -54,7 +53,7 @@ func TestACPAndIDEUpstream(t *testing.T) {
 
 	// Fallback to persisted Host when gateway has no ide endpoint
 	row3 := models.Sandbox{
-		Name: "up-sb3", Profile: "agentA", Purpose: "test", Status: "running",
+		Name: "up-sb3", Profile: "agentA", Purpose: SandboxPurposeSolo, Status: "running",
 		Host: "192.168.1.9", CodeServerPort: 9090,
 	}
 	db.Create(&row3)
@@ -69,14 +68,9 @@ func TestACPAndIDEUpstream(t *testing.T) {
 	}
 }
 
-func TestEventLogPageMissingSandbox(t *testing.T) {
-	db := newTestDB(t)
-	s := newSandboxService(t, db, &dockerState{})
-	if _, err := s.EventLogPage(context.Background(), 1, "", 10); err == nil {
-		t.Fatal("expected error")
-	}
+func TestSandboxServiceManager(t *testing.T) {
+	s := newSandboxService(t, newTestDB(t), &dockerState{})
 	if s.Manager() == nil {
 		t.Fatal("Manager")
 	}
-	_ = time.Second
 }

@@ -56,8 +56,8 @@ function sev(s?: string) {
     </header>
 
     <div v-if="doc.summary" class="report-summary group flex items-start gap-2">
-      <p class="min-w-0 flex-1" data-json-path="summary" data-label="概述">{{ doc.summary }}</p>
-      <AnnotateBtn json-path="summary" label="概述" />
+      <p class="min-w-0 flex-1" data-json-path="summary" :data-label="t('pages.product.annotate.summary')">{{ doc.summary }}</p>
+      <AnnotateBtn json-path="summary" :label="t('pages.product.annotate.summary')" />
     </div>
 
     <section v-if="doc.findings?.length" class="report-section">
@@ -66,12 +66,12 @@ function sev(s?: string) {
         <div v-for="(f, i) in doc.findings" :key="f.id || i" class="report-item group" data-testid="review-finding">
           <div class="flex flex-wrap items-center gap-2">
             <span class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium" :class="sev(f.severity).cls">{{ sev(f.severity).label }}</span>
-            <h4 class="min-w-0 flex-1" :data-json-path="`findings[${f.id || i}]`" :data-label="f.title || `意见 ${i + 1}`">{{ f.title }}</h4>
-            <AnnotateBtn :json-path="`findings[${f.id || i}]`" :label="f.title || `意见 ${i + 1}`" />
+            <h4 class="min-w-0 flex-1" :data-json-path="`findings[${f.id || i}]`" :data-label="f.title || t('pages.product.annotate.opinion', { n: i + 1 })">{{ f.title }}</h4>
+            <AnnotateBtn :json-path="`findings[${f.id || i}]`" :label="f.title || t('pages.product.annotate.opinion', { n: i + 1 })" />
           </div>
           <code v-if="f.file" class="mt-1 block break-all font-mono text-[11px] text-txt3">{{ f.file }}<span v-if="f.line">:{{ f.line }}</span></code>
-          <p v-if="f.detail" class="mt-2 text-[13px] leading-6 text-txt2" :data-json-path="`findings[${f.id || i}].detail`" :data-label="`${f.id || i} 详情`">{{ f.detail }}</p>
-          <p v-if="f.suggestion" class="report-note text-txt2" :data-json-path="`findings[${f.id || i}].suggestion`" :data-label="`${f.id || i} 建议`"><span class="mr-1.5 font-medium text-txt">{{ t('pages.product.review.suggestion') }}</span>{{ f.suggestion }}</p>
+          <p v-if="f.detail" class="mt-2 text-[13px] leading-6 text-txt2" :data-json-path="`findings[${f.id || i}].detail`" :data-label="t('pages.product.annotate.detail', { name: f.id || i })">{{ f.detail }}</p>
+          <p v-if="f.suggestion" class="report-note text-txt2" :data-json-path="`findings[${f.id || i}].suggestion`" :data-label="t('pages.product.annotate.suggestion', { name: f.id || i })"><span class="mr-1.5 font-medium text-txt">{{ t('pages.product.review.suggestion') }}</span>{{ f.suggestion }}</p>
         </div>
       </div>
     </section>

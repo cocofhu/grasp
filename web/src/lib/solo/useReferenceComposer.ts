@@ -1,7 +1,22 @@
 import { computed, nextTick, ref, watch, type Ref } from 'vue'
 import type { MessageReference } from '@/lib/api/apiTypes'
 import { isComposingKey } from '@/lib/chat/composerKeys'
-import { MAX_REFERENCES, activeTrigger, applyEdit, insertToken, insideToken, parseGitHubReferences, referenceLabel, referenceTargetKey, removeToken, restoreTokens, type ReferenceToken } from './referenceTokens'
+import {
+  MAX_REFERENCES,
+  activeTrigger,
+  applyEdit,
+  copyTokens,
+  insertToken,
+  parseGitHubReferences,
+  readReferencePaste,
+  referenceLabel,
+  referenceTargetKey,
+  restoreTokens,
+  shiftTokens,
+  snapToTokens,
+  spliceTokens,
+  type ReferenceToken,
+} from './referenceTokens'
 import type { ReferenceTab } from './useReferenceSearch'
 
 /** What the composer needs from a mounted ReferencePicker. */
@@ -12,9 +27,10 @@ type ReferencePickerHandle = {
 }
 
 /**
- * @ references in one textarea. Each picked reference owns its `@label` span;
- * any edit touching the span drops the reference, so what is sent always
- * matches what is shown.
+ * @ references in one textarea. Each picked reference owns an `@label` span
+ * where it was inserted, drawn as a chip in place and sent in place. The span
+ * behaves as one unit: the caret skips over it, Backspace/Delete remove it
+ * whole, selections widen to cover it, and copy/paste carries the reference.
  */
 export function useReferenceComposer(opts: {
   input: Ref<string>
@@ -60,103 +76,145 @@ export function useReferenceComposer(opts: {
     set('', [])
   }
 
+  /** Forget every reference; their `@label` text stays as plain text. */
+  function clearRefs() {
+    tokens.value = []
+  }
+
   function updateTrigger() {
     const el = textarea.value
-    if (!enabled() || !el || composing.value || el.selectionStart !== el.selectionEnd || insideToken(tokens.value, el.selectionStart)) {
+    const caret = el?.selectionStart ?? 0
+    const onToken = tokens.value.some((t) => caret > t.start && caret <= t.end)
+    if (!enabled() || !el || composing.value || el.selectionStart !== el.selectionEnd || onToken) {
       if (!composing.value) trigger.value = null
       return
     }
-    const next = activeTrigger(input.value, el.selectionStart)
+    const next = activeTrigger(input.value, caret)
     if (!next || next.start !== dismissedAt) dismissedAt = -1
     trigger.value = next && next.start !== dismissedAt ? next : null
     if (!trigger.value) pickerTab.value = 'all'
   }
 
-  function addToken(start: number, end: number, ref: MessageReference) {
-    if (full.value) return
-    const res = insertToken(input.value, start, end, ref, referenceLabel(ref, defaultRepo.value))
-    const kept = applyEdit(tokens.value, input.value, res.text)
-    set(res.text, [...kept, res.token].sort((a, b) => a.start - b.start), res.caret)
+  function taken(ref: MessageReference, among = tokens.value) {
+    return among.some((t) => referenceTargetKey(t.ref) === referenceTargetKey(ref))
   }
 
+  /**
+   * `ref`'s `@label` in place of [start, end) of `text`. Tokens shift by the
+   * known edit point: diffing the texts is ambiguous when the new `@label`
+   * lands right before an identical one.
+   */
+  function withToken(text: string, next: ReferenceToken[], start: number, end: number, ref: MessageReference) {
+    const res = insertToken(text, start, end, ref, referenceLabel(ref, defaultRepo.value))
+    const eaten = text[end] === ' ' ? 1 : 0
+    const kept = shiftTokens(next, start, end + eaten, res.text.length - text.length)
+    return { text: res.text, tokens: [...kept, res.token].sort((a, b) => a.start - b.start), caret: res.caret }
+  }
+
+  /** Replace the typed `@query` with the picked reference. */
   function pick(ref: MessageReference) {
     const at = trigger.value
-    if (!at) return
+    if (!at || full.value || taken(ref)) return
     trigger.value = null
-    addToken(at.start, at.start + 1 + at.query.length, ref)
+    const res = withToken(input.value, tokens.value, at.start, at.start + 1 + at.query.length, ref)
+    set(res.text, res.tokens, res.caret)
   }
 
   /** Add a reference at the caret (a dropped one); the outcome says why it was not added. */
   function insert(ref: MessageReference): 'ok' | 'off' | 'taken' | 'full' {
     if (!enabled()) return 'off'
-    if (targets.value.includes(referenceTargetKey(ref))) return 'taken'
+    if (taken(ref)) return 'taken'
     if (full.value) return 'full'
     trigger.value = null
-    const text = input.value
-    let caret = Math.min(textarea.value?.selectionEnd ?? text.length, text.length)
-    const inside = tokens.value.find((t) => caret > t.start && caret < t.end)
-    if (inside) caret = inside.end
-    // The edit point is known, so shift tokens by it: diffing the texts is
-    // ambiguous when the new `@label` lands right before another one.
-    const res = insertToken(text, caret, caret, ref, referenceLabel(ref, defaultRepo.value))
-    const delta = res.text.length - text.length
-    const kept = tokens.value.map((t) => (t.start >= caret ? { ...t, start: t.start + delta, end: t.end + delta } : t))
-    set(res.text, [...kept, res.token].sort((a, b) => a.start - b.start), res.caret)
+    const el = textarea.value
+    const len = input.value.length
+    const caret = Math.min(el?.selectionEnd ?? len, len)
+    const [, at] = snapToTokens(tokens.value, caret, caret)
+    const res = withToken(input.value, tokens.value, at, at, ref)
+    set(res.text, res.tokens, res.caret)
     return 'ok'
-  }
-
-  function drop(index: number) {
-    const res = removeToken(input.value, tokens.value, index)
-    set(res.text, res.tokens)
   }
 
   /** Menu entries open the picker on a tab by typing the @ for the user. */
   function open(tab: ReferenceTab) {
     const el = textarea.value
-    const caret = el ? el.selectionEnd : input.value.length
     const text = input.value
+    const [, caret] = snapToTokens(tokens.value, el ? el.selectionEnd : text.length, el ? el.selectionEnd : text.length)
     const lead = caret > 0 && !/\s/.test(text[caret - 1]!) ? ' ' : ''
-    const next = text.slice(0, caret) + lead + '@' + text.slice(caret)
     pickerTab.value = tab
-    set(next, applyEdit(tokens.value, text, next), caret + lead.length + 1)
+    const res = spliceTokens(text, tokens.value, caret, caret, lead + '@')
+    set(res.text, res.tokens, caret + lead.length + 1)
+  }
+
+  /** Keep the selection off token interiors; call when it may have moved. */
+  function snapSelection() {
+    const el = textarea.value
+    if (!el || composing.value || !tokens.value.length || el !== document.activeElement) return
+    const [start, end] = snapToTokens(tokens.value, el.selectionStart, el.selectionEnd)
+    if (start !== el.selectionStart || end !== el.selectionEnd) el.setSelectionRange(start, end, el.selectionDirection)
+  }
+
+  /** Copy keeps the references in the copied text; false means the browser copies as usual. */
+  function onCopy(e: ClipboardEvent) {
+    const el = textarea.value
+    if (!el || !copyTokens(input.value, tokens.value, el.selectionStart, el.selectionEnd, e.clipboardData)) return false
+    e.preventDefault()
+    return true
+  }
+
+  function onCut(e: ClipboardEvent) {
+    const el = textarea.value
+    if (!el || el.readOnly || el.disabled || !onCopy(e)) return
+    const start = el.selectionStart
+    const res = spliceTokens(input.value, tokens.value, start, el.selectionEnd, '')
+    set(res.text, res.tokens, start)
   }
 
   /**
-   * Call after attachment handling; pasted GitHub links become references.
-   * Links already referenced are skipped; those past the limit stay as text.
+   * Call after attachment handling. Text copied from a composer brings its
+   * references back; pasted GitHub links become references. References that
+   * are taken, refused by `accept`, or past the limit stay as plain text.
    */
-  function onPaste(e: ClipboardEvent, allowDiscussion = true) {
+  function onPaste(e: ClipboardEvent, allowDiscussion = true, accept?: (ref: MessageReference) => boolean) {
     if (e.defaultPrevented || !enabled()) return
-    const parsed = parseGitHubReferences(e.clipboardData?.getData('text/plain') || '')
     const el = textarea.value
-    if (!parsed || !el || full.value || insideToken(tokens.value, el.selectionStart)) return
+    if (!el) return
+    const [start, end] = snapToTokens(tokens.value, el.selectionStart, el.selectionEnd)
+    const copied = readReferencePaste(e.clipboardData)
+    if (copied) {
+      e.preventDefault()
+      const { text, tokens: kept } = spliceTokens(input.value, tokens.value, start, end, copied.text)
+      let next = kept
+      for (const token of copied.tokens) {
+        const ok = (allowDiscussion || token.ref.kind !== 'github_discussion') && (!accept || accept(token.ref))
+        if (!ok || next.length >= MAX_REFERENCES || taken(token.ref, next)) continue
+        next = [...next, { ...token, start: token.start + start, end: token.end + start }]
+      }
+      set(text, next.sort((a, b) => a.start - b.start), start + copied.text.length)
+      return
+    }
+    const parsed = parseGitHubReferences(e.clipboardData?.getData('text/plain') || '')
+    if (!parsed || full.value) return
     if (!allowDiscussion && parsed.some(({ ref }) => ref.kind === 'github_discussion')) return
     e.preventDefault()
-    const before = input.value
-    let text = before.slice(0, el.selectionStart) + before.slice(el.selectionEnd)
-    let next = applyEdit(tokens.value, before, text)
-    let caret = el.selectionStart
+    let { text, tokens: next } = spliceTokens(input.value, tokens.value, start, end, '')
+    let caret = start
     const overflow: string[] = []
     for (const { ref: link, raw } of parsed) {
-      if (next.some((t) => referenceTargetKey(t.ref) === referenceTargetKey(link))) continue
+      if (taken(link as MessageReference, next)) continue
       if (next.length >= MAX_REFERENCES) {
         overflow.push(raw)
         continue
       }
-      const ref = { ...link, title: '' }
-      const res = insertToken(text, caret, caret, ref, referenceLabel(ref, defaultRepo.value))
-      next = [...applyEdit(next, text, res.text), res.token].sort((a, b) => a.start - b.start)
-      text = res.text
-      caret = res.caret
+      ;({ text, tokens: next, caret } = withToken(text, next, caret, caret, { ...link, title: '' } as MessageReference))
     }
     if (overflow.length) {
-      const extra = overflow.join(' ')
-      const after = text.slice(0, caret) + extra + text.slice(caret)
-      next = applyEdit(next, text, after)
-      text = after
-      caret += extra.length
+      const res = spliceTokens(text, next, caret, caret, overflow.join(' '))
+      caret += overflow.join(' ').length
+      text = res.text
+      next = res.tokens
     }
-    set(text, next, caret)
+    set(text, next.sort((a, b) => a.start - b.start), caret)
   }
 
   /** True when the key was handled here and the caller must ignore it. */
@@ -169,30 +227,48 @@ export function useReferenceComposer(opts: {
       else if (e.key === 'Escape') {
         dismissedAt = trigger.value.start
         trigger.value = null
-      } else if (!(e.key === 'Enter' && !e.shiftKey && p.confirm())) return backspace(e)
+      } else if (!(e.key === 'Enter' && !e.shiftKey && p.confirm())) return atomicKey(e)
       e.preventDefault()
       return true
     }
-    return backspace(e)
+    return atomicKey(e)
   }
 
-  function backspace(e: KeyboardEvent): boolean {
+  /** Backspace/Delete next to a token remove it whole; plain arrows step over it. */
+  function atomicKey(e: KeyboardEvent): boolean {
     const el = textarea.value
-    if (e.key !== 'Backspace' || !el || el.selectionStart !== el.selectionEnd) return false
-    const index = tokens.value.findIndex((token) => token.end === el.selectionStart)
-    if (index < 0) return false
+    if (!el || el.selectionStart !== el.selectionEnd || e.altKey || e.ctrlKey || e.metaKey) return false
+    const caret = el.selectionStart
+    const before = tokens.value.findIndex((t) => t.end === caret)
+    const after = tokens.value.findIndex((t) => t.start === caret)
+    if (e.key === 'Backspace' && before >= 0) {
+      e.preventDefault()
+      const t = tokens.value[before]!
+      const res = spliceTokens(input.value, tokens.value, t.start, t.end, '')
+      set(res.text, res.tokens, t.start)
+      return true
+    }
+    if (e.key === 'Delete' && after >= 0) {
+      e.preventDefault()
+      const t = tokens.value[after]!
+      const res = spliceTokens(input.value, tokens.value, t.start, t.end, '')
+      set(res.text, res.tokens, t.start)
+      return true
+    }
+    if (e.shiftKey) return false
+    const jump = e.key === 'ArrowLeft' && before >= 0 ? tokens.value[before]!.start : e.key === 'ArrowRight' && after >= 0 ? tokens.value[after]!.end : -1
+    if (jump < 0) return false
     e.preventDefault()
-    const start = tokens.value[index]!.start
-    const rest = tokens.value.filter((_, i) => i !== index)
-    const text = input.value.slice(0, start) + input.value.slice(el.selectionStart)
-    set(text, applyEdit(rest, input.value, text), start)
+    el.setSelectionRange(jump, jump)
+    trigger.value = null
     return true
   }
 
-  /** Put a sent message back in the composer with its references as tokens. */
+  /** Put a sent message back in the composer with its references in place. */
   function load(text: string, references: MessageReference[]) {
     trigger.value = null
-    const res = restoreTokens(text, references, (ref) => referenceLabel(ref, defaultRepo.value))
+    const unique = references.filter((ref, i) => references.findIndex((r) => referenceTargetKey(r) === referenceTargetKey(ref)) === i)
+    const res = restoreTokens(text, unique, (ref) => referenceLabel(ref, defaultRepo.value))
     set(res.text, res.tokens, res.text.length)
   }
 
@@ -203,5 +279,30 @@ export function useReferenceComposer(opts: {
     return () => set(text, saved)
   }
 
-  return { tokens, trigger, pickerTab, picker, refs, targets, full, set, clear, load, updateTrigger, pick, insert, drop, open, onPaste, onKeydown, snapshot }
+  return {
+    text: input,
+    tokens,
+    trigger,
+    pickerTab,
+    picker,
+    refs,
+    targets,
+    full,
+    set,
+    clear,
+    clearRefs,
+    load,
+    updateTrigger,
+    pick,
+    insert,
+    open,
+    snapSelection,
+    onCopy,
+    onCut,
+    onPaste,
+    onKeydown,
+    snapshot,
+  }
 }
+
+export type ReferenceComposer = ReturnType<typeof useReferenceComposer>

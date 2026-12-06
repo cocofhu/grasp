@@ -3,7 +3,9 @@ package engine
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestStartRunFromPublishedUsesPublishedVersionNotHead(t *testing.T) {
@@ -11,6 +13,7 @@ func TestStartRunFromPublishedUsesPublishedVersionNotHead(t *testing.T) {
 	defer p.ReleaseAll()
 
 	published := slowGraph()
+	published.Language = "en"
 	published.Nodes[0].Label = "published v1"
 	if err := db.Where("workflow_id = ?", "wf").Delete(&models.WorkflowVersion{}).Error; err != nil {
 		t.Fatal(err)
@@ -33,11 +36,66 @@ func TestStartRunFromPublishedUsesPublishedVersionNotHead(t *testing.T) {
 	if run.WorkflowVersion != 1 || run.Graph.Nodes[0].Label != "published v1" {
 		t.Fatalf("api run used v%d label=%q, want published v1", run.WorkflowVersion, run.Graph.Nodes[0].Label)
 	}
+	if got := run.Graph.FindNode("work").Language; got != "en" {
+		t.Fatalf("API run language = %q, want en from published graph", got)
+	}
+	run, err = eng.StartRunFromPublishedWithFirstMessage("wf", nil, "manual", "", nil, nil, "", nil, LaunchChoice{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := run.Graph.FindNode("work").Language; got != "en" {
+		t.Fatalf("published launch language = %q, want en", got)
+	}
 
 	if err := db.Model(&models.WorkflowDef{}).Where("id = ?", "wf").Update("published_version", 0).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := eng.StartRunFromPublished("wf", nil, "", nil, nil); err == nil {
 		t.Fatal("unpublished workflow must be rejected")
+	}
+}
+
+func TestRunLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
+	eng, db, p := setupBlockingEngine(t, slowGraph(), 3)
+	defer p.ReleaseAll()
+	agents := services.NewAgentService(t.TempDir())
+	eng.SetAgents(agents)
+	agent := services.Agent{Name: "t", AcpBackend: services.AcpBackendCursor, Capabilities: capsPlain, Language: "en"}
+	if err := agents.Save(agent); err != nil {
+		t.Fatal(err)
+	}
+	run, err := eng.StartRunWithFirstMessage("wf", nil, "manual", "", nil, nil, "", nil, LaunchChoice{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, func() bool { return eng.host.ActiveNode(run.ID) == "work" })
+	want := lang.EN
+	if got := eng.host.ActiveLanguage(run.ID); got != want {
+		t.Fatalf("active language = %q, want %q", got, want)
+	}
+	waitUntil(t, func() bool { return p.language(run.ID, "work") != "" })
+	if got := p.language(run.ID, "work"); got != want {
+		t.Fatalf("provider request language = %q, want %q", got, want)
+	}
+	agent.Language = "zh-CN"
+	if err := agents.Save(agent); err != nil {
+		t.Fatal(err)
+	}
+	var stored models.Run
+	if err := db.First(&stored, "id = ?", run.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if got := stored.Graph.FindNode("work").Language; got != string(want) {
+		t.Fatalf("persisted language after edit = %q, want %q", got, want)
+	}
+	if got := eng.host.ActiveLanguage(run.ID); got != want {
+		t.Fatalf("active language after edit = %q, want %q", got, want)
+	}
+	newRun, err := eng.StartRun("wf", nil, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := newRun.Graph.FindNode("work").Language; got != "zh-CN" {
+		t.Fatalf("new run language = %q, want zh-CN", got)
 	}
 }

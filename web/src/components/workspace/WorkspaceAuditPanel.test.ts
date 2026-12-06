@@ -84,7 +84,7 @@ describe('WorkspaceAuditPanel', () => {
     breakpoint.isMobile.value = false
     apiMocks.exportAuditUrl.mockReturnValue('http://example.test/export')
     apiMocks.listAuditFacets.mockResolvedValue({
-      runs: [{ runId: 'run-1', label: 'Run 1', sub: 'ok' }],
+      runs: [{ runId: 'run-1', label: 'Run 1', failed: false, mcp: false }],
       nodes: [{ nodeId: 'n1', label: 'Node 1' }],
       resources: [{ resourceType: 'mcp', resourceId: 'tool', resource: 'mcp/tool' }],
     })
@@ -163,6 +163,32 @@ describe('WorkspaceAuditPanel', () => {
         || w.find('[data-testid="audit-empty"]').exists()
         || w.find('[data-testid="workspace-audit-empty"]').exists(),
     ).toBe(true)
+    w.unmount()
+  })
+
+  it('shows event seconds and hides a node id that repeats the group title', async () => {
+    const at = '2026-01-01T08:09:07Z'
+    apiMocks.listAudit.mockResolvedValue({
+      items: [
+        { ...SAMPLE, id: 'e1', occurredAt: at, nodeId: 'solo' },
+        { ...SAMPLE, id: 'e2', occurredAt: at, nodeId: 'clarify_2wn4' },
+      ],
+      total: 2,
+      page: 1,
+      pageSize: 100,
+      hasMore: false,
+      stats: { total: 2, mcp: 2, fail: 0 },
+    })
+    const w = mountPanel()
+    await flushPromises()
+
+    const d = new Date(at)
+    const p = (n: number) => String(n).padStart(2, '0')
+    const expected = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:07`
+    expect(w.get('[data-testid="workspace-audit-event-e1"] .time-main').text()).toBe(expected)
+
+    expect(w.get('[data-testid="workspace-audit-group-head-solo"]').find('.nid').exists()).toBe(false)
+    expect(w.get('[data-testid="workspace-audit-group-head-clarify_2wn4"] .nid').text()).toBe('clarify_2wn4')
     w.unmount()
   })
 

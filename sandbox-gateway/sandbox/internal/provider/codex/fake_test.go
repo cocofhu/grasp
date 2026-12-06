@@ -246,6 +246,15 @@ func runFakeAppServer() {
 
 func (f *fakeServer) play(text string) {
 	switch {
+	case strings.Contains(text, "sections"):
+		f.item("item/started", map[string]any{"type": "reasoning", "id": "r1", "summary": []string{}, "content": []string{}})
+		f.notify("item/reasoning/summaryPartAdded", map[string]any{"turnId": f.turn, "itemId": "r1", "summaryIndex": 0})
+		f.notify("item/reasoning/summaryTextDelta", map[string]any{"turnId": f.turn, "itemId": "r1", "summaryIndex": 0, "delta": "**Reading files**\n\nlisted it."})
+		f.notify("item/reasoning/summaryPartAdded", map[string]any{"turnId": f.turn, "itemId": "r1", "summaryIndex": 1})
+		f.notify("item/reasoning/summaryTextDelta", map[string]any{"turnId": f.turn, "itemId": "r1", "summaryIndex": 1, "delta": "**Answering**\n\ndone."})
+		f.item("item/completed", map[string]any{"type": "reasoning", "id": "r1", "summary": []string{"**Reading files**\n\nlisted it.", "**Answering**\n\ndone."}, "content": []string{}})
+		f.item("item/completed", map[string]any{"type": "reasoning", "id": "r2", "summary": []string{"**Late**", "body"}, "content": []string{}})
+		f.complete("completed", "")
 	case strings.Contains(text, "hello"):
 		f.notify("warning", map[string]any{"message": "Model metadata for `fake-model` not found."})
 		f.notify("error", map[string]any{"turnId": f.turn, "willRetry": true, "error": map[string]any{"message": "Reconnecting... 1/5"}})

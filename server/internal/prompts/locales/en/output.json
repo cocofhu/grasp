@@ -1,0 +1,23 @@
+{
+  "complete": "Workflow complete.",
+  "fail_missing": "Nothing to show",
+  "fail_source_cancelled": "Source cancelled",
+  "fail_source_failed": "Source failed",
+  "reason_artifact_missing": "Artifact \"{{.Name}}\" is missing or empty",
+  "reason_bad_template": "The source template cannot be parsed",
+  "reason_key_missing": "Upstream output key \"{{.Key}}\" does not exist",
+  "reason_no_output": "The source finished but produced nothing to show",
+  "reason_structured_empty": "The structured artifact is missing or empty",
+  "reason_upstream_status": "Upstream node status: {{.Status}}",
+  "title_artifact": "Artifact · {{.Name}}",
+  "title_clarified_requirement": "Clarified requirement · {{.Label}}",
+  "title_content": "{{.Label}} · Text output",
+  "title_custom": "Custom · {{.Template}}",
+  "title_implementation_result": "Implementation result · {{.Label}}",
+  "title_merge_request": "Merge request · {{.Label}}",
+  "title_page": "Web preview · {{.Label}}",
+  "title_plan": "Plan · {{.Label}}",
+  "title_research": "Research · {{.Label}}",
+  "title_review": "Review verdict · {{.Label}}",
+  "title_test_result": "Test result · {{.Label}}"
+}

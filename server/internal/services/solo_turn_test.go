@@ -7,8 +7,11 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 
 	"gorm.io/gorm"
 )
@@ -128,7 +131,7 @@ func TestSoloTurnRestartPreambleThenCleared(t *testing.T) {
 		return err == nil && !row.NeedsPreamble && chat.prompt(0) != ""
 	})
 	first := chat.prompt(0)
-	if !strings.HasPrefix(first, soloRestartPreambleHeader) || !strings.Contains(first, "build the login page") || !strings.HasSuffix(first, "用户本轮消息：\nnow add logout") {
+	if !strings.HasPrefix(first, prompts.Text(lang.ZH, prompts.SoloRestartHeader, nil)) || !strings.Contains(first, "build the login page") || !strings.HasSuffix(first, "用户本轮消息：\nnow add logout") {
 		t.Fatalf("first prompt = %q", first)
 	}
 	waitFor(t, "first turn idle", func() bool {
@@ -141,5 +144,43 @@ func TestSoloTurnRestartPreambleThenCleared(t *testing.T) {
 	waitFor(t, "second prompt", func() bool { return chat.prompt(1) != "" })
 	if got := chat.prompt(1); got != "and a footer" {
 		t.Fatalf("second prompt = %q", got)
+	}
+}
+
+func TestSoloTurnUsesTheSessionLanguage(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	solo, _, _, db := newSoloFixture(t, port, 3)
+	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "sandbox ready", func() bool {
+		row, err := solo.Require(v.ID, "alice")
+		return err == nil && row.Status == models.SoloStatusRunning
+	})
+	earlier := time.Now().Add(-time.Minute)
+	for _, m := range []models.SoloMessage{
+		{ID: "m-old-user", SessionID: v.ID, Role: "user", Content: "build the login page", Status: "ok", CreatedAt: earlier},
+		{ID: "reply:m-old-user", TurnID: "m-old-user", SessionID: v.ID, Role: "assistant", Content: "done", Status: "ok", CreatedAt: earlier.Add(time.Second)},
+	} {
+		if err := db.Create(&m).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Model(&models.SoloSession{}).Where("id = ?", v.ID).Updates(map[string]any{"needs_preamble": true, "agent_language": string(lang.EN)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	chat := &deliveringChat{db: db, sessionID: v.ID}
+	solo.SetChatterForTest(chat)
+	if _, err := solo.SendWithReferences(v.ID, "alice", "now add logout", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "first prompt", func() bool { return chat.prompt(0) != "" })
+	first := chat.prompt(0)
+	if !strings.HasPrefix(first, prompts.Text(lang.EN, prompts.SoloRestartHeader, nil)) ||
+		!strings.HasSuffix(first, prompts.Text(lang.EN, prompts.SoloTurnLabel, nil)+"now add logout") ||
+		strings.ContainsFunc(first, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+		t.Fatalf("first prompt = %q", first)
 	}
 }

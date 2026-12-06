@@ -16,7 +16,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/textutil"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -43,16 +45,16 @@ var ErrAgentCredentialInput = errors.New("invalid agent credential")
 // AgentCredentialFieldError names the field that failed validation.
 type AgentCredentialFieldError struct {
 	Field  string
-	Reason string
+	Reason prompts.Key
 }
 
 func (e *AgentCredentialFieldError) Error() string {
-	return fmt.Sprintf("%s: %s", e.Field, e.Reason)
+	return fmt.Sprintf("%s: %s", e.Field, prompts.Text(lang.EN, e.Reason, nil))
 }
 
 func (e *AgentCredentialFieldError) Unwrap() error { return ErrAgentCredentialInput }
 
-func fieldErr(field, reason string) error {
+func fieldErr(field string, reason prompts.Key) error {
 	return &AgentCredentialFieldError{Field: field, Reason: reason}
 }
 
@@ -108,19 +110,19 @@ func normalizeAgentFilePath(raw string) (string, error) {
 	p := strings.TrimSpace(raw)
 	rest, ok := strings.CutPrefix(p, "~/")
 	if !ok || rest == "" || len(p) > 255 {
-		return "", fieldErr("path", "必须以 ~/ 开头，例如 ~/.kube/config")
+		return "", fieldErr("path", prompts.CredentialPathHome)
 	}
 	segs := strings.Split(rest, "/")
 	for _, seg := range segs {
 		if seg == "." || seg == ".." || !agentPathSegPattern.MatchString(seg) {
-			return "", fieldErr("path", "路径只能包含字母、数字和 . _ - @ +，不能含 .. 或空段")
+			return "", fieldErr("path", prompts.CredentialPathSegments)
 		}
 	}
 	if agentFileReservedRoots[segs[0]] {
-		return "", fieldErr("path", "不能写到 ~/"+segs[0]+" 下")
+		return "", fieldErr("path", prompts.CredentialPathReserved)
 	}
 	if strings.HasSuffix(p, ".grasp-bak") {
-		return "", fieldErr("path", "该文件名为平台备份保留")
+		return "", fieldErr("path", prompts.CredentialPathBackup)
 	}
 	return p, nil
 }
@@ -157,7 +159,7 @@ func normalizeAgentPublic(kind string, in map[string]string) (map[string]any, er
 	}
 	for key := range in {
 		if !allowed[key] {
-			return nil, fieldErr(key, "该类型不支持此字段")
+			return nil, fieldErr(key, prompts.CredentialFieldUnsupported)
 		}
 	}
 	out := map[string]any{}
@@ -166,7 +168,7 @@ func normalizeAgentPublic(kind string, in map[string]string) (map[string]any, er
 		v := strings.TrimSpace(raw)
 		if v == "" {
 			if f.required {
-				return nil, fieldErr(f.name, "必填")
+				return nil, fieldErr(f.name, prompts.CredentialFieldRequired)
 			}
 			continue
 		}
@@ -174,27 +176,27 @@ func normalizeAgentPublic(kind string, in map[string]string) (map[string]any, er
 		case "url":
 			u, err := url.Parse(v)
 			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(v) > 2048 {
-				return nil, fieldErr(f.name, "需要 http:// 或 https:// 开头的地址")
+				return nil, fieldErr(f.name, prompts.CredentialLoginURL)
 			}
 		case "username":
 			if utf8.RuneCountInString(v) > 256 || !noControl(v) {
-				return nil, fieldErr(f.name, "用户名过长或含控制字符")
+				return nil, fieldErr(f.name, prompts.CredentialUsernameInvalid)
 			}
 		case "envKey":
 			if !credentialEnvKeyPattern.MatchString(v) || envauth.IsPlatformReservedEnvKey(v) {
-				return nil, fieldErr(f.name, "需要合法的环境变量名，且不能是平台保留变量")
+				return nil, fieldErr(f.name, prompts.CredentialEnvKeyInvalid)
 			}
 		case "hosts":
 			var hosts []string
 			for _, h := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
 				host, ok := normalizeAgentHost(h)
 				if !ok {
-					return nil, fieldErr(f.name, fmt.Sprintf("无法识别的主机 %q", h))
+					return nil, fieldErr(f.name, prompts.CredentialHostsInvalid)
 				}
 				hosts = append(hosts, host)
 			}
 			if len(hosts) > 20 {
-				return nil, fieldErr(f.name, "最多 20 个主机")
+				return nil, fieldErr(f.name, prompts.CredentialHostsLimit)
 			}
 			v = strings.Join(hosts, ", ")
 		case "path":
@@ -206,22 +208,22 @@ func normalizeAgentPublic(kind string, in map[string]string) (map[string]any, er
 		case "host":
 			host, ok := normalizeAgentHost(v)
 			if !ok {
-				return nil, fieldErr(f.name, "需要主机名或 IP 地址")
+				return nil, fieldErr(f.name, prompts.CredentialHostInvalid)
 			}
 			v = host
 		case "port":
 			n, err := strconv.Atoi(v)
 			if err != nil || n < 1 || n > 65535 {
-				return nil, fieldErr(f.name, "端口需在 1-65535 之间")
+				return nil, fieldErr(f.name, prompts.CredentialPortInvalid)
 			}
 			v = strconv.Itoa(n)
 		case "user":
 			if !agentSSHUserPattern.MatchString(v) {
-				return nil, fieldErr(f.name, "需要合法的登录用户名")
+				return nil, fieldErr(f.name, prompts.CredentialSSHUserInvalid)
 			}
 		case "knownHosts":
 			if strings.ContainsRune(raw, 0) || len(raw) > agentCredentialKeyBytes {
-				return nil, fieldErr(f.name, "known_hosts 过长或含非法字符")
+				return nil, fieldErr(f.name, prompts.CredentialKnownHostsInvalid)
 			}
 			v = strings.TrimSpace(strings.ReplaceAll(raw, "\r\n", "\n"))
 		}
@@ -236,7 +238,7 @@ func normalizeTOTPSecret(raw string) (string, error) {
 	if strings.HasPrefix(strings.ToLower(v), "otpauth://") {
 		u, err := url.Parse(v)
 		if err != nil {
-			return "", fieldErr("totpSecret", "无法解析 otpauth 链接")
+			return "", fieldErr("totpSecret", prompts.CredentialOTPLinkInvalid)
 		}
 		v = u.Query().Get("secret")
 	}
@@ -248,7 +250,7 @@ func normalizeTOTPSecret(raw string) (string, error) {
 	}, v))
 	v = strings.TrimRight(v, "=")
 	if _, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(v); err != nil || len(v) < 16 {
-		return "", fieldErr("totpSecret", "需要 Base32 格式的动态码密钥或 otpauth:// 链接")
+		return "", fieldErr("totpSecret", prompts.CredentialOTPSeedInvalid)
 	}
 	return v, nil
 }
@@ -271,7 +273,7 @@ func mergeAgentSecrets(kind string, current, in map[string]string, clear []strin
 	for _, name := range clear {
 		f, ok := fields[name]
 		if !ok || f.required {
-			return nil, false, fieldErr(name, "不能清除此字段")
+			return nil, false, fieldErr(name, prompts.CredentialClearRequired)
 		}
 		if _, had := out[name]; had {
 			delete(out, name)
@@ -281,7 +283,7 @@ func mergeAgentSecrets(kind string, current, in map[string]string, clear []strin
 	for key, raw := range in {
 		f, ok := fields[key]
 		if !ok {
-			return nil, false, fieldErr(key, "该类型不支持此字段")
+			return nil, false, fieldErr(key, prompts.CredentialFieldUnsupported)
 		}
 		if strings.TrimSpace(raw) == "" {
 			continue
@@ -297,15 +299,15 @@ func mergeAgentSecrets(kind string, current, in map[string]string, clear []strin
 		case "privateKey":
 			v = strings.TrimSpace(strings.ReplaceAll(raw, "\r\n", "\n")) + "\n"
 			if !strings.Contains(v, "PRIVATE KEY") || len(v) > agentCredentialKeyBytes {
-				return nil, false, fieldErr(f.name, "需要 OpenSSH / PEM 格式的私钥")
+				return nil, false, fieldErr(f.name, prompts.CredentialPrivateKeyFormat)
 			}
 		case "content":
 			if len(raw) > agentCredentialFileBytes || strings.ContainsRune(raw, 0) {
-				return nil, false, fieldErr(f.name, "文件需为文本且不超过 256 KB")
+				return nil, false, fieldErr(f.name, prompts.CredentialFileSize)
 			}
 		case "value", "password", "passphrase":
 			if len(raw) > agentCredentialKeyBytes || strings.ContainsRune(raw, 0) || strings.ContainsAny(raw, "\r\n") {
-				return nil, false, fieldErr(f.name, "不能含换行，且不超过 64 KB")
+				return nil, false, fieldErr(f.name, prompts.CredentialSecretSize)
 			}
 		}
 		if out[key] != v {
@@ -315,7 +317,7 @@ func mergeAgentSecrets(kind string, current, in map[string]string, clear []strin
 	}
 	for _, f := range spec.secret {
 		if f.required && out[f.name] == "" {
-			return nil, false, fieldErr(f.name, "必填")
+			return nil, false, fieldErr(f.name, prompts.CredentialFieldRequired)
 		}
 	}
 	return out, changed, nil
@@ -408,7 +410,7 @@ func checkAgentName(name string) (string, error) {
 		return "", ErrCredentialName
 	}
 	if utf8.RuneCountInString(name) > agentCredentialNameRunes || !noControl(name) {
-		return "", fieldErr("name", "名称过长或含控制字符")
+		return "", fieldErr("name", prompts.CredentialNameInvalid)
 	}
 	return name, nil
 }
@@ -416,7 +418,7 @@ func checkAgentName(name string) (string, error) {
 func checkAgentNote(note string) (string, error) {
 	note = strings.TrimSpace(note)
 	if utf8.RuneCountInString(note) > agentCredentialNoteRunes || strings.ContainsRune(note, 0) {
-		return "", fieldErr("note", "说明不超过 2000 字")
+		return "", fieldErr("note", prompts.CredentialNoteInvalid)
 	}
 	return note, nil
 }
@@ -457,10 +459,10 @@ func (s *CredentialService) createAgent(in CredentialInput) (CredentialView, err
 	case "", AgentCredentialScopeWorkspace:
 	case AgentCredentialScopePersonal:
 		if owner = strings.TrimSpace(in.Owner); owner == "" {
-			return CredentialView{}, fieldErr("scope", "个人凭据需要登录用户")
+			return CredentialView{}, fieldErr("scope", prompts.CredentialPersonalOwner)
 		}
 	default:
-		return CredentialView{}, fieldErr("scope", "只能是 workspace 或 personal")
+		return CredentialView{}, fieldErr("scope", prompts.CredentialScopeInvalid)
 	}
 	public, err := normalizeAgentPublic(kind, in.Fields)
 	if err != nil {
@@ -495,7 +497,7 @@ func (s *CredentialService) updateAgent(row models.Credential, in CredentialInpu
 		return CredentialView{}, ErrCredentialPurpose
 	}
 	if in.Scope != "" && in.Scope != agentCredentialScope(row) {
-		return CredentialView{}, fieldErr("scope", "创建后不能更改归属")
+		return CredentialView{}, fieldErr("scope", prompts.CredentialScopeFixed)
 	}
 	previousValue, previousRevision := row.ValueEnc, row.SecretRevision
 	if strings.TrimSpace(in.Name) != "" {

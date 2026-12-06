@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "comics:pack": "python3 scripts/comic-assets.py pack",
+    "comics:fetch": "python3 scripts/comic-assets.py fetch",
     "server": "node scripts/build.mjs && npx --yes serve public -p 4000",
     "audit:check": "node scripts/audit-check.mjs"
   },

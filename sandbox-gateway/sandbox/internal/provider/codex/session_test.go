@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -149,6 +150,17 @@ func await(t *testing.T, ch <-chan provider.TurnResult) provider.TurnResult {
 		t.Fatal("turn did not finish")
 	}
 	return provider.TurnResult{}
+}
+
+func TestReasoningSummaryPartsKeepTheirHeadlines(t *testing.T) {
+	s, rec := open(t, provider.OpenOptions{})
+	if _, err := prompt(t, s, nil, "sections"); err != nil {
+		t.Fatal(err)
+	}
+	want := "**Reading files**\n\nlisted it.\n\n**Answering**\n\ndone.**Late**\n\nbody"
+	if got := rec.text("agent_thought_chunk"); got != want {
+		t.Fatalf("reasoning = %q, want %q", got, want)
+	}
 }
 
 func TestPromptMapsItemsAndUsage(t *testing.T) {
@@ -370,7 +382,7 @@ func TestFailedTurnsReportDiagnostics(t *testing.T) {
 	if errs := rec.ofType("error_text"); len(errs) != 1 || errs[0]["text"] != "provider exploded" {
 		t.Fatalf("error_text = %v", errs)
 	}
-	if _, err := prompt(t, s, nil, "auth"); err == nil || err.Error() != codexLoginRepaste {
+	if _, err := prompt(t, s, nil, "auth"); err == nil || err.Error() != i18n.T(i18n.CodexLoginRepaste) {
 		t.Fatalf("auth failure = %v", err)
 	}
 	t.Setenv("GRASP_MODEL_CONNECTION", `{"x":1}`)

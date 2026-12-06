@@ -12,6 +12,7 @@ import (
 
 	"backend/internal/acp"
 	"backend/internal/correl"
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -98,7 +99,7 @@ func (b *Bridge) pumpPromptQueue() {
 	b.turnMu.Unlock()
 	b.enqueueMu.Unlock()
 
-	log.Printf("prompt %s oid=%s: 开始 session/prompt textLen=%d", b.AgentLogPrefix(), oid, len(item.Text))
+	log.Printf("prompt %s oid=%s: starting session/prompt textLen=%d", b.AgentLogPrefix(), oid, len(item.Text))
 
 	b.BroadcastQueueState()
 	// 每轮 prompt 边界：避免上一轮未收到 prompt_done 时前端仍把新正文流式接到同一助手块（见 chat_view appendStreamAgent）
@@ -145,20 +146,9 @@ func addAttachmentPreview(data map[string]any, images []PromptImage) {
 	}
 }
 
-// stallContinuePrompt / loopContinuePrompt are shown only to the agent. The
-// user does not see them.
-const (
-	stallContinuePrompt = "上一段因为连续没有任何输出、CPU 或磁盘活动已被终止，前台进程已经退出。工作区里已经写好的文件都还在。如果需要常驻服务，请用 setsid nohup <命令> </dev/null >日志 2>&1 & 放到后台，再从中断的地方接着做完，不要从头开始。"
-	loopContinuePrompt  = "上一段在反复执行同一个工具调用（参数完全相同），已被终止。工作区里已经写好的文件都还在。不要再重复这个调用：先看清它为什么没有达到预期，换一种做法，再从中断的地方接着做完。"
-)
-
 // soloChatAction marks a normal Solo message from the platform. Skills and
 // workflow prompts use the plain chat action.
 const soloChatAction = "solo_chat"
-
-const soloBrowserUploadIntro = `## 沙箱浏览器网页上传
-在沙箱的有头 Chromium 中操作网页上传时,用 chrome-devtools 的 take_snapshot 定位目标页的文件框或选择文件按钮。确认用户指定的沙箱文件存在且可读,再把其绝对路径交给 upload_file。聊天附件路径见 attached_files。
-通过页面控件完成提交或等待自动上传,核实页面上的文件名与结果。结果未知时先读取页面状态再决定是否重试。文件不明确时询问用户,受阻时说明原因。验证系统文件选择器时用桌面键鼠和截图。`
 
 func (b *Bridge) continueAfterStall(p provider.Session, item queuedPrompt, th *promptTurn) (provider.TurnResult, error) {
 	th.continued.Store(true)
@@ -169,9 +159,9 @@ func (b *Bridge) continueAfterStall(p provider.Session, item queuedPrompt, th *p
 	case <-th.loopC:
 	default:
 	}
-	prompt := stallContinuePrompt
+	prompt := i18n.T(i18n.StallContinue)
 	if th.loopRecover.Load() {
-		prompt = loopContinuePrompt
+		prompt = i18n.T(i18n.LoopContinue)
 	}
 	b.Broadcast(eventEnvelope(map[string]any{
 		"type":      "turn_segment",
@@ -232,8 +222,8 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 	if len(images) > 0 {
 		files, merr := provider.MaterializeAttachments(images)
 		if merr != nil {
-			log.Printf("prompt %s oid=%s: 附件落盘失败: %v", b.AgentLogPrefix(), oid, merr)
-			b.Broadcast(map[string]any{"op": "error", "message": "附件保存失败: " + merr.Error(), "opId": oid})
+			log.Printf("prompt %s oid=%s: writing attachments to disk failed: %v", b.AgentLogPrefix(), oid, merr)
+			b.Broadcast(map[string]any{"op": "error", "message": i18n.T(i18n.AttachmentSaveFail, merr.Error()), "opId": oid})
 			b.Broadcast(eventEnvelope(map[string]any{
 				"type":       "prompt_done",
 				"sessionId":  p.SessionID(),
@@ -242,7 +232,7 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 			}, oid))
 			return
 		}
-		log.Printf("prompt %s oid=%s: 已将 %d 个附件落盘", b.AgentLogPrefix(), oid, len(files))
+		log.Printf("prompt %s oid=%s: wrote %d attachments to disk", b.AgentLogPrefix(), oid, len(files))
 		text = provider.AppendAttachmentRefs(text, files)
 		images = nil
 	}
@@ -253,13 +243,13 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 	b.mu.Unlock()
 	var promptContext string
 	if introduceBrowserUpload {
-		promptContext = soloBrowserUploadIntro + "\n\n"
+		promptContext = i18n.T(i18n.BrowserUploadIntro) + "\n\n"
 	}
 	if compactPreamble != "" {
-		promptContext += "此前对话（节选）：\n" + compactPreamble + "\n\n"
+		promptContext += i18n.T(i18n.EarlierConversation) + compactPreamble + "\n\n"
 	}
 	if promptContext != "" {
-		text = promptContext + "本轮用户消息：\n" + text
+		text = promptContext + i18n.T(i18n.CurrentUserMessage) + text
 	}
 	idle, max := b.turnLimits(item)
 	stopWatch := b.watchTurn(p, th, idle, max)
@@ -284,7 +274,7 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 		return
 	}
 	if th.recover.Load() {
-		log.Printf("prompt %s oid=%s: 空闲后续跑一次", b.AgentLogPrefix(), oid)
+		log.Printf("prompt %s oid=%s: continuing once after the idle stop", b.AgentLogPrefix(), oid)
 		b.turnMu.Lock()
 		th.carriedUsage = res.Usage
 		th.carriedPartial = res.UsagePartial
@@ -296,7 +286,7 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 		}
 	}
 	if th.timedOut.Load() {
-		log.Printf("prompt %s oid=%s: 超时终止 stopReason=%q err=%v", b.AgentLogPrefix(), oid, stopReason, err)
+		log.Printf("prompt %s oid=%s: stopped on timeout stopReason=%q err=%v", b.AgentLogPrefix(), oid, stopReason, err)
 		if finishedBeforeExit(stopReason, err) {
 			return
 		}
@@ -321,18 +311,16 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 	}
 	if err == nil {
 		if sr := strings.ToLower(strings.TrimSpace(stopReason)); sr == "refusal" {
-			log.Printf("prompt %s oid=%s: 轮次结束 stopReason=refusal（多为鉴权失败：检查 CODEBUDDY_API_KEY / 区域 CODEBUDDY_INTERNET_ENVIRONMENT，或执行 codebuddy login）", b.AgentLogPrefix(), oid)
+			log.Printf("prompt %s oid=%s: turn ended stopReason=refusal (usually an auth failure: check CODEBUDDY_API_KEY and the region CODEBUDDY_INTERNET_ENVIRONMENT, or run codebuddy login)", b.AgentLogPrefix(), oid)
 			b.Broadcast(map[string]any{
-				"op":   "error",
-				"opId": oid,
-				"message": "Agent 拒绝本轮请求（refusal）。CodeBuddy 多为 API Key 无效或区域不匹配：" +
-					"请确认 CODEBUDDY_API_KEY（iOA 站：https://tencent.sso.copilot.tencent.com/profile/keys），" +
-					"并设置 CODEBUDDY_INTERNET_ENVIRONMENT=ioa；也可 unset CODEBUDDY_API_KEY 后执行 codebuddy login。",
+				"op":      "error",
+				"opId":    oid,
+				"message": i18n.T(i18n.CodeBuddyRefusal),
 			})
 		}
 		return
 	}
-	log.Printf("prompt %s oid=%s: 结束 err=%v", b.AgentLogPrefix(), oid, err)
+	log.Printf("prompt %s oid=%s: ended err=%v", b.AgentLogPrefix(), oid, err)
 	if errors.Is(err, context.Canceled) {
 		// Session already emitted prompt_done (e.g. oneshot); only synthesize
 		// for transports that return cancel without a stop reason (ACP Call).
@@ -379,13 +367,13 @@ func (b *Bridge) CancelPrompt() {
 	// 先通知 Agent（session/cancel + $/cancel_request），再取消本地 wait，避免只断客户端、子进程仍在跑
 	if p != nil {
 		if err := p.Cancel(); err != nil {
-			log.Printf("ws→acp %s: Stop 通知 Agent 失败: %v", b.AgentLogPrefix(), err)
+			log.Printf("ws→acp %s: telling the Agent to stop failed: %v", b.AgentLogPrefix(), err)
 		}
 	}
 	if stopTurn != nil {
 		stopTurn()
 	}
-	log.Printf("ws→acp %s: CancelPrompt 已执行", b.AgentLogPrefix())
+	log.Printf("ws→acp %s: CancelPrompt done", b.AgentLogPrefix())
 	// 取消当前轮次并丢弃尚未开始处理的排队消息
 	b.clearPromptQueue()
 	b.BroadcastQueueState()
@@ -422,7 +410,7 @@ func (b *Bridge) CancelPromptOp(opID string) string {
 		b.mu.Unlock()
 		if p != nil {
 			if err := p.Cancel(); err != nil {
-				log.Printf("ws→acp %s oid=%s: Stop 通知 Agent 失败: %v", b.AgentLogPrefix(), opID, err)
+				log.Printf("ws→acp %s oid=%s: telling the Agent to stop failed: %v", b.AgentLogPrefix(), opID, err)
 			}
 		}
 		stopTurn()
@@ -465,7 +453,7 @@ func (b *Bridge) ensureSelectableModel() {
 	}
 	sess, _, err := b.SwitchModelSettings("", effort, nil)
 	if err != nil {
-		log.Printf("acp-bridge: 当前模型已不可用，回到主模型失败: %v", err)
+		log.Printf("acp-bridge: the current model is unavailable and switching back to the primary model failed: %v", err)
 		return
 	}
 	if sess != nil {
@@ -501,7 +489,7 @@ func (b *Bridge) ChatWithLimits(text, opID, action string, images []PromptImage,
 	if len(b.promptQueue) >= MaxPromptQueueItems {
 		b.queueMu.Unlock()
 		b.enqueueMu.Unlock()
-		return fmt.Errorf("消息队列已满（最多 %d 条），请等待当前回复结束后再发", MaxPromptQueueItems)
+		return fmt.Errorf(i18n.F(i18n.QueueFull), MaxPromptQueueItems)
 	}
 	b.promptQueue = append(b.promptQueue, queuedPrompt{Text: t, OpID: opID, Action: action, Images: images, MaxDuration: maxDuration, IdleTimeout: idleTimeout})
 	b.queueMu.Unlock()

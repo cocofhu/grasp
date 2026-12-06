@@ -43,7 +43,7 @@ const LIST_ROW: SandboxView = {
   id: 7,
   name: 'sb-7f3a',
   profile: 'default',
-  purpose: 'test',
+  purpose: 'solo',
   status: 'running',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -211,8 +211,8 @@ describe('SandboxListView loading small-fix lock', () => {
 })
 
 describe('SandboxListView page header copy removal (g1/g2)', () => {
-  const subtitleZh = ['工作流运行时', '空闲测试沙箱', '所有沙箱容器']
-  const subtitleEn = ['Run node sandboxes', 'idle test sandboxes', 'Agent chat test sandboxes']
+  const subtitleZh = ['工作流运行时', '所有沙箱容器']
+  const subtitleEn = ['Run node sandboxes']
   const demoReview = ['副标题已移除', '改前', '改后', 'ghost-sub', 'subtitle removed']
 
   function pageHead(wrapper: ReturnType<typeof mountList>['wrapper']) {

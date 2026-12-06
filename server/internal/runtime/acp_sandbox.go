@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/rs/zerolog/log"
 )
@@ -86,7 +88,7 @@ func (c *acpProvider) registerLiveUnlessAborted(req NodeReq, sb *sandbox.Sandbox
 // timeline ingest; c.mu must be held and is released.
 func (c *acpProvider) registerLiveLocked(req NodeReq, sb *sandbox.Sandbox, acp *sandbox.ACPClient) {
 	key := reactKey(req)
-	c.live[key] = sb
+	c.live[key] = liveNodeSandbox{sb: sb, language: req.Language}
 	if acp != nil {
 		c.inflightACP[key] = acp
 	}
@@ -96,7 +98,7 @@ func (c *acpProvider) registerLiveLocked(req NodeReq, sb *sandbox.Sandbox, acp *
 	}
 	c.mu.Unlock()
 	if c.timeline != nil && sb != nil {
-		c.timeline.startIngest(req.RunID, req.NodeID, host, port, sb.Password, acpTurnBusy(acp, c.emit != nil))
+		c.timeline.startIngest(req.RunID, req.NodeID, host, port, sb.Password, req.Language, acpTurnBusy(acp, c.emit != nil))
 	}
 }
 
@@ -124,12 +126,13 @@ func (c *acpProvider) LiveNodeEvents(ctx context.Context, runID, nodeID string) 
 		}
 	}
 	c.mu.Lock()
-	sb := c.live[runID+"|"+nodeID]
+	node := c.live[runID+"|"+nodeID]
 	c.mu.Unlock()
+	sb := node.sb
 	if sb == nil {
 		return nil, false, nil
 	}
-	res, _, err := sandbox.FetchEventLogLastTurnWithPassword(ctx, sb.Host, sb.Port, sb.Password)
+	res, _, err := sandbox.FetchEventLogLastTurnWithPassword(ctx, node.language, sb.Host, sb.Port, sb.Password)
 	if err != nil {
 		return nil, false, err
 	}
@@ -154,8 +157,9 @@ func (c *acpProvider) LiveNodeEventsPage(ctx context.Context, runID, nodeID, cur
 		}
 	}
 	c.mu.Lock()
-	sb := c.live[runID+"|"+nodeID]
+	node := c.live[runID+"|"+nodeID]
 	c.mu.Unlock()
+	sb := node.sb
 	if sb == nil {
 		return nil, "", false, false, nil
 	}
@@ -167,7 +171,7 @@ func (c *acpProvider) LiveNodeEventsPage(ctx context.Context, runID, nodeID, cur
 		return nil, "", false, false, fmt.Errorf("event log page unavailable")
 	}
 	// Page may span multiple recent turns; seed/timeline only keep the last.
-	events := sandbox.AggregateLastTurnFrames(page.Events)
+	events := sandbox.AggregateLastTurnFrames(node.language, page.Events)
 	if c.timeline != nil {
 		c.timeline.upsert(runID, nodeID, events)
 	}
@@ -178,7 +182,7 @@ func (c *acpProvider) LiveNodeEventsPage(ctx context.Context, runID, nodeID, cur
 // it can be persisted as the node's StateRun snapshot BEFORE the sandbox is
 // destroyed — that saved snapshot is the only record once the container is
 // gone. Best-effort: falls back to the streamed aggregation if the read fails.
-func (c *acpProvider) snapshotEvents(ctx context.Context, sb *sandbox.Sandbox, fallback []models.AcpEvent) []models.AcpEvent {
+func (c *acpProvider) snapshotEvents(ctx context.Context, language lang.Tag, sb *sandbox.Sandbox, fallback []models.AcpEvent) []models.AcpEvent {
 	if sb == nil {
 		return fallback
 	}
@@ -190,11 +194,11 @@ func (c *acpProvider) snapshotEvents(ctx context.Context, sb *sandbox.Sandbox, f
 		chunks := sandbox.SplitFramesByPromptBegin(frames)
 		turns := make([][]models.AcpEvent, len(chunks))
 		for i, chunk := range chunks {
-			turns[i] = sandbox.AggregateFrames(chunk)
+			turns[i] = sandbox.AggregateFrames(language, chunk)
 		}
 		return mergeTranscriptSnapshot(turns, fallback)
 	}
-	if se := sandbox.AggregateFrames(frames); len(se) > 0 {
+	if se := sandbox.AggregateFrames(language, frames); len(se) > 0 {
 		return se
 	}
 	return fallback
@@ -228,13 +232,13 @@ func (c *acpProvider) SetSandboxRegistry(r SandboxRegistry) {
 
 // ArchiveRunSandboxLogs best-effort archives live logs via the platform
 // SandboxService when wired as registry.
-func (c *acpProvider) ArchiveRunSandboxLogs(ctx context.Context, runID string) (int, string) {
+func (c *acpProvider) ArchiveRunSandboxLogs(ctx context.Context, runID string) (int, prompts.Key) {
 	if c == nil || c.registry == nil {
-		return 0, "未接线沙箱注册表，未能拉取 live logs"
+		return 0, prompts.RunFailureLogNoService
 	}
 	a, ok := c.registry.(RunSandboxLogArchiver)
 	if !ok {
-		return 0, "沙箱注册表不支持归档 live logs"
+		return 0, prompts.RunFailureLogNoService
 	}
 	return a.ArchiveRunSandboxLogs(ctx, runID)
 }
@@ -296,8 +300,8 @@ func (c *acpProvider) emitSandboxSlotNotice(req NodeReq, err error) {
 	if c.emit != nil {
 		c.emit(req.RunID, req.NodeID, []models.AcpEvent{{
 			Kind:  "message",
-			Title: "等待沙箱名额",
-			Text:  fmt.Sprintf("%s。有空闲名额后自动继续。", err.Error()),
+			Title: prompts.Text(req.Language, prompts.RuntimeNoticeSlotTitle, nil),
+			Text:  prompts.Text(req.Language, prompts.RuntimeNoticeSlotText, prompts.Args{"Reason": err}),
 		}}, true)
 	}
 }
@@ -370,7 +374,7 @@ func (c *acpProvider) retireRunSandbox(sb *sandbox.Sandbox, acp *sandbox.ACPClie
 // Best-effort snapshotEvents runs before destroy so ACP events are not lost
 // when the container is recycled.
 func (c *acpProvider) discardSandbox(ctx context.Context, req NodeReq, sb *sandbox.Sandbox, acp *sandbox.ACPClient, home string, fallback []models.AcpEvent) []models.AcpEvent {
-	events := c.snapshotEvents(ctx, sb, fallback)
+	events := c.snapshotEvents(ctx, req.Language, sb, fallback)
 	c.deregisterLive(req)
 	// A shared sandbox outlives the fault: the retry opens a fresh session in
 	// it, and replaces the container only if it is no longer reachable.
@@ -437,7 +441,7 @@ func (c *acpProvider) openNodeSandbox(ctx context.Context, req NodeReq) (*sandbo
 	}
 	c.opts.WorkspaceChanges.Initialize(ctx, sb, workspaceChangeScope(req, sb.Name))
 	req.workspaceTurn.capture(ctx, sb)
-	acp := c.runSession(sb.ACP(), sb, req).
+	acp := c.runSession(sb, req).
 		WithBridgeModel(spec.Env["ACP_BRIDGE_MODEL"]).
 		WithExecution(c.executionForEnvironment(req, spec.Env))
 	if err := acp.Connect(ctx); err != nil {
@@ -482,7 +486,7 @@ func (c *acpProvider) attachSandbox(ctx context.Context, req NodeReq) (*sandbox.
 	sb.Password = req.Token
 	sb.ConfigRoot = c.agentLayout(models.AgentProfile(req.Config), c.effectiveAgent(req)).ConfigRoot
 	routeEnv := readSandboxRouteEnv(ctx, sb)
-	acp := c.runSession(sb.ACP(), sb, req).
+	acp := c.runSession(sb, req).
 		WithBridgeModel(routeEnv[EnvACPBridgeModel]).
 		WithExecution(c.executionForEnvironment(req, routeEnv))
 	if err := acp.Connect(ctx); err != nil {
@@ -629,6 +633,7 @@ func (c *acpProvider) spec(req NodeReq) (sandbox.Spec, error) {
 		ConfigHome:     home,
 		ConfigRoot:     layout.ConfigRoot,
 		WorkspaceDir:   layout.WorkspaceDir,
+		Language:       req.Language,
 	}
 	return spec, nil
 }

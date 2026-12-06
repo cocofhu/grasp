@@ -227,10 +227,14 @@ describe('SoloSessionPane @ references', () => {
     await flushPromises()
     await w.find('[data-testid="solo-reference-option-acme/web#7"]').trigger('click')
     await flushPromises()
-    expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe('@#7 ')
+    const el = w.find('textarea').element as HTMLTextAreaElement
+    expect(el.value).toBe('@#7 ')
     expect(w.find('[data-testid="solo-send"]').attributes('disabled')).toBeUndefined()
-    await w.find('[data-testid="solo-composer-references"] button').trigger('click')
-    expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe('')
+    el.setSelectionRange(3, 3)
+    await key(w, 'Backspace')
+    await flushPromises()
+    expect(el.value).toBe(' ')
+    expect(w.find('[data-testid="solo-composer-references"]').exists()).toBe(false)
   })
 
   it('renders reference chips on history turns and queued rows', async () => {

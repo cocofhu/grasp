@@ -552,7 +552,7 @@ export function useHomeApproveChat() {
       await afterStart(res.id, text, images, wf)
     } catch (e: any) {
       const msg = String(e?.message || e)
-      if (msg.includes('缺少必填项')) {
+      if (e?.code === 'run_input_required') {
         toast.warn(t('pages.dashboard.missingRequired'))
         await seedLaunch(wf)
         return

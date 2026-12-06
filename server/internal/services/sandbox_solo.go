@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
@@ -22,6 +23,7 @@ const SandboxPurposeSolo = "solo"
 type SoloSandboxOpts struct {
 	Profile   string
 	SessionID string
+	Language  lang.Tag // SoloSession's frozen Agent language.
 	// Repos is the frozen snapshot, in clone order. Empty starts an empty workspace.
 	Repos []models.SessionRepo
 	// Project and Branch remain for callers that still open a single repository.
@@ -59,20 +61,11 @@ func (s *SandboxService) SetSoloSandboxPausedHook(fn func(sandboxID uint)) {
 	s.mu.Unlock()
 }
 
-// SetResumedHook registers a callback for a sandbox that runs again after a stop.
-func (s *SandboxService) SetResumedHook(fn func(sandboxName string)) {
+// SetBeforeUseHook registers the cleanup required before handing a sandbox to a caller.
+func (s *SandboxService) SetBeforeUseHook(fn func(context.Context, string) error) {
 	s.mu.Lock()
-	s.onResumed = fn
+	s.beforeUse = fn
 	s.mu.Unlock()
-}
-
-func (s *SandboxService) invokeResumedHook(name string) {
-	s.mu.Lock()
-	fn := s.onResumed
-	s.mu.Unlock()
-	if fn != nil {
-		fn(name)
-	}
 }
 
 func (s *SandboxService) invokeSoloPausedHook(id uint) {
@@ -145,9 +138,9 @@ func (s *SandboxService) OpenSoloSandbox(ctx context.Context, opts SoloSandboxOp
 		return nil, err
 	}
 	if s.host != nil {
-		s.host.SetActiveNode(runID, "solo", agent.Capabilities.Clone())
+		s.host.SetActiveNode(runID, "solo", agent.Capabilities.Clone(), opts.Language)
 	}
-	extra := agentContainerExtra{Repos: snapshots, Resident: true, LaunchKind: "solo", OnEnv: opts.OnEnv, InitialChatModel: strings.TrimSpace(opts.InitialModelID), InitialChatReasoningEffort: &opts.ReasoningEffort, InitialChatServiceTier: &opts.ServiceTier}
+	extra := agentContainerExtra{Repos: snapshots, Language: opts.Language, Resident: true, OnEnv: opts.OnEnv, InitialChatModel: strings.TrimSpace(opts.InitialModelID), InitialChatReasoningEffort: &opts.ReasoningEffort, InitialChatServiceTier: &opts.ServiceTier}
 	id := row.ID
 	if opts.OnReady != nil {
 		extra.OnReady = func() { opts.OnReady(id) }

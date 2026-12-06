@@ -74,8 +74,8 @@ const { t } = useI18n()
         <AnnotateBtn json-path="title" :label="doc.title" />
       </h2>
       <div class="flex items-start gap-1 text-[13px] leading-relaxed text-txt2">
-        <span class="min-w-0 flex-1" data-json-path="summary" data-label="概述">{{ doc.summary }}</span>
-        <AnnotateBtn json-path="summary" label="概述" />
+        <span class="min-w-0 flex-1" data-json-path="summary" :data-label="t('pages.product.annotate.summary')">{{ doc.summary }}</span>
+        <AnnotateBtn json-path="summary" :label="t('pages.product.annotate.summary')" />
       </div>
       <div v-if="doc.work_kind" class="mt-2 flex items-center gap-1.5 text-[13px] text-txt3">
         <span class="font-semibold uppercase tracking-wider">{{ t('pages.product.clarifiedRequirement.workKind') }}</span>
@@ -105,8 +105,8 @@ const { t } = useI18n()
       <ul class="space-y-1">
         <li v-for="(g, i) in doc.goals" :key="i" class="group flex items-start gap-1.5 text-[13px] leading-5 text-txt2">
           <span class="mt-0.5 shrink-0 text-txt3">•</span>
-          <span class="min-w-0 flex-1" :data-json-path="`goals[${i}]`" :data-label="`目标 ${i + 1}`">{{ g }}</span>
-          <AnnotateBtn :json-path="`goals[${i}]`" :label="`目标 ${i + 1}`" />
+          <span class="min-w-0 flex-1" :data-json-path="`goals[${i}]`" :data-label="t('pages.product.annotate.goal', { n: i + 1 })">{{ g }}</span>
+          <AnnotateBtn :json-path="`goals[${i}]`" :label="t('pages.product.annotate.goal', { n: i + 1 })" />
         </li>
       </ul>
     </section>
@@ -148,15 +148,15 @@ const { t } = useI18n()
             <span
               class="text-[13px] font-semibold text-txt"
               :data-json-path="`personas[${p.id || i}].name`"
-              :data-label="p.name || `画像 ${i + 1}`"
+              :data-label="p.name || t('pages.product.annotate.persona', { n: i + 1 })"
             >{{ p.name }}</span>
-            <AnnotateBtn :json-path="`personas[${p.id || i}]`" :label="p.name || `画像 ${i + 1}`" />
+            <AnnotateBtn :json-path="`personas[${p.id || i}]`" :label="p.name || t('pages.product.annotate.persona', { n: i + 1 })" />
           </div>
           <div
             v-if="p.description"
             class="mt-1 text-[13px] leading-relaxed text-txt2"
             :data-json-path="`personas[${p.id || i}].description`"
-            :data-label="`${p.name || i} 描述`"
+            :data-label="t('pages.product.annotate.description', { name: p.name || i })"
           >{{ p.description }}</div>
           <ul v-if="p.goals?.length" class="mt-1 space-y-0.5">
             <li
@@ -164,7 +164,7 @@ const { t } = useI18n()
               :key="k"
               class="text-[13px] text-txt2"
               :data-json-path="`personas[${p.id || i}].goals[${k}]`"
-              :data-label="`${p.name || i} 目标 ${k + 1}`"
+              :data-label="t('pages.product.annotate.personaGoal', { name: p.name || i, n: k + 1 })"
             >• {{ g }}</li>
           </ul>
         </div>
@@ -178,7 +178,7 @@ const { t } = useI18n()
           <div class="flex flex-wrap items-center gap-2">
             <code class="shrink-0 rounded bg-base px-1.5 py-0.5 font-mono text-[11px] text-txt3">{{ s.id }}</code>
             <span class="text-[13px] font-semibold text-txt">{{ s.name }}</span>
-            <AnnotateBtn :json-path="`user_scenarios[${s.id || i}]`" :label="s.name || `场景 ${i + 1}`" />
+            <AnnotateBtn :json-path="`user_scenarios[${s.id || i}]`" :label="s.name || t('pages.product.annotate.scenario', { n: i + 1 })" />
           </div>
           <div
             v-if="s.actor"
@@ -218,19 +218,19 @@ const { t } = useI18n()
             <code class="shrink-0 rounded bg-base px-1.5 py-0.5 font-mono text-[11px] text-txt3">{{ f.id }}</code>
             <span class="text-[13px] font-semibold text-txt">{{ f.title }}</span>
             <span v-if="f.priority" class="rounded bg-elevated px-1.5 py-0.5 text-[11px] font-medium uppercase text-txt2">{{ f.priority }}</span>
-            <AnnotateBtn :json-path="`functional_requirements[${f.id || i}]`" :label="f.title || `功能需求 ${i + 1}`" />
+            <AnnotateBtn :json-path="`functional_requirements[${f.id || i}]`" :label="f.title || t('pages.product.annotate.functionalRequirement', { n: i + 1 })" />
           </div>
           <div
             v-if="f.detail"
             class="mt-1 text-[13px] leading-relaxed text-txt2"
             :data-json-path="`functional_requirements[${f.id || i}].detail`"
-            :data-label="`${f.title || i} 详情`"
+            :data-label="t('pages.product.annotate.detail', { name: f.title || i })"
           >{{ f.detail }}</div>
           <div
             v-if="f.scenario_ids?.length"
             class="mt-1 text-[11px] text-txt3"
             :data-json-path="`functional_requirements[${f.id || i}].scenario_ids`"
-            :data-label="`${f.title || i} 场景`"
+            :data-label="t('pages.product.annotate.scenarios', { name: f.title || i })"
           >{{ f.scenario_ids.join(', ') }}</div>
           <div v-if="f.acceptance_criteria?.length" class="mt-1.5 space-y-1 border-l-2 border-line pl-2.5">
             <div
@@ -238,7 +238,7 @@ const { t } = useI18n()
               :key="k"
               class="flex items-start gap-1.5 text-[13px] leading-5 text-txt2"
               :data-json-path="`functional_requirements[${f.id || i}].acceptance_criteria[${k}]`"
-              :data-label="`验收 ${k + 1}`"
+              :data-label="t('pages.product.annotate.acceptance', { n: k + 1 })"
             >
               <span class="mt-0.5 shrink-0 rounded bg-ok/10 px-1 text-[11px] font-medium text-ok">{{ t('pages.product.clarifiedRequirement.acceptance') }}</span>{{ ac }}
             </div>
@@ -289,7 +289,7 @@ const { t } = useI18n()
             <span class="font-semibold text-txt">{{ iface.name }}</span>
             <span v-if="iface.kind" class="text-[11px] text-txt3">{{ iface.kind }}</span>
             <span v-if="iface.direction" class="text-[11px] text-txt3">{{ iface.direction }}</span>
-            <AnnotateBtn :json-path="`external_interfaces[${iface.id || i}]`" :label="iface.name || `接口 ${i + 1}`" />
+            <AnnotateBtn :json-path="`external_interfaces[${iface.id || i}]`" :label="iface.name || t('pages.product.annotate.interface', { n: i + 1 })" />
           </div>
           <div v-if="iface.description" class="mt-1 text-txt3">{{ iface.description }}</div>
         </div>
@@ -303,7 +303,7 @@ const { t } = useI18n()
           <div class="flex flex-wrap items-center gap-2">
             <code class="rounded bg-base px-1.5 py-0.5 font-mono text-[11px] text-txt3">{{ d.id }}</code>
             <span class="font-semibold text-txt">{{ d.name }}</span>
-            <AnnotateBtn :json-path="`data_entities[${d.id || i}]`" :label="d.name || `实体 ${i + 1}`" />
+            <AnnotateBtn :json-path="`data_entities[${d.id || i}]`" :label="d.name || t('pages.product.annotate.entity', { n: i + 1 })" />
           </div>
           <div v-if="d.description" class="mt-1 text-txt3">{{ d.description }}</div>
           <div v-if="d.attributes?.length" class="mt-1 flex flex-wrap gap-1">
@@ -385,10 +385,10 @@ const { t } = useI18n()
         <div v-for="(r, i) in doc.risks" :key="r.id || i" class="report-item group text-[13px] text-txt2">
           <div class="flex gap-2">
             <code class="shrink-0 rounded bg-base px-1.5 py-0.5 font-mono text-[11px] text-txt3">{{ r.id }}</code>
-            <span class="min-w-0 flex-1" :data-json-path="`risks[${r.id || i}]`" :data-label="r.description || `风险 ${i + 1}`">{{ r.description }}</span>
-            <AnnotateBtn :json-path="`risks[${r.id || i}]`" :label="r.description || `风险 ${i + 1}`" />
+            <span class="min-w-0 flex-1" :data-json-path="`risks[${r.id || i}]`" :data-label="r.description || t('pages.product.annotate.risk', { n: i + 1 })">{{ r.description }}</span>
+            <AnnotateBtn :json-path="`risks[${r.id || i}]`" :label="r.description || t('pages.product.annotate.risk', { n: i + 1 })" />
           </div>
-          <div v-if="r.mitigation" class="mt-1 text-txt3" :data-json-path="`risks[${r.id || i}].mitigation`" :data-label="`缓解 ${i + 1}`">{{ r.mitigation }}</div>
+          <div v-if="r.mitigation" class="mt-1 text-txt3" :data-json-path="`risks[${r.id || i}].mitigation`" :data-label="t('pages.product.annotate.mitigation', { n: i + 1 })">{{ r.mitigation }}</div>
         </div>
       </div>
     </section>
@@ -397,8 +397,8 @@ const { t } = useI18n()
       <h3 class="report-heading mb-1.5 font-semibold text-txt3">{{ t('pages.product.clarifiedRequirement.glossary') }}</h3>
       <ul class="space-y-1">
         <li v-for="(g, i) in doc.glossary" :key="i" class="group flex items-start gap-1.5 text-[13px] leading-5 text-txt2">
-          <span class="min-w-0 flex-1" :data-json-path="`glossary[${i}]`" :data-label="g.term || `术语 ${i + 1}`"><span class="font-semibold text-txt">{{ g.term }}</span>: {{ g.definition }}</span>
-          <AnnotateBtn :json-path="`glossary[${i}]`" :label="g.term || `术语 ${i + 1}`" />
+          <span class="min-w-0 flex-1" :data-json-path="`glossary[${i}]`" :data-label="g.term || t('pages.product.annotate.term', { n: i + 1 })"><span class="font-semibold text-txt">{{ g.term }}</span>: {{ g.definition }}</span>
+          <AnnotateBtn :json-path="`glossary[${i}]`" :label="g.term || t('pages.product.annotate.term', { n: i + 1 })" />
         </li>
       </ul>
     </section>

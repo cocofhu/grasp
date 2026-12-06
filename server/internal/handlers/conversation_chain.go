@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
@@ -20,7 +21,7 @@ import (
 func (h *Handlers) ConversationChain(c *gin.Context) {
 	run, ok := h.Runs.Get(c.Param("id"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	until := strings.TrimSpace(c.Query("until"))
@@ -28,11 +29,11 @@ func (h *Handlers) ConversationChain(c *gin.Context) {
 	if raw := strings.TrimSpace(c.Query("iteration")); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_iteration", "message": "iteration must be a positive integer"})
+			writeLegacyError(c, apperr.New(http.StatusBadRequest, apperr.IterationInvalid, "iteration must be a positive integer", nil), "invalid_iteration", nil)
 			return
 		}
 		if until == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_iteration", "message": "iteration requires until"})
+			writeLegacyError(c, apperr.New(http.StatusBadRequest, apperr.IterationRequiresUntil, "iteration requires until", nil), "invalid_iteration", nil)
 			return
 		}
 		iter = n
@@ -40,11 +41,10 @@ func (h *Handlers) ConversationChain(c *gin.Context) {
 	segs, states, err := h.Runs.ConversationChain(run, until, iter)
 	if err != nil {
 		if errors.Is(err, services.ErrChainUntilNotFound) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "until_not_found", "message": "no such execution in the chain"})
+			writePublicError(c, apperr.New(http.StatusBadRequest, apperr.UntilNotFound, "no such execution in the chain", nil), nil)
 			return
 		}
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	if h.Eng != nil {

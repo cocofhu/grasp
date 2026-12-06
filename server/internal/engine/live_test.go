@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -343,7 +344,7 @@ func TestSettleLivePageReadyMatchesInitialCount(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			sess := &models.LiveSession{State: tc.state, Mode: "replace", Selector: tc.selector, Count: tc.count,
 				Variants: make([]models.LiveVariant, tc.reported)}
-			got, msg := settleLiveState(sess, true, true, false)
+			got, msg := settleLiveState(lang.ZH, sess, true, true, false)
 			if got != tc.want || (got == models.LiveStateFailed && msg == "") {
 				t.Fatalf("settled as %s (%s), want %s", got, msg, tc.want)
 			}
@@ -634,7 +635,12 @@ func TestLiveReplyWithCtx(t *testing.T) {
 	eng, db, p, runID := setupLive(t)
 	var prompts []string
 	p.mu.Lock()
-	p.reviseHook = func(_ runtime.NodeReq, human string) { prompts = append(prompts, human) }
+	p.reviseHook = func(req runtime.NodeReq, human string) {
+		prompts = append(prompts, human)
+		if req.LiveTurn == nil || *req.LiveTurn != (len(prompts) == 1) {
+			t.Errorf("operable Live classification missing or incorrect for %q", human)
+		}
+	}
 	p.mu.Unlock()
 	db.Create(&models.LiveSession{ID: "sid006", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady,
 		Variants: []models.LiveVariant{{N: 2, Label: "紧凑"}}})
@@ -678,7 +684,7 @@ func TestSettleLiveState(t *testing.T) {
 		{models.LiveStateDiscarding, "replace", 3, false, true, false, models.LiveStateDiscarded},
 	} {
 		s := &models.LiveSession{State: c.state, Mode: c.mode, Variants: make([]models.LiveVariant, c.variants)}
-		if got, _ := settleLiveState(s, c.present, c.scan, c.intr); got != c.want {
+		if got, _ := settleLiveState(lang.ZH, s, c.present, c.scan, c.intr); got != c.want {
 			t.Errorf("%+v → %s", c, got)
 		}
 	}
@@ -991,6 +997,9 @@ func TestLiveMarksReachQueuedAgentPrompt(t *testing.T) {
 			prompts := make(chan string, 1)
 			p.mu.Lock()
 			p.reviseHook = func(req runtime.NodeReq, human string) {
+				if req.LiveTurn == nil || !*req.LiveTurn {
+					t.Error("Live operation did not reach the provider as a Live turn")
+				}
 				p.setLiveMarkers("marks01")
 				_, _ = eng.ApplyLiveReport(req.RunID, req.NodeID, mcp.LiveReport{SID: "marks01", State: models.LiveStateReady, Variants: []models.LiveVariant{{N: 1}, {N: 2}}})
 				prompts <- human

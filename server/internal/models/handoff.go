@@ -1,8 +1,10 @@
 package models
 
 import (
-	"fmt"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // Handoff is what an Agent node tells the node after it. The agent writes it
@@ -37,21 +39,26 @@ type UpstreamHandoff struct {
 	Status string // the upstream node's status: completed | failed
 }
 
+// HandoffTargets renders in the language of whoever reads the text.
+type HandoffTargets []HandoffTarget
+
+func (t HandoffTargets) Text(l lang.Tag) string { return HandoffTargetsText(l, t) }
+
 // HandoffTargetsText renders targets for prompts / tool errors.
-func HandoffTargetsText(targets []HandoffTarget) string {
+func HandoffTargetsText(l lang.Tag, targets []HandoffTarget) string {
 	parts := make([]string, 0, len(targets))
 	for _, t := range targets {
 		name := strings.TrimSpace(t.Label)
 		if name == "" {
 			name = t.NodeID
 		}
-		s := fmt.Sprintf("「%s」(%s)", name, t.NodeID)
+		s := prompts.Text(l, prompts.RuntimeHandoffTarget, prompts.Args{"Name": name, "ID": t.NodeID})
 		if t.Outlet != "" {
-			s += " 经 " + t.Outlet + " 出口"
+			s += prompts.Text(l, prompts.RuntimeHandoffTargetOutlet, prompts.Args{"Outlet": t.Outlet})
 		}
 		parts = append(parts, s)
 	}
-	return strings.Join(parts, "、")
+	return strings.Join(parts, prompts.Text(l, prompts.CommonListSeparator, nil))
 }
 
 // PassThroughNode reports node types that only route or set variables; the

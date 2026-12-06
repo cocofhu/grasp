@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -16,12 +17,12 @@ import (
 // resources created.
 func (h *Handlers) BootstrapOnboarding(c *gin.Context) {
 	if h.Onboarding == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "onboarding unavailable"})
+		writeError(c, apperr.New(http.StatusInternalServerError, apperr.OnboardingUnavailable, "onboarding unavailable", nil))
 		return
 	}
 	var req services.OnboardingBootstrapRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	result, err := h.Onboarding.Bootstrap(req)
@@ -31,11 +32,11 @@ func (h *Handlers) BootstrapOnboarding(c *gin.Context) {
 			errors.Is(err, services.ErrInvalidAgentName),
 			errors.Is(err, services.ErrInvalidAcpBackend),
 			errors.Is(err, services.ErrOnboardingInvalidTeam):
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusBadRequest, err)
 		case isSecretsKeyErr(err):
 			writeSecretsKeyErr(c, err)
 		default:
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusBadRequest, err)
 		}
 		return
 	}
@@ -45,26 +46,17 @@ func (h *Handlers) BootstrapOnboarding(c *gin.Context) {
 // CreateWorkflowFromBaseline handles POST /api/workflows/from-baseline.
 func (h *Handlers) CreateWorkflowFromBaseline(c *gin.Context) {
 	if h.Onboarding == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "baseline workflow service unavailable"})
+		writeError(c, apperr.New(http.StatusInternalServerError, apperr.BaselineWorkflowUnavailable, "baseline workflow service unavailable", nil))
 		return
 	}
 	var req services.CreateBaselineWorkflowRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	wf, err := h.Onboarding.CreateFromBaseline(req)
 	if err != nil {
-		switch {
-		case errors.Is(err, services.ErrEmptyWorkflowName),
-			errors.Is(err, services.ErrBaselineReposRequired),
-			errors.Is(err, services.ErrOnboardingAgentsIncomplete):
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		case errors.Is(err, services.ErrWorkflowNameExists):
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-		default:
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		}
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	h.recordAudit(services.AuditRecord{

@@ -39,6 +39,7 @@ describe('AgentSteerBubble', () => {
     })
     const image = w.get('[data-testid="agent-steer-image-0"]')
     expect(image.get('[data-testid="agent-steer-image-thumb"] img').attributes('src')).toBe('data:image/png;base64,AAAA')
+    expect(image.get('[data-testid="agent-steer-image-thumb"]').classes()).toEqual(expect.arrayContaining(['h-20', 'w-20']))
     expect(image.get('[data-testid="agent-steer-image-badge"]').text()).toBe('引导')
     expect(w.find('[data-testid="agent-steer-bubble"]').exists()).toBe(false)
     expect(w.find('[data-testid="agent-steer-text-badge"]').exists()).toBe(false)
@@ -54,6 +55,18 @@ describe('AgentSteerBubble', () => {
     expect(w.get('[data-testid="agent-steer-text-badge"]').text()).toBe('引导')
     expect(w.get('.agent-steer-markdown').text()).toBe('按钮换成蓝色')
     expect(w.find('.agent-steer-label').exists()).toBe(false)
+  })
+
+  it('drops the image count from an English attachment line and keeps the files', () => {
+    const w = mountBubble({
+      text: 'make it blue\n[attachments] spec.pdf, 2 images',
+      imageUrls: ['https://example.com/a.png', 'data:image/png;base64,BBBB'],
+    })
+    const body = w.get('.agent-steer-markdown').text()
+    expect(body).toContain('[attachments] spec.pdf')
+    expect(body).not.toContain('images')
+    const imagesOnly = mountBubble({ text: '[attachments] 1 image', imageUrls: ['https://example.com/a.png'] })
+    expect(imagesOnly.find('.agent-steer-markdown').exists()).toBe(false)
   })
 
   it('opens a clicked thumbnail in the image preview', async () => {

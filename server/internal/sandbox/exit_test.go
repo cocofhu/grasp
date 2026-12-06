@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func shrinkExitProbe(t *testing.T) {
@@ -26,7 +28,7 @@ func TestExitInfoDescribe(t *testing.T) {
 		{ExitInfo{Reason: "Evicted", Message: "low on memory"}, "沙箱被驱逐 low on memory"},
 		{ExitInfo{Reason: "Error", ExitCode: 2}, "沙箱容器退出(Error,退出码 2)"},
 	} {
-		if got := tc.e.Describe(); got != tc.want {
+		if got := tc.e.Describe(lang.ZH); got != tc.want {
 			t.Errorf("Describe(%+v) = %q, want %q", tc.e, got, tc.want)
 		}
 	}

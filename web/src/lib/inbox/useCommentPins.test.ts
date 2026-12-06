@@ -69,13 +69,13 @@ describe('useCommentPins', () => {
     expect(listCommentPins(runId, nodeId, iter + 4).map((p) => p.id)).toEqual([a.pin.id])
   })
 
-  it('buildAnnotationArtifactPayload includes hardScope and MISSING; empty clears', () => {
+  it('buildAnnotationArtifactPayload carries MISSING; the server writes the hard scope; empty clears', () => {
     const pin = saveCommentPin(runId, nodeId, iter + 3, {
       selector: '.cta',
       comment: '按钮文案',
     })!.pin
     const payload = buildAnnotationArtifactPayload([pin])
-    expect(payload.hardScope).toContain('仅改标中区域')
+    expect(payload).not.toHaveProperty('hardScope')
     expect(payload.route).toBe('artifact_only')
     expect(payload.annotations[0].screenshot).toBe('MISSING')
     expect(formatAnnotationArtifactPreview([pin])).toContain('MISSING')

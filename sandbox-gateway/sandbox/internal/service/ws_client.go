@@ -19,7 +19,7 @@ func (w *wsClient) writeMessage(messageType int, data []byte, deadline time.Time
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if err := w.conn.SetWriteDeadline(deadline); err != nil {
-		log.Printf("ws: SetWriteDeadline 失败: %v", err)
+		log.Printf("ws: SetWriteDeadline failed: %v", err)
 		return err
 	}
 	return w.conn.WriteMessage(messageType, data)
@@ -29,7 +29,7 @@ func (w *wsClient) writeJSON(v any, deadline time.Time) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if err := w.conn.SetWriteDeadline(deadline); err != nil {
-		log.Printf("ws: SetWriteDeadline 失败: %v", err)
+		log.Printf("ws: SetWriteDeadline failed: %v", err)
 		return err
 	}
 	b, err := json.Marshal(v)

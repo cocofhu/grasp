@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
@@ -24,13 +26,13 @@ func TestParseLiveMarkerSIDs(t *testing.T) {
 }
 
 func TestLiveGuardScript(t *testing.T) {
-	s := liveGuardScript("/root/workspace")
+	s := liveGuardScript(lang.ZH, "/root/workspace")
 	for _, want := range []string{"grasp-live-guard", "'/root/workspace'/*", ".git/hooks/pre-commit", "chmod +x"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("script missing %q:\n%s", want, s)
 		}
 	}
-	if !strings.Contains(liveGuardHook, "data-grasp-(live|variant)[[:space:]]*=") {
+	if !strings.Contains(liveGuardHook(lang.ZH), "data-grasp-(live|variant)[[:space:]]*=") {
 		t.Error("hook pattern")
 	}
 }
@@ -56,7 +58,7 @@ func TestLiveGuardRejectsStagedMarkers(t *testing.T) {
 					t.Fatalf("git setup: %v: %s", err, out)
 				}
 			}
-			if err := os.WriteFile(filepath.Join(repo, ".git", "hooks", "pre-commit"), []byte(liveGuardHook), 0o700); err != nil {
+			if err := os.WriteFile(filepath.Join(repo, ".git", "hooks", "pre-commit"), []byte(liveGuardHook(lang.EN)), 0o700); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(filepath.Join(repo, "App.vue"), []byte(tc.source), 0o600); err != nil {
@@ -66,7 +68,7 @@ func TestLiveGuardRejectsStagedMarkers(t *testing.T) {
 				t.Fatalf("git add: %v: %s", err, out)
 			}
 			out, err := git("commit", "-qm", "test Live guard")
-			if (err != nil) != tc.block || (tc.block && !strings.Contains(string(out), "grasp:")) {
+			if (err != nil) != tc.block || (tc.block && !strings.Contains(string(out), prompts.Text(lang.EN, prompts.RuntimeLiveGuardRejected, nil))) {
 				t.Fatalf("commit blocked=%v want=%v: %v: %s", err != nil, tc.block, err, out)
 			}
 		})
@@ -78,7 +80,7 @@ func TestLiveMarkerSIDsNotParked(t *testing.T) {
 	if sids, ok, err := c.LiveMarkerSIDs(context.Background(), "r", "n"); ok || err != nil || sids != nil {
 		t.Fatalf("not parked: %v %v %v", sids, ok, err)
 	}
-	c.InstallLiveGuard(context.Background(), "r", "n") // no-op without a session
+	c.InstallLiveGuard(context.Background(), "r", "n", lang.ZH) // no-op without a session
 }
 
 // Run the actual SSH stdin script locally so shell error handling and source

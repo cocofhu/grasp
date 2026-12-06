@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // GatewayClient owns provider-neutral control and data connections. Legacy
@@ -42,7 +44,7 @@ var ErrGatewayTransport = errors.New("sandbox gateway transport unavailable")
 
 const PausePendingCode = "pause_pending"
 
-var ErrPausePending = errors.New("沙箱正在保存快照，请稍后重试")
+var ErrPausePending = prompts.NewError(prompts.TurnPausePending, nil)
 
 func (e *GatewayHTTPError) Error() string { return e.message }
 

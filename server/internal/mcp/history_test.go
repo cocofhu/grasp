@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -142,7 +143,7 @@ func TestMcpCallTrace(t *testing.T) {
 	h := NewHost(store)
 	runID := "run-trace"
 	tok := grantScope(h, runID)
-	h.SetActiveNode(runID, "n1", capsPlain)
+	h.SetActiveNode(runID, "n1", capsPlain, "")
 
 	call(t, h, runID, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"page.html","content":"<h1>hi</h1>"}}}`)
 	call(t, h, runID, tok, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"page.html"}}}`)
@@ -166,7 +167,7 @@ func TestMcpCallTrace(t *testing.T) {
 	}
 
 	// A failed call is flagged IsError.
-	h.SetActiveNode(runID, "n2", capsPlain)
+	h.SetActiveNode(runID, "n2", capsPlain, "")
 	call(t, h, runID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"missing.md"}}}`)
 	c2 := h.TakeMcpCalls(runID, "n2")
 	if len(c2) != 1 || !c2[0].IsError {
@@ -181,7 +182,7 @@ func TestPeekMcpCallsAndHostHooks(t *testing.T) {
 	h := NewHost(store)
 	runID := "run-peek"
 	tok := grantScope(h, runID)
-	h.SetActiveNode(runID, "n1", capsPlain)
+	h.SetActiveNode(runID, "n1", capsPlain, "")
 
 	if peek := h.PeekMcpCalls(runID, "n1"); peek != nil {
 		t.Fatalf("empty peek should be nil, got %+v", peek)
@@ -214,11 +215,11 @@ func TestPeekMcpCallsAndHostHooks(t *testing.T) {
 }
 
 func TestTrunc(t *testing.T) {
-	if got := trunc("abc", 10); got != "abc" {
+	if got := trunc(lang.ZH, "abc", 10); got != "abc" {
 		t.Fatalf("short string should be unchanged, got %q", got)
 	}
 	long := strings.Repeat("x", 50)
-	got := trunc(long, 10)
+	got := trunc(lang.ZH, long, 10)
 	if !strings.HasPrefix(got, strings.Repeat("x", 10)) || !strings.Contains(got, "共50字") {
 		t.Fatalf("trunc marker wrong: %q", got)
 	}

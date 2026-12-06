@@ -3,11 +3,13 @@ package mcp
 import (
 	"strings"
 	"unicode/utf8"
+
+	"github.com/cocofhu/grasp/internal/textutil"
 )
 
 const auditSummaryMaxRunes = 80
 
-// conclusionMeta maps get_*/set_* tool stems to a human object label and the
+// conclusionMeta maps get_*/set_* tool stems to an object label and the
 // fixed artifact name that may be appended (plan g1.2).
 type conclusionMeta struct {
 	object   string
@@ -15,125 +17,113 @@ type conclusionMeta struct {
 }
 
 var auditConclusionByStem = map[string]conclusionMeta{
-	"research":              {object: "调研结论", artifact: ResearchArtifactName},
-	"root_cause":            {object: "问题根因", artifact: RootCauseArtifactName},
-	"clarified_requirement": {object: "澄清需求结论", artifact: ClarifiedRequirementArtifactName},
-	"plan":                  {object: "计划结论", artifact: PlanArtifactName},
-	"test_result":           {object: "测试结论", artifact: TestResultArtifactName},
-	"review":                {object: "评审结论", artifact: ReviewArtifactName},
-	"implementation_result": {object: "实现结论", artifact: ImplementationResultArtifactName},
-	"merge_request":         {object: "合并请求", artifact: MergeRequestArtifactName},
-	"preflight":             {object: "环境确认", artifact: PreflightArtifactName},
+	"research":              {object: "research", artifact: ResearchArtifactName},
+	"root_cause":            {object: "root cause", artifact: RootCauseArtifactName},
+	"clarified_requirement": {object: "clarified requirement", artifact: ClarifiedRequirementArtifactName},
+	"plan":                  {object: "plan", artifact: PlanArtifactName},
+	"test_result":           {object: "test result", artifact: TestResultArtifactName},
+	"review":                {object: "review", artifact: ReviewArtifactName},
+	"implementation_result": {object: "implementation result", artifact: ImplementationResultArtifactName},
+	"merge_request":         {object: "merge request", artifact: MergeRequestArtifactName},
+	"preflight":             {object: "preflight", artifact: PreflightArtifactName},
 }
 
-// FormatMCPAuditSummary builds a verb+object Summary for a newly written MCP
-// audit event. It must be called with the original args (before MaskAuditPayload).
-// Only whitelist keys name/status/error/message/port/label/node_id are read;
-// content, the full arguments map, and resultText body must never be copied
-// into the summary (resultText is only mined for a short error clause).
-func FormatMCPAuditSummary(tool string, args map[string]any, resultText string, isError bool) string {
+// MCPAuditSummary keeps a searchable English rendering and the small, allow-listed
+// fields a reader can translate. Arguments and result bodies stay in the payload.
+type MCPAuditSummary struct {
+	Text   string
+	Action string
+	Detail string
+	Reason string
+}
+
+func DescribeMCPAudit(tool string, args map[string]any, resultText string, isError bool) MCPAuditSummary {
 	tool = strings.TrimSpace(strings.TrimPrefix(tool, "mcp/"))
 	if tool == "" {
 		tool = "unknown"
 	}
-	base := formatMCPAuditAction(tool, args)
-	if !isError {
-		return base
-	}
-	reason := auditShortError(args, resultText)
-	if tool == "node_complete" {
-		if reason == "" {
-			return base
+	s := describeAuditAction(tool, args)
+	if isError {
+		s.Reason = auditShortError(args, resultText)
+		if s.Reason != "" {
+			if tool != "node_complete" {
+				s.Text += " failed"
+			}
+			s.Text += " · " + s.Reason
 		}
-		return base + " · " + reason
 	}
-	if reason == "" {
-		return base
-	}
-	return base + " 失败 · " + reason
+	return s
 }
 
-func formatMCPAuditAction(tool string, args map[string]any) string {
+func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
+	action := func(key, label, detail string) MCPAuditSummary {
+		detail = textutil.RedactSecrets(detail)
+		return MCPAuditSummary{Text: strings.TrimSpace(label + " " + detail), Action: key, Detail: clipAuditRunes(detail, auditSummaryMaxRunes)}
+	}
 	switch tool {
 	case "read_artifact":
-		return joinAudit("读取产物", whitelistArg(args, "name"))
+		return action(tool, "read artifact", whitelistArg(args, "name"))
 	case "write_artifact":
-		return joinAudit("写入产物", whitelistArg(args, "name"))
+		return action(tool, "write artifact", whitelistArg(args, "name"))
 	case "list_artifacts":
-		return "列出产物"
+		return action(tool, "list artifacts", "")
 	case "node_complete":
-		st := whitelistArg(args, "status")
-		if st == "" {
-			return "节点完成"
+		if st := whitelistArg(args, "status"); st != "" {
+			return action("node_complete_status", "complete node ·", st)
 		}
-		return "节点完成 · " + st
+		return action(tool, "complete node", "")
 	case "ask_question":
-		return "提出问题"
+		return action(tool, "ask question", "")
 	case "ask_form":
-		return "提出表单"
+		return action(tool, "ask form", "")
 	case "list_run_history":
-		return "读取运行历史"
+		return action(tool, "read run history", "")
 	case "get_history":
-		return "读取当前会话历史"
+		return action(tool, "read session history", "")
 	case "read_reference":
-		return joinAudit("读取引用内容", whitelistArg(args, "ref"))
+		return action(tool, "read reference", whitelistArg(args, "ref"))
 	case "get_history_detail":
-		return joinAudit("读取历史详情", whitelistArg(args, "node_id"))
+		return action(tool, "read history detail", whitelistArg(args, "node_id"))
 	case "set_preview":
 		if label := whitelistArg(args, "label"); label != "" {
-			return "注册预览 · " + label
-		}
-		if u := whitelistArg(args, "url"); u != "" {
-			return "注册预览 · " + u
+			return action("set_preview_label", "register preview ·", label)
 		}
 		if port := whitelistArg(args, "port"); port != "" {
-			return "注册预览 · 端口 " + port
+			return action("set_preview_port", "register preview · port", port)
 		}
-		return "注册预览"
+		return action(tool, "register preview", "")
 	case "page_state":
-		return "读取预览页面"
+		return action(tool, "read preview page", "")
 	case "page_click":
-		return "点击预览页元素"
+		return action(tool, "click preview element", "")
 	case "page_input":
-		return "填写预览页输入框"
+		return action(tool, "fill preview input", "")
 	case "page_select":
-		return "选择预览页下拉项"
+		return action(tool, "select preview option", "")
 	case "page_scroll":
-		return "滚动预览页"
+		return action(tool, "scroll preview page", "")
 	case listCredentialsTool:
-		return "列出 Agent 凭据"
+		return action(tool, "list Agent credentials", "")
 	case useCredentialTool:
-		return joinAudit("取用 Agent 凭据", whitelistArg(args, "id"))
+		return action(tool, "use Agent credential", whitelistArg(args, "id"))
 	case getTOTPTool:
-		return joinAudit("获取动态码", whitelistArg(args, "id"))
+		return action(tool, "get TOTP code", whitelistArg(args, "id"))
 	case "update_plan_status":
 		if st := whitelistArg(args, "status"); st != "" {
-			return "更新计划状态 · " + st
+			return action("update_plan_status_value", "update plan status ·", st)
 		}
-		return "更新计划状态"
+		return action(tool, "update plan status", "")
 	}
-
-	if stem, ok := strings.CutPrefix(tool, "get_"); ok {
-		if meta, found := auditConclusionByStem[stem]; found {
-			return "读取" + meta.object
+	op, stem, _ := strings.Cut(tool, "_")
+	if meta, ok := auditConclusionByStem[stem]; ok {
+		switch op {
+		case "get":
+			return action(tool, "read "+meta.object, "")
+		case "set":
+			return action(tool, "write "+meta.object, meta.artifact)
 		}
-		return "调用 " + tool
 	}
-	if stem, ok := strings.CutPrefix(tool, "set_"); ok {
-		if meta, found := auditConclusionByStem[stem]; found {
-			return joinAudit("写入"+meta.object, meta.artifact)
-		}
-		return "调用 " + tool
-	}
-	return "调用 " + tool
-}
-
-func joinAudit(head, extra string) string {
-	extra = strings.TrimSpace(extra)
-	if extra == "" {
-		return head
-	}
-	return head + " " + extra
+	return action("call", "call", tool)
 }
 
 // whitelistArg reads a single scalar from the allow-listed keys only.
@@ -143,20 +133,24 @@ func whitelistArg(args map[string]any, key string) string {
 	default:
 		return ""
 	}
-	if args == nil {
+	switch v := args[key].(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case int, float64:
+		return asString(v)
+	default:
 		return ""
 	}
-	return strings.TrimSpace(asString(args[key]))
 }
 
 func auditShortError(args map[string]any, resultText string) string {
 	if s := whitelistArg(args, "error"); s != "" {
-		return clipAuditRunes(firstAuditClause(s), auditSummaryMaxRunes)
+		return clipAuditRunes(textutil.RedactSecrets(firstAuditClause(s)), auditSummaryMaxRunes)
 	}
 	if s := whitelistArg(args, "message"); s != "" {
-		return clipAuditRunes(firstAuditClause(s), auditSummaryMaxRunes)
+		return clipAuditRunes(textutil.RedactSecrets(firstAuditClause(s)), auditSummaryMaxRunes)
 	}
-	return clipAuditRunes(firstAuditClause(resultText), auditSummaryMaxRunes)
+	return clipAuditRunes(textutil.RedactSecrets(firstAuditClause(resultText)), auditSummaryMaxRunes)
 }
 
 func firstAuditClause(s string) string {

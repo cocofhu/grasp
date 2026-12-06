@@ -55,6 +55,8 @@ button.agent-tool-row-main:focus-visible,
 }
 .agent-tool-icon,
 .agent-tool-chevron { flex-shrink: 0; }
+/* Inter sits high in its line box; centring the boxes leaves 16px glyphs about 1px below the text. */
+.agent-tool-icon { position: relative; top: -1px; }
 .agent-tool-chevron {
   color: rgb(var(--c-txt3));
   transition: transform var(--dur-ui);
@@ -137,11 +139,42 @@ button.agent-tool-row-main:focus-visible,
 }
 .agent-tool-code--failed { border-left: 2px solid rgb(var(--c-err) / .45); padding-left: 12px; }
 .agent-tool-running.animate-spin { animation-duration: 1.4s; }
+/* Step list: one line per call at body size in a light ink, its glyph on the
+   text edge; the object of each step (file, query, command) a shade darker. */
+.agent-tool-steps {
+  margin: 0 0 2px;
+  padding: 0;
+  list-style: none;
+  color: var(--process-ink, rgb(var(--c-txt2) / .7));
+  font-size: var(--process-size, 14px);
+  line-height: 1.5;
+}
+.agent-tool-steps .agent-tool-row-main { min-height: 32px; gap: 10px; padding: 0; border-radius: 6px; }
+.agent-tool-steps button.agent-tool-row-main:hover { background: none; }
+.agent-tool-steps .agent-tool-row-main:hover { color: rgb(var(--c-txt)); }
+.agent-tool-steps .agent-tool-icon { color: currentColor; }
+/* The glyph's own motion says it is working; colour only lifts it to the target ink. */
+.agent-tool-steps .agent-tool-icon.agent-tool-running,
+.agent-tool-steps .agent-tool-state.agent-tool-running { color: var(--process-target, rgb(var(--c-txt2))); }
+.agent-tool-steps .agent-tool-icon.agent-tool-failed { color: var(--chat-error, rgb(var(--c-err))); }
+.agent-tool-steps .agent-tool-target { color: var(--process-target, rgb(var(--c-txt2))); font-size: inherit; }
+.agent-tool-steps .agent-tool-row-main:hover .agent-tool-target { color: rgb(var(--c-txt)); }
+.agent-tool-steps .agent-tool-sentence { flex: 1; max-width: none; }
+.agent-tool-steps .agent-tool-duration,
+.agent-tool-steps .agent-tool-state { font-size: 12px; }
+.agent-tool-steps .agent-tool-duration { opacity: .8; }
+.agent-tool-steps .agent-tool-chevron { opacity: 0; color: currentColor; }
+.agent-tool-steps .agent-tool-row-main:is(:hover, :focus-visible, [aria-expanded='true']) .agent-tool-chevron { opacity: .7; }
+@media (hover: none) { .agent-tool-steps .agent-tool-chevron { opacity: .7; } }
+.agent-tool-steps .agent-tool-list { margin: 0 0 4px 7px; border-left: 1px solid rgb(var(--c-line) / .8); padding: 0 0 0 18px; }
+.agent-tool-steps .agent-tool-list .agent-tool-row-main { min-height: 30px; }
+.agent-tool-steps .agent-tool-detail { margin: 0 0 6px 26px; font-size: 12.5px; }
 @media (pointer: coarse) {
   .agent-tools-head { height: 20px; min-height: 20px; max-height: 20px; line-height: 20px; }
 }
 @media (max-width: 767px) {
   button.agent-tool-row-main,
+  .agent-tool-steps button.agent-tool-row-main,
   .agent-tool-action { min-height: 44px; }
   .agent-tool-row-main { gap: 6px; }
 }
@@ -150,5 +183,6 @@ button.agent-tool-row-main:focus-visible,
   .agent-tool-row-main,
   .agent-tool-action,
   .agent-tool-chevron { transition: none; }
+  .agent-tool-steps .agent-tool-chevron { opacity: 1; }
   .agent-tool-running.animate-spin { animation: none !important; }
 }

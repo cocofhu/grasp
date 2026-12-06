@@ -1,3 +1,4 @@
+import { responseError } from '@/lib/api/apiErrors'
 import { req, rootWsUrl } from '@/lib/api/httpCore'
 import { GATE_SHARE_REQUEST_HEADER, GATE_SHARE_TOKEN_HEADER } from '@/lib/inbox/gateShareLink'
 import type { ScopedSessionModelCatalog } from '@/lib/solo/useSessionModelCatalog'
@@ -7,6 +8,7 @@ import type { MessageReference, ReferenceInput, ReferenceSearchResult } from '@/
 import type { AgentPart, AgentTool, ChatMessageMetadata, ClarifyImage, ReactAnnotation } from '@/lib/shared/types'
 import type { EmbedTicket } from '@/lib/inbox/embedChat'
 import { locale, type AppLocale } from '@/lib/shared/locale'
+import { acceptLanguage } from '@/lib/shared/i18n'
 
 export type PreviewChatMode = 'isolated' | 'main'
 export type PreviewShareScope = { runId: string; nodeId: string; soloSessionId?: string; port: number }
@@ -77,12 +79,11 @@ export function publicAppPreviewClient(token: string) {
       credentials: 'omit',
       cache: 'no-store',
       signal,
-      headers: { [GATE_SHARE_REQUEST_HEADER]: '1', [GATE_SHARE_TOKEN_HEADER]: token, 'Content-Type': 'application/json' },
+      headers: { [GATE_SHARE_REQUEST_HEADER]: '1', [GATE_SHARE_TOKEN_HEADER]: token, 'Content-Type': 'application/json', ...acceptLanguage() },
       body: body ? JSON.stringify(body) : undefined,
     })
     if (!response.ok) {
-      const error = await response.json().catch(() => null)
-      throw Object.assign(new Error(error?.error || String(response.status)), { status: response.status, code: error?.code })
+      throw await responseError(response, String(response.status))
     }
     return decode(response)
   }

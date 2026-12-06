@@ -8,8 +8,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 
 	"github.com/rs/zerolog/log"
@@ -72,18 +74,19 @@ func encodeConversationCursor(cursor conversationCursor) string {
 	return base64.RawURLEncoding.EncodeToString(data)
 }
 
-func (s *ConversationHistoryService) sessionForRun(runID string) (*models.SoloSession, error) {
+func (s *ConversationHistoryService) sessionForRun(l lang.Tag, runID string) (*models.SoloSession, error) {
+	unavailable := errors.New(prompts.Text(l, prompts.HistoryUnavailable, nil))
 	if s.db == nil || s.binding == nil {
-		return nil, errors.New("当前会话历史不可用")
+		return nil, unavailable
 	}
 	sb, ok := s.binding(runID)
 	if !ok || sb.RunID != runID || sb.Purpose != SandboxPurposeSolo || sb.ThreadID == "" {
-		return nil, errors.New("当前会话历史不可用")
+		return nil, unavailable
 	}
 	var session models.SoloSession
 	err := s.db.Where("id = ? AND sandbox_id = ? AND agent_name = ? AND status = ?", sb.ThreadID, sb.ID, sb.Profile, models.SoloStatusRunning).First(&session).Error
 	if err != nil {
-		return nil, errors.New("当前会话历史不可用")
+		return nil, unavailable
 	}
 	return &session, nil
 }
@@ -91,13 +94,13 @@ func (s *ConversationHistoryService) sessionForRun(runID string) (*models.SoloSe
 // ReadConversationHistory reads the original message rows; no artifact or
 // secondary conversation store is created. Cursors cannot cross session scope.
 func (s *ConversationHistoryService) ReadConversationHistory(runID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
-	session, err := s.sessionForRun(runID)
+	session, err := s.sessionForRun(req.Language, runID)
 	if err != nil {
 		return mcp.ConversationHistoryPage{Messages: []mcp.ConversationHistoryMessage{}}, err
 	}
 	title := session.Title
 	if session.ContextID != "" {
-		title = "新对话"
+		title = prompts.Text(req.Language, prompts.HistoryNewConversation, nil)
 	}
 	return s.readSession(historyScope{SessionID: session.ID, ContextID: session.ContextID, Title: title}, req)
 }
@@ -154,7 +157,7 @@ func (s *ConversationHistoryService) readSession(scope historyScope, req mcp.Con
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) && req.Cursor == "" && scope.AnchorID == "" {
 		if req.View == "summary" {
-			page.Summary = "当前任务：" + scope.Title + "\n尚无历史对话。"
+			page.Summary = prompts.Text(req.Language, prompts.HistorySummaryEmpty, prompts.Args{"Title": scope.Title})
 		}
 		return page, nil
 	}
@@ -177,7 +180,7 @@ func (s *ConversationHistoryService) readSession(scope historyScope, req mcp.Con
 			Order("created_at asc, id asc").Find(&anchors).Error; err != nil {
 			return page, err
 		}
-		page.Summary = renderContextBrief(scope.Title, anchors, scope.readTool())
+		page.Summary = renderContextBrief(req.Language, scope.Title, anchors, scope.readTool())
 	}
 	var rows []models.SoloMessage
 	if err := query.Order("created_at desc, id desc").Limit(req.Limit + 1).Find(&rows).Error; err != nil {
@@ -191,7 +194,7 @@ func (s *ConversationHistoryService) readSession(scope historyScope, req mcp.Con
 	newest := make([]mcp.ConversationHistoryMessage, 0, len(rows))
 	size := len(page.Summary)
 	for i, row := range rows {
-		message := conversationMessage(row)
+		message := conversationMessage(req.Language, row)
 		encoded, _ := json.Marshal(message)
 		if i > 0 && size+len(encoded) > historyPageBytes {
 			rows, page.HasMore = rows[:i], true
@@ -228,22 +231,22 @@ const historySummaryRunes = 2000
 // current Solo session or workflow run.
 func (s *ConversationHistoryService) ReadReference(runID, refID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
 	empty := mcp.ConversationHistoryPage{Messages: []mcp.ConversationHistoryMessage{}}
-	ref, err := s.attachedReference(runID, refID)
+	ref, err := s.attachedReference(req.Language, runID, refID)
 	if err != nil {
 		return empty, err
 	}
 	switch ref.Kind {
 	case models.ReferenceKindArtifact:
-		return s.readArtifactReference(*ref)
+		return s.readArtifactReference(req.Language, *ref)
 	case models.ReferenceKindCredential:
-		return empty, &mcp.ReferenceHintError{Hint: fmt.Sprintf("凭据「%s」不通过 read_reference 读取：调用 grasp-tool.use_credential(id=%q) 把它放进沙箱，结果只给出文件位置和用法。", ref.Title, ref.Target)}
+		return empty, &mcp.ReferenceHintError{Hint: prompts.Text(req.Language, prompts.CredentialReferenceHint, prompts.Args{"Title": ref.Title, "ID": ref.Target})}
 	case models.ReferenceKindSolo:
 	default:
-		return empty, &mcp.ReferenceHintError{Hint: githubReferenceHint(*ref)}
+		return empty, &mcp.ReferenceHintError{Hint: githubReferenceHint(req.Language, *ref)}
 	}
 	var target models.SoloSession
 	if ref.UserID == "" || s.db.Where("id = ? AND user_id = ?", ref.Target, ref.UserID).First(&target).Error != nil {
-		return empty, errors.New("引用的会话已被删除或不可用")
+		return empty, errors.New(prompts.Text(req.Language, prompts.HistoryReferenceSessionUnavailable, nil))
 	}
 	log.Debug().Str("run", runID).Str("ref", ref.ID).Str("target_session", target.ID).Msg("reference_read")
 	return s.readSession(historyScope{SessionID: target.ID, Title: target.Title, AnchorID: ref.Anchor, RefID: ref.ID}, req)
@@ -251,17 +254,17 @@ func (s *ConversationHistoryService) ReadReference(runID, refID string, req mcp.
 
 // ResolveArtifactReference resolves only handles attached to this destination.
 // The MCP host checks the destination's live token before calling it.
-func (s *ConversationHistoryService) ResolveArtifactReference(runID, refID string) (string, int, error) {
-	ref, err := s.attachedReference(runID, refID)
+func (s *ConversationHistoryService) ResolveArtifactReference(l lang.Tag, runID, refID string) (string, int, error) {
+	ref, err := s.attachedReference(l, runID, refID)
 	if err != nil {
 		return "", 0, err
 	}
-	revision, err := artifactReferenceRevision(*ref)
+	revision, err := artifactReferenceRevision(l, *ref)
 	return ref.Target, revision, err
 }
 
-func (s *ConversationHistoryService) attachedReference(runID, refID string) (*models.MessageReference, error) {
-	session, err := s.sessionForRun(runID)
+func (s *ConversationHistoryService) attachedReference(l lang.Tag, runID, refID string) (*models.MessageReference, error) {
+	session, err := s.sessionForRun(l, runID)
 	if err == nil {
 		ref, err := findAttachedReference(s.db, session, refID)
 		if err != nil {
@@ -307,31 +310,31 @@ func findAttachedReference(db *gorm.DB, session *models.SoloSession, refID strin
 	return nil, errors.New("ref not attached to this conversation")
 }
 
-func conversationMessage(row models.SoloMessage) mcp.ConversationHistoryMessage {
+func conversationMessage(l lang.Tag, row models.SoloMessage) mcp.ConversationHistoryMessage {
 	images := append([]models.PromptImage(nil), row.Images...)
 	for i := range images {
 		images[i].Data = ""
 	}
-	reply := replyOf(row.Events)
-	return mcp.ConversationHistoryMessage{ID: row.ID, Role: row.Role, Content: soloHistoryContent(row), Status: row.Status, Files: row.Files,
+	reply := replyOf(l, row.Events)
+	return mcp.ConversationHistoryMessage{ID: row.ID, Role: row.Role, Content: soloHistoryContent(l, row), Status: row.Status, Files: row.Files,
 		Error: row.Error, Images: images, CreatedAt: row.CreatedAt, ToolResults: conversationTools(reply), Steers: reply.Steers()}
 }
 
 // replyOf folds a reply's persisted frames. A steer the turn joined has no
 // message row of its own; these frames are its only record.
-func replyOf(events []json.RawMessage) *sandbox.Reply {
-	var reply sandbox.Reply
+func replyOf(l lang.Tag, events []json.RawMessage) *sandbox.Reply {
+	reply := sandbox.NewReply(l)
 	for _, raw := range events {
 		reply.Add(raw)
 	}
-	return &reply
+	return reply
 }
 
-func soloHistoryContent(row models.SoloMessage) string {
+func soloHistoryContent(l lang.Tag, row models.SoloMessage) string {
 	if len(row.Annotations) == 0 {
 		return row.Content
 	}
-	return models.RenderAnnotatedPrompt(row.Content, row.Annotations)
+	return models.RenderAnnotatedPrompt(l, row.Content, row.Annotations)
 }
 
 // conversationTools reads a reply's tool calls as the transcript showed them,
@@ -370,41 +373,41 @@ const ownHistoryTool = "grasp-tool.get_history"
 
 // renderSteers lists the input added while a turn ran, within budget runes;
 // the rest is counted for get_history.
-func renderSteers(steers []string, budget int) string {
+func renderSteers(l lang.Tag, steers []string, budget int) string {
 	var b strings.Builder
 	for i, steer := range steers {
-		line := fmt.Sprintf("[用户·回合中补充] %s\n", historyExcerpt(steer, min(2000, budget), ownHistoryTool))
+		line := prompts.Text(l, prompts.HistorySteer, prompts.Args{"Text": historyExcerpt(l, steer, min(2000, budget), ownHistoryTool)})
 		if n := len([]rune(line)); n <= budget {
 			b.WriteString(line)
 			budget -= n
 			continue
 		}
-		fmt.Fprintf(&b, "（另有 %d 条回合中补充未附上，可通过 get_history 回查。）\n", len(steers)-i)
+		b.WriteString(prompts.Text(l, prompts.HistorySteersOmitted, prompts.Args{"Count": len(steers) - i}))
 		break
 	}
 	return b.String()
 }
 
-func historyExcerpt(content string, budget int, via string) string {
+func historyExcerpt(l lang.Tag, content string, budget int, via string) string {
 	runes := []rune(content)
 	if len(runes) <= budget {
 		return content
 	}
-	return string(runes[:budget]) + "\n（此处为摘录；完整原文可通过 " + via + " 的 messages 分页回查。）"
+	return string(runes[:budget]) + prompts.Text(l, prompts.HistoryExcerpt, prompts.Args{"Tool": via})
 }
 
-func renderContextBrief(title string, anchors []models.SoloMessage, via string) string {
+func renderContextBrief(l lang.Tag, title string, anchors []models.SoloMessage, via string) string {
 	var b strings.Builder
-	b.WriteString("当前任务：" + title + "\n")
-	b.WriteString(renderUserInstructions(anchors, historySummaryRunes, via))
-	b.WriteString("近期完整对话见 messages；更早原文见 next_cursor。任务进度以助手实际结果和当前工作区为准。")
+	b.WriteString(prompts.Text(l, prompts.HistorySummaryTask, prompts.Args{"Title": title}))
+	b.WriteString(renderUserInstructions(l, anchors, historySummaryRunes, via))
+	b.WriteString(prompts.Text(l, prompts.HistorySummaryFooter, nil))
 	return b.String()
 }
 
 // Include corrections from the entire conversation, not just its beginning.
 // When a ledger itself exceeds budget, retain later user decisions first and
 // disclose the missing range instead of silently presenting stale constraints.
-func renderUserInstructions(rows []models.SoloMessage, budget int, via string) string {
+func renderUserInstructions(l lang.Tag, rows []models.SoloMessage, budget int, via string) string {
 	var parts []string
 	omitted := 0
 	for i := len(rows) - 1; i >= 0; i-- {
@@ -413,14 +416,14 @@ func renderUserInstructions(rows []models.SoloMessage, budget int, via string) s
 			omitted = i + 1
 			break
 		}
-		part := fmt.Sprintf("[用户要求 · %s] %s\n\n", row.ID, historyExcerpt(soloHistoryContent(row), min(2000, budget-200), via))
+		part := prompts.Text(l, prompts.HistoryLedgerItem, prompts.Args{"ID": row.ID, "Content": historyExcerpt(l, soloHistoryContent(l, row), min(2000, budget-200), via)})
 		parts = append(parts, part)
 		budget -= len([]rune(part))
 	}
 	var b strings.Builder
-	b.WriteString("用户要求与更正（按时间顺序，较新的更正优先）：\n")
+	b.WriteString(prompts.Text(l, prompts.HistoryLedgerHeader, nil))
 	if omitted > 0 {
-		fmt.Fprintf(&b, "（较早的 %d 条用户消息未装入本次要求记录，范围 %s 至 %s；涉及先前约束时须先用 %s 分页回查，不得据旧要求推断当前决定。）\n", omitted, rows[0].ID, rows[omitted-1].ID, via)
+		b.WriteString(prompts.Text(l, prompts.HistoryLedgerOmitted, prompts.Args{"Count": omitted, "From": rows[0].ID, "To": rows[omitted-1].ID, "Tool": via}))
 	}
 	for i := len(parts) - 1; i >= 0; i-- {
 		b.WriteString(parts[i])
@@ -463,7 +466,7 @@ func selectHistoryAttachments(rows []models.SoloMessage) []models.PromptImage {
 
 // contextPreambleChecked also returns the history attachments to re-send with
 // the turn, oldest first.
-func (s *SoloService) contextPreambleChecked(sessionID, exceptMsgID, header, contextID string, compact bool) (string, []models.PromptImage, error) {
+func (s *SoloService) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID, header, contextID string, compact bool) (string, []models.PromptImage, error) {
 	base := soloHistoryQuery(s.db, sessionID, contextID).Where("role <> ? AND id <> ?", "system", exceptMsgID)
 	recentLimit, promptBudget, instructionBudget := 12, 32000, 12000
 	if compact {
@@ -490,15 +493,15 @@ func (s *SoloService) contextPreambleChecked(sessionID, exceptMsgID, header, con
 	}
 	var b strings.Builder
 	b.WriteString(header)
-	b.WriteString("此前对话来自同一任务，请保留已有约束并遵守更新后的决定。需要补充历史时，调用 grasp-tool 的 get_history(view=\"messages\")，按 next_cursor 向前读取。\n\n")
-	b.WriteString(renderUserInstructions(anchors, instructionBudget, ownHistoryTool))
-	referenceIndex := renderReferenceIndex(anchors)
+	b.WriteString(prompts.Text(l, prompts.SoloPreambleIntro, nil))
+	b.WriteString(renderUserInstructions(l, anchors, instructionBudget, ownHistoryTool))
+	referenceIndex := renderReferenceIndex(l, anchors)
 	if compact && len([]rune(referenceIndex)) > 3000 {
-		referenceIndex = historyExcerpt(referenceIndex, 3000, ownHistoryTool) + "\n\n"
+		referenceIndex = historyExcerpt(l, referenceIndex, 3000, ownHistoryTool) + "\n\n"
 	}
 	b.WriteString(referenceIndex)
 	if total > int64(len(recent)) {
-		fmt.Fprintf(&b, "（较早的 %d 条对话正文未逐字附上；用户要求与更正已单独整理在上方，工具过程与完整原文通过 get_history 回查。）\n\n", total-int64(len(recent)))
+		b.WriteString(prompts.Text(l, prompts.SoloOlderOmitted, prompts.Args{"Count": total - int64(len(recent))}))
 	}
 	// Keep complete recent turns when they fit. Very large individual messages
 	// are explicitly marked as excerpts with a stable ID for full retrieval.
@@ -506,36 +509,39 @@ func (s *SoloService) contextPreambleChecked(sessionID, exceptMsgID, header, con
 	var parts []string
 	for _, row := range recent {
 		if budget <= 500 {
-			b.WriteString("\n（部分近期对话未装入本次输入，请通过 get_history 读取完整记录。）\n")
+			b.WriteString(prompts.Text(l, prompts.SoloRecentOmitted, nil))
 			break
 		}
 		var part strings.Builder
-		reply := replyOf(row.Events)
-		content := historyExcerpt(strings.TrimSpace(soloHistoryContent(row)), min(budget-200, 8000), ownHistoryTool)
-		role := "用户"
+		reply := replyOf(l, row.Events)
+		content := historyExcerpt(l, strings.TrimSpace(soloHistoryContent(l, row)), min(budget-200, 8000), ownHistoryTool)
+		role := prompts.Text(l, prompts.SoloRoleUser, nil)
 		if row.Role == "assistant" {
-			role = "助手"
-			part.WriteString(renderSteers(reply.Steers(), min(budget/4, 4000)))
+			role = prompts.Text(l, prompts.SoloRoleAssistant, nil)
+			part.WriteString(renderSteers(l, reply.Steers(), min(budget/4, 4000)))
 		}
-		fmt.Fprintf(&part, "[%s] %s\n（历史消息 ID：%s）\n", role, content, row.ID)
+		part.WriteString(prompts.Text(l, prompts.SoloMessage, prompts.Args{"Role": role, "Content": content, "ID": row.ID}))
 		for _, image := range row.Images {
+			attachment := prompts.Args{"Name": image.Name, "MimeType": image.MimeType, "Ref": image.Ref}
 			if _, ok := resend[strings.TrimSpace(image.Ref)]; ok {
-				fmt.Fprintf(&part, "附件：%s (%s，引用 %s，沙箱内副本位于 %s%s/ 目录，本轮已重新放回)\n", image.Name, image.MimeType, image.Ref, sandboxAttachmentRoot, strings.TrimPrefix(strings.TrimSpace(image.Ref), "blob:"))
+				attachment["Dir"] = sandboxAttachmentRoot + strings.TrimPrefix(strings.TrimSpace(image.Ref), "blob:") + "/"
+				part.WriteString(prompts.Text(l, prompts.SoloAttachmentResent, attachment))
 				continue
 			}
-			fmt.Fprintf(&part, "附件：%s (%s，引用 %s)\n", image.Name, image.MimeType, image.Ref)
+			part.WriteString(prompts.Text(l, prompts.SoloAttachment, attachment))
 		}
 		if row.Status == "failed" || row.Status == "stopped" {
-			fmt.Fprintf(&part, "本轮状态：%s %s\n", row.Status, row.Error)
+			part.WriteString(prompts.Text(l, prompts.SoloTurnStatus, prompts.Args{"Status": row.Status, "Error": row.Error}))
 		}
 		tools := conversationTools(reply)
 		for _, tool := range tools[max(0, len(tools)-3):] {
-			fmt.Fprintf(&part, "工具结果：%s [%s] %s\n", tool.Title, tool.Status, historyExcerpt(tool.Text, 1000, ownHistoryTool))
+			part.WriteString(prompts.Text(l, prompts.SoloToolResult, prompts.Args{"Title": tool.Title, "Status": tool.Status,
+				"Text": historyExcerpt(l, tool.Text, 1000, ownHistoryTool)}))
 		}
 		part.WriteString("\n")
 		partText := part.String()
 		if len([]rune(partText)) > budget {
-			partText = historyExcerpt(partText, budget-100, ownHistoryTool) + "\n\n"
+			partText = historyExcerpt(l, partText, budget-100, ownHistoryTool) + "\n\n"
 		}
 		parts = append(parts, partText)
 		budget -= len([]rune(partText))

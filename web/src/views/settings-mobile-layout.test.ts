@@ -10,29 +10,19 @@ function read(name: string) {
 }
 
 describe('settings-family narrow-screen stacking (g3)', () => {
-  it('Settings uses a natural-height single column with mobile control stacking', () => {
+  it('General settings uses a narrow form with touch-sized mobile controls', () => {
     const src = read('SettingsView.vue')
-    const row = readFileSync(join(dir, '../components/settings/SettingsRow.vue'), 'utf8')
-    expect(src).toMatch(/max-width: 960px/)
+    expect(src).toMatch(/max-width: 640px/)
     expect(src).not.toMatch(/overflow-y-auto/)
-    expect(src).toMatch(/min-h-11 sm:min-h-9/)
+    expect(src).toMatch(/min-height: 44px/)
+  })
+
+  it('shared settings rows can stack on narrow screens', () => {
+    const row = readFileSync(join(dir, '../components/settings/SettingsRow.vue'), 'utf8')
     expect(row).toMatch(/@media \(max-width: 639px\)/)
     expect(row).toMatch(/flex-direction: column; align-items: stretch/)
     expect(row).toMatch(/settings-row-inline \.settings-row-main \{ flex-direction: row; align-items: center/)
     expect(row).toMatch(/'settings-row-inline': inline && !stacked/)
-  })
-
-  it('Integrations catalog rows wrap metadata and keep accessible touch targets', () => {
-    const panel = readFileSync(join(dir, '../components/settings/IntegrationsPanel.vue'), 'utf8')
-    expect(panel).toMatch(/<SettingsRow :label="m.name" :description="t\(m.descKey\)" inline>/)
-    expect(panel).toMatch(/flex flex-wrap items-center gap-x-3 gap-y-2/)
-    expect(panel).toMatch(/min-h-11 items-center gap-1/)
-    expect(panel).toMatch(/data-testid="integrations-panel-back"/)
-    expect(panel).not.toMatch(/AppModal|overflow-y-auto|h-full/)
-    const settings = read('SettingsView.vue')
-    expect(settings).not.toMatch(/data-testid="settings-integrations-open"/)
-    expect(settings).not.toMatch(/data-testid="settings-integrations-card"/)
-    expect(settings).toMatch(/IntegrationsPanel v-if="showIntegrations"/)
   })
 
   it('Notifications controls keep touch height', () => {

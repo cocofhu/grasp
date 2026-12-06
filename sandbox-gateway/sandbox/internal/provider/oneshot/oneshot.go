@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"backend/internal/i18n"
 	"backend/internal/provider"
 	"backend/internal/provider/modelconnection"
 )
@@ -247,7 +248,7 @@ func (p *Provider) Open(procCtx, handshakeCtx context.Context, opts provider.Ope
 			}
 		}
 	}
-	log.Printf("oneshot: 已就绪 agent=%s bin=%s transport=one-shot", p.c.AgentName(), path)
+	log.Printf("oneshot: ready agent=%s bin=%s transport=one-shot", p.c.AgentName(), path)
 	return s, nil
 }
 
@@ -327,12 +328,12 @@ func (e *engine) Prompt(ctx context.Context, text string, images []provider.Prom
 		files, merr := provider.MaterializeAttachments(images)
 		if merr != nil {
 			merr = e.safeError(merr)
-			log.Printf("oneshot: 附件落盘失败: %v", merr)
+			log.Printf("oneshot: writing attachments to disk failed: %v", merr)
 			e.emitError(merr)
 			e.emitPromptDone("failed", nil, false, nil)
 			return provider.TurnResult{StopReason: "failed"}, merr
 		}
-		log.Printf("oneshot: agent %q 已将 %d 个附件落盘", e.c.AgentName(), len(files))
+		log.Printf("oneshot: agent %q wrote %d attachments to disk", e.c.AgentName(), len(files))
 		text = provider.AppendAttachmentRefs(text, files)
 		images = nil
 	}
@@ -350,7 +351,7 @@ func (e *engine) Prompt(ctx context.Context, text string, images []provider.Prom
 	// an empty conversation, so connection failures retry the same session.
 	for attempt := 0; resumeFailed() && transientFailure(err, res) && attempt < len(resumeRetryDelays); attempt++ {
 		delay := resumeRetryDelays[attempt]
-		log.Printf("oneshot: resume 遇到网络类错误，%s 后用同一会话重试（%d/%d）: %v", delay, attempt+1, len(resumeRetryDelays), e.safeError(err))
+		log.Printf("oneshot: resume hit a network error, retrying the same session in %s (%d/%d): %v", delay, attempt+1, len(resumeRetryDelays), e.safeError(err))
 		select {
 		case <-time.After(delay):
 		case <-ctx.Done():
@@ -370,16 +371,16 @@ func (e *engine) Prompt(ctx context.Context, text string, images []provider.Prom
 	if resumeFailed() && !transientFailure(err, res) {
 		spent := res.usage
 		spentPartial := res.usagePartial
-		log.Printf("oneshot: resume 失败，回退为全新会话重试一次: %v", e.safeError(err))
+		log.Printf("oneshot: resume failed, retrying once with a fresh session: %v", e.safeError(err))
 		res, err = e.runOnce(ctx, text, images, "")
 		res.usage = mergeUsage(spent, res.usage)
 		res.usagePartial = res.usagePartial || spentPartial
 		sessionReset = res.newSessionID != "" && res.newSessionID != resumeID
 		if sessionReset {
-			log.Printf("oneshot: 已改用全新会话 %s（原会话 %s 的上下文未带入）", res.newSessionID, resumeID)
+			log.Printf("oneshot: switched to fresh session %s (the context of session %s was not carried over)", res.newSessionID, resumeID)
 		}
 	} else if resumeFailed() {
-		log.Printf("oneshot: resume 重试后仍为网络类错误，保留会话 %s 供下次重试: %v", resumeID, e.safeError(err))
+		log.Printf("oneshot: resume still hit a network error after retrying; keeping session %s for the next attempt: %v", resumeID, e.safeError(err))
 	}
 	if cause := context.Cause(ctx); err != nil && errors.Is(cause, provider.ErrTurnRecover) {
 		// First idle: the bridge will prompt again. Do not close the user turn.
@@ -646,7 +647,7 @@ func (e *engine) feedStdin(proc *turnProcess, text string, images []provider.Pro
 		_ = proc.cmd.Process.Kill()
 		_ = proc.cmd.Wait()
 		closeFiles(proc.stdout, proc.stderr)
-		return nil, nil, fmt.Errorf("oneshot: agent %q 图片附件需要 StdinEncoder", e.c.AgentName())
+		return nil, nil, fmt.Errorf("oneshot: agent %q needs a StdinEncoder for image attachments", e.c.AgentName())
 	}
 	if _, ok := turnInputCodec(e.c); ok {
 		input, wait = openTurnInput(stdin, enc.StdinBytes(text, images))
@@ -705,7 +706,7 @@ func (e *engine) joinOutputs(stdout, stderr *outPipe) bool {
 	if !leakedOut && !leakedErr {
 		return false
 	}
-	log.Printf("oneshot: agent=%s 已退出但输出管道仍被其后代进程持有，单次读取超过 %s 后放弃（本回合可能在前台或未重定向地起了常驻服务，正确写法：setsid nohup cmd </dev/null >log 2>&1 &）",
+	log.Printf("oneshot: agent=%s exited but its descendants still hold the output pipe; giving up after one read took over %s (this turn probably started a long-running service in the foreground or without redirection; the right form is setsid nohup cmd </dev/null >log 2>&1 &)",
 		e.c.AgentName(), outputDrainGrace)
 	return true
 }
@@ -728,13 +729,13 @@ func (e *engine) superviseTurn(pid int, bg *backgroundShells, exitGrace time.Dur
 			defer t.Stop()
 			lingering = t.C
 		case <-lingering:
-			log.Printf("oneshot: agent=%s 已给出结果但 %s 后仍未退出，结束其进程组", e.c.AgentName(), exitGrace)
+			log.Printf("oneshot: agent=%s returned its result but had not exited after %s, ending its process group", e.c.AgentName(), exitGrace)
 			killedAfterResult.Store(true)
 			_ = syscall.Kill(-pid, syscall.SIGKILL)
 			return
 		case now := <-tick.C:
 			if shells := bg.due(now); len(shells) > 0 {
-				log.Printf("oneshot: agent=%s 已安静 %s，只在等 %d 个后台任务，结束这些后台任务让它收尾（常驻服务请用 setsid nohup cmd </dev/null >log 2>&1 & 启动）",
+				log.Printf("oneshot: agent=%s has been quiet for %s and is only waiting on %d background tasks; ending them so it can finish (start long-running services with setsid nohup cmd </dev/null >log 2>&1 &)",
 					e.c.AgentName(), bg.grace, len(shells))
 				terminateShells(shells)
 			}
@@ -792,7 +793,7 @@ func (e *engine) AgentPIDs() []int {
 }
 
 func (e *engine) ExitInfo() (string, error) {
-	return "Agent 会话已结束（one-shot：每轮独立进程）。", nil
+	return i18n.T(i18n.OneshotSessionEnded), nil
 }
 
 // --- event mapping: unified taxonomy -> ACP session/update shapes ----------
@@ -888,7 +889,7 @@ func (e *engine) emit(ev map[string]any) {
 	}
 	b, err := json.Marshal(ev)
 	if err != nil {
-		log.Printf("oneshot: 事件序列化失败: %v", err)
+		log.Printf("oneshot: serializing an event failed: %v", err)
 		return
 	}
 	e.onEvent(b)
@@ -932,7 +933,7 @@ func (p *outPipe) startDraining() {
 	p.draining.Store(true)
 	if err := p.f.SetReadDeadline(time.Now().Add(p.grace)); err != nil {
 		// No deadline support: closing is the only way to unblock the consumer.
-		log.Printf("oneshot: 管道 %s 不支持读超时，直接关闭: %v", p.f.Name(), err)
+		log.Printf("oneshot: pipe %s does not support read deadlines, closing it: %v", p.f.Name(), err)
 		_ = p.f.Close()
 	}
 }

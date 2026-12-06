@@ -1,9 +1,10 @@
 package models
 
 import (
-	"errors"
-	"fmt"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // Graph is the workflow definition body (mirrors the frontend WFNode/WFEdge
@@ -12,6 +13,8 @@ type Graph struct {
 	Nodes     []Node     `json:"nodes"`
 	Edges     []Edge     `json:"edges"`
 	Variables []Variable `json:"variables,omitempty"`
+	// Language overrides the language of all Agent nodes. Empty follows each Agent.
+	Language string `json:"language,omitempty"`
 }
 
 // Node is a single FSM state.
@@ -25,6 +28,47 @@ type Node struct {
 	// Caps is the agent node's Agent capabilities, snapshotted at run start.
 	// Workflow definitions never carry it.
 	Caps *AgentCapabilities `json:"caps,omitempty"`
+	// Language is snapshotted at run start. Workflow definitions never carry it.
+	Language string `json:"language,omitempty"`
+}
+
+// EffectiveLanguage resolves the snapshot, defaulting older run graphs to Chinese.
+func (n Node) EffectiveLanguage() lang.Tag { return lang.OrDefault(lang.Tag(n.Language)) }
+
+// LanguageOf is the language of text about node n: an Agent node's own, and
+// the run's agreed language for nodes that run no Agent.
+func (g Graph) LanguageOf(n *Node) lang.Tag {
+	if n.Type == "agent" {
+		return n.EffectiveLanguage()
+	}
+	return g.AgreedLanguage()
+}
+
+// NodeLanguage is LanguageOf node id, or the default when the graph has no
+// such node.
+func (g Graph) NodeLanguage(id string) lang.Tag {
+	if n := g.FindNode(id); n != nil {
+		return g.LanguageOf(n)
+	}
+	return lang.Default
+}
+
+// AgreedLanguage is the language of a run graph's Agent nodes when they all
+// share one, and the default otherwise. Text that belongs to the run as a
+// whole renders in it.
+func (g Graph) AgreedLanguage() lang.Tag {
+	var agreed lang.Tag
+	for _, n := range g.Nodes {
+		if n.Type != "agent" {
+			continue
+		}
+		if l := n.EffectiveLanguage(); agreed == "" {
+			agreed = l
+		} else if l != agreed {
+			return lang.Default
+		}
+	}
+	return lang.OrDefault(agreed)
 }
 
 // Position is the canvas coordinate (carried for round-tripping the UI).
@@ -181,8 +225,8 @@ func eventsForReply(events []AcpEvent) []AcpEvent {
 }
 
 // SteerText is how a steer reads in the record: its text, then what it
-// attached, so input that is only attachments still shows.
-func SteerText(text string, fileNames []string, images int) string {
+// attached in language l, so input that is only attachments still shows.
+func SteerText(l lang.Tag, text string, fileNames []string, images int) string {
 	var attached []string
 	for _, name := range fileNames {
 		if name = strings.TrimSpace(name); name != "" {
@@ -190,13 +234,13 @@ func SteerText(text string, fileNames []string, images int) string {
 		}
 	}
 	if images > 0 {
-		attached = append(attached, fmt.Sprintf("图片 ×%d", images))
+		attached = append(attached, prompts.Text(l, prompts.AnnotationImages, prompts.Args{"Count": images}))
 	}
 	text = strings.TrimSpace(text)
 	if len(attached) == 0 {
 		return text
 	}
-	line := "[附件] " + strings.Join(attached, "、")
+	line := prompts.Text(l, prompts.AnnotationAttachments, prompts.Args{"List": strings.Join(attached, prompts.Text(l, prompts.CommonListSeparator, nil))})
 	if text == "" {
 		return line
 	}
@@ -325,7 +369,7 @@ func (g Graph) StartNode() *Node {
 // so the workflow always begins at the input and terminates at an output.
 func (g Graph) Validate() error {
 	if len(g.Nodes) == 0 {
-		return errors.New("工作流为空:至少需要一个输入节点和一个输出节点")
+		return prompts.NewError(prompts.GraphEmpty, nil)
 	}
 	var inputs, outputs []Node
 	for _, n := range g.Nodes {
@@ -337,13 +381,13 @@ func (g Graph) Validate() error {
 		}
 	}
 	if len(inputs) == 0 {
-		return errors.New("缺少输入节点:工作流必须有且仅有一个输入节点作为起点")
+		return prompts.NewError(prompts.GraphInputMissing, nil)
 	}
 	if len(inputs) > 1 {
-		return errors.New("输入节点过多:工作流只能有一个输入节点")
+		return prompts.NewError(prompts.GraphInputMultiple, nil)
 	}
 	if len(outputs) == 0 {
-		return errors.New("缺少输出节点:工作流必须至少有一个输出节点作为终点")
+		return prompts.NewError(prompts.GraphOutputMissing, nil)
 	}
 	incoming := map[string]bool{}
 	outgoing := map[string]bool{}
@@ -352,16 +396,16 @@ func (g Graph) Validate() error {
 		outgoing[e.Source] = true
 	}
 	if incoming[inputs[0].ID] {
-		return errors.New("输入节点不能有入边:工作流必须从输入节点开始")
+		return prompts.NewError(prompts.GraphInputHasIncoming, nil)
 	}
 	for _, o := range outputs {
 		if outgoing[o.ID] {
-			return errors.New("输出节点不能有出边:工作流必须在输出节点结束")
+			return prompts.NewError(prompts.GraphOutputHasOutgoing, nil)
 		}
 	}
 	for _, e := range g.Edges {
 		if g.FindNode(e.Source) == nil || g.FindNode(e.Target) == nil {
-			return fmt.Errorf("连线 %s 指向不存在的节点", e.ID)
+			return prompts.NewError(prompts.GraphEdgeDangling, prompts.Args{"Edge": e.ID})
 		}
 	}
 	for _, n := range g.Nodes {
@@ -389,7 +433,7 @@ func validateNodeLimits(n Node) error {
 			f, isNum = float64(iv), true
 		}
 		if !isNum || f < 0 {
-			return fmt.Errorf("节点 %s 的总时限需为不小于 0 的分钟数", name)
+			return prompts.NewError(prompts.GraphTimeoutInvalid, prompts.Args{"Node": name})
 		}
 	}
 	if v, ok := n.Config["nudgeRetries"]; ok && v != nil {
@@ -398,7 +442,7 @@ func validateNodeLimits(n Node) error {
 			f, isNum = float64(iv), true
 		}
 		if !isNum || f != float64(int(f)) || f < 0 || f > MaxNudgeRetries {
-			return fmt.Errorf("节点 %s 的催写次数需为 0-%d 之间的整数", name, MaxNudgeRetries)
+			return prompts.NewError(prompts.GraphNudgeInvalid, prompts.Args{"Node": name, "Max": MaxNudgeRetries})
 		}
 	}
 	return nil
@@ -422,7 +466,7 @@ func (g Graph) validateSuccessFanout() error {
 			if n := g.FindNode(e.Source); n != nil && strings.TrimSpace(n.Label) != "" {
 				name = n.Label
 			}
-			return fmt.Errorf("节点「%s」的同一个出口有多条无条件连线:工作流一次只会走其中一条,其余永远不会执行(不是并行分叉)。请给连线设置条件,或删除多余的连线", name)
+			return prompts.NewError(prompts.GraphFanoutAmbiguous, prompts.Args{"Node": name})
 		}
 	}
 	return nil

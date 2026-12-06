@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
@@ -74,7 +75,7 @@ func TestTranscriptsReplaySteers(t *testing.T) {
 	if got := renderTranscript(history); got != want {
 		t.Fatalf("transcript = %q", got)
 	}
-	if got := renderHandoff(history); !strings.Contains(got, "[#1 用户] build it\n[#2 用户] add tests too\n  （回合进行中补充）\n[#3 Agent] built, with tests\n") {
+	if got := renderHandoff(lang.ZH, history); !strings.Contains(got, "[#1 用户] build it\n[#2 用户] add tests too\n  （回合进行中补充）\n[#3 Agent] built, with tests\n") {
 		t.Fatalf("handoff = %q", got)
 	}
 }

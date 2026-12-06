@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/textutil"
 )
 
 func TestFetchEventLogPageCursorBranches(t *testing.T) {
@@ -21,11 +23,13 @@ func TestFetchEventLogPageCursorBranches(t *testing.T) {
 		t.Fatalf("zero cursor: %+v err=%v", page, err)
 	}
 
+	textutil.AgentSecretLiterals.Set("event-page", "Demo", []string{"sample-page-value"})
+	t.Cleanup(func() { textutil.AgentSecretLiterals.Drop("event-page") })
 	mux := http.NewServeMux()
 	handleTestLogin(mux)
 	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"events":  []json.RawMessage{json.RawMessage(`{"type":"x"}`)},
+			"events":  []json.RawMessage{json.RawMessage(`{"text":"sample-page-value"}`)},
 			"hasMore": true,
 		})
 	})
@@ -37,7 +41,7 @@ func TestFetchEventLogPageCursorBranches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(page.Events) != 1 || !page.HasMore || page.NextCursor == "" {
+	if len(page.Events) != 1 || !page.HasMore || page.NextCursor == "" || string(page.Events[0]) != `{"text":"[REDACTED:Demo]"}` {
 		t.Fatalf("page=%+v", page)
 	}
 }

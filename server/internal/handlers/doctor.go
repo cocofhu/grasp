@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/sandbox"
 
@@ -34,11 +35,11 @@ type doctorArtifactSession struct {
 // doctor process. The caller then exercises the normal /mcp HTTP endpoint.
 func (h *Handlers) DoctorArtifactSession(c *gin.Context) {
 	if !isLoopbackRequest(c.Request) || !validDoctorToken(c.GetHeader("Authorization")) {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, errAuthenticationRequired)
 		return
 	}
 	if h.MCP == nil || h.Arts == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "artifact service unavailable"})
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactServiceUnavailable, "artifact service unavailable", nil))
 		return
 	}
 
@@ -47,7 +48,7 @@ func (h *Handlers) DoctorArtifactSession(c *gin.Context) {
 		h.startDoctorArtifactSession(c)
 	case http.MethodDelete:
 		if err := h.cleanupDoctorArtifactSession(c.Param("id"), c.GetHeader("X-Grasp-Doctor-Cleanup")); err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
+			writeError(c, apperr.New(http.StatusNotFound, apperr.DoctorSessionNotFound, "session not found", nil))
 			return
 		}
 		c.Status(http.StatusNoContent)
@@ -61,11 +62,11 @@ func (h *Handlers) DoctorArtifactSession(c *gin.Context) {
 // token as the artifact diagnostic endpoint.
 func (h *Handlers) DoctorSandbox(c *gin.Context) {
 	if !isLoopbackRequest(c.Request) || !validDoctorToken(c.GetHeader("Authorization")) {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, errAuthenticationRequired)
 		return
 	}
 	if h.Sbx == nil || h.Sbx.Manager() == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "sandbox service unavailable"})
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.SandboxServiceUnavailable, "sandbox service unavailable", nil))
 		return
 	}
 
@@ -77,20 +78,20 @@ func (h *Handlers) DoctorSandbox(c *gin.Context) {
 			Labels: map[string]string{"approving.doctor": "true"},
 		})
 		if err != nil {
-			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusBadGateway, err)
 			return
 		}
 		c.JSON(http.StatusCreated, gin.H{"id": sb.ID})
 	case http.MethodDelete:
 		id := strings.TrimSpace(c.Param("id"))
 		if id == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "sandbox id is required"})
+			writeError(c, apperr.New(http.StatusBadRequest, apperr.SandboxIDRequired, "sandbox id is required", nil))
 			return
 		}
 		cleanupCtx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
 		defer cancel()
 		if err := h.Sbx.Manager().DestroyByName(cleanupCtx, id); err != nil {
-			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusBadGateway, err)
 			return
 		}
 		c.Status(http.StatusNoContent)

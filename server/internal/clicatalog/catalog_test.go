@@ -82,6 +82,59 @@ func TestKimiCodeCatalogKeepsOnlyExactSavedK3Aliases(t *testing.T) {
 	}
 }
 
+// TestCodeBuddySiteCatalogs locks each site to the ids that site's accounts
+// accept; an id from another site fails with "service info not found".
+func TestCodeBuddySiteCatalogs(t *testing.T) {
+	want := map[string]string{
+		"public":   "deepseek-v4.1-flash gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5 gpt-5.4 gemini-3.5-flash glm-5.3 glm-5.3-flash glm-5.2 kimi-k3 kimi-k2.8-preview kimi-k2.6 hy4-preview hy3",
+		"internal": "hy4std hy4flash hy4flash-free deepseek-v4.1-flash deepseek-v4-pro glm-5.4 glm-5.3 glm-5.3-flash glm-5.3-flashx glm-5.2 kimi-k3.1-pro kimi-k3.1-pro-highspeed kimi-k3-2 kimi-k2.8-preview minimax-m3.1-flash minimax-m3-pay minimax-m2.7 mimo-v2.6-pro step-5",
+		"ioa":      "claude-sonnet-5 claude-sonnet-5-1m claude-sonnet-5.5 claude-sonnet-4.6 claude-opus-5.5 claude-opus-5 claude-opus-4.8-1m claude-opus-4.7-1m claude-opus-4.6-1m claude-haiku-5.5 gpt-6.2-sol gpt-6.2-astra gpt-6.1-sol gpt-6-sol gpt-6-astra gpt-6-luna gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gemini-4-argon gemini-3.1-pro gemini-3.5-flash hy4std hy4flash deepseek-v4.1-flash deepseek-v4-pro-ioa glm-5.4 glm-5.3-ioa glm-5.3-flash-ioa glm-5.3-flashx glm-5.2-ioa glm-5.2-internal-ioa kimi-k3.1-pro kimi-k3.1-pro-highspeed kimi-k3-ioa kimi-k2.8-preview minimax-m3.1-flash minimax-m3-ioa minimax-m2.7-ioa mimo-v2.6-pro",
+	}
+	for site, ids := range want {
+		list := ModelsForSite(" CodeBuddy ", site)
+		got := make([]string, 0, len(list))
+		recommended := false
+		for _, m := range list {
+			if m.Name == "" || m.Vendor == "" {
+				t.Fatalf("%s: incomplete entry %+v", site, m)
+			}
+			recommended = recommended || m.Recommended
+			got = append(got, m.ID)
+		}
+		if strings.Join(got, " ") != ids || !recommended {
+			t.Fatalf("%s:\n got %s\nwant %s (recommended=%v)", site, strings.Join(got, " "), ids, recommended)
+		}
+	}
+	if !reflect.DeepEqual(ModelsForSite("codebuddy", ""), Models("codebuddy")) || !reflect.DeepEqual(ModelsForSite("codebuddy", "staging"), Models("codebuddy")) {
+		t.Fatal("an empty or unknown site must use the default list")
+	}
+	if !reflect.DeepEqual(Models("codebuddy"), ModelsForSite("codebuddy", "public")) {
+		t.Fatal("the default CodeBuddy list is the public site")
+	}
+	if !reflect.DeepEqual(ModelsForSite("trae", "cn"), Models("trae")) {
+		t.Fatal("tools without site lists use their backend list")
+	}
+	if _, ok := SiteModels("trae", "cn"); ok {
+		t.Fatal("trae has no per-site list")
+	}
+	if _, ok := SiteModels("codebuddy", "staging"); ok {
+		t.Fatal("an unknown CodeBuddy site has no own list")
+	}
+	a := ModelsForSite("codebuddy", "ioa")
+	a[0].ID = "mutated"
+	if ModelsForSite("codebuddy", "ioa")[0].ID == "mutated" {
+		t.Fatal("caller mutation leaked into the site catalog")
+	}
+}
+
+func TestCatalogKeyMatchesTheWebKey(t *testing.T) {
+	for in, want := range map[[2]string]string{{" CodeBuddy ", " ioa "}: "codebuddy@ioa", {"codebuddy", ""}: "codebuddy", {"cursor", " "}: "cursor", {"trae", "cn"}: "trae", {"kimi_code", "intl"}: "kimi_code"} {
+		if got := CatalogKey(in[0], in[1]); got != want {
+			t.Fatalf("CatalogKey(%q, %q) = %q, want %q", in[0], in[1], got, want)
+		}
+	}
+}
+
 func TestUnknownBackendsGetNothing(t *testing.T) {
 	for _, b := range []string{"opencode", "", "nope"} {
 		if got := Models(b); len(got) != 0 {
@@ -147,13 +200,6 @@ func TestNonCursorCatalogSnapshots(t *testing.T) {
 			"gpt-5.6-terra\tGPT-5.6 Terra\topenai\tvision,reasoning\t272\tfalse\tlow,medium,high,xhigh,max,ultra",
 			"gpt-5.6-luna\tGPT-5.6 Luna\topenai\tvision,reasoning\t272\tfalse\tlow,medium,high,xhigh,max",
 		},
-		"codebuddy": {
-			"claude-4.5-sonnet\tClaude Sonnet 4.5\tanthropic\tvision,reasoning\t200\ttrue\t",
-			"gpt-5\tGPT-5\topenai\tvision,reasoning\t400\ttrue\t",
-			"gemini-2.5-pro\tGemini 2.5 Pro\tgoogle\tvision,reasoning\t1000\tfalse\t",
-			"deepseek-v3.1\tDeepSeek V3.1\tdeepseek\treasoning\t128\tfalse\t",
-			"hunyuan-turbos\tHunyuan TurboS\ttencent\tfast\t128\tfalse\t",
-		},
 		"kimi_code": {
 			"k3.1-pro\tKimi K3.1 Pro\tkimi\tvision,reasoning\t1000\ttrue\tlow,high,max",
 			"k3.1-pro-highspeed\tKimi K3.1 Pro Highspeed\tkimi\tvision,reasoning\t1000\tfalse\tlow,high,max",
@@ -207,20 +253,26 @@ claude-opus-5-5	Claude Opus 5.5	anthropic		1000	true	low,medium,high,xhigh,max	m
 claude-opus-5	Claude Opus 5	anthropic		1000	false	low,medium,high,xhigh,max	high,fast
 claude-opus-4-8	Claude Opus 4.8	anthropic		1000	false	low,medium,high,xhigh,max	high,fast
 gemini-4-neon	Gemini 4 Neon	google		1000	false	low,medium,high,xhigh	high
+gpt-6.2-sol	GPT-6.2 Sol	openai		1000	false	low,medium,high,xhigh,max	medium,fast
+gpt-6.1-sol	GPT-6.1 Sol	openai		1000	false	low,medium,high,xhigh,max	medium,fast
+gpt-6-sol	GPT-6 Sol	openai		1000	false	none,low,medium,high,xhigh,max	medium,fast
 gemini-4-carbon	Gemini 4 Carbon	google		1000	false	low,medium,high	medium
 gemini-4-hydrogen	Gemini 4 Hydrogen	google		1000	false	low,medium,high,xhigh	high
 gemini-4-argon	Gemini 4 Argon	google		1000	false	low,medium,high	medium
-muse-wonder-1.0	Muse Wonder	muse		1000	false	minimal,low,medium,high,xhigh,max	xhigh
 gpt-5.6-sol	GPT-5.6 Sol	openai		1000	true	none,low,medium,high,xhigh,max	medium,fast
 gpt-5.5	GPT-5.5	openai		1000	false	none,low,medium,high,xhigh	medium,fast
 claude-fable-5-2	Claude Fable 5.2	anthropic		1000	false	low,medium,high,xhigh,max	high,fast
+gpt-6.2-astra	GPT-6.2 Astra	openai		1000	false	low,medium,high,xhigh,max	medium,fast
+gpt-6-astra	GPT-6 Astra	openai		1000	false	low,medium,high,xhigh,max	medium,fast
 claude-fable-5-1	Claude Fable 5.1	anthropic		1000	false	low,medium,high,xhigh,max	high
 claude-fable-5	Claude Fable 5	anthropic		1000	false	low,medium,high,xhigh,max	high
 grok-4.5	Grok 4.5	xai		0	false	low,medium,high	high,fast
 gemini-3.8-flash	Gemini 3.8 Flash	google		0	false	low,medium,high	high
 muse-spark-1.3	Muse Spark 1.3	muse		1000	false	minimal,low,medium,high,xhigh,max	high
+gpt-6.1-terra	GPT-6.1 Terra	openai		1000	false	none,low,medium,high,xhigh,max	medium,fast
 gpt-5.6-terra	GPT-5.6 Terra	openai		1000	false	none,low,medium,high,xhigh,max	medium,fast
 claude-sonnet-5-5	Claude Sonnet 5.5	anthropic		1000	false	low,medium,high,xhigh,max	high
+muse-wonder-1.0	Muse Wonder	muse		1000	false	minimal,low,medium,high,xhigh,max	xhigh
 claude-sonnet-5	Claude Sonnet 5	anthropic		1000	true	low,medium,high,xhigh,max	high
 claude-sonnet-4-6	Claude Sonnet 4.6	anthropic		1000	false	low,medium,high,max	medium
 composer-2	Composer 2	cursor		0	false		,fast
@@ -230,6 +282,7 @@ gpt-5.4	GPT-5.4	openai		1000	false	none,low,medium,high,xhigh	medium,fast
 claude-opus-4-6	Claude Opus 4.6	anthropic		1000	false	low,medium,high,max	high
 claude-opus-4-5	Claude Opus 4.5	anthropic		0	false		
 gpt-5.2	GPT-5.2	openai		0	false	low,medium,high,xhigh	high,fast
+gpt-6-luna	GPT-6 Luna	openai		1000	false	none,low,medium,high,xhigh,max	medium,fast
 gpt-5.6-luna	GPT-5.6 Luna	openai		1000	false	none,low,medium,high,xhigh,max	medium,fast
 gemini-3.1-pro	Gemini 3.1 Pro	google		0	false		
 gpt-5.4-mini	GPT-5.4 Mini	openai		0	false	none,low,medium,high,xhigh	medium

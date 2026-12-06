@@ -2,9 +2,12 @@ package cursorsdk
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+
+	"backend/internal/i18n"
 )
 
 // sdkModel is one entry of Cursor.models.list().
@@ -64,7 +67,7 @@ func resolveModel(catalog []sdkModel, modelID, effort, tier string) (selection, 
 	modelID, effort, tier = strings.TrimSpace(modelID), strings.TrimSpace(effort), strings.TrimSpace(tier)
 	if modelID == "" || modelID == "auto" {
 		if effort != "" || tier != "" {
-			return selection{}, fmt.Errorf("Cursor 自动选择模型时不能指定思考强度或速度档位")
+			return selection{}, errors.New(i18n.T(i18n.CursorAutoNoOptions))
 		}
 		return selection{ID: "default"}, nil
 	}
@@ -73,7 +76,7 @@ func resolveModel(catalog []sdkModel, modelID, effort, tier string) (selection, 
 		i = slices.IndexFunc(catalog, func(m sdkModel) bool { return slices.Contains(m.Aliases, modelID) })
 	}
 	if i < 0 {
-		return selection{}, fmt.Errorf("Cursor 不提供模型 %q，请在模型配置里重新选择", modelID)
+		return selection{}, fmt.Errorf(i18n.F(i18n.CursorModelMissing), modelID)
 	}
 	m := catalog[i]
 	want := map[string]string{}
@@ -81,9 +84,9 @@ func resolveModel(catalog []sdkModel, modelID, effort, tier string) (selection, 
 		param, value, ok := m.effort(effort)
 		if !ok {
 			if param == "" {
-				return selection{}, fmt.Errorf("Cursor 模型 %s 不支持设置思考强度", m.ID)
+				return selection{}, fmt.Errorf(i18n.F(i18n.CursorEffortUnavailable), m.ID)
 			}
-			return selection{}, fmt.Errorf("Cursor 模型 %s 不支持思考强度 %q", m.ID, effort)
+			return selection{}, fmt.Errorf(i18n.F(i18n.CursorEffortUnsupported), m.ID, effort)
 		}
 		want[param] = value
 	}
@@ -94,18 +97,18 @@ func resolveModel(catalog []sdkModel, modelID, effort, tier string) (selection, 
 		}
 	case "fast":
 		if !m.has("fast", "true") {
-			return selection{}, fmt.Errorf("Cursor 模型 %s 没有 fast 档位", m.ID)
+			return selection{}, fmt.Errorf(i18n.F(i18n.CursorNoFast), m.ID)
 		}
 		want["fast"] = "true"
 	default:
-		return selection{}, fmt.Errorf("Cursor 不支持速度档位 %q", tier)
+		return selection{}, fmt.Errorf(i18n.F(i18n.CursorTierUnsupported), tier)
 	}
 	if len(m.Variants) == 0 {
 		return selection{ID: m.ID, Params: sortedParams(want)}, nil
 	}
 	v, ok := m.variant(want)
 	if !ok {
-		return selection{}, fmt.Errorf("Cursor 模型 %s 没有这个组合（%s）", m.ID, selection{ID: m.ID, Params: sortedParams(want)}.label())
+		return selection{}, fmt.Errorf(i18n.F(i18n.CursorComboUnsupported), m.ID, selection{ID: m.ID, Params: sortedParams(want)}.label())
 	}
 	return selection{ID: m.ID, Params: v.Params, MaxMode: v.IsMaxMode}, nil
 }
@@ -214,7 +217,7 @@ func sdkMCPServers(raw json.RawMessage) (map[string]any, error) {
 		Headers []nameValue `json:"headers"`
 	}
 	if err := json.Unmarshal(raw, &servers); err != nil {
-		return nil, fmt.Errorf("Cursor MCP 配置无法解析: %w", err)
+		return nil, fmt.Errorf(i18n.F(i18n.CursorMCPInvalid), err)
 	}
 	out := map[string]any{}
 	for _, s := range servers {

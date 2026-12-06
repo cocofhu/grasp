@@ -132,12 +132,12 @@ func TestSnapshotEvents(t *testing.T) {
 	fallback := []models.AcpEvent{{Kind: "message", Text: "fb"}}
 
 	// nil sandbox -> fallback.
-	if got := p.snapshotEvents(context.Background(), nil, fallback); len(got) != 1 || got[0].Text != "fb" {
+	if got := p.snapshotEvents(context.Background(), "", nil, fallback); len(got) != 1 || got[0].Text != "fb" {
 		t.Fatal("nil sandbox should return fallback")
 	}
 	// Unreachable host -> fallback.
 	sbDead := &sandbox.Sandbox{Host: "127.0.0.1", Port: 1}
-	if got := p.snapshotEvents(context.Background(), sbDead, fallback); len(got) != 1 {
+	if got := p.snapshotEvents(context.Background(), "", sbDead, fallback); len(got) != 1 {
 		t.Fatal("dial failure should return fallback")
 	}
 
@@ -145,7 +145,7 @@ func TestSnapshotEvents(t *testing.T) {
 	srv, host2, port := eventWSServer(t)
 	defer srv.Close()
 	sb := &sandbox.Sandbox{Host: host2, Port: port, Password: testBridgePassword}
-	got := p.snapshotEvents(context.Background(), sb, fallback)
+	got := p.snapshotEvents(context.Background(), "", sb, fallback)
 	if len(got) == 0 || got[0].Text == "fb" {
 		t.Fatalf("expected snapshot events, got %+v", got)
 	}
@@ -156,7 +156,7 @@ func TestSnapshotEvents(t *testing.T) {
 		{Kind: "message", Text: "streamed"},
 		{Kind: models.AcpKindTurnEnd, Status: "completed"},
 	}
-	got = p.snapshotEvents(context.Background(), sb, bracketed)
+	got = p.snapshotEvents(context.Background(), "", sb, bracketed)
 	if len(got) != 4 || got[0].Text != "Q" || got[1].Text != "hello-snap" || got[2].Kind != models.AcpKindTimeline || got[3].Kind != models.AcpKindTurnEnd {
 		t.Fatalf("expected re-bracketed snapshot, got %+v", got)
 	}

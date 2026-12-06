@@ -4,14 +4,17 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
+
+var errCredentialUnavailable = apperr.New(http.StatusNotFound, apperr.CredentialUnavailable, "credentials unavailable", nil)
 
 type workspaceUpdateBody struct {
 	Name                    *string `json:"name"`
@@ -21,7 +24,7 @@ type workspaceUpdateBody struct {
 
 func (h *Handlers) GetWorkspace(c *gin.Context) {
 	if h.Workspace == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "workspace unavailable"})
+		writeError(c, errWorkspaceUnavailable)
 		return
 	}
 	p, err := h.Workspace.Workspace()
@@ -34,7 +37,7 @@ func (h *Handlers) GetWorkspace(c *gin.Context) {
 
 func (h *Handlers) ListRunTags(c *gin.Context) {
 	if h.Runs == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, apperr.New(http.StatusNotFound, apperr.RunTagsUnavailable, "Run tags are unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"tags": h.Runs.RunTags()})
@@ -42,12 +45,12 @@ func (h *Handlers) ListRunTags(c *gin.Context) {
 
 func (h *Handlers) UpdateWorkspace(c *gin.Context) {
 	if h.Workspace == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "workspace unavailable"})
+		writeError(c, errWorkspaceUnavailable)
 		return
 	}
 	var b workspaceUpdateBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	p, err := h.Workspace.Update(b.Name, b.Description, b.UnknownModelDisplayName)
@@ -80,7 +83,7 @@ func (h *Handlers) UpdateWorkspace(c *gin.Context) {
 // ListCredentials returns metadata and masked values only.
 func (h *Handlers) ListCredentials(c *gin.Context) {
 	if h.Credentials == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "credentials unavailable"})
+		writeError(c, errCredentialUnavailable)
 		return
 	}
 	rows, err := h.Credentials.List(h.credentialViewer(c))
@@ -114,12 +117,12 @@ func (h *Handlers) credentialAdapters() []services.CredentialView {
 
 func (h *Handlers) CreateCredential(c *gin.Context) {
 	if h.Credentials == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "credentials unavailable"})
+		writeError(c, errCredentialUnavailable)
 		return
 	}
 	var b services.CredentialInput
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	b.Owner = h.credentialViewer(c)
@@ -134,12 +137,12 @@ func (h *Handlers) CreateCredential(c *gin.Context) {
 
 func (h *Handlers) UpdateCredential(c *gin.Context) {
 	if h.Credentials == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "credentials unavailable"})
+		writeError(c, errCredentialUnavailable)
 		return
 	}
 	var b services.CredentialInput
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	b.Owner = h.credentialViewer(c)
@@ -154,7 +157,7 @@ func (h *Handlers) UpdateCredential(c *gin.Context) {
 
 func (h *Handlers) RevokeCredential(c *gin.Context) {
 	if h.Credentials == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "credentials unavailable"})
+		writeError(c, errCredentialUnavailable)
 		return
 	}
 	credentialID := c.Param("credentialId")
@@ -172,7 +175,7 @@ func (h *Handlers) RevokeCredential(c *gin.Context) {
 
 func (h *Handlers) ClearCredential(c *gin.Context) {
 	if h.Credentials == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "credentials unavailable"})
+		writeError(c, errCredentialUnavailable)
 		return
 	}
 	credentialID := c.Param("credentialId")
@@ -192,7 +195,7 @@ func (h *Handlers) ClearCredential(c *gin.Context) {
 // replace ClearCredential: DELETE without the /account suffix still only wipes the secret.
 func (h *Handlers) RemoveCredential(c *gin.Context) {
 	if h.Credentials == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "credentials unavailable"})
+		writeError(c, errCredentialUnavailable)
 		return
 	}
 	credentialID := c.Param("credentialId")
@@ -212,7 +215,7 @@ func (h *Handlers) RemoveCredential(c *gin.Context) {
 // the latest Agent uses of an Agent credential.
 func (h *Handlers) ListCredentialUses(c *gin.Context) {
 	if h.Credentials == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "credentials unavailable"})
+		writeError(c, errCredentialUnavailable)
 		return
 	}
 	uses, err := h.Credentials.AgentCredentialUses(c.Param("credentialId"), h.credentialViewer(c), 20, h.canViewAudit(c))
@@ -248,6 +251,7 @@ func writeSecretsKeyErr(c *gin.Context, err error) {
 }
 
 func writeCredentialErr(c *gin.Context, err error) {
+	var field *services.AgentCredentialFieldError
 	switch {
 	case errors.Is(err, services.ErrCredentialAliasTaken):
 		alias := ""
@@ -256,36 +260,25 @@ func writeCredentialErr(c *gin.Context, err error) {
 			alias = taken.Alias
 		}
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "alias_taken", "alias": alias})
-	case errors.Is(err, services.ErrAgentCredentialInput):
-		body := gin.H{"error": err.Error(), "code": "agent_credential_invalid"}
-		var fe *services.AgentCredentialFieldError
-		if errors.As(err, &fe) {
-			body["field"] = fe.Field
-		}
-		c.JSON(http.StatusBadRequest, body)
-	case errors.Is(err, models.ErrGitCredentialHost), errors.Is(err, services.ErrCredentialPurpose), errors.Is(err, services.ErrCredentialKnownHosts), errors.Is(err, services.ErrCredentialType), errors.Is(err, services.ErrCredentialName), errors.Is(err, services.ErrCredentialTarget), errors.Is(err, services.ErrCredentialEnvKey), errors.Is(err, services.ErrKimiCodeAPIKeyOnly), errors.Is(err, runtime.ErrCodexLoginFileEmpty), errors.Is(err, runtime.ErrCodexLoginFileAPIKey), errors.Is(err, runtime.ErrCodexLoginFileInvalid), errors.Is(err, runtime.ErrCodexLoginFileNoRefreshToken):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	case errors.As(err, &field):
+		params := map[string]any{"field": field.Field, "detail": prompts.NewError(field.Reason, nil)}
+		failure := apperr.Wrap(err, http.StatusBadRequest, apperr.AgentCredentialInvalid, field.Error(), params)
+		writeCodedError(c, failure, gin.H{"field": field.Field})
+	case errors.Is(err, models.ErrGitCredentialHost), errors.Is(err, services.ErrCredentialPurpose), errors.Is(err, services.ErrCredentialKnownHosts), errors.Is(err, services.ErrCredentialType), errors.Is(err, services.ErrCredentialName), errors.Is(err, services.ErrCredentialTarget), errors.Is(err, services.ErrCredentialEnvKey):
+		writeErrorStatus(c, http.StatusBadRequest, err)
 	case errors.Is(err, services.ErrCredentialNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusNotFound, err)
 	case isSecretsKeyErr(err):
 		writeSecretsKeyErr(c, err)
 	default:
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 	}
 }
 
 func writeWorkspaceErr(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, services.ErrEmptyWorkspaceName),
-		errors.Is(err, services.ErrSecretPlaceholderOnNewKey),
-		errors.Is(err, services.ErrSecretPlaceholderOnPublicValue),
-		errors.Is(err, services.ErrUnknownModelDisplayNameTooLong):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-	case errors.Is(err, services.ErrWorkspaceMissing):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	default:
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	status := http.StatusInternalServerError
+	if errors.Is(err, services.ErrWorkspaceMissing) {
+		status = http.StatusNotFound
 	}
+	writeErrorStatus(c, status, err)
 }

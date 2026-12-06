@@ -290,8 +290,7 @@ test('tool-only recovery survives repeated identical states and three identical 
   await page.goto(`/workspace-config.html?view=${encodeURIComponent(`/runs/${RUN}/nodes/${NODE}`)}`)
   const input = page.getByTestId('clarify-input')
   await expect(input).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByTestId('agent-tool-group-head')).toBeVisible()
-  await page.getByTestId('agent-tool-group-head').click()
+  await expect(page.getByTestId('agent-tool-row-toggle')).toBeVisible()
   await page.getByTestId('agent-tool-row-toggle').click()
   await expect(page.getByTestId('agent-tool-output')).toContainText('line one')
   const connections = sockets.length

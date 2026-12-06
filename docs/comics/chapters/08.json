@@ -1,0 +1,508 @@
+{
+  "number": 8,
+  "season": 2,
+  "title": {"zh-CN": "改动与产物", "en": "Changes and artifacts"},
+  "description": {"zh-CN": "核对文件差异、测试报告和下载产物。", "en": "Inspect file diffs, test reports, and downloadable outputs."},
+  "episodes": [
+    {
+      "id": "141",
+      "zh-CN": {
+        "title": "看懂增删行数",
+        "summary": "右上角「更改」看红绿增删数，体量异常一眼抓雷！",
+        "sheet": {"width": 1600, "height": 1238, "panels": [[32, 110, 768, 522], [800, 110, 768, 522], [32, 632, 768, 518], [800, 632, 768, 518]]},
+        "dialogue": [
+          [["豆包娘", "这红红绿绿的`+42`、`-5`，不懂代码看啥用？"]],
+          [["Claude娘", "绿加行、红删行，扫一眼体量心里就有底！"]],
+          [["豆包娘", "我就改个文案，怎么敢删我380行代码？抓到了！"]],
+          [["千问娘", "不懂全栈也能抓大雷，体量不对立刻喊停！"]]
+        ]
+      },
+      "en": {
+        "title": "Read Diff Line Counts",
+        "summary": "Scan green/red counts in Changes—abnormal diff size catches big mistakes fast!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "What's the point of red -5 and green +42 if I don't read code?"]],
+          [["Claude-chan", "Green adds lines, red deletes—one glance tells you the blast radius!"]],
+          [["Doubao-chan", "I only asked for a label tweak—why did it delete 380 lines?! Busted!"]],
+          [["Qwen-chan", "Even non-coders can catch bombs—if the diff size looks wild, hit pause!"]]
+        ]
+      }
+    },
+    {
+      "id": "142",
+      "zh-CN": {
+        "title": "总账与本轮",
+        "summary": "右上角「更改」看总账，框上「本轮改动」看小票！",
+        "sheet": {"width": 1600, "height": 1232, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 522], [800, 622, 768, 522]]},
+        "dialogue": [
+          [["DeepSeek娘", "只想看刚改那几行，翻整本总表眼睛要花啦！"]],
+          [["千问娘", "右上角看累计总账，盯刚改点框上『本轮改动』！"]],
+          [["DeepSeek娘", "像结账看单次小票，不用翻全年账单啦！"]],
+          [["Claude娘", "全局看『更改』，当轮看『本轮改动』，双视角绝配！"]]
+        ]
+      },
+      "en": {
+        "title": "Full Ledger vs. Turn Receipt",
+        "summary": "Top-right Changes shows total diff; Turn Changes above the box shows just this turn!",
+        "sheet": {"width": 1600, "height": 1308, "panels": [[32, 110, 768, 520], [800, 110, 768, 520], [32, 630, 768, 542], [800, 630, 768, 542]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I just want to check the last edit—scrolling the whole list hurts my eyes!"]],
+          [["Qwen-chan", "Top-right Changes is the full ledger; click Turn Changes for this turn's receipt!"]],
+          [["DeepSeek-chan", "Just like checking today's receipt instead of an entire year's bank statement!"]],
+          [["Claude-chan", "Changes for the big picture, Turn Changes for the latest step—perfect duo!"]]
+        ]
+      }
+    },
+    {
+      "id": "143",
+      "zh-CN": {
+        "title": "提交了咋还在列表里",
+        "summary": "累计更改以首次检出为基准，中途提交也不清空！",
+        "sheet": {"width": 1600, "height": 1334, "panels": [[32, 110, 769, 606], [801, 110, 767, 606], [32, 716, 769, 530], [801, 716, 767, 530]]},
+        "dialogue": [
+          [["DeepSeek娘", "刚不是`commit`了吗？咋还显示改了8个文件？"]],
+          [["Claude娘", "累计更改从首次检出算起，提交几回都不归零！"]],
+          [["GPT娘", "要是每次提交都清空，最后验收还以为在摸鱼。"]],
+          [["Claude娘", "中途提交照常记，整趟任务改动一笔不漏！"]]
+        ]
+      },
+      "en": {
+        "title": "Committed Files Stay Listed",
+        "summary": "Cumulative Changes tracks from initial checkout—mid-run commits never wipe it!",
+        "sheet": {"width": 1600, "height": 1393, "panels": [[32, 110, 769, 626], [801, 110, 767, 626], [32, 736, 769, 521], [801, 736, 767, 521]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Wait, didn't it just commit? Why does Changes still show 8 edited files?"]],
+          [["Claude-chan", "Cumulative Changes counts from first checkout—commits never reset it to zero!"]],
+          [["GPT-chan", "If every commit wiped the list, final review would look like nobody worked."]],
+          [["Claude-chan", "Mid-run commits stay tracked—not a single line slips past final review!"]]
+        ]
+      }
+    },
+    {
+      "id": "144",
+      "zh-CN": {
+        "title": "多仓库切着看",
+        "summary": "多库审Diff按仓库分组或切「工作区」，互不混杂！",
+        "sheet": {"width": 1600, "height": 1227, "panels": [[32, 110, 768, 517], [800, 110, 768, 517], [32, 627, 768, 512], [800, 627, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "前后端改动混在一起，哪分得清谁是谁呀？"]],
+          [["GLM娘", "按顶部仓库分组，或点『工作区』下拉单库切换！"]],
+          [["DeepSeek娘", "像把袜子和衬衫分抽屉，眼睛瞬间被治愈！"]],
+          [["GLM娘", "多库联调同沙箱，审Diff照样分库清清爽爽！"]]
+        ]
+      },
+      "en": {
+        "title": "Filter Multi-Repo Diffs",
+        "summary": "Group by repo or switch the Workspace dropdown to review multi-repo diffs cleanly!",
+        "sheet": {"width": 1600, "height": 1289, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 531], [800, 622, 768, 531]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Frontend and backend files are all mixed together—how do I tell them apart?"]],
+          [["GLM-chan", "Group by repo at the top, or filter one repo via the Workspace dropdown!"]],
+          [["DeepSeek-chan", "Like sorting socks and shirts into separate drawers—instant visual peace!"]],
+          [["GLM-chan", "Multi-repo sync in one sandbox, crystal-clear single-repo diffs at review!"]]
+        ]
+      }
+    },
+    {
+      "id": "145",
+      "zh-CN": {
+        "title": "大文件防卡",
+        "summary": "Diff超3500行自动关高亮防卡，红绿增删标记仍在！",
+        "sheet": {"width": 1600, "height": 1259, "panels": [[32, 110, 768, 524], [800, 110, 768, 524], [32, 634, 768, 537], [800, 634, 768, 537]]},
+        "dialogue": [
+          [["DeepSeek娘", "前面都彩色高亮，这五千行咋变黑白出Bug啦？"]],
+          [["Gemini娘", "超3500行自动关语法高亮防卡死，红绿标记还在！"]],
+          [["GPT娘", "强行全上色，你这老本风扇早原地起飞了。"]],
+          [["Gemini娘", "3500行以上保流畅不卡顿，红绿增删照样清！"]]
+        ]
+      },
+      "en": {
+        "title": "Large Diff Lag Protection",
+        "summary": "Diffs over 3500 lines auto-disable syntax highlighting to stay smooth—+/- bars stay!",
+        "sheet": {"width": 1600, "height": 1288, "panels": [[32, 110, 768, 515], [800, 110, 768, 515], [32, 625, 768, 527], [800, 625, 768, 527]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Everything else was colored—why did this 5000-line file go monochrome?!"]],
+          [["Gemini-chan", "Past 3500 lines, syntax colors pause to stop lag—red/green markers stay!"]],
+          [["GPT-chan", "Colorize all five thousand lines and your old laptop fan takes off."]],
+          [["Gemini-chan", "Silky smooth past 3500 lines, with every green and red change still sharp!"]]
+        ]
+      }
+    },
+    {
+      "id": "146",
+      "zh-CN": {
+        "title": "秒找导出改了哪",
+        "summary": "按关键词直抓按钮与核心逻辑文件，30秒精准验收！",
+        "sheet": {"width": 1600, "height": 1255, "panels": [[32, 110, 768, 523], [800, 110, 768, 523], [32, 633, 768, 534], [800, 633, 768, 534]]},
+        "dialogue": [
+          [["豆包娘", "改了10个文件，我不懂全栈要看到明天吗？"]],
+          [["Claude娘", "查`Order`/`Button`确认按钮！"], ["千问娘", "看`export`/`csv`核对字段！"]],
+          [["豆包娘", "原来抓两个关键词文件，30秒就能验完命门！"]],
+          [["千问娘", "先盯UI位置、再核核心字段，小白秒变验收王！"]]
+        ]
+      },
+      "en": {
+        "title": "Spot Export Files in 30s",
+        "summary": "Filter files by UI and core-logic keywords to verify edits in 30 seconds!",
+        "sheet": {"width": 1600, "height": 1236, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 525], [800, 623, 768, 525]]},
+        "dialogue": [
+          [["Doubao-chan", "Ten files changed—I'm not full-stack, will reviewing take till tomorrow?"]],
+          [["Claude-chan", "Check Order/Button to confirm button placement!"], ["Qwen-chan", "Check export/csv to verify the columns!"]],
+          [["Doubao-chan", "Grabbing two keyword files let me verify the heart of it in 30 seconds!"]],
+          [["Qwen-chan", "Check UI entry first, core fields second—instant pro reviewer!"]]
+        ]
+      }
+    },
+    {
+      "id": "147",
+      "zh-CN": {
+        "title": "删掉的文件也能看尸检",
+        "summary": "点击标红已删文件可回看删前全文，严防误删逻辑！",
+        "sheet": {"width": 1600, "height": 1255, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 545], [800, 622, 768, 545]]},
+        "dialogue": [
+          [["DeepSeek娘", "老工具文件被删了，还能查里面有没有重要逻辑吗？"]],
+          [["Claude娘", "直接点开标红删除项，删前原文全保留可尸检！"]],
+          [["Grok娘", "抓到啦！把这行删了月底对账准暴雷！"]],
+          [["Claude娘", "删文件别盲放行，点开验完删前原文再点头！"]]
+        ]
+      },
+      "en": {
+        "title": "Inspect Deleted File Code",
+        "summary": "Click red deleted files to read their full original code—never let vital logic vanish!",
+        "sheet": {"width": 1600, "height": 1303, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 543], [800, 624, 768, 543]]},
+        "dialogue": [
+          [["DeepSeek-chan", "This old utility file was deleted—can I still check if anything vital was inside?"]],
+          [["Claude-chan", "Click any red deleted file—the full original source stays right there to inspect!"]],
+          [["Grok-chan", "Gotcha! Delete that line and month-end billing explodes!"]],
+          [["Claude-chan", "Never blindly approve file deletions—read the original code before signing off!"]]
+        ]
+      }
+    },
+    {
+      "id": "148",
+      "zh-CN": {
+        "title": "MD 渲染预览",
+        "summary": "Markdown一键切源码Diff与渲染预览！",
+        "sheet": {"width": 1600, "height": 1226, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 516], [800, 622, 768, 516]]},
+        "dialogue": [
+          [["DeepSeek娘", "满屏井号星号竖线，看得我密集恐惧症犯了！"]],
+          [["Gemini娘", "右上角一键在『源码/差异』和『渲染预览』切换！"]],
+          [["Kimi娘", "查改字看Diff，看排版切预览，不用粘外部工具！"]],
+          [["Gemini娘", "源码Diff配渲染预览，一键双吃眼睛瞬间得救！"]]
+        ]
+      },
+      "en": {
+        "title": "Rendered Markdown Preview",
+        "summary": "Toggle Markdown between Source/Diff and Rendered Preview with one click in-app!",
+        "sheet": {"width": 1600, "height": 1287, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 529], [800, 622, 768, 529]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Walls of hashes, stars, and pipes—my eyes are going cross-eyed!"]],
+          [["Gemini-chan", "One click in the top right flips between Source/Diff and Rendered Preview!"]],
+          [["Kimi-chan", "Diff to check word edits, Preview to check layout—no external editor needed!"]],
+          [["Gemini-chan", "Source diff plus rendered preview in one click—instant eye relief!"]]
+        ]
+      }
+    },
+    {
+      "id": "149",
+      "zh-CN": {
+        "title": "关沙箱看改动",
+        "summary": "沙箱已释放？打开历史运行「更改」归档照看Diff！",
+        "sheet": {"width": 1600, "height": 1241, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 531], [800, 622, 768, 531]]},
+        "dialogue": [
+          [["DeepSeek娘", "上周沙箱早回收了，现在要查改了哪几行咋办？"]],
+          [["Claude娘", "只要留有归档，进那次运行详情的『更改』照样看！"]],
+          [["千问娘", "沙箱人走茶凉，改动归档仍在岗当防锅盾！"]],
+          [["Claude娘", "环境可回收，归档永留痕，上周老账随时查！"]]
+        ]
+      },
+      "en": {
+        "title": "View Archived Diffs Later",
+        "summary": "Sandbox already released? Open the past run's Changes archive to inspect diffs anytime!",
+        "sheet": {"width": 1600, "height": 1283, "panels": [[32, 110, 768, 516], [800, 110, 768, 516], [32, 626, 768, 521], [800, 626, 768, 521]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Last week's sandbox was already recycled—how do I check which lines changed?"]],
+          [["Claude-chan", "As long as the archive is kept, open that run's Changes panel anytime!"]],
+          [["Qwen-chan", "Even after the sandbox shuts down, the diff archive stays on duty as proof!"]],
+          [["Claude-chan", "Sandboxes recycle, archives remain—pull up last week's diffs anytime!"]]
+        ]
+      }
+    },
+    {
+      "id": "150",
+      "zh-CN": {
+        "title": "Diff 怎么来",
+        "summary": "服务端SSH进沙箱现算Diff，断联先恢复沙箱再刷！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "沙箱断联咋刷不出Diff？网关没存实时代码吗？"]],
+          [["Claude娘", "服务端靠SSH进沙箱现算，网关不存实时代码！"]],
+          [["GPT娘", "所以休眠断联时，先点恢复再刷就出新鲜货。"]],
+          [["Claude娘", "直连沙箱现跑`git`零缓存，刷不出先看沙箱醒没！"]]
+        ]
+      },
+      "en": {
+        "title": "How Live Diffs Work",
+        "summary": "Server runs git inside the sandbox via SSH—if disconnected, resume the sandbox first!",
+        "sheet": {"width": 1600, "height": 1288, "panels": [[32, 110, 769, 530], [801, 110, 767, 530], [32, 640, 769, 512], [801, 640, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Why won't Changes refresh when the sandbox disconnects—doesn't gateway cache code?"]],
+          [["Claude-chan", "The server SSHs into the sandbox to run git live—gateway never stores live code!"]],
+          [["GPT-chan", "If it's sleeping, hit Resume first, then refresh for live diffs."]],
+          [["Claude-chan", "Direct SSH git with zero stale cache—if diffs won't load, wake the sandbox!"]]
+        ]
+      }
+    },
+    {
+      "id": "151",
+      "zh-CN": {
+        "title": "啥是产物",
+        "summary": "规格原型报告CSV皆为独立带版本产物，专供人验！",
+        "sheet": {"width": 1600, "height": 1296, "panels": [[32, 110, 768, 547], [800, 110, 768, 547], [32, 657, 768, 551], [800, 657, 768, 551]]},
+        "dialogue": [
+          [["豆包娘", "写完代码不就完事了吗？『产物』又是个啥？"]],
+          [["千问娘", "产物是给人验收的正式交付物，独立带版本存库！"]],
+          [["豆包娘", "懂了！代码给机器跑，产物给人拍板验收！"]],
+          [["Claude娘", "机器读代码、人验产物，归档闭环才靠谱！"]]
+        ]
+      },
+      "en": {
+        "title": "What Are Artifacts?",
+        "summary": "Specs, plans, prototypes, reports, and CSVs are versioned artifacts made for human review!",
+        "sheet": {"width": 1600, "height": 1354, "panels": [[32, 110, 768, 567], [800, 110, 768, 567], [32, 677, 768, 541], [800, 677, 768, 541]]},
+        "dialogue": [
+          [["Doubao-chan", "Isn't writing the code enough? What even is an 'artifact'?"]],
+          [["Qwen-chan", "Artifacts are formal versioned deliverables stored cleanly for human sign-off!"]],
+          [["Doubao-chan", "Got it! Machines run code; humans sign off on artifacts!"]],
+          [["Claude-chan", "Machines run code, humans verify artifacts—clean closed-loop delivery!"]]
+        ]
+      }
+    },
+    {
+      "id": "152",
+      "zh-CN": {
+        "title": "拒绝口头「测过了」",
+        "summary": "拒口头「测过了」，只认结构化`test_result`！",
+        "sheet": {"width": 1600, "height": 1237, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 525], [800, 624, 768, 525]]},
+        "dialogue": [
+          [["DeepSeek娘", "语气这么诚恳说全测过了，我直接批准呗？"]],
+          [["Grok娘", "嘴上保证绝不算数！"], ["Claude娘", "须交`test_result`列清用例和输出！"]],
+          [["DeepSeek娘", "好家伙！刚才那句『全过』合着在画大饼呀！"]],
+          [["Claude娘", "验收第一铁律：不信嘴上保证，凭`test_result`说话！"]]
+        ]
+      },
+      "en": {
+        "title": "Reject Verbal 'All Passed'",
+        "summary": "Never trust verbal 'tested!'—demand a structured test_result with real outputs!",
+        "sheet": {"width": 1600, "height": 1276, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 516], [800, 624, 768, 516]]},
+        "dialogue": [
+          [["DeepSeek-chan", "It sounds so sincere saying everything passed—I'll just hit Approve!"]],
+          [["Grok-chan", "Verbal promises mean nothing!"], ["Claude-chan", "Demand a test_result with real cases and logs!"]],
+          [["DeepSeek-chan", "Whoa! That cheerful 'all passed' was pure wishful thinking!"]],
+          [["Claude-chan", "Rule #1 of review: skip sweet talk, trust only structured test_result!"]]
+        ]
+      }
+    },
+    {
+      "id": "153",
+      "zh-CN": {
+        "title": "大海捞针找 CSV",
+        "summary": "进产物库按当前运行或文件名一筛，秒捞目标CSV！",
+        "sheet": {"width": 1600, "height": 1247, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 537], [800, 622, 768, 537]]},
+        "dialogue": [
+          [["DeepSeek娘", "几百个产物堆成山，刚导出的订单CSV沉哪了？"]],
+          [["千问娘", "侧栏产物库按当前运行筛选，或搜文件名一秒出！"]],
+          [["DeepSeek娘", "原来有雷达筛网，我徒手翻十分钟翻了个寂寞！"]],
+          [["千问娘", "按运行或文件名一筛，大海捞针秒变探囊取物！"]]
+        ]
+      },
+      "en": {
+        "title": "Find Your Export CSV Fast",
+        "summary": "Filter the sidebar Artifacts library by current run or filename to grab CSVs fast!",
+        "sheet": {"width": 1600, "height": 1267, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 557], [800, 622, 768, 557]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Hundreds of artifacts piled up—where did my fresh order CSV sink?!"]],
+          [["Qwen-chan", "Open sidebar Artifacts, filter by current run, or search the filename!"]],
+          [["DeepSeek-chan", "There was a built-in radar filter?! I scrolled by hand for ten minutes!"]],
+          [["Qwen-chan", "Filter by run or filename—turn needle-in-a-haystack into a one-second grab!"]]
+        ]
+      }
+    },
+    {
+      "id": "154",
+      "zh-CN": {
+        "title": "别错看上周旧报告",
+        "summary": "产物绑定Run，验收必从本次运行详情产物栏进入！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "明明绿油油全通过了，上线咋还崩了呀？"]],
+          [["Claude娘", "产物绑定运行ID！应从本次运行详情产物栏进！"]],
+          [["Grok娘", "拿上周体检报告给今天签出院单，真有你的！"]],
+          [["Claude娘", "同名报告很多，只认本次Run那一页才不翻车！"]]
+        ]
+      },
+      "en": {
+        "title": "Don't Check Last Week's Report",
+        "summary": "Artifacts bind to a Run ID—always verify from the current run's Artifacts tab!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "The report was glowing green—how did prod still crash on launch?!"]],
+          [["Claude-chan", "Artifacts bind to their Run ID! Open them from THIS run's Artifacts tab!"]],
+          [["Grok-chan", "Signing today's discharge papers with last week's X-ray—classic move!"]],
+          [["Claude-chan", "Many reports share a name—only trust the tab inside this exact Run!"]]
+        ]
+      }
+    },
+    {
+      "id": "155",
+      "zh-CN": {
+        "title": "产物多版本",
+        "summary": "同名产物自动涨版本`v1/v2/v3`，下拉随时回望对比！",
+        "sheet": {"width": 1600, "height": 1264, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 554], [800, 622, 768, 554]]},
+        "dialogue": [
+          [["DeepSeek娘", "`page.html`改到第3版变丑了，第2版被覆盖没了吗？"]],
+          [["Gemini娘", "同名产物自动涨版本号，下拉随时切回对照！"]],
+          [["千问娘", "再不用起`最终版_真不改了.html`这种怪名啦！"]],
+          [["Gemini娘", "同名产物自带多版本时光机，随便改随时回头！"]]
+        ]
+      },
+      "en": {
+        "title": "Built-In Artifact Versions",
+        "summary": "Same-name artifacts auto-bump v1/v2/v3—switch back anytime from the version menu!",
+        "sheet": {"width": 1600, "height": 1311, "panels": [[32, 110, 768, 520], [800, 110, 768, 520], [32, 630, 768, 545], [800, 630, 768, 545]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Version 3 of page.html got way too loud—did it overwrite my clean v2?"]],
+          [["Gemini-chan", "Same-name artifacts auto-version—open the dropdown to jump back anytime!"]],
+          [["Qwen-chan", "No more saving files named final_really_final_v2.html!"]],
+          [["Gemini-chan", "Built-in version time machine for every artifact—iterate fearlessly!"]]
+        ]
+      }
+    },
+    {
+      "id": "156",
+      "zh-CN": {
+        "title": "浏览器直接看万物",
+        "summary": "MD/HTML/图/PDF/JSON产物页直览！",
+        "sheet": {"width": 1600, "height": 1230, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 520], [800, 622, 768, 520]]},
+        "dialogue": [
+          [["豆包娘", "五种格式全要下载切软件看，桌面都要炸啦！"]],
+          [["Gemini娘", "常见格式网页原地直出！"], ["海螺娘", "连交互HTML都能直接点！"]],
+          [["豆包娘", "居然连按钮交互都能在线点，本地软件可下岗了！"]],
+          [["Gemini娘", "一个浏览器预览万物产物，不占硬盘真香！"]]
+        ]
+      },
+      "en": {
+        "title": "Preview Any Format In-Browser",
+        "summary": "Preview Markdown, interactive HTML, images, PDFs, and JSON right inside the Artifacts tab!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["Doubao-chan", "Five formats—downloading and juggling five apps will wreck my desktop!"]],
+          [["Gemini-chan", "Common formats render natively right on the page!"], ["MiniMax-chan", "Even interactive HTML prototypes are clickable!"]],
+          [["Doubao-chan", "Whoa, even the interactive popups work live—my local viewers can retire!"]],
+          [["Gemini-chan", "One browser previews every artifact format—zero hard drive clutter!"]]
+        ]
+      }
+    },
+    {
+      "id": "157",
+      "zh-CN": {
+        "title": "下载原件真机验表",
+        "summary": "导出CSV务必下载原件用Excel双击，防乱码截断！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 510], [800, 624, 768, 510]]},
+        "dialogue": [
+          [["DeepSeek娘", "网页里看表格挺整齐，不用下载本地验了吧？"]],
+          [["千问娘", "财务导出必点下载原件，用Excel/WPS双击真机验！"]],
+          [["DeepSeek娘", "幸亏双击验了！差点交出一屏乱码社死！"]],
+          [["千问娘", "网页看大貌、Excel验真机，防乱码和长号截断！"]]
+        ]
+      },
+      "en": {
+        "title": "Verify Exported CSVs in Excel",
+        "summary": "Always download raw CSVs and double-click in Excel to catch encoding and ID truncation!",
+        "sheet": {"width": 1600, "height": 1290, "panels": [[32, 110, 768, 515], [800, 110, 768, 515], [32, 625, 768, 529], [800, 625, 768, 529]]},
+        "dialogue": [
+          [["DeepSeek-chan", "The table looks super neat in the browser—no need to download and test, right?"]],
+          [["Qwen-chan", "For finance exports, download the raw file and double-click it in Excel or WPS!"]],
+          [["DeepSeek-chan", "Good thing I tested it locally—I nearly shipped a wall of mojibake!"]],
+          [["Qwen-chan", "Web preview for shape, Excel for reality—block garbled text and cut-off IDs!"]]
+        ]
+      }
+    },
+    {
+      "id": "158",
+      "zh-CN": {
+        "title": "合格测试报告长啥样",
+        "summary": "合格报告四要素：输入、操作、实测、预期缺一不可！",
+        "sheet": {"width": 1600, "height": 1271, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 560], [800, 623, 768, 560]]},
+        "dialogue": [
+          [["DeepSeek娘", "交了报告，咋分辨是真测了还是拿水文糊弄呀？"]],
+          [["Claude娘", "查输入、命令操作、实测结果、预期比对四要素！"]],
+          [["千问娘", "四格空三格，照妖镜一照水报告秒现原形！"]],
+          [["Claude娘", "四要素齐活的报告才算真测过，才敢签字！"]]
+        ]
+      },
+      "en": {
+        "title": "Spotting Real Test Reports",
+        "summary": "Valid test reports need four parts: inputs, actions, actual output, and expected match!",
+        "sheet": {"width": 1600, "height": 1310, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 551], [800, 623, 768, 551]]},
+        "dialogue": [
+          [["DeepSeek-chan", "How do I tell a real test report apart from fluffy hand-waving?"]],
+          [["Claude-chan", "Check all four: test inputs, commands run, actual output, and expected match!"]],
+          [["Qwen-chan", "Three of four boxes empty—one scan exposes fake reports on the spot!"]],
+          [["Claude-chan", "Only sign off when all four elements are solid—real proof, zero fluff!"]]
+        ]
+      }
+    },
+    {
+      "id": "159",
+      "zh-CN": {
+        "title": "揪出跳过用例",
+        "summary": "严查`Skipped`！禁借口缺环境跳过测试！",
+        "sheet": {"width": 1600, "height": 1230, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 520], [800, 622, 768, 520]]},
+        "dialogue": [
+          [["DeepSeek娘", "清清楚楚写着零失败，这回总能安心批准了吧？"]],
+          [["Grok娘", "慢着！角落写着12个Skipped！"], ["Claude娘", "`TestReviewAgent`铁律：跳过算不通过！"]],
+          [["DeepSeek娘", "一道没做所以零错题，跟交白卷有啥区别呀！"]],
+          [["Grok娘", "别光盯`0 Failed`，借口缺环境跳过一律罚下！"]]
+        ]
+      },
+      "en": {
+        "title": "Catch Sneaky Skipped Tests",
+        "summary": "Always check Skipped counts—skipping tests over missing env fails review automatically!",
+        "sheet": {"width": 1600, "height": 1280, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 522], [800, 622, 768, 522]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Big bold '0 Failed' right at the top—safe to hit Approve now, right?"]],
+          [["Grok-chan", "Hold up! Look in the corner—12 Skipped!"], ["Claude-chan", "TestReviewAgent rule: skipped means NOT passed!"]],
+          [["DeepSeek-chan", "Zero mistakes because it answered zero questions—that's a blank exam!"]],
+          [["Grok-chan", "Never stop at 0 Failed—blaming missing env to skip tests gets a red card!"]]
+        ]
+      }
+    },
+    {
+      "id": "160",
+      "zh-CN": {
+        "title": "甩给同事的三件套",
+        "summary": "甩出预览+Diff+产物三件套，团队自助丝滑验收！",
+        "sheet": {"width": 1600, "height": 1278, "panels": [[32, 110, 768, 553], [800, 110, 768, 553], [32, 663, 768, 527], [800, 663, 768, 527]]},
+        "dialogue": [
+          [["GLM娘", "拉大家一起验收，光喊做好了总被追问，发啥好？"]],
+          [["千问娘", "甩Grasp验收三件套：预览、Diff、产物报告CSV！"]],
+          [["Gemini娘", "看活效果、查改动界、核实证据，三分钟自助签完！"]],
+          [["GLM娘", "三件套一甩，连开会共享屏幕解释都省啦！"]]
+        ]
+      },
+      "en": {
+        "title": "The Three-Piece Review Kit",
+        "summary": "Share Live Preview + Changes Diff + Artifact Report for effortless self-serve team review!",
+        "sheet": {"width": 1600, "height": 1338, "panels": [[32, 110, 768, 573], [800, 110, 768, 573], [32, 683, 768, 519], [800, 683, 768, 519]]},
+        "dialogue": [
+          [["GLM-chan", "Just saying 'it's done' brings endless questions—what should I send teammates?"]],
+          [["Qwen-chan", "Send the Grasp review trio: Live Preview, Changes Diff, and Report/CSV!"]],
+          [["Gemini-chan", "Try it live, check scope, inspect proof—teammates self-approve in three minutes!"]],
+          [["GLM-chan", "Drop the review trio and skip another painful screen-share meeting!"]]
+        ]
+      }
+    }
+  ]
+}

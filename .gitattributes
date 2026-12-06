@@ -1,0 +1,15 @@
+# Collapsed in GitHub diffs and excluded from language stats.
+# Regenerate instead of editing by hand.
+
+# Golden snapshots (go test -update / -update-tools)
+server/internal/mcp/testdata/** linguist-generated=true
+server/internal/models/testdata/** linguist-generated=true
+server/internal/runtime/testdata/** linguist-generated=true
+server/internal/services/testdata/** linguist-generated=true
+server/internal/prompts/locales/en/.source-hashes.json linguist-generated=true
+
+# Manifests written by server/cmd/gen-errcodes and server/cmd/gen-nodereg
+web/src/data/*.generated.json linguist-generated=true
+
+# Recorded provider transcripts and model lists
+sandbox-gateway/sandbox/internal/provider/*/testdata/** linguist-generated=true

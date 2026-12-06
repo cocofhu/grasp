@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { createI18n } from 'vue-i18n'
-import { createMemoryHistory, createRouter } from 'vue-router'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -81,20 +80,12 @@ function mountSettings(locale: 'zh-CN' | 'en' = 'zh-CN') {
       en: { ...enCommon, ...enPages },
     },
   })
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [{ path: '/settings', component: SettingsView }],
-  })
-  void router.push('/settings')
   return mount(SettingsView, {
     global: {
-      plugins: [i18n, router],
+      plugins: [i18n],
       stubs: {
         Icon: true,
         AppButton: { template: '<button type="button" v-bind="$attrs"><slot /></button>' },
-        IntegrationsPanel: {
-          template: '<div data-testid="integrations-panel-stub" />',
-        },
       },
     },
   })
@@ -149,55 +140,16 @@ describe('SettingsView brand copy', () => {
   })
 })
 
-describe('SettingsView number input polish (Demo 优化后)', () => {
-  it('skeleton keeps w-[88px] number placeholder width', () => {
-    expect(src).toMatch(/data-testid="settings-form-skeleton"/)
-    expect(src).toMatch(/h-9 w-\[88px\] bg-elevated animate-pulse/)
-  })
-
-  it('number rows: label/for, chip unit, no empty w-9, disabled visual, scoped spinner hide', () => {
-    // g1.1 — no empty unit placeholder
-    expect(src).not.toMatch(/<span v-else class="w-9"\s*\/>/)
-    // g1.2 — TTL unit via .chip + common.minutes (NodeInspector-aligned)
-    expect(src).toMatch(/class="chip">\{\{\s*settingUnit\(key\)\s*\}\}<\/span>/)
-    expect(src).toMatch(/sandbox_idle_ttl_minutes: 'common\.minutes'/)
-    expect(src).not.toMatch(/common\.format\.minutes/)
-    // g1.3 / f7 — width + right align preserved
-    expect(src).toMatch(/settings-number-input w-\[88px\] text-right/)
-    // g2.1 — locked/saving disabled visual
-    expect(src).toMatch(/disabled:cursor-not-allowed disabled:opacity-55/)
-    // g2.2 — scoped spinner hide (not global.css)
-    expect(src).toMatch(/\.settings-number-input\[type='number'\]::-webkit-inner-spin-button/)
-    expect(src).toMatch(/appearance:\s*textfield/)
-    // g3.1 — label/for + stable id
-    expect(src).toMatch(/:for="`setting-\$\{key\}`"/)
-    expect(src).toMatch(/:id="`setting-\$\{key\}`"/)
-  })
-
-  it('mounted: unit rows show chip 分钟; no-unit rows have only input on the right', async () => {
+describe('SettingsView resource inputs', () => {
+  it('labels the controls and exposes their units to assistive technology', async () => {
     apiMocks.getSettings.mockResolvedValue(SETTINGS)
-    apiMocks.sandboxCapacity.mockResolvedValue({ used: 0, limit: 3 })
     const w = mountSettings()
     await flushPromises()
-
-    const runTtl = w.find('#setting-sandbox_idle_ttl_minutes')
-    expect(runTtl.exists()).toBe(true)
-    expect(runTtl.classes()).toContain('settings-number-input')
-    const runCtrl = runTtl.element.parentElement!
-    expect(runCtrl.querySelector('.chip')?.textContent).toContain('分钟')
-    expect(runCtrl.querySelectorAll('span.w-9').length).toBe(0)
-
-    const mcr = w.find('#setting-max_sandboxes')
-    expect(mcr.exists()).toBe(true)
-    const mcrCtrl = mcr.element.parentElement!
-    expect(mcrCtrl.querySelector('.chip')).toBeNull()
-    expect(mcrCtrl.querySelectorAll('span.w-9').length).toBe(0)
-
-    // label association: clicking title focuses input when enabled
-    const label = w.find('label[for="setting-max_sandboxes"]')
-    expect(label.exists()).toBe(true)
-    expect(label.text()).toContain('最大同时运行沙箱数')
-
+    const ttl = w.get('#setting-sandbox_idle_ttl_minutes')
+    expect(w.get('label[for="setting-sandbox_idle_ttl_minutes"]').text()).toBe('E2B 空闲回收时间')
+    expect(w.get(`#${ttl.attributes('aria-describedby')}`).text()).toBe('分钟')
+    expect(w.get('label[for="setting-max_sandboxes"]').text()).toBe('沙箱数量上限')
+    expect(w.get('#setting-max_sandboxes').attributes('aria-describedby')).toBeUndefined()
     w.unmount()
   })
 })
@@ -208,8 +160,11 @@ describe('SettingsView sandbox memory', () => {
     apiMocks.sandboxCapacity.mockResolvedValue({ used: 0, limit: 3 })
   })
 
-  it('renders the memory limit with a MiB chip and saves the edited value', async () => {
-    apiMocks.getSettings.mockResolvedValue(SETTINGS)
+  it.each([undefined, 'template'])('saves editable memory in MiB even with an optional reason of %s', async (lockReason) => {
+    apiMocks.getSettings.mockResolvedValue({
+      ...SETTINGS,
+      items: SETTINGS.items.map(item => item.key === 'sandbox_memory_mb' ? { ...item, lockReason } : item),
+    })
     apiMocks.updateSettings.mockResolvedValue(SETTINGS)
     const w = mountSettings()
     await flushPromises()
@@ -217,10 +172,11 @@ describe('SettingsView sandbox memory', () => {
     expect(w.text()).toContain('沙箱资源')
     const input = w.find('#setting-sandbox_memory_mb')
     expect(input.exists()).toBe(true)
+    expect(input.attributes('disabled')).toBeUndefined()
     expect(input.element).toHaveProperty('value', '8192')
     expect(input.attributes('min')).toBe('0')
-    expect(input.element.parentElement!.querySelector('.chip')?.textContent).toContain('MiB')
-    expect(w.find('label[for="setting-sandbox_memory_mb"]').text()).toContain('沙箱内存覆盖')
+    expect(w.get('#unit-sandbox_memory_mb').text()).toBe('MiB')
+    expect(w.find('label[for="setting-sandbox_memory_mb"]').text()).toContain('单个沙箱内存')
 
     await input.setValue('12288')
     const saveButton = w.findAll('button').find((button) => button.text().includes('保存'))
@@ -242,7 +198,33 @@ describe('SettingsView sandbox memory', () => {
     await w.findAll('button').find((button) => button.text().includes('保存'))!.trigger('click')
     await flushPromises()
     expect(apiMocks.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ sandbox_memory_mb: 0 }))
-    expect(w.text()).toContain('跟随网关')
+    expect(w.get('#setting-sandbox_memory_mb').element).toHaveProperty('value', '0')
+    expect(w.get('#hint-sandbox_memory_mb').text()).toBe('0 使用默认值')
+    w.unmount()
+  })
+
+  it.each([
+    ['template', '由模板决定'],
+    ['unavailable', '网关类型未知'],
+  ])('shows the supplied reason %s on a disabled memory field', async (lockReason, label) => {
+    const locked = {
+      ...SETTINGS,
+      items: SETTINGS.items.map(item => item.key === 'sandbox_memory_mb' ? { ...item, locked: true, lockReason } : item),
+    }
+    apiMocks.getSettings.mockResolvedValue(locked)
+    apiMocks.updateSettings.mockResolvedValue(locked)
+    const w = mountSettings()
+    await flushPromises()
+    const input = w.get('#setting-sandbox_memory_mb')
+    expect(input.element).toHaveProperty('disabled', true)
+    expect(input.element).toHaveProperty('value', label)
+    expect(w.find('#unit-sandbox_memory_mb').exists()).toBe(false)
+    expect(w.find('#lock-sandbox_memory_mb').exists()).toBe(false)
+    await w.get('#setting-max_sandboxes').setValue('5')
+    await w.findAll('button').find(button => button.text() === '保存')!.trigger('click')
+    await flushPromises()
+    expect(apiMocks.updateSettings).toHaveBeenCalledWith({ max_sandboxes: 5 })
+    expect(w.get('#setting-sandbox_memory_mb').element).toHaveProperty('disabled', true)
     w.unmount()
   })
 
@@ -256,7 +238,7 @@ describe('SettingsView sandbox memory', () => {
     expect(input.element).toHaveProperty('value', '20')
     expect(input.attributes('min')).toBe('2')
     expect(input.attributes('max')).toBe('120')
-    expect(w.find('label[for="setting-agent_idle_timeout_minutes"]').text()).toContain('Agent 无动作时限')
+    expect(w.find('label[for="setting-agent_idle_timeout_minutes"]').text()).toContain('Agent 无活动超时')
 
     await input.setValue('45')
     const saveButton = w.findAll('button').find((button) => button.text().includes('保存'))
@@ -269,7 +251,7 @@ describe('SettingsView sandbox memory', () => {
   })
 })
 
-describe('SettingsView first skeleton vs reset keep form', () => {
+describe('SettingsView loading states', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     apiMocks.sandboxCapacity.mockResolvedValue({ used: 0, limit: 3 })
@@ -284,7 +266,7 @@ describe('SettingsView first skeleton vs reset keep form', () => {
     release!(SETTINGS)
     await flushPromises()
     expect(w.find('[data-testid="settings-form-skeleton"]').exists()).toBe(false)
-    expect(w.text()).toContain('最大同时运行沙箱数')
+    expect(w.text()).toContain('沙箱数量上限')
     w.unmount()
   })
 
@@ -306,81 +288,14 @@ describe('SettingsView first skeleton vs reset keep form', () => {
     await flushPromises()
     w.unmount()
   })
-})
 
-describe('SettingsView general page has no entry cards (plan g2.1 / f1 / f2)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    apiMocks.sandboxCapacity.mockResolvedValue({ used: 0, limit: 3 })
-  })
-
-  it('source has no platform-rules or integrations entry cards; keeps inline panel', () => {
-    expect(src).not.toMatch(/data-testid="settings-integrations-card"/)
-    expect(src).not.toMatch(/data-testid="settings-integrations-open"/)
-    expect(src).not.toMatch(/platformRulesCard/)
-    expect(src).not.toMatch(/integrationsCard/)
-    expect(src).not.toMatch(/openIntegrations/)
-    expect(src).toMatch(/IntegrationsPanel v-if="showIntegrations"/)
-    expect(src).not.toMatch(/IntegrationsModal/)
-    expect(src).not.toMatch(/router\.replace/)
-    expect(src).toMatch(/query\.integrations/)
-  })
-
-  it('does not render entry cards while settings still loading (g2.1)', async () => {
-    apiMocks.getSettings.mockReturnValue(new Promise(() => {}))
-    const w = mountSettings()
-    await flushPromises()
-    expect(w.find('[data-testid="settings-integrations-card"]').exists()).toBe(false)
-    expect(w.find('[data-testid="settings-integrations-open"]').exists()).toBe(false)
-    expect(w.text()).not.toContain('查看集成')
-    expect(w.text()).not.toContain('查看规则')
-    expect(w.text()).not.toContain('管理规则')
-    w.unmount()
-  })
-
-  it('does not render entry cards on 403 (g2.1 / edge 403)', async () => {
+  it('shows the permission state on 403', async () => {
     apiMocks.getSettings.mockRejectedValue(Object.assign(new Error('forbidden'), { status: 403 }))
     const w = mountSettings()
     await flushPromises()
     expect(w.find('[data-testid="settings-denied"]').exists()).toBe(true)
-    expect(w.find('[data-testid="settings-integrations-card"]').exists()).toBe(false)
-    expect(w.find('[data-testid="integrations-panel-stub"]').exists()).toBe(false)
-    expect(w.text()).not.toContain('查看集成')
-    w.unmount()
-  })
-
-  it('renders integrations inline from ?integrations=1 and keeps query (f4 / s4)', async () => {
-    apiMocks.getSettings.mockResolvedValue(SETTINGS)
-    const i18n = createI18n({
-      legacy: false,
-      locale: 'zh-CN',
-      messages: { 'zh-CN': { ...common, ...pages } },
-    })
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [{ path: '/settings', component: SettingsView }],
-    })
-    await router.push('/settings?integrations=1')
-    const w = mount(SettingsView, {
-      global: {
-        plugins: [i18n, router],
-        stubs: {
-          Icon: true,
-          AppButton: { template: '<button type="button" v-bind="$attrs"><slot /></button>' },
-          IntegrationsPanel: {
-            template: '<div data-testid="integrations-panel-stub" />',
-          },
-        },
-      },
-    })
-    await flushPromises()
-    expect(w.find('[data-testid="integrations-panel-stub"]').exists()).toBe(true)
-    expect(w.find('[data-testid="settings-integrations-card"]').exists()).toBe(false)
     expect(w.find('[data-testid="settings-form-skeleton"]').exists()).toBe(false)
     expect(w.find('[data-testid="workspace-info-section"]').exists()).toBe(false)
-    expect(w.find('[data-testid="settings-save-actions"]').exists()).toBe(false)
-    expect(w.find('#workspace-meta-name').exists()).toBe(false)
-    expect(router.currentRoute.value.query.integrations).toBe('1')
     w.unmount()
   })
 })
@@ -428,16 +343,20 @@ describe('SettingsView grouped form behavior', () => {
     w.unmount()
   })
 
-  it('offers one idle timeout and one capacity limit for every sandbox', async () => {
+  it('groups available limits with their sources and rules in a closed disclosure', async () => {
     const w = mountSettings()
     await flushPromises()
-    expect(w.findAll('details')).toHaveLength(2)
-    expect(w.get('label[for="setting-sandbox_memory_mb"]').text()).toContain('沙箱内存覆盖')
-    expect(w.get('label[for="setting-sandbox_idle_ttl_minutes"]').text()).toBe('沙箱空闲回收时间')
-    expect(w.get('#setting-sandbox_idle_ttl_minutes').element).toHaveProperty('value', '60')
-    expect(w.get('label[for="setting-max_sandboxes"]').text()).toBe('最大同时运行沙箱数')
-    expect(w.findAll('details').map((details) => details.text()).join(' ')).toContain('OOM')
-    expect(w.findAll('details').map((details) => details.text()).join(' ')).toContain('不会被误杀')
+    const resources = w.get('[data-testid="sandbox-settings-group"]')
+    const help = resources.get('details')
+    expect(help.attributes('open')).toBeUndefined()
+    expect(help.get('summary').text()).toBe('参数说明')
+    expect(resources.findAll('input[type=number]')).toHaveLength(4)
+    expect(help.findAll('dt')).toHaveLength(4)
+    expect(help.text()).toContain('默认配置')
+    expect(help.text()).toContain('自定义内存至少为 1024 MiB')
+    expect(help.text()).toContain('E2B 的值须与所选模板一致')
+    expect(help.text()).toContain('从下一轮起生效')
+    expect(resources.get('.settings-fields').text()).not.toContain('默认配置')
     w.unmount()
   })
 
@@ -522,12 +441,10 @@ describe('SettingsView workspace information on the general page', () => {
     const w = mountSettings()
     await flushPromises()
     const titles = w.findAll('h2').map((heading) => heading.text())
-    expect(titles[0]).toBe('工作区信息')
-    expect(titles[1]).toBe('品牌文案')
-    expect(w.text()).toContain('管理工作区信息、品牌文案与沙箱资源。')
-    expect(w.text()).toContain('使用页底保存')
+    expect(titles).toEqual(['工作区信息', '品牌文案', '沙箱资源'])
+    expect(w.findAll('[data-testid="settings-save-actions"]')).toHaveLength(1)
     expect(w.get('#workspace-meta-name').element).toHaveProperty('value', 'Studio')
-    expect(w.get('[data-testid="workspace-info-section"]').findAll('button').map((button) => button.text())).toEqual(['清空显示名'])
+    expect(w.find('[data-testid="workspace-meta-unknown-display-clear"]').exists()).toBe(false)
     expect(w.get('[data-testid="settings-save-actions"]').text()).toContain('重置')
     expect(w.get('[data-testid="settings-save-actions"]').text()).toContain('保存')
     w.unmount()
@@ -568,6 +485,8 @@ describe('SettingsView workspace information on the general page', () => {
     apiMocks.getSettings.mockResolvedValue(locked)
     const w = mountSettings()
     await flushPromises()
+    expect(w.get('#setting-sandbox_memory_mb').attributes('aria-describedby')).toContain('lock-sandbox_memory_mb')
+    expect(w.get('#lock-sandbox_memory_mb').text()).toContain('环境变量锁定')
     await w.get('#workspace-meta-name').setValue('Renamed')
     await w.get('#setting-max_sandboxes').setValue('9')
     await w.get('#setting-sandbox_memory_mb').setValue('2048')
@@ -734,31 +653,26 @@ describe('SettingsView workspace information on the general page', () => {
   })
 })
 
-describe('SettingsView overview stats', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    apiMocks.updateSettings.mockResolvedValue(SETTINGS)
-    apiMocks.sandboxCapacity.mockResolvedValue({ used: 5, limit: 15 })
-  })
-
-  it('summarises sandbox capacity as the single limit', async () => {
+describe('SettingsView sandbox capacity', () => {
+  it('shows usage once, alongside the editable limit', async () => {
     apiMocks.getSettings.mockResolvedValue(SETTINGS)
+    apiMocks.sandboxCapacity.mockResolvedValue({ used: 5, limit: 15 })
     const w = mountSettings()
     await flushPromises()
-    const strip = w.get('[data-testid="settings-overview-stats"]')
-    const value = (key: string) => strip.get(`[data-testid="settings-stat-${key}"] [data-testid="settings-stat-value"]`).text()
-    expect(value('sandboxes')).toBe('5')
-    expect(value('sandbox-memory')).toBe('8192')
-    expect(strip.get('[data-testid="settings-stat-sandbox-memory"]').text()).toContain('MiB')
+    const resources = w.get('[data-testid="sandbox-settings-group"]')
+    expect(resources.get('[data-testid="sandbox-capacity-total"]').text()).toBe('5 / 15')
+    expect(resources.get('#setting-max_sandboxes').exists()).toBe(true)
+    expect(w.findAll('[role="progressbar"]')).toHaveLength(1)
+    expect(w.find('[data-testid="settings-overview-stats"]').exists()).toBe(false)
     expect(w.get('[data-testid="settings-page-header"] h1').text()).toBe(pages.pages.settings.title)
     w.unmount()
   })
 
-  it('does not render the stats when settings fail to load', async () => {
+  it('hides usage when the settings fail to load', async () => {
     apiMocks.getSettings.mockRejectedValue(new Error('boom'))
     const w = mountSettings()
     await flushPromises()
-    expect(w.find('[data-testid="settings-overview-stats"]').exists()).toBe(false)
+    expect(w.find('[data-testid="settings-capacity-usage"]').exists()).toBe(false)
     w.unmount()
   })
 })

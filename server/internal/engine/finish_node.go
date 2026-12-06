@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/rs/zerolog/log"
 )
@@ -44,7 +45,7 @@ type finishOpts struct {
 	// appended to it and a reopen flips it back open.
 	conv *models.ReactConversation
 	// resumeDetail, when set, is traced as the resume event before routing.
-	resumeDetail string
+	resumeDetail prompts.Key
 }
 
 // finishResult tells the entry point how to continue.
@@ -175,7 +176,7 @@ func (e *Engine) takeMark(c *execCtx, node *models.Node, oc nodeOutcome, held bo
 		// Only a mark from this revision counts: a stale node_complete.json
 		// may belong to another node of the run.
 		if o, ok := e.host.TakeOutcome(c.run.ID, node.ID); ok {
-			if fail, ok := applyNodeOutcome(&res, o); !ok {
+			if fail, ok := applyNodeOutcome(node.EffectiveLanguage(), &res, o); !ok {
 				return fail
 			}
 		}
@@ -245,7 +246,7 @@ func (e *Engine) stepReopen(c *execCtx, node *models.Node, oc nodeOutcome, conv 
 	e.publishReact(runID, node.ID)
 	msg := strings.TrimSpace(oc.err)
 	if msg == "" {
-		msg = "复审确认校验失败"
+		msg = prompts.Text(node.EffectiveLanguage(), prompts.NodeConfirmCheckFailed, nil)
 	}
 	log.Warn().Str("run_id", runID).Str("node_id", node.ID).Str("err", msg).
 		Msg("confirm failed its checks; dialogue reopened")
@@ -258,7 +259,7 @@ func (e *Engine) stepReopen(c *execCtx, node *models.Node, oc nodeOutcome, conv 
 func (e *Engine) stepRoute(c *execCtx, node *models.Node, oc nodeOutcome, opts finishOpts) finishResult {
 	runID := c.run.ID
 	if opts.resumeDetail != "" {
-		e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "resume", Detail: opts.resumeDetail})
+		e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "resume", Detail: c.runText(opts.resumeDetail, nil)})
 	}
 	e.saveState(c, node, oc)
 	if oc.status == "failed" {

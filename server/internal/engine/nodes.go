@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 
 	"github.com/rs/zerolog/log"
@@ -60,17 +61,13 @@ func (e *Engine) executeNode(c *execCtx, node *models.Node) nodeOutcome {
 	}()
 
 	if err := e.checkAgentProfile(c, node); err != nil {
-		msg := err.Error()
+		msg := prompts.Message(c.graph.LanguageOf(node), err)
 		return nodeOutcome{status: "failed", err: msg, outputMd: msg}
 	}
 
 	spec, ok := nodereg.Get(node.Type)
 	if !ok {
-		return nodeOutcome{
-			status:   "failed",
-			err:      fmt.Sprintf("未知节点类型 %q", node.Type),
-			outputMd: fmt.Sprintf("执行失败:未知节点类型 %q", node.Type),
-		}
+		return execFailed(c, node, prompts.NodeUnknownType, prompts.Args{"Type": node.Type})
 	}
 	switch spec.Exec {
 	case nodereg.ExecInput:
@@ -86,9 +83,15 @@ func (e *Engine) executeNode(c *execCtx, node *models.Node) nodeOutcome {
 	case nodereg.ExecHumanGate:
 		return e.execGate(c, node)
 	default:
-		msg := fmt.Sprintf("节点类型 %q 未配置执行器", node.Type)
-		return nodeOutcome{status: "failed", err: msg, outputMd: "执行失败:" + msg}
+		return execFailed(c, node, prompts.NodeNoExecutor, prompts.Args{"Type": node.Type})
 	}
+}
+
+// execFailed is the outcome of a node that could not run at all.
+func execFailed(c *execCtx, node *models.Node, reason prompts.Key, args prompts.Args) nodeOutcome {
+	l := c.graph.LanguageOf(node)
+	msg := prompts.Text(l, reason, args)
+	return nodeOutcome{status: "failed", err: msg, outputMd: prompts.Text(l, prompts.NodeExecFailed, prompts.Args{"Error": msg})}
 }
 
 func (e *Engine) execInput(c *execCtx, node *models.Node) nodeOutcome {
@@ -96,7 +99,7 @@ func (e *Engine) execInput(c *execCtx, node *models.Node) nodeOutcome {
 	for k, v := range c.vars {
 		out[k] = v
 	}
-	return nodeOutcome{status: "completed", outputMd: "输入校验通过。", outputs: out}
+	return nodeOutcome{status: "completed", outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeInputValidated, nil), outputs: out}
 }
 
 func (e *Engine) execSetVar(c *execCtx, node *models.Node) nodeOutcome {
@@ -122,7 +125,7 @@ func (e *Engine) execSetVar(c *execCtx, node *models.Node) nodeOutcome {
 	for k, v := range c.vars {
 		snap[k] = v
 	}
-	return nodeOutcome{status: "completed", outputMd: fmt.Sprintf("赋值完成:%v", snap), outputs: map[string]any{"vars": snap}}
+	return nodeOutcome{status: "completed", outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeVarsAssigned, prompts.Args{"Vars": fmt.Sprint(snap)}), outputs: map[string]any{"vars": snap}}
 }
 
 // branchElse is the handle a branch leaves through when no case matches.
@@ -142,10 +145,10 @@ func (e *Engine) execBranch(c *execCtx, node *models.Node) nodeOutcome {
 		when, _ := m["when"].(string)
 		if id != "" && guardPasses(when, ec) {
 			return nodeOutcome{status: "completed",
-				outputMd: fmt.Sprintf("命中分支 #%d(%s)", i+1, id),
+				outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeBranchMatched, prompts.Args{"N": i + 1, "Case": id}),
 				outputs:  map[string]any{"matched": id}, handle: id}
 		}
 	}
-	return nodeOutcome{status: "completed", outputMd: "无分支命中,走 else",
+	return nodeOutcome{status: "completed", outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeBranchElse, nil),
 		outputs: map[string]any{"matched": branchElse}, handle: branchElse}
 }

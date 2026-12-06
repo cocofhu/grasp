@@ -1,0 +1,5 @@
+{
+  "decrypt_failed": "Decryption failed (the key does not match or the data is damaged)",
+  "secrets_key_invalid": "The encryption key is invalid (it must be a base64-encoded 32-byte key; config: security.secrets_key or GRASP_SECRETS_KEY)",
+  "secrets_key_missing": "The encryption key is not configured (config: security.secrets_key or GRASP_SECRETS_KEY)"
+}

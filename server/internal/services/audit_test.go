@@ -247,3 +247,18 @@ func TestMaskAuditPayloadValueHeuristics(t *testing.T) {
 		t.Fatalf("safe field changed: %#v", masked["safe"])
 	}
 }
+
+func TestMaskAuditPayloadRetainsSmallMCPSummary(t *testing.T) {
+	rows := make([]any, 8)
+	for i := range rows {
+		rows[i] = strings.Repeat("x", 3000)
+	}
+	payload := MaskAuditPayload(map[string]any{
+		"arguments":  rows,
+		"mcpSummary": map[string]any{"action": "write_artifact", "detail": "plan.json"},
+	})
+	summary, ok := payload["mcpSummary"].(map[string]any)
+	if payload["_truncated"] != true || !ok || summary["detail"] != "plan.json" {
+		t.Fatalf("truncated payload lost its display metadata")
+	}
+}

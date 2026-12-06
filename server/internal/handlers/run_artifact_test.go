@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -81,6 +82,29 @@ func TestSaveRunArtifactHTTP(t *testing.T) {
 		t.Fatalf("save: %d %s", w.Code, w.Body.String())
 	}
 
+	const englishDiagnostic = "The content cannot be empty"
+	for _, tc := range []struct{ language, detail string }{
+		{"zh-CN", "内容不能为空"},
+		{"en", englishDiagnostic},
+	} {
+		t.Run("empty content in "+tc.language, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPut, "/api/runs/"+runID+"/artifacts/notes.md", bytes.NewBufferString(`{"content":""}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept-Language", tc.language)
+			req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: h.cookie})
+			w := httptest.NewRecorder()
+			h.r.ServeHTTP(w, req)
+			var body apperr.Response
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if w.Code != http.StatusBadRequest || body.Code != apperr.ArtifactInvalid ||
+				body.Message != englishDiagnostic || body.Error != englishDiagnostic || body.Params["detail"] != tc.detail {
+				t.Fatalf("invalid artifact: %d %s", w.Code, w.Body)
+			}
+		})
+	}
+
 	w = h.putArtifact(runID, "notes.md", "v3", `W/"stale"`, true)
 	if c := decodeRunArtifact(t, w); w.Code != http.StatusConflict || c.Code != "artifact_conflict" || c.Revision != 2 {
 		t.Fatalf("conflict: %d %s", w.Code, w.Body.String())
@@ -109,7 +133,7 @@ func TestSaveRunArtifactHTTP(t *testing.T) {
 
 	h.db.Model(&models.Run{}).Where("id = ?", runID).Update("status", "completed")
 	w = h.putArtifact(runID, "notes.md", "v4", "", true)
-	if c := decodeRunArtifact(t, w); w.Code != http.StatusConflict || c.Code != "run_not_editable" {
+	if c := decodeRunArtifact(t, w); w.Code != http.StatusConflict || c.Code != "artifact_run_ended" {
 		t.Fatalf("ended: %d %s", w.Code, w.Body.String())
 	}
 	detail = h.do(http.MethodGet, "/api/runs/"+runID, nil)

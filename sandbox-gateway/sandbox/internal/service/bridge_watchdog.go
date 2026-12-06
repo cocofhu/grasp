@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -44,7 +45,7 @@ func parseTurnLimit(v string, def time.Duration) time.Duration {
 	}
 	d, err := time.ParseDuration(v)
 	if err != nil || d < 0 {
-		log.Printf("bridge: %q 不是合法的时长，使用默认 %s", v, def)
+		log.Printf("bridge: %q is not a valid duration, using the default %s", v, def)
 		return def
 	}
 	return d
@@ -151,16 +152,16 @@ func (b *Bridge) watchTurn(p provider.Session, th *promptTurn, idle, max time.Du
 				b.sendLiveness(th, mon, idle, lastBeat, now)
 				lastBeat = now
 			case <-th.loopC:
-				why := fmt.Sprintf("连续 %d 次执行同一个工具调用（%s）", loopRepeatLimit, th.loop.tool())
+				why := i18n.T(i18n.WatchdogLoop, loopRepeatLimit, th.loop.tool())
 				b.abortTimedOutTurn(p, th, why, stopStuckOrRecover(th, true))
 				return
 			case now := <-t.C:
 				if max > 0 && now.Sub(start) >= max {
-					b.abortTimedOutTurn(p, th, fmt.Sprintf("回合总时长超过 %s", max), stopTimeout)
+					b.abortTimedOutTurn(p, th, i18n.T(i18n.WatchdogMaxTime, max), stopTimeout)
 					return
 				}
 				if idle > 0 && now.Sub(time.Unix(0, th.lastActivity.Load())) >= idle {
-					why := fmt.Sprintf("连续 %s 没有任何输出、CPU 或磁盘活动", idle)
+					why := i18n.T(i18n.WatchdogIdle, idle)
 					b.abortTimedOutTurn(p, th, why, stopStuckOrRecover(th, false))
 					return
 				}
@@ -210,15 +211,15 @@ func (b *Bridge) abortTimedOutTurn(p provider.Session, th *promptTurn, why strin
 	case stopRecover:
 		cause = fmt.Errorf("%w: %s", provider.ErrTurnRecover, why)
 		th.recover.Store(true)
-		log.Printf("prompt %s oid=%s: 看门狗准备续跑: %s", b.AgentLogPrefix(), th.opID, why)
+		log.Printf("prompt %s oid=%s: the watchdog is about to continue the turn: %s", b.AgentLogPrefix(), th.opID, why)
 	case stopStuck:
-		cause = fmt.Errorf("%w: %s，判定 Agent 卡住，回合已停止", provider.ErrTurnStuck, why)
+		cause = fmt.Errorf(i18n.F(i18n.WatchdogStuck), provider.ErrTurnStuck, why)
 		th.timedOut.Store(true)
-		log.Printf("prompt %s oid=%s: 看门狗判定卡住: %s", b.AgentLogPrefix(), th.opID, why)
+		log.Printf("prompt %s oid=%s: the watchdog judged the turn stuck: %s", b.AgentLogPrefix(), th.opID, why)
 	default:
-		cause = fmt.Errorf("%w: %s，回合已停止", provider.ErrTurnTimeout, why)
+		cause = fmt.Errorf(i18n.F(i18n.WatchdogStopped), provider.ErrTurnTimeout, why)
 		th.timedOut.Store(true)
-		log.Printf("prompt %s oid=%s: 看门狗终止回合: %s", b.AgentLogPrefix(), th.opID, why)
+		log.Printf("prompt %s oid=%s: the watchdog stopped the turn: %s", b.AgentLogPrefix(), th.opID, why)
 	}
 	th.lastCause = cause.Error()
 	th.lastErr = cause
@@ -227,7 +228,7 @@ func (b *Bridge) abortTimedOutTurn(p provider.Session, th *promptTurn, why strin
 	// in executePrompt (or the provider) before prompt_done.
 	th.cancelCause(cause)
 	if err := p.Cancel(); err != nil {
-		log.Printf("prompt %s oid=%s: 看门狗通知 Agent 取消失败: %v", b.AgentLogPrefix(), th.opID, err)
+		log.Printf("prompt %s oid=%s: the watchdog could not tell the Agent to cancel: %v", b.AgentLogPrefix(), th.opID, err)
 	}
 }
 
@@ -235,7 +236,7 @@ func timeoutCauseText(ctx context.Context) string {
 	if cause := context.Cause(ctx); cause != nil {
 		return cause.Error()
 	}
-	return "回合超时被终止"
+	return i18n.T(i18n.TurnTimedOut)
 }
 
 // finishedBeforeExit is true when the agent already reported a successful

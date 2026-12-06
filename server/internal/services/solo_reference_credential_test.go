@@ -3,10 +3,12 @@ package services
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -52,6 +54,11 @@ func TestCredentialReferences(t *testing.T) {
 		t.Fatalf("workflow lane = %q", got)
 	}
 
+	last, err := s.searchCredentialReferences(session, ReferenceSearchQuery{Page: math.MaxInt})
+	if err != nil || len(last.Items.([]credentialReferenceItem)) != 0 {
+		t.Fatalf("past the last page: %+v, %v", last, err)
+	}
+
 	refs, err := s.prepareReferences(context.Background(), session, []ReferenceInput{
 		{Kind: models.ReferenceKindCredential, Target: shared.ID},
 		{Kind: models.ReferenceKindCredential, Target: shared.ID},
@@ -69,22 +76,26 @@ func TestCredentialReferences(t *testing.T) {
 		t.Fatal("workflow attached a personal credential")
 	}
 
-	block := s.renderReferenceBlock(refs)
+	block := s.renderReferenceBlock(lang.ZH, refs)
 	for _, want := range []string{refs[0].ID, "凭据「Admin console」(账号密码", "username agent-bot", "使用说明：只用于 staging 不要改密码", `use_credential(id="` + shared.ID + `")`} {
 		if !strings.Contains(block, want) {
 			t.Fatalf("block misses %q:\n%s", want, block)
 		}
 	}
+	if en := s.renderReferenceBlock(lang.EN, refs); !strings.Contains(en, `Credential "Admin console" (Login`) || !strings.Contains(en, "Usage note:") {
+		t.Fatalf("English credential reference:\n%s", en)
+	}
+
 	if strings.Contains(block, "s3cret") || strings.Contains(block, "gh pr") {
 		t.Fatalf("block leaks or treats it as GitHub:\n%s", block)
 	}
 	if err := f.creds.Revoke(shared.ID); err != nil {
 		t.Fatal(err)
 	}
-	if block := s.renderReferenceBlock(refs[:1]); !strings.Contains(block, "已被删除或停用") {
+	if block := s.renderReferenceBlock(lang.ZH, refs[:1]); !strings.Contains(block, "已被删除或停用") {
 		t.Fatalf("revoked block:\n%s", block)
 	}
-	index := renderReferenceIndex([]models.SoloMessage{{References: refs}})
+	index := renderReferenceIndex(lang.ZH, []models.SoloMessage{{References: refs}})
 	if !strings.Contains(index, `凭据「My mailbox」：grasp-tool.use_credential(id="`+personal.ID+`")`) {
 		t.Fatalf("index:\n%s", index)
 	}

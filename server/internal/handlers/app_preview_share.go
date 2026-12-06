@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/gateshare"
@@ -14,6 +15,11 @@ import (
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
+)
+
+var (
+	errDirectPreviewUnavailable = apperr.New(http.StatusConflict, apperr.DirectPreviewUnavailable, "no direct preview", nil)
+	errShareLinkInactive        = apperr.New(http.StatusGone, apperr.ShareLinkInactive, "share link inactive", nil)
 )
 
 const (
@@ -30,7 +36,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 		return
 	}
 	if h.GateShare == nil || h.Preview == nil || h.MCP == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "preview unavailable"})
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewUnavailable, "preview unavailable", nil))
 		return
 	}
 	var body struct {
@@ -39,54 +45,54 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 	}
 	if c.ShouldBindJSON(&body) != nil || body.Port <= 0 || body.Port > 65535 ||
 		(body.ChatMode != models.PreviewChatIsolated && body.ChatMode != models.PreviewChatMain) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	runID, nodeID := c.Param("id"), c.Param("nodeId")
 	if nodeID == "" {
 		if h.Solo == nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "solo unavailable"})
+			writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.SoloUnavailable, "solo unavailable", nil))
 			return
 		}
 		sb, err := h.Solo.ResourceSandbox(runID, user)
 		if err != nil {
-			writeSoloErr(c, err)
+			writeError(c, err)
 			return
 		}
 		runID, nodeID = sb.RunID, "solo"
 	} else if _, ok := h.Runs.Get(runID); !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "run not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	sb, ok := h.appPreviewSandbox(runID, nodeID, body.Port)
 	if !ok || (sb.Purpose == services.SandboxPurposeSolo && c.Param("nodeId") != "") {
-		c.JSON(http.StatusNotFound, gin.H{"error": "preview not registered"})
+		writeError(c, apperr.New(http.StatusNotFound, apperr.PreviewNotRegistered, "preview not registered", nil))
 		return
 	}
 	if c.Request.Method == http.MethodDelete {
 		if err := h.GateShare.RevokeAppPreview(runID, nodeID, sb.ID, body.Port, body.ChatMode); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "revoke failed"})
+			writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.PreviewShareRevokeFailed, "The preview link could not be revoked", nil))
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 		return
 	}
 	if h.directAppPreviewURL(runID, nodeID, body.Port) == "" {
-		c.JSON(http.StatusConflict, gin.H{"error": "no direct preview"})
+		writeError(c, errDirectPreviewUnavailable)
 		return
 	}
 	iteration := 0
 	if body.ChatMode == models.PreviewChatMain && sb.Purpose != services.SandboxPurposeSolo {
 		state, active := h.workflowPreviewDialogue(runID, nodeID)
 		if !active {
-			c.JSON(http.StatusConflict, gin.H{"code": "main_chat_unavailable", "error": "no active main conversation"})
+			writeError(c, errMainChatUnavailable)
 			return
 		}
 		iteration = state.Iteration
 	}
 	result, err := h.GateShare.CreateAppPreview(runID, nodeID, sb.ID, body.Port, iteration, body.ChatMode, user, h.shareOrigin(c))
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "issue failed"})
+		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.PreviewShareCreateFailed, "The preview link could not be created", nil))
 		return
 	}
 	c.JSON(http.StatusOK, result)
@@ -128,8 +134,12 @@ func (h *Handlers) sharedAppPreviewSandbox(link *models.GateShareLink) (models.S
 }
 
 func (h *Handlers) publicAppShare(c *gin.Context) (*models.GateShareLink, models.Sandbox) {
-	if h.GateShare == nil || !h.checkPublicCSRF(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "unavailable"})
+	if h.GateShare == nil {
+		writeLegacyError(c, errShareUnavailable, "unavailable", nil)
+		return nil, models.Sandbox{}
+	}
+	if !h.checkPublicCSRF(c) {
+		writePublicError(c, errPublicCSRF, nil)
 		return nil, models.Sandbox{}
 	}
 	token := c.GetHeader(headerShareToken)
@@ -145,7 +155,7 @@ func (h *Handlers) publicAppShare(c *gin.Context) (*models.GateShareLink, models
 			return link, sb
 		}
 	}
-	c.JSON(http.StatusGone, gin.H{"error": "share link inactive"})
+	writeError(c, errShareLinkInactive)
 	return nil, models.Sandbox{}
 }
 
@@ -155,22 +165,26 @@ func (h *Handlers) PublicAppPreviewOpen(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketTicket) {
 		return
 	}
-	if h.GateShare == nil || h.Embed == nil || !h.checkPublicCSRF(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "unavailable"})
+	if h.GateShare == nil || h.Embed == nil {
+		writeLegacyError(c, errShareUnavailable, "unavailable", nil)
+		return
+	}
+	if !h.checkPublicCSRF(c) {
+		writePublicError(c, errPublicCSRF, nil)
 		return
 	}
 	link, ok := h.GateShare.LookupAppPreview(c.GetHeader(headerShareToken))
 	if !ok {
-		c.JSON(http.StatusGone, gin.H{"error": "share link inactive"})
+		writeError(c, errShareLinkInactive)
 		return
 	}
 	if _, active := h.sharedAppPreviewSandbox(link); !active {
-		c.JSON(http.StatusGone, gin.H{"error": "share link inactive"})
+		writeError(c, errShareLinkInactive)
 		return
 	}
 	direct := h.directAppPreviewURL(link.RunID, link.NodeID, link.PreviewPort)
 	if direct == "" {
-		c.JSON(http.StatusConflict, gin.H{"error": "no direct preview"})
+		writeError(c, errDirectPreviewUnavailable)
 		return
 	}
 	claims := embed.Claims{
@@ -179,7 +193,7 @@ func (h *Handlers) PublicAppPreviewOpen(c *gin.Context) {
 	}
 	ticket, exp, err := h.Embed.IssueTicket(claims)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "issue failed"})
+		writeError(c, errEmbedTicketFailed)
 		return
 	}
 	c.JSON(http.StatusOK, struct {
@@ -197,21 +211,21 @@ func (h *Handlers) PublicAppPreviewSession(c *gin.Context) {
 		return
 	}
 	if h.GateShareTickets == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewTicketUnavailable, "Preview tickets are unavailable", nil), "unavailable", nil)
 		return
 	}
 	var body struct {
 		Ticket string `json:"ticket"`
 	}
 	if c.ShouldBindJSON(&body) != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	ticket := body.Ticket
 	if !h.GateShareTickets.Refresh(ticket, link.TokenHash) {
 		issued, _, err := h.GateShareTickets.Issue(link.TokenHash, link.RunID, link.NodeID, link.PreviewPort, gateshare.PreviewPurposeAPI)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "unavailable"})
+			writeLegacyError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.PreviewTicketFailed, "The preview ticket could not be issued", nil), "unavailable", nil)
 			return
 		}
 		ticket = issued
@@ -287,7 +301,7 @@ func (h *Handlers) PublicAppPreviewMainChat(c *gin.Context) {
 		return
 	}
 	if link.PreviewChatMode != models.PreviewChatMain {
-		c.JSON(http.StatusForbidden, gin.H{"error": "main conversation is private"})
+		writeError(c, errMainChatPrivate)
 		return
 	}
 	solo := sb.Purpose == services.SandboxPurposeSolo
@@ -296,11 +310,11 @@ func (h *Handlers) PublicAppPreviewMainChat(c *gin.Context) {
 		var active bool
 		state, active = h.workflowPreviewDialogue(link.RunID, link.NodeID)
 		if !active || state.Iteration != link.Iteration {
-			c.JSON(http.StatusConflict, gin.H{"error": "main conversation unavailable"})
+			writeError(c, errMainChatUnavailable)
 			return
 		}
 	} else if h.Solo == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, errSoloUnavailable, "unavailable", nil)
 		return
 	}
 	if c.Request.Method == http.MethodGet {
@@ -315,20 +329,20 @@ func (h *Handlers) PublicAppPreviewMainChat(c *gin.Context) {
 	var body previewChatMessage
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxPreviewChatRequest)
 	if c.ShouldBindJSON(&body) != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	if !body.normalize() {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_message"})
+		writeLegacyError(c, apperr.New(http.StatusBadRequest, apperr.PreviewMessageInvalid, "The preview message is empty or exceeds the attachment or text limits", nil), "invalid_message", nil)
 		return
 	}
 	if h.Shutdown != nil && h.Shutdown.IsDraining() {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ServerHalting, "The server is shutting down. Try again after it restarts", nil), "unavailable", nil)
 		return
 	}
 	refs, err := h.prepareAppPreviewReferences(c.Request.Context(), link, sb, body.References)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writePublicServiceError(c, http.StatusBadRequest, err)
 		return
 	}
 	if solo {
@@ -338,7 +352,7 @@ func (h *Handlers) PublicAppPreviewMainChat(c *gin.Context) {
 		err = h.Eng.EnqueuePreviewShareTurn(owner, link.RunID, link.NodeID, body.Text, body.Images, body.Annotations, refs, link.Iteration)
 	}
 	if err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "message not queued"})
+		writeError(c, apperr.New(http.StatusConflict, apperr.PreviewMessageNotQueued, "message not queued", nil))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})

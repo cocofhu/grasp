@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiErrorText } from '@/lib/api/apiErrors'
 import { ref, nextTick, onMounted, onBeforeUnmount, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
@@ -98,8 +99,19 @@ const desktopHolderLabel = computed(() =>
 const audio = useDesktopAudio(() => (props.wsUrl ? undefined : props.sandboxId))
 const audioOn = computed(() => audio.state.value === 'on' || audio.state.value === 'connecting')
 const audioLabel = computed(() => t(`pages.appPreview.novnc.audio.${audio.state.value}`))
-/** 电脑 view on the desktop image: the screen is a framed card with a control dock, no browser toolbar. */
-const desktopShell = computed(() => props.computer && desktop.isDesktop.value)
+/**
+ * 电脑 view on the desktop image: the screen is a framed card with a control dock, no browser toolbar.
+ * 电脑 is only offered for the desktop image, so the shell does not wait for this panel's own
+ * status poll. It falls back to the toolbar when the sandbox reports the browser image, or when
+ * the screen is connected but the status never answers (older runtimes, stale ?tab=computer links).
+ */
+const desktopShell = computed(
+  () =>
+    props.computer &&
+    !props.wsUrl &&
+    desktop.status.value?.mode !== 'browser' &&
+    !(desktop.unavailable.value && rfbConnected.value),
+)
 /** Taking over while the Agent is mid-turn fails its mouse and keyboard tools, so ask first. */
 const takeoverPrompt = ref<'busy' | 'unknown' | null>(null)
 let takeoverCheck: symbol | null = null
@@ -285,8 +297,8 @@ function pasteBrowserText(text: string, shift: boolean, shortcut: boolean) {
     clipboardCheck = {
       id, text, shift,
       release: channel.holdOutgoing(),
-      // A missing result may hide a new remote copy. Keep it available for paste.
-      timeout: setTimeout(() => finishClipboardCheck(id, 'remote-once'), 2_400),
+      // Without a result, paste the text delivered by the browser's paste event.
+      timeout: setTimeout(() => finishClipboardCheck(id, 'local'), 2_400),
     }
   })
 }
@@ -743,12 +755,7 @@ function handleCtrlText(data: string) {
       onConnectionLost(typeof msg.reason === 'string' ? msg.reason : '')
       break
     case 'error':
-      fail(
-        msg.message ||
-          (consoleMode.value
-            ? t('pages.sandboxConsole.novncUnavailable')
-            : t('pages.appPreview.novnc.error')),
-      )
+      fail(apiErrorText(msg, consoleMode.value ? t('pages.sandboxConsole.novncUnavailable') : t('pages.appPreview.novnc.error')))
       break
   }
 }
@@ -881,6 +888,7 @@ function connect() {
       rfbConnected.value = true
       clearConnectTimer()
       if (status.value === 'connecting') status.value = 'live'
+      desktop.resume()
       fpsCounter.attach(rfb!)
       // Layout may have settled before the socket opened; fit the current pane.
       restoreViewport('connected')
@@ -1671,10 +1679,12 @@ onBeforeUnmount(() => {
           />
         </span>
         <span class="truncate font-medium text-txt" data-testid="desktop-holder">{{ desktopHolderLabel }}</span>
-        <span class="text-txt3" aria-hidden="true">·</span>
-        <span class="shrink-0 text-txt3" data-testid="desktop-agent">{{
-          t(desktop.agentBusy.value ? 'pages.appPreview.desktop.agentBusy' : 'pages.appPreview.desktop.agentIdle')
-        }}</span>
+        <template v-if="desktop.status.value">
+          <span class="text-txt3" aria-hidden="true">·</span>
+          <span class="shrink-0 text-txt3" data-testid="desktop-agent">{{
+            t(desktop.agentBusy.value ? 'pages.appPreview.desktop.agentBusy' : 'pages.appPreview.desktop.agentIdle')
+          }}</span>
+        </template>
         <span
           v-if="desktop.status.value && !desktop.status.value.shellReady"
           class="inline-flex shrink-0 items-center gap-1 text-txt3"

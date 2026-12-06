@@ -4,6 +4,10 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 type referenceFake struct {
@@ -68,7 +72,7 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 func TestReadReferenceAlwaysListedForSolo(t *testing.T) {
 	h := NewHost(&memStore{})
 	grantScope(h, "current")
-	h.SetActiveNode("current", "solo", nil)
+	h.SetActiveNode("current", "solo", nil, "")
 	listed := func() bool {
 		for _, tool := range h.listedTools("current") {
 			if tool["name"] == "read_reference" {
@@ -85,7 +89,7 @@ func TestReadReferenceAlwaysListedForSolo(t *testing.T) {
 	if !listed() {
 		t.Fatal("read_reference must be listed before the first @")
 	}
-	h.SetActiveNode("current", "workflow-node", nil)
+	h.SetActiveNode("current", "workflow-node", nil, "")
 	if !listed() {
 		t.Fatal("read_reference must be listed on workflow nodes")
 	}
@@ -100,7 +104,32 @@ func TestReadReferenceAlwaysListedForSolo(t *testing.T) {
 			t.Fatal("read_reference advertised without an active node")
 		}
 	}
-	if got := FormatMCPAuditSummary("read_reference", map[string]any{"ref": "ref-1"}, "secret text", false); !strings.Contains(got, "读取引用内容") || !strings.Contains(got, "ref-1") || strings.Contains(got, "secret") {
+	if got := DescribeMCPAudit("read_reference", map[string]any{"ref": "ref-1"}, "secret text", false).Text; !strings.Contains(got, "read reference") || !strings.Contains(got, "ref-1") || strings.Contains(got, "secret") {
 		t.Fatalf("audit summary: %q", got)
+	}
+}
+
+func TestHistoryToolsFollowTheReadingAgentLanguage(t *testing.T) {
+	h := NewHost(&memStore{})
+	runID := models.SoloArtifactRunPrefix + "en"
+	token := grantScope(h, runID)
+	f := &referenceFake{}
+	h.SetConversationHistoryProvider(f)
+	h.SetActiveNode(runID, "solo", nil, lang.EN)
+	if _, failed := h.runTool(runID, token, "get_history", nil); failed || f.req.Language != lang.EN {
+		t.Fatalf("get_history language = %q", f.req.Language)
+	}
+	f.req = ConversationHistoryRequest{}
+	if _, failed := h.runTool(runID, token, "read_reference", map[string]any{"ref": "ref-1"}); failed || f.req.Language != lang.EN {
+		t.Fatalf("read_reference language = %q", f.req.Language)
+	}
+	described := map[string]string{}
+	for _, tool := range h.listedTools(runID) {
+		name, _ := tool["name"].(string)
+		described[name], _ = tool["description"].(string)
+	}
+	if described["get_history"] != prompts.Text(lang.EN, prompts.ToolGetHistoryDescription, nil) ||
+		described["read_reference"] != prompts.Text(lang.EN, prompts.ToolReadReferenceDescription, nil) {
+		t.Fatalf("tools/list descriptions = %v", described)
 	}
 }

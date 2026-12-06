@@ -69,7 +69,7 @@ export function formatImageCountChip(n: number): string {
 }
 
 interface FormatVarOptions {
-  /** Show 是/否 instead of true/false. */
+  /** Show yes/no in the UI language instead of true/false. */
   localeBool?: boolean
 }
 
@@ -77,7 +77,7 @@ interface FormatVarOptions {
 export function formatVarValue(v: unknown, opts?: FormatVarOptions): string {
   if (v == null || v === '') return '—'
   if (typeof v === 'boolean') {
-    if (opts?.localeBool) return v ? '是' : '否'
+    if (opts?.localeBool) return i18n.global.t(v ? 'common.bool.yes' : 'common.bool.no')
     return v ? 'true' : 'false'
   }
   if (typeof v === 'string') return v

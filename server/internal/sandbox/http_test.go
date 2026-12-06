@@ -6,7 +6,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func httpHostPort(t *testing.T, srv *httptest.Server) (string, int) {
@@ -59,39 +62,39 @@ func chunkEvent(text string) map[string]any {
 		"update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"text": text}}}
 }
 
-func TestFetchEventLogWithPaging(t *testing.T) {
+func TestEventLogRawWithPaging(t *testing.T) {
 	log := []map[string]any{chunkEvent("recent")}
 	h, p := eventLogServer(t, log, 60, true, http.StatusOK)
-	res, sess, err := FetchEventLogWithPassword(context.Background(), h, p, testBridgePassword)
+	frames, sess, err := NewEventLogReader(h, p, testBridgePassword).Raw(context.Background())
 	if err != nil {
-		t.Fatalf("FetchEventLog: %v", err)
+		t.Fatalf("Raw: %v", err)
 	}
 	if sess != "log-sess" {
 		t.Errorf("session = %q", sess)
 	}
-	// Older page ("older ") is prepended to the recent turn.
-	if res.Narration != "older recent" {
-		t.Errorf("aggregated narration = %q", res.Narration)
+	// The older page is prepended to the recent turn.
+	if len(frames) != 2 || !strings.Contains(string(frames[0]), "older") || !strings.Contains(string(frames[1]), "recent") {
+		t.Errorf("frames = %s", frames)
 	}
 }
 
-func TestFetchEventLogPagingErrorIsPartial(t *testing.T) {
+func TestEventLogRawPagingErrorIsPartial(t *testing.T) {
 	log := []map[string]any{chunkEvent("recent")}
 	h, p := eventLogServer(t, log, 60, true, http.StatusInternalServerError)
-	res, _, err := FetchEventLogWithPassword(context.Background(), h, p, testBridgePassword)
+	frames, _, err := NewEventLogReader(h, p, testBridgePassword).Raw(context.Background())
 	if err != nil {
-		t.Fatalf("FetchEventLog: %v", err)
+		t.Fatalf("Raw: %v", err)
 	}
-	if res.Narration != "recent" {
-		t.Errorf("partial narration = %q", res.Narration)
+	if len(frames) != 1 || !strings.Contains(string(frames[0]), "recent") {
+		t.Errorf("partial frames = %s", frames)
 	}
 }
 
 func TestFetchEventLogDialError(t *testing.T) {
-	if _, _, err := FetchEventLogWithPassword(context.Background(), "127.0.0.1", 1, testBridgePassword); err == nil {
+	if _, _, err := FetchEventLogLastTurnWithPassword(context.Background(), lang.ZH, "127.0.0.1", 1, testBridgePassword); err == nil {
 		t.Error("expected dial error")
 	}
-	if _, _, err := FetchEventLogRawWithPassword(context.Background(), "127.0.0.1", 1, testBridgePassword); err == nil {
+	if _, _, err := NewEventLogReader("127.0.0.1", 1, testBridgePassword).Raw(context.Background()); err == nil {
 		t.Error("expected raw dial error")
 	}
 }

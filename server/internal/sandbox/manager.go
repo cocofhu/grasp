@@ -11,6 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/lang"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -130,6 +131,25 @@ type Spec struct {
 	// from the bound repositories. An empty catalog still owns transport: Git
 	// identity never comes from Env.
 	GitCredentials []GitCredential
+	// Language is the language of the Agent the sandbox serves; the runtime
+	// writes its own words for that Agent and its user in it.
+	Language lang.Tag
+}
+
+// EnvAgentLanguage tells the sandbox runtime the language of the current Agent.
+const EnvAgentLanguage = "GRASP_AGENT_LANGUAGE"
+
+// runtimeEnv is the environment common to provisioning and in-place switches.
+func (spec Spec) runtimeEnv() map[string]string {
+	env := map[string]string{}
+	for k, v := range spec.Env {
+		if gitCredentialEnv[k] {
+			continue
+		}
+		env[k] = v
+	}
+	env[EnvAgentLanguage] = string(lang.OrDefault(spec.Language))
+	return env
 }
 
 // Repo credential kinds understood by the Agent Git catalog and startup.sh.
@@ -422,13 +442,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 		configRoot = "/root/.cursor"
 	}
 
-	env := map[string]string{}
-	for k, v := range spec.Env {
-		if gitCredentialEnv[k] {
-			continue
-		}
-		env[k] = v
-	}
+	env := spec.runtimeEnv()
 	bridgePassword := strings.TrimSpace(env[BridgePasswordEnv])
 	if bridgePassword == "" {
 		return nil, fmt.Errorf("sandbox spec missing %s", BridgePasswordEnv)
@@ -1079,9 +1093,9 @@ func (s *Sandbox) WriteFileAtomic(ctx context.Context, path string, content []by
 		dir = resolved[:i]
 	}
 	script := "set -e\numask 077\n" +
-		"f=" + shellQuote(resolved) + "\n" +
+		"f=" + ShellQuote(resolved) + "\n" +
 		"t=\"$f.tmp.$$\"\n" +
-		"mkdir -p " + shellQuote(dir) + "\n" +
+		"mkdir -p " + ShellQuote(dir) + "\n" +
 		"trap 'rm -f \"$t\"' EXIT\n" +
 		"base64 -d > \"$t\" <<'GRASP_EOF'\n" +
 		base64.StdEncoding.EncodeToString(content) + "\n" +
@@ -1133,8 +1147,8 @@ func (s *Sandbox) Destroy(ctx context.Context) {
 
 // ACP returns a new ACP client wired to this sandbox's session endpoint,
 // pre-authenticated with the sandbox token when the bridge requires it.
-func (s *Sandbox) ACP() *ACPClient {
-	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password)
+func (s *Sandbox) ACP(language lang.Tag) *ACPClient {
+	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password).WithLanguage(language)
 	if s.Blobs != nil {
 		c = c.WithBlobs(s.Blobs)
 	}
@@ -1161,6 +1175,7 @@ func validateShellArg(s string) error {
 	return nil
 }
 
-func shellQuote(s string) string {
+// ShellQuote quotes s as one POSIX shell word.
+func ShellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

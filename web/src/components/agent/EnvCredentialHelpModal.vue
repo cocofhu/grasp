@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
-import { BACKEND_AUTH_HINTS } from '@/lib/agent/backendAuthGuide'
+import { BACKEND_AUTH_KEYS } from '@/lib/agent/backendAuthGuide'
 import type { BackendId } from '@/lib/shared/regionPolicy'
 
 export type EnvCredentialHelpSection = 'inject' | 'git' | 'acp'
@@ -32,8 +32,8 @@ function normalizeSection(raw: unknown): EnvCredentialHelpSection {
   return raw === 'git' || raw === 'acp' || raw === 'inject' ? raw : 'inject'
 }
 
-const authHint = computed(() => BACKEND_AUTH_HINTS[props.backend || 'cursor'])
-const authKeysLabel = computed(() => authHint.value.key)
+const authBackend = computed(() => props.backend || 'cursor')
+const authKeysLabel = computed(() => BACKEND_AUTH_KEYS[authBackend.value])
 
 function bumpElevatedZ() {
   if (!props.elevated) return
@@ -140,7 +140,7 @@ function onChip(id: EnvCredentialHelpSection) {
       </p>
       <p class="mb-2 font-mono text-[12px] text-accent-2">{{ authKeysLabel }}</p>
       <p class="m-0 text-[13px] leading-[1.7] text-txt2">
-        {{ authHint.note }} — {{ t('pages.agentStudio.env.backendAuthMasked') }}
+        {{ t(`pages.agentStudio.env.authNotes.${authBackend}`) }} — {{ t('pages.agentStudio.env.backendAuthMasked') }}
       </p>
     </section>
 

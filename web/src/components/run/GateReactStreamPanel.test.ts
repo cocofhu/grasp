@@ -67,7 +67,6 @@ describe('GateReactStreamPanel', () => {
     expect(w.get('[data-testid="thinking-lamp"]').exists()).toBe(true)
     expect(w.text()).not.toContain('输出中')
     expect(w.find('[data-testid="gate-stream-caret"]').exists()).toBe(true)
-    await w.get('[data-testid="agent-tool-group-head"]').trigger('click')
     await w.get('[data-testid="agent-tool-row-toggle"]').trigger('click')
     expect(w.get('[data-testid="agent-tool-output"]').text()).toBe('source contents')
     await w.setProps({ thinking: false, completedAt: new Date().toISOString() })
@@ -96,7 +95,6 @@ describe('GateReactStreamPanel', () => {
     })
     try {
       const w = mountStream({ thinking: true, runId: 'gate-run', streamTools: [{ title: 'set_plan', status: 'completed' }] })
-      await w.get('[data-testid="agent-tool-group-head"]').trigger('click')
       await w.get('[data-testid="agent-tool-open-artifact"]').trigger('click')
       expect(openArtifact).toHaveBeenCalledWith('plan.json')
       await w.setProps({ runId: undefined })

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 
@@ -51,9 +52,9 @@ func TestArtifactEditStateMatrix(t *testing.T) {
 func TestSaveRunArtifactRejectsNonEditableRuns(t *testing.T) {
 	eng, db := setupEngine(t)
 	for status, code := range map[string]string{
-		"running":   ArtifactEditCodeRunNotEditable,
-		"completed": ArtifactEditCodeRunNotEditable,
-		"cancelled": ArtifactEditCodeRunNotEditable,
+		"running":   apperr.ArtifactRunRunning,
+		"completed": apperr.ArtifactRunEnded,
+		"cancelled": apperr.ArtifactRunEnded,
 	} {
 		runID := "run-edit-deny-" + status
 		seedEditRun(t, db, runID, status)
@@ -62,7 +63,7 @@ func TestSaveRunArtifactRejectsNonEditableRuns(t *testing.T) {
 		}
 		_, err := eng.SaveRunArtifact(runID, "notes.md", "v2", "", "alice")
 		ae, ok := AsArtifactEditError(err)
-		if !ok || ae.Code != code {
+		if !ok || ae.Err.Code != code {
 			t.Fatalf("%s: err=%v", status, err)
 		}
 		if content, _ := eng.store.Get(runID, "notes.md"); content != "v1" {
@@ -117,7 +118,7 @@ func TestSaveRunArtifactRejectsBusySession(t *testing.T) {
 		t.Fatalf("busy session: got %+v", got)
 	}
 	_, err = eng.SaveRunArtifact(run.ID, "notes.md", "v2", "", "alice")
-	if ae, ok := AsArtifactEditError(err); !ok || ae.Code != ArtifactEditCodeSessionBusy {
+	if ae, ok := AsArtifactEditError(err); !ok || ae.Err.Code != apperr.ArtifactSessionBusy {
 		t.Fatalf("busy save: err=%v", err)
 	}
 	if content, _ := eng.store.Get(run.ID, "notes.md"); content != "v1" {
@@ -203,14 +204,14 @@ func TestSaveRunArtifactRevisionsOwnershipAndSync(t *testing.T) {
 	// Stale If-Match: conflict carries live revision and nothing changes.
 	_, err = eng.SaveRunArtifact(runID, mcp.PlanArtifactName, plan, etag, "bob")
 	ae, ok := AsArtifactEditError(err)
-	if !ok || ae.Code != ArtifactEditCodeConflict || ae.Revision != 4 {
+	if !ok || ae.Err.Code != apperr.ArtifactConflict || ae.Revision != 4 {
 		t.Fatalf("conflict err=%v", err)
 	}
 
 	// Validation failure: field path surfaced, revision unchanged.
 	_, err = eng.SaveRunArtifact(runID, mcp.PlanArtifactName, `{"goals":[]}`, "", "alice")
 	ae, ok = AsArtifactEditError(err)
-	if !ok || ae.Code != ArtifactEditCodeInvalid || ae.Field != "goals" {
+	if !ok || ae.Err.Code != apperr.ArtifactInvalid || ae.Field != "goals" {
 		t.Fatalf("invalid err=%v (%+v)", err, ae)
 	}
 
@@ -231,15 +232,15 @@ func TestSaveRunArtifactRejectsReadonlyNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, code := range map[string]string{
-		"shot.png":                    ArtifactEditCodeInvalid,
-		mcp.FeedbackIndexArtifactName: ArtifactEditCodeNotFound,
-		"../etc/passwd":               ArtifactEditCodeInvalid,
-		"plan.json#iter-1":            ArtifactEditCodeInvalid,
-		"missing.md":                  ArtifactEditCodeNotFound,
+		"shot.png":                    apperr.ArtifactReadonly,
+		mcp.FeedbackIndexArtifactName: apperr.ArtifactNotFound,
+		"../etc/passwd":               apperr.ArtifactNameInvalid,
+		"plan.json#iter-1":            apperr.ArtifactNameInvalid,
+		"missing.md":                  apperr.ArtifactNotFound,
 	} {
 		_, err := eng.SaveRunArtifact(runID, name, "x", "", "")
 		ae, ok := AsArtifactEditError(err)
-		if !ok || ae.Code != code {
+		if !ok || ae.Err.Code != code {
 			t.Fatalf("%s: err=%v", name, err)
 		}
 	}

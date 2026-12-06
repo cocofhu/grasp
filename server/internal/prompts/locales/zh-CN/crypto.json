@@ -1,0 +1,5 @@
+{
+  "decrypt_failed": "密文解密失败(密钥不匹配或数据损坏)",
+  "secrets_key_invalid": "加密主密钥无效(需 base64 编码的 32 字节密钥；config: security.secrets_key 或 GRASP_SECRETS_KEY)",
+  "secrets_key_missing": "加密主密钥未配置(config: security.secrets_key 或 GRASP_SECRETS_KEY)"
+}

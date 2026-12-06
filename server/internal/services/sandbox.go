@@ -51,9 +51,8 @@ type SandboxService struct {
 	soloOnRecovered func(sandboxID uint)
 	// soloOnPaused reports a running resident the provider paused.
 	soloOnPaused func(sandboxID uint)
-	// onResumed runs once a stopped sandbox is running again, before callers
-	// use it (Agent credentials reclaimed while it was stopped).
-	onResumed func(sandboxName string)
+	// beforeUse reclaims pending credentials before handing off a running sandbox.
+	beforeUse func(context.Context, string) error
 
 	mu sync.Mutex
 	// Per-resident locks serialize recovery with explicit destruction without
@@ -110,7 +109,7 @@ type SandboxOptions struct {
 	ProfilesRoot string
 	MCPEndpoint  string
 	// Env is the vendor-neutral sandbox env (e.g. CURSOR_API_KEY for the
-	// reference image), injected into interactive test sandboxes.
+	// reference image), injected into Solo sandboxes.
 	Env     map[string]string
 	IdleTTL time.Duration
 	Max     int

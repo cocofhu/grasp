@@ -139,12 +139,16 @@ describe('ClarifyChat @ references', () => {
     expect(search).not.toHaveBeenCalled()
   })
 
-  it('renders reference chips on human turns', async () => {
+  it('renders reference chips in place on human turns, and the rest beside the bubble', async () => {
     const w = mountChat({
-      turns: [{ role: 'human', text: '@登录重构 看下', at: '2026-10-30T10:00:00Z', references: [{ id: 'r1', kind: 'solo', target: 'sess-1', title: '登录重构' }] }],
+      turns: [{ role: 'human', text: '@登录重构 看下', at: '2026-10-30T10:00:00Z', references: [
+        { id: 'r1', kind: 'solo', target: 'sess-1', title: '登录重构' },
+        { id: 'r2', kind: 'github_issue', target: 'acme/web#7', title: 'Bug' },
+      ] }],
     })
     await flushPromises()
-    expect(w.find('[data-testid="clarify-turn-references"]').text()).toContain('登录重构')
+    expect(w.find('[data-testid="clarify-human-message"] [data-testid="solo-reference-chip"]').text()).toContain('登录重构')
+    expect(w.find('[data-testid="clarify-turn-references"]').text()).toBe('acme/web#7')
   })
 })
 

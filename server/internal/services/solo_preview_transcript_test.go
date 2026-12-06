@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"gorm.io/gorm"
 )
 
@@ -32,7 +33,7 @@ func TestSoloPreviewTranscriptKeepsLiveProcessBeforeTextAndQueue(t *testing.T) {
 	if _, err := solo.SendWithReferences(view.ID, "alice", "queued", nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	solo.appendSystem(view.ID, "Model settings changed")
+	solo.appendSystem(view.ID, prompts.StatusRestarted, nil)
 	rows, busy, err := solo.PreviewTranscript(view.ID, "alice")
 	if err != nil || !busy || len(rows) != 3 || rows[0].Content != "first" || rows[1].Role != "assistant" || rows[2].Role != "system" {
 		t.Fatalf("live turn with queued message: %+v busy=%v err=%v", rows, busy, err)

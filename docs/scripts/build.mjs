@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs/promises";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
@@ -9,6 +10,7 @@ import yaml from "js-yaml";
 import MarkdownIt from "markdown-it";
 import { escape, localized, localizedPair, renderDocumentation, strings } from "./layout.mjs";
 import { codingTools, renderHome } from "./home.mjs";
+import { comicAssets, comicChapters, comicRoute, renderComicReader } from "./comics.mjs";
 import { appendReference } from "./reference.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -299,11 +301,12 @@ async function validateChineseFonts(files) {
 async function validateOutput() {
   const files = (await walk(out)).map(file => "/" + path.relative(out, file).split(path.sep).join("/"));
   const outputFiles = new Set(files);
-  const pages = new Map(await Promise.all(files.filter(file => file.endsWith(".html")).map(async file => {
+  const pages = new Map();
+  for (const file of files.filter(file => file.endsWith(".html"))) {
     const html = await fs.readFile(path.join(out, file), "utf8");
     const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(match => decodeHTMLAttribute(match[1])));
-    return [file, { html, ids }];
-  })));
+    pages.set(file, { html, ids });
+  }
 
   const errors = [];
   for (const [file, page] of pages) {
@@ -328,6 +331,11 @@ async function validateOutput() {
 }
 
 async function main() {
+  const archive = path.basename(new URL(comicAssets.url).pathname);
+  const hasArtwork = existsSync(path.join(root, ".comic-assets", archive));
+  if (process.argv.includes("--require-comics") && !hasArtwork) {
+    throw new Error("The complete site needs the pinned comic artwork. Run npm run comics:fetch first.");
+  }
   const pages = await loadPages();
   const byRoute = new Map(pages.map(page => [page.route, page]));
   const byFile = new Map(pages.map(page => [page.file, page]));
@@ -338,7 +346,15 @@ async function main() {
     Object.assign(page, await renderMarkdown(page, byFile));
   }
   await fs.rm(out, { recursive: true, force: true });
-  await fs.cp(path.join(root, "site"), out, { recursive: true });
+  await fs.mkdir(out, { recursive: true });
+  const previewMarker = path.join(out, ".comics-preview-only");
+  await fs.writeFile(previewMarker, "Publish only after a successful build with the pinned comic artwork.\n");
+  const originalDirs = ["zh", "en"].map(lang => path.join(root, "site", "assets", "comics", lang));
+  await fs.cp(path.join(root, "site"), out, { recursive: true, filter: file => !originalDirs.includes(file) });
+  if (hasArtwork) {
+    execFileSync("python3", [path.join(root, "scripts/comic-assets.py"), "extract",
+      path.join(out, "assets/comics")], { stdio: "inherit" });
+  }
   const captures = [["board", "home-board"], ["board-zh", "home-board-zh"], ["solo", "home-solo"], ["visual-clarify", "home-preview"]];
   await Promise.all(captures.map(([source, target]) => fs.copyFile(
     path.join(root, "..", "media", "screenshots", source + ".webp"), path.join(out, "assets", target + ".webp"),
@@ -362,7 +378,13 @@ async function main() {
       write(localized(locale, "/help/search-index.json"), JSON.stringify(indexEntries(pages, locale))),
     ]),
   ]);
+  for (const chapter of comicChapters) {
+    await Promise.all(chapter.episodes.flatMap(episode => languages.map(locale =>
+      write(comicRoute(locale, episode.id), renderComicReader(chapter, episode, locale, siteUrl, hasArtwork)))));
+  }
   const count = await validateOutput();
+  if (hasArtwork) await fs.unlink(previewMarker);
+  else console.log("Lightweight preview. Run npm run comics:fetch and rebuild to read the full artwork offline.");
   console.log(`Built and checked ${count} pages in public/ (BASE_PATH=${base || "/"})`);
 }
 

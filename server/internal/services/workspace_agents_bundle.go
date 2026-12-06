@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -14,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/envauth"
 )
 
@@ -25,15 +27,22 @@ const (
 )
 
 var (
-	ErrWorkspaceBundleTooLarge        = errors.New("工作区 Agent 包超过 64MiB 上限")
-	ErrWorkspaceBundleMissingManifest = errors.New("ZIP 缺少 workspace.json，无法识别为工作区 Agent 包")
-	ErrWorkspaceBundleSingleAgent     = errors.New("这是单 Agent ZIP，工作区导入仅接受工作区 Agent 包，请改用顶栏「导入」")
-	ErrWorkspaceBundleInvalidKind     = errors.New("workspace.json kind 无效，须为 workspace-agents")
-	ErrWorkspaceBundleBadSchema       = errors.New("不支持的 workspace.json schemaVersion")
-	ErrWorkspaceBundleInvalidZip      = errors.New("ZIP 格式非法或已损坏")
-	ErrWorkspaceBundleRootAgentJSON   = errors.New("工作区 Agent 包根目录不得包含 agent.json")
-	ErrWorkspaceBundleNestedZip       = errors.New("工作区 Agent 包不得包含嵌套 ZIP")
+	ErrWorkspaceBundleTooLarge        = apperr.New(http.StatusBadRequest, apperr.BundleTooLarge, "the workspace Agent package exceeds the 64 MiB limit", nil)
+	ErrWorkspaceBundleMissingManifest = apperr.New(http.StatusBadRequest, apperr.BundleManifestMissing, "the ZIP has no workspace.json, so it is not a workspace Agent package", nil)
+	ErrWorkspaceBundleSingleAgent     = apperr.New(http.StatusBadRequest, apperr.BundleSingleAgent, "this is a single-Agent ZIP; workspace import only accepts workspace Agent packages", nil)
+	ErrWorkspaceBundleInvalidKind     = apperr.New(http.StatusBadRequest, apperr.BundleKindInvalid, "the workspace.json kind must be workspace-agents", nil)
+	ErrWorkspaceBundleRootAgentJSON   = apperr.New(http.StatusBadRequest, apperr.BundleRootAgentJSON, "a workspace Agent package must not have agent.json at its root", nil)
+	ErrWorkspaceBundleNestedZip       = apperr.New(http.StatusBadRequest, apperr.BundleNestedZIP, "a workspace Agent package must not contain nested ZIPs", nil)
+	ErrWorkspaceImportMode            = errors.New("invalid import mode")
 )
+
+func errBundleManifestInvalid(cause error) error {
+	return apperr.Wrap(cause, http.StatusBadRequest, apperr.BundleManifestInvalid, "workspace.json is invalid: "+cause.Error(), map[string]any{"detail": cause.Error()})
+}
+
+func errImportRolledBack(cause error) error {
+	return apperr.Wrap(cause, http.StatusBadRequest, apperr.ImportRolledBack, "the import failed and was rolled back: "+cause.Error(), map[string]any{"detail": apperr.Param(cause)})
+}
 
 // workspaceAgentsManifest is the root workspace.json inside a workspace package.
 type workspaceAgentsManifest struct {
@@ -121,12 +130,12 @@ func (s *AgentService) ImportWorkspaceAgentsZIP(raw []byte, mode ImportWorkspace
 	switch mode {
 	case ImportWorkspaceAgentsRename, ImportWorkspaceAgentsOverwrite:
 	default:
-		return ImportWorkspaceAgentsResult{}, fmt.Errorf("invalid import mode %q", mode)
+		return ImportWorkspaceAgentsResult{}, fmt.Errorf("%w %q", ErrWorkspaceImportMode, mode)
 	}
 
 	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
-		return ImportWorkspaceAgentsResult{}, fmt.Errorf("%w: %v", ErrWorkspaceBundleInvalidZip, err)
+		return ImportWorkspaceAgentsResult{}, errZIPInvalid(err)
 	}
 	hasManifest, hasRootAgent := false, false
 	for _, f := range zr.File {
@@ -184,7 +193,7 @@ func (s *AgentService) ImportWorkspaceAgentsZIP(raw []byte, mode ImportWorkspace
 			if mode == ImportWorkspaceAgentsRename {
 				normalized, nerr := NormalizeAndValidateAgentName(SuggestAgentRename(origName, existingNames))
 				if nerr != nil {
-					return ImportWorkspaceAgentsResult{}, fmt.Errorf("无法为 %q 生成合法重命名：%w", origName, nerr)
+					return ImportWorkspaceAgentsResult{}, apperr.Wrap(nerr, http.StatusBadRequest, apperr.BundleAgentRenameFailed, fmt.Sprintf("cannot find a valid new name for %q: %v", origName, nerr), map[string]any{"agent": origName, "detail": apperr.Param(nerr)})
 				}
 				finalName = normalized
 				renamed[origName] = finalName
@@ -196,7 +205,7 @@ func (s *AgentService) ImportWorkspaceAgentsZIP(raw []byte, mode ImportWorkspace
 		} else {
 			normalized, nerr := NormalizeAndValidateAgentName(origName)
 			if nerr != nil {
-				return ImportWorkspaceAgentsResult{}, fmt.Errorf("包内 Agent 名称无效 %q：%w", origName, nerr)
+				return ImportWorkspaceAgentsResult{}, apperr.Wrap(nerr, http.StatusBadRequest, apperr.BundleAgentNameInvalid, fmt.Sprintf("the Agent name %q in the package is invalid: %v", origName, nerr), map[string]any{"agent": origName, "detail": apperr.Param(nerr)})
 			}
 			finalName = normalized
 			created = append(created, finalName)
@@ -212,7 +221,7 @@ func (s *AgentService) ImportWorkspaceAgentsZIP(raw []byte, mode ImportWorkspace
 	defer func() { _ = os.RemoveAll(snapDir) }()
 	for _, name := range overwritten {
 		if err := copyDir(filepath.Join(s.root, sanitize(name)), filepath.Join(snapDir, sanitize(name))); err != nil {
-			return ImportWorkspaceAgentsResult{}, fmt.Errorf("快照 Agent %q 失败：%w", name, err)
+			return ImportWorkspaceAgentsResult{}, fmt.Errorf("snapshot Agent %q: %w", name, err)
 		}
 	}
 
@@ -238,8 +247,8 @@ func (s *AgentService) ImportWorkspaceAgentsZIP(raw []byte, mode ImportWorkspace
 		}
 		parsed, ok := exports[strings.TrimSpace(origName)]
 		if !ok {
-			importErr = fmt.Errorf("包内缺少 Agent %q 的快照", origName)
-			return ImportWorkspaceAgentsResult{}, fmt.Errorf("导入失败，已整次回滚：%w", importErr)
+			importErr = apperr.New(http.StatusBadRequest, apperr.BundleAgentMissing, fmt.Sprintf("the package has no snapshot of Agent %q", origName), map[string]any{"agent": origName})
+			return ImportWorkspaceAgentsResult{}, errImportRolledBack(importErr)
 		}
 		zipMode := ImportZIPCreate
 		if mode == ImportWorkspaceAgentsOverwrite && containsString(overwritten, finalName) {
@@ -247,7 +256,7 @@ func (s *AgentService) ImportWorkspaceAgentsZIP(raw []byte, mode ImportWorkspace
 		}
 		if _, err := s.applyAgentExport(parsed.export, parsed.files, finalName, zipMode); err != nil {
 			importErr = err
-			return ImportWorkspaceAgentsResult{}, fmt.Errorf("导入失败，已整次回滚：%w", err)
+			return ImportWorkspaceAgentsResult{}, errImportRolledBack(err)
 		}
 	}
 
@@ -283,21 +292,21 @@ func readWorkspaceAgentsManifest(zr *zip.Reader) (workspaceAgentsManifest, error
 		}
 		rc, err := f.Open()
 		if err != nil {
-			return manifest, fmt.Errorf("无法读取 workspace.json：%v", err)
+			return manifest, errZIPRead(f.Name, err)
 		}
 		b, err := io.ReadAll(rc)
 		_ = rc.Close()
 		if err != nil {
-			return manifest, fmt.Errorf("无法读取 workspace.json：%v", err)
+			return manifest, errZIPRead(f.Name, err)
 		}
 		if err := json.Unmarshal(b, &manifest); err != nil {
-			return manifest, fmt.Errorf("workspace.json 格式无效：%v", err)
+			return manifest, errBundleManifestInvalid(err)
 		}
 		if strings.TrimSpace(manifest.Kind) != WorkspaceAgentsBundleKind {
 			return manifest, ErrWorkspaceBundleInvalidKind
 		}
 		if manifest.SchemaVersion != WorkspaceAgentsBundleSchemaVersion {
-			return manifest, fmt.Errorf("%w：%d", ErrWorkspaceBundleBadSchema, manifest.SchemaVersion)
+			return manifest, apperr.New(http.StatusBadRequest, apperr.BundleSchemaUnsupported, fmt.Sprintf("workspace.json schemaVersion %d is not supported", manifest.SchemaVersion), map[string]any{"version": manifest.SchemaVersion})
 		}
 		return manifest, nil
 	}

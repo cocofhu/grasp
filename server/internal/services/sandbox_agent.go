@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -15,14 +16,14 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// agentContainerExtra carries the launch knobs of agent containers (Solo and
-// Agent Studio tests).
+// agentContainerExtra carries the launch knobs of Solo agent containers.
 type agentContainerExtra struct {
 	Repos []models.SessionRepo
+	// Language is the Solo session's frozen Agent language; it selects the
+	// platform rules and skills the sandbox gets.
+	Language lang.Tag
 	// Resident selects Solo ownership callbacks; its idle policy is shared.
 	Resident bool
-	// LaunchKind is solo or test.
-	LaunchKind string
 	// OnEnv receives the env key provenance once the env is final.
 	OnEnv func(sources map[string]string)
 	// OnFail runs after the row is marked as error.
@@ -84,7 +85,7 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 	fail := func(err error) {
 		log.Warn().Err(err).Str("name", name).Uint("id", id).Msg("agent sandbox start failed")
 		s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-			"status": "error", "error": truncErr(err), "cleanup_pending": true, "updated_at": time.Now(),
+			"status": "error", "error": failureText(s.Language(id), err), "cleanup_pending": true, "updated_at": time.Now(),
 		})
 		if extra.Resident {
 			s.releaseSandboxScope(SandboxPurposeSolo, runID, "solo_sandbox_failed")
@@ -125,7 +126,7 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 	if extra.Resident {
 		s.initializeSoloWorkspaceChanges(ctx, sb, threadID)
 	}
-	acp := sb.ACP().WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs))
+	acp := sb.ACP(spec.Language).WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs))
 	if err := acp.Connect(ctx); err != nil {
 		acp.Close()
 		sb.Destroy(context.Background())

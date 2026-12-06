@@ -2,8 +2,10 @@
 import { createApp, defineComponent } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { flushPromises } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadAppMessages } from '@/test/appMessages'
 import pages from '@/locales/zh-CN/pages.json'
+import errors from '@/locales/zh-CN/errors.json'
 import type { SoloCreateBody } from '@/lib/api/apiTypes'
 
 const mocks = vi.hoisted(() => ({
@@ -37,13 +39,15 @@ function mountLauncher() {
       return () => null
     },
   }))
-  app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...pages } } }))
+  app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...pages, ...errors } } }))
   app.mount(document.createElement('div'))
   mountedApps.push(app)
   return launcher
 }
 
 describe('useSoloLauncher', () => {
+  beforeAll(() => loadAppMessages())
+
   beforeEach(() => {
     resetCliCatalog()
     localStorage.clear()

@@ -43,6 +43,7 @@ func TestExportImportZIPRoundTrip(t *testing.T) {
 	err := s.Save(Agent{
 		Name:       "trip",
 		AcpBackend: AcpBackendClaudeCode,
+		Language:   "en",
 		Env:        map[string]string{"APP_URL": "https://gl.example"},
 		MCP:        DefaultPlatformMCP(),
 		Files: []AgentFile{
@@ -73,6 +74,9 @@ func TestExportImportZIPRoundTrip(t *testing.T) {
 	if imported.AcpBackend != AcpBackendClaudeCode {
 		t.Fatalf("acpBackend = %q, want %s", imported.AcpBackend, AcpBackendClaudeCode)
 	}
+	if imported.Language != "en" {
+		t.Fatalf("language = %q, want en", imported.Language)
+	}
 	if len(imported.Files) != 2 {
 		t.Fatalf("files = %d", len(imported.Files))
 	}
@@ -84,6 +88,17 @@ func TestExportImportZIPRoundTrip(t *testing.T) {
 	}
 	if gotBin != string(binary) {
 		t.Fatalf("binary round-trip failed")
+	}
+}
+
+func TestImportZIPRejectsInvalidLanguage(t *testing.T) {
+	s := NewAgentService(t.TempDir())
+	raw := buildTestZip(t, []byte(`{"name":"x","schemaVersion":1,"acpBackend":"cursor","language":"en-US"}`), nil)
+	if _, err := s.ImportZIP(raw, "x", ImportZIPCreate); !errors.Is(err, ErrInvalidAgentLanguage) {
+		t.Fatalf("invalid import language: %v", err)
+	}
+	if s.Exists("x") {
+		t.Fatal("rejected ZIP left an Agent behind")
 	}
 }
 

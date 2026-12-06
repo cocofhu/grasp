@@ -43,7 +43,7 @@ func authenticatedRuntimeEventLog(t *testing.T) (*sandbox.Sandbox, *atomic.Int32
 
 func TestRuntimeEventHistoryAuthAndRetry(t *testing.T) {
 	sb, logins := authenticatedRuntimeEventLog(t)
-	p := &acpProvider{live: map[string]*sandbox.Sandbox{"r|n": sb}}
+	p := &acpProvider{live: map[string]liveNodeSandbox{"r|n": {sb: sb}}}
 	ctx := context.Background()
 	events, live, err := p.LiveNodeEvents(ctx, "r", "n")
 	if err != nil || !live || len(events) != 2 || events[0].Text != "hello-snap" || events[1].Kind != models.AcpKindTimeline {
@@ -54,7 +54,7 @@ func TestRuntimeEventHistoryAuthAndRetry(t *testing.T) {
 		t.Fatalf("live page=%+v live=%v err=%v", page, live, err)
 	}
 	fallback := []models.AcpEvent{{Kind: "message", Text: "streamed fallback"}}
-	if snap := p.snapshotEvents(ctx, sb, fallback); len(snap) != 2 || snap[0].Text != "hello-snap" {
+	if snap := p.snapshotEvents(ctx, "", sb, fallback); len(snap) != 2 || snap[0].Text != "hello-snap" {
 		t.Fatalf("persisted snapshot=%+v", snap)
 	}
 	if logins.Load() != 3 {
@@ -70,7 +70,7 @@ func TestRuntimeEventHistoryAuthAndRetry(t *testing.T) {
 	if _, _, _, live, err := p.LiveNodeEventsPage(ctx, "r", "n", "", 20); err == nil || live {
 		t.Fatalf("page failure hidden: live=%v err=%v", live, err)
 	}
-	if snap := p.snapshotEvents(ctx, sb, fallback); len(snap) != 1 || snap[0].Text != "streamed fallback" {
+	if snap := p.snapshotEvents(ctx, "", sb, fallback); len(snap) != 1 || snap[0].Text != "streamed fallback" {
 		t.Fatalf("fallback lost=%+v", snap)
 	}
 	sb.Password = "runtime-token"
@@ -87,7 +87,7 @@ func TestRuntimeRegistersAuthenticatedTimeline(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			sb, _ := authenticatedRuntimeEventLog(t)
-			p := &acpProvider{live: map[string]*sandbox.Sandbox{}, sessions: map[string]*reactSession{}, timeline: newAcpTimelineStore()}
+			p := &acpProvider{live: map[string]liveNodeSandbox{}, sessions: map[string]*reactSession{}, timeline: newAcpTimelineStore()}
 			req := NodeReq{RunID: "r", NodeID: "n"}
 			if park {
 				p.parkReactSession(req, sb, nil, "")

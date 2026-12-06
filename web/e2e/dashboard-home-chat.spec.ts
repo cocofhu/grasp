@@ -93,6 +93,10 @@ async function mockHomeApis(page: Page) {
 }
 
 test.describe('首页 Chat 启动 Approve 工作流', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('grasp.home.mode', 'workflow'))
+  })
+
   test('加载工作区工作流并可发送', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await mockHomeApis(page)

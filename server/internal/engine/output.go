@@ -6,12 +6,12 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
-
-const outputCompleteMd = "工作流完成。"
 
 var (
 	nodeOutRefRE  = regexp.MustCompile(`^\{\{nodes\.([^.]+)\.outputs\.([^}]+)\}\}$`)
@@ -66,31 +66,25 @@ func structuredArtifactForKey(key string) string {
 	return ""
 }
 
-func cardTitleForNodeRef(c *execCtx, ref outputSourceRef) string {
+// outputKeyTitles names the cards of well-known node outputs.
+var outputKeyTitles = map[string]prompts.Key{
+	"plan":                  prompts.OutputTitlePlan,
+	"clarified_requirement": prompts.OutputTitleClarifiedRequirement,
+	"research":              prompts.OutputTitleResearch,
+	"test_result":           prompts.OutputTitleTestResult,
+	"review":                prompts.OutputTitleReview,
+	"implementation_result": prompts.OutputTitleImplementationResult,
+	"merge_request":         prompts.OutputTitleMergeRequest,
+	"page":                  prompts.OutputTitlePage,
+	"content":               prompts.OutputTitleContent,
+}
+
+func cardTitleForNodeRef(l lang.Tag, c *execCtx, ref outputSourceRef) string {
 	label := eNodeLabel(c, ref.nodeID)
-	key := ref.outputKey
-	switch key {
-	case "plan":
-		return "计划 · " + label
-	case "clarified_requirement":
-		return "需求澄清 · " + label
-	case "research":
-		return "调研 · " + label
-	case "test_result":
-		return "测试结果 · " + label
-	case "review":
-		return "评审结论 · " + label
-	case "implementation_result":
-		return "实现结果 · " + label
-	case "merge_request":
-		return "合并请求 · " + label
-	case "page":
-		return "网页预览 · " + label
-	case "content":
-		return label + " · 文本输出"
-	default:
-		return label + " · " + key
+	if key, ok := outputKeyTitles[ref.outputKey]; ok {
+		return prompts.Text(l, key, prompts.Args{"Label": label})
 	}
+	return label + " · " + ref.outputKey
 }
 
 func eNodeLabel(c *execCtx, nodeID string) string {
@@ -104,12 +98,6 @@ func eNodeLabel(c *execCtx, nodeID string) string {
 	return nodeID
 }
 
-const (
-	failTitleSourceFailed = "来源状态失败"
-	failTitleCancelled    = "来源已取消"
-	failTitleMissingOut   = "缺少可展示产出"
-)
-
 // visualNodePageName is the per-source physical copy of page.html so two visual
 // nodes in one run stay independently addressable. The logical alias page.html
 // is unchanged (Agent write_artifact + gate / single-visual fallback).
@@ -117,11 +105,20 @@ func visualNodePageName(nodeID string) string {
 	return nodeID + "." + mcp.PageArtifactName
 }
 
-func markFailCard(card map[string]any, failTitle, reason string) map[string]any {
-	card["typeTag"] = "来源失败"
+// Output card kinds. Cards saved before these ids carry Chinese labels,
+// which the web client maps to them.
+const (
+	cardKindStructured = "structured"
+	cardKindCustom     = "custom"
+	cardKindMarkdown   = "markdown"
+	cardKindFailed     = "failed"
+)
+
+func markFailCard(l lang.Tag, card map[string]any, failTitle, reason prompts.Key, args prompts.Args) map[string]any {
+	card["typeTag"] = cardKindFailed
 	card["status"] = "failed"
-	card["failTitle"] = failTitle
-	card["errorReason"] = reason
+	card["failTitle"] = prompts.Text(l, failTitle, nil)
+	card["errorReason"] = prompts.Text(l, reason, args)
 	return card
 }
 
@@ -157,6 +154,7 @@ func hasDisplayableNodeOutput(outs map[string]any, key string) bool {
 // Unexecuted (no StateRun), skipped, and non-terminal sources with nothing to
 // show are hidden — they must not become failed cards.
 func (e *Engine) buildOutputCard(c *execCtx, idx int, tmpl string) (map[string]any, bool) {
+	l := c.graph.AgreedLanguage()
 	ref := parseOutputSourceRef(tmpl)
 	card := map[string]any{
 		"index":    idx,
@@ -168,7 +166,7 @@ func (e *Engine) buildOutputCard(c *execCtx, idx int, tmpl string) (map[string]a
 	case "node":
 		card["nodeId"] = ref.nodeID
 		card["outputKey"] = ref.outputKey
-		card["title"] = cardTitleForNodeRef(c, ref)
+		card["title"] = cardTitleForNodeRef(l, c, ref)
 		st := e.nodeLatestStatus(c, ref.nodeID)
 		outs := c.nodeOutputs[ref.nodeID]
 		if st == "" || st == "skipped" {
@@ -178,23 +176,23 @@ func (e *Engine) buildOutputCard(c *execCtx, idx int, tmpl string) (map[string]a
 			return nil, false
 		}
 		if st == "failed" {
-			return markFailCard(card, failTitleSourceFailed, fmt.Sprintf("上游节点状态：%s", st)), true
+			return markFailCard(l, card, prompts.OutputFailSourceFailed, prompts.OutputReasonUpstreamStatus, prompts.Args{"Status": st}), true
 		}
 		if st == "cancelled" {
-			return markFailCard(card, failTitleCancelled, fmt.Sprintf("上游节点状态：%s", st)), true
+			return markFailCard(l, card, prompts.OutputFailSourceCancelled, prompts.OutputReasonUpstreamStatus, prompts.Args{"Status": st}), true
 		}
 		if outs == nil {
-			return markFailCard(card, failTitleMissingOut, "来源已执行完成但没有可供展示的产出"), true
+			return markFailCard(l, card, prompts.OutputFailMissing, prompts.OutputReasonNoOutput, nil), true
 		}
 		val, ok := outs[ref.outputKey]
 		if !ok {
-			return markFailCard(card, failTitleMissingOut, fmt.Sprintf("上游输出键 %q 不存在", ref.outputKey)), true
+			return markFailCard(l, card, prompts.OutputFailMissing, prompts.OutputReasonKeyMissing, prompts.Args{"Key": ref.outputKey}), true
 		}
 		// page→page.html is in OutputKeyToArtifact for artifact naming, but it is a
 		// custom HTML product (no *_json). Exclude it so the dedicated branch below
-		// is reachable and ends up as 自定义产物 + artifactName={nodeId}.page.html.
+		// is reachable and ends up as a custom card with artifactName={nodeId}.page.html.
 		if artName := structuredArtifactForKey(ref.outputKey); artName != "" && ref.outputKey != "page" {
-			card["typeTag"] = "结构化产物"
+			card["typeTag"] = cardKindStructured
 			card["structuredArtifactName"] = artName
 			m := nodereg.BuildManifest()
 			if jsonKey, ok := m.ArtifactToOutputJSON[artName]; ok {
@@ -210,52 +208,52 @@ func (e *Engine) buildOutputCard(c *execCtx, idx int, tmpl string) (map[string]a
 				card["markdown"] = md
 			}
 			if card["jsonSnapshot"] == nil && (card["markdown"] == nil || card["markdown"] == "") {
-				return markFailCard(card, failTitleMissingOut, "结构化产物缺失或为空"), true
+				return markFailCard(l, card, prompts.OutputFailMissing, prompts.OutputReasonStructuredEmpty, nil), true
 			}
 			return card, true
 		}
 		if ref.outputKey == "content" || ref.outputKey == "page" {
 			md := models.VarDisplayText(val)
 			if strings.TrimSpace(md) == "" {
-				return markFailCard(card, failTitleMissingOut, "来源已执行完成但没有可供展示的产出"), true
+				return markFailCard(l, card, prompts.OutputFailMissing, prompts.OutputReasonNoOutput, nil), true
 			}
 			if ref.outputKey == "page" {
-				card["typeTag"] = "自定义产物"
+				card["typeTag"] = cardKindCustom
 				card["artifactName"] = visualNodePageName(ref.nodeID)
 				card["markdown"] = md
 			} else {
-				card["typeTag"] = "Markdown"
+				card["typeTag"] = cardKindMarkdown
 				card["markdown"] = md
 			}
 			return card, true
 		}
 		md := models.VarDisplayText(val)
 		if strings.TrimSpace(md) == "" {
-			return markFailCard(card, failTitleMissingOut, "来源已执行完成但没有可供展示的产出"), true
+			return markFailCard(l, card, prompts.OutputFailMissing, prompts.OutputReasonNoOutput, nil), true
 		}
-		card["typeTag"] = "Markdown"
+		card["typeTag"] = cardKindMarkdown
 		card["markdown"] = md
 		return card, true
 
 	case "artifact":
-		card["title"] = "产物 · " + ref.artifact
+		card["title"] = prompts.Text(l, prompts.OutputTitleArtifact, prompts.Args{"Name": ref.artifact})
 		card["artifactName"] = ref.artifact
 		content, ok := e.store.Get(c.run.ID, ref.artifact)
 		if !ok || strings.TrimSpace(content) == "" {
-			return markFailCard(card, failTitleMissingOut, fmt.Sprintf("产物 %q 不存在或为空", ref.artifact)), true
+			return markFailCard(l, card, prompts.OutputFailMissing, prompts.OutputReasonArtifactMissing, prompts.Args{"Name": ref.artifact}), true
 		}
 		if isKnownStructuredArtifact(ref.artifact) {
-			card["typeTag"] = "结构化产物"
+			card["typeTag"] = cardKindStructured
 			card["structuredArtifactName"] = ref.artifact
 			card["jsonSnapshot"] = content
 			return card, true
 		}
-		card["typeTag"] = "自定义产物"
+		card["typeTag"] = cardKindCustom
 		return card, true
 
 	default:
-		card["title"] = "自定义 · " + tmpl
-		return markFailCard(card, failTitleMissingOut, "无法解析的来源模板"), true
+		card["title"] = prompts.Text(l, prompts.OutputTitleCustom, prompts.Args{"Template": tmpl})
+		return markFailCard(l, card, prompts.OutputFailMissing, prompts.OutputReasonBadTemplate, nil), true
 	}
 }
 
@@ -279,5 +277,5 @@ func (e *Engine) execOutput(c *execCtx, node *models.Node) nodeOutcome {
 		"outputCards": cards,
 		"results":     templates,
 	}
-	return nodeOutcome{status: "completed", outputMd: outputCompleteMd, outputs: outputs}
+	return nodeOutcome{status: "completed", outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.OutputComplete, nil), outputs: outputs}
 }

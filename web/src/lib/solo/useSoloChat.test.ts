@@ -3,6 +3,7 @@ import { createApp, defineComponent, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
+import errors from '@/locales/zh-CN/errors.json'
 import pages from '@/locales/zh-CN/pages.json'
 
 const mocks = vi.hoisted(() => ({
@@ -83,7 +84,7 @@ function mountChat() {
       },
     }),
   )
-  app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...pages } } }))
+  app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...pages, ...errors } } }))
   app.mount(document.createElement('div'))
   return { chat, app, id }
 }

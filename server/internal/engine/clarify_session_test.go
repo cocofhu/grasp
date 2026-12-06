@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -156,7 +157,7 @@ func TestClarifyChoiceReplyDedupedPerRound(t *testing.T) {
 	}
 	if _, err := eng.EnqueueClarifyTurnAs("", run.ID, "clarify", choice, nil, nil); err == nil {
 		t.Fatal("second choice in the same round must be rejected")
-	} else if !strings.Contains(err.Error(), "本轮选择题已提交") {
+	} else if !hasCode(err, apperr.ChoiceAlreadySubmitted) {
 		t.Fatalf("reject message: %v", err)
 	}
 	if _, err := eng.EnqueueClarifyTurnAs("", run.ID, "clarify", "第一条", nil, nil); err != nil {
@@ -333,7 +334,7 @@ func TestClarifyRetryLastRejectsSuccessAgent(t *testing.T) {
 	if err == nil {
 		t.Fatal("retryLast on success agent must fail")
 	}
-	if !strings.Contains(err.Error(), "没有可重试") {
+	if !hasCode(err, apperr.RetryNothing) {
 		t.Fatalf("reject message: %v", err)
 	}
 }

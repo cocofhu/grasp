@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
@@ -71,12 +73,23 @@ func TestRunAgentCodex401InNarrationIsNotLoginFailure(t *testing.T) {
 	}
 }
 
-func TestCodexLoginRepasteMarkInMessage(t *testing.T) {
-	if !strings.Contains(CodexLoginRepasteMessage, CodexLoginRepasteMark) {
-		t.Fatal("CodexLoginRepasteMessage must contain CodexLoginRepasteMark (engine no-retry and web banner key on it)")
+func TestCodexLoginRejectionIsRecognizedInEveryLanguage(t *testing.T) {
+	for _, text := range []string{
+		prompts.Message(lang.ZH, ErrCodexLoginRejected),
+		prompts.Message(lang.EN, ErrCodexLoginRejected),
+		"gateway: " + codexGatewayRepaste,
+		"gateway: " + codexRepasteMark,
+		// The English sandbox runtime writes the English catalog entry verbatim
+		// (sandbox-gateway/sandbox/internal/i18n CodexLoginRepaste).
+		"agent chat: The Codex login expired or cannot be refreshed. Sign in to ChatGPT again with a device code in the workspace credentials, or re-paste the login file (~/.codex/auth.json).",
+		prompts.Message(lang.EN, CodexLoginRejected(errors.New("agent chat: 401"))),
+	} {
+		if !IsCodexAuthRejectionText(text) {
+			t.Errorf("%q must classify as a login rejection", text)
+		}
 	}
-	if !IsCodexAuthRejectionText("gateway: " + CodexLoginRepasteMark) {
-		t.Fatal("the mark alone must classify as a login rejection")
+	if !strings.Contains(codexGatewayRepaste, codexRepasteMark) {
+		t.Fatal("the gateway text must carry the mark older records share")
 	}
 }
 
@@ -102,13 +115,16 @@ func TestAsCodexLoginErr(t *testing.T) {
 	if !errors.Is(wrapped, ErrCodexLoginRejected) || !errors.Is(wrapped, base) {
 		t.Fatalf("wrapped must match both: %v", wrapped)
 	}
-	if !strings.HasPrefix(wrapped.Error(), CodexLoginRepasteMessage) {
-		t.Fatalf("message = %q", wrapped.Error())
+	if got := prompts.Message(lang.EN, wrapped); got != prompts.Message(lang.EN, ErrCodexLoginRejected)+": agent chat: boom" {
+		t.Fatalf("message = %q", got)
 	}
-	carried := errors.New("agent chat: " + CodexLoginRepasteMessage)
+	carried := errors.New("agent chat: " + codexGatewayRepaste)
 	got := asCodexLoginErr(carried)
 	if !errors.Is(got, ErrCodexLoginRejected) || got.Error() != carried.Error() {
 		t.Fatalf("carried message must not repeat: %q", got.Error())
+	}
+	if prompts.Message(lang.EN, got) != prompts.Message(lang.EN, ErrCodexLoginRejected) {
+		t.Fatalf("carried message must render in the reader's language: %q", prompts.Message(lang.EN, got))
 	}
 	if asCodexLoginErr(wrapped) != wrapped {
 		t.Fatal("already wrapped error must be returned as is")

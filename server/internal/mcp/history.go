@@ -7,7 +7,10 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/textutil"
 )
 
 // HistoryProvider is the read-only source the run-history tools read from. It is
@@ -142,6 +145,7 @@ func reviewedLabel(g models.Graph, ids []string) string {
 // decisions and human product edits. Each line is self-labeled with the node
 // and iteration so an agent can tell which gate a decision came from.
 func (h *Host) RunHistory(runID, currentNode string, all, onlyFeedback bool) (string, error) {
+	l := h.ActiveLanguage(runID)
 	if h.history == nil {
 		return "", errors.New("history unavailable")
 	}
@@ -167,35 +171,33 @@ func (h *Host) RunHistory(runID, currentNode string, all, onlyFeedback bool) (st
 		if gate {
 			action, comment := gateFeedback(s)
 			reviewed := reviewedLabel(g, incomingSources(g, s.NodeID))
-			line := fmt.Sprintf("- #%d [门禁 %s「%s」→ 审阶段 %s] 人工意见: action=%s",
-				s.Iteration, s.NodeID, gateTitle(g, s.NodeID), reviewed, action)
+			line := prompts.Text(l, prompts.McpGateLine, prompts.Args{"N": s.Iteration, "Gate": s.NodeID, "Title": gateTitle(g, s.NodeID), "Reviewed": reviewed, "Action": action})
 			if comment != "" {
-				line += " · \"" + trunc(comment, 240) + "\""
+				line += " · \"" + trunc(l, comment, 240) + "\""
 			}
-			lines = append(lines, line+fmt.Sprintf("  (细节: get_history_detail node_id=%s iteration=%d)",
-				s.NodeID, s.Iteration))
+			lines = append(lines, line+prompts.Text(l, prompts.McpDetailHint, prompts.Args{"Node": s.NodeID, "N": s.Iteration}))
 			continue
 		}
-		line := fmt.Sprintf("- #%d [节点 %s「%s」] %s", s.Iteration, s.NodeID, nodeLabel(g, s.NodeID), s.Status)
+		line := prompts.Text(l, prompts.McpNodeLine, prompts.Args{"N": s.Iteration, "Node": s.NodeID, "Label": nodeLabel(g, s.NodeID), "Status": s.Status})
 		if s.Error != "" {
-			line += " · 错误: " + trunc(s.Error, 160)
+			line += prompts.Text(l, prompts.McpLineError, prompts.Args{"Error": trunc(l, s.Error, 160)})
 		} else if sum := firstLine(s.OutputMd); sum != "" {
-			line += " — " + trunc(sum, 140)
+			line += " — " + trunc(l, sum, 140)
 		}
 		lines = append(lines, line)
 	}
 
-	lines = append(lines, traceHistoryLines(run, g, currentNode, all, onlyFeedback)...)
+	lines = append(lines, traceHistoryLines(l, run, g, currentNode, all, onlyFeedback)...)
 
 	if len(lines) == 0 {
-		return "(暂无相关历史)", nil
+		return prompts.Text(l, prompts.McpEmpty, nil), nil
 	}
-	scope := "当前阶段相关"
+	scope := prompts.Text(l, prompts.McpScopeStage, nil)
 	if all {
-		scope = "全部"
+		scope = prompts.Text(l, prompts.McpScopeAll, nil)
 	}
-	header := fmt.Sprintf("运行历史(%s,共 %d 条;历次人工反馈务必遵守,不要回退已确认的意见):\n", scope, len(lines))
-	return header + strings.Join(foldHistoryLines(lines), "\n") + "\n", nil
+	header := prompts.Text(l, prompts.McpHeader, prompts.Args{"Scope": scope, "Count": len(lines)})
+	return header + strings.Join(foldHistoryLines(l, lines), "\n") + "\n", nil
 }
 
 // traceHistoryLines renders the run-trace entries that carry history an agent
@@ -205,7 +207,7 @@ func (h *Host) RunHistory(runID, currentNode string, all, onlyFeedback bool) (st
 // never read here, so a node re-run after a rollback had no way to learn that
 // it was sent back, on which attempt, or why. Scope follows the rollback
 // target, because that is the node about to run again.
-func traceHistoryLines(run models.Run, g models.Graph, currentNode string, all, onlyFeedback bool) []string {
+func traceHistoryLines(l lang.Tag, run models.Run, g models.Graph, currentNode string, all, onlyFeedback bool) []string {
 	var out []string
 	for _, te := range run.Trace {
 		switch te.Event {
@@ -215,8 +217,7 @@ func traceHistoryLines(run models.Run, g models.Graph, currentNode string, all, 
 					continue
 				}
 			}
-			out = append(out, fmt.Sprintf("- [门禁 %s「%s」] 人改产物: %s",
-				te.NodeID, gateTitle(g, te.NodeID), trunc(te.Detail, 240)))
+			out = append(out, prompts.Text(l, prompts.McpArtifactEditLine, prompts.Args{"Gate": te.NodeID, "Title": gateTitle(g, te.NodeID), "Detail": trunc(l, te.Detail, 240)}))
 		case "rollback":
 			// A rollback is a machine routing decision, not human feedback.
 			if onlyFeedback {
@@ -225,8 +226,7 @@ func traceHistoryLines(run models.Run, g models.Graph, currentNode string, all, 
 			if !all && (currentNode == "" || te.To != currentNode) {
 				continue
 			}
-			out = append(out, fmt.Sprintf("- [回退 %s「%s」→ %s「%s」] %s",
-				te.NodeID, nodeLabel(g, te.NodeID), te.To, nodeLabel(g, te.To), trunc(te.Detail, 240)))
+			out = append(out, prompts.Text(l, prompts.McpRollbackLine, prompts.Args{"From": te.NodeID, "FromLabel": nodeLabel(g, te.NodeID), "To": te.To, "ToLabel": nodeLabel(g, te.To), "Detail": trunc(l, te.Detail, 240)}))
 		}
 	}
 	return out
@@ -236,7 +236,7 @@ func traceHistoryLines(run models.Run, g models.Graph, currentNode string, all, 
 // contiguous middle run of lines rather than a suffix: the earliest constraints
 // and the newest instructions are the two things an agent must not miss, and a
 // plain truncation would always sacrifice one of them.
-func foldHistoryLines(lines []string) []string {
+func foldHistoryLines(l lang.Tag, lines []string) []string {
 	total := 0
 	for _, l := range lines {
 		total += len(l) + 1
@@ -265,8 +265,7 @@ func foldHistoryLines(lines []string) []string {
 	if omitted <= 0 {
 		return lines
 	}
-	marker := fmt.Sprintf("- …省略第 %d–%d 条,用 read_artifact 或 get_history_detail 逐条查看",
-		head+1, head+omitted)
+	marker := prompts.Text(l, prompts.McpFolded, prompts.Args{"First": head + 1, "Last": head + omitted})
 	out := make([]string, 0, head+tail+1)
 	out = append(out, lines[:head]...)
 	out = append(out, marker)
@@ -278,6 +277,7 @@ func foldHistoryLines(lines []string) []string {
 // form) verbatim; every execution shows status/error/output/vars, and
 // includeLog appends the event log.
 func (h *Host) ExecutionDetail(runID, nodeID string, iteration int, includeLog bool) (string, error) {
+	l := h.ActiveLanguage(runID)
 	if h.history == nil {
 		return "", errors.New("history unavailable")
 	}
@@ -301,37 +301,34 @@ func (h *Host) ExecutionDetail(runID, nodeID string, iteration int, includeLog b
 		}
 	}
 	if chosen == nil {
-		return "", errors.New("未找到该节点的执行记录")
+		return "", prompts.NewError(prompts.McpDetailNotFound, nil)
 	}
 
 	var b strings.Builder
 	if isGateType(chosen.NodeType) {
-		b.WriteString(fmt.Sprintf("门禁 %s「%s」· 审阶段 %s · 第%d次\n",
-			chosen.NodeID, gateTitle(g, chosen.NodeID),
-			reviewedLabel(g, incomingSources(g, chosen.NodeID)), chosen.Iteration))
+		b.WriteString(prompts.Text(l, prompts.McpDetailGate, prompts.Args{"Gate": chosen.NodeID, "Title": gateTitle(g, chosen.NodeID), "Reviewed": reviewedLabel(g, incomingSources(g, chosen.NodeID)), "N": chosen.Iteration}))
 		action, comment := gateFeedback(*chosen)
-		b.WriteString("人工决定: " + action + "\n")
+		b.WriteString(prompts.Text(l, prompts.McpDetailAction, prompts.Args{"Action": action}))
 		if comment != "" {
-			b.WriteString("人工填写: " + comment + "\n")
+			b.WriteString(prompts.Text(l, prompts.McpDetailComment, prompts.Args{"Comment": comment}))
 		}
 	} else {
-		b.WriteString(fmt.Sprintf("节点 %s「%s」· 第%d次 · 状态 %s\n",
-			chosen.NodeID, nodeLabel(g, chosen.NodeID), chosen.Iteration, chosen.Status))
+		b.WriteString(prompts.Text(l, prompts.McpDetailNode, prompts.Args{"Node": chosen.NodeID, "Label": nodeLabel(g, chosen.NodeID), "N": chosen.Iteration, "Status": chosen.Status}))
 	}
 	if chosen.Error != "" {
-		b.WriteString("错误: " + trunc(chosen.Error, 800) + "\n")
+		b.WriteString(prompts.Text(l, prompts.McpDetailError, prompts.Args{"Error": trunc(l, chosen.Error, 800)}))
 	}
 	if strings.TrimSpace(chosen.OutputMd) != "" {
-		b.WriteString("\n输出摘要:\n" + trunc(chosen.OutputMd, 1500) + "\n")
+		b.WriteString(prompts.Text(l, prompts.McpDetailOutput, prompts.Args{"Output": trunc(l, chosen.OutputMd, 1500)}))
 	}
 	if len(chosen.Outputs) > 0 {
-		b.WriteString("\n关键输出: " + truncJSON(chosen.Outputs, 1000) + "\n")
+		b.WriteString(prompts.Text(l, prompts.McpDetailOutputs, prompts.Args{"Outputs": truncJSON(l, chosen.Outputs, 1000)}))
 	}
 	if len(chosen.VarsSnapshot) > 0 {
-		b.WriteString("变量快照: " + truncJSON(chosen.VarsSnapshot, 1000) + "\n")
+		b.WriteString(prompts.Text(l, prompts.McpDetailVars, prompts.Args{"Vars": truncJSON(l, chosen.VarsSnapshot, 1000)}))
 	}
 	if includeLog && len(chosen.Events) > 0 {
-		b.WriteString("\n事件日志:\n")
+		b.WriteString(prompts.Text(l, prompts.McpDetailEvents, nil))
 		for _, e := range chosen.Events {
 			line := strings.TrimSpace(e.Title)
 			if line == "" {
@@ -340,7 +337,7 @@ func (h *Host) ExecutionDetail(runID, nodeID string, iteration int, includeLog b
 			if line == "" {
 				continue
 			}
-			b.WriteString(fmt.Sprintf("- [%s] %s\n", e.Kind, trunc(line, 200)))
+			b.WriteString(fmt.Sprintf("- [%s] %s\n", e.Kind, trunc(l, line, 200)))
 		}
 	}
 	return b.String(), nil
@@ -350,21 +347,21 @@ func (h *Host) ExecutionDetail(runID, nodeID string, iteration int, includeLog b
 
 // trunc shortens s to max runes, appending an elision marker with the original
 // length so a truncated debugging value is still self-describing.
-func trunc(s string, max int) string {
+func trunc(l lang.Tag, s string, max int) string {
 	r := []rune(s)
 	if len(r) <= max {
 		return s
 	}
-	return string(r[:max]) + fmt.Sprintf("…(共%d字)", len(r))
+	return string(r[:max]) + prompts.Text(l, prompts.McpTruncated, prompts.Args{"Runes": len(r)})
 }
 
 // truncJSON marshals v to compact JSON then truncates it.
-func truncJSON(v any, max int) string {
+func truncJSON(l lang.Tag, v any, max int) string {
 	b, err := json.Marshal(v)
 	if err != nil {
-		return trunc(fmt.Sprint(v), max)
+		return trunc(l, textutil.AgentSecretLiterals.Redact(fmt.Sprint(v)), max)
 	}
-	return trunc(string(b), max)
+	return trunc(l, string(textutil.AgentSecretLiterals.RedactBytes(b)), max)
 }
 
 // firstLine returns the first non-empty line of s (for compact summaries).

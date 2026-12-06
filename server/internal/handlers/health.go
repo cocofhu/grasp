@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/version"
@@ -54,7 +55,7 @@ func (h *Handlers) Health(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{
 			"status":                  "shutting_down",
 			"ready":                   false,
-			"message":                 "服务正在关闭，不接受新请求",
+			"message":                 "server is shutting down and not accepting new requests",
 			"grace_remaining_seconds": h.Shutdown.GraceRemainingSeconds(),
 		})
 		return
@@ -68,7 +69,7 @@ func (h *Handlers) Health(c *gin.Context) {
 			c.JSON(http.StatusServiceUnavailable, gin.H{
 				"status":  "db_error",
 				"ready":   false,
-				"message": "数据库不可用: " + err.Error(),
+				"message": "database unavailable: " + err.Error(),
 			})
 			return
 		}
@@ -89,7 +90,7 @@ func (h *Handlers) Live(c *gin.Context) {
 // Query: timezone=IANA (preferred), utcOffsetMinutes=int (fallback, east of UTC positive).
 func (h *Handlers) PlatformStatus(c *gin.Context) {
 	if h.Dash == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "dashboard unavailable"})
+		writeError(c, apperr.New(http.StatusInternalServerError, apperr.DashboardUnavailable, "dashboard unavailable", nil))
 		return
 	}
 	q := services.PlatformStatusQuery{
@@ -98,7 +99,7 @@ func (h *Handlers) PlatformStatus(c *gin.Context) {
 	if raw := strings.TrimSpace(c.Query("utcOffsetMinutes")); raw != "" {
 		mins, err := strconv.Atoi(raw)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid utcOffsetMinutes"})
+			writeError(c, apperr.New(http.StatusBadRequest, apperr.UTCOffsetInvalid, "invalid utcOffsetMinutes", nil))
 			return
 		}
 		q.UTCOffsetMinutes = &mins
@@ -106,11 +107,10 @@ func (h *Handlers) PlatformStatus(c *gin.Context) {
 	st, err := h.Dash.PlatformStatus(c.Request.Context(), q)
 	if err != nil {
 		if errors.Is(err, services.ErrInvalidTokenStatsTimezone) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			writeErrorStatus(c, http.StatusBadRequest, err)
 			return
 		}
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeError(c, err)
 		return
 	}
 	st.RunningCount += h.workingWaitingRunCount()

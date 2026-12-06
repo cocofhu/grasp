@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -14,7 +15,7 @@ func TestPreviewReplyKeepsRecordedStatisticsWithoutPrivateConfiguration(t *testi
 	usage := &models.TokenUsage{InputTokens: 123, OutputTokens: 45}
 	execution := &models.ChatExecution{AgentName: "Recorded Agent", Backend: "opencode", ModelID: "recorded-model",
 		ConfigurationID: "private-configuration", ReasoningEffort: "high", StartedAt: time.Now().Add(-34 * time.Second)}
-	row := previewSoloRow(models.SoloMessage{ID: "reply", Role: "assistant", Content: "Reply", CreatedAt: time.Now(),
+	row := previewSoloRow(lang.ZH, models.SoloMessage{ID: "reply", Role: "assistant", Content: "Reply", CreatedAt: time.Now(),
 		Execution: execution, Usage: usage, DurationMs: 34000,
 		UsageByModel: models.TokenUsageByModel{"recorded-model": {InputTokens: 123, OutputTokens: 45, Source: models.TokenUsageSourceUpstream}}})
 	wire, err := json.Marshal(row)
@@ -29,11 +30,11 @@ func TestPreviewReplyKeepsRecordedStatisticsWithoutPrivateConfiguration(t *testi
 	if strings.Contains(string(wire), "private-configuration") || strings.Contains(string(wire), "configurationId") {
 		t.Fatalf("private execution field leaked: %s", wire)
 	}
-	legacy := previewSoloRow(models.SoloMessage{ID: "legacy", Role: "assistant", Content: "Old reply"})
+	legacy := previewSoloRow(lang.ZH, models.SoloMessage{ID: "legacy", Role: "assistant", Content: "Old reply"})
 	if legacy.Execution != nil || legacy.Usage != nil || legacy.UsageByModel != nil {
 		t.Fatal("legacy reply acquired fabricated metadata")
 	}
-	zero := previewSoloRow(models.SoloMessage{Role: "assistant", Usage: &models.TokenUsage{}})
+	zero := previewSoloRow(lang.ZH, models.SoloMessage{Role: "assistant", Usage: &models.TokenUsage{}})
 	if zero.Usage == nil {
 		t.Fatal("explicitly reported zero usage became unreported")
 	}

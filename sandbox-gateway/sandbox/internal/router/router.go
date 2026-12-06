@@ -69,8 +69,9 @@ func New(deps *Dependencies) *gin.Engine {
 	desktopControl := desktop.NewControlStore(desktopPaths, nil)
 	r.GET("/api/desktop/status", handler.DesktopStatus(deps.Chats, desktopPaths, desktopControl))
 	r.PUT("/api/desktop/control", handler.DesktopControl(deps.Chats, desktopPaths, desktopControl))
-	r.GET("/api/desktop/clipboard", handler.DesktopClipboardState())
-	r.PUT("/api/desktop/clipboard", handler.DesktopClipboard(handler.WriteDesktopClipboard))
+	var clipboard handler.ClipboardMonitor
+	r.GET("/api/desktop/clipboard", clipboard.State)
+	r.PUT("/api/desktop/clipboard", clipboard.Set(handler.WriteDesktopClipboard))
 
 	// SPA 回退：未知 GET 仍回 index
 	r.NoRoute(func(c *gin.Context) {
@@ -106,7 +107,7 @@ func corsMiddleware() gin.HandlerFunc {
 func Serve(addr string, e *gin.Engine) error {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return fmt.Errorf("监听 %s: %w", addr, err)
+		return fmt.Errorf("listen on %s: %w", addr, err)
 	}
 
 	srv := &http.Server{
@@ -123,7 +124,7 @@ func Serve(addr string, e *gin.Engine) error {
 		errCh <- nil
 	}()
 
-	log.Printf("acp-bridge 已启动 http://%s（web: 磁盘 · Ctrl+C 优雅退出）", addr)
+	log.Printf("acp-bridge started at http://%s (web: disk · Ctrl+C exits gracefully)", addr)
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
@@ -132,16 +133,16 @@ func Serve(addr string, e *gin.Engine) error {
 	case err := <-errCh:
 		return err
 	case <-quit:
-		log.Println("acp-bridge: 收到退出信号，正在关闭…")
+		log.Println("acp-bridge: got an exit signal, shutting down…")
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(ctx); err != nil {
-			return fmt.Errorf("关闭服务: %w", err)
+			return fmt.Errorf("shut down the server: %w", err)
 		}
 		if err := <-errCh; err != nil {
 			return err
 		}
-		log.Println("acp-bridge: 已退出")
+		log.Println("acp-bridge: exited")
 		return nil
 	}
 }

@@ -80,7 +80,7 @@ func (f *desktopFixture) bridge(t *testing.T) (string, int) {
 				return
 			}
 			f.clipboard <- body.Text
-			w.WriteHeader(http.StatusNoContent)
+			_, _ = w.Write([]byte(`{"generation":"x11","revision":8,"owned":true}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -217,15 +217,17 @@ func TestDesktopClipboardWriterRequiresSoloOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f.h.desktopClipboardWriter(row, "bob") != nil {
+	if opts := f.h.desktopClipboardOptions(row, "bob"); opts.setClipboard != nil || opts.clipboardState != nil {
 		t.Fatal("non-owner received a VNC clipboard writer")
 	}
-	write := f.h.desktopClipboardWriter(row, "alice")
+	opts := f.h.desktopClipboardOptions(row, "alice")
+	write := opts.setClipboard
 	if write == nil {
 		t.Fatal("owner did not receive a VNC clipboard writer")
 	}
-	if err := write(t.Context(), "沙箱 🙂"); err != nil {
-		t.Fatal(err)
+	state, err := write(t.Context(), "沙箱 🙂")
+	if err != nil || state != (sandbox.DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}) {
+		t.Fatalf("clipboard write: %+v, %v", state, err)
 	}
 	select {
 	case got := <-f.clipboard:
@@ -238,10 +240,13 @@ func TestDesktopClipboardWriterRequiresSoloOwner(t *testing.T) {
 	if err := f.db.Delete(&session).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := write(t.Context(), "expired ownership"); err == nil || len(f.clipboard) != 0 {
+	if _, err := write(t.Context(), "expired ownership"); err == nil || len(f.clipboard) != 0 {
 		t.Fatalf("writer must reject after the Solo session is removed, got %v", err)
 	}
-	if f.h.desktopClipboardWriter(&models.Sandbox{Purpose: services.SandboxPurposeSolo}, "alice") != nil {
+	if _, err := opts.clipboardState(t.Context(), sandbox.DesktopClipboardState{}); err == nil {
+		t.Fatal("clipboard state must reject after the Solo session is removed")
+	}
+	if f.h.desktopClipboardOptions(&models.Sandbox{Purpose: services.SandboxPurposeSolo}, "alice").setClipboard != nil {
 		t.Fatal("Solo sandbox without a session received a clipboard writer")
 	}
 }

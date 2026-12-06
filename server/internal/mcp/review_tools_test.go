@@ -23,7 +23,7 @@ func TestReviewPhaseKeepsDeclaredToolset(t *testing.T) {
 	store := &memStore{}
 	h := NewHost(store)
 	tok := grantScope(h, "r1")
-	h.SetActiveNode("r1", "impl", capsImplement)
+	h.SetActiveNode("r1", "impl", capsImplement, "")
 
 	for _, review := range []bool{false, true} {
 		h.SetActiveReview("r1", review)
@@ -47,7 +47,7 @@ func TestReviewPhaseKeepsDeclaredToolset(t *testing.T) {
 func TestReviewPhaseNotForOtherNodeTypes(t *testing.T) {
 	h := NewHost(&memStore{})
 	tok := grantScope(h, "r1")
-	h.SetActiveNode("r1", "t1", capsTestReview)
+	h.SetActiveNode("r1", "t1", capsTestReview, "")
 	h.SetActiveReview("r1", true)
 	if txt, isErr := reviewCall(t, h, tok, "set_plan", reviewPlanArgs); !isErr {
 		t.Fatalf("test node is not a review agent: %q", txt)
@@ -61,7 +61,7 @@ func TestOwnProductWriteStaysOnActiveNode(t *testing.T) {
 	if _, err := store.Save("r1", "plan_old", PlanArtifactName, "json", `{"goals":[]}`); err != nil {
 		t.Fatal(err)
 	}
-	h.SetActiveNode("r1", "plan_new", capsWriting(models.SchemaPlan))
+	h.SetActiveNode("r1", "plan_new", capsWriting(models.SchemaPlan), "")
 	if txt, isErr := reviewCall(t, h, tok, "set_plan", reviewPlanArgs); isErr {
 		t.Fatalf("set_plan: %q", txt)
 	}

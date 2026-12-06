@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func TestParsePlanGoalsOnly(t *testing.T) {
@@ -17,7 +19,7 @@ func TestParsePlanGoalsOnly(t *testing.T) {
 	if doc.Architecture != nil || doc.DataDesign != nil || doc.Interaction != nil || doc.TestDesign != "" {
 		t.Fatalf("design sections should be absent: %+v", doc)
 	}
-	md := RenderPlanMarkdown(string(mustPlanJSON(doc)))
+	md := RenderPlanMarkdown(lang.ZH, string(mustPlanJSON(doc)))
 	if strings.Contains(md, "设计区") || strings.Contains(md, "Architecture") {
 		t.Fatalf("goals-only markdown should not include design section:\n%s", md)
 	}
@@ -77,7 +79,7 @@ func TestParsePlanFullSixSections(t *testing.T) {
 	if doc.TestDesign != "S1-S7" {
 		t.Fatalf("test_design=%q", doc.TestDesign)
 	}
-	md := RenderPlanMarkdown(string(mustPlanJSON(doc)))
+	md := RenderPlanMarkdown(lang.ZH, string(mustPlanJSON(doc)))
 	for _, want := range []string{"设计区", "Architecture", "Data design", "Interfaces", "Components", "Interaction", "Test design", "flowchart LR", "field `title`"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown missing %q:\n%s", want, md)
@@ -101,7 +103,7 @@ func TestParsePlanAllNotApplicable(t *testing.T) {
 	if doc.Architecture.Summary != "不涉及" || doc.TestDesign != "不涉及" {
 		t.Fatalf("NA placeholders lost: %+v", doc)
 	}
-	md := RenderPlanMarkdown(string(mustPlanJSON(doc)))
+	md := RenderPlanMarkdown(lang.ZH, string(mustPlanJSON(doc)))
 	if !strings.Contains(md, "不涉及") {
 		t.Fatalf("markdown should show 不涉及:\n%s", md)
 	}
@@ -187,7 +189,7 @@ func TestPlanCoverageDenominatorIgnoresDesign(t *testing.T) {
 	if len(leaves) != 2 {
 		t.Fatalf("coverage denominator want 2 got %d (%v)", len(leaves), leaves)
 	}
-	ok, reason := PlanCoverageOK(`{"cases":[{"name":"a","status":"passed"}],"plan_coverage":[
+	ok, reason := PlanCoverageOK(lang.ZH, `{"cases":[{"name":"a","status":"passed"}],"plan_coverage":[
 		{"plan_id":"g1.1","passed":true,"evidence":"ok","cases":["a"]},
 		{"plan_id":"g1.2","passed":true,"evidence":"ok","cases":["a"]}
 	]}`, planJSON)
@@ -372,7 +374,7 @@ func TestParsePlanMultiDiagrams(t *testing.T) {
 		if len(doc.Interaction.Diagrams) != 1 || doc.Interaction.Diagrams[0].Kind != "sequence" {
 			t.Fatalf("ix diagrams: %+v", doc.Interaction.Diagrams)
 		}
-		md := RenderPlanMarkdown(string(mustPlanJSON(doc)))
+		md := RenderPlanMarkdown(lang.ZH, string(mustPlanJSON(doc)))
 		if !strings.Contains(md, "flowchart") || !strings.Contains(md, "总览") {
 			t.Fatalf("markdown should list kind/title:\n%s", md)
 		}
@@ -395,7 +397,7 @@ func TestParsePlanMultiDiagrams(t *testing.T) {
 		if len(doc.Architecture.Diagrams) != 2 {
 			t.Fatalf("want 2 diagrams, got %+v", doc.Architecture.Diagrams)
 		}
-		md := RenderPlanMarkdown(string(mustPlanJSON(doc)))
+		md := RenderPlanMarkdown(lang.ZH, string(mustPlanJSON(doc)))
 		if !strings.Contains(md, "activity") || !strings.Contains(md, "审批活动") || !strings.Contains(md, "approve") {
 			t.Fatalf("markdown missing kind/title/scope:\n%s", md)
 		}

@@ -3,10 +3,11 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/rs/zerolog/log"
 )
 
@@ -45,6 +46,8 @@ type OutcomeValidateIn struct {
 	NodeID   string
 	NodeType string
 	Outcome  NodeOutcome
+	// Language is the node's; a rejection message renders in it.
+	Language lang.Tag
 }
 
 // OutcomeValidateOut is the validator result.
@@ -71,7 +74,7 @@ func (DefaultOutcomeValidator) Validate(_ context.Context, in OutcomeValidateIn)
 	if st != OutcomeSuccess && st != OutcomeFailed {
 		return OutcomeValidateOut{
 			Accept:  false,
-			Message: "status 必须是 success 或 failed",
+			Message: prompts.Text(in.Language, prompts.McpOutcomeStatusInvalid, nil),
 		}, nil
 	}
 	return OutcomeValidateOut{Accept: true}, nil
@@ -255,11 +258,11 @@ func workflowOnlyTool(name string) bool {
 // listedTools returns the MCP tools/list payload: only the tools the active
 // Agent may call, and no node_complete before a clarify dialogue is confirmed.
 func (h *Host) listedTools(runID string) []map[string]any {
-	caps := h.ActiveCaps(runID)
+	node, caps, l := h.activeBinding(runID)
 	solo := strings.HasPrefix(runID, models.SoloArtifactRunPrefix)
 	hideOutcome := h.hideNodeComplete(runID)
 	var out []map[string]any
-	for _, t := range artifactTools() {
+	for _, t := range artifactTools(l) {
 		name, _ := t["name"].(string)
 		if (solo && workflowOnlyTool(name)) || (name == "node_complete" && hideOutcome) || !toolListed(caps, name) {
 			continue
@@ -271,28 +274,27 @@ func (h *Host) listedTools(runID string) []map[string]any {
 	hasFiles := h.artifactFiles != nil
 	h.mu.RUnlock()
 	if hasFiles {
-		out = append(out, fileTools()...)
+		out = append(out, fileTools(l)...)
 	}
 	if hasConversationHistory {
-		node := h.ActiveNode(runID)
 		if solo && node == "solo" {
-			out = append(out, conversationHistoryTool())
+			out = append(out, conversationHistoryTool(l))
 		}
 		// Listed for every Solo run and workflow node: CLIs rarely refetch
 		// tools/list, and the first @ may arrive turns after the CLI started.
 		// Workflow reads are limited to references pinned on the same run.
 		if h.referenceReader() != nil && node != "" && node != "mcp" {
-			out = append(out, referenceTool())
+			out = append(out, referenceTool(l))
 		}
 	}
-	if h.credentialToolsListed(runID) {
-		out = append(out, credentialTools()...)
+	if h.credentialBroker() != nil && credentialToolsAllowed(runID, node, caps) {
+		out = append(out, credentialTools(l)...)
 	}
 	if !solo && h.pageToolsListed(runID) {
-		out = append(out, pageTools()...)
+		out = append(out, pageTools(l)...)
 	}
 	if !solo && h.liveToolListed(runID) {
-		out = append(out, liveTools()...)
+		out = append(out, liveTools(l)...)
 	}
 	return out
 }
@@ -431,7 +433,7 @@ func (h *Host) ValidateOutcome(ctx context.Context, in OutcomeValidateIn) (Outco
 func ParseNodeOutcome(args map[string]any) (NodeOutcome, error) {
 	st := strings.TrimSpace(strings.ToLower(asString(args["status"])))
 	if st != OutcomeSuccess && st != OutcomeFailed {
-		return NodeOutcome{}, fmt.Errorf("status 必须是 success 或 failed")
+		return NodeOutcome{}, prompts.NewError(prompts.McpStatusInvalid, nil)
 	}
 	o := NodeOutcome{
 		Status:  st,
@@ -512,10 +514,10 @@ func validateHandoff(o NodeOutcome, targets []models.HandoffTarget) error {
 		return nil
 	}
 	if o.Handoff == "" {
-		return fmt.Errorf("缺少 handoff:本节点的下游是 %s,无论 success 还是 failed 都必须在 handoff 里给下游写交接说明(做了什么、结果在哪、下游要注意什么;失败时写清卡在哪、下游如何接手)", models.HandoffTargetsText(targets))
+		return prompts.NewError(prompts.McpHandoffMissing, prompts.Args{"Targets": models.HandoffTargets(targets)})
 	}
 	if n := len([]rune(o.Handoff)); n > models.HandoffMaxRunes {
-		return fmt.Errorf("handoff 过长(%d 字),请精简到 %d 字以内,细节放进产物", n, models.HandoffMaxRunes)
+		return prompts.NewError(prompts.McpHandoffTooLong, prompts.Args{"Runes": n, "Max": models.HandoffMaxRunes})
 	}
 	return nil
 }

@@ -2,9 +2,11 @@ package structured
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // MergeRequestArtifactName is the delivery product: one MR/PR per changed repo.
@@ -44,14 +46,14 @@ type mergeRequestDoc struct {
 func ParseMergeRequest(args map[string]any) (mergeRequestDoc, error) {
 	var doc mergeRequestDoc
 	if err := decodeArgs(args, &doc); err != nil {
-		return doc, fmt.Errorf("解析合并请求失败: %w", err)
+		return doc, prompts.NewError(prompts.ProductMergeRequestParse, prompts.Args{"Err": err})
 	}
 	doc.Summary = strings.TrimSpace(doc.Summary)
 	if doc.Summary == "" {
-		return doc, errors.New("summary 不能为空")
+		return doc, prompts.NewError(prompts.ProductSummaryRequired, nil)
 	}
 	if len(doc.Items) == 0 {
-		return doc, errors.New("items 至少需要 1 条(每个有改动的仓库一条)")
+		return doc, prompts.NewError(prompts.ProductMergeRequestItemsRequired, nil)
 	}
 	items := make([]mergeRequestItem, 0, len(doc.Items))
 	for i, it := range doc.Items {
@@ -69,7 +71,7 @@ func ParseMergeRequest(args map[string]any) (mergeRequestDoc, error) {
 			{"targetBranch", it.TargetBranch},
 		} {
 			if field.val == "" {
-				return doc, fmt.Errorf("%s.%s 不能为空", path, field.name)
+				return doc, prompts.NewError(prompts.ProductMergeRequestFieldRequired, prompts.Args{"Path": path, "Field": field.name})
 			}
 		}
 		switch it.Provider {
@@ -77,15 +79,15 @@ func ParseMergeRequest(args map[string]any) (mergeRequestDoc, error) {
 			it.Provider = MRProviderOther
 		case MRProviderGitHub, MRProviderGitLab, MRProviderOther:
 		default:
-			return doc, fmt.Errorf("%s.provider 须为 github|gitlab|other", path)
+			return doc, prompts.NewError(prompts.ProductMergeRequestProviderInvalid, prompts.Args{"Path": path})
 		}
 		switch it.State {
 		case MRStateCreated, MRStateReused, MRStateMerged, MRStateUnsupported:
 		default:
-			return doc, fmt.Errorf("%s.state 须为 created|reused|merged|unsupported", path)
+			return doc, prompts.NewError(prompts.ProductMergeRequestStateInvalid, prompts.Args{"Path": path})
 		}
 		if it.State != MRStateUnsupported && it.URL == "" {
-			return doc, fmt.Errorf("%s.url 不能为空(仅 state=unsupported 时可省略)", path)
+			return doc, prompts.NewError(prompts.ProductMergeRequestURLRequired, prompts.Args{"Path": path})
 		}
 		items = append(items, it)
 	}
@@ -93,15 +95,15 @@ func ParseMergeRequest(args map[string]any) (mergeRequestDoc, error) {
 	return doc, nil
 }
 
-var mrStateLabels = map[string]string{
-	MRStateCreated:     "已创建",
-	MRStateReused:      "已复用",
-	MRStateMerged:      "已合并",
-	MRStateUnsupported: "不支持",
+var mrStateLabels = map[string]prompts.Key{
+	MRStateCreated:     prompts.MarkdownMRCreated,
+	MRStateReused:      prompts.MarkdownMRReused,
+	MRStateMerged:      prompts.MarkdownMRMerged,
+	MRStateUnsupported: prompts.MarkdownMRUnsupported,
 }
 
 // RenderMergeRequestMarkdown renders merge_request.json. Raw content on parse error.
-func RenderMergeRequestMarkdown(content string) string {
+func RenderMergeRequestMarkdown(l lang.Tag, content string) string {
 	var doc mergeRequestDoc
 	if json.Unmarshal([]byte(content), &doc) != nil || strings.TrimSpace(doc.Summary) == "" {
 		return content
@@ -109,15 +111,15 @@ func RenderMergeRequestMarkdown(content string) string {
 	var b strings.Builder
 	b.WriteString(strings.TrimSpace(doc.Summary) + "\n")
 	if len(doc.Items) > 0 {
-		b.WriteString("\n#### 合并请求\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownMergeRequests, nil))
 		for _, it := range doc.Items {
-			state := mrStateLabels[it.State]
-			if state == "" {
-				state = it.State
+			state := it.State
+			if key, ok := mrStateLabels[it.State]; ok {
+				state = prompts.Text(l, key, nil)
 			}
 			fmt.Fprintf(&b, "- **%s** `%s` → `%s` · %s", it.Repo, it.SourceBranch, it.TargetBranch, state)
 			if it.URL != "" {
-				fmt.Fprintf(&b, " · [%s](%s)", mrLinkLabel(it.Provider), it.URL)
+				fmt.Fprintf(&b, " · [%s](%s)", mrLinkLabel(l, it.Provider), it.URL)
 			}
 			if it.Note != "" {
 				b.WriteString(" — " + it.Note)
@@ -128,13 +130,13 @@ func RenderMergeRequestMarkdown(content string) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-func mrLinkLabel(provider string) string {
+func mrLinkLabel(l lang.Tag, provider string) string {
 	switch provider {
 	case MRProviderGitHub:
 		return "PR"
 	case MRProviderGitLab:
 		return "MR"
 	default:
-		return "链接"
+		return prompts.Text(l, prompts.MarkdownLink, nil)
 	}
 }

@@ -23,11 +23,11 @@ func main() {
 	log.SetPrefix("")
 	log.SetOutput(logging.StdBridge())
 
-	listen := flag.String("listen", "0.0.0.0:8765", "HTTP 监听地址（对外服务可用 0.0.0.0:端口，勿写 0.0.0.1）")
-	ginMode := flag.String("gin-mode", "debug", "Gin 模式: debug | release | test")
-	webDir := flag.String("web", "web", "前端静态目录：内含 index.html 与 static/（相对当前工作目录或绝对路径）")
-	password := flag.String("password", "", "访问口令；非空时必须先登录。也可设环境变量 ACP_BRIDGE_PASSWORD（优先级低于本参数）")
-	model := flag.String("model", "", "默认 Agent 模型（如 claude-sonnet），各会话可在页面另选。也可设环境变量 ACP_BRIDGE_MODEL（优先级低于本参数）")
+	listen := flag.String("listen", "0.0.0.0:8765", "HTTP listen address (use 0.0.0.0:<port> to serve outside; not 0.0.0.1)")
+	ginMode := flag.String("gin-mode", "debug", "Gin mode: debug | release | test")
+	webDir := flag.String("web", "web", "Static web directory containing index.html and static/ (relative to the working directory, or absolute)")
+	password := flag.String("password", "", "Access password; when set, sign-in is required. ACP_BRIDGE_PASSWORD also sets it, with lower priority than this flag")
+	model := flag.String("model", "", "Default Agent model (such as claude-sonnet); each session can pick another in the page. ACP_BRIDGE_MODEL also sets it, with lower priority than this flag")
 	flag.Parse()
 
 	authPassword := strings.TrimSpace(*password)

@@ -5,12 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 
 	"github.com/google/uuid"
@@ -20,18 +24,21 @@ import (
 
 // ErrLiveOpen blocks 确认并流转 while Live variant previews are still in
 // source (a session not yet accepted or discarded, or leftover markers).
-var ErrLiveOpen = errors.New("还有未采用或放弃的 Live 变体,请先在预览页采用或放弃(或选择「全部放弃」)后再确认")
+var ErrLiveOpen = apperr.New(http.StatusConflict, apperr.LiveOpen, "some Live variants are neither adopted nor discarded", nil)
 
 // ErrLiveScanFailed blocks confirm when Live is on but the worktree cannot
 // be scanned. Fail closed so leftover data-grasp-live markers cannot ship.
-var ErrLiveScanFailed = errors.New("无法确认预览页 Live 标记已清除,请稍后重试确认")
+var ErrLiveScanFailed = apperr.New(http.StatusConflict, apperr.LiveScanFailed, "could not verify that the Live markers were cleared", nil)
 
 // ErrLiveDisabled means the node is not a supported IP-direct node with Live on.
-var ErrLiveDisabled = errors.New("该节点未开启 Live 变体")
+var ErrLiveDisabled = apperr.New(http.StatusBadRequest, apperr.LiveDisabled, "Live variants are not enabled for this node", nil)
 
 // ErrLiveBusy rejects a replacing page generate while the agent is still
 // working on a candidate set.
-var ErrLiveBusy = errors.New("当前候选正在处理中,请稍候再发送")
+var ErrLiveBusy = apperr.New(http.StatusConflict, apperr.LiveBusy, "this candidate is still being processed", nil)
+
+var errNoReviewConversation = apperr.New(http.StatusBadRequest, apperr.ReviewConversationMissing, "no react conversation", nil)
+var ErrReactAlreadyDone = apperr.New(http.StatusBadRequest, apperr.AlreadyDone, "react already done", nil)
 
 const liveScanTimeout = 40 * time.Second
 
@@ -112,10 +119,13 @@ func (e *Engine) reviewConvOpen(runID, nodeID string) error {
 	var conv models.ReactConversation
 	if err := e.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
 		Order("iteration desc, id desc").First(&conv).Error; err != nil {
-		return errors.New("no react conversation")
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errNoReviewConversation
+		}
+		return err
 	}
 	if conv.Done {
-		return errors.New("react already done")
+		return ErrReactAlreadyDone
 	}
 	return nil
 }
@@ -130,13 +140,14 @@ func (e *Engine) ReactLiveAs(owner, runID, nodeID string, ev models.LiveEvent) (
 // ReactLiveWithAttachmentsAs preserves attachments and annotations when the
 // chat composer sends a Live request instead of an ordinary reply.
 func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev models.LiveEvent, images []models.PromptImage, annotations []models.ReactAnnotation) (*models.LiveSession, error) {
+	l := e.nodeLanguageOf(runID, nodeID)
 	if e.IsHalted() {
-		return nil, errors.New("server is shutting down")
+		return nil, errServerHalting
 	}
 	if strings.TrimSpace(ev.Op) == models.LiveOpGenerate && strings.TrimSpace(ev.Scope) == "page" && strings.TrimSpace(ev.Prompt) == "" && (len(images) > 0 || len(annotations) > 0) {
-		ev.Prompt = "根据所附图片和标注，在页面中生成可比较的设计候选"
+		ev.Prompt = prompts.Text(l, prompts.LiveAttachmentsDefaultPrompt, nil)
 	}
-	if err := ev.Normalize(); err != nil {
+	if err := ev.Normalize(l); err != nil {
 		return nil, err
 	}
 	if !e.LiveEnabled(runID, nodeID) {
@@ -168,18 +179,18 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 	if cur == nil {
 		var other models.LiveSession
 		if e.db.Where("id = ?", ev.SID).First(&other).Error == nil {
-			return nil, errors.New("Live 会话 id 已被使用")
+			return nil, prompts.NewError(prompts.LiveSidTaken, nil)
 		}
 	}
 	state := ""
 	if cur != nil {
 		state = cur.State
 		if ev.Op == models.LiveOpSteer && cur.Mode != "steer" {
-			return nil, errors.New("整页调整不能复用元素变体会话")
+			return nil, prompts.NewError(prompts.LiveSteerReuse, nil)
 		}
 		if ev.Op == models.LiveOpAccept && cur.State == models.LiveStateFailed {
 			if !cur.RetryAccept || ev.Variant != cur.Selected {
-				return nil, errors.New("只能重试之前未完成的采用目标")
+				return nil, prompts.NewError(prompts.LiveAcceptRetryOnly, nil)
 			}
 			// The wrapper (and page LiveCtx) may already be gone. Retry the
 			// durable adoption request, never the page's later knob values.
@@ -188,7 +199,7 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 		}
 		if ev.Op == models.LiveOpAccept || (ev.Op == models.LiveOpRefine && ev.Count == 0) {
 			if !liveVariantExists(cur, ev.Variant) {
-				return nil, errors.New("指定的变体不存在")
+				return nil, prompts.NewError(prompts.LiveVariantMissing, nil)
 			}
 		}
 		if ev.Op == models.LiveOpDiscard && cur.Mode == "steer" && cur.State == models.LiveStateFailed {
@@ -222,7 +233,7 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 	if cur == nil && ev.Op != models.LiveOpSteer {
 		for _, o := range e.LiveSessions(runID, nodeID, true) {
 			if o.Mode != "steer" && !(ev.Replace && o.State == models.LiveStateDiscarding) {
-				return nil, fmt.Errorf("还有一个未完成的 Live 变体(%s),请先采用或放弃", o.Summary)
+				return nil, prompts.NewError(prompts.LiveOpenSession, prompts.Args{"Summary": o.Summary})
 			}
 		}
 	}
@@ -244,9 +255,9 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 		}
 		if ev.Element != nil {
 			sess.Selector = ev.Element.Selector
-			sess.Summary = models.LiveSummary(ev.Element)
+			sess.Summary = models.LiveSummary(l, ev.Element)
 		} else if ev.Scope == "page" {
-			sess.Summary = "页面候选"
+			sess.Summary = prompts.Text(l, prompts.LivePageCandidates, nil)
 		}
 	} else {
 		cp := *cur
@@ -280,13 +291,13 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 		return nil, err
 	}
 
-	effective := models.RenderLiveEvent(ev, sess)
-	if block := models.RenderAnnotations(annotations); block != "" {
+	effective := models.RenderLiveEvent(l, ev, sess)
+	if block := models.RenderAnnotations(l, annotations); block != "" {
 		effective += "\n" + block
 	}
 	item := &reviewQueueItem{
 		ID:          uuid.NewString(),
-		Text:        models.LiveEventText(ev, sess),
+		Text:        models.LiveEventText(l, ev, sess),
 		Effective:   effective,
 		Images:      images,
 		Annotations: annotations,
@@ -328,8 +339,9 @@ func (e *Engine) ReactReplyLiveCtxWithIDAs(owner, runID, nodeID, clientMessageID
 }
 
 func (e *Engine) reactReplyLiveCtx(owner, runID, nodeID, clientMessageID, text string, images []models.PromptImage, annotations []models.ReactAnnotation, ctx *models.LiveCtx, allowLive bool, refs ...models.MessageReference) error {
+	l := e.nodeLanguageOf(runID, nodeID)
 	if e.IsHalted() {
-		return errors.New("server is shutting down")
+		return errServerHalting
 	}
 	var sess *models.LiveSession
 	var err error
@@ -346,7 +358,7 @@ func (e *Engine) reactReplyLiveCtx(owner, runID, nodeID, clientMessageID, text s
 		return e.reactReply(owner, runID, nodeID, text, images, annotations, false, false, false, clientMessageID, refs...)
 	}
 	if strings.TrimSpace(text) == "" && len(images) == 0 && len(annotations) == 0 && len(refs) == 0 {
-		return errors.New("text, images, or annotations required")
+		return errEmptyReply
 	}
 	if err := e.reviewConvOpen(runID, nodeID); err != nil {
 		return err
@@ -361,7 +373,7 @@ func (e *Engine) reactReplyLiveCtx(owner, runID, nodeID, clientMessageID, text s
 	if err != nil {
 		return fmt.Errorf("ingest attachments: %w", err)
 	}
-	effective := renderReviewHuman(text, annotations)
+	effective := renderReviewHuman(l, text, annotations)
 	item := &reviewQueueItem{
 		ID: uuid.NewString(), Text: text, Images: images, Annotations: annotations,
 		References: refs, ReferenceUser: referencesSender(refs),
@@ -369,7 +381,7 @@ func (e *Engine) reactReplyLiveCtx(owner, runID, nodeID, clientMessageID, text s
 	}
 	if sess != nil {
 		if !liveVariantExists(sess, ctx.Current) {
-			return errors.New("当前变体不存在")
+			return prompts.NewError(prompts.LiveCurrentVariantMissing, nil)
 		}
 		params, err := models.NormalizeLiveParams(ctx.Params)
 		if err != nil {
@@ -379,9 +391,9 @@ func (e *Engine) reactReplyLiveCtx(owner, runID, nodeID, clientMessageID, text s
 		if allowLive {
 			item.LiveChat = snapshot
 			item.Live = &models.LiveRef{SID: snapshot.SID, Op: models.LiveOpRefine, Variant: snapshot.Current}
-			effective = models.RenderLiveCtx(*snapshot, sess) + "\n" + effective
+			effective = models.RenderLiveCtx(l, *snapshot, sess) + "\n" + effective
 		} else {
-			effective = fmt.Sprintf("## Live 上下文(仅评论)\n当前查看会话 `%s` 的变体 %d。本链接不能操作 Live:不要调用 live_update、采用或放弃变体。\n", sess.ID, snapshot.Current) + effective
+			effective = prompts.Text(l, prompts.LiveContextCommentOnly, prompts.Args{"SID": sess.ID, "N": snapshot.Current}) + effective
 		}
 	}
 	item.Effective = effective
@@ -413,6 +425,7 @@ func (e *Engine) activeLiveChat(runID, nodeID string) (*models.LiveCtx, bool) {
 }
 
 func (e *Engine) failCancelledQueuedLive(runID, nodeID, sid string) {
+	l := e.nodeLanguageOf(runID, nodeID)
 	e.liveMu.Lock()
 	defer e.liveMu.Unlock()
 	sess, err := e.liveSession(runID, nodeID, sid)
@@ -422,7 +435,7 @@ func (e *Engine) failCancelledQueuedLive(runID, nodeID, sid string) {
 	switch sess.State {
 	case models.LiveStateGenerating, models.LiveStateRefining, models.LiveStateAccepting, models.LiveStateDiscarding:
 		sess.State = models.LiveStateFailed
-		sess.Error = "请求尚未执行时已取消;可重试或关闭失败请求"
+		sess.Error = prompts.Text(l, prompts.LiveCancelledBeforeRun, nil)
 		if err := e.db.Save(sess).Error; err != nil {
 			log.Warn().Err(err).Str("sid", sid).Msg("cancel queued live session")
 			return
@@ -479,14 +492,15 @@ func (e *Engine) DiscardAllLiveAs(owner, runID, nodeID string) (int, error) {
 // ApplyLiveReport applies a live_update call from the node's agent
 // (implements mcp.LiveUpdater).
 func (e *Engine) ApplyLiveReport(runID, nodeID string, u mcp.LiveReport) (*models.LiveSession, error) {
+	l := e.nodeLanguageOf(runID, nodeID)
 	u.SID = strings.TrimSpace(u.SID)
 	u.State = strings.TrimSpace(u.State)
 	if !models.ValidLiveSID(u.SID) {
-		return nil, errors.New("session_id 无效")
+		return nil, prompts.NewError(prompts.LiveReportSidInvalid, nil)
 	}
 	chat, denied := e.activeLiveChat(runID, nodeID)
 	if denied {
-		return nil, errors.New("当前链接权限不允许操作 Live 变体")
+		return nil, prompts.NewError(prompts.LiveReportNotAllowed, nil)
 	}
 	e.liveMu.Lock()
 	defer e.liveMu.Unlock()
@@ -495,25 +509,25 @@ func (e *Engine) ApplyLiveReport(runID, nodeID string, u mcp.LiveReport) (*model
 		return nil, err
 	}
 	if sess == nil {
-		return nil, fmt.Errorf("没有 Live 会话 %s", u.SID)
+		return nil, prompts.NewError(prompts.LiveReportNoSession, prompts.Args{"SID": u.SID})
 	}
 	if u.State == models.LiveStateAccepting || u.State == models.LiveStateRefining {
 		if chat == nil || chat.SID != sess.ID || !liveVariantExists(sess, chat.Current) {
-			return nil, errors.New("开始采用或修改需要当前 Chat 消息的 Live 上下文")
+			return nil, prompts.NewError(prompts.LiveReportNeedsContext, nil)
 		}
 		target := chat.Current
 		if u.Variant != 0 {
 			target = u.Variant
 		}
 		if !liveVariantExists(sess, target) {
-			return nil, errors.New("指定的变体不存在")
+			return nil, prompts.NewError(prompts.LiveVariantMissing, nil)
 		}
 		if u.State == models.LiveStateAccepting && target != chat.Current {
-			return nil, errors.New("请先切换到要采用的变体并重新发送采用消息,以保留该变体的最终参数")
+			return nil, prompts.NewError(prompts.LiveReportSwitchFirst, nil)
 		}
 		if u.State == models.LiveStateAccepting && sess.State == models.LiveStateAccepting {
 			if sess.Selected != chat.Current {
-				return nil, errors.New("正在采用另一个变体")
+				return nil, prompts.NewError(prompts.LiveReportOtherAccepting, nil)
 			}
 			return sess, nil // repeated begin must not replace the frozen knobs
 		}
@@ -522,7 +536,7 @@ func (e *Engine) ApplyLiveReport(runID, nodeID string, u mcp.LiveReport) (*model
 		return nil, err
 	}
 	if u.State == models.LiveStateDone && sess.Mode != "steer" {
-		return nil, errors.New("候选生成必须报告 ready 并等待用户采用或放弃")
+		return nil, prompts.NewError(prompts.LiveReportCandidatesReady, nil)
 	}
 	if u.State == models.LiveStateRefining {
 		sess.RetryAccept = false
@@ -556,7 +570,7 @@ func (e *Engine) ApplyLiveReport(runID, nodeID string, u mcp.LiveReport) (*model
 	if u.State == models.LiveStateFailed {
 		sess.Error = clipString(strings.TrimSpace(u.Error), 2000)
 		if sess.Error == "" {
-			sess.Error = "Agent 未能完成"
+			sess.Error = prompts.Text(l, prompts.LiveAgentFailed, nil)
 		}
 	}
 	if u.State == models.LiveStateReady {
@@ -579,13 +593,13 @@ func liveReadyVariantsError(sess *models.LiveSession, fromState string) error {
 		return nil
 	}
 	if len(sess.Variants) == 0 {
-		return errors.New("state=ready 时需要 variants(每个变体的编号与标签)")
+		return prompts.NewError(prompts.LiveReadyNeedsVariants, nil)
 	}
 	if sess.Mode != "replace" || sess.Selector != "" {
 		return nil
 	}
 	if fromState == models.LiveStateFailed {
-		return errors.New("页面候选已失败,请先重试修改,或放弃后重新生成")
+		return prompts.NewError(prompts.LiveCandidatesFailed, nil)
 	}
 	if fromState == models.LiveStateGenerating {
 		count := sess.Count
@@ -593,13 +607,13 @@ func liveReadyVariantsError(sess *models.LiveSession, fromState string) error {
 			count = 3 // same default as LiveEvent.Normalize
 		}
 		if count < models.LiveMinVariants || count > models.LiveMaxVariants {
-			return errors.New("页面候选请求的变体数量无效")
+			return prompts.NewError(prompts.LiveCandidatesCountInvalid, nil)
 		}
 		if len(sess.Variants) != count {
-			return fmt.Errorf("页面候选需要 %d 个变体,实际报告 %d 个;请补齐后重新报告", count, len(sess.Variants))
+			return prompts.NewError(prompts.LiveCandidatesCountMismatch, prompts.Args{"Want": count, "Got": len(sess.Variants)})
 		}
 	} else if len(sess.Variants) < models.LiveMinVariants {
-		return errors.New("页面候选至少需要两个变体供用户选择")
+		return prompts.NewError(prompts.LiveCandidatesTooFew, nil)
 	}
 	return nil
 }
@@ -633,7 +647,7 @@ func (e *Engine) settleLiveAfterTurn(runID, nodeID, sid string, interrupted bool
 	if sess == nil || sess.State != before.State || !sess.UpdatedAt.Equal(before.UpdatedAt) {
 		return // moved on (a live_update or a new request) while we scanned
 	}
-	next, msg := settleLiveState(sess, present, scanned, interrupted)
+	next, msg := settleLiveState(e.nodeLanguageOf(runID, nodeID), sess, present, scanned, interrupted)
 	sess.State = next
 	sess.Error = msg
 	if !models.LiveStateOpen(next) {
@@ -644,12 +658,12 @@ func (e *Engine) settleLiveAfterTurn(runID, nodeID, sid string, interrupted bool
 }
 
 // settleLiveState is the pure decision behind settleLiveAfterTurn.
-func settleLiveState(sess *models.LiveSession, present, scanned, interrupted bool) (string, string) {
+func settleLiveState(l lang.Tag, sess *models.LiveSession, present, scanned, interrupted bool) (string, string) {
 	if sess.Mode == "steer" && interrupted {
-		return models.LiveStateFailed, "整页调整已中断;可重试或关闭失败请求(保留已有改动)"
+		return models.LiveStateFailed, prompts.Text(l, prompts.LiveSteerInterrupted, nil)
 	}
 	if !scanned {
-		return models.LiveStateFailed, "Agent 没有报告结果,且无法检查源码中的标记"
+		return models.LiveStateFailed, prompts.Text(l, prompts.LiveNoReportNoScan, nil)
 	}
 	switch sess.State {
 	case models.LiveStateGenerating, models.LiveStateRefining:
@@ -658,28 +672,28 @@ func settleLiveState(sess *models.LiveSession, present, scanned, interrupted boo
 		}
 		if present && !interrupted && len(sess.Variants) > 0 {
 			if err := liveReadyVariantsError(sess, sess.State); err != nil {
-				return models.LiveStateFailed, err.Error()
+				return models.LiveStateFailed, prompts.Message(l, err)
 			}
 			return models.LiveStateReady, ""
 		}
 		if present {
-			return models.LiveStateFailed, "Agent 没有报告变体列表;可以放弃后重试"
+			return models.LiveStateFailed, prompts.Text(l, prompts.LiveNoVariantList, nil)
 		}
 		if interrupted {
-			return models.LiveStateFailed, "本轮已中断,没有生成变体"
+			return models.LiveStateFailed, prompts.Text(l, prompts.LiveInterruptedNoVariants, nil)
 		}
-		return models.LiveStateFailed, "Agent 没有写入变体"
+		return models.LiveStateFailed, prompts.Text(l, prompts.LiveNoVariantsWritten, nil)
 	case models.LiveStateAccepting:
 		if interrupted {
-			return models.LiveStateFailed, "采用已中断;请检查页面和源码后再决定采用或放弃"
+			return models.LiveStateFailed, prompts.Text(l, prompts.LiveAcceptInterrupted, nil)
 		}
 		if present {
-			return models.LiveStateFailed, "采用后源码里仍有预览标记"
+			return models.LiveStateFailed, prompts.Text(l, prompts.LiveMarkersAfterAccept, nil)
 		}
 		return models.LiveStateAccepted, ""
 	default: // discarding
 		if present {
-			return models.LiveStateFailed, "放弃后源码里仍有预览标记"
+			return models.LiveStateFailed, prompts.Text(l, prompts.LiveMarkersAfterDiscard, nil)
 		}
 		return models.LiveStateDiscarded, ""
 	}
@@ -707,8 +721,9 @@ func (e *Engine) liveMarkerPresent(runID, nodeID, sid string) (present, scanned 
 
 // Prepare only when this queued generation actually starts: preceding ordinary
 // turns may still be cloning the repository. Never initialize during accept or
-// confirm, when a leftover marker must not become a new baseline.
-func (e *Engine) prepareLiveTurn(ctx context.Context, runID, nodeID string, item *reviewQueueItem) error {
+// confirm, when a leftover marker must not become a new baseline. l is the
+// node's language, for the guard's message to its Agent.
+func (e *Engine) prepareLiveTurn(ctx context.Context, l lang.Tag, runID, nodeID string, item *reviewQueueItem) error {
 	if item.Live == nil || (item.Live.Op != models.LiveOpGenerate && item.Live.Op != models.LiveOpInsert && item.Live.Op != models.LiveOpSteer) {
 		return nil
 	}
@@ -720,7 +735,7 @@ func (e *Engine) prepareLiveTurn(ctx context.Context, runID, nodeID string, item
 		}
 	}
 	if sc, ok := e.provider.(runtime.LiveMarkerScanner); ok {
-		sc.InstallLiveGuard(ctx, runID, nodeID)
+		sc.InstallLiveGuard(ctx, runID, nodeID, l)
 	}
 	return nil
 }

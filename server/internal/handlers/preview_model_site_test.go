@@ -1,0 +1,58 @@
+package handlers
+
+import (
+	"encoding/json"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/services"
+	"github.com/gin-gonic/gin"
+)
+
+func TestPreviewModelCatalogKeysCodeBuddyListsBySite(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, err := database.OpenSQLiteTest(t.TempDir() + "/site.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &Handlers{ModelConfigurations: services.NewModelConfigurationService(db), ModelConnections: services.NewModelConnectionService(db)}
+	groups := map[string]modelrouting.Binding{
+		"ioa-group":    {Kind: "platform", CredentialID: "k", ModelID: "claude-sonnet-5", ToolSettings: modelrouting.ToolSettings{Site: "ioa"}},
+		"legacy-group": {Kind: "platform", CredentialID: "k", ModelID: "deepseek-v4.1-flash"},
+	}
+	for id, binding := range groups {
+		if err := db.Create(&models.ModelConfiguration{ID: id, State: "active", Backend: services.AcpBackendCodeBuddy, Binding: binding}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	agent := services.Agent{Name: "site-agent", AcpBackend: services.AcpBackendCodeBuddy, ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "ioa-group", ConfigurationIDs: []string{"ioa-group", "legacy-group"}}}
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest("GET", "/model-catalog", nil)
+	h.writePreviewModelCatalog(c, agent, true)
+
+	var body struct {
+		Configurations []modelrouting.Configuration  `json:"configurations"`
+		CliModels      map[string][]clicatalog.Model `json:"cliModels"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("%v: %s", err, w.Body.String())
+	}
+	if len(body.CliModels["codebuddy@ioa"]) == 0 || body.CliModels["codebuddy@ioa"][0].ID != "claude-sonnet-5" {
+		t.Fatalf("iOA list missing: %v", body.CliModels)
+	}
+	if len(body.CliModels["codebuddy"]) == 0 || body.CliModels["codebuddy"][0].ID != "deepseek-v4.1-flash" {
+		t.Fatalf("default list missing: %v", body.CliModels)
+	}
+	for _, configuration := range body.Configurations {
+		want := groups[configuration.ID].ToolSettings.Site
+		if configuration.Binding.ToolSettings.Site != want || configuration.Binding.CredentialID != "" {
+			t.Fatalf("%s: site %q credential %q", configuration.ID, configuration.Binding.ToolSettings.Site, configuration.Binding.CredentialID)
+		}
+	}
+}

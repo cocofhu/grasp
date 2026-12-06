@@ -8,6 +8,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -21,24 +22,23 @@ type TeamRoleTemplate struct {
 	ID          string `json:"id"`
 	EmbedName   string `json:"embedName"`
 	RoleLabelZH string `json:"roleLabelZh"`
-	Summary     string `json:"summary"`
 	// Capabilities is the template's declared capability set (from agent.json).
 	Capabilities *models.AgentCapabilities `json:"capabilities,omitempty"`
 }
 
 // TeamEngineerTemplates are the built-in workflow Agents, in workflow order.
 var TeamEngineerTemplates = []TeamRoleTemplate{
-	{ID: "clarify", EmbedName: "ClarifyAgent", RoleLabelZH: "需求澄清", Summary: "多轮对话澄清需求、写出计划;缺陷时查清根因,可启动应用演示"},
-	{ID: "implement", EmbedName: "ImplementAgent", RoleLabelZH: "实现", Summary: "按计划实现、测试、提交并推送工作分支"},
-	{ID: "test_review", EmbedName: "TestReviewAgent", RoleLabelZH: "测试评审", Summary: "执行测试并做代码评审,两项都通过才放行,可启动应用预览"},
-	{ID: "deliver", EmbedName: "DeliverAgent", RoleLabelZH: "交付", Summary: "测试评审通过后合入目标分支并创建或复用 MR/PR"},
+	{ID: "clarify", EmbedName: "ClarifyAgent", RoleLabelZH: "需求澄清"},
+	{ID: "implement", EmbedName: "ImplementAgent", RoleLabelZH: "实现"},
+	{ID: "test_review", EmbedName: "TestReviewAgent", RoleLabelZH: "测试评审"},
+	{ID: "deliver", EmbedName: "DeliverAgent", RoleLabelZH: "交付"},
 }
 
 // AllCreateTemplates returns the built-in templates with their capabilities.
 func AllCreateTemplates() []TeamRoleTemplate {
 	out := make([]TeamRoleTemplate, 0, len(TeamEngineerTemplates))
 	for _, t := range TeamEngineerTemplates {
-		if tmpl, err := loadTeamAgentTemplate(t.EmbedName); err == nil {
+		if tmpl, err := loadTeamAgentTemplate(t.EmbedName, lang.ZH); err == nil {
 			t.Capabilities = tmpl.Capabilities
 		}
 		out = append(out, t)
@@ -62,7 +62,17 @@ func EngineerDisplayName(prefix, roleLabelZH string) string {
 	return strings.TrimSpace(prefix) + strings.TrimSpace(roleLabelZH)
 }
 
-func loadTeamAgentTemplate(embedName string) (Agent, error) {
+// templateWorkDir is the role pack workspace for language l. The Chinese
+// originals keep the Agent workspace name; translations sit beside them.
+func templateWorkDir(l lang.Tag) string {
+	if l = lang.OrDefault(l); l != lang.ZH {
+		return WorkDirName + "." + string(l)
+	}
+	return WorkDirName
+}
+
+// loadTeamAgentTemplate loads a role pack with its workspace in language l.
+func loadTeamAgentTemplate(embedName string, l lang.Tag) (Agent, error) {
 	embedName = strings.TrimSpace(embedName)
 	if embedName == "" {
 		return Agent{}, fmt.Errorf("empty team template name")
@@ -76,7 +86,7 @@ func loadTeamAgentTemplate(embedName string) (Agent, error) {
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		return Agent{}, fmt.Errorf("parse team embed agent.json for %s: %w", embedName, err)
 	}
-	files, err := readTeamEmbedWorkspaceFiles(path.Join(teamEmbedRoot, embedName, WorkDirName))
+	files, err := readTeamEmbedWorkspaceFiles(path.Join(teamEmbedRoot, embedName, templateWorkDir(l)))
 	if err != nil {
 		return Agent{}, err
 	}
@@ -105,14 +115,18 @@ func loadTeamAgentTemplate(embedName string) (Agent, error) {
 }
 
 // ApplyCreateTemplate overlays an embedded role pack onto a new Agent.
-// Workspace files come from the pack; any client-supplied files (e.g. auth config)
-// are merged on top. Request env/MCP/backend overlay pack defaults.
+// Workspace files come from the pack in the Agent's language; any
+// client-supplied files (e.g. auth config) are merged on top. Request
+// env/MCP/backend overlay pack defaults.
 func ApplyCreateTemplate(templateID string, agent *Agent) error {
 	role, ok := TeamRoleByID(templateID)
 	if !ok {
 		return fmt.Errorf("unknown templateId %s", templateID)
 	}
-	tmpl, err := loadTeamAgentTemplate(role.EmbedName)
+	if err := validateAgentLanguage(agent.Language); err != nil {
+		return err
+	}
+	tmpl, err := loadTeamAgentTemplate(role.EmbedName, lang.Tag(agent.Language))
 	if err != nil {
 		return err
 	}
@@ -207,12 +221,14 @@ func loadDefaultWorkflowEnvelope() (models.ExportEnvelope, error) {
 	return env, nil
 }
 
-// onboardingTemplateAgent loads a built-in template as the Agent onboarding saves.
-func onboardingTemplateAgent(role TeamRoleTemplate) (Agent, error) {
-	tmpl, err := loadTeamAgentTemplate(role.EmbedName)
+// onboardingTemplateAgent loads a built-in template as the Agent onboarding
+// saves, speaking the wizard's language.
+func onboardingTemplateAgent(role TeamRoleTemplate, l lang.Tag) (Agent, error) {
+	tmpl, err := loadTeamAgentTemplate(role.EmbedName, l)
 	if err != nil {
 		return Agent{}, err
 	}
+	tmpl.Language = string(l)
 	tmpl.Env = stripTokenKeysFromEnvMap(tmpl.Env)
 	return tmpl, nil
 }

@@ -5,21 +5,24 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/chatcmd"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-func appendContextCommand(messages []models.ReactMessage, item *reviewQueueItem) []models.ReactMessage {
+// appendContextCommand records a context command and its acknowledgement in
+// the node's language l.
+func appendContextCommand(l lang.Tag, messages []models.ReactMessage, item *reviewQueueItem) []models.ReactMessage {
 	human := models.ReactMessage{
 		Role: "human", Text: item.Text, At: time.Now().Format(time.RFC3339), TurnID: item.ID,
 		ClientMessageID: item.ClientMessageID, GateNodeID: item.GateNodeID, ContextCommand: item.Command.Name,
 	}
 	ack := human
-	ack.Role, ack.Text, ack.Outcome = "agent", chatcmd.Scheduled(item.Command.Name), models.OutcomeOK
+	ack.Role, ack.Text, ack.Outcome = "agent", chatcmd.Scheduled(l, item.Command.Name), models.OutcomeOK
 	return append(messages, human, ack)
 }
 
 func (e *Engine) saveContextCommand(ctx context.Context, conv *models.ReactConversation, item *reviewQueueItem) (bool, error) {
-	conv.Messages = appendContextCommand(conv.Messages, item)
+	conv.Messages = appendContextCommand(e.nodeLanguageOf(conv.RunID, conv.NodeID), conv.Messages, item)
 	if err := e.db.WithContext(ctx).Model(conv).Select("Messages").Updates(conv).Error; err != nil {
 		return ctx.Err() != nil, err
 	}

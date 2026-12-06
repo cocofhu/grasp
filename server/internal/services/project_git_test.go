@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -28,8 +29,8 @@ func TestProjectValidatesCredentialAndCommitAuthor(t *testing.T) {
 		in   ProjectInput
 		code string
 	}{
-		{ProjectInput{CredentialID: "gone"}, "credential_invalid"},
-		{ProjectInput{CredentialID: "gl"}, "credential_invalid"},
+		{ProjectInput{CredentialID: "gone"}, "credential_missing"},
+		{ProjectInput{CredentialID: "gl"}, "credential_host_mismatch"},
 		{ProjectInput{CommitName: "Ada <ada@example.com>"}, "commit_name_invalid"},
 		{ProjectInput{CommitName: "Ada\nLovelace"}, "commit_name_invalid"},
 		{ProjectInput{CommitName: strings.Repeat("a", 121)}, "commit_name_invalid"},
@@ -52,7 +53,7 @@ func TestProjectValidatesCredentialAndCommitAuthor(t *testing.T) {
 		t.Fatalf("project = %+v", p)
 	}
 	in.RepoURL = "git@github.com:team/web.git"
-	if _, err := s.Update(p.ID, in); projectErrCode(err) != "credential_invalid" {
+	if _, err := s.Update(p.ID, in); projectErrCode(err) != "credential_protocol_mismatch" {
 		t.Fatalf("token kept on an SSH address: %v", err)
 	}
 	in.CredentialID = ""
@@ -114,10 +115,10 @@ func TestWorkflowSaveValidatesBoundRepos(t *testing.T) {
 	if len(got.Defaults.Repos) != 1 || got.Defaults.Repos[0] != (models.RepoChoice{ProjectID: web.ID, Branch: "dev"}) {
 		t.Fatalf("repos = %+v", got.Defaults.Repos)
 	}
-	for _, bad := range []models.RepoChoice{{ProjectID: "missing"}, {ProjectID: web.ID, Branch: "a b"}} {
+	for code, bad := range map[string]models.RepoChoice{apperr.WorkflowRepoNotFound: {ProjectID: "missing"}, apperr.BranchInvalidRepo: {ProjectID: web.ID, Branch: "a b"}} {
 		next := got
 		next.Defaults = &models.WorkflowDefaults{Repos: []models.RepoChoice{bad}}
-		if err := workflows.Save(&next); !errors.Is(err, ErrWorkflowRepo) {
+		if err := workflows.Save(&next); !hasCode(err, code) {
 			t.Fatalf("%+v: err = %v", bad, err)
 		}
 	}

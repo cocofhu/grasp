@@ -152,7 +152,7 @@ func TestReprimeGitCatalogReplacesEnvironmentIdentity(t *testing.T) {
 		}
 		env[key] = string(value)
 	}
-	if !reflect.DeepEqual(env, map[string]string{"GIT_REPOS": spec.Env["GIT_REPOS"], "AGENT_PROVIDER": "cursor"}) {
+	if !reflect.DeepEqual(env, map[string]string{"GIT_REPOS": spec.Env["GIT_REPOS"], "AGENT_PROVIDER": "cursor", EnvAgentLanguage: "zh-CN"}) {
 		t.Fatal("reprime reintroduced global Git credentials or lost the clone list")
 	}
 	for _, name := range []string{"GITHUB_TOKEN", "GITLAB_TOKEN", "GH_TOKEN", "GIT_SSH_PRIVATE_KEY", "GIT_SSH_KNOWN_HOSTS", "SSH_AUTH_SOCK"} {

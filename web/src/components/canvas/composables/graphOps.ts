@@ -1,4 +1,5 @@
 import { NODE_DEFS, syncHumanGateFormDefaults } from '@/data/nodeRegistry'
+import { i18n } from '@/lib/shared/i18n'
 import type { NodeType, WFEdge, WFNode } from '@/lib/shared/types'
 import type { GraphLike } from './useConnectionRules'
 import { normHandle } from './outlets'
@@ -40,9 +41,17 @@ function clone<T>(v: T): T {
   return v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T)
 }
 
+/** Registry defaults name their text by i18n key; a new node stores it in the UI language. */
+function localizeDefaults<T>(v: T): T {
+  if (typeof v === 'string') return (v.startsWith('nodes.') && i18n.global.te(v) ? i18n.global.t(v) : v) as T
+  if (Array.isArray(v)) return v.map(localizeDefaults) as T
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, localizeDefaults(x)])) as T
+  return v
+}
+
 /** Default config for a fresh node, normalized to the current node model. */
 export function defaultConfig(type: NodeType, opts: { agentProfile?: string } = {}): Record<string, any> {
-  const base = clone(NODE_DEFS[type]?.defaults ?? {}) as Record<string, any>
+  const base = localizeDefaults(clone(NODE_DEFS[type]?.defaults ?? {})) as Record<string, any>
   switch (type) {
     case 'agent':
       return { agent_profile: opts.agentProfile ?? '', prompt: '' }

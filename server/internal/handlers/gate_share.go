@@ -5,11 +5,14 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
 )
+
+var errShareUnavailable = apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "share unavailable", nil)
 
 type createShareBody struct {
 	TTLTier          string `json:"ttlTier"`
@@ -47,7 +50,7 @@ func (h *Handlers) shareActor(c *gin.Context) string {
 
 func (h *Handlers) CreateGateShareLink(c *gin.Context) {
 	if h.GateShare == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "share unavailable"})
+		writeError(c, errShareUnavailable)
 		return
 	}
 	var body createShareBody
@@ -62,7 +65,7 @@ func (h *Handlers) CreateGateShareLink(c *gin.Context) {
 
 func (h *Handlers) GetGateShareLink(c *gin.Context) {
 	if h.GateShare == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "share unavailable"})
+		writeError(c, errShareUnavailable)
 		return
 	}
 	st, err := h.GateShare.Status(c.Param("id"), c.Param("nodeId"))
@@ -75,7 +78,7 @@ func (h *Handlers) GetGateShareLink(c *gin.Context) {
 
 func (h *Handlers) RegenGateShareLink(c *gin.Context) {
 	if h.GateShare == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "share unavailable"})
+		writeError(c, errShareUnavailable)
 		return
 	}
 	res, err := h.GateShare.Regenerate(c.Param("id"), c.Param("nodeId"), h.shareActor(c), h.shareOrigin(c))
@@ -88,7 +91,7 @@ func (h *Handlers) RegenGateShareLink(c *gin.Context) {
 
 func (h *Handlers) RevokeGateShareLink(c *gin.Context) {
 	if h.GateShare == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "share unavailable"})
+		writeError(c, errShareUnavailable)
 		return
 	}
 	if err := h.GateShare.Revoke(c.Param("id"), c.Param("nodeId"), h.shareActor(c)); err != nil {
@@ -101,35 +104,35 @@ func (h *Handlers) RevokeGateShareLink(c *gin.Context) {
 func writeShareErr(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, gateshare.ErrNoStandardAction):
-		c.JSON(http.StatusBadRequest, gin.H{"error": "no_standard_action"})
+		writePublicError(c, apperr.New(http.StatusBadRequest, apperr.NoStandardAction, "Add a standard approve or reject action before creating a temp link", nil), nil)
 	case errors.Is(err, gateshare.ErrNotHumanGate):
-		c.JSON(http.StatusBadRequest, gin.H{"error": "not_human_gate"})
+		writePublicError(c, apperr.New(http.StatusBadRequest, apperr.NotHumanGate, "Temp approval links are only available for human_gate", nil), nil)
 	case errors.Is(err, gateshare.ErrUsedReadonly):
-		c.JSON(http.StatusConflict, gin.H{"error": "used_readonly", "state": models.ShareLinkStateUsed})
+		writePublicError(c, apperr.New(http.StatusConflict, apperr.UsedReadonly, "Approval already finished. A new link cannot be created", nil), gin.H{"state": models.ShareLinkStateUsed})
 	case errors.Is(err, gateshare.ErrRunEnded):
-		c.JSON(http.StatusConflict, gin.H{"error": "run_ended"})
+		writePublicError(c, apperr.New(http.StatusConflict, apperr.RunEnded, "This run has ended", nil), nil)
 	case errors.Is(err, gateshare.ErrGateNotPending):
-		c.JSON(http.StatusNotFound, gin.H{"error": "gate_not_pending"})
+		writePublicError(c, apperr.New(http.StatusNotFound, apperr.GateNotPending, "No pending gate", nil), nil)
 	case errors.Is(err, gateshare.ErrInvalidTTL):
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_ttl"})
+		writePublicError(c, apperr.New(http.StatusBadRequest, apperr.InvalidTTL, "Invalid expiry option", nil), nil)
 	case errors.Is(err, gateshare.ErrInvalidPermissionPreset):
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_permission_preset"})
+		writePublicError(c, apperr.New(http.StatusBadRequest, apperr.InvalidPermissionPreset, "Invalid permission preset", nil), nil)
 	case errors.Is(err, gateshare.ErrPermissionDenied):
-		c.JSON(http.StatusForbidden, gin.H{"error": "permission_denied"})
+		writeLegacyError(c, apperr.New(http.StatusForbidden, apperr.SharePermissionDenied, "This link’s permission does not allow that action", nil), "permission_denied", nil)
 	case errors.Is(err, gateshare.ErrNotActive):
-		c.JSON(http.StatusConflict, gin.H{"error": "not_active"})
+		writeLegacyError(c, apperr.New(http.StatusConflict, apperr.ShareNotActive, "There is no active temp link", nil), "not_active", nil)
 	case errors.Is(err, gateshare.ErrNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": "not_found"})
+		writeLegacyError(c, apperr.New(http.StatusNotFound, apperr.ShareNotFound, "Temp link not found", nil), "not_found", nil)
 	case errors.Is(err, gateshare.ErrNotReviewSession):
-		c.JSON(http.StatusBadRequest, gin.H{"error": "not_review_session"})
+		writePublicError(c, apperr.New(http.StatusBadRequest, apperr.NotReviewSession, "Temp review links are only available for pending Inbox reviews, app preview, or clarification sessions", nil), nil)
 	case errors.Is(err, gateshare.ErrReviewNotPending):
-		c.JSON(http.StatusNotFound, gin.H{"error": "review_not_pending"})
+		writePublicError(c, apperr.New(http.StatusNotFound, apperr.ReviewNotPending, "No pending review", nil), nil)
 	case errors.Is(err, gateshare.ErrReviewBusy):
-		c.JSON(http.StatusConflict, gin.H{"error": "review_busy"})
+		writePublicError(c, apperr.New(http.StatusConflict, apperr.ReviewBusy, "A review is in progress. Try again shortly", nil), nil)
 	case errors.Is(err, gateshare.ErrReviewValidation):
-		c.JSON(http.StatusConflict, gin.H{"error": "review_validation_failed"})
+		writePublicError(c, apperr.New(http.StatusConflict, apperr.ReviewValidationFailed, "Artifact validation failed. The link is still valid; try again later", nil), nil)
 	default:
 		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": "share_failed"})
+		writePublicError(c, apperr.New(http.StatusBadRequest, apperr.ShareFailed, "Temp link action failed. Please try again", nil), nil)
 	}
 }

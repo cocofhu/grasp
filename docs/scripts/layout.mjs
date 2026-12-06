@@ -6,6 +6,7 @@ export const repository = "https://github.com/cocofhu/grasp";
 export const strings = {
   "zh-CN": {
     help: "帮助中心",
+    comics: "概念漫画",
     sandbox: "运行环境", capabilities: "工作方式", deploy: "部署",
     config: "配置",
     skip: "跳到正文",
@@ -27,19 +28,15 @@ export const strings = {
     docsNav: { start: "开始使用", use: "使用 Grasp", deploy: "部署与配置", support: "排查与贡献" },
     footer: { workflows: "工作流与人工审批", quick: "快速开始", config: "配置项索引", source: "源码", legal: "开源软件 · MIT 许可证" },
     quickLookup: "常用入口",
-    quickTopics: ["模型组与凭据", "沙箱容量与回收", "本地 IDE 连接"],
+    quickTopics: ["模型组与凭据", "沙箱容量与回收", "本地 IDE 连接", "系统架构"],
     guides: "推荐阅读",
-    guideItems: [
-      ["快速开始", "通过 Docker Compose 启动服务并创建首位管理员"],
-      ["系统架构", "控制面、沙箱网关、沙箱运行时与网络边界"],
-      ["配置项索引", "服务端环境变量、YAML 路径、类型与默认值"],
-      ["常见问题", "按失败阶段排查凭据、克隆、容量与预览问题"],
-    ],
+    guideTitles: ["快速开始", "配置项索引", "故障排查"],
     prev: "上一篇",
     next: "下一篇",
   },
   en: {
     help: "Help Center",
+    comics: "Comics",
     sandbox: "Runtimes", capabilities: "How it works", deploy: "Deploy",
     config: "Configuration",
     skip: "Skip to content",
@@ -61,14 +58,9 @@ export const strings = {
     docsNav: { start: "Get started", use: "Use Grasp", deploy: "Deploy and configure", support: "Troubleshoot and contribute" },
     footer: { workflows: "Workflows and approvals", quick: "Quick start", config: "Configuration index", source: "Source code", legal: "Open source · MIT license" },
     quickLookup: "Quick links",
-    quickTopics: ["Model groups & credentials", "Sandbox capacity & reclaim", "Local IDE over SSH"],
+    quickTopics: ["Model groups & credentials", "Sandbox capacity & reclaim", "Local IDE over SSH", "System architecture"],
     guides: "Recommended paths",
-    guideItems: [
-      ["Quick start", "Launch the Docker Compose stack and create the first admin"],
-      ["System architecture", "Control plane, sandbox gateway, runtimes, and network boundaries"],
-      ["Configuration index", "Server environment variables, YAML keys, types, and defaults"],
-      ["Troubleshooting", "Diagnose credentials, clones, capacity, and preview issues"],
-    ],
+    guideTitles: ["Quick start", "Configuration index", "Troubleshooting"],
     prev: "Previous",
     next: "Next",
   },
@@ -106,16 +98,18 @@ function header(page, url, t, pair) {
   const home = localized(page.locale, "/");
   const help = localized(page.locale, "/help/");
   const other = page.locale === "en" ? "zh-CN" : "en";
-  const helpCurrent = page.kind === "home" ? "" : ' aria-current="true"';
+  const comic = page.kind === "comic";
+  const helpCurrent = page.kind === "home" || comic ? "" : ' aria-current="true"';
   return `<header class="site-header">
     <div class="site-header__inner">
       ${brand(page.locale, url)}
       <nav class="site-nav" aria-label="${escape(t.primary)}">
         <a class="header-secondary" data-section="solo" href="${url(home)}#solo">${escape(t.capabilities)}</a>
         <a class="header-secondary" data-section="sandbox" href="${url(home)}#sandbox">${escape(t.sandbox)}</a>
-        ${page.kind === "home" ? `<a class="header-secondary" data-section="deploy" href="#deploy">${escape(t.deploy)}</a>`
+        ${page.kind === "home" || comic ? `<a class="header-secondary" data-section="deploy" href="${page.kind === "home" ? "" : url(home)}#deploy">${escape(t.deploy)}</a>`
           : `<a class="header-secondary" href="${url(localized(page.locale, "/help/configuration/"))}">${escape(t.config)}</a>`}
         <a href="${url(help)}"${helpCurrent}>${escape(t.help)}</a>
+        <a data-section="comics" href="${url(home)}#comics"${comic ? ' aria-current="true"' : ""}>${escape(t.comics)}</a>
       </nav>
       <div class="header-actions">
         ${searchButton(t)}
@@ -169,6 +163,7 @@ export function layout(page, url, main) {
   const t = strings[locale];
   const pair = localizedPair(route, locale);
   const home = page.kind === "home";
+  const comic = page.kind === "comic";
   const title = home || /\bGrasp\b/.test(page.title) ? page.title : `${page.title} · Grasp`;
   return `<!doctype html>
 <html lang="${locale}"${home ? ' data-home-entry="1"' : ""}>
@@ -186,13 +181,14 @@ export function layout(page, url, main) {
   ${preloadFonts(url)}
   <link rel="stylesheet" href="${url("/css/tokens.css")}">
   <link rel="stylesheet" href="${url("/css/site.css")}">
-  <link rel="stylesheet" href="${url(home ? "/css/home.css" : "/css/page.css")}">
+  ${comic ? "" : `<link rel="stylesheet" href="${url(home ? "/css/home.css" : "/css/page.css")}">`}
+  ${home || comic ? `<link rel="stylesheet" href="${url("/css/comics.css")}">` : ""}
   <noscript><style>[data-search-open] { display: none; }</style></noscript>
   <script src="${url("/js/locale.js")}" defer></script>
   <script src="${url("/js/docs.js")}" defer></script>
   ${home ? `<script type="module" src="${url("/js/home.js")}"></script>` : ""}
 </head>
-<body class="${home ? "page-home" : page.kind === "hub" ? "page-hub" : "page-doc"}" data-copy="${escape(t.copy)}" data-copied="${escape(t.copied)}" data-copy-error="${escape(t.copyError)}">
+<body class="page-${home || comic || page.kind === "hub" ? page.kind : "doc"}" data-copy="${escape(t.copy)}" data-copied="${escape(t.copied)}" data-copy-error="${escape(t.copyError)}">
   <a class="skip-link" href="#main">${escape(t.skip)}</a>
   ${header(page, url, t, pair)}
   ${main}
@@ -218,21 +214,21 @@ const sectionIcons = {
   support: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4.7"/><path d="m5 5 3.7 3.7M15.3 15.3 19 19m0-14-3.7 3.7M8.7 15.3 5 19"/>',
 };
 
-function guideIndex(page, url, t) {
-  const routes = [
-    "/guide/quick-start/",
-    "/guide/architecture/",
-    "/help/configuration-reference/",
-    "/help/troubleshooting/",
-  ];
-  return `<nav class="guide-index" aria-label="${escape(t.guides)}">
-    <p class="guide-index__label">${escape(t.guides)}</p>
-    <ul class="guide-index__list">
-      ${routes.map((route, i) => `<li><a class="guide-index__item" href="${url(localized(page.locale, route))}">
-        <span class="guide-index__text"><strong>${escape(t.guideItems[i][0])}</strong><span>${escape(t.guideItems[i][1])}</span></span>
-        <span class="link-arrow" aria-hidden="true">${arrow("right")}</span>
-      </a></li>`).join("")}
-    </ul>
+function guideShelf(page, url, t) {
+  const routes = ["/guide/quick-start/", "/help/configuration-reference/", "/help/troubleshooting/"];
+  return `<nav class="guide-shelf" aria-label="${escape(t.guides)}">
+    ${routes.map((route, i) => `<a class="guide-volume" href="${url(localized(page.locale, route))}">
+      <svg viewBox="0 0 400 104" aria-hidden="true" focusable="false">
+        <path class="volume-cover" d="M12 40 58 5q3-2 8-2h321q7 0 5 5l-41 35H18Z"/>
+        <path class="volume-rule" d="M28 37 67 8m270 28 32-26h-30"/>
+        <path class="volume-pages" d="m350 44 41-35v46q0 4-4 7l-37 31Z"/>
+        <path class="volume-leaves" d="m356 50 30-26m-30 36 30-26m-30 36 30-26m-30 36 30-26"/>
+        <path class="volume-board" d="m350 89 41-34v5q0 2-3 5l-37 31-11-1Z"/>
+        <path class="volume-spine" d="M17 39h332q5 0 5 5v46q0 6-6 6H17Q5 96 5 84V53q0-14 12-14Z"/>
+        <path class="volume-rib" d="M19 45v45m6-45v45"/>
+      </svg>
+      <span class="guide-volume__label">${escape(t.guideTitles[i])}${arrow("right")}</span>
+    </a>`).join("")}
   </nav>`;
 }
 
@@ -269,7 +265,12 @@ export function renderDocumentation(page, pages, url) {
   const t = strings[page.locale];
   const groups = sections(pages, page.locale);
   if (page.kind === "hub") {
-    const quickPaths = ["/help/agents-models/#model-groups", "/help/settings/#sandbox-capacity", "/help/local-ide/"];
+    const quickPaths = [
+      "/help/agents-models/#model-groups",
+      "/help/settings/#sandbox-capacity",
+      "/help/local-ide/",
+      "/guide/architecture/",
+    ];
     return layout(page, url, `<main id="main">
       <section class="help-hero">
         <div class="help-hero__inner">
@@ -281,7 +282,7 @@ export function renderDocumentation(page, pages, url) {
               ${quickPaths.map((route, i) => `<a href="${url(localized(page.locale, route))}">${escape(t.quickTopics[i])}</a>`).join("")}
             </nav>
           </div>
-          ${guideIndex(page, url, t)}
+          ${guideShelf(page, url, t)}
         </div>
       </section>
       <div class="help-grid">

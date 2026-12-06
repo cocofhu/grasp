@@ -780,36 +780,27 @@ describe('AppSidebarNav', () => {
       .find('[data-testid="nav-settings-chrome"]')
       .findAll('a.nav-item')
       .filter((l) => l.attributes('data-testid') !== 'nav-back-home')
-    expect(categoryLinks[0].attributes('data-to')).toBe('/board')
-    expect(categoryLinks[0].text()).toContain('看板')
-    expect(wrapper.findAll('[data-testid="settings-nav-group"]').map((heading) => heading.text())).toEqual(['工作区工具', '执行配置', '平台配置'])
+    expect(categoryLinks[0].text()).toBe('常规')
+    expect(wrapper.findAll('[data-testid="settings-nav-group"]').map((heading) => heading.text())).toEqual(['配置', '工作区工具', '活动记录'])
     expect(wrapper.find('[data-to="/notifications"]').exists()).toBe(true)
     expect(wrapper.find('[data-to="/runs"]').text()).toContain('运行记录')
     expect(wrapper.find('[data-to="/stats"]').exists()).toBe(false)
-    const settingsTos = categoryLinks.map((link) => (
-      link.attributes('data-testid') === 'nav-settings-integrations'
-        ? '/settings?integrations=1'
-        : link.attributes('data-to')
-    ))
-    expect(settingsTos).toEqual([
+    expect(categoryLinks.map((link) => link.attributes('data-to'))).toEqual([
+      '/settings',
+      '/agents',
+      '/sandboxes',
+      '/settings/projects',
+      '/settings/credentials',
       '/board',
       '/runs',
       '/workflows',
       '/artifacts',
       '/notifications',
       '/settings/audit',
-      '/agents',
-      '/sandboxes',
-      '/settings/projects',
-      '/settings/credentials',
-      '/settings',
-      '/settings?integrations=1',
     ])
     expect(wrapper.text()).not.toContain('工作区信息')
-    expect(wrapper.find('[data-testid="nav-settings-integrations"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="nav-quick-workflows"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('返回工作区')
-    expect(wrapper.text()).toContain('常规')
     expect(wrapper.find('[data-to="/agents"]').text()).toContain('智能体')
     expect(wrapper.text()).not.toContain('待办')
     wrapper.unmount()

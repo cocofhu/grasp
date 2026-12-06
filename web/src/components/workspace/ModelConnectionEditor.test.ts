@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
+import { modelSettingsMessages } from '@/test/modelSettingsMessages'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CredentialItem, ModelConnection } from '@/lib/api/api'
@@ -10,7 +11,7 @@ vi.mock('@/lib/api/api', () => ({ api: { listModelConnections: mocks.list, creat
 vi.mock('@/lib/composables/useToast', () => ({ useToast: () => ({ success: mocks.success }) }))
 const key: CredentialItem = { id: 'key', name: 'Team API account', purpose: 'model_api', type: 'ai', issuer: 'deepseek', configured: true }
 const service: ModelConnection = { id: 'existing', name: 'Saved account API', providerId: 'deepseek', protocol: 'openai-chat-completions', baseUrl: 'https://api.deepseek.com/v1', credentialId: key.id, auth: { scheme: 'bearer' }, models: [{ id: 'vendor/original/model', source: 'manual', contextWindow: 128000 }], state: 'active', revision: 1 }
-function setup(account = key) { return mount(ModelConnectionEditor, { props: { credentials: [account] }, global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} } })], stubs: { Teleport: true, Icon: true } } }) }
+function setup(account = key) { return mount(ModelConnectionEditor, { props: { credentials: [account] }, global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: modelSettingsMessages.en } })], stubs: { Teleport: true, Icon: true } } }) }
 async function open(wrapper: ReturnType<typeof setup>, id?: string) { await wrapper.vm.openForCredential(key.id, id); await flushPromises() }
 async function save(wrapper: ReturnType<typeof setup>) { await wrapper.get('[data-testid="model-connection-form"]').trigger('submit'); await flushPromises() }
 beforeEach(() => { vi.clearAllMocks(); mocks.list.mockResolvedValue({ items: [] }); mocks.create.mockResolvedValue({ id: 'created' }); mocks.update.mockResolvedValue(service) })

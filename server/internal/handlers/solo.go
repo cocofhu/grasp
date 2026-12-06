@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -20,20 +21,6 @@ import (
 
 const soloEmbedUserKey = "solo_embed_user"
 
-func writeSoloErr(c *gin.Context, err error) {
-	var se *services.SoloError
-	if errors.As(err, &se) {
-		body := gin.H{"error": se.Msg, "code": se.Code}
-		if len(se.Params) > 0 {
-			body["params"] = se.Params
-		}
-		c.JSON(se.Status, body)
-		return
-	}
-	_ = c.Error(err)
-	c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-}
-
 // sessionUser returns the signed-in username, or writes 401. Without auth the
 // caller is "anonymous".
 func (h *Handlers) sessionUser(c *gin.Context) (string, bool) {
@@ -42,7 +29,7 @@ func (h *Handlers) sessionUser(c *gin.Context) (string, bool) {
 	}
 	sess, ok := auth.GetSession(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, errAuthenticationRequired)
 		return "", false
 	}
 	return sess.Username, true
@@ -50,7 +37,7 @@ func (h *Handlers) sessionUser(c *gin.Context) (string, bool) {
 
 func (h *Handlers) soloReady(c *gin.Context) (string, bool) {
 	if h.Solo == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "solo unavailable"})
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.SoloUnavailable, "solo unavailable", nil))
 		return "", false
 	}
 	if user := c.GetString(soloEmbedUserKey); user != "" {
@@ -66,7 +53,7 @@ func (h *Handlers) ListProjects(c *gin.Context) {
 	}
 	rows, err := h.Solo.Projects().List()
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, rows)
@@ -79,7 +66,7 @@ func (h *Handlers) GetProject(c *gin.Context) {
 	}
 	p, err := h.Solo.Projects().Get(c.Param("id"))
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	active, _ := h.Solo.Projects().ActiveSessions(p.ID)
@@ -94,12 +81,12 @@ func (h *Handlers) CreateProject(c *gin.Context) {
 	}
 	var in services.ProjectInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	p, err := h.Solo.Projects().Create(in, user)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	h.recordProjectAudit(c, p.ID, "create project", p.Name)
@@ -113,12 +100,12 @@ func (h *Handlers) UpdateProject(c *gin.Context) {
 	}
 	var in services.ProjectInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	p, err := h.Solo.Projects().Update(c.Param("id"), in)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	h.recordProjectAudit(c, p.ID, "update project", p.Name)
@@ -132,7 +119,7 @@ func (h *Handlers) DeleteProject(c *gin.Context) {
 	}
 	id := c.Param("id")
 	if err := h.Solo.Projects().Delete(id); err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	h.recordProjectAudit(c, id, "delete project", "")
@@ -155,12 +142,12 @@ func (h *Handlers) ListSoloSessions(c *gin.Context) {
 	}
 	rows, err := h.Solo.List(c.Request.Context(), user, c.Query("status"))
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	capacity, err := h.Sbx.Capacity()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "sandbox capacity unavailable"})
+		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.SandboxCapacityUnavailable, "sandbox capacity unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"sessions": rows, "maxSandboxes": capacity.Limit, "usedSandboxes": capacity.Used})
@@ -174,12 +161,12 @@ func (h *Handlers) CreateSoloSession(c *gin.Context) {
 	}
 	var in services.SoloCreateInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	v, err := h.Solo.Create(c.Request.Context(), user, in)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, v)
@@ -193,7 +180,7 @@ func (h *Handlers) GetSoloSession(c *gin.Context) {
 	}
 	v, err := h.Solo.Get(c.Request.Context(), c.Param("id"), user)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, v)
@@ -206,7 +193,7 @@ func (h *Handlers) GetSoloTaskInfo(c *gin.Context) {
 	}
 	info, err := h.Solo.TaskInfo(c.Request.Context(), c.Param("id"), user)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, info)
@@ -221,7 +208,7 @@ func (h *Handlers) GetSoloResources(c *gin.Context) {
 	}
 	sb, err := h.Solo.ResourceSandbox(c.Param("id"), user)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	artifacts := h.Arts.BySession(c.Param("id"))
@@ -253,12 +240,12 @@ func (h *Handlers) PatchSoloSession(c *gin.Context) {
 		Title string `json:"title"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	row, err := h.Solo.Rename(c.Param("id"), user, body.Title)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, row)
@@ -271,7 +258,7 @@ type keepAliveBody struct {
 func bindKeepAlive(c *gin.Context) (bool, bool) {
 	var body keepAliveBody
 	if err := c.ShouldBindJSON(&body); err != nil || body.KeepAlive == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "keepAlive (boolean) is required"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.KeepAliveRequired, "keepAlive (boolean) is required", nil))
 		return false, false
 	}
 	return *body.KeepAlive, true
@@ -289,7 +276,7 @@ func (h *Handlers) SetSoloKeepAlive(c *gin.Context) {
 	}
 	v, err := h.Solo.SetKeepAlive(c.Request.Context(), c.Param("id"), user, on)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, v)
@@ -310,12 +297,12 @@ func (h *Handlers) SetSoloSessionModel(c *gin.Context) {
 		ServiceTier     *string `json:"serviceTier"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	v, err := h.Solo.SetCurrentModelRouteSettings(c.Request.Context(), c.Param("id"), user, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, v)
@@ -328,7 +315,7 @@ func (h *Handlers) DeleteSoloSession(c *gin.Context) {
 		return
 	}
 	if err := h.Solo.Delete(c.Request.Context(), c.Param("id"), user); err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -342,7 +329,7 @@ func (h *Handlers) CloseSoloSession(c *gin.Context) {
 	}
 	v, err := h.Solo.Close(c.Request.Context(), c.Param("id"), user)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, v)
@@ -356,7 +343,7 @@ func (h *Handlers) StopSoloSession(c *gin.Context) {
 	}
 	v, err := h.Solo.Stop(c.Request.Context(), c.Param("id"), user)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, v)
@@ -370,7 +357,7 @@ func (h *Handlers) WakeSoloSession(c *gin.Context) {
 	}
 	v, err := h.Solo.Wake(c.Request.Context(), c.Param("id"), user)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, v)
@@ -383,11 +370,11 @@ func (h *Handlers) ResumeSoloSession(c *gin.Context) {
 		decoder.DisallowUnknownFields()
 		err := decoder.Decode(&struct{}{})
 		if err != nil && err != io.EOF {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "resume always uses the latest successful backup; no options accepted"})
+			writeError(c, apperr.New(http.StatusBadRequest, apperr.ResumeOptionsInvalid, "resume always uses the latest successful backup; no options accepted", nil))
 			return
 		}
 		if err == nil && decoder.Decode(new(any)) != io.EOF {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+			writeError(c, errInvalidRequestBody)
 			return
 		}
 	}
@@ -397,7 +384,7 @@ func (h *Handlers) ResumeSoloSession(c *gin.Context) {
 	}
 	v, err := h.Solo.Resume(c.Request.Context(), c.Param("id"), user)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, v)
@@ -411,7 +398,7 @@ func (h *Handlers) RestartSoloSession(c *gin.Context) {
 	}
 	v, err := h.Solo.Restart(c.Request.Context(), c.Param("id"), user)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, v)
@@ -425,7 +412,7 @@ func (h *Handlers) ListSoloMessages(c *gin.Context) {
 	}
 	rows, err := h.Solo.Messages(c.Param("id"), user)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, rows)
@@ -439,7 +426,7 @@ func (h *Handlers) GetSoloEnv(c *gin.Context) {
 	}
 	rows, err := h.Solo.Env(c.Param("id"), user)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, rows)
@@ -454,7 +441,7 @@ func (h *Handlers) SearchSoloReferences(c *gin.Context) {
 	}
 	res, err := h.Solo.SearchReferences(c.Request.Context(), c.Param("id"), user, referenceQuery(c))
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -474,7 +461,7 @@ func (h *Handlers) SearchLaunchReferences(c *gin.Context) {
 	}
 	res, err := h.Solo.SearchLaunchReferences(c.Request.Context(), user, c.Query("agent"), projects, referenceQuery(c))
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -504,13 +491,13 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 		Steer bool `json:"steer"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	if body.Steer {
 		outcome, err := h.Solo.SendAndSteer(c.Request.Context(), c.Param("id"), user, body.Text, body.Images, body.References, body.Annotations...)
 		if err != nil {
-			writeSoloQueueErr(c, err)
+			writeErrorStatus(c, http.StatusConflict, err)
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"steer": outcome})
@@ -518,7 +505,7 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 	}
 	waiting, err := h.Solo.SendWithReferences(c.Param("id"), user, body.Text, body.Images, body.References, body.Annotations...)
 	if err != nil {
-		writeSoloQueueErr(c, err)
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"waiting": waiting})
@@ -531,7 +518,7 @@ func (h *Handlers) CancelSoloTurn(c *gin.Context) {
 		return
 	}
 	if err := h.Solo.Cancel(c.Param("id"), user); err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -544,7 +531,7 @@ func (h *Handlers) RemoveSoloQueued(c *gin.Context) {
 		return
 	}
 	if err := h.Solo.RemoveQueued(c.Param("id"), user, c.Param("turnId")); err != nil {
-		writeSoloQueueErr(c, err)
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -560,19 +547,10 @@ func (h *Handlers) SteerSoloQueued(c *gin.Context) {
 	}
 	outcome, err := h.Solo.SteerQueued(c.Request.Context(), c.Param("id"), user, c.Param("turnId"))
 	if err != nil {
-		writeSoloQueueErr(c, err)
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"steer": outcome})
-}
-
-func writeSoloQueueErr(c *gin.Context, err error) {
-	var se *services.SoloError
-	if errors.As(err, &se) {
-		writeSoloErr(c, err)
-		return
-	}
-	c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 }
 
 // ReorderSoloQueue handles PUT /api/solo/sessions/:id/queue.
@@ -585,11 +563,11 @@ func (h *Handlers) ReorderSoloQueue(c *gin.Context) {
 		IDs []string `json:"ids"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	if err := h.Solo.ReorderQueued(c.Param("id"), user, body.IDs); err != nil {
-		writeSoloQueueErr(c, err)
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -633,7 +611,7 @@ func (h *Handlers) serveSoloChat(c *gin.Context, user string, socketUpgrader web
 	}
 	ch, unsub, err := h.Solo.Subscribe(id, user, after)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	defer unsub()

@@ -6,7 +6,10 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 const credentialReferencePageSize = 20
@@ -62,7 +65,10 @@ func (s *SoloService) searchCredentialReferences(row *models.SoloSession, q Refe
 	page := max(q.Page, 1)
 	total := len(items)
 	res := ReferenceSearchResult{Lane: "credential", Total: &total, Source: "search"}
-	start := min((page-1)*credentialReferencePageSize, total)
+	start := total
+	if page-1 <= total/credentialReferencePageSize {
+		start = (page - 1) * credentialReferencePageSize
+	}
 	end := min(start+credentialReferencePageSize, total)
 	if end < total {
 		res.NextPage = page + 1
@@ -81,26 +87,26 @@ func (s *SoloService) prepareCredentialReference(row *models.SoloSession, target
 			return models.MessageReference{Kind: models.ReferenceKindCredential, Target: r.ID, Title: r.Name, State: r.SecretKind}, nil
 		}
 	}
-	return models.MessageReference{}, soloErr(http.StatusNotFound, "reference_not_found", "引用的凭据不存在或不可用")
+	return models.MessageReference{}, soloErr(http.StatusNotFound, apperr.CredentialNotFound, "referenced credential unavailable")
 }
 
-var agentCredentialKindLabels = map[string]string{
-	models.AgentCredentialLogin:  "账号密码",
-	models.AgentCredentialAPIKey: "API Key",
-	models.AgentCredentialFile:   "配置文件",
-	models.AgentCredentialSSH:    "SSH 私钥",
+var agentCredentialKindLabels = map[string]prompts.Key{
+	models.AgentCredentialLogin:  prompts.CredentialKindLogin,
+	models.AgentCredentialAPIKey: prompts.CredentialKindKey,
+	models.AgentCredentialFile:   prompts.CredentialKindFile,
+	models.AgentCredentialSSH:    prompts.CredentialKindSSH,
 }
 
 // renderCredentialReference names the credential and how to take it. The
 // current row is read so a renamed or revoked credential shows as it is now.
-func (s *SoloService) renderCredentialReference(ref models.MessageReference) string {
+func (s *SoloService) renderCredentialReference(l lang.Tag, ref models.MessageReference) string {
 	var row models.Credential
 	if s.db.Where("id = ? AND purpose = ?", ref.Target, models.CredentialPurposeAgent).First(&row).Error != nil ||
 		!validAgentRow(row) || !row.Enabled || row.RevokedAt != nil || strings.TrimSpace(row.ValueEnc) == "" {
-		return fmt.Sprintf("- %s  凭据「%s」⚠ 已被删除或停用，无法取用\n", ref.ID, ref.Title)
+		return prompts.Text(l, prompts.CredentialReferenceUnavailable, prompts.Args{"ID": ref.ID, "Title": ref.Title})
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "- %s  凭据「%s」(%s", ref.ID, row.Name, agentCredentialKindLabels[row.SecretKind])
+	b.WriteString(prompts.Text(l, prompts.CredentialReferenceEntry, prompts.Args{"ID": ref.ID, "Title": row.Name, "Kind": prompts.Text(l, agentCredentialKindLabels[row.SecretKind], nil)}))
 	fields := agentPublicFields(row)
 	for _, key := range []string{"url", "username", "envKey", "path", "user", "host"} {
 		if v := fields[key]; v != "" {
@@ -109,12 +115,12 @@ func (s *SoloService) renderCredentialReference(ref models.MessageReference) str
 	}
 	b.WriteString(")\n")
 	if row.Note != "" {
-		b.WriteString("  使用说明：" + strings.ReplaceAll(row.Note, "\n", " ") + "\n")
+		b.WriteString(prompts.Text(l, prompts.CredentialReferenceNote, prompts.Args{"Note": strings.ReplaceAll(row.Note, "\n", " ")}))
 	}
-	fmt.Fprintf(&b, "  取用：grasp-tool.use_credential(id=%q)，只返回文件位置和用法；不要在回复里输出凭据内容\n", row.ID)
+	b.WriteString(prompts.Text(l, prompts.CredentialReferenceUse, prompts.Args{"ID": row.ID}))
 	return b.String()
 }
 
-func credentialReferenceIndexLine(ref models.MessageReference) string {
-	return fmt.Sprintf("- %s  凭据「%s」：grasp-tool.use_credential(id=%q)", ref.ID, ref.Title, ref.Target)
+func credentialReferenceIndexLine(l lang.Tag, ref models.MessageReference) string {
+	return prompts.Text(l, prompts.CredentialReferenceIndex, prompts.Args{"ID": ref.ID, "Title": ref.Title, "Target": ref.Target})
 }

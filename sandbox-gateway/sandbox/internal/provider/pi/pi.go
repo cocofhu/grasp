@@ -94,7 +94,7 @@ func (p piProvider) Open(procCtx, handshakeCtx context.Context, opts provider.Op
 		_ = s.Close()
 		return nil, errors.New(provider.RedactDiagnostic(err.Error(), prepared.Env))
 	}
-	log.Printf("pi: 已就绪 session=%s bin=%s transport=rpc", s.sessionFile, path)
+	log.Printf("pi: ready session=%s bin=%s transport=rpc", s.sessionFile, path)
 	return s, nil
 }
 
@@ -105,7 +105,7 @@ func (p piProvider) sessionFile(resumeID string) (string, error) {
 		if _, err := os.Stat(resumeID); err == nil {
 			return resumeID, nil
 		}
-		log.Printf("pi: 会话文件 %s 已不存在，改开新会话", resumeID)
+		log.Printf("pi: session file %s no longer exists, opening a new session", resumeID)
 	}
 	dir := p.c.SessionDir
 	if dir == "" {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // routeSuccess selects the next state after a node succeeds: the first edge
@@ -99,7 +100,7 @@ func (e *Engine) doRollback(c *execCtx, ed models.Edge) (string, bool) {
 		}
 	}
 	e.appendTrace(c, models.TraceEntry{NodeID: ed.Source, Event: "rollback", To: ed.Target, Kind: models.EdgeRollback,
-		Detail: fmt.Sprintf("attempt=%d 携带 %v 回滚到 checkpoint", c.run.Attempt, ed.Carry)})
+		Detail: c.runText(prompts.TraceCheckpointRollback, prompts.Args{"Attempt": c.run.Attempt, "Carry": fmt.Sprint(ed.Carry)})})
 	return ed.Target, true
 }
 

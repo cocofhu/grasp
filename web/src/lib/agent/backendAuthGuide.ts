@@ -1,33 +1,15 @@
 import type { BackendId } from '@/lib/shared/regionPolicy'
 
-/** Studio Env badge text (short). Kept for reuse with wizard auth step. */
-export const BACKEND_AUTH_HINTS: Record<
-  BackendId,
-  { key: string; note: string }
-> = {
-  cursor: { key: 'GRASP_CURSOR_API_KEY', note: 'Cursor SDK 鉴权' },
-  claude_code: {
-    key: 'GRASP_CLAUDE_API_KEY',
-    note: 'Claude Code ACP 鉴权',
-  },
-  codebuddy: {
-    key: 'GRASP_CODEBUDDY_API_KEY',
-    note: 'CodeBuddy ACP 鉴权',
-  },
-  trae: {
-    key: 'GRASP_TRAE_API_KEY',
-    note: 'Trae ACP 鉴权 (CLI 登录令牌)',
-  },
-  opencode: {
-    key: 'GRASP_OPENCODE_API_KEY',
-    note: 'OpenCode API Key 鉴权',
-  },
-  deepseek_harness: { key: 'GRASP_DEEPSEEK_API_KEY', note: 'DeepSeek Harness API Key 鉴权' },
-  kimi_code: { key: 'GRASP_KIMI_CODE_API_KEY', note: 'Kimi Code 订阅 API Key 鉴权' },
-  codex: {
-    key: 'GRASP_CODEX_AUTH_JSON',
-    note: 'Codex ChatGPT 登录文件',
-  },
+/** The env key each coding tool authenticates with; its note is pages.agentStudio.env.authNotes.<backend>. */
+export const BACKEND_AUTH_KEYS: Record<BackendId, string> = {
+  cursor: 'GRASP_CURSOR_API_KEY',
+  claude_code: 'GRASP_CLAUDE_API_KEY',
+  codebuddy: 'GRASP_CODEBUDDY_API_KEY',
+  trae: 'GRASP_TRAE_API_KEY',
+  opencode: 'GRASP_OPENCODE_API_KEY',
+  deepseek_harness: 'GRASP_DEEPSEEK_API_KEY',
+  kimi_code: 'GRASP_KIMI_CODE_API_KEY',
+  codex: 'GRASP_CODEX_AUTH_JSON',
 }
 
 /** Relative path for backend config file written into Agent workspace/files. */

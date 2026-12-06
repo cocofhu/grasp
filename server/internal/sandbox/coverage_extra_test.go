@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func TestAggregateFrames(t *testing.T) {
@@ -12,7 +14,7 @@ func TestAggregateFrames(t *testing.T) {
 		json.RawMessage(`{"type":"session_update","update":{"sessionUpdate":"agent_thought_chunk","content":{"text":"think"}}}`),
 		json.RawMessage(`not-json`),
 	}
-	ev := AggregateFrames(frames)
+	ev := AggregateFrames(lang.ZH, frames)
 	if len(ev) == 0 {
 		t.Fatal("expected aggregated events")
 	}
@@ -30,7 +32,7 @@ func TestAggregateLastTurnFrames_MultiTurnSeed(t *testing.T) {
 		json.RawMessage(`{"type":"session_update","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"answer-2-partial"}}}`),
 	}
 
-	full := AggregateFrames(frames)
+	full := AggregateFrames(lang.ZH, frames)
 	var fullMsg, fullThought string
 	for _, e := range full {
 		if e.Kind == "message" {
@@ -44,7 +46,7 @@ func TestAggregateLastTurnFrames_MultiTurnSeed(t *testing.T) {
 		t.Fatalf("full aggregate sanity: msg=%q thought=%q", fullMsg, fullThought)
 	}
 
-	last := AggregateLastTurnFrames(frames)
+	last := AggregateLastTurnFrames(lang.ZH, frames)
 	var msg, thought string
 	for _, e := range last {
 		if e.Kind == "message" {
@@ -76,7 +78,7 @@ func TestFramesAfterLastPromptBegin_WrappedAndBare(t *testing.T) {
 	if len(cut) != 2 {
 		t.Fatalf("want 2 frames after last prompt_begin, got %d", len(cut))
 	}
-	ev := AggregateFrames(cut)
+	ev := AggregateFrames(lang.ZH, cut)
 	var msg string
 	for _, e := range ev {
 		if e.Kind == "message" {

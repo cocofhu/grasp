@@ -1,4 +1,4 @@
-import type { WFEdge, WFNode, Workflow } from '../shared/types'
+import type { WFNode, Workflow, WorkflowGraph } from '../shared/types'
 
 const EXPORT_SCHEMA_VERSION = 1
 
@@ -22,17 +22,7 @@ interface ExportEnvelope {
   description: string
   needsRepo: boolean
   defaults?: Workflow['defaults']
-  graph: {
-    nodes: WFNode[]
-    edges: WFEdge[]
-    variables: any[]
-  }
-}
-
-export interface WorkflowGraphPayload {
-  nodes: WFNode[]
-  edges: WFEdge[]
-  variables?: any[]
+  graph: WorkflowGraph & { variables: NonNullable<WorkflowGraph['variables']> }
 }
 
 /** Replace illegal filename characters with underscore. */
@@ -51,7 +41,7 @@ function exportNodes(nodes: WFNode[]): WFNode[] {
 /** Build a portable export envelope from workflow metadata and graph. */
 export function buildEnvelope(
   meta: Pick<Workflow, 'name' | 'description' | 'needsRepo' | 'defaults'>,
-  graph: WorkflowGraphPayload,
+  graph: WorkflowGraph,
 ): ExportEnvelope {
   const input = graph.nodes.find((n) => n.type === 'input')
   let variables = graph.variables ?? []
@@ -83,6 +73,7 @@ export function buildEnvelope(
       nodes,
       edges: graph.edges.map((e) => ({ ...e })),
       variables: exportVariables(variables),
+      ...(graph.language ? { language: graph.language } : {}),
     },
   }
 }

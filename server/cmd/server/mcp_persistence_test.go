@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -65,7 +66,10 @@ func TestSoloHistoryMCPRestoresScopeAndRevokesOldSandbox(t *testing.T) {
 	host := mcp.NewHost(services.NewArtifactService(db))
 	host.AddScopeSource(services.SandboxScopes(db, agents))
 	wireArtifactMCPPersistence(host, db, services.NewRunService(db), preview)
-	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (models.Sandbox, bool) { row, _, ok := preview.SoloMCPBinding(runID); return row, ok }))
+	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (models.Sandbox, bool) {
+		row, _, _, ok := preview.SoloMCPBinding(runID)
+		return row, ok
+	}))
 	request := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_history","arguments":{"view":"messages"}}}`)
 	read := func(token string) (bool, string) {
 		t.Helper()
@@ -104,13 +108,17 @@ func TestArtifactMCPPersistenceRestoresSoloAfterRestart(t *testing.T) {
 		t.Run(scenario, func(t *testing.T) {
 			db := persistenceDB(t)
 			caps := &models.AgentCapabilities{Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview}}
-			agents := persistenceAgents{"Solo": {Name: "Solo", Capabilities: caps}}
+			agents := persistenceAgents{"Solo": {Name: "Solo", Capabilities: caps, Language: "zh-CN"}}
 			sb := models.Sandbox{Name: "solo-sandbox", RunID: "solo-session-generation", ThreadID: "session", Profile: "Solo", Purpose: services.SandboxPurposeSolo, Status: "running", Token: "persisted-solo-token"}
 			if err := db.Create(&sb).Error; err != nil {
 				t.Fatal(err)
 			}
 			session := models.SoloSession{ID: "session", AgentName: "Solo", SandboxID: sb.ID, Status: models.SoloStatusRunning}
+			wantLanguage := lang.ZH
 			switch scenario {
+			case "running":
+				session.AgentLanguage = "en"
+				wantLanguage = lang.EN
 			case "closed":
 				session.Status = models.SoloStatusClosed
 			case "replaced sandbox":
@@ -158,6 +166,9 @@ func TestArtifactMCPPersistenceRestoresSoloAfterRestart(t *testing.T) {
 			if canPreview := host.ActiveCaps(sb.RunID).CanPreview(); canPreview != (scenario == "running") {
 				t.Fatalf("restored preview permission = %v", canPreview)
 			}
+			if got := host.ActiveLanguage(sb.RunID); got != wantLanguage {
+				t.Fatalf("restored Solo language = %q, want %q", got, wantLanguage)
+			}
 			if err := db.Model(&session).Update("status", models.SoloStatusClosed).Error; err != nil {
 				t.Fatal(err)
 			}
@@ -169,6 +180,9 @@ func TestArtifactMCPPersistenceRestoresSoloAfterRestart(t *testing.T) {
 			}
 			if host.ActiveNode(sb.RunID) != "mcp" || host.ActiveCaps(sb.RunID) != nil {
 				t.Fatal("closed Solo binding restored revoked capabilities")
+			}
+			if got := host.ActiveLanguage(sb.RunID); got != lang.ZH {
+				t.Fatalf("closed Solo retained %q after release", got)
 			}
 		})
 	}
@@ -183,6 +197,11 @@ func TestArtifactMCPPersistenceResolvesWorkflowNode(t *testing.T) {
 			db := persistenceDB(t)
 			caps := &models.AgentCapabilities{Interaction: models.InteractionAuto}
 			run := models.Run{ID: "workflow-run", Status: "running", McpToken: "workflow-token", Graph: models.Graph{Nodes: []models.Node{{ID: "node", Type: "agent", Caps: caps}}}}
+			wantLanguage := lang.ZH
+			if manual {
+				run.Graph.Nodes[0].Language = "en"
+				wantLanguage = lang.EN
+			}
 			if err := db.Create(&run).Error; err != nil {
 				t.Fatal(err)
 			}
@@ -196,6 +215,9 @@ func TestArtifactMCPPersistenceResolvesWorkflowNode(t *testing.T) {
 			}
 			host := mcp.NewHost(services.NewArtifactService(db))
 			wireArtifactMCPPersistence(host, db, services.NewRunService(db), services.NewPreviewService(db, nil))
+			if got := host.ActiveLanguage(run.ID); got != wantLanguage {
+				t.Fatalf("restored workflow language = %q, want %q", got, wantLanguage)
+			}
 			if node := host.ActiveNode(run.ID); node != "node" {
 				t.Fatalf("workflow node = %q", node)
 			}

@@ -3,12 +3,12 @@ package services
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"sort"
 	"strings"
 	"sync"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -27,8 +27,6 @@ const discussionSearchQuery = `query($query: String!, $first: Int!) {
   }
 }`
 
-const discussionCredentialHint = "GitHub Discussion 搜索需要仓库凭据，也可以粘贴 Discussion 链接引用"
-
 type githubDiscussion struct {
 	Number     int
 	Title      string
@@ -37,6 +35,9 @@ type githubDiscussion struct {
 	Comments   struct{ TotalCount int }
 	Repository struct{ NameWithOwner string }
 }
+
+// errDiscussionNotFound covers a missing Discussion and an invisible repository.
+var errDiscussionNotFound = &githubError{Code: githubErrNotFound, TextCode: apperr.GitHubDiscussionNotFound, Msg: "GitHub Discussion not found or repository not visible"}
 
 func (d githubDiscussion) item(target githubTarget) githubItem {
 	state := "open"
@@ -65,15 +66,15 @@ func (c *githubRefClient) discussionGraphQL(ctx context.Context, token, query st
 	}
 	switch response.Errors[0].Type {
 	case "NOT_FOUND":
-		return &githubError{Code: githubErrNotFound, Msg: "GitHub Discussion 不存在或仓库不可见"}
+		return errDiscussionNotFound
 	case "FORBIDDEN":
-		return &githubError{Code: githubErrForbidden, Msg: "GitHub 凭据没有读取 Discussion 的权限"}
+		return &githubError{Code: githubErrForbidden, TextCode: apperr.GitHubDiscussionForbidden, Msg: "GitHub credential cannot read Discussions"}
 	case "RATE_LIMITED":
 		if r, ok := c.rateLimit(token, "graphql"); ok {
 			return githubRateLimited(r.ResetAt.Sub(c.now()))
 		}
 	}
-	return &githubError{Code: githubErrUpstream, Msg: "GitHub Discussion 请求失败"}
+	return &githubError{Code: githubErrUpstream, TextCode: apperr.GitHubDiscussionFailed, Msg: "GitHub Discussion request failed"}
 }
 
 func (c *githubRefClient) exactDiscussion(ctx context.Context, target githubTarget, token string) (githubItem, error) {
@@ -85,7 +86,7 @@ func (c *githubRefClient) exactDiscussion(ctx context.Context, target githubTarg
 		return githubItem{}, err
 	}
 	if data.Repository.Discussion == nil {
-		return githubItem{}, &githubError{Code: githubErrNotFound, Msg: "GitHub Discussion 不存在或仓库不可见"}
+		return githubItem{}, errDiscussionNotFound
 	}
 	return data.Repository.Discussion.item(target), nil
 }
@@ -103,7 +104,7 @@ func (c *githubRefClient) searchDiscussions(ctx context.Context, req githubSearc
 	if target, ok := parseGitHubTarget(req.Query, defaultRepo); ok {
 		token := req.TokenOf(githubRepo{Owner: target.Owner, Repo: target.Repo})
 		if token == "" {
-			res.Hint = discussionCredentialHint
+			res.Hint = referenceHintDiscussionCredential
 			return res, nil
 		}
 		item, err := c.exactDiscussion(ctx, target, token)
@@ -117,12 +118,12 @@ func (c *githubRefClient) searchDiscussions(ctx context.Context, req githubSearc
 		return githubSearchResult{Items: []githubItem{item}, Total: &total, Source: "exact"}, nil
 	}
 	if len(req.Repos) == 0 {
-		res.Hint = "没有选择 GitHub 仓库，可以粘贴 Discussion 链接引用"
+		res.Hint = referenceHintDiscussionNoRepo
 		return res, nil
 	}
 	page := max(req.Page, 1)
 	if page > githubMaxDepth/githubPageSize {
-		return res, &githubError{Code: githubErrInvalid, Msg: fmt.Sprintf("最多翻到第 %d 条，请换更具体的关键词", githubMaxDepth)}
+		return res, githubPageLimit()
 	}
 	groups := map[string][]githubRepo{}
 	for _, repo := range req.Repos {
@@ -131,7 +132,7 @@ func (c *githubRefClient) searchDiscussions(ctx context.Context, req githubSearc
 		}
 	}
 	if len(groups) == 0 {
-		res.Hint = discussionCredentialHint
+		res.Hint = referenceHintDiscussionCredential
 		return res, nil
 	}
 

@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/models"
@@ -41,7 +42,7 @@ func TestReviewGitNeedsWrapUp(t *testing.T) {
 }
 
 func TestFormatDirtyFiles(t *testing.T) {
-	got := formatDirtyFiles(&sandbox.Changes{
+	got := formatDirtyFiles(lang.ZH, &sandbox.Changes{
 		VCS:   "git",
 		Dirty: true,
 		ChangedFiles: []sandbox.ChangedFile{
@@ -52,7 +53,7 @@ func TestFormatDirtyFiles(t *testing.T) {
 	if !strings.Contains(got, "modified src/a.go") || !strings.Contains(got, "untracked tmp.log") {
 		t.Fatalf("single-repo list: %q", got)
 	}
-	got = formatDirtyFiles(&sandbox.Changes{
+	got = formatDirtyFiles(lang.ZH, &sandbox.Changes{
 		VCS: "multi",
 		Repos: []sandbox.RepoChanges{
 			{Name: "app", Path: "/root/workspace/app", Changes: sandbox.Changes{

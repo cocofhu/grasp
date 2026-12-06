@@ -64,7 +64,7 @@ const current = computed(() => props.options.find((o) => o.value === props.model
 const displayValue = computed(() => {
   const c = current.value
   if (!c || c.value === '') {
-    return c?.label || props.emptyLabel || '全部'
+    return c?.label || props.emptyLabel || t('common.filterAll')
   }
   return c.short || c.label
 })

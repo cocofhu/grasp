@@ -9,14 +9,13 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 
 	"github.com/rs/zerolog/log"
 )
-
-const visitModelSwitchFailed = "model_switch_failed"
 
 // User-selected routes update only the tool, while shared workflow node
 // handoffs may still prepare repositories through sandboxReprimer.
@@ -146,7 +145,7 @@ func (c *acpProvider) alignVisitRoute(ctx context.Context, req NodeReq, sess *re
 		if rerr := c.rollbackChatRoute(ctx, req, sess); rerr != nil {
 			log.Error().Err(rerr).Str("run", req.RunID).Str("node", req.NodeID).Msg("visit model rollback failed")
 		}
-		return visitModelSwitchFailed, nil
+		return apperr.ModelSwitchFailed, nil
 	}
 	c.stampRouteExecution(sess, req.ChatRoute)
 	return "", nil
@@ -304,7 +303,7 @@ func (c *acpProvider) switchSessionTool(ctx context.Context, req NodeReq, sess *
 	if err := sandbox.WaitForACPReady(ctx, sess.sb.Host, sess.sb.Port, sess.sb.Password, reprimeReadyWait); err != nil {
 		return err
 	}
-	next := c.runSession(sess.sb.ACP().WithChat(chat), sess.sb, req).
+	next := c.runSession(sess.sb, req).WithChat(chat).
 		WithBridgeModel(want.Env[EnvACPBridgeModel]).
 		WithExecution(c.executionForEnvironment(req, want.Env))
 	if err := next.Connect(ctx); err != nil {

@@ -2,12 +2,13 @@ package structured
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp/mermaidvalidate"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // RootCauseArtifactName is the reserved JSON product for bug work items.
@@ -99,7 +100,7 @@ func ParseRootCause(args map[string]any) (rootCauseDoc, error) {
 	}
 	var doc rootCauseDoc
 	if err := decodeArgs(args, &doc); err != nil {
-		return doc, fmt.Errorf("解析根因报告失败: %w", err)
+		return doc, prompts.NewError(prompts.ProductRootCauseParse, prompts.Args{"Err": err})
 	}
 	doc.Title = strings.TrimSpace(doc.Title)
 	doc.Summary = strings.TrimSpace(doc.Summary)
@@ -125,7 +126,7 @@ func ParseRootCause(args map[string]any) (rootCauseDoc, error) {
 		{"root_cause", doc.RootCause},
 	} {
 		if field.val == "" {
-			return doc, fmt.Errorf("%s 不能为空", field.name)
+			return doc, prompts.NewError(prompts.ProductFieldRequired, prompts.Args{"Field": field.name})
 		}
 	}
 
@@ -136,7 +137,7 @@ func ParseRootCause(args map[string]any) (rootCauseDoc, error) {
 	doc.Reproduction = repro
 
 	if looksLikeSymbolOnly(doc.RootCause) {
-		return doc, errors.New("root_cause 必须是原因说明,不能只有符号名或文件名")
+		return doc, prompts.NewError(prompts.ProductRootCauseExplain, nil)
 	}
 
 	ev := make([]rootCauseEvidence, 0, len(doc.Evidence))
@@ -149,7 +150,7 @@ func ParseRootCause(args map[string]any) (rootCauseDoc, error) {
 		ev = append(ev, e)
 	}
 	if len(ev) == 0 {
-		return doc, errors.New("evidence 至少需要 1 条(含 title 与 detail)")
+		return doc, prompts.NewError(prompts.ProductEvidenceRequired, nil)
 	}
 	doc.Evidence = ev
 
@@ -158,7 +159,7 @@ func ParseRootCause(args map[string]any) (rootCauseDoc, error) {
 		return doc, err
 	}
 	if len(diags) == 0 {
-		return doc, errors.New("diagrams 至少需要 1 张图")
+		return doc, prompts.NewError(prompts.ProductDiagramsRequired, nil)
 	}
 	doc.Diagrams = diags
 	return doc, nil
@@ -170,7 +171,7 @@ func rejectForbiddenRootCauseKeys(args map[string]any) error {
 	}
 	for _, k := range rootCauseForbiddenKeys {
 		if _, ok := args[k]; ok {
-			return fmt.Errorf("根因报告不接受字段 %q(解释原因,不承载修复或排期)", k)
+			return prompts.NewError(prompts.ProductRootCauseForbiddenField, prompts.Args{"Field": k})
 		}
 	}
 	return nil
@@ -194,7 +195,7 @@ func normalizeRootCauseDiagrams(in []rootCauseDiagram) ([]rootCauseDiagram, erro
 		path := fmt.Sprintf("diagrams[%d]", i)
 		src := strings.TrimSpace(d.Source)
 		if src == "" {
-			return nil, fmt.Errorf("%s.source 不能为空", path)
+			return nil, prompts.NewError(prompts.ProductDiagramSourceRequired, prompts.Args{"Path": path})
 		}
 		format := strings.TrimSpace(d.Format)
 		if format == "" {
@@ -202,7 +203,7 @@ func normalizeRootCauseDiagrams(in []rootCauseDiagram) ([]rootCauseDiagram, erro
 		}
 		if strings.EqualFold(format, "mermaid") {
 			if err := mermaidSyntaxCheck(src); err != nil {
-				return nil, fmt.Errorf("%s.source mermaid 语法错误: %v", path, err)
+				return nil, prompts.NewError(prompts.ProductDiagramMermaidInvalid, prompts.Args{"Path": path, "Err": err})
 			}
 		}
 		kind := strings.ToLower(strings.TrimSpace(d.Kind))
@@ -212,12 +213,12 @@ func normalizeRootCauseDiagrams(in []rootCauseDiagram) ([]rootCauseDiagram, erro
 				kind = "flowchart"
 			}
 		default:
-			return nil, fmt.Errorf("%s.kind 须为 flowchart|sequence|activity|chart|other", path)
+			return nil, prompts.NewError(prompts.ProductRootCauseDiagramKindInvalid, prompts.Args{"Path": path})
 		}
 		title := strings.TrimSpace(d.Title)
 		caption := strings.TrimSpace(d.Caption)
 		if title == "" && caption == "" {
-			return nil, fmt.Errorf("%s 须有 title 或 caption", path)
+			return nil, prompts.NewError(prompts.ProductDiagramTitleRequired, prompts.Args{"Path": path})
 		}
 		out = append(out, rootCauseDiagram{
 			Kind:    kind,
@@ -232,7 +233,7 @@ func normalizeRootCauseDiagrams(in []rootCauseDiagram) ([]rootCauseDiagram, erro
 
 // RenderRootCauseMarkdown renders root_cause.json for gates / inbox.
 // Raw content on parse error.
-func RenderRootCauseMarkdown(content string) string {
+func RenderRootCauseMarkdown(l lang.Tag, content string) string {
 	var doc rootCauseDoc
 	if json.Unmarshal([]byte(content), &doc) != nil || strings.TrimSpace(doc.Summary) == "" {
 		return content
@@ -243,49 +244,49 @@ func RenderRootCauseMarkdown(content string) string {
 		b.WriteString(t)
 		b.WriteByte('\n')
 	}
-	b.WriteString("\n## 概述\n\n")
+	b.WriteString(prompts.Text(l, prompts.MarkdownRootCauseOverview, nil))
 	b.WriteString(strings.TrimSpace(doc.Summary))
 	b.WriteByte('\n')
-	writeRCSection(&b, "现象", doc.Symptom)
-	writeRCSection(&b, "期望", doc.Expected)
-	writeRCSection(&b, "实际", doc.Actual)
+	writeRCSection(&b, prompts.Text(l, prompts.MarkdownSymptom, nil), doc.Symptom)
+	writeRCSection(&b, prompts.Text(l, prompts.MarkdownExpected, nil), doc.Expected)
+	writeRCSection(&b, prompts.Text(l, prompts.MarkdownActual, nil), doc.Actual)
 	if len(doc.Reproduction) > 0 {
-		b.WriteString("\n## 复现步骤\n\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownReproduction, nil))
 		for i, step := range doc.Reproduction {
 			fmt.Fprintf(&b, "%d. %s\n", i+1, step)
 		}
 	}
-	writeRCSection(&b, "影响", doc.Impact)
-	writeRCSection(&b, "根因", doc.RootCause)
+	writeRCSection(&b, prompts.Text(l, prompts.MarkdownImpact, nil), doc.Impact)
+	writeRCSection(&b, prompts.Text(l, prompts.MarkdownRootCause, nil), doc.RootCause)
 	if len(doc.Evidence) > 0 {
-		b.WriteString("\n## 证据\n\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownEvidence, nil))
 		for _, e := range doc.Evidence {
 			fmt.Fprintf(&b, "- **%s**: %s\n", e.Title, e.Detail)
 		}
 	}
 	if len(doc.RuledOut) > 0 {
-		b.WriteString("\n## 已排除\n\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownRuledOut, nil))
 		for _, s := range doc.RuledOut {
 			fmt.Fprintf(&b, "- %s\n", s)
 		}
 	}
 	if len(doc.ContributingFactors) > 0 {
-		b.WriteString("\n## 促成因素\n\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownContributingFactors, nil))
 		for _, s := range doc.ContributingFactors {
 			fmt.Fprintf(&b, "- %s\n", s)
 		}
 	}
-	writeRCSection(&b, "影响范围", doc.AffectedScope)
-	writeRCSection(&b, "因果链", doc.CausalChain)
+	writeRCSection(&b, prompts.Text(l, prompts.MarkdownAffectedScope, nil), doc.AffectedScope)
+	writeRCSection(&b, prompts.Text(l, prompts.MarkdownCausalChain, nil), doc.CausalChain)
 	if len(doc.Diagrams) > 0 {
-		b.WriteString("\n## 图示\n\n")
+		b.WriteString(prompts.Text(l, prompts.MarkdownDiagrams, nil))
 		for i, d := range doc.Diagrams {
 			label := d.Title
 			if label == "" {
 				label = d.Caption
 			}
 			if label == "" {
-				label = fmt.Sprintf("图 %d", i+1)
+				label = prompts.Text(l, prompts.MarkdownDiagram, prompts.Args{"N": i + 1})
 			}
 			fmt.Fprintf(&b, "### %s\n\n", label)
 			if d.Caption != "" && d.Title != "" {

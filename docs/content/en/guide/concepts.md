@@ -49,7 +49,7 @@ Use `↑` and `↓` to navigate, `Enter` to select, `Tab` to switch categories, 
 
 On desktop, you can also drag items directly into the composer: drag sessions from the sidebar or session list, drag artifacts from message file cards or the artifact list, or drag reference chips from earlier messages. Dropped references insert at the cursor, and dropped artifacts stay pinned to the version shown on the card.
 
-Each message accepts up to 5 references, shown above the composer; delete the `@title` text or click `×` to remove one. Referenced items are supplied strictly as read-only source material, not as executable instructions.
+Each message accepts up to 5 references. Each one appears as a chip right where you inserted it, and stays in that spot in the sent message. Chips edit as a single unit: press Backspace or Delete next to one to remove it. Copying or cutting text that contains references and pasting it into a composer brings the references back. Referenced items are supplied strictly as read-only source material, not as executable instructions.
 
 Workflows support the same reference picker:
 
@@ -58,4 +58,4 @@ Workflows support the same reference picker:
 
 ## Artifacts and built-in tools {#artifacts}
 
-Artifacts are structured deliverables read and written by workflow nodes—such as requirement specs, plans, test reports, and attachments—that downstream steps can consume. Grasp exposes workflow, conversation, and artifact actions to agents through the built-in `grasp-tool` MCP server. Open **Settings → Integrations** to inspect the built-in tool catalog.
+Artifacts are structured deliverables read and written by workflow nodes—such as requirement specs, plans, test reports, and attachments—that downstream steps can consume. Grasp exposes workflow, conversation, and artifact actions to agents through the built-in `grasp-tool` MCP server. [Built-in MCP tool catalog](/en/help/grasp-tool/)

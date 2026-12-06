@@ -7,13 +7,14 @@ import (
 	"context"
 	_ "embed"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 //go:embed bundle.mjs
@@ -35,11 +36,11 @@ func Check(source string) error {
 	}
 	nodeBin, err := lookUpNode()
 	if err != nil {
-		return fmt.Errorf("mermaid 语法校验需要 node: %w", err)
+		return prompts.NewError(prompts.ProductMermaidNodeMissing, prompts.Args{"Err": err})
 	}
 	bundle, err := materializeBundle()
 	if err != nil {
-		return fmt.Errorf("mermaid 语法校验脚本不可用: %w", err)
+		return prompts.NewError(prompts.ProductMermaidScriptMissing, prompts.Args{"Err": err})
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

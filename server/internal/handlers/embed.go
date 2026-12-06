@@ -9,12 +9,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
+)
+
+var (
+	errEmbedTicketFailed  = apperr.New(http.StatusInternalServerError, apperr.EmbedTicketFailed, "The embedded preview ticket could not be issued", nil)
+	errEmbedTicketInvalid = apperr.New(http.StatusNotFound, apperr.EmbedTicketInvalid, "The preview ticket is invalid or has expired. Reopen the preview", nil)
+	errEmbedUnavailable   = apperr.New(http.StatusServiceUnavailable, apperr.EmbedUnavailable, "embed unavailable", nil)
 )
 
 // headerEmbedRequest must accompany ticket redemption; a cross-site form
@@ -59,22 +66,22 @@ func (h *Handlers) embedGraspOrigin(c *gin.Context) string {
 	return h.shareOrigin(c)
 }
 
-func (h *Handlers) embedTargetReady(runID, nodeID string) (int, string) {
+func (h *Handlers) embedTargetReady(runID, nodeID string) *apperr.Error {
 	run, ok := h.Runs.Get(runID)
 	if !ok {
-		return http.StatusNotFound, "run not found"
+		return apperr.New(http.StatusNotFound, apperr.RunNotFound, "run not found", nil)
 	}
 	if terminalRunStatus(run.Status) {
-		return http.StatusConflict, "run finished"
+		return apperr.New(http.StatusConflict, apperr.RunEnded, "run finished", nil)
 	}
 	n := h.Runs.EffectiveNode(run, nodeID)
 	if n == nil || !models.PreviewCapableNode(n.Caps) || !services.IsShareableReviewSession(n) {
-		return http.StatusBadRequest, "node has no preview chat"
+		return apperr.New(http.StatusBadRequest, apperr.NodePreviewChatUnsupported, "node has no preview chat", nil)
 	}
 	if h.directPreviewOrigin(runID, nodeID) == "" {
-		return http.StatusConflict, "no direct preview"
+		return apperr.New(http.StatusConflict, apperr.DirectPreviewUnavailable, "no direct preview", nil)
 	}
-	return 0, ""
+	return nil
 }
 
 func terminalRunStatus(status string) bool {
@@ -89,17 +96,17 @@ func terminalRunStatus(status string) bool {
 // POST /api/runs/:id/nodes/:nodeId/embed-ticket
 func (h *Handlers) CreateEmbedTicket(c *gin.Context) {
 	if h.Embed == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "embed unavailable"})
+		writeError(c, errEmbedUnavailable)
 		return
 	}
 	runID, nodeID := c.Param("id"), c.Param("nodeId")
-	if code, msg := h.embedTargetReady(runID, nodeID); code != 0 {
-		c.JSON(code, gin.H{"error": msg})
+	if err := h.embedTargetReady(runID, nodeID); err != nil {
+		writeError(c, err)
 		return
 	}
 	user := strings.TrimSpace(c.GetString("auth_username"))
 	if user == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, errAuthenticationRequired)
 		return
 	}
 	h.issueEmbedTicket(c, embed.Claims{
@@ -114,7 +121,7 @@ func (h *Handlers) CreateEmbedTicket(c *gin.Context) {
 func (h *Handlers) issueEmbedTicket(c *gin.Context, claims embed.Claims) {
 	ticket, exp, err := h.Embed.IssueTicket(claims)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "issue failed"})
+		writeError(c, errEmbedTicketFailed)
 		return
 	}
 	c.JSON(http.StatusOK, embedTicketResponse{Ticket: ticket, RunID: claims.RunID, NodeID: claims.NodeID, ExpiresAt: exp})
@@ -128,11 +135,11 @@ func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
 		return
 	}
 	if h.GateShare == nil || h.Embed == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.EmbedUnavailable, "The embedded preview service is unavailable", nil), "unavailable", nil)
 		return
 	}
 	if !h.checkPublicCSRF(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "csrf", "message": "请求未通过安全校验"})
+		writePublicError(c, errPublicCSRF, nil)
 		return
 	}
 	token := strings.TrimSpace(c.GetHeader(headerShareToken))
@@ -151,11 +158,11 @@ func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
 		return
 	}
 	if lookup.Kind != models.ShareLinkKindReview || lookup.Node == nil || !models.PreviewCapableNode(lookup.Node.Caps) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "unsupported", "message": "当前分享链不支持预览页对话"})
+		writePublicError(c, apperr.New(http.StatusForbidden, apperr.ShareChatUnsupported, "this share link does not support preview page chat", nil), nil)
 		return
 	}
 	if !gateshare.Allow(lookup.Link.PermissionPreset, gateshare.ActionReply) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "permission_denied", "message": "当前链接权限不允许回复"})
+		writePublicError(c, errPublicReplyDenied, nil)
 		return
 	}
 	lane, ok := h.requestLane(c, token, lookup)
@@ -164,7 +171,7 @@ func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
 	}
 	runID, nodeID := lookup.Link.RunID, lookup.Link.NodeID
 	if h.directPreviewOrigin(runID, nodeID) == "" {
-		c.JSON(http.StatusConflict, gin.H{"error": "no direct preview"})
+		writeError(c, errDirectPreviewUnavailable)
 		return
 	}
 	ticket, exp, err := h.Embed.IssueTicket(embed.Claims{
@@ -176,7 +183,7 @@ func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
 		GraspOrigin:    h.embedGraspOrigin(c),
 	})
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "issue failed"})
+		writeError(c, errEmbedTicketFailed)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -207,25 +214,25 @@ type redeemEmbedBody struct {
 func (h *Handlers) RedeemEmbedSession(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	if h.Embed == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "embed unavailable"})
+		writeError(c, errEmbedUnavailable)
 		return
 	}
 	if strings.TrimSpace(c.GetHeader(headerEmbedRequest)) != "1" || !sameOriginRequest(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "csrf"})
+		writePublicError(c, errPublicCSRF, nil)
 		return
 	}
 	var body redeemEmbedBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	claims, token, exp, err := h.Embed.ExchangeTicket(body.Ticket)
 	if errors.Is(err, embed.ErrTicketSpent) {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid_ticket"})
+		writeLegacyError(c, apperr.New(http.StatusUnauthorized, apperr.EmbedTicketInvalid, "The preview ticket is invalid or has expired. Reopen the preview", nil), "invalid_ticket", nil)
 		return
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "session failed"})
+		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.EmbedSessionFailed, "The embedded session could not be opened", nil))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -283,7 +290,7 @@ func loopbackPreviewHost(host string) bool {
 func (h *Handlers) MCPEmbedOrigin(c *gin.Context) {
 	runID := c.Param("runId")
 	if h.MCP == nil || !h.MCP.AuthorizeRun(runID, bearer(c.GetHeader("Authorization"))) {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, errAuthenticationRequired)
 		return
 	}
 	h.writeEmbedTicketOrigin(c, runID, strings.TrimSpace(c.Query("nodeId")))
@@ -296,7 +303,7 @@ func (h *Handlers) EmbedTicketOrigin(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	nodeID := strings.TrimSpace(c.Query("nodeId"))
 	if nodeID == "" {
-		c.JSON(http.StatusNotFound, gin.H{"error": "invalid_ticket"})
+		writeLegacyError(c, errEmbedTicketInvalid, "invalid_ticket", nil)
 		return
 	}
 	h.writeEmbedTicketOrigin(c, c.Param("runId"), nodeID)
@@ -304,16 +311,16 @@ func (h *Handlers) EmbedTicketOrigin(c *gin.Context) {
 
 func (h *Handlers) writeEmbedTicketOrigin(c *gin.Context, runID, nodeID string) {
 	if h.Embed == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "embed unavailable"})
+		writeError(c, errEmbedUnavailable)
 		return
 	}
 	claims, ok := h.Embed.PeekTicket(c.Query("ticket"))
 	if !ok || claims.RunID != runID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "invalid_ticket"})
+		writeLegacyError(c, errEmbedTicketInvalid, "invalid_ticket", nil)
 		return
 	}
 	if nodeID != "" && nodeID != claims.NodeID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "invalid_ticket"})
+		writeLegacyError(c, errEmbedTicketInvalid, "invalid_ticket", nil)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{

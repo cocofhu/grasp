@@ -88,6 +88,28 @@ func TestBindingsAreExclusiveAndResolvedJSONHidesSecrets(t *testing.T) {
 	}
 }
 
+func TestPlatformBindingSite(t *testing.T) {
+	for backend, sites := range map[string][]string{"codebuddy": {"public", "internal", "ioa"}, "trae": {"intl", "cn"}, "kimi_code": {"intl", "cn"}} {
+		for _, site := range sites {
+			if err := ValidateBinding(backend, Binding{Kind: "platform", CredentialID: "key", ToolSettings: ToolSettings{Site: site}}, nil); err != nil {
+				t.Fatalf("%s %s: %v", backend, site, err)
+			}
+		}
+	}
+	for backend, site := range map[string]string{"codebuddy": "intl", "trae": "public", "kimi_code": "eu", "cursor": "intl"} {
+		if err := ValidateBinding(backend, Binding{Kind: "platform", CredentialID: "key", ToolSettings: ToolSettings{Site: site}}, nil); err == nil {
+			t.Fatalf("%s accepted site %q", backend, site)
+		}
+	}
+	connection := &Connection{Protocol: ProtocolChat, Auth: Auth{Scheme: "bearer"}}
+	if err := ValidateBinding("codebuddy", Binding{Kind: "connection", ConnectionID: "c", ModelID: "m", ToolSettings: ToolSettings{Site: "public"}}, connection); err == nil {
+		t.Fatal("connection binding accepted a site")
+	}
+	if err := ValidateConfigurationReference(&Binding{Kind: "configuration", ConfigurationID: "group", ToolSettings: ToolSettings{Site: "public"}}); err == nil {
+		t.Fatal("Agent reference accepted a site")
+	}
+}
+
 func TestOfficialToolPlatformBindings(t *testing.T) {
 	for _, tool := range []string{"opencode", "deepseek_harness"} {
 		if err := ValidateBinding(tool, Binding{Kind: "platform", CredentialID: "official-key"}, nil); err != nil {

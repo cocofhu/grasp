@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -140,7 +141,7 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 		return s.finishFailed(ctx, err)
 	}
 	if err := s.dropStrays(ctx); err != nil {
-		return s.finishFailed(ctx, fmt.Errorf("pi: 无法撤回上一回合结束后送达的引导: %w", err))
+		return s.finishFailed(ctx, fmt.Errorf(i18n.F(i18n.SteerWithdrawFailed), err))
 	}
 	t := &activeTurn{done: make(chan struct{}), posted: 1, usage: map[string]provider.TokenUsage{}}
 	s.mu.Lock()
@@ -214,7 +215,7 @@ func (s *session) abort(t *activeTurn) {
 	defer cancel()
 	if _, err := s.proc.call(ctx, map[string]any{"type": "abort"}); err != nil {
 		if !errors.Is(err, errExited) {
-			log.Printf("pi: 中断未在 %s 内确认，结束进程: %v", provider.InterruptGrace, err)
+			log.Printf("pi: the interrupt was not confirmed within %s, ending the process: %v", provider.InterruptGrace, err)
 			s.proc.stop()
 		}
 		return
@@ -255,7 +256,7 @@ func (s *session) Steer(text string) error {
 	case a := <-answer:
 		return s.steerAnswered(t, text, a, false)
 	case <-time.After(steerTimeout):
-		log.Printf("pi: 引导未在 %s 内应答，回合等待其结果", steerTimeout)
+		log.Printf("pi: the steering message was not answered within %s; the turn waits for its result", steerTimeout)
 		go func() { _ = s.steerAnswered(t, text, <-answer, true) }()
 		return nil
 	}
@@ -286,9 +287,9 @@ func (s *session) steerAnswered(t *activeTurn, text string, a steerAnswer, late 
 		t.posted--
 		switch {
 		case t.settled:
-			log.Printf("pi: 回合结束后引导被拒绝，未送达: %v", a.err)
+			log.Printf("pi: a steering message was refused after the turn ended and was not delivered: %v", a.err)
 		case late && t.errText == "":
-			t.errText = fmt.Sprintf("pi: 引导未送达: %v", a.err)
+			t.errText = i18n.T(i18n.SteerNotDelivered) + ": " + a.err.Error()
 		}
 		s.evaluateLocked(t)
 		return a.err
@@ -310,7 +311,7 @@ func (s *session) withdrawStrays() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := s.dropStrays(ctx); err != nil {
-		log.Printf("pi: 撤回回合结束后送达的引导失败，下一回合开始前重试: %v", err)
+		log.Printf("pi: withdrawing steering messages delivered after the turn ended failed; retrying before the next turn: %v", err)
 	}
 }
 
@@ -345,7 +346,7 @@ func (s *session) dropStrays(ctx context.Context) error {
 	s.mu.Lock()
 	s.strays -= n
 	s.mu.Unlock()
-	log.Printf("pi: 回合结束后才送达的 %d 条引导已撤回", n)
+	log.Printf("pi: withdrew %d steering messages delivered after the turn ended", n)
 	return nil
 }
 
@@ -359,7 +360,7 @@ func (s *session) Cancel() error {
 			ctx, cancel := context.WithTimeout(context.Background(), provider.InterruptGrace)
 			defer cancel()
 			if _, err := s.proc.call(ctx, map[string]any{"type": "abort"}); err != nil {
-				log.Printf("pi: 中断失败: %v", err)
+				log.Printf("pi: interrupt failed: %v", err)
 			}
 		}()
 	}
@@ -416,7 +417,7 @@ func (s *session) checkQueued(t *activeTurn) {
 		return
 	}
 	if !known {
-		t.errText = "pi: 回合结束时无法确认引导是否送达"
+		t.errText = i18n.T(i18n.SteerUnconfirmedEnd)
 		s.settleLocked(t)
 		s.mu.Unlock()
 		return
@@ -437,7 +438,7 @@ func (s *session) checkQueued(t *activeTurn) {
 	defer s.mu.Unlock()
 	t.inflight--
 	if err != nil && t.errText == "" {
-		t.errText = fmt.Sprintf("pi: 回合结束时排队的引导无法送达: %v", err)
+		t.errText = i18n.T(i18n.SteerQueuedLost, err)
 	}
 	s.evaluateLocked(t)
 }
@@ -553,7 +554,7 @@ func (s *session) release() {
 func (s *session) ExitInfo() (string, error) {
 	<-s.proc.done
 	s.release()
-	msg := "Pi 已退出。"
+	msg := i18n.T(i18n.PiExited)
 	if text := s.proc.exitText(); text != "" {
 		msg += " " + provider.RedactDiagnostic(text, s.env) + "。"
 	}

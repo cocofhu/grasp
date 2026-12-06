@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiErrorText, codedErrorMessage } from '@/lib/api/apiErrors'
 import { toReferenceInput } from '@/lib/solo/referenceTokens'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -41,7 +42,8 @@ const draft = useChatComposerDraft()
 const { input, textarea, attach, mention } = draft
 const picks = ref<ReactAnnotation[]>([])
 const messageError = ref('')
-const pageError = ref<'inactive' | 'network' | ''>('')
+const pageError = ref('')
+const canRetrySession = ref(false)
 const busy = ref(false)
 const mainActiveTurnID = ref('')
 const sending = ref(false)
@@ -94,7 +96,7 @@ const modelTransport: VisitModelTransport = {
         guestModelReply = (ok) => {
           guestModelReply = undefined
           if (ok) resolve()
-          else reject(new Error(t('pages.solo.errors.model_switch_failed')))
+          else reject(new Error(t('errors.model_switch_failed')))
         }
         activeSocket.send(JSON.stringify({ modelId: body.modelId || '', reasoningEffort: body.reasoningEffort || '', ...(body.serviceTier === undefined ? {} : { serviceTier: body.serviceTier }) }))
       })
@@ -146,7 +148,8 @@ let guestReplyId = ''
 
 function expire() {
   mainStopped = true
-  pageError.value = 'inactive'
+  pageError.value = t('pages.appPreview.share.inactive')
+  canRetrySession.value = false
   emit('status', 'expired')
   session.value = undefined
   chatReady.value = false
@@ -161,6 +164,8 @@ function expire() {
 function handleMainUnavailable(error: unknown): boolean {
   const status = (error as { status?: number }).status
   if (status !== 409 && status !== 410) return false
+  const code = (error as { code?: string }).code
+  if (status === 409 && code && code !== 'main_chat_unavailable') return false
   mainStopped = true
   mainStreamReady = false
   queued.value = []
@@ -172,15 +177,17 @@ function handleMainUnavailable(error: unknown): boolean {
   mainSocket = undefined
   current?.close()
   if (status === 410) expire()
-  else messageError.value = t('pages.appPreview.share.chatUnavailable')
+  else messageError.value = codedErrorMessage(error) || t('pages.appPreview.share.chatUnavailable')
   return true
 }
 
 function handleError(error: unknown) {
   if (controller.signal.aborted) return
   if ((error as { status?: number }).status === 410) expire()
-  else if (!session.value) pageError.value = 'network'
-  else messageError.value = t('pages.appPreview.share.chatUnavailable')
+  else if (!session.value) {
+    pageError.value = codedErrorMessage(error) || t('pages.appPreview.share.network')
+    canRetrySession.value = true
+  } else messageError.value = codedErrorMessage(error) || t('pages.appPreview.share.chatUnavailable')
 }
 
 async function loadSession() {
@@ -189,6 +196,7 @@ async function loadSession() {
   if (!old) {
     loading.value = true
     pageError.value = ''
+    canRetrySession.value = false
   }
   try {
     const next = await client.session(old?.ticket || '', controller.signal)
@@ -310,7 +318,7 @@ function connectGuest() {
   current.onopen = () => { if (socket === current) chatReady.value = true }
   current.onmessage = (event) => {
     if (socket !== current || typeof event.data !== 'string') return
-    let message: Partial<PreviewChatRow> & { type?: string; failed?: boolean; ok?: boolean }
+    let message: Partial<PreviewChatRow> & { type?: string; failed?: boolean; ok?: boolean; code?: string; params?: Record<string, unknown>; message?: string }
     try { message = JSON.parse(event.data) } catch { return }
     if (message.type === 'model') {
       guestModelReply?.(message.ok === true)
@@ -318,7 +326,7 @@ function connectGuest() {
     }
     const reply = rows.value.find(row => row.id === guestReplyId)
     if (reply && (message.type === 'reply' || message.type === 'done')) {
-      reply.text = message.text || ''
+      reply.text = message.failed && message.code ? apiErrorText(message, message.text || '') : message.text || ''
       if (Array.isArray(message.parts)) reply.parts = message.parts
       if (message.startedAt) reply.startedAt = message.startedAt
       if (message.execution) reply.execution = message.execution
@@ -335,7 +343,7 @@ function connectGuest() {
       if (reply) reply.streaming = false
       busy.value = false
       stopping.value = false
-      if ((message.failed && !message.interrupted) || message.type === 'error') messageError.value = t('pages.appPreview.share.sendFailed')
+      if ((message.failed && !message.interrupted) || message.type === 'error') messageError.value = apiErrorText(message, t('pages.appPreview.share.sendFailed'))
     }
   }
   current.onclose = () => {
@@ -440,7 +448,7 @@ async function cancelTurn() {
     if ((error as { status?: number; code?: string }).status === 409 && (error as { code?: string }).code === 'turn_changed') {
       messageError.value = t('pages.appPreview.share.cancelChanged')
       void pollMain(true)
-    } else if (!handleMainUnavailable(error) && !controller.signal.aborted) messageError.value = t('pages.appPreview.share.cancelFailed')
+    } else if (!handleMainUnavailable(error) && !controller.signal.aborted) messageError.value = codedErrorMessage(error) || t('pages.appPreview.share.cancelFailed')
   } finally {
     stopping.value = false
   }
@@ -574,7 +582,7 @@ onBeforeUnmount(() => {
   </section>
   <div v-else class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center" role="status">
     <Icon :name="loading ? 'spinner' : 'alert'" :size="26" class="text-accent" />
-    <p class="text-sm text-txt2">{{ t(loading ? 'pages.embedChat.connecting' : `pages.appPreview.share.${pageError || 'inactive'}`) }}</p>
-    <AppButton v-if="pageError === 'network'" size="sm" @click="loadSession">{{ t('common.buttons.retry') }}</AppButton>
+    <p class="text-sm text-txt2">{{ loading ? t('pages.embedChat.connecting') : pageError || t('pages.appPreview.share.inactive') }}</p>
+    <AppButton v-if="canRetrySession" size="sm" @click="loadSession">{{ t('common.buttons.retry') }}</AppButton>
   </div>
 </template>

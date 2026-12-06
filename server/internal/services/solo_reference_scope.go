@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"gorm.io/gorm/clause"
@@ -74,6 +75,6 @@ func (s *SoloService) PinRunReferences(runID, nodeID, userID string, refs []mode
 
 // RenderReferenceBlock is the prompt block for pinned references, the same
 // block a Solo turn receives.
-func (s *SoloService) RenderReferenceBlock(refs []models.MessageReference) string {
-	return s.renderReferenceBlock(refs)
+func (s *SoloService) RenderReferenceBlock(l lang.Tag, refs []models.MessageReference) string {
+	return s.renderReferenceBlock(l, refs)
 }

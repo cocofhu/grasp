@@ -8,12 +8,14 @@ import (
 	"os"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
@@ -73,7 +75,7 @@ func (h *Handlers) publicRateLimit(c *gin.Context, bucket string) bool {
 	if h.GateShareLimiter.AllowBucket(c.ClientIP(), bucket) {
 		return true
 	}
-	c.JSON(http.StatusTooManyRequests, gin.H{"error": "rate_limited", "message": "请求过于频繁，请稍后再试"})
+	writePublicError(c, apperr.New(http.StatusTooManyRequests, apperr.RateLimited, "too many requests", nil), nil)
 	return false
 }
 
@@ -83,7 +85,7 @@ func (h *Handlers) PublicGatePreview(c *gin.Context) {
 		return
 	}
 	if h.GateShare == nil || h.Eng == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
 	token := strings.TrimSpace(c.GetHeader(headerShareToken))
@@ -103,7 +105,7 @@ func (h *Handlers) PublicGatePreview(c *gin.Context) {
 		var err error
 		nonce, err = h.GateShareNonces.Issue(lookup.Link.TokenHash)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "unavailable"})
+			writeLegacyError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.ShareNonceFailed, "The approval form could not be opened. Reload the page and try again", nil), "unavailable", nil)
 			return
 		}
 	}
@@ -149,7 +151,7 @@ func (h *Handlers) PublicGateUpstream(c *gin.Context) {
 		return
 	}
 	if h.GateShare == nil || h.Eng == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
 	token := strings.TrimSpace(c.GetHeader(headerShareToken))
@@ -188,20 +190,20 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 		return
 	}
 	if h.GateShare == nil || h.Eng == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
 	if !h.checkPublicCSRF(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "csrf", "message": "请求未通过安全校验"})
+		writePublicError(c, errPublicCSRF, nil)
 		return
 	}
 	var body publicReplyBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	if !validClientMessageID(body.ClientMessageID) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	token := strings.TrimSpace(body.Token)
@@ -218,7 +220,7 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 		return
 	}
 	if !gateshare.Allow(lookup.Link.PermissionPreset, gateshare.ActionReply) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "permission_denied", "message": "当前链接权限不允许回复"})
+		writePublicError(c, errPublicReplyDenied, nil)
 		return
 	}
 	lane, ok := h.requestLane(c, token, lookup)
@@ -231,7 +233,7 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 	if len(body.References) > 0 {
 		user, allowed := h.ownerEmbedUser(token, lookup.Link.RunID, lookup.Link.NodeID)
 		if !allowed || body.Live != nil {
-			c.JSON(http.StatusForbidden, gin.H{"error": "reference_scope_unavailable"})
+			writeLegacyError(c, apperr.New(http.StatusForbidden, apperr.ShareReferencesDenied, "This link does not allow references in this reply", nil), "reference_scope_unavailable", nil)
 			return
 		}
 		c.Set(soloEmbedUserKey, user)
@@ -242,11 +244,11 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 	}
 	if body.Live != nil {
 		if !gateshare.Allow(lookup.Link.PermissionPreset, gateshare.ActionLive) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "permission_denied", "message": "当前链接权限不允许操作 Live 变体"})
+			writePublicError(c, errPublicLiveDenied, nil)
 			return
 		}
 		if kind != models.ShareLinkKindReview {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "live_unsupported", "message": "当前链接不支持 Live 变体"})
+			writePublicError(c, apperr.New(http.StatusBadRequest, apperr.LiveUnsupported, "this link does not support Live variants", nil), nil)
 			return
 		}
 		sess, err := h.Eng.ReactLiveWithAttachmentsAs(owner, lookup.Link.RunID, lookup.Link.NodeID, *body.Live, body.Images, body.Annotations)
@@ -259,7 +261,7 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 	}
 	text := strings.TrimSpace(body.Text)
 	if text == "" && len(body.Annotations) == 0 && len(body.Images) == 0 && len(refs) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "empty_reply", "message": "请填写修订意见或标注后再发送"})
+		writePublicError(c, apperr.New(http.StatusBadRequest, apperr.EmptyReply, "a revision note or annotation is required", nil), nil)
 		return
 	}
 	if chatcmd.Parse(text).Name != "" {
@@ -294,7 +296,7 @@ func (h *Handlers) publicVisitorReply(c *gin.Context, lookup *gateshare.LookupRe
 	if kind != models.ShareLinkKindReview {
 		producerID, alive := h.Eng.GateReactInfo(lookup.Link.RunID, lookup.Link.NodeID)
 		if producerID == "" || !alive {
-			c.JSON(http.StatusOK, gin.H{"status": "cold", "error": "session_cold", "message": "会话已结束，仅可确认并流转"})
+			writePublicError(c, errPublicSessionCold, gin.H{"status": "cold"})
 			return
 		}
 		t.ProducerID, t.Source, t.GateNodeID = producerID, "gate", lookup.Link.NodeID
@@ -315,16 +317,16 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 		return
 	}
 	if h.GateShare == nil || h.Eng == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
 	if !h.checkPublicCSRF(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "csrf", "message": "请求未通过安全校验"})
+		writePublicError(c, errPublicCSRF, nil)
 		return
 	}
 	var body publicCancelBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	token := strings.TrimSpace(body.Token)
@@ -341,7 +343,7 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 		return
 	}
 	if !gateshare.Allow(lookup.Link.PermissionPreset, gateshare.ActionCancel) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "permission_denied", "message": "当前链接权限不允许取消会话"})
+		writePublicError(c, apperr.New(http.StatusForbidden, apperr.ShareCancelDenied, "this link does not allow cancelling the session", nil), nil)
 		return
 	}
 	lane, ok := h.requestLane(c, token, lookup)
@@ -352,7 +354,7 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 	if lane != "" {
 		runID, producerID, err := h.publicShareQueueTarget(lookup)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "session_cold", "message": "上游会话已结束，无法取消"})
+			writePublicError(c, errPublicCancelCold, nil)
 			return
 		}
 		if err := h.Eng.CancelVisitorTurn(runID, producerID, lane); err != nil {
@@ -378,7 +380,7 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 	}
 	producerID, alive := h.Eng.GateReactInfo(lookup.Link.RunID, lookup.Link.NodeID)
 	if producerID == "" || !alive {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "session_cold", "message": "上游会话已结束，无法取消"})
+		writePublicError(c, errPublicCancelCold, nil)
 		return
 	}
 	if err := h.Eng.CancelReviewSession(lookup.Link.RunID, producerID); err != nil {
@@ -395,7 +397,7 @@ func (h *Handlers) publicShareQueueTarget(lookup *gateshare.LookupResult) (runID
 	}
 	producerID, alive := h.Eng.GateReactInfo(lookup.Link.RunID, lookup.Link.NodeID)
 	if producerID == "" || !alive {
-		return "", "", errors.New("上游复审会话不可用")
+		return "", "", errReviewSessionGone
 	}
 	return lookup.Link.RunID, producerID, nil
 }
@@ -403,21 +405,21 @@ func (h *Handlers) publicShareQueueTarget(lookup *gateshare.LookupResult) (runID
 // openPublicQueueRequest authorizes a visitor's edit of the share link's
 // waiting queue. It writes the response itself when ok is false; the link must
 // allow every one of actions.
-func (h *Handlers) openPublicQueueRequest(c *gin.Context, denied string, actions ...string) (req publicQueueRequest, ok bool) {
+func (h *Handlers) openPublicQueueRequest(c *gin.Context, denied *apperr.Error, actions ...string) (req publicQueueRequest, ok bool) {
 	applyPublicSecurityHeaders(c)
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
 		return req, false
 	}
 	if h.GateShare == nil || h.Eng == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return req, false
 	}
 	if !h.checkPublicCSRF(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "csrf", "message": "请求未通过安全校验"})
+		writePublicError(c, errPublicCSRF, nil)
 		return req, false
 	}
 	if err := c.ShouldBindJSON(&req.publicQueueBody); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return req, false
 	}
 	token := strings.TrimSpace(req.Token)
@@ -435,7 +437,7 @@ func (h *Handlers) openPublicQueueRequest(c *gin.Context, denied string, actions
 	}
 	for _, action := range actions {
 		if !gateshare.Allow(lookup.Link.PermissionPreset, action) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "permission_denied", "message": denied})
+			writePublicError(c, denied, nil)
 			return req, false
 		}
 	}
@@ -451,7 +453,7 @@ func (h *Handlers) openPublicQueueRequest(c *gin.Context, denied string, actions
 }
 
 func (h *Handlers) PublicGateQueueRemove(c *gin.Context) {
-	q, ok := h.openPublicQueueRequest(c, "当前链接权限不允许回复", gateshare.ActionReply)
+	q, ok := h.openPublicQueueRequest(c, errPublicReplyDenied, gateshare.ActionReply)
 	if !ok {
 		return
 	}
@@ -471,7 +473,7 @@ func (h *Handlers) PublicGateQueueRemove(c *gin.Context) {
 // PublicGateQueueSteer handles one waiting item now. Steering may interrupt
 // the running turn, so the link must allow both replying and cancelling.
 func (h *Handlers) PublicGateQueueSteer(c *gin.Context) {
-	q, ok := h.openPublicQueueRequest(c, "当前链接权限不允许立即处理消息", gateshare.ActionReply, gateshare.ActionCancel)
+	q, ok := h.openPublicQueueRequest(c, apperr.New(http.StatusForbidden, apperr.ShareProcessDenied, "this link does not allow processing messages right away", nil), gateshare.ActionReply, gateshare.ActionCancel)
 	if !ok {
 		return
 	}
@@ -490,7 +492,7 @@ func (h *Handlers) PublicGateQueueSteer(c *gin.Context) {
 }
 
 func (h *Handlers) PublicGateQueueReorder(c *gin.Context) {
-	q, ok := h.openPublicQueueRequest(c, "当前链接权限不允许回复", gateshare.ActionReply)
+	q, ok := h.openPublicQueueRequest(c, errPublicReplyDenied, gateshare.ActionReply)
 	if !ok {
 		return
 	}
@@ -511,25 +513,15 @@ func (h *Handlers) writePublicReactErr(c *gin.Context, err error) {
 	if err == nil {
 		return
 	}
-	if errors.Is(err, engine.ErrLiveOpen) {
-		c.JSON(http.StatusConflict, gin.H{"error": "live_open", "code": "live_open", "message": err.Error()})
+	if errors.Is(err, engine.ErrUpstreamSessionGone) || errors.Is(err, runtime.ErrNoParkedSession) {
+		writePublicError(c, errPublicSessionCold, gin.H{"status": "cold"})
 		return
 	}
-	if errors.Is(err, engine.ErrLiveScanFailed) {
-		c.JSON(http.StatusConflict, gin.H{"error": "live_scan_failed", "code": "live_scan_failed", "message": err.Error()})
+	if errors.Is(err, engine.ErrReactAlreadyDone) {
+		writePublicError(c, apperr.New(http.StatusOK, apperr.AlreadyDone, "session has already ended", nil), gin.H{"status": "used"})
 		return
 	}
-	msg := err.Error()
-	if strings.Contains(msg, "already done") || strings.Contains(msg, "react already done") {
-		c.JSON(http.StatusOK, gin.H{"status": "used", "error": "already_done", "message": "会话已结束"})
-		return
-	}
-	if strings.Contains(msg, "上游会话已不存在") || strings.Contains(msg, "cold") {
-		c.JSON(http.StatusOK, gin.H{"status": "cold", "error": "session_cold", "message": "会话已结束，仅可确认并流转"})
-		return
-	}
-	_ = c.Error(err)
-	c.JSON(http.StatusBadRequest, gin.H{"error": "react_failed", "message": msg})
+	writePublicOperationError(c, err, errPublicReactFailed, apperr.ReactFailed)
 }
 
 func (h *Handlers) PublicGateDecide(c *gin.Context) {
@@ -538,16 +530,16 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 		return
 	}
 	if h.GateShare == nil || h.Eng == nil || h.GateShareNonces == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
 	if !h.checkPublicCSRF(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "csrf", "message": "请求未通过安全校验"})
+		writePublicError(c, errPublicCSRF, nil)
 		return
 	}
 	var body publicDecideBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	token := strings.TrimSpace(body.Token)
@@ -567,10 +559,7 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 	// Enforce link preset before nonce CAS / ConsumeCAS so react_only cannot
 	// burn the one-shot token or advance the gate via direct decide.
 	if st == models.ShareLinkStateActive && !gateshare.Allow(lookup.Link.PermissionPreset, gateshare.ActionDecide) {
-		c.JSON(http.StatusForbidden, gin.H{
-			"error":   "permission_denied",
-			"message": "当前链接权限为仅 ReAct，禁止确认或驳回流转",
-		})
+		writePublicError(c, apperr.New(http.StatusForbidden, apperr.ShareDecisionDenied, "this link only allows ReAct replies", nil), nil)
 		return
 	}
 	kind := publicShareKind(lookup)
@@ -579,21 +568,21 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 		var ok bool
 		comment, ok = gateshare.ClampComment(body.Comment)
 		if !ok {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "comment_too_long"})
+			writeLegacyError(c, apperr.New(http.StatusBadRequest, apperr.ShareCommentTooLong, "The approval comment is too long", nil), "comment_too_long", nil)
 			return
 		}
 		name, ok = gateshare.ClampExternalName(body.Name)
 		if !ok {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "name_too_long"})
+			writeLegacyError(c, apperr.New(http.StatusBadRequest, apperr.ShareVisitorNameTooLong, "The visitor name is too long", nil), "name_too_long", nil)
 			return
 		}
 		if comment == "" || name == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "audit_required", "message": "请填写姓名与意见后再提交"})
+			writePublicError(c, errPublicAuditMissing, nil)
 			return
 		}
 	}
 	if !h.GateShareNonces.Consume(lookup.Link.TokenHash, strings.TrimSpace(body.Nonce)) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "nonce", "message": "请求未通过安全校验"})
+		writePublicError(c, errPublicNonce, nil)
 		return
 	}
 	lane, _ := h.publicLane(token, lookup, c.GetHeader(headerShareVisitor))
@@ -605,11 +594,11 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 	res, err := h.Eng.ResumeGateExternal(h.GateShare, token, action, comment, name)
 	if err != nil {
 		if errors.Is(err, gateshare.ErrAuditRequired) || errors.Is(err, gateshare.ErrCommentRequired) || errors.Is(err, gateshare.ErrNameRequired) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "audit_required", "message": "请填写姓名与意见后再提交"})
+			writePublicError(c, errPublicAuditMissing, nil)
 			return
 		}
 		if errors.Is(err, gateshare.ErrActionConflict) && res != nil {
-			c.JSON(http.StatusConflict, gin.H{"error": "conflict", "status": "used", "action": res.Action})
+			writeLegacyError(c, apperr.New(http.StatusConflict, apperr.ShareDecisionConflict, "This link has already been used for a different decision", nil), "conflict", gin.H{"status": "used", "action": res.Action})
 			return
 		}
 		if errors.Is(err, gateshare.ErrNotActive) && res != nil {
@@ -621,11 +610,10 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 			return
 		}
 		if errors.Is(err, gateshare.ErrNoStandardAction) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported_action"})
+			writePublicError(c, errPublicUnsupportedAction, nil)
 			return
 		}
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": "submit_failed"})
+		writePublicOperationError(c, err, errPublicDecisionFailed, "submit_failed")
 		return
 	}
 	if res.Link != nil {
@@ -676,7 +664,7 @@ func (h *Handlers) publicReviewDecide(c *gin.Context, lookup *gateshare.LookupRe
 		action = "confirm"
 	}
 	if action != "confirm" && action != "pass" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported_action", "message": "复审公开页仅支持确认并流转"})
+		writePublicError(c, errPublicUnsupportedAction, nil)
 		return
 	}
 	res, err := h.Eng.ResumeReviewExternalOpts(h.GateShare, token, action, abortRunning)
@@ -686,15 +674,15 @@ func (h *Handlers) publicReviewDecide(c *gin.Context, lookup *gateshare.LookupRe
 			return
 		}
 		if errors.Is(err, gateshare.ErrReviewBusy) {
-			c.JSON(http.StatusOK, gin.H{"status": "busy", "error": "review_busy", "message": "复审进行中，请稍后再试"})
+			writePublicError(c, apperr.New(http.StatusOK, apperr.ReviewBusy, "a review is in progress", nil), gin.H{"status": "busy"})
 			return
 		}
 		if errors.Is(err, gateshare.ErrReviewValidation) {
-			c.JSON(http.StatusOK, gin.H{"status": "validation_failed", "error": "review_validation_failed", "message": "产物校验未通过，链接仍有效，请稍后重试"})
+			writePublicError(c, apperr.New(http.StatusOK, apperr.ReviewValidationFailed, "artifact validation failed; the link is still valid", nil), gin.H{"status": "validation_failed"})
 			return
 		}
 		if errors.Is(err, gateshare.ErrActionConflict) && res != nil {
-			c.JSON(http.StatusConflict, gin.H{"error": "conflict", "status": "used", "action": res.Action})
+			writeLegacyError(c, apperr.New(http.StatusConflict, apperr.ShareDecisionConflict, "This link has already been used for a different decision", nil), "conflict", gin.H{"status": "used", "action": res.Action})
 			return
 		}
 		if errors.Is(err, gateshare.ErrNotActive) && res != nil {
@@ -706,11 +694,10 @@ func (h *Handlers) publicReviewDecide(c *gin.Context, lookup *gateshare.LookupRe
 			return
 		}
 		if errors.Is(err, gateshare.ErrNoStandardAction) || errors.Is(err, gateshare.ErrNotReviewSession) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported_action"})
+			writePublicError(c, errPublicUnsupportedAction, nil)
 			return
 		}
-		_ = c.Error(err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": "submit_failed"})
+		writePublicOperationError(c, err, errPublicDecisionFailed, "submit_failed")
 		return
 	}
 	if res.Link != nil {

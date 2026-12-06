@@ -91,7 +91,7 @@ func TestEmbedTicketRequiresDirectPreview(t *testing.T) {
 	hn := newHarness(t)
 	seedAppPreviewReview(t, hn, "run-emb-nodirect", "ap1")
 	w := hn.do(http.MethodPost, "/api/runs/run-emb-nodirect/nodes/ap1/embed-ticket", nil)
-	if w.Code != http.StatusConflict {
+	if w.Code != http.StatusConflict || errorCode(t, w.Body.Bytes()) != "direct_preview_unavailable" {
 		t.Fatalf("want 409 without direct preview, got %d %s", w.Code, w.Body.String())
 	}
 	if w := hn.doWithCookie(http.MethodPost, "/api/runs/run-emb-nodirect/nodes/ap1/embed-ticket", nil, ""); w.Code != http.StatusUnauthorized {

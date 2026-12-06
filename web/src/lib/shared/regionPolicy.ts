@@ -83,6 +83,29 @@ const REGION_POLICIES: Partial<Record<BackendId, RegionPolicy>> = {
   },
 }
 
+// iOA stays a special value on Agents but is a first-class model group site.
+const CONFIGURATION_EXTRA_SITES: Partial<Record<BackendId, readonly RegionOption[]>> = {
+  codebuddy: [
+    {
+      id: 'ioa',
+      site: 'domestic',
+      labelKey: 'pages.agentStudio.region.ioa',
+      hintKey: 'pages.agentStudio.region.codebuddyIoaHint',
+    },
+  ],
+}
+
+/** Sites a model group's platform credential may target; must match server PlatformSites. */
+export function configurationSites(backend: string): readonly RegionOption[] {
+  const policy = REGION_POLICIES[backend as BackendId]
+  if (!policy) return []
+  return [...policy.options, ...(CONFIGURATION_EXTRA_SITES[backend as BackendId] || [])]
+}
+
+export function defaultConfigurationSite(backend: string): string {
+  return REGION_POLICIES[backend as BackendId]?.defaultRegion || ''
+}
+
 const MANAGED_REGION_KEYS = new Set(
   Object.values(REGION_POLICIES).map((policy) => policy.regionEnvKey),
 )

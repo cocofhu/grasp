@@ -142,8 +142,8 @@ func TestNewContainerNameAndShellQuote(t *testing.T) {
 	if !strings.HasPrefix(n1, containerPrefix) || n1 == n2 {
 		t.Errorf("container names not unique/prefixed: %q %q", n1, n2)
 	}
-	if shellQuote("a'b") != `'a'\''b'` {
-		t.Errorf("shellQuote = %q", shellQuote("a'b"))
+	if ShellQuote("a'b") != `'a'\''b'` {
+		t.Errorf("shellQuote = %q", ShellQuote("a'b"))
 	}
 }
 
@@ -337,7 +337,7 @@ func TestHostPortOf(t *testing.T) {
 
 func TestSandboxACPHelper(t *testing.T) {
 	sb := &Sandbox{Host: "127.0.0.1", Port: 8765}
-	if c := sb.ACP(); c == nil || c.port != 8765 {
+	if c := sb.ACP(""); c == nil || c.port != 8765 {
 		t.Errorf("ACP = %+v", c)
 	}
 }

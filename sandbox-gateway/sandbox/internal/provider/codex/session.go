@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"backend/internal/acp"
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -112,7 +113,7 @@ func (s *session) handshake(ctx context.Context, opts provider.OpenOptions) erro
 		// The thread is gone (e.g. its rollout did not survive a cold restore);
 		// any other failure is reported rather than losing the conversation.
 		// A fresh thread reports a new SessionID, which tells the bridge.
-		log.Printf("codex: thread/resume %s 被拒绝，改用新线程: %v", opts.ResumeSessionID, err)
+		log.Printf("codex: thread/resume %s was refused, using a new thread: %v", opts.ResumeSessionID, err)
 	}
 	// Codex usage analytics group threads by source; an unset one counts as unknown.
 	params["threadSource"] = "user"
@@ -152,7 +153,7 @@ func (s *session) applyProcessSettings(ctx context.Context, resume map[string]an
 func (s *session) defaultModel(ctx context.Context) string {
 	raw, err := s.conn.Call(ctx, "model/list", map[string]any{})
 	if err != nil {
-		log.Printf("codex: 无法确定当前模型，接回的线程沿用原设置: %v", err)
+		log.Printf("codex: cannot determine the current model; the resumed thread keeps its settings: %v", err)
 		return ""
 	}
 	var res struct {
@@ -276,7 +277,7 @@ func (s *session) steerLanded(t *activeTurn, clientID string) error {
 	defer cancel()
 	raw, err := s.conn.Call(ctx, "thread/turns/list", map[string]any{"threadId": s.threadID, "limit": 1, "itemsView": "full"})
 	if err != nil {
-		return fmt.Errorf("无法确认引导是否送达: %w", err)
+		return fmt.Errorf(i18n.F(i18n.SteerUnconfirmed), err)
 	}
 	var page struct {
 		Data []struct {
@@ -288,7 +289,7 @@ func (s *session) steerLanded(t *activeTurn, clientID string) error {
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &page); err != nil {
-		return fmt.Errorf("无法确认引导是否送达: %w", err)
+		return fmt.Errorf(i18n.F(i18n.SteerUnconfirmed), err)
 	}
 	for _, turn := range page.Data {
 		for _, item := range turn.Items {
@@ -298,7 +299,7 @@ func (s *session) steerLanded(t *activeTurn, clientID string) error {
 		}
 	}
 	if s.turnActive(t) {
-		return errors.New("无法确认引导是否送达：Codex 未应答且回合尚未记录这条输入")
+		return errors.New(i18n.T(i18n.CodexSteerNoReply))
 	}
 	return provider.ErrNoActiveTurn
 }
@@ -362,11 +363,11 @@ func (s *session) ConfigFiles() []string {
 func (s *session) ExitInfo() (string, error) {
 	waitErr := s.conn.Wait()
 	var sb strings.Builder
-	sb.WriteString("Codex app-server 已退出。")
+	sb.WriteString(i18n.T(i18n.CodexExited))
 	if waitErr != nil {
 		var ee *exec.ExitError
 		if errors.As(waitErr, &ee) {
-			fmt.Fprintf(&sb, " 退出码=%d。", ee.ExitCode())
+			fmt.Fprintf(&sb, i18n.T(i18n.ExitCodeSuffix), ee.ExitCode())
 		} else {
 			fmt.Fprintf(&sb, " %v。", waitErr)
 		}
@@ -406,7 +407,7 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 	if errors.Is(err, context.DeadlineExceeded) {
 		// Unanswered: the turn may be running. Stopping the app-server is
 		// the only way to be sure it is not; the bridge revives the thread.
-		log.Printf("codex: turn/start 未在 %s 内应答，结束 app-server", rpcTimeout)
+		log.Printf("codex: turn/start did not answer within %s, ending app-server", rpcTimeout)
 		_ = s.conn.Close()
 	}
 	if err != nil {
@@ -441,7 +442,7 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 		select {
 		case end = <-t.done:
 		case <-grace:
-			log.Printf("codex: turn %s 未在 %s 内响应中断，结束 app-server", t.id, provider.InterruptGrace)
+			log.Printf("codex: turn %s did not answer the interrupt within %s, ending app-server", t.id, provider.InterruptGrace)
 			_ = s.conn.Close()
 			end = turnEnd{status: "interrupted"}
 		case <-s.conn.Done():
@@ -487,7 +488,7 @@ func (s *session) haltSubagents() {
 		case <-s.conn.Done():
 			return
 		case <-ctx.Done():
-			log.Printf("codex: 子 Agent %v 未在 %s 内停止，结束 app-server", running, provider.InterruptGrace)
+			log.Printf("codex: sub-Agents %v did not stop within %s, ending app-server", running, provider.InterruptGrace)
 			_ = s.conn.Close()
 			return
 		case <-time.After(provider.HaltPoll):
@@ -501,7 +502,7 @@ func (s *session) activeTurnOf(ctx context.Context, threadID string) string {
 	defer cancel()
 	raw, err := s.conn.Call(ctx, "thread/turns/list", map[string]any{"threadId": threadID, "limit": 1, "itemsView": "notLoaded"})
 	if err != nil {
-		log.Printf("codex: 读取子 Agent %s 的回合失败: %v", threadID, err)
+		log.Printf("codex: reading the turns of sub-Agent %s failed: %v", threadID, err)
 		return ""
 	}
 	var page struct {
@@ -530,9 +531,9 @@ func (s *session) runningSubagents(ctx context.Context) []string {
 		var refused *acp.RPCError
 		switch {
 		case errors.As(err, &refused) && refused.Code == rpcInvalidRequest:
-			log.Printf("codex: 子 Agent %s 不可读取，不再等待: %v", id, err)
+			log.Printf("codex: sub-Agent %s cannot be read, no longer waiting: %v", id, err)
 		case err != nil:
-			log.Printf("codex: 子 Agent %s 状态未知，继续等待: %v", id, err)
+			log.Printf("codex: sub-Agent %s state unknown, still waiting: %v", id, err)
 			active = true
 		}
 		if active {
@@ -587,7 +588,7 @@ func (s *session) finishTurn(ctx context.Context, t *activeTurn, end turnEnd) (p
 		return provider.EndInterrupted(ctx, s.emit, s.threadID, usage)
 	default:
 		res.StopReason = "failed"
-		msg := s.diagnostic(firstNonEmpty(end.errText, errText, "Codex 本轮执行失败"))
+		msg := s.diagnostic(firstNonEmpty(end.errText, errText, i18n.T(i18n.CodexTurnFailed)))
 		s.emitError(msg)
 		s.emitPromptDone(res.StopReason, usage, partial)
 		return res, errors.New(msg)
@@ -602,7 +603,7 @@ func (s *session) finishFailed(ctx context.Context, err error) (provider.TurnRes
 // app-server does not ask for approvals; anything it does ask is declined so
 // a turn can never block on a prompt no one will answer.
 func (s *session) onRequest(_ context.Context, method string, id json.RawMessage, _ json.RawMessage) error {
-	log.Printf("codex: 拒绝 app-server 请求 %s（无人值守会话）", method)
+	log.Printf("codex: refusing app-server request %s (unattended session)", method)
 	switch method {
 	case "item/commandExecution/requestApproval", "item/fileChange/requestApproval":
 		return s.conn.RespondRaw(id, map[string]any{"decision": "decline"})

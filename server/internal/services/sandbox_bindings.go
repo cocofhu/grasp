@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -63,7 +62,7 @@ func (s *SandboxService) currentBindingFingerprints(agent Agent, repos []models.
 
 func (s *SandboxService) currentSandboxBindings(agent Agent, repos []models.SessionRepo) (sandboxBindings, error) {
 	if agent.ModelBinding == nil || agent.ModelBinding.Kind != "configuration" || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
-		return sandboxBindings{}, fmt.Errorf("请先为 Agent 选择模型配置")
+		return sandboxBindings{}, errNoModelConfiguration
 	}
 	_, repoCreds := s.repoGit(repos)
 	credentials, err := runtime.ResolveRepoCredentials(repoCreds, s.gitCredential)
@@ -91,10 +90,10 @@ func checkAppliedBindings(bindings sandboxBindings, row *models.Sandbox, live *l
 		}
 	}
 	if bindings.model != appliedModel {
-		return fmt.Errorf("模型或凭据已变更或尚未同步，请重新打开沙箱")
+		return errStaleModelBinding
 	}
 	if bindings.git != appliedGit {
-		return fmt.Errorf("仓库凭据已变更或尚未同步，请重新打开沙箱")
+		return errStaleRepoBinding
 	}
 	return nil
 }

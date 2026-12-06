@@ -19,7 +19,7 @@ import type { PageControlState } from '@/lib/inbox/embedPageControl'
 import VisitModelSelect, { type VisitModelTransport } from './VisitModelSelect.vue'
 import { visitModelSelectVisible } from '@/lib/run/visitModel'
 import ReferencePicker from '@/components/solo/ReferencePicker.vue'
-import ReferenceChip from '@/components/solo/ReferenceChip.vue'
+import ComposerReferenceChips from '@/components/solo/ComposerReferenceChips.vue'
 import ReferencePlusMenu from '@/components/solo/ReferencePlusMenu.vue'
 import { useReferenceComposer } from '@/lib/solo/useReferenceComposer'
 import type { ReferenceScope, ReferenceTab } from '@/lib/solo/useReferenceSearch'
@@ -233,7 +233,8 @@ const canSubmitGate = computed(() => {
   return (
     draft.value.trim().length > 0 ||
     attachments.value.length > 0 ||
-    annotations.value.length > 0
+    annotations.value.length > 0 ||
+    gateMention.refs.value.length > 0
   )
 })
 
@@ -247,7 +248,8 @@ const gateHasSendable = computed(
     props.rejectAllowEmpty ||
     draft.value.trim().length > 0 ||
     attachments.value.length > 0 ||
-    annotations.value.length > 0,
+    annotations.value.length > 0 ||
+    gateMention.refs.value.length > 0,
 )
 
 /** While busy with nothing to send, the stop icon occupies the send slot. */
@@ -348,6 +350,7 @@ function onSend() {
   const refs = gateMention.refs.value.map(toReferenceInput)
   if (refs.length) emit('send', draft.value, attachments.value, annotations.value, undefined, refs)
   else emit('send', draft.value, attachments.value, annotations.value)
+  gateMention.clearRefs()
 }
 function onConfirm() {
   if (!props.canPass || props.passDisabled) return
@@ -476,21 +479,6 @@ const showGateModel = computed(() => props.mode === 'gate' && visitModelSelectVi
           />
         </div>
         <div v-if="rejectError" class="mb-1.5 text-[11px] text-err">{{ rejectError }}</div>
-        <TransitionGroup
-          v-if="gateMention.tokens.value.length"
-          tag="div"
-          name="ref-chip"
-          class="mb-2 flex flex-wrap gap-1.5"
-          data-testid="review-reference-chips"
-        >
-          <ReferenceChip
-            v-for="(tk, ti) in gateMention.tokens.value"
-            :key="tk.ref.target"
-            :reference="tk.ref"
-            :removable="!rejecting"
-            @remove="gateMention.drop(ti)"
-          />
-        </TransitionGroup>
       </template>
       <div class="relative">
       <SlashCommandMenu
@@ -518,25 +506,27 @@ const showGateModel = computed(() => props.mode === 'gate' && visitModelSelectVi
       </Transition>
       <ComposerShell :show-chrome="!coldSession" :show-footer="true" wrap-toolbar>
         <template v-if="!coldSession" #input>
-          <ParagraphInput
-            ref="paragraphRef"
-            class="chat-input"
-            v-model:text="draft"
-            v-model:images="attachments"
-            embedded
-            :text-only="textOnly"
-            :disabled="rejecting || !canReject"
-            :placeholder="t('pages.gateApproval.reactRevise.placeholder')"
-            :accept-reference="dropGateReference"
-            @keydown="onGateKeydown"
-            @keyup="onGateKeyup"
-            @input="onGateCaret"
-            @click="onGateCaret"
-            @paste="onGatePaste"
-            @focusout="gateMention.trigger.value = null"
-            @compositionstart="gateComposing = true"
-            @compositionend="(e: CompositionEvent) => { gateComposing = false; onGateCaret(e) }"
-          />
+          <ComposerReferenceChips :composer="gateMention" test-id="review-reference-chips">
+            <ParagraphInput
+              ref="paragraphRef"
+              class="chat-input"
+              v-model:text="draft"
+              v-model:images="attachments"
+              embedded
+              :text-only="textOnly"
+              :disabled="rejecting || !canReject"
+              :placeholder="t('pages.gateApproval.reactRevise.placeholder')"
+              :accept-reference="dropGateReference"
+              @keydown="onGateKeydown"
+              @keyup="onGateKeyup"
+              @input="onGateCaret"
+              @click="onGateCaret"
+              @paste="onGatePaste"
+              @focusout="gateMention.trigger.value = null"
+              @compositionstart="gateComposing = true"
+              @compositionend="(e: CompositionEvent) => { gateComposing = false; onGateCaret(e) }"
+            />
+          </ComposerReferenceChips>
         </template>
         <template v-if="!coldSession" #toolbar-start>
           <div v-if="!textOnly" class="relative" data-gate-plus>

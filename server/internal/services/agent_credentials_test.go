@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
@@ -328,7 +329,7 @@ func TestAgentCredentialBrokerScopes(t *testing.T) {
 	bob := f.soloScope(t, "bob")
 	f.runScope(t, "run-1", "impl")
 	names := func(runID, node string) string {
-		items, err := f.broker.ListAgentCredentials(runID, node)
+		items, err := f.broker.ListAgentCredentials(runID, node, lang.ZH)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -350,19 +351,19 @@ func TestAgentCredentialBrokerScopes(t *testing.T) {
 	if got := names("run-1", "impl"); got != "Shared" {
 		t.Fatalf("workflow sees %q", got)
 	}
-	if _, err := f.broker.ListAgentCredentials("run-missing", "impl"); err == nil {
+	if _, err := f.broker.ListAgentCredentials("run-missing", "impl", lang.ZH); err == nil {
 		t.Fatal("listed without a sandbox")
 	}
-	if _, err := f.broker.UseAgentCredential(context.Background(), bob, "solo", personal.ID); !errors.Is(err, mcp.ErrCredentialUnavailable) {
+	if _, err := f.broker.UseAgentCredential(context.Background(), bob, "solo", personal.ID, lang.ZH); !errors.Is(err, mcp.ErrCredentialUnavailable) {
 		t.Fatalf("bob used alice's credential: %v", err)
 	}
-	if _, err := f.broker.UseAgentCredential(context.Background(), "run-1", "impl", personal.ID); !errors.Is(err, mcp.ErrCredentialUnavailable) {
+	if _, err := f.broker.UseAgentCredential(context.Background(), "run-1", "impl", personal.ID, lang.ZH); !errors.Is(err, mcp.ErrCredentialUnavailable) {
 		t.Fatalf("workflow used a personal credential: %v", err)
 	}
-	if _, err := f.broker.UseAgentCredential(context.Background(), alice, "solo", "cred-../../x"); !errors.Is(err, mcp.ErrCredentialUnavailable) {
+	if _, err := f.broker.UseAgentCredential(context.Background(), alice, "solo", "cred-../../x", lang.ZH); !errors.Is(err, mcp.ErrCredentialUnavailable) {
 		t.Fatalf("bad id: %v", err)
 	}
-	use, err := f.broker.UseAgentCredential(context.Background(), alice, "solo", shared.ID)
+	use, err := f.broker.UseAgentCredential(context.Background(), alice, "solo", shared.ID, lang.ZH)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -382,7 +383,7 @@ func TestAgentCredentialBrokerScopes(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(f.runner.home, ".grasp/credentials/"+credentialSlug(shared.ID)+".json")); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("login file mode = %v %v", info.Mode(), err)
 	}
-	items, _ := f.broker.ListAgentCredentials(alice, "solo")
+	items, _ := f.broker.ListAgentCredentials(alice, "solo", lang.ZH)
 	for _, it := range items {
 		if (it.ID == shared.ID) != (it.InSandbox != nil) {
 			t.Fatalf("inSandbox = %+v", it)
@@ -402,7 +403,7 @@ func TestAgentCredentialBrokerScopes(t *testing.T) {
 		t.Fatalf("bob read alice's usage: %v", err)
 	}
 	f.runner.fail = errors.New("ssh down")
-	if _, err := f.broker.UseAgentCredential(context.Background(), alice, "solo", shared.ID); err == nil || strings.Contains(err.Error(), "ssh down") {
+	if _, err := f.broker.UseAgentCredential(context.Background(), alice, "solo", shared.ID, lang.ZH); err == nil || strings.Contains(err.Error(), "ssh down") {
 		t.Fatalf("failure = %v", err)
 	}
 }
@@ -412,7 +413,7 @@ func TestAgentCredentialPlacementAndReclaim(t *testing.T) {
 	alice := f.soloScope(t, "alice")
 	use := func(id string) mcp.CredentialUse {
 		t.Helper()
-		u, err := f.broker.UseAgentCredential(context.Background(), alice, "solo", id)
+		u, err := f.broker.UseAgentCredential(context.Background(), alice, "solo", id, lang.ZH)
 		if err != nil {
 			t.Fatalf("use %s: %v", id, err)
 		}
@@ -519,11 +520,20 @@ func TestAgentCredentialPlacementAndReclaim(t *testing.T) {
 		t.Fatal("stopped sandbox touched")
 	}
 	f.db.Model(&models.Sandbox{}).Where("run_id = ?", alice).Update("status", "running")
-	f.broker.ReclaimResumed("sbx-other")
+	if err := f.broker.ReclaimPending(t.Context(), "sbx-other"); err != nil {
+		t.Fatal(err)
+	}
 	if f.read(t, ".config/app/creds") == "" {
 		t.Fatal("another sandbox's resume reclaimed it")
 	}
-	f.broker.ReclaimResumed("sbx-alice")
+	f.runner.fail = errors.New("cleanup unavailable")
+	if err := f.broker.ReclaimPending(t.Context(), "sbx-alice"); err == nil {
+		t.Fatal("pending cleanup succeeded while the sandbox was unavailable")
+	}
+	f.runner.fail = nil
+	if err := f.broker.ReclaimPending(t.Context(), "sbx-alice"); err != nil {
+		t.Fatal(err)
+	}
 	f.missing(t, ".config/app/creds")
 	f.db.Model(&models.AgentCredentialPlacement{}).Count(&count)
 	if count != 0 {
@@ -562,14 +572,27 @@ func TestAgentCredentialPlacementAndReclaim(t *testing.T) {
 	}
 }
 
-func TestSandboxResumedHook(t *testing.T) {
-	s := &SandboxService{}
-	s.invokeResumedHook("none")
-	var got []string
-	s.SetResumedHook(func(name string) { got = append(got, name) })
-	s.invokeResumedHook("sbx-1")
-	if strings.Join(got, ",") != "sbx-1" {
-		t.Fatalf("got %v", got)
+func TestPendingCredentialReclaimBlocksSandboxHandoff(t *testing.T) {
+	f := newStopFixture(t)
+	row := f.recovery(t)
+	f.fg.Driver = "e2b"
+	f.fg.SetStatus(row.Name, "stopped")
+	pending := errors.New("pending cleanup")
+	f.sbx.SetBeforeUseHook(func(_ context.Context, name string) error {
+		if name != row.Name {
+			t.Fatalf("cleanup sandbox = %q", name)
+		}
+		return pending
+	})
+	// The first call starts the sandbox. A retry sees it already running.
+	for range 2 {
+		if sb, _, err := f.sbx.EnsureRunning(t.Context(), row.ID); sb != nil || !errors.Is(err, pending) {
+			t.Fatalf("sandbox handoff = %v, %v", sb, err)
+		}
+	}
+	pending = nil
+	if sb, _, err := f.sbx.EnsureRunning(t.Context(), row.ID); sb == nil || err != nil {
+		t.Fatalf("handoff after cleanup = %v, %v", sb, err)
 	}
 }
 
@@ -582,7 +605,7 @@ func TestAgentCredentialFileRefusesWorkspace(t *testing.T) {
 	}
 	v := f.create(t, CredentialInput{SecretKind: models.AgentCredentialFile, Name: "Env",
 		Fields: map[string]string{"path": "~/proj/.env"}, Secrets: map[string]string{"content": "A=1"}})
-	_, err := f.broker.UseAgentCredential(context.Background(), alice, "solo", v.ID)
+	_, err := f.broker.UseAgentCredential(context.Background(), alice, "solo", v.ID, lang.ZH)
 	if err == nil || !strings.Contains(err.Error(), "工作目录") {
 		t.Fatalf("err = %v", err)
 	}
@@ -616,13 +639,13 @@ func TestAgentCredentialTOTP(t *testing.T) {
 	if _, _, err := f.broker.AgentCredentialTOTP(alice, "solo", plain.ID); err == nil {
 		t.Fatal("totp without a seed")
 	}
-	items, _ := f.broker.ListAgentCredentials(alice, "solo")
+	items, _ := f.broker.ListAgentCredentials(alice, "solo", lang.ZH)
 	for _, it := range items {
 		if it.TOTP != (it.ID == v.ID) {
 			t.Fatalf("totp flag = %+v", it)
 		}
 	}
-	use, err := f.broker.UseAgentCredential(context.Background(), alice, "solo", v.ID)
+	use, err := f.broker.UseAgentCredential(context.Background(), alice, "solo", v.ID, lang.ZH)
 	if err != nil || !strings.Contains(use.Usage, "get_totp") {
 		t.Fatalf("use = %+v %v", use, err)
 	}

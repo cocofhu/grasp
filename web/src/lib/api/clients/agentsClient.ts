@@ -1,5 +1,8 @@
+import { responseError } from '../apiErrors'
 import { BASE, req } from '../httpCore'
+import { acceptLanguage } from '../../shared/i18n'
 import { invalidateModelCatalog } from '../modelCatalogEvents'
+import type { OnboardingBootstrapResult } from '../../onboarding/onboardingWizard'
 import type {
   Agent,
   AgentTemplate,
@@ -47,11 +50,7 @@ export const agentsClient = {
       agents?: { templateId: string; name?: string; modelConfigurationId?: string }[]
     },
   ) =>
-    req<{
-      agentIds: string[]
-      workflowId: string
-      published: boolean
-    }>(`/workspace/bootstrap-onboarding`, {
+    req<OnboardingBootstrapResult>(`/workspace/bootstrap-onboarding`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),
@@ -71,7 +70,7 @@ export const agentsClient = {
   createAgent: (agent: Agent) =>
     req<Agent>('/agents', { method: 'POST', body: JSON.stringify(agent) }),
   saveAgent: (agent: Agent, opts?: { reason?: string }) =>
-    req<{ status: string }>(`/agents/${encodeURIComponent(agent.name)}`, {
+    req<{ status: string; language?: Agent['language'] }>(`/agents/${encodeURIComponent(agent.name)}`, {
       method: 'PUT',
       body: JSON.stringify({ ...agent, reason: opts?.reason }),
     }),
@@ -99,32 +98,20 @@ export const agentsClient = {
   exportAgent: async (name: string): Promise<Blob> => {
     const res = await fetch(`${BASE}/agents/${encodeURIComponent(name)}/export`, {
       credentials: 'include',
+      headers: acceptLanguage(),
     })
     if (!res.ok) {
-      let msg = `${res.status} export failed`
-      try {
-        const body = await res.json()
-        if (body?.error) msg = body.error
-      } catch {
-        // non-JSON
-      }
-      throw new Error(msg)
+      throw await responseError(res, `${res.status} export failed`)
     }
     return res.blob()
   },
   exportWorkspaceAgents: async (): Promise<{ blob: Blob; filename: string }> => {
     const res = await fetch(`${BASE}/workspace/agents/export`, {
       credentials: 'include',
+      headers: acceptLanguage(),
     })
     if (!res.ok) {
-      let msg = `${res.status} export failed`
-      try {
-        const body = await res.json()
-        if (body?.error) msg = body.error
-      } catch {
-        // non-JSON
-      }
-      throw new Error(msg)
+      throw await responseError(res, `${res.status} export failed`)
     }
     const blob = await res.blob()
     const filename = filenameFromContentDisposition(
@@ -143,25 +130,19 @@ export const agentsClient = {
     const res = await fetch(`${BASE}/workspace/agents/import`, {
       method: 'POST',
       credentials: 'include',
+      headers: acceptLanguage(),
       body: fd,
     })
     if (!res.ok) {
-      let msg = `${res.status} import failed`
-      try {
-        const body = await res.json()
-        if (body?.error) msg = body.error
-      } catch {
-        // non-JSON
-      }
-      throw new Error(msg)
+      throw await responseError(res, `${res.status} import failed`)
     }
     const result = (await res.json()) as WorkspaceAgentsImportResult
     invalidateModelCatalog()
     return result
   },
   /** Shipped model shortlist for a coding CLI backend; empty for OpenCode and unknown ids. */
-  cliModels: (backend: string) =>
-    req<CliModelsResponse>(`/acp-backends/${encodeURIComponent(backend)}/models`),
+  cliModels: (backend: string, site = '') =>
+    req<CliModelsResponse>(`/acp-backends/${encodeURIComponent(backend)}/models${site ? `?site=${encodeURIComponent(site)}` : ''}`),
   importAgent: async (
     zipFile: File,
     opts: { targetName: string; mode: 'create' | 'overwrite' },
@@ -173,17 +154,11 @@ export const agentsClient = {
     const res = await fetch(`${BASE}/agents/import`, {
       method: 'POST',
       credentials: 'include',
+      headers: acceptLanguage(),
       body: fd,
     })
     if (!res.ok) {
-      let msg = `${res.status} import failed`
-      try {
-        const body = await res.json()
-        if (body?.error) msg = body.error
-      } catch {
-        // non-JSON
-      }
-      throw new Error(msg)
+      throw await responseError(res, `${res.status} import failed`)
     }
     const result = (await res.json()) as Agent
     invalidateModelCatalog()

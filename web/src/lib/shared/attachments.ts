@@ -14,26 +14,6 @@ export function isLikelyImageUrl(url: string): boolean {
   return /^https?:\/\//i.test(u) && /\.(png|jpe?g|gif|webp|bmp|svg)(?:\?|#|$)/i.test(u)
 }
 
-/**
- * Infer mime from a restored image URL (data:image/… or http(s) with ext).
- * Bare http(s) imageURLs (no ext) default to image/png so thumbs stay previewable.
- */
-export function inferImageMimeFromUrl(url: string): string {
-  const u = (url || '').trim()
-  if (!u) return ''
-  const dataMatch = /^data:(image\/[a-z0-9.+-]+)/i.exec(u)
-  if (dataMatch) return dataMatch[1].toLowerCase()
-  const extMatch = /\.(png|jpe?g|gif|webp|bmp|svg)(?:\?|#|$)/i.exec(u)
-  if (extMatch) {
-    const ext = extMatch[1].toLowerCase()
-    if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg'
-    if (ext === 'svg') return 'image/svg+xml'
-    return `image/${ext}`
-  }
-  if (/^https?:\/\//i.test(u)) return 'image/png'
-  return ''
-}
-
 /** True when mime, filename, or url looks like an image (preview as thumb). */
 export function isImageAttachment(
   im: Pick<ClarifyImage, 'mimeType' | 'name'> | { mimeType?: string; name?: string; url?: string },
@@ -202,10 +182,10 @@ export function filesFromClipboard(e: ClipboardEvent): File[] {
 
 /** Human-readable reject toast: selection stage. */
 export function formatSelectRejectMessage(names: string[], maxMiB = SITE_ATTACH_MAX_MIB): string {
-  return `已拒绝超限文件：${names.join(', ')}。单文件上限 ${maxMiB} MiB，未进入待发送列表。`
+  return i18n.global.t('common.attachments.rejectedOnSelect', { names: names.join(', '), max: maxMiB })
 }
 
 /** Human-readable reject toast: send stage (blocks whole message). */
 export function formatSendRejectMessage(names: string[], maxMiB = SITE_ATTACH_MAX_MIB): string {
-  return `发送已阻止：存在超限文件（${names.join(', ')}）。上限 ${maxMiB} MiB，整条消息未发送。`
+  return i18n.global.t('common.attachments.rejectedOnSend', { names: names.join(', '), max: maxMiB })
 }

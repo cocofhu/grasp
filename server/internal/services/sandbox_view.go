@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -36,7 +35,7 @@ func (s *SandboxService) acpConnection(ctx context.Context, id uint) (string, in
 	switching := ls != nil && ls.switching
 	s.mu.Unlock()
 	if switching {
-		return "", 0, "", fmt.Errorf("sandbox 正在切换编码工具")
+		return "", 0, "", errSandboxSwitching
 	}
 	host, port, password := row.Host, row.ACPPort, row.Token
 	if ls != nil && ls.sb != nil {
@@ -60,8 +59,8 @@ func (s *SandboxService) acpConnection(ctx context.Context, id uint) (string, in
 		return host, port, password, err
 	}
 	if host == "" || port == 0 {
-		if s.mgr.Status(ctx, row.Name) != "running" {
-			return "", 0, "", fmt.Errorf("sandbox container 不在运行")
+		if status := s.mgr.Status(ctx, row.Name); status != "running" {
+			return "", 0, "", errSandboxNotRunning(status)
 		}
 		sb, aerr := s.mgr.Attach(ctx, row.Name)
 		if aerr != nil {
@@ -215,46 +214,6 @@ func (s *SandboxService) IDEUpstream(ctx context.Context, id uint) (string, erro
 	return fmt.Sprintf("%s:%d", host, row.CodeServerPort), nil
 }
 
-// Events reads the sandbox's full agent event log directly from the container
-// (the acp-bridge is the single source of truth) and returns it as the
-// AcpEvent timeline. Works the same way for every sandbox — interactive test
-// sandboxes here and per-run node sandboxes in the engine.
-func (s *SandboxService) Events(ctx context.Context, id uint) ([]models.AcpEvent, error) {
-	host, port, password, err := s.acpConnection(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	res, _, ferr := sandbox.FetchEventLogWithPassword(ctx, host, port, password)
-	if ferr != nil {
-		return nil, ferr
-	}
-	return res.AcpEvents(), nil
-}
-
-// EventLog reads the sandbox's raw agent event frames (unaggregated), used to
-// rebuild the interactive chat transcript (with the original user prompts) when
-// reopening a reused sandbox. Returns the frames as raw JSON messages.
-func (s *SandboxService) EventLog(ctx context.Context, id uint) ([]json.RawMessage, error) {
-	host, port, password, err := s.acpConnection(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	frames, _, ferr := sandbox.FetchEventLogRawWithPassword(ctx, host, port, password)
-	if ferr != nil {
-		return nil, ferr
-	}
-	return frames, nil
-}
-
-// EventLogPage returns one page of raw event frames with cursor metadata.
-func (s *SandboxService) EventLogPage(ctx context.Context, id uint, cursor string, limit int) (*sandbox.EventLogPageResult, error) {
-	host, port, password, err := s.acpConnection(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return sandbox.FetchEventLogPageWithPassword(ctx, host, port, cursor, limit, password)
-}
-
 // OpenTerminal attaches an interactive PTY shell to a sandbox over SSH.
 func (s *SandboxService) OpenTerminal(ctx context.Context, id uint) (*sandbox.SSHTerminal, error) {
 	row, err := s.Get(id)
@@ -265,7 +224,7 @@ func (s *SandboxService) OpenTerminal(ctx context.Context, id uint) (*sandbox.SS
 		return nil, err
 	}
 	if status := s.mgr.Status(ctx, row.Name); status != "running" {
-		return nil, fmt.Errorf("container 不在运行(状态:%s)", status)
+		return nil, errSandboxNotRunning(status)
 	}
 	return s.mgr.ExecPTYWithToken(ctx, row.Name, row.Token, nil)
 }
@@ -295,9 +254,9 @@ func (s *SandboxService) soloStoppedByUser(row *models.Sandbox, closed bool) err
 	}
 	switch {
 	case session.Status == models.SoloStatusStopped || session.Status == models.SoloStatusStopping:
-		return errors.New("会话已手动停止，请先恢复")
+		return errSoloStopped
 	case closed && session.Status == models.SoloStatusClosed:
-		return errors.New("会话已关闭")
+		return errSoloClosed
 	}
 	return nil
 }
@@ -313,7 +272,7 @@ func (s *SandboxService) DialSSH(ctx context.Context, id uint) (*ssh.Client, fun
 		return nil, nil, errSSHNoAccess(id)
 	}
 	if s.mgr == nil || row.Name == "" {
-		return nil, nil, errors.New("沙箱尚未就绪")
+		return nil, nil, errSandboxNotReady
 	}
 	unlock, err := s.lockSoloRecovery(ctx, row.ID)
 	if err != nil {
@@ -336,10 +295,6 @@ func (s *SandboxService) DialSSH(ctx context.Context, id uint) (*ssh.Client, fun
 	return cli, s.AcquireExternalSession(row.ID), nil
 }
 
-func errSSHNoAccess(id uint) error {
-	return fmt.Errorf("沙箱 %d 不存在或无权访问", id)
-}
-
 // SetSSHAdminLookup reports admin accounts for SSH gateway authorization.
 func (s *SandboxService) SetSSHAdminLookup(isAdmin func(username string) bool) {
 	s.mu.Lock()
@@ -348,7 +303,7 @@ func (s *SandboxService) SetSSHAdminLookup(isAdmin func(username string) bool) {
 }
 
 // AuthorizeSSH lets the owner of a Solo session into its sandbox and admins
-// into any sandbox. Workflow and test sandboxes have no owner, so only admins
+// into any sandbox. Workflow sandboxes have no owner, so only admins
 // may enter them. Missing and forbidden sandboxes give the same error.
 func (s *SandboxService) AuthorizeSSH(username string, id uint) error {
 	row, err := s.Get(id)

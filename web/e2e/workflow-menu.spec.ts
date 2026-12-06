@@ -78,6 +78,7 @@ async function mockHomeApis(page: Page) {
 }
 
 async function openDashboard(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('grasp.home.mode', 'workflow'))
   await mockHomeApis(page)
   await page.goto('/dashboard-home-chat.html')
   await expect(page.getByTestId('dashboard-view')).toBeVisible({ timeout: 15_000 })

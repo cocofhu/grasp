@@ -34,6 +34,7 @@ const list = ref<HTMLElement | null>(null)
 const content = ref<HTMLElement | null>(null)
 const anchor = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
+const frame = ref<HTMLElement | null>(null)
 const tabbar = ref<HTMLElement | null>(null)
 const compact = ref(false)
 const phone = ref(false)
@@ -105,7 +106,7 @@ function credentialOption(item: CredentialReferenceCandidate): Option {
 
 function laneNote(lane: { loading: boolean; settled: boolean; error: string; hint: string }, count: number) {
   if (lane.error) return lane.error
-  if (lane.hint && !count) return lane.hint
+  if (lane.hint && !count) return t(`pages.solo.reference.hint.${lane.hint}`)
   if (lane.settled && !count) return t('pages.solo.reference.noMatch')
   return ''
 }
@@ -357,19 +358,24 @@ let resize: ResizeObserver | null = null
 let tabResize: ResizeObserver | null = null
 // On a phone the picker spans the visible screen. Its anchor stays with the
 // composer, including the home composer's caret-relative placement.
+// Fixed offsets are measured against `frame`, not window.innerHeight: iOS
+// Safari shrinks innerHeight to the area above the keyboard while fixed boxes
+// stay laid out against the full layout viewport.
 function placePhone() {
   if (!phone.value || !anchor.value || !panel.value) return
   const viewport = window.visualViewport
   const top = viewport?.offsetTop ?? 0
   const bottom = top + (viewport?.height ?? window.innerHeight)
   const left = viewport?.offsetLeft ?? 0
+  const right = left + (viewport?.width ?? window.innerWidth)
+  const box = frame.value?.getBoundingClientRect() ?? { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth }
   const y = Math.max(top, Math.min(bottom, anchor.value.getBoundingClientRect().top))
   const down = props.placement === 'down'
   const style = panel.value.style
-  style.setProperty('--ref-anchor', `${down ? y : window.innerHeight - y}px`)
+  style.setProperty('--ref-anchor', `${down ? y - box.top : box.bottom - y}px`)
   style.setProperty('--ref-space', `${Math.max(0, (down ? bottom - y : y - top) - 8)}px`)
-  style.setProperty('--ref-left', `${left}px`)
-  style.setProperty('--ref-right', `${window.innerWidth - left - (viewport?.width ?? window.innerWidth)}px`)
+  style.setProperty('--ref-left', `${left - box.left}px`)
+  style.setProperty('--ref-right', `${box.right - right}px`)
 }
 
 function measureTabs() {
@@ -562,6 +568,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
           </button>
         </div>
       </div>
+      <div v-if="phone" ref="frame" class="ref-picker-frame" aria-hidden="true" />
     </Teleport>
   </div>
 </template>
@@ -732,6 +739,12 @@ defineExpose({ move, confirm, cycleTab, setTab })
   bottom: var(--ref-anchor);
   max-height: var(--ref-space);
 }
+.ref-picker-frame {
+  position: fixed;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 .ref-picker--phone.ref-picker--down {
   top: var(--ref-anchor);
   bottom: auto;
@@ -878,16 +891,9 @@ defineExpose({ move, confirm, cycleTab, setTab })
   opacity: 0;
   transform: translateY(3px);
 }
-/* Leaving rows drop out of the flow where they stood, so the rest can move up. */
+/* Leaving rows go at once: fading them out would overlap the rows that move or fade in where they stood. */
 .ref-row-leave-active {
-  position: absolute;
-  left: 0;
-  right: 0;
-  pointer-events: none;
-  transition: opacity 140ms ease;
-}
-.ref-row-leave-to {
-  opacity: 0;
+  display: none;
 }
 .ref-picker__hl {
   position: absolute;

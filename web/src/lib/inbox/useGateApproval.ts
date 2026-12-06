@@ -1,5 +1,6 @@
 import { ref, computed, watch, provide, onUnmounted, reactive, toRef, toRaw } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { apiErrorText } from '@/lib/api/apiErrors'
 import { renderMarkdown } from '@/lib/shared/markdown'
 import { api, type PreviewIssue } from '@/lib/api/api'
 import { useToast } from '@/lib/composables/useToast'
@@ -1525,7 +1526,9 @@ function applyReviewFrame(frame: {
   revision?: number
   item?: SessionFrameItem
   interrupted?: boolean
+  code?: string
   message?: string
+  params?: Record<string, unknown>
   waiting?: number
   items?: SessionFrameItem[]
   busy?: boolean
@@ -1548,7 +1551,7 @@ function applyReviewFrame(frame: {
   }
   switch (frame.event) {
     case 'request_rejected':
-      reactError.value = frame.message || reactError.value
+      if (frame.message) reactError.value = apiErrorText(frame, frame.message)
       break
     case 'turn_begin': {
       const begun = takeTurnBeginItem(reactQueued.value, frame.item)
@@ -1875,6 +1878,7 @@ async function sendHotReject(references: ReferenceInput[] = []) {
     reactText.value.trim().length > 0 ||
     reactImages.value.length > 0 ||
     reactAnnotations.value.length > 0 ||
+    references.length > 0 ||
     !!pickedElementImage.value?.data
   // n_open≥1 may send without extra draft; otherwise need payload.
   if (!hasPayload && openPreviewIssueCount.value === 0) return

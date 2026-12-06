@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import AnnotationChip from '@/components/run/AnnotationChip.vue'
 import ComposerShell from '@/components/run/ComposerShell.vue'
-import ReferenceChip from '@/components/solo/ReferenceChip.vue'
+import ComposerReferenceChips from '@/components/solo/ComposerReferenceChips.vue'
 import ReferencePicker from '@/components/solo/ReferencePicker.vue'
 import ReferencePlusMenu from '@/components/solo/ReferencePlusMenu.vue'
 import type { ChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
@@ -33,9 +33,9 @@ const props = withDefaults(defineProps<{
 }>(), { allowWorkspace: true, allowContextCommands: true })
 const emit = defineEmits<{ send: []; 'remove-pick': [index: number]; preview: [src: string, label: string] }>()
 const { t } = useI18n()
-const { attach, mention, input, composing, textareaComponent, defaultRepo } = props.draft
+const { attach, mention, input, composing, textareaComponent } = props.draft
 const { fileInput } = attach
-const { picker, trigger, pickerTab, tokens } = mention
+const { picker, trigger, pickerTab } = mention
 const plusOpen = ref(false)
 const plus = ref<HTMLElement>()
 const commandMenu = ref<InstanceType<typeof SlashCommandMenu>>()
@@ -55,7 +55,7 @@ function onDropReference(ref: MessageReference) {
 
 function onPaste(event: ClipboardEvent) {
   attach.onPaste(event)
-  mention.onPaste(event, props.allowWorkspace)
+  mention.onPaste(event, props.allowWorkspace, (ref) => !blockedReferenceDrop(ref, props.scope, props.allowWorkspace))
 }
 
 function pickFiles() {
@@ -95,16 +95,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown,
     <p v-if="attach.notice.value" class="mb-2 text-[12px]" :class="attach.notice.value.kind === 'error' ? 'text-err' : 'text-ok'" role="status">
       {{ attach.notice.value.text }}
     </p>
-    <TransitionGroup v-if="tokens.length" tag="div" name="ref-chip" class="mb-2 flex flex-wrap gap-1.5" :data-testid="`${testPrefix}-composer-references`">
-      <ReferenceChip
-        v-for="(token, index) in tokens"
-        :key="token.ref.target"
-        :reference="token.ref"
-        :default-repo="defaultRepo"
-        removable
-        @remove="mention.drop(index)"
-      />
-    </TransitionGroup>
     <ChatAttachments :images="attach.attachments.value" @preview="(...args) => emit('preview', ...args)" @remove="attach.removeAttachment" />
     <div v-if="picks.length" class="mb-2 flex flex-wrap gap-1.5">
       <AnnotationChip v-for="(pick, index) in picks" :key="index" :ann="pick" removable :test-id="pickTestId" @remove="emit('remove-pick', index)" />
@@ -124,22 +114,24 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown,
       <ComposerShell wrap-toolbar :show-footer="false">
         <template #input>
           <input ref="fileInput" type="file" multiple class="hidden" @change="attach.onPickFiles" />
-          <ChatComposerTextarea
-            ref="textareaComponent"
-            v-model="input"
-            :disabled="disabled"
-            :placeholder="placeholder"
-            :aria-label="placeholder"
-            :data-testid="`${testPrefix}-input`"
-            @keydown="onKeydown"
-            @input="mention.updateTrigger"
-            @click="mention.updateTrigger"
-            @keyup="(e: KeyboardEvent) => (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') && mention.updateTrigger()"
-            @blur="trigger = null"
-            @compositionstart="composing = true"
-            @compositionend="composing = false; mention.updateTrigger()"
-            @paste="onPaste"
-          />
+          <ComposerReferenceChips :composer="mention" :test-id="`${testPrefix}-composer-references`">
+            <ChatComposerTextarea
+              ref="textareaComponent"
+              v-model="input"
+              :disabled="disabled"
+              :placeholder="placeholder"
+              :aria-label="placeholder"
+              :data-testid="`${testPrefix}-input`"
+              @keydown="onKeydown"
+              @input="mention.updateTrigger"
+              @click="mention.updateTrigger"
+              @keyup="(e: KeyboardEvent) => (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') && mention.updateTrigger()"
+              @blur="trigger = null"
+              @compositionstart="composing = true"
+              @compositionend="composing = false; mention.updateTrigger()"
+              @paste="onPaste"
+            />
+          </ComposerReferenceChips>
         </template>
         <template #toolbar-start>
           <div class="flex min-w-0 flex-1 items-center gap-2">

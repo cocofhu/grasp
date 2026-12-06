@@ -360,10 +360,10 @@ const pending = computed(() => props.nodeRun.status === 'pending')
             @change="onVersionChange"
             class="rounded-md border border-line bg-elevated px-2 py-1 text-xs text-txt outline-none focus:border-accent"
             data-testid="structured-product-version-select"
-            aria-label="选择视觉产物版本"
+            :aria-label="t('pages.structuredProduct.versionSelect')"
           >
             <option v-for="version in eligibleVersions" :key="version.iteration" :value="version.iteration">
-              第 {{ version.iteration }} 次{{ version.iteration === latestEligibleIteration ? ' · 最新' : '' }}
+              {{ t(version.iteration === latestEligibleIteration ? 'pages.structuredProduct.versionLatest' : 'pages.structuredProduct.version', { n: version.iteration }) }}
             </option>
           </select>
         </div>
@@ -403,7 +403,7 @@ const pending = computed(() => props.nodeRun.status === 'pending')
           class="rounded-md absolute left-2 top-2 z-10 border border-warn/50 bg-base/95 px-2 py-1 text-xs text-warn"
           data-testid="structured-product-historical-banner"
         >
-          历史版本 · 只读
+          {{ t('pages.structuredProduct.historical') }}
         </div>
         <HtmlPreview
           :html="rawHtml"

@@ -8,9 +8,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/rs/zerolog/log"
 )
@@ -30,7 +32,7 @@ func (c *acpProvider) ReactOpen(ctx context.Context, req NodeReq) (out ReactTurn
 			c.parkReactSession(req, sb, acp, home)
 			notice, aligned, aerr := c.AlignChatRoute(ctx, req)
 			if aerr != nil {
-				return ReactTurn{SetupErr: aerr, Msg: "(沙箱启动失败,无法开始澄清:" + aerr.Error() + ")", ModelNotice: notice, RouteApplied: aligned}
+				return ReactTurn{SetupErr: aerr, Msg: prompts.Text(req.Language, prompts.TurnClarifyOpenFailed, prompts.Args{"Detail": aerr.Error()}), FailureKind: models.ReplyFailureClarifyOpen, ModelNotice: notice, RouteApplied: aligned}
 			}
 			return ReactTurn{ModelNotice: notice, RouteApplied: aligned}
 		}
@@ -40,7 +42,7 @@ func (c *acpProvider) ReactOpen(ctx context.Context, req NodeReq) (out ReactTurn
 				continue
 			}
 		}
-		return ReactTurn{SetupErr: err, Msg: "(沙箱启动失败,无法开始澄清:" + err.Error() + ")",
+		return ReactTurn{SetupErr: err, Msg: prompts.Text(req.Language, prompts.TurnClarifyOpenFailed, prompts.Args{"Detail": err.Error()}), FailureKind: models.ReplyFailureClarifyOpen,
 			Events: []models.AcpEvent{{Kind: "message", Text: "react open failed: " + err.Error()}}}
 	}
 }
@@ -57,7 +59,7 @@ func (c *acpProvider) ReactResume(ctx context.Context, req NodeReq, history []mo
 		return ReactTurn{}
 	}
 	err := fmt.Errorf("%w: resume dialogue", errSandboxSetup)
-	return ReactTurn{SetupErr: err, Msg: "(沙箱启动失败,无法恢复澄清对话)",
+	return ReactTurn{SetupErr: err, Msg: prompts.Text(req.Language, prompts.TurnClarifyResumeFailed, nil), FailureKind: models.ReplyFailureClarifyOpen,
 		Events: []models.AcpEvent{{Kind: "message", Text: "react resume failed"}}}
 }
 
@@ -141,14 +143,14 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 	var recoveryErr error
 	sess, recoveryErr = c.refreshParkedReact(ctx, req, sess, history)
 	if recoveryErr != nil {
-		return ReactTurn{Msg: recoveryErr.Error(), Err: recoveryErr}
+		return ReactTurn{Msg: prompts.Message(req.Language, recoveryErr), Err: recoveryErr}
 	}
 
 	if sess == nil || sess.acp == nil || !sess.acp.IsConnected() {
 		sess = c.rebuildReactSession(ctx, req, sess, history)
 		if sess == nil {
 
-			return ReactTurn{Msg: "(澄清会话已失效,自动重建沙箱失败,请稍后重试)", Done: false, Err: errors.New("澄清会话重建失败")}
+			return ReactTurn{Msg: prompts.Text(req.Language, prompts.TurnClarifySessionLost, nil), FailureKind: models.ReplyFailureClarifySessionLost, Err: errClarifyRebuildFailed}
 		}
 	}
 
@@ -157,7 +159,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 	if lost {
 		sess = c.rebuildReactSession(ctx, req, sess, history)
 		if sess == nil {
-			return ReactTurn{Msg: "(澄清会话已失效,自动重建沙箱失败,请稍后重试)", Done: false, Err: errors.New("澄清会话重建失败")}
+			return ReactTurn{Msg: prompts.Text(req.Language, prompts.TurnClarifySessionLost, nil), FailureKind: models.ReplyFailureClarifySessionLost, Err: errClarifyRebuildFailed}
 		}
 		notice, aligned, _, aerr = c.alignParkedRoute(ctx, req)
 	}
@@ -171,12 +173,12 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 		}
 	}()
 	if aerr != nil {
-		return ReactTurn{Msg: "(模型切换失败:" + aerr.Error() + ")", Err: aerr, ModelNotice: notice, RouteApplied: aligned}
+		return ReactTurn{Msg: prompts.Text(req.Language, prompts.TurnModelSwitchFailed, prompts.Args{"Detail": aerr.Error()}), Err: aerr, ModelNotice: notice, RouteApplied: aligned}
 	}
 	chatCtx, cancel := c.turnCtx(ctx, req)
 	defer cancel()
 	if _, err := c.handOffLostContext(chatCtx, req, sess, dialogue); err != nil {
-		return ReactTurn{Msg: "(切换模型后交接上下文失败:" + err.Error() + ")", Err: err}
+		return ReactTurn{Msg: prompts.Text(req.Language, prompts.TurnModelHandoffFailed, prompts.Args{"Detail": err.Error()}), Err: err}
 	}
 	human, skillErr := c.skillPrompt(req, sess.sb, sess.home, human)
 	if skillErr != nil {
@@ -194,13 +196,13 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 			return ReactTurn{Msg: err.Error(), Err: err}
 		}
 		dialogue.Messages = historyWithoutTrailingHuman(history)
-		prompt = workflowContextPrompt(c.buildReactOpenPrompt(req, c.upstreamArtifacts(req), sess.sb), dialogue, strings.TrimRight(human, "\n"))
+		prompt = workflowContextPrompt(req.Language, c.buildReactOpenPrompt(req, c.upstreamArtifacts(req), sess.sb), dialogue, strings.TrimRight(human, "\n"))
 		chatImages = mergePromptImages(req.PromptImages, images)
 		if force {
 			prompt = c.reactConfirmPrefix(req) + "\n\n" + prompt
 		}
 	} else if clarifyInjectOpenPrompt(req, history) {
-		prompt = c.buildReactOpenPrompt(req, c.upstreamArtifacts(req), sess.sb) + "\n\n## 用户消息\n" + strings.TrimRight(human, "\n")
+		prompt = c.buildReactOpenPrompt(req, c.upstreamArtifacts(req), sess.sb) + prompts.Text(req.Language, prompts.RuntimeUserMessage, nil) + strings.TrimRight(human, "\n")
 		chatImages = mergePromptImages(req.PromptImages, images)
 		if force {
 			prompt = c.reactConfirmPrefix(req) + "\n\n" + prompt
@@ -238,7 +240,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 		log.Warn().Err(err).Str("run", req.RunID).Str("node", req.NodeID).
 			Msg("react reply chat failed")
 		return ReactTurn{
-			Msg: "(澄清回复失败:" + err.Error() + ")", Err: err,
+			Msg: prompts.Text(req.Language, prompts.TurnClarifyReplyFailed, prompts.Args{"Detail": err.Error()}), Err: err, FailureKind: models.ReplyFailureClarifyReply,
 			Events: []models.AcpEvent{{
 				Kind: "message", Text: "react reply chat failed: " + err.Error(),
 			}},
@@ -265,12 +267,12 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 	// Provider failed after prompt_done (quota / 4xx): surface the real error
 	// on the failure card and keep the dialogue open for Retry.
 	if fail := chatFailure(res); fail != "" {
-		msg := withFailureBanner(narration, "澄清回复失败", fail)
+		msg := withFailureBanner(narration, prompts.Text(req.Language, prompts.TurnClarifyReplyFailed, prompts.Args{"Detail": fail}))
 		c.host.ClearOutcome(req.RunID, req.NodeID)
-		events = c.snapshotEvents(ctx, sess.sb, events)
+		events = c.snapshotEvents(ctx, req.Language, sess.sb, events)
 		events = append(events, models.AcpEvent{Kind: "message", Text: "react reply chat failed: " + fail})
 		return withHandoffs(ReactTurn{Msg: msg, Done: false, Err: errors.New(fail), Events: events, Usage: usage, UsageByModel: usageByModel,
-			Interrupted: res.Interrupted})
+			Interrupted: res.Interrupted, FailureKind: models.ReplyFailureClarifyReply})
 	}
 
 	if !force {
@@ -278,7 +280,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 		// failure — do not Done / finishReact / node-failed.
 		if strings.TrimSpace(narration) == "" {
 			c.host.ClearOutcome(req.RunID, req.NodeID)
-			events = c.snapshotEvents(ctx, sess.sb, events)
+			events = c.snapshotEvents(ctx, req.Language, sess.sb, events)
 			return withHandoffs(ReactTurn{Msg: narration, Done: false, Events: events, Usage: usage, UsageByModel: usageByModel})
 		}
 		if gq, msg, ge, gu, gum, ok := c.enforceOpenQuestionsGate(ctx, req, sess); ok {
@@ -311,7 +313,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 		}
 		// The dialogue only ends when the human confirms.
 		c.host.ClearOutcome(req.RunID, req.NodeID)
-		events = c.snapshotEvents(ctx, sess.sb, events)
+		events = c.snapshotEvents(ctx, req.Language, sess.sb, events)
 		return withHandoffs(ReactTurn{Msg: narration, Done: false, Events: events, Usage: usage, UsageByModel: usageByModel})
 	}
 	done := c.finishReact(ctx, req, key, sess, narration, history, events, usage, usageByModel)
@@ -346,13 +348,13 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 	var recoveryErr error
 	sess, recoveryErr = c.refreshParkedReact(ctx, req, sess, history)
 	if recoveryErr != nil {
-		return ReactTurn{Msg: recoveryErr.Error(), Err: recoveryErr}
+		return ReactTurn{Msg: prompts.Message(req.Language, recoveryErr), Err: recoveryErr}
 	}
 	rehydrated := false
 	reviseRebuildFailed := func() ReactTurn {
-		err := errors.New("复审会话已失效,自动重建沙箱失败,请稍后重试")
+		err := prompts.NewError(prompts.RuntimeReviewRebuildFailed, nil)
 		log.Warn().Err(err).Str("run", req.RunID).Str("node", req.NodeID).Msg("review revise rehydrate failed")
-		return ReactTurn{Msg: "(" + err.Error() + ")", Done: false, Err: err}
+		return ReactTurn{Msg: "(" + prompts.Message(req.Language, err) + ")", Done: false, Err: err, FailureKind: models.ReplyFailureReviewEdit}
 	}
 	if sess == nil || sess.acp == nil || !sess.acp.IsConnected() {
 		sess = c.rebuildReactSession(ctx, req, sess, history)
@@ -381,13 +383,13 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 		}
 	}()
 	if aerr != nil {
-		return ReactTurn{Msg: "(模型切换失败:" + aerr.Error() + ")", Err: aerr, ModelNotice: notice, RouteApplied: aligned}
+		return ReactTurn{Msg: prompts.Text(req.Language, prompts.TurnModelSwitchFailed, prompts.Args{"Detail": aerr.Error()}), Err: aerr, ModelNotice: notice, RouteApplied: aligned}
 	}
 	chatCtx, cancel := c.turnCtx(ctx, req)
 	defer cancel()
 	handed, herr := c.handOffLostContext(chatCtx, req, sess, dialogue)
 	if herr != nil {
-		return ReactTurn{Msg: "(切换模型后交接上下文失败:" + herr.Error() + ")", Err: herr}
+		return ReactTurn{Msg: prompts.Text(req.Language, prompts.TurnModelHandoffFailed, prompts.Args{"Detail": herr.Error()}), Err: herr}
 	}
 	rehydrated = rehydrated || handed
 	human, skillErr := c.skillPrompt(req, sess.sb, sess.home, human)
@@ -400,7 +402,7 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 			return ReactTurn{Msg: err.Error(), Err: err}
 		}
 		dialogue.Messages = historyWithoutTrailingHuman(history)
-		prompt = workflowContextPrompt(c.buildAgentPrompt(req, c.upstreamArtifacts(req), sess.sb)+reviewCapabilityExtras(req), dialogue, human)
+		prompt = workflowContextPrompt(req.Language, c.buildAgentPrompt(req, c.upstreamArtifacts(req), sess.sb)+reviewCapabilityExtras(req), dialogue, human)
 	}
 	// A revise turn may edit code without writing a product; only a
 	// node_complete made during or after it reflects the edit.
@@ -429,7 +431,7 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 	}
 	if err != nil {
 		log.Warn().Err(err).Str("run", req.RunID).Str("node", req.NodeID).Msg("review revise chat failed")
-		return ReactTurn{Msg: "(复审修改失败:" + err.Error() + ")", Err: err,
+		return ReactTurn{Msg: prompts.Text(req.Language, prompts.TurnReviewEditFailed, prompts.Args{"Detail": err.Error()}), Err: err, FailureKind: models.ReplyFailureReviewEdit,
 			Events: []models.AcpEvent{{Kind: "message", Text: "review revise chat failed: " + err.Error()}}}
 	}
 	var usage *models.TokenUsage
@@ -441,15 +443,15 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 	_ = takeClarifyPending(c.host, req.RunID, req.NodeID)
 
 	if fail := chatFailure(res); fail != "" {
-		msg := withFailureBanner(res.Narration, "复审修改失败", fail)
+		msg := withFailureBanner(res.Narration, prompts.Text(req.Language, prompts.TurnReviewEditFailed, prompts.Args{"Detail": fail}))
 		events = append(events, models.AcpEvent{Kind: "message", Text: "review revise chat failed: " + fail})
-		return ReactTurn{Msg: msg, Done: false, Err: errors.New(fail), Events: events, Usage: usage, UsageByModel: usageByModel, Handoffs: handoffs}
+		return ReactTurn{Msg: msg, Done: false, Err: errors.New(fail), FailureKind: models.ReplyFailureReviewEdit, Events: events, Usage: usage, UsageByModel: usageByModel, Handoffs: handoffs}
 	}
 
 	if _, serr := c.ensureRequiredProducts(ctx, req, sess.acp, &events, &usage, &usageByModel); serr != nil {
 		log.Warn().Err(serr).Str("node", req.NodeID).Msg("review revise ensure product failed")
 	}
-	events = c.snapshotEvents(ctx, sess.sb, events)
+	events = c.snapshotEvents(ctx, req.Language, sess.sb, events)
 	return ReactTurn{Msg: res.Narration, Done: false, Events: events, Usage: usage, UsageByModel: usageByModel, Handoffs: handoffs}
 }
 
@@ -465,7 +467,7 @@ func reviewTurnPrompt(req NodeReq, history []models.ReactMessage, human string, 
 		prompt = extra + "\n" + prompt
 	}
 	if rehydrated || humanTurnCount(history) <= 1 {
-		prompt = strings.TrimSpace(reviewCapabilityExtras(req)) + "\n\n## 用户消息\n" + prompt
+		prompt = strings.TrimSpace(reviewCapabilityExtras(req)) + prompts.Text(req.Language, prompts.RuntimeUserMessage, nil) + prompt
 	}
 	return prompt
 }
@@ -598,16 +600,17 @@ func (c *acpProvider) AbortSessionTurn(runID, nodeID string) bool {
 // message; when the required products are already settled it also appends
 // the skip-rewrite note.
 func (c *acpProvider) reactConfirmPrefix(req NodeReq) string {
-	out := models.ClarifyConfirmSuffix + requiredProductsLine(req.Caps)
+	l := req.Language
+	out := prompts.Text(l, prompts.ContractClarifyConfirm, nil) + requiredProductsLine(l, req.Caps)
 	if c.clarifyProductsSettled(req) {
-		out += models.ClarifyConfirmProductsReadyNote
+		out += prompts.Text(l, prompts.ContractClarifyConfirmReady, nil)
 	}
-	return out + downstreamHandoffText(req.Downstream)
+	return out + downstreamHandoffText(l, req.Downstream)
 }
 
 // requiredProductsLine names the tools that write the Agent's required
 // products, so the confirm turn knows exactly what to reconcile.
-func requiredProductsLine(caps *models.AgentCapabilities) string {
+func requiredProductsLine(l lang.Tag, caps *models.AgentCapabilities) string {
 	var tools []string
 	for _, s := range nodereg.RequiredSchemas(caps, "") {
 		tool := s.SetTool
@@ -619,7 +622,7 @@ func requiredProductsLine(caps *models.AgentCapabilities) string {
 	if len(tools) == 0 {
 		return ""
 	}
-	return "\n\n必填产物:" + strings.Join(tools, "、") + "。"
+	return prompts.Text(l, prompts.RuntimeRequiredProducts, prompts.Args{"Tools": strings.Join(tools, prompts.Text(l, prompts.CommonListSeparator, nil))})
 }
 
 // clarifyProductsSettled reports whether the store already holds every
@@ -679,7 +682,7 @@ func (c *acpProvider) enforceOpenQuestionsGate(ctx context.Context, req NodeReq,
 	if len(open) == 0 {
 		return nil, "", nil, nil, nil, false
 	}
-	prompt := models.ClarifiedOpenQuestionsRetryFor(open)
+	prompt := models.ClarifiedOpenQuestionsRetryFor(req.Language, open)
 	chatCtx, cancel := c.turnCtx(ctx, req)
 	res, err := c.streamChat(chatCtx, sess.acp, req, prompt, nil)
 	cancel()
@@ -710,13 +713,13 @@ func (c *acpProvider) enforcePreflightGate(ctx context.Context, req NodeReq, ses
 	content, err := c.host.ReadArtifact(req.RunID, req.Token, mcp.PreflightArtifactName)
 	reason := ""
 	if err != nil {
-		reason = "尚无 preflight.json"
-	} else if inc := mcp.PreflightIncomplete(content); inc != "" {
-		reason = inc
+		reason = prompts.Text(req.Language, prompts.RuntimePreflightMissing, nil)
+	} else if inc := mcp.PreflightIncomplete(content); inc != nil {
+		reason = prompts.Message(req.Language, inc)
 	} else {
 		return clarifyPending{}, "", nil, nil, nil, false
 	}
-	prompt := models.PreflightRetryFor(reason)
+	prompt := models.PreflightRetryFor(req.Language, reason)
 	chatCtx, cancel := c.turnCtx(ctx, req)
 	res, err := c.streamChat(chatCtx, sess.acp, req, prompt, nil)
 	cancel()
@@ -734,7 +737,7 @@ func (c *acpProvider) enforcePreflightGate(ctx context.Context, req NodeReq, ses
 	}
 	// Re-check: agent may have set_preflight without asking again.
 	content, err = c.host.ReadArtifact(req.RunID, req.Token, mcp.PreflightArtifactName)
-	if err == nil && mcp.PreflightIncomplete(content) == "" {
+	if err == nil && mcp.PreflightIncomplete(content) == nil {
 		return clarifyPending{}, "", events, usage, usageByModel, false
 	}
 	log.Warn().Str("run", req.RunID).Str("node", req.NodeID).Str("reason", reason).
@@ -757,7 +760,7 @@ func (c *acpProvider) finishReact(ctx context.Context, req NodeReq, key string, 
 		msg := narration
 		return ReactTurn{Msg: msg, Questions: pending.Questions, Forms: pending.Forms, Done: false, Events: events, Usage: usage, UsageByModel: usageByModel}
 	} else if err != nil {
-		events = c.snapshotEvents(ctx, sess.sb, events)
+		events = c.snapshotEvents(ctx, req.Language, sess.sb, events)
 		c.closeSession(key)
 		return ReactTurn{Done: true, Err: err, Msg: err.Error(), Events: events, Usage: usage,
 			Result: NodeResult{Events: events, Usage: usage, UsageByModel: usageByModel}}
@@ -782,12 +785,12 @@ func (c *acpProvider) finishReact(ctx context.Context, req NodeReq, key string, 
 		return ReactTurn{Msg: narration, Questions: pending.Questions, Forms: pending.Forms, Done: false, Events: events, Usage: usage, UsageByModel: usageByModel}
 	}
 	if err != nil {
-		events = c.snapshotEvents(ctx, sess.sb, events)
+		events = c.snapshotEvents(ctx, req.Language, sess.sb, events)
 		c.closeSession(key)
 		return ReactTurn{Done: true, Err: err, Msg: err.Error(), Events: events, Usage: usage,
 			Result: NodeResult{Events: events, Usage: usage, UsageByModel: usageByModel}}
 	}
-	events = c.snapshotEvents(ctx, sess.sb, events)
+	events = c.snapshotEvents(ctx, req.Language, sess.sb, events)
 	out := map[string]any{"clarified_requirement": narration, "content": narration, "transcript": renderTranscript(history)}
 	git := c.captureChanges(ctx, sess.sb, req, out)
 	// The session stays parked: the engine's end-of-node git and handoff
@@ -797,7 +800,7 @@ func (c *acpProvider) finishReact(ctx context.Context, req NodeReq, key string, 
 }
 
 func (c *acpProvider) buildReactOpenPrompt(req NodeReq, seeded []string, sb *sandbox.Sandbox) string {
-	return c.buildAgentPrompt(req, seeded, sb) + models.ClarifyOpenSuffix
+	return c.buildAgentPrompt(req, seeded, sb) + prompts.Text(req.Language, prompts.ContractClarifyOpenSuffix, nil)
 }
 
 // buildReactRehydratePrompt re-opens a dialogue after a crash/restart: the base
@@ -806,10 +809,12 @@ func (c *acpProvider) buildReactOpenPrompt(req NodeReq, seeded []string, sb *san
 func (c *acpProvider) buildReactRehydratePrompt(req NodeReq, seeded []string, history []models.ReactMessage, sb *sandbox.Sandbox) string {
 	var b strings.Builder
 	b.WriteString(c.buildReactOpenPrompt(req, seeded, sb))
-	b.WriteString("\n\n## 会话恢复(重要)\n之前的澄清对话因故中断,现在在新会话中恢复。以下是此前的问答记录,请据此恢复上下文并继续:不要重复已经问过的问题,先不要提出新问题,等待我接下来的回复。\n\n")
-	b.WriteString(renderHandoff(history))
+	b.WriteString(prompts.Text(req.Language, prompts.RuntimeRehydrate, nil))
+	b.WriteString(renderHandoff(req.Language, history))
 	return b.String()
 }
+
+var errClarifyRebuildFailed = prompts.NewError(prompts.RuntimeClarifyRebuildFailed, nil)
 
 // reopenPoisonedReact drops a Cursor chat id that can no longer be resumed and
 // primes a fresh CLI session in the same sandbox. The container and workspace
@@ -817,7 +822,7 @@ func (c *acpProvider) buildReactRehydratePrompt(req NodeReq, seeded []string, hi
 func (c *acpProvider) reopenPoisonedReact(ctx context.Context, req NodeReq, sess **reactSession, history []models.ReactMessage) error {
 	cur := *sess
 	if cur == nil || cur.acp == nil {
-		return errors.New("澄清会话重建失败")
+		return errClarifyRebuildFailed
 	}
 	err := cur.acp.RestartAgent(ctx)
 	if err != nil {
@@ -831,7 +836,7 @@ func (c *acpProvider) reopenPoisonedReact(ctx context.Context, req NodeReq, sess
 		c.discardSandbox(ctx, req, cur.sb, cur.acp, cur.home, nil)
 		next := c.rehydrateReact(ctx, req, historyWithoutTrailingHuman(history))
 		if next == nil {
-			return errors.New("澄清会话重建失败")
+			return errClarifyRebuildFailed
 		}
 		*sess = next
 		return nil
@@ -909,7 +914,7 @@ func (c *acpProvider) parkReactSession(req NodeReq, sb *sandbox.Sandbox, acp *sa
 	}
 	c.mu.Lock()
 	c.sessions[key] = sess
-	c.live[key] = sb
+	c.live[key] = liveNodeSandbox{sb: sb, language: req.Language}
 	host, port := "", 0
 	if sb != nil {
 		host, port = sb.Host, sb.Port
@@ -917,7 +922,7 @@ func (c *acpProvider) parkReactSession(req NodeReq, sb *sandbox.Sandbox, acp *sa
 	c.mu.Unlock()
 	c.noteBridgeLive(req.RunID, req.NodeID, "")
 	if c.timeline != nil && sb != nil {
-		c.timeline.startIngest(req.RunID, req.NodeID, host, port, sb.Password, acpTurnBusy(acp, c.emit != nil))
+		c.timeline.startIngest(req.RunID, req.NodeID, host, port, sb.Password, req.Language, acpTurnBusy(acp, c.emit != nil))
 	}
 	if registry, ok := c.registry.(RunSandboxRecovery); ok && sb != nil {
 		registry.ParkRunSandbox(sb.Name)
@@ -947,7 +952,7 @@ func clarifyHasOpenedTurn(history []models.ReactMessage) bool {
 		if m.Role != "agent" {
 			continue
 		}
-		if m.Interrupted || isClarifyFailedOpenText(m.Text) {
+		if m.Interrupted || isClarifyFailedOpenMessage(m) {
 			continue
 		}
 		if strings.TrimSpace(m.Text) != "" || len(m.Questions) > 0 || len(m.Images) > 0 {
@@ -989,10 +994,9 @@ func truncateChatFailure(s string) string {
 	return s[:chatFailureMaxLen] + "…"
 }
 
-// withFailureBanner builds "(<prefix>:<fail>)", appending after any narration
-// so a partial reply is preserved rather than replaced.
-func withFailureBanner(narration, prefix, fail string) string {
-	banner := "(" + prefix + ":" + fail + ")"
+// withFailureBanner appends banner after any narration so a partial reply
+// is preserved rather than replaced.
+func withFailureBanner(narration, banner string) string {
 	n := strings.TrimSpace(narration)
 	if n == "" {
 		return banner
@@ -1000,8 +1004,22 @@ func withFailureBanner(narration, prefix, fail string) string {
 	return n + "\n" + banner
 }
 
-func isClarifyFailedOpenText(text string) bool {
-	s := strings.TrimSpace(text)
+func isClarifyFailedOpenMessage(m models.ReactMessage) bool {
+	if m.Role != "agent" {
+		return false
+	}
+	switch m.FailureKind {
+	case models.ReplyFailureClarifyOpen, models.ReplyFailureClarifyReply, models.ReplyFailureClarifySessionLost, models.ReplyFailureInterrupted:
+		return true
+	case "":
+		if m.Outcome == models.OutcomeOK || m.Outcome == models.OutcomeEmpty {
+			return false
+		}
+		// Older transcripts lack FailureKind.
+	default:
+		return false
+	}
+	s := strings.TrimSpace(m.Text)
 	switch {
 	case s == "(已中断)":
 		return true

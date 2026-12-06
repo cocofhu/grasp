@@ -1,3 +1,4 @@
+import { i18n } from '../shared/i18n'
 import type { ModelTokenUsage, TokenUsage, TokenUsageByModel } from '../shared/types'
 
 /** Persistence / API key for unbucketed usage (matches server). */
@@ -50,7 +51,7 @@ export function normalizeUnknownModelDisplayNameInput(
   if (trimmed.length > UNKNOWN_MODEL_DISPLAY_NAME_MAX_LEN) {
     return {
       value: raw,
-      error: `显示名最多 ${UNKNOWN_MODEL_DISPLAY_NAME_MAX_LEN} 个字符，请缩短后再保存。`,
+      error: i18n.global.t('pages.tokenAnalytics.displayNameTooLong', { max: UNKNOWN_MODEL_DISPLAY_NAME_MAX_LEN }),
     }
   }
   if (!trimmed || trimmed === TOKEN_USAGE_UNKNOWN_MODEL || trimmed === TOKEN_USAGE_UNKNOWN_MODEL_DISPLAY) {
