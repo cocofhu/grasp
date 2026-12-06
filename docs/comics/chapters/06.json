@@ -1,0 +1,508 @@
+{
+  "number": 6,
+  "season": 2,
+  "title": {"zh-CN": "仓库与 Git 授权", "en": "Repositories and Git access"},
+  "description": {"zh-CN": "登记项目、关联分支并配置 Git 访问。", "en": "Register projects, work with branches, and configure Git access."},
+  "episodes": [
+    {
+      "id": "101",
+      "zh-CN": {
+        "title": "为啥要登记仓库",
+        "summary": "登记Git自动拉库算Diff提PR，告别ZIP传码！",
+        "sheet": {"width": 1600, "height": 1257, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 546], [800, 623, 768, 546]]},
+        "dialogue": [
+          [["DeepSeek娘", "直接传ZIP不香吗？干嘛非登记Git仓库？"]],
+          [["Claude娘", "登记Git才能自动拉库、切分支、算Diff！"]],
+          [["DeepSeek娘", "不用再解压对照、手动覆盖本地文件啦？"]],
+          [["GPT娘", "推分支提PR一条龙，谁传ZIP谁请喝茶。"]]
+        ]
+      },
+      "en": {
+        "title": "Why Register Git Repos",
+        "summary": "Register Git repos for auto-clone, diffs, and one-click PRs—ditch ZIPs!",
+        "sheet": {"width": 1600, "height": 1247, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 536], [800, 623, 768, 536]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Why register a Git repo when sending a ZIP is so easy?"]],
+          [["Claude-chan", "Registering Git unlocks auto-clone, branch switching, and clean diffs!"]],
+          [["DeepSeek-chan", "Wait—no more unzipping and manually overwriting my local files?!"]],
+          [["GPT-chan", "Push and PR in one flow. Anyone sending ZIPs buys tea."]]
+        ]
+      }
+    },
+    {
+      "id": "102",
+      "zh-CN": {
+        "title": "外号 vs 真实地址",
+        "summary": "仓库名称是外号，克隆URL才是真门牌，缺一不可！",
+        "sheet": {"width": 1600, "height": 1248, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 538], [800, 622, 768, 538]]},
+        "dialogue": [
+          [["豆包娘", "填了仓库名称，为啥还要粘一长串克隆URL？"]],
+          [["Claude娘", "名称只是下拉框外号，URL才是拉库真门牌！"]],
+          [["GPT娘", "光喊外号不给门牌，沙箱满世界找不着北。"]],
+          [["Claude娘", "外号方便认，克隆URL指真门，缺一不可！"]]
+        ]
+      },
+      "en": {
+        "title": "Nickname vs. Real URL",
+        "summary": "Repo name is just a nickname; the clone URL is the real address!",
+        "sheet": {"width": 1600, "height": 1238, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 528], [800, 622, 768, 528]]},
+        "dialogue": [
+          [["Doubao-chan", "I already named the repo—why paste a huge clone URL too?"]],
+          [["Claude-chan", "The name is just a dropdown nickname; the URL is the real address!"]],
+          [["GPT-chan", "Yell a nickname with no street address and the sandbox gets lost."]],
+          [["Claude-chan", "Nickname for easy picking, clone URL for the real door—both matter!"]]
+        ]
+      }
+    },
+    {
+      "id": "103",
+      "zh-CN": {
+        "title": "公开库 vs 私有库",
+        "summary": "开源库直拉，私有库去「设置→凭据」配令牌或SSH！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "开源库一把过，咋换私有库就卡死啦？"]],
+          [["Claude娘", "私有库要刷门禁！快去凭据配令牌或SSH密钥！"]],
+          [["Grok娘", "要是谁都能白嫖私有代码，安全复盘等你哟！"]],
+          [["Claude娘", "开源免卡进，私有配凭据，安全绝不放水！"]]
+        ]
+      },
+      "en": {
+        "title": "Public vs. Private Repos",
+        "summary": "Public repos clone directly; private repos need a Token or SSH key in Credentials!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Public repos cloned right away—why did this private one slam shut?"]],
+          [["Claude-chan", "Private repos check badges! Add a token or SSH key in Credentials!"]],
+          [["Grok-chan", "If anyone could grab private code free, security review would roast you!"]],
+          [["Claude-chan", "Open pass for public, credentials for private—zero security shortcuts!"]]
+        ]
+      }
+    },
+    {
+      "id": "104",
+      "zh-CN": {
+        "title": "HTTPS 与 SSH",
+        "summary": "HTTPS配Token或授权，SSH配私钥，锁钥须配套！",
+        "sheet": {"width": 1600, "height": 1227, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 515], [800, 624, 768, 515]]},
+        "dialogue": [
+          [["DeepSeek娘", "两种地址长得差不多，随便粘一个就行吧？"]],
+          [["Claude娘", "锁钥得配套！HTTPS配Token，SSH认私钥！"]],
+          [["DeepSeek娘", "怪不得拉不动，我拿铁钥匙刷地铁闸机了！"]],
+          [["Claude娘", "HTTPS找Token或授权，SSH配私钥才开门！"]]
+        ]
+      },
+      "en": {
+        "title": "HTTPS vs. SSH Keys",
+        "summary": "Match lock and key: HTTPS uses Token or OAuth, SSH uses a private key!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Both URLs look basically the same—I can just paste either, right?"]],
+          [["Claude-chan", "Match lock and key! HTTPS takes a token; SSH needs a private key!"]],
+          [["DeepSeek-chan", "No wonder it failed—I was tapping a metal key on a subway card gate!"]],
+          [["Claude-chan", "HTTPS pairs with Token or OAuth, SSH pairs with a private key!"]]
+        ]
+      }
+    },
+    {
+      "id": "105",
+      "zh-CN": {
+        "title": "Gitea 踩坑提醒",
+        "summary": "Gitea与Bitbucket别用HTTPS，换SSH！",
+        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 523], [800, 622, 768, 523]]},
+        "dialogue": [
+          [["DeepSeek娘", "按HTTPS配了三遍Token，咋全认证失败啊？"]],
+          [["千问娘", "Gitea/Bitbucket禁HTTPS注入！"], ["Claude娘", "直接换SSH协议加密钥！"]],
+          [["DeepSeek娘", "哇一秒丝滑通过！刚才白折腾半小时！"]],
+          [["千问娘", "记住这条避坑锦囊，省下半小时冤枉功！"]]
+        ]
+      },
+      "en": {
+        "title": "Gitea & Bitbucket Pitfall",
+        "summary": "Skip HTTPS on Gitea and Bitbucket—switch straight to SSH!",
+        "sheet": {"width": 1600, "height": 1224, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 514], [800, 622, 768, 514]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I rotated my HTTPS token three times—why does auth keep failing?!"]],
+          [["Qwen-chan", "Gitea and Bitbucket block HTTPS token injection!"], ["Claude-chan", "Switch straight to SSH with a key instead!"]],
+          [["DeepSeek-chan", "Boom—cloned in one second! I just wasted half an hour!"]],
+          [["Qwen-chan", "Keep this cheat sheet handy and save yourself thirty painful minutes!"]]
+        ]
+      }
+    },
+    {
+      "id": "106",
+      "zh-CN": {
+        "title": "防冒牌服务器",
+        "summary": "填好`known_hosts`验指纹，拒绝盲信防冒牌服务器！",
+        "sheet": {"width": 1600, "height": 1250, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 540], [800, 622, 768, 540]]},
+        "dialogue": [
+          [["DeepSeek娘", "终端敲yes就过了，为啥非要填`known_hosts`？"]],
+          [["Claude娘", "它是服务器身份证！不盲信就是防掉包钓鱼！"]],
+          [["Grok娘", "切，差点就冒牌骗走核心代码了！"]],
+          [["Claude娘", "多填一行`known_hosts`，防中间人钓鱼最硬核！"]]
+        ]
+      },
+      "en": {
+        "title": "Spot Fake Git Servers",
+        "summary": "Set known_hosts to verify server fingerprints and block spoofing!",
+        "sheet": {"width": 1600, "height": 1240, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 530], [800, 622, 768, 530]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I normally just type 'yes' in terminal—why fill known_hosts?"]],
+          [["Claude-chan", "It's the server's ID card! Never trust blindly or spoofers slip in!"]],
+          [["Grok-chan", "Tch, I almost tricked you out of your core repo!"]],
+          [["Claude-chan", "One line of known_hosts shuts down man-in-the-middle phishing cold!"]]
+        ]
+      }
+    },
+    {
+      "id": "107",
+      "zh-CN": {
+        "title": "GitHub 授权",
+        "summary": "GitHub设备码仅给沙箱用，登网页仍用平台账号！",
+        "sheet": {"width": 1600, "height": 1235, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 525], [800, 622, 768, 525]]},
+        "dialogue": [
+          [["豆包娘", "刚授权了GitHub，登网页咋还要账号密码？"]],
+          [["Claude娘", "设备码只给沙箱读库和查Issue/PR/讨论！"]],
+          [["GPT娘", "进Grasp大门认平台账号，别拿库卡开家门。"]],
+          [["Claude娘", "人登平台认账号，沙箱拉库认凭据，不串门！"]]
+        ]
+      },
+      "en": {
+        "title": "GitHub Auth Scope",
+        "summary": "GitHub device auth is for the sandbox only—sign into Grasp with your platform account!",
+        "sheet": {"width": 1600, "height": 1274, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 516], [800, 622, 768, 516]]},
+        "dialogue": [
+          [["Doubao-chan", "I just authorized GitHub—why does the web login still want my password?"]],
+          [["Claude-chan", "Device code only lets the sandbox read repos, issues, PRs, and discussions!"]],
+          [["GPT-chan", "Grasp's front door checks your platform account, not your repo badge."]],
+          [["Claude-chan", "Platform login for you, GitHub credentials for the sandbox—never mix them!"]]
+        ]
+      }
+    },
+    {
+      "id": "108",
+      "zh-CN": {
+        "title": "只读不许推",
+        "summary": "只读老代码就配只读凭据，物理拦截手滑`push`！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "只想画份架构图，万一AI手滑`push`咋办？"]],
+          [["Claude娘", "给这把Git凭据配只读权限，读库畅通无阻！"]],
+          [["Grok娘", "哎哟！真的一行都推不上去！"]],
+          [["Claude娘", "叮嘱十句不如只读权限，物理防手滑最稳！"]]
+        ]
+      },
+      "en": {
+        "title": "Read-Only Push Guard",
+        "summary": "Use read-only credentials on sensitive legacy repos to block accidental pushes!",
+        "sheet": {"width": 1600, "height": 1271, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 513], [800, 622, 768, 513]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I only want an architecture diagram—what if the AI accidentally runs push?"]],
+          [["Claude-chan", "Give this Git credential read-only scope—full reading, zero pushing!"]],
+          [["Grok-chan", "Ow! Not a single line can sneak past that!"]],
+          [["Claude-chan", "Read-only permissions beat ten reminders—hard guardrails never slip!"]]
+        ]
+      }
+    },
+    {
+      "id": "109",
+      "zh-CN": {
+        "title": "能聊却拉不动代码",
+        "summary": "能聊却拉库报401/403？先查Git凭据别怪模型！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "能聊却报401/403，肯定是模型Key过期了！"]],
+          [["Claude娘", "别冤枉模型！401/403快查仓库Git凭据权限！"]],
+          [["GPT娘", "水龙头没水，差点把电表箱给砸了呢。"]],
+          [["Claude娘", "能聊拉不动查Git凭据，排错先分清哪条线！"]]
+        ]
+      },
+      "en": {
+        "title": "Chat Works, Clone Fails",
+        "summary": "Chat works but clone throws 401/403? Check Git credentials, not model keys!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Chat works fine, so 401/403 must mean my model key expired!"]],
+          [["Claude-chan", "Don't blame the model! 401/403 means check your repo's Git credentials!"]],
+          [["GPT-chan", "Faucet ran dry and you nearly smashed the breaker box."]],
+          [["Claude-chan", "Chat runs, clone fails? Check Git Auth first—trace the right pipe!"]]
+        ]
+      }
+    },
+    {
+      "id": "110",
+      "zh-CN": {
+        "title": "提交署名咋来的",
+        "summary": "访问凭据与提交署名独立配置，Git记录干净溯源！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "AI交代码，Git署名不会乱写神秘机器名吧？"]],
+          [["Claude娘", "访问凭据管进门，提交署名管落款，分开配！"]],
+          [["GLM娘", "去仓库或Git设置填好姓名邮箱，清清楚楚！"]],
+          [["Claude娘", "凭据开门、署名留名，功劳溯源都不串！"]]
+        ]
+      },
+      "en": {
+        "title": "Who Signs Git Commits",
+        "summary": "Access credentials and commit identity configure separately for clean Git history!",
+        "sheet": {"width": 1600, "height": 1271, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 512], [800, 623, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Wait—will AI commits stamp weird mystery robot names in our Git log?"]],
+          [["Claude-chan", "Credentials unlock the door; commit author signs the work—configured separately!"]],
+          [["GLM-chan", "Set your name and email in Repo or Git settings—crystal clear!"]],
+          [["Claude-chan", "Auth opens the door, author signs the ledger—credit stays spotless!"]]
+        ]
+      }
+    },
+    {
+      "id": "111",
+      "zh-CN": {
+        "title": "临时换条分支干活",
+        "summary": "临时分支在任务启动页单次切换，别动全局默认！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "新需求走`feat/order-v2`，先改全局默认分支吧？"]],
+          [["Claude娘", "住手！启动任务时顺手切本次分支就行！"]],
+          [["GLM娘", "好险，差点把全队共享默认分支给换了！"]],
+          [["Claude娘", "默认留给全局，临时需求启动时随手切！"]]
+        ]
+      },
+      "en": {
+        "title": "Switch Branch Per Run",
+        "summary": "Pick one-off branches on the task launch screen—don't edit the global default!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "New feature uses feat/order-v2—let me change the global default first!"]],
+          [["Claude-chan", "Hold it! Just switch the branch right on the task launch screen!"]],
+          [["GLM-chan", "Phew! You nearly swapped the whole team's shared default branch!"]],
+          [["Claude-chan", "Keep defaults global, and switch branches per run whenever you need!"]]
+        ]
+      }
+    },
+    {
+      "id": "112",
+      "zh-CN": {
+        "title": "验明正身看分支",
+        "summary": "点右上角「更改」顶栏，一秒验明当前检出分支！",
+        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 768, 517], [800, 110, 768, 517], [32, 627, 768, 518], [800, 627, 768, 518]]},
+        "dialogue": [
+          [["DeepSeek娘", "万一沙箱切错成`main`，怎么先验明正身呀？"]],
+          [["Claude娘", "看右上角『更改』顶栏，当前分支写得明明白白！"]],
+          [["GPT娘", "连终端敲`git branch`都省了，一眼定心。"]],
+          [["Claude娘", "动手前瞄一眼『更改』顶栏，比回滚省心百倍！"]]
+        ]
+      },
+      "en": {
+        "title": "Check Active Branch Fast",
+        "summary": "Click the top-right Changes header to verify the checked-out branch in one second!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "How do I double-check the sandbox didn't land on main before coding?"]],
+          [["Claude-chan", "Check the top-right Changes header—every active branch is right there!"]],
+          [["GPT-chan", "Saves running git branch in terminal—instant peace of mind."]],
+          [["Claude-chan", "One quick glance at Changes beats rolling back a bad push later!"]]
+        ]
+      }
+    },
+    {
+      "id": "113",
+      "zh-CN": {
+        "title": "前后端一起拉",
+        "summary": "启动时同时勾前后端仓库，同沙箱联调一把梭！",
+        "sheet": {"width": 1600, "height": 1260, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 549], [800, 623, 768, 549]]},
+        "dialogue": [
+          [["DeepSeek娘", "加导出按钮要改前后端两库，得拆两次跑吗？"]],
+          [["GLM娘", "启动时把两个库一起勾上，装进同一间沙箱！"]],
+          [["DeepSeek娘", "AI自己跟自己对接口暗号，再不怕差下划线！"]],
+          [["GPT娘", "跨库联调一箱装齐，告别手动传话筒。"]]
+        ]
+      },
+      "en": {
+        "title": "Clone Frontend & Backend",
+        "summary": "Check both frontend and backend repos at launch for seamless single-sandbox integration!",
+        "sheet": {"width": 1600, "height": 1298, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 539], [800, 623, 768, 539]]},
+        "dialogue": [
+          [["DeepSeek-chan", "This export button touches frontend and backend—do I need two runs?"]],
+          [["GLM-chan", "Check both repos at launch and load them into the same sandbox!"]],
+          [["DeepSeek-chan", "The AI matches its own API fields—no more missing-underscore typos!"]],
+          [["GPT-chan", "Both repos in one box—goodbye playing human telephone."]]
+        ]
+      }
+    },
+    {
+      "id": "114",
+      "zh-CN": {
+        "title": "多仓库分房住",
+        "summary": "多仓库分住独立子目录，既防覆盖又便跨库对照！",
+        "sheet": {"width": 1600, "height": 1266, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 556], [800, 622, 768, 556]]},
+        "dialogue": [
+          [["DeepSeek娘", "俩库都有`README.md`，拉进同沙箱不会覆盖打架？"]],
+          [["GLM娘", "多仓库各自住独立子目录，绝不串房覆盖！"]],
+          [["DeepSeek娘", "合租不同屋，既能随时串门又不抢牙刷！"]],
+          [["Claude娘", "一库一目录清清爽爽，跨库协作零冲突！"]]
+        ]
+      },
+      "en": {
+        "title": "Multi-Repo Clean Subdirs",
+        "summary": "Each repo gets its own clean subdirectory—zero overwrite, effortless cross-checking!",
+        "sheet": {"width": 1600, "height": 1304, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 546], [800, 622, 768, 546]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Both repos have README.md—won't they overwrite each other in one sandbox?"]],
+          [["GLM-chan", "Each repo lives in its own subdirectory—zero collisions or overwrites!"]],
+          [["DeepSeek-chan", "Roommates with separate bedrooms—easy visits without sharing toothbrushes!"]],
+          [["Claude-chan", "One folder per repo keeps cross-repo teamwork totally conflict-free!"]]
+        ]
+      }
+    },
+    {
+      "id": "115",
+      "zh-CN": {
+        "title": "开工后改设置不算",
+        "summary": "运行启动即锁定仓库配置快照，新配置需新建运行！",
+        "sheet": {"width": 1600, "height": 1265, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 555], [800, 622, 768, 555]]},
+        "dialogue": [
+          [["豆包娘", "我刚把默认分支改了，在跑的任务会立刻切吗？"]],
+          [["Claude娘", "不会！启动那刻仓库顺序、URL和分支就锁死了！"]],
+          [["GPT娘", "半路换马只会把AI上下文整乱，稳着跑才对。"]],
+          [["Claude娘", "想生效新配置请新建运行，在跑任务不半路变脸！"]]
+        ]
+      },
+      "en": {
+        "title": "Mid-Run Config Is Locked",
+        "summary": "Repo snapshots lock at launch—start a new run to apply updated settings!",
+        "sheet": {"width": 1600, "height": 1285, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 575], [800, 622, 768, 575]]},
+        "dialogue": [
+          [["Doubao-chan", "I just changed the default branch—will my active run switch right away?"]],
+          [["Claude-chan", "Nope! Repo order, URLs, and branches lock the moment a run starts!"]],
+          [["GPT-chan", "Swapping horses mid-run just scrambles the AI's context. Stay steady."]],
+          [["Claude-chan", "Want new settings to kick in? Start a new run—active ones stay put!"]]
+        ]
+      }
+    },
+    {
+      "id": "116",
+      "zh-CN": {
+        "title": "两库各用各的署名",
+        "summary": "按仓库独立绑定凭据与署名，同沙箱也公私分明！",
+        "sheet": {"width": 1600, "height": 1258, "panels": [[32, 110, 768, 531], [800, 110, 768, 531], [32, 641, 768, 529], [800, 641, 768, 529]]},
+        "dialogue": [
+          [["DeepSeek娘", "俩库同沙箱，把私人网名交进公司库不就社死？"]],
+          [["GLM娘", "Grasp按仓库独立绑定署名与访问身份！"]],
+          [["Claude娘", "同沙箱也能各刷各的卡、各签各的名！"]],
+          [["DeepSeek娘", "公私分明到每个仓库，彻底告别社死！"]]
+        ]
+      },
+      "en": {
+        "title": "Per-Repo Commit Identity",
+        "summary": "Credentials and commit signatures bind per repo—even inside one sandbox!",
+        "sheet": {"width": 1600, "height": 1238, "panels": [[32, 110, 768, 521], [800, 110, 768, 521], [32, 631, 768, 519], [800, 631, 768, 519]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Both repos share one sandbox—what if my hobby handle lands in work Git?!"]],
+          [["GLM-chan", "Grasp binds commit signatures and auth identities independently per repo!"]],
+          [["Claude-chan", "Even in one sandbox, each repo uses its own badge and signature!"]],
+          [["DeepSeek-chan", "Work and hobby split down to each repo—crisis averted!"]]
+        ]
+      }
+    },
+    {
+      "id": "117",
+      "zh-CN": {
+        "title": "选钥匙的铁律",
+        "summary": "凭据按精确度匹配，认证失败绝不盲试其他账号！",
+        "sheet": {"width": 1600, "height": 1277, "panels": [[32, 110, 768, 567], [800, 110, 768, 567], [32, 677, 768, 512], [800, 677, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "存了三把凭据，第一把失败会自动试下一把吗？"]],
+          [["Claude娘", "按URL、主机名、通用SSH排序，错即叫停不乱试！"]],
+          [["Grok娘", "瞎轮询钥匙，触发风控或串号才真要命呢！"]],
+          [["Claude娘", "宁可明明白白报错，绝不拿错账号瞎撞门！"]]
+        ]
+      },
+      "en": {
+        "title": "Strict Key Matching Rule",
+        "summary": "Credentials match by specificity—auth fails fast instead of trying random accounts!",
+        "sheet": {"width": 1600, "height": 1316, "panels": [[32, 110, 768, 558], [800, 110, 768, 558], [32, 668, 768, 512], [800, 668, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I saved three credentials—if the first fails, will it try the next one?"]],
+          [["Claude-chan", "It ranks full URL, host, then generic SSH—and halts on auth failure!"]],
+          [["Grok-chan", "Blindly cycling keys triggers lockouts or leaks the wrong account!"]],
+          [["Claude-chan", "Better a clear error than ramming doors with someone else's account!"]]
+        ]
+      }
+    },
+    {
+      "id": "118",
+      "zh-CN": {
+        "title": "禁变量传密钥",
+        "summary": "禁环境变量传密钥，清旧凭据写`600`权限专属文件！",
+        "sheet": {"width": 1600, "height": 1238, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 528], [800, 622, 768, 528]]},
+        "dialogue": [
+          [["DeepSeek娘", "把Token放环境变量多省事，咋还报错拦截呀？"]],
+          [["Grok娘", "环境变量一打日志全裸奔！"], ["Claude娘", "清空旧凭据写进`600`专属文件才安全！"]],
+          [["DeepSeek娘", "天哪，以前放环境变量合着在群发密钥明信片！"]],
+          [["Claude娘", "禁变量传密钥，用`600`权限文件把安全焊死！"]]
+        ]
+      },
+      "en": {
+        "title": "No Secrets in Env Vars",
+        "summary": "Never pass secrets via env vars—old creds clear and write to chmod 600 files!",
+        "sheet": {"width": 1600, "height": 1229, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 519], [800, 622, 768, 519]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Putting my token in env vars is so handy—why block it?"]],
+          [["Grok-chan", "One log dump exposes every env var naked!"], ["Claude-chan", "Purge old creds and write to a chmod 600 file!"]],
+          [["DeepSeek-chan", "Yikes—my old env vars were basically mailing out secret postcards!"]],
+          [["Claude-chan", "No secrets in env vars—lock them down tight in chmod 600 files!"]]
+        ]
+      }
+    },
+    {
+      "id": "119",
+      "zh-CN": {
+        "title": "提交、推送、提 PR",
+        "summary": "`commit`存本地、`push`寄远端、`PR`递评审！",
+        "sheet": {"width": 1600, "height": 1375, "panels": [[32, 110, 768, 631], [800, 110, 768, 631], [32, 741, 768, 546], [800, 741, 768, 546]]},
+        "dialogue": [
+          [["豆包娘", "这仨词听晕了，点完`commit`不就交代码了吗？"]],
+          [["Claude娘", "`commit`订本地、`push`寄远端、`PR`递审批单！"]],
+          [["DeepSeek娘", "那只`commit`不`push`，合着作业写本上没交呀！"]],
+          [["Claude娘", "本地订、远端寄、再提PR，三步分清不闹乌龙！"]]
+        ]
+      },
+      "en": {
+        "title": "Commit, Push, Open PR",
+        "summary": "Commit saves locally, push sends to remote, PR requests review!",
+        "sheet": {"width": 1600, "height": 1357, "panels": [[32, 110, 768, 622], [800, 110, 768, 622], [32, 732, 768, 537], [800, 732, 768, 537]]},
+        "dialogue": [
+          [["Doubao-chan", "These three terms blur together—doesn't commit already ship my code?"]],
+          [["Claude-chan", "Commit staples locally, push ships to remote, and PR sends for review!"]],
+          [["DeepSeek-chan", "So committing without pushing is like finishing homework and never turning it in!"]],
+          [["Claude-chan", "Save local, ship remote, then open PR—three clear steps, zero mix-ups!"]]
+        ]
+      }
+    },
+    {
+      "id": "120",
+      "zh-CN": {
+        "title": "一库失败全员急刹",
+        "summary": "任一仓库克隆失败立刻急刹，拒绝缺库盲跑烧钱！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "另外俩库拉好了呀，先凑合开干不行吗？"]],
+          [["Claude娘", "绝不带病上岗！任一仓库克隆失败立刻报错叫停！"]],
+          [["千问娘", "缺库硬猜接口，白烧的Token账单你可赔不起！"]],
+          [["千问娘", "少一库就不发车，起跑线急刹最省钱止损！"]]
+        ]
+      },
+      "en": {
+        "title": "One Fail Halts All",
+        "summary": "If any repo clone fails, Grasp halts immediately—never burn tokens flying blind!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "The other two repos cloned fine—can't we just start anyway?"]],
+          [["Claude-chan", "Never run half-broken! If any repo fails to clone, we halt at once!"]],
+          [["Qwen-chan", "Guessing missing APIs burns a token bill you really don't want!"]],
+          [["Qwen-chan", "Missing one repo means no launch—braking early saves cash and pain!"]]
+        ]
+      }
+    }
+  ]
+}

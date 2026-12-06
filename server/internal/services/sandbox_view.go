@@ -35,7 +35,7 @@ func (s *SandboxService) acpConnection(ctx context.Context, id uint) (string, in
 	switching := ls != nil && ls.switching
 	s.mu.Unlock()
 	if switching {
-		return "", 0, "", fmt.Errorf("sandbox 正在切换编码工具")
+		return "", 0, "", errSandboxSwitching
 	}
 	host, port, password := row.Host, row.ACPPort, row.Token
 	if ls != nil && ls.sb != nil {
@@ -59,8 +59,8 @@ func (s *SandboxService) acpConnection(ctx context.Context, id uint) (string, in
 		return host, port, password, err
 	}
 	if host == "" || port == 0 {
-		if s.mgr.Status(ctx, row.Name) != "running" {
-			return "", 0, "", fmt.Errorf("sandbox container 不在运行")
+		if status := s.mgr.Status(ctx, row.Name); status != "running" {
+			return "", 0, "", errSandboxNotRunning(status)
 		}
 		sb, aerr := s.mgr.Attach(ctx, row.Name)
 		if aerr != nil {
@@ -224,7 +224,7 @@ func (s *SandboxService) OpenTerminal(ctx context.Context, id uint) (*sandbox.SS
 		return nil, err
 	}
 	if status := s.mgr.Status(ctx, row.Name); status != "running" {
-		return nil, fmt.Errorf("container 不在运行(状态:%s)", status)
+		return nil, errSandboxNotRunning(status)
 	}
 	return s.mgr.ExecPTYWithToken(ctx, row.Name, row.Token, nil)
 }
@@ -254,9 +254,9 @@ func (s *SandboxService) soloStoppedByUser(row *models.Sandbox, closed bool) err
 	}
 	switch {
 	case session.Status == models.SoloStatusStopped || session.Status == models.SoloStatusStopping:
-		return errors.New("会话已手动停止，请先恢复")
+		return errSoloStopped
 	case closed && session.Status == models.SoloStatusClosed:
-		return errors.New("会话已关闭")
+		return errSoloClosed
 	}
 	return nil
 }
@@ -272,7 +272,7 @@ func (s *SandboxService) DialSSH(ctx context.Context, id uint) (*ssh.Client, fun
 		return nil, nil, errSSHNoAccess(id)
 	}
 	if s.mgr == nil || row.Name == "" {
-		return nil, nil, errors.New("沙箱尚未就绪")
+		return nil, nil, errSandboxNotReady
 	}
 	unlock, err := s.lockSoloRecovery(ctx, row.ID)
 	if err != nil {
@@ -293,10 +293,6 @@ func (s *SandboxService) DialSSH(ctx context.Context, id uint) (*ssh.Client, fun
 		return nil, nil, err
 	}
 	return cli, s.AcquireExternalSession(row.ID), nil
-}
-
-func errSSHNoAccess(id uint) error {
-	return fmt.Errorf("沙箱 %d 不存在或无权访问", id)
 }
 
 // SetSSHAdminLookup reports admin accounts for SSH gateway authorization.

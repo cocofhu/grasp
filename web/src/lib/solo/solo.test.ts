@@ -122,8 +122,8 @@ describe('session repos', () => {
 
   it('interpolates conflict names in the active language', () => {
     const dict: Record<string, string> = {
-      'pages.solo.errors.repo_dir_conflict': '目录名 {dir} 被仓库 {repos} 同时使用',
-      'pages.solo.errors.branch_invalid_repo': '分支名不能包含空格（{repo}）',
+      'errors.repo_dir_conflict': '目录名 {dir} 被仓库 {repos} 同时使用',
+      'errors.branch_invalid_repo': '分支名不能包含空格（{repo}）',
     }
     const t = (key: string, params?: Record<string, unknown>) => {
       let text = dict[key] || key

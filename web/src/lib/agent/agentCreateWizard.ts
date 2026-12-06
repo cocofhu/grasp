@@ -1,6 +1,7 @@
 import type { Agent, AgentCapabilities, AgentFile, AgentIcon, MCPServer, ModelBinding } from '@/lib/api/api'
 import { validateAgentName, normalizeAgentName } from '@/lib/agent/agentIO'
 import { stripSecretKeysFromKV, stripSecretKeysFromRecord } from '@/lib/agent/secretEnvKeys'
+import type { AgentLanguage } from '@/lib/shared/types'
 import {
   ACP_BACKENDS,
   normalizeRegions,
@@ -61,6 +62,7 @@ export type WizardDraft = {
   skipped: WizardSkipped
   /** Null keeps the initial-letter mark. Not sent when absent. */
   icon: AgentIcon | null
+  language: AgentLanguage
 }
 
 type WizardStepDef = {
@@ -84,7 +86,7 @@ function blankAgentCapabilities(): AgentCapabilities {
   return { interaction: 'auto', reads: ['*'] }
 }
 
-export function freshDraft(): WizardDraft {
+export function freshDraft(language: AgentLanguage = 'zh-CN'): WizardDraft {
   return {
     inheritModel: true,
     step: 0,
@@ -102,6 +104,7 @@ export function freshDraft(): WizardDraft {
     commands: [],
     skipped: {},
     icon: null,
+    language,
   }
 }
 
@@ -133,21 +136,41 @@ export function hasPathDeps(draft: WizardDraft): boolean {
   )
 }
 
+/**
+ * Starter workspace files are read by the Agent, so they are written in the
+ * Agent's language rather than the UI's.
+ */
+const STARTER_TEXT: Record<AgentLanguage, { identity: string; rule: string; skill: string; command: string }> = {
+  'zh-CN': {
+    identity: '身份',
+    rule: '描述该 Agent 的职责与行为。',
+    skill: '描述该 Skill 的用途与用法。',
+    command: '描述该 Command 的用途与触发方式。',
+  },
+  en: {
+    identity: 'identity',
+    rule: "Describe this Agent's responsibilities and behavior.",
+    skill: 'Describe what this Skill is for and how to use it.',
+    command: 'Describe what this Command does and when to trigger it.',
+  },
+}
+
 /** Default alwaysApply identity rule; description (if any) becomes the preface. */
-export function buildDefaultRule(name: string, description = ''): string {
+export function buildDefaultRule(name: string, description = '', language: AgentLanguage = 'zh-CN'): string {
   const n = name.trim() || 'agent'
+  const text = STARTER_TEXT[language]
   const intro = description.trim() ? `${description.trim()}\n\n` : ''
-  return `---\ndescription: ${n} 身份\nalwaysApply: true\n---\n\n# ${n}\n\n${intro}描述该 Agent 的职责与行为。`
+  return `---\ndescription: ${n} ${text.identity}\nalwaysApply: true\n---\n\n# ${n}\n\n${intro}${text.rule}`
 }
 
-function defaultSkillTemplate(name: string): string {
+function defaultSkillTemplate(name: string, language: AgentLanguage): string {
   const n = name.trim() || 'skill'
-  return `---\nname: ${n}\ndescription: \n---\n\n# ${n}\n\n描述该 Skill 的用途与用法。\n`
+  return `---\nname: ${n}\ndescription: \n---\n\n# ${n}\n\n${STARTER_TEXT[language].skill}\n`
 }
 
-function defaultCommandTemplate(name: string): string {
+function defaultCommandTemplate(name: string, language: AgentLanguage): string {
   const n = name.trim() || 'command'
-  return `# ${n}\n\n描述该 Command 的用途与触发方式。\n`
+  return `# ${n}\n\n${STARTER_TEXT[language].command}\n`
 }
 
 export function kvToRec(kvs: WizardKV[]): Record<string, string> {
@@ -194,7 +217,7 @@ function collectFiles(draft: WizardDraft): AgentFile[] {
   const ruleContent =
     draft.rulesEdited && draft.rulesContent.trim()
       ? draft.rulesContent
-      : buildDefaultRule(name, draft.description)
+      : buildDefaultRule(name, draft.description, draft.language)
   files.push({ path: `rules/${name}.md`, content: ruleContent })
 
   for (const s of draft.skills) {
@@ -202,7 +225,7 @@ function collectFiles(draft: WizardDraft): AgentFile[] {
     if (!slug) continue
     files.push({
       path: `skills/${slug}/SKILL.md`,
-      content: s.content || defaultSkillTemplate(slug),
+      content: s.content || defaultSkillTemplate(slug, draft.language),
     })
   }
   for (const c of draft.commands) {
@@ -210,7 +233,7 @@ function collectFiles(draft: WizardDraft): AgentFile[] {
     if (!slug) continue
     files.push({
       path: `commands/${slug}.md`,
-      content: c.content || defaultCommandTemplate(slug),
+      content: c.content || defaultCommandTemplate(slug, draft.language),
     })
   }
   return files
@@ -247,6 +270,7 @@ export function assembleCreatePayload(draft: WizardDraft): Agent & { templateId?
       workspaceDir: DEFAULT_WORKSPACE_DIR,
     },
     ...(draft.icon ? { icon: { iconId: draft.icon.iconId, color: draft.icon.color } } : {}),
+    language: draft.language,
     ...(useTemplate ? {} : { capabilities: blankAgentCapabilities() }),
   }
 }

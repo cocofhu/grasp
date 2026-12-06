@@ -1,10 +1,11 @@
 package services
 
 import (
-	"errors"
+	"net/http"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -14,12 +15,12 @@ const SecretMask = "****"
 
 var (
 	// ErrSecretPlaceholderOnNewKey is returned when a new/renamed key is saved with only the mask.
-	ErrSecretPlaceholderOnNewKey = errors.New("新密钥或重命名的键不能使用打码占位值，请重新填写明文")
+	ErrSecretPlaceholderOnNewKey = apperr.New(http.StatusBadRequest, apperr.SecretPlaceholderNewKey, "a new or renamed key cannot keep the masked value", nil)
 	// ErrSecretPlaceholderOnPublicValue prevents a masked secret from becoming
 	// readable merely because its Secret flag was cleared.
-	ErrSecretPlaceholderOnPublicValue = errors.New("取消 Secret 后不能保留打码值，请重新填写公开值")
+	ErrSecretPlaceholderOnPublicValue = apperr.New(http.StatusBadRequest, apperr.SecretPlaceholderPublicValue, "a value that is no longer secret cannot keep the mask", nil)
 	// ErrUnknownModelDisplayNameTooLong is returned when the alias exceeds 64 runes.
-	ErrUnknownModelDisplayNameTooLong = errors.New("显示名最多 64 个字符，请缩短后再保存。")
+	ErrUnknownModelDisplayNameTooLong = apperr.New(http.StatusBadRequest, apperr.ModelDisplayNameTooLong, "the display name can have at most 64 characters", nil)
 )
 
 // UnknownModelDisplayNameMaxLen is the max rune length for UnknownModelDisplayName.

@@ -1,0 +1,508 @@
+{
+  "number": 17,
+  "season": 4,
+  "title": {"zh-CN": "Docker 部署", "en": "Docker deployment"},
+  "description": {"zh-CN": "用 Compose 启动并理解配置和覆盖顺序。", "en": "Start Grasp with Compose and understand which settings take precedence."},
+  "episodes": [
+    {
+      "id": "321",
+      "zh-CN": {
+        "title": "单机开跑三件套",
+        "summary": "Linux、Git加Docker三件套，免编译五分钟跑！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "单机跑`./start.sh -d`，得先装齐Go和Node编译环境吗？"]],
+          [["GPT娘", "免本地编译！备齐Linux、Git与Docker三件套就行～"]],
+          [["豆包娘", "哇！直接从GHCR拉现成镜像跑起来，一行代码没编！"]],
+          [["GPT娘", "茶还没凉平台先亮，单机三件套五分钟开张！"]]
+        ]
+      },
+      "en": {
+        "title": "3-Piece Single-Node Launch",
+        "summary": "Linux, Git, and Docker Compose—launch prebuilt Grasp images in five minutes!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Before running ./start.sh -d, do I need full Go and Node toolchains?"]],
+          [["GPT-chan", "Zero local builds! Just bring Linux amd64, Git, and Docker Compose."]],
+          [["Doubao-chan", "Whoa! It pulled ready-made GHCR images in five minutes—zero compiling!"]],
+          [["GPT-chan", "Platform's up before your tea cools—three pieces, five-minute launch!"]]
+        ]
+      }
+    },
+    {
+      "id": "322",
+      "zh-CN": {
+        "title": "镜像与容器",
+        "summary": "镜像模具容器蛋糕，挂稳.localdata数据不丢！",
+        "sheet": {"width": 1600, "height": 1227, "panels": [[32, 110, 768, 532], [800, 110, 768, 532], [32, 642, 768, 497], [800, 642, 768, 497]]},
+        "dialogue": [
+          [["DeepSeek娘", "镜像和容器啥区别？删容器重建，历史对话会全没吗？"]],
+          [["Gemini娘", "镜像是模具，容器是蛋糕，历史数据都在宿主机`./.localdata`！"]],
+          [["DeepSeek娘", "旧容器删了重建，历史对话和配置居然一条没少！"]],
+          [["Kimi娘", "只要宿主机持久化目录挂稳，容器随便重烤数据不动！"]]
+        ]
+      },
+      "en": {
+        "title": "Images vs. Containers",
+        "summary": "Image is the mold, container is the cake—mount ./.localdata so data stays safe!",
+        "sheet": {"width": 1600, "height": 1283, "panels": [[32, 110, 768, 527], [800, 110, 768, 527], [32, 637, 768, 510], [800, 637, 768, 510]]},
+        "dialogue": [
+          [["DeepSeek-chan", "What's image vs. container? If I recreate containers, will my chats vanish?"]],
+          [["Gemini-chan", "Image is the mold, container's the cake—all history lives on ./.localdata!"]],
+          [["DeepSeek-chan", "Wait—we deleted and rebuilt the container, and not one chat or setting disappeared!"]],
+          [["Kimi-chan", "Keep your host volume mounted solid, and rebaking containers never loses data!"]]
+        ]
+      }
+    },
+    {
+      "id": "323",
+      "zh-CN": {
+        "title": "三套启动方式别选混",
+        "summary": "尝鲜用默认、改码用dev，上线认准生产Compose！",
+        "sheet": {"width": 1600, "height": 1269, "panels": [[32, 110, 768, 523], [800, 110, 768, 523], [32, 633, 768, 548], [800, 633, 768, 548]]},
+        "dialogue": [
+          [["DeepSeek娘", "团队正式上线，我直接跑`./start.sh dev -d`顺手又带热更吧？"]],
+          [["Grok娘", "穿修车服开董事会？`dev`只给改源码调试用！"]],
+          [["DeepSeek娘", "那个人尝鲜和团队正式生产，分别该穿哪一套？"]],
+          [["Claude娘", "尝鲜`./start.sh -d`，改码`dev`，上线认准生产Compose！"]]
+        ]
+      },
+      "en": {
+        "title": "3 Launch Modes, Don't Mix",
+        "summary": "Default for trials, dev for source edits, production Compose override for launch!",
+        "sheet": {"width": 1600, "height": 1307, "panels": [[32, 110, 768, 526], [800, 110, 768, 526], [32, 636, 768, 535], [800, 636, 768, 535]]},
+        "dialogue": [
+          [["DeepSeek-chan", "For team prod launch, ./start.sh dev -d is super handy with hot reload, right?"]],
+          [["Grok-chan", "Wearing greasy coveralls to a board meeting? dev is strictly for hacking source!"]],
+          [["DeepSeek-chan", "Oops! Then which outfit fits solo trials versus real team production?"]],
+          [["Claude-chan", "Quick try: ./start.sh -d; coding: dev; team prod: production Compose override!"]]
+        ]
+      }
+    },
+    {
+      "id": "324",
+      "zh-CN": {
+        "title": "第一次开任务慢几分钟",
+        "summary": "提前start.sh pull预热镜像，首开绝不卡壳！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "服务一分钟就绿了，发第一条对话卡三分钟，死机啦？！"]],
+          [["海螺娘", "没死机，庞大的沙箱镜像默认首次开房时按需现拉呢～"]],
+          [["DeepSeek娘", "早说呀！上线前咋偷偷拉好，不让第一位客人干等？"]],
+          [["GPT娘", "提前敲一句`./start.sh pull`预热，正式开箱丝滑秒起！"]]
+        ]
+      },
+      "en": {
+        "title": "Why First Tasks Wait",
+        "summary": "Run ./start.sh pull ahead of time so your first sandbox never stalls!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Grasp booted in one minute, yet my first chat spun three minutes—frozen?!"]],
+          [["MiniMax-chan", "Not frozen—the big sandbox image pulls on demand on your very first run!"]],
+          [["DeepSeek-chan", "Wish I knew earlier! How do I pre-pull it so users never wait?"]],
+          [["GPT-chan", "Pre-warm ahead with ./start.sh pull—your first real sandbox opens in a blink!"]]
+        ]
+      }
+    },
+    {
+      "id": "325",
+      "zh-CN": {
+        "title": "版本配套防翻车",
+        "summary": "控制面、网关、镜像同源升级，守IMAGE_LEVEL！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "只升Grasp新版，网关和沙箱镜像懒得动，混跑凑合下？"]],
+          [["Kimi娘", "三者有严格协议与`IMAGE_LEVEL`约定，混搭极易翻车！"]],
+          [["Grok娘", "看吧，拉沙箱直接挂，还以为是公司网抽风呢！"]],
+          [["Kimi娘", "上线必守军规：三件套核对同一可验证版本，齐步升级！"]]
+        ]
+      },
+      "en": {
+        "title": "Upgrade All 3 in Lockstep",
+        "summary": "Upgrade control plane, gateway, and sandbox image together—respect IMAGE_LEVEL!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Can I upgrade just Grasp and leave the old gateway and sandbox image alone?"]],
+          [["Kimi-chan", "All three share strict protocol and IMAGE_LEVEL contracts—mixing versions crashes!"]],
+          [["Grok-chan", "See? Sandbox boot blows up, and you'll waste hours blaming office Wi-Fi!"]],
+          [["Kimi-chan", "Golden rule: match all three to one verified release and upgrade together!"]]
+        ]
+      }
+    },
+    {
+      "id": "326",
+      "zh-CN": {
+        "title": "锁死镜像指纹",
+        "summary": "标签可覆写指纹永不变，生产镜像必锁@sha256:！",
+        "sheet": {"width": 1600, "height": 1304, "panels": [[32, 110, 768, 566], [800, 110, 768, 566], [32, 676, 768, 540], [800, 676, 768, 540]]},
+        "dialogue": [
+          [["DeepSeek娘", "写明`:v4.x.x`版本号还不够稳吗，干嘛抄那么长`@sha256:`？"]],
+          [["Claude娘", "标签只是便利贴随时可覆写，只有`@sha256:`才是字节指纹！"]],
+          [["DeepSeek娘", "锁了摘要以后，哪怕标签被改，每台机拉的也一字不差？"]],
+          [["Kimi娘", "测试省事看标签，生产上线必锁`@sha256:`指纹！"]]
+        ]
+      },
+      "en": {
+        "title": "Pin Image SHA256 Digests",
+        "summary": "Tags can drift, digests never lie—always pin prod images with @sha256:!",
+        "sheet": {"width": 1600, "height": 1282, "panels": [[32, 110, 768, 553], [800, 110, 768, 553], [32, 663, 768, 531], [800, 663, 768, 531]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Isn't :v4.x.x specific enough? Why keep that ugly long @sha256: string?"]],
+          [["Claude-chan", "Tags are sticky notes anyone can overwrite—only @sha256: locks exact bytes!"]],
+          [["DeepSeek-chan", "So pinning the digest guarantees every server pulls byte-identical images?"]],
+          [["Kimi-chan", "Use tags for quick tests, but always pin @sha256: digests in production!"]]
+        ]
+      }
+    },
+    {
+      "id": "327",
+      "zh-CN": {
+        "title": "双健康检查才算真活",
+        "summary": "8080控制面与8899网关健康检查双绿，才算真活！",
+        "sheet": {"width": 1600, "height": 1229, "panels": [[32, 110, 768, 516], [800, 110, 768, 516], [32, 626, 768, 515], [800, 626, 768, 515]]},
+        "dialogue": [
+          [["DeepSeek娘", "`8080`网页都刷出来了，怎么还不能算整套部署成功呀？"]],
+          [["Grok娘", "香槟开早啦！只活了控制面，管开房的网关还趴窝呢！"]],
+          [["DeepSeek娘", "原来前台亮不算数，还得验物业`8899/healthz`在线！"]],
+          [["GPT娘", "`8080/api/health`加`8899/healthz`双绿，才算真活～"]]
+        ]
+      },
+      "en": {
+        "title": "Check Both Health Endpoints",
+        "summary": "You're only truly live when both 8080/api/health and 8899/healthz pass!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "The 8080 login page loaded—why can't we call this deploy done?"]],
+          [["Grok-chan", "Too soon for champagne! Grasp is up, but your gateway is still dead!"]],
+          [["DeepSeek-chan", "Oh! The UI being up isn't enough—we must check 8899/healthz too!"]],
+          [["GPT-chan", "Both 8080/api/health and 8899/healthz green—now you're really live."]]
+        ]
+      }
+    },
+    {
+      "id": "328",
+      "zh-CN": {
+        "title": "端口冲突排查",
+        "summary": "host占8080/8899，冲突用ss -tlnp查！",
+        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 768, 523], [800, 110, 768, 523], [32, 633, 768, 512], [800, 633, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "新机子没装啥呀，咋一启动就报`address already in use`？"]],
+          [["Kimi娘", "发布栈默认走host网络，直接占宿主机`8080`和`8899`！"]],
+          [["DeepSeek娘", "机器上进程一大堆，上哪儿找是谁占了坑？"], ["Grok娘", "别盲猜，上扫描枪！"]],
+          [["Grok娘", "敲一句`ss -tlnp`秒抓元凶，挪车或改端口十秒破案！"]]
+        ]
+      },
+      "en": {
+        "title": "Hunting Port Conflicts",
+        "summary": "Host mode binds 8080 and 8899—catch port conflicts fast with ss -tlnp!",
+        "sheet": {"width": 1600, "height": 1253, "panels": [[32, 110, 768, 543], [800, 110, 768, 543], [32, 653, 768, 512], [800, 653, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "This box is basically empty—why did startup hit address already in use?"]],
+          [["Kimi-chan", "The release stack uses host networking and claims host ports 8080 and 8899!"]],
+          [["DeepSeek-chan", "There are tons of processes—how do I find who stole the port?"], ["Grok-chan", "Stop guessing and scan it!"]],
+          [["Grok-chan", "Run ss -tlnp to spot the culprit—move it or change ports in ten seconds!"]]
+        ]
+      }
+    },
+    {
+      "id": "329",
+      "zh-CN": {
+        "title": "宿主机权限",
+        "summary": "docker.sock加特权，单机Docker仅限互信！",
+        "sheet": {"width": 1600, "height": 1239, "panels": [[32, 110, 768, 522], [800, 110, 768, 522], [32, 632, 768, 519], [800, 632, 768, 519]]},
+        "dialogue": [
+          [["DeepSeek娘", "沙箱都在Docker容器里隔离着，开放给外部陌生人没事吧？"]],
+          [["Claude娘", "快刹车！网关挂了`docker.sock`，沙箱还是特权容器！"]],
+          [["Grok娘", "为套娃跑Docker开了特权，陌生人进来直接端你老家！"]],
+          [["Claude娘", "单机Docker只给互信内网团队，绝不跑来路不明的野代码！"]]
+        ]
+      },
+      "en": {
+        "title": "Host Permission Boundaries",
+        "summary": "docker.sock plus privileged mode means single-node Docker is for trusted teams only!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Sandboxes are isolated in Docker—safe to open up to public strangers, right?"]],
+          [["Claude-chan", "Hit the brakes! Gateway mounts docker.sock and sandboxes run privileged!"]],
+          [["Grok-chan", "It runs privileged for Docker-in-Docker—strangers could own your whole host!"]],
+          [["Claude-chan", "Keep single-node Docker strictly for trusted internal teams—never untrusted code!"]]
+        ]
+      }
+    },
+    {
+      "id": "330",
+      "zh-CN": {
+        "title": "告别单机部署",
+        "summary": "多租户、防逃逸、空闲省机器，中一条就上E2B！",
+        "sheet": {"width": 1600, "height": 1232, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 522], [800, 622, 768, 522]]},
+        "dialogue": [
+          [["DeepSeek娘", "团队啥时候守单机Docker就行，啥时候必须咬牙切E2B？"]],
+          [["GLM娘", "中一条就切！一给外部多租户，二怕脚本波及宿主机！"]],
+          [["DeepSeek娘", "前两条记住了，那第三条升级信号是啥？"]],
+          [["GPT娘", "想靠空闲热暂停省机器钱！三条中其一，立刻切E2B～"]]
+        ]
+      },
+      "en": {
+        "title": "When to Outgrow Single-Node",
+        "summary": "Multi-tenancy, host isolation, or idle cost savings—hit one and upgrade to E2B!",
+        "sheet": {"width": 1600, "height": 1234, "panels": [[32, 110, 768, 523], [800, 110, 768, 523], [32, 633, 768, 513], [800, 633, 768, 513]]},
+        "dialogue": [
+          [["DeepSeek-chan", "When can we stay on single-node Docker, and when must we jump to E2B?"]],
+          [["GLM-chan", "Hit any one and switch! First: external tenants. Second: protecting the host!"]],
+          [["DeepSeek-chan", "Got those two—what's the third signal to upgrade?"]],
+          [["GPT-chan", "Idle hot-pause to cut compute bills—match any of the three, go E2B."]]
+        ]
+      }
+    },
+    {
+      "id": "331",
+      "zh-CN": {
+        "title": "本机回环迷阵",
+        "summary": "bridge内127.0.0.1指自己，连外部写服务名！",
+        "sheet": {"width": 1600, "height": 1249, "panels": [[32, 110, 768, 523], [800, 110, 768, 523], [32, 633, 768, 528], [800, 633, 768, 528]]},
+        "dialogue": [
+          [["DeepSeek娘", "同一个`127.0.0.1:8899`，怎么换个普通容器就拒绝连接？！"]],
+          [["Gemini娘", "网络模式变啦！`bridge`容器里`127.0.0.1`只指向它自己喵！"]],
+          [["Grok娘", "对着自己空荡荡的8899喊话，不拒绝连接才怪！"]],
+          [["Gemini娘", "进`bridge`容器别瞎填回环，连外头乖乖写服务名或宿主机地址！"]]
+        ]
+      },
+      "en": {
+        "title": "The 127.0.0.1 Loopback Trap",
+        "summary": "In bridge containers 127.0.0.1 means self—connect out via service name or host IP!",
+        "sheet": {"width": 1600, "height": 1275, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 515], [800, 624, 768, 515]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Same 127.0.0.1:8899 address—why does a regular container refuse to connect?!"]],
+          [["Gemini-chan", "Network mode changed! Inside a bridge container, 127.0.0.1 only points to itself!"]],
+          [["Grok-chan", "Shouting at your own empty port 8899—no wonder it slams the door!"]],
+          [["Gemini-chan", "Skip loopback inside bridge containers—use the service name or host IP instead!"]]
+        ]
+      }
+    },
+    {
+      "id": "332",
+      "zh-CN": {
+        "title": "改变量须重建",
+        "summary": "改.env别restart，必须up -d重建容器！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "我改完`.env`重启十遍了，新环境变量怎么死活不生效？！"]],
+          [["Grok娘", "经典名坑！`restart`只重启旧容器，根本不重读新`.env`！"]],
+          [["DeepSeek娘", "合着敲十遍全白忙活了？那到底该敲哪条命令？"]],
+          [["GPT娘", "改`.env`必须`docker compose up -d`重建容器！"]]
+        ]
+      },
+      "en": {
+        "title": "Editing .env Needs Recreate",
+        "summary": "Never just restart after editing .env—run docker compose up -d to recreate!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I edited .env and ran restart ten times—why won't my new variable apply?!"]],
+          [["Grok-chan", "Classic gotcha! restart just reboots the old container without reloading .env!"]],
+          [["DeepSeek-chan", "All ten restarts were pointless?! What command should I run instead?"]],
+          [["GPT-chan", "After editing .env, always run docker compose up -d to recreate containers!"]]
+        ]
+      }
+    },
+    {
+      "id": "333",
+      "zh-CN": {
+        "title": "配置各管各家",
+        "summary": "Grasp与网关YAML结构各异，严禁合并、各自挂载！",
+        "sheet": {"width": 1600, "height": 1280, "panels": [[32, 110, 768, 549], [800, 110, 768, 549], [32, 659, 768, 533], [800, 659, 768, 533]]},
+        "dialogue": [
+          [["DeepSeek娘", "俩服务都要读YAML，合进一个`config.yaml`多方便管理呀！"]],
+          [["Claude娘", "别偷这种懒！两个服务配置结构完全不同，硬合只会报错！"]],
+          [["DeepSeek娘", "也是，一个管调度一个管开房，压根不是一套格式。"]],
+          [["Kimi娘", "各管各家、各自挂载，清清爽爽不打架，排错省一半力！"]]
+        ]
+      },
+      "en": {
+        "title": "Two Services, Two YAMLs",
+        "summary": "Grasp and gateway use different YAML schemas—never merge, always mount separately!",
+        "sheet": {"width": 1600, "height": 1368, "panels": [[32, 110, 768, 569], [800, 110, 768, 569], [32, 679, 768, 553], [800, 679, 768, 553]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Both services read YAML—merging them into one config.yaml is tidier, right?"]],
+          [["Claude-chan", "Don't take that shortcut! Their schemas are totally different—merging breaks startup!"]],
+          [["DeepSeek-chan", "Fair point—one schedules workflows, one provisions rooms, totally different formats."]],
+          [["Kimi-chan", "Keep configs separate and mount each cleanly—zero clashes, half the debugging!"]]
+        ]
+      }
+    },
+    {
+      "id": "334",
+      "zh-CN": {
+        "title": "四层配置谁说了算",
+        "summary": "环境变量>网页设置>YAML>默认值，谁大听谁！",
+        "sheet": {"width": 1600, "height": 1238, "panels": [[32, 110, 769, 540], [801, 110, 767, 540], [32, 650, 769, 500], [801, 650, 767, 500]]},
+        "dialogue": [
+          [["DeepSeek娘", "环境变量、网页设置、YAML我各填了一套，系统到底听谁的？"]],
+          [["Kimi娘", "背官阶表：环境变量 > 网页常规保存 > YAML > 默认值！"]],
+          [["DeepSeek娘", "咦？环境变量官最大，还会顺手把网页框锁成只读？"]],
+          [["GPT娘", "谁官大听谁的，环境变量一出手，网页和YAML全靠边～"]]
+        ]
+      },
+      "en": {
+        "title": "4 Config Tiers, Who Wins?",
+        "summary": "Env vars > Web UI > YAML > Defaults—the highest tier always wins!",
+        "sheet": {"width": 1600, "height": 1228, "panels": [[32, 110, 769, 540], [801, 110, 767, 540], [32, 650, 769, 490], [801, 650, 767, 490]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I set different values in env, web UI, and YAML—which one actually wins?"]],
+          [["Kimi-chan", "Memorize the hierarchy: Env vars > Web settings > YAML > Defaults!"]],
+          [["DeepSeek-chan", "Wait—env vars outrank everything AND lock the web input read-only?"]],
+          [["GPT-chan", "Highest rank rules—once an env var steps in, web and YAML step aside."]]
+        ]
+      }
+    },
+    {
+      "id": "335",
+      "zh-CN": {
+        "title": "网页输入框灰掉改不动",
+        "summary": "网页框灰是被环境变量锁定，删变量重建容器即解锁！",
+        "sheet": {"width": 1600, "height": 1232, "panels": [[32, 110, 768, 517], [800, 110, 768, 517], [32, 627, 768, 517], [800, 627, 768, 517]]},
+        "dialogue": [
+          [["DeepSeek娘", "我是超管呀！网页常规设置输入框灰掉了，前端出Bug啦？"]],
+          [["Grok娘", "别甩锅前端！是服务端进程里的环境变量把它锁死了！"]],
+          [["DeepSeek娘", "哦！环境变量优先级最高才灰掉！那想回网页改咋办？"]],
+          [["Kimi娘", "删掉对应环境变量再重建容器，锁一开网页框立马复活！"]]
+        ]
+      },
+      "en": {
+        "title": "Grayed-Out Web Settings",
+        "summary": "Grayed-out inputs mean an env var holds the lock—unset it and recreate!",
+        "sheet": {"width": 1600, "height": 1272, "panels": [[32, 110, 768, 537], [800, 110, 768, 537], [32, 647, 768, 537], [800, 647, 768, 537]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I'm super admin! Why is this settings box grayed out—frontend bug?"]],
+          [["Grok-chan", "Stop blaming frontend! An environment variable on the server locked it tight!"]],
+          [["DeepSeek-chan", "Right, env vars override web UI! How do I unlock it to edit in-browser?"]],
+          [["Kimi-chan", "Remove that env var and recreate the container—the web box unlocks immediately!"]]
+        ]
+      }
+    },
+    {
+      "id": "336",
+      "zh-CN": {
+        "title": "废弃镜像项",
+        "summary": "sandbox.image已废弃，换镜像一律改网关配置！",
+        "sheet": {"width": 1600, "height": 1250, "panels": [[32, 110, 768, 540], [800, 110, 768, 540], [32, 650, 768, 512], [800, 650, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "我配了八遍`GRASP_SANDBOX_IMAGE`，咋还是老镜像，装看不见吗？"]],
+          [["Grok娘", "还真就是装看不见！这俩老字段早就彻底废弃忽略啦！"]],
+          [["DeepSeek娘", "白折腾半天！那我现在想换沙箱镜像或模板，去哪儿配？"]],
+          [["千问娘", "一律改Gateway侧配置！换房间装潢找物业，别找控制面！"]]
+        ]
+      },
+      "en": {
+        "title": "Deprecated Image Settings",
+        "summary": "sandbox.image is deprecated—always configure sandbox images on the gateway!",
+        "sheet": {"width": 1600, "height": 1279, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 521], [800, 622, 768, 521]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I set GRASP_SANDBOX_IMAGE eight times—why does it still launch the old image?"]],
+          [["Grok-chan", "Because it really IS ignoring you! Both old fields were retired ages ago!"]],
+          [["DeepSeek-chan", "What a waste of time! Where do I actually swap sandbox images now?"]],
+          [["Qwen-chan", "Always edit the Gateway config—ask the property manager to swap rooms, not Grasp!"]]
+        ]
+      }
+    },
+    {
+      "id": "337",
+      "zh-CN": {
+        "title": "防一个构建吃爆宿主机",
+        "summary": "网关配齐CPU内存默认与上限，防单房OOM炸全机！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "救火！有人跑Rust重编译把宿主机OOM干崩，全员掉线啦！"]],
+          [["Claude娘", "Docker沙箱默认不限CPU和内存，没装限流闸必然炸楼！"]],
+          [["DeepSeek娘", "快教我去哪儿给每间沙箱装上限流电闸！"]],
+          [["GLM娘", "网关配好`default`默认和`max`上限，单房爆内存绝不连累宿主机！"]]
+        ]
+      },
+      "en": {
+        "title": "Prevent Host OOM Crashes",
+        "summary": "Set gateway default and max CPU/RAM caps so one OOM never crashes the host!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Fire drill! One Rust compile OOM-crashed the host and kicked everyone off!"]],
+          [["Claude-chan", "Docker sandboxes have unlimited CPU and RAM by default—no breaker means blackout!"]],
+          [["DeepSeek-chan", "Quick—show me where to install a resource breaker for each sandbox!"]],
+          [["GLM-chan", "Set docker.resources.default and max in gateway—one OOM can't sink the host!"]]
+        ]
+      }
+    },
+    {
+      "id": "338",
+      "zh-CN": {
+        "title": "改完限额别拿老沙箱测",
+        "summary": "容器限额在创建时定死，改配额须建新沙箱验证！",
+        "sheet": {"width": 1600, "height": 1252, "panels": [[32, 110, 768, 542], [800, 110, 768, 542], [32, 652, 768, 512], [800, 652, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "网关都重启砍半内存了，老沙箱`free -h`咋一点没变？"]],
+          [["Grok娘", "盖好的水泥房哪会自己缩水！Docker规格建容器时就定死了！"]],
+          [["DeepSeek娘", "难怪调限额或清覆盖，拿老沙箱测全是白测！"]],
+          [["GLM娘", "改完资源配额必须新建沙箱验证，别对着老容器白忙活！"]]
+        ]
+      },
+      "en": {
+        "title": "Test New Caps Fresh",
+        "summary": "Container resource caps lock at creation—always verify quota tweaks in a new sandbox!",
+        "sheet": {"width": 1600, "height": 1287, "panels": [[32, 110, 768, 529], [800, 110, 768, 529], [32, 639, 768, 512], [800, 639, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I halved gateway RAM and restarted—why is free -h unchanged in old sandboxes?"]],
+          [["Grok-chan", "Poured concrete doesn't shrink! Docker caps lock in the second a container is built!"]],
+          [["DeepSeek-chan", "No wonder testing quota changes on an existing sandbox never shows them!"]],
+          [["GLM-chan", "Always spin up a fresh sandbox to verify quota edits—skip checking old containers!"]]
+        ]
+      }
+    },
+    {
+      "id": "339",
+      "zh-CN": {
+        "title": "数据≠沙箱盘",
+        "summary": ".localdata不含活跃沙箱，动机器前先推或归档！",
+        "sheet": {"width": 1600, "height": 1232, "panels": [[32, 110, 768, 515], [800, 110, 768, 515], [32, 625, 768, 519], [800, 625, 768, 519]]},
+        "dialogue": [
+          [["DeepSeek娘", "`./.localdata/`全拷走了，沙箱里没提交的代码也稳了吧？"]],
+          [["Claude娘", "住手！`./.localdata/`根本不含活跃沙箱容器里的未提交代码！"]],
+          [["DeepSeek娘", "好险差点团灭全组代码！那活跃沙箱里的改动咋保？"]],
+          [["Kimi娘", "动机器前必先`git push`推远端，或点停止打包归档！"]]
+        ]
+      },
+      "en": {
+        "title": ".localdata Isn't Sandbox Disk",
+        "summary": "./.localdata excludes live sandboxes—always git push or Stop-archive first!",
+        "sheet": {"width": 1600, "height": 1230, "panels": [[32, 110, 768, 520], [800, 110, 768, 520], [32, 630, 768, 512], [800, 630, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I backed up ./.localdata—all uncommitted sandbox code is safe too, right?"]],
+          [["Claude-chan", "STOP! ./.localdata never includes uncommitted code inside live sandboxes!"]],
+          [["DeepSeek-chan", "Whew, almost wiped the team's work! How do we protect live sandbox edits?"]],
+          [["Kimi-chan", "Before touching the host, always git push upstream or click Stop to archive!"]]
+        ]
+      }
+    },
+    {
+      "id": "340",
+      "zh-CN": {
+        "title": "三分钟冒烟",
+        "summary": "超管、模型、Solo、终端、预览，三分钟五步排雷交付！",
+        "sheet": {"width": 1600, "height": 1246, "panels": [[32, 110, 769, 529], [801, 110, 767, 529], [32, 639, 769, 519], [801, 639, 767, 519]]},
+        "dialogue": [
+          [["DeepSeek娘", "健康灯全绿还不能交付？总不能测一整个下午吧？"]],
+          [["Gemini娘", "三分钟跑5步就行！安装码建超管、配模型组、开Solo读文件！"]],
+          [["豆包娘", "前三步秒过啦！后面最容易藏雷的两步验啥呀？"]],
+          [["Gemini娘", "验终端和更改列表，再起HTML看预览！五步全绿放心官宣喵！"]]
+        ]
+      },
+      "en": {
+        "title": "The 3-Minute Smoke Test",
+        "summary": "Admin, models, Solo, terminal, preview—five steps in three minutes before launch!",
+        "sheet": {"width": 1600, "height": 1288, "panels": [[32, 110, 769, 529], [801, 110, 767, 529], [32, 639, 769, 513], [801, 639, 767, 513]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Health checks are green—do I really need to test all afternoon before launch?"]],
+          [["Gemini-chan", "Just three minutes, five steps! Create admin, set models, run Solo file read!"]],
+          [["Doubao-chan", "First three flew by! What bugs do the final two checks catch?"]],
+          [["Gemini-chan", "Check terminal plus changes list, then serve a quick HTML preview—5/5 green, ship it!"]]
+        ]
+      }
+    }
+  ]
+}

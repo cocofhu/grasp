@@ -68,7 +68,7 @@ func (r *ChatResult) addSteer(data json.RawMessage) {
 	if json.Unmarshal(data, &ev) != nil {
 		return
 	}
-	if text := models.SteerText(ev.Text, ev.FileNames, len(ev.ImageURLs)); text != "" {
+	if text := models.SteerText(r.language, ev.Text, ev.FileNames, len(ev.ImageURLs)); text != "" {
 		r.Timeline = append(r.Timeline, ChatStep{Kind: models.AcpPartSteer, Text: text, ImageURLs: append([]string(nil), ev.ImageURLs...)})
 		r.Steers = append(r.Steers, text)
 		r.paragraph = true

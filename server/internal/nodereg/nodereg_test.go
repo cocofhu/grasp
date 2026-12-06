@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -62,9 +63,6 @@ func TestSchemaLookups(t *testing.T) {
 		if !KnownSchema(s.Name) {
 			t.Fatalf("schema %s not known", s.Name)
 		}
-		if s.Label == "" {
-			t.Fatalf("schema %s has no label", s.Name)
-		}
 		if s.OutputKey() != s.Name {
 			t.Fatalf("output key of %s = %s", s.Name, s.OutputKey())
 		}
@@ -119,21 +117,21 @@ func TestCapabilitySchemas(t *testing.T) {
 }
 
 func TestTestVerdict(t *testing.T) {
-	if pass, reason := TestVerdict(`{"summary":"s","skipped":1,"cases":[{"name":"x","status":"skipped"}]}`, ""); !pass || reason != "" {
+	if pass, reason := TestVerdict(lang.ZH, `{"summary":"s","skipped":1,"cases":[{"name":"x","status":"skipped"}]}`, ""); !pass || reason != "" {
 		t.Errorf("skipped-only passes: %v %q", pass, reason)
 	}
-	if pass, reason := TestVerdict(`{"summary":"s","failed":1,"cases":[{"name":"x","status":"failed"}]}`, ""); pass || !strings.Contains(reason, "失败") {
+	if pass, reason := TestVerdict(lang.ZH, `{"summary":"s","failed":1,"cases":[{"name":"x","status":"failed"}]}`, ""); pass || !strings.Contains(reason, "失败") {
 		t.Errorf("failed blocks: %v %q", pass, reason)
 	}
-	if pass, _ := TestVerdict(`{bad`, ""); pass {
+	if pass, _ := TestVerdict(lang.ZH, `{bad`, ""); pass {
 		t.Error("malformed must fail")
 	}
 	plan := `{"goals":[{"id":"g1","title":"A","subgoals":[{"id":"g1.1","title":"x"},{"id":"g1.2","title":"y"}]}]}`
-	if pass, reason := TestVerdict(`{"summary":"s","cases":[{"name":"a","status":"passed"}]}`, plan); pass || !strings.Contains(reason, "plan_coverage") {
+	if pass, reason := TestVerdict(lang.ZH, `{"summary":"s","cases":[{"name":"a","status":"passed"}]}`, plan); pass || !strings.Contains(reason, "plan_coverage") {
 		t.Errorf("missing coverage: %v %q", pass, reason)
 	}
 	full := `{"summary":"s","cases":[{"name":"a","status":"passed"}],"plan_coverage":[{"plan_id":"g1.1","passed":true,"evidence":"ok","cases":["a"]},{"plan_id":"g1.2","passed":true,"evidence":"ok","cases":["a"]}]}`
-	if pass, reason := TestVerdict(full, plan); !pass || reason != "" {
+	if pass, reason := TestVerdict(lang.ZH, full, plan); !pass || reason != "" {
 		t.Errorf("full coverage: %v %q", pass, reason)
 	}
 }
@@ -152,10 +150,10 @@ func TestTestVerdictRejectsInterimResult(t *testing.T) {
 		}
 		return `{"summary":"测试执行中",` + cases + `,"skipped":2,"passed":1,"plan_coverage":[` + strings.Join(items, ",") + `]}`
 	}
-	if pass, reason := TestVerdict(cover(""), plan); pass || !strings.Contains(reason, "未关联任何用例") {
+	if pass, reason := TestVerdict(lang.ZH, cover(""), plan); pass || !strings.Contains(reason, "未关联任何用例") {
 		t.Errorf("as recorded (no case refs): %v %q", pass, reason)
 	}
-	if pass, reason := TestVerdict(cover(`,"cases":["[web] 定向回归（19 tests）","[web] lint、vue-tsc、build 与 Playwright E2E"]`), plan); pass || !strings.Contains(reason, "未通过(skipped)") {
+	if pass, reason := TestVerdict(lang.ZH, cover(`,"cases":["[web] 定向回归（19 tests）","[web] lint、vue-tsc、build 与 Playwright E2E"]`), plan); pass || !strings.Contains(reason, "未通过(skipped)") {
 		t.Errorf("leaf backed by skipped E2E: %v %q", pass, reason)
 	}
 }
@@ -168,7 +166,7 @@ func TestReviewVerdict(t *testing.T) {
 		`{"verdict":"bogus"}`:                         false,
 	}
 	for body, want := range cases {
-		pass, reason := ReviewVerdict(body)
+		pass, reason := ReviewVerdict(lang.ZH, body)
 		if pass != want || (!pass && reason == "") {
 			t.Errorf("%s: pass=%v reason=%q", body, pass, reason)
 		}

@@ -6,11 +6,10 @@ import { effortLabel, validEffortToken } from '@/lib/agent/fixedEffort'
 
 const props = defineProps<{ modelValue: string; efforts: string[]; modelName?: string }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
-const { locale } = useI18n()
-const zh = computed(() => locale.value.toLowerCase().startsWith('zh'))
+const { t } = useI18n()
 const levels = computed(() => [...new Set(props.efforts.map((value) => value.trim()).filter(Boolean))])
 const choices = computed(() => ['', ...levels.value])
-const labels = computed(() => choices.value.map((value) => value ? effortLabel(value, locale.value) : (zh.value ? '默认' : 'Default')))
+const labels = computed(() => choices.value.map((value) => value ? effortLabel(value, t) : t('common.effort.default')))
 const knownValue = computed(() => choices.value.includes(props.modelValue))
 const index = computed(() => knownValue.value ? choices.value.indexOf(props.modelValue) : 0)
 const dragging = ref(false)
@@ -27,7 +26,7 @@ watchEffect(() => {
   if (el.value !== next) el.value = next
 })
 const ratio = computed(() => levels.value.length ? Math.min(1, Math.max(0, position.value / levels.value.length)) : 0)
-const currentLabel = computed(() => knownValue.value || !props.modelValue ? (labels.value[index.value] || labels.value[0]) : effortLabel(props.modelValue, locale.value))
+const currentLabel = computed(() => knownValue.value || !props.modelValue ? (labels.value[index.value] || labels.value[0]) : effortLabel(props.modelValue, t))
 const color = computed(() => props.modelValue === 'ultra' ? '#9b4dff' : '#3b82f6')
 const known = computed(() => new Set(choices.value))
 const draft = ref('')
@@ -117,15 +116,15 @@ function onCustom(event: Event) {
 
 <template>
   <div class="effort" :data-mode="fixed ? 'fixed' : 'levels'">
-    <div v-if="levels.length" class="effort-switch" role="radiogroup" :aria-label="zh ? '思考强度' : 'Reasoning effort'">
-      <button type="button" role="radio" :aria-checked="!fixed" data-testid="model-effort-mode-levels" @click="useLevels">{{ zh ? '思考强度' : 'Reasoning effort' }}</button>
-      <button type="button" role="radio" :aria-checked="fixed" data-testid="model-effort-mode-fixed" @click="useFixed">{{ zh ? '固定强度' : 'Fixed effort' }}</button>
+    <div v-if="levels.length" class="effort-switch" role="radiogroup" :aria-label="t('common.effort.reasoning')">
+      <button type="button" role="radio" :aria-checked="!fixed" data-testid="model-effort-mode-levels" @click="useLevels">{{ t('common.effort.reasoning') }}</button>
+      <button type="button" role="radio" :aria-checked="fixed" data-testid="model-effort-mode-fixed" @click="useFixed">{{ t('common.effort.fixed') }}</button>
     </div>
-    <section v-if="levels.length && !fixed" ref="panel" class="cfg-effort" :class="{ 'cfg-effort--dragging': dragging }" :style="{ '--effort-color': color, '--cfg-effort-ratio': String(ratio) }" data-testid="model-configuration-effort" :data-levels="labels.join('|')" :aria-label="zh ? '思考强度' : 'Reasoning effort'">
+    <section v-if="levels.length && !fixed" ref="panel" class="cfg-effort" :class="{ 'cfg-effort--dragging': dragging }" :style="{ '--effort-color': color, '--cfg-effort-ratio': String(ratio) }" data-testid="model-configuration-effort" :data-levels="labels.join('|')" :aria-label="t('common.effort.reasoning')">
       <header class="cfg-effort-heading">
         <Icon name="priority-bolt" :size="15" :interactive="false" class="cfg-effort-glyph" />
         <strong class="cfg-effort-current" data-testid="model-effort-current">{{ currentLabel }}</strong>
-        <button type="button" class="cfg-effort-reset" :disabled="!modelValue" :aria-label="zh ? '恢复默认强度' : 'Reset reasoning effort'" data-testid="model-effort-reset" @click="choose('')">
+        <button type="button" class="cfg-effort-reset" :disabled="!modelValue" :aria-label="t('common.effort.reset')" data-testid="model-effort-reset" @click="choose('')">
           <Icon name="refresh" :size="14" :interactive="false" />
         </button>
       </header>
@@ -139,11 +138,11 @@ function onCustom(event: Event) {
           <span v-for="(value, step) in choices" :key="value || 'auto'" class="cfg-effort-tick" :class="{ 'cfg-effort-tick--filled': step <= position + 0.02 }" :style="{ left: tickPosition(step) }" />
         </div>
         <span class="cfg-effort-thumb" />
-        <input ref="sliderEl" class="cfg-effort-slider" type="range" min="0" :max="levels.length" step="any" :aria-label="zh ? '思考强度' : 'Reasoning effort'" :aria-valuetext="currentLabel" :aria-valuenow="index" data-testid="model-effort-slider" @pointerdown="begin" @input="move" @change="settle" @pointerup="settle" @pointercancel="settle" @keydown="onKey" />
+        <input ref="sliderEl" class="cfg-effort-slider" type="range" min="0" :max="levels.length" step="any" :aria-label="t('common.effort.reasoning')" :aria-valuetext="currentLabel" :aria-valuenow="index" data-testid="model-effort-slider" @pointerdown="begin" @input="move" @change="settle" @pointerup="settle" @pointercancel="settle" @keydown="onKey" />
       </div>
     </section>
     <label v-if="!levels.length || fixed" class="effort-custom">
-      <input class="input" data-testid="model-configuration-effort-custom" :value="draft" :placeholder="zh ? '固定强度例如 high' : 'Fixed effort e.g. high'" :aria-label="zh ? '固定强度' : 'Fixed effort'" @input="onCustom" />
+      <input class="input" data-testid="model-configuration-effort-custom" :value="draft" :placeholder="t('common.effort.fixedPlaceholder')" :aria-label="t('common.effort.fixed')" @input="onCustom" />
     </label>
   </div>
 </template>

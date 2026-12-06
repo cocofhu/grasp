@@ -189,7 +189,7 @@ for (const lang of ['zh-CN', 'en']) {
   })
 }
 
-test('model-derived coding tools, sites and searchable models work at 320px', async ({ page }) => {
+test('model-derived coding tools and searchable models work at 320px', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 })
   let created: Record<string, unknown> | undefined
   await page.route('**/api/**', async (route) => {
@@ -224,21 +224,17 @@ test('model-derived coding tools, sites and searchable models work at 320px', as
   await expect(page.getByTestId('model-binding-configuration-select').locator('[data-test="app-select-trigger"]')).toContainText('团队生产模型')
   await customizeInheritance(page)
   await expectSavedModelPickerOnly(page)
-  const site = page.getByTestId('agent-model-region').locator('[data-test="app-select-trigger"]')
-  await expect(site).toContainText('国际站')
-  await selectBindingValue(page, 'agent-model-region', 'internal')
-  await expect(site).toContainText('国内站')
+  await expect(page.getByTestId('agent-model-region')).toHaveCount(0)
   expect(await page.locator('.step-pane').evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   await page.getByRole('button', { name: /^下一步/ }).click()
   await expect(page.locator('.sec-head h3')).toHaveText('确认创建')
   await page.getByRole('button', { name: /^上一步/ }).click()
   await expect(page.locator('.sec-head h3')).toHaveText('工具与模型')
-  await expect(site).toContainText('国内站')
   await expect(page.getByTestId('model-binding-configuration-select').locator('[data-test="app-select-trigger"]')).toContainText('团队生产模型')
   await page.getByRole('button', { name: /^下一步/ }).click()
   await page.getByRole('button', { name: /创建并进入 Studio/ }).click()
   await expect(page.getByTestId('created-name')).toHaveText('compact-tools-agent')
-  expect(created).toMatchObject({ acpBackend: 'codebuddy', modelBinding: { kind: 'configuration', configurationId: 'production-profile' }, env: { GRASP_CODEBUDDY_REGION: 'internal' } })
+  expect(created).toMatchObject({ acpBackend: 'codebuddy', modelBinding: { kind: 'configuration', configurationId: 'production-profile' }, env: { GRASP_CODEBUDDY_REGION: 'public' } })
   for (const key of ['repoIds', 'gitBindings', 'inheritGit']) expect(created).not.toHaveProperty(key)
   expect(created?.env || {}).not.toHaveProperty('GITHUB_TOKEN')
   expect(created?.env || {}).not.toHaveProperty('GRASP_TRAE_REGION')

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -268,7 +269,7 @@ func TestSoloWake(t *testing.T) {
 		f.ds.fg.FailStart = true
 		_, err := f.solo.Wake(context.Background(), "session", "alice")
 		var se *SoloError
-		if !errors.As(err, &se) || se.Status != http.StatusBadGateway || se.Code != "wake_failed" || se.Msg == "" {
+		if !errors.As(err, &se) || se.Status != http.StatusServiceUnavailable || se.Code != apperr.SandboxRecoveryFailed || se.Params["detail"] == "" {
 			t.Fatalf("err = %v", err)
 		}
 		if !f.ds.fg.Has(f.row.Name) {

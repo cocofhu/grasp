@@ -1,5 +1,6 @@
 import type {
   AcpEvent,
+  AgentLanguage,
   Artifact,
   ArtifactAttachment,
   ClarifyImage,
@@ -181,8 +182,6 @@ export interface AgentCapabilities {
 export interface AgentTemplate {
   id: string
   embedName: string
-  roleLabelZh: string
-  summary: string
   capabilities?: AgentCapabilities
 }
 
@@ -190,7 +189,7 @@ export type ModelProtocol = 'openai-chat-completions' | 'openai-responses' | 'an
 export type ModelRoles = Partial<Record<'main' | 'fast' | 'reasoning' | 'subagent' | 'opus' | 'sonnet' | 'haiku', string>>
 export type ModelEfforts = Record<string, string>
 export type ConcreteModelBinding =
-  | { kind: 'platform'; credentialId: string; modelId?: string; auxiliaryModelIds?: string[]; toolSettings?: { modelRoles?: ModelRoles; routeProfile?: string; modelEfforts?: ModelEfforts } }
+  | { kind: 'platform'; credentialId: string; modelId?: string; auxiliaryModelIds?: string[]; toolSettings?: { modelRoles?: ModelRoles; routeProfile?: string; modelEfforts?: ModelEfforts; site?: string } }
   | { kind: 'connection'; connectionId: string; modelId: string; auxiliaryModelIds?: string[]; toolSettings?: { modelRoles?: ModelRoles; routeProfile?: string; modelEfforts?: ModelEfforts } }
 export type ModelBinding = { kind: 'configuration'; configurationId: string; configurationIds?: string[]; allConfigurations?: boolean }
 export interface ModelConfiguration {
@@ -249,6 +248,7 @@ export interface Agent {
   /** Optional embedded role pack id (e.g. test / preflight); omit for blank. */
   templateId?: string
   acpBackend: BackendId
+  language?: AgentLanguage | ''
   files?: AgentFile[]
   mcp?: MCPServer[]
   env?: Record<string, string>
@@ -479,8 +479,6 @@ export interface PlatformStatusMetrics {
 /** A setting's configured value, source, and editability. */
 export interface SettingItem {
   key: string
-  label: string
-  unit?: string
   value: number
   min: number
   // max is the ceiling, absent when the knob has none.
@@ -663,6 +661,7 @@ export interface SoloSession {
   userId: string
   title: string
   agentName: string
+  agentLanguage?: AgentLanguage
   /** Opening model. Empty follows the Agent configuration's primary model. */
   initialModelId?: string
   initialConfigurationId?: string
@@ -824,7 +823,8 @@ export interface ReferenceSearchResult<T> {
   rateLimit?: { remaining: number; resetAt: string }
   /** GitHub only: matches per kind for the repos, state and query, whatever kind was asked. */
   counts?: { issue?: number; pr?: number }
-  error?: { code: string; message: string; retryAfterMs?: number }
+  /** code, message and params read like an API error; reason is the GitHub failure. */
+  error?: { code: string; message: string; params?: Record<string, unknown>; reason: string; retryAfterMs?: number }
 }
 
 /**

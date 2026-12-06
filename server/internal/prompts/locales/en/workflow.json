@@ -1,0 +1,4 @@
+{
+  "copy_name": "{{.Name}} copy",
+  "copy_name_numbered": "{{.Name}} copy ({{.N}})"
+}

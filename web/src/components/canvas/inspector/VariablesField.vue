@@ -7,7 +7,7 @@ import AppButton from '../../ui/AppButton.vue'
 const props = defineProps<{ config: Record<string, any> }>()
 const { t } = useI18n()
 
-const VAR_SYNTAX = '{' + '{vars.名称}' + '}'
+const VAR_SYNTAX = computed(() => '{' + '{vars.' + t('pages.workflowEditor.inspector.variables.syntaxName') + '}' + '}')
 const VAR_TYPES = computed(() =>
   ['string', 'paragraph', 'number', 'bool', 'select'].map((value) => ({ value, label: t(`common.varTypes.${value}`) })),
 )

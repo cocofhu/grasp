@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { prettyAuditPayload } from './auditPayload'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { formatAuditSummary, prettyAuditPayload } from './auditPayload'
+import { i18n } from './i18n'
+import { loadLocaleMessages } from './loadLocaleMessages'
+import type { AuditEvent } from './types'
 
 describe('prettyAuditPayload', () => {
   it('HTML-escapes angle brackets to prevent stored XSS', () => {
@@ -25,5 +28,43 @@ describe('prettyAuditPayload', () => {
     const html = prettyAuditPayload({ token: '****' })
     expect(html).toContain('audit-mask')
     expect(html).toContain('****')
+  })
+})
+
+const event: AuditEvent = {
+  id: '1', occurredAt: '', actor: 'system', unattributable: false, action: 'mcp.call',
+  resourceType: 'mcp', resourceId: 'write_artifact', outcome: 'fail', summary: 'stored summary',
+  payload: { mcpSummary: { action: 'write_artifact', detail: '计划.md', reason: 'disk full' } },
+}
+
+beforeAll(async () => {
+  for (const locale of ['en', 'zh-CN'] as const) {
+    i18n.global.setLocaleMessage(locale, await loadLocaleMessages(locale))
+  }
+})
+afterEach(() => { i18n.global.locale.value = 'zh-CN' })
+
+describe('MCP audit summaries', () => {
+  it('renders the same event in the current locale and preserves user wording', () => {
+    i18n.global.locale.value = 'zh-CN'
+    expect(formatAuditSummary(event)).toBe('写入产物 计划.md 失败 · disk full')
+    i18n.global.locale.value = 'en'
+    expect(formatAuditSummary(event)).toBe('write artifact 计划.md failed · disk full')
+  })
+
+  it('formats port and node outcomes independently of raw tool arguments', () => {
+    expect(formatAuditSummary({ ...event, outcome: 'ok', payload: {
+      mcpSummary: { action: 'set_preview_port', detail: '8080' }, arguments: { label: 'private' },
+    } })).toBe('注册预览 · 端口 8080')
+    expect(formatAuditSummary({ ...event, payload: {
+      mcpSummary: { action: 'node_complete_status', detail: 'failed', reason: 'timeout' },
+    } })).toBe('节点完成 · failed · timeout')
+  })
+
+  it('keeps recorded text for historical, unknown and non-MCP events', () => {
+    for (const payload of [undefined, { arguments: { name: 'legacy' } }, { mcpSummary: { action: 'future_action' } }]) {
+      expect(formatAuditSummary({ ...event, payload })).toBe(event.summary)
+    }
+    expect(formatAuditSummary({ ...event, action: 'run.completed' })).toBe(event.summary)
   })
 })

@@ -91,7 +91,7 @@ func (s *previewMainSnapshot) withLive(live *models.SoloMessage, busy bool) (*pr
 			}
 		}
 	}
-	row := previewSoloRow(*live)
+	row := previewSoloRow(s.history.language, *live)
 	encoded, err := json.Marshal(row)
 	if err != nil {
 		return nil, err

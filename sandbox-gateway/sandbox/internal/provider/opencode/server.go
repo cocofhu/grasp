@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -207,7 +208,7 @@ func (s *server) exitText() string {
 	if s.waitErr != nil {
 		var ee *exec.ExitError
 		if errors.As(s.waitErr, &ee) {
-			fmt.Fprintf(&sb, "退出码=%d", ee.ExitCode())
+			fmt.Fprintf(&sb, i18n.T(i18n.ExitCode), ee.ExitCode())
 		} else {
 			sb.WriteString(s.waitErr.Error())
 		}

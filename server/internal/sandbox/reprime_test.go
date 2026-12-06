@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func untarReprime(t *testing.T, data []byte) map[string]string {
@@ -68,7 +70,11 @@ func TestPackReprimeBundle(t *testing.T) {
 		if err != nil {
 			t.Fatalf("env %s not base64: %v", name, err)
 		}
-		if spec.Env[name] != string(raw) {
+		want := spec.Env[name]
+		if name == EnvAgentLanguage {
+			want = string(lang.Default)
+		}
+		if want != string(raw) {
 			t.Fatalf("env %s = %q", name, raw)
 		}
 	}
@@ -107,6 +113,37 @@ func TestPackReprimeBundleMinimal(t *testing.T) {
 	}
 	if _, err := packReprimeBundle(Spec{ConfigHome: filepath.Join(t.TempDir(), "missing")}, nil); err == nil {
 		t.Fatal("missing config home packed")
+	}
+}
+
+func TestReprimeLanguageMatchesRuntimeEnvironment(t *testing.T) {
+	spec := Spec{Env: map[string]string{EnvAgentLanguage: "stale"}}
+	defaultFingerprint := SpecFingerprint(spec)
+	for _, l := range []lang.Tag{"", lang.EN, lang.ZH} {
+		spec.Language = l
+		data, err := packReprimeBundle(spec, []string{EnvAgentLanguage})
+		if err != nil {
+			t.Fatal(err)
+		}
+		files := untarReprime(t, data)
+		want := EnvAgentLanguage + "=" + base64.StdEncoding.EncodeToString([]byte(lang.OrDefault(l))) + "\n"
+		if files["env"] != want || files["unset"] != "" {
+			t.Fatalf("language %q produced env %q, unset %q", l, files["env"], files["unset"])
+		}
+		if (SpecFingerprint(spec) == defaultFingerprint) != (l != lang.EN) {
+			t.Fatalf("fingerprint does not reflect effective language %q", l)
+		}
+	}
+	if spec.Env[EnvAgentLanguage] != "stale" {
+		t.Fatal("caller environment mutated")
+	}
+}
+
+func TestPersistedGitBindingFingerprintSurvivesLanguageSupport(t *testing.T) {
+	spec := Spec{GitCredentials: []GitCredential{{ID: "repo", Kind: RepoCredentialSSH}}}
+	// This digest was stored by the version before languages became part of re-prime.
+	if got := SpecFingerprint(spec); got != "64c1a9edccd01960b30b10548e18e29cf3777e83685ed27b96d78d277eeb41d5" {
+		t.Fatalf("existing Solo Git binding would be marked stale: %s", got)
 	}
 }
 

@@ -1,10 +1,13 @@
 package services
 
 import (
+	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -48,7 +51,7 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 		KeySandboxIdleTTLMin: 45,
 		KeyMaxSandboxes:      8,
 		KeyNodeAutoRetryMax:  3,
-		KeySandboxMemoryMB:   12288,
+		KeySandboxMemoryMB:   1024,
 		KeyAgentIdleMin:      30,
 	}, BrandPatch{})
 
@@ -61,8 +64,8 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 	if conc.max != 8 || conc.ar != 3 || sbx.max != 8 || sbx.idleTTL != 45*time.Minute {
 		t.Fatalf("apply: conc=%+v sbx=%+v", conc, sbx)
 	}
-	if got := sandbox.DefaultMemoryMB(); got != 12288 {
-		t.Fatalf("sandbox memory default: got %d, want 12288", got)
+	if got := sandbox.DefaultMemoryMB(); got != 1024 {
+		t.Fatalf("sandbox memory default: got %d, want 1024", got)
 	}
 	if got := sandbox.AgentIdleTimeout(); got != 30*time.Minute {
 		t.Fatalf("agent idle: got %s, want 30m", got)
@@ -77,17 +80,23 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 		t.Fatalf("bind: conc=%+v sbx=%+v", lateConc, lateSbx)
 	}
 	svc.apply()
-	if _, err := svc.UpdateWithBrand(map[string]int{KeyAgentIdleMin: 121}, BrandPatch{}); err == nil || !strings.Contains(err.Error(), "不能大于 120") {
-		t.Fatalf("expected agent idle max validation error, got %v", err)
-	}
-	if _, err := svc.UpdateWithBrand(map[string]int{KeyAgentIdleMin: 1}, BrandPatch{}); err == nil {
-		t.Fatal("expected agent idle min validation error")
-	}
-	if _, err := svc.UpdateWithBrand(map[string]int{KeyMaxSandboxes: 0}, BrandPatch{}); err == nil || !strings.Contains(err.Error(), "沙箱数量上限 不能小于 1") {
-		t.Fatalf("expected sandbox min validation error, got %v", err)
-	}
-	if _, err := svc.UpdateWithBrand(map[string]int{KeySandboxMemoryMB: 512}, BrandPatch{}); err == nil || !strings.Contains(err.Error(), "单个沙箱内存必须为 0") {
-		t.Fatalf("expected sandbox memory min validation error, got %v", err)
+	for _, tc := range []struct {
+		key    string
+		value  int
+		code   string
+		params map[string]any
+	}{
+		{KeySandboxIdleTTLMin, 0, apperr.SettingBelowMin, map[string]any{"setting": KeySandboxIdleTTLMin, "min": 1}},
+		{KeyMaxSandboxes, 0, apperr.SettingBelowMin, map[string]any{"setting": KeyMaxSandboxes, "min": 1}},
+		{KeyAgentIdleMin, 1, apperr.SettingBelowMin, map[string]any{"setting": KeyAgentIdleMin, "min": 2}},
+		{KeyAgentIdleMin, 121, apperr.SettingAboveMax, map[string]any{"setting": KeyAgentIdleMin, "max": 120}},
+		{KeySandboxMemoryMB, 1023, apperr.SettingMemoryTooSmall, nil},
+	} {
+		_, err := svc.UpdateWithBrand(map[string]int{tc.key: tc.value}, BrandPatch{})
+		var coded *apperr.Error
+		if !errors.As(err, &coded) || coded.Code != tc.code || !maps.Equal(coded.Params, tc.params) {
+			t.Errorf("%s=%d: got %#v, want %s with %v", tc.key, tc.value, err, tc.code, tc.params)
+		}
 	}
 	if _, err := svc.UpdateWithBrand(map[string]int{KeySandboxMemoryMB: 0}, BrandPatch{}); err != nil {
 		t.Fatal(err)

@@ -28,6 +28,7 @@ func normalizeGraph(g models.Graph) models.Graph {
 		Nodes:     make([]models.Node, 0, len(g.Nodes)),
 		Edges:     make([]models.Edge, 0, len(g.Edges)),
 		Variables: make([]models.Variable, 0, len(g.Variables)),
+		Language:  g.Language,
 	}
 	for _, n := range g.Nodes {
 		cfg := n.Config

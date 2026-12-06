@@ -23,7 +23,7 @@ func TestSoloToolSurfaceExcludesWorkflowActions(t *testing.T) {
 
 	const soloRun = "solo-session"
 	token := grantScope(h, soloRun)
-	h.SetActiveNode(soloRun, "solo", caps)
+	h.SetActiveNode(soloRun, "solo", caps, "")
 	names := list(soloRun)
 	for _, tool := range []string{"node_complete", "list_run_history", "get_history_detail", "page_state", liveUpdateTool} {
 		if names[tool] {
@@ -55,7 +55,7 @@ func TestSoloToolSurfaceExcludesWorkflowActions(t *testing.T) {
 	}
 
 	const workflowRun = "run-workflow"
-	h.SetActiveNode(workflowRun, "solo", caps)
+	h.SetActiveNode(workflowRun, "solo", caps, "")
 	names = list(workflowRun)
 	if !names["ask_question"] || !names["ask_form"] || !names["list_run_history"] || names["get_history"] {
 		t.Fatalf("workflow with node ID solo has the wrong tools: %v", names)

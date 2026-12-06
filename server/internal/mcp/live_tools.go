@@ -6,7 +6,9 @@ import (
 	"math"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 const liveUpdateTool = "live_update"
@@ -56,24 +58,24 @@ func (h *Host) liveToolListed(runID string) bool {
 
 func (h *Host) runLiveUpdate(runID, token string, args map[string]any) (string, bool) {
 	if !h.authorize(runID, token) {
-		return liveUpdateTool + " failed: " + ErrUnauthorized.Error(), true
+		return liveUpdateTool + " failed: " + h.message(runID, ErrUnauthorized), true
 	}
 	u, nodeID, ok := h.liveUpdaterFor(runID)
 	if !ok {
-		return liveUpdateTool + " 仅在可预览 Agent 的澄清对话或复审阶段可用。", true
+		return h.text(runID, prompts.McpLiveUnavailable, prompts.Args{"Tool": liveUpdateTool}), true
 	}
 	if h.ActiveCaps(runID).ReviewEnabled() && !h.InReviewPhase(runID) {
-		return liveUpdateTool + " 仅在复审阶段可用。", true
+		return h.text(runID, prompts.McpLiveReviewOnly, prompts.Args{"Tool": liveUpdateTool}), true
 	}
 	r, err := parseLiveReport(args)
 	if err != nil {
-		return liveUpdateTool + " failed: " + err.Error(), true
+		return liveUpdateTool + " failed: " + h.message(runID, err), true
 	}
 	sess, err := u.ApplyLiveReport(runID, nodeID, r)
 	if err != nil {
-		return liveUpdateTool + " failed: " + err.Error(), true
+		return liveUpdateTool + " failed: " + h.message(runID, err), true
 	}
-	return formatLiveReportResult(sess), false
+	return formatLiveReportResult(h.ActiveLanguage(runID), sess), false
 }
 
 func parseLiveReport(args map[string]any) (LiveReport, error) {
@@ -92,7 +94,7 @@ func parseLiveReport(args map[string]any) (LiveReport, error) {
 	if v, ok := args["variant"]; ok {
 		n, numeric := v.(float64)
 		if !numeric || n != math.Trunc(n) || n < 1 || n > models.LiveMaxTotal {
-			return r, fmt.Errorf("'variant' 需要是有效变体编号")
+			return r, prompts.NewError(prompts.McpLiveVariantInvalid, nil)
 		}
 		r.Variant = int(n)
 	}
@@ -102,73 +104,71 @@ func parseLiveReport(args map[string]any) (LiveReport, error) {
 	}
 	list, ok := raw.([]any)
 	if !ok {
-		return r, fmt.Errorf("'variants' 需要是数组")
+		return r, prompts.NewError(prompts.McpLiveVariantsNotArray, nil)
 	}
 	r.Variants = make([]models.LiveVariant, 0, len(list))
 	for _, it := range list {
 		m, ok := it.(map[string]any)
 		if !ok {
-			return r, fmt.Errorf("'variants' 的每一项需要是 {n, label}")
+			return r, prompts.NewError(prompts.McpLiveVariantItemInvalid, nil)
 		}
 		r.Variants = append(r.Variants, models.LiveVariant{N: asInt(m["n"]), Label: asString(m["label"])})
 	}
 	return r, nil
 }
 
-func formatLiveReportResult(s *models.LiveSession) string {
+func formatLiveReportResult(l lang.Tag, s *models.LiveSession) string {
 	if s == nil {
 		return "ok"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "ok: Live 会话 %s → %s", s.ID, s.State)
+	b.WriteString(prompts.Text(l, prompts.McpLiveOk, prompts.Args{"ID": s.ID, "State": s.State}))
 	if len(s.Variants) > 0 && s.State == models.LiveStateReady {
-		fmt.Fprintf(&b, "(%d 个变体)", len(s.Variants))
+		b.WriteString(prompts.Text(l, prompts.McpLiveVariants, prompts.Args{"Count": len(s.Variants)}))
 	}
 	switch s.State {
 	case models.LiveStateAccepting:
-		fmt.Fprintf(&b, "。仅采用本轮 Chat 的变体 %d;最终参数: ", s.Selected)
+		b.WriteString(prompts.Text(l, prompts.McpLiveAccepting, prompts.Args{"N": s.Selected}))
 		params, _ := json.Marshal(s.FinalParams)
 		b.Write(params)
-		b.WriteString("。现在按 accept 清理源码,完成后报告 accepted;不要改变采用目标。")
+		b.WriteString(prompts.Text(l, prompts.McpLiveAcceptingNext, nil))
 	case models.LiveStateRefining:
-		fmt.Fprintf(&b, "。现在只修改变体 %d,完成后报告 ready。", s.Selected)
+		b.WriteString(prompts.Text(l, prompts.McpLiveRefining, prompts.Args{"N": s.Selected}))
 	case models.LiveStateReady:
-		b.WriteString("。页面会自动显示变体切换条;等待用户采用、放弃或继续修改,不要自行采用。")
+		b.WriteString(prompts.Text(l, prompts.McpLiveReady, nil))
 	case models.LiveStateAccepted, models.LiveStateDiscarded:
-		b.WriteString("。会话已结束。")
+		b.WriteString(prompts.Text(l, prompts.McpLiveEnded, nil))
 	}
 	return b.String()
 }
 
-func liveTools() []map[string]any {
+func liveTools(l lang.Tag) []map[string]any {
+	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
 	return []map[string]any{{
-		"name": liveUpdateTool,
-		"description": "Live 变体:报告某个 Live 会话的处理结果(按 skills/live-variants/SKILL.md)。" +
-			"普通 Chat 带 Live 上下文时,先按用户意图报告 refining 或 accepting 申请开始修改/采用,成功后再编辑;" +
-			"生成/继续改完成后 state=ready 并带上 variants;采用清理完成 state=accepted;放弃恢复完成 state=discarded;" +
-			"整页调整完成 state=done;做不到时 state=failed 并写 error。",
+		"name":        liveUpdateTool,
+		"description": d(prompts.ToolSpecLiveUpdate),
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"session_id": map[string]any{"type": "string", "description": "请求里的 sid"},
+				"session_id": map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateSessionID)},
 				"state": map[string]any{"type": "string", "enum": []string{
 					models.LiveStateRefining, models.LiveStateAccepting, models.LiveStateReady, models.LiveStateFailed, models.LiveStateAccepted, models.LiveStateDiscarded, models.LiveStateDone,
 				}},
-				"file":    map[string]any{"type": "string", "description": "写入变体的源文件(相对仓库根目录)"},
-				"variant": map[string]any{"type": "integer", "description": "仅普通 Chat 开始时使用:用户明确指定的编号;refining 可指定其他已有变体,accepting 必须与本条消息正在查看的变体一致。省略时使用当前变体。"},
+				"file":    map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateFile)},
+				"variant": map[string]any{"type": "integer", "description": d(prompts.ToolSpecLiveUpdateVariant)},
 				"variants": map[string]any{
 					"type":        "array",
-					"description": "当前包装里的全部变体(不含原版 0),按编号",
+					"description": d(prompts.ToolSpecLiveUpdateVariants),
 					"items": map[string]any{
 						"type": "object",
 						"properties": map[string]any{
-							"n":     map[string]any{"type": "integer", "description": "data-grasp-variant 的编号,从 1 开始"},
-							"label": map[string]any{"type": "string", "description": "2–6 个字的方向名,与 data-grasp-variant-label 一致"},
+							"n":     map[string]any{"type": "integer", "description": d(prompts.ToolSpecLiveUpdateVariantsItemN)},
+							"label": map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateVariantsItemLabel)},
 						},
 						"required": []string{"n"},
 					},
 				},
-				"error": map[string]any{"type": "string", "description": "state=failed 时的原因"},
+				"error": map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateError)},
 			},
 			"required": []string{"session_id", "state"},
 		},

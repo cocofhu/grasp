@@ -31,8 +31,8 @@ const { t } = useI18n()
         <AnnotateBtn json-path="title" :label="doc.title" />
       </h2>
       <div class="flex items-start gap-1 text-[13px] leading-relaxed text-txt2">
-        <span class="min-w-0 flex-1" data-json-path="summary" data-label="概述">{{ doc.summary }}</span>
-        <AnnotateBtn json-path="summary" label="概述" />
+        <span class="min-w-0 flex-1" data-json-path="summary" :data-label="t('pages.product.annotate.summary')">{{ doc.summary }}</span>
+        <AnnotateBtn json-path="summary" :label="t('pages.product.annotate.summary')" />
       </div>
     </div>
 
@@ -54,9 +54,9 @@ const { t } = useI18n()
             <span
               class="min-w-0 flex-1"
               :data-json-path="`questions[${q.id || i}].answer`"
-              :data-label="`${q.id || i} 结论`"
+              :data-label="t('pages.product.annotate.conclusion', { name: q.id || i })"
             >{{ q.answer }}</span>
-            <AnnotateBtn :json-path="`questions[${q.id || i}].answer`" :label="`${q.id || i} 结论`" />
+            <AnnotateBtn :json-path="`questions[${q.id || i}].answer`" :label="t('pages.product.annotate.conclusion', { name: q.id || i })" />
           </div>
         </div>
       </div>
@@ -73,15 +73,15 @@ const { t } = useI18n()
             <span
               class="text-[13px] font-semibold text-txt"
               :data-json-path="`findings[${f.id || i}]`"
-              :data-label="f.title || `发现 ${i + 1}`"
+              :data-label="f.title || t('pages.product.annotate.finding', { n: i + 1 })"
             >{{ f.title }}</span>
-            <AnnotateBtn :json-path="`findings[${f.id || i}]`" :label="f.title || `发现 ${i + 1}`" />
+            <AnnotateBtn :json-path="`findings[${f.id || i}]`" :label="f.title || t('pages.product.annotate.finding', { n: i + 1 })" />
           </div>
           <div
             v-if="f.detail"
             class="mt-1 text-[13px] leading-relaxed text-txt2"
             :data-json-path="`findings[${f.id || i}].detail`"
-            :data-label="`${f.id || i} 详情`"
+            :data-label="t('pages.product.annotate.detail', { name: f.id || i })"
           >{{ f.detail }}</div>
         </div>
       </div>

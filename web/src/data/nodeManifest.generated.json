@@ -1,40 +1,27 @@
 {
   "nodeTypes": [
     {
-      "type": "input",
-      "label": "输入",
-      "category": "控制"
+      "type": "input"
     },
     {
-      "type": "output",
-      "label": "输出",
-      "category": "控制"
+      "type": "output"
     },
     {
-      "type": "set_var",
-      "label": "赋值",
-      "category": "控制"
+      "type": "set_var"
     },
     {
-      "type": "branch",
-      "label": "分支",
-      "category": "控制"
+      "type": "branch"
     },
     {
-      "type": "agent",
-      "label": "Agent",
-      "category": "Agent"
+      "type": "agent"
     },
     {
-      "type": "human_gate",
-      "label": "人工门禁",
-      "category": "门禁"
+      "type": "human_gate"
     }
   ],
   "schemas": [
     {
       "name": "clarified_requirement",
-      "label": "需求规格",
       "artifactName": "clarified_requirement.json",
       "setTool": "set_clarified_requirement",
       "outputKey": "clarified_requirement",
@@ -42,7 +29,6 @@
     },
     {
       "name": "plan",
-      "label": "计划",
       "artifactName": "plan.json",
       "setTool": "set_plan",
       "outputKey": "plan",
@@ -50,7 +36,6 @@
     },
     {
       "name": "research",
-      "label": "调研",
       "artifactName": "research.json",
       "setTool": "set_research",
       "outputKey": "research",
@@ -58,7 +43,6 @@
     },
     {
       "name": "root_cause",
-      "label": "问题根因",
       "artifactName": "root_cause.json",
       "setTool": "set_root_cause",
       "outputKey": "root_cause",
@@ -66,7 +50,6 @@
     },
     {
       "name": "implementation_result",
-      "label": "实现结果",
       "artifactName": "implementation_result.json",
       "setTool": "set_implementation_result",
       "outputKey": "implementation_result",
@@ -74,7 +57,6 @@
     },
     {
       "name": "test_result",
-      "label": "测试结果",
       "artifactName": "test_result.json",
       "setTool": "set_test_result",
       "outputKey": "test_result",
@@ -83,7 +65,6 @@
     },
     {
       "name": "review",
-      "label": "评审结论",
       "artifactName": "review.json",
       "setTool": "set_review",
       "outputKey": "review",
@@ -92,7 +73,6 @@
     },
     {
       "name": "merge_request",
-      "label": "合并请求",
       "artifactName": "merge_request.json",
       "setTool": "set_merge_request",
       "outputKey": "merge_request",
@@ -100,7 +80,6 @@
     },
     {
       "name": "preflight",
-      "label": "环境确认",
       "artifactName": "preflight.json",
       "setTool": "set_preflight",
       "outputKey": "preflight",
@@ -108,7 +87,6 @@
     },
     {
       "name": "page",
-      "label": "页面稿",
       "artifactName": "page.html",
       "outputKey": "page"
     }

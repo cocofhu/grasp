@@ -2,9 +2,11 @@ package services
 
 import (
 	"errors"
+	"net/http"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
 )
@@ -14,7 +16,7 @@ var (
 	// database was not initialized by this server version.
 	ErrWorkspaceMissing = errors.New("workspace not initialized")
 	// ErrEmptyWorkspaceName is returned when the workspace name is blank.
-	ErrEmptyWorkspaceName = errors.New("工作区名称不能为空")
+	ErrEmptyWorkspaceName = apperr.New(http.StatusBadRequest, apperr.WorkspaceNameRequired, "enter a workspace name", nil)
 )
 
 // WorkspaceService reads and updates the singleton workspace configuration.

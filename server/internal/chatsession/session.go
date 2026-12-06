@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -17,7 +18,10 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // DefaultCapacity caps pending (not-yet-started) turns. Aligned with the
@@ -72,8 +76,10 @@ func (v ItemView) Frame() map[string]any {
 type Config[T any] struct {
 	// Capacity caps pending items; 0 means DefaultCapacity.
 	Capacity int
-	// FullError is returned when the queue is at capacity.
-	FullError string
+	// Full is returned when the queue is at capacity.
+	Full error
+	// Language renders a failed turn's message in the error frame.
+	Language lang.Tag
 	// View exposes the client-visible fields of an item.
 	View func(T) ItemView
 	// Execute runs one turn. ctx is cancelled by Cancel; interrupted reports a
@@ -173,8 +179,8 @@ func New[T any](cfg Config[T]) *Session[T] {
 	if cfg.Capacity <= 0 {
 		cfg.Capacity = DefaultCapacity
 	}
-	if cfg.FullError == "" {
-		cfg.FullError = "消息队列已满，请稍候"
+	if cfg.Full == nil {
+		cfg.Full = errQueueFull
 	}
 	return &Session[T]{cfg: cfg, generation: sessionGeneration.Add(1)}
 }
@@ -203,10 +209,20 @@ func (sn Snapshot) QueueState() map[string]any {
 // rejects the item.
 type Admit[T any] func(active T, hasActive bool, pending []T) error
 
-// ErrNotFound is returned by Remove / Reorder for an unknown item id.
-var ErrNotFound = errors.New("item not found")
+// Queue validation errors are also exposed by the review and Solo APIs.
+var (
+	ErrNotFound          = errors.New("item not found")
+	ErrItemIDRequired    = errors.New("item id required")
+	ErrItemIDsRequired   = errors.New("item ids required")
+	ErrRemoveActive      = errors.New("cannot remove active item")
+	ErrItemCountMismatch = errors.New("item count mismatch")
+	ErrDuplicateItemID   = errors.New("duplicate item id")
+)
 
-var errTurnPanicked = errors.New("对话执行异常，请重试")
+var (
+	errQueueFull    = apperr.New(http.StatusConflict, apperr.QueueFull, "the message queue is full; wait a moment", nil)
+	errTurnPanicked = prompts.NewError(prompts.StatusTurnPanicked, nil)
+)
 
 // Enqueue appends item, publishes queue_state and starts the pump when idle.
 // It returns the pending count including item.
@@ -220,7 +236,7 @@ func (s *Session[T]) Enqueue(item T, admit Admit[T]) (int, error) {
 	}
 	if len(s.queue) >= s.cfg.Capacity {
 		s.mu.Unlock()
-		return 0, errors.New(s.cfg.FullError)
+		return 0, s.cfg.Full
 	}
 	s.queue = append(s.queue, item)
 	waiting := len(s.queue)
@@ -267,12 +283,12 @@ func (s *Session[T]) Restore(items []T) {
 func (s *Session[T]) Remove(id string) error {
 	id = strings.TrimSpace(id)
 	if id == "" {
-		return errors.New("item id required")
+		return ErrItemIDRequired
 	}
 	s.mu.Lock()
 	if s.hasActive && s.cfg.View(s.active).ID == id {
 		s.mu.Unlock()
-		return errors.New("cannot remove active item")
+		return ErrRemoveActive
 	}
 	idx := s.indexLocked(id)
 	if idx < 0 {
@@ -292,12 +308,12 @@ func (s *Session[T]) Remove(id string) error {
 // Reorder sets the pending order; ids must name every pending item once.
 func (s *Session[T]) Reorder(ids []string) error {
 	if len(ids) == 0 {
-		return errors.New("item ids required")
+		return ErrItemIDsRequired
 	}
 	s.mu.Lock()
 	if len(s.queue) != len(ids) {
 		s.mu.Unlock()
-		return errors.New("item count mismatch")
+		return ErrItemCountMismatch
 	}
 	byID := make(map[string]T, len(s.queue))
 	for _, it := range s.queue {
@@ -314,7 +330,7 @@ func (s *Session[T]) Reorder(ids []string) error {
 		}
 		if _, dup := seen[id]; dup {
 			s.mu.Unlock()
-			return errors.New("duplicate item id")
+			return ErrDuplicateItemID
 		}
 		seen[id] = struct{}{}
 		reordered = append(reordered, it)
@@ -605,7 +621,7 @@ func (s *Session[T]) pump() {
 		terminalEvent := EventTurnDone
 		if err != nil && !wasCancel {
 			terminalEvent = EventError
-			terminal["message"] = err.Error()
+			terminal["message"] = prompts.Message(s.cfg.Language, err)
 		}
 		terminalFrame := s.frameLocked(terminalEvent, terminal)
 		terminalState := s.persistStateLocked()

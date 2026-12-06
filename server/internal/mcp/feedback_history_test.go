@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -46,7 +47,7 @@ func TestFoldHistoryLinesKeepsHeadAndTail(t *testing.T) {
 	for i := range lines {
 		lines[i] = fmt.Sprintf("%02d-%s", i, line)
 	}
-	got := foldHistoryLines(lines)
+	got := foldHistoryLines(lang.ZH, lines)
 	if len(got) >= len(lines) {
 		t.Fatalf("oversized overview must fold, got %d lines", len(got))
 	}
@@ -66,7 +67,7 @@ func TestFoldHistoryLinesKeepsHeadAndTail(t *testing.T) {
 		t.Fatalf("exactly one fold marker expected, got %d", marker)
 	}
 	small := []string{"a", "b", "c"}
-	if len(foldHistoryLines(small)) != 3 {
+	if len(foldHistoryLines(lang.ZH, small)) != 3 {
 		t.Fatal("within budget must not fold")
 	}
 }

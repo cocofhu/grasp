@@ -2,9 +2,9 @@ package engine
 
 import (
 	"path/filepath"
-	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -50,7 +50,7 @@ func TestCheckAgentProfile(t *testing.T) {
 	t.Run("deleted", func(t *testing.T) {
 		n := &models.Node{ID: "n", Label: "N", Config: map[string]any{"agent_profile": "ghost"}}
 		err := eng.checkAgentProfile(c, n)
-		if err == nil || !strings.Contains(err.Error(), "已删除") {
+		if !hasCode(err, apperr.NodeAgentDeleted) {
 			t.Fatalf("got %v", err)
 		}
 	})

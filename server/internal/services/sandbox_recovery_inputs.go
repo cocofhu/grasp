@@ -44,7 +44,7 @@ func (s *SandboxService) prepareRecoveryInputs(row *models.Sandbox) (sandbox.Spe
 		return sandbox.Spec{}, err
 	}
 	extra := agentContainerExtra{
-		Repos: row.Repos, Recovering: true,
+		Repos: row.Repos, Recovering: true, Language: session.Language(),
 		InitialChatModel:           appliedChatModelID(&session),
 		InitialChatReasoningEffort: &session.AppliedReasoningEffort,
 		InitialChatServiceTier:     &session.AppliedServiceTier,
@@ -89,7 +89,7 @@ func (s *SandboxService) prepareRunRecoveryInputs(row *models.Sandbox) (sandbox.
 	}
 	req := runtime.NodeReq{RunID: run.ID, WorkflowID: run.WorkflowID, WorkflowName: run.WorkflowName,
 		NodeID: node.ID, NodeType: node.Type, Token: row.Token, Config: node.Config,
-		Vars: vars, Repos: run.Repos, Caps: node.Caps}
+		Vars: vars, Repos: run.Repos, Caps: node.Caps, Language: node.EffectiveLanguage()}
 	var conversation models.ReactConversation
 	err := s.db.Where("run_id = ? AND node_id = ?", run.ID, node.ID).Order("iteration desc, id desc").First(&conversation).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
@@ -67,7 +68,7 @@ func TestAlignChatRoutePostsOnTheNextTurnAndRollsBack(t *testing.T) {
 	p.sessions[reactKey(req)] = &reactSession{sb: &sandbox.Sandbox{Host: host, Port: port, Password: "secret"}, acp: acp}
 
 	notice, aligned, err := p.AlignChatRoute(context.Background(), req)
-	if err != nil || !aligned || notice != visitModelSwitchFailed {
+	if err != nil || !aligned || notice != apperr.ModelSwitchFailed {
 		t.Fatalf("rollback notice: %q aligned=%v err=%v", notice, aligned, err)
 	}
 	if len(posts) != 2 || posts[0] != "new/high" || posts[1] != "old/low" {
@@ -211,7 +212,7 @@ func TestParkReactSessionRecordsLaunchedModelGroup(t *testing.T) {
 	}))
 	defer srv.Close()
 	host, port := splitRouteHost(t, srv.URL)
-	p := &acpProvider{sessions: map[string]*reactSession{}, live: map[string]*sandbox.Sandbox{}, backend: BackendCursor}
+	p := &acpProvider{sessions: map[string]*reactSession{}, live: map[string]liveNodeSandbox{}, backend: BackendCursor}
 	req := NodeReq{RunID: "run", NodeID: "clarify", ChatRoute: &ChatRoute{ConfigurationID: "grp-b", ModelID: "aux", ReasoningEffort: "high", Set: true}}
 
 	launched := sandbox.NewACPClient(host, port).WithPassword("secret").WithBridgeModel("aux").

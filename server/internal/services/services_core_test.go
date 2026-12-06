@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"gorm.io/gorm"
@@ -170,19 +171,22 @@ func TestWorkflowNameValidation(t *testing.T) {
 
 func TestSuggestCopyName(t *testing.T) {
 	cases := []struct {
+		lang     lang.Tag
 		source   string
 		existing []string
 		want     string
 	}{
-		{"工作流 A", nil, "工作流 A 副本"},
-		{"工作流 A", []string{"工作流 A 副本"}, "工作流 A 副本(2)"},
-		{"工作流 A", []string{"工作流 A 副本", "工作流 A 副本(2)"}, "工作流 A 副本(3)"},
-		{"Demo", []string{"demo"}, "Demo 副本"},
+		{lang.ZH, "工作流 A", nil, "工作流 A 副本"},
+		{lang.ZH, "工作流 A", []string{"工作流 A 副本"}, "工作流 A 副本(2)"},
+		{lang.ZH, "工作流 A", []string{"工作流 A 副本", "工作流 A 副本(2)"}, "工作流 A 副本(3)"},
+		{lang.ZH, "Demo", []string{"demo"}, "Demo 副本"},
+		{lang.EN, "Demo", nil, "Demo copy"},
+		{lang.EN, "Demo", []string{"Demo copy", "Demo copy (2)"}, "Demo copy (3)"},
 	}
 	for _, tc := range cases {
-		got := SuggestCopyName(tc.source, tc.existing)
+		got := SuggestCopyName(tc.lang, tc.source, tc.existing)
 		if got != tc.want {
-			t.Fatalf("SuggestCopyName(%q, %v) = %q, want %q", tc.source, tc.existing, got, tc.want)
+			t.Fatalf("SuggestCopyName(%s, %q, %v) = %q, want %q", tc.lang, tc.source, tc.existing, got, tc.want)
 		}
 	}
 }
@@ -203,7 +207,7 @@ func TestWorkflowCopy(t *testing.T) {
 	}
 	db.Create(&models.Run{ID: "run1", WorkflowID: "wf-src", Status: "completed"})
 
-	suggested, sourceName, sourceID, err := s.CopyPreview("wf-src")
+	suggested, sourceName, sourceID, err := s.CopyPreview(lang.ZH, "wf-src")
 	if err != nil || suggested != "工作流 A 副本" || sourceName != "工作流 A" || sourceID != "wf-src" {
 		t.Fatalf("CopyPreview: suggested=%q source=%q id=%q err=%v", suggested, sourceName, sourceID, err)
 	}
@@ -239,7 +243,7 @@ func TestWorkflowCopy(t *testing.T) {
 		t.Fatalf("copy should start with its own v1 only, got %d versions", verCount)
 	}
 
-	suggested2, _, _, err := s.CopyPreview("wf-src")
+	suggested2, _, _, err := s.CopyPreview(lang.ZH, "wf-src")
 	if err != nil || suggested2 != "工作流 A 副本(2)" {
 		t.Fatalf("CopyPreview second: %q err=%v", suggested2, err)
 	}
@@ -248,7 +252,7 @@ func TestWorkflowCopy(t *testing.T) {
 		t.Fatalf("duplicate copy name: %v", err)
 	}
 
-	if _, _, _, err := s.CopyPreview("ghost"); !errors.Is(err, ErrWorkflowNotFound) {
+	if _, _, _, err := s.CopyPreview(lang.ZH, "ghost"); !errors.Is(err, ErrWorkflowNotFound) {
 		t.Fatalf("CopyPreview missing: %v", err)
 	}
 }

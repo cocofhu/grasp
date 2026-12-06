@@ -3,9 +3,12 @@ package services
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
 
@@ -32,26 +35,29 @@ func LiftInputVariables(g *models.Graph) {
 	}
 }
 
-// ValidateImport parses and validates an import envelope. Errors are user-facing Chinese.
+// ValidateImport parses and validates an import envelope.
 func ValidateImport(raw []byte) (models.ExportEnvelope, error) {
 	var env models.ExportEnvelope
 	if err := json.Unmarshal(raw, &env); err != nil {
-		return models.ExportEnvelope{}, fmt.Errorf("JSON 格式无效：%v", err)
+		return models.ExportEnvelope{}, apperr.Wrap(err, http.StatusBadRequest, apperr.ImportJSONInvalid, "the JSON is invalid: "+err.Error(), map[string]any{"detail": err.Error()})
 	}
 	if env.SchemaVersion != models.ExportSchemaVersion {
-		return models.ExportEnvelope{}, fmt.Errorf("不支持的 schemaVersion：%d。当前仅支持 schemaVersion=%d。", env.SchemaVersion, models.ExportSchemaVersion)
+		return models.ExportEnvelope{}, errSchemaUnsupported(env.SchemaVersion, models.ExportSchemaVersion)
 	}
 	if strings.TrimSpace(env.Name) == "" {
-		return models.ExportEnvelope{}, fmt.Errorf("缺少必填字段：name。请检查 JSON 文件格式。")
+		return models.ExportEnvelope{}, errImportFieldMissing("name")
 	}
 	if env.Graph.Nodes == nil {
-		return models.ExportEnvelope{}, fmt.Errorf("缺少必填字段：graph.nodes。请检查 JSON 文件格式。")
+		return models.ExportEnvelope{}, errImportFieldMissing("graph.nodes")
 	}
 	if env.Graph.Edges == nil {
-		return models.ExportEnvelope{}, fmt.Errorf("缺少必填字段：graph.edges。请检查 JSON 文件格式。")
+		return models.ExportEnvelope{}, errImportFieldMissing("graph.edges")
 	}
 	if env.Graph.Variables == nil {
 		env.Graph.Variables = []models.Variable{}
+	}
+	if err := prepareWorkflowGraph(&env.Graph); err != nil {
+		return models.ExportEnvelope{}, err
 	}
 	if err := nodereg.ValidateNodeTypes(&env.Graph); err != nil {
 		return models.ExportEnvelope{}, err
@@ -62,10 +68,10 @@ func ValidateImport(raw []byte) (models.ExportEnvelope, error) {
 	}
 	for _, e := range env.Graph.Edges {
 		if _, ok := nodeIDs[e.Source]; !ok {
-			return models.ExportEnvelope{}, fmt.Errorf("边 %s 的 source「%s」指向不存在的节点。", e.ID, e.Source)
+			return models.ExportEnvelope{}, errImportEdgeDangling(e.ID, "source", e.Source)
 		}
 		if _, ok := nodeIDs[e.Target]; !ok {
-			return models.ExportEnvelope{}, fmt.Errorf("边 %s 的 target「%s」指向不存在的节点。", e.ID, e.Target)
+			return models.ExportEnvelope{}, errImportEdgeDangling(e.ID, "target", e.Target)
 		}
 	}
 	if err := env.Graph.Validate(); err != nil {
@@ -83,8 +89,9 @@ func ValidateImport(raw []byte) (models.ExportEnvelope, error) {
 	return env, nil
 }
 
-// Import creates a new draft workflow from a validated import envelope.
-func (s *WorkflowService) Import(raw []byte) (models.WorkflowDef, error) {
+// Import creates a new draft workflow from a validated import envelope. A
+// taken name gets a copy suffix in language l.
+func (s *WorkflowService) Import(l lang.Tag, raw []byte) (models.WorkflowDef, error) {
 	env, err := ValidateImport(raw)
 	if err != nil {
 		return models.WorkflowDef{}, err
@@ -92,7 +99,7 @@ func (s *WorkflowService) Import(raw []byte) (models.WorkflowDef, error) {
 	var newWF models.WorkflowDef
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		svc := &WorkflowService{db: tx}
-		name := SuggestCopyName(env.Name, svc.listNames())
+		name := SuggestCopyName(l, env.Name, svc.listNames())
 		graph, err := deepCopyGraph(env.Graph)
 		if err != nil {
 			return err
@@ -112,4 +119,18 @@ func (s *WorkflowService) Import(raw []byte) (models.WorkflowDef, error) {
 		return createWorkflowWithHead(tx, &newWF, models.VersionSourceImport)
 	})
 	return newWF, err
+}
+
+func errSchemaUnsupported(version, supported int) error {
+	return apperr.New(http.StatusBadRequest, apperr.ImportSchemaUnsupported, fmt.Sprintf("schemaVersion %d is not supported; only schemaVersion=%d is", version, supported),
+		map[string]any{"version": version, "supported": supported})
+}
+
+func errImportFieldMissing(field string) error {
+	return apperr.New(http.StatusBadRequest, apperr.ImportFieldMissing, "the required field "+field+" is missing", map[string]any{"field": field})
+}
+
+func errImportEdgeDangling(edge, end, node string) error {
+	return apperr.New(http.StatusBadRequest, apperr.ImportEdgeDangling, fmt.Sprintf("the %s %q of edge %s points to a node that does not exist", end, node, edge),
+		map[string]any{"edge": edge, "end": end, "node": node})
 }

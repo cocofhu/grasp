@@ -13,7 +13,7 @@ export type AgentTemplateOption = {
   id: string
   name: string
   subtitle?: string
-  /** What the template does (server summary). */
+  /** What the template does. */
   description?: string
   capabilities?: AgentCapabilities
 }

@@ -34,11 +34,13 @@ describe('capabilities draft round-trip', () => {
   it('draftPayloadJson matches the canonical payload', () => {
     const d = hydrateStudioDraft({
       ...baseAgent,
+      language: 'en',
       env: { FOO: '1' },
       capabilities: { interaction: 'auto', reads: ['*'] },
     })
     const canonical = fromDraft(d)
     expect(canonical.env).toEqual({ FOO: '1' })
+    expect(canonical.language).toBe('en')
     expect(JSON.parse(draftPayloadJson(d))).toEqual(canonical)
   })
 })

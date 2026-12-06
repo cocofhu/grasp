@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"backend/internal/envutil"
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -114,7 +115,7 @@ func (s *session) handshake(ctx context.Context, resumeID string) error {
 		case <-streamCtx.Done():
 		case <-s.srv.done:
 		default:
-			log.Printf("opencode: 事件流中断，结束 serve 进程: %v", err)
+			log.Printf("opencode: the event stream broke, ending the serve process: %v", err)
 			s.srv.stop()
 		}
 	}()
@@ -138,7 +139,7 @@ func (s *session) handshake(ctx context.Context, resumeID string) error {
 		if !isNotFound(err) {
 			return fmt.Errorf("opencode resume session: %w", err)
 		}
-		log.Printf("opencode: 会话 %s 已不存在，改开新会话", resumeID)
+		log.Printf("opencode: session %s no longer exists, opening a new session", resumeID)
 	}
 	var created struct {
 		ID string `json:"id"`
@@ -243,7 +244,7 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 		case <-t.done:
 		case <-s.done:
 		case <-grace:
-			log.Printf("opencode: 会话 %s 未在 %s 内响应中断，结束 serve 进程", s.id, provider.InterruptGrace)
+			log.Printf("opencode: session %s did not answer the interrupt within %s, ending the serve process", s.id, provider.InterruptGrace)
 			s.srv.stop()
 		}
 		s.halt()
@@ -311,10 +312,10 @@ func (s *session) steerLanded(id string) error {
 	defer cancel()
 	err := s.srv.call(ctx, http.MethodGet, fmt.Sprintf("/session/%s/message/%s", url.PathEscape(s.id), url.PathEscape(id)), nil, nil)
 	if isNotFound(err) {
-		return errors.New("opencode: 引导未送达")
+		return errors.New(i18n.T(i18n.SteerNotDelivered))
 	}
 	if err != nil {
-		return fmt.Errorf("无法确认引导是否送达: %w", err)
+		return fmt.Errorf(i18n.F(i18n.SteerUnconfirmed), err)
 	}
 	return nil
 }
@@ -375,7 +376,7 @@ func (s *session) Cancel() error {
 
 func (s *session) abort(ctx context.Context, id string) {
 	if err := s.srv.call(ctx, http.MethodPost, sprintfPath("/session/%s/abort", id), nil, nil); err != nil {
-		log.Printf("opencode: 中断会话 %s 失败: %v", id, err)
+		log.Printf("opencode: interrupting session %s failed: %v", id, err)
 	}
 }
 
@@ -402,7 +403,7 @@ func (s *session) halt() {
 		case <-s.srv.done:
 			return
 		case <-ctx.Done():
-			log.Printf("opencode: 会话 %s 及其子 Agent 未在 %s 内停止，结束 serve 进程", s.id, provider.InterruptGrace)
+			log.Printf("opencode: session %s and its sub-Agents did not stop within %s, ending the serve process", s.id, provider.InterruptGrace)
 			s.srv.stop()
 			return
 		case <-time.After(provider.HaltPoll):
@@ -539,7 +540,7 @@ func (s *session) release() {
 func (s *session) ExitInfo() (string, error) {
 	<-s.srv.done
 	s.release()
-	msg := "OpenCode serve 已退出。"
+	msg := i18n.T(i18n.OpenCodeExited)
 	if text := s.srv.exitText(); text != "" {
 		msg += " " + provider.RedactDiagnostic(text, s.env) + "。"
 	}

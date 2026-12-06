@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strconv"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
@@ -40,7 +41,7 @@ func parsePagination(c *gin.Context) (pageParams, bool) {
 	if pageQ != "" {
 		v, err := strconv.Atoi(pageQ)
 		if err != nil || v < 1 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "page must be a positive integer"})
+			writeError(c, apperr.New(http.StatusBadRequest, apperr.PageInvalid, "page must be a positive integer", nil))
 			return pageParams{}, false
 		}
 		page = v
@@ -50,11 +51,11 @@ func parsePagination(c *gin.Context) (pageParams, bool) {
 	if sizeQ != "" {
 		v, err := strconv.Atoi(sizeQ)
 		if err != nil || v < 1 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "pageSize must be a positive integer"})
+			writeError(c, apperr.New(http.StatusBadRequest, apperr.PageSizeInvalid, "pageSize must be a positive integer", nil))
 			return pageParams{}, false
 		}
 		if v > maxPageSize {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "pageSize must be ≤ 100"})
+			writeError(c, apperr.New(http.StatusBadRequest, apperr.PageSizeTooLarge, "pageSize must be ≤ 100", nil))
 			return pageParams{}, false
 		}
 		pageSize = v
@@ -76,11 +77,11 @@ func parseCursorPagination(c *gin.Context) (cursorParams, bool) {
 	if limitQ != "" {
 		v, err := strconv.Atoi(limitQ)
 		if err != nil || v < 1 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "limit must be a positive integer"})
+			writeError(c, apperr.New(http.StatusBadRequest, apperr.LimitInvalid, "limit must be a positive integer", nil))
 			return cursorParams{}, false
 		}
 		if v > maxLimit {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "limit must be ≤ 100"})
+			writeError(c, apperr.New(http.StatusBadRequest, apperr.LimitTooLarge, "limit must be ≤ 100", nil))
 			return cursorParams{}, false
 		}
 		limit = v

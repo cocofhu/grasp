@@ -10,6 +10,7 @@ The bilingual Grasp homepage and help center build to static files in `public/` 
 |------|------|
 | `site/` | Styles, browser scripts, images, and the Pages domain binding. Copied into `public/` |
 | `scripts/home.mjs` | Shared homepage markup and localized copy |
+| `comics/`, `scripts/comics.mjs` | Bilingual titles, panel bounds, dialogue alternatives, and the pinned artwork release. The small homepage illustrations and source notice live in `site/assets/comics/`. |
 | `scripts/layout.mjs` | Header, page layouts, navigation, outline, and search dialog |
 | `content/` | Help / guide Markdown (`*.md` with YAML front matter). Rendered into `public/` |
 | `scripts/build.mjs` | Build HTML and search indexes, then verify local routes, anchors, and assets |
@@ -27,6 +28,32 @@ npm ci --no-audit --no-fund
 npm run build                 # BASE_PATH=/ (custom domain root)
 BASE_PATH=/ npm run server    # local preview at http://localhost:4000
 ```
+
+### Comic artwork
+
+A normal clone contains the homepage illustrations and catalog. With these alone,
+`npm run build` builds the complete navigation and a local setup note on each reader.
+For offline reading, install the artwork once with Python 3 available and rebuild.
+
+```bash
+cd docs
+npm run comics:fetch
+npm run build -- --require-comics
+```
+
+The fetch command verifies the SHA-256 pinned in `comics/assets.json` before saving
+the ZIP in the ignored `.comic-assets/` cache. To install a previously downloaded
+ZIP without a network connection, run `npm run comics:fetch -- /path/to/grasp-comics-v1.zip`.
+Subsequent builds use the verified cache. On push to `main`, CI restores this
+archive before building for Pages. The publisher rejects a lightweight preview.
+Visitors load the WebP for the episode they open. [Download the artwork release](https://github.com/cocofhu/grasp/releases/tag/comics-assets-v1).
+
+To issue an artwork update, prepare a directory containing `NOTICE.txt`, `zh/`,
+and `en/`, with one WebP per catalogued episode in each language. Run
+`npm run comics:pack -- .comic-assets/grasp-comics-v2.zip --source /path/to/artwork`
+for the next version. Upload the ZIP to a new `comics-assets-*` Release with
+“Set as the latest release” unchecked, then update the pinned URL and the SHA-256
+printed by the pack command.
 
 ## Edit the help center
 

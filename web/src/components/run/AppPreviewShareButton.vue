@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { codedErrorMessage } from '@/lib/api/apiErrors'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppModal from '@/components/ui/AppModal.vue'
@@ -51,7 +52,7 @@ async function copy() {
     notice.value = t(copied ? 'pages.appPreview.share.copied' : 'pages.appPreview.share.manual')
     manual.value = !copied
   } catch (e) {
-    error.value = t((e as { code?: string }).code === 'main_chat_unavailable'
+    error.value = codedErrorMessage(e) || t((e as { code?: string }).code === 'main_chat_unavailable'
       ? 'pages.appPreview.share.mainUnavailable' : 'pages.appPreview.share.failed')
   } finally {
     working.value = ''
@@ -67,8 +68,8 @@ async function revoke() {
     await revokePreviewShare(props.scope, selected)
     delete links.value[selected]
     notice.value = t('pages.appPreview.share.revoked')
-  } catch {
-    error.value = t('pages.appPreview.share.failed')
+  } catch (e) {
+    error.value = codedErrorMessage(e) || t('pages.appPreview.share.failed')
   } finally {
     working.value = ''
   }

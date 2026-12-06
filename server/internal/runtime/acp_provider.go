@@ -3,17 +3,24 @@ package runtime
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 
 	"github.com/rs/zerolog/log"
 )
+
+// liveNodeSandbox binds event-log reads to the node that owns the turn.
+type liveNodeSandbox struct {
+	sb       *sandbox.Sandbox
+	language lang.Tag
+}
 
 // sandboxManager is the sandbox-creation seam the provider depends on. The
 // real backend is *sandbox.Manager (Docker); tests inject a fake that returns
@@ -148,9 +155,9 @@ type acpProvider struct {
 	// priming, retried ReactOpen attempts) until the next react turn for the
 	// same node reports it.
 	carry    map[string]carriedUsage
-	sessions map[string]*reactSession    // runID|nodeID -> live react session
-	visitors map[string]*visitorLane     // runID|nodeID|lane -> share-link visitor chat
-	live     map[string]*sandbox.Sandbox // runID|nodeID -> in-flight sandbox (for live event-log reads)
+	sessions map[string]*reactSession   // runID|nodeID -> live react session
+	visitors map[string]*visitorLane    // runID|nodeID|lane -> share-link visitor chat
+	live     map[string]liveNodeSandbox // runID|nodeID -> in-flight sandbox (for live event-log reads)
 	// handoffs marks nodes whose last dialogue handoff has no confirmed
 	// delivery (see handOff). Created on first use.
 	handoffs map[string]bool
@@ -198,7 +205,7 @@ func (c *acpProvider) streamChat(ctx context.Context, acp *sandbox.ACPClient, re
 	}
 	if registry, ok := c.registry.(RunSandboxRecovery); ok {
 		c.mu.Lock()
-		sb := c.live[reactKey(req)]
+		sb := c.live[reactKey(req)].sb
 		c.mu.Unlock()
 		if sb != nil {
 			release, err := registry.AcquireRunSandbox(ctx, sb.Name)
@@ -357,7 +364,7 @@ func newBaseACPProvider(host *mcp.Host, opts Options, backend AcpBackend) ExecPr
 	log.Info().Str("gateway", opts.GatewayURL).Str("acpBackend", string(backend)).
 		Str("bridge", AgentRuntimeLabel(backend)).Msg("sandbox exec provider ready")
 	return &acpProvider{host: host, opts: opts, mgr: mgr, backend: backend,
-		sessions: map[string]*reactSession{}, live: map[string]*sandbox.Sandbox{},
+		sessions: map[string]*reactSession{}, live: map[string]liveNodeSandbox{},
 		inflightACP: map[string]*sandbox.ACPClient{}, timeline: newAcpTimelineStore(),
 		inflight: map[string]InflightPrompt{}, shared: processSharedSandboxes}
 }
@@ -405,8 +412,8 @@ func (c *acpProvider) emitStuckRetryNotice(req NodeReq, err error) {
 	if c.emit != nil {
 		c.emit(req.RunID, req.NodeID, []models.AcpEvent{{
 			Kind:  "message",
-			Title: "Agent 卡住,自动重试",
-			Text:  fmt.Sprintf("Agent 长时间没有任何活动已被终止(%s),正在换新沙箱重新执行一次…", err.Error()),
+			Title: prompts.Text(req.Language, prompts.RuntimeNoticeStuckTitle, nil),
+			Text:  prompts.Text(req.Language, prompts.RuntimeNoticeStuckText, prompts.Args{"Reason": err}),
 		}}, true)
 	}
 }
@@ -421,8 +428,8 @@ func (c *acpProvider) emitRetryNotice(req NodeReq, attempt, max int, err error) 
 	if c.emit != nil {
 		c.emit(req.RunID, req.NodeID, []models.AcpEvent{{
 			Kind:  "message",
-			Title: "沙箱异常,自动重试",
-			Text:  fmt.Sprintf("第 %d/%d 次尝试遇到沙箱/ACP 故障(%s),正在换新沙箱重试…", attempt, max, err.Error()),
+			Title: prompts.Text(req.Language, prompts.RuntimeNoticeFaultTitle, nil),
+			Text:  prompts.Text(req.Language, prompts.RuntimeNoticeFaultText, prompts.Args{"N": attempt, "Max": max, "Reason": err}),
 		}}, true)
 	}
 }

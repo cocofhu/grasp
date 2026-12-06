@@ -3,14 +3,64 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
+
+func TestPublicReactErrorUsesSessionSentinels(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		err  error
+		code int
+		body string
+	}{
+		{fmt.Errorf("resolve producer: %w", engine.ErrUpstreamSessionGone), http.StatusOK, "session_cold"},
+		{fmt.Errorf("restore session: %w", runtime.ErrNoParkedSession), http.StatusOK, "session_cold"},
+		{errors.New("上游会话已不存在"), http.StatusBadRequest, "react_failed"},
+		{errors.New("cold storage unavailable"), http.StatusBadRequest, "react_failed"},
+	} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		(&Handlers{}).writePublicReactErr(c, tc.err)
+		if w.Code != tc.code || !strings.Contains(w.Body.String(), tc.body) {
+			t.Errorf("error %v yielded %d %s", tc.err, w.Code, w.Body)
+		}
+	}
+}
+
+func TestWorkspaceAgentsErrorUsesImportSentinels(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		err  error
+		code int
+	}{
+		{fmt.Errorf("import failed: %w", services.ErrWorkspaceImportMode), http.StatusBadRequest},
+		{errors.New(services.ErrWorkspaceImportMode.Error()), http.StatusInternalServerError},
+		{fmt.Errorf("import failed: %w", services.ErrWorkspaceBundleNestedZip), http.StatusBadRequest},
+	} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		writeWorkspaceAgentsError(c, tc.err)
+		if w.Code != tc.code {
+			t.Errorf("error %v yielded %d %s, want %d", tc.err, w.Code, w.Body, tc.code)
+		}
+	}
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	writeWorkspaceAgentsError(c, services.ErrWorkspaceBundleNestedZip)
+	if !strings.Contains(w.Body.String(), `"code":"`+apperr.BundleNestedZIP+`"`) {
+		t.Errorf("coded import error lost its code: %s", w.Body)
+	}
+}
 
 func TestWriteReactReplyErrorSandboxBusy(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -57,7 +107,7 @@ func TestWriteReactReplyErrorClarifyVisitEndedUser(t *testing.T) {
 	if body["code"] != "clarify_visit_ended" {
 		t.Fatalf("code=%v body=%s", body["code"], w.Body.String())
 	}
-	if body["error"] != "运行已结束，这条消息没有发送" {
+	if body["error"] != engine.ClarifyVisitEndedMessage {
 		t.Fatalf("error=%v", body["error"])
 	}
 	if body["autoRetryOnResume"] != false {
@@ -83,7 +133,7 @@ func TestWriteReactReplyErrorClarifyVisitEndedFirstMessage(t *testing.T) {
 	if body["code"] != "clarify_visit_ended" || body["autoRetryOnResume"] != true {
 		t.Fatalf("body=%s", w.Body.String())
 	}
-	if body["error"] != "运行已结束，这条消息没有发送" {
+	if body["error"] != engine.ClarifyVisitEndedMessage {
 		t.Fatalf("error=%v", body["error"])
 	}
 }

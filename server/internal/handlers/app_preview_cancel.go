@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -20,7 +21,7 @@ func (h *Handlers) PublicAppPreviewMainCancel(c *gin.Context) {
 		return
 	}
 	if link.PreviewChatMode != models.PreviewChatMain {
-		c.JSON(http.StatusForbidden, gin.H{"error": "main conversation is private"})
+		writeError(c, errMainChatPrivate)
 		return
 	}
 	var err error
@@ -29,23 +30,23 @@ func (h *Handlers) PublicAppPreviewMainCancel(c *gin.Context) {
 	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1024)
 	if c.ShouldBindJSON(&body) != nil || body.TurnID == "" || len(body.TurnID) > 256 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_turn"})
+		writeLegacyError(c, apperr.New(http.StatusBadRequest, apperr.PreviewTurnInvalid, "Specify a valid turn to stop", nil), "invalid_turn", nil)
 		return
 	}
 	if sb.Purpose == services.SandboxPurposeSolo {
 		if h.Solo == nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+			writeLegacyError(c, errSoloUnavailable, "unavailable", nil)
 			return
 		}
 		err = h.Solo.CancelPreviewTurn(sb.ThreadID, link.CreatedBy, body.TurnID)
 	} else {
 		state, active := h.workflowPreviewDialogue(link.RunID, link.NodeID)
 		if !active || state.Iteration != link.Iteration {
-			c.JSON(http.StatusConflict, gin.H{"error": "main conversation unavailable"})
+			writeError(c, errMainChatUnavailable)
 			return
 		}
 		if !h.Eng.CancelPreviewShareTurn(link.RunID, link.NodeID, body.TurnID) {
-			c.JSON(http.StatusConflict, gin.H{"error": "turn_changed", "code": "turn_changed"})
+			writeError(c, apperr.New(http.StatusConflict, apperr.TurnChanged, "the reply changed; try again", nil))
 			return
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) error {
@@ -11,6 +12,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 	model := chatModelID(row)
 	sb, err := s.sbx.OpenSoloSandbox(ctx, SoloSandboxOpts{
 		Profile: row.AgentName, SessionID: sid, Repos: row.Repos, InitialModelID: model,
+		Language:               row.Language(),
 		InitialConfigurationID: chatConfigurationID(row),
 		ReasoningEffort:        row.CurrentReasoningEffort,
 		ServiceTier:            row.CurrentServiceTier,
@@ -27,7 +29,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 			}
 		},
 		OnFail: func(sandboxID uint, err error) {
-			updates := map[string]any{"status": models.SoloStatusError, "error": truncErr(err)}
+			updates := map[string]any{"status": models.SoloStatusError, "error": failureText(row.Language(), err)}
 			res := s.db.Model(&models.SoloSession{}).
 				Where("id = ? AND sandbox_id = ? AND status IN ?", sid, sandboxID,
 					[]string{models.SoloStatusStarting, models.SoloStatusRunning}).
@@ -110,7 +112,7 @@ func (s *SoloService) onSandboxGone(sandboxID uint) {
 	s.db.Where("sandbox_id = ? AND status IN ?", sandboxID,
 		[]string{models.SoloStatusStarting, models.SoloStatusRunning}).Find(&rows)
 	for _, r := range rows {
-		updates := map[string]any{"status": models.SoloStatusError, "sandbox_id": 0, "error": "沙箱已被销毁，可重新启动会话"}
+		updates := map[string]any{"status": models.SoloStatusError, "sandbox_id": 0, "error": prompts.Text(r.Language(), prompts.StatusSandboxGone, nil)}
 		result := s.db.Model(&models.SoloSession{}).Where("id = ? AND sandbox_id = ? AND status IN ?", r.ID, sandboxID,
 			[]string{models.SoloStatusStarting, models.SoloStatusRunning}).
 			Updates(updates)

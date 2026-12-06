@@ -3,10 +3,10 @@ package services
 import (
 	"context"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -123,23 +123,22 @@ func TestSoloViewReportsLifecycleAndConnections(t *testing.T) {
 
 func TestDialSSHRefusesMissingAndUserStoppedSandboxes(t *testing.T) {
 	f := newStopFixture(t)
-	if _, _, err := f.sbx.DialSSH(context.Background(), 99999); err == nil || !strings.Contains(err.Error(), "不存在") {
+	if _, _, err := f.sbx.DialSSH(context.Background(), 99999); !hasCode(err, apperr.SandboxNotFound) {
 		t.Fatalf("missing sandbox = %v", err)
 	}
 	row := f.recovery(t)
 	for status, want := range map[string]string{
-		models.SoloStatusStopped: "手动停止",
-		models.SoloStatusClosed:  "已关闭",
+		models.SoloStatusStopped: apperr.SessionStopped,
+		models.SoloStatusClosed:  apperr.SessionClosed,
 	} {
 		if err := f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Update("status", status).Error; err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := f.sbx.DialSSH(context.Background(), row.ID); err == nil || !strings.Contains(err.Error(), want) {
+		if _, _, err := f.sbx.DialSSH(context.Background(), row.ID); !hasCode(err, want) {
 			t.Fatalf("%s session = %v", status, err)
 		}
 	}
-	if err := f.sbx.resumeForAccess(context.Background(), &models.Sandbox{ID: row.ID, Name: row.Name, Purpose: SandboxPurposeSolo}); err != nil &&
-		strings.Contains(err.Error(), "已关闭") {
+	if err := f.sbx.resumeForAccess(context.Background(), &models.Sandbox{ID: row.ID, Name: row.Name, Purpose: SandboxPurposeSolo}); hasCode(err, apperr.SessionClosed) {
 		t.Fatal("the web IDE path must keep its previous closed-session behavior")
 	}
 	noMgr := &SandboxService{db: f.db}
@@ -198,7 +197,7 @@ func TestAuthorizeSSHByOwnerAndAdmin(t *testing.T) {
 	if denied == nil || missing == nil {
 		t.Fatal("another user entered a Solo sandbox")
 	}
-	if denied.Error() != fmt.Sprintf("沙箱 %d 不存在或无权访问", row.ID) || !strings.Contains(missing.Error(), "不存在或无权访问") {
+	if !hasCode(denied, apperr.SandboxNotFound) || !hasCode(missing, apperr.SandboxNotFound) || denied.Error() != fmt.Sprintf("Sandbox %d does not exist or you cannot access it.", row.ID) {
 		t.Fatalf("forbidden and missing sandboxes must look the same: %q / %q", denied, missing)
 	}
 	if f.sbx.AuthorizeSSH("", row.ID) == nil {
@@ -269,7 +268,7 @@ func TestDialSSHRechecksManualStopAfterTakingTheLock(t *testing.T) {
 	unlock()
 	select {
 	case err := <-result:
-		if err == nil || !strings.Contains(err.Error(), "手动停止") {
+		if !hasCode(err, apperr.SessionStopped) {
 			t.Fatalf("a dial waiting on the lock woke a manually stopped sandbox: %v", err)
 		}
 	case <-time.After(5 * time.Second):

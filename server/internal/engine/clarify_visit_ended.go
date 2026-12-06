@@ -16,7 +16,7 @@ const clarifyVisitEndedCode = "clarify_visit_ended"
 
 // ClarifyVisitEndedMessage is the fixed human-readable text. The frontend
 // builds the resend / auto-resend hint from AutoRetryOnResume.
-const ClarifyVisitEndedMessage = "运行已结束，这条消息没有发送"
+const ClarifyVisitEndedMessage = "the run has ended, so this message was not sent"
 
 // ClarifyVisitEndedError is the structured form of ErrClarifyVisitEnded.
 type ClarifyVisitEndedError struct {

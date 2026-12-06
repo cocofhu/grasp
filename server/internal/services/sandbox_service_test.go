@@ -515,7 +515,7 @@ func TestDestroyRunSandboxLeavesWorkflowMCPToEngine(t *testing.T) {
 	if err := db.Create(&models.Run{ID: "run-live", Status: "running"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	s.host.SetActiveNode("run-live", "test", &models.AgentCapabilities{Interaction: models.InteractionAuto})
+	s.host.SetActiveNode("run-live", "test", &models.AgentCapabilities{Interaction: models.InteractionAuto}, "")
 	upstream := &models.Sandbox{Name: "grasp-sb-impl", Purpose: "run", Status: "running", RunID: "run-live"}
 	current := &models.Sandbox{Name: "grasp-sb-test", Purpose: "run", Status: "running", RunID: "run-live"}
 	db.Create(upstream)
@@ -585,7 +585,7 @@ func TestSandboxScopesFollowSandboxRow(t *testing.T) {
 	if !s.host.AuthorizeRun("solo-a", "tok-solo") {
 		t.Fatal("restored Solo sandbox must authorize")
 	}
-	s.host.SetActiveNode("solo-a", "agent", nil)
+	s.host.SetActiveNode("solo-a", "agent", nil, "")
 	if err := s.Destroy(ctx, soloRow.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -1114,13 +1114,17 @@ func TestSandboxChatReconnect(t *testing.T) {
 	// re-attach (Attach -> ACP Connect) lazily.
 	name := "grasp-sb-reconn"
 	ds.setStatus(name, "running")
-	row := &models.Sandbox{Name: name, Profile: "agentA", Purpose: SandboxPurposeSolo, Status: "running", Token: "test-password"}
+	row := &models.Sandbox{Name: name, Profile: "agentA", Purpose: SandboxPurposeSolo, ThreadID: "english-reconnect", Status: "running", Token: "test-password"}
 	sandboxTestAppliedBindings(t, s, row)
 	db.Create(row)
+	if err := db.Create(&models.SoloSession{ID: row.ThreadID, SandboxID: row.ID, AgentLanguage: "en"}).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	if _, _, err := s.ChatWithTimeout(ctx, row.ID, "hi", nil, 0, nil, func(json.RawMessage) {}); err != nil {
 		t.Fatalf("chat reconnect: %v", err)
 	}
+	assertSoloEnglishClient(t, s.live[row.ID].acp)
 	// A second chat reuses the now-live connection (IsConnected path).
 	if _, _, err := s.ChatWithTimeout(ctx, row.ID, "again", nil, 0, nil, func(json.RawMessage) {}); err != nil {
 		t.Fatalf("second chat: %v", err)

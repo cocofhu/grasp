@@ -8,17 +8,7 @@ export const openCodeVariantCatalog = catalog as Record<string, OpenCodeVariantM
 type ProviderEffortEntry = { ids?: string[]; hosts?: string[]; suffixes?: string[]; models: Record<string, string[]> }
 const providerEfforts = (providerCatalog as unknown as { providers: ProviderEffortEntry[] }).providers
 
-const LABELS: Record<string, { zh: string; en: string }> = {
-  none: { zh: '无', en: 'None' },
-  minimal: { zh: '最小', en: 'Minimal' },
-  low: { zh: '低', en: 'Low' },
-  medium: { zh: '中', en: 'Medium' },
-  high: { zh: '高', en: 'High' },
-  xhigh: { zh: '超高', en: 'Extra high' },
-  max: { zh: '最高', en: 'Max' },
-  ultra: { zh: '极致', en: 'Ultra' },
-  thinking: { zh: 'thinking', en: 'thinking' },
-}
+const LABELED_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'])
 
 const EFFORT_DATE = /-(?:\d{8}|\d{6}|\d{4})$/
 
@@ -89,10 +79,9 @@ export function effortChoices(backend: string, kind: string, providerId: string 
   return []
 }
 
-export function effortLabel(value: string, locale: string) {
-  const label = LABELS[value]
-  if (!label) return value
-  return locale.toLowerCase().startsWith('zh') ? label.zh : label.en
+/** A reasoning effort in the UI language; tokens without a name read as themselves. */
+export function effortLabel(value: string, t: (key: string) => string) {
+  return LABELED_EFFORTS.has(value) ? t(`common.effort.levels.${value}`) : value
 }
 
 export function validEffortToken(value: string) {

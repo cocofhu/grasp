@@ -1,10 +1,10 @@
 package services
 
 import (
-	"errors"
-	"strings"
+	"slices"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/envauth"
 )
 
@@ -13,7 +13,7 @@ func TestRejectSecretEnvKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := RejectSecretEnvKeys(map[string]string{"GITHUB_TOKEN": "t", "CURSOR_API_KEY": "c"})
-	if !errors.Is(err, ErrSecretEnvKey) || !strings.Contains(err.Error(), "CURSOR_API_KEY / GITHUB_TOKEN") {
+	if !hasCode(err, apperr.SecretEnvKey) || !slices.Equal(err.(*apperr.Error).Params["keys"].([]string), []string{"CURSOR_API_KEY", "GITHUB_TOKEN"}) {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -22,7 +22,7 @@ func TestAgentSaveRejectsSecretEnvKeys(t *testing.T) {
 	svc := NewAgentService(t.TempDir())
 	for _, k := range envauth.SecretEnvKeys() {
 		err := svc.Save(Agent{AcpBackend: AcpBackendCursor, Name: "secret-agent", Env: map[string]string{k: "x"}})
-		if !errors.Is(err, ErrSecretEnvKey) {
+		if !hasCode(err, apperr.SecretEnvKey) {
 			t.Fatalf("%s: err=%v", k, err)
 		}
 	}
@@ -35,7 +35,7 @@ func TestSharedAgentSaveRejectsSecretEnvKeys(t *testing.T) {
 	svc := NewSharedAgentService(t.TempDir())
 	for _, k := range []string{EnvGitSSHKnownHosts, "GITLAB_TOKEN", "GRASP_CLAUDE_API_KEY", "ACP_DEEPSEEK_API_KEY", "ACP_DEEPSEEK_HARNESS_API_KEY"} {
 		err := svc.Save(SharedAgentConfig{Env: map[string]string{k: "h"}})
-		if !errors.Is(err, ErrSecretEnvKey) {
+		if !hasCode(err, apperr.SecretEnvKey) {
 			t.Fatalf("%s: err=%v", k, err)
 		}
 	}

@@ -335,6 +335,66 @@ func TestReplayDroppedAgainIsReplayedAgain(t *testing.T) {
 	}
 }
 
+func TestStopBeforeSendReply(t *testing.T) {
+	const replay = "slow start\n\nNew message:\n\nnext"
+	for _, tc := range []struct {
+		name, prompt, wantSuffix string
+		useCancel, wantExit      bool
+	}{
+		{name: "context", prompt: "slow start", wantSuffix: replay},
+		{name: "Cancel", prompt: "slow start", wantSuffix: replay, useCancel: true},
+		{name: "send rejected", prompt: "slow start rejected", wantSuffix: "echo:next"},
+		{name: "SDK unresponsive", prompt: "slow start hangs", wantExit: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.wantExit {
+				old := provider.InterruptGrace
+				provider.InterruptGrace = 100 * time.Millisecond
+				t.Cleanup(func() { provider.InterruptGrace = old })
+			}
+			s, rec := open(t, installFake(t), provider.OpenOptions{})
+			ctx, cancel := context.WithCancel(turnCtx(t))
+			defer cancel()
+			stopped := make(chan error, 1)
+			go func() {
+				_, err := s.Prompt(ctx, tc.prompt, nil)
+				stopped <- err
+			}()
+			waitFor(t, func() bool { return rec.text("agent_thought_chunk") == "starting" })
+			if tc.useCancel {
+				if err := s.Cancel(); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				cancel()
+			}
+			select {
+			case err := <-stopped:
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("stopped prompt: %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("prompt did not stop")
+			}
+			if tc.wantExit {
+				select {
+				case <-s.Done():
+				default:
+					t.Fatal("prompt returned with the unresponsive bridge still alive")
+				}
+				return
+			}
+			res, err := s.Prompt(turnCtx(t), "next", nil)
+			if err != nil || res.StopReason != "end_turn" {
+				t.Fatalf("next prompt: %+v, %v", res, err)
+			}
+			if got := rec.text("agent_message_chunk"); !strings.HasSuffix(got, tc.wantSuffix) {
+				t.Fatalf("next message: %q", got)
+			}
+		})
+	}
+}
+
 func TestFailedRunEndsTheTurnFailed(t *testing.T) {
 	s, rec := open(t, installFake(t), provider.OpenOptions{})
 	res, err := s.Prompt(turnCtx(t), "fail", nil)

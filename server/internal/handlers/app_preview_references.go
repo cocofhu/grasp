@@ -2,9 +2,9 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -41,12 +41,12 @@ func (h *Handlers) PublicAppPreviewReferences(c *gin.Context) {
 	q := referenceQuery(c)
 	scope, ok := h.appPreviewReferenceScope(link, sb)
 	if !ok || q.Lane != "github" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "reference scope unavailable"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ReferenceScopeUnavailable, "reference scope unavailable", nil))
 		return
 	}
 	res, err := h.Solo.SearchScopedReferences(c.Request.Context(), scope, q)
 	if err != nil {
-		writeSoloErr(c, err)
+		writePublicServiceError(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -58,11 +58,11 @@ func (h *Handlers) prepareAppPreviewReferences(ctx context.Context, link *models
 	}
 	scope, ok := h.appPreviewReferenceScope(link, sb)
 	if !ok {
-		return nil, errors.New("reference scope unavailable")
+		return nil, apperr.New(http.StatusBadRequest, apperr.ReferenceScopeUnavailable, "reference scope unavailable", nil)
 	}
 	for _, input := range inputs {
 		if input.Kind != models.ReferenceKindGitHubIssue && input.Kind != models.ReferenceKindGitHubPR {
-			return nil, errors.New("preview shares can reference public GitHub issues and pull requests")
+			return nil, apperr.New(http.StatusBadRequest, apperr.PreviewReferenceKindInvalid, "preview shares can reference public GitHub issues and pull requests", nil)
 		}
 	}
 	refs, err := h.Solo.PrepareScopedReferences(ctx, scope, inputs)
@@ -71,7 +71,7 @@ func (h *Handlers) prepareAppPreviewReferences(ctx context.Context, link *models
 	}
 	for _, ref := range refs {
 		if ref.Access != models.ReferenceAccessOK {
-			return nil, errors.New("GitHub reference is not publicly accessible")
+			return nil, apperr.New(http.StatusBadRequest, apperr.PreviewReferencePrivate, "GitHub reference is not publicly accessible", nil)
 		}
 	}
 	return refs, nil

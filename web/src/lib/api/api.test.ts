@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { i18n } from '@/lib/shared/i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../composables/useShutdownState', async () => {
@@ -309,9 +310,9 @@ describe('api req helpers', () => {
 
     vi.mocked(mutationsBlocked).mockReturnValue(false)
     fetchMock.mockResolvedValueOnce(
-      jsonResponse({ status: 'shutting_down', message: 'bye' }, 503),
+      jsonResponse({ status: 'shutting_down', error: 'bye' }, 503),
     )
-    await expect(api.getWorkspace()).rejects.toThrow('bye')
+    await expect(api.getWorkspace()).rejects.toThrow(i18n.global.t('common.shutdown.notAcceptingRequests'))
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'boom' }, 500))
     await expect(api.getWorkspace()).rejects.toThrow('boom')
@@ -340,8 +341,8 @@ describe('api req helpers', () => {
     await expect(api.deleteArtifact('x')).rejects.toThrow('draining')
 
     vi.mocked(mutationsBlocked).mockReturnValue(false)
-    fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'shutting_down', message: 'sd' }, 503))
-    await expect(api.deleteArtifact('x')).rejects.toThrow('sd')
+    fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'shutting_down', error: 'sd' }, 503))
+    await expect(api.deleteArtifact('x')).rejects.toThrow(i18n.global.t('common.shutdown.notAcceptingRequests'))
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'gone' }, 404))
     await expect(api.deleteArtifact('x')).rejects.toThrow('gone')

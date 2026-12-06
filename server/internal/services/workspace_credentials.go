@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
@@ -698,7 +700,7 @@ func isCodexCredential(provider, envKey string) bool {
 }
 
 // ErrKimiCodeAPIKeyOnly rejects an OAuth login file pasted into the Kimi Code key.
-var ErrKimiCodeAPIKeyOnly = errors.New("这里只接受 Kimi Code 订阅 API Key")
+var ErrKimiCodeAPIKeyOnly = apperr.New(http.StatusBadRequest, apperr.KimiCodeAPIKeyOnly, "only a Kimi Code subscription API key is accepted here", nil)
 
 func rejectKimiCodeLoginValue(toolID, provider, envKey, value string) error {
 	if toolID != "kimi_code" && !strings.EqualFold(strings.TrimSpace(provider), "kimi_code") && strings.TrimSpace(envKey) != envauth.EnvKimiCodeAPIKey {

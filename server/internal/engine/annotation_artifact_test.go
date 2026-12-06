@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 func TestSaveAnnotationArtifactUpsertAndIsolation(t *testing.T) {
@@ -62,7 +64,7 @@ func TestSaveAnnotationArtifactUpsertAndIsolation(t *testing.T) {
 		t.Fatalf("meta name=%s kind=%s", res.Name, res.Kind)
 	}
 	content, ok := eng.store.Get(runID, PreviewAnnotationsArtifactName)
-	if !ok || !strings.Contains(content, `"hardScope"`) || !strings.Contains(content, AnnotationHardScope) {
+	if !ok || !strings.Contains(content, `"hardScope"`) || !strings.Contains(content, prompts.Text(lang.ZH, prompts.EngineAnnotationHardScope, nil)) {
 		t.Fatalf("store missing hardScope: %q", content)
 	}
 	if !strings.Contains(content, `"screenshot": "MISSING"`) {

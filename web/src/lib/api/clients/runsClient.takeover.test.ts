@@ -26,9 +26,9 @@ describe('runsClient takeover + last_activity sort', () => {
     expect(res.state).toBe('stopping')
   })
 
-  it('surfaces the 409 code as the error message', async () => {
+  it('carries the older server’s 409 code separately from its diagnostic', async () => {
     fetchMock.mockResolvedValue(json({ error: 'node_finishing', message: 'node is finishing' }, 409))
-    await expect(runsClient.takeoverNode('r1', 'impl')).rejects.toThrow('node_finishing')
+    await expect(runsClient.takeoverNode('r1', 'impl')).rejects.toMatchObject({ code: 'node_finishing', message: 'node is finishing' })
     expect(fetchMock.mock.calls[0][1].body).toBe('{}')
   })
 
@@ -36,7 +36,7 @@ describe('runsClient takeover + last_activity sort', () => {
     fetchMock.mockResolvedValue(json({ error: 'run_not_running', message: '运行未在执行中: cancelled', current: { runStatus: 'cancelled', nodeId: 'impl' } }, 409))
     const err = await runsClient.takeoverNode('r1', 'impl', 1).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(Error)
-    expect((err as Error).message).toBe('run_not_running')
+    expect(err).toMatchObject({ code: 'run_not_running', message: '运行未在执行中: cancelled' })
     expect(err).toMatchObject({ status: 409, current: { runStatus: 'cancelled', nodeId: 'impl' } })
   })
 

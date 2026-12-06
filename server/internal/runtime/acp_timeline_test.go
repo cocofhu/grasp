@@ -7,6 +7,7 @@ import (
 
 	"sync/atomic"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
@@ -100,7 +101,7 @@ func TestTimelineReplaceOverridesLongerPrior(t *testing.T) {
 
 func TestAcpTimelineIngestLoopCancels(t *testing.T) {
 	s := newAcpTimelineStore()
-	s.startIngest("r", "n", "127.0.0.1", 1, "", nil)
+	s.startIngest("r", "n", "127.0.0.1", 1, "", lang.ZH, nil)
 	time.Sleep(10 * time.Millisecond)
 	s.stop("r", "n")
 	// stop is idempotent
@@ -113,7 +114,7 @@ func TestAcpTimelineIngestPollsOnlyWhileBusy(t *testing.T) {
 	var pulls atomic.Int32
 	s.pull = func(context.Context, string, string, *sandbox.EventLogReader) { pulls.Add(1) }
 	var busy atomic.Bool
-	s.startIngest("r", "n", "127.0.0.1", 1, "", busy.Load)
+	s.startIngest("r", "n", "127.0.0.1", 1, "", lang.ZH, busy.Load)
 	t.Cleanup(func() { s.stop("r", "n") })
 
 	waitPulls := func(min int32) {

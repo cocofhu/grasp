@@ -10,11 +10,11 @@ import {
 } from './agentCreateWizard'
 
 const ROWS = [
-  { id: 'clarify', embedName: 'ClarifyAgent', roleLabelZh: '需求澄清', summary: '多轮对话澄清需求', capabilities: { interaction: 'clarify' as const, tools: ['ask_question' as const] } },
-  { id: 'implement', embedName: 'ImplementAgent', roleLabelZh: '实现', summary: 'x' },
-  { id: 'blank', embedName: 'Blank', roleLabelZh: '', summary: '' },
-  { id: 'test_review', embedName: 'TestReviewAgent', roleLabelZh: '测试评审', summary: 'y' },
-  { id: 'custom_pack', embedName: 'CustomAgent', roleLabelZh: '', summary: 'server summary' },
+  { id: 'clarify', embedName: 'ClarifyAgent', capabilities: { interaction: 'clarify' as const, tools: ['ask_question' as const] } },
+  { id: 'implement', embedName: 'ImplementAgent' },
+  { id: 'blank', embedName: 'Blank' },
+  { id: 'test_review', embedName: 'TestReviewAgent' },
+  { id: 'custom_pack', embedName: 'CustomAgent' },
 ]
 
 function translator(locale: 'zh-CN' | 'en') {
@@ -29,7 +29,7 @@ describe('agentTemplateOptions', () => {
     expect(opts.map((o) => o.id)).toEqual(['blank', 'clarify', 'implement', 'test_review', 'custom_pack'])
     expect(opts[0]!.name).toBe(t('pages.agentStudio.wizard.basics.templateBlank'))
     expect(opts[1]).toMatchObject({ name: '需求澄清', capabilities: ROWS[0]!.capabilities })
-    expect(opts[4]).toMatchObject({ name: 'CustomAgent', description: 'server summary' })
+    expect(opts[4]).toMatchObject({ name: 'CustomAgent', description: '' })
   })
 
   it('shows localized titles and descriptions in English, without internal names', () => {

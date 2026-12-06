@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp/structured"
 )
 
@@ -97,7 +98,7 @@ func TestValidateHumanArtifactContent_allStructured(t *testing.T) {
 			if norm.OutKey != tc.outKey {
 				t.Fatalf("outKey=%q want %q", norm.OutKey, tc.outKey)
 			}
-			if strings.TrimSpace(norm.Content) == "" || strings.TrimSpace(norm.Rendered) == "" {
+			if strings.TrimSpace(norm.Content) == "" || strings.TrimSpace(norm.Rendered(lang.ZH)) == "" {
 				t.Fatalf("empty content/rendered: %+v", norm)
 			}
 		})

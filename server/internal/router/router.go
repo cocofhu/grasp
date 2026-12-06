@@ -582,7 +582,7 @@ func drainMiddleware(h *handlers.Handlers) gin.HandlerFunc {
 		}
 		c.JSON(http.StatusServiceUnavailable, gin.H{
 			"status":                  "shutting_down",
-			"error":                   "服务正在关闭，不接受新请求",
+			"error":                   "the server is shutting down and accepts no new requests",
 			"grace_remaining_seconds": h.Shutdown.GraceRemainingSeconds(),
 		})
 		c.Abort()

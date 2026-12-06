@@ -32,7 +32,7 @@ func ListAgentModels() ([]AgentModel, error) {
 		if strings.TrimSpace(os.Getenv(modelconnection.EnvConfig)) != "" {
 			return nil, err
 		}
-		log.Printf("acp-bridge: provider %s ListModels 失败: %v", p.Name(), err)
+		log.Printf("acp-bridge: provider %s ListModels failed: %v", p.Name(), err)
 		return []AgentModel{}, nil
 	}
 	out := make([]AgentModel, 0, len(catalog))

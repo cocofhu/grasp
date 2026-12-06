@@ -48,13 +48,13 @@ func (f *pointerFile) load(agent provider.Name, cwd string) (string, bool) {
 	raw, err := os.ReadFile(f.path)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			log.Printf("acp: 读取会话指针失败: %v", err)
+			log.Printf("acp: reading the session pointer failed: %v", err)
 		}
 		return "", false
 	}
 	var p sessionPointer
 	if err := json.Unmarshal(raw, &p); err != nil {
-		log.Printf("acp: 会话指针 %s 无法解析，忽略: %v", f.path, err)
+		log.Printf("acp: cannot parse session pointer %s, ignoring it: %v", f.path, err)
 		return "", false
 	}
 	if p.Agent != string(agent) || p.CWD != cwd {
@@ -75,7 +75,7 @@ func (f *pointerFile) store(p sessionPointer) {
 		return
 	}
 	if err := f.write(p); err != nil {
-		log.Printf("acp: 保存会话指针失败: %v", err)
+		log.Printf("acp: saving the session pointer failed: %v", err)
 		return
 	}
 	f.last = p

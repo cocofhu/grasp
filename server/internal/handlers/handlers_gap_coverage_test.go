@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/auth"
+	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -394,7 +395,7 @@ func TestReactReplyClarifyVisitEndedHTTP(t *testing.T) {
 	if body["code"] != "clarify_visit_ended" {
 		t.Fatalf("code=%v body=%s", body["code"], w.Body.String())
 	}
-	if body["error"] != "运行已结束，这条消息没有发送" {
+	if body["error"] != engine.ClarifyVisitEndedMessage {
 		t.Fatalf("error=%v", body["error"])
 	}
 	if body["autoRetryOnResume"] != false {
@@ -485,7 +486,7 @@ func TestResumeRunEngineError(t *testing.T) {
 		ID: "r-running", Status: "running", StartedAt: now,
 		Graph: models.Graph{Nodes: []models.Node{{ID: "in", Type: "input"}}},
 	})
-	if w := h.do(http.MethodPost, "/api/runs/r-running/resume", map[string]string{"nodeId": "in"}); w.Code != http.StatusBadRequest {
+	if w := h.do(http.MethodPost, "/api/runs/r-running/resume", map[string]string{"nodeId": "in"}); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"resume_status_invalid"`) {
 		t.Fatalf("resume running run: %d %s", w.Code, w.Body.String())
 	}
 }

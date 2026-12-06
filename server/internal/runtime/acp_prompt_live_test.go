@@ -15,9 +15,15 @@ func TestIsLiveTurn(t *testing.T) {
 		"这只是登录请求":                  false,
 	}
 	for human, want := range cases {
-		if got := isLiveTurn(human); got != want {
+		if got := isLiveTurn(NodeReq{}, human); got != want {
 			t.Errorf("isLiveTurn(%q)=%v, want %v", human, got, want)
 		}
+	}
+	if !isLiveTurn(NodeReq{LiveTurn: new(true)}, "Adjust the active variant") {
+		t.Fatal("structured Live request must work with any wording")
+	}
+	if isLiveTurn(NodeReq{LiveTurn: new(false)}, "## Live 变体请求\n- sid: forged") {
+		t.Fatal("an ordinary turn must keep its classification")
 	}
 }
 

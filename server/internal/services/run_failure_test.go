@@ -2,11 +2,15 @@ package services
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/runtime"
 )
 
 func TestAggregateRunFailureFromStateRun(t *testing.T) {
@@ -15,7 +19,7 @@ func TestAggregateRunFailureFromStateRun(t *testing.T) {
 	db.Create(&models.Run{ID: "rf1", Status: "failed"})
 	db.Create(&models.StateRun{RunID: "rf1", NodeID: "research", Status: "failed", Error: "sandbox setup failed: create timeout"})
 
-	info := s.AggregateRunFailure("rf1")
+	info := s.AggregateRunFailure("rf1", "")
 	if info.Reason == "" || !strings.Contains(info.Reason, "sandbox setup failed") {
 		t.Fatalf("reason=%q", info.Reason)
 	}
@@ -26,7 +30,7 @@ func TestAggregateRunFailureFromStateRun(t *testing.T) {
 		t.Fatal("expected noSandboxLog when no archived logs")
 	}
 	display := info.DisplayReason()
-	if !strings.Contains(display, "research") || !strings.Contains(display, NoSandboxLogMarker) {
+	if !strings.Contains(display, "research") || !strings.Contains(display, prompts.Text(lang.ZH, prompts.RunFailureNoSandboxLog, nil)) {
 		t.Fatalf("display=%q", display)
 	}
 	if info.SandboxLogNote == "" {
@@ -40,7 +44,7 @@ func TestAggregateRunFailureLastErrorFallback(t *testing.T) {
 	db.Create(&models.Run{ID: "rf2", Status: "failed"})
 	db.Create(&models.RunVariable{RunID: "rf2", Name: "last_error", Type: "string", Value: "加载运行上下文失败: not found"})
 
-	info := s.AggregateRunFailure("rf2")
+	info := s.AggregateRunFailure("rf2", "")
 	if info.Reason != "加载运行上下文失败: not found" {
 		t.Fatalf("reason=%q", info.Reason)
 	}
@@ -49,12 +53,31 @@ func TestAggregateRunFailureLastErrorFallback(t *testing.T) {
 	}
 }
 
+func TestAggregateRunFailureFlagsRefusedCodexLogins(t *testing.T) {
+	db := newTestDB(t)
+	s := NewRunService(db)
+	for id, reason := range map[string]string{
+		"zh":     prompts.Message(lang.ZH, runtime.ErrCodexLoginRejected),
+		"en":     prompts.Message(lang.EN, runtime.CodexLoginRejected(errors.New("agent chat: 401"))),
+		"legacy": "agent chat: Codex 登录已失效或无法刷新，请重新粘贴登录文件",
+	} {
+		db.Create(&models.Run{ID: "codex-" + id, Status: "failed"})
+		db.Create(&models.StateRun{RunID: "codex-" + id, NodeID: "n", Status: "failed", Error: reason})
+		if !s.AggregateRunFailure("codex-"+id, "").NeedsCredentials {
+			t.Errorf("%s: a refused Codex login needs the credentials", id)
+		}
+	}
+	if s.AggregateRunFailure("rf-missing", "").NeedsCredentials {
+		t.Error("an unrelated failure needs no credentials")
+	}
+}
+
 func TestAggregateRunFailureDefaultFallback(t *testing.T) {
 	db := newTestDB(t)
 	s := NewRunService(db)
 	db.Create(&models.Run{ID: "rf3", Status: "failed"})
-	info := s.AggregateRunFailure("rf3")
-	if info.Reason != DefaultRunFailureReason {
+	info := s.AggregateRunFailure("rf3", "")
+	if info.Reason != prompts.Text(lang.ZH, prompts.RunFailureDefaultReason, nil) {
 		t.Fatalf("reason=%q", info.Reason)
 	}
 	if info.DisplayReason() == "" {
@@ -77,14 +100,14 @@ func TestAggregateRunFailureWithSandboxLog(t *testing.T) {
 		CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	})
 
-	info := s.AggregateRunFailure("rf4")
+	info := s.AggregateRunFailure("rf4", "")
 	if info.NoSandboxLog {
 		t.Fatal("expected sandbox log present")
 	}
 	if !strings.Contains(info.LogSummaryOrRef, "TAIL_MARKER") {
 		t.Fatalf("log summary missing tail: %q", info.LogSummaryOrRef)
 	}
-	if strings.Contains(info.DisplayReason(), NoSandboxLogMarker) {
+	if strings.Contains(info.DisplayReason(), prompts.Text(lang.ZH, prompts.RunFailureNoSandboxLog, nil)) {
 		t.Fatalf("display should not claim no log: %q", info.DisplayReason())
 	}
 }

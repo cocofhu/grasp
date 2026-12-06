@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -232,7 +233,7 @@ func TestReviewEnqueueCapacity(t *testing.T) {
 		}
 	}
 	_, err = eng.EnqueueReviewTurnAs("", run.ID, "prop", "overflow", nil, nil, "node", "")
-	if err == nil || !strings.Contains(err.Error(), "已满") {
+	if !errors.Is(err, errReviewQueueFull) {
 		t.Fatalf("expected capacity error on overflow, got %v", err)
 	}
 	close(hold)

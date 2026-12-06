@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -26,7 +27,7 @@ func liveHost(t *testing.T, caps *models.AgentCapabilities, enabled bool) (*Host
 	t.Helper()
 	h := NewHost(&memStore{})
 	tok := grantScope(h, "r1")
-	h.SetActiveNode("r1", "p1", caps)
+	h.SetActiveNode("r1", "p1", caps, "")
 	h.SetActiveReview("r1", caps.ReviewEnabled())
 	u := &fakeLiveUpdater{enabled: enabled, sess: &models.LiveSession{ID: "sid001", State: models.LiveStateReady, Variants: []models.LiveVariant{{N: 1}, {N: 2}}}}
 	h.SetLiveUpdater(u)
@@ -53,7 +54,7 @@ func TestLiveUpdateListedOnlyWhenEnabled(t *testing.T) {
 	}
 	h3 := NewHost(&memStore{})
 	tok3 := grantScope(h3, "r1")
-	h3.SetActiveNode("r1", "p1", capsPreview)
+	h3.SetActiveNode("r1", "p1", capsPreview, "")
 	if listedNames(t, h3, tok3)["live_update"] {
 		t.Fatal("no updater: not listed")
 	}
@@ -96,7 +97,7 @@ func TestLiveUpdateValidation(t *testing.T) {
 	if txt, isErr := liveCall(t, h, "bad-token", `{"session_id":"sid001","state":"ready"}`); !isErr || txt == "" {
 		t.Fatalf("unauthorized txt=%q", txt)
 	}
-	if formatLiveReportResult(nil) != "ok" {
+	if formatLiveReportResult(lang.ZH, nil) != "ok" {
 		t.Fatal("nil session result")
 	}
 }

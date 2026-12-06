@@ -1,0 +1,11 @@
+Current task: Order page
+User requirements and corrections (oldest first; newer corrections win):
+[User requirement · u0] Buttons use a 19px radius, prices in CNY
+
+[User requirement · u1] Switch to the blue theme
+
+[User requirement · u3] Design attached
+
+[User requirement · u2] this turn
+
+Recent messages are in messages; earlier text is behind next_cursor. Judge task progress by the assistant's actual results and the current workspace.

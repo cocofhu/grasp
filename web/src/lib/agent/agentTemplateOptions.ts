@@ -12,7 +12,7 @@ function blankTemplateOption(label: string, subtitle: string): AgentTemplateOpti
 type Translate = (key: string) => string
 type TranslateExists = (key: string) => boolean
 
-/** Built-in templates show localized copy; unknown ids fall back to the server's label and summary. */
+/** Built-in templates show localized copy; an unknown id shows its embedded name. */
 export function buildTemplateOptions(
   rows: AgentTemplate[],
   t: Translate,
@@ -27,8 +27,8 @@ export function buildTemplateOptions(
     const known = te(`${key}.title`)
     out.push({
       id: r.id,
-      name: known ? t(`${key}.title`) : r.roleLabelZh || r.embedName,
-      description: known ? t(`${key}.desc`) : r.summary || '',
+      name: known ? t(`${key}.title`) : r.embedName,
+      description: known ? t(`${key}.desc`) : '',
       capabilities: r.capabilities,
     })
   }

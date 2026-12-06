@@ -9,6 +9,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -21,7 +22,7 @@ func (h *Handlers) PackRunArtifacts(c *gin.Context) {
 	runID := c.Param("id")
 	run, ok := h.Runs.Get(runID)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 
@@ -39,7 +40,7 @@ func (h *Handlers) PackRunArtifacts(c *gin.Context) {
 	// member can still return an error before sending a successful response.
 	archive, err := os.CreateTemp("", "grasp-artifacts-*.zip")
 	if err != nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "artifact_pack_unavailable"})
+		writePublicError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil), nil)
 		return
 	}
 	defer func() { _ = archive.Close(); _ = os.Remove(archive.Name()) }()
@@ -47,7 +48,7 @@ func (h *Handlers) PackRunArtifacts(c *gin.Context) {
 	err = h.writeRunArtifactsZIP(c, archive, dirName, arts)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "artifact_pack_unavailable"})
+		writePublicError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil), nil)
 		return
 	}
 

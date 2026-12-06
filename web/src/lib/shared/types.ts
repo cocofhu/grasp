@@ -1,6 +1,8 @@
 import type { AgentCapabilities, MessageReference, RepoChoice, SessionRepo } from '../api/apiTypes'
 import type { ContextCommand } from '../chat/chatCommands'
 
+export type AgentLanguage = 'zh-CN' | 'en'
+
 export type NodeType =
   | 'input'
   | 'output'
@@ -28,6 +30,8 @@ export interface WFNode {
   checkpoint?: boolean
   /** Agent capabilities snapshotted onto run graphs at run start (never on definitions). */
   caps?: AgentCapabilities
+  /** Language snapshotted onto an Agent node at run start. */
+  language?: AgentLanguage
 }
 
 // FSM 转移类型:正常成功路由 / 失败转移 / 回滚到 checkpoint
@@ -56,6 +60,7 @@ export interface PublishedWorkflowSnapshot {
   description: string
   nodes: WFNode[]
   edges: WFEdge[]
+  language?: WorkflowGraph['language']
 }
 
 export interface WorkflowDefaults {
@@ -88,6 +93,7 @@ export interface Workflow {
   nodes: WFNode[]
   edges: WFEdge[]
   variables?: WorkflowGraph['variables']
+  language?: WorkflowGraph['language']
 }
 
 /** One sandbox OS environment variable (secret values masked as **** on read). */
@@ -152,7 +158,8 @@ export interface AuditEvent {
 export interface AuditFacetRun {
   runId: string
   label: string
-  sub?: string
+  failed: boolean
+  mcp: boolean
 }
 
 export interface AuditFacetNode {
@@ -428,10 +435,12 @@ export interface WorkflowGraph {
   nodes: WFNode[]
   edges: WFEdge[]
   variables?: any[]
+  /** An empty or absent override follows each Agent's language. */
+  language?: AgentLanguage | ''
 }
 
 // ---- field schema for inspector ----
-export type OutputCardTypeTag = '结构化产物' | '自定义产物' | 'Markdown' | '来源失败'
+export type OutputCardTypeTag = 'structured' | 'custom' | 'markdown' | 'failed'
 
 export interface OutputCard {
   index: number
@@ -440,7 +449,7 @@ export interface OutputCard {
   typeTag: OutputCardTypeTag
   status: 'ok' | 'failed'
   errorReason?: string
-  /** Server-issued fail heading (e.g. 缺少可展示产出 / 来源状态失败). */
+  /** Server-issued fail heading, in the run's language. */
   failTitle?: string
   /** Parsed JSON snapshot for structured framework products. */
   jsonSnapshot?: string
@@ -1106,5 +1115,7 @@ export interface Run {
   error?: string
   failedNode?: string
   noSandboxLog?: boolean
+  /** The failure is fixed in the workspace credentials (a refused Codex login). */
+  failureNeedsCredentials?: boolean
   logSummaryOrRef?: string
 }

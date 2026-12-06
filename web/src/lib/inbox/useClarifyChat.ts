@@ -3,6 +3,7 @@ import { useImageAttachments } from '@/lib/composables/useImageAttachments'
 import { isPlatformSlashCommand } from '@/lib/chat/chatCommands'
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { apiErrorText } from '@/lib/api/apiErrors'
 import { expandAutoPhase } from '@/lib/run/takeoverTimeline'
 import {
   dropClarifyOutbox,
@@ -1435,6 +1436,7 @@ function applyRequestRejected(frame: {
   clientMessageId?: string
   code?: string
   message?: string
+  params?: Record<string, unknown>
   autoRetryOnResume?: boolean
 }) {
   const cmid = frame.clientMessageId
@@ -1450,7 +1452,7 @@ function applyRequestRejected(frame: {
     imagesDropped: mine?.imagesDropped,
   }, frame.code === CLARIFY_VISIT_ENDED
     ? visitEndedNotice(frame.autoRetryOnResume)
-    : frame.message || 'error', { autoRetryOnResume: frame.autoRetryOnResume })
+    : apiErrorText(frame, 'error'), { autoRetryOnResume: frame.autoRetryOnResume })
 }
 
 // Turns that ended while this chat was open: an answered send leaves the

@@ -6,6 +6,7 @@ export const repository = "https://github.com/cocofhu/grasp";
 export const strings = {
   "zh-CN": {
     help: "帮助中心",
+    comics: "概念漫画",
     sandbox: "运行环境", capabilities: "工作方式", deploy: "部署",
     config: "配置",
     skip: "跳到正文",
@@ -35,6 +36,7 @@ export const strings = {
   },
   en: {
     help: "Help Center",
+    comics: "Comics",
     sandbox: "Runtimes", capabilities: "How it works", deploy: "Deploy",
     config: "Configuration",
     skip: "Skip to content",
@@ -96,16 +98,18 @@ function header(page, url, t, pair) {
   const home = localized(page.locale, "/");
   const help = localized(page.locale, "/help/");
   const other = page.locale === "en" ? "zh-CN" : "en";
-  const helpCurrent = page.kind === "home" ? "" : ' aria-current="true"';
+  const comic = page.kind === "comic";
+  const helpCurrent = page.kind === "home" || comic ? "" : ' aria-current="true"';
   return `<header class="site-header">
     <div class="site-header__inner">
       ${brand(page.locale, url)}
       <nav class="site-nav" aria-label="${escape(t.primary)}">
         <a class="header-secondary" data-section="solo" href="${url(home)}#solo">${escape(t.capabilities)}</a>
         <a class="header-secondary" data-section="sandbox" href="${url(home)}#sandbox">${escape(t.sandbox)}</a>
-        ${page.kind === "home" ? `<a class="header-secondary" data-section="deploy" href="#deploy">${escape(t.deploy)}</a>`
+        ${page.kind === "home" || comic ? `<a class="header-secondary" data-section="deploy" href="${page.kind === "home" ? "" : url(home)}#deploy">${escape(t.deploy)}</a>`
           : `<a class="header-secondary" href="${url(localized(page.locale, "/help/configuration/"))}">${escape(t.config)}</a>`}
         <a href="${url(help)}"${helpCurrent}>${escape(t.help)}</a>
+        <a data-section="comics" href="${url(home)}#comics"${comic ? ' aria-current="true"' : ""}>${escape(t.comics)}</a>
       </nav>
       <div class="header-actions">
         ${searchButton(t)}
@@ -159,6 +163,7 @@ export function layout(page, url, main) {
   const t = strings[locale];
   const pair = localizedPair(route, locale);
   const home = page.kind === "home";
+  const comic = page.kind === "comic";
   const title = home || /\bGrasp\b/.test(page.title) ? page.title : `${page.title} · Grasp`;
   return `<!doctype html>
 <html lang="${locale}"${home ? ' data-home-entry="1"' : ""}>
@@ -176,13 +181,14 @@ export function layout(page, url, main) {
   ${preloadFonts(url)}
   <link rel="stylesheet" href="${url("/css/tokens.css")}">
   <link rel="stylesheet" href="${url("/css/site.css")}">
-  <link rel="stylesheet" href="${url(home ? "/css/home.css" : "/css/page.css")}">
+  ${comic ? "" : `<link rel="stylesheet" href="${url(home ? "/css/home.css" : "/css/page.css")}">`}
+  ${home || comic ? `<link rel="stylesheet" href="${url("/css/comics.css")}">` : ""}
   <noscript><style>[data-search-open] { display: none; }</style></noscript>
   <script src="${url("/js/locale.js")}" defer></script>
   <script src="${url("/js/docs.js")}" defer></script>
   ${home ? `<script type="module" src="${url("/js/home.js")}"></script>` : ""}
 </head>
-<body class="${home ? "page-home" : page.kind === "hub" ? "page-hub" : "page-doc"}" data-copy="${escape(t.copy)}" data-copied="${escape(t.copied)}" data-copy-error="${escape(t.copyError)}">
+<body class="page-${home || comic || page.kind === "hub" ? page.kind : "doc"}" data-copy="${escape(t.copy)}" data-copied="${escape(t.copied)}" data-copy-error="${escape(t.copyError)}">
   <a class="skip-link" href="#main">${escape(t.skip)}</a>
   ${header(page, url, t, pair)}
   ${main}

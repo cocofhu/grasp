@@ -1,0 +1,5 @@
+{
+  "dial_failed": "Cannot connect to sandbox {{.Sandbox}}: {{.Detail}}",
+  "gateway_full": "The Grasp SSH gateway is at its connection limit. Try again later.",
+  "sandbox_full": "Sandbox {{.Sandbox}} is at its connection limit ({{.Max}})."
+}

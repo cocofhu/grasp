@@ -4,19 +4,18 @@ import (
 	"os"
 	"strings"
 
+	"backend/internal/i18n"
 	"backend/internal/provider/modelconnection"
 )
-
-// codexLoginRepaste is the user-facing text when ChatGPT login is rejected or
-// cannot be refreshed. Keep it identical to the server-side message.
-const codexLoginRepaste = "Codex 登录已失效或无法刷新，请在工作区凭据中用设备码重新登录 ChatGPT，或请重新粘贴登录文件（~/.codex/auth.json）"
 
 func rewriteCodexAuthError(message string) string {
 	if codexAuthRejected(message) {
 		if strings.TrimSpace(os.Getenv(modelconnection.EnvConfig)) != "" {
-			return "Codex 模型连接认证失败，请检查所选模型 API Key"
+			return i18n.T(i18n.CodexConnectionAuthFailed)
 		}
-		return codexLoginRepaste
+		// Grasp recognizes this text in each language: keep it identical to its
+		// runtime.codex_login_rejected catalog entries.
+		return i18n.T(i18n.CodexLoginRepaste)
 	}
 	return message
 }
@@ -26,7 +25,12 @@ func codexAuthRejected(text string) bool {
 	if s == "" {
 		return false
 	}
-	if strings.Contains(text, codexLoginRepaste) || strings.Contains(s, "请重新粘贴登录文件") {
+	for _, repaste := range i18n.All(i18n.CodexLoginRepaste) {
+		if strings.Contains(text, repaste) {
+			return true
+		}
+	}
+	if strings.Contains(s, "请重新粘贴登录文件") {
 		return true
 	}
 	for _, p := range []string{

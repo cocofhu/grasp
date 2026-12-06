@@ -6,7 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/rs/zerolog/log"
 )
@@ -50,8 +52,8 @@ func (c *acpProvider) CheckGit(ctx context.Context, req NodeReq) (out ReactTurn)
 			log.Warn().Str("run", req.RunID).Str("node", req.NodeID).
 				Msg("review confirm git wrap-up skipped: session disconnected")
 		} else {
-			files := formatDirtyFiles(ch)
-			prompt := models.ReviewCommitWrapUpFor(files)
+			files := formatDirtyFiles(req.Language, ch)
+			prompt := models.ReviewCommitWrapUpFor(req.Language, files)
 			chatCtx, cancel := c.turnCtx(ctx, req)
 			res, err := c.streamChat(chatCtx, sess.acp, req, prompt, nil)
 			cancel()
@@ -131,7 +133,7 @@ func repoNeedsWrapUp(dirtyFlag bool, unpushedCount, ahead int, pushed bool, comm
 
 // formatDirtyFiles lists changed paths in dirty working trees for the wrap-up
 // prompt (relative to the session baseline, including untracked files).
-func formatDirtyFiles(ch *sandbox.Changes) string {
+func formatDirtyFiles(l lang.Tag, ch *sandbox.Changes) string {
 	if ch == nil {
 		return ""
 	}
@@ -145,22 +147,22 @@ func formatDirtyFiles(ch *sandbox.Changes) string {
 			if b.Len() > 0 {
 				b.WriteByte('\n')
 			}
-			fmt.Fprintf(&b, "仓 `%s` (`%s`):\n", r.Name, r.Path)
-			listed += writeDirtyFileLines(&b, r.ChangedFiles, listed)
+			b.WriteString(prompts.Text(l, prompts.RuntimeReviewRepo, prompts.Args{"Name": r.Name, "Path": r.Path}))
+			listed += writeDirtyFileLines(l, &b, r.ChangedFiles, listed)
 		}
 		return strings.TrimRight(b.String(), "\n")
 	}
 	if ch.Dirty {
-		writeDirtyFileLines(&b, ch.ChangedFiles, 0)
+		writeDirtyFileLines(l, &b, ch.ChangedFiles, 0)
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
 
-func writeDirtyFileLines(b *strings.Builder, files []sandbox.ChangedFile, already int) int {
+func writeDirtyFileLines(l lang.Tag, b *strings.Builder, files []sandbox.ChangedFile, already int) int {
 	wrote := 0
 	for _, f := range files {
 		if already+wrote >= reviewDirtyFileCap {
-			fmt.Fprintf(b, "- …另有未列出的改动\n")
+			b.WriteString(prompts.Text(l, prompts.RuntimeReviewMore, nil))
 			return wrote + 1
 		}
 		if strings.TrimSpace(f.Path) == "" {
@@ -174,7 +176,7 @@ func writeDirtyFileLines(b *strings.Builder, files []sandbox.ChangedFile, alread
 		wrote++
 	}
 	if wrote == 0 {
-		b.WriteString("- (git status dirty,未能列出具体文件)\n")
+		b.WriteString(prompts.Text(l, prompts.RuntimeReviewUnlisted, nil))
 		wrote++
 	}
 	return wrote

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
@@ -57,7 +58,7 @@ func publicLiveSessionsBody(h *Handlers, runID, nodeID string) gin.H {
 // reply permission, writing the error response itself when it fails.
 func (h *Handlers) publicLiveLookup(c *gin.Context, token string) (*gateshare.LookupResult, bool) {
 	if h.GateShare == nil || h.Eng == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unavailable"})
+		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.LiveUnavailable, "Live variants are unavailable", nil), "unavailable", nil)
 		return nil, false
 	}
 	token = strings.TrimSpace(token)
@@ -100,12 +101,12 @@ func (h *Handlers) PublicLiveDiscardAll(c *gin.Context) {
 		return
 	}
 	if !h.checkPublicCSRF(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "csrf", "message": "请求未通过安全校验"})
+		writePublicError(c, errPublicCSRF, nil)
 		return
 	}
 	var body publicCancelBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
 	lookup, ok := h.publicLiveLookup(c, body.Token)
@@ -113,7 +114,7 @@ func (h *Handlers) PublicLiveDiscardAll(c *gin.Context) {
 		return
 	}
 	if !gateshare.Allow(lookup.Link.PermissionPreset, gateshare.ActionLive) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "permission_denied", "message": "当前链接权限不允许操作 Live 变体"})
+		writePublicError(c, errPublicLiveDenied, nil)
 		return
 	}
 	lane, ok := h.requestLane(c, body.Token, lookup)

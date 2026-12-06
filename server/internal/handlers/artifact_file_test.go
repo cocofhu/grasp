@@ -32,7 +32,7 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	}
 	h.host.SetArtifactFiles(delivery)
 	token := mcptest.Grant(h.host, "solo-files")
-	h.host.SetActiveNode("solo-files", "solo", nil)
+	h.host.SetActiveNode("solo-files", "solo", nil, "")
 	call := func(tool string, args map[string]any, credential string) (models.ArtifactAttachment, bool, int) {
 		t.Helper()
 		request, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}})

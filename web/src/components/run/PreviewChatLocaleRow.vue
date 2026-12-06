@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { locale, setLocale, type AppLocale } from '@/lib/shared/locale'
+import { LANGUAGE_NAMES, locale, setLocale, type AppLocale } from '@/lib/shared/locale'
 
 const { t } = useI18n()
 const labelId = useId()
 
 const options: { value: AppLocale; label: string; testId: string }[] = [
-  { value: 'en', label: 'English', testId: 'preview-chat-locale-en' },
-  { value: 'zh-CN', label: '中文', testId: 'preview-chat-locale-zh' },
+  { value: 'en', label: LANGUAGE_NAMES.en, testId: 'preview-chat-locale-en' },
+  { value: 'zh-CN', label: LANGUAGE_NAMES['zh-CN'], testId: 'preview-chat-locale-zh' },
 ]
 
 function choose(next: AppLocale) {

@@ -1,9 +1,10 @@
 package engine
 
 import (
-	"fmt"
+	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 )
@@ -29,15 +30,15 @@ func (e *Engine) normalizeLaunchModel(graph *models.Graph, launch LaunchChoice) 
 	}
 	node := firstClarifySuccessNode(graph)
 	if node == nil {
-		return LaunchChoice{}, fmt.Errorf("这次工作流不是从澄清对话开始，不能指定启动模型")
+		return LaunchChoice{}, apperr.New(http.StatusBadRequest, apperr.LaunchModelNotClarify, "this workflow does not start with a clarification, so a launch model cannot be chosen", nil)
 	}
 	if e.skills == nil {
-		return LaunchChoice{}, fmt.Errorf("无法校验启动模型")
+		return LaunchChoice{}, apperr.New(http.StatusServiceUnavailable, apperr.LaunchModelUnverifiable, "the launch model cannot be verified", nil)
 	}
 	profile := models.AgentProfile(node.Config)
 	agent, ok := e.skills.Get(profile)
 	if !ok {
-		return LaunchChoice{}, fmt.Errorf("节点 %s 的 Agent %s 不存在", node.ID, profile)
+		return LaunchChoice{}, errNodeAgentMissing(node.ID, profile)
 	}
 	// Launch choices follow the same workspace model inheritance as execution.
 	if catalog, ok := e.skills.(interface {

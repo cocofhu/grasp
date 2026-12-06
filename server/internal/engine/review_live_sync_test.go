@@ -150,7 +150,7 @@ func TestWriteArtifactSyncsOutputsAndPendingBodyMd(t *testing.T) {
 		Actions: []models.GateAction{{ID: "approve", Label: "批准"}},
 	})
 	tok := grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, "page", capsPage)
+	eng.host.SetActiveNode(runID, "page", capsPage, "")
 	eng.host.SetActiveReview(runID, true)
 
 	if _, err := eng.host.WriteArtifact(runID, tok, "page", mcp.PageArtifactName, newHTML, "html"); err != nil {
@@ -242,7 +242,7 @@ func TestSyncAfterPrimaryArtifactWriteSkipsNonPrimaryAndNonWaiting(t *testing.T)
 		Outputs: map[string]any{"page": old},
 	})
 	tok := grantRunScope(t, eng, runID)
-	eng.host.SetActiveNode(runID, "page", capsPage)
+	eng.host.SetActiveNode(runID, "page", capsPage, "")
 
 	// Non-primary name: store updates, outputs untouched.
 	if _, err := eng.host.WriteArtifact(runID, tok, "page", "notes.md", "hello", "markdown"); err != nil {
@@ -298,7 +298,7 @@ func TestSyncAfterPrimaryArtifactWriteStructuredProduct(t *testing.T) {
 	})
 	tok := grantRunScope(t, eng, runID)
 	eng.host.SetActiveReview(runID, true)
-	eng.host.SetActiveNode(runID, "research", capsResearch)
+	eng.host.SetActiveNode(runID, "research", capsResearch, "")
 
 	if _, err := eng.host.WriteArtifact(runID, tok, "research", mcp.ResearchArtifactName, newJSON, "json"); err != nil {
 		t.Fatal(err)

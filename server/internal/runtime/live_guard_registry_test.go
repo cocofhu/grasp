@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
@@ -53,7 +54,7 @@ func TestProviderRegistryLiveGuardRoutesToParkedBackend(t *testing.T) {
 	if sids, parked, err := reg.LiveMarkerSIDs(ctx, "run", "node"); err != nil || !parked || len(sids) != 0 {
 		t.Fatalf("tracked examples were not baselined through registry: %v %v %v", sids, parked, err)
 	}
-	reg.InstallLiveGuard(ctx, "run", "node")
+	reg.InstallLiveGuard(ctx, "run", "node", lang.ZH)
 	hook, err := os.ReadFile(filepath.Join(repo, ".git", "hooks", "pre-commit"))
 	if err != nil || !strings.Contains(string(hook), "grasp-live-guard") {
 		t.Fatalf("registry did not install the parked backend's guard: %v", err)
@@ -97,7 +98,7 @@ func TestProviderRegistryLiveGuardMissingOrUnavailableWorkspace(t *testing.T) {
 	if sids, parked, err := reg.LiveMarkerSIDs(ctx, "run", "missing"); err != nil || parked || sids != nil {
 		t.Fatalf("missing session: %v %v %v", sids, parked, err)
 	}
-	reg.InstallLiveGuard(ctx, "run", "missing")
+	reg.InstallLiveGuard(ctx, "run", "missing", lang.ZH)
 	restore := sandbox.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, "bash", "-s")
 		cmd.Stdin = stdin

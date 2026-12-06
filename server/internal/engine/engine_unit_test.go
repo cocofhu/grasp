@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -112,26 +113,26 @@ func TestComputeRunTitle(t *testing.T) {
 	if got := computeRunTitle(models.Graph{Variables: []models.Variable{{Name: "b", Type: "bool", Ask: true}}}, []models.RunVariable{{Name: "b", Type: "bool", Value: false}}); got != "false" {
 		t.Fatalf("bool false: got %q", got)
 	}
-	if got := varValueToTitleString(true, "bool"); got != "true" {
+	if got := varValueToTitleString(lang.ZH, true, "bool"); got != "true" {
 		t.Fatalf("bool stringify: got %q", got)
 	}
-	if got := varValueToTitleString(float64(3.5), "number"); got != "3.5" {
+	if got := varValueToTitleString(lang.ZH, float64(3.5), "number"); got != "3.5" {
 		t.Fatalf("number stringify: got %q", got)
 	}
 	comp := map[string]any{
 		"text":   "看看怎么支持登录",
 		"images": []any{map[string]any{"data": "x", "mimeType": "image/png"}},
 	}
-	if got := varValueToTitleString(comp, "paragraph"); got != "看看怎么支持登录 · 1图" {
+	if got := varValueToTitleString(lang.ZH, comp, "paragraph"); got != "看看怎么支持登录 · 1图" {
 		t.Fatalf("composite title: got %q", got)
 	}
-	if got := varValueToTitleString(map[string]any{
+	if got := varValueToTitleString(lang.ZH, map[string]any{
 		"text":   "",
 		"images": []any{map[string]any{"data": "x", "mimeType": "image/png"}},
 	}, "paragraph"); got != "1张图" {
 		t.Fatalf("images-only title: got %q", got)
 	}
-	if got := varValueToTitleString(map[string]any{"foo": "bar"}, "string"); got != "" {
+	if got := varValueToTitleString(lang.ZH, map[string]any{"foo": "bar"}, "string"); got != "" {
 		t.Fatalf("non-composite map should not become a title: got %q", got)
 	}
 

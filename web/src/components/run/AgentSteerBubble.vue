@@ -30,12 +30,24 @@ const images = computed(() => {
     }))
 })
 
+// The attachment line steerText (and the server's SteerText) appends, in
+// either language; its image count is drawn as thumbnails instead.
+const ATTACHMENT_LINES = [
+  { line: /(?:^|\n)\[附件\] ([^\n]*)$/u, separator: '、', images: /^图片 ×\d+$/u, label: '[附件]' },
+  { line: /(?:^|\n)\[attachments\] ([^\n]*)$/u, separator: ', ', images: /^\d+ images?$/u, label: '[attachments]' },
+]
+
 const bodyText = computed(() => {
   if (!props.imageUrls.length) return props.text
-  return props.text
-    .replace(/(?:、)?图片 ×\d+/gu, '')
-    .replace(/(?:^|\n)\[附件\]\s*$/u, '')
-    .trim()
+  for (const format of ATTACHMENT_LINES) {
+    const m = props.text.match(format.line)
+    if (!m) continue
+    const kept = m[1].split(format.separator).filter((part) => !format.images.test(part.trim()))
+    const head = props.text.slice(0, m.index)
+    return (kept.length ? `${head}\n${format.label} ${kept.join(format.separator)}` : head).trim()
+  }
+  // Older steers appended the image count inline, without an attachment line.
+  return props.text.replace(/(?:、)?图片 ×\d+/gu, '').trim()
 })
 const hasBody = computed(() => bodyText.value.trim() !== '')
 const html = computed(() => renderChatMarkdown(bodyText.value))

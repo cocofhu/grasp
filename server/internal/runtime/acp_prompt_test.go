@@ -4,9 +4,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
+
+// zhText is the default-language entry a request without a language gets.
+func zhText(key prompts.Key) string { return prompts.Text(lang.ZH, key, nil) }
 
 func TestBuildAgentPromptAuto(t *testing.T) {
 	p := newACPProvider(mcp.NewHost(newMemStore()), Options{}).(*acpProvider)
@@ -18,10 +23,10 @@ func TestBuildAgentPromptAuto(t *testing.T) {
 	for _, want := range []string{
 		"USER_GOAL",
 		"`plan.json`",
-		models.SchemaContract(models.SchemaImplementationResult),
-		models.PlanProgressContract,
-		models.PreviewContract,
-		models.OutcomeContract,
+		models.SchemaContract(lang.ZH, models.SchemaImplementationResult),
+		zhText(prompts.ContractPlanProgress),
+		zhText(prompts.ContractPreview),
+		zhText(prompts.ContractOutcome),
 		"/root/workspace/web/",
 		"/root/workspace/api/",
 	} {
@@ -29,7 +34,7 @@ func TestBuildAgentPromptAuto(t *testing.T) {
 			t.Errorf("auto prompt missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{models.ClarifyContract, "以下是本次运行输入", models.PreviewPageControlContract} {
+	for _, unwanted := range []string{zhText(prompts.ContractClarify), "以下是本次运行输入", zhText(prompts.ContractPreviewPageControl)} {
 		if strings.Contains(got, strings.TrimSpace(unwanted)) {
 			t.Errorf("auto prompt must not carry %q", unwanted)
 		}
@@ -47,18 +52,18 @@ func TestBuildAgentPromptClarify(t *testing.T) {
 		"CLARIFY_GOAL",
 		"以下是本次运行输入",
 		"邮箱验证码登录",
-		models.SchemaContract(models.SchemaClarifiedRequirement),
-		models.SchemaContract(models.SchemaPlan),
-		models.ClarifyContract,
-		models.PreviewContract,
-		models.PreviewPageControlContract,
-		models.PreviewLiveIndex,
+		models.SchemaContract(lang.ZH, models.SchemaClarifiedRequirement),
+		models.SchemaContract(lang.ZH, models.SchemaPlan),
+		zhText(prompts.ContractClarify),
+		zhText(prompts.ContractPreview),
+		zhText(prompts.ContractPreviewPageControl),
+		zhText(prompts.ContractPreviewLiveIndex),
 	} {
 		if !strings.Contains(got, strings.TrimSpace(want)) {
 			t.Errorf("clarify prompt missing %q", want)
 		}
 	}
-	if strings.Contains(got, strings.TrimSpace(models.OutcomeContract)) {
+	if strings.Contains(got, strings.TrimSpace(zhText(prompts.ContractOutcome))) {
 		t.Error("clarify opening prompt must not carry the outcome contract")
 	}
 }
@@ -78,7 +83,7 @@ func TestBuildAgentPromptBrowserUploadRequiresPreviewAndBrowserMCP(t *testing.T)
 		t.Run(tc.name, func(t *testing.T) {
 			req := NodeReq{Caps: tc.caps, Config: map[string]any{"agent_profile": tc.profile}}
 			prompt := p.buildAgentPrompt(req, nil, nil)
-			if got := strings.Contains(prompt, strings.TrimSpace(models.BrowserUploadContract)); got != tc.want {
+			if got := strings.Contains(prompt, strings.TrimSpace(zhText(prompts.ContractBrowserUpload))); got != tc.want {
 				t.Errorf("browser upload contract present = %v, want %v", got, tc.want)
 			}
 		})
@@ -86,10 +91,10 @@ func TestBuildAgentPromptBrowserUploadRequiresPreviewAndBrowserMCP(t *testing.T)
 }
 
 func TestCapabilityContractsEmpty(t *testing.T) {
-	if got := capabilityContracts(nil); got != "" {
+	if got := capabilityContracts(lang.ZH, nil); got != "" {
 		t.Errorf("nil caps contracts = %q", got)
 	}
-	if got := capabilityContracts(testPlainCaps); got != "" {
+	if got := capabilityContracts(lang.ZH, testPlainCaps); got != "" {
 		t.Errorf("plain caps contracts = %q", got)
 	}
 }
@@ -113,7 +118,7 @@ func TestReviewCapabilityExtras(t *testing.T) {
 		t.Errorf("review off must yield no extras: %q", got)
 	}
 	design := reviewCapabilityExtras(NodeReq{Caps: testTestReviewCaps})
-	if !strings.HasPrefix(design, models.ReviewCapabilityDesignContract) {
+	if !strings.HasPrefix(design, zhText(prompts.ContractReviewCapabilityDesign)) {
 		t.Errorf("non-committing Agent should get the design note: %q", design)
 	}
 	if !strings.Contains(design, "page_state") {
@@ -122,7 +127,7 @@ func TestReviewCapabilityExtras(t *testing.T) {
 	commits := &models.AgentCapabilities{Interaction: models.InteractionAuto, Review: true,
 		Writes: []models.ProductWrite{{Schema: models.SchemaImplementationResult, Required: true}}}
 	dev := reviewCapabilityExtras(NodeReq{Caps: commits})
-	if !strings.HasPrefix(dev, models.ReviewCapabilityDevContract) || strings.Contains(dev, "page_state") {
+	if !strings.HasPrefix(dev, zhText(prompts.ContractReviewCapabilityDev)) || strings.Contains(dev, "page_state") {
 		t.Errorf("committing Agent without preview: %q", dev)
 	}
 }

@@ -1,0 +1,508 @@
+{
+  "number": 12,
+  "season": 3,
+  "title": {"zh-CN": "节点、变量与连线", "en": "Nodes, variables, and connections"},
+  "description": {"zh-CN": "安排每一步的输入、输出和跳转条件。", "en": "Define each step's inputs, outputs, and routing conditions."},
+  "episodes": [
+    {
+      "id": "221",
+      "zh-CN": {
+        "title": "6 大节点全家福",
+        "summary": "画布仅6种：输入、Agent、门禁、分支、赋值、输出！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "工具箱这6个节点底下，还藏二十个隐藏款吗？"]],
+          [["Claude娘", "就6种！输入、Agent、门禁、分支、赋值、输出！"]],
+          [["Gemini娘", "收需求、干实活、拍板、选路、记变量、交成果，齐活！"]],
+          [["Claude娘", "少即是多，6块积木搭遍研发流水线！"]]
+        ]
+      },
+      "en": {
+        "title": "All 6 Canvas Nodes",
+        "summary": "Just 6 canvas nodes cover it all: Input, Agent, Gate, Branch, Set Var, Output!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Are twenty secret advanced nodes hiding below these six toolbar blocks?"]],
+          [["Claude-chan", "Only six! Input, Agent, Gate, Branch, Set Var, and Output!"]],
+          [["Gemini-chan", "Intake, build, approve, route, store vars, deliver—all six covered!"]],
+          [["Claude-chan", "Less is more—six building blocks cover every engineering pipeline!"]]
+        ]
+      }
+    },
+    {
+      "id": "222",
+      "zh-CN": {
+        "title": "输入节点接住大白话",
+        "summary": "输入节点打包原始需求、仓库与参数，大白话直接启动全流！",
+        "sheet": {"width": 1600, "height": 1228, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 517], [801, 623, 767, 517]]},
+        "dialogue": [
+          [["豆包娘", "我就打句大白话选个仓，它咋变成流程数据的？"]],
+          [["GLM娘", "全靠起点输入节点，帮你把话和仓库打包进线！"]],
+          [["豆包娘", "怪不得不用填一堆表，原来起点有专属接待员！"]],
+          [["Claude娘", "首页只管说人话，输入节点负责标准开场！"]]
+        ]
+      },
+      "en": {
+        "title": "Plain English In",
+        "summary": "The Input node bundles raw prompts, repos, and params to launch any flow!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["Doubao-chan", "I just typed plain words and picked a repo—how does it start?"]],
+          [["GLM-chan", "The Input node wraps your request, repo, and params onto the line!"]],
+          [["Doubao-chan", "No wonder I skipped endless forms—Input greets everything at gate one!"]],
+          [["Claude-chan", "Talk naturally on Home; the Input node standardizes every kickoff!"]]
+        ]
+      }
+    },
+    {
+      "id": "223",
+      "zh-CN": {
+        "title": "启动前弹窗「询问」",
+        "summary": "变量勾ask配必填与下拉单选，启动前自动弹窗收齐！",
+        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 513], [800, 622, 768, 513]]},
+        "dialogue": [
+          [["DeepSeek娘", "总忘填P0还是P1和工单号，能开跑前弹窗逼填吗？"]],
+          [["Claude娘", "工作流变量勾`ask`，配上必填和`select`下拉框！"]],
+          [["GLM娘", "下拉单选零拼错，情报不齐压根不发车呢～"]],
+          [["Claude娘", "靠嘴催次次忘，勾上`ask`启动前自动收齐！"]]
+        ]
+      },
+      "en": {
+        "title": "Pre-Run Ask Prompts",
+        "summary": "Mark variables with ask, required, and select dropdowns to gather inputs upfront!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Everyone forgets severity and ticket ID—can a popup require them first?"]],
+          [["Claude-chan", "Enable ask on workflow vars, mark Required, and add a select menu!"]],
+          [["GLM-chan", "Zero typos with dropdowns, and the train won't leave missing info!"]],
+          [["Claude-chan", "Manual reminders fail; ask collects every required field before launch!"]]
+        ]
+      }
+    },
+    {
+      "id": "224",
+      "zh-CN": {
+        "title": "变量、输出、产物别混",
+        "summary": "变量存全局便签、输出传交接短标、产物装带版本大文件！",
+        "sheet": {"width": 1600, "height": 1243, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 532], [801, 623, 767, 532]]},
+        "dialogue": [
+          [["DeepSeek娘", "变量、节点输出、产物长太像，老塞错框咋分呀？"]],
+          [["Kimi娘", "变量全局共享，输出交接短标，产物存版本大文件。"]],
+          [["DeepSeek娘", "哇！短值走变量输出，大报告原稿全进产物袋！"]],
+          [["Claude娘", "便签全局、短标交接、档案袋存大件，各归其位！"]]
+        ]
+      },
+      "en": {
+        "title": "Vars vs. Outputs vs. Artifacts",
+        "summary": "Global sticky notes for vars, short flags for outputs, versioned files for artifacts!",
+        "sheet": {"width": 1600, "height": 1282, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 523], [801, 623, 767, 523]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Vars, node outputs, artifacts—they look identical! Which goes where?"]],
+          [["Kimi-chan", "Vars stay global, outputs pass short flags, artifacts store versioned files."]],
+          [["DeepSeek-chan", "Aha! Short values go in vars or outputs; big reports in artifacts!"]],
+          [["Claude-chan", "Sticky notes, short batons, versioned folders—everything has its exact home!"]]
+        ]
+      }
+    },
+    {
+      "id": "225",
+      "zh-CN": {
+        "title": "全局便签大家抄",
+        "summary": "工作流变量全局可见，环境变量填变量占位符即可随处引用！",
+        "sheet": {"width": 1600, "height": 1244, "panels": [[32, 110, 768, 515], [800, 110, 768, 515], [32, 625, 768, 531], [800, 625, 768, 531]]},
+        "dialogue": [
+          [["DeepSeek娘", "三站都要读启动环境名，得一站站传小纸条吗？"]],
+          [["Kimi娘", "存工作流变量！环境变量写`${vars.名}`全局直读。"]],
+          [["DeepSeek娘", "改一次启动值全流同步，再也不用传纸条啦！"]],
+          [["千问娘", "公共情报贴白板，变量随手抄，省力不传歪。"]]
+        ]
+      },
+      "en": {
+        "title": "Shared Global Vars",
+        "summary": "Workflow vars are globally visible—reference ${vars.name} anywhere without copying!",
+        "sheet": {"width": 1600, "height": 1279, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 521], [800, 622, 768, 521]]},
+        "dialogue": [
+          [["DeepSeek-chan", "All three stations need the env name—do I copy notes everywhere?"]],
+          [["Kimi-chan", "Save it as a workflow var! Reference ${vars.name} in any env field."]],
+          [["DeepSeek-chan", "Change it once at launch and every station syncs—no paper notes!"]],
+          [["Qwen-chan", "Pin shared context on the board—everyone reads cleanly without drift."]]
+        ]
+      }
+    },
+    {
+      "id": "226",
+      "zh-CN": {
+        "title": "赋值节点悄悄改标签",
+        "summary": "半路改变量用set_var赋值节点，零Token喂分支！",
+        "sheet": {"width": 1600, "height": 1266, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 556], [800, 622, 768, 556]]},
+        "dialogue": [
+          [["DeepSeek娘", "半路改个变量值，也要烧Token请Agent吗？"]],
+          [["千问娘", "别烧钱！放个`set_var`赋值节点专改变量喂分支！"]],
+          [["DeepSeek娘", "一分Token不花就秒拐进严检道，太省啦！"]],
+          [["Claude娘", "动脑找Agent，改标签找`set_var`，好钢用刀刃！"]]
+        ]
+      },
+      "en": {
+        "title": "Zero-Token set_var Node",
+        "summary": "Flip flags mid-flow with a set_var node—zero tokens spent before branching!",
+        "sheet": {"width": 1600, "height": 1256, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 546], [800, 622, 768, 546]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Do I really have to burn LLM tokens just to flip one variable?"]],
+          [["Qwen-chan", "Save your tokens! Drop a set_var node to update flags for branches!"]],
+          [["DeepSeek-chan", "Zero tokens, instant turn into the QA lane—that's so thrifty!"]],
+          [["Claude-chan", "Use Agents for thinking and set_var for flags—spend smart!"]]
+        ]
+      }
+    },
+    {
+      "id": "227",
+      "zh-CN": {
+        "title": "分支节点当交警",
+        "summary": "branch分支节点按条件分流，未命中稳走else兜底！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "高优单要多跑安全评审，普通单直交，咋拐弯呀？"]],
+          [["千问娘", "放`branch`当交警！按条件分道，没命中统一走`else`！"]],
+          [["DeepSeek娘", "连兜底`else`都备齐了，再也不怕半路迷路！"]],
+          [["GPT娘", "高优严审、常规直通、兜底`else`，路口清静多了。"]]
+        ]
+      },
+      "en": {
+        "title": "Branch Traffic Cop",
+        "summary": "Use branch nodes to route by condition and catch everything else cleanly!",
+        "sheet": {"width": 1600, "height": 1236, "panels": [[32, 110, 768, 526], [800, 110, 768, 526], [32, 636, 768, 512], [800, 636, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "P0 tickets need security review while normal ones ship—how do we split?"]],
+          [["Qwen-chan", "Put branch on traffic duty! Match conditions, and route leftovers via else!"]],
+          [["DeepSeek-chan", "Even unmatched runs catch the else lane—nobody ever gets stranded!"]],
+          [["GPT-chan", "Strict lane for P0, fast lane for normal, else fallback—nice and quiet."]]
+        ]
+      }
+    },
+    {
+      "id": "228",
+      "zh-CN": {
+        "title": "自动双出口",
+        "summary": "声明带判定测试或评审产物，画布自动长出双具名出口！",
+        "sheet": {"width": 1600, "height": 1352, "panels": [[32, 110, 768, 511], [800, 110, 768, 511], [32, 621, 768, 643], [800, 621, 768, 643]]},
+        "dialogue": [
+          [["DeepSeek娘", "咦！我啥也没画，咋自己长出俩出口圆点呀？"]],
+          [["Claude娘", "声明带判定产物，画布自动长出通过/不通过双出口！"]],
+          [["Grok娘", "绿门放行红门打回，连反都难，省得你手抖！"]],
+          [["Claude娘", "产物带判定，画布自动长双门，天生一对！"]]
+        ]
+      },
+      "en": {
+        "title": "Auto Pass/Fail Exits",
+        "summary": "Declare a verdict test or review artifact and the canvas spawns Pass/Fail exits!",
+        "sheet": {"width": 1600, "height": 1390, "panels": [[32, 110, 768, 511], [800, 110, 768, 511], [32, 621, 768, 633], [800, 621, 768, 633]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Whoa! I didn't add ports—why did two exits sprout by themselves?"]],
+          [["Claude-chan", "Declare a verdict artifact and the canvas auto-grows Pass and Fail ports!"]],
+          [["Grok-chan", "Green passes, red bounces back—hard to wire wrong even with shaky hands!"]],
+          [["Claude-chan", "Verdict artifacts and dual canvas ports are a match made in heaven!"]]
+        ]
+      }
+    },
+    {
+      "id": "229",
+      "zh-CN": {
+        "title": "门禁按钮连铁轨",
+        "summary": "人工门禁每个按钮绑定专属具名出口，点击即按连线变轨！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "按钮配好啦，老板点完引擎咋知道往哪开呀？"]],
+          [["Claude娘", "每个门禁按钮对应一个具名出口，连哪轨就开哪！"]],
+          [["GPT娘", "我点打回，道岔自动切轨，回去改吧。"]],
+          [["Claude娘", "按钮即道岔，连线即去向，一点精准变轨！"]]
+        ]
+      },
+      "en": {
+        "title": "Gate Buttons Switch Tracks",
+        "summary": "Every Human Gate button maps to its own named exit—one click routes cleanly!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Buttons are ready—how does the engine know where each click routes?"]],
+          [["Claude-chan", "Each gate button binds to a named exit—wire the track, set the route!"]],
+          [["GPT-chan", "I clicked Reject—the switch flipped itself. Back to editing you go."]],
+          [["Claude-chan", "Buttons are track switches, edges are destinations—one click shifts rails!"]]
+        ]
+      }
+    },
+    {
+      "id": "230",
+      "zh-CN": {
+        "title": "啥是「具名出口」",
+        "summary": "具名出口即名牌门，结束按action认牌精准放行！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "具名出口听着像魔法咒语，到底是个啥呀？"]],
+          [["Claude娘", "就是贴名牌的门！结束写暗号进action走对应线！"]],
+          [["DeepSeek娘", "原来是对暗号开门！认牌放行绝不走错间！"]],
+          [["Kimi娘", "写啥名走啥门，具名出口零含糊。"]]
+        ]
+      },
+      "en": {
+        "title": "What Are Named Exits",
+        "summary": "Named exits are labeled doors—outputs.action picks the exact outgoing track!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Named Exit sounds like arcane magic—what does it actually mean?"]],
+          [["Claude-chan", "Just doors with nameplates! Write the code to action, take that door!"]],
+          [["DeepSeek-chan", "Oh, it's a secret handshake! Match the nameplate, zero wrong turns!"]],
+          [["Kimi-chan", "Write the name, walk that door—zero ambiguity with named exits."]]
+        ]
+      }
+    },
+    {
+      "id": "231",
+      "zh-CN": {
+        "title": "三种颜色的线",
+        "summary": "三色连线各司其职：绿推进、黄回滚返工、红失败兜底！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "成功、失败、回滚三根线咋配？剪错会炸吗？"]],
+          [["Claude娘", "绿推进、黄回滚返工、红失败兜底！"]],
+          [["Grok娘", "进退有道，挂了也有红线兜底，总算像样了！"]],
+          [["Claude娘", "绿推、黄返、红兜底，三线配齐进退自如！"]]
+        ]
+      },
+      "en": {
+        "title": "Three Edge Colors",
+        "summary": "Three edge types do distinct jobs: green advances, yellow rolls back, red rescues!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Green, yellow, and red wires—will cutting the wrong one blow up?!"]],
+          [["Claude-chan", "Green moves forward, yellow loops back for rework, red catches crashes!"]],
+          [["Grok-chan", "Advance, rewind, plus a red safety net—now that's proper engineering!"]],
+          [["Claude-chan", "Green forward, yellow rewind, red fallback—total control in every state!"]]
+        ]
+      }
+    },
+    {
+      "id": "232",
+      "zh-CN": {
+        "title": "条件守卫",
+        "summary": "when守卫支持逻辑、查文件存在与读JSON硬卡数值！",
+        "sheet": {"width": 1600, "height": 1252, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 542], [800, 622, 768, 542]]},
+        "dialogue": [
+          [["DeepSeek娘", "`when`守卫就只能写`a == b`这种简单等式吧？"]],
+          [["Kimi娘", "逻辑运算、查文件存在、抠JSON数值全支持！"]],
+          [["Grok娘", "72分想蒙混？直接掏报告肚里数字把你拦死！"]],
+          [["DeepSeek娘", "查变量、验文件、抠JSON数，这门卫太硬核啦！"]]
+        ]
+      },
+      "en": {
+        "title": "Smart When Guards",
+        "summary": "when guards handle logic ops, file existence checks, and real JSON numeric thresholds!",
+        "sheet": {"width": 1600, "height": 1291, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 533], [800, 622, 768, 533]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Can a when guard only handle simple checks like a == b?"]],
+          [["Kimi-chan", "Full logic ops, file exists checks, and JSON field comparisons all work!"]],
+          [["Grok-chan", "Trying to sneak a 72 past? This gate reads raw numbers straight out!"]],
+          [["DeepSeek-chan", "Checks vars, files, and real JSON numbers—what a hardcore bouncer!"]]
+        ]
+      }
+    },
+    {
+      "id": "233",
+      "zh-CN": {
+        "title": "条件写错宁拦勿放",
+        "summary": "条件守卫fail-closed：语法错或变量缺一律拦！",
+        "sheet": {"width": 1600, "height": 1242, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 532], [800, 622, 768, 532]]},
+        "dialogue": [
+          [["DeepSeek娘", "完了！`when`变量名拼错或没生成，会放过去上线吗？！"]],
+          [["Claude娘", "别怕！fail-closed：错或缺变量直接拦！"]],
+          [["DeepSeek娘", "呼！宁可拦住等我修拼写，也不让带病代码溜过！"]],
+          [["GPT娘", "工程安全头号铁律：看不懂的门，一律不开。"]]
+        ]
+      },
+      "en": {
+        "title": "Fail-Closed Safety Guards",
+        "summary": "when guards are fail-closed: syntax typos or missing variables always stay blocked!",
+        "sheet": {"width": 1600, "height": 1280, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 522], [800, 622, 768, 522]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Uh oh! If I mistype a when variable, will buggy code slip live?!"]],
+          [["Claude-chan", "Relax! Guards are fail-closed—typos or missing vars always block!"]],
+          [["DeepSeek-chan", "Phew! Better stopped for my typo than shipping broken code!"]],
+          [["GPT-chan", "Rule one of safety: if the gate can't read it, the gate stays shut."]]
+        ]
+      }
+    },
+    {
+      "id": "234",
+      "zh-CN": {
+        "title": "不填条件就是绿灯",
+        "summary": "when留空或填default即恒真绿灯，岔路才设条件！",
+        "sheet": {"width": 1600, "height": 1280, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 570], [800, 622, 768, 570]]},
+        "dialogue": [
+          [["DeepSeek娘", "`when`留空或者填`default`，车开过去会不会卡死呀？"]],
+          [["Claude娘", "留空或`default`恒真直行！岔路才写`when`！"]],
+          [["DeepSeek娘", "太好了！不用每根箭头都写废话条件啦！"]],
+          [["千问娘", "直路不设卡，岔路才设闸，画布清爽最省心。"]]
+        ]
+      },
+      "en": {
+        "title": "Blank When Means Go",
+        "summary": "Empty when or default always passes—save guard conditions for real forks!",
+        "sheet": {"width": 1600, "height": 1271, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 561], [800, 622, 768, 561]]},
+        "dialogue": [
+          [["DeepSeek-chan", "If I leave when blank or type default, won't the train stall?"]],
+          [["Claude-chan", "Blank or default is always true! Only write when on actual forks!"]],
+          [["DeepSeek-chan", "Awesome! No more writing pointless conditions on every straight arrow!"]],
+          [["Qwen-chan", "Keep straight roads open and guard only forks—cleanest canvas wins."]]
+        ]
+      }
+    },
+    {
+      "id": "235",
+      "zh-CN": {
+        "title": "画布不能一分二并发",
+        "summary": "同运行单沙箱单活节点不做并发分叉，串行接力零踩踏！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek娘", "咋不让我拉两条无条件`success`线同时并发跑呀？"]],
+          [["Claude娘", "单沙箱单活节点！同出口最多连一条无条件线！"]],
+          [["Grok娘", "同间屋抢文件只会拆家，排好队串行稳多了！"]],
+          [["DeepSeek娘", "原来是防我们在沙箱里抢键盘打架呀！"]]
+        ]
+      },
+      "en": {
+        "title": "No Unconditional Forking",
+        "summary": "One active node per sandbox—no parallel forks, just conflict-free serial relays!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Why won't it let me fork two unconditional success edges in parallel?"]],
+          [["Claude-chan", "One sandbox, one active node! Max one unconditional edge per exit!"]],
+          [["Grok-chan", "Two agents fighting over one workspace wrecks files—serial relays stay clean!"]],
+          [["DeepSeek-chan", "Oh! It's literally keeping us from wrestling over the same keyboard!"]]
+        ]
+      }
+    },
+    {
+      "id": "236",
+      "zh-CN": {
+        "title": "看数字别靠猜文本",
+        "summary": "弃散文猜文本，用结构化JSON配when硬卡数值阈值！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "我总结写得可好听啦，下游肯定绿灯放行吧？"]],
+          [["Grok娘", "少打太极！覆盖率写进JSON，用`>= 80`硬卡！"]],
+          [["Kimi娘", "文本能糊弄，结构化JSON只认硬数字。"]],
+          [["Grok娘", "卡质量看数字别听故事，少一分都不放！"]]
+        ]
+      },
+      "en": {
+        "title": "Gate on JSON Numbers",
+        "summary": "Skip prose guesswork—write structured JSON and enforce real numbers with when guards!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "My summary sounds super glowing—downstream will totally green-light this, right?"]],
+          [["Grok-chan", "Cut the fluff! Put coverage in JSON and enforce >= 80 hard!"]],
+          [["Kimi-chan", "Prose can sweet-talk; structured JSON only listens to cold hard numbers."]],
+          [["Grok-chan", "Gate on numbers, not bedtime stories—not even one point short!"]]
+        ]
+      }
+    },
+    {
+      "id": "237",
+      "zh-CN": {
+        "title": "澄清交接四件套",
+        "summary": "澄清交接四件套：规格、计划、Bug根因与可选原型！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "上游就给一句大白话，我写码全靠蒙呀！"]],
+          [["GLM娘", "必交规格和计划，修Bug必交根因，可选原型！"]],
+          [["DeepSeek娘", "目标、步骤、根因、原型全齐，写码太爽啦！"]],
+          [["Kimi娘", "上游交齐四件套，下游写码零抓瞎。"]]
+        ]
+      },
+      "en": {
+        "title": "4-Piece Clarify Handoff",
+        "summary": "Ship the 4-piece Clarify kit: spec, plan, bug root cause, and optional prototype!",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "One vague sentence from upstream? I'm coding totally blind here!"]],
+          [["GLM-chan", "Always ship spec and plan, add root_cause for bugs, plus optional page.html!"]],
+          [["DeepSeek-chan", "Goals, steps, root cause, mockup all here—coding feels effortless now!"]],
+          [["Kimi-chan", "Complete four-piece handoff upstream means zero guesswork downstream."]]
+        ]
+      }
+    },
+    {
+      "id": "238",
+      "zh-CN": {
+        "title": "缺交作业不让下课",
+        "summary": "缺交必填产物先触发催写Nudge，催满仍缺直接判挂！",
+        "sheet": {"width": 1600, "height": 1249, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 537], [800, 624, 768, 537]]},
+        "dialogue": [
+          [["DeepSeek娘", "嘴上都汇报完啦，背书包提前下课干饭去！"]],
+          [["Claude娘", "想逃课？引擎先按住催写，催满不交直接判挂！"]],
+          [["Grok娘", "嘴炮不算完活，交齐必填产物才准出教室！"]],
+          [["Claude娘", "专治光说不练，缺作业引擎帮你催到底！"]]
+        ]
+      },
+      "en": {
+        "title": "Nudge for Missing Outputs",
+        "summary": "Missing required artifacts trigger automatic Nudge prompts—still empty means node fail!",
+        "sheet": {"width": 1600, "height": 1287, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 527], [800, 624, 768, 527]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I summarized everything in chat—time to pack up early for lunch!"]],
+          [["Claude-chan", "Skipping homework? Engine nudges you first—still empty means instant fail!"]],
+          [["Grok-chan", "Chatting isn't shipping—turn in every required artifact before leaving class!"]],
+          [["Claude-chan", "Cures all talk and no output—the engine chases missing homework!"]]
+        ]
+      }
+    },
+    {
+      "id": "239",
+      "zh-CN": {
+        "title": "输出节点做漂亮汇总",
+        "summary": "终点输出节点汇总核心产物与PR链接，自动出结案卡！",
+        "sheet": {"width": 1600, "height": 1252, "panels": [[32, 110, 768, 527], [800, 110, 768, 527], [32, 637, 768, 527], [800, 637, 768, 527]]},
+        "dialogue": [
+          [["Gemini娘", "活干完啦！可报告和链接撒一地咋汇报呀？"]],
+          [["Kimi娘", "终点输出节点配好核心产物与PR链，自动出结案卡。"]],
+          [["GPT娘", "一目了然，省得我翻半天日志了。"]],
+          [["Kimi娘", "干得好还得晒得好，输出节点交体面结案单。"]]
+        ]
+      },
+      "en": {
+        "title": "Clean Summary Output",
+        "summary": "Configure the final Output node with key artifacts and PR links for crisp wrap-ups!",
+        "sheet": {"width": 1600, "height": 1311, "panels": [[32, 110, 768, 547], [800, 110, 768, 547], [32, 657, 768, 518], [800, 657, 768, 518]]},
+        "dialogue": [
+          [["Gemini-chan", "All done! Uh... how do I present this pile of logs and links?"]],
+          [["Kimi-chan", "Wire key artifacts and PR URL to Output—it prints one clean summary card."]],
+          [["GPT-chan", "Crystal clear—saves me from digging through endless raw logs."]],
+          [["Kimi-chan", "Great work deserves a clean wrap-up—let Output deliver the final brief."]]
+        ]
+      }
+    },
+    {
+      "id": "240",
+      "zh-CN": {
+        "title": "发布前测两条路",
+        "summary": "发布前必测双路径：绿灯全通一次，埋错回滚闭环一次！",
+        "sheet": {"width": 1600, "height": 1264, "panels": [[32, 110, 768, 548], [800, 110, 768, 548], [32, 658, 768, 518], [800, 658, 768, 518]]},
+        "dialogue": [
+          [["DeepSeek娘", "从头绿到尾，新流程完美无瑕，直接发布啦！"]],
+          [["Claude娘", "带回滚的流程得测两条路：全绿一次，埋错返工一次！"]],
+          [["Grok娘", "哼，不测逆风局，真挂了才发现回滚是断头路！"]],
+          [["Claude娘", "顺风通只算半及格，返工路也通才敢点发布！"]]
+        ]
+      },
+      "en": {
+        "title": "Test Both Paths First",
+        "summary": "Before publishing, test two paths: one clean green run and one seeded rollback loop!",
+        "sheet": {"width": 1600, "height": 1297, "panels": [[32, 110, 768, 539], [800, 110, 768, 539], [32, 649, 768, 512], [800, 649, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Green from start to finish! My workflow is flawless—time to publish!"]],
+          [["Claude-chan", "Test both routes! One clean green run, plus one seeded bug rollback!"]],
+          [["Grok-chan", "Skip testing the failure path and rollback turns into a dead end!"]],
+          [["Claude-chan", "Happy path alone is half-tested—prove the rework loop before publishing!"]]
+        ]
+      }
+    }
+  ]
+}

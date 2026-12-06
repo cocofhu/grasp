@@ -1,3 +1,4 @@
+import { i18n } from '@/lib/shared/i18n'
 // Node palette definitions for the workflow editor. The six node types match
 // server/internal/nodereg; agent node products and outlets follow the chosen
 // Agent's capabilities (see web/src/lib/workflow/).
@@ -18,7 +19,7 @@ export const NODE_DEFS: Record<NodeType, NodeTypeDef> = {
     outputs: [{ key: 'validated', desc: 'nodes.input.outputs.validated.desc' }],
     defaults: {
       variables: [
-        { name: 'feature', type: 'paragraph', value: '', desc: '需求描述', ask: true, required: true, editable: true },
+        { name: 'feature', type: 'paragraph', value: '', desc: 'nodes.input.defaults.featureDesc', ask: true, required: true, editable: true },
       ],
     },
   },
@@ -106,13 +107,13 @@ export const NODE_DEFS: Record<NodeType, NodeTypeDef> = {
       { key: 'preview_issues', desc: 'nodes.human_gate.outputs.preview_issues.desc' },
     ],
     defaults: {
-      title: '人工评审',
+      title: 'nodes.human_gate.defaults.title',
       output_var: 'action',
       actions: [
-        { id: 'approve', label: '批准' },
-        { id: 'revise', label: '退回修改' },
+        { id: 'approve', label: 'nodes.human_gate.defaults.approve' },
+        { id: 'revise', label: 'nodes.human_gate.defaults.revise' },
       ],
-      form: [{ key: 'comment', label: '评审意见', required: false }],
+      form: [{ key: 'comment', label: 'nodes.human_gate.defaults.comment', required: false }],
     },
     help: 'nodes.human_gate.help',
   },
@@ -124,11 +125,9 @@ export function isPageHtmlGateBody(bodyTemplate: unknown): boolean {
   return /\.outputs\.page\b/.test(s) || s.includes('page.html')
 }
 
-const HUMAN_GATE_COMMENT_FORM = [{ key: 'comment', label: '评审意见', required: false }] as const
-
 /** Default form for human_gate: empty on page.html path, comment form otherwise. */
 export function defaultHumanGateForm(bodyTemplate: unknown) {
-  return isPageHtmlGateBody(bodyTemplate) ? [] : [...HUMAN_GATE_COMMENT_FORM]
+  return isPageHtmlGateBody(bodyTemplate) ? [] : [{ key: 'comment', label: i18n.global.t('nodes.human_gate.defaults.comment'), required: false }]
 }
 
 /** Sync human_gate form defaults when body_template selects preview vs structured path. */

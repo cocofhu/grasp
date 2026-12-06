@@ -70,8 +70,8 @@ const TAKEOVER_ERROR_CODES = [
 type TakeoverErrorCode = (typeof TAKEOVER_ERROR_CODES)[number]
 
 export function takeoverErrorCode(e: unknown): TakeoverErrorCode | null {
-  const msg = e instanceof Error ? e.message : ''
-  return (TAKEOVER_ERROR_CODES as readonly string[]).includes(msg) ? (msg as TakeoverErrorCode) : null
+  const code = e instanceof Error && 'code' in e ? e.code : e instanceof Error ? e.message : undefined
+  return TAKEOVER_ERROR_CODES.find(value => value === code) ?? null
 }
 
 /** 409 body `current` (the server's re-read view of the run). */

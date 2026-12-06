@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -178,7 +179,7 @@ func TestGraspLiveFailedAcceptKeepsSnapshot(t *testing.T) {
 	if !s.RetryAccept || s.Selected != 2 || s.FinalParams["gap"] != "24px" {
 		t.Fatalf("lost accept recovery snapshot: %+v", s)
 	}
-	if _, err := eng.EnqueueClarifyRetryLast(run.ID, "preview"); err == nil || !strings.Contains(err.Error(), "Live 卡片") {
+	if _, err := eng.EnqueueClarifyRetryLast(run.ID, "preview"); !hasCode(err, apperr.LiveRetryUnsupported) {
 		t.Fatalf("generic retry must not replay Live display text: %v", err)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 
+	"backend/internal/i18n"
 	"backend/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -43,12 +44,12 @@ func ChatsCreate(chats *service.ChatManager) gin.HandlerFunc {
 			return
 		}
 		if !service.ModelSelectable(body.Model) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "该模型不在当前配置中"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": i18n.T(i18n.ModelNotConfigured)})
 			return
 		}
 		b, err := chats.Create(body.Title, body.Model)
 		if errors.Is(err, service.ErrTooManyChats) {
-			c.JSON(http.StatusConflict, gin.H{"error": "会话数已达上限", "max": chats.MaxChats()})
+			c.JSON(http.StatusConflict, gin.H{"error": i18n.T(i18n.ChatLimitReached), "max": chats.MaxChats()})
 			return
 		}
 		if err != nil {
@@ -88,7 +89,7 @@ func ChatsDelete(chats *service.ChatManager) gin.HandlerFunc {
 		err := chats.Delete(c.Param("id"))
 		switch {
 		case errors.Is(err, service.ErrDefaultChatDel):
-			c.JSON(http.StatusBadRequest, gin.H{"error": "默认会话不可删除"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": i18n.T(i18n.DefaultChatUndeletable)})
 		case errors.Is(err, service.ErrChatNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": "chat not found"})
 		case err != nil:

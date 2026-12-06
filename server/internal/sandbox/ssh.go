@@ -321,7 +321,7 @@ func (c sshCreds) authorizeCurrentKey(ctx context.Context, cli *ssh.Client) erro
 	sess.Stdin = strings.NewReader(key + "\n")
 	done := make(chan error, 1)
 	go func() {
-		done <- sess.Run("sh -c " + shellQuote(authorizeKeyShell))
+		done <- sess.Run("sh -c " + ShellQuote(authorizeKeyShell))
 	}()
 	timer := time.NewTimer(10 * time.Second)
 	defer timer.Stop()

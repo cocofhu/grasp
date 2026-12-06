@@ -162,8 +162,8 @@ const SEV: Record<string, string> = {
 
   <div class="space-y-4">
     <div v-if="doc.summary" class="report-summary group flex items-start gap-1 text-[13px] leading-relaxed text-txt2">
-      <span class="min-w-0 flex-1" data-json-path="summary" data-label="概述">{{ doc.summary }}</span>
-      <AnnotateBtn json-path="summary" label="概述" />
+      <span class="min-w-0 flex-1" data-json-path="summary" :data-label="t('pages.product.annotate.summary')">{{ doc.summary }}</span>
+      <AnnotateBtn json-path="summary" :label="t('pages.product.annotate.summary')" />
     </div>
 
     <section v-if="total" class="report-section">
@@ -213,15 +213,15 @@ const SEV: Record<string, string> = {
                   <span
                     class="min-w-0 flex-1"
                     :data-json-path="`cases[${c.id || `${gi}-${i}`}]`"
-                    :data-label="c.name || `用例 ${i + 1}`"
+                    :data-label="c.name || t('pages.product.annotate.case', { n: i + 1 })"
                   >{{ c.name }}</span>
-                  <AnnotateBtn :json-path="`cases[${c.id || `${gi}-${i}`}]`" :label="c.name || `用例 ${i + 1}`" />
+                  <AnnotateBtn :json-path="`cases[${c.id || `${gi}-${i}`}]`" :label="c.name || t('pages.product.annotate.case', { n: i + 1 })" />
                 </div>
                 <div
                   v-if="c.detail"
                   class="mt-1 text-[13px] leading-6 text-txt2"
                   :data-json-path="`cases[${c.id || `${gi}-${i}`}].detail`"
-                  :data-label="`${c.name || i} 详情`"
+                  :data-label="t('pages.product.annotate.detail', { name: c.name || i })"
                 >{{ c.detail }}</div>
               </div>
             </div>
@@ -239,16 +239,16 @@ const SEV: Record<string, string> = {
             <span
               class="text-[13px] font-medium text-txt"
               :data-json-path="`defects[${d.id || i}]`"
-              :data-label="d.title || `缺陷 ${i + 1}`"
+              :data-label="d.title || t('pages.product.annotate.defect', { n: i + 1 })"
             >{{ d.title }}</span>
-            <AnnotateBtn :json-path="`defects[${d.id || i}]`" :label="d.title || `缺陷 ${i + 1}`" />
+            <AnnotateBtn :json-path="`defects[${d.id || i}]`" :label="d.title || t('pages.product.annotate.defect', { n: i + 1 })" />
             <span v-if="d.status" class="ml-auto shrink-0 text-[11px] text-txt3">{{ d.status }}</span>
           </div>
           <div
             v-if="d.detail"
             class="mt-1 text-[13px] leading-relaxed text-txt2"
             :data-json-path="`defects[${d.id || i}].detail`"
-            :data-label="`${d.id || i} 详情`"
+            :data-label="t('pages.product.annotate.detail', { name: d.id || i })"
           >{{ d.detail }}</div>
         </div>
       </div>

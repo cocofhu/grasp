@@ -165,16 +165,13 @@ afterEach(() => {
 })
 
 describe('AgentStudio region UI', () => {
-  it('shows special CodeBuddy values without selecting a canonical site', async () => {
+  it('does not offer a site picker; the model group owns the site', async () => {
     mocks.listAgents.mockResolvedValue([agent('ioa')])
     const wrapper = await mountStudio()
     await flushPromises()
     await wrapper.findAll('button').find((item) => item.text() === '元信息')!.trigger('click')
 
-    expect(wrapper.text()).toContain('现有特殊配置：ioa')
-    const trigger = wrapper.get('[data-testid="agent-model-region"] [data-test="app-select-trigger"]')
-    expect(trigger.text()).not.toContain('国内站')
-    expect(trigger.text()).not.toContain('国际站')
+    expect(wrapper.find('[data-testid="agent-model-region"]').exists()).toBe(false)
   })
 
   it('preserves special CodeBuddy region when saving without site interaction', async () => {
@@ -192,23 +189,6 @@ describe('AgentStudio region UI', () => {
         env: { GRASP_CODEBUDDY_REGION: 'ioa', STUDIO_FEATURE: 'preserve-region' },
         layout: expect.objectContaining({ workspaceDir: '/root/workspace' }),
       }),
-    )
-  })
-
-  it('overwrites special CodeBuddy region after explicitly selecting a site', async () => {
-    mocks.listAgents.mockResolvedValue([agent('ioa')])
-    const wrapper = await mountStudio()
-    await flushPromises()
-    await wrapper.findAll('button').find((item) => item.text() === '元信息')!.trigger('click')
-
-    await wrapper.get('[data-testid="agent-model-region"] [data-test="app-select-trigger"]').trigger('click')
-    await flushPromises()
-    document.body.querySelector<HTMLButtonElement>('[data-test="app-select-option-internal"]')!.click()
-    await flushPromises()
-    await wrapper.findAll('button').find((item) => item.text() === '保存')!.trigger('click')
-    await flushPromises()
-    expect(mocks.saveAgent).toHaveBeenCalledWith(
-      expect.objectContaining({ env: { GRASP_CODEBUDDY_REGION: 'internal' } }),
     )
   })
 

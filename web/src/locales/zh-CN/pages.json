@@ -300,7 +300,8 @@
         "remove": "移除",
         "saved": "单价已保存",
         "saveFailed": "保存失败"
-      }
+      },
+      "displayNameTooLong": "显示名最多 {max} 个字符，请缩短后再保存。"
     },
     "board": {
       "title": "运行看板",
@@ -547,8 +548,9 @@
       },
       "prefsMeta": "界面语言与主题，以及 Agent 可用的预览能力。",
       "solo": {
-        "emptyShort": "空白 Agent · Solo 专用",
-        "description": "默认创建一个空白 Solo Agent，使用上面选择的模型与 Git 配置，供 Solo 对话使用。"
+        "emptyShort": "独立会话",
+        "languageKept": "已保留 Solo 的已有配置。如需切换语言，请在 Agent Studio 中检查语言设置和 AGENTS.md。",
+        "description": "新建的 Solo Agent 使用所选模型和向导语言，可用于独立对话。"
       },
       "toolSetup": {
         "title": "配置编码工具",
@@ -644,7 +646,52 @@
         "emptyRunsTitle": "当前时间范围内暂无 Run",
         "emptyRunsDesc": "可切换到",
         "outcomeOk": "成功",
-        "outcomeFail": "失败"
+        "outcomeFail": "失败",
+        "runHasMcp": "含 MCP",
+        "mcpActions": {
+          "read_artifact": "读取产物 {detail}",
+          "write_artifact": "写入产物 {detail}",
+          "list_artifacts": "列出产物",
+          "node_complete": "节点完成",
+          "node_complete_status": "节点完成 · {detail}",
+          "ask_question": "提出问题",
+          "ask_form": "提出表单",
+          "list_run_history": "读取运行历史",
+          "get_history": "读取当前会话历史",
+          "read_reference": "读取引用内容 {detail}",
+          "get_history_detail": "读取历史详情 {detail}",
+          "set_preview": "注册预览",
+          "set_preview_label": "注册预览 · {detail}",
+          "set_preview_port": "注册预览 · 端口 {detail}",
+          "page_state": "读取预览页面",
+          "page_click": "点击预览页元素",
+          "page_input": "填写预览页输入框",
+          "page_select": "选择预览页下拉项",
+          "page_scroll": "滚动预览页",
+          "update_plan_status": "更新计划状态",
+          "update_plan_status_value": "更新计划状态 · {detail}",
+          "call": "调用 {detail}",
+          "get_research": "读取调研结论",
+          "set_research": "写入调研结论 {detail}",
+          "get_root_cause": "读取问题根因",
+          "set_root_cause": "写入问题根因 {detail}",
+          "get_clarified_requirement": "读取澄清需求结论",
+          "set_clarified_requirement": "写入澄清需求结论 {detail}",
+          "get_plan": "读取计划结论",
+          "set_plan": "写入计划结论 {detail}",
+          "get_test_result": "读取测试结论",
+          "set_test_result": "写入测试结论 {detail}",
+          "get_review": "读取评审结论",
+          "set_review": "写入评审结论 {detail}",
+          "get_implementation_result": "读取实现结论",
+          "set_implementation_result": "写入实现结论 {detail}",
+          "get_merge_request": "读取合并请求",
+          "set_merge_request": "写入合并请求 {detail}",
+          "get_preflight": "读取环境确认",
+          "set_preflight": "写入环境确认 {detail}"
+        },
+        "summaryReason": "{summary} · {reason}",
+        "summaryFailed": "{summary} 失败 · {reason}"
       },
       "adminRequired": "需要平台管理员权限",
       "metaTitle": "工作区信息",
@@ -933,7 +980,8 @@
           "locked": "锁定",
           "lockedTitle": "启动时锁定为默认值",
           "add": "添加变量",
-          "help": "所有节点共享、引擎逐步持久化;在任意节点用 {syntax} 引用,用「赋值」节点修改。勾选{askAtLaunch}的变量即运行入参。"
+          "help": "所有节点共享、引擎逐步持久化;在任意节点用 {syntax} 引用,用「赋值」节点修改。勾选{askAtLaunch}的变量即运行入参。",
+          "syntaxName": "名称"
         },
         "assignments": {
           "selectVar": "选择变量…",
@@ -1559,7 +1607,17 @@
         "add": "添加环境变量",
         "parseError": "环境变量 JSON 无法解析:",
         "secretCredentialsOnly": "密钥（ACP Key、Git Token、SSH）请在工作区「凭据」中配置，环境变量不支持该变量",
-        "goCredentials": "前往凭据"
+        "goCredentials": "前往凭据",
+        "authNotes": {
+          "cursor": "Cursor SDK 鉴权",
+          "claude_code": "Claude Code ACP 鉴权",
+          "codebuddy": "CodeBuddy ACP 鉴权",
+          "trae": "Trae ACP 鉴权 (CLI 登录令牌)",
+          "opencode": "OpenCode API Key 鉴权",
+          "deepseek_harness": "DeepSeek Harness API Key 鉴权",
+          "kimi_code": "Kimi Code 订阅 API Key 鉴权",
+          "codex": "Codex ChatGPT 登录文件"
+        }
       },
       "mcpHelp": {
         "link": "帮助",
@@ -1586,8 +1644,11 @@
         "traeInternationalHint": "www.trae.ai · intl",
         "kimiDomesticHint": "api.kimi.com/coding/v1 · cn",
         "kimiInternationalHint": "api.kimi.ai/coding/v1 · intl",
-        "managedByAcp": "此保留变量由 ACP 站点选择接管，不可在 ENV 中编辑或删除。",
-        "managedConflict": "区域保留键已由 ACP 接管，请在 ACP 步骤选择站点。",
+        "ioa": "iOA",
+        "codebuddyIoaHint": "tencent.sso.copilot.tencent.com · ioa",
+        "managedByAcp": "此保留变量是旧模型组的兜底站点；新的站点请在模型组里选择，不可在 ENV 中编辑或删除。",
+        "managedConflict": "区域保留键由平台管理，请在模型组里选择服务站点。",
+        "officialOverride": "{key} 会覆盖模型组选择的服务站点；如果与模型组站点不一致，模型组里的模型可能无法使用。",
         "managedKey": "ACP 管理的区域变量",
         "managedValue": "ACP 管理的区域值",
         "special": "现有特殊配置：{value}"
@@ -1903,7 +1964,11 @@
         "inheritDefault": "继承默认配置",
         "inheritDefaultFrom": "工作区默认",
         "pickOne": "选择一个模型",
-        "specifySub": "只对这个 Agent 生效"
+        "specifySub": "只对这个 Agent 生效",
+        "defaultUnavailable": "默认配置不可用。",
+        "customConfiguration": "自定义配置",
+        "customConfigurationHint": "仅用于当前 Agent",
+        "missingDefaultModel": "请先在默认配置中选择模型。"
       }
     },
     "runLaunch": {
@@ -2491,7 +2556,10 @@
         "writtenToast": "已写入产物 · 交给下一节点（未发给 Agent）",
         "writeFailed": "写入标注产物失败",
         "invalidateFailed": "已取消本地已写入态，但清空服务端产物失败；请重试或再次写入",
-        "screenshotWarn": "元素截图失败，仍可标注（无截图）"
+        "screenshotWarn": "元素截图失败，仍可标注（无截图）",
+        "previewEmpty": "（暂无标注）",
+        "previewRouteNote": "不发送 Agent",
+        "previewHardScope": "仅改标中区域；越界先问"
       },
       "reviewFeedback": {
         "title": "评审意见",
@@ -2594,6 +2662,10 @@
         "kindCustom": "自定义",
         "kindCustomHtml": "自定义产物 · HTML",
         "kindFailed": "失败",
+        "detailStructured": "结构化产物",
+        "detailCustom": "自定义产物",
+        "detailMarkdown": "Markdown",
+        "detailFailed": "来源失败",
         "previewLoadErrorLabel": "预览不可用",
         "previewLoadErrorTitle": "无法加载视觉网页",
         "previewLoadErrorBody": "产物拉取失败，已禁止回退为 Markdown 源码展示。",
@@ -2789,7 +2861,8 @@
       "avg": "平均",
       "rankByNode": "节点平均耗时排行（跨所选 Run）",
       "rankByType": "类型平均耗时排行（跨所选 Run）",
-      "times": "{n} 次"
+      "times": "{n} 次",
+      "monthDay": "{month} 月 {day} 日"
     },
     "variablesPanel": {
       "header": "全局变量 · 运行期共享(随 set_var / 回滚变化)",
@@ -2807,7 +2880,11 @@
       "retry": "重试",
       "retrying": "重试中…",
       "noPage": "该节点尚未生成网页(page.html)",
-      "noStructured": "该节点尚未写入结构化产物"
+      "noStructured": "该节点尚未写入结构化产物",
+      "versionSelect": "选择视觉产物版本",
+      "version": "第 {n} 次",
+      "versionLatest": "第 {n} 次 · 最新",
+      "historical": "历史版本 · 只读"
     },
     "plan": {
       "defaultTitle": "实施计划",
@@ -3008,6 +3085,33 @@
         "screenshotError": "截图加载失败",
         "prev": "上一张",
         "next": "下一张"
+      },
+      "annotate": {
+        "acceptance": "验收 {n}",
+        "button": "标注 {path}",
+        "case": "用例 {n}",
+        "change": "改动 {n}",
+        "conclusion": "{name} 结论",
+        "defect": "缺陷 {n}",
+        "description": "{name} 描述",
+        "detail": "{name} 详情",
+        "entity": "实体 {n}",
+        "finding": "发现 {n}",
+        "functionalRequirement": "功能需求 {n}",
+        "goal": "目标 {n}",
+        "interface": "接口 {n}",
+        "mitigation": "缓解 {n}",
+        "opinion": "意见 {n}",
+        "persona": "画像 {n}",
+        "personaGoal": "{name} 目标 {n}",
+        "repo": "仓库 {n}",
+        "risk": "风险 {n}",
+        "scenario": "场景 {n}",
+        "scenarios": "{name} 场景",
+        "subgoal": "小目标 {n}",
+        "suggestion": "{name} 建议",
+        "summary": "概述",
+        "term": "术语 {n}"
       }
     },
     "markdownEditor": {
@@ -3413,35 +3517,6 @@
       "env": {
         "remoteDefault": "远端默认分支"
       },
-      "errors": {
-        "session_closed": "会话已关闭，请先重新启动",
-        "session_error": "沙箱不可用，请重新启动会话",
-        "content_required": "消息不能为空",
-        "command_has_attachments": "请单独发送 /new 或 /compact，移除附件、引用和标注后再试",
-        "command_context_shared": "请在独立对话或工作区会话中重设上下文",
-        "skill_required": "请输入 /skill 和 skill 名称，可在名称后补充本轮任务",
-        "skill_not_found": "当前 Agent 没有名为 {skill} 的 skill",
-        "agent_not_found": "Agent 不存在",
-        "model_not_in_configuration": "所选模型不在该 Agent 的模型配置中",
-        "model_unavailable": "所选模型已不可用",
-        "model_switch_failed": "模型设置切换失败，已恢复原来的模型和思考强度。",
-        "project_not_found": "仓库不存在",
-        "name_required": "请填写仓库名称",
-        "name_too_long": "仓库名称最长 80 个字",
-        "name_taken": "已有同名仓库",
-        "repo_url_invalid": "仓库地址格式不正确",
-        "branch_invalid": "分支名不能包含空格、{'|'} 或 ,",
-        "branch_invalid_repo": "分支名不能包含空格、{'|'} 或 ,（{repo}）",
-        "repo_dir_conflict": "目录名 {dir} 被仓库 {repos} 同时使用，请到仓库配置里修改目录名。",
-        "repo_dir_invalid": "目录名只能包含字母、数字、点、下划线和连字符",
-        "reasoning_effort_unavailable": "当前模型不支持所选思考强度，请重新选择。",
-        "service_tier_unavailable": "当前模型不支持所选速度档位，请重新选择。",
-        "commit_name_invalid": "提交用户名不能包含尖括号或换行，且不超过 120 个字符",
-        "commit_email_invalid": "提交邮箱格式不正确",
-        "credential_invalid": "仓库凭据不可用：请确认凭据未吊销，且与仓库地址的协议和主机一致",
-        "credential_unavailable": "凭据服务不可用，请稍后重试",
-        "sandbox_limit": "沙箱已达上限，请先停止一个空闲环境"
-      },
       "reference": {
         "pickerLabel": "引用会话、GitHub 内容或产物",
         "typeLabel": "引用类型",
@@ -3484,6 +3559,11 @@
         "deleted": "引用的会话已被删除",
         "artifactDeleted": "引用的产物已被删除",
         "denied": "无权访问：{reason}",
+        "deniedReasons": {
+          "not_found": "GitHub 404：仓库不可见或编号不存在",
+          "unauthorized": "GitHub 凭据无效或已过期",
+          "forbidden": "GitHub 拒绝访问：凭据没有该仓库的读权限"
+        },
         "unchecked": "发送时未能确认访问权限，Agent 会自行读取",
         "pinned": "截至发送时 {n} 条消息",
         "menu": {
@@ -3493,6 +3573,12 @@
           "github": "引用 Issue / PR",
           "discussion": "引用 GitHub 讨论",
           "artifact": "引用产物"
+        },
+        "hint": {
+          "no_repo": "没有选择 GitHub 仓库；可以输入 owner/repo#编号 或粘贴 issue/PR 链接",
+          "query_too_short": "至少输入 2 个字符搜索 GitHub；或输入 #编号、粘贴链接",
+          "discussion_credential": "GitHub Discussion 搜索需要仓库凭据，也可以粘贴 Discussion 链接引用",
+          "discussion_no_repo": "没有选择 GitHub 仓库，可以粘贴 Discussion 链接引用"
         }
       },
       "stop": {
@@ -3946,6 +4032,27 @@
       "deleted": "已删除",
       "renamed": "已重命名",
       "copied": "已复制"
+    },
+    "selectionChat": {
+      "crossField": "请在同一字段内划选",
+      "empty": "没有可用选区",
+      "toolbar": "选区操作",
+      "add": "添加到聊天"
+    },
+    "audit": {
+      "stages": {
+        "input": "输入",
+        "output": "输出",
+        "set_var": "赋值",
+        "branch": "分支",
+        "agent": "Agent",
+        "human_gate": "门禁",
+        "clarify": "需求澄清",
+        "implement": "实现",
+        "test_review": "测试评审",
+        "deliver": "交付"
+      },
+      "system": "系统/未归属"
     }
   }
 }

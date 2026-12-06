@@ -19,7 +19,7 @@ import (
 
 const (
 	CookieName     = "cf_session"
-	ErrInvalidCred = "用户名或密码错误"
+	ErrInvalidCred = "invalid username or password"
 )
 
 // This hash is used only to make a missing account take the same bcrypt path.

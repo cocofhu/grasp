@@ -3,10 +3,13 @@ package handlers
 import (
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
+
+var errNodeNotFound = apperr.New(http.StatusNotFound, apperr.NodeNotFound, "node not found", nil)
 
 // SearchWorkflowReferences handles GET /api/workflows/:id/references/search
 // for the home composer in workflow mode. GitHub searches the workflow's bound
@@ -18,12 +21,12 @@ func (h *Handlers) SearchWorkflowReferences(c *gin.Context) {
 	}
 	scope, ok := h.workflowReferenceScope(user, c.Param("id"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "workflow not found"})
+		writeError(c, errWorkflowNotFound)
 		return
 	}
 	res, err := h.Solo.SearchScopedReferences(c.Request.Context(), scope, referenceQuery(c))
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -39,12 +42,12 @@ func (h *Handlers) SearchRunNodeReferences(c *gin.Context) {
 	}
 	scope, ok := h.runReferenceScope(user, c.Param("id"), c.Param("nodeId"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "node not found"})
+		writeError(c, errNodeNotFound)
 		return
 	}
 	res, err := h.Solo.SearchScopedReferences(c.Request.Context(), scope, referenceQuery(c))
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -137,12 +140,12 @@ func (h *Handlers) prepareRunReferences(c *gin.Context, runID, nodeID string, in
 	}
 	scope, ok := h.runReferenceScope(user, runID, nodeID)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "node not found"})
+		writeError(c, errNodeNotFound)
 		return nil, false
 	}
 	refs, err := h.Solo.PrepareScopedReferences(c.Request.Context(), scope, inputs)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return nil, false
 	}
 	return refs, true

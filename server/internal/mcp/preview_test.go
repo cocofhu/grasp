@@ -11,7 +11,7 @@ func TestSetPreviewGateAndReplace(t *testing.T) {
 	h.SetPreviewBaseURL("http://app.example.com")
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.1:5173"})
 	tok := grantScope(h, "r1")
-	h.SetActiveNode("r1", "preview1", capsPreview)
+	h.SetActiveNode("r1", "preview1", capsPreview, "")
 
 	resp := callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":5173,"label":"前端"}}}`)
 	text := previewResultText(t, resp)
@@ -50,7 +50,7 @@ func TestSetPreviewGateAndReplace(t *testing.T) {
 		t.Fatalf("replace port: %+v", active)
 	}
 
-	h.SetActiveNode("r1", "preview1", capsPlain)
+	h.SetActiveNode("r1", "preview1", capsPlain, "")
 	bad := callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":8081}}}`)
 	if !previewResultIsError(bad) {
 		t.Fatal("expected set_preview rejected without the grant")
@@ -61,7 +61,7 @@ func TestSetPreviewAllowedOnClarify(t *testing.T) {
 	h := NewHost(&memStore{})
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.1:5006"})
 	tok := grantScope(h, "r-clarify")
-	h.SetActiveNode("r-clarify", "predev", capsClarify)
+	h.SetActiveNode("r-clarify", "predev", capsClarify, "")
 
 	resp := callPreviewTool(t, h, "r-clarify", tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":5006,"label":"Demo"}}}`)
 	text := previewResultText(t, resp)
@@ -76,7 +76,7 @@ func TestSetPreviewAllowedOnClarify(t *testing.T) {
 func TestSetPreviewURLGateAndUpsert(t *testing.T) {
 	h := NewHost(&memStore{})
 	tok := grantScope(h, "r1")
-	h.SetActiveNode("r1", "preview1", capsPreview)
+	h.SetActiveNode("r1", "preview1", capsPreview, "")
 
 	resp := callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"set_preview","arguments":{"url":"https://staging.example.com:8443/app","label":"Staging"}}}`)
 	text := previewResultText(t, resp)
@@ -107,7 +107,7 @@ func TestSetPreviewURLGateAndUpsert(t *testing.T) {
 func TestSetPreviewMutualExclusive(t *testing.T) {
 	h := NewHost(&memStore{})
 	tok := grantScope(h, "r1")
-	h.SetActiveNode("r1", "preview1", capsPreview)
+	h.SetActiveNode("r1", "preview1", capsPreview, "")
 
 	both := callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":8080,"url":"https://x.example/"}}}`)
 	if !previewResultIsError(both) {
@@ -148,7 +148,7 @@ func TestSetPreviewUnreachableFails(t *testing.T) {
 	h := NewHost(&memStore{})
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: false, up: "http://10.0.0.1:9"})
 	tok := grantScope(h, "r1")
-	h.SetActiveNode("r1", "preview1", capsPreview)
+	h.SetActiveNode("r1", "preview1", capsPreview, "")
 	resp := callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":9}}}`)
 	if !previewResultIsError(resp) {
 		t.Fatal("expected unreachable set_preview to fail")

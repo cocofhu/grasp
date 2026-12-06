@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 type eventLogAuthCounts struct {
@@ -89,7 +91,7 @@ func TestAuthenticatedEventLogReaders(t *testing.T) {
 			if counts.logins.Load() != 1 || counts.reads.Load() != 2 {
 				t.Fatalf("login cookie was not shared: logins=%d reads=%d", counts.logins.Load(), counts.reads.Load())
 			}
-			last, _, err := FetchEventLogLastTurnWithPassword(ctx, host, port, "bridge-secret")
+			last, _, err := FetchEventLogLastTurnWithPassword(ctx, lang.ZH, host, port, "bridge-secret")
 			if err != nil || last.Narration != "recent-10" {
 				t.Fatalf("last turn: result=%+v err=%v", last, err)
 			}

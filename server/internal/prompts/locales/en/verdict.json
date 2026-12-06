@@ -1,0 +1,7 @@
+{
+  "review_invalid": "review result is invalid: review.json cannot be read or verdict is not valid",
+  "review_reject": "the review verdict is reject: the solution/implementation was rejected; rework it and review again",
+  "review_request_changes": "the review verdict is request_changes: make the changes from the review comments and review again",
+  "test_result_unreadable": "test result could not be parsed: test_result.json cannot be read",
+  "tests_failed": "tests did not pass: {{.Failed}} {{if eq .Failed 1}}case{{else}}cases{{end}} failed; fix them and test again"
+}

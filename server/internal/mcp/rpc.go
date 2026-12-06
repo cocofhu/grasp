@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/rs/zerolog/log"
@@ -128,15 +129,16 @@ func (h *Host) callTool(runID, token string, req rpcRequest) (int, []byte) {
 		// Tool failures are surfaced to the agent in the result text and recorded
 		// on the node trace below, but were invisible server-side; log them so
 		// failing tool calls are diagnosable from the platform logs too.
-		log.Warn().Str("run_id", runID).Str("tool", p.Name).Str("result", trunc(text, 300)).Msg("mcp tool call failed")
+		log.Warn().Str("run_id", runID).Str("tool", p.Name).Str("result", trunc(lang.Default, text, 300)).Msg("mcp tool call failed")
 	}
 	// Record the invocation (truncated in/out) against the executing node so the
 	// run timeline can show which built-in MCP tools this stage called.
+	l := h.ActiveLanguage(runID)
 	h.recordMcpCall(runID, h.ActiveNode(runID), models.McpCall{
 		At:      time.Now().Format(time.RFC3339),
 		Tool:    p.Name,
-		Args:    truncJSON(args, 2000),
-		Result:  trunc(loggedResult, 2000),
+		Args:    truncJSON(l, args, 2000),
+		Result:  trunc(l, loggedResult, 2000),
 		IsError: isErr,
 	})
 	h.mu.RLock()

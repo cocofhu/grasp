@@ -94,6 +94,7 @@ func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedT
 	home, err := sandbox.BuildConfigHome(sandbox.ConfigHomeSpec{
 		BaseWorkDirSrc:   sharedWorkDir,
 		WorkDirSrc:       s.skills.WorkDir(profile),
+		Language:         extra.Language,
 		IncludeGraspTool: false,
 		MCP:              specs,
 		OpenCode:         backend == runtime.BackendOpenCode,
@@ -152,6 +153,7 @@ func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedT
 		ConfigHome:     home,
 		ConfigRoot:     configRoot,
 		WorkspaceDir:   agent.Layout.WorkspaceDir,
+		Language:       extra.Language,
 	}
 
 	return &preparedAgentContainer{spec: spec, specs: specs, backend: backend, modelFingerprint: modelFingerprint, codexCredentialID: codexCredentialID, codexVersion: codexVersion}, nil

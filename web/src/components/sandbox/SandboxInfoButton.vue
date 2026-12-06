@@ -11,6 +11,7 @@ import { api } from '@/lib/api/api'
 import type { SoloSession, SoloTaskInfo } from '@/lib/api/apiTypes'
 import { fmtTokenCount } from '@/lib/run/tokenUsage'
 import { copyToClipboard } from '@/lib/shared/copyToClipboard'
+import { LANGUAGE_NAMES } from '@/lib/shared/locale'
 import { formatBytes, relTime } from '@/lib/shared/format'
 import { sessionRepos } from '@/lib/solo/sessionRepos'
 import { sandboxDisplayState, sandboxLifecycle, type SandboxAction } from '@/lib/sandbox/sandboxDisplayState'
@@ -456,6 +457,10 @@ function onIDELaunch() {
                 <dl class="sandbox-info-rows">
                   <dt>{{ t('pages.solo.sandboxInfo.details.agent') }}</dt>
                   <dd>{{ session.agentName }}</dd>
+                  <template v-if="session.agentLanguage">
+                    <dt>{{ t('common.agentLanguage.label') }}</dt>
+                    <dd data-testid="sandbox-info-agent-language">{{ LANGUAGE_NAMES[session.agentLanguage] }}</dd>
+                  </template>
                   <dt>{{ t('pages.solo.sandboxInfo.details.repo') }}</dt>
                   <dd class="truncate" :title="repoText">{{ repoText }}</dd>
                   <dt>{{ t('pages.solo.sandboxInfo.details.workdir') }}</dt>

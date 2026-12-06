@@ -3,8 +3,10 @@ package services
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -37,7 +39,7 @@ var (
 	ErrOnboardingAgentsIncomplete = errors.New("onboarding agents incomplete")
 	// ErrProtectedOnboardingAgent is returned when a canonical onboarding Agent
 	// would be deleted or renamed. The Agent is required by workflows.
-	ErrProtectedOnboardingAgent = errors.New("该 Agent 被工作流使用，不能删除或重命名")
+	ErrProtectedOnboardingAgent = apperr.New(http.StatusConflict, apperr.AgentProtected, "this Agent is used by the default workflow and cannot be deleted or renamed", nil)
 )
 
 // OnboardingBootstrapRequest is the body for POST .../bootstrap-onboarding.
@@ -75,10 +77,11 @@ var OnboardingRequiredTemplateIDs = []string{"clarify", "implement", "test_revie
 
 // OnboardingBootstrapResult is returned after a successful (idempotent) bootstrap.
 type OnboardingBootstrapResult struct {
-	AgentIDs    []string `json:"agentIds"`
-	SoloAgentID string   `json:"soloAgentId"`
-	WorkflowID  string   `json:"workflowId"`
-	Published   bool     `json:"published"`
+	AgentIDs         []string `json:"agentIds"`
+	SoloAgentID      string   `json:"soloAgentId"`
+	SoloLanguageKept bool     `json:"soloLanguageKept,omitempty"`
+	WorkflowID       string   `json:"workflowId"`
+	Published        bool     `json:"published"`
 }
 
 // CreateBaselineWorkflowRequest is the body for POST /api/workflows/from-baseline.
@@ -109,7 +112,7 @@ func (s *OnboardingService) CreateFromBaseline(req CreateBaselineWorkflowRequest
 	if err := s.WF.validateWorkflowName(name, ""); err != nil {
 		return models.WorkflowDef{}, err
 	}
-	repos, err := s.boundRepos(req.Repos)
+	repos, err := s.WF.boundRepos(req.Repos)
 	if err != nil {
 		return models.WorkflowDef{}, err
 	}
@@ -126,6 +129,7 @@ func (s *OnboardingService) CreateFromBaseline(req CreateBaselineWorkflowRequest
 	}
 	if set == "en" {
 		rebindBaselineProfilesToEnglish(&envelope.Graph)
+		localizeOnboardingGraph(&envelope.Graph, onboardingLocaleEN)
 	}
 	if err := envelope.Graph.Validate(); err != nil {
 		return models.WorkflowDef{}, fmt.Errorf("default workflow graph invalid: %w", err)
@@ -137,7 +141,7 @@ func (s *OnboardingService) CreateFromBaseline(req CreateBaselineWorkflowRequest
 	wf := models.WorkflowDef{
 		ID:          "wf-" + uuid.NewString()[:8],
 		Name:        name,
-		Description: "从默认基线创建。启动运行时可以挑选仓库和分支。",
+		Description: onboardingLocaleFor(set).BaselineDesc,
 		NeedsRepo:   true,
 		Graph:       envelope.Graph,
 		Defaults:    withBoundRepos(envelope.Defaults, repos),
@@ -296,7 +300,7 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 
 	templates := make([]Agent, 0, len(team))
 	for _, m := range team {
-		tmpl, err := onboardingTemplateAgent(m.Role)
+		tmpl, err := onboardingTemplateAgent(m.Role, loc.Language)
 		if err != nil {
 			return OnboardingBootstrapResult{}, err
 		}
@@ -349,26 +353,9 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 		agentIDs = append(agentIDs, tmpl.Name)
 	}
 
-	if _, ok := s.Skills.Get(OnboardingSoloAgentName); !ok {
-		solo := Agent{
-			Name:         OnboardingSoloAgentName,
-			AcpBackend:   configuration.Backend,
-			ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), req.ModelConfigurationIDs...)},
-			Capabilities: &models.AgentCapabilities{Interaction: models.InteractionAuto, Tools: []string{
-				models.ToolAskQuestion, models.ToolAskForm, models.ToolSetArtifactPreview, models.ToolSetPreview,
-			}, Reads: []string{"*"}},
-			Files: []AgentFile{{Path: "AGENTS.md", Content: loc.SoloAgentsMD}},
-			MCP:   soloDefaultMCP(),
-			Env:   map[string]string{},
-			Layout: AgentLayout{
-				ConfigRoot:   DefaultConfigRootForBackend(configuration.Backend),
-				WorkspaceDir: DefaultWorkspaceDir,
-			},
-		}
-		applyOnboardingAgentRegion(solo.Env, configuration.Backend, region)
-		if err := s.Skills.Save(solo); err != nil {
-			return OnboardingBootstrapResult{}, fmt.Errorf("save Solo agent: %w", err)
-		}
+	soloLanguageKept, err := s.Skills.ensureOnboardingSolo(loc, configuration, req.ModelConfigurationIDs, region)
+	if err != nil {
+		return OnboardingBootstrapResult{}, fmt.Errorf("configure Solo agent: %w", err)
 	}
 
 	wf, err := s.upsertDefaultWorkflow(envelope, repo)
@@ -385,10 +372,11 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 	}
 
 	return OnboardingBootstrapResult{
-		AgentIDs:    agentIDs,
-		SoloAgentID: OnboardingSoloAgentName,
-		WorkflowID:  published.ID,
-		Published:   published.Status() == models.WorkflowStatusPublished,
+		AgentIDs:         agentIDs,
+		SoloAgentID:      OnboardingSoloAgentName,
+		SoloLanguageKept: soloLanguageKept,
+		WorkflowID:       published.ID,
+		Published:        published.Status() == models.WorkflowStatusPublished,
 	}, nil
 }
 
@@ -416,16 +404,16 @@ func resolveOnboardingTeam(lang string, choices []OnboardingAgentChoice) ([]onbo
 	for _, c := range choices {
 		id := strings.TrimSpace(c.TemplateID)
 		if _, ok := TeamRoleByID(id); !ok {
-			return nil, fmt.Errorf("%w: unknown template %q", ErrOnboardingInvalidTeam, id)
+			return nil, apperr.Wrap(ErrOnboardingInvalidTeam, http.StatusBadRequest, apperr.OnboardingTemplateUnknown, fmt.Sprintf("unknown template %q", id), map[string]any{"template": id})
 		}
 		if _, dup := picked[id]; dup {
-			return nil, fmt.Errorf("%w: duplicate template %q", ErrOnboardingInvalidTeam, id)
+			return nil, apperr.Wrap(ErrOnboardingInvalidTeam, http.StatusBadRequest, apperr.OnboardingTemplateDuplicate, fmt.Sprintf("duplicate template %q", id), map[string]any{"template": id})
 		}
 		picked[id] = c
 	}
 	for _, id := range OnboardingRequiredTemplateIDs {
 		if _, ok := picked[id]; !ok {
-			return nil, fmt.Errorf("%w: template %q is required", ErrOnboardingInvalidTeam, id)
+			return nil, apperr.Wrap(ErrOnboardingInvalidTeam, http.StatusBadRequest, apperr.OnboardingTemplateRequired, fmt.Sprintf("template %q is required", id), map[string]any{"template": id})
 		}
 	}
 	out := make([]onboardingTeamMember, 0, len(TeamEngineerTemplates))
@@ -439,12 +427,12 @@ func resolveOnboardingTeam(lang string, choices []OnboardingAgentChoice) ([]onbo
 				return nil, err
 			}
 			if normalized != name {
-				return nil, fmt.Errorf("%w: agent name %q must be %q", ErrOnboardingInvalidTeam, normalized, name)
+				return nil, apperr.Wrap(ErrOnboardingInvalidTeam, http.StatusBadRequest, apperr.OnboardingAgentNameFixed, fmt.Sprintf("agent name %q must be %q", normalized, name), map[string]any{"agent": normalized, "expected": name})
 			}
 			name = normalized
 		}
 		if seen[name] {
-			return nil, fmt.Errorf("%w: duplicate agent name %q", ErrOnboardingInvalidTeam, name)
+			return nil, apperr.Wrap(ErrOnboardingInvalidTeam, http.StatusBadRequest, apperr.OnboardingAgentNameDuplicate, fmt.Sprintf("duplicate agent name %q", name), map[string]any{"agent": name})
 		}
 		seen[name] = true
 		out = append(out, onboardingTeamMember{Role: role, Name: name, ModelConfigurationID: strings.TrimSpace(c.ModelConfigurationID), ModelConfigurationIDs: append([]string(nil), c.ModelConfigurationIDs...)})
@@ -656,27 +644,6 @@ func withBoundRepos(defaults *models.WorkflowDefaults, repos []models.RepoChoice
 		}
 	}
 	return &out
-}
-
-// boundRepos checks that every chosen repository exists.
-func (s *OnboardingService) boundRepos(choices []models.RepoChoice) ([]models.RepoChoice, error) {
-	out := make([]models.RepoChoice, 0, len(choices))
-	seen := map[string]bool{}
-	for _, c := range choices {
-		id := strings.TrimSpace(c.ProjectID)
-		if id == "" || seen[id] {
-			continue
-		}
-		if s.Projects == nil {
-			return nil, errors.New("project service unavailable")
-		}
-		if _, err := s.Projects.Get(id); err != nil {
-			return nil, err
-		}
-		seen[id] = true
-		out = append(out, models.RepoChoice{ProjectID: id, Branch: strings.TrimSpace(c.Branch)})
-	}
-	return out, nil
 }
 
 // onboardingRepo saves the wizard's repository and returns its id; empty when

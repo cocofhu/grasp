@@ -11,9 +11,11 @@ import (
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -153,7 +155,7 @@ func (e *Engine) SetBlobStore(store blob.Store) { e.blobs = store }
 // renders them for the prompt. Composition root injects *services.SoloService.
 type ReferencePinner interface {
 	PinRunReferences(runID, nodeID, userID string, refs []models.MessageReference) []models.MessageReference
-	RenderReferenceBlock(refs []models.MessageReference) string
+	RenderReferenceBlock(l lang.Tag, refs []models.MessageReference) string
 }
 
 // SetReferencePinner wires @ references for workflow turns. Without one,
@@ -273,7 +275,7 @@ func (e *Engine) issueService() IssueResolver {
 // RunFailureAggregator is the narrow failure-report port used when a run ends
 // failed. Composition root injects *services.RunService.
 type RunFailureAggregator interface {
-	AggregateRunFailure(runID string, optDegradeNote ...string) services.RunFailureInfo
+	AggregateRunFailure(runID string, degradeNote prompts.Key) services.RunFailureInfo
 }
 
 // SetRunFailureAggregator wires the run_error.json aggregation used on finish.

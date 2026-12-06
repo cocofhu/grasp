@@ -1,9 +1,10 @@
 package models
 
 import (
-	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // Interaction modes an Agent can declare.
@@ -69,34 +70,34 @@ type AgentCapabilities struct {
 // Validate reports the first problem in caps, or nil.
 func (c *AgentCapabilities) Validate(knownSchema func(string) bool) error {
 	if c == nil {
-		return fmt.Errorf("未声明能力")
+		return prompts.NewError(prompts.GraphCapsMissing, nil)
 	}
 	switch c.Interaction {
 	case InteractionAuto, InteractionClarify:
 	default:
-		return fmt.Errorf("交互方式 %q 无效(可选 auto / clarify)", c.Interaction)
+		return prompts.NewError(prompts.GraphCapsInteractionInvalid, prompts.Args{"Interaction": c.Interaction})
 	}
 	for _, t := range c.Tools {
 		if !slices.Contains(GrantableTools, t) {
-			return fmt.Errorf("工具 %q 不可授权", t)
+			return prompts.NewError(prompts.GraphCapsToolUngrantable, prompts.Args{"Tool": t})
 		}
 	}
 	if c.Interaction == InteractionClarify && !c.HasTool(ToolAskQuestion) {
-		return fmt.Errorf("clarify 交互必须授予 %s", ToolAskQuestion)
+		return prompts.NewError(prompts.GraphCapsClarifyNeedsTool, prompts.Args{"Tool": ToolAskQuestion})
 	}
 	if c.Interaction == InteractionClarify && c.Review {
-		return fmt.Errorf("clarify 交互本身由人确认结束,不能再开启复审")
+		return prompts.NewError(prompts.GraphCapsClarifyReview, nil)
 	}
 	if c.MaxRounds < 0 {
-		return fmt.Errorf("maxRounds 不能为负数")
+		return prompts.NewError(prompts.GraphCapsRoundsNegative, nil)
 	}
 	seen := map[string]bool{}
 	for _, w := range c.Writes {
 		if knownSchema != nil && !knownSchema(w.Schema) {
-			return fmt.Errorf("未知产物 %q", w.Schema)
+			return prompts.NewError(prompts.GraphCapsSchemaUnknown, prompts.Args{"Schema": w.Schema})
 		}
 		if seen[w.Schema] {
-			return fmt.Errorf("产物 %q 重复声明", w.Schema)
+			return prompts.NewError(prompts.GraphCapsSchemaDuplicate, prompts.Args{"Schema": w.Schema})
 		}
 		seen[w.Schema] = true
 	}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -16,7 +17,7 @@ import (
 // workspaceForAgents loads the workspace for the workspace-level Agent endpoints.
 func (h *Handlers) workspaceForAgents(c *gin.Context) (models.Workspace, bool) {
 	if h.Workspace == nil || h.Agents == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "agent service unavailable"})
+		writeError(c, apperr.New(http.StatusInternalServerError, apperr.AgentServiceUnavailable, "agent service unavailable", nil))
 		return models.Workspace{}, false
 	}
 	p, err := h.Workspace.Workspace()
@@ -54,7 +55,7 @@ func (h *Handlers) ImportWorkspaceAgents(c *gin.Context) {
 	}
 	file, err := c.FormFile("file")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file is required"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.UploadFileRequired, "file is required", nil))
 		return
 	}
 	mode := services.ImportWorkspaceAgentsMode(strings.TrimSpace(c.PostForm("mode")))
@@ -63,17 +64,17 @@ func (h *Handlers) ImportWorkspaceAgents(c *gin.Context) {
 	}
 	f, err := file.Open()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	defer func() { _ = f.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(f, services.WorkspaceAgentsBundleMaxBytes+1))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	if int64(len(raw)) > services.WorkspaceAgentsBundleMaxBytes {
-		c.JSON(http.StatusBadRequest, gin.H{"error": services.ErrWorkspaceBundleTooLarge.Error()})
+		writeError(c, services.ErrWorkspaceBundleTooLarge)
 		return
 	}
 	result, err := h.Agents.ImportWorkspaceAgentsZIP(raw, mode)
@@ -85,31 +86,14 @@ func (h *Handlers) ImportWorkspaceAgents(c *gin.Context) {
 }
 
 func writeWorkspaceAgentsError(c *gin.Context, err error) {
+	status := http.StatusInternalServerError
 	switch {
-	case errors.Is(err, services.ErrWorkspaceBundleTooLarge),
-		errors.Is(err, services.ErrWorkspaceBundleMissingManifest),
-		errors.Is(err, services.ErrWorkspaceBundleSingleAgent),
-		errors.Is(err, services.ErrWorkspaceBundleInvalidKind),
-		errors.Is(err, services.ErrWorkspaceBundleBadSchema),
-		errors.Is(err, services.ErrWorkspaceBundleInvalidZip),
-		errors.Is(err, services.ErrWorkspaceBundleRootAgentJSON),
-		errors.Is(err, services.ErrWorkspaceBundleNestedZip),
+	case errors.Is(err, services.ErrWorkspaceImportMode),
 		errors.Is(err, services.ErrInvalidAgentName),
-		errors.Is(err, services.ErrInvalidAcpBackend),
-		errors.Is(err, services.ErrSecretEnvKey):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-	default:
-		msg := err.Error()
-		if strings.Contains(msg, "导入失败，已整次回滚") ||
-			strings.Contains(msg, "workspace.json") ||
-			strings.Contains(msg, "1MiB") ||
-			strings.Contains(msg, "invalid import mode") {
-			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
-			return
-		}
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
+		errors.Is(err, services.ErrInvalidAcpBackend):
+		status = http.StatusBadRequest
 	}
+	writeErrorStatus(c, status, err)
 }
 
 // contentDispositionAttachment quotes filename and adds RFC 5987 filename*.

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"backend/internal/i18n"
 	"backend/internal/provider"
 )
 
@@ -63,7 +64,7 @@ func (b *Bridge) steer(opID, steerID, text string, images []PromptImage) (status
 	if len(images) > 0 {
 		files, err := provider.MaterializeAttachments(images)
 		if err != nil {
-			return SteerFailed, "附件保存失败: " + err.Error()
+			return SteerFailed, i18n.T(i18n.AttachmentSaveFail, err.Error())
 		}
 		prompt = provider.AppendAttachmentRefs(prompt, files)
 	}

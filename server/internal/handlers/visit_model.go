@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -23,7 +24,7 @@ func (h *Handlers) GetVisitModel(c *gin.Context) {
 	iteration, _ := strconv.Atoi(c.Query("iteration"))
 	choice, err := services.GetVisitModel(h.Runs.DB(), c.Param("id"), c.Param("nodeId"), iteration)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, choice)
@@ -34,33 +35,33 @@ func (h *Handlers) GetVisitModel(c *gin.Context) {
 // next chat turn starts, so a turn that is already generating keeps its model.
 func (h *Handlers) SetVisitModel(c *gin.Context) {
 	if h.Agents == nil || h.Runs == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "model choice unavailable"})
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.ModelChoiceUnavailable, "model choice unavailable", nil))
 		return
 	}
 	var body visitModelBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	runID, nodeID := c.Param("id"), c.Param("nodeId")
 	run, ok := h.Runs.Get(runID)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "run not found"})
+		writeError(c, errRunNotFound)
 		return
 	}
 	node := run.Graph.FindNode(nodeID)
 	if node == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "node not found"})
+		writeError(c, errNodeNotFound)
 		return
 	}
 	agent, found := h.previewModelAgent(models.AgentProfile(node.Config))
 	if !found {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Agent 不存在", "code": "agent_not_found"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.AgentNotFound, "agent not found", map[string]any{"agent": models.AgentProfile(node.Config)}))
 		return
 	}
 	choice, err := services.SetVisitModel(h.Runs.DB(), agent, runID, nodeID, body.Iteration, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
 	if err != nil {
-		writeSoloErr(c, err)
+		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, choice)

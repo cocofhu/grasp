@@ -4,6 +4,7 @@ import itertools
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import Mock, patch
 from types import SimpleNamespace
 import tempfile
 
@@ -148,6 +149,90 @@ class MatrixContracts(unittest.TestCase):
             test.request = unavailable
             with self.assertRaisesRegex(AssertionError, 'sandbox cleanup failed'):
                 test.close()
+
+
+spec = importlib.util.spec_from_file_location('bilingual', Path(__file__).with_name('test-bilingual-real-model.py'))
+bilingual = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bilingual)
+
+
+class BilingualRegressionTests(unittest.TestCase):
+    def make_run(self, language):
+        run = bilingual.Run.__new__(bilingual.Run)
+        run.lang, run.copy = language, bilingual.COPY[language]
+        run.args = SimpleNamespace(skip_solo=False, skip_workflow=False, run_timeout=20, turn_timeout=20)
+        run.report = {'onboarding': {'prompts': {'implement': 'task'}}}
+        run.workflow_id, run.solo_agent = 'wf', 'Solo'
+        run.seed_commit, run.repo = 'seed', 'demo.git'
+        run.procs, run.log = [], Mock()
+        return run
+
+    def test_wrong_language_after_report_preview_or_rounding_fails(self):
+        mixed = 'English ' * 5000 + '中'
+        self.assertEqual(bilingual.han_share(mixed), 0)
+        for language, text in [('en', mixed), ('zh-CN', 'English'), ('en', '')]:
+            with self.subTest(language=language), self.assertRaises(AssertionError):
+                bilingual.check_language(language, 'reply', [text])
+
+    def test_both_languages_complete_with_agent_evidence(self):
+        for language, sample in [('en', 'Finished the task'), ('zh-CN', '任务已完成')]:
+            with self.subTest(language=language):
+                run = self.make_run(language)
+                run.req = Mock(side_effect=[
+                    {'id': 'solo'}, {'agentLanguage': language}, [{'role': 'assistant', 'status': 'ok', 'content': sample}],
+                    {'id': 'run'}, {'status': 'completed', 'nodeRuns': {'implement': {'outputMd': sample}}},
+                    {'rows': [{'role': 'agent', 'text': sample}]}, [{'id': 'a', 'name': 'plan.json'}], {'content': sample},
+                ])
+                with patch.object(bilingual.subprocess, 'check_output', return_value=sample):
+                    run.scenarios()
+                self.assertEqual(run.report['run']['status'], 'completed')
+                self.assertEqual(run.report['solo']['reply'], sample)
+
+    def test_workflow_checks_final_state_deadline_and_artifact_contents(self):
+        for status in ('failed', 'cancelled', 'timeout'):
+            with self.subTest(status=status):
+                run = self.make_run('en')
+                run.req = Mock(side_effect=[{'id': 'run', 'status': 'running'}, {'status': status}])
+                if status == 'timeout':
+                    run.args.run_timeout = 0
+                with self.assertRaisesRegex((AssertionError, TimeoutError), 'ended with|timed out'):
+                    run.workflow()
+        run = self.make_run('en')
+        run.req = Mock(side_effect=[{'rows': [{'role': 'agent', 'text': 'Ready'}]}, [{'id': 'a'}], {'content': 'x'*5000+'中'}])
+        with patch.object(bilingual.subprocess, 'check_output', return_value='done'), self.assertRaisesRegex(AssertionError, 'artifacts'):
+            run.collect('run', {'status': 'completed', 'nodeRuns': {'implement': {'outputMd': 'Done'}}})
+
+    def test_solo_failure_keeps_workflow_and_failure_report(self):
+        run = self.make_run('en')
+        run.req = Mock(side_effect=[
+            {'id': 'solo'}, {'agentLanguage': 'en'}, [{'role': 'assistant', 'status': 'failed', 'content': 'Partial'}],
+        ])
+        run.workflow = Mock()
+        with tempfile.TemporaryDirectory() as directory:
+            run.out = Path(directory)
+            with patch.object(bilingual, 'Run', return_value=run), patch.object(run, 'start_git'), \
+                 patch.object(run, 'start_platform'), patch.object(run, 'onboard'), \
+                 patch('sys.argv', ['runner', '--lang', 'en', '--output', directory, '--server', 's', '--gateway', 'g',
+                                    '--runtime-bundle', 'r', '--sandbox-image', 'i']), self.assertRaisesRegex(RuntimeError, 'Solo reply'):
+                bilingual.main()
+            run.workflow.assert_called_once()
+            report = json.loads((run.out/'report.json').read_text())
+            self.assertIn('soloError', report)
+            self.assertIn('error', report)
+        run.args.skip_solo = True
+        run.scenarios()
+
+    def test_setup_uses_a_fresh_password_each_time(self):
+        run = self.make_run('en')
+        run.args.server, run.args.gateway, run.args.runtime_bundle, run.args.sandbox_image = 'server', 'gateway', 'bundle', 'image'
+        run.base = 'http://127.0.0.1:1234'
+        run.launch, run.wait, run.req = Mock(), Mock(), Mock()
+        with tempfile.TemporaryDirectory() as directory, patch.object(bilingual.subprocess, 'check_output', return_value='code'):
+            run.data = Path(directory)
+            run.start_platform()
+            run.start_platform()
+        passwords = [call.args[1]['password'] for call in run.req.call_args_list]
+        self.assertEqual(len(set(passwords)), 2)
 
 
 if __name__ == '__main__':

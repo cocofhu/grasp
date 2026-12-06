@@ -96,18 +96,28 @@ func TestWorkspaceVcsListWithoutSidecar(t *testing.T) {
 	}
 }
 
-func TestWorkspaceVcsReasonRequired(t *testing.T) {
+// A restore without a reason applies and stores no text: the UI labels it
+// from its source and the target the restore change names.
+func TestWorkspaceVcsRestoreWithoutReason(t *testing.T) {
 	s := NewAgentService(t.TempDir())
 	if err := s.Save(Agent{AcpBackend: AcpBackendCursor, Name: "a"}); err != nil {
 		t.Fatal(err)
 	}
 	sha := commitWorkspaceFile(t, s, "a", "x.md", "v1", "seed")
 	commitWorkspaceFile(t, s, "a", "x.md", "v2", "change")
-	if _, err := s.RestoreWorkspaceVcs("a", sha, "u", "  "); err != ErrVcsReasonRequired {
-		t.Fatalf("got %v", err)
+	if _, err := s.RestoreWorkspaceVcs("a", sha, "u", "  "); err != nil {
+		t.Fatal(err)
 	}
-	if got, _ := readWorkspaceFile(s, "a", "x.md"); got != "v2" {
-		t.Fatalf("restore without reason must not apply, got %q", got)
+	if got, _ := readWorkspaceFile(s, "a", "x.md"); got != "v1" {
+		t.Fatalf("restore did not apply, got %q", got)
+	}
+	revs, err := s.Vcs.ListRevisions("a", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	top := revs[0]
+	if top.Source != VcsSourceRestore || top.Reason != "" || len(top.Changes) != 1 || !strings.HasPrefix(top.Changes[0].Path, sha) {
+		t.Fatalf("restore revision = %+v", top)
 	}
 }
 

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { modelSettingsMessages } from '@/test/modelSettingsMessages'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import OnboardingWizard from './OnboardingWizard.vue'
@@ -33,7 +34,7 @@ vi.mock('@/lib/composables/useToast', () => ({
 }))
 vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
-  return { ...actual, useI18n: () => ({ locale: { value: 'zh-CN' }, t: (key: string) => key, te: () => false }) }
+  return { ...actual, useI18n: () => ({ locale: { value: 'zh-CN' }, t: (key: string) => key, te: () => false, tm: (key: string) => (key === 'common.routing' ? modelSettingsMessages['zh-CN'].common.routing : {}) }) }
 })
 const ModelPicker = {
   name: 'ModelBindingEditor',
@@ -517,8 +518,18 @@ describe('OnboardingWizard', () => {
     const agents = w.get('[data-testid="onboarding-success-agents"]')
     expect(agents.text()).toContain('Solo')
     expect(agents.text()).toContain('pages.onboarding.solo.emptyShort')
+    expect(w.find('[data-testid="onboarding-success-solo-language"]').exists()).toBe(false)
     expect(agents.findAll('li')).toHaveLength(6)
     expect(w.emitted('completed')?.[0]?.[0]).toMatchObject({ soloAgentId: 'Solo', agentIds: ['需求澄清', '实现', '测试评审', '交付'] })
+    w.unmount()
+  })
+  it('explains how to change the language of a customized Solo after onboarding', async () => {
+    mocks.bootstrapOnboarding.mockResolvedValueOnce({
+      agentIds: [], workflowId: 'wf-1', published: true, soloAgentId: 'Solo', soloLanguageKept: true,
+    })
+    const w = await mountWizard()
+    await complete(w)
+    expect(w.get('[data-testid="onboarding-success-solo-language"]').text()).toContain('pages.onboarding.solo.languageKept')
     w.unmount()
   })
   it('does not let a name edit leave the canonical team', async () => {

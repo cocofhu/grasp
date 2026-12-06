@@ -1,0 +1,23 @@
+{
+  "complete": "工作流完成。",
+  "fail_missing": "缺少可展示产出",
+  "fail_source_cancelled": "来源已取消",
+  "fail_source_failed": "来源状态失败",
+  "reason_artifact_missing": "产物 \"{{.Name}}\" 不存在或为空",
+  "reason_bad_template": "无法解析的来源模板",
+  "reason_key_missing": "上游输出键 \"{{.Key}}\" 不存在",
+  "reason_no_output": "来源已执行完成但没有可供展示的产出",
+  "reason_structured_empty": "结构化产物缺失或为空",
+  "reason_upstream_status": "上游节点状态：{{.Status}}",
+  "title_artifact": "产物 · {{.Name}}",
+  "title_clarified_requirement": "需求澄清 · {{.Label}}",
+  "title_content": "{{.Label}} · 文本输出",
+  "title_custom": "自定义 · {{.Template}}",
+  "title_implementation_result": "实现结果 · {{.Label}}",
+  "title_merge_request": "合并请求 · {{.Label}}",
+  "title_page": "网页预览 · {{.Label}}",
+  "title_plan": "计划 · {{.Label}}",
+  "title_research": "调研 · {{.Label}}",
+  "title_review": "评审结论 · {{.Label}}",
+  "title_test_result": "测试结果 · {{.Label}}"
+}

@@ -7,6 +7,8 @@ import {
   steerText,
 } from './acpUnpack'
 import steerTextCases from './__fixtures__/steer_text.json'
+import { i18n } from '../shared/i18n'
+import { loadLocaleMessages } from '../shared/loadLocaleMessages'
 
 describe('acpUnpack', () => {
   it('normalizeKind handles camelCase and kebab', () => {
@@ -70,9 +72,18 @@ describe('acpUnpack', () => {
     expect(extractAgentMessageDelta(frame)?.text).toBe('AB')
   })
 
-  it('names the attachments of a steer exactly as the server does', () => {
+  it('names the attachments of a steer exactly as the server does', async () => {
     // Shared with server/internal/sandbox/steer_timeline_test.go (models.SteerText).
     expect(steerTextCases.length).toBeGreaterThan(0)
-    for (const c of steerTextCases) expect(steerText(c.event)).toBe(c.want)
+    const previous = i18n.global.locale.value
+    for (const locale of ['zh-CN', 'en'] as const) i18n.global.setLocaleMessage(locale, await loadLocaleMessages(locale))
+    try {
+      for (const c of steerTextCases) {
+        i18n.global.locale.value = (c as { lang?: 'en' }).lang ?? 'zh-CN'
+        expect(steerText(c.event)).toBe(c.want)
+      }
+    } finally {
+      i18n.global.locale.value = previous
+    }
   })
 })

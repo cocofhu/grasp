@@ -54,7 +54,7 @@ func TestSoloReferenceEndpoints(t *testing.T) {
 		t.Fatalf("launch search unknown project: %d %s", res.Code, res.Body)
 	}
 
-	for target, code := range map[string]string{"cur": "self_reference", "bob": "reference_not_found"} {
+	for target, code := range map[string]string{"cur": "self_reference", "bob": "reference_session_not_found"} {
 		res := hn.do(http.MethodPost, "/api/solo/sessions/cur/turns", map[string]any{"text": "x", "references": []map[string]string{{"kind": "solo", "target": target}}})
 		var failure map[string]string
 		_ = json.Unmarshal(res.Body.Bytes(), &failure)

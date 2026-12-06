@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
@@ -644,7 +646,7 @@ func promptsContainOutcomeRetry(mgr *fakeManager) bool {
 		if p == "" {
 			return false
 		}
-		if strings.Contains(p, "立即调用 `node_complete`") || strings.Contains(p, models.OutcomeRetry) {
+		if strings.Contains(p, "立即调用 `node_complete`") || strings.Contains(p, prompts.Text(lang.ZH, prompts.ContractOutcomeRetry, nil)) {
 			return true
 		}
 	}

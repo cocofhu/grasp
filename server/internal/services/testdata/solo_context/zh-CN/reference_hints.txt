@@ -1,0 +1,4 @@
+GitHub 引用请直接用 gh 读取：gh issue view 7 -R acme/web；评论：gh issue view 7 -R acme/web --comments
+---
+在沙箱中读取 GitHub Discussion、采纳答案和回复：
+python3 "${GRASP_RUNTIME_ROOT:-/opt/grasp-runtime}/current/scripts/read-github-discussion.py" https://github.com/acme/web/discussions/9

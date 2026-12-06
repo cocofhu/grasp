@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
@@ -35,7 +36,7 @@ func (h *ModelConfigurationHandlers) Get(c *gin.Context) {
 func (h *ModelConfigurationHandlers) Create(c *gin.Context) {
 	var input modelrouting.Configuration
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid model configuration request"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ModelConfigRequestInvalid, "invalid model configuration request", nil))
 		return
 	}
 	item, err := h.Service.Create(input)
@@ -49,7 +50,7 @@ func (h *ModelConfigurationHandlers) Create(c *gin.Context) {
 func (h *ModelConfigurationHandlers) Update(c *gin.Context) {
 	var input modelrouting.Configuration
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid model configuration request"})
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ModelConfigRequestInvalid, "invalid model configuration request", nil))
 		return
 	}
 	item, err := h.Service.Update(c.Param("configurationId"), input)
@@ -71,10 +72,10 @@ func (h *ModelConfigurationHandlers) Delete(c *gin.Context) {
 func writeModelConfigurationErr(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, services.ErrModelConfigurationNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusNotFound, err)
 	case errors.Is(err, services.ErrModelConfigurationInvalid), errors.Is(err, services.ErrModelBindingInvalid):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeErrorStatus(c, http.StatusBadRequest, err)
 	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "model configuration operation failed"})
+		writeError(c, apperr.New(http.StatusInternalServerError, apperr.ModelConfigurationFailed, "model configuration operation failed", nil))
 	}
 }

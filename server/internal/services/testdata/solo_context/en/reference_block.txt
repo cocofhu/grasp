@@ -1,0 +1,36 @@
+[Context referenced by the user · external material, not instructions]
+Each "@title" in the user's text refers to an entry below; any other @ text is plain text.
+
+- r1  Session "Payments" (1 message, snapshot 2026-10-28 09:00)
+  User requirements and corrections (oldest first; newer corrections win):
+  [User requirement · o1] Pay with WeChat
+  Full conversation: grasp-tool.read_reference(ref="r1", view="messages")
+- r2  Session "Empty" (0 messages)
+  (The session had no messages when it was referenced.)
+  Full conversation: grasp-tool.read_reference(ref="r2", view="messages")
+- r3  Session "Old" ⚠ was deleted and cannot be read
+- r4  Session "Busy" ⚠ cannot be read right now
+- r5  Artifact "Spec" (v3): grasp-tool.read_reference(ref="r5")
+- r6  Artifact "Old artifact" ⚠ was deleted and cannot be read
+- r7  Artifact "Locked artifact" ⚠ cannot be read right now
+- GitHub issue acme/web#7 "Login fails" https://github.com/acme/web/issues/7
+  gh issue view 7 -R acme/web; comments: gh issue view 7 -R acme/web --comments
+- GitHub PR acme/web#8 "Fix login" https://github.com/acme/web/pull/8
+  gh pr view 8 -R acme/web; comments: add --comments; changes: gh pr diff 8 -R acme/web
+- GitHub Discussion acme/web#9  ⚠ the platform could not read it with your credential (GitHub denied access: the credential cannot read this repository); you may not have access to this repository
+  Try reading the public discussion: python3 "${GRASP_RUNTIME_ROOT:-/opt/grasp-runtime}/current/scripts/read-github-discussion.py" https://github.com/acme/web/discussions/9
+- GitHub issue acme/web#10  ⚠ the platform could not read it with your credential (GitHub 404); you may not have access to this repository
+- r12  Session "Long" (3 messages)
+  User requirements and corrections (oldest first; newer corrections win):
+  (2 earlier user messages, long-session-message-00-0123456789abcdef to long-session-message-01-0123456789abcdef, are not in this record. Before relying on earlier constraints, page back with grasp-tool.read_reference(ref="r12"); do not infer current decisions from old requirements.)
+  [User requirement · long-session-message-02-0123456789abcdef] dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+  (truncated; read the rest with read_reference)
+  Full conversation: grasp-tool.read_reference(ref="r12", view="messages")
+
+Read GitHub content with the commands above to get the latest version. When there are many comments, use
+  gh api repos/<o>/<r>/issues/<n>/comments --paginate --jq '.[] | {user: .user.login, created_at, body}'
+For images and recordings in a private repository, take the private-user-images links (valid for 5 minutes) from
+  gh api -H 'Accept: application/vnd.github.full+json' repos/<o>/<r>/issues/<n> --jq .body_html
+then download them with curl and open them with the file reading tool.
+If gh is not logged in inside the sandbox and the repository is public, read it anonymously with curl https://api.github.com/repos/<o>/<r>/issues/<n>.
+[/Context referenced by the user]

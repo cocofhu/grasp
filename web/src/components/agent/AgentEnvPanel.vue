@@ -38,6 +38,11 @@ const envHelpOpen = ref(false)
 const envHelpSection = ref<EnvCredentialHelpSection>('inject')
 
 const currentRegionPolicy = computed(() => getRegionPolicy(props.draft.acpBackend))
+// The runtime lets these hand-written official vars win over the model group's site.
+const SITE_OVERRIDE_KEYS: Partial<Record<string, string>> = { codebuddy: 'CODEBUDDY_INTERNET_ENVIRONMENT', trae: 'TRAECLI_HOST' }
+function overridesSite(key: string, value: string): boolean {
+  return !!value.trim() && key.trim() === SITE_OVERRIDE_KEYS[props.draft.acpBackend]
+}
 function isLockedKey(key: string): boolean {
   return isManagedRegionKey(key) || MODEL_RUNTIME_ENV_KEYS.has(key.trim())
 }
@@ -140,6 +145,7 @@ watch(
           {{ t('pages.agentStudio.env.secretCredentialsOnly') }}
           <RouterLink v-if="credentialsRoute" :to="credentialsRoute" class="ml-1 text-accent-2 underline underline-offset-[3px]" data-test="env-secret-credentials-link">{{ t('pages.agentStudio.env.goCredentials') }}</RouterLink>
         </p>
+        <p v-if="overridesSite(e.k, e.v)" class="pl-1 text-[11px] text-warn" data-test="env-site-override-hint">{{ t('pages.agentStudio.region.officialOverride', { key: e.k.trim() }) }}</p>
       </template>
       <div v-if="currentRegionPolicy" class="border-t border-line/60 py-4">
         <div class="mb-2 text-[11px] text-txt3">{{ t('pages.agentStudio.region.managedByAcp') }}</div>

@@ -54,4 +54,4 @@ Changes take effect the next time a node starts (including resumes); nodes alrea
 - **A single agent** exports as a ZIP with `agent.json` and the working directory at its root. Only the saved revision is exported; unsaved changes trigger a prompt first.
 - **The workspace agent bundle** exports every agent at once. Because it includes environment variables, a confirmation dialog appears before download; share it only with trusted recipients.
 - **On import**, name collisions offer overwrite, rename (following the `name_v2` convention), or cancel. Any failure rolls back the entire import.
-- The repository ships four preset roles. Run `./agents/pack.sh` in the repository root to generate their ZIPs, import them, and assign a coding tool and model group in Studio.
+- The repository ships four preset roles. Run `./agents/pack.sh --lang en` in the repository root to generate their English ZIPs (omit `--lang en` for Chinese), import them, and assign a coding tool and model group in Studio.

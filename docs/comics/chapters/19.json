@@ -1,0 +1,508 @@
+{
+  "number": 19,
+  "season": 4,
+  "title": {"zh-CN": "Kubernetes 与腾讯云 AGS", "en": "Kubernetes and Tencent Cloud AGS"},
+  "description": {"zh-CN": "选择和接入可扩展的沙箱后端。", "en": "Choose and connect a sandbox backend that can scale."},
+  "episodes": [
+    {
+      "id": "361",
+      "zh-CN": {
+        "title": "K8s 资源清单",
+        "summary": "控制面常规三件，每间K8s沙箱独立一套四件资源！",
+        "sheet": {"width": 1600, "height": 1242, "panels": [[32, 110, 768, 528], [800, 110, 768, 528], [32, 638, 768, 516], [800, 638, 768, 516]]},
+        "dialogue": [
+          [["DeepSeek娘", "运维老大问把Grasp装进K8s集群，到底会建哪些资源对象？"]],
+          [["Kimi娘", "控制面就三样：Deployment、Service和Ingress！"]],
+          [["DeepSeek娘", "那每次同事新开一间沙箱，集群里又会建哪几样？"]],
+          [["GPT娘", "每间沙箱建Deployment、Pod、ClusterIP和PVC！"]]
+        ]
+      },
+      "en": {
+        "title": "Grasp's Kubernetes Object List",
+        "summary": "Three standard objects for Grasp; four dedicated K8s objects per sandbox!",
+        "sheet": {"width": 1600, "height": 1278, "panels": [[32, 110, 768, 548], [800, 110, 768, 548], [32, 658, 768, 532], [800, 658, 768, 532]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Ops wants the exact list—what Kubernetes resources does Grasp actually create?"]],
+          [["Kimi-chan", "Control plane is just three standard pieces: Deployment, Service, and Ingress!"]],
+          [["DeepSeek-chan", "And what gets spawned in the cluster each time a dev opens a sandbox?"]],
+          [["GPT-chan", "Each sandbox gets its own Deployment, Pod, ClusterIP Service, and PVC."]]
+        ]
+      }
+    },
+    {
+      "id": "362",
+      "zh-CN": {
+        "title": "为啥拆成两个命名空间",
+        "summary": "控制面与沙箱分两命名空间，权限配额网络全隔离！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "K8s干嘛非拆成两个命名空间，塞一屋省事不行？"]],
+          [["Claude娘", "防一锅端！核心控制面和动态跑代码的沙箱必须分屋隔离！"]],
+          [["GLM娘", "拆开以后，RBAC权限、网络策略和资源配额全能分屋严管！"]],
+          [["Claude娘", "`grasp-system`专门放控制面！"], ["GLM娘", "`grasp-sandboxes`隔离沙箱，合规到位！"]]
+        ]
+      },
+      "en": {
+        "title": "Why Split Into 2 Namespaces",
+        "summary": "Split grasp-system and grasp-sandboxes for clean RBAC, quotas, and network isolation!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Why split K8s into two namespaces? Putting everything in one room is easier!"]],
+          [["Claude-chan", "Prevent blast radius! Keep the core brain strictly separated from dynamic code runners!"]],
+          [["GLM-chan", "Two namespaces let you enforce clean RBAC, NetworkPolicies, and ResourceQuotas!"]],
+          [["Claude-chan", "grasp-system hosts the control plane alone!"], ["GLM-chan", "grasp-sandboxes isolates sandboxes—full compliance nailed!"]]
+        ]
+      }
+    },
+    {
+      "id": "363",
+      "zh-CN": {
+        "title": "最小集群权限",
+        "summary": "严禁给网关cluster-admin，只配沙箱最小权限！",
+        "sheet": {"width": 1600, "height": 1352, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 642], [800, 622, 768, 642]]},
+        "dialogue": [
+          [["DeepSeek娘", "RBAC调得头秃！直接给网关绑个`cluster-admin`一劳永逸行吧？"]],
+          [["Claude娘", "千万别拿核按钮当门禁卡！网关出漏洞全集群都要陪葬！"]],
+          [["DeepSeek娘", "不敢了不敢了！那给网关最小权限该放哪几项？"], ["Grok娘", "老实写最小集吧！"]],
+          [["Claude娘", "仅在`grasp-sandboxes`给管四件的最小`RoleBinding`！"]]
+        ]
+      },
+      "en": {
+        "title": "Least-Privilege K8s RBAC",
+        "summary": "Never grant cluster-admin—scope gateway to minimal RoleBinding inside grasp-sandboxes!",
+        "sheet": {"width": 1600, "height": 1420, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 662], [800, 622, 768, 662]]},
+        "dialogue": [
+          [["DeepSeek-chan", "RBAC is driving me bald—can't I just bind cluster-admin to gateway once?"]],
+          [["Claude-chan", "Never hand out nuclear keys! If gateway gets compromised, the whole cluster falls!"]],
+          [["DeepSeek-chan", "Okay, okay! What minimal permissions does gateway actually need?"], ["Grok-chan", "Write the tight least-privilege set!"]],
+          [["Claude-chan", "Bind a minimal RoleBinding inside grasp-sandboxes for just Pod, Deployment, Service, PVC!"]]
+        ]
+      }
+    },
+    {
+      "id": "364",
+      "zh-CN": {
+        "title": "私库密码别放错屋",
+        "summary": "K8s私库密钥不跨屋，沙箱命名空间须另建一份！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "私库`ImagePullSecret`建好了，沙箱拉镜像咋还报错？！"]],
+          [["Grok娘", "K8s铁规矩都忘了？Secret不跨屋，跨命名空间压根看不见！"]],
+          [["DeepSeek娘", "合着我把门禁卡放自己卧室，让隔壁屋的沙箱去刷门！"]],
+          [["Kimi娘", "两屋都要拉私库，必须在`grasp-sandboxes`里也建一份凭据！"]]
+        ]
+      },
+      "en": {
+        "title": "Keep Pull Secrets Local",
+        "summary": "K8s Secrets don't cross namespaces—create ImagePullSecret in grasp-sandboxes too!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I already created the private ImagePullSecret—why are sandbox pods failing to pull?!"]],
+          [["Grok-chan", "Forgot K8s 101? Secrets never cross namespaces—sandboxes can't see next door!"]],
+          [["DeepSeek-chan", "Oops—I left the keycard in my room for the sandbox next door!"]],
+          [["Kimi-chan", "Both namespaces pull from the private registry—create the secret inside grasp-sandboxes too!"]]
+        ]
+      }
+    },
+    {
+      "id": "365",
+      "zh-CN": {
+        "title": "沙箱四件套",
+        "summary": "沙箱四件套守活运行、指路与25G PVC存工作区！",
+        "sheet": {"width": 1600, "height": 1259, "panels": [[32, 110, 768, 549], [800, 110, 768, 549], [32, 659, 768, 512], [800, 659, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "一间K8s沙箱就跑个容器，干嘛每次同时建四个资源对象呀？"]],
+          [["Gemini娘", "各司其职！Deployment吹哨守活，Pod就是真正干活的外壳喵！"]],
+          [["DeepSeek娘", "那后面两位Service和PVC小跟班又管啥呀？"]],
+          [["Gemini娘", "ClusterIP给稳固内网门牌喵！"], ["Kimi娘", "25G的PVC专门装`/root/workspace`代码！"]]
+        ]
+      },
+      "en": {
+        "title": "Inside Every K8s Sandbox 4-Pack",
+        "summary": "Deployment keeps it up, Pod runs, ClusterIP routes, and 25 GiB PVC stores code!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "One K8s sandbox just runs one container—why spawn four objects every time?"]],
+          [["Gemini-chan", "Deployment keeps it alive, and Pod is the actual working container shell!"]],
+          [["DeepSeek-chan", "And what do the other two buddies—Service and PVC—handle?"]],
+          [["Gemini-chan", "ClusterIP gives a steady internal address!"], ["Kimi-chan", "And the 25 GiB PVC stores /root/workspace code!"]]
+        ]
+      }
+    },
+    {
+      "id": "366",
+      "zh-CN": {
+        "title": "云盘自动回收",
+        "summary": "动态StorageClass配Delete，防僵尸云盘！",
+        "sheet": {"width": 1600, "height": 1250, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 540], [800, 622, 768, 540]]},
+        "dialogue": [
+          [["DeepSeek娘", "每间沙箱挂25 GiB云盘，咋自动发盘还不留一堆僵尸盘烧钱？"]],
+          [["GPT娘", "全看`StorageClass`和`ReclaimPolicy`回收策略～"]],
+          [["Grok娘", "哈哈，策略配成`Retain`，人退房了云盘还赖在账单上吃白饭呢！"]],
+          [["GPT娘", "动态供应配合理`Delete`回收策略，删沙箱不留僵尸盘，账单干净！"]]
+        ]
+      },
+      "en": {
+        "title": "Auto-Reclaim Cloud Volumes",
+        "summary": "Pair dynamic StorageClass with ReclaimPolicy: Delete to prevent zombie disk bills!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Every sandbox mounts a 25 GiB disk—how do we auto-provision without zombie bills?"]],
+          [["GPT-chan", "It all comes down to your StorageClass and its ReclaimPolicy setting."]],
+          [["Grok-chan", "Set to Retain, and dead disks keep billing rent long after checkout!"]],
+          [["GPT-chan", "Dynamic provisioning plus Delete reclaim policy—zero zombie disks, clean cloud bills."]]
+        ]
+      }
+    },
+    {
+      "id": "367",
+      "zh-CN": {
+        "title": "免买负载均衡",
+        "summary": "关LB走网关转发，零公网负载均衡照用终端预览！",
+        "sheet": {"width": 1600, "height": 1276, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 566], [800, 622, 768, 566]]},
+        "dialogue": [
+          [["DeepSeek娘", "同时开50间K8s沙箱，难道要买50个公网LoadBalancer看预览？！"]],
+          [["GLM娘", "关掉`enableLoadBalancer`免买公网LB！"], ["GPT娘", "再切到`gateway_transport: gateway`全转发！"]],
+          [["DeepSeek娘", "真零公网LB，免费内网`ClusterIP`照样丝滑看预览敲终端？"]],
+          [["GPT娘", "关LB开网关转发，50间沙箱省下50份负载均衡费，真会过日子～"]]
+        ]
+      },
+      "en": {
+        "title": "Zero LoadBalancer Bills",
+        "summary": "Disable public LBs and use gateway transport—full terminal and preview at zero LB cost!",
+        "sheet": {"width": 1600, "height": 1314, "panels": [[32, 110, 768, 515], [800, 110, 768, 515], [32, 625, 768, 553], [800, 625, 768, 553]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Running 50 K8s sandboxes means paying for 50 public LoadBalancers for previews?!"]],
+          [["GLM-chan", "Disable enableLoadBalancer to skip buying public LBs!"], ["GPT-chan", "Then switch to gateway_transport: gateway to tunnel all traffic!"]],
+          [["DeepSeek-chan", "Zero public LBs, and free ClusterIP still streams terminals and previews smoothly?!"]],
+          [["GPT-chan", "Off goes LB, on goes gateway tunnel—50 LoadBalancer fees saved just like that."]]
+        ]
+      }
+    },
+    {
+      "id": "368",
+      "zh-CN": {
+        "title": "入口代理指标",
+        "summary": "Ingress必配WS升级、大超时和含端口Host头！",
+        "sheet": {"width": 1600, "height": 1224, "panels": [[32, 110, 767, 514], [799, 110, 769, 514], [32, 624, 767, 512], [799, 624, 769, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "过Ingress刷网页飞快，怎么一进终端和桌面60秒准时掉线？！"]],
+          [["海螺娘", "长连接被默认反代规则掐断啦，快查Ingress这三个保命开关～"]],
+          [["DeepSeek娘", "哪三个指标？我马上抄去改Ingress注解！"]],
+          [["Kimi娘", "WebSocket升级、调大长连接超时、保含端口`Host`头，三项齐活！"]]
+        ]
+      },
+      "en": {
+        "title": "3 Must-Have Ingress Settings",
+        "summary": "Configure Ingress with WebSocket upgrade, long timeouts, and Host header with port!",
+        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 767, 512], [799, 110, 769, 512], [32, 622, 767, 512], [799, 622, 769, 512]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Pages fly through Ingress, yet terminal and cloud desktop disconnect at 60 seconds!"]],
+          [["MiniMax-chan", "Default proxy rules cut long connections—check these three lifesaving Ingress switches!"]],
+          [["DeepSeek-chan", "Which three exact settings? I'm patching my Ingress annotations right now!"]],
+          [["Kimi-chan", "WebSocket upgrade, long read/write timeouts, and Host header with port—all three set!"]]
+        ]
+      }
+    },
+    {
+      "id": "369",
+      "zh-CN": {
+        "title": "放通四条动脉",
+        "summary": "K8s网络策略只放四条最小动脉，安全可用兼得！",
+        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 512], [800, 623, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "集群上了全拒绝NetworkPolicy，该放通哪几条路？"]],
+          [["Gemini娘", "只开四条！先放Ingress→Grasp和Grasp↔网关喵！"]],
+          [["DeepSeek娘", "后两条肯定是管沙箱进出流量的吧？"], ["Claude娘", "一点不错，看后两条动脉！"]],
+          [["Claude娘", "网关到沙箱，沙箱到`mcp_advertise`及模型Git，四脉贯通！"]]
+        ]
+      },
+      "en": {
+        "title": "Open Just 4 Network Arteries",
+        "summary": "Allow just 4 minimal NetworkPolicy arteries—zero-trust security and full uptime!",
+        "sheet": {"width": 1600, "height": 1286, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 527], [800, 623, 768, 527]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Cluster turned on default-deny NetworkPolicy—which exact paths must we allow?"]],
+          [["Gemini-chan", "Just four arteries! Start with Ingress to Grasp and Grasp to Gateway!"]],
+          [["DeepSeek-chan", "And the other two must handle traffic in and out of sandboxes?"], ["Claude-chan", "Spot on—here are the last two arteries!"]],
+          [["Claude-chan", "Gateway to Sandbox, and Sandbox to mcp_advertise plus Model and Git—four arteries done!"]]
+        ]
+      }
+    },
+    {
+      "id": "370",
+      "zh-CN": {
+        "title": "多副本高可用",
+        "summary": "多副本三基石：外部库、共享附件卷与SSH主密钥！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 544], [800, 110, 768, 544], [32, 654, 768, 480], [800, 654, 768, 480]]},
+        "dialogue": [
+          [["DeepSeek娘", "想搞高可用把`replicas`改成3，怎么三个Pod抢SQLite全炸了？！"]],
+          [["Grok娘", "单机SQLite哪扛得住三副本同时狂写！共享状态没改就敢扩容？"]],
+          [["DeepSeek娘", "错啦错啦！上多副本前哪三样共享状态必须先齐备？"]],
+          [["Kimi娘", "换外部库、共享`blobs_root`和`host_key_path`！"]]
+        ]
+      },
+      "en": {
+        "title": "Multi-Replica High Availability",
+        "summary": "HA needs 3 shared pillars: external DB, shared blobs_root, and shared SSH host key!",
+        "sheet": {"width": 1600, "height": 1289, "panels": [[32, 110, 768, 544], [800, 110, 768, 544], [32, 654, 768, 499], [800, 654, 768, 499]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I bumped replicas to 3 for HA—why did all three pods crash on SQLite?!"]],
+          [["Grok-chan", "Single-file SQLite can't survive three writers at once! You scaled without shared state!"]],
+          [["DeepSeek-chan", "My bad! Which three shared foundations have to be ready before scaling replicas?"]],
+          [["Kimi-chan", "Switch to an external DB, share blobs_root, and share host_key_path—then scale cleanly!"]]
+        ]
+      }
+    },
+    {
+      "id": "371",
+      "zh-CN": {
+        "title": "特权容器边界",
+        "summary": "K8s特权为DinD，合规上专用节点池或换E2B！",
+        "sheet": {"width": 1600, "height": 1286, "panels": [[32, 110, 769, 526], [801, 110, 767, 526], [32, 636, 769, 562], [801, 636, 767, 562]]},
+        "dialogue": [
+          [["DeepSeek娘", "安全老大盯着沙箱`privileged: true`拍桌子了，咋如实解释不被毙？"]],
+          [["Claude娘", "坦诚讲清原因与边界：开特权是为了支持沙箱内跑Docker做DinD测试！"]],
+          [["DeepSeek娘", "如果安全要求极高，不让特权Pod碰核心业务咋办？"]],
+          [["千问娘", "可信团队上专用节点池，追求硬隔离直接切E2B微虚拟机！"]]
+        ]
+      },
+      "en": {
+        "title": "Explaining Privileged Containers",
+        "summary": "K8s privileged mode supports DinD—use dedicated node pools or switch to E2B!",
+        "sheet": {"width": 1600, "height": 1324, "panels": [[32, 110, 769, 526], [801, 110, 767, 526], [32, 636, 769, 552], [801, 636, 767, 552]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Security slammed the table over privileged: true—how do I explain honestly without getting vetoed?"]],
+          [["Claude-chan", "Be upfront about the reason: privileged mode enables Docker-in-Docker builds and tests!"]],
+          [["DeepSeek-chan", "And what if strict policy forbids privileged pods from sharing nodes with core apps?"]],
+          [["Qwen-chan", "Put trusted teams on a dedicated node pool—or switch to E2B microVMs!"]]
+        ]
+      }
+    },
+    {
+      "id": "372",
+      "zh-CN": {
+        "title": "K8s 停与删",
+        "summary": "网关Stop留PVC、Destroy删盘，网页停先归档！",
+        "sheet": {"width": 1600, "height": 1273, "panels": [[32, 110, 769, 548], [801, 110, 767, 548], [32, 658, 769, 527], [801, 658, 767, 527]]},
+        "dialogue": [
+          [["DeepSeek娘", "K8s里网关`Stop`、`Destroy`和网页停止，到底哪个留PVC哪个删盘？"]],
+          [["Kimi娘", "分两层看！网关API里`Stop`缩0副本留PVC，`Destroy`连盘全删！"]],
+          [["DeepSeek娘", "那在Grasp网页点停止，云盘不会一直占着扣钱吧？"]],
+          [["GPT娘", "网页停止先归档再释盘，代码留归档、集群不养闲盘～"]]
+        ]
+      },
+      "en": {
+        "title": "K8s Stop vs. Destroy",
+        "summary": "Gateway Stop keeps PVC, Destroy removes it; Web Stop archives first then frees disk!",
+        "sheet": {"width": 1600, "height": 1307, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 548], [801, 623, 767, 548]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Gateway Stop, Destroy, and Web Stop—which ones keep PVCs and which delete them?"]],
+          [["Kimi-chan", "Gateway Stop scales to 0 keeping PVC; Destroy wipes the PVC too!"]],
+          [["DeepSeek-chan", "So clicking Stop in Grasp's web UI won't leave idle K8s disks charging forever?"]],
+          [["GPT-chan", "Web Stop archives first then frees storage—code stays safe, cluster holds zero idle disks."]]
+        ]
+      }
+    },
+    {
+      "id": "373",
+      "zh-CN": {
+        "title": "腾讯云 AGS",
+        "summary": "AGS沙箱工具sdt是蓝图，按需秒拉的叫沙箱实例！",
+        "sheet": {"width": 1600, "height": 1294, "panels": [[32, 110, 768, 546], [800, 110, 768, 546], [32, 656, 768, 550], [800, 656, 768, 550]]},
+        "dialogue": [
+          [["DeepSeek娘", "Grasp支持腾讯云AGS啦！沙箱工具`sdt-`和沙箱实例啥关系呀？"]],
+          [["千问娘", "沙箱工具`sdt-xxxxxxxx`就是配好镜像和规格的模板蓝图！"]],
+          [["豆包娘", "每次跑任务真正拉起来干活的活机器，就是沙箱实例对吧！"]],
+          [["千问娘", "一份`sdt`工具蓝图管到底，按需秒拉沙箱实例，托管真省心！"]]
+        ]
+      },
+      "en": {
+        "title": "Meet Tencent Cloud AGS",
+        "summary": "In AGS, sdt- is your reusable blueprint; live machines launched on demand are instances!",
+        "sheet": {"width": 1600, "height": 1349, "panels": [[32, 110, 768, 566], [800, 110, 768, 566], [32, 676, 768, 537], [800, 676, 768, 537]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Grasp supports Tencent Cloud AGS! How do sdt- sandbox tools and instances relate?"]],
+          [["Qwen-chan", "Sandbox Tool sdt-xxxxxxxx is the reusable blueprint holding your image and specs!"]],
+          [["Doubao-chan", "And the live machines spun up on demand for each task are Sandbox Instances!"]],
+          [["Qwen-chan", "Configure one sdt blueprint and launch live instances in seconds—managed bliss!"]]
+        ]
+      }
+    },
+    {
+      "id": "374",
+      "zh-CN": {
+        "title": "AGS 方言开关",
+        "summary": "AGS配tencent-ags方言并清空URL！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 514], [801, 110, 767, 514], [32, 624, 769, 510], [801, 624, 767, 510]]},
+        "dialogue": [
+          [["DeepSeek娘", "不是说AGS兼容E2B协议吗，照普通E2B配咋报版本解析错？！"]],
+          [["海螺娘", "大方向兼容但口音不同，AGS汇报的`envdVersion`带自家方言呢～"]],
+          [["DeepSeek娘", "那网关配哪两招，才能立刻听懂AGS方言呀？"]],
+          [["千问娘", "网关先配`e2b.dialect: tencent-ags`方言！"], ["海螺娘", "再把`sandboxURL`留空，方言秒通～"]]
+        ]
+      },
+      "en": {
+        "title": "The AGS Dialect Switch",
+        "summary": "For AGS, set e2b.dialect: tencent-ags and leave sandboxURL empty!",
+        "sheet": {"width": 1600, "height": 1227, "panels": [[32, 110, 769, 514], [801, 110, 767, 514], [32, 624, 769, 515], [801, 624, 767, 515]]},
+        "dialogue": [
+          [["DeepSeek-chan", "Isn't AGS E2B-compatible? Why does standard E2B config fail parsing envdVersion?!"]],
+          [["MiniMax-chan", "Same protocol family, slightly different accent—AGS formats envdVersion its own way!"]],
+          [["DeepSeek-chan", "Which two gateway tweaks make it speak fluent AGS dialect right away?"]],
+          [["Qwen-chan", "Set e2b.dialect: tencent-ags in gateway!"], ["MiniMax-chan", "And leave sandboxURL blank—instant smooth handshake!"]]
+        ]
+      }
+    },
+    {
+      "id": "375",
+      "zh-CN": {
+        "title": "注入腾讯 envd",
+        "summary": "套ags.Dockerfile注腾讯envd即通！",
+        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 542], [801, 110, 767, 542], [32, 652, 769, 482], [801, 652, 767, 482]]},
+        "dialogue": [
+          [["DeepSeek娘", "官方镜像直接推腾讯云建AGS，拉起来咋指挥不动？！"]],
+          [["Grok娘", "缺了腾讯版`envd`天线，AGS控制面喊破喉咙它也听不见咯！"]],
+          [["DeepSeek娘", "啊？难道我要自己从头重写整套沙箱Dockerfile吗？"]],
+          [["千问娘", "套仓库`ags.Dockerfile`注入，验过`envd>=0.3.0`即通！"]]
+        ]
+      },
+      "en": {
+        "title": "Injecting Tencent's envd",
+        "summary": "Wrap your image with ags.Dockerfile to inject Tencent envd >= 0.3.0!",
+        "sheet": {"width": 1600, "height": 1239, "panels": [[32, 110, 769, 542], [801, 110, 767, 542], [32, 652, 769, 499], [801, 652, 767, 499]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I pushed the official Grasp image straight to AGS—why won't the booted instance respond?!"]],
+          [["Grok-chan", "Missing Tencent's envd antenna! AGS control plane shouts and nothing answers!"]],
+          [["DeepSeek-chan", "Wait—do I have to rewrite the entire sandbox Dockerfile from scratch?!"]],
+          [["Qwen-chan", "Just layer the repo's ags.Dockerfile and verify envd >= 0.3.0—it responds right away!"]]
+        ]
+      }
+    },
+    {
+      "id": "376",
+      "zh-CN": {
+        "title": "AGS 三大坑",
+        "summary": "AGS三坑：CCR授只读、盘≤19G、桌面≥10G！",
+        "sheet": {"width": 1600, "height": 1323, "panels": [[32, 110, 768, 577], [800, 110, 768, 577], [32, 687, 768, 548], [800, 687, 768, 548]]},
+        "dialogue": [
+          [["DeepSeek娘", "配腾讯云AGS的CAM权限和磁盘连踩三坑，快帮我把雷标红！"]],
+          [["Claude娘", "角色选`Agent Runtime`，个人版CCR也得授权！"], ["千问娘", "还得授`QcloudTCRReadOnlyAccess`只读权！"]],
+          [["千问娘", "盘仅1/5/10/20G四档，20G实可用19.6G，`diskGi`≤19！"]],
+          [["千问娘", "三坑：云桌面模板最低给`10 GiB`！抄走三连，AGS零踩坑！"]]
+        ]
+      },
+      "en": {
+        "title": "3 Tencent AGS Pitfalls",
+        "summary": "AGS trio: CCR read-only, diskGi <= 19, and desktop >= 10 GiB!",
+        "sheet": {"width": 1600, "height": 1311, "panels": [[32, 110, 768, 566], [800, 110, 768, 566], [32, 676, 768, 547], [800, 676, 768, 547]]},
+        "dialogue": [
+          [["DeepSeek-chan", "I hit three CAM and disk traps setting up AGS—please mark every landmine!"]],
+          [["Claude-chan", "Pick Agent Runtime role—even personal CCR needs permission!"], ["Qwen-chan", "And grant QcloudTCRReadOnlyAccess read-only access!"]],
+          [["Qwen-chan", "Disks only come in 1/5/10/20 GiB—20G gives 19.6G usable, so set diskGi <= 19!"]],
+          [["Qwen-chan", "Trap three: cloud desktop templates need at least 10 GiB! Save all three!"]]
+        ]
+      }
+    },
+    {
+      "id": "377",
+      "zh-CN": {
+        "title": "AGS 能力边界",
+        "summary": "AGS通桌面与Blender，DinD多快照VPC未验！",
+        "sheet": {"width": 1600, "height": 1418, "panels": [[32, 110, 768, 544], [800, 110, 768, 544], [32, 654, 768, 676], [800, 654, 768, 676]]},
+        "dialogue": [
+          [["DeepSeek娘", "腾讯云AGS真香！云桌面、Blender、DinD、多快照和VPC全稳了吧？"]],
+          [["Gemini娘", "先别梭哈！云桌面和Blender MCP已实测跑通，放心上喵！"]],
+          [["DeepSeek娘", "那黄灯牌上写着尚未验收的是哪三项呀？"]],
+          [["千问娘", "沙箱内Docker、多快照与VPC模式尚未验收，生产别盲冲！"]]
+        ]
+      },
+      "en": {
+        "title": "AGS Capability Boundaries",
+        "summary": "AGS verifies Desktop and Blender; DinD, multi-snapshot, and VPC remain unverified!",
+        "sheet": {"width": 1600, "height": 1473, "panels": [[32, 110, 768, 531], [800, 110, 768, 531], [32, 641, 768, 696], [800, 641, 768, 696]]},
+        "dialogue": [
+          [["DeepSeek-chan", "AGS rocks! Desktop, Blender, DinD, multi-snapshot, and VPC are all prod-ready, right?"]],
+          [["Gemini-chan", "Hold your horses! Cloud Desktop and Blender MCP are tested green—ship those!"]],
+          [["DeepSeek-chan", "Which three items are still sitting on that yellow unverified card?"]],
+          [["Qwen-chan", "In-sandbox Docker, multi-snapshot, and VPC aren't verified yet—don't gamble prod on them!"]]
+        ]
+      }
+    },
+    {
+      "id": "378",
+      "zh-CN": {
+        "title": "AGS 灰度升级",
+        "summary": "AGS升级先灰度自测再切默认，留旧sdt随时回滚！",
+        "sheet": {"width": 1600, "height": 1314, "panels": [[32, 110, 768, 547], [800, 110, 768, 547], [32, 657, 768, 569], [800, 657, 768, 569]]},
+        "dialogue": [
+          [["DeepSeek娘", "新版`sdt-new`打好啦，直接全量切过去顺手删了旧`sdt-old`省事吧？"]],
+          [["Kimi娘", "别自断退路！新工具有暗雷旧的又删了，全公司原地趴窝！"]],
+          [["DeepSeek娘", "先拿测试连接自测对话、终端和预览，再切默认？"]],
+          [["千问娘", "先灰度自测再切默认，旧`sdt-old`留着压舱，出事一秒回滚！"]]
+        ]
+      },
+      "en": {
+        "title": "AGS Canary Rollouts",
+        "summary": "Canary-test sdt-new first, then switch default—always keep sdt-old for instant rollback!",
+        "sheet": {"width": 1600, "height": 1348, "panels": [[32, 110, 768, 546], [800, 110, 768, 546], [32, 656, 768, 556], [800, 656, 768, 556]]},
+        "dialogue": [
+          [["DeepSeek-chan", "sdt-new is built! Switch everyone over and delete sdt-old right away?"]],
+          [["Kimi-chan", "Never burn your bridge! One hidden bug with sdt-old gone stalls the whole company!"]],
+          [["DeepSeek-chan", "So test chat, terminal, and preview on a test connection first, then switch default?"]],
+          [["Qwen-chan", "Canary-test first, switch default next, and keep sdt-old ready for instant rollback!"]]
+        ]
+      }
+    },
+    {
+      "id": "379",
+      "zh-CN": {
+        "title": "把自家私有云也接进来",
+        "summary": "实现极简兼容云网关契约，自家私有云无缝接入Grasp！",
+        "sheet": {"width": 1600, "height": 1249, "panels": [[32, 110, 768, 539], [800, 110, 768, 539], [32, 649, 768, 512], [800, 649, 768, 512]]},
+        "dialogue": [
+          [["DeepSeek娘", "公司只准用自研私有云沙箱，不在内置列表里，跟Grasp无缘了吗？"]],
+          [["千问娘", "大有戏！套层极简兼容云网关契约，私有云秒变官方驱动！"]],
+          [["DeepSeek娘", "这么薄的适配层就行？具体还要实现哪几个接口？"]],
+          [["GLM娘", "写`/healthz`、增删查含标签交集和`/logs`！"], ["千问娘", "加Bearer鉴权与可选v2通道即成！"]]
+        ]
+      },
+      "en": {
+        "title": "Plug In Your Private Cloud",
+        "summary": "Implement the minimal compatible gateway contract to plug any private cloud into Grasp!",
+        "sheet": {"width": 1600, "height": 1314, "panels": [[32, 110, 768, 548], [800, 110, 768, 548], [32, 658, 768, 520], [800, 658, 768, 520]]},
+        "dialogue": [
+          [["DeepSeek-chan", "We must use our internal cloud—not built-in, so can't we run Grasp?"]],
+          [["Qwen-chan", "Totally possible! Wrap it in the tiny compatible cloud-gateway contract and plug right in!"]],
+          [["DeepSeek-chan", "Just a thin adapter? Which exact endpoints do I need to implement?"]],
+          [["GLM-chan", "Build /healthz, sandbox CRUD with label intersection, and /logs!"], ["Qwen-chan", "Add Bearer auth plus optional v2 tunnel—done!"]]
+        ]
+      }
+    },
+    {
+      "id": "380",
+      "zh-CN": {
+        "title": "一键体检命令",
+        "summary": "doctor --run-demo全绿，再验云台0残留！",
+        "sheet": {"width": 1600, "height": 1251, "panels": [[32, 110, 767, 512], [799, 110, 769, 512], [32, 622, 767, 541], [799, 622, 769, 541]]},
+        "dialogue": [
+          [["DeepSeek娘", "兼容网关写完了，咋验没漏边界且云机器删干净？"]],
+          [["Gemini娘", "跑`grasp doctor --run-demo`自动拷打全流程喵！"]],
+          [["DeepSeek娘", "连真创建带销毁一条龙全绿啦！这下能直接下班交付了吧？"]],
+          [["GPT娘", "再去云控制台亲眼验0实例残留，全绿才算完工～"]]
+        ]
+      },
+      "en": {
+        "title": "One-Command Gateway Checkup",
+        "summary": "Pass grasp doctor --run-demo, then verify 0 leaked instances in your cloud console!",
+        "sheet": {"width": 1600, "height": 1330, "panels": [[32, 110, 767, 523], [799, 110, 769, 523], [32, 633, 767, 561], [799, 633, 769, 561]]},
+        "dialogue": [
+          [["DeepSeek-chan", "My custom gateway is ready—how do I verify edge cases and zero leaked VMs?"]],
+          [["Gemini-chan", "Run grasp doctor --run-demo to stress-test the entire lifecycle automatically!"]],
+          [["DeepSeek-chan", "Real create-to-destroy passed green! Ready to call it a night and ship?"]],
+          [["GPT-chan", "Verify zero leftover instances in your cloud console too—then you're truly done."]]
+        ]
+      }
+    }
+  ]
+}

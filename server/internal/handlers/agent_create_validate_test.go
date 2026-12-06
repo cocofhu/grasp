@@ -35,6 +35,7 @@ func TestCreateAgent_validationFailureWritesNothing(t *testing.T) {
 	}{
 		{"missing acpBackend", map[string]any{"inheritModel": false, "name": "probe1", "files": []any{}}},
 		{"unknown acpBackend", map[string]any{"name": "probe2", "inheritModel": false, "acpBackend": "nope", "files": []any{}}},
+		{"invalid language", map[string]any{"name": "probe-language", "inheritModel": false, "acpBackend": "cursor", "language": "fr"}},
 		{"bad credential binding key", map[string]any{
 			"name": "probe3", "inheritModel": false, "acpBackend": "cursor", "files": []any{},
 			"credentialBindings": map[string]any{" padded": nil},
@@ -62,6 +63,28 @@ func TestCreateAgent_validationFailureWritesNothing(t *testing.T) {
 				t.Fatalf("valid retry: want 201, got %d %s", w.Code, w.Body.String())
 			}
 		})
+	}
+}
+
+func TestAgentLanguageAPI(t *testing.T) {
+	h := newHarness(t)
+	body := map[string]any{"name": "language-agent", "inheritModel": false, "acpBackend": "cursor", "language": "en"}
+	w := h.do("POST", "/api/agents", body)
+	if w.Code != 201 || !strings.Contains(w.Body.String(), `"language":"en"`) {
+		t.Fatalf("create language: %d %s", w.Code, w.Body)
+	}
+	body["language"] = "zh-CN"
+	w = h.do("PUT", "/api/agents/language-agent", body)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"language":"zh-CN"`) {
+		t.Fatalf("save language: %d %s", w.Code, w.Body)
+	}
+	body["language"] = "en-US"
+	if w := h.do("PUT", "/api/agents/language-agent", body); w.Code != 400 {
+		t.Fatalf("invalid language: %d %s", w.Code, w.Body)
+	}
+	w = h.do("GET", "/api/agents/language-agent", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"language":"zh-CN"`) {
+		t.Fatalf("persisted language: %d %s", w.Code, w.Body)
 	}
 }
 

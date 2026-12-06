@@ -222,7 +222,7 @@ export function useAgentImport(opts: {
       toast.success(t('pages.agentStudio.exportImport.bundleImportSuccess'))
     } catch (err: any) {
       const msg = String(err?.message || err)
-      importError.value = msg.includes('整次回滚')
+      importError.value = err?.code === 'import_rolled_back'
         ? msg
         : `${t('pages.agentStudio.exportImport.importError.rolledBack')} ${msg}`
       showImportError.value = true

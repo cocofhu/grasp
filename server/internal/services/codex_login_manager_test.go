@@ -282,7 +282,7 @@ func TestCodexLoginManagerTerminalFailureNeedsRelogin(t *testing.T) {
 		f.status, f.body = http.StatusBadRequest, `{"error":{"code":"refresh_token_reused","message":"Your refresh token has already been used"}}`
 	})
 	_, _, err := fx.m.ForceRefresh(context.Background(), fx.id, "")
-	if !errors.Is(err, runtime.ErrCodexLoginRejected) || !strings.Contains(err.Error(), runtime.CodexLoginRepasteMark) {
+	if !errors.Is(err, runtime.ErrCodexLoginRejected) || !runtime.IsCodexAuthRejectionText(err.Error()) {
 		t.Fatalf("terminal failure must be a login rejection: %v", err)
 	}
 	if strings.Contains(err.Error(), "rt-0") {

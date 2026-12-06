@@ -2,11 +2,13 @@ package services
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -72,12 +74,10 @@ func NewSettingsService(db *gorm.DB, conc ConcurrencyController, sbx SandboxTune
 	return &SettingsService{db: db, conc: conc, sbx: sbx}
 }
 
-// knob describes one tunable: how to label it, its floor, its optional env
-// lock, and how to read the config-file/default fallback value.
+// knob describes one tunable: its floor, its optional env lock, and how to
+// read the config-file/default fallback value.
 type knob struct {
 	key     string
-	label   string
-	unit    string
 	min     int
 	max     int    // 0 = no ceiling
 	envVar  string // "" when there is no env override for this knob
@@ -86,15 +86,15 @@ type knob struct {
 
 func knobs() []knob {
 	return []knob{
-		{KeySandboxIdleTTLMin, "E2B 空闲回收时间", "分钟", 1, 0, "",
+		{KeySandboxIdleTTLMin, 1, 0, "",
 			func(c *config.Config) int { return c.Sandbox.IdleTTLMinutes }},
-		{KeyMaxSandboxes, "沙箱数量上限", "", 1, 0, "",
+		{KeyMaxSandboxes, 1, 0, "",
 			func(c *config.Config) int { return c.Sandbox.MaxSandboxes }},
-		{KeyNodeAutoRetryMax, "节点自动重试次数", "次", 0, 0, "GRASP_NODE_AUTO_RETRY",
+		{KeyNodeAutoRetryMax, 0, 0, "GRASP_NODE_AUTO_RETRY",
 			func(c *config.Config) int { return c.Engine.NodeAutoRetryMax }},
-		{KeySandboxMemoryMB, "单个沙箱内存", "MiB", 0, 0, "GRASP_SANDBOX_MEMORY_MB",
+		{KeySandboxMemoryMB, 0, 0, "GRASP_SANDBOX_MEMORY_MB",
 			func(c *config.Config) int { return c.Sandbox.MemoryMB }},
-		{KeyAgentIdleMin, "Agent 无活动超时", "分钟", 2, 120, "GRASP_CHAT_IDLE_SEC",
+		{KeyAgentIdleMin, 2, 120, "GRASP_CHAT_IDLE_SEC",
 			func(c *config.Config) int { return (c.Sandbox.ChatIdleTimeoutSeconds + 59) / 60 }},
 	}
 }
@@ -102,8 +102,6 @@ func knobs() []knob {
 // SettingItem is the API shape for one effective knob.
 type SettingItem struct {
 	Key    string `json:"key"`
-	Label  string `json:"label"`
-	Unit   string `json:"unit,omitempty"`
 	Value  int    `json:"value"`
 	Min    int    `json:"min"`
 	Max    int    `json:"max,omitempty"`
@@ -118,7 +116,7 @@ func (s *SettingsService) Effective() []SettingItem {
 	for _, k := range knobs() {
 		val, src, locked := s.resolve(k, cfg)
 		out = append(out, SettingItem{
-			Key: k.key, Label: k.label, Unit: k.unit, Value: val,
+			Key: k.key, Value: val,
 			Min: k.min, Max: k.max, Source: src, Locked: locked,
 		})
 	}
@@ -177,13 +175,13 @@ func (s *SettingsService) UpdateWithBrand(patch map[string]int, brand BrandPatch
 			continue
 		}
 		if k.key == KeySandboxMemoryMB && v > 0 && v < 1024 {
-			return nil, fmt.Errorf("单个沙箱内存必须为 0（使用默认值）或至少 1024 MiB")
+			return nil, apperr.New(http.StatusBadRequest, apperr.SettingMemoryTooSmall, "memory per sandbox must be 0 (use the default) or at least 1024 MiB", nil)
 		}
 		if v < k.min {
-			return nil, fmt.Errorf("%s 不能小于 %d", k.label, k.min)
+			return nil, apperr.New(http.StatusBadRequest, apperr.SettingBelowMin, fmt.Sprintf("%s cannot be less than %d", k.key, k.min), map[string]any{"setting": k.key, "min": k.min})
 		}
 		if k.max > 0 && v > k.max {
-			return nil, fmt.Errorf("%s 不能大于 %d", k.label, k.max)
+			return nil, apperr.New(http.StatusBadRequest, apperr.SettingAboveMax, fmt.Sprintf("%s cannot be greater than %d", k.key, k.max), map[string]any{"setting": k.key, "max": k.max})
 		}
 	}
 	if err := validateBrandPatch(brand); err != nil {
@@ -219,10 +217,10 @@ func (s *SettingsService) UpdateWithBrand(patch map[string]int, brand BrandPatch
 
 func validateBrandPatch(patch BrandPatch) error {
 	if patch.ProductName != nil && len([]rune(strings.TrimSpace(*patch.ProductName))) > BrandProductNameMaxLength {
-		return fmt.Errorf("产品名不能超过 %d 个字符", BrandProductNameMaxLength)
+		return apperr.New(http.StatusBadRequest, apperr.BrandProductNameTooLong, fmt.Sprintf("the product name can have at most %d characters", BrandProductNameMaxLength), map[string]any{"max": BrandProductNameMaxLength})
 	}
 	if patch.HomeSubtitle != nil && len([]rune(strings.TrimSpace(*patch.HomeSubtitle))) > BrandHomeSubtitleMaxLength {
-		return fmt.Errorf("首页副标题不能超过 %d 个字符", BrandHomeSubtitleMaxLength)
+		return apperr.New(http.StatusBadRequest, apperr.BrandHomeSubtitleTooLong, fmt.Sprintf("the home subtitle can have at most %d characters", BrandHomeSubtitleMaxLength), map[string]any{"max": BrandHomeSubtitleMaxLength})
 	}
 	return nil
 }

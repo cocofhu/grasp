@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // toolUploadImageArtifact stores an image the agent uploaded as an artifact.
@@ -15,7 +17,7 @@ func (h *Host) toolUploadImageArtifact(runID, token string, args map[string]any)
 	}
 	id, err := h.UploadImageArtifact(runID, token, h.ActiveNode(runID), aname, content)
 	if err != nil {
-		return "upload_image_artifact failed: " + err.Error(), true
+		return "upload_image_artifact failed: " + h.message(runID, err), true
 	}
 	return fmt.Sprintf("ok: uploaded image artifact %q (id=%s)", aname, id), false
 }
@@ -29,7 +31,7 @@ func (h *Host) toolWriteArtifact(runID, token string, args map[string]any) (stri
 		return "error: 'name' is required", true
 	}
 	if strings.TrimSpace(aname) == PreflightArtifactName {
-		return "write_artifact failed: preflight.json 只能通过 set_preflight 写入,不能用 write_artifact 伪造", true
+		return h.text(runID, prompts.McpPreflightWriteForbidden, nil), true
 	}
 	writer := h.ActiveNode(runID)
 	if h.reviewAgentInReview(runID) {
@@ -39,7 +41,7 @@ func (h *Host) toolWriteArtifact(runID, token string, args map[string]any) (stri
 	}
 	id, err := h.WriteArtifact(runID, token, writer, aname, content, kind)
 	if err != nil {
-		return "write_artifact failed: " + err.Error(), true
+		return "write_artifact failed: " + h.message(runID, err), true
 	}
 	return fmt.Sprintf("ok: wrote artifact %q (id=%s)", aname, id), false
 }
@@ -47,11 +49,11 @@ func (h *Host) toolWriteArtifact(runID, token string, args map[string]any) (stri
 // toolReadArtifact returns an artifact the active Agent may read.
 func (h *Host) toolReadArtifact(runID, token string, args map[string]any) (string, bool) {
 	if aname := asString(args["name"]); h.authorize(runID, token) && !h.readAllowed(runID, token, aname) {
-		return readDeniedMsg("read_artifact", aname), true
+		return h.readDeniedMsg(runID, "read_artifact", aname), true
 	}
 	content, err := h.ReadArtifact(runID, token, asString(args["name"]))
 	if err != nil {
-		return "read_artifact failed: " + err.Error(), true
+		return "read_artifact failed: " + h.message(runID, err), true
 	}
 	return content, false
 }
@@ -60,7 +62,7 @@ func (h *Host) toolReadArtifact(runID, token string, args map[string]any) (strin
 func (h *Host) toolListArtifacts(runID, token string, args map[string]any) (string, bool) {
 	infos, err := h.ListArtifacts(runID, token)
 	if err != nil {
-		return "list_artifacts failed: " + err.Error(), true
+		return "list_artifacts failed: " + h.message(runID, err), true
 	}
 	readable := infos[:0]
 	for _, info := range infos {

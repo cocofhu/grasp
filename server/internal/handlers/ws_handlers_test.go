@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gorilla/websocket"
@@ -248,7 +249,7 @@ func TestRunEventsWSClarifyVisitEnded(t *testing.T) {
 	if f == nil {
 		t.Fatal("no error frame")
 	}
-	if f["type"] != "review" || f["code"] != "clarify_visit_ended" || f["message"] != "运行已结束，这条消息没有发送" ||
+	if f["type"] != "review" || f["code"] != "clarify_visit_ended" || f["message"] != engine.ClarifyVisitEndedMessage ||
 		f["autoRetryOnResume"] != false || f["nodeId"] != "react" || f["iteration"] != float64(2) {
 		t.Fatalf("frame=%v", f)
 	}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -45,7 +46,7 @@ func sharedAgentDTO(cfg services.SharedAgentConfig) gin.H {
 // GetSharedAgent returns the shared Agent baseline (empty OK).
 func (h *Handlers) GetSharedAgent(c *gin.Context) {
 	if h.SharedAgent == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		writeError(c, apperr.New(http.StatusNotFound, apperr.SharedAgentUnavailable, "Shared Agent settings are unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, sharedAgentDTO(h.SharedAgent.Get()))
@@ -54,12 +55,12 @@ func (h *Handlers) GetSharedAgent(c *gin.Context) {
 // PutSharedAgent replaces the shared Agent baseline.
 func (h *Handlers) PutSharedAgent(c *gin.Context) {
 	if h.SharedAgent == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "shared agent unavailable"})
+		writeError(c, apperr.New(http.StatusInternalServerError, apperr.SharedAgentUnavailable, "shared agent unavailable", nil))
 		return
 	}
 	var b sharedAgentBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	cfg := services.SharedAgentConfig{
@@ -73,12 +74,11 @@ func (h *Handlers) PutSharedAgent(c *gin.Context) {
 		cfg.Env = map[string]string{}
 	}
 	if err := h.SharedAgent.Save(cfg); err != nil {
-		_ = c.Error(err)
 		status := http.StatusInternalServerError
-		if errors.Is(err, services.ErrSecretEnvKey) || errors.Is(err, services.ErrInvalidAcpBackend) || errors.Is(err, services.ErrInvalidAgent) {
+		if errors.Is(err, services.ErrInvalidAcpBackend) || errors.Is(err, services.ErrInvalidAgent) {
 			status = http.StatusBadRequest
 		}
-		c.JSON(status, gin.H{"error": err.Error()})
+		writeErrorStatus(c, status, err)
 		return
 	}
 	c.JSON(http.StatusOK, sharedAgentDTO(h.SharedAgent.Get()))

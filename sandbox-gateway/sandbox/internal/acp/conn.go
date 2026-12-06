@@ -155,7 +155,7 @@ func (c *Conn) readLoop() {
 		in, err := classifyInbound(line)
 		if err != nil {
 			readErr = err
-			log.Printf("acp %s: stdout 行解析失败（将结束读循环）: %v", c.logTag(), err)
+			log.Printf("acp %s: parsing a stdout line failed (ending the read loop): %v", c.logTag(), err)
 			return
 		}
 		switch in.Kind {
@@ -164,7 +164,7 @@ func (c *Conn) readLoop() {
 				ID json.RawMessage `json:"id"`
 			}
 			if err := json.Unmarshal(in.Raw, &env); err != nil {
-				log.Printf("acp %s: 响应 ID 解析失败（跳过）: %v", c.logTag(), err)
+				log.Printf("acp %s: parsing a response ID failed (skipped): %v", c.logTag(), err)
 				continue
 			}
 			if key := JSONRPCIDKey(env.ID); key != "" {
@@ -179,7 +179,7 @@ func (c *Conn) readLoop() {
 		case InboundNotification:
 			if c.onNotification != nil {
 				if err := c.onNotification(in.Raw); err != nil {
-					log.Printf("acp %s: 通知处理失败 method=%q: %v", c.logTag(), in.Method, err)
+					log.Printf("acp %s: handling a notification failed method=%q: %v", c.logTag(), in.Method, err)
 				}
 			}
 		case InboundRequest:
@@ -188,7 +188,7 @@ func (c *Conn) readLoop() {
 				go func(in Inbound) {
 					ctx := context.Background()
 					if err := c.onRequest(ctx, in.Method, in.RawID, in.Raw); err != nil {
-						log.Printf("acp %s: 请求处理失败 method=%q: %v", c.logTag(), in.Method, err)
+						log.Printf("acp %s: handling a request failed method=%q: %v", c.logTag(), in.Method, err)
 					}
 				}(in)
 			}
@@ -198,12 +198,12 @@ func (c *Conn) readLoop() {
 			if len(preview) > maxPreviewLen {
 				preview = preview[:maxPreviewLen] + "…"
 			}
-			log.Printf("acp %s: 忽略无法分类的 JSON-RPC 行: %s", c.logTag(), preview)
+			log.Printf("acp %s: ignoring an unclassifiable JSON-RPC line: %s", c.logTag(), preview)
 		}
 	}
 	if err := c.stdout.Err(); err != nil {
 		readErr = err
-		log.Printf("acp %s: stdout 读取错误: %v", c.logTag(), err)
+		log.Printf("acp %s: stdout read error: %v", c.logTag(), err)
 	}
 }
 
@@ -319,17 +319,17 @@ func (c *Conn) Call(ctx context.Context, method string, params any) (json.RawMes
 
 	if err := c.writeLine(body); err != nil {
 		c.takePending(id)
-		log.Printf("acp %s: Call 写入失败 method=%q id=%d: %v", c.logTag(), method, id, err)
+		log.Printf("acp %s: Call write failed method=%q id=%d: %v", c.logTag(), method, id, err)
 		return nil, err
 	}
 	select {
 	case <-ctx.Done():
 		c.takePending(id)
-		log.Printf("acp %s: Call 取消 method=%q id=%d: %v", c.logTag(), method, id, ctx.Err())
+		log.Printf("acp %s: Call cancelled method=%q id=%d: %v", c.logTag(), method, id, ctx.Err())
 		return nil, ctx.Err()
 	case raw, ok := <-ch:
 		if !ok {
-			log.Printf("acp %s: Call 连接已关 method=%q id=%d", c.logTag(), method, id)
+			log.Printf("acp %s: Call connection closed method=%q id=%d", c.logTag(), method, id)
 			return nil, c.connectionError()
 		}
 		var env struct {
@@ -337,11 +337,11 @@ func (c *Conn) Call(ctx context.Context, method string, params any) (json.RawMes
 			Error  *RPCError       `json:"error"`
 		}
 		if err := json.Unmarshal(raw, &env); err != nil {
-			log.Printf("acp %s: Call 响应 JSON 无效 method=%q id=%d: %v", c.logTag(), method, id, err)
+			log.Printf("acp %s: Call response JSON invalid method=%q id=%d: %v", c.logTag(), method, id, err)
 			return nil, err
 		}
 		if env.Error != nil {
-			log.Printf("acp %s: Call RPC 错误 method=%q id=%d code=%d msg=%q", c.logTag(), method, id, env.Error.Code, env.Error.Message)
+			log.Printf("acp %s: Call RPC error method=%q id=%d code=%d msg=%q", c.logTag(), method, id, env.Error.Code, env.Error.Message)
 			return nil, env.Error
 		}
 		return env.Result, nil
@@ -360,7 +360,7 @@ func (c *Conn) Notify(method string, params any) error {
 		return err
 	}
 	if err := c.writeLine(body); err != nil {
-		log.Printf("acp %s: Notify 写入失败 method=%q: %v", c.logTag(), method, err)
+		log.Printf("acp %s: Notify write failed method=%q: %v", c.logTag(), method, err)
 		return err
 	}
 	return nil
@@ -378,9 +378,9 @@ func (c *Conn) CancelSessionTurn(sessionID string) error {
 		return nil
 	}
 	if err := c.Notify("$/cancel_request", map[string]any{"id": pid}); err != nil {
-		log.Printf("acp %s: $/cancel_request 失败 id=%d（session/cancel 已发）: %v", c.logTag(), pid, err)
+		log.Printf("acp %s: $/cancel_request failed id=%d (session/cancel was sent): %v", c.logTag(), pid, err)
 	} else {
-		log.Printf("acp %s: 已发送 $/cancel_request id=%d", c.logTag(), pid)
+		log.Printf("acp %s: sent $/cancel_request id=%d", c.logTag(), pid)
 	}
 	return nil
 }
@@ -431,7 +431,7 @@ func (c *Conn) writeLine(b []byte) error {
 	}
 	_, err := c.stdin.Write(append(b, '\n'))
 	if err != nil {
-		log.Printf("acp %s: stdin 写入失败: %v", c.logTag(), err)
+		log.Printf("acp %s: stdin write failed: %v", c.logTag(), err)
 		return fmt.Errorf("agent stdin: %w", err)
 	}
 	return nil
