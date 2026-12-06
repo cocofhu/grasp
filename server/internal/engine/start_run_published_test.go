@@ -60,7 +60,7 @@ func TestRunLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	defer p.ReleaseAll()
 	agents := services.NewAgentService(t.TempDir())
 	eng.SetAgents(agents)
-	agent := services.Agent{Name: "t", AcpBackend: services.AcpBackendCursor, Capabilities: capsPlain, Language: "en"}
+	agent := services.Agent{Name: "t", AcpBackend: models.AcpBackendCursor, Capabilities: capsPlain, Language: "en"}
 	if err := agents.Save(agent); err != nil {
 		t.Fatal(err)
 	}

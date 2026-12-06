@@ -10,7 +10,7 @@ import (
 // FixedEffortBinding is an OpenCode connection whose levels come from the
 // documented provider catalog. Official OpenCode keys use the generated catalog.
 func FixedEffortBinding(backend string, connection *Connection) bool {
-	return connection != nil && backend == "opencode" && providerForConnection(connection) != nil
+	return connection != nil && backend == BackendOpenCode && providerForConnection(connection) != nil
 }
 
 // ReasoningEfforts returns only declared choices for adapters that apply a
@@ -19,19 +19,19 @@ func FixedEffortBinding(backend string, connection *Connection) bool {
 // adapters may take their levels from connection metadata.
 func ReasoningEfforts(backend, modelID string, connection *Connection) []string {
 	modelID = strings.TrimSpace(modelID)
-	if modelID == "" || modelID == "auto" {
+	if modelID == "" || modelID == autoModelID {
 		return nil
 	}
-	if backend == "opencode" {
+	if backend == BackendOpenCode {
 		if connection == nil {
 			return OpenCodePlatformVariants(modelID)
 		}
 		return providerModelEfforts(connection, modelID)
 	}
-	if backend == "kimi_code" || backend == "cursor" {
+	if backend == BackendKimiCode || backend == BackendCursor {
 		return cliModelEfforts(backend, modelID)
 	}
-	if backend != "codex" && backend != "deepseek_harness" {
+	if backend != BackendCodex && backend != BackendDeepSeekHarness {
 		return nil
 	}
 	if connection != nil {
@@ -53,7 +53,7 @@ func ReasoningEfforts(backend, modelID string, connection *Connection) []string 
 			return nil
 		}
 	}
-	if backend == "codex" {
+	if backend == BackendCodex {
 		return cliModelEfforts(backend, modelID)
 	}
 	return nil

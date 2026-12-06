@@ -15,7 +15,11 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/internal/previewexpose"
 )
+
+const gatewayTCPEOF = "eof"
 
 const tunnelProtocol = "grasp-tcp-v1"
 
@@ -123,7 +127,7 @@ func (b *gatewayBridge) dial(ctx context.Context, nativeID string, port int) (*w
 	if err != nil {
 		return nil, err
 	}
-	if u.Scheme == "https" {
+	if u.Scheme == string(previewexpose.SchemeHTTPS) {
 		u.Scheme = "wss"
 	} else {
 		u.Scheme = "ws"
@@ -217,7 +221,7 @@ func relayTunnel(ctx context.Context, ws *websocket.Conn, tcp net.Conn) {
 				done <- errors.New("tunnel data after EOF")
 				return
 			}
-			if kind == websocket.TextMessage && string(data) == "eof" {
+			if kind == websocket.TextMessage && string(data) == gatewayTCPEOF {
 				readEOF = true
 				if cw, ok := tcp.(interface{ CloseWrite() error }); ok {
 					done <- cw.CloseWrite()

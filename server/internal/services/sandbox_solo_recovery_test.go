@@ -29,7 +29,7 @@ func TestSoloReconcileRetainsResidentData(t *testing.T) {
 			if err := os.WriteFile(marker, []byte("user data"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			row := models.Sandbox{Name: "resident", Purpose: SandboxPurposeSolo, Status: "running", ThreadID: "session", RunID: "solo-artifacts", Token: "original-token", HomeDir: home, DestroyAt: &past}
+			row := models.Sandbox{Name: "resident", Purpose: models.SandboxPurposeSolo, Status: "running", ThreadID: "session", RunID: "solo-artifacts", Token: "original-token", HomeDir: home, DestroyAt: &past}
 			if err := db.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
@@ -72,7 +72,7 @@ func TestSoloRecoveryRetriesSameSandbox(t *testing.T) {
 	ds := &dockerState{}
 	svc := newSandboxService(t, db, ds)
 	solo := NewSoloService(db, svc, svc.skills, NewProjectService(db))
-	row := models.Sandbox{Name: "stopped-resident", Purpose: SandboxPurposeSolo, Profile: "agentA", Status: "running", ThreadID: "session", Token: "token", RunID: "original-artifacts"}
+	row := models.Sandbox{Name: "stopped-resident", Purpose: models.SandboxPurposeSolo, Profile: "agentA", Status: "running", ThreadID: "session", Token: "token", RunID: "original-artifacts"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestSoloMissingResourceAndOldDanglingReferences(t *testing.T) {
 	ds := &dockerState{}
 	svc := newSandboxService(t, db, ds)
 	solo := NewSoloService(db, svc, svc.skills, NewProjectService(db))
-	row := models.Sandbox{Name: "resource-gone", Purpose: SandboxPurposeSolo, Status: "running"}
+	row := models.Sandbox{Name: "resource-gone", Purpose: models.SandboxPurposeSolo, Status: "running"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestSoloCorrelatedCreatingSandboxIsProtected(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{}
 	svc := newSandboxService(t, db, ds)
-	row := models.Sandbox{Name: "placeholder", Purpose: SandboxPurposeSolo, Status: "creating", CreatedAt: time.Now().Add(-time.Hour)}
+	row := models.Sandbox{Name: "placeholder", Purpose: models.SandboxPurposeSolo, Status: "creating", CreatedAt: time.Now().Add(-time.Hour)}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestLegacyDestroyDeadlineDoesNotOverrideSharedIdleActivity(t *testing.T) {
 	ds := &dockerState{}
 	svc := newSandboxService(t, db, ds)
 	past := time.Now().Add(-time.Hour)
-	row := models.Sandbox{Name: "legacy-expiry", Purpose: SandboxPurposeSolo, Status: "running", DestroyAt: &past}
+	row := models.Sandbox{Name: "legacy-expiry", Purpose: models.SandboxPurposeSolo, Status: "running", DestroyAt: &past}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -197,12 +197,12 @@ func TestSoloStartingSessionRecoversAndClosedSessionDoesNotRestart(t *testing.T)
 	ds := &dockerState{}
 	svc := newSandboxService(t, db, ds)
 	NewSoloService(db, svc, svc.skills, NewProjectService(db))
-	for _, status := range []string{models.SoloStatusStarting, models.SoloStatusClosed} {
-		row := models.Sandbox{Name: status, Purpose: SandboxPurposeSolo, Status: "running", ThreadID: status}
+	for _, status := range []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusClosed} {
+		row := models.Sandbox{Name: string(status), Purpose: models.SandboxPurposeSolo, Status: "running", ThreadID: string(status)}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := db.Create(&models.SoloSession{ID: status, Status: status, SandboxID: row.ID}).Error; err != nil {
+		if err := db.Create(&models.SoloSession{ID: string(status), Status: status, SandboxID: row.ID}).Error; err != nil {
 			t.Fatal(err)
 		}
 		ds.setStatus(row.Name, "stopped")
@@ -211,10 +211,10 @@ func TestSoloStartingSessionRecoversAndClosedSessionDoesNotRestart(t *testing.T)
 	svc.RecoverSoloSandboxes(context.Background())
 	var starting models.SoloSession
 	db.First(&starting, "id = ?", models.SoloStatusStarting)
-	if starting.Status != models.SoloStatusRunning || !ds.fg.Has(models.SoloStatusStarting) {
+	if starting.Status != models.SoloStatusRunning || !ds.fg.Has(string(models.SoloStatusStarting)) {
 		t.Fatal("interrupted creation did not recover")
 	}
-	if ds.fg.Has(models.SoloStatusClosed) {
+	if ds.fg.Has(string(models.SoloStatusClosed)) {
 		t.Fatal("closed session was restarted")
 	}
 }
@@ -224,7 +224,7 @@ func TestSoloCloseDuringRecoveryDoesNotResurrectSession(t *testing.T) {
 	ds := &dockerState{}
 	svc := newSandboxService(t, db, ds)
 	solo := NewSoloService(db, svc, svc.skills, NewProjectService(db))
-	row := models.Sandbox{Name: "closing-resident", Purpose: SandboxPurposeSolo, Status: "error", ThreadID: "closing"}
+	row := models.Sandbox{Name: "closing-resident", Purpose: models.SandboxPurposeSolo, Status: "error", ThreadID: "closing"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +295,7 @@ func TestSoloRunningRowsReleasedOnlyWhenProviderConfirmsAbsence(t *testing.T) {
 			ds := &dockerState{}
 			svc := newSandboxService(t, db, ds)
 			NewSoloService(db, svc, svc.skills, NewProjectService(db))
-			row := models.Sandbox{Name: "resident", Purpose: SandboxPurposeSolo, Status: "running", ThreadID: "session"}
+			row := models.Sandbox{Name: "resident", Purpose: models.SandboxPurposeSolo, Status: "running", ThreadID: "session"}
 			if err := db.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
@@ -339,7 +339,7 @@ func TestSoloPausedSandboxResumesWhenTerminalOpens(t *testing.T) {
 	ds := &dockerState{}
 	svc := newSandboxService(t, db, ds)
 	NewSoloService(db, svc, svc.skills, NewProjectService(db))
-	row := models.Sandbox{Name: "paused-resident", Purpose: SandboxPurposeSolo, Profile: "agentA", Status: "running", ThreadID: "session", Token: "token"}
+	row := models.Sandbox{Name: "paused-resident", Purpose: models.SandboxPurposeSolo, Profile: "agentA", Status: "running", ThreadID: "session", Token: "token"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

@@ -101,7 +101,7 @@ func (e *Engine) startNodeRun(c *execCtx, node *models.Node) {
 	base := e.host.BeginArtifactVisit(c.run.ID, node.ID)
 	logDB(e.db.Create(&models.StateRun{
 		RunID: c.run.ID, NodeID: node.ID, NodeType: node.Type,
-		Iteration: c.iter[node.ID], Status: "running", StartedAt: &now, Attempt: c.run.Attempt,
+		Iteration: c.iter[node.ID], Status: models.NodeRunStatusRunning, StartedAt: &now, Attempt: c.run.Attempt,
 		VarsBefore: before, ArtifactBaseRev: base, ArtifactBaseSet: true,
 	}), c.run.ID, "startNodeRun")
 	e.touchActivity(c.run.ID, true)
@@ -322,8 +322,8 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 	}
 	c.execGen = gen
 
-	if st := e.runStatus(runID); st == "cancelled" || st == "failed" || st == "completed" {
-		log.Info().Str("run_id", runID).Str("status", st).Msg("execute aborted: run already terminal")
+	if st := e.runStatus(runID); st.IsTerminal() {
+		log.Info().Str("run_id", runID).Str("status", string(st)).Msg("execute aborted: run already terminal")
 		return
 	}
 
@@ -336,13 +336,13 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 			return
 		}
 		if re == nil && e.IsHalted() {
-			e.appendTrace(c, models.TraceEntry{NodeID: cur, Event: "pause", Detail: c.runText(prompts.TraceHalted, nil)})
+			e.appendTrace(c, models.TraceEntry{NodeID: cur, Event: models.TraceEventPause, Detail: c.runText(prompts.TraceHalted, nil)})
 			e.requeueRun(runID, cur)
 			return
 		}
 		node := c.graph.FindNode(cur)
 		if node == nil {
-			e.appendTrace(c, models.TraceEntry{NodeID: cur, Event: "exit", Detail: "node not found"})
+			e.appendTrace(c, models.TraceEntry{NodeID: cur, Event: models.TraceEventExit, Detail: "node not found"})
 			e.failRun(runID, prompts.RunNodeMissing, prompts.Args{"Node": cur})
 			return
 		}
@@ -351,7 +351,7 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 			c.iter[node.ID] = re.iteration
 			c.reattachSandbox = re.sandbox
 			e.refreshReviewFlag(c, node)
-			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "reattach", Iteration: re.iteration,
+			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventReattach, Iteration: re.iteration,
 				Detail: c.runText(prompts.TraceReattached, prompts.Args{"Sandbox": re.sandbox})})
 		} else {
 			if node.Checkpoint {
@@ -366,7 +366,7 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 			// InReviewPhase into this auto visit. enterReview re-arms it.
 			e.host.SetActiveReview(runID, false)
 			e.refreshReviewFlag(c, node)
-			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "enter", Iteration: c.iter[node.ID]})
+			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventEnter, Iteration: c.iter[node.ID]})
 			e.startNodeRun(c, node)
 			e.publishNodeEnter(c, node)
 		}
@@ -375,7 +375,7 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 		outcome := e.executeNode(c, node)
 
 		if !e.isExecOwner(runID, gen) {
-			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "exit", Detail: "lost exec ownership; drop late outcome"})
+			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventExit, Detail: "lost exec ownership; drop late outcome"})
 			log.Info().Str("run_id", runID).Str("node_id", node.ID).
 				Msg("execute stopped: lost exec ownership while node was in flight")
 			if outcome.takeover {
@@ -387,15 +387,15 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 			return
 		}
 
-		if st := e.runStatus(runID); st == "cancelled" || st == "failed" {
-			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "exit", Detail: "run " + st + " during node; drop late outcome"})
-			log.Info().Str("run_id", runID).Str("node_id", node.ID).Str("status", st).
+		if st := e.runStatus(runID); st == models.RunStatusCancelled || st == models.RunStatusFailed {
+			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventExit, Detail: "run " + string(st) + " during node; drop late outcome"})
+			log.Info().Str("run_id", runID).Str("node_id", node.ID).Str("status", string(st)).
 				Msg("execute stopped: run became terminal while node was in flight")
 			if outcome.takeover {
 				e.rollbackTakeover(runID, node.ID, c.iter[node.ID])
 			}
 			status := models.TokenLedgerStatusCancelled
-			if st == "failed" {
+			if st == models.RunStatusFailed {
 				status = models.TokenLedgerStatusFailed
 			}
 			e.recordDroppedOutcomeUsage(c, node, outcome, status)
@@ -403,21 +403,21 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 		}
 
 		switch {
-		case outcome.status == "paused":
+		case outcome.status == models.NodeRunStatusPaused:
 
 			e.saveState(c, node, outcome)
-			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "pause", Detail: outcome.outputMd})
+			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventPause, Detail: outcome.outputMd})
 
 			if e.pauseStillPending(runID, node) {
-				if e.finish(runID, "waiting_human") {
+				if e.finish(runID, models.RunStatusWaitingHuman) {
 					if outcome.takeover {
-						e.publishTakeover(runID, node.ID, c.iter[node.ID], NodeStateWaitingHuman)
+						e.publishTakeover(runID, node.ID, c.iter[node.ID], models.NodeStateWaitingHuman)
 					}
 					e.fireClarifyFirstMessage(c, node, outcome.clarifyReplyToResume)
 				}
 			}
 			return
-		case outcome.status == "failed" && outcome.sandboxSetup:
+		case outcome.status == models.NodeRunStatusFailed && outcome.sandboxSetup:
 			// The dialogue never opened: no execution to finish, the run fails.
 			ensureHandoff(c, node, &outcome)
 			log.Info().Str("run_id", runID).Str("node_id", node.ID).Str("err", outcome.err).Msg("node failed")
@@ -426,14 +426,14 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 				c.setVar("last_error", outcome.err)
 				e.persistVar(runID, "last_error", outcome.err)
 			}
-			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "exit", Detail: "sandbox setup failed"})
+			e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventExit, Detail: "sandbox setup failed"})
 			e.refreshProgress(c)
-			e.finish(runID, "failed")
+			e.finish(runID, models.RunStatusFailed)
 			return
 		default:
 			r := e.finishNode(c, node, outcome, finishOpts{trigger: triggerAuto})
 			if r.abandoned {
-				e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "exit", Detail: "lost exec ownership; drop late outcome"})
+				e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventExit, Detail: "lost exec ownership; drop late outcome"})
 				return
 			}
 			if r.ended || r.reopen != nil {
@@ -452,9 +452,9 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 	var run models.Run
 	if err := e.db.Select("status").First(&run, "id = ?", runID).Error; err == nil {
 		switch run.Status {
-		case "running", "waiting_human", "queued":
+		case models.RunStatusRunning, models.RunStatusWaitingHuman, models.RunStatusQueued:
 
-			e.finish(runID, "completed")
+			e.finish(runID, models.RunStatusCompleted)
 			log.Info().Str("run_id", runID).Msg("run completed")
 		}
 	}
@@ -462,10 +462,10 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 
 // recordDroppedOutcomeUsage ledgers tokens spent by a node whose late outcome is
 // discarded (cancelled/failed run, lost ownership); StateRun is left untouched.
-func (e *Engine) recordDroppedOutcomeUsage(c *execCtx, node *models.Node, o nodeOutcome, status string) {
+func (e *Engine) recordDroppedOutcomeUsage(c *execCtx, node *models.Node, o nodeOutcome, status models.TokenLedgerStatus) {
 	e.recordTokenUsage(tokenledger.Entry{
 		RunID: c.run.ID, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName, RunTitle: c.run.Title,
-		NodeID: node.ID, NodeType: node.Type, Phase: models.TokenLedgerPhaseProduction,
+		NodeID: node.ID, NodeType: string(node.Type), Phase: models.TokenLedgerPhaseProduction,
 		Status: status, Usage: o.usage, ByModel: o.usageByModel,
 	})
 }

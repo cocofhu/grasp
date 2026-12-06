@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 type sandboxModelConnection struct {
@@ -66,29 +67,29 @@ func ApplyModelBinding(env map[string]string, backend string, binding *modelrout
 		return fmt.Errorf("selected model credential is unavailable")
 	}
 	ClearModelRoutingEnv(env)
-	if binding != nil && binding.Kind == "configuration" {
+	if binding != nil && binding.Kind == modelrouting.BindingConfiguration {
 		env[EnvModelConfigurationID] = binding.ConfigurationID
 	}
 	env[EnvModelCredentialID] = resolved.CredentialID
 	switch resolved.Binding.Kind {
-	case "platform":
+	case modelrouting.BindingPlatform:
 		key := CredentialEnvKeyForBackend(backend)
 		if key == "" {
 			return fmt.Errorf("%s has no platform credential mode", backend)
 		}
 		env[key] = resolved.Secret
 		env[EnvACPBridgeModel] = resolved.Binding.ModelID
-		if backend == string(BackendOpenCode) {
+		if backend == string(models.AcpBackendOpenCode) {
 			env["GRASP_OPENCODE_PROVIDER"] = "opencode"
 		}
 		applyConfigurationSite(env, backend, resolved.Binding.ToolSettings.Site)
-	case "connection":
+	case modelrouting.BindingConnection:
 		if resolved.Connection == nil {
 			return fmt.Errorf("selected model connection is unavailable")
 		}
 		c := resolved.Connection
 		var modelServiceTiers map[string][]string
-		if strings.TrimSpace(backend) == string(BackendCodex) {
+		if strings.TrimSpace(backend) == string(models.AcpBackendCodex) {
 			modelServiceTiers = modelrouting.ConnectionModelServiceTiers(*c)
 		}
 		config := sandboxModelConnection{
@@ -128,21 +129,21 @@ func applyConfigurationSite(env map[string]string, backend, site string) {
 		return
 	}
 	switch NormalizeBackend(backend) {
-	case BackendCodeBuddy:
+	case models.AcpBackendCodeBuddy:
 		// Staging runs on the public site; a manual staging Agent keeps it.
-		if site == "public" && strings.EqualFold(strings.TrimSpace(env[EnvCodeBuddyRegion]), "staging") {
+		if site == string(codeBuddyRegionPublic) && strings.EqualFold(strings.TrimSpace(env[EnvCodeBuddyRegion]), string(codeBuddyRegionStaging)) {
 			return
 		}
 		env[EnvCodeBuddyRegion] = site
-	case BackendTrae:
+	case models.AcpBackendTrae:
 		env[EnvTraeRegion] = site
-	case BackendKimiCode:
+	case models.AcpBackendKimiCode:
 		env[EnvKimiCodeRegion] = site
 	}
 }
 
 func primaryOpenCodeEffort(backend string, resolved modelrouting.Resolved) string {
-	if backend != "opencode" {
+	if backend != string(models.AcpBackendOpenCode) {
 		return ""
 	}
 	id := strings.TrimSpace(resolved.Binding.ModelID)
@@ -161,7 +162,7 @@ func configuredModelsJSON(resolved modelrouting.Resolved) (string, error) {
 	modelItem := func(id string) sandboxConfiguredModel {
 		id = strings.TrimSpace(id)
 		efforts := modelrouting.ReasoningEfforts(resolved.Backend, id, resolved.Connection)
-		if resolved.Backend == "opencode" {
+		if resolved.Backend == string(models.AcpBackendOpenCode) {
 			efforts = modelrouting.SessionEffortChoices(efforts, resolved.Binding.ToolSettings.ModelEfforts[id])
 		}
 		value := sandboxConfiguredModel{ID: id, Vendor: vendor, ReasoningEfforts: efforts, ServiceTiers: modelrouting.ServiceTiers(resolved.Backend, id, resolved.Connection)}
@@ -219,7 +220,7 @@ func ModelRoutingEnvKeys() []string {
 // PrepareBoundAuth keeps the existing platform login contract and delegates
 // explicit model connections to the in-sandbox adapter, which supports their
 // protocol-specific authentication without pretending they are platform keys.
-func PrepareBoundAuth(backend AcpBackend, env map[string]string, workDir string, sharedWorkDir ...string) (map[string]string, error) {
+func PrepareBoundAuth(backend models.AcpBackend, env map[string]string, workDir string, sharedWorkDir ...string) (map[string]string, error) {
 	if env[EnvModelConnection] != "" {
 		if strings.TrimSpace(env[EnvModelAPIKey]) == "" {
 			return nil, fmt.Errorf("model connection credential is unavailable")
@@ -231,7 +232,7 @@ func PrepareBoundAuth(backend AcpBackend, env map[string]string, workDir string,
 
 // InstallBoundCodexLoginFile installs platform login material only when that
 // source was selected. A Responses connection authenticates with its own key.
-func InstallBoundCodexLoginFile(backend AcpBackend, home, body string, env map[string]string) error {
+func InstallBoundCodexLoginFile(backend models.AcpBackend, home, body string, env map[string]string) error {
 	if env[EnvModelConnection] != "" {
 		return nil
 	}

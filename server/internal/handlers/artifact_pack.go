@@ -31,7 +31,7 @@ func (h *Handlers) PackRunArtifacts(c *gin.Context) {
 		dirLabel = runID
 	}
 	dirName := services.SanitizeDownloadFilename(dirLabel)
-	if dirName == "" || dirName == "folder" {
+	if dirName == "" || dirName == string(artifactDirectoryFallbackFolder) {
 		dirName = services.SanitizeDownloadFilename(runID)
 	}
 	downloadName := dirName + "-artifacts.zip"
@@ -82,7 +82,7 @@ func (h *Handlers) writeRunArtifactsZIP(c *gin.Context, dest io.Writer, dir stri
 		}
 		used[base]++
 		header := &zip.FileHeader{Name: safeZipEntry(dir, name), Method: zip.Deflate}
-		if a.Kind == "video" || a.Kind == "audio" || a.Kind == "image" || a.Kind == "file" {
+		if a.Kind == models.ArtifactKindVideo || a.Kind == models.ArtifactKindAudio || a.Kind == models.ArtifactKindImage || a.Kind == models.ArtifactKindFile {
 			header.Method = zip.Store
 		}
 		member, err := zw.CreateHeader(header)
@@ -118,7 +118,7 @@ func zipMemberBaseName(raw string) string {
 
 func safeZipEntry(dirName, fileName string) string {
 	dir := services.SanitizeDownloadFilename(dirName)
-	if dir == "" || dir == "folder" {
+	if dir == "" || dir == string(artifactDirectoryFallbackFolder) {
 		dir = "run"
 	}
 	file := zipMemberBaseName(fileName)

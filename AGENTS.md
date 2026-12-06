@@ -333,6 +333,28 @@ not a substitute for these gates.
    `prompts/locales/zh-CN`, update `en` and run `go test ./internal/prompts -update`.
    `internal/i18nguard` fails on any Chinese string literal outside the entries of
    its `allowlist.json`, each of which states why it stays.
+8. **Enum literals in server code** — A fixed set of string values is a named
+   type marked `//grasp:enum`, with its constants in the same file. Persisted
+   or API values live in `server/internal/models/enums*.go`. Compare, assign
+   and query with the constants. Name an external protocol value as a constant.
+   `internal/enumguard` rejects literals used as an enum type, bare snake_case
+   literals compared with plain strings or written to status-like fields,
+   status literals in GORM queries and map writes, statuses hard-coded in SQL,
+   and comparisons between interface values and enum types. Send ordinary
+   strings for enum values in in-process event payloads. Use `string(enum)`
+   when comparing against an interface holding an ordinary string. Every
+   match for the bare comparison and status-like field rules fails the guard.
+   An `allowlist.json` entry must use `path#Decl` and explain why the literal stays.
+9. **API error codes** — Browser-facing errors are `*apperr.Error` values with a
+   typed `apperr.Code` declared in `server/internal/apperr/codes.go`, written by
+   `writeError` / `writeErrorStatus` (handlers) or `writeAuthError` (auth). One
+   code means one thing and keeps one HTTP status. Its text lives only in
+   `web/src/locales/*/errors.json`; views render `codedErrorMessage(e)` and must
+   not keep their own code lists. Never build `gin.H{"error": ...}` /
+   `{"code": ...}` responses or put a code in `errors.New`; `apperr` tests and
+   `enumguard` reject them. After adding a code run `go run ./cmd/gen-errcodes`
+   and add both `errors.json` entries. Errors the server renders into stored
+   records use `prompts.NewError` instead (see `docs/dev/agent-i18n.md`).
 
 ---
 

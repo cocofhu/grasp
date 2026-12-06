@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
@@ -69,7 +70,7 @@ func (h *Host) readReference(runID, token string, args map[string]any) (string, 
 		return "read_reference failed: " + prompts.Text(h.ActiveLanguage(runID), prompts.ToolReferenceUnavailable, nil), true
 	}
 	for key := range args {
-		if key != "ref" && key != "view" && key != "cursor" && key != "limit" {
+		if key != string(historyArgRef) && key != string(historyArgView) && key != string(historyArgCursor) && key != string(historyArgLimit) {
 			return fmt.Sprintf("read_reference failed: unsupported argument %q", key), true
 		}
 	}
@@ -82,7 +83,7 @@ func (h *Host) readReference(runID, token string, args map[string]any) (string, 
 	if req.View == "" {
 		req.View = "summary"
 	}
-	if req.View != "summary" && req.View != "messages" {
+	if req.View != string(models.ConversationHistoryViewSummary) && req.View != string(models.ConversationHistoryViewMessages) {
 		return "read_reference failed: view must be summary or messages", true
 	}
 	if req.Limit == 0 {

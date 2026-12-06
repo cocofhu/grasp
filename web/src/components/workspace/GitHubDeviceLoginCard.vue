@@ -39,7 +39,7 @@ const failureText = computed(() => {
   const failure = login.failure.value
   if (!failure) return ''
   const key = `pages.workspace.credentials.githubDevice.errors.${failure.code}`
-  const known = ['device_flow_disabled', 'incorrect_client_credentials', 'alias_taken', 'credential_unavailable', 'session_not_found', 'device_login_disabled', 'invalid_target']
+  const known = ['device_flow_disabled', 'incorrect_client_credentials', 'alias_taken', 'credential_unavailable', 'session_not_found']
   return known.includes(failure.code) ? t(key, { alias: failure.alias || props.name }) : failure.message || t('pages.workspace.credentials.githubDevice.errors.unknown')
 })
 const badge = computed(() => {

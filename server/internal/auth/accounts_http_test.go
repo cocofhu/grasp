@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -49,39 +50,54 @@ func TestAccountHTTPSetupAndManagement(t *testing.T) {
 		t.Helper()
 		return authRequest(t, r, method, "/api"+path, body, cookie, status, want)
 	}
+	doError := func(method, path, body string, cookie *http.Cookie, status int, code, message string) {
+		t.Helper()
+		w := do(method, path, body, cookie, status, `"code":"`+code+`"`)
+		var failure struct {
+			Message string `json:"message"`
+			Error   string `json:"error"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &failure); err != nil || failure.Message != message || failure.Error != message {
+			t.Fatalf("%s %s: got %s, want error and message %q", method, path, w.Body, message)
+		}
+	}
 	do("GET", "/auth/setup", "", nil, 200, `"required":true`)
-	do("POST", "/auth/setup", strings.Repeat("x", 4097), nil, 413, "body_too_large")
-	do("POST", "/auth/setup", "{", nil, 400, "invalid_body")
-	do("POST", "/auth/setup", `{"setup_code":"invalid"}`, nil, 401, "invalid_setup_code")
+	doError("POST", "/auth/setup", strings.Repeat("x", 4097), nil, 413, "body_too_large", "request body too large")
+	doError("POST", "/auth/setup", "{", nil, 400, "request_invalid", "invalid body")
+	doError("POST", "/auth/setup", `{"setup_code":"invalid"}`, nil, 401, "invalid_setup_code", "invalid or expired setup code")
 	code, err := s.IssueSetupCode()
 	if err != nil {
 		t.Fatal(err)
 	}
-	do("POST", "/auth/setup", `{"setup_code":"`+code+`","username":"?"}`, nil, 400, "invalid_username")
-	do("POST", "/auth/setup", `{"setup_code":"`+code+`","username":"owner","password":"short"}`, nil, 400, "invalid_password")
+	doError("POST", "/auth/setup", `{"setup_code":"`+code+`","username":"?"}`, nil, 400, "invalid_username",
+		"username must be 3-32 lowercase letters, digits, dots, underscores or hyphens")
+	doError("POST", "/auth/setup", `{"setup_code":"`+code+`","username":"owner","password":"short"}`, nil, 400, "invalid_password",
+		"password must be at least 12 characters and at most 72 bytes")
 	admin := do("POST", "/auth/setup", `{"setup_code":"`+code+`","username":"Owner","password":"fixture-owner-password","redirect":"/settings/account"}`,
 		nil, 201, `"redirect":"/settings/account"`).Result().Cookies()[0]
 	do("GET", "/auth/setup", "", nil, 200, `"required":false`)
-	do("POST", "/auth/setup", `{}`, nil, 409, "setup_complete")
+	doError("POST", "/auth/setup", `{}`, nil, 409, "setup_complete", "setup is already complete")
 	do("GET", "/auth/me", "", admin, 200, `"username":"owner"`)
-	do("PATCH", "/admin/accounts/owner", `{"is_admin":false}`, admin, 409, "last_admin")
-	do("PATCH", "/admin/accounts/unknown", `{"is_admin":false}`, admin, 404, "account_not_found")
-	do("PUT", "/admin/accounts/owner/password", `{"new_password":"fixture-new-password"}`, admin, 403, "forbidden")
+	doError("PATCH", "/admin/accounts/owner", `{"is_admin":false}`, admin, 409, "last_admin", "at least one active administrator must remain")
+	doError("PATCH", "/admin/accounts/unknown", `{"is_admin":false}`, admin, 404, "account_not_found", "account not found")
+	doError("PUT", "/admin/accounts/owner/password", `{"new_password":"fixture-new-password"}`, admin, 403, "access_denied", "forbidden")
 	newMember := `{"username":"member","password":"fixture-member-password"}`
 	do("POST", "/admin/accounts", newMember, admin, 201, `"username":"member"`)
-	do("POST", "/admin/accounts", newMember, admin, 409, "account_exists")
+	doError("POST", "/admin/accounts", newMember, admin, 409, "account_exists", "username is already in use")
 	list := do("GET", "/admin/accounts", "", admin, 200, `"username":"member"`)
 	if strings.Contains(list.Body.String(), "password") {
 		t.Fatal("account listing contains password material")
 	}
+	doError("POST", "/auth/login", `{"username":"member","password":"wrong"}`, nil, 401, "invalid_credentials", "invalid username or password")
 	member := do("POST", "/auth/login", newMember, nil, 200, `"is_admin":false`).Result().Cookies()[0]
-	do("GET", "/admin/accounts", "", member, 403, "forbidden")
-	do("PUT", "/auth/password", `{"current_password":"wrong","new_password":"fixture-new-password"}`, member, 400, "invalid_credentials")
+	doError("GET", "/admin/accounts", "", member, 403, "access_denied", "forbidden")
+	doError("PUT", "/auth/password", `{"current_password":"wrong","new_password":"fixture-new-password"}`, member, 400,
+		"current_password_incorrect", "current password is incorrect")
 	changed := do("PUT", "/auth/password", `{"current_password":"fixture-member-password","new_password":"fixture-new-password"}`, member, 204, "")
 	if cookies := changed.Result().Cookies(); len(cookies) != 1 || cookies[0].MaxAge >= 0 {
 		t.Fatal("password change did not clear browser session")
 	}
-	do("GET", "/auth/me", "", member, 401, "unauthorized")
+	doError("GET", "/auth/me", "", member, 401, "authentication_required", "unauthorized")
 	do("PUT", "/admin/accounts/member/password", `{"new_password":"fixture-reset-password"}`, admin, 204, "")
 	do("PATCH", "/admin/accounts/member", `{"disabled":true}`, admin, 200, `"disabled":true`)
 	do("PATCH", "/admin/accounts/member", `{"disabled":false,"is_admin":true}`, admin, 200, `"is_admin":true`)

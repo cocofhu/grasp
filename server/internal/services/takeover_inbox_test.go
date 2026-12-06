@@ -51,7 +51,7 @@ func TestCurrentNodesKindAndMode(t *testing.T) {
 		{ID: "cl", Type: "agent", Label: "澄清", Caps: clarify},
 		{ID: "gate", Type: "human_gate", Label: "门禁"},
 	}}
-	mk := func(id, status string) models.Run {
+	mk := func(id string, status models.RunStatus) models.Run {
 		r := models.Run{ID: id, WorkflowID: "wf", Status: status, Graph: graph}
 		db.Create(&r)
 		return r
@@ -92,7 +92,7 @@ func TestCurrentNodesKindAndMode(t *testing.T) {
 	}
 	for id, w := range want {
 		cn, ok := got[id]
-		if !ok || cn.Kind != w[0] || cn.Mode != w[1] || cn.State != w[2] || cn.Name == "" {
+		if !ok || string(cn.Kind) != w[0] || string(cn.Mode) != w[1] || string(cn.State) != w[2] || cn.Name == "" {
 			t.Fatalf("%s: got %+v (ok=%v), want kind/mode/state %v", id, cn, ok, w)
 		}
 	}
@@ -109,11 +109,13 @@ func TestCurrentNodesKindAndMode(t *testing.T) {
 func TestRunListOrderByLastActivity(t *testing.T) {
 	for dir, want := range map[string]string{"desc": "DESC", "asc": "ASC"} {
 		got := runListOrderBy("last_activity", dir)
-		if got != "COALESCE(last_activity_at, CASE WHEN status = 'queued' THEN created_at ELSE started_at END) "+want+", id DESC" {
-			t.Fatalf("%s: %q", dir, got)
+		if got.SQL != "COALESCE(last_activity_at, CASE WHEN status = ? THEN created_at ELSE started_at END) "+want+", id DESC" ||
+			len(got.Vars) != 1 || got.Vars[0] != models.RunStatus("queued") {
+			t.Fatalf("%s: %+v", dir, got)
 		}
 	}
-	if got := runListOrderBy("last_activity", "sideways"); got != defaultRunListOrder {
-		t.Fatalf("bad order must fall back, got %q", got)
+	if got := runListOrderBy("last_activity", "sideways"); got.SQL != defaultRunListOrder ||
+		len(got.Vars) != 1 || got.Vars[0] != models.RunStatus("queued") {
+		t.Fatalf("bad order must fall back, got %+v", got)
 	}
 }

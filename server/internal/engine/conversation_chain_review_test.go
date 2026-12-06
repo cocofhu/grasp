@@ -39,7 +39,7 @@ func chainOf(t *testing.T, env takeoverEnv, runID string) []segView {
 		if s.Turns != nil {
 			n = len(*s.Turns)
 		}
-		out = append(out, segView{fmt.Sprintf("%s#%d", s.NodeID, s.Iteration), s.Kind, s.Mode, n, tasks[s.StateRunID]})
+		out = append(out, segView{fmt.Sprintf("%s#%d", s.NodeID, s.Iteration), string(s.Kind), s.Mode, n, tasks[s.StateRunID]})
 	}
 	return out
 }

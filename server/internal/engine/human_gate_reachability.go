@@ -21,7 +21,7 @@ func hasRemainingHumanGate(graph *models.Graph, fromNodeID string) bool {
 	if start == nil {
 		return false
 	}
-	if start.Type == "human_gate" {
+	if start.Type == models.NodeTypeHumanGate {
 		return true
 	}
 	visited := map[string]bool{fromNodeID: true}
@@ -40,7 +40,7 @@ func hasRemainingHumanGate(graph *models.Graph, fromNodeID string) bool {
 			}
 			visited[next] = true
 			gn := graph.FindNode(next)
-			if gn != nil && gn.Type == "human_gate" {
+			if gn != nil && gn.Type == models.NodeTypeHumanGate {
 				return true
 			}
 			queue = append(queue, next)

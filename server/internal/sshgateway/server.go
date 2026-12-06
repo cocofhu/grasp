@@ -23,6 +23,11 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
+const (
+	sshSessionChannel = "session"
+	sandboxLoginUser  = "root"
+)
+
 // Identity is the Grasp account that owns an authenticated key.
 type Identity struct {
 	Username    string
@@ -197,7 +202,7 @@ func (s *Server) HostKeyFingerprint() string {
 // "sbx-<id>" and "sbx-<id>+root"; other sandbox logins are reserved.
 func ParseUser(user string) (uint, error) {
 	name, login, hasLogin := strings.Cut(user, "+")
-	if hasLogin && login != "root" {
+	if hasLogin && login != sandboxLoginUser {
 		return 0, fmt.Errorf("only root login is supported, got %q", login)
 	}
 	raw, ok := strings.CutPrefix(name, "sbx-")
@@ -560,7 +565,7 @@ func (s *Server) refuse(conn *ssh.ServerConn, chans <-chan ssh.NewChannel, msg s
 	stop := context.AfterFunc(s.ctx, func() { _ = conn.Close() })
 	defer stop()
 	for nch := range chans {
-		if nch.ChannelType() != "session" {
+		if nch.ChannelType() != sshSessionChannel {
 			_ = nch.Reject(ssh.ConnectionFailed, msg)
 			continue
 		}
@@ -575,8 +580,8 @@ func (s *Server) refuse(conn *ssh.ServerConn, chans <-chan ssh.NewChannel, msg s
 func explain(ch ssh.Channel, reqs <-chan *ssh.Request, msg string) {
 	defer func() { _ = ch.Close() }()
 	for req := range reqs {
-		switch req.Type {
-		case "shell", "exec", "subsystem":
+		switch sessionRequest(req.Type) {
+		case requestShell, requestExec, requestSubsystem:
 			if req.WantReply {
 				_ = req.Reply(true, nil)
 			}

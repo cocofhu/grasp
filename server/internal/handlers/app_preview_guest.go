@@ -311,7 +311,11 @@ func writePreviewGuestUnavailable(conn *websocket.Conn, request previewGuestRequ
 		_ = writeChatJSON(conn, gin.H{"type": "model", "ok": false})
 		return
 	}
-	_ = writeChatJSON(conn, gin.H{"type": "error", "code": apperr.PreviewUnavailable, "message": "preview chat unavailable"})
+	_ = writeChatJSON(conn, gin.H{
+		"type":    "error",
+		"code":    apperr.PreviewUnavailable,
+		"message": "preview chat unavailable",
+	})
 }
 
 func readPreviewGuestRequests(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, requests chan<- previewGuestRequest, turns *previewGuestTurns) {
@@ -324,7 +328,7 @@ func readPreviewGuestRequests(ctx context.Context, cancel context.CancelFunc, co
 		if len(frame.ID) > 128 {
 			return
 		}
-		if frame.Type == "cancel" {
+		if frame.Type == string(soloClientMessageCancel) {
 			if frame.ID == "" || frame.ModelID != nil || frame.Text != "" || frame.ReasoningEffort != "" || frame.ServiceTier != nil || len(frame.Annotations)+len(frame.Images)+len(frame.References) != 0 {
 				return
 			}

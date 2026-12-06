@@ -64,11 +64,13 @@ func (c *soloChat) executeContextCommand(ctx context.Context, turn *soloTurn, st
 	return c.svc.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row models.SoloSession
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("context_id").
-			Where("id = ? AND status IN ?", c.id, []string{models.SoloStatusStarting, models.SoloStatusRunning}).Take(&row).Error; err != nil {
+			Where("id = ? AND status IN ?", c.id, []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).Take(&row).Error; err != nil {
 			return err
 		}
 		updates := map[string]any{"context_reset_pending": turn.Command.Name, "last_active_at": &started}
+		status := models.SoloMessageStatusContextCompact
 		if turn.Command.Name == chatcmd.New {
+			status = models.SoloMessageStatusContextNew
 			row.ContextID = turn.ID
 			updates["context_id"] = row.ContextID
 		}
@@ -76,8 +78,8 @@ func (c *soloChat) executeContextCommand(ctx context.Context, turn *soloTurn, st
 			return err
 		}
 		return tx.Create(&models.SoloMessage{
-			ID: turn.ID, TurnID: turn.ID, SessionID: c.id, ContextID: row.ContextID, Role: "system",
-			Content: turn.Text, Status: "context_" + turn.Command.Name,
+			ID: turn.ID, TurnID: turn.ID, SessionID: c.id, ContextID: row.ContextID, Role: models.SoloMessageRoleSystem,
+			Content: turn.Text, Status: status,
 		}).Error
 	})
 }

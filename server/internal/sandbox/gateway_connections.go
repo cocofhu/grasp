@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/previewexpose"
 )
 
 const gatewayIDPrefix = "gw1_"
@@ -59,16 +60,16 @@ func NewConfiguredGatewayClient(cfg config.SandboxConfig) (*GatewayClient, error
 		}
 		child := NewGatewayClient(entry.URL, key)
 		child.id, child.transport, child.profile = entry.ID, entry.Transport, entry.Profile
-		if child.transport == "" {
-			child.transport = "gateway"
+		if child.transport == previewexpose.TransportUnset {
+			child.transport = previewexpose.TransportGateway
 		}
 		g.gateways[entry.ID] = child
 	}
 	for _, client := range g.connections() {
-		if client.transport == "gateway" || client.profile != "" {
+		if client.transport == previewexpose.TransportGateway || client.profile != "" {
 			client.http.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		}
-		if client.transport == "gateway" {
+		if client.transport == previewexpose.TransportGateway {
 			client.bridge = newGatewayBridge(client)
 		}
 	}

@@ -17,11 +17,11 @@ func SandboxScopes(db *gorm.DB, agents AgentGetter) mcp.ScopeSource {
 	return func(runID string) (string, bool, bool) {
 		var row models.Sandbox
 		if db.Select("id", "token", "purpose", "status", "thread_id", "profile").
-			Where("run_id = ? AND purpose = ?", runID, SandboxPurposeSolo).
+			Where("run_id = ? AND purpose = ?", runID, models.SandboxPurposeSolo).
 			Order("id desc").First(&row).Error != nil {
 			return "", false, false
 		}
-		if row.Status == "error" {
+		if row.Status == models.SandboxStatusError {
 			return row.Token, false, true
 		}
 		if agents != nil {
@@ -32,7 +32,7 @@ func SandboxScopes(db *gorm.DB, agents AgentGetter) mcp.ScopeSource {
 		var sessions int64
 		if db.Model(&models.SoloSession{}).
 			Where("id = ? AND sandbox_id = ? AND agent_name = ? AND status IN ?", row.ThreadID, row.ID, row.Profile,
-				[]string{models.SoloStatusStarting, models.SoloStatusRunning, models.SoloStatusStopping}).
+				[]models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning, models.SoloStatusStopping}).
 			Count(&sessions).Error != nil {
 			return row.Token, false, true
 		}

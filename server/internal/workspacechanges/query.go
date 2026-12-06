@@ -19,7 +19,7 @@ type Workspace struct {
 }
 
 type View struct {
-	Status     string                          `json:"status"`
+	Status     ViewStatus                      `json:"status"`
 	Snapshot   *models.WorkspaceChangeSnapshot `json:"snapshot,omitempty"`
 	Workspaces []Workspace                     `json:"workspaces,omitempty"`
 }
@@ -32,9 +32,9 @@ type File struct {
 
 func (s *Service) List(ctx context.Context, scope Scope, workspace, turnID string, turn bool) (View, error) {
 	if len(scope.Repos) == 0 {
-		return View{Status: "no_repositories"}, nil
+		return View{Status: ViewNoRepositories}, nil
 	}
-	view := View{Status: "unavailable"}
+	view := View{Status: ViewUnavailable}
 	var err error
 	if !turn {
 		view.Workspaces, err = s.workspaces(ctx, scope)
@@ -57,7 +57,7 @@ func (s *Service) List(ctx context.Context, scope Scope, workspace, turnID strin
 	}
 	snapshot, err := selectLatest(query)
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		view.Status = "ready"
+		view.Status = ViewReady
 		view.Snapshot = snapshot
 		return view, err
 	}
@@ -70,12 +70,12 @@ func (s *Service) List(ctx context.Context, scope Scope, workspace, turnID strin
 		return view, err
 	}
 	if len(baseline.Trees) > 0 {
-		view.Status = "pending"
+		view.Status = ViewPending
 	}
 	return view, nil
 }
 
-func (s *Service) File(ctx context.Context, kind, ownerID, snapshotID, fileID string) (File, error) {
+func (s *Service) File(ctx context.Context, kind models.WorkspaceChangeKind, ownerID, snapshotID, fileID string) (File, error) {
 	var snapshot models.WorkspaceChangeSnapshot
 	err := s.db.WithContext(ctx).Take(&snapshot, "id = ? AND owner_kind = ? AND owner_id = ?", snapshotID, kind, ownerID).Error
 	if err != nil {
@@ -181,7 +181,7 @@ func (s *Service) prune(tx *gorm.DB, scope Scope, turn bool) error {
 
 // DeleteOwner is called by the owner's delete transaction so no archive is
 // left independently addressable.
-func DeleteOwner(tx *gorm.DB, kind, id string) error {
+func DeleteOwner(tx *gorm.DB, kind models.WorkspaceChangeKind, id string) error {
 	if err := lockOwner(tx, kind, id); err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
@@ -207,7 +207,7 @@ func DeleteOwner(tx *gorm.DB, kind, id string) error {
 }
 
 // Serialize publication and deletion of an owner's archive metadata.
-func lockOwner(tx *gorm.DB, kind, id string) error {
+func lockOwner(tx *gorm.DB, kind models.WorkspaceChangeKind, id string) error {
 	owner := any(&models.Run{})
 	if kind == models.WorkspaceChangesSolo {
 		owner = &models.SoloSession{}

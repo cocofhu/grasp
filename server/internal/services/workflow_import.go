@@ -21,7 +21,7 @@ import (
 // Graph.Variables into the input node config, so SaveWorkflow lifts them back.
 func LiftInputVariables(g *models.Graph) {
 	for i := range g.Nodes {
-		if g.Nodes[i].Type != "input" {
+		if g.Nodes[i].Type != models.NodeTypeInput {
 			continue
 		}
 		if raw, ok := g.Nodes[i].Config["variables"]; ok {

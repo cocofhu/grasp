@@ -38,20 +38,6 @@ const (
 // soloWakeRetryDelay separates wake attempts of one turn; tests shrink it.
 var soloWakeRetryDelay = 3 * time.Second
 
-// Solo stream events beyond the chatsession control frames.
-const (
-	SoloEventStatus    = "status"
-	SoloEventPhase     = "phase"
-	SoloEventModel     = "model"
-	SoloEventExecution = "execution"
-)
-
-// Solo turn phases reported while busy.
-const (
-	SoloPhasePreparing = "preparing"
-	SoloPhaseRunning   = "running"
-)
-
 // SoloCreateInput starts a session. Repos is the ordered selection; an empty
 // list starts an empty workspace.
 type SoloCreateInput struct {
@@ -69,19 +55,19 @@ type SoloCreateInput struct {
 
 // SoloSandboxInfo is the sandbox state shown on a session.
 type SoloSandboxInfo struct {
-	ID              uint   `json:"id"`
-	Name            string `json:"name"`
-	Status          string `json:"status"`
-	ContainerStatus string `json:"containerStatus,omitempty"`
-	Connected       bool   `json:"connected"`
-	HasCodeServer   bool   `json:"hasCodeServer"`
+	ID              uint                 `json:"id"`
+	Name            string               `json:"name"`
+	Status          models.SandboxStatus `json:"status"`
+	ContainerStatus string               `json:"containerStatus,omitempty"`
+	Connected       bool                 `json:"connected"`
+	HasCodeServer   bool                 `json:"hasCodeServer"`
 	// Paused is set on live views of a running session whose provider
 	// sandbox is exited/stopped without a user stop.
 	Paused    bool   `json:"paused,omitempty"`
 	Error     string `json:"error,omitempty"`
 	CreatedAt string `json:"createdAt,omitempty"`
 	// RecoveryKind is "snapshot" (E2B, idle-reclaimed) or "files" (Docker/K8s).
-	RecoveryKind string `json:"recoveryKind,omitempty"`
+	RecoveryKind models.SandboxRecoveryKind `json:"recoveryKind,omitempty"`
 	// ModelActiveAt starts the idle interval; IDE and terminal traffic do not move it.
 	ModelActiveAt *time.Time `json:"modelActiveAt,omitempty"`
 	// DestroyAt is when idle reclaim saves and pauses the sandbox (live views only).
@@ -111,17 +97,17 @@ type SoloSessionView struct {
 	// never releases; keep-alive does not apply to them.
 	IdleReclaimExempt bool `json:"idleReclaimExempt,omitempty"`
 	// Backend and Model describe the Agent CLI for display.
-	Backend    string     `json:"backend,omitempty"`
-	Model      string     `json:"model,omitempty"`
-	Skills     []string   `json:"skills,omitempty"`
-	BackupSize int64      `json:"backupSize,omitempty"`
-	BackupAt   *time.Time `json:"backupAt,omitempty"`
+	Backend    models.AcpBackend `json:"backend,omitempty"`
+	Model      string            `json:"model,omitempty"`
+	Skills     []string          `json:"skills,omitempty"`
+	BackupSize int64             `json:"backupSize,omitempty"`
+	BackupAt   *time.Time        `json:"backupAt,omitempty"`
 }
 
 // SoloEnvEntry is one injected env key and where it came from.
 type SoloEnvEntry struct {
-	Key    string `json:"key"`
-	Source string `json:"source"`
+	Key    string    `json:"key"`
+	Source EnvSource `json:"source"`
 }
 
 type soloChatter interface {
@@ -169,7 +155,7 @@ type soloChat struct {
 	// begins, filled by execute and onAcp, cleared by the turn-end publish,
 	// and read by Subscribe and the preview readers.
 	mu        sync.Mutex
-	phase     string
+	phase     SoloPhase
 	sandboxID uint
 	turnID    string
 	reply     sandbox.Reply
@@ -278,7 +264,7 @@ func (s *SoloService) ResourceSandbox(id, user string) (models.Sandbox, error) {
 	if err != nil || row.SandboxID == 0 {
 		return sb, err
 	}
-	err = s.db.First(&sb, "id = ? AND thread_id = ? AND purpose = ?", row.SandboxID, row.ID, SandboxPurposeSolo).Error
+	err = s.db.First(&sb, "id = ? AND thread_id = ? AND purpose = ?", row.SandboxID, row.ID, models.SandboxPurposeSolo).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return sb, nil
 	}
@@ -293,17 +279,17 @@ func (s *SoloService) acceptInitialModel(agent Agent, requested string) (string,
 	if requested == "" {
 		return "", nil
 	}
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != "configuration" || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != string(models.ModelBindingConfiguration) || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
 		return "", modelNotInConfiguration()
 	}
 	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != "active" || configuration.Backend != strings.TrimSpace(agent.AcpBackend) {
+	if err != nil || configuration.State != string(models.ModelRoutingStateActive) || configuration.Backend != strings.TrimSpace(string(agent.AcpBackend)) {
 		return "", modelNotInConfiguration()
 	}
 	if !modelrouting.AcceptsConfiguredModel(configuration.Binding, requested) {
 		return "", modelNotInConfiguration()
 	}
-	if configuration.Binding.Kind == "connection" {
+	if configuration.Binding.Kind == string(models.ModelBindingConnection) {
 		connection, connErr := NewModelConnectionService(s.db).Get(configuration.Binding.ConnectionID)
 		if connErr != nil || !modelrouting.ModelInCatalog(connection, requested) {
 			return "", modelUnavailable()
@@ -315,13 +301,13 @@ func (s *SoloService) acceptInitialModel(agent Agent, requested string) (string,
 	return requested, nil
 }
 
-func (s *SoloService) agentMeta(name string) (backend, model string) {
+func (s *SoloService) agentMeta(name string) (backend models.AcpBackend, model string) {
 	if s.agents == nil {
-		return "", ""
+		return models.AcpBackendUnset, ""
 	}
 	a, ok := s.agents.Get(name)
 	if !ok {
-		return "", ""
+		return models.AcpBackendUnset, ""
 	}
 	if s.sbx != nil {
 		a = s.sbx.effectiveAgent(a)
@@ -371,7 +357,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 					v.DefaultReasoningEffort = def
 				}
 			} else {
-				v.Backend, v.Model = "", ""
+				v.Backend, v.Model = models.AcpBackendUnset, ""
 			}
 		}
 	}
@@ -410,7 +396,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 			info.HasCodeServer = gv.HasCodeServer
 			info.DestroyAt = gv.DestroyAt
 			info.Paused = row.Status == models.SoloStatusRunning &&
-				(gv.ContainerStatus == "exited" || gv.ContainerStatus == "stopped")
+				(gv.ContainerStatus == string(models.SandboxObservationExited) || gv.ContainerStatus == string(models.SandboxObservationStopped))
 		}
 	}
 	v.Sandbox = info
@@ -421,8 +407,8 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 // to "active" (starting/running) when set.
 func (s *SoloService) List(ctx context.Context, user, status string) ([]SoloSessionView, error) {
 	q := s.db.Where("user_id = ?", user)
-	if status == "active" {
-		q = q.Where("status IN ?", []string{models.SoloStatusStarting, models.SoloStatusRunning,
+	if status == string(SoloListFilterActive) {
+		q = q.Where("status IN ?", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning,
 			models.SoloStatusStopping, models.SoloStatusStopped})
 	}
 	var rows []models.SoloSession
@@ -476,7 +462,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	if !ok {
 		return nil, agentNotFound(agentName)
 	}
-	if strings.TrimSpace(s.sbx.effectiveAgent(agent).AcpBackend) == "" {
+	if strings.TrimSpace(string(s.sbx.effectiveAgent(agent).AcpBackend)) == "" {
 		return nil, soloErrParams(http.StatusBadRequest, apperr.AgentNoBackend, "agent %q has no coding CLI configured",
 			map[string]any{"agent": agentName}, agentName)
 	}
@@ -729,7 +715,7 @@ func (s *SoloService) MessagePage(id, user, before string, limit int) (SoloMessa
 		rows = rows[:limit]
 	}
 	slices.Reverse(rows)
-	if page.HasMore && len(rows) > 1 && rows[0].Role == "assistant" {
+	if page.HasMore && len(rows) > 1 && rows[0].Role == models.SoloMessageRoleAssistant {
 		rows = rows[1:]
 	}
 	foldSavedReplies(rows)
@@ -796,7 +782,7 @@ func (s *SoloService) PreviewTranscript(id, user string) ([]models.SoloMessage, 
 		}
 		// The finished reply may already be saved while the queue is settling.
 		for _, next := range messages[i+1:] {
-			if next.Role == "assistant" {
+			if next.Role == models.SoloMessageRoleAssistant {
 				return messages, busy, nil
 			}
 		}
@@ -822,7 +808,7 @@ func (s *SoloService) PreviewLiveReply(id string) (*models.SoloMessage, bool) {
 	if c.turnID == "" || c.events.Empty() {
 		return nil, true
 	}
-	return &models.SoloMessage{ID: "live:" + c.turnID, Role: "assistant", Content: c.reply.Text(), Events: c.events.Frames(), Execution: c.execution}, true
+	return &models.SoloMessage{ID: "live:" + c.turnID, Role: models.SoloMessageRoleAssistant, Content: c.reply.Text(), Events: c.events.Frames(), Execution: c.execution}, true
 }
 
 // PreviewPending reads the authoritative FIFO without querying stored history.
@@ -835,7 +821,7 @@ func (s *SoloService) PreviewPending(id string) []models.SoloMessage {
 	pending := c.sess.View().Pending
 	out := make([]models.SoloMessage, 0, len(pending))
 	for _, item := range pending {
-		out = append(out, models.SoloMessage{ID: item.ID, Role: "user", Content: item.Text,
+		out = append(out, models.SoloMessage{ID: item.ID, Role: models.SoloMessageRoleUser, Content: item.Text,
 			Images:      append([]models.PromptImage(nil), item.Images...),
 			Annotations: append([]models.ReactAnnotation(nil), item.Annotations...)})
 	}
@@ -861,7 +847,7 @@ func (s *SoloService) Env(id, user string) ([]SoloEnvEntry, error) {
 	}
 	out := make([]SoloEnvEntry, 0, len(row.EnvSources))
 	for k, src := range row.EnvSources {
-		out = append(out, SoloEnvEntry{Key: k, Source: src})
+		out = append(out, SoloEnvEntry{Key: k, Source: EnvSource(src)})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Source != out[j].Source {
@@ -872,7 +858,7 @@ func (s *SoloService) Env(id, user string) ([]SoloEnvEntry, error) {
 	return out, nil
 }
 
-func soloSourceRank(src string) int {
+func soloSourceRank(src EnvSource) int {
 	switch src {
 	case EnvSourceCredential:
 		return 0
@@ -888,7 +874,7 @@ func soloSourceRank(src string) int {
 
 // appendSystem records a platform notice in the session's language.
 func (s *SoloService) appendSystem(id string, key prompts.Key, args prompts.Args) {
-	msg := models.SoloMessage{ID: uuid.NewString(), SessionID: id, Role: "system", Content: prompts.Text(s.sessionLanguage(id), key, args)}
+	msg := models.SoloMessage{ID: uuid.NewString(), SessionID: id, Role: models.SoloMessageRoleSystem, Content: prompts.Text(s.sessionLanguage(id), key, args)}
 	if err := s.db.Create(&msg).Error; err != nil {
 		log.Warn().Err(err).Str("session", id).Msg("solo system message persist failed")
 	}
@@ -900,7 +886,7 @@ func applySoloResumeSnapshot(qs map[string]any, row *models.SoloSession) {
 	if qs == nil || row == nil {
 		return
 	}
-	qs["status"] = row.Status
+	qs["status"] = string(row.Status)
 	qs["error"] = row.Error
 	qs["sandboxId"] = row.SandboxID
 	qs["currentModelId"] = row.CurrentModelID
@@ -909,7 +895,7 @@ func applySoloResumeSnapshot(qs map[string]any, row *models.SoloSession) {
 	qs["currentModelSet"] = row.CurrentModelSet
 	qs["reasoningEffort"] = row.CurrentReasoningEffort
 	qs["serviceTier"] = row.CurrentServiceTier
-	qs["modelNotice"] = row.ModelNotice
+	qs["modelNotice"] = string(row.ModelNotice)
 }
 
 func (s *SoloService) publishStatus(id string) {
@@ -918,8 +904,8 @@ func (s *SoloService) publishStatus(id string) {
 		return
 	}
 	c := s.acquire(id)
-	c.stream.Session(SoloEventStatus, map[string]any{
-		"status": row.Status, "error": row.Error, "sandboxId": row.SandboxID,
+	c.stream.Session(string(SoloEventStatus), map[string]any{
+		"status": string(row.Status), "error": row.Error, "sandboxId": row.SandboxID,
 	}, chatsession.KeepNone)
 }
 

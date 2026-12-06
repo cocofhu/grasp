@@ -381,7 +381,7 @@ func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item 
 	}
 	prelude := e.visitorPrelude(c, producer, history, baseline)
 	conv.Messages = append(conv.Messages, models.ReactMessage{
-		Role: "human", Text: item.Text, At: time.Now().Format(time.RFC3339),
+		Role: models.ReactMessageRoleHuman, Text: item.Text, At: time.Now().Format(time.RFC3339),
 		Images: item.Images, Annotations: item.Annotations,
 		TurnID: item.ID, ClientMessageID: item.ClientMessageID,
 	})
@@ -406,12 +406,12 @@ func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item 
 	}
 	for _, text := range t.Handoffs {
 		conv.Messages = append(conv.Messages, models.ReactMessage{
-			Role: "agent", Text: text, At: time.Now().Format(time.RFC3339), Handoff: true,
+			Role: models.ReactMessageRoleAgent, Text: text, At: time.Now().Format(time.RFC3339), Handoff: true,
 			TurnID: item.ID, ClientMessageID: item.ClientMessageID,
 		})
 	}
 	agentMsg := models.ReactMessage{
-		Role: "agent", Text: t.Msg, At: time.Now().Format(time.RFC3339),
+		Role: models.ReactMessageRoleAgent, Text: t.Msg, At: time.Now().Format(time.RFC3339),
 		Interrupted: interrupted, OpID: t.OpID, Tools: models.ToolsFromEvents(t.Events), Parts: models.PartsForReply(t.Events, t.Msg),
 		TurnID: item.ID, ClientMessageID: item.ClientMessageID,
 	}
@@ -420,7 +420,7 @@ func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item 
 		agentMsg.Text = prompts.Text(producer.EffectiveLanguage(), prompts.NodeReplyInterrupted, nil)
 		agentMsg.FailureKind = models.ReplyFailureInterrupted
 	}
-	agentMsg.Outcome = models.ReplyOutcome(agentMsg)
+	agentMsg.Outcome = models.ReplyOutcomeOf(agentMsg)
 	conv.Messages = append(conv.Messages, agentMsg)
 	conv.LastActiveAt = time.Now()
 	if ci, ok := e.provider.(visitorChatIDs); ok {
@@ -452,7 +452,7 @@ func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item 
 	if p := c2.graph.FindNode(s.producerID); p != nil {
 		e.refreshProducerOutputs(c2, p)
 	}
-	if item.Source == "gate" && item.GateNodeID != "" {
+	if item.Source == string(models.ReviewTurnSourceGate) && item.GateNodeID != "" {
 		e.refreshGateBodyAfterRevise(c2, item.GateNodeID)
 		e.broker.Publish(s.runID, jsonMsg("artifact_edit", s.runID, item.GateNodeID))
 	} else {
@@ -524,7 +524,7 @@ func tailTurns(msgs []models.ReactMessage, n int) []models.ReactMessage {
 func writePreludeTurns(l lang.Tag, b *strings.Builder, msgs []models.ReactMessage) {
 	for _, m := range msgs {
 		who := "Agent"
-		if m.Role == "human" {
+		if m.Role == models.ReactMessageRoleHuman {
 			who = prompts.Text(l, prompts.HandoffRoleUser, nil)
 		}
 		fmt.Fprintf(b, "**%s**: %s\n\n", who, clipRunes(strings.TrimSpace(m.Text), visitorPreludeTurnChars))

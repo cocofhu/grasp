@@ -10,6 +10,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -113,7 +114,7 @@ type Options struct {
 // SharedAgentView is the runtime-facing slice of the shared Agent config
 // needed for extend→overlay (avoids importing services into every call site).
 type SharedAgentView struct {
-	AcpBackend   string
+	AcpBackend   models.AcpBackend
 	ModelBinding *modelrouting.Binding
 	MCP          []SharedMCPView
 	Env          map[string]string
@@ -139,7 +140,7 @@ type SharedLayoutView struct {
 
 // NodeReq is the resolved request to execute one agent/react node.
 type NodeReq struct {
-	UsagePhase   string // defaults to production; reply/wrap-up methods set interactive
+	UsagePhase   models.TokenLedgerPhase // defaults to production; reply/wrap-up methods set interactive
 	RunID        string
 	WorkflowID   string
 	WorkflowName string
@@ -201,7 +202,7 @@ type NodeReq struct {
 // ChatRoute is one visit's model choice. It is not an Agent binding.
 type ChatRoute struct {
 	ConfigurationID string
-	Backend         string
+	Backend         models.AcpBackend
 	ModelID         string
 	ReasoningEffort string
 	ServiceTier     string
@@ -286,7 +287,7 @@ type ReactTurn struct {
 	// message so a later refresh can match it to the bridge.
 	OpID string
 	// ModelNotice is a stable code when this turn's model switch rolled back.
-	ModelNotice string
+	ModelNotice apperr.Code
 	// RouteApplied is true when a live session was aligned before the prompt.
 	RouteApplied bool
 }
@@ -295,7 +296,7 @@ type ReactTurn struct {
 // next prompt. notice is empty on success. aligned is false when no session
 // exists yet. A rollback returns notice and a nil error so the turn continues.
 type ChatRouteAligner interface {
-	AlignChatRoute(ctx context.Context, req NodeReq) (notice string, aligned bool, err error)
+	AlignChatRoute(ctx context.Context, req NodeReq) (notice apperr.Code, aligned bool, err error)
 }
 
 // ExecProvider runs the two user-defined agent node kinds.

@@ -18,8 +18,8 @@ func modelBindingFingerprint(agent Agent, env map[string]string) string {
 	if agent.ModelBinding == nil {
 		return ""
 	}
-	secret := env[runtime.EnvModelAPIKey] + env[runtime.CredentialEnvKeyForBackend(agent.AcpBackend)]
-	if runtime.NormalizeBackend(agent.AcpBackend) == runtime.BackendCodex && env[runtime.EnvModelConnection] == "" && env[runtime.EnvModelCredentialID] != "" {
+	secret := env[runtime.EnvModelAPIKey] + env[runtime.CredentialEnvKeyForBackend(string(agent.AcpBackend))]
+	if runtime.NormalizeBackend(string(agent.AcpBackend)) == models.AcpBackendCodex && env[runtime.EnvModelConnection] == "" && env[runtime.EnvModelCredentialID] != "" {
 		// The hub aligns this credential's login before every turn, including
 		// platform renewals and user re-logins. Its rotating tokens are not a
 		// route change. Resolution still rejects revoked/cleared credentials,
@@ -27,7 +27,7 @@ func modelBindingFingerprint(agent Agent, env map[string]string) string {
 		secret = ""
 	}
 	data, _ := json.Marshal(struct {
-		Backend    string                `json:"backend"`
+		Backend    models.AcpBackend     `json:"backend"`
 		Binding    *modelrouting.Binding `json:"binding"`
 		Connection string                `json:"connection"`
 		Credential string                `json:"credential"`
@@ -61,7 +61,7 @@ func (s *SandboxService) currentBindingFingerprints(agent Agent, repos []models.
 }
 
 func (s *SandboxService) currentSandboxBindings(agent Agent, repos []models.SessionRepo) (sandboxBindings, error) {
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != "configuration" || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != string(models.ModelBindingConfiguration) || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
 		return sandboxBindings{}, errNoModelConfiguration
 	}
 	_, repoCreds := s.repoGit(repos)
@@ -70,7 +70,7 @@ func (s *SandboxService) currentSandboxBindings(agent Agent, repos []models.Sess
 		return sandboxBindings{}, err
 	}
 	env := map[string]string{}
-	if err := runtime.ApplyModelBinding(env, agent.AcpBackend, agent.ModelBinding, s.modelBinding); err != nil {
+	if err := runtime.ApplyModelBinding(env, string(agent.AcpBackend), agent.ModelBinding, s.modelBinding); err != nil {
 		return sandboxBindings{}, err
 	}
 	return sandboxBindings{model: modelBindingFingerprint(agent, env), git: gitBindingsFingerprint(credentials)}, nil

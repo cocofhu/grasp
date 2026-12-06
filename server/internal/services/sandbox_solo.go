@@ -16,9 +16,6 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// SandboxPurposeSolo records ownership; lifecycle policy is shared by all purposes.
-const SandboxPurposeSolo = "solo"
-
 // SoloSandboxOpts configures OpenSoloSandbox.
 type SoloSandboxOpts struct {
 	Profile   string
@@ -100,7 +97,7 @@ func (s *SandboxService) OpenSoloSandbox(ctx context.Context, opts SoloSandboxOp
 			return nil, err
 		}
 	} else if agent.ModelBinding != nil {
-		agent.ModelBinding = &modelrouting.Binding{Kind: "configuration", ConfigurationID: agent.ModelBinding.ConfigurationID}
+		agent.ModelBinding = &modelrouting.Binding{Kind: string(models.ModelBindingConfiguration), ConfigurationID: agent.ModelBinding.ConfigurationID}
 	}
 	snapshots := opts.Repos
 	if len(snapshots) == 0 && opts.Project != nil {
@@ -124,7 +121,7 @@ func (s *SandboxService) OpenSoloSandbox(ctx context.Context, opts SoloSandboxOp
 	name := sandbox.NewContainerName()
 	row := &models.Sandbox{
 		ModelBindingFingerprint: modelFingerprint, GitBindingsFingerprint: gitFingerprint,
-		Name: name, Profile: profile, Purpose: SandboxPurposeSolo, Status: "creating",
+		Name: name, Profile: profile, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusCreating,
 		RunID: runID, Token: token, ThreadID: sessionID, RepoURL: firstRepoURL(snapshots), Repos: snapshots,
 	}
 	if err := s.createSandboxRow(row); err != nil {

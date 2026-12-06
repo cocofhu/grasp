@@ -28,6 +28,17 @@ import (
 )
 
 const (
+	githubURLPartDiscussions  = "discussions"
+	githubURLPartIssues       = "issues"
+	githubURLPartPull         = "pull"
+	githubURLPartRepos        = "repos"
+	githubSearchQualifierRepo = "repo"
+	githubSearchQualifierOrg  = "org"
+	githubSearchQualifierUser = "user"
+	githubAnyIssueStateAll    = "all"
+)
+
+const (
 	githubAPIBase        = "https://api.github.com"
 	githubCacheTTL       = 60 * time.Second
 	githubCacheSize      = 500
@@ -39,23 +50,12 @@ const (
 	githubSearchReserve = 5
 )
 
-// Error codes mirror the reference-provider plugin protocol.
-const (
-	githubErrNotFound     = "not_found"
-	githubErrUnauthorized = "unauthorized"
-	githubErrForbidden    = "forbidden"
-	githubErrRateLimited  = "rate_limited"
-	githubErrTimeout      = "timeout"
-	githubErrUpstream     = "upstream"
-	githubErrInvalid      = "invalid"
-)
-
 // githubError is a GitHub failure. Code is the reason references store and the
 // picker branches on; TextCode and Params are what the picker translates, and
 // Msg is the English fallback logs keep.
 type githubError struct {
-	Code       string
-	TextCode   string
+	Code       githubRefError
+	TextCode   apperr.Code
 	Params     map[string]any
 	Msg        string
 	RetryAfter time.Duration
@@ -69,12 +69,12 @@ func githubPageLimit() *githubError {
 		Msg: fmt.Sprintf("results stop at item %d", githubMaxDepth)}
 }
 
-func githubErrCode(err error) string {
+func githubErrCode(err error) githubRefError {
 	var ge *githubError
 	if errors.As(err, &ge) {
 		return ge.Code
 	}
-	return ""
+	return githubErrNone
 }
 
 // isGitHubDenied reports an access-check failure the credential explains;
@@ -105,7 +105,7 @@ type githubTarget struct {
 
 func (t githubTarget) String() string { return fmt.Sprintf("%s/%s#%d", t.Owner, t.Repo, t.Number) }
 
-func (t githubTarget) URL(kind string) string {
+func (t githubTarget) URL(kind models.ReferenceKind) string {
 	segment := "issues"
 	switch kind {
 	case models.ReferenceKindGitHubPR:
@@ -171,15 +171,15 @@ func sessionGitHubRepos(repos []models.SessionRepo) []githubRepo {
 
 // githubItem is one GitHub item as the picker shows it.
 type githubItem struct {
-	Kind      string `json:"kind"`
-	Target    string `json:"target"`
-	Title     string `json:"title"`
-	State     string `json:"state"`
-	URL       string `json:"url"`
-	Comments  int    `json:"comments"`
-	UpdatedAt string `json:"updatedAt"`
-	Repo      string `json:"repo"`
-	Number    int    `json:"number"`
+	Kind      models.ReferenceKind  `json:"kind"`
+	Target    string                `json:"target"`
+	Title     string                `json:"title"`
+	State     models.ReferenceState `json:"state"`
+	URL       string                `json:"url"`
+	Comments  int                   `json:"comments"`
+	UpdatedAt string                `json:"updatedAt"`
+	Repo      string                `json:"repo"`
+	Number    int                   `json:"number"`
 }
 
 type githubIssue struct {
@@ -196,11 +196,11 @@ type githubIssue struct {
 }
 
 func (it githubIssue) item(t githubTarget) githubItem {
-	kind, state := models.ReferenceKindGitHubIssue, it.State
+	kind, state := models.ReferenceKindGitHubIssue, models.ReferenceState(it.State)
 	if it.PullRequest != nil {
 		kind = models.ReferenceKindGitHubPR
 		if it.PullRequest.MergedAt != nil && *it.PullRequest.MergedAt != "" {
-			state = "merged"
+			state = models.ReferenceStateMerged
 		}
 	}
 	return githubItem{Kind: kind, Target: t.String(), Title: it.Title, State: state, URL: it.HTMLURL, Comments: it.Comments,
@@ -414,14 +414,15 @@ type githubSearchResult struct {
 	NextPage   int              `json:"nextPage,omitempty"`
 	Incomplete bool             `json:"incomplete,omitempty"`
 	Source     string           `json:"source"`
-	Hint       string           `json:"hint,omitempty"`
+	Hint       referenceHint    `json:"hint,omitempty"`
 	RateLimit  *githubRateLimit `json:"rateLimit,omitempty"`
 	Counts     *githubCounts    `json:"counts,omitempty"`
 }
 
-func wantKinds(kinds []string) map[string]bool {
-	want := map[string]bool{}
-	for _, k := range kinds {
+func wantKinds(kinds []string) map[models.ReferenceKind]bool {
+	want := map[models.ReferenceKind]bool{}
+	for _, raw := range kinds {
+		k := models.ReferenceKind(raw)
 		if k == models.ReferenceKindGitHubIssue || k == models.ReferenceKindGitHubPR {
 			want[k] = true
 		}
@@ -446,15 +447,15 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 		defaultRepo = &req.Repos[0]
 	}
 	query := strings.TrimSpace(req.Query)
-	if githubURLSegment(query) == "discussions" {
-		return githubSearchResult{Items: []githubItem{}, Source: "none"}, nil
+	if githubURLSegment(query) == githubURLPartDiscussions {
+		return githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceNone)}, nil
 	}
 	if t, ok := parseGitHubTarget(query, defaultRepo); ok {
 		item, err := c.Exact(ctx, t, tokenOf(githubRepo{Owner: t.Owner, Repo: t.Repo}))
 		if err != nil {
 			return githubSearchResult{}, err
 		}
-		res := githubSearchResult{Items: []githubItem{}, Source: "exact"}
+		res := githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceExact)}
 		if want[item.Kind] {
 			res.Items = append(res.Items, item)
 		}
@@ -463,14 +464,14 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 		return res, nil
 	}
 	if len(req.Repos) == 0 {
-		return githubSearchResult{Items: []githubItem{}, Source: "none", Hint: referenceHintNoRepo}, nil
+		return githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceNone), Hint: referenceHintNoRepo}, nil
 	}
 	page := max(req.Page, 1)
 	if (page-1)*githubPageSize >= githubMaxDepth {
 		return githubSearchResult{}, githubPageLimit()
 	}
 	token := tokenOf(req.Repos[0])
-	kind := ""
+	var kind models.ReferenceKind
 	if len(want) == 1 {
 		kind = models.ReferenceKindGitHubIssue
 		if want[models.ReferenceKindGitHubPR] {
@@ -485,7 +486,7 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 	if query == "" {
 		// The issues endpoint mixes both kinds, so one kind can be missing
 		// from every page we may load; a single kind lists through search.
-		if kind == "" || c.searchExhausted(token) {
+		if kind == models.ReferenceKindUnset || c.searchExhausted(token) {
 			res, err := c.recent(ctx, req.Repos, req.State, page, want, tokenOf)
 			if err != nil {
 				return githubSearchResult{}, err
@@ -503,7 +504,7 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 			return githubSearchResult{}, err
 		}
 		if len([]rune(terms)) < 2 && len(qualifiers) == 0 {
-			return githubSearchResult{Items: []githubItem{}, Source: "none", Hint: referenceHintQueryTooShort}, nil
+			return githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceNone), Hint: referenceHintQueryTooShort}, nil
 		}
 		if c.searchExhausted(token) {
 			r, _ := c.rateLimit(token, "search")
@@ -520,7 +521,7 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 	if err := c.get(ctx, path, token, &body); err != nil {
 		return githubSearchResult{}, err
 	}
-	res := githubSearchResult{Items: []githubItem{}, Total: &body.TotalCount, Incomplete: body.IncompleteResults, Source: "search"}
+	res := githubSearchResult{Items: []githubItem{}, Total: &body.TotalCount, Incomplete: body.IncompleteResults, Source: string(referenceSearchSourceSearch)}
 	for _, it := range body.Items {
 		t, ok := targetFromRepositoryURL(it.RepoURL, it.Number)
 		if !ok {
@@ -534,9 +535,9 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 		res.NextPage = page + 1
 	}
 	if page == 1 {
-		var known map[string]int
-		if kind != "" {
-			known = map[string]int{kind: body.TotalCount}
+		var known map[models.ReferenceKind]int
+		if kind != models.ReferenceKindUnset {
+			known = map[models.ReferenceKind]int{kind: body.TotalCount}
 		}
 		res.Counts = c.counts(ctx, req.Repos, req.State, qualifiers, terms, token, known)
 	}
@@ -548,12 +549,12 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 
 // githubSearchParts builds the search query; kind "" matches both issues and
 // pull requests. Listing and counting share it so their numbers agree.
-func githubSearchParts(repos []githubRepo, state, kind string, qualifiers []string, terms string) []string {
+func githubSearchParts(repos []githubRepo, state string, kind models.ReferenceKind, qualifiers []string, terms string) []string {
 	parts := make([]string, 0, len(repos)+len(qualifiers)+3)
 	for _, r := range repos {
 		parts = append(parts, "repo:"+r.Owner+"/"+r.Repo)
 	}
-	if state != "all" {
+	if state != githubAnyIssueStateAll {
 		parts = append(parts, "is:open")
 	}
 	switch kind {
@@ -578,8 +579,8 @@ func (c *githubRefClient) searchExhausted(token string) bool {
 // page. Kinds in known are already counted. Counts are best effort: a low
 // search quota or a failed request leaves that kind out instead of failing
 // the lane.
-func (c *githubRefClient) counts(ctx context.Context, repos []githubRepo, state string, qualifiers []string, terms, token string, known map[string]int) *githubCounts {
-	kinds := []string{models.ReferenceKindGitHubIssue, models.ReferenceKindGitHubPR}
+func (c *githubRefClient) counts(ctx context.Context, repos []githubRepo, state string, qualifiers []string, terms, token string, known map[models.ReferenceKind]int) *githubCounts {
+	kinds := []models.ReferenceKind{models.ReferenceKindGitHubIssue, models.ReferenceKindGitHubPR}
 	totals := make([]*int, len(kinds))
 	var wg sync.WaitGroup
 	for i, kind := range kinds {
@@ -591,7 +592,7 @@ func (c *githubRefClient) counts(ctx context.Context, repos []githubRepo, state 
 			continue
 		}
 		wg.Add(1)
-		go func(i int, kind string) {
+		go func(i int, kind models.ReferenceKind) {
 			defer wg.Done()
 			var body struct {
 				TotalCount int `json:"total_count"`
@@ -611,11 +612,11 @@ func (c *githubRefClient) counts(ctx context.Context, repos []githubRepo, state 
 
 // recent lists recently updated items without search quota; the issues
 // endpoint returns issues and pull requests together.
-func (c *githubRefClient) recent(ctx context.Context, repos []githubRepo, state string, page int, want map[string]bool, tokenOf func(githubRepo) string) (githubSearchResult, error) {
-	if state != "all" {
+func (c *githubRefClient) recent(ctx context.Context, repos []githubRepo, state string, page int, want map[models.ReferenceKind]bool, tokenOf func(githubRepo) string) (githubSearchResult, error) {
+	if state != githubAnyIssueStateAll {
 		state = "open"
 	}
-	res := githubSearchResult{Items: []githubItem{}, Source: "recent"}
+	res := githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceRecent)}
 	for _, r := range repos[:min(len(repos), 3)] {
 		var body []githubIssue
 		path := fmt.Sprintf("/repos/%s/%s/issues?state=%s&sort=updated&direction=desc&per_page=%d&page=%d",
@@ -638,7 +639,7 @@ func (c *githubRefClient) recent(ctx context.Context, repos []githubRepo, state 
 
 func targetFromRepositoryURL(repositoryURL string, number int) (githubTarget, bool) {
 	parts := strings.Split(strings.TrimRight(repositoryURL, "/"), "/")
-	if len(parts) < 3 || parts[len(parts)-3] != "repos" {
+	if len(parts) < 3 || parts[len(parts)-3] != githubURLPartRepos {
 		return githubTarget{}, false
 	}
 	return githubTarget{Owner: parts[len(parts)-2], Repo: parts[len(parts)-1], Number: number}, true
@@ -675,7 +676,7 @@ func splitGitHubQuery(query string) (string, []string, error) {
 			continue
 		}
 		key, value := strings.ToLower(q[2]), strings.Trim(q[3], `"`)
-		if key == "repo" || key == "org" || key == "user" {
+		if key == githubSearchQualifierRepo || key == githubSearchQualifierOrg || key == githubSearchQualifierUser {
 			return "", nil, &githubError{Code: githubErrInvalid, TextCode: apperr.GitHubQualifierScoped, Params: map[string]any{"qualifier": key},
 				Msg: "qualifier " + key + ": is not supported; search is scoped to the session's repositories"}
 		}
@@ -803,11 +804,11 @@ func renderGitHubReference(l lang.Tag, ref models.MessageReference) string {
 // pinned before codes were stored keep their message, which passes through.
 func githubDeniedReason(l lang.Tag, reason string) string {
 	switch reason {
-	case githubErrNotFound:
+	case string(githubErrNotFound):
 		return prompts.Text(l, prompts.ReferenceGitHubReasonNotFound, nil)
-	case githubErrUnauthorized:
+	case string(githubErrUnauthorized):
 		return prompts.Text(l, prompts.ReferenceGitHubReasonUnauthorized, nil)
-	case githubErrForbidden:
+	case string(githubErrForbidden):
 		return prompts.Text(l, prompts.ReferenceGitHubReasonForbidden, nil)
 	default:
 		return reason

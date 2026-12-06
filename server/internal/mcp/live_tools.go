@@ -16,7 +16,7 @@ const liveUpdateTool = "live_update"
 // LiveReport is one live_update call from the agent.
 type LiveReport struct {
 	SID      string
-	State    string
+	State    models.LiveState
 	File     string
 	Variants []models.LiveVariant
 	Error    string
@@ -81,14 +81,14 @@ func (h *Host) runLiveUpdate(runID, token string, args map[string]any) (string, 
 func parseLiveReport(args map[string]any) (LiveReport, error) {
 	r := LiveReport{
 		SID:   strings.TrimSpace(asString(args["session_id"])),
-		State: strings.TrimSpace(asString(args["state"])),
+		State: models.LiveState(strings.TrimSpace(asString(args["state"]))),
 		File:  strings.TrimSpace(asString(args["file"])),
 		Error: strings.TrimSpace(asString(args["error"])),
 	}
 	if r.SID == "" {
 		return r, fmt.Errorf("'session_id' is required")
 	}
-	if r.State == "" {
+	if r.State == models.LiveStateUnset {
 		return r, fmt.Errorf("'state' is required")
 	}
 	if v, ok := args["variant"]; ok {
@@ -152,7 +152,8 @@ func liveTools(l lang.Tag) []map[string]any {
 			"properties": map[string]any{
 				"session_id": map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateSessionID)},
 				"state": map[string]any{"type": "string", "enum": []string{
-					models.LiveStateRefining, models.LiveStateAccepting, models.LiveStateReady, models.LiveStateFailed, models.LiveStateAccepted, models.LiveStateDiscarded, models.LiveStateDone,
+					string(models.LiveStateRefining), string(models.LiveStateAccepting), string(models.LiveStateReady), string(models.LiveStateFailed),
+					string(models.LiveStateAccepted), string(models.LiveStateDiscarded), string(models.LiveStateDone),
 				}},
 				"file":    map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateFile)},
 				"variant": map[string]any{"type": "integer", "description": d(prompts.ToolSpecLiveUpdateVariant)},

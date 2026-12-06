@@ -72,7 +72,7 @@ func soloRouteFixture(t *testing.T) (*SandboxService, *models.Sandbox, Agent, Ag
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := &models.Sandbox{Name: "same-container", Profile: agent.Name, ThreadID: "same-task", RunID: "same-artifacts", Token: "same-token", Purpose: SandboxPurposeSolo, Status: "running", ModelBindingFingerprint: modelFingerprint, GitBindingsFingerprint: gitFingerprint}
+	row := &models.Sandbox{Name: "same-container", Profile: agent.Name, ThreadID: "same-task", RunID: "same-artifacts", Token: "same-token", Purpose: models.SandboxPurposeSolo, Status: "running", ModelBindingFingerprint: modelFingerprint, GitBindingsFingerprint: gitFingerprint}
 	if err := db.Create(row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestSoloRouteSwitchPreservesWorkspaceAndActualGroup(t *testing.T) {
 	if !slices.Equal(ops.languages, []lang.Tag{lang.EN, lang.EN}) || ops.specs[1].Language != lang.EN {
 		t.Fatal("route switches lost the session language")
 	}
-	if container.ConfigRoot != original.Layout.ConfigRoot || ops.specs[1].Env["AGENT_PROVIDER"] != original.AcpBackend {
+	if container.ConfigRoot != original.Layout.ConfigRoot || ops.specs[1].Env["AGENT_PROVIDER"] != string(original.AcpBackend) {
 		t.Fatal("previous tool config was not restored")
 	}
 }
@@ -155,7 +155,7 @@ func TestSoloRouteSwitchFailureRestoresPreviousRuntime(t *testing.T) {
 			if err == nil || changed || !strings.Contains(err.Error(), "已恢复原配置") {
 				t.Fatalf("failure must not commit selection: changed=%v err=%v", changed, err)
 			}
-			if len(ops.specs) != 2 || ops.specs[1].Env["AGENT_PROVIDER"] != original.AcpBackend || ops.containers[0] != ops.containers[1] {
+			if len(ops.specs) != 2 || ops.specs[1].Env["AGENT_PROVIDER"] != string(original.AcpBackend) || ops.containers[0] != ops.containers[1] {
 				t.Fatalf("rollback did not retain container: %+v", ops.specs)
 			}
 			if ops.languages[len(ops.languages)-1] != lang.EN || ops.specs[1].Language != lang.EN {
@@ -332,7 +332,7 @@ func TestSoloRouteFailureStagesKeepTheirOutcome(t *testing.T) {
 			if len(ops.specs) != tc.calls {
 				t.Fatalf("switch calls=%d, want %d", len(ops.specs), tc.calls)
 			}
-			if tc.calls == 2 && ops.specs[1].Env["AGENT_PROVIDER"] != original.AcpBackend {
+			if tc.calls == 2 && ops.specs[1].Env["AGENT_PROVIDER"] != string(original.AcpBackend) {
 				t.Fatalf("rollback applied the wrong tool: %+v", ops.specs[1].Env)
 			}
 			if _, err := os.Stat(ops.specs[0].ConfigHome); !errors.Is(err, os.ErrNotExist) {

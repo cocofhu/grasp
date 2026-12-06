@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestRejectSecretEnvKeys(t *testing.T) {
@@ -21,12 +22,12 @@ func TestRejectSecretEnvKeys(t *testing.T) {
 func TestAgentSaveRejectsSecretEnvKeys(t *testing.T) {
 	svc := NewAgentService(t.TempDir())
 	for _, k := range envauth.SecretEnvKeys() {
-		err := svc.Save(Agent{AcpBackend: AcpBackendCursor, Name: "secret-agent", Env: map[string]string{k: "x"}})
+		err := svc.Save(Agent{AcpBackend: models.AcpBackendCursor, Name: "secret-agent", Env: map[string]string{k: "x"}})
 		if !hasCode(err, apperr.SecretEnvKey) {
 			t.Fatalf("%s: err=%v", k, err)
 		}
 	}
-	if err := svc.Save(Agent{AcpBackend: AcpBackendCursor, Name: "secret-agent", Env: map[string]string{"GITLAB_URL": "https://gl"}}); err != nil {
+	if err := svc.Save(Agent{AcpBackend: models.AcpBackendCursor, Name: "secret-agent", Env: map[string]string{"GITLAB_URL": "https://gl"}}); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -24,7 +24,7 @@ func TestSecretsKeyFile(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := &Config{}
 			c.Server.DeploymentMode = tc.mode
-			c.Database.Driver = tc.driver
+			c.Database.Driver = DatabaseDriver(tc.driver)
 			c.Database.Path = tc.path
 			if got := c.SecretsKeyFile(); got != tc.want {
 				t.Fatalf("SecretsKeyFile() = %q, want %q", got, tc.want)

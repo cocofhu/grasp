@@ -44,14 +44,14 @@ func (e *Engine) execClarifyEnter(c *execCtx, node *models.Node) nodeOutcome {
 				fullErr = t.Msg
 			}
 			return nodeOutcome{
-				status: "failed", err: fullErr, outputMd: prompts.Text(node.EffectiveLanguage(), prompts.RuntimeSandboxStartFailed, nil),
+				status: models.NodeRunStatusFailed, err: fullErr, outputMd: prompts.Text(node.EffectiveLanguage(), prompts.RuntimeSandboxStartFailed, nil),
 				events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel, sandboxSetup: true,
 			}
 		}
 		msgs := append([]models.ReactMessage{}, carried...)
 		skipEmpty := strings.TrimSpace(t.Msg) == "" && len(t.Questions) == 0 && len(t.Forms) == 0
 		if !skipEmpty {
-			message := models.ReactMessage{Role: "agent", Text: t.Msg,
+			message := models.ReactMessage{Role: models.ReactMessageRoleAgent, Text: t.Msg,
 				At: time.Now().Format(time.RFC3339), Questions: t.Questions, Forms: t.Forms,
 				OpID: t.OpID, Tools: models.ToolsFromEvents(t.Events), Parts: models.PartsForReply(t.Events, t.Msg)}
 			applyReplyMetadata(&message, t)
@@ -68,15 +68,15 @@ func (e *Engine) execClarifyEnter(c *execCtx, node *models.Node) nodeOutcome {
 
 		if t.Done {
 			if t.Err != nil {
-				return nodeOutcome{status: "failed", err: prompts.Message(node.EffectiveLanguage(), t.Err), outputMd: t.Msg,
+				return nodeOutcome{status: models.NodeRunStatusFailed, err: prompts.Message(node.EffectiveLanguage(), t.Err), outputMd: t.Msg,
 					retryable: true, events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel}
 			}
-			return nodeOutcome{status: "completed", result: &t.Result}
+			return nodeOutcome{status: models.NodeRunStatusCompleted, result: &t.Result}
 		}
-		return nodeOutcome{status: "paused", outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeClarifyWaiting, nil), events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel,
+		return nodeOutcome{status: models.NodeRunStatusPaused, outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeClarifyWaiting, nil), events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel,
 			clarifyReplyToResume: unansweredClarifyMessage(msgs)}
 	}
-	return nodeOutcome{status: "paused", outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeClarifyWaiting, nil),
+	return nodeOutcome{status: models.NodeRunStatusPaused, outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeClarifyWaiting, nil),
 		clarifyReplyToResume: unansweredClarifyMessage(conv.Messages)}
 }
 
@@ -93,7 +93,7 @@ func (e *Engine) interruptedDialogue(runID, nodeID string, iter int) []models.Re
 		Order("iteration desc, id desc").First(&prev).Error; err != nil {
 		return nil
 	}
-	if prev.Status != "failed" && prev.Status != "cancelled" {
+	if prev.Status != models.NodeRunStatusFailed && prev.Status != models.NodeRunStatusCancelled {
 		return nil
 	}
 	var conv models.ReactConversation
@@ -102,7 +102,7 @@ func (e *Engine) interruptedDialogue(runID, nodeID string, iter int) []models.Re
 		return nil
 	}
 	msgs := conv.Messages
-	for len(msgs) > 0 && msgs[len(msgs)-1].Role == "agent" && msgs[len(msgs)-1].Interrupted {
+	for len(msgs) > 0 && msgs[len(msgs)-1].Role == models.ReactMessageRoleAgent && msgs[len(msgs)-1].Interrupted {
 		msgs = msgs[:len(msgs)-1]
 	}
 	return msgs

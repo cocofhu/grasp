@@ -81,7 +81,7 @@ func (h *ModelConnectionHandlers) Delete(c *gin.Context) {
 		writeModelConnectionErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
 }
 
 func (h *ModelConnectionHandlers) Capabilities(c *gin.Context) {

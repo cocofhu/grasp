@@ -6,31 +6,32 @@ import (
 
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestKimiCodeAuthAndSite(t *testing.T) {
-	if DefaultConfigRoot(BackendKimiCode) != "/root/.kimi-code" {
-		t.Fatal(DefaultConfigRoot(BackendKimiCode))
+	if DefaultConfigRoot(models.AcpBackendKimiCode) != "/root/.kimi-code" {
+		t.Fatal(DefaultConfigRoot(models.AcpBackendKimiCode))
 	}
-	if AuthConfigFileExists(t.TempDir(), BackendKimiCode) {
+	if AuthConfigFileExists(t.TempDir(), models.AcpBackendKimiCode) {
 		t.Fatal("settings.json must not satisfy Kimi Code auth")
 	}
-	_, err := mergeAuthEnv(BackendKimiCode, map[string]string{}, true)
+	_, err := mergeAuthEnv(models.AcpBackendKimiCode, map[string]string{}, true)
 	if err == nil || !strings.Contains(err.Error(), "订阅 API Key") || !strings.Contains(err.Error(), envauth.EnvKimiCodeAPIKey) {
 		t.Fatalf("missing key: %v", err)
 	}
-	out, err := mergeAuthEnv(BackendKimiCode, map[string]string{envauth.EnvKimiCodeAPIKey: "sk-test-value"}, true)
+	out, err := mergeAuthEnv(models.AcpBackendKimiCode, map[string]string{envauth.EnvKimiCodeAPIKey: "sk-test-value"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out["KIMI_CODE_API_KEY"] != "sk-test-value" || out[EnvKimiCodeRegion] != "intl" {
 		t.Fatalf("default site: %#v", out)
 	}
-	out, err = mergeAuthEnv(BackendKimiCode, map[string]string{envauth.EnvKimiCodeAPIKey: "sk-test-value", EnvKimiCodeRegion: "domestic"}, true)
+	out, err = mergeAuthEnv(models.AcpBackendKimiCode, map[string]string{envauth.EnvKimiCodeAPIKey: "sk-test-value", EnvKimiCodeRegion: "domestic"}, true)
 	if err != nil || out[EnvKimiCodeRegion] != "cn" {
 		t.Fatalf("cn site: %v %#v", err, out)
 	}
-	if _, err := mergeAuthEnv(BackendKimiCode, map[string]string{envauth.EnvKimiCodeAPIKey: "sk-test-value", EnvKimiCodeRegion: "eu"}, true); err == nil || !strings.Contains(err.Error(), "未知的 Kimi Code 服务站点") {
+	if _, err := mergeAuthEnv(models.AcpBackendKimiCode, map[string]string{envauth.EnvKimiCodeAPIKey: "sk-test-value", EnvKimiCodeRegion: "eu"}, true); err == nil || !strings.Contains(err.Error(), "未知的 Kimi Code 服务站点") {
 		t.Fatalf("unknown site: %v", err)
 	}
 }

@@ -294,7 +294,7 @@ func TestSteerMarksTheItemPendingWhileDelivering(t *testing.T) {
 	if out, err := s.Steer(context.Background(), "b"); err != nil || out != SteerOutcomeJoined {
 		t.Fatalf("steer = %q %v", out, err)
 	}
-	if seen != SteerMarkPending {
+	if seen != string(SteerMarkPending) {
 		t.Fatalf("queue_state during delivery marked b %v", seen)
 	}
 	close(gate)
@@ -315,7 +315,7 @@ func TestSteerDeclinedWaitsForTheActiveTurn(t *testing.T) {
 		t.Fatalf("pending = %v", got)
 	}
 	items := h.last(EventQueueState)["items"]
-	if steerMark(items, "d") != SteerMarkQueued || steerMark(items, "b") != nil {
+	if steerMark(items, "d") != string(SteerMarkQueued) || steerMark(items, "b") != nil {
 		t.Fatalf("queue_state after a declined steer = %v", items)
 	}
 	close(gate)

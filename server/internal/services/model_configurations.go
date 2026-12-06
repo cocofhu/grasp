@@ -81,7 +81,7 @@ func (s *ModelConfigurationService) Update(id string, configuration modelrouting
 	// Turning off an unchanged configuration must remain possible after its
 	// referenced key/connection has been removed or revoked. Creation, enabling
 	// and route edits still require a currently usable concrete binding.
-	disableOnly := current.State == "active" && configuration.State == "disabled" && configuration.Name == current.Name && reflect.DeepEqual(configuration.Binding, current.Binding)
+	disableOnly := current.State == string(models.ModelRoutingStateActive) && configuration.State == string(models.ModelRoutingStateDisabled) && configuration.Name == current.Name && reflect.DeepEqual(configuration.Binding, current.Binding)
 	if !disableOnly {
 		if err := s.validate(&configuration); err != nil {
 			return modelrouting.Configuration{}, err
@@ -111,12 +111,12 @@ func (s *ModelConfigurationService) validate(configuration *modelrouting.Configu
 		return fmt.Errorf("%w: name and backend are required", ErrModelConfigurationInvalid)
 	}
 	if configuration.State == "" {
-		configuration.State = "active"
+		configuration.State = string(models.ModelRoutingStateActive)
 	}
-	if configuration.State != "active" && configuration.State != "disabled" {
+	if configuration.State != string(models.ModelRoutingStateActive) && configuration.State != string(models.ModelRoutingStateDisabled) {
 		return fmt.Errorf("%w: state must be active or disabled", ErrModelConfigurationInvalid)
 	}
-	if configuration.Binding.Kind != "platform" && configuration.Binding.Kind != "connection" {
+	if configuration.Binding.Kind != string(models.ModelBindingPlatform) && configuration.Binding.Kind != string(models.ModelBindingConnection) {
 		return fmt.Errorf("%w: a concrete platform or connection binding is required", ErrModelConfigurationInvalid)
 	}
 	if configuration.Binding.ConfigurationID != "" || len(configuration.Binding.ConfigurationIDs) != 0 || configuration.Binding.AllConfigurations {

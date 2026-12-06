@@ -131,21 +131,21 @@ func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user
 	} else if view.CurrentServiceTier != view.AppliedServiceTier {
 		pendingChange = "serviceTier"
 	}
-	c.stream.Session(SoloEventModel, map[string]any{
+	c.stream.Session(string(SoloEventModel), map[string]any{
 		"currentConfigurationId": view.CurrentConfigurationID, "currentModelId": view.CurrentModelID, "currentModelSet": view.CurrentModelSet,
 		"reasoningEffort": view.CurrentReasoningEffort, "reasoningEfforts": view.ReasoningEfforts,
 		"serviceTier": view.CurrentServiceTier, "serviceTiers": view.ServiceTiers,
-		"backend": view.Backend, "modelNotice": view.ModelNotice, "pendingChange": pendingChange,
+		"backend": string(view.Backend), "modelNotice": string(view.ModelNotice), "pendingChange": pendingChange,
 	}, chatsession.KeepNone)
 	return view, nil
 }
 
 func (s *SoloService) reasoningEfforts(agent Agent, requestedModel string) []string {
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != "configuration" {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != string(models.ModelBindingConfiguration) {
 		return nil
 	}
 	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != "active" || configuration.Backend != strings.TrimSpace(agent.AcpBackend) {
+	if err != nil || configuration.State != string(models.ModelRoutingStateActive) || configuration.Backend != strings.TrimSpace(string(agent.AcpBackend)) {
 		return nil
 	}
 	id := strings.TrimSpace(requestedModel)
@@ -156,15 +156,15 @@ func (s *SoloService) reasoningEfforts(agent Agent, requestedModel string) []str
 		return nil
 	}
 	var connection *modelrouting.Connection
-	if configuration.Binding.Kind == "connection" {
+	if configuration.Binding.Kind == string(models.ModelBindingConnection) {
 		value, err := NewModelConnectionService(s.db).Get(configuration.Binding.ConnectionID)
-		if err != nil || value.State != "active" {
+		if err != nil || value.State != string(models.ModelRoutingStateActive) {
 			return nil
 		}
 		connection = &value
 	}
 	efforts := modelrouting.ReasoningEfforts(configuration.Backend, id, connection)
-	if configuration.Backend == "opencode" {
+	if configuration.Backend == string(models.AcpBackendOpenCode) {
 		efforts = modelrouting.SessionEffortChoices(efforts, configuration.Binding.ToolSettings.ModelEfforts[id])
 	}
 	return efforts
@@ -189,11 +189,11 @@ func (s *SoloService) lockedEffort(agent Agent, model string) (string, bool) {
 // result means the run uses OpenCode's default. A session can still change the
 // variant afterwards without writing it back here.
 func (s *SoloService) configuredOpenCodeEffort(agent Agent, model string) string {
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != "configuration" || strings.TrimSpace(agent.AcpBackend) != "opencode" {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != string(models.ModelBindingConfiguration) || strings.TrimSpace(string(agent.AcpBackend)) != string(models.AcpBackendOpenCode) {
 		return ""
 	}
 	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != "active" || configuration.Backend != "opencode" {
+	if err != nil || configuration.State != string(models.ModelRoutingStateActive) || configuration.Backend != string(models.AcpBackendOpenCode) {
 		return ""
 	}
 	id := strings.TrimSpace(model)
@@ -229,11 +229,11 @@ func (s *SoloService) validateReasoningEffort(agent Agent, model, effort string)
 // for that exact current model. It never assigns those choices to another model
 // or writes them into the shared model catalog.
 func (s *SoloService) liveReasoningEfforts(ctx context.Context, row *models.SoloSession, agent Agent, model string) []string {
-	if s.sbx == nil || row.SandboxID == 0 || row.Status != models.SoloStatusRunning || agent.AcpBackend != "deepseek_harness" || agent.ModelBinding == nil || chatConfigurationID(row) != appliedChatConfigurationID(row) || agent.ModelBinding.ConfigurationID != appliedChatConfigurationID(row) {
+	if s.sbx == nil || row.SandboxID == 0 || row.Status != models.SoloStatusRunning || agent.AcpBackend != models.AcpBackendDeepSeekHarness || agent.ModelBinding == nil || chatConfigurationID(row) != appliedChatConfigurationID(row) || agent.ModelBinding.ConfigurationID != appliedChatConfigurationID(row) {
 		return nil
 	}
 	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != "active" || configuration.Backend != agent.AcpBackend {
+	if err != nil || configuration.State != string(models.ModelRoutingStateActive) || configuration.Backend != string(agent.AcpBackend) {
 		return nil
 	}
 	id := strings.TrimSpace(model)
@@ -243,9 +243,9 @@ func (s *SoloService) liveReasoningEfforts(ctx context.Context, row *models.Solo
 	if !modelrouting.AcceptsConfiguredModel(configuration.Binding, id) {
 		return nil
 	}
-	if configuration.Binding.Kind == "connection" {
+	if configuration.Binding.Kind == string(models.ModelBindingConnection) {
 		connection, err := NewModelConnectionService(s.db).Get(configuration.Binding.ConnectionID)
-		if err != nil || connection.State != "active" {
+		if err != nil || connection.State != string(models.ModelRoutingStateActive) {
 			return nil
 		}
 		found := false
@@ -394,11 +394,11 @@ func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandbo
 			"current_configuration_id": appliedConfiguration, "current_model_id": applied, "current_model_set": true, "current_reasoning_effort": appliedEffort, "current_service_tier": appliedTier, "model_notice": apperr.ModelSwitchFailed,
 		})
 		if res.Error == nil && res.RowsAffected > 0 {
-			c.stream.Session(SoloEventModel, map[string]any{
+			c.stream.Session(string(SoloEventModel), map[string]any{
 				"currentConfigurationId": appliedConfiguration, "currentModelId": applied, "currentModelSet": true, "reasoningEffort": appliedEffort,
 				"serviceTier":  appliedTier,
 				"serviceTiers": configuredServiceTiers(s.db, appliedConfiguration, applied),
-				"modelNotice":  apperr.ModelSwitchFailed, "error": "model switch failed; previous settings were restored",
+				"modelNotice":  string(apperr.ModelSwitchFailed), "error": "model switch failed; previous settings were restored",
 			}, chatsession.KeepNone)
 		}
 		log.Warn().Err(err).Str("session", row.ID).Str("configuration", desiredConfiguration).Str("model", desired).Msg("solo model switch rolled back")
@@ -463,11 +463,11 @@ func (s *SoloService) resolveChatEffort(ctx context.Context, row *models.SoloSes
 // toolDefaultEffort is the level a platform tool runs the model at when its
 // catalog says; empty otherwise.
 func (s *SoloService) toolDefaultEffort(agent Agent, requestedModel string) string {
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != "configuration" {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != string(models.ModelBindingConfiguration) {
 		return ""
 	}
 	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.Binding.Kind != "platform" {
+	if err != nil || configuration.Binding.Kind != string(models.ModelBindingPlatform) {
 		return ""
 	}
 	id := strings.TrimSpace(requestedModel)

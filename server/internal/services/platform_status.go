@@ -53,8 +53,8 @@ func (s *DashboardService) PlatformStatus(ctx context.Context, q PlatformStatusQ
 		args  []any
 		dest  *int64
 	}{
-		{&models.Run{}, "status = ?", []any{"running"}, &out.RunningCount},
-		{&models.Run{}, "status = ?", []any{"queued"}, &out.QueuedCount},
+		{&models.Run{}, "status = ?", []any{models.RunStatusRunning}, &out.RunningCount},
+		{&models.Run{}, "status = ?", []any{models.RunStatusQueued}, &out.QueuedCount},
 		// A running Solo only means its environment is alive. Count it as
 		// executing only while its chat has an active turn. Starting sessions
 		// remain visible because their first turn is still being prepared.

@@ -206,7 +206,7 @@ func stampDialogue(en *dialogueEntry, st DialogueState) DialogueState {
 		b, _ := json.Marshal(st.Rows[i])
 		hashes[i] = sha256.Sum256(b)
 	}
-	st.Epoch, st.Seq, st.Mode, st.PrefixLen, st.PrefixDigest = 0, 0, "full", 0, ""
+	st.Epoch, st.Seq, st.Mode, st.PrefixLen, st.PrefixDigest = 0, 0, string(dialogueDeliveryModeFull), 0, ""
 	whole, _ := json.Marshal(st)
 	h := sha256.Sum256(whole)
 	if en.cur != nil && h == en.curHash {
@@ -287,7 +287,7 @@ func (e *Engine) dialogueCandidates(runID string) []string {
 	var ids []string
 	e.db.Model(&models.ReactConversation{}).Where("run_id = ?", runID).Distinct().Pluck("node_id", &ids)
 	var running []string
-	e.db.Model(&models.StateRun{}).Where("run_id = ? AND status = ? AND node_type = ?", runID, "running", "agent").
+	e.db.Model(&models.StateRun{}).Where("run_id = ? AND status = ? AND node_type = ?", runID, models.NodeRunStatusRunning, models.NodeTypeAgent).
 		Distinct().Pluck("node_id", &running)
 	return append(ids, running...)
 }
@@ -425,7 +425,7 @@ func dialogueFrame(prev *DialogueState, st DialogueState) DialogueState {
 		return st
 	}
 	out := st
-	out.Mode = "tail"
+	out.Mode = string(dialogueDeliveryModeTail)
 	out.PrefixLen = n
 	out.PrefixDigest = dialoguePrefixDigest(st.Rows[:n])
 	out.Rows = append([]DialogueRow(nil), st.Rows[n:]...)
@@ -435,7 +435,7 @@ func dialogueFrame(prev *DialogueState, st DialogueState) DialogueState {
 // noteDialogueControl reacts to a session control frame: every one is a
 // phase change, and a turn that ends is remembered for turns without rows.
 func (e *Engine) noteDialogueControl(runID, nodeID, lane, event string, payload map[string]any) {
-	if event == "turn_done" || event == "error" {
+	if event == chatsession.EventTurnDone || event == chatsession.EventError {
 		en := e.laneDialogueEntry(runID, nodeID, lane, "")
 		item, _ := payload["item"].(map[string]any)
 		id, _ := item["id"].(string)
@@ -444,7 +444,7 @@ func (e *Engine) noteDialogueControl(runID, nodeID, lane, event string, payload 
 			code, _ := payload["code"].(string)
 			auto, _ := payload["autoRetryOnResume"].(bool)
 			msg := ""
-			if event == "error" {
+			if event == chatsession.EventError {
 				msg, _ = payload["message"].(string)
 			}
 			en.mu.Lock()
@@ -497,7 +497,7 @@ func sealReplyOutcome(m *models.ReactMessage, err error) {
 		m.Error = err.Error()
 		return
 	}
-	m.Outcome = models.ReplyOutcome(*m)
+	m.Outcome = models.ReplyOutcomeOf(*m)
 }
 
 // hasDialogueContent is false for watchdog heartbeats, which carry no reply.

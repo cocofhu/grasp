@@ -12,6 +12,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
@@ -46,7 +47,7 @@ func TestProviderRegistryLiveGuardRoutesToParkedBackend(t *testing.T) {
 	reg := NewProviderRegistry(mcp.NewHost(newMemStore()), Options{InstallationID: testInstallationID})
 	acp := sandbox.NewACPClient("127.0.0.1", 9)
 	acp.SeedBridgeForTest(sandbox.BridgeState{}, "", "")
-	provider := reg.providers[BackendOpenCode].(*acpProvider)
+	provider := reg.providers[models.AcpBackendOpenCode].(*acpProvider)
 	provider.sessions["run|node"] = &reactSession{sb: &sandbox.Sandbox{WorkspaceDir: repo}, acp: acp}
 	if err := reg.PrepareLiveBaseline(ctx, "run", "node"); err != nil {
 		t.Fatal(err)
@@ -107,7 +108,7 @@ func TestProviderRegistryLiveGuardMissingOrUnavailableWorkspace(t *testing.T) {
 	t.Cleanup(restore)
 	acp := sandbox.NewACPClient("127.0.0.1", 9)
 	acp.SeedBridgeForTest(sandbox.BridgeState{}, "", "")
-	reg.providers[BackendClaudeCode].(*acpProvider).sessions["run|unavailable"] = &reactSession{
+	reg.providers[models.AcpBackendClaudeCode].(*acpProvider).sessions["run|unavailable"] = &reactSession{
 		sb: &sandbox.Sandbox{WorkspaceDir: filepath.Join(t.TempDir(), "gone")}, acp: acp,
 	}
 	if err := reg.PrepareLiveBaseline(ctx, "run", "unavailable"); err == nil {

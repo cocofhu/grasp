@@ -10,7 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-func projectErrCode(err error) string {
+func projectErrCode(err error) apperr.Code {
 	var se *SoloError
 	if errors.As(err, &se) {
 		return se.Code
@@ -27,7 +27,7 @@ func TestProjectValidatesCredentialAndCommitAuthor(t *testing.T) {
 	s.SetGitCredentialResolver(serviceGitValue)
 	for _, tc := range []struct {
 		in   ProjectInput
-		code string
+		code apperr.Code
 	}{
 		{ProjectInput{CredentialID: "gone"}, "credential_missing"},
 		{ProjectInput{CredentialID: "gl"}, "credential_host_mismatch"},
@@ -115,7 +115,7 @@ func TestWorkflowSaveValidatesBoundRepos(t *testing.T) {
 	if len(got.Defaults.Repos) != 1 || got.Defaults.Repos[0] != (models.RepoChoice{ProjectID: web.ID, Branch: "dev"}) {
 		t.Fatalf("repos = %+v", got.Defaults.Repos)
 	}
-	for code, bad := range map[string]models.RepoChoice{apperr.WorkflowRepoNotFound: {ProjectID: "missing"}, apperr.BranchInvalidRepo: {ProjectID: web.ID, Branch: "a b"}} {
+	for code, bad := range map[apperr.Code]models.RepoChoice{apperr.WorkflowRepoNotFound: {ProjectID: "missing"}, apperr.BranchInvalidRepo: {ProjectID: web.ID, Branch: "a b"}} {
 		next := got
 		next.Defaults = &models.WorkflowDefaults{Repos: []models.RepoChoice{bad}}
 		if err := workflows.Save(&next); !hasCode(err, code) {

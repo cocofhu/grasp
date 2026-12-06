@@ -43,7 +43,7 @@ func TestTimelineKeepsArrivalOrder(t *testing.T) {
 	parts := timelineOf(t, r)
 	kinds := make([]string, len(parts))
 	for i, p := range parts {
-		kinds[i] = p.Kind
+		kinds[i] = string(p.Kind)
 	}
 	if got := strings.Join(kinds, ","); got != "thought,tool,message,tool,thought,message" {
 		t.Fatalf("order = %s", got)

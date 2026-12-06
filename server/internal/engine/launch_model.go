@@ -65,7 +65,7 @@ func firstClarifySuccessNode(graph *models.Graph) *models.Node {
 	}
 	var inputID string
 	for i := range graph.Nodes {
-		if graph.Nodes[i].Type == "input" {
+		if graph.Nodes[i].Type == models.NodeTypeInput {
 			inputID = graph.Nodes[i].ID
 			break
 		}
@@ -104,7 +104,7 @@ func firstClarifySuccessNode(graph *models.Graph) *models.Node {
 
 func hasHumanMessages(msgs []models.ReactMessage) bool {
 	for _, msg := range msgs {
-		if msg.Role == "human" {
+		if msg.Role == models.ReactMessageRoleHuman {
 			return true
 		}
 	}
@@ -141,7 +141,8 @@ func (e *Engine) applyVisitLaunchModel(conv *models.ReactConversation, run *mode
 	conv.CurrentModelSet = true
 	conv.CurrentReasoningEffort = run.LaunchReasoningEffort
 	conv.CurrentServiceTier = run.LaunchServiceTier
-	conv.ModelNotice = ""
+	var noNotice apperr.Code
+	conv.ModelNotice = noNotice
 }
 
 // previousOpenConversation is the dialogue carried into this visit when the
@@ -153,7 +154,7 @@ func (e *Engine) previousOpenConversation(runID, nodeID string, iter int) (model
 		Order("iteration desc, id desc").First(&prev).Error; err != nil {
 		return models.ReactConversation{}, false
 	}
-	if prev.Status != "failed" && prev.Status != "cancelled" {
+	if prev.Status != models.NodeRunStatusFailed && prev.Status != models.NodeRunStatusCancelled {
 		return models.ReactConversation{}, false
 	}
 	var conv models.ReactConversation

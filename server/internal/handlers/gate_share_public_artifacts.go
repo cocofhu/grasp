@@ -59,8 +59,8 @@ func publicNodeStatusDTO(states []models.StateRun) gin.H {
 	out := gin.H{}
 	for _, s := range states {
 		id := strings.TrimSpace(s.NodeID)
-		status := strings.TrimSpace(s.Status)
-		if id == "" || !publicNodeStatusOK(status) {
+		status := models.NodeRunStatus(strings.TrimSpace(string(s.Status)))
+		if id == "" || !status.Valid() {
 			continue
 		}
 		row := gin.H{"nodeId": id, "status": status}
@@ -70,15 +70,6 @@ func publicNodeStatusDTO(states []models.StateRun) gin.H {
 		out[id] = row
 	}
 	return out
-}
-
-func publicNodeStatusOK(status string) bool {
-	switch status {
-	case "pending", "running", "waiting_human", "completed", "failed", "skipped", "cancelled":
-		return true
-	default:
-		return false
-	}
 }
 
 // PublicGateArtifactContent returns one artifact's full content for a valid
@@ -133,24 +124,24 @@ func (h *Handlers) PublicGateArtifactContent(c *gin.Context) {
 // artifact routes. human_gate and other kinds are rejected without leaking
 // artifact scope. Drawer tokens are read-only here (decide / ticket keep
 // ValidTokenShape).
-func (h *Handlers) publicReviewShareLookup(c *gin.Context) (*gateshare.LookupResult, string, bool) {
+func (h *Handlers) publicReviewShareLookup(c *gin.Context) (*gateshare.LookupResult, models.ShareLinkState, bool) {
 	if h.GateShare == nil || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
-		return nil, "", false
+		return nil, models.ShareLinkStateUnset, false
 	}
 	token := strings.TrimSpace(c.GetHeader(headerShareToken))
 	if token == "" || !gateshare.ValidCredentialShape(token) {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
-		return nil, "", false
+		return nil, models.ShareLinkStateUnset, false
 	}
 	lookup, st, err := h.GateShare.LookupByToken(token)
 	if err != nil || lookup == nil || st == models.ShareLinkStateNone {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
-		return nil, "", false
+		return nil, models.ShareLinkStateUnset, false
 	}
 	if publicShareKind(lookup) != models.ShareLinkKindReview {
 		writeLegacyError(c, apperr.New(http.StatusForbidden, apperr.ReviewShareRequired, "This action requires a review link", nil), "not_review_share", nil)
-		return nil, "", false
+		return nil, models.ShareLinkStateUnset, false
 	}
 	return lookup, st, true
 }

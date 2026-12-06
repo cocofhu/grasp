@@ -87,7 +87,7 @@ func TestGraphNodesDTOCapsSnapshot(t *testing.T) {
 	if !ok || caps == nil {
 		t.Fatalf("run agent node missing caps: %#v", impl)
 	}
-	if caps["interaction"] != models.InteractionAuto {
+	if caps["interaction"] != string(models.InteractionAuto) {
 		t.Fatalf("interaction: %#v", caps["interaction"])
 	}
 	if caps["review"] != true {

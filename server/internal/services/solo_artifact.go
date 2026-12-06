@@ -8,11 +8,11 @@ import (
 )
 
 func (s *SoloService) CurrentArtifactTurn(runID, nodeID string) (ArtifactTurn, error) {
-	if nodeID != "solo" {
+	if nodeID != models.SoloNodeID {
 		return ArtifactTurn{}, errors.New("invalid Solo node")
 	}
 	var sb models.Sandbox
-	if err := s.db.Where("run_id = ? AND purpose = ? AND status = ?", runID, SandboxPurposeSolo, "running").First(&sb).Error; err != nil {
+	if err := s.db.Where("run_id = ? AND purpose = ? AND status = ?", runID, models.SandboxPurposeSolo, models.SandboxStatusRunning).First(&sb).Error; err != nil {
 		return ArtifactTurn{}, err
 	}
 	var session models.SoloSession
@@ -53,6 +53,6 @@ func (s *SoloService) takeSoloAsks(runID string) ([]models.ReactQuestion, []mode
 
 func (s *SoloService) ArtifactDelivered(_, _ string, turn ArtifactTurn, file models.ArtifactAttachment) {
 	if c := s.lookup(turn.SessionID); c != nil {
-		c.stream.Session("artifact", map[string]any{"userMsgId": turn.TurnID, "file": file}, chatsession.KeepAppend)
+		c.stream.Session(string(SoloEventArtifact), map[string]any{"userMsgId": turn.TurnID, "file": file}, chatsession.KeepAppend)
 	}
 }

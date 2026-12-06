@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/rs/zerolog/log"
@@ -17,7 +18,7 @@ import (
 type preparedAgentContainer struct {
 	spec             sandbox.Spec
 	specs            []sandbox.MCPServerSpec
-	backend          runtime.AcpBackend
+	backend          models.AcpBackend
 	modelFingerprint string
 	// codexCredentialID and codexVersion identify the installed Codex login
 	// copy; empty when the platform does not manage the login.
@@ -61,7 +62,7 @@ func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedT
 	}
 	track.mark(env, EnvSourceSystem)
 	creds := map[string]string{}
-	backend, err := runtime.ParseBackend(agent.AcpBackend)
+	backend, err := runtime.ParseBackend(string(agent.AcpBackend))
 	if err != nil {
 		return nil, err
 	}
@@ -97,9 +98,9 @@ func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedT
 		Language:         extra.Language,
 		IncludeGraspTool: false,
 		MCP:              specs,
-		OpenCode:         backend == runtime.BackendOpenCode,
-		Codex:            backend == runtime.BackendCodex,
-		DeepSeekHarness:  backend == runtime.BackendDeepSeekHarness,
+		OpenCode:         backend == models.AcpBackendOpenCode,
+		Codex:            backend == models.AcpBackendCodex,
+		DeepSeekHarness:  backend == models.AcpBackendDeepSeekHarness,
 		Settings:         runtime.CodeBuddySettingsForEnv(backend, env),
 	})
 	if err != nil {
@@ -113,11 +114,11 @@ func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedT
 
 	env["AGENT_PROVIDER"] = string(backend)
 	configRoot := agent.Layout.ConfigRoot
-	if backend == runtime.BackendCodex && strings.TrimSpace(configRoot) == "" {
+	if backend == models.AcpBackendCodex && strings.TrimSpace(configRoot) == "" {
 		configRoot = runtime.CodexConfigRoot
 	}
 	env["CONFIG_ROOT"] = configRoot
-	if backend == runtime.BackendCodex {
+	if backend == models.AcpBackendCodex {
 		env["CODEX_HOME"] = configRoot
 	}
 	env["GRASP_THREAD_ID"] = threadID

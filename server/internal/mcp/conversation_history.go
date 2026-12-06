@@ -78,7 +78,7 @@ func (h *Host) getConversationHistory(runID, token string, args map[string]any) 
 	// Reject scope arguments rather than accidentally accepting a caller's
 	// conversation ID now or after a future provider extension.
 	for key := range args {
-		if key != "view" && key != "cursor" && key != "limit" {
+		if key != string(historyArgView) && key != string(historyArgCursor) && key != string(historyArgLimit) {
 			return fmt.Sprintf("get_history failed: unsupported argument %q", key), true
 		}
 	}
@@ -87,7 +87,7 @@ func (h *Host) getConversationHistory(runID, token string, args map[string]any) 
 	if req.View == "" {
 		req.View = "summary"
 	}
-	if req.View != "summary" && req.View != "messages" {
+	if req.View != string(models.ConversationHistoryViewSummary) && req.View != string(models.ConversationHistoryViewMessages) {
 		return "get_history failed: view must be summary or messages", true
 	}
 	if req.Limit == 0 {

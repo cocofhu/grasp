@@ -12,7 +12,7 @@ import (
 // Credential domains are stored explicitly. Reading a credential never infers
 // a model provider or coding tool from its name, metadata or environment key.
 func credentialDomain(row models.Credential) (purpose, issuer, tool, kind string) {
-	return row.Purpose, row.Issuer, row.ToolID, row.SecretKind
+	return string(row.Purpose), row.Issuer, row.ToolID, string(row.SecretKind)
 }
 
 // currentCredential accepts only metadata written using the explicit domain
@@ -21,20 +21,20 @@ func currentCredential(row models.Credential) bool {
 	if row.BuiltinSlot != "" || row.SecretRevision < 1 || row.Name == "" || strings.TrimSpace(row.Name) != row.Name {
 		return false
 	}
-	in := CredentialInput{Purpose: row.Purpose, Type: row.Type, Issuer: row.Issuer, Provider: row.Provider, ToolID: row.ToolID, SecretKind: row.SecretKind, Host: row.Host, EnvKey: row.EnvKey, Metadata: row.Metadata}
-	if normalizeCredentialDomainInput(&in) != nil || in.Purpose != row.Purpose || in.Type != row.Type || in.ToolID != row.ToolID || in.SecretKind != row.SecretKind || in.Issuer != row.Issuer || in.Provider != row.Provider || in.Host != row.Host {
+	in := CredentialInput{Purpose: string(row.Purpose), Type: string(row.Type), Issuer: row.Issuer, Provider: row.Provider, ToolID: row.ToolID, SecretKind: string(row.SecretKind), Host: row.Host, EnvKey: row.EnvKey, Metadata: row.Metadata}
+	if normalizeCredentialDomainInput(&in) != nil || in.Purpose != string(row.Purpose) || in.Type != string(row.Type) || in.ToolID != row.ToolID || in.SecretKind != string(row.SecretKind) || in.Issuer != row.Issuer || in.Provider != row.Provider || in.Host != row.Host {
 		return false
 	}
 	if !validCredentialEnvKey(row.EnvKey) {
 		return false
 	}
-	if row.Purpose == "mcp" || row.Purpose == "custom" {
+	if row.Purpose == models.CredentialPurposeMCP || row.Purpose == models.CredentialPurposeCustom {
 		if envauth.IsSecretEnvKey(row.EnvKey) || runtime.IsGitAuthorizationEnvKey(row.EnvKey) {
 			return false
 		}
-		return row.Purpose != "custom" || row.EnvKey != "" || row.Target != ""
+		return row.Purpose != models.CredentialPurposeCustom || row.EnvKey != "" || row.Target != ""
 	}
-	return row.Purpose == "model_api" && row.EnvKey == "" || row.Purpose != "model_api" && row.EnvKey == defaultCredentialEnvKey(in)
+	return row.Purpose == models.CredentialPurposeModelAPI && row.EnvKey == "" || row.Purpose != models.CredentialPurposeModelAPI && row.EnvKey == defaultCredentialEnvKey(in)
 }
 
 func normalizeCredentialDomainInput(in *CredentialInput) error {
@@ -48,75 +48,75 @@ func normalizeCredentialDomainInput(in *CredentialInput) error {
 		return ErrCredentialPurpose
 	}
 	switch in.Purpose {
-	case "model_api":
+	case string(models.CredentialPurposeModelAPI):
 		if in.ToolID != "" || in.EnvKey != "" || len(in.Metadata) != 0 {
 			return ErrCredentialPurpose
 		}
-		in.Type = "ai"
+		in.Type = string(models.CredentialTypeAI)
 		if in.Provider == "" {
 			in.Provider = in.Issuer
 		}
 		if in.SecretKind == "" {
-			in.SecretKind = "api_key"
+			in.SecretKind = string(models.CredentialSecretKindAPIKey)
 		}
-		if in.SecretKind != "api_key" && in.SecretKind != "token" {
+		if in.SecretKind != string(models.CredentialSecretKindAPIKey) && in.SecretKind != string(models.CredentialSecretKindToken) {
 			return ErrCredentialPurpose
 		}
-	case "tool_auth":
+	case string(models.CredentialPurposeToolAuth):
 		capability, ok := modelrouting.CapabilityFor(in.ToolID)
 		if !ok {
 			return ErrCredentialPurpose
 		}
 		platform := false
 		for _, mode := range capability.Modes {
-			if mode == "platform" {
+			if mode == string(models.AgentModelModePlatform) {
 				platform = true
 			}
 		}
 		if !platform {
 			return ErrCredentialPurpose
 		}
-		in.Type, in.Provider = "ai", in.ToolID
+		in.Type, in.Provider = string(models.CredentialTypeAI), in.ToolID
 		if in.Issuer == "" {
 			in.Issuer = in.ToolID
 		}
 		if in.SecretKind == "" {
-			in.SecretKind = "api_key"
-			if in.ToolID == "codex" {
-				in.SecretKind = "login_file"
-			} else if in.ToolID == "trae" {
-				in.SecretKind = "token"
+			in.SecretKind = string(models.CredentialSecretKindAPIKey)
+			if in.ToolID == string(models.AcpBackendCodex) {
+				in.SecretKind = string(models.CredentialSecretKindLoginFile)
+			} else if in.ToolID == string(models.AcpBackendTrae) {
+				in.SecretKind = string(models.CredentialSecretKindToken)
 			}
 		}
-		if in.ToolID == "codex" && in.SecretKind != "login_file" {
+		if in.ToolID == string(models.AcpBackendCodex) && in.SecretKind != string(models.CredentialSecretKindLoginFile) {
 			return ErrCredentialPurpose
 		}
-		if (in.ToolID == "opencode" || in.ToolID == "deepseek_harness" || in.ToolID == "kimi_code") && in.SecretKind != "api_key" {
+		if (in.ToolID == string(models.AcpBackendOpenCode) || in.ToolID == string(models.AcpBackendDeepSeekHarness) || in.ToolID == string(models.AcpBackendKimiCode)) && in.SecretKind != string(models.CredentialSecretKindAPIKey) {
 			return ErrCredentialPurpose
 		}
-		if in.ToolID != "codex" && in.SecretKind != "api_key" && in.SecretKind != "token" {
+		if in.ToolID != string(models.AcpBackendCodex) && in.SecretKind != string(models.CredentialSecretKindAPIKey) && in.SecretKind != string(models.CredentialSecretKindToken) {
 			return ErrCredentialPurpose
 		}
-	case "git":
-		in.Type = "git"
+	case string(models.CredentialPurposeGit):
+		in.Type = string(models.CredentialTypeGit)
 		if in.SecretKind == "" {
-			in.SecretKind = "token"
+			in.SecretKind = string(models.CredentialSecretKindToken)
 		}
-		if in.SecretKind != "token" && in.SecretKind != "api_key" {
+		if in.SecretKind != string(models.CredentialSecretKindToken) && in.SecretKind != string(models.CredentialSecretKindAPIKey) {
 			return ErrCredentialPurpose
 		}
-	case "ssh":
-		in.Type = "ssh"
+	case string(models.CredentialPurposeSSH):
+		in.Type = string(models.CredentialTypeSSH)
 		if in.SecretKind == "" {
-			in.SecretKind = "ssh_private_key"
+			in.SecretKind = string(models.CredentialSecretKindSSHPrivateKey)
 		}
-		if in.SecretKind != "ssh_private_key" {
+		if in.SecretKind != string(models.CredentialSecretKindSSHPrivateKey) {
 			return ErrCredentialPurpose
 		}
-	case "mcp", "custom":
+	case string(models.CredentialPurposeMCP), string(models.CredentialPurposeCustom):
 		in.Type = in.Purpose
 		if in.SecretKind == "" {
-			in.SecretKind = "token"
+			in.SecretKind = string(models.CredentialSecretKindToken)
 		}
 	default:
 		return ErrCredentialPurpose
@@ -124,7 +124,7 @@ func normalizeCredentialDomainInput(in *CredentialInput) error {
 	if in.Issuer == "" {
 		in.Issuer = in.Provider
 	}
-	if in.Purpose == "git" {
+	if in.Purpose == string(models.CredentialPurposeGit) {
 		var err error
 		in.Host, err = models.NormalizeGitCredentialHost(in.Provider, in.Host)
 		if err != nil {

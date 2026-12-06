@@ -9,13 +9,13 @@ import (
 // ArtifactAttachment pins the exact delivered revision. It contains no storage
 // path or bytes and is safe to keep on a message and return to an authorized UI.
 type ArtifactAttachment struct {
-	ArtifactID string `json:"artifactId"`
-	Revision   int    `json:"revision"`
-	Name       string `json:"name"`
-	Kind       string `json:"kind"`
-	MimeType   string `json:"mimeType,omitempty"`
-	SizeBytes  int    `json:"sizeBytes"`
-	Caption    string `json:"caption,omitempty"`
+	ArtifactID string       `json:"artifactId"`
+	Revision   int          `json:"revision"`
+	Name       string       `json:"name"`
+	Kind       ArtifactKind `json:"kind"`
+	MimeType   string       `json:"mimeType,omitempty"`
+	SizeBytes  int          `json:"sizeBytes"`
+	Caption    string       `json:"caption,omitempty"`
 }
 
 type ArtifactDelivery struct {
@@ -55,7 +55,7 @@ func (c *ReactConversation) AfterFind(tx *gorm.DB) error {
 	}
 	last := map[string]int{}
 	for i, m := range c.Messages {
-		if m.Role == "agent" && m.TurnID != "" {
+		if m.Role == ReactMessageRoleAgent && m.TurnID != "" {
 			last[m.TurnID] = i
 		}
 	}

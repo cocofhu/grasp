@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,7 +24,7 @@ func TestColdRestoreFinalCommitFailureKeepsAllocatedCapacity(t *testing.T) {
 	name := "test:fail_recovery_running_commit"
 	if err := f.db.Callback().Update().Before("gorm:update").Register(name, func(tx *gorm.DB) {
 		values, ok := tx.Statement.Dest.(map[string]any)
-		if !failed && ok && tx.Statement.Table == "sandboxes" && values["status"] == "running" {
+		if !failed && ok && tx.Statement.Table == "sandboxes" && fmt.Sprint(values["status"]) == "running" {
 			failed = true
 			tx.AddError(errors.New("database unavailable after guest restore"))
 		}

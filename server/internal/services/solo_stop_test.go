@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
@@ -109,9 +110,9 @@ func (f *stopFixture) row(t *testing.T) models.SoloSession {
 	return row
 }
 
-func (f *stopFixture) waitStatus(t *testing.T, status string) models.SoloSession {
+func (f *stopFixture) waitStatus(t *testing.T, status models.SoloStatus) models.SoloSession {
 	t.Helper()
-	waitFor(t, "session "+status, func() bool { return f.row(t).Status == status })
+	waitFor(t, "session "+string(status), func() bool { return f.row(t).Status == status })
 	return f.row(t)
 }
 
@@ -142,7 +143,7 @@ func (f *stopFixture) stop(t *testing.T) models.SoloSession {
 	return f.row(t)
 }
 
-func wantSoloCode(t *testing.T, err error, code string) {
+func wantSoloCode(t *testing.T, err error, code apperr.Code) {
 	t.Helper()
 	var se *SoloError
 	if !errors.As(err, &se) || se.Code != code {

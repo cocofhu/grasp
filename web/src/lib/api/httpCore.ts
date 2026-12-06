@@ -122,7 +122,8 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
     } = {}
     extra.code = apiErrorCode(body)
     if (typeof body?.runningOpId === 'string') extra.runningOpId = body.runningOpId
-    if (typeof body?.alias === 'string') extra.alias = body.alias
+    const alias = body?.alias ?? body?.params?.alias
+    if (typeof alias === 'string') extra.alias = alias
     if (typeof body?.autoRetryOnResume === 'boolean') extra.autoRetryOnResume = body.autoRetryOnResume
     if (body?.dropped && typeof body.dropped === 'object') extra.dropped = body.dropped
     // Typed 409s (e.g. takeover) carry the server's re-read state.

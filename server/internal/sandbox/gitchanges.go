@@ -97,8 +97,8 @@ func parseGitChanges(out string) (*Changes, bool) {
 		key, rest, _ := strings.Cut(line, "\t")
 		switch key {
 		case "VCS":
-			seenGit = rest == "git"
-			ch.VCS = rest
+			seenGit = rest == string(ChangeVCSGit)
+			ch.VCS = ChangeVCS(rest)
 		case "HEAD":
 			ch.HeadSHA = rest
 		case "BRANCH":
@@ -128,7 +128,7 @@ func parseGitChanges(out string) (*Changes, bool) {
 				added, _ := strconv.Atoi(cols[0]) // binary -> "-" -> 0
 				deleted, _ := strconv.Atoi(cols[1])
 				path := cols[2]
-				byPath[path] = &ChangedFile{Path: path, Status: "modified", Added: added, Deleted: deleted}
+				byPath[path] = &ChangedFile{Path: path, Status: ChangedFileModified, Added: added, Deleted: deleted}
 				order = append(order, path)
 			}
 		case "NAME":
@@ -144,7 +144,7 @@ func parseGitChanges(out string) (*Changes, bool) {
 			}
 		case "UNTRACKED":
 			if _, ok := byPath[rest]; !ok {
-				byPath[rest] = &ChangedFile{Path: rest, Status: "untracked"}
+				byPath[rest] = &ChangedFile{Path: rest, Status: ChangedFileUntracked}
 				order = append(order, rest)
 			}
 		}
@@ -169,24 +169,24 @@ func parseGitChanges(out string) (*Changes, bool) {
 }
 
 // mapGitStatus maps a git name-status code to a VCS-neutral status word.
-func mapGitStatus(code string) string {
+func mapGitStatus(code string) ChangedFileStatus {
 	if code == "" {
-		return "modified"
+		return ChangedFileModified
 	}
 	switch code[0] {
 	case 'A':
-		return "added"
+		return ChangedFileAdded
 	case 'D':
-		return "deleted"
+		return ChangedFileDeleted
 	case 'M':
-		return "modified"
+		return ChangedFileModified
 	case 'R':
-		return "renamed"
+		return ChangedFileRenamed
 	case 'C':
-		return "copied"
+		return ChangedFileCopied
 	case 'T':
-		return "typechange"
+		return ChangedFileTypeChange
 	default:
-		return "modified"
+		return ChangedFileModified
 	}
 }

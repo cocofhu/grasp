@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -133,7 +134,7 @@ func TestSoloCommandValidation(t *testing.T) {
 	solo := &SoloService{}
 	for _, tc := range []struct {
 		turn  soloTurn
-		code  string
+		code  apperr.Code
 		cause error
 	}{
 		{soloTurn{Text: "/skill"}, "skill_required", chatcmd.ErrSkillRequired},

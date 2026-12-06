@@ -246,7 +246,7 @@ func TestResumeFromLeavesTerminalBeforeReturn(t *testing.T) {
 	eng.provider = blocker
 	t.Cleanup(func() { blocker.ReleaseAll() })
 
-	seed := func(id, status string) {
+	seed := func(id string, status models.RunStatus) {
 		t.Helper()
 		run := models.Run{ID: id, WorkflowID: "wf", Status: status, Graph: g}
 		if err := db.Create(&run).Error; err != nil {

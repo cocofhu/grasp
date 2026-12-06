@@ -43,7 +43,7 @@ func (e *Engine) hasDownstreamReactGate(c *execCtx, node *models.Node) bool {
 			if gn == nil {
 				continue
 			}
-			if gn.Type == "human_gate" && e.gateProducerNodeID(c, gn) == node.ID {
+			if gn.Type == models.NodeTypeHumanGate && e.gateProducerNodeID(c, gn) == node.ID {
 				return true
 			}
 			queue = append(queue, ed.Target)
@@ -58,7 +58,7 @@ func (e *Engine) hasDownstreamReactGate(c *execCtx, node *models.Node) bool {
 //
 // Returns "" when it cannot be resolved.
 func (e *Engine) gateProducerNodeID(_ *execCtx, gate *models.Node) string {
-	if gate.Type != "human_gate" {
+	if gate.Type != models.NodeTypeHumanGate {
 		return ""
 	}
 	return gatenode.GatePrimaryUpstreamNodeID(gate)
@@ -82,16 +82,16 @@ func (e *Engine) enterReview(c *execCtx, node *models.Node, completed nodeOutcom
 		e.host.SetActiveReview(c.run.ID, true)
 		// Carry completed.usage so saveState still merges production-phase tokens
 		// onto this StateRun (nil usage would leave the timeline as "—").
-		return nodeOutcome{status: "paused", outputMd: prompts.Text(l, prompts.EngineReviewWaiting, nil),
+		return nodeOutcome{status: models.NodeRunStatusPaused, outputMd: prompts.Text(l, prompts.EngineReviewWaiting, nil),
 			outputs: completed.outputs, events: completed.events, usage: completed.usage, usageByModel: completed.usageByModel, execution: completed.execution}
 	}
 	summary := e.reviewSummaryMarkdown(c, node)
 	conv = models.ReactConversation{RunID: c.run.ID, NodeID: node.ID, Iteration: iter, Done: false,
-		Messages: []models.ReactMessage{{Role: "agent", Text: summary, At: time.Now().Format(time.RFC3339)}}}
+		Messages: []models.ReactMessage{{Role: models.ReactMessageRoleAgent, Text: summary, At: time.Now().Format(time.RFC3339)}}}
 	logDB(e.db.Create(&conv), c.run.ID, "seed review conversation")
 	e.host.SetActiveReview(c.run.ID, true)
 	log.Info().Str("run_id", c.run.ID).Str("node_id", node.ID).Msg("entered post-run ReAct review phase")
-	return nodeOutcome{status: "paused", outputMd: prompts.Text(l, prompts.EngineReviewWaiting, nil),
+	return nodeOutcome{status: models.NodeRunStatusPaused, outputMd: prompts.Text(l, prompts.EngineReviewWaiting, nil),
 		outputs: completed.outputs, events: completed.events, usage: completed.usage, usageByModel: completed.usageByModel, execution: completed.execution}
 }
 
@@ -158,7 +158,7 @@ func (e *Engine) reviewReply(c *execCtx, node *models.Node, conv *models.ReactCo
 		// Best effort: a failed finalize turn keeps the products as they are
 		// and finishNode still judges them.
 		t := rp.ReviseInPlace(context.Background(), req, conv.Messages, prompts.Text(req.Language, prompts.ContractReviewConfirmFinalize, nil), nil)
-		agentMsg := models.ReactMessage{Role: "agent", Text: t.Msg, At: time.Now().Format(time.RFC3339), OpID: t.OpID,
+		agentMsg := models.ReactMessage{Role: models.ReactMessageRoleAgent, Text: t.Msg, At: time.Now().Format(time.RFC3339), OpID: t.OpID,
 			Tools: models.ToolsFromEvents(t.Events), Parts: models.PartsForReply(t.Events, t.Msg)}
 		applyReplyMetadata(&agentMsg, t)
 		if t.Err != nil {
@@ -172,7 +172,7 @@ func (e *Engine) reviewReply(c *execCtx, node *models.Node, conv *models.ReactCo
 		e.flushTokenUsage(runID, nodeID, t.Usage, t.UsageByModel)
 	}
 
-	r := e.finishNode(c, node, nodeOutcome{status: "completed", result: &runtime.NodeResult{}},
+	r := e.finishNode(c, node, nodeOutcome{status: models.NodeRunStatusCompleted, result: &runtime.NodeResult{}},
 		finishOpts{trigger: triggerConfirm, retire: true, conv: conv, resumeDetail: prompts.TraceReviewDone})
 	if r.reopen != nil {
 		return r.reopen
@@ -266,7 +266,7 @@ func (e *Engine) retireGateUpstreamSession(c *execCtx, gateNode *models.Node) {
 		// handoff steps still run before the session goes, and a refreshed
 		// handoff is written back onto the producer's execution.
 		e.stepGit(c, producer, nil)
-		oc, _ := e.stepHandoff(c, producer, nodeOutcome{status: "completed", result: &runtime.NodeResult{}}, true, nil)
+		oc, _ := e.stepHandoff(c, producer, nodeOutcome{status: models.NodeRunStatusCompleted, result: &runtime.NodeResult{}}, true, nil)
 		if oc.result != nil {
 			e.writeBackHandoff(c, producer, oc.result.Outputs)
 		}
@@ -282,7 +282,7 @@ func (e *Engine) retireGateUpstreamSession(c *execCtx, gateNode *models.Node) {
 // are left intact.
 func (e *Engine) refreshProducerOutputs(c *execCtx, producer *models.Node) {
 	oc := e.finalizeAgent(c, producer, runtime.NodeResult{})
-	if oc.status != "completed" || oc.outputs == nil {
+	if oc.status != models.NodeRunStatusCompleted || oc.outputs == nil {
 		return
 	}
 	// Revise refreshes rebuild the outputs from the product; keep the handoff
@@ -301,7 +301,7 @@ func (e *Engine) refreshProducerOutputs(c *execCtx, producer *models.Node) {
 		return
 	}
 	// Never revive or rewrite terminal failure/cancel rows.
-	if sr.Status == "failed" || sr.Status == "cancelled" {
+	if sr.Status == models.NodeRunStatusFailed || sr.Status == models.NodeRunStatusCancelled {
 		return
 	}
 	sr.Outputs = oc.outputs

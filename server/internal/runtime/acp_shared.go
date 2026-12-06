@@ -7,10 +7,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
-
-	"github.com/rs/zerolog/log"
 )
 
 // Shared run sandbox: every node of a run reuses one container instead of
@@ -302,9 +302,9 @@ func (c *acpProvider) syncSharedBranches(ctx context.Context, sb *sandbox.Sandbo
 			continue
 		}
 		note, err := sb.SyncBranch(ctx, repoWorkspacePath(r.Name), r.Branch)
-		if err != nil || note == "dirty" || note == "absent" {
+		if err != nil || note == sandbox.BranchSyncDirty || note == sandbox.BranchSyncAbsent {
 			log.Info().Err(err).Str("run", req.RunID).Str("node", req.NodeID).Str("repo", r.Name).
-				Str("branch", r.Branch).Str("result", note).Msg("shared sandbox branch left as is")
+				Str("branch", r.Branch).Str("result", string(note)).Msg("shared sandbox branch left as is")
 		}
 	}
 }

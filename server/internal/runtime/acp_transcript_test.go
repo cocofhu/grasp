@@ -20,7 +20,7 @@ func TestMergeTranscriptSnapshot(t *testing.T) {
 	got := mergeTranscriptSnapshot(snap, fallback)
 	var texts []string
 	for _, ev := range got {
-		texts = append(texts, ev.Kind+":"+ev.Text)
+		texts = append(texts, string(ev.Kind)+":"+ev.Text)
 	}
 	want := "message:earlier prompt:q1 message:a1 turn_end: prompt:q2 message:a2 turn_end:"
 	if strings.Join(texts, " ") != want {
@@ -102,7 +102,7 @@ func TestInflightPromptsScopedToRun(t *testing.T) {
 	if got := c.InflightPrompts("r1"); got != nil {
 		t.Fatalf("want cleared, got %+v", got)
 	}
-	reg := &ProviderRegistry{providers: map[AcpBackend]ExecProvider{BackendCursor: c}}
+	reg := &ProviderRegistry{providers: map[models.AcpBackend]ExecProvider{models.AcpBackendCursor: c}}
 	if got := reg.InflightPrompts("r2"); got["b"].Prompt != "q2" {
 		t.Fatalf("registry fan-out: %+v", got)
 	}
@@ -124,7 +124,7 @@ func TestRecentTurnsCappedAndDroppedWithRun(t *testing.T) {
 	if len(got) != 2*recentTurnsCap || got[0].Text != "2" {
 		t.Fatalf("want last %d turns starting at 2, got %d events (first %q)", recentTurnsCap, len(got), got[0].Text)
 	}
-	reg := &ProviderRegistry{providers: map[AcpBackend]ExecProvider{BackendCursor: c}}
+	reg := &ProviderRegistry{providers: map[models.AcpBackend]ExecProvider{models.AcpBackendCursor: c}}
 	if len(reg.RecentTurns("r2")["a"]) != 2 {
 		t.Fatal("registry fan-out")
 	}

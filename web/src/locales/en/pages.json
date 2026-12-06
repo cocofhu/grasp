@@ -26,16 +26,7 @@
       "resetFor": "Reset password for {username}",
       "saved": "Changes saved.",
       "errors": {
-        "unavailable": "The account service is unavailable. Try again.",
-        "setup_complete": "Installation is complete. Sign in to continue.",
-        "invalid_setup_code": "The installation code is invalid or expired. Generate a new one and try again.",
-        "invalid_username": "Use 3–32 letters, digits, dots, underscores, or hyphens.",
-        "invalid_password": "Use at least 12 characters and at most 72 bytes.",
-        "invalid_credentials": "The current password is incorrect.",
-        "account_exists": "That username is already in use.",
-        "last_admin": "At least one administrator must remain active.",
-        "forbidden": "You don’t have permission to perform this action.",
-        "rate_limited": "Too many attempts. Try again in a minute."
+        "unavailable": "The account service is unavailable. Try again."
       }
     },
     "artifactFiles": {
@@ -830,8 +821,6 @@
             "alias_taken": "The alias “{alias}” is already used. Nothing was saved; pick another alias and try again.",
             "credential_unavailable": "The target credential was deleted or revoked. Nothing was saved.",
             "session_not_found": "The sign-in session ended (the server may have restarted). Get a new code.",
-            "device_login_disabled": "GitHub sign-in is not enabled on this deployment.",
-            "invalid_target": "Only a github.com GitHub credential can sign in again with GitHub.",
             "unknown": "GitHub sign-in did not finish. Try again."
           }
         },
@@ -878,9 +867,6 @@
             "alias_taken": "The alias \"{alias}\" is taken; no credential was saved. Choose another alias and try again.",
             "credential_unavailable": "The target credential was deleted or revoked; nothing was saved.",
             "session_not_found": "The sign-in session ended (the server may have restarted). Get a new code.",
-            "device_login_disabled": "Codex device-code sign-in is not available on this deployment.",
-            "invalid_target": "Only a Codex login credential can be signed in again with a code.",
-            "upstream_error": "Could not reach the OpenAI sign-in service. Check the network or proxy and try again.",
             "exchange_failed": "Exchanging the sign-in for tokens failed. Try again.",
             "invalid_response": "OpenAI returned incomplete sign-in data. Try again.",
             "unknown": "Codex sign-in did not finish. Try again."

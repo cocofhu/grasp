@@ -87,7 +87,7 @@ func (h *Handlers) desktopViewerSandbox(c *gin.Context, wake bool) (*models.Sand
 		c.String(http.StatusNotFound, "sandbox not found")
 		return nil, ""
 	}
-	if row.Status != "running" && wake {
+	if row.Status != models.SandboxStatusRunning && wake {
 		if _, _, err := h.Sbx.EnsureRunning(c.Request.Context(), id); err != nil {
 			c.String(http.StatusConflict, "sandbox recovery unavailable: %v", err)
 			return nil, ""

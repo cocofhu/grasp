@@ -48,8 +48,8 @@ func TestRegistrySteerSessionTurnFindsOwner(t *testing.T) {
 	ctx := context.Background()
 	idle := &steerProvider{status: sandbox.SteerNoTurn}
 	owner := &steerProvider{status: sandbox.SteerDelivered}
-	reg := &ProviderRegistry{providers: map[AcpBackend]ExecProvider{
-		BackendCursor: idle, BackendCodex: owner, BackendOpenCode: &acpProvider{},
+	reg := &ProviderRegistry{providers: map[models.AcpBackend]ExecProvider{
+		models.AcpBackendCursor: idle, models.AcpBackendCodex: owner, models.AcpBackendOpenCode: &acpProvider{},
 	}}
 	if st, err := reg.SteerSessionTurn(ctx, "r", "n", "", "x", nil); st != sandbox.SteerDelivered || err != nil {
 		t.Fatalf("owner answer = %q %v", st, err)

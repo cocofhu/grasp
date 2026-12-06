@@ -139,7 +139,7 @@ func TestSoloSavesTheWholeTimelineOfALongTurn(t *testing.T) {
 	waitFor(t, "assistant reply", func() bool {
 		msgs, _ := solo.Messages(view.ID, "alice")
 		for _, m := range msgs {
-			if m.Role == "assistant" {
+			if m.Role == models.SoloMessageRoleAssistant {
 				reply = m
 				return true
 			}

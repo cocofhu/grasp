@@ -289,12 +289,12 @@ func SpecFingerprint(spec Spec) string {
 // SyncBranch switches the repo at dir to branch for the next node of a shared
 // run sandbox. A repo already on branch, missing, or with uncommitted changes
 // (the previous node's work) is left alone; the returned note says why.
-func (s *Sandbox) SyncBranch(ctx context.Context, dir, branch string) (string, error) {
+func (s *Sandbox) SyncBranch(ctx context.Context, dir, branch string) (BranchSyncResult, error) {
 	if err := validateShellArg(dir); err != nil {
-		return "", err
+		return BranchSyncUnset, err
 	}
 	if err := validateShellArg(branch); err != nil {
-		return "", err
+		return BranchSyncUnset, err
 	}
 	script := `d=` + ShellQuote(dir) + `; b=` + ShellQuote(branch) + `
 cd "$d" 2>/dev/null || { echo missing; exit 0; }
@@ -304,5 +304,6 @@ git rev-parse --git-dir >/dev/null 2>&1 || { echo missing; exit 0; }
 git fetch origin "$b" >/dev/null 2>&1 || true
 git checkout "$b" >/dev/null 2>&1 && echo switched || echo absent
 `
-	return s.ExecScript(ctx, 60*time.Second, "bash", script)
+	result, err := s.ExecScript(ctx, 60*time.Second, "bash", script)
+	return BranchSyncResult(result), err
 }

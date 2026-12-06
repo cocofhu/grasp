@@ -31,12 +31,12 @@ func ParseTTLTier(tier string) (string, time.Duration, bool) {
 
 // IsPassAction is a standard positive human_gate action.
 func IsPassAction(id string) bool {
-	return id == "approve" || id == "pass"
+	return id == string(models.GateActionKeywordApprove) || id == string(models.GateActionKeywordPass)
 }
 
 // IsFailAction is a standard negative human_gate action.
 func IsFailAction(id string) bool {
-	return id == "revise" || id == "fail"
+	return id == string(models.GateActionKeywordRevise) || id == string(models.GateActionKeywordFail)
 }
 
 // HasStandardAction reports whether approve|pass or revise|fail is present.

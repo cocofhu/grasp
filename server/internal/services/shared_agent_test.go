@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestExtendOverlay_AgentWinsSameKeys(t *testing.T) {
@@ -25,7 +26,7 @@ func TestExtendOverlay_AgentWinsSameKeys(t *testing.T) {
 	}
 	agent := Agent{
 		Name:       "demo",
-		AcpBackend: AcpBackendCursor,
+		AcpBackend: models.AcpBackendCursor,
 		Env: map[string]string{
 			"BOTH":       "agent-val",
 			"AGENT_ONLY": "a1",
@@ -41,7 +42,7 @@ func TestExtendOverlay_AgentWinsSameKeys(t *testing.T) {
 		Layout: AgentLayout{ConfigRoot: "/root/.cursor"},
 	}
 	got := ExtendOverlay(shared, agent)
-	if got.AcpBackend != AcpBackendCursor {
+	if got.AcpBackend != models.AcpBackendCursor {
 		t.Fatalf("acpBackend = %q", got.AcpBackend)
 	}
 	if got.Env["SHARED"] != "from-shared" || got.Env["BOTH"] != "agent-val" || got.Env["AGENT_ONLY"] != "a1" {

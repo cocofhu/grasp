@@ -15,41 +15,41 @@ import (
 
 // InboxShareStatus is the leak-free share-link chip DTO (no plaintext token).
 type InboxShareStatus struct {
-	State            string     `json:"state"`
-	TTLTier          string     `json:"ttlTier,omitempty"`
-	PermissionPreset string     `json:"permissionPreset,omitempty"`
-	ExpiresAt        *time.Time `json:"expiresAt,omitempty"`
-	RemainingSec     *int64     `json:"remainingSec,omitempty"`
-	UsedAt           *time.Time `json:"usedAt,omitempty"`
-	RevokedAt        *time.Time `json:"revokedAt,omitempty"`
-	CanCreate        bool       `json:"canCreate"`
-	CanManage        bool       `json:"canManage"`
-	HasPass          bool       `json:"hasPass"`
-	HasFail          bool       `json:"hasFail"`
+	State            models.ShareLinkState `json:"state"`
+	TTLTier          string                `json:"ttlTier,omitempty"`
+	PermissionPreset string                `json:"permissionPreset,omitempty"`
+	ExpiresAt        *time.Time            `json:"expiresAt,omitempty"`
+	RemainingSec     *int64                `json:"remainingSec,omitempty"`
+	UsedAt           *time.Time            `json:"usedAt,omitempty"`
+	RevokedAt        *time.Time            `json:"revokedAt,omitempty"`
+	CanCreate        bool                  `json:"canCreate"`
+	CanManage        bool                  `json:"canManage"`
+	HasPass          bool                  `json:"hasPass"`
+	HasFail          bool                  `json:"hasFail"`
 }
 
 // CreateResult is returned only to the management surface (may include fragment URL).
 type CreateResult struct {
-	ID               string    `json:"id"`
-	URL              string    `json:"url"`
-	TTLTier          string    `json:"ttlTier"`
-	PermissionPreset string    `json:"permissionPreset"`
-	ExpiresAt        time.Time `json:"expiresAt"`
-	State            string    `json:"state"`
+	ID               string                `json:"id"`
+	URL              string                `json:"url"`
+	TTLTier          string                `json:"ttlTier"`
+	PermissionPreset string                `json:"permissionPreset"`
+	ExpiresAt        time.Time             `json:"expiresAt"`
+	State            models.ShareLinkState `json:"state"`
 }
 
 // LookupResult is a validated share link plus its bound instance (no plaintext token).
 // Gate is populated for human_gate; review rows leave Gate zero-value.
 type LookupResult struct {
 	Link models.GateShareLink
-	Kind string
+	Kind models.ShareLinkKind
 	Gate models.Gate
 	Run  models.Run
 	Node *models.Node
 }
 
-func normalizeShareKind(kind string) string {
-	if strings.TrimSpace(kind) == models.ShareLinkKindReview {
+func normalizeShareKind(kind models.ShareLinkKind) models.ShareLinkKind {
+	if models.ShareLinkKind(strings.TrimSpace(string(kind))) == models.ShareLinkKindReview {
 		return models.ShareLinkKindReview
 	}
 	return models.ShareLinkKindHumanGate
@@ -135,16 +135,7 @@ func newShareID() string {
 	return "gsl-" + uuid.NewString()[:12]
 }
 
-func terminalRun(status string) bool {
-	switch status {
-	case "completed", "failed", "cancelled":
-		return true
-	default:
-		return false
-	}
-}
-
-func linkState(link *models.GateShareLink, now time.Time) string {
+func linkState(link *models.GateShareLink, now time.Time) models.ShareLinkState {
 	if link == nil || link.ID == "" {
 		return models.ShareLinkStateNone
 	}
@@ -160,11 +151,11 @@ func linkState(link *models.GateShareLink, now time.Time) string {
 	return models.ShareLinkStateActive
 }
 
-func (s *Service) latestLink(runID, nodeID string, iteration int, kind string) (*models.GateShareLink, error) {
+func (s *Service) latestLink(runID, nodeID string, iteration int, kind models.ShareLinkKind) (*models.GateShareLink, error) {
 	var link models.GateShareLink
 	q := s.db.Where("run_id = ? AND node_id = ? AND iteration = ?", runID, nodeID, iteration)
-	if k := strings.TrimSpace(kind); k != "" {
-		q = q.Where("kind = ?", normalizeShareKind(k))
+	if strings.TrimSpace(string(kind)) != "" {
+		q = q.Where("kind = ?", normalizeShareKind(kind))
 	}
 	err := q.Order("created_at desc, id desc").First(&link).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -181,7 +172,7 @@ func (s *Service) currentPendingGate(runID, nodeID string) (models.Gate, models.
 	if err := s.db.First(&run, "id = ?", runID).Error; err != nil {
 		return models.Gate{}, models.Run{}, ErrGateNotPending
 	}
-	if terminalRun(run.Status) {
+	if run.Status.IsTerminal() {
 		return models.Gate{}, run, ErrRunEnded
 	}
 	var gate models.Gate
@@ -193,7 +184,7 @@ func (s *Service) currentPendingGate(runID, nodeID string) (models.Gate, models.
 		return gate, run, ErrGateNotPending
 	}
 	node := run.Graph.FindNode(nodeID)
-	if node == nil || node.Type != "human_gate" {
+	if node == nil || node.Type != models.NodeTypeHumanGate {
 		return gate, run, ErrNotHumanGate
 	}
 	return gate, run, nil
@@ -247,7 +238,7 @@ func (s *Service) statusFrom(link *models.GateShareLink, gate models.Gate, run m
 			st.RemainingSec = &rem
 		}
 	}
-	pending := !gate.Resolved && !terminalRun(run.Status)
+	pending := !gate.Resolved && !run.Status.IsTerminal()
 	hasStd := HasStandardAction(gate.Actions)
 	switch st.State {
 	case models.ShareLinkStateNone, models.ShareLinkStateRevoked, models.ShareLinkStateExpired:
@@ -440,12 +431,12 @@ func (s *Service) Revoke(runID, nodeID, actor string) error {
 	return nil
 }
 
-func revokeActiveInTx(tx *gorm.DB, runID, nodeID string, iteration int, now time.Time, kind string) error {
+func revokeActiveInTx(tx *gorm.DB, runID, nodeID string, iteration int, now time.Time, kind models.ShareLinkKind) error {
 	q := tx.Model(&models.GateShareLink{}).
 		Where("run_id = ? AND node_id = ? AND iteration = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?",
 			runID, nodeID, iteration, now)
-	if k := strings.TrimSpace(kind); k != "" {
-		q = q.Where("kind = ?", normalizeShareKind(k))
+	if strings.TrimSpace(string(kind)) != "" {
+		q = q.Where("kind = ?", normalizeShareKind(kind))
 	}
 	return q.Update("revoked_at", now).Error
 }
@@ -488,7 +479,7 @@ func (s *Service) RevokeUnusedForNode(runID, nodeID string) {
 
 // LookupByToken hashes the token, loads by unique hash, then constant-time compares.
 // A drawer bearer token resolves through SetEmbedLookup to the same link.
-func (s *Service) LookupByToken(token string) (*LookupResult, string, error) {
+func (s *Service) LookupByToken(token string) (*LookupResult, models.ShareLinkState, error) {
 	var hash string
 	switch {
 	case ValidTokenShape(token):
@@ -524,12 +515,12 @@ func (s *Service) LookupByToken(token string) (*LookupResult, string, error) {
 	res := &LookupResult{Link: link, Kind: kind, Run: run, Node: services.EffectiveNode(s.db, run, link.NodeID)}
 	if kind == models.ShareLinkKindReview {
 		if st == models.ShareLinkStateActive {
-			if terminalRun(run.Status) {
+			if run.Status.IsTerminal() {
 				st = models.ShareLinkStateUsed
 			} else {
 				var conv models.ReactConversation
 				if err := s.db.Where("run_id = ? AND node_id = ? AND iteration = ?", link.RunID, link.NodeID, link.Iteration).
-					First(&conv).Error; err != nil || conv.Done || run.Status != "waiting_human" {
+					First(&conv).Error; err != nil || conv.Done || run.Status != models.RunStatusWaitingHuman {
 					st = models.ShareLinkStateUsed
 				} else {
 					var latest models.ReactConversation
@@ -553,7 +544,7 @@ func (s *Service) LookupByToken(token string) (*LookupResult, string, error) {
 	}
 	res.Gate = gate
 	if st == models.ShareLinkStateActive {
-		if terminalRun(run.Status) || gate.Resolved {
+		if run.Status.IsTerminal() || gate.Resolved {
 			st = models.ShareLinkStateUsed
 		} else {
 			var latest models.Gate
@@ -572,7 +563,7 @@ func (s *Service) LookupByToken(token string) (*LookupResult, string, error) {
 // exists only in memory: full reply permission, the latest conversation, and
 // the same demotion rules as a stored review link. It has no ID, so it can
 // never be consumed by decide.
-func (s *Service) lookupRunNodeReview(ref EmbedRef, tokenHash string) (*LookupResult, string, error) {
+func (s *Service) lookupRunNodeReview(ref EmbedRef, tokenHash string) (*LookupResult, models.ShareLinkState, error) {
 	var run models.Run
 	if err := s.db.First(&run, "id = ?", ref.RunID).Error; err != nil {
 		return nil, models.ShareLinkStateNone, ErrTokenInvalid
@@ -596,7 +587,7 @@ func (s *Service) lookupRunNodeReview(ref EmbedRef, tokenHash string) (*LookupRe
 		ExpiresAt:        ref.ExpiresAt,
 	}
 	st := models.ShareLinkStateActive
-	if terminalRun(run.Status) || conv.Done || run.Status != "waiting_human" {
+	if run.Status.IsTerminal() || conv.Done || run.Status != models.RunStatusWaitingHuman {
 		st = models.ShareLinkStateUsed
 	}
 	return &LookupResult{Link: link, Kind: models.ShareLinkKindReview, Run: run, Node: node}, st, nil
@@ -676,7 +667,7 @@ func (s *Service) AttachInboxStatus(items []any) {
 	for _, it := range items {
 		switch v := it.(type) {
 		case services.GateInboxItem:
-			if v.Type != "gate" {
+			if v.Type != string(models.InboxItemTypeGate) {
 				continue
 			}
 			k := key{v.RunID, v.NodeID, v.Iteration}
@@ -686,11 +677,11 @@ func (s *Service) AttachInboxStatus(items []any) {
 			seen[k] = struct{}{}
 			keys = append(keys, k)
 		case services.ClarifyInboxItem:
-			if v.Kind != "review" && v.Kind != "clarify" {
+			if v.Kind != string(models.InboxConversationKindReview) && v.Kind != string(models.InboxConversationKindClarify) {
 				continue
 			}
 			// Sandbox still booting: there is no session to share yet.
-			if v.State == "starting" {
+			if v.State == string(models.InboxConversationStateStarting) {
 				continue
 			}
 			k := key{v.RunID, v.NodeID, v.Iteration}
@@ -743,10 +734,10 @@ func (s *Service) AttachInboxStatus(items []any) {
 			v.ShareLink = inboxStatusPtr(st)
 			items[i] = v
 		case services.ClarifyInboxItem:
-			if v.Kind != "review" && v.Kind != "clarify" {
+			if v.Kind != string(models.InboxConversationKindReview) && v.Kind != string(models.InboxConversationKindClarify) {
 				continue
 			}
-			if v.State == "starting" {
+			if v.State == string(models.InboxConversationStateStarting) {
 				continue
 			}
 			k := key{v.RunID, v.NodeID, v.Iteration}
@@ -761,7 +752,7 @@ func (s *Service) AttachInboxStatus(items []any) {
 
 func inboxStatusPtr(st InboxShareStatus) *services.GateShareInboxStatus {
 	return &services.GateShareInboxStatus{
-		State:            st.State,
+		State:            string(st.State),
 		TTLTier:          st.TTLTier,
 		PermissionPreset: st.PermissionPreset,
 		ExpiresAt:        st.ExpiresAt,

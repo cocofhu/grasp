@@ -16,6 +16,8 @@ import (
 	"github.com/google/uuid"
 )
 
+const doctorSubcommand = "doctor"
+
 type options struct {
 	apiURL        string
 	gatewayURL    string
@@ -33,7 +35,7 @@ func main() {
 }
 
 func run(args []string, out io.Writer) error {
-	if len(args) > 0 && args[0] == "doctor" {
+	if len(args) > 0 && args[0] == doctorSubcommand {
 		args = args[1:]
 	}
 	opts, err := parseOptions(args)

@@ -584,7 +584,7 @@ func TestDeleteRun(t *testing.T) {
 	for _, status := range []string{"queued", "running", "waiting_human"} {
 		id := "del-blocked-" + status
 
-		h.db.Create(&models.Run{ID: id, WorkflowID: "wf-del", Status: status, StartedAt: now})
+		h.db.Create(&models.Run{ID: id, WorkflowID: "wf-del", Status: models.RunStatus(status), StartedAt: now})
 		w := h.do(http.MethodDelete, "/api/runs/"+id, nil)
 		if w.Code != http.StatusConflict {
 			t.Fatalf("status %s: %d %s", status, w.Code, w.Body)
@@ -597,7 +597,7 @@ func TestDeleteRun(t *testing.T) {
 	for _, status := range []string{"completed", "failed", "cancelled"} {
 		id := "del-ok-" + status
 
-		h.db.Create(&models.Run{ID: id, WorkflowID: "wf-del", Status: status, StartedAt: now})
+		h.db.Create(&models.Run{ID: id, WorkflowID: "wf-del", Status: models.RunStatus(status), StartedAt: now})
 		h.db.Create(&models.Artifact{ID: "art-" + id, RunID: id, Name: "doc", Content: "x", CreatedAt: now})
 		h.db.Create(&models.PreviewIssue{ID: "pi-" + id, RunID: id, NodeID: "p", Body: "x"})
 
@@ -648,7 +648,7 @@ func TestDeleteArtifact(t *testing.T) {
 	for _, status := range []string{"completed", "failed", "cancelled"} {
 		runID := "run-" + status
 		artID := "art-" + status
-		h.db.Create(&models.Run{ID: runID, Status: status, StartedAt: now})
+		h.db.Create(&models.Run{ID: runID, Status: models.RunStatus(status), StartedAt: now})
 		h.db.Create(&models.Artifact{
 			ID: artID, RunID: runID, Name: "doc.md", Content: "x-" + status, Kind: "markdown", CreatedAt: now,
 		})
@@ -1499,8 +1499,8 @@ func TestHandlerDBErrorBranches(t *testing.T) {
 func TestAgentErrorBranches(t *testing.T) {
 	h := newHarness(t)
 	// Seed two agents to rename around.
-	_ = h.h.Agents.Save(services.Agent{AcpBackend: services.AcpBackendCursor, Name: "keep"})
-	_ = h.h.Agents.Save(services.Agent{AcpBackend: services.AcpBackendCursor, Name: "taken"})
+	_ = h.h.Agents.Save(services.Agent{AcpBackend: models.AcpBackendCursor, Name: "keep"})
+	_ = h.h.Agents.Save(services.Agent{AcpBackend: models.AcpBackendCursor, Name: "taken"})
 
 	// SaveAgent with a malformed body -> 400.
 	if w := h.do("PUT", "/api/agents/keep", "not-json"); w.Code != 400 {

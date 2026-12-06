@@ -65,11 +65,7 @@ func (h *Handlers) PublicGateEvents(c *gin.Context) {
 	}
 	lookup, st, err := h.GateShare.LookupByToken(token)
 	if err != nil || lookup == nil || st != models.ShareLinkStateActive {
-		status := st
-		if status == "" {
-			status = "invalid"
-		}
-		_ = conn.WriteJSON(gin.H{"type": "error", "status": status})
+		_ = conn.WriteJSON(gin.H{"type": "error", "status": publicShareStatus(st)})
 		return
 	}
 	producerID := h.publicDialogueProducerID(lookup)
@@ -266,7 +262,7 @@ func isDialogueFrameFor(raw []byte, producerID, lane string) bool {
 		NodeID string `json:"nodeId"`
 		Lane   string `json:"lane"`
 	}
-	return json.Unmarshal(raw, &head) == nil && head.Type == "dialogue" && head.NodeID == producerID && head.Lane == lane
+	return json.Unmarshal(raw, &head) == nil && head.Type == string(models.PublicRunFrameKindDialogue) && head.NodeID == producerID && head.Lane == lane
 }
 
 // publicDialogueFrame is the node's current dialogue, redacted, as one full

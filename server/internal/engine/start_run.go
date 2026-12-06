@@ -196,7 +196,7 @@ func (e *Engine) startRun(def models.WorkflowDef, graph models.Graph, inputs map
 
 	run := models.Run{
 		ID: runID, WorkflowID: def.ID, WorkflowName: def.Name, WorkflowVersion: def.Version,
-		Status: "queued", Trigger: trigger, Inputs: inputs, Graph: graph, Title: title,
+		Status: models.RunStatusQueued, Trigger: trigger, Inputs: inputs, Graph: graph, Title: title,
 		FirstMessage:   firstMessage,
 		LaunchModelSet: storedLaunch.Set, LaunchConfigurationID: storedLaunch.ConfigurationID,
 		LaunchModelID: storedLaunch.ModelID, LaunchReasoningEffort: storedLaunch.ReasoningEffort, LaunchServiceTier: storedLaunch.ServiceTier,
@@ -252,7 +252,7 @@ func (e *Engine) UpdateRunPriority(runID, priorityLabel string) (*models.Run, er
 		return nil, fmt.Errorf("run not found")
 	}
 	switch run.Status {
-	case "queued", "running", "waiting_human":
+	case models.RunStatusQueued, models.RunStatusRunning, models.RunStatusWaitingHuman:
 
 	default:
 		return nil, fmt.Errorf("cannot change priority of run in status %q", run.Status)
@@ -261,7 +261,7 @@ func (e *Engine) UpdateRunPriority(runID, priorityLabel string) (*models.Run, er
 		return nil, err
 	}
 	run.Priority = pri
-	log.Info().Str("run_id", runID).Str("status", run.Status).Int("priority", pri).Msg("run priority updated")
+	log.Info().Str("run_id", runID).Str("status", string(run.Status)).Int("priority", pri).Msg("run priority updated")
 	return &run, nil
 }
 
@@ -284,7 +284,7 @@ func (e *Engine) UpdateRunTitle(runID, title string) (*models.Run, error) {
 		return nil, err
 	}
 	run.Title = title
-	log.Info().Str("run_id", runID).Str("status", run.Status).Msg("run title updated")
+	log.Info().Str("run_id", runID).Str("status", string(run.Status)).Msg("run title updated")
 	return &run, nil
 }
 
@@ -303,10 +303,10 @@ func resolveStartVars(g models.Graph, submitted map[string]any, defaultVars []mo
 			continue
 		}
 		typ := v.Type
-		if typ == "" {
-			typ = "string"
+		if typ == models.VariableTypeUnset {
+			typ = models.VariableTypeString
 		}
-		byName[v.Name] = models.RunVariable{Name: v.Name, Type: typ, Value: coerceVar(v.Value, typ), Secret: v.Secret}
+		byName[v.Name] = models.RunVariable{Name: v.Name, Type: models.RunVariableType(typ), Value: coerceVar(v.Value, typ), Secret: v.Secret}
 		order = append(order, v.Name)
 	}
 	for _, v := range g.Variables {
@@ -331,7 +331,7 @@ func resolveStartVars(g models.Graph, submitted map[string]any, defaultVars []mo
 		}
 		// A graph variable overlaying a secret default variable stays
 		// secret (masking by name is the conservative choice).
-		byName[v.Name] = models.RunVariable{Name: v.Name, Type: v.Type, Value: coerceVar(val, v.Type), Secret: byName[v.Name].Secret}
+		byName[v.Name] = models.RunVariable{Name: v.Name, Type: models.RunVariableType(v.Type), Value: coerceVar(val, v.Type), Secret: byName[v.Name].Secret}
 	}
 	out := make([]models.RunVariable, 0, len(order))
 	for _, name := range order {
@@ -379,13 +379,13 @@ func computeRunTitle(g models.Graph, seeded []models.RunVariable) string {
 	return ""
 }
 
-func varValueToTitleString(l lang.Tag, val any, typ string) string {
+func varValueToTitleString(l lang.Tag, val any, typ models.VariableType) string {
 	switch typ {
-	case "bool":
+	case models.VariableTypeBool:
 		if b, ok := val.(bool); ok {
 			return strconv.FormatBool(b)
 		}
-	case "number":
+	case models.VariableTypeNumber:
 		switch val.(type) {
 		case float64, int, int64:
 			return fmt.Sprint(val)
@@ -416,9 +416,9 @@ func isBlank(v any) bool {
 
 // coerceVar normalizes a raw value (often a string from the launch form) to the
 // variable's declared type so numeric/boolean guards compare correctly.
-func coerceVar(v any, t string) any {
+func coerceVar(v any, t models.VariableType) any {
 	switch t {
-	case "number":
+	case models.VariableTypeNumber:
 		switch n := v.(type) {
 		case float64:
 			return n
@@ -429,14 +429,14 @@ func coerceVar(v any, t string) any {
 				return f
 			}
 		}
-	case "bool":
+	case models.VariableTypeBool:
 		switch b := v.(type) {
 		case bool:
 			return b
 		case string:
 			return strings.EqualFold(strings.TrimSpace(b), "true")
 		}
-	case "string":
+	case models.VariableTypeString:
 		if models.IsCompositeText(v) {
 			return v
 		}
@@ -449,7 +449,7 @@ func coerceVar(v any, t string) any {
 func (e *Engine) snapshotCaps(g *models.Graph) error {
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
-		if n.Type != "agent" {
+		if n.Type != models.NodeTypeAgent {
 			continue
 		}
 		if e.skills == nil {
@@ -482,7 +482,7 @@ func (e *Engine) snapshotCaps(g *models.Graph) error {
 // stay frozen to the run-start snapshot. The change is persisted on run.Graph
 // because reply routing, the inbox and live sync reload the graph from the DB.
 func (e *Engine) refreshReviewFlag(c *execCtx, node *models.Node) {
-	if e.skills == nil || node == nil || node.Type != "agent" || node.Caps == nil {
+	if e.skills == nil || node == nil || node.Type != models.NodeTypeAgent || node.Caps == nil {
 		return
 	}
 	agent, ok := e.skills.Get(models.AgentProfile(node.Config))

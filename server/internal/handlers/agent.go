@@ -66,7 +66,7 @@ func (b *agentBody) UnmarshalJSON(data []byte) error {
 func (b agentBody) toAgent(name string) services.Agent {
 	return services.Agent{
 		InheritModel: b.InheritModel,
-		Name:         name, CredentialBindings: b.CredentialBindings, AcpBackend: b.AcpBackend, ModelBinding: b.ModelBinding, Language: b.Language,
+		Name:         name, CredentialBindings: b.CredentialBindings, AcpBackend: models.AcpBackend(b.AcpBackend), ModelBinding: b.ModelBinding, Language: b.Language,
 		Files: b.Files, MCP: b.MCP, Env: b.Env, Layout: b.Layout, Capabilities: b.Capabilities,
 		Icon: b.Icon,
 	}
@@ -146,7 +146,7 @@ func (h *Handlers) DeleteAgent(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+	c.JSON(http.StatusOK, gin.H{"status": deletionResultDeleted})
 }
 
 // renameAgentResp is the RenameAgent success payload: agent fields plus the

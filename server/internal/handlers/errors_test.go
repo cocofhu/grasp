@@ -41,7 +41,7 @@ func TestWriteErrorPreservesTheLegacyShapeWithoutParams(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != http.StatusNotFound || payload["code"] != apperr.ProjectNotFound || payload["message"] != payload["error"] {
+	if w.Code != http.StatusNotFound || payload["code"] != string(apperr.ProjectNotFound) || payload["message"] != payload["error"] {
 		t.Fatalf("error response: %d %s", w.Code, w.Body)
 	}
 }
@@ -55,7 +55,7 @@ func TestWriteErrorLogsUncodedFailureAndReturnsSafeCode(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != http.StatusInternalServerError || payload["code"] != apperr.RequestFailed || payload["error"] == cause.Error() || payload["message"] == "" {
+	if w.Code != http.StatusInternalServerError || payload["code"] != string(apperr.RequestFailed) || payload["error"] == cause.Error() || payload["message"] == "" {
 		t.Fatalf("error response: %d %s", w.Code, w.Body)
 	}
 	if logged := ctx.Errors.Last(); logged == nil || logged.Err != cause {
@@ -83,7 +83,7 @@ func TestWriteErrorStatusAppliesOnlyToUncodedErrors(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &legacy); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != http.StatusBadRequest || legacy["code"] != apperr.RequestInvalid || legacy["message"] != http.StatusText(http.StatusBadRequest) {
+	if w.Code != http.StatusBadRequest || legacy["code"] != string(apperr.RequestInvalid) || legacy["message"] != http.StatusText(http.StatusBadRequest) {
 		t.Fatalf("uncoded response: %d %s", w.Code, w.Body)
 	}
 	if len(ctx.Errors) != 0 {

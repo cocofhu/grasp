@@ -51,7 +51,7 @@ func publicLiveSessionsBody(h *Handlers, runID, nodeID string) gin.H {
 			out = append(out, m)
 		}
 	}
-	return gin.H{"status": "active", "enabled": h.Eng.LiveEnabled(runID, nodeID), "sessions": out}
+	return gin.H{"status": models.ShareLinkStateActive, "enabled": h.Eng.LiveEnabled(runID, nodeID), "sessions": out}
 }
 
 // publicLiveLookup resolves an active review share/embed credential with
@@ -68,14 +68,11 @@ func (h *Handlers) publicLiveLookup(c *gin.Context, token string) (*gateshare.Lo
 	}
 	lookup, st, err := h.GateShare.LookupByToken(token)
 	if err != nil || lookup == nil || st != models.ShareLinkStateActive {
-		if st == "" {
-			st = "invalid"
-		}
-		c.JSON(http.StatusOK, gin.H{"status": st})
+		c.JSON(http.StatusOK, gin.H{"status": publicShareStatus(st)})
 		return nil, false
 	}
 	if publicShareKind(lookup) != models.ShareLinkKindReview {
-		c.JSON(http.StatusOK, gin.H{"status": "active", "enabled": false, "sessions": []models.LiveSession{}})
+		c.JSON(http.StatusOK, gin.H{"status": models.ShareLinkStateActive, "enabled": false, "sessions": []models.LiveSession{}})
 		return nil, false
 	}
 	return lookup, true
@@ -126,5 +123,5 @@ func (h *Handlers) PublicLiveDiscardAll(c *gin.Context) {
 		h.writePublicReactErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "discarding": n})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "discarding": n})
 }

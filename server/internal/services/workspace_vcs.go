@@ -26,10 +26,6 @@ import (
 const (
 	workspaceVcsDirName = ".workspace-vcs"
 	vcsCommitPrefix     = "grasp-vcs:"
-
-	VcsSourceSystem  = "system"
-	VcsSourceStudio  = "studio"
-	VcsSourceRestore = "restore"
 )
 
 var (
@@ -44,7 +40,7 @@ type VcsCommitMeta struct {
 	ParentSHA string          `json:"parentSha,omitempty"`
 	CreatedAt time.Time       `json:"createdAt"`
 	Author    string          `json:"author"`
-	Source    string          `json:"source"`
+	Source    VcsSource       `json:"source"`
 	Reason    string          `json:"reason"`
 	Changes   []VcsPathChange `json:"changes"`
 }
@@ -187,7 +183,7 @@ func (v *WorkspaceVcsService) ensureBaseline(agent string) error {
 	_, err = v.commitAll(repo, VcsCommitMeta{
 		Author:  "system",
 		Source:  VcsSourceSystem,
-		Changes: []VcsPathChange{{Path: ".", Op: "baseline"}},
+		Changes: []VcsPathChange{{Path: ".", Op: string(VcsPathOpBaseline)}},
 	}, true)
 	return err
 }
@@ -201,11 +197,11 @@ func vcsFieldDecode(s string) string {
 }
 
 func formatVcsMessage(meta VcsCommitMeta) string {
-	subject := vcsCommitPrefix + " source=" + vcsField(meta.Source) +
+	subject := vcsCommitPrefix + " source=" + vcsField(string(meta.Source)) +
 		" author=" + vcsField(meta.Author) +
 		" reason=" + vcsField(meta.Reason)
 	for _, ch := range meta.Changes {
-		if ch.Op == "rename" && ch.FromPath != "" {
+		if ch.Op == string(VcsPathOpRename) && ch.FromPath != "" {
 			subject += fmt.Sprintf(" change=%s:%s->%s", ch.Op, ch.FromPath, ch.Path)
 		} else {
 			subject += fmt.Sprintf(" change=%s:%s", ch.Op, ch.Path)
@@ -225,9 +221,9 @@ func parseVcsMessage(sha, subject string) VcsCommitMeta {
 	if i := strings.Index(rest, "source="); i >= 0 {
 		seg := rest[i+7:]
 		if j := strings.Index(seg, " "); j >= 0 {
-			meta.Source = vcsFieldDecode(seg[:j])
+			meta.Source = VcsSource(vcsFieldDecode(seg[:j]))
 		} else {
-			meta.Source = vcsFieldDecode(seg)
+			meta.Source = VcsSource(vcsFieldDecode(seg))
 		}
 	}
 	if i := strings.Index(rest, "author="); i >= 0 {
@@ -473,7 +469,7 @@ func (v *WorkspaceVcsService) RestoreRevision(agent, sha, author, reason string)
 		Author:  author,
 		Source:  VcsSourceRestore,
 		Reason:  reason,
-		Changes: []VcsPathChange{{Op: "restore", Path: full.String()}},
+		Changes: []VcsPathChange{{Op: string(VcsPathOpRestore), Path: full.String()}},
 	}, true)
 }
 
@@ -515,14 +511,14 @@ func DiffAgentFiles(before, after []AgentFile) []VcsPathChange {
 	var changes []VcsPathChange
 	for p, content := range am {
 		if old, ok := bm[p]; !ok {
-			changes = append(changes, VcsPathChange{Op: "write", Path: p})
+			changes = append(changes, VcsPathChange{Op: string(VcsPathOpWrite), Path: p})
 		} else if old != content {
-			changes = append(changes, VcsPathChange{Op: "write", Path: p})
+			changes = append(changes, VcsPathChange{Op: string(VcsPathOpWrite), Path: p})
 		}
 	}
 	for p := range bm {
 		if _, ok := am[p]; !ok {
-			changes = append(changes, VcsPathChange{Op: "delete", Path: p})
+			changes = append(changes, VcsPathChange{Op: string(VcsPathOpDelete), Path: p})
 		}
 	}
 	sort.Slice(changes, func(i, j int) bool {

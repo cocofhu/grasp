@@ -13,8 +13,8 @@ import (
 const setupCodeLifetime = 30 * time.Minute
 
 var (
-	errSetupCode     = errors.New("invalid_setup_code")
-	errSetupComplete = errors.New("setup_complete")
+	errSetupCode     = errors.New("invalid or expired setup code")
+	errSetupComplete = errors.New("setup is already complete")
 )
 
 func (s *Service) installation() (models.Installation, error) {

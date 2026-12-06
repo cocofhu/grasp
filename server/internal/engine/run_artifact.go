@@ -18,18 +18,10 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// Artifact edit reasons / error codes shared by ArtifactEditState and
-// SaveRunArtifact. The web client keys its copy on these strings.
-const (
-	ArtifactEditReasonRunning     = "run_running"
-	ArtifactEditReasonEnded       = "run_ended"
-	ArtifactEditReasonSessionBusy = "session_busy"
-)
-
 // ArtifactEditState tells whether a run's text artifacts can be edited by a human.
 type ArtifactEditState struct {
-	Editable bool   `json:"editable"`
-	Reason   string `json:"reason"`
+	Editable bool               `json:"editable"`
+	Reason   ArtifactEditReason `json:"reason"`
 }
 
 // ArtifactEditError is a SaveRunArtifact failure. Revision is the current
@@ -45,7 +37,7 @@ func (e *ArtifactEditError) Error() string { return e.Err.Msg }
 
 func (e *ArtifactEditError) Unwrap() error { return e.Err }
 
-func artifactEditErr(status int, code, msg string, params map[string]any) *ArtifactEditError {
+func artifactEditErr(status int, code apperr.Code, msg string, params map[string]any) *ArtifactEditError {
 	return &ArtifactEditError{Err: apperr.New(status, code, msg, params)}
 }
 
@@ -86,16 +78,16 @@ func (e *Engine) ArtifactEditState(runID string) ArtifactEditState {
 
 func (e *Engine) artifactEditStateFor(run models.Run) ArtifactEditState {
 	switch run.Status {
-	case "failed":
+	case models.RunStatusFailed:
 		return ArtifactEditState{Editable: true}
-	case "waiting_human":
+	case models.RunStatusWaitingHuman:
 		for _, nodeID := range e.pausedNodeIDs(run.ID) {
 			if e.artifactSessionBusy(run.ID, nodeID) {
 				return ArtifactEditState{Reason: ArtifactEditReasonSessionBusy}
 			}
 		}
 		return ArtifactEditState{Editable: true}
-	case "completed", "cancelled":
+	case models.RunStatusCompleted, models.RunStatusCancelled:
 		return ArtifactEditState{Reason: ArtifactEditReasonEnded}
 	default:
 		return ArtifactEditState{Reason: ArtifactEditReasonRunning}
@@ -104,7 +96,7 @@ func (e *Engine) artifactEditStateFor(run models.Run) ArtifactEditState {
 
 func (e *Engine) pausedNodeIDs(runID string) []string {
 	var ids []string
-	e.db.Model(&models.StateRun{}).Where("run_id = ? AND status = ?", runID, "waiting_human").
+	e.db.Model(&models.StateRun{}).Where("run_id = ? AND status = ?", runID, models.NodeRunStatusWaitingHuman).
 		Distinct().Pluck("node_id", &ids)
 	return ids
 }
@@ -183,7 +175,7 @@ func (e *Engine) SaveRunArtifact(runID, name, content, ifMatch, actor string) (*
 	}
 
 	writer := cur.NodeID
-	if _, err := e.store.Save(runID, writer, norm.Name, cur.Kind, norm.Content); err != nil {
+	if _, err := e.store.Save(runID, writer, norm.Name, string(cur.Kind), norm.Content); err != nil {
 		return nil, err
 	}
 	saved, ok := e.artifactMeta(runID, name)
@@ -199,7 +191,7 @@ func (e *Engine) SaveRunArtifact(runID, name, content, ifMatch, actor string) (*
 		actorName = "operator"
 	}
 	detail := c.runText(prompts.TraceRunArtifactEdit, prompts.Args{"Name": norm.Name, "Revision": saved.Revision, "Size": len(norm.Content), "Reviewer": actorName})
-	e.appendTrace(c, models.TraceEntry{NodeID: writer, Event: "artifact_edit", Detail: detail})
+	e.appendTrace(c, models.TraceEntry{NodeID: writer, Event: models.TraceEventArtifactEdit, Detail: detail})
 	e.broker.Publish(runID, artifactEditMsg(runID, writer, norm.Name, ""))
 	if writer != "" {
 		e.refreshPendingGatesForProducer(c, writer)
@@ -238,7 +230,7 @@ func (e *Engine) markHumanVisitWrite(runID, writer, name string) {
 	}
 	var sr models.StateRun
 	if err := e.db.Select("id", "status").Where("run_id = ? AND node_id = ?", runID, writer).
-		Order("iteration desc, id desc").First(&sr).Error; err != nil || sr.Status != "waiting_human" {
+		Order("iteration desc, id desc").First(&sr).Error; err != nil || sr.Status != models.NodeRunStatusWaitingHuman {
 		return
 	}
 	e.noteArtifactVisitWrite(runID, writer, name)
@@ -275,7 +267,7 @@ func applyHumanArtifactOutputs(l lang.Tag, outs map[string]any, norm mcp.HumanAr
 		outKey = gatenode.ArtifactToOutputKey[norm.Name]
 	}
 	switch {
-	case outKey == "page" || norm.Name == "page.html":
+	case outKey == string(models.WorkflowOutputKeyPage) || norm.Name == "page.html":
 		outs["page"] = norm.Content
 	case outKey != "":
 		outs[outKey] = norm.Rendered(l)

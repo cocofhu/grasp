@@ -165,7 +165,7 @@ func (h *Handlers) ReactReply(c *gin.Context) {
 			writeReactReplyError(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"status": "accepted", "live": sess})
+		c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "live": sess})
 		return
 	}
 	var err error
@@ -187,11 +187,11 @@ func (h *Handlers) ReactReply(c *gin.Context) {
 
 	if !b.Force {
 		if w, thinking := h.Eng.ReviewSessionState(runID, nodeID); thinking || w > 0 {
-			c.JSON(http.StatusOK, gin.H{"status": "accepted", "waiting": w})
+			c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "waiting": w})
 			return
 		}
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
 }
 
 // ReactCancel aborts the current turn. Review clears the pending FIFO (#77);
@@ -214,7 +214,7 @@ func (h *Handlers) ReactCancel(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
 }
 
 type gateReactReviseBody struct {
@@ -249,7 +249,7 @@ func (h *Handlers) GateReactRevise(c *gin.Context) {
 	}
 	producerID, _ := h.Eng.GateReactInfo(runID, gateNodeID)
 	waiting, _ := h.Eng.ReviewSessionState(runID, producerID)
-	c.JSON(http.StatusOK, gin.H{"status": "accepted", "waiting": waiting, "producerNodeId": producerID})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "waiting": waiting, "producerNodeId": producerID})
 }
 
 type reactQueueItemBody struct {
@@ -272,7 +272,7 @@ func (h *Handlers) ReactQueueRemove(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
 }
 
 // ReactQueueSteer handles one waiting item of the node-inline review/clarify
@@ -288,7 +288,7 @@ func (h *Handlers) ReactQueueSteer(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "steer": outcome})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "steer": outcome})
 }
 
 // ReactQueueReorder reorders waiting items for a node-inline review/clarify session.
@@ -303,7 +303,7 @@ func (h *Handlers) ReactQueueReorder(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
 }
 
 // GateReactQueueRemove drops one waiting item from the upstream producer FIFO.
@@ -323,7 +323,7 @@ func (h *Handlers) GateReactQueueRemove(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "producerNodeId": producerID})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "producerNodeId": producerID})
 }
 
 // GateReactQueueSteer handles one waiting item of the upstream producer FIFO now.
@@ -344,7 +344,7 @@ func (h *Handlers) GateReactQueueSteer(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "steer": outcome, "producerNodeId": producerID})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "steer": outcome, "producerNodeId": producerID})
 }
 
 // GateReactQueueReorder reorders waiting items on the upstream producer FIFO.
@@ -364,7 +364,7 @@ func (h *Handlers) GateReactQueueReorder(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "producerNodeId": producerID})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "producerNodeId": producerID})
 }
 
 // GateReactCancel cancels the upstream producer's review turn/queue from a gate.
@@ -379,7 +379,7 @@ func (h *Handlers) GateReactCancel(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "producerNodeId": producerID})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "producerNodeId": producerID})
 }
 
 func (h *Handlers) ListGates(c *gin.Context) {

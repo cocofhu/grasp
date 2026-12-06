@@ -12,12 +12,6 @@ const (
 	// (~70/min); a share page and its drawer, or viewers behind one NAT, share it.
 	PreviewRateMax = 180
 	ipLimiterGCAt  = 64
-
-	RateBucketPreview = "preview"
-	RateBucketDecide  = "decide"
-	RateBucketTicket  = "ticket"
-	// Reconnecting viewers must not consume the ticket issuance/renewal quota.
-	RateBucketPreviewEvents = "preview_events"
 )
 
 type ipWindow struct {
@@ -38,18 +32,18 @@ func NewIPLimiter() *IPLimiter {
 	return &IPLimiter{byKey: map[string]*ipWindow{}}
 }
 
-func bucketKey(ip, bucket string) string {
+func bucketKey(ip string, bucket RateBucket) string {
 	if ip == "" {
 		ip = "unknown"
 	}
-	if bucket == "" {
+	if bucket == RateBucketUnset {
 		bucket = RateBucketPreview
 	}
-	return ip + "\x00" + bucket
+	return ip + "\x00" + string(bucket)
 }
 
 // AllowBucket reports whether ip may proceed on the named bucket.
-func (l *IPLimiter) AllowBucket(ip, bucket string) bool {
+func (l *IPLimiter) AllowBucket(ip string, bucket RateBucket) bool {
 	key := bucketKey(ip, bucket)
 	now := time.Now()
 	l.mu.Lock()
@@ -69,8 +63,8 @@ func (l *IPLimiter) AllowBucket(ip, bucket string) bool {
 	return true
 }
 
-func bucketMax(bucket string) int {
-	if bucket == "" || bucket == RateBucketPreview {
+func bucketMax(bucket RateBucket) int {
+	if bucket == RateBucketUnset || bucket == RateBucketPreview {
 		return PreviewRateMax
 	}
 	return publicRateMax

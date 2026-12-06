@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/gateshare"
+	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -43,7 +44,7 @@ func (h *Handlers) directPreviewOrigin(runID, nodeID string) string {
 		return ""
 	}
 	p, ok := h.MCP.ActivePreview(runID, nodeID)
-	if !ok || p.Mode != "direct" {
+	if !ok || p.Mode != string(mcp.PreviewModeDirect) {
 		return ""
 	}
 	return originOf(p.DirectURL)
@@ -51,7 +52,7 @@ func (h *Handlers) directPreviewOrigin(runID, nodeID string) string {
 
 func originOf(raw string) string {
 	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+	if err != nil || u.Host == "" || (u.Scheme != httpSchemeHTTP && u.Scheme != httpSchemeHTTPS) {
 		return ""
 	}
 	return u.Scheme + "://" + u.Host
@@ -71,7 +72,7 @@ func (h *Handlers) embedTargetReady(runID, nodeID string) *apperr.Error {
 	if !ok {
 		return apperr.New(http.StatusNotFound, apperr.RunNotFound, "run not found", nil)
 	}
-	if terminalRunStatus(run.Status) {
+	if run.Status.IsTerminal() {
 		return apperr.New(http.StatusConflict, apperr.RunEnded, "run finished", nil)
 	}
 	n := h.Runs.EffectiveNode(run, nodeID)
@@ -82,14 +83,6 @@ func (h *Handlers) embedTargetReady(runID, nodeID string) *apperr.Error {
 		return apperr.New(http.StatusConflict, apperr.DirectPreviewUnavailable, "no direct preview", nil)
 	}
 	return nil
-}
-
-func terminalRunStatus(status string) bool {
-	switch status {
-	case "completed", "failed", "cancelled":
-		return true
-	}
-	return false
 }
 
 // CreateEmbedTicket mints a drawer ticket for the logged-in user.
@@ -187,7 +180,7 @@ func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"status":    "active",
+		"status":    models.ShareLinkStateActive,
 		"ticket":    ticket,
 		"runId":     runID,
 		"nodeId":    nodeID,

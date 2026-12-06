@@ -14,13 +14,6 @@ import (
 // RootCauseArtifactName is the reserved JSON product for bug work items.
 const RootCauseArtifactName = "root_cause.json"
 
-// Work kind values on clarified_requirement.
-const (
-	WorkKindBug     = "bug"
-	WorkKindFeature = "feature"
-	WorkKindOther   = "other"
-)
-
 // mermaidSyntaxCheck validates mermaid sources (same engine as plan diagrams).
 // Tests may override.
 var mermaidSyntaxCheck = mermaidvalidate.Check
@@ -65,8 +58,8 @@ type rootCauseDoc struct {
 }
 
 // ValidWorkKind reports whether s is bug|feature|other (empty is not valid).
-func ValidWorkKind(s string) bool {
-	switch strings.TrimSpace(s) {
+func ValidWorkKind(s WorkKind) bool {
+	switch WorkKind(strings.TrimSpace(string(s))) {
 	case WorkKindBug, WorkKindFeature, WorkKindOther:
 		return true
 	default:
@@ -75,20 +68,16 @@ func ValidWorkKind(s string) bool {
 }
 
 // NormalizeWorkKind trims and lowercases; empty stays empty.
-func NormalizeWorkKind(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
-	if ValidWorkKind(s) {
-		return s
-	}
-	return strings.TrimSpace(s)
+func NormalizeWorkKind(s WorkKind) WorkKind {
+	return WorkKind(strings.ToLower(strings.TrimSpace(string(s))))
 }
 
 // ClarifiedWorkKind returns the work_kind from a clarified_requirement.json body.
 // Empty when missing or unparseable.
-func ClarifiedWorkKind(content string) string {
+func ClarifiedWorkKind(content string) WorkKind {
 	var doc clarifiedRequirementDoc
 	if json.Unmarshal([]byte(content), &doc) != nil {
-		return ""
+		return WorkKindUnset
 	}
 	return NormalizeWorkKind(doc.WorkKind)
 }
@@ -208,7 +197,7 @@ func normalizeRootCauseDiagrams(in []rootCauseDiagram) ([]rootCauseDiagram, erro
 		}
 		kind := strings.ToLower(strings.TrimSpace(d.Kind))
 		switch kind {
-		case "", "flowchart", "sequence", "activity", "chart", "other":
+		case "", string(rootCauseDiagramKindFlowchart), string(rootCauseDiagramKindSequence), string(rootCauseDiagramKindActivity), string(rootCauseDiagramKindChart), string(rootCauseDiagramKindOther):
 			if kind == "" {
 				kind = "flowchart"
 			}

@@ -46,7 +46,7 @@ func genEvent(sid string) models.LiveEvent {
 		Element: &models.LiveElement{Selector: "main > section", TagName: "section", Text: "Dispatch"}}
 }
 
-func waitLiveState(t *testing.T, eng *Engine, runID, sid, want string) *models.LiveSession {
+func waitLiveState(t *testing.T, eng *Engine, runID, sid string, want models.LiveState) *models.LiveSession {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -57,7 +57,7 @@ func waitLiveState(t *testing.T, eng *Engine, runID, sid, want string) *models.L
 		if time.Now().After(deadline) {
 			st := "<nil>"
 			if s != nil {
-				st = s.State + " / " + s.Error
+				st = string(s.State) + " / " + s.Error
 			}
 			t.Fatalf("session %s state=%s, want %s", sid, st, want)
 		}
@@ -238,9 +238,11 @@ func TestLivePageReplaceDiscardsIdleCandidatesFirst(t *testing.T) {
 func TestLivePageReadyMatchesInitialCount(t *testing.T) {
 	eng, db, _, runID := setupLive(t)
 	for i, tc := range []struct {
-		name, state, selector string
-		count, reported       int
-		wantOK                bool
+		name            string
+		state           models.LiveState
+		selector        string
+		count, reported int
+		wantOK          bool
 	}{
 		{"fewer", models.LiveStateGenerating, "", 3, 2, false},
 		{"exact", models.LiveStateGenerating, "", 3, 3, true},
@@ -328,9 +330,11 @@ func TestLivePageFailedRequiresExplicitRecovery(t *testing.T) {
 
 func TestSettleLivePageReadyMatchesInitialCount(t *testing.T) {
 	for _, tc := range []struct {
-		name, state, selector string
-		count, reported       int
-		want                  string
+		name            string
+		state           models.LiveState
+		selector        string
+		count, reported int
+		want            models.LiveState
 	}{
 		{"fewer", models.LiveStateGenerating, "", 3, 2, models.LiveStateFailed},
 		{"exact", models.LiveStateGenerating, "", 3, 3, models.LiveStateReady},
@@ -664,10 +668,11 @@ func TestLiveReplyWithCtx(t *testing.T) {
 
 func TestSettleLiveState(t *testing.T) {
 	type tc struct {
-		state, mode         string
+		state               models.LiveState
+		mode                models.LiveSessionMode
 		variants            int
 		present, scan, intr bool
-		want                string
+		want                models.LiveState
 	}
 	for _, c := range []tc{
 		{models.LiveStateGenerating, "replace", 3, true, false, false, models.LiveStateFailed},
@@ -820,7 +825,7 @@ func TestLiveChatBeginRequiresActivePermissionAndContext(t *testing.T) {
 			results := make(chan error, 4)
 			p.mu.Lock()
 			p.reviseHook = func(req runtime.NodeReq, human string) {
-				for _, state := range []string{models.LiveStateAccepting, models.LiveStateRefining, models.LiveStateAccepted, models.LiveStateDiscarded} {
+				for _, state := range []models.LiveState{models.LiveStateAccepting, models.LiveStateRefining, models.LiveStateAccepted, models.LiveStateDiscarded} {
 					_, err := eng.ApplyLiveReport(req.RunID, req.NodeID, mcp.LiveReport{SID: "chat02", State: state})
 					results <- err
 				}
@@ -845,7 +850,7 @@ func TestLiveChatBeginRequiresActivePermissionAndContext(t *testing.T) {
 			if sess.State != models.LiveStateReady || sess.Selected != 0 {
 				t.Fatalf("denied comment changed session: %+v", sess)
 			}
-			for _, state := range []string{models.LiveStateAccepting, models.LiveStateRefining} {
+			for _, state := range []models.LiveState{models.LiveStateAccepting, models.LiveStateRefining} {
 				if _, err := eng.ApplyLiveReport(runID, "preview", mcp.LiveReport{SID: "chat02", State: state}); err == nil {
 					t.Fatalf("%s should require an active Chat context", state)
 				}
@@ -987,8 +992,8 @@ func TestCancelQueuedSteerCanBeDismissed(t *testing.T) {
 }
 
 func TestLiveMarksReachQueuedAgentPrompt(t *testing.T) {
-	for _, op := range []string{models.LiveOpGenerate, models.LiveOpInsert, models.LiveOpRefine} {
-		t.Run(op, func(t *testing.T) {
+	for _, op := range []models.LiveOp{models.LiveOpGenerate, models.LiveOpInsert, models.LiveOpRefine} {
+		t.Run(string(op), func(t *testing.T) {
 			eng, db, p, runID := setupLive(t)
 			if op == models.LiveOpRefine {
 				db.Create(&models.LiveSession{ID: "marks01", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady,

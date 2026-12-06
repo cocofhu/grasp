@@ -14,7 +14,7 @@ import (
 // than one destination) or the one destination is not an automatic agent.
 // input/output are skipped; they are not the next real node.
 func certainAutoSuccessor(g models.Graph, node *models.Node) string {
-	if node == nil || node.Type != "agent" || nodereg.Gated(node.Caps) {
+	if node == nil || node.Type != models.NodeTypeAgent || nodereg.Gated(node.Caps) {
 		return ""
 	}
 	return walkCertainAuto(g, node.ID, "")
@@ -41,12 +41,12 @@ func walkCertainAuto(g models.Graph, from, handle string) string {
 		if n == nil {
 			return ""
 		}
-		if n.Type == "input" || n.Type == "output" {
+		if n.Type == models.NodeTypeInput || n.Type == models.NodeTypeOutput {
 			cursor = n.ID
 			hopHandle = ""
 			continue
 		}
-		if n.Type != "agent" || n.Caps == nil || n.Caps.Interaction != models.InteractionAuto || n.Caps.Clarify() {
+		if n.Type != models.NodeTypeAgent || n.Caps == nil || n.Caps.Interaction != models.InteractionAuto || n.Caps.Clarify() {
 			return ""
 		}
 		return n.ID
@@ -63,9 +63,9 @@ func certainSuccessTarget(g models.Graph, from, handle string) (string, bool) {
 			continue
 		}
 		switch guardCertainty(ed.When) {
-		case "fail":
+		case string(guardCertaintyValueFail):
 			continue
-		case "unknown":
+		case string(guardCertaintyValueUnknown):
 			return "", false
 		}
 		if ed.KindOrDefault() == models.EdgeRollback {
@@ -78,12 +78,12 @@ func certainSuccessTarget(g models.Graph, from, handle string) (string, bool) {
 
 func guardCertainty(when string) string {
 	switch strings.TrimSpace(when) {
-	case "", "default", "true":
-		return "pass"
-	case "false":
-		return "fail"
+	case "", string(guardKeywordDefault), string(guardKeywordTrue):
+		return string(guardCertaintyValuePass)
+	case string(guardKeywordFalse):
+		return string(guardCertaintyValueFail)
 	default:
-		return "unknown"
+		return string(guardCertaintyValueUnknown)
 	}
 }
 
@@ -100,7 +100,7 @@ func (e *Engine) notePendingAuto(c *execCtx, from *models.Node) {
 		return
 	}
 	var sr models.StateRun
-	if err := e.db.Where("run_id = ? AND node_id = ? AND status = ?", c.run.ID, from.ID, "waiting_human").
+	if err := e.db.Where("run_id = ? AND node_id = ? AND status = ?", c.run.ID, from.ID, models.NodeRunStatusWaitingHuman).
 		Order("id desc").First(&sr).Error; err != nil || sr.ID == 0 {
 		e.clearPendingAuto(c)
 		return

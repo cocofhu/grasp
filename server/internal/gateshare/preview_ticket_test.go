@@ -22,7 +22,7 @@ func TestTicketStoreIssueLookupInvalidate(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := NewTicketStore(db)
-	ticket, exp, err := s.Issue("hash1", "run1", "node1", 5173, PreviewPurposeVNC)
+	ticket, exp, err := s.Issue("hash1", "run1", "node1", 5173, models.PreviewPurposeVNC)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestTicketStoreIssueLookupInvalidate(t *testing.T) {
 		t.Fatalf("ticket=%q exp=%v", ticket, exp)
 	}
 	claims, ok := s.Lookup(ticket)
-	if !ok || claims.Port != 5173 || claims.Purpose != PreviewPurposeVNC {
+	if !ok || claims.Port != 5173 || claims.Purpose != models.PreviewPurposeVNC {
 		t.Fatalf("lookup: ok=%v %+v", ok, claims)
 	}
 	if _, ok := s.Lookup("deadbeefdeadbeefdeadbeefdeadbeef"); ok {
@@ -43,10 +43,10 @@ func TestTicketStoreIssueLookupInvalidate(t *testing.T) {
 }
 
 func TestInferPreviewMode(t *testing.T) {
-	if InferPreviewMode("API · 8080") != PreviewPurposeVNC {
+	if InferPreviewMode("API · 8080") != string(models.PreviewPurposeVNC) {
 		t.Fatal("api")
 	}
-	if InferPreviewMode("Web · 5173") != PreviewPurposeVNC {
+	if InferPreviewMode("Web · 5173") != string(models.PreviewPurposeVNC) {
 		t.Fatal("vnc")
 	}
 }
@@ -62,17 +62,17 @@ func TestTicketStoreVNCTicketNeedsNoPort(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := NewTicketStore(db)
-	ticket, _, err := s.Issue("hash1", "run1", "node1", 0, PreviewPurposeVNC)
+	ticket, _, err := s.Issue("hash1", "run1", "node1", 0, models.PreviewPurposeVNC)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if claims, ok := s.Lookup(ticket); !ok || claims.Port != 0 || claims.RunID != "run1" {
 		t.Fatalf("lookup: ok=%v %+v", ok, claims)
 	}
-	if _, _, err := s.Issue("hash1", "run1", "node1", 0, PreviewPurposeAPI); err == nil {
+	if _, _, err := s.Issue("hash1", "run1", "node1", 0, models.PreviewPurposeAPI); err == nil {
 		t.Fatal("api ticket needs a port")
 	}
-	if _, _, err := s.Issue("hash1", "run1", "node1", -1, PreviewPurposeVNC); err == nil {
+	if _, _, err := s.Issue("hash1", "run1", "node1", -1, models.PreviewPurposeVNC); err == nil {
 		t.Fatal("negative port")
 	}
 }

@@ -36,7 +36,7 @@ func TestNewProviderRegistryBuildsAllBackends(t *testing.T) {
 	if reg.Name() != "registry" {
 		t.Fatalf("Name = %q, want registry", reg.Name())
 	}
-	for _, b := range []AcpBackend{BackendCursor, BackendClaudeCode, BackendCodeBuddy, BackendTrae, BackendOpenCode, BackendCodex, BackendDeepSeekHarness, BackendKimiCode} {
+	for _, b := range []models.AcpBackend{models.AcpBackendCursor, models.AcpBackendClaudeCode, models.AcpBackendCodeBuddy, models.AcpBackendTrae, models.AcpBackendOpenCode, models.AcpBackendCodex, models.AcpBackendDeepSeekHarness, models.AcpBackendKimiCode} {
 		p, ok := reg.providers[b]
 		if !ok || p == nil {
 			t.Fatalf("missing provider for backend %q", b)
@@ -71,15 +71,15 @@ func TestProviderRegistryRouting(t *testing.T) {
 
 	cases := []struct {
 		profile string
-		want    AcpBackend
+		want    models.AcpBackend
 	}{
-		{"cur", BackendCursor},
-		{"cc", BackendClaudeCode},
-		{"cb", BackendCodeBuddy},
-		{"tr", BackendTrae},
-		{"cx", BackendCodex},
-		{"dsh", BackendDeepSeekHarness},
-		{"sub/cc", BackendClaudeCode}, // filepath.Base strips traversal → cc
+		{"cur", models.AcpBackendCursor},
+		{"cc", models.AcpBackendClaudeCode},
+		{"cb", models.AcpBackendCodeBuddy},
+		{"tr", models.AcpBackendTrae},
+		{"cx", models.AcpBackendCodex},
+		{"dsh", models.AcpBackendDeepSeekHarness},
+		{"sub/cc", models.AcpBackendClaudeCode}, // filepath.Base strips traversal → cc
 	}
 	for _, tc := range cases {
 		req := reqFor(tc.profile)
@@ -117,7 +117,7 @@ func TestProviderRegistryNoProfilesRoot(t *testing.T) {
 func TestProviderRegistryProviderForMissingBackend(t *testing.T) {
 	host := mcp.NewHost(newMemStore())
 	reg := NewProviderRegistry(host, Options{InstallationID: testInstallationID})
-	delete(reg.providers, BackendTrae)
+	delete(reg.providers, models.AcpBackendTrae)
 	root := t.TempDir()
 	writeProfileInto(t, root, "tr", `{"inheritModel":false,"acpBackend":"trae"}`)
 	reg.profilesRoot = root

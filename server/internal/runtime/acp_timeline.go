@@ -158,11 +158,11 @@ func mergeTurnEvents(prev, incoming []models.AcpEvent) []models.AcpEvent {
 func eventRails(events []models.AcpEvent) (message, thought string) {
 	for _, ev := range events {
 		switch ev.Kind {
-		case "message":
+		case models.AcpKindMessage:
 			if ev.Text != "" {
 				message = ev.Text
 			}
-		case "thought":
+		case models.AcpKindThought:
 			if ev.Text != "" {
 				thought = ev.Text
 			}

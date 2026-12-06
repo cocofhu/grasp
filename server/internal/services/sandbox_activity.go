@@ -14,7 +14,7 @@ func (s *SandboxService) TouchActivity(id uint) {
 	if s == nil || id == 0 {
 		return
 	}
-	_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND status NOT IN ?", id, []string{"saving", "stopped", "deleting"}).
+	_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND status NOT IN ?", id, []string{string(models.SandboxStatusSaving), string(models.SandboxStatusStopped), string(models.SandboxStatusDeleting)}).
 		Update("last_active_at", time.Now()).Error
 }
 
@@ -34,7 +34,7 @@ func (s *SandboxService) MarkModelActivity(id uint) {
 	s.mu.Lock()
 	s.modelActive[id] = now
 	s.mu.Unlock()
-	_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND status <> ?", id, "deleting").
+	_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND status <> ?", id, models.SandboxStatusDeleting).
 		Updates(map[string]any{"model_active_at": now, "last_active_at": now}).Error
 }
 
@@ -109,19 +109,19 @@ func (s *SandboxService) idleReclaimExempt(ctx context.Context, row *models.Sand
 		kind = k
 		s.mu.Lock()
 		if s.recoveryKinds == nil {
-			s.recoveryKinds = map[uint]string{}
+			s.recoveryKinds = map[uint]models.SandboxRecoveryKind{}
 		}
 		s.recoveryKinds[row.ID] = kind
 		s.mu.Unlock()
 	}
-	return kind != "snapshot"
+	return kind != models.SandboxRecoveryKindSnapshot
 }
 
 // knownIdleReclaimExempt is idleReclaimExempt without a gateway call; an
 // unresolved kind reads as reclaimable.
 func (s *SandboxService) knownIdleReclaimExempt(row *models.Sandbox) bool {
 	kind, ok := s.cachedRecoveryKind(row)
-	return ok && kind != "snapshot"
+	return ok && kind != models.SandboxRecoveryKindSnapshot
 }
 
 // RunsIdleReclaimExempt reports runs whose every sandbox is known to be
@@ -149,8 +149,8 @@ func (s *SandboxService) RunsIdleReclaimExempt(runIDs []string) map[string]bool 
 	return out
 }
 
-func (s *SandboxService) cachedRecoveryKind(row *models.Sandbox) (string, bool) {
-	if row.RecoveryKind != "" {
+func (s *SandboxService) cachedRecoveryKind(row *models.Sandbox) (models.SandboxRecoveryKind, bool) {
+	if row.RecoveryKind != models.SandboxRecoveryKindUnset {
 		return row.RecoveryKind, true
 	}
 	s.mu.Lock()
@@ -165,9 +165,9 @@ func (s *SandboxService) keepAlive(row *models.Sandbox) bool {
 	var n int64
 	var err error
 	switch {
-	case row.Purpose == SandboxPurposeSolo:
+	case row.Purpose == models.SandboxPurposeSolo:
 		err = s.db.Model(&models.SoloSession{}).Where("sandbox_id = ? AND keep_alive = ?", row.ID, true).Count(&n).Error
-	case row.Purpose == "run" && row.RunID != "":
+	case row.Purpose == models.SandboxPurposeRun && row.RunID != "":
 		err = s.db.Model(&models.Run{}).Where("id = ? AND keep_alive = ?", row.RunID, true).Count(&n).Error
 	default:
 		return false

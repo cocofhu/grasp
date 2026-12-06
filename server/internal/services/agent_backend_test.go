@@ -2,23 +2,24 @@ package services
 
 import (
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/models"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
 func TestNormalizeAcpBackend(t *testing.T) {
-	cases := map[string]string{
-		"cursor":           AcpBackendCursor,
-		"claude_code":      AcpBackendClaudeCode,
-		"codebuddy":        AcpBackendCodeBuddy,
-		"trae":             AcpBackendTrae,
-		"opencode":         AcpBackendOpenCode,
-		"codex":            AcpBackendCodex,
-		"deepseek_harness": AcpBackendDeepSeekHarness,
-		"kimi_code":        AcpBackendKimiCode,
+	cases := map[string]models.AcpBackend{
+		"cursor":           models.AcpBackendCursor,
+		"claude_code":      models.AcpBackendClaudeCode,
+		"codebuddy":        models.AcpBackendCodeBuddy,
+		"trae":             models.AcpBackendTrae,
+		"opencode":         models.AcpBackendOpenCode,
+		"codex":            models.AcpBackendCodex,
+		"deepseek_harness": models.AcpBackendDeepSeekHarness,
+		"kimi_code":        models.AcpBackendKimiCode,
 		"":                 "",
-		"  trae  ":         AcpBackendTrae,
+		"  trae  ":         models.AcpBackendTrae,
 		"CURSOR":           "", // case-sensitive
 		"bogus":            "",
 	}
@@ -30,16 +31,16 @@ func TestNormalizeAcpBackend(t *testing.T) {
 }
 
 func TestDefaultConfigRootForBackend(t *testing.T) {
-	cases := map[string]string{
-		AcpBackendCursor:          "/root/.cursor",
-		AcpBackendClaudeCode:      "/root/.claude",
-		AcpBackendCodeBuddy:       "/root/.codebuddy",
-		AcpBackendTrae:            "/root/.trae",
-		AcpBackendOpenCode:        "/root/.config/opencode",
-		AcpBackendCodex:           "/root/.codex",
-		AcpBackendDeepSeekHarness: "/root/.dsh",
-		AcpBackendKimiCode:        "/root/.kimi-code",
-		"unknown":                 "/root/.cursor",
+	cases := map[models.AcpBackend]string{
+		models.AcpBackendCursor:          "/root/.cursor",
+		models.AcpBackendClaudeCode:      "/root/.claude",
+		models.AcpBackendCodeBuddy:       "/root/.codebuddy",
+		models.AcpBackendTrae:            "/root/.trae",
+		models.AcpBackendOpenCode:        "/root/.config/opencode",
+		models.AcpBackendCodex:           "/root/.codex",
+		models.AcpBackendDeepSeekHarness: "/root/.dsh",
+		models.AcpBackendKimiCode:        "/root/.kimi-code",
+		"unknown":                        "/root/.cursor",
 	}
 	for backend, want := range cases {
 		if got := DefaultConfigRootForBackend(backend); got != want {
@@ -57,18 +58,18 @@ func TestSaveGetBackendConfigRoot(t *testing.T) {
 
 	cases := []struct {
 		name        string
-		backend     string
+		backend     models.AcpBackend
 		wantRoot    string
-		wantBackend string
+		wantBackend models.AcpBackend
 	}{
-		{"cursor-agent", AcpBackendCursor, "/root/.cursor", AcpBackendCursor},
-		{"claude-agent", AcpBackendClaudeCode, "/root/.claude", AcpBackendClaudeCode},
-		{"buddy-agent", AcpBackendCodeBuddy, "/root/.codebuddy", AcpBackendCodeBuddy},
-		{"trae-agent", AcpBackendTrae, "/root/.trae", AcpBackendTrae},
-		{"opencode-agent", AcpBackendOpenCode, "/root/.config/opencode", AcpBackendOpenCode},
-		{"codex-agent", AcpBackendCodex, "/root/.codex", AcpBackendCodex},
-		{"dsh-agent", AcpBackendDeepSeekHarness, "/root/.dsh", AcpBackendDeepSeekHarness},
-		{"kimi-agent", AcpBackendKimiCode, "/root/.kimi-code", AcpBackendKimiCode},
+		{"cursor-agent", models.AcpBackendCursor, "/root/.cursor", models.AcpBackendCursor},
+		{"claude-agent", models.AcpBackendClaudeCode, "/root/.claude", models.AcpBackendClaudeCode},
+		{"buddy-agent", models.AcpBackendCodeBuddy, "/root/.codebuddy", models.AcpBackendCodeBuddy},
+		{"trae-agent", models.AcpBackendTrae, "/root/.trae", models.AcpBackendTrae},
+		{"opencode-agent", models.AcpBackendOpenCode, "/root/.config/opencode", models.AcpBackendOpenCode},
+		{"codex-agent", models.AcpBackendCodex, "/root/.codex", models.AcpBackendCodex},
+		{"dsh-agent", models.AcpBackendDeepSeekHarness, "/root/.dsh", models.AcpBackendDeepSeekHarness},
+		{"kimi-agent", models.AcpBackendKimiCode, "/root/.kimi-code", models.AcpBackendKimiCode},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -119,7 +120,7 @@ func TestSaveExplicitConfigRootWins(t *testing.T) {
 	s := NewAgentService(root)
 	if err := s.Save(Agent{
 		Name:       "pinned",
-		AcpBackend: AcpBackendClaudeCode,
+		AcpBackend: models.AcpBackendClaudeCode,
 		Layout:     AgentLayout{ConfigRoot: "/custom/home"},
 		Files:      []AgentFile{{Path: "rules/a.md", Content: "# a"}},
 	}); err != nil {
@@ -132,7 +133,7 @@ func TestSaveExplicitConfigRootWins(t *testing.T) {
 	if got.Layout.ConfigRoot != "/custom/home" {
 		t.Fatalf("ConfigRoot = %q, want /custom/home", got.Layout.ConfigRoot)
 	}
-	if got.AcpBackend != AcpBackendClaudeCode {
+	if got.AcpBackend != models.AcpBackendClaudeCode {
 		t.Fatalf("AcpBackend = %q, want claude_code", got.AcpBackend)
 	}
 }

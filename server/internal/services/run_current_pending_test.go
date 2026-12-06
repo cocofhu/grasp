@@ -16,7 +16,7 @@ func pendingAutoGraph() models.Graph {
 	}}
 }
 
-func pendingAutoRun(id, status string, visit uint) models.Run {
+func pendingAutoRun(id string, status models.RunStatus, visit uint) models.Run {
 	return models.Run{
 		ID: id, WorkflowID: "wf", Status: status, Graph: pendingAutoGraph(),
 		Checkpoints: map[string]map[string]any{
@@ -56,7 +56,7 @@ func TestCurrentNodesReportsPendingAutoSuccessor(t *testing.T) {
 
 	for _, r := range []models.Run{stored, storedRunning} {
 		cn, ok := s.CurrentNodes([]models.Run{r})[r.ID]
-		if !ok || cn.ID != "impl" || cn.Name != "实现" || cn.Kind != CurrentKindAgent || cn.Mode != models.NodeModeAuto || cn.State != CurrentStateEntering {
+		if !ok || cn.ID != "impl" || cn.Name != "实现" || cn.Kind != CurrentKindAgent || cn.Mode != models.NodeModeAuto || cn.State != models.NodeStateEntering {
 			t.Fatalf("status %s: got %+v ok=%v", r.Status, cn, ok)
 		}
 	}
@@ -66,7 +66,7 @@ func TestCurrentNodesPendingAutoYieldsToRealState(t *testing.T) {
 	db := newTestDB(t)
 	s := NewRunService(db)
 	g := pendingAutoGraph()
-	mk := func(id, status string) {
+	mk := func(id string, status models.RunStatus) {
 		db.Create(&models.Run{ID: id, WorkflowID: "wf", Status: status, Graph: g, StartedAt: time.Now().UTC()})
 	}
 	mk("moved", "waiting_human")
@@ -127,17 +127,17 @@ func TestCurrentNodesPendingAutoYieldsToRealState(t *testing.T) {
 	db.Where("id IN ?", []string{"moved", "failed-confirm", "gate", "review", "reopened", "done", "gap", "branch"}).Find(&runs)
 	got := s.CurrentNodes(runs)
 	want := map[string][4]string{
-		"moved":          {"impl", CurrentKindAgent, models.NodeModeAuto, "running"},
-		"failed-confirm": {"clarify", CurrentKindClarify, models.NodeModeManual, "waiting_human"},
-		"gate":           {"gate", CurrentKindGate, models.NodeModeManual, "waiting_human"},
-		"review":         {"impl", CurrentKindReview, models.NodeModeManual, "waiting_human"},
-		"reopened":       {"clarify", CurrentKindClarify, models.NodeModeManual, "waiting_human"},
-		"gap":            {"impl", CurrentKindAgent, models.NodeModeAuto, CurrentStateEntering},
-		"branch":         {"clarify", CurrentKindClarify, models.NodeModeManual, "waiting_human"},
+		"moved":          {"impl", string(CurrentKindAgent), string(models.NodeModeAuto), "running"},
+		"failed-confirm": {"clarify", string(CurrentKindClarify), string(models.NodeModeManual), "waiting_human"},
+		"gate":           {"gate", string(CurrentKindGate), string(models.NodeModeManual), "waiting_human"},
+		"review":         {"impl", string(CurrentKindReview), string(models.NodeModeManual), "waiting_human"},
+		"reopened":       {"clarify", string(CurrentKindClarify), string(models.NodeModeManual), "waiting_human"},
+		"gap":            {"impl", string(CurrentKindAgent), string(models.NodeModeAuto), string(models.NodeStateEntering)},
+		"branch":         {"clarify", string(CurrentKindClarify), string(models.NodeModeManual), "waiting_human"},
 	}
 	for id, w := range want {
 		cn, ok := got[id]
-		if !ok || cn.ID != w[0] || cn.Kind != w[1] || cn.Mode != w[2] || cn.State != w[3] {
+		if !ok || cn.ID != w[0] || string(cn.Kind) != w[1] || string(cn.Mode) != w[2] || string(cn.State) != w[3] {
 			t.Fatalf("%s: got %+v ok=%v, want %v", id, cn, ok, w)
 		}
 	}
@@ -168,7 +168,7 @@ func TestCurrentNodesRetainsWaitingVisitWhileRunIsRunning(t *testing.T) {
 			want: CurrentNode{ID: "impl", Name: "实现", Iteration: 2, Kind: CurrentKindReview, Mode: models.NodeModeManual, State: "waiting_human"},
 		},
 		{
-			name: "takeover", node: "impl", mode: models.NodeModeManual,
+			name: "takeover", node: "impl", mode: string(models.NodeModeManual),
 			want: CurrentNode{ID: "impl", Name: "实现", Iteration: 2, Kind: CurrentKindTakeover, Mode: models.NodeModeManual, State: "waiting_human"},
 		},
 		{
@@ -196,19 +196,19 @@ func TestCurrentNodesRetainsWaitingVisitWhileRunIsRunning(t *testing.T) {
 		if status == "" {
 			status = "running"
 		}
-		run := models.Run{ID: tc.name, WorkflowID: "wf", Status: status, Graph: pendingAutoGraph()}
+		run := models.Run{ID: tc.name, WorkflowID: "wf", Status: models.RunStatus(status), Graph: pendingAutoGraph()}
 		if tc.staleMark {
 			old := models.StateRun{RunID: run.ID, NodeID: "clarify", Iteration: 1, Status: "completed"}
 			if err := db.Create(&old).Error; err != nil {
 				t.Fatal(err)
 			}
-			run.Checkpoints = pendingAutoRun(run.ID, status, old.ID).Checkpoints
+			run.Checkpoints = pendingAutoRun(run.ID, run.Status, old.ID).Checkpoints
 		}
 		if err := db.Create(&run).Error; err != nil {
 			t.Fatal(err)
 		}
 		if tc.node != "" {
-			visit := models.StateRun{RunID: run.ID, NodeID: tc.node, Iteration: 2, Status: "waiting_human", Mode: tc.mode}
+			visit := models.StateRun{RunID: run.ID, NodeID: tc.node, Iteration: 2, Status: "waiting_human", Mode: models.NodeMode(tc.mode)}
 			if err := db.Create(&visit).Error; err != nil {
 				t.Fatal(err)
 			}

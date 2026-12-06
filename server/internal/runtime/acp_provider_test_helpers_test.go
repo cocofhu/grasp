@@ -3,6 +3,7 @@ package runtime
 import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 const testInstallationID = "fixture-installation"
@@ -21,7 +22,7 @@ func withTestProviderDefaults(opts Options) Options {
 // newACPProvider builds a Cursor-backend ACP provider for tests.
 // Production wiring uses NewProviderRegistry → newBaseACPProvider.
 func newACPProvider(host *mcp.Host, opts Options) ExecProvider {
-	return newBaseACPProvider(host, withTestProviderDefaults(opts), BackendCursor)
+	return newBaseACPProvider(host, withTestProviderDefaults(opts), models.AcpBackendCursor)
 }
 
 // testModelBinding supplies an explicit saved model fixture for each test CLI.

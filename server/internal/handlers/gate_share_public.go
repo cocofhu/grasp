@@ -68,7 +68,7 @@ type publicQueueRequest struct {
 	lane          string
 }
 
-func (h *Handlers) publicRateLimit(c *gin.Context, bucket string) bool {
+func (h *Handlers) publicRateLimit(c *gin.Context, bucket gateshare.RateBucket) bool {
 	if h.GateShareLimiter == nil {
 		return true
 	}
@@ -178,10 +178,10 @@ func (h *Handlers) PublicGateUpstream(c *gin.Context) {
 	upName, upContent := h.publicUpstreamArtifact(lookup.Link.RunID, structName)
 	up := gateshare.SanitizeUpstream(upName, upContent)
 	if up == nil {
-		c.JSON(http.StatusOK, gin.H{"status": "active", "upstream": nil})
+		c.JSON(http.StatusOK, gin.H{"status": models.ShareLinkStateActive, "upstream": nil})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "active", "upstream": up})
+	c.JSON(http.StatusOK, gin.H{"status": models.ShareLinkStateActive, "upstream": up})
 }
 
 func (h *Handlers) PublicGateReply(c *gin.Context) {
@@ -213,10 +213,7 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 	}
 	lookup, st, err := h.GateShare.LookupByToken(token)
 	if err != nil || lookup == nil || st != models.ShareLinkStateActive {
-		if st == "" {
-			st = "invalid"
-		}
-		c.JSON(http.StatusOK, gin.H{"status": st})
+		c.JSON(http.StatusOK, gin.H{"status": publicShareStatus(st)})
 		return
 	}
 	if !gateshare.Allow(lookup.Link.PermissionPreset, gateshare.ActionReply) {
@@ -256,7 +253,7 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 			h.writePublicReactErr(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"status": "accepted", "kind": models.ShareLinkKindReview, "live": publicLiveSession(sess)})
+		c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "kind": models.ShareLinkKindReview, "live": publicLiveSession(sess)})
 		return
 	}
 	text := strings.TrimSpace(body.Text)
@@ -277,21 +274,21 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 			h.writePublicReactErr(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"status": "accepted", "kind": models.ShareLinkKindReview})
+		c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "kind": models.ShareLinkKindReview})
 		return
 	}
 	if err := h.Eng.GateReactReviseIDAs(owner, lookup.Link.RunID, lookup.Link.NodeID, body.ClientMessageID, text, body.Images, body.Annotations, refs...); err != nil {
 		h.writePublicReactErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "accepted", "kind": models.ShareLinkKindHumanGate})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "kind": models.ShareLinkKindHumanGate})
 }
 
 func (h *Handlers) publicVisitorReply(c *gin.Context, lookup *gateshare.LookupResult, lane, owner, text string, body publicReplyBody) {
 	kind := publicShareKind(lookup)
 	t := engine.VisitorTarget{
 		LinkID: lookup.Link.ID, RunID: lookup.Link.RunID, Lane: lane, Owner: owner,
-		ProducerID: lookup.Link.NodeID, Source: "node", ClientMessageID: body.ClientMessageID,
+		ProducerID: lookup.Link.NodeID, Source: string(models.ReviewTurnSourceNode), ClientMessageID: body.ClientMessageID,
 	}
 	if kind != models.ShareLinkKindReview {
 		producerID, alive := h.Eng.GateReactInfo(lookup.Link.RunID, lookup.Link.NodeID)
@@ -299,7 +296,7 @@ func (h *Handlers) publicVisitorReply(c *gin.Context, lookup *gateshare.LookupRe
 			writePublicError(c, errPublicSessionCold, gin.H{"status": "cold"})
 			return
 		}
-		t.ProducerID, t.Source, t.GateNodeID = producerID, "gate", lookup.Link.NodeID
+		t.ProducerID, t.Source, t.GateNodeID = producerID, string(models.ReviewTurnSourceGate), lookup.Link.NodeID
 	}
 	if _, err := h.Eng.EnqueueVisitorTurn(t, text, body.Images, body.Annotations); err != nil {
 		if writeVisitorsFull(c, err) {
@@ -308,7 +305,7 @@ func (h *Handlers) publicVisitorReply(c *gin.Context, lookup *gateshare.LookupRe
 		h.writePublicReactErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "accepted", "kind": kind})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "kind": kind})
 }
 
 func (h *Handlers) PublicGateCancel(c *gin.Context) {
@@ -336,10 +333,7 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 	}
 	lookup, st, err := h.GateShare.LookupByToken(token)
 	if err != nil || lookup == nil || st != models.ShareLinkStateActive {
-		if st == "" {
-			st = "invalid"
-		}
-		c.JSON(http.StatusOK, gin.H{"status": st})
+		c.JSON(http.StatusOK, gin.H{"status": publicShareStatus(st)})
 		return
 	}
 	if !gateshare.Allow(lookup.Link.PermissionPreset, gateshare.ActionCancel) {
@@ -361,7 +355,7 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 			h.writePublicReactErr(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"status": "ok", "kind": kind})
+		c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "kind": kind})
 		return
 	}
 	if kind == models.ShareLinkKindReview {
@@ -375,7 +369,7 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 			h.writePublicReactErr(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"status": "ok", "kind": models.ShareLinkKindReview})
+		c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "kind": models.ShareLinkKindReview})
 		return
 	}
 	producerID, alive := h.Eng.GateReactInfo(lookup.Link.RunID, lookup.Link.NodeID)
@@ -387,7 +381,7 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 		h.writePublicReactErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "kind": models.ShareLinkKindHumanGate})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "kind": models.ShareLinkKindHumanGate})
 }
 
 func (h *Handlers) publicShareQueueTarget(lookup *gateshare.LookupResult) (runID, nodeID string, err error) {
@@ -429,10 +423,7 @@ func (h *Handlers) openPublicQueueRequest(c *gin.Context, denied *apperr.Error, 
 	}
 	lookup, st, err := h.GateShare.LookupByToken(token)
 	if err != nil || lookup == nil || st != models.ShareLinkStateActive {
-		if st == "" {
-			st = "invalid"
-		}
-		c.JSON(http.StatusOK, gin.H{"status": st})
+		c.JSON(http.StatusOK, gin.H{"status": publicShareStatus(st)})
 		return req, false
 	}
 	for _, action := range actions {
@@ -467,7 +458,7 @@ func (h *Handlers) PublicGateQueueRemove(c *gin.Context) {
 		h.writePublicReactErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "kind": publicShareKind(q.lookup)})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "kind": publicShareKind(q.lookup)})
 }
 
 // PublicGateQueueSteer handles one waiting item now. Steering may interrupt
@@ -488,7 +479,7 @@ func (h *Handlers) PublicGateQueueSteer(c *gin.Context) {
 		h.writePublicReactErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "steer": outcome, "kind": publicShareKind(q.lookup)})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "steer": outcome, "kind": publicShareKind(q.lookup)})
 }
 
 func (h *Handlers) PublicGateQueueReorder(c *gin.Context) {
@@ -506,7 +497,7 @@ func (h *Handlers) PublicGateQueueReorder(c *gin.Context) {
 		h.writePublicReactErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "kind": publicShareKind(q.lookup)})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "kind": publicShareKind(q.lookup)})
 }
 
 func (h *Handlers) writePublicReactErr(c *gin.Context, err error) {
@@ -518,10 +509,10 @@ func (h *Handlers) writePublicReactErr(c *gin.Context, err error) {
 		return
 	}
 	if errors.Is(err, engine.ErrReactAlreadyDone) {
-		writePublicError(c, apperr.New(http.StatusOK, apperr.AlreadyDone, "session has already ended", nil), gin.H{"status": "used"})
+		writePublicError(c, apperr.New(http.StatusOK, apperr.AlreadyDone, "session has already ended", nil), gin.H{"status": models.ShareLinkStateUsed})
 		return
 	}
-	writePublicOperationError(c, err, errPublicReactFailed, apperr.ReactFailed)
+	writePublicOperationError(c, err, errPublicReactFailed, string(apperr.ReactFailed))
 }
 
 func (h *Handlers) PublicGateDecide(c *gin.Context) {
@@ -598,7 +589,7 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 			return
 		}
 		if errors.Is(err, gateshare.ErrActionConflict) && res != nil {
-			writeLegacyError(c, apperr.New(http.StatusConflict, apperr.ShareDecisionConflict, "This link has already been used for a different decision", nil), "conflict", gin.H{"status": "used", "action": res.Action})
+			writeLegacyError(c, apperr.New(http.StatusConflict, apperr.ShareDecisionConflict, "This link has already been used for a different decision", nil), "conflict", gin.H{"status": models.ShareLinkStateUsed, "action": res.Action})
 			return
 		}
 		if errors.Is(err, gateshare.ErrNotActive) && res != nil {
@@ -646,14 +637,21 @@ func (h *Handlers) PublicGateApprovalPage(c *gin.Context) {
 	c.Data(http.StatusOK, "text/html; charset=utf-8", b)
 }
 
-func publicShareKind(lookup *gateshare.LookupResult) string {
+func publicShareStatus(state models.ShareLinkState) string {
+	if state == models.ShareLinkStateUnset {
+		return "invalid"
+	}
+	return string(state)
+}
+
+func publicShareKind(lookup *gateshare.LookupResult) models.ShareLinkKind {
 	if lookup == nil {
 		return models.ShareLinkKindHumanGate
 	}
-	if strings.TrimSpace(lookup.Kind) == models.ShareLinkKindReview {
+	if models.ShareLinkKind(strings.TrimSpace(string(lookup.Kind))) == models.ShareLinkKindReview {
 		return models.ShareLinkKindReview
 	}
-	if strings.TrimSpace(lookup.Link.Kind) == models.ShareLinkKindReview {
+	if models.ShareLinkKind(strings.TrimSpace(string(lookup.Link.Kind))) == models.ShareLinkKindReview {
 		return models.ShareLinkKindReview
 	}
 	return models.ShareLinkKindHumanGate
@@ -663,7 +661,7 @@ func (h *Handlers) publicReviewDecide(c *gin.Context, lookup *gateshare.LookupRe
 	if action == "" {
 		action = "confirm"
 	}
-	if action != "confirm" && action != "pass" {
+	if action != string(models.GateActionKeywordConfirm) && action != string(models.GateActionKeywordPass) {
 		writePublicError(c, errPublicUnsupportedAction, nil)
 		return
 	}
@@ -674,15 +672,15 @@ func (h *Handlers) publicReviewDecide(c *gin.Context, lookup *gateshare.LookupRe
 			return
 		}
 		if errors.Is(err, gateshare.ErrReviewBusy) {
-			writePublicError(c, apperr.New(http.StatusOK, apperr.ReviewBusy, "a review is in progress", nil), gin.H{"status": "busy"})
+			writePublicError(c, apperr.New(http.StatusOK, apperr.ReviewBusy, "a review is in progress", nil), gin.H{"status": models.ExternalResumeStatusBusy})
 			return
 		}
 		if errors.Is(err, gateshare.ErrReviewValidation) {
-			writePublicError(c, apperr.New(http.StatusOK, apperr.ReviewValidationFailed, "artifact validation failed; the link is still valid", nil), gin.H{"status": "validation_failed"})
+			writePublicError(c, apperr.New(http.StatusOK, apperr.ReviewValidationFailed, "artifact validation failed; the link is still valid", nil), gin.H{"status": models.ExternalResumeStatusValidationFailed})
 			return
 		}
 		if errors.Is(err, gateshare.ErrActionConflict) && res != nil {
-			writeLegacyError(c, apperr.New(http.StatusConflict, apperr.ShareDecisionConflict, "This link has already been used for a different decision", nil), "conflict", gin.H{"status": "used", "action": res.Action})
+			writeLegacyError(c, apperr.New(http.StatusConflict, apperr.ShareDecisionConflict, "This link has already been used for a different decision", nil), "conflict", gin.H{"status": models.ExternalResumeStatusUsed, "action": res.Action})
 			return
 		}
 		if errors.Is(err, gateshare.ErrNotActive) && res != nil {
@@ -754,7 +752,7 @@ func (h *Handlers) publicReviewExtras(lookup *gateshare.LookupResult, lane, visu
 	}
 	if lookup.Node != nil && lookup.Node.Caps.CanPreview() {
 		ex.Preview = h.publicAppPreview(runID, nodeID)
-		if ex.ProductKind == "" {
+		if ex.ProductKind == gateshare.ProductKindUnset {
 			ex.ProductKind = gateshare.ProductKindAppPreview
 		}
 	}
@@ -880,15 +878,15 @@ func (h *Handlers) publicGateArtifacts(lookup *gateshare.LookupResult) (visualHT
 		if !ok || a.PrivateFile {
 			continue
 		}
-		kind := strings.ToLower(strings.TrimSpace(it.Kind))
+		kind := models.ArtifactKind(strings.ToLower(strings.TrimSpace(string(it.Kind))))
 		name := strings.ToLower(it.Name)
-		if kind == "html" || name == "page.html" || strings.HasSuffix(name, ".html") {
+		if kind == models.ArtifactKindHTML || name == "page.html" || strings.HasSuffix(name, ".html") {
 			if visualHTML == "" {
 				visualHTML = a.Content
 			}
 			continue
 		}
-		if structContent == "" && (kind == "json" || strings.HasSuffix(name, ".json")) {
+		if structContent == "" && (kind == models.ArtifactKindJSON || strings.HasSuffix(name, ".json")) {
 			structName = it.Name
 			structContent = a.Content
 		}

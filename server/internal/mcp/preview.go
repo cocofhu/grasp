@@ -18,6 +18,10 @@ import (
 )
 
 const (
+	loopbackHostLocalhost = "localhost"
+)
+
+const (
 	PreviewKindPort = "port"
 	PreviewKindURL  = "url"
 )
@@ -185,7 +189,7 @@ func allLoopback(addrs []string) bool {
 			host = host[:i]
 		}
 		ip := net.ParseIP(host)
-		if host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		if host != loopbackHostLocalhost && (ip == nil || !ip.IsLoopback()) {
 			return false
 		}
 	}
@@ -265,7 +269,7 @@ func ValidatePreviewURL(raw string) (string, error) {
 		return "", fmt.Errorf("invalid url: %w", err)
 	}
 	scheme := strings.ToLower(u.Scheme)
-	if scheme != "http" && scheme != "https" {
+	if scheme != httpSchemeHTTP && scheme != httpSchemeHTTPS {
 		return "", fmt.Errorf("url scheme must be http or https")
 	}
 	if !u.IsAbs() || strings.TrimSpace(u.Host) == "" {
@@ -828,7 +832,7 @@ func (h *Host) annotatePreviewTransport(p PreviewPort) PreviewPort {
 	if !h.previewDirect(p.RunID, p.NodeID) {
 		return p
 	}
-	p.Mode = "direct"
+	p.Mode = string(PreviewModeDirect)
 	exp := h.previewExposer(p.SandboxName)
 	// A registration bound under another strategy waits for the next
 	// set_preview. Rows from before #1368 carry no strategy; only the

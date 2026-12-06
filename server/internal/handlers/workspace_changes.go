@@ -33,7 +33,7 @@ func (h *Handlers) RunWorkspaceChanges(c *gin.Context) {
 		return
 	}
 	iteration, _ := strconv.Atoi(c.Query("iteration"))
-	live := run.Status != "completed" && run.Status != "failed" && run.Status != "cancelled"
+	live := run.Status != models.RunStatusCompleted && run.Status != models.RunStatusFailed && run.Status != models.RunStatusCancelled
 	h.serveWorkspaceChanges(c, workspacechanges.Scope{
 		Kind: models.WorkspaceChangesRun, OwnerID: run.ID, Repos: run.Repos,
 		NodeID: c.Query("nodeId"), Iteration: iteration,
@@ -56,13 +56,13 @@ func (h *Handlers) serveWorkspaceChanges(c *gin.Context, scope workspacechanges.
 		c.JSON(http.StatusOK, file)
 		return
 	}
-	turn := c.Query("scope") == "turn"
+	turn := c.Query("scope") == string(workspaceChangeQueryScopeTurn)
 	workspace := c.Query("workspace")
 	var current *models.Sandbox
 	if live && !turn && h.Sbx != nil && len(scope.Repos) > 0 {
 		current, _ = h.Sbx.WorkspaceForChanges(ctx, scope, workspace)
 	}
-	canRefresh := current != nil && current.Status == "running" && !current.CleanupPending
+	canRefresh := current != nil && current.Status == models.SandboxStatusRunning && !current.CleanupPending
 	if c.Request.Method == http.MethodPost {
 		if !canRefresh {
 			writeWorkspaceChangesError(c, workspacechanges.ErrUnavailable)

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"github.com/cocofhu/grasp/internal/models"
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/gateshare"
@@ -59,5 +60,5 @@ func (h *Handlers) RevokeReviewShareLink(c *gin.Context) {
 		writeShareErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "revoked"})
+	c.JSON(http.StatusOK, gin.H{"status": models.ShareLinkStateRevoked})
 }

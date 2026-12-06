@@ -15,6 +15,11 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+const (
+	httpSchemeHTTP  = "http"
+	httpSchemeHTTPS = "https"
+)
+
 const mcpSessionHeader = "Mcp-Session-Id"
 
 // Session and stream state is protected by Host.mu. A session may reconnect,
@@ -42,7 +47,7 @@ func (h *Host) ServeRunHTTP(w http.ResponseWriter, r *http.Request, runID, token
 	// endpoint's origin rather than an unrelated site (DNS rebinding defense).
 	if origin := r.Header.Get("Origin"); origin != "" {
 		u, err := url.Parse(origin)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !strings.EqualFold(u.Host, r.Host) || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		if err != nil || (u.Scheme != httpSchemeHTTP && u.Scheme != httpSchemeHTTPS) || !strings.EqualFold(u.Host, r.Host) || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
 			http.Error(w, "invalid Origin", http.StatusForbidden)
 			return
 		}
@@ -72,7 +77,7 @@ func (h *Host) ServeRunHTTP(w http.ResponseWriter, r *http.Request, runID, token
 		}
 		status, resp := h.ServeRPC(runID, token, body)
 		var req rpcRequest
-		if json.Unmarshal(body, &req) == nil && req.Method == "initialize" && status == http.StatusOK {
+		if json.Unmarshal(body, &req) == nil && req.Method == string(rpcMethodInitialize) && status == http.StatusOK {
 			w.Header().Set(mcpSessionHeader, h.newToolSession(runID))
 		}
 		if resp != nil {

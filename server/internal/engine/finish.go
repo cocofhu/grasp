@@ -67,7 +67,7 @@ func (e *Engine) appendTrace(c *execCtx, te models.TraceEntry) {
 	// one that enters the node. Queuing here would race it and start a second.
 	row := &models.Run{Trace: c.run.Trace}
 	cols := []string{"Trace"}
-	if te.Event == "transition" && te.To != "" {
+	if te.Event == models.TraceEventTransition && te.To != "" {
 		e.setAdmissionTarget(c, te.To)
 		row.Checkpoints = c.run.Checkpoints
 		cols = append(cols, "Checkpoints")
@@ -82,7 +82,7 @@ func (e *Engine) refreshProgress(c *execCtx) {
 	var total, done int64
 	total = int64(len(c.graph.Nodes))
 
-	e.db.Model(&models.StateRun{}).Where("run_id = ? AND status IN ?", c.run.ID, []string{"completed", "skipped"}).
+	e.db.Model(&models.StateRun{}).Where("run_id = ? AND status IN ?", c.run.ID, []models.NodeRunStatus{models.NodeRunStatusCompleted, models.NodeRunStatusSkipped}).
 		Distinct("node_id").Count(&done)
 	if total > 0 {
 		c.run.Progress = float64(done) / float64(total)
@@ -98,18 +98,18 @@ func (e *Engine) refreshProgress(c *execCtx) {
 // paused visit lingers as "awaiting input" and the auto-resume picker can't tell
 // it was terminated. Normal failure paths already call saveState first, so this
 // is a no-op there.
-func (e *Engine) finalizeActiveStateRuns(runID, status string) {
-	if status != "failed" && status != "cancelled" {
+func (e *Engine) finalizeActiveStateRuns(runID string, status models.RunStatus) {
+	if status != models.RunStatusFailed && status != models.RunStatusCancelled {
 		return
 	}
 	reason := prompts.NodeRestartLost
-	if status == "cancelled" {
+	if status == models.RunStatusCancelled {
 		reason = prompts.NodeCancelledUnfinished
 	}
 	errMsg := prompts.Text(e.runLanguage(runID), reason, nil)
 	logDB(e.db.Model(&models.StateRun{}).
-		Where("run_id = ? AND status IN ?", runID, []string{"running", "waiting_human"}).
-		Updates(map[string]any{"status": status, "error": errMsg}), runID, "finalize active state_runs")
+		Where("run_id = ? AND status IN ?", runID, []models.NodeRunStatus{models.NodeRunStatusRunning, models.NodeRunStatusWaitingHuman}).
+		Updates(map[string]any{"status": models.NodeRunStatus(status), "error": errMsg}), runID, "finalize active state_runs")
 }
 
 // supersedePendingGates resolves any still-open gate for a terminated run. When a
@@ -118,8 +118,8 @@ func (e *Engine) finalizeActiveStateRuns(runID, status string) {
 // new iteration and opens a *second* gate — leaving two approvals (and a phantom
 // pending gate surfaced on the completed run). Marking the old gate resolved
 // supersedes it so only the fresh (post-resume) gate remains actionable.
-func (e *Engine) supersedePendingGates(runID, status string) {
-	if status != "failed" && status != "cancelled" {
+func (e *Engine) supersedePendingGates(runID string, status models.RunStatus) {
+	if status != models.RunStatusFailed && status != models.RunStatusCancelled {
 		return
 	}
 	logDB(e.db.Model(&models.Gate{}).
@@ -128,10 +128,10 @@ func (e *Engine) supersedePendingGates(runID, status string) {
 }
 
 // runStatus returns the persisted run status, or "" when the row is missing.
-func (e *Engine) runStatus(runID string) string {
+func (e *Engine) runStatus(runID string) models.RunStatus {
 	var run models.Run
 	if err := e.db.Select("status").First(&run, "id = ?", runID).Error; err != nil {
-		return ""
+		return models.RunStatusUnknown
 	}
 	return run.Status
 }
@@ -142,14 +142,14 @@ func (e *Engine) runStatus(runID string) string {
 // pause unwind, the waiting_human transition must not apply.
 func (e *Engine) pauseStillPending(runID string, node *models.Node) bool {
 	switch node.Type {
-	case "human_gate":
+	case models.NodeTypeHumanGate:
 		var gate models.Gate
 		if err := e.db.Where("run_id = ? AND node_id = ?", runID, node.ID).
 			Order("iteration desc, id desc").First(&gate).Error; err != nil {
 			return true
 		}
 		return !gate.Resolved
-	case "agent":
+	case models.NodeTypeAgent:
 		if !node.Caps.Interactive() {
 			return true
 		}
@@ -170,12 +170,13 @@ func (e *Engine) pauseStillPending(runID string, node *models.Node) bool {
 // AggregateRunFailure still has a non-empty source before the default fallback.
 func (e *Engine) failRun(runID string, reason prompts.Key, args prompts.Args) {
 	e.persistVar(runID, "last_error", prompts.Text(e.runLanguage(runID), reason, args))
-	e.finish(runID, "failed")
+	e.finish(runID, models.RunStatusFailed)
 }
 
-func (e *Engine) finish(runID, status string) bool {
-	updates := map[string]any{"status": status, "last_activity_at": time.Now()}
-	if status == "completed" {
+func (e *Engine) finish(runID string, status models.RunStatus) bool {
+	// GORM update callbacks read the status as a string.
+	updates := map[string]any{"status": string(status), "last_activity_at": time.Now()}
+	if status == models.RunStatusCompleted {
 		updates["progress"] = 1.0
 	}
 	// Stamp the total elapsed time from the run's start so the run list / detail
@@ -188,7 +189,7 @@ func (e *Engine) finish(runID, status string) bool {
 	}
 
 	q := e.db.Model(&models.Run{}).Where("id = ?", runID)
-	if status == "waiting_human" {
+	if status == models.RunStatusWaitingHuman {
 		// If this run already had gate/react pause rows and every one is
 		// resolved/done, a concurrent ResumeGate/ReactReply continued the
 		// run — skip a late pause unwind so we do not clobber re-admitted
@@ -206,31 +207,31 @@ func (e *Engine) finish(runID, status string) bool {
 				return false
 			}
 		}
-		q = q.Where("status = ?", "running")
+		q = q.Where("status = ?", models.RunStatusRunning)
 	}
 	res := q.Updates(updates)
 	logDB(res, runID, "finish run")
-	if status == "waiting_human" && (res.Error != nil || res.RowsAffected == 0) {
+	if status == models.RunStatusWaitingHuman && (res.Error != nil || res.RowsAffected == 0) {
 		return false
 	}
 	if res.Error != nil {
 		return false
 	}
-	if status == "completed" || status == "failed" || status == "cancelled" {
+	if status == models.RunStatusCompleted || status == models.RunStatusFailed || status == models.RunStatusCancelled {
 		e.forgetActivity(runID)
 		e.expireDialogues(runID)
 	}
-	if status == "failed" || status == "cancelled" {
+	if status == models.RunStatusFailed || status == models.RunStatusCancelled {
 		e.finalizeActiveStateRuns(runID, status)
 		e.supersedePendingGates(runID, status)
 	}
 	// Persist run_error.json before AbortRun so (1) DB pollers that see
 	// status=failed already have the product, and (2) live sandbox logs can
 	// still be archived. AbortRun tears containers down.
-	if status == "failed" {
+	if status == models.RunStatusFailed {
 		e.persistRunErrorArtifact(runID)
 	}
-	if status == "completed" || status == "failed" || status == "cancelled" {
+	if status == models.RunStatusCompleted || status == models.RunStatusFailed || status == models.RunStatusCancelled {
 		if e.shareRevoker != nil {
 			e.shareRevoker.RevokeUnusedForRun(runID)
 		}
@@ -238,7 +239,7 @@ func (e *Engine) finish(runID, status string) bool {
 		if ab, ok := e.provider.(runtime.RunAborter); ok {
 			ab.AbortRun(runID)
 		}
-		if status == "cancelled" {
+		if status == models.RunStatusCancelled {
 			if cleanup, ok := e.provider.(runtime.RunResourceCanceller); ok {
 				cleanupCtx, cancelCleanup := context.WithTimeout(context.Background(), 5*time.Second)
 				if err := cleanup.CancelRunResources(cleanupCtx, runID); err != nil {
@@ -247,13 +248,13 @@ func (e *Engine) finish(runID, status string) bool {
 				cancelCleanup()
 			}
 		}
-		e.host.ReleaseRun(runID, "run_"+status)
+		e.host.ReleaseRun(runID, "run_"+string(status))
 
 		action := models.AuditActionRunCompleted
 		switch status {
-		case "failed":
+		case models.RunStatusFailed:
 			action = models.AuditActionRunFailed
-		case "cancelled":
+		case models.RunStatusCancelled:
 			action = models.AuditActionRunCancelled
 		}
 		e.recordAudit(services.AuditRecord{
@@ -264,7 +265,7 @@ func (e *Engine) finish(runID, status string) bool {
 			ResourceID:   runID,
 			RunID:        runID,
 			Outcome:      models.AuditOutcomeOK,
-			Summary:      "run " + status,
+			Summary:      "run " + string(status),
 			Payload:      map[string]any{"status": status, "trigger": "engine", "runId": runID},
 		})
 	}
@@ -311,13 +312,13 @@ func logDB(res *gorm.DB, runID, op string) {
 	}
 }
 
-func inferType(v any) string {
+func inferType(v any) models.RunVariableType {
 	switch v.(type) {
 	case bool:
-		return "bool"
+		return models.RunVariableTypeBool
 	case int, int64, float64:
-		return "int"
+		return models.RunVariableTypeInt
 	default:
-		return "string"
+		return models.RunVariableTypeString
 	}
 }

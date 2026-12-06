@@ -9,17 +9,14 @@ import (
 
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 )
 
-// Codex device-login poll states returned to the browser.
 const (
-	CodexDevicePending = "pending"
-	CodexDeviceSuccess = "success"
-	CodexDeviceExpired = "expired"
-	CodexDeviceDenied  = "denied"
-	CodexDeviceError   = "error"
+	codexDeviceProviderAuthorizationDeclined = "authorization_declined"
+	codexDeviceProviderDeviceauthExpired     = "deviceauth_expired"
 )
 
 const (
@@ -58,13 +55,13 @@ type CodexDeviceStart struct {
 
 // CodexDevicePoll is one poll outcome. Credential carries only the masked view.
 type CodexDevicePoll struct {
-	Status     string          `json:"status"`
-	Interval   int             `json:"interval,omitempty"`
-	ExpiresIn  int             `json:"expiresIn,omitempty"`
-	Credential *CredentialView `json:"credential,omitempty"`
-	Email      string          `json:"email,omitempty"`
-	Error      string          `json:"error,omitempty"`
-	Alias      string          `json:"alias,omitempty"`
+	Status     CodexDeviceStatus `json:"status"`
+	Interval   int               `json:"interval,omitempty"`
+	ExpiresIn  int               `json:"expiresIn,omitempty"`
+	Credential *CredentialView   `json:"credential,omitempty"`
+	Email      string            `json:"email,omitempty"`
+	Error      DeviceLoginError  `json:"error,omitempty"`
+	Alias      string            `json:"alias,omitempty"`
 	// Updated is true when an existing credential received the new login.
 	Updated bool `json:"updated,omitempty"`
 }
@@ -212,19 +209,19 @@ func (s *CodexDeviceFlowService) Poll(ctx context.Context, owner, sessionID stri
 	s.mu.Unlock()
 	if err != nil {
 		switch {
-		case oe.Code == "access_denied" || oe.Code == "authorization_declined":
+		case oe.Code == oauthDeviceAccessDenied || oe.Code == codexDeviceProviderAuthorizationDeclined:
 			return CodexDevicePoll{Status: CodexDeviceDenied}, nil
-		case oe.Code == "expired_token" || oe.Code == "deviceauth_expired":
+		case oe.Code == oauthDeviceExpiredToken || oe.Code == codexDeviceProviderDeviceauthExpired:
 			return CodexDevicePoll{Status: CodexDeviceExpired}, nil
 		}
-		code := oe.Code
-		if code == "" {
-			code = "exchange_failed"
+		code := DeviceLoginError(oe.Code)
+		if code == DeviceLoginErrorUnset {
+			code = DeviceLoginExchangeFailed
 		}
 		return CodexDevicePoll{Status: CodexDeviceError, Error: code}, nil
 	}
 	if tokens.AccessToken == "" || tokens.RefreshToken == "" {
-		return CodexDevicePoll{Status: CodexDeviceError, Error: "invalid_response"}, nil
+		return CodexDevicePoll{Status: CodexDeviceError, Error: DeviceLoginInvalidResponse}, nil
 	}
 	return s.save(sess, tokens), nil
 }
@@ -275,7 +272,7 @@ func (s *CodexDeviceFlowService) reloginTarget(id string) (CredentialView, error
 	if err != nil {
 		return CredentialView{}, err
 	}
-	if v.Purpose != "tool_auth" || v.ToolID != "codex" || v.EnvKey != envauth.EnvCodexAuthFile {
+	if v.Purpose != string(models.CredentialPurposeToolAuth) || v.ToolID != string(models.AcpBackendCodex) || v.EnvKey != envauth.EnvCodexAuthFile {
 		return CredentialView{}, ErrCodexDeviceTarget
 	}
 	return v, nil
@@ -285,29 +282,29 @@ func (s *CodexDeviceFlowService) save(sess *codexDeviceSession, tokens codexoaut
 	auth := codexoauth.NewAuthFile(tokens, s.now())
 	content, err := auth.Encode()
 	if err != nil {
-		return CodexDevicePoll{Status: CodexDeviceError, Error: "save_failed"}
+		return CodexDevicePoll{Status: CodexDeviceError, Error: DeviceLoginSaveFailed}
 	}
 	metadata := map[string]any{"authMethod": "device_code"}
 	var view CredentialView
 	updated := sess.credentialID != ""
 	if updated {
 		if _, err = s.reloginTarget(sess.credentialID); err == nil {
-			view, err = s.creds.update(sess.credentialID, CredentialInput{Purpose: "tool_auth", Value: content}, metadata)
+			view, err = s.creds.update(sess.credentialID, CredentialInput{Purpose: string(models.CredentialPurposeToolAuth), Value: content}, metadata)
 		}
 	} else {
 		view, err = s.creds.create(CredentialInput{
-			Purpose: "tool_auth", ToolID: "codex", Type: "ai", Provider: "codex",
+			Purpose: string(models.CredentialPurposeToolAuth), ToolID: "codex", Type: string(models.CredentialTypeAI), Provider: "codex",
 			EnvKey: envauth.EnvCodexAuthFile, Name: sess.name, Value: content,
 		}, metadata)
 	}
 	if err != nil {
-		out := CodexDevicePoll{Status: CodexDeviceError, Error: "save_failed"}
+		out := CodexDevicePoll{Status: CodexDeviceError, Error: DeviceLoginSaveFailed}
 		var taken *CredentialAliasTakenError
 		switch {
 		case errors.As(err, &taken):
-			out.Error, out.Alias = "alias_taken", taken.Alias
+			out.Error, out.Alias = DeviceLoginAliasTaken, taken.Alias
 		case errors.Is(err, ErrCredentialNotFound), errors.Is(err, ErrCodexDeviceTarget):
-			out.Error = "credential_unavailable"
+			out.Error = DeviceLoginCredentialUnavailable
 		default:
 			log.Warn().Err(err).Str("session", sess.id).Msg("save Codex device-login credential failed")
 		}

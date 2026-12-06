@@ -10,8 +10,8 @@ import (
 )
 
 // UsageStatus describes the actual turn, including failures with no reply text.
-func (r *ChatResult) UsageStatus(err error) string {
-	if errors.Is(err, context.Canceled) || r.StopReason == "cancelled" {
+func (r *ChatResult) UsageStatus(err error) models.TokenLedgerStatus {
+	if errors.Is(err, context.Canceled) || r.StopReason == acpStopCancelled {
 		return models.TokenLedgerStatusCancelled
 	}
 	if err != nil || r.Failed || r.Interrupted || strings.TrimSpace(r.ErrorText) != "" {
@@ -44,7 +44,7 @@ func MergeAttemptUsage(previous, current *ChatResult) *ChatResult {
 // callers can distinguish "reported 0" from "not reported". By-model is always
 // non-nil when total is non-nil (may be empty for `{}`).
 func parsePromptDoneUsage(raw json.RawMessage, bridgeModel string) (*models.TokenUsage, models.TokenUsageByModel) {
-	if len(raw) == 0 || string(raw) == "null" {
+	if len(raw) == 0 || string(raw) == jsonNull {
 		return nil, nil
 	}
 	var byModel map[string]models.TokenUsage
@@ -87,7 +87,7 @@ func parsePromptDoneUsage(raw json.RawMessage, bridgeModel string) (*models.Toke
 // resolveModelBucket maps an upstream key to the display/persistence bucket.
 // Real modelIDs are kept as-is; weak keys go to bridge when configured, else
 // 「未知/未分桶」.
-func resolveModelBucket(rawKey, bridge string) (modelKey, source string, filled bool) {
+func resolveModelBucket(rawKey, bridge string) (modelKey string, source models.ModelTokenUsageSource, filled bool) {
 	if models.IsWeakModelKey(rawKey) {
 		if bridge != "" {
 			return bridge, models.TokenUsageSourceBridge, true
@@ -97,7 +97,7 @@ func resolveModelBucket(rawKey, bridge string) (modelKey, source string, filled 
 	return rawKey, models.TokenUsageSourceUpstream, false
 }
 
-func mergeParsedSource(a, b string, filled bool) string {
+func mergeParsedSource(a, b models.ModelTokenUsageSource, filled bool) models.ModelTokenUsageSource {
 	if filled {
 		return models.TokenUsageSourceBridge
 	}
@@ -107,7 +107,7 @@ func mergeParsedSource(a, b string, filled bool) string {
 	if a == models.TokenUsageSourceBridge || b == models.TokenUsageSourceBridge {
 		return models.TokenUsageSourceBridge
 	}
-	if a != "" {
+	if a != models.TokenUsageSourceUnset {
 		return a
 	}
 	return b

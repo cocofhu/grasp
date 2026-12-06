@@ -33,7 +33,7 @@ func normPreflightVerification(s string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "":
 		return "", true
-	case "sandbox_probe", "user_attested", "mixed":
+	case string(preflightProofSourceSandboxProbe), string(preflightProofSourceUserAttested), string(preflightProofSourceMixed):
 		return strings.ToLower(strings.TrimSpace(s)), true
 	default:
 		return "", false
@@ -44,7 +44,7 @@ func normPreflightSource(s string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "":
 		return "", true
-	case "form", "choice", "chat":
+	case string(preflightInteractionForm), string(preflightInteractionChoice), string(preflightInteractionChat):
 		return strings.ToLower(strings.TrimSpace(s)), true
 	default:
 		return "", false

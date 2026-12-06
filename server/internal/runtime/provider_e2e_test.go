@@ -37,10 +37,10 @@ func testOpts() Options {
 }
 
 func setupProvider(t *testing.T, chatFor func(attempt int) chatFunc) (*acpProvider, *mcp.Host, *memStore, *fakeManager, *countingRegistry, NodeReq) {
-	return setupProviderBackend(t, BackendCursor, chatFor)
+	return setupProviderBackend(t, models.AcpBackendCursor, chatFor)
 }
 
-func setupProviderBackend(t *testing.T, backend AcpBackend, chatFor func(attempt int) chatFunc) (*acpProvider, *mcp.Host, *memStore, *fakeManager, *countingRegistry, NodeReq) {
+func setupProviderBackend(t *testing.T, backend models.AcpBackend, chatFor func(attempt int) chatFunc) (*acpProvider, *mcp.Host, *memStore, *fakeManager, *countingRegistry, NodeReq) {
 	t.Helper()
 	store := newMemStore()
 	host := mcp.NewHost(store)
@@ -171,10 +171,10 @@ func TestRunAgentNonRetryableError(t *testing.T) {
 
 // reactChat scripts a react sandbox: turn 0 (open or prime) and later turns.
 func reactSetup(t *testing.T, chatFor func(attempt int) chatFunc) (*acpProvider, *mcp.Host, *memStore, *fakeManager, NodeReq) {
-	return reactSetupBackend(t, BackendCursor, chatFor)
+	return reactSetupBackend(t, models.AcpBackendCursor, chatFor)
 }
 
-func reactSetupBackend(t *testing.T, backend AcpBackend, chatFor func(attempt int) chatFunc) (*acpProvider, *mcp.Host, *memStore, *fakeManager, NodeReq) {
+func reactSetupBackend(t *testing.T, backend models.AcpBackend, chatFor func(attempt int) chatFunc) (*acpProvider, *mcp.Host, *memStore, *fakeManager, NodeReq) {
 	store := newMemStore()
 	host := mcp.NewHost(store)
 	runID, nodeID := "run-r", "node-r"
@@ -540,7 +540,7 @@ func TestReactReplyRehydrateFailureNotDone(t *testing.T) {
 }
 
 func TestRunAgent_ClaudeCode(t *testing.T) {
-	p, _, store, _, _, req := setupProviderBackend(t, BackendClaudeCode, func(int) chatFunc {
+	p, _, store, _, _, req := setupProviderBackend(t, models.AcpBackendClaudeCode, func(int) chatFunc {
 		return func(int) turnAction {
 			return turnAction{narration: "claude ok", produces: map[string]string{"report.md": "cc"}}
 		}
@@ -555,13 +555,13 @@ func TestRunAgent_ClaudeCode(t *testing.T) {
 	if _, ok := store.Get("run-1", "report.md"); !ok {
 		t.Error("produces missing")
 	}
-	if p.Name() != string(BackendClaudeCode) {
+	if p.Name() != string(models.AcpBackendClaudeCode) {
 		t.Errorf("Name = %q", p.Name())
 	}
 }
 
 func TestRunAgent_CodeBuddy(t *testing.T) {
-	p, _, store, _, _, req := setupProviderBackend(t, BackendCodeBuddy, func(int) chatFunc {
+	p, _, store, _, _, req := setupProviderBackend(t, models.AcpBackendCodeBuddy, func(int) chatFunc {
 		return func(int) turnAction {
 			return turnAction{narration: "buddy ok", produces: map[string]string{"report.md": "cb"}}
 		}
@@ -575,7 +575,7 @@ func TestRunAgent_CodeBuddy(t *testing.T) {
 }
 
 func TestRunAgent_Trae(t *testing.T) {
-	p, _, store, _, _, req := setupProviderBackend(t, BackendTrae, func(int) chatFunc {
+	p, _, store, _, _, req := setupProviderBackend(t, models.AcpBackendTrae, func(int) chatFunc {
 		return func(int) turnAction {
 			return turnAction{narration: "trae ok", produces: map[string]string{"report.md": "tr"}}
 		}
@@ -589,18 +589,18 @@ func TestRunAgent_Trae(t *testing.T) {
 }
 
 func TestReact_ClaudeCode(t *testing.T) {
-	testReactBackend(t, BackendClaudeCode)
+	testReactBackend(t, models.AcpBackendClaudeCode)
 }
 
 func TestReact_CodeBuddy(t *testing.T) {
-	testReactBackend(t, BackendCodeBuddy)
+	testReactBackend(t, models.AcpBackendCodeBuddy)
 }
 
 func TestReact_Trae(t *testing.T) {
-	testReactBackend(t, BackendTrae)
+	testReactBackend(t, models.AcpBackendTrae)
 }
 
-func testReactBackend(t *testing.T, backend AcpBackend) {
+func testReactBackend(t *testing.T, backend models.AcpBackend) {
 	t.Helper()
 	p, _, store, _, req := reactSetupBackend(t, backend, func(int) chatFunc {
 		return func(turn int) turnAction {

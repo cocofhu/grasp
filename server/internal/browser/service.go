@@ -19,6 +19,8 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+const localhostName = "localhost"
+
 // cdpPort is the default Chromium remote-debugging port when the gateway does
 // not publish a cdp endpoint (legacy / unit-test fallback).
 const cdpPort = 9222
@@ -288,7 +290,7 @@ func unsafeInternalEndpoint(addr, fallbackIP string) bool {
 	if fb == "" || host != fb {
 		return false
 	}
-	if host == "127.0.0.1" || host == "::1" || host == "localhost" {
+	if host == "127.0.0.1" || host == "::1" || host == localhostName {
 		return false
 	}
 	return true

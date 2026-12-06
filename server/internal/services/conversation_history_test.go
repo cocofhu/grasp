@@ -18,7 +18,7 @@ import (
 func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gorm.DB, models.Sandbox) {
 	t.Helper()
 	db := newTestDB(t)
-	sb := models.Sandbox{ID: 901, Name: "history-sandbox", RunID: "current-generation", ThreadID: "current-thread", Profile: "dev", Purpose: SandboxPurposeSolo, Status: "running"}
+	sb := models.Sandbox{ID: 901, Name: "history-sandbox", RunID: "current-generation", ThreadID: "current-thread", Profile: "dev", Purpose: models.SandboxPurposeSolo, Status: "running"}
 	session := models.SoloSession{ID: sb.ThreadID, UserID: "alice", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.SoloStatusRunning, Title: "订单页面"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)

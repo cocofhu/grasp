@@ -15,23 +15,23 @@ import (
 // a chunk carrying any other field is not a plain text chunk.
 func Split(raw json.RawMessage) (run, text string, ok bool) {
 	top, ok := object(raw)
-	if !ok || str(top["op"]) != "event" || !onlyKeys(top, "op", "opId", "data") {
+	if !ok || frameOp(str(top["op"])) != frameOpEvent || !onlyKeys(top, "op", "opId", "data") {
 		return "", "", false
 	}
 	data, ok := object(top["data"])
-	if !ok || str(data["type"]) != "session_update" || !onlyKeys(data, "sessionId", "type", "update") {
+	if !ok || frameType(str(data["type"])) != frameTypeSessionUpdate || !onlyKeys(data, "sessionId", "type", "update") {
 		return "", "", false
 	}
 	update, ok := object(data["update"])
 	if !ok || !onlyKeys(update, "sessionUpdate", "content") {
 		return "", "", false
 	}
-	kind := str(update["sessionUpdate"])
-	if kind != "agent_thought_chunk" && kind != "agent_message_chunk" {
+	kind := chunkKind(str(update["sessionUpdate"]))
+	if kind != chunkThought && kind != chunkMessage {
 		return "", "", false
 	}
 	content, ok := object(update["content"])
-	if !ok || !onlyKeys(content, "type", "text") || str(content["type"]) != "text" {
+	if !ok || !onlyKeys(content, "type", "text") || contentType(str(content["type"])) != contentText {
 		return "", "", false
 	}
 	var opID, sessionID string
@@ -39,7 +39,7 @@ func Split(raw json.RawMessage) (run, text string, ok bool) {
 		json.Unmarshal(content["text"], &text) != nil {
 		return "", "", false
 	}
-	key, _ := json.Marshal([3]string{opID, sessionID, kind})
+	key, _ := json.Marshal([3]string{opID, sessionID, string(kind)})
 	return string(key), text, true
 }
 
@@ -50,9 +50,9 @@ func Join(run, text string) json.RawMessage {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
-	_ = enc.Encode(map[string]any{"op": "event", "opId": key[0], "data": map[string]any{
-		"sessionId": key[1], "type": "session_update",
-		"update": map[string]any{"sessionUpdate": key[2], "content": map[string]any{"type": "text", "text": text}},
+	_ = enc.Encode(map[string]any{"op": string(frameOpEvent), "opId": key[0], "data": map[string]any{
+		"sessionId": key[1], "type": string(frameTypeSessionUpdate),
+		"update": map[string]any{"sessionUpdate": key[2], "content": map[string]any{"type": string(contentText), "text": text}},
 	}})
 	return json.RawMessage(bytes.TrimRight(b.Bytes(), "\n"))
 }

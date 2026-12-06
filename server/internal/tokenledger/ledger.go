@@ -23,9 +23,9 @@ type Entry struct {
 	ID           string
 	Partial      bool // the bridge has not confirmed a final measurement yet
 	At           time.Time
-	Source       string
-	Phase        string
-	Status       string
+	Source       models.TokenLedgerSource
+	Phase        models.TokenLedgerPhase
+	Status       models.TokenLedgerStatus
 	WorkflowID   string
 	WorkflowName string
 	RunID        string
@@ -78,7 +78,7 @@ func Rows(e Entry) []models.TokenUsageEvent {
 		at = time.Now()
 	}
 	status := e.Status
-	if status == "" {
+	if status == models.TokenLedgerStatusUnset {
 		status = models.TokenLedgerStatusOK
 	}
 	out := make([]models.TokenUsageEvent, 0, len(buckets))
@@ -143,7 +143,7 @@ func Record(db *gorm.DB, e Entry) {
 	if e.ID == "" {
 		e.ID = uuid.NewString()
 	}
-	id := fmt.Sprintf("%x", sha256.Sum256([]byte(e.Source+"\x00"+e.ID)))
+	id := fmt.Sprintf("%x", sha256.Sum256([]byte(string(e.Source)+"\x00"+e.ID)))
 	rows := Rows(e)
 	for i := range rows {
 		applyMeta(&rows[i], e)
@@ -265,11 +265,11 @@ func resolve(db *gorm.DB, e *Entry) {
 }
 
 // StatusFromNode maps a StateRun / node outcome status onto a ledger status.
-func StatusFromNode(s string) string {
+func StatusFromNode(s models.NodeRunStatus) models.TokenLedgerStatus {
 	switch s {
-	case "failed":
+	case models.NodeRunStatusFailed:
 		return models.TokenLedgerStatusFailed
-	case "cancelled":
+	case models.NodeRunStatusCancelled:
 		return models.TokenLedgerStatusCancelled
 	default:
 		return models.TokenLedgerStatusOK

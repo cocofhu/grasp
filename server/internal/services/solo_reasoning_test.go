@@ -68,7 +68,7 @@ func TestSoloFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testing.T) {
 	if err := solo.agents.Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	sandboxRow := models.Sandbox{Name: "live-dsh", Host: host, ACPPort: port, Token: "fixture", Status: "running", Purpose: SandboxPurposeSolo, Profile: "agentA", ThreadID: "live-reasoning"}
+	sandboxRow := models.Sandbox{Name: "live-dsh", Host: host, ACPPort: port, Token: "fixture", Status: "running", Purpose: models.SandboxPurposeSolo, Profile: "agentA", ThreadID: "live-reasoning"}
 	sandboxTestAppliedBindings(t, solo.sbx, &sandboxRow)
 	if err := solo.db.Create(&sandboxRow).Error; err != nil {
 		t.Fatal(err)
@@ -165,7 +165,7 @@ func TestSoloTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *testing.T) {
 				}
 			}
 			agent, _ := solo.agents.Get("agentA")
-			agent.AcpBackend = currentBackend
+			agent.AcpBackend = models.AcpBackend(currentBackend)
 			agent.ModelBinding.ConfigurationIDs = []string{current.ID, target.ID}
 			solo.agents.SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
 				if binding.ConfigurationID == target.ID {
@@ -176,7 +176,7 @@ func TestSoloTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *testing.T) {
 			if err := solo.agents.Save(agent); err != nil {
 				t.Fatal(err)
 			}
-			sandboxRow := models.Sandbox{Name: "old-live-route", Host: host, ACPPort: port, Token: "fixture", Status: "running", Purpose: SandboxPurposeSolo, Profile: "agentA", ThreadID: "target-reasoning"}
+			sandboxRow := models.Sandbox{Name: "old-live-route", Host: host, ACPPort: port, Token: "fixture", Status: "running", Purpose: models.SandboxPurposeSolo, Profile: "agentA", ThreadID: "target-reasoning"}
 			sandboxTestAppliedBindings(t, solo.sbx, &sandboxRow)
 			if err := db.Create(&sandboxRow).Error; err != nil {
 				t.Fatal(err)

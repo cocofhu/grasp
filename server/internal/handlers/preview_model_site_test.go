@@ -25,11 +25,11 @@ func TestPreviewModelCatalogKeysCodeBuddyListsBySite(t *testing.T) {
 		"legacy-group": {Kind: "platform", CredentialID: "k", ModelID: "deepseek-v4.1-flash"},
 	}
 	for id, binding := range groups {
-		if err := db.Create(&models.ModelConfiguration{ID: id, State: "active", Backend: services.AcpBackendCodeBuddy, Binding: binding}).Error; err != nil {
+		if err := db.Create(&models.ModelConfiguration{ID: id, State: "active", Backend: string(models.AcpBackendCodeBuddy), Binding: binding}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	agent := services.Agent{Name: "site-agent", AcpBackend: services.AcpBackendCodeBuddy, ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "ioa-group", ConfigurationIDs: []string{"ioa-group", "legacy-group"}}}
+	agent := services.Agent{Name: "site-agent", AcpBackend: models.AcpBackendCodeBuddy, ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "ioa-group", ConfigurationIDs: []string{"ioa-group", "legacy-group"}}}
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)

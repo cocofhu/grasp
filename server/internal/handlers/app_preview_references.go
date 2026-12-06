@@ -15,7 +15,7 @@ func (h *Handlers) appPreviewReferenceScope(link *models.GateShareLink, sb model
 	if h.Solo == nil {
 		return nil, false
 	}
-	if sb.Purpose == services.SandboxPurposeSolo {
+	if sb.Purpose == models.SandboxPurposeSolo {
 		row, err := h.Solo.Require(sb.ThreadID, link.CreatedBy)
 		if err != nil {
 			return nil, false
@@ -40,7 +40,7 @@ func (h *Handlers) PublicAppPreviewReferences(c *gin.Context) {
 	}
 	q := referenceQuery(c)
 	scope, ok := h.appPreviewReferenceScope(link, sb)
-	if !ok || q.Lane != "github" {
+	if !ok || q.Lane != string(models.ReferenceSearchLaneGitHub) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.ReferenceScopeUnavailable, "reference scope unavailable", nil))
 		return
 	}
@@ -61,7 +61,7 @@ func (h *Handlers) prepareAppPreviewReferences(ctx context.Context, link *models
 		return nil, apperr.New(http.StatusBadRequest, apperr.ReferenceScopeUnavailable, "reference scope unavailable", nil)
 	}
 	for _, input := range inputs {
-		if input.Kind != models.ReferenceKindGitHubIssue && input.Kind != models.ReferenceKindGitHubPR {
+		if models.ReferenceKind(input.Kind) != models.ReferenceKindGitHubIssue && models.ReferenceKind(input.Kind) != models.ReferenceKindGitHubPR {
 			return nil, apperr.New(http.StatusBadRequest, apperr.PreviewReferenceKindInvalid, "preview shares can reference public GitHub issues and pull requests", nil)
 		}
 	}

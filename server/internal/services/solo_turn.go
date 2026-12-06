@@ -22,8 +22,8 @@ func (c *soloChat) publish(event string, payload map[string]any) {
 	switch event {
 	case chatsession.EventQueueState:
 		c.mu.Lock()
-		if busy, _ := payload["busy"].(bool); busy && c.phase != "" {
-			payload["phase"] = c.phase
+		if busy, _ := payload["busy"].(bool); busy && c.phase != SoloPhaseIdle {
+			payload["phase"] = string(c.phase)
 			payload["userMsgId"] = c.turnID
 			if c.execution != nil {
 				payload["execution"] = c.execution
@@ -42,7 +42,7 @@ func (c *soloChat) publish(event string, payload map[string]any) {
 		if c.execution != nil {
 			payload["execution"] = c.execution
 		}
-		c.phase = ""
+		c.phase = SoloPhaseIdle
 		c.sandboxID = 0
 		c.mu.Unlock()
 		keep = chatsession.KeepEnd
@@ -50,9 +50,9 @@ func (c *soloChat) publish(event string, payload map[string]any) {
 	c.stream.Session(event, payload, keep)
 }
 
-func (c *soloChat) setPhase(phase string) {
+func (c *soloChat) setPhase(phase SoloPhase) {
 	c.mu.Lock()
-	if phase == "" || c.phase == phase {
+	if phase == SoloPhaseIdle || c.phase == phase {
 		c.mu.Unlock()
 		return
 	}
@@ -65,13 +65,13 @@ func (c *soloChat) setPhase(phase string) {
 // once the turn has a sandbox.
 func (c *soloChat) publishPhase() {
 	c.mu.Lock()
-	payload := map[string]any{"phase": c.phase}
+	payload := map[string]any{"phase": string(c.phase)}
 	sid := c.sandboxID
 	c.mu.Unlock()
 	if c.svc.sbx != nil && sid != 0 {
 		payload["steerable"] = c.svc.sbx.SupportsSteer(sid)
 	}
-	c.stream.Session(SoloEventPhase, payload, chatsession.KeepAppend)
+	c.stream.Session(string(SoloEventPhase), payload, chatsession.KeepAppend)
 }
 
 func (c *soloChat) onAcp(raw json.RawMessage) {
@@ -139,15 +139,15 @@ func (c *soloChat) waitSandbox(ctx context.Context) (uint, *models.SoloSession, 
 // transcript renders failures on assistant rows, including after a reload.
 func (c *soloChat) recordPreparationFailure(ctx context.Context, user models.SoloMessage, started time.Time, err error) {
 	turnID := user.ID
-	status := "failed"
+	status := models.SoloMessageStatusFailed
 	if ctx.Err() != nil {
-		status = "stopped"
+		status = models.SoloMessageStatusStopped
 	}
 	errText := failureText(c.svc.sessionLanguage(c.id), err)
 	c.svc.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).
 		Updates(map[string]any{"status": status, "error": errText})
 	reply := models.SoloMessage{
-		ID: "reply:" + turnID, TurnID: turnID, SessionID: c.id, ContextID: user.ContextID, Role: "assistant",
+		ID: "reply:" + turnID, TurnID: turnID, SessionID: c.id, ContextID: user.ContextID, Role: models.SoloMessageRoleAssistant,
 		Status: status, Error: errText, DurationMs: time.Since(started).Milliseconds(),
 	}
 	if perr := c.svc.db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}},
@@ -222,7 +222,7 @@ type soloTurnOutput struct {
 	byModel   models.TokenUsageByModel
 	questions []models.ReactQuestion
 	forms     []models.ReactForm
-	status    string
+	status    models.SoloMessageStatus
 	errText   string
 	err       error
 }
@@ -234,7 +234,7 @@ func (c *soloChat) saveUserMessage(q *soloTurn, started time.Time) (models.SoloM
 	if err != nil {
 		return models.SoloMessage{}, err
 	}
-	userMsg := models.SoloMessage{ID: q.ID, SessionID: c.id, ContextID: row.ContextID, Role: "user", Content: q.Text, Images: q.Images, Annotations: q.Annotations, PreviewShared: q.PreviewShared}
+	userMsg := models.SoloMessage{ID: q.ID, SessionID: c.id, ContextID: row.ContextID, Role: models.SoloMessageRoleUser, Content: q.Text, Images: q.Images, Annotations: q.Annotations, PreviewShared: q.PreviewShared}
 	if len(q.References) > 0 {
 		userMsg.References = s.pinReferences(row, q.References)
 	}
@@ -269,7 +269,7 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 	c.mu.Unlock()
 	c.setPhase(SoloPhaseRunning)
 
-	prep = soloTurnPrep{sandboxID: sandboxID, row: row, noticeBefore: strings.TrimSpace(row.ModelNotice)}
+	prep = soloTurnPrep{sandboxID: sandboxID, row: row, noticeBefore: strings.TrimSpace(string(row.ModelNotice))}
 	if prep.switched, err = s.alignSessionModel(ctx, c, sandboxID, row); err != nil {
 		return prep, ctx.Err() != nil, err
 	}
@@ -287,7 +287,7 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 	c.execution = prep.execution
 	c.mu.Unlock()
 	if prep.execution != nil {
-		c.stream.Session(SoloEventExecution, map[string]any{"userMsgId": turnID, "execution": prep.execution}, chatsession.KeepAppend)
+		c.stream.Session(string(SoloEventExecution), map[string]any{"userMsgId": turnID, "execution": prep.execution}, chatsession.KeepAppend)
 	}
 	return prep, false, nil
 }
@@ -345,7 +345,7 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 			in.images = append(slices.Clone(q.Images), history...)
 		}
 		if in.err != nil {
-			s.db.Model(&models.SoloMessage{}).Where("id = ?", q.ID).Updates(map[string]any{"status": "failed", "error": failureText(l, in.err)})
+			s.db.Model(&models.SoloMessage{}).Where("id = ?", q.ID).Updates(map[string]any{"status": models.SoloMessageStatusFailed, "error": failureText(l, in.err)})
 		}
 		in.usedPreamble = true
 	}
@@ -374,14 +374,14 @@ func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloTurnI
 	c.events = soloEventLog{}
 	c.mu.Unlock()
 
-	out.status = "ok"
+	out.status = models.SoloMessageStatusOK
 	switch {
 	case ctx.Err() != nil:
 		// Stopped, or interrupted for a steer: partial output is kept, but the
 		// turn did not finish.
-		out.status, out.errText = "stopped", prompts.Text(prep.row.Language(), prompts.StatusTurnStopped, nil)
+		out.status, out.errText = models.SoloMessageStatusStopped, prompts.Text(prep.row.Language(), prompts.StatusTurnStopped, nil)
 	case out.err != nil:
-		out.status, out.errText = "failed", failureText(prep.row.Language(), out.err)
+		out.status, out.errText = models.SoloMessageStatusFailed, failureText(prep.row.Language(), out.err)
 	}
 	return out
 }
@@ -391,7 +391,7 @@ func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloTurnI
 func (c *soloChat) saveTurnResult(turnID string, started time.Time, prep soloTurnPrep, in soloTurnInput, out soloTurnOutput) {
 	s := c.svc
 	reply := models.SoloMessage{
-		ID: "reply:" + turnID, TurnID: turnID, SessionID: c.id, ContextID: prep.row.ContextID, Role: "assistant", Content: out.text, Events: out.events,
+		ID: "reply:" + turnID, TurnID: turnID, SessionID: c.id, ContextID: prep.row.ContextID, Role: models.SoloMessageRoleAssistant, Content: out.text, Events: out.events,
 		Status: out.status, Error: out.errText, Usage: out.usage, UsageByModel: out.byModel,
 		Questions: out.questions, Forms: out.forms,
 		Execution:  prep.execution,
@@ -411,10 +411,10 @@ func (c *soloChat) saveTurnResult(turnID string, started time.Time, prep soloTur
 			log.Warn().Err(perr).Str("session", c.id).Msg("solo reply persist failed")
 		}
 	}
-	if out.status != "ok" {
+	if out.status != models.SoloMessageStatusOK {
 		s.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Update("status", out.status)
 	}
-	if in.usedPreamble && out.status == "ok" {
+	if in.usedPreamble && out.status == models.SoloMessageStatusOK {
 		s.db.Model(&models.SoloSession{}).Where("id = ?", c.id).Updates(map[string]any{
 			"needs_preamble": false, "model_context_pending": false, "resume_context_pending": false,
 			"session_context_pending": false, "context_reset_pending": "",
@@ -423,7 +423,7 @@ func (c *soloChat) saveTurnResult(turnID string, started time.Time, prep soloTur
 	// A switch that failed on an earlier turn leaves model_notice set. Once a
 	// later turn succeeds on the model that is already applied, the banner is
 	// stale. A failure from this turn's own alignment never reaches here.
-	if out.status == "ok" && prep.noticeBefore != "" {
+	if out.status == models.SoloMessageStatusOK && prep.noticeBefore != "" {
 		s.db.Model(&models.SoloSession{}).Where("id = ? AND model_notice = ?", c.id, prep.noticeBefore).Update("model_notice", "")
 	}
 	now := time.Now()

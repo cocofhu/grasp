@@ -181,8 +181,8 @@ func TestCodexDeviceFlowOutcomes(t *testing.T) {
 	cases := []struct {
 		name   string
 		result deviceResult
-		status string
-		code   string
+		status CodexDeviceStatus
+		code   DeviceLoginError
 	}{
 		{"denied", deviceResult{err: &codexoauth.Error{Status: 400, Code: "access_denied"}}, CodexDeviceDenied, ""},
 		{"expired", deviceResult{err: &codexoauth.Error{Status: 400, Code: "expired_token"}}, CodexDeviceExpired, ""},

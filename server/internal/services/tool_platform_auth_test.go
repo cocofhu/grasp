@@ -81,7 +81,7 @@ func TestOfficialToolAuthorizationLifecycleAndIsolation(t *testing.T) {
 
 func TestOfficialToolCredentialRotationInvalidatesExistingSandbox(t *testing.T) {
 	for _, tool := range []string{"opencode", "deepseek_harness"} {
-		agent := Agent{AcpBackend: tool, ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "official"}}
+		agent := Agent{AcpBackend: models.AcpBackend(tool), ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "official"}}
 		key := runtime.CredentialEnvKeyForBackend(tool)
 		previous := modelBindingFingerprint(agent, map[string]string{runtime.EnvModelCredentialID: "selected", key: "previous-test-key"})
 		current := modelBindingFingerprint(agent, map[string]string{runtime.EnvModelCredentialID: "selected", key: "rotated-test-key"})

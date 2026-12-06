@@ -159,7 +159,7 @@ func (h *Handlers) handleRunWSControl(readerLanguage lang.Tag, runID, owner stri
 		h.replyReviewWSRejection(reply, runID, nodeID, extra)
 	}
 	switch m.Type {
-	case "review_cancel":
+	case string(runChatClientMessageReviewCancel):
 		nodeID := strings.TrimSpace(m.NodeID)
 		if nodeID == "" {
 			return
@@ -179,7 +179,7 @@ func (h *Handlers) handleRunWSControl(readerLanguage lang.Tag, runID, owner stri
 		if err != nil {
 			reject(nodeID, errorFrame(readerLanguage, err))
 		}
-	case "review_chat", "chat":
+	case string(runChatClientMessageReviewChat), string(runChatClientMessageChat):
 		nodeID := strings.TrimSpace(m.NodeID)
 		if nodeID == "" {
 			return

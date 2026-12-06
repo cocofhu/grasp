@@ -37,14 +37,14 @@ type reattachInfo struct {
 // are. Admission still goes through the existing queue.
 func (e *Engine) reconcileInterrupted() {
 	var running []models.StateRun
-	if err := e.db.Where("status = ?", "running").Order("id asc").Find(&running).Error; err != nil {
+	if err := e.db.Where("status = ?", models.NodeRunStatusRunning).Order("id asc").Find(&running).Error; err != nil {
 		log.Error().Err(err).Msg("startup reconciliation: query running node states failed")
 	}
 	handled := map[string]bool{}
 	orphans := map[string]bool{}
 	for _, sr := range running {
 		var run models.Run
-		if e.db.First(&run, "id = ?", sr.RunID).Error != nil || run.Status != "running" || handled[sr.RunID] {
+		if e.db.First(&run, "id = ?", sr.RunID).Error != nil || run.Status != models.RunStatusRunning || handled[sr.RunID] {
 			e.failStateRun(sr.ID, sr.RunID)
 			orphans[sr.RunID] = true
 			continue
@@ -70,7 +70,7 @@ func (e *Engine) reconcileInterrupted() {
 			continue
 		}
 		logDB(e.db.Model(&models.StateRun{}).Where("id = ?", sr.ID).Updates(map[string]any{
-			"status": "cancelled",
+			"status": models.NodeRunStatusCancelled,
 			"error":  prompts.Text(e.nodeLanguageOf(sr.RunID, sr.NodeID), prompts.NodeRestartReentered, nil),
 		}), sr.RunID, "reconcile state_run")
 		if e.enqueueAdmission(sr.RunID, sr.NodeID, true) {
@@ -83,7 +83,7 @@ func (e *Engine) reconcileInterrupted() {
 	}
 
 	var runs []models.Run
-	if err := e.db.Where("status = ?", "running").Find(&runs).Error; err != nil {
+	if err := e.db.Where("status = ?", models.RunStatusRunning).Find(&runs).Error; err != nil {
 		log.Error().Err(err).Msg("startup reconciliation: query running runs failed")
 	}
 	for i := range runs {
@@ -100,7 +100,7 @@ func (e *Engine) reconcileInterrupted() {
 	}
 
 	var paused []models.Run
-	if err := e.db.Where("status = ?", "waiting_human").Find(&paused).Error; err != nil {
+	if err := e.db.Where("status = ?", models.RunStatusWaitingHuman).Find(&paused).Error; err != nil {
 		log.Error().Err(err).Msg("startup reconciliation: query waiting runs failed")
 	}
 	for i := range paused {
@@ -122,10 +122,10 @@ func (e *Engine) reconcileInterrupted() {
 		if e.db.First(&r, "id = ?", id).Error != nil {
 			continue
 		}
-		if r.Status == "completed" || r.Status == "failed" || r.Status == "cancelled" || r.Status == "queued" {
+		if r.Status.IsTerminal() || r.Status == models.RunStatusQueued {
 			continue
 		}
-		logDB(e.db.Model(&models.Run{}).Where("id = ?", id).UpdateColumn("status", "failed"), id, "reconcile run")
+		logDB(e.db.Model(&models.Run{}).Where("id = ?", id).UpdateColumn("status", models.RunStatusFailed), id, "reconcile run")
 		e.host.ReleaseRun(id, "startup_reconcile")
 		log.Warn().Str("run_id", id).Msg("reconciled interrupted run on startup -> failed")
 	}
@@ -142,7 +142,7 @@ func (e *Engine) settlePendingHandoff(run *models.Run) bool {
 				Msg("startup reconciliation: transition target missing, run failed")
 			return true
 		}
-		if !e.enqueueAdmission(run.ID, target, run.Status == "running") {
+		if !e.enqueueAdmission(run.ID, target, run.Status == models.RunStatusRunning) {
 			return false
 		}
 		e.signalDispatch()
@@ -166,7 +166,7 @@ func (e *Engine) pendingTransitionTarget(run *models.Run) (string, bool) {
 	}
 	idx := -1
 	for i := len(run.Trace) - 1; i >= 0; i-- {
-		if run.Trace[i].Event == "transition" && run.Trace[i].To != "" {
+		if run.Trace[i].Event == models.TraceEventTransition && run.Trace[i].To != "" {
 			idx = i
 			break
 		}
@@ -177,7 +177,7 @@ func (e *Engine) pendingTransitionTarget(run *models.Run) (string, bool) {
 	te := run.Trace[idx]
 	var inflight int64
 	if err := e.db.Model(&models.StateRun{}).
-		Where("run_id = ? AND status = ?", run.ID, "running").Count(&inflight).Error; err != nil || inflight > 0 {
+		Where("run_id = ? AND status = ?", run.ID, models.NodeRunStatusRunning).Count(&inflight).Error; err != nil || inflight > 0 {
 		return "", false
 	}
 	var src models.StateRun
@@ -186,19 +186,19 @@ func (e *Engine) pendingTransitionTarget(run *models.Run) (string, bool) {
 		return "", false
 	}
 	switch src.Status {
-	case "completed", "failed", "cancelled", "skipped":
+	case models.NodeRunStatusCompleted, models.NodeRunStatusFailed, models.NodeRunStatusCancelled, models.NodeRunStatusSkipped:
 	default:
 		return "", false
 	}
 	for _, later := range run.Trace[idx+1:] {
-		if later.NodeID == te.To && (later.Event == "enter" || later.Event == "reattach") {
+		if later.NodeID == te.To && (later.Event == models.TraceEventEnter || later.Event == models.TraceEventReattach) {
 			return "", false
 		}
 	}
 	var tgt models.StateRun
 	if err := e.db.Where("run_id = ? AND node_id = ?", run.ID, te.To).
 		Order("iteration desc, id desc").First(&tgt).Error; err == nil {
-		if tgt.Status == "running" || tgt.Status == "waiting_human" {
+		if tgt.Status.IsActive() {
 			return "", false
 		}
 	}
@@ -209,7 +209,7 @@ func (e *Engine) pendingTransitionTarget(run *models.Run) (string, bool) {
 // The dialogue was marked done so it would leave the inbox, but the visit is
 // still waiting and no next node was written. The model wrap-up is not replayed.
 func (e *Engine) reopenAbandonedConfirm(run *models.Run) bool {
-	if run == nil || (run.Status != "waiting_human" && run.Status != "running") {
+	if run == nil || !run.Status.IsActive() {
 		return false
 	}
 	var convs []models.ReactConversation
@@ -221,7 +221,7 @@ func (e *Engine) reopenAbandonedConfirm(run *models.Run) bool {
 	for _, conv := range convs {
 		var sr models.StateRun
 		if err := e.db.Where("run_id = ? AND node_id = ? AND iteration = ?", run.ID, conv.NodeID, conv.Iteration).
-			Order("id desc").First(&sr).Error; err != nil || sr.Status != "waiting_human" {
+			Order("id desc").First(&sr).Error; err != nil || sr.Status != models.NodeRunStatusWaitingHuman {
 			continue
 		}
 		res := e.db.Model(&models.ReactConversation{}).Where("id = ? AND done = ?", conv.ID, true).Update("done", false)
@@ -233,16 +233,16 @@ func (e *Engine) reopenAbandonedConfirm(run *models.Run) bool {
 	if !reopened {
 		return false
 	}
-	if run.Status == "running" {
-		logDB(e.db.Model(&models.Run{}).Where("id = ? AND status = ?", run.ID, "running").
-			Update("status", "waiting_human"), run.ID, "reopen confirm")
+	if run.Status == models.RunStatusRunning {
+		logDB(e.db.Model(&models.Run{}).Where("id = ? AND status = ?", run.ID, models.RunStatusRunning).
+			Update("status", models.RunStatusWaitingHuman), run.ID, "reopen confirm")
 	}
 	return true
 }
 
 func (e *Engine) failStateRun(id uint, runID string) {
 	logDB(e.db.Model(&models.StateRun{}).Where("id = ?", id).Updates(map[string]any{
-		"status": "failed",
+		"status": models.NodeRunStatusFailed,
 		"error":  prompts.Text(e.runLanguage(runID), prompts.NodeRestartLost, nil),
 	}), runID, "reconcile state_run")
 }
@@ -258,7 +258,7 @@ func (e *Engine) adoptableSandbox(run *models.Run, sr models.StateRun) (string, 
 		return "", false
 	}
 	var sb models.Sandbox
-	if e.db.Where("run_id = ? AND node_id = ? AND purpose = ? AND status = ?", sr.RunID, sr.NodeID, "run", "running").
+	if e.db.Where("run_id = ? AND node_id = ? AND purpose = ? AND status = ?", sr.RunID, sr.NodeID, "run", models.SandboxStatusRunning).
 		Order("updated_at desc").First(&sb).Error != nil || sb.Name == "" {
 		return "", false
 	}

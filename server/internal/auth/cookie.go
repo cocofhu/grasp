@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/internal/previewexpose"
 )
 
 // maxSessionCookies bounds how many cf_session values one request may make
@@ -106,5 +108,5 @@ func isSecureRequest(c *gin.Context) bool {
 		return true
 	}
 	proto := strings.ToLower(c.GetHeader("X-Forwarded-Proto"))
-	return proto == "https"
+	return proto == string(previewexpose.SchemeHTTPS)
 }

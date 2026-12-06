@@ -77,12 +77,12 @@ func TestReconcileInterruptedAdoptsRequeuesAndFails(t *testing.T) {
 
 	e.reconcileInterrupted()
 
-	status := func(id string) string {
+	status := func(id string) models.RunStatus {
 		var r models.Run
 		db.First(&r, "id = ?", id)
 		return r.Status
 	}
-	stateStatus := func(runID string) string {
+	stateStatus := func(runID string) models.NodeRunStatus {
 		var sr models.StateRun
 		db.Where("run_id = ?", runID).Order("id desc").First(&sr)
 		return sr.Status
@@ -496,7 +496,7 @@ func TestReconcileLeavesStableRunsAlone(t *testing.T) {
 	})
 	db.Create(&models.StateRun{RunID: "queued", NodeID: "ask", NodeType: "agent", Iteration: 1, Status: "completed", StartedAt: &now})
 	for _, st := range []string{"completed", "failed", "cancelled"} {
-		db.Create(&models.Run{ID: st, WorkflowID: "w", Status: st, Graph: g, Trace: trace})
+		db.Create(&models.Run{ID: st, WorkflowID: "w", Status: models.RunStatus(st), Graph: g, Trace: trace})
 		db.Create(&models.StateRun{RunID: st, NodeID: "ask", NodeType: "agent", Iteration: 1, Status: "completed", StartedAt: &now})
 	}
 
@@ -522,7 +522,7 @@ func TestReconcileLeavesStableRunsAlone(t *testing.T) {
 		t.Fatalf("queued resume started a driver")
 	}
 	for _, st := range []string{"completed", "failed", "cancelled"} {
-		if got := loadRun(t, db, st).Status; got != st {
+		if got := loadRun(t, db, st).Status; string(got) != st {
 			t.Errorf("%s status = %q", st, got)
 		}
 	}

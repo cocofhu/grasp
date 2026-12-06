@@ -10,10 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/models"
-
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/rs/zerolog/log"
@@ -23,6 +19,10 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
+
+	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 // Open opens the configured database and file store.
@@ -40,7 +40,7 @@ func OpenWithFiles(cfg config.DatabaseConfig, root string, freshDirs ...string) 
 
 func openDatabase(cfg config.DatabaseConfig, root string, freshDirs ...string) (*gorm.DB, error) {
 	var backupPath string
-	if cfg.Driver == "" || cfg.Driver == "sqlite" {
+	if cfg.Driver == config.DatabaseDriverUnset || cfg.Driver == config.DatabaseDriverSQLite {
 		if info, err := os.Stat(cfg.Path); err == nil && info.Size() > 0 {
 			backupPath = cfg.Path
 		}
@@ -50,7 +50,7 @@ func openDatabase(cfg config.DatabaseConfig, root string, freshDirs ...string) (
 		return nil, err
 	}
 	if root == "" {
-		if db.Name() == "sqlite" {
+		if db.Name() == string(config.DatabaseDriverSQLite) {
 			path := strings.SplitN(cfg.Path, "?", 2)[0]
 			if path == ":memory:" || strings.HasPrefix(path, "file:") {
 				root, err = os.MkdirTemp("", "grasp-payloads-*")
@@ -82,7 +82,7 @@ func openDatabase(cfg config.DatabaseConfig, root string, freshDirs ...string) (
 // OpenExisting is used by deployment commands. It opens a ready installation
 // without creating tables or attaching the file store.
 func OpenExisting(cfg config.DatabaseConfig) (*gorm.DB, error) {
-	if cfg.Driver == "" || cfg.Driver == "sqlite" {
+	if cfg.Driver == config.DatabaseDriverUnset || cfg.Driver == config.DatabaseDriverSQLite {
 		path, query, _ := strings.Cut(cfg.Path, "?")
 		info, err := os.Stat(strings.TrimPrefix(path, "file:"))
 		if err != nil || info.IsDir() {
@@ -121,7 +121,7 @@ func Close(db *gorm.DB) error {
 
 // OpenSQLite opens a SQLite database and its sibling payload directory.
 func OpenSQLite(path string) (*gorm.DB, error) {
-	return Open(config.DatabaseConfig{Driver: "sqlite", Path: path})
+	return Open(config.DatabaseConfig{Driver: config.DatabaseDriverSQLite, Path: path})
 }
 
 const sqliteBackupKeep = 3
@@ -192,7 +192,7 @@ func OpenSQLiteTest(path string) (*gorm.DB, error) {
 	if err := os.WriteFile(path, sqliteTemplate, 0o644); err != nil {
 		return nil, err
 	}
-	db, err := connect(config.DatabaseConfig{Driver: "sqlite", Path: path})
+	db, err := connect(config.DatabaseConfig{Driver: config.DatabaseDriverSQLite, Path: path})
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +214,7 @@ func ensureSQLiteTemplate() error {
 		path := filepath.Join(dir, "template.db")
 		// Build the template with DELETE journal so the schema lives in a single
 		// file (no -wal/-shm) and a byte-for-byte copy is a complete DB.
-		db, err := connect(config.DatabaseConfig{Driver: "sqlite", Path: path + "?_journal_mode=DELETE&_busy_timeout=5000&_foreign_keys=on"})
+		db, err := connect(config.DatabaseConfig{Driver: config.DatabaseDriverSQLite, Path: path + "?_journal_mode=DELETE&_busy_timeout=5000&_foreign_keys=on"})
 		if err != nil {
 			sqliteTemplateErr = err
 			return
@@ -245,18 +245,18 @@ func connect(cfg config.DatabaseConfig) (*gorm.DB, error) {
 	options := gorm.Config{Logger: logger.Default.LogMode(logger.Silent)}
 	var dialector gorm.Dialector
 	switch cfg.Driver {
-	case "", "sqlite":
+	case config.DatabaseDriverUnset, config.DatabaseDriverSQLite:
 		dsn := cfg.Path
 		if !strings.Contains(dsn, "?") {
 			dsn += "?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on"
 		}
 		dialector = sqlite.Open(dsn)
-	case "mysql":
+	case config.DatabaseDriverMySQL:
 		if strings.TrimSpace(cfg.DSN) == "" {
 			return nil, fmt.Errorf("mysql driver selected but database.dsn is empty")
 		}
 		dialector = mysql.Open(cfg.DSN)
-	case "postgres":
+	case config.DatabaseDriverPostgres:
 		dsn := strings.TrimSpace(cfg.DSN)
 		if dsn == "" {
 			return nil, fmt.Errorf("postgres driver selected but database.dsn is empty")
@@ -279,7 +279,7 @@ func connect(cfg config.DatabaseConfig) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if db.Name() == "sqlite" {
+	if db.Name() == string(config.DatabaseDriverSQLite) {
 		pool.SetMaxOpenConns(1)
 	} else {
 		pool.SetMaxOpenConns(20)
@@ -289,10 +289,10 @@ func connect(cfg config.DatabaseConfig) (*gorm.DB, error) {
 	return db, nil
 }
 
-func openWithSQLiteRetry(dialector gorm.Dialector, config gorm.Config) (*gorm.DB, error) {
+func openWithSQLiteRetry(dialector gorm.Dialector, gormConfig gorm.Config) (*gorm.DB, error) {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		options := config
+		options := gormConfig
 		db, err := gorm.Open(dialector, &options)
 		if err == nil {
 			return db, nil
@@ -303,7 +303,7 @@ func openWithSQLiteRetry(dialector gorm.Dialector, config gorm.Config) (*gorm.DB
 		// On a new SQLite file, concurrent opens can conflict while the
 		// driver enables WAL, before the schema transaction takes its lock.
 		// SQLite may return immediately if waiting would deadlock.
-		if dialector.Name() != "sqlite" || !sqliteBusy(err) || time.Now().After(deadline) {
+		if dialector.Name() != string(config.DatabaseDriverSQLite) || !sqliteBusy(err) || time.Now().After(deadline) {
 			return nil, err
 		}
 		time.Sleep(25 * time.Millisecond)

@@ -20,27 +20,21 @@ var mermaidSyntaxCheck = mermaidvalidate.Check
 // statuses are advanced by update_plan_status (implement node).
 const PlanArtifactName = "plan.json"
 
-const (
-	planStatusPending    = "pending"
-	planStatusInProgress = "in_progress"
-	planStatusDone       = "done"
-)
-
 const planNAPlaceholder = "不涉及"
 
 type planSub struct {
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	Detail string `json:"detail,omitempty"`
-	Status string `json:"status"`
+	ID     string     `json:"id"`
+	Title  string     `json:"title"`
+	Detail string     `json:"detail,omitempty"`
+	Status planStatus `json:"status"`
 }
 
 type planGoal struct {
-	ID       string    `json:"id"`
-	Title    string    `json:"title"`
-	Detail   string    `json:"detail,omitempty"`
-	Status   string    `json:"status"`
-	Subgoals []planSub `json:"subgoals,omitempty"`
+	ID       string     `json:"id"`
+	Title    string     `json:"title"`
+	Detail   string     `json:"detail,omitempty"`
+	Status   planStatus `json:"status"`
+	Subgoals []planSub  `json:"subgoals,omitempty"`
 }
 
 // planDiagram is an optional Mermaid (or other) diagram attached to a design section.
@@ -117,7 +111,7 @@ type planDoc struct {
 	Goals        []planGoal          `json:"goals"`
 }
 
-func validPlanStatus(s string) bool {
+func validPlanStatus(s planStatus) bool {
 	switch s {
 	case planStatusPending, planStatusInProgress, planStatusDone:
 		return true
@@ -125,7 +119,7 @@ func validPlanStatus(s string) bool {
 	return false
 }
 
-func normPlanStatus(s string) string {
+func normPlanStatus(s planStatus) planStatus {
 	if validPlanStatus(s) {
 		return s
 	}
@@ -165,11 +159,11 @@ func parsePlanDiagram(path string, d *planDiagram) (*planDiagram, error) {
 
 func defaultDiagramKind(section string) string {
 	switch section {
-	case "architecture":
+	case string(planDiagramSectionArchitecture):
 		return "flowchart"
-	case "data_design":
+	case string(planDiagramSectionDataDesign):
 		return "er"
-	case "interaction":
+	case string(planDiagramSectionInteraction):
 		return "sequence"
 	default:
 		return ""
@@ -480,7 +474,7 @@ func parsePlan(args map[string]any) (planDoc, error) {
 			return planDoc{}, prompts.NewError(prompts.ProductPlanGoalTitleRequired, prompts.Args{"Goal": gi + 1})
 		}
 		goal := planGoal{ID: fmt.Sprintf("g%d", gi+1), Title: strings.TrimSpace(g.Title),
-			Detail: strings.TrimSpace(g.Detail), Status: normPlanStatus(g.Status)}
+			Detail: strings.TrimSpace(g.Detail), Status: normPlanStatus(planStatus(g.Status))}
 		for si, s := range g.Subgoals {
 			if len(s.Subgoals) > 0 {
 				return planDoc{}, prompts.NewError(prompts.ProductPlanTooDeep, nil)
@@ -489,7 +483,7 @@ func parsePlan(args map[string]any) (planDoc, error) {
 				return planDoc{}, prompts.NewError(prompts.ProductPlanSubgoalTitleRequired, prompts.Args{"Goal": gi + 1, "Subgoal": si + 1})
 			}
 			goal.Subgoals = append(goal.Subgoals, planSub{ID: fmt.Sprintf("g%d.%d", gi+1, si+1),
-				Title: strings.TrimSpace(s.Title), Detail: strings.TrimSpace(s.Detail), Status: normPlanStatus(s.Status)})
+				Title: strings.TrimSpace(s.Title), Detail: strings.TrimSpace(s.Detail), Status: normPlanStatus(planStatus(s.Status))})
 		}
 		doc.Goals = append(doc.Goals, goal)
 	}
@@ -507,7 +501,7 @@ func parsePlan(args map[string]any) (planDoc, error) {
 //
 // Every other parent goal's status is rolled up from its subgoals.
 // Design sections are never modified.
-func applyPlanStatus(doc *planDoc, id, status string) bool {
+func applyPlanStatus(doc *planDoc, id string, status planStatus) bool {
 	found := false
 	for gi := range doc.Goals {
 		g := &doc.Goals[gi]
@@ -547,7 +541,7 @@ func applyPlanStatus(doc *planDoc, id, status string) bool {
 
 // rollupStatus derives a parent goal's status from its subgoals: done when all
 // are done, pending when all are pending, otherwise in_progress.
-func rollupStatus(subs []planSub) string {
+func rollupStatus(subs []planSub) planStatus {
 	if len(subs) == 0 {
 		return planStatusPending
 	}
@@ -573,7 +567,7 @@ func rollupStatus(subs []planSub) string {
 // forEachPlanLeaf visits every leaf item: a goal with no subgoals, or each
 // subgoal under a parent. Leaf id rules must stay aligned with ensurePlanComplete
 // / planIncomplete and the plan_coverage gate. Design sections are ignored.
-func forEachPlanLeaf(doc planDoc, fn func(id, title, status string)) {
+func forEachPlanLeaf(doc planDoc, fn func(id, title string, status planStatus)) {
 	for _, g := range doc.Goals {
 		if len(g.Subgoals) == 0 {
 			fn(g.ID, g.Title, g.Status)
@@ -588,7 +582,7 @@ func forEachPlanLeaf(doc planDoc, fn func(id, title, status string)) {
 // planLeafIDs returns leaf item ids in stable plan order.
 func planLeafIDs(doc planDoc) []string {
 	var out []string
-	forEachPlanLeaf(doc, func(id, _, _ string) {
+	forEachPlanLeaf(doc, func(id, _ string, _ planStatus) {
 		out = append(out, id)
 	})
 	return out
@@ -608,7 +602,7 @@ func PlanLeafIDs(content string) []string {
 // done (subgoals, plus big goals that have no subgoals). Empty ⇒ plan complete.
 func planIncomplete(doc planDoc) []string {
 	var out []string
-	forEachPlanLeaf(doc, func(id, title, status string) {
+	forEachPlanLeaf(doc, func(id, title string, status planStatus) {
 		if status != planStatusDone {
 			out = append(out, fmt.Sprintf("%s %s(%s)", id, title, status))
 		}
@@ -776,7 +770,7 @@ func RenderPlanMarkdown(l lang.Tag, content string) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-func planMarkdownLine(l lang.Tag, indent, id, title, detail, status string) string {
+func planMarkdownLine(l lang.Tag, indent, id, title, detail string, status planStatus) string {
 	box := " "
 	if status == planStatusDone {
 		box = "x"

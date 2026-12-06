@@ -76,7 +76,7 @@ func TestPublicQueueAndShutdownErrorsKeepTheirSpecificCodes(t *testing.T) {
 	for _, tc := range []struct {
 		err    error
 		status int
-		code   string
+		code   apperr.Code
 	}{
 		{fmt.Errorf("reorder: %w", chatsession.ErrDuplicateItemID), 400, apperr.QueueOrderDuplicate},
 		{fmt.Errorf("remove: %w", chatsession.ErrNotFound), 400, apperr.TurnNotFound},

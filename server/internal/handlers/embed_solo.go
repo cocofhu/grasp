@@ -44,7 +44,7 @@ func (h *Handlers) authorizeSoloEmbed(c *gin.Context, token string) (*embed.Clai
 	c.Header("Cache-Control", "no-store")
 	runID := c.Param("runId")
 	if h.Solo != nil && h.Embed != nil && h.Preview != nil {
-		if claims, ok := h.Embed.LookupSession(token); ok && claims.Kind == models.EmbedKindSolo && claims.RunID == runID && claims.NodeID == "solo" {
+		if claims, ok := h.Embed.LookupSession(token); ok && claims.Kind == models.EmbedKindSolo && claims.RunID == runID && claims.NodeID == models.SoloNodeID {
 			if sb, active := h.Preview.SoloPreviewSession(runID, claims.Username); active {
 				c.Set(soloEmbedUserKey, claims.Username)
 				c.Params = append(c.Params, gin.Param{Key: "id", Value: sb.ThreadID})

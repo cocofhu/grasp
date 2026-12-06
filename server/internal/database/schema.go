@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 type schemaBaseline struct {
@@ -40,7 +42,7 @@ func initializeSchema(db *gorm.DB, freshDirs []string) error {
 			return err
 		}
 		for _, table := range tables {
-			if db.Name() == "sqlite" && strings.HasPrefix(table, "sqlite_") {
+			if db.Name() == string(config.DatabaseDriverSQLite) && strings.HasPrefix(table, "sqlite_") {
 				continue
 			}
 			return fmt.Errorf("an empty Grasp database is required, found table %q from another installation or version", table)

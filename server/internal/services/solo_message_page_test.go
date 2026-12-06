@@ -30,8 +30,9 @@ func TestSoloMessagePageWalksBackByTurn(t *testing.T) {
 	defer func() { _, _ = solo.Close(context.Background(), view.ID, "alice") }()
 	at := time.Date(2026, 12, 6, 2, 0, 0, 0, time.UTC)
 	// u1 a1 u2 a2 u3 a3 s4: three turns and a system row.
-	for i, role := range []string{"user", "assistant", "user", "assistant", "user", "assistant", "system"} {
-		row := models.SoloMessage{ID: fmt.Sprintf("m%d", i), SessionID: view.ID, Role: role, Content: role, CreatedAt: at.Add(time.Duration(i) * time.Minute)}
+	u, a := models.SoloMessageRoleUser, models.SoloMessageRoleAssistant
+	for i, role := range []models.SoloMessageRole{u, a, u, a, u, a, models.SoloMessageRoleSystem} {
+		row := models.SoloMessage{ID: fmt.Sprintf("m%d", i), SessionID: view.ID, Role: role, Content: string(role), CreatedAt: at.Add(time.Duration(i) * time.Minute)}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +84,7 @@ func TestSoloSavedRepliesFoldOnRead(t *testing.T) {
 	short := []json.RawMessage{soloChunk("g2", "agent_message_chunk", "Hel"), soloChunk("g2", "agent_message_chunk", "lo")}
 	at := time.Date(2026, 12, 6, 2, 0, 0, 0, time.UTC)
 	for i, events := range [][]json.RawMessage{legacy, short} {
-		row := models.SoloMessage{ID: fmt.Sprintf("r%d", i), SessionID: view.ID, Role: "assistant", Content: "done", Events: events, CreatedAt: at.Add(time.Duration(i) * time.Minute)}
+		row := models.SoloMessage{ID: fmt.Sprintf("r%d", i), SessionID: view.ID, Role: models.SoloMessageRoleAssistant, Content: "done", Events: events, CreatedAt: at.Add(time.Duration(i) * time.Minute)}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}

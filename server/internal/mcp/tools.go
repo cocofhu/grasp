@@ -15,6 +15,10 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+const (
+	booleanTextTrue = "true"
+)
+
 // runTool dispatches a single built-in MCP tool call and returns its result
 // text plus an error flag (callTool wraps this into a JSON-RPC response and
 // records the trace). Splitting dispatch from transport keeps every tool's
@@ -108,7 +112,7 @@ func (h *Host) nodeComplete(runID, token string, args map[string]any) (string, b
 		return "node_complete failed: " + h.message(runID, ErrUnauthorized), true
 	}
 	nodeID := h.ActiveNode(runID)
-	if nodeID == "" || nodeID == "mcp" {
+	if nodeID == "" || nodeID == string(syntheticScopeNodeMCP) {
 		return h.text(runID, prompts.McpNodeCompleteNoActiveNode, nil), true
 	}
 	o, err := ParseNodeOutcome(args)
@@ -282,11 +286,11 @@ func parseFormFields(v any) []models.ReactFormField {
 		if name == "" || label == "" {
 			continue
 		}
-		typ := strings.ToLower(strings.TrimSpace(asString(m["type"])))
+		typ := models.FormFieldType(strings.ToLower(strings.TrimSpace(asString(m["type"]))))
 		switch typ {
-		case "", "text":
-			typ = "text"
-		case "url":
+		case models.FormFieldTypeUnset, models.FormFieldTypeText:
+			typ = models.FormFieldTypeText
+		case models.FormFieldTypeURL:
 			// ok
 		default:
 			continue // reject password and other types
@@ -320,7 +324,7 @@ func asBool(v any) bool {
 	case bool:
 		return b
 	case string:
-		return b == "true" || b == "1"
+		return b == booleanTextTrue || b == "1"
 	default:
 		return false
 	}
