@@ -175,7 +175,7 @@ func (s *SettingsService) UpdateWithBrand(patch map[string]int, brand BrandPatch
 			continue
 		}
 		if k.key == KeySandboxMemoryMB && v > 0 && v < 1024 {
-			return nil, apperr.New(http.StatusBadRequest, apperr.SettingMemoryTooSmall, "sandbox memory must be 0 (follow the gateway) or at least 1024 MiB", nil)
+			return nil, apperr.New(http.StatusBadRequest, apperr.SettingMemoryTooSmall, "memory per sandbox must be 0 (use the default) or at least 1024 MiB", nil)
 		}
 		if v < k.min {
 			return nil, apperr.New(http.StatusBadRequest, apperr.SettingBelowMin, fmt.Sprintf("%s cannot be less than %d", k.key, k.min), map[string]any{"setting": k.key, "min": k.min})

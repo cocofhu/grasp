@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/lib/shared/i18n'
 import { loadLocaleMessages } from '@/lib/shared/loadLocaleMessages'
+import { loadAppMessages } from '@/test/appMessages'
+import { settingsClient } from './clients/settingsClient'
 import { isClarifyVisitEndedError, req } from './httpCore'
 
 afterEach(() => {
@@ -37,13 +39,23 @@ describe('req error mapping', () => {
   })
 
   it.each([
-    ['en', 'Agent inactivity timeout cannot be greater than 120.'],
-    ['zh-CN', 'Agent 无活动超时 不能大于 120'],
-  ] as const)('names the setting of a range error in %s', async (locale, message) => {
-    i18n.global.setLocaleMessage(locale, await loadLocaleMessages(locale))
-    i18n.global.locale.value = locale
+    ['en', 'Agent inactivity timeout cannot be greater than 120.', 'Sandbox limit cannot be less than 1.'],
+    ['zh-CN', 'Agent 无活动超时 不能大于 120', '沙箱数量上限 不能小于 1'],
+  ] as const)('names the setting of a range error in %s', async (locale, aboveMax, belowMin) => {
+    await loadAppMessages(locale)
     respond(400, { code: 'setting_above_max', message: 'fallback', params: { setting: 'agent_idle_timeout_minutes', max: 120 } })
-    await expect(req('/x')).rejects.toMatchObject({ code: 'setting_above_max', message })
+    await expect(settingsClient.updateSettings({ agent_idle_timeout_minutes: 121 })).rejects.toMatchObject({ code: 'setting_above_max', message: aboveMax })
+    respond(400, { code: 'setting_below_min', message: 'fallback', params: { setting: 'max_sandboxes', min: 1 } })
+    await expect(settingsClient.updateSettings({ max_sandboxes: 0 })).rejects.toMatchObject({ code: 'setting_below_min', message: belowMin })
+  })
+
+  it.each([
+    ['en', 'Memory per sandbox must be 0 (use the default) or at least 1024 MiB.'],
+    ['zh-CN', '单个沙箱内存必须为 0（使用默认值）或至少 1024 MiB'],
+  ] as const)('explains the default and minimum sandbox memory in %s', async (locale, message) => {
+    await loadAppMessages(locale)
+    respond(400, { code: 'setting_memory_too_small', message: 'fallback' })
+    await expect(settingsClient.updateSettings({ sandbox_memory_mb: 1023 })).rejects.toMatchObject({ code: 'setting_memory_too_small', message })
   })
 
   it('keeps the legacy copy when another endpoint uses the same code', async () => {

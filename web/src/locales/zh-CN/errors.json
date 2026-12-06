@@ -412,7 +412,7 @@
     "session_stopped": "会话已停止，请先恢复",
     "setting_above_max": "{setting} 不能大于 {max}",
     "setting_below_min": "{setting} 不能小于 {min}",
-    "setting_memory_too_small": "沙箱内存覆盖必须为 0（跟随网关）或至少 1024 MiB",
+    "setting_memory_too_small": "@:{'pages.settings.labels.sandbox_memory_mb'}必须为 0（使用默认值）或至少 1024 MiB",
     "share_cancel_denied": "当前链接权限不允许取消会话",
     "share_chat_unsupported": "当前分享链不支持预览页对话",
     "share_comment_too_long": "审批意见过长。",

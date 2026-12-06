@@ -412,7 +412,7 @@
     "session_stopped": "Resume the session to continue.",
     "setting_above_max": "{setting} cannot be greater than {max}.",
     "setting_below_min": "{setting} cannot be less than {min}.",
-    "setting_memory_too_small": "Sandbox memory must be 0 (follow the gateway) or at least 1024 MiB.",
+    "setting_memory_too_small": "@:{'pages.settings.labels.sandbox_memory_mb'} must be 0 (use the default) or at least 1024 MiB.",
     "share_cancel_denied": "This link does not allow cancelling the session.",
     "share_chat_unsupported": "This share link does not support chatting on the preview page.",
     "share_comment_too_long": "The approval comment is too long.",
