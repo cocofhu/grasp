@@ -33,8 +33,6 @@ const (
 	soloWakeAttempts   = 3
 	soloQueueCapacity  = 16
 	soloStreamBuffer   = 4096
-	// soloMaxEvents caps persisted ACP frames per assistant message.
-	soloMaxEvents = 6000
 )
 
 // soloWakeRetryDelay separates wake attempts of one turn; tests shrink it.
@@ -161,7 +159,7 @@ type soloChat struct {
 	sandboxID uint
 	turnID    string
 	reply     sandbox.Reply
-	events    []json.RawMessage
+	events    soloEventLog
 	execution *models.ChatExecution
 }
 
@@ -679,7 +677,68 @@ func (s *SoloService) Messages(id, user string) ([]models.SoloMessage, error) {
 	}
 	var rows []models.SoloMessage
 	err := s.db.Where("session_id = ?", id).Order("created_at asc").Find(&rows).Error
+	foldSavedReplies(rows)
 	return rows, err
+}
+
+// SoloMessagePage is one page of a session's history, oldest first.
+type SoloMessagePage struct {
+	Messages []models.SoloMessage `json:"messages"`
+	// HasMore reports older messages before the page.
+	HasMore bool `json:"hasMore"`
+}
+
+// MessagePage reads at most limit messages that precede the message before
+// (the latest ones when before is empty). A page does not open on a reply
+// whose user message is older, so a turn stays on one page. An unknown before
+// has nothing older.
+func (s *SoloService) MessagePage(id, user, before string, limit int) (SoloMessagePage, error) {
+	page := SoloMessagePage{Messages: []models.SoloMessage{}}
+	if _, err := s.Require(id, user); err != nil {
+		return page, err
+	}
+	limit = min(max(limit, 2), soloMessagePageMax)
+	q := s.db.Where("session_id = ?", id)
+	if before != "" {
+		var anchor models.SoloMessage
+		if err := s.db.Select("id", "created_at").Where("session_id = ? AND id = ?", id, before).Limit(1).Find(&anchor).Error; err != nil || anchor.ID == "" {
+			return page, err
+		}
+		q = q.Where("created_at < ? OR (created_at = ? AND id < ?)", anchor.CreatedAt, anchor.CreatedAt, anchor.ID)
+	}
+	var rows []models.SoloMessage
+	if err := q.Order("created_at desc, id desc").Limit(limit + 1).Find(&rows).Error; err != nil {
+		return page, err
+	}
+	if len(rows) > limit {
+		page.HasMore = true
+		rows = rows[:limit]
+	}
+	slices.Reverse(rows)
+	if page.HasMore && len(rows) > 1 && rows[0].Role == models.SoloMessageRoleAssistant {
+		rows = rows[1:]
+	}
+	foldSavedReplies(rows)
+	page.Messages = rows
+	return page, nil
+}
+
+// soloMessagePageMax bounds one history page.
+const soloMessagePageMax = 100
+
+// soloLegacyEventCap is how many frames a reply kept before timelines were
+// saved whole; a reply with exactly this many lost the rest.
+const soloLegacyEventCap = 6000
+
+// foldSavedReplies folds the text chunks of replies saved one frame per chunk.
+func foldSavedReplies(rows []models.SoloMessage) {
+	for i := range rows {
+		if len(rows[i].Events) == 0 {
+			continue
+		}
+		rows[i].EventsTruncated = len(rows[i].Events) == soloLegacyEventCap
+		rows[i].Events = foldSoloEvents(rows[i].Events)
+	}
 }
 
 // MessageHasAttachment checks the attachment against the specific persisted
@@ -746,14 +805,10 @@ func (s *SoloService) PreviewLiveReply(id string) (*models.SoloMessage, bool) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.turnID == "" || len(c.events) == 0 {
+	if c.turnID == "" || c.events.Empty() {
 		return nil, true
 	}
-	events := make([]json.RawMessage, len(c.events))
-	for i, event := range c.events {
-		events[i] = append(json.RawMessage(nil), event...)
-	}
-	return &models.SoloMessage{ID: "live:" + c.turnID, Role: models.SoloMessageRoleAssistant, Content: c.reply.Text(), Events: events, Execution: c.execution}, true
+	return &models.SoloMessage{ID: "live:" + c.turnID, Role: models.SoloMessageRoleAssistant, Content: c.reply.Text(), Events: c.events.Frames(), Execution: c.execution}, true
 }
 
 // PreviewPending reads the authoritative FIFO without querying stored history.

@@ -1,0 +1,22 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createSoloChatClient } from './soloClient'
+
+describe('createSoloChatClient.listSoloMessagePage', () => {
+  const row = { id: 'm1', sessionId: 's/1', role: 'user', content: 'hi', createdAt: '' }
+
+  it('reads a page of the latest or older messages', async () => {
+    const req = vi.fn().mockResolvedValue({ messages: [row], hasMore: true })
+    const client = createSoloChatClient(req as never, (p) => p, (id) => `/solo/sessions/${encodeURIComponent(id)}`)
+    await expect(client.listSoloMessagePage('s/1', 40)).resolves.toEqual({ messages: [row], hasMore: true })
+    expect(req).toHaveBeenLastCalledWith('/solo/sessions/s%2F1/messages?limit=40')
+    await client.listSoloMessagePage('s/1', 40, 'm 1')
+    expect(req).toHaveBeenLastCalledWith('/solo/sessions/s%2F1/messages?limit=40&cursor=m%201')
+  })
+
+  it('treats a whole-history answer as one page', async () => {
+    const req = vi.fn().mockResolvedValue([row])
+    const client = createSoloChatClient(req as never, (p) => p, () => '')
+    await expect(client.listSoloMessagePage('s1', 40)).resolves.toEqual({ messages: [row], hasMore: false })
+    await expect(client.listSoloMessagePage('s1', 40, 'm1')).resolves.toEqual({ messages: [], hasMore: false })
+  })
+})

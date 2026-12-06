@@ -61,7 +61,7 @@ const router = useRouter()
 const store = useSoloSessions()
 const toast = useToast()
 const chat = useSoloChat(toRef(props, 'sessionId'), props.embedded)
-const { session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, stopped, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier } = chat
+const { session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, stopped, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
 const steerable = computed(() => busy.value && chat.steerable.value)
 /** The turn still waits for its sandbox; the server defers steering until it runs. */
 const steerPending = computed(() => busy.value && phase.value === 'preparing')
@@ -151,6 +151,16 @@ function transcriptImageSrc(image: ClarifyImage) {
 }
 
 const { scroller, followBottom, onScroll, scrollDown } = useChatTailScroll()
+
+/** Loads an older history page and keeps what the viewer was reading in place. */
+async function showOlder() {
+  const el = scroller.value
+  const fromBottom = el ? el.scrollHeight - el.scrollTop : 0
+  await chat.loadOlder()
+  await nextTick()
+  if (el) el.scrollTop = el.scrollHeight - fromBottom
+}
+
 const confirmClose = ref(false)
 const confirmDelete = ref(false)
 const moreOpen = ref(false)
@@ -579,10 +589,18 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
         :items="messageRailItems"
         :scroller="scroller"
         :scope-key="`solo:${props.sessionId}`"
+        :has-more="hasOlder"
+        :loading-earlier="loadingOlder"
         @navigate="onMessageNavigate"
+        @load-earlier="showOlder"
       />
       <div ref="scroller" class="chat-pane-transcript scroll-area min-h-0 flex-1 overflow-y-auto" data-testid="solo-transcript" @scroll.passive="onScroll">
         <div class="chat-pane-column space-y-6">
+          <div v-if="hasOlder" class="flex justify-center">
+            <AppButton size="sm" variant="ghost" icon="arrow-up" :loading="loadingOlder" data-testid="solo-load-older" @click="showOlder">
+              {{ t(loadingOlder ? 'pages.chatNavigation.loadingEarlier' : 'pages.chatNavigation.loadEarlier') }}
+            </AppButton>
+          </div>
           <SoloStartupCard v-if="showStartup" :session="session" />
 
           <div v-if="status === 'error'" class="solo-errcard" data-testid="solo-error-card">

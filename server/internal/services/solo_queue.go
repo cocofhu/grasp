@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
@@ -37,7 +38,7 @@ func (s *SoloService) acquire(id string) *soloChat {
 }
 
 func (s *SoloService) newChat(id string) *soloChat {
-	c := &soloChat{svc: s, id: id, stream: chatsession.NewStream(soloStreamBuffer)}
+	c := &soloChat{svc: s, id: id, stream: chatsession.NewFoldingStream(soloStreamBuffer, acpchunk.Folder{})}
 	c.sess = chatsession.New(chatsession.Config[*soloTurn]{
 		Capacity: soloQueueCapacity,
 		Full:     apperr.New(http.StatusConflict, apperr.SoloQueueFull, "the Solo session queue is full; wait a moment", nil),
@@ -56,7 +57,7 @@ func (s *SoloService) newChat(id string) *soloChat {
 			c.turnID = q.ID
 			c.phase = SoloPhasePreparing
 			c.reply = sandbox.Reply{}
-			c.events = nil
+			c.events = soloEventLog{}
 			c.execution = nil
 			c.mu.Unlock()
 		},

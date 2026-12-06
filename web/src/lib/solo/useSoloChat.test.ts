@@ -6,23 +6,27 @@ import { flushPromises } from '@vue/test-utils'
 import errors from '@/locales/zh-CN/errors.json'
 import pages from '@/locales/zh-CN/pages.json'
 
-const mocks = vi.hoisted(() => ({
-  getSoloSession: vi.fn(),
-  listSoloMessages: vi.fn(),
-  sendSoloTurn: vi.fn(),
-  cancelSoloTurn: vi.fn(),
-  closeSoloSession: vi.fn(),
-  renameSoloSession: vi.fn(),
-  stopSoloSession: vi.fn(),
-  wakeSoloSession: vi.fn(),
-  removeSoloQueued: vi.fn(),
-  steerSoloQueued: vi.fn(),
-  reorderSoloQueue: vi.fn(),
-  setSoloSessionModel: vi.fn(),
-  setSoloSessionReasoningEffort: vi.fn(),
-  setSoloSessionServiceTier: vi.fn(),
-  soloChatWsUrl: vi.fn(() => 'ws://example.test/solo'),
-}))
+const mocks = vi.hoisted(() => {
+  const listSoloMessages = vi.fn()
+  return {
+    getSoloSession: vi.fn(),
+    listSoloMessages,
+    listSoloMessagePage: vi.fn(),
+    sendSoloTurn: vi.fn(),
+    cancelSoloTurn: vi.fn(),
+    closeSoloSession: vi.fn(),
+    renameSoloSession: vi.fn(),
+    stopSoloSession: vi.fn(),
+    wakeSoloSession: vi.fn(),
+    removeSoloQueued: vi.fn(),
+    steerSoloQueued: vi.fn(),
+    reorderSoloQueue: vi.fn(),
+    setSoloSessionModel: vi.fn(),
+    setSoloSessionReasoningEffort: vi.fn(),
+    setSoloSessionServiceTier: vi.fn(),
+    soloChatWsUrl: vi.fn(() => 'ws://example.test/solo'),
+  }
+})
 
 vi.mock('@/lib/api/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api/api')>('@/lib/api/api')
@@ -101,6 +105,8 @@ describe('useSoloChat', () => {
     )
     mocks.getSoloSession.mockResolvedValue(session())
     mocks.listSoloMessages.mockResolvedValue([])
+    // Most cases hand back the whole history as the latest page.
+    mocks.listSoloMessagePage.mockImplementation(async (id: string) => ({ messages: await mocks.listSoloMessages(id), hasMore: false }))
   })
   afterEach(() => vi.unstubAllGlobals())
 
@@ -304,6 +310,82 @@ describe('useSoloChat', () => {
       app.unmount()
       vi.useRealTimers()
     }
+  })
+
+  describe('history pages', () => {
+    const msg = (n: number) => ({ id: `m${n}`, sessionId: 's1', role: n % 2 ? 'assistant' : 'user', content: `c${n}`, createdAt: '' }) as const
+    const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => msg(from + i))
+    const ids = (chat: ReturnType<typeof useSoloChat>) => chat.turns.value.map((x) => x.id.slice(2))
+
+    async function opened(first: { messages: ReturnType<typeof msg>[]; hasMore: boolean }) {
+      mocks.listSoloMessagePage.mockResolvedValueOnce(first)
+      const mounted = mountChat()
+      await flushPromises()
+      FakeSocket.all[0]!.open()
+      await flushPromises()
+      return { ...mounted, ws: FakeSocket.all[0]! }
+    }
+
+    it('opens on the latest page and prepends older pages on request', async () => {
+      const { chat, app } = await opened({ messages: range(4, 7), hasMore: true })
+      expect(mocks.listSoloMessagePage).toHaveBeenLastCalledWith('s1', 40)
+      expect(ids(chat)).toEqual(['m4', 'm5', 'm6', 'm7'])
+      expect(chat.hasOlder.value).toBe(true)
+
+      let release!: (page: unknown) => void
+      mocks.listSoloMessagePage.mockImplementationOnce(() => new Promise((resolve) => { release = resolve }))
+      const loading = chat.loadOlder()
+      expect(chat.loadingOlder.value).toBe(true)
+      void chat.loadOlder()
+      expect(mocks.listSoloMessagePage).toHaveBeenLastCalledWith('s1', 40, 'm4')
+      release({ messages: range(0, 3), hasMore: false })
+      await loading
+      expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(2)
+      expect(ids(chat)).toEqual(['m0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'])
+      expect(chat.hasOlder.value).toBe(false)
+      expect(chat.loadingOlder.value).toBe(false)
+      await chat.loadOlder()
+      expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(2)
+      app.unmount()
+    })
+
+    it('keeps opened older pages when the latest page moves on, and replaces them after a gap', async () => {
+      const { chat, app, ws } = await opened({ messages: range(4, 7), hasMore: true })
+      mocks.listSoloMessagePage.mockResolvedValueOnce({ messages: range(2, 3), hasMore: true })
+      await chat.loadOlder()
+      expect(ids(chat)).toEqual(['m2', 'm3', 'm4', 'm5', 'm6', 'm7'])
+
+      mocks.listSoloMessagePage.mockResolvedValueOnce({ messages: range(6, 9), hasMore: true })
+      ws.emit({ type: 'session', event: 'turn_done', interrupted: false })
+      await flushPromises()
+      expect(ids(chat)).toEqual(['m2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9'])
+      expect(chat.hasOlder.value).toBe(true)
+
+      mocks.listSoloMessagePage.mockResolvedValueOnce({ messages: range(20, 23), hasMore: true })
+      ws.emit({ type: 'session', event: 'turn_done', interrupted: false })
+      await flushPromises()
+      expect(ids(chat)).toEqual(['m20', 'm21', 'm22', 'm23'])
+      expect(chat.hasOlder.value).toBe(true)
+      app.unmount()
+    })
+
+    it('keeps an older page when its request fails or the session changes meanwhile', async () => {
+      const { chat, app, id } = await opened({ messages: range(4, 7), hasMore: true })
+      mocks.listSoloMessagePage.mockRejectedValueOnce(new Error('offline'))
+      await chat.loadOlder()
+      expect(ids(chat)).toEqual(['m4', 'm5', 'm6', 'm7'])
+      expect(chat.hasOlder.value).toBe(true)
+
+      let release!: (page: unknown) => void
+      mocks.listSoloMessagePage.mockImplementationOnce(() => new Promise((resolve) => { release = resolve }))
+      const loading = chat.loadOlder()
+      id.value = 's2'
+      await flushPromises()
+      release({ messages: range(0, 3), hasMore: false })
+      await loading
+      expect(ids(chat)).not.toContain('m0')
+      app.unmount()
+    })
   })
 
   it('streams a turn from turn_begin to turn_done and then reloads history', async () => {

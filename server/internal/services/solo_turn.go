@@ -77,9 +77,7 @@ func (c *soloChat) publishPhase() {
 func (c *soloChat) onAcp(raw json.RawMessage) {
 	c.mu.Lock()
 	c.reply.Add(raw)
-	if len(c.events) < soloMaxEvents {
-		c.events = append(c.events, append(json.RawMessage(nil), raw...))
-	}
+	c.events.Add(raw)
 	c.mu.Unlock()
 	c.stream.Acp(raw)
 }
@@ -372,8 +370,8 @@ func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloTurnI
 
 	c.mu.Lock()
 	out.text = strings.TrimSpace(c.reply.Text())
-	out.events = c.events
-	c.events = nil
+	out.events = c.events.Frames()
+	c.events = soloEventLog{}
 	c.mu.Unlock()
 
 	out.status = models.SoloMessageStatusOK

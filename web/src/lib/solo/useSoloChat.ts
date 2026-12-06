@@ -2,7 +2,7 @@ import { parseModelRoute } from '@/lib/agent/modelBindings'
 import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/lib/api/api'
-import { queueSteerMark, type MessageReference, type QueueSteerMark, type SoloMessage, type SoloSession } from '@/lib/api/apiTypes'
+import { queueSteerMark, type MessageReference, type QueueSteerMark, type SoloMessage, type SoloMessagePage, type SoloSession } from '@/lib/api/apiTypes'
 import type { ChatExecution, ClarifyImage, ReactAnnotation } from '@/lib/shared/types'
 import { createWsReconnectController } from '@/lib/run/wsReconnect'
 import { createReviewStateCursor } from '@/lib/chat/sessionQueue'
@@ -24,6 +24,8 @@ const STALL_CHECK_MS = 30_000
 // The running turn's replay arrives as one burst. When the last frame of the
 // replay cannot be identified by seq, a pause this long ends it.
 const REPLAY_QUIET_MS = 120
+// Messages per history page; a turn is a user message and its reply.
+const HISTORY_PAGE = 40
 
 function parseFrame(data: unknown): any {
   if (typeof data !== 'string') return null
@@ -51,7 +53,7 @@ function queueItem(raw: any): SoloQueueItem {
  * active turn streamed over the session WebSocket (which replays the running
  * turn on reconnect, so a dropped socket only pauses the view).
  */
-type SoloChatTransport = Pick<typeof api, 'getSoloSession' | 'listSoloMessages' | 'sendSoloTurn' | 'cancelSoloTurn' | 'soloChatWsUrl'
+type SoloChatTransport = Pick<typeof api, 'getSoloSession' | 'listSoloMessagePage' | 'sendSoloTurn' | 'cancelSoloTurn' | 'soloChatWsUrl'
   | 'setSoloSessionModel' | 'setSoloSessionReasoningEffort' | 'setSoloSessionServiceTier' | 'removeSoloQueued' | 'steerSoloQueued' | 'reorderSoloQueue'> & {
   soloChatProtocols?: string[]
 }
@@ -130,6 +132,11 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   const knownServerIds = new Set<string>()
   const missingQueuedIds = new Set<string>()
   let persistedHistory: SoloTurn[] = []
+  // Saved messages loaded so far, oldest first: the latest page and any older
+  // pages the viewer opened.
+  let loadedMessages: SoloMessage[] = []
+  const hasOlder = ref(false)
+  const loadingOlder = ref(false)
   let chatEpoch = 0
 
   const reconnect = createWsReconnectController({
@@ -323,11 +330,52 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       (!tool.output || (other.output || '').startsWith(tool.output))))
   }
 
-  function applyMessages(messages: SoloMessage[]) {
+  /**
+   * Folds the latest history page into the loaded messages and reports
+   * whether it replaced them. Older pages the viewer opened stay while the
+   * page starts inside them, and a response older than what is loaded keeps
+   * the newer messages it lacks. A page with older messages that starts
+   * after everything loaded (more new messages than a page) replaces them.
+   */
+  function mergeLatestPage(page: SoloMessagePage): boolean {
+    const first = page.messages[0]
+    const at = first ? loadedMessages.findIndex((m) => m.id === first.id) : -1
+    const gap = page.hasMore && at < 0
+    const inPage = new Set(page.messages.map((m) => m.id))
+    const lastId = page.messages[page.messages.length - 1]?.id
+    const last = lastId ? loadedMessages.findIndex((m) => m.id === lastId) : -1
+    const older = page.hasMore && at > 0 ? loadedMessages.slice(0, at) : []
+    const newer = gap || last < 0 ? [] : loadedMessages.slice(last + 1).filter((m) => !inPage.has(m.id))
+    const replaced = gap && loadedMessages.length > 0
+    loadedMessages = [...older, ...page.messages, ...newer]
+    if (gap || !page.hasMore) hasOlder.value = page.hasMore
+    return replaced
+  }
+
+  async function loadOlder() {
+    const id = sessionId.value
+    const epoch = chatEpoch
+    const first = loadedMessages[0]
+    if (!first || !hasOlder.value || loadingOlder.value) return
+    loadingOlder.value = true
+    try {
+      const page = await run(() => transport.listSoloMessagePage(id, HISTORY_PAGE, first.id))
+      if (!page || disposed || epoch !== chatEpoch || id !== sessionId.value || loadedMessages[0]?.id !== first.id) return
+      const known = new Set(loadedMessages.map((m) => m.id))
+      loadedMessages = [...page.messages.filter((m) => !known.has(m.id)), ...loadedMessages]
+      hasOlder.value = page.hasMore
+      applyMessages(loadedMessages)
+    } finally {
+      loadingOlder.value = false
+    }
+  }
+
+  function applyMessages(messages: SoloMessage[], replace = false) {
     const incoming = turnsFromMessages(messages, label, toolFallback())
     // Messages are append-only. A shorter HTTP snapshot must not erase rows
-    // already reconciled from an earlier response.
-    if (incoming.length >= persistedHistory.length) persistedHistory = incoming
+    // already reconciled from an earlier response, unless the loaded pages
+    // were replaced.
+    if (replace || incoming.length >= persistedHistory.length) persistedHistory = incoming
     const history = persistedHistory.slice()
     const completedCommands = new Set<string>()
     for (const turn of history) {
@@ -404,8 +452,11 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const epoch = chatEpoch
     const seq = ++refetchSeq
     try {
-      const messages = await transport.listSoloMessages(id)
-      if (!disposed && epoch === chatEpoch && seq === refetchSeq && id === sessionId.value) applyMessages(messages)
+      const page = await transport.listSoloMessagePage(id, HISTORY_PAGE)
+      if (!disposed && epoch === chatEpoch && seq === refetchSeq && id === sessionId.value) {
+        const replaced = mergeLatestPage(page)
+        applyMessages(loadedMessages, replaced)
+      }
     } catch {
       /* keep the current transcript */
     }
@@ -835,8 +886,11 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       // and also accept the subscribe snapshot below.
       void refreshSession()
       try {
-        const messages = await transport.listSoloMessages(id)
-        if (ws === sock) applyMessages(messages)
+        const page = await transport.listSoloMessagePage(id, HISTORY_PAGE)
+        if (ws === sock) {
+          const replaced = mergeLatestPage(page)
+          applyMessages(loadedMessages, replaced)
+        }
       } catch {
         /* live frames still render */
       }
@@ -894,6 +948,9 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     knownServerIds.clear()
     missingQueuedIds.clear()
     persistedHistory = []
+    loadedMessages = []
+    hasOlder.value = false
+    loadingOlder.value = false
     historyReady.value = false
     busy.value = false
     sandboxWaking.value = false
@@ -1251,5 +1308,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     close,
     stop,
     refreshSession,
+    hasOlder,
+    loadingOlder,
+    loadOlder,
   }
 }

@@ -856,6 +856,8 @@ export interface SoloMessage {
   references?: MessageReference[]
   /** Raw ACP frames of an assistant turn, replayed into the timeline. */
   events?: unknown[]
+  /** Saved when timelines were cut at 6000 frames; content still holds the whole reply. */
+  eventsTruncated?: boolean
   /** Assistant turn: raised through ask_question / ask_form, answered by the next user message. */
   questions?: ReactQuestion[]
   forms?: ReactForm[]
@@ -866,4 +868,11 @@ export interface SoloMessage {
   durationMs?: number
   execution?: ChatExecution
   createdAt: string
+}
+
+/** One page of a Solo history, oldest first. */
+export interface SoloMessagePage {
+  messages: SoloMessage[]
+  /** Older messages precede the page. */
+  hasMore: boolean
 }

@@ -8,6 +8,7 @@ import type {
   ReferenceSearchResult,
   SoloCreateBody,
   SoloMessage,
+  SoloMessagePage,
   SoloResources,
   SoloSession,
   SoloSessionList,
@@ -42,6 +43,11 @@ export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) 
     setSoloSessionServiceTier: (id: string, serviceTier: string) =>
       req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ serviceTier }) }),
     listSoloMessages: (id: string) => req<SoloMessage[]>(`${path(id)}/messages`),
+    /** The latest limit messages, or those before the message cursor. A server without paging answers the whole history. */
+    listSoloMessagePage: async (id: string, limit: number, cursor?: string): Promise<SoloMessagePage> => {
+      const page = await req<SoloMessagePage | SoloMessage[]>(`${path(id)}/messages?limit=${limit}${cursor ? `&cursor=${enc(cursor)}` : ''}`)
+      return Array.isArray(page) ? { messages: cursor ? [] : page, hasMore: false } : page
+    },
     sendSoloTurn: (id: string, body: { text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }) =>
       req<{ waiting: number }>(`${path(id)}/turns`, { method: 'POST', body: JSON.stringify(body) }),
     searchSoloReferences: <T>(id: string, params: ReferenceSearchParams, signal?: AbortSignal) =>
