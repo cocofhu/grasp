@@ -34,7 +34,8 @@ func usesEnums(run models.Run, node models.Node, db *gorm.DB, n int) {
 	_ = "SELECT * FROM runs WHERE \"status\" NOT IN ('queued', 'failed')"   // want
 
 	var sb struct{ Status string }
-	_ = sb.Status == "running"
+	const sandboxRunning = "running"
+	_ = sb.Status == sandboxRunning
 	_ = run.Status == models.RunStatusRunning
 	db.Where("purpose = ?", "run")
 	db.Where("name = ?", "output")
@@ -45,4 +46,41 @@ func usesEnums(run models.Run, node models.Node, db *gorm.DB, n int) {
 	_ = gin.H{"node_type": models.NodeTypeAgent}
 	_ = map[string]any{"status": "agent"}
 	_ = fmt.Sprintf("running %d", n)
+}
+
+//grasp:enum
+type sampleKind string
+
+const sampleFile sampleKind = "file"
+
+//grasp:enum
+type nonStringEnum int // want
+
+type sampleRow struct {
+	Status string
+	Kind   string
+	Name   string
+}
+
+func usesBareLiterals(s string, row sampleRow) {
+	m := map[string]any{}
+	m["status"] = "running"  // want
+	m["node_type"] = "agent" // want
+	m["status"] = models.RunStatusRunning
+
+	_ = s == "tool_call" // want
+	_ = "assistant" != s // want
+	switch s {
+	case "user": // want
+	}
+	_ = s == "."
+	_ = s == "image/png"
+	_ = s == ""
+	const externalStop = "end_turn"
+	_ = s == externalStop
+
+	row.Status = "saving"       // want
+	_ = sampleRow{Kind: "file"} // want
+	_ = sampleRow{Name: "file"}
+	_ = row
 }
