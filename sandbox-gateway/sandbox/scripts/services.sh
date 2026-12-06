@@ -66,6 +66,13 @@ stop_pid() {
   kill -KILL "$pid" 2>/dev/null || true
 }
 
+configure_vnc_clipboard() {
+  if pid_alive "$(read_pid "${VNC_PID_DIR:-/tmp/sandbox-vnc}/x11vnc.pid")"; then
+    timeout 3s x11vnc -display "${DISPLAY:-:99}" -sync -R seldir:recv ||
+      echo "services: could not update the running x11vnc clipboard direction" >&2
+  fi
+}
+
 start_backend() {
   local port pid_file="$RUN_DIR/backend.pid" pw
   port="$(backend_port)"
@@ -77,6 +84,7 @@ start_backend() {
     echo "services: backend binary or web assets missing" >&2
     return 1
   fi
+  configure_vnc_clipboard
   local args=(-listen "0.0.0.0:${port}" -web "$SHARE_DIR/web" -gin-mode release)
   pw="${ACP_BRIDGE_PASSWORD:-}"
   [ -n "$pw" ] && args+=(-password "$pw")
@@ -265,6 +273,7 @@ main() {
         wait_backend || exit 1
       else
         # Runtime updates restart this service while the desktop stays running.
+        configure_vnc_clipboard
         if [ -x "$BIN_DIR/desktop-session.sh" ]; then
           "$BIN_DIR/desktop-session.sh" refresh-launchers || echo "services: could not refresh desktop launchers" >&2
         fi

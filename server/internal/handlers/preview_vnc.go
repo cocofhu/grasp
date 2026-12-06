@@ -59,6 +59,7 @@ type vncClientMsg struct {
 }
 
 type vncClipboardStateReader func(context.Context, sandbox.DesktopClipboardState) (sandbox.DesktopClipboardState, error)
+type vncClipboardWriter func(context.Context, string) (sandbox.DesktopClipboardState, error)
 
 // desktopVNCOptions adapts the one sandbox desktop proxy to a caller.
 type desktopVNCOptions struct {
@@ -68,7 +69,7 @@ type desktopVNCOptions struct {
 	// allowMsg drops control messages the viewer may not send.
 	allowMsg func(vncClientMsg) bool
 	// setClipboard is available to signed-in viewers with clipboard access.
-	setClipboard   func(context.Context, string) error
+	setClipboard   vncClipboardWriter
 	clipboardState vncClipboardStateReader
 }
 
@@ -210,10 +211,9 @@ func (h *Handlers) serveDesktopVNC(c *gin.Context, sandboxName, sandboxIP string
 					switch m.Type {
 					case "clipboard":
 						if opts.setClipboard != nil {
-							if !writeVncClipboard(ctx, upstream, opts.setClipboard, m, pushJSON) {
+							if !clipboard.write(upstream, opts.setClipboard, m, pushJSON) {
 								return
 							}
-							clipboard.refresh()
 						}
 					case "clipboard-watch":
 						clipboard.watch(m.ID)
@@ -258,6 +258,8 @@ type vncClipboardObservation struct {
 	sample *vncClipboardSnapshot
 	id     int
 	before sandbox.DesktopClipboardState
+
+	awaitingWriteBaseline bool // A local write may own the clipboard, but its revision is unknown.
 }
 
 type vncClipboardSnapshot struct {
@@ -294,10 +296,16 @@ func (o *vncClipboardObservation) refresh() {
 	ctx, cancel := context.WithTimeout(o.ctx, vncClipboardStateTimeout)
 	sample := &vncClipboardSnapshot{ready: make(chan struct{}), cancel: cancel}
 	o.sample = sample
+	afterWrite := o.awaitingWriteBaseline
 	go func() {
 		defer close(sample.ready)
 		defer cancel()
-		if state, err := o.read(ctx, sandbox.DesktopClipboardState{}); err == nil {
+		state, err := o.read(ctx, sandbox.DesktopClipboardState{})
+		if afterWrite && err == nil && state.Generation != "" {
+			// A legacy monitor may still report the pre-write revision on the first read.
+			state, err = o.read(ctx, state)
+		}
+		if err == nil {
 			sample.state = state
 		}
 	}()
@@ -311,10 +319,22 @@ func (o *vncClipboardObservation) acceptReadySnapshot() {
 	case <-o.sample.ready:
 		if o.sample.state.Generation != "" {
 			o.latest = o.sample.state
+			o.awaitingWriteBaseline = false
 		}
 		o.sample = nil
 	default:
 	}
+}
+
+// setBaseline discards pre-existing watches and in-flight snapshots. Only the
+// socket reader updates latest, so a cancelled sample cannot replace this state.
+func (o *vncClipboardObservation) setBaseline(state sandbox.DesktopClipboardState) {
+	if o.sample != nil {
+		o.sample.cancel()
+		o.sample = nil
+	}
+	o.id, o.before = 0, sandbox.DesktopClipboardState{}
+	o.latest = state
 }
 
 func (o *vncClipboardObservation) watch(id int) {
@@ -322,6 +342,14 @@ func (o *vncClipboardObservation) watch(id int) {
 		return
 	}
 	o.acceptReadySnapshot()
+	if o.awaitingWriteBaseline {
+		// A sample taken after this input cannot distinguish a remote copy from our write.
+		// Leave the watch unarmed so this paste uses the browser text.
+		if o.sample == nil {
+			o.refresh()
+		}
+		return
+	}
 	o.id, o.before = id, o.latest
 }
 
@@ -338,11 +366,7 @@ func (o *vncClipboardObservation) pasteSource(id int) vncClipboardPasteSource {
 		return vncClipboardPasteLocal
 	}
 	before := o.before
-	o.id, o.before = 0, sandbox.DesktopClipboardState{}
-	if o.sample != nil {
-		o.sample.cancel()
-		o.sample = nil
-	}
+	o.setBaseline(sandbox.DesktopClipboardState{})
 	ctx, cancel := context.WithTimeout(o.ctx, vncClipboardStateTimeout)
 	defer cancel()
 	after, err := o.read(ctx, before)
@@ -353,9 +377,8 @@ func (o *vncClipboardObservation) pasteSource(id int) vncClipboardPasteSource {
 	}
 	if err != nil || after.Generation == "" {
 		// A later watch needs a baseline newer than the unverified input.
-		o.latest = sandbox.DesktopClipboardState{}
 		o.refresh()
-		return vncClipboardPasteRemoteOnce
+		return vncClipboardPasteLocal
 	}
 	o.latest = after
 	switch {
@@ -371,15 +394,26 @@ func (o *vncClipboardObservation) pasteSource(id int) vncClipboardPasteSource {
 	}
 }
 
-func writeVncClipboard(ctx context.Context, upstream *websocket.Conn, setText func(context.Context, string) error, m vncClientMsg, reply func(any)) bool {
+func (o *vncClipboardObservation) write(upstream *websocket.Conn, setText vncClipboardWriter, m vncClientMsg, reply func(any)) bool {
 	result := gin.H{"type": "clipboard-result", "id": m.ID, "ok": false}
 	defer func() { reply(result) }()
 	if m.Text == "" || len(m.Text) > vncClipboardMaxBytes {
 		return true
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	ctx, cancel := context.WithTimeout(o.ctx, 3*time.Second)
 	defer cancel()
-	if err := setText(ctx, m.Text); err != nil {
+	state, err := setText(ctx, m.Text)
+	if err != nil {
+		// A lost response can still mean the sandbox took ownership.
+		state = sandbox.DesktopClipboardState{}
+	}
+	// Discard every pre-write sample before the next input can arm a watch.
+	o.setBaseline(state)
+	o.awaitingWriteBaseline = state.Generation == ""
+	if o.awaitingWriteBaseline {
+		o.refresh()
+	}
+	if err != nil {
 		var status *sandbox.ChatHTTPError
 		if errors.As(err, &status) && status.StatusCode == http.StatusNotFound {
 			result["code"] = "runtime-outdated"

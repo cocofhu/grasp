@@ -19,28 +19,27 @@ func (h *Handlers) SandboxVNC(c *gin.Context) {
 		return
 	}
 	h.Sbx.TouchActivity(row.ID)
-	username := sessionUsername(c)
-	opts := desktopVNCOptions{setClipboard: h.desktopClipboardWriter(row, username)}
-	if opts.setClipboard != nil {
-		opts.clipboardState = func(ctx context.Context, after sandbox.DesktopClipboardState) (sandbox.DesktopClipboardState, error) {
+	h.serveDesktopVNC(c, row.Name, ip, h.desktopClipboardOptions(row, sessionUsername(c)))
+}
+
+func (h *Handlers) desktopClipboardOptions(row *models.Sandbox, username string) desktopVNCOptions {
+	if !h.canWriteSandboxClipboard(row, username) {
+		return desktopVNCOptions{}
+	}
+	var session sandbox.BridgeSession
+	return desktopVNCOptions{
+		setClipboard: func(ctx context.Context, text string) (sandbox.DesktopClipboardState, error) {
 			if !h.canWriteSandboxClipboard(row, username) {
 				return sandbox.DesktopClipboardState{}, errors.New("sandbox clipboard access denied")
 			}
-			return h.Sbx.DesktopClipboardState(ctx, row.ID, after)
-		}
-	}
-	h.serveDesktopVNC(c, row.Name, ip, opts)
-}
-
-func (h *Handlers) desktopClipboardWriter(row *models.Sandbox, username string) func(context.Context, string) error {
-	if !h.canWriteSandboxClipboard(row, username) {
-		return nil
-	}
-	return func(ctx context.Context, text string) error {
-		if !h.canWriteSandboxClipboard(row, username) {
-			return errors.New("sandbox clipboard access denied")
-		}
-		return h.Sbx.SetDesktopClipboard(ctx, row.ID, text)
+			return h.Sbx.SetDesktopClipboard(ctx, row.ID, &session, text)
+		},
+		clipboardState: func(ctx context.Context, after sandbox.DesktopClipboardState) (sandbox.DesktopClipboardState, error) {
+			if !h.canWriteSandboxClipboard(row, username) {
+				return sandbox.DesktopClipboardState{}, errors.New("sandbox clipboard access denied")
+			}
+			return h.Sbx.DesktopClipboardState(ctx, row.ID, &session, after)
+		},
 	}
 }
 

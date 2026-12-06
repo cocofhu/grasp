@@ -110,6 +110,8 @@ until in_box curl -fsS --max-time 2 http://127.0.0.1:9222/json/version -o /dev/n
   [ "$SECONDS" -lt "$deadline" ] || die "Chromium 调试端口未就绪"
   sleep 1
 done
+in_box /usr/local/bin/vnc-preview.sh >/dev/null || die "VNC preview failed to start"
+[ "$(in_box x11vnc -display :99 -Q seldir)" = "ans=seldir:recv" ] || die "x11vnc must start with a receive-only clipboard"
 docker exec -i "$name" node --input-type=module <"$here/test-browser-upload.mjs" ||
   die "Chromium 页面文件上传验收失败"
 log "2a. 浏览器 MCP 页面上传：通过"

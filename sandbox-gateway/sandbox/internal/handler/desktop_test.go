@@ -22,7 +22,8 @@ func TestDesktopClipboard(t *testing.T) {
 	const text = "  多行 🙂\nconst x = 1;\n"
 	var copied string
 	r := gin.New()
-	r.PUT(path, DesktopClipboard(func(_ context.Context, input string) error {
+	var monitor ClipboardMonitor
+	r.PUT(path, monitor.Set(func(_ context.Context, input string) error {
 		if input == "unavailable" {
 			return errors.New("clipboard unavailable")
 		}

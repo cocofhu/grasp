@@ -53,17 +53,26 @@ func SetDesktopControl(ctx context.Context, host string, port int, password, hol
 }
 
 // SetDesktopClipboard replaces the sandbox desktop's text clipboard.
-func SetDesktopClipboard(ctx context.Context, host string, port int, password, text string) error {
+func (s *BridgeSession) SetDesktopClipboard(ctx context.Context, host string, port int, password, text string) (DesktopClipboardState, error) {
 	body, _ := json.Marshal(map[string]string{"text": text})
-	resp, err := chatRequest(ctx, http.MethodPut, host, port, password, "/api/desktop/clipboard", body)
+	resp, err := s.request(ctx, bridgeTarget{host, port, password}, http.MethodPut, "/api/desktop/clipboard?state=1", body)
 	if err != nil {
-		return err
+		return DesktopClipboardState{}, err
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusNoContent {
-		return &ChatHTTPError{op: "desktop clipboard", StatusCode: resp.StatusCode}
+	if resp.StatusCode == http.StatusNoContent {
+		// Older bundles acknowledge the write without a revision. Wait for
+		// their XFixes observer to catch up before the next RFB input. A
+		// bundle without the state API can still paste the text it accepted.
+		_ = resp.Body.Close()
+		first, err := s.GetDesktopClipboardState(ctx, host, port, password, DesktopClipboardState{})
+		if err == nil && first.Generation != "" {
+			if state, err := s.GetDesktopClipboardState(ctx, host, port, password, first); err == nil {
+				return state, nil
+			}
+		}
+		return DesktopClipboardState{}, nil
 	}
-	return nil
+	return decodeClipboardState(resp, "desktop clipboard")
 }
 
 // DesktopClipboardState identifies a sandbox clipboard update without reading its contents.
@@ -74,21 +83,25 @@ type DesktopClipboardState struct {
 }
 
 // GetDesktopClipboardState waits briefly for a change when after is supplied.
-func GetDesktopClipboardState(ctx context.Context, host string, port int, password string, after DesktopClipboardState) (DesktopClipboardState, error) {
+func (s *BridgeSession) GetDesktopClipboardState(ctx context.Context, host string, port int, password string, after DesktopClipboardState) (DesktopClipboardState, error) {
 	path := "/api/desktop/clipboard"
 	if after.Generation != "" {
 		path += "?after=" + url.QueryEscape(after.Generation+":"+strconv.FormatUint(after.Revision, 10))
 	}
-	resp, err := chatRequest(ctx, http.MethodGet, host, port, password, path, nil)
+	resp, err := s.request(ctx, bridgeTarget{host, port, password}, http.MethodGet, path, nil)
 	if err != nil {
 		return DesktopClipboardState{}, err
 	}
+	return decodeClipboardState(resp, "desktop clipboard state")
+}
+
+func decodeClipboardState(resp *http.Response, op string) (DesktopClipboardState, error) {
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return DesktopClipboardState{}, &ChatHTTPError{op: "desktop clipboard state", StatusCode: resp.StatusCode}
+		return DesktopClipboardState{}, &ChatHTTPError{op: op, StatusCode: resp.StatusCode}
 	}
 	var state DesktopClipboardState
-	err = json.NewDecoder(io.LimitReader(resp.Body, 1024)).Decode(&state)
+	err := json.NewDecoder(io.LimitReader(resp.Body, 1024)).Decode(&state)
 	return state, err
 }
 

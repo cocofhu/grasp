@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
@@ -21,11 +20,8 @@ import (
 // bridge does not create a new authenticated session every time history is read.
 // Cookies remain scoped to this reader and are refreshed once on a 401 response.
 type EventLogReader struct {
-	host     string
-	port     int
-	password string
-	mu       sync.Mutex
-	cookie   string
+	target  bridgeTarget
+	session BridgeSession
 	// language is the Agent's language for the turns read back.
 	language lang.Tag
 }
@@ -34,7 +30,7 @@ func NewEventLogReader(host string, port int, password string) *EventLogReader {
 	if host == "" {
 		host = "127.0.0.1"
 	}
-	return &EventLogReader{host: host, port: port, password: strings.TrimSpace(password)}
+	return &EventLogReader{target: bridgeTarget{host, port, strings.TrimSpace(password)}}
 }
 
 // WithLanguage sets the language the turns read back are written in.
@@ -43,26 +39,12 @@ func (r *EventLogReader) WithLanguage(l lang.Tag) *EventLogReader {
 	return r
 }
 
-func (r *EventLogReader) sessionCookie(ctx context.Context, rejected string) (string, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.cookie != "" && r.cookie != rejected {
-		return r.cookie, nil
-	}
-	cookie, err := bridgeLogin(ctx, r.host, r.port, r.password)
-	if err != nil {
-		return "", err
-	}
-	r.cookie = cookie
-	return cookie, nil
-}
-
 func (r *EventLogReader) dial(ctx context.Context) (*websocket.Conn, error) {
-	cookie, err := r.sessionCookie(ctx, "")
+	cookie, err := r.session.sessionCookie(ctx, r.target, "")
 	if err != nil {
 		return nil, err
 	}
-	url := fmt.Sprintf("ws://%s:%d/ws", r.host, r.port)
+	url := fmt.Sprintf("ws://%s:%d/ws", r.target.host, r.target.port)
 	dialer := websocket.Dialer{HandshakeTimeout: 10 * time.Second}
 	for attempt := 0; ; attempt++ {
 		conn, resp, err := dialer.DialContext(ctx, url, eventLogHeaders(cookie))
@@ -76,7 +58,7 @@ func (r *EventLogReader) dial(ctx context.Context) (*websocket.Conn, error) {
 		if !unauthorized || attempt > 0 {
 			return nil, fmt.Errorf("ws dial: %w", err)
 		}
-		cookie, err = r.sessionCookie(ctx, cookie)
+		cookie, err = r.session.sessionCookie(ctx, r.target, cookie)
 		if err != nil {
 			return nil, err
 		}
@@ -162,43 +144,24 @@ func (r *EventLogReader) Raw(ctx context.Context) ([]json.RawMessage, string, er
 
 // fetchEventsBefore pages older history, reusing the WS login cookie.
 func (r *EventLogReader) fetchEventsBefore(ctx context.Context, before, limit int) ([]json.RawMessage, bool, error) {
-	cookie, err := r.sessionCookie(ctx, "")
+	path := fmt.Sprintf("/api/events?before=%d&limit=%d", before, limit)
+	resp, err := r.session.request(ctx, r.target, http.MethodGet, path, nil)
 	if err != nil {
-		return nil, false, err
+		return nil, false, fmt.Errorf("acp events GET: %w", err)
 	}
-	url := fmt.Sprintf("http://%s:%d/api/events?before=%d&limit=%d", r.host, r.port, before, limit)
-	for attempt := 0; ; attempt++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-		if err != nil {
-			return nil, false, err
-		}
-		req.Header = eventLogHeaders(cookie)
-		resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
-		if err != nil {
-			return nil, false, fmt.Errorf("acp events GET: %w", err)
-		}
-		if resp.StatusCode == http.StatusUnauthorized && attempt == 0 {
-			_ = resp.Body.Close()
-			cookie, err = r.sessionCookie(ctx, cookie)
-			if err != nil {
-				return nil, false, err
-			}
-			continue
-		}
-		defer func() { _ = resp.Body.Close() }()
-		if resp.StatusCode != http.StatusOK {
-			body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-			return nil, false, fmt.Errorf("acp events %d: %s", resp.StatusCode, string(body))
-		}
-		var payload struct {
-			Events  []json.RawMessage `json:"events"`
-			HasMore bool              `json:"hasMore"`
-		}
-		if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-			return nil, false, fmt.Errorf("acp events decode: %w", err)
-		}
-		return payload.Events, payload.HasMore, nil
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return nil, false, fmt.Errorf("acp events %d: %s", resp.StatusCode, string(body))
 	}
+	var payload struct {
+		Events  []json.RawMessage `json:"events"`
+		HasMore bool              `json:"hasMore"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return nil, false, fmt.Errorf("acp events decode: %w", err)
+	}
+	return payload.Events, payload.HasMore, nil
 }
 
 func eventLogHeaders(cookie string) http.Header {
