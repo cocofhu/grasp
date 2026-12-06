@@ -132,15 +132,6 @@ const (
 	guardCertaintyValueUnknown guardCertaintyValue = "unknown"
 )
 
-// annotationArtifactStatus describes whether a saved annotation payload contains marks.
-//
-//grasp:enum
-type annotationArtifactStatus string
-
-const (
-	annotationArtifactStatusCleared annotationArtifactStatus = "cleared"
-)
-
 // annotationScreenshotState describes screenshot availability on an annotation pin.
 //
 //grasp:enum
@@ -151,11 +142,10 @@ const (
 	annotationScreenshotStateMissing annotationScreenshotState = "MISSING"
 )
 
-// externalGateFormField identifies fields supplied with a standard external gate action.
-//
-//grasp:enum
-type externalGateFormField string
-
 const (
-	externalGateFormFieldComment externalGateFormField = "comment"
+	// annotationArtifactStatus describes whether a saved annotation payload contains marks.
+	annotationArtifactStatusCleared = "cleared"
+
+	// externalGateFormField identifies fields supplied with a standard external gate action.
+	externalGateFormFieldComment = "comment"
 )

@@ -106,7 +106,7 @@ func (e *Engine) SaveAnnotationArtifact(runID, gateNodeID string, doc Annotation
 		return nil, err
 	}
 	content := string(raw)
-	cleared := normalized.Count == 0 || normalized.Status == string(annotationArtifactStatusCleared)
+	cleared := normalized.Count == 0 || normalized.Status == annotationArtifactStatusCleared
 
 	id, err := e.store.Save(runID, gateNodeID, PreviewAnnotationsArtifactName, PreviewAnnotationsKind, content)
 	if err != nil {
@@ -180,7 +180,7 @@ func normalizeAnnotationDoc(l lang.Tag, doc AnnotationArtifactDoc, gateNodeID st
 	if len(doc.Annotations) == 0 {
 		out.Count = 0
 		out.Annotations = []AnnotationPinEntry{}
-		out.Status = string(annotationArtifactStatusCleared)
+		out.Status = annotationArtifactStatusCleared
 		return out, nil
 	}
 	seenSeq := map[int]bool{}

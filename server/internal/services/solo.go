@@ -407,7 +407,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 // to "active" (starting/running) when set.
 func (s *SoloService) List(ctx context.Context, user, status string) ([]SoloSessionView, error) {
 	q := s.db.Where("user_id = ?", user)
-	if status == string(SoloListFilterActive) {
+	if status == SoloListFilterActive {
 		q = q.Where("status IN ?", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning,
 			models.SoloStatusStopping, models.SoloStatusStopped})
 	}
