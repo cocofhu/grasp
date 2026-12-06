@@ -156,9 +156,7 @@ func TestAgentCredentialValidation(t *testing.T) {
 		{SecretKind: models.AgentCredentialFile, Name: "x", Fields: map[string]string{"path": "~/workspace/.env"}, Secrets: map[string]string{"content": "c"}},
 		{SecretKind: models.AgentCredentialFile, Name: "x", Fields: map[string]string{"path": "~/.ssh/config"}, Secrets: map[string]string{"content": "c"}},
 		{SecretKind: models.AgentCredentialFile, Name: "x", Fields: map[string]string{"path": "~/a b"}, Secrets: map[string]string{"content": "c"}},
-		{SecretKind: models.AgentCredentialSSH, Name: "x", Fields: map[string]string{"host": "h", "user": "root", "port": "70000"}, Secrets: map[string]string{"privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nx\n-----END OPENSSH PRIVATE KEY-----"}},
 		{SecretKind: models.AgentCredentialSSH, Name: "x", Fields: map[string]string{"host": "h", "user": "root"}, Secrets: map[string]string{"privateKey": "not a key"}},
-		{SecretKind: models.AgentCredentialSSH, Name: "x", Fields: map[string]string{"host": "h;rm", "user": "root"}, Secrets: map[string]string{"privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nx"}},
 		{SecretKind: models.AgentCredentialLogin, Name: "x", Scope: "team", Fields: map[string]string{"url": "https://h", "username": "u"}, Secrets: map[string]string{"password": "p"}},
 		{SecretKind: models.AgentCredentialLogin, Name: "x", Scope: AgentCredentialScopePersonal, Fields: map[string]string{"url": "https://h", "username": "u"}, Secrets: map[string]string{"password": "p"}},
 		{SecretKind: models.AgentCredentialLogin, Name: "", Fields: map[string]string{"url": "https://h", "username": "u"}, Secrets: map[string]string{"password": "p"}},
@@ -167,6 +165,15 @@ func TestAgentCredentialValidation(t *testing.T) {
 		in.Purpose = models.CredentialPurposeAgent
 		if _, err := f.creds.Create(in); err == nil {
 			t.Fatalf("case %d accepted: %+v", i, in)
+		}
+	}
+	for _, tc := range []struct{ field, value string }{{"port", "70000"}, {"host", "invalid host"}} {
+		fields := map[string]string{"host": "example.test", "user": "root"}
+		fields[tc.field] = tc.value
+		_, err := f.creds.Create(CredentialInput{Purpose: "agent", SecretKind: models.AgentCredentialSSH, Name: "x", Fields: fields})
+		var invalid *AgentCredentialFieldError
+		if !errors.As(err, &invalid) || invalid.Field != tc.field {
+			t.Fatalf("invalid SSH %s: got %v", tc.field, err)
 		}
 	}
 	var fe *AgentCredentialFieldError
@@ -194,9 +201,10 @@ func TestAgentCredentialValidation(t *testing.T) {
 		Fields: map[string]string{"envKey": "K"}, Secrets: map[string]string{"value": "v"}}); !errors.Is(err, ErrCredentialAliasTaken) {
 		t.Fatalf("duplicate alias err = %v", err)
 	}
-	api := f.create(t, CredentialInput{SecretKind: models.AgentCredentialAPIKey, Name: "Stripe",
-		Fields: map[string]string{"envKey": "STRIPE_KEY", "hosts": "api.stripe.com, files.stripe.com"}, Secrets: map[string]string{"value": "sk_test_abcdefghijkl"}})
-	if api.Metadata["hosts"] != "api.stripe.com, files.stripe.com" {
+	const apiValue = "sample-credential-value"
+	api := f.create(t, CredentialInput{SecretKind: models.AgentCredentialAPIKey, Name: "Sample API",
+		Fields: map[string]string{"envKey": "SAMPLE_KEY", "hosts": "api.example.test, files.example.test"}, Secrets: map[string]string{"value": apiValue}})
+	if api.Metadata["hosts"] != "api.example.test, files.example.test" {
 		t.Fatalf("hosts = %v", api.Metadata["hosts"])
 	}
 	if key, value, ok := f.creds.ResolveSelectedValue(api.ID); ok || key != "" || value != "" {
@@ -205,7 +213,7 @@ func TestAgentCredentialValidation(t *testing.T) {
 	if _, ok := f.creds.ResolveReferences()["credential:"+api.ID]; ok {
 		t.Fatal("agent credential exposed to MCP templates")
 	}
-	if got := textutil.AgentSecretLiterals.Redact("key=sk_test_abcdefghijkl pw=s3cret-Passw0rd!"); strings.Contains(got, "sk_test") || strings.Contains(got, "s3cret") {
+	if got := textutil.AgentSecretLiterals.Redact("key=" + apiValue + " pw=s3cret-Passw0rd!"); got != "key=[REDACTED:Sample API] pw=[REDACTED:Admin]" {
 		t.Fatalf("secrets not masked: %s", got)
 	}
 }

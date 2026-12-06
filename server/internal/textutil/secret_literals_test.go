@@ -2,7 +2,6 @@ package textutil
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 )
 
@@ -11,20 +10,26 @@ func TestSecretLiterals(t *testing.T) {
 	if got := s.Redact("nothing registered"); got != "nothing registered" {
 		t.Fatal(got)
 	}
-	key := "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ\nAAAAMwAAAAtzc2gtZWQyNTUxOQAAACD\n-----END OPENSSH PRIVATE KEY-----"
-	s.Set("cred-a", `Prod "box"]`, []string{"short", "hunter2-password", key})
+	const header = "-----sample file header-----"
+	const firstLine = "first sample configuration value"
+	const secondLine = "second sample configuration value"
+	const file = header + "\n" + firstLine + "\n" + secondLine + "\n-----sample file footer-----"
+	s.Set("cred-a", `Prod "box"]`, []string{"short", "hunter2-password", file})
 	s.Set("cred-b", "API", []string{"hunter2-password-longer"})
 
 	if got := s.Redact("pw=hunter2-password-longer and hunter2-password, short"); got != "pw=[REDACTED:API] and [REDACTED:Prod box], short" {
 		t.Fatalf("got %q", got)
 	}
-	frame, _ := json.Marshal(map[string]string{"text": "cat key\n" + key})
-	out := string(s.RedactBytes(frame))
-	if strings.Contains(out, "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ") || !json.Valid([]byte(out)) || !strings.Contains(out, "[REDACTED:Prod box]") {
-		t.Fatalf("frame = %s", out)
+	frame, _ := json.Marshal(map[string]string{"text": "cat file\n" + file})
+	var decoded struct{ Text string }
+	if err := json.Unmarshal(s.RedactBytes(frame), &decoded); err != nil || decoded.Text != "cat file\n[REDACTED:Prod box]" {
+		t.Fatalf("redacted frame: text=%q err=%v", decoded.Text, err)
 	}
-	if got := s.Redact("partial AAAAMwAAAAtzc2gtZWQyNTUxOQAAACD line"); strings.Contains(got, "AAAAMw") {
-		t.Fatalf("key line kept: %q", got)
+	if got := s.Redact("partial " + secondLine + " line"); got != "partial [REDACTED:Prod box] line" {
+		t.Fatalf("redacted line = %q", got)
+	}
+	if got := s.Redact(header); got != header {
+		t.Fatalf("file delimiter masked: %q", got)
 	}
 	s.Drop("cred-a")
 	if got := s.Redact("hunter2-password"); got != "hunter2-password" {
