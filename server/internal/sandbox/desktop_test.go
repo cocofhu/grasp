@@ -111,6 +111,31 @@ func TestDesktopClipboardLegacyWriteWaitsForOwnership(t *testing.T) {
 	}
 }
 
+func TestDesktopClipboardLegacyWriteAcceptsTextWithoutState(t *testing.T) {
+	for _, failRead := range []int32{1, 2} {
+		t.Run(fmt.Sprintf("GET %d fails", failRead), func(t *testing.T) {
+			var reads, writes atomic.Int32
+			host, port := desktopBridge(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPut {
+					writes.Add(1)
+					w.WriteHeader(http.StatusNoContent)
+					return
+				}
+				if reads.Add(1) == failRead {
+					http.Error(w, "state unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				_, _ = io.WriteString(w, `{"generation":"x11","revision":7,"owned":true}`)
+			})
+			var session BridgeSession
+			state, err := session.SetDesktopClipboard(t.Context(), host, port, "pw", "local text")
+			if err != nil || state != (DesktopClipboardState{}) || writes.Load() != 1 || reads.Load() != failRead {
+				t.Fatalf("legacy write: state=%+v err=%v writes=%d reads=%d", state, err, writes.Load(), reads.Load())
+			}
+		})
+	}
+}
+
 func TestDesktopStatusAndControl(t *testing.T) {
 	var got map[string]string
 	host, port := desktopBridge(t, func(w http.ResponseWriter, r *http.Request) {

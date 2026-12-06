@@ -213,25 +213,33 @@ wait_port "$BPORT" || fail "restarted backend not listening"
 svc stop backend
 [ "$(bash "$SERVICES" status backend)" = "backend: stopped" ] || fail "status stopped"
 ! kill -0 "$PID2" 2>/dev/null || fail "backend still alive after stop"
-svc restart backend --if-idle || fail "restart of a stopped backend should start it"
+
+# The hot update can retry a transient x11vnc control failure when the backend starts.
+export VNC_PID_DIR="$TMP/vnc"
+mkdir -p "$VNC_PID_DIR"
+echo "$$" >"$VNC_PID_DIR/x11vnc.pid"
+cat >"$TMP/bin/x11vnc" <<'EOF'
+#!/bin/sh
+if [ ! -f "$VNC_PID_DIR/first-attempt" ]; then
+  echo "$*" >"$VNC_PID_DIR/first-attempt"
+  exit 1
+fi
+echo "$*" >"$VNC_PID_DIR/retry"
+EOF
+chmod +x "$TMP/bin/x11vnc"
+PATH="$TMP/bin:$PATH" svc restart preview-inject || fail "preview-inject without PREVIEW_DIRECT should skip"
+vnc_args="-display ${DISPLAY:-:99} -sync -R seldir:recv"
+[ "$(cat "$VNC_PID_DIR/first-attempt")" = "$vnc_args" ] || fail "running x11vnc clipboard direction"
+grep -q "could not update the running x11vnc" "$TMP/services.out" || fail "missing x11vnc warning"
+PATH="$TMP/bin:$PATH" svc restart backend --if-idle || fail "restart of a stopped backend should start it"
 wait_port "$BPORT" || fail "backend not listening after restart from stopped"
+[ "$(cat "$VNC_PID_DIR/retry")" = "$vnc_args" ] || fail "backend did not retry x11vnc clipboard direction"
 svc stop backend
 
 mv "$TMP/bin/backend" "$TMP/bin/backend.off"
 rc=0; svc start backend || rc=$?; [ "$rc" = 1 ] || fail "missing binary exit=$rc"
 mv "$TMP/bin/backend.off" "$TMP/bin/backend"
 
-# A hot update configures the existing x11vnc even on a desktop without direct preview.
-export VNC_PID_DIR="$TMP/vnc"
-mkdir -p "$VNC_PID_DIR"
-echo "$$" >"$VNC_PID_DIR/x11vnc.pid"
-cat >"$TMP/bin/x11vnc" <<'EOF'
-#!/bin/sh
-echo "$*" >"$VNC_PID_DIR/args"
-EOF
-chmod +x "$TMP/bin/x11vnc"
-PATH="$TMP/bin:$PATH" svc restart preview-inject || fail "preview-inject without PREVIEW_DIRECT should skip"
-[ "$(cat "$VNC_PID_DIR/args")" = "-display ${DISPLAY:-:99} -sync -R seldir:recv" ] || fail "running x11vnc clipboard direction"
 svc start preview-inject
 grep -q "PREVIEW_DIRECT not set" "$TMP/services.out" || fail "preview-inject skip message"
 [ "$(bash "$SERVICES" status preview-inject)" = "preview-inject: stopped" ] || fail "preview-inject status"

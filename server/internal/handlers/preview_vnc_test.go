@@ -222,6 +222,68 @@ func TestVncClipboardWatchImmediatelyAfterWrite(t *testing.T) {
 	}
 }
 
+func TestVncClipboardWatchAfterWriteWithoutRevision(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		sampleBeforeInput bool
+		sampleErr         error
+	}{
+		{"ready before input", true, nil},
+		{"ready after input", false, nil},
+		{"first sample fails", true, context.DeadlineExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			previous := sandbox.DesktopClipboardState{Generation: "x11", Revision: 7, Owned: true}
+			current := sandbox.DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}
+			samples := make(chan error, 1)
+			obs := &vncClipboardObservation{
+				ctx:    t.Context(),
+				latest: previous,
+				read: func(ctx context.Context, before sandbox.DesktopClipboardState) (sandbox.DesktopClipboardState, error) {
+					if before.Generation != "" {
+						return current, nil
+					}
+					select {
+					case err := <-samples:
+						// Even after a successful PUT, a legacy monitor can lag by one event.
+						return previous, err
+					case <-ctx.Done():
+						return sandbox.DesktopClipboardState{}, ctx.Err()
+					}
+				},
+			}
+			obs.watch(1)
+			obs.write(nil, func(context.Context, string) (sandbox.DesktopClipboardState, error) {
+				return sandbox.DesktopClipboardState{}, nil
+			}, vncClientMsg{Text: "first local text"}, func(msg any) {
+				if msg.(gin.H)["ok"] != true {
+					t.Fatalf("accepted write reported failure: %v", msg)
+				}
+			})
+			if obs.sample == nil {
+				t.Fatal("write without a revision did not start a new sample")
+			}
+			if tc.sampleBeforeInput {
+				samples <- tc.sampleErr
+				<-obs.sample.ready
+			}
+			obs.watch(2) // Enter immediately after the local write.
+			close(samples)
+			if pending := obs.sample; pending != nil {
+				<-pending.ready
+			}
+			if got := obs.pasteSource(2); got != vncClipboardPasteLocal {
+				t.Fatalf("next local paste used %q", got)
+			}
+			obs.watch(3)
+			current.Revision++
+			if got := obs.pasteSource(3); got != vncClipboardPasteRemote {
+				t.Fatalf("subsequent sandbox copy used %q", got)
+			}
+		})
+	}
+}
+
 func TestVncClipboardSourceWithoutBaseline(t *testing.T) {
 	unowned := sandbox.DesktopClipboardState{Generation: "x11", Revision: 7}
 	owned := sandbox.DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}
