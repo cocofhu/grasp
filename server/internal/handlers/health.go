@@ -20,7 +20,7 @@ import (
 // (not session cookie). Must stay outside /api auth middleware.
 func (h *Handlers) SandboxInject(c *gin.Context) {
 	if h.InjectBundles == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "inject store unavailable"})
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "inject store unavailable", nil))
 		return
 	}
 	h.InjectBundles.ServeHTTP(c.Writer, c.Request, c.Param("id"))
@@ -35,7 +35,7 @@ func (h *Handlers) MCPRPC(c *gin.Context) {
 	runID := c.Param("runId")
 	token := bearer(c.GetHeader("Authorization"))
 	if h.MCP == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil))
 		return
 	}
 	h.MCP.ServeRunHTTP(c.Writer, c.Request, runID, token)

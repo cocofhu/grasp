@@ -83,16 +83,16 @@ func writeLogin(c *gin.Context, status int, sess *IssuedSession, admin bool, red
 func bindAuthJSON(c *gin.Context, dst any) bool {
 	const maxAuthBody = 4 << 10
 	if c.Request.ContentLength > maxAuthBody {
-		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"code": "body_too_large", "error": "request body too large"})
+		writeAuthError(c, apperr.New(http.StatusRequestEntityTooLarge, apperr.BodyTooLarge, "request body too large", nil))
 		return false
 	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxAuthBody)
 	if err := c.ShouldBindJSON(dst); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"code": "body_too_large", "error": "request body too large"})
+			writeAuthError(c, apperr.New(http.StatusRequestEntityTooLarge, apperr.BodyTooLarge, "request body too large", nil))
 		} else {
-			c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_body", "error": "invalid body"})
+			writeAuthError(c, apperr.New(http.StatusBadRequest, apperr.RequestInvalid, "invalid body", nil))
 		}
 		return false
 	}
@@ -121,27 +121,43 @@ func (s *Service) allowAttempt(c *gin.Context, username string) bool {
 	return false
 }
 
+// writeAuthError writes a coded API error in the reader's language.
+func writeAuthError(c *gin.Context, failure *apperr.Error) {
+	c.JSON(failure.Status, failure.Response(lang.FromAcceptLanguage(c.GetHeader("Accept-Language"))))
+}
+
+var authErrorCodes = []struct {
+	err    error
+	status int
+	code   apperr.Code
+}{
+	{errInvalidCredentials, http.StatusUnauthorized, apperr.InvalidCredentials},
+	{errSetupCode, http.StatusUnauthorized, apperr.InvalidSetupCode},
+	{errInvalidUsername, http.StatusBadRequest, apperr.InvalidUsername},
+	{errInvalidPassword, http.StatusBadRequest, apperr.InvalidPassword},
+	{errSetupComplete, http.StatusConflict, apperr.SetupComplete},
+	{errAccountExists, http.StatusConflict, apperr.AccountExists},
+	{errLastAdmin, http.StatusConflict, apperr.LastAdmin},
+	{errForbidden, http.StatusForbidden, apperr.AccessDenied},
+	{gorm.ErrRecordNotFound, http.StatusNotFound, apperr.AccountNotFound},
+}
+
 func authError(c *gin.Context, err error) {
-	status, code, message := http.StatusServiceUnavailable, "auth_unavailable", "authentication unavailable"
-	switch {
-	case errors.Is(err, errInvalidCredentials):
-		status, code, message = http.StatusUnauthorized, "invalid_credentials", ErrInvalidCred
-	case errors.Is(err, errSetupCode):
-		status, code, message = http.StatusUnauthorized, err.Error(), "invalid or expired setup code"
-	case errors.Is(err, errInvalidUsername), errors.Is(err, errInvalidPassword):
-		status, code, message = http.StatusBadRequest, err.Error(), err.Error()
-	case errors.Is(err, errSetupComplete), errors.Is(err, errAccountExists), errors.Is(err, errLastAdmin):
-		status, code, message = http.StatusConflict, err.Error(), err.Error()
-	case errors.Is(err, errForbidden):
-		status, code, message = http.StatusForbidden, "forbidden", "forbidden"
-	case errors.Is(err, gorm.ErrRecordNotFound):
-		status, code, message = http.StatusNotFound, "account_not_found", "account not found"
-	default:
-		// The statement may contain credential material on some drivers.
-		log.Error().Str("path", c.FullPath()).Msg("authentication storage operation failed")
-	}
 	c.Header("Cache-Control", "no-store")
-	c.JSON(status, gin.H{"code": code, "error": message})
+	for _, entry := range authErrorCodes {
+		if !errors.Is(err, entry.err) {
+			continue
+		}
+		message := entry.err.Error()
+		if entry.code == apperr.AccountNotFound {
+			message = "account not found"
+		}
+		writeAuthError(c, apperr.Wrap(err, entry.status, entry.code, message, nil))
+		return
+	}
+	// The statement may contain credential material on some drivers.
+	log.Error().Str("path", c.FullPath()).Msg("authentication storage operation failed")
+	writeAuthError(c, apperr.New(http.StatusServiceUnavailable, apperr.AuthUnavailable, "authentication unavailable", nil))
 }
 
 // LogoutHandler handles POST /api/auth/logout (idempotent).
@@ -161,7 +177,7 @@ func (s *Service) LogoutHandler(c *gin.Context) {
 func (s *Service) MeHandler(c *gin.Context) {
 	sess, ok := GetSession(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeAuthError(c, apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil))
 		return
 	}
 	c.JSON(http.StatusOK, MeResponse{

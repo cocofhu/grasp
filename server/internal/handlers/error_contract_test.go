@@ -13,11 +13,6 @@ import (
 // Check the composite literal, including multiline literals and bodies assigned
 // before c.JSON. Key order and the choice of Gin response method do not matter.
 func TestHandlerErrorsHaveCodes(t *testing.T) {
-	// These responses are consumed exclusively by the gateway and sandbox MCP transport.
-	internal := map[string]string{
-		"health.go/SandboxInject/inject store unavailable": "one-shot gateway config bundle download",
-		"health.go/MCPRPC/unauthorized":                    "sandbox JSON-RPC transport authentication",
-	}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -59,19 +54,11 @@ func TestHandlerErrorsHaveCodes(t *testing.T) {
 					}
 				}
 				if failure != nil {
-					key := path + "/" + fn.Name.Name + "/" + stringLiteral(failure)
-					if _, allowed := internal[key]; allowed {
-						delete(internal, key)
-					} else {
-						t.Errorf("%s: use a registered API error code", fileset.Position(lit.Pos()))
-					}
+					t.Errorf("%s: use a registered API error code", fileset.Position(lit.Pos()))
 				}
 				return true
 			})
 		}
-	}
-	for key, reason := range internal {
-		t.Errorf("remove stale exception %s (%s)", key, reason)
 	}
 }
 

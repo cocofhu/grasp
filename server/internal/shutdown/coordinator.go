@@ -6,6 +6,9 @@ import (
 	"time"
 )
 
+// StatusShuttingDown is the drain and health response status that signals shutdown to the web client.
+const StatusShuttingDown = "shutting_down"
+
 // Coordinator tracks shutting-down state and the grace window shared by
 // /api/health, the HTTP drain middleware, and the shutdown orchestrator in main.
 type Coordinator struct {

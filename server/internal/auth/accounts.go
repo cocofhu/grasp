@@ -12,10 +12,10 @@ import (
 )
 
 var (
-	errInvalidUsername = errors.New("invalid_username")
-	errInvalidPassword = errors.New("invalid_password")
-	errAccountExists   = errors.New("account_exists")
-	errLastAdmin       = errors.New("last_admin")
+	errInvalidUsername = errors.New("username must be 3-32 lowercase letters, digits, dots, underscores or hyphens")
+	errInvalidPassword = errors.New("password must be at least 12 characters and at most 72 bytes")
+	errAccountExists   = errors.New("username is already in use")
+	errLastAdmin       = errors.New("at least one active administrator must remain")
 	errForbidden       = errors.New("forbidden")
 	usernamePattern    = regexp.MustCompile(`^[a-z0-9._-]{3,32}$`)
 )
