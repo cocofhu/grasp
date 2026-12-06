@@ -238,6 +238,8 @@ func (s *ConversationHistoryService) ReadReference(runID, refID string, req mcp.
 	switch ref.Kind {
 	case models.ReferenceKindArtifact:
 		return s.readArtifactReference(req.Language, *ref)
+	case models.ReferenceKindCredential:
+		return empty, &mcp.ReferenceHintError{Hint: prompts.Text(req.Language, prompts.CredentialReferenceHint, prompts.Args{"Title": ref.Title, "ID": ref.Target})}
 	case models.ReferenceKindSolo:
 	default:
 		return empty, &mcp.ReferenceHintError{Hint: githubReferenceHint(req.Language, *ref)}

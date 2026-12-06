@@ -158,7 +158,7 @@ export interface AgentLayout {
 export type AgentInteraction = 'auto' | 'clarify'
 
 /** Platform tools an Agent may be granted (set_* product tools follow from writes). */
-export type GrantableTool = 'ask_question' | 'ask_form' | 'set_artifact_preview' | 'set_preview' | 'update_plan_status'
+export type GrantableTool = 'ask_question' | 'ask_form' | 'set_artifact_preview' | 'set_preview' | 'update_plan_status' | 'use_credentials'
 
 /** One structured product an Agent writes (schema name from the node manifest). */
 export interface ProductWrite {
@@ -270,11 +270,14 @@ export interface SharedAgentConfig {
 }
 
 /** Workspace-owned credential metadata. Secret values are never returned by GET. */
+export type AgentCredentialKind = 'login' | 'api_key' | 'file' | 'ssh_private_key'
+export type AgentCredentialScope = 'workspace' | 'personal'
+
 export interface CredentialItem {
-  purpose?: 'tool_auth' | 'model_api' | 'git' | 'ssh' | 'mcp' | 'custom'
+  purpose?: 'tool_auth' | 'model_api' | 'git' | 'ssh' | 'mcp' | 'custom' | 'agent'
   issuer?: string
   toolId?: string
-  secretKind?: 'api_key' | 'token' | 'login_file' | 'ssh_private_key'
+  secretKind?: 'api_key' | 'token' | 'login_file' | 'ssh_private_key' | 'login' | 'file'
   secretRevision?: number
   hasSecret?: boolean
   state?: 'active' | 'cleared' | 'revoked'
@@ -302,6 +305,19 @@ export interface CredentialItem {
   revokedAt?: string
   /** Codex ChatGPT login state kept by the platform; never carries tokens. */
   codexLogin?: CodexLoginInfo
+  /** Agent credentials only: shared with the workspace or personal to the signed-in user. */
+  scope?: AgentCredentialScope
+  /** Agent credentials only: usage note shown to Agents and members. */
+  note?: string
+}
+
+/** One Agent use of an Agent credential (use_credential or get_totp). */
+export interface AgentCredentialUse {
+  at: string
+  actor?: string
+  runId?: string
+  nodeId?: string
+  tool: string
 }
 
 /** The platform renews Codex logins; needs_relogin means the user must sign in again. */
@@ -336,6 +352,14 @@ export interface CredentialPutBody {
   metadata?: Record<string, unknown>
   enabled?: boolean
   clear?: boolean
+  /** Agent credentials: fixed at create. */
+  scope?: AgentCredentialScope
+  note?: string
+  /** Agent credentials: non-secret fields of the kind. */
+  fields?: Record<string, string>
+  /** Agent credentials: write-only; a blank entry keeps the stored value. */
+  secrets?: Record<string, string>
+  clearSecrets?: string[]
 }
 
 export interface GitHubDeviceLoginStatus {
@@ -760,7 +784,7 @@ export interface SoloCreateBody {
   references?: ReferenceInput[]
 }
 
-export type ReferenceKind = 'solo' | 'github_issue' | 'github_pr' | 'github_discussion' | 'artifact'
+export type ReferenceKind = 'solo' | 'github_issue' | 'github_pr' | 'github_discussion' | 'artifact' | 'credential'
 
 /** What the composer submits; the server resolves everything else. */
 export interface ReferenceInput {
@@ -810,7 +834,17 @@ export interface ArtifactReferenceCandidate {
   source?: string
 }
 
-export type ReferenceSearchLane = 'solo' | 'github' | 'discussion' | 'artifact'
+/** An Agent credential the sender may @; never carries a secret. */
+export interface CredentialReferenceCandidate {
+  kind: 'credential'
+  target: string
+  title: string
+  credentialKind: AgentCredentialKind
+  scope: AgentCredentialScope
+  note?: string
+}
+
+export type ReferenceSearchLane = 'solo' | 'github' | 'discussion' | 'artifact' | 'credential'
 
 export interface ReferenceSearchResult<T> {
   lane: ReferenceSearchLane

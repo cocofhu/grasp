@@ -52,6 +52,9 @@ function pick() {
       <button v-if="allowReferences && allowWorkspace" type="button" role="menuitem" class="ref-menu__item" :data-testid="`${testPrefix}-artifact`" @click="emit('reference', 'artifact')">
         <Icon name="artifact" :size="14" />{{ t('pages.solo.reference.menu.artifact') }}
       </button>
+      <button v-if="allowReferences && allowWorkspace" type="button" role="menuitem" class="ref-menu__item" :data-testid="`${testPrefix}-credential`" @click="emit('reference', 'credential')">
+        <Icon name="lock" :size="14" />{{ t('pages.solo.reference.menu.credential') }}
+      </button>
     </div>
   </Transition>
 </template>

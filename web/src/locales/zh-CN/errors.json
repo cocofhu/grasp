@@ -3,6 +3,7 @@
     "access_denied": "你没有执行此操作的权限。",
     "admin_required": "只有管理员可以执行此操作。",
     "agent_backend_invalid": "请选择支持的 Agent 后端。",
+    "agent_credential_invalid": "{field}：{detail}",
     "agent_invalid": "Agent 配置无效。",
     "agent_json_duplicate": "ZIP 包含多个 agent.json",
     "agent_json_invalid": "agent.json 格式无效：{detail}",

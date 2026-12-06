@@ -15,7 +15,7 @@ func TestCredentialReadsNeverCreateDefaultSlots(t *testing.T) {
 	db := newTestDB(t)
 	s := NewCredentialService(db)
 	for range 2 {
-		rows, err := s.List()
+		rows, err := s.List("")
 		if err != nil || rows == nil || len(rows) != 0 {
 			t.Fatal("empty credential store did not return an empty array")
 		}
@@ -57,7 +57,7 @@ func TestOnlyExplicitCurrentCredentialsAreVisibleAndUsable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		listed, err := s.List()
+		listed, err := s.List("")
 		if err != nil || len(listed) != 0 {
 			t.Fatal("old credentials appeared in the current store")
 		}
@@ -108,7 +108,7 @@ func TestOnlyExplicitCurrentCredentialsAreVisibleAndUsable(t *testing.T) {
 	if _, value, ok := s.ResolveSelectedValue(created.ID); !ok || value != "synthetic-current-key" {
 		t.Fatal("current credential did not resolve")
 	}
-	listed, err := s.List()
+	listed, err := s.List("")
 	if err != nil || len(listed) != 1 || listed[0].ID != created.ID {
 		t.Fatal("list mixed current credentials with old slots")
 	}
@@ -147,7 +147,7 @@ func TestCurrentCredentialCreateNormalizesProviderBeforeIssuerDefault(t *testing
 			if err != nil || loaded.Provider == input.Provider || loaded.Issuer != loaded.Provider {
 				t.Fatal("new credential was not readable with normalized provider metadata")
 			}
-			listed, err := service.List()
+			listed, err := service.List("")
 			if err != nil || len(listed) != 1 || listed[0].ID != created.ID {
 				t.Fatal("new credential disappeared from the current list")
 			}

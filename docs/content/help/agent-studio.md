@@ -32,7 +32,7 @@ keywords: [Agent Studio, 智能体, AGENTS.md, skill, skills, MCP, mcp.json, 环
 
 ## 环境变量 {#env}
 
-普通环境变量会注入该 Agent 的沙箱，取值支持引用运行级变量与全局变量 `${vars.<名称>}`。API Key、Git Token、SSH 私钥等敏感凭据**不能**配置在此处，应在「设置 → 凭据」或「设置 → 仓库」中维护；`GITHUB_TOKEN` 与 `GITLAB_TOKEN` 会被直接拒绝。
+普通环境变量会注入该 Agent 的沙箱，取值支持引用运行级变量与全局变量 `${vars.<名称>}`。API Key、Git Token、SSH 私钥等敏感凭据**不能**配置在此处，应在「设置 → 凭据」或「设置 → 仓库」中维护；`GITHUB_TOKEN` 与 `GITLAB_TOKEN` 会被直接拒绝。Agent 干活需要的账号密码、API Key、配置文件和 SSH 私钥请保存为 [Agent 凭据](/help/agent-credentials/)：它们加密保存、按需取用，每次取用都有记录。
 
 ## 能力：在工作流中的权限边界 {#capabilities}
 
@@ -44,7 +44,7 @@ keywords: [Agent Studio, 智能体, AGENTS.md, skill, skills, MCP, mcp.json, 环
 | 复审 | 执行完成后进入人工复审，会话保持在线并可按批注继续修改；澄清模式不能同时开启复审 |
 | 读取产物 | Agent 可通过 `list_artifacts` / `read_artifact` 访问的上游产物范围 |
 | 写入产物 | 勾选后授予对应的 `set_*` 工具；必写产物未写出时节点判定失败。带判定的产物会为节点提供「通过 / 不通过」两个出口 |
-| 平台工具 | 额外授权的 grasp-tool 工具 |
+| 平台工具 | 额外授权的 grasp-tool 工具。「取用凭据」授予 `list_credentials`、`use_credential` 与 `get_totp`，节点可以取用工作区共享的 [Agent 凭据](/help/agent-credentials/#use)；默认不授予 |
 | 最多催促轮数 | 计划未完成时最多追加催促的轮数，默认 3 |
 
 保存后在节点下次启动（含续跑）时生效，已在复审中的节点不受影响。

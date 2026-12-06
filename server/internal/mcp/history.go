@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/textutil"
 )
 
 // HistoryProvider is the read-only source the run-history tools read from. It is
@@ -358,9 +359,9 @@ func trunc(l lang.Tag, s string, max int) string {
 func truncJSON(l lang.Tag, v any, max int) string {
 	b, err := json.Marshal(v)
 	if err != nil {
-		return trunc(l, fmt.Sprint(v), max)
+		return trunc(l, textutil.AgentSecretLiterals.Redact(fmt.Sprint(v)), max)
 	}
-	return trunc(l, string(b), max)
+	return trunc(l, string(textutil.AgentSecretLiterals.RedactBytes(b)), max)
 }
 
 // firstLine returns the first non-empty line of s (for compact summaries).

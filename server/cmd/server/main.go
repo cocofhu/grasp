@@ -499,6 +499,11 @@ func main() {
 	}
 	host.SetPreviewStore(previewSvc)
 	host.SetPreviewSandboxOps(previewSvc)
+	credentialBroker := services.NewAgentCredentialBroker(db, previewSvc.PreviewSandbox, sbxMgr, auditSvc, sbxMgr.WorkspaceDir)
+	host.SetCredentialBroker(credentialBroker)
+	credentialSvc.SetAgentReclaimer(credentialBroker.Reclaim)
+	sbxSvc.SetBeforeUseHook(credentialBroker.ReclaimPending)
+	credentialSvc.LoadAgentSecretLiterals()
 	host.SetPreviewBaseURL(cfg.Server.PublicAdvertise)
 	host.SetPreviewProxyHardening(cfg.Sandbox.PreviewProxyHardening())
 	host.SetPreviewExposePolicy(previewExposePolicy)

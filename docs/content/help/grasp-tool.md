@@ -35,6 +35,16 @@ Agent 可用的工具取决于工作流或 Solo 场景、当前阶段和已授�
 | `list_run_history(all?, only_feedback?, node_id?)` | 查看工作流执行历史，默认聚焦当前阶段的记录和人工反馈。 |
 | `get_history_detail(node_id, iteration?, include_log?)` | 查看指定节点执行或门禁的详情。 |
 
+## Agent 凭据 {#credentials}
+
+Solo 会话可以直接使用这些工具。工作流节点须获授「取用凭据」能力，可以取用工作区共享凭据。[Agent 凭据](/help/agent-credentials/#use)
+
+| 工具 | 用途 |
+| --- | --- |
+| `list_credentials()` | 列出可用凭据的名称、使用说明和公开字段。 |
+| `use_credential(id)` | 将凭据写入当前沙箱，返回文件位置和用法。 |
+| `get_totp(id)` | 返回登录凭据的当前六位动态码和剩余有效秒数，需要先配置 TOTP。 |
+
 ## 结构化工作流产物 {#workflow-artifacts}
 
 Agent 的能力声明决定可写的结构化产物和可读的上游产物。获得工具授权的 Agent 可调用 `update_plan_status(id, status)` 更新计划项进度。[Agent 能力声明](/help/agent-studio/#capabilities)

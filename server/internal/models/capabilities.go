@@ -21,10 +21,13 @@ const (
 	ToolSetArtifactPreview = "set_artifact_preview"
 	ToolSetPreview         = "set_preview"
 	ToolUpdatePlanStatus   = "update_plan_status"
+	// ToolUseCredentials grants list_credentials / use_credential / get_totp
+	// to a workflow node. Solo sessions always have them.
+	ToolUseCredentials = "use_credentials"
 )
 
 // GrantableTools lists every tool name accepted in AgentCapabilities.Tools.
-var GrantableTools = []string{ToolAskQuestion, ToolAskForm, ToolSetArtifactPreview, ToolSetPreview, ToolUpdatePlanStatus}
+var GrantableTools = []string{ToolAskQuestion, ToolAskForm, ToolSetArtifactPreview, ToolSetPreview, ToolUpdatePlanStatus, ToolUseCredentials}
 
 // Product schema names an Agent may declare in AgentCapabilities.Writes.
 const (

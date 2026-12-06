@@ -668,6 +668,9 @@
           "page_input": "fill preview input",
           "page_select": "select preview option",
           "page_scroll": "scroll preview page",
+          "list_credentials": "list Agent credentials",
+          "use_credential": "use Agent credential {detail}",
+          "get_totp": "get TOTP code {detail}",
           "update_plan_status": "update plan status",
           "update_plan_status_value": "update plan status · {detail}",
           "call": "call {detail}",
@@ -711,7 +714,7 @@
       "credentials": {
         "stepKind": "Choose type",
         "stepDetails": "Add details",
-        "description": "Manage access to coding tools, model providers and repositories. Secret values stay masked.",
+        "description": "Manage access to coding tools, model providers and repositories, plus the credentials Agents use for their work. Secret values stay masked.",
         "noValue": "No credential added",
         "sections": {
           "coding": "Agent CLI",
@@ -884,6 +887,126 @@
             "exchange_failed": "Exchanging the sign-in for tokens failed. Try again.",
             "invalid_response": "OpenAI returned incomplete sign-in data. Try again.",
             "unknown": "Codex sign-in did not finish. Try again."
+          }
+        },
+        "agent": {
+          "section": "Agent credentials",
+          "sectionHint": "Logins, API keys, config files and SSH keys for the work Agents do. An Agent takes one through grasp-tool when it needs it; the platform writes it into the sandbox and records every use. {'@'} a credential in a chat to say which one to use.",
+          "empty": "No Agent credentials yet.",
+          "create": "Add Agent credential",
+          "createTitle": "Add Agent credential",
+          "editTitle": "Edit \"{name}\"",
+          "kindLabel": "Type",
+          "kinds": {
+            "login": {
+              "label": "Login",
+              "desc": "Sign in to a site or console; optional TOTP code"
+            },
+            "api_key": {
+              "label": "API key / token",
+              "desc": "Given to commands as an environment variable"
+            },
+            "file": {
+              "label": "Config file",
+              "desc": "kubeconfig, .npmrc, cloud credentials and similar"
+            },
+            "ssh_private_key": {
+              "label": "SSH key",
+              "desc": "Log in to a server; the platform writes ~/.ssh/config"
+            }
+          },
+          "name": "Name",
+          "namePlaceholder": "e.g. Staging admin",
+          "nameTaken": "A credential named \"{name}\" already exists",
+          "scope": "Owner",
+          "scopeWorkspace": "Shared with workspace",
+          "scopePersonal": "Only me",
+          "scopeHint": "Shared: every member's sessions and workflows can use it. Only me: only you see it, only your Solo sessions can use it, and workflows cannot.",
+          "scopeFixed": "Owner: {scope} (fixed after creation)",
+          "personalTag": "Only me",
+          "disabled": "Disabled",
+          "optional": "(optional)",
+          "fields": {
+            "url": {
+              "label": "Sign-in URL",
+              "placeholder": "https://admin.example.com/login"
+            },
+            "username": {
+              "label": "Username"
+            },
+            "password": {
+              "label": "Password"
+            },
+            "totpSecret": {
+              "label": "TOTP secret",
+              "placeholder": "Base32 secret or otpauth:// link",
+              "hint": "Agents call get_totp for the current 6-digit code; the secret never enters the sandbox."
+            },
+            "envKey": {
+              "label": "Environment variable",
+              "placeholder": "STRIPE_API_KEY",
+              "hint": "The Agent sources the generated env file before the command that needs it, so only that command reads it."
+            },
+            "value": {
+              "label": "Value"
+            },
+            "hosts": {
+              "label": "Used for hosts",
+              "placeholder": "api.example.com, uploads.example.com",
+              "hint": "Informational: tells the Agent where this key belongs."
+            },
+            "path": {
+              "label": "Write to",
+              "placeholder": "~/.kube/config",
+              "hint": "Must start with ~/ and cannot be in the workspace, ~/.ssh or ~/.grasp. An existing file is backed up and restored when the credential is taken back."
+            },
+            "content": {
+              "label": "File content"
+            },
+            "host": {
+              "label": "Host",
+              "placeholder": "10.0.0.5 or prod.example.com"
+            },
+            "user": {
+              "label": "Login user",
+              "placeholder": "deploy"
+            },
+            "port": {
+              "label": "Port",
+              "placeholder": "22"
+            },
+            "privateKey": {
+              "label": "Private key",
+              "placeholder": "-----BEGIN OPENSSH PRIVATE KEY-----"
+            },
+            "passphrase": {
+              "label": "Key passphrase",
+              "hint": "The platform removes the passphrase from the sandbox copy, so the Agent never has to type it."
+            },
+            "knownHosts": {
+              "label": "known_hosts",
+              "placeholder": "10.0.0.5 ssh-ed25519 AAAA…",
+              "hint": "When set, host keys are checked strictly; when empty, the first connection is trusted."
+            }
+          },
+          "secretKept": "Saved. Leave blank to keep it",
+          "clearSecret": "Delete the saved value",
+          "note": "Usage note",
+          "notePlaceholder": "e.g. Staging only. Do not change account settings",
+          "noteHint": "Agents see this note when they list and take credentials.",
+          "enabled": "Enabled",
+          "safety": "Once taken, the value is written to a sandbox file with mode 600, and code the Agent runs can read it. The platform masks it in chats and logs, and takes it back from sandboxes when the credential is changed, disabled or deleted. Give Agents their own least-privileged account or a short-lived token.",
+          "save": "Save",
+          "saved": "Agent credential saved",
+          "deleteConfirm": "Delete Agent credential \"{name}\"? Sandboxes using it lose the files.",
+          "deleted": "Agent credential deleted",
+          "uses": "Usage",
+          "usesTitle": "Usage of \"{name}\"",
+          "usesEmpty": "No Agent has taken this credential yet.",
+          "usesSystem": "Workflow",
+          "usesTool": {
+            "use": "Placed in sandbox",
+            "totp": "TOTP code"
           }
         }
       },
@@ -1632,7 +1755,8 @@
           "inject": "Injection",
           "git": "Git credentials",
           "acp": "ACP auth"
-        }
+        },
+        "agentCredentials": "For sensitive values such as logins, API keys, config files and SSH keys, use Workspace credentials → Agent credentials instead. Environment variables are injected when the sandbox starts and leave no record; Agent credentials are stored encrypted, taken on demand, and every use is recorded. Workflow nodes need the \"Use credentials\" capability."
       },
       "region": {
         "title": "Service site",
@@ -2162,7 +2286,10 @@
           "page_select": "Pick option",
           "page_scroll": "Scroll page",
           "list_run_history": "List past runs",
-          "get_history_detail": "Read past run"
+          "get_history_detail": "Read past run",
+          "list_credentials": "List Agent credentials",
+          "use_credential": "Use Agent credential",
+          "get_totp": "Get TOTP code"
         }
       },
       "turnCompleted": "Done",
@@ -3531,7 +3658,8 @@
           "issue": "Issues",
           "pr": "PRs",
           "discussion": "Discussion",
-          "artifact": "Artifacts"
+          "artifact": "Artifacts",
+          "credential": "Credentials"
         },
         "stateLabel": "GitHub state filter",
         "state": {
@@ -3572,7 +3700,8 @@
           "session": "Reference a session",
           "github": "Reference an issue / PR",
           "discussion": "Reference a discussion",
-          "artifact": "Reference an artifact"
+          "artifact": "Reference an artifact",
+          "credential": "Reference a credential"
         },
         "hint": {
           "no_repo": "No GitHub repository is selected. Type owner/repo#number or paste an issue/PR link.",

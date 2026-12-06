@@ -30,6 +30,9 @@ func (h *Host) runTool(runID, token, name string, args map[string]any) (string, 
 	if isPageTool(name) {
 		return h.runPageTool(runID, token, name, args)
 	}
+	if isCredentialTool(name) {
+		return h.runCredentialTool(runID, token, name, args)
+	}
 	if name == liveUpdateTool {
 		return h.runLiveUpdate(runID, token, args)
 	}

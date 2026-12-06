@@ -102,6 +102,12 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 		return action(tool, "select preview option", "")
 	case "page_scroll":
 		return action(tool, "scroll preview page", "")
+	case listCredentialsTool:
+		return action(tool, "list Agent credentials", "")
+	case useCredentialTool:
+		return action(tool, "use Agent credential", whitelistArg(args, "id"))
+	case getTOTPTool:
+		return action(tool, "get TOTP code", whitelistArg(args, "id"))
 	case "update_plan_status":
 		if st := whitelistArg(args, "status"); st != "" {
 			return action("update_plan_status_value", "update plan status ·", st)
@@ -123,7 +129,7 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 // whitelistArg reads a single scalar from the allow-listed keys only.
 func whitelistArg(args map[string]any, key string) string {
 	switch key {
-	case "name", "status", "error", "message", "port", "label", "node_id", "ref":
+	case "name", "status", "error", "message", "port", "label", "node_id", "ref", "id":
 	default:
 		return ""
 	}

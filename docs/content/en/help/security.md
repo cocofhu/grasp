@@ -74,6 +74,10 @@ Embedding Grasp inside an iframe is blocked by default. To permit it, list allow
 - Temporary gate approval links expose only the permissions selected at creation (reply, cancel, decide, or live preview). They can be regenerated or revoked at any time, and creation, access, and revocation are audited; see [Tracking and audit](/en/help/tracking/#audit).
 - Sandbox CDP and noVNC endpoints carry no application-level authentication and remain private to the container or cluster network; users always reach the desktop through Grasp's proxy.
 
+## Agent credentials {#agent-credentials}
+
+Logins, API keys, config files and SSH keys for Agents are stored encrypted and written into a sandbox only when an Agent calls `use_credential`; every use is recorded as the audit event `credential.use`. Once written, the plaintext is readable by code the Agent runs. The platform masks registered values in Agent output, tool records and audit logs, and takes them back from sandboxes when a credential is changed, disabled or deleted. Personal credentials are visible only to their owner and that owner's Solo sessions; workflows can only use shared ones. See [Agent credentials](/en/help/agent-credentials/#security).
+
 ## Before going live {#checklist}
 
 1. `GRASP_DEPLOYMENT_MODE=production`, the initial admin has been created via installation code, and `trusted_proxies` matches the active proxy CIDR.

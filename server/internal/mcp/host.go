@@ -174,6 +174,8 @@ type Host struct {
 	pageBridge PageBridge
 	// liveUpdater records live_update reports (Live variants on preview-capable Agents).
 	liveUpdater LiveUpdater
+	// credentials serves Agent credentials. Nil ⇒ credential tools unlisted.
+	credentials CredentialBroker
 	// visits snapshots artifact revisions when a node execution starts, keyed
 	// runID → nodeID. Writes recorded after that snapshot belong to this visit.
 	visits map[string]map[string]*artifactVisit

@@ -110,6 +110,9 @@ function onChip(id: EnvCredentialHelpSection) {
       <p class="mb-2 mt-0 text-[13px] leading-[1.7] text-txt2">
         {{ t('pages.agentStudio.env.hint') }}
       </p>
+      <p class="mb-2 mt-0 rounded-md border border-line bg-base px-3 py-2.5 text-[12px] leading-[1.7] text-txt2" data-help-agent-credentials>
+        {{ t('pages.agentStudio.envHelp.agentCredentials') }}
+      </p>
     </section>
 
     <section data-help-section="git" class="mb-[18px] scroll-mt-2">

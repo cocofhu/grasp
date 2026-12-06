@@ -43,6 +43,7 @@ Type `@` in the Solo composer (including on the home page) or click **+** to att
 - **GitHub issues and pull requests**: Search within repositories mounted in the session (or selected on the home page), type `#number`, or paste a link directly. Grasp verifies access with the sandbox's Git credential, and the agent reads the latest body, comments, and diffs via `gh`.
 - **GitHub Discussions**: Search by keyword or number (requires a repository credential with discussion read access) or paste a URL directly. Public discussions can be read without authentication; private discussions use the target repository's credential and paginate comments and nested replies separately.
 - **Workspace artifacts**: Search by filename. Sending the message pins the artifact version so opening it from the transcript or reading/downloading via `read_reference` always resolves that pinned revision.
+- **Agent credentials**: Search shared credentials and your own **Only me** credentials by name. The reference only tells the Agent which credential to use, with its type, usage note and how to take it, never a secret; the Agent puts it into the sandbox with `use_credential`. See [Agent credentials](/en/help/agent-credentials/#mention).
 
 Use `↑` and `↓` to navigate, `Enter` to select, `Tab` to switch categories, and `Esc` to dismiss. On mobile, tap **Discussion** or **Artifacts** and continue typing to filter. Pressing `Enter` with no item highlighted sends the message normally.
 
@@ -53,7 +54,7 @@ Each message accepts up to 5 references. Each one appears as a chip right where 
 Workflows support the same reference picker:
 
 - **Home page Workflow composer**: Select a workflow, then type `@` or use **+**. GitHub search scopes to the workflow's bound repositories; sessions and artifacts remain searchable even without bound repositories. You can launch a run with references alone (the first reference becomes the run title). Switching workflows or returning to Solo clears picked references while keeping your text.
-- **Clarification, review, and gate hot-revision chats**: GitHub search scopes to the repositories cloned for that run. The active node's agent reads sessions and artifacts via `read_reference` and GitHub items inside the sandbox (re-selecting the target repository's credential when rereading discussions). References are unavailable when the node is finished, inactive, or locked, and are omitted on anonymous shared approval pages.
+- **Clarification, review, and gate hot-revision chats**: GitHub search scopes to the repositories cloned for that run. The active node's agent reads sessions and artifacts via `read_reference` and GitHub items inside the sandbox (re-selecting the target repository's credential when rereading discussions). Only shared credentials can be referenced, and the node needs the **Use credentials** capability to take them. References are unavailable when the node is finished, inactive, or locked, and are omitted on anonymous shared approval pages.
 
 ## Artifacts and built-in tools {#artifacts}
 

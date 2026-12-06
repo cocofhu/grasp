@@ -1762,6 +1762,69 @@
       "name": "node_complete"
     }
   ],
+  "credential": [
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List the Agent credentials available to this session, with usage notes and public fields. inSandbox indicates that the current revision is installed. Prefer a credential referenced by the user and follow its note.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "list_credentials"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Place a credential in this sandbox and return its file paths and usage instructions. Source an API key env file for the command that needs it. For a config file, use its configured path. Use the returned SSH alias for a private key. For a login, read the JSON file into the sign-in form. Keep credential contents out of replies, logs, commits, and artifacts. Keep the files outside the workspace. Repeated calls install the current revision.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Credential ID from list_credentials or an @ reference, e.g. cred-xxxx.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "use_credential"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Get the current six-digit TOTP code for a login credential. validSeconds gives its remaining lifetime. If fewer than five seconds remain, request a fresh code shortly.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Credential ID from list_credentials or an @ reference, e.g. cred-xxxx.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "get_totp"
+    }
+  ],
   "file": [
     {
       "description": "Send a file from the current sandbox workspace to the user of the current conversation. The platform imports the file and registers it as a message attachment; images, audio, video, PDFs and other files are supported. Pass only the file path, never inline base64; sending the same version again is deduplicated.",

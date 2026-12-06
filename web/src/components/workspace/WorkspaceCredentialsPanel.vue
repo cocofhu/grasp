@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppSwitch from '@/components/ui/AppSwitch.vue'
 import CredentialEditorSurface from './CredentialEditorSurface.vue'
+import AgentCredentialsSection from './AgentCredentialsSection.vue'
 import GitHostField from './GitHostField.vue'
 import GitHubDeviceLoginCard from './GitHubDeviceLoginCard.vue'
 import CodexDeviceLoginCard from './CodexDeviceLoginCard.vue'
@@ -33,6 +34,7 @@ import {
   normalizeGitCredentialHost,
   type CredentialKindId,
 } from '@/lib/workspace/credentialKinds'
+import { isAgentCredential } from '@/lib/workspace/agentCredentials'
 
 
 const props = withDefaults(defineProps<{ inline?: boolean; scope?: 'all' | 'model' | 'git'; view?: 'credentials' | 'models'; setup?: boolean; configurationId?: string }>(), { inline: false, scope: 'all', setup: false, configurationId: '' })
@@ -86,9 +88,10 @@ function dismissAddMenu(event: PointerEvent) {
 }
 function escapeAddMenu(event: KeyboardEvent) { if (addMenuOpen.value && event.key === 'Escape') { event.preventDefault(); closeAddMenu(true) } }
 function hideAddMenu() { closeAddMenu() }
-async function addFromMenu(kind: 'credential' | 'model') {
-  closeAddMenu(true)
+async function addFromMenu(kind: 'credential' | 'model' | 'agent') {
+  closeAddMenu(kind !== 'agent')
   if (kind === 'credential') openCreate()
+  else if (kind === 'agent') { activeTab.value = 'credentials'; await nextTick(); agentSection.value?.openCreate() }
   else { activeTab.value = 'models'; await nextTick(); await modelConfigurationManager.value?.openCreate() }
 }
 const activeTab = ref<'credentials' | 'models'>(props.view || (props.scope === 'model' ? 'models' : 'credentials'))
@@ -212,8 +215,21 @@ watch(createStep, async () => {
 function kindLabel(id: CredentialKindId) { return t(`pages.workspace.credentials.kinds.${id}`) }
 const secretReady = computed(() => Boolean(createKind.value && (savedCredential.value || createSecret.value.trim()) && (createKind.value !== 'model_api' || (createIssuer.value === 'custom' ? !!effectiveIssuer.value : /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(effectiveIssuer.value)))))
 
+const showAgentSection = computed(() => props.scope === 'all' && !props.inline)
+const agentSection = ref<InstanceType<typeof AgentCredentialsSection> | null>(null)
+const agentItems = computed(() => showAgentSection.value ? items.value.filter(isAgentCredential) : [])
+function agentSaved(saved: CredentialItem) {
+  updateItems(saved)
+  emit('credentialSaved', saved)
+  emit('changed')
+}
+function agentRemoved(id: string) {
+  items.value = items.value.filter((row) => row.id !== id)
+  emit('changed')
+}
+
 const orderedItems = computed(() =>
-  items.value.filter((item) => (!isWorkspaceOwned(item) || !!item.purpose) && (props.scope === 'model' ? ['model_api', 'tool_auth'].includes(item.purpose || '') : props.scope === 'git' ? ['git', 'ssh'].includes(item.purpose || '') : true)).sort((a, b) => {
+  items.value.filter((item) => !isAgentCredential(item) && (!isWorkspaceOwned(item) || !!item.purpose) && (props.scope === 'model' ? ['model_api', 'tool_auth'].includes(item.purpose || '') : props.scope === 'git' ? ['git', 'ssh'].includes(item.purpose || '') : true)).sort((a, b) => {
     // Put the model API key first so the primary setup path is visible without
     // making users scan past Git/SSH slots.
     const aModel = isModelCredential(a) ? 0 : 1
@@ -266,10 +282,10 @@ const credentialSections = computed(() => {
 const standalone = computed(() => !props.inline && !props.view)
 const modelCount = ref<number | undefined>(undefined)
 function tabCount(tab: 'credentials' | 'models'): number | undefined {
-  return tab === 'credentials' ? orderedItems.value.length : modelCount.value
+  return tab === 'credentials' ? orderedItems.value.length + agentItems.value.length : modelCount.value
 }
 const credentialStats = computed<SettingsStatItem[]>(() => {
-  const list = orderedItems.value
+  const list = [...orderedItems.value, ...agentItems.value]
   const configured = list.filter((item) => item.configured).length
   const hosts = new Set(list.filter((item) => kindOfItem(item)?.type === 'git').map((item) => displayHost(item)).filter(Boolean))
   const pending = list.filter((item) => !item.configured && isWorkspaceEditable(item)).length
@@ -910,7 +926,7 @@ watch(showCreate, (open) => {
             <AppButton v-if="view !== 'models'" size="sm" :variant="scope === 'git' || view === 'credentials' ? 'primary' : 'outline'" icon="key" data-testid="workspace-add-credential" data-editor-trigger @click="openCreate">{{ t('pages.workspace.credentials.create') }}</AppButton>
           </div>
         </header>
-        <Teleport to="body"><div v-if="addMenuOpen" :id="addMenuId" ref="addMenu" role="menu" :aria-label="t('pages.workspace.credentials.add')" class="credentials-add-menu" :style="addMenuStyle" data-testid="workspace-add-menu" @keydown="addMenuKeydown"><button type="button" role="menuitem" tabindex="-1" data-testid="workspace-add-credential" @click="addFromMenu('credential')"><Icon name="key" :size="16" :interactive="false" />{{ t('pages.workspace.credentials.create') }}</button><button type="button" role="menuitem" tabindex="-1" data-testid="workspace-add-model" @click="addFromMenu('model')"><Icon name="sparkles" :size="16" :interactive="false" />{{ t('pages.workspace.credentials.addModel') }}</button></div></Teleport>
+        <Teleport to="body"><div v-if="addMenuOpen" :id="addMenuId" ref="addMenu" role="menu" :aria-label="t('pages.workspace.credentials.add')" class="credentials-add-menu" :style="addMenuStyle" data-testid="workspace-add-menu" @keydown="addMenuKeydown"><button type="button" role="menuitem" tabindex="-1" data-testid="workspace-add-credential" @click="addFromMenu('credential')"><Icon name="key" :size="16" :interactive="false" />{{ t('pages.workspace.credentials.create') }}</button><button type="button" role="menuitem" tabindex="-1" data-testid="workspace-add-model" @click="addFromMenu('model')"><Icon name="sparkles" :size="16" :interactive="false" />{{ t('pages.workspace.credentials.addModel') }}</button><button v-if="showAgentSection" type="button" role="menuitem" tabindex="-1" data-testid="workspace-add-agent-credential" @click="addFromMenu('agent')"><Icon name="lock" :size="16" :interactive="false" />{{ t('pages.workspace.credentials.agent.create') }}</button></div></Teleport>
 
         <nav v-if="!view" v-show="(!inline || !editorActive) && tabs.length > 1" class="mb-6 mt-5 flex flex-wrap gap-1 border-b border-line" role="tablist" :aria-label="routingCopy.credentials"><button v-for="tab in tabs" :key="tab" type="button" role="tab" class="border-b-2 px-3 py-3 text-[13px] transition" :class="activeTab === tab ? 'border-accent font-semibold text-accent-2' : 'border-transparent text-txt3 hover:text-txt'" :aria-selected="activeTab === tab" :data-testid="`credentials-tab-${tab}`" @click="activeTab = tab"><span class="credentials-tab-label">{{ tab === 'credentials' ? routingCopy.credentials : routingCopy.modelsTab }}</span><span v-if="tabCount(tab) !== undefined" class="credentials-tab-count" :data-testid="`credentials-tab-count-${tab}`">{{ tabCount(tab) }}</span></button></nav>
         <div v-if="activeTab === 'credentials'">
@@ -1098,6 +1114,7 @@ watch(showCreate, (open) => {
             </div>
           </section>
         </template>
+        <AgentCredentialsSection v-if="showAgentSection" ref="agentSection" :items="agentItems" @saved="agentSaved" @removed="agentRemoved" />
         </div>
         <ModelConnectionEditor ref="connectionManager" :inline="inline" :credentials="items" @changed="configurationChanged" @editing="connectionEditorOpen = $event" @error="toast.error($event)" />
         </div>

@@ -51,6 +51,8 @@ type SandboxService struct {
 	soloOnRecovered func(sandboxID uint)
 	// soloOnPaused reports a running resident the provider paused.
 	soloOnPaused func(sandboxID uint)
+	// beforeUse reclaims pending credentials before handing off a running sandbox.
+	beforeUse func(context.Context, string) error
 
 	mu sync.Mutex
 	// Per-resident locks serialize recovery with explicit destruction without

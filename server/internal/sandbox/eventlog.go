@@ -12,6 +12,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/textutil"
 
 	"github.com/gorilla/websocket"
 )
@@ -110,6 +111,7 @@ func (r *EventLogReader) Raw(ctx context.Context) ([]json.RawMessage, string, er
 		if readErr != nil {
 			return nil, "", fmt.Errorf("ws read connected: %w", readErr)
 		}
+		raw = textutil.AgentSecretLiterals.RedactBytes(raw)
 		var probe struct {
 			Op           string            `json:"op"`
 			SessionID    string            `json:"sessionId"`
@@ -152,7 +154,7 @@ func (r *EventLogReader) fetchEventsBefore(ctx context.Context, before, limit in
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return nil, false, fmt.Errorf("acp events %d: %s", resp.StatusCode, string(body))
+		return nil, false, fmt.Errorf("acp events %d: %s", resp.StatusCode, textutil.AgentSecretLiterals.Redact(string(body)))
 	}
 	var payload struct {
 		Events  []json.RawMessage `json:"events"`
@@ -160,6 +162,9 @@ func (r *EventLogReader) fetchEventsBefore(ctx context.Context, before, limit in
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		return nil, false, fmt.Errorf("acp events decode: %w", err)
+	}
+	for i, frame := range payload.Events {
+		payload.Events[i] = textutil.AgentSecretLiterals.RedactBytes(frame)
 	}
 	return payload.Events, payload.HasMore, nil
 }
@@ -233,6 +238,7 @@ func (r *EventLogReader) Page(ctx context.Context, cursor string, limit int) (*E
 		if readErr != nil {
 			return nil, fmt.Errorf("ws read connected: %w", readErr)
 		}
+		raw = textutil.AgentSecretLiterals.RedactBytes(raw)
 		var probe struct {
 			Op           string            `json:"op"`
 			EventLog     []json.RawMessage `json:"eventLog"`

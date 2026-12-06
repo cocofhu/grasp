@@ -28,7 +28,7 @@ keywords: [Solo, 对话, 终端, IDE, 预览, 切换模型, 恢复, 附件]
 - **本地 IDE**：管理员开启 SSH 网关且你已登记公钥后，可按[本地 IDE](/help/local-ide/)直连沙箱工作区。
 - **附件**：支持拖拽或粘贴到输入框，单文件上限 50 MiB；工作流对话与 Agent 测试共用同一套附件机制。
 
-输入 `@` 可引用其他会话、GitHub Issue / PR / Discussion 或工作区产物，见[@ 引用](/guide/concepts/#references)；点击右上角「更改」可查看工作区差异，见[查看工作区改动](/guide/concepts/#workspace-changes)。
+输入 `@` 可引用其他会话、GitHub Issue / PR / Discussion、工作区产物或 Agent 凭据，见[@ 引用](/guide/concepts/#references)。例如「用 @Staging 后台 登录后截一张订单页」「用 @生产 kubeconfig 查看 Pod 状态」「通过 @跳板机 检查磁盘」：Agent 会调用 `use_credential` 把账号、配置文件或 SSH 私钥放进沙箱再继续，见[Agent 凭据](/help/agent-credentials/)；点击右上角「更改」可查看工作区差异，见[查看工作区改动](/guide/concepts/#workspace-changes)。
 
 ## 对话命令 {#commands}
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/textutil"
 
 	"github.com/rs/zerolog/log"
 )
@@ -124,12 +125,15 @@ func (h *Host) callTool(runID, token string, req rpcRequest) (int, []byte) {
 		loggedResult = fmt.Sprintf("[artifact body omitted: %d bytes]", len(text))
 	} else if !isErr && p.Name == "read_reference" {
 		loggedResult = fmt.Sprintf("[reference body omitted: %d bytes]", len(text))
+	} else if !isErr && p.Name == getTOTPTool {
+		loggedResult = "[totp code omitted]"
 	}
+	loggedResult = textutil.AgentSecretLiterals.Redact(loggedResult)
 	if isErr {
 		// Tool failures are surfaced to the agent in the result text and recorded
 		// on the node trace below, but were invisible server-side; log them so
 		// failing tool calls are diagnosable from the platform logs too.
-		log.Warn().Str("run_id", runID).Str("tool", p.Name).Str("result", trunc(lang.Default, text, 300)).Msg("mcp tool call failed")
+		log.Warn().Str("run_id", runID).Str("tool", p.Name).Str("result", trunc(lang.Default, loggedResult, 300)).Msg("mcp tool call failed")
 	}
 	// Record the invocation (truncated in/out) against the executing node so the
 	// run timeline can show which built-in MCP tools this stage called.

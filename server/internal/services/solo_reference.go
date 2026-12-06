@@ -64,6 +64,8 @@ func (s *SoloService) prepareReferences(ctx context.Context, row *models.SoloSes
 			ref, err = s.prepareGitHubReference(ctx, row, kind, target)
 		case models.ReferenceKindArtifact:
 			ref, err = (&ArtifactService{db: s.db}).prepareArtifactReference(ctx, target, in.Revision)
+		case models.ReferenceKindCredential:
+			ref, err = s.prepareCredentialReference(row, target)
 		default:
 			return nil, soloErrParams(http.StatusBadRequest, apperr.ReferenceKindInvalid, "unsupported reference kind %q",
 				map[string]any{"kind": kind}, kind)
@@ -205,6 +207,8 @@ func (s *SoloService) renderReferenceBlock(l lang.Tag, refs []models.MessageRefe
 			entry = s.renderSoloReference(l, ref)
 		case models.ReferenceKindArtifact:
 			entry = renderArtifactReference(l, ref)
+		case models.ReferenceKindCredential:
+			entry = s.renderCredentialReference(l, ref)
 		default:
 			hasIssueOrPR = hasIssueOrPR || ref.Kind != models.ReferenceKindGitHubDiscussion
 			entry = renderGitHubReference(l, ref)
@@ -260,6 +264,8 @@ func renderReferenceIndex(l lang.Tag, rows []models.SoloMessage) string {
 				lines = append(lines, prompts.Text(l, prompts.ReferenceIndexSession, prompts.Args{"ID": ref.ID, "Title": ref.Title, "Tool": referenceReadTool(ref.ID)}))
 			case models.ReferenceKindArtifact:
 				lines = append(lines, strings.TrimSpace(renderArtifactReference(l, ref)))
+			case models.ReferenceKindCredential:
+				lines = append(lines, credentialReferenceIndexLine(l, ref))
 			default:
 				lines = append(lines, prompts.Text(l, prompts.ReferenceIndexGitHub, prompts.Args{"Target": ref.Target, "URL": ref.URL, "Commands": githubReferenceCommands(l, ref)}))
 			}

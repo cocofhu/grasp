@@ -2,6 +2,7 @@
   "access_denied",
   "admin_required",
   "agent_backend_invalid",
+  "agent_credential_invalid",
   "agent_invalid",
   "agent_json_duplicate",
   "agent_json_invalid",

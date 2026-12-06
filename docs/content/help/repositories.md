@@ -43,6 +43,8 @@ git config --get user.email
 - SSH 必须配置 `known_hosts`，不会自动接受未知主机指纹。Gitea、Bitbucket 等平台的 HTTPS 暂不支持 Token 注入，请改用 SSH。
 - 仓库克隆到 `<工作区>/<仓库名>/`，提交用户名与邮箱写入各仓库本地的 Git 配置，同一沙箱内的多个仓库可使用不同署名。
 
+这里的 SSH 密钥只用于克隆和推送仓库。Agent 需要登录服务器时，请另存一个 SSH 私钥类型的 [Agent 凭据](/help/agent-credentials/)，它在取用时写入 `~/.ssh/config`，不影响 Git 的身份选择。
+
 若克隆失败，请先核对仓库地址、凭据 Host 与协议，再确认账号具备访问权限。更新凭据后，按界面提示重开会话或重试初始化即可。
 
 ## 用 GitHub 登录 {#github-login}

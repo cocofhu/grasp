@@ -61,6 +61,13 @@ func (s *SandboxService) SetSoloSandboxPausedHook(fn func(sandboxID uint)) {
 	s.mu.Unlock()
 }
 
+// SetBeforeUseHook registers the cleanup required before handing a sandbox to a caller.
+func (s *SandboxService) SetBeforeUseHook(fn func(context.Context, string) error) {
+	s.mu.Lock()
+	s.beforeUse = fn
+	s.mu.Unlock()
+}
+
 func (s *SandboxService) invokeSoloPausedHook(id uint) {
 	s.mu.Lock()
 	fn := s.soloOnPaused

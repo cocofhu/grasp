@@ -101,6 +101,8 @@ func (s *SoloService) searchReferences(ctx context.Context, row *models.SoloSess
 		return s.searchGitHubReferences(ctx, row, q), nil
 	case "artifact":
 		return (&ArtifactService{db: s.db}).searchArtifactReferences(ctx, q)
+	case "credential":
+		return s.searchCredentialReferences(row, q)
 	}
 	return ReferenceSearchResult{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceLaneInvalid, "unsupported reference search lane %q",
 		map[string]any{"lane": q.Lane}, q.Lane)

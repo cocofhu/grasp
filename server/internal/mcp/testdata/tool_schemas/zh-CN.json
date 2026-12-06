@@ -1762,6 +1762,69 @@
       "name": "node_complete"
     }
   ],
+  "credential": [
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "列出当前会话可用的 Agent 凭据（账号密码、API Key、配置文件、SSH 私钥）。只返回名称、类型、使用说明和非敏感字段（登录地址、用户名、环境变量名、文件路径、主机），不含任何密钥。inSandbox 表示当前沙箱已放好该凭据。用户 @ 某个凭据时优先用它；遵守每个凭据的 note。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "list_credentials"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "把一个 Agent 凭据放进当前沙箱，只返回文件位置和用法，不返回密钥本身。api_key：写成 env 文件，在需要的命令前 source 它，不要 export 到全局 shell；file：写到凭据指定的路径；ssh_private_key：写好私钥和 ~/.ssh/config，直接 ssh 返回的主机别名；login：用户名和密码写进 JSON 文件，登录网页时从文件读取再填入表单。不要在回复、日志、提交或产物里输出凭据内容，也不要把文件复制进工作目录。同一沙箱内重复调用会按最新版本覆盖。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "list_credentials 或 @ 引用给出的凭据 ID，形如 cred-xxxx",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "use_credential"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "为配置了动态码的账号密码凭据计算当前 6 位 TOTP 动态码，用于登录时的二次验证。validSeconds 是剩余有效秒数，不足 5 秒时请稍后再取。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "list_credentials 或 @ 引用给出的凭据 ID，形如 cred-xxxx",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "get_totp"
+    }
+  ],
   "file": [
     {
       "description": "把当前沙箱工作区中的文件发送给当前对话的用户。平台导入文件并登记消息附件，支持图片、音视频、PDF及其他文件。只传文件路径，禁止内联base64；重复发送同一版本会去重。",

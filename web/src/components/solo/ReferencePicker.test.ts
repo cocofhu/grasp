@@ -22,7 +22,7 @@ const issue = (n: number, kind = 'github_issue', state = 'open') => ({ kind, tar
 function respond(map: Record<string, (params: any) => object>) {
   search.mockImplementation(async (_id: string, params: any) => {
     const fn = map[params.lane]
-    if (!fn && (params.lane === 'discussion' || params.lane === 'artifact')) return { lane: params.lane, items: [] }
+    if (!fn && (params.lane === 'discussion' || params.lane === 'artifact' || params.lane === 'credential')) return { lane: params.lane, items: [] }
     if (!fn) throw new Error('boom')
     return fn(params)
   })
@@ -154,6 +154,47 @@ describe('ReferencePicker', () => {
     expect(option.text()).toContain('Release review')
     await option.trigger('click')
     expect(w.emitted('pick')?.[1]?.[0]).toMatchObject({ kind: 'artifact', target: 'art-report' })
+  })
+
+  it('counts and picks Agent credentials without a GitHub state filter', async () => {
+    const credential = { kind: 'credential', target: 'cred-abc', title: 'Staging admin', credentialKind: 'login', scope: 'personal', note: 'staging only' }
+    respond({
+      solo: () => sessions(0),
+      github: () => gh([]),
+      credential: (p) => ({ lane: 'credential', items: p.q === 'zzz' ? [] : [credential], total: p.q === 'zzz' ? 0 : 1 }),
+    })
+    const w = mountPicker()
+    await settle()
+    expect(badge(w, 'credential').text()).toBe('1')
+    await w.get('[data-testid="solo-reference-tab-credential"]').trigger('click')
+    expect(w.find('[role="radiogroup"]').exists()).toBe(false)
+    const option = w.get('[data-testid="solo-reference-option-cred-abc"]')
+    expect(option.text()).toContain('Staging admin')
+    expect(option.text()).toContain('账号密码')
+    expect(option.text()).toContain('仅自己')
+    await option.trigger('click')
+    expect(w.emitted('pick')?.[0]?.[0]).toEqual({ kind: 'credential', target: 'cred-abc', title: 'Staging admin', state: 'login' })
+    await w.setProps({ taken: ['cred-abc'] })
+    expect(w.find('[data-testid="solo-reference-option-cred-abc"]').exists()).toBe(false)
+  })
+
+  it('drops the credential tab on a narrow picker but still lists and cycles past credentials', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320)
+    try {
+      const credential = { kind: 'credential', target: 'cred-abc', title: 'Staging admin', credentialKind: 'api_key', scope: 'workspace' }
+      respond({ solo: () => sessions(0), github: () => gh([]), credential: () => ({ lane: 'credential', items: [credential], total: 1 }) })
+      const w = mountPicker({ initialTab: 'credential' })
+      await settle()
+      expect(w.find('[data-testid="solo-reference-tab-credential"]').exists()).toBe(false)
+      expect(w.get('[data-testid="solo-reference-option-cred-abc"]').text()).toContain('API Key')
+      w.vm.cycleTab(1)
+      await settle()
+      expect(w.get('[data-testid="solo-reference-tab-all"]').attributes('aria-pressed')).toBe('true')
+      expect(w.find('[data-testid="solo-reference-option-cred-abc"]').exists()).toBe(true)
+      w.unmount()
+    } finally {
+      width.mockRestore()
+    }
   })
 
   it('keeps the highlighted compact result when the same scope is rendered again', async () => {
@@ -316,7 +357,7 @@ describe('ReferencePicker', () => {
     await settle()
     await w.setProps({ query: 'fast' })
     await settle()
-    expect(search.mock.calls.length).toBe(calls + 4)
+    expect(search.mock.calls.length).toBe(calls + 5)
   })
 
   it('shows a skeleton only on the first load and keeps old rows while a new query loads', async () => {

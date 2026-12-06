@@ -133,7 +133,10 @@ type SoloSession struct {
 	Restarts int `json:"restarts"`
 	// NeedsPreamble is set on restart: the CLI session was lost, so the next
 	// prompt carries a summary of the persisted history.
-	NeedsPreamble bool       `json:"-"`
+	NeedsPreamble bool `json:"-"`
+	// WorkflowScope marks a stand-in built for a workflow run (ReferenceScope),
+	// whose Agents may use shared credentials only. Never stored.
+	WorkflowScope bool       `gorm:"-" json:"-"`
 	LastActiveAt  *time.Time `json:"lastActiveAt,omitempty"`
 	ClosedAt      *time.Time `json:"closedAt,omitempty"`
 	CreatedAt     time.Time  `json:"createdAt"`
@@ -151,6 +154,7 @@ const (
 	ReferenceKindGitHubPR         = "github_pr"
 	ReferenceKindGitHubDiscussion = "github_discussion"
 	ReferenceKindArtifact         = "artifact"
+	ReferenceKindCredential       = "credential"
 )
 
 // GitHub reference access check outcomes.

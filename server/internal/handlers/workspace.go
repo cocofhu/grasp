@@ -5,8 +5,10 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
@@ -84,7 +86,7 @@ func (h *Handlers) ListCredentials(c *gin.Context) {
 		writeError(c, errCredentialUnavailable)
 		return
 	}
-	rows, err := h.Credentials.List()
+	rows, err := h.Credentials.List(h.credentialViewer(c))
 	if err != nil {
 		writeCredentialErr(c, err)
 		return
@@ -123,6 +125,7 @@ func (h *Handlers) CreateCredential(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
+	b.Owner = h.credentialViewer(c)
 	v, err := h.Credentials.Create(b)
 	if err != nil {
 		writeCredentialErr(c, err)
@@ -142,6 +145,7 @@ func (h *Handlers) UpdateCredential(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
+	b.Owner = h.credentialViewer(c)
 	v, err := h.Credentials.Update(c.Param("credentialId"), b)
 	if err != nil {
 		writeCredentialErr(c, err)
@@ -157,6 +161,10 @@ func (h *Handlers) RevokeCredential(c *gin.Context) {
 		return
 	}
 	credentialID := c.Param("credentialId")
+	if _, err := h.Credentials.GetFor(credentialID, h.credentialViewer(c)); err != nil {
+		writeCredentialErr(c, err)
+		return
+	}
 	if err := h.Credentials.Revoke(credentialID); err != nil {
 		writeCredentialErr(c, err)
 		return
@@ -171,7 +179,7 @@ func (h *Handlers) ClearCredential(c *gin.Context) {
 		return
 	}
 	credentialID := c.Param("credentialId")
-	if _, err := h.Credentials.Get(credentialID); err != nil {
+	if _, err := h.Credentials.GetFor(credentialID, h.credentialViewer(c)); err != nil {
 		writeCredentialErr(c, err)
 		return
 	}
@@ -191,7 +199,7 @@ func (h *Handlers) RemoveCredential(c *gin.Context) {
 		return
 	}
 	credentialID := c.Param("credentialId")
-	if _, err := h.Credentials.Get(credentialID); err != nil {
+	if _, err := h.Credentials.GetFor(credentialID, h.credentialViewer(c)); err != nil {
 		writeCredentialErr(c, err)
 		return
 	}
@@ -201,6 +209,33 @@ func (h *Handlers) RemoveCredential(c *gin.Context) {
 	}
 	h.recordAudit(services.AuditRecord{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: models.AuditOutcomeOK, Summary: "remove credential"})
 	c.JSON(http.StatusOK, gin.H{"status": "removed"})
+}
+
+// ListCredentialUses handles GET /api/workspace/credentials/:credentialId/uses:
+// the latest Agent uses of an Agent credential.
+func (h *Handlers) ListCredentialUses(c *gin.Context) {
+	if h.Credentials == nil {
+		writeError(c, errCredentialUnavailable)
+		return
+	}
+	uses, err := h.Credentials.AgentCredentialUses(c.Param("credentialId"), h.credentialViewer(c), 20, h.canViewAudit(c))
+	if err != nil {
+		writeCredentialErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": uses})
+}
+
+// credentialViewer is the signed-in user personal Agent credentials belong
+// to. Without auth every request is the same "anonymous" user.
+func (h *Handlers) credentialViewer(c *gin.Context) string {
+	if h.Auth == nil {
+		return "anonymous"
+	}
+	if sess, ok := auth.GetSession(c); ok {
+		return sess.Username
+	}
+	return ""
 }
 
 // SecretsKeyMissingCode tells the UI to show a plain "server has no encryption
@@ -216,6 +251,7 @@ func writeSecretsKeyErr(c *gin.Context, err error) {
 }
 
 func writeCredentialErr(c *gin.Context, err error) {
+	var field *services.AgentCredentialFieldError
 	switch {
 	case errors.Is(err, services.ErrCredentialAliasTaken):
 		alias := ""
@@ -224,6 +260,10 @@ func writeCredentialErr(c *gin.Context, err error) {
 			alias = taken.Alias
 		}
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "alias_taken", "alias": alias})
+	case errors.As(err, &field):
+		params := map[string]any{"field": field.Field, "detail": prompts.NewError(field.Reason, nil)}
+		failure := apperr.Wrap(err, http.StatusBadRequest, apperr.AgentCredentialInvalid, field.Error(), params)
+		writeCodedError(c, failure, gin.H{"field": field.Field})
 	case errors.Is(err, models.ErrGitCredentialHost), errors.Is(err, services.ErrCredentialPurpose), errors.Is(err, services.ErrCredentialKnownHosts), errors.Is(err, services.ErrCredentialType), errors.Is(err, services.ErrCredentialName), errors.Is(err, services.ErrCredentialTarget), errors.Is(err, services.ErrCredentialEnvKey):
 		writeErrorStatus(c, http.StatusBadRequest, err)
 	case errors.Is(err, services.ErrCredentialNotFound):

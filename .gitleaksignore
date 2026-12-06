@@ -5,3 +5,9 @@ e35960d3362f881f45758972b8b1f18e7b4fa181:web/e2e/notifications-center-main.ts:ge
 # Synthetic 128-bit hex preview subdomain ticket in tests — a route label, not a credential.
 b248fdf985a3690e3e1d09e7a7b54eb407e4d400:server/internal/previewexpose/previewexpose_test.go:generic-api-key:46
 b248fdf985a3690e3e1d09e7a7b54eb407e4d400:server/internal/handlers/preview_expose_test.go:generic-api-key:58
+# Incomplete, unparsable SSH samples used to test multiline masking and port validation.
+3548a8dd204a9a84fa1cc8b42ef8d89b3445ab1f:server/internal/textutil/secret_literals_test.go:private-key:14
+3548a8dd204a9a84fa1cc8b42ef8d89b3445ab1f:server/internal/services/agent_credentials_test.go:private-key:158
+# The API credential test used the same alphabetical dummy value in its setup and masking assertion.
+3548a8dd204a9a84fa1cc8b42ef8d89b3445ab1f:server/internal/services/agent_credentials_test.go:stripe-access-token:197
+3548a8dd204a9a84fa1cc8b42ef8d89b3445ab1f:server/internal/services/agent_credentials_test.go:stripe-access-token:207

@@ -47,7 +47,7 @@ func TestWorkspaceCredentialsCRUDAndResolution(t *testing.T) {
 	if raw.ValueEnc == "secret-value" || raw.ValueEnc == "" {
 		t.Fatalf("plaintext/empty ciphertext: %q", raw.ValueEnc)
 	}
-	rows, err := s.List()
+	rows, err := s.List("")
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("list: n=%d err=%v", len(rows), err)
 	}
@@ -88,7 +88,7 @@ func TestWorkspaceCredentialEmptyStoreDoesNotCreateSlots(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := NewCredentialService(db)
-	if rows, err := s.List(); err != nil || rows == nil || len(rows) != 0 {
+	if rows, err := s.List(""); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatalf("list: n=%d err=%v", len(rows), err)
 	}
 	logged := captureLog(t)
@@ -142,7 +142,7 @@ func TestWorkspaceCredentialEnvKeysIgnoreEmptySlots(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := NewCredentialService(db)
-	if _, err := s.List(); err != nil {
+	if _, err := s.List(""); err != nil {
 		t.Fatal(err)
 	}
 	if keys := s.CredentialEnvKeys(); len(keys) != 0 {
@@ -223,7 +223,7 @@ func TestCodexLoginFileCredentialMaskRejectAndSave(t *testing.T) {
 	if _, got, ok := s.ResolveSelectedValue(slot.ID); !ok || got != refreshed {
 		t.Fatalf("stored login=%q", got)
 	}
-	listed, err := s.List()
+	listed, err := s.List("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,7 +364,7 @@ func TestRemoveDropsBoundConnectionsAndKeepsConfigurationsUnavailable(t *testing
 	if _, err := credentials.Get(key.ID); !errors.Is(err, ErrCredentialNotFound) {
 		t.Fatalf("removed account still readable: %v", err)
 	}
-	rows, err := credentials.List()
+	rows, err := credentials.List("")
 	if err != nil {
 		t.Fatal(err)
 	}

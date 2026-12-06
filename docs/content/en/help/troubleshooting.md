@@ -25,6 +25,18 @@ Open the run detail, inbox, or Solo sandbox info panel and record the first fail
 
 Check run details to distinguish sandbox provisioning waits, agent inactivity timeouts, node hard duration caps, and human gates. Active builds and shell commands generate CPU and disk I/O that count toward agent activity. If a turn has ended, save the relevant logs and artifacts before re-running a minimal step in a healthy sandbox. See [Deployment configuration](/en/help/configuration/#time-limits) for all four limits.
 
+## An Agent cannot find or take a credential {#agent-credentials}
+
+| Symptom | Cause and fix |
+| --- | --- |
+| A credential is missing from `list_credentials` | It is disabled or revoked, has no secret, or is someone else's **Only me** credential; workflow nodes only see shared credentials |
+| A workflow node has no credential tools | The node's Agent lacks the **Use credentials** capability; see [Agent Studio](/en/help/agent-studio/#capabilities). Changes apply from the node's next start |
+| `use_credential` reports the sandbox is not ready or the write failed | Retry once the sandbox is ready; if it still fails, look for `agent credential placement failed` in the server log |
+| The target path is inside the workspace | Config files cannot be written into the workspace (it is archived with the session); move the path outside the workspace on the credential |
+| The Agent still uses an old value | Changing a credential takes the old files back; ask the Agent to call `use_credential` again |
+
+See [Agent credentials](/en/help/agent-credentials/).
+
 ## Check idle reclaim and restore {#restore}
 
 E2B sandboxes automatically reclaim when idle and restore from snapshots on next use. Inspect whether the sandbox info panel reports stopped, saving, or restoring; to keep a dev server alive, check the **Keep running** toggle or active local IDE SSH connections. Docker and Kubernetes sandboxes are never auto-reclaimed; see [Sandbox lifecycle](/en/help/sandbox-lifecycle/) for the full comparison.

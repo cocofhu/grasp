@@ -3,6 +3,7 @@
     "access_denied": "You do not have permission to perform this action.",
     "admin_required": "Only an administrator can perform this action.",
     "agent_backend_invalid": "Choose a supported Agent backend.",
+    "agent_credential_invalid": "{field}: {detail}",
     "agent_invalid": "The Agent configuration is invalid.",
     "agent_json_duplicate": "The ZIP contains more than one agent.json.",
     "agent_json_invalid": "agent.json is invalid: {detail}",

@@ -74,6 +74,10 @@ keywords: [账号, 登录, 安装码, setup-code, 管理员, trusted_proxies, �
 - 门禁临时审批链接按创建时选定的权限开放回复、取消、审批决定或实时预览，随时可重新生成或吊销；其创建、访问与吊销均记入审计日志，见[追踪与审计](/help/tracking/#audit)。
 - 沙箱的 CDP 与 noVNC 端口不含应用层鉴权，仅在容器网络或集群内网可达，用户始终通过 Grasp 代理访问远程桌面。
 
+## Agent 凭据 {#agent-credentials}
+
+给 Agent 使用的账号密码、API Key、配置文件和 SSH 私钥加密保存，Agent 调用 `use_credential` 时才写进沙箱，每次取用记入审计事件 `credential.use`。写入后的明文对 Agent 运行的代码可见；平台在 Agent 输出、工具记录与审计日志中遮蔽已登记的值，并在凭据变更、停用或删除时从沙箱收回。个人凭据只对本人和本人的 Solo 会话可见，工作流只能使用工作区共享的凭据。详见[Agent 凭据](/help/agent-credentials/#security)。
+
 ## 上线前检查 {#checklist}
 
 1. `GRASP_DEPLOYMENT_MODE=production`，已通过安装码创建首位管理员，且 `trusted_proxies` 与实际反向代理网段一致。

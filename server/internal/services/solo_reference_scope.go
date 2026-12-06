@@ -15,7 +15,7 @@ import (
 // Agent, and the repositories that GitHub search covers with their own
 // credentials. Workflow launches and run chats build one per request.
 func ReferenceScope(user, agentName string, repos []models.SessionRepo) *models.SoloSession {
-	row := &models.SoloSession{UserID: user, AgentName: strings.TrimSpace(agentName)}
+	row := &models.SoloSession{UserID: user, AgentName: strings.TrimSpace(agentName), WorkflowScope: true}
 	for _, r := range repos {
 		if strings.TrimSpace(r.RepoURL) != "" {
 			row.Repos = append(row.Repos, r)

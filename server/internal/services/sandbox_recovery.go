@@ -292,6 +292,22 @@ func (s *SandboxService) EnsureRunning(ctx context.Context, id uint) (*sandbox.S
 }
 
 func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*sandbox.Sandbox, bool, error) {
+	sb, warm, err := s.restoreRunningLocked(ctx, id)
+	if err != nil {
+		return nil, false, err
+	}
+	s.mu.Lock()
+	beforeUse := s.beforeUse
+	s.mu.Unlock()
+	if beforeUse != nil {
+		if err := beforeUse(ctx, sb.Name); err != nil {
+			return nil, false, err
+		}
+	}
+	return sb, warm, nil
+}
+
+func (s *SandboxService) restoreRunningLocked(ctx context.Context, id uint) (*sandbox.Sandbox, bool, error) {
 	row, err := s.Get(id)
 	if err != nil {
 		return nil, false, err

@@ -7,6 +7,7 @@ const (
 	AccessDenied                   = "access_denied"
 	AdminRequired                  = "admin_required"
 	AgentBackendInvalid            = "agent_backend_invalid"
+	AgentCredentialInvalid         = "agent_credential_invalid"
 	AgentInvalid                   = "agent_invalid"
 	AgentJSONDuplicate             = "agent_json_duplicate"
 	AgentJSONInvalid               = "agent_json_invalid"
@@ -501,6 +502,7 @@ var codes = []string{
 	AccessDenied,
 	AdminRequired,
 	AgentBackendInvalid,
+	AgentCredentialInvalid,
 	AgentInvalid,
 	AgentJSONDuplicate,
 	AgentJSONInvalid,

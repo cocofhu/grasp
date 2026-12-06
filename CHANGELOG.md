@@ -4,6 +4,10 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Agent 凭据的工具说明、取用提示和输入校验支持中英文。查看较早的会话历史、MCP 调用记录时也会遮蔽已登记的凭据值。沙箱恢复时若仍有凭据待收回，会在清理成功后再交给 Agent。
+
+- 新增「Agent 凭据」：在「设置 → 凭据 → 新增 Agent 凭据」保存给 Agent 干活用的账号密码（可附 TOTP 动态码）、API Key、配置文件（如 kubeconfig）和 SSH 私钥，可选「工作区共享」或「仅自己」。凭据不会预先放进沙箱，Agent 需要时调用 grasp-tool 的 `list_credentials` / `use_credential` / `get_totp` 取用：平台把它写进沙箱文件（权限 600）并只把文件位置告诉 Agent，每次取用记入审计事件 `credential.use`，可在凭据行查看使用记录。凭据换值、停用或删除时从沙箱收回，已暂停的沙箱在恢复时收回；Agent 输出、工具记录与审计日志中的凭据值显示为 `[REDACTED:凭据名]`。Solo 会话始终可用；工作流节点需要在 Agent 能力里授予新的「取用凭据」（`use_credentials`），且只能使用工作区共享的凭据。对话里可以 @ 凭据指定这次用哪个（「凭据」页签或「+ → 引用凭据」），引用不含任何密钥。凭据接口新增 `purpose: "agent"` 及 `scope`、`note`、`fields`、`secrets`、`clearSecrets` 字段和 `GET /api/workspace/credentials/:id/uses`；`GET /api/workspace/credentials` 不再返回其他成员的个人凭据。
+
 - 保存空白文本产物时，中文界面会显示「内容不能为空」。HTTP 错误和 WebSocket 拒绝提示中的校验详情也会跟随请求语言。
 
 - 预览分享页、公开审批、嵌入式会话和 Live 变体按界面语言提示失败原因。链接失效、权限不足或回复失败时，访客可以看到中英文提示，内部服务诊断只写入服务端日志。

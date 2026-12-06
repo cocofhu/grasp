@@ -18,6 +18,12 @@ func credentialDomain(row models.Credential) (purpose, issuer, tool, kind string
 // currentCredential accepts only metadata written using the explicit domain
 // contract. Reading never upgrades an old row or invents a missing field.
 func currentCredential(row models.Credential) bool {
+	if row.Purpose == models.CredentialPurposeAgent {
+		return validAgentRow(row)
+	}
+	if row.OwnerUserID != "" {
+		return false
+	}
 	if row.BuiltinSlot != "" || row.SecretRevision < 1 || row.Name == "" || strings.TrimSpace(row.Name) != row.Name {
 		return false
 	}
@@ -117,6 +123,11 @@ func normalizeCredentialDomainInput(in *CredentialInput) error {
 		in.Type = in.Purpose
 		if in.SecretKind == "" {
 			in.SecretKind = "token"
+		}
+	case models.CredentialPurposeAgent:
+		in.Type = models.CredentialPurposeAgent
+		if !validAgentCredentialKind(in.SecretKind) {
+			return ErrCredentialPurpose
 		}
 	default:
 		return ErrCredentialPurpose

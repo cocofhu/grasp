@@ -239,6 +239,10 @@
         "update_plan_status": {
           "label": "Plan progress",
           "desc": "Mark plan items done; once granted, every plan item must be done before finishing"
+        },
+        "use_credentials": {
+          "label": "Use credentials",
+          "desc": "Take workspace Agent credentials (logins, API keys, config files, SSH keys) on demand; every use is recorded"
         }
       },
       "readsAll": "All products",

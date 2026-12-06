@@ -1,13 +1,13 @@
 import { onBeforeUnmount, reactive, type Ref } from 'vue'
 import { api } from '@/lib/api/api'
 import { apiErrorText } from '@/lib/api/apiErrors'
-import type { ArtifactReferenceCandidate, GitHubReferenceCandidate, ReferenceSearchLane, ReferenceSearchResult, SoloReferenceCandidate } from '@/lib/api/apiTypes'
+import type { ArtifactReferenceCandidate, CredentialReferenceCandidate, GitHubReferenceCandidate, ReferenceSearchLane, ReferenceSearchResult, SoloReferenceCandidate } from '@/lib/api/apiTypes'
 import type { ReferenceSearchParams } from '@/lib/api/clients/soloClient'
 import { parseGitHubReference } from './referenceTokens'
 
 export type ScopedReferenceSearch = typeof api.searchSoloReferences
 
-export type ReferenceTab = 'all' | 'solo' | 'issue' | 'pr' | 'discussion' | 'artifact'
+export type ReferenceTab = 'all' | 'solo' | 'issue' | 'pr' | 'discussion' | 'artifact' | 'credential'
 export type GitHubStateFilter = 'open' | 'all'
 
 type LaneName = ReferenceSearchLane
@@ -53,7 +53,7 @@ type LaneState<T> = {
 }
 
 const CACHE_TTL = 5 * 60_000
-const DEBOUNCE: Record<LaneName, number> = { solo: 120, artifact: 120, discussion: 250, github: 250 }
+const DEBOUNCE: Record<LaneName, number> = { solo: 120, artifact: 120, credential: 120, discussion: 250, github: 250 }
 const GITHUB_EXACT = /^(?:https?:\/\/github\.com\/|[\w.-]+\/[\w.-]+#\d+$|#\d+$)/i
 
 function emptyLane<T>(): LaneState<T> {
@@ -71,12 +71,14 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
   const github = reactive(emptyLane<GitHubReferenceCandidate>()) as LaneState<GitHubReferenceCandidate>
   const discussion = reactive(emptyLane<GitHubReferenceCandidate>()) as LaneState<GitHubReferenceCandidate>
   const artifact = reactive(emptyLane<ArtifactReferenceCandidate>()) as LaneState<ArtifactReferenceCandidate>
-  const lanes = { solo, github, discussion, artifact }
+  const credential = reactive(emptyLane<CredentialReferenceCandidate>()) as LaneState<CredentialReferenceCandidate>
+  const lanes = { solo, github, discussion, artifact, credential }
   const control: Record<LaneName, { seq: number; timer?: ReturnType<typeof setTimeout>; abort?: AbortController }> = {
     solo: { seq: 0 },
     github: { seq: 0 },
     discussion: { seq: 0 },
     artifact: { seq: 0 },
+    credential: { seq: 0 },
   }
   const cache = new Map<string, { at: number; data: ReferenceSearchResult<any> }>()
 
@@ -160,7 +162,7 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
     const query = q.trim()
     const link = /^https?:\/\//i.test(query) ? parseGitHubReference(query) : null
     const local = allowWorkspace && !link && !query.startsWith('#')
-    for (const name of ['solo', 'artifact'] as const) {
+    for (const name of ['solo', 'artifact', 'credential'] as const) {
       if (local) run(name, { q: query })
       else skip(name)
     }
@@ -177,7 +179,7 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
   }
 
   function reset() {
-    for (const name of ['solo', 'github', 'discussion', 'artifact'] as const) {
+    for (const name of ['solo', 'github', 'discussion', 'artifact', 'credential'] as const) {
       cancel(name)
       Object.assign(lanes[name], emptyLane())
     }

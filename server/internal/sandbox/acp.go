@@ -818,6 +818,7 @@ func (c *ACPClient) readLoop(conn *websocket.Conn, done chan struct{}, stop <-ch
 			}
 			return
 		}
+		message = textutil.AgentSecretLiterals.RedactBytes(message)
 		c.observeBridgeFrame(message)
 		c.readerMu.Lock()
 		readersDone := c.readersDone

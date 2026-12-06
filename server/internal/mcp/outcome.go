@@ -258,10 +258,9 @@ func workflowOnlyTool(name string) bool {
 // listedTools returns the MCP tools/list payload: only the tools the active
 // Agent may call, and no node_complete before a clarify dialogue is confirmed.
 func (h *Host) listedTools(runID string) []map[string]any {
-	caps := h.ActiveCaps(runID)
+	node, caps, l := h.activeBinding(runID)
 	solo := strings.HasPrefix(runID, models.SoloArtifactRunPrefix)
 	hideOutcome := h.hideNodeComplete(runID)
-	l := h.ActiveLanguage(runID)
 	var out []map[string]any
 	for _, t := range artifactTools(l) {
 		name, _ := t["name"].(string)
@@ -278,7 +277,6 @@ func (h *Host) listedTools(runID string) []map[string]any {
 		out = append(out, fileTools(l)...)
 	}
 	if hasConversationHistory {
-		node := h.ActiveNode(runID)
 		if solo && node == "solo" {
 			out = append(out, conversationHistoryTool(l))
 		}
@@ -288,6 +286,9 @@ func (h *Host) listedTools(runID string) []map[string]any {
 		if h.referenceReader() != nil && node != "" && node != "mcp" {
 			out = append(out, referenceTool(l))
 		}
+	}
+	if h.credentialBroker() != nil && credentialToolsAllowed(runID, node, caps) {
+		out = append(out, credentialTools(l)...)
 	}
 	if !solo && h.pageToolsListed(runID) {
 		out = append(out, pageTools(l)...)

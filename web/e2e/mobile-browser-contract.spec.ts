@@ -107,6 +107,7 @@ test.describe('mobile browser contract', () => {
     const candidates = {
       discussion: [{ kind: 'github_discussion', target: 'demo/web#23', title: 'Preview review', state: 'open', comments: 2, repo: 'demo/web', number: 23 }],
       artifact: [{ kind: 'artifact', target: 'art-checklist', title: 'Checklist.md', fileKind: 'markdown' }],
+      credential: [{ kind: 'credential', target: 'cred-staging', title: 'Staging admin', credentialKind: 'login', scope: 'workspace' }],
     }
     await installWorkspaceApiDefaults(page)
     await routeApi(page, '**/api/solo/sessions**', async (route) => {
@@ -115,7 +116,7 @@ test.describe('mobile browser contract', () => {
       if (url.pathname.endsWith('/messages')) return route.fulfill({ json: [] })
       if (!url.pathname.endsWith('/references/search')) return route.fulfill({ json: session })
       const lane = url.searchParams.get('lane')
-      const items = lane === 'discussion' || lane === 'artifact' ? [...candidates[lane]] : []
+      const items = lane === 'discussion' || lane === 'artifact' || lane === 'credential' ? [...candidates[lane]] : []
       if (lane === 'discussion' && url.searchParams.get('state') === 'all') {
         items.push({ ...candidates.discussion[0]!, target: 'demo/web#22', number: 22, title: 'Archived preview', state: 'closed' })
       }
@@ -136,6 +137,8 @@ test.describe('mobile browser contract', () => {
         await expect(picker.getByRole('option', { name: /Preview review/ })).toBeVisible()
         await expect(picker.getByRole('option', { name: /Checklist\.md/ })).toBeVisible()
         await expect(types.getByRole('button')).toHaveCount(6)
+        await expect(picker.getByTestId('solo-reference-tab-credential')).toHaveCount(0)
+        await expect(picker.getByRole('option', { name: /Staging admin/ })).toBeVisible()
         await expect(discussion).toHaveText(label)
         await discussion.tap()
         await expect(discussion).toHaveAttribute('aria-pressed', 'true')

@@ -42,7 +42,7 @@ func TestGitCredentialHostCRUDAndRuntimeResolution(t *testing.T) {
 	if err != nil || len(after) != 1 || after[0].Scope != key.Host+"/team/r" || gitBindingsFingerprint(before) == gitBindingsFingerprint(after) {
 		t.Fatal("host edit did not reach the sandbox catalog or authorization fingerprint")
 	}
-	views, err := s.List()
+	views, err := s.List("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestGitCredentialHostRejectsInvalidEditsAndHidesStandaloneURL(t *testing.T)
 	if err := db.Create(&models.Credential{ID: "old-url", Type: "git", Provider: "gitlab_url", EnvKey: "GITLAB_URL", Name: "GitLab URL", ValueEnc: "untouched-ciphertext"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	views, err := s.List()
+	views, err := s.List("")
 	if err != nil {
 		t.Fatal(err)
 	}
