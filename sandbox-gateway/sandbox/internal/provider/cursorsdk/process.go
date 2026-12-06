@@ -116,7 +116,7 @@ func (p *process) dispatch(line []byte, onEvent func(json.RawMessage)) {
 var errExited = errors.New("cursor sdk bridge exited")
 
 // call sends one command and waits for its response.
-func (p *process) call(ctx context.Context, cmd map[string]any) (response, error) {
+func (p *process) call(ctx context.Context, cmd map[string]any) (*response, error) {
 	p.mu.Lock()
 	p.seq++
 	id := p.seq
@@ -128,22 +128,22 @@ func (p *process) call(ctx context.Context, cmd map[string]any) (response, error
 		p.mu.Lock()
 		delete(p.pending, id)
 		p.mu.Unlock()
-		return response{}, err
+		return nil, err
 	}
 	select {
 	case r, ok := <-ch:
 		if !ok {
-			return response{}, errExited
+			return nil, errExited
 		}
 		if !r.OK {
-			return r, fmt.Errorf("cursor %s: %s", cmd["type"], r.Error)
+			return &r, fmt.Errorf("cursor %s: %s", cmd["type"], r.Error)
 		}
-		return r, nil
+		return &r, nil
 	case <-ctx.Done():
 		p.mu.Lock()
 		delete(p.pending, id)
 		p.mu.Unlock()
-		return response{}, ctx.Err()
+		return nil, ctx.Err()
 	}
 }
 
@@ -173,16 +173,17 @@ func (p *process) send(cmd map[string]any) error {
 // closeGrace bounds how long a closing bridge may take to release its agent.
 var closeGrace = 3 * time.Second
 
-// stop asks the bridge to close its agent, then kills the group.
-func (p *process) stop() {
+// stop gives an outstanding send time to produce a cancellable handle, then
+// closes the agent and reaps its process group.
+func (p *process) stop(startWait time.Duration) {
 	select {
 	case <-p.done:
 		return
 	default:
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), closeGrace)
+	ctx, cancel := context.WithTimeout(context.Background(), startWait+closeGrace)
 	defer cancel()
-	_, _ = p.call(ctx, map[string]any{"type": "close"})
+	_, _ = p.call(ctx, map[string]any{"type": "close", "startTimeoutMs": startWait.Milliseconds()})
 	select {
 	case <-p.done:
 	case <-ctx.Done():

@@ -226,6 +226,51 @@ test('Cursor bridge honours a cancel received before the SDK returns the run', a
   }
 })
 
+test('Cursor bridge closes a starting run', {timeout: 10000}, async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'grasp-cursor-close-'))
+  t.after(() => rmSync(root, {recursive: true, force: true}))
+  const pkg = path.join(root, 'node_modules', '@cursor', 'sdk')
+  mkdirSync(pkg, {recursive: true})
+  writeFileSync(path.join(pkg, 'index.js'), `
+    const trace = (line) => require('node:fs').appendFileSync(process.env.TRACE, line + '\\n')
+    exports.Agent = {create: async () => ({
+      agentId: 'agent-stub',
+      async send(text, options) {
+        if (text === 'stalled') return new Promise(() => {})
+        if (text === 'rejected') throw new Error('send rejected')
+        if (!options.local?.force) throw new Error('already has active run')
+        await new Promise((resolve) => setTimeout(resolve, 40))
+        return {id: 'run', wait: () => new Promise(() => {}), cancel: async () => trace('cancel')}
+      },
+      close: async () => trace('close'),
+    })}
+  `)
+  for (const mode of ['close', 'cancel and close', 'EOF', 'rejected', 'stalled']) {
+    await t.test(mode, async (t) => {
+      const trace = path.join(root, mode)
+      const child = spawn(process.execPath, [fileURLToPath(new URL('../sandbox/internal/provider/cursorsdk/bridge.mjs', import.meta.url))], {
+        env: {PATH: process.env.PATH, GRASP_CURSOR_SDK_DIR: root, TRACE: trace}, stdio: ['pipe', 'pipe', 'pipe'],
+      })
+      t.after(() => child.kill())
+      const closed = once(child, 'close')
+      const frames = createInterface({input: child.stdout})[Symbol.asyncIterator]()
+      const line = (command) => JSON.stringify(command)+'\n'
+      child.stdin.write(line({id: 1, type: 'open', cwd: root}))
+      assert.equal(JSON.parse((await frames.next()).value).ok, true)
+      const send = line({id: 2, type: 'send', text: mode})
+      if (mode === 'EOF') {
+        child.stdin.end(send)
+      } else {
+        const cancel = mode === 'cancel and close' ? line({id: 3, type: 'cancel'}) : ''
+        child.stdin.write(send + cancel + line({id: 4, type: 'close', startTimeoutMs: mode === 'stalled' ? 50 : 1000}))
+      }
+      assert.deepEqual(await closed, [0, null])
+      const hasRun = mode !== 'stalled' && mode !== 'rejected'
+      assert.equal(readFileSync(trace, 'utf8'), hasRun ? 'cancel\nclose\n' : 'close\n')
+    })
+  }
+})
+
 test('Cursor bridge drives the SDK stand-in: MCP, reasoning, usage and resume', async () => {
   const root = mkdtempSync(path.join(tmpdir(), 'grasp-cursor-sdk-'))
   const modelRequests = []
