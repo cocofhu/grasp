@@ -48,7 +48,7 @@ func persistenceDB(t *testing.T) *gorm.DB {
 func TestSoloHistoryMCPRestoresScopeAndRevokesOldSandbox(t *testing.T) {
 	db := persistenceDB(t)
 	agents := persistenceAgents{"Solo": {Name: "Solo"}}
-	sb := models.Sandbox{Name: "history-solo", RunID: "history-generation", ThreadID: "history-thread", Profile: "Solo", Purpose: services.SandboxPurposeSolo, Status: "running", Token: "history-token"}
+	sb := models.Sandbox{Name: "history-solo", RunID: "history-generation", ThreadID: "history-thread", Profile: "Solo", Purpose: models.SandboxPurposeSolo, Status: "running", Token: "history-token"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestArtifactMCPPersistenceRestoresSoloAfterRestart(t *testing.T) {
 			db := persistenceDB(t)
 			caps := &models.AgentCapabilities{Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview}}
 			agents := persistenceAgents{"Solo": {Name: "Solo", Capabilities: caps, Language: "zh-CN"}}
-			sb := models.Sandbox{Name: "solo-sandbox", RunID: "solo-session-generation", ThreadID: "session", Profile: "Solo", Purpose: services.SandboxPurposeSolo, Status: "running", Token: "persisted-solo-token"}
+			sb := models.Sandbox{Name: "solo-sandbox", RunID: "solo-session-generation", ThreadID: "session", Profile: "Solo", Purpose: models.SandboxPurposeSolo, Status: "running", Token: "persisted-solo-token"}
 			if err := db.Create(&sb).Error; err != nil {
 				t.Fatal(err)
 			}

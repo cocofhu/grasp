@@ -70,12 +70,12 @@ func TestBuildOutputCardBranches(t *testing.T) {
 	}
 	// content ok
 	card = mustBuildCard(t, e, c, "{{nodes.n2.outputs.content}}")
-	if card["status"] != "ok" || card["typeTag"] != cardKindMarkdown {
+	if card["status"] != "ok" || card["typeTag"] != string(cardKindMarkdown) {
 		t.Fatalf("content: %+v", card)
 	}
 	// page is a custom HTML product; artifactName is node-scoped (g2.2 / g4.1)
 	card = mustBuildCard(t, e, c, "{{nodes.n2.outputs.page}}")
-	if card["status"] != "ok" || card["typeTag"] != cardKindCustom || card["artifactName"] != "n2.page.html" {
+	if card["status"] != "ok" || card["typeTag"] != string(cardKindCustom) || card["artifactName"] != "n2.page.html" {
 		t.Fatalf("page: %+v", card)
 	}
 	if card["structuredArtifactName"] != nil {
@@ -88,7 +88,7 @@ func TestBuildOutputCardBranches(t *testing.T) {
 		t.Fatalf("page should keep markdown for HtmlPreview fallback: %+v", card)
 	}
 	card = mustBuildCard(t, e, c, "{{nodes.n2.outputs.plan}}")
-	if card["typeTag"] != cardKindStructured {
+	if card["typeTag"] != string(cardKindStructured) {
 		t.Fatalf("plan: %+v", card)
 	}
 	card = mustBuildCard(t, e, c, "{{nodes.n2.outputs.empty_custom}}")
@@ -108,7 +108,7 @@ func TestBuildOutputCardBranches(t *testing.T) {
 		t.Fatal(err)
 	}
 	card = mustBuildCard(t, e, c, "{{artifact(\"page.html\")}}")
-	if card["status"] != "ok" || card["typeTag"] != cardKindCustom || card["artifactName"] != "page.html" {
+	if card["status"] != "ok" || card["typeTag"] != string(cardKindCustom) || card["artifactName"] != "page.html" {
 		t.Fatalf("artifact page.html: %+v", card)
 	}
 	if card["structuredArtifactName"] != nil {
@@ -123,7 +123,7 @@ func TestBuildOutputCardBranches(t *testing.T) {
 		},
 	}
 	card = mustBuildCard(t, e, cEmpty, "{{nodes.n2.outputs.page}}")
-	if card["status"] != "failed" || card["typeTag"] != cardKindFailed || card["failTitle"] != prompts.Text(lang.ZH, prompts.OutputFailMissing, nil) {
+	if card["status"] != "failed" || card["typeTag"] != string(cardKindFailed) || card["failTitle"] != prompts.Text(lang.ZH, prompts.OutputFailMissing, nil) {
 		t.Fatalf("empty page: %+v", card)
 	}
 	card = mustBuildCard(t, e, c, "plain-text")

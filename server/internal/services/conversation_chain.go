@@ -31,18 +31,18 @@ type ChainTurn struct {
 // for agent / review / takeover segments; Decision for resolved gates with a
 // standard action; Task by the handler (interpolated node prompt preview).
 type ChainSegment struct {
-	NodeID     string       `json:"nodeId"`
-	Iteration  int          `json:"iteration"`
-	Name       string       `json:"name"`
-	Kind       string       `json:"kind"`
-	Mode       string       `json:"mode"`
-	Status     string       `json:"status"`
-	StartedAt  *time.Time   `json:"startedAt,omitempty"`
-	EndedAt    *time.Time   `json:"endedAt,omitempty"`
-	Turns      *[]ChainTurn `json:"turns,omitempty"`
-	EventCount *int         `json:"eventCount,omitempty"`
-	Decision   string       `json:"decision,omitempty"`
-	Task       string       `json:"task,omitempty"`
+	NodeID     string               `json:"nodeId"`
+	Iteration  int                  `json:"iteration"`
+	Name       string               `json:"name"`
+	Kind       CurrentKind          `json:"kind"`
+	Mode       string               `json:"mode"`
+	Status     models.NodeRunStatus `json:"status"`
+	StartedAt  *time.Time           `json:"startedAt,omitempty"`
+	EndedAt    *time.Time           `json:"endedAt,omitempty"`
+	Turns      *[]ChainTurn         `json:"turns,omitempty"`
+	EventCount *int                 `json:"eventCount,omitempty"`
+	Decision   string               `json:"decision,omitempty"`
+	Task       string               `json:"task,omitempty"`
 	// Handoff is the note this visit left for the next node (outputs.handoff);
 	// HandoffSource is agent or platform (written for a silent upstream).
 	Handoff       string `json:"handoff,omitempty"`
@@ -54,8 +54,8 @@ type ChainSegment struct {
 	*models.ReplyMetadata
 
 	// StateRunID / NodeType are internal (task derivation in the handler).
-	StateRunID uint   `json:"-"`
-	NodeType   string `json:"-"`
+	StateRunID uint            `json:"-"`
+	NodeType   models.NodeType `json:"-"`
 }
 
 // ChainBoot is one visit's sandbox start-up: Status is pulling / creating
@@ -83,18 +83,10 @@ var ErrChainUntilNotFound = errors.New("until segment not found")
 // priority as currentNode (takeover > gate > clarify > review > agent).
 // parkedForHuman is true when the visit is (or was) a human session: it is
 // waiting_human now, or a conversation exists for that iteration.
-func ClassifyVisit(node *models.Node, sr models.StateRun, parkedForHuman bool) (kind, mode string) {
+func ClassifyVisit(node *models.Node, sr models.StateRun, parkedForHuman bool) (kind CurrentKind, mode string) {
 	cn := CurrentNode{}
 	classifyCurrentNode(&cn, node, sr, parkedForHuman)
-	return cn.Kind, cn.Mode
-}
-
-func terminalVisit(status string) bool {
-	switch status {
-	case "completed", "failed", "cancelled", "skipped":
-		return true
-	}
-	return false
+	return cn.Kind, string(cn.Mode)
 }
 
 // chainStateColumns is every StateRun column the chain needs. The heavy JSON
@@ -117,9 +109,9 @@ func (s *RunService) chainEventCounts(runID string) map[uint]int {
 	}
 	fn := ""
 	switch s.db.Name() {
-	case "sqlite":
+	case gormDialectSqlite:
 		fn = "json_array_length"
-	case "mysql":
+	case gormDialectMysql:
 		fn = "JSON_LENGTH"
 	}
 	if _, err := filestore.FromDB(s.db); err == nil {
@@ -217,8 +209,8 @@ func (s *RunService) ConversationChain(run models.Run, until string, untilIter i
 		node := run.Graph.FindNode(sr.NodeID)
 		k := visitKey{sr.NodeID, sr.Iteration}
 		msgs, hasConv := ownTurns[k]
-		parked := sr.Status == "waiting_human" ||
-			(hasConv && node != nil && node.Type == "agent")
+		parked := sr.Status == models.NodeRunStatusWaitingHuman ||
+			(hasConv && node != nil && node.Type == models.NodeTypeAgent)
 		kind, mode := ClassifyVisit(node, sr, parked)
 		seg := ChainSegment{
 			NodeID: sr.NodeID, Iteration: sr.Iteration, Name: GraphNodeLabel(run.Graph, sr.NodeID),
@@ -262,11 +254,11 @@ func (s *RunService) ConversationChain(run models.Run, until string, untilIter i
 func (s *RunService) bootingSandboxes(runID string) map[string]string {
 	var rows []models.Sandbox
 	s.db.Select("node_id", "status").
-		Where("run_id = ? AND purpose = ? AND status IN ?", runID, "run", []string{"pulling", "creating"}).
+		Where("run_id = ? AND purpose = ? AND status IN ?", runID, "run", []string{string(models.SandboxStatusPulling), string(models.SandboxStatusCreating)}).
 		Find(&rows)
 	out := make(map[string]string, len(rows))
 	for _, r := range rows {
-		out[r.NodeID] = r.Status
+		out[r.NodeID] = string(r.Status)
 	}
 	return out
 }
@@ -275,7 +267,7 @@ func visitBoot(sr models.StateRun, booting map[string]string) *ChainBoot {
 	if sr.SandboxReadyAt != nil {
 		return &ChainBoot{Status: ChainBootReady, ReadyAt: sr.SandboxReadyAt}
 	}
-	if sr.Status != "running" && sr.Status != "waiting_human" {
+	if !sr.Status.IsActive() {
 		return nil
 	}
 	if st, ok := booting[sr.NodeID]; ok {
@@ -289,7 +281,7 @@ func visitBoot(sr models.StateRun, booting map[string]string) *ChainBoot {
 // in the resumed visit.
 func dropCarriedTurns(rows []models.StateRun, own map[visitKey][]models.ReactMessage) {
 	for i, sr := range rows {
-		if sr.Status != "failed" && sr.Status != "cancelled" {
+		if sr.Status != models.NodeRunStatusFailed && sr.Status != models.NodeRunStatusCancelled {
 			continue
 		}
 		k := visitKey{sr.NodeID, sr.Iteration}
@@ -320,7 +312,7 @@ type visitKey struct {
 }
 
 func visitEnd(sr models.StateRun) (time.Time, bool) {
-	if sr.StartedAt == nil || !terminalVisit(sr.Status) {
+	if sr.StartedAt == nil || !sr.Status.IsTerminal() {
 		return time.Time{}, false
 	}
 	return sr.StartedAt.Add(time.Duration(sr.DurationSec) * time.Second), true
@@ -330,7 +322,7 @@ func chainTurns(msgs []models.ReactMessage) *[]ChainTurn {
 	turns := make([]ChainTurn, 0, len(msgs))
 	for _, m := range msgs {
 		turns = append(turns, ChainTurn{
-			Role: m.Role, Text: m.Text, At: m.At,
+			Role: string(m.Role), Text: m.Text, At: m.At,
 			Questions: m.Questions, Tools: m.Tools, Parts: m.Parts, Forms: m.Forms, Files: m.Files,
 			ReplyMetadata: m.ReplyMetadata,
 		})
@@ -341,14 +333,14 @@ func chainTurns(msgs []models.ReactMessage) *[]ChainTurn {
 // gateDecision maps a resolved gate's action to approved / rejected; custom
 // actions (and open gates) have none.
 func gateDecision(sr models.StateRun) string {
-	if sr.Status != "completed" {
+	if sr.Status != models.NodeRunStatusCompleted {
 		return ""
 	}
 	action, _ := sr.Outputs["action"].(string)
 	switch action {
-	case "approve", "pass":
+	case string(models.GateActionKeywordApprove), string(models.GateActionKeywordPass):
 		return ChainDecisionApproved
-	case "revise", "fail":
+	case string(models.GateActionKeywordRevise), string(models.GateActionKeywordFail):
 		return ChainDecisionRejected
 	}
 	return ""
@@ -373,7 +365,7 @@ func attributeGateTurns(g models.Graph, rows []models.StateRun, convs map[visitK
 	gates = map[visitKey][]models.ReactMessage{}
 	upstreamOf := map[string]string{}
 	for i := range g.Nodes {
-		if n := &g.Nodes[i]; n.Type == "human_gate" {
+		if n := &g.Nodes[i]; n.Type == models.NodeTypeHumanGate {
 			upstreamOf[n.ID] = nodereg.GatePrimaryUpstreamNodeID(n)
 		}
 	}

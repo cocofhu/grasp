@@ -26,15 +26,10 @@ func runTagsDTO(tags []string) []string {
 // the duration stamped at finish(). This keeps the 耗时 column honest instead of
 // showing 00:00 for a run that clearly took time.
 func effectiveRunDuration(r models.Run) int {
-	switch r.Status {
-	case "completed", "failed", "cancelled":
-		return r.DurationSec
-	default:
-		if !r.StartedAt.IsZero() {
-			return int(time.Since(r.StartedAt).Seconds())
-		}
-		return r.DurationSec
+	if !r.Status.IsTerminal() && !r.StartedAt.IsZero() {
+		return int(time.Since(r.StartedAt).Seconds())
 	}
+	return r.DurationSec
 }
 
 // graphNodesDTO shapes a graph's nodes for the frontend canvas. Global
@@ -51,7 +46,7 @@ func graphNodesDTO(g models.Graph, runSnapshot bool) []gin.H {
 		for k, v := range n.Config {
 			cfg[k] = v
 		}
-		if n.Type == "input" && len(g.Variables) > 0 {
+		if n.Type == models.NodeTypeInput && len(g.Variables) > 0 {
 			cfg["variables"] = g.Variables
 		}
 		node := gin.H{
@@ -61,7 +56,7 @@ func graphNodesDTO(g models.Graph, runSnapshot bool) []gin.H {
 		if n.Caps != nil {
 			node["caps"] = n.Caps
 		}
-		if runSnapshot && n.Type == "agent" {
+		if runSnapshot && n.Type == models.NodeTypeAgent {
 			node["language"] = n.EffectiveLanguage()
 		}
 		nodes = append(nodes, node)
@@ -183,14 +178,15 @@ func reactConversationDTO(conv models.ReactConversation) gin.H {
 // putReactModelChoice copies this visit's chat selection onto a conversation
 // DTO. An unset visit omits the fields so the client keeps the primary model.
 func putReactModelChoice(out gin.H, conv models.ReactConversation) {
-	if conv.CurrentModelSet || strings.TrimSpace(conv.ModelNotice) != "" {
+	notice := strings.TrimSpace(string(conv.ModelNotice))
+	if conv.CurrentModelSet || notice != "" {
 		out["currentConfigurationId"] = conv.CurrentConfigurationID
 		out["currentModelId"] = conv.CurrentModelID
 		out["currentModelSet"] = conv.CurrentModelSet
 		out["reasoningEffort"] = conv.CurrentReasoningEffort
 		out["serviceTier"] = conv.CurrentServiceTier
 	}
-	if notice := strings.TrimSpace(conv.ModelNotice); notice != "" {
+	if notice != "" {
 		out["modelNotice"] = notice
 	}
 }
@@ -218,7 +214,7 @@ func (h *Handlers) visitTasks(r models.Run, states []models.StateRun, want map[s
 	sort.Slice(ordered, func(i, j int) bool { return ordered[i].ID < ordered[j].ID })
 	isAgent := func(nodeID string) bool {
 		n := r.Graph.FindNode(nodeID)
-		return n != nil && n.Type == "agent"
+		return n != nil && n.Type == models.NodeTypeAgent
 	}
 	byID := h.Eng.SegmentTasks(r, ordered, func(sr models.StateRun) bool {
 		return want[visitKeyOf(sr.NodeID, sr.Iteration)] && isAgent(sr.NodeID)
@@ -267,7 +263,7 @@ func runSummaryDTO(r models.Run, currentNodeLabel string) gin.H {
 		"createdAt":   r.CreatedAt,
 		"durationSec": effectiveRunDuration(r), "progress": r.Progress, "branch": r.Branch,
 		"title":     r.Title,
-		"priority":  models.PriorityLabel(r.Priority),
+		"priority":  models.PriorityLabelOf(r.Priority),
 		"tags":      runTagsDTO(r.Tags),
 		"keepAlive": r.KeepAlive,
 	}
@@ -348,7 +344,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 		// Same run-level title as ListRuns (runSummaryDTO). Keep it on the
 		// run object — do not reuse or overwrite the nested gate.title.
 		"title":      r.Title,
-		"priority":   models.PriorityLabel(r.Priority),
+		"priority":   models.PriorityLabelOf(r.Priority),
 		"tags":       runTagsDTO(r.Tags),
 		"sandboxEnv": services.MaskedSandboxEnv(r.SandboxEnv),
 		// The graph snapshot this run executed (pinned at start). The run detail
@@ -401,7 +397,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 	// Lift a Run-level failure reason for any failed run so the Web detail banner
 	// (and clients) can read a human message without opening a node. Successful
 	// runs omit these fields entirely.
-	if r.Status == "failed" && h.Runs != nil {
+	if r.Status == models.RunStatusFailed && h.Runs != nil {
 		info := h.Runs.AggregateRunFailure(r.ID, "")
 		reason := info.DisplayReason()
 		out["error"] = reason
@@ -439,7 +435,7 @@ func maskedWorkflowDefaults(d *models.WorkflowDefaults) *models.WorkflowDefaults
 }
 
 // stateRunMode is the visit's auto|manual mode ("" on old rows = auto).
-func stateRunMode(s models.StateRun) string {
+func stateRunMode(s models.StateRun) models.NodeMode {
 	if s.IsManual() {
 		return models.NodeModeManual
 	}

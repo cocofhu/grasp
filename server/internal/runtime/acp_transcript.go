@@ -69,16 +69,16 @@ func turnEndEvent(res *sandbox.ChatResult) models.AcpEvent {
 		Kind:   models.AcpKindTurnEnd,
 		At:     ended.UTC().Format(time.RFC3339Nano),
 		Usage:  res.Usage,
-		Status: "completed",
+		Status: models.ToolCallStatusCompleted,
 	}
 	if fail := chatFailure(res); fail != "" {
-		ev.Status = "failed"
+		ev.Status = models.ToolCallStatusFailed
 		ev.Text = fail
 	} else if res.Interrupted {
-		ev.Status = "failed"
+		ev.Status = models.ToolCallStatusFailed
 		ev.Text = strings.TrimSpace(res.ErrorText)
-	} else if res.StopReason != "" && res.StopReason != "end_turn" {
-		ev.Text = res.StopReason
+	} else if res.StopReason != sandbox.ACPStopUnset && res.StopReason != sandbox.ACPStopEndTurn {
+		ev.Text = string(res.StopReason)
 	}
 	return ev
 }

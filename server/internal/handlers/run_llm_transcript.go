@@ -103,7 +103,7 @@ func (h *Handlers) RunLlmTranscript(c *gin.Context) {
 	execs := make([]gin.H, 0, len(states))
 	for i, s := range states {
 		events := s.Events
-		if latest[s.NodeID] == i && (s.Status == "running" || s.Status == "waiting_human") {
+		if latest[s.NodeID] == i && s.Status.IsActive() {
 			events = mergeRecentTurns(events, recent[s.NodeID], s.StartedAt)
 		}
 		ex := gin.H{

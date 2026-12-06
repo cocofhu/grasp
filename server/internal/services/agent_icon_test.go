@@ -3,6 +3,7 @@ package services
 import (
 	"encoding/json"
 	"errors"
+	"github.com/cocofhu/grasp/internal/models"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +13,7 @@ import (
 func iconAgent(name string, icon *AgentIcon) Agent {
 	return Agent{
 		Name:         name,
-		AcpBackend:   AcpBackendCursor,
+		AcpBackend:   models.AcpBackendCursor,
 		InheritModel: false,
 		Icon:         icon,
 	}

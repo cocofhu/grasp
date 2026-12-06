@@ -23,13 +23,13 @@ import (
 
 // GateArtifactSaveResult is returned after a successful human primary-artifact save.
 type GateArtifactSaveResult struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Kind      string    `json:"kind"`
-	SizeBytes int       `json:"sizeBytes"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	ETag      string    `json:"etag"`
-	NodeID    string    `json:"nodeId"`
+	ID        string              `json:"id"`
+	Name      string              `json:"name"`
+	Kind      models.ArtifactKind `json:"kind"`
+	SizeBytes int                 `json:"sizeBytes"`
+	UpdatedAt time.Time           `json:"updatedAt"`
+	ETag      string              `json:"etag"`
+	NodeID    string              `json:"nodeId"`
 	// Content is the normalized payload actually stored (Parse*/indent may differ from the request).
 	Content string `json:"content"`
 }
@@ -45,7 +45,7 @@ func (e *Engine) ListGatePrimaryProducts(runID, gateNodeID string) ([]gatenode.G
 	produces := collectUpstreamProduces(c, node)
 	items := gatenode.GatePrimaryProducts(node, produces)
 	for i := range items {
-		if a, ok := e.artifactMeta(runID, items[i].Name); ok && strings.TrimSpace(a.Kind) != "" {
+		if a, ok := e.artifactMeta(runID, items[i].Name); ok && strings.TrimSpace(string(a.Kind)) != "" {
 			items[i].Kind = a.Kind
 		}
 		items[i].Readonly = gatenode.IsReadonlyArtifactKind(items[i].Kind)
@@ -77,7 +77,7 @@ func (e *Engine) SaveGateArtifact(runID, gateNodeID, name, content, ifMatch stri
 		return nil, apperr.New(http.StatusBadRequest, apperr.GateArtifactNotPrimary, fmt.Sprintf("artifact %q is not this gate's primary artifact", name), map[string]any{"name": name})
 	}
 
-	storeKind := ""
+	storeKind := models.ArtifactKindUnset
 	if a, ok := e.artifactMeta(runID, name); ok {
 		storeKind = a.Kind
 	}
@@ -107,7 +107,7 @@ func (e *Engine) SaveGateArtifact(runID, gateNodeID, name, content, ifMatch stri
 		}
 	}
 
-	id, err := e.store.Save(runID, node.ID, norm.Name, norm.Kind, norm.Content)
+	id, err := e.store.Save(runID, node.ID, norm.Name, string(norm.Kind), norm.Content)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +125,7 @@ func (e *Engine) SaveGateArtifact(runID, gateNodeID, name, content, ifMatch stri
 	}
 
 	detail := c.runText(prompts.TraceGateArtifactEdit, prompts.Args{"Name": norm.Name, "Kind": norm.Kind, "Size": len(norm.Content)})
-	e.appendTrace(c, models.TraceEntry{NodeID: gateNodeID, Event: "artifact_edit", Detail: detail})
+	e.appendTrace(c, models.TraceEntry{NodeID: gateNodeID, Event: models.TraceEventArtifactEdit, Detail: detail})
 
 	// Notify UI subscribers (run detail / inbox) to refresh.
 	msg, _ := json.Marshal(map[string]any{
@@ -164,15 +164,15 @@ func (e *Engine) loadPendingGate(runID, gateNodeID string) (*execCtx, models.Gat
 		return nil, models.Gate{}, nil, err
 	}
 	switch c.run.Status {
-	case "cancelled", "failed", "completed":
+	case models.RunStatusCancelled, models.RunStatusFailed, models.RunStatusCompleted:
 		return nil, models.Gate{}, nil, errRunAlreadyEnded
-	case "waiting_human":
+	case models.RunStatusWaitingHuman:
 		// ok
 	default:
-		return nil, models.Gate{}, nil, apperr.New(http.StatusConflict, apperr.GateRunNotWaiting, "artifacts cannot be edited while the run is "+c.run.Status, map[string]any{"status": c.run.Status})
+		return nil, models.Gate{}, nil, apperr.New(http.StatusConflict, apperr.GateRunNotWaiting, "artifacts cannot be edited while the run is "+string(c.run.Status), map[string]any{"status": string(c.run.Status)})
 	}
 	node := c.graph.FindNode(gateNodeID)
-	if node == nil || node.Type != "human_gate" {
+	if node == nil || node.Type != models.NodeTypeHumanGate {
 		return nil, models.Gate{}, nil, errGateNodeNotFound
 	}
 	gate, err := e.latestPendingGate(runID, gateNodeID)
@@ -303,7 +303,7 @@ func (e *Engine) syncAfterPrimaryArtifactWrite(runID, nodeID, name, content, kin
 	// first-pass agent writes so we do not race finalize*/saveState.
 	if !e.host.InReviewPhase(runID) {
 		var run models.Run
-		if err := e.db.Select("status").Where("id = ?", runID).First(&run).Error; err != nil || run.Status != "waiting_human" {
+		if err := e.db.Select("status").Where("id = ?", runID).First(&run).Error; err != nil || run.Status != models.RunStatusWaitingHuman {
 			return
 		}
 	}
@@ -315,7 +315,7 @@ func (e *Engine) syncAfterPrimaryArtifactWrite(runID, nodeID, name, content, kin
 	if err != nil {
 		return
 	}
-	if sr.Status == "failed" || sr.Status == "cancelled" {
+	if sr.Status == models.NodeRunStatusFailed || sr.Status == models.NodeRunStatusCancelled {
 		return
 	}
 
@@ -323,7 +323,7 @@ func (e *Engine) syncAfterPrimaryArtifactWrite(runID, nodeID, name, content, kin
 	if outs == nil {
 		outs = map[string]any{}
 	}
-	if outKey == "page" || name == "page.html" {
+	if outKey == string(models.WorkflowOutputKeyPage) || name == "page.html" {
 		outs["page"] = content
 	} else {
 		// Structured products: keep raw JSON + rendered markdown when possible.

@@ -7,6 +7,7 @@ import SettingsSection from '@/components/settings/SettingsSection.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import { authApi, type Account } from '@/lib/api/api'
+import { codedErrorMessage } from '@/lib/api/apiErrors'
 import { useAuth } from '@/lib/composables/useAuth'
 
 const { t } = useI18n()
@@ -27,11 +28,7 @@ const resetTarget = ref('')
 const resetPassword = ref('')
 
 function errorText(cause: unknown) {
-  const code = (cause as { code?: string })?.code
-  const key = `pages.account.errors.${code}`
-  return code && ['invalid_username', 'invalid_password', 'invalid_credentials', 'last_admin', 'account_exists', 'forbidden'].includes(code)
-    ? t(key)
-    : t('pages.account.errors.unavailable')
+  return codedErrorMessage(cause) || t('pages.account.errors.unavailable')
 }
 
 async function loadAccounts() {

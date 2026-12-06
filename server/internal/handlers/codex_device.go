@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -15,7 +16,7 @@ var errCodexDeviceUnavailable = errors.New("Codex sign-in is not available")
 
 func (h *Handlers) codexDeviceReady(c *gin.Context) bool {
 	if h.CodexDevice == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": errCodexDeviceUnavailable.Error(), "code": "device_login_disabled"})
+		writeError(c, apperr.Wrap(errCodexDeviceUnavailable, http.StatusNotFound, apperr.CodexDeviceLoginDisabled, errCodexDeviceUnavailable.Error(), nil))
 		return false
 	}
 	return true
@@ -79,19 +80,19 @@ func (h *Handlers) CancelCodexDevice(c *gin.Context) {
 		return
 	}
 	h.CodexDevice.Cancel(githubDeviceOwner(c), c.Param("sessionId"))
-	c.JSON(http.StatusOK, gin.H{"status": "cancelled"})
+	c.JSON(http.StatusOK, gin.H{"status": services.CodexDeviceCancelled})
 }
 
 func writeCodexDeviceErr(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, services.ErrCodexDeviceNotEnabled):
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "not_enabled"})
+		writeError(c, apperr.Wrap(err, http.StatusConflict, apperr.CodexDeviceNotEnabled, err.Error(), nil))
 	case errors.Is(err, services.ErrCodexDeviceSessionNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error(), "code": "session_not_found"})
+		writeError(c, apperr.Wrap(err, http.StatusNotFound, apperr.DeviceLoginSessionNotFound, err.Error(), nil))
 	case errors.Is(err, services.ErrCodexDeviceTarget):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "code": "invalid_target"})
+		writeError(c, apperr.Wrap(err, http.StatusBadRequest, apperr.CodexDeviceInvalidTarget, err.Error(), nil))
 	case isCodexAuthErr(err):
-		c.JSON(http.StatusBadGateway, gin.H{"error": "OpenAI sign-in service failed: " + err.Error(), "code": "upstream_error"})
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.CodexSignInUpstreamFailed, "OpenAI sign-in service failed: "+err.Error(), nil))
 	default:
 		writeCredentialErr(c, err)
 	}

@@ -5,36 +5,16 @@ import (
 	"strings"
 )
 
-// Reply outcomes: how one dialogue turn ended. Agent rows carry one; the UI
-// shows the empty / failure cards only from these values.
-const (
-	OutcomeOK          = "ok"
-	OutcomeEmpty       = "empty"
-	OutcomeFailed      = "failed"
-	OutcomeInterrupted = "interrupted"
-	OutcomeDropped     = "dropped"
-)
-
-type ReplyFailureKind string
-
-const (
-	ReplyFailureClarifyOpen        ReplyFailureKind = "clarify_open_failed"
-	ReplyFailureClarifyReply       ReplyFailureKind = "clarify_reply_failed"
-	ReplyFailureClarifySessionLost ReplyFailureKind = "clarify_session_lost"
-	ReplyFailureReviewEdit         ReplyFailureKind = "review_edit_failed"
-	ReplyFailureInterrupted        ReplyFailureKind = "interrupted"
-)
-
 // legacyFailureBanner is only for rows written before FailureKind existed.
 var legacyFailureBanner = regexp.MustCompile(`澄清开场失败|澄清回复失败|澄清会话已失效|复审修改失败|^\([^)]*失败[^)]*\)$`)
 
-// ReplyOutcome is the single rule for how an agent row ended. Interrupted and
+// ReplyOutcomeOf is the single rule for how an agent row ended. Interrupted and
 // a stored failed/dropped outcome (which the text alone cannot show) win;
 // everything else, including rows written before outcomes existed, follows
 // the content. Human rows have no outcome.
-func ReplyOutcome(m ReactMessage) string {
-	if m.Role != "agent" {
-		return ""
+func ReplyOutcomeOf(m ReactMessage) ReplyOutcome {
+	if m.Role != ReactMessageRoleAgent {
+		return OutcomeUnset
 	}
 	if m.Interrupted || m.FailureKind == ReplyFailureInterrupted {
 		return OutcomeInterrupted
@@ -43,7 +23,7 @@ func ReplyOutcome(m ReactMessage) string {
 	case OutcomeFailed, OutcomeDropped, OutcomeInterrupted:
 		return m.Outcome
 	}
-	if m.FailureKind != "" {
+	if m.FailureKind != ReplyFailureUnset {
 		return OutcomeFailed
 	}
 	if m.Handoff || len(m.Questions) > 0 || len(m.Forms) > 0 || len(m.Files) > 0 {
@@ -53,18 +33,18 @@ func ReplyOutcome(m ReactMessage) string {
 	if t == "" {
 		return OutcomeEmpty
 	}
-	if m.Outcome == "" && legacyFailureBanner.MatchString(t) {
+	if m.Outcome == OutcomeUnset && legacyFailureBanner.MatchString(t) {
 		return OutcomeFailed
 	}
 	return OutcomeOK
 }
 
 // WithReplyOutcomes returns msgs with every agent row's Outcome set by
-// ReplyOutcome, so clients never infer it from the text. msgs is not changed.
+// ReplyOutcomeOf, so clients use the stored outcome. msgs is not changed.
 func WithReplyOutcomes(msgs []ReactMessage) []ReactMessage {
 	out := make([]ReactMessage, len(msgs))
 	for i, m := range msgs {
-		m.Outcome = ReplyOutcome(m)
+		m.Outcome = ReplyOutcomeOf(m)
 		out[i] = m
 	}
 	return out
@@ -72,7 +52,7 @@ func WithReplyOutcomes(msgs []ReactMessage) []ReactMessage {
 
 // RetryableReply reports an agent row the user may cover with "retry last".
 func RetryableReply(m ReactMessage) bool {
-	switch ReplyOutcome(m) {
+	switch ReplyOutcomeOf(m) {
 	case OutcomeEmpty, OutcomeFailed:
 		return true
 	}
@@ -118,17 +98,17 @@ func LiveReplyRows(events []AcpEvent) []LiveReply {
 	sawMessage := false
 	for _, ev := range eventsForReply(events) {
 		switch {
-		case ev.Kind == "segment":
+		case ev.Kind == AcpKindSegment:
 			segs = append(segs, seg{})
 			sawMessage = false
-		case ev.Kind == "thought" && ev.Text != "":
+		case ev.Kind == AcpKindThought && ev.Text != "":
 			if sawMessage {
 				segs = append(segs, seg{thought: ev.Text})
 				sawMessage = false
 			} else {
 				segs[len(segs)-1].thought = ev.Text
 			}
-		case ev.Kind == "message" && ev.Text != "":
+		case ev.Kind == AcpKindMessage && ev.Text != "":
 			if isChatFailureEcho(ev.Text) {
 				continue
 			}

@@ -22,10 +22,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/rs/zerolog/log"
 	"gopkg.in/yaml.v3"
+
+	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/previewexpose"
 )
 
 // Config is the resolved server configuration.
@@ -190,7 +191,7 @@ func (c *Config) SecretsKeyFile() string {
 	if strings.EqualFold(strings.TrimSpace(c.Server.DeploymentMode), "production") {
 		return ""
 	}
-	if c.Database.Driver != "sqlite" {
+	if c.Database.Driver != DatabaseDriverSQLite {
 		return ""
 	}
 	p := strings.TrimSpace(c.Database.Path)
@@ -307,7 +308,7 @@ func (s ServerConfig) FrameAncestorOrigins() (origins, invalid []string) {
 	seen := map[string]bool{}
 	for _, raw := range strings.FieldsFunc(s.FrameAncestors, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' }) {
 		u, err := url.Parse(raw)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+		if err != nil || !previewexpose.HTTPScheme(u.Scheme).Valid() || u.Host == "" ||
 			u.User != nil || strings.ContainsAny(u.Host, "*") || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
 			invalid = append(invalid, raw)
 			continue
@@ -324,7 +325,7 @@ func (s ServerConfig) FrameAncestorOrigins() (origins, invalid []string) {
 type DatabaseConfig struct {
 	// Driver selects sqlite (default), mysql, or postgres. Without an explicit
 	// driver, a PostgreSQL URI selects postgres and any other DSN selects mysql.
-	Driver string `yaml:"driver"`
+	Driver DatabaseDriver `yaml:"driver"`
 	// Path is the SQLite file; ":memory:" is honored for tests.
 	Path string `yaml:"path"`
 	// DSN is the connection string for a network database.
@@ -354,7 +355,7 @@ type SandboxConfig struct {
 	// the gateway runs with auth disabled).
 	GatewayAPIKey string `yaml:"gateway_api_key"`
 	// GatewayTransport is direct (legacy) or gateway (authenticated TCP relay).
-	GatewayTransport string `yaml:"gateway_transport"`
+	GatewayTransport previewexpose.GatewayTransport `yaml:"gateway_transport"`
 	// PreviewExpose optionally overrides preview exposure for the primary gateway connection.
 	PreviewExpose *PreviewExposeConfig `yaml:"preview_expose"`
 	// Gateways are stable, named connections. DefaultGateway affects creates
@@ -656,7 +657,7 @@ func applyEnvOverrides(c *Config) {
 		c.Database.Path = v
 	}
 	if v := env("GRASP_DB_DRIVER"); v != "" {
-		c.Database.Driver = v
+		c.Database.Driver = DatabaseDriver(v)
 	}
 	if v := env("GRASP_DB_DSN"); v != "" {
 		c.Database.DSN = v
@@ -674,7 +675,7 @@ func applyEnvOverrides(c *Config) {
 		c.Sandbox.GatewayAPIKey = v
 	}
 	if v := env("GRASP_SANDBOX_GATEWAY_TRANSPORT"); v != "" {
-		c.Sandbox.GatewayTransport = v
+		c.Sandbox.GatewayTransport = previewexpose.GatewayTransport(v)
 	}
 	if v := env("GRASP_SANDBOX_DEFAULT_GATEWAY"); v != "" {
 		c.Sandbox.DefaultGateway = v
@@ -789,19 +790,19 @@ func setDefaults(c *Config) {
 	if c.Server.DeploymentMode == "" {
 		c.Server.DeploymentMode = "development"
 	}
-	c.Database.Driver = strings.ToLower(strings.TrimSpace(c.Database.Driver))
-	if c.Database.Driver == "" {
+	c.Database.Driver = DatabaseDriver(strings.ToLower(strings.TrimSpace(string(c.Database.Driver))))
+	if c.Database.Driver == DatabaseDriverUnset {
 		dsn := strings.TrimSpace(c.Database.DSN)
 		switch {
 		case strings.HasPrefix(dsn, "postgres://"), strings.HasPrefix(dsn, "postgresql://"):
-			c.Database.Driver = "postgres"
+			c.Database.Driver = DatabaseDriverPostgres
 		case dsn != "":
-			c.Database.Driver = "mysql"
+			c.Database.Driver = DatabaseDriverMySQL
 		default:
-			c.Database.Driver = "sqlite"
+			c.Database.Driver = DatabaseDriverSQLite
 		}
 	}
-	if c.Database.Driver == "sqlite" && c.Database.Path == "" {
+	if c.Database.Driver == DatabaseDriverSQLite && c.Database.Path == "" {
 		c.Database.Path = "grasp.db"
 	}
 	if c.Engine.ProfilesRoot == "" {
@@ -847,12 +848,12 @@ func setDefaults(c *Config) {
 	if c.Sandbox.GatewayURL == "" {
 		c.Sandbox.GatewayURL = "http://127.0.0.1:8899"
 	}
-	if c.Sandbox.GatewayTransport == "" {
-		c.Sandbox.GatewayTransport = "direct"
+	if c.Sandbox.GatewayTransport == previewexpose.TransportUnset {
+		c.Sandbox.GatewayTransport = previewexpose.TransportDirect
 	}
 	for i := range c.Sandbox.Gateways {
-		if c.Sandbox.Gateways[i].Transport == "" {
-			c.Sandbox.Gateways[i].Transport = "gateway"
+		if c.Sandbox.Gateways[i].Transport == previewexpose.TransportUnset {
+			c.Sandbox.Gateways[i].Transport = previewexpose.TransportGateway
 		}
 	}
 	mergeAcpEnv(c)
@@ -1040,7 +1041,7 @@ func validateSoloBackup(b SoloBackupConfig) error {
 	}
 	if s.Endpoint != "" {
 		u, err := url.Parse(strings.TrimSpace(s.Endpoint))
-		if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") ||
+		if err != nil || u.Hostname() == "" || !previewexpose.HTTPScheme(u.Scheme).Valid() ||
 			u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 			return fmt.Errorf("solo_backup.s3.endpoint must be an HTTP(S) origin")
 		}

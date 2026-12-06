@@ -8,9 +8,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/auth/apikey"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/shutdown"
 
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
@@ -570,6 +573,13 @@ func publicGateMiddleware() gin.HandlerFunc {
 	}
 }
 
+// drainResponse keeps the top-level status and grace period beside the coded error.
+type drainResponse struct {
+	apperr.Response
+	Status                string `json:"status"`
+	GraceRemainingSeconds int    `json:"grace_remaining_seconds"`
+}
+
 func drainMiddleware(h *handlers.Handlers) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if h.Shutdown == nil || !h.Shutdown.IsDraining() {
@@ -580,10 +590,12 @@ func drainMiddleware(h *handlers.Handlers) gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		c.JSON(http.StatusServiceUnavailable, gin.H{
-			"status":                  "shutting_down",
-			"error":                   "the server is shutting down and accepts no new requests",
-			"grace_remaining_seconds": h.Shutdown.GraceRemainingSeconds(),
+		failure := apperr.New(http.StatusServiceUnavailable, apperr.ServerHalting,
+			"the server is shutting down and accepts no new requests", nil)
+		c.JSON(failure.Status, drainResponse{
+			Response:              failure.Response(lang.FromAcceptLanguage(c.GetHeader("Accept-Language"))),
+			Status:                shutdown.StatusShuttingDown,
+			GraceRemainingSeconds: h.Shutdown.GraceRemainingSeconds(),
 		})
 		c.Abort()
 	}

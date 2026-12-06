@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/version"
 	"github.com/gin-gonic/gin"
@@ -20,7 +20,7 @@ import (
 // (not session cookie). Must stay outside /api auth middleware.
 func (h *Handlers) SandboxInject(c *gin.Context) {
 	if h.InjectBundles == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "inject store unavailable"})
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "inject store unavailable", nil))
 		return
 	}
 	h.InjectBundles.ServeHTTP(c.Writer, c.Request, c.Param("id"))
@@ -35,7 +35,7 @@ func (h *Handlers) MCPRPC(c *gin.Context) {
 	runID := c.Param("runId")
 	token := bearer(c.GetHeader("Authorization"))
 	if h.MCP == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		writeError(c, apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil))
 		return
 	}
 	h.MCP.ServeRunHTTP(c.Writer, c.Request, runID, token)
@@ -74,7 +74,7 @@ func (h *Handlers) Health(c *gin.Context) {
 			return
 		}
 	}
-	body := gin.H{"status": "ok", "ready": true, "vnc_preview": h.Browser != nil}
+	body := gin.H{"status": apiStatusOK, "ready": true, "vnc_preview": h.Browser != nil}
 	if sha := version.ShortSHA(); sha != "" {
 		body["commit"] = sha
 	}
@@ -126,8 +126,8 @@ func (h *Handlers) workingWaitingRunCount() int64 {
 		return 0
 	}
 	var n int64
-	for _, cn := range h.runCurrentNodes(h.Runs.List([]string{"waiting_human"}, "")) {
-		if cn.State != engine.NodeStateWaitingHuman {
+	for _, cn := range h.runCurrentNodes(h.Runs.List([]models.RunStatus{models.RunStatusWaitingHuman}, "")) {
+		if cn.State != models.NodeStateWaitingHuman {
 			n++
 		}
 	}

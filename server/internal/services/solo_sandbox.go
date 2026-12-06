@@ -32,7 +32,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 			updates := map[string]any{"status": models.SoloStatusError, "error": failureText(row.Language(), err)}
 			res := s.db.Model(&models.SoloSession{}).
 				Where("id = ? AND sandbox_id = ? AND status IN ?", sid, sandboxID,
-					[]string{models.SoloStatusStarting, models.SoloStatusRunning}).
+					[]models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
 				Updates(updates)
 			if res.RowsAffected > 0 {
 				s.publishStatus(sid)
@@ -74,7 +74,7 @@ func (s *SoloService) onSandboxPaused(sandboxID uint) {
 		return
 	}
 	var rows []models.SoloSession
-	s.db.Where("sandbox_id = ? AND status IN ?", sandboxID, []string{models.SoloStatusRunning, models.SoloStatusStopped}).Find(&rows)
+	s.db.Where("sandbox_id = ? AND status IN ?", sandboxID, []models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopped}).Find(&rows)
 	for _, row := range rows {
 		s.publishStatus(row.ID)
 	}
@@ -110,11 +110,11 @@ func (s *SoloService) publishRunningStatus(sandboxID uint) {
 func (s *SoloService) onSandboxGone(sandboxID uint) {
 	var rows []models.SoloSession
 	s.db.Where("sandbox_id = ? AND status IN ?", sandboxID,
-		[]string{models.SoloStatusStarting, models.SoloStatusRunning}).Find(&rows)
+		[]models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).Find(&rows)
 	for _, r := range rows {
 		updates := map[string]any{"status": models.SoloStatusError, "sandbox_id": 0, "error": prompts.Text(r.Language(), prompts.StatusSandboxGone, nil)}
 		result := s.db.Model(&models.SoloSession{}).Where("id = ? AND sandbox_id = ? AND status IN ?", r.ID, sandboxID,
-			[]string{models.SoloStatusStarting, models.SoloStatusRunning}).
+			[]models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
 			Updates(updates)
 		if result.Error != nil || result.RowsAffected == 0 {
 			continue
@@ -131,7 +131,7 @@ func (s *SoloService) onSandboxGone(sandboxID uint) {
 // reconciliation, even when there is no sandbox row left to invoke its hook.
 func (s *SoloService) ReconcileSandboxReferences() {
 	var rows []models.SoloSession
-	s.db.Where("status IN ? AND sandbox_id <> 0", []string{models.SoloStatusStarting, models.SoloStatusRunning}).Find(&rows)
+	s.db.Where("status IN ? AND sandbox_id <> 0", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).Find(&rows)
 	for _, row := range rows {
 		var count int64
 		if err := s.db.Model(&models.Sandbox{}).Where("id = ?", row.SandboxID).Count(&count).Error; err == nil && count == 0 {

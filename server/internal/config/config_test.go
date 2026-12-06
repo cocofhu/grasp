@@ -42,9 +42,9 @@ func TestDatabaseDriverDefaults(t *testing.T) {
 		{"explicit SQLite", "sqlite", "postgresql://user@db/grasp", "sqlite"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := Config{Database: DatabaseConfig{Driver: tc.driver, DSN: tc.dsn}}
+			cfg := Config{Database: DatabaseConfig{Driver: DatabaseDriver(tc.driver), DSN: tc.dsn}}
 			setDefaults(&cfg)
-			if cfg.Database.Driver != tc.want {
+			if string(cfg.Database.Driver) != tc.want {
 				t.Fatalf("driver = %q, want %q", cfg.Database.Driver, tc.want)
 			}
 			if tc.want == "postgres" && cfg.SecretsKeyFile() != "" {

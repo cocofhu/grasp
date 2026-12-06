@@ -13,50 +13,55 @@ import (
 
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+const (
+	gormDialectPostgres = "postgres"
+	gormDialectSqlite   = "sqlite"
+	gormDialectMysql    = "mysql"
+)
+
+const runStartSortTime = "CASE WHEN status = ? THEN created_at ELSE started_at END"
 
 // defaultRunListOrder is the production default: hybrid time DESC + id DESC.
 // Queued runs use created_at; all others use started_at.
 // Claim order (Priority → remaining human_gate → FIFO) is independent — do not
 // change this clause to mirror claim (Demo s4 / clarified f7).
-const defaultRunListOrder = "CASE WHEN status = 'queued' THEN created_at ELSE started_at END DESC, id DESC"
+const defaultRunListOrder = runStartSortTime + " DESC, id DESC"
 
 // runListOrderBy maps whitelist sort/order to a fixed ORDER BY clause.
 // sort and order must both be valid as a pair; otherwise the default order is used.
 // Never concatenates raw user input into SQL identifiers.
-func runListOrderBy(sort, order string) string {
+func runListOrderBy(sort, order string) clause.Expr {
 	sort = strings.TrimSpace(sort)
 	order = strings.ToLower(strings.TrimSpace(order))
+	expr := clause.Expr{SQL: defaultRunListOrder, Vars: []any{models.RunStatusQueued}}
 	var dir string
-	switch order {
-	case "asc":
+	switch models.RunListOrder(order) {
+	case models.RunListOrderAsc:
 		dir = "ASC"
-	case "desc":
+	case models.RunListOrderDesc:
 		dir = "DESC"
 	default:
-		return defaultRunListOrder
+		return expr
 	}
-	switch sort {
-	case "started_at":
-		return "CASE WHEN status = 'queued' THEN created_at ELSE started_at END " + dir + ", id DESC"
-	case "priority":
-		return "priority " + dir + ", id DESC"
-	case "last_activity":
-		return "COALESCE(last_activity_at, CASE WHEN status = 'queued' THEN created_at ELSE started_at END) " + dir + ", id DESC"
-	default:
-		return defaultRunListOrder
+	switch models.RunListSort(sort) {
+	case models.RunListSortStartedAt:
+		expr.SQL = runStartSortTime + " " + dir + ", id DESC"
+	case models.RunListSortPriority:
+		return clause.Expr{SQL: "priority " + dir + ", id DESC"}
+	case models.RunListSortLastActivity:
+		expr.SQL = "COALESCE(last_activity_at, " + runStartSortTime + ") " + dir + ", id DESC"
 	}
+	return expr
 }
-
-// deletableRunStatuses is the allowlist for DeleteRun. Matches terminal statuses
-// (completed/failed/cancelled); active runs remain non-deletable.
-var deletableRunStatuses = []string{"completed", "failed", "cancelled"}
 
 var (
 	// ErrRunNotFound is returned when Delete targets a missing run id.
 	ErrRunNotFound = errors.New("run not found")
 	// ErrRunNotDeletable is returned when the run status is outside
-	// deletableRunStatuses (queued/running/waiting_human, etc.).
+	// the terminal set (queued/running/waiting_human, etc.).
 	ErrRunNotDeletable = errors.New("cannot delete run: only completed, failed or cancelled runs can be deleted")
 )
 
@@ -69,10 +74,10 @@ func NewRunService(db *gorm.DB) *RunService { return &RunService{db: db} }
 func applyRunTagsFilter(q *gorm.DB, column string, tags []string) *gorm.DB {
 	for _, tag := range tags {
 		switch q.Dialector.Name() {
-		case "mysql":
+		case gormDialectMysql:
 			candidate, _ := json.Marshal(tag)
 			q = q.Where("JSON_CONTAINS(COALESCE("+column+", JSON_ARRAY()), ?, '$')", string(candidate))
-		case "postgres":
+		case gormDialectPostgres:
 			candidate, _ := json.Marshal([]string{tag})
 			q = q.Where("CAST(NULLIF("+column+", '') AS jsonb) @> CAST(? AS jsonb)", string(candidate))
 		default:
@@ -82,7 +87,7 @@ func applyRunTagsFilter(q *gorm.DB, column string, tags []string) *gorm.DB {
 	return q
 }
 
-func (s *RunService) listQuery(statuses []string, wf string, tags []string) *gorm.DB {
+func (s *RunService) listQuery(statuses []models.RunStatus, wf string, tags []string) *gorm.DB {
 	q := s.db.Model(&models.Run{})
 	if len(statuses) > 0 {
 		q = q.Where("status IN ?", statuses)
@@ -102,15 +107,15 @@ func (s *RunService) listQuery(statuses []string, wf string, tags []string) *gor
 // Optional trailing sortOrder is [sort, order]. Allowed sort: started_at|priority;
 // allowed order: asc|desc. Both must be valid as a pair; otherwise the default
 // hybrid-time DESC + id DESC is kept. Omitted args keep the default.
-func (s *RunService) List(statuses []string, wf string, sortOrder ...string) []models.Run {
+func (s *RunService) List(statuses []models.RunStatus, wf string, sortOrder ...string) []models.Run {
 	return s.ListByTags(statuses, wf, nil, sortOrder...)
 }
 
-func (s *RunService) ListByTags(statuses []string, wf string, tags []string, sortOrder ...string) []models.Run {
+func (s *RunService) ListByTags(statuses []models.RunStatus, wf string, tags []string, sortOrder ...string) []models.Run {
 	sort, order := parseSortOrderArgs(sortOrder)
 	var runs []models.Run
 	if err := s.listQuery(statuses, wf, tags).
-		Order(runListOrderBy(sort, order)).
+		Order(clause.OrderBy{Expression: runListOrderBy(sort, order)}).
 		Find(&runs).Error; err != nil {
 		log.Error().Err(err).Str("workflow_id", wf).Msg("list runs failed")
 	}
@@ -119,13 +124,13 @@ func (s *RunService) ListByTags(statuses []string, wf string, tags []string, sor
 
 // ListPage returns a page of runs plus the total matching count.
 // Optional trailing sortOrder is [sort, order]; see List for whitelist rules.
-func (s *RunService) ListPage(statuses []string, wf string, page, pageSize int, sortOrder ...string) ([]models.Run, int64, error) {
+func (s *RunService) ListPage(statuses []models.RunStatus, wf string, page, pageSize int, sortOrder ...string) ([]models.Run, int64, error) {
 	return s.ListPageByTags(statuses, wf, nil, page, pageSize, sortOrder...)
 }
 
 // ListPageByTags is ListPage with a tag filter. A database error is returned
 // rather than an empty page, so an unreadable store is not shown as "no runs".
-func (s *RunService) ListPageByTags(statuses []string, wf string, tags []string, page, pageSize int, sortOrder ...string) ([]models.Run, int64, error) {
+func (s *RunService) ListPageByTags(statuses []models.RunStatus, wf string, tags []string, page, pageSize int, sortOrder ...string) ([]models.Run, int64, error) {
 	sort, order := parseSortOrderArgs(sortOrder)
 	q := s.listQuery(statuses, wf, tags)
 	var total int64
@@ -134,7 +139,7 @@ func (s *RunService) ListPageByTags(statuses []string, wf string, tags []string,
 	}
 	var runs []models.Run
 	offset := (page - 1) * pageSize
-	if err := q.Order(runListOrderBy(sort, order)).
+	if err := q.Order(clause.OrderBy{Expression: runListOrderBy(sort, order)}).
 		Limit(pageSize).Offset(offset).Find(&runs).Error; err != nil {
 		return nil, 0, fmt.Errorf("list runs: %w", err)
 	}
@@ -328,12 +333,13 @@ func (s *RunService) Delete(id string) error {
 	})
 }
 
-func rejectIfNotDeletable(status string) error {
-	if containsString(deletableRunStatuses, status) {
+// DeleteRun permits only the terminal statuses (completed, failed, cancelled).
+func rejectIfNotDeletable(status models.RunStatus) error {
+	if status.IsTerminal() {
 		return nil
 	}
 	switch status {
-	case "queued", "running", "waiting_human":
+	case models.RunStatusQueued, models.RunStatusRunning, models.RunStatusWaitingHuman:
 		return fmt.Errorf("%w: cancel or wait until the run ends (status %q)", ErrRunNotDeletable, status)
 	default:
 		// unexpected non-deletable status

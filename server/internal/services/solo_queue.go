@@ -201,7 +201,7 @@ func (s *SoloService) restoreSessionLocked(id string, stored []chatsession.Pendi
 		return
 	}
 	if s.sbx != nil && row.SandboxID != 0 {
-		if sb, getErr := s.sbx.Get(row.SandboxID); getErr == nil && sb.Status != "running" {
+		if sb, getErr := s.sbx.Get(row.SandboxID); getErr == nil && sb.Status != models.SandboxStatusRunning {
 			if s.deferredRestores == nil {
 				s.deferredRestores = map[string]bool{}
 			}
@@ -269,21 +269,21 @@ func (s *SoloService) settleInterruptedTurn(sessionID, turnID string) bool {
 	if err := s.db.First(&user, "id = ? AND session_id = ?", turnID, sessionID).Error; err != nil {
 		return false
 	}
-	if user.Role == "system" {
+	if user.Role == models.SoloMessageRoleSystem {
 		return true
 	}
 	var replies int64
 	s.db.Model(&models.SoloMessage{}).
 		Where("session_id = ? AND role = ? AND created_at >= ?", sessionID, "assistant", user.CreatedAt).Count(&replies)
-	if replies > 0 || user.Status != "" {
+	if replies > 0 || user.Status != models.SoloMessageStatusUnset {
 		return true
 	}
-	reply := models.SoloMessage{ID: uuid.NewString(), SessionID: sessionID, TurnID: turnID, ContextID: user.ContextID, Role: "assistant",
-		Status: "stopped", Error: prompts.Text(s.sessionLanguage(sessionID), prompts.StatusRestartStopped, nil)}
+	reply := models.SoloMessage{ID: uuid.NewString(), SessionID: sessionID, TurnID: turnID, ContextID: user.ContextID, Role: models.SoloMessageRoleAssistant,
+		Status: models.SoloMessageStatusStopped, Error: prompts.Text(s.sessionLanguage(sessionID), prompts.StatusRestartStopped, nil)}
 	if err := s.db.Create(&reply).Error; err != nil {
 		log.Warn().Err(err).Str("session", sessionID).Msg("solo: record interrupted turn failed")
 	}
-	s.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Update("status", "stopped")
+	s.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Update("status", models.SoloMessageStatusStopped)
 	return true
 }
 
@@ -315,11 +315,11 @@ func (s *SoloService) CancelPreviewTurn(id, user, turnID string) error {
 func (s *SoloService) SendAndSteer(ctx context.Context, id, user, text string, images []models.PromptImage, refs []ReferenceInput, picks ...models.ReactAnnotation) (chatsession.SteerOutcome, error) {
 	row, err := s.Require(id, user)
 	if err != nil {
-		return "", err
+		return chatsession.SteerOutcomeUnset, err
 	}
 	turn := &soloTurn{Text: text, Images: images, Annotations: picks}
 	if _, err := s.sendSoloTurn(row, turn, refs); err != nil {
-		return "", err
+		return chatsession.SteerOutcomeUnset, err
 	}
 	return s.steer(ctx, id, turn.ID)
 }
@@ -329,7 +329,7 @@ func (s *SoloService) SendAndSteer(ctx context.Context, id, user, text string, i
 // runs next.
 func (s *SoloService) SteerQueued(ctx context.Context, id, user, turnID string) (chatsession.SteerOutcome, error) {
 	if _, err := s.Require(id, user); err != nil {
-		return "", err
+		return chatsession.SteerOutcomeUnset, err
 	}
 	return s.steer(ctx, id, turnID)
 }
@@ -337,7 +337,7 @@ func (s *SoloService) SteerQueued(ctx context.Context, id, user, turnID string) 
 func (s *SoloService) steer(ctx context.Context, id, turnID string) (chatsession.SteerOutcome, error) {
 	c := s.lookup(id)
 	if c == nil {
-		return "", soloErr(http.StatusNotFound, apperr.TurnNotFound, "queued message not found")
+		return chatsession.SteerOutcomeUnset, soloErr(http.StatusNotFound, apperr.TurnNotFound, "queued message not found")
 	}
 	out, err := c.sess.Steer(ctx, turnID)
 	switch {
@@ -345,7 +345,7 @@ func (s *SoloService) steer(ctx context.Context, id, turnID string) (chatsession
 		// It started on its own meanwhile; that is what steering asked for.
 		return chatsession.SteerOutcomeNext, nil
 	case errors.Is(err, chatsession.ErrNotFound):
-		return "", soloErr(http.StatusNotFound, apperr.TurnNotFound, "queued message not found")
+		return chatsession.SteerOutcomeUnset, soloErr(http.StatusNotFound, apperr.TurnNotFound, "queued message not found")
 	}
 	return out, err
 }
@@ -388,8 +388,8 @@ func (s *SoloService) Subscribe(id, user string, afterSeq int) (<-chan chatsessi
 		sn := c.sess.Snapshot()
 		qs := sn.QueueState()
 		c.mu.Lock()
-		if sn.Busy && c.phase != "" {
-			qs["phase"] = c.phase
+		if sn.Busy && c.phase != SoloPhaseIdle {
+			qs["phase"] = string(c.phase)
 			qs["userMsgId"] = c.turnID
 			if c.execution != nil {
 				qs["execution"] = c.execution

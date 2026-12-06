@@ -5,20 +5,22 @@ import (
 	"fmt"
 
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/config"
 )
 
 // Serialize bootstrap across processes, also when a gateway is accidentally
 // pointed at the same database. The lock is released on connection failure.
 func withSchemaLock(db *gorm.DB, init func(*gorm.DB) error) error {
 	switch db.Name() {
-	case "postgres":
+	case string(config.DatabaseDriverPostgres):
 		return db.Transaction(func(tx *gorm.DB) error {
 			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext('grasp.schema.startup'), hashtext(current_schema()::text))").Error; err != nil {
 				return fmt.Errorf("lock PostgreSQL schema: %w", err)
 			}
 			return init(tx)
 		}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
-	case "mysql":
+	case string(config.DatabaseDriverMySQL):
 		const lockName = "CONCAT('grasp.schema.', LEFT(SHA2(DATABASE(), 256), 48))"
 		return db.Connection(func(conn *gorm.DB) error {
 			conn = conn.Session(&gorm.Session{NewDB: true})

@@ -12,18 +12,18 @@ func NewFromConfig(cfg *config.Config) (Store, error) {
 	if cfg == nil {
 		return nil, fmt.Errorf("config required")
 	}
-	driver := strings.ToLower(strings.TrimSpace(cfg.Storage.Driver))
-	if driver == "" {
-		driver = "local"
+	driver := storageDriver(strings.ToLower(strings.TrimSpace(cfg.Storage.Driver)))
+	if driver == storageDriverUnset {
+		driver = storageDriverLocal
 	}
 	switch driver {
-	case "local":
+	case storageDriverLocal:
 		root := strings.TrimSpace(cfg.Storage.BlobsRoot)
 		if root == "" {
 			root = "data/blobs"
 		}
 		return NewLocalFS(root)
-	case "cos":
+	case storageDriverCOS:
 		return nil, fmt.Errorf("storage.driver=cos is not implemented yet; use local")
 	default:
 		return nil, fmt.Errorf("unknown storage.driver %q", driver)

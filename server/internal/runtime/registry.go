@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -35,7 +36,7 @@ var (
 // ProviderRegistry routes agent/react execution to the ExecProvider matching
 // each agent_profile's acpBackend field.
 type ProviderRegistry struct {
-	providers       map[AcpBackend]ExecProvider
+	providers       map[models.AcpBackend]ExecProvider
 	profilesRoot    string
 	sharedAgent     func() SharedAgentView
 	emit            func(runID, nodeID string, events []models.AcpEvent, busy bool)
@@ -44,8 +45,8 @@ type ProviderRegistry struct {
 
 // NewProviderRegistry builds one provider per product backend and wires a shared event sink.
 func NewProviderRegistry(host *mcp.Host, opts Options) *ProviderRegistry {
-	backends := []AcpBackend{BackendCursor, BackendClaudeCode, BackendCodeBuddy, BackendTrae, BackendOpenCode, BackendCodex, BackendDeepSeekHarness, BackendKimiCode}
-	m := map[AcpBackend]ExecProvider{}
+	backends := []models.AcpBackend{models.AcpBackendCursor, models.AcpBackendClaudeCode, models.AcpBackendCodeBuddy, models.AcpBackendTrae, models.AcpBackendOpenCode, models.AcpBackendCodex, models.AcpBackendDeepSeekHarness, models.AcpBackendKimiCode}
+	m := map[models.AcpBackend]ExecProvider{}
 	for _, b := range backends {
 		m[b] = newBaseACPProvider(host, opts, b)
 	}
@@ -86,39 +87,39 @@ func (r *ProviderRegistry) InstallLiveGuard(ctx context.Context, runID, nodeID s
 	}
 }
 
-func (r *ProviderRegistry) backendFor(req NodeReq) (AcpBackend, error) {
+func (r *ProviderRegistry) backendFor(req NodeReq) (models.AcpBackend, error) {
 	profile := models.AgentProfile(req.Config)
 	if profile == "" {
-		return "", prompts.NewError(prompts.RuntimeNodeUnbound, nil)
+		return models.AcpBackendUnset, prompts.NewError(prompts.RuntimeNodeUnbound, nil)
 	}
 	if r.profilesRoot == "" {
-		return "", prompts.NewError(prompts.RuntimeProfilesRootMissing, nil)
+		return models.AcpBackendUnset, prompts.NewError(prompts.RuntimeProfilesRootMissing, nil)
 	}
 	dir, err := profileDir(r.profilesRoot, profile)
 	if err != nil {
-		return "", err
+		return models.AcpBackendUnset, err
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "agent.json"))
 	if err != nil {
-		return "", prompts.NewError(prompts.RuntimeAgentConfigReadFailed, prompts.Args{"Agent": profile, "Detail": err})
+		return models.AcpBackendUnset, prompts.NewError(prompts.RuntimeAgentConfigReadFailed, prompts.Args{"Agent": profile, "Detail": err})
 	}
 	var cfg agentFile
 	if err := json.Unmarshal(b, &cfg); err != nil {
-		return "", prompts.NewError(prompts.RuntimeAgentConfigParseFailed, prompts.Args{"Agent": profile, "Detail": err})
+		return models.AcpBackendUnset, prompts.NewError(prompts.RuntimeAgentConfigParseFailed, prompts.Args{"Agent": profile, "Detail": err})
 	}
 	if cfg.InheritModel {
 		if r.sharedAgent == nil {
-			return "", errors.New("workspace default model is not configured")
+			return models.AcpBackendUnset, errors.New("workspace default model is not configured")
 		}
 		shared := r.sharedAgent()
 		if shared.ModelBinding == nil {
-			return "", errors.New("workspace default model is not configured")
+			return models.AcpBackendUnset, errors.New("workspace default model is not configured")
 		}
 		cfg.AcpBackend = shared.AcpBackend
 	}
-	backend, err := ParseBackend(cfg.AcpBackend)
+	backend, err := ParseBackend(string(cfg.AcpBackend))
 	if err != nil {
-		return "", fmt.Errorf("Agent %q: %w", profile, err)
+		return models.AcpBackendUnset, fmt.Errorf("Agent %q: %w", profile, err)
 	}
 	return backend, nil
 }
@@ -137,14 +138,15 @@ func (r *ProviderRegistry) providerFor(req NodeReq) (ExecProvider, error) {
 
 // AlignChatRoute forwards a visit model switch to the backend that owns the
 // parked session. Providers without the capability leave the choice untouched.
-func (r *ProviderRegistry) AlignChatRoute(ctx context.Context, req NodeReq) (string, bool, error) {
+func (r *ProviderRegistry) AlignChatRoute(ctx context.Context, req NodeReq) (apperr.Code, bool, error) {
+	var noNotice apperr.Code
 	p, err := r.providerFor(req)
 	if err != nil {
-		return "", false, err
+		return noNotice, false, err
 	}
 	aligner, ok := p.(ChatRouteAligner)
 	if !ok {
-		return "", false, nil
+		return noNotice, false, nil
 	}
 	return aligner.AlignChatRoute(ctx, req)
 }
@@ -155,7 +157,7 @@ func (r *ProviderRegistry) RunAgent(ctx context.Context, req NodeReq) (NodeResul
 		return NodeResult{}, err
 	}
 	log.Debug().Str("run", req.RunID).Str("node", req.NodeID).
-		Str("acpBackend", p.Name()).Str("bridge", AgentRuntimeLabel(AcpBackend(p.Name()))).
+		Str("acpBackend", p.Name()).Str("bridge", AgentRuntimeLabel(models.AcpBackend(p.Name()))).
 		Msg("provider route")
 	return p.RunAgent(ctx, req)
 }

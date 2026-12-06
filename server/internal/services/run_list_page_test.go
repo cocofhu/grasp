@@ -64,8 +64,8 @@ func TestRunListPageReportsDBError(t *testing.T) {
 // Demo s4: claim remaining-human_gate tie-break must not alter list ORDER BY.
 func TestRunListOrderIndependentOfClaimHumanGate(t *testing.T) {
 	got := runListOrderBy("", "")
-	if got != defaultRunListOrder {
-		t.Fatalf("default list order = %q, want %q", got, defaultRunListOrder)
+	if got.SQL != defaultRunListOrder || len(got.Vars) != 1 || got.Vars[0] != models.RunStatus("queued") {
+		t.Fatalf("default list order = %+v, want %q with queued bound", got, defaultRunListOrder)
 	}
 	if !strings.Contains(defaultRunListOrder, "created_at") {
 		t.Fatalf("expected created_at in list order: %q", defaultRunListOrder)
@@ -74,7 +74,7 @@ func TestRunListOrderIndependentOfClaimHumanGate(t *testing.T) {
 		t.Fatalf("list order must not include claim human_gate key: %q", defaultRunListOrder)
 	}
 	// Whitelist still only started_at|priority — no gate secondary key.
-	if got := runListOrderBy("priority", "desc"); got != "priority DESC, id DESC" {
-		t.Fatalf("priority sort = %q", got)
+	if got := runListOrderBy("priority", "desc"); got.SQL != "priority DESC, id DESC" || len(got.Vars) != 0 {
+		t.Fatalf("priority sort = %+v", got)
 	}
 }

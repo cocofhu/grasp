@@ -1,6 +1,9 @@
 package handlers
 
-import "github.com/gin-gonic/gin"
+import (
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/gin-gonic/gin"
+)
 
 // isHumanGateNode reports whether this run node is an approval gate.
 // Clarify, review, and takeover conversations are not.
@@ -13,7 +16,7 @@ func (h *Handlers) isHumanGateNode(runID, nodeID string) bool {
 		return false
 	}
 	node := run.Graph.FindNode(nodeID)
-	return node != nil && node.Type == "human_gate"
+	return node != nil && node.Type == models.NodeTypeHumanGate
 }
 
 func (h *Handlers) NodeCreateShareLink(c *gin.Context) {

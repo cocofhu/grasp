@@ -36,7 +36,7 @@ func (e *Engine) consumeNodeOutcome(c *execCtx, node *models.Node, res *runtime.
 		retryable := reason == prompts.NodeMcpSurfaceEmpty
 		errMsg := prompts.Text(l, reason, nil)
 		return nodeOutcome{
-			status:   "failed",
+			status:   models.NodeRunStatusFailed,
 			err:      errMsg,
 			outputMd: prompts.Text(l, prompts.NodeFailed, prompts.Args{"Error": errMsg}),
 			outputs:  res.Outputs,
@@ -65,7 +65,7 @@ func applyNodeOutcome(l lang.Tag, res *runtime.NodeResult, o mcp.NodeOutcome) (n
 			md = res.OutputMd + "\n\n---\n**outcome failed**:" + errMsg
 		}
 		return nodeOutcome{
-			status:   "failed",
+			status:   models.NodeRunStatusFailed,
 			err:      errMsg,
 			outputMd: md,
 			outputs:  res.Outputs,
@@ -118,7 +118,7 @@ func (e *Engine) currentIterationMcpCalls(runID, nodeID string) []models.McpCall
 // platform DefaultChecks have already passed (artifacts, test/review gates,
 // preview ports, etc.). Default failure paths must not call this.
 func (e *Engine) afterDefaultChecks(c *execCtx, node *models.Node, oc nodeOutcome) nodeOutcome {
-	if oc.status != "completed" && oc.status != "paused" {
+	if oc.status != models.NodeRunStatusCompleted && oc.status != models.NodeRunStatusPaused {
 		return oc
 	}
 	status := mcp.OutcomeSuccess
@@ -128,7 +128,7 @@ func (e *Engine) afterDefaultChecks(c *execCtx, node *models.Node, oc nodeOutcom
 	in := mcp.OutcomeValidateIn{
 		RunID:    c.run.ID,
 		NodeID:   node.ID,
-		NodeType: node.Type,
+		NodeType: string(node.Type),
 		Language: c.graph.LanguageOf(node),
 		Outcome: mcp.NodeOutcome{
 			Status:  status,
@@ -138,7 +138,7 @@ func (e *Engine) afterDefaultChecks(c *execCtx, node *models.Node, oc nodeOutcom
 	}
 	out, err := e.host.ValidateOutcome(context.Background(), in)
 	if err != nil {
-		oc.status = "failed"
+		oc.status = models.NodeRunStatusFailed
 		oc.err = prompts.Text(c.graph.LanguageOf(node), prompts.NodeValidationFailed, prompts.Args{"Error": err})
 		oc.outputMd = oc.err
 		return oc
@@ -149,7 +149,7 @@ func (e *Engine) afterDefaultChecks(c *execCtx, node *models.Node, oc nodeOutcom
 		if msg == "" {
 			msg = prompts.Text(l, prompts.NodeValidationRejected, nil)
 		}
-		oc.status = "failed"
+		oc.status = models.NodeRunStatusFailed
 		oc.err = msg
 		if strings.TrimSpace(oc.outputMd) != "" {
 			oc.outputMd += "\n\n---\n" + prompts.Text(l, prompts.NodeValidationRejectedNote, prompts.Args{"Reason": msg})

@@ -24,32 +24,23 @@ type ReferenceSearchQuery struct {
 
 // SoloReferenceItem is a session candidate. It never carries message text.
 type SoloReferenceItem struct {
-	Kind         string     `json:"kind"`
-	Target       string     `json:"target"`
-	Title        string     `json:"title"`
-	Status       string     `json:"status"`
-	LastActiveAt *time.Time `json:"lastActiveAt,omitempty"`
+	Kind         models.ReferenceKind `json:"kind"`
+	Target       string               `json:"target"`
+	Title        string               `json:"title"`
+	Status       models.SoloStatus    `json:"status"`
+	LastActiveAt *time.Time           `json:"lastActiveAt,omitempty"`
 }
 
 // ReferenceSearchError is a lane's failure, shown inside that lane only:
 // code, message and params read like an API error, and reason is the GitHub
 // failure the picker branches on.
 type ReferenceSearchError struct {
-	Code         string         `json:"code"`
+	Code         apperr.Code    `json:"code"`
 	Message      string         `json:"message"`
 	Params       map[string]any `json:"params,omitempty"`
-	Reason       string         `json:"reason"`
+	Reason       githubRefError `json:"reason"`
 	RetryAfterMs int64          `json:"retryAfterMs,omitempty"`
 }
-
-// Search hints the picker shows when a lane cannot search; the web app
-// translates them.
-const (
-	referenceHintNoRepo               = "no_repo"
-	referenceHintQueryTooShort        = "query_too_short"
-	referenceHintDiscussionCredential = "discussion_credential"
-	referenceHintDiscussionNoRepo     = "discussion_no_repo"
-)
 
 // ReferenceSearchResult holds exactly one lane.
 type ReferenceSearchResult struct {
@@ -59,7 +50,7 @@ type ReferenceSearchResult struct {
 	NextPage   int                   `json:"nextPage,omitempty"`
 	Incomplete bool                  `json:"incomplete,omitempty"`
 	Source     string                `json:"source,omitempty"`
-	Hint       string                `json:"hint,omitempty"`
+	Hint       referenceHint         `json:"hint,omitempty"`
 	RateLimit  *githubRateLimit      `json:"rateLimit,omitempty"`
 	Counts     *githubCounts         `json:"counts,omitempty"`
 	Error      *ReferenceSearchError `json:"error,omitempty"`
@@ -95,11 +86,11 @@ func (s *SoloService) SearchLaunchReferences(ctx context.Context, user, agentNam
 
 func (s *SoloService) searchReferences(ctx context.Context, row *models.SoloSession, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
 	switch q.Lane {
-	case "solo":
+	case string(models.ReferenceSearchLaneSolo):
 		return s.searchSoloReferences(row, q)
-	case "github", "discussion":
+	case string(models.ReferenceSearchLaneGitHub), string(models.ReferenceSearchLaneDiscussion):
 		return s.searchGitHubReferences(ctx, row, q), nil
-	case "artifact":
+	case string(models.ReferenceSearchLaneArtifact):
 		return (&ArtifactService{db: s.db}).searchArtifactReferences(ctx, q)
 	}
 	return ReferenceSearchResult{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceLaneInvalid, "unsupported reference search lane %q",
@@ -112,7 +103,7 @@ func (s *SoloService) searchSoloReferences(row *models.SoloSession, q ReferenceS
 		Where("user_id = ? AND id <> ?", row.UserID, row.ID)
 	if term := strings.TrimSpace(q.Query); term != "" {
 		match := "title LIKE ? ESCAPE ?"
-		if db.Name() == "postgres" {
+		if db.Name() == gormDialectPostgres {
 			match = `title COLLATE "C" ILIKE ? ESCAPE ?`
 		}
 		db = db.Where(match, "%"+escapeLikePattern(term)+"%", `\`)
@@ -122,7 +113,7 @@ func (s *SoloService) searchSoloReferences(row *models.SoloSession, q ReferenceS
 		Offset((page - 1) * soloReferencePageSize).Limit(soloReferencePageSize + 1).Find(&rows).Error; err != nil {
 		return ReferenceSearchResult{}, err
 	}
-	res := ReferenceSearchResult{Lane: "solo", Source: "search"}
+	res := ReferenceSearchResult{Lane: "solo", Source: string(referenceSearchSourceSearch)}
 	if len(rows) > soloReferencePageSize {
 		rows = rows[:soloReferencePageSize]
 		res.NextPage = page + 1
@@ -150,7 +141,7 @@ func (s *SoloService) searchGitHubReferences(ctx context.Context, row *models.So
 	}
 	client := s.githubClient()
 	search := client.Search
-	if q.Lane == "discussion" {
+	if q.Lane == string(models.ReferenceSearchLaneDiscussion) {
 		search = client.searchDiscussions
 	}
 	found, err := search(ctx, req)

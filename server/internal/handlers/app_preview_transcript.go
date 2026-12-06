@@ -14,7 +14,6 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -46,11 +45,11 @@ type previewMainHistory struct {
 
 // Public reply facts deliberately omit model-configuration and operation IDs.
 type previewReplyExecution struct {
-	AgentName       string `json:"agentName"`
-	Backend         string `json:"backend"`
-	ModelID         string `json:"modelId,omitempty"`
-	ReasoningEffort string `json:"reasoningEffort,omitempty"`
-	StartedAt       string `json:"startedAt,omitempty"`
+	AgentName       string            `json:"agentName"`
+	Backend         models.AcpBackend `json:"backend"`
+	ModelID         string            `json:"modelId,omitempty"`
+	ReasoningEffort string            `json:"reasoningEffort,omitempty"`
+	StartedAt       string            `json:"startedAt,omitempty"`
 }
 
 func previewExecution(source *models.ChatExecution) *previewReplyExecution {
@@ -88,7 +87,7 @@ func previewWorkflowQueue(state engine.PublicDialogueState) []previewQueuedItem 
 	})
 	queue := []previewQueuedItem{}
 	for _, turn := range turns {
-		if turn.Phase != "queued" || turn.Item == nil {
+		if turn.Phase != engine.DialogueTurnQueued || turn.Item == nil {
 			continue
 		}
 		item := previewQueuedItem{ID: turn.TurnID, Text: turn.Item.Text, Annotations: turn.Item.Annotations}
@@ -104,7 +103,7 @@ func previewWorkflowQueue(state engine.PublicDialogueState) []previewQueuedItem 
 // Raw ACP frames and tool arguments/outputs never cross the public boundary.
 func (h *Handlers) appPreviewMainHistory(link *models.GateShareLink, sb models.Sandbox) (*previewMainHistory, error) {
 	out := &previewMainHistory{Rows: []sharedPreviewRow{}, Queue: []previewQueuedItem{}, language: h.Preview.SandboxAgentLanguage(sb)}
-	if sb.Purpose == services.SandboxPurposeSolo {
+	if sb.Purpose == models.SandboxPurposeSolo {
 		if h.Solo == nil {
 			return nil, errPreviewMainServiceUnavailable
 		}
@@ -127,7 +126,7 @@ func (h *Handlers) appPreviewMainHistory(link *models.GateShareLink, sb models.S
 		}
 		out.Busy = state.Busy
 		for _, turn := range state.Turns {
-			if turn.Phase == "running" {
+			if turn.Phase == engine.DialogueTurnRunning {
 				out.ActiveTurnID = turn.TurnID
 				break
 			}
@@ -139,7 +138,7 @@ func (h *Handlers) appPreviewMainHistory(link *models.GateShareLink, sb models.S
 			item := sharedPreviewRow{ID: row.ID, Role: row.Role, Text: row.Text, At: row.At,
 				Streaming: row.Streaming, Thought: row.Thought, Parts: row.Parts, Tools: row.Tools,
 				Interrupted: row.Interrupted, Annotations: row.Annotations, ContextCommand: row.ContextCommand}
-			if row.Role == "agent" {
+			if row.Role == string(models.ReactMessageRoleAgent) {
 				item.Execution = previewExecution(source.Execution)
 				item.Usage = models.CloneTokenUsage(source.Usage)
 				item.UsageByModel = models.CloneTokenUsageByModel(source.UsageByModel)
@@ -160,21 +159,21 @@ func (h *Handlers) appPreviewMainHistory(link *models.GateShareLink, sb models.S
 }
 
 func previewSoloRow(l lang.Tag, message models.SoloMessage) sharedPreviewRow {
-	row := sharedPreviewRow{ID: message.ID, Role: message.Role, Text: message.Content,
+	row := sharedPreviewRow{ID: message.ID, Role: string(message.Role), Text: message.Content,
 		Streaming: strings.HasPrefix(message.ID, "live:"), Annotations: gateshare.SanitizeAnnotations(message.Annotations),
-		Interrupted: message.Status == "stopped"}
-	if message.Role == "system" {
+		Interrupted: message.Status == models.SoloMessageStatusStopped}
+	if message.Role == models.SoloMessageRoleSystem {
 		switch message.Status {
-		case "context_new":
+		case models.SoloMessageStatusContextNew:
 			row.ContextCommand = chatcmd.New
-		case "context_compact":
+		case models.SoloMessageStatusContextCompact:
 			row.ContextCommand = chatcmd.Compact
 		}
 	}
 	if !message.CreatedAt.IsZero() {
 		row.At = message.CreatedAt.Format(time.RFC3339Nano)
 	}
-	if message.Role == "assistant" {
+	if message.Role == models.SoloMessageRoleAssistant {
 		row.Execution = previewExecution(message.Execution)
 		row.Usage = models.CloneTokenUsage(message.Usage)
 		row.UsageByModel = models.CloneTokenUsageByModel(message.UsageByModel)
@@ -183,9 +182,9 @@ func previewSoloRow(l lang.Tag, message models.SoloMessage) sharedPreviewRow {
 		row.Parts = gateshare.SanitizeParts(models.PartsForReply(events, message.Content))
 		if len(row.Parts) == 0 {
 			for _, event := range gateshare.SanitizeLiveEvents(events) {
-				if event.Kind == "tool_call" {
+				if event.Kind == models.AcpKindToolCall {
 					row.Tools = append(row.Tools, models.ReactTool{Title: event.Title, Status: event.Status})
-				} else if event.Kind == "thought" {
+				} else if event.Kind == models.AcpKindThought {
 					row.Thought += event.Text
 				}
 			}

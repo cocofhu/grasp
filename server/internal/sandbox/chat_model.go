@@ -11,6 +11,8 @@ import (
 	"time"
 )
 
+const defaultChatID = "default"
+
 // chatModelTimeout bounds POST /api/model. The bridge restarts the coding
 // agent before it answers, which is slower than a plain chat-list call.
 const chatModelTimeout = 2 * time.Minute
@@ -88,7 +90,7 @@ func GetChatModelSettingsFor(ctx context.Context, host string, port int, passwor
 // A nil tier keeps the chat's current speed tier. It reports whether the chat
 // had to restart its coding agent.
 func (c *ACPClient) SetIndependentModelSettings(ctx context.Context, model, effort string, tier *string) (bool, error) {
-	if c.chatID == "" || c.chatID == "default" {
+	if c.chatID == "" || c.chatID == defaultChatID {
 		return false, fmt.Errorf("independent chat required")
 	}
 	settings, err := GetChatModelSettingsFor(ctx, c.host, c.port, c.password, c.chatID)

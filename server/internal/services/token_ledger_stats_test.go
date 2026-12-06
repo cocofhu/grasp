@@ -118,7 +118,7 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 		t.Fatalf("status+nodeType filter total=%d", failed.KPI.Total)
 	}
 	chat, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
-		Window: TokenStatsWindow7d, Timezone: "UTC", Now: now, Phase: models.TokenLedgerPhaseChat,
+		Window: TokenStatsWindow7d, Timezone: "UTC", Now: now, Phase: string(models.TokenLedgerPhaseChat),
 	})
 	if err != nil {
 		t.Fatal(err)

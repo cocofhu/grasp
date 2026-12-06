@@ -102,9 +102,9 @@ func (h *Handlers) credentialAdapters() []services.CredentialView {
 		for _, wf := range h.WF.List() {
 			for _, key := range h.APIKeys.List(wf.ID) {
 				out = append(out, services.CredentialView{
-					ID: "workflow:" + key.ID, Type: "workflow",
+					ID: "workflow:" + key.ID, Type: string(models.CredentialTypeWorkflow),
 					Name: key.Name, Target: wf.ID, TargetType: "workflow", TargetID: wf.ID,
-					Masked: key.KeyPrefix, Source: "workflow", Configured: true, Enabled: key.RevokedAt == nil,
+					Masked: key.KeyPrefix, Source: string(services.CredentialViewSourceWorkflow), Configured: true, Enabled: key.RevokedAt == nil,
 					RevokedAt: key.RevokedAt, CreatedAt: key.CreatedAt,
 				})
 			}
@@ -162,7 +162,7 @@ func (h *Handlers) RevokeCredential(c *gin.Context) {
 		return
 	}
 	h.recordAudit(services.AuditRecord{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: models.AuditOutcomeOK, Summary: "revoke credential"})
-	c.JSON(http.StatusOK, gin.H{"status": "revoked"})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusRevoked})
 }
 
 func (h *Handlers) ClearCredential(c *gin.Context) {
@@ -180,8 +180,10 @@ func (h *Handlers) ClearCredential(c *gin.Context) {
 		return
 	}
 	h.recordAudit(services.AuditRecord{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: models.AuditOutcomeOK, Summary: "clear credential"})
-	c.JSON(http.StatusOK, gin.H{"status": "cleared"})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusCleared})
 }
+
+const credentialRemoved = "removed"
 
 // RemoveCredential deletes a workspace credential row of any kind. It does not
 // replace ClearCredential: DELETE without the /account suffix still only wipes the secret.
@@ -200,19 +202,15 @@ func (h *Handlers) RemoveCredential(c *gin.Context) {
 		return
 	}
 	h.recordAudit(services.AuditRecord{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: models.AuditOutcomeOK, Summary: "remove credential"})
-	c.JSON(http.StatusOK, gin.H{"status": "removed"})
+	c.JSON(http.StatusOK, gin.H{"status": credentialRemoved})
 }
-
-// SecretsKeyMissingCode tells the UI to show a plain "server has no encryption
-// key" message instead of the operator-facing error text.
-const SecretsKeyMissingCode = "secrets_key_missing"
 
 func isSecretsKeyErr(err error) bool {
 	return errors.Is(err, crypto.ErrNoSecretsKey) || errors.Is(err, crypto.ErrInvalidSecretsKey)
 }
 
 func writeSecretsKeyErr(c *gin.Context, err error) {
-	c.JSON(http.StatusPreconditionFailed, gin.H{"error": err.Error(), "code": SecretsKeyMissingCode})
+	writeError(c, apperr.Wrap(err, http.StatusPreconditionFailed, apperr.SecretsKeyMissing, "server secrets key is missing or invalid", nil))
 }
 
 func writeCredentialErr(c *gin.Context, err error) {
@@ -223,7 +221,7 @@ func writeCredentialErr(c *gin.Context, err error) {
 		if errors.As(err, &taken) {
 			alias = taken.Alias
 		}
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "alias_taken", "alias": alias})
+		writeError(c, apperr.Wrap(err, http.StatusConflict, apperr.AliasTaken, err.Error(), map[string]any{"alias": alias}))
 	case errors.Is(err, models.ErrGitCredentialHost), errors.Is(err, services.ErrCredentialPurpose), errors.Is(err, services.ErrCredentialKnownHosts), errors.Is(err, services.ErrCredentialType), errors.Is(err, services.ErrCredentialName), errors.Is(err, services.ErrCredentialTarget), errors.Is(err, services.ErrCredentialEnvKey):
 		writeErrorStatus(c, http.StatusBadRequest, err)
 	case errors.Is(err, services.ErrCredentialNotFound):

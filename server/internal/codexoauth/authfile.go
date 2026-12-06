@@ -8,6 +8,8 @@ import (
 	"time"
 )
 
+const jsonNull = "null"
+
 // ErrNotAuthFile means the text is not a JSON object.
 var ErrNotAuthFile = errors.New("not a Codex auth.json object")
 
@@ -25,7 +27,7 @@ func ParseAuthFile(raw string) (*AuthFile, error) {
 		return nil, ErrNotAuthFile
 	}
 	a := &AuthFile{top: top, tokens: map[string]json.RawMessage{}}
-	if rawTokens, ok := top["tokens"]; ok && string(rawTokens) != "null" {
+	if rawTokens, ok := top["tokens"]; ok && string(rawTokens) != jsonNull {
 		if err := json.Unmarshal(rawTokens, &a.tokens); err != nil {
 			return nil, ErrNotAuthFile
 		}

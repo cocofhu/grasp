@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
 )
 
@@ -46,7 +47,7 @@ func DescribeMCPAudit(tool string, args map[string]any, resultText string, isErr
 	if isError {
 		s.Reason = auditShortError(args, resultText)
 		if s.Reason != "" {
-			if tool != "node_complete" {
+			if tool != string(toolNameNodeComplete) {
 				s.Text += " failed"
 			}
 			s.Text += " · " + s.Reason
@@ -61,30 +62,30 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 		return MCPAuditSummary{Text: strings.TrimSpace(label + " " + detail), Action: key, Detail: clipAuditRunes(detail, auditSummaryMaxRunes)}
 	}
 	switch tool {
-	case "read_artifact":
+	case string(toolNameReadArtifact):
 		return action(tool, "read artifact", whitelistArg(args, "name"))
-	case "write_artifact":
+	case string(toolNameWriteArtifact):
 		return action(tool, "write artifact", whitelistArg(args, "name"))
-	case "list_artifacts":
+	case string(toolNameListArtifacts):
 		return action(tool, "list artifacts", "")
-	case "node_complete":
+	case string(toolNameNodeComplete):
 		if st := whitelistArg(args, "status"); st != "" {
 			return action("node_complete_status", "complete node ·", st)
 		}
 		return action(tool, "complete node", "")
-	case "ask_question":
+	case models.ToolAskQuestion:
 		return action(tool, "ask question", "")
-	case "ask_form":
+	case models.ToolAskForm:
 		return action(tool, "ask form", "")
-	case "list_run_history":
+	case string(toolNameListRunHistory):
 		return action(tool, "read run history", "")
-	case "get_history":
+	case string(toolNameGetHistory):
 		return action(tool, "read session history", "")
-	case "read_reference":
+	case string(toolNameReadReference):
 		return action(tool, "read reference", whitelistArg(args, "ref"))
-	case "get_history_detail":
+	case string(toolNameGetHistoryDetail):
 		return action(tool, "read history detail", whitelistArg(args, "node_id"))
-	case "set_preview":
+	case models.ToolSetPreview:
 		if label := whitelistArg(args, "label"); label != "" {
 			return action("set_preview_label", "register preview ·", label)
 		}
@@ -92,17 +93,17 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 			return action("set_preview_port", "register preview · port", port)
 		}
 		return action(tool, "register preview", "")
-	case "page_state":
+	case string(toolNamePageState):
 		return action(tool, "read preview page", "")
-	case "page_click":
+	case string(toolNamePageClick):
 		return action(tool, "click preview element", "")
-	case "page_input":
+	case string(toolNamePageInput):
 		return action(tool, "fill preview input", "")
-	case "page_select":
+	case string(toolNamePageSelect):
 		return action(tool, "select preview option", "")
-	case "page_scroll":
+	case string(toolNamePageScroll):
 		return action(tool, "scroll preview page", "")
-	case "update_plan_status":
+	case models.ToolUpdatePlanStatus:
 		if st := whitelistArg(args, "status"); st != "" {
 			return action("update_plan_status_value", "update plan status ·", st)
 		}
@@ -111,9 +112,9 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 	op, stem, _ := strings.Cut(tool, "_")
 	if meta, ok := auditConclusionByStem[stem]; ok {
 		switch op {
-		case "get":
+		case string(auditConclusionVerbGet):
 			return action(tool, "read "+meta.object, "")
-		case "set":
+		case string(auditConclusionVerbSet):
 			return action(tool, "write "+meta.object, meta.artifact)
 		}
 	}
@@ -123,7 +124,7 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 // whitelistArg reads a single scalar from the allow-listed keys only.
 func whitelistArg(args map[string]any, key string) string {
 	switch key {
-	case "name", "status", "error", "message", "port", "label", "node_id", "ref":
+	case string(auditScalarArgName), string(auditScalarArgStatus), string(auditScalarArgError), string(auditScalarArgMessage), string(auditScalarArgPort), string(auditScalarArgLabel), string(auditScalarArgNodeID), string(auditScalarArgRef):
 	default:
 		return ""
 	}

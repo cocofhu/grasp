@@ -52,13 +52,13 @@ func SystemActor() AuditActor {
 // AuditRecord is the input for a single append-only event.
 type AuditRecord struct {
 	Actor        AuditActor
-	CallerKind   string // member | apikey | system | external; empty → inferred from Actor
+	CallerKind   models.CallerKind // empty → inferred from Actor
 	Action       string
 	ResourceType string
 	ResourceID   string
 	RunID        string // first-class; empty → inferred from resource/payload
 	NodeID       string // first-class; empty → inferred from payload
-	Outcome      string
+	Outcome      models.AuditOutcome
 	Summary      string
 	Payload      map[string]any
 	OccurredAt   time.Time // zero → now
@@ -106,12 +106,12 @@ func (s *AuditService) Record(rec AuditRecord) {
 	}
 }
 
-func resolveCallerKind(explicit string, actor AuditActor) string {
-	switch strings.TrimSpace(explicit) {
+func resolveCallerKind(explicit models.CallerKind, actor AuditActor) models.CallerKind {
+	switch kind := models.CallerKind(strings.TrimSpace(string(explicit))); kind {
 	case models.CallerKindMember, models.CallerKindAPIKey, models.CallerKindSystem, models.CallerKindExternal:
-		return strings.TrimSpace(explicit)
+		return kind
 	}
-	if actor.Unattributable || actor.Username == "" || actor.Username == "system" {
+	if actor.Unattributable || actor.Username == "" || actor.Username == string(auditActorNameSystem) {
 		return models.CallerKindSystem
 	}
 	return models.CallerKindMember
@@ -423,7 +423,7 @@ func (s *AuditService) listFacetResources(f AuditListFilter) ([]AuditFacetResour
 }
 
 func auditLikeClause(db *gorm.DB) string {
-	if db.Name() == "postgres" {
+	if db.Name() == gormDialectPostgres {
 		// Match SQLite's ASCII case folding and treat backslashes as text.
 		return ` COLLATE "C" ILIKE ? ESCAPE ''`
 	}

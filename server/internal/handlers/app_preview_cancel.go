@@ -6,7 +6,6 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -33,7 +32,7 @@ func (h *Handlers) PublicAppPreviewMainCancel(c *gin.Context) {
 		writeLegacyError(c, apperr.New(http.StatusBadRequest, apperr.PreviewTurnInvalid, "Specify a valid turn to stop", nil), "invalid_turn", nil)
 		return
 	}
-	if sb.Purpose == services.SandboxPurposeSolo {
+	if sb.Purpose == models.SandboxPurposeSolo {
 		if h.Solo == nil {
 			writeLegacyError(c, errSoloUnavailable, "unavailable", nil)
 			return

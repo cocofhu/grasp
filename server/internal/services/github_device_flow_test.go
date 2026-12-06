@@ -216,8 +216,8 @@ func TestGitHubDeviceFlowSlowDownWidensInterval(t *testing.T) {
 func TestGitHubDeviceFlowTerminalErrors(t *testing.T) {
 	for _, tc := range []struct {
 		reply  map[string]any
-		status string
-		code   string
+		status GitHubDeviceStatus
+		code   DeviceLoginError
 	}{
 		{map[string]any{"error": "access_denied"}, GitHubDeviceDenied, ""},
 		{map[string]any{"error": "expired_token"}, GitHubDeviceExpired, ""},

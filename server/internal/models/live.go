@@ -34,33 +34,6 @@ func LiveVariantsEnabled(caps *AgentCapabilities) bool {
 	return LiveNodeSupported(caps)
 }
 
-// Live variant session states. A session moves generating → ready, may loop
-// through refining → ready, and ends accepted | discarded. failed can be
-// retried (generate/refine/discard). Steer sessions (whole-page edits, no
-// variants) end in done.
-const (
-	LiveStateGenerating = "generating"
-	LiveStateReady      = "ready"
-	LiveStateRefining   = "refining"
-	LiveStateAccepting  = "accepting"
-	LiveStateDiscarding = "discarding"
-	LiveStateAccepted   = "accepted"
-	LiveStateDiscarded  = "discarded"
-	LiveStateFailed     = "failed"
-	LiveStateDone       = "done"
-)
-
-// Live ops the page (or the drawer card) sends.
-const (
-	LiveOpGenerate    = "generate"
-	LiveOpInsert      = "insert"
-	LiveOpSteer       = "steer"
-	LiveOpRefine      = "refine"
-	LiveOpAccept      = "accept"
-	LiveOpDiscard     = "discard"
-	LiveOpMountFailed = "mount_failed"
-)
-
 // LiveMarkerAttr is the wrapper attribute every Live preview writes into
 // source. It must never reach a commit.
 const LiveMarkerAttr = "data-grasp-live"
@@ -84,19 +57,19 @@ const (
 
 // LiveActions are the design actions the page offers. freeform means the
 // user's own words drive the brief.
-var LiveActions = map[string]prompts.Key{
-	"freeform":  prompts.LiveActionFreeform,
-	"bolder":    prompts.LiveActionBolder,
-	"quieter":   prompts.LiveActionQuieter,
-	"polish":    prompts.LiveActionPolish,
-	"typeset":   prompts.LiveActionTypeset,
-	"colorize":  prompts.LiveActionColorize,
-	"layout":    prompts.LiveActionLayout,
-	"distill":   prompts.LiveActionDistill,
-	"adapt":     prompts.LiveActionAdapt,
-	"animate":   prompts.LiveActionAnimate,
-	"delight":   prompts.LiveActionDelight,
-	"overdrive": prompts.LiveActionOverdrive,
+var LiveActions = map[LiveAction]prompts.Key{
+	LiveActionFreeform:  prompts.LiveActionFreeform,
+	LiveActionBolder:    prompts.LiveActionBolder,
+	LiveActionQuieter:   prompts.LiveActionQuieter,
+	LiveActionPolish:    prompts.LiveActionPolish,
+	LiveActionTypeset:   prompts.LiveActionTypeset,
+	LiveActionColorize:  prompts.LiveActionColorize,
+	LiveActionLayout:    prompts.LiveActionLayout,
+	LiveActionDistill:   prompts.LiveActionDistill,
+	LiveActionAdapt:     prompts.LiveActionAdapt,
+	LiveActionAnimate:   prompts.LiveActionAnimate,
+	LiveActionDelight:   prompts.LiveActionDelight,
+	LiveActionOverdrive: prompts.LiveActionOverdrive,
 }
 
 var liveSIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{6,64}$`)
@@ -114,21 +87,21 @@ type LiveVariant struct {
 // on which node, and where it stands. The page rebuilds its UI from source
 // markers; this row drives the chat card, dedupe and the confirm gate.
 type LiveSession struct {
-	ID       string        `gorm:"primaryKey;size:64" json:"sid"`
-	RunID    string        `gorm:"index:idx_live_run_node;size:64;not null" json:"runId"`
-	NodeID   string        `gorm:"index:idx_live_run_node;size:128;not null" json:"nodeId"`
-	Owner    string        `gorm:"size:128" json:"-"`
-	Mode     string        `gorm:"size:16" json:"mode"` // replace | insert | steer
-	Action   string        `gorm:"size:32" json:"action,omitempty"`
-	Prompt   string        `json:"prompt,omitempty"`
-	Count    int           `json:"count,omitempty"`
-	Selector string        `json:"selector,omitempty"`
-	Summary  string        `json:"summary,omitempty"` // tag + visible text
-	URL      string        `json:"url,omitempty"`
-	State    string        `gorm:"size:16;index" json:"state"`
-	File     string        `json:"file,omitempty"`
-	Variants []LiveVariant `gorm:"serializer:json" json:"variants,omitempty"`
-	Selected int           `json:"selected,omitempty"`
+	ID       string          `gorm:"primaryKey;size:64" json:"sid"`
+	RunID    string          `gorm:"index:idx_live_run_node;size:64;not null" json:"runId"`
+	NodeID   string          `gorm:"index:idx_live_run_node;size:128;not null" json:"nodeId"`
+	Owner    string          `gorm:"size:128" json:"-"`
+	Mode     LiveSessionMode `gorm:"size:16" json:"mode"` // replace | insert | steer
+	Action   LiveAction      `gorm:"size:32" json:"action,omitempty"`
+	Prompt   string          `json:"prompt,omitempty"`
+	Count    int             `json:"count,omitempty"`
+	Selector string          `json:"selector,omitempty"`
+	Summary  string          `json:"summary,omitempty"` // tag + visible text
+	URL      string          `json:"url,omitempty"`
+	State    LiveState       `gorm:"size:16;index" json:"state"`
+	File     string          `json:"file,omitempty"`
+	Variants []LiveVariant   `gorm:"serializer:json" json:"variants,omitempty"`
+	Selected int             `json:"selected,omitempty"`
 	// FinalParams is the immutable parameter snapshot used for adoption.
 	FinalParams map[string]any `gorm:"serializer:json" json:"-"`
 	RetryAccept bool           `json:"retryAccept,omitempty"`
@@ -146,7 +119,7 @@ type LiveSession struct {
 func (s *LiveSession) Open() bool { return LiveStateOpen(s.State) }
 
 // LiveStateOpen reports whether state is non-terminal.
-func LiveStateOpen(state string) bool {
+func LiveStateOpen(state LiveState) bool {
 	switch state {
 	case LiveStateAccepted, LiveStateDiscarded, LiveStateDone:
 		return false
@@ -194,7 +167,7 @@ type LiveMarkTarget struct {
 // LiveMark represents a user's drawn region or pinned note. Its target text
 // comes from the preview DOM and is only evidence for locating source.
 type LiveMark struct {
-	Kind    string           `json:"kind"`
+	Kind    LiveMarkKind     `json:"kind"`
 	Points  []LivePoint      `json:"points"`
 	Text    string           `json:"text,omitempty"`
 	Targets []LiveMarkTarget `json:"targets,omitempty"`
@@ -202,15 +175,15 @@ type LiveMark struct {
 
 // LiveEvent is one Live request from the page or the drawer card.
 type LiveEvent struct {
-	Op       string         `json:"op"`
+	Op       LiveOp         `json:"op"`
 	SID      string         `json:"sid"`
-	Scope    string         `json:"scope,omitempty"` // page: chat generation without a picked element
-	Action   string         `json:"action,omitempty"`
+	Scope    LiveScope      `json:"scope,omitempty"` // page: chat generation without a picked element
+	Action   LiveAction     `json:"action,omitempty"`
 	Prompt   string         `json:"prompt,omitempty"`
 	Count    int            `json:"count,omitempty"`
 	Element  *LiveElement   `json:"element,omitempty"`
 	URL      string         `json:"url,omitempty"`
-	Position string         `json:"position,omitempty"` // insert: before | after
+	Position LivePosition   `json:"position,omitempty"` // insert: before | after
 	Variant  int            `json:"variant,omitempty"`  // accept / refine target
 	Params   map[string]any `json:"params,omitempty"`   // accept: final knob values
 	Notes    []string       `json:"notes,omitempty"`    // annotations on the element
@@ -233,7 +206,7 @@ type LiveCtx struct {
 // chat can render a Live card for it.
 type LiveRef struct {
 	SID     string `json:"sid"`
-	Op      string `json:"op"`
+	Op      LiveOp `json:"op"`
 	Variant int    `json:"variant,omitempty"`
 	// Prompt is what the user typed for this request, shown on the card.
 	Prompt string `json:"prompt,omitempty"`
@@ -247,7 +220,7 @@ const liveRefPromptMax = 200
 // NewLiveRef is the chat reference for a Live event on session sid.
 func NewLiveRef(ev LiveEvent, sid string) *LiveRef {
 	ref := &LiveRef{SID: sid, Op: ev.Op, Variant: ev.Variant}
-	if ev.Op == LiveOpGenerate && ev.Scope == "page" {
+	if ev.Op == LiveOpGenerate && ev.Scope == LiveScopePage {
 		return ref // The message text is the user's own brief.
 	}
 	ref.Prompt = clipRunes(strings.TrimSpace(ev.Prompt), liveRefPromptMax)
@@ -258,19 +231,19 @@ func NewLiveRef(ev LiveEvent, sid string) *LiveRef {
 // Normalize clips free text and validates the event shape. It does not look
 // at session state (see NextLiveState).
 func (ev *LiveEvent) Normalize(l lang.Tag) error {
-	ev.Op = strings.TrimSpace(ev.Op)
+	ev.Op = LiveOp(strings.TrimSpace(string(ev.Op)))
 	ev.SID = strings.TrimSpace(ev.SID)
-	ev.Scope = strings.TrimSpace(ev.Scope)
+	ev.Scope = LiveScope(strings.TrimSpace(string(ev.Scope)))
 	if !ValidLiveSID(ev.SID) {
 		return prompts.NewError(prompts.LiveSidInvalid, nil)
 	}
-	if ev.Scope != "" && (ev.Scope != "page" || ev.Op != LiveOpGenerate) {
+	if ev.Scope != LiveScopeUnset && (ev.Scope != LiveScopePage || ev.Op != LiveOpGenerate) {
 		return prompts.NewError(prompts.LivePageScopeGenerateOnly, nil)
 	}
-	if ev.Scope != "page" {
+	if ev.Scope != LiveScopePage {
 		ev.Replace = false
 	}
-	if ev.Scope == "page" && len([]rune(strings.TrimSpace(ev.Prompt))) > livePromptMax {
+	if ev.Scope == LiveScopePage && len([]rune(strings.TrimSpace(ev.Prompt))) > livePromptMax {
 		return prompts.NewError(prompts.LivePagePromptTooLong, prompts.Args{"Max": livePromptMax})
 	}
 	ev.Prompt = clipRunes(strings.TrimSpace(ev.Prompt), livePromptMax)
@@ -301,19 +274,19 @@ func (ev *LiveEvent) Normalize(l lang.Tag) error {
 	}
 	switch ev.Op {
 	case LiveOpGenerate, LiveOpInsert:
-		if ev.Scope == "page" && ev.Prompt == "" {
+		if ev.Scope == LiveScopePage && ev.Prompt == "" {
 			return prompts.NewError(prompts.LivePagePromptRequired, nil)
 		}
-		if (ev.Scope != "page" || ev.Element != nil) && (ev.Element == nil || ev.Element.Selector == "") {
+		if (ev.Scope != LiveScopePage || ev.Element != nil) && (ev.Element == nil || ev.Element.Selector == "") {
 			return prompts.NewError(prompts.LiveElementRequired, nil)
 		}
-		if ev.Action == "" {
-			ev.Action = "freeform"
+		if ev.Action == LiveActionUnset {
+			ev.Action = LiveActionFreeform
 		}
 		if _, ok := LiveActions[ev.Action]; !ok {
 			return prompts.NewError(prompts.LiveActionUnknown, prompts.Args{"Action": ev.Action})
 		}
-		if ev.Action == "freeform" && ev.Prompt == "" && len(ev.Notes) == 0 && !liveMarksHaveText(marks) {
+		if ev.Action == LiveActionFreeform && ev.Prompt == "" && len(ev.Notes) == 0 && !liveMarksHaveText(marks) {
 			return prompts.NewError(prompts.LiveEffectRequired, nil)
 		}
 		if ev.Count == 0 {
@@ -322,7 +295,7 @@ func (ev *LiveEvent) Normalize(l lang.Tag) error {
 		if ev.Count < LiveMinVariants || ev.Count > LiveMaxVariants {
 			return prompts.NewError(prompts.LiveVariantCountRange, prompts.Args{"Min": LiveMinVariants, "Max": LiveMaxVariants})
 		}
-		if ev.Op == LiveOpInsert && ev.Position != "before" && ev.Position != "after" {
+		if ev.Op == LiveOpInsert && ev.Position != LivePositionBefore && ev.Position != LivePositionAfter {
 			return prompts.NewError(prompts.LivePositionInvalid, nil)
 		}
 	case LiveOpSteer:
@@ -391,40 +364,40 @@ var ErrLiveDuplicate = apperr.New(http.StatusConflict, apperr.LiveDuplicate, "th
 // NextLiveState returns the state a session moves to when op arrives.
 // cur is "" for a new session. ErrLiveDuplicate is returned for a repeat of
 // the transition already under way.
-func NextLiveState(cur, op string) (string, error) {
+func NextLiveState(cur LiveState, op LiveOp) (LiveState, error) {
 	switch op {
 	case LiveOpGenerate, LiveOpInsert:
-		if cur == "" {
+		if cur == LiveStateUnset {
 			return LiveStateGenerating, nil
 		}
 		if cur == LiveStateGenerating {
-			return "", ErrLiveDuplicate
+			return LiveStateUnset, ErrLiveDuplicate
 		}
-		return "", prompts.NewError(prompts.LiveSessionStarted, nil)
+		return LiveStateUnset, prompts.NewError(prompts.LiveSessionStarted, nil)
 	case LiveOpSteer:
-		if cur == "" || cur == LiveStateFailed {
+		if cur == LiveStateUnset || cur == LiveStateFailed {
 			return LiveStateGenerating, nil
 		}
-		return "", ErrLiveDuplicate
+		return LiveStateUnset, ErrLiveDuplicate
 	}
 	switch cur {
-	case "":
-		return "", prompts.NewError(prompts.LiveSessionMissing, nil)
+	case LiveStateUnset:
+		return LiveStateUnset, prompts.NewError(prompts.LiveSessionMissing, nil)
 	case LiveStateAccepted, LiveStateDiscarded, LiveStateDone:
 		if (op == LiveOpAccept && cur == LiveStateAccepted) || (op == LiveOpDiscard && cur == LiveStateDiscarded) {
-			return "", ErrLiveDuplicate
+			return LiveStateUnset, ErrLiveDuplicate
 		}
-		return "", prompts.NewError(prompts.LiveSessionEnded, nil)
+		return LiveStateUnset, prompts.NewError(prompts.LiveSessionEnded, nil)
 	case LiveStateAccepting:
 		if op == LiveOpAccept {
-			return "", ErrLiveDuplicate
+			return LiveStateUnset, ErrLiveDuplicate
 		}
-		return "", prompts.NewError(prompts.LiveAcceptingWait, nil)
+		return LiveStateUnset, prompts.NewError(prompts.LiveAcceptingWait, nil)
 	case LiveStateDiscarding:
 		if op == LiveOpDiscard {
-			return "", ErrLiveDuplicate
+			return LiveStateUnset, ErrLiveDuplicate
 		}
-		return "", prompts.NewError(prompts.LiveDiscardingWait, nil)
+		return LiveStateUnset, prompts.NewError(prompts.LiveDiscardingWait, nil)
 	}
 	switch op {
 	case LiveOpDiscard:
@@ -433,21 +406,21 @@ func NextLiveState(cur, op string) (string, error) {
 		return LiveStateRefining, nil
 	case LiveOpAccept:
 		if cur != LiveStateReady && cur != LiveStateFailed {
-			return "", prompts.NewError(prompts.LiveVariantsNotReady, nil)
+			return LiveStateUnset, prompts.NewError(prompts.LiveVariantsNotReady, nil)
 		}
 		return LiveStateAccepting, nil
 	case LiveOpRefine:
 		if cur == LiveStateGenerating || cur == LiveStateRefining {
-			return "", prompts.NewError(prompts.LiveVariantsGenerating, nil)
+			return LiveStateUnset, prompts.NewError(prompts.LiveVariantsGenerating, nil)
 		}
 		return LiveStateRefining, nil
 	}
-	return "", prompts.NewError(prompts.LiveOpUnknown, prompts.Args{"Op": op})
+	return LiveStateUnset, prompts.NewError(prompts.LiveOpUnknown, prompts.Args{"Op": op})
 }
 
 // LiveReportStates are the states the agent may report through live_update,
 // keyed by the session state they are valid from.
-var liveReportFrom = map[string][]string{
+var liveReportFrom = map[LiveState][]LiveState{
 	LiveStateRefining:  {LiveStateReady, LiveStateFailed, LiveStateRefining},
 	LiveStateAccepting: {LiveStateReady, LiveStateRefining, LiveStateAccepting, LiveStateFailed},
 	LiveStateReady:     {LiveStateGenerating, LiveStateRefining, LiveStateReady, LiveStateFailed},
@@ -458,7 +431,7 @@ var liveReportFrom = map[string][]string{
 }
 
 // CheckLiveReport validates an agent-reported state against the current one.
-func CheckLiveReport(cur, next string) error {
+func CheckLiveReport(cur, next LiveState) error {
 	from, ok := liveReportFrom[next]
 	if !ok {
 		return prompts.NewError(prompts.LiveReportStateInvalid, prompts.Args{"State": next})
@@ -472,11 +445,11 @@ func CheckLiveReport(cur, next string) error {
 }
 
 // LiveActionLabel returns the display name of action.
-func LiveActionLabel(l lang.Tag, action string) string {
+func LiveActionLabel(l lang.Tag, action LiveAction) string {
 	if key, ok := LiveActions[action]; ok {
 		return prompts.Text(l, key, nil)
 	}
-	return action
+	return string(action)
 }
 
 // LiveSummary is a short human description of a picked element.
@@ -510,13 +483,13 @@ func LiveEventText(l lang.Tag, ev LiveEvent, sess *LiveSession) string {
 	}
 	switch ev.Op {
 	case LiveOpGenerate:
-		if ev.Scope == "page" {
+		if ev.Scope == LiveScopePage {
 			return ev.Prompt // Preserve the chat brief; the Live card supplies its status.
 		}
 		return withPrompt(prompts.Text(l, prompts.LiveEventGenerate, prompts.Args{"Action": LiveActionLabel(l, ev.Action), "Count": ev.Count, "Target": target}))
 	case LiveOpInsert:
 		pos := prompts.Text(l, prompts.LiveAfter, nil)
-		if ev.Position == "before" {
+		if ev.Position == LivePositionBefore {
 			pos = prompts.Text(l, prompts.LiveBefore, nil)
 		}
 		return withPrompt(prompts.Text(l, prompts.LiveEventInsert, prompts.Args{"Target": target, "Position": pos, "Count": ev.Count}))
@@ -546,7 +519,7 @@ func RenderLiveEvent(l lang.Tag, ev LiveEvent, sess *LiveSession) string {
 	switch ev.Op {
 	case LiveOpGenerate, LiveOpInsert:
 		fmt.Fprintf(&b, "- action: %s(%s)\n- count: %d\n", ev.Action, LiveActionLabel(l, ev.Action), ev.Count)
-		if ev.Scope == "page" {
+		if ev.Scope == LiveScopePage {
 			b.WriteString(prompts.Text(l, prompts.LivePageScope, nil))
 		}
 		if ev.Op == LiveOpInsert {
@@ -614,11 +587,11 @@ func NormalizeLiveMarks(marks []LiveMark) ([]LiveMark, error) {
 	}
 	out := make([]LiveMark, 0, len(marks))
 	for _, mark := range marks {
-		if mark.Kind != "draw" && mark.Kind != "note" {
+		if mark.Kind != LiveMarkKindDraw && mark.Kind != LiveMarkKindNote {
 			return nil, prompts.NewError(prompts.LiveMarkKindUnknown, nil)
 		}
 		n := len(mark.Points)
-		if n > liveMaxPoints || (mark.Kind == "note" && n != 1) || (mark.Kind == "draw" && n < 2) {
+		if n > liveMaxPoints || (mark.Kind == LiveMarkKindNote && n != 1) || (mark.Kind == LiveMarkKindDraw && n < 2) {
 			return nil, prompts.NewError(prompts.LiveMarkPointsInvalid, nil)
 		}
 		if len(mark.Targets) > liveMaxTargets {
@@ -657,7 +630,7 @@ func writeLiveMarks(l lang.Tag, b *strings.Builder, marks []LiveMark) {
 	b.WriteString(prompts.Text(l, prompts.LiveMarksHeader, nil))
 	for i, mark := range marks {
 		kind := prompts.Text(l, prompts.LiveMarkDraw, nil)
-		if mark.Kind == "note" {
+		if mark.Kind == LiveMarkKindNote {
 			kind = prompts.Text(l, prompts.LiveMarkNote, nil)
 		}
 		b.WriteString(prompts.Text(l, prompts.LiveMarkLine, prompts.Args{"N": i + 1, "Kind": kind}))

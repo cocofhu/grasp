@@ -133,7 +133,7 @@ func (h *Handlers) StartRun(c *gin.Context) {
 		payload := map[string]any{
 			"workflowId": c.Param("id"),
 			"trigger":    trigger,
-			"priority":   models.PriorityLabel(run.Priority),
+			"priority":   models.PriorityLabelOf(run.Priority),
 			"runId":      run.ID,
 		}
 		if len(run.SandboxEnv) > 0 {
@@ -150,27 +150,18 @@ func (h *Handlers) StartRun(c *gin.Context) {
 			Payload:      payload,
 		})
 	}
-	c.JSON(http.StatusOK, gin.H{"id": run.ID, "status": run.Status, "priority": models.PriorityLabel(run.Priority)})
+	c.JSON(http.StatusOK, gin.H{"id": run.ID, "status": run.Status, "priority": models.PriorityLabelOf(run.Priority)})
 }
 
-var validRunStatuses = map[string]bool{
-	"running":       true,
-	"waiting_human": true,
-	"queued":        true,
-	"completed":     true,
-	"failed":        true,
-	"cancelled":     true,
-}
-
-func parseRunStatuses(raw string) []string {
+func parseRunStatuses(raw string) []models.RunStatus {
 	if raw == "" {
 		return nil
 	}
-	seen := make(map[string]bool)
-	var out []string
+	seen := make(map[models.RunStatus]bool)
+	var out []models.RunStatus
 	for _, part := range strings.Split(raw, ",") {
-		s := strings.TrimSpace(part)
-		if s != "" && validRunStatuses[s] && !seen[s] {
+		s := models.RunStatus(strings.TrimSpace(part))
+		if s.Valid() && !seen[s] {
 			seen[s] = true
 			out = append(out, s)
 		}
@@ -245,13 +236,13 @@ func (h *Handlers) ListRuns(c *gin.Context) {
 func parseRunListSort(sort, order string) (string, string) {
 	sort = strings.TrimSpace(sort)
 	order = strings.ToLower(strings.TrimSpace(order))
-	switch sort {
-	case "started_at", "priority", "last_activity":
+	switch models.RunListSort(sort) {
+	case models.RunListSortStartedAt, models.RunListSortPriority, models.RunListSortLastActivity:
 	default:
 		return "", ""
 	}
-	switch order {
-	case "asc", "desc":
+	switch models.RunListOrder(order) {
+	case models.RunListOrderAsc, models.RunListOrderDesc:
 		return sort, order
 	default:
 		return "", ""
@@ -289,7 +280,7 @@ func (h *Handlers) CancelRun(c *gin.Context) {
 		Summary:      "cancel run",
 		Payload:      map[string]any{"workflowId": run.WorkflowID, "runId": runID},
 	})
-	c.JSON(http.StatusOK, gin.H{"status": "cancelled"})
+	c.JSON(http.StatusOK, gin.H{"status": models.RunStatusCancelled})
 }
 
 // DeleteRun hard-deletes a completed/failed/cancelled run and its associated
@@ -308,7 +299,7 @@ func (h *Handlers) DeleteRun(c *gin.Context) {
 		}
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+	c.JSON(http.StatusOK, gin.H{"status": deletionResultDeleted})
 }
 
 type updateRunPriorityBody struct {
@@ -337,7 +328,7 @@ func (h *Handlers) UpdateRunPriority(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"id":       run.ID,
 		"status":   run.Status,
-		"priority": models.PriorityLabel(run.Priority),
+		"priority": models.PriorityLabelOf(run.Priority),
 	})
 }
 
@@ -501,8 +492,8 @@ func (h *Handlers) NodeEvents(c *gin.Context) {
 // running in the bridge; the UI offers Stop for busy. Auto (running) and
 // stopping states are never busy.
 func deriveCurrentNodeState(cn services.CurrentNode, sessionBusy func() bool) services.CurrentNode {
-	if cn.Mode == models.NodeModeManual && cn.State == engine.NodeStateWaitingHuman && sessionBusy() {
-		cn.State = engine.NodeStateBusy
+	if cn.Mode == models.NodeModeManual && cn.State == models.NodeStateWaitingHuman && sessionBusy() {
+		cn.State = models.NodeStateBusy
 	}
 	return cn
 }

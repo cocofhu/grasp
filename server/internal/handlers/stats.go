@@ -24,17 +24,17 @@ func parseGlobalTokenStatsQuery(c *gin.Context) (services.GlobalTokenStatsQuery,
 
 // parseTokenStatsQuery reads the shared stats filters. defaultWindow is used
 // only when the request omits window.
-func parseTokenStatsQuery(c *gin.Context, defaultWindow string) (services.GlobalTokenStatsQuery, bool) {
-	if strings.TrimSpace(defaultWindow) == "" {
+func parseTokenStatsQuery(c *gin.Context, defaultWindow services.TokenStatsWindow) (services.GlobalTokenStatsQuery, bool) {
+	if strings.TrimSpace(string(defaultWindow)) == "" {
 		defaultWindow = services.TokenStatsWindowAll
 	}
 	q := services.GlobalTokenStatsQuery{
-		Window:      c.DefaultQuery("window", defaultWindow),
+		Window:      services.TokenStatsWindow(c.DefaultQuery("window", string(defaultWindow))),
 		From:        strings.TrimSpace(c.Query("from")),
 		To:          strings.TrimSpace(c.Query("to")),
-		Granularity: strings.TrimSpace(c.Query("granularity")),
+		Granularity: services.TokenStatsBucket(strings.TrimSpace(c.Query("granularity"))),
 		Timezone:    c.Query("timezone"),
-		Source:      c.DefaultQuery("source", services.GlobalTokenStatsSourceAll),
+		Source:      services.GlobalTokenStatsSource(c.DefaultQuery("source", string(services.GlobalTokenStatsSourceAll))),
 		Status:      strings.TrimSpace(c.Query("status")),
 		Phase:       strings.TrimSpace(c.Query("phase")),
 		ModelKey:    strings.TrimSpace(c.Query("modelKey")),

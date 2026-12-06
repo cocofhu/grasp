@@ -29,7 +29,7 @@ var (
 // Keep the handler's status and the specific reason, including when it is wrapped.
 var serviceErrorCodes = []struct {
 	err  error
-	code string
+	code apperr.Code
 }{
 	{chatsession.ErrItemIDRequired, apperr.QueueItemIDRequired},
 	{chatsession.ErrItemIDsRequired, apperr.QueueOrderRequired},
@@ -202,7 +202,7 @@ func errorFrame(readerLanguage lang.Tag, err error) map[string]any {
 func writePublicError(c *gin.Context, err *apperr.Error, extra gin.H) {
 	legacy, ok := publicLegacyCodes[err.Code]
 	if !ok {
-		legacy = err.Code
+		legacy = string(err.Code)
 	}
 	writeLegacyError(c, err, legacy, extra)
 }
@@ -233,7 +233,7 @@ func writeCodedError(c *gin.Context, err *apperr.Error, extra gin.H) {
 
 // publicLegacyCodes keep the error field public pages and API clients have
 // always read for codes that were later split by meaning.
-var publicLegacyCodes = map[string]string{
+var publicLegacyCodes = map[apperr.Code]string{
 	apperr.ShareReplyDenied:        "permission_denied",
 	apperr.ShareLiveDenied:         "permission_denied",
 	apperr.ShareCancelDenied:       "permission_denied",

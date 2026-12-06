@@ -10,6 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -75,7 +76,7 @@ func (h *Handlers) serveArtifactVersion(c *gin.Context, id string, rev int, down
 func serveOpenedArtifact(c *gin.Context, file services.ArtifactFile, download bool) {
 	disposition := "inline"
 	media := file.MimeType
-	if download && file.Artifact.MimeType == "" && file.Artifact.Kind != "image" {
+	if download && file.Artifact.MimeType == "" && file.Artifact.Kind != models.ArtifactKindImage {
 		media = "application/octet-stream"
 	}
 	safeInline := media == "image/png" || media == "image/jpeg" || media == "image/webp" || media == "image/gif" || media == "application/pdf" || strings.HasPrefix(media, "video/") || strings.HasPrefix(media, "audio/") || media == "text/plain"

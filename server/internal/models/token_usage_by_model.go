@@ -10,13 +10,6 @@ const TokenUsageModelUnknown = "未知/未分桶"
 // TokenUsageModelUnknownDisplay is the default user-visible label when no workspace alias is set.
 const TokenUsageModelUnknownDisplay = "未知模型"
 
-// Source labels persisted on each model bucket.
-const (
-	TokenUsageSourceUpstream = "upstream"
-	TokenUsageSourceBridge   = "via ACP_BRIDGE_MODEL"
-	TokenUsageSourceUnknown  = "unknown"
-)
-
 // ModelTokenUsage is one model's four-component usage plus attribution.
 type ModelTokenUsage struct {
 	InputTokens      int64 `json:"inputTokens"`
@@ -24,7 +17,7 @@ type ModelTokenUsage struct {
 	CacheReadTokens  int64 `json:"cacheReadTokens"`
 	CacheWriteTokens int64 `json:"cacheWriteTokens"`
 	// Source: upstream | via ACP_BRIDGE_MODEL | unknown
-	Source string `json:"source,omitempty"`
+	Source ModelTokenUsageSource `json:"source,omitempty"`
 	// Filled is true when any portion of this bucket came from weak-key
 	// backfill via ACP_BRIDGE_MODEL (including when merged with a real key).
 	Filled bool `json:"filled,omitempty"`
@@ -52,8 +45,12 @@ type TokenUsageByModel map[string]ModelTokenUsage
 // IsWeakModelKey reports whether an upstream usage map key should be treated as
 // a weak key eligible for ACP_BRIDGE_MODEL backfill (default/unknown/empty).
 func IsWeakModelKey(key string) bool {
+	const (
+		upstreamDefaultModelKey = "default"
+		upstreamUnknownModelKey = "unknown"
+	)
 	k := strings.ToLower(strings.TrimSpace(key))
-	return k == "" || k == "default" || k == "unknown"
+	return k == "" || k == upstreamDefaultModelKey || k == upstreamUnknownModelKey
 }
 
 // AddTokenUsageByModel merges src into dst by model key (component-wise). nil
@@ -82,7 +79,7 @@ func AddTokenUsageByModel(dst, src TokenUsageByModel) TokenUsageByModel {
 	return dst
 }
 
-func mergeModelUsageSource(a, b string, filled bool) string {
+func mergeModelUsageSource(a, b ModelTokenUsageSource, filled bool) ModelTokenUsageSource {
 	if filled {
 		return TokenUsageSourceBridge
 	}
@@ -95,7 +92,7 @@ func mergeModelUsageSource(a, b string, filled bool) string {
 	if a == TokenUsageSourceBridge || b == TokenUsageSourceBridge {
 		return TokenUsageSourceBridge
 	}
-	if a != "" {
+	if a != TokenUsageSourceUnset {
 		return a
 	}
 	return b

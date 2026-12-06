@@ -18,6 +18,10 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+const (
+	loopbackHostLocalhost = "localhost"
+)
+
 type publicPreviewTicketBody struct {
 	Port    int    `json:"port"`
 	Purpose string `json:"purpose"`
@@ -48,13 +52,13 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
-	purpose := strings.TrimSpace(body.Purpose)
-	if purpose == "" {
-		purpose = gateshare.PreviewPurposeVNC
+	purpose := models.PreviewTicketPurpose(strings.TrimSpace(body.Purpose))
+	if purpose == models.PreviewPurposeUnset {
+		purpose = models.PreviewPurposeVNC
 	}
 	// The remote desktop is the node's sandbox screen and needs no port; the
 	// API proxy serves one registered port.
-	if body.Port == 0 && purpose != gateshare.PreviewPurposeVNC {
+	if body.Port == 0 && purpose != models.PreviewPurposeVNC {
 		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
@@ -93,7 +97,7 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 		"port":      body.Port,
 		"mode":      purpose,
 	}
-	if purpose == gateshare.PreviewPurposeVNC {
+	if purpose == models.PreviewPurposeVNC {
 		out["wsPath"] = "/public/approvals/preview-vnc/ws"
 	} else {
 		out["iframePath"] = fmt.Sprintf("/public/approvals/preview-api/%s/", ticket)
@@ -104,17 +108,17 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 // publicTicketPurpose picks the ticket purpose for a registered port. External
 // URLs only have the API proxy and plain ports only noVNC; IP-direct ports
 // offer both, so the requested purpose wins.
-func publicTicketPurpose(p gateshare.PublicPreview, requested string) string {
-	if p.Kind == "url" {
-		return gateshare.PreviewPurposeAPI
+func publicTicketPurpose(p gateshare.PublicPreview, requested models.PreviewTicketPurpose) models.PreviewTicketPurpose {
+	if p.Kind == string(models.PreviewPortKindURL) {
+		return models.PreviewPurposeAPI
 	}
 	if strings.TrimSpace(p.DirectURL) == "" {
-		return gateshare.PreviewPurposeVNC
+		return models.PreviewPurposeVNC
 	}
-	if requested == gateshare.PreviewPurposeAPI {
-		return gateshare.PreviewPurposeAPI
+	if requested == models.PreviewPurposeAPI {
+		return models.PreviewPurposeAPI
 	}
-	return gateshare.PreviewPurposeVNC
+	return models.PreviewPurposeVNC
 }
 
 // PublicPreviewVNC lets a share-ticket holder watch the node's sandbox
@@ -127,7 +131,7 @@ func (h *Handlers) PublicPreviewVNC(c *gin.Context) {
 	}
 	ticket := strings.TrimSpace(c.Query("ticket"))
 	claims, ok := h.GateShareTickets.Lookup(ticket)
-	if !ok || claims.Purpose != gateshare.PreviewPurposeVNC {
+	if !ok || claims.Purpose != models.PreviewPurposeVNC {
 		writeError(c, apperr.New(http.StatusUnauthorized, apperr.PreviewTicketInvalid, "invalid ticket", nil))
 		return
 	}
@@ -167,18 +171,18 @@ func (h *Handlers) PublicPreviewVNC(c *gin.Context) {
 // reach sites with the owner's logins.
 func publicVncMsgAllowed(m vncClientMsg) bool {
 	switch m.Type {
-	case "clipboard", "clipboard-watch", "clipboard-reset", "clipboard-check":
+	case string(previewClientMessageClipboard), "clipboard-watch", "clipboard-reset", "clipboard-check":
 		return false
 	}
-	if m.Type != "navigate" || (m.Action != "goto" && m.Action != "open" && m.URL == "") {
+	if m.Type != string(previewClientMessageNavigate) || (m.Action != string(previewNavigateActionGoto) && m.Action != string(previewNavigateActionOpen) && m.URL == "") {
 		return true
 	}
 	u, err := url.Parse(strings.TrimSpace(m.URL))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+	if err != nil || (u.Scheme != httpSchemeHTTP && u.Scheme != httpSchemeHTTPS) {
 		return false
 	}
 	switch strings.ToLower(u.Hostname()) {
-	case "127.0.0.1", "localhost", "::1":
+	case "127.0.0.1", loopbackHostLocalhost, "::1":
 		return true
 	}
 	return false
@@ -194,7 +198,7 @@ func (h *Handlers) PublicPreviewAPIProxy(c *gin.Context) {
 	}
 	ticket := strings.TrimSpace(c.Param("ticket"))
 	claims, ok := h.GateShareTickets.Lookup(ticket)
-	if !ok || claims.Purpose != gateshare.PreviewPurposeAPI {
+	if !ok || claims.Purpose != models.PreviewPurposeAPI {
 		writeError(c, apperr.New(http.StatusUnauthorized, apperr.PreviewTicketInvalid, "invalid ticket", nil))
 		return
 	}
@@ -204,7 +208,7 @@ func (h *Handlers) PublicPreviewAPIProxy(c *gin.Context) {
 		return
 	}
 	sharedApp := link.Kind == models.ShareLinkKindAppPreview
-	opaqueOrigin := c.GetHeader("Origin") == "null"
+	opaqueOrigin := c.GetHeader("Origin") == opaqueOriginNull
 	if sharedApp {
 		if active, _ := h.activeAppPreviewTicket(claims); active == nil {
 			writeError(c, apperr.New(http.StatusGone, apperr.ShareLinkInactive, "share link inactive", nil))
@@ -242,7 +246,7 @@ func (h *Handlers) PublicPreviewAPIProxy(c *gin.Context) {
 	}
 	if h.Sbx != nil {
 		if mgr := h.Sbx.Manager(); mgr != nil && sandboxName != "" {
-			if mgr.Status(ctx, sandboxName) != "running" {
+			if mgr.Status(ctx, sandboxName) != string(models.SandboxObservationRunning) {
 				writeError(c, apperr.New(http.StatusGone, apperr.PreviewSandboxGone, "sandbox recycled", nil))
 				return
 			}
@@ -337,9 +341,9 @@ func (h *Handlers) publicAppPreview(runID, nodeID string) *gateshare.PublicPrevi
 		Mode:      gateshare.InferPreviewMode(label),
 		DirectURL: strings.TrimSpace(p.DirectURL),
 	}
-	if out.Kind == "url" {
+	if out.Kind == string(models.PreviewPortKindURL) {
 		out.DirectURL = out.URL
-		out.Mode = "url"
+		out.Mode = string(gateshare.PublicPreviewModeURL)
 	}
 	return out
 }

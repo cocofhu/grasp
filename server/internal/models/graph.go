@@ -20,7 +20,7 @@ type Graph struct {
 // Node is a single FSM state.
 type Node struct {
 	ID         string         `json:"id"`
-	Type       string         `json:"type"`
+	Type       NodeType       `json:"type"`
 	Label      string         `json:"label"`
 	Position   Position       `json:"position"`
 	Config     map[string]any `json:"config"`
@@ -38,7 +38,7 @@ func (n Node) EffectiveLanguage() lang.Tag { return lang.OrDefault(lang.Tag(n.La
 // LanguageOf is the language of text about node n: an Agent node's own, and
 // the run's agreed language for nodes that run no Agent.
 func (g Graph) LanguageOf(n *Node) lang.Tag {
-	if n.Type == "agent" {
+	if n.Type == NodeTypeAgent {
 		return n.EffectiveLanguage()
 	}
 	return g.AgreedLanguage()
@@ -59,7 +59,7 @@ func (g Graph) NodeLanguage(id string) lang.Tag {
 func (g Graph) AgreedLanguage() lang.Tag {
 	var agreed lang.Tag
 	for _, n := range g.Nodes {
-		if n.Type != "agent" {
+		if n.Type != NodeTypeAgent {
 			continue
 		}
 		if l := n.EffectiveLanguage(); agreed == "" {
@@ -116,24 +116,24 @@ func (e Edge) KindOrDefault() EdgeKind {
 // global variable: those with Ask=true are collected at run start (the former
 // "input fields"), the rest are engine-seeded working state mutated by set_var.
 type Variable struct {
-	Name     string `json:"name"`
-	Type     string `json:"type"` // string | paragraph | number | bool | select
-	Value    any    `json:"value,omitempty"`
-	Desc     string `json:"desc,omitempty"`     // label shown when collected at start
-	Ask      bool   `json:"ask,omitempty"`      // collect from the launcher at run start
-	Required bool   `json:"required,omitempty"` // ask: must be provided
-	Editable bool   `json:"editable,omitempty"` // ask: launcher may override the default
-	Options  string `json:"options,omitempty"`  // select: comma-separated choices
+	Name     string       `json:"name"`
+	Type     VariableType `json:"type"` // string | paragraph | number | bool | select
+	Value    any          `json:"value,omitempty"`
+	Desc     string       `json:"desc,omitempty"`     // label shown when collected at start
+	Ask      bool         `json:"ask,omitempty"`      // collect from the launcher at run start
+	Required bool         `json:"required,omitempty"` // ask: must be provided
+	Editable bool         `json:"editable,omitempty"` // ask: launcher may override the default
+	Options  string       `json:"options,omitempty"`  // select: comma-separated choices
 }
 
 // AcpEvent is one streamed agent event (mirrors the frontend AcpEvent).
 type AcpEvent struct {
-	T        int           `json:"t"`
-	Kind     string        `json:"kind"` // message|thought|plan|tool_call|commands|segment|prompt|turn_end|timeline|liveness
-	Title    string        `json:"title,omitempty"`
-	Text     string        `json:"text,omitempty"`
-	Status   string        `json:"status,omitempty"`
-	Artifact *ArtifactMeta `json:"artifact,omitempty"`
+	T        int            `json:"t"`
+	Kind     AcpEventKind   `json:"kind"` // message|thought|plan|tool_call|commands|segment|prompt|turn_end|timeline|liveness
+	Title    string         `json:"title,omitempty"`
+	Text     string         `json:"text,omitempty"`
+	Status   ToolCallStatus `json:"status,omitempty"`
+	Artifact *ArtifactMeta  `json:"artifact,omitempty"`
 	// At is the RFC3339 wall time; set on prompt (turn start) and turn_end.
 	At string `json:"at,omitempty"`
 	// Usage is the turn's token accounting; set on turn_end only.
@@ -147,10 +147,6 @@ type AcpEvent struct {
 	Liveness *AcpLiveness `json:"liveness,omitempty"`
 }
 
-// AcpKindLiveness carries the sandbox's latest view of whether the Agent is
-// active, so a quiet but busy turn is visibly alive.
-const AcpKindLiveness = "liveness"
-
 // AcpLiveness is one sandbox heartbeat: activity since the previous one and
 // how long the Agent has gone without any.
 type AcpLiveness struct {
@@ -162,27 +158,19 @@ type AcpLiveness struct {
 	LastTool string `json:"lastTool,omitempty"`
 }
 
-// AcpKindTimeline carries the ordered steps of the open agent row. It follows
-// the flat thought/tool_call/message events, which stay for older consumers.
-const AcpKindTimeline = "timeline"
-
-// AcpPartSteer is a reply step holding user input the running turn took
-// mid-flight (a steer); Text is what the user sent.
-const AcpPartSteer = "steer"
-
 // AcpPart is one step of an agent reply.
 type AcpPart struct {
-	Kind string `json:"kind"` // thought|message|tool|steer
-	Text string `json:"text,omitempty"`
+	Kind AcpPartKind `json:"kind"` // thought|message|tool|steer
+	Text string      `json:"text,omitempty"`
 	// ImageURLs carries image attachments on steer steps. Other parts leave it empty.
 	ImageURLs []string `json:"imageURLs,omitempty"`
 	// Tool steps only. Summary is the redacted one-line argument (command,
 	// path, URL…); Input / Output are redacted, truncated details.
-	Title   string `json:"title,omitempty"`
-	Status  string `json:"status,omitempty"`
-	Summary string `json:"summary,omitempty"`
-	Input   string `json:"input,omitempty"`
-	Output  string `json:"output,omitempty"`
+	Title   string         `json:"title,omitempty"`
+	Status  ToolCallStatus `json:"status,omitempty"`
+	Summary string         `json:"summary,omitempty"`
+	Input   string         `json:"input,omitempty"`
+	Output  string         `json:"output,omitempty"`
 	// DurationMs is how long a finished tool ran (0 = unknown).
 	DurationMs int64 `json:"durationMs,omitempty"`
 }
@@ -277,7 +265,7 @@ func PartsForReply(events []AcpEvent, text string) []AcpPart {
 	}
 	var said strings.Builder
 	for _, p := range parts {
-		if p.Kind == "message" {
+		if p.Kind == AcpPartMessage {
 			said.WriteString(p.Text)
 		}
 	}
@@ -286,39 +274,33 @@ func PartsForReply(events []AcpEvent, text string) []AcpPart {
 	}
 	out := make([]AcpPart, 0, len(parts)+1)
 	for _, p := range parts {
-		if p.Kind != "message" {
+		if p.Kind != AcpPartMessage {
 			out = append(out, p)
 		}
 	}
 	if strings.TrimSpace(text) != "" {
-		out = append(out, AcpPart{Kind: "message", Text: text})
+		out = append(out, AcpPart{Kind: AcpPartMessage, Text: text})
 	}
 	return out
 }
 
-// Transcript-only event kinds appended around each persisted chat turn.
-const (
-	AcpKindPrompt  = "prompt"
-	AcpKindTurnEnd = "turn_end"
-)
-
 // ArtifactMeta marks an event as a grasp-tool write.
 type ArtifactMeta struct {
-	Name string `json:"name"`
-	Kind string `json:"kind"`
+	Name string           `json:"name"`
+	Kind ArtifactMetaKind `json:"kind"`
 }
 
 // TraceEntry is one FSM state-trace event (enter/exit/transition/rollback).
 // Iteration is the per-node execution index at the time of the event (set on
 // enter), letting the UI label repeated visits ("第 N 次执行").
 type TraceEntry struct {
-	At        string   `json:"at"`
-	NodeID    string   `json:"nodeId"`
-	Event     string   `json:"event"`
-	Iteration int      `json:"iteration,omitempty"`
-	Detail    string   `json:"detail,omitempty"`
-	Kind      EdgeKind `json:"kind,omitempty"`
-	To        string   `json:"to,omitempty"`
+	At        string     `json:"at"`
+	NodeID    string     `json:"nodeId"`
+	Event     TraceEvent `json:"event"`
+	Iteration int        `json:"iteration,omitempty"`
+	Detail    string     `json:"detail,omitempty"`
+	Kind      EdgeKind   `json:"kind,omitempty"`
+	To        string     `json:"to,omitempty"`
 }
 
 // FindNode returns the node with the given id, or nil.
@@ -345,7 +327,7 @@ func (g Graph) OutEdges(nodeID string) []Edge {
 // StartNode returns the entry state: the input node if present, else the
 // node with no incoming edges, else the first node.
 func (g Graph) StartNode() *Node {
-	if n := g.firstOfType("input"); n != nil {
+	if n := g.firstOfType(NodeTypeInput); n != nil {
 		return n
 	}
 	incoming := map[string]bool{}
@@ -374,9 +356,9 @@ func (g Graph) Validate() error {
 	var inputs, outputs []Node
 	for _, n := range g.Nodes {
 		switch n.Type {
-		case "input":
+		case NodeTypeInput:
 			inputs = append(inputs, n)
-		case "output":
+		case NodeTypeOutput:
 			outputs = append(outputs, n)
 		}
 	}
@@ -472,7 +454,7 @@ func (g Graph) validateSuccessFanout() error {
 	return nil
 }
 
-func (g Graph) firstOfType(t string) *Node {
+func (g Graph) firstOfType(t NodeType) *Node {
 	for i := range g.Nodes {
 		if g.Nodes[i].Type == t {
 			return &g.Nodes[i]

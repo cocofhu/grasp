@@ -71,7 +71,7 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 	store := sandbox.NewBundleStore()
 	s.mgr = sandbox.NewManager(ds.fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, InjectStore: store, InjectAdvertise: "http://control.example", WorkspaceDir: "/root/workspace"})
 	agent := Agent{Name: "agentA", AcpBackend: "cursor", ModelBinding: sandboxTestModelBinding(), Env: map[string]string{"GITLAB_TOKEN": "unselected"}}
-	row := models.Sandbox{Name: "git-stage", Profile: agent.Name, Purpose: SandboxPurposeSolo, Status: "creating", Token: "test-password"}
+	row := models.Sandbox{Name: "git-stage", Profile: agent.Name, Purpose: models.SandboxPurposeSolo, Status: "creating", Token: "test-password"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

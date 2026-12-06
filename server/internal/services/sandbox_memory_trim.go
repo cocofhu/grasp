@@ -20,7 +20,7 @@ type memoryTrimState struct {
 	last    time.Time
 	running bool
 	// kind caches the gateway driver's recovery kind; only "snapshot" (E2B) is a VM.
-	kind string
+	kind models.SandboxRecoveryKind
 }
 
 const memoryTrimTimeout = 3 * time.Minute
@@ -39,7 +39,7 @@ func (s *SandboxService) maybeTrimMemory(ctx context.Context, row models.Sandbox
 		st = &memoryTrimState{kind: kind}
 		s.memoryTrims[row.ID] = st
 	}
-	if st.running || !st.last.IsZero() && now.Sub(st.last) < p.Interval || st.kind != "" && st.kind != "snapshot" {
+	if st.running || !st.last.IsZero() && now.Sub(st.last) < p.Interval || st.kind != models.SandboxRecoveryKindUnset && st.kind != models.SandboxRecoveryKindSnapshot {
 		s.mu.Unlock()
 		return
 	}
@@ -59,7 +59,7 @@ func (s *SandboxService) trimMemory(ctx context.Context, row models.Sandbox, st 
 	s.mu.Lock()
 	kind := st.kind
 	s.mu.Unlock()
-	if kind == "" {
+	if kind == models.SandboxRecoveryKindUnset {
 		k, err := s.mgr.RecoveryKind(ctx, row.Name)
 		if err != nil {
 			return
@@ -67,7 +67,7 @@ func (s *SandboxService) trimMemory(ctx context.Context, row models.Sandbox, st 
 		s.mu.Lock()
 		st.kind = k
 		s.mu.Unlock()
-		if k != "snapshot" {
+		if k != models.SandboxRecoveryKindSnapshot {
 			return
 		}
 	}

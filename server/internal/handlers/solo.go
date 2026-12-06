@@ -223,7 +223,7 @@ func (h *Handlers) GetSoloResources(c *gin.Context) {
 				artifacts = append(artifacts, a)
 			}
 		}
-		if sb.Status == "running" {
+		if sb.Status == models.SandboxStatusRunning {
 			preview = h.activePreview(sb.RunID, "solo")
 		}
 	}
@@ -639,7 +639,7 @@ func (h *Handlers) serveSoloChat(c *gin.Context, user string, socketUpgrader web
 		pumpChatSubscription(conn, ch, func(v any) error {
 			if sandboxID != 0 {
 				frame, _ := v.(map[string]any)
-				if id, ok := frame["sandboxId"].(uint); ok && (id != sandboxID || frame["status"] != models.SoloStatusRunning) {
+				if id, ok := frame["sandboxId"].(uint); ok && (id != sandboxID || frame["status"] != string(models.SoloStatusRunning)) {
 					return errors.New("Solo preview sandbox changed")
 				}
 			}
@@ -659,7 +659,7 @@ func (h *Handlers) serveSoloChat(c *gin.Context, user string, socketUpgrader web
 		if json.Unmarshal(data, &m) != nil {
 			continue
 		}
-		if m.Type == "cancel" && expiresAt.IsZero() {
+		if m.Type == string(soloClientMessageCancel) && expiresAt.IsZero() {
 			_ = h.Solo.Cancel(id, user)
 		}
 	}

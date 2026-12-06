@@ -22,16 +22,16 @@ import (
 // SoloError is the API error used by Solo and project services.
 type SoloError = apperr.Error
 
-func soloErr(status int, code, format string, args ...any) error {
+func soloErr(status int, code apperr.Code, format string, args ...any) error {
 	return apperr.New(status, code, fmt.Sprintf(format, args...), nil)
 }
 
-func soloErrParams(status int, code, format string, params map[string]any, args ...any) error {
+func soloErrParams(status int, code apperr.Code, format string, params map[string]any, args ...any) error {
 	return apperr.New(status, code, fmt.Sprintf(format, args...), params)
 }
 
 // soloWrap keeps err matchable with errors.Is behind a coded API error.
-func soloWrap(err error, status int, code, msg string, params map[string]any) error {
+func soloWrap(err error, status int, code apperr.Code, msg string, params map[string]any) error {
 	return apperr.Wrap(err, status, code, msg, params)
 }
 
@@ -162,7 +162,7 @@ func (s *ProjectService) checkCredential(in ProjectInput) error {
 	return nil
 }
 
-func repoCredentialCode(err error) string {
+func repoCredentialCode(err error) apperr.Code {
 	switch {
 	case errors.Is(err, runtime.ErrRepoCredentialMissing):
 		return apperr.CredentialMissing
@@ -309,7 +309,7 @@ func (s *ProjectService) Delete(id string) error {
 func (s *ProjectService) ActiveSessions(id string) ([]models.SoloSession, error) {
 	id = strings.TrimSpace(id)
 	var rows []models.SoloSession
-	err := s.db.Where("status IN ?", []string{models.SoloStatusStarting, models.SoloStatusRunning}).
+	err := s.db.Where("status IN ?", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
 		Order("updated_at desc").Find(&rows).Error
 	if err != nil {
 		return nil, err

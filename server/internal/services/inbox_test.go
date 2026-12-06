@@ -137,7 +137,7 @@ func TestPendingInboxItemsIncludesGateNodeType(t *testing.T) {
 		if !ok {
 			t.Fatalf("expected GateInboxItem, got %T", it)
 		}
-		byNode[g.NodeID] = g.NodeType
+		byNode[g.NodeID] = string(g.NodeType)
 	}
 	if byNode["hg1"] != "human_gate" || byNode["hg2"] != "human_gate" {
 		t.Fatalf("nodeType map=%v", byNode)

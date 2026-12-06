@@ -54,8 +54,8 @@ func gateFeedback(s models.StateRun) (action, comment string) {
 
 // isGateType reports whether a node type is a human decision point (delimits a
 // gate segment and is rendered as feedback in history).
-func isGateType(t string) bool {
-	return t == "human_gate"
+func isGateType(t models.NodeType) bool {
+	return t == models.NodeTypeHumanGate
 }
 
 // gateReviewScope returns the stages a gate reviews: a BFS *backward* over the
@@ -210,14 +210,14 @@ func traceHistoryLines(l lang.Tag, run models.Run, g models.Graph, currentNode s
 	var out []string
 	for _, te := range run.Trace {
 		switch te.Event {
-		case "artifact_edit":
+		case models.TraceEventArtifactEdit:
 			if !all {
 				if currentNode == "" || (te.NodeID != currentNode && !gateReviewScope(g, te.NodeID)[currentNode]) {
 					continue
 				}
 			}
 			out = append(out, prompts.Text(l, prompts.McpArtifactEditLine, prompts.Args{"Gate": te.NodeID, "Title": gateTitle(g, te.NodeID), "Detail": trunc(l, te.Detail, 240)}))
-		case "rollback":
+		case models.TraceEventRollback:
 			// A rollback is a machine routing decision, not human feedback.
 			if onlyFeedback {
 				continue

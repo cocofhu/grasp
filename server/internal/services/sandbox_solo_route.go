@@ -73,7 +73,7 @@ func (s *SandboxService) appliedSoloAgent(row *models.Sandbox, ls *liveSandbox, 
 		}
 	}
 	if agent.ModelBinding != nil && (configurationID == "" || configurationID == agent.ModelBinding.ConfigurationID) {
-		agent.ModelBinding = &modelrouting.Binding{Kind: "configuration", ConfigurationID: agent.ModelBinding.ConfigurationID}
+		agent.ModelBinding = &modelrouting.Binding{Kind: string(models.ModelBindingConfiguration), ConfigurationID: agent.ModelBinding.ConfigurationID}
 		return agent, nil
 	}
 	return selectSoloConfiguration(s.db, agent, configurationID)
@@ -93,7 +93,7 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 	if err := s.db.First(&row, id).Error; err != nil {
 		return false, fmt.Errorf("sandbox not found")
 	}
-	if row.Purpose != SandboxPurposeSolo || row.Status != "running" {
+	if row.Purpose != models.SandboxPurposeSolo || row.Status != models.SandboxStatusRunning {
 		return false, prompts.NewError(prompts.StatusRouteNotRunning, nil)
 	}
 	modelFingerprint, gitFingerprint, err := s.currentBindingFingerprints(agent, row.Repos)

@@ -142,7 +142,7 @@ type Session[T any] struct {
 	// need not wait it out at the transition gate.
 	steerStop context.CancelFunc
 	// steerMarks holds the SteerMark* of pending items, by item id.
-	steerMarks map[string]string
+	steerMarks map[string]SteerMark
 	// liveEvents is the in-flight stream kept for reconnect seeding by
 	// surfaces whose runtime does not hold one.
 	liveEvents []models.AcpEvent
@@ -476,7 +476,7 @@ type View[T any] struct {
 	LiveEvents []models.AcpEvent
 	Pumping    bool
 	// SteerMarks are the SteerMark* of pending items, by item id.
-	SteerMarks map[string]string
+	SteerMarks map[string]SteerMark
 }
 
 // View returns the session's current state.
@@ -516,8 +516,8 @@ func (s *Session[T]) itemsLocked() []map[string]any {
 	for _, it := range s.queue {
 		v := s.cfg.View(it)
 		f := v.Frame()
-		if mark := s.steerMarks[v.ID]; mark != "" {
-			f["steer"] = mark
+		if mark := s.steerMarks[v.ID]; mark != SteerMarkNone {
+			f["steer"] = string(mark)
 		}
 		out = append(out, f)
 	}

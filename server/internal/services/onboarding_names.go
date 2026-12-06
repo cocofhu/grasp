@@ -171,9 +171,9 @@ func localizeOnboardingGraph(g *models.Graph, loc onboardingLocale) {
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
 		switch n.Type {
-		case "input":
+		case models.NodeTypeInput:
 			n.Label = loc.InputLabel
-		case "output":
+		case models.NodeTypeOutput:
 			n.Label = loc.OutputLabel
 		}
 		if prompt, ok := loc.NodePrompts[n.ID]; ok && n.Config != nil {

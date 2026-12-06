@@ -161,7 +161,7 @@ func writeStateRun(b *strings.Builder, s models.StateRun, sbxLogs []models.Sandb
 	if h, _ := s.Outputs[models.OutputHandoff].(string); strings.TrimSpace(h) != "" {
 		src, _ := s.Outputs[models.OutputHandoffSource].(string)
 		if src == "" {
-			src = models.HandoffSourceAgent
+			src = string(models.HandoffSourceAgent)
 		}
 		b.WriteString("-- Handoff (" + src + ") --\n")
 		b.WriteString(strings.TrimRight(h, "\n") + "\n")
@@ -184,8 +184,8 @@ func formatEvent(ev models.AcpEvent) string {
 	if ev.Title != "" {
 		head += " " + ev.Title
 	}
-	if ev.Status != "" {
-		head += " (" + ev.Status + ")"
+	if ev.Status != models.ToolCallStatusUnset {
+		head += " (" + string(ev.Status) + ")"
 	}
 	out := head + "\n"
 	if ev.Text != "" {

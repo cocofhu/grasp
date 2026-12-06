@@ -59,7 +59,7 @@ const failureText = computed(() => {
   }
   const failure = login.failure.value
   if (!failure) return t(`${K}.errors.unknown`)
-  const known = ['alias_taken', 'credential_unavailable', 'session_not_found', 'device_login_disabled', 'invalid_target', 'upstream_error', 'exchange_failed', 'invalid_response']
+  const known = ['alias_taken', 'credential_unavailable', 'session_not_found', 'exchange_failed', 'invalid_response']
   return known.includes(failure.code) ? t(`${K}.errors.${failure.code}`, { alias: failure.alias || props.name }) : failure.message || t(`${K}.errors.unknown`)
 })
 const badge = computed(() => {

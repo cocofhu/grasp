@@ -9,22 +9,9 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/rs/zerolog/log"
-)
-
-// AcpBackend identifies which ACP CLI bridge a agent_profile binds to.
-type AcpBackend string
-
-const (
-	BackendCursor          AcpBackend = "cursor"
-	BackendClaudeCode      AcpBackend = "claude_code"
-	BackendCodeBuddy       AcpBackend = "codebuddy"
-	BackendTrae            AcpBackend = "trae"
-	BackendOpenCode        AcpBackend = "opencode"
-	BackendCodex           AcpBackend = "codex"
-	BackendDeepSeekHarness AcpBackend = "deepseek_harness"
-	BackendKimiCode        AcpBackend = "kimi_code"
 )
 
 // Region / site env keys written by Agent Studio or set manually.
@@ -46,15 +33,15 @@ const (
 // agent targets staging (envRouteMode+endpoint). Nil means no settings file.
 // Non-CodeBuddy backends always return nil so stray REGION env cannot pollute
 // cursor/claude/trae config homes.
-func CodeBuddySettingsForEnv(backend AcpBackend, env map[string]string) map[string]any {
+func CodeBuddySettingsForEnv(backend models.AcpBackend, env map[string]string) map[string]any {
 	if env[EnvModelConnection] != "" {
 		return nil
 	}
-	if NormalizeBackend(string(backend)) != BackendCodeBuddy {
+	if NormalizeBackend(string(backend)) != models.AcpBackendCodeBuddy {
 		return nil
 	}
-	region := strings.ToLower(strings.TrimSpace(env[EnvCodeBuddyRegion]))
-	if region != "staging" {
+	region := codeBuddyRegion(strings.ToLower(strings.TrimSpace(env[EnvCodeBuddyRegion])))
+	if region != codeBuddyRegionStaging {
 		return nil
 	}
 	endpoint := strings.TrimSpace(env[EnvCodeBuddyBaseURL])
@@ -62,30 +49,30 @@ func CodeBuddySettingsForEnv(backend AcpBackend, env map[string]string) map[stri
 		endpoint = CodeBuddyStagingEndpoint
 	}
 	return map[string]any{
-		"envRouteMode": "staging",
+		"envRouteMode": string(codeBuddyRegionStaging),
 		"endpoint":     endpoint,
 		"env": map[string]string{
-			EnvCodeBuddyInternet: "public",
+			EnvCodeBuddyInternet: string(codeBuddyRegionPublic),
 		},
 	}
 }
 
 // DefaultConfigRoot returns the protocol default config root for a backend.
-func DefaultConfigRoot(b AcpBackend) string {
+func DefaultConfigRoot(b models.AcpBackend) string {
 	switch NormalizeBackend(string(b)) {
-	case BackendClaudeCode:
+	case models.AcpBackendClaudeCode:
 		return "/root/.claude"
-	case BackendCodeBuddy:
+	case models.AcpBackendCodeBuddy:
 		return "/root/.codebuddy"
-	case BackendTrae:
+	case models.AcpBackendTrae:
 		return "/root/.trae"
-	case BackendOpenCode:
+	case models.AcpBackendOpenCode:
 		return "/root/.config/opencode"
-	case BackendCodex:
+	case models.AcpBackendCodex:
 		return "/root/.codex"
-	case BackendDeepSeekHarness:
+	case models.AcpBackendDeepSeekHarness:
 		return "/root/.dsh"
-	case BackendKimiCode:
+	case models.AcpBackendKimiCode:
 		return "/root/.kimi-code"
 	default:
 		return "/root/.cursor"
@@ -95,29 +82,29 @@ func DefaultConfigRoot(b AcpBackend) string {
 // NormalizeBackend returns the trimmed backend when it is a known product
 // backend, or "" when raw is empty or unknown. Use ParseBackend where a missing
 // backend must be reported.
-func NormalizeBackend(raw string) AcpBackend {
-	switch b := AcpBackend(strings.TrimSpace(raw)); b {
-	case BackendCursor, BackendClaudeCode, BackendCodeBuddy, BackendTrae, BackendOpenCode, BackendCodex, BackendDeepSeekHarness, BackendKimiCode:
+func NormalizeBackend(raw string) models.AcpBackend {
+	switch b := models.AcpBackend(strings.TrimSpace(raw)); b {
+	case models.AcpBackendCursor, models.AcpBackendClaudeCode, models.AcpBackendCodeBuddy, models.AcpBackendTrae, models.AcpBackendOpenCode, models.AcpBackendCodex, models.AcpBackendDeepSeekHarness, models.AcpBackendKimiCode:
 		return b
 	default:
-		return ""
+		return models.AcpBackendUnset
 	}
 }
 
 // ParseBackend is NormalizeBackend with an error for empty or unknown values;
 // acpBackend is required on every Agent.
-func ParseBackend(raw string) (AcpBackend, error) {
+func ParseBackend(raw string) (models.AcpBackend, error) {
 	if strings.TrimSpace(raw) == "" {
-		return "", errors.New("acpBackend is required")
+		return models.AcpBackendUnset, errors.New("acpBackend is required")
 	}
-	if b := NormalizeBackend(raw); b != "" {
+	if b := NormalizeBackend(raw); b != models.AcpBackendUnset {
 		return b, nil
 	}
-	return "", fmt.Errorf("unknown acpBackend %q", strings.TrimSpace(raw))
+	return models.AcpBackendUnset, fmt.Errorf("unknown acpBackend %q", strings.TrimSpace(raw))
 }
 
 // ResolveConfigRoot applies backend default when layout configRoot is empty.
-func ResolveConfigRoot(backend AcpBackend, layoutConfigRoot string) string {
+func ResolveConfigRoot(backend models.AcpBackend, layoutConfigRoot string) string {
 	if r := strings.TrimSpace(layoutConfigRoot); r != "" {
 		return r
 	}
@@ -131,21 +118,21 @@ type authSpec struct {
 	cliKey  string // env var the bridge CLI reads
 }
 
-func authSpecFor(b AcpBackend) authSpec {
+func authSpecFor(b models.AcpBackend) authSpec {
 	switch b {
-	case BackendClaudeCode:
+	case models.AcpBackendClaudeCode:
 		return authSpec{credKey: envauth.EnvClaudeAPIKey, cliKey: "ANTHROPIC_API_KEY"}
-	case BackendCodeBuddy:
+	case models.AcpBackendCodeBuddy:
 		return authSpec{credKey: envauth.EnvCodeBuddyAPIKey, cliKey: "CODEBUDDY_API_KEY"}
-	case BackendTrae:
+	case models.AcpBackendTrae:
 		return authSpec{credKey: envauth.EnvTraeAPIKey, cliKey: EnvTraeCLIToken}
-	case BackendOpenCode:
+	case models.AcpBackendOpenCode:
 		return authSpec{credKey: envauth.EnvOpenCodeAPIKey, cliKey: "OPENCODE_API_KEY"}
-	case BackendDeepSeekHarness:
+	case models.AcpBackendDeepSeekHarness:
 		return authSpec{credKey: envauth.EnvDeepSeekAPIKey, cliKey: "DEEPSEEK_API_KEY"}
-	case BackendKimiCode:
+	case models.AcpBackendKimiCode:
 		return authSpec{credKey: envauth.EnvKimiCodeAPIKey, cliKey: "KIMI_CODE_API_KEY"}
-	case BackendCodex:
+	case models.AcpBackendCodex:
 		// Slot identity only. The login file is not copied onto a CLI env var.
 		return authSpec{credKey: envauth.EnvCodexAuthFile, cliKey: ""}
 	default:
@@ -174,23 +161,23 @@ func OpenCodeConfigFileExists(workDirSrc string) bool {
 
 // AuthConfigFileExists reports whether a backend-specific auth config file is
 // present (settings.json for all backends, plus opencode.json for OpenCode).
-func AuthConfigFileExists(workDirSrc string, backend AcpBackend) bool {
+func AuthConfigFileExists(workDirSrc string, backend models.AcpBackend) bool {
 	// DeepSeek Harness authenticates with the selected API key. It does not
 	// consume settings.json, so that unrelated file cannot satisfy its gate.
-	if NormalizeBackend(string(backend)) == BackendDeepSeekHarness || NormalizeBackend(string(backend)) == BackendKimiCode {
+	if NormalizeBackend(string(backend)) == models.AcpBackendDeepSeekHarness || NormalizeBackend(string(backend)) == models.AcpBackendKimiCode {
 		return false
 	}
 	if SettingsFileExists(workDirSrc) {
 		return true
 	}
-	if NormalizeBackend(string(backend)) == BackendOpenCode {
+	if NormalizeBackend(string(backend)) == models.AcpBackendOpenCode {
 		return OpenCodeConfigFileExists(workDirSrc)
 	}
 	return false
 }
 
 // ResolveAuthWorkDir is ResolveSettingsWorkDir with backend-aware config files.
-func ResolveAuthWorkDir(agentWorkDir, sharedWorkDir string, backend AcpBackend) string {
+func ResolveAuthWorkDir(agentWorkDir, sharedWorkDir string, backend models.AcpBackend) string {
 	if AuthConfigFileExists(agentWorkDir, backend) {
 		return agentWorkDir
 	}
@@ -209,7 +196,7 @@ func ResolveAuthWorkDir(agentWorkDir, sharedWorkDir string, backend AcpBackend) 
 // when the Agent directory has no settings.json, the shared root is used instead.
 // When settings.json exists in either layer, the auth gate passes without requiring
 // Env keys; content is left to the backend/CLI.
-func PrepareAuthEnv(backend AcpBackend, env map[string]string, workDirSrc string, sharedWorkDir ...string) (map[string]string, error) {
+func PrepareAuthEnv(backend models.AcpBackend, env map[string]string, workDirSrc string, sharedWorkDir ...string) (map[string]string, error) {
 	base := ""
 	if len(sharedWorkDir) > 0 {
 		base = sharedWorkDir[0]
@@ -220,7 +207,7 @@ func PrepareAuthEnv(backend AcpBackend, env map[string]string, workDirSrc string
 	requireAuth := !AuthConfigFileExists(settingsDir, backend)
 	// Codex auth is the login file, not settings.json. A config file must not
 	// skip the missing-file failure that happens before the CLI starts.
-	if NormalizeBackend(string(backend)) == BackendCodex {
+	if NormalizeBackend(string(backend)) == models.AcpBackendCodex {
 		requireAuth = true
 	}
 	out, err := mergeAuthEnv(backend, merged, requireAuth)
@@ -248,7 +235,7 @@ func PrepareAuthEnv(backend AcpBackend, env map[string]string, workDirSrc string
 
 // ReadSettingsAuthEnv reads the backend CLI auth key from settings.json under
 // workDirSrc. Missing file, invalid JSON, or absent key return nil (not an error).
-func ReadSettingsAuthEnv(workDirSrc string, backend AcpBackend) map[string]string {
+func ReadSettingsAuthEnv(workDirSrc string, backend models.AcpBackend) map[string]string {
 	if workDirSrc == "" {
 		return nil
 	}
@@ -313,13 +300,13 @@ func mergeSettingsAuthIntoEnv(env, settingsAuth map[string]string) map[string]st
 // mergeAuthEnv copies the workspace credential key onto the CLI key read by the
 // sandbox bridge. When requireAuth is false (workspace settings.json
 // exists), missing keys do not error; region normalization still applies.
-func mergeAuthEnv(backend AcpBackend, env map[string]string, requireAuth bool) (map[string]string, error) {
+func mergeAuthEnv(backend models.AcpBackend, env map[string]string, requireAuth bool) (map[string]string, error) {
 	spec := authSpecFor(backend)
 	out := map[string]string{}
 	for k, v := range env {
 		out[k] = v
 	}
-	if NormalizeBackend(string(backend)) == BackendCodex {
+	if NormalizeBackend(string(backend)) == models.AcpBackendCodex {
 		return mergeCodexAuthEnv(out, requireAuth)
 	}
 	val := strings.TrimSpace(out[spec.credKey])
@@ -327,11 +314,11 @@ func mergeAuthEnv(backend AcpBackend, env map[string]string, requireAuth bool) (
 		if requireAuth {
 			missing := prompts.RuntimeAuthMissing
 			switch backend {
-			case BackendDeepSeekHarness:
+			case models.AcpBackendDeepSeekHarness:
 				missing = prompts.RuntimeAuthMissingDeepseek
-			case BackendKimiCode:
+			case models.AcpBackendKimiCode:
 				missing = prompts.RuntimeAuthMissingKimi
-			case BackendOpenCode:
+			case models.AcpBackendOpenCode:
 				missing = prompts.RuntimeAuthMissingOpencode
 			}
 			return out, prompts.NewError(missing, prompts.Args{"Key": spec.credKey})
@@ -350,24 +337,24 @@ func mergeAuthEnv(backend AcpBackend, env map[string]string, requireAuth bool) (
 
 // mergeRegionEnv normalizes intl/CN (and CodeBuddy staging) site settings into
 // the env vars each CLI actually reads. Explicit official vars win over region aliases.
-func mergeRegionEnv(backend AcpBackend, env map[string]string) error {
+func mergeRegionEnv(backend models.AcpBackend, env map[string]string) error {
 	switch backend {
-	case BackendCodeBuddy:
+	case models.AcpBackendCodeBuddy:
 		mergeCodeBuddyRegion(env)
-	case BackendTrae:
+	case models.AcpBackendTrae:
 		mergeTraeRegion(env)
-	case BackendKimiCode:
+	case models.AcpBackendKimiCode:
 		return mergeKimiCodeRegion(env)
 	}
 	return nil
 }
 
 func mergeKimiCodeRegion(env map[string]string) error {
-	switch strings.ToLower(strings.TrimSpace(env[EnvKimiCodeRegion])) {
-	case "cn", "china", "domestic", "internal":
-		env[EnvKimiCodeRegion] = "cn"
-	case "", "intl", "international", "public", "global", "ai":
-		env[EnvKimiCodeRegion] = "intl"
+	switch kimiCodeRegion(strings.ToLower(strings.TrimSpace(env[EnvKimiCodeRegion]))) {
+	case kimiRegionCN, kimiRegionChina, kimiRegionDomestic, kimiRegionInternal:
+		env[EnvKimiCodeRegion] = string(kimiRegionCN)
+	case kimiRegionUnset, kimiRegionIntl, kimiRegionInternational, kimiRegionPublic, kimiRegionGlobal, kimiRegionAI:
+		env[EnvKimiCodeRegion] = string(kimiRegionIntl)
 	default:
 		return prompts.NewError(prompts.RuntimeKimiRegionUnknown, nil)
 	}
@@ -382,27 +369,27 @@ func mergeCodeBuddyRegion(env map[string]string) {
 	explicitInternet := strings.TrimSpace(env[EnvCodeBuddyInternet]) != ""
 	explicitBase := strings.TrimSpace(env[EnvCodeBuddyBaseURL]) != ""
 
-	switch region {
-	case "", "public", "intl", "international":
+	switch codeBuddyRegion(region) {
+	case codeBuddyRegionUnset, codeBuddyRegionPublic, codeBuddyRegionIntl, codeBuddyRegionInternational:
 		if !explicitInternet {
-			env[EnvCodeBuddyInternet] = "public"
+			env[EnvCodeBuddyInternet] = string(codeBuddyRegionPublic)
 		}
-	case "internal", "cn", "china":
+	case codeBuddyRegionInternal, codeBuddyRegionCN, codeBuddyRegionChina:
 		if !explicitInternet {
-			env[EnvCodeBuddyInternet] = "internal"
+			env[EnvCodeBuddyInternet] = string(codeBuddyRegionInternal)
 		}
-	case "ioa":
+	case codeBuddyRegionIOA:
 		if !explicitInternet {
-			env[EnvCodeBuddyInternet] = "ioa"
+			env[EnvCodeBuddyInternet] = string(codeBuddyRegionIOA)
 		}
-	case "staging":
+	case codeBuddyRegionStaging:
 		// Staging needs settings.json envRouteMode+endpoint (BASE_URL alone
 		// hits the wrong chat path). Mark via region; config-home writer applies it.
 		if !explicitInternet {
-			env[EnvCodeBuddyInternet] = "public"
+			env[EnvCodeBuddyInternet] = string(codeBuddyRegionPublic)
 		}
 		_ = explicitBase // keep any user BASE_URL; do not invent one for staging
-		env[EnvCodeBuddyRegion] = "staging"
+		env[EnvCodeBuddyRegion] = string(codeBuddyRegionStaging)
 	default:
 		// Unknown region alias: leave as-is; if it looks like an official
 		// INTERNET_ENVIRONMENT value already present, keep it.
@@ -417,12 +404,12 @@ func mergeTraeRegion(env map[string]string) {
 		env[EnvTraeRegion],
 	)))
 	explicitHost := strings.TrimSpace(env[EnvTraeCLIHost]) != ""
-	switch region {
-	case "intl", "international", "public", "ai":
+	switch traeRegion(region) {
+	case traeRegionIntl, traeRegionInternational, traeRegionPublic, traeRegionAI:
 		if !explicitHost {
 			env[EnvTraeCLIHost] = TraeIntlHost
 		}
-	case "", "cn", "china", "internal":
+	case traeRegionUnset, traeRegionCN, traeRegionChina, traeRegionInternal:
 		// CN is the default for the sandbox Trae install (docs.trae.cn); do not
 		// force TRAECLI_HOST so enterprise custom domains remain unsettable.
 	default:
@@ -440,21 +427,21 @@ func firstNonEmpty(vals ...string) string {
 }
 
 // AgentRuntimeLabel is the capabilities.agent.runtime string for logging.
-func AgentRuntimeLabel(b AcpBackend) string {
+func AgentRuntimeLabel(b models.AcpBackend) string {
 	switch b {
-	case BackendClaudeCode:
+	case models.AcpBackendClaudeCode:
 		return "claude-stream-json"
-	case BackendCodeBuddy:
+	case models.AcpBackendCodeBuddy:
 		return "codebuddy-stream-json"
-	case BackendTrae:
+	case models.AcpBackendTrae:
 		return "trae-acp"
-	case BackendOpenCode:
+	case models.AcpBackendOpenCode:
 		return "opencode-serve"
-	case BackendCodex:
+	case models.AcpBackendCodex:
 		return "codex-app-server"
-	case BackendDeepSeekHarness:
+	case models.AcpBackendDeepSeekHarness:
 		return "dsh-acp"
-	case BackendKimiCode:
+	case models.AcpBackendKimiCode:
 		return "kimi-code-acp"
 	default:
 		return "cursor-sdk"

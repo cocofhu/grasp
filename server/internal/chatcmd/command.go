@@ -14,6 +14,8 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
+const newChatArgument = "chat"
+
 const (
 	New     = "new"
 	Compact = "compact"
@@ -45,7 +47,7 @@ func Parse(text string) Command {
 	name, args := cutWord(text)
 	switch name {
 	case "/new":
-		if args == "" || args == "chat" {
+		if args == "" || args == newChatArgument {
 			return Command{Name: New}
 		}
 	case "/compact":

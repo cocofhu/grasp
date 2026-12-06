@@ -97,8 +97,8 @@ func TestCodexDeviceRoutesSignIn(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"success"`) || strings.Contains(w.Body.String(), "rt-handler-secret") {
 		t.Fatalf("success=%d %s", w.Code, w.Body.String())
 	}
-	if w := hn.do(http.MethodPost, poll, nil); w.Code != http.StatusNotFound {
-		t.Fatalf("finished session=%d", w.Code)
+	if w := hn.do(http.MethodPost, poll, nil); w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), `"code":"device_login_session_not_found"`) {
+		t.Fatalf("finished session=%d %s", w.Code, w.Body.String())
 	}
 	if w := hn.do(http.MethodDelete, "/api/workspace/credentials/codex/device/"+start.SessionID, nil); w.Code != http.StatusOK {
 		t.Fatalf("cancel=%d", w.Code)
@@ -120,7 +120,7 @@ func TestCodexDeviceRoutesNotEnabledAndUpstream(t *testing.T) {
 	api := newDeviceOpenAI(t, &authorized, true)
 	hn.h.CodexDevice = services.NewCodexDeviceFlowService(hn.h.Credentials, api.URL)
 	w := hn.do(http.MethodPost, "/api/workspace/credentials/codex/device", map[string]any{"name": "x"})
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"not_enabled"`) {
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"codex_device_not_enabled"`) {
 		t.Fatalf("not enabled=%d %s", w.Code, w.Body.String())
 	}
 	api.Close()
@@ -164,7 +164,7 @@ func TestCodexDeviceRoutesUpstreamDisconnect(t *testing.T) {
 			t.Cleanup(api.Close)
 			hn.h.CodexDevice = services.NewCodexDeviceFlowService(hn.h.Credentials, api.URL)
 			w := hn.do(http.MethodPost, "/api/workspace/credentials/codex/device", map[string]any{"name": "ChatGPT"})
-			if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), `"code":"upstream_error"`) {
+			if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), `"code":"codex_sign_in_upstream_failed"`) {
 				t.Fatalf("%s: upstream=%d %s", failure, w.Code, w.Body.String())
 			}
 		})

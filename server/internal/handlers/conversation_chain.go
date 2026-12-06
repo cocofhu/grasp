@@ -71,7 +71,7 @@ func (h *Handlers) ConversationChain(c *gin.Context) {
 // segmentHasTask: task previews are for Agent executions only (agent /
 // clarify / review / takeover); gates and non-Agent nodes never carry one.
 func segmentHasTask(s services.ChainSegment) bool {
-	if s.NodeType != "agent" {
+	if s.NodeType != models.NodeTypeAgent {
 		return false
 	}
 	switch s.Kind {

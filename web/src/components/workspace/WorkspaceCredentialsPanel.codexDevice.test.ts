@@ -188,7 +188,7 @@ describe('WorkspaceCredentialsPanel Codex device sign-in', () => {
   })
 
   it('can switch a failed new sign-in to paste without losing the alias', async () => {
-    mocks.start.mockRejectedValueOnce(Object.assign(new Error('not enabled'), { code: 'not_enabled' }))
+    mocks.start.mockRejectedValueOnce(Object.assign(new Error('not enabled'), { code: 'codex_device_not_enabled' }))
     const wrapper = mountPanel()
     await openCodexDetails(wrapper)
     await wrapper.get('[data-testid="workspace-credential-create-alias"]').setValue('My ChatGPT')
@@ -203,7 +203,7 @@ describe('WorkspaceCredentialsPanel Codex device sign-in', () => {
   })
 
   it('can replace an existing login with a pasted file after device sign-in fails', async () => {
-    mocks.start.mockRejectedValueOnce(Object.assign(new Error('not enabled'), { code: 'not_enabled' }))
+    mocks.start.mockRejectedValueOnce(Object.assign(new Error('not enabled'), { code: 'codex_device_not_enabled' }))
     const wrapper = mountPanel([codex])
     await flushPromises()
     await wrapper.get('[data-testid="workspace-credential-relogin-cx-1"]').trigger('click')

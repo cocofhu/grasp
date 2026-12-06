@@ -1,0 +1,3 @@
+{
+  "internal/engine/dialogue_state.go#Engine.buildObserved": "Legacy StateRun status retained for historical rows."
+}

@@ -63,7 +63,7 @@ func TestPublicPreviewAPIProxyAllowsSameOriginFraming(t *testing.T) {
 		headerShareRequest: "1",
 		"Origin":           "http://" + publicHost,
 	}))
-	if ticketRes["status"] != models.ShareLinkStateActive {
+	if ticketRes["status"] != string(models.ShareLinkStateActive) {
 		t.Fatalf("ticket: %+v", ticketRes)
 	}
 	ticket, _ := ticketRes["ticket"].(string)
@@ -122,7 +122,7 @@ func TestPublicPreviewVNCTicketWatchesNodeSandbox(t *testing.T) {
 	}
 
 	ticketRes := parseJSON(t, hn.doPublic(http.MethodPost, "/public/approvals/preview-ticket", map[string]any{"purpose": "vnc"}, headers))
-	if ticketRes["status"] != models.ShareLinkStateActive || ticketRes["wsPath"] != "/public/approvals/preview-vnc/ws" {
+	if ticketRes["status"] != string(models.ShareLinkStateActive) || ticketRes["wsPath"] != "/public/approvals/preview-vnc/ws" {
 		t.Fatalf("vnc ticket: %+v", ticketRes)
 	}
 	ticket, _ := ticketRes["ticket"].(string)

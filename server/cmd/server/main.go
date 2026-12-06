@@ -48,6 +48,8 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+const mcpAuditNode = "mcp"
+
 const (
 	// shutdownHTTPTimeout bounds how long shutdown waits for in-flight HTTP
 	// requests. It is also the grace shown on the draining banner.
@@ -247,12 +249,12 @@ func main() {
 		InstallationID:   installation.Identity,
 		RecordUsage: func(req runtime.NodeReq, result *sandbox.ChatResult, err error) {
 			phase := req.UsagePhase
-			if phase == "" {
+			if phase == models.TokenLedgerPhaseUnset {
 				phase = models.TokenLedgerPhaseProduction
 			}
 			tokenledger.Record(db, tokenledger.Entry{
 				ID: result.OpID, At: result.EndedAt, Source: models.TokenLedgerSourceWorkflow,
-				Partial: result.StopReason == "" || result.UsagePartial, WorkflowID: req.WorkflowID, WorkflowName: req.WorkflowName,
+				Partial: result.StopReason == sandbox.ACPStopUnset || result.UsagePartial, WorkflowID: req.WorkflowID, WorkflowName: req.WorkflowName,
 				RunID: req.RunID, NodeID: req.NodeID, NodeType: req.NodeType, Phase: phase, Status: result.UsageStatus(err),
 				Usage: result.Usage, ByModel: result.UsageByModel,
 			})
@@ -363,7 +365,7 @@ func main() {
 			resultPayload = resultText[:2000] + "…"
 		}
 		node := strings.TrimSpace(nodeID)
-		if node == "mcp" {
+		if node == mcpAuditNode {
 			node = ""
 		}
 		summary := mcp.DescribeMCPAudit(tool, args, resultText, isError)

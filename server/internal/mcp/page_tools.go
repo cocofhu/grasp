@@ -33,7 +33,7 @@ const (
 
 func isPageTool(name string) bool {
 	switch name {
-	case "page_state", "page_click", "page_input", "page_select", "page_scroll":
+	case string(toolNamePageState), string(toolNamePageClick), string(toolNamePageInput), string(toolNamePageSelect), string(toolNamePageScroll):
 		return true
 	}
 	return false
@@ -92,12 +92,12 @@ func pageCommand(name string, args map[string]any) (pagebridge.Command, error) {
 		return nil
 	}
 	switch name {
-	case "page_state":
-	case "page_click":
+	case string(toolNamePageState):
+	case string(toolNamePageClick):
 		if err := needIndex(); err != nil {
 			return cmd, err
 		}
-	case "page_input":
+	case string(toolNamePageInput):
 		if err := needIndex(); err != nil {
 			return cmd, err
 		}
@@ -109,7 +109,7 @@ func pageCommand(name string, args map[string]any) (pagebridge.Command, error) {
 			return cmd, prompts.NewError(prompts.McpPageTextTooLong, prompts.Args{"Max": pageInputMaxRunes})
 		}
 		cmd.Args["text"] = text
-	case "page_select":
+	case string(toolNamePageSelect):
 		if err := needIndex(); err != nil {
 			return cmd, err
 		}
@@ -118,7 +118,7 @@ func pageCommand(name string, args map[string]any) (pagebridge.Command, error) {
 			return cmd, prompts.NewError(prompts.McpPageOptionRequired, nil)
 		}
 		cmd.Args["option"] = opt
-	case "page_scroll":
+	case string(toolNamePageScroll):
 		down := true
 		if v, ok := args["down"].(bool); ok {
 			down = v
@@ -238,7 +238,7 @@ func writePageState(l lang.Tag, b *strings.Builder, st map[string]any) {
 
 // redactToolArgs keeps typed page text and page session ids out of traces and audit.
 func redactToolArgs(name string, args map[string]any) map[string]any {
-	if !isPageTool(name) && name != "upload_image_artifact" && name != "write_artifact" {
+	if !isPageTool(name) && name != string(toolNameUploadImageArtifact) && name != string(toolNameWriteArtifact) {
 		return args
 	}
 	out := make(map[string]any, len(args))
@@ -251,7 +251,7 @@ func redactToolArgs(name string, args map[string]any) map[string]any {
 	if _, ok := out["session_id"]; ok && isPageTool(name) {
 		out["session_id"] = "[redacted]"
 	}
-	if _, ok := out["text"]; ok && name == "page_input" {
+	if _, ok := out["text"]; ok && name == string(toolNamePageInput) {
 		out["text"] = "[redacted]"
 	}
 	return out

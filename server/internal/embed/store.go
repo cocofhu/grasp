@@ -38,7 +38,7 @@ var (
 
 // Claims is what a ticket or session is bound to.
 type Claims struct {
-	Kind           string
+	Kind           models.EmbedKind
 	RunID          string
 	NodeID         string
 	Username       string

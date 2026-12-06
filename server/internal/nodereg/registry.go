@@ -22,21 +22,21 @@ const (
 
 // Spec describes one workflow node type.
 type Spec struct {
-	Type string   `json:"type"`
-	Exec ExecKind `json:"-"`
+	Type models.NodeType `json:"type"`
+	Exec ExecKind        `json:"-"`
 }
 
 var specs = []Spec{
-	{Type: "input", Exec: ExecInput},
-	{Type: "output", Exec: ExecOutput},
-	{Type: "set_var", Exec: ExecSetVar},
-	{Type: "branch", Exec: ExecBranch},
-	{Type: "agent", Exec: ExecAgent},
-	{Type: "human_gate", Exec: ExecHumanGate},
+	{Type: models.NodeTypeInput, Exec: ExecInput},
+	{Type: models.NodeTypeOutput, Exec: ExecOutput},
+	{Type: models.NodeTypeSetVar, Exec: ExecSetVar},
+	{Type: models.NodeTypeBranch, Exec: ExecBranch},
+	{Type: models.NodeTypeAgent, Exec: ExecAgent},
+	{Type: models.NodeTypeHumanGate, Exec: ExecHumanGate},
 }
 
 // Get returns the spec for a node type.
-func Get(nodeType string) (Spec, bool) {
+func Get(nodeType models.NodeType) (Spec, bool) {
 	for _, s := range specs {
 		if s.Type == nodeType {
 			return s, true

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/google/uuid"
 )
 
@@ -42,14 +43,14 @@ type WorkspaceTreeChanges struct {
 }
 
 type WorkspaceTreeFile struct {
-	Path         string  `json:"path"`
-	PreviousPath string  `json:"previousPath"`
-	Status       string  `json:"status"`
-	Added        *int    `json:"added"`
-	Deleted      *int    `json:"deleted"`
-	Patch        *[]byte `json:"patch"`
-	Before       *[]byte `json:"before"`
-	After        *[]byte `json:"after"`
+	Path         string                       `json:"path"`
+	PreviousPath string                       `json:"previousPath"`
+	Status       models.WorkspaceChangeStatus `json:"status"`
+	Added        *int                         `json:"added"`
+	Deleted      *int                         `json:"deleted"`
+	Patch        *[]byte                      `json:"patch"`
+	Before       *[]byte                      `json:"before"`
+	After        *[]byte                      `json:"after"`
 }
 
 func (s *Sandbox) CaptureWorkspaceTrees(ctx context.Context, queries []WorkspaceTreeQuery) ([]WorkspaceTree, error) {

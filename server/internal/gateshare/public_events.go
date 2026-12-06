@@ -22,8 +22,8 @@ func SanitizeLiveEvents(events []models.AcpEvent) []PreviewLiveEvent {
 	out := make([]PreviewLiveEvent, 0, 2)
 	tools := 0
 	for _, ev := range events {
-		kind := strings.ToLower(strings.TrimSpace(ev.Kind))
-		if kind == "tool_call" {
+		kind := models.AcpEventKind(strings.ToLower(strings.TrimSpace(string(ev.Kind))))
+		if kind == models.AcpKindToolCall {
 			if tools < models.MaxReactTools {
 				tools++
 				out = append(out, PreviewLiveEvent{Kind: kind, Title: SanitizeToolTitle(ev.Title), Status: SanitizeToolStatus(ev.Status)})
@@ -36,7 +36,7 @@ func SanitizeLiveEvents(events []models.AcpEvent) []PreviewLiveEvent {
 			}
 			continue
 		}
-		if kind != "message" && kind != "thought" {
+		if kind != models.AcpKindMessage && kind != models.AcpKindThought {
 			continue
 		}
 		if strings.TrimSpace(ev.Text) == "" {
@@ -76,12 +76,12 @@ func SanitizeToolTitle(title string) string {
 }
 
 // SanitizeToolStatus keeps only the statuses the UI knows.
-func SanitizeToolStatus(status string) string {
-	switch s := strings.ToLower(strings.TrimSpace(status)); s {
-	case "running", "completed", "failed", "pending", "in_progress":
+func SanitizeToolStatus(status models.ToolCallStatus) models.ToolCallStatus {
+	switch s := models.ToolCallStatus(strings.ToLower(strings.TrimSpace(string(status)))); s {
+	case models.ToolCallStatusRunning, models.ToolCallStatusCompleted, models.ToolCallStatusFailed, models.ToolCallStatusPending, models.ToolCallStatusInProgress:
 		return s
 	}
-	return ""
+	return models.ToolCallStatusUnset
 }
 
 // FilterPublicBrokerFrame rewrites a run-broker payload for the public
@@ -115,23 +115,23 @@ func FilterPublicLaneFrame(raw []byte, producerID, lane string, imageBase func()
 	typ = strings.ToLower(strings.TrimSpace(typ))
 	if lane != "" {
 		switch typ {
-		case "visitor":
+		case string(models.PublicRunFrameKindVisitor):
 			if l, _ := m["lane"].(string); l != lane {
 				return nil, false
 			}
 			typ, _ = m["kind"].(string)
-		case "review", "acp":
+		case string(models.PublicRunFrameKindReview), string(models.PublicRunFrameKindACP):
 			return nil, false
 		}
-	} else if typ == "visitor" {
+	} else if typ == string(models.PublicRunFrameKindVisitor) {
 		return nil, false
 	}
 	switch typ {
-	case "review":
+	case string(models.PublicRunFrameKindReview):
 		return marshalPublicReviewFrame(m, imageBase())
-	case "acp":
+	case string(models.PublicRunFrameKindACP):
 		return marshalPublicAcpFrame(m)
-	case "live":
+	case string(models.PublicRunFrameKindLive):
 		return marshalPublicLiveFrame(m)
 	default:
 		return nil, false
@@ -319,7 +319,7 @@ func acpEventsFromAny(v any) []models.AcpEvent {
 			text, _ := am["text"].(string)
 			title, _ := am["title"].(string)
 			status, _ := am["status"].(string)
-			out = append(out, models.AcpEvent{Kind: kind, Text: text, Title: title, Status: status, Parts: partsFromAny(am["parts"])})
+			out = append(out, models.AcpEvent{Kind: models.AcpEventKind(kind), Text: text, Title: title, Status: models.ToolCallStatus(status), Parts: partsFromAny(am["parts"])})
 		}
 		return out
 	default:
@@ -338,7 +338,8 @@ func partsFromAny(v any) []models.AcpPart {
 		if !ok {
 			continue
 		}
-		kind, _ := m["kind"].(string)
+		rawKind, _ := m["kind"].(string)
+		kind := models.AcpPartKind(rawKind)
 		text, _ := m["text"].(string)
 		title, _ := m["title"].(string)
 		status, _ := m["status"].(string)
@@ -352,7 +353,7 @@ func partsFromAny(v any) []models.AcpPart {
 				}
 			}
 		}
-		out = append(out, models.AcpPart{Kind: kind, Text: text, Title: title, Status: status, ImageURLs: imageURLs})
+		out = append(out, models.AcpPart{Kind: kind, Text: text, Title: title, Status: models.ToolCallStatus(status), ImageURLs: imageURLs})
 	}
 	return out
 }

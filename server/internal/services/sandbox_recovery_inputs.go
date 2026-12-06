@@ -18,9 +18,9 @@ func (s *SandboxService) SetRunRecoveryPreparer(preparer runtime.SandboxRecovery
 
 func (s *SandboxService) prepareRecoveryInputs(row *models.Sandbox) (sandbox.Spec, error) {
 	switch row.Purpose {
-	case "run":
+	case models.SandboxPurposeRun:
 		return s.prepareRunRecoveryInputs(row)
-	case SandboxPurposeSolo:
+	case models.SandboxPurposeSolo:
 	default:
 		return sandbox.Spec{}, fmt.Errorf("unknown sandbox purpose %q", row.Purpose)
 	}
@@ -66,7 +66,7 @@ func (s *SandboxService) prepareRunRecoveryInputs(row *models.Sandbox) (sandbox.
 	if err := s.db.First(&run, "id = ?", row.RunID).Error; err != nil {
 		return sandbox.Spec{}, fmt.Errorf("load recovery workflow: %w", err)
 	}
-	if run.Status == "cancelled" {
+	if run.Status == models.RunStatusCancelled {
 		return sandbox.Spec{}, errors.New("workflow has been cancelled")
 	}
 	var node *models.Node
@@ -88,7 +88,7 @@ func (s *SandboxService) prepareRunRecoveryInputs(row *models.Sandbox) (sandbox.
 		vars[variable.Name] = variable.Value
 	}
 	req := runtime.NodeReq{RunID: run.ID, WorkflowID: run.WorkflowID, WorkflowName: run.WorkflowName,
-		NodeID: node.ID, NodeType: node.Type, Token: row.Token, Config: node.Config,
+		NodeID: node.ID, NodeType: string(node.Type), Token: row.Token, Config: node.Config,
 		Vars: vars, Repos: run.Repos, Caps: node.Caps, Language: node.EffectiveLanguage()}
 	var conversation models.ReactConversation
 	err := s.db.Where("run_id = ? AND node_id = ?", run.ID, node.ID).Order("iteration desc, id desc").First(&conversation).Error

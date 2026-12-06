@@ -60,16 +60,16 @@ func (c *ACPClient) AwaitTurn(ctx context.Context, opID string) error {
 		case raw := <-c.eventCh:
 			f := c.decode(raw)
 			switch f.Op {
-			case "event":
+			case bridgeOpEvent:
 				if f.OpID != opID {
 					continue
 				}
 				idleReset()
-				if f.ev.Type == "prompt_done" {
+				if f.ev.Type == bridgeEventPromptDone {
 					c.lastDoneOpID.Store(opID)
 					return nil
 				}
-			case "liveness":
+			case bridgeOpLiveness:
 				if f.OpID != opID {
 					continue
 				}

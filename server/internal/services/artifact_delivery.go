@@ -43,7 +43,7 @@ func NewArtifactDeliveryService(db *gorm.DB, arts *ArtifactService, preview *Pre
 			return nil, "", errors.New("sandbox file export is unavailable")
 		}
 		row, ok := preview.PreviewSandbox(runID, nodeID)
-		if !ok || row.Status != "running" {
+		if !ok || row.Status != models.SandboxStatusRunning {
 			return nil, "", errors.New("authorized sandbox is not active")
 		}
 		sb, err := preview.mgr.AttachNoEnsure(ctx, row.Name)
@@ -52,7 +52,7 @@ func NewArtifactDeliveryService(db *gorm.DB, arts *ArtifactService, preview *Pre
 		}
 		r, err := sb.OpenArtifactFile(ctx, path)
 		session := ""
-		if row.Purpose == SandboxPurposeSolo {
+		if row.Purpose == models.SandboxPurposeSolo {
 			session = row.ThreadID
 		}
 		return r, session, err
@@ -161,7 +161,7 @@ func (s *ArtifactDeliveryService) deliver(ctx context.Context, runID, nodeID str
 				return findErr
 			}
 			if errors.Is(findErr, gorm.ErrRecordNotFound) {
-				reply = models.SoloMessage{ID: id, SessionID: turn.SessionID, Role: "assistant", TurnID: turn.TurnID, ContextID: turn.ContextID, CreatedAt: time.Now()}
+				reply = models.SoloMessage{ID: id, SessionID: turn.SessionID, Role: models.SoloMessageRoleAssistant, TurnID: turn.TurnID, ContextID: turn.ContextID, CreatedAt: time.Now()}
 			}
 			reply.Files = append(reply.Files, a)
 			return tx.Save(&reply).Error

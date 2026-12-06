@@ -15,7 +15,7 @@ import (
 
 // nodeOutcome is the result of executing a single state.
 type nodeOutcome struct {
-	status   string // completed | failed | paused
+	status   models.NodeRunStatus // completed | failed | cancelled | paused
 	outputMd string
 	outputs  map[string]any
 	events   []models.AcpEvent
@@ -56,13 +56,13 @@ func (e *Engine) executeNode(c *execCtx, node *models.Node) nodeOutcome {
 	start := time.Now()
 	defer func() {
 		log.Info().Str("run_id", c.run.ID).Str("node_id", node.ID).
-			Str("node_type", node.Type).Int("cost_ms", int(time.Since(start).Milliseconds())).
+			Str("node_type", string(node.Type)).Int("cost_ms", int(time.Since(start).Milliseconds())).
 			Msg("node executed")
 	}()
 
 	if err := e.checkAgentProfile(c, node); err != nil {
 		msg := prompts.Message(c.graph.LanguageOf(node), err)
-		return nodeOutcome{status: "failed", err: msg, outputMd: msg}
+		return nodeOutcome{status: models.NodeRunStatusFailed, err: msg, outputMd: msg}
 	}
 
 	spec, ok := nodereg.Get(node.Type)
@@ -91,7 +91,7 @@ func (e *Engine) executeNode(c *execCtx, node *models.Node) nodeOutcome {
 func execFailed(c *execCtx, node *models.Node, reason prompts.Key, args prompts.Args) nodeOutcome {
 	l := c.graph.LanguageOf(node)
 	msg := prompts.Text(l, reason, args)
-	return nodeOutcome{status: "failed", err: msg, outputMd: prompts.Text(l, prompts.NodeExecFailed, prompts.Args{"Error": msg})}
+	return nodeOutcome{status: models.NodeRunStatusFailed, err: msg, outputMd: prompts.Text(l, prompts.NodeExecFailed, prompts.Args{"Error": msg})}
 }
 
 func (e *Engine) execInput(c *execCtx, node *models.Node) nodeOutcome {
@@ -99,7 +99,7 @@ func (e *Engine) execInput(c *execCtx, node *models.Node) nodeOutcome {
 	for k, v := range c.vars {
 		out[k] = v
 	}
-	return nodeOutcome{status: "completed", outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeInputValidated, nil), outputs: out}
+	return nodeOutcome{status: models.NodeRunStatusCompleted, outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeInputValidated, nil), outputs: out}
 }
 
 func (e *Engine) execSetVar(c *execCtx, node *models.Node) nodeOutcome {
@@ -125,7 +125,7 @@ func (e *Engine) execSetVar(c *execCtx, node *models.Node) nodeOutcome {
 	for k, v := range c.vars {
 		snap[k] = v
 	}
-	return nodeOutcome{status: "completed", outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeVarsAssigned, prompts.Args{"Vars": fmt.Sprint(snap)}), outputs: map[string]any{"vars": snap}}
+	return nodeOutcome{status: models.NodeRunStatusCompleted, outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeVarsAssigned, prompts.Args{"Vars": fmt.Sprint(snap)}), outputs: map[string]any{"vars": snap}}
 }
 
 // branchElse is the handle a branch leaves through when no case matches.
@@ -144,11 +144,11 @@ func (e *Engine) execBranch(c *execCtx, node *models.Node) nodeOutcome {
 		id := strings.TrimSpace(str(m["id"]))
 		when, _ := m["when"].(string)
 		if id != "" && guardPasses(when, ec) {
-			return nodeOutcome{status: "completed",
+			return nodeOutcome{status: models.NodeRunStatusCompleted,
 				outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeBranchMatched, prompts.Args{"N": i + 1, "Case": id}),
 				outputs:  map[string]any{"matched": id}, handle: id}
 		}
 	}
-	return nodeOutcome{status: "completed", outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeBranchElse, nil),
+	return nodeOutcome{status: models.NodeRunStatusCompleted, outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeBranchElse, nil),
 		outputs: map[string]any{"matched": branchElse}, handle: branchElse}
 }

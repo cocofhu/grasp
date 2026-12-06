@@ -10,7 +10,10 @@ import (
 // Usage the coding tool names keeps its model. Codex reports "default"; that
 // is recorded under the turn's model instead of the unknown bucket.
 func TestSoloLedgersUsageUnderTheTurnModel(t *testing.T) {
-	for _, tc := range []struct{ name, key, want, source string }{
+	for _, tc := range []struct {
+		name, key, want string
+		source          models.ModelTokenUsageSource
+	}{
 		{name: "named by the tool", key: "gpt-6.2-astra", want: "gpt-6.2-astra", source: models.TokenUsageSourceUpstream},
 		// The fixture resolver runs every turn on fixture-model.
 		{name: "unnamed usage", key: "default", want: "fixture-model", source: models.TokenUsageSourceBridge},

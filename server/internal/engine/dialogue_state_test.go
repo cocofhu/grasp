@@ -76,7 +76,7 @@ func waitRunningTurn(t *testing.T, eng *Engine, runID, nodeID string) string {
 	for time.Now().Before(deadline) {
 		if st, ok := eng.DialogueSnapshot(runID, nodeID); ok {
 			for _, tr := range st.Turns {
-				if tr.Phase == turnRunning {
+				if tr.Phase == DialogueTurnRunning {
 					return tr.TurnID
 				}
 			}
@@ -134,7 +134,7 @@ func sandboxFlipScenario(t *testing.T) []string {
 		tr := findTurn(st, turnID)
 		row := turnReply(st, turnID)
 		switch {
-		case tr == nil || tr.Phase != turnRunning:
+		case tr == nil || tr.Phase != DialogueTurnRunning:
 			bad = append(bad, fmt.Sprintf("step %d: turn not running: %+v", i, tr))
 		case row == nil || row.Phase != rowRunning || row.Text != text:
 			bad = append(bad, fmt.Sprintf("step %d: reply row %+v, want running %q", i, row, text))
@@ -232,7 +232,7 @@ func sendAndSettle(t *testing.T, eng *Engine, runID, text string) (DialogueState
 	return st, ""
 }
 
-func assertEnded(t *testing.T, st DialogueState, turnID, outcome string) *DialogueRow {
+func assertEnded(t *testing.T, st DialogueState, turnID string, outcome models.ReplyOutcome) *DialogueRow {
 	t.Helper()
 	tr := findTurn(st, turnID)
 	row := turnReply(st, turnID)
@@ -321,7 +321,7 @@ func TestDialogueRetryLastCoversEmptyReply(t *testing.T) {
 	if retryID == firstID {
 		t.Fatal("retry reused the first turn id")
 	}
-	check := func(st DialogueState, wantReply string) {
+	check := func(st DialogueState, wantReply dialogueRowPhase) {
 		t.Helper()
 		humans := 0
 		for _, r := range st.Rows {
@@ -386,7 +386,7 @@ func TestDialogueVisitEndedTurnIsDropped(t *testing.T) {
 			queuedTurn = &queued.Turns[i]
 		}
 	}
-	if queuedTurn == nil || queuedTurn.Phase != turnQueued || queuedTurn.Position == nil || *queuedTurn.Position != 0 {
+	if queuedTurn == nil || queuedTurn.Phase != DialogueTurnQueued || queuedTurn.Position == nil || *queuedTurn.Position != 0 {
 		t.Fatalf("queued turn %+v", queuedTurn)
 	}
 	wait := collectVisitEndedFrame(t, eng, run.ID)
@@ -468,7 +468,7 @@ func TestDialogueObservesAutomaticVisit(t *testing.T) {
 	}
 	turnID := fmt.Sprintf("auto:%d", st.Iteration)
 	row := turnReply(st, turnID)
-	if tr := findTurn(st, turnID); tr == nil || tr.Phase != turnRunning || row == nil || row.Phase != rowRunning || row.Text != "正在实现" {
+	if tr := findTurn(st, turnID); tr == nil || tr.Phase != DialogueTurnRunning || row == nil || row.Phase != rowRunning || row.Text != "正在实现" {
 		t.Fatalf("observed turn %+v row %+v", findTurn(st, turnID), row)
 	}
 	if row.Usage != nil || row.Execution != nil {
@@ -513,8 +513,8 @@ func TestDialogueSandboxFlipFaultIsCaught(t *testing.T) {
 
 func TestQueuedTurnsCarryTheirSteerMark(t *testing.T) {
 	var st DialogueState
-	appendQueuedTurns(&st, []*reviewQueueItem{{ID: "a", Text: "first"}, {ID: "b", Text: "second"}}, map[string]string{"a": chatsession.SteerMarkQueued})
-	if len(st.Turns) != 2 || st.Turns[0].Item["steer"] != chatsession.SteerMarkQueued {
+	appendQueuedTurns(&st, []*reviewQueueItem{{ID: "a", Text: "first"}, {ID: "b", Text: "second"}}, map[string]chatsession.SteerMark{"a": chatsession.SteerMarkQueued})
+	if len(st.Turns) != 2 || st.Turns[0].Item["steer"] != string(chatsession.SteerMarkQueued) {
 		t.Fatalf("turns = %+v", st.Turns)
 	}
 	if _, marked := st.Turns[1].Item["steer"]; marked {

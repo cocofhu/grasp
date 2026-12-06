@@ -55,10 +55,10 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			db := newTestDB(t)
 			agents := NewAgentService(t.TempDir())
-			agent := Agent{Name: "preview-agent", AcpBackend: AcpBackendCursor, Capabilities: &models.AgentCapabilities{
+			agent := Agent{Name: "preview-agent", AcpBackend: models.AcpBackendCursor, Capabilities: &models.AgentCapabilities{
 				Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview},
 			}}
-			sb := models.Sandbox{ID: 312, Name: "sb-solo", RunID: "solo-session-generation", Token: "persisted-token", ThreadID: "session", Profile: agent.Name, Purpose: SandboxPurposeSolo, Status: "running"}
+			sb := models.Sandbox{ID: 312, Name: "sb-solo", RunID: "solo-session-generation", Token: "persisted-token", ThreadID: "session", Profile: agent.Name, Purpose: models.SandboxPurposeSolo, Status: "running"}
 			session := models.SoloSession{ID: "session", AgentName: agent.Name, SandboxID: sb.ID, Status: models.SoloStatusRunning}
 			if tc.change != nil {
 				tc.change(&sb, &session, &agent)
@@ -133,7 +133,7 @@ func TestPreviewServiceSoloDatabaseFailureDoesNotGrantPreview(t *testing.T) {
 	db := newTestDB(t)
 	svc := NewPreviewService(db, nil)
 	svc.SetAgents(fakeAgentLookup{"preview-agent": {Name: "preview-agent", Capabilities: testReviewCaps}})
-	sb := models.Sandbox{Name: "sb-solo", RunID: "solo-current", ThreadID: "session", Profile: "preview-agent", Purpose: SandboxPurposeSolo}
+	sb := models.Sandbox{Name: "sb-solo", RunID: "solo-current", ThreadID: "session", Profile: "preview-agent", Purpose: models.SandboxPurposeSolo}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestPreviewServiceSoloDatabaseFailureDoesNotGrantPreview(t *testing.T) {
 func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	db := newTestDB(t)
 	agents := NewAgentService(t.TempDir())
-	agent := Agent{Name: "preview-agent", AcpBackend: AcpBackendCursor, Capabilities: &models.AgentCapabilities{
+	agent := Agent{Name: "preview-agent", AcpBackend: models.AcpBackendCursor, Capabilities: &models.AgentCapabilities{
 		Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview},
 	}}
 	if err := agents.Save(agent); err != nil {
@@ -200,7 +200,7 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	const runID = "solo-current-generation"
 	token := mcp.NewToken()
 	host.SetActiveNode(runID, "solo", agent.Capabilities.Clone(), "")
-	sb := models.Sandbox{Name: "sb-solo", RunID: runID, Token: token, Profile: agent.Name, ThreadID: "session", Purpose: SandboxPurposeSolo, Status: "running"}
+	sb := models.Sandbox{Name: "sb-solo", RunID: runID, Token: token, Profile: agent.Name, ThreadID: "session", Purpose: models.SandboxPurposeSolo, Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}

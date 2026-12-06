@@ -299,7 +299,7 @@ func (c *acpProvider) emitSandboxSlotNotice(req NodeReq, err error) {
 	log.Info().Str("run", req.RunID).Str("node", req.NodeID).Err(err).Msg("waiting for a sandbox slot")
 	if c.emit != nil {
 		c.emit(req.RunID, req.NodeID, []models.AcpEvent{{
-			Kind:  "message",
+			Kind:  models.AcpKindMessage,
 			Title: prompts.Text(req.Language, prompts.RuntimeNoticeSlotTitle, nil),
 			Text:  prompts.Text(req.Language, prompts.RuntimeNoticeSlotText, prompts.Args{"Reason": err}),
 		}}, true)
@@ -611,7 +611,7 @@ func (c *acpProvider) spec(req NodeReq) (sandbox.Spec, error) {
 
 	layout := c.agentLayout(profile, agentCfg)
 	env["CONFIG_ROOT"] = layout.ConfigRoot
-	if backend == BackendCodex {
+	if backend == models.AcpBackendCodex {
 		env["CODEX_HOME"] = layout.ConfigRoot
 	}
 
@@ -624,7 +624,7 @@ func (c *acpProvider) spec(req NodeReq) (sandbox.Spec, error) {
 		removeHome(home)
 		return sandbox.Spec{}, err
 	}
-	if backend == BackendCodex && env[EnvModelConnection] != "" {
+	if backend == models.AcpBackendCodex && env[EnvModelConnection] != "" {
 		codexConnectionRuns.Store(c.codexHubKey(req), true)
 	}
 	spec := sandbox.Spec{

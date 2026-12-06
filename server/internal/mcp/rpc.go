@@ -11,6 +11,10 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+const (
+	jsonLiteralNull = "null"
+)
+
 // This file implements the run-scoped grasp-tool MCP over a minimal
 // JSON-RPC dispatcher (transport-agnostic: a thin HTTP handler in the
 // handlers package feeds request bodies in via ServeRPC). The in-container
@@ -55,10 +59,10 @@ func (h *Host) ServeRPC(runID, token string, body []byte) (status int, resp []by
 		return 400, mustJSON(rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "parse error"}})
 	}
 	// Notifications (no id) get no JSON-RPC response.
-	isNotification := len(req.ID) == 0 || string(req.ID) == "null"
+	isNotification := len(req.ID) == 0 || string(req.ID) == jsonLiteralNull
 
 	switch req.Method {
-	case "initialize":
+	case string(rpcMethodInitialize):
 		// Echo the client's protocol version when present (compat across
 		// MCP revisions); fall back to our supported version.
 		ver := mcpProtocolVersion
@@ -73,13 +77,13 @@ func (h *Host) ServeRPC(runID, token string, body []byte) (status int, resp []by
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": true}},
 			"serverInfo":      map[string]any{"name": "grasp-tool", "version": "1.0.0"},
 		})
-	case "notifications/initialized", "notifications/cancelled":
+	case string(rpcMethodNotificationsInitialized), string(rpcMethodNotificationsCancelled):
 		return 202, nil
-	case "ping":
+	case string(rpcMethodPing):
 		return h.ok(req, map[string]any{})
-	case "tools/list":
+	case string(rpcMethodToolsList):
 		return h.ok(req, map[string]any{"tools": h.listedTools(runID)})
-	case "tools/call":
+	case string(rpcMethodToolsCall):
 		return h.callTool(runID, token, req)
 	default:
 		if isNotification {
@@ -120,9 +124,9 @@ func (h *Host) callTool(runID, token string, req rpcRequest) (int, []byte) {
 	text, isErr := h.runTool(runID, token, p.Name, args)
 	args = redactToolArgs(p.Name, args)
 	loggedResult := text
-	if !isErr && p.Name == "read_artifact" {
+	if !isErr && p.Name == string(toolNameReadArtifact) {
 		loggedResult = fmt.Sprintf("[artifact body omitted: %d bytes]", len(text))
-	} else if !isErr && p.Name == "read_reference" {
+	} else if !isErr && p.Name == string(toolNameReadReference) {
 		loggedResult = fmt.Sprintf("[reference body omitted: %d bytes]", len(text))
 	}
 	if isErr {

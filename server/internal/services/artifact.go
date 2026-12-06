@@ -32,7 +32,7 @@ func visibleArtifactName(name string) bool {
 
 func excludeHiddenArtifacts(db *gorm.DB, column string) *gorm.DB {
 	match := " NOT LIKE ?"
-	if db.Name() == "postgres" {
+	if db.Name() == gormDialectPostgres {
 		match = ` COLLATE "C" NOT ILIKE ?`
 	}
 	return db.Where(column+" <> ? AND "+column+match, mcp.FeedbackIndexArtifactName, mcp.FeedbackArtifactPrefix+"%")
@@ -78,13 +78,13 @@ func (s *ArtifactService) Save(runID, nodeID, name, kind, content string) (strin
 		}
 		writer := &ArtifactService{db: tx, maxFileBytes: s.maxFileBytes}
 		var err error
-		id, err = writer.save(runID, nodeID, name, kind, content)
+		id, err = writer.save(runID, nodeID, name, models.ArtifactKind(kind), content)
 		return err
 	})
 	return id, err
 }
 
-func (s *ArtifactService) save(runID, nodeID, name, kind, content string) (string, error) {
+func (s *ArtifactService) save(runID, nodeID, name string, kind models.ArtifactKind, content string) (string, error) {
 	now := time.Now()
 	// Replace an existing same-named artifact within the run (idempotent writes).
 	var existing models.Artifact
@@ -251,7 +251,7 @@ func (s *ArtifactService) allQuery(f ArtifactFilter) *gorm.DB {
 		pattern := "%" + strings.ToLower(escapeLikePattern(q)) + "%"
 		like := " LIKE ? ESCAPE '\\'"
 		collation := ""
-		if s.db.Name() == "postgres" {
+		if s.db.Name() == gormDialectPostgres {
 			// Keep SQLite's ASCII-only SQL case folding with any database locale.
 			collation = ` COLLATE "C"`
 		}
@@ -397,9 +397,7 @@ func (s *ArtifactService) DeleteByID(id string) error {
 		return err
 	}
 	// Missing run (orphan artifact): no active execution to protect — allow delete.
-	// Otherwise require the same terminal set as inbox.terminalRunStatuses
-	// (completed / failed / cancelled). Do not use visual-prototype "succeeded".
-	if err == nil && !containsString(terminalRunStatuses, run.Status) {
+	if err == nil && !run.Status.IsTerminal() {
 		return fmt.Errorf("%w (status %q; allowed: completed, failed, cancelled)", ErrArtifactRunNotTerminal, run.Status)
 	}
 	if err := s.deleteVersionsForArtifact(id); err != nil {

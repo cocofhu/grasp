@@ -2,10 +2,10 @@ package sandbox
 
 // ChangedFile is one VCS-neutral changed-file record reported by a sandbox.
 type ChangedFile struct {
-	Path    string `json:"path"`
-	Status  string `json:"status"`
-	Added   int    `json:"added"`
-	Deleted int    `json:"deleted"`
+	Path    string            `json:"path"`
+	Status  ChangedFileStatus `json:"status"`
+	Added   int               `json:"added"`
+	Deleted int               `json:"deleted"`
 }
 
 // Commit is one commit in the baseSha..HEAD range.
@@ -20,14 +20,14 @@ type Commit struct {
 // protocol's change-reporting capability (GET /api/changes). VCS=="none" means
 // the workspace is not under version control (no changes to report).
 type Changes struct {
-	VCS        string `json:"vcs"`
-	Branch     string `json:"branch"`
-	BaseBranch string `json:"baseBranch"`
-	NewBranch  bool   `json:"newBranch"`
-	BaseSHA    string `json:"baseSha"`
-	HeadSHA    string `json:"headSha"`
-	Dirty      bool   `json:"dirty"`
-	Ahead      int    `json:"ahead"`
+	VCS        ChangeVCS `json:"vcs"`
+	Branch     string    `json:"branch"`
+	BaseBranch string    `json:"baseBranch"`
+	NewBranch  bool      `json:"newBranch"`
+	BaseSHA    string    `json:"baseSha"`
+	HeadSHA    string    `json:"headSha"`
+	Dirty      bool      `json:"dirty"`
+	Ahead      int       `json:"ahead"`
 	// Pushed reports whether the current commit reached the remote (origin).
 	// A local-only commit is a key downstream signal: CI / MR steps need it.
 	Pushed       bool          `json:"pushed"`

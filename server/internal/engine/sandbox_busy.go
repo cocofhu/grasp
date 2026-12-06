@@ -15,7 +15,7 @@ import (
 // ErrSandboxBusy: the node's sandbox is still running an agent turn the
 // platform no longer tracks (typically one it gave up on after a timeout), so
 // a confirm would queue behind it. Match with errors.Is.
-var ErrSandboxBusy = errors.New("sandbox_busy")
+var ErrSandboxBusy = errors.New("sandbox is busy")
 
 // SandboxBusyError carries what the bridge reports as running.
 type SandboxBusyError struct {
@@ -185,7 +185,7 @@ func (e *Engine) latestNormallyCompletedAgentOp(runID, nodeID string) (opID stri
 	}
 	for i := len(conv.Messages) - 1; i >= 0; i-- {
 		m := conv.Messages[i]
-		if m.Role != "agent" {
+		if m.Role != models.ReactMessageRoleAgent {
 			return "", false
 		}
 		if m.Handoff {

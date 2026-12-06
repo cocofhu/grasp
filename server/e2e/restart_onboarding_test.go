@@ -165,7 +165,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		if agent.ModelBinding.Kind != "configuration" || agent.ModelBinding.ConfigurationID != configuration.ID {
 			t.Fatalf("Agent %s does not reference the saved configuration", name)
 		}
-		resolved, err := connections.Resolve(agent.AcpBackend, *agent.ModelBinding)
+		resolved, err := connections.Resolve(string(agent.AcpBackend), *agent.ModelBinding)
 		if err != nil || resolved.Secret != secret || resolved.CredentialID != connection.CredentialID {
 			t.Fatalf("Agent %s model credential could not be resolved", name)
 		}

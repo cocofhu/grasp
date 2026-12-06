@@ -503,7 +503,7 @@ func TestOnboardingBootstrapRejectsMissingRole(t *testing.T) {
 
 func TestOnboardingBootstrapKeepsExistingAndFillsMissing(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	kept := services.Agent{Name: "需求澄清", AcpBackend: services.AcpBackendCursor, Env: map[string]string{"MARKER": "keep"}}
+	kept := services.Agent{Name: "需求澄清", AcpBackend: models.AcpBackendCursor, Env: map[string]string{"MARKER": "keep"}}
 	if err := svc.Skills.Save(kept); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -734,7 +734,7 @@ func saveNamedAgents(t *testing.T, svc *services.OnboardingService, names []stri
 	for _, name := range names {
 		if err := svc.Skills.Save(services.Agent{
 			Name:         name,
-			AcpBackend:   services.AcpBackendCursor,
+			AcpBackend:   models.AcpBackendCursor,
 			ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "model-onboarding"},
 		}); err != nil {
 			t.Fatalf("save %s: %v", name, err)
@@ -796,7 +796,7 @@ func TestBaselineRequiresConfiguredAgents(t *testing.T) {
 		t.Fatal("baseline must not manufacture agents/default routes")
 	}
 	for _, name := range services.OnboardingAgentNames {
-		if err := svc.Skills.Save(services.Agent{Name: name, AcpBackend: services.AcpBackendCursor}); err != nil {
+		if err := svc.Skills.Save(services.Agent{Name: name, AcpBackend: models.AcpBackendCursor}); err != nil {
 			t.Fatal(err)
 		}
 	}

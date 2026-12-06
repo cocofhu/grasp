@@ -87,7 +87,7 @@ func (e *Engine) drainQueue() {
 // the caller fails it outside the halt lock.
 func (e *Engine) claimNextQueued() (runID, fromNodeID string, ok bool, noStartRunID string) {
 	var head models.Run
-	if err := e.db.Where("status = ?", "queued").
+	if err := e.db.Where("status = ?", models.RunStatusQueued).
 		Order("priority desc, created_at asc, id asc").First(&head).Error; err != nil {
 		// ErrRecordNotFound simply means the queue is empty (expected, silent).
 		// Any other error is a transient DB fault: the run stays "queued" and
@@ -100,7 +100,7 @@ func (e *Engine) claimNextQueued() (runID, fromNodeID string, ok bool, noStartRu
 	}
 
 	var candidates []models.Run
-	if err := e.db.Where("status = ? AND priority = ?", "queued", head.Priority).
+	if err := e.db.Where("status = ? AND priority = ?", models.RunStatusQueued, head.Priority).
 		Order("created_at asc, id asc").Find(&candidates).Error; err != nil {
 		log.Error().Err(err).Msg("dispatcher: load same-priority queued runs failed (will retry)")
 		return "", "", false, ""
@@ -110,11 +110,11 @@ func (e *Engine) claimNextQueued() (runID, fromNodeID string, ok bool, noStartRu
 	}
 
 	run := pickQueuedByRemainingHumanGate(candidates)
-	updates := map[string]any{"status": "running"}
+	updates := map[string]any{"status": string(models.RunStatusRunning)}
 	if run.StartedAt.IsZero() {
 		updates["started_at"] = time.Now()
 	}
-	res := e.db.Model(&models.Run{}).Where("id = ? AND status = ?", run.ID, "queued").
+	res := e.db.Model(&models.Run{}).Where("id = ? AND status = ?", run.ID, models.RunStatusQueued).
 		Updates(updates)
 	if res.Error != nil {
 		log.Error().Str("run_id", run.ID).Err(res.Error).Msg("dispatcher: claim update failed (will retry)")
@@ -123,7 +123,7 @@ func (e *Engine) claimNextQueued() (runID, fromNodeID string, ok bool, noStartRu
 	if res.RowsAffected == 0 {
 		return "", "", false, "" // lost the row (cancelled / claimed elsewhere)
 	}
-	msg, _ := json.Marshal(map[string]any{"type": "status", "runId": run.ID, "status": "running"})
+	msg, _ := json.Marshal(map[string]any{"type": "status", "runId": run.ID, "status": models.RunStatusRunning})
 	e.broker.Publish(run.ID, msg)
 
 	from, hasFrom := e.admissionFromNode(run)
@@ -202,7 +202,7 @@ func (e *Engine) requeueRun(runID, fromNodeID string) {
 	if !e.enqueueAdmission(runID, fromNodeID, true) {
 		return
 	}
-	msg, _ := json.Marshal(map[string]any{"type": "status", "runId": runID, "status": "queued"})
+	msg, _ := json.Marshal(map[string]any{"type": "status", "runId": runID, "status": models.RunStatusQueued})
 	e.broker.Publish(runID, msg)
 	log.Info().Str("run_id", runID).Str("node_id", fromNodeID).Msg("run requeued after execute early exit")
 }
@@ -227,7 +227,7 @@ func (e *Engine) enqueueAdmission(runID, fromNodeID string, requireRunning bool)
 		if err := tx.First(&run, "id = ?", runID).Error; err != nil {
 			return err
 		}
-		if requireRunning && run.Status != "running" {
+		if requireRunning && run.Status != models.RunStatusRunning {
 			return nil // lost the race; the run already moved off "running"
 		}
 		cp := run.Checkpoints
@@ -237,9 +237,9 @@ func (e *Engine) enqueueAdmission(runID, fromNodeID string, requireRunning bool)
 		cp[admissionFromCheckpoint] = map[string]any{"node": fromNodeID}
 		q := tx.Model(&models.Run{}).Where("id = ?", runID)
 		if requireRunning {
-			q = q.Where("status = ?", "running")
+			q = q.Where("status = ?", models.RunStatusRunning)
 		}
-		res := q.Select("Status", "Checkpoints").Updates(&models.Run{Status: "queued", Checkpoints: cp})
+		res := q.Select("Status", "Checkpoints").Updates(&models.Run{Status: models.RunStatusQueued, Checkpoints: cp})
 		if res.Error != nil {
 			return res.Error
 		}
@@ -258,16 +258,16 @@ func (e *Engine) admitRunDirect(runID, fromNodeID string) bool {
 	if err := e.db.First(&run, "id = ?", runID).Error; err != nil {
 		return false
 	}
-	updates := map[string]any{"status": "running"}
+	updates := map[string]any{"status": string(models.RunStatusRunning)}
 	if run.StartedAt.IsZero() {
 		updates["started_at"] = time.Now()
 	}
-	res := e.db.Model(&models.Run{}).Where("id = ? AND status <> ?", runID, "running").Updates(updates)
+	res := e.db.Model(&models.Run{}).Where("id = ? AND status <> ?", runID, models.RunStatusRunning).Updates(updates)
 	if res.Error != nil || res.RowsAffected == 0 {
 		return false
 	}
 	e.clearAdmissionFrom(runID)
-	msg, _ := json.Marshal(map[string]any{"type": "status", "runId": runID, "status": "running"})
+	msg, _ := json.Marshal(map[string]any{"type": "status", "runId": runID, "status": models.RunStatusRunning})
 	e.broker.Publish(runID, msg)
 	log.Info().Str("run_id", runID).Str("node_id", fromNodeID).Str("transition", "admit").Msg("run admitted")
 	go e.runAdmitted(runID, fromNodeID)

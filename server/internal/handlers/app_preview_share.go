@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/gateshare"
+	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/services"
@@ -65,7 +66,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 		return
 	}
 	sb, ok := h.appPreviewSandbox(runID, nodeID, body.Port)
-	if !ok || (sb.Purpose == services.SandboxPurposeSolo && c.Param("nodeId") != "") {
+	if !ok || (sb.Purpose == models.SandboxPurposeSolo && c.Param("nodeId") != "") {
 		writeError(c, apperr.New(http.StatusNotFound, apperr.PreviewNotRegistered, "preview not registered", nil))
 		return
 	}
@@ -82,7 +83,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 		return
 	}
 	iteration := 0
-	if body.ChatMode == models.PreviewChatMain && sb.Purpose != services.SandboxPurposeSolo {
+	if body.ChatMode == models.PreviewChatMain && sb.Purpose != models.SandboxPurposeSolo {
 		state, active := h.workflowPreviewDialogue(runID, nodeID)
 		if !active {
 			writeError(c, errMainChatUnavailable)
@@ -100,7 +101,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 
 func (h *Handlers) directAppPreviewURL(runID, nodeID string, port int) string {
 	p, ok := h.MCP.ActivePreview(runID, nodeID)
-	if ok && p.Port == port && p.Mode == "direct" && originOf(p.DirectURL) != "" {
+	if ok && p.Port == port && p.Mode == string(mcp.PreviewModeDirect) && originOf(p.DirectURL) != "" {
 		return p.DirectURL
 	}
 	return ""
@@ -111,11 +112,11 @@ func (h *Handlers) appPreviewSandbox(runID, nodeID string, port int) (models.San
 		return models.Sandbox{}, false
 	}
 	sb, ok := h.Preview.PreviewSandbox(runID, nodeID)
-	if !ok || sb.Status != "running" {
+	if !ok || sb.Status != models.SandboxStatusRunning {
 		return models.Sandbox{}, false
 	}
 	reg, ok := h.MCP.ActivePreview(runID, nodeID)
-	if ok && reg.Port == port && reg.Kind != "url" && (reg.SandboxName == "" || reg.SandboxName == sb.Name) &&
+	if ok && reg.Port == port && reg.Kind != string(models.PreviewPortKindURL) && (reg.SandboxName == "" || reg.SandboxName == sb.Name) &&
 		(reg.Host != "" || reg.SandboxName != "") {
 		return sb, true
 	}
@@ -127,7 +128,7 @@ func (h *Handlers) sharedAppPreviewSandbox(link *models.GateShareLink) (models.S
 	if !ok || sb.ID != link.PreviewSandboxID {
 		return models.Sandbox{}, false
 	}
-	if sb.Purpose == services.SandboxPurposeSolo {
+	if sb.Purpose == models.SandboxPurposeSolo {
 		_, ok = h.Preview.SoloPreviewSession(link.RunID, link.CreatedBy)
 	}
 	return sb, ok
@@ -223,7 +224,7 @@ func (h *Handlers) PublicAppPreviewSession(c *gin.Context) {
 	}
 	ticket := body.Ticket
 	if !h.GateShareTickets.Refresh(ticket, link.TokenHash) {
-		issued, _, err := h.GateShareTickets.Issue(link.TokenHash, link.RunID, link.NodeID, link.PreviewPort, gateshare.PreviewPurposeAPI)
+		issued, _, err := h.GateShareTickets.Issue(link.TokenHash, link.RunID, link.NodeID, link.PreviewPort, models.PreviewPurposeAPI)
 		if err != nil {
 			writeLegacyError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.PreviewTicketFailed, "The preview ticket could not be issued", nil), "unavailable", nil)
 			return
@@ -238,7 +239,7 @@ func (h *Handlers) PublicAppPreviewSession(c *gin.Context) {
 
 func (h *Handlers) workflowPreviewDialogue(runID, nodeID string) (engine.DialogueState, bool) {
 	run, ok := h.Runs.Get(runID)
-	if h.Eng == nil || !ok || run.Status != "waiting_human" || !services.IsShareableReviewSession(h.Runs.EffectiveNode(run, nodeID)) {
+	if h.Eng == nil || !ok || run.Status != models.RunStatusWaitingHuman || !services.IsShareableReviewSession(h.Runs.EffectiveNode(run, nodeID)) {
 		return engine.DialogueState{}, false
 	}
 	state, ok := h.Eng.DialogueSnapshot(runID, nodeID)
@@ -304,7 +305,7 @@ func (h *Handlers) PublicAppPreviewMainChat(c *gin.Context) {
 		writeError(c, errMainChatPrivate)
 		return
 	}
-	solo := sb.Purpose == services.SandboxPurposeSolo
+	solo := sb.Purpose == models.SandboxPurposeSolo
 	var state engine.DialogueState
 	if !solo {
 		var active bool
@@ -359,7 +360,7 @@ func (h *Handlers) PublicAppPreviewMainChat(c *gin.Context) {
 }
 
 func (h *Handlers) activeAppPreviewTicket(claims *gateshare.PreviewTicketClaims) (*models.GateShareLink, models.Sandbox) {
-	if claims == nil || claims.Purpose != gateshare.PreviewPurposeAPI || h.GateShare == nil {
+	if claims == nil || claims.Purpose != models.PreviewPurposeAPI || h.GateShare == nil {
 		return nil, models.Sandbox{}
 	}
 	link, err := h.GateShare.LoadLinkByTokenHash(claims.TokenHash)

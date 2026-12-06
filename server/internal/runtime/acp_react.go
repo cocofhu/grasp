@@ -8,13 +8,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/mcp/structured"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/rs/zerolog/log"
 )
 
 // ReactOpen launches a sandbox and parks the clarify session without
@@ -43,7 +45,7 @@ func (c *acpProvider) ReactOpen(ctx context.Context, req NodeReq) (out ReactTurn
 			}
 		}
 		return ReactTurn{SetupErr: err, Msg: prompts.Text(req.Language, prompts.TurnClarifyOpenFailed, prompts.Args{"Detail": err.Error()}), FailureKind: models.ReplyFailureClarifyOpen,
-			Events: []models.AcpEvent{{Kind: "message", Text: "react open failed: " + err.Error()}}}
+			Events: []models.AcpEvent{{Kind: models.AcpKindMessage, Text: "react open failed: " + err.Error()}}}
 	}
 }
 
@@ -60,7 +62,7 @@ func (c *acpProvider) ReactResume(ctx context.Context, req NodeReq, history []mo
 	}
 	err := fmt.Errorf("%w: resume dialogue", errSandboxSetup)
 	return ReactTurn{SetupErr: err, Msg: prompts.Text(req.Language, prompts.TurnClarifyResumeFailed, nil), FailureKind: models.ReplyFailureClarifyOpen,
-		Events: []models.AcpEvent{{Kind: "message", Text: "react resume failed"}}}
+		Events: []models.AcpEvent{{Kind: models.AcpKindMessage, Text: "react resume failed"}}}
 }
 
 // rehydrateReact rebuilds a lost react session — server restart dropped the
@@ -165,7 +167,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 	}
 	defer func() {
 		finishChatTurn(&out, sess.acp, started)
-		if notice != "" {
+		if len(notice) != 0 {
 			out.ModelNotice = notice
 		}
 		if aligned {
@@ -242,7 +244,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 		return ReactTurn{
 			Msg: prompts.Text(req.Language, prompts.TurnClarifyReplyFailed, prompts.Args{"Detail": err.Error()}), Err: err, FailureKind: models.ReplyFailureClarifyReply,
 			Events: []models.AcpEvent{{
-				Kind: "message", Text: "react reply chat failed: " + err.Error(),
+				Kind: models.AcpKindMessage, Text: "react reply chat failed: " + err.Error(),
 			}},
 			Interrupted: isTurnTimeoutErr(err),
 		}
@@ -270,7 +272,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 		msg := withFailureBanner(narration, prompts.Text(req.Language, prompts.TurnClarifyReplyFailed, prompts.Args{"Detail": fail}))
 		c.host.ClearOutcome(req.RunID, req.NodeID)
 		events = c.snapshotEvents(ctx, req.Language, sess.sb, events)
-		events = append(events, models.AcpEvent{Kind: "message", Text: "react reply chat failed: " + fail})
+		events = append(events, models.AcpEvent{Kind: models.AcpKindMessage, Text: "react reply chat failed: " + fail})
 		return withHandoffs(ReactTurn{Msg: msg, Done: false, Err: errors.New(fail), Events: events, Usage: usage, UsageByModel: usageByModel,
 			Interrupted: res.Interrupted, FailureKind: models.ReplyFailureClarifyReply})
 	}
@@ -375,7 +377,7 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 	}
 	defer func() {
 		finishChatTurn(&out, sess.acp, started)
-		if notice != "" {
+		if len(notice) != 0 {
 			out.ModelNotice = notice
 		}
 		if aligned {
@@ -432,7 +434,7 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 	if err != nil {
 		log.Warn().Err(err).Str("run", req.RunID).Str("node", req.NodeID).Msg("review revise chat failed")
 		return ReactTurn{Msg: prompts.Text(req.Language, prompts.TurnReviewEditFailed, prompts.Args{"Detail": err.Error()}), Err: err, FailureKind: models.ReplyFailureReviewEdit,
-			Events: []models.AcpEvent{{Kind: "message", Text: "review revise chat failed: " + err.Error()}}}
+			Events: []models.AcpEvent{{Kind: models.AcpKindMessage, Text: "review revise chat failed: " + err.Error()}}}
 	}
 	var usage *models.TokenUsage
 	var usageByModel models.TokenUsageByModel
@@ -444,7 +446,7 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 
 	if fail := chatFailure(res); fail != "" {
 		msg := withFailureBanner(res.Narration, prompts.Text(req.Language, prompts.TurnReviewEditFailed, prompts.Args{"Detail": fail}))
-		events = append(events, models.AcpEvent{Kind: "message", Text: "review revise chat failed: " + fail})
+		events = append(events, models.AcpEvent{Kind: models.AcpKindMessage, Text: "review revise chat failed: " + fail})
 		return ReactTurn{Msg: msg, Done: false, Err: errors.New(fail), FailureKind: models.ReplyFailureReviewEdit, Events: events, Usage: usage, UsageByModel: usageByModel, Handoffs: handoffs}
 	}
 
@@ -475,7 +477,7 @@ func reviewTurnPrompt(req NodeReq, history []models.ReactMessage, human string, 
 func humanTurnCount(history []models.ReactMessage) int {
 	n := 0
 	for _, m := range history {
-		if m.Role == "human" {
+		if m.Role == models.ReactMessageRoleHuman {
 			n++
 		}
 	}
@@ -639,7 +641,7 @@ func (c *acpProvider) clarifyProductsSettled(req NodeReq) bool {
 		if err != nil || !json.Valid([]byte(cr)) || len(mcp.ClarifiedOpenQuestions(cr)) > 0 {
 			return false
 		}
-		workKind = mcp.ClarifiedWorkKind(cr)
+		workKind = string(mcp.ClarifiedWorkKind(cr))
 	}
 	for _, s := range nodereg.RequiredSchemas(req.Caps, workKind) {
 		if !artifactOwnedByNode(c.host, req.RunID, req.Token, req.NodeID, s.ArtifactName) {
@@ -652,7 +654,7 @@ func (c *acpProvider) clarifyProductsSettled(req NodeReq) bool {
 	switch workKind {
 	case "":
 		return false
-	case "bug":
+	case string(structured.WorkKindBug):
 		raw, err := c.host.ReadArtifact(req.RunID, req.Token, mcp.RootCauseArtifactName)
 		return err == nil && parseRootCauseJSON(raw) == nil
 	default:
@@ -868,7 +870,7 @@ func (c *acpProvider) handOffLostContext(ctx context.Context, req NodeReq, sess 
 }
 
 func historyWithoutTrailingHuman(history []models.ReactMessage) []models.ReactMessage {
-	if len(history) > 0 && history[len(history)-1].Role == "human" {
+	if len(history) > 0 && history[len(history)-1].Role == models.ReactMessageRoleHuman {
 		return history[:len(history)-1]
 	}
 	return history
@@ -893,7 +895,7 @@ func (c *acpProvider) rebuildReactSession(ctx context.Context, req NodeReq, lost
 		c.discardSandbox(ctx, req, lost.sb, lost.acp, lost.home, nil)
 	}
 	prior := history
-	if len(prior) > 0 && prior[len(prior)-1].Role == "human" {
+	if len(prior) > 0 && prior[len(prior)-1].Role == models.ReactMessageRoleHuman {
 		prior = prior[:len(prior)-1]
 	}
 	return c.rehydrateReact(ctx, req, prior)
@@ -938,7 +940,7 @@ func clarifyInjectOpenPrompt(req NodeReq, history []models.ReactMessage) bool {
 		return false
 	}
 	prior := history
-	if len(prior) > 0 && prior[len(prior)-1].Role == "human" {
+	if len(prior) > 0 && prior[len(prior)-1].Role == models.ReactMessageRoleHuman {
 		prior = prior[:len(prior)-1]
 	}
 	return !clarifyHasOpenedTurn(prior)
@@ -949,7 +951,7 @@ func clarifyInjectOpenPrompt(req NodeReq, history []models.ReactMessage) bool {
 // injection and whether rehydrate may skip priming.
 func clarifyHasOpenedTurn(history []models.ReactMessage) bool {
 	for _, m := range history {
-		if m.Role != "agent" {
+		if m.Role != models.ReactMessageRoleAgent {
 			continue
 		}
 		if m.Interrupted || isClarifyFailedOpenMessage(m) {
@@ -978,7 +980,7 @@ func chatFailure(res *sandbox.ChatResult) string {
 		return ""
 	}
 	if text == "" {
-		reason := strings.TrimSpace(res.StopReason)
+		reason := strings.TrimSpace(string(res.StopReason))
 		if reason == "" {
 			reason = "failed"
 		}
@@ -1005,13 +1007,13 @@ func withFailureBanner(narration, banner string) string {
 }
 
 func isClarifyFailedOpenMessage(m models.ReactMessage) bool {
-	if m.Role != "agent" {
+	if m.Role != models.ReactMessageRoleAgent {
 		return false
 	}
 	switch m.FailureKind {
 	case models.ReplyFailureClarifyOpen, models.ReplyFailureClarifyReply, models.ReplyFailureClarifySessionLost, models.ReplyFailureInterrupted:
 		return true
-	case "":
+	case models.ReplyFailureUnset:
 		if m.Outcome == models.OutcomeOK || m.Outcome == models.OutcomeEmpty {
 			return false
 		}

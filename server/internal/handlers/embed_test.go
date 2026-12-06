@@ -123,7 +123,7 @@ func TestEmbedSessionFlow(t *testing.T) {
 
 	sess := redeem(t, hn, ticket)
 	token, _ := sess["token"].(string)
-	if !strings.HasPrefix(token, "gse_") || sess["kind"] != models.EmbedKindSession || sess["nodeId"] != "ap1" {
+	if !strings.HasPrefix(token, "gse_") || sess["kind"] != string(models.EmbedKindSession) || sess["nodeId"] != "ap1" {
 		t.Fatalf("session: %+v", sess)
 	}
 	if w := hn.doEmbed(http.MethodPost, "/embed-api/session", map[string]any{"ticket": ticket}, redeemHeaders()); w.Code != http.StatusUnauthorized {
@@ -132,11 +132,11 @@ func TestEmbedSessionFlow(t *testing.T) {
 
 	// The drawer token drives the share-link chat endpoints for this node.
 	prev := parseJSON(t, hn.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token}))
-	if prev["status"] != models.ShareLinkStateActive || prev["kind"] != models.ShareLinkKindReview {
+	if prev["status"] != string(models.ShareLinkStateActive) || prev["kind"] != string(models.ShareLinkKindReview) {
 		t.Fatalf("preview with drawer token: %+v", prev)
 	}
 	arts := parseJSON(t, hn.doPublic(http.MethodGet, "/public/approvals/artifacts", nil, map[string]string{headerShareToken: token}))
-	if arts["status"] != models.ShareLinkStateActive {
+	if arts["status"] != string(models.ShareLinkStateActive) {
 		t.Fatalf("artifacts with drawer token: %+v", arts)
 	}
 	if _, ok := arts["artifacts"]; !ok {
@@ -154,7 +154,7 @@ func TestEmbedSessionFlow(t *testing.T) {
 
 	hn.db.Model(&models.Run{}).Where("id = ?", "run-emb").Update("status", "completed")
 	after := parseJSON(t, hn.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token}))
-	if after["status"] == models.ShareLinkStateActive {
+	if after["status"] == string(models.ShareLinkStateActive) {
 		t.Fatalf("finished run still active: %+v", after)
 	}
 }
@@ -244,18 +244,18 @@ func TestPublicEmbedTicketFlow(t *testing.T) {
 	pubHeaders := map[string]string{headerShareToken: share, headerShareRequest: "1", "Origin": "http://" + publicHost}
 	res := parseJSON(t, hn.doPublic(http.MethodPost, "/public/approvals/embed-ticket", nil, pubHeaders))
 	ticket, _ := res["ticket"].(string)
-	if res["status"] != models.ShareLinkStateActive || ticket == "" {
+	if res["status"] != string(models.ShareLinkStateActive) || ticket == "" {
 		t.Fatalf("public ticket: %+v", res)
 	}
 	sess := redeem(t, hn, ticket)
 	token, _ := sess["token"].(string)
-	if sess["kind"] != models.EmbedKindShare {
+	if sess["kind"] != string(models.EmbedKindShare) {
 		t.Fatalf("kind: %+v", sess)
 	}
 
 	// Chat endpoints accept the drawer token in place of the share token.
 	prev := parseJSON(t, hn.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token}))
-	if prev["status"] != models.ShareLinkStateActive {
+	if prev["status"] != string(models.ShareLinkStateActive) {
 		t.Fatalf("preview with drawer token: %+v", prev)
 	}
 	// It can neither decide nor mint more credentials.
@@ -282,7 +282,7 @@ func TestPublicEmbedTicketFlow(t *testing.T) {
 		t.Fatalf("revoke: %d %s", w.Code, w.Body.String())
 	}
 	after := parseJSON(t, hn.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token}))
-	if after["status"] == models.ShareLinkStateActive {
+	if after["status"] == string(models.ShareLinkStateActive) {
 		t.Fatalf("drawer survived revoke: %+v", after)
 	}
 }

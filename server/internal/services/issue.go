@@ -43,7 +43,7 @@ func (s *IssueService) Create(runID, nodeID, body, selector string, port int, im
 		ID: "iss-" + uuid.NewString()[:8], RunID: runID, NodeID: nodeID,
 		WorkflowID: run.WorkflowID, WorkflowName: run.WorkflowName,
 		Body: body, Selector: selector, Port: port, Images: images,
-		Status: "open", CreatedAt: time.Now(),
+		Status: models.PreviewIssueStatusOpen, CreatedAt: time.Now(),
 	}
 	if err := s.db.Create(&issue).Error; err != nil {
 		return models.PreviewIssue{}, err
@@ -70,6 +70,6 @@ func (s *IssueService) Delete(runID, nodeID, id string) error {
 // are left untouched. Records are retained for List/chat history.
 func (s *IssueService) MarkResolvedByNode(runID, nodeID string) error {
 	return s.db.Model(&models.PreviewIssue{}).
-		Where("run_id = ? AND node_id = ? AND status = ?", runID, nodeID, "open").
-		Update("status", "resolved").Error
+		Where("run_id = ? AND node_id = ? AND status = ?", runID, nodeID, models.PreviewIssueStatusOpen).
+		Update("status", models.PreviewIssueStatusResolved).Error
 }

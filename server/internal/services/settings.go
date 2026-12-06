@@ -149,12 +149,12 @@ func (s *SettingsService) Brand() BrandSettings {
 func (s *SettingsService) resolve(k knob, cfg *config.Config) (value int, source string, locked bool) {
 	cfgVal := k.fromCfg(cfg)
 	if k.envVar != "" && os.Getenv(k.envVar) != "" {
-		return cfgVal, "env", true
+		return cfgVal, string(settingSourceEnv), true
 	}
 	if v, ok := s.dbInt(k.key); ok {
-		return v, "db", false
+		return v, string(settingSourceDB), false
 	}
-	return cfgVal, "config", false
+	return cfgVal, string(settingSourceConfig), false
 }
 
 // UpdateWithBrand validates the complete patch before writing, then persists
@@ -239,7 +239,7 @@ func (s *SettingsService) apply() {
 	for _, it := range s.Effective() {
 		m[it.Key] = it.Value
 		if it.Key == KeyAgentIdleMin {
-			idleFromCfg = it.Source != "db"
+			idleFromCfg = it.Source != string(settingSourceDB)
 		}
 	}
 	if s.conc != nil {

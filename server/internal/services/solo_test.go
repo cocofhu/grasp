@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -30,7 +31,7 @@ func TestProjectValidation(t *testing.T) {
 	cases := []struct {
 		name string
 		in   ProjectInput
-		code string
+		code apperr.Code
 	}{
 		{"empty name", ProjectInput{RepoURL: "https://x/y.git"}, "name_required"},
 		{"bad url", ProjectInput{Name: "a", RepoURL: "ftp://x"}, "repo_url_invalid"},
@@ -74,7 +75,7 @@ func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxS
 	root := t.TempDir()
 	skills := NewAgentService(root)
 	if err := skills.Save(Agent{
-		Name: "agentA", AcpBackend: AcpBackendCursor, ModelBinding: sandboxTestModelBinding(),
+		Name: "agentA", AcpBackend: models.AcpBackendCursor, ModelBinding: sandboxTestModelBinding(),
 		Files: []AgentFile{{Path: "rules/a.md", Content: "# a"}},
 		Env:   map[string]string{"AGENT_FLAG": "1"},
 	}); err != nil {
@@ -248,7 +249,7 @@ func TestSoloSessionLifecycle(t *testing.T) {
 	}
 	var sb models.Sandbox
 	db.First(&sb, row.SandboxID)
-	if sb.Purpose != SandboxPurposeSolo || sb.DestroyAt != nil {
+	if sb.Purpose != models.SandboxPurposeSolo || sb.DestroyAt != nil {
 		t.Fatalf("resident sandbox: purpose=%s destroyAt=%v", sb.Purpose, sb.DestroyAt)
 	}
 	sbx.sweepOnce(ctx)
@@ -274,7 +275,7 @@ func TestSoloSessionLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := map[string]string{}
+	src := map[string]EnvSource{}
 	for _, e := range entries {
 		src[e.Key] = e.Source
 	}
@@ -338,7 +339,7 @@ func TestSoloSessionLifecycle(t *testing.T) {
 
 func TestSoloSandboxLimit(t *testing.T) {
 	solo, _, _, db := newSoloFixture(t, 0, 1)
-	db.Create(&models.Sandbox{Name: "sb-solo-busy", Purpose: SandboxPurposeSolo, Status: "running"})
+	db.Create(&models.Sandbox{Name: "sb-solo-busy", Purpose: models.SandboxPurposeSolo, Status: "running"})
 	_, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
 	var se *SoloError
 	if !errors.As(err, &se) || se.Code != "sandbox_limit" || se.Status != http.StatusConflict {
@@ -487,7 +488,7 @@ func TestSoloCreateRejectsConflicts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	assertRejected := func(in SoloCreateInput, code string, parts ...string) {
+	assertRejected := func(in SoloCreateInput, code apperr.Code, parts ...string) {
 		t.Helper()
 		beforeS, beforeB := counts(t, db)
 		_, err := solo.Create(ctx, "alice", in)

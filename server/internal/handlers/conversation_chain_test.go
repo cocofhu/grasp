@@ -80,7 +80,7 @@ func seedChainRun(t *testing.T, h *harness, longPrompt string) {
 		}
 	}
 	msg := func(role, text string) models.ReactMessage {
-		return models.ReactMessage{Role: role, Text: text, At: "2026-10-21T05:00:00Z",
+		return models.ReactMessage{Role: models.ReactMessageRole(role), Text: text, At: "2026-10-21T05:00:00Z",
 			Events:    []models.AcpEvent{{Kind: "tool_call", Title: "raw-event"}},
 			Questions: []models.ReactQuestion{{ID: "q", Prompt: "哪一列", Options: []models.ReactOption{{ID: "a", Label: "全部"}}}},
 			Tools:     []models.ReactTool{{Title: "Read", Status: "completed"}},

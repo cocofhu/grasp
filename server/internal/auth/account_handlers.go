@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
 )
@@ -80,7 +81,7 @@ func (s *Service) ChangePasswordHandler(c *gin.Context) {
 	}
 	if err := s.changePassword(session, body.Current, body.Next); err != nil {
 		if errors.Is(err, errInvalidCredentials) {
-			c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_credentials", "error": "current password is incorrect"})
+			writeAuthError(c, apperr.New(http.StatusBadRequest, apperr.CurrentPasswordIncorrect, "current password is incorrect", nil))
 			return
 		}
 		authError(c, err)

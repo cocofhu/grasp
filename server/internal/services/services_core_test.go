@@ -306,7 +306,7 @@ func TestRunDeleteStatusGate(t *testing.T) {
 
 	for _, status := range []string{"queued", "running", "waiting_human"} {
 		id := "r-" + status
-		db.Create(&models.Run{ID: id, WorkflowID: "wf", Status: status})
+		db.Create(&models.Run{ID: id, WorkflowID: "wf", Status: models.RunStatus(status)})
 		err := s.Delete(id)
 		if !errors.Is(err, ErrRunNotDeletable) {
 			t.Fatalf("status %s: want ErrRunNotDeletable, got %v", status, err)
@@ -318,7 +318,7 @@ func TestRunDeleteStatusGate(t *testing.T) {
 
 	for _, status := range []string{"completed", "failed", "cancelled"} {
 		id := "r-ok-" + status
-		db.Create(&models.Run{ID: id, WorkflowID: "wf", Status: status})
+		db.Create(&models.Run{ID: id, WorkflowID: "wf", Status: models.RunStatus(status)})
 		if err := s.Delete(id); err != nil {
 			t.Fatalf("status %s delete: %v", status, err)
 		}
@@ -631,7 +631,7 @@ func TestRunServiceListFilters(t *testing.T) {
 		t.Fatalf("no filter: want 5 runs, got %d", len(s.List(nil, "", "")))
 	}
 
-	byStatus := s.List([]string{"running"}, "", "")
+	byStatus := s.List([]models.RunStatus{"running"}, "", "")
 	if len(byStatus) != 2 {
 		t.Fatalf("status filter: want 2, got %d", len(byStatus))
 	}
@@ -639,7 +639,7 @@ func TestRunServiceListFilters(t *testing.T) {
 		t.Fatalf("status filter sort: got %v", idsOf(byStatus))
 	}
 
-	multiStatus := s.List([]string{"running", "failed"}, "", "")
+	multiStatus := s.List([]models.RunStatus{"running", "failed"}, "", "")
 	if len(multiStatus) != 3 {
 		t.Fatalf("multi status OR: want 3, got %d", len(multiStatus))
 	}
@@ -661,12 +661,12 @@ func TestRunServiceListFilters(t *testing.T) {
 		}
 	}
 
-	both := s.List([]string{"running"}, "wf-2", "")
+	both := s.List([]models.RunStatus{"running"}, "wf-2", "")
 	if len(both) != 1 || both[0].ID != "run-c" {
 		t.Fatalf("AND filter: got %v, want [run-c]", idsOf(both))
 	}
 
-	multiAndWf := s.List([]string{"running", "failed"}, "wf-2", "")
+	multiAndWf := s.List([]models.RunStatus{"running", "failed"}, "wf-2", "")
 	if len(multiAndWf) != 2 {
 		t.Fatalf("multi status AND wf: want 2, got %d", len(multiAndWf))
 	}
@@ -677,7 +677,7 @@ func TestRunServiceListFilters(t *testing.T) {
 		}
 	}
 
-	none := s.List([]string{"cancelled"}, "wf-1", "")
+	none := s.List([]models.RunStatus{"cancelled"}, "wf-1", "")
 	if len(none) != 0 {
 		t.Fatalf("empty intersection: got %v", idsOf(none))
 	}
@@ -764,7 +764,7 @@ func TestArtifactServiceDeleteByID(t *testing.T) {
 
 	for _, status := range []string{"completed", "failed", "cancelled"} {
 		runID := "r-" + status
-		db.Create(&models.Run{ID: runID, Status: status, WorkflowID: "wf", WorkflowName: "WF"})
+		db.Create(&models.Run{ID: runID, Status: models.RunStatus(status), WorkflowID: "wf", WorkflowName: "WF"})
 		artID, err := s.Save(runID, "n1", "doc-"+status, "text", "body")
 		if err != nil {
 			t.Fatalf("save %s: %v", status, err)
@@ -782,7 +782,7 @@ func TestArtifactServiceDeleteByID(t *testing.T) {
 
 	for _, status := range []string{"running", "waiting_human"} {
 		runID := "r-" + status
-		db.Create(&models.Run{ID: runID, Status: status, WorkflowID: "wf"})
+		db.Create(&models.Run{ID: runID, Status: models.RunStatus(status), WorkflowID: "wf"})
 		artID, err := s.Save(runID, "n1", "keep", "text", "x")
 		if err != nil {
 			t.Fatalf("save %s: %v", status, err)

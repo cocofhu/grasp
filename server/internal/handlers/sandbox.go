@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/cocofhu/grasp/internal/models"
 	"html"
 	"io"
 	"net"
@@ -160,7 +161,7 @@ func (h *Handlers) StopSandbox(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "stopped"})
+	c.JSON(http.StatusOK, gin.H{"status": models.SandboxStatusStopped})
 }
 
 // DestroySandbox removes runtime resources and all recovery points.
@@ -174,7 +175,7 @@ func (h *Handlers) DestroySandbox(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+	c.JSON(http.StatusOK, gin.H{"status": deletionResultDeleted})
 }
 
 // CleanupSandboxes saves and releases idle sandboxes across every purpose.
@@ -244,10 +245,10 @@ func (h *Handlers) SandboxTerminal(c *gin.Context) {
 		}
 		if json.Unmarshal(data, &m) == nil && m.Type != "" {
 			switch m.Type {
-			case "input":
+			case string(terminalClientMessageInput):
 				h.Sbx.TouchActivity(id)
 				_, _ = io.WriteString(term, m.Data)
-			case "resize":
+			case string(terminalClientMessageResize):
 				_ = term.Resize(m.Rows, m.Cols)
 			}
 			continue

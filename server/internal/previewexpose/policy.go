@@ -7,10 +7,10 @@ import (
 
 // ConnSpec describes one gateway connection's preview exposure inputs.
 type ConnSpec struct {
-	ConnID    string // "" for legacy/primary gateway, otherwise sandbox.gateways[].id
-	Transport string // "direct" or "gateway"
-	Strategy  string // Connection-level preview_expose.strategy ("" inherits global)
-	BaseURL   string // Connection-level preview_expose.subdomain.base_url ("" inherits global)
+	ConnID    string           // "" for legacy/primary gateway, otherwise sandbox.gateways[].id
+	Transport GatewayTransport // "direct" or "gateway"
+	Strategy  string           // Connection-level preview_expose.strategy ("" inherits global)
+	BaseURL   string           // Connection-level preview_expose.subdomain.base_url ("" inherits global)
 }
 
 // PolicyOptions configures a Policy across all gateway connections.
@@ -40,6 +40,9 @@ type Policy struct {
 	platformHost string
 }
 
+// LegacyGatewayID is reserved for the primary gateway without a configured ID.
+const LegacyGatewayID = "legacy"
+
 // NewPolicy validates and resolves effective preview exposure strategies per connection.
 func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 	globalStrategy := strings.ToLower(strings.TrimSpace(opts.GlobalStrategy))
@@ -68,11 +71,11 @@ func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 	for _, conn := range opts.Connections {
 		label := conn.ConnID
 		if label == "" {
-			label = "legacy"
+			label = LegacyGatewayID
 		}
-		transport := strings.ToLower(strings.TrimSpace(conn.Transport))
-		if transport == "" {
-			transport = "direct"
+		transport := GatewayTransport(strings.ToLower(strings.TrimSpace(string(conn.Transport))))
+		if transport == TransportUnset {
+			transport = TransportDirect
 		}
 		rawStrategy := strings.ToLower(strings.TrimSpace(conn.Strategy))
 		if rawStrategy == "" || rawStrategy == StrategyAuto {
@@ -88,7 +91,7 @@ func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 		if baseRaw == "" {
 			baseRaw = globalBase
 		}
-		private := transport == "gateway" || opts.PrivateEndpoints
+		private := transport == TransportGateway || opts.PrivateEndpoints
 
 		effective := rawStrategy
 		if effective == StrategyAuto {
@@ -104,7 +107,7 @@ func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 
 		switch effective {
 		case StrategyDirect:
-			if transport == "gateway" {
+			if transport == TransportGateway {
 				return nil, nil, fmt.Errorf("gateway %q: preview_expose.strategy %q is not allowed on gateway transport", label, StrategyDirect)
 			}
 			p.byConn[conn.ConnID] = Direct()

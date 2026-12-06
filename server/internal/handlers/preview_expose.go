@@ -95,7 +95,7 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexpose.Inbound
 		return
 	}
 	target, err := url.Parse(host)
-	if err != nil || target.Scheme != "http" || target.Host == "" || target.User != nil ||
+	if err != nil || target.Scheme != httpSchemeHTTP || target.Host == "" || target.User != nil ||
 		target.Path != "" || target.RawQuery != "" || target.Fragment != "" {
 		c.String(http.StatusBadGateway, "preview upstream unavailable")
 		return

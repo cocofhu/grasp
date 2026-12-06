@@ -6,11 +6,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/rs/zerolog/log"
 )
 
 const reviewDirtyFileCap = 80
@@ -111,10 +112,10 @@ func (c *acpProvider) EnsureHandoff(ctx context.Context, req NodeReq) (out React
 // reviewGitNeedsWrapUp reports whether the change report has an uncommitted
 // working tree (dirty) and/or local commits that have not reached origin.
 func reviewGitNeedsWrapUp(ch *sandbox.Changes) (dirty, unpushed bool) {
-	if ch == nil || ch.VCS == "" || ch.VCS == "none" {
+	if ch == nil || ch.VCS == sandbox.ChangeVCSUnset || ch.VCS == sandbox.ChangeVCSNone {
 		return false, false
 	}
-	if ch.VCS == "multi" {
+	if ch.VCS == sandbox.ChangeVCSMulti {
 		for _, r := range ch.Repos {
 			d, u := repoNeedsWrapUp(r.Dirty, r.Unpushed, r.Ahead, r.Pushed, len(r.Commits))
 			dirty = dirty || d
@@ -139,7 +140,7 @@ func formatDirtyFiles(l lang.Tag, ch *sandbox.Changes) string {
 	}
 	var b strings.Builder
 	listed := 0
-	if ch.VCS == "multi" {
+	if ch.VCS == sandbox.ChangeVCSMulti {
 		for _, r := range ch.Repos {
 			if !r.Dirty {
 				continue
@@ -169,8 +170,8 @@ func writeDirtyFileLines(l lang.Tag, b *strings.Builder, files []sandbox.Changed
 			continue
 		}
 		status := f.Status
-		if status == "" {
-			status = "modified"
+		if status == sandbox.ChangedFileUnset {
+			status = sandbox.ChangedFileModified
 		}
 		fmt.Fprintf(b, "- %s %s\n", status, f.Path)
 		wrote++

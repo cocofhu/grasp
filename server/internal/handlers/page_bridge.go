@@ -84,10 +84,10 @@ func handlePublicPageFrame(pc *pagebridge.Conn, data []byte) {
 		return
 	}
 	switch f.Type {
-	case "page_control":
+	case string(pageBridgeMessagePageControl):
 		pc.SetTab(f.Tab)
 		pc.SetControl(f.On, f.Visible)
-	case "page_result":
+	case string(pageBridgeMessagePageResult):
 		if f.ID != "" {
 			pc.Deliver(f.ID, pagebridge.Result{OK: f.OK, Code: f.Code, Params: f.Params, Error: f.Error, Note: f.Note, State: f.State})
 		}

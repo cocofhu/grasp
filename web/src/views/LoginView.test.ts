@@ -7,7 +7,9 @@ import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import enCommon from '@/locales/en/common.json'
 import enPages from '@/locales/en/pages.json'
+import zhErrors from '@/locales/zh-CN/errors.json'
 import { markAuthReady, useAuth } from '@/lib/composables/useAuth'
+import { loadAppMessages } from '@/test/appMessages'
 
 const authApiMocks = vi.hoisted(() => ({
   login: vi.fn(),
@@ -65,6 +67,8 @@ beforeEach(() => {
   markAuthReady()
 })
 
+afterEach(() => { vi.unstubAllGlobals() })
+
 describe('LoginView copy', () => {
   it('hides demo account hint, divider, and collapsible footer (plan g1.1 / g1.2)', async () => {
     const wrapper = await mountLogin('zh-CN')
@@ -107,6 +111,21 @@ describe('LoginView copy', () => {
     expect(wrapper.text()).toContain('用户名或密码错误')
     expect(wrapper.text()).not.toContain('Unauthorized')
     expect(wrapper.text()).not.toMatch(/401/)
+    wrapper.unmount()
+  })
+
+  it('shows the localized message for a registered login error', async () => {
+    const { authApi } = await vi.importActual<typeof import('@/lib/api/api')>('@/lib/api/api')
+    authApiMocks.login.mockImplementationOnce(authApi.login)
+    const message = 'request body too large'
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code: 'body_too_large', message, error: message }, { status: 413 })))
+
+    const wrapper = await mountLogin('zh-CN')
+    await flushPromises()
+    await loadAppMessages('zh-CN')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain(zhErrors.errors.body_too_large)
     wrapper.unmount()
   })
 
@@ -167,10 +186,6 @@ describe('LoginView redirect hint (plan g1.1 / g1.2 / g1.3)', () => {
 
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
   })
 
   it('keeps the hint on one text node and truncates a long path (plan g1.1 / g1.2 / g1.3)', async () => {

@@ -229,7 +229,7 @@ func TestNetworkDatabaseSetupAndRestart(t *testing.T) {
 			} else {
 				dsn = databasetest.MySQLDSN(t)
 			}
-			cfg := config.DatabaseConfig{Driver: driver, DSN: dsn}
+			cfg := config.DatabaseConfig{Driver: config.DatabaseDriver(driver), DSN: dsn}
 			root := t.TempDir()
 			db, err := database.OpenWithFiles(cfg, root)
 			if err != nil {

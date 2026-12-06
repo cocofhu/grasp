@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
@@ -27,7 +28,7 @@ func (h *Handlers) ListArtifacts(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if c.Query("groupBy") == "run" {
+	if c.Query("groupBy") == string(artifactGroupingRun) {
 		arts, total := h.Arts.AllPageByRun(f, pg.Page, pg.PageSize)
 		c.JSON(http.StatusOK, paginatedResponse(arts, int(total), pg.Page, pg.PageSize))
 		return
@@ -57,7 +58,7 @@ func (h *Handlers) ArtifactContent(c *gin.Context) {
 	}
 
 	content := a.Content
-	if a.Kind == "video" || a.Kind == "audio" || a.Kind == "pdf" || a.Kind == "file" {
+	if a.Kind == models.ArtifactKindVideo || a.Kind == models.ArtifactKindAudio || a.Kind == models.ArtifactKindPDF || a.Kind == models.ArtifactKindFile {
 		content = ""
 	}
 	etag := engine.ArtifactETag(content, a.SizeBytes, a.UpdatedAt)
@@ -106,7 +107,7 @@ func (h *Handlers) ArtifactVersionContent(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusNotFound, apperr.ArtifactVersionNotFound, "artifact version not found", nil))
 		return
 	}
-	if ver.Kind == "video" || ver.Kind == "audio" || ver.Kind == "pdf" || ver.Kind == "file" {
+	if ver.Kind == models.ArtifactKindVideo || ver.Kind == models.ArtifactKindAudio || ver.Kind == models.ArtifactKindPDF || ver.Kind == models.ArtifactKindFile {
 		ver.Content = ""
 	}
 	c.JSON(http.StatusOK, gin.H{

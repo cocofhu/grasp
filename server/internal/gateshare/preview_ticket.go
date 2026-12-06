@@ -18,8 +18,6 @@ const (
 	// without matching the long-lived share-token prohibition in SECURITY.md.
 	previewTicketTTL      = 2 * time.Minute
 	maxTicketsPerLink     = 8
-	PreviewPurposeVNC     = "vnc"
-	PreviewPurposeAPI     = "api"
 	previewTicketHexBytes = 16
 )
 
@@ -29,7 +27,7 @@ type PreviewTicketClaims struct {
 	RunID     string
 	NodeID    string
 	Port      int
-	Purpose   string
+	Purpose   models.PreviewTicketPurpose
 	ExpiresAt time.Time
 }
 
@@ -45,19 +43,19 @@ func NewTicketStore(db *gorm.DB) *TicketStore {
 
 // Issue creates a short-lived ticket bound to tokenHash + run/node/port/purpose.
 // port is 0 for a VNC ticket.
-func (s *TicketStore) Issue(tokenHash, runID, nodeID string, port int, purpose string) (string, time.Time, error) {
+func (s *TicketStore) Issue(tokenHash, runID, nodeID string, port int, input models.PreviewTicketPurpose) (string, time.Time, error) {
 	if s == nil || s.db == nil {
 		return "", time.Time{}, errors.New("ticket store unavailable")
 	}
 	tokenHash = strings.TrimSpace(tokenHash)
 	runID = strings.TrimSpace(runID)
 	nodeID = strings.TrimSpace(nodeID)
-	purpose = normalizePreviewPurpose(purpose)
-	if tokenHash == "" || runID == "" || nodeID == "" || purpose == "" || port < 0 {
+	purpose := normalizePreviewPurpose(input)
+	if tokenHash == "" || runID == "" || nodeID == "" || purpose == models.PreviewPurposeUnset || port < 0 {
 		return "", time.Time{}, errors.New("invalid ticket claims")
 	}
 	// A VNC ticket watches the node's sandbox desktop; only API tickets name a port.
-	if port == 0 && purpose != PreviewPurposeVNC {
+	if port == 0 && purpose != models.PreviewPurposeVNC {
 		return "", time.Time{}, errors.New("invalid ticket claims")
 	}
 	buf := make([]byte, previewTicketHexBytes)
@@ -144,7 +142,7 @@ func (s *TicketStore) Refresh(ticket, tokenHash string) bool {
 	}
 	now := time.Now()
 	res := s.db.Model(&models.GateSharePreviewTicket{}).
-		Where("ticket = ? AND token_hash = ? AND purpose = ? AND expires_at > ?", ticket, tokenHash, PreviewPurposeAPI, now).
+		Where("ticket = ? AND token_hash = ? AND purpose = ? AND expires_at > ?", ticket, tokenHash, models.PreviewPurposeAPI, now).
 		Update("expires_at", now.Add(previewTicketTTL))
 	return res.Error == nil && res.RowsAffected == 1
 }
@@ -157,19 +155,17 @@ func (s *TicketStore) InvalidateByTokenHash(tokenHash string) {
 	_ = s.db.Where("token_hash = ?", tokenHash).Delete(&models.GateSharePreviewTicket{}).Error
 }
 
-func normalizePreviewPurpose(p string) string {
-	switch strings.ToLower(strings.TrimSpace(p)) {
-	case PreviewPurposeVNC:
-		return PreviewPurposeVNC
-	case PreviewPurposeAPI:
-		return PreviewPurposeAPI
+func normalizePreviewPurpose(p models.PreviewTicketPurpose) models.PreviewTicketPurpose {
+	switch purpose := models.PreviewTicketPurpose(strings.ToLower(strings.TrimSpace(string(p)))); purpose {
+	case models.PreviewPurposeVNC, models.PreviewPurposeAPI:
+		return purpose
 	default:
-		return ""
+		return models.PreviewPurposeUnset
 	}
 }
 
 // InferPreviewMode is always remote desktop. Port-direct iframes are chosen by
 // the node switch (directUrl), not by the port label.
 func InferPreviewMode(label string) string {
-	return PreviewPurposeVNC
+	return string(models.PreviewPurposeVNC)
 }

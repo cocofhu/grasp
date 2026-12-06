@@ -7,7 +7,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 )
@@ -32,7 +31,7 @@ func (h *Handlers) PublicAppPreviewMainEvents(c *gin.Context) {
 		c.Status(http.StatusUnauthorized)
 		return
 	}
-	if (sb.Purpose == services.SandboxPurposeSolo && h.Solo == nil) || (sb.Purpose != services.SandboxPurposeSolo && h.Eng == nil) {
+	if (sb.Purpose == models.SandboxPurposeSolo && h.Solo == nil) || (sb.Purpose != models.SandboxPurposeSolo && h.Eng == nil) {
 		writePreviewMainError(c, errPreviewMainServiceUnavailable)
 		return
 	}

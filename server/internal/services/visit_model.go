@@ -13,20 +13,20 @@ import (
 // VisitModelChoice is the selection stored for one node visit. Empty model
 // follows that visit's Agent primary model. It is not an Agent binding.
 type VisitModelChoice struct {
-	RunID                  string   `json:"runId"`
-	NodeID                 string   `json:"nodeId"`
-	Iteration              int      `json:"iteration"`
-	CurrentConfigurationID string   `json:"currentConfigurationId,omitempty"`
-	CurrentModelID         string   `json:"currentModelId,omitempty"`
-	CurrentModelSet        bool     `json:"currentModelSet"`
-	ReasoningEffort        string   `json:"reasoningEffort,omitempty"`
-	ServiceTier            string   `json:"serviceTier"`
-	ServiceTiers           []string `json:"serviceTiers"`
-	ModelNotice            string   `json:"modelNotice,omitempty"`
-	Backend                string   `json:"backend,omitempty"`
+	RunID                  string            `json:"runId"`
+	NodeID                 string            `json:"nodeId"`
+	Iteration              int               `json:"iteration"`
+	CurrentConfigurationID string            `json:"currentConfigurationId,omitempty"`
+	CurrentModelID         string            `json:"currentModelId,omitempty"`
+	CurrentModelSet        bool              `json:"currentModelSet"`
+	ReasoningEffort        string            `json:"reasoningEffort,omitempty"`
+	ServiceTier            string            `json:"serviceTier"`
+	ServiceTiers           []string          `json:"serviceTiers"`
+	ModelNotice            apperr.Code       `json:"modelNotice,omitempty"`
+	Backend                models.AcpBackend `json:"backend,omitempty"`
 }
 
-func visitModelChoice(conv models.ReactConversation, backend string, tiers []string) VisitModelChoice {
+func visitModelChoice(conv models.ReactConversation, backend models.AcpBackend, tiers []string) VisitModelChoice {
 	return VisitModelChoice{
 		RunID: conv.RunID, NodeID: conv.NodeID, Iteration: conv.Iteration,
 		CurrentConfigurationID: conv.CurrentConfigurationID, CurrentModelID: conv.CurrentModelID,
@@ -42,7 +42,7 @@ func GetVisitModel(db *gorm.DB, runID, nodeID string, iteration int) (VisitModel
 	if err != nil {
 		return VisitModelChoice{}, err
 	}
-	return visitModelChoice(conv, "", configuredServiceTiers(db, conv.CurrentConfigurationID, conv.CurrentModelID)), nil
+	return visitModelChoice(conv, models.AcpBackendUnset, configuredServiceTiers(db, conv.CurrentConfigurationID, conv.CurrentModelID)), nil
 }
 
 // SetVisitModel stores the next chat turn's model. It does not touch the
@@ -102,7 +102,8 @@ func SetVisitModel(db *gorm.DB, agent Agent, runID, nodeID string, iteration int
 	conv.CurrentModelSet = true
 	conv.CurrentReasoningEffort = storedEffort
 	conv.CurrentServiceTier = storedTier
-	conv.ModelNotice = ""
+	var noNotice apperr.Code
+	conv.ModelNotice = noNotice
 	return visitModelChoice(conv, backend, tiers), nil
 }
 
@@ -120,32 +121,32 @@ func loadVisitConversation(db *gorm.DB, runID, nodeID string, iteration int) (mo
 
 // AcceptVisitSelection checks a choice against the Agent's bound groups.
 // The primary model is stored as empty. The Agent row is not modified.
-func AcceptVisitSelection(db *gorm.DB, agent Agent, configurationID, modelID, effort string) (storedConfig, storedModel, storedEffort, backend string, err error) {
+func AcceptVisitSelection(db *gorm.DB, agent Agent, configurationID, modelID, effort string) (storedConfig, storedModel, storedEffort string, backend models.AcpBackend, err error) {
 	return acceptVisitSelection(db, agent, configurationID, modelID, effort)
 }
 
 // acceptVisitSelection checks a choice against the Agent's bound groups.
 // The primary model is stored as empty. The Agent row is not modified.
-func acceptVisitSelection(db *gorm.DB, agent Agent, configurationID, modelID, effort string) (storedConfig, storedModel, storedEffort, backend string, err error) {
+func acceptVisitSelection(db *gorm.DB, agent Agent, configurationID, modelID, effort string) (storedConfig, storedModel, storedEffort string, backend models.AcpBackend, err error) {
 	selected, err := selectSoloConfiguration(db, agent, configurationID)
 	if err != nil {
-		return "", "", "", "", err
+		return "", "", "", models.AcpBackendUnset, err
 	}
 	if selected.ModelBinding == nil {
-		return "", "", "", "", modelNotInConfiguration()
+		return "", "", "", models.AcpBackendUnset, modelNotInConfiguration()
 	}
 	configuration, err := NewModelConfigurationService(db).Get(selected.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != "active" || configuration.Backend != strings.TrimSpace(selected.AcpBackend) {
-		return "", "", "", "", configurationUnavailable()
+	if err != nil || configuration.State != string(models.ModelRoutingStateActive) || configuration.Backend != strings.TrimSpace(string(selected.AcpBackend)) {
+		return "", "", "", models.AcpBackendUnset, configurationUnavailable()
 	}
 	modelID = strings.TrimSpace(modelID)
 	if modelID != "" && !modelrouting.AcceptsConfiguredModel(configuration.Binding, modelID) {
-		return "", "", "", "", modelNotInConfiguration()
+		return "", "", "", models.AcpBackendUnset, modelNotInConfiguration()
 	}
-	if modelID != "" && configuration.Binding.Kind == "connection" {
+	if modelID != "" && configuration.Binding.Kind == string(models.ModelBindingConnection) {
 		connection, connErr := NewModelConnectionService(db).Get(configuration.Binding.ConnectionID)
-		if connErr != nil || connection.State != "active" || !modelrouting.ModelInCatalog(connection, modelID) {
-			return "", "", "", "", modelUnavailable()
+		if connErr != nil || connection.State != string(models.ModelRoutingStateActive) || !modelrouting.ModelInCatalog(connection, modelID) {
+			return "", "", "", models.AcpBackendUnset, modelUnavailable()
 		}
 	}
 	if modelID == strings.TrimSpace(configuration.Binding.ModelID) {
@@ -153,9 +154,9 @@ func acceptVisitSelection(db *gorm.DB, agent Agent, configurationID, modelID, ef
 	}
 	effort = strings.TrimSpace(effort)
 	if err := acceptVisitEffort(db, configuration, modelID, effort); err != nil {
-		return "", "", "", "", err
+		return "", "", "", models.AcpBackendUnset, err
 	}
-	return configuration.ID, modelID, effort, configuration.Backend, nil
+	return configuration.ID, modelID, effort, models.AcpBackend(configuration.Backend), nil
 }
 
 func acceptVisitEffort(db *gorm.DB, configuration modelrouting.Configuration, modelID, effort string) error {
@@ -167,9 +168,9 @@ func acceptVisitEffort(db *gorm.DB, configuration modelrouting.Configuration, mo
 		id = strings.TrimSpace(configuration.Binding.ModelID)
 	}
 	var connection *modelrouting.Connection
-	if configuration.Binding.Kind == "connection" {
+	if configuration.Binding.Kind == string(models.ModelBindingConnection) {
 		loaded, err := NewModelConnectionService(db).Get(configuration.Binding.ConnectionID)
-		if err != nil || loaded.State != "active" {
+		if err != nil || loaded.State != string(models.ModelRoutingStateActive) {
 			return reasoningEffortUnavailable()
 		}
 		connection = &loaded

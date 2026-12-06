@@ -14,8 +14,8 @@ func TestListSoloSessionsReportsWorkspaceWideUsage(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, nil)
 	for _, row := range []models.Sandbox{
-		{Name: "own-usage", Purpose: services.SandboxPurposeSolo, Status: "running", ThreadID: "own-usage"},
-		{Name: "other-usage", Purpose: services.SandboxPurposeSolo, Status: "running", ThreadID: "other-usage"},
+		{Name: "own-usage", Purpose: models.SandboxPurposeSolo, Status: "running", ThreadID: "own-usage"},
+		{Name: "other-usage", Purpose: models.SandboxPurposeSolo, Status: "running", ThreadID: "other-usage"},
 	} {
 		if err := hn.db.Create(&row).Error; err != nil {
 			t.Fatal(err)

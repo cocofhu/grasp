@@ -49,7 +49,7 @@ func TestSoloServiceTierPreservesEffortAndAppliesOnlyAtNextTurn(t *testing.T) {
 		t.Fatalf("tier-only selection changed another setting or applied early: %+v %v", view, err)
 	}
 	event := <-viewer
-	if event.Event != SoloEventModel || event.Payload["serviceTier"] != "fast" || !slices.Equal(event.Payload["serviceTiers"].([]string), []string{"fast"}) || event.Payload["pendingChange"] != "serviceTier" {
+	if event.Event != string(SoloEventModel) || event.Payload["serviceTier"] != "fast" || !slices.Equal(event.Payload["serviceTiers"].([]string), []string{"fast"}) || event.Payload["pendingChange"] != "serviceTier" {
 		t.Fatalf("tier change notification incomplete: %+v", event)
 	}
 	view, err = solo.SetCurrentModelSettings(context.Background(), row.ID, "alice", effortPointer("gpt-6.2-astra"), effortPointer("medium"), nil)
@@ -171,7 +171,7 @@ func TestSoloServiceTierAppliesAndRollsBackWithoutClobberingANewerChoice(t *test
 			if outcome == "rollback" {
 				select {
 				case event := <-viewer:
-					if event.Event != SoloEventModel || !slices.Equal(event.Payload["serviceTiers"].([]string), []string{"fast"}) || event.Payload["serviceTier"] != "" {
+					if event.Event != string(SoloEventModel) || !slices.Equal(event.Payload["serviceTiers"].([]string), []string{"fast"}) || event.Payload["serviceTier"] != "" {
 						t.Fatalf("rollback did not restore capability: %+v", event)
 					}
 				default:

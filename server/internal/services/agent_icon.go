@@ -31,7 +31,8 @@ var (
 	identityIconIDSet  = map[string]struct{}{}
 	identityColorIDSet = map[string]struct{}{}
 	emojiFieldKeys     = map[string]struct{}{
-		"emoji": {}, "emojiId": {}, "emojis": {}, "emojiKind": {},
+		string(agentIdentityFieldEmoji): {}, string(agentIdentityFieldEmojiID): {},
+		string(agentIdentityFieldEmojis): {}, string(agentIdentityFieldEmojiKind): {},
 	}
 )
 
@@ -89,7 +90,7 @@ func emojiIdentityPresent(v any) bool {
 			if _, ok := emojiFieldKeys[k]; ok {
 				return true
 			}
-			if k == "kind" {
+			if k == string(agentIdentityFieldKind) {
 				if s, ok := child.(string); ok && strings.EqualFold(strings.TrimSpace(s), "emoji") {
 					return true
 				}
@@ -124,7 +125,7 @@ func RejectUnknownIconFields(raw []byte) error {
 		return fmt.Errorf("%w: icon must be an object", ErrInvalidAgent)
 	}
 	for k := range obj {
-		if k != "iconId" && k != "color" {
+		if k != string(agentIconFieldIconID) && k != string(agentIconFieldColor) {
 			return fmt.Errorf("%w: unsupported icon field %q", ErrInvalidAgent, k)
 		}
 	}

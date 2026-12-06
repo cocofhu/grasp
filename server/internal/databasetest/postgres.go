@@ -22,7 +22,7 @@ func PostgresDSN(t *testing.T) string {
 		t.Skip("set TEST_POSTGRES_DSN to a PostgreSQL test database URI")
 	}
 	uri, err := url.Parse(dsn)
-	if err != nil || (uri.Scheme != "postgres" && uri.Scheme != "postgresql") {
+	if err != nil || (postgresURLScheme(uri.Scheme) != postgresSchemeShort && postgresURLScheme(uri.Scheme) != postgresSchemeLong) {
 		t.Fatal("TEST_POSTGRES_DSN must be a PostgreSQL URI")
 	}
 	conn, err := pgx.Connect(t.Context(), dsn)

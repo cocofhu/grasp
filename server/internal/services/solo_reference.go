@@ -54,7 +54,7 @@ func (s *SoloService) prepareReferences(ctx context.Context, row *models.SoloSes
 	seen := map[string]bool{}
 	out := make([]models.MessageReference, 0, len(inputs))
 	for _, in := range inputs {
-		kind, target := strings.TrimSpace(in.Kind), strings.TrimSpace(in.Target)
+		kind, target := models.ReferenceKind(strings.TrimSpace(in.Kind)), strings.TrimSpace(in.Target)
 		var ref models.MessageReference
 		var err error
 		switch kind {
@@ -71,7 +71,7 @@ func (s *SoloService) prepareReferences(ctx context.Context, row *models.SoloSes
 		if err != nil {
 			return nil, err
 		}
-		key := ref.Kind + "|" + ref.Target
+		key := string(ref.Kind) + "|" + ref.Target
 		if ref.Kind == models.ReferenceKindGitHubIssue || ref.Kind == models.ReferenceKindGitHubPR {
 			key = "github|" + strings.ToLower(ref.Target)
 		} else if ref.Kind == models.ReferenceKindGitHubDiscussion {
@@ -104,10 +104,10 @@ func (s *SoloService) prepareSoloReference(row *models.SoloSession, target strin
 	return models.MessageReference{Kind: models.ReferenceKindSolo, Target: other.ID, Title: other.Title}, nil
 }
 
-func (s *SoloService) prepareGitHubReference(ctx context.Context, row *models.SoloSession, kind, target string) (models.MessageReference, error) {
+func (s *SoloService) prepareGitHubReference(ctx context.Context, row *models.SoloSession, kind models.ReferenceKind, target string) (models.MessageReference, error) {
 	t, ok := parseGitHubTarget(target, nil)
 	segment := githubURLSegment(target)
-	if !ok || (segment != "" && (segment == "discussions") != (kind == models.ReferenceKindGitHubDiscussion)) {
+	if !ok || (segment != "" && (segment == githubURLPartDiscussions) != (kind == models.ReferenceKindGitHubDiscussion)) {
 		return models.MessageReference{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceGitHubInvalid,
 			"unrecognized GitHub reference %q", map[string]any{"target": target}, target)
 	}
@@ -125,7 +125,7 @@ func (s *SoloService) prepareGitHubReference(ctx context.Context, row *models.So
 	case err == nil:
 		ref.Kind, ref.Title, ref.State, ref.URL, ref.Access = item.Kind, item.Title, item.State, item.URL, models.ReferenceAccessOK
 	case isGitHubDenied(err):
-		ref.Access, ref.Error = models.ReferenceAccessDenied, githubErrCode(err)
+		ref.Access, ref.Error = models.ReferenceAccessDenied, string(githubErrCode(err))
 	default:
 		log.Debug().Err(err).Str("target", ref.Target).Msg("github reference access check skipped")
 	}

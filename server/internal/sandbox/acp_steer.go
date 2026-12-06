@@ -43,7 +43,7 @@ type turnEnd struct {
 }
 
 type steerAck struct {
-	Op      string      `json:"op"`
+	Op      bridgeOp    `json:"op"`
 	SteerID string      `json:"steerId"`
 	Status  SteerStatus `json:"status"`
 	Message string      `json:"message"`
@@ -127,7 +127,7 @@ func (c *ACPClient) Steer(ctx context.Context, text string, images []models.Prom
 // client of the chat; one without a waiter here belongs to another client.
 func (c *ACPClient) observeSteerAck(raw []byte) {
 	var a steerAck
-	if json.Unmarshal(raw, &a) != nil || a.Op != "steer_ack" || a.SteerID == "" {
+	if json.Unmarshal(raw, &a) != nil || a.Op != bridgeOpSteerAck || a.SteerID == "" {
 		return
 	}
 	c.steerMu.Lock()
@@ -145,12 +145,12 @@ func (c *ACPClient) observeSteerAck(raw []byte) {
 // announces. A bridge that announces none cannot steer.
 func (c *ACPClient) observeConnected(raw []byte) {
 	var m struct {
-		Op           string `json:"op"`
+		Op           bridgeOp `json:"op"`
 		Capabilities struct {
 			Steer bool `json:"steer"`
 		} `json:"capabilities"`
 	}
-	if json.Unmarshal(raw, &m) != nil || m.Op != "connected" {
+	if json.Unmarshal(raw, &m) != nil || m.Op != bridgeOpConnected {
 		return
 	}
 	c.steerable.Store(m.Capabilities.Steer)

@@ -66,11 +66,11 @@ func (e *Engine) nodeReq(c *execCtx, node *models.Node) runtime.NodeReq {
 		promptImages = collectAllVarImages(c)
 	}
 	req := runtime.NodeReq{RunID: c.run.ID, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName,
-		Token: c.token, NodeID: node.ID, NodeType: node.Type, Config: cfg, Vars: c.vars,
+		Token: c.token, NodeID: node.ID, NodeType: string(node.Type), Config: cfg, Vars: c.vars,
 		Repos: c.run.Repos, Caps: node.Caps, Language: language, PromptImages: promptImages, WorkspaceChangeIteration: c.iter[node.ID]}
 
 	req.KeepAliveForReview = node.Caps.ReviewEnabled() || e.hasDownstreamReactGate(c, node)
-	if node.Type == "agent" {
+	if node.Type == models.NodeTypeAgent {
 		req.Downstream = c.graph.HandoffTargets(node)
 		req.UpstreamHandoff = e.upstreamHandoff(c, node)
 	}
@@ -168,8 +168,8 @@ func interpolateWith(ec EvalContext, tmpl string) string {
 
 func (e *Engine) saveState(c *execCtx, node *models.Node, o nodeOutcome) {
 	status := o.status
-	if status == "paused" {
-		status = "waiting_human"
+	if status == models.NodeRunStatusPaused {
+		status = models.NodeRunStatusWaitingHuman
 	}
 
 	iter := c.iter[node.ID]
@@ -186,22 +186,22 @@ func (e *Engine) saveState(c *execCtx, node *models.Node, o nodeOutcome) {
 	// Ledger first: tokens were spent even when the guards below drop a late
 	// outcome for an already-terminal execution.
 	ledgerStatus := tokenledger.StatusFromNode(o.status)
-	if sr.Status == "cancelled" || sr.Status == "failed" {
+	if sr.Status == models.NodeRunStatusCancelled || sr.Status == models.NodeRunStatusFailed {
 		ledgerStatus = tokenledger.StatusFromNode(sr.Status)
 	}
 	e.recordTokenUsage(tokenledger.Entry{
 		RunID: c.run.ID, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName, RunTitle: c.run.Title,
-		NodeID: node.ID, NodeType: node.Type, Phase: models.TokenLedgerPhaseProduction, Status: ledgerStatus,
+		NodeID: node.ID, NodeType: string(node.Type), Phase: models.TokenLedgerPhaseProduction, Status: ledgerStatus,
 		Usage: o.usage, ByModel: o.usageByModel,
 	})
 
-	if status == "waiting_human" &&
-		(sr.Status == "completed" || sr.Status == "failed" || sr.Status == "cancelled") {
+	if status == models.NodeRunStatusWaitingHuman &&
+		(sr.Status == models.NodeRunStatusCompleted || sr.Status == models.NodeRunStatusFailed || sr.Status == models.NodeRunStatusCancelled) {
 		return
 	}
 
-	if (sr.Status == "cancelled" || sr.Status == "failed") &&
-		(status == "completed" || status == "running" || status == "waiting_human" || status == "paused") {
+	if (sr.Status == models.NodeRunStatusCancelled || sr.Status == models.NodeRunStatusFailed) &&
+		(status == models.NodeRunStatusCompleted || status == models.NodeRunStatusRunning || status == models.NodeRunStatusWaitingHuman || status == models.NodeRunStatusPaused) {
 		return
 	}
 	sr.Status = status
@@ -289,7 +289,7 @@ func (e *Engine) flushTokenUsageAt(runID, nodeID string, iteration int, delta *m
 		return
 	}
 	e.recordTokenUsage(tokenledger.Entry{
-		RunID: runID, NodeID: nodeID, NodeType: sr.NodeType, Phase: models.TokenLedgerPhaseInteractive,
+		RunID: runID, NodeID: nodeID, NodeType: string(sr.NodeType), Phase: models.TokenLedgerPhaseInteractive,
 		Status: tokenledger.StatusFromNode(sr.Status), Usage: delta, ByModel: byModel,
 	})
 	sr.Usage = models.AddTokenUsage(sr.Usage, delta)

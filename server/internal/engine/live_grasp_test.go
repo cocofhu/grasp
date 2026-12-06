@@ -66,7 +66,7 @@ func TestGraspLiveLifecycle(t *testing.T) {
 		_, reportErr = eng.ApplyLiveReport(req.RunID, req.NodeID, r)
 		return runtime.ReactTurn{Msg: "Live done"}
 	}
-	send := func(ev models.LiveEvent, want string) {
+	send := func(ev models.LiveEvent, want models.LiveState) {
 		t.Helper()
 		if _, err := eng.ReactLiveAs("user:test", run.ID, "preview", ev); err != nil {
 			t.Fatal(err)
