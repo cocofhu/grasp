@@ -1,0 +1,52 @@
+# Initial findings from the CI-built server image in PR #1503.
+# Expired entries stop suppressing findings; remove entries as the images are updated.
+vulnerabilities:
+  - id: "CVE-2026-13221"
+    purls:
+      - "pkg:deb/debian/perl-base@5.36.0-7%2Bdeb12u3?arch=amd64&distro=debian-12.13"
+    paths:
+      - "grasp-server:ci (debian 12.13)"
+    expired_at: 2027-01-07
+    statement: "Existing server image finding from the initial scan (#1490 step 4); update perl-base to a fixed version (5.36.0-7+deb12u4)."
+  - id: "CVE-2026-137199"
+    purls:
+      - "pkg:npm/cross-spawn@7.0.3"
+    paths:
+      - "usr/local/lib/node_modules/npm/node_modules/cross-spawn/package.json"
+    expired_at: 2027-01-07
+    statement: "Existing server image finding from the initial scan (#1490 step 4); update cross-spawn to a fixed version (7.1.0, 6.0.7)."
+  - id: "CVE-2026-33845"
+    purls:
+      - "pkg:deb/debian/libgnutls30@3.7.9-2%2Bdeb12u6?arch=amd64&distro=debian-12.13"
+    paths:
+      - "grasp-server:ci (debian 12.13)"
+    expired_at: 2027-01-07
+    statement: "Existing server image finding from the initial scan (#1490 step 4); update libgnutls30 to a fixed version (3.7.9-2+deb12u7)."
+  - id: "CVE-2026-42010"
+    purls:
+      - "pkg:deb/debian/libgnutls30@3.7.9-2%2Bdeb12u6?arch=amd64&distro=debian-12.13"
+    paths:
+      - "grasp-server:ci (debian 12.13)"
+    expired_at: 2027-01-07
+    statement: "Existing server image finding from the initial scan (#1490 step 4); update libgnutls30 to a fixed version (3.7.9-2+deb12u7)."
+  - id: "CVE-2026-42496"
+    purls:
+      - "pkg:deb/debian/perl-base@5.36.0-7%2Bdeb12u3?arch=amd64&distro=debian-12.13"
+    paths:
+      - "grasp-server:ci (debian 12.13)"
+    expired_at: 2027-01-07
+    statement: "Existing server image finding from the initial scan (#1490 step 4); update perl-base to a fixed version (5.36.0-7+deb12u4)."
+  - id: "CVE-2026-59873"
+    purls:
+      - "pkg:npm/tar@6.2.1"
+    paths:
+      - "usr/local/lib/node_modules/npm/node_modules/tar/package.json"
+    expired_at: 2027-01-07
+    statement: "Existing server image finding from the initial scan (#1490 step 4); update tar to a fixed version (7.5.19)."
+  - id: "CVE-2026-8376"
+    purls:
+      - "pkg:deb/debian/perl-base@5.36.0-7%2Bdeb12u3?arch=amd64&distro=debian-12.13"
+    paths:
+      - "grasp-server:ci (debian 12.13)"
+    expired_at: 2027-01-07
+    statement: "Existing server image finding from the initial scan (#1490 step 4); update perl-base to a fixed version (5.36.0-7+deb12u4)."
