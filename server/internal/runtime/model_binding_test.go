@@ -92,7 +92,7 @@ func TestApplyOfficialToolBindingReplacesConnectionAndOtherToolCredentials(t *te
 			}
 			ref := &modelrouting.Binding{Kind: "configuration", ConfigurationID: "official"}
 			if err := ApplyModelBinding(env, tool, ref, func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
-				return modelrouting.Resolved{Backend: tool, CredentialID: "selected", Secret: "selected-test-key", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "selected"}}, nil
+				return modelrouting.Resolved{Backend: modelrouting.Backend(tool), CredentialID: "selected", Secret: "selected-test-key", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "selected"}}, nil
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -213,7 +213,7 @@ func TestApplyModelBindingConfigurationSiteOverridesAgentSite(t *testing.T) {
 	for _, tc := range cases {
 		ref := &modelrouting.Binding{Kind: "configuration", ConfigurationID: "group"}
 		err := ApplyModelBinding(tc.env, tc.backend, ref, func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
-			return modelrouting.Resolved{Backend: tc.backend, CredentialID: "key", Secret: "secret", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "key", ToolSettings: modelrouting.ToolSettings{Site: tc.site}}}, nil
+			return modelrouting.Resolved{Backend: modelrouting.Backend(tc.backend), CredentialID: "key", Secret: "secret", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "key", ToolSettings: modelrouting.ToolSettings{Site: tc.site}}}, nil
 		})
 		if err != nil {
 			t.Fatal(err)

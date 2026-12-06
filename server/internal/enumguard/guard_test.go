@@ -349,7 +349,12 @@ func (g enumGuard) checkConstantAliases(info *types.Info, spec *ast.ValueSpec, f
 			continue
 		}
 		if i < len(spec.Values) {
-			if _, _, bad := g.enumExpression(info, ast.Unparen(spec.Values[i])); bad {
+			value := ast.Unparen(spec.Values[i])
+			// Re-exports of an enum must refer to an existing constant of that type.
+			if ref := referencedConstant(info, value); obj.Pkg().Path() != definition.packagePath && ref != nil && types.Identical(ref.Type(), obj.Type()) {
+				continue
+			}
+			if _, _, bad := g.enumExpression(info, value); bad {
 				continue // the expression walk reports the literal itself
 			}
 		}
@@ -368,6 +373,13 @@ func (g enumGuard) enumExpression(info *types.Info, expr ast.Expr) (enum, value 
 	}
 	// go/types gives an untyped alias the enum type at the use site. Check the
 	// original object's type to distinguish it from an actual enum constant.
+	if c := referencedConstant(info, expr); c != nil && namedTypeID(c.Type()) == enum {
+		return "", "", false
+	}
+	return enum, constant.StringVal(tv.Value), true
+}
+
+func referencedConstant(info *types.Info, expr ast.Expr) *types.Const {
 	var obj types.Object
 	switch expr := expr.(type) {
 	case *ast.Ident:
@@ -375,10 +387,8 @@ func (g enumGuard) enumExpression(info *types.Info, expr ast.Expr) (enum, value 
 	case *ast.SelectorExpr:
 		obj = info.Uses[expr.Sel]
 	}
-	if c, ok := obj.(*types.Const); ok && namedTypeID(c.Type()) == enum {
-		return "", "", false
-	}
-	return enum, constant.StringVal(tv.Value), true
+	c, _ := obj.(*types.Const)
+	return c
 }
 
 func (g enumGuard) typeMessage(pkgPath, enum, value string) string {

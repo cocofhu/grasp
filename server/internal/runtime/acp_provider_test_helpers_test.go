@@ -30,7 +30,7 @@ func testModelBinding(backend string, binding *modelrouting.Binding) (modelrouti
 	if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
 		return modelrouting.Resolved{}, err
 	}
-	resolved := modelrouting.Resolved{Backend: backend, CredentialID: "test-model-key", Secret: "fake", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "test-model-key", ModelID: "auto"}}
+	resolved := modelrouting.Resolved{Backend: modelrouting.Backend(backend), CredentialID: "test-model-key", Secret: "fake", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "test-model-key", ModelID: "auto"}}
 	switch backend {
 	case "codex":
 		resolved.Secret = chatgptLogin

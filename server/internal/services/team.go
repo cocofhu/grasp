@@ -347,7 +347,7 @@ func (s *TeamService) CreateAgentFromTemplate(args CreateFromTemplateArgs) (Agen
 	}
 	backend := configuration.Backend
 	tmpl.InheritModel = false
-	tmpl.ModelBinding = &modelrouting.Binding{Kind: string(models.ModelBindingConfiguration), ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), args.ModelConfigurationIDs...)}
+	tmpl.ModelBinding = &modelrouting.Binding{Kind: models.ModelBindingConfiguration, ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), args.ModelConfigurationIDs...)}
 	tmpl.AcpBackend = models.AcpBackend(backend)
 	tmpl.Layout.ConfigRoot = DefaultConfigRootForBackend(tmpl.AcpBackend)
 	if strings.TrimSpace(tmpl.Layout.WorkspaceDir) == "" {
@@ -365,7 +365,7 @@ func (s *TeamService) CreateAgentFromTemplate(args CreateFromTemplateArgs) (Agen
 			mergedEnv[k] = v
 		}
 	}
-	applyOnboardingAgentRegion(mergedEnv, backend, args.Region)
+	applyOnboardingAgentRegion(mergedEnv, string(backend), args.Region)
 	tmpl.Env = stripTokenKeysFromEnvMap(mergedEnv)
 
 	// MCP: prefer request list when provided, else template

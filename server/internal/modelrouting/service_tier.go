@@ -14,8 +14,8 @@ const (
 )
 
 // ServiceTiers reports the speed tiers available for this exact model and route.
-func ServiceTiers(backend, modelID string, connection *Connection) []string {
-	backend = strings.TrimSpace(backend)
+func ServiceTiers(toolID, modelID string, connection *Connection) []string {
+	backend := Backend(strings.TrimSpace(toolID))
 	modelID = strings.TrimSpace(modelID)
 	if modelID == "" || modelID == autoModelID {
 		return nil
@@ -29,7 +29,7 @@ func ServiceTiers(backend, modelID string, connection *Connection) []string {
 	if backend != BackendCodex && backend != BackendCursor {
 		return nil
 	}
-	for _, model := range clicatalog.Models(backend) {
+	for _, model := range clicatalog.Models(string(backend)) {
 		if model.ID == modelID {
 			return slices.Clone(model.ServiceTiers)
 		}

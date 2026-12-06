@@ -12,6 +12,12 @@ import (
 const raw = "queued"
 const wrong models.RunStatus = "running" // want
 
+type runStatusAlias = models.RunStatus
+
+const reexported runStatusAlias = models.RunStatusRunning
+const localAlias runStatusAlias = reexported
+const wrongAlias runStatusAlias = "running" // want
+
 func usesErrorCodes() {
 	_ = apperr.New(400, "x_y", "m", nil) // want
 	_ = apperr.New(400, apperr.RequestInvalid, "m", nil)

@@ -19,8 +19,8 @@ func wireDefaultBindingServices(t *testing.T, shared *SharedAgentService, agents
 		if err != nil {
 			return "", err
 		}
-		_, err = connections.Resolve(cfg.Backend, *binding)
-		return cfg.Backend, err
+		_, err = connections.Resolve(string(cfg.Backend), *binding)
+		return string(cfg.Backend), err
 	}
 	shared.SetModelResolver(resolve)
 	agents.SetSharedAgent(shared)
@@ -163,8 +163,8 @@ func TestInheritedDefaultsChangesBlockLongLivedSandbox(t *testing.T) {
 				if err != nil {
 					return "", err
 				}
-				_, err = connections.Resolve(cfg.Backend, *binding)
-				return cfg.Backend, err
+				_, err = connections.Resolve(string(cfg.Backend), *binding)
+				return string(cfg.Backend), err
 			}
 			shared.SetModelResolver(resolve)
 			defaults := SharedAgentConfig{ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}

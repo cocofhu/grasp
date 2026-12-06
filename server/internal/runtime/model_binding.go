@@ -155,18 +155,18 @@ func primaryOpenCodeEffort(backend string, resolved modelrouting.Resolved) strin
 }
 
 func configuredModelsJSON(resolved modelrouting.Resolved) (string, error) {
-	vendor := resolved.Backend
+	vendor := string(resolved.Backend)
 	if resolved.Connection != nil && strings.TrimSpace(resolved.Connection.ProviderID) != "" {
 		vendor = resolved.Connection.ProviderID
 	}
 	modelItem := func(id string) sandboxConfiguredModel {
 		id = strings.TrimSpace(id)
-		efforts := modelrouting.ReasoningEfforts(resolved.Backend, id, resolved.Connection)
-		if resolved.Backend == string(models.AcpBackendOpenCode) {
+		efforts := modelrouting.ReasoningEfforts(string(resolved.Backend), id, resolved.Connection)
+		if resolved.Backend == models.AcpBackendOpenCode {
 			efforts = modelrouting.SessionEffortChoices(efforts, resolved.Binding.ToolSettings.ModelEfforts[id])
 		}
-		value := sandboxConfiguredModel{ID: id, Vendor: vendor, ReasoningEfforts: efforts, ServiceTiers: modelrouting.ServiceTiers(resolved.Backend, id, resolved.Connection)}
-		if resolved.Connection != nil && !modelrouting.FixedEffortBinding(resolved.Backend, resolved.Connection) {
+		value := sandboxConfiguredModel{ID: id, Vendor: vendor, ReasoningEfforts: efforts, ServiceTiers: modelrouting.ServiceTiers(string(resolved.Backend), id, resolved.Connection)}
+		if resolved.Connection != nil && !modelrouting.FixedEffortBinding(string(resolved.Backend), resolved.Connection) {
 			for _, model := range resolved.Connection.Models {
 				if model.ID == id && model.Capabilities.Reasoning != nil && !*model.Capabilities.Reasoning {
 					value.ReasoningDisabled = true

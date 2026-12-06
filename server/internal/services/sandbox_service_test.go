@@ -125,7 +125,7 @@ func sandboxTestModelResolver(backend string, binding *modelrouting.Binding) (mo
 	if binding == nil || binding.Kind != "configuration" || binding.ConfigurationID == "" {
 		return modelrouting.Resolved{}, fmt.Errorf("model configuration is required")
 	}
-	resolved := modelrouting.Resolved{Backend: backend, CredentialID: "fixture-key", Secret: "test-key", Binding: modelrouting.Binding{Kind: "platform", ModelID: "fixture-model"}}
+	resolved := modelrouting.Resolved{Backend: modelrouting.Backend(backend), CredentialID: "fixture-key", Secret: "test-key", Binding: modelrouting.Binding{Kind: "platform", ModelID: "fixture-model"}}
 	if backend == "opencode" || backend == "codex" || backend == "deepseek_harness" {
 		protocol := modelrouting.ProtocolChat
 		if backend == "codex" {
