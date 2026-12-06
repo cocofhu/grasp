@@ -4,17 +4,18 @@ import (
 	"context"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 
 type fixedAligner struct {
 	runtime.ExecProvider
-	notice  string
+	notice  apperr.Code
 	aligned bool
 }
 
-func (a fixedAligner) AlignChatRoute(context.Context, runtime.NodeReq) (string, bool, error) {
+func (a fixedAligner) AlignChatRoute(context.Context, runtime.NodeReq) (apperr.Code, bool, error) {
 	return a.notice, a.aligned, nil
 }
 

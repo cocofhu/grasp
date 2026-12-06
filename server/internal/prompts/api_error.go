@@ -13,7 +13,7 @@ import (
 // its own language. Params are args under lower-camel names, errors as
 // apperr.Param. Error-valued args are wrapped, as with NewError.
 func APIError(status int, key Key, args Args) *apperr.Error {
-	code := strings.TrimPrefix(string(key), "errors.")
+	code := apperr.Code(strings.TrimPrefix(string(key), "errors."))
 	cause := errors.Join((&Error{Args: args}).Unwrap()...)
 	return apperr.Localized(cause, status, code, errorParams(args), func(l lang.Tag) string { return Text(l, key, args) })
 }
@@ -21,7 +21,7 @@ func APIError(status int, key Key, args Args) *apperr.Error {
 // APIError exposes registered validation errors to API clients while allowing
 // Agent messages and stored records to keep using the prompt catalog.
 func (e *Error) APIError(status int) *apperr.Error {
-	code := strings.ReplaceAll(string(e.Key), ".", "_")
+	code := apperr.Code(strings.ReplaceAll(string(e.Key), ".", "_"))
 	switch e.Key {
 	case CommandAttachments:
 		code = apperr.CommandHasAttachments

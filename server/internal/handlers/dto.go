@@ -178,14 +178,15 @@ func reactConversationDTO(conv models.ReactConversation) gin.H {
 // putReactModelChoice copies this visit's chat selection onto a conversation
 // DTO. An unset visit omits the fields so the client keeps the primary model.
 func putReactModelChoice(out gin.H, conv models.ReactConversation) {
-	if conv.CurrentModelSet || strings.TrimSpace(conv.ModelNotice) != "" {
+	notice := strings.TrimSpace(string(conv.ModelNotice))
+	if conv.CurrentModelSet || notice != "" {
 		out["currentConfigurationId"] = conv.CurrentConfigurationID
 		out["currentModelId"] = conv.CurrentModelID
 		out["currentModelSet"] = conv.CurrentModelSet
 		out["reasoningEffort"] = conv.CurrentReasoningEffort
 		out["serviceTier"] = conv.CurrentServiceTier
 	}
-	if notice := strings.TrimSpace(conv.ModelNotice); notice != "" {
+	if notice != "" {
 		out["modelNotice"] = notice
 	}
 }

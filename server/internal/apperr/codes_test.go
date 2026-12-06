@@ -29,10 +29,14 @@ func declaredCodes(t *testing.T) map[string]string {
 		}
 		for _, spec := range gen.Specs {
 			value := spec.(*ast.ValueSpec)
+			typ, ok := value.Type.(*ast.Ident)
+			if !ok || typ.Name != "Code" || len(value.Values) != len(value.Names) {
+				t.Fatalf("%s must explicitly declare Code constants with values", value.Names[0])
+			}
 			for i, name := range value.Names {
 				lit, ok := value.Values[i].(*ast.BasicLit)
 				if !ok || lit.Kind != token.STRING {
-					continue
+					t.Fatalf("%s must have a string literal value", name)
 				}
 				code, err := strconv.Unquote(lit.Value)
 				if err != nil {

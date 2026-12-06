@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -115,7 +116,7 @@ func latestVisit(t *testing.T, db *gorm.DB, runID, nodeID string) models.StateRu
 	return sr
 }
 
-func takeoverCode(t *testing.T, err error) string {
+func takeoverCode(t *testing.T, err error) apperr.Code {
 	t.Helper()
 	var te *TakeoverError
 	if !errors.As(err, &te) {
@@ -561,7 +562,8 @@ func TestTakeoverRefusals(t *testing.T) {
 	env.db.Create(&done)
 
 	cases := []struct {
-		run, node, want string
+		run, node string
+		want      apperr.Code
 	}{
 		{"nope", "impl", TakeoverRunNotFound},
 		{run.ID, "nope", TakeoverNodeNotFound},

@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	_ "github.com/cocofhu/grasp/internal/filestore" // registers file-backed payload serializers
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -522,7 +523,7 @@ type ReactConversation struct {
 	AppliedReasoningEffort string `json:"-"`
 	AppliedServiceTier     string `json:"-"`
 	// ModelNotice is a stable code shown after a switch is rolled back.
-	ModelNotice string `json:"modelNotice,omitempty"`
+	ModelNotice apperr.Code `json:"modelNotice,omitempty"`
 }
 
 // Turns returns the transcript as a non-nil slice so JSON clients always get [].

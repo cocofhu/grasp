@@ -8,7 +8,7 @@ import (
 )
 
 type Error struct {
-	Code   string
+	Code   Code
 	Params map[string]any
 	Msg    string
 	Status int
@@ -16,18 +16,18 @@ type Error struct {
 	text   func(lang.Tag) string
 }
 
-func New(status int, code, msg string, params map[string]any) *Error {
+func New(status int, code Code, msg string, params map[string]any) *Error {
 	return &Error{Code: code, Params: params, Msg: msg, Status: status}
 }
 
-func Wrap(err error, status int, code, msg string, params map[string]any) *Error {
+func Wrap(err error, status int, code Code, msg string, params map[string]any) *Error {
 	return &Error{Code: code, Params: params, Msg: msg, Status: status, cause: err}
 }
 
 // Localized returns an error the server also renders itself, in the language
 // of a record that stores it. Msg is its English text, the API fallback;
 // cause, which may be nil, is what it wraps.
-func Localized(cause error, status int, code string, params map[string]any, text func(lang.Tag) string) *Error {
+func Localized(cause error, status int, code Code, params map[string]any, text func(lang.Tag) string) *Error {
 	return &Error{Code: code, Params: params, Msg: text(lang.EN), Status: status, cause: cause, text: text}
 }
 
@@ -59,7 +59,7 @@ func Param(err error) any {
 }
 
 type Response struct {
-	Code    string         `json:"code"`
+	Code    Code           `json:"code"`
 	Message string         `json:"message"`
 	Params  map[string]any `json:"params,omitempty"`
 	Error   string         `json:"error"` // Legacy message alias.

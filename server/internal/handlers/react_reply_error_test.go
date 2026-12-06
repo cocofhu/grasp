@@ -57,7 +57,7 @@ func TestWorkspaceAgentsErrorUsesImportSentinels(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	writeWorkspaceAgentsError(c, services.ErrWorkspaceBundleNestedZip)
-	if !strings.Contains(w.Body.String(), `"code":"`+apperr.BundleNestedZIP+`"`) {
+	if !strings.Contains(w.Body.String(), `"code":"`+string(apperr.BundleNestedZIP)+`"`) {
 		t.Errorf("coded import error lost its code: %s", w.Body)
 	}
 }

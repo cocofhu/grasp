@@ -62,14 +62,14 @@ func (c *acpProvider) defaultConfigurationID(req NodeReq) string {
 // AlignChatRoute applies req to the parked visit session. A missing,
 // disconnected or unreachable session reports aligned=false so the turn
 // rebuilds the sandbox and aligns it there.
-func (c *acpProvider) AlignChatRoute(ctx context.Context, req NodeReq) (string, bool, error) {
+func (c *acpProvider) AlignChatRoute(ctx context.Context, req NodeReq) (apperr.Code, bool, error) {
 	notice, aligned, _, err := c.alignParkedRoute(ctx, req)
 	return notice, aligned, err
 }
 
 // alignParkedRoute is AlignChatRoute that also reports lost=true when the
 // parked sandbox stopped answering during alignment, so a turn can rebuild it.
-func (c *acpProvider) alignParkedRoute(ctx context.Context, req NodeReq) (notice string, aligned, lost bool, err error) {
+func (c *acpProvider) alignParkedRoute(ctx context.Context, req NodeReq) (notice apperr.Code, aligned, lost bool, err error) {
 	if !req.ResetToDefaultModel && (req.ChatRoute == nil || !req.ChatRoute.Set) {
 		return "", false, false, nil
 	}
@@ -127,7 +127,7 @@ func isGatewayUnavailable(status int) bool {
 	return status == http.StatusBadGateway || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout
 }
 
-func (c *acpProvider) alignVisitRoute(ctx context.Context, req NodeReq, sess *reactSession) (string, error) {
+func (c *acpProvider) alignVisitRoute(ctx context.Context, req NodeReq, sess *reactSession) (apperr.Code, error) {
 	if req.ResetToDefaultModel || req.ChatRoute == nil || !req.ChatRoute.Set {
 		if err := c.restoreDefaultRoute(ctx, req, sess); err != nil {
 			return "", err

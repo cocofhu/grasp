@@ -43,7 +43,7 @@ func TestTakeoverConcurrentDuplicateIsIdempotent(t *testing.T) {
 			defer mu.Unlock()
 			if err != nil {
 				if te, ok := err.(*TakeoverError); ok {
-					codes["409:"+te.Code]++
+					codes["409:"+string(te.Code)]++
 					return
 				}
 				codes["err"]++

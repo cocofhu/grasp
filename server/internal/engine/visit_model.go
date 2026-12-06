@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 
@@ -51,7 +52,7 @@ func (e *Engine) routeFrom(configurationID, modelID, effort, tier string) runtim
 
 // noteChatRoute records a successful align, or rolls the stored choice back to
 // the route the sandbox still has. Completed messages are left untouched.
-func (e *Engine) noteChatRoute(conv *models.ReactConversation, req *runtime.NodeReq, notice string) {
+func (e *Engine) noteChatRoute(conv *models.ReactConversation, req *runtime.NodeReq, notice apperr.Code) {
 	if conv == nil || req == nil {
 		return
 	}
@@ -124,7 +125,7 @@ func (e *Engine) rememberTurnRoute(conv *models.ReactConversation, req *runtime.
 	}
 	// A rollback recorded before the prompt must survive the restored turn,
 	// which aligns cleanly and therefore has no notice of its own.
-	kept := ""
+	var kept apperr.Code
 	if t.ModelNotice == "" && conv.ModelNotice != "" {
 		kept = conv.ModelNotice
 	}

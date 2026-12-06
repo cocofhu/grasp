@@ -105,7 +105,8 @@ func writeGitHubDeviceErr(c *gin.Context, err error) {
 	case errors.Is(err, services.ErrGitHubDeviceTarget):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "code": "invalid_target"})
 	case errors.As(err, &apiErr):
-		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apiErr.Code, apiErr.Error(), nil))
+		// Preserve the upstream GitHub OAuth code in the response.
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.Code(apiErr.Code), apiErr.Error(), nil))
 	default:
 		writeCredentialErr(c, err)
 	}

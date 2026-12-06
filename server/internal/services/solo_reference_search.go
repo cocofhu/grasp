@@ -35,7 +35,7 @@ type SoloReferenceItem struct {
 // code, message and params read like an API error, and reason is the GitHub
 // failure the picker branches on.
 type ReferenceSearchError struct {
-	Code         string         `json:"code"`
+	Code         apperr.Code    `json:"code"`
 	Message      string         `json:"message"`
 	Params       map[string]any `json:"params,omitempty"`
 	Reason       string         `json:"reason"`

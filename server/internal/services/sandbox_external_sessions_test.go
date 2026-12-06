@@ -127,7 +127,7 @@ func TestDialSSHRefusesMissingAndUserStoppedSandboxes(t *testing.T) {
 		t.Fatalf("missing sandbox = %v", err)
 	}
 	row := f.recovery(t)
-	for status, want := range map[string]string{
+	for status, want := range map[string]apperr.Code{
 		models.SoloStatusStopped: apperr.SessionStopped,
 		models.SoloStatusClosed:  apperr.SessionClosed,
 	} {

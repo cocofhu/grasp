@@ -271,7 +271,7 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 	c.mu.Unlock()
 	c.setPhase(SoloPhaseRunning)
 
-	prep = soloTurnPrep{sandboxID: sandboxID, row: row, noticeBefore: strings.TrimSpace(row.ModelNotice)}
+	prep = soloTurnPrep{sandboxID: sandboxID, row: row, noticeBefore: strings.TrimSpace(string(row.ModelNotice))}
 	if prep.switched, err = s.alignSessionModel(ctx, c, sandboxID, row); err != nil {
 		return prep, ctx.Err() != nil, err
 	}

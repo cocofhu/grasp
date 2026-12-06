@@ -44,12 +44,12 @@ type TakeoverCurrent struct {
 
 // TakeoverError is a typed refusal of a takeover request.
 type TakeoverError struct {
-	Code    string
+	Code    apperr.Code
 	Message string
 	Current TakeoverCurrent
 }
 
-func (e *TakeoverError) Error() string { return e.Code + ": " + e.Message }
+func (e *TakeoverError) Error() string { return string(e.Code) + ": " + e.Message }
 
 // NotFound reports whether the error maps to HTTP 404.
 func (e *TakeoverError) NotFound() bool {
@@ -150,7 +150,7 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 	if hasSR {
 		cur.NodeID, cur.Iteration, cur.Mode = sr.NodeID, sr.Iteration, visitMode(sr)
 	}
-	refuse := func(code, msg string) (TakeoverResult, error) {
+	refuse := func(code apperr.Code, msg string) (TakeoverResult, error) {
 		return res, &TakeoverError{Code: code, Message: msg, Current: cur}
 	}
 	if node.Type != models.NodeTypeAgent || node.Caps == nil || node.Caps.Clarify() {
