@@ -9,6 +9,8 @@ type Code string
 // Codes currently translated by the API error catalog.
 const (
 	AccessDenied                   Code = "access_denied"
+	AccountExists                  Code = "account_exists"
+	AccountNotFound                Code = "account_not_found"
 	AdminRequired                  Code = "admin_required"
 	AgentBackendInvalid            Code = "agent_backend_invalid"
 	AgentInvalid                   Code = "agent_invalid"
@@ -26,6 +28,7 @@ const (
 	AgentRenameRollbackFailed      Code = "agent_rename_rollback_failed"
 	AgentServiceUnavailable        Code = "agent_service_unavailable"
 	AgentTargetNameRequired        Code = "agent_target_name_required"
+	AliasTaken                     Code = "alias_taken"
 	AlreadyDone                    Code = "already_done"
 	AnnotationFieldRequired        Code = "annotation_field_required"
 	AnnotationScreenshotInvalid    Code = "annotation_screenshot_invalid"
@@ -59,6 +62,7 @@ const (
 	AuditUnavailable               Code = "audit_unavailable"
 	AuditViewDenied                Code = "audit_view_denied"
 	AuthenticationRequired         Code = "authentication_required"
+	AuthUnavailable                Code = "auth_unavailable"
 	BackupUnavailable              Code = "backup_unavailable"
 	BaselineWorkflowUnavailable    Code = "baseline_workflow_unavailable"
 	BindingsStaleModel             Code = "bindings_stale_model"
@@ -66,6 +70,7 @@ const (
 	BlobIDInvalid                  Code = "blob_id_invalid"
 	BlobReadFailed                 Code = "blob_read_failed"
 	BlobStoreUnavailable           Code = "blob_store_unavailable"
+	BodyTooLarge                   Code = "body_too_large"
 	BranchInvalid                  Code = "branch_invalid"
 	BranchInvalidRepo              Code = "branch_invalid_repo"
 	BrandHomeSubtitleTooLong       Code = "brand_home_subtitle_too_long"
@@ -86,10 +91,14 @@ const (
 	ClarifyQueueFull               Code = "clarify_queue_full"
 	ClarifyVisitEnded              Code = "clarify_visit_ended"
 	ClientMessageIDInvalid         Code = "client_message_id_invalid"
+	CodexDeviceInvalidTarget       Code = "codex_device_invalid_target"
+	CodexDeviceLoginDisabled       Code = "codex_device_login_disabled"
+	CodexDeviceNotEnabled          Code = "codex_device_not_enabled"
 	CodexLoginFileAPIKey           Code = "codex_login_file_api_key"
 	CodexLoginFileEmpty            Code = "codex_login_file_empty"
 	CodexLoginFileInvalid          Code = "codex_login_file_invalid"
 	CodexLoginFileNoRefreshToken   Code = "codex_login_file_no_refresh_token"
+	CodexSignInUpstreamFailed      Code = "codex_sign_in_upstream_failed"
 	CommandContextShared           Code = "command_context_shared"
 	CommandHasAttachments          Code = "command_has_attachments"
 	CommitEmailInvalid             Code = "commit_email_invalid"
@@ -113,12 +122,15 @@ const (
 	CredentialTokenInvalid         Code = "credential_token_invalid"
 	CredentialTypeRequired         Code = "credential_type_required"
 	CredentialUnavailable          Code = "credential_unavailable"
+	CrossOriginSessionRequest      Code = "cross_origin_session_request"
 	CSRF                           Code = "csrf"
+	CurrentPasswordIncorrect       Code = "current_password_incorrect"
 	DashboardUnavailable           Code = "dashboard_unavailable"
 	DesktopControlUnavailable      Code = "desktop_control_unavailable"
 	DesktopHolderInvalid           Code = "desktop_holder_invalid"
 	DesktopPreviewUnavailable      Code = "desktop_preview_unavailable"
 	DesktopStatusUnavailable       Code = "desktop_status_unavailable"
+	DeviceLoginSessionNotFound     Code = "device_login_session_not_found"
 	DialogueNotFound               Code = "dialogue_not_found"
 	DirectPreviewUnavailable       Code = "direct_preview_unavailable"
 	DoctorSessionNotFound          Code = "doctor_session_not_found"
@@ -135,6 +147,8 @@ const (
 	GateFormRequired               Code = "gate_form_required"
 	GateNotPending                 Code = "gate_not_pending"
 	GateRunNotWaiting              Code = "gate_run_not_waiting"
+	GitHubDeviceInvalidTarget      Code = "github_device_invalid_target"
+	GitHubDeviceLoginDisabled      Code = "github_device_login_disabled"
 	GitHubDiscussionFailed         Code = "github_discussion_failed"
 	GitHubDiscussionForbidden      Code = "github_discussion_forbidden"
 	GitHubDiscussionNotFound       Code = "github_discussion_not_found"
@@ -178,13 +192,18 @@ const (
 	ImportModeInvalid              Code = "import_mode_invalid"
 	ImportRolledBack               Code = "import_rolled_back"
 	ImportSchemaUnsupported        Code = "import_schema_unsupported"
+	InvalidCredentials             Code = "invalid_credentials"
+	InvalidPassword                Code = "invalid_password"
 	InvalidPermissionPreset        Code = "invalid_permission_preset"
 	InvalidRequestBody             Code = "invalid_request_body"
+	InvalidSetupCode               Code = "invalid_setup_code"
 	InvalidTTL                     Code = "invalid_ttl"
+	InvalidUsername                Code = "invalid_username"
 	IterationInvalid               Code = "iteration_invalid"
 	IterationRequiresUntil         Code = "iteration_requires_until"
 	KeepAliveRequired              Code = "keep_alive_required"
 	KimiCodeAPIKeyOnly             Code = "kimi_code_api_key_only"
+	LastAdmin                      Code = "last_admin"
 	LaunchModelNotClarify          Code = "launch_model_not_clarify"
 	LaunchModelUnverifiable        Code = "launch_model_unverifiable"
 	LimitInvalid                   Code = "limit_invalid"
@@ -403,6 +422,7 @@ const (
 	SecretEnvKey                   Code = "secret_env_key"
 	SecretPlaceholderNewKey        Code = "secret_placeholder_new_key"
 	SecretPlaceholderPublicValue   Code = "secret_placeholder_public_value"
+	SecretsKeyMissing              Code = "secrets_key_missing"
 	SelfReference                  Code = "self_reference"
 	ServerHalting                  Code = "server_halting"
 	ServiceTierUnavailable         Code = "service_tier_unavailable"
@@ -421,6 +441,7 @@ const (
 	SettingAboveMax                Code = "setting_above_max"
 	SettingBelowMin                Code = "setting_below_min"
 	SettingMemoryTooSmall          Code = "setting_memory_too_small"
+	SetupComplete                  Code = "setup_complete"
 	ShareCancelDenied              Code = "share_cancel_denied"
 	ShareChatUnsupported           Code = "share_chat_unsupported"
 	ShareCommentTooLong            Code = "share_comment_too_long"
@@ -503,6 +524,8 @@ const (
 
 var codes = []Code{
 	AccessDenied,
+	AccountExists,
+	AccountNotFound,
 	AdminRequired,
 	AgentBackendInvalid,
 	AgentInvalid,
@@ -520,6 +543,7 @@ var codes = []Code{
 	AgentRenameRollbackFailed,
 	AgentServiceUnavailable,
 	AgentTargetNameRequired,
+	AliasTaken,
 	AlreadyDone,
 	AnnotationFieldRequired,
 	AnnotationScreenshotInvalid,
@@ -553,6 +577,7 @@ var codes = []Code{
 	AuditUnavailable,
 	AuditViewDenied,
 	AuthenticationRequired,
+	AuthUnavailable,
 	BackupUnavailable,
 	BaselineWorkflowUnavailable,
 	BindingsStaleModel,
@@ -560,6 +585,7 @@ var codes = []Code{
 	BlobIDInvalid,
 	BlobReadFailed,
 	BlobStoreUnavailable,
+	BodyTooLarge,
 	BranchInvalid,
 	BranchInvalidRepo,
 	BrandHomeSubtitleTooLong,
@@ -580,10 +606,14 @@ var codes = []Code{
 	ClarifyQueueFull,
 	ClarifyVisitEnded,
 	ClientMessageIDInvalid,
+	CodexDeviceInvalidTarget,
+	CodexDeviceLoginDisabled,
+	CodexDeviceNotEnabled,
 	CodexLoginFileAPIKey,
 	CodexLoginFileEmpty,
 	CodexLoginFileInvalid,
 	CodexLoginFileNoRefreshToken,
+	CodexSignInUpstreamFailed,
 	CommandContextShared,
 	CommandHasAttachments,
 	CommitEmailInvalid,
@@ -607,12 +637,15 @@ var codes = []Code{
 	CredentialTokenInvalid,
 	CredentialTypeRequired,
 	CredentialUnavailable,
+	CrossOriginSessionRequest,
 	CSRF,
+	CurrentPasswordIncorrect,
 	DashboardUnavailable,
 	DesktopControlUnavailable,
 	DesktopHolderInvalid,
 	DesktopPreviewUnavailable,
 	DesktopStatusUnavailable,
+	DeviceLoginSessionNotFound,
 	DialogueNotFound,
 	DirectPreviewUnavailable,
 	DoctorSessionNotFound,
@@ -629,6 +662,8 @@ var codes = []Code{
 	GateFormRequired,
 	GateNotPending,
 	GateRunNotWaiting,
+	GitHubDeviceInvalidTarget,
+	GitHubDeviceLoginDisabled,
 	GitHubDiscussionFailed,
 	GitHubDiscussionForbidden,
 	GitHubDiscussionNotFound,
@@ -672,13 +707,18 @@ var codes = []Code{
 	ImportModeInvalid,
 	ImportRolledBack,
 	ImportSchemaUnsupported,
+	InvalidCredentials,
+	InvalidPassword,
 	InvalidPermissionPreset,
 	InvalidRequestBody,
+	InvalidSetupCode,
 	InvalidTTL,
+	InvalidUsername,
 	IterationInvalid,
 	IterationRequiresUntil,
 	KeepAliveRequired,
 	KimiCodeAPIKeyOnly,
+	LastAdmin,
 	LaunchModelNotClarify,
 	LaunchModelUnverifiable,
 	LimitInvalid,
@@ -897,6 +937,7 @@ var codes = []Code{
 	SecretEnvKey,
 	SecretPlaceholderNewKey,
 	SecretPlaceholderPublicValue,
+	SecretsKeyMissing,
 	SelfReference,
 	ServerHalting,
 	ServiceTierUnavailable,
@@ -915,6 +956,7 @@ var codes = []Code{
 	SettingAboveMax,
 	SettingBelowMin,
 	SettingMemoryTooSmall,
+	SetupComplete,
 	ShareCancelDenied,
 	ShareChatUnsupported,
 	ShareCommentTooLong,
