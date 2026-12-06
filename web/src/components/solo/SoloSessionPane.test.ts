@@ -45,6 +45,8 @@ const box = vi.hoisted(() => ({
   sandboxPaused: undefined as undefined | import('vue').Ref<boolean>,
   sandboxWaking: undefined as undefined | import('vue').Ref<boolean>,
   wake: vi.fn<() => Promise<unknown>>(async () => undefined),
+  hasOlder: undefined as undefined | import('vue').Ref<boolean>,
+  loadOlder: vi.fn(async () => undefined),
 }))
 
 vi.mock('vue-router', () => ({
@@ -91,6 +93,9 @@ vi.mock('@/lib/solo/useSoloChat', () => ({
     send: (...args: unknown[]) => box.send(...args),
     setCurrentModel: (...args: unknown[]) => box.setCurrentModel?.(...args),
     removeQueued: vi.fn(),
+    hasOlder: box.hasOlder,
+    loadingOlder: ref(false),
+    loadOlder: () => box.loadOlder(),
   }),
 }))
 
@@ -122,6 +127,7 @@ const busyState = (box.busy = ref(false))
 const queuedState = (box.queued = ref<unknown[]>([]))
 const sandboxPaused = (box.sandboxPaused = ref(false))
 const sandboxWaking = (box.sandboxWaking = ref(false))
+const hasOlder = (box.hasOlder = ref(false))
 
 function mountPane(messages: object = {}, stubs: Record<string, unknown> = {}) {
   return mount(SoloSessionPane, {
@@ -150,6 +156,25 @@ function turn(id: string, role: SoloTurn['role'], text: string): SoloTurn {
 }
 
 describe('SoloSessionPane', () => {
+  it('loads older history from the top of the transcript', async () => {
+    box.loadOlder.mockClear()
+    const wrapper = mountPane(pages)
+    try {
+      await flushPromises()
+      expect(wrapper.find('[data-testid="solo-load-older"]').exists()).toBe(false)
+      hasOlder.value = true
+      await flushPromises()
+      const button = wrapper.get('[data-testid="solo-load-older"]')
+      expect(button.text()).toBe('加载更早消息')
+      await button.trigger('click')
+      await flushPromises()
+      expect(box.loadOlder).toHaveBeenCalledTimes(1)
+    } finally {
+      hasOlder.value = false
+      wrapper.unmount()
+    }
+  })
+
   it('offers slash commands and lets the user add a task before sending a skill', async () => {
     resetCliCatalog()
     const { api } = await import('@/lib/api/api')

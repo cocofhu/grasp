@@ -2,6 +2,7 @@ package chatsession
 
 import (
 	"encoding/json"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,7 +15,8 @@ const (
 	FrameAcp     = "acp"
 )
 
-// DefaultStreamBuffer caps the frames kept for replaying the active turn.
+// DefaultStreamBuffer caps the frames a non-folding stream keeps for
+// replaying the active turn, and sizes each subscriber's live buffer.
 const DefaultStreamBuffer = 2048
 
 // subscriberGrace 是慢订阅阻塞单帧发送的最长等待时间。
@@ -70,7 +72,30 @@ type Stream struct {
 	max     int
 	subs    map[*subscriber]struct{}
 	nextSeq int
-	turn    []Event
+	turn    []turnFrame
+	fold    TextFolder
+}
+
+// TextFolder recognizes ACP frames that only carry text continuing a run, so
+// the replay buffer keeps a long turn as a few frames.
+type TextFolder interface {
+	// Split returns the run a frame continues and its text.
+	Split(raw json.RawMessage) (run, text string, ok bool)
+	// Join renders text as one frame of run.
+	Join(run, text string) json.RawMessage
+}
+
+// turnFrame is one replayable frame of the active turn, or a folded run of
+// text frames with the seq each part arrived at.
+type turnFrame struct {
+	ev    Event
+	run   string
+	parts []textPart
+}
+
+type textPart struct {
+	seq  int
+	text string
 }
 
 // NewStream builds a Stream keeping at most max turn frames (0 → default).
@@ -79,6 +104,14 @@ func NewStream(max int) *Stream {
 		max = DefaultStreamBuffer
 	}
 	return &Stream{max: max, subs: map[*subscriber]struct{}{}}
+}
+
+// NewFoldingStream builds a Stream that keeps the whole active turn, folding
+// text runs with fold; max only sizes each subscriber's live buffer.
+func NewFoldingStream(max int, fold TextFolder) *Stream {
+	s := NewStream(max)
+	s.fold = fold
+	return s
 }
 
 // Session emits a control frame.
@@ -100,13 +133,9 @@ func (s *Stream) Emit(ev Event, keep Keep) {
 	s.nextSeq++
 	switch keep {
 	case KeepBegin:
-		s.turn = []Event{ev}
+		s.turn = []turnFrame{{ev: ev}}
 	case KeepAppend:
-		s.turn = append(s.turn, ev)
-		if len(s.turn) > s.max {
-			// Keep the first frame (turn_begin) so a replay still opens the turn.
-			s.turn = append(s.turn[:1], s.turn[len(s.turn)-s.max+1:]...)
-		}
+		s.appendTurnLocked(ev)
 	case KeepEnd:
 		s.turn = nil
 	}
@@ -126,16 +155,16 @@ func (s *Stream) Emit(ev Event, keep Keep) {
 // closes when the returned func is called.
 func (s *Stream) Subscribe(head func() (queueState map[string]any, busy bool), afterSeq int) (<-chan Event, func()) {
 	s.mu.Lock()
-	ch := make(chan Event, s.max+16)
-	sub := &subscriber{ch: ch, grace: subscriberGrace}
 	qs, busy := head()
-	ch <- Event{Seq: s.nextSeq - 1, Type: FrameSession, Event: EventQueueState, Payload: qs}
+	var replay []Event
 	if busy {
-		for _, ev := range s.turn {
-			if ev.Seq > afterSeq {
-				ch <- ev
-			}
-		}
+		replay = s.replayLocked(afterSeq)
+	}
+	ch := make(chan Event, s.max+16+len(replay))
+	sub := &subscriber{ch: ch, grace: subscriberGrace}
+	ch <- Event{Seq: s.nextSeq - 1, Type: FrameSession, Event: EventQueueState, Payload: qs}
+	for _, ev := range replay {
+		ch <- ev
 	}
 	s.subs[sub] = struct{}{}
 	s.mu.Unlock()
@@ -149,6 +178,56 @@ func (s *Stream) Subscribe(head func() (queueState map[string]any, busy bool), a
 			sub.close()
 		})
 	}
+}
+
+func (s *Stream) appendTurnLocked(ev Event) {
+	if s.fold == nil {
+		s.turn = append(s.turn, turnFrame{ev: ev})
+		if len(s.turn) > s.max {
+			// Keep the first frame (turn_begin) so a replay still opens the turn.
+			s.turn = append(s.turn[:1], s.turn[len(s.turn)-s.max+1:]...)
+		}
+		return
+	}
+	if ev.Type == FrameAcp {
+		if run, text, ok := s.fold.Split(ev.Data); ok {
+			part := textPart{seq: ev.Seq, text: text}
+			if n := len(s.turn); n > 0 && s.turn[n-1].run == run {
+				s.turn[n-1].parts = append(s.turn[n-1].parts, part)
+			} else {
+				s.turn = append(s.turn, turnFrame{run: run, parts: []textPart{part}})
+			}
+			return
+		}
+	}
+	s.turn = append(s.turn, turnFrame{ev: ev})
+}
+
+// replayLocked lists the active turn after afterSeq. A folded run sends only
+// the parts the subscriber has not seen, as one frame at the seq of its last
+// part, so a viewer that reconnects mid-run neither repeats nor misses text.
+func (s *Stream) replayLocked(afterSeq int) []Event {
+	var out []Event
+	for _, f := range s.turn {
+		if f.run == "" {
+			if f.ev.Seq > afterSeq {
+				out = append(out, f.ev)
+			}
+			continue
+		}
+		var text strings.Builder
+		last := -1
+		for _, p := range f.parts {
+			if p.seq > afterSeq {
+				text.WriteString(p.text)
+				last = p.seq
+			}
+		}
+		if last >= 0 {
+			out = append(out, Event{Seq: last, Type: FrameAcp, Data: s.fold.Join(f.run, text.String())})
+		}
+	}
+	return out
 }
 
 // LastSeq is the seq of the most recent frame (-1 before the first).

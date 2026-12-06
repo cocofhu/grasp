@@ -36,7 +36,8 @@ function addMs(iso: string, ms?: number): string | undefined {
   return new Date(t - ms).toISOString()
 }
 
-/** Replies saved before #1475 kept at most this many frames and lost the rest. */
+/** Replies saved before #1475 kept at most this many frames and lost the rest. The server folds
+ * them on read and flags them with eventsTruncated; an unfolded copy still has exactly this many. */
 const LEGACY_EVENT_CAP = 6000
 
 /** What full says after the text shown, with its own leading whitespace, comparing without whitespace; null when shown is not where full starts. */
@@ -90,7 +91,7 @@ export function turnsFromMessages(messages: SoloMessage[], label: ToolLabeler, t
       if (!turn.steps.length && m.content) {
         turn.text = m.content
         turn.steps.push({ kind: 'message', text: m.content })
-      } else if (m.content && m.events?.length === LEGACY_EVENT_CAP) {
+      } else if (m.content && (m.eventsTruncated || m.events?.length === LEGACY_EVENT_CAP)) {
         // The saved content keeps the whole reply; show what the cut timeline lost.
         const rest = textAfter(turn.text, m.content)
         if (rest) {

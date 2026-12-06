@@ -216,6 +216,9 @@ type SoloMessage struct {
 	Annotations   []ReactAnnotation `gorm:"serializer:filejson" json:"annotations,omitempty"`
 	PreviewShared bool              `json:"-"`
 	Events        []json.RawMessage `gorm:"serializer:filejson" json:"events,omitempty"`
+	// EventsTruncated marks a reply saved when timelines were cut at 6000
+	// frames; Content still holds its whole text.
+	EventsTruncated bool `gorm:"-" json:"eventsTruncated,omitempty"`
 	// References are the contexts the user explicitly picked for this turn.
 	// They are the only authority read_reference accepts.
 	References []MessageReference `gorm:"column:message_references;serializer:json" json:"references,omitempty"`

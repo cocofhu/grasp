@@ -111,6 +111,12 @@ describe('acpTurn', () => {
     expect(cut!.steps.at(-1)).toEqual({ kind: 'message', text: 'Half way.\n\nDone: **#1**.' })
     expect(afterThought!.text).toBe(content)
     expect(afterThought!.steps.at(-1)).toEqual({ kind: 'message', text: 'way.\n\nDone: **#1**.' })
+
+    // The server folds a cut reply on read and flags it instead.
+    const [folded] = turnsFromMessages([
+      { id: 'a3', sessionId: 's', role: 'assistant', content, createdAt: '', eventsTruncated: true, events: [chunk('agent_message_chunk', 'Checking.'), tool, chunk('agent_message_chunk', 'Half')] },
+    ], label, 'Tool')
+    expect(folded!.text).toBe(content)
   })
 
   it('leaves complete or unrelated timelines as they were', () => {

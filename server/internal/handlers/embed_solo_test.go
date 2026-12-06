@@ -89,6 +89,13 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	if w := hn.doEmbed(http.MethodGet, path+"/messages", nil, bearerHeader(token)); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "existing Solo history") {
 		t.Fatalf("history: %d %s", w.Code, w.Body)
 	}
+	if w := hn.doEmbed(http.MethodGet, path+"/messages?limit=20", nil, bearerHeader(token)); w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), "existing Solo history") || parseJSON(t, w)["hasMore"] != false {
+		t.Fatalf("history page: %d %s", w.Code, w.Body)
+	}
+	if w := hn.doEmbed(http.MethodGet, path+"/messages?limit=x", nil, bearerHeader(token)); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad limit: %d %s", w.Code, w.Body)
+	}
 	if w := hn.doEmbed(http.MethodGet, "/embed-api/solo/another-run/messages", nil, bearerHeader(token)); w.Code != http.StatusUnauthorized {
 		t.Fatalf("another run: %d", w.Code)
 	}

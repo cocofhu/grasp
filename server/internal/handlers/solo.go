@@ -410,6 +410,21 @@ func (h *Handlers) ListSoloMessages(c *gin.Context) {
 	if !ok {
 		return
 	}
+	// cursor/limit page the history from the newest message back; cursor is
+	// the oldest message id the caller already has.
+	cp, ok := parseCursorPagination(c)
+	if !ok {
+		return
+	}
+	if cp.Active {
+		page, err := h.Solo.MessagePage(c.Param("id"), user, cp.Cursor, cp.Limit)
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, page)
+		return
+	}
 	rows, err := h.Solo.Messages(c.Param("id"), user)
 	if err != nil {
 		writeError(c, err)
