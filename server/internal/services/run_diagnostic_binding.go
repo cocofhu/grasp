@@ -6,6 +6,7 @@ import (
 
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/database"
@@ -35,6 +36,9 @@ func (s *SandboxService) BindRunDiagnostics(ctx context.Context, run, name, gate
 	if err := s.diagnosticInstance(ctx, &row, gateway); err != nil {
 		return
 	}
+	s.diagnostics.mu.Lock()
+	s.diagnostics.runOwners[row.ID] = run
+	s.diagnostics.mu.Unlock()
 	variables, verified, err := runDiagnosticVariables(s.db.WithContext(ctx), run)
 	if err != nil || !verified {
 		s.restrictRunContent(row.ID)
@@ -158,6 +162,70 @@ func (s *SandboxService) archiveRunRuntime(ctx context.Context, row *models.Sand
 	return instance.GatewayID
 }
 
+// Keep verifiable content usable for post-mortems after normal teardown.
+// Ended bindings live only in this process and share one bounded retention
+// window. Eviction or restart makes subsequent exports withhold raw text.
+type retiredRunScope struct {
+	id    uint
+	at    time.Time
+	bytes int
+}
+
+// Caller holds d.mu.
+func (d *sandboxDiagnostics) retireRunScope(id uint, now time.Time) {
+	if values := d.secrets[id]; values != nil {
+		if slices.ContainsFunc(d.retired, func(item retiredRunScope) bool { return item.id == id }) {
+			return
+		}
+		item := retiredRunScope{id: id, at: now}
+		for _, v := range values {
+			item.bytes += len(v)
+		}
+		d.retired = append(d.retired, item)
+		d.retiredBytes += item.bytes
+	} else {
+		delete(d.secrets, id)
+		delete(d.runOwners, id)
+	}
+	d.trimRunScopes(now)
+}
+
+// Caller holds d.mu. The same window as the gateway journal bounds post-mortems.
+func (d *sandboxDiagnostics) trimRunScopes(now time.Time) {
+	for len(d.retired) > 0 {
+		first := d.retired[0]
+		if len(d.retired) <= diagnosticSecretCount && d.retiredBytes <= diagnosticRuntimeSize && now.Sub(first.at) < 14*24*time.Hour {
+			return
+		}
+		delete(d.secrets, first.id)
+		delete(d.runOwners, first.id)
+		d.retiredBytes -= first.bytes
+		d.retired = d.retired[1:]
+	}
+}
+
+func (s *SandboxService) ForgetRunDiagnostics(run string) {
+	if s == nil || s.diagnostics == nil {
+		return
+	}
+	d := s.diagnostics
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.retired = slices.DeleteFunc(d.retired, func(item retiredRunScope) bool {
+		if d.runOwners[item.id] != run {
+			return false
+		}
+		d.retiredBytes -= item.bytes
+		return true
+	})
+	for id, owner := range d.runOwners {
+		if owner == run {
+			delete(d.runOwners, id)
+			delete(d.secrets, id)
+		}
+	}
+}
+
 // Run content may span several sandboxes, including shared guests and retries.
 // All contributing bindings must be known before any free text can leave.
 type RunDiagnosticContent struct {
@@ -177,6 +245,7 @@ func (s *SandboxService) runContentScope(tx *gorm.DB, run string, instances []mo
 	seen := make(map[string]bool)
 	if s.diagnostics != nil {
 		s.diagnostics.mu.Lock()
+		s.diagnostics.trimRunScopes(time.Now())
 		for _, i := range instances {
 			bound := s.diagnostics.secrets[i.SandboxID]
 			if bound == nil {

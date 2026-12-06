@@ -5,16 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/cocofhu/grasp/internal/diagnostics"
-	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/version"
-	"gorm.io/gorm"
 	"os"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/diagnostics"
+	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/version"
+	"gorm.io/gorm"
 )
 
 const (

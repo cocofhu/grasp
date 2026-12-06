@@ -33,18 +33,21 @@ type diagnosticOwner struct {
 }
 
 type sandboxDiagnostics struct {
-	runArchives sync.Map // sandbox ID to in-progress lifecycle capture
-	exports     diagnosticExportLimiter
-	events      chan models.DiagnosticEvent
-	serverLog   chan []byte
-	samples     chan uint
-	scheduled   sync.Map
-	locks       [64]sync.Mutex
-	dropMu      sync.Mutex
-	dropped     map[diagnosticOwner]uint64
-	mu          sync.Mutex
-	secrets     map[uint][]string
-	runs        sync.Map // authenticated, in-process Solo run bindings
+	runOwners    map[uint]string
+	retired      []retiredRunScope
+	retiredBytes int
+	runArchives  sync.Map // sandbox ID to in-progress lifecycle capture
+	exports      diagnosticExportLimiter
+	events       chan models.DiagnosticEvent
+	serverLog    chan []byte
+	samples      chan uint
+	scheduled    sync.Map
+	locks        [64]sync.Mutex
+	dropMu       sync.Mutex
+	dropped      map[diagnosticOwner]uint64
+	mu           sync.Mutex
+	secrets      map[uint][]string
+	runs         sync.Map // authenticated, in-process Solo run bindings
 }
 
 func newSandboxDiagnostics() *sandboxDiagnostics {
@@ -53,6 +56,7 @@ func newSandboxDiagnostics() *sandboxDiagnostics {
 		serverLog: make(chan []byte, 256),
 		samples:   make(chan uint, 128),
 		secrets:   make(map[uint][]string),
+		runOwners: make(map[uint]string),
 		dropped:   make(map[diagnosticOwner]uint64),
 	}
 }
@@ -237,7 +241,11 @@ func (s *SandboxService) finishDiagnosticInstance(ctx context.Context, row *mode
 		log.Warn().Msg("record sandbox diagnostic termination failed")
 	}
 	s.diagnostics.mu.Lock()
-	delete(s.diagnostics.secrets, row.ID)
+	if kind == models.DiagnosticOwnerRun {
+		s.diagnostics.retireRunScope(row.ID, time.Now())
+	} else {
+		delete(s.diagnostics.secrets, row.ID)
+	}
 	s.diagnostics.mu.Unlock()
 	if kind == models.DiagnosticOwnerSolo {
 		s.diagnostics.runs.Delete(row.RunID)
@@ -317,6 +325,9 @@ func (s *SandboxService) scanDiagnostics(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-tick.C:
+			s.diagnostics.mu.Lock()
+			s.diagnostics.trimRunScopes(now)
+			s.diagnostics.mu.Unlock()
 			var rows []models.Sandbox
 			if err := s.db.WithContext(ctx).Where("purpose = ? AND status = ?", SandboxPurposeSolo, "running").Find(&rows).Error; err != nil {
 				continue

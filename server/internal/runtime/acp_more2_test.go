@@ -102,7 +102,7 @@ func TestMcpServersFromAgentConfig(t *testing.T) {
 		t.Fatalf("resolved specs = %d, want 2", len(specs))
 	}
 	var values []string
-	for _, m := range p.resolvedMCPSpecs(req) {
+	for _, m := range specs {
 		values = append(values, m.DiagnosticValues()...)
 	}
 	if !slices.Contains(values, "selected-value") || slices.Contains(values, "unrelated-value") {

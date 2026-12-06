@@ -139,6 +139,24 @@ func TestRunDiagnosticsArchiveAndLiveSnapshot(t *testing.T) {
 	if err != nil || !scope.Verified || len(states) != 1 || len(logs) != 1 || strings.Contains(states[0].Events[0].Text, secret) || strings.Contains(states[0].McpCalls[0].Args, "nested-secret") || strings.Contains(logs[0].Content, secret) {
 		t.Fatalf("text snapshot redaction failed: %v", err)
 	}
+	// Normal teardown preserves the verified scope for a post-mortem.
+	s.finishDiagnosticInstance(ctx, &row)
+	if err := db.Delete(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	post := export(true)
+	var found bool
+	for _, data := range post {
+		found = found || strings.Contains(data, "private event")
+	}
+	if !found {
+		t.Fatal("normal sandbox teardown discarded verifiable node events")
+	}
+	s.ForgetRunDiagnostics(id)
+	_, _, _, scope, err = s.RunLogSnapshot(ctx, id)
+	if err != nil || scope.Verified {
+		t.Fatal("explicit deletion retained a run credential scope")
+	}
 	// Another process can trust only data redacted at capture. The old raw
 	// state, archived Docker text and opt-in MCP arguments are unverified.
 	restarted := &SandboxService{db: db, mgr: s.mgr, diagnostics: newSandboxDiagnostics()}
