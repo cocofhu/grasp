@@ -343,6 +343,16 @@ not a substitute for these gates.
    SQL. Existing violations are listed in `enumguard/literal_baseline.json`,
    which may only shrink. An `allowlist.json` entry must use `path#Decl` and
    explain why the literal stays.
+9. **API error codes** — Browser-facing errors are `*apperr.Error` values with a
+   typed `apperr.Code` declared in `server/internal/apperr/codes.go`, written by
+   `writeError` / `writeErrorStatus` (handlers) or `writeAuthError` (auth). One
+   code means one thing and keeps one HTTP status. Its text lives only in
+   `web/src/locales/*/errors.json`; views render `codedErrorMessage(e)` and must
+   not keep their own code lists. Never build `gin.H{"error": ...}` /
+   `{"code": ...}` responses or put a code in `errors.New`; `apperr` tests and
+   `enumguard` reject them. After adding a code run `go run ./cmd/gen-errcodes`
+   and add both `errors.json` entries. Errors the server renders into stored
+   records use `prompts.NewError` instead (see `docs/dev/agent-i18n.md`).
 
 ---
 

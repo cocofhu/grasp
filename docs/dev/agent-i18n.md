@@ -35,6 +35,8 @@ go test ./internal/mcp -run '^TestToolSchemasMatchGolden$' -update-tools
 
 面向浏览器的新错误在 `server/internal/apperr/codes.go` 同时登记常量和 `codes` 清单。用 `apperr.New` 或 `apperr.Wrap` 指定 HTTP 状态、稳定错误码、英文诊断文本与参数，由 handler 的 `writeError` 输出。在 Web 两份 `errors.json` 中添加 `errors.<code>`，参数使用响应中的名称。客户端通过 `web/src/lib/api/apiErrors.ts` 渲染。若这条错误也要由服务端按语言写入记录，两份服务端 `errors.json` 和 `keys.go` 也要登记，使用 `prompts.APIError`。`{{.Detail}}` 在 Web 文案中对应 `{detail}`。
 
+错误码是 `apperr.Code` 类型，只能使用 `codes.go` 中的常量。`auth` 包用 `writeAuthError` 输出。一个码只表示一种含义、只对应一种 HTTP 状态；不同场景的文案不同时，登记不同的码（例如 `github_device_invalid_target` 与 `codex_device_invalid_target`）。页面不要维护自己的错误码列表或在 `pages.json` 中放错误文案，统一用 `codedErrorMessage` 显示服务端带回的翻译。
+
 HTTP 错误和 WebSocket 拒绝帧的 `message` 始终使用英文诊断。`params` 中的可本地化原因按请求语言渲染。用 `apperr.Param(err)` 传入原因时，独立的带码错误会保留错误码和嵌套参数。如果 `%w` 包装增加了上下文，响应会保留外层文字，并按请求语言渲染其中的原因。
 
 ```sh
@@ -49,7 +51,7 @@ npx vitest run src/locales/localeGuard.test.ts
 
 纯目录错误用 `prompts.NewError`。写英文日志时用 `prompts.Message(lang.EN, err)`，写会话记录时传入该会话的语言。用 `%w` 包装后，渲染会保留外层上下文。外层文字也需要翻译时，使用另一条目录模板包住原错误。
 
-`prompts.Error.Error()` 仍默认返回中文。旧凭据接口 `handlers.writeSecretsKeyErr` 直接把它写进响应的 `error`，`engine.sealReplyOutcome` 也会把它写入新回复的 `Error` 字段。全局切换会同时改变这些接口与新存记录，已存的字符串则继续保留原文。待直接调用的旧接口和写入点分别明确语言或采用错误码后，再评估切换默认值。
+`prompts.Error.Error()` 仍默认返回中文。`engine.sealReplyOutcome` 会把它写入新回复的 `Error` 字段。切换默认语言会改变新存记录的文案，已存的字符串继续保留原文。待这些写入点明确语言或采用错误码后，再评估切换默认值。
 
 ## 沙箱、角色包和英文审阅
 
