@@ -301,6 +301,9 @@ func (s *RunService) Delete(id string) error {
 			}
 			return err
 		}
+		if err := deleteDiagnostics(tx, models.DiagnosticOwnerRun, id); err != nil {
+			return err
+		}
 		if err := rejectIfNotDeletable(current.Status); err != nil {
 			return err
 		}

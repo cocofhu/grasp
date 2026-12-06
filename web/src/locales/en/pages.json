@@ -1028,6 +1028,17 @@
     },
     "runDetail": {
       "tagsLabel": "Tags",
+      "diagnostics": {
+        "title": "Export diagnostic ZIP",
+        "scope": "Workflow run",
+        "snapshot": "Snapshots persisted activity up to the export time. Running sandboxes continue uninterrupted.",
+        "nodes": "Nodes and iterations",
+        "rows": {
+          "session": "State transitions, agent events and MCP calls by node visit",
+          "platform": "Gateway journal and archived runtime and container logs",
+          "summary": "Event times, source coverage and reasons for missing records"
+        }
+      },
       "exportLogs": "Export logs",
       "loadingWorkflow": "Loading…",
       "loadingRun": "Loading run details…",

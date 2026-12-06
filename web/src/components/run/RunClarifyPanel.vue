@@ -159,6 +159,7 @@ defineExpose({
     <p class="text-[11px] text-txt3">{{ t('pages.runDetail.clarifyFailed.hint') }}</p>
   </div>
   <ReviewShell
+    run-diagnostics
     :scope-key="`run-clarify:${runId}:${clarify?.nodeId || nodeId}:${clarify?.iteration ?? 1}`"
     :run-id="runId"
     :run-name="conversationRunName"

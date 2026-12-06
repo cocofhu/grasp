@@ -20,7 +20,7 @@ import { useSSHGateway } from '@/lib/sandbox/useSSHGateway'
 import { formatRemaining } from './idleCountdown'
 import SandboxIdeMenu from './SandboxIdeMenu.vue'
 import SandboxTokenTooltip from './SandboxTokenTooltip.vue'
-import SoloTraceExportDialog from './SoloTraceExportDialog.vue'
+import DiagnosticExportDialog from './DiagnosticExportDialog.vue'
 
 const props = withDefaults(defineProps<{
   session: SoloSession
@@ -500,10 +500,11 @@ function onIDELaunch() {
         </div>
       </div>
     </Teleport>
-    <SoloTraceExportDialog
+    <DiagnosticExportDialog
       v-if="!readonly"
       :open="traceExportOpen"
-      :session-id="session.id"
+      owner="solo"
+      :owner-id="session.id"
       :sandbox-id="sandboxId"
       :sandbox-kind="kindText"
       :live="traceLive"

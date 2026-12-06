@@ -10,6 +10,7 @@ import PrioritySegmented from '@/components/ui/PrioritySegmented.vue'
 import TruncatedTextTooltip from '@/components/ui/TruncatedTextTooltip.vue'
 import WorkflowCanvas from '@/components/canvas/WorkflowCanvas.vue'
 import { collectEdgeHandoffs } from '@/components/canvas/composables/edgeHandoffs'
+import RunDiagnosticsButton from '@/components/run/RunDiagnosticsButton.vue'
 import RunGatePanel from '@/components/run/RunGatePanel.vue'
 import RunClarifyPanel from '@/components/run/RunClarifyPanel.vue'
 import RunReviewPanel from '@/components/run/RunReviewPanel.vue'
@@ -339,6 +340,7 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
               :disabled="runLoading"
               @click="exportLogs"
             >{{ t('pages.runDetail.exportLogs') }}</AppButton>
+            <RunDiagnosticsButton :run-id="run.id" />
             <button
               class="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-txt transition hover:border-line-strong hover:bg-elevated disabled:opacity-45"
               :disabled="refreshing || runLoading"

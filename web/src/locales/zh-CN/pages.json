@@ -1028,6 +1028,17 @@
     },
     "runDetail": {
       "tagsLabel": "标签",
+      "diagnostics": {
+        "title": "导出诊断包",
+        "scope": "工作流运行",
+        "snapshot": "导出截至当前时刻已保存的活动，正在运行的沙箱会继续执行。",
+        "nodes": "节点与迭代",
+        "rows": {
+          "session": "各轮节点执行的状态流转、Agent 事件与 MCP 调用",
+          "platform": "网关事件和已归档的运行时、容器日志",
+          "summary": "事件时间、各来源覆盖范围与记录缺失原因"
+        }
+      },
       "exportLogs": "导出日志",
       "loadingWorkflow": "加载中…",
       "loadingRun": "加载运行详情…",

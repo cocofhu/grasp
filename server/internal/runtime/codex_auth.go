@@ -255,6 +255,13 @@ func (c *acpProvider) installCodexLogin(req NodeReq, backend AcpBackend, home, b
 	return nil
 }
 
+func (c *acpProvider) diagnosticLoginTarget(req NodeReq, sb *sandbox.Sandbox) CodexFileIO {
+	if r, ok := c.registry.(RunSandboxDiagnostics); ok && c.opts.CodexLogins != nil {
+		return r.RunDiagnosticLoginTarget(req.RunID, sb)
+	}
+	return sb
+}
+
 // registerReattachedCodexLogin re-registers a node sandbox that survived a
 // control-plane restart. Its copy version is unknown, so the first turn
 // installs the current one.
@@ -269,7 +276,7 @@ func (c *acpProvider) registerReattachedCodexLogin(req NodeReq, sb *sandbox.Sand
 		return
 	}
 	path := CodexAuthPath(c.agentLayout(models.AgentProfile(req.Config), agentCfg).ConfigRoot)
-	c.opts.CodexLogins.Register(credentialID, c.codexHubKey(req), sb, path, "")
+	c.opts.CodexLogins.Register(credentialID, c.codexHubKey(req), c.diagnosticLoginTarget(req, sb), path, "")
 }
 
 // mergeCodexAuthEnv drops the login-file slot and any API-key env that would

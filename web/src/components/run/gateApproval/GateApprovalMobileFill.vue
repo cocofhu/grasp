@@ -101,6 +101,7 @@ const conversationRunName = useConversationToolbarRunName(() => ({
     data-testid="mobile-fill-remaining"
   >
       <ReviewShell
+        run-diagnostics
         :scope-key="`approval:${gate.runId}:${gate.nodeId}:${gate.iteration ?? 1}`"
         :run-id="gate.runId"
         :run-name="conversationRunName"

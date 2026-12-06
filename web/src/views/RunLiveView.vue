@@ -115,6 +115,7 @@ const surfaceKey = computed(() => `${runId.value}:${nodeId.value}:${iteration.va
           <div v-else class="flex min-h-0 flex-1 flex-col overflow-hidden">
             <ArtifactLoadingPane v-if="loading && !nodeId" message-key="pages.runLive.loading" />
             <ReviewShell
+              run-diagnostics
               v-else
               :key="surfaceKey"
               :scope-key="`live:${surfaceKey}`"

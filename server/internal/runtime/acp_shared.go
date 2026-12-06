@@ -265,6 +265,9 @@ func (c *acpProvider) reuseSharedSandbox(ctx context.Context, req NodeReq, ss *s
 			c.unregisterCodexLogin(req)
 			return nil, nil, fmt.Errorf("%w: sandbox manager cannot re-prime", setupError)
 		}
+		if registry, ok := c.registry.(RunSandboxDiagnostics); ok {
+			registry.BindRunDiagnostics(ctx, req.RunID, sb.Name, sb.Name, spec, req.Token, false)
+		}
 		if err := rp.Reprime(ctx, sb, spec, ss.envKeys); err != nil {
 			c.unregisterCodexLogin(req)
 			return nil, nil, fmt.Errorf("%w: %v", setupError, err)
@@ -288,7 +291,7 @@ func (c *acpProvider) reuseSharedSandbox(ctx context.Context, req NodeReq, ss *s
 	}
 	c.shared.update(ss, func(s *sharedRunSandbox) { s.owner = reactKey(req) })
 	c.registerSharedRunSandbox(req, sb, ss.home)
-	c.opts.CodexLogins.Bind(c.codexHubKey(req), sb)
+	c.opts.CodexLogins.Bind(c.codexHubKey(req), c.diagnosticLoginTarget(req, sb))
 	log.Info().Str("run", req.RunID).Str("node", req.NodeID).Str("sandbox", sb.Name).
 		Bool("reprimed", reprime).Msg("node reuses shared run sandbox")
 	return sb, acp, nil
@@ -374,6 +377,7 @@ func (c *acpProvider) registerSharedRunSandbox(req NodeReq, sb *sandbox.Sandbox,
 		return
 	}
 	c.registry.RegisterRunSandbox(RunSandboxInfo{
+		Iteration:      req.WorkspaceChangeIteration,
 		Name:           sb.Name,
 		Profile:        models.AgentProfile(req.Config),
 		RunID:          req.RunID,

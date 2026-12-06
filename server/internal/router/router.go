@@ -222,6 +222,8 @@ func newPlatform(h *handlers.Handlers) *gin.Engine {
 		api.GET("/runs/:id/artifacts/pack", h.PackRunArtifacts)
 		api.PUT("/runs/:id/artifacts/:name", h.SaveRunArtifact)
 		api.GET("/runs/:id/logs/export", h.ExportRunLogs)
+		api.GET("/runs/:id/diagnostics/preview", h.PreviewRunDiagnostics)
+		api.GET("/runs/:id/diagnostics", h.ExportRunDiagnostics)
 		api.GET("/runs/:id/llm-transcript", h.RunLlmTranscript)
 		api.GET("/runs/:id/nodes/:nodeId/events", h.NodeEvents)
 		api.GET("/runs/:id/nodes/:nodeId/dialogue", h.NodeDialogue)

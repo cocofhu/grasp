@@ -314,6 +314,7 @@ func (c *acpProvider) registerRunSandbox(req NodeReq, sb *sandbox.Sandbox, home 
 	}
 	repo := firstRepoURL(req)
 	c.registry.RegisterRunSandbox(RunSandboxInfo{
+		Iteration:      req.WorkspaceChangeIteration,
 		Name:           sb.Name,
 		Profile:        models.AgentProfile(req.Config),
 		RunID:          req.RunID,
@@ -425,6 +426,10 @@ func (c *acpProvider) openNodeSandbox(ctx context.Context, req NodeReq) (*sandbo
 		}
 		return nil, nil, "", spec, fmt.Errorf("%w: sandbox capacity: %v", errSandboxSetup, err)
 	}
+	registry, canBind := c.registry.(RunSandboxDiagnostics)
+	if canBind {
+		spec.OnGatewayCreated = func(id string) { registry.BindRunDiagnostics(ctx, req.RunID, placeholder, id, spec, req.Token, true) }
+	}
 	sb, err := c.mgr.Create(ctx, spec)
 	if err != nil {
 		c.unregisterCodexLogin(req)
@@ -453,7 +458,10 @@ func (c *acpProvider) openNodeSandbox(ctx context.Context, req NodeReq) (*sandbo
 		return nil, nil, "", spec, fmt.Errorf("%w: acp connect: %v", errSandboxSetup, err)
 	}
 	c.registerRunSandbox(req, sb, home)
-	c.opts.CodexLogins.Bind(c.codexHubKey(req), sb)
+	if canBind {
+		registry.BindRunDiagnostics(ctx, req.RunID, sb.Name, sb.Name, spec, req.Token, true)
+	}
+	c.opts.CodexLogins.Bind(c.codexHubKey(req), c.diagnosticLoginTarget(req, sb))
 	return sb, acp, home, spec, nil
 }
 
@@ -616,7 +624,8 @@ func (c *acpProvider) spec(req NodeReq) (sandbox.Spec, error) {
 	}
 
 	sandbox.ApplyPasswords(env, req.Token)
-	home, err := c.buildConfigHome(req, env)
+	mcpSpecs := c.resolvedMCPSpecs(req)
+	home, err := c.buildConfigHome(req, env, mcpSpecs)
 	if err != nil {
 		return sandbox.Spec{}, fmt.Errorf("build backend config home: %w", err)
 	}
@@ -634,6 +643,14 @@ func (c *acpProvider) spec(req NodeReq) (sandbox.Spec, error) {
 		ConfigRoot:     layout.ConfigRoot,
 		WorkspaceDir:   layout.WorkspaceDir,
 		Language:       req.Language,
+	}
+	for k, value := range creds {
+		if env[k] == value {
+			spec.DiagnosticSecrets = append(spec.DiagnosticSecrets, value)
+		}
+	}
+	for _, m := range mcpSpecs {
+		spec.DiagnosticSecrets = append(spec.DiagnosticSecrets, m.DiagnosticValues()...)
 	}
 	return spec, nil
 }

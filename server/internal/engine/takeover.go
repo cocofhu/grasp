@@ -515,10 +515,9 @@ func isActivityEvent(events []models.AcpEvent) bool {
 	return false
 }
 
-// stateRunTakeoverCols are owned by TakeoverNode / reconcile only. Every other
-// load-modify-Save of a StateRun omits them so a stale copy loaded before a
-// concurrent takeover can never write mode back to auto.
-var stateRunTakeoverCols = []string{"mode", "taken_over_at"}
+// The takeover and sandbox services write these columns independently of the
+// engine. A full-row save must preserve a concurrent takeover or sandbox binding.
+var stateRunExternalCols = []string{"mode", "taken_over_at", "sandbox_ready_at", "diagnostic_sandbox_id"}
 
 func terminalRunStatus(st string) bool {
 	return st == "completed" || st == "failed" || st == "cancelled"

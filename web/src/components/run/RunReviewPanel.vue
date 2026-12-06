@@ -114,6 +114,7 @@ defineExpose({
 
 <template>
   <ReviewShell
+    run-diagnostics
     :scope-key="`run-review:${run.id}:${clarify?.nodeId || node.id}:${clarify?.iteration ?? 1}`"
     :run-id="run.id"
     :run-name="conversationRunName"

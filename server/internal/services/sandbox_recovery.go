@@ -387,6 +387,8 @@ func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*san
 		s.traceSoloSandbox(ctx, row, "sandbox.restore_started", "resuming")
 		if row.Purpose == SandboxPurposeSolo {
 			s.diagnosticCredentials(id, *prepared, row.Token, false)
+		} else if row.Purpose == "run" {
+			s.BindRunDiagnostics(ctx, row.RunID, row.Name, row.Name, *prepared, row.Token, false)
 		}
 		sb, err = s.mgr.ResumePrepared(ctx, row.Name, *prepared)
 	} else {

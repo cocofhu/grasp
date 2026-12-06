@@ -317,16 +317,17 @@ func CloneTokenUsage(src *TokenUsage) *TokenUsage {
 // execution's output, events, and duration instead of overwriting them.
 // Iteration is the 1-based per-node execution index (1 = first visit).
 type StateRun struct {
-	Files             []ArtifactAttachment `gorm:"-" json:"files,omitempty"`
-	HasFileDeliveries bool                 `gorm:"->" json:"-"`
-	ID                uint                 `gorm:"primaryKey" json:"-"`
-	RunID             string               `gorm:"index" json:"runId"`
-	NodeID            string               `json:"nodeId"`
-	NodeType          string               `json:"nodeType"`
-	Iteration         int                  `json:"iteration"`
-	Status            string               `json:"status"`
-	OutputMd          string               `gorm:"serializer:filetext" json:"outputMd"`
-	Outputs           map[string]any       `gorm:"serializer:filejson" json:"outputs"`
+	DiagnosticSandboxID uint                 `json:"-"` // Sandbox that executed this visit, retained after teardown.
+	Files               []ArtifactAttachment `gorm:"-" json:"files,omitempty"`
+	HasFileDeliveries   bool                 `gorm:"->" json:"-"`
+	ID                  uint                 `gorm:"primaryKey" json:"-"`
+	RunID               string               `gorm:"index" json:"runId"`
+	NodeID              string               `json:"nodeId"`
+	NodeType            string               `json:"nodeType"`
+	Iteration           int                  `json:"iteration"`
+	Status              string               `json:"status"`
+	OutputMd            string               `gorm:"serializer:filetext" json:"outputMd"`
+	Outputs             map[string]any       `gorm:"serializer:filejson" json:"outputs"`
 	// VarsSnapshot is the global-variable state captured when this execution
 	// finished (post-node), so the run timeline can show each card's variables
 	// at that moment for debugging.

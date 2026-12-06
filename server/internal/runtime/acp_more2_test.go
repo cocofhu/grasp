@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -76,7 +77,7 @@ func TestMcpServersFromAgentConfig(t *testing.T) {
 	}
 	agentJSON := `{"inheritModel":false,"mcp":[
 		{"name":"grasp-tool","url":"${GRASP_ARTIFACT_URL}","headers":{"Authorization":"Bearer ${GRASP_ARTIFACT_TOKEN}"}},
-		{"name":"cmd","command":"run","args":["a"],"env":{"K":"v"}},
+		{"name":"cmd","command":"run","args":["a","${credential:bound}"],"env":{"K":"v"}},
 		{"name":"","url":"x"},
 		{"name":"empty"}
 	]}`
@@ -87,6 +88,9 @@ func TestMcpServersFromAgentConfig(t *testing.T) {
 	host := mcp.NewHost(newMemStore())
 	p := newACPProvider(host, Options{
 		ProfilesRoot: root, MCPEndpoint: "http://mcp.local",
+		CredentialReferences: func() map[string]string {
+			return map[string]string{"credential:bound": "selected-value", "credential:unbound": "unrelated-value"}
+		},
 		GitCredential: func(string) (GitCredentialValue, bool) {
 			return GitCredentialValue{EnvKey: "GITLAB_TOKEN", Secret: "tok", Host: "https://gitlab.com"}, true
 		},
@@ -97,7 +101,14 @@ func TestMcpServersFromAgentConfig(t *testing.T) {
 	if len(specs) != 2 {
 		t.Fatalf("resolved specs = %d, want 2", len(specs))
 	}
-	js := p.mcpServers(req)
+	var values []string
+	for _, m := range p.resolvedMCPSpecs(req) {
+		values = append(values, m.DiagnosticValues()...)
+	}
+	if !slices.Contains(values, "selected-value") || slices.Contains(values, "unrelated-value") {
+		t.Fatal("MCP diagnostic scope does not match the selected credentials")
+	}
+	js := p.mcpServers(req, nil)
 	s := string(js)
 	if !strings.Contains(s, "grasp-tool") || !strings.Contains(s, "\"command\":\"run\"") {
 		t.Fatalf("mcpServers json missing url/command entries: %s", s)
@@ -107,7 +118,7 @@ func TestMcpServersFromAgentConfig(t *testing.T) {
 	}
 	// gitToken resolves from workspace credentials.
 	// No profile -> nil specs / nil json.
-	if p.mcpServers(NodeReq{}) != nil {
+	if p.mcpServers(NodeReq{}, nil) != nil {
 		t.Error("no-profile mcpServers should be nil")
 	}
 }

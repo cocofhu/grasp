@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/diagnostics"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/solodiag"
 	"github.com/google/uuid"
 )
 
@@ -20,7 +20,7 @@ type diagnosticRunBinding struct {
 func (s *SandboxService) offerServerDiagnostic(raw []byte) {
 	if len(raw) > 16<<10 || !(bytes.Contains(raw, []byte(`"session":`)) ||
 		bytes.Contains(raw, []byte(`"solo_session":`)) || bytes.Contains(raw, []byte(`"sandbox":`)) ||
-		bytes.Contains(raw, []byte(`"sandbox_id":`)) || bytes.Contains(raw, []byte(`"run_id":"solo-`))) {
+		bytes.Contains(raw, []byte(`"sandbox_id":`)) || bytes.Contains(raw, []byte(`"run_id":`)) || bytes.Contains(raw, []byte(`"run":`))) {
 		return
 	}
 	select {
@@ -38,6 +38,7 @@ func (s *SandboxService) captureServerDiagnostic(ctx context.Context, raw []byte
 		Sandbox     uint      `json:"sandbox"`
 		SandboxID   uint      `json:"sandbox_id"`
 		RunID       string    `json:"run_id"`
+		Run         string    `json:"run"`
 		RequestID   string    `json:"request_id"`
 		Message     string    `json:"msg"`
 		Error       string    `json:"error"`
@@ -50,23 +51,27 @@ func (s *SandboxService) captureServerDiagnostic(ctx context.Context, raw []byte
 	default:
 		return
 	}
-	session := solodiag.ID(line.Session)
+	session := diagnostics.ID(line.Session)
 	if line.SoloSession != "" {
-		session = solodiag.ID(line.SoloSession)
+		session = diagnostics.ID(line.SoloSession)
+	}
+	kind := models.DiagnosticOwnerSolo
+	if line.RunID == "" {
+		line.RunID = line.Run
 	}
 	id := max(line.Sandbox, line.SandboxID)
 	if id != 0 || line.RunID != "" {
 		scope, ok := s.diagnosticLogScope(ctx, line.RunID, id)
-		if !ok || (session != "" && session != scope.ownerID) {
+		if !ok || (session != "" && (scope.kind != models.DiagnosticOwnerSolo || session != scope.ownerID)) {
 			return
 		}
-		session, id = scope.ownerID, scope.sandbox
+		kind, session, id = scope.kind, scope.ownerID, scope.sandbox
 	}
 	if session == "" {
 		return
 	}
-	event := models.DiagnosticEvent{OwnerKind: models.DiagnosticOwnerSolo, OwnerID: session, SandboxID: id, At: line.At.UTC(),
-		Source: "server.log", Kind: "server.log", Level: line.Level, RequestID: solodiag.ID(line.RequestID)}
+	event := models.DiagnosticEvent{OwnerKind: kind, OwnerID: session, SandboxID: id, At: line.At.UTC(),
+		Source: "server.log", Kind: "server.log", Level: line.Level, RequestID: diagnostics.ID(line.RequestID)}
 	if mask, known := s.diagnosticRedactor(id); known {
 		event.Detail = diagnosticDetail(mask, map[string]any{"message": line.Message, "error": line.Error})
 	}
@@ -75,20 +80,28 @@ func (s *SandboxService) captureServerDiagnostic(ctx context.Context, raw []byte
 
 func (s *SandboxService) diagnosticLogScope(ctx context.Context, run string, id uint) (diagnosticRunBinding, bool) {
 	if run != "" {
-		if !strings.HasPrefix(run, models.SoloArtifactRunPrefix) {
-			return diagnosticRunBinding{}, false
+		if !strings.HasPrefix(run, models.SoloArtifactRunPrefix) && id == 0 {
+			// Multiple guests can run concurrently. A run-only record has no
+			// proven sandbox or credential scope, so retain just its metadata.
+			var row models.Run
+			err := s.db.WithContext(ctx).Select("id").Take(&row, "id = ?", run).Error
+			return diagnosticRunBinding{kind: models.DiagnosticOwnerRun, ownerID: run}, err == nil
 		}
 		if v, ok := s.diagnostics.runs.Load(run); ok {
 			scope := v.(diagnosticRunBinding)
 			return scope, scope.kind == models.DiagnosticOwnerSolo && (id == 0 || scope.sandbox == id)
 		}
 	}
-	q := s.db.WithContext(ctx).Select("owner_kind", "owner_id", "sandbox_id").Where("owner_kind = ?", models.DiagnosticOwnerSolo)
+	q := s.db.WithContext(ctx).Select("owner_kind", "owner_id", "sandbox_id")
 	if id != 0 {
 		q = q.Where("sandbox_id = ?", id)
 	}
 	if run != "" {
-		q = q.Where("run_id = ?", run)
+		kind := models.DiagnosticOwnerRun
+		if strings.HasPrefix(run, models.SoloArtifactRunPrefix) {
+			kind = models.DiagnosticOwnerSolo
+		}
+		q = q.Where("owner_kind = ? AND run_id = ?", kind, run)
 	}
 	var instance models.DiagnosticSandbox
 	err := q.Take(&instance).Error
@@ -126,7 +139,7 @@ func (s *SandboxService) ObserveDiagnosticMCP(run, tool string) func(map[string]
 	}
 }
 
-func diagnosticDetail(mask solodiag.Redactor, value map[string]any) []byte {
+func diagnosticDetail(mask diagnostics.Redactor, value map[string]any) []byte {
 	data, err := json.Marshal(value)
 	if err != nil {
 		return nil

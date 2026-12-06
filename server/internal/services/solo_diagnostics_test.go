@@ -178,7 +178,7 @@ func pauseDiagnosticPage(after uint64, pause *time.Time) sandbox.GatewayDiagnost
 	return sandbox.GatewayDiagnosticPage{Next: after}
 }
 
-func readSoloDiagnosticZIP(t *testing.T, d *SoloDiagnosticsDownload) map[string]string {
+func readSoloDiagnosticZIP(t *testing.T, d *DiagnosticsDownload) map[string]string {
 	t.Helper()
 	stat, err := d.File.Stat()
 	if err != nil {
@@ -564,7 +564,7 @@ func checkDiagnosticEventRetention(t *testing.T, db *gorm.DB) {
 	if err := db.Take(&state, diagnosticOwnerWhere, models.DiagnosticOwnerSolo, "busy").Error; err != nil || state.EventsSeen != diagnosticTraceLimit+6 {
 		t.Fatalf("committed events = %d, want %d: %v", state.EventsSeen, diagnosticTraceLimit+6, err)
 	}
-	if err := db.Transaction(func(tx *gorm.DB) error { return deleteSoloDiagnostics(tx, "busy") }); err != nil {
+	if err := db.Transaction(func(tx *gorm.DB) error { return deleteDiagnostics(tx, models.DiagnosticOwnerSolo, "busy") }); err != nil {
 		t.Fatal(err)
 	}
 	for _, row := range runRows {
@@ -604,7 +604,7 @@ func TestPostgresSoloDiagnosticEventsDuringStatusUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := db.Transaction(func(tx *gorm.DB) error {
-		if err := deleteSoloDiagnostics(tx, row.ID); err != nil {
+		if err := deleteDiagnostics(tx, models.DiagnosticOwnerSolo, row.ID); err != nil {
 			return err
 		}
 		s.recordDiagnostic(ctx, models.DiagnosticEvent{OwnerKind: models.DiagnosticOwnerSolo, OwnerID: row.ID, Kind: "late"})

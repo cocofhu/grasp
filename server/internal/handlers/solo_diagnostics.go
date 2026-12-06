@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"gorm.io/gorm"
 	"net/http"
 	"time"
 
@@ -38,6 +39,26 @@ func (h *Handlers) ExportSoloDiagnostics(c *gin.Context) {
 	if !ok {
 		return
 	}
+	h.exportDiagnosticArchive(c, "solo_session", func(include bool) (*services.DiagnosticsDownload, error) {
+		return h.Solo.ExportDiagnostics(c.Request.Context(), c.Param("id"), user, include)
+	})
+}
+func (h *Handlers) PreviewRunDiagnostics(c *gin.Context) {
+	p, err := h.Sbx.PreviewRunDiagnostics(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		writeDiagnosticError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, p)
+}
+func (h *Handlers) ExportRunDiagnostics(c *gin.Context) {
+	h.exportDiagnosticArchive(c, "run", func(include bool) (*services.DiagnosticsDownload, error) {
+		return h.Sbx.ExportRunDiagnostics(c.Request.Context(), c.Param("id"), include)
+	})
+}
+
+func (h *Handlers) exportDiagnosticArchive(c *gin.Context, resource string, build func(bool) (*services.DiagnosticsDownload, error)) {
 	content := c.DefaultQuery("content", "0")
 	if content != "0" && content != "1" {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.DiagnosticsInvalidOptions, "invalid diagnostic export options", nil))
@@ -45,11 +66,11 @@ func (h *Handlers) ExportSoloDiagnostics(c *gin.Context) {
 	}
 	id := c.Param("id")
 	start := time.Now()
-	download, err := h.Solo.ExportDiagnostics(c.Request.Context(), id, user, content == "1")
+	download, err := build(content == "1")
 	if err != nil {
 		var solo *services.SoloError
-		if errors.As(err, &solo) && solo.Status >= 429 {
-			h.recordSoloDiagnosticAudit(c, id, content == "1", start, models.AuditOutcomeFail, nil)
+		if (errors.As(err, &solo) && solo.Status >= 429) || (resource == "run" && !errors.Is(err, gorm.ErrRecordNotFound)) {
+			h.recordDiagnosticAudit(c, resource, id, content == "1", start, models.AuditOutcomeFail, nil)
 		}
 		if c.Request.Context().Err() == nil {
 			writeDiagnosticError(c, err)
@@ -57,7 +78,7 @@ func (h *Handlers) ExportSoloDiagnostics(c *gin.Context) {
 		return
 	}
 	defer download.Close()
-	h.recordSoloDiagnosticAudit(c, id, content == "1", start, models.AuditOutcomeOK, download)
+	h.recordDiagnosticAudit(c, resource, id, content == "1", start, models.AuditOutcomeOK, download)
 	c.Header("Content-Type", "application/zip")
 	c.Header("Content-Disposition", contentDispositionAttachment(download.Filename))
 	c.Header("Cache-Control", "no-store")
@@ -68,6 +89,10 @@ func (h *Handlers) ExportSoloDiagnostics(c *gin.Context) {
 }
 
 func writeDiagnosticError(c *gin.Context, err error) {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		writeError(c, errRunNotFound)
+		return
+	}
 	var solo *services.SoloError
 	if errors.As(err, &solo) {
 		writeError(c, err)
@@ -76,7 +101,7 @@ func writeDiagnosticError(c *gin.Context, err error) {
 	writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.DiagnosticsUnavailable, "cannot generate diagnostic archive", nil))
 }
 
-func (h *Handlers) recordSoloDiagnosticAudit(c *gin.Context, id string, include bool, start time.Time, outcome string, d *services.SoloDiagnosticsDownload) {
+func (h *Handlers) recordDiagnosticAudit(c *gin.Context, resource, id string, include bool, start time.Time, outcome string, d *services.DiagnosticsDownload) {
 	payload := map[string]any{"includeContent": include, "durationMs": time.Since(start).Milliseconds()}
 	if d != nil {
 		if stat, err := d.File.Stat(); err == nil {
@@ -88,9 +113,13 @@ func (h *Handlers) recordSoloDiagnosticAudit(c *gin.Context, id string, include 
 		}
 		payload["sources"] = states
 	}
+	action, summary, runID := models.AuditActionSoloDiagnostics, "export solo diagnostics", ""
+	if resource == "run" {
+		action, summary, runID = models.AuditActionRunDiagnostics, "export run diagnostics", id
+	}
 	h.recordAudit(services.AuditRecord{
-		Actor: h.auditActorFromContext(c), Action: models.AuditActionSoloDiagnostics,
-		ResourceType: "solo_session", ResourceID: id, Outcome: outcome,
-		Summary: "export solo diagnostics", Payload: payload,
+		Actor: h.auditActorFromContext(c), Action: action, RunID: runID,
+		ResourceType: resource, ResourceID: id, Outcome: outcome,
+		Summary: summary, Payload: payload,
 	})
 }

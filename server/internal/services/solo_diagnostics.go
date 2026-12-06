@@ -6,48 +6,28 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"sync"
+
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/diagnostics"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/solodiag"
-	"github.com/cocofhu/grasp/internal/version"
+
 	"gorm.io/gorm"
 )
 
-const soloDiagnosticZipLimit = 256 << 20
-
-type DiagnosticSource struct {
-	ID      string     `json:"id"`
-	Status  string     `json:"status"`
-	Reason  string     `json:"reason,omitempty"`
-	Records int        `json:"records"`
-	Bytes   int        `json:"bytes"`
-	From    *time.Time `json:"from,omitempty"`
-	To      *time.Time `json:"to,omitempty"`
-}
-
-type SoloDiagnosticPreview struct {
-	Mode      string             `json:"mode"`
-	Busy      bool               `json:"busy"`
-	Instances int                `json:"instances"`
-	Sources   []DiagnosticSource `json:"sources"`
-	Gaps      bool               `json:"gaps"`
-}
-
-func (s *SoloService) PreviewDiagnostics(ctx context.Context, id, user string) (SoloDiagnosticPreview, error) {
+func (s *SoloService) PreviewDiagnostics(ctx context.Context, id, user string) (DiagnosticPreview, error) {
 	row, err := s.Require(id, user)
 	if err != nil {
-		return SoloDiagnosticPreview{}, err
+		return DiagnosticPreview{}, err
 	}
 	db := s.db.WithContext(ctx)
 	instances, err := readDiagnosticInstances(db, *row)
 	if err != nil {
-		return SoloDiagnosticPreview{}, err
+		return DiagnosticPreview{}, err
 	}
-	out := SoloDiagnosticPreview{Mode: "archived", Instances: len(instances)}
+	out := DiagnosticPreview{Mode: "archived", Instances: len(instances)}
 	if c := s.lookup(id); c != nil {
 		out.Busy = !c.sess.Ready()
 	}
@@ -73,50 +53,14 @@ func (s *SoloService) PreviewDiagnostics(ctx context.Context, id, user string) (
 	return out, nil
 }
 
-type SoloDiagnosticsDownload struct {
-	File     *os.File
-	Filename string
-	Sources  []DiagnosticSource
-	release  func()
-	close    sync.Once
-}
-
-func (d *SoloDiagnosticsDownload) Close() {
-	d.close.Do(func() {
-		_ = d.File.Close()
-		_ = os.Remove(d.File.Name())
-		d.release()
-	})
-}
-
-func (s *SoloService) beginDiagnosticExport(id string) (func(), bool) {
-	s.diagnosticMu.Lock()
-	defer s.diagnosticMu.Unlock()
-	if s.diagnosticActive[id] {
-		return nil, false
-	}
-	select {
-	case s.diagnosticSlots <- struct{}{}:
-		s.diagnosticActive[id] = true
-	default:
-		return nil, false
-	}
-	return func() {
-		s.diagnosticMu.Lock()
-		delete(s.diagnosticActive, id)
-		<-s.diagnosticSlots
-		s.diagnosticMu.Unlock()
-	}, true
-}
-
 // ExportDiagnostics packages one read-only view of persisted diagnostics and
 // a single in-memory turn snapshot. It does not consult a live sandbox.
-func (s *SoloService) ExportDiagnostics(ctx context.Context, id, user string, content bool) (*SoloDiagnosticsDownload, error) {
+func (s *SoloService) ExportDiagnostics(ctx context.Context, id, user string, content bool) (*DiagnosticsDownload, error) {
 	row, err := s.Require(id, user)
 	if err != nil {
 		return nil, err
 	}
-	release, ok := s.beginDiagnosticExport(id)
+	release, ok := s.exports.begin(id)
 	if !ok {
 		return nil, soloErr(http.StatusTooManyRequests, apperr.DiagnosticsBusy, "diagnostic export is busy")
 	}
@@ -130,12 +74,12 @@ func (s *SoloService) ExportDiagnostics(ctx context.Context, id, user string, co
 		s.diagnosticTurnContent(&live.Trace, live.SandboxID, live.Trace.Input, live.Trace.Reply, live.Events)
 	}
 	stem := fmt.Sprintf("grasp-solo-trace-%s-%s", SanitizeDownloadFilename(row.ID[:min(8, len(row.ID))]), cutoff.Format("20060102T150405Z"))
-	d := &SoloDiagnosticsDownload{
+	d := &DiagnosticsDownload{
 		File: file, release: release,
 		Filename: stem + ".zip",
 	}
 	bodyCtx, cancel := context.WithTimeout(ctx, 75*time.Second)
-	col := newDiagnosticExport(solodiag.NewZip(file, soloDiagnosticZipLimit), *row, cutoff, content, live)
+	col := newDiagnosticExport(diagnostics.NewZip(file, diagnosticZipLimit), *row, cutoff, content, live)
 	col.prefix, col.queue = stem+"/", queue
 	err = database.ReadSnapshot(bodyCtx, s.db, col.collect)
 	packTimedOut := errors.Is(bodyCtx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded)
@@ -154,7 +98,6 @@ func (s *SoloService) ExportDiagnostics(ctx context.Context, id, user string, co
 	if s.sbx != nil && s.sbx.diagnostics != nil {
 		col.dropped = s.sbx.diagnostics.ownerDrops(diagnosticOwner{models.DiagnosticOwnerSolo, id})
 	}
-	col.serverVersion = version.ShortSHA()
 	if err := col.finish(); err != nil {
 		d.Close()
 		return nil, soloErr(http.StatusServiceUnavailable, apperr.DiagnosticsUnavailable, "cannot write diagnostic archive")

@@ -9,56 +9,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/diagnostics"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/solodiag"
 	"gorm.io/gorm"
 )
 
-const (
-	diagnosticFinalBytes = 12 << 20
-	diagnosticEntryBytes = 8 << 20
-	diagnosticEntryLimit = 3900
-)
-
-type diagnosticLine struct {
-	SessionID     string    `json:"sessionId,omitempty"`
-	At            time.Time `json:"ts"`
-	TimeKind      string    `json:"tsKind,omitempty"`
-	Source        string    `json:"source"`
-	Seq           uint64    `json:"seq"`
-	Kind          string    `json:"kind"`
-	Level         string    `json:"level,omitempty"`
-	SandboxID     uint      `json:"sandboxId,omitempty"`
-	TurnID        string    `json:"turnId,omitempty"`
-	OpID          string    `json:"opId,omitempty"`
-	SID           string    `json:"sid,omitempty"`
-	ToolID        string    `json:"toolCallId,omitempty"`
-	Tool          string    `json:"tool,omitempty"`
-	RequestID     string    `json:"requestId,omitempty"`
-	Instance      string    `json:"providerInstance,omitempty"`
-	PriorInstance string    `json:"previousProviderInstance,omitempty"`
-	Status        string    `json:"status,omitempty"`
-	Previous      string    `json:"previous,omitempty"`
-	Count         int64     `json:"count,omitempty"`
-}
-
 type diagnosticExport struct {
-	zip           *solodiag.Zip
-	prefix        string
+	*diagnosticArchive
 	session       models.SoloSession
-	cutoff        time.Time
-	include       bool
 	live          *soloDiagnosticLive
 	queue         []diagnosticQueueEntry
-	instances     []models.DiagnosticSandbox
 	legacyRunIDs  []string
-	sources       map[string]*DiagnosticSource
-	timeline      []diagnosticLine
-	chunks        []int
-	instanceLogs  map[uint]map[string]*DiagnosticSource
 	providers     map[uint][]diagnosticProvider
 	pendingMCP    map[string]diagnosticLine
 	lastLifecycle diagnosticLine
@@ -67,75 +30,17 @@ type diagnosticExport struct {
 	latestError   diagnosticLine
 	latestRetry   diagnosticLine
 	lastTurn      diagnosticLine
-	serverVersion string
 	dropped       uint64
-	files         int
-	complete      bool
 }
 
-func newDiagnosticExport(z *solodiag.Zip, session models.SoloSession, cutoff time.Time, include bool, live *soloDiagnosticLive) *diagnosticExport {
-	a := &diagnosticExport{
-		zip: z, session: session, cutoff: cutoff, include: include, live: live,
-		sources: make(map[string]*DiagnosticSource), instanceLogs: make(map[uint]map[string]*DiagnosticSource),
-		providers: make(map[uint][]diagnosticProvider), pendingMCP: make(map[string]diagnosticLine),
-	}
-	for _, name := range diagnosticSources {
-		a.sources[name] = &DiagnosticSource{ID: name, Status: "empty"}
-	}
+func newDiagnosticExport(z *diagnostics.Zip, session models.SoloSession, cutoff time.Time, include bool, live *soloDiagnosticLive) *diagnosticExport {
+	a := &diagnosticExport{diagnosticArchive: newDiagnosticArchive(z, diagnosticOwner{models.DiagnosticOwnerSolo, session.ID}, cutoff, include, diagnosticSources), session: session, live: live,
+		providers: make(map[uint][]diagnosticProvider), pendingMCP: make(map[string]diagnosticLine)}
+	a.onLine = a.observeSoloLine
 	return a
 }
 
-func (a *diagnosticExport) sourceList() []DiagnosticSource {
-	out := make([]DiagnosticSource, 0, len(diagnosticSources))
-	for _, name := range diagnosticSources {
-		out = append(out, *a.sources[name])
-	}
-	return out
-}
-
-func (a *diagnosticExport) markPending(status, reason string) {
-	for _, source := range a.sources {
-		if source.Status == "empty" {
-			source.Status, source.Reason = status, reason
-		}
-	}
-}
-
-func (a *diagnosticExport) add(name, source string, data []byte, records int, from, to time.Time) error {
-	if len(data) == 0 {
-		return nil
-	}
-	err := solodiag.ErrArchiveBudget
-	if a.files < diagnosticEntryLimit {
-		err = a.zip.Add(a.prefix+name, data, diagnosticFinalBytes)
-	}
-	state := a.sources[source]
-	if errors.Is(err, solodiag.ErrArchiveBudget) {
-		if state != nil {
-			state.Status, state.Reason = "truncated", "zip_limit"
-		}
-		return nil
-	}
-	if err != nil {
-		return diagnosticArchiveError{err}
-	}
-	a.files++
-	if state != nil {
-		state.observe(records, len(data), from, to)
-	}
-	return nil
-}
-
-type diagnosticArchiveError struct{ error }
-
-func (a *diagnosticExport) addTimeline(line diagnosticLine) {
-	if line.At.IsZero() || line.At.After(a.cutoff) {
-		return
-	}
-	if line.TimeKind == "" {
-		line.TimeKind = "observed"
-	}
-	line.SessionID = a.session.ID
+func (a *diagnosticExport) observeSoloLine(line diagnosticLine) {
 	if !line.At.Before(a.latest.At) {
 		a.latest = line
 	}
@@ -156,63 +61,6 @@ func (a *diagnosticExport) addTimeline(line diagnosticLine) {
 		a.pendingMCP[line.OpID] = line
 	} else if line.Kind == "mcp.end" {
 		delete(a.pendingMCP, line.OpID)
-	}
-	chunk := line.Kind == "model.output" || line.Kind == "model.thinking" || line.Kind == "other"
-	if len(a.timeline) >= 18000 {
-		a.sources["timeline"].Status, a.sources["timeline"].Reason = "truncated", "record_limit"
-		if !chunk && len(a.chunks) > 0 {
-			i := a.chunks[len(a.chunks)-1]
-			a.chunks = a.chunks[:len(a.chunks)-1]
-			a.timeline[i] = line
-		}
-		return
-	}
-	if chunk {
-		a.chunks = append(a.chunks, len(a.timeline))
-	}
-	a.timeline = append(a.timeline, line)
-}
-
-func addDiagnosticJSON(buf *bytes.Buffer, item any) bool {
-	body, err := json.Marshal(item)
-	if err != nil || buf.Len()+len(body)+1 > diagnosticEntryBytes {
-		return false
-	}
-	buf.Write(body)
-	buf.WriteByte('\n')
-	return true
-}
-
-// pageDiagnosticRows uses the same composite key for the order and the
-// bookmark. It works with both UUID and integer primary keys.
-func pageDiagnosticRows[T any](db *gorm.DB, column string, cutoff time.Time, limit int,
-	key func(T) (time.Time, any), consume func(T) error) error {
-	var at time.Time
-	var last any
-	for {
-		if err := db.Statement.Context.Err(); err != nil {
-			return err
-		}
-		page := db.Session(&gorm.Session{}).Where(column+" <= ?", cutoff)
-		if last != nil {
-			page = page.Where("("+column+" > ? OR ("+column+" = ? AND id > ?))", at, at, last)
-		}
-		var batch []T
-		if err := page.Order(column + ", id").Limit(limit).Find(&batch).Error; err != nil {
-			return err
-		}
-		for _, row := range batch {
-			if err := db.Statement.Context.Err(); err != nil {
-				return err
-			}
-			if err := consume(row); err != nil {
-				return err
-			}
-		}
-		if len(batch) < limit {
-			return nil
-		}
-		at, last = key(batch[len(batch)-1])
 	}
 }
 
@@ -258,7 +106,7 @@ func (a *diagnosticExport) collect(tx *gorm.DB) error {
 		return err
 	}
 	if a.live != nil {
-		if err := a.writeFrames("live-"+solodiag.ID(a.live.TurnID), a.live.TurnID, a.live.SandboxID, a.live.Events, &a.live.Trace, a.cutoff); err != nil {
+		if err := a.writeFrames("live-"+diagnostics.ID(a.live.TurnID), a.live.TurnID, a.live.SandboxID, a.live.Events, &a.live.Trace, a.cutoff); err != nil {
 			return err
 		}
 	}
@@ -308,7 +156,7 @@ func (a *diagnosticExport) addMetadata() error {
 	}{
 		{"session/session.json", map[string]any{
 			"id": a.session.ID, "status": a.session.Status, "createdAt": a.session.CreatedAt,
-			"restarts": a.session.Restarts, "sandboxId": a.session.SandboxID, "agent": solodiag.ID(a.session.AgentName),
+			"restarts": a.session.Restarts, "sandboxId": a.session.SandboxID, "agent": diagnostics.ID(a.session.AgentName),
 		}},
 		{"session/queue.json", a.queue},
 	}
@@ -344,16 +192,16 @@ func projectDiagnosticExecution(value *models.ChatExecution) *models.ChatExecuti
 		return nil
 	}
 	out := *value
-	out.AgentName, out.Backend = solodiag.ID(out.AgentName), solodiag.ID(out.Backend)
-	out.ConfigurationID, out.ModelID = solodiag.ID(out.ConfigurationID), solodiag.ID(out.ModelID)
-	out.ReasoningEffort, out.ServiceTier = solodiag.ID(out.ReasoningEffort), solodiag.ID(out.ServiceTier)
+	out.AgentName, out.Backend = diagnostics.ID(out.AgentName), diagnostics.ID(out.Backend)
+	out.ConfigurationID, out.ModelID = diagnostics.ID(out.ConfigurationID), diagnostics.ID(out.ModelID)
+	out.ReasoningEffort, out.ServiceTier = diagnostics.ID(out.ReasoningEffort), diagnostics.ID(out.ServiceTier)
 	return &out
 }
 
 func projectDiagnosticUsage(value models.TokenUsageByModel) models.TokenUsageByModel {
 	result := make(models.TokenUsageByModel)
 	for id, usage := range value {
-		key := solodiag.ID(id)
+		key := diagnostics.ID(id)
 		if key == "" || !usage.AsTokenUsage().Valid() {
 			continue
 		}
@@ -389,7 +237,7 @@ func (a *diagnosticExport) collectMessages(tx *gorm.DB) error {
 			}
 			if !addDiagnosticJSON(&buf, item) {
 				a.sources["session.messages"].Status, a.sources["session.messages"].Reason = "truncated", "source_limit"
-				return solodiag.ErrArchiveBudget
+				return diagnostics.ErrArchiveBudget
 			}
 			if count == 0 {
 				from = m.CreatedAt
@@ -406,9 +254,9 @@ func (a *diagnosticExport) collectMessages(tx *gorm.DB) error {
 			if m.Role != "assistant" {
 				return nil
 			}
-			return a.writeFrames(fmt.Sprintf("%06d-%s", count, solodiag.ID(m.TurnID)), m.TurnID, 0, m.Events, m.Diagnostic, m.CreatedAt)
+			return a.writeFrames(fmt.Sprintf("%06d-%s", count, diagnostics.ID(m.TurnID)), m.TurnID, 0, m.Events, m.Diagnostic, m.CreatedAt)
 		})
-	if err != nil && !errors.Is(err, solodiag.ErrArchiveBudget) {
+	if err != nil && !errors.Is(err, diagnostics.ErrArchiveBudget) {
 		return err
 	}
 	return a.add("session/messages.jsonl", "session.messages", buf.Bytes(), count, from, to)
@@ -499,7 +347,7 @@ func (a *diagnosticExport) collectPlatform(tx *gorm.DB) error {
 					Detail    json.RawMessage `json:"detail,omitempty"`
 				}{row, row.OwnerID, detail}) {
 					a.sources[spec.source].Status, a.sources[spec.source].Reason = "truncated", "source_limit"
-					return solodiag.ErrArchiveBudget
+					return diagnostics.ErrArchiveBudget
 				}
 				if count == 0 {
 					from = row.At
@@ -516,7 +364,7 @@ func (a *diagnosticExport) collectPlatform(tx *gorm.DB) error {
 				})
 				return nil
 			})
-		if err != nil && !errors.Is(err, solodiag.ErrArchiveBudget) {
+		if err != nil && !errors.Is(err, diagnostics.ErrArchiveBudget) {
 			return err
 		}
 		if err := a.add(spec.path, spec.source, buf.Bytes(), count, from, to); err != nil {
@@ -533,134 +381,7 @@ func (a *diagnosticExport) collectMCP(tx *gorm.DB) error {
 			runIDs = append(runIDs, row.RunID)
 		}
 	}
-	if len(runIDs) == 0 {
-		return nil
-	}
-	var buf bytes.Buffer
-	var from, to time.Time
-	count := 0
-	query := tx.Where("action = ? AND run_id IN ?", models.AuditActionMCPCall, runIDs).
-		Select("id", "occurred_at", "run_id", "node_id", "resource_id", "outcome")
-	err := pageDiagnosticRows(query, "occurred_at", a.cutoff, 200,
-		func(row models.AuditEvent) (time.Time, any) { return row.OccurredAt, row.ID },
-		func(row models.AuditEvent) error {
-			item := map[string]any{"occurredAt": row.OccurredAt, "runId": row.RunID, "nodeId": row.NodeID,
-				"tool": mcp.DiagnosticToolName(row.ResourceID), "outcome": row.Outcome}
-			if !addDiagnosticJSON(&buf, item) {
-				a.sources["mcp.audit"].Status, a.sources["mcp.audit"].Reason = "truncated", "source_limit"
-				return solodiag.ErrArchiveBudget
-			}
-			if count == 0 {
-				from = row.OccurredAt
-			}
-			count++
-			to = row.OccurredAt
-			level := "info"
-			if row.Outcome == models.AuditOutcomeFail {
-				level = "error"
-			}
-			a.addTimeline(diagnosticLine{
-				At: row.OccurredAt, Source: "mcp.audit", Kind: "mcp.completed", Seq: uint64(count), Level: level, Status: row.Outcome,
-			})
-			return nil
-		})
-	if err != nil && !errors.Is(err, solodiag.ErrArchiveBudget) {
-		return err
-	}
-	return a.add("platform/mcp-audit.jsonl", "mcp.audit", buf.Bytes(), count, from, to)
-}
-
-func (a *diagnosticExport) collectSandboxLogs(tx *gorm.DB) error {
-	return pageDiagnosticRows(tx.Where(diagnosticOwnerWhere, models.DiagnosticOwnerSolo, a.session.ID), "at", a.cutoff, 8,
-		func(row models.DiagnosticLog) (time.Time, any) { return row.At, row.ID },
-		func(row models.DiagnosticLog) error {
-			source := a.sources[row.Source]
-			if source == nil {
-				return nil
-			}
-			if row.Gap || row.Truncated {
-				source.Status, source.Reason = "partial", "log_gap"
-			}
-			instance := a.instanceSource(row.SandboxID, row.Source)
-			if row.Gap || row.Truncated {
-				instance.Status, instance.Reason = "partial", "log_gap"
-			} else if a.include && row.Restricted {
-				instance.Status, instance.Reason = "partial", "unverified_historical_content"
-				if source.Reason == "" {
-					source.Status, source.Reason = instance.Status, instance.Reason
-				}
-			}
-			data, count, from, to := a.projectDiagnosticLog(row)
-			name := fmt.Sprintf("sandbox/%d/runtime/%s-%d-%d.jsonl", row.SandboxID, solodiag.ID(row.Stream), row.FromOffset, row.ToOffset)
-			if row.Source == "sandbox.container_log" {
-				name = fmt.Sprintf("sandbox/%d/container-%d.jsonl", row.SandboxID, row.ID)
-			}
-			if row.Source == "sandbox.container_log" && a.include {
-				name = fmt.Sprintf("sandbox/%d/container-%d.log", row.SandboxID, row.ID)
-			}
-			files := a.files
-			if err := a.add(name, row.Source, data, count, from, to); err != nil {
-				return err
-			}
-			if a.files > files {
-				instance.observe(count, len(data), from, to)
-			} else if len(data) != 0 {
-				instance.Status, instance.Reason = "truncated", "zip_limit"
-			}
-			return nil
-		})
-}
-
-func (a *diagnosticExport) projectDiagnosticLog(row models.DiagnosticLog) ([]byte, int, time.Time, time.Time) {
-	var buf bytes.Buffer
-	count := 0
-	var first, last time.Time
-	for _, raw := range bytes.Split(row.Data, []byte{'\n'}) {
-		if len(raw) == 0 {
-			continue
-		}
-		var fields struct {
-			At      time.Time `json:"ts"`
-			Level   string    `json:"level"`
-			Event   string    `json:"event"`
-			SID     string    `json:"sid"`
-			OID     string    `json:"oid"`
-			Dropped int64     `json:"dropped"`
-		}
-		line := diagnosticLine{At: row.At, Source: row.Source, SandboxID: row.SandboxID, Kind: "log.observed", Seq: uint64(count + 1)}
-		if json.Unmarshal(raw, &fields) == nil {
-			if !fields.At.IsZero() {
-				line.At, line.TimeKind = fields.At.UTC(), "source"
-			}
-			if line.At.After(a.cutoff) {
-				continue
-			}
-			switch fields.Level {
-			case "debug", "info", "warn", "error":
-				line.Level = fields.Level
-			}
-			switch fields.Event {
-			case "agent.prompt_begin", "diagnostic.rows_dropped":
-				line.Kind, line.SID, line.OpID = fields.Event, solodiag.ID(fields.SID), solodiag.ID(fields.OID)
-				line.Count = fields.Dropped
-				a.addTimeline(line)
-			}
-		}
-		count++
-		if first.IsZero() || line.At.Before(first) {
-			first = line.At
-		}
-		if line.At.After(last) {
-			last = line.At
-		}
-		if a.include && !row.Restricted {
-			buf.Write(raw)
-			buf.WriteByte('\n')
-		} else {
-			addDiagnosticJSON(&buf, line)
-		}
-	}
-	return buf.Bytes(), count, first, last
+	return a.collectMCPAudit(tx, runIDs)
 }
 
 func (a *diagnosticExport) finish() error {
@@ -673,54 +394,17 @@ func (a *diagnosticExport) finish() error {
 	if a.dropped > 0 && a.sources["platform.trace"].Status == "ok" {
 		a.sources["platform.trace"].Status, a.sources["platform.trace"].Reason = "partial", "collector_overflow"
 	}
-	slices.SortStableFunc(a.timeline, func(x, y diagnosticLine) int {
-		if x.At.Equal(y.At) {
-			if bySource := strings.Compare(x.Source, y.Source); bySource != 0 {
-				return bySource
-			}
-			if x.Seq < y.Seq {
-				return -1
-			}
-			if x.Seq > y.Seq {
-				return 1
-			}
-			return strings.Compare(x.TurnID, y.TurnID)
-		}
-		return x.At.Compare(y.At)
-	})
-	var timeline bytes.Buffer
-	count := 0
-	for _, line := range a.timeline {
-		if timeline.Len() >= 5<<20 || !addDiagnosticJSON(&timeline, line) {
-			a.sources["timeline"].Status, a.sources["timeline"].Reason = "truncated", "timeline_budget"
-			break
-		}
-		count++
-	}
-	if count > 0 {
-		a.sources["timeline"].observe(count, timeline.Len(), a.timeline[0].At, a.timeline[count-1].At)
-	}
-	if err := a.zip.Add(a.prefix+"timeline.jsonl", timeline.Bytes(), 4<<20); err != nil {
+	if err := a.writeTimeline(); err != nil {
 		return err
 	}
 	instances := a.instanceCoverage()
 	if err := a.zip.Add(a.prefix+"summary.txt", []byte(a.summary()), 1<<20); err != nil {
 		return err
 	}
-	manifest, err := json.MarshalIndent(map[string]any{
-		"format": "grasp.solo-trace/1", "sessionId": a.session.ID, "status": a.session.Status,
-		"cutoff": a.cutoff, "exportedAt": time.Now().UTC(), "includeContent": a.include,
-		"serverCommit": a.serverVersion, "sources": a.sourceList(), "instances": instances, "legacyInstances": a.legacyInstances(),
-		"redaction":                  map[string]string{"rules": "grasp.solo-trace/1", "knownValues": "scoped_at_capture"},
-		"collectorDroppedSinceStart": a.dropped, "complete": a.complete,
-	}, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := a.zip.Add(a.prefix+"manifest.json", manifest, 0); err != nil {
-		return err
-	}
-	return a.zip.Close()
+	return a.finishManifest(map[string]any{
+		"sessionId": a.session.ID, "status": a.session.Status, "instances": instances, "legacyInstances": a.legacyInstances(),
+		"collectorDroppedSinceStart": a.dropped,
+	})
 }
 
 func (a *diagnosticExport) summary() string {
@@ -732,7 +416,7 @@ func (a *diagnosticExport) summary() string {
 		model = a.live.Execution
 	}
 	if model != nil {
-		b.WriteString(prompts.Text(l, prompts.DiagnosticsModel, prompts.Args{"Agent": solodiag.ID(model.AgentName), "Backend": solodiag.ID(model.Backend), "Model": solodiag.ID(model.ModelID)}))
+		b.WriteString(prompts.Text(l, prompts.DiagnosticsModel, prompts.Args{"Agent": diagnostics.ID(model.AgentName), "Backend": diagnostics.ID(model.Backend), "Model": diagnostics.ID(model.ModelID)}))
 	}
 	if a.live != nil {
 		message := prompts.DiagnosticsUnknown

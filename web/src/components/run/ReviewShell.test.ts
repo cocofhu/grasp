@@ -12,7 +12,7 @@ import { PANEL_MEMORY_LIMIT, PANEL_MEMORY_STORAGE_KEY, ensureConversationDrawer,
 enableAutoUnmount(afterEach)
 afterEach(() => { document.body.replaceChildren(); localStorage.clear(); resetConversationDrawers() })
 
-function mountShell(props: { scopeKey?: string; runId?: string; chatOnly?: boolean; hostConfirmFlow?: boolean; splitDrawer?: boolean; rememberArtifactPanel?: boolean; panelMemoryKey?: string; runName?: string } = {}) {
+function mountShell(props: { runDiagnostics?: boolean; scopeKey?: string; runId?: string; chatOnly?: boolean; hostConfirmFlow?: boolean; splitDrawer?: boolean; rememberArtifactPanel?: boolean; panelMemoryKey?: string; runName?: string } = {}) {
   const mountedChat = vi.fn()
   const mountedStage = vi.fn()
   let artifacts: ConversationArtifacts | null = null
@@ -45,6 +45,13 @@ describe('ReviewShell toolbar run name', () => {
     const plain = mountShell()
     expect(plain.wrapper.get('[data-testid="conversation-title"]').text()).toBe('对话')
     expect(plain.wrapper.find('[data-testid="conversation-title-skeleton"]').exists()).toBe(false)
+  })
+
+  it('shows the diagnostic entry only for a workflow conversation with its toolbar enabled', () => {
+    const selector = '[data-testid="run-diagnostics-button"]'
+    expect(mountShell({ runDiagnostics: true, runId: 'run-a' }).wrapper.find(selector).exists()).toBe(true)
+    expect(mountShell({ runId: 'public-share' }).wrapper.find(selector).exists()).toBe(false)
+    expect(mountShell({ runDiagnostics: true, runId: 'run-a', chatOnly: true }).wrapper.find(selector).exists()).toBe(false)
   })
 
   it('does not render the toolbar for chat-only, even with a run name', () => {

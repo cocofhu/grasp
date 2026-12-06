@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/diagnostics"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/solodiag"
 )
 
 type diagnosticProbeKey struct{}
@@ -39,7 +39,7 @@ func DiagnosticRequestID(ctx context.Context) string {
 // DescribeDiagnosticFrame projects only protocol identifiers and finite states.
 func DescribeDiagnosticFrame(raw json.RawMessage) models.DiagnosticFrame {
 	f := decodeFrame(raw)
-	out := models.DiagnosticFrame{Kind: "other", OpID: solodiag.ID(f.OpID)}
+	out := models.DiagnosticFrame{Kind: "other", OpID: diagnostics.ID(f.OpID)}
 	if f.Op == "queue_state" {
 		out.Kind = "queue.state"
 		return out
@@ -50,7 +50,7 @@ func DescribeDiagnosticFrame(raw json.RawMessage) models.DiagnosticFrame {
 	}
 	ev := f.ev
 	if out.OpID == "" {
-		out.OpID = solodiag.ID(ev.OpID)
+		out.OpID = diagnostics.ID(ev.OpID)
 	}
 	if !ev.ReportedAt.IsZero() {
 		out.At, out.TimeKind = ev.ReportedAt.UTC(), "source"
@@ -79,7 +79,7 @@ func DescribeDiagnosticFrame(raw json.RawMessage) models.DiagnosticFrame {
 			out.Kind = "agent.plan"
 		case "tool_call", "tool_call_update":
 			if id, ok := data["toolCallId"].(string); ok {
-				out.ToolID = solodiag.ID(id)
+				out.ToolID = diagnostics.ID(id)
 			}
 			status, _ := data["status"].(string)
 			out.Kind = "tool.update"
@@ -206,3 +206,31 @@ else:
             budget -= end
     print(json.dumps({'blocks': blocks}, ensure_ascii=False))
 `
+
+// DiagnosticValues includes only resolved fields belonging to this MCP server.
+func (m MCPServerSpec) DiagnosticValues() []string {
+	values := append([]string(nil), m.DiagnosticSecrets...)
+	for _, fields := range []map[string]string{m.Headers, m.Env} {
+		for key, value := range fields {
+			if !diagnostics.SensitiveKey(key) {
+				continue
+			}
+			values = append(values, value)
+			scheme, token, ok := strings.Cut(value, " ")
+			if ok && (strings.EqualFold(scheme, "Bearer") || strings.EqualFold(scheme, "Basic")) {
+				values = append(values, strings.TrimSpace(token))
+			}
+		}
+	}
+	if u, err := url.Parse(m.URL); err == nil {
+		if pass, ok := u.User.Password(); ok {
+			values = append(values, pass)
+		}
+		for k, vs := range u.Query() {
+			if diagnostics.SensitiveKey(k) {
+				values = append(values, vs...)
+			}
+		}
+	}
+	return values
+}
