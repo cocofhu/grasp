@@ -42,9 +42,9 @@ type TeamBootstrapEvent struct {
 
 // TeamBootstrapResource is one created resource for the progress panel.
 type TeamBootstrapResource struct {
-	Kind   string `json:"kind"` // workspace|agent
-	Name   string `json:"name"`
-	Detail string `json:"detail,omitempty"`
+	Kind   TeamResourceKind `json:"kind"` // workspace|agent
+	Name   string           `json:"name"`
+	Detail string           `json:"detail,omitempty"`
 }
 
 // TeamBootstrapSession tracks an in-flight or finished team bootstrap.
@@ -218,7 +218,7 @@ func (s *TeamService) runBootstrap(sessionID string, req normalizedTeamReq) {
 	s.patchSession(sessionID, func(sess *TeamBootstrapSession) {
 		sess.Status = TeamSessionRunning
 	})
-	s.addResource(sessionID, "workspace", ws.Name, "")
+	s.addResource(sessionID, TeamResourceKindWorkspace, ws.Name, "")
 	s.appendEvent(sessionID, "ok", "workspace ready: "+ws.Name)
 
 	s.appendEvent(sessionID, "warn", fmt.Sprintf("provision %d engineers from templates (inherit mcp/env)", len(TeamEngineerTemplates)))
@@ -239,7 +239,7 @@ func (s *TeamService) runBootstrap(sessionID string, req normalizedTeamReq) {
 			fail(err)
 			return
 		}
-		s.addResource(sessionID, "agent", created.Name, "template "+role.ID)
+		s.addResource(sessionID, TeamResourceKindAgent, created.Name, "template "+role.ID)
 		s.patchSession(sessionID, func(sess *TeamBootstrapSession) {
 			sess.AgentNames = append(sess.AgentNames, created.Name)
 		})
@@ -288,13 +288,13 @@ func (s *TeamService) runRetry(sessionID string, req normalizedTeamReq) {
 		}
 		hasRes := false
 		for _, r := range cur2.Resources {
-			if r.Kind == string(TeamResourceKindAgent) && r.Name == created.Name {
+			if r.Kind == TeamResourceKindAgent && r.Name == created.Name {
 				hasRes = true
 				break
 			}
 		}
 		if !hasRes {
-			s.addResource(sessionID, "agent", created.Name, "template "+role.ID+" · retry")
+			s.addResource(sessionID, TeamResourceKindAgent, created.Name, "template "+role.ID+" · retry")
 		} else {
 			s.appendEvent(sessionID, "warn", "skip existing agent "+created.Name)
 		}
@@ -405,7 +405,7 @@ func (s *TeamService) appendEvent(id, kind, message string) {
 	sess.UpdatedAt = time.Now().UTC()
 }
 
-func (s *TeamService) addResource(id, kind, name, detail string) {
+func (s *TeamService) addResource(id string, kind TeamResourceKind, name, detail string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sess := s.sessions[id]

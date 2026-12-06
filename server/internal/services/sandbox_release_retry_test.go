@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
 func TestInterruptedReleaseRetriesPendingGatewayBeforeRestore(t *testing.T) {
@@ -15,7 +16,7 @@ func TestInterruptedReleaseRetriesPendingGatewayBeforeRestore(t *testing.T) {
 		t.Run(driver, func(t *testing.T) {
 			f := newStopFixture(t)
 			row := f.recovery(t)
-			f.fg.Driver, f.fg.FailStop = driver, true
+			f.fg.Driver, f.fg.FailStop = sandbox.Driver(driver), true
 			stops := 0
 			f.fg.OnStop = func() { stops++; f.fg.SetStatus(row.Name, "pending") }
 			if err := f.sbx.Reclaim(context.Background(), row.ID); err == nil {
@@ -72,7 +73,7 @@ func TestSoloWakeFailureKeepsReleaseIntentRetryable(t *testing.T) {
 		t.Run(driver, func(t *testing.T) {
 			f := newStopFixture(t)
 			row := f.recovery(t)
-			f.fg.Driver, f.fg.FailStop = driver, true
+			f.fg.Driver, f.fg.FailStop = sandbox.Driver(driver), true
 			stops := 0
 			f.fg.OnStop = func() { stops++; f.fg.SetStatus(row.Name, "pending") }
 			if err := f.sbx.Reclaim(context.Background(), row.ID); err == nil {

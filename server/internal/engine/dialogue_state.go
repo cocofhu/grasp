@@ -493,7 +493,7 @@ func turnHasReply(msgs []models.ReactMessage, turnID string) bool {
 }
 
 func gateTagOf(it *reviewQueueItem) string {
-	if it.Source == string(models.ReviewTurnSourceGate) {
+	if it.Source == models.ReviewTurnSourceGate {
 		return it.GateNodeID
 	}
 	return ""

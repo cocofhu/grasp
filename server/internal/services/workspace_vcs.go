@@ -47,9 +47,9 @@ type VcsCommitMeta struct {
 
 // VcsPathChange describes one path operation in a revision.
 type VcsPathChange struct {
-	Path     string `json:"path"`
-	Op       string `json:"op"` // write, delete, mkdir, rename, restore
-	FromPath string `json:"fromPath,omitempty"`
+	Path     string    `json:"path"`
+	Op       VcsPathOp `json:"op"` // write, delete, mkdir, rename, restore
+	FromPath string    `json:"fromPath,omitempty"`
 }
 
 // WorkspaceVcsService manages sidecar Git repos for agent workspace trees via go-git.
@@ -183,7 +183,7 @@ func (v *WorkspaceVcsService) ensureBaseline(agent string) error {
 	_, err = v.commitAll(repo, VcsCommitMeta{
 		Author:  "system",
 		Source:  VcsSourceSystem,
-		Changes: []VcsPathChange{{Path: ".", Op: string(VcsPathOpBaseline)}},
+		Changes: []VcsPathChange{{Path: ".", Op: VcsPathOpBaseline}},
 	}, true)
 	return err
 }
@@ -201,7 +201,7 @@ func formatVcsMessage(meta VcsCommitMeta) string {
 		" author=" + vcsField(meta.Author) +
 		" reason=" + vcsField(meta.Reason)
 	for _, ch := range meta.Changes {
-		if ch.Op == string(VcsPathOpRename) && ch.FromPath != "" {
+		if ch.Op == VcsPathOpRename && ch.FromPath != "" {
 			subject += fmt.Sprintf(" change=%s:%s->%s", ch.Op, ch.FromPath, ch.Path)
 		} else {
 			subject += fmt.Sprintf(" change=%s:%s", ch.Op, ch.Path)
@@ -255,7 +255,7 @@ func parseVcsMessage(sha, subject string) VcsCommitMeta {
 		if k := strings.Index(body, ":"); k >= 0 {
 			op := body[:k]
 			pathPart := body[k+1:]
-			ch := VcsPathChange{Op: op}
+			ch := VcsPathChange{Op: VcsPathOp(op)}
 			if j := strings.Index(pathPart, "->"); j >= 0 {
 				ch.FromPath = pathPart[:j]
 				ch.Path = pathPart[j+2:]
@@ -469,7 +469,7 @@ func (v *WorkspaceVcsService) RestoreRevision(agent, sha, author, reason string)
 		Author:  author,
 		Source:  VcsSourceRestore,
 		Reason:  reason,
-		Changes: []VcsPathChange{{Op: string(VcsPathOpRestore), Path: full.String()}},
+		Changes: []VcsPathChange{{Op: VcsPathOpRestore, Path: full.String()}},
 	}, true)
 }
 
@@ -511,14 +511,14 @@ func DiffAgentFiles(before, after []AgentFile) []VcsPathChange {
 	var changes []VcsPathChange
 	for p, content := range am {
 		if old, ok := bm[p]; !ok {
-			changes = append(changes, VcsPathChange{Op: string(VcsPathOpWrite), Path: p})
+			changes = append(changes, VcsPathChange{Op: VcsPathOpWrite, Path: p})
 		} else if old != content {
-			changes = append(changes, VcsPathChange{Op: string(VcsPathOpWrite), Path: p})
+			changes = append(changes, VcsPathChange{Op: VcsPathOpWrite, Path: p})
 		}
 	}
 	for p := range bm {
 		if _, ok := am[p]; !ok {
-			changes = append(changes, VcsPathChange{Op: string(VcsPathOpDelete), Path: p})
+			changes = append(changes, VcsPathChange{Op: VcsPathOpDelete, Path: p})
 		}
 	}
 	sort.Slice(changes, func(i, j int) bool {

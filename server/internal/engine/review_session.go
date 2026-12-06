@@ -45,7 +45,7 @@ type reviewQueueItem struct {
 	// ReferenceUser is the sender References were validated for. Never
 	// exposed in frames.
 	ReferenceUser string
-	Source        string // "node" | "gate"
+	Source        models.ReviewTurnSource
 	GateNodeID    string
 	Force         bool // clarify force wrap-up (rare via enqueue; normally sync)
 	// RetryLast re-runs the last human without inserting another human row
@@ -197,7 +197,7 @@ func (e *Engine) newReviewSession(runID, producerID, lane, linkID string, kind m
 			e.publishReviewLane(runID, producerID, lane, event, payload)
 		},
 		TurnBeginExtra: func(it *reviewQueueItem) map[string]any {
-			return map[string]any{"gateNodeId": it.GateNodeID, "source": it.Source}
+			return map[string]any{"gateNodeId": it.GateNodeID, "source": string(it.Source)}
 		},
 		BeforeTurn: func(it *reviewQueueItem, done <-chan struct{}) {
 			if !it.Command.ChangesContext() && e.pageControlOnline(s.runID, s.producerID, it.Owner) {
@@ -438,7 +438,7 @@ func (e *Engine) EnqueuePreviewShareTurn(owner, runID, nodeID, text string, imag
 	}
 	_, err = e.enqueueReviewItem(runID, nodeID, kind, &reviewQueueItem{
 		ID: uuid.NewString(), Text: text, Effective: renderReviewHuman(e.nodeLanguageOf(runID, nodeID), text, annotations),
-		Images: images, Annotations: annotations, References: refs, Source: string(models.ReviewTurnSourceNode), Owner: owner,
+		Images: images, Annotations: annotations, References: refs, Source: models.ReviewTurnSourceNode, Owner: owner,
 		PreviewIteration: iteration, LiveWritesDenied: true,
 	})
 	return err
@@ -566,7 +566,7 @@ func (e *Engine) enqueueReactTurn(runID, producerID, text string, images []model
 		Annotations:       annotations,
 		References:        refs,
 		ReferenceUser:     referencesSender(refs),
-		Source:            source,
+		Source:            models.ReviewTurnSource(source),
 		GateNodeID:        gateNodeID,
 		RetryLast:         retryLast,
 		Owner:             owner,
@@ -990,7 +990,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	cerr := e.db.Where("run_id = ? AND node_id = ? AND iteration = ?", s.runID, s.producerID, iter).
 		Order("id desc").First(&conv).Error
 	if cerr != nil {
-		if item.Source == string(models.ReviewTurnSourceGate) {
+		if item.Source == models.ReviewTurnSourceGate {
 			conv = models.ReactConversation{RunID: s.runID, NodeID: s.producerID, Iteration: iter, Done: false,
 				Messages: []models.ReactMessage{{Role: models.ReactMessageRoleAgent, Text: e.reviewSummaryMarkdown(c, producer),
 					At: time.Now().Format(time.RFC3339), GateNodeID: item.GateNodeID}}}
@@ -1009,7 +1009,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	// Turns of a gate hot-revise are tagged with the gate so read views can
 	// attribute them to the gate visit rather than to the producer.
 	gateTag := ""
-	if item.Source == string(models.ReviewTurnSourceGate) {
+	if item.Source == models.ReviewTurnSourceGate {
 		gateTag = item.GateNodeID
 	}
 	now := time.Now().Format(time.RFC3339)
@@ -1096,7 +1096,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	}
 
 	e.refreshProducerOutputs(c, producer)
-	if item.Source == string(models.ReviewTurnSourceGate) && item.GateNodeID != "" {
+	if item.Source == models.ReviewTurnSourceGate && item.GateNodeID != "" {
 		e.refreshGateBodyAfterRevise(c, item.GateNodeID)
 		e.appendTrace(c, models.TraceEntry{NodeID: item.GateNodeID, Event: models.TraceEventResume,
 			Detail: c.runText(prompts.TraceReviewRevise, prompts.Args{"Node": s.producerID})})

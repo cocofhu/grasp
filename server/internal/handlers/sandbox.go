@@ -238,17 +238,17 @@ func (h *Handlers) SandboxTerminal(c *gin.Context) {
 			return
 		}
 		var m struct {
-			Type string `json:"type"`
-			Data string `json:"data"`
-			Cols uint16 `json:"cols"`
-			Rows uint16 `json:"rows"`
+			Type terminalClientMessage `json:"type"`
+			Data string                `json:"data"`
+			Cols uint16                `json:"cols"`
+			Rows uint16                `json:"rows"`
 		}
-		if json.Unmarshal(data, &m) == nil && m.Type != "" {
+		if json.Unmarshal(data, &m) == nil && m.Type != terminalClientMessageUnset {
 			switch m.Type {
-			case string(terminalClientMessageInput):
+			case terminalClientMessageInput:
 				h.Sbx.TouchActivity(id)
 				_, _ = io.WriteString(term, m.Data)
-			case string(terminalClientMessageResize):
+			case terminalClientMessageResize:
 				_ = term.Resize(m.Rows, m.Cols)
 			}
 			continue

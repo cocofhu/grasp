@@ -49,14 +49,14 @@ func (t *vncToucher) mark() {
 }
 
 type vncClientMsg struct {
-	Type   string `json:"type"`   // "inspect" | "navigate" | "ping" | clipboard controls
-	On     bool   `json:"on"`     // inspect
-	Action string `json:"action"` // navigate: "reload"|"back"|"forward"|"goto"|"open" (new tab)
-	URL    string `json:"url"`    // navigate goto/open target (about:blank / http…)
-	ID     int    `json:"id"`     // clipboard write request or copy observation ID
-	Text   string `json:"text"`   // clipboard text
-	Paste  bool   `json:"paste"`  // apply Ctrl+V after replacing the clipboard
-	Shift  bool   `json:"shift"`  // apply Ctrl+Shift+V
+	Type   previewClientMessage  `json:"type"`   // "inspect" | "navigate" | "ping" | clipboard controls
+	On     bool                  `json:"on"`     // inspect
+	Action previewNavigateAction `json:"action"` // navigate: "reload"|"back"|"forward"|"goto"|"open" (new tab)
+	URL    string                `json:"url"`    // navigate goto/open target (about:blank / http…)
+	ID     int                   `json:"id"`     // clipboard write request or copy observation ID
+	Text   string                `json:"text"`   // clipboard text
+	Paste  bool                  `json:"paste"`  // apply Ctrl+V after replacing the clipboard
+	Shift  bool                  `json:"shift"`  // apply Ctrl+Shift+V
 }
 
 type vncClipboardStateReader func(context.Context, sandbox.DesktopClipboardState) (sandbox.DesktopClipboardState, error)
@@ -210,17 +210,17 @@ func (h *Handlers) serveDesktopVNC(c *gin.Context, sandboxName, sandboxIP string
 						continue
 					}
 					switch m.Type {
-					case string(previewClientMessageClipboard):
+					case previewClientMessageClipboard:
 						if opts.setClipboard != nil {
 							if !clipboard.write(upstream, opts.setClipboard, m, pushJSON) {
 								return
 							}
 						}
-					case "clipboard-watch":
+					case previewClientMessageClipboardWatch:
 						clipboard.watch(m.ID)
-					case "clipboard-reset":
+					case previewClientMessageClipboardReset:
 						clipboard.reset(m.ID)
-					case "clipboard-check":
+					case previewClientMessageClipboardCheck:
 						source := clipboard.pasteSource(m.ID)
 						pushJSON(gin.H{
 							"type": "clipboard-check-result", "id": m.ID, "source": source,
@@ -454,7 +454,7 @@ func rfbPasteKeys(shift bool) []byte {
 
 func (h *Handlers) applyVncMsg(page browser.Page, m vncClientMsg, pushJSON func(any)) {
 	switch m.Type {
-	case string(previewClientMessageInspect):
+	case previewClientMessageInspect:
 		if err := page.SetInspect(m.On); err != nil {
 			log.Warn().Err(err).Bool("on", m.On).Msg("desktop vnc SetInspect failed")
 			if pushJSON != nil {
@@ -467,8 +467,8 @@ func (h *Handlers) applyVncMsg(page browser.Page, m vncClientMsg, pushJSON func(
 				}
 			}
 		}
-	case string(previewClientMessageNavigate):
-		if m.Action == string(previewNavigateActionOpen) {
+	case previewClientMessageNavigate:
+		if m.Action == previewNavigateActionOpen {
 			if u, err := url.Parse(strings.TrimSpace(m.URL)); err == nil && (u.Scheme == httpSchemeHTTP || u.Scheme == httpSchemeHTTPS) {
 				if err := page.OpenTab(u.String()); err != nil {
 					log.Warn().Err(err).Str("url", m.URL).Msg("desktop vnc OpenTab failed")
@@ -476,7 +476,7 @@ func (h *Handlers) applyVncMsg(page browser.Page, m vncClientMsg, pushJSON func(
 			}
 			return
 		}
-		if m.Action == string(previewNavigateActionGoto) || m.URL != "" {
+		if m.Action == previewNavigateActionGoto || m.URL != "" {
 			url := m.URL
 			if url == "" {
 				url = "about:blank"
@@ -484,7 +484,7 @@ func (h *Handlers) applyVncMsg(page browser.Page, m vncClientMsg, pushJSON func(
 			_ = page.Goto(url)
 			return
 		}
-		_ = page.Navigate(m.Action)
+		_ = page.Navigate(string(m.Action))
 	}
 }
 

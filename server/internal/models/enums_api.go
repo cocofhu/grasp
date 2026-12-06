@@ -20,6 +20,7 @@ const (
 type ConversationHistoryView string
 
 const (
+	ConversationHistoryViewUnset    ConversationHistoryView = ""
 	ConversationHistoryViewSummary  ConversationHistoryView = "summary"
 	ConversationHistoryViewMessages ConversationHistoryView = "messages"
 )

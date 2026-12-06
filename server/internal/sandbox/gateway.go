@@ -73,17 +73,17 @@ func (g *GatewayClient) BaseURL() string { return g.baseURL }
 // Endpoints maps both named keys (session/ide/ssh/cdp/novnc) and raw port
 // numbers ("8765", "3000", …) to a reachable "host:port" address.
 type GWSandbox struct {
-	ID           string            `json:"id"`
-	Name         string            `json:"name"`
-	Status       string            `json:"status"`
-	Image        string            `json:"image"`
-	Namespace    string            `json:"namespace,omitempty"`
-	Error        string            `json:"error,omitempty"`
-	Endpoints    map[string]string `json:"endpoints"`
-	Labels       map[string]string `json:"labels,omitempty"`
-	Resources    *GWResources      `json:"resources,omitempty"`
-	EnvKeys      []string          `json:"envKeys,omitempty"`
-	WorkspaceDir string            `json:"workspaceDir,omitempty"`
+	ID           string                      `json:"id"`
+	Name         string                      `json:"name"`
+	Status       models.SandboxGatewayStatus `json:"status"`
+	Image        string                      `json:"image"`
+	Namespace    string                      `json:"namespace,omitempty"`
+	Error        string                      `json:"error,omitempty"`
+	Endpoints    map[string]string           `json:"endpoints"`
+	Labels       map[string]string           `json:"labels,omitempty"`
+	Resources    *GWResources                `json:"resources,omitempty"`
+	EnvKeys      []string                    `json:"envKeys,omitempty"`
+	WorkspaceDir string                      `json:"workspaceDir,omitempty"`
 }
 
 // GWResources is the optional per-sandbox resource limit block on create/get.
@@ -331,12 +331,10 @@ func (g *GatewayClient) WaitRunning(ctx context.Context, id string, timeout time
 		sb, err := g.Get(ctx, id)
 		if err == nil {
 			last = sb
-			switch sb.Status {
-			case string(models.SandboxGatewayRunning):
-				if sb.Endpoint("session") != "" {
-					return sb, nil
-				}
-			case string(models.SandboxGatewayError):
+			switch {
+			case sb.Status == models.SandboxGatewayRunning && sb.Endpoint("session") != "":
+				return sb, nil
+			case sb.Status == models.SandboxGatewayError:
 				return sb, fmt.Errorf("sandbox %s error: %s", id, sb.Error)
 			}
 		} else {

@@ -91,8 +91,8 @@ func (s *WorkspaceService) loadLedgerTokenUsageRows(ctx context.Context, f ledge
 			nodeID:       ev.NodeID,
 			nodeType:     ev.NodeType,
 			threadID:     ev.ThreadID,
-			source:       string(ledgerSource(ev.Source)),
-			status:       orDefault(string(ev.Status), string(models.TokenLedgerStatusOK)),
+			source:       ledgerSource(ev.Source),
+			status:       models.TokenLedgerStatus(orDefault(string(ev.Status), string(models.TokenLedgerStatusOK))),
 			phase:        string(ev.Phase),
 		})
 	})

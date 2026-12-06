@@ -44,7 +44,7 @@ func (h *Handlers) directPreviewOrigin(runID, nodeID string) string {
 		return ""
 	}
 	p, ok := h.MCP.ActivePreview(runID, nodeID)
-	if !ok || p.Mode != string(mcp.PreviewModeDirect) {
+	if !ok || p.Mode != mcp.PreviewModeDirect {
 		return ""
 	}
 	return originOf(p.DirectURL)

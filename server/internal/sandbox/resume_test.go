@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestProbeStatusPreservesObservationFailures(t *testing.T) {
@@ -75,7 +77,7 @@ func TestResumePreparesExistingContainerAndRetainsItOnFailure(t *testing.T) {
 				if fail {
 					status, message = "error", "bootstrap unavailable"
 				}
-				_ = json.NewEncoder(w).Encode(GWSandbox{ID: "original-id", Status: status, Error: message, Endpoints: map[string]string{"session": "127.0.0.1:8765"}})
+				_ = json.NewEncoder(w).Encode(GWSandbox{ID: "original-id", Status: models.SandboxGatewayStatus(status), Error: message, Endpoints: map[string]string{"session": "127.0.0.1:8765"}})
 			}))
 			defer srv.Close()
 			path := filepath.Join(t.TempDir(), "rt.tgz")

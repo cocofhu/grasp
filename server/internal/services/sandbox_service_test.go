@@ -381,7 +381,7 @@ func TestSandboxListBatchStatuses(t *testing.T) {
 	}
 	byName := map[string]string{}
 	for _, v := range list {
-		byName[v.Name] = v.ContainerStatus
+		byName[v.Name] = string(v.ContainerStatus)
 	}
 	if byName[running.Name] != "running" {
 		t.Fatalf("running status = %q", byName[running.Name])

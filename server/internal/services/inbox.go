@@ -57,7 +57,7 @@ type GateShareInboxStatus struct {
 
 // GateInboxItem is a pending gate in the unified inbox (GET /gates).
 type GateInboxItem struct {
-	Type              string                `json:"type"`
+	Type              models.InboxItemType  `json:"type"`
 	RunID             string                `json:"runId"`
 	NodeID            string                `json:"nodeId"`
 	Iteration         int                   `json:"iteration"`
@@ -82,7 +82,7 @@ func gateInboxItem(g models.Gate, meta runInboxMeta) GateInboxItem {
 		nodeType = n.Type
 	}
 	return GateInboxItem{
-		Type: string(models.InboxItemTypeGate), NodeType: nodeType, RunID: g.RunID, NodeID: g.NodeID, Iteration: g.Iteration,
+		Type: models.InboxItemTypeGate, NodeType: nodeType, RunID: g.RunID, NodeID: g.NodeID, Iteration: g.Iteration,
 		WorkflowID: g.WorkflowID, WorkflowName: g.WorkflowName, RunTitle: meta.Title,
 		Title: g.Title, BodyMd: g.BodyMd, Actions: g.Actions, Form: g.Form,
 		UpstreamNodeID: g.UpstreamNodeID, UpstreamIteration: g.UpstreamIteration,
@@ -95,22 +95,22 @@ func gateInboxItem(g models.Gate, meta runInboxMeta) GateInboxItem {
 // Kind is the list-badge semantic: "clarify" (clarify Agent) or "review"
 // (auto Agent with review on).
 type ClarifyInboxItem struct {
-	Type string `json:"type"`
-	Kind string `json:"kind"` // clarify | review
+	Type string                  `json:"type"`
+	Kind models.ConversationKind `json:"kind"` // clarify | review
 	// State is "starting" while the node's sandbox is still booting (no
 	// conversation yet, so no transcript and no reply accepted). "replying"
 	// means the item is parked at waiting_human and the review/clarify session
 	// is busy (in-flight turn or waiting>0, same as sessionBusy). Empty means
 	// parked and idle. starting takes priority over replying.
-	State        string `json:"state,omitempty"`
-	RunID        string `json:"runId"`
-	NodeID       string `json:"nodeId"`
-	Iteration    int    `json:"iteration"`
-	WorkflowID   string `json:"workflowId"`
-	WorkflowName string `json:"workflowName"`
-	RunTitle     string `json:"runTitle,omitempty"`
-	Label        string `json:"label"`
-	Done         bool   `json:"done"`
+	State        models.InboxConversationState `json:"state,omitempty"`
+	RunID        string                        `json:"runId"`
+	NodeID       string                        `json:"nodeId"`
+	Iteration    int                           `json:"iteration"`
+	WorkflowID   string                        `json:"workflowId"`
+	WorkflowName string                        `json:"workflowName"`
+	RunTitle     string                        `json:"runTitle,omitempty"`
+	Label        string                        `json:"label"`
+	Done         bool                          `json:"done"`
 	// Takeover marks a user-interrupted auto node (Kind is review).
 	Takeover    bool                  `json:"takeover,omitempty"`
 	RequestedAt time.Time             `json:"requestedAt"`
@@ -128,18 +128,18 @@ func IsShareableReviewSession(node *models.Node) bool {
 
 // clarifyInboxKind returns the badge semantic for a waiting_human
 // conversation: review for an auto Agent's post-run review, else clarify.
-func clarifyInboxKind(node *models.Node) string {
+func clarifyInboxKind(node *models.Node) models.ConversationKind {
 	if node != nil && node.Caps.ReviewEnabled() {
-		return "review"
+		return models.ConversationKindReview
 	}
-	return "clarify"
+	return models.ConversationKindClarify
 }
 
 // clarifyInboxKindFor is clarifyInboxKind that also files a user takeover
 // (an auto node driven through the review path) under review.
-func clarifyInboxKindFor(node *models.Node, conv models.ReactConversation) string {
+func clarifyInboxKindFor(node *models.Node, conv models.ReactConversation) models.ConversationKind {
 	if conv.Takeover {
-		return "review"
+		return models.ConversationKindReview
 	}
 	return clarifyInboxKind(node)
 }
@@ -386,7 +386,7 @@ func (s *RunService) startingClarifies(tags []string) []ClarifyInboxItem {
 			startedAt = *sr.StartedAt
 		}
 		out = append(out, ClarifyInboxItem{
-			Type: string(models.InboxItemTypeClarify), Kind: string(models.ConversationKindClarify), State: string(models.InboxConversationStateStarting),
+			Type: string(models.InboxItemTypeClarify), Kind: models.ConversationKindClarify, State: models.InboxConversationStateStarting,
 			RunID: sr.RunID, NodeID: sr.NodeID, Iteration: sr.Iteration,
 			WorkflowID: run.WorkflowID, WorkflowName: run.WorkflowName,
 			RunTitle: strings.TrimSpace(run.Title),
@@ -413,16 +413,16 @@ func AttachInboxReplyingState(items []any, busy ReviewSessionBusy) {
 		if !ok {
 			continue
 		}
-		if c.State == string(models.InboxConversationStateStarting) {
+		if c.State == models.InboxConversationStateStarting {
 			continue
 		}
 		if busy(c.RunID, c.NodeID) {
-			c.State = string(models.InboxConversationStateReplying)
+			c.State = models.InboxConversationStateReplying
 			items[i] = c
 			continue
 		}
-		if c.State == string(models.InboxConversationStateReplying) {
-			c.State = ""
+		if c.State == models.InboxConversationStateReplying {
+			c.State = models.InboxConversationStateUnset
 			items[i] = c
 		}
 	}

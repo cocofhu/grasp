@@ -46,7 +46,7 @@ func (s *PreviewService) ReplacePreview(rec mcp.PreviewPort) error {
 	}
 	row := models.RunPreviewPort{
 		RunID: rec.RunID, NodeID: rec.NodeID,
-		Kind: models.PreviewPortKind(rec.Kind), Port: rec.Port, ExternalURL: rec.URL, Label: rec.Label,
+		Kind: rec.Kind, Port: rec.Port, ExternalURL: rec.URL, Label: rec.Label,
 		ProxyURL: rec.ProxyURL, SandboxName: rec.SandboxName, Host: rec.Host, InjectorPort: rec.InjectorPort,
 		ExposeStrategy: strings.TrimSpace(rec.ExposeStrategy), ExposeKey: exposeKey, Healthy: rec.Healthy,
 		KeepalivePID: rec.KeepalivePID, RegisteredAt: rec.RegisteredAt,
@@ -116,7 +116,7 @@ func (s *PreviewService) findPreview(q *gorm.DB) (*mcp.PreviewPort, error) {
 		exposeKey = *row.ExposeKey
 	}
 	return &mcp.PreviewPort{
-		RunID: row.RunID, NodeID: row.NodeID, Kind: string(row.Kind),
+		RunID: row.RunID, NodeID: row.NodeID, Kind: row.Kind,
 		Port: row.Port, URL: row.ExternalURL, Label: row.Label,
 		ProxyURL: row.ProxyURL, SandboxName: row.SandboxName, Host: row.Host, InjectorPort: row.InjectorPort,
 		ExposeStrategy: row.ExposeStrategy, ExposeKey: exposeKey, Healthy: row.Healthy,

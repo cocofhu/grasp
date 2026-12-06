@@ -6,9 +6,12 @@ package handlers
 type previewClientMessage string
 
 const (
-	previewClientMessageClipboard previewClientMessage = "clipboard"
-	previewClientMessageNavigate  previewClientMessage = "navigate"
-	previewClientMessageInspect   previewClientMessage = "inspect"
+	previewClientMessageClipboard      previewClientMessage = "clipboard"
+	previewClientMessageClipboardWatch previewClientMessage = "clipboard-watch"
+	previewClientMessageClipboardReset previewClientMessage = "clipboard-reset"
+	previewClientMessageClipboardCheck previewClientMessage = "clipboard-check"
+	previewClientMessageNavigate       previewClientMessage = "navigate"
+	previewClientMessageInspect        previewClientMessage = "inspect"
 )
 
 // previewNavigateAction identifies the browser navigation operation.
@@ -48,6 +51,7 @@ const (
 type terminalClientMessage string
 
 const (
+	terminalClientMessageUnset  terminalClientMessage = ""
 	terminalClientMessageInput  terminalClientMessage = "input"
 	terminalClientMessageResize terminalClientMessage = "resize"
 )

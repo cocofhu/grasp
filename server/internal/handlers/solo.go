@@ -484,7 +484,7 @@ func (h *Handlers) SearchLaunchReferences(c *gin.Context) {
 
 func referenceQuery(c *gin.Context) services.ReferenceSearchQuery {
 	page, _ := strconv.Atoi(c.Query("page"))
-	q := services.ReferenceSearchQuery{Lane: c.Query("lane"), Query: c.Query("q"), State: c.Query("state"), Page: page}
+	q := services.ReferenceSearchQuery{Lane: models.ReferenceSearchLane(c.Query("lane")), Query: c.Query("q"), State: c.Query("state"), Page: page}
 	if kind := c.Query("kind"); kind != "" {
 		q.Kinds = []string{kind}
 	}

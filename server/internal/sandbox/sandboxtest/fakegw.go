@@ -63,7 +63,7 @@ type FakeGateway struct {
 	// FailStartTimes makes the next N POST /sandboxes/:id/start calls return 500.
 	FailStartTimes int
 	// Driver is reported by GET /healthz (empty -> "docker").
-	Driver string
+	Driver sandbox.Driver
 	// RequirePublishedPort makes host resolution return 404 for unmapped ports.
 	RequirePublishedPort bool
 	OnStart              func(sandbox.GWStartOptions)
@@ -206,10 +206,10 @@ func (fg *FakeGateway) handle(w http.ResponseWriter, r *http.Request) {
 		fg.mu.Lock()
 		driver := fg.Driver
 		fg.mu.Unlock()
-		if driver == "" {
-			driver = "docker"
+		if string(driver) == "" {
+			driver = sandbox.DriverDocker
 		}
-		writeJSON(w, map[string]string{"status": "ok", "driver": driver})
+		writeJSON(w, map[string]string{"status": "ok", "driver": string(driver)})
 	case r.URL.Path == "/api/v1/capabilities" && r.Method == http.MethodGet:
 		writeJSON(w, map[string]any{"version": 2, "driver": "docker", "defaultImage": DefaultImage})
 	case r.URL.Path == "/api/v1/sandboxes" && r.Method == http.MethodPost:
@@ -372,7 +372,7 @@ func (fg *FakeGateway) stopStart(w http.ResponseWriter, r *http.Request, id stri
 		if action == routeStop {
 			rec.status = "stopped"
 		} else {
-			if fg.Driver != string(sandbox.DriverE2B) && opts.RestoreEnv != nil {
+			if fg.Driver != sandbox.DriverE2B && opts.RestoreEnv != nil {
 				if rec.env == nil {
 					rec.env = map[string]string{}
 				}

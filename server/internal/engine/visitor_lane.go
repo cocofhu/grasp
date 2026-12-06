@@ -101,7 +101,7 @@ func (e *Engine) EnqueueVisitorTurn(t VisitorTarget, text string, images []model
 		Effective:   renderReviewHuman(e.nodeLanguageOf(t.RunID, t.ProducerID), text, annotations),
 		Images:      images,
 		Annotations: annotations,
-		Source:      firstNonEmptyStr(t.Source, "node"),
+		Source:      models.ReviewTurnSource(firstNonEmptyStr(t.Source, string(models.ReviewTurnSourceNode))),
 		GateNodeID:  t.GateNodeID,
 		Owner:       t.Owner,
 
@@ -452,7 +452,7 @@ func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item 
 	if p := c2.graph.FindNode(s.producerID); p != nil {
 		e.refreshProducerOutputs(c2, p)
 	}
-	if item.Source == string(models.ReviewTurnSourceGate) && item.GateNodeID != "" {
+	if item.Source == models.ReviewTurnSourceGate && item.GateNodeID != "" {
 		e.refreshGateBodyAfterRevise(c2, item.GateNodeID)
 		e.broker.Publish(s.runID, jsonMsg("artifact_edit", s.runID, item.GateNodeID))
 	} else {

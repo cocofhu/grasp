@@ -97,9 +97,9 @@ func (h *Handlers) ListTokenUsageEvents(c *gin.Context) {
 	}
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	size, _ := strconv.Atoi(c.DefaultQuery("pageSize", "50"))
-	result, err := h.Workspace.TokenUsageEvents(c.Request.Context(), services.TokenUsageEventsQuery{
-		GlobalTokenStatsQuery: q, Page: page, PageSize: size, Sort: c.Query("sort"),
-	})
+	query := services.TokenUsageEventsQuery{GlobalTokenStatsQuery: q, Page: page, PageSize: size}
+	query.SetSort(c.Query("sort"))
+	result, err := h.Workspace.TokenUsageEvents(c.Request.Context(), query)
 	if err != nil {
 		writeTokenStatsError(c, err)
 		return

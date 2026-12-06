@@ -121,7 +121,7 @@ func TestWorkspaceCredentialRejectsReservedAndInvalidKeys(t *testing.T) {
 		}
 	}
 	for _, typ := range []string{"workflow"} {
-		if _, err := s.Create(CredentialInput{Purpose: typ, Type: typ, Name: typ, EnvKey: "X", Value: "v"}); !errors.Is(err, ErrCredentialPurpose) {
+		if _, err := s.Create(CredentialInput{Purpose: models.CredentialPurpose(typ), Type: models.CredentialType(typ), Name: typ, EnvKey: "X", Value: "v"}); !errors.Is(err, ErrCredentialPurpose) {
 			t.Fatalf("%s: adapter type must not be creatable, got %v", typ, err)
 		}
 	}

@@ -391,12 +391,12 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 	if live {
 		if gv, err := s.sbx.GetView(ctx, sb.ID); err == nil && gv != nil {
 			info.Status = gv.Status
-			info.ContainerStatus = gv.ContainerStatus
+			info.ContainerStatus = string(gv.ContainerStatus)
 			info.Connected = gv.Connected
 			info.HasCodeServer = gv.HasCodeServer
 			info.DestroyAt = gv.DestroyAt
 			info.Paused = row.Status == models.SoloStatusRunning &&
-				(gv.ContainerStatus == string(models.SandboxObservationExited) || gv.ContainerStatus == string(models.SandboxObservationStopped))
+				(gv.ContainerStatus == models.SandboxObservationExited || gv.ContainerStatus == models.SandboxObservationStopped)
 		}
 	}
 	v.Sandbox = info

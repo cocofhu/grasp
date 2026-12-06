@@ -17,7 +17,12 @@ type TokenUsageEventsQuery struct {
 	GlobalTokenStatsQuery
 	Page     int
 	PageSize int
-	Sort     string // time (default) | total | cost
+	Sort     tokenUsageOrder // time (default) | total | cost
+}
+
+// SetSort records the requested order. Unrecognized values keep the default order.
+func (q *TokenUsageEventsQuery) SetSort(order string) {
+	q.Sort = tokenUsageOrder(order)
 }
 
 // TokenUsageEventRow is one ledger row as shown in the drill-down list.
@@ -104,7 +109,7 @@ func (s *WorkspaceService) TokenUsageEvents(ctx context.Context, q TokenUsageEve
 		}
 		cost, priced := pricing.Cost(mk, u)
 		items = append(items, TokenUsageEventRow{
-			ID: row.id, At: row.ts.In(loc), Source: row.source, Phase: row.phase, Status: row.status,
+			ID: row.id, At: row.ts.In(loc), Source: string(row.source), Phase: row.phase, Status: string(row.status),
 			WorkflowID: row.workflowID, WorkflowName: row.workflowName,
 			RunID: row.runID, RunTitle: row.runTitle, NodeID: row.nodeID, NodeType: row.nodeType,
 			ThreadID: row.threadID, ModelKey: mk, Total: u.Total(),
@@ -115,9 +120,9 @@ func (s *WorkspaceService) TokenUsageEvents(ctx context.Context, q TokenUsageEve
 	}
 
 	switch q.Sort {
-	case string(tokenUsageOrderTotal):
+	case tokenUsageOrderTotal:
 		sort.SliceStable(items, func(i, j int) bool { return items[i].Total > items[j].Total })
-	case string(tokenUsageOrderCost):
+	case tokenUsageOrderCost:
 		sort.SliceStable(items, func(i, j int) bool { return items[i].Cost > items[j].Cost })
 	default:
 		sort.SliceStable(items, func(i, j int) bool {

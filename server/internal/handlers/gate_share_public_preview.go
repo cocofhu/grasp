@@ -109,7 +109,7 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 // URLs only have the API proxy and plain ports only noVNC; IP-direct ports
 // offer both, so the requested purpose wins.
 func publicTicketPurpose(p gateshare.PublicPreview, requested models.PreviewTicketPurpose) models.PreviewTicketPurpose {
-	if p.Kind == string(models.PreviewPortKindURL) {
+	if p.Kind == models.PreviewPortKindURL {
 		return models.PreviewPurposeAPI
 	}
 	if strings.TrimSpace(p.DirectURL) == "" {
@@ -171,10 +171,10 @@ func (h *Handlers) PublicPreviewVNC(c *gin.Context) {
 // reach sites with the owner's logins.
 func publicVncMsgAllowed(m vncClientMsg) bool {
 	switch m.Type {
-	case string(previewClientMessageClipboard), "clipboard-watch", "clipboard-reset", "clipboard-check":
+	case previewClientMessageClipboard, previewClientMessageClipboardWatch, previewClientMessageClipboardReset, previewClientMessageClipboardCheck:
 		return false
 	}
-	if m.Type != string(previewClientMessageNavigate) || (m.Action != string(previewNavigateActionGoto) && m.Action != string(previewNavigateActionOpen) && m.URL == "") {
+	if m.Type != previewClientMessageNavigate || (m.Action != previewNavigateActionGoto && m.Action != previewNavigateActionOpen && m.URL == "") {
 		return true
 	}
 	u, err := url.Parse(strings.TrimSpace(m.URL))
@@ -341,7 +341,7 @@ func (h *Handlers) publicAppPreview(runID, nodeID string) *gateshare.PublicPrevi
 		Mode:      gateshare.InferPreviewMode(label),
 		DirectURL: strings.TrimSpace(p.DirectURL),
 	}
-	if out.Kind == string(models.PreviewPortKindURL) {
+	if out.Kind == models.PreviewPortKindURL {
 		out.DirectURL = out.URL
 		out.Mode = string(gateshare.PublicPreviewModeURL)
 	}

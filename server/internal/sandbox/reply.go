@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 // Reply folds a turn's frames, as the bridge sent them, into what the turn
@@ -19,10 +20,11 @@ func NewReply(l lang.Tag) *Reply {
 	return &Reply{r: ChatResult{language: l}}
 }
 
-// ReplyTool is one tool call of a reply, with its output as the transcript
-// shows it (text only, redacted and truncated).
+// ReplyTool holds a transcript tool call with redacted, truncated text output.
 type ReplyTool struct {
-	ID, Title, Status, Output string
+	ID, Title string
+	Status    models.ToolCallStatus
+	Output    string
 }
 
 // Add folds one frame, wrapped or bare.
@@ -44,7 +46,7 @@ func (p *Reply) Steers() []string {
 func (p *Reply) Tools() []ReplyTool {
 	out := make([]ReplyTool, len(p.r.ToolCalls))
 	for i, tc := range p.r.ToolCalls {
-		out[i] = ReplyTool{ID: tc.ID, Title: tc.Title, Status: string(tc.Status), Output: toolDetail(tc.RawOutput, true)}
+		out[i] = ReplyTool{ID: tc.ID, Title: tc.Title, Status: tc.Status, Output: toolDetail(tc.RawOutput, true)}
 	}
 	return out
 }

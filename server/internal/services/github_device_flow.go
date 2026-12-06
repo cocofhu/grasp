@@ -360,7 +360,7 @@ func (s *GitHubDeviceFlowService) reloginTarget(id string) (CredentialView, erro
 	if err != nil {
 		return CredentialView{}, err
 	}
-	if v.Purpose != string(models.CredentialPurposeGit) || !strings.EqualFold(v.Provider, "github") || v.Host != GitHubDeviceHost || v.RevokedAt != nil {
+	if v.Purpose != models.CredentialPurposeGit || !strings.EqualFold(v.Provider, "github") || v.Host != GitHubDeviceHost || v.RevokedAt != nil {
 		return CredentialView{}, ErrGitHubDeviceTarget
 	}
 	return v, nil
@@ -389,11 +389,11 @@ func (s *GitHubDeviceFlowService) save(sess *githubDeviceSession, token, login s
 	updated := sess.credentialID != ""
 	if updated {
 		if _, err = s.reloginTarget(sess.credentialID); err == nil {
-			view, err = s.creds.update(sess.credentialID, CredentialInput{Purpose: string(models.CredentialPurposeGit), Value: token}, metadata)
+			view, err = s.creds.update(sess.credentialID, CredentialInput{Purpose: models.CredentialPurposeGit, Value: token}, metadata)
 		}
 	} else {
 		view, err = s.creds.create(CredentialInput{
-			Purpose: string(models.CredentialPurposeGit), Type: string(models.CredentialTypeGit), Provider: "github", Issuer: "github", Host: GitHubDeviceHost,
+			Purpose: models.CredentialPurposeGit, Type: models.CredentialTypeGit, Provider: "github", Issuer: "github", Host: GitHubDeviceHost,
 			EnvKey: envauth.EnvGitHubToken, Name: sess.name, Value: token,
 		}, metadata)
 	}
