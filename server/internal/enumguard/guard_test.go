@@ -32,6 +32,7 @@ const (
 	plainBinding
 	sqlLiteral
 	invalidMarker
+	interfaceComparison
 )
 
 type finding struct {
@@ -277,6 +278,9 @@ func (g enumGuard) check(t *testing.T, root string, pkg *packages.Package) []fin
 							report(sqlLiteral, lit, value, "status hard-coded in SQL text; bind it as a query argument")
 						}
 					}
+					g.checkInterfaceComparisons(info, n, func(expr ast.Expr, message string) {
+						report(interfaceComparison, expr, "", message)
+					})
 					if bindings {
 						g.checkBindings(info, n, func(expr ast.Expr, column, value string) {
 							report(plainBinding, expr, value, fmt.Sprintf("%q used for %s as a plain string; use the matching models constant, or add %q to enumguard/allowlist.json with the reason if it is another concept", value, column, key))
@@ -288,6 +292,40 @@ func (g enumGuard) check(t *testing.T, root string, pkg *packages.Package) []fin
 		}
 	}
 	return out
+}
+
+func (g enumGuard) checkInterfaceComparisons(info *types.Info, node ast.Node, report func(ast.Expr, string)) {
+	compare := func(expr ast.Expr, against types.Type) {
+		if _, ok := against.Underlying().(*types.Interface); !ok {
+			return
+		}
+		if _, ok := against.(*types.TypeParam); ok {
+			return
+		}
+		enumType := info.TypeOf(expr)
+		if _, ok := g.enums[namedTypeID(enumType)]; !ok {
+			return
+		}
+		name := types.TypeString(enumType, (*types.Package).Name)
+		report(expr, fmt.Sprintf("comparing an interface with %s; an interface holding a plain string never equals it. Compare with string(%s), or assert the value to %s first",
+			name, types.ExprString(expr), name))
+	}
+	switch n := node.(type) {
+	case *ast.BinaryExpr:
+		if n.Op == token.EQL || n.Op == token.NEQ {
+			compare(n.X, info.TypeOf(n.Y))
+			compare(n.Y, info.TypeOf(n.X))
+		}
+	case *ast.SwitchStmt:
+		if n.Tag == nil {
+			return
+		}
+		for _, stmt := range n.Body.List {
+			for _, expr := range stmt.(*ast.CaseClause).List {
+				compare(expr, info.TypeOf(n.Tag))
+			}
+		}
+	}
 }
 
 func isConstSpec(info *types.Info, n ast.Node) bool {

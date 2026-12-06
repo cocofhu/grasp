@@ -90,3 +90,30 @@ func usesBareLiterals(s string, row sampleRow) {
 	_ = sampleRow{Name: "file"}
 	_ = row
 }
+
+func comparesInterfaces() {
+	var v any
+	_ = v == models.RunStatusRunning // want
+	_ = models.RunStatusRunning != v // want
+	switch v {
+	case models.NodeTypeAgent: // want
+	case "x", models.NodeTypeHumanGate: // want
+	}
+
+	type value interface{ any }
+	type status = models.RunStatus
+	var wrapped value
+	var typed status
+	_ = typed == wrapped // want
+
+	_ = v == string(models.RunStatusRunning)
+	_ = v == "x"
+	_ = v == nil
+	_ = v.(models.RunStatus) == models.RunStatusRunning
+	switch v.(type) {
+	case models.NodeType:
+	}
+	switch v {
+	case string(models.NodeTypeAgent):
+	}
+}
