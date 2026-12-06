@@ -9,6 +9,8 @@ import (
 	"io"
 	"maps"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 // ResumePrepared rebuilds only application inputs for a released workload.
@@ -156,20 +158,20 @@ func (m *Manager) Stop(ctx context.Context, id string, keep int) error {
 
 // RecoveryKind resolves the driver's persistence contract. An unavailable
 // gateway is an error, never permission to destroy a possibly stateful guest.
-func (m *Manager) RecoveryKind(ctx context.Context, id string) (string, error) {
+func (m *Manager) RecoveryKind(ctx context.Context, id string) (models.SandboxRecoveryKind, error) {
 	if m.gw == nil {
-		return "", fmt.Errorf("no gateway client")
+		return models.SandboxRecoveryKindUnset, fmt.Errorf("no gateway client")
 	}
 	driver, err := m.gw.Driver(ctx, id)
 	if err != nil {
-		return "", err
+		return models.SandboxRecoveryKindUnset, err
 	}
 	switch driver {
 	case "e2b":
-		return "snapshot", nil
+		return models.SandboxRecoveryKindSnapshot, nil
 	case "docker", "kubernetes":
-		return "files", nil
+		return models.SandboxRecoveryKindFiles, nil
 	default:
-		return "", fmt.Errorf("unsupported sandbox recovery driver %q", driver)
+		return models.SandboxRecoveryKindUnset, fmt.Errorf("unsupported sandbox recovery driver %q", driver)
 	}
 }

@@ -132,7 +132,7 @@ type acpProvider struct {
 	host    *mcp.Host
 	opts    Options
 	mgr     sandboxManager
-	backend AcpBackend
+	backend models.AcpBackend
 
 	// registry, when set, records each per-run node sandbox in the platform
 	// sandbox store so it shows up in the sandbox UI while the node runs.
@@ -343,7 +343,7 @@ type reactSession struct {
 	contextLost bool
 }
 
-func newBaseACPProvider(host *mcp.Host, opts Options, backend AcpBackend) ExecProvider {
+func newBaseACPProvider(host *mcp.Host, opts Options, backend models.AcpBackend) ExecProvider {
 	backend = NormalizeBackend(string(backend))
 	gw := opts.Gateway
 	if gw == nil {
@@ -411,7 +411,7 @@ func (c *acpProvider) emitStuckRetryNotice(req NodeReq, err error) {
 		Msg("agent stuck; retrying once in a fresh sandbox")
 	if c.emit != nil {
 		c.emit(req.RunID, req.NodeID, []models.AcpEvent{{
-			Kind:  "message",
+			Kind:  models.AcpKindMessage,
 			Title: prompts.Text(req.Language, prompts.RuntimeNoticeStuckTitle, nil),
 			Text:  prompts.Text(req.Language, prompts.RuntimeNoticeStuckText, prompts.Args{"Reason": err}),
 		}}, true)
@@ -427,7 +427,7 @@ func (c *acpProvider) emitRetryNotice(req NodeReq, attempt, max int, err error) 
 		Msg("retryable sandbox fault; retrying in a fresh sandbox")
 	if c.emit != nil {
 		c.emit(req.RunID, req.NodeID, []models.AcpEvent{{
-			Kind:  "message",
+			Kind:  models.AcpKindMessage,
 			Title: prompts.Text(req.Language, prompts.RuntimeNoticeFaultTitle, nil),
 			Text:  prompts.Text(req.Language, prompts.RuntimeNoticeFaultText, prompts.Args{"N": attempt, "Max": max, "Reason": err}),
 		}}, true)

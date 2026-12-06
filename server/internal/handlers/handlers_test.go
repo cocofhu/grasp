@@ -1499,8 +1499,8 @@ func TestHandlerDBErrorBranches(t *testing.T) {
 func TestAgentErrorBranches(t *testing.T) {
 	h := newHarness(t)
 	// Seed two agents to rename around.
-	_ = h.h.Agents.Save(services.Agent{AcpBackend: services.AcpBackendCursor, Name: "keep"})
-	_ = h.h.Agents.Save(services.Agent{AcpBackend: services.AcpBackendCursor, Name: "taken"})
+	_ = h.h.Agents.Save(services.Agent{AcpBackend: models.AcpBackendCursor, Name: "keep"})
+	_ = h.h.Agents.Save(services.Agent{AcpBackend: models.AcpBackendCursor, Name: "taken"})
 
 	// SaveAgent with a malformed body -> 400.
 	if w := h.do("PUT", "/api/agents/keep", "not-json"); w.Code != 400 {

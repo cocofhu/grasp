@@ -28,7 +28,7 @@ type TakeoverCurrent struct {
 	RunStatus models.RunStatus `json:"runStatus"`
 	NodeID    string           `json:"nodeId,omitempty"`
 	Iteration int              `json:"iteration,omitempty"`
-	Mode      string           `json:"mode,omitempty"`
+	Mode      models.NodeMode  `json:"mode,omitempty"`
 }
 
 // TakeoverError is a typed refusal of a takeover request.
@@ -51,7 +51,7 @@ type TakeoverResult struct {
 	RunID     string           `json:"runId"`
 	NodeID    string           `json:"nodeId"`
 	Iteration int              `json:"iteration"`
-	Mode      string           `json:"mode"`
+	Mode      models.NodeMode  `json:"mode"`
 	State     models.NodeState `json:"state"`
 }
 
@@ -224,7 +224,7 @@ func (e *Engine) TakeoverNode(runID, nodeID string, iteration int) (TakeoverResu
 	return res, nil
 }
 
-func visitMode(sr models.StateRun) string {
+func visitMode(sr models.StateRun) models.NodeMode {
 	if sr.IsManual() {
 		return models.NodeModeManual
 	}
@@ -344,7 +344,7 @@ func (e *Engine) seedTakeoverConversation(runID string, node *models.Node, iter 
 	if n := strings.TrimSpace(narration); n != "" && len(auto) == 0 {
 		text = n + "\n\n---\n" + text
 	}
-	opening := models.ReactMessage{Role: "agent", Text: text, At: time.Now().Format(time.RFC3339), Events: auto, ReplyMetadata: meta}
+	opening := models.ReactMessage{Role: models.ReactMessageRoleAgent, Text: text, At: time.Now().Format(time.RFC3339), Events: auto, ReplyMetadata: meta}
 	if len(auto) > 0 {
 		opening.Narration = strings.TrimSpace(narration)
 	}
@@ -493,7 +493,7 @@ func (e *Engine) forgetActivity(runID string) {
 // isActivityEvent filters ACP frames that count as node activity.
 func isActivityEvent(events []models.AcpEvent) bool {
 	for _, ev := range events {
-		if ev.Kind == "message" || ev.Kind == "tool_call" {
+		if ev.Kind == models.AcpKindMessage || ev.Kind == models.AcpKindToolCall {
 			return true
 		}
 	}
@@ -511,7 +511,7 @@ var stateRunTakeoverCols = []string{"mode", "taken_over_at"}
 func autoPhaseEvents(events []models.AcpEvent) []models.AcpEvent {
 	out := make([]models.AcpEvent, 0, len(events))
 	for _, ev := range events {
-		if ev.Kind == "prompt" {
+		if ev.Kind == models.AcpKindPrompt {
 			continue
 		}
 		out = append(out, ev)

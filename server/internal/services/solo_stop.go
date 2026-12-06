@@ -71,10 +71,10 @@ func (s *SoloService) finishStop(row models.SoloSession) {
 		}
 		status := models.SoloStatusStopping
 		if sb, getErr := s.sbx.Get(row.SandboxID); getErr == nil {
-			if sb.Status == "stopped" && sb.RecoveryPhase == "" {
+			if sb.Status == models.SandboxStatusStopped && sb.RecoveryPhase == models.SandboxRecoveryPhaseUnset {
 				status = models.SoloStatusStopped
 			}
-			if sb.Status == "running" {
+			if sb.Status == models.SandboxStatusRunning {
 				status = models.SoloStatusRunning
 			}
 		}
@@ -85,7 +85,7 @@ func (s *SoloService) finishStop(row models.SoloSession) {
 		s.publishStatus(row.ID)
 		return
 	}
-	s.db.Model(&models.SoloSession{}).Where("id = ? AND status IN ?", row.ID, []string{models.SoloStatusRunning, models.SoloStatusStopping, models.SoloStatusStopped}).Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
+	s.db.Model(&models.SoloSession{}).Where("id = ? AND status IN ?", row.ID, []models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopping, models.SoloStatusStopped}).Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
 	s.appendSystem(row.ID, prompts.StatusStoppedSaved, nil)
 	s.publishStatus(row.ID)
 }
@@ -157,7 +157,7 @@ func (s *SoloService) finishResume(row models.SoloSession) {
 			if !warm && s.hasDialogue(row.ID) {
 				updates["resume_context_pending"] = true
 			}
-			s.db.Model(&models.SoloSession{}).Where("id = ? AND status IN ?", row.ID, []string{models.SoloStatusStarting, models.SoloStatusRunning}).Updates(updates)
+			s.db.Model(&models.SoloSession{}).Where("id = ? AND status IN ?", row.ID, []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).Updates(updates)
 			s.appendSystem(row.ID, prompts.StatusResumed, nil)
 			s.publishStatus(row.ID)
 			return

@@ -655,7 +655,7 @@ func (h *Host) ReadArtifact(runID, token, name string) (string, error) {
 	if records, ok := h.store.(interface {
 		GetRecord(string, string) (models.Artifact, bool)
 	}); ok {
-		if a, found := records.GetRecord(runID, name); found && (a.Kind == "image" || a.Kind == "video" || a.Kind == "audio" || a.Kind == "pdf" || a.Kind == "file") {
+		if a, found := records.GetRecord(runID, name); found && (a.Kind == models.ArtifactKindImage || a.Kind == models.ArtifactKindVideo || a.Kind == models.ArtifactKindAudio || a.Kind == models.ArtifactKindPDF || a.Kind == models.ArtifactKindFile) {
 			encoded, err := json.Marshal(models.ArtifactAttachment{ArtifactID: a.ID, Revision: a.Revision, Name: a.Name, Kind: a.Kind, MimeType: a.MimeType, SizeBytes: a.SizeBytes})
 			return string(encoded), err
 		}

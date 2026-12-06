@@ -80,7 +80,7 @@ func (s *ConversationHistoryService) sessionForRun(l lang.Tag, runID string) (*m
 		return nil, unavailable
 	}
 	sb, ok := s.binding(runID)
-	if !ok || sb.RunID != runID || sb.Purpose != SandboxPurposeSolo || sb.ThreadID == "" {
+	if !ok || sb.RunID != runID || sb.Purpose != models.SandboxPurposeSolo || sb.ThreadID == "" {
 		return nil, unavailable
 	}
 	var session models.SoloSession
@@ -314,7 +314,7 @@ func conversationMessage(l lang.Tag, row models.SoloMessage) mcp.ConversationHis
 		images[i].Data = ""
 	}
 	reply := replyOf(l, row.Events)
-	return mcp.ConversationHistoryMessage{ID: row.ID, Role: row.Role, Content: soloHistoryContent(l, row), Status: row.Status, Files: row.Files,
+	return mcp.ConversationHistoryMessage{ID: row.ID, Role: string(row.Role), Content: soloHistoryContent(l, row), Status: string(row.Status), Files: row.Files,
 		Error: row.Error, Images: images, CreatedAt: row.CreatedAt, ToolResults: conversationTools(reply), Steers: reply.Steers()}
 }
 
@@ -514,7 +514,7 @@ func (s *SoloService) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID,
 		reply := replyOf(l, row.Events)
 		content := historyExcerpt(l, strings.TrimSpace(soloHistoryContent(l, row)), min(budget-200, 8000), ownHistoryTool)
 		role := prompts.Text(l, prompts.SoloRoleUser, nil)
-		if row.Role == "assistant" {
+		if row.Role == models.SoloMessageRoleAssistant {
 			role = prompts.Text(l, prompts.SoloRoleAssistant, nil)
 			part.WriteString(renderSteers(l, reply.Steers(), min(budget/4, 4000)))
 		}
@@ -528,7 +528,7 @@ func (s *SoloService) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID,
 			}
 			part.WriteString(prompts.Text(l, prompts.SoloAttachment, attachment))
 		}
-		if row.Status == "failed" || row.Status == "stopped" {
+		if row.Status == models.SoloMessageStatusFailed || row.Status == models.SoloMessageStatusStopped {
 			part.WriteString(prompts.Text(l, prompts.SoloTurnStatus, prompts.Args{"Status": row.Status, "Error": row.Error}))
 		}
 		tools := conversationTools(reply)

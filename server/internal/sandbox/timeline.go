@@ -12,7 +12,7 @@ import (
 // ChatStep is one entry of the open row's timeline: a run of thought or
 // narration text, or a pointer into ToolCalls.
 type ChatStep struct {
-	Kind      string // thought|message|tool|steer
+	Kind      models.AcpPartKind
 	Text      string
 	ImageURLs []string
 	Tool      int
@@ -35,8 +35,8 @@ const (
 
 // addText appends a thought/message chunk, extending the last step when it is
 // of the same kind.
-func (r *ChatResult) addText(kind, text string) {
-	if n := len(r.Timeline); n > 0 && r.Timeline[n-1].Kind == kind && !(kind == "message" && r.paragraph) {
+func (r *ChatResult) addText(kind models.AcpPartKind, text string) {
+	if n := len(r.Timeline); n > 0 && r.Timeline[n-1].Kind == kind && !(kind == models.AcpPartMessage && r.paragraph) {
 		r.Timeline[n-1].Text += text
 		return
 	}
@@ -50,7 +50,7 @@ func (r *ChatResult) addMessage(text string) {
 		r.Narration = strings.TrimRight(r.Narration, "\n") + "\n\n"
 	}
 	r.Narration += text
-	r.addText("message", text)
+	r.addText(models.AcpPartMessage, text)
 	r.paragraph = false
 }
 
@@ -76,7 +76,7 @@ func (r *ChatResult) addSteer(data json.RawMessage) {
 }
 
 func (r *ChatResult) addTool(idx int) {
-	r.Timeline = append(r.Timeline, ChatStep{Kind: "tool", Tool: idx})
+	r.Timeline = append(r.Timeline, ChatStep{Kind: models.AcpPartTool, Tool: idx})
 }
 
 // timelineStepIndexes picks which timeline entries to report. At most
@@ -86,13 +86,13 @@ func (r *ChatResult) timelineStepIndexes() []int {
 	lastMsg := -1
 	eligible := make([]int, 0, len(r.Timeline))
 	for i, st := range r.Timeline {
-		if st.Kind == "tool" {
+		if st.Kind == models.AcpPartTool {
 			if st.Tool < 0 || st.Tool >= len(r.ToolCalls) {
 				continue
 			}
 		} else if strings.TrimSpace(st.Text) == "" {
 			continue
-		} else if st.Kind == "message" {
+		} else if st.Kind == models.AcpPartMessage {
 			lastMsg = i
 		}
 		eligible = append(eligible, i)
@@ -120,7 +120,7 @@ func (r *ChatResult) timelineEvent(t int) *models.AcpEvent {
 	budget := maxTimelineText
 	for _, i := range indexes {
 		st := r.Timeline[i]
-		if st.Kind == "tool" {
+		if st.Kind == models.AcpPartTool {
 			p := toolPart(r.ToolCalls[st.Tool])
 			budget -= len(p.Summary) + len(p.Input) + len(p.Output)
 			if budget < 0 {
@@ -148,7 +148,7 @@ func toolPart(tc ACPToolCall) models.AcpPart {
 		title = tc.ID
 	}
 	return models.AcpPart{
-		Kind:    "tool",
+		Kind:    models.AcpPartTool,
 		Title:   title,
 		Status:  tc.Status,
 		Summary: ToolSummary(tc.RawInput),

@@ -40,9 +40,9 @@ type githubDiscussion struct {
 var errDiscussionNotFound = &githubError{Code: githubErrNotFound, TextCode: apperr.GitHubDiscussionNotFound, Msg: "GitHub Discussion not found or repository not visible"}
 
 func (d githubDiscussion) item(target githubTarget) githubItem {
-	state := "open"
+	state := models.ReferenceStateOpen
 	if d.Closed {
-		state = "closed"
+		state = models.ReferenceStateClosed
 	}
 	return githubItem{Kind: models.ReferenceKindGitHubDiscussion, Target: target.String(), Title: d.Title, State: state,
 		URL: target.URL(models.ReferenceKindGitHubDiscussion), Comments: d.Comments.TotalCount, UpdatedAt: d.UpdatedAt,

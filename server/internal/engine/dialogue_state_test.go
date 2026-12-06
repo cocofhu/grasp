@@ -232,7 +232,7 @@ func sendAndSettle(t *testing.T, eng *Engine, runID, text string) (DialogueState
 	return st, ""
 }
 
-func assertEnded(t *testing.T, st DialogueState, turnID, outcome string) *DialogueRow {
+func assertEnded(t *testing.T, st DialogueState, turnID string, outcome models.ReplyOutcome) *DialogueRow {
 	t.Helper()
 	tr := findTurn(st, turnID)
 	row := turnReply(st, turnID)

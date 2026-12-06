@@ -140,8 +140,10 @@ func TestLiveEventNormalizeClipsAndDefaults(t *testing.T) {
 
 func TestNextLiveState(t *testing.T) {
 	type tc struct {
-		cur, op, want string
-		dup, fail     bool
+		cur       LiveState
+		op        LiveOp
+		want      LiveState
+		dup, fail bool
 	}
 	cases := []tc{
 		{"", LiveOpGenerate, LiveStateGenerating, false, false},
@@ -192,7 +194,7 @@ func TestNextLiveState(t *testing.T) {
 }
 
 func TestCheckLiveReport(t *testing.T) {
-	good := [][2]string{
+	good := [][2]LiveState{
 		{LiveStateGenerating, LiveStateReady}, {LiveStateRefining, LiveStateReady}, {LiveStateReady, LiveStateReady},
 		{LiveStateAccepting, LiveStateAccepted}, {LiveStateDiscarding, LiveStateDiscarded},
 		{LiveStateGenerating, LiveStateFailed}, {LiveStateGenerating, LiveStateDone}, {LiveStateReady, LiveStateDiscarded},
@@ -204,7 +206,7 @@ func TestCheckLiveReport(t *testing.T) {
 			t.Errorf("%s→%s: %v", g[0], g[1], err)
 		}
 	}
-	bad := [][2]string{
+	bad := [][2]LiveState{
 		{LiveStateReady, LiveStateAccepted}, {LiveStateAccepted, LiveStateReady}, {LiveStateReady, "weird"},
 		{LiveStateReady, LiveStateDone},
 	}
@@ -216,7 +218,7 @@ func TestCheckLiveReport(t *testing.T) {
 }
 
 func TestLiveStateOpen(t *testing.T) {
-	for st, want := range map[string]bool{
+	for st, want := range map[LiveState]bool{
 		LiveStateGenerating: true, LiveStateReady: true, LiveStateFailed: true,
 		LiveStateAccepted: false, LiveStateDiscarded: false, LiveStateDone: false,
 	} {
@@ -312,7 +314,7 @@ func TestRenderLiveEvent(t *testing.T) {
 		{Op: LiveOpDiscard, SID: "sid001"},
 		{Op: LiveOpMountFailed, SID: "sid001", Error: "boom"},
 	} {
-		if out := RenderLiveEvent(lang.ZH, ev, sess); !strings.Contains(out, "op: "+ev.Op) {
+		if out := RenderLiveEvent(lang.ZH, ev, sess); !strings.Contains(out, "op: "+string(ev.Op)) {
 			t.Errorf("%s render:\n%s", ev.Op, out)
 		}
 	}
@@ -435,13 +437,13 @@ func TestLiveMarksRejectInvalidShapes(t *testing.T) {
 	if _, err := NormalizeLiveMarks(make([]LiveMark, 9)); err == nil {
 		t.Fatal("more than eight marks should be rejected")
 	}
-	for _, op := range []string{LiveOpAccept, LiveOpDiscard, LiveOpSteer, LiveOpMountFailed} {
+	for _, op := range []LiveOp{LiveOpAccept, LiveOpDiscard, LiveOpSteer, LiveOpMountFailed} {
 		ev := LiveEvent{Op: op, SID: "mark01", Variant: 1, Prompt: "要求", Marks: []LiveMark{{Kind: "note", Points: []LivePoint{{}}, Text: "改这里"}}}
 		if err := ev.Normalize(lang.ZH); err == nil {
 			t.Fatalf("unsupported op %s accepted marks", op)
 		}
 	}
-	for _, op := range []string{LiveOpGenerate, LiveOpRefine} {
+	for _, op := range []LiveOp{LiveOpGenerate, LiveOpRefine} {
 		ev := LiveEvent{Op: op, SID: "mark01", Element: liveEl(), Variant: 1, Marks: []LiveMark{{Kind: "draw", Points: []LivePoint{{}, {X: 1}}}}}
 		if err := ev.Normalize(lang.ZH); err == nil {
 			t.Fatalf("%s needs a description when drawn mark has no text", op)
@@ -463,12 +465,12 @@ func TestLivePointJSONRequiresBothNumericCoordinates(t *testing.T) {
 }
 
 func TestAdditionalLiveActions(t *testing.T) {
-	for _, action := range []string{"animate", "delight", "overdrive"} {
+	for _, action := range []LiveAction{"animate", "delight", "overdrive"} {
 		ev := LiveEvent{Op: LiveOpGenerate, SID: "action01", Element: liveEl(), Action: action}
 		if err := ev.Normalize(lang.ZH); err != nil {
 			t.Fatalf("action %s rejected: %v", action, err)
 		}
-		if LiveActionLabel(lang.ZH, action) == action {
+		if LiveActionLabel(lang.ZH, action) == string(action) {
 			t.Fatalf("action %s has no label", action)
 		}
 	}

@@ -85,10 +85,10 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 	fail := func(err error) {
 		log.Warn().Err(err).Str("name", name).Uint("id", id).Msg("agent sandbox start failed")
 		s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-			"status": "error", "error": failureText(s.Language(id), err), "cleanup_pending": true, "updated_at": time.Now(),
+			"status": models.SandboxStatusError, "error": failureText(s.Language(id), err), "cleanup_pending": true, "updated_at": time.Now(),
 		})
 		if extra.Resident {
-			s.releaseSandboxScope(SandboxPurposeSolo, runID, "solo_sandbox_failed")
+			s.releaseSandboxScope(models.SandboxPurposeSolo, runID, "solo_sandbox_failed")
 		}
 		if extra.OnFail != nil {
 			extra.OnFail(err)
@@ -139,7 +139,7 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 	res := s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
 		"model_binding_fingerprint": modelFingerprint,
 		"git_bindings_fingerprint":  gitBindingsFingerprint(gitCredentials),
-		"status":                    "running", "name": sb.Name, "host": sb.Host, "acp_port": sb.Port,
+		"status":                    models.SandboxStatusRunning, "name": sb.Name, "host": sb.Host, "acp_port": sb.Port,
 		"code_server_port": sb.CodeServerPort, "error": "", "home_dir": home,
 		"last_active_at": activeAt, "model_active_at": activeAt, "updated_at": activeAt,
 	})
@@ -148,7 +148,7 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 		sb.Destroy(context.Background())
 		_ = os.RemoveAll(home)
 		if extra.Resident {
-			s.releaseSandboxScope(SandboxPurposeSolo, runID, "solo_sandbox_removed")
+			s.releaseSandboxScope(models.SandboxPurposeSolo, runID, "solo_sandbox_removed")
 			if extra.OnFail != nil {
 				extra.OnFail(fmt.Errorf("sandbox record removed during start"))
 			}

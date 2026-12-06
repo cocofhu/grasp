@@ -165,7 +165,7 @@ func (h *Handlers) PublicAppPreviewModelCatalog(c *gin.Context) {
 	}
 	var agent services.Agent
 	var found bool
-	if sb.Purpose == services.SandboxPurposeSolo {
+	if sb.Purpose == models.SandboxPurposeSolo {
 		agent, found = h.previewModelAgent(sb.Profile)
 	} else {
 		agent, found = h.visitModelAgent(link.RunID, link.NodeID)
@@ -193,7 +193,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
-	solo := sb.Purpose == services.SandboxPurposeSolo
+	solo := sb.Purpose == models.SandboxPurposeSolo
 	if !solo {
 		state, active := h.workflowPreviewDialogue(link.RunID, link.NodeID)
 		if !active || state.Iteration != link.Iteration {
@@ -237,7 +237,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 }
 
 func (h *Handlers) mainPreviewModel(link *models.GateShareLink, sb models.Sandbox) (services.VisitModelChoice, error) {
-	if sb.Purpose == services.SandboxPurposeSolo {
+	if sb.Purpose == models.SandboxPurposeSolo {
 		if h.Solo == nil {
 			return services.VisitModelChoice{}, errSoloUnavailable
 		}

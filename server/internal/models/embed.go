@@ -2,21 +2,12 @@ package models
 
 import "time"
 
-// Embed credential kinds. A session embed acts as the logged-in user who
-// issued the ticket; a share embed acts within one gate/review share link.
-const (
-	EmbedKindSession    = "session"
-	EmbedKindShare      = "share"
-	EmbedKindSolo       = "solo"
-	EmbedKindAppPreview = "app-preview"
-)
-
 // EmbedTicket is a one-shot credential placed in the preview page URL
 // fragment. Only its hash is stored; redemption sets ConsumedAt.
 type EmbedTicket struct {
 	ID             uint       `gorm:"primaryKey" json:"-"`
 	TicketHash     string     `gorm:"uniqueIndex;size:64;not null" json:"-"`
-	Kind           string     `gorm:"size:16;not null" json:"-"`
+	Kind           EmbedKind  `gorm:"size:16;not null" json:"-"`
 	RunID          string     `gorm:"index;size:64;not null" json:"-"`
 	NodeID         string     `gorm:"size:128;not null" json:"-"`
 	Username       string     `gorm:"size:128" json:"-"`
@@ -33,7 +24,7 @@ type EmbedTicket struct {
 type EmbedSession struct {
 	ID             uint      `gorm:"primaryKey" json:"-"`
 	TokenHash      string    `gorm:"uniqueIndex;size:64;not null" json:"-"`
-	Kind           string    `gorm:"size:16;not null" json:"-"`
+	Kind           EmbedKind `gorm:"size:16;not null" json:"-"`
 	RunID          string    `gorm:"index;size:64;not null" json:"-"`
 	NodeID         string    `gorm:"size:128;not null" json:"-"`
 	Username       string    `gorm:"size:128" json:"-"`

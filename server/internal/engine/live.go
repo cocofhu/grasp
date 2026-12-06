@@ -78,7 +78,7 @@ func (e *Engine) LiveSessions(runID, nodeID string, openOnly bool) []models.Live
 	var out []models.LiveSession
 	q := e.db.Where("run_id = ? AND node_id = ?", runID, nodeID)
 	if openOnly {
-		q = q.Where("state NOT IN ?", []string{models.LiveStateAccepted, models.LiveStateDiscarded, models.LiveStateDone})
+		q = q.Where("state NOT IN ?", []models.LiveState{models.LiveStateAccepted, models.LiveStateDiscarded, models.LiveStateDone})
 	}
 	if err := q.Order("created_at desc").Limit(50).Find(&out).Error; err != nil {
 		log.Warn().Err(err).Str("run", runID).Str("node", nodeID).Msg("list live sessions")
@@ -144,7 +144,7 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 	if e.IsHalted() {
 		return nil, errServerHalting
 	}
-	if strings.TrimSpace(ev.Op) == models.LiveOpGenerate && strings.TrimSpace(ev.Scope) == "page" && strings.TrimSpace(ev.Prompt) == "" && (len(images) > 0 || len(annotations) > 0) {
+	if strings.TrimSpace(string(ev.Op)) == string(models.LiveOpGenerate) && strings.TrimSpace(string(ev.Scope)) == string(models.LiveScopePage) && strings.TrimSpace(ev.Prompt) == "" && (len(images) > 0 || len(annotations) > 0) {
 		ev.Prompt = prompts.Text(l, prompts.LiveAttachmentsDefaultPrompt, nil)
 	}
 	if err := ev.Normalize(l); err != nil {
@@ -182,10 +182,10 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 			return nil, prompts.NewError(prompts.LiveSidTaken, nil)
 		}
 	}
-	state := ""
+	state := models.LiveStateUnset
 	if cur != nil {
 		state = cur.State
-		if ev.Op == models.LiveOpSteer && cur.Mode != "steer" {
+		if ev.Op == models.LiveOpSteer && cur.Mode != models.LiveSessionModeSteer {
 			return nil, prompts.NewError(prompts.LiveSteerReuse, nil)
 		}
 		if ev.Op == models.LiveOpAccept && cur.State == models.LiveStateFailed {
@@ -202,7 +202,7 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 				return nil, prompts.NewError(prompts.LiveVariantMissing, nil)
 			}
 		}
-		if ev.Op == models.LiveOpDiscard && cur.Mode == "steer" && cur.State == models.LiveStateFailed {
+		if ev.Op == models.LiveOpDiscard && cur.Mode == models.LiveSessionModeSteer && cur.State == models.LiveStateFailed {
 			// Steer has no original-version wrapper to restore. Dismiss only the
 			// failed request; keep its partial edits for the human to review.
 			cur.State = models.LiveStateDiscarded
@@ -232,7 +232,7 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 	}
 	if cur == nil && ev.Op != models.LiveOpSteer {
 		for _, o := range e.LiveSessions(runID, nodeID, true) {
-			if o.Mode != "steer" && !(ev.Replace && o.State == models.LiveStateDiscarding) {
+			if o.Mode != models.LiveSessionModeSteer && !(ev.Replace && o.State == models.LiveStateDiscarding) {
 				return nil, prompts.NewError(prompts.LiveOpenSession, prompts.Args{"Summary": o.Summary})
 			}
 		}
@@ -247,16 +247,16 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 		}
 		switch ev.Op {
 		case models.LiveOpInsert:
-			sess.Mode = "insert"
+			sess.Mode = models.LiveSessionModeInsert
 		case models.LiveOpSteer:
-			sess.Mode = "steer"
+			sess.Mode = models.LiveSessionModeSteer
 		default:
-			sess.Mode = "replace"
+			sess.Mode = models.LiveSessionModeReplace
 		}
 		if ev.Element != nil {
 			sess.Selector = ev.Element.Selector
 			sess.Summary = models.LiveSummary(l, ev.Element)
-		} else if ev.Scope == "page" {
+		} else if ev.Scope == models.LiveScopePage {
 			sess.Summary = prompts.Text(l, prompts.LivePageCandidates, nil)
 		}
 	} else {
@@ -350,7 +350,7 @@ func (e *Engine) reactReplyLiveCtx(owner, runID, nodeID, clientMessageID, text s
 		if err != nil {
 			return err
 		}
-		if sess != nil && (!sess.Open() || sess.Mode == "steer") {
+		if sess != nil && (!sess.Open() || sess.Mode == models.LiveSessionModeSteer) {
 			sess = nil
 		}
 	}
@@ -456,7 +456,7 @@ func (e *Engine) discardIdleLiveForReplace(owner, runID, nodeID, sid string) err
 	}
 	var idle []string
 	for _, s := range e.LiveSessions(runID, nodeID, true) {
-		if s.Mode == "steer" {
+		if s.Mode == models.LiveSessionModeSteer {
 			continue
 		}
 		switch s.State {
@@ -478,7 +478,7 @@ func (e *Engine) discardIdleLiveForReplace(owner, runID, nodeID, sid string) err
 func (e *Engine) DiscardAllLiveAs(owner, runID, nodeID string) (int, error) {
 	n := 0
 	for _, s := range e.LiveSessions(runID, nodeID, true) {
-		if s.State == models.LiveStateDiscarding || (s.Mode == "steer" && s.State != models.LiveStateFailed) {
+		if s.State == models.LiveStateDiscarding || (s.Mode == models.LiveSessionModeSteer && s.State != models.LiveStateFailed) {
 			continue
 		}
 		if _, err := e.ReactLiveAs(owner, runID, nodeID, models.LiveEvent{Op: models.LiveOpDiscard, SID: s.ID}); err != nil {
@@ -494,7 +494,7 @@ func (e *Engine) DiscardAllLiveAs(owner, runID, nodeID string) (int, error) {
 func (e *Engine) ApplyLiveReport(runID, nodeID string, u mcp.LiveReport) (*models.LiveSession, error) {
 	l := e.nodeLanguageOf(runID, nodeID)
 	u.SID = strings.TrimSpace(u.SID)
-	u.State = strings.TrimSpace(u.State)
+	u.State = models.LiveState(strings.TrimSpace(string(u.State)))
 	if !models.ValidLiveSID(u.SID) {
 		return nil, prompts.NewError(prompts.LiveReportSidInvalid, nil)
 	}
@@ -535,7 +535,7 @@ func (e *Engine) ApplyLiveReport(runID, nodeID string, u mcp.LiveReport) (*model
 	if err := models.CheckLiveReport(sess.State, u.State); err != nil {
 		return nil, err
 	}
-	if u.State == models.LiveStateDone && sess.Mode != "steer" {
+	if u.State == models.LiveStateDone && sess.Mode != models.LiveSessionModeSteer {
 		return nil, prompts.NewError(prompts.LiveReportCandidatesReady, nil)
 	}
 	if u.State == models.LiveStateRefining {
@@ -588,14 +588,14 @@ func (e *Engine) ApplyLiveReport(runID, nodeID string, u mcp.LiveReport) (*model
 // liveReadyVariantsError also guards recovery after a turn without live_update.
 // Count is the initial generation request; refine(count) means additional
 // variants, so an existing session's refined list may exceed that initial count.
-func liveReadyVariantsError(sess *models.LiveSession, fromState string) error {
-	if sess.Mode == "steer" {
+func liveReadyVariantsError(sess *models.LiveSession, fromState models.LiveState) error {
+	if sess.Mode == models.LiveSessionModeSteer {
 		return nil
 	}
 	if len(sess.Variants) == 0 {
 		return prompts.NewError(prompts.LiveReadyNeedsVariants, nil)
 	}
-	if sess.Mode != "replace" || sess.Selector != "" {
+	if sess.Mode != models.LiveSessionModeReplace || sess.Selector != "" {
 		return nil
 	}
 	if fromState == models.LiveStateFailed {
@@ -658,8 +658,8 @@ func (e *Engine) settleLiveAfterTurn(runID, nodeID, sid string, interrupted bool
 }
 
 // settleLiveState is the pure decision behind settleLiveAfterTurn.
-func settleLiveState(l lang.Tag, sess *models.LiveSession, present, scanned, interrupted bool) (string, string) {
-	if sess.Mode == "steer" && interrupted {
+func settleLiveState(l lang.Tag, sess *models.LiveSession, present, scanned, interrupted bool) (models.LiveState, string) {
+	if sess.Mode == models.LiveSessionModeSteer && interrupted {
 		return models.LiveStateFailed, prompts.Text(l, prompts.LiveSteerInterrupted, nil)
 	}
 	if !scanned {
@@ -667,7 +667,7 @@ func settleLiveState(l lang.Tag, sess *models.LiveSession, present, scanned, int
 	}
 	switch sess.State {
 	case models.LiveStateGenerating, models.LiveStateRefining:
-		if sess.Mode == "steer" {
+		if sess.Mode == models.LiveSessionModeSteer {
 			return models.LiveStateDone, ""
 		}
 		if present && !interrupted && len(sess.Variants) > 0 {

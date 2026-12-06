@@ -497,7 +497,7 @@ func sealReplyOutcome(m *models.ReactMessage, err error) {
 		m.Error = err.Error()
 		return
 	}
-	m.Outcome = models.ReplyOutcome(*m)
+	m.Outcome = models.ReplyOutcomeOf(*m)
 }
 
 // hasDialogueContent is false for watchdog heartbeats, which carry no reply.

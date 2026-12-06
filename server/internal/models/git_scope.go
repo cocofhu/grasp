@@ -13,6 +13,12 @@ import (
 // ErrGitScope rejects a repository address that cannot scope a credential.
 var ErrGitScope = errors.New("invalid Git repository scope")
 
+const (
+	gitSchemeHTTP  = "http"
+	gitSchemeHTTPS = "https"
+	gitSchemeSSH   = "ssh"
+)
+
 // NormalizeGitScope accepts host and repository scopes. It rejects credentials
 // embedded in URLs, ambiguous URL components, and control/space characters so
 // the scope can safely travel in the sandbox's line-based manifest.
@@ -42,11 +48,11 @@ func NormalizeGitScope(raw string) (string, error) {
 		return normalizeGitScopeHost(scope)
 	}
 	u, err := url.Parse(scope)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "ssh") || u.Opaque != "" || u.Path != "" && u.Path != "/" && !gitScopePath(strings.TrimPrefix(u.Path, "/")) {
+	if err != nil || (u.Scheme != gitSchemeHTTP && u.Scheme != gitSchemeHTTPS && u.Scheme != gitSchemeSSH) || u.Opaque != "" || u.Path != "" && u.Path != "/" && !gitScopePath(strings.TrimPrefix(u.Path, "/")) {
 		return bad()
 	}
 	if u.User != nil {
-		if u.Scheme != "ssh" || !gitScopeUser(u.User.Username()) {
+		if u.Scheme != gitSchemeSSH || !gitScopeUser(u.User.Username()) {
 			return bad()
 		}
 		if _, password := u.User.Password(); password {

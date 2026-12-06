@@ -116,7 +116,7 @@ func TestSoloExecutionSnapshotSurvivesSelectionChangesAndFailures(t *testing.T) 
 				}
 				return false
 			})
-			if reply.Status != status || !reflect.DeepEqual(reply.Execution, execution) {
+			if string(reply.Status) != status || !reflect.DeepEqual(reply.Execution, execution) {
 				t.Fatalf("persisted status/execution = %s %+v", reply.Status, reply.Execution)
 			}
 			if err := db.Model(&models.ModelConfiguration{}).Where("id = ?", "sandbox-fixture").Update("backend", "claude_code").Error; err != nil {
@@ -133,7 +133,7 @@ func TestSoloExecutionSnapshotSurvivesSelectionChangesAndFailures(t *testing.T) 
 func TestSoloExecutionSnapshotUsesActualPreparedPrimary(t *testing.T) {
 	solo, sbx, _, _ := newSoloFixture(t, 0, 3)
 	row := &models.SoloSession{AgentName: "agentA", CurrentModelSet: true, CurrentConfigurationID: "sandbox-fixture", CurrentReasoningEffort: "high"}
-	sbx.live[41] = &liveSandbox{prepared: &preparedAgentContainer{backend: runtime.BackendCodex,
+	sbx.live[41] = &liveSandbox{prepared: &preparedAgentContainer{backend: models.AcpBackendCodex,
 		spec: sandbox.Spec{Env: map[string]string{runtime.EnvACPBridgeModel: "actual-applied-primary"}}}}
 	actual := solo.turnExecutionSnapshot(row, 41, time.Now())
 	if actual.Backend != "codex" || actual.ModelID != "actual-applied-primary" || actual.ReasoningEffort != "high" {

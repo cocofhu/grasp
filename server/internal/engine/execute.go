@@ -462,7 +462,7 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 
 // recordDroppedOutcomeUsage ledgers tokens spent by a node whose late outcome is
 // discarded (cancelled/failed run, lost ownership); StateRun is left untouched.
-func (e *Engine) recordDroppedOutcomeUsage(c *execCtx, node *models.Node, o nodeOutcome, status string) {
+func (e *Engine) recordDroppedOutcomeUsage(c *execCtx, node *models.Node, o nodeOutcome, status models.TokenLedgerStatus) {
 	e.recordTokenUsage(tokenledger.Entry{
 		RunID: c.run.ID, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName, RunTitle: c.run.Title,
 		NodeID: node.ID, NodeType: string(node.Type), Phase: models.TokenLedgerPhaseProduction,

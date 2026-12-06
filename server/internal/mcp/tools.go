@@ -282,11 +282,11 @@ func parseFormFields(v any) []models.ReactFormField {
 		if name == "" || label == "" {
 			continue
 		}
-		typ := strings.ToLower(strings.TrimSpace(asString(m["type"])))
+		typ := models.FormFieldType(strings.ToLower(strings.TrimSpace(asString(m["type"]))))
 		switch typ {
-		case "", "text":
-			typ = "text"
-		case "url":
+		case models.FormFieldTypeUnset, models.FormFieldTypeText:
+			typ = models.FormFieldTypeText
+		case models.FormFieldTypeURL:
 			// ok
 		default:
 			continue // reject password and other types

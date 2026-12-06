@@ -309,7 +309,7 @@ func (s *ProjectService) Delete(id string) error {
 func (s *ProjectService) ActiveSessions(id string) ([]models.SoloSession, error) {
 	id = strings.TrimSpace(id)
 	var rows []models.SoloSession
-	err := s.db.Where("status IN ?", []string{models.SoloStatusStarting, models.SoloStatusRunning}).
+	err := s.db.Where("status IN ?", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
 		Order("updated_at desc").Find(&rows).Error
 	if err != nil {
 		return nil, err

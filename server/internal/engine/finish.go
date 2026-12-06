@@ -312,13 +312,13 @@ func logDB(res *gorm.DB, runID, op string) {
 	}
 }
 
-func inferType(v any) string {
+func inferType(v any) models.RunVariableType {
 	switch v.(type) {
 	case bool:
-		return "bool"
+		return models.RunVariableTypeBool
 	case int, int64, float64:
-		return "int"
+		return models.RunVariableTypeInt
 	default:
-		return "string"
+		return models.RunVariableTypeString
 	}
 }

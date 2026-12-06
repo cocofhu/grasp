@@ -69,7 +69,7 @@ func (e *Engine) upstreamHandoff(c *execCtx, node *models.Node) *models.Upstream
 	}
 	return &models.UpstreamHandoff{
 		NodeID: src, Label: label, Text: text,
-		Source: str(sr.Outputs[models.OutputHandoffSource]), Status: string(sr.Status),
+		Source: models.HandoffSource(str(sr.Outputs[models.OutputHandoffSource])), Status: sr.Status,
 	}
 }
 
@@ -138,7 +138,7 @@ func ensureHandoff(c *execCtx, node *models.Node, oc *nodeOutcome) {
 		oc.outputs = map[string]any{}
 	}
 	oc.outputs[models.OutputHandoff] = platformHandoff(node.EffectiveLanguage(), oc)
-	oc.outputs[models.OutputHandoffSource] = models.HandoffSourcePlatform
+	oc.outputs[models.OutputHandoffSource] = string(models.HandoffSourcePlatform)
 }
 
 // platformHandoff stands in for a handoff the node did not write, in the

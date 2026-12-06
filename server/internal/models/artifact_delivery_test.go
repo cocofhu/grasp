@@ -56,7 +56,7 @@ func TestDeliveredFilesRehydrateTheOriginalTurnAndVisit(t *testing.T) {
 	if len(transcript.Messages[1].Files) != 1 || len(transcript.Messages[2].Files) != 1 || transcript.Messages[2].Files[0].Revision != 2 {
 		t.Fatalf("turn files=%+v", transcript.Messages)
 	}
-	if models.ReplyOutcome(transcript.Messages[2]) != models.OutcomeOK {
+	if models.ReplyOutcomeOf(transcript.Messages[2]) != models.OutcomeOK {
 		t.Fatal("file-only reply was empty")
 	}
 }

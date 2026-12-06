@@ -91,11 +91,11 @@ func TestBuildModelStatsDemoScenes(t *testing.T) {
 	t.Run("s2_unknown_qualifies_with_other", func(t *testing.T) {
 		totals := map[string]*tokenModelAgg{}
 		for i := 0; i < 12; i++ {
-			totals[fmt.Sprintf("m%02d", i)] = &tokenModelAgg{total: int64(100 - i), source: models.TokenUsageSourceUpstream}
+			totals[fmt.Sprintf("m%02d", i)] = &tokenModelAgg{total: int64(100 - i), source: string(models.TokenUsageSourceUpstream)}
 		}
 		// Unknown + filled bridge totals high enough to enter Top10 independently.
-		totals[models.TokenUsageModelUnknown] = &tokenModelAgg{total: 95, source: models.TokenUsageSourceUnknown}
-		totals["bridge-m"] = &tokenModelAgg{total: 94, filled: true, source: models.TokenUsageSourceBridge}
+		totals[models.TokenUsageModelUnknown] = &tokenModelAgg{total: 95, source: string(models.TokenUsageSourceUnknown)}
+		totals["bridge-m"] = &tokenModelAgg{total: 94, filled: true, source: string(models.TokenUsageSourceBridge)}
 
 		comp, rank := buildModelStats(totals, "")
 		if len(comp) != 14 {
@@ -161,11 +161,11 @@ func TestBuildModelStatsDemoScenes(t *testing.T) {
 		for i := 0; i < 12; i++ {
 			totals[fmt.Sprintf("m%02d", i)] = &tokenModelAgg{
 				total:  int64(120 - i*10), // 120,110,...,10
-				source: models.TokenUsageSourceUpstream,
+				source: string(models.TokenUsageSourceUpstream),
 			}
 		}
 		unkTotal := int64(5)
-		totals[models.TokenUsageModelUnknown] = &tokenModelAgg{total: unkTotal, source: models.TokenUsageSourceUnknown}
+		totals[models.TokenUsageModelUnknown] = &tokenModelAgg{total: unkTotal, source: string(models.TokenUsageSourceUnknown)}
 
 		comp, rank := buildModelStats(totals, "")
 		if len(comp) != 13 {
@@ -203,10 +203,10 @@ func TestBuildModelStatsDemoScenes(t *testing.T) {
 
 	t.Run("s4_at_most_ten_no_other", func(t *testing.T) {
 		totals := map[string]*tokenModelAgg{
-			"m00":                         {total: 50, source: models.TokenUsageSourceUpstream},
-			"m01":                         {total: 40, source: models.TokenUsageSourceUpstream},
-			"m02":                         {total: 30, source: models.TokenUsageSourceUpstream},
-			models.TokenUsageModelUnknown: {total: 20, source: models.TokenUsageSourceUnknown},
+			"m00":                         {total: 50, source: string(models.TokenUsageSourceUpstream)},
+			"m01":                         {total: 40, source: string(models.TokenUsageSourceUpstream)},
+			"m02":                         {total: 30, source: string(models.TokenUsageSourceUpstream)},
+			models.TokenUsageModelUnknown: {total: 20, source: string(models.TokenUsageSourceUnknown)},
 		}
 		comp, rank := buildModelStats(totals, "")
 		if len(comp) != 4 || len(rank) != 4 {
@@ -237,8 +237,8 @@ func TestBuildModelStatsDemoScenes(t *testing.T) {
 func TestBuildModelStatsUnknownAlias(t *testing.T) {
 	t.Parallel()
 	totals := map[string]*tokenModelAgg{
-		"gpt-5":                       {total: 100, source: models.TokenUsageSourceUpstream},
-		models.TokenUsageModelUnknown: {total: 50, source: models.TokenUsageSourceUnknown},
+		"gpt-5":                       {total: 100, source: string(models.TokenUsageSourceUpstream)},
+		models.TokenUsageModelUnknown: {total: 50, source: string(models.TokenUsageSourceUnknown)},
 	}
 
 	t.Run("alias_replaces_name_keeps_key_and_unknown", func(t *testing.T) {

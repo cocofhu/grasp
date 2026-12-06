@@ -79,7 +79,7 @@ func (s *SandboxService) soloSessionClosed(row *models.Sandbox) bool {
 
 func (s *SandboxService) recordSoloRecovered(row *models.Sandbox, sb *sandbox.Sandbox) error {
 	if err := s.db.Model(&models.Sandbox{}).Where("id = ?", row.ID).Updates(map[string]any{
-		"status": "running", "error": "",
+		"status": models.SandboxStatusRunning, "error": "",
 		"host": sb.Host, "acp_port": sb.Port, "code_server_port": sb.CodeServerPort,
 	}).Error; err != nil {
 		return err
@@ -122,7 +122,7 @@ func (s *SandboxService) EnsureSoloRunning(ctx context.Context, id uint) error {
 	if err != nil {
 		return err
 	}
-	if row.Purpose != SandboxPurposeSolo {
+	if row.Purpose != models.SandboxPurposeSolo {
 		return fmt.Errorf("sandbox is not a Solo sandbox")
 	}
 	if s.soloSessionClosed(row) {
@@ -174,8 +174,8 @@ func (s *SandboxService) waitSoloBridge(ctx context.Context, row *models.Sandbox
 // Run once before restoring queues, then periodically; failures never become TTLs.
 func (s *SandboxService) RecoverSoloSandboxes(ctx context.Context) {
 	var rows []models.Sandbox
-	if err := s.db.Where("purpose = ? AND status NOT IN ?", SandboxPurposeSolo,
-		[]string{"running", "creating", "pulling"}).Find(&rows).Error; err != nil {
+	if err := s.db.Where("purpose = ? AND status NOT IN ?", models.SandboxPurposeSolo,
+		[]string{string(models.SandboxStatusRunning), string(models.SandboxStatusCreating), string(models.SandboxStatusPulling)}).Find(&rows).Error; err != nil {
 		return
 	}
 	var wg sync.WaitGroup
@@ -184,12 +184,12 @@ func (s *SandboxService) RecoverSoloSandboxes(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if row.CleanupPending || row.Status == "saving" || row.Status == "resuming" {
+		if row.CleanupPending || row.Status == models.SandboxStatusSaving || row.Status == models.SandboxStatusResuming {
 			continue
 		}
 		// Successful idle saves stay asleep until explicit access or a durable
 		// queued turn requests work. A background reconciler must not undo TTL.
-		if row.RecoveryKind != "" && (s.soloBusy == nil || !s.soloBusy(row.ID)) {
+		if row.RecoveryKind != models.SandboxRecoveryKindUnset && (s.soloBusy == nil || !s.soloBusy(row.ID)) {
 			continue
 		}
 		wg.Go(func() { _ = s.EnsureSoloRunning(ctx, row.ID) })
@@ -228,7 +228,7 @@ func (s *SandboxService) RunSoloRecovery(ctx context.Context) {
 // EnsureSoloRunning on its next use.
 func (s *SandboxService) ReleaseVanishedSoloSandboxes(ctx context.Context) {
 	var rows []models.Sandbox
-	if err := s.db.Where("purpose = ? AND status = ?", SandboxPurposeSolo, "running").Find(&rows).Error; err != nil {
+	if err := s.db.Where("purpose = ? AND status = ?", models.SandboxPurposeSolo, models.SandboxStatusRunning).Find(&rows).Error; err != nil {
 		return
 	}
 	for i := range rows {
@@ -262,7 +262,7 @@ func (s *SandboxService) releaseIfVanished(ctx context.Context, row *models.Sand
 	default:
 		return
 	}
-	if row.RecoveryKind != "" || len(row.RecoveryPoints) > 0 {
+	if row.RecoveryKind != models.SandboxRecoveryKindUnset || len(row.RecoveryPoints) > 0 {
 		s.recordSoloRecoveryFailure(row.ID, ErrSoloSandboxGone)
 		return
 	}

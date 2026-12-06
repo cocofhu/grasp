@@ -56,8 +56,8 @@ func TestSandboxLanguageFollowsTheAgentItServes(t *testing.T) {
 		row  models.Sandbox
 		want lang.Tag
 	}{
-		"solo session":        {models.Sandbox{Purpose: SandboxPurposeSolo, ThreadID: "solo-en"}, lang.EN},
-		"missing solo":        {models.Sandbox{Purpose: SandboxPurposeSolo, ThreadID: "gone"}, lang.ZH},
+		"solo session":        {models.Sandbox{Purpose: models.SandboxPurposeSolo, ThreadID: "solo-en"}, lang.EN},
+		"missing solo":        {models.Sandbox{Purpose: models.SandboxPurposeSolo, ThreadID: "gone"}, lang.ZH},
 		"run node":            {models.Sandbox{RunID: "mixed", NodeID: "en"}, lang.EN},
 		"shared, agreed":      {models.Sandbox{RunID: "english"}, lang.EN},
 		"shared, disagreeing": {models.Sandbox{RunID: "mixed"}, lang.ZH},

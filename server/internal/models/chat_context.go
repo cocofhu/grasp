@@ -24,7 +24,7 @@ func ActiveChatContext(history []ReactMessage) ChatContext {
 			context.Pending = chatcmd.Compact
 			hasCommands = true
 		default:
-			if context.Pending != "" && row.Role == "agent" && !row.Handoff && ReplyOutcome(row) == OutcomeOK {
+			if context.Pending != "" && row.Role == ReactMessageRoleAgent && !row.Handoff && ReplyOutcomeOf(row) == OutcomeOK {
 				context.Pending = ""
 			}
 		}

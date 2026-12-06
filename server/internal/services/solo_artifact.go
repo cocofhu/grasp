@@ -12,7 +12,7 @@ func (s *SoloService) CurrentArtifactTurn(runID, nodeID string) (ArtifactTurn, e
 		return ArtifactTurn{}, errors.New("invalid Solo node")
 	}
 	var sb models.Sandbox
-	if err := s.db.Where("run_id = ? AND purpose = ? AND status = ?", runID, SandboxPurposeSolo, "running").First(&sb).Error; err != nil {
+	if err := s.db.Where("run_id = ? AND purpose = ? AND status = ?", runID, models.SandboxPurposeSolo, models.SandboxStatusRunning).First(&sb).Error; err != nil {
 		return ArtifactTurn{}, err
 	}
 	var session models.SoloSession

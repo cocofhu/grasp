@@ -42,16 +42,16 @@ type DialogueRow struct {
 // DialogueTurn is the platform's view of one turn, including turns that have
 // no row yet (queued) or never will (dropped).
 type DialogueTurn struct {
-	TurnID            string         `json:"turnId"`
-	ClientMessageID   string         `json:"clientMessageId,omitempty"`
-	Phase             string         `json:"phase"`
-	Position          *int           `json:"position,omitempty"`
-	Outcome           string         `json:"outcome,omitempty"`
-	Error             string         `json:"error,omitempty"`
-	Code              string         `json:"code,omitempty"`
-	AutoRetryOnResume bool           `json:"autoRetryOnResume,omitempty"`
-	RunningOpID       string         `json:"runningOpId,omitempty"`
-	Item              map[string]any `json:"item,omitempty"`
+	TurnID            string              `json:"turnId"`
+	ClientMessageID   string              `json:"clientMessageId,omitempty"`
+	Phase             string              `json:"phase"`
+	Position          *int                `json:"position,omitempty"`
+	Outcome           models.ReplyOutcome `json:"outcome,omitempty"`
+	Error             string              `json:"error,omitempty"`
+	Code              string              `json:"code,omitempty"`
+	AutoRetryOnResume bool                `json:"autoRetryOnResume,omitempty"`
+	RunningOpID       string              `json:"runningOpId,omitempty"`
+	Item              map[string]any      `json:"item,omitempty"`
 }
 
 // DialogueOrphan is a sandbox turn still running after the platform FIFO went
@@ -198,7 +198,7 @@ func (e *Engine) buildDialogue(entry *dialogueEntry, runID, nodeID string) (Dial
 			persisted = persisted[:n-1]
 			n--
 		}
-		if n > 0 && persisted[n-1].Role == "human" {
+		if n > 0 && persisted[n-1].Role == models.ReactMessageRoleHuman {
 			retryHuman = n - 1
 		}
 	}
@@ -212,8 +212,8 @@ func (e *Engine) buildDialogue(entry *dialogueEntry, runID, nodeID string) (Dial
 		row := DialogueRow{ReactMessage: m, Phase: rowSealed}
 		row.TurnID = turnID
 		row.ID = dialogueRowID(conv.Iteration, i, turnID, m.Role, agentIdx)
-		if m.Role == "agent" {
-			row.Outcome = models.ReplyOutcome(m)
+		if m.Role == models.ReactMessageRoleAgent {
+			row.Outcome = models.ReplyOutcomeOf(m)
 		}
 		st.Rows = append(st.Rows, row)
 	}
@@ -258,8 +258,8 @@ func (e *Engine) buildLaneDialogue(entry *dialogueEntry, st DialogueState) Dialo
 	for i, m := range persisted {
 		row := DialogueRow{ReactMessage: m, Phase: rowSealed}
 		row.ID = dialogueRowID(0, i, m.TurnID, m.Role, agentIdx)
-		if m.Role == "agent" {
-			row.Outcome = models.ReplyOutcome(m)
+		if m.Role == models.ReactMessageRoleAgent {
+			row.Outcome = models.ReplyOutcomeOf(m)
 		}
 		st.Rows = append(st.Rows, row)
 	}
@@ -308,7 +308,7 @@ func (e *Engine) appendActiveTurn(entry *dialogueEntry, st *DialogueState, activ
 
 	if !hasTurnHuman(persisted, active.ID) && !rowsHaveTurnHuman(st.Rows, active.ID) {
 		st.Rows = append(st.Rows, DialogueRow{
-			ReactMessage: models.ReactMessage{Role: "human", Text: active.Text, At: started, TurnID: active.ID,
+			ReactMessage: models.ReactMessage{Role: models.ReactMessageRoleHuman, Text: active.Text, At: started, TurnID: active.ID,
 				ClientMessageID: active.ClientMessageID, Images: active.Images, Annotations: active.Annotations,
 				References: active.References, Live: active.Live, GateNodeID: gateTagOf(active)},
 			ID: active.ID + ":h", Phase: rowSealed,
@@ -322,7 +322,7 @@ func (e *Engine) appendActiveTurn(entry *dialogueEntry, st *DialogueState, activ
 		k := agentIdx[active.ID]
 		agentIdx[active.ID] = k + 1
 		row := DialogueRow{
-			ReactMessage: models.ReactMessage{Role: "agent", Text: r.Text, At: started, TurnID: active.ID,
+			ReactMessage: models.ReactMessage{Role: models.ReactMessageRoleAgent, Text: r.Text, At: started, TurnID: active.ID,
 				ClientMessageID: active.ClientMessageID, Handoff: r.Handoff, Tools: r.Tools, Parts: r.Parts,
 				GateNodeID: gateTagOf(active)},
 			ID: fmt.Sprintf("%s:a%d", active.ID, k), Phase: rowRunning, Thought: r.Thought, Streaming: !r.Handoff,
@@ -359,7 +359,7 @@ func (e *Engine) attachOrphan(entry *dialogueEntry, st *DialogueState, runID, no
 	}
 	cmid := ""
 	for i := len(st.Rows) - 1; i >= 0; i-- {
-		if st.Rows[i].Role == "human" {
+		if st.Rows[i].Role == models.ReactMessageRoleHuman {
 			cmid = st.Rows[i].ClientMessageID
 			break
 		}
@@ -368,7 +368,7 @@ func (e *Engine) attachOrphan(entry *dialogueEntry, st *DialogueState, runID, no
 		k := agentIdx[turnID]
 		agentIdx[turnID] = k + 1
 		st.Rows = append(st.Rows, DialogueRow{
-			ReactMessage: models.ReactMessage{Role: "agent", Text: r.Text, TurnID: turnID, ClientMessageID: cmid,
+			ReactMessage: models.ReactMessage{Role: models.ReactMessageRoleAgent, Text: r.Text, TurnID: turnID, ClientMessageID: cmid,
 				Handoff: r.Handoff, Tools: r.Tools, Parts: r.Parts},
 			ID: fmt.Sprintf("%s:a%d", turnID, k), Phase: rowOrphan, Thought: r.Thought, Streaming: !r.Handoff,
 		})
@@ -393,7 +393,7 @@ func (e *Engine) buildObserved(entry *dialogueEntry, st *DialogueState, sr *mode
 		events = sr.Events
 	}
 	turn := DialogueTurn{TurnID: turnID, Phase: turnRunning}
-	outcome := ""
+	outcome := models.OutcomeUnset
 	if !running {
 		turn.Phase = turnEnded
 		switch sr.Status {
@@ -415,7 +415,7 @@ func (e *Engine) buildObserved(entry *dialogueEntry, st *DialogueState, sr *mode
 	rows := models.LiveReplyRows(events)
 	for k, r := range rows {
 		row := DialogueRow{
-			ReactMessage: models.ReactMessage{Role: "agent", Text: r.Text, At: at, TurnID: turnID,
+			ReactMessage: models.ReactMessage{Role: models.ReactMessageRoleAgent, Text: r.Text, At: at, TurnID: turnID,
 				Handoff: r.Handoff, Tools: r.Tools, Parts: r.Parts},
 			ID: fmt.Sprintf("%s:a%d", turnID, k), Phase: rowRunning, Thought: r.Thought, Streaming: running && !r.Handoff,
 		}
@@ -452,7 +452,7 @@ func endedDialogueTurn(et endedTurn, rows []DialogueRow) DialogueTurn {
 		return t
 	}
 	for i := len(rows) - 1; i >= 0; i-- {
-		if rows[i].TurnID == et.turnID && rows[i].Role == "agent" {
+		if rows[i].TurnID == et.turnID && rows[i].Role == models.ReactMessageRoleAgent {
 			t.Outcome = rows[i].Outcome
 			t.Error = rows[i].Error
 			return t
@@ -469,11 +469,11 @@ func endedDialogueTurn(et endedTurn, rows []DialogueRow) DialogueTurn {
 
 // dialogueRowID is a row's stable id: turn id plus role (and reply index)
 // for rows that know their turn, the transcript position otherwise.
-func dialogueRowID(iteration, index int, turnID, role string, agentIdx map[string]int) string {
+func dialogueRowID(iteration, index int, turnID string, role models.ReactMessageRole, agentIdx map[string]int) string {
 	if turnID == "" {
 		return fmt.Sprintf("i%d:%d", iteration, index)
 	}
-	if role == "human" {
+	if role == models.ReactMessageRoleHuman {
 		return turnID + ":h"
 	}
 	k := agentIdx[turnID]
@@ -483,7 +483,7 @@ func dialogueRowID(iteration, index int, turnID, role string, agentIdx map[strin
 
 func hasTurnHuman(msgs []models.ReactMessage, turnID string) bool {
 	for _, m := range msgs {
-		if m.Role == "human" && m.TurnID == turnID {
+		if m.Role == models.ReactMessageRoleHuman && m.TurnID == turnID {
 			return true
 		}
 	}
@@ -492,7 +492,7 @@ func hasTurnHuman(msgs []models.ReactMessage, turnID string) bool {
 
 func rowsHaveTurnHuman(rows []DialogueRow, turnID string) bool {
 	for _, r := range rows {
-		if r.Role == "human" && r.TurnID == turnID {
+		if r.Role == models.ReactMessageRoleHuman && r.TurnID == turnID {
 			return true
 		}
 	}
@@ -501,7 +501,7 @@ func rowsHaveTurnHuman(rows []DialogueRow, turnID string) bool {
 
 func turnHasReply(msgs []models.ReactMessage, turnID string) bool {
 	for _, m := range msgs {
-		if m.Role == "agent" && m.TurnID == turnID && !m.Handoff {
+		if m.Role == models.ReactMessageRoleAgent && m.TurnID == turnID && !m.Handoff {
 			return true
 		}
 	}

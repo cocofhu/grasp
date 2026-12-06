@@ -27,7 +27,7 @@ func storedDialogueTurns(t *testing.T, eng *Engine, runID string) []chatsession.
 func dialogueSummary(msgs []models.ReactMessage) string {
 	parts := make([]string, 0, len(msgs))
 	for _, m := range msgs {
-		parts = append(parts, m.Role+":"+m.Text)
+		parts = append(parts, string(m.Role)+":"+m.Text)
 	}
 	return strings.Join(parts, " | ")
 }

@@ -36,7 +36,7 @@ func boundSandboxFixture(t *testing.T, git bool) (*SandboxService, *models.Sandb
 		t.Fatal(err)
 	}
 	agent, _ = s.skills.Get(agent.Name)
-	row := &models.Sandbox{Name: "bound-live", Profile: agent.Name, Purpose: SandboxPurposeSolo, ThreadID: "bound-thread", Status: "creating", Token: "test-password", Repos: repos}
+	row := &models.Sandbox{Name: "bound-live", Profile: agent.Name, Purpose: models.SandboxPurposeSolo, ThreadID: "bound-thread", Status: "creating", Token: "test-password", Repos: repos}
 	if err := s.db.Create(row).Error; err != nil {
 		t.Fatal(err)
 	}

@@ -44,7 +44,7 @@ func (p *Reply) Steers() []string {
 func (p *Reply) Tools() []ReplyTool {
 	out := make([]ReplyTool, len(p.r.ToolCalls))
 	for i, tc := range p.r.ToolCalls {
-		out[i] = ReplyTool{ID: tc.ID, Title: tc.Title, Status: tc.Status, Output: toolDetail(tc.RawOutput, true)}
+		out[i] = ReplyTool{ID: tc.ID, Title: tc.Title, Status: string(tc.Status), Output: toolDetail(tc.RawOutput, true)}
 	}
 	return out
 }

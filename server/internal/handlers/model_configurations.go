@@ -66,7 +66,7 @@ func (h *ModelConfigurationHandlers) Delete(c *gin.Context) {
 		writeModelConfigurationErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
 }
 
 func writeModelConfigurationErr(c *gin.Context, err error) {

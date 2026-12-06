@@ -16,7 +16,7 @@ func TestOpenTerminalPassesSandboxToken(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 	const token = "terminal-sandbox-token"
-	row := &models.Sandbox{Name: "grasp-sb-term-tok", Purpose: SandboxPurposeSolo, Status: "running", Token: token}
+	row := &models.Sandbox{Name: "grasp-sb-term-tok", Purpose: models.SandboxPurposeSolo, Status: "running", Token: token}
 	if err := db.Create(row).Error; err != nil {
 		t.Fatal(err)
 	}

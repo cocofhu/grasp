@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func saveBundleAgent(t *testing.T, s *AgentService, a Agent) {
@@ -32,8 +33,8 @@ func zipEntryNames(t *testing.T, raw []byte) map[string]bool {
 
 func TestWorkspaceAgentsBundleRoundTrip(t *testing.T) {
 	src := NewAgentService(t.TempDir())
-	saveBundleAgent(t, src, Agent{AcpBackend: AcpBackendCursor, Name: "alpha", Language: "en", Files: []AgentFile{{Path: "AGENTS.md", Content: "# alpha"}}})
-	saveBundleAgent(t, src, Agent{AcpBackend: AcpBackendCursor, Name: "beta", Env: map[string]string{"FOO": "bar"}})
+	saveBundleAgent(t, src, Agent{AcpBackend: models.AcpBackendCursor, Name: "alpha", Language: "en", Files: []AgentFile{{Path: "AGENTS.md", Content: "# alpha"}}})
+	saveBundleAgent(t, src, Agent{AcpBackend: models.AcpBackendCursor, Name: "beta", Env: map[string]string{"FOO": "bar"}})
 
 	raw, err := src.ExportWorkspaceAgentsZIP()
 	if err != nil {
@@ -112,14 +113,14 @@ func TestWorkspaceAgentsBundleRejectsInvalidLanguage(t *testing.T) {
 
 func TestWorkspaceAgentsBundleOverwrite(t *testing.T) {
 	src := NewAgentService(t.TempDir())
-	saveBundleAgent(t, src, Agent{AcpBackend: AcpBackendCursor, Name: "alpha", Env: map[string]string{"V": "new"}})
+	saveBundleAgent(t, src, Agent{AcpBackend: models.AcpBackendCursor, Name: "alpha", Env: map[string]string{"V": "new"}})
 	raw, err := src.ExportWorkspaceAgentsZIP()
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	dst := NewAgentService(t.TempDir())
-	saveBundleAgent(t, dst, Agent{AcpBackend: AcpBackendCursor, Name: "alpha", Env: map[string]string{"V": "old"}})
+	saveBundleAgent(t, dst, Agent{AcpBackend: models.AcpBackendCursor, Name: "alpha", Env: map[string]string{"V": "old"}})
 	res, err := dst.ImportWorkspaceAgentsZIP(raw, ImportWorkspaceAgentsOverwrite)
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +135,7 @@ func TestWorkspaceAgentsBundleOverwrite(t *testing.T) {
 
 func TestWorkspaceAgentsBundleRejectsInvalidInput(t *testing.T) {
 	s := NewAgentService(t.TempDir())
-	saveBundleAgent(t, s, Agent{AcpBackend: AcpBackendCursor, Name: "solo"})
+	saveBundleAgent(t, s, Agent{AcpBackend: models.AcpBackendCursor, Name: "solo"})
 	single, err := s.ExportZIP("solo")
 	if err != nil {
 		t.Fatal(err)

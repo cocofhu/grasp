@@ -18,9 +18,10 @@ import (
 )
 
 type Scope struct {
-	Kind, OwnerID, Workspace, NodeID string
-	Generation, Iteration            int
-	Repos                            []models.SessionRepo
+	Kind                       models.WorkspaceChangeKind
+	OwnerID, Workspace, NodeID string
+	Generation, Iteration      int
+	Repos                      []models.SessionRepo
 }
 
 type Service struct {
@@ -68,7 +69,7 @@ func (s *Service) scoped(db *gorm.DB, scope Scope) *gorm.DB {
 }
 
 func (s *Service) ownerMutex(scope Scope) *sync.Mutex {
-	return &s.locks[sha256.Sum256([]byte(scope.Kind + "/" + scope.OwnerID))[0]%uint8(len(s.locks))]
+	return &s.locks[sha256.Sum256([]byte(string(scope.Kind) + "/" + scope.OwnerID))[0]%uint8(len(s.locks))]
 }
 
 // Initialize reserves the baseline before reading Git. A failed first read
@@ -340,6 +341,6 @@ func sameComparison(last, next *models.WorkspaceChangeSnapshot) bool {
 
 func (s *Service) report(scope Scope, err error) {
 	if err != nil {
-		log.Debug().Str("scope", scope.Kind).Str("id", scope.OwnerID).Msg("workspace change snapshot unavailable")
+		log.Debug().Str("scope", string(scope.Kind)).Str("id", scope.OwnerID).Msg("workspace change snapshot unavailable")
 	}
 }

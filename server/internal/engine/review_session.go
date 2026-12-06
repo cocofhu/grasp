@@ -517,9 +517,9 @@ func lastRetryableHuman(msgs []models.ReactMessage) (text string, images []model
 	}
 	last := msgs[len(msgs)-1]
 	switch last.Role {
-	case "human":
+	case models.ReactMessageRoleHuman:
 		return last.Text, last.Images, last.Annotations, true
-	case "agent":
+	case models.ReactMessageRoleAgent:
 		if !models.RetryableReply(last) {
 			return "", nil, nil, false
 		}
@@ -527,7 +527,7 @@ func lastRetryableHuman(msgs []models.ReactMessage) (text string, images []model
 			return "", nil, nil, false
 		}
 		h := msgs[len(msgs)-2]
-		if h.Role != "human" {
+		if h.Role != models.ReactMessageRoleHuman {
 			return "", nil, nil, false
 		}
 		return h.Text, h.Images, h.Annotations, true
@@ -540,7 +540,7 @@ func lastRetryableHuman(msgs []models.ReactMessage) (text string, images []model
 // dialogue holds none.
 func lastHumanMessage(msgs []models.ReactMessage) models.ReactMessage {
 	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].Role == "human" {
+		if msgs[i].Role == models.ReactMessageRoleHuman {
 			return msgs[i]
 		}
 	}
@@ -646,7 +646,7 @@ func (e *Engine) transcriptHasChoiceAfterLatestAsk(runID, nodeID string) bool {
 	}
 	qIdx := -1
 	for i := len(conv.Messages) - 1; i >= 0; i-- {
-		if conv.Messages[i].Role == "agent" && len(conv.Messages[i].Questions) > 0 {
+		if conv.Messages[i].Role == models.ReactMessageRoleAgent && len(conv.Messages[i].Questions) > 0 {
 			qIdx = i
 			break
 		}
@@ -655,7 +655,7 @@ func (e *Engine) transcriptHasChoiceAfterLatestAsk(runID, nodeID string) bool {
 		return false
 	}
 	for i := qIdx + 1; i < len(conv.Messages); i++ {
-		if conv.Messages[i].Role == "human" && models.IsChoiceReply(conv.Messages[i].Text) {
+		if conv.Messages[i].Role == models.ReactMessageRoleHuman && models.IsChoiceReply(conv.Messages[i].Text) {
 			return true
 		}
 	}
@@ -850,7 +850,7 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 		if n := len(conv.Messages); n > 0 && models.RetryableReply(conv.Messages[n-1]) {
 			conv.Messages = conv.Messages[:n-1]
 		}
-		if n := len(conv.Messages); n == 0 || conv.Messages[n-1].Role != "human" {
+		if n := len(conv.Messages); n == 0 || conv.Messages[n-1].Role != models.ReactMessageRoleHuman {
 			return false, errRetryNothing
 		}
 		// The retried request now belongs to this turn: one human row per turn.
@@ -862,7 +862,7 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 	} else {
 		prompt = e.pinTurnReferences(node.EffectiveLanguage(), s.runID, s.producerID, item)
 		humanMsg = models.ReactMessage{
-			Role: "human", Text: item.Text, At: now, TurnID: item.ID,
+			Role: models.ReactMessageRoleHuman, Text: item.Text, At: now, TurnID: item.ID,
 			ClientMessageID: item.ClientMessageID,
 			Images:          item.Images, Annotations: item.Annotations, References: item.References, Live: item.Live,
 			PreviewShared: item.PreviewIteration > 0,
@@ -903,13 +903,13 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 
 	for _, text := range t.Handoffs {
 		conv.Messages = append(conv.Messages, models.ReactMessage{
-			Role: "agent", Text: text, At: time.Now().Format(time.RFC3339), Handoff: true,
+			Role: models.ReactMessageRoleAgent, Text: text, At: time.Now().Format(time.RFC3339), Handoff: true,
 			ClientMessageID: humanMsg.ClientMessageID, TurnID: item.ID, Outcome: models.OutcomeOK,
 		})
 	}
 	body := models.ReplyRow(t.Events, t.Msg)
 	agentMsg := models.ReactMessage{
-		Role: "agent", Text: t.Msg, At: time.Now().Format(time.RFC3339),
+		Role: models.ReactMessageRoleAgent, Text: t.Msg, At: time.Now().Format(time.RFC3339),
 		ClientMessageID: humanMsg.ClientMessageID, TurnID: item.ID,
 		Questions: t.Questions, Forms: t.Forms, Interrupted: interrupted,
 		OpID: t.OpID, Tools: body.Tools, Parts: body.Parts,
@@ -921,7 +921,7 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 	}
 	sealReplyOutcome(&agentMsg, t.Err)
 	agentMsg.Files = services.ArtifactTurnFiles(e.db, s.runID, s.producerID, item.ID)
-	agentMsg.Outcome = models.ReplyOutcome(agentMsg)
+	agentMsg.Outcome = models.ReplyOutcomeOf(agentMsg)
 	conv.Messages = append(conv.Messages, agentMsg)
 	e.rememberTurnRoute(&conv, &req, t)
 
@@ -1001,7 +1001,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	if cerr != nil {
 		if item.Source == "gate" {
 			conv = models.ReactConversation{RunID: s.runID, NodeID: s.producerID, Iteration: iter, Done: false,
-				Messages: []models.ReactMessage{{Role: "agent", Text: e.reviewSummaryMarkdown(c, producer),
+				Messages: []models.ReactMessage{{Role: models.ReactMessageRoleAgent, Text: e.reviewSummaryMarkdown(c, producer),
 					At: time.Now().Format(time.RFC3339), GateNodeID: item.GateNodeID}}}
 			logDB(e.db.Create(&conv), s.runID, "seed gate-react producer conversation")
 		} else {
@@ -1024,7 +1024,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	now := time.Now().Format(time.RFC3339)
 	prompt := e.pinTurnReferences(producer.EffectiveLanguage(), s.runID, s.producerID, item)
 	conv.Messages = append(conv.Messages, models.ReactMessage{
-		Role: "human", Text: item.Text, At: now, TurnID: item.ID,
+		Role: models.ReactMessageRoleHuman, Text: item.Text, At: now, TurnID: item.ID,
 		ClientMessageID: item.ClientMessageID,
 		Images:          item.Images, Annotations: item.Annotations, References: item.References, Live: item.Live,
 		PreviewShared: item.PreviewIteration > 0,
@@ -1061,14 +1061,14 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 
 	for _, text := range t.Handoffs {
 		conv.Messages = append(conv.Messages, models.ReactMessage{
-			Role: "agent", Text: text, At: time.Now().Format(time.RFC3339), Handoff: true,
+			Role: models.ReactMessageRoleAgent, Text: text, At: time.Now().Format(time.RFC3339), Handoff: true,
 			ClientMessageID: humanMsg.ClientMessageID, TurnID: item.ID, Outcome: models.OutcomeOK,
 			GateNodeID: gateTag,
 		})
 	}
 	body := models.ReplyRow(t.Events, t.Msg)
 	agentMsg := models.ReactMessage{
-		Role: "agent", Text: t.Msg, At: time.Now().Format(time.RFC3339),
+		Role: models.ReactMessageRoleAgent, Text: t.Msg, At: time.Now().Format(time.RFC3339),
 		ClientMessageID: humanMsg.ClientMessageID, TurnID: item.ID,
 		Questions: t.Questions, Forms: t.Forms, Interrupted: interrupted,
 		OpID: t.OpID, Tools: body.Tools, Parts: body.Parts,
@@ -1081,7 +1081,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	}
 	sealReplyOutcome(&agentMsg, t.Err)
 	agentMsg.Files = services.ArtifactTurnFiles(e.db, s.runID, s.producerID, item.ID)
-	agentMsg.Outcome = models.ReplyOutcome(agentMsg)
+	agentMsg.Outcome = models.ReplyOutcomeOf(agentMsg)
 	conv.Messages = append(conv.Messages, agentMsg)
 	e.rememberTurnRoute(&conv, &req, t)
 	logDB(e.db.Save(&conv), s.runID, "save review agent turn")

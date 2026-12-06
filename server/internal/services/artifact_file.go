@@ -38,25 +38,25 @@ func lockArtifactNamespace(tx *gorm.DB, runID string) error {
 	return tx.Table("sandboxes").Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).Where("run_id = ?", runID).Order("id desc").Limit(1).Find(&sandbox).Error
 }
 
-func artifactFileKind(name, media string) string {
+func artifactFileKind(name, media string) models.ArtifactKind {
 	switch {
 	case strings.HasPrefix(media, "image/"):
-		return "image"
+		return models.ArtifactKindImage
 	case strings.HasPrefix(media, "video/"):
-		return "video"
+		return models.ArtifactKindVideo
 	case strings.HasPrefix(media, "audio/"):
-		return "audio"
+		return models.ArtifactKindAudio
 	case media == "application/pdf":
-		return "pdf"
+		return models.ArtifactKindPDF
 	case strings.HasPrefix(media, "text/") || media == "application/json":
 		switch strings.ToLower(filepath.Ext(name)) {
 		case ".md", ".markdown", ".json", ".yaml", ".yml", ".html", ".htm":
-			return mcp.InferWriteArtifactKind(name)
+			return models.ArtifactKind(mcp.InferWriteArtifactKind(name))
 		default:
-			return "text"
+			return models.ArtifactKindText
 		}
 	default:
-		return "file"
+		return models.ArtifactKindFile
 	}
 }
 
@@ -91,10 +91,10 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 	}
 	kind := artifactFileKind(name, media)
 	encoding := filestore.Binary
-	if kind == "image" {
+	if kind == models.ArtifactKindImage {
 		encoding = filestore.Image
 	}
-	if kind == "markdown" || kind == "text" || kind == "json" || kind == "html" || kind == "yaml" {
+	if kind == models.ArtifactKindMarkdown || kind == models.ArtifactKindText || kind == models.ArtifactKindJSON || kind == models.ArtifactKindHTML || kind == models.ArtifactKindYAML {
 		encoding = filestore.Text
 	}
 	ref, size, err := store.PutBounded(ctx, buffer, encoding, s.maxFileBytes)
@@ -204,7 +204,7 @@ func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int)
 		_, digest, _ = filestore.Parse(row.Stored)
 	} else {
 		raw := []byte(row.Stored)
-		if row.Kind == "image" {
+		if row.Kind == models.ArtifactKindImage {
 			decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(row.Stored))
 			if err != nil {
 				return ArtifactFile{}, err

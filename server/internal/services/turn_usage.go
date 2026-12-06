@@ -37,7 +37,7 @@ func sandboxChatUsage(row *models.Sandbox) tokenledger.Entry {
 // of the shared preview: the Solo session, or the workflow node like the
 // node's own visitor lanes.
 func previewGuestUsage(row *models.Sandbox, runID, nodeID string) tokenledger.Entry {
-	if row.Purpose == SandboxPurposeSolo {
+	if row.Purpose == models.SandboxPurposeSolo {
 		return sandboxChatUsage(row)
 	}
 	return tokenledger.Entry{

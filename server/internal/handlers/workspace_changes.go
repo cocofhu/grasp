@@ -62,7 +62,7 @@ func (h *Handlers) serveWorkspaceChanges(c *gin.Context, scope workspacechanges.
 	if live && !turn && h.Sbx != nil && len(scope.Repos) > 0 {
 		current, _ = h.Sbx.WorkspaceForChanges(ctx, scope, workspace)
 	}
-	canRefresh := current != nil && current.Status == "running" && !current.CleanupPending
+	canRefresh := current != nil && current.Status == models.SandboxStatusRunning && !current.CleanupPending
 	if c.Request.Method == http.MethodPost {
 		if !canRefresh {
 			writeWorkspaceChangesError(c, workspacechanges.ErrUnavailable)

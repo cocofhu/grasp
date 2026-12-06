@@ -33,10 +33,10 @@ func selectSoloConfiguration(db *gorm.DB, agent Agent, configurationID string) (
 		return Agent{}, fmt.Errorf("selected model group: %w", err)
 	}
 	previousBackend := agent.AcpBackend
-	agent.AcpBackend = configuration.Backend
+	agent.AcpBackend = models.AcpBackend(configuration.Backend)
 	agent.ModelBinding = modelrouting.ConfigurationReference(id)
 	if agent.Layout.ConfigRoot == "" || agent.Layout.ConfigRoot == DefaultConfigRootForBackend(previousBackend) {
-		agent.Layout.ConfigRoot = DefaultConfigRootForBackend(configuration.Backend)
+		agent.Layout.ConfigRoot = DefaultConfigRootForBackend(agent.AcpBackend)
 	}
 	return agent, nil
 }

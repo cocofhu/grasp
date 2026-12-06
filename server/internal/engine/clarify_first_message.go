@@ -59,7 +59,7 @@ func (e *Engine) visitHumanTurns(runID, nodeID string, iter int) (has bool, unan
 		return false, nil
 	}
 	for _, m := range conv.Messages {
-		if m.Role == "human" {
+		if m.Role == models.ReactMessageRoleHuman {
 			has = true
 		}
 	}
@@ -67,7 +67,7 @@ func (e *Engine) visitHumanTurns(runID, nodeID string, iter int) (has bool, unan
 }
 
 func unansweredClarifyMessage(messages []models.ReactMessage) *models.ReactMessage {
-	if n := len(messages); n > 0 && messages[n-1].Role == "human" {
+	if n := len(messages); n > 0 && messages[n-1].Role == models.ReactMessageRoleHuman {
 		return &messages[n-1]
 	}
 	return nil

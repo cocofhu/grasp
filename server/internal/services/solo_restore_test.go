@@ -150,9 +150,9 @@ func TestSoloQueuedTurnsSurviveRestart(t *testing.T) {
 	for _, m := range msgs {
 		switch m.Role {
 		case "user":
-			order = append(order, m.Role+":"+m.Content+":"+m.Status)
+			order = append(order, string(m.Role)+":"+m.Content+":"+string(m.Status))
 		case "assistant":
-			order = append(order, m.Role+":"+m.Status+":"+m.Error)
+			order = append(order, string(m.Role)+":"+string(m.Status)+":"+m.Error)
 		}
 	}
 	want := []string{

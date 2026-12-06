@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 // SelectedCredentialFunc returns one credential's env key and plaintext.
@@ -28,22 +29,22 @@ type GitCredentialFunc func(credentialID string) (GitCredentialValue, bool)
 // CredentialEnvKeyForBackend is the workspace-credential env key for a coding
 // backend. Every platform credential is bound to its selected coding tool.
 func CredentialEnvKeyForBackend(backend string) string {
-	switch AcpBackend(strings.TrimSpace(backend)) {
-	case BackendCursor:
+	switch models.AcpBackend(strings.TrimSpace(backend)) {
+	case models.AcpBackendCursor:
 		return envauth.EnvCursorAPIKey
-	case BackendClaudeCode:
+	case models.AcpBackendClaudeCode:
 		return envauth.EnvClaudeAPIKey
-	case BackendCodeBuddy:
+	case models.AcpBackendCodeBuddy:
 		return envauth.EnvCodeBuddyAPIKey
-	case BackendTrae:
+	case models.AcpBackendTrae:
 		return envauth.EnvTraeAPIKey
-	case BackendCodex:
+	case models.AcpBackendCodex:
 		return envauth.EnvCodexAuthFile
-	case BackendOpenCode:
+	case models.AcpBackendOpenCode:
 		return envauth.EnvOpenCodeAPIKey
-	case BackendDeepSeekHarness:
+	case models.AcpBackendDeepSeekHarness:
 		return envauth.EnvDeepSeekAPIKey
-	case BackendKimiCode:
+	case models.AcpBackendKimiCode:
 		return envauth.EnvKimiCodeAPIKey
 	default:
 		return ""

@@ -72,7 +72,7 @@ func upstreamHandoffText(l lang.Tag, h *models.UpstreamHandoff) string {
 	}
 	return prompts.Text(l, prompts.RuntimeUpstream, prompts.Args{
 		"Name":     name,
-		"Failed":   h.Status == "failed",
+		"Failed":   h.Status == models.NodeRunStatusFailed,
 		"Platform": h.Source == models.HandoffSourcePlatform,
 		"Text":     strings.TrimSpace(h.Text),
 	})

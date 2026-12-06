@@ -24,11 +24,11 @@ type ReferenceSearchQuery struct {
 
 // SoloReferenceItem is a session candidate. It never carries message text.
 type SoloReferenceItem struct {
-	Kind         string     `json:"kind"`
-	Target       string     `json:"target"`
-	Title        string     `json:"title"`
-	Status       string     `json:"status"`
-	LastActiveAt *time.Time `json:"lastActiveAt,omitempty"`
+	Kind         models.ReferenceKind `json:"kind"`
+	Target       string               `json:"target"`
+	Title        string               `json:"title"`
+	Status       models.SoloStatus    `json:"status"`
+	LastActiveAt *time.Time           `json:"lastActiveAt,omitempty"`
 }
 
 // ReferenceSearchError is a lane's failure, shown inside that lane only:

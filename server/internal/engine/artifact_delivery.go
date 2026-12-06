@@ -60,7 +60,7 @@ func (e *Engine) attachDialogueFiles(st *DialogueState) {
 	last := map[string]int{}
 	lastAgent := -1
 	for i, row := range st.Rows {
-		if row.Role == "agent" && row.ContextCommand == "" {
+		if row.Role == models.ReactMessageRoleAgent && row.ContextCommand == "" {
 			lastAgent = i
 			if row.TurnID != "" {
 				last[row.TurnID] = i
@@ -86,7 +86,7 @@ func (e *Engine) attachDialogueFiles(st *DialogueState) {
 		if !duplicate {
 			st.Rows[i].Files = append(st.Rows[i].Files, f.ArtifactAttachment)
 		}
-		st.Rows[i].Outcome = models.ReplyOutcome(st.Rows[i].ReactMessage)
+		st.Rows[i].Outcome = models.ReplyOutcomeOf(st.Rows[i].ReactMessage)
 		for j := range st.Turns {
 			if st.Turns[j].TurnID == st.Rows[i].TurnID && st.Turns[j].Phase == turnEnded {
 				st.Turns[j].Outcome = st.Rows[i].Outcome

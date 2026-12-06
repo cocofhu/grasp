@@ -14,7 +14,6 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -46,11 +45,11 @@ type previewMainHistory struct {
 
 // Public reply facts deliberately omit model-configuration and operation IDs.
 type previewReplyExecution struct {
-	AgentName       string `json:"agentName"`
-	Backend         string `json:"backend"`
-	ModelID         string `json:"modelId,omitempty"`
-	ReasoningEffort string `json:"reasoningEffort,omitempty"`
-	StartedAt       string `json:"startedAt,omitempty"`
+	AgentName       string            `json:"agentName"`
+	Backend         models.AcpBackend `json:"backend"`
+	ModelID         string            `json:"modelId,omitempty"`
+	ReasoningEffort string            `json:"reasoningEffort,omitempty"`
+	StartedAt       string            `json:"startedAt,omitempty"`
 }
 
 func previewExecution(source *models.ChatExecution) *previewReplyExecution {
@@ -104,7 +103,7 @@ func previewWorkflowQueue(state engine.PublicDialogueState) []previewQueuedItem 
 // Raw ACP frames and tool arguments/outputs never cross the public boundary.
 func (h *Handlers) appPreviewMainHistory(link *models.GateShareLink, sb models.Sandbox) (*previewMainHistory, error) {
 	out := &previewMainHistory{Rows: []sharedPreviewRow{}, Queue: []previewQueuedItem{}, language: h.Preview.SandboxAgentLanguage(sb)}
-	if sb.Purpose == services.SandboxPurposeSolo {
+	if sb.Purpose == models.SandboxPurposeSolo {
 		if h.Solo == nil {
 			return nil, errPreviewMainServiceUnavailable
 		}
@@ -160,21 +159,21 @@ func (h *Handlers) appPreviewMainHistory(link *models.GateShareLink, sb models.S
 }
 
 func previewSoloRow(l lang.Tag, message models.SoloMessage) sharedPreviewRow {
-	row := sharedPreviewRow{ID: message.ID, Role: message.Role, Text: message.Content,
+	row := sharedPreviewRow{ID: message.ID, Role: string(message.Role), Text: message.Content,
 		Streaming: strings.HasPrefix(message.ID, "live:"), Annotations: gateshare.SanitizeAnnotations(message.Annotations),
-		Interrupted: message.Status == "stopped"}
-	if message.Role == "system" {
+		Interrupted: message.Status == models.SoloMessageStatusStopped}
+	if message.Role == models.SoloMessageRoleSystem {
 		switch message.Status {
-		case "context_new":
+		case models.SoloMessageStatusContextNew:
 			row.ContextCommand = chatcmd.New
-		case "context_compact":
+		case models.SoloMessageStatusContextCompact:
 			row.ContextCommand = chatcmd.Compact
 		}
 	}
 	if !message.CreatedAt.IsZero() {
 		row.At = message.CreatedAt.Format(time.RFC3339Nano)
 	}
-	if message.Role == "assistant" {
+	if message.Role == models.SoloMessageRoleAssistant {
 		row.Execution = previewExecution(message.Execution)
 		row.Usage = models.CloneTokenUsage(message.Usage)
 		row.UsageByModel = models.CloneTokenUsageByModel(message.UsageByModel)
@@ -183,9 +182,9 @@ func previewSoloRow(l lang.Tag, message models.SoloMessage) sharedPreviewRow {
 		row.Parts = gateshare.SanitizeParts(models.PartsForReply(events, message.Content))
 		if len(row.Parts) == 0 {
 			for _, event := range gateshare.SanitizeLiveEvents(events) {
-				if event.Kind == "tool_call" {
+				if event.Kind == models.AcpKindToolCall {
 					row.Tools = append(row.Tools, models.ReactTool{Title: event.Title, Status: event.Status})
-				} else if event.Kind == "thought" {
+				} else if event.Kind == models.AcpKindThought {
 					row.Thought += event.Text
 				}
 			}

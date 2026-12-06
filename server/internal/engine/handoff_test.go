@@ -32,7 +32,7 @@ func TestHandoffFlowsToDownstream(t *testing.T) {
 
 	var sr models.StateRun
 	db.Where("run_id = ? AND node_id = ?", run.ID, "impl").First(&sr)
-	if sr.Outputs[models.OutputHandoff] != "fake handoff from impl" || sr.Outputs[models.OutputHandoffSource] != models.HandoffSourceAgent {
+	if sr.Outputs[models.OutputHandoff] != "fake handoff from impl" || sr.Outputs[models.OutputHandoffSource] != string(models.HandoffSourceAgent) {
 		t.Fatalf("impl outputs = %+v", sr.Outputs)
 	}
 	up := p.seenUpstream["test"]
@@ -81,7 +81,7 @@ func TestReviewConfirmRetainsAgentHandoff(t *testing.T) {
 	var sr models.StateRun
 	db.Where("run_id = ? AND node_id = ?", run.ID, "impl").Order("iteration desc, id desc").First(&sr)
 	if sr.Outputs[models.OutputHandoff] != "fake handoff from impl" ||
-		sr.Outputs[models.OutputHandoffSource] != models.HandoffSourceAgent {
+		sr.Outputs[models.OutputHandoffSource] != string(models.HandoffSourceAgent) {
 		t.Fatalf("impl outputs after review confirm = %+v", sr.Outputs)
 	}
 	up := p.seenUpstream["test"]
@@ -120,7 +120,7 @@ func TestReviewConfirmPlatformFallbackHandoff(t *testing.T) {
 
 	db.Where("run_id = ? AND node_id = ?", run.ID, "impl").Order("iteration desc, id desc").First(&sr)
 	h, _ := sr.Outputs[models.OutputHandoff].(string)
-	if h == "" || sr.Outputs[models.OutputHandoffSource] != models.HandoffSourcePlatform {
+	if h == "" || sr.Outputs[models.OutputHandoffSource] != string(models.HandoffSourcePlatform) {
 		t.Fatalf("platform fallback handoff missing: %+v", sr.Outputs)
 	}
 	up := p.seenUpstream["test"]
@@ -207,7 +207,7 @@ func TestReviewConfirmRetainsHandoffOnLoopBack(t *testing.T) {
 	var sr models.StateRun
 	db.Where("run_id = ? AND node_id = ?", run.ID, "impl").Order("iteration desc, id desc").First(&sr)
 	if sr.Iteration < 2 || sr.Outputs[models.OutputHandoff] != "fake handoff from impl" ||
-		sr.Outputs[models.OutputHandoffSource] != models.HandoffSourceAgent {
+		sr.Outputs[models.OutputHandoffSource] != string(models.HandoffSourceAgent) {
 		t.Fatalf("loop-back impl outputs = iter %d %+v", sr.Iteration, sr.Outputs)
 	}
 }
@@ -224,7 +224,7 @@ func TestHandoffPlatformFallbackOnFailure(t *testing.T) {
 	var sr models.StateRun
 	db.Where("run_id = ? AND node_id = ?", run.ID, "impl").Order("iteration desc").First(&sr)
 	h, _ := sr.Outputs[models.OutputHandoff].(string)
-	if sr.Status != "failed" || !strings.Contains(h, "sandbox exploded") || sr.Outputs[models.OutputHandoffSource] != models.HandoffSourcePlatform {
+	if sr.Status != "failed" || !strings.Contains(h, "sandbox exploded") || sr.Outputs[models.OutputHandoffSource] != string(models.HandoffSourcePlatform) {
 		t.Fatalf("failed impl: status=%s outputs=%+v", sr.Status, sr.Outputs)
 	}
 	up := p.seenUpstream["test"]

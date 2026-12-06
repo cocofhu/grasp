@@ -34,7 +34,7 @@ func (s *SandboxService) BeginRunSandbox(info runtime.RunSandboxInfo) error {
 		return nil
 	}
 	now := time.Now()
-	row := &models.Sandbox{Name: info.Name, Profile: info.Profile, Purpose: "run", Status: "creating",
+	row := &models.Sandbox{Name: info.Name, Profile: info.Profile, Purpose: models.SandboxPurposeRun, Status: models.SandboxStatusCreating,
 		RepoURL: info.RepoURL, RunID: info.RunID, WorkflowID: info.WorkflowID, WorkflowName: info.WorkflowName,
 		NodeID: info.NodeID, HomeDir: info.HomeDir, Token: info.Token, Shared: info.Shared, LastActiveAt: &now, ModelActiveAt: &now}
 	if err := s.createSandboxRow(row); err != nil {
@@ -60,7 +60,7 @@ func (s *SandboxService) RegisterRunSandbox(info runtime.RunSandboxInfo) {
 		"name":             info.Name,
 		"profile":          info.Profile,
 		"purpose":          "run",
-		"status":           "running",
+		"status":           models.SandboxStatusRunning,
 		"host":             info.Host,
 		"acp_port":         info.ACPPort,
 		"code_server_port": info.CodeServerPort,
@@ -87,7 +87,7 @@ func (s *SandboxService) RegisterRunSandbox(info runtime.RunSandboxInfo) {
 	// by name when no placeholder exists (registry without RunSandboxBeginner).
 	var existing models.Sandbox
 	err := s.db.Where("run_id = ? AND node_id = ? AND purpose = ? AND status IN ?",
-		info.RunID, info.NodeID, "run", []string{"creating", "pulling"}).
+		info.RunID, info.NodeID, "run", []string{string(models.SandboxStatusCreating), string(models.SandboxStatusPulling)}).
 		Order("updated_at desc").First(&existing).Error
 	if err == nil {
 		oldName := existing.Name
@@ -370,7 +370,7 @@ func (s *SandboxService) SandboxViewForRunNode(ctx context.Context, runID, nodeI
 	// A sandbox still provisioning (pulling image / creating container) is
 	// surfaced as-is so the UI can render pull/create loading instead of absence.
 	// Running rows require a live container.
-	if row.Status != "creating" && row.Status != "pulling" && s.mgr.Status(ctx, row.Name) != "running" {
+	if row.Status != models.SandboxStatusCreating && row.Status != models.SandboxStatusPulling && s.mgr.Status(ctx, row.Name) != "running" {
 		return nil, ErrSandboxAbsent
 	}
 	v := s.view(ctx, &row)

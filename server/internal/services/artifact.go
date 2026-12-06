@@ -78,13 +78,13 @@ func (s *ArtifactService) Save(runID, nodeID, name, kind, content string) (strin
 		}
 		writer := &ArtifactService{db: tx, maxFileBytes: s.maxFileBytes}
 		var err error
-		id, err = writer.save(runID, nodeID, name, kind, content)
+		id, err = writer.save(runID, nodeID, name, models.ArtifactKind(kind), content)
 		return err
 	})
 	return id, err
 }
 
-func (s *ArtifactService) save(runID, nodeID, name, kind, content string) (string, error) {
+func (s *ArtifactService) save(runID, nodeID, name string, kind models.ArtifactKind, content string) (string, error) {
 	now := time.Now()
 	// Replace an existing same-named artifact within the run (idempotent writes).
 	var existing models.Artifact

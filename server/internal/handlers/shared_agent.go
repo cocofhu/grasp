@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
@@ -64,7 +65,7 @@ func (h *Handlers) PutSharedAgent(c *gin.Context) {
 		return
 	}
 	cfg := services.SharedAgentConfig{
-		AcpBackend: b.AcpBackend, ModelBinding: b.ModelBinding,
+		AcpBackend: models.AcpBackend(b.AcpBackend), ModelBinding: b.ModelBinding,
 		Files:  b.Files,
 		MCP:    b.MCP,
 		Env:    b.Env,

@@ -201,7 +201,7 @@ func (s *SoloService) restoreSessionLocked(id string, stored []chatsession.Pendi
 		return
 	}
 	if s.sbx != nil && row.SandboxID != 0 {
-		if sb, getErr := s.sbx.Get(row.SandboxID); getErr == nil && sb.Status != "running" {
+		if sb, getErr := s.sbx.Get(row.SandboxID); getErr == nil && sb.Status != models.SandboxStatusRunning {
 			if s.deferredRestores == nil {
 				s.deferredRestores = map[string]bool{}
 			}
@@ -269,21 +269,21 @@ func (s *SoloService) settleInterruptedTurn(sessionID, turnID string) bool {
 	if err := s.db.First(&user, "id = ? AND session_id = ?", turnID, sessionID).Error; err != nil {
 		return false
 	}
-	if user.Role == "system" {
+	if user.Role == models.SoloMessageRoleSystem {
 		return true
 	}
 	var replies int64
 	s.db.Model(&models.SoloMessage{}).
 		Where("session_id = ? AND role = ? AND created_at >= ?", sessionID, "assistant", user.CreatedAt).Count(&replies)
-	if replies > 0 || user.Status != "" {
+	if replies > 0 || user.Status != models.SoloMessageStatusUnset {
 		return true
 	}
-	reply := models.SoloMessage{ID: uuid.NewString(), SessionID: sessionID, TurnID: turnID, ContextID: user.ContextID, Role: "assistant",
-		Status: "stopped", Error: prompts.Text(s.sessionLanguage(sessionID), prompts.StatusRestartStopped, nil)}
+	reply := models.SoloMessage{ID: uuid.NewString(), SessionID: sessionID, TurnID: turnID, ContextID: user.ContextID, Role: models.SoloMessageRoleAssistant,
+		Status: models.SoloMessageStatusStopped, Error: prompts.Text(s.sessionLanguage(sessionID), prompts.StatusRestartStopped, nil)}
 	if err := s.db.Create(&reply).Error; err != nil {
 		log.Warn().Err(err).Str("session", sessionID).Msg("solo: record interrupted turn failed")
 	}
-	s.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Update("status", "stopped")
+	s.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Update("status", models.SoloMessageStatusStopped)
 	return true
 }
 

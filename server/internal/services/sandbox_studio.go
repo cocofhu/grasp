@@ -165,7 +165,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 	if err := s.db.First(&row, id).Error; err != nil {
 		return nil, nil, fmt.Errorf("sandbox not found")
 	}
-	if row.Purpose != SandboxPurposeSolo {
+	if row.Purpose != models.SandboxPurposeSolo {
 		return nil, nil, fmt.Errorf("sandbox %d is not a Solo sandbox", id)
 	}
 	s.mu.Lock()
@@ -195,7 +195,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 		return ls, &row, nil
 	}
 	if s.mgr.Status(ctx, row.Name) != "running" {
-		return nil, nil, errSandboxNotRunning(row.Status)
+		return nil, nil, errSandboxNotRunning(string(row.Status))
 	}
 	sb, err := s.mgr.Attach(ctx, row.Name)
 	if err != nil {
@@ -219,7 +219,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 	// Rebuild + SSH-sync ConfigHome so remote pods missing mcp.json/rules
 	// (hostPath ignored by K8s gateway) heal on reconnect.
 	if s.mgr != nil {
-		deepSeekHarness := runtime.NormalizeBackend(agent.AcpBackend) == runtime.BackendDeepSeekHarness
+		deepSeekHarness := runtime.NormalizeBackend(string(agent.AcpBackend)) == models.AcpBackendDeepSeekHarness
 		sharedWorkDir := ""
 		if deepSeekHarness && s.shared != nil {
 			sharedWorkDir = s.shared.WorkDir()
@@ -231,8 +231,8 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 			DeepSeekHarness:  deepSeekHarness,
 			IncludeGraspTool: hasGraspToolSpec(specs),
 			MCP:              specs,
-			OpenCode:         runtime.NormalizeBackend(agent.AcpBackend) == runtime.BackendOpenCode,
-			Codex:            runtime.NormalizeBackend(agent.AcpBackend) == runtime.BackendCodex,
+			OpenCode:         runtime.NormalizeBackend(string(agent.AcpBackend)) == models.AcpBackendOpenCode,
+			Codex:            runtime.NormalizeBackend(string(agent.AcpBackend)) == models.AcpBackendCodex,
 		}); err != nil {
 			if deepSeekHarness {
 				return nil, nil, fmt.Errorf("reconnect: rebuild DeepSeek Harness config home: %w", err)
@@ -268,7 +268,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 	s.live[id] = ls
 	s.mu.Unlock()
 	if !s.codexLogins.Registered(liveCodexKey(id)) {
-		backend := runtime.NormalizeBackend(agent.AcpBackend)
+		backend := runtime.NormalizeBackend(string(agent.AcpBackend))
 		credentialID := runtime.CodexLoginCredentialForBinding(backend, agent.ModelBinding, s.modelBinding)
 		s.registerLiveCodex(id, sb, credentialID, codexLiveAuthPath(backend, agent.Layout.ConfigRoot), "")
 	} else {
@@ -298,7 +298,7 @@ func (s *SandboxService) Destroy(ctx context.Context, id uint) error {
 		return prompts.APIError(http.StatusConflict, prompts.ErrorsSandboxDestroyBusy, nil)
 	}
 	s.archiveWorkspaceChanges(ctx, row, nil)
-	if err := s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"cleanup_pending": true, "status": "deleting"}).Error; err != nil {
+	if err := s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"cleanup_pending": true, "status": models.SandboxStatusDeleting}).Error; err != nil {
 		return err
 	}
 	s.teardownLive(id)
@@ -311,7 +311,7 @@ func (s *SandboxService) Destroy(ctx context.Context, id uint) error {
 	// The gateway has completed provider API deletion, not necessarily physical
 	// host garbage collection. Local/archive cleanup may still fail; keep its
 	// retry row without occupying a released compute slot.
-	if err := s.db.Model(&models.Sandbox{}).Where("id = ?", id).Update("status", "stopped").Error; err != nil {
+	if err := s.db.Model(&models.Sandbox{}).Where("id = ?", id).Update("status", models.SandboxStatusStopped).Error; err != nil {
 		return err
 	}
 	if err := s.pruneRecoveryPoints(ctx, row, 0); err != nil {
@@ -322,7 +322,7 @@ func (s *SandboxService) Destroy(ctx context.Context, id uint) error {
 			return s.cleanupFailure(id, err, true)
 		}
 	}
-	if row.Purpose == SandboxPurposeSolo {
+	if row.Purpose == models.SandboxPurposeSolo {
 		defer s.invokeSoloDestroyHook(row.ID)
 	}
 	if err := s.db.Delete(&models.Sandbox{}, id).Error; err != nil {
@@ -336,7 +336,7 @@ func (s *SandboxService) Destroy(ctx context.Context, id uint) error {
 func (s *SandboxService) cleanupFailure(id uint, err error, workloadReleased bool) error {
 	updates := map[string]any{"error": failureText(s.Language(id), prompts.NewError(prompts.StatusCleanupPending, prompts.Args{"Detail": err}))}
 	if workloadReleased {
-		updates["status"] = "stopped"
+		updates["status"] = models.SandboxStatusStopped
 	}
 	return errors.Join(err, s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(updates).Error)
 }
@@ -344,8 +344,8 @@ func (s *SandboxService) cleanupFailure(id uint, err error, workloadReleased boo
 // releaseSandboxScope frees the host's in-memory state for a namespace a Solo
 // sandbox owns once its row is gone. Workflow run namespaces belong to the
 // engine and are never released here.
-func (s *SandboxService) releaseSandboxScope(purpose, runID, reason string) {
-	if s.host == nil || runID == "" || purpose != SandboxPurposeSolo {
+func (s *SandboxService) releaseSandboxScope(purpose models.SandboxPurpose, runID, reason string) {
+	if s.host == nil || runID == "" || purpose != models.SandboxPurposeSolo {
 		return
 	}
 	s.host.ReleaseRun(runID, reason)
@@ -354,7 +354,7 @@ func (s *SandboxService) releaseSandboxScope(purpose, runID, reason string) {
 // CleanupIdle saves and releases all currently idle environments.
 func (s *SandboxService) CleanupIdle(ctx context.Context) (destroyed, skipped int) {
 	var rows []models.Sandbox
-	if s.db.Where("status = ?", "running").Find(&rows).Error != nil {
+	if s.db.Where("status = ?", models.SandboxStatusRunning).Find(&rows).Error != nil {
 		return 0, 0
 	}
 	for _, row := range rows {
@@ -384,7 +384,7 @@ func (s *SandboxService) RunSweeper(ctx context.Context) {
 func (s *SandboxService) sweepOnce(ctx context.Context) {
 	s.RetryRecoveryCleanup(ctx)
 	var rows []models.Sandbox
-	if s.db.Where("status = ? AND cleanup_pending = ?", "running", false).Find(&rows).Error == nil {
+	if s.db.Where("status = ? AND cleanup_pending = ?", models.SandboxStatusRunning, false).Find(&rows).Error == nil {
 		s.sweepRows(ctx, rows)
 	}
 }
@@ -446,15 +446,15 @@ func (s *SandboxService) ReconcileOnStartup(ctx context.Context, adopted map[str
 		row := &rows[i]
 		// Only workflow runs and Solo sessions own sandboxes; any other row has
 		// no owner left to resume or release it.
-		if row.Purpose != "run" && row.Purpose != SandboxPurposeSolo {
+		if row.Purpose != models.SandboxPurposeRun && row.Purpose != models.SandboxPurposeSolo {
 			s.destroyLocalSandbox(ctx, row)
 			continue
 		}
-		if row.CleanupPending || row.RecoveryKind != "" || len(row.RecoveryPoints) > 0 || row.Status == "stopped" || row.Status == "saving" || row.Status == "resuming" {
+		if row.CleanupPending || row.RecoveryKind != models.SandboxRecoveryKindUnset || len(row.RecoveryPoints) > 0 || row.Status == models.SandboxStatusStopped || row.Status == models.SandboxStatusSaving || row.Status == models.SandboxStatusResuming {
 			tracked[row.Name] = true
 			continue
 		}
-		if row.Purpose == "run" {
+		if row.Purpose == models.SandboxPurposeRun {
 			s.reconcileRunSandbox(ctx, row, adopted[row.Name], tracked)
 			continue
 		}
@@ -521,7 +521,7 @@ func (s *SandboxService) isBusyRow(row *models.Sandbox) bool {
 	if ls := s.live[row.ID]; ls != nil && (ls.busy || ls.switching) {
 		return true
 	}
-	return row.Purpose == "run" && (s.runActive[row.Name] || s.runTasks[row.Name] > 0)
+	return row.Purpose == models.SandboxPurposeRun && (s.runActive[row.Name] || s.runTasks[row.Name] > 0)
 }
 
 func (s *SandboxService) teardownLive(id uint) {

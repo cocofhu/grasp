@@ -82,7 +82,7 @@ func (h *Handlers) writeRunArtifactsZIP(c *gin.Context, dest io.Writer, dir stri
 		}
 		used[base]++
 		header := &zip.FileHeader{Name: safeZipEntry(dir, name), Method: zip.Deflate}
-		if a.Kind == "video" || a.Kind == "audio" || a.Kind == "image" || a.Kind == "file" {
+		if a.Kind == models.ArtifactKindVideo || a.Kind == models.ArtifactKindAudio || a.Kind == models.ArtifactKindImage || a.Kind == models.ArtifactKindFile {
 			header.Method = zip.Store
 		}
 		member, err := zw.CreateHeader(header)

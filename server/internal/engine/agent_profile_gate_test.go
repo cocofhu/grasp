@@ -25,7 +25,7 @@ func TestCheckAgentProfile(t *testing.T) {
 	}
 
 	skills := services.NewAgentService(t.TempDir())
-	if err := skills.Save(services.Agent{AcpBackend: services.AcpBackendCursor, Name: "ok"}); err != nil {
+	if err := skills.Save(services.Agent{AcpBackend: models.AcpBackendCursor, Name: "ok"}); err != nil {
 		t.Fatalf("save ok: %v", err)
 	}
 

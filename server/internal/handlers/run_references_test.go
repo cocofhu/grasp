@@ -84,7 +84,7 @@ func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
 		t.Fatalf("artifact picker: %d %s", list.Code, list.Body)
 	}
 	refs, err := hn.h.Solo.PrepareScopedReferences(ctx, services.ReferenceScope("admin", "", nil), []services.ReferenceInput{
-		{Kind: models.ReferenceKindArtifact, Target: file.ID},
+		{Kind: string(models.ReferenceKindArtifact), Target: file.ID},
 	})
 	if err != nil || len(refs) != 1 || refs[0].Anchor != "1" {
 		t.Fatalf("prepared references: %+v %v", refs, err)
@@ -141,7 +141,7 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 		revision int
 		anchor   string
 	}{{0, "3"}, {3, "3"}, {1, "1"}} {
-		refs, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []services.ReferenceInput{{Kind: models.ReferenceKindArtifact, Target: fileID, Revision: tc.revision}})
+		refs, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []services.ReferenceInput{{Kind: string(models.ReferenceKindArtifact), Target: fileID, Revision: tc.revision}})
 		if err != nil || len(refs) != 1 || refs[0].Anchor != tc.anchor {
 			t.Fatalf("revision %d: %+v %v", tc.revision, refs, err)
 		}
@@ -150,14 +150,14 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 		revision int
 		code     apperr.Code
 	}{{9, "reference_revision_not_found"}, {-1, "reference_revision_invalid"}} {
-		_, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []services.ReferenceInput{{Kind: models.ReferenceKindArtifact, Target: fileID, Revision: tc.revision}})
+		_, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []services.ReferenceInput{{Kind: string(models.ReferenceKindArtifact), Target: fileID, Revision: tc.revision}})
 		var se *services.SoloError
 		if !errors.As(err, &se) || se.Code != tc.code {
 			t.Fatalf("revision %d: %v", tc.revision, err)
 		}
 	}
 
-	refs, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []services.ReferenceInput{{Kind: models.ReferenceKindArtifact, Target: fileID, Revision: 1}})
+	refs, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []services.ReferenceInput{{Kind: string(models.ReferenceKindArtifact), Target: fileID, Revision: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}

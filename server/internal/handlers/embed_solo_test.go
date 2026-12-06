@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -22,13 +24,13 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	hn.h.Preview.SetAgents(hn.h.Agents)
 	hn.host.SetPreviewStore(hn.h.Preview)
 	hn.host.SetPreviewSandboxOps(hn.h.Preview)
-	if err := hn.h.Agents.Save(services.Agent{Name: "solo-preview-agent", AcpBackend: services.AcpBackendCursor, Capabilities: &models.AgentCapabilities{
+	if err := hn.h.Agents.Save(services.Agent{Name: "solo-preview-agent", AcpBackend: models.AcpBackendCursor, Capabilities: &models.AgentCapabilities{
 		Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview},
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	const runID, sessionID = "solo-embed-run", "solo-embed-session"
-	sb := models.Sandbox{Name: "solo-embed-sandbox", RunID: runID, ThreadID: sessionID, Profile: "solo-preview-agent", Purpose: services.SandboxPurposeSolo, Status: "running"}
+	sb := models.Sandbox{Name: "solo-embed-sandbox", RunID: runID, ThreadID: sessionID, Profile: "solo-preview-agent", Purpose: models.SandboxPurposeSolo, Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -77,12 +79,12 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 		}
 	}
 	origin := hn.doEmbed(http.MethodGet, originPath+"?nodeId=solo&ticket="+ticket, nil, nil)
-	if origin.Code != http.StatusOK || parseJSON(t, origin)["kind"] != models.EmbedKindSolo {
+	if origin.Code != http.StatusOK || parseJSON(t, origin)["kind"] != string(models.EmbedKindSolo) {
 		t.Fatalf("injector origin: %d %s", origin.Code, origin.Body)
 	}
 	claims := redeem(t, hn, ticket)
 	token, _ := claims["token"].(string)
-	if claims["kind"] != models.EmbedKindSolo || claims["runId"] != runID || token == "" {
+	if claims["kind"] != string(models.EmbedKindSolo) || claims["runId"] != runID || token == "" {
 		t.Fatalf("wrong claims: kind=%v run=%v", claims["kind"], claims["runId"])
 	}
 	path := "/embed-api/solo/" + runID
@@ -128,5 +130,87 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	}
 	if w := hn.doEmbed(http.MethodGet, path+"/messages", nil, bearerHeader(token)); w.Code != http.StatusUnauthorized {
 		t.Fatalf("superseded sandbox: %d", w.Code)
+	}
+}
+
+func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
+	hn := newHarness(t)
+	hn.h.Solo = services.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
+	hn.h.Preview = services.NewPreviewService(hn.db, hn.mgr)
+
+	sb := models.Sandbox{
+		Name: "original-sandbox", RunID: "solo-preview-run", ThreadID: "solo-preview-session",
+		Profile: "solo-agent", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+	}
+	if err := hn.db.Create(&sb).Error; err != nil {
+		t.Fatal(err)
+	}
+	session := models.SoloSession{
+		ID: sb.ThreadID, UserID: "admin", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.SoloStatusRunning,
+	}
+	if err := hn.db.Create(&session).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	server := httptest.NewServer(hn.r)
+	defer server.Close()
+	ticket, _, err := hn.h.Embed.IssueTicket(embed.Claims{
+		Kind: models.EmbedKindSolo, RunID: sb.RunID, NodeID: "solo", Username: session.UserID, GraspOrigin: server.URL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, token, _, err := hn.h.Embed.ExchangeTicket(ticket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dialer := websocket.Dialer{Subprotocols: []string{"grasp-solo-embed", token}}
+	socket, _, err := dialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/embed-api/solo/"+sb.RunID+"/chat", http.Header{"Origin": {server.URL}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = socket.Close() }()
+
+	requireFrame := func(event string) {
+		t.Helper()
+		_ = socket.SetReadDeadline(time.Now().Add(3 * time.Second))
+		var frame struct {
+			Event     string
+			Status    string
+			SandboxID uint
+		}
+		if err := socket.ReadJSON(&frame); err != nil {
+			t.Fatalf("read %s frame: %v", event, err)
+		}
+		if frame.Event != event || frame.Status != "running" || frame.SandboxID != sb.ID {
+			t.Fatalf("wanted %s for running sandbox %d, got %+v", event, sb.ID, frame)
+		}
+	}
+	requireFrame("queue_state")
+
+	// A provider pause publishes a status frame while the Solo session stays running.
+	hn.fg.SetStatus(sb.Name, "stopped")
+	hn.h.Sbx.ReleaseVanishedSoloSandboxes(t.Context())
+	requireFrame("status")
+
+	replacement := models.Sandbox{
+		Name: "replacement-sandbox", RunID: sb.RunID, ThreadID: sb.ThreadID,
+		Profile: sb.Profile, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+	}
+	if err := hn.db.Create(&replacement).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := hn.db.Model(&session).Update("sandbox_id", replacement.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	hn.fg.SetStatus(sb.Name, "running")
+	hn.fg.SetStatus(replacement.Name, "stopped")
+	hn.h.Sbx.ReleaseVanishedSoloSandboxes(t.Context())
+
+	_ = socket.SetReadDeadline(time.Now().Add(3 * time.Second))
+	_, _, err = socket.ReadMessage()
+	var closed *websocket.CloseError
+	if !errors.As(err, &closed) {
+		t.Fatalf("wanted WebSocket to close when sandbox changed, got %v", err)
 	}
 }

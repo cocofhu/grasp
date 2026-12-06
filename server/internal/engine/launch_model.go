@@ -104,7 +104,7 @@ func firstClarifySuccessNode(graph *models.Graph) *models.Node {
 
 func hasHumanMessages(msgs []models.ReactMessage) bool {
 	for _, msg := range msgs {
-		if msg.Role == "human" {
+		if msg.Role == models.ReactMessageRoleHuman {
 			return true
 		}
 	}

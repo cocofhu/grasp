@@ -93,7 +93,7 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 	if err := s.db.First(&row, id).Error; err != nil {
 		return false, fmt.Errorf("sandbox not found")
 	}
-	if row.Purpose != SandboxPurposeSolo || row.Status != "running" {
+	if row.Purpose != models.SandboxPurposeSolo || row.Status != models.SandboxStatusRunning {
 		return false, prompts.NewError(prompts.StatusRouteNotRunning, nil)
 	}
 	modelFingerprint, gitFingerprint, err := s.currentBindingFingerprints(agent, row.Repos)

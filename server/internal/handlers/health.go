@@ -74,7 +74,7 @@ func (h *Handlers) Health(c *gin.Context) {
 			return
 		}
 	}
-	body := gin.H{"status": "ok", "ready": true, "vnc_preview": h.Browser != nil}
+	body := gin.H{"status": apiStatusOK, "ready": true, "vnc_preview": h.Browser != nil}
 	if sha := version.ShortSHA(); sha != "" {
 		body["commit"] = sha
 	}

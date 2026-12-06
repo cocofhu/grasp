@@ -247,7 +247,7 @@ func main() {
 		InstallationID:   installation.Identity,
 		RecordUsage: func(req runtime.NodeReq, result *sandbox.ChatResult, err error) {
 			phase := req.UsagePhase
-			if phase == "" {
+			if phase == models.TokenLedgerPhaseUnset {
 				phase = models.TokenLedgerPhaseProduction
 			}
 			tokenledger.Record(db, tokenledger.Entry{

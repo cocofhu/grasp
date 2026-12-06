@@ -23,13 +23,13 @@ import (
 
 // GateArtifactSaveResult is returned after a successful human primary-artifact save.
 type GateArtifactSaveResult struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Kind      string    `json:"kind"`
-	SizeBytes int       `json:"sizeBytes"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	ETag      string    `json:"etag"`
-	NodeID    string    `json:"nodeId"`
+	ID        string              `json:"id"`
+	Name      string              `json:"name"`
+	Kind      models.ArtifactKind `json:"kind"`
+	SizeBytes int                 `json:"sizeBytes"`
+	UpdatedAt time.Time           `json:"updatedAt"`
+	ETag      string              `json:"etag"`
+	NodeID    string              `json:"nodeId"`
 	// Content is the normalized payload actually stored (Parse*/indent may differ from the request).
 	Content string `json:"content"`
 }
@@ -45,7 +45,7 @@ func (e *Engine) ListGatePrimaryProducts(runID, gateNodeID string) ([]gatenode.G
 	produces := collectUpstreamProduces(c, node)
 	items := gatenode.GatePrimaryProducts(node, produces)
 	for i := range items {
-		if a, ok := e.artifactMeta(runID, items[i].Name); ok && strings.TrimSpace(a.Kind) != "" {
+		if a, ok := e.artifactMeta(runID, items[i].Name); ok && strings.TrimSpace(string(a.Kind)) != "" {
 			items[i].Kind = a.Kind
 		}
 		items[i].Readonly = gatenode.IsReadonlyArtifactKind(items[i].Kind)
@@ -77,7 +77,7 @@ func (e *Engine) SaveGateArtifact(runID, gateNodeID, name, content, ifMatch stri
 		return nil, apperr.New(http.StatusBadRequest, apperr.GateArtifactNotPrimary, fmt.Sprintf("artifact %q is not this gate's primary artifact", name), map[string]any{"name": name})
 	}
 
-	storeKind := ""
+	storeKind := models.ArtifactKindUnset
 	if a, ok := e.artifactMeta(runID, name); ok {
 		storeKind = a.Kind
 	}
@@ -107,7 +107,7 @@ func (e *Engine) SaveGateArtifact(runID, gateNodeID, name, content, ifMatch stri
 		}
 	}
 
-	id, err := e.store.Save(runID, node.ID, norm.Name, norm.Kind, norm.Content)
+	id, err := e.store.Save(runID, node.ID, norm.Name, string(norm.Kind), norm.Content)
 	if err != nil {
 		return nil, err
 	}

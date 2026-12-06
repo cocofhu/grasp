@@ -123,7 +123,7 @@ func TestLiveChatBeginToolProtocol(t *testing.T) {
 
 func TestLiveToolsAvailableInClarifyDialogue(t *testing.T) {
 	for _, caps := range []*models.AgentCapabilities{capsClarify} {
-		t.Run(caps.Interaction, func(t *testing.T) {
+		t.Run(string(caps.Interaction), func(t *testing.T) {
 			h, tok, u := liveHost(t, caps, true)
 			if !listedNames(t, h, tok)["live_update"] {
 				t.Fatal("enabled clarify Agent must list live_update")

@@ -489,7 +489,7 @@ func MergeOutcomeOutputs(dst map[string]any, o NodeOutcome) map[string]any {
 	}
 	if o.Handoff != "" {
 		dst[models.OutputHandoff] = o.Handoff
-		dst[models.OutputHandoffSource] = models.HandoffSourceAgent
+		dst[models.OutputHandoffSource] = string(models.HandoffSourceAgent)
 	}
 	return dst
 }

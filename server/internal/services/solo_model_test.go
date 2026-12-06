@@ -497,7 +497,7 @@ func TestSoloResumeSnapshotKeepsKeepNoneSessionFields(t *testing.T) {
 		CurrentReasoningEffort: "high",
 		ModelNotice:            "rolled",
 	})
-	if qs["status"] != models.SoloStatusClosed || qs["error"] != "会话已关闭" || qs["sandboxId"] != uint(9) {
+	if qs["status"] != string(models.SoloStatusClosed) || qs["error"] != "会话已关闭" || qs["sandboxId"] != uint(9) {
 		t.Fatalf("session snapshot = %#v", qs)
 	}
 	if qs["currentModelId"] != "model-b" || qs["currentModelSet"] != true || qs["reasoningEffort"] != "high" || qs["modelNotice"] != "rolled" {

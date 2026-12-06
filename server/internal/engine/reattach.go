@@ -258,7 +258,7 @@ func (e *Engine) adoptableSandbox(run *models.Run, sr models.StateRun) (string, 
 		return "", false
 	}
 	var sb models.Sandbox
-	if e.db.Where("run_id = ? AND node_id = ? AND purpose = ? AND status = ?", sr.RunID, sr.NodeID, "run", "running").
+	if e.db.Where("run_id = ? AND node_id = ? AND purpose = ? AND status = ?", sr.RunID, sr.NodeID, "run", models.SandboxStatusRunning).
 		Order("updated_at desc").First(&sb).Error != nil || sb.Name == "" {
 		return "", false
 	}

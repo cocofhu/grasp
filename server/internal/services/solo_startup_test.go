@@ -68,7 +68,7 @@ func TestSoloRecoveryLeavesNewSandboxCreationAlone(t *testing.T) {
 			// the local correlation name and turn the expected 404 into failure.
 			sbx.RecoverSoloSandboxes(context.Background())
 			row, err := sbx.Get(view.SandboxID)
-			if err != nil || row.Status != status || row.Error != "" {
+			if err != nil || string(row.Status) != status || row.Error != "" {
 				t.Fatalf("recovery interrupted a new sandbox: %+v %v", row, err)
 			}
 			unblock()
@@ -104,7 +104,7 @@ func TestSoloPreparationFailurePersistsReply(t *testing.T) {
 				t.Fatalf("preparation failure must survive reload as a visible reply: %+v %v", messages, err)
 			}
 			user, reply := messages[0], messages[1]
-			if user.Status != status || reply.Role != "assistant" || reply.ID != "reply:"+user.ID || reply.TurnID != user.ID || reply.Status != status || reply.Error == "" || reply.Error != user.Error {
+			if string(user.Status) != status || reply.Role != "assistant" || reply.ID != "reply:"+user.ID || reply.TurnID != user.ID || string(reply.Status) != status || reply.Error == "" || reply.Error != user.Error {
 				t.Fatalf("failure lost its turn or status: user=%+v reply=%+v", user, reply)
 			}
 			if status == "failed" && !strings.Contains(reply.Error, "sandbox startup failed") {

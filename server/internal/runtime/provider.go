@@ -114,7 +114,7 @@ type Options struct {
 // SharedAgentView is the runtime-facing slice of the shared Agent config
 // needed for extend→overlay (avoids importing services into every call site).
 type SharedAgentView struct {
-	AcpBackend   string
+	AcpBackend   models.AcpBackend
 	ModelBinding *modelrouting.Binding
 	MCP          []SharedMCPView
 	Env          map[string]string
@@ -140,7 +140,7 @@ type SharedLayoutView struct {
 
 // NodeReq is the resolved request to execute one agent/react node.
 type NodeReq struct {
-	UsagePhase   string // defaults to production; reply/wrap-up methods set interactive
+	UsagePhase   models.TokenLedgerPhase // defaults to production; reply/wrap-up methods set interactive
 	RunID        string
 	WorkflowID   string
 	WorkflowName string
@@ -202,7 +202,7 @@ type NodeReq struct {
 // ChatRoute is one visit's model choice. It is not an Agent binding.
 type ChatRoute struct {
 	ConfigurationID string
-	Backend         string
+	Backend         models.AcpBackend
 	ModelID         string
 	ReasoningEffort string
 	ServiceTier     string

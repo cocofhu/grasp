@@ -163,7 +163,7 @@ func (s *WorkflowService) Copy(sourceID, name string) (models.WorkflowDef, error
 }
 
 // createWorkflowWithHead inserts a new definition plus its v1 version row.
-func createWorkflowWithHead(tx *gorm.DB, wf *models.WorkflowDef, source string) error {
+func createWorkflowWithHead(tx *gorm.DB, wf *models.WorkflowDef, source models.VersionSource) error {
 	wf.Version = 1
 	wf.PublishedVersion = 0
 	if err := tx.Create(wf).Error; err != nil {
@@ -172,7 +172,7 @@ func createWorkflowWithHead(tx *gorm.DB, wf *models.WorkflowDef, source string) 
 	return tx.Create(newVersionRow(wf, source, nil, wf.UpdatedAt)).Error
 }
 
-func newVersionRow(wf *models.WorkflowDef, source string, restoredFrom *int, at time.Time) *models.WorkflowVersion {
+func newVersionRow(wf *models.WorkflowDef, source models.VersionSource, restoredFrom *int, at time.Time) *models.WorkflowVersion {
 	return &models.WorkflowVersion{
 		WorkflowID:   wf.ID,
 		Version:      wf.Version,
@@ -225,7 +225,7 @@ func (s *WorkflowService) Save(wf *models.WorkflowDef) error {
 // such as NeedsRepo / ShowOnHome still persist); any content
 // change appends Version+1 with the given source in one transaction.
 // The incoming Version/PublishedVersion are ignored: the service owns them.
-func (s *WorkflowService) SaveAs(wf *models.WorkflowDef, source string) error {
+func (s *WorkflowService) SaveAs(wf *models.WorkflowDef, source models.VersionSource) error {
 	if err := prepareWorkflowGraph(&wf.Graph); err != nil {
 		return err
 	}
@@ -310,7 +310,7 @@ func (s *WorkflowService) SaveAs(wf *models.WorkflowDef, source string) error {
 
 // appendVersion bumps wf.Version, persists the def and the new version row,
 // then prunes old unpinned versions.
-func appendVersion(tx *gorm.DB, wf *models.WorkflowDef, source string, restoredFrom *int) error {
+func appendVersion(tx *gorm.DB, wf *models.WorkflowDef, source models.VersionSource, restoredFrom *int) error {
 	var maxV int
 	if err := tx.Model(&models.WorkflowVersion{}).Where("workflow_id = ?", wf.ID).
 		Select("COALESCE(MAX(version), 0)").Scan(&maxV).Error; err != nil {

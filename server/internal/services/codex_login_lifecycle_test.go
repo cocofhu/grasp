@@ -137,7 +137,7 @@ func TestCodexLiveSandboxSurvivesRenewalAndRelogin(t *testing.T) {
 				t.Fatal(err)
 			}
 			agent, _ = s.skills.Get(agent.Name)
-			row := models.Sandbox{Name: "codex-renewal", Profile: agent.Name, Purpose: SandboxPurposeSolo, ThreadID: "codex-thread", Status: "creating", Token: "test-password"}
+			row := models.Sandbox{Name: "codex-renewal", Profile: agent.Name, Purpose: models.SandboxPurposeSolo, ThreadID: "codex-thread", Status: "creating", Token: "test-password"}
 			if err := s.db.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}

@@ -54,14 +54,14 @@ func (s *SoloService) beginWorkspaceChanges(ctx context.Context, prep soloTurnPr
 
 func (s *SandboxService) changesScope(ctx context.Context, row *models.Sandbox) workspacechanges.Scope {
 	switch row.Purpose {
-	case SandboxPurposeSolo:
+	case models.SandboxPurposeSolo:
 		var session models.SoloSession
 		if s.db.WithContext(ctx).Where("id = ? AND sandbox_id = ?", row.ThreadID, row.ID).Take(&session).Error == nil {
 			scope := SoloWorkspaceChangeScope(&session)
 			scope.Workspace = row.Name
 			return scope
 		}
-	case "run":
+	case models.SandboxPurposeRun:
 		var run models.Run
 		if s.db.WithContext(ctx).Select("id", "repos").Where("id = ?", row.RunID).Take(&run).Error == nil {
 			return workspacechanges.Scope{Kind: models.WorkspaceChangesRun, OwnerID: row.RunID, Workspace: row.Name, NodeID: row.NodeID, Repos: run.Repos}
@@ -71,7 +71,7 @@ func (s *SandboxService) changesScope(ctx context.Context, row *models.Sandbox) 
 }
 
 func (s *SandboxService) archiveWorkspaceChanges(ctx context.Context, row *models.Sandbox, sb *sandbox.Sandbox) {
-	if s.changes == nil || row.Status != "running" {
+	if s.changes == nil || row.Status != models.SandboxStatusRunning {
 		return
 	}
 	scope := s.changesScope(ctx, row)
@@ -93,7 +93,7 @@ func (s *SandboxService) archiveWorkspaceChanges(ctx context.Context, row *model
 func (s *SandboxService) WorkspaceForChanges(ctx context.Context, scope workspacechanges.Scope, workspace string) (*models.Sandbox, error) {
 	query := s.db.WithContext(ctx).Model(&models.Sandbox{})
 	if scope.Kind == models.WorkspaceChangesSolo {
-		query = query.Where("purpose = ? AND thread_id = ?", SandboxPurposeSolo, scope.OwnerID)
+		query = query.Where("purpose = ? AND thread_id = ?", models.SandboxPurposeSolo, scope.OwnerID)
 		if workspace == "" {
 			var session models.SoloSession
 			if err := s.db.WithContext(ctx).Select("sandbox_id").Where("id = ?", scope.OwnerID).Take(&session).Error; err != nil {
@@ -125,7 +125,7 @@ func (s *SandboxService) RefreshWorkspaceChanges(ctx context.Context, scope work
 	if err != nil {
 		return err
 	}
-	if row.Status != "running" || row.CleanupPending {
+	if row.Status != models.SandboxStatusRunning || row.CleanupPending {
 		return workspacechanges.ErrUnavailable
 	}
 	sb, err := s.soloHandle(ctx, row.ID)

@@ -245,7 +245,7 @@ func (s *SandboxService) resumeForAccess(ctx context.Context, row *models.Sandbo
 // soloStoppedByUser rejects a Solo environment the user stopped (or, with
 // closed, also one whose session was closed).
 func (s *SandboxService) soloStoppedByUser(row *models.Sandbox, closed bool) error {
-	if row.Purpose != SandboxPurposeSolo {
+	if row.Purpose != models.SandboxPurposeSolo {
 		return nil
 	}
 	var session models.SoloSession
@@ -316,7 +316,7 @@ func (s *SandboxService) AuthorizeSSH(username string, id uint) error {
 	if isAdmin != nil && isAdmin(username) {
 		return nil
 	}
-	if row.Purpose == SandboxPurposeSolo {
+	if row.Purpose == models.SandboxPurposeSolo {
 		var n int64
 		if s.db.Model(&models.SoloSession{}).Where("sandbox_id = ? AND user_id = ?", row.ID, username).Count(&n).Error == nil && n > 0 {
 			return nil
@@ -398,19 +398,19 @@ func (s *SandboxService) WaitReady(ctx context.Context, id uint, onStatus func(s
 		}
 		v := s.view(ctx, row)
 		if onStatus != nil {
-			onStatus(v.Status)
+			onStatus(string(v.Status))
 		}
 		switch v.Status {
-		case "running":
+		case models.SandboxStatusRunning:
 			return nil
-		case "error":
+		case models.SandboxStatusError:
 			if v.Error != "" {
 				return errors.New(v.Error)
 			}
 			return errors.New("sandbox error")
 		}
 		wait := time.Second
-		if v.Status == "pulling" {
+		if v.Status == models.SandboxStatusPulling {
 			wait = 2 * time.Second
 		}
 		select {
@@ -467,7 +467,7 @@ func (s *SandboxService) viewWithStatus(ctx context.Context, row *models.Sandbox
 	s.mu.Lock()
 	ls := s.live[row.ID]
 	busy := ls != nil && (ls.busy || ls.switching)
-	if row.Purpose == "run" && (s.runActive[row.Name] || s.runTasks[row.Name] > 0) {
+	if row.Purpose == models.SandboxPurposeRun && (s.runActive[row.Name] || s.runTasks[row.Name] > 0) {
 		busy = true
 	}
 	connected := ls != nil && ls.acp != nil && ls.acp.IsConnected()
@@ -497,7 +497,7 @@ func (s *SandboxService) viewWithStatus(ctx context.Context, row *models.Sandbox
 		Password:        row.Token,
 	}
 	v.DestroyAt = nil
-	if kind, ok := s.cachedRecoveryKind(row); ok && kind == "snapshot" && row.Status == "running" && !busy && !s.keepAlive(row) && !s.externalBusy(row.ID) {
+	if kind, ok := s.cachedRecoveryKind(row); ok && kind == models.SandboxRecoveryKindSnapshot && row.Status == models.SandboxStatusRunning && !busy && !s.keepAlive(row) && !s.externalBusy(row.ID) {
 		deadline := s.reclaimIdleSince(row).Add(s.IdleTTL())
 		v.DestroyAt = &deadline
 	}
@@ -513,24 +513,24 @@ func (s *SandboxService) applyGatewayLifecycle(ctx context.Context, row *models.
 	if row == nil || v == nil {
 		return
 	}
-	local := strings.TrimSpace(row.Status)
-	if local != "creating" && local != "pulling" {
+	local := models.SandboxStatus(strings.TrimSpace(string(row.Status)))
+	if local != models.SandboxStatusCreating && local != models.SandboxStatusPulling {
 		return
 	}
 	gwStatus := s.lookupGatewayLifecycleStatus(ctx, row.Name)
 	switch gwStatus {
 	case "pulling":
-		v.Status = "pulling"
+		v.Status = models.SandboxStatusPulling
 		// Best-effort persist so list badges stay aligned without waiting for Register.
-		if local != "pulling" {
-			_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND status IN ?", row.ID, []string{"creating", "pulling"}).
-				Updates(map[string]any{"status": "pulling"}).Error
+		if local != models.SandboxStatusPulling {
+			_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND status IN ?", row.ID, []string{string(models.SandboxStatusCreating), string(models.SandboxStatusPulling)}).
+				Updates(map[string]any{"status": models.SandboxStatusPulling}).Error
 		}
 	case "creating":
-		if local == "pulling" {
-			v.Status = "creating"
-			_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ?", row.ID, "pulling").
-				Updates(map[string]any{"status": "creating"}).Error
+		if local == models.SandboxStatusPulling {
+			v.Status = models.SandboxStatusCreating
+			_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ?", row.ID, models.SandboxStatusPulling).
+				Updates(map[string]any{"status": models.SandboxStatusCreating}).Error
 		}
 	case "error":
 		// Leave local status; startContainer / WaitRunning will fail the row.

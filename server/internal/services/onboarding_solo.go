@@ -28,7 +28,7 @@ func (s *AgentService) ensureOnboardingSolo(loc onboardingLocale, configuration 
 	solo := Agent{
 		Name:         OnboardingSoloAgentName,
 		Language:     string(loc.Language),
-		AcpBackend:   configuration.Backend,
+		AcpBackend:   models.AcpBackend(configuration.Backend),
 		ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), ids...)},
 		Capabilities: &models.AgentCapabilities{Interaction: models.InteractionAuto, Tools: []string{
 			models.ToolAskQuestion, models.ToolAskForm, models.ToolSetArtifactPreview, models.ToolSetPreview,
@@ -37,7 +37,7 @@ func (s *AgentService) ensureOnboardingSolo(loc onboardingLocale, configuration 
 		MCP:   soloDefaultMCP(),
 		Env:   map[string]string{},
 		Layout: AgentLayout{
-			ConfigRoot:   DefaultConfigRootForBackend(configuration.Backend),
+			ConfigRoot:   DefaultConfigRootForBackend(models.AcpBackend(configuration.Backend)),
 			WorkspaceDir: DefaultWorkspaceDir,
 		},
 	}

@@ -11,15 +11,15 @@ import (
 // public turn fields (gateshare.SanitizeTurnsFrom) plus the row identity.
 type PublicDialogueRow struct {
 	gateshare.PreviewTurn
-	ID              string `json:"id"`
-	TurnID          string `json:"turnId,omitempty"`
-	ClientMessageID string `json:"clientMessageId,omitempty"`
-	Phase           string `json:"phase"`
-	Rev             uint64 `json:"rev"`
-	Outcome         string `json:"outcome,omitempty"`
-	Handoff         bool   `json:"handoff,omitempty"`
-	Thought         string `json:"thought,omitempty"`
-	Streaming       bool   `json:"streaming,omitempty"`
+	ID              string              `json:"id"`
+	TurnID          string              `json:"turnId,omitempty"`
+	ClientMessageID string              `json:"clientMessageId,omitempty"`
+	Phase           string              `json:"phase"`
+	Rev             uint64              `json:"rev"`
+	Outcome         models.ReplyOutcome `json:"outcome,omitempty"`
+	Handoff         bool                `json:"handoff,omitempty"`
+	Thought         string              `json:"thought,omitempty"`
+	Streaming       bool                `json:"streaming,omitempty"`
 }
 
 // PublicDialogueTurn drops error details and sandbox op ids.
@@ -28,7 +28,7 @@ type PublicDialogueTurn struct {
 	ClientMessageID   string                       `json:"clientMessageId,omitempty"`
 	Phase             string                       `json:"phase"`
 	Position          *int                         `json:"position,omitempty"`
-	Outcome           string                       `json:"outcome,omitempty"`
+	Outcome           models.ReplyOutcome          `json:"outcome,omitempty"`
 	Code              string                       `json:"code,omitempty"`
 	AutoRetryOnResume bool                         `json:"autoRetryOnResume,omitempty"`
 	Item              *gateshare.PreviewActiveItem `json:"item,omitempty"`
@@ -69,7 +69,7 @@ func PublicDialogue(st DialogueState) PublicDialogueState {
 	for _, r := range st.Rows {
 		var turns []gateshare.PreviewTurn
 		turns, idx = gateshare.SanitizeTurnsFrom([]models.ReactMessage{r.ReactMessage}, idx)
-		pt := gateshare.PreviewTurn{Role: r.Role, At: r.At}
+		pt := gateshare.PreviewTurn{Role: string(r.Role), At: r.At}
 		if len(turns) == 1 {
 			pt = turns[0]
 		}

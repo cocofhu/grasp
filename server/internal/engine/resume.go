@@ -83,7 +83,7 @@ func (e *Engine) ResumeGate(runID, nodeID, action string, form map[string]any) e
 
 type resumeGateOpts struct {
 	skipFormValidate bool
-	callerKind       string
+	callerKind       models.CallerKind
 	externalName     string
 }
 
@@ -216,7 +216,7 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 			"form":   form,
 		},
 	}
-	if opts.callerKind != "" {
+	if opts.callerKind != models.CallerKindUnset {
 		rec.CallerKind = opts.callerKind
 		if opts.externalName != "" {
 			rec.Payload["externalName"] = opts.externalName
@@ -324,7 +324,7 @@ func (e *Engine) markPreviewIssuesResolvedByNode(runID, nodeID string) error {
 // MarkResolved failure is returned so ResumeGate can roll back the gate.
 func (e *Engine) snapshotPreviewIssues(c *execCtx, runID, nodeID string) error {
 	var issues []models.PreviewIssue
-	if err := e.db.Where("run_id = ? AND node_id = ? AND status = ?", runID, nodeID, "open").
+	if err := e.db.Where("run_id = ? AND node_id = ? AND status = ?", runID, nodeID, models.PreviewIssueStatusOpen).
 		Order("created_at asc").Find(&issues).Error; err != nil {
 		// Do not write vars or MarkResolved: downstream must not lose context
 		// while open issues are cleared from the gate UI. Resume continues —
@@ -539,7 +539,7 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 		}
 		now := time.Now().Format(time.RFC3339)
 		refs, prompt := e.pinSyncReferences(node.EffectiveLanguage(), runID, nodeID, refs, renderReviewHuman(node.EffectiveLanguage(), humanText, annotations))
-		conv.Messages = append(conv.Messages, models.ReactMessage{Role: "human", Text: humanText, At: now,
+		conv.Messages = append(conv.Messages, models.ReactMessage{Role: models.ReactMessageRoleHuman, Text: humanText, At: now,
 			Images: images, Annotations: annotations, References: refs})
 		logDB(e.db.Save(&conv), runID, "save react human turn")
 		return e.reviewReply(c, node, &conv, prompt, images, true)
@@ -553,7 +553,7 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 
 	now := time.Now().Format(time.RFC3339)
 	refs, effective := e.pinSyncReferences(node.EffectiveLanguage(), runID, nodeID, refs, renderReviewHuman(node.EffectiveLanguage(), humanText, annotations))
-	humanMsg := models.ReactMessage{Role: "human", Text: humanText, At: now,
+	humanMsg := models.ReactMessage{Role: models.ReactMessageRoleHuman, Text: humanText, At: now,
 		Images: images, Annotations: annotations, References: refs}
 	conv.Messages = append(conv.Messages, humanMsg)
 	logDB(e.db.Save(&conv), runID, "save react human turn")
@@ -571,7 +571,7 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 	req := e.nodeReq(c, node)
 	t := e.provider.ReactReply(context.Background(), req, conv.Messages, effective, images, force)
 	replyEvents := t.Events
-	agentMsg := models.ReactMessage{Role: "agent", Text: t.Msg,
+	agentMsg := models.ReactMessage{Role: models.ReactMessageRoleAgent, Text: t.Msg,
 		At: time.Now().Format(time.RFC3339), Questions: t.Questions, Forms: t.Forms,
 		Interrupted: t.Interrupted, OpID: t.OpID, Tools: models.ToolsFromEvents(replyEvents), Parts: models.PartsForReply(replyEvents, t.Msg)}
 	applyReplyMetadata(&agentMsg, t)

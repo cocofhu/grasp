@@ -116,7 +116,7 @@ func TestProductionSandboxACPClipboardRequiresSoloOwner(t *testing.T) {
 		if err := hn.db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
-		row := models.Sandbox{Name: session.ID, Host: host, ACPPort: port, Status: "running", Purpose: services.SandboxPurposeSolo, ThreadID: session.ID}
+		row := models.Sandbox{Name: session.ID, Host: host, ACPPort: port, Status: "running", Purpose: models.SandboxPurposeSolo, ThreadID: session.ID}
 		if err := hn.db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}

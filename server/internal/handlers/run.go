@@ -133,7 +133,7 @@ func (h *Handlers) StartRun(c *gin.Context) {
 		payload := map[string]any{
 			"workflowId": c.Param("id"),
 			"trigger":    trigger,
-			"priority":   models.PriorityLabel(run.Priority),
+			"priority":   models.PriorityLabelOf(run.Priority),
 			"runId":      run.ID,
 		}
 		if len(run.SandboxEnv) > 0 {
@@ -150,7 +150,7 @@ func (h *Handlers) StartRun(c *gin.Context) {
 			Payload:      payload,
 		})
 	}
-	c.JSON(http.StatusOK, gin.H{"id": run.ID, "status": run.Status, "priority": models.PriorityLabel(run.Priority)})
+	c.JSON(http.StatusOK, gin.H{"id": run.ID, "status": run.Status, "priority": models.PriorityLabelOf(run.Priority)})
 }
 
 func parseRunStatuses(raw string) []models.RunStatus {
@@ -328,7 +328,7 @@ func (h *Handlers) UpdateRunPriority(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"id":       run.ID,
 		"status":   run.Status,
-		"priority": models.PriorityLabel(run.Priority),
+		"priority": models.PriorityLabelOf(run.Priority),
 	})
 }
 

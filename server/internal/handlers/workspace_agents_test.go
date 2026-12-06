@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/auth"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 )
 
@@ -42,7 +43,7 @@ func TestWorkspaceAgentsExportImportHTTP(t *testing.T) {
 		t.Fatalf("rename workspace: %d %s", w.Code, w.Body.String())
 	}
 	for _, name := range []string{"bundle-a", "bundle-b"} {
-		if err := hn.h.Agents.Save(services.Agent{AcpBackend: services.AcpBackendCursor, Name: name}); err != nil {
+		if err := hn.h.Agents.Save(services.Agent{AcpBackend: models.AcpBackendCursor, Name: name}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -91,7 +92,7 @@ func TestWorkspaceAgentsExportImportHTTP(t *testing.T) {
 
 func TestImportAgentHTTP(t *testing.T) {
 	hn := newHarness(t)
-	if err := hn.h.Agents.Save(services.Agent{AcpBackend: services.AcpBackendCursor, Name: "zip-src"}); err != nil {
+	if err := hn.h.Agents.Save(services.Agent{AcpBackend: models.AcpBackendCursor, Name: "zip-src"}); err != nil {
 		t.Fatal(err)
 	}
 	w := hn.do(http.MethodGet, "/api/agents/zip-src/export", nil)

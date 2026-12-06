@@ -63,7 +63,7 @@ func TestAppPreviewShareModesAndProxyScope(t *testing.T) {
 			manage := "/api/runs/" + runID + "/nodes/" + nodeID + "/preview-share"
 			if solo {
 				runID, nodeID = "solo-preview-share", "solo"
-				sb.RunID, sb.NodeID, sb.Purpose, sb.ThreadID = runID, "", services.SandboxPurposeSolo, "share-solo"
+				sb.RunID, sb.NodeID, sb.Purpose, sb.ThreadID = runID, "", models.SandboxPurposeSolo, "share-solo"
 				manage = "/api/solo/sessions/" + sb.ThreadID + "/preview-share"
 				mainHistory = "Private Solo main history"
 			} else if name == "clarify" {
@@ -82,12 +82,12 @@ func TestAppPreviewShareModesAndProxyScope(t *testing.T) {
 				ModelID: "primary-model", AuxiliaryModelIDs: []string{"preview-model", "next-model"},
 			}
 			for _, id := range []string{"preview-model-group", "unrelated-model-group"} {
-				if err := hn.db.Create(&models.ModelConfiguration{ID: id, State: "active", Backend: services.AcpBackendCursor, Binding: binding}).Error; err != nil {
+				if err := hn.db.Create(&models.ModelConfiguration{ID: id, State: "active", Backend: string(models.AcpBackendCursor), Binding: binding}).Error; err != nil {
 					t.Fatal(err)
 				}
 			}
 			if err := hn.h.Agents.Save(services.Agent{
-				Name: sb.Profile, AcpBackend: services.AcpBackendCursor, Capabilities: testPreviewCaps,
+				Name: sb.Profile, AcpBackend: models.AcpBackendCursor, Capabilities: testPreviewCaps,
 				ModelBinding: modelrouting.ConfigurationReference("preview-model-group"),
 			}); err != nil {
 				t.Fatal(err)
@@ -189,7 +189,7 @@ func TestAppPreviewShareModesAndProxyScope(t *testing.T) {
 				}
 				res := redeem(t, hn, ticket)
 				token, _ := res["token"].(string)
-				if token == "" || res["kind"] != models.EmbedKindAppPreview {
+				if token == "" || res["kind"] != string(models.EmbedKindAppPreview) {
 					t.Fatalf("share drawer claims: %v", res)
 				}
 				header := headers(mode)

@@ -185,7 +185,7 @@ func (e *Engine) latestNormallyCompletedAgentOp(runID, nodeID string) (opID stri
 	}
 	for i := len(conv.Messages) - 1; i >= 0; i-- {
 		m := conv.Messages[i]
-		if m.Role != "agent" {
+		if m.Role != models.ReactMessageRoleAgent {
 			return "", false
 		}
 		if m.Handoff {

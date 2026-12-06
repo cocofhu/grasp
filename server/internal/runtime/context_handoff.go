@@ -30,13 +30,13 @@ func reactHandoffEntries(l lang.Tag, history []models.ReactMessage) []handoff.En
 		if isClarifyFailedOpenMessage(m) {
 			continue
 		}
-		if m.Role != "human" {
+		if m.Role != models.ReactMessageRoleHuman {
 			for _, s := range models.SteerTexts(m.Parts) {
 				out = append(out, handoff.Entry{Role: handoff.User, Text: s, Details: []string{prompts.Text(l, prompts.RuntimeHandoffSteer, nil)}})
 			}
 		}
 		e := handoff.Entry{Role: handoff.Agent, Text: m.Text}
-		if m.Role == "human" {
+		if m.Role == models.ReactMessageRoleHuman {
 			e.Role = handoff.User
 		}
 		for _, q := range m.Questions {
@@ -57,7 +57,7 @@ func reactHandoffEntries(l lang.Tag, history []models.ReactMessage) []handoff.En
 				e.Details = append(e.Details, line)
 			}
 		}
-		if m.Role == "human" {
+		if m.Role == models.ReactMessageRoleHuman {
 			for _, im := range m.Images {
 				name := strings.TrimSpace(im.Name)
 				if name == "" {
@@ -88,7 +88,7 @@ const maxHandoffTools = 20
 func handoffToolNames(m models.ReactMessage) []string {
 	var out []string
 	for _, p := range m.Parts {
-		if p.Kind != "tool" || len(out) >= maxHandoffTools {
+		if p.Kind != models.AcpPartTool || len(out) >= maxHandoffTools {
 			continue
 		}
 		line := strings.TrimSpace(strings.TrimSpace(p.Title) + " " + strings.TrimSpace(p.Summary))

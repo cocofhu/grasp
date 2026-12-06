@@ -45,7 +45,7 @@ func checkSeededDialogue(t *testing.T, d dialogueBody) {
 	if d.Rows[0].ID != "i1:0" || d.Rows[1].ID != "t1:h" || d.Rows[2].ID != "t1:a0" {
 		t.Fatalf("row ids %+v", d.Rows)
 	}
-	if d.Rows[2].Phase != "sealed" || d.Rows[2].Outcome != models.OutcomeEmpty || d.Rows[0].Outcome != models.OutcomeOK {
+	if d.Rows[2].Phase != "sealed" || d.Rows[2].Outcome != string(models.OutcomeEmpty) || d.Rows[0].Outcome != string(models.OutcomeOK) {
 		t.Fatalf("outcomes %+v", d.Rows)
 	}
 }

@@ -10,27 +10,19 @@ type AuditEvent struct {
 	Actor          string    `gorm:"index" json:"actor"`
 	Unattributable bool      `json:"unattributable"`
 	// CallerKind is the product-facing attribution class: member | apikey | system | external.
-	CallerKind   string `gorm:"index" json:"callerKind"`
-	Action       string `gorm:"index" json:"action"`
-	ResourceType string `gorm:"index" json:"resourceType"`
-	ResourceID   string `gorm:"index" json:"resourceId"`
+	CallerKind   CallerKind `gorm:"index" json:"callerKind"`
+	Action       string     `gorm:"index" json:"action"`
+	ResourceType string     `gorm:"index" json:"resourceType"`
+	ResourceID   string     `gorm:"index" json:"resourceId"`
 	// RunID / NodeID are first-class filter fields (elevated from payload).
 	// Empty means the event is not associated with a run/node — never fabricate.
 	RunID     string         `gorm:"index" json:"runId"`
 	NodeID    string         `gorm:"index" json:"nodeId"`
-	Outcome   string         `json:"outcome"` // ok | fail
+	Outcome   AuditOutcome   `json:"outcome"` // ok | fail
 	Summary   string         `json:"summary"`
 	Payload   map[string]any `gorm:"serializer:filejson" json:"payload"`
 	CreatedAt time.Time      `json:"createdAt"`
 }
-
-// CallerKind values for audit attribution filters.
-const (
-	CallerKindMember   = "member"
-	CallerKindAPIKey   = "apikey"
-	CallerKindSystem   = "system"
-	CallerKindExternal = "external"
-)
 
 // Audit action namespaces (aligned with Demo filters).
 const (
@@ -52,10 +44,4 @@ const (
 	AuditActionRunCancelled    = "run.cancelled"
 	AuditActionMCPCall         = "mcp.call"
 	AuditActionAuditExport     = "audit.export"
-)
-
-// Audit outcome values.
-const (
-	AuditOutcomeOK   = "ok"
-	AuditOutcomeFail = "fail"
 )

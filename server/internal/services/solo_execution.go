@@ -16,7 +16,7 @@ func (s *SoloService) turnExecutionSnapshot(row *models.SoloSession, sandboxID u
 	if s.sbx != nil && s.modelAlign == nil {
 		s.sbx.mu.Lock()
 		if live := s.sbx.live[sandboxID]; live != nil && live.prepared != nil {
-			result.Backend = string(live.prepared.backend)
+			result.Backend = live.prepared.backend
 			if result.ModelID == "" {
 				result.ModelID = strings.TrimSpace(live.prepared.spec.Env[runtime.EnvACPBridgeModel])
 			}
@@ -25,7 +25,7 @@ func (s *SoloService) turnExecutionSnapshot(row *models.SoloSession, sandboxID u
 			}
 		}
 		s.sbx.mu.Unlock()
-		if result.Backend != "" {
+		if result.Backend != models.AcpBackendUnset {
 			return result
 		}
 	}
@@ -40,7 +40,7 @@ func (s *SoloService) turnExecutionSnapshot(row *models.SoloSession, sandboxID u
 			}
 		}
 	}
-	if result.Backend == "" {
+	if result.Backend == models.AcpBackendUnset {
 		return nil
 	}
 	return result

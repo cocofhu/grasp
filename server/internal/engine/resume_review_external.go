@@ -147,14 +147,14 @@ func shareConfirmSettled(e *Engine, runID, nodeID string, iteration int) bool {
 	return conv.Done
 }
 
-func normalizeLookupKind(lookup *gateshare.LookupResult) string {
+func normalizeLookupKind(lookup *gateshare.LookupResult) models.ShareLinkKind {
 	if lookup == nil {
 		return models.ShareLinkKindHumanGate
 	}
-	if strings.TrimSpace(lookup.Kind) != "" {
+	if strings.TrimSpace(string(lookup.Kind)) != "" {
 		return lookup.Kind
 	}
-	if strings.TrimSpace(lookup.Link.Kind) == models.ShareLinkKindReview {
+	if models.ShareLinkKind(strings.TrimSpace(string(lookup.Link.Kind))) == models.ShareLinkKindReview {
 		return models.ShareLinkKindReview
 	}
 	return models.ShareLinkKindHumanGate

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/cocofhu/grasp/internal/models"
 	"html"
 	"io"
 	"net"
@@ -160,7 +161,7 @@ func (h *Handlers) StopSandbox(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "stopped"})
+	c.JSON(http.StatusOK, gin.H{"status": models.SandboxStatusStopped})
 }
 
 // DestroySandbox removes runtime resources and all recovery points.

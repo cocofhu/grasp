@@ -319,7 +319,7 @@ func (e *Engine) recordFinishTurn(c *execCtx, node *models.Node, conv *models.Re
 	if conv == nil || strings.TrimSpace(t.Msg) == "" {
 		return t.Events
 	}
-	message := models.ReactMessage{Role: "agent", Text: t.Msg, At: time.Now().Format(time.RFC3339), OpID: t.OpID,
+	message := models.ReactMessage{Role: models.ReactMessageRoleAgent, Text: t.Msg, At: time.Now().Format(time.RFC3339), OpID: t.OpID,
 		Tools: models.ToolsFromEvents(t.Events), Parts: models.PartsForReply(t.Events, t.Msg)}
 	applyReplyMetadata(&message, t)
 	conv.Messages = append(conv.Messages, message)
@@ -344,7 +344,7 @@ func (e *Engine) writeBackHandoff(c *execCtx, node *models.Node, outputs map[str
 		sr.Outputs = map[string]any{}
 	}
 	sr.Outputs[models.OutputHandoff] = text
-	sr.Outputs[models.OutputHandoffSource] = firstNonEmptyStr(str(outputs[models.OutputHandoffSource]), models.HandoffSourceAgent)
+	sr.Outputs[models.OutputHandoffSource] = firstNonEmptyStr(str(outputs[models.OutputHandoffSource]), string(models.HandoffSourceAgent))
 	logDB(e.db.Omit(stateRunTakeoverCols...).Save(&sr), c.run.ID, "write back refreshed handoff")
 	c.nodeOutputs[node.ID] = sr.Outputs
 }

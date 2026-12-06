@@ -107,7 +107,7 @@ func TestPastedDiscussionReferenceWithoutRepositoryCredentials(t *testing.T) {
 	solo, _, _, _ := referenceFixture(t)
 	const link = "https://github.com/acme/web/discussions/42"
 	refs, err := solo.PrepareScopedReferences(context.Background(), ReferenceScope("alice", "", nil), []ReferenceInput{
-		{Kind: models.ReferenceKindGitHubDiscussion, Target: link + "#discussioncomment-7"},
+		{Kind: string(models.ReferenceKindGitHubDiscussion), Target: link + "#discussioncomment-7"},
 	})
 	if err != nil || len(refs) != 1 || refs[0].Kind != models.ReferenceKindGitHubDiscussion ||
 		refs[0].Target != "acme/web#42" || refs[0].URL != link || refs[0].Access != models.ReferenceAccessUnchecked {

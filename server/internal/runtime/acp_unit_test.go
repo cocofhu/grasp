@@ -160,7 +160,7 @@ func TestProviderWiringAndAbort(t *testing.T) {
 		t.Errorf("Name = %q", p.Name())
 	}
 	reg := p.(*ProviderRegistry)
-	cp := reg.providers[BackendCursor].(*acpProvider)
+	cp := reg.providers[models.AcpBackendCursor].(*acpProvider)
 	cp.SetEventSink(func(string, string, []models.AcpEvent, bool) {})
 	cp.SetSandboxRegistry(&countingRegistry{})
 

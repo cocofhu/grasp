@@ -45,7 +45,7 @@ func checkSharedCapacityAcrossIndependentServiceConnections(t *testing.T, open f
 	var wg sync.WaitGroup
 	for i := range 20 {
 		wg.Go(func() {
-			results <- services[i%2].createSandboxRow(&models.Sandbox{Name: fmt.Sprintf("multipool-%d", i), Status: "creating", Purpose: SandboxPurposeSolo})
+			results <- services[i%2].createSandboxRow(&models.Sandbox{Name: fmt.Sprintf("multipool-%d", i), Status: "creating", Purpose: models.SandboxPurposeSolo})
 		})
 	}
 	wg.Wait()
@@ -73,7 +73,7 @@ func TestSharedCapacityConcurrentPurposes(t *testing.T) {
 	results := make(chan error, 30)
 	for i := range 30 {
 		wg.Go(func() {
-			purpose := []string{SandboxPurposeSolo, "run"}[i%2]
+			purpose := []models.SandboxPurpose{models.SandboxPurposeSolo, "run"}[i%2]
 			results <- svc.createSandboxRow(&models.Sandbox{Name: fmt.Sprintf("capacity-%d", i), Purpose: purpose, Status: "creating"})
 		})
 	}
@@ -103,7 +103,7 @@ func TestSharedCapacityConcurrentPurposes(t *testing.T) {
 func TestSharedCapacityResumeAndUncertainRelease(t *testing.T) {
 	db := newTestDB(t)
 	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 1})
-	row := models.Sandbox{Name: "restore", Status: "stopped", Purpose: SandboxPurposeSolo}
+	row := models.Sandbox{Name: "restore", Status: "stopped", Purpose: models.SandboxPurposeSolo}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestSharedCapacityDatabaseFailureIsNotZero(t *testing.T) {
 func TestSharedCapacityHandoffDoesNotPublishRunning(t *testing.T) {
 	db := newTestDB(t)
 	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 1})
-	row := models.Sandbox{Name: "incomplete-restore", Status: "stopped", Purpose: SandboxPurposeSolo}
+	row := models.Sandbox{Name: "incomplete-restore", Status: "stopped", Purpose: models.SandboxPurposeSolo}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

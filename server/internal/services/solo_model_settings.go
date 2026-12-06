@@ -135,7 +135,7 @@ func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user
 		"currentConfigurationId": view.CurrentConfigurationID, "currentModelId": view.CurrentModelID, "currentModelSet": view.CurrentModelSet,
 		"reasoningEffort": view.CurrentReasoningEffort, "reasoningEfforts": view.ReasoningEfforts,
 		"serviceTier": view.CurrentServiceTier, "serviceTiers": view.ServiceTiers,
-		"backend": view.Backend, "modelNotice": string(view.ModelNotice), "pendingChange": pendingChange,
+		"backend": string(view.Backend), "modelNotice": string(view.ModelNotice), "pendingChange": pendingChange,
 	}, chatsession.KeepNone)
 	return view, nil
 }
@@ -145,7 +145,7 @@ func (s *SoloService) reasoningEfforts(agent Agent, requestedModel string) []str
 		return nil
 	}
 	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != "active" || configuration.Backend != strings.TrimSpace(agent.AcpBackend) {
+	if err != nil || configuration.State != "active" || configuration.Backend != strings.TrimSpace(string(agent.AcpBackend)) {
 		return nil
 	}
 	id := strings.TrimSpace(requestedModel)
@@ -189,7 +189,7 @@ func (s *SoloService) lockedEffort(agent Agent, model string) (string, bool) {
 // result means the run uses OpenCode's default. A session can still change the
 // variant afterwards without writing it back here.
 func (s *SoloService) configuredOpenCodeEffort(agent Agent, model string) string {
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != "configuration" || strings.TrimSpace(agent.AcpBackend) != "opencode" {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != "configuration" || strings.TrimSpace(string(agent.AcpBackend)) != "opencode" {
 		return ""
 	}
 	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
@@ -229,11 +229,11 @@ func (s *SoloService) validateReasoningEffort(agent Agent, model, effort string)
 // for that exact current model. It never assigns those choices to another model
 // or writes them into the shared model catalog.
 func (s *SoloService) liveReasoningEfforts(ctx context.Context, row *models.SoloSession, agent Agent, model string) []string {
-	if s.sbx == nil || row.SandboxID == 0 || row.Status != models.SoloStatusRunning || agent.AcpBackend != "deepseek_harness" || agent.ModelBinding == nil || chatConfigurationID(row) != appliedChatConfigurationID(row) || agent.ModelBinding.ConfigurationID != appliedChatConfigurationID(row) {
+	if s.sbx == nil || row.SandboxID == 0 || row.Status != models.SoloStatusRunning || agent.AcpBackend != models.AcpBackendDeepSeekHarness || agent.ModelBinding == nil || chatConfigurationID(row) != appliedChatConfigurationID(row) || agent.ModelBinding.ConfigurationID != appliedChatConfigurationID(row) {
 		return nil
 	}
 	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != "active" || configuration.Backend != agent.AcpBackend {
+	if err != nil || configuration.State != "active" || configuration.Backend != string(agent.AcpBackend) {
 		return nil
 	}
 	id := strings.TrimSpace(model)
