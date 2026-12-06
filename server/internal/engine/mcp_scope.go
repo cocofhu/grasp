@@ -12,7 +12,7 @@ func (e *Engine) runScope(runID string) (string, bool, bool) {
 		return "", false, false
 	}
 	switch run.Status {
-	case "queued", "running", "waiting_human":
+	case models.RunStatusQueued, models.RunStatusRunning, models.RunStatusWaitingHuman:
 		return run.McpToken, true, true
 	}
 	return run.McpToken, false, true
@@ -26,7 +26,7 @@ func (e *Engine) runDownstream(runID, nodeID string) []models.HandoffTarget {
 		return nil
 	}
 	node := run.Graph.FindNode(nodeID)
-	if node == nil || node.Type != "agent" {
+	if node == nil || node.Type != models.NodeTypeAgent {
 		return nil
 	}
 	return run.Graph.HandoffTargets(node)

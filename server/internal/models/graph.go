@@ -20,7 +20,7 @@ type Graph struct {
 // Node is a single FSM state.
 type Node struct {
 	ID         string         `json:"id"`
-	Type       string         `json:"type"`
+	Type       NodeType       `json:"type"`
 	Label      string         `json:"label"`
 	Position   Position       `json:"position"`
 	Config     map[string]any `json:"config"`
@@ -38,7 +38,7 @@ func (n Node) EffectiveLanguage() lang.Tag { return lang.OrDefault(lang.Tag(n.La
 // LanguageOf is the language of text about node n: an Agent node's own, and
 // the run's agreed language for nodes that run no Agent.
 func (g Graph) LanguageOf(n *Node) lang.Tag {
-	if n.Type == "agent" {
+	if n.Type == NodeTypeAgent {
 		return n.EffectiveLanguage()
 	}
 	return g.AgreedLanguage()
@@ -59,7 +59,7 @@ func (g Graph) NodeLanguage(id string) lang.Tag {
 func (g Graph) AgreedLanguage() lang.Tag {
 	var agreed lang.Tag
 	for _, n := range g.Nodes {
-		if n.Type != "agent" {
+		if n.Type != NodeTypeAgent {
 			continue
 		}
 		if l := n.EffectiveLanguage(); agreed == "" {
@@ -345,7 +345,7 @@ func (g Graph) OutEdges(nodeID string) []Edge {
 // StartNode returns the entry state: the input node if present, else the
 // node with no incoming edges, else the first node.
 func (g Graph) StartNode() *Node {
-	if n := g.firstOfType("input"); n != nil {
+	if n := g.firstOfType(NodeTypeInput); n != nil {
 		return n
 	}
 	incoming := map[string]bool{}
@@ -374,9 +374,9 @@ func (g Graph) Validate() error {
 	var inputs, outputs []Node
 	for _, n := range g.Nodes {
 		switch n.Type {
-		case "input":
+		case NodeTypeInput:
 			inputs = append(inputs, n)
-		case "output":
+		case NodeTypeOutput:
 			outputs = append(outputs, n)
 		}
 	}
@@ -472,7 +472,7 @@ func (g Graph) validateSuccessFanout() error {
 	return nil
 }
 
-func (g Graph) firstOfType(t string) *Node {
+func (g Graph) firstOfType(t NodeType) *Node {
 	for i := range g.Nodes {
 		if g.Nodes[i].Type == t {
 			return &g.Nodes[i]

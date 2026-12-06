@@ -41,7 +41,7 @@ func (e *Engine) CurrentArtifactTurn(runID, nodeID string) (services.ArtifactTur
 			return turn, nil
 		}
 	}
-	if sr.Status == "running" {
+	if sr.Status == models.NodeRunStatusRunning {
 		turn.TurnID = fmt.Sprintf("visit:%d", sr.ID)
 		return turn, nil
 	}

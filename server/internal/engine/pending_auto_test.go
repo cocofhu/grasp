@@ -187,7 +187,7 @@ func TestConfirmNotesPendingAutoBeforeReplyReturns(t *testing.T) {
 		t.Fatal("successor must be listed before rememberHandoffTarget writes the admission cursor")
 	}
 	cn := services.NewRunService(db).CurrentNodes([]models.Run{stored})[run.ID]
-	if cn.ID != "impl" || cn.Name != "实现" || cn.Kind != services.CurrentKindAgent || cn.Mode != models.NodeModeAuto || cn.State != services.CurrentStateEntering {
+	if cn.ID != "impl" || cn.Name != "实现" || cn.Kind != services.CurrentKindAgent || cn.Mode != models.NodeModeAuto || cn.State != models.NodeStateEntering {
 		t.Fatalf("list current node: %+v", cn)
 	}
 	var conv models.ReactConversation
@@ -327,7 +327,7 @@ func TestConfirmDoesNotMarkAnUnsettledSuccessor(t *testing.T) {
 			if beforePause {
 				wantStatus = "running"
 			}
-			if stored.Status != wantStatus {
+			if string(stored.Status) != wantStatus {
 				t.Fatalf("run status = %q, want %q", stored.Status, wantStatus)
 			}
 			if _, ok := stored.Checkpoints[services.PendingAutoCheckpoint]; ok {

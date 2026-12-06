@@ -34,8 +34,8 @@ func Sync(db *gorm.DB) error {
 		}
 		tokenledger.Record(db, tokenledger.Entry{
 			At: at, Source: models.TokenLedgerSourceWorkflow,
-			Phase: models.TokenLedgerPhaseProduction, Status: tokenledger.StatusFromNode(sr.Status),
-			RunID: sr.RunID, NodeID: sr.NodeID, NodeType: sr.NodeType,
+			Phase: models.TokenLedgerPhaseProduction, Status: tokenledger.StatusFromNode(string(sr.Status)),
+			RunID: sr.RunID, NodeID: sr.NodeID, NodeType: string(sr.NodeType),
 			Usage: sr.Usage, ByModel: sr.UsageByModel,
 		})
 	}

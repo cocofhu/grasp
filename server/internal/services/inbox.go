@@ -10,8 +10,6 @@ import (
 	"gorm.io/gorm"
 )
 
-var terminalRunStatuses = []string{"completed", "failed", "cancelled"}
-
 // pendingGateScope restricts to unresolved gates whose node is still
 // waiting_human on a non-terminal run. Dangling unresolved rows after the node
 // left waiting must not re-enter the approvals inbox or context.
@@ -19,7 +17,7 @@ func pendingGateScope(db *gorm.DB) *gorm.DB {
 	return db.Joins("JOIN runs ON runs.id = gates.run_id").
 		Joins("JOIN state_runs ON state_runs.run_id = gates.run_id AND state_runs.node_id = gates.node_id AND state_runs.iteration = gates.iteration").
 		Where("gates.resolved = ? AND state_runs.status = ? AND runs.status NOT IN ?",
-			false, "waiting_human", terminalRunStatuses)
+			false, models.NodeRunStatusWaitingHuman, models.TerminalRunStatuses())
 }
 
 func nodeLabel(g models.Graph, nodeID string) string {
@@ -74,12 +72,12 @@ type GateInboxItem struct {
 	UpstreamIteration int                   `json:"upstreamIteration,omitempty"`
 	RequestedAt       time.Time             `json:"requestedAt"`
 	Tags              []string              `json:"tags"`
-	NodeType          string                `json:"nodeType,omitempty"`
+	NodeType          models.NodeType       `json:"nodeType,omitempty"`
 	ShareLink         *GateShareInboxStatus `json:"shareLink,omitempty"`
 }
 
 func gateInboxItem(g models.Gate, meta runInboxMeta) GateInboxItem {
-	nodeType := ""
+	var nodeType models.NodeType
 	if n := meta.Graph.FindNode(g.NodeID); n != nil {
 		nodeType = n.Type
 	}
@@ -269,7 +267,7 @@ func (s *RunService) filterClarifyByWorkflow(clarifies []ClarifyInboxItem, wf st
 func (s *RunService) pendingClarifications(tags []string) []ClarifyInboxItem {
 	var convs []models.ReactConversation
 	s.db.Joins("JOIN runs ON runs.id = react_conversations.run_id").
-		Where("react_conversations.done = ? AND runs.status NOT IN ?", false, terminalRunStatuses).
+		Where("react_conversations.done = ? AND runs.status NOT IN ?", false, models.TerminalRunStatuses()).
 		Scopes(func(db *gorm.DB) *gorm.DB { return applyRunTagsFilter(db, "runs.tags", tags) }).
 		Order("react_conversations.id asc").
 		Find(&convs)
@@ -315,7 +313,7 @@ func (s *RunService) pendingClarifications(tags []string) []ClarifyInboxItem {
 		// conversation row exists from before the fix).
 		var sr models.StateRun
 		if err := s.db.Where("run_id = ? AND node_id = ? AND iteration = ?", conv.RunID, conv.NodeID, conv.Iteration).
-			Order("id desc").First(&sr).Error; err != nil || sr.Status != "waiting_human" {
+			Order("id desc").First(&sr).Error; err != nil || sr.Status != models.NodeRunStatusWaitingHuman {
 			continue
 		}
 
@@ -342,7 +340,7 @@ func (s *RunService) startingClarifies(tags []string) []ClarifyInboxItem {
 	s.db.Model(&models.StateRun{}).
 		Joins("JOIN runs ON runs.id = state_runs.run_id").
 		Where("state_runs.node_type = ? AND state_runs.status = ? AND runs.status NOT IN ?",
-			"agent", "running", terminalRunStatuses).
+			models.NodeTypeAgent, models.NodeRunStatusRunning, models.TerminalRunStatuses()).
 		Scopes(func(db *gorm.DB) *gorm.DB { return applyRunTagsFilter(db, "runs.tags", tags) }).
 		Order("state_runs.id asc").
 		Find(&states)

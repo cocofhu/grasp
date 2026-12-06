@@ -287,7 +287,7 @@ func (e *Engine) dialogueCandidates(runID string) []string {
 	var ids []string
 	e.db.Model(&models.ReactConversation{}).Where("run_id = ?", runID).Distinct().Pluck("node_id", &ids)
 	var running []string
-	e.db.Model(&models.StateRun{}).Where("run_id = ? AND status = ? AND node_type = ?", runID, "running", "agent").
+	e.db.Model(&models.StateRun{}).Where("run_id = ? AND status = ? AND node_type = ?", runID, models.NodeRunStatusRunning, models.NodeTypeAgent).
 		Distinct().Pluck("node_id", &running)
 	return append(ids, running...)
 }

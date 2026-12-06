@@ -77,7 +77,7 @@ func (e *Engine) finishNode(c *execCtx, node *models.Node, oc nodeOutcome, opts 
 		oc, handoffEvents = e.stepHandoff(c, node, oc, held, opts.conv)
 		wrapEvents = append(wrapEvents, handoffEvents...)
 	}
-	if oc.status == "cancelled" {
+	if oc.status == models.NodeRunStatusCancelled {
 		return finishResult{abandoned: true}
 	}
 	if opts.retire {
@@ -111,7 +111,7 @@ func (e *Engine) hasPassedResult(c *execCtx, node *models.Node) bool {
 	if err := q.Order("iteration desc, id desc").First(&sr).Error; err != nil {
 		return false
 	}
-	if sr.Status != "waiting_human" && sr.Status != "completed" {
+	if sr.Status != models.NodeRunStatusWaitingHuman && sr.Status != models.NodeRunStatusCompleted {
 		return false
 	}
 	return sr.IsManual() || str(sr.Outputs["outcome_status"]) == mcp.OutcomeSuccess
@@ -167,7 +167,7 @@ func (e *Engine) takeMark(c *execCtx, node *models.Node, oc nodeOutcome, held bo
 	// fresh visit's node_complete mark (host outcomes are keyed only by run+node).
 	if c.execGen != 0 && !e.isExecOwner(c.run.ID, c.execGen) {
 		return nodeOutcome{
-			status: "cancelled", err: "lost exec ownership",
+			status: models.NodeRunStatusCancelled, err: "lost exec ownership",
 			outputMd: "dropped late outcome: lost exec ownership",
 			events:   res.Events, usage: res.Usage, usageByModel: res.UsageByModel,
 		}
@@ -206,17 +206,17 @@ func (e *Engine) stepJudge(c *execCtx, node *models.Node, oc nodeOutcome, held b
 	}
 	// Accepting a revised result settles the issues raised on its preview:
 	// they must not leak into downstream prompts.
-	if oc.status == "completed" && held && node.Caps.CanPreview() {
+	if oc.status == models.NodeRunStatusCompleted && held && node.Caps.CanPreview() {
 		e.forceClearPreviewIssueVars(c, c.run.ID)
 		if err := e.markPreviewIssuesResolvedByNode(c.run.ID, node.ID); err != nil {
-			oc.status = "failed"
+			oc.status = models.NodeRunStatusFailed
 			oc.err = err.Error()
 			oc.outputMd = err.Error()
 		}
 	}
 	e.retainHandoff(c, node, &oc)
 	switch {
-	case oc.status == "completed":
+	case oc.status == models.NodeRunStatusCompleted:
 		return oc, judgePass
 	case oc.verdict || oc.handle == handleFail:
 		return oc, judgeVerdictFail
@@ -262,7 +262,7 @@ func (e *Engine) stepRoute(c *execCtx, node *models.Node, oc nodeOutcome, opts f
 		e.appendTrace(c, models.TraceEntry{NodeID: node.ID, Event: "resume", Detail: c.runText(opts.resumeDetail, nil)})
 	}
 	e.saveState(c, node, oc)
-	if oc.status == "failed" {
+	if oc.status == models.NodeRunStatusFailed {
 		log.Info().Str("run_id", runID).Str("node_id", node.ID).Str("err", oc.err).Msg("node failed")
 		if oc.err != "" {
 			c.setVar("last_error", oc.err)
@@ -278,7 +278,7 @@ func (e *Engine) stepRoute(c *execCtx, node *models.Node, oc nodeOutcome, opts f
 			if opts.trigger == triggerConfirm {
 				e.clearPendingAuto(c)
 			}
-			e.finish(runID, "failed")
+			e.finish(runID, models.RunStatusFailed)
 			return finishResult{ended: true}
 		}
 		return e.continueTo(c, next, opts.trigger)
@@ -289,7 +289,7 @@ func (e *Engine) stepRoute(c *execCtx, node *models.Node, oc nodeOutcome, opts f
 	if next == "" && opts.trigger == triggerConfirm {
 		e.clearPendingAuto(c)
 		e.refreshProgress(c)
-		e.finish(runID, "completed")
+		e.finish(runID, models.RunStatusCompleted)
 		return finishResult{ended: true}
 	}
 	return e.continueTo(c, next, opts.trigger)

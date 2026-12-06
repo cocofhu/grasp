@@ -54,7 +54,7 @@ func (e *Engine) ResumeGateExternal(share *gateshare.Service, token, action, com
 	case models.ShareLinkStateNone:
 		return nil, gateshare.ErrTokenInvalid
 	}
-	if lookup.Node == nil || lookup.Node.Type != "human_gate" {
+	if lookup.Node == nil || lookup.Node.Type != models.NodeTypeHumanGate {
 		return nil, gateshare.ErrNotHumanGate
 	}
 	if !gateshare.IsWhitelistedExternalAction(action, lookup.Gate.Actions) {

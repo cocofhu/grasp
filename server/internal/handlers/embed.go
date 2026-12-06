@@ -71,7 +71,7 @@ func (h *Handlers) embedTargetReady(runID, nodeID string) *apperr.Error {
 	if !ok {
 		return apperr.New(http.StatusNotFound, apperr.RunNotFound, "run not found", nil)
 	}
-	if terminalRunStatus(run.Status) {
+	if run.Status.IsTerminal() {
 		return apperr.New(http.StatusConflict, apperr.RunEnded, "run finished", nil)
 	}
 	n := h.Runs.EffectiveNode(run, nodeID)
@@ -82,14 +82,6 @@ func (h *Handlers) embedTargetReady(runID, nodeID string) *apperr.Error {
 		return apperr.New(http.StatusConflict, apperr.DirectPreviewUnavailable, "no direct preview", nil)
 	}
 	return nil
-}
-
-func terminalRunStatus(status string) bool {
-	switch status {
-	case "completed", "failed", "cancelled":
-		return true
-	}
-	return false
 }
 
 // CreateEmbedTicket mints a drawer ticket for the logged-in user.

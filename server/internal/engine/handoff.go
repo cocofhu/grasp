@@ -55,7 +55,7 @@ func (e *Engine) upstreamHandoff(c *execCtx, node *models.Node) *models.Upstream
 		if text = strings.TrimSpace(str(sr.Outputs[models.OutputHandoff])); text != "" {
 			break
 		}
-		if n := c.graph.FindNode(src); n == nil || n.Type != "human_gate" {
+		if n := c.graph.FindNode(src); n == nil || n.Type != models.NodeTypeHumanGate {
 			return nil
 		}
 		src = routedFrom(c, src)
@@ -69,7 +69,7 @@ func (e *Engine) upstreamHandoff(c *execCtx, node *models.Node) *models.Upstream
 	}
 	return &models.UpstreamHandoff{
 		NodeID: src, Label: label, Text: text,
-		Source: str(sr.Outputs[models.OutputHandoffSource]), Status: sr.Status,
+		Source: str(sr.Outputs[models.OutputHandoffSource]), Status: string(sr.Status),
 	}
 }
 
@@ -124,7 +124,7 @@ func (e *Engine) retainHandoff(c *execCtx, node *models.Node, oc *nodeOutcome) {
 // checks): the platform writes one from the failure so the next node and the
 // run canvas still see why.
 func ensureHandoff(c *execCtx, node *models.Node, oc *nodeOutcome) {
-	if node == nil || node.Type != "agent" || (oc.status != "failed" && oc.status != "completed") {
+	if node == nil || node.Type != models.NodeTypeAgent || (oc.status != models.NodeRunStatusFailed && oc.status != models.NodeRunStatusCompleted) {
 		return
 	}
 	if strings.TrimSpace(str(oc.outputs[models.OutputHandoff])) != "" {
@@ -144,7 +144,7 @@ func ensureHandoff(c *execCtx, node *models.Node, oc *nodeOutcome) {
 // platformHandoff stands in for a handoff the node did not write, in the
 // node's language l like the handoffs Agents write.
 func platformHandoff(l lang.Tag, oc *nodeOutcome) string {
-	if oc.status == "failed" {
+	if oc.status == models.NodeRunStatusFailed {
 		reason := strings.TrimSpace(oc.err)
 		if reason == "" {
 			reason = prompts.Text(l, prompts.HandoffPlatformFailedUnknown, nil)

@@ -13,7 +13,7 @@ func (s *RunService) CurrentNodeIDs(runs []models.Run) map[string]string {
 	}
 	ids := make(map[string]string, len(nodes))
 	for id, cn := range nodes {
-		if cn.State != CurrentStateEntering {
+		if cn.State != models.NodeStateEntering {
 			ids[id] = cn.ID
 		}
 	}

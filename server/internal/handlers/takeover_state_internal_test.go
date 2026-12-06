@@ -22,7 +22,7 @@ func TestDeriveCurrentNodeStateBusy(t *testing.T) {
 		{services.CurrentNode{Mode: "auto", State: "running"}, busy, "running"},
 	}
 	for _, tc := range cases {
-		if got := deriveCurrentNodeState(tc.in, tc.fn).State; got != tc.want {
+		if got := deriveCurrentNodeState(tc.in, tc.fn).State; string(got) != tc.want {
 			t.Fatalf("%+v: got %s want %s", tc.in, got, tc.want)
 		}
 	}

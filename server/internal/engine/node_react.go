@@ -44,7 +44,7 @@ func (e *Engine) execClarifyEnter(c *execCtx, node *models.Node) nodeOutcome {
 				fullErr = t.Msg
 			}
 			return nodeOutcome{
-				status: "failed", err: fullErr, outputMd: prompts.Text(node.EffectiveLanguage(), prompts.RuntimeSandboxStartFailed, nil),
+				status: models.NodeRunStatusFailed, err: fullErr, outputMd: prompts.Text(node.EffectiveLanguage(), prompts.RuntimeSandboxStartFailed, nil),
 				events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel, sandboxSetup: true,
 			}
 		}
@@ -68,15 +68,15 @@ func (e *Engine) execClarifyEnter(c *execCtx, node *models.Node) nodeOutcome {
 
 		if t.Done {
 			if t.Err != nil {
-				return nodeOutcome{status: "failed", err: prompts.Message(node.EffectiveLanguage(), t.Err), outputMd: t.Msg,
+				return nodeOutcome{status: models.NodeRunStatusFailed, err: prompts.Message(node.EffectiveLanguage(), t.Err), outputMd: t.Msg,
 					retryable: true, events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel}
 			}
-			return nodeOutcome{status: "completed", result: &t.Result}
+			return nodeOutcome{status: models.NodeRunStatusCompleted, result: &t.Result}
 		}
-		return nodeOutcome{status: "paused", outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeClarifyWaiting, nil), events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel,
+		return nodeOutcome{status: models.NodeRunStatusPaused, outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeClarifyWaiting, nil), events: t.Events, usage: t.Usage, usageByModel: t.UsageByModel,
 			clarifyReplyToResume: unansweredClarifyMessage(msgs)}
 	}
-	return nodeOutcome{status: "paused", outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeClarifyWaiting, nil),
+	return nodeOutcome{status: models.NodeRunStatusPaused, outputMd: prompts.Text(node.EffectiveLanguage(), prompts.NodeClarifyWaiting, nil),
 		clarifyReplyToResume: unansweredClarifyMessage(conv.Messages)}
 }
 
@@ -93,7 +93,7 @@ func (e *Engine) interruptedDialogue(runID, nodeID string, iter int) []models.Re
 		Order("iteration desc, id desc").First(&prev).Error; err != nil {
 		return nil
 	}
-	if prev.Status != "failed" && prev.Status != "cancelled" {
+	if prev.Status != models.NodeRunStatusFailed && prev.Status != models.NodeRunStatusCancelled {
 		return nil
 	}
 	var conv models.ReactConversation

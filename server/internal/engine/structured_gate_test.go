@@ -17,7 +17,7 @@ func waitNodeStatus(t *testing.T, db *gorm.DB, runID, nodeID, status string) {
 	for time.Now().Before(deadline) {
 		var sr models.StateRun
 		if err := db.Where("run_id = ? AND node_id = ?", runID, nodeID).
-			Order("iteration desc, id desc").First(&sr).Error; err == nil && sr.Status == status {
+			Order("iteration desc, id desc").First(&sr).Error; err == nil && string(sr.Status) == status {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)

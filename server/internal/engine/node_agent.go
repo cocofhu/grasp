@@ -36,7 +36,7 @@ func (e *Engine) execAgent(c *execCtx, node *models.Node) nodeOutcome {
 		// Only a passing first run opens the review; anything else ends the
 		// execution through finishNode like any auto node.
 		oc, _ = e.stepJudge(c, node, e.takeMark(c, node, oc, false), false)
-		if oc.status == "completed" {
+		if oc.status == models.NodeRunStatusCompleted {
 			return e.enterReview(c, node, oc)
 		}
 	}
@@ -63,14 +63,14 @@ func (e *Engine) runAutoAgent(c *execCtx, node *models.Node) nodeOutcome {
 		return e.enterTakeover(c, node, res, err)
 	}
 	if errors.Is(err, runtime.ErrCodexLoginRejected) {
-		return nodeOutcome{status: "failed", err: prompts.Message(node.EffectiveLanguage(), err), outputMd: agentFailedMd(node, err),
+		return nodeOutcome{status: models.NodeRunStatusFailed, err: prompts.Message(node.EffectiveLanguage(), err), outputMd: agentFailedMd(node, err),
 			events: res.Events, usage: res.Usage, usageByModel: res.UsageByModel, execution: res.Execution}
 	}
 	if err != nil {
-		return nodeOutcome{status: "failed", err: prompts.Message(node.EffectiveLanguage(), err),
+		return nodeOutcome{status: models.NodeRunStatusFailed, err: prompts.Message(node.EffectiveLanguage(), err),
 			outputMd: agentFailedMd(node, err), retryable: true, events: res.Events, usage: res.Usage, usageByModel: res.UsageByModel, execution: res.Execution}
 	}
-	return nodeOutcome{status: "completed", result: &res,
+	return nodeOutcome{status: models.NodeRunStatusCompleted, result: &res,
 		events: res.Events, usage: res.Usage, usageByModel: res.UsageByModel, execution: res.Execution}
 }
 
@@ -99,7 +99,7 @@ func (e *Engine) finalizeAgent(c *execCtx, node *models.Node, res runtime.NodeRe
 	for _, sc := range nodereg.RequiredSchemas(caps, e.runWorkKind(c.run.ID)) {
 		if _, ok := e.artifactDeliveredThisVisit(c, node, sc.ArtifactName); !ok {
 			msg := prompts.Text(node.EffectiveLanguage(), prompts.NodeArtifactContractUnmet, prompts.Args{"Artifact": sc.ArtifactName})
-			return nodeOutcome{status: "failed", err: msg, outputMd: msg, events: res.Events}
+			return nodeOutcome{status: models.NodeRunStatusFailed, err: msg, outputMd: msg, events: res.Events}
 		}
 	}
 	declared := nodereg.DeclaredSchemas(caps)
@@ -118,7 +118,7 @@ func (e *Engine) finalizeAgent(c *execCtx, node *models.Node, res runtime.NodeRe
 	if caps.WritesSchema(models.SchemaPreflight) {
 		e.exportPreflightVars(c)
 	}
-	oc := nodeOutcome{status: "completed", outputMd: res.OutputMd, outputs: outputs, events: res.Events}
+	oc := nodeOutcome{status: models.NodeRunStatusCompleted, outputMd: res.OutputMd, outputs: outputs, events: res.Events}
 	return e.applyVerdict(c, node, oc)
 }
 
@@ -218,7 +218,7 @@ func (e *Engine) liftSchema(c *execCtx, node *models.Node, outputs map[string]an
 func (e *Engine) applyVerdict(c *execCtx, node *models.Node, oc nodeOutcome) nodeOutcome {
 	l := node.EffectiveLanguage()
 	verdicts := nodereg.VerdictSchemas(node.Caps)
-	if oc.status != "completed" || len(verdicts) == 0 {
+	if oc.status != models.NodeRunStatusCompleted || len(verdicts) == 0 {
 		return oc
 	}
 	planJSON, _ := e.store.Get(c.run.ID, mcp.PlanArtifactName)
@@ -238,7 +238,7 @@ func (e *Engine) applyVerdict(c *execCtx, node *models.Node, oc nodeOutcome) nod
 	} else {
 		reason = strings.Join(reasons, ";")
 		oc.handle = handleFail
-		oc.status = "failed"
+		oc.status = models.NodeRunStatusFailed
 		oc.err = reason
 		if strings.TrimSpace(oc.outputMd) != "" {
 			oc.outputMd += prompts.Text(l, prompts.EngineVerdictFailedAppendix, prompts.Args{"Reason": reason})

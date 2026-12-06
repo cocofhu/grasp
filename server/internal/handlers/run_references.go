@@ -86,7 +86,7 @@ func (h *Handlers) firstClarifyAgent(g models.Graph) string {
 	for len(queue) > 0 {
 		id := queue[0]
 		queue = queue[1:]
-		if n := g.FindNode(id); n != nil && n.Type == "agent" {
+		if n := g.FindNode(id); n != nil && n.Type == models.NodeTypeAgent {
 			profile := models.AgentProfile(n.Config)
 			if h.Agents != nil {
 				if agent, ok := h.Agents.Get(profile); ok && agent.Capabilities.Clarify() {
@@ -118,7 +118,7 @@ func (h *Handlers) runReferenceScope(user, runID, nodeID string) (*models.SoloSe
 	if node == nil {
 		return nil, false
 	}
-	if node.Type == "human_gate" && h.Eng != nil {
+	if node.Type == models.NodeTypeHumanGate && h.Eng != nil {
 		if producerID, _ := h.Eng.GateReactInfo(runID, nodeID); producerID != "" {
 			if p := run.Graph.FindNode(producerID); p != nil {
 				node = p

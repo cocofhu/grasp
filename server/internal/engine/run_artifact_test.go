@@ -21,7 +21,7 @@ func seedEditRun(t *testing.T, db *gorm.DB, runID, status string) {
 		{ID: "test", Type: "agent", Caps: capsTest},
 	}}
 	if err := db.Create(&models.Run{
-		ID: runID, WorkflowID: "w", WorkflowName: "w", Status: status, Graph: g, StartedAt: now, CreatedAt: now,
+		ID: runID, WorkflowID: "w", WorkflowName: "w", Status: models.RunStatus(status), Graph: g, StartedAt: now, CreatedAt: now,
 	}).Error; err != nil {
 		t.Fatal(err)
 	}

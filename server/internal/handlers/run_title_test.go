@@ -120,7 +120,7 @@ func TestUpdateRunTitleHTTP(t *testing.T) {
 	h := newHarness(t)
 	now := time.Now()
 	graph := minimalGraph()
-	seed := func(id, status, title string) {
+	seed := func(id string, status models.RunStatus, title string) {
 		t.Helper()
 		if err := h.db.Create(&models.Run{
 			ID: id, Status: status, Title: title, StartedAt: now, Graph: graph,

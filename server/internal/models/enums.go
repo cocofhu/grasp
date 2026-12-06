@@ -1,0 +1,115 @@
+package models
+
+// RunStatus is Run.Status. The nonzero values are persisted and part of the
+// public API.
+type RunStatus string
+
+const (
+	// RunStatusUnknown is the zero value, used when a run could not be loaded.
+	RunStatusUnknown      RunStatus = ""
+	RunStatusQueued       RunStatus = "queued"
+	RunStatusRunning      RunStatus = "running"
+	RunStatusWaitingHuman RunStatus = "waiting_human"
+	RunStatusCompleted    RunStatus = "completed"
+	RunStatusFailed       RunStatus = "failed"
+	RunStatusCancelled    RunStatus = "cancelled"
+)
+
+// Valid reports whether s is a known run status.
+func (s RunStatus) Valid() bool {
+	switch s {
+	case RunStatusQueued, RunStatusRunning, RunStatusWaitingHuman,
+		RunStatusCompleted, RunStatusFailed, RunStatusCancelled:
+		return true
+	}
+	return false
+}
+
+// IsTerminal reports whether the run has finished.
+func (s RunStatus) IsTerminal() bool {
+	switch s {
+	case RunStatusCompleted, RunStatusFailed, RunStatusCancelled:
+		return true
+	}
+	return false
+}
+
+// IsActive reports whether the run is executing or parked for a human.
+func (s RunStatus) IsActive() bool {
+	return s == RunStatusRunning || s == RunStatusWaitingHuman
+}
+
+// TerminalRunStatuses returns the final run statuses for SQL IN filters.
+func TerminalRunStatuses() []RunStatus {
+	return []RunStatus{RunStatusCompleted, RunStatusFailed, RunStatusCancelled}
+}
+
+// NodeRunStatus is StateRun.Status, the status of a single node visit.
+// Persisted values are part of the public API.
+type NodeRunStatus string
+
+const (
+	// NodeRunStatusUnknown is the zero value, used when there is no visit.
+	NodeRunStatusUnknown      NodeRunStatus = ""
+	NodeRunStatusRunning      NodeRunStatus = "running"
+	NodeRunStatusWaitingHuman NodeRunStatus = "waiting_human"
+	NodeRunStatusCompleted    NodeRunStatus = "completed"
+	NodeRunStatusFailed       NodeRunStatus = "failed"
+	NodeRunStatusCancelled    NodeRunStatus = "cancelled"
+	NodeRunStatusSkipped      NodeRunStatus = "skipped"
+	// NodeRunStatusPending is API-only and describes a node the run has not reached.
+	NodeRunStatusPending NodeRunStatus = "pending"
+	// NodeRunStatusPaused is an engine outcome. The visit row records
+	// NodeRunStatusWaitingHuman instead.
+	NodeRunStatusPaused NodeRunStatus = "paused"
+)
+
+// Valid reports whether s is a recognized status for the public node-status
+// view. It includes NodeRunStatusPending and excludes engine-only outcomes.
+func (s NodeRunStatus) Valid() bool {
+	switch s {
+	case NodeRunStatusPending, NodeRunStatusRunning, NodeRunStatusWaitingHuman,
+		NodeRunStatusCompleted, NodeRunStatusFailed, NodeRunStatusSkipped, NodeRunStatusCancelled:
+		return true
+	}
+	return false
+}
+
+// IsTerminal reports whether the visit has ended, including a skipped node.
+func (s NodeRunStatus) IsTerminal() bool {
+	switch s {
+	case NodeRunStatusCompleted, NodeRunStatusFailed, NodeRunStatusCancelled, NodeRunStatusSkipped:
+		return true
+	}
+	return false
+}
+
+// IsActive reports whether the visit is executing or parked for a human.
+func (s NodeRunStatus) IsActive() bool {
+	return s == NodeRunStatusRunning || s == NodeRunStatusWaitingHuman
+}
+
+// NodeState is a node's live state as reported by takeover and the run's
+// current-node view.
+type NodeState string
+
+const (
+	NodeStateRunning      NodeState = "running"
+	NodeStateStopping     NodeState = "stopping"
+	NodeStateWaitingHuman NodeState = "waiting_human"
+	NodeStateBusy         NodeState = "busy"
+	// NodeStateEntering is a selected automatic successor whose visit is yet to start.
+	NodeStateEntering NodeState = "entering"
+)
+
+// NodeType is Node.Type. The node registry defines how each type executes.
+type NodeType string
+
+const (
+	NodeTypeInput     NodeType = "input"
+	NodeTypeOutput    NodeType = "output"
+	NodeTypeSetVar    NodeType = "set_var"
+	NodeTypeBranch    NodeType = "branch"
+	NodeTypeAgent     NodeType = "agent"
+	NodeTypeHumanGate NodeType = "human_gate"
+)

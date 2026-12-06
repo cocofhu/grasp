@@ -65,7 +65,7 @@ func firstClarifySuccessNode(graph *models.Graph) *models.Node {
 	}
 	var inputID string
 	for i := range graph.Nodes {
-		if graph.Nodes[i].Type == "input" {
+		if graph.Nodes[i].Type == models.NodeTypeInput {
 			inputID = graph.Nodes[i].ID
 			break
 		}
@@ -153,7 +153,7 @@ func (e *Engine) previousOpenConversation(runID, nodeID string, iter int) (model
 		Order("iteration desc, id desc").First(&prev).Error; err != nil {
 		return models.ReactConversation{}, false
 	}
-	if prev.Status != "failed" && prev.Status != "cancelled" {
+	if prev.Status != models.NodeRunStatusFailed && prev.Status != models.NodeRunStatusCancelled {
 		return models.ReactConversation{}, false
 	}
 	var conv models.ReactConversation

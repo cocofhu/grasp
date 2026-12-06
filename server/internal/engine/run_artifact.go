@@ -86,16 +86,16 @@ func (e *Engine) ArtifactEditState(runID string) ArtifactEditState {
 
 func (e *Engine) artifactEditStateFor(run models.Run) ArtifactEditState {
 	switch run.Status {
-	case "failed":
+	case models.RunStatusFailed:
 		return ArtifactEditState{Editable: true}
-	case "waiting_human":
+	case models.RunStatusWaitingHuman:
 		for _, nodeID := range e.pausedNodeIDs(run.ID) {
 			if e.artifactSessionBusy(run.ID, nodeID) {
 				return ArtifactEditState{Reason: ArtifactEditReasonSessionBusy}
 			}
 		}
 		return ArtifactEditState{Editable: true}
-	case "completed", "cancelled":
+	case models.RunStatusCompleted, models.RunStatusCancelled:
 		return ArtifactEditState{Reason: ArtifactEditReasonEnded}
 	default:
 		return ArtifactEditState{Reason: ArtifactEditReasonRunning}
@@ -104,7 +104,7 @@ func (e *Engine) artifactEditStateFor(run models.Run) ArtifactEditState {
 
 func (e *Engine) pausedNodeIDs(runID string) []string {
 	var ids []string
-	e.db.Model(&models.StateRun{}).Where("run_id = ? AND status = ?", runID, "waiting_human").
+	e.db.Model(&models.StateRun{}).Where("run_id = ? AND status = ?", runID, models.NodeRunStatusWaitingHuman).
 		Distinct().Pluck("node_id", &ids)
 	return ids
 }
@@ -238,7 +238,7 @@ func (e *Engine) markHumanVisitWrite(runID, writer, name string) {
 	}
 	var sr models.StateRun
 	if err := e.db.Select("id", "status").Where("run_id = ? AND node_id = ?", runID, writer).
-		Order("iteration desc, id desc").First(&sr).Error; err != nil || sr.Status != "waiting_human" {
+		Order("iteration desc, id desc").First(&sr).Error; err != nil || sr.Status != models.NodeRunStatusWaitingHuman {
 		return
 	}
 	e.noteArtifactVisitWrite(runID, writer, name)

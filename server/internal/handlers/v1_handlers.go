@@ -153,7 +153,7 @@ func (h *Handlers) V1GetRun(c *gin.Context) {
 	}
 	nodeIDs := h.Runs.CurrentNodeIDs([]models.Run{run})
 	var errMsg string
-	if run.Status == "failed" {
+	if run.Status == models.RunStatusFailed {
 		// Prefer the aggregated display reason (covers early-exit fallbacks
 		// where StateRun.error was never written).
 		errMsg = h.Runs.AggregateRunFailure(run.ID, "").DisplayReason()
@@ -222,5 +222,5 @@ func (h *Handlers) V1CancelRun(c *gin.Context) {
 		Summary:      "cancel run (v1 api)",
 		Payload:      map[string]any{"workflowId": run.WorkflowID, "source": "v1_api", "runId": runID},
 	})
-	c.JSON(http.StatusOK, gin.H{"status": "cancelled"})
+	c.JSON(http.StatusOK, gin.H{"status": models.RunStatusCancelled})
 }

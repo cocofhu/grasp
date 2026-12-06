@@ -47,7 +47,7 @@ func TestCurrentNodeIDsMatchesCurrentNodes(t *testing.T) {
 	entering := pendingAutoRun("entering", "waiting_human", wait.ID)
 
 	runs := []models.Run{handoff, entering}
-	if cn := s.CurrentNodes(runs)["entering"]; cn.State != CurrentStateEntering {
+	if cn := s.CurrentNodes(runs)["entering"]; cn.State != models.NodeStateEntering {
 		t.Fatalf("entering current=%+v", cn)
 	}
 	ids := s.CurrentNodeIDs(runs)

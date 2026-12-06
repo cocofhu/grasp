@@ -397,9 +397,7 @@ func (s *ArtifactService) DeleteByID(id string) error {
 		return err
 	}
 	// Missing run (orphan artifact): no active execution to protect — allow delete.
-	// Otherwise require the same terminal set as inbox.terminalRunStatuses
-	// (completed / failed / cancelled). Do not use visual-prototype "succeeded".
-	if err == nil && !containsString(terminalRunStatuses, run.Status) {
+	if err == nil && !run.Status.IsTerminal() {
 		return fmt.Errorf("%w (status %q; allowed: completed, failed, cancelled)", ErrArtifactRunNotTerminal, run.Status)
 	}
 	if err := s.deleteVersionsForArtifact(id); err != nil {

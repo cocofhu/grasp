@@ -238,7 +238,7 @@ func (h *Handlers) PublicAppPreviewSession(c *gin.Context) {
 
 func (h *Handlers) workflowPreviewDialogue(runID, nodeID string) (engine.DialogueState, bool) {
 	run, ok := h.Runs.Get(runID)
-	if h.Eng == nil || !ok || run.Status != "waiting_human" || !services.IsShareableReviewSession(h.Runs.EffectiveNode(run, nodeID)) {
+	if h.Eng == nil || !ok || run.Status != models.RunStatusWaitingHuman || !services.IsShareableReviewSession(h.Runs.EffectiveNode(run, nodeID)) {
 		return engine.DialogueState{}, false
 	}
 	state, ok := h.Eng.DialogueSnapshot(runID, nodeID)

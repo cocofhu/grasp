@@ -59,8 +59,8 @@ func publicNodeStatusDTO(states []models.StateRun) gin.H {
 	out := gin.H{}
 	for _, s := range states {
 		id := strings.TrimSpace(s.NodeID)
-		status := strings.TrimSpace(s.Status)
-		if id == "" || !publicNodeStatusOK(status) {
+		status := models.NodeRunStatus(strings.TrimSpace(string(s.Status)))
+		if id == "" || !status.Valid() {
 			continue
 		}
 		row := gin.H{"nodeId": id, "status": status}
@@ -70,15 +70,6 @@ func publicNodeStatusDTO(states []models.StateRun) gin.H {
 		out[id] = row
 	}
 	return out
-}
-
-func publicNodeStatusOK(status string) bool {
-	switch status {
-	case "pending", "running", "waiting_human", "completed", "failed", "skipped", "cancelled":
-		return true
-	default:
-		return false
-	}
 }
 
 // PublicGateArtifactContent returns one artifact's full content for a valid
