@@ -1,4 +1,4 @@
-// Package enumguard checks uses of the workflow enums outside test fixtures.
+// Package enumguard checks string enums and bare literals in server code.
 package enumguard
 
 import (
@@ -21,17 +21,8 @@ import (
 
 const (
 	serverModule = "github.com/cocofhu/grasp"
-	modelsPath   = serverModule + "/internal/models"
-	nodeTypeID   = modelsPath + ".NodeType"
+	nodeTypeID   = serverModule + "/internal/models.NodeType"
 )
-
-// guarded lists the enums whose constant values must use the declarations in models.
-var guarded = []string{
-	modelsPath + ".RunStatus",
-	modelsPath + ".NodeRunStatus",
-	modelsPath + ".NodeState",
-	nodeTypeID,
-}
 
 type rule int
 
@@ -39,6 +30,7 @@ const (
 	typedConstant rule = iota
 	plainBinding
 	sqlLiteral
+	invalidMarker
 )
 
 type finding struct {
@@ -68,14 +60,15 @@ func TestNoEnumLiterals(t *testing.T) {
 			switch {
 			case hit.canAllow() && strings.TrimSpace(allowed[hit.decl]) != "":
 				used[hit.decl] = true
-			case hit.rule == plainBinding && strings.TrimSpace(allowed[hit.path]) != "":
-				used[hit.path] = true
 			default:
 				t.Errorf("%s:%d:%d: %s", hit.path, hit.pos.Line, hit.pos.Column, hit.message)
 			}
 		}
 	}
 	for key, reason := range allowed {
+		if path, declaration, ok := strings.Cut(key, "#"); !ok || path == "" || declaration == "" {
+			t.Errorf("%s: allowlist entries must use path#Decl", key)
+		}
 		if strings.TrimSpace(reason) == "" {
 			t.Errorf("%s: allowlist entry has no reason", key)
 		}
@@ -99,20 +92,24 @@ func TestGuardSample(t *testing.T) {
 		if pkg.PkgPath != serverModule+strings.TrimPrefix(fixture, ".") {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(root, fixture, "sample.go"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var want, got []int
-		for i, line := range strings.Split(string(data), "\n") {
-			if strings.HasSuffix(line, "// want") {
-				want = append(want, i+1)
+		var want, got []string
+		for _, file := range pkg.GoFiles {
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, line := range strings.Split(string(data), "\n") {
+				if strings.HasSuffix(line, "// want") {
+					want = append(want, fmt.Sprintf("%s:%d", filepath.Base(file), i+1))
+				}
 			}
 		}
-		for _, hit := range guard.check(t, root, pkg) {
-			got = append(got, hit.pos.Line)
-			t.Logf("%d: %s", hit.pos.Line, hit.message)
+		for _, hit := range append(guard.check(t, root, pkg), bareFindings(t, root, pkg)...) {
+			position := fmt.Sprintf("%s:%d", filepath.Base(hit.path), hit.pos.Line)
+			got = append(got, position)
+			t.Logf("%s: %s", position, hit.message)
 		}
+		slices.Sort(want)
 		slices.Sort(got)
 		if !slices.Equal(got, want) {
 			t.Errorf("flagged lines %v, want %v", got, want)
@@ -148,21 +145,53 @@ func load(t *testing.T, root string, patterns ...string) []*packages.Package {
 }
 
 type enumGuard struct {
-	enums   map[string]map[string]string // enum type, value, constant name
-	columns map[string]map[string]bool   // SQL column or map key, known values
+	enums   map[string]enumDefinition
+	invalid map[*ast.TypeSpec]bool
+	columns map[string]map[string]bool // SQL column or map key, known values
+}
+
+type enumDefinition struct {
+	filename    string
+	packagePath string
+	packageName string
+	constants   map[string]string // value to constant name
 }
 
 func newGuard(t *testing.T, pkgs []*packages.Package) enumGuard {
 	t.Helper()
-	enums := make(map[string]map[string]string, len(guarded))
-	for _, name := range guarded {
-		enums[name] = map[string]string{}
+	guard := enumGuard{
+		enums:   map[string]enumDefinition{},
+		invalid: map[*ast.TypeSpec]bool{},
+		columns: map[string]map[string]bool{"status": {}, "node_type": {}},
 	}
-	columns := map[string]map[string]bool{"status": {}, "node_type": {}}
 	for _, pkg := range pkgs {
-		if pkg.PkgPath != modelsPath {
-			continue
+		for _, file := range pkg.Syntax {
+			for _, decl := range file.Decls {
+				group, ok := decl.(*ast.GenDecl)
+				if !ok || group.Tok != token.TYPE {
+					continue
+				}
+				for _, spec := range group.Specs {
+					spec := spec.(*ast.TypeSpec)
+					if !hasEnumMarker(pkg.Fset, group, spec) {
+						continue
+					}
+					obj := pkg.TypesInfo.Defs[spec.Name].(*types.TypeName)
+					if obj.IsAlias() || !types.Identical(obj.Type().Underlying(), types.Typ[types.String]) {
+						guard.invalid[spec] = true
+						continue
+					}
+					guard.enums[namedTypeID(obj.Type())] = enumDefinition{
+						filename:    pkg.Fset.Position(spec.Pos()).Filename,
+						packagePath: pkg.PkgPath,
+						packageName: pkg.Name,
+						constants:   map[string]string{},
+					}
+				}
+			}
 		}
+	}
+	for _, pkg := range pkgs {
 		scope := pkg.Types.Scope()
 		for _, name := range scope.Names() {
 			c, ok := scope.Lookup(name).(*types.Const)
@@ -170,28 +199,42 @@ func newGuard(t *testing.T, pkgs []*packages.Package) enumGuard {
 				continue
 			}
 			typeID := namedTypeID(c.Type())
-			values, ok := enums[typeID]
-			if !ok {
+			enum, ok := guard.enums[typeID]
+			if !ok || pkg.Fset.Position(c.Pos()).Filename != enum.filename {
 				continue
 			}
 			value := constant.StringVal(c.Val())
-			values[value] = name
+			enum.constants[value] = name
 			if value == "" {
 				continue // the zero value is not a persisted status
 			}
-			column := "status"
-			if typeID == nodeTypeID {
-				column = "node_type"
+			switch {
+			case typeID == nodeTypeID:
+				guard.columns["node_type"][value] = true
+			case strings.HasSuffix(typeID, "Status"), strings.HasSuffix(typeID, "State"):
+				guard.columns["status"][value] = true
 			}
-			columns[column][value] = true
 		}
 	}
-	for name, values := range enums {
-		if len(values) == 0 {
-			t.Fatalf("no constants found for %s", name)
+	for name, enum := range guard.enums {
+		if len(enum.constants) == 0 {
+			t.Errorf("no constants found for %s in its declaration file", name)
 		}
 	}
-	return enumGuard{enums: enums, columns: columns}
+	return guard
+}
+
+func hasEnumMarker(fset *token.FileSet, group *ast.GenDecl, spec *ast.TypeSpec) bool {
+	doc := spec.Doc
+	if doc == nil && len(group.Specs) == 1 {
+		doc = group.Doc
+	}
+	if doc == nil {
+		return false
+	}
+	last := doc.List[len(doc.List)-1]
+	return last.Text == "//grasp:enum" &&
+		fset.PositionFor(last.End(), false).Line+1 == fset.PositionFor(spec.Pos(), false).Line
 }
 
 func (g enumGuard) check(t *testing.T, root string, pkg *packages.Package) []finding {
@@ -200,7 +243,8 @@ func (g enumGuard) check(t *testing.T, root string, pkg *packages.Package) []fin
 	info := pkg.TypesInfo
 	bindings := checkBindings(pkg.PkgPath)
 	for _, file := range pkg.Syntax {
-		path, err := filepath.Rel(root, pkg.Fset.Position(file.Pos()).Filename)
+		filename := pkg.Fset.Position(file.Pos()).Filename
+		path, err := filepath.Rel(root, filename)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -211,11 +255,17 @@ func (g enumGuard) check(t *testing.T, root string, pkg *packages.Package) []fin
 				report := func(r rule, n ast.Node, value, message string) {
 					out = append(out, finding{pkg.Fset.Position(n.Pos()), path, key, r, value, message})
 				}
-				defineEnum := path == "internal/models/enums.go" && isConstSpec(info, d.node)
+				constSpec := isConstSpec(info, d.node)
+				if constSpec {
+					g.checkConstantAliases(info, d.node.(*ast.ValueSpec), filename, report)
+				}
 				ast.Inspect(d.node, func(n ast.Node) bool {
-					if expr, ok := n.(ast.Expr); ok && !defineEnum {
+					if spec, ok := n.(*ast.TypeSpec); ok && g.invalid[spec] {
+						report(invalidMarker, spec.Name, "", "//grasp:enum requires a named type with underlying type string")
+					}
+					if expr, ok := n.(ast.Expr); ok {
 						enum, value, bad := g.enumExpression(info, expr)
-						if bad {
+						if bad && (!constSpec || g.enums[enum].filename != filename) {
 							report(typedConstant, expr, value, g.typeMessage(pkg.PkgPath, enum, value))
 							return false // a folded expression needs only one diagnostic
 						}
@@ -248,13 +298,33 @@ func isConstSpec(info *types.Info, n ast.Node) bool {
 	return ok
 }
 
+func (g enumGuard) checkConstantAliases(info *types.Info, spec *ast.ValueSpec, filename string, report func(rule, ast.Node, string, string)) {
+	for i, name := range spec.Names {
+		obj, ok := info.Defs[name].(*types.Const)
+		if !ok {
+			continue
+		}
+		enum := namedTypeID(obj.Type())
+		definition, ok := g.enums[enum]
+		if !ok || definition.filename == filename {
+			continue
+		}
+		if i < len(spec.Values) {
+			if _, _, bad := g.enumExpression(info, ast.Unparen(spec.Values[i])); bad {
+				continue // the expression walk reports the literal itself
+			}
+		}
+		report(typedConstant, name, "", fmt.Sprintf("%s is a constant of %s; declare it in the type's file %s/%s", name.Name, enum, definition.packagePath, filepath.Base(definition.filename)))
+	}
+}
+
 func (g enumGuard) enumExpression(info *types.Info, expr ast.Expr) (enum, value string, bad bool) {
 	if expr != ast.Unparen(expr) {
 		return "", "", false
 	}
 	tv := info.Types[expr]
 	enum = namedTypeID(tv.Type)
-	if g.enums[enum] == nil || tv.Value == nil || tv.Value.Kind() != constant.String {
+	if g.enums[enum].constants == nil || tv.Value == nil || tv.Value.Kind() != constant.String {
 		return "", "", false
 	}
 	// go/types gives an untyped alias the enum type at the use site. Check the
@@ -273,12 +343,13 @@ func (g enumGuard) enumExpression(info *types.Info, expr ast.Expr) (enum, value 
 }
 
 func (g enumGuard) typeMessage(pkgPath, enum, value string) string {
-	displayType := strings.TrimPrefix(enum, modelsPath+".")
+	definition := g.enums[enum]
+	displayType := strings.TrimPrefix(enum, definition.packagePath+".")
 	prefix := ""
-	if pkgPath != modelsPath {
-		prefix = "models."
+	if pkgPath != definition.packagePath {
+		prefix = definition.packageName + "."
 	}
-	if name := g.enums[enum][value]; name != "" {
+	if name := definition.constants[value]; name != "" {
 		return fmt.Sprintf("%q used as %s%s; write %s%s", value, prefix, displayType, prefix, name)
 	}
 	return fmt.Sprintf("%q used as %s%s; use one of its declared constants", value, prefix, displayType)
@@ -318,6 +389,15 @@ func (g enumGuard) checkBindings(info *types.Info, node ast.Node, report func(as
 		for _, el := range n.Elts {
 			if kv, ok := el.(*ast.KeyValueExpr); ok {
 				g.checkBindingValue(info, kv.Value, stringConstant(info, kv.Key), report)
+			}
+		}
+	case *ast.AssignStmt:
+		if n.Tok != token.ASSIGN || len(n.Lhs) != len(n.Rhs) {
+			return
+		}
+		for i, target := range n.Lhs {
+			if index, ok := ast.Unparen(target).(*ast.IndexExpr); ok && isStringAnyMap(info.TypeOf(index.X)) {
+				g.checkBindingValue(info, n.Rhs[i], stringConstant(info, index.Index), report)
 			}
 		}
 	case *ast.CallExpr:
@@ -408,6 +488,9 @@ func (g enumGuard) checkBindingValue(info *types.Info, expr ast.Expr, key string
 }
 
 func isStringAnyMap(t types.Type) bool {
+	if t == nil {
+		return false
+	}
 	m, ok := t.Underlying().(*types.Map)
 	return ok && types.Identical(m.Key(), types.Typ[types.String]) &&
 		types.Identical(m.Elem(), types.Universe.Lookup("any").Type())

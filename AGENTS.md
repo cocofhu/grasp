@@ -333,17 +333,16 @@ not a substitute for these gates.
    `prompts/locales/zh-CN`, update `en` and run `go test ./internal/prompts -update`.
    `internal/i18nguard` fails on any Chinese string literal outside the entries of
    its `allowlist.json`, each of which states why it stays.
-8. **Enum literals in server code** — `server/internal/models/enums.go` declares
-   `RunStatus`, `NodeRunStatus`, `NodeState`, and `NodeType`. Use their constants
-   and methods (`IsTerminal`, `IsActive`, `Valid`) in comparisons, assignments,
-   and queries. `internal/enumguard` flags raw constants in these types,
-   inline string values bound to GORM status or node-type columns or used
-   under a `"status"` or `"node_type"` map key, and status values hard-coded
-   in SQL string literals. Use the suggested constant or bind the SQL value.
-   An `allowlist.json` entry must explain why a literal belongs to another
-   domain or handles legacy data. For a new persisted or API enum, declare
-   `type X string` and its typed constants in `enums.go` and register the type
-   in `enumguard`'s `guarded` list.
+8. **Enum literals in server code** — A fixed set of string values is a named
+   type marked `//grasp:enum`, with its constants in the same file. Persisted
+   or API values live in `server/internal/models/enums*.go`. Compare, assign
+   and query with the constants. Name an external protocol value as a constant.
+   `internal/enumguard` rejects literals used as an enum type, bare snake_case
+   literals compared with plain strings or written to status-like fields,
+   status literals in GORM queries and map writes, and statuses hard-coded in
+   SQL. Existing violations are listed in `enumguard/literal_baseline.json`,
+   which may only shrink. An `allowlist.json` entry must use `path#Decl` and
+   explain why the literal stays.
 
 ---
 

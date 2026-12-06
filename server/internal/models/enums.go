@@ -2,6 +2,8 @@ package models
 
 // RunStatus is Run.Status. The nonzero values are persisted and part of the
 // public API.
+//
+//grasp:enum
 type RunStatus string
 
 const (
@@ -46,6 +48,8 @@ func TerminalRunStatuses() []RunStatus {
 
 // NodeRunStatus is StateRun.Status, the status of a single node visit.
 // Persisted values are part of the public API.
+//
+//grasp:enum
 type NodeRunStatus string
 
 const (
@@ -91,6 +95,8 @@ func (s NodeRunStatus) IsActive() bool {
 
 // NodeState is a node's live state as reported by takeover and the run's
 // current-node view.
+//
+//grasp:enum
 type NodeState string
 
 const (
@@ -103,6 +109,8 @@ const (
 )
 
 // NodeType is Node.Type. The node registry defines how each type executes.
+//
+//grasp:enum
 type NodeType string
 
 const (

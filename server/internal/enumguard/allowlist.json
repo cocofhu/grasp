@@ -1,5 +1,6 @@
 {
   "internal/engine/dialogue_state.go#Engine.buildObserved": "Legacy StateRun status retained for historical rows.",
+  "internal/engine/output.go#markFailCard": "Output cards have their own status values.",
   "internal/engine/reattach.go#Engine.adoptableSandbox": "models.Sandbox.Status describes the guest lifecycle.",
   "internal/handlers/codex_device.go#Handlers.CancelCodexDevice": "Codex device authorization cancellation response.",
   "internal/handlers/gate_share_public.go#Handlers.publicReviewDecide": "Public review decision response for a busy session.",
