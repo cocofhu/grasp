@@ -7,13 +7,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/structured"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/rs/zerolog/log"
 )
 
 // clarifyPending is human-facing interaction raised mid-turn (ask_question /
@@ -194,12 +195,12 @@ func (c *acpProvider) ensureRootCauseConsistency(ctx context.Context, req NodeRe
 		if err != nil {
 			return "" // required clarified product handled separately
 		}
-		wk := string(mcp.ClarifiedWorkKind(cr))
+		wk := mcp.ClarifiedWorkKind(cr)
 		hasRC := artifactOwnedByNode(c.host, req.RunID, req.Token, req.NodeID, mcp.RootCauseArtifactName)
-		if wk == "" {
+		if wk == structured.WorkKindUnset {
 			return prompts.Text(req.Language, prompts.RuntimeRootCauseWorkKindMissing, nil)
 		}
-		if wk == "bug" {
+		if wk == structured.WorkKindBug {
 			if !hasRC {
 				return prompts.Text(req.Language, prompts.RuntimeRootCauseReportMissing, nil)
 			}
@@ -216,7 +217,7 @@ func (c *acpProvider) ensureRootCauseConsistency(ctx context.Context, req NodeRe
 		if hasRC || artifactPresent(c.host, req.RunID, req.Token, mcp.RootCauseArtifactName) {
 			c.host.DeleteArtifact(req.RunID, mcp.RootCauseArtifactName)
 			if artifactPresent(c.host, req.RunID, req.Token, mcp.RootCauseArtifactName) {
-				return prompts.Text(req.Language, prompts.RuntimeRootCauseReportLeftover, prompts.Args{"Detail": wk})
+				return prompts.Text(req.Language, prompts.RuntimeRootCauseReportLeftover, prompts.Args{"Detail": string(wk)})
 			}
 		}
 		return ""

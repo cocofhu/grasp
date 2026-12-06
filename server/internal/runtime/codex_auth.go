@@ -139,13 +139,13 @@ func codexAuthModeAPIKey(trimmed string) bool {
 	if json.Unmarshal([]byte(trimmed), &doc) != nil {
 		return false
 	}
-	mode := strings.ToLower(strings.TrimSpace(jsonStringField(doc, "auth_mode")))
+	mode := codexAuthMode(strings.ToLower(strings.TrimSpace(jsonStringField(doc, "auth_mode"))))
 	switch mode {
-	case "apikey", "api_key", "api-key":
+	case codexAuthModeAPIKeyLegacy, codexAuthModeAPIKeySnake, codexAuthModeAPIKeyHyphen:
 		return true
 	}
 	key := strings.TrimSpace(jsonStringField(doc, "OPENAI_API_KEY"))
-	if strings.HasPrefix(key, "sk-") && mode != "chatgpt" && mode != "chatgpt_auth_tokens" {
+	if strings.HasPrefix(key, "sk-") && mode != codexAuthModeChatGPT && mode != codexAuthModeChatGPTAuthTokens {
 		if _, ok := doc["tokens"]; !ok {
 			return true
 		}

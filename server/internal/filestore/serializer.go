@@ -15,7 +15,12 @@ import (
 	"gorm.io/gorm/schema"
 )
 
+const jsonNull = "null"
+
 const pluginName = "grasp-file-payloads"
+
+// ArtifactImageKind is the stored kind whose image payload uses dedicated file I/O.
+const ArtifactImageKind = "image"
 
 type storeContextKey struct{}
 type referenceContextKey struct{}
@@ -26,9 +31,9 @@ func WithReferences(ctx context.Context) context.Context {
 }
 
 func init() {
-	schema.RegisterSerializer("filetext", payloadSerializer{})
-	schema.RegisterSerializer("filejson", payloadSerializer{json: true})
-	schema.RegisterSerializer("filebytes", payloadSerializer{bytes: true})
+	schema.RegisterSerializer(string(serializerText), payloadSerializer{})
+	schema.RegisterSerializer(string(serializerJSON), payloadSerializer{json: true})
+	schema.RegisterSerializer(string(serializerBytes), payloadSerializer{bytes: true})
 }
 
 type plugin struct{ store *Store }
@@ -63,12 +68,12 @@ func (p *plugin) Initialize(db *gorm.DB) error {
 			if field == nil {
 				continue
 			}
-			name := field.TagSettings["SERIALIZER"]
-			if name != "filetext" && name != "filejson" && name != "filebytes" {
+			name := serializerName(field.TagSettings["SERIALIZER"])
+			if name != serializerText && name != serializerJSON && name != serializerBytes {
 				continue
 			}
 			value := assignments[i].Value
-			if name == "filejson" {
+			if name == serializerJSON {
 				if raw, ok := value.(string); ok && json.Valid([]byte(raw)) && field.FieldType.Kind() != reflect.Interface {
 					var decoded any
 					if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
@@ -78,7 +83,7 @@ func (p *plugin) Initialize(db *gorm.DB) error {
 					value = decoded
 				}
 			}
-			stored, err := (payloadSerializer{json: name == "filejson", bytes: name == "filebytes"}).Value(tx.Statement.Context, field, tx.Statement.ReflectValue, value)
+			stored, err := (payloadSerializer{json: name == serializerJSON, bytes: name == serializerBytes}).Value(tx.Statement.Context, field, tx.Statement.ReflectValue, value)
 			if err != nil {
 				_ = tx.AddError(err)
 				return
@@ -213,7 +218,7 @@ func (p payloadSerializer) Value(ctx context.Context, field *schema.Field, dst r
 		if err != nil {
 			return nil, err
 		}
-		if string(data) == "null" {
+		if string(data) == jsonNull {
 			return nil, nil
 		}
 		encoding = JSON
@@ -242,7 +247,7 @@ func (p payloadSerializer) Value(ctx context.Context, field *schema.Field, dst r
 			return raw, nil
 		}
 		data = []byte(raw)
-		if kind == "image" && (field.Schema.Table == "artifacts" || field.Schema.Table == "artifact_versions") {
+		if kind == ArtifactImageKind && (artifactPayloadTable(field.Schema.Table) == tableArtifacts || artifactPayloadTable(field.Schema.Table) == tableArtifactVersions) {
 			data, err = base64.StdEncoding.DecodeString(strings.TrimSpace(raw))
 			if err != nil {
 				return nil, fmt.Errorf("decode image payload: %w", err)

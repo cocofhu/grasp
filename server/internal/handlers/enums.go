@@ -120,3 +120,10 @@ type artifactDirectoryFallback string
 const (
 	artifactDirectoryFallbackFolder artifactDirectoryFallback = "folder"
 )
+
+// deletionResult is the acknowledgment returned by a resource deletion endpoint.
+//
+//grasp:enum
+type deletionResult string
+
+const deletionResultDeleted deletionResult = "deleted"

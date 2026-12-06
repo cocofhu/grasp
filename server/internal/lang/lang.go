@@ -118,10 +118,10 @@ func FromAcceptLanguage(header string) Tag {
 	for _, part := range strings.Split(header, ",") {
 		primary, _, _ := strings.Cut(strings.TrimSpace(part), ";")
 		primary, _, _ = strings.Cut(strings.ToLower(primary), "-")
-		switch primary {
-		case "zh":
+		switch primaryLanguage(primary) {
+		case primaryChinese:
 			return ZH
-		case "en":
+		case primaryEnglish:
 			return EN
 		}
 	}

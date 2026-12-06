@@ -166,10 +166,10 @@ func (m *Manager) RecoveryKind(ctx context.Context, id string) (models.SandboxRe
 	if err != nil {
 		return models.SandboxRecoveryKindUnset, err
 	}
-	switch driver {
-	case "e2b":
+	switch Driver(driver) {
+	case DriverE2B:
 		return models.SandboxRecoveryKindSnapshot, nil
-	case "docker", "kubernetes":
+	case DriverDocker, DriverKubernetes:
 		return models.SandboxRecoveryKindFiles, nil
 	default:
 		return models.SandboxRecoveryKindUnset, fmt.Errorf("unsupported sandbox recovery driver %q", driver)

@@ -26,7 +26,7 @@ func TestNormalizeKindString(t *testing.T) {
 
 func TestIsToolKind(t *testing.T) {
 	for _, k := range []string{"tool_call", "toolcall_update", "mcp_tool_call", "foo_tool_call_bar"} {
-		if !isToolKind(k) {
+		if !isToolKind(ACPSessionUpdate(k)) {
 			t.Errorf("isToolKind(%q) should be true", k)
 		}
 	}
@@ -334,7 +334,7 @@ func TestNormalizeStatusAll(t *testing.T) {
 		"weird":       "weird",
 	}
 	for in, want := range cases {
-		if got := normalizeStatus(in); got != want {
+		if got := normalizeStatus(in); string(got) != want {
 			t.Errorf("normalizeStatus(%q) = %q want %q", in, got, want)
 		}
 	}

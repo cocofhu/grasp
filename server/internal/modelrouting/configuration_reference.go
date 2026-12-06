@@ -11,7 +11,7 @@ func ValidateConfigurationReference(binding *Binding) error {
 	if binding == nil {
 		return fmt.Errorf("select a model configuration before running this Agent")
 	}
-	if binding.Kind != "configuration" || strings.TrimSpace(binding.ConfigurationID) == "" || binding.ConfigurationID != strings.TrimSpace(binding.ConfigurationID) {
+	if binding.Kind != BindingConfiguration || strings.TrimSpace(binding.ConfigurationID) == "" || binding.ConfigurationID != strings.TrimSpace(binding.ConfigurationID) {
 		return fmt.Errorf("Agent model binding must reference a saved model configuration; select a model configuration")
 	}
 	if binding.CredentialID != "" || binding.ConnectionID != "" || binding.ModelID != "" || len(binding.ToolSettings.ModelRoles) != 0 || binding.ToolSettings.RouteProfile != "" || len(binding.ToolSettings.ModelEfforts) != 0 || binding.ToolSettings.Site != "" {
@@ -50,7 +50,7 @@ func ConfigurationIDs(binding *Binding) []string {
 }
 
 func HasConfiguration(binding *Binding, id string) bool {
-	if binding != nil && binding.Kind == "configuration" && binding.AllConfigurations && strings.TrimSpace(id) != "" && id == strings.TrimSpace(id) {
+	if binding != nil && binding.Kind == BindingConfiguration && binding.AllConfigurations && strings.TrimSpace(id) != "" && id == strings.TrimSpace(id) {
 		return true
 	}
 	for _, configured := range ConfigurationIDs(binding) {
@@ -64,5 +64,5 @@ func HasConfiguration(binding *Binding, id string) bool {
 // ConfigurationReference constructs a single execution route, without carrying
 // the Agent's unrelated alternatives into an execution fingerprint.
 func ConfigurationReference(id string) *Binding {
-	return &Binding{Kind: "configuration", ConfigurationID: id}
+	return &Binding{Kind: BindingConfiguration, ConfigurationID: id}
 }

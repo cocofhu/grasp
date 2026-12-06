@@ -13,10 +13,10 @@ import (
 // keeps only the data, so a frame with a type and no data is that bare event
 // (a diagnostic still carries its own op:"raw").
 type frame struct {
-	Op     string          `json:"op"`
-	Type   string          `json:"type"`
+	Op     bridgeOp        `json:"op"`
+	Type   bridgeEventType `json:"type"`
 	OpID   string          `json:"opId"`
-	Status string          `json:"status"`
+	Status cancelAckStatus `json:"status"`
 	Busy   *bool           `json:"busy"`
 	Data   json.RawMessage `json:"data"`
 	ev     frameEvent
@@ -24,7 +24,7 @@ type frame struct {
 
 // frameEvent is the payload of an event frame.
 type frameEvent struct {
-	Type         string          `json:"type"`
+	Type         bridgeEventType `json:"type"`
 	OpID         string          `json:"opId"`
 	ReportedAt   time.Time       `json:"reportedAt"`
 	Update       json.RawMessage `json:"update"`
@@ -42,10 +42,10 @@ func decodeFrame(raw json.RawMessage) frame {
 	if json.Unmarshal(raw, &f) != nil {
 		return frame{}
 	}
-	if f.Op == "" || (f.Type != "" && len(f.Data) == 0) {
-		f.Op, f.Data = "event", raw
+	if f.Op == bridgeOpUnset || (f.Type != bridgeEventUnset && len(f.Data) == 0) {
+		f.Op, f.Data = bridgeOpEvent, raw
 	}
-	if f.Op == "event" {
+	if f.Op == bridgeOpEvent {
 		_ = json.Unmarshal(f.Data, &f.ev)
 	}
 	return f
@@ -54,17 +54,17 @@ func decodeFrame(raw json.RawMessage) frame {
 // apply folds an event frame into the turn and reports whether it ended the
 // turn (prompt_done). usageModel attributes usage reported without a model.
 func (r *ChatResult) apply(f frame, usageModel string) bool {
-	if f.Op != "event" {
+	if f.Op != bridgeOpEvent {
 		return false
 	}
 	ev := f.ev
 	if r == nil {
-		return ev.Type == "prompt_done"
+		return ev.Type == bridgeEventPromptDone
 	}
 	switch ev.Type {
-	case "turn_segment":
+	case bridgeEventTurnSegment:
 		r.sealSegment()
-	case "prompt_done":
+	case bridgeEventPromptDone:
 		if r.doneSeen {
 			return true
 		}
@@ -78,22 +78,22 @@ func (r *ChatResult) apply(f frame, usageModel string) bool {
 			r.Usage = models.AddTokenUsage(r.Usage, u)
 			r.UsageByModel = models.AddTokenUsageByModel(r.UsageByModel, byModel)
 		}
-		r.StopReason = strings.ToLower(strings.TrimSpace(ev.StopReason))
+		r.StopReason = ACPStopReason(strings.ToLower(strings.TrimSpace(ev.StopReason)))
 		switch r.StopReason {
-		case "failed", "refusal":
+		case acpStopFailed, ACPStopRefusal:
 			r.Failed = true
-		case stopReasonTimeout, "cancelled":
+		case stopReasonTimeout, acpStopCancelled:
 			r.Interrupted = true
 		}
 		return true
-	case "error_text":
+	case bridgeEventErrorText:
 		// oneshot provider surfaces model/CLI failures as raw error_text frames
 		// before prompt_done{stopReason:failed}. Capture the body so React can
 		// show it instead of an empty agent bubble.
 		r.appendErrorText(ev.Text)
-	case "user_steer":
+	case bridgeEventUserSteer:
 		r.addSteer(f.Data)
-	case "session_update":
+	case bridgeEventSessionUpdate:
 		if len(ev.Update) > 0 {
 			kind, flat := normalizeSessionUpdate(ev.Update)
 			dispatchSessionUpdate(kind, flat, r)

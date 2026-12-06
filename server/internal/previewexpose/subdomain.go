@@ -15,6 +15,8 @@ import (
 	"golang.org/x/net/publicsuffix"
 )
 
+const localhostName = "localhost"
+
 var (
 	domainLabel = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 	keyPattern  = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -29,7 +31,7 @@ type Base struct {
 // It rejects IP literals, credentials, paths, queries, fragments, and trailing dots.
 func ParseBase(raw string) (Base, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u == nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+	if err != nil || u == nil || !HTTPScheme(u.Scheme).Valid() || u.Host == "" ||
 		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" ||
 		(u.Path != "" && u.Path != "/") {
 		return Base{}, fmt.Errorf("preview subdomain base_url must be an http(s) origin without credentials, path, query or fragment")
@@ -99,7 +101,7 @@ func (b Base) Overlaps(other Base) bool {
 // In non-production modes, sharing a registrable site returns a warning instead of an error.
 func (b Base) ValidatePlatformOrigin(platformRaw string, production bool) (warning string, err error) {
 	u, err := url.Parse(strings.TrimSpace(platformRaw))
-	if err != nil || u == nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+	if err != nil || u == nil || !HTTPScheme(u.Scheme).Valid() || u.Host == "" ||
 		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" ||
 		(u.Path != "" && u.Path != "/") {
 		return "", fmt.Errorf("subdomain preview requires server.public_advertise to be an http(s) origin")
@@ -113,7 +115,7 @@ func (b Base) ValidatePlatformOrigin(platformRaw string, production bool) (warni
 		return "", fmt.Errorf("preview subdomain base_url %q must not share or nest with server.public_advertise %q", b.Origin(), platformRaw)
 	}
 	if production {
-		if b.Scheme() != "https" {
+		if b.Scheme() != string(SchemeHTTPS) {
 			return "", fmt.Errorf("production preview subdomain base_url %q must use https", b.Origin())
 		}
 		if isLocalhost(platformHost) || isLocalhost(previewHost) {
@@ -284,14 +286,14 @@ func authorityParts(authority string) (host, port string) {
 }
 
 func canonicalPort(scheme, port string) string {
-	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
+	if (scheme == string(SchemeHTTP) && port == "80") || (scheme == string(SchemeHTTPS) && port == "443") {
 		return ""
 	}
 	return port
 }
 
 func isLocalhost(host string) bool {
-	return host == "localhost" || strings.HasSuffix(host, ".localhost")
+	return host == localhostName || strings.HasSuffix(host, ".localhost")
 }
 
 func cookieSite(host string) (string, error) {

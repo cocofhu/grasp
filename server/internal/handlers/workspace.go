@@ -183,6 +183,8 @@ func (h *Handlers) ClearCredential(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": apiStatusCleared})
 }
 
+const credentialRemoved = "removed"
+
 // RemoveCredential deletes a workspace credential row of any kind. It does not
 // replace ClearCredential: DELETE without the /account suffix still only wipes the secret.
 func (h *Handlers) RemoveCredential(c *gin.Context) {
@@ -200,7 +202,7 @@ func (h *Handlers) RemoveCredential(c *gin.Context) {
 		return
 	}
 	h.recordAudit(services.AuditRecord{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: models.AuditOutcomeOK, Summary: "remove credential"})
-	c.JSON(http.StatusOK, gin.H{"status": "removed"})
+	c.JSON(http.StatusOK, gin.H{"status": credentialRemoved})
 }
 
 func isSecretsKeyErr(err error) bool {

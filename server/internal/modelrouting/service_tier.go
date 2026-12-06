@@ -8,20 +8,25 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 )
 
+const (
+	serviceTierHTTPS = "https"
+	openAIModelO3    = "o3"
+)
+
 // ServiceTiers reports the speed tiers available for this exact model and route.
 func ServiceTiers(backend, modelID string, connection *Connection) []string {
 	backend = strings.TrimSpace(backend)
 	modelID = strings.TrimSpace(modelID)
-	if modelID == "" || modelID == "auto" {
+	if modelID == "" || modelID == autoModelID {
 		return nil
 	}
 	if connection != nil {
-		if backend == "codex" {
+		if backend == BackendCodex {
 			return ConnectionModelServiceTiers(*connection)[modelID]
 		}
 		return nil
 	}
-	if backend != "codex" && backend != "cursor" {
+	if backend != BackendCodex && backend != BackendCursor {
 		return nil
 	}
 	for _, model := range clicatalog.Models(backend) {
@@ -35,11 +40,11 @@ func ServiceTiers(backend, modelID string, connection *Connection) []string {
 // ConnectionModelServiceTiers lists the speed tiers Grasp's Codex adapter can
 // send for the configured models on the official OpenAI Responses endpoint.
 func ConnectionModelServiceTiers(connection Connection) map[string][]string {
-	if connection.State != "active" || connection.Protocol != ProtocolResponses || connection.Auth.Scheme != "bearer" {
+	if connection.State != RoutingActive || connection.Protocol != ProtocolResponses || connection.Auth.Scheme != AuthBearer {
 		return nil
 	}
 	base, err := url.Parse(strings.TrimSpace(connection.BaseURL))
-	if err != nil || base.Scheme != "https" || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
+	if err != nil || base.Scheme != serviceTierHTTPS || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
 		return nil
 	}
 	if !strings.EqualFold(base.Hostname(), "api.openai.com") || (base.Port() != "" && base.Port() != "443") || strings.TrimRight(base.EscapedPath(), "/") != "/v1" {
@@ -54,7 +59,7 @@ func ConnectionModelServiceTiers(connection Connection) map[string][]string {
 			"gpt-5.2", "gpt-5.1", "gpt-5", "gpt-5-mini", "gpt-5.1-codex", "gpt-5-codex",
 			"gpt-4.1", "gpt-4.1-mini", "gpt-4.1-nano",
 			"gpt-4o", "gpt-4o-2024-11-20", "gpt-4o-2024-08-06", "gpt-4o-2024-05-13", "gpt-4o-mini",
-			"o3", "o4-mini":
+			openAIModelO3, "o4-mini":
 			tiers[model.ID] = []string{"fast"}
 		}
 	}

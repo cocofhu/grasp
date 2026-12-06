@@ -17,7 +17,7 @@ func recordTurnUsage(db *gorm.DB, e tokenledger.Entry, result *sandbox.ChatResul
 	}
 	e.ID, e.At = result.OpID, result.EndedAt
 	// Only an identified operation can later be replaced by its final report.
-	e.Partial = result.OpID != "" && (result.StopReason == "" || result.UsagePartial)
+	e.Partial = result.OpID != "" && (result.StopReason == sandbox.ACPStopUnset || result.UsagePartial)
 	e.Status = result.UsageStatus(err)
 	e.Usage, e.ByModel = result.Usage, result.UsageByModel
 	tokenledger.Record(db, e)

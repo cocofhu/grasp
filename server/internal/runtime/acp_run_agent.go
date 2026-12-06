@@ -8,10 +8,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/rs/zerolog/log"
 )
 
 // RunAgent executes an autonomous agent node end-to-end, transparently
@@ -273,9 +274,9 @@ func (c *acpProvider) collectChanges(ctx context.Context, sb *sandbox.Sandbox, r
 		}
 	}
 	if len(repos) == 0 {
-		return &sandbox.Changes{VCS: "none"}
+		return &sandbox.Changes{VCS: sandbox.ChangeVCSNone}
 	}
-	return &sandbox.Changes{VCS: "multi", Repos: repos}
+	return &sandbox.Changes{VCS: sandbox.ChangeVCSMulti, Repos: repos}
 }
 
 // captureChanges fetches the sandbox's VCS-neutral code-change report and maps
@@ -287,11 +288,11 @@ func (c *acpProvider) collectChanges(ctx context.Context, sb *sandbox.Sandbox, r
 // outputs["branches"] when the run has exactly one configured repo.
 func (c *acpProvider) captureChanges(ctx context.Context, sb *sandbox.Sandbox, req NodeReq, out map[string]any) *GitInfo {
 	ch := c.collectChanges(ctx, sb, req)
-	if ch == nil || ch.VCS == "" || ch.VCS == "none" {
+	if ch == nil || ch.VCS == sandbox.ChangeVCSUnset || ch.VCS == sandbox.ChangeVCSNone {
 		return nil
 	}
 
-	if ch.VCS == "multi" {
+	if ch.VCS == sandbox.ChangeVCSMulti {
 		return captureMultiRepoChanges(ch, out)
 	}
 	out["branch"] = ch.Branch

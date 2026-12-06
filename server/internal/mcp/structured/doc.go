@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
@@ -1091,7 +1092,7 @@ type reviewDoc struct {
 
 func validVerdict(s string) bool {
 	switch s {
-	case string(reviewDecisionApprove), string(reviewDecisionApproveWithComments), string(reviewDecisionRequestChanges), string(reviewDecisionReject):
+	case string(models.ReviewDecisionApprove), string(models.ReviewDecisionApproveWithComments), string(models.ReviewDecisionRequestChanges), string(models.ReviewDecisionReject):
 		return true
 	}
 	return false

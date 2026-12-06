@@ -8,13 +8,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/mcp/structured"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/rs/zerolog/log"
 )
 
 // ReactOpen launches a sandbox and parks the clarify session without
@@ -652,7 +654,7 @@ func (c *acpProvider) clarifyProductsSettled(req NodeReq) bool {
 	switch workKind {
 	case "":
 		return false
-	case "bug":
+	case string(structured.WorkKindBug):
 		raw, err := c.host.ReadArtifact(req.RunID, req.Token, mcp.RootCauseArtifactName)
 		return err == nil && parseRootCauseJSON(raw) == nil
 	default:
@@ -978,7 +980,7 @@ func chatFailure(res *sandbox.ChatResult) string {
 		return ""
 	}
 	if text == "" {
-		reason := strings.TrimSpace(res.StopReason)
+		reason := strings.TrimSpace(string(res.StopReason))
 		if reason == "" {
 			reason = "failed"
 		}

@@ -19,7 +19,7 @@ type Workspace struct {
 }
 
 type View struct {
-	Status     string                          `json:"status"`
+	Status     ViewStatus                      `json:"status"`
 	Snapshot   *models.WorkspaceChangeSnapshot `json:"snapshot,omitempty"`
 	Workspaces []Workspace                     `json:"workspaces,omitempty"`
 }
@@ -32,9 +32,9 @@ type File struct {
 
 func (s *Service) List(ctx context.Context, scope Scope, workspace, turnID string, turn bool) (View, error) {
 	if len(scope.Repos) == 0 {
-		return View{Status: "no_repositories"}, nil
+		return View{Status: ViewNoRepositories}, nil
 	}
-	view := View{Status: "unavailable"}
+	view := View{Status: ViewUnavailable}
 	var err error
 	if !turn {
 		view.Workspaces, err = s.workspaces(ctx, scope)
@@ -57,7 +57,7 @@ func (s *Service) List(ctx context.Context, scope Scope, workspace, turnID strin
 	}
 	snapshot, err := selectLatest(query)
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		view.Status = "ready"
+		view.Status = ViewReady
 		view.Snapshot = snapshot
 		return view, err
 	}
@@ -70,7 +70,7 @@ func (s *Service) List(ctx context.Context, scope Scope, workspace, turnID strin
 		return view, err
 	}
 	if len(baseline.Trees) > 0 {
-		view.Status = "pending"
+		view.Status = ViewPending
 	}
 	return view, nil
 }

@@ -42,10 +42,6 @@ var ErrChatIdle = errors.New("acp chat idle timeout")
 // resume, or kept repeating the same failing command.
 var ErrAgentStuck = errors.New("agent stuck")
 
-// stopReasonStuck is the prompt_done stopReason of a turn the bridge stopped
-// as stuck.
-const stopReasonStuck = "stuck"
-
 // bridgeLostAfter is how long a client that has seen liveness heartbeats
 // (sent every minute while a turn runs) waits for any frame before it treats
 // the bridge as lost. A var so tests can shrink it.
@@ -546,7 +542,7 @@ func (c *ACPClient) connectOnce(ctx context.Context) error {
 		case raw := <-c.eventCh:
 			op, sessionID := parseOpAndSession(raw)
 			resumed, answers := parseConnected(raw)
-			if op == "connected" && sessionID != "" && (answers == nil || *answers == connectID) {
+			if op == bridgeOpConnected && sessionID != "" && (answers == nil || *answers == connectID) {
 				c.setConnected(sessionID)
 				c.mu.Lock()
 				c.resumed = resumed
@@ -554,7 +550,7 @@ func (c *ACPClient) connectOnce(ctx context.Context) error {
 				c.lg.Info().Str("session", sessionID).Msg("acp connected")
 				return nil
 			}
-			if op == "error" {
+			if op == bridgeOpError {
 				return fmt.Errorf("acp error: %s", parseErrorMessage(raw))
 			}
 		case <-timer.C:
@@ -682,13 +678,13 @@ func (c *ACPClient) restartAgent(ctx context.Context, preserveHistory bool) erro
 		case raw := <-c.eventCh:
 			op, sessionID := parseOpAndSession(raw)
 			switch op {
-			case "connected":
+			case bridgeOpConnected:
 				if sessionID != "" {
 					c.setConnected(sessionID)
 				}
 				c.lg.Info().Str("session", sessionID).Msg("acp agent restarted")
 				return nil
-			case "error":
+			case bridgeOpError:
 				return fmt.Errorf("acp error: %s", parseErrorMessage(raw))
 			}
 		case <-timer.C:
@@ -718,7 +714,7 @@ func (c *ACPClient) Cancel() error {
 // decode decodes one frame read from the bridge, logging malformed input.
 func (c *ACPClient) decode(raw json.RawMessage) frame {
 	f := decodeFrame(raw)
-	if f.Op == "" {
+	if f.Op == bridgeOpUnset {
 		c.lg.Warn().Str("raw", textutil.TruncateBytes(string(raw), 200, "...")).Msg("malformed frame")
 	}
 	return f
@@ -732,7 +728,7 @@ func (c *ACPClient) dispatchEventData(raw json.RawMessage, result *ChatResult) b
 // applyFrame records an event frame on the turn and folds it in; it reports
 // whether the frame ended the turn.
 func (c *ACPClient) applyFrame(f frame, result *ChatResult) bool {
-	if f.Op != "event" || len(f.Data) == 0 {
+	if f.Op != bridgeOpEvent || len(f.Data) == 0 {
 		return false
 	}
 	if result != nil {
@@ -857,10 +853,10 @@ func (c *ACPClient) acquireReader() (release func()) {
 	}
 }
 
-func parseOpAndSession(raw json.RawMessage) (string, string) {
+func parseOpAndSession(raw json.RawMessage) (bridgeOp, string) {
 	var m struct {
-		Op        string `json:"op"`
-		SessionID string `json:"sessionId"`
+		Op        bridgeOp `json:"op"`
+		SessionID string   `json:"sessionId"`
 	}
 	_ = json.Unmarshal(raw, &m)
 	return m.Op, m.SessionID

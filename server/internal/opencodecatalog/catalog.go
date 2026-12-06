@@ -121,9 +121,9 @@ type wireProvider struct {
 	API    string   `json:"api"`
 	Env    []string `json:"env"`
 	Models map[string]struct {
-		ID     string `json:"id"`
-		Name   string `json:"name"`
-		Status string `json:"status"`
+		ID     string             `json:"id"`
+		Name   string             `json:"name"`
+		Status catalogModelStatus `json:"status"`
 	} `json:"models"`
 }
 
@@ -169,7 +169,7 @@ func slim(wire map[string]wireProvider) []Provider {
 			// models are enabled, alpha models before resolving a model id.
 			// Offering either here would let users save a model the CLI
 			// cannot run with its default settings.
-			if wm.Status == "deprecated" || wm.Status == "alpha" {
+			if wm.Status == catalogStatusDeprecated || wm.Status == catalogStatusAlpha {
 				continue
 			}
 			mid := strings.TrimSpace(wm.ID)

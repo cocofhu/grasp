@@ -735,13 +735,13 @@ func (rp *rodPage) DispatchMouse(m MouseEvent) error {
 	buttons := m.Buttons
 	ev.Buttons = &buttons
 	switch m.Type {
-	case "move":
+	case mouseMove:
 		ev.Type = proto.InputDispatchMouseEventTypeMouseMoved
-	case "down":
+	case mouseDown:
 		ev.Type = proto.InputDispatchMouseEventTypeMousePressed
-	case "up":
+	case mouseUp:
 		ev.Type = proto.InputDispatchMouseEventTypeMouseReleased
-	case "wheel":
+	case mouseWheel:
 		ev.Type = proto.InputDispatchMouseEventTypeMouseWheel
 		ev.DeltaX = m.DeltaX
 		ev.DeltaY = m.DeltaY
@@ -751,13 +751,13 @@ func (rp *rodPage) DispatchMouse(m MouseEvent) error {
 	return ev.Call(rp.page)
 }
 
-func mapButton(b string) proto.InputMouseButton {
+func mapButton(b MouseButton) proto.InputMouseButton {
 	switch b {
-	case "left":
+	case MouseButtonLeft:
 		return proto.InputMouseButtonLeft
-	case "middle":
+	case MouseButtonMiddle:
 		return proto.InputMouseButtonMiddle
-	case "right":
+	case MouseButtonRight:
 		return proto.InputMouseButtonRight
 	default:
 		return proto.InputMouseButtonNone
@@ -767,11 +767,11 @@ func mapButton(b string) proto.InputMouseButton {
 func (rp *rodPage) DispatchKey(k KeyEvent) error {
 	ev := proto.InputDispatchKeyEvent{Key: k.Key, Code: k.Code, Text: k.Text, WindowsVirtualKeyCode: k.KeyCode}
 	switch k.Type {
-	case "down":
+	case keyEventDown:
 		ev.Type = proto.InputDispatchKeyEventTypeKeyDown
-	case "up":
+	case keyEventUp:
 		ev.Type = proto.InputDispatchKeyEventTypeKeyUp
-	case "char":
+	case keyEventChar:
 		ev.Type = proto.InputDispatchKeyEventTypeChar
 	default:
 		return fmt.Errorf("unknown key event %q", k.Type)
@@ -832,12 +832,12 @@ func (rp *rodPage) SetInspect(on bool) error {
 }
 
 func (rp *rodPage) Navigate(action string) error {
-	switch action {
-	case "reload":
+	switch navigationAction(action) {
+	case navigateReload:
 		return rp.page.Reload()
-	case "back":
+	case navigateBack:
 		return rp.page.NavigateBack()
-	case "forward":
+	case navigateForward:
 		return rp.page.NavigateForward()
 	default:
 		return fmt.Errorf("unknown navigate action %q", action)

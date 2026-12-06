@@ -77,8 +77,8 @@ func turnEndEvent(res *sandbox.ChatResult) models.AcpEvent {
 	} else if res.Interrupted {
 		ev.Status = models.ToolCallStatusFailed
 		ev.Text = strings.TrimSpace(res.ErrorText)
-	} else if res.StopReason != "" && res.StopReason != "end_turn" {
-		ev.Text = res.StopReason
+	} else if res.StopReason != sandbox.ACPStopUnset && res.StopReason != sandbox.ACPStopEndTurn {
+		ev.Text = string(res.StopReason)
 	}
 	return ev
 }

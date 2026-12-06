@@ -111,13 +111,13 @@ func (r *EventLogReader) Raw(ctx context.Context) ([]json.RawMessage, string, er
 			return nil, "", fmt.Errorf("ws read connected: %w", readErr)
 		}
 		var probe struct {
-			Op           string            `json:"op"`
+			Op           bridgeOp          `json:"op"`
 			SessionID    string            `json:"sessionId"`
 			EventLog     []json.RawMessage `json:"eventLog"`
 			TotalTurns   int               `json:"totalTurns"`
 			HasMoreTurns bool              `json:"hasMoreTurns"`
 		}
-		if json.Unmarshal(raw, &probe) != nil || probe.Op != "connected" {
+		if json.Unmarshal(raw, &probe) != nil || probe.Op != bridgeOpConnected {
 			continue
 		}
 		sessionID = probe.SessionID
@@ -234,12 +234,12 @@ func (r *EventLogReader) Page(ctx context.Context, cursor string, limit int) (*E
 			return nil, fmt.Errorf("ws read connected: %w", readErr)
 		}
 		var probe struct {
-			Op           string            `json:"op"`
+			Op           bridgeOp          `json:"op"`
 			EventLog     []json.RawMessage `json:"eventLog"`
 			TotalTurns   int               `json:"totalTurns"`
 			HasMoreTurns bool              `json:"hasMoreTurns"`
 		}
-		if json.Unmarshal(raw, &probe) != nil || probe.Op != "connected" {
+		if json.Unmarshal(raw, &probe) != nil || probe.Op != bridgeOpConnected {
 			continue
 		}
 		initial = probe.EventLog
@@ -342,7 +342,7 @@ func hasPromptBegin(frames []json.RawMessage) bool {
 }
 
 func frameIsPromptBegin(raw json.RawMessage) bool {
-	return decodeFrame(raw).ev.Type == "prompt_begin"
+	return decodeFrame(raw).ev.Type == bridgeEventPromptBegin
 }
 
 // dispatchFrame folds one persisted frame (wrapped or bare) into a display

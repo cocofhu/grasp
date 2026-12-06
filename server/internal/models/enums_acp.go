@@ -1,5 +1,7 @@
 package models
 
+import "github.com/cocofhu/grasp/internal/modelrouting"
+
 // AcpBackend is the coding tool selected for an Agent or chat execution.
 //
 //grasp:enum
@@ -7,14 +9,14 @@ type AcpBackend string
 
 const (
 	AcpBackendUnset           AcpBackend = ""
-	AcpBackendCursor          AcpBackend = "cursor"
-	AcpBackendClaudeCode      AcpBackend = "claude_code"
-	AcpBackendCodeBuddy       AcpBackend = "codebuddy"
-	AcpBackendTrae            AcpBackend = "trae"
-	AcpBackendOpenCode        AcpBackend = "opencode"
-	AcpBackendCodex           AcpBackend = "codex"
-	AcpBackendDeepSeekHarness AcpBackend = "deepseek_harness"
-	AcpBackendKimiCode        AcpBackend = "kimi_code"
+	AcpBackendCursor          AcpBackend = modelrouting.BackendCursor
+	AcpBackendClaudeCode      AcpBackend = modelrouting.BackendClaudeCode
+	AcpBackendCodeBuddy       AcpBackend = modelrouting.BackendCodeBuddy
+	AcpBackendTrae            AcpBackend = modelrouting.BackendTrae
+	AcpBackendOpenCode        AcpBackend = modelrouting.BackendOpenCode
+	AcpBackendCodex           AcpBackend = modelrouting.BackendCodex
+	AcpBackendDeepSeekHarness AcpBackend = modelrouting.BackendDeepSeekHarness
+	AcpBackendKimiCode        AcpBackend = modelrouting.BackendKimiCode
 )
 
 // ToolCallStatus is the status carried by a tool call in ReactTool, AcpEvent or AcpPart.

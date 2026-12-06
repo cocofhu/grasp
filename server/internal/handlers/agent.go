@@ -146,7 +146,7 @@ func (h *Handlers) DeleteAgent(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+	c.JSON(http.StatusOK, gin.H{"status": deletionResultDeleted})
 }
 
 // renameAgentResp is the RenameAgent success payload: agent fields plus the

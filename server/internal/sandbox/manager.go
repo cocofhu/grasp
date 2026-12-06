@@ -9,12 +9,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/lang"
-
-	"github.com/google/uuid"
-	"github.com/rs/zerolog/log"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 // containerPrefix labels approving-managed sandboxes so they can be listed and
@@ -776,12 +777,12 @@ func (m *Manager) Logs(ctx context.Context, id string, tail int) (string, error)
 // rest of the server expects ("running"/"exited"/"not_found"/…).
 func normalizeGWStatus(s string) string {
 	switch s {
-	case "running":
-		return "running"
-	case "stopped":
-		return "exited"
+	case string(models.SandboxGatewayRunning):
+		return string(models.SandboxObservationRunning)
+	case string(models.SandboxGatewayStopped):
+		return string(models.SandboxObservationExited)
 	case "":
-		return "not_found"
+		return string(models.SandboxObservationNotFound)
 	default:
 		return s
 	}

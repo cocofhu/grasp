@@ -220,13 +220,13 @@ func (fg *FakeGateway) handle(w http.ResponseWriter, r *http.Request) {
 		fg.get(w, parts[0])
 	case len(parts) == 1 && parts[0] != "" && r.Method == http.MethodDelete:
 		fg.delete(w, parts[0])
-	case len(parts) == 2 && parts[1] == "status" && r.Method == http.MethodGet:
+	case len(parts) == 2 && sandboxRoute(parts[1]) == routeStatus && r.Method == http.MethodGet:
 		fg.status(w, parts[0])
-	case len(parts) == 2 && (parts[1] == "stop" || parts[1] == "start") && r.Method == http.MethodPost:
-		fg.stopStart(w, r, parts[0], parts[1])
-	case len(parts) == 2 && parts[1] == "logs" && r.Method == http.MethodGet:
+	case len(parts) == 2 && (sandboxRoute(parts[1]) == routeStop || sandboxRoute(parts[1]) == routeStart) && r.Method == http.MethodPost:
+		fg.stopStart(w, r, parts[0], sandboxRoute(parts[1]))
+	case len(parts) == 2 && sandboxRoute(parts[1]) == routeLogs && r.Method == http.MethodGet:
 		fg.logs(w, parts[0])
-	case len(parts) == 3 && parts[1] == "hosts" && r.Method == http.MethodGet:
+	case len(parts) == 3 && sandboxRoute(parts[1]) == routeHosts && r.Method == http.MethodGet:
 		fg.hostForPort(w, parts[0], parts[2])
 	default:
 		http.NotFound(w, r)
@@ -330,21 +330,21 @@ func (fg *FakeGateway) status(w http.ResponseWriter, id string) {
 	writeJSON(w, map[string]string{"status": st})
 }
 
-func (fg *FakeGateway) stopStart(w http.ResponseWriter, r *http.Request, id, action string) {
+func (fg *FakeGateway) stopStart(w http.ResponseWriter, r *http.Request, id string, action sandboxRoute) {
 	if fg.PausePending {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte(`{"error_code":"pause_pending"}`))
 		return
 	}
-	if action == "stop" && fg.OnStop != nil {
+	if action == routeStop && fg.OnStop != nil {
 		fg.OnStop()
 	}
-	if action == "start" && fg.FailStart {
+	if action == routeStart && fg.FailStart {
 		http.Error(w, "resume failed", http.StatusInternalServerError)
 		return
 	}
-	if action == "start" {
+	if action == routeStart {
 		fg.mu.Lock()
 		fail := fg.FailStartTimes > 0
 		if fail {
@@ -356,12 +356,12 @@ func (fg *FakeGateway) stopStart(w http.ResponseWriter, r *http.Request, id, act
 			return
 		}
 	}
-	if action == "stop" && fg.FailStop {
+	if action == routeStop && fg.FailStop {
 		http.Error(w, "stop failed", http.StatusInternalServerError)
 		return
 	}
 	var opts sandbox.GWStartOptions
-	if action == "start" && r.Body != nil {
+	if action == routeStart && r.Body != nil {
 		_ = json.NewDecoder(r.Body).Decode(&opts)
 		if fg.OnStart != nil {
 			fg.OnStart(opts)
@@ -369,10 +369,10 @@ func (fg *FakeGateway) stopStart(w http.ResponseWriter, r *http.Request, id, act
 	}
 	fg.mu.Lock()
 	if rec := fg.recs[id]; rec != nil {
-		if action == "stop" {
+		if action == routeStop {
 			rec.status = "stopped"
 		} else {
-			if fg.Driver != "e2b" && opts.RestoreEnv != nil {
+			if fg.Driver != string(sandbox.DriverE2B) && opts.RestoreEnv != nil {
 				if rec.env == nil {
 					rec.env = map[string]string{}
 				}

@@ -22,7 +22,7 @@ func TestMapGitStatus(t *testing.T) {
 		"?":  "modified",
 	}
 	for in, want := range cases {
-		if got := mapGitStatus(in); got != want {
+		if got := mapGitStatus(in); string(got) != want {
 			t.Errorf("mapGitStatus(%q)=%q want %q", in, got, want)
 		}
 	}
