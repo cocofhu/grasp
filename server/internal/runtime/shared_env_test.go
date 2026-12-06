@@ -40,7 +40,7 @@ func TestSpecMergesSharedEnvExtendThenAgentOverlay(t *testing.T) {
 			ModelBinding: testModelBinding,
 			ProfilesRoot: root,
 		},
-		backend: BackendCursor,
+		backend: models.AcpBackendCursor,
 	}
 	req := NodeReq{
 		WorkflowID: "wf-1",
@@ -78,14 +78,14 @@ func TestSpecMergesSharedEnvExtendThenAgentOverlay(t *testing.T) {
 
 func TestSpecSetsAgentProviderForEveryBackend(t *testing.T) {
 	backends := []struct {
-		backend AcpBackend
+		backend models.AcpBackend
 		authKey string
 	}{
-		{BackendCursor, "CURSOR_API_KEY"},
-		{BackendClaudeCode, "ANTHROPIC_API_KEY"},
-		{BackendCodeBuddy, "CODEBUDDY_API_KEY"},
-		{BackendTrae, "TRAECLI_PERSONAL_ACCESS_TOKEN"},
-		{BackendOpenCode, EnvModelAPIKey},
+		{models.AcpBackendCursor, "CURSOR_API_KEY"},
+		{models.AcpBackendClaudeCode, "ANTHROPIC_API_KEY"},
+		{models.AcpBackendCodeBuddy, "CODEBUDDY_API_KEY"},
+		{models.AcpBackendTrae, "TRAECLI_PERSONAL_ACCESS_TOKEN"},
+		{models.AcpBackendOpenCode, EnvModelAPIKey},
 	}
 	for _, tc := range backends {
 		t.Run(string(tc.backend), func(t *testing.T) {
@@ -140,7 +140,7 @@ func TestSpecSharedEnvSecretIsNotAuthSource(t *testing.T) {
 			},
 			ProfilesRoot: root,
 		},
-		backend: BackendCursor,
+		backend: models.AcpBackendCursor,
 	}
 	if _, err := c.spec(NodeReq{
 		WorkflowID: "wf-1",
@@ -167,7 +167,7 @@ func TestSpecSkipsSharedEnvWithoutLookup(t *testing.T) {
 			ProfilesRoot: root,
 			ModelBinding: testModelBinding,
 		},
-		backend: BackendCursor,
+		backend: models.AcpBackendCursor,
 	}
 	spec, err := c.spec(NodeReq{
 		WorkflowID: "wf-1",
@@ -219,7 +219,7 @@ func TestSpecMergesRunSandboxEnvAfterAgent(t *testing.T) {
 			ModelBinding: testModelBinding,
 			ProfilesRoot: root,
 		},
-		backend: BackendCursor,
+		backend: models.AcpBackendCursor,
 	}
 	spec, err := c.spec(NodeReq{
 		RunID:      "run-1",
@@ -246,7 +246,7 @@ func TestSpecMergesRunSandboxEnvAfterAgent(t *testing.T) {
 	if spec.Env["AGENT_ONLY"] != "a1" {
 		t.Fatalf("untouched agent=%q", spec.Env["AGENT_ONLY"])
 	}
-	if spec.Env["AGENT_PROVIDER"] != string(BackendCursor) {
+	if spec.Env["AGENT_PROVIDER"] != string(models.AcpBackendCursor) {
 		t.Fatalf("AGENT_PROVIDER=%q", spec.Env["AGENT_PROVIDER"])
 	}
 	if spec.Env["CURSOR_API_KEY"] != "fake" {
@@ -279,7 +279,7 @@ func TestSpecRunSandboxEnvDoesNotOverrideReservedAfterInject(t *testing.T) {
 				}
 			},
 		},
-		backend: BackendCursor,
+		backend: models.AcpBackendCursor,
 	}
 	spec, err := c.spec(NodeReq{
 		RunID:  "run-1",
@@ -306,7 +306,7 @@ func TestSpecAgentEnvSecretIsNotAuthSource(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "agent.json"), []byte(`{"inheritModel":false,"modelBinding":{"kind":"configuration","configurationId":"test-model"},"env":{"GRASP_CURSOR_API_KEY":"agent-key"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c := &acpProvider{opts: Options{ProfilesRoot: root}, backend: BackendCursor}
+	c := &acpProvider{opts: Options{ProfilesRoot: root}, backend: models.AcpBackendCursor}
 	if _, err := c.spec(NodeReq{RunID: "run-1", Config: map[string]any{"agent_profile": "demo"}}); err == nil {
 		t.Fatal("Agent env secret must not satisfy the auth gate")
 	}
@@ -333,7 +333,7 @@ func TestResolvedMCPSpecsSubstitutesSharedEnv(t *testing.T) {
 			ProfilesRoot: root,
 			MCPEndpoint:  "http://mcp.local",
 		},
-		backend: BackendCursor,
+		backend: models.AcpBackendCursor,
 	}
 	req := NodeReq{
 		WorkflowID: "wf-1",
@@ -384,7 +384,7 @@ func TestResolvedMCPSpecsAgentEnvOverlaysShared(t *testing.T) {
 			},
 			ProfilesRoot: root,
 		},
-		backend: BackendCursor,
+		backend: models.AcpBackendCursor,
 	}
 	specs := c.resolvedMCPSpecs(NodeReq{
 		WorkflowID: "wf-1",
@@ -408,7 +408,7 @@ func TestResolvedMCPSpecsWorkspaceCredentialReference(t *testing.T) {
 	c := &acpProvider{opts: Options{
 		ProfilesRoot:         root,
 		CredentialReferences: func() map[string]string { return map[string]string{"credential:cred-1": "secret-ref"} },
-	}, backend: BackendCursor}
+	}, backend: models.AcpBackendCursor}
 	specs := c.resolvedMCPSpecs(NodeReq{WorkflowID: "wf-1", Config: map[string]any{"agent_profile": "demo"}})
 	if len(specs) != 1 || specs[0].Headers["Authorization"] != "Bearer secret-ref" {
 		t.Fatalf("credential reference not expanded: %+v", specs)
@@ -453,7 +453,7 @@ func TestSpecSkipsRunEnvWithoutLookup(t *testing.T) {
 	}
 	c := &acpProvider{
 		opts:    Options{ProfilesRoot: root, ModelBinding: testModelBinding},
-		backend: BackendCursor,
+		backend: models.AcpBackendCursor,
 	}
 	spec, err := c.spec(NodeReq{
 		RunID: "run-1", NodeType: "agent", Caps: testPlainCaps, Token: "t",

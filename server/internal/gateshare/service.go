@@ -15,41 +15,41 @@ import (
 
 // InboxShareStatus is the leak-free share-link chip DTO (no plaintext token).
 type InboxShareStatus struct {
-	State            string     `json:"state"`
-	TTLTier          string     `json:"ttlTier,omitempty"`
-	PermissionPreset string     `json:"permissionPreset,omitempty"`
-	ExpiresAt        *time.Time `json:"expiresAt,omitempty"`
-	RemainingSec     *int64     `json:"remainingSec,omitempty"`
-	UsedAt           *time.Time `json:"usedAt,omitempty"`
-	RevokedAt        *time.Time `json:"revokedAt,omitempty"`
-	CanCreate        bool       `json:"canCreate"`
-	CanManage        bool       `json:"canManage"`
-	HasPass          bool       `json:"hasPass"`
-	HasFail          bool       `json:"hasFail"`
+	State            models.ShareLinkState `json:"state"`
+	TTLTier          string                `json:"ttlTier,omitempty"`
+	PermissionPreset string                `json:"permissionPreset,omitempty"`
+	ExpiresAt        *time.Time            `json:"expiresAt,omitempty"`
+	RemainingSec     *int64                `json:"remainingSec,omitempty"`
+	UsedAt           *time.Time            `json:"usedAt,omitempty"`
+	RevokedAt        *time.Time            `json:"revokedAt,omitempty"`
+	CanCreate        bool                  `json:"canCreate"`
+	CanManage        bool                  `json:"canManage"`
+	HasPass          bool                  `json:"hasPass"`
+	HasFail          bool                  `json:"hasFail"`
 }
 
 // CreateResult is returned only to the management surface (may include fragment URL).
 type CreateResult struct {
-	ID               string    `json:"id"`
-	URL              string    `json:"url"`
-	TTLTier          string    `json:"ttlTier"`
-	PermissionPreset string    `json:"permissionPreset"`
-	ExpiresAt        time.Time `json:"expiresAt"`
-	State            string    `json:"state"`
+	ID               string                `json:"id"`
+	URL              string                `json:"url"`
+	TTLTier          string                `json:"ttlTier"`
+	PermissionPreset string                `json:"permissionPreset"`
+	ExpiresAt        time.Time             `json:"expiresAt"`
+	State            models.ShareLinkState `json:"state"`
 }
 
 // LookupResult is a validated share link plus its bound instance (no plaintext token).
 // Gate is populated for human_gate; review rows leave Gate zero-value.
 type LookupResult struct {
 	Link models.GateShareLink
-	Kind string
+	Kind models.ShareLinkKind
 	Gate models.Gate
 	Run  models.Run
 	Node *models.Node
 }
 
-func normalizeShareKind(kind string) string {
-	if strings.TrimSpace(kind) == models.ShareLinkKindReview {
+func normalizeShareKind(kind models.ShareLinkKind) models.ShareLinkKind {
+	if models.ShareLinkKind(strings.TrimSpace(string(kind))) == models.ShareLinkKindReview {
 		return models.ShareLinkKindReview
 	}
 	return models.ShareLinkKindHumanGate
@@ -135,7 +135,7 @@ func newShareID() string {
 	return "gsl-" + uuid.NewString()[:12]
 }
 
-func linkState(link *models.GateShareLink, now time.Time) string {
+func linkState(link *models.GateShareLink, now time.Time) models.ShareLinkState {
 	if link == nil || link.ID == "" {
 		return models.ShareLinkStateNone
 	}
@@ -151,11 +151,11 @@ func linkState(link *models.GateShareLink, now time.Time) string {
 	return models.ShareLinkStateActive
 }
 
-func (s *Service) latestLink(runID, nodeID string, iteration int, kind string) (*models.GateShareLink, error) {
+func (s *Service) latestLink(runID, nodeID string, iteration int, kind models.ShareLinkKind) (*models.GateShareLink, error) {
 	var link models.GateShareLink
 	q := s.db.Where("run_id = ? AND node_id = ? AND iteration = ?", runID, nodeID, iteration)
-	if k := strings.TrimSpace(kind); k != "" {
-		q = q.Where("kind = ?", normalizeShareKind(k))
+	if strings.TrimSpace(string(kind)) != "" {
+		q = q.Where("kind = ?", normalizeShareKind(kind))
 	}
 	err := q.Order("created_at desc, id desc").First(&link).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -431,12 +431,12 @@ func (s *Service) Revoke(runID, nodeID, actor string) error {
 	return nil
 }
 
-func revokeActiveInTx(tx *gorm.DB, runID, nodeID string, iteration int, now time.Time, kind string) error {
+func revokeActiveInTx(tx *gorm.DB, runID, nodeID string, iteration int, now time.Time, kind models.ShareLinkKind) error {
 	q := tx.Model(&models.GateShareLink{}).
 		Where("run_id = ? AND node_id = ? AND iteration = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?",
 			runID, nodeID, iteration, now)
-	if k := strings.TrimSpace(kind); k != "" {
-		q = q.Where("kind = ?", normalizeShareKind(k))
+	if strings.TrimSpace(string(kind)) != "" {
+		q = q.Where("kind = ?", normalizeShareKind(kind))
 	}
 	return q.Update("revoked_at", now).Error
 }
@@ -479,7 +479,7 @@ func (s *Service) RevokeUnusedForNode(runID, nodeID string) {
 
 // LookupByToken hashes the token, loads by unique hash, then constant-time compares.
 // A drawer bearer token resolves through SetEmbedLookup to the same link.
-func (s *Service) LookupByToken(token string) (*LookupResult, string, error) {
+func (s *Service) LookupByToken(token string) (*LookupResult, models.ShareLinkState, error) {
 	var hash string
 	switch {
 	case ValidTokenShape(token):
@@ -563,7 +563,7 @@ func (s *Service) LookupByToken(token string) (*LookupResult, string, error) {
 // exists only in memory: full reply permission, the latest conversation, and
 // the same demotion rules as a stored review link. It has no ID, so it can
 // never be consumed by decide.
-func (s *Service) lookupRunNodeReview(ref EmbedRef, tokenHash string) (*LookupResult, string, error) {
+func (s *Service) lookupRunNodeReview(ref EmbedRef, tokenHash string) (*LookupResult, models.ShareLinkState, error) {
 	var run models.Run
 	if err := s.db.First(&run, "id = ?", ref.RunID).Error; err != nil {
 		return nil, models.ShareLinkStateNone, ErrTokenInvalid
@@ -752,7 +752,7 @@ func (s *Service) AttachInboxStatus(items []any) {
 
 func inboxStatusPtr(st InboxShareStatus) *services.GateShareInboxStatus {
 	return &services.GateShareInboxStatus{
-		State:            st.State,
+		State:            string(st.State),
 		TTLTier:          st.TTLTier,
 		PermissionPreset: st.PermissionPreset,
 		ExpiresAt:        st.ExpiresAt,

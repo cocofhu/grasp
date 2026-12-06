@@ -44,7 +44,7 @@ func (e *Engine) routeFrom(configurationID, modelID, effort, tier string) runtim
 	if route.ConfigurationID != "" && e.db != nil {
 		var cfg models.ModelConfiguration
 		if err := e.db.First(&cfg, "id = ?", route.ConfigurationID).Error; err == nil {
-			route.Backend = cfg.Backend
+			route.Backend = models.AcpBackend(cfg.Backend)
 		}
 	}
 	return route

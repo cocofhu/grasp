@@ -136,12 +136,12 @@ func TestPlatformStatus_todayTokensSum(t *testing.T) {
 func TestPlatformStatus_allLedgerSources(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
-		sources []string
+		sources []models.TokenLedgerSource
 		units   int64
 	}{
-		{name: "solo_only", sources: []string{models.TokenLedgerSourceSolo}, units: 1},
-		{name: "all_sources", sources: []string{models.TokenLedgerSourceWorkflow, models.TokenLedgerSourceSolo}, units: 1},
-		{name: "solo_reported_zero", sources: []string{models.TokenLedgerSourceSolo}},
+		{name: "solo_only", sources: []models.TokenLedgerSource{models.TokenLedgerSourceSolo}, units: 1},
+		{name: "all_sources", sources: []models.TokenLedgerSource{models.TokenLedgerSourceWorkflow, models.TokenLedgerSourceSolo}, units: 1},
+		{name: "solo_reported_zero", sources: []models.TokenLedgerSource{models.TokenLedgerSourceSolo}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_sources.db"))

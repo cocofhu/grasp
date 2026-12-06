@@ -19,13 +19,13 @@ func TestSoloResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetSoloArtifactPreviewHook(preview.PinSoloArtifact)
 
-	if err := hn.h.Agents.Save(services.Agent{Name: "agent", AcpBackend: services.AcpBackendCursor}); err != nil {
+	if err := hn.h.Agents.Save(services.Agent{Name: "agent", AcpBackend: models.AcpBackendCursor}); err != nil {
 		t.Fatal(err)
 	}
 	const runID = "solo-current"
 	token := mcp.NewToken()
 	hn.host.SetActiveNode(runID, "solo", &models.AgentCapabilities{Tools: []string{models.ToolSetArtifactPreview}}, "")
-	sb := models.Sandbox{Name: "current-sandbox", RunID: runID, Token: token, ThreadID: "current", Profile: "agent", Purpose: services.SandboxPurposeSolo, Status: "running"}
+	sb := models.Sandbox{Name: "current-sandbox", RunID: runID, Token: token, ThreadID: "current", Profile: "agent", Purpose: models.SandboxPurposeSolo, Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestSoloResourcesUseCurrentOwnedSandbox(t *testing.T) {
 		t.Fatalf("resources: %d %s (%v)", res.Code, res.Body, err)
 	}
 
-	next := models.Sandbox{Name: "next-sandbox", RunID: "solo-next", ThreadID: row.ID, Profile: row.AgentName, Purpose: services.SandboxPurposeSolo, Status: "running"}
+	next := models.Sandbox{Name: "next-sandbox", RunID: "solo-next", ThreadID: row.ID, Profile: row.AgentName, Purpose: models.SandboxPurposeSolo, Status: "running"}
 	if err := hn.db.Create(&next).Error; err != nil {
 		t.Fatal(err)
 	}

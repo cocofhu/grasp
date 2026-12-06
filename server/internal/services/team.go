@@ -9,6 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/google/uuid"
 )
@@ -347,8 +348,8 @@ func (s *TeamService) CreateAgentFromTemplate(args CreateFromTemplateArgs) (Agen
 	backend := configuration.Backend
 	tmpl.InheritModel = false
 	tmpl.ModelBinding = &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), args.ModelConfigurationIDs...)}
-	tmpl.AcpBackend = backend
-	tmpl.Layout.ConfigRoot = DefaultConfigRootForBackend(backend)
+	tmpl.AcpBackend = models.AcpBackend(backend)
+	tmpl.Layout.ConfigRoot = DefaultConfigRootForBackend(tmpl.AcpBackend)
 	if strings.TrimSpace(tmpl.Layout.WorkspaceDir) == "" {
 		tmpl.Layout.WorkspaceDir = DefaultWorkspaceDir
 	}

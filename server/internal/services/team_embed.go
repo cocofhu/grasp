@@ -105,7 +105,7 @@ func loadTeamAgentTemplate(embedName string, l lang.Tag) (Agent, error) {
 	return Agent{
 		InheritModel: cfg.InheritModel,
 		Name:         embedName,
-		AcpBackend:   NormalizeAcpBackend(cfg.AcpBackend),
+		AcpBackend:   NormalizeAcpBackend(string(cfg.AcpBackend)),
 		Files:        files,
 		MCP:          mcp,
 		Env:          env,
@@ -152,7 +152,7 @@ func ApplyCreateTemplate(templateID string, agent *Agent) error {
 		}
 	}
 	agent.Env = mergedEnv
-	if strings.TrimSpace(agent.AcpBackend) == "" {
+	if strings.TrimSpace(string(agent.AcpBackend)) == "" {
 		agent.AcpBackend = tmpl.AcpBackend
 	}
 	if strings.TrimSpace(agent.Layout.ConfigRoot) == "" && strings.TrimSpace(tmpl.Layout.ConfigRoot) != "" {

@@ -162,7 +162,7 @@ func (h *Handlers) RevokeCredential(c *gin.Context) {
 		return
 	}
 	h.recordAudit(services.AuditRecord{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: models.AuditOutcomeOK, Summary: "revoke credential"})
-	c.JSON(http.StatusOK, gin.H{"status": "revoked"})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusRevoked})
 }
 
 func (h *Handlers) ClearCredential(c *gin.Context) {

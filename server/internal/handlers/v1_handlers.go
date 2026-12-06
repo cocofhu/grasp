@@ -71,7 +71,7 @@ func (h *Handlers) RevokeAPIKey(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusNotFound, apperr.APIKeyNotFound, "The API key was not found", nil))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "revoked"})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusRevoked})
 }
 
 // --- /v1 external API (Bearer API Key auth) --------------------------------

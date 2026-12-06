@@ -33,18 +33,6 @@ type Project struct {
 	UpdatedAt   time.Time  `json:"updatedAt"`
 }
 
-// Solo session statuses.
-const (
-	SoloStatusStarting = "starting"
-	SoloStatusRunning  = "running"
-	SoloStatusClosed   = "closed"
-	SoloStatusError    = "error"
-	// Stopping archives the workspace, then stops the sandbox. Stopped holds
-	// no compute; Resume starts the same sandbox or restores the archive.
-	SoloStatusStopping = "stopping"
-	SoloStatusStopped  = "stopped"
-)
-
 // SoloArtifactRunPrefix reserves the run namespace used by resident Solo sandboxes.
 const SoloArtifactRunPrefix = "solo-"
 
@@ -120,7 +108,7 @@ type SoloSession struct {
 	// when the list is empty.
 	Repos     []SessionRepo `gorm:"serializer:json" json:"repos,omitempty"`
 	SandboxID uint          `gorm:"index" json:"sandboxId,omitempty"`
-	Status    string        `gorm:"index" json:"status"`
+	Status    SoloStatus    `gorm:"index" json:"status"`
 	Error     string        `json:"error,omitempty"`
 
 	// KeepAlive exempts this session's environment from automatic idle
@@ -145,22 +133,6 @@ type SoloSession struct {
 // to Chinese.
 func (s SoloSession) Language() lang.Tag { return lang.OrDefault(lang.Tag(s.AgentLanguage)) }
 
-// Reference kinds a Solo user turn may attach.
-const (
-	ReferenceKindSolo             = "solo"
-	ReferenceKindGitHubIssue      = "github_issue"
-	ReferenceKindGitHubPR         = "github_pr"
-	ReferenceKindGitHubDiscussion = "github_discussion"
-	ReferenceKindArtifact         = "artifact"
-)
-
-// GitHub reference access check outcomes.
-const (
-	ReferenceAccessOK        = "ok"
-	ReferenceAccessDenied    = "denied"
-	ReferenceAccessUnchecked = "unchecked"
-)
-
 // ReferenceErrorDeleted marks a reference whose target was deleted before
 // the turn ran.
 const ReferenceErrorDeleted = "deleted"
@@ -169,9 +141,9 @@ const ReferenceErrorDeleted = "deleted"
 // Solo entries pin a snapshot of another session owned by the same user;
 // artifact entries pin a revision. GitHub entries are links the Agent reads with gh.
 type MessageReference struct {
-	ID     string `json:"id"`
-	Kind   string `json:"kind"`
-	Target string `json:"target"`
+	ID     string        `json:"id"`
+	Kind   ReferenceKind `json:"kind"`
+	Target string        `json:"target"`
 	// Title is resolved by the server and kept after the target is deleted.
 	Title string `json:"title"`
 	URL   string `json:"url,omitempty"`
@@ -179,10 +151,10 @@ type MessageReference struct {
 	Anchor   string `json:"anchor,omitempty"`
 	Messages int    `json:"messages,omitempty"`
 	// State is the GitHub state at send time, for display only.
-	State     string    `json:"state,omitempty"`
-	Access    string    `json:"access,omitempty"`
-	Error     string    `json:"error,omitempty"`
-	CreatedAt time.Time `json:"createdAt"`
+	State     ReferenceState  `json:"state,omitempty"`
+	Access    ReferenceAccess `json:"access,omitempty"`
+	Error     string          `json:"error,omitempty"`
+	CreatedAt time.Time       `json:"createdAt"`
 	// UserID is the sender on workflow run turns. Server only: it is carried
 	// in memory and persisted through RunReference, never in client JSON.
 	UserID string `json:"-"`
@@ -195,7 +167,7 @@ type RunReference struct {
 	RunID     string `gorm:"index"`
 	NodeID    string
 	UserID    string
-	Kind      string
+	Kind      ReferenceKind
 	Target    string
 	Title     string
 	Anchor    string
@@ -211,7 +183,7 @@ type SoloMessage struct {
 	SessionID string               `gorm:"index" json:"sessionId"`
 	ContextID string               `json:"-"`
 	// Role: user | assistant | system (system marks restarts).
-	Role          string            `json:"role"`
+	Role          SoloMessageRole   `json:"role"`
 	Content       string            `gorm:"serializer:filetext" json:"content"`
 	Images        []PromptImage     `gorm:"serializer:filejson" json:"images,omitempty"`
 	Annotations   []ReactAnnotation `gorm:"serializer:filejson" json:"annotations,omitempty"`
@@ -225,7 +197,7 @@ type SoloMessage struct {
 	Questions []ReactQuestion `gorm:"serializer:json" json:"questions,omitempty"`
 	Forms     []ReactForm     `gorm:"serializer:json" json:"forms,omitempty"`
 	// Status: ok | failed | stopped for turns, or context_new | context_compact for system commands.
-	Status       string            `json:"status,omitempty"`
+	Status       SoloMessageStatus `json:"status,omitempty"`
 	Error        string            `json:"error,omitempty"`
 	Usage        *TokenUsage       `gorm:"serializer:json" json:"usage,omitempty"`
 	UsageByModel TokenUsageByModel `gorm:"serializer:json" json:"usageByModel,omitempty"`

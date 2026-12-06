@@ -39,19 +39,19 @@ func TestParsePriorityLabel(t *testing.T) {
 }
 
 func TestPriorityLabel(t *testing.T) {
-	if PriorityLabel(PriorityHigh) != PriorityLabelHigh {
+	if PriorityLabelOf(PriorityHigh) != PriorityLabelHigh {
 		t.Fatal("high")
 	}
-	if PriorityLabel(PriorityLow) != PriorityLabelLow {
+	if PriorityLabelOf(PriorityLow) != PriorityLabelLow {
 		t.Fatal("low")
 	}
-	if PriorityLabel(PriorityNormal) != PriorityLabelNormal {
+	if PriorityLabelOf(PriorityNormal) != PriorityLabelNormal {
 		t.Fatal("normal")
 	}
-	if PriorityLabel(0) != PriorityLabelNormal {
+	if PriorityLabelOf(0) != PriorityLabelNormal {
 		t.Fatal("zero defaults to normal")
 	}
-	if PriorityLabel(99) != PriorityLabelNormal {
+	if PriorityLabelOf(99) != PriorityLabelNormal {
 		t.Fatal("unknown defaults to normal")
 	}
 }

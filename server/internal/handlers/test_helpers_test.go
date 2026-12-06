@@ -18,7 +18,7 @@ func enableAdmin(t *testing.T, db *gorm.DB) {
 func seedAgent(t *testing.T, hn *harness, name string) {
 	t.Helper()
 	if err := hn.h.Agents.Save(services.Agent{
-		AcpBackend: services.AcpBackendCursor,
+		AcpBackend: models.AcpBackendCursor,
 		Name:       name,
 		Files:      []services.AgentFile{{Path: "AGENTS.md", Content: "# hi"}},
 	}); err != nil {

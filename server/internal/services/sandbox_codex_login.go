@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
@@ -16,15 +17,15 @@ func (s *SandboxService) SetCodexLogins(hub *runtime.CodexLoginHub) {
 
 func liveCodexKey(id uint) string { return fmt.Sprintf("sandbox:%d", id) }
 
-func codexLiveAuthPath(backend runtime.AcpBackend, configRoot string) string {
-	if runtime.NormalizeBackend(string(backend)) != runtime.BackendCodex {
+func codexLiveAuthPath(backend models.AcpBackend, configRoot string) string {
+	if runtime.NormalizeBackend(string(backend)) != models.AcpBackendCodex {
 		return ""
 	}
 	return runtime.CodexAuthPath(configRoot)
 }
 
 // installCodexLogin writes the token-free Codex login copy into home.
-func (s *SandboxService) installCodexLogin(backend runtime.AcpBackend, home, body string, env map[string]string) (credentialID, version string, err error) {
+func (s *SandboxService) installCodexLogin(backend models.AcpBackend, home, body string, env map[string]string) (credentialID, version string, err error) {
 	return runtime.InstallCodexLoginCopy(context.Background(), s.codexLogins, backend, home, body, env)
 }
 

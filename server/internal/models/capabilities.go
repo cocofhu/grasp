@@ -7,12 +7,6 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// Interaction modes an Agent can declare.
-const (
-	InteractionAuto    = "auto"
-	InteractionClarify = "clarify"
-)
-
 // Platform tools an Agent may be granted through AgentCapabilities.Tools. The
 // set_* product tools are never listed here: they follow from Writes.
 const (
@@ -53,7 +47,7 @@ type ProductWrite struct {
 type AgentCapabilities struct {
 	// Interaction is clarify (multi-turn dialogue with a human, the node stays
 	// open until the human confirms) or auto (one autonomous run).
-	Interaction string `json:"interaction"`
+	Interaction Interaction `json:"interaction"`
 	// Review parks the session after an auto run so a human can review the
 	// result, annotate it and ask for changes before the flow continues.
 	Review bool `json:"review,omitempty"`

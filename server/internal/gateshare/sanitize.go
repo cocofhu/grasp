@@ -315,12 +315,10 @@ func sanitizeQuestions(qs []models.ReactQuestion) []PreviewQuestion {
 	return out
 }
 
-func sanitizeFormFieldType(raw string) string {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "url":
-		return "url"
-	case "text":
-		return "text"
+func sanitizeFormFieldType(raw models.FormFieldType) string {
+	switch kind := models.FormFieldType(strings.ToLower(strings.TrimSpace(string(raw)))); kind {
+	case models.FormFieldTypeURL, models.FormFieldTypeText:
+		return string(kind)
 	default:
 		return ""
 	}
@@ -377,12 +375,12 @@ func SanitizeTurnsFrom(msgs []models.ReactMessage, imageBase int) ([]PreviewTurn
 	idx := imageBase
 	out := make([]PreviewTurn, 0, len(msgs))
 	for _, m := range msgs {
-		role := strings.ToLower(strings.TrimSpace(m.Role))
-		if role != "agent" && role != "human" {
+		role := models.ReactMessageRole(strings.ToLower(strings.TrimSpace(string(m.Role))))
+		if role != models.ReactMessageRoleAgent && role != models.ReactMessageRoleHuman {
 			continue
 		}
-		turn := PreviewTurn{Role: role, Text: m.Text, At: strings.TrimSpace(m.At), Interrupted: m.Interrupted, ContextCommand: m.ContextCommand}
-		if role == "agent" {
+		turn := PreviewTurn{Role: string(role), Text: m.Text, At: strings.TrimSpace(m.At), Interrupted: m.Interrupted, ContextCommand: m.ContextCommand}
+		if role == models.ReactMessageRoleAgent {
 			turn.Narration = m.Narration
 		}
 		if anns := SanitizeAnnotations(m.Annotations); len(anns) > 0 {
@@ -400,10 +398,10 @@ func SanitizeTurnsFrom(msgs []models.ReactMessage, imageBase int) ([]PreviewTurn
 		if m.Live != nil && models.ValidLiveSID(m.Live.SID) {
 			turn.Live = &models.LiveRef{SID: m.Live.SID, Op: m.Live.Op, Variant: m.Live.Variant, Prompt: m.Live.Prompt, Generated: m.Live.Generated}
 		}
-		if role == "agent" && len(m.Tools) > 0 {
+		if role == models.ReactMessageRoleAgent && len(m.Tools) > 0 {
 			turn.Tools = sanitizeTools(m.Tools)
 		}
-		if role == "agent" {
+		if role == models.ReactMessageRoleAgent {
 			turn.Parts = SanitizeParts(m.Parts)
 		}
 		// Keep a text-less turn when it still carries a choice card, a form,
@@ -434,9 +432,9 @@ func SanitizeParts(parts []models.AcpPart) []models.AcpPart {
 			break
 		}
 		switch p.Kind {
-		case "tool":
-			out = append(out, models.AcpPart{Kind: "tool", Title: SanitizeToolTitle(p.Title), Status: SanitizeToolStatus(p.Status)})
-		case "thought", "message", models.AcpPartSteer:
+		case models.AcpPartTool:
+			out = append(out, models.AcpPart{Kind: models.AcpPartTool, Title: SanitizeToolTitle(p.Title), Status: SanitizeToolStatus(p.Status)})
+		case models.AcpPartThought, models.AcpPartMessage, models.AcpPartSteer:
 			if strings.TrimSpace(p.Text) != "" || len(p.ImageURLs) > 0 {
 				var imageURLs []string
 				if p.Kind == models.AcpPartSteer {
@@ -520,8 +518,8 @@ func SanitizeActiveItemFrom(m map[string]any, imageBase int) (*PreviewActiveItem
 func DialogueImageCatalog(turns []models.ReactMessage, active map[string]any, queue []map[string]any) []models.PromptImage {
 	var out []models.PromptImage
 	for _, m := range turns {
-		role := strings.ToLower(strings.TrimSpace(m.Role))
-		if role != "agent" && role != "human" {
+		role := models.ReactMessageRole(strings.ToLower(strings.TrimSpace(string(m.Role))))
+		if role != models.ReactMessageRoleAgent && role != models.ReactMessageRoleHuman {
 			continue
 		}
 		if len(m.Images) > 0 {

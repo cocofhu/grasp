@@ -83,7 +83,7 @@ func TestGateShareCreateRegenRevokeAndInboxStatus(t *testing.T) {
 	}
 
 	st := parseJSON(t, h.do(http.MethodGet, "/api/runs/run-share-1/nodes/hg1/share-link", nil))
-	if st["state"] != models.ShareLinkStateActive {
+	if st["state"] != string(models.ShareLinkStateActive) {
 		t.Fatalf("status: %+v", st)
 	}
 	if _, ok := st["url"]; ok {
@@ -114,13 +114,13 @@ func TestGateShareCreateRegenRevokeAndInboxStatus(t *testing.T) {
 
 	// Old token must show revoked on public preview.
 	prev := h.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: oldToken})
-	if parseJSON(t, prev)["status"] != models.ShareLinkStateRevoked {
+	if parseJSON(t, prev)["status"] != string(models.ShareLinkStateRevoked) {
 		t.Fatalf("old token after regen: %s", prev.Body.String())
 	}
 	prev2 := h.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: newToken})
 	p2 := parseJSON(t, prev2)
 
-	if p2["status"] != models.ShareLinkStateActive {
+	if p2["status"] != string(models.ShareLinkStateActive) {
 		t.Fatalf("new token preview: %s", prev2.Body.String())
 	}
 	if strings.Contains(prev2.Body.String(), "run-share-1") || strings.Contains(prev2.Body.String(), "should-hide") || strings.Contains(prev2.Body.String(), "/api/blobs") {
@@ -140,7 +140,7 @@ func TestGateShareCreateRegenRevokeAndInboxStatus(t *testing.T) {
 		t.Fatalf("revoke: %d %s", w.Code, w.Body.String())
 	}
 	prev3 := h.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: newToken})
-	if parseJSON(t, prev3)["status"] != models.ShareLinkStateRevoked {
+	if parseJSON(t, prev3)["status"] != string(models.ShareLinkStateRevoked) {
 		t.Fatalf("after revoke: %s", prev3.Body.String())
 	}
 
@@ -186,7 +186,7 @@ func TestGateShareNoStandardActionAndUsedCannotRecreate(t *testing.T) {
 	}
 
 	prev := h2.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token})
-	if parseJSON(t, prev)["status"] != models.ShareLinkStateUsed {
+	if parseJSON(t, prev)["status"] != string(models.ShareLinkStateUsed) {
 		t.Fatalf("used preview: %s", prev.Body.String())
 	}
 
@@ -319,7 +319,7 @@ func TestGateSharePublicSecurityHeadersCSRFAndRateLimit(t *testing.T) {
 		headerShareToken: strings.Repeat("ab", 32),
 	})
 	u := parseJSON(t, unk)
-	if u["status"] != "invalid" && u["status"] != models.ShareLinkStateNone {
+	if u["status"] != "invalid" && u["status"] != string(models.ShareLinkStateNone) {
 		t.Fatalf("unknown: %+v", u)
 	}
 	if strings.Contains(unk.Body.String(), "run-share") || strings.Contains(unk.Body.String(), "wf-share") {
@@ -597,7 +597,7 @@ func TestGateShareExpiredPreviewDecideAndRecreate(t *testing.T) {
 	}
 
 	prev := h.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token})
-	if parseJSON(t, prev)["status"] != models.ShareLinkStateExpired {
+	if parseJSON(t, prev)["status"] != string(models.ShareLinkStateExpired) {
 		t.Fatalf("expired preview: %s", prev.Body.String())
 	}
 	nonce := publicPreviewNonce(t, h, token)
@@ -605,10 +605,10 @@ func TestGateShareExpiredPreviewDecideAndRecreate(t *testing.T) {
 		"token": token, "action": "approve", "nonce": nonce,
 	}, map[string]string{headerShareRequest: "1", "Origin": "http://" + publicHost})
 	st := parseJSON(t, dec)
-	if st["status"] != models.ShareLinkStateExpired && dec.Code != http.StatusOK {
+	if st["status"] != string(models.ShareLinkStateExpired) && dec.Code != http.StatusOK {
 		t.Fatalf("expired decide: %d %s", dec.Code, dec.Body.String())
 	}
-	if st["status"] != models.ShareLinkStateExpired {
+	if st["status"] != string(models.ShareLinkStateExpired) {
 		t.Fatalf("expired decide status: %+v", st)
 	}
 
@@ -637,7 +637,7 @@ func TestGateShareLoginResumeInvalidatesUnusedLink(t *testing.T) {
 	}
 	prev := h.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token})
 	st := parseJSON(t, prev)["status"]
-	if st != models.ShareLinkStateRevoked && st != models.ShareLinkStateUsed {
+	if st != string(models.ShareLinkStateRevoked) && st != string(models.ShareLinkStateUsed) {
 		t.Fatalf("after login resume preview=%v body=%s", st, prev.Body.String())
 	}
 	re := h.do(http.MethodPost, "/api/runs/run-share-login/nodes/hg-login/share-link", map[string]any{"permissionPreset": "full", "ttlTier": "24h"})
@@ -658,7 +658,7 @@ func TestGateShareCancelRunInvalidatesAndBlocksRecreate(t *testing.T) {
 	}
 	prev := h.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token})
 	st := parseJSON(t, prev)["status"]
-	if st != models.ShareLinkStateRevoked && st != models.ShareLinkStateUsed {
+	if st != string(models.ShareLinkStateRevoked) && st != string(models.ShareLinkStateUsed) {
 		t.Fatalf("after cancel preview=%v body=%s", st, prev.Body.String())
 	}
 	re := h.do(http.MethodPost, "/api/runs/run-share-cancel/nodes/hg-cancel/share-link", map[string]any{"permissionPreset": "full", "ttlTier": "24h"})
@@ -709,7 +709,7 @@ func TestGateSharePreviewDoesNotLeakOtherNodeArtifacts(t *testing.T) {
 		t.Fatalf("preview leaked other-node artifacts: %s", body)
 	}
 	p := parseJSON(t, prev)
-	if p["status"] != models.ShareLinkStateActive {
+	if p["status"] != string(models.ShareLinkStateActive) {
 		t.Fatalf("preview status: %+v", p)
 	}
 	if p["visualHtml"] != nil && p["visualHtml"] != "" {
@@ -743,7 +743,7 @@ func TestGateShareResumeFailureDoesNotBurnLink(t *testing.T) {
 	}
 
 	prev := h.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token})
-	if parseJSON(t, prev)["status"] != models.ShareLinkStateActive {
+	if parseJSON(t, prev)["status"] != string(models.ShareLinkStateActive) {
 		t.Fatalf("link burned after resume failure: %s", prev.Body.String())
 	}
 
@@ -770,7 +770,7 @@ func TestGateShareDecideRequiresNameAndComment(t *testing.T) {
 	assertActive := func() {
 		t.Helper()
 		prev := h.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token})
-		if parseJSON(t, prev)["status"] != models.ShareLinkStateActive {
+		if parseJSON(t, prev)["status"] != string(models.ShareLinkStateActive) {
 			t.Fatalf("link burned after audit reject: %s", prev.Body.String())
 		}
 	}
@@ -819,11 +819,11 @@ func TestGateShareReplyDoesNotConsume(t *testing.T) {
 	token := strings.TrimPrefix(url[strings.Index(url, "#t="):], "#t=")
 
 	prev := parseJSON(t, h.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token}))
-	if prev["status"] != models.ShareLinkStateActive {
+	if prev["status"] != string(models.ShareLinkStateActive) {
 		t.Fatalf("preview: %+v", prev)
 	}
-	if prev["kind"] != models.ShareLinkKindHumanGate && prev["kind"] != nil && prev["kind"] != "" {
-		if prev["status"] != models.ShareLinkStateActive {
+	if prev["kind"] != string(models.ShareLinkKindHumanGate) && prev["kind"] != nil && prev["kind"] != "" {
+		if prev["status"] != string(models.ShareLinkStateActive) {
 			t.Fatalf("kind: %+v", prev)
 		}
 	}
@@ -838,7 +838,7 @@ func TestGateShareReplyDoesNotConsume(t *testing.T) {
 		t.Fatalf("reply csrf: %s", reply.Body.String())
 	}
 	prev2 := h.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token})
-	if parseJSON(t, prev2)["status"] != models.ShareLinkStateActive {
+	if parseJSON(t, prev2)["status"] != string(models.ShareLinkStateActive) {
 		t.Fatalf("reply burned token: %d %s preview=%s", reply.Code, reply.Body.String(), prev2.Body.String())
 	}
 }
@@ -877,7 +877,7 @@ func publicPreviewNonce(t *testing.T, h *harness, token string) string {
 	w := h.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token})
 	m := parseJSON(t, w)
 	n, _ := m["nonce"].(string)
-	if n == "" && m["status"] == models.ShareLinkStateUsed {
+	if n == "" && m["status"] == string(models.ShareLinkStateUsed) {
 		return "unused"
 	}
 	if n == "" {
@@ -899,7 +899,7 @@ func TestPublicGatePreviewOmitsUpstreamDocAndSupportsOnDemandUpstream(t *testing
 	token := strings.TrimPrefix(url[strings.Index(url, "#t="):], "#t=")
 
 	prev := parseJSON(t, h.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token}))
-	if prev["status"] != models.ShareLinkStateActive {
+	if prev["status"] != string(models.ShareLinkStateActive) {
 		t.Fatalf("preview: %+v", prev)
 	}
 	if prev["visualHtml"] == nil || prev["visualHtml"] == "" {
@@ -937,7 +937,7 @@ func TestPublicGatePreviewOmitsUpstreamDocAndSupportsOnDemandUpstream(t *testing
 	}
 
 	full := parseJSON(t, h.doPublic(http.MethodGet, "/public/approvals/upstream", nil, map[string]string{headerShareToken: token}))
-	if full["status"] != models.ShareLinkStateActive {
+	if full["status"] != string(models.ShareLinkStateActive) {
 		t.Fatalf("upstream status: %+v", full)
 	}
 	fullUp, _ := full["upstream"].(map[string]any)

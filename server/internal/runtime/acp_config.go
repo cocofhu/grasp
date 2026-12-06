@@ -16,7 +16,7 @@ import (
 
 func (c *acpProvider) agentLayout(profile string, cfg agentFile) agentLayout {
 	backend := c.backend
-	if b := NormalizeBackend(cfg.AcpBackend); cfg.AcpBackend != "" {
+	if b := NormalizeBackend(string(cfg.AcpBackend)); cfg.AcpBackend != models.AcpBackendUnset {
 		backend = b
 	}
 	root := cfg.Layout.ConfigRoot
@@ -43,13 +43,13 @@ func (c *acpProvider) buildConfigHome(req NodeReq, env map[string]string) (strin
 		IncludeGraspTool: hasGraspTool(specs),
 		OmitOutcomeRule:  req.Caps.Clarify(),
 		MCP:              specs,
-		OpenCode:         backend == BackendOpenCode,
-		Codex:            backend == BackendCodex,
-		DeepSeekHarness:  backend == BackendDeepSeekHarness,
+		OpenCode:         backend == models.AcpBackendOpenCode,
+		Codex:            backend == models.AcpBackendCodex,
+		DeepSeekHarness:  backend == models.AcpBackendDeepSeekHarness,
 		Settings:         CodeBuddySettingsForEnv(backend, env),
 	})
 	if err != nil {
-		if c.backend == BackendDeepSeekHarness || env[EnvModelConnection] != "" {
+		if c.backend == models.AcpBackendDeepSeekHarness || env[EnvModelConnection] != "" {
 			return "", err
 		}
 		log.Warn().Err(err).Str("node", req.NodeID).Msg("build cursor home failed; running without /root/.cursor mount")
@@ -98,7 +98,7 @@ type agentFile struct {
 	InheritModel       bool                  `json:"inheritModel"`
 	ModelBinding       *modelrouting.Binding `json:"modelBinding,omitempty"`
 	CredentialBindings map[string]*string    `json:"credentialBindings,omitempty"`
-	AcpBackend         string                `json:"acpBackend"`
+	AcpBackend         models.AcpBackend     `json:"acpBackend"`
 	MCP                []agentMCP            `json:"mcp"`
 	Env                map[string]string     `json:"env"`
 	Layout             agentLayout           `json:"layout"`
@@ -157,8 +157,8 @@ func (c *acpProvider) effectiveAgent(req NodeReq) agentFile {
 			if c.opts.SharedAgent != nil {
 				shared = c.opts.SharedAgent()
 			}
-			if agent.Layout.ConfigRoot == "" || agent.Layout.ConfigRoot == ResolveConfigRoot(NormalizeBackend(agent.AcpBackend), "") {
-				agent.Layout.ConfigRoot = ResolveConfigRoot(NormalizeBackend(shared.AcpBackend), "")
+			if agent.Layout.ConfigRoot == "" || agent.Layout.ConfigRoot == ResolveConfigRoot(NormalizeBackend(string(agent.AcpBackend)), "") {
+				agent.Layout.ConfigRoot = ResolveConfigRoot(NormalizeBackend(string(shared.AcpBackend)), "")
 			}
 			agent.ModelBinding, agent.AcpBackend = shared.ModelBinding, shared.AcpBackend
 			agent.Env = envauth.OverlayEnv(nil, agent.Env)
@@ -210,8 +210,8 @@ func overlayAgentFile(shared SharedAgentView, agent agentFile) agentFile {
 	if strings.TrimSpace(agent.Layout.WorkspaceDir) == "" && strings.TrimSpace(shared.Layout.WorkspaceDir) != "" {
 		out.Layout.WorkspaceDir = shared.Layout.WorkspaceDir
 	}
-	if agent.InheritModel && (agent.Layout.ConfigRoot == "" || agent.Layout.ConfigRoot == ResolveConfigRoot(NormalizeBackend(agent.AcpBackend), "")) {
-		out.Layout.ConfigRoot = ResolveConfigRoot(NormalizeBackend(out.AcpBackend), "")
+	if agent.InheritModel && (agent.Layout.ConfigRoot == "" || agent.Layout.ConfigRoot == ResolveConfigRoot(NormalizeBackend(string(agent.AcpBackend)), "")) {
+		out.Layout.ConfigRoot = ResolveConfigRoot(NormalizeBackend(string(out.AcpBackend)), "")
 	}
 	return out
 }

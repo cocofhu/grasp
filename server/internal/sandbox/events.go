@@ -189,11 +189,11 @@ type ACPPlanEntry struct {
 }
 
 type ACPToolCall struct {
-	ID        string          `json:"id,omitempty"`
-	Title     string          `json:"title,omitempty"`
-	Status    string          `json:"status,omitempty"`
-	RawInput  json.RawMessage `json:"raw_input,omitempty"`
-	RawOutput json.RawMessage `json:"raw_output,omitempty"`
+	ID        string                `json:"id,omitempty"`
+	Title     string                `json:"title,omitempty"`
+	Status    models.ToolCallStatus `json:"status,omitempty"`
+	RawInput  json.RawMessage       `json:"raw_input,omitempty"`
+	RawOutput json.RawMessage       `json:"raw_output,omitempty"`
 	// DurationMs is how long the finished tool ran, when the agent reports it.
 	DurationMs int64 `json:"duration_ms,omitempty"`
 }
@@ -310,20 +310,20 @@ func (r *ChatResult) AcpEvents() []models.AcpEvent {
 	t := 0
 	for _, seg := range r.Segments {
 		if seg.Thought != "" {
-			ev = append(ev, models.AcpEvent{T: t, Kind: "thought", Text: seg.Thought})
+			ev = append(ev, models.AcpEvent{T: t, Kind: models.AcpKindThought, Text: seg.Thought})
 			t++
 		}
 		if seg.Narration != "" {
-			ev = append(ev, models.AcpEvent{T: t, Kind: "message", Text: seg.Narration})
+			ev = append(ev, models.AcpEvent{T: t, Kind: models.AcpKindMessage, Text: seg.Narration})
 			t++
 		}
-		ev = append(ev, models.AcpEvent{T: t, Kind: "segment"})
+		ev = append(ev, models.AcpEvent{T: t, Kind: models.AcpKindSegment})
 		t++
 	}
 	if r.Thought != "" {
 		// ReAct chat, the timeline, and hard-refresh seed all consume this
 		// event: keep the full Thought so UIs never see …(truncated).
-		ev = append(ev, models.AcpEvent{T: t, Kind: "thought", Text: r.Thought})
+		ev = append(ev, models.AcpEvent{T: t, Kind: models.AcpKindThought, Text: r.Thought})
 		t++
 	}
 	if r.Plan != nil && len(r.Plan.Entries) > 0 {
@@ -331,7 +331,7 @@ func (r *ChatResult) AcpEvents() []models.AcpEvent {
 		for _, e := range r.Plan.Entries {
 			lines = append(lines, "- ["+e.Status+"] "+e.Content)
 		}
-		ev = append(ev, models.AcpEvent{T: t, Kind: "plan", Text: strings.Join(lines, "\n")})
+		ev = append(ev, models.AcpEvent{T: t, Kind: models.AcpKindPlan, Text: strings.Join(lines, "\n")})
 		t++
 	}
 	for _, tc := range r.ToolCalls {
@@ -339,13 +339,13 @@ func (r *ChatResult) AcpEvents() []models.AcpEvent {
 		if title == "" {
 			title = tc.ID
 		}
-		ev = append(ev, models.AcpEvent{T: t, Kind: "tool_call", Title: title, Status: tc.Status})
+		ev = append(ev, models.AcpEvent{T: t, Kind: models.AcpKindToolCall, Title: title, Status: tc.Status})
 		t++
 	}
 	if r.Narration != "" {
 		// Same as Thought: the visible reply is the full narration, including
 		// text longer than the old 8000-byte cap.
-		ev = append(ev, models.AcpEvent{T: t, Kind: "message", Text: r.Narration})
+		ev = append(ev, models.AcpEvent{T: t, Kind: models.AcpKindMessage, Text: r.Narration})
 		t++
 	}
 	if tl := r.timelineEvent(t); tl != nil {
@@ -366,7 +366,7 @@ func dispatchSessionUpdate(kind string, flat map[string]any, result *ChatResult)
 	case kind == "agent_thought_chunk":
 		if t := extractContentText(flat["content"]); t != "" {
 			result.Thought += t
-			result.addText("thought", t)
+			result.addText(models.AcpPartThought, t)
 			result.paragraph = true
 		}
 	case kind == "plan":
@@ -388,7 +388,9 @@ func dispatchSessionUpdate(kind string, flat map[string]any, result *ChatResult)
 func applyToolCall(flat map[string]any, result *ChatResult) {
 	id := stringField(flat, "toolCallId", "tool_call_id", "id", "callId")
 	title := stringField(flat, "title", "name", "toolName", "tool_name")
-	status := stringField(flat, "status", "state")
+	// Providers can supply their own status strings. Preserve the wire value
+	// after stringField checks its type, including statuses from older providers.
+	status := models.ToolCallStatus(stringField(flat, "status", "state"))
 	rawIn := rawField(flat, "rawInput", "raw_input", "input", "arguments", "args")
 	rawOut := rawField(flat, "rawOutput", "raw_output", "output", "result", "content")
 	duration := msField(flat, "durationMs", "duration_ms")
@@ -416,7 +418,7 @@ func applyToolCall(flat map[string]any, result *ChatResult) {
 			if title != "" {
 				tc.Title = title
 			}
-			if status != "" {
+			if status != models.ToolCallStatusUnset {
 				tc.Status = status
 			}
 			if len(rawIn) > 0 {

@@ -65,11 +65,7 @@ func (h *Handlers) PublicGateEvents(c *gin.Context) {
 	}
 	lookup, st, err := h.GateShare.LookupByToken(token)
 	if err != nil || lookup == nil || st != models.ShareLinkStateActive {
-		status := st
-		if status == "" {
-			status = "invalid"
-		}
-		_ = conn.WriteJSON(gin.H{"type": "error", "status": status})
+		_ = conn.WriteJSON(gin.H{"type": "error", "status": publicShareStatus(st)})
 		return
 	}
 	producerID := h.publicDialogueProducerID(lookup)

@@ -105,7 +105,7 @@ func (e *Engine) settleInterruptedReviewTurn(runID, producerID string, kind sess
 			stopped, kindOfFailure = prompts.NodeClarifyRestartStopped, models.ReplyFailureClarifyReply
 		}
 		text := prompts.Text(e.nodeLanguageOf(runID, producerID), stopped, nil)
-		conv.Messages = append(conv.Messages, models.ReactMessage{Role: "agent", Text: text,
+		conv.Messages = append(conv.Messages, models.ReactMessage{Role: models.ReactMessageRoleAgent, Text: text,
 			FailureKind: kindOfFailure,
 			At:          time.Now().Format(time.RFC3339), ClientMessageID: human.ClientMessageID, GateNodeID: human.GateNodeID})
 		logDB(e.db.Save(&conv), runID, "settle dialogue turn interrupted by restart")
@@ -122,7 +122,7 @@ func (e *Engine) settleInterruptedReviewTurn(runID, producerID string, kind sess
 // failed reply before it has been dropped.
 func landedHumanIndex(msgs []models.ReactMessage, it *reviewQueueItem, enqueuedAt time.Time) int {
 	if it.RetryLast {
-		if n := len(msgs); n > 0 && msgs[n-1].Role == "human" {
+		if n := len(msgs); n > 0 && msgs[n-1].Role == models.ReactMessageRoleHuman {
 			return n - 1
 		}
 		return -1
@@ -130,7 +130,7 @@ func landedHumanIndex(msgs []models.ReactMessage, it *reviewQueueItem, enqueuedA
 	since := enqueuedAt.Truncate(time.Second)
 	for i := len(msgs) - 1; i >= 0; i-- {
 		m := msgs[i]
-		if m.Role != "human" || m.Text != it.Text || m.ClientMessageID != it.ClientMessageID {
+		if m.Role != models.ReactMessageRoleHuman || m.Text != it.Text || m.ClientMessageID != it.ClientMessageID {
 			continue
 		}
 		at, err := time.Parse(time.RFC3339, m.At)

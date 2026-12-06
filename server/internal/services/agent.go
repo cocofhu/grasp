@@ -19,6 +19,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/runtime"
 
 	"github.com/rs/zerolog/log"
 )
@@ -111,18 +112,6 @@ func (l AgentLayout) withDefaults() AgentLayout {
 	return l
 }
 
-// AcpBackend values bind a agent_profile to a sandbox ACP bridge.
-const (
-	AcpBackendCursor          = "cursor"
-	AcpBackendClaudeCode      = "claude_code"
-	AcpBackendCodeBuddy       = "codebuddy"
-	AcpBackendTrae            = "trae"
-	AcpBackendOpenCode        = "opencode"
-	AcpBackendCodex           = "codex"
-	AcpBackendDeepSeekHarness = "deepseek_harness"
-	AcpBackendKimiCode        = "kimi_code"
-)
-
 // ErrInvalidAcpBackend is returned when a required acpBackend is empty or unknown.
 var ErrInvalidAcpBackend = errors.New("invalid acpBackend")
 
@@ -137,42 +126,37 @@ func validateAgentLanguage(language string) error {
 }
 
 // NormalizeAcpBackend returns the trimmed backend when it is known, else "".
-func NormalizeAcpBackend(raw string) string {
-	switch strings.TrimSpace(raw) {
-	case AcpBackendCursor, AcpBackendClaudeCode, AcpBackendCodeBuddy, AcpBackendTrae, AcpBackendOpenCode, AcpBackendCodex, AcpBackendDeepSeekHarness, AcpBackendKimiCode:
-		return strings.TrimSpace(raw)
-	default:
-		return ""
-	}
+func NormalizeAcpBackend(raw string) models.AcpBackend {
+	return runtime.NormalizeBackend(raw)
 }
 
 // ParseAcpBackend validates a required acpBackend.
-func ParseAcpBackend(raw string) (string, error) {
-	if b := NormalizeAcpBackend(raw); b != "" {
+func ParseAcpBackend(raw string) (models.AcpBackend, error) {
+	if b := NormalizeAcpBackend(raw); b != models.AcpBackendUnset {
 		return b, nil
 	}
 	if strings.TrimSpace(raw) == "" {
-		return "", fmt.Errorf("%w: acpBackend is required", ErrInvalidAcpBackend)
+		return models.AcpBackendUnset, fmt.Errorf("%w: acpBackend is required", ErrInvalidAcpBackend)
 	}
-	return "", fmt.Errorf("%w: unknown acpBackend %q", ErrInvalidAcpBackend, strings.TrimSpace(raw))
+	return models.AcpBackendUnset, fmt.Errorf("%w: unknown acpBackend %q", ErrInvalidAcpBackend, strings.TrimSpace(raw))
 }
 
 // DefaultConfigRootForBackend returns the protocol default config root.
-func DefaultConfigRootForBackend(backend string) string {
-	switch NormalizeAcpBackend(backend) {
-	case AcpBackendClaudeCode:
+func DefaultConfigRootForBackend(backend models.AcpBackend) string {
+	switch NormalizeAcpBackend(string(backend)) {
+	case models.AcpBackendClaudeCode:
 		return "/root/.claude"
-	case AcpBackendCodeBuddy:
+	case models.AcpBackendCodeBuddy:
 		return "/root/.codebuddy"
-	case AcpBackendTrae:
+	case models.AcpBackendTrae:
 		return "/root/.trae"
-	case AcpBackendOpenCode:
+	case models.AcpBackendOpenCode:
 		return "/root/.config/opencode"
-	case AcpBackendCodex:
+	case models.AcpBackendCodex:
 		return "/root/.codex"
-	case AcpBackendDeepSeekHarness:
+	case models.AcpBackendDeepSeekHarness:
 		return "/root/.dsh"
-	case AcpBackendKimiCode:
+	case models.AcpBackendKimiCode:
 		return "/root/.kimi-code"
 	default:
 		return DefaultConfigRoot
@@ -188,7 +172,7 @@ type Agent struct {
 	CredentialBindings map[string]*string    `json:"credentialBindings,omitempty"`
 	// AcpBackend selects the ACP bridge (cursor | claude_code | codebuddy | trae | opencode | codex | deepseek_harness | kimi_code).
 	// Required on save.
-	AcpBackend string `json:"acpBackend"`
+	AcpBackend models.AcpBackend `json:"acpBackend"`
 	// Language describes the Agent's workspace and sets its Solo language.
 	Language string `json:"language,omitempty"`
 	// Files is the agent's working directory, copied into ConfigRoot at run.
@@ -214,7 +198,7 @@ type agentConfig struct {
 	InheritModel       bool                      `json:"inheritModel"`
 	ModelBinding       *modelrouting.Binding     `json:"modelBinding,omitempty"`
 	CredentialBindings map[string]*string        `json:"credentialBindings,omitempty"`
-	AcpBackend         string                    `json:"acpBackend,omitempty"`
+	AcpBackend         models.AcpBackend         `json:"acpBackend,omitempty"`
 	Language           string                    `json:"language,omitempty"`
 	MCP                []MCPServer               `json:"mcp,omitempty"`
 	Env                map[string]string         `json:"env,omitempty"`
@@ -262,7 +246,7 @@ func (s *AgentService) Get(name string) (Agent, bool) {
 	if cfg.Layout != nil {
 		layout = *cfg.Layout
 	}
-	backend := NormalizeAcpBackend(cfg.AcpBackend)
+	backend := NormalizeAcpBackend(string(cfg.AcpBackend))
 	if strings.TrimSpace(layout.ConfigRoot) == "" {
 		layout.ConfigRoot = DefaultConfigRootForBackend(backend)
 	}
@@ -461,10 +445,11 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 	}
 	if !a.InheritModel && a.ModelBinding != nil && s.resolveModelConfiguration != nil {
 		previousBackend := a.AcpBackend
-		a.AcpBackend, err = s.resolveModelConfiguration(a.ModelBinding)
+		resolvedBackend, err := s.resolveModelConfiguration(a.ModelBinding)
 		if err != nil {
 			return agentWrite{}, fmt.Errorf("%w: %v", ErrInvalidAgent, err)
 		}
+		a.AcpBackend = models.AcpBackend(resolvedBackend)
 		if a.AcpBackend != previousBackend && a.Layout.ConfigRoot == DefaultConfigRootForBackend(previousBackend) {
 			a.Layout.ConfigRoot = DefaultConfigRootForBackend(a.AcpBackend)
 		}
@@ -473,12 +458,12 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 	if a.InheritModel && effective.ModelBinding == nil {
 		return agentWrite{}, fmt.Errorf("%w: workspace default model is not configured", ErrInvalidAgent)
 	}
-	backend, err := ParseAcpBackend(effective.AcpBackend)
+	backend, err := ParseAcpBackend(string(effective.AcpBackend))
 	if err != nil {
 		return agentWrite{}, err
 	}
 	if effective.ModelBinding != nil && s.validateModelBinding != nil {
-		if err := s.validateModelBinding(backend, effective.ModelBinding); err != nil {
+		if err := s.validateModelBinding(string(backend), effective.ModelBinding); err != nil {
 			return agentWrite{}, fmt.Errorf("%w: %v", ErrInvalidAgent, err)
 		}
 	}
@@ -489,7 +474,7 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 	}
 	storedBackend := backend
 	if a.InheritModel {
-		storedBackend = NormalizeAcpBackend(a.AcpBackend)
+		storedBackend = NormalizeAcpBackend(string(a.AcpBackend))
 	}
 	layout := a.Layout.withDefaults()
 	if strings.TrimSpace(a.Layout.ConfigRoot) == "" {

@@ -782,8 +782,8 @@ func TestAdmissionHumanGateConstraintsNoPreemptNoStarve(t *testing.T) {
 	if hold.Priority != models.PriorityNormal {
 		t.Fatalf("stored priority mutated: %d", hold.Priority)
 	}
-	if models.PriorityLabel(hold.Priority) != models.PriorityLabelNormal {
-		t.Fatalf("badge label mutated: %q", models.PriorityLabel(hold.Priority))
+	if models.PriorityLabelOf(hold.Priority) != models.PriorityLabelNormal {
+		t.Fatalf("badge label mutated: %q", models.PriorityLabelOf(hold.Priority))
 	}
 	p.ReleaseAll()
 }

@@ -53,7 +53,7 @@ func TestSoloToolRollbackRestoresAppliedTierInsteadOfNewerSelection(t *testing.T
 				t.Fatalf("restore old tool: changed=%t err=%v", changed, err)
 			}
 			env := ops.specs[len(ops.specs)-1].Env
-			if env[runtime.EnvACPBridgeServiceTier] != runtime.ServiceTierEnv(oldTier) || env[runtime.EnvACPBridgeReasoningEffort] != oldEffort || env["AGENT_PROVIDER"] != oldAgent.AcpBackend {
+			if env[runtime.EnvACPBridgeServiceTier] != runtime.ServiceTierEnv(oldTier) || env[runtime.EnvACPBridgeReasoningEffort] != oldEffort || env["AGENT_PROVIDER"] != string(oldAgent.AcpBackend) {
 				t.Fatalf("rollback used a newer selection: tool=%s tier=%s effort=%s", env["AGENT_PROVIDER"], env[runtime.EnvACPBridgeServiceTier], env[runtime.EnvACPBridgeReasoningEffort])
 			}
 			var stored models.SoloSession

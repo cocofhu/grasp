@@ -130,7 +130,7 @@ func waitLaneIdle(t *testing.T, eng *Engine, lane string) {
 func turnTexts(msgs []models.ReactMessage) []string {
 	out := make([]string, 0, len(msgs))
 	for _, m := range msgs {
-		out = append(out, m.Role+":"+m.Text)
+		out = append(out, string(m.Role)+":"+m.Text)
 	}
 	return out
 }

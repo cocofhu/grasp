@@ -128,7 +128,7 @@ func TestOpenPreviewGuestUsesSeparateBridgeChats(t *testing.T) {
 }
 
 func TestPreviewGuestUsageFollowsPreviewOwner(t *testing.T) {
-	solo := previewGuestUsage(&models.Sandbox{ID: 4, Purpose: SandboxPurposeSolo, ThreadID: "session-1"}, "solo-run", "solo-node")
+	solo := previewGuestUsage(&models.Sandbox{ID: 4, Purpose: models.SandboxPurposeSolo, ThreadID: "session-1"}, "solo-run", "solo-node")
 	if solo.Source != models.TokenLedgerSourceSolo || solo.Phase != models.TokenLedgerPhaseChat || solo.ThreadID != "session-1" || solo.SandboxID != 4 || solo.RunID != "" {
 		t.Fatalf("solo preview usage = %+v", solo)
 	}

@@ -349,7 +349,7 @@ func TestTakeoverNextVisitIsAuto(t *testing.T) {
 
 // insertRunningVisit creates a running run whose impl visit is in flight
 // without a driver, for deterministic CAS tests.
-func insertRunningVisit(t *testing.T, env takeoverEnv, mode string) models.Run {
+func insertRunningVisit(t *testing.T, env takeoverEnv, mode models.NodeMode) models.Run {
 	t.Helper()
 	run := models.Run{ID: "run-cas", WorkflowID: "wf", Status: "running", Graph: takeoverPlainGraph(capsPlain), StartedAt: time.Now()}
 	if err := env.db.Create(&run).Error; err != nil {

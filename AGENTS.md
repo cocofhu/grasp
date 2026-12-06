@@ -339,10 +339,13 @@ not a substitute for these gates.
    and query with the constants. Name an external protocol value as a constant.
    `internal/enumguard` rejects literals used as an enum type, bare snake_case
    literals compared with plain strings or written to status-like fields,
-   status literals in GORM queries and map writes, and statuses hard-coded in
-   SQL. Existing violations are listed in `enumguard/literal_baseline.json`,
-   which may only shrink. An `allowlist.json` entry must use `path#Decl` and
-   explain why the literal stays.
+   status literals in GORM queries and map writes, statuses hard-coded in SQL,
+   and comparisons between interface values and enum types. Send ordinary
+   strings for enum values in in-process event payloads. Use `string(enum)`
+   when comparing against an interface holding an ordinary string. Existing
+   literal violations are listed in `enumguard/literal_baseline.json`, which may
+   only shrink. An `allowlist.json` entry must use `path#Decl` and explain why
+   the literal stays.
 9. **API error codes** — Browser-facing errors are `*apperr.Error` values with a
    typed `apperr.Code` declared in `server/internal/apperr/codes.go`, written by
    `writeError` / `writeErrorStatus` (handlers) or `writeAuthError` (auth). One

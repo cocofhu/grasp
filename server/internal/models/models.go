@@ -26,15 +26,15 @@ type EnvEntry struct {
 // WorkspaceVariable is a workflow default variable definition (vars.* namespace).
 // Shape aligns with Variable, plus an optional Secret flag for read masking.
 type WorkspaceVariable struct {
-	Name     string `json:"name"`
-	Type     string `json:"type"` // string | paragraph | number | bool | select
-	Value    any    `json:"value,omitempty"`
-	Desc     string `json:"desc,omitempty"`
-	Ask      bool   `json:"ask,omitempty"`
-	Required bool   `json:"required,omitempty"`
-	Editable bool   `json:"editable,omitempty"`
-	Options  string `json:"options,omitempty"`
-	Secret   bool   `json:"secret,omitempty"`
+	Name     string       `json:"name"`
+	Type     VariableType `json:"type"` // string | paragraph | number | bool | select
+	Value    any          `json:"value,omitempty"`
+	Desc     string       `json:"desc,omitempty"`
+	Ask      bool         `json:"ask,omitempty"`
+	Required bool         `json:"required,omitempty"`
+	Editable bool         `json:"editable,omitempty"`
+	Options  string       `json:"options,omitempty"`
+	Secret   bool         `json:"secret,omitempty"`
 }
 
 // Credential is a workspace secret managed from the settings UI.
@@ -42,26 +42,26 @@ type WorkspaceVariable struct {
 // Hash-based credentials (workflow keys) keep their existing
 // dedicated models; this model is for reusable runtime secrets.
 type Credential struct {
-	ID             string         `gorm:"primaryKey" json:"id"`
-	Purpose        string         `gorm:"index" json:"purpose,omitempty"`
-	Issuer         string         `json:"issuer,omitempty"`
-	ToolID         string         `json:"toolId,omitempty"`
-	SecretKind     string         `json:"secretKind,omitempty"`
-	Host           string         `json:"host,omitempty"`
-	SecretRevision uint64         `json:"secretRevision"`
-	Type           string         `json:"type"` // ai | git | ssh | mcp | custom | workflow
-	Provider       string         `json:"provider,omitempty"`
-	Name           string         `json:"name"`
-	Target         string         `json:"target,omitempty"`
-	EnvKey         string         `gorm:"index" json:"envKey,omitempty"`
-	ValueEnc       string         `json:"-"`
-	KnownHosts     string         `gorm:"type:text" json:"knownHosts,omitempty"` // public OpenSSH known_hosts of an SSH key (purpose=ssh only)
-	BuiltinSlot    string         `json:"-"`
-	Metadata       map[string]any `gorm:"serializer:json" json:"metadata,omitempty"`
-	Enabled        bool           `json:"enabled"`
-	RevokedAt      *time.Time     `json:"revokedAt,omitempty"`
-	CreatedAt      time.Time      `json:"createdAt"`
-	UpdatedAt      time.Time      `json:"updatedAt"`
+	ID             string               `gorm:"primaryKey" json:"id"`
+	Purpose        CredentialPurpose    `gorm:"index" json:"purpose,omitempty"`
+	Issuer         string               `json:"issuer,omitempty"`
+	ToolID         string               `json:"toolId,omitempty"`
+	SecretKind     CredentialSecretKind `json:"secretKind,omitempty"`
+	Host           string               `json:"host,omitempty"`
+	SecretRevision uint64               `json:"secretRevision"`
+	Type           CredentialType       `json:"type"` // ai | git | ssh | mcp | custom | workflow
+	Provider       string               `json:"provider,omitempty"`
+	Name           string               `json:"name"`
+	Target         string               `json:"target,omitempty"`
+	EnvKey         string               `gorm:"index" json:"envKey,omitempty"`
+	ValueEnc       string               `json:"-"`
+	KnownHosts     string               `gorm:"type:text" json:"knownHosts,omitempty"` // public OpenSSH known_hosts of an SSH key (purpose=ssh only)
+	BuiltinSlot    string               `json:"-"`
+	Metadata       map[string]any       `gorm:"serializer:json" json:"metadata,omitempty"`
+	Enabled        bool                 `json:"enabled"`
+	RevokedAt      *time.Time           `json:"revokedAt,omitempty"`
+	CreatedAt      time.Time            `json:"createdAt"`
+	UpdatedAt      time.Time            `json:"updatedAt"`
 }
 
 // Workspace is a workspace that owns workflows. Credential is the workspace secret store; shared Agent
@@ -120,13 +120,6 @@ func (w WorkflowDef) Status() string {
 	return WorkflowStatusDraft
 }
 
-// WorkflowVersion sources.
-const (
-	VersionSourceSave    = "save"
-	VersionSourceRestore = "restore"
-	VersionSourceImport  = "import"
-)
-
 // WorkflowVersion is one immutable saved revision of a workflow. Every save
 // with changed content appends Version+1; publishing stamps PublishedAt.
 type WorkflowVersion struct {
@@ -138,10 +131,10 @@ type WorkflowVersion struct {
 	Description string `json:"description"`
 	NodeCount   int    `gorm:"default:0" json:"nodeCount"`
 	// Source is save | restore | import.
-	Source       string     `json:"source"`
-	RestoredFrom *int       `json:"restoredFrom,omitempty"`
-	CreatedAt    time.Time  `json:"createdAt"`
-	PublishedAt  *time.Time `json:"publishedAt,omitempty"`
+	Source       VersionSource `json:"source"`
+	RestoredFrom *int          `json:"restoredFrom,omitempty"`
+	CreatedAt    time.Time     `json:"createdAt"`
+	PublishedAt  *time.Time    `json:"publishedAt,omitempty"`
 }
 
 // Run is one workflow execution (FSM instance).
@@ -359,7 +352,7 @@ type StateRun struct {
 	// Mode is auto (default) or manual. A user takeover flips this visit to
 	// manual for good: the same (run, node, iteration) never returns to auto.
 	// Empty is treated as auto for rows that predate the column.
-	Mode string `gorm:"default:auto" json:"mode,omitempty"`
+	Mode NodeMode `gorm:"default:auto" json:"mode,omitempty"`
 	// TakenOverAt is when the user interrupted this auto visit (nil = never).
 	TakenOverAt *time.Time `json:"takenOverAt,omitempty"`
 	// SandboxReadyAt is when this visit's sandbox first came up with the Agent
@@ -390,11 +383,11 @@ type McpCall struct {
 
 // RunVariable is a global variable's live value within a run.
 type RunVariable struct {
-	ID    uint   `gorm:"primaryKey" json:"-"`
-	RunID string `gorm:"index" json:"runId"`
-	Name  string `json:"name"`
-	Type  string `json:"type"`
-	Value any    `gorm:"serializer:filejson" json:"value"`
+	ID    uint            `gorm:"primaryKey" json:"-"`
+	RunID string          `gorm:"index" json:"runId"`
+	Name  string          `json:"name"`
+	Type  RunVariableType `json:"type"`
+	Value any             `gorm:"serializer:filejson" json:"value"`
 	// Secret is carried over from a workspace variable flagged secret, so
 	// display-only derivations (task previews) can mask
 	// the value. Execution still sees the real value.
@@ -403,18 +396,18 @@ type RunVariable struct {
 
 // Artifact is a platform-stored run product written via the grasp-tool MCP.
 type Artifact struct {
-	ID           string `gorm:"primaryKey" json:"id"`
-	RunID        string `gorm:"index" json:"runId"`
-	NodeID       string `json:"nodeId"`
-	WorkflowID   string `gorm:"index" json:"workflowId"`
-	WorkflowName string `json:"workflowName"`
-	Name         string `json:"name"`
-	Kind         string `json:"kind"`
-	SizeBytes    int    `json:"sizeBytes"`
-	Content      string `gorm:"serializer:filetext" json:"-"`
-	MimeType     string `json:"mimeType,omitempty"`
-	SHA256       string `json:"sha256,omitempty"`
-	SessionID    string `gorm:"index;size:191" json:"sessionId,omitempty"`
+	ID           string       `gorm:"primaryKey" json:"id"`
+	RunID        string       `gorm:"index" json:"runId"`
+	NodeID       string       `json:"nodeId"`
+	WorkflowID   string       `gorm:"index" json:"workflowId"`
+	WorkflowName string       `json:"workflowName"`
+	Name         string       `json:"name"`
+	Kind         ArtifactKind `json:"kind"`
+	SizeBytes    int          `json:"sizeBytes"`
+	Content      string       `gorm:"serializer:filetext" json:"-"`
+	MimeType     string       `json:"mimeType,omitempty"`
+	SHA256       string       `json:"sha256,omitempty"`
+	SessionID    string       `gorm:"index;size:191" json:"sessionId,omitempty"`
 	// Imported files are private to authenticated users. Existing run-wide
 	// public shares must never gain arbitrary sandbox files implicitly.
 	PrivateFile bool      `json:"-"`
@@ -436,14 +429,14 @@ type ArtifactVersion struct {
 	ArtifactID string `gorm:"index:idx_artver_art_rev,priority:1" json:"artifactId"`
 	RunID      string `gorm:"index" json:"runId"`
 	// NodeID is the node that wrote THIS version, not the one that replaced it.
-	NodeID    string `json:"nodeId"`
-	Revision  int    `gorm:"index:idx_artver_art_rev,priority:2" json:"revision"`
-	Kind      string `json:"kind"`
-	SizeBytes int    `json:"sizeBytes"`
-	Content   string `gorm:"serializer:filetext" json:"-"`
-	MimeType  string `json:"mimeType,omitempty"`
-	SHA256    string `json:"sha256,omitempty"`
-	PathRef   string `gorm:"-" json:"-"`
+	NodeID    string       `json:"nodeId"`
+	Revision  int          `gorm:"index:idx_artver_art_rev,priority:2" json:"revision"`
+	Kind      ArtifactKind `json:"kind"`
+	SizeBytes int          `json:"sizeBytes"`
+	Content   string       `gorm:"serializer:filetext" json:"-"`
+	MimeType  string       `json:"mimeType,omitempty"`
+	SHA256    string       `json:"sha256,omitempty"`
+	PathRef   string       `gorm:"-" json:"-"`
 	// CreatedAt is when this version was superseded (the old row's UpdatedAt).
 	CreatedAt time.Time `json:"createdAt"`
 }
@@ -537,7 +530,7 @@ func (c ReactConversation) Turns() []ReactMessage {
 // ReactMessage is one turn in a react conversation.
 type ReactMessage struct {
 	Files []ArtifactAttachment `json:"files,omitempty"`
-	Role  string               `json:"role"` // agent | human
+	Role  ReactMessageRole     `json:"role"` // agent | human
 	Text  string               `json:"text"`
 	At    string               `json:"at"`
 	// ClientMessageID groups this human request with all of its agent segments.
@@ -551,7 +544,7 @@ type ReactMessage struct {
 	ContextCommand string `json:"contextCommand,omitempty"`
 	// Outcome is how this reply's turn ended (ReplyOutcome); agent rows only.
 	// Older rows leave it empty and ReplyOutcome derives it.
-	Outcome string `json:"outcome,omitempty"`
+	Outcome ReplyOutcome `json:"outcome,omitempty"`
 	// FailureKind records a platform reply failure independently of its text.
 	FailureKind ReplyFailureKind `json:"failureKind,omitempty"`
 	// Error is the failure detail when Outcome is failed.
@@ -627,8 +620,8 @@ type ReactMessage struct {
 
 // ReactTool is one tool call summarised on a persisted agent turn.
 type ReactTool struct {
-	Title  string `json:"title"`
-	Status string `json:"status,omitempty"`
+	Title  string         `json:"title"`
+	Status ToolCallStatus `json:"status,omitempty"`
 }
 
 // MaxReactTools caps how many tool calls one persisted agent turn keeps.
@@ -640,7 +633,7 @@ const MaxReactTools = 50
 func ToolsFromEvents(events []AcpEvent) []ReactTool {
 	var out []ReactTool
 	for _, ev := range eventsForReply(events) {
-		if ev.Kind != "tool_call" || ev.Title == "" {
+		if ev.Kind != AcpKindToolCall || ev.Title == "" {
 			continue
 		}
 		if len(out) == MaxReactTools {
@@ -815,12 +808,12 @@ type ReactForm struct {
 // ReactFormField is one input in a ReactForm. Type is text|url only (default text);
 // passwords are ordinary plaintext — no password type / secret flag.
 type ReactFormField struct {
-	Name        string `json:"name"`
-	Label       string `json:"label"`
-	Type        string `json:"type,omitempty"` // text|url
-	Placeholder string `json:"placeholder,omitempty"`
-	Value       string `json:"value,omitempty"`
-	Required    bool   `json:"required,omitempty"`
+	Name        string        `json:"name"`
+	Label       string        `json:"label"`
+	Type        FormFieldType `json:"type,omitempty"` // text|url
+	Placeholder string        `json:"placeholder,omitempty"`
+	Value       string        `json:"value,omitempty"`
+	Required    bool          `json:"required,omitempty"`
 	// Why is the hover reason (plan gap explanation); agents may send "why" or "reason".
 	Why string `json:"why,omitempty"`
 }
@@ -883,17 +876,17 @@ type PromptImage struct {
 type Sandbox struct {
 	// Binding fingerprints retain only hashes, so reconnect can validate the
 	// exact applied authorization even after a control-plane restart.
-	ModelBindingFingerprint string `json:"-"`
-	GitBindingsFingerprint  string `json:"-"`
-	ID                      uint   `gorm:"primaryKey" json:"id"`
-	Name                    string `gorm:"size:191;uniqueIndex" json:"name"` // docker container name
-	Profile                 string `json:"profile"`                          // bound Agent name
-	Purpose                 string `json:"purpose"`                          // "run" | "solo"
-	Status                  string `json:"status"`                           // pulling|creating|running|stopped|error
-	Host                    string `json:"-"`
-	ACPPort                 int    `json:"-"`
-	CodeServerPort          int    `json:"-"`
-	RepoURL                 string `json:"repoUrl,omitempty"`
+	ModelBindingFingerprint string         `json:"-"`
+	GitBindingsFingerprint  string         `json:"-"`
+	ID                      uint           `gorm:"primaryKey" json:"id"`
+	Name                    string         `gorm:"size:191;uniqueIndex" json:"name"` // docker container name
+	Profile                 string         `json:"profile"`                          // bound Agent name
+	Purpose                 SandboxPurpose `json:"purpose"`                          // "run" | "solo"
+	Status                  SandboxStatus  `json:"status"`                           // pulling|creating|running|stopped|error
+	Host                    string         `json:"-"`
+	ACPPort                 int            `json:"-"`
+	CodeServerPort          int            `json:"-"`
+	RepoURL                 string         `json:"repoUrl,omitempty"`
 	// Repos are the repositories a Solo sandbox cloned; their current
 	// credentials must still match GitBindingsFingerprint to keep chatting.
 	Repos []SessionRepo `gorm:"serializer:json" json:"-"`
@@ -927,10 +920,10 @@ type Sandbox struct {
 	ModelActiveAt *time.Time `json:"modelActiveAt,omitempty"`
 	// RecoveryKind is "files" or "snapshot". RecoveryPoints are committed
 	// archives; pending object deletions remain durable until they succeed.
-	RecoveryKind string `json:"recoveryKind,omitempty"`
+	RecoveryKind SandboxRecoveryKind `json:"recoveryKind,omitempty"`
 	// RecoveryPhase distinguishes an unfinished archive from a verified save
 	// whose workload release must be retried idempotently after a restart.
-	RecoveryPhase  string                 `json:"-"`
+	RecoveryPhase  SandboxRecoveryPhase   `json:"-"`
 	RecoveryPoints []SandboxRecoveryPoint `gorm:"serializer:json" json:"-"`
 	CleanupPending bool                   `gorm:"index;not null;default:false" json:"cleanupPending,omitempty"`
 	DestroyAt      *time.Time             `gorm:"-" json:"destroyAt,omitempty"`
@@ -998,15 +991,15 @@ type Setting struct {
 
 // RunPreviewPort records the active preview proxy registration for a preview-capable Agent node.
 type RunPreviewPort struct {
-	ID          uint   `gorm:"primaryKey" json:"id"`
-	RunID       string `gorm:"index:idx_preview_run_node,unique" json:"runId"`
-	NodeID      string `gorm:"index:idx_preview_run_node,unique" json:"nodeId"`
-	Kind        string `gorm:"default:port" json:"kind"`
-	Port        int    `json:"port"`
-	ExternalURL string `json:"externalUrl,omitempty"`
-	Label       string `json:"label,omitempty"`
-	ProxyURL    string `json:"proxyUrl"`
-	SandboxName string `json:"-"`
+	ID          uint            `gorm:"primaryKey" json:"id"`
+	RunID       string          `gorm:"index:idx_preview_run_node,unique" json:"runId"`
+	NodeID      string          `gorm:"index:idx_preview_run_node,unique" json:"nodeId"`
+	Kind        PreviewPortKind `gorm:"default:port" json:"kind"`
+	Port        int             `json:"port"`
+	ExternalURL string          `json:"externalUrl,omitempty"`
+	Label       string          `json:"label,omitempty"`
+	ProxyURL    string          `json:"proxyUrl"`
+	SandboxName string          `json:"-"`
 	// Host is the resolved upstream base the proxy dials, e.g.
 	// "http://172.17.0.5:9090". Persisting it decouples the proxy read-path from
 	// the co-located sandbox manager so the preview proxy can later be split into
@@ -1033,17 +1026,17 @@ type RunPreviewPort struct {
 // via {{vars.preview_issues}}. Selector/Port are optional context captured when
 // the human picked a DOM element; Images are optional attached screenshots.
 type PreviewIssue struct {
-	ID           string        `gorm:"primaryKey" json:"id"`
-	RunID        string        `gorm:"index" json:"runId"`
-	NodeID       string        `json:"nodeId"`
-	WorkflowID   string        `gorm:"index" json:"workflowId"`
-	WorkflowName string        `json:"workflowName"`
-	Body         string        `json:"body"`
-	Selector     string        `json:"selector,omitempty"`
-	Port         int           `json:"port,omitempty"`
-	Images       []PromptImage `gorm:"serializer:filejson" json:"images,omitempty"`
-	Status       string        `json:"status"` // open | resolved
-	CreatedAt    time.Time     `json:"createdAt"`
+	ID           string             `gorm:"primaryKey" json:"id"`
+	RunID        string             `gorm:"index" json:"runId"`
+	NodeID       string             `json:"nodeId"`
+	WorkflowID   string             `gorm:"index" json:"workflowId"`
+	WorkflowName string             `json:"workflowName"`
+	Body         string             `json:"body"`
+	Selector     string             `json:"selector,omitempty"`
+	Port         int                `json:"port,omitempty"`
+	Images       []PromptImage      `gorm:"serializer:filejson" json:"images,omitempty"`
+	Status       PreviewIssueStatus `json:"status"` // open | resolved
+	CreatedAt    time.Time          `json:"createdAt"`
 }
 
 // AllModels lists every table for AutoMigrate.
@@ -1081,12 +1074,6 @@ const WorkspaceID = "default"
 
 // DefaultWorkspaceName is the display name of a newly created workspace.
 const DefaultWorkspaceName = "工作区"
-
-// Node visit modes (StateRun.Mode).
-const (
-	NodeModeAuto   = "auto"
-	NodeModeManual = "manual"
-)
 
 // IsManual reports whether this visit was taken over by the user.
 func (s StateRun) IsManual() bool { return s.Mode == NodeModeManual }

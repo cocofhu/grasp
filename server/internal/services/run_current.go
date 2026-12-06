@@ -24,7 +24,7 @@ type CurrentNode struct {
 	Name      string           `json:"name"`
 	Iteration int              `json:"iteration"`
 	Kind      string           `json:"kind"`
-	Mode      string           `json:"mode"`
+	Mode      models.NodeMode  `json:"mode"`
 	State     models.NodeState `json:"state"`
 	// Task is the node's task preview; only the run detail sets it (Agent
 	// nodes with a non-blank prompt).

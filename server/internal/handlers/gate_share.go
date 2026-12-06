@@ -98,7 +98,7 @@ func (h *Handlers) RevokeGateShareLink(c *gin.Context) {
 		writeShareErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "revoked"})
+	c.JSON(http.StatusOK, gin.H{"status": models.ShareLinkStateRevoked})
 }
 
 func writeShareErr(c *gin.Context, err error) {

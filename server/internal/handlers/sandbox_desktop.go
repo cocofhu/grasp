@@ -18,7 +18,7 @@ func (h *Handlers) ListMCPPresets(c *gin.Context) {
 }
 
 func (h *Handlers) canWriteSandboxClipboard(row *models.Sandbox, username string) bool {
-	if row.Purpose != services.SandboxPurposeSolo {
+	if row.Purpose != models.SandboxPurposeSolo {
 		return true
 	}
 	if h.Solo == nil || row.ThreadID == "" {
@@ -45,13 +45,13 @@ func (h *Handlers) desktopSandbox(c *gin.Context) (*models.Sandbox, bool) {
 		writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 		return nil, false
 	}
-	if row.Purpose == services.SandboxPurposeSolo && row.ThreadID != "" && h.Solo != nil {
+	if row.Purpose == models.SandboxPurposeSolo && row.ThreadID != "" && h.Solo != nil {
 		if _, err := h.Solo.Require(row.ThreadID, sessionUsername(c)); err != nil {
 			writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 			return nil, false
 		}
 	}
-	if row.Status != "running" {
+	if row.Status != models.SandboxStatusRunning {
 		writeError(c, apperr.New(http.StatusConflict, apperr.SandboxNotRunning, "sandbox not running", map[string]any{"status": row.Status}))
 		return nil, false
 	}

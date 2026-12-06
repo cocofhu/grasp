@@ -263,7 +263,7 @@ func runSummaryDTO(r models.Run, currentNodeLabel string) gin.H {
 		"createdAt":   r.CreatedAt,
 		"durationSec": effectiveRunDuration(r), "progress": r.Progress, "branch": r.Branch,
 		"title":     r.Title,
-		"priority":  models.PriorityLabel(r.Priority),
+		"priority":  models.PriorityLabelOf(r.Priority),
 		"tags":      runTagsDTO(r.Tags),
 		"keepAlive": r.KeepAlive,
 	}
@@ -344,7 +344,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 		// Same run-level title as ListRuns (runSummaryDTO). Keep it on the
 		// run object — do not reuse or overwrite the nested gate.title.
 		"title":      r.Title,
-		"priority":   models.PriorityLabel(r.Priority),
+		"priority":   models.PriorityLabelOf(r.Priority),
 		"tags":       runTagsDTO(r.Tags),
 		"sandboxEnv": services.MaskedSandboxEnv(r.SandboxEnv),
 		// The graph snapshot this run executed (pinned at start). The run detail
@@ -435,7 +435,7 @@ func maskedWorkflowDefaults(d *models.WorkflowDefaults) *models.WorkflowDefaults
 }
 
 // stateRunMode is the visit's auto|manual mode ("" on old rows = auto).
-func stateRunMode(s models.StateRun) string {
+func stateRunMode(s models.StateRun) models.NodeMode {
 	if s.IsManual() {
 		return models.NodeModeManual
 	}

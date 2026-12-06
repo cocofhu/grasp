@@ -10,7 +10,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -205,7 +204,7 @@ func (h *Handlers) runPreviewMainStream(ctx context.Context, key previewMainStre
 	var soloEvents <-chan chatsession.Event
 	var workflowEvents <-chan []byte
 	var unsubscribe func()
-	if sb.Purpose == services.SandboxPurposeSolo {
+	if sb.Purpose == models.SandboxPurposeSolo {
 		var err error
 		soloEvents, unsubscribe, err = h.Solo.Subscribe(sb.ThreadID, link.CreatedBy, -1)
 		if err != nil {

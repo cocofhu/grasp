@@ -12,7 +12,7 @@ import (
 // Credential domains are stored explicitly. Reading a credential never infers
 // a model provider or coding tool from its name, metadata or environment key.
 func credentialDomain(row models.Credential) (purpose, issuer, tool, kind string) {
-	return row.Purpose, row.Issuer, row.ToolID, row.SecretKind
+	return string(row.Purpose), row.Issuer, row.ToolID, string(row.SecretKind)
 }
 
 // currentCredential accepts only metadata written using the explicit domain
@@ -21,20 +21,20 @@ func currentCredential(row models.Credential) bool {
 	if row.BuiltinSlot != "" || row.SecretRevision < 1 || row.Name == "" || strings.TrimSpace(row.Name) != row.Name {
 		return false
 	}
-	in := CredentialInput{Purpose: row.Purpose, Type: row.Type, Issuer: row.Issuer, Provider: row.Provider, ToolID: row.ToolID, SecretKind: row.SecretKind, Host: row.Host, EnvKey: row.EnvKey, Metadata: row.Metadata}
-	if normalizeCredentialDomainInput(&in) != nil || in.Purpose != row.Purpose || in.Type != row.Type || in.ToolID != row.ToolID || in.SecretKind != row.SecretKind || in.Issuer != row.Issuer || in.Provider != row.Provider || in.Host != row.Host {
+	in := CredentialInput{Purpose: string(row.Purpose), Type: string(row.Type), Issuer: row.Issuer, Provider: row.Provider, ToolID: row.ToolID, SecretKind: string(row.SecretKind), Host: row.Host, EnvKey: row.EnvKey, Metadata: row.Metadata}
+	if normalizeCredentialDomainInput(&in) != nil || in.Purpose != string(row.Purpose) || in.Type != string(row.Type) || in.ToolID != row.ToolID || in.SecretKind != string(row.SecretKind) || in.Issuer != row.Issuer || in.Provider != row.Provider || in.Host != row.Host {
 		return false
 	}
 	if !validCredentialEnvKey(row.EnvKey) {
 		return false
 	}
-	if row.Purpose == "mcp" || row.Purpose == "custom" {
+	if row.Purpose == models.CredentialPurposeMCP || row.Purpose == models.CredentialPurposeCustom {
 		if envauth.IsSecretEnvKey(row.EnvKey) || runtime.IsGitAuthorizationEnvKey(row.EnvKey) {
 			return false
 		}
-		return row.Purpose != "custom" || row.EnvKey != "" || row.Target != ""
+		return row.Purpose != models.CredentialPurposeCustom || row.EnvKey != "" || row.Target != ""
 	}
-	return row.Purpose == "model_api" && row.EnvKey == "" || row.Purpose != "model_api" && row.EnvKey == defaultCredentialEnvKey(in)
+	return row.Purpose == models.CredentialPurposeModelAPI && row.EnvKey == "" || row.Purpose != models.CredentialPurposeModelAPI && row.EnvKey == defaultCredentialEnvKey(in)
 }
 
 func normalizeCredentialDomainInput(in *CredentialInput) error {

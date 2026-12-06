@@ -20,13 +20,13 @@ type pausedFixture struct {
 	row  models.Sandbox
 }
 
-func newPausedFixture(t *testing.T, sessionStatus string) pausedFixture {
+func newPausedFixture(t *testing.T, sessionStatus models.SoloStatus) pausedFixture {
 	t.Helper()
 	db := newTestDB(t)
 	ds := &dockerState{}
 	svc := newSandboxService(t, db, ds)
 	solo := NewSoloService(db, svc, svc.skills, NewProjectService(db))
-	row := models.Sandbox{Name: "paused-resident", Purpose: SandboxPurposeSolo, Profile: "agentA", Status: "running", ThreadID: "session", Token: "token"}
+	row := models.Sandbox{Name: "paused-resident", Purpose: models.SandboxPurposeSolo, Profile: "agentA", Status: "running", ThreadID: "session", Token: "token"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -52,13 +52,14 @@ func statusFrames(ch <-chan chatsession.Event) int {
 
 func TestSoloViewReportsProviderPause(t *testing.T) {
 	cases := []struct {
-		name, session, container string
-		failProbe, want          bool
+		name, container string
+		session         models.SoloStatus
+		failProbe, want bool
 	}{
-		{"stopped", models.SoloStatusRunning, "stopped", false, true},
-		{"running", models.SoloStatusRunning, "running", false, false},
-		{"probe failure", models.SoloStatusRunning, "stopped", true, false},
-		{"user stopped session", models.SoloStatusStopped, "stopped", false, false},
+		{"stopped", "stopped", models.SoloStatusRunning, false, true},
+		{"running", "running", models.SoloStatusRunning, false, false},
+		{"probe failure", "stopped", models.SoloStatusRunning, true, false},
+		{"user stopped session", "stopped", models.SoloStatusStopped, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

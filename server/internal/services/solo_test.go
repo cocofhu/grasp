@@ -75,7 +75,7 @@ func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxS
 	root := t.TempDir()
 	skills := NewAgentService(root)
 	if err := skills.Save(Agent{
-		Name: "agentA", AcpBackend: AcpBackendCursor, ModelBinding: sandboxTestModelBinding(),
+		Name: "agentA", AcpBackend: models.AcpBackendCursor, ModelBinding: sandboxTestModelBinding(),
 		Files: []AgentFile{{Path: "rules/a.md", Content: "# a"}},
 		Env:   map[string]string{"AGENT_FLAG": "1"},
 	}); err != nil {
@@ -249,7 +249,7 @@ func TestSoloSessionLifecycle(t *testing.T) {
 	}
 	var sb models.Sandbox
 	db.First(&sb, row.SandboxID)
-	if sb.Purpose != SandboxPurposeSolo || sb.DestroyAt != nil {
+	if sb.Purpose != models.SandboxPurposeSolo || sb.DestroyAt != nil {
 		t.Fatalf("resident sandbox: purpose=%s destroyAt=%v", sb.Purpose, sb.DestroyAt)
 	}
 	sbx.sweepOnce(ctx)
@@ -339,7 +339,7 @@ func TestSoloSessionLifecycle(t *testing.T) {
 
 func TestSoloSandboxLimit(t *testing.T) {
 	solo, _, _, db := newSoloFixture(t, 0, 1)
-	db.Create(&models.Sandbox{Name: "sb-solo-busy", Purpose: SandboxPurposeSolo, Status: "running"})
+	db.Create(&models.Sandbox{Name: "sb-solo-busy", Purpose: models.SandboxPurposeSolo, Status: "running"})
 	_, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
 	var se *SoloError
 	if !errors.As(err, &se) || se.Code != "sandbox_limit" || se.Status != http.StatusConflict {

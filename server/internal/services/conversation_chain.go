@@ -86,7 +86,7 @@ var ErrChainUntilNotFound = errors.New("until segment not found")
 func ClassifyVisit(node *models.Node, sr models.StateRun, parkedForHuman bool) (kind, mode string) {
 	cn := CurrentNode{}
 	classifyCurrentNode(&cn, node, sr, parkedForHuman)
-	return cn.Kind, cn.Mode
+	return cn.Kind, string(cn.Mode)
 }
 
 // chainStateColumns is every StateRun column the chain needs. The heavy JSON
@@ -254,11 +254,11 @@ func (s *RunService) ConversationChain(run models.Run, until string, untilIter i
 func (s *RunService) bootingSandboxes(runID string) map[string]string {
 	var rows []models.Sandbox
 	s.db.Select("node_id", "status").
-		Where("run_id = ? AND purpose = ? AND status IN ?", runID, "run", []string{"pulling", "creating"}).
+		Where("run_id = ? AND purpose = ? AND status IN ?", runID, "run", []string{string(models.SandboxStatusPulling), string(models.SandboxStatusCreating)}).
 		Find(&rows)
 	out := make(map[string]string, len(rows))
 	for _, r := range rows {
-		out[r.NodeID] = r.Status
+		out[r.NodeID] = string(r.Status)
 	}
 	return out
 }
@@ -322,7 +322,7 @@ func chainTurns(msgs []models.ReactMessage) *[]ChainTurn {
 	turns := make([]ChainTurn, 0, len(msgs))
 	for _, m := range msgs {
 		turns = append(turns, ChainTurn{
-			Role: m.Role, Text: m.Text, At: m.At,
+			Role: string(m.Role), Text: m.Text, At: m.At,
 			Questions: m.Questions, Tools: m.Tools, Parts: m.Parts, Forms: m.Forms, Files: m.Files,
 			ReplyMetadata: m.ReplyMetadata,
 		})

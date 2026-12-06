@@ -87,7 +87,7 @@ func (e *Engine) enterReview(c *execCtx, node *models.Node, completed nodeOutcom
 	}
 	summary := e.reviewSummaryMarkdown(c, node)
 	conv = models.ReactConversation{RunID: c.run.ID, NodeID: node.ID, Iteration: iter, Done: false,
-		Messages: []models.ReactMessage{{Role: "agent", Text: summary, At: time.Now().Format(time.RFC3339)}}}
+		Messages: []models.ReactMessage{{Role: models.ReactMessageRoleAgent, Text: summary, At: time.Now().Format(time.RFC3339)}}}
 	logDB(e.db.Create(&conv), c.run.ID, "seed review conversation")
 	e.host.SetActiveReview(c.run.ID, true)
 	log.Info().Str("run_id", c.run.ID).Str("node_id", node.ID).Msg("entered post-run ReAct review phase")
@@ -158,7 +158,7 @@ func (e *Engine) reviewReply(c *execCtx, node *models.Node, conv *models.ReactCo
 		// Best effort: a failed finalize turn keeps the products as they are
 		// and finishNode still judges them.
 		t := rp.ReviseInPlace(context.Background(), req, conv.Messages, prompts.Text(req.Language, prompts.ContractReviewConfirmFinalize, nil), nil)
-		agentMsg := models.ReactMessage{Role: "agent", Text: t.Msg, At: time.Now().Format(time.RFC3339), OpID: t.OpID,
+		agentMsg := models.ReactMessage{Role: models.ReactMessageRoleAgent, Text: t.Msg, At: time.Now().Format(time.RFC3339), OpID: t.OpID,
 			Tools: models.ToolsFromEvents(t.Events), Parts: models.PartsForReply(t.Events, t.Msg)}
 		applyReplyMetadata(&agentMsg, t)
 		if t.Err != nil {

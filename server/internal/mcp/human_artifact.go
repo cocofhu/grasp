@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp/structured"
+	"github.com/cocofhu/grasp/internal/models"
 	gatenode "github.com/cocofhu/grasp/internal/models/nodereg"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
@@ -14,7 +15,7 @@ import (
 // with the same Parse* path as set_* (without ActiveNodeType gating).
 type HumanArtifactNormalized struct {
 	Name    string
-	Kind    string
+	Kind    models.ArtifactKind
 	Content string // normalized JSON or original text/html
 	OutKey  string // e.g. research / page
 	JSONKey string // e.g. research_json; empty for page.html / freeform
@@ -175,11 +176,11 @@ func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized
 		}
 		out.Content = content
 		out.OutKey = "page"
-		out.Kind = "html"
+		out.Kind = models.ArtifactKindHTML
 		return out, nil
 	default:
 		switch kind {
-		case "json":
+		case models.ArtifactKindJSON:
 			var m any
 			if err := json.Unmarshal([]byte(content), &m); err != nil {
 				return out, prompts.NewError(prompts.McpHumanArtifactJSONInvalid, prompts.Args{"Detail": err})
@@ -190,7 +191,7 @@ func ValidateHumanArtifactContent(name, content string) (HumanArtifactNormalized
 			}
 			out.Content = string(b)
 			return out, nil
-		case "html", "markdown", "text":
+		case models.ArtifactKindHTML, models.ArtifactKindMarkdown, models.ArtifactKindText:
 			if strings.TrimSpace(content) == "" {
 				return out, errHumanArtifactEmpty
 			}

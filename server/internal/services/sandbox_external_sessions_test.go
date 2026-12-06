@@ -127,7 +127,7 @@ func TestDialSSHRefusesMissingAndUserStoppedSandboxes(t *testing.T) {
 		t.Fatalf("missing sandbox = %v", err)
 	}
 	row := f.recovery(t)
-	for status, want := range map[string]apperr.Code{
+	for status, want := range map[models.SoloStatus]apperr.Code{
 		models.SoloStatusStopped: apperr.SessionStopped,
 		models.SoloStatusClosed:  apperr.SessionClosed,
 	} {
@@ -138,7 +138,7 @@ func TestDialSSHRefusesMissingAndUserStoppedSandboxes(t *testing.T) {
 			t.Fatalf("%s session = %v", status, err)
 		}
 	}
-	if err := f.sbx.resumeForAccess(context.Background(), &models.Sandbox{ID: row.ID, Name: row.Name, Purpose: SandboxPurposeSolo}); hasCode(err, apperr.SessionClosed) {
+	if err := f.sbx.resumeForAccess(context.Background(), &models.Sandbox{ID: row.ID, Name: row.Name, Purpose: models.SandboxPurposeSolo}); hasCode(err, apperr.SessionClosed) {
 		t.Fatal("the web IDE path must keep its previous closed-session behavior")
 	}
 	noMgr := &SandboxService{db: f.db}

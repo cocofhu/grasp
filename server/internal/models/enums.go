@@ -121,3 +121,14 @@ const (
 	NodeTypeAgent     NodeType = "agent"
 	NodeTypeHumanGate NodeType = "human_gate"
 )
+
+// NodeMode identifies automatic or manual execution in StateRun.Mode.
+//
+//grasp:enum
+type NodeMode string
+
+const (
+	NodeModeUnset  NodeMode = ""
+	NodeModeAuto   NodeMode = "auto"
+	NodeModeManual NodeMode = "manual"
+)

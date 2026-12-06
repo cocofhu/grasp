@@ -16,18 +16,11 @@ const (
 	PriorityHigh   = 3
 )
 
-// Priority string labels exposed by API / frontend.
-const (
-	PriorityLabelLow    = "low"
-	PriorityLabelNormal = "normal"
-	PriorityLabelHigh   = "high"
-)
-
 // ParsePriorityLabel maps a string label to the stored integer.
 // Empty string defaults to normal. Unknown values return an error.
 func ParsePriorityLabel(s string) (int, error) {
-	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "", PriorityLabelNormal:
+	switch PriorityLabel(strings.ToLower(strings.TrimSpace(s))) {
+	case PriorityLabelUnset, PriorityLabelNormal:
 		return PriorityNormal, nil
 	case PriorityLabelHigh:
 		return PriorityHigh, nil
@@ -38,9 +31,9 @@ func ParsePriorityLabel(s string) (int, error) {
 	}
 }
 
-// PriorityLabel maps a stored integer to the API string label.
+// PriorityLabelOf maps a stored integer to the API string label.
 // Unknown values map to normal.
-func PriorityLabel(p int) string {
+func PriorityLabelOf(p int) PriorityLabel {
 	switch p {
 	case PriorityHigh:
 		return PriorityLabelHigh

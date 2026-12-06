@@ -155,7 +155,7 @@ func TestLiveBaselinePreparesSteerButNotCleanupOrRefine(t *testing.T) {
 	if p.prepares != 1 {
 		t.Fatal("first whole-page edit must freeze source baseline")
 	}
-	for _, op := range []string{models.LiveOpAccept, models.LiveOpRefine, models.LiveOpDiscard, models.LiveOpMountFailed} {
+	for _, op := range []models.LiveOp{models.LiveOpAccept, models.LiveOpRefine, models.LiveOpDiscard, models.LiveOpMountFailed} {
 		if err := e.prepareLiveTurn(context.Background(), lang.ZH, "run", "node", &reviewQueueItem{Live: &models.LiveRef{Op: op}}); err != nil {
 			t.Fatal(err)
 		}

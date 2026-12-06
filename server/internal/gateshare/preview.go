@@ -31,30 +31,30 @@ const (
 
 // PreviewDTO is the leak-free public GET payload for the workbench-style page.
 type PreviewDTO struct {
-	Status            string             `json:"status"`
-	Kind              string             `json:"kind,omitempty"`
-	Title             string             `json:"title,omitempty"`
-	Description       string             `json:"description,omitempty"`
-	RemainingSec      *int64             `json:"remainingSec,omitempty"`
-	ExpiresAt         *time.Time         `json:"expiresAt,omitempty"`
-	PermissionPreset  string             `json:"permissionPreset,omitempty"`
-	Actions           map[string]string  `json:"actions,omitempty"`
-	VisualHTML        string             `json:"visualHtml,omitempty"`
-	VisualHTMLHash    string             `json:"visualHtmlHash,omitempty"`
-	Structured        map[string]any     `json:"structured,omitempty"`
-	StructuredHash    string             `json:"structuredHash,omitempty"`
-	Nonce             string             `json:"nonce,omitempty"`
-	Turns             []PreviewTurn      `json:"turns,omitempty"`
-	TurnsHash         string             `json:"turnsHash,omitempty"`
-	Upstream          map[string]any     `json:"upstream,omitempty"`
-	UpstreamHash      string             `json:"upstreamHash,omitempty"`
-	ReactSessionAlive *bool              `json:"reactSessionAlive,omitempty"`
-	SessionBusy       bool               `json:"sessionBusy,omitempty"`
-	Waiting           int                `json:"waiting,omitempty"`
-	QueueItems        []PreviewQueueItem `json:"queueItems,omitempty"`
-	ActiveItem        *PreviewActiveItem `json:"activeItem,omitempty"`
-	ProductKind       string             `json:"productKind,omitempty"`
-	ProductName       string             `json:"productName,omitempty"`
+	Status            models.ShareLinkState `json:"status"`
+	Kind              models.ShareLinkKind  `json:"kind,omitempty"`
+	Title             string                `json:"title,omitempty"`
+	Description       string                `json:"description,omitempty"`
+	RemainingSec      *int64                `json:"remainingSec,omitempty"`
+	ExpiresAt         *time.Time            `json:"expiresAt,omitempty"`
+	PermissionPreset  string                `json:"permissionPreset,omitempty"`
+	Actions           map[string]string     `json:"actions,omitempty"`
+	VisualHTML        string                `json:"visualHtml,omitempty"`
+	VisualHTMLHash    string                `json:"visualHtmlHash,omitempty"`
+	Structured        map[string]any        `json:"structured,omitempty"`
+	StructuredHash    string                `json:"structuredHash,omitempty"`
+	Nonce             string                `json:"nonce,omitempty"`
+	Turns             []PreviewTurn         `json:"turns,omitempty"`
+	TurnsHash         string                `json:"turnsHash,omitempty"`
+	Upstream          map[string]any        `json:"upstream,omitempty"`
+	UpstreamHash      string                `json:"upstreamHash,omitempty"`
+	ReactSessionAlive *bool                 `json:"reactSessionAlive,omitempty"`
+	SessionBusy       bool                  `json:"sessionBusy,omitempty"`
+	Waiting           int                   `json:"waiting,omitempty"`
+	QueueItems        []PreviewQueueItem    `json:"queueItems,omitempty"`
+	ActiveItem        *PreviewActiveItem    `json:"activeItem,omitempty"`
+	ProductKind       string                `json:"productKind,omitempty"`
+	ProductName       string                `json:"productName,omitempty"`
 	// Preview is the desensitized active preview (no runId/nodeId/paths).
 	Preview *PublicPreview `json:"preview,omitempty"`
 	// NodeType is the graph node type (always "agent" for producers).
@@ -62,7 +62,7 @@ type PreviewDTO struct {
 	// Interaction is the producer Agent's capability interaction ("clarify" |
 	// "auto"). Kind stays "review" for ShareLinkKindReview; clients use it to
 	// distinguish Inbox 待澄清 from 待复审 without leaking the graph.
-	Interaction string `json:"interaction,omitempty"`
+	Interaction models.Interaction `json:"interaction,omitempty"`
 	// LiveEvents is a leak-free in-flight ACP snapshot (message/thought only)
 	// while sessionBusy. Poll fallback when the public events WS is down.
 	LiveEvents []PreviewLiveEvent `json:"liveEvents,omitempty"`
@@ -73,11 +73,11 @@ type PreviewDTO struct {
 
 // PreviewLiveEvent is a leak-free ACP rail for public streaming / poll seed.
 type PreviewLiveEvent struct {
-	Kind string `json:"kind"`
-	Text string `json:"text,omitempty"`
+	Kind models.AcpEventKind `json:"kind"`
+	Text string              `json:"text,omitempty"`
 	// Title / Status are set on tool_call rows only (bare tool name, see SanitizeToolTitle).
-	Title  string `json:"title,omitempty"`
-	Status string `json:"status,omitempty"`
+	Title  string                `json:"title,omitempty"`
+	Status models.ToolCallStatus `json:"status,omitempty"`
 	// Parts is set on timeline rows only (see SanitizeParts).
 	Parts []models.AcpPart `json:"parts,omitempty"`
 }
@@ -114,10 +114,10 @@ type PreviewExtras struct {
 }
 
 // BuildPreviewDTO builds a whitelist human_gate preview from lookup + artifacts.
-func BuildPreviewDTO(st string, lookup *LookupResult, visualHTML, structuredName, structuredContent, nonce string, extras PreviewExtras) PreviewDTO {
+func BuildPreviewDTO(st models.ShareLinkState, lookup *LookupResult, visualHTML, structuredName, structuredContent, nonce string, extras PreviewExtras) PreviewDTO {
 	dto := PreviewDTO{Status: st, Kind: models.ShareLinkKindHumanGate}
-	if lookup == nil || (st != models.ShareLinkStateActive && st != "") {
-		if st == "" {
+	if lookup == nil || (st != models.ShareLinkStateActive && st != models.ShareLinkStateUnset) {
+		if st == models.ShareLinkStateUnset {
 			dto.Status = models.ShareLinkStateNone
 		}
 		return dto
@@ -155,10 +155,10 @@ func BuildPreviewDTO(st string, lookup *LookupResult, visualHTML, structuredName
 }
 
 // BuildReviewPreviewDTO builds a leak-free review preview (confirm + optional ReAct).
-func BuildReviewPreviewDTO(st string, lookup *LookupResult, visualHTML, structuredName, structuredContent, nonce string, extras PreviewExtras) PreviewDTO {
+func BuildReviewPreviewDTO(st models.ShareLinkState, lookup *LookupResult, visualHTML, structuredName, structuredContent, nonce string, extras PreviewExtras) PreviewDTO {
 	dto := PreviewDTO{Status: st, Kind: models.ShareLinkKindReview}
 	if lookup == nil || st != models.ShareLinkStateActive {
-		if st == "" {
+		if st == models.ShareLinkStateUnset {
 			dto.Status = models.ShareLinkStateNone
 		}
 		return dto

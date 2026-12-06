@@ -185,9 +185,9 @@ func (e *Engine) saveState(c *execCtx, node *models.Node, o nodeOutcome) {
 
 	// Ledger first: tokens were spent even when the guards below drop a late
 	// outcome for an already-terminal execution.
-	ledgerStatus := tokenledger.StatusFromNode(string(o.status))
+	ledgerStatus := tokenledger.StatusFromNode(o.status)
 	if sr.Status == models.NodeRunStatusCancelled || sr.Status == models.NodeRunStatusFailed {
-		ledgerStatus = tokenledger.StatusFromNode(string(sr.Status))
+		ledgerStatus = tokenledger.StatusFromNode(sr.Status)
 	}
 	e.recordTokenUsage(tokenledger.Entry{
 		RunID: c.run.ID, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName, RunTitle: c.run.Title,
@@ -290,7 +290,7 @@ func (e *Engine) flushTokenUsageAt(runID, nodeID string, iteration int, delta *m
 	}
 	e.recordTokenUsage(tokenledger.Entry{
 		RunID: runID, NodeID: nodeID, NodeType: string(sr.NodeType), Phase: models.TokenLedgerPhaseInteractive,
-		Status: tokenledger.StatusFromNode(string(sr.Status)), Usage: delta, ByModel: byModel,
+		Status: tokenledger.StatusFromNode(sr.Status), Usage: delta, ByModel: byModel,
 	})
 	sr.Usage = models.AddTokenUsage(sr.Usage, delta)
 	sr.UsageByModel = models.AddTokenUsageByModel(sr.UsageByModel, byModel)

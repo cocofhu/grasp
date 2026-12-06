@@ -96,7 +96,7 @@ type WorkspaceTokenBreakdown struct {
 // TokenBreakdown sums every ledger source, matching GlobalTokenStats.
 func (s *WorkspaceService) TokenBreakdown() WorkspaceTokenBreakdown {
 	type row struct {
-		Source string
+		Source models.TokenLedgerSource
 		Total  int64
 	}
 	var rows []row

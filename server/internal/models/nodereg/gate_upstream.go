@@ -24,11 +24,11 @@ var gateBodyArtifactRef = regexp.MustCompile(`\{\{\s*artifact\s*\(\s*["']([^"']+
 // Readonly is true for non-text kinds (e.g. image): shown in the editor tab
 // list but not editable/saveable.
 type GatePrimaryProduct struct {
-	Name      string `json:"name"`
-	Kind      string `json:"kind"`
-	Readonly  bool   `json:"readonly"`
-	NodeID    string `json:"nodeId,omitempty"`
-	OutputKey string `json:"outputKey,omitempty"`
+	Name      string              `json:"name"`
+	Kind      models.ArtifactKind `json:"kind"`
+	Readonly  bool                `json:"readonly"`
+	NodeID    string              `json:"nodeId,omitempty"`
+	OutputKey string              `json:"outputKey,omitempty"`
 }
 
 // OutputKeyToArtifact maps framework output keys to reserved artifact names.
@@ -57,13 +57,16 @@ var ArtifactToOutputKey = func() map[string]string {
 	return out
 }()
 
+// gatePageOutput is the reserved output key for the main preview.
+const gatePageOutput = "page"
+
 // GatePrimaryUpstreamNodeID picks the single main upstream node for a human_gate
 // pointer: prefer a body_template ref whose output key is page (page.html),
 // otherwise the first {{nodes.*.outputs.*}} reference. Empty when none.
 func GatePrimaryUpstreamNodeID(gateNode *models.Node) string {
 	products := GatePrimaryProducts(gateNode, nil)
 	for _, p := range products {
-		if p.OutputKey == "page" && p.NodeID != "" {
+		if p.OutputKey == gatePageOutput && p.NodeID != "" {
 			return p.NodeID
 		}
 	}
@@ -93,7 +96,7 @@ func GatePrimaryProducts(gateNode *models.Node, producesNames []string) []GatePr
 			return
 		}
 		seen[p.Name] = true
-		if p.Kind == "" {
+		if p.Kind == models.ArtifactKindUnset {
 			p.Kind = InferArtifactKind(p.Name)
 		}
 		p.Readonly = IsReadonlyArtifactKind(p.Kind)
@@ -130,31 +133,31 @@ func GatePrimaryProducts(gateNode *models.Node, producesNames []string) []GatePr
 
 // InferArtifactKind returns a storage kind from the artifact file name
 // (json/html/markdown/text/image).
-func InferArtifactKind(name string) string {
+func InferArtifactKind(name string) models.ArtifactKind {
 	n := strings.ToLower(strings.TrimSpace(name))
 	switch {
 	case strings.HasSuffix(n, ".json"):
-		return "json"
+		return models.ArtifactKindJSON
 	case strings.HasSuffix(n, ".html"), strings.HasSuffix(n, ".htm"):
-		return "html"
+		return models.ArtifactKindHTML
 	case strings.HasSuffix(n, ".md"), strings.HasSuffix(n, ".markdown"):
-		return "markdown"
+		return models.ArtifactKindMarkdown
 	case strings.HasSuffix(n, ".png"),
 		strings.HasSuffix(n, ".jpg"),
 		strings.HasSuffix(n, ".jpeg"),
 		strings.HasSuffix(n, ".webp"),
 		strings.HasSuffix(n, ".gif"):
-		return "image"
+		return models.ArtifactKindImage
 	default:
-		return "text"
+		return models.ArtifactKindText
 	}
 }
 
 // IsReadonlyArtifactKind reports whether kind is a non-text primary that must
 // not be edited or saved via the gate product editor.
-func IsReadonlyArtifactKind(kind string) bool {
-	switch strings.ToLower(strings.TrimSpace(kind)) {
-	case "image", "video", "audio", "pdf", "file":
+func IsReadonlyArtifactKind(kind models.ArtifactKind) bool {
+	switch models.ArtifactKind(strings.ToLower(strings.TrimSpace(string(kind)))) {
+	case models.ArtifactKindImage, models.ArtifactKindVideo, models.ArtifactKindAudio, models.ArtifactKindPDF, models.ArtifactKindFile:
 		return true
 	default:
 		return false
@@ -164,7 +167,7 @@ func IsReadonlyArtifactKind(kind string) bool {
 // IsNonTextPrimary reports whether name (and optional existing store kind)
 // is a non-text primary that SaveGateArtifact must reject.
 // Prefer storeKind when present so a stored image is never overwritten as text.
-func IsNonTextPrimary(name, storeKind string) bool {
+func IsNonTextPrimary(name string, storeKind models.ArtifactKind) bool {
 	if IsReadonlyArtifactKind(storeKind) {
 		return true
 	}

@@ -9,7 +9,7 @@ func TestReplyOutcome(t *testing.T) {
 	cases := []struct {
 		name string
 		m    ReactMessage
-		want string
+		want ReplyOutcome
 	}{
 		{"human", ReactMessage{Role: "human"}, ""},
 		{"blank", ReactMessage{Role: "agent", Text: "  "}, OutcomeEmpty},
@@ -29,7 +29,7 @@ func TestReplyOutcome(t *testing.T) {
 		{"stored ok but blank", ReactMessage{Role: "agent", Outcome: OutcomeOK}, OutcomeEmpty},
 	}
 	for _, c := range cases {
-		if got := ReplyOutcome(c.m); got != c.want {
+		if got := ReplyOutcomeOf(c.m); got != c.want {
 			t.Errorf("%s: got %q want %q", c.name, got, c.want)
 		}
 	}
@@ -77,8 +77,8 @@ func TestLiveReplyRowsKeepsTheOpenRowAndSkipsFailureEchoes(t *testing.T) {
 func TestWithReplyOutcomesFillsAgentRows(t *testing.T) {
 	in := []ReactMessage{{Role: "human", Text: "q"}, {Role: "agent"}, {Role: "agent", Text: "(澄清回复失败:boom)"}, {Role: "agent", Text: "ok"}}
 	out := WithReplyOutcomes(in)
-	got := []string{out[0].Outcome, out[1].Outcome, out[2].Outcome, out[3].Outcome}
-	want := []string{"", OutcomeEmpty, OutcomeFailed, OutcomeOK}
+	got := []ReplyOutcome{out[0].Outcome, out[1].Outcome, out[2].Outcome, out[3].Outcome}
+	want := []ReplyOutcome{"", OutcomeEmpty, OutcomeFailed, OutcomeOK}
 	for i := range want {
 		if got[i] != want[i] {
 			t.Fatalf("row %d outcome %q, want %q", i, got[i], want[i])

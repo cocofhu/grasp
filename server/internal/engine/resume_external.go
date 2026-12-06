@@ -89,7 +89,7 @@ func (e *Engine) ResumeGateExternal(share *gateshare.Service, token, action, com
 		}, gateshare.ErrActionConflict
 	}
 	if st2 != models.ShareLinkStateActive {
-		return &ExternalResumeResult{Status: st2, Link: &lookup.Link, Gate: lookup.Gate}, gateshare.ErrNotActive
+		return &ExternalResumeResult{Status: string(st2), Link: &lookup.Link, Gate: lookup.Gate}, gateshare.ErrNotActive
 	}
 	if lookup.Gate.Resolved {
 		return &ExternalResumeResult{Status: "used", Link: &lookup.Link, Gate: lookup.Gate}, gateshare.ErrActionConflict

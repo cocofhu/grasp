@@ -105,7 +105,7 @@ type githubTarget struct {
 
 func (t githubTarget) String() string { return fmt.Sprintf("%s/%s#%d", t.Owner, t.Repo, t.Number) }
 
-func (t githubTarget) URL(kind string) string {
+func (t githubTarget) URL(kind models.ReferenceKind) string {
 	segment := "issues"
 	switch kind {
 	case models.ReferenceKindGitHubPR:
@@ -171,15 +171,15 @@ func sessionGitHubRepos(repos []models.SessionRepo) []githubRepo {
 
 // githubItem is one GitHub item as the picker shows it.
 type githubItem struct {
-	Kind      string `json:"kind"`
-	Target    string `json:"target"`
-	Title     string `json:"title"`
-	State     string `json:"state"`
-	URL       string `json:"url"`
-	Comments  int    `json:"comments"`
-	UpdatedAt string `json:"updatedAt"`
-	Repo      string `json:"repo"`
-	Number    int    `json:"number"`
+	Kind      models.ReferenceKind  `json:"kind"`
+	Target    string                `json:"target"`
+	Title     string                `json:"title"`
+	State     models.ReferenceState `json:"state"`
+	URL       string                `json:"url"`
+	Comments  int                   `json:"comments"`
+	UpdatedAt string                `json:"updatedAt"`
+	Repo      string                `json:"repo"`
+	Number    int                   `json:"number"`
 }
 
 type githubIssue struct {
@@ -196,11 +196,11 @@ type githubIssue struct {
 }
 
 func (it githubIssue) item(t githubTarget) githubItem {
-	kind, state := models.ReferenceKindGitHubIssue, it.State
+	kind, state := models.ReferenceKindGitHubIssue, models.ReferenceState(it.State)
 	if it.PullRequest != nil {
 		kind = models.ReferenceKindGitHubPR
 		if it.PullRequest.MergedAt != nil && *it.PullRequest.MergedAt != "" {
-			state = "merged"
+			state = models.ReferenceStateMerged
 		}
 	}
 	return githubItem{Kind: kind, Target: t.String(), Title: it.Title, State: state, URL: it.HTMLURL, Comments: it.Comments,
@@ -419,9 +419,10 @@ type githubSearchResult struct {
 	Counts     *githubCounts    `json:"counts,omitempty"`
 }
 
-func wantKinds(kinds []string) map[string]bool {
-	want := map[string]bool{}
-	for _, k := range kinds {
+func wantKinds(kinds []string) map[models.ReferenceKind]bool {
+	want := map[models.ReferenceKind]bool{}
+	for _, raw := range kinds {
+		k := models.ReferenceKind(raw)
 		if k == models.ReferenceKindGitHubIssue || k == models.ReferenceKindGitHubPR {
 			want[k] = true
 		}
@@ -470,7 +471,7 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 		return githubSearchResult{}, githubPageLimit()
 	}
 	token := tokenOf(req.Repos[0])
-	kind := ""
+	var kind models.ReferenceKind
 	if len(want) == 1 {
 		kind = models.ReferenceKindGitHubIssue
 		if want[models.ReferenceKindGitHubPR] {
@@ -485,7 +486,7 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 	if query == "" {
 		// The issues endpoint mixes both kinds, so one kind can be missing
 		// from every page we may load; a single kind lists through search.
-		if kind == "" || c.searchExhausted(token) {
+		if kind == models.ReferenceKindUnset || c.searchExhausted(token) {
 			res, err := c.recent(ctx, req.Repos, req.State, page, want, tokenOf)
 			if err != nil {
 				return githubSearchResult{}, err
@@ -534,9 +535,9 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 		res.NextPage = page + 1
 	}
 	if page == 1 {
-		var known map[string]int
-		if kind != "" {
-			known = map[string]int{kind: body.TotalCount}
+		var known map[models.ReferenceKind]int
+		if kind != models.ReferenceKindUnset {
+			known = map[models.ReferenceKind]int{kind: body.TotalCount}
 		}
 		res.Counts = c.counts(ctx, req.Repos, req.State, qualifiers, terms, token, known)
 	}
@@ -548,7 +549,7 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (
 
 // githubSearchParts builds the search query; kind "" matches both issues and
 // pull requests. Listing and counting share it so their numbers agree.
-func githubSearchParts(repos []githubRepo, state, kind string, qualifiers []string, terms string) []string {
+func githubSearchParts(repos []githubRepo, state string, kind models.ReferenceKind, qualifiers []string, terms string) []string {
 	parts := make([]string, 0, len(repos)+len(qualifiers)+3)
 	for _, r := range repos {
 		parts = append(parts, "repo:"+r.Owner+"/"+r.Repo)
@@ -578,8 +579,8 @@ func (c *githubRefClient) searchExhausted(token string) bool {
 // page. Kinds in known are already counted. Counts are best effort: a low
 // search quota or a failed request leaves that kind out instead of failing
 // the lane.
-func (c *githubRefClient) counts(ctx context.Context, repos []githubRepo, state string, qualifiers []string, terms, token string, known map[string]int) *githubCounts {
-	kinds := []string{models.ReferenceKindGitHubIssue, models.ReferenceKindGitHubPR}
+func (c *githubRefClient) counts(ctx context.Context, repos []githubRepo, state string, qualifiers []string, terms, token string, known map[models.ReferenceKind]int) *githubCounts {
+	kinds := []models.ReferenceKind{models.ReferenceKindGitHubIssue, models.ReferenceKindGitHubPR}
 	totals := make([]*int, len(kinds))
 	var wg sync.WaitGroup
 	for i, kind := range kinds {
@@ -591,7 +592,7 @@ func (c *githubRefClient) counts(ctx context.Context, repos []githubRepo, state 
 			continue
 		}
 		wg.Add(1)
-		go func(i int, kind string) {
+		go func(i int, kind models.ReferenceKind) {
 			defer wg.Done()
 			var body struct {
 				TotalCount int `json:"total_count"`
@@ -611,7 +612,7 @@ func (c *githubRefClient) counts(ctx context.Context, repos []githubRepo, state 
 
 // recent lists recently updated items without search quota; the issues
 // endpoint returns issues and pull requests together.
-func (c *githubRefClient) recent(ctx context.Context, repos []githubRepo, state string, page int, want map[string]bool, tokenOf func(githubRepo) string) (githubSearchResult, error) {
+func (c *githubRefClient) recent(ctx context.Context, repos []githubRepo, state string, page int, want map[models.ReferenceKind]bool, tokenOf func(githubRepo) string) (githubSearchResult, error) {
 	if state != "all" {
 		state = "open"
 	}

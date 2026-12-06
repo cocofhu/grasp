@@ -103,7 +103,7 @@ func (h *Handlers) MarkNotificationRead(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
 }
 
 // MarkAllNotificationsRead marks every unread terminal run as read for the user.
@@ -125,5 +125,5 @@ func (h *Handlers) MarkAllNotificationsRead(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
 }

@@ -41,7 +41,7 @@ func TestNodeCompleteRequiresHandoffWithDownstream(t *testing.T) {
 	}
 	o, _ := h.TakeOutcome("r-ho", "impl")
 	out := MergeOutcomeOutputs(nil, o)
-	if out[models.OutputHandoff] == "" || out[models.OutputHandoffSource] != models.HandoffSourceAgent {
+	if out[models.OutputHandoff] == "" || out[models.OutputHandoffSource] != string(models.HandoffSourceAgent) {
 		t.Fatalf("merged outputs = %+v", out)
 	}
 }

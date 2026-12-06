@@ -22,11 +22,11 @@ import (
 const artifactReferencePageSize = 20
 
 type artifactReferenceItem struct {
-	Kind     string `json:"kind"`
-	Target   string `json:"target"`
-	Title    string `json:"title"`
-	FileKind string `json:"fileKind"`
-	Source   string `json:"source,omitempty"`
+	Kind     models.ReferenceKind `json:"kind"`
+	Target   string               `json:"target"`
+	Title    string               `json:"title"`
+	FileKind models.ArtifactKind  `json:"fileKind"`
+	Source   string               `json:"source,omitempty"`
 }
 
 func (s *ArtifactService) searchArtifactReferences(ctx context.Context, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
@@ -125,10 +125,10 @@ func (s *ConversationHistoryService) readArtifactReference(l lang.Tag, ref model
 		return page, errors.New(prompts.Text(l, prompts.ReferenceArtifactMissing, nil))
 	}
 	defer func() { _ = file.Reader.Close() }()
-	page.Artifact = &mcp.ReferenceArtifact{Name: file.Artifact.Name, Kind: file.Artifact.Kind, MIMEType: file.MimeType, Revision: revision,
+	page.Artifact = &mcp.ReferenceArtifact{Name: file.Artifact.Name, Kind: string(file.Artifact.Kind), MIMEType: file.MimeType, Revision: revision,
 		Download: artifactReferenceDownload(ref.ID)}
 	switch file.Artifact.Kind {
-	case "text", "markdown", "json", "yaml", "html":
+	case models.ArtifactKindText, models.ArtifactKindMarkdown, models.ArtifactKindJSON, models.ArtifactKindYAML, models.ArtifactKindHTML:
 		const excerptBytes = 8 << 10
 		data, err := io.ReadAll(io.LimitReader(file.Reader, excerptBytes+1))
 		if err != nil {

@@ -223,7 +223,7 @@ func (s *OnboardingService) requireBaselineAgents(set string) error {
 		if err != nil {
 			return fmt.Errorf("Agent %s: %w", agent.Name, err)
 		}
-		if configuration.Backend != agent.AcpBackend {
+		if configuration.Backend != string(agent.AcpBackend) {
 			return fmt.Errorf("Agent %s: model configuration belongs to another coding tool", agent.Name)
 		}
 	}
@@ -315,10 +315,10 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 			}
 		}
 		backend := selected.Backend
-		tmpl.AcpBackend = backend
+		tmpl.AcpBackend = models.AcpBackend(backend)
 		tmpl.InheritModel = false
 		tmpl.ModelBinding = &modelrouting.Binding{Kind: "configuration", ConfigurationID: selected.ID, ConfigurationIDs: append([]string(nil), configurationIDs...)}
-		tmpl.Layout.ConfigRoot = DefaultConfigRootForBackend(backend)
+		tmpl.Layout.ConfigRoot = DefaultConfigRootForBackend(tmpl.AcpBackend)
 		if strings.TrimSpace(tmpl.Layout.WorkspaceDir) == "" {
 			tmpl.Layout.WorkspaceDir = DefaultWorkspaceDir
 		}
@@ -702,17 +702,17 @@ func applyOnboardingAgentRegion(env map[string]string, backend, region string) {
 		return
 	}
 	switch NormalizeAcpBackend(backend) {
-	case AcpBackendCodeBuddy:
+	case models.AcpBackendCodeBuddy:
 		if region == "" {
 			region = "public"
 		}
 		env[runtime.EnvCodeBuddyRegion] = region
-	case AcpBackendTrae:
+	case models.AcpBackendTrae:
 		if region == "" {
 			region = "intl"
 		}
 		env[runtime.EnvTraeRegion] = region
-	case AcpBackendKimiCode:
+	case models.AcpBackendKimiCode:
 		if region == "" {
 			region = "intl"
 		}

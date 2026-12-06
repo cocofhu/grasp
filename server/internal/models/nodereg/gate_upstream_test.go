@@ -86,7 +86,7 @@ func TestInferArtifactKind_imageAndReadonly(t *testing.T) {
 	}
 	for _, tc := range cases {
 		got := InferArtifactKind(tc.name)
-		if got != tc.wantKind {
+		if string(got) != tc.wantKind {
 			t.Fatalf("%s: kind want %q got %q", tc.name, tc.wantKind, got)
 		}
 		if IsReadonlyArtifactKind(got) != tc.readonly {

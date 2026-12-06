@@ -541,7 +541,7 @@ func filterGlobalRowUsage(row globalTokenUsageRow, q GlobalTokenStatsQuery, sour
 	if st := strings.TrimSpace(q.Status); st != "" && row.status != st {
 		return models.TokenUsage{}, false
 	}
-	if ph := strings.TrimSpace(q.Phase); ph != "" && orDefault(row.phase, models.TokenLedgerPhaseProduction) != ph {
+	if ph := strings.TrimSpace(q.Phase); ph != "" && orDefault(row.phase, string(models.TokenLedgerPhaseProduction)) != ph {
 		return models.TokenUsage{}, false
 	}
 	if wf := strings.TrimSpace(q.WorkflowID); wf != "" && row.workflowID != wf {
@@ -747,8 +747,8 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 		}
 
 		namedAddTo(agg.sources, orDefault(row.source, TokenStatsKindWorkflow), row)
-		namedAddTo(agg.statuses, orDefault(row.status, models.TokenLedgerStatusOK), row)
-		namedAddTo(agg.phases, orDefault(row.phase, models.TokenLedgerPhaseProduction), row)
+		namedAddTo(agg.statuses, orDefault(row.status, string(models.TokenLedgerStatusOK)), row)
+		namedAddTo(agg.phases, orDefault(row.phase, string(models.TokenLedgerPhaseProduction)), row)
 		if row.nodeType != "" {
 			namedAddTo(agg.nodeTypes, row.nodeType, row)
 		}
@@ -797,10 +797,10 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 			if row.nodeID != "" {
 				ra.nodes[row.nodeID] = struct{}{}
 			}
-			if row.status == models.TokenLedgerStatusFailed {
+			if row.status == string(models.TokenLedgerStatusFailed) {
 				ra.failed = true
 			}
-			if row.status == models.TokenLedgerStatusCancelled {
+			if row.status == string(models.TokenLedgerStatusCancelled) {
 				ra.cancelled = true
 			}
 			if row.ts.Before(ra.firstAt) {
@@ -823,8 +823,8 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 			if bu.Filled {
 				ma.filled = true
 			}
-			if bu.Source != "" {
-				ma.source = bu.Source
+			if bu.Source != models.TokenUsageSourceUnset {
+				ma.source = string(bu.Source)
 			}
 			if row.usage.Total() > 0 {
 				agg.modelCost[targetKey] += row.cost * float64(tot) / float64(row.usage.Total())
@@ -862,7 +862,7 @@ func orDefault(v, def string) string {
 }
 
 func isFailedStatus(s string) bool {
-	return s == models.TokenLedgerStatusFailed || s == models.TokenLedgerStatusCancelled
+	return s == string(models.TokenLedgerStatusFailed) || s == string(models.TokenLedgerStatusCancelled)
 }
 
 func namedAddTo(m map[string]*namedAgg, key string, row globalTokenUsageRow) {
@@ -1203,7 +1203,7 @@ func buildTopRuns(cur *globalAgg, unknownAlias string, topN int) []GlobalTokenSt
 			ModelKey: topKey, ModelName: name,
 			Total: it.total, InputTokens: it.input, OutputTokens: it.output,
 			CacheReadTokens: it.cacheRead, CacheWriteTokens: it.cacheWrite,
-			Cost: it.cost, NodeCount: len(it.nodes), Status: status, FirstAt: it.firstAt,
+			Cost: it.cost, NodeCount: len(it.nodes), Status: string(status), FirstAt: it.firstAt,
 		})
 	}
 	return out

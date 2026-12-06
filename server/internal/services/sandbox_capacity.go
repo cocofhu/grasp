@@ -35,7 +35,7 @@ type SandboxCapacity struct {
 // can remain pending after compute is released; an observation error proves
 // neither. This counts API-level allocations, not physical host reclamation.
 func occupiedSandboxes(db *gorm.DB) *gorm.DB {
-	return db.Model(&models.Sandbox{}).Where("status <> ?", "stopped")
+	return db.Model(&models.Sandbox{}).Where("status <> ?", models.SandboxStatusStopped)
 }
 
 func workloadReleasedStatus(status string) bool {
@@ -100,14 +100,14 @@ func (s *SandboxService) reserveSandbox(id uint) (release func(bool), err error)
 		if err := tx.First(&row, id).Error; err != nil {
 			return err
 		}
-		if row.Status != "stopped" {
+		if row.Status != models.SandboxStatusStopped {
 			return nil // the existing resource already owns a slot
 		}
 		if err := s.checkCapacity(tx); err != nil {
 			return err
 		}
-		res := tx.Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, "stopped").
-			Updates(map[string]any{"status": "resuming", "updated_at": time.Now()})
+		res := tx.Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusStopped).
+			Updates(map[string]any{"status": models.SandboxStatusResuming, "updated_at": time.Now()})
 		if res.Error != nil {
 			return res.Error
 		}
@@ -126,8 +126,8 @@ func (s *SandboxService) reserveSandbox(id uint) (release func(bool), err error)
 			if !reserved || keepReservation {
 				return
 			}
-			if err := s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, "resuming").
-				Update("status", "stopped").Error; err != nil {
+			if err := s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusResuming).
+				Update("status", models.SandboxStatusStopped).Error; err != nil {
 				log.Error().Err(err).Uint("sandbox", id).Msg("persist sandbox capacity reservation result")
 			}
 		})

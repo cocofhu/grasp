@@ -125,7 +125,7 @@ func TestFinishNodeReviewConfirmRefreshesHandoff(t *testing.T) {
 	waitRunStatus(t, db, run.ID, "completed")
 
 	sr := latestStateRun(t, eng, run.ID, "impl")
-	if sr.Outputs[models.OutputHandoff] != "复审后:补齐了边界用例" || sr.Outputs[models.OutputHandoffSource] != models.HandoffSourceAgent {
+	if sr.Outputs[models.OutputHandoff] != "复审后:补齐了边界用例" || sr.Outputs[models.OutputHandoffSource] != string(models.HandoffSourceAgent) {
 		t.Fatalf("handoff not refreshed: %+v", sr.Outputs)
 	}
 	if up := p.seenUpstream["test"]; up == nil || up.Text != "复审后:补齐了边界用例" {

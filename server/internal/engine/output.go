@@ -18,6 +18,11 @@ var (
 	artifactRefRE = regexp.MustCompile(`^\{\{artifact\("([^"]+)"\)\}\}$`)
 )
 
+const (
+	cardStatusOK     = "ok"
+	cardStatusFailed = "failed"
+)
+
 type outputSourceRef struct {
 	kind      string // node | artifact | unknown
 	nodeID    string
@@ -116,7 +121,7 @@ const (
 
 func markFailCard(l lang.Tag, card map[string]any, failTitle, reason prompts.Key, args prompts.Args) map[string]any {
 	card["typeTag"] = cardKindFailed
-	card["status"] = "failed"
+	card["status"] = cardStatusFailed
 	card["failTitle"] = prompts.Text(l, failTitle, nil)
 	card["errorReason"] = prompts.Text(l, reason, args)
 	return card
@@ -155,7 +160,7 @@ func (e *Engine) buildOutputCard(c *execCtx, idx int, tmpl string) (map[string]a
 	card := map[string]any{
 		"index":    idx,
 		"template": tmpl,
-		"status":   "ok",
+		"status":   cardStatusOK,
 	}
 
 	switch ref.kind {

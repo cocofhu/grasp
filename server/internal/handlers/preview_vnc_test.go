@@ -14,6 +14,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/gateshare"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -420,14 +421,14 @@ func TestVncClipboardPastesAfterTextIsSet(t *testing.T) {
 func TestPublicTicketPurpose(t *testing.T) {
 	cases := []struct {
 		port      gateshare.PublicPreview
-		requested string
-		want      string
+		requested models.PreviewTicketPurpose
+		want      models.PreviewTicketPurpose
 	}{
-		{gateshare.PublicPreview{Kind: "url", URL: "https://x/", DirectURL: "https://x/"}, "vnc", gateshare.PreviewPurposeAPI},
-		{gateshare.PublicPreview{Kind: "port", Port: 3000}, "api", gateshare.PreviewPurposeVNC},
-		{gateshare.PublicPreview{Kind: "port", Port: 3000, DirectURL: "http://10.0.0.1:3000/"}, "vnc", gateshare.PreviewPurposeVNC},
-		{gateshare.PublicPreview{Kind: "port", Port: 3000, DirectURL: "http://10.0.0.1:3000/"}, "", gateshare.PreviewPurposeVNC},
-		{gateshare.PublicPreview{Kind: "port", Port: 3000, DirectURL: "http://10.0.0.1:3000/"}, "api", gateshare.PreviewPurposeAPI},
+		{gateshare.PublicPreview{Kind: "url", URL: "https://x/", DirectURL: "https://x/"}, "vnc", models.PreviewPurposeAPI},
+		{gateshare.PublicPreview{Kind: "port", Port: 3000}, "api", models.PreviewPurposeVNC},
+		{gateshare.PublicPreview{Kind: "port", Port: 3000, DirectURL: "http://10.0.0.1:3000/"}, "vnc", models.PreviewPurposeVNC},
+		{gateshare.PublicPreview{Kind: "port", Port: 3000, DirectURL: "http://10.0.0.1:3000/"}, "", models.PreviewPurposeVNC},
+		{gateshare.PublicPreview{Kind: "port", Port: 3000, DirectURL: "http://10.0.0.1:3000/"}, "api", models.PreviewPurposeAPI},
 	}
 	for i, c := range cases {
 		if got := publicTicketPurpose(c.port, c.requested); got != c.want {

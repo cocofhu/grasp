@@ -15,9 +15,6 @@ const (
 	OutputHandoff       = "handoff"
 	OutputHandoffSource = "handoff_source"
 
-	HandoffSourceAgent    = "agent"
-	HandoffSourcePlatform = "platform"
-
 	HandoffMaxRunes = 2000
 )
 
@@ -35,8 +32,8 @@ type UpstreamHandoff struct {
 	NodeID string
 	Label  string
 	Text   string
-	Source string
-	Status string // the upstream node's status: completed | failed
+	Source HandoffSource
+	Status NodeRunStatus // the upstream node's status: completed | failed
 }
 
 // HandoffTargets renders in the language of whoever reads the text.

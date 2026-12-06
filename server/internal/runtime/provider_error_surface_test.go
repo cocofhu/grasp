@@ -85,7 +85,7 @@ func TestClarifyFailedOpenMessageUsesFailureKind(t *testing.T) {
 	for _, test := range []struct {
 		text    string
 		kind    models.ReplyFailureKind
-		outcome string
+		outcome models.ReplyOutcome
 		want    bool
 	}{
 		{"Could not connect.", models.ReplyFailureClarifySessionLost, "", true},

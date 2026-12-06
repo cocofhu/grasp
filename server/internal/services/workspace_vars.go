@@ -67,8 +67,8 @@ func sanitizeWorkspaceVars(in []models.WorkspaceVariable) ([]models.WorkspaceVar
 		}
 		seen[n] = struct{}{}
 		v.Name = n
-		if v.Type == "" {
-			v.Type = "string"
+		if v.Type == models.VariableTypeUnset {
+			v.Type = models.VariableTypeString
 		}
 		if v.Value == SecretMask {
 			return nil, ErrSecretPlaceholderOnNewKey
@@ -95,8 +95,8 @@ func mergeWorkspaceVars(existing, incoming []models.WorkspaceVariable) ([]models
 		}
 		seen[n] = struct{}{}
 		v.Name = n
-		if v.Type == "" {
-			v.Type = "string"
+		if v.Type == models.VariableTypeUnset {
+			v.Type = models.VariableTypeString
 		}
 		if isSecretVarPlaceholder(v.Value) {
 			if old, ok := byName[n]; ok {

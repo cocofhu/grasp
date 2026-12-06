@@ -71,5 +71,5 @@ func (h *Handlers) DeletePreviewIssue(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
 }

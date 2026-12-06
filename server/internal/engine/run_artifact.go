@@ -183,7 +183,7 @@ func (e *Engine) SaveRunArtifact(runID, name, content, ifMatch, actor string) (*
 	}
 
 	writer := cur.NodeID
-	if _, err := e.store.Save(runID, writer, norm.Name, cur.Kind, norm.Content); err != nil {
+	if _, err := e.store.Save(runID, writer, norm.Name, string(cur.Kind), norm.Content); err != nil {
 		return nil, err
 	}
 	saved, ok := e.artifactMeta(runID, name)

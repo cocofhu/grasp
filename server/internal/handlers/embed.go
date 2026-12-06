@@ -179,7 +179,7 @@ func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"status":    "active",
+		"status":    models.ShareLinkStateActive,
 		"ticket":    ticket,
 		"runId":     runID,
 		"nodeId":    nodeID,

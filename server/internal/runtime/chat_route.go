@@ -26,7 +26,7 @@ type sandboxToolSwitcher interface {
 // routeBackend keeps the node Agent's tool and binding unless this turn's
 // choice names a different bound group. Same-group model changes stay out of
 // the sandbox fingerprint and are applied with POST /api/model.
-func routeBackend(req NodeReq, fallback AcpBackend, binding *modelrouting.Binding) (AcpBackend, *modelrouting.Binding) {
+func routeBackend(req NodeReq, fallback models.AcpBackend, binding *modelrouting.Binding) (models.AcpBackend, *modelrouting.Binding) {
 	route := req.ChatRoute
 	if route == nil || !route.Set {
 		return fallback, binding
@@ -40,13 +40,13 @@ func routeBackend(req NodeReq, fallback AcpBackend, binding *modelrouting.Bindin
 		return fallback, binding
 	}
 	next := fallback
-	if parsed, err := ParseBackend(route.Backend); err == nil {
+	if parsed, err := ParseBackend(string(route.Backend)); err == nil {
 		next = parsed
 	}
 	return next, modelrouting.ConfigurationReference(want)
 }
 
-func (c *acpProvider) routeTool(req NodeReq) AcpBackend {
+func (c *acpProvider) routeTool(req NodeReq) models.AcpBackend {
 	backend, _ := routeBackend(req, c.backend, c.effectiveAgent(req).ModelBinding)
 	return backend
 }
@@ -329,7 +329,7 @@ func (c *acpProvider) stampRouteExecution(sess *reactSession, route *ChatRoute) 
 	}
 	exec := sess.acp.Execution()
 	if exec == nil {
-		exec = &models.ChatExecution{Backend: string(c.backend)}
+		exec = &models.ChatExecution{Backend: c.backend}
 	}
 	if route == nil || !route.Set {
 		exec.ModelID = strings.TrimSpace(sess.acp.BridgeModel())
@@ -346,8 +346,8 @@ func (c *acpProvider) stampRouteExecution(sess *reactSession, route *ChatRoute) 
 		if id := strings.TrimSpace(route.ConfigurationID); id != "" {
 			exec.ConfigurationID = id
 		}
-		if backend := strings.TrimSpace(route.Backend); backend != "" {
-			exec.Backend = backend
+		if backend := strings.TrimSpace(string(route.Backend)); backend != "" {
+			exec.Backend = models.AcpBackend(backend)
 		}
 	}
 	sess.acp = sess.acp.WithExecution(exec)

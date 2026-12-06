@@ -48,13 +48,13 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
-	purpose := strings.TrimSpace(body.Purpose)
-	if purpose == "" {
-		purpose = gateshare.PreviewPurposeVNC
+	purpose := models.PreviewTicketPurpose(strings.TrimSpace(body.Purpose))
+	if purpose == models.PreviewPurposeUnset {
+		purpose = models.PreviewPurposeVNC
 	}
 	// The remote desktop is the node's sandbox screen and needs no port; the
 	// API proxy serves one registered port.
-	if body.Port == 0 && purpose != gateshare.PreviewPurposeVNC {
+	if body.Port == 0 && purpose != models.PreviewPurposeVNC {
 		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
@@ -93,7 +93,7 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 		"port":      body.Port,
 		"mode":      purpose,
 	}
-	if purpose == gateshare.PreviewPurposeVNC {
+	if purpose == models.PreviewPurposeVNC {
 		out["wsPath"] = "/public/approvals/preview-vnc/ws"
 	} else {
 		out["iframePath"] = fmt.Sprintf("/public/approvals/preview-api/%s/", ticket)
@@ -104,17 +104,17 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 // publicTicketPurpose picks the ticket purpose for a registered port. External
 // URLs only have the API proxy and plain ports only noVNC; IP-direct ports
 // offer both, so the requested purpose wins.
-func publicTicketPurpose(p gateshare.PublicPreview, requested string) string {
+func publicTicketPurpose(p gateshare.PublicPreview, requested models.PreviewTicketPurpose) models.PreviewTicketPurpose {
 	if p.Kind == "url" {
-		return gateshare.PreviewPurposeAPI
+		return models.PreviewPurposeAPI
 	}
 	if strings.TrimSpace(p.DirectURL) == "" {
-		return gateshare.PreviewPurposeVNC
+		return models.PreviewPurposeVNC
 	}
-	if requested == gateshare.PreviewPurposeAPI {
-		return gateshare.PreviewPurposeAPI
+	if requested == models.PreviewPurposeAPI {
+		return models.PreviewPurposeAPI
 	}
-	return gateshare.PreviewPurposeVNC
+	return models.PreviewPurposeVNC
 }
 
 // PublicPreviewVNC lets a share-ticket holder watch the node's sandbox
@@ -127,7 +127,7 @@ func (h *Handlers) PublicPreviewVNC(c *gin.Context) {
 	}
 	ticket := strings.TrimSpace(c.Query("ticket"))
 	claims, ok := h.GateShareTickets.Lookup(ticket)
-	if !ok || claims.Purpose != gateshare.PreviewPurposeVNC {
+	if !ok || claims.Purpose != models.PreviewPurposeVNC {
 		writeError(c, apperr.New(http.StatusUnauthorized, apperr.PreviewTicketInvalid, "invalid ticket", nil))
 		return
 	}
@@ -194,7 +194,7 @@ func (h *Handlers) PublicPreviewAPIProxy(c *gin.Context) {
 	}
 	ticket := strings.TrimSpace(c.Param("ticket"))
 	claims, ok := h.GateShareTickets.Lookup(ticket)
-	if !ok || claims.Purpose != gateshare.PreviewPurposeAPI {
+	if !ok || claims.Purpose != models.PreviewPurposeAPI {
 		writeError(c, apperr.New(http.StatusUnauthorized, apperr.PreviewTicketInvalid, "invalid ticket", nil))
 		return
 	}

@@ -18,9 +18,9 @@ func (s *SandboxService) SetRunRecoveryPreparer(preparer runtime.SandboxRecovery
 
 func (s *SandboxService) prepareRecoveryInputs(row *models.Sandbox) (sandbox.Spec, error) {
 	switch row.Purpose {
-	case "run":
+	case models.SandboxPurposeRun:
 		return s.prepareRunRecoveryInputs(row)
-	case SandboxPurposeSolo:
+	case models.SandboxPurposeSolo:
 	default:
 		return sandbox.Spec{}, fmt.Errorf("unknown sandbox purpose %q", row.Purpose)
 	}

@@ -92,7 +92,7 @@ func (h *Handlers) DeleteSSHKey(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
 }
 
 func (h *Handlers) sshKeyUser(c *gin.Context) (string, bool) {

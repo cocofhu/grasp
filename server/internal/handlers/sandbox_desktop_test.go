@@ -190,7 +190,7 @@ func TestSandboxDesktopSoloOwnerOnly(t *testing.T) {
 	if err := f.db.Create(&session).Error; err != nil {
 		t.Fatal(err)
 	}
-	id := utoa(f.sandbox(t, models.Sandbox{Purpose: services.SandboxPurposeSolo, ThreadID: "solo-desk"}))
+	id := utoa(f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo, ThreadID: "solo-desk"}))
 
 	if w := f.do(http.MethodGet, "/api/sandboxes/"+id+"/desktop", "bob", ""); w.Code != http.StatusNotFound {
 		t.Fatalf("other user status %d", w.Code)
@@ -212,7 +212,7 @@ func TestDesktopClipboardWriterRequiresSoloOwner(t *testing.T) {
 	if err := f.db.Create(&session).Error; err != nil {
 		t.Fatal(err)
 	}
-	id := f.sandbox(t, models.Sandbox{Purpose: services.SandboxPurposeSolo, ThreadID: session.ID})
+	id := f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo, ThreadID: session.ID})
 	row, err := f.h.Sbx.Get(id)
 	if err != nil {
 		t.Fatal(err)
@@ -246,7 +246,7 @@ func TestDesktopClipboardWriterRequiresSoloOwner(t *testing.T) {
 	if _, err := opts.clipboardState(t.Context(), sandbox.DesktopClipboardState{}); err == nil {
 		t.Fatal("clipboard state must reject after the Solo session is removed")
 	}
-	if f.h.desktopClipboardOptions(&models.Sandbox{Purpose: services.SandboxPurposeSolo}, "alice").setClipboard != nil {
+	if f.h.desktopClipboardOptions(&models.Sandbox{Purpose: models.SandboxPurposeSolo}, "alice").setClipboard != nil {
 		t.Fatal("Solo sandbox without a session received a clipboard writer")
 	}
 }

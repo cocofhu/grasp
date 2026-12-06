@@ -34,7 +34,7 @@ func (s *CredentialService) SetCodexLoginHooks(h CodexLoginHooks) {
 
 // codexLoginRow reports whether row is a workspace Codex ChatGPT login.
 func codexLoginRow(row models.Credential) bool {
-	return currentCredential(row) && row.Purpose == "tool_auth" && row.ToolID == "codex" && row.EnvKey == envauth.EnvCodexAuthFile
+	return currentCredential(row) && row.Purpose == models.CredentialPurposeToolAuth && row.ToolID == "codex" && row.EnvKey == envauth.EnvCodexAuthFile
 }
 
 func codexLoginUsable(row models.Credential) bool {
