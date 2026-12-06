@@ -1,9 +1,11 @@
 package cursorsdk
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -336,6 +338,9 @@ func TestReplayDroppedAgainIsReplayedAgain(t *testing.T) {
 }
 
 func TestStopBeforeSendReply(t *testing.T) {
+	old := provider.InterruptGrace
+	provider.InterruptGrace = 100 * time.Millisecond
+	t.Cleanup(func() { provider.InterruptGrace = old })
 	const replay = "slow start\n\nNew message:\n\nnext"
 	for _, tc := range []struct {
 		name, prompt, wantSuffix string
@@ -343,16 +348,22 @@ func TestStopBeforeSendReply(t *testing.T) {
 	}{
 		{name: "context", prompt: "slow start", wantSuffix: replay},
 		{name: "Cancel", prompt: "slow start", wantSuffix: replay, useCancel: true},
-		{name: "send rejected", prompt: "slow start rejected", wantSuffix: "echo:next"},
-		{name: "SDK unresponsive", prompt: "slow start hangs", wantExit: true},
+		{name: "send rejected", prompt: "slow start rejected", wantSuffix: "slow start rejected\n\nNew message:\n\nnext"},
+		{name: "SDK unresponsive", prompt: "slow start hangs", useCancel: true, wantExit: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.wantExit {
-				old := provider.InterruptGrace
-				provider.InterruptGrace = 100 * time.Millisecond
-				t.Cleanup(func() { provider.InterruptGrace = old })
+				old := startGrace
+				startGrace = 100 * time.Millisecond
+				t.Cleanup(func() { startGrace = old })
 			}
 			s, rec := open(t, installFake(t), provider.OpenOptions{})
+			var logs bytes.Buffer
+			if tc.name == "send rejected" {
+				writer := log.Writer()
+				log.SetOutput(&logs)
+				t.Cleanup(func() { log.SetOutput(writer) })
+			}
 			ctx, cancel := context.WithCancel(turnCtx(t))
 			defer cancel()
 			stopped := make(chan error, 1)
@@ -367,6 +378,17 @@ func TestStopBeforeSendReply(t *testing.T) {
 				}
 			} else {
 				cancel()
+			}
+			if !tc.wantExit {
+				// A slow SDK start may outlast the entire interrupt grace.
+				select {
+				case err := <-stopped:
+					t.Fatalf("prompt ended before the send reply: %v", err)
+				case <-time.After(2 * provider.InterruptGrace):
+				}
+				if _, err := s.proc.call(turnCtx(t), map[string]any{"type": "release_start"}); err != nil {
+					t.Fatal(err)
+				}
 			}
 			select {
 			case err := <-stopped:
@@ -391,6 +413,14 @@ func TestStopBeforeSendReply(t *testing.T) {
 			if got := rec.text("agent_message_chunk"); !strings.HasSuffix(got, tc.wantSuffix) {
 				t.Fatalf("next message: %q", got)
 			}
+			if tc.name == "send rejected" {
+				if got := logs.String(); !strings.Contains(got, "send rejected for [redacted]") || strings.Contains(got, "key-test") {
+					t.Fatalf("send rejection diagnostic: %q", got)
+				}
+				if _, err := s.Prompt(turnCtx(t), "third", nil); err != nil || !strings.HasSuffix(rec.text("agent_message_chunk"), "echo:third") {
+					t.Fatalf("rejected input replayed more than once: %v", err)
+				}
+			}
 		})
 	}
 }
@@ -413,5 +443,25 @@ func TestCloseStopsTheBridge(t *testing.T) {
 	case <-s.Done():
 	case <-time.After(5 * time.Second):
 		t.Fatal("bridge still running")
+	}
+}
+
+func TestCloseWaitsForStartingRun(t *testing.T) {
+	s, rec := open(t, installFake(t), provider.OpenOptions{})
+	old := closeGrace
+	closeGrace = 50 * time.Millisecond
+	t.Cleanup(func() { closeGrace = old })
+	ctx := turnCtx(t)
+	stopped := make(chan error, 1)
+	go func() {
+		_, err := s.Prompt(ctx, "slow start close", nil)
+		stopped <- err
+	}()
+	waitFor(t, func() bool { return rec.text("agent_thought_chunk") == "starting" })
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-stopped; !errors.Is(err, context.Canceled) {
+		t.Fatalf("starting run did not finish cancelling before close: %v", err)
 	}
 }
