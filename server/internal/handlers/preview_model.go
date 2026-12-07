@@ -1,15 +1,17 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"slices"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
 )
 
@@ -125,10 +127,10 @@ func (h *Handlers) SoloEmbedModelCatalog(c *gin.Context) {
 	h.writePreviewModelCatalog(c, agent, found)
 }
 
-func (h *Handlers) ownerEmbedUser(token, runID, nodeID string) (string, bool) {
+func (h *Handlers) ownerEmbedUser(ctx context.Context, token, runID, nodeID string) (string, bool) {
 	if h.Embed != nil {
-		claims, ok := h.Embed.LookupSession(token)
-		if ok && claims.Kind == models.EmbedKindSession && claims.RunID == runID && claims.NodeID == nodeID && claims.Username != "" {
+		claims, ok := h.Embed.LookupSession(ctx, token)
+		if ok && claims.Kind == shareapi.EmbedSession && claims.RunID == runID && claims.NodeID == nodeID && claims.Username != "" {
 			return claims.Username, true
 		}
 	}
@@ -138,7 +140,7 @@ func (h *Handlers) ownerEmbedUser(token, runID, nodeID string) (string, bool) {
 // AuthorizeEmbedNode restricts drawer operations to the owner's exact node.
 func (h *Handlers) AuthorizeEmbedNode(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	user, ok := h.ownerEmbedUser(bearer(c.GetHeader("Authorization")), c.Param("id"), c.Param("nodeId"))
+	user, ok := h.ownerEmbedUser(c.Request.Context(), bearer(c.GetHeader("Authorization")), c.Param("id"), c.Param("nodeId"))
 	if !ok {
 		c.Abort()
 		writeLegacyError(c, errEmbedSessionInvalid, "invalid_session", nil)
@@ -237,7 +239,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 	c.JSON(http.StatusOK, choice)
 }
 
-func (h *Handlers) mainPreviewModel(link *models.GateShareLink, sb models.Sandbox) (services.VisitModelChoice, error) {
+func (h *Handlers) mainPreviewModel(link *shareapi.Link, sb models.Sandbox) (services.VisitModelChoice, error) {
 	if sb.Purpose == models.SandboxPurposeSolo {
 		if h.Solo == nil {
 			return services.VisitModelChoice{}, errSoloUnavailable

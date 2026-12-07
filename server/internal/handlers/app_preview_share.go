@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
 	"net/http"
@@ -8,13 +9,13 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/engine"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/services"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
 )
 
@@ -71,7 +72,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 		return
 	}
 	if c.Request.Method == http.MethodDelete {
-		if err := h.GateShare.RevokeAppPreview(runID, nodeID, sb.ID, body.Port, body.ChatMode); err != nil {
+		if err := h.GateShare.AppPreviews.RevokeAppPreview(c.Request.Context(), runID, nodeID, sb.ID, body.Port, body.ChatMode); err != nil {
 			writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.PreviewShareRevokeFailed, "The preview link could not be revoked", nil))
 			return
 		}
@@ -91,7 +92,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 		}
 		iteration = state.Iteration
 	}
-	result, err := h.GateShare.CreateAppPreview(runID, nodeID, sb.ID, body.Port, iteration, body.ChatMode, user, h.shareOrigin(c))
+	result, err := h.GateShare.AppPreviews.CreateAppPreview(c.Request.Context(), runID, nodeID, sb.ID, body.Port, iteration, body.ChatMode, user, h.shareOrigin(c))
 	if err != nil {
 		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.PreviewShareCreateFailed, "The preview link could not be created", nil))
 		return
@@ -123,7 +124,7 @@ func (h *Handlers) appPreviewSandbox(runID, nodeID string, port int) (models.San
 	return models.Sandbox{}, false
 }
 
-func (h *Handlers) sharedAppPreviewSandbox(link *models.GateShareLink) (models.Sandbox, bool) {
+func (h *Handlers) sharedAppPreviewSandbox(link *shareapi.Link) (models.Sandbox, bool) {
 	sb, ok := h.appPreviewSandbox(link.RunID, link.NodeID, link.PreviewPort)
 	if !ok || sb.ID != link.PreviewSandboxID {
 		return models.Sandbox{}, false
@@ -134,7 +135,7 @@ func (h *Handlers) sharedAppPreviewSandbox(link *models.GateShareLink) (models.S
 	return sb, ok
 }
 
-func (h *Handlers) publicAppShare(c *gin.Context) (*models.GateShareLink, models.Sandbox) {
+func (h *Handlers) publicAppShare(c *gin.Context) (*shareapi.Link, models.Sandbox) {
 	if h.GateShare == nil {
 		writeLegacyError(c, errShareUnavailable, "unavailable", nil)
 		return nil, models.Sandbox{}
@@ -144,10 +145,10 @@ func (h *Handlers) publicAppShare(c *gin.Context) (*models.GateShareLink, models
 		return nil, models.Sandbox{}
 	}
 	token := c.GetHeader(headerShareToken)
-	link, ok := h.GateShare.LookupAppPreview(token)
+	link, ok := h.GateShare.AppPreviews.LookupAppPreview(c.Request.Context(), token)
 	if !ok && h.Embed != nil {
-		if claims, found := h.Embed.LookupSession(token); found && claims.Kind == models.EmbedKindAppPreview {
-			link, ok = h.GateShare.LookupAppPreviewByHash(claims.ShareTokenHash)
+		if claims, found := h.Embed.LookupSession(c.Request.Context(), token); found && claims.Kind == shareapi.EmbedAppPreview {
+			link, ok = h.GateShare.AppPreviews.LookupAppPreviewByHash(c.Request.Context(), claims.ShareTokenHash)
 			ok = ok && link.RunID == claims.RunID && link.NodeID == claims.NodeID
 		}
 	}
@@ -174,7 +175,7 @@ func (h *Handlers) PublicAppPreviewOpen(c *gin.Context) {
 		writePublicError(c, errPublicCSRF, nil)
 		return
 	}
-	link, ok := h.GateShare.LookupAppPreview(c.GetHeader(headerShareToken))
+	link, ok := h.GateShare.AppPreviews.LookupAppPreview(c.Request.Context(), c.GetHeader(headerShareToken))
 	if !ok {
 		writeError(c, errShareLinkInactive)
 		return
@@ -188,11 +189,11 @@ func (h *Handlers) PublicAppPreviewOpen(c *gin.Context) {
 		writeError(c, errDirectPreviewUnavailable)
 		return
 	}
-	claims := embed.Claims{
-		Kind: models.EmbedKindAppPreview, RunID: link.RunID, NodeID: link.NodeID,
+	claims := shareapi.EmbedClaims{
+		Kind: shareapi.EmbedAppPreview, RunID: link.RunID, NodeID: link.NodeID,
 		ShareTokenHash: link.TokenHash, GraspOrigin: h.embedGraspOrigin(c),
 	}
-	ticket, exp, err := h.Embed.IssueTicket(claims)
+	ticket, exp, err := h.Embed.IssueTicket(c.Request.Context(), claims)
 	if err != nil {
 		writeError(c, errEmbedTicketFailed)
 		return
@@ -223,8 +224,8 @@ func (h *Handlers) PublicAppPreviewSession(c *gin.Context) {
 		return
 	}
 	ticket := body.Ticket
-	if !h.GateShareTickets.Refresh(ticket, link.TokenHash) {
-		issued, _, err := h.GateShareTickets.Issue(link.TokenHash, link.RunID, link.NodeID, link.PreviewPort, models.PreviewPurposeAPI)
+	if !h.GateShareTickets.Refresh(c.Request.Context(), ticket, link.TokenHash) {
+		issued, _, err := h.GateShareTickets.Issue(c.Request.Context(), link.TokenHash, link.RunID, link.NodeID, link.PreviewPort, shareapi.PurposeAPI)
 		if err != nil {
 			writeLegacyError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.PreviewTicketFailed, "The preview ticket could not be issued", nil), "unavailable", nil)
 			return
@@ -359,12 +360,12 @@ func (h *Handlers) PublicAppPreviewMainChat(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
-func (h *Handlers) activeAppPreviewTicket(claims *gateshare.PreviewTicketClaims) (*models.GateShareLink, models.Sandbox) {
-	if claims == nil || claims.Purpose != models.PreviewPurposeAPI || h.GateShare == nil {
+func (h *Handlers) activeAppPreviewTicket(ctx context.Context, claims *shareapi.PreviewTicket) (*shareapi.Link, models.Sandbox) {
+	if claims == nil || claims.Purpose != shareapi.PurposeAPI || h.GateShare == nil {
 		return nil, models.Sandbox{}
 	}
-	link, err := h.GateShare.LoadLinkByTokenHash(claims.TokenHash)
-	if err != nil || link == nil || link.Kind != models.ShareLinkKindAppPreview ||
+	link, err := h.GateShare.Approval.LoadLinkByTokenHash(ctx, claims.TokenHash)
+	if err != nil || link == nil || link.Kind != shareapi.KindAppPreview ||
 		link.RevokedAt != nil || link.UsedAt != nil || !time.Now().Before(link.ExpiresAt) ||
 		link.RunID != claims.RunID || link.NodeID != claims.NodeID || link.PreviewPort != claims.Port {
 		return nil, models.Sandbox{}

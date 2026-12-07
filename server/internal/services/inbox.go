@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/run/sharefacts"
 	"gorm.io/gorm"
 )
 
@@ -123,7 +124,7 @@ type ClarifyInboxItem struct {
 // ShareLinkKindReview temp link: any Agent node holding a human conversation
 // (clarify dialogue or post-run review).
 func IsShareableReviewSession(node *models.Node) bool {
-	return node != nil && node.Caps.Interactive()
+	return sharefacts.IsShareableReviewSession(node)
 }
 
 // clarifyInboxKind returns the badge semantic for a waiting_human

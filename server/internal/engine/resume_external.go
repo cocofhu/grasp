@@ -4,8 +4,10 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/run/sharefacts"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 )
 
 // ExternalResumeResult is returned after an external share-link decision.
@@ -14,29 +16,29 @@ type ExternalResumeResult struct {
 	Action           string
 	AlreadyProcessed bool
 	Conflict         bool
-	Link             *models.GateShareLink
-	Gate             models.Gate
+	Link             *shareapi.Link
+	Gate             sharefacts.Gate
 }
 
 // ResumeGateExternal consumes a share link (CAS) then resumes the bound human_gate.
 // External confirm and reject both require non-empty name + comment (audit).
-func (e *Engine) ResumeGateExternal(share *gateshare.Service, token, action, comment, externalName string) (*ExternalResumeResult, error) {
+func (e *Engine) ResumeGateExternal(share shareapi.ApprovalLinks, token, action, comment, externalName string) (*ExternalResumeResult, error) {
 	if e.IsHalted() {
 		return nil, errServerHalting
 	}
 	if share == nil {
 		return nil, errors.New("share service unavailable")
 	}
-	lookup, st, err := share.LookupByToken(token)
+	lookup, st, err := share.LookupByToken(e.db.Statement.Context, token)
 	if err != nil || lookup == nil {
 		return nil, gateshare.ErrTokenInvalid
 	}
 	switch st {
-	case models.ShareLinkStateExpired:
+	case shareapi.StateExpired:
 		return &ExternalResumeResult{Status: models.ExternalResumeStatusExpired, Link: &lookup.Link, Gate: lookup.Gate}, gateshare.ErrNotActive
-	case models.ShareLinkStateRevoked:
+	case shareapi.StateRevoked:
 		return &ExternalResumeResult{Status: models.ExternalResumeStatusRevoked, Link: &lookup.Link, Gate: lookup.Gate}, gateshare.ErrNotActive
-	case models.ShareLinkStateUsed:
+	case shareapi.StateUsed:
 		if strings.TrimSpace(lookup.Link.UsedAction) != "" && lookup.Link.UsedAction == action {
 			kind := models.ExternalResumeStatusApproved
 			if gateshare.IsFailAction(action) {
@@ -51,9 +53,9 @@ func (e *Engine) ResumeGateExternal(share *gateshare.Service, token, action, com
 			Status: models.ExternalResumeStatusUsed, Action: lookup.Link.UsedAction, Conflict: lookup.Link.UsedAction != "" && lookup.Link.UsedAction != action,
 			Link: &lookup.Link, Gate: lookup.Gate,
 		}, gateshare.ErrActionConflict
-	case models.ShareLinkStateNone:
+	case shareapi.StateNone:
 		return nil, gateshare.ErrTokenInvalid
-	case models.ShareLinkStateUnset, models.ShareLinkStateActive:
+	case shareapi.StateUnset, shareapi.StateActive:
 	}
 	if lookup.Node == nil || lookup.Node.Type != models.NodeTypeHumanGate {
 		return nil, gateshare.ErrNotHumanGate
@@ -68,12 +70,12 @@ func (e *Engine) ResumeGateExternal(share *gateshare.Service, token, action, com
 	unlock := e.lockResume(lookup.Link.RunID + ":" + lookup.Link.NodeID)
 	defer unlock()
 
-	lookup2, st2, err := share.LookupByToken(token)
+	lookup2, st2, err := share.LookupByToken(e.db.Statement.Context, token)
 	if err != nil || lookup2 == nil {
 		return nil, gateshare.ErrTokenInvalid
 	}
 	lookup = lookup2
-	if st2 == models.ShareLinkStateUsed {
+	if st2 == shareapi.StateUsed {
 		if lookup.Link.UsedAction == action {
 			kind := models.ExternalResumeStatusApproved
 			if gateshare.IsFailAction(action) {
@@ -89,14 +91,14 @@ func (e *Engine) ResumeGateExternal(share *gateshare.Service, token, action, com
 			Link: &lookup.Link, Gate: lookup.Gate,
 		}, gateshare.ErrActionConflict
 	}
-	if st2 != models.ShareLinkStateActive {
+	if st2 != shareapi.StateActive {
 		return &ExternalResumeResult{Status: models.ExternalResumeStatus(st2), Link: &lookup.Link, Gate: lookup.Gate}, gateshare.ErrNotActive
 	}
 	if lookup.Gate.Resolved {
 		return &ExternalResumeResult{Status: models.ExternalResumeStatusUsed, Link: &lookup.Link, Gate: lookup.Gate}, gateshare.ErrActionConflict
 	}
 
-	consumed, usedLink, err := share.ConsumeCAS(lookup.Link.ID, action)
+	consumed, usedLink, err := share.ConsumeCAS(e.db.Statement.Context, lookup.Link.ID, action)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +159,7 @@ func (e *Engine) ResumeGateExternal(share *gateshare.Service, token, action, com
 		// one-shot link remains usable. Do not burn the token on loadCtx / node /
 		// persist errors.
 		if usedLink != nil {
-			_ = share.RollbackConsume(usedLink.ID)
+			_ = share.RollbackConsume(e.db.Statement.Context, usedLink.ID)
 		}
 		return nil, err
 	}
@@ -170,7 +172,7 @@ func (e *Engine) ResumeGateExternal(share *gateshare.Service, token, action, com
 	}, nil
 }
 
-func usedLinkAction(link *models.GateShareLink) string {
+func usedLinkAction(link *shareapi.Link) string {
 	if link == nil {
 		return ""
 	}

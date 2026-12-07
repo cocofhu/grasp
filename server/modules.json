@@ -221,6 +221,7 @@
         "internal/router",
         "internal/artifact/httpapi",
         "internal/artifact/httpapi/transport",
+        "internal/share/httpapi",
         "internal/workspacechanges/httpapi"
       ],
       "routes": [
@@ -296,7 +297,8 @@
       "context": "查询与引导",
       "summary": "门禁与澄清等收件箱查询",
       "paths": [
-        "internal/services/inbox*.go"
+        "internal/services/inbox*.go",
+        "internal/inbox/sharestatus"
       ],
       "routes": [
         "/api/pending-nodes",
@@ -306,6 +308,7 @@
       "deps": [
         "artifact",
         "run",
+        "share",
         "workflow"
       ]
     },
@@ -624,6 +627,8 @@
         "internal/services/effective_caps.go",
         "internal/services/run*.go",
         "internal/run/attribution",
+        "internal/run/sharefacts",
+        "internal/run/shareview",
         "internal/run/workspaceowner"
       ],
       "routes": [
@@ -721,8 +726,14 @@
       "context": "产物、预览与工具",
       "summary": "公开门禁链接和嵌入会话",
       "paths": [
-        "internal/embed",
-        "internal/gateshare"
+        "internal/share",
+        "internal/share/api",
+        "internal/share/internal/embed",
+        "internal/share/internal/links",
+        "internal/share/internal/fixture",
+        "internal/share/internal/store",
+        "internal/share/presentation",
+        "internal/share/schema"
       ],
       "routes": [
         "/api/runs/:id/nodes/:nodeId/embed-ticket",
@@ -746,7 +757,6 @@
       ],
       "deps": [
         "audit",
-        "inbox",
         "run"
       ]
     },
@@ -841,6 +851,7 @@
         "internal/databasetest",
         "internal/mcp/mcptest",
         "internal/sandbox/sandboxtest",
+        "internal/share/sharetest",
         "internal/tokenledger/ledgertest",
         "internal/workspacechanges/workspacechangestest"
       ],

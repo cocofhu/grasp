@@ -2,12 +2,11 @@ package handlers
 
 import (
 	"errors"
-	"github.com/cocofhu/grasp/internal/models"
-	"net/http"
 
-	"github.com/cocofhu/grasp/internal/gateshare"
-
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
+	"net/http"
 )
 
 func (h *Handlers) CreateReviewShareLink(c *gin.Context) {
@@ -17,7 +16,7 @@ func (h *Handlers) CreateReviewShareLink(c *gin.Context) {
 	}
 	var body createShareBody
 	_ = c.ShouldBindJSON(&body)
-	res, err := h.GateShare.CreateReview(c.Param("id"), c.Param("nodeId"), body.TTLTier, body.PermissionPreset, h.shareActor(c), h.shareOrigin(c))
+	res, err := h.GateShare.Review.Create(c.Request.Context(), c.Param("id"), c.Param("nodeId"), body.TTLTier, body.PermissionPreset, h.shareActor(c), h.shareOrigin(c))
 	if err != nil {
 		writeShareErr(c, err)
 		return
@@ -30,7 +29,7 @@ func (h *Handlers) GetReviewShareLink(c *gin.Context) {
 		writeError(c, errShareUnavailable)
 		return
 	}
-	st, err := h.GateShare.StatusReview(c.Param("id"), c.Param("nodeId"))
+	st, err := h.GateShare.Review.Status(c.Request.Context(), c.Param("id"), c.Param("nodeId"))
 	if err != nil && !errors.Is(err, gateshare.ErrReviewNotPending) && !errors.Is(err, gateshare.ErrRunEnded) && !errors.Is(err, gateshare.ErrUsedReadonly) {
 		writeShareErr(c, err)
 		return
@@ -43,7 +42,7 @@ func (h *Handlers) RegenReviewShareLink(c *gin.Context) {
 		writeError(c, errShareUnavailable)
 		return
 	}
-	res, err := h.GateShare.RegenerateReview(c.Param("id"), c.Param("nodeId"), h.shareActor(c), h.shareOrigin(c))
+	res, err := h.GateShare.Review.Regenerate(c.Request.Context(), c.Param("id"), c.Param("nodeId"), h.shareActor(c), h.shareOrigin(c))
 	if err != nil {
 		writeShareErr(c, err)
 		return
@@ -56,9 +55,9 @@ func (h *Handlers) RevokeReviewShareLink(c *gin.Context) {
 		writeError(c, errShareUnavailable)
 		return
 	}
-	if err := h.GateShare.RevokeReview(c.Param("id"), c.Param("nodeId"), h.shareActor(c)); err != nil {
+	if err := h.GateShare.Review.Revoke(c.Request.Context(), c.Param("id"), c.Param("nodeId"), h.shareActor(c)); err != nil {
 		writeShareErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": models.ShareLinkStateRevoked})
+	c.JSON(http.StatusOK, gin.H{"status": shareapi.StateRevoked})
 }

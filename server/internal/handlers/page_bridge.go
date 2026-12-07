@@ -1,23 +1,25 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/embed"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 
+	"github.com/cocofhu/grasp/internal/share"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+
+	// wsWriter serializes writes on a websocket shared by the event loop and
+	// page-bridge frames sent from tool-call goroutines.
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
 )
 
 const wsWriteTimeout = 10 * time.Second
 
-// wsWriter serializes writes on a websocket shared by the event loop and
-// page-bridge frames sent from tool-call goroutines.
 type wsWriter struct {
 	mu   sync.Mutex
 	conn *websocket.Conn
@@ -38,9 +40,9 @@ func sessionTurnOwner(c *gin.Context) string {
 // publicTurnOwner is the page owner behind a share token or drawer token. A
 // drawer minted by a logged-in user belongs to that user, so the same person
 // can chat from the workbench and have the agent act on their preview page.
-func (h *Handlers) publicTurnOwner(token, lane string) string {
+func (h *Handlers) publicTurnOwner(ctx context.Context, token, lane string) string {
 	token = strings.TrimSpace(token)
-	if !embed.IsSessionToken(token) {
+	if !share.IsEmbedSessionToken(token) {
 		owner := pagebridge.TokenOwner("share", token)
 		if owner != "" && lane != "" {
 			owner += ":" + lane
@@ -48,7 +50,7 @@ func (h *Handlers) publicTurnOwner(token, lane string) string {
 		return owner
 	}
 	if h.Embed != nil {
-		if c, ok := h.Embed.LookupSession(token); ok && c.Kind == models.EmbedKindSession {
+		if c, ok := h.Embed.LookupSession(ctx, token); ok && c.Kind == shareapi.EmbedSession {
 			if o := pagebridge.UserOwner(c.Username); o != "" {
 				return o
 			}

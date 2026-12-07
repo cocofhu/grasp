@@ -12,36 +12,15 @@ func TestAllModelsAndComposite(t *testing.T) {
 	if len(ms) < 10 {
 		t.Fatalf("AllModels=%d", len(ms))
 	}
-	foundShare := false
-	foundNonce := false
-	foundTicket := false
 	foundNotifRead := false
 	foundNotifBaseline := false
 	for _, m := range ms {
-		if _, ok := m.(*models.GateShareLink); ok {
-			foundShare = true
-		}
-		if _, ok := m.(*models.GateShareNonce); ok {
-			foundNonce = true
-		}
-		if _, ok := m.(*models.GateSharePreviewTicket); ok {
-			foundTicket = true
-		}
 		if _, ok := m.(*models.NotificationRead); ok {
 			foundNotifRead = true
 		}
 		if _, ok := m.(*models.NotificationBaseline); ok {
 			foundNotifBaseline = true
 		}
-	}
-	if !foundShare {
-		t.Fatal("AllModels missing GateShareLink")
-	}
-	if !foundNonce {
-		t.Fatal("AllModels missing GateShareNonce")
-	}
-	if !foundTicket {
-		t.Fatal("AllModels missing GateSharePreviewTicket")
 	}
 	if !foundNotifRead {
 		t.Fatal("AllModels missing NotificationRead")

@@ -13,12 +13,13 @@ import (
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
+	"github.com/cocofhu/grasp/internal/share/sharetest"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
@@ -292,8 +293,8 @@ func TestVisitorLaneCapPerLink(t *testing.T) {
 
 func TestRetireVisitorLanesOnInvalidation(t *testing.T) {
 	eng, db, p := setupVisitorEngine(t)
-	if err := db.Create(&models.GateShareLink{ID: "link1", TokenHash: "th1", RunID: "r1", NodeID: "p1",
-		ExpiresAt: time.Now().Add(time.Hour)}).Error; err != nil {
+	if err := sharetest.CreateLink(db, &sharetest.Link{ID: "link1", TokenHash: "th1", RunID: "r1", NodeID: "p1",
+		ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	lane := gateshare.VisitorLane("link1", strings.Repeat("c", 32))
@@ -325,8 +326,8 @@ func TestRetireVisitorLanesOnInvalidation(t *testing.T) {
 
 func TestSweepRetiresIdleAndClosedLinks(t *testing.T) {
 	eng, db, p := setupVisitorEngine(t)
-	if err := db.Create(&models.GateShareLink{ID: "link1", TokenHash: "th1", RunID: "r1", NodeID: "p1",
-		ExpiresAt: time.Now().Add(time.Hour)}).Error; err != nil {
+	if err := sharetest.CreateLink(db, &sharetest.Link{ID: "link1", TokenHash: "th1", RunID: "r1", NodeID: "p1",
+		ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	lane := gateshare.VisitorLane("link1", strings.Repeat("d", 32))

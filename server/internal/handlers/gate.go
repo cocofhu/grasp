@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/inbox/sharestatus"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -393,7 +394,7 @@ func (h *Handlers) ListGates(c *gin.Context) {
 	items, total := h.Runs.PendingInboxItems(wf, tags, offset, pg.PageSize)
 	h.attachInboxReplying(items)
 	if h.GateShare != nil {
-		h.GateShare.AttachInboxStatus(items)
+		sharestatus.Attach(c.Request.Context(), h.GateShare.Inbox, items)
 	}
 	c.JSON(http.StatusOK, paginatedResponse(items, total, pg.Page, pg.PageSize))
 }

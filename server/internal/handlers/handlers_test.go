@@ -20,9 +20,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/engine"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
@@ -30,10 +28,13 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/router"
+	"github.com/cocofhu/grasp/internal/run/shareview"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/share"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"github.com/gin-gonic/gin"
@@ -117,30 +118,30 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	eng.SetAuditRecorder(func(rec services.AuditRecord) {
 		auditSvc.Record(rec)
 	})
-	gateShareSvc := gateshare.NewService(db, auditSvc)
-	gateShareTickets := gateshare.NewTicketStore(db)
-	gateShareSessions := gateshare.NewPreviewSessionHub()
-	embedStore := embed.NewStore(db)
-	gateShareSvc.SetEmbedLookup(func(token string) (gateshare.EmbedRef, bool) {
-		c, ok := embedStore.LookupSession(token)
-		if !ok || (c.Kind != models.EmbedKindSession && c.Kind != models.EmbedKindShare) {
-			return gateshare.EmbedRef{}, false
-		}
-		ref := gateshare.EmbedRef{RunID: c.RunID, NodeID: c.NodeID, ExpiresAt: c.ExpiresAt}
-		if c.Kind == models.EmbedKindShare {
-			ref.ShareTokenHash = c.ShareTokenHash
-		}
-		return ref, true
+	runShareView := shareview.New(db)
+	shareModule := share.New(db, share.RunReaders{
+		Runs: runShareView, Gates: runShareView, Reviews: runShareView,
+	}, func(entry share.AuditEntry) {
+		auditSvc.Record(services.AuditRecord{
+			Actor: services.ActorFromUsername(entry.ActorUsername), CallerKind: entry.CallerKind,
+			Action: entry.Action, ResourceType: "gate_share", ResourceID: entry.NodeID,
+			RunID: entry.RunID, NodeID: entry.NodeID, Outcome: models.AuditOutcomeOK,
+			Summary: entry.Summary, Payload: entry.Payload,
+		})
 	})
-	gateShareSvc.SetInvalidationHook(func(tokenHashes []string) {
+	gateShareLinks := shareModule.Links()
+	gateShareTickets := shareModule.Tickets()
+	gateShareSessions := gateshare.NewPreviewSessionHub()
+	embedStore := shareModule.Embedding()
+	shareModule.SetInvalidationHook(func(tokenHashes []string) {
 		for _, th := range tokenHashes {
-			gateShareTickets.InvalidateByTokenHash(th)
+			gateShareTickets.InvalidateByTokenHash(db.Statement.Context, th)
 		}
-		embedStore.InvalidateShare(tokenHashes...)
+		embedStore.InvalidateShare(db.Statement.Context, tokenHashes...)
 		gateShareSessions.KickMany(tokenHashes)
 		eng.RetireVisitorLanesForTokenHashes(tokenHashes)
 	})
-	eng.SetShareRevoker(gateShareSvc)
+	eng.SetShareRevoker(gateShareLinks.Revocations)
 	t.Cleanup(func() {
 		eng.Close()
 		_ = database.Close(db)
@@ -167,8 +168,8 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Issues:            services.NewIssueService(db),
 		Audit:             auditSvc,
 		Onboarding:        services.NewOnboardingService(skills, sharedAgent, wfSvc, services.NewCredentialService(db)),
-		GateShare:         gateShareSvc,
-		GateShareNonces:   gateshare.NewNonceStore(db),
+		GateShare:         gateShareLinks,
+		GateShareNonces:   shareModule.Nonces(),
 		GateShareTickets:  gateShareTickets,
 		GateShareSessions: gateShareSessions,
 		GateShareLimiter:  gateshare.NewIPLimiter(),

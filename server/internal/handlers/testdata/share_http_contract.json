@@ -1,0 +1,250 @@
+{
+  "app_preview_created": {
+    "expiresAt": "<persisted-expiry>",
+    "id": "<persisted-share-id>",
+    "permissionPreset": "react_only",
+    "state": "active",
+    "ttlTier": "24h",
+    "url": "http://example.com/public/approvals/app#t=<share-token>"
+  },
+  "app_preview_embed_session": {
+    "expiresAt": "<persisted-expiry>",
+    "kind": "app-preview",
+    "nodeId": "solo",
+    "runId": "contract-solo-run",
+    "token": "<persisted-session-token>"
+  },
+  "app_preview_inactive": {
+    "code": "share_link_inactive",
+    "error": "share link inactive",
+    "message": "share link inactive"
+  },
+  "app_preview_main_chat_private": {
+    "code": "main_chat_private",
+    "error": "main conversation is private",
+    "message": "main conversation is private"
+  },
+  "app_preview_open": {
+    "directUrl": "http://127.0.0.1:18080/",
+    "expiresAt": "<persisted-expiry>",
+    "nodeId": "solo",
+    "runId": "contract-solo-run",
+    "ticket": "<persisted-ticket>"
+  },
+  "app_preview_revoked": {
+    "ok": true
+  },
+  "app_preview_session": {
+    "agentName": "share-agent",
+    "chatMode": "isolated",
+    "iframePath": "/public/approvals/preview-api/<persisted-preview-ticket>/",
+    "ticket": "<persisted-preview-ticket>"
+  },
+  "embed_csrf": {
+    "code": "csrf",
+    "error": "csrf",
+    "message": "request failed the security check"
+  },
+  "embed_ticket_invalid": {
+    "code": "embed_ticket_invalid",
+    "error": "invalid_ticket",
+    "message": "The preview ticket is invalid or has expired. Reopen the preview"
+  },
+  "gate_active_preview": {
+    "description": "请审阅 page.html，勿泄露内部 URL [redacted]",
+    "expiresAt": "<persisted-expiry>",
+    "kind": "human_gate",
+    "permissionPreset": "react_only",
+    "productKind": "visual",
+    "productName": "page.html",
+    "reactSessionAlive": false,
+    "remainingSec": 0,
+    "status": "active",
+    "title": "审阅视觉稿",
+    "upstream": {
+      "name": "clarified_requirement.json",
+      "title": "外部一次审批"
+    },
+    "upstreamHash": "44ddec2f8b549efeaa01d2318ea5b7aeea12875105d02b3d3b6b40e522b0af1e",
+    "visualHtml": "<html><body><a href=\"#\">x</a><p>ok</p></body></html>",
+    "visualHtmlHash": "80c039e972ac8c99e7edec9911db7a8709af5ba963678b6b972c10bb4e7567e8"
+  },
+  "gate_create": {
+    "expiresAt": "<persisted-expiry>",
+    "id": "<persisted-share-id>",
+    "permissionPreset": "react_only",
+    "state": "active",
+    "ttlTier": "8h",
+    "url": "http://example.com/public/approvals#t=<share-token>"
+  },
+  "gate_management_status": {
+    "canCreate": false,
+    "canManage": true,
+    "expiresAt": "<persisted-expiry>",
+    "hasFail": true,
+    "hasPass": true,
+    "permissionPreset": "react_only",
+    "remainingSec": 0,
+    "state": "active",
+    "ttlTier": "8h"
+  },
+  "gate_preview_with_nonce": {
+    "description": "请审阅 page.html，勿泄露内部 URL [redacted]",
+    "expiresAt": "<persisted-expiry>",
+    "kind": "human_gate",
+    "nonce": "<persisted-nonce>",
+    "permissionPreset": "react_only",
+    "productKind": "visual",
+    "productName": "page.html",
+    "reactSessionAlive": false,
+    "remainingSec": 0,
+    "status": "active",
+    "title": "审阅视觉稿",
+    "upstream": {
+      "name": "clarified_requirement.json",
+      "title": "外部一次审批"
+    },
+    "upstreamHash": "44ddec2f8b549efeaa01d2318ea5b7aeea12875105d02b3d3b6b40e522b0af1e",
+    "visualHtml": "<html><body><a href=\"#\">x</a><p>ok</p></body></html>",
+    "visualHtmlHash": "80c039e972ac8c99e7edec9911db7a8709af5ba963678b6b972c10bb4e7567e8"
+  },
+  "gate_react_only_decision_denied": {
+    "code": "share_decision_denied",
+    "error": "permission_denied",
+    "message": "this link only allows ReAct replies"
+  },
+  "gate_revoked_preview": {
+    "kind": "human_gate",
+    "status": "revoked"
+  },
+  "gate_sparse_preview": {
+    "description": "请审阅 page.html，勿泄露内部 URL [redacted]",
+    "expiresAt": "<persisted-expiry>",
+    "kind": "human_gate",
+    "permissionPreset": "react_only",
+    "productKind": "visual",
+    "productName": "page.html",
+    "reactSessionAlive": false,
+    "remainingSec": 0,
+    "status": "active",
+    "title": "审阅视觉稿",
+    "upstreamHash": "44ddec2f8b549efeaa01d2318ea5b7aeea12875105d02b3d3b6b40e522b0af1e",
+    "visualHtmlHash": "80c039e972ac8c99e7edec9911db7a8709af5ba963678b6b972c10bb4e7567e8"
+  },
+  "management_revoked": {
+    "status": "revoked"
+  },
+  "management_session_required": {
+    "code": "authentication_required",
+    "error": "unauthorized",
+    "message": "unauthorized"
+  },
+  "public_invalid": {
+    "status": "invalid"
+  },
+  "review_active_preview": {
+    "actions": {
+      "confirm": "confirm"
+    },
+    "description": "Agent · 待复审。请审阅脱敏产物后确认并流转。",
+    "dialogue": {
+      "busy": false,
+      "done": false,
+      "epoch": 1,
+      "iteration": 1,
+      "mode": "full",
+      "nodeId": "public-gate",
+      "rows": [
+        {
+          "at": "2025-01-02T11:00:00Z",
+          "id": "i1:0",
+          "outcome": "ok",
+          "phase": "sealed",
+          "rev": 1,
+          "role": "agent",
+          "text": "应用预览已就绪"
+        }
+      ],
+      "seq": 1,
+      "steerable": false,
+      "turns": [],
+      "type": "dialogue"
+    },
+    "expiresAt": "<persisted-expiry>",
+    "interaction": "auto",
+    "kind": "review",
+    "nodeType": "agent",
+    "permissionPreset": "full",
+    "preview": {
+      "directUrl": "http://127.0.0.1:18080/",
+      "kind": "port",
+      "label": "Direct",
+      "mode": "vnc",
+      "port": 18080
+    },
+    "productKind": "app",
+    "productName": "app",
+    "reactSessionAlive": false,
+    "remainingSec": 0,
+    "status": "active",
+    "title": "应用预览",
+    "turns": [
+      {
+        "at": "2025-01-02T11:00:00Z",
+        "role": "agent",
+        "text": "应用预览已就绪"
+      }
+    ],
+    "turnsHash": "d3cb0ea881c743bf9099fda3e2728bd8d603b82717caeeffe35566f48e41e353"
+  },
+  "review_create": {
+    "expiresAt": "<persisted-expiry>",
+    "id": "<persisted-share-id>",
+    "permissionPreset": "full",
+    "state": "active",
+    "ttlTier": "24h",
+    "url": "http://example.com/public/approvals#t=<share-token>"
+  },
+  "review_drawer_session": {
+    "expiresAt": "<persisted-expiry>",
+    "kind": "share",
+    "nodeId": "share-node",
+    "runId": "contract-review",
+    "token": "<persisted-session-token>"
+  },
+  "review_drawer_ticket": {
+    "expiresAt": "<persisted-expiry>",
+    "nodeId": "share-node",
+    "runId": "contract-review",
+    "status": "active",
+    "ticket": "<persisted-ticket>"
+  },
+  "review_management_status": {
+    "canCreate": false,
+    "canManage": true,
+    "expiresAt": "<persisted-expiry>",
+    "hasFail": false,
+    "hasPass": true,
+    "permissionPreset": "full",
+    "remainingSec": 0,
+    "state": "active",
+    "ttlTier": "24h"
+  },
+  "review_revoked_preview": {
+    "kind": "review",
+    "status": "revoked"
+  },
+  "solo_embed_session": {
+    "expiresAt": "<persisted-expiry>",
+    "kind": "solo",
+    "nodeId": "solo",
+    "runId": "contract-solo-run",
+    "token": "<persisted-session-token>"
+  },
+  "solo_embed_ticket": {
+    "expiresAt": "<persisted-expiry>",
+    "nodeId": "solo",
+    "runId": "contract-solo-run",
+    "ticket": "<persisted-ticket>"
+  }
+}

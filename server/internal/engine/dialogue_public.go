@@ -3,8 +3,8 @@ package engine
 import (
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 )
 
 // PublicDialogueRow is a DialogueRow as a share-link viewer sees it: the

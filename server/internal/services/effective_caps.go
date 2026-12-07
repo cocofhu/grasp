@@ -2,6 +2,8 @@ package services
 
 import (
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/run/sharefacts"
+	"github.com/cocofhu/grasp/internal/run/shareview"
 	"gorm.io/gorm"
 )
 
@@ -13,22 +15,7 @@ import (
 // (share links, embed, MCP active-node fallback) so a takeover session
 // behaves exactly like a review node.
 func EffectiveNode(db *gorm.DB, run models.Run, nodeID string) *models.Node {
-	node := run.Graph.FindNode(nodeID)
-	if node == nil || db == nil || node.Caps == nil || node.Caps.Clarify() || node.Caps.Review {
-		return node
-	}
-	var sr models.StateRun
-	if db.Select("id", "iteration", "status", "mode").
-		Where("run_id = ? AND node_id = ?", run.ID, nodeID).
-		Order("iteration desc, id desc").First(&sr).Error != nil {
-		return node
-	}
-	if !models.ManualVisitLive(sr, sr.Iteration) {
-		return node
-	}
-	cp := *node
-	cp.Caps = models.ManualReviewCaps(node.Caps)
-	return &cp
+	return shareview.EffectiveNode(db, sharefacts.Run{ID: run.ID, Status: run.Status, Graph: run.Graph}, nodeID)
 }
 
 // EffectiveNode is the RunService form of services.EffectiveNode.

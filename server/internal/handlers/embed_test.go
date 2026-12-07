@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -227,7 +228,7 @@ func TestEmbedTicketRecordsBrowserOrigin(t *testing.T) {
 	w := httptest.NewRecorder()
 	hn.r.ServeHTTP(w, req)
 	ticket, _ := parseJSON(t, w)["ticket"].(string)
-	c, ok := hn.h.Embed.PeekTicket(ticket)
+	c, ok := hn.h.Embed.PeekTicket(context.Background(), ticket)
 	if !ok || c.GraspOrigin != "http://localhost:5173" {
 		t.Fatalf("peek ok=%v %+v", ok, c)
 	}

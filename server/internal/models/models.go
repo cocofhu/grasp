@@ -1048,7 +1048,7 @@ type PreviewIssue struct {
 }
 
 // AllModels lists all tables in their original migration order.
-func AllModels(ledgerTables, workspaceChangeTables []any) []any {
+func AllModels(ledgerTables, workspaceChangeTables, shareTables []any) []any {
 	return slices.Concat([]any{
 		&Workspace{},
 		&WorkflowDef{}, &WorkflowVersion{}, &Run{}, &StateRun{},
@@ -1060,12 +1060,7 @@ func AllModels(ledgerTables, workspaceChangeTables []any) []any {
 		&Credential{},
 		&ModelConnection{},
 		&ModelConfiguration{},
-		&GateShareLink{},
-		&GateShareVisitorConversation{},
-		&GateShareNonce{},
-		&GateSharePreviewTicket{},
-		&EmbedTicket{},
-		&EmbedSession{},
+	}, shareTables, []any{
 		&NotificationRead{},
 		&NotificationBaseline{},
 		&LiveSession{},
