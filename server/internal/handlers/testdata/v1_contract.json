@@ -1,0 +1,108 @@
+{
+  "started": {
+    "run_id": "<generated-run-id>",
+    "status": "queued"
+  },
+  "unauthorized": {
+    "code": "authentication_required",
+    "message": "unauthorized",
+    "error": "unauthorized"
+  },
+  "workflow_not_found": {
+    "code": "workflow_not_found",
+    "message": "workflow not found",
+    "error": "workflow not found"
+  },
+  "invalid_request_body": {
+    "code": "invalid_request_body",
+    "message": "invalid request body",
+    "error": "invalid request body"
+  },
+  "invalid_trigger": {
+    "code": "run_trigger_invalid",
+    "message": "invalid trigger \"Manual\" (want manual|api)",
+    "error": "invalid trigger \"Manual\" (want manual|api)"
+  },
+  "invalid_tag": {
+    "code": "run_tag_invalid",
+    "message": "invalid run tag",
+    "error": "invalid run tag"
+  },
+  "workflow_not_published": {
+    "code": "workflow_not_published",
+    "message": "workflow not published",
+    "error": "workflow not published"
+  },
+  "input_required": {
+    "code": "run_input_required",
+    "message": "the required input question is missing",
+    "error": "the required input question is missing",
+    "params": {"field": "question"}
+  },
+  "active": {
+    "run_id": "run-contract-active",
+    "status": "waiting_human",
+    "trigger": "manual",
+    "current_node": "in",
+    "sandbox_env": [
+      {"key": "EXAMPLE_PUBLIC", "value": "visible"},
+      {"key": "EXAMPLE_PRIVATE", "value": "****", "secret": true}
+    ]
+  },
+  "completed": {
+    "run_id": "run-contract-complete",
+    "status": "completed",
+    "trigger": "api",
+    "sandbox_env": []
+  },
+  "failed": {
+    "run_id": "run-contract-failed",
+    "status": "failed",
+    "trigger": "api",
+    "sandbox_env": [],
+    "error": "in: fixture failure"
+  },
+  "run_not_found": {
+    "code": "run_not_found",
+    "message": "run not found",
+    "error": "run not found"
+  },
+  "artifacts": [
+    {"artifact_id": "art-contract", "name": "out.md", "kind": "markdown", "size_bytes": 4},
+    {"artifact_id": "art-contract-other", "name": "notes.txt", "kind": "text", "size_bytes": 5}
+  ],
+  "empty_artifacts": [],
+  "artifact_not_found": {
+    "code": "artifact_record_not_found",
+    "message": "artifact not found",
+    "error": "artifact not found"
+  },
+  "invalid_revision": {
+    "code": "artifact_revision_invalid",
+    "message": "The artifact revision must be a positive integer",
+    "error": "invalid_revision"
+  },
+  "revision_not_found": {
+    "code": "artifact_record_not_found",
+    "message": "artifact not found",
+    "error": "artifact_not_found"
+  },
+  "file_unavailable": {
+    "code": "artifact_file_unavailable",
+    "message": "The artifact file is unavailable",
+    "error": "artifact_file_unavailable"
+  },
+  "request_invalid": {
+    "code": "request_invalid",
+    "message": "Bad Request",
+    "error": "Bad Request"
+  },
+  "cancelled": {
+    "status": "cancelled"
+  },
+  "server_halting": {
+    "code": "server_halting",
+    "message": "server is shutting down",
+    "error": "server is shutting down"
+  }
+}
