@@ -1,0 +1,47 @@
+id: opencode
+name: OpenCode
+logo: opencode
+configRoot: /root/.config/opencode
+agentProvider: opencode
+credential:
+  constant: EnvOpenCodeAPIKey
+  environmentKey: GRASP_OPENCODE_API_KEY
+  runtimeKey: OPENCODE_API_KEY
+  defaultKind: api_key
+  allowedKinds: [api_key]
+  secretFilter:
+    - {key: OPENCODE_API_KEY, serverOrder: 11, webOrder: 19}
+capability:
+  order: 5
+  modes: [platform, connection]
+  protocols: [openai-chat-completions, openai-responses, anthropic-messages]
+  transport: exec-json
+  versionConstraint: '>=1.4.1 (platform mode)'
+  adapterState: existing
+  verification: not-run
+  roleNames: [main, fast]
+  evidence:
+    - kind: tool-documentation
+      url: https://opencode.ai/docs/providers/#opencode-zen
+    - kind: tool-documentation
+      url: https://opencode.ai/docs/providers/#custom-provider
+catalog:
+  source: models.dev OpenCode and OpenCode Go catalogs, in that order
+  models: []
+web:
+  credentialOrder: 6
+  authGuideOrder: 5
+  authNote: opencode
+  secret: apiKey
+  launchHead: opencode
+  modelArgument: flag
+sandbox:
+  runtime: opencode-serve
+  binary: opencode
+  protocol: serve
+  process: long-lived
+  authKeys: [OPENCODE_API_KEY, GRASP_OPENCODE_API_KEY, ACP_OPENCODE_API_KEY]
+  installation:
+    method: npm-global
+    package: opencode-ai
+  imageLevel: 3

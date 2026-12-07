@@ -148,6 +148,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | `cmd/gen-configdoc` | 从配置定义生成 `CONFIGURATION.md`，CI 检查是否同步 |
 | `cmd/gen-errcodes` | 从服务端的错误码定义生成前端类型 |
 | `cmd/gen-nodereg` | 从 `nodereg` 生成前端节点清单 |
+| `cmd/gen-codingtools` | 从 `codingtools/` 生成编码工具的服务端、前端和沙箱数据 |
 | `cmd/acpsmoke` | 手动测试沙箱 ACP 客户端 |
 
 ## 新行为放哪里 {#where-new-behavior-goes}
@@ -157,7 +158,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | 加一张表或一个字段 | 在负责该表的模块修改，归属见 `tables`。#1488 落地后还要更新模式快照，由维护者加 `schema-change` 标签。 |
 | 加一个 HTTP 接口 | 所属模块的 handler。#1473 落地后同时更新 `server/openapi.yaml`。 |
 | 加一个跨模块的原子操作 | 编排层的工作单元，按 #1474 登记到 `modules.json` 的 `unitsOfWork`。 |
-| 加一种 Agent 后端 | 见[定义包](#seams)中的 `SEAM.md`。当前入口是 `runtime.ProviderRegistry`，沙箱 `acp-bridge` 还有对应的 provider。 |
+| 加一种编码工具 | 在 `codingtools/` 写一份描述，登记手写的 `modelrouting.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 |
 | 加一个节点类型 | 见[定义包](#seams)中的 `SEAM.md`。当前由 `nodereg` 登记规格、`engine` 执行，前端清单由 `cmd/gen-nodereg` 生成。 |
 | 加一个内置工具 | 在 `mcp/module.go` 组装所属领域的工具。 [内置工具 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/mcp/toolreg/api/SEAM.md) |
 | 加一种 @ 引用来源 | 在 `reference/module.go` 和前端 `referenceSources.ts` 登记。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/reference/api/SEAM.md) |

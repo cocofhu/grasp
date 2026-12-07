@@ -23,7 +23,6 @@ const (
 	EnvCodeBuddyInternet = "CODEBUDDY_INTERNET_ENVIRONMENT"
 	EnvCodeBuddyBaseURL  = "CODEBUDDY_BASE_URL"
 	EnvTraeCLIHost       = "TRAECLI_HOST"
-	EnvTraeCLIToken      = "TRAECLI_PERSONAL_ACCESS_TOKEN"
 
 	CodeBuddyStagingEndpoint = "https://staging-codebuddy.tencent.com"
 	TraeIntlHost             = "https://www.trae.ai"
@@ -57,38 +56,31 @@ func CodeBuddySettingsForEnv(backend models.AcpBackend, env map[string]string) m
 	}
 }
 
+type codingToolDefault struct {
+	configRoot, runtimeLabel string
+}
+
+func codingToolDefaultFor(b models.AcpBackend) codingToolDefault {
+	if options, ok := codingToolDefaults[b]; ok {
+		return options
+	}
+	return codingToolDefaults[models.AcpBackendCursor]
+}
+
 // DefaultConfigRoot returns the protocol default config root for a backend.
 func DefaultConfigRoot(b models.AcpBackend) string {
-	switch NormalizeBackend(string(b)) {
-	case models.AcpBackendClaudeCode:
-		return "/root/.claude"
-	case models.AcpBackendCodeBuddy:
-		return "/root/.codebuddy"
-	case models.AcpBackendTrae:
-		return "/root/.trae"
-	case models.AcpBackendOpenCode:
-		return "/root/.config/opencode"
-	case models.AcpBackendCodex:
-		return "/root/.codex"
-	case models.AcpBackendDeepSeekHarness:
-		return "/root/.dsh"
-	case models.AcpBackendKimiCode:
-		return "/root/.kimi-code"
-	default:
-		return "/root/.cursor"
-	}
+	return codingToolDefaultFor(NormalizeBackend(string(b))).configRoot
 }
 
 // NormalizeBackend returns the trimmed backend when it is a known product
 // backend, or "" when raw is empty or unknown. Use ParseBackend where a missing
 // backend must be reported.
 func NormalizeBackend(raw string) models.AcpBackend {
-	switch b := models.AcpBackend(strings.TrimSpace(raw)); b {
-	case models.AcpBackendCursor, models.AcpBackendClaudeCode, models.AcpBackendCodeBuddy, models.AcpBackendTrae, models.AcpBackendOpenCode, models.AcpBackendCodex, models.AcpBackendDeepSeekHarness, models.AcpBackendKimiCode:
+	b := models.AcpBackend(strings.TrimSpace(raw))
+	if _, ok := codingToolDefaults[b]; ok {
 		return b
-	default:
-		return models.AcpBackendUnset
 	}
+	return models.AcpBackendUnset
 }
 
 // ParseBackend is NormalizeBackend with an error for empty or unknown values;
@@ -119,25 +111,11 @@ type authSpec struct {
 }
 
 func authSpecFor(b models.AcpBackend) authSpec {
-	switch b {
-	case models.AcpBackendClaudeCode:
-		return authSpec{credKey: envauth.EnvClaudeAPIKey, cliKey: "ANTHROPIC_API_KEY"}
-	case models.AcpBackendCodeBuddy:
-		return authSpec{credKey: envauth.EnvCodeBuddyAPIKey, cliKey: "CODEBUDDY_API_KEY"}
-	case models.AcpBackendTrae:
-		return authSpec{credKey: envauth.EnvTraeAPIKey, cliKey: EnvTraeCLIToken}
-	case models.AcpBackendOpenCode:
-		return authSpec{credKey: envauth.EnvOpenCodeAPIKey, cliKey: "OPENCODE_API_KEY"}
-	case models.AcpBackendDeepSeekHarness:
-		return authSpec{credKey: envauth.EnvDeepSeekAPIKey, cliKey: "DEEPSEEK_API_KEY"}
-	case models.AcpBackendKimiCode:
-		return authSpec{credKey: envauth.EnvKimiCodeAPIKey, cliKey: "KIMI_CODE_API_KEY"}
-	case models.AcpBackendCodex:
-		// Slot identity only. The login file is not copied onto a CLI env var.
-		return authSpec{credKey: envauth.EnvCodexAuthFile, cliKey: ""}
-	default:
-		return authSpec{credKey: envauth.EnvCursorAPIKey, cliKey: "CURSOR_API_KEY"}
+	if spec, ok := envauth.ToolAuthFor(string(b)); ok {
+		return authSpec{credKey: spec.EnvironmentKey, cliKey: spec.RuntimeKey}
 	}
+	spec, _ := envauth.ToolAuthFor(string(models.AcpBackendCursor))
+	return authSpec{credKey: spec.EnvironmentKey, cliKey: spec.RuntimeKey}
 }
 
 // SettingsFileExists reports whether settings.json is present at the root of the
@@ -428,22 +406,5 @@ func firstNonEmpty(vals ...string) string {
 
 // AgentRuntimeLabel is the capabilities.agent.runtime string for logging.
 func AgentRuntimeLabel(b models.AcpBackend) string {
-	switch b {
-	case models.AcpBackendClaudeCode:
-		return "claude-stream-json"
-	case models.AcpBackendCodeBuddy:
-		return "codebuddy-stream-json"
-	case models.AcpBackendTrae:
-		return "trae-acp"
-	case models.AcpBackendOpenCode:
-		return "opencode-serve"
-	case models.AcpBackendCodex:
-		return "codex-app-server"
-	case models.AcpBackendDeepSeekHarness:
-		return "dsh-acp"
-	case models.AcpBackendKimiCode:
-		return "kimi-code-acp"
-	default:
-		return "cursor-sdk"
-	}
+	return codingToolDefaultFor(b).runtimeLabel
 }

@@ -227,6 +227,8 @@
       "authGuard.ts",
       "blobMissingCache.ts",
       "clarifyInteractive.ts",
+      "codingToolLogos.ts",
+      "codingTools.ts",
       "compositeText.ts",
       "copyToClipboard.ts",
       "demoScrollbar.ts",
@@ -309,7 +311,7 @@
     "onboarding": 2,
     "run": 78,
     "sandbox": 3,
-    "shared": 42,
+    "shared": 44,
     "solo": 18,
     "workflow": 4,
     "workspace": 6

@@ -21,12 +21,10 @@ import (
 )
 
 const (
-	gitCredentialProviderAliasGitHub       = "github"
-	gitCredentialProviderAliasGh           = "gh"
-	gitCredentialProviderAliasGitlab       = "gitlab"
-	gitCredentialProviderAliasGlab         = "glab"
-	claudeCredentialProviderAliasClaude    = "claude"
-	claudeCredentialProviderAliasAnthropic = "anthropic"
+	gitCredentialProviderAliasGitHub = "github"
+	gitCredentialProviderAliasGh     = "gh"
+	gitCredentialProviderAliasGitlab = "gitlab"
+	gitCredentialProviderAliasGlab   = "glab"
 )
 
 var credentialEnvKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -179,24 +177,7 @@ func defaultCredentialEnvKey(in CredentialInput) string {
 	p := strings.ToLower(strings.TrimSpace(in.Provider))
 	switch t {
 	case models.CredentialTypeAI:
-		switch p {
-		case string(models.AcpBackendCursor):
-			return envauth.EnvCursorAPIKey
-		case claudeCredentialProviderAliasClaude, string(models.AcpBackendClaudeCode), claudeCredentialProviderAliasAnthropic:
-			return envauth.EnvClaudeAPIKey
-		case string(models.AcpBackendCodeBuddy):
-			return envauth.EnvCodeBuddyAPIKey
-		case string(models.AcpBackendTrae):
-			return envauth.EnvTraeAPIKey
-		case string(models.AcpBackendCodex):
-			return envauth.EnvCodexAuthFile
-		case string(models.AcpBackendOpenCode):
-			return envauth.EnvOpenCodeAPIKey
-		case string(models.AcpBackendDeepSeekHarness):
-			return envauth.EnvDeepSeekAPIKey
-		case string(models.AcpBackendKimiCode):
-			return envauth.EnvKimiCodeAPIKey
-		}
+		return envauth.ToolCredentialEnvKey(p)
 	case models.CredentialTypeGit:
 		switch p {
 		case gitCredentialProviderAliasGitHub, gitCredentialProviderAliasGh:

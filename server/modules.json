@@ -648,6 +648,7 @@
       "paths": [
         "cmd/acpsmoke",
         "cmd/doctor",
+        "cmd/gen-codingtools",
         "cmd/gen-configdoc",
         "cmd/gen-errcodes",
         "cmd/gen-nodereg",

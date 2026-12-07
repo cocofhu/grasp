@@ -52,9 +52,9 @@ var registry = map[Name]provider.Provider{
 	// Loads project and user settings (~/.cursor rules and mcp.json), not
 	// plugins or team policy; the session's MCP servers are passed inline.
 	provider.Cursor: cursorsdk.New(cursorsdk.Config{
-		Runtime:    "cursor-sdk",
-		ConfigRoot: "/root/.cursor",
-		AuthEnvFn:  genericAuthEnv("CURSOR_API_KEY", "ACP_CURSOR_API_KEY"),
+		Runtime:    provider.CursorRuntime,
+		ConfigRoot: provider.CursorConfigRoot,
+		AuthEnvFn:  firstAuthEnv(provider.CursorPlatformEnv, provider.CursorAuthKeys()),
 	}),
 	// --- stream-json family (one-shot; primary) ----------------------------
 	// claude: `-p --output-format stream-json --input-format stream-json`,
@@ -65,9 +65,9 @@ var registry = map[Name]provider.Provider{
 	// pair grasp-tool from SANDBOX_INJECT never reaches the tool list.
 	provider.ClaudeCode: streamjson.New(streamjson.Config{
 		AgentName:  provider.ClaudeCode,
-		Bin:        "claude",
-		Runtime:    "claude-stream-json",
-		ConfigRoot: "/root/.claude",
+		Bin:        provider.ClaudeCodeBinary,
+		Runtime:    provider.ClaudeCodeRuntime,
+		ConfigRoot: provider.ClaudeCodeConfigRoot,
 		PromptMode: streamjson.PromptStdinJSON,
 		BaseArgs:   []string{"--verbose", "--strict-mcp-config", "--permission-mode", "bypassPermissions", "--disallowedTools", "AskUserQuestion"},
 		ResumeFlag: "--resume",
@@ -80,14 +80,14 @@ var registry = map[Name]provider.Provider{
 	// Approving-seeded grasp-tool is not wiped to "zero MCP servers".
 	provider.CodeBuddy: streamjson.New(streamjson.Config{
 		AgentName:  provider.CodeBuddy,
-		Bin:        "codebuddy",
-		Runtime:    "codebuddy-stream-json",
-		ConfigRoot: "/root/.codebuddy",
+		Bin:        provider.CodeBuddyBinary,
+		Runtime:    provider.CodeBuddyRuntime,
+		ConfigRoot: provider.CodeBuddyConfigRoot,
 		PromptMode: streamjson.PromptStdinJSON,
 		BaseArgs:   []string{"--verbose", "--strict-mcp-config", "--permission-mode", "bypassPermissions", "--disallowedTools", "AskUserQuestion"},
 		ResumeFlag: "--resume",
 		ModelFlag:  "--model",
-		AuthEnvFn:  genericAuthEnv("CODEBUDDY_API_KEY", "ACP_CODEBUDDY_API_KEY"),
+		AuthEnvFn:  firstAuthEnv(provider.CodeBuddyPlatformEnv, provider.CodeBuddyAuthKeys()),
 	}),
 	// gemini: `-p <prompt> --output-format stream-json`, prompt in argv, `-r`
 	// resume. Tracks the Gemini-family stream-json event schema.
@@ -226,21 +226,25 @@ func antigravityProvider() provider.Provider {
 
 // genericAuthEnv normalizes the first non-empty alias into nativeVar.
 func genericAuthEnv(nativeVar string, aliases ...string) func(env []string) []string {
-	keys := append([]string{nativeVar}, aliases...)
+	return firstAuthEnv(nativeVar, append([]string{nativeVar}, aliases...))
+}
+
+func firstAuthEnv(nativeVar string, keys []string) func(env []string) []string {
 	return func(env []string) []string {
 		return envutil.SetIfEmpty(env, nativeVar, envutil.FirstNonEmpty(keys...))
 	}
 }
 
 func openCodeAuthEnv(env []string) []string {
+	keys := provider.OpenCodeAuthKeys()
 	if envutil.Get(env, "GRASP_OPENCODE_PROVIDER") != "opencode" {
-		return genericAuthEnv("OPENCODE_API_KEY", "GRASP_OPENCODE_API_KEY", "ACP_OPENCODE_API_KEY")(env)
+		return firstAuthEnv(provider.OpenCodePlatformEnv, keys)(env)
 	}
 	// Preserve the selected value so the official adapter can reject malformed
 	// authorization before any config writes; trimming here would hide CR/LF.
-	for _, key := range []string{"OPENCODE_API_KEY", "GRASP_OPENCODE_API_KEY", "ACP_OPENCODE_API_KEY"} {
+	for _, key := range keys {
 		if value := envutil.Get(env, key); value != "" {
-			return envutil.Upsert(env, "OPENCODE_API_KEY", value)
+			return envutil.Upsert(env, provider.OpenCodePlatformEnv, value)
 		}
 	}
 	return env
