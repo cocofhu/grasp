@@ -28,3 +28,14 @@ root under its existing lock and records each turn on the original owner.
 
 Run the connection, skills, attachment and attribution contracts with
 `go test ./internal/services -run 'TestOpenPreviewGuest|TestPreviewGuest'`.
+
+## Solo MCP scope
+
+`BindScope` registers the existing sandbox authorization source on the same
+MCP Host the server uses for workflow tools. Sandbox activates the Solo scope
+after creating its row and before starting the Agent. Teardown releases only
+the Solo namespace. The Solo turn reads and clears questions followed by forms
+from that same Host.
+
+Run the scope lifetime and pending ask contracts with
+`go test ./internal/services -run 'TestSandboxScopes|TestDestroyRunSandboxLeavesWorkflowMCPToEngine|TestSoloReplyKeepsQuestionsRaisedThisTurn'`.
