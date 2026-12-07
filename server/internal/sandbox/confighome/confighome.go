@@ -1,4 +1,4 @@
-package sandbox
+package confighome
 
 import (
 	"embed"
@@ -16,15 +16,6 @@ import (
 
 //go:embed skills_embed
 var skillAssets embed.FS
-
-// HomeBaseDir is the host base directory under which BuildConfigHome
-// materializes per-sandbox config-home trees. Empty = OS temp dir.
-//
-// Set once at startup (from config.Sandbox.WorkDir). On the DinD deployment it
-// MUST resolve to a volume mounted at the same path in both this process's
-// container and the DinD daemon's container, because `docker run -v` resolves
-// the bind-mount source from the daemon's filesystem, not ours.
-var HomeBaseDir string
 
 // ConfigHomeSpec describes how to assemble a per-node config home (e.g.
 // /root/.cursor, /root/.claude) for an ACP backend.
@@ -82,18 +73,18 @@ type MCPServerSpec struct {
 	Env     map[string]string
 }
 
-// BuildConfigHome materializes (rules/, commands/, skills/, mcp.json) to be
+// Build materializes (rules/, commands/, skills/, mcp.json) to be
 // RW bind-mounted into the sandbox at the agent's ConfigRoot, mirroring
 // auto-coder's skill_store layout so the in-container ACP agent natively loads
 // rules/skills and the Agent's declared MCP servers. Returns the host dir
 // (caller removes it).
-func BuildConfigHome(spec ConfigHomeSpec) (string, error) {
-	if HomeBaseDir != "" {
-		if err := os.MkdirAll(HomeBaseDir, 0o755); err != nil {
-			return "", fmt.Errorf("create sandbox work dir %q: %w", HomeBaseDir, err)
+func Build(baseDir string, spec ConfigHomeSpec) (string, error) {
+	if baseDir != "" {
+		if err := os.MkdirAll(baseDir, 0o755); err != nil {
+			return "", fmt.Errorf("create sandbox work dir %q: %w", baseDir, err)
 		}
 	}
-	dir, err := os.MkdirTemp(HomeBaseDir, "grasp-acp-")
+	dir, err := os.MkdirTemp(baseDir, "grasp-acp-")
 	if err != nil {
 		return "", err
 	}
@@ -411,9 +402,12 @@ func embeddedRoot(l lang.Tag) string {
 	return "skills_embed"
 }
 
+//go:embed config_rules/outcome-heading.zh-CN.txt
+var chineseOutcomeRuleHeading string
+
 // outcomeRuleHeadings open the completion-mark section of grasp-tool.md.
 var outcomeRuleHeadings = map[lang.Tag]string{
-	lang.ZH: "## 完成标记",
+	lang.ZH: chineseOutcomeRuleHeading,
 	lang.EN: "## Completion mark",
 }
 

@@ -849,7 +849,8 @@
       "summary": "沙箱网关、SSH 与 WSP 客户端",
       "paths": [
         "internal/sandbox",
-        "internal/sandbox/acp"
+        "internal/sandbox/acp",
+        "internal/sandbox/confighome"
       ],
       "tables": [],
       "deps": []

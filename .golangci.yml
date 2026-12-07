@@ -53,6 +53,7 @@ linters:
             - "${config-path}/server/internal/prompts/*.go"
             - "${config-path}/server/internal/sandbox/*.go"
             - "${config-path}/server/internal/sandbox/acp/*.go"
+            - "${config-path}/server/internal/sandbox/confighome/*.go"
             - "${config-path}/server/internal/services/enums.go"
             - "${config-path}/server/internal/shutdown/*.go"
             - "${config-path}/server/internal/solobackup/*.go"

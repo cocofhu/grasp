@@ -1,4 +1,4 @@
-package sandbox
+package confighome
 
 import (
 	"encoding/json"
@@ -67,9 +67,8 @@ func TestBrowserMCPLaunchRunsCommand(t *testing.T) {
 }
 
 func TestBuildConfigHomeWrapsBrowserMCP(t *testing.T) {
-	HomeBaseDir = ""
 	browser := MCPServerSpec{Name: "chrome-devtools", Command: "chrome-devtools-mcp", Args: []string{"--browser-url=http://127.0.0.1:9222"}}
-	dir, err := BuildConfigHome(ConfigHomeSpec{MCP: []MCPServerSpec{browser}, OpenCode: true, Codex: true})
+	dir, err := Build("", ConfigHomeSpec{MCP: []MCPServerSpec{browser}, OpenCode: true, Codex: true})
 	if err != nil {
 		t.Fatal(err)
 	}

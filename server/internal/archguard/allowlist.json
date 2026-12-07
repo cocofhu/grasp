@@ -51,7 +51,6 @@
   "internal/handlers": "14576: Remaining HTTP routes share one package; extract module handlers and DTOs in #1471 and #1473.",
   "internal/mcp": "7028: Tool families share one host package; migrate them behind the registered seams in #1491.",
   "internal/runtime": "9619: Agent execution adapters and routing are collected in one package; split providers in #1491 and #1496.",
-  "internal/sandbox": "9863: Gateway clients include several transport implementations; establish the sandboxgw boundary in #1472.",
   "internal/services": "26486: Remaining module implementations share the services package until #1472 removes it.",
   "mcp -> LiveSession": "Legacy MCP tools read workflow context and persisted products; use the owning APIs in #1469 and #1472.",
   "mcp -> Run": "Legacy MCP tools read workflow context and persisted products; use the owning APIs in #1469 and #1472.",
