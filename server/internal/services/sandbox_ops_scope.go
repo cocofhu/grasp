@@ -13,6 +13,10 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, 
 	s := newSandboxState(db, mgr, skills, opts, ledger)
 	s.SetCodexLogins(nil)
 	s.launcher = sandboxLaunchAdapter{service: s}
+	s.removeResident = (sandboxops.Remover{
+		LockResident: s.lockSoloRecovery, Load: s.loadRemoval,
+		Gateway: s.Manager, WorkloadReleased: workloadReleasedStatus,
+	}).Remove
 	if host != nil {
 		var agents AgentGetter
 		if skills != nil {

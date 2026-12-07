@@ -52,7 +52,8 @@ export interface paths {
         get: operations["getSandbox"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Remove a sandbox and its recovery points */
+        delete: operations["destroySandbox"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2250,6 +2251,10 @@ export interface components {
         SandboxCapacity: {
             used: number;
             limit: number;
+        };
+        SandboxDestroyResult: {
+            /** @enum {string} */
+            status: "deleted";
         };
         SandboxLogView: {
             content: string;
@@ -4678,6 +4683,50 @@ export interface operations {
             401: components["responses"]["SandboxReadFailure"];
             403: components["responses"]["SandboxReadFailure"];
             404: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    destroySandbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sandbox was removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxDestroyResult"];
+                };
+            };
+            /** @description The sandbox record ID is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The sandbox is missing, busy, or could not complete removal. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            503: components["responses"]["ArtifactServerHalting"];
         };
     };
     getSandboxLog: {

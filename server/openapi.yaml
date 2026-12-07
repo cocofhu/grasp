@@ -100,6 +100,32 @@ paths:
         '401': {$ref: '#/components/responses/SandboxReadFailure'}
         '403': {$ref: '#/components/responses/SandboxReadFailure'}
         '404': {$ref: '#/components/responses/SandboxReadFailure'}
+    delete:
+      operationId: destroySandbox
+      tags: [sandbox]
+      summary: Remove a sandbox and its recovery points
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SandboxReadID'}
+      responses:
+        '200':
+          description: The sandbox was removed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxDestroyResult'}
+        '400':
+          description: The sandbox record ID is invalid.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '409':
+          description: The sandbox is missing, busy, or could not complete removal.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503': {$ref: '#/components/responses/ArtifactServerHalting'}
   /sandboxes/{id}/log:
     get:
       operationId: getSandboxLog
@@ -5925,6 +5951,11 @@ components:
       properties:
         used: {type: integer}
         limit: {type: integer}
+    SandboxDestroyResult:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [deleted]}
     SandboxLogView:
       type: object
       required: [content, live, found]

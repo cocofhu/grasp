@@ -1,5 +1,5 @@
 import { origin, req, wsUrl } from '../httpCore'
-import type { DesktopStatus, SandboxCapacity, SandboxLogView, SandboxView } from '../apiTypes'
+import type { DesktopStatus, SandboxCapacity, SandboxDestroyResult, SandboxLogView, SandboxView } from '../apiTypes'
 
 export const sandboxesClient = {
   sandboxCapacity: () => req<SandboxCapacity>('/sandboxes/capacity'),
@@ -7,7 +7,7 @@ export const sandboxesClient = {
   listSandboxes: () => req<SandboxView[]>('/sandboxes'),
   getSandbox: (id: number) => req<SandboxView>(`/sandboxes/${id}`),
   stopSandbox: (id: number) => req<{ status: string }>(`/sandboxes/${id}/stop`, { method: 'POST' }),
-  destroySandbox: (id: number) => req<{ status: string }>(`/sandboxes/${id}`, { method: 'DELETE' }),
+  destroySandbox: (id: number) => req<SandboxDestroyResult>(`/sandboxes/${id}`, { method: 'DELETE' }),
   cleanupSandboxes: () => req<{ destroyed: number; skipped: number }>('/sandboxes/cleanup', { method: 'POST' }),
   sandboxTerminalWsUrl: (id: number) => wsUrl(`/sandboxes/${id}/terminal`),
   sandboxIdeUrl: (id: number) => `${origin()}/sandbox/${id}/?folder=/root/workspace`,

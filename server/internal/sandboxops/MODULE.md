@@ -72,3 +72,14 @@ configuration directory through those same locked state methods.
 
 Verify the preparation, readiness and reconnect contracts with
 `go test ./internal/services -run 'TestSandboxLaunchPreparedSpec|TestSandboxOnReadySees|TestLiveBinding'`.
+
+## Resident removal
+
+`Remover` holds the same per-resident lock while it archives and releases
+the workload, prunes its recovery points, and asks Sandbox to remove the row.
+Sandbox owns the record and cleanup markers. A failed final row deletion
+keeps the released cleanup record and the existing scope. The Solo hook
+still runs at the original point in teardown.
+
+Verify with
+`go test ./internal/services ./internal/handlers -run 'TestSandboxDeleteFailure|TestM4SandboxDestroyContract'`.

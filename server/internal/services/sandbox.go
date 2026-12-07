@@ -38,12 +38,13 @@ type codexResidentOps interface {
 // SandboxService owns admission, activity, recovery and cleanup for all sandbox purposes.
 // Backend differences are hidden behind the manager; capacity and idle policy are shared.
 type SandboxService struct {
-	db        *gorm.DB
-	mgr       *sandbox.Manager
-	skills    *AgentService
-	soloScope soloSandboxScope
-	launcher  agentLauncher
-	ledger    ledgerapi.Writer
+	db             *gorm.DB
+	mgr            *sandbox.Manager
+	skills         *AgentService
+	soloScope      soloSandboxScope
+	launcher       agentLauncher
+	removeResident func(context.Context, uint) error
+	ledger         ledgerapi.Writer
 	// shared provides workspace files, MCP servers and ordinary environment defaults.
 	shared *SharedAgentService
 
