@@ -110,6 +110,7 @@ func TestShellWithPTYAndBlockedAgentForwarding(t *testing.T) {
 	if err := sess.WindowChange(50, 160); err != nil {
 		t.Fatal(err)
 	}
+	waitUntil(t, "sandbox window-change", func() bool { return h.sandbox.saw("window-change") })
 	_, _ = stdin.Write([]byte("ping"))
 	buf := make([]byte, 4)
 	if _, err := io.ReadFull(stdout, buf); err != nil || string(buf) != "ping" {

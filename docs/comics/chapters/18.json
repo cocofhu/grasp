@@ -9,7 +9,6 @@
       "zh-CN": {
         "title": "E2B 三件套秒懂",
         "summary": "模板图纸、微虚机隔离、快照冻存，秒懂E2B三件套！",
-        "sheet": {"width": 1600, "height": 1232, "panels": [[32, 110, 768, 522], [800, 110, 768, 522], [32, 632, 768, 512], [800, 632, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "切E2B蹦出一堆新词，模板、沙箱、快照我老搞混呀！"]],
           [["Gemini娘", "Template是样板图纸，Sandbox是硬件隔离微虚拟机小电脑喵！"]],
@@ -20,7 +19,6 @@
       "en": {
         "title": "E2B's 3 Core Concepts",
         "summary": "Blueprint template, Firecracker microVM, cryo snapshot—that's the E2B trio!",
-        "sheet": {"width": 1600, "height": 1242, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 532], [800, 622, 768, 532]]},
         "dialogue": [
           [["DeepSeek-chan", "Switching to E2B threw so many terms—I keep mixing Template, Sandbox, and Snapshot!"]],
           [["Gemini-chan", "Template is the blueprint, and Sandbox is a hardware-isolated Firecracker microVM!"]],
@@ -34,7 +32,6 @@
       "zh-CN": {
         "title": "模板锁指纹",
         "summary": "打E2B模板锁死@sha256:底座，杜绝隐形漂移！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "打E2B模板基础镜像写个`:latest`多短，干嘛拖长串`@sha256:`？"]],
           [["Grok娘", "用飘标签，今天好好的明天重打就暗中漂移翻车咯！"]],
@@ -45,7 +42,6 @@
       "en": {
         "title": "Pin E2B Template Base Digests",
         "summary": "Pin E2B template base images with @sha256: to stop silent build drift!",
-        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 512], [800, 623, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", ":latest is so much shorter for prepare-template.py—why drag @sha256: around?"]],
           [["Grok-chan", "Floating tags silently shift—works Monday, breaks Tuesday when you rebuild!"]],
@@ -59,7 +55,6 @@
       "zh-CN": {
         "title": "啥进模板、啥开机下发",
         "summary": "重工具链打进E2B模板，Grasp逻辑开机动态热下发！",
-        "sheet": {"width": 1600, "height": 1234, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 522], [800, 624, 768, 522]]},
         "dialogue": [
           [["DeepSeek娘", "改一行Grasp沙箱逻辑，真要再花十分钟重打E2B模板吗？"]],
           [["GPT娘", "才不用！系统包、语言、Agent CLI和浏览器才打进模板～"]],
@@ -70,7 +65,6 @@
       "en": {
         "title": "Template vs. Hot Delivery",
         "summary": "Bake heavy toolchains into E2B templates; hot-deliver Grasp logic on every boot!",
-        "sheet": {"width": 1600, "height": 1273, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 513], [800, 624, 768, 513]]},
         "dialogue": [
           [["DeepSeek-chan", "Do I really have to wait ten minutes rebuilding E2B templates for one line?"]],
           [["GPT-chan", "Not at all—only OS packages, languages, CLIs, and browsers belong in the template."]],
@@ -84,7 +78,6 @@
       "zh-CN": {
         "title": "模板三名字",
         "summary": "别名打包、云ID落地、网关做映射，换模板只改一行！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "E2B配个模板冒出三个名字，这不是绕口令吗？"]],
           [["Gemini娘", "构建别名是打包外号，服务商模板ID是云端真身份证号喵！"]],
@@ -95,7 +88,6 @@
       "en": {
         "title": "Untangling 3 Template Names",
         "summary": "Alias builds, cloud ID runs, gateway maps—swap templates in one line!",
-        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 768, 523], [800, 110, 768, 523], [32, 633, 768, 512], [800, 633, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Configuring one E2B template needs three different names—is this a riddle?"]],
           [["Gemini-chan", "Build alias is its build nickname; provider template ID is its real cloud ID!"]],
@@ -109,7 +101,6 @@
       "zh-CN": {
         "title": "轻量与云桌面",
         "summary": "网关按profile分流轻量与云桌面，省钱不误重活！",
-        "sheet": {"width": 1600, "height": 1225, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 515], [800, 622, 768, 515]]},
         "dialogue": [
           [["DeepSeek娘", "云桌面要4核8G和30G盘，和轻量模板咋配才不烧钱？"]],
           [["Gemini娘", "别一刀切！在网关按名字和`profile`同时挂好两份模板喵！"]],
@@ -120,7 +111,6 @@
       "en": {
         "title": "Lightweight vs. Cloud Desktop",
         "summary": "Split lightweight and desktop templates by profile—save money without slowing GUI work!",
-        "sheet": {"width": 1600, "height": 1293, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 535], [800, 622, 768, 535]]},
         "dialogue": [
           [["DeepSeek-chan", "Cloud desktop takes 4 vCPU, 8G RAM, 30G disk—how do we avoid burning cash?"]],
           [["Gemini-chan", "Don't go one-size-fits-all! Register both templates by name and profile in gateway!"]],
@@ -134,7 +124,6 @@
       "zh-CN": {
         "title": "模板探针先替你踩雷",
         "summary": "300秒探针验依赖、架构与磁盘，把残缺模板挡在门外！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "模板都打完了，干嘛多花300秒开测试机跑探针耽误上线？"]],
           [["豆包娘", "我是排雷工兵！专验依赖工具、CPU架构和真实可用空间！"]],
@@ -145,7 +134,6 @@
       "en": {
         "title": "Template Probes Catch Mines",
         "summary": "The 300s probe checks deps, arch, and free disk—blocking broken templates early!",
-        "sheet": {"width": 1600, "height": 1272, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 514], [800, 622, 768, 514]]},
         "dialogue": [
           [["DeepSeek-chan", "The template's already built—why waste 300 seconds running a probe VM?"]],
           [["Doubao-chan", "I'm your minesweeper! Checking required tools, CPU arch, and real free disk space!"]],
@@ -159,7 +147,6 @@
       "zh-CN": {
         "title": "探针过了还要真人试跑",
         "summary": "探针验单机健康，真人网页跑对话加预览验全链路！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 545], [801, 110, 767, 545], [32, 655, 769, 479], [801, 655, 767, 479]]},
         "dialogue": [
           [["DeepSeek娘", "探针全绿啦！我现在就通知全公司切进E2B开干！"]],
           [["Claude娘", "慢着！探针只验小电脑自身，网关鉴权和MCP回连还没验！"]],
@@ -170,7 +157,6 @@
       "en": {
         "title": "Probes Plus Real Tests",
         "summary": "Probes check the VM; live web chat and preview verify the whole chain!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 545], [801, 110, 767, 545], [32, 655, 769, 479], [801, 655, 767, 479]]},
         "dialogue": [
           [["DeepSeek-chan", "Probe passed 100%! Ready to tell the whole company to switch to E2B!"]],
           [["Claude-chan", "Hold on! The probe only tests the VM—not gateway auth or MCP callbacks!"]],
@@ -184,7 +170,6 @@
       "zh-CN": {
         "title": "官方云与自建",
         "summary": "公有项目官方云秒连，内网源码必须自托管E2B！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek娘", "买官方E2B Cloud和自家机房自托管，最大区别到底在哪？"]],
           [["千问娘", "官方云填域名和Key最省心，但它摸不到公司内网代码库！"]],
@@ -195,7 +180,6 @@
       "en": {
         "title": "Official Cloud vs. Self-Hosted E2B",
         "summary": "Public repos shine on E2B Cloud; private intranet repos require self-hosted E2B!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Official E2B Cloud vs. self-hosting in our datacenter—what's the real difference?"]],
           [["Qwen-chan", "Official Cloud boots fast with domain and key, but can't reach private Git!"]],
@@ -209,7 +193,6 @@
       "zh-CN": {
         "title": "两把钥匙别填反了",
         "summary": "对内网关密钥、对外E2B Key，填反双双401！",
-        "sheet": {"width": 1600, "height": 1245, "panels": [[32, 110, 768, 535], [800, 110, 768, 535], [32, 645, 768, 512], [800, 645, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "两串密钥我都没抄错呀，怎么Grasp和E2B两边全报401？！"]],
           [["Grok娘", "把酒店房卡当对讲机暗号念咯！E2B API Key是对外跟云要机器的！"]],
@@ -220,7 +203,6 @@
       "en": {
         "title": "Don't Swap Your Two Secrets",
         "summary": "Gateway secret for internal auth, E2B API Key for cloud—swap them and both 401!",
-        "sheet": {"width": 1600, "height": 1280, "panels": [[32, 110, 768, 522], [800, 110, 768, 522], [32, 632, 768, 512], [800, 632, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Zero typos in either key—why are both Grasp and E2B throwing 401?!"]],
           [["Grok-chan", "You mixed up hotel keycard and walkie-talkie! E2B API Key calls the cloud!"]],
@@ -234,7 +216,6 @@
       "zh-CN": {
         "title": "同机共享网络",
         "summary": "E2B网关映本机回环，控制面须同机host直连！",
-        "sheet": {"width": 1600, "height": 1345, "panels": [[32, 110, 769, 594], [801, 110, 767, 594], [32, 704, 769, 553], [801, 704, 767, 553]]},
         "dialogue": [
           [["DeepSeek娘", "`compose.e2b.yaml`干嘛非要控制面和网关同机还用`host`网络？"]],
           [["Kimi娘", "看插排！E2B网关把远端微虚机端口映射到了本机`127.0.0.1`！"]],
@@ -245,7 +226,6 @@
       "en": {
         "title": "Same Host, Shared Network",
         "summary": "E2B gateway maps ports onto 127.0.0.1—keep Grasp on the same host in host mode!",
-        "sheet": {"width": 1600, "height": 1400, "panels": [[32, 110, 769, 581], [801, 110, 767, 581], [32, 691, 769, 573], [801, 691, 767, 573]]},
         "dialogue": [
           [["DeepSeek-chan", "Why does compose.e2b.yaml force Grasp and gateway onto one host in host mode?"]],
           [["Kimi-chan", "Check the power strip! E2B gateway maps remote microVM ports onto local 127.0.0.1!"]],
@@ -259,7 +239,6 @@
       "zh-CN": {
         "title": "放行内网白名单",
         "summary": "自建E2B配内网段白名单并重建，秒通私网Git！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "公司防火墙明明放通了，自托管E2B连内网GitLab咋还是不通？"]],
           [["Grok娘", "别怪防火墙！E2B默认把所有RFC1918私网IP一刀切挡死了！"]],
@@ -270,7 +249,6 @@
       "en": {
         "title": "Whitelist Intranet CIDRs",
         "summary": "Add internal CIDRs to self-hosted E2B orchestrator and recreate to reach private Git!",
-        "sheet": {"width": 1600, "height": 1297, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 539], [800, 622, 768, 539]]},
         "dialogue": [
           [["DeepSeek-chan", "Corporate firewall is open—why still can't self-hosted E2B reach internal GitLab?"]],
           [["Grok-chan", "Don't blame the firewall! E2B blocks every RFC1918 private IP by default!"]],
@@ -284,7 +262,6 @@
       "zh-CN": {
         "title": "回连只开窄门",
         "summary": "公网反代只开3条回连窄门，绝不裸露/api/后台！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "云端E2B要回连`mcp_advertise`，我把整个`8080`挂公网行吧？"]],
           [["Claude娘", "绝不能让`/api/`和登录后台裸奔！反代只开3条窄门！"]],
@@ -295,7 +272,6 @@
       "en": {
         "title": "Open Only 3 Narrow Doors",
         "summary": "Expose only 3 callback paths on your public reverse proxy—never expose /api/!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Cloud E2B needs mcp_advertise—can I just expose all of port 8080 publicly?"]],
           [["Claude-chan", "Never expose /api/ or admin login! Open only three narrow proxy routes!"]],
@@ -309,7 +285,6 @@
       "zh-CN": {
         "title": "空闲倒计时",
         "summary": "360分钟回收仅E2B，从回复结束起算，开网页不续期！",
-        "sheet": {"width": 1600, "height": 1243, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 533], [800, 622, 768, 533]]},
         "dialogue": [
           [["DeepSeek娘", "E2B默认360分钟回收，我一直开网页终端看预览咋还被冻了？！"]],
           [["Grok娘", "从上一轮模型回复结束且无排队那秒起算！"]],
@@ -320,7 +295,6 @@
       "en": {
         "title": "The 360-Minute Idle Clock",
         "summary": "E2B's 360-minute timer starts after the last reply—open browser tabs don't reset it!",
-        "sheet": {"width": 1600, "height": 1311, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 553], [800, 622, 768, 553]]},
         "dialogue": [
           [["DeepSeek-chan", "I kept the preview and web terminal open—why did E2B freeze at 360 minutes?!"]],
           [["Grok-chan", "The clock starts the second the last model reply ends with an empty queue!"]],
@@ -334,7 +308,6 @@
       "zh-CN": {
         "title": "SSH 暂停回收",
         "summary": "内置SSH连本地IDE是唯一续期例外，全断连才重计时！",
-        "sheet": {"width": 1600, "height": 1272, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 560], [800, 624, 768, 560]]},
         "dialogue": [
           [["DeepSeek娘", "我本地VS Code连着敲6小时没跟AI说话，会不会半路冻踢我？！"]],
           [["Kimi娘", "别怕！这是全平台唯一例外，经内置SSH连本地IDE就会暂停计时！"]],
@@ -345,7 +318,6 @@
       "en": {
         "title": "SSH Pauses Auto-Reclaim",
         "summary": "Built-in SSH for local IDEs is the sole keep-alive exception—disconnect to resume timer!",
-        "sheet": {"width": 1600, "height": 1305, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 547], [800, 622, 768, 547]]},
         "dialogue": [
           [["DeepSeek-chan", "I've coded six hours in local VS Code without chatting—will E2B freeze-kick me?!"]],
           [["Kimi-chan", "Relax! Built-in SSH to local IDEs is the one exception that pauses the countdown!"]],
@@ -359,7 +331,6 @@
       "zh-CN": {
         "title": "自动瘦身内存",
         "summary": "E2B闲10分memory_trim清缓存，绝不杀进程！",
-        "sheet": {"width": 1600, "height": 1290, "panels": [[32, 110, 768, 545], [800, 110, 768, 545], [32, 655, 768, 547], [800, 655, 768, 547]]},
         "dialogue": [
           [["DeepSeek娘", "我都勾永不回收了，10分钟后内存咋掉了，杀我后端服务啦？！"]],
           [["海螺娘", "别慌～这是E2B专属`memory_trim`，只清页缓存绝不杀业务进程！"]],
@@ -370,7 +341,6 @@
       "en": {
         "title": "Auto Memory Trim",
         "summary": "E2B memory_trim flushes idle page cache after 10 minutes without killing processes!",
-        "sheet": {"width": 1600, "height": 1314, "panels": [[32, 110, 768, 532], [800, 110, 768, 532], [32, 642, 768, 536], [800, 642, 768, 536]]},
         "dialogue": [
           [["DeepSeek-chan", "I picked never auto-reclaim—why did RAM drop after 10 minutes? Killed my app?!"]],
           [["MiniMax-chan", "Don't panic! E2B's memory_trim only clears page cache—never kills your processes!"]],
@@ -384,7 +354,6 @@
       "zh-CN": {
         "title": "隔夜审批续跑",
         "summary": "审批过夜自动冻眠零费，次日批准秒醒无缝续跑！",
-        "sheet": {"width": 1600, "height": 1240, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 530], [800, 622, 768, 530]]},
         "dialogue": [
           [["DeepSeek娘", "审批过夜沙箱冻住了，明早一点批准会崩吧？"]],
           [["豆包娘", "安心睡大觉！批准一点，Grasp自动把冻结微虚机热唤醒啦！"]],
@@ -395,7 +364,6 @@
       "en": {
         "title": "Overnight Approval Resume",
         "summary": "Overnight approval gates freeze free and hot-wake seamlessly the second you approve!",
-        "sheet": {"width": 1600, "height": 1310, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 550], [800, 624, 768, 550]]},
         "dialogue": [
           [["DeepSeek-chan", "Our sandbox froze overnight waiting for approval—will clicking Approve crash it?!"]],
           [["Doubao-chan", "Sleep easy! Clicking Approve automatically hot-wakes the frozen microVM right up!"]],
@@ -409,7 +377,6 @@
       "zh-CN": {
         "title": "恢复重连网络",
         "summary": "E2B冻得住内存进程，保不住外部TCP长连，须配重连！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "恢复后开发服务还活着，外部数据库咋断了？"]],
           [["Grok娘", "冻得住内存进程，对面数据库可不等你几小时！"]],
@@ -420,7 +387,6 @@
       "en": {
         "title": "Reconnect After Thaw",
         "summary": "E2B freezes memory processes, not remote TCP sockets—always configure auto-reconnect!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "My dev server woke up alive and kicking—why did the external database disconnect?"]],
           [["Grok-chan", "You froze RAM processes fine, but remote databases won't hold the line for hours!"]],
@@ -434,7 +400,6 @@
       "zh-CN": {
         "title": "暂停与多快照",
         "summary": "keep为1走原生暂停，大于1调独立快照并毁原机！",
-        "sheet": {"width": 1600, "height": 1279, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 569], [801, 622, 767, 569]]},
         "dialogue": [
           [["DeepSeek娘", "`solo_backup.keep`填1和填3，不就多留两份还原点，底层一样吧？"]],
           [["Kimi娘", "天差地别！默认`keep: 1`走E2B原生暂停恢复！"]],
@@ -445,7 +410,6 @@
       "en": {
         "title": "Native Pause vs. Multi-Snapshot",
         "summary": "keep: 1 pauses natively; keep > 1 uses Snapshot API and destroys old guests!",
-        "sheet": {"width": 1600, "height": 1236, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 526], [801, 622, 767, 526]]},
         "dialogue": [
           [["DeepSeek-chan", "Changing solo_backup.keep from 1 to 3 just keeps extra pause points, same engine?"]],
           [["Kimi-chan", "Totally different! Default keep: 1 uses native E2B in-place pause and resume!"]],
@@ -459,7 +423,6 @@
       "zh-CN": {
         "title": "快照复活换壳不换魂",
         "summary": "多快照恢复换壳不换魂，开启前必确认支持独立快照API！",
-        "sheet": {"width": 1600, "height": 1257, "panels": [[32, 110, 768, 541], [800, 110, 768, 541], [32, 651, 768, 518], [800, 651, 768, 518]]},
         "dialogue": [
           [["DeepSeek娘", "多快照恢复后E2B实例ID换新的了，Grasp里沙箱ID咋没变？！"]],
           [["Gemini娘", "这叫换壳不换魂！Grasp稳住对外沙箱ID，底层换新实例顶班喵！"]],
@@ -470,7 +433,6 @@
       "en": {
         "title": "New Shell, Same Sandbox Soul",
         "summary": "Multi-snapshot swaps VMs under one stable ID—confirm Snapshot API support first!",
-        "sheet": {"width": 1600, "height": 1286, "panels": [[32, 110, 768, 528], [800, 110, 768, 528], [32, 638, 768, 512], [800, 638, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "After multi-snapshot restore, the E2B instance ID changed—why didn't Grasp's ID?"]],
           [["Gemini-chan", "New shell, same soul! Grasp keeps your Sandbox ID while swapping the underlying VM!"]],
@@ -484,7 +446,6 @@
       "zh-CN": {
         "title": "上线冻融演练",
         "summary": "未提交文件加后台进程冻融实测，字数PID双在才上线！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek娘", "自建E2B看着挺顺，咋100%证明暂停绝不会丢同事未提交代码？"]],
           [["Kimi娘", "别靠祈祷，做冻融演练！先写未提交文件，再起个后台服务！"]],
@@ -495,7 +456,6 @@
       "en": {
         "title": "Pre-Launch Freeze-Thaw Drill",
         "summary": "Freeze-thaw test an uncommitted file plus live PID—ship only when both survive!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Self-hosted E2B feels smooth, but how do I prove pause won't lose uncommitted code?"]],
           [["Kimi-chan", "Skip hoping—run a freeze-thaw drill! Write an uncommitted file and launch a daemon!"]],

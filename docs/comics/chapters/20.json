@@ -9,7 +9,6 @@
       "zh-CN": {
         "title": "一个大池子管所有名额",
         "summary": "max_sandboxes是全局总池，三类任务共用额度！",
-        "sheet": {"width": 1600, "height": 1266, "panels": [[32, 110, 768, 530], [800, 110, 768, 530], [32, 640, 768, 538], [800, 640, 768, 538]]},
         "dialogue": [
           [["DeepSeek娘", "上限设的10，工作流才4个、Solo 4个、调试2个，咋就排队了？！"]],
           [["GLM娘", "它们可不单算！Solo、工作流和Agent对话测试共用这一个大池子！"]],
@@ -20,7 +19,6 @@
       "en": {
         "title": "One Pool Rules All Slots",
         "summary": "max_sandboxes is one global pool—Solo, workflows, and tests share the same quota!",
-        "sheet": {"width": 1600, "height": 1316, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 558], [800, 622, 768, 558]]},
         "dialogue": [
           [["DeepSeek-chan", "Limit is 10—Workflow has 4, Solo 4, Debug 2! Why is #11 already queued?!"]],
           [["GLM-chan", "They don't get separate quotas—Solo, workflows, and agent tests share one global pool!"]],
@@ -34,7 +32,6 @@
       "zh-CN": {
         "title": "还在开机就已经占坑了",
         "summary": "创建中与释放中同样占坑，彻底释放才归还名额防超卖！",
-        "sheet": {"width": 1600, "height": 1258, "panels": [[32, 110, 768, 549], [800, 110, 768, 549], [32, 659, 768, 511], [800, 659, 768, 511]]},
         "dialogue": [
           [["DeepSeek娘", "上限是10，正跑着的明明才9间，怎么第10个任务就开始排队了？！"]],
           [["Grok娘", "别光数`Running`！看角落里是不是有正在创建中或释放中的？"]],
@@ -45,7 +42,6 @@
       "en": {
         "title": "Booting Already Claims a Slot",
         "summary": "Creating and releasing sandboxes hold quota too—slots free only after full teardown!",
-        "sheet": {"width": 1600, "height": 1313, "panels": [[32, 110, 768, 536], [800, 110, 768, 536], [32, 646, 768, 531], [800, 646, 768, 531]]},
         "dialogue": [
           [["DeepSeek-chan", "Limit is 10 with only 9 Running—why is task #10 already queued?!"]],
           [["Grok-chan", "Don't just count Running! Check for sandboxes still creating or releasing in the corner!"]],
@@ -59,7 +55,6 @@
       "zh-CN": {
         "title": "不回收的沙箱咋算容量",
         "summary": "常驻加余量定上限，配「下班不用点停止」防僵尸占坑！",
-        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 768, 545], [800, 110, 768, 545], [32, 655, 768, 490], [800, 655, 768, 490]]},
         "dialogue": [
           [["DeepSeek娘", "大家用Docker或勾永不回收，`max_sandboxes`咋定？"]],
           [["GLM娘", "按常驻固定名额加高峰并发余量来估上限！"]],
@@ -70,7 +65,6 @@
       "en": {
         "title": "Sizing Non-Reclaiming Pools",
         "summary": "Size for resident slots plus burst buffer—click Stop after work!",
-        "sheet": {"width": 1600, "height": 1253, "panels": [[32, 110, 768, 545], [800, 110, 768, 545], [32, 655, 768, 510], [800, 655, 768, 510]]},
         "dialogue": [
           [["DeepSeek-chan", "On Docker or never-reclaim E2B, how should I size max_sandboxes?"]],
           [["GLM-chan", "Estimate resident fixed rooms plus peak burst headroom to set your cap!"]],
@@ -84,7 +78,6 @@
       "zh-CN": {
         "title": "调低容量上限",
         "summary": "调低max_sandboxes零强杀，新任务排队降载！",
-        "sheet": {"width": 1600, "height": 1229, "panels": [[32, 110, 769, 519], [801, 110, 767, 519], [32, 629, 769, 512], [801, 629, 767, 512]]},
         "dialogue": [
           [["DeepSeek娘", "正跑着15间沙箱，我把上限降到10，会不会立刻强杀5位同事的活？！"]],
           [["海螺娘", "放心吧，Grasp温柔得很，绝不会强杀任何正在运行的沙箱呢～"]],
@@ -95,7 +88,6 @@
       "en": {
         "title": "Lowering Limits Gently",
         "summary": "Lowering max_sandboxes never kills live rooms—new starts queue until load drains!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "15 sandboxes are live—will dropping max_sandboxes to 10 instantly kill 5 teammates' work?!"]],
           [["MiniMax-chan", "Don't worry—Grasp is super gentle and never force-kills any live sandbox!"]],
@@ -109,7 +101,6 @@
       "zh-CN": {
         "title": "内存怎么估",
         "summary": "普通Web 4G起步，云桌面与重编译直接8G起步！",
-        "sheet": {"width": 1600, "height": 1352, "panels": [[32, 110, 768, 556], [800, 110, 768, 556], [32, 666, 768, 598], [800, 666, 768, 598]]},
         "dialogue": [
           [["DeepSeek娘", "不就写写网页吗？给1 GiB内存刚跑`vite build`咋就OOM崩了？！"]],
           [["GLM娘", "普通Web建议4 GiB起步，K8s默认也是4096 MiB！"]],
@@ -120,7 +111,6 @@
       "en": {
         "title": "How Much RAM Per Sandbox?",
         "summary": "Web dev starts at 4 GiB; cloud desktops and heavy builds need 8 GiB+!",
-        "sheet": {"width": 1600, "height": 1297, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 585], [800, 624, 768, 585]]},
         "dialogue": [
           [["DeepSeek-chan", "It's just a web app—why did 1 GiB RAM OOM-crash during vite build?!"]],
           [["GLM-chan", "Start regular web dev at 4 GiB—K8s defaults to 4096 MiB too!"]],
@@ -134,7 +124,6 @@
       "zh-CN": {
         "title": "容量满咋腾坑",
         "summary": "严禁硬docker rm -f，去沙箱页文明归档腾坑！",
-        "sheet": {"width": 1600, "height": 1239, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 529], [800, 622, 768, 529]]},
         "dialogue": [
           [["DeepSeek娘", "急着发版容量满啦！我直接上宿主机`docker rm -f`砍几个容器腾坑！"]],
           [["Claude娘", "住手！硬`rm -f`会把同事未提交的代码剁碎，去Grasp沙箱页！"]],
@@ -145,7 +134,6 @@
       "en": {
         "title": "Freeing Slots the Safe Way",
         "summary": "Never run docker rm -f—reclaim slots safely via Grasp's Sandboxes page!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Slots are full before release! Let me docker rm -f a few host containers!"]],
           [["Claude-chan", "Drop the axe! Force-removing destroys uncommitted code—use the Grasp Sandboxes page!"]],
@@ -159,7 +147,6 @@
       "zh-CN": {
         "title": "归档甩五目录",
         "summary": "归档自动排除五大再生缓存目录，瘦身提速恢复重装！",
-        "sheet": {"width": 1600, "height": 1246, "panels": [[32, 110, 768, 522], [800, 110, 768, 522], [32, 632, 768, 526], [800, 632, 768, 526]]},
         "dialogue": [
           [["DeepSeek娘", "停止归档咋把`node_modules`、`.venv`等五个目录全扔了？！"]],
           [["海螺娘", "替你瘦身呢！这五个全是动辄数GB的可再生依赖缓存呀～"]],
@@ -170,7 +157,6 @@
       "en": {
         "title": "Archives Drop 5 Bloated Caches",
         "summary": "Stop-archives strip 5 regenerable cache dirs—90% smaller, just re-run install on resume!",
-        "sheet": {"width": 1600, "height": 1322, "panels": [[32, 110, 768, 530], [800, 110, 768, 530], [32, 640, 768, 546], [800, 640, 768, 546]]},
         "dialogue": [
           [["DeepSeek-chan", "Why did Stop-archiving throw away node_modules, .venv, and three other folders?!"]],
           [["MiniMax-chan", "Putting your archive on a diet! Those five are multi-GB regenerable dependency caches!"]],
@@ -184,7 +170,6 @@
       "zh-CN": {
         "title": "冷停止后啥不会回来",
         "summary": "冷停仅归档工作区，进程内存与区外目录不保留！",
-        "sheet": {"width": 1600, "height": 1294, "panels": [[32, 110, 768, 554], [800, 110, 768, 554], [32, 664, 768, 542], [800, 664, 768, 542]]},
         "dialogue": [
           [["DeepSeek娘", "恢复后代码全在，可我装的`~/.vscode-server`插件和后台服务咋没了？"]],
           [["Kimi娘", "冷停止搬家只打包`/root/workspace`工作区里的文件！"]],
@@ -195,7 +180,6 @@
       "en": {
         "title": "What Cold Stop Leaves Behind",
         "summary": "Cold stop archives /root/workspace only—live RAM and outside dirs don't persist!",
-        "sheet": {"width": 1600, "height": 1321, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 562], [800, 623, 768, 562]]},
         "dialogue": [
           [["DeepSeek-chan", "My code came back fine, so where did my ~/.vscode-server plugins and daemon go?"]],
           [["Kimi-chan", "Cold-stop moving boxes ONLY pack files inside /root/workspace!"]],
@@ -209,7 +193,6 @@
       "zh-CN": {
         "title": "超限不删现场",
         "summary": "超4 GiB上限或校验失败即中止，归档不成绝不删现场！",
-        "sheet": {"width": 1600, "height": 1235, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 524], [800, 623, 768, 524]]},
         "dialogue": [
           [["DeepSeek娘", "5 GiB超了4 GiB归档上限，我的沙箱被删了吧？！"]],
           [["豆包娘", "快看！东西全都在呢，一根头发都没少！"]],
@@ -220,7 +203,6 @@
       "en": {
         "title": "Over-Limit Never Wipes Your Room",
         "summary": "Exceeding 4 GiB or failing verification aborts cleanly—failed archives never delete sandboxes!",
-        "sheet": {"width": 1600, "height": 1303, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 544], [800, 623, 768, 544]]},
         "dialogue": [
           [["DeepSeek-chan", "5 GiB weights blew the 4 GiB cap—did Grasp delete my sandbox?!"]],
           [["Doubao-chan", "Look inside! Every single file is still sitting right there untouched!"]],
@@ -234,7 +216,6 @@
       "zh-CN": {
         "title": "归档进 S3",
         "summary": "S3给4权8M直传，MinIO必开path_style！",
-        "sheet": {"width": 1600, "height": 1308, "panels": [[32, 110, 768, 579], [800, 110, 768, 579], [32, 689, 768, 531], [800, 689, 768, 531]]},
         "dialogue": [
           [["DeepSeek娘", "切S3/MinIO/COS/OSS存归档，直接开桶管理员全权限省事吧？"]],
           [["Claude娘", "别乱给全权！最小权限只要Put、Get、Delete和中止分片四项！"]],
@@ -245,7 +226,6 @@
       "en": {
         "title": "Archiving to S3 Safely",
         "summary": "Give S3 4 minimal perms for 8 MiB streaming; enable path_style for MinIO!",
-        "sheet": {"width": 1600, "height": 1259, "panels": [[32, 110, 768, 543], [800, 110, 768, 543], [32, 653, 768, 518], [800, 653, 768, 518]]},
         "dialogue": [
           [["DeepSeek-chan", "Moving archives to S3/MinIO/COS/OSS—just hand it full bucket-admin rights, right?"]],
           [["Claude-chan", "Skip admin rights! Only grant Put, Get, Delete, and AbortMultipartUpload!"]],
@@ -259,7 +239,6 @@
       "zh-CN": {
         "title": "S3 不存附件",
         "summary": "S3只存工作区归档，本地blobs_root必同备！",
-        "sheet": {"width": 1600, "height": 1302, "panels": [[32, 110, 768, 536], [800, 110, 768, 536], [32, 646, 768, 568], [800, 646, 768, 568]]},
         "dialogue": [
           [["DeepSeek娘", "归档都上S3了，服务器本地盘彻底不用备了吧？"]],
           [["千问娘", "重大避坑警报！S3只存工作区归档，根本不存聊天附件和产物！"]],
@@ -270,7 +249,6 @@
       "en": {
         "title": "S3 Doesn't Store Attachments",
         "summary": "S3 stores workspace archives only—always back up local storage.blobs_root too!",
-        "sheet": {"width": 1600, "height": 1357, "panels": [[32, 110, 768, 523], [800, 110, 768, 523], [32, 633, 768, 588], [800, 633, 768, 588]]},
         "dialogue": [
           [["DeepSeek-chan", "Archives are on S3 now—I can finally shut off local server disk backups, right?"]],
           [["Qwen-chan", "Huge trap! S3 ONLY holds workspace archives—never chat attachments or artifacts!"]],
@@ -284,7 +262,6 @@
       "zh-CN": {
         "title": "三大数据库选型",
         "summary": "单机轻装选SQLite，集群多副本上MySQL或PG！",
-        "sheet": {"width": 1600, "height": 1274, "panels": [[32, 110, 768, 583], [800, 110, 768, 583], [32, 693, 768, 493], [800, 693, 768, 493]]},
         "dialogue": [
           [["DeepSeek娘", "SQLite、MySQL、PostgreSQL都支持，咱到底该翻哪位的牌子？"]],
           [["Kimi娘", "按体量一秒定！单机试用或小团队选SQLite，单文件零运维最爽！"]],
@@ -295,7 +272,6 @@
       "en": {
         "title": "Picking Among 3 Databases",
         "summary": "Start simple with single-file SQLite; choose MySQL or PostgreSQL for HA clusters!",
-        "sheet": {"width": 1600, "height": 1274, "panels": [[32, 110, 768, 540], [800, 110, 768, 540], [32, 650, 768, 488], [800, 650, 768, 488]]},
         "dialogue": [
           [["DeepSeek-chan", "SQLite, MySQL, and PostgreSQL are all supported—which one should we pick?"]],
           [["Kimi-chan", "Easy pick by scale! Single-node trials or small teams love zero-ops single-file SQLite!"]],
@@ -309,7 +285,6 @@
       "zh-CN": {
         "title": "严禁混用一库",
         "summary": "Grasp与网关均有sandboxes表，严禁混用！",
-        "sheet": {"width": 1600, "height": 1244, "panels": [[32, 110, 768, 534], [800, 110, 768, 534], [32, 644, 768, 512], [800, 644, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "申一个库省事，让Grasp和网关共用`grasp`库行吧？"]],
           [["Grok娘", "绝对禁止！俩服务各自都有同名`sandboxes`表，结构不同混用必炸！"]],
@@ -320,7 +295,6 @@
       "en": {
         "title": "Never Share One Database",
         "summary": "Both Grasp and gateway have sandboxes tables—always use two separate DBs and accounts!",
-        "sheet": {"width": 1600, "height": 1287, "panels": [[32, 110, 768, 521], [800, 110, 768, 521], [32, 631, 768, 520], [800, 631, 768, 520]]},
         "dialogue": [
           [["DeepSeek-chan", "One database ticket is simpler—can Grasp and gateway share the same grasp DB?"]],
           [["Grok-chan", "Hard no! Both services own a sandboxes table with different schemas—sharing blows up!"]],
@@ -334,7 +308,6 @@
       "zh-CN": {
         "title": "库与附件同备",
         "summary": "数据库与blobs_root须同时间点成套备，防裂图！",
-        "sheet": {"width": 1600, "height": 1314, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 604], [800, 622, 768, 604]]},
         "dialogue": [
           [["DeepSeek娘", "我把数据库和附件备份错开两小时跑，不抢磁盘IO多机智呀！"]],
           [["Kimi娘", "错出时空裂痕啦！2点账本配4点附件盘，全变库里有号盘无图！"]],
@@ -345,7 +318,6 @@
       "en": {
         "title": "Snapshot DB and Blobs Together",
         "summary": "Snapshot your DB and storage.blobs_root at the exact same time to prevent broken images!",
-        "sheet": {"width": 1600, "height": 1349, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 591], [800, 622, 768, 591]]},
         "dialogue": [
           [["DeepSeek-chan", "I scheduled DB at 2 AM and blobs at 4 AM—clever, right?"]],
           [["Kimi-chan", "Time rift! A 2 AM DB plus 4 AM blobs causes missing images!"]],
@@ -359,7 +331,6 @@
       "zh-CN": {
         "title": "救命备份六件",
         "summary": "库、附件、归档、主密钥、配置与网关六件必齐备！",
-        "sheet": {"width": 1600, "height": 1257, "panels": [[32, 110, 768, 548], [800, 110, 768, 548], [32, 658, 768, 511], [800, 658, 768, 511]]},
         "dialogue": [
           [["DeepSeek娘", "万一机房真起火，手里必须攥哪几样，才能在新机100%满血复活？"]],
           [["Kimi娘", "先收上层三件数据：Grasp库、`blobs_root`和本地或S3工作区归档！"]],
@@ -370,7 +341,6 @@
       "en": {
         "title": "The 6 Lifesaving Backups",
         "summary": "Keep all 6: DB, blobs, archives, master key, profiles_root, and gateway DB & configs!",
-        "sheet": {"width": 1600, "height": 1292, "panels": [[32, 110, 768, 535], [800, 110, 768, 535], [32, 645, 768, 511], [800, 645, 768, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "If the datacenter burns down, what exact backups guarantee 100% full recovery?"]],
           [["Kimi-chan", "Top tray holds three data pillars: Grasp DB, blobs_root, and local or S3 archives!"]],
@@ -384,7 +354,6 @@
       "zh-CN": {
         "title": "主密钥绝不换",
         "summary": "GRASP_SECRETS_KEY 只备份，绝不轮换！",
-        "sheet": {"width": 1600, "height": 1237, "panels": [[32, 110, 769, 515], [801, 110, 767, 515], [32, 625, 769, 524], [801, 625, 767, 524]]},
         "dialogue": [
           [["DeepSeek娘", "每季度换一次`GRASP_SECRETS_KEY`，倍儿安全吧？"]],
           [["Claude娘", "快住手！那是全库模型与Git凭据的加密主密钥！"]],
@@ -395,7 +364,6 @@
       "en": {
         "title": "Never Rotate the Master Key",
         "summary": "GRASP_SECRETS_KEY: back it up safely, never rotate it!",
-        "sheet": {"width": 1600, "height": 1225, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 515], [801, 622, 767, 515]]},
         "dialogue": [
           [["DeepSeek-chan", "Rotating GRASP_SECRETS_KEY every quarter makes security super tight, right?"]],
           [["Claude-chan", "STOP! That master key encrypts every single model API key and Git credential!"]],
@@ -409,7 +377,6 @@
       "zh-CN": {
         "title": "显式主密钥",
         "summary": "生产或外部库必显式配GRASP_SECRETS_KEY！",
-        "sheet": {"width": 1600, "height": 1235, "panels": [[32, 110, 769, 535], [801, 110, 767, 535], [32, 645, 769, 502], [801, 645, 767, 502]]},
         "dialogue": [
           [["DeepSeek娘", "本地SQLite没配主密钥跑得欢，切`production`咋就翻脸罢工了？！"]],
           [["Kimi娘", "非生产配SQLite会自动生成`secrets.key`，方便本地尝鲜！"]],
@@ -420,7 +387,6 @@
       "en": {
         "title": "Explicit Master Key in Prod",
         "summary": "Always set GRASP_SECRETS_KEY explicitly in production or with external databases!",
-        "sheet": {"width": 1600, "height": 1289, "panels": [[32, 110, 769, 535], [801, 110, 767, 535], [32, 645, 769, 508], [801, 645, 767, 508]]},
         "dialogue": [
           [["DeepSeek-chan", "Local SQLite booted fine with no key—why did production mode refuse to start?!"]],
           [["Kimi-chan", "Non-prod with SQLite quietly auto-generates secrets.key for easy local trials!"]],
@@ -434,7 +400,6 @@
       "zh-CN": {
         "title": "恢复后图全裂",
         "summary": "恢复裂图查blobs_root：核路径权限、同点还原！",
-        "sheet": {"width": 1600, "height": 1272, "panels": [[32, 110, 768, 526], [800, 110, 768, 526], [32, 636, 768, 548], [800, 636, 768, 548]]},
         "dialogue": [
           [["DeepSeek娘", "能登录聊天字都在，怎么历史截图全`blob:`裂图404，备份坏啦？！"]],
           [["Grok娘", "备份没坏！只恢库、漏拷或挂错`blobs_root`了！"]],
@@ -445,7 +410,6 @@
       "en": {
         "title": "Fixing Broken Images After Restore",
         "summary": "Broken images after restore? Verify storage.blobs_root path, permissions, and timestamp!",
-        "sheet": {"width": 1600, "height": 1300, "panels": [[32, 110, 768, 519], [800, 110, 768, 519], [32, 629, 768, 535], [800, 629, 768, 535]]},
         "dialogue": [
           [["DeepSeek-chan", "Login and text restored fine, but every image is blob: 404—is our backup corrupt?!"]],
           [["Grok-chan", "Backup isn't corrupt! You restored the DB, then forgot or mis-mounted blobs_root!"]],
@@ -459,7 +423,6 @@
       "zh-CN": {
         "title": "五步灾备演练",
         "summary": "净机五步实测登录、查图、调模型、新建、恢归档才算真备份！",
-        "sheet": {"width": 1600, "height": 1255, "panels": [[32, 110, 768, 525], [800, 110, 768, 525], [32, 635, 768, 532], [800, 635, 768, 532]]},
         "dialogue": [
           [["DeepSeek娘", "备份脚本连跑一年零报错，这下总能高枕无忧躺平了吧？"]],
           [["Kimi娘", "没还原验过等于薛定谔备份！干净机走五步！"]],
@@ -470,7 +433,6 @@
       "en": {
         "title": "The 5-Step DR Restore Drill",
         "summary": "Verify login, blobs, model call, new task, and archive restore on a clean host!",
-        "sheet": {"width": 1600, "height": 1295, "panels": [[32, 110, 768, 545], [800, 110, 768, 545], [32, 655, 768, 552], [800, 655, 768, 552]]},
         "dialogue": [
           [["DeepSeek-chan", "Our backup script ran green for 365 straight days—safe to kick back forever, right?"]],
           [["Kimi-chan", "Untested backups are Schrödinger's backups! Run all five checks on a clean host!"]],
@@ -484,7 +446,6 @@
       "zh-CN": {
         "title": "维护重启前发全员广播",
         "summary": "重启前广播全员git push或停止归档，不丢代码！",
-        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 523], [801, 622, 767, 523]]},
         "dialogue": [
           [["DeepSeek娘", "今晚10点宿主机重启停五分钟，提前通知啥不挨骂？"]],
           [["豆包娘", "绝别静默重启！发全员广播，不然全员提刀找你！"]],
@@ -495,7 +456,6 @@
       "en": {
         "title": "Broadcast Before Host Reboots",
         "summary": "Before host reboots, broadcast loud: git push upstream or click Stop to archive!",
-        "sheet": {"width": 1600, "height": 1288, "panels": [[32, 110, 769, 518], [801, 110, 767, 518], [32, 628, 769, 524], [801, 628, 767, 524]]},
         "dialogue": [
           [["DeepSeek-chan", "Host kernel reboot tonight at 10 PM takes five minutes—what should I announce?"]],
           [["Doubao-chan", "Never reboot silently! Broadcast teamwide unless you want an angry mob!"]],

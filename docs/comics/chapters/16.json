@@ -9,7 +9,6 @@
       "zh-CN": {
         "title": "架构四大件",
         "summary": "Web、控制面、网关、沙箱四大件，各司其职不串岗！",
-        "sheet": {"width": 1600, "height": 1267, "panels": [[32, 110, 768, 525], [800, 110, 768, 525], [32, 635, 768, 544], [800, 635, 768, 544]]},
         "dialogue": [
           [["DeepSeek娘", "部署架构听着就困，Grasp到底有几个零件呀？"]],
           [["Gemini娘", "就四件！Web前台、Grasp大脑、网关物业和沙箱工位！"]],
@@ -20,7 +19,6 @@
       "en": {
         "title": "The 4 Core Components",
         "summary": "Web, Control Plane, Gateway, and Sandbox—four roles, zero overlap!",
-        "sheet": {"width": 1600, "height": 1278, "panels": [[32, 110, 768, 545], [800, 110, 768, 545], [32, 655, 768, 535], [800, 655, 768, 535]]},
         "dialogue": [
           [["DeepSeek-chan", "Deploy diagrams make me sleepy—how many pieces does Grasp actually have?"]],
           [["Gemini-chan", "Just four! Web UI, Grasp brain, Gateway property manager, and Sandbox desks!"]],
@@ -34,7 +32,6 @@
       "zh-CN": {
         "title": "谁决定下一步往哪走",
         "summary": "AI只管交作业，流程走向全由服务端FSM铁面裁决！",
-        "sheet": {"width": 1600, "height": 1225, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 515], [800, 622, 768, 515]]},
         "dialogue": [
           [["DeepSeek娘", "下一步进测试还是打回，难道由沙箱AI拍脑袋定？"]],
           [["Claude娘", "哪能让考生自批卷子！全由Grasp控制面FSM裁决！"]],
@@ -45,7 +42,6 @@
       "en": {
         "title": "Who Calls the Next Step?",
         "summary": "AI submits work; the server-side FSM strictly rules every workflow transition!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Does the sandbox AI just guess whether to test or reject next?"]],
           [["Claude-chan", "Never let students grade themselves! Grasp's server FSM makes every call!"]],
@@ -59,7 +55,6 @@
       "zh-CN": {
         "title": "一条消息的奇幻漂流",
         "summary": "控制面落库、WSP/1达8765、桥接喂工具，三跳直达！",
-        "sheet": {"width": 1600, "height": 1225, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 515], [800, 622, 768, 515]]},
         "dialogue": [
           [["DeepSeek娘", "网页敲回车发指令，倒几趟车才能送到Claude Code？"]],
           [["Gemini娘", "三跳直达！先进Grasp落库，再走`WSP/1`奔`8765`！"]],
@@ -70,7 +65,6 @@
       "en": {
         "title": "One Message's 3-Hop Journey",
         "summary": "Save in control plane, ride WSP/1 to 8765, bridge to tool—three clean hops!",
-        "sheet": {"width": 1600, "height": 1245, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 535], [800, 622, 768, 535]]},
         "dialogue": [
           [["DeepSeek-chan", "When I hit Enter in chat, how many hops reach Claude Code?"]],
           [["Gemini-chan", "Three hops! Save in Grasp DB, then ride WSP/1 straight to port 8765!"]],
@@ -84,7 +78,6 @@
       "zh-CN": {
         "title": "沙箱网关",
         "summary": "sandbox-gateway解耦底座，换云像换插头！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek娘", "Grasp自己调Docker不行吗，干嘛多塞个网关赚差价？"]],
           [["千问娘", "这叫解耦！大脑只喊开房，底层四类云全由网关按驱动搞定！"]],
@@ -95,7 +88,6 @@
       "en": {
         "title": "Why Use a Sandbox Gateway?",
         "summary": "sandbox-gateway decouples infrastructure—switching clouds is just swapping a plug!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Why can't Grasp call Docker directly instead of adding a gateway middleman?"]],
           [["Qwen-chan", "Decoupling! The brain just asks for a room; gateway drivers handle all four clouds!"]],
@@ -109,7 +101,6 @@
       "zh-CN": {
         "title": "产物是怎么送回来的",
         "summary": "单次令牌配MCP回传，产物自动分版本不串门！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek娘", "AI在沙箱写完文档，Grasp咋秒收还自动分版本？"]],
           [["Claude娘", "开机领专属令牌，调`grasp-tool` MCP按Run回传！"]],
@@ -120,7 +111,6 @@
       "en": {
         "title": "How Artifacts Return Home",
         "summary": "Run-scoped tokens plus MCP callback auto-version artifacts with zero mix-ups!",
-        "sheet": {"width": 1600, "height": 1276, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 517], [800, 623, 768, 517]]},
         "dialogue": [
           [["DeepSeek-chan", "How does Grasp grab sandbox docs instantly and auto-version them?"]],
           [["Claude-chan", "Each boot gets a run-scoped token and uploads via grasp-tool MCP!"]],
@@ -134,7 +124,6 @@
       "zh-CN": {
         "title": "网页咋做到实时直播",
         "summary": "工具事件按回合落库，前端只做订阅与断线重同步！",
-        "sheet": {"width": 1600, "height": 1234, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 524], [800, 622, 768, 524]]},
         "dialogue": [
           [["豆包娘", "狂按F5刷新日志都没丢，浏览器偷偷存本地缓存啦？"]],
           [["Kimi娘", "哪靠浏览器硬扛！沙箱实时回传，服务端按回合落库！"]],
@@ -145,7 +134,6 @@
       "en": {
         "title": "How Live Streaming Works",
         "summary": "Tool events persist per turn on the server; browsers only subscribe and resync!",
-        "sheet": {"width": 1600, "height": 1308, "panels": [[32, 110, 768, 518], [800, 110, 768, 518], [32, 628, 768, 544], [800, 628, 768, 544]]},
         "dialogue": [
           [["Doubao-chan", "I mashed F5 nonstop and didn't lose one log—secret browser cache?"]],
           [["Kimi-chan", "Not the browser! Sandboxes stream back, and the server persists every turn!"]],
@@ -159,7 +147,6 @@
       "zh-CN": {
         "title": "大模型流量走哪条路",
         "summary": "模型流量由沙箱直发API，部署先保沙箱网络通！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 541], [801, 110, 767, 541], [32, 651, 769, 483], [801, 651, 767, 483]]},
         "dialogue": [
           [["DeepSeek娘", "浏览器明明通这个模型API，怎么进沙箱就超时连不上？"]],
           [["Grok娘", "路线全猜反！请求是沙箱内编码工具直发模型接口！"]],
@@ -170,7 +157,6 @@
       "en": {
         "title": "Where Model Traffic Goes",
         "summary": "Model traffic goes straight from sandboxes to the API—verify sandbox egress first!",
-        "sheet": {"width": 1600, "height": 1283, "panels": [[32, 110, 769, 541], [801, 110, 767, 541], [32, 651, 769, 496], [801, 651, 767, 496]]},
         "dialogue": [
           [["DeepSeek-chan", "My browser reaches the model API fine—why does the sandbox time out?"]],
           [["Grok-chan", "Totally backwards! Coding tools inside the sandbox call the model API directly!"]],
@@ -184,7 +170,6 @@
       "zh-CN": {
         "title": "四类沙箱怎么挑",
         "summary": "Docker快、K8s融集群、E2B硬隔离、AGS省心！",
-        "sheet": {"width": 1600, "height": 1253, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 543], [800, 622, 768, 543]]},
         "dialogue": [
           [["DeepSeek娘", "Docker、K8s、E2B、腾讯云AGS都能开沙箱，咋分啊？"]],
           [["千问娘", "Docker单机快，K8s吃现成集群，AGS托管拎包跑！"]],
@@ -195,7 +180,6 @@
       "en": {
         "title": "Picking Among 4 Sandboxes",
         "summary": "Docker for speed, K8s for clusters, E2B for hard isolation, AGS for hands-off!",
-        "sheet": {"width": 1600, "height": 1244, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 534], [800, 622, 768, 534]]},
         "dialogue": [
           [["DeepSeek-chan", "Docker, K8s, E2B, Tencent AGS—how do I tell these four apart?"]],
           [["Qwen-chan", "Docker is fast solo, K8s fits clusters, and AGS runs turnkey managed!"]],
@@ -209,7 +193,6 @@
       "zh-CN": {
         "title": "团队后端选型",
         "summary": "集群、隔离、内网、预算四把尺，一量定下沙箱方案！",
-        "sheet": {"width": 1600, "height": 1225, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 515], [800, 622, 768, 515]]},
         "dialogue": [
           [["DeepSeek娘", "下午就要交部署方案，团队选沙箱后端按啥标准不背锅？"]],
           [["千问娘", "别拍脑袋，用四把尺！先量有无现成K8s，再量安全隔离！"]],
@@ -220,7 +203,6 @@
       "en": {
         "title": "Choosing Your Team Backend",
         "summary": "Measure cluster, isolation, intranet, and budget—four rulers pick your backend!",
-        "sheet": {"width": 1600, "height": 1289, "panels": [[32, 110, 768, 531], [800, 110, 768, 531], [32, 641, 768, 512], [800, 641, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Proposal's due today—how do I pick a sandbox backend without regrets?"]],
           [["Qwen-chan", "Don't guess—use four rulers! First check existing K8s and security isolation!"]],
@@ -234,7 +216,6 @@
       "zh-CN": {
         "title": "运行时热包",
         "summary": "重环境留镜像、轻逻辑走热包，秒级下发免重打！",
-        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 523], [800, 622, 768, 523]]},
         "dialogue": [
           [["DeepSeek娘", "每次改点沙箱控制脚本，都得重打好几个GB大镜像吗？"]],
           [["GPT娘", "哪用受那罪！大镜像只留OS、工具链和CLI这些重家伙～"]],
@@ -245,7 +226,6 @@
       "en": {
         "title": "Hot Runtime Bundles",
         "summary": "Keep heavy tools in the image; ship light Grasp logic via hot runtime bundles!",
-        "sheet": {"width": 1600, "height": 1224, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 514], [800, 622, 768, 514]]},
         "dialogue": [
           [["DeepSeek-chan", "Every tiny sandbox script tweak means rebuilding a multi-GB image?!"]],
           [["GPT-chan", "No way—the heavy image only keeps the OS, toolchains, and CLIs."]],
@@ -259,7 +239,6 @@
       "zh-CN": {
         "title": "新版镜像不能单飞",
         "summary": "新版镜像靠控制面下发运行时包，绝不能单飞！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek娘", "啥情况！单独`docker run`新版沙箱镜像，咋秒退报1？"]],
           [["Grok娘", "没喂奶呗！`grasp-bootstrap.sh`开机要拉运行时包！"]],
@@ -270,7 +249,6 @@
       "en": {
         "title": "New Images Can't Fly Solo",
         "summary": "New sandbox images pull their runtime bundle from Grasp—never run them solo!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Whoa! Why did standalone docker run on the new image instantly exit 1?"]],
           [["Grok-chan", "You didn't feed it! grasp-bootstrap.sh needs the runtime bundle at boot!"]],
@@ -284,7 +262,6 @@
       "zh-CN": {
         "title": "两个网址别混为一谈",
         "summary": "浏览器走公网，沙箱回连认准mcp_advertise！",
-        "sheet": {"width": 1600, "height": 1232, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 521], [800, 623, 768, 521]]},
         "dialogue": [
           [["DeepSeek娘", "公网域名和`mcp_advertise`都是Grasp网址，填一样省事吧？"]],
           [["千问娘", "跨网就抓瞎！公网给浏览器走大门，沙箱常在私网绕不回！"]],
@@ -295,7 +272,6 @@
       "en": {
         "title": "Don't Mix Up Two URLs",
         "summary": "Browsers take the public URL; sandbox callbacks rely on server.mcp_advertise!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Both URLs point to Grasp—can't I just paste the public domain in both?"]],
           [["Qwen-chan", "Cross-network breaks fast! Browsers use the front door; sandboxes live inside!"]],
@@ -309,7 +285,6 @@
       "zh-CN": {
         "title": "预览暴露四件套",
         "summary": "预览四件套：路径、子域名、直连与禁用按需挑！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek娘", "沙箱网页预览居然有四种暴露策略，到底该怎么选呀？"]],
           [["Gemini娘", "`auto`默认路径代理最省事，`subdomain`子域名专治404！"]],
@@ -320,7 +295,6 @@
       "en": {
         "title": "4 Preview Exposure Modes",
         "summary": "Four preview modes—auto, subdomain, direct, or none—match your exact network!",
-        "sheet": {"width": 1600, "height": 1273, "panels": [[32, 110, 769, 516], [801, 110, 767, 516], [32, 626, 769, 511], [801, 626, 767, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Sandbox web previews have four exposure modes—which one do I pick?"]],
           [["Gemini-chan", "auto path proxy is easiest, and subdomain cures stubborn 404 asset bugs!"]],
@@ -334,7 +308,6 @@
       "zh-CN": {
         "title": "直连模式",
         "summary": "同机同网用direct直连模式，零网关中转更丝滑！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "控制面和Docker沙箱都在同一台机子，怎么连延迟最低？"]],
           [["GPT娘", "配`gateway_transport: direct`，直连沙箱端点！"]],
@@ -345,7 +318,6 @@
       "en": {
         "title": "Direct Transport Mode",
         "summary": "Use direct mode on the same host or network for zero-relay speed!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Control plane and Docker live on one box—what gives lowest latency?"]],
           [["GPT-chan", "Set gateway_transport: direct to connect straight to sandbox endpoints."]],
@@ -359,7 +331,6 @@
       "zh-CN": {
         "title": "网关穿墙转发",
         "summary": "跨网切gateway走v2通道，零公网IP畅连私网！",
-        "sheet": {"width": 1600, "height": 1238, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 528], [801, 622, 767, 528]]},
         "dialogue": [
           [["DeepSeek娘", "控制面直连不到私网沙箱IP，难道每间房都要买公网IP？"]],
           [["千问娘", "别花冤枉钱！切`gateway`模式，流量全走网关v2认证TCP通道！"]],
@@ -370,7 +341,6 @@
       "en": {
         "title": "Gateway Wall-Tunneling",
         "summary": "Switch to gateway v2 tunnel across networks—reach private sandboxes with zero public IPs!",
-        "sheet": {"width": 1600, "height": 1306, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 548], [801, 622, 767, 548]]},
         "dialogue": [
           [["DeepSeek-chan", "Control plane can't reach private sandbox IPs—buy public IPs for every room?!"]],
           [["Qwen-chan", "Save your cash! Switch to gateway mode and ride the v2 authenticated TCP tunnel!"]],
@@ -384,7 +354,6 @@
       "zh-CN": {
         "title": "开了转发也要通回连",
         "summary": "网关转发只管去路，归路必通mcp_advertise！",
-        "sheet": {"width": 1600, "height": 1318, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 608], [800, 622, 768, 608]]},
         "dialogue": [
           [["DeepSeek娘", "开了`gateway`终端都能敲，怎么交产物还报连不上`grasp-tool`？"]],
           [["Grok娘", "经典坑！`gateway`通道只管控制面去沙箱，不管沙箱回来！"]],
@@ -395,7 +364,6 @@
       "en": {
         "title": "Forwarding Isn't a Return Path",
         "summary": "Gateway tunneling only covers outbound—return callbacks must reach mcp_advertise!",
-        "sheet": {"width": 1600, "height": 1353, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 595], [800, 622, 768, 595]]},
         "dialogue": [
           [["DeepSeek-chan", "Gateway mode fixed my terminal—why does submitting artifacts fail on grasp-tool?"]],
           [["Grok-chan", "Classic trap! The gateway tunnel only goes control plane to sandbox, not back!"]],
@@ -409,7 +377,6 @@
       "zh-CN": {
         "title": "一管多朵云",
         "summary": "登记sandbox.gateways，一套界面管多云！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek娘", "单个网关只能挂一种驱动，本地Docker和云端E2B咋兼得？"]],
           [["GLM娘", "多起几个网关实例，在`sandbox.gateways`里按名全登记就行！"]],
@@ -420,7 +387,6 @@
       "en": {
         "title": "One Console, Many Clouds",
         "summary": "Register multiple entries in sandbox.gateways to manage multi-cloud from one UI!",
-        "sheet": {"width": 1600, "height": 1285, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 526], [800, 623, 768, 526]]},
         "dialogue": [
           [["DeepSeek-chan", "One gateway only takes one driver—how do I mix local Docker and E2B?"]],
           [["GLM-chan", "Run separate gateway instances and register them all under sandbox.gateways!"]],
@@ -434,7 +400,6 @@
       "zh-CN": {
         "title": "标签分派工位",
         "summary": "默认网关配profile标签，轻量与云桌面精准分流！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 546], [800, 110, 768, 546], [32, 656, 768, 478], [800, 656, 768, 478]]},
         "dialogue": [
           [["豆包娘", "我想跑云桌面19款软件，怎么老被分进普通轻量房呀？"]],
           [["GLM娘", "没贴房型标签哪分得清！桌面打`profile`，轻量设默认！"]],
@@ -445,7 +410,6 @@
       "en": {
         "title": "Routing Desks by Profile",
         "summary": "Pair default_gateway with profile tags to split lightweight coding and heavy desktops!",
-        "sheet": {"width": 1600, "height": 1285, "panels": [[32, 110, 768, 546], [800, 110, 768, 546], [32, 656, 768, 493], [800, 656, 768, 493]]},
         "dialogue": [
           [["Doubao-chan", "I want the 19-app cloud desktop—why keep putting me in a bare code room?"]],
           [["GLM-chan", "No room tags! Tag the desktop gateway with profile, leave light as default!"]],
@@ -459,7 +423,6 @@
       "zh-CN": {
         "title": "换默认网关别动老房牌",
         "summary": "已建沙箱终身认旧连接ID，切默认网关绝不改老房牌！",
-        "sheet": {"width": 1600, "height": 1225, "panels": [[32, 110, 769, 542], [801, 110, 767, 542], [32, 652, 769, 485], [801, 652, 767, 485]]},
         "dialogue": [
           [["DeepSeek娘", "我只给旧Docker网关换了个洋气ID，老会话咋全失联了？！"]],
           [["Grok娘", "活该！每间已建沙箱终身认准创建时那块连接ID门牌！"]],
@@ -470,7 +433,6 @@
       "en": {
         "title": "Never Rename Old Gateway IDs",
         "summary": "Existing sandboxes stay bound to their creation gateway ID—never alter old IDs!",
-        "sheet": {"width": 1600, "height": 1293, "panels": [[32, 110, 769, 542], [801, 110, 767, 542], [32, 652, 769, 505], [801, 652, 767, 505]]},
         "dialogue": [
           [["DeepSeek-chan", "I just gave the old Docker gateway a cooler ID—why did old sessions break?!"]],
           [["Grok-chan", "Serves you right! Every existing sandbox remembers its birth gateway ID for life!"]],
@@ -484,7 +446,6 @@
       "zh-CN": {
         "title": "白板三条线讲懂架构",
         "summary": "人→控制面、控制面↔网关→沙箱、沙箱→MCP与模型！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek娘", "大佬只给1分钟讲Grasp架构，几十个端口画不完呀！"]],
           [["Gemini娘", "别慌，画三条线就够！先画人到控制面，再经网关到沙箱喵！"]],
@@ -495,7 +456,6 @@
       "en": {
         "title": "Architecture in 3 Lines",
         "summary": "User -> Grasp, Grasp <-> Gateway -> Sandbox, Sandbox -> MCP & Model API!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "One minute for the architecture review—I can't draw fifty ports in time!"]],
           [["Gemini-chan", "Relax, three lines are plenty! First User to Grasp, then via Gateway to Sandbox!"]],

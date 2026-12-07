@@ -7,7 +7,7 @@ export const comicChapters = readdirSync(source).sort().map(file =>
   JSON.parse(readFileSync(new URL(file, source), "utf8")));
 const { topics } = JSON.parse(readFileSync(new URL("../directory.json", source), "utf8"));
 export const comicAssets = JSON.parse(readFileSync(new URL("../assets.json", source), "utf8"));
-const episodes = comicChapters.flatMap(chapter => chapter.episodes);
+export const episodes = comicChapters.flatMap(chapter => chapter.episodes);
 const pageSize = 10;
 if (episodes.length !== 500 || episodes.some((episode, i) => episode.id !== String(i + 1).padStart(3, "0"))) {
   throw new Error("The comic collection must contain episodes 001 through 500 in order.");
@@ -111,16 +111,16 @@ export function renderComicSection(locale, url) {
   </div></section>`;
 }
 
-export function renderComicReader(chapter, episode, locale, url, hasArtwork) {
+export function renderComicReader(chapter, episode, locale, url, sheet) {
   const t = language[locale];
   const item = episode[locale];
-  const { width, height, panels } = item.sheet;
   const image = asset(url, (locale === "en" ? "en/" : "zh/") + episode.id);
   const home = url(localized(locale, "/"));
   const chapterPage = Math.floor(chapter.episodes.indexOf(episode) / pageSize) + 1;
   const chapterHref = home + (chapterPage > 1 ? "?comicPage=" + chapterPage : "") + "#comic-chapter-" + chapter.number;
   const episodeNumber = Number(episode.id);
-  const frames = panels.map(([x, y, w, h], i) => {
+  const frames = sheet?.panels.map(([x, y, w, h], i) => {
+    const { width, height } = sheet;
     const lines = item.dialogue[i].map(([speaker, line]) =>
       speaker + (locale === "en" ? ": " : "：") + line.replaceAll("\x60", "")).join(" ");
     return `<li style="aspect-ratio:${w}/${h}"><img src="${image}" width="${width}" height="${height}" alt="${escape(lines)}"
@@ -132,9 +132,9 @@ export function renderComicReader(chapter, episode, locale, url, hasArtwork) {
   const main = `<main class="comic-reader" id="main">
     <nav class="comic-crumb" aria-label="${t.name}"><a href="${home}#comics">${t.name}</a><span aria-hidden="true">/</span><a href="${chapterHref}">${escape(chapter.title[locale])}</a></nav>
     <header class="comic-reader-head"><div><p class="comic-issue">${t.episode.replace("{n}", episodeNumber)}</p><h1>${escape(item.title)}</h1></div>
-      ${hasArtwork ? `<div class="comic-reader-actions"><a href="${image}">${t.original} ${arrow("out")}</a><a href="${image}" download="${episode.id}.webp">${t.download} ${arrow("down")}</a></div>` : ""}
+      ${sheet ? `<div class="comic-reader-actions"><a href="${image}">${t.original} ${arrow("out")}</a><a href="${image}" download="${episode.id}.webp">${t.download} ${arrow("down")}</a></div>` : ""}
     </header>
-    ${hasArtwork ? `<ol class="comic-panels" aria-label="${t.story}">${frames}</ol>` :
+    ${sheet ? `<ol class="comic-panels" aria-label="${t.story}">${frames}</ol>` :
       `<aside class="comic-local-preview"><p>${t.preview}</p><pre><code>npm run comics:fetch
 npm run build</code></pre><a href="${escape(comicAssets.url)}">${t.bundle} ${arrow("down")}</a></aside>`}
     <nav class="comic-neighbors" aria-label="${t.neighbors}">${neighbors}</nav>
