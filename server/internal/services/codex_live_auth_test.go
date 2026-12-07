@@ -4,12 +4,40 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
+
+func TestInstallLiveCodexWithoutHubWritesTokenFreeCopy(t *testing.T) {
+	s := newSandboxService(t, newTestDB(t), &dockerState{})
+	home := t.TempDir()
+	access := testAccess(3, time.Date(2028, 1, 1, 0, 0, 0, 0, time.UTC))
+	body := testCodexLogin(t, access, "rt-fixture")
+	env := map[string]string{runtime.EnvModelCredentialID: "fixture-login"}
+	credential, version, err := s.installCodexLogin(models.AcpBackendCodex, home, body, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(home, runtime.CodexAuthFileName)
+	sandboxCopy, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSandboxCopy(t, string(sandboxCopy), access)
+	if credential != "fixture-login" || version != runtime.CodexCopyVersion(string(sandboxCopy)) || info.Mode().Perm() != 0o600 {
+		t.Fatalf("installed login identity or mode changed: credential=%q version=%q mode=%v", credential, version, info.Mode().Perm())
+	}
+}
 
 func TestLiveCodexRefused(t *testing.T) {
 	if liveCodexRefused(&sandbox.ChatResult{ErrorText: "Rotated the refresh token and kept the session"}, nil) {
@@ -77,5 +105,27 @@ func TestCodexLiveTurnRenewsAndRetriesOnce(t *testing.T) {
 	})
 	if calls != 1 {
 		t.Fatalf("terminal renewal retried: calls=%d", calls)
+	}
+}
+
+func TestCodexLiveTurnCancellationStopsAfterRefusal(t *testing.T) {
+	fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(240*time.Hour)))
+	copy0, version, err := fx.m.EnsureFresh(context.Background(), fx.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx.hub.Register(fx.id, liveCodexKey(7), &memCodexFile{body: copy0}, "/root/.codex/auth.json", version)
+	s := &SandboxService{codexLogins: fx.hub}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	refused := &sandbox.ChatResult{Failed: true, ErrorText: "unexpected status 401 Unauthorized: Missing bearer, url: https://api.openai.com/v1/responses"}
+	calls := 0
+	got, err := s.codexLiveTurn(ctx, 7, func() (*sandbox.ChatResult, error) {
+		calls++
+		cancel()
+		return refused, nil
+	})
+	if got != refused || err != nil || calls != 1 || fx.api.calls.Load() != 0 {
+		t.Fatalf("cancelled turn changed the first result: calls=%d renewals=%d result=%+v err=%v", calls, fx.api.calls.Load(), got, err)
 	}
 }
