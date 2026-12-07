@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/tokenledger"
 )
 
 const platformStatusTimeout = 15 * time.Second
@@ -67,15 +68,8 @@ func (s *DashboardService) PlatformStatus(ctx context.Context, q PlatformStatusQ
 	}
 	out.RunningCount += solos
 	if s.workspace != nil {
-		var totals struct {
-			Reports    int64
-			Cumulative int64
-			Today      int64
-		}
 		start := truncateLocalDay(now.In(loc)).UTC()
-		err := s.db.WithContext(ctx).Model(&models.TokenUsageEvent{}).Select(
-			"COUNT(*) AS reports, COALESCE(SUM("+ledgerTotalSQL+"), 0) AS cumulative, "+
-				"COALESCE(SUM(CASE WHEN created_at >= ? AND created_at <= ? THEN "+ledgerTotalSQL+" ELSE 0 END), 0) AS today", start, now.UTC()).Scan(&totals).Error
+		totals, err := tokenledger.ReaderFor(s.db).PlatformTotals(ctx, start, now.UTC())
 		if err != nil {
 			return PlatformStatusMetrics{}, err
 		}
