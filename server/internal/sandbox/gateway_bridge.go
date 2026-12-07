@@ -16,7 +16,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/previewexpose/legacy"
 )
 
 const gatewayTCPEOF = "eof"

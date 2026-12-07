@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/previewexpose/legacy"
 )
 
 // IDs are durable routing keys, not backend names. Keep the old entry while

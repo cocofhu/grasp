@@ -8,7 +8,7 @@ import (
 	"time"
 
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
-	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/previewexpose/legacy"
 	"github.com/gin-gonic/gin"
 )
 
