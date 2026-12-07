@@ -83,7 +83,7 @@ type SandboxService struct {
 	// swept while in use.
 	runActive           map[string]bool
 	runTasks            map[string]int
-	runRecoveryPreparer runtime.SandboxRecoveryPreparer
+	runRecoveryPreparer runRecoveryPreparation
 	// codexLogins pushes the platform's Codex login to interactive sandboxes
 	// (optional; SetCodexLogins). Sandboxes never write a login back.
 	codexLogins *runtime.CodexLoginHub

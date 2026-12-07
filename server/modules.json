@@ -751,7 +751,9 @@
         "internal/services/conversation_chain.go",
         "internal/services/effective_caps.go",
         "internal/services/run*.go",
+        "internal/run/api",
         "internal/run/attribution",
+        "internal/run/sandboxrecovery",
         "internal/run/sharefacts",
         "internal/run/shareview",
         "internal/run/workspaceowner"
@@ -862,6 +864,7 @@
         "internal/sandboxops",
         "internal/services/sandbox_ops_guest.go",
         "internal/services/sandbox_ops_log.go",
+        "internal/services/sandbox_ops_run_recovery.go",
         "internal/services/sandbox_ops_scope.go"
       ],
       "tables": [],
@@ -870,6 +873,7 @@
         "artifact",
         "chatcmd",
         "mcp",
+        "run",
         "runtime",
         "sandbox",
         "solo",

@@ -12,8 +12,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/run/sandboxrecovery"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 	"gorm.io/gorm"
 )
 
@@ -221,7 +223,7 @@ func TestWorkflowColdRecoveryReadsDurableAppliedRouteAndFrozenGraph(t *testing.T
 		t.Fatal(err)
 	}
 	recorder := &recoverySpecRecorder{}
-	f.sbx.SetRunRecoveryPreparer(recorder)
+	f.sbx.SetRunRecoveryPreparer(sandboxops.NewRunRecovery(sandboxrecovery.New(f.db), f.sbx.RunRecoveryAgent, recorder))
 	if _, err := f.sbx.prepareRecoveryInputs(row); err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +261,7 @@ func TestWorkflowColdRecoveryWithoutAppliedVisitKeepsDefaultRoute(t *testing.T) 
 	}
 	f.sbx.skills = nil
 	recorder := &recoverySpecRecorder{}
-	f.sbx.SetRunRecoveryPreparer(recorder)
+	f.sbx.SetRunRecoveryPreparer(sandboxops.NewRunRecovery(sandboxrecovery.New(f.db), f.sbx.RunRecoveryAgent, recorder))
 	if _, err := f.sbx.prepareRecoveryInputs(row); err != nil {
 		t.Fatal(err)
 	}

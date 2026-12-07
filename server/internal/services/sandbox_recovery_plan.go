@@ -5,14 +5,17 @@ import (
 	"fmt"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/runtime"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"gorm.io/gorm"
 )
+
+type runRecoveryPreparation interface {
+	Prepare(sandboxapi.RunRecoveryTarget) (sandbox.Spec, error)
+}
 
 // SetRunRecoveryPreparer shares the runtime's spec builder with explicit IDE,
 // terminal and queued-reply wakeups, including after a control-plane restart.
-func (s *SandboxService) SetRunRecoveryPreparer(preparer runtime.SandboxRecoveryPreparer) {
+func (s *SandboxService) SetRunRecoveryPreparer(preparer runRecoveryPreparation) {
 	s.runRecoveryPreparer = preparer
 }
 
@@ -62,55 +65,7 @@ func (s *SandboxService) prepareRunRecoveryInputs(row *models.Sandbox) (sandbox.
 	if s.runRecoveryPreparer == nil {
 		return sandbox.Spec{}, errors.New("workflow recovery configuration builder is unavailable")
 	}
-	var run models.Run
-	if err := s.db.First(&run, "id = ?", row.RunID).Error; err != nil {
-		return sandbox.Spec{}, fmt.Errorf("load recovery workflow: %w", err)
-	}
-	if run.Status == models.RunStatusCancelled {
-		return sandbox.Spec{}, errors.New("workflow has been cancelled")
-	}
-	var node *models.Node
-	for i := range run.Graph.Nodes {
-		if run.Graph.Nodes[i].ID == row.NodeID {
-			node = &run.Graph.Nodes[i]
-			break
-		}
-	}
-	if node == nil || models.AgentProfile(node.Config) != row.Profile {
-		return sandbox.Spec{}, errors.New("workflow recovery node configuration is missing or changed")
-	}
-	var variables []models.RunVariable
-	if err := s.db.Where("run_id = ?", run.ID).Find(&variables).Error; err != nil {
-		return sandbox.Spec{}, err
-	}
-	vars := make(map[string]any, len(variables))
-	for _, variable := range variables {
-		vars[variable.Name] = variable.Value
-	}
-	req := runtime.NodeReq{RunID: run.ID, WorkflowID: run.WorkflowID, WorkflowName: run.WorkflowName,
-		NodeID: node.ID, NodeType: string(node.Type), Token: row.Token, Config: node.Config,
-		Vars: vars, Repos: run.Repos, Caps: node.Caps, Language: node.EffectiveLanguage()}
-	var conversation models.ReactConversation
-	err := s.db.Where("run_id = ? AND node_id = ?", run.ID, node.ID).Order("iteration desc, id desc").First(&conversation).Error
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return sandbox.Spec{}, err
-	}
-	if err == nil && conversation.AppliedModelSet {
-		if s.skills == nil {
-			return sandbox.Spec{}, errors.New("workflow recovery agent service is unavailable")
-		}
-		agent, ok := s.skills.Get(row.Profile)
-		if !ok {
-			return sandbox.Spec{}, errors.New("workflow recovery agent is unavailable")
-		}
-		selected, err := selectSoloConfiguration(s.db, s.effectiveAgent(agent), conversation.AppliedConfigurationID)
-		if err != nil {
-			return sandbox.Spec{}, err
-		}
-		req.ChatRoute = &runtime.ChatRoute{Set: true, Backend: selected.AcpBackend,
-			ConfigurationID: selected.ModelBinding.ConfigurationID, ModelID: conversation.AppliedModelID,
-			ReasoningEffort: conversation.AppliedReasoningEffort, ServiceTier: conversation.AppliedServiceTier}
-		req.AppliedRoute = req.ChatRoute
-	}
-	return s.runRecoveryPreparer.PrepareSandboxRecovery(req)
+	return s.runRecoveryPreparer.Prepare(sandboxapi.RunRecoveryTarget{
+		RunID: row.RunID, NodeID: row.NodeID, Profile: row.Profile, Token: row.Token,
+	})
 }
