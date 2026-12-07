@@ -848,7 +848,8 @@
       "context": "沙箱与执行",
       "summary": "沙箱网关、SSH 与 WSP 客户端",
       "paths": [
-        "internal/sandbox"
+        "internal/sandbox",
+        "internal/sandbox/acp"
       ],
       "tables": [],
       "deps": []

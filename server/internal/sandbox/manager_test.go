@@ -337,7 +337,7 @@ func TestHostPortOf(t *testing.T) {
 
 func TestSandboxACPHelper(t *testing.T) {
 	sb := &Sandbox{Host: "127.0.0.1", Port: 8765}
-	if c := sb.ACP(""); c == nil || c.port != 8765 {
+	if c := sb.ACP(""); c == nil || c.Port() != 8765 {
 		t.Errorf("ACP = %+v", c)
 	}
 }
