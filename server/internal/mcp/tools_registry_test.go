@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/lang"
+	toolapi "github.com/cocofhu/grasp/internal/mcp/toolreg/api"
 )
 
 func toolNames(defs []map[string]any) []string {
@@ -21,6 +22,15 @@ func toolNames(defs []map[string]any) []string {
 // step: every built-in tool tools/list can carry has exactly one handler, and
 // tools dispatched by their own files are never also in the registry.
 func TestBuiltinToolsDeclaredAndHandled(t *testing.T) {
+	registry := NewHost(nil).tools
+	builtinToolHandlers := make(map[string]toolapi.Handler)
+	for _, provider := range registry.Providers() {
+		for _, tool := range registry.ProviderTools(provider) {
+			if tool.Group == toolapi.Base || tool.Group == toolapi.Conversation {
+				builtinToolHandlers[string(tool.Name)] = tool.Call
+			}
+		}
+	}
 	declared := map[string]bool{}
 	for _, name := range append(toolNames(artifactTools(lang.ZH)), toolNames([]map[string]any{conversationHistoryTool(lang.ZH), referenceTool(lang.ZH)})...) {
 		if declared[name] {

@@ -141,37 +141,3 @@ func formatLiveReportResult(l lang.Tag, s *models.LiveSession) string {
 	} //exhaustive:ignore Only states with dedicated report text add a suffix.
 	return b.String()
 }
-
-func liveTools(l lang.Tag) []map[string]any {
-	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
-	return []map[string]any{{
-		"name":        liveUpdateTool,
-		"description": d(prompts.ToolSpecLiveUpdate),
-		"inputSchema": map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"session_id": map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateSessionID)},
-				"state": map[string]any{"type": "string", "enum": []string{
-					string(models.LiveStateRefining), string(models.LiveStateAccepting), string(models.LiveStateReady), string(models.LiveStateFailed),
-					string(models.LiveStateAccepted), string(models.LiveStateDiscarded), string(models.LiveStateDone),
-				}},
-				"file":    map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateFile)},
-				"variant": map[string]any{"type": "integer", "description": d(prompts.ToolSpecLiveUpdateVariant)},
-				"variants": map[string]any{
-					"type":        "array",
-					"description": d(prompts.ToolSpecLiveUpdateVariants),
-					"items": map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"n":     map[string]any{"type": "integer", "description": d(prompts.ToolSpecLiveUpdateVariantsItemN)},
-							"label": map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateVariantsItemLabel)},
-						},
-						"required": []string{"n"},
-					},
-				},
-				"error": map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateError)},
-			},
-			"required": []string{"session_id", "state"},
-		},
-	}}
-}
