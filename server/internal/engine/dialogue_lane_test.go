@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
 )
 
 func TestVisitorLaneDialogueIsItsOwnState(t *testing.T) {

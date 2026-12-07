@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
 )
 
 // 1x1 PNG

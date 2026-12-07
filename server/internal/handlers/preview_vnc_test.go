@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/browser"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
+	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 )

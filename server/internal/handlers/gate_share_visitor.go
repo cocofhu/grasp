@@ -6,10 +6,10 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/engine"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/share/compat/embed"
+	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
 
 	"github.com/gin-gonic/gin"
 )

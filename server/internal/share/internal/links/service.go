@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/share/compatrows"
+	"github.com/cocofhu/grasp/internal/share/internal/embed"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"

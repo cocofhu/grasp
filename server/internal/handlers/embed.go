@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/embed"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/share/compat/embed"
+	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
 
 	"github.com/gin-gonic/gin"
 )

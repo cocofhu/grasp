@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
 )
 
 func TestIsReviewBusyError(t *testing.T) {

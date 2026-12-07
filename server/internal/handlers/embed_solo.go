@@ -4,8 +4,8 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/share/compat/embed"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 )

@@ -5,7 +5,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/gateshare"
+	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
 
 	"github.com/gin-gonic/gin"
 )

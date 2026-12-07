@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/chatsession"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
 	"github.com/gin-gonic/gin"
 )
 

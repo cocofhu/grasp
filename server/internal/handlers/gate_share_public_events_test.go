@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/engine"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"github.com/gorilla/websocket"
 )

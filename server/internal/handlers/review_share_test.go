@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
 )
 
 func seedInboxReview(t *testing.T, h *harness, runID, nodeID string, withArtifact bool) {

@@ -1,6 +1,6 @@
 package embed
 
-import implementation "github.com/cocofhu/grasp/internal/embed"
+import implementation "github.com/cocofhu/grasp/internal/share/internal/embed"
 
 type (
 	Claims = implementation.Claims

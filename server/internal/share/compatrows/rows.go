@@ -1,7 +1,7 @@
 // Package compatrows binds existing callers to the share rows during relocation.
 package compatrows
 
-import rows "github.com/cocofhu/grasp/internal/models"
+import rows "github.com/cocofhu/grasp/internal/share/internal/store"
 
 type GateShareLink = rows.GateShareLink
 type GateShareVisitorConversation = rows.GateShareVisitorConversation

@@ -4,8 +4,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
 )
 
 // ExternalResumeResult is returned after an external share-link decision.

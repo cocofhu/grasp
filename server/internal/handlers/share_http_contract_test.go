@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/embed"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/share/compat/embed"
+	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
 )
 
 func shareContractJSON(t *testing.T, w *httptest.ResponseRecorder, status int) map[string]any {

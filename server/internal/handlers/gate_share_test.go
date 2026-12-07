@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/auth"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
 )
 
 func seedHumanGate(t *testing.T, h *harness, runID, nodeID string, actions []models.GateAction) {

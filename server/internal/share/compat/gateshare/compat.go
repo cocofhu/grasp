@@ -1,6 +1,6 @@
 package gateshare
 
-import implementation "github.com/cocofhu/grasp/internal/gateshare"
+import implementation "github.com/cocofhu/grasp/internal/share/internal/links"
 
 type (
 	EmbedRef                     = implementation.EmbedRef
