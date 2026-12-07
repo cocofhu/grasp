@@ -39,3 +39,19 @@ from that same Host.
 
 Run the scope lifetime and pending ask contracts with
 `go test ./internal/services -run 'TestSandboxScopes|TestDestroyRunSandboxLeavesWorkflowMCPToEngine|TestSoloReplyKeepsQuestionsRaisedThisTurn'`.
+
+## Workflow sandbox recovery
+
+`RunRecovery` assembles the provider's recovery input from the Run's frozen
+graph, variables and latest applied visit. It uses the existing Agent and
+model lookup at the point the visit requires it. Sandbox keeps the recovery
+locks, backup record and gateway calls.
+
+## Resident Codex logins
+
+`CodexResidents` uses the shared login Hub to install the login copy,
+register the resident, and align and retry its turns. Sandbox publishes the
+new resident before attaching its registration. With no Hub the auth file
+still contains the token-free sandbox copy.
+
+Verify with `go test ./internal/services ./internal/sandboxops -run 'TestWorkflowColdRecovery|TestCodex|TestInstallLiveCodex|TestLiveCodex'`.
