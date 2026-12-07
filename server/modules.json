@@ -459,6 +459,7 @@
         "internal/models/nodereg",
         "internal/opencodecatalog",
         "internal/previewexpose",
+        "internal/previewexpose/legacy",
         "internal/prompts",
         "internal/services/enums.go",
         "internal/shutdown",
