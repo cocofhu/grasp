@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -215,7 +214,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 	if s.credentialReferences != nil {
 		mcpVars = runtime.MergeEnvIntoTemplateVars(s.credentialReferences(), mcpVars)
 	}
-	specs := filterAgentPlatformMCP(resolveAgentMCP(agent.MCP, mcpVars))
+	specs := s.launcher.ReconnectMCP(agent.MCP, mcpVars)
 	specs = append(specs, s.soloPlatformSpecs(&row)...)
 	language := s.soloLanguage(&row)
 	// Rebuild + SSH-sync ConfigHome so remote pods missing mcp.json/rules
@@ -538,34 +537,6 @@ func truncErr(err error) string {
 		s = s[:500]
 	}
 	return s
-}
-
-// resolveAgentMCP maps an Agent's MCP entries to sandbox specs, substituting
-// run-scoped template vars and dropping entries that resolve to empty.
-func resolveAgentMCP(in []MCPServer, vars map[string]string) []sandbox.MCPServerSpec {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]sandbox.MCPServerSpec, 0, len(in))
-	for _, m := range in {
-		if m.Name == "" {
-			continue
-		}
-		url := config.RewriteMisconfiguredMCPAdvertise(runtime.SubstVars(m.URL, vars))
-		cmd := runtime.SubstVars(m.Command, vars)
-		if url == "" && cmd == "" {
-			continue
-		}
-		out = append(out, sandbox.MCPServerSpec{
-			Name:    m.Name,
-			URL:     url,
-			Headers: runtime.SubstMap(m.Headers, vars),
-			Command: cmd,
-			Args:    runtime.SubstSlice(m.Args, vars),
-			Env:     runtime.SubstMap(m.Env, vars),
-		})
-	}
-	return out
 }
 
 func hasGraspToolSpec(specs []sandbox.MCPServerSpec) bool {

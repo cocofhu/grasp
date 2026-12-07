@@ -104,6 +104,22 @@ func (c *acpProvider) repoGit(req NodeReq) ([]sandbox.RepoSpec, []RepoCredential
 // directory. project, when set, adds each repository's current commit author
 // and credential; a repository deleted since the snapshot keeps neither.
 func CloneRepos(repos []models.SessionRepo, branches map[string]string, project func(id string) (*models.Project, bool)) ([]sandbox.RepoSpec, []RepoCredential) {
+	var auth func(string) (name, email, credentialID string, ok bool)
+	if project != nil {
+		auth = func(id string) (name, email, credentialID string, ok bool) {
+			p, ok := project(id)
+			if !ok || p == nil {
+				return "", "", "", false
+			}
+			return p.CommitName, p.CommitEmail, p.CredentialID, true
+		}
+	}
+	return CloneReposWithProjectAuth(repos, branches, auth)
+}
+
+// CloneReposWithProjectAuth uses the current author and credential values for
+// each usable repository in the frozen clone list.
+func CloneReposWithProjectAuth(repos []models.SessionRepo, branches map[string]string, project func(string) (name, email, credentialID string, ok bool)) ([]sandbox.RepoSpec, []RepoCredential) {
 	seen := map[string]bool{}
 	var specs []sandbox.RepoSpec
 	var creds []RepoCredential
@@ -122,9 +138,9 @@ func CloneRepos(repos []models.SessionRepo, branches map[string]string, project 
 			spec.Branch = b
 		}
 		if project != nil {
-			if p, ok := project(r.ProjectID); ok && p != nil {
-				spec.AuthorName, spec.AuthorEmail = p.CommitName, p.CommitEmail
-				if id := strings.TrimSpace(p.CredentialID); id != "" {
+			if author, email, credentialID, ok := project(r.ProjectID); ok {
+				spec.AuthorName, spec.AuthorEmail = author, email
+				if id := strings.TrimSpace(credentialID); id != "" {
 					creds = append(creds, RepoCredential{Repo: name, URL: repoURL, CredentialID: id})
 				}
 			}

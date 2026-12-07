@@ -6,10 +6,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
@@ -42,6 +42,7 @@ type SandboxService struct {
 	mgr       *sandbox.Manager
 	skills    *AgentService
 	soloScope soloSandboxScope
+	launcher  agentLauncher
 	ledger    ledgerapi.Writer
 	// shared provides workspace files, MCP servers and ordinary environment defaults.
 	shared *SharedAgentService
@@ -51,9 +52,9 @@ type SandboxService struct {
 	env                  map[string]string
 	credentialReferences func() map[string]string
 	modelBinding         func(string, *modelrouting.Binding) (modelrouting.Resolved, error)
-	selectedCredential   runtime.SelectedCredentialFunc
-	gitCredential        runtime.GitCredentialFunc
-	project              func(id string) (*models.Project, bool)
+	selectedCredential   envauth.SelectedCredentialFunc
+	gitCredential        envauth.GitCredentialFunc
+	project              func(id string) (name, email, credentialID string, ok bool)
 	// Atomic tunables are read from lifecycle and admission paths under different locks.
 	idleTTL    atomic.Int64
 	max        atomic.Int64
@@ -135,11 +136,11 @@ type SandboxOptions struct {
 	CredentialReferences func() map[string]string
 	// SelectedCredential resolves an explicitly selected extra environment credential.
 	// A missing id returns ok=false and must not fall back to another row.
-	SelectedCredential runtime.SelectedCredentialFunc
+	SelectedCredential envauth.SelectedCredentialFunc
 	// GitCredential resolves the secret and host of a repository's credential.
-	GitCredential runtime.GitCredentialFunc
-	// Project reads a repository's current credential and commit author.
-	Project func(id string) (*models.Project, bool)
+	GitCredential envauth.GitCredentialFunc
+	// Project reads a repository's current commit author and credential ID.
+	Project func(id string) (name, email, credentialID string, ok bool)
 }
 
 // SandboxView is the API shape: the persisted record plus live-derived flags.

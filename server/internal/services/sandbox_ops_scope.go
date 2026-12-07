@@ -12,6 +12,7 @@ import (
 func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, host *mcp.Host, opts SandboxOptions, ledger ledgerapi.Writer) *SandboxService {
 	s := newSandboxState(db, mgr, skills, opts, ledger)
 	s.SetCodexLogins(nil)
+	s.launcher = sandboxLaunchAdapter{service: s}
 	if host != nil {
 		var agents AgentGetter
 		if skills != nil {

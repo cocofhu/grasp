@@ -1,0 +1,194 @@
+package sandboxops
+
+import (
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/runtime"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/rs/zerolog/log"
+)
+
+// LaunchAgent contains the resolved Agent configuration for this preparation.
+type LaunchAgent struct {
+	Backend                  models.AcpBackend
+	ModelBinding             *modelrouting.Binding
+	Env                      map[string]string
+	CredentialBindings       map[string]*string
+	Capabilities             *models.AgentCapabilities
+	MCP                      []sandbox.MCPServerSpec
+	ConfigRoot, WorkspaceDir string
+}
+
+type LaunchRequest struct {
+	Profile, ThreadID, RunID, SharedToken, Name        string
+	PlatformMCP                                        []sandbox.MCPServerSpec
+	Agent                                              LaunchAgent
+	Repos                                              []models.SessionRepo
+	Language                                           lang.Tag
+	Recovering                                         bool
+	InitialChatModel                                   string
+	InitialChatReasoningEffort, InitialChatServiceTier *string
+	OnEnv                                              func(map[string]string)
+}
+
+type PreparedLaunch struct {
+	Spec                            sandbox.Spec
+	MCP                             []sandbox.MCPServerSpec
+	Backend                         models.AcpBackend
+	ModelFingerprint                string
+	CodexCredentialID, CodexVersion string
+}
+
+// Launcher prepares the bundle and binding facts before a resident is started.
+type Launcher struct {
+	Env                  map[string]string
+	CredentialReferences func() map[string]string
+	SelectedCredential   envauth.SelectedCredentialFunc
+	GitCredential        envauth.GitCredentialFunc
+	Project              func(string) (name, email, credentialID string, ok bool)
+	ModelBinding         func(string, *modelrouting.Binding) (modelrouting.Resolved, error)
+	WorkDir              func(profile string) string
+	SharedWorkDir        func() string
+	InstallCodex         func(models.AcpBackend, string, string, map[string]string) (string, string, error)
+}
+
+func (p Launcher) Prepare(in LaunchRequest) (*PreparedLaunch, error) {
+	agent := in.Agent
+	agentEnv := envauth.StripSecretEnvKeys(agent.Env)
+	vars := runtime.MergeEnvIntoTemplateVars(nil, agentEnv)
+	mcpVars := vars
+	if p.CredentialReferences != nil {
+		// Credential references are scoped to user-authored MCP templates. Keep
+		// them out of vars so the ordinary sandbox environment never receives
+		// these values as global keys.
+		mcpVars = runtime.MergeEnvIntoTemplateVars(p.CredentialReferences(), vars)
+	}
+	specs := FilterAgentMCP(ResolveAgentMCP(agent.MCP, mcpVars))
+	specs = append(specs, in.PlatformMCP...)
+	specs = dedupeMCPByName(specs)
+
+	track := newEnvTracker()
+	env := map[string]string{}
+	for k, v := range p.Env {
+		if envauth.IsSecretEnvKey(k) {
+			log.Warn().Str("key", k).Msg("dropped secret key from platform sandbox.env; configure it in workspace credentials")
+			continue
+		}
+		env[k] = v
+	}
+	track.mark(env, envauth.EnvSourcePlatform)
+	for k, v := range agentEnv {
+		if strings.Contains(v, "GRASP_ARTIFACT") {
+			continue
+		}
+		env[k] = v
+	}
+	track.mark(env, envauth.EnvSourceAgent)
+	for k, v := range vars {
+		env[k] = v
+	}
+	track.mark(env, envauth.EnvSourceSystem)
+	creds := map[string]string{}
+	backend, err := runtime.ParseBackend(string(agent.Backend))
+	if err != nil {
+		return nil, err
+	}
+	runtime.ApplyCredentialBindings(env, creds, agent.CredentialBindings, p.SelectedCredential)
+	runtime.StripGitAuthorizationEnv(env, creds)
+	repos, repoCreds := runtime.CloneReposWithProjectAuth(in.Repos, nil, p.Project)
+	gitCredentials, err := runtime.ResolveRepoCredentials(repoCreds, p.GitCredential)
+	if err != nil {
+		return nil, err
+	}
+	track.mark(env, envauth.EnvSourceCredential)
+	if err := runtime.ApplyModelBinding(env, string(backend), agent.ModelBinding, p.ModelBinding); err != nil {
+		return nil, err
+	}
+	modelFingerprint := ModelBindingFingerprint(agent.Backend, agent.ModelBinding, env)
+	workDir := p.WorkDir(in.Profile)
+	sharedWorkDir := p.SharedWorkDir()
+	codexLogin := runtime.CodexLoginFileFromEnv(backend, env)
+	merged, err := runtime.PrepareBoundAuth(backend, env, workDir, sharedWorkDir)
+	if err != nil {
+		return nil, err
+	}
+	env = merged
+	track.mark(env, envauth.EnvSourceCredential)
+	runtime.ApplyPreviewEnv(env, agent.Capabilities)
+	track.mark(env, envauth.EnvSourceSystem)
+	home, err := sandbox.BuildConfigHome(sandbox.ConfigHomeSpec{
+		BaseWorkDirSrc:   sharedWorkDir,
+		WorkDirSrc:       p.WorkDir(in.Profile),
+		Language:         in.Language,
+		IncludeGraspTool: false,
+		MCP:              specs,
+		OpenCode:         backend == models.AcpBackendOpenCode,
+		Codex:            backend == models.AcpBackendCodex,
+		DeepSeekHarness:  backend == models.AcpBackendDeepSeekHarness,
+		Settings:         runtime.CodeBuddySettingsForEnv(backend, env),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build cursor home: %w", err)
+	}
+	codexCredentialID, codexVersion, err := p.InstallCodex(backend, home, codexLogin, env)
+	if err != nil {
+		_ = os.RemoveAll(home)
+		return nil, err
+	}
+
+	env["AGENT_PROVIDER"] = string(backend)
+	configRoot := agent.ConfigRoot
+	if backend == models.AcpBackendCodex && strings.TrimSpace(configRoot) == "" {
+		configRoot = runtime.CodexConfigRoot
+	}
+	env["CONFIG_ROOT"] = configRoot
+	if backend == models.AcpBackendCodex {
+		env["CODEX_HOME"] = configRoot
+	}
+	env["GRASP_THREAD_ID"] = in.ThreadID
+	env["GRASP_RUN_ID"] = in.RunID
+	sandbox.ApplyPasswords(env, in.SharedToken)
+	if in.Recovering {
+		// The restored archive already holds the clones and their authors.
+		repos = nil
+	}
+	sandbox.ApplyRepoEnv(env, repos)
+	if initial := strings.TrimSpace(in.InitialChatModel); initial != "" {
+		env[runtime.EnvInitialChatModel] = initial
+	}
+	if in.InitialChatReasoningEffort != nil {
+		if effort := strings.TrimSpace(*in.InitialChatReasoningEffort); effort != "" {
+			env[runtime.EnvACPBridgeReasoningEffort] = effort
+		} else {
+			delete(env, runtime.EnvACPBridgeReasoningEffort)
+		}
+	}
+	if in.InitialChatServiceTier != nil {
+		env[runtime.EnvACPBridgeServiceTier] = runtime.ServiceTierEnv(*in.InitialChatServiceTier)
+	}
+	track.mark(env, envauth.EnvSourceSystem)
+	if in.OnEnv != nil {
+		in.OnEnv(track.sources)
+	}
+
+	spec := sandbox.Spec{
+		GitCredentials: gitCredentials,
+		Name:           in.Name,
+		Env:            env,
+		ConfigHome:     home,
+		ConfigRoot:     configRoot,
+		WorkspaceDir:   agent.WorkspaceDir,
+		Language:       in.Language,
+	}
+
+	return &PreparedLaunch{
+		Spec: spec, MCP: specs, Backend: backend, ModelFingerprint: modelFingerprint,
+		CodexCredentialID: codexCredentialID, CodexVersion: codexVersion,
+	}, nil
+}

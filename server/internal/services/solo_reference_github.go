@@ -25,7 +25,7 @@ func (s *SoloService) githubToken(repos []models.SessionRepo, owner, repo string
 	if s.sbx == nil || s.sbx.gitCredential == nil {
 		return ""
 	}
-	_, repoCreds := s.sbx.repoGit(repos)
+	_, repoCreds := runtime.CloneReposWithProjectAuth(repos, nil, s.sbx.project)
 	var credentials []sandbox.GitCredential
 	for _, rc := range repoCreds {
 		if resolved, err := runtime.ResolveRepoCredentials([]runtime.RepoCredential{rc}, s.sbx.gitCredential); err == nil {

@@ -20,6 +20,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/runtime"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 	"github.com/rs/zerolog/log"
 )
@@ -55,7 +56,7 @@ func NewAgentService(root string) *AgentService {
 // grasp-tool. The whole MCP config is user-authored; an Agent wires the
 // grasp-tool by referencing the run-scoped template vars
 // (${GRASP_ARTIFACT_URL} / ${GRASP_ARTIFACT_TOKEN}) in its url/headers.
-const GraspToolMCP = "grasp-tool"
+const GraspToolMCP = sandbox.GraspToolMCP
 
 // WorkDirName is the subfolder under each agent that holds its working-dir tree.
 const WorkDirName = "workspace"

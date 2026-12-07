@@ -452,7 +452,13 @@ func main() {
 		ModelBinding:         resolveModelBinding,
 		SelectedCredential:   credentialSvc.ResolveSelectedValue,
 		GitCredential:        credentialSvc.ResolveGitValue,
-		Project:              projectLookup,
+		Project: func(id string) (name, email, credentialID string, ok bool) {
+			project, found := projectLookup(id)
+			if !found || project == nil {
+				return "", "", "", false
+			}
+			return project.CommitName, project.CommitEmail, project.CredentialID, true
+		},
 	}, ledgerWriter)
 	sbxSvc.SetCodexLogins(codexLogins)
 	sbxSvc.SetWorkspaceChanges(changes.Bind)

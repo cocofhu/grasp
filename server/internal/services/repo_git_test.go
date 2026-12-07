@@ -18,12 +18,18 @@ import (
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
-func serviceRepoLookup(projects ...models.Project) func(string) (*models.Project, bool) {
+func serviceRepoLookup(projects ...models.Project) func(string) (name, email, credentialID string, ok bool) {
 	byID := map[string]*models.Project{}
 	for i := range projects {
 		byID[projects[i].ID] = &projects[i]
 	}
-	return func(id string) (*models.Project, bool) { p, ok := byID[id]; return p, ok }
+	return func(id string) (name, email, credentialID string, ok bool) {
+		p, ok := byID[id]
+		if !ok {
+			return "", "", "", false
+		}
+		return p.CommitName, p.CommitEmail, p.CredentialID, true
+	}
 }
 
 func serviceGitValue(id string) (runtime.GitCredentialValue, bool) {

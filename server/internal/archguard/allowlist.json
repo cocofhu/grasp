@@ -86,7 +86,6 @@
   "run -> inbox": "Legacy run services also assemble operational and inbox state; move that composition in #1472.",
   "run -> runtime": "Legacy run services also assemble operational and inbox state; move that composition in #1472.",
   "runtime -> Project": "Agent runtime reads repository selection from project rows; use the project API in #1472.",
-  "sandbox -> Project": "Sandbox operations still resolve owners, recover state and derive settings directly; separate them in #1472.",
   "sandbox -> Run": "Sandbox operations still resolve owners, recover state and derive settings directly; separate them in #1472.",
   "sandbox -> Setting": "Sandbox operations still resolve owners, recover state and derive settings directly; separate them in #1472.",
   "sandbox -> SoloSession": "Sandbox operations still resolve owners, recover state and derive settings directly; separate them in #1472.",

@@ -1,6 +1,9 @@
 package services
 
-import "github.com/cocofhu/grasp/internal/conversationwire"
+import (
+	"github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/internal/envauth"
+)
 
 // GitHubDeviceStatus describes the state of a GitHub device authorization request.
 //
@@ -112,16 +115,14 @@ const (
 )
 
 // EnvSource identifies which layer supplied a Solo environment key. Project-sourced keys remain in older sessions.
-//
-//grasp:enum
-type EnvSource string
+type EnvSource = envauth.EnvSource
 
 const (
-	EnvSourcePlatform   EnvSource = "platform"
-	EnvSourceAgent      EnvSource = "agent"
-	EnvSourceProject    EnvSource = "project"
-	EnvSourceCredential EnvSource = "credential"
-	EnvSourceSystem     EnvSource = "system"
+	EnvSourcePlatform   = envauth.EnvSourcePlatform
+	EnvSourceAgent      = envauth.EnvSourceAgent
+	EnvSourceProject    = envauth.EnvSourceProject
+	EnvSourceCredential = envauth.EnvSourceCredential
+	EnvSourceSystem     = envauth.EnvSourceSystem
 )
 
 // TokenStatsWindow selects the time range preset for token statistics.

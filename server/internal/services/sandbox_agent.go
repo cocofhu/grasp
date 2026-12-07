@@ -39,33 +39,6 @@ type agentContainerExtra struct {
 	InitialChatServiceTier     *string
 }
 
-// envTracker labels keys that a layering stage added or changed.
-type envTracker struct {
-	sources map[string]string
-	prev    map[string]string
-}
-
-func newEnvTracker() *envTracker {
-	return &envTracker{sources: map[string]string{}, prev: map[string]string{}}
-}
-
-func (t *envTracker) mark(env map[string]string, label EnvSource) {
-	for k, v := range env {
-		if old, ok := t.prev[k]; !ok || old != v {
-			t.sources[k] = string(label)
-		}
-	}
-	for k := range t.prev {
-		if _, ok := env[k]; !ok {
-			delete(t.sources, k)
-		}
-	}
-	t.prev = make(map[string]string, len(env))
-	for k, v := range env {
-		t.prev[k] = v
-	}
-}
-
 func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, runID, sharedToken string, platformSpecs []sandbox.MCPServerSpec, agent Agent, extra agentContainerExtra) {
 	// Cover on-demand image pull + create (same budget as Manager createTimeout / g2.3).
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
@@ -158,37 +131,6 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 	if extra.OnReady != nil {
 		extra.OnReady()
 	}
-}
-
-// filterAgentPlatformMCP drops grasp-tool entries so they are not
-// double-injected from Agent mcp[] when the platform appends its endpoint.
-func filterAgentPlatformMCP(in []sandbox.MCPServerSpec) []sandbox.MCPServerSpec {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]sandbox.MCPServerSpec, 0, len(in))
-	for _, sp := range in {
-		name := strings.ToLower(strings.TrimSpace(sp.Name))
-		if name == GraspToolMCP || strings.Contains(sp.URL, "/mcp/runs/") {
-			continue
-		}
-		out = append(out, sp)
-	}
-	return out
-}
-
-func dedupeMCPByName(in []sandbox.MCPServerSpec) []sandbox.MCPServerSpec {
-	seen := map[string]bool{}
-	out := make([]sandbox.MCPServerSpec, 0, len(in))
-	for _, sp := range in {
-		n := strings.ToLower(strings.TrimSpace(sp.Name))
-		if n == "" || seen[n] {
-			continue
-		}
-		seen[n] = true
-		out = append(out, sp)
-	}
-	return out
 }
 
 func sanitizeID(s string) string {

@@ -19,6 +19,7 @@ import (
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
@@ -1150,7 +1151,7 @@ func TestSoloSandboxCreateFailure(t *testing.T) {
 
 func TestSandboxHelpers(t *testing.T) {
 	vars := map[string]string{"A": "1", "B": "2"}
-	specs := resolveAgentMCP([]MCPServer{
+	specs := sandboxops.ResolveAgentMCP([]sandbox.MCPServerSpec{
 		{Name: "grasp-tool", URL: "${A}"},
 		{Name: "cmd", Command: "run ${B}", Args: []string{"${A}"}, Env: map[string]string{"E": "${B}"}},
 		{Name: "empty"},      // no url/cmd -> dropped
@@ -1159,7 +1160,7 @@ func TestSandboxHelpers(t *testing.T) {
 	if len(specs) != 2 {
 		t.Fatalf("resolveAgentMCP got %d specs", len(specs))
 	}
-	if resolveAgentMCP(nil, vars) != nil {
+	if sandboxops.ResolveAgentMCP(nil, vars) != nil {
 		t.Fatal("resolveAgentMCP nil")
 	}
 	if !hasGraspToolSpec(specs) {
@@ -1188,7 +1189,7 @@ func TestSandboxHelpers(t *testing.T) {
 }
 
 func TestFilterAgentPlatformMCPDropsDuplicates(t *testing.T) {
-	specs := filterAgentPlatformMCP(resolveAgentMCP([]MCPServer{
+	specs := sandboxops.FilterAgentMCP(sandboxops.ResolveAgentMCP([]sandbox.MCPServerSpec{
 		{Name: "grasp-tool", URL: "${GRASP_ARTIFACT_URL}"},
 		{Name: "duplicate", URL: "http://grasp/mcp/runs/a"},
 		{Name: "git", URL: "https://example.com/mcp/git"},
@@ -1207,7 +1208,7 @@ func TestResolveAgentMCPSubstitutesMergedEnv(t *testing.T) {
 		"LOG_CENTER_TOKEN":     "secret-from-shared",
 		"GRASP_ARTIFACT_TOKEN": "evil",
 	})
-	specs := resolveAgentMCP([]MCPServer{
+	specs := sandboxops.ResolveAgentMCP([]sandbox.MCPServerSpec{
 		{Name: "server-log", URL: "https://logs.example/mcp", Headers: map[string]string{"Authorization": "Bearer ${LOG_CENTER_TOKEN}"}},
 		{Name: "grasp-tool", URL: "${GRASP_ARTIFACT_URL}", Headers: map[string]string{"Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"}},
 	}, vars)

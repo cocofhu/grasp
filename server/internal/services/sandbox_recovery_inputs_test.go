@@ -158,8 +158,8 @@ func TestColdRecoveryResolvesCurrentPrivateGitAndMCPWithoutCloning(t *testing.T)
 	}
 	f.sbx.credentialReferences = func() map[string]string { return map[string]string{"credential:selected-mcp": "fresh-mcp-token"} }
 	row.Repos = []models.SessionRepo{{RepoURL: "https://github.com/example/private.git", ProjectID: "project"}}
-	f.sbx.project = func(id string) (*models.Project, bool) {
-		return &models.Project{ID: "project", RepoURL: row.Repos[0].RepoURL, CredentialID: "cred-proj"}, id == "project"
+	f.sbx.project = func(id string) (name, email, credentialID string, ok bool) {
+		return "", "", "cred-proj", id == "project"
 	}
 	f.sbx.gitCredential = func(id string) (runtime.GitCredentialValue, bool) {
 		return runtime.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Secret: "rotated-private-token", Host: "https://github.com"}, id == "cred-proj"

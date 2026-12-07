@@ -864,6 +864,7 @@
         "internal/sandboxops",
         "internal/services/sandbox_ops_codex.go",
         "internal/services/sandbox_ops_guest.go",
+        "internal/services/sandbox_ops_launch.go",
         "internal/services/sandbox_ops_log.go",
         "internal/services/sandbox_ops_run_recovery.go",
         "internal/services/sandbox_ops_scope.go"
