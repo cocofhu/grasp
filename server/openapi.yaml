@@ -3,7 +3,7 @@ info:
   title: Grasp Platform API (partial)
   version: 0.1.0
   description: |
-    Minimal OpenAPI contract for platform list endpoints.
+    OpenAPI contract for selected platform endpoints and workflow-key /v1 operations.
 
     **Pagination pattern (shared):** GET /api/artifacts, GET /api/runs,
     GET /api/pending-nodes and GET /api/workspace/audit always return the paginated
@@ -23,6 +23,8 @@ tags:
     description: Agent Studio export/import (single agent and org-folder)
   - name: workflow
     description: Workflow creation and lifecycle
+  - name: run
+    description: Workflow run operations
 
 paths:
   /workflows/from-baseline:
@@ -391,8 +393,347 @@ paths:
         '401':
           description: Unauthenticated
 
+  /v1/workflows/{id}/runs:
+    servers:
+      - url: /
+    post:
+      operationId: v1StartRun
+      tags: [run]
+      summary: Queue a run from a published workflow
+      description: The workflow ID must match the workflow owned by the Bearer API key.
+      security:
+        - WorkflowBearer: []
+      parameters:
+        - $ref: '#/components/parameters/V1PathID'
+        - $ref: '#/components/parameters/V1AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V1StartRunRequest'
+      responses:
+        '200':
+          description: Run queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V1StartRunResponse'
+        '400':
+          description: Invalid JSON, trigger, tags, environment, inputs or published workflow configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V1Error'
+              examples:
+                invalidTrigger:
+                  value:
+                    code: run_trigger_invalid
+                    message: 'invalid trigger "Manual" (want manual|api)'
+                    error: 'invalid trigger "Manual" (want manual|api)'
+                requiredInput:
+                  value:
+                    code: run_input_required
+                    message: the required input question is missing
+                    error: the required input question is missing
+                    params: { field: question }
+        '401':
+          $ref: '#/components/responses/V1Unauthorized'
+        '404':
+          description: Workflow ID outside the API key's scope (workflow_not_found)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V1Error'
+        '503':
+          description: Scheduler halted (server_halting)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V1Error'
+              example: { code: server_halting, message: server is shutting down, error: server is shutting down }
+  /v1/runs/{id}:
+    servers:
+      - url: /
+    get:
+      operationId: v1GetRun
+      tags: [run]
+      summary: Get a run for the API key's workflow
+      security:
+        - WorkflowBearer: []
+      parameters:
+        - $ref: '#/components/parameters/V1PathID'
+        - $ref: '#/components/parameters/V1AcceptLanguage'
+      responses:
+        '200':
+          description: Run status and masked environment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V1Run'
+        '401':
+          $ref: '#/components/responses/V1Unauthorized'
+        '404':
+          $ref: '#/components/responses/V1RunNotFound'
+  /v1/runs/{id}/artifacts:
+    servers:
+      - url: /
+    get:
+      operationId: v1RunArtifacts
+      tags: [artifact]
+      summary: List visible artifacts for a run
+      description: Returns the artifacts in ascending creation order. The run must belong to the API key's workflow.
+      security:
+        - WorkflowBearer: []
+      parameters:
+        - $ref: '#/components/parameters/V1PathID'
+        - $ref: '#/components/parameters/V1AcceptLanguage'
+      responses:
+        '200':
+          description: Artifact array, empty when the run has no visible artifacts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/V1Artifact'
+        '401':
+          $ref: '#/components/responses/V1Unauthorized'
+        '404':
+          $ref: '#/components/responses/V1RunNotFound'
+  /v1/artifacts/{id}/download:
+    servers:
+      - url: /
+    get:
+      operationId: v1DownloadArtifact
+      tags: [artifact]
+      summary: Download an artifact as an attachment
+      description: The artifact must belong to the API key's workflow. The current revision is used by default.
+      security:
+        - WorkflowBearer: []
+      parameters:
+        - $ref: '#/components/parameters/V1PathID'
+        - $ref: '#/components/parameters/V1AcceptLanguage'
+        - name: revision
+          in: query
+          allowEmptyValue: true
+          description: Positive revision number. Omission or an empty value selects the current revision.
+          schema: { type: integer, minimum: 1 }
+        - name: Range
+          in: header
+          schema: { type: string }
+        - name: If-Range
+          in: header
+          schema: { type: string }
+        - name: If-Match
+          in: header
+          schema: { type: string }
+        - name: If-None-Match
+          in: header
+          schema: { type: string }
+        - name: If-Modified-Since
+          in: header
+          schema: { type: string }
+        - name: If-Unmodified-Since
+          in: header
+          schema: { type: string }
+      responses:
+        '200':
+          description: Complete attachment. The stored media type is used when valid, with application/octet-stream as the usual fallback.
+          headers:
+            Content-Disposition:
+              $ref: '#/components/headers/V1ArtifactDisposition'
+            Content-Length:
+              $ref: '#/components/headers/V1ArtifactLength'
+            ETag:
+              $ref: '#/components/headers/V1ArtifactETag'
+            Last-Modified:
+              $ref: '#/components/headers/V1ArtifactLastModified'
+            Accept-Ranges:
+              $ref: '#/components/headers/V1ArtifactAcceptRanges'
+            Cache-Control:
+              $ref: '#/components/headers/V1ArtifactCacheControl'
+            Content-Security-Policy:
+              $ref: '#/components/headers/V1ArtifactCSP'
+            X-Content-Type-Options:
+              $ref: '#/components/headers/V1ArtifactContentTypeOptions'
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+            '*/*':
+              schema: { type: string, format: binary }
+        '206':
+          description: Requested byte range or multipart byte ranges
+          headers:
+            Content-Disposition:
+              $ref: '#/components/headers/V1ArtifactDisposition'
+            Content-Length:
+              $ref: '#/components/headers/V1ArtifactLength'
+            ETag:
+              $ref: '#/components/headers/V1ArtifactETag'
+            Last-Modified:
+              $ref: '#/components/headers/V1ArtifactLastModified'
+            Accept-Ranges:
+              $ref: '#/components/headers/V1ArtifactAcceptRanges'
+            Cache-Control:
+              $ref: '#/components/headers/V1ArtifactCacheControl'
+            Content-Security-Policy:
+              $ref: '#/components/headers/V1ArtifactCSP'
+            X-Content-Type-Options:
+              $ref: '#/components/headers/V1ArtifactContentTypeOptions'
+            Content-Range:
+              description: Byte range for a single-range response
+              schema: { type: string }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+            multipart/byteranges:
+              schema: { type: string, format: binary }
+            '*/*':
+              schema: { type: string, format: binary }
+        '304':
+          description: Cached representation is current
+          headers:
+            ETag:
+              $ref: '#/components/headers/V1ArtifactETag'
+            Last-Modified:
+              $ref: '#/components/headers/V1ArtifactLastModified'
+            Cache-Control:
+              $ref: '#/components/headers/V1ArtifactCacheControl'
+        '400':
+          description: Invalid artifact revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V1Error'
+              example:
+                code: artifact_revision_invalid
+                message: The artifact revision must be a positive integer
+                error: invalid_revision
+        '401':
+          $ref: '#/components/responses/V1Unauthorized'
+        '404':
+          description: Artifact lookup failed, the artifact is out of scope, or the requested revision is missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V1Error'
+              examples:
+                missingArtifact:
+                  value: { code: artifact_record_not_found, message: artifact not found, error: artifact not found }
+                missingRevision:
+                  value: { code: artifact_record_not_found, message: artifact not found, error: artifact_not_found }
+        '412':
+          description: A request precondition failed
+        '416':
+          description: Requested byte range is invalid or unsatisfiable
+          headers:
+            Content-Range:
+              description: For a range outside the representation, gives the representation size
+              schema: { type: string }
+          content:
+            text/plain:
+              schema: { type: string }
+        '503':
+          description: The artifact bytes could not be opened after the scope check
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V1Error'
+              example:
+                code: artifact_file_unavailable
+                message: The artifact file is unavailable
+                error: artifact_file_unavailable
+  /v1/runs/{id}/cancel:
+    servers:
+      - url: /
+    post:
+      operationId: v1CancelRun
+      tags: [run]
+      summary: Cancel a run in the API key's workflow
+      description: Cancelled and failed runs also return the successful cancellation acknowledgement. A previously failed run retains its stored status.
+      security:
+        - WorkflowBearer: []
+      parameters:
+        - $ref: '#/components/parameters/V1PathID'
+        - $ref: '#/components/parameters/V1AcceptLanguage'
+      responses:
+        '200':
+          description: Cancellation acknowledgement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V1CancelResponse'
+        '400':
+          description: Completed run or invalid cancellation request (request_invalid)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V1Error'
+              example: { code: request_invalid, message: Bad Request, error: Bad Request }
+        '401':
+          $ref: '#/components/responses/V1Unauthorized'
+        '404':
+          $ref: '#/components/responses/V1RunNotFound'
+
 components:
+  securitySchemes:
+    WorkflowBearer:
+      type: http
+      scheme: bearer
+      description: Workflow-scoped API key.
+  responses:
+    V1Unauthorized:
+      description: Missing, invalid or revoked workflow Bearer credentials, or an absent workflow binding
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/V1Error'
+          examples:
+            authenticationRequired:
+              value: { code: authentication_required, message: unauthorized, error: unauthorized }
+            workflowBindingRequired:
+              value: { code: api_key_required, message: unauthorized, error: unauthorized }
+    V1RunNotFound:
+      description: Run missing or outside the API key's workflow
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/V1Error'
+          example: { code: run_not_found, message: run not found, error: run not found }
+  headers:
+    V1ArtifactDisposition:
+      description: Attachment disposition with the artifact filename
+      schema: { type: string }
+    V1ArtifactLength:
+      description: Number of bytes in the response body
+      schema: { type: integer, format: int64 }
+    V1ArtifactETag:
+      description: Quoted digest when the stored revision has one
+      schema: { type: string }
+    V1ArtifactLastModified:
+      description: Stored revision's last modification time as an HTTP date, when available
+      schema: { type: string }
+    V1ArtifactAcceptRanges:
+      schema: { type: string, enum: [bytes] }
+    V1ArtifactCacheControl:
+      schema: { type: string, enum: ['private, no-cache'] }
+    V1ArtifactCSP:
+      schema: { type: string, enum: ["sandbox; default-src 'none'"] }
+    V1ArtifactContentTypeOptions:
+      schema: { type: string, enum: [nosniff] }
   parameters:
+    V1PathID:
+      name: id
+      in: path
+      required: true
+      description: ID of the workflow, run or artifact in the path
+      schema: { type: string }
+    V1AcceptLanguage:
+      name: Accept-Language
+      in: header
+      description: Preferred language for localizable error parameters
+      schema: { type: string }
     PageQuery:
       name: page
       in: query
@@ -454,6 +795,112 @@ components:
         example: run
 
   schemas:
+    V1Error:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Registered apperr.Code identifier
+            message:
+              type: string
+              description: Diagnostic message
+            params:
+              type: object
+              additionalProperties: true
+              description: Error parameters, present when non-empty
+
+    V1StartRunRequest:
+      type: object
+      nullable: true
+      properties:
+        inputs:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: Value map for inputs defined by the published workflow
+        trigger:
+          type: string
+          nullable: true
+          default: api
+          description: Omitted or blank defaults to api. Otherwise manual or api, after trimming surrounding whitespace.
+        tags:
+          type: array
+          nullable: true
+          description: Tags are trimmed, empty entries dropped, and duplicates removed before the limit of eight. Each normalized tag permits up to 32 Unicode letters, digits or punctuation from _ - . /.
+          items:
+            type: string
+            nullable: true
+        env:
+          type: array
+          nullable: true
+          description: Run-scoped sandbox environment. Empty rows are ignored, and duplicate or restricted keys are rejected.
+          items:
+            $ref: '#/components/schemas/V1RunEnvInput'
+
+    V1RunEnvInput:
+      type: object
+      nullable: true
+      properties:
+        key: { type: string, nullable: true }
+        value: { type: string, nullable: true }
+        secret: { type: boolean, nullable: true }
+
+    V1StartRunResponse:
+      type: object
+      required: [run_id, status]
+      properties:
+        run_id: { type: string, pattern: '^run-[0-9a-f]{8}$' }
+        status: { type: string, enum: [queued] }
+
+    V1Run:
+      type: object
+      required: [run_id, status, trigger, sandbox_env]
+      properties:
+        run_id: { type: string }
+        status:
+          type: string
+          description: Stored run status. Current codes are queued, running, waiting_human, completed, failed and cancelled.
+        trigger:
+          type: string
+          description: Stored run trigger. Current codes are manual and api.
+        sandbox_env:
+          type: array
+          items:
+            $ref: '#/components/schemas/V1RunEnv'
+          description: Run-scoped environment, with secrets masked and an empty array when absent
+        current_node:
+          type: string
+          description: Current resolved node ID, when available
+        error:
+          type: string
+          description: Display reason for a failed run, when present
+
+    V1RunEnv:
+      type: object
+      required: [key, value]
+      properties:
+        key: { type: string }
+        value: { type: string, description: Value or the mask '****' for a secret }
+        secret: { type: boolean, enum: [true], description: Present when the environment entry is secret }
+
+    V1Artifact:
+      type: object
+      required: [artifact_id, name, kind, size_bytes]
+      properties:
+        artifact_id: { type: string }
+        name: { type: string }
+        kind: { type: string }
+        size_bytes: { type: integer, format: int64 }
+
+    V1CancelResponse:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [cancelled] }
+
     Error:
       type: object
       properties:
