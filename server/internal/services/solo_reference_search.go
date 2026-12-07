@@ -43,7 +43,7 @@ func (s *SoloService) SearchReferences(ctx context.Context, id, user string, q R
 	if err != nil {
 		return ReferenceSearchResult{}, err
 	}
-	return s.searchReferences(ctx, row, q)
+	return s.SearchScopedReferences(ctx, referenceScopeOf(row), q)
 }
 
 // SearchLaunchReferences lists candidates before a session exists: GitHub
@@ -60,11 +60,7 @@ func (s *SoloService) SearchLaunchReferences(ctx context.Context, user, agentNam
 	if err != nil {
 		return ReferenceSearchResult{}, err
 	}
-	return s.searchReferences(ctx, &models.SoloSession{UserID: user, AgentName: strings.TrimSpace(agentName), Repos: repos}, q)
-}
-
-func (s *SoloService) searchReferences(ctx context.Context, row *models.SoloSession, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
-	return s.references().Search(ctx, referenceScopeOf(row), q)
+	return s.SearchScopedReferences(ctx, refapi.Scope{UserID: user, AgentName: strings.TrimSpace(agentName), Repos: repos}, q)
 }
 
 func (s *SoloService) searchSoloReferences(scope refapi.Scope, q ReferenceSearchQuery) (ReferenceSearchResult, error) {

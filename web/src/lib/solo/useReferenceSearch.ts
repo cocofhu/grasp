@@ -3,11 +3,12 @@ import { api } from '@/lib/api/api'
 import { apiErrorText } from '@/lib/api/apiErrors'
 import type { ArtifactReferenceCandidate, GitHubReferenceCandidate, ReferenceSearchLane, ReferenceSearchResult, SoloReferenceCandidate } from '@/lib/api/apiTypes'
 import type { ReferenceSearchParams } from '@/lib/api/clients/soloClient'
+import { referenceSource, referenceSourceByTab, type ReferenceTab } from './referenceSources'
 import { parseGitHubReference } from './referenceTokens'
 
 export type ScopedReferenceSearch = typeof api.searchSoloReferences
 
-export type ReferenceTab = 'all' | 'solo' | 'issue' | 'pr' | 'discussion' | 'artifact'
+export type { ReferenceTab } from './referenceSources'
 export type GitHubStateFilter = 'open' | 'all'
 
 type LaneName = ReferenceSearchLane
@@ -150,7 +151,10 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
   }
 
   function laneParams(name: LaneName, q: string, tab: ReferenceTab, state: GitHubStateFilter): LaneParams {
-    if (name === 'github') return { q, state, kind: tab === 'issue' ? 'github_issue' : tab === 'pr' ? 'github_pr' : undefined }
+    if (name === 'github') {
+      const source = referenceSourceByTab(tab)
+      return { q, state, kind: source?.lane === name ? source.kind : undefined }
+    }
     if (name === 'discussion') return { q, state }
     return { q }
   }
@@ -159,14 +163,15 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
   function search(q: string, tab: ReferenceTab, state: GitHubStateFilter) {
     const query = q.trim()
     const link = /^https?:\/\//i.test(query) ? parseGitHubReference(query) : null
+    const linkLane = referenceSource(link?.kind)?.lane
     const local = allowWorkspace && !link && !query.startsWith('#')
     for (const name of ['solo', 'artifact'] as const) {
       if (local) run(name, { q: query })
       else skip(name)
     }
-    if (allowWorkspace && (!link || link.kind === 'github_discussion')) run('discussion', laneParams('discussion', query, tab, state))
+    if (allowWorkspace && (!link || linkLane === 'discussion')) run('discussion', laneParams('discussion', query, tab, state))
     else skip('discussion')
-    if (link?.kind === 'github_discussion') skip('github')
+    if (linkLane === 'discussion') skip('github')
     else run('github', laneParams('github', query, tab, state))
   }
 

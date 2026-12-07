@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 
 	"gorm.io/gorm/clause"
 )
@@ -14,26 +15,26 @@ import (
 // ReferenceScope stands in for a Solo session outside Solo: the sender, the
 // Agent, and the repositories that GitHub search covers with their own
 // credentials. Workflow launches and run chats build one per request.
-func ReferenceScope(user, agentName string, repos []models.SessionRepo) *models.SoloSession {
-	row := &models.SoloSession{UserID: user, AgentName: strings.TrimSpace(agentName)}
+func ReferenceScope(user, agentName string, repos []models.SessionRepo) refapi.Scope {
+	scope := refapi.Scope{UserID: user, AgentName: strings.TrimSpace(agentName)}
 	for _, r := range repos {
 		if strings.TrimSpace(r.RepoURL) != "" {
-			row.Repos = append(row.Repos, r)
+			scope.Repos = append(scope.Repos, r)
 		}
 	}
-	return row
+	return scope
 }
 
 // SearchScopedReferences lists @ candidates in the sender's workspace and
 // the scope's GitHub repositories.
-func (s *SoloService) SearchScopedReferences(ctx context.Context, scope *models.SoloSession, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
-	return s.searchReferences(ctx, scope, q)
+func (s *SoloService) SearchScopedReferences(ctx context.Context, scope refapi.Scope, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
+	return s.references().Search(ctx, scope, q)
 }
 
 // PrepareScopedReferences validates @ picks sent with a workflow message, with
 // the same rules as a Solo turn. Each result carries the sender in UserID.
-func (s *SoloService) PrepareScopedReferences(ctx context.Context, scope *models.SoloSession, inputs []ReferenceInput) ([]models.MessageReference, error) {
-	refs, err := s.prepareReferences(ctx, scope, inputs)
+func (s *SoloService) PrepareScopedReferences(ctx context.Context, scope refapi.Scope, inputs []ReferenceInput) ([]models.MessageReference, error) {
+	refs, err := s.references().Prepare(ctx, scope, inputs)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +51,7 @@ func (s *SoloService) PinRunReferences(runID, nodeID, userID string, refs []mode
 	if len(refs) == 0 {
 		return nil
 	}
-	out := s.pinReferences(&models.SoloSession{UserID: userID}, refs)
+	out := s.references().Pin(context.Background(), refapi.Scope{UserID: userID}, refs)
 	rows := make([]models.RunReference, 0, len(out))
 	for i := range out {
 		out[i].UserID = userID

@@ -6,23 +6,23 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
 )
 
-func (h *Handlers) appPreviewReferenceScope(link *shareapi.Link, sb models.Sandbox) (*models.SoloSession, bool) {
+func (h *Handlers) appPreviewReferenceScope(link *shareapi.Link, sb models.Sandbox) (refapi.Scope, bool) {
 	if h.Solo == nil {
-		return nil, false
+		return refapi.Scope{}, false
 	}
 	if sb.Purpose == models.SandboxPurposeSolo {
 		row, err := h.Solo.Require(sb.ThreadID, link.CreatedBy)
 		if err != nil {
-			return nil, false
+			return refapi.Scope{}, false
 		}
-		row.AgentName = "" // Anonymous lookups use public GitHub access.
-		return row, true
+		return refapi.Scope{SessionID: row.ID, UserID: row.UserID, Repos: row.Repos}, true
 	}
 	scope, ok := h.runReferenceScope("", link.RunID, link.NodeID)
 	if ok {
