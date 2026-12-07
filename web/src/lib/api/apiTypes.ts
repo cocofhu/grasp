@@ -436,38 +436,9 @@ export interface TeamBootstrapRequest {
   env?: Record<string, string>
 }
 
-export interface SandboxCapacity {
-  used: number
-  limit: number
-}
-
-export interface SandboxView {
-  id: number
-  name: string
-  profile: string
-  purpose: string
-  status: string
-  error?: string
-  repoUrl?: string
-  runId?: string
-  workflowId?: string
-  workflowName?: string
-  nodeId?: string
-  /** Earliest idle-reclamation deadline; active work postpones it. */
-  destroyAt?: string
-  createdAt: string
-  updatedAt: string
-  containerStatus: string
-  busy: boolean
-  connected: boolean
-  hasCodeServer: boolean
-  hasAcp: boolean
-  /** Same secret as container ACP_BRIDGE_PASSWORD for direct host:port login. */
-  password?: string
-  /** Gateway host:port map; only present on getSandbox (GetView), not list. */
-  endpoints?: Record<string, string>
-  endpointTransport?: 'gateway'
-}
+export type SandboxCapacity = components['schemas']['SandboxCapacity']
+export type SandboxView = components['schemas']['SandboxView']
+export type SandboxLogView = components['schemas']['SandboxLogView']
 
 /** GET /stats/platform-status — StatusMetrics snapshot (shell chrome). */
 export interface PlatformStatusMetrics {

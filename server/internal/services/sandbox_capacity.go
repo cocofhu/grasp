@@ -26,10 +26,7 @@ func (e ErrSandboxLimit) Text(l lang.Tag) string {
 
 func (e ErrSandboxLimit) Is(target error) bool { return target == sandboxapi.ErrCapacity }
 
-type SandboxCapacity struct {
-	Used  int `json:"used"`
-	Limit int `json:"limit"`
-}
+type SandboxCapacity = sandboxapi.Capacity
 
 // Only provider-confirmed stopped workloads release their slot. Backup deletion
 // can remain pending after compute is released; an observation error proves

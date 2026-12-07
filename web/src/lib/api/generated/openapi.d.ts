@@ -4,6 +4,77 @@
  */
 
 export interface paths {
+    "/sandboxes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List sandboxes with their latest gateway status
+         * @description A failed gateway status listing leaves the records visible with unknown container status.
+         */
+        get: operations["listSandboxes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the shared sandbox admission count */
+        get: operations["getSandboxCapacity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a sandbox with its latest gateway status */
+        get: operations["getSandbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the live or archived sandbox log */
+        get: operations["getSandboxLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/solo/sessions/{id}/references/search": {
         parameters: {
             query?: never;
@@ -2133,6 +2204,65 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SandboxView: {
+            id: number;
+            name: string;
+            profile: string;
+            purpose: string;
+            status: string;
+            repoUrl?: string;
+            runId?: string;
+            workflowId?: string;
+            workflowName?: string;
+            nodeId?: string;
+            threadId?: string;
+            shared?: boolean;
+            error?: string;
+            /** Format: date-time */
+            lastActiveAt?: string;
+            /** Format: date-time */
+            modelActiveAt?: string;
+            recoveryKind?: string;
+            cleanupPending?: boolean;
+            /**
+             * Format: date-time
+             * @description Earliest idle reclamation deadline when available.
+             */
+            destroyAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            containerStatus: string;
+            busy: boolean;
+            connected: boolean;
+            hasCodeServer: boolean;
+            hasAcp: boolean;
+            /** @description Direct sandbox login password when configured. */
+            password?: string;
+            /** @description Public session, IDE and SSH endpoints available in the detail response. */
+            endpoints?: {
+                [key: string]: string;
+            };
+            /** @enum {string} */
+            endpointTransport?: "gateway";
+        };
+        SandboxCapacity: {
+            used: number;
+            limit: number;
+        };
+        SandboxLogView: {
+            content: string;
+            live: boolean;
+            found: boolean;
+            /**
+             * @description Registered apperr.Code present on a log read failure.
+             * @enum {string}
+             */
+            code?: "sandbox_log_unavailable";
+            message?: string;
+            error?: string;
+        };
         /** @enum {string} */
         ReferenceSearchLane: "solo" | "github" | "discussion" | "artifact";
         SoloReferenceCandidate: {
@@ -3377,6 +3507,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description Coded error for a sandbox read request. */
+        SandboxReadFailure: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
         /** @description Candidates and pagination for the requested picker lane. Upstream failures can appear in the lane's error field. */
         ReferenceSearchResult: {
             headers: {
@@ -4300,6 +4439,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Sandbox record ID. */
+        SandboxReadID: number;
         ReferenceLaneQuery: components["schemas"]["ReferenceSearchLane"];
         /** @description Search text or an exact reference accepted by the selected lane. */
         ReferenceQuery: string;
@@ -4466,6 +4607,105 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listSandboxes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sandboxes in descending creation order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxView"][];
+                };
+            };
+            401: components["responses"]["SandboxReadFailure"];
+            403: components["responses"]["SandboxReadFailure"];
+            500: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    getSandboxCapacity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current occupancy and the configured limit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxCapacity"];
+                };
+            };
+            401: components["responses"]["SandboxReadFailure"];
+            403: components["responses"]["SandboxReadFailure"];
+            500: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    getSandbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sandbox view and any available public endpoints. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxView"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["SandboxReadFailure"];
+            403: components["responses"]["SandboxReadFailure"];
+            404: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    getSandboxLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live or archived output, a missing log, or a coded read failure. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxLogView"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["SandboxReadFailure"];
+            403: components["responses"]["SandboxReadFailure"];
+        };
+    };
     searchSoloReferences: {
         parameters: {
             query: {
