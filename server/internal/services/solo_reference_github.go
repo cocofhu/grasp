@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -207,10 +208,7 @@ func (it githubIssue) item(t githubTarget) githubItem {
 		UpdatedAt: it.UpdatedAt, Repo: t.Owner + "/" + t.Repo, Number: t.Number}
 }
 
-type githubRateLimit struct {
-	Remaining int       `json:"remaining"`
-	ResetAt   time.Time `json:"resetAt"`
-}
+type githubRateLimit = conversationwire.GitHubRateLimit
 
 type githubCacheEntry struct {
 	key  string
@@ -403,10 +401,7 @@ type githubSearchRequest struct {
 // githubCounts is how many issues and pull requests match the repositories,
 // state and query, whatever kind the picker shows. A missing field means the
 // count could not be fetched.
-type githubCounts struct {
-	Issue *int `json:"issue,omitempty"`
-	PR    *int `json:"pr,omitempty"`
-}
+type githubCounts = conversationwire.GitHubCounts
 
 type githubSearchResult struct {
 	Items      []githubItem     `json:"items"`
@@ -697,11 +692,11 @@ func splitGitHubQuery(query string) (string, []string, error) {
 // use for owner/repo among the scope's repositories: an exact repository scope
 // beats a host scope; the first equal match wins. A credential that no longer
 // resolves is skipped. Empty means anonymous.
-func (s *SoloService) githubToken(row *models.SoloSession, owner, repo string) string {
+func (s *SoloService) githubToken(repos []models.SessionRepo, owner, repo string) string {
 	if s.sbx == nil || s.sbx.gitCredential == nil {
 		return ""
 	}
-	_, repoCreds := s.sbx.repoGit(row.Repos)
+	_, repoCreds := s.sbx.repoGit(repos)
 	var credentials []sandbox.GitCredential
 	for _, rc := range repoCreds {
 		if resolved, err := runtime.ResolveRepoCredentials([]runtime.RepoCredential{rc}, s.sbx.gitCredential); err == nil {

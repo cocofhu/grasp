@@ -75,18 +75,6 @@ func (s *SoloService) prepareArtifactReference(ctx context.Context, id string, r
 	return models.MessageReference{Kind: models.ReferenceKindArtifact, Target: a.ID, Title: a.Name, Anchor: strconv.Itoa(current)}, nil
 }
 
-func renderArtifactReference(l lang.Tag, ref models.MessageReference) string {
-	entry := prompts.Args{"ID": ref.ID, "Title": ref.Title}
-	if ref.Error == models.ReferenceErrorDeleted {
-		return prompts.Text(l, prompts.ReferenceArtifactDeleted, entry)
-	}
-	if ref.Error != "" {
-		return prompts.Text(l, prompts.ReferenceArtifactUnavailable, entry)
-	}
-	entry["Revision"], entry["Tool"] = ref.Anchor, referenceReadTool(ref.ID)
-	return prompts.Text(l, prompts.ReferenceArtifactEntry, entry)
-}
-
 func artifactReferenceRevision(l lang.Tag, ref models.MessageReference) (int, error) {
 	revision, err := strconv.Atoi(ref.Anchor)
 	if ref.Kind != models.ReferenceKindArtifact || ref.Target == "" || ref.UserID == "" || err != nil || revision < 1 {

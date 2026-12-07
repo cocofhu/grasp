@@ -2,27 +2,22 @@ package services
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	refcontract "github.com/cocofhu/grasp/internal/reference/api"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
 
 const (
-	// soloMaxReferences caps explicit @ references per turn.
-	soloMaxReferences = 5
 	// Prompt budgets for the reference block, in runes.
 	referenceBlockBudget   = 8000
 	referenceSummaryBudget = 2000
@@ -30,86 +25,39 @@ const (
 
 // ReferenceInput is what the client may send: the kind and a stable target.
 // Titles, states and URLs are always resolved by the server.
-type ReferenceInput = refcontract.ReferenceInput
-
-func newReferenceID() string {
-	var b [4]byte
-	_, _ = rand.Read(b[:])
-	return "ref-" + hex.EncodeToString(b[:])
-}
+type ReferenceInput = refapi.ReferenceInput
 
 // prepareReferences validates explicit picks at send time. Solo targets must
 // be other sessions of the same user; GitHub targets get one access check with
 // the credential the sandbox would use. The snapshot is pinned later, when the
 // turn begins.
 func (s *SoloService) prepareReferences(ctx context.Context, row *models.SoloSession, inputs []ReferenceInput) ([]models.MessageReference, error) {
-	if len(inputs) == 0 {
-		return nil, nil
-	}
-	seen := map[string]bool{}
-	out := make([]models.MessageReference, 0, len(inputs))
-	for _, in := range inputs {
-		kind, target := models.ReferenceKind(strings.TrimSpace(in.Kind)), strings.TrimSpace(in.Target)
-		var ref models.MessageReference
-		var err error
-		switch kind {
-		case models.ReferenceKindSolo:
-			ref, err = s.prepareSoloReference(row, target)
-		case models.ReferenceKindGitHubIssue, models.ReferenceKindGitHubPR, models.ReferenceKindGitHubDiscussion:
-			ref, err = s.prepareGitHubReference(ctx, row, kind, target)
-		case models.ReferenceKindArtifact:
-			ref, err = s.prepareArtifactReference(ctx, target, in.Revision)
-		default:
-			return nil, soloErrParams(http.StatusBadRequest, apperr.ReferenceKindInvalid, "unsupported reference kind %q",
-				map[string]any{"kind": kind}, kind)
-		}
-		if err != nil {
-			return nil, err
-		}
-		key := string(ref.Kind) + "|" + ref.Target
-		if ref.Kind == models.ReferenceKindGitHubIssue || ref.Kind == models.ReferenceKindGitHubPR {
-			key = "github|" + strings.ToLower(ref.Target)
-		} else if ref.Kind == models.ReferenceKindGitHubDiscussion {
-			key = strings.ToLower(key)
-		}
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		if len(out) == soloMaxReferences {
-			return nil, soloErrParams(http.StatusBadRequest, apperr.ReferenceLimit, "a message can include at most %d references",
-				map[string]any{"limit": soloMaxReferences}, soloMaxReferences)
-		}
-		ref.ID = newReferenceID()
-		ref.CreatedAt = time.Now()
-		out = append(out, ref)
-	}
-	return out, nil
+	return s.references().Prepare(ctx, referenceScopeOf(row), inputs)
 }
 
-func (s *SoloService) prepareSoloReference(row *models.SoloSession, target string) (models.MessageReference, error) {
-	if target == row.ID {
+func (s *SoloService) prepareSoloReference(scope refapi.Scope, target string) (models.MessageReference, error) {
+	if target == scope.SessionID {
 		return models.MessageReference{}, soloErr(http.StatusBadRequest, apperr.SelfReference, "a session cannot reference itself")
 	}
 	var other models.SoloSession
 	// Another user's session answers exactly like a missing one.
-	if target == "" || s.db.Where("id = ? AND user_id = ?", target, row.UserID).First(&other).Error != nil {
+	if target == "" || s.db.Where("id = ? AND user_id = ?", target, scope.UserID).First(&other).Error != nil {
 		return models.MessageReference{}, soloErr(http.StatusNotFound, apperr.ReferenceSessionNotFound, "referenced session not found")
 	}
 	return models.MessageReference{Kind: models.ReferenceKindSolo, Target: other.ID, Title: other.Title}, nil
 }
 
-func (s *SoloService) prepareGitHubReference(ctx context.Context, row *models.SoloSession, kind models.ReferenceKind, target string) (models.MessageReference, error) {
+func (s *SoloService) prepareGitHubReference(ctx context.Context, scope refapi.Scope, kind models.ReferenceKind, target string, discussion bool) (models.MessageReference, error) {
 	t, ok := parseGitHubTarget(target, nil)
 	segment := githubURLSegment(target)
-	if !ok || (segment != "" && (segment == githubURLPartDiscussions) != (kind == models.ReferenceKindGitHubDiscussion)) {
+	if !ok || (segment != "" && (segment == githubURLPartDiscussions) != discussion) {
 		return models.MessageReference{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceGitHubInvalid,
 			"unrecognized GitHub reference %q", map[string]any{"target": target}, target)
 	}
 	ref := models.MessageReference{Kind: kind, Target: t.String(), Title: t.String(), URL: t.URL(kind), Access: models.ReferenceAccessUnchecked}
-	token := s.githubToken(row, t.Owner, t.Repo)
+	token := s.githubToken(scope.Repos, t.Owner, t.Repo)
 	lookup := s.githubClient().Exact
-	if kind == models.ReferenceKindGitHubDiscussion {
+	if discussion {
 		if token == "" {
 			return ref, nil
 		}
@@ -131,41 +79,36 @@ func (s *SoloService) prepareGitHubReference(ctx context.Context, row *models.So
 // artifact revision recorded at send time. A target deleted while queued is
 // marked and the turn still runs.
 func (s *SoloService) pinReferences(row *models.SoloSession, refs []models.MessageReference) []models.MessageReference {
-	if len(refs) == 0 {
-		return nil
+	return s.references().Pin(context.Background(), referenceScopeOf(row), refs)
+}
+
+func (s *SoloService) pinArtifactReference(ctx context.Context, _ refapi.Scope, ref models.MessageReference) models.MessageReference {
+	if _, err := s.artifactReferenceRecord(ctx, ref.Target); errors.Is(err, gorm.ErrRecordNotFound) {
+		ref.Error = models.ReferenceErrorDeleted
 	}
-	out := append([]models.MessageReference(nil), refs...)
-	for i := range out {
-		ref := &out[i]
-		if ref.Kind == models.ReferenceKindArtifact {
-			if _, err := s.artifactReferenceRecord(context.Background(), ref.Target); errors.Is(err, gorm.ErrRecordNotFound) {
-				ref.Error = models.ReferenceErrorDeleted
-			}
-			continue
-		}
-		if ref.Kind != models.ReferenceKindSolo {
-			continue
-		}
-		var other models.SoloSession
-		if s.db.Where("id = ? AND user_id = ?", ref.Target, row.UserID).First(&other).Error != nil {
-			ref.Error = models.ReferenceErrorDeleted
-			continue
-		}
-		ref.Title = other.Title
-		var last models.SoloMessage
-		err := s.db.Where("session_id = ?", other.ID).Order("created_at desc, id desc").First(&last).Error
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			ref.Error = "snapshot_unavailable"
-			continue
-		}
-		ref.Anchor = last.ID
-		if last.ID != "" {
-			var count int64
-			s.db.Model(&models.SoloMessage{}).Where("session_id = ? AND (created_at < ? OR (created_at = ? AND id <= ?))", other.ID, last.CreatedAt, last.CreatedAt, last.ID).Count(&count)
-			ref.Messages = int(count)
-		}
+	return ref
+}
+
+func (s *SoloService) pinSoloReference(_ context.Context, scope refapi.Scope, ref models.MessageReference) models.MessageReference {
+	var other models.SoloSession
+	if s.db.Where("id = ? AND user_id = ?", ref.Target, scope.UserID).First(&other).Error != nil {
+		ref.Error = models.ReferenceErrorDeleted
+		return ref
 	}
-	return out
+	ref.Title = other.Title
+	var last models.SoloMessage
+	err := s.db.Where("session_id = ?", other.ID).Order("created_at desc, id desc").First(&last).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		ref.Error = "snapshot_unavailable"
+		return ref
+	}
+	ref.Anchor = last.ID
+	if last.ID != "" {
+		var count int64
+		s.db.Model(&models.SoloMessage{}).Where("session_id = ? AND (created_at < ? OR (created_at = ? AND id <= ?))", other.ID, last.CreatedAt, last.CreatedAt, last.ID).Count(&count)
+		ref.Messages = int(count)
+	}
+	return ref
 }
 
 // referenceSummary is the user-requirement brief of a pinned Solo reference.
@@ -193,22 +136,16 @@ func (s *SoloService) renderReferenceBlock(l lang.Tag, refs []models.MessageRefe
 	b.WriteString(prompts.Text(l, prompts.ReferenceBlockOpen, nil))
 	b.WriteString(prompts.Text(l, prompts.ReferenceBlockIntro, nil))
 	hasIssueOrPR := false
+	sources := s.references()
+	ctx := context.Background()
 	for _, ref := range refs {
-		var entry string
-		switch ref.Kind {
-		case models.ReferenceKindSolo:
-			entry = s.renderSoloReference(l, ref)
-		case models.ReferenceKindArtifact:
-			entry = renderArtifactReference(l, ref)
-		default:
-			hasIssueOrPR = hasIssueOrPR || ref.Kind != models.ReferenceKindGitHubDiscussion
-			entry = renderGitHubReference(l, ref)
-		}
-		if len([]rune(b.String()))+len([]rune(entry)) > referenceBlockBudget {
+		display := sources.Describe(ctx, refapi.DisplayRequest{Language: l, Reference: ref})
+		hasIssueOrPR = hasIssueOrPR || display.GitHubGuide
+		if len([]rune(b.String()))+len([]rune(display.Text)) > referenceBlockBudget {
 			b.WriteString(prompts.Text(l, prompts.ReferenceBlockFull, prompts.Args{"ID": ref.ID}))
 			continue
 		}
-		b.WriteString(entry)
+		b.WriteString(display.Text)
 	}
 	if hasIssueOrPR {
 		b.WriteString("\n" + prompts.Text(l, prompts.ReferenceGitHubGuide, nil))
@@ -246,18 +183,14 @@ func (s *SoloService) renderSoloReference(l lang.Tag, ref models.MessageReferenc
 
 // renderReferenceIndex lists references from earlier turns for a CLI that
 // starts over, so it can keep reading them.
-func renderReferenceIndex(l lang.Tag, rows []models.SoloMessage) string {
+func (s *SoloService) renderReferenceIndex(l lang.Tag, rows []models.SoloMessage) string {
 	var lines []string
+	sources := s.references()
+	ctx := context.Background()
 	for _, row := range rows {
 		for _, ref := range row.References {
-			switch ref.Kind {
-			case models.ReferenceKindSolo:
-				lines = append(lines, prompts.Text(l, prompts.ReferenceIndexSession, prompts.Args{"ID": ref.ID, "Title": ref.Title, "Tool": referenceReadTool(ref.ID)}))
-			case models.ReferenceKindArtifact:
-				lines = append(lines, strings.TrimSpace(renderArtifactReference(l, ref)))
-			default:
-				lines = append(lines, prompts.Text(l, prompts.ReferenceIndexGitHub, prompts.Args{"Target": ref.Target, "URL": ref.URL, "Commands": githubReferenceCommands(l, ref)}))
-			}
+			display := sources.Describe(ctx, refapi.DisplayRequest{Language: l, Reference: ref, Index: true})
+			lines = append(lines, display.Text)
 		}
 	}
 	if len(lines) == 0 {

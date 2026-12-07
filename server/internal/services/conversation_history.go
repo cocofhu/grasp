@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,8 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/reference"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/textutil"
 
@@ -24,12 +27,15 @@ import (
 type ConversationScopeSource func(runID string) (models.Sandbox, bool)
 
 type ConversationHistoryService struct {
-	db      *gorm.DB
-	binding ConversationScopeSource
+	db               *gorm.DB
+	binding          ConversationScopeSource
+	referenceSources *reference.Module
 }
 
 func NewConversationHistoryService(db *gorm.DB, binding ConversationScopeSource) *ConversationHistoryService {
-	return &ConversationHistoryService{db: db, binding: binding}
+	s := &ConversationHistoryService{db: db, binding: binding}
+	s.referenceSources = newReferenceModule(nil, s)
+	return s
 }
 
 // Version 1 cursors page the caller's own conversation; version 2 cursors
@@ -231,23 +237,24 @@ const historySummaryRunes = 2000
 // ReadReference reads a product or conversation explicitly attached to the
 // current Solo session or workflow run.
 func (s *ConversationHistoryService) ReadReference(runID, refID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
-	empty := mcp.ConversationHistoryPage{Messages: []mcp.ConversationHistoryMessage{}}
 	ref, err := s.attachedReference(req.Language, runID, refID)
 	if err != nil {
-		return empty, err
+		return emptyReferencePage(), err
 	}
-	switch ref.Kind {
-	case models.ReferenceKindArtifact:
-		return s.readArtifactReference(req.Language, *ref)
-	case models.ReferenceKindSolo:
-	default:
-		return empty, &mcp.ReferenceHintError{Hint: githubReferenceHint(req.Language, *ref)}
-	}
+	return s.references().Read(context.Background(), refapi.ReadRequest{RunID: runID, Reference: *ref, Page: req})
+}
+
+func emptyReferencePage() mcp.ConversationHistoryPage {
+	return mcp.ConversationHistoryPage{Messages: []mcp.ConversationHistoryMessage{}}
+}
+
+func (s *ConversationHistoryService) readAttachedSolo(_ context.Context, input refapi.ReadRequest) (mcp.ConversationHistoryPage, error) {
+	ref, req := input.Reference, input.Page
 	var target models.SoloSession
 	if ref.UserID == "" || s.db.Where("id = ? AND user_id = ?", ref.Target, ref.UserID).First(&target).Error != nil {
-		return empty, errors.New(prompts.Text(req.Language, prompts.HistoryReferenceSessionUnavailable, nil))
+		return emptyReferencePage(), errors.New(prompts.Text(req.Language, prompts.HistoryReferenceSessionUnavailable, nil))
 	}
-	log.Debug().Str("run", runID).Str("ref", ref.ID).Str("target_session", target.ID).Msg("reference_read")
+	log.Debug().Str("run", input.RunID).Str("ref", ref.ID).Str("target_session", target.ID).Msg("reference_read")
 	return s.readSession(historyScope{SessionID: target.ID, Title: target.Title, AnchorID: ref.Anchor, RefID: ref.ID}, req)
 }
 
@@ -494,7 +501,7 @@ func (s *SoloService) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID,
 	b.WriteString(header)
 	b.WriteString(prompts.Text(l, prompts.SoloPreambleIntro, nil))
 	b.WriteString(renderUserInstructions(l, anchors, instructionBudget, ownHistoryTool))
-	referenceIndex := renderReferenceIndex(l, anchors)
+	referenceIndex := s.renderReferenceIndex(l, anchors)
 	if compact && len([]rune(referenceIndex)) > 3000 {
 		referenceIndex = historyExcerpt(l, referenceIndex, 3000, ownHistoryTool) + "\n\n"
 	}

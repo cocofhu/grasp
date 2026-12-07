@@ -2,12 +2,13 @@ package services
 
 import (
 	"context"
-	"net/http"
 	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/models"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/textutil"
 )
 
@@ -15,13 +16,7 @@ const soloReferencePageSize = 20
 
 // ReferenceSearchQuery is one picker lane request. Kinds narrows the GitHub
 // issue and PR lane. Discussions and artifacts have independent lanes.
-type ReferenceSearchQuery struct {
-	Lane  models.ReferenceSearchLane
-	Query string
-	Kinds []string
-	State string
-	Page  int
-}
+type ReferenceSearchQuery = refapi.SearchQuery
 
 // SoloReferenceItem is a session candidate. It never carries message text.
 type SoloReferenceItem struct {
@@ -35,27 +30,10 @@ type SoloReferenceItem struct {
 // ReferenceSearchError is a lane's failure, shown inside that lane only:
 // code, message and params read like an API error, and reason is the GitHub
 // failure the picker branches on.
-type ReferenceSearchError struct {
-	Code         apperr.Code    `json:"code"`
-	Message      string         `json:"message"`
-	Params       map[string]any `json:"params,omitempty"`
-	Reason       githubRefError `json:"reason"`
-	RetryAfterMs int64          `json:"retryAfterMs,omitempty"`
-}
+type ReferenceSearchError = conversationwire.SearchError
 
 // ReferenceSearchResult holds exactly one lane.
-type ReferenceSearchResult struct {
-	Lane       string                `json:"lane"`
-	Items      any                   `json:"items"`
-	Total      *int                  `json:"total,omitempty"`
-	NextPage   int                   `json:"nextPage,omitempty"`
-	Incomplete bool                  `json:"incomplete,omitempty"`
-	Source     string                `json:"source,omitempty"`
-	Hint       referenceHint         `json:"hint,omitempty"`
-	RateLimit  *githubRateLimit      `json:"rateLimit,omitempty"`
-	Counts     *githubCounts         `json:"counts,omitempty"`
-	Error      *ReferenceSearchError `json:"error,omitempty"`
-}
+type ReferenceSearchResult = conversationwire.SearchResult
 
 // SearchReferences lists @ candidates for session id. Sessions are the
 // user's own, matched by title only; GitHub stays on the session's repos
@@ -86,22 +64,13 @@ func (s *SoloService) SearchLaunchReferences(ctx context.Context, user, agentNam
 }
 
 func (s *SoloService) searchReferences(ctx context.Context, row *models.SoloSession, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
-	switch q.Lane {
-	case models.ReferenceSearchLaneSolo:
-		return s.searchSoloReferences(row, q)
-	case models.ReferenceSearchLaneGitHub, models.ReferenceSearchLaneDiscussion:
-		return s.searchGitHubReferences(ctx, row, q), nil
-	case models.ReferenceSearchLaneArtifact:
-		return s.searchArtifactReferences(ctx, q)
-	}
-	return ReferenceSearchResult{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceLaneInvalid, "unsupported reference search lane %q",
-		map[string]any{"lane": string(q.Lane)}, q.Lane)
+	return s.references().Search(ctx, referenceScopeOf(row), q)
 }
 
-func (s *SoloService) searchSoloReferences(row *models.SoloSession, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
+func (s *SoloService) searchSoloReferences(scope refapi.Scope, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
 	page := max(q.Page, 1)
 	db := s.db.Model(&models.SoloSession{}).Select("id", "title", "status", "last_active_at").
-		Where("user_id = ? AND id <> ?", row.UserID, row.ID)
+		Where("user_id = ? AND id <> ?", scope.UserID, scope.SessionID)
 	if term := strings.TrimSpace(q.Query); term != "" {
 		match := "title LIKE ? ESCAPE ?"
 		if db.Name() == gormDialectPostgres {
@@ -127,22 +96,22 @@ func (s *SoloService) searchSoloReferences(row *models.SoloSession, q ReferenceS
 	return res, nil
 }
 
-func (s *SoloService) searchGitHubReferences(ctx context.Context, row *models.SoloSession, q ReferenceSearchQuery) ReferenceSearchResult {
+func (s *SoloService) searchGitHubReferences(ctx context.Context, scope refapi.Scope, q ReferenceSearchQuery, discussion bool) ReferenceSearchResult {
 	tokens := map[githubRepo]string{}
 	tokenOf := func(r githubRepo) string {
 		if t, ok := tokens[r]; ok {
 			return t
 		}
-		t := s.githubToken(row, r.Owner, r.Repo)
+		t := s.githubToken(scope.Repos, r.Owner, r.Repo)
 		tokens[r] = t
 		return t
 	}
 	req := githubSearchRequest{
-		Query: q.Query, Kinds: q.Kinds, State: q.State, Page: q.Page, Repos: sessionGitHubRepos(row.Repos), TokenOf: tokenOf,
+		Query: q.Query, Kinds: q.Kinds, State: q.State, Page: q.Page, Repos: sessionGitHubRepos(scope.Repos), TokenOf: tokenOf,
 	}
 	client := s.githubClient()
 	search := client.Search
-	if q.Lane == models.ReferenceSearchLaneDiscussion {
+	if discussion {
 		search = client.searchDiscussions
 	}
 	found, err := search(ctx, req)

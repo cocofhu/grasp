@@ -37,6 +37,17 @@
         "internal/previewexpose/provider/subdomain"
       ],
       "config": "preview.expose.strategy"
+    },
+    "reference-sources": {
+      "definition": "internal/reference/api",
+      "providers": [
+        "internal/reference/source/artifact",
+        "internal/reference/source/githubdiscussion",
+        "internal/reference/source/githubissue",
+        "internal/reference/source/githubpr",
+        "internal/reference/source/solo"
+      ],
+      "config": ""
     }
   },
   "modules": {
@@ -580,8 +591,14 @@
       "context": "Solo 与会话",
       "summary": "会话、产物与代码的引用搜索",
       "paths": [
+        "internal/reference",
         "internal/reference/api",
         "internal/reference/contract",
+        "internal/reference/source/artifact",
+        "internal/reference/source/githubdiscussion",
+        "internal/reference/source/githubissue",
+        "internal/reference/source/githubpr",
+        "internal/reference/source/solo",
         "internal/services/solo_reference*.go"
       ],
       "routes": [
