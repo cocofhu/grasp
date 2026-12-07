@@ -12,13 +12,15 @@ import type {
   ReactQuestion,
   TokenUsage,
   TokenUsageByModel,
-  TokenAccountingStatus,
 } from '../shared/types'
 import type { BackendId } from '../shared/regionPolicy'
 import type { components } from './generated/openapi'
 
 export type ArtifactTreeWorkflow = components['schemas']['ArtifactTreeWorkflow']
 export type ArtifactTree = components['schemas']['ArtifactTree']
+export type TokenAccountingStatus = components['schemas']['TokenAccountingStatus']
+export type TokenUsageEventRow = components['schemas']['TokenUsageEventRow']
+export type TokenUsageEventsPage = components['schemas']['TokenUsageEventsPage']
 
 export interface PaginatedResponse<T> {
   items: T[]

@@ -1,4 +1,4 @@
-import type { AgentCapabilities, MessageReference, RepoChoice, SessionRepo } from '../api/apiTypes'
+import type { AgentCapabilities, MessageReference, RepoChoice, SessionRepo, TokenAccountingStatus } from '../api/apiTypes'
 import type { ContextCommand } from '../chat/chatCommands'
 
 export type AgentLanguage = 'zh-CN' | 'en'
@@ -330,11 +330,7 @@ export interface GlobalTokenStatsFilterOption {
 
 export type TokenLedgerSource = 'workflow' | 'solo'
 
-export interface TokenAccountingStatus {
-  incomplete: boolean
-  incompleteTurns: number
-  pendingReports: number
-}
+export type { TokenAccountingStatus, TokenUsageEventRow, TokenUsageEventsPage } from '../api/apiTypes'
 export type TokenLedgerStatus = 'ok' | 'failed' | 'cancelled'
 
 export interface GlobalTokenStats {
@@ -367,38 +363,6 @@ export interface GlobalTokenStats {
     workflows?: GlobalTokenStatsFilterOption[]
     nodeTypes?: GlobalTokenStatsFilterOption[]
   }
-}
-
-/** One ledger row from GET /stats/token/events. */
-export interface TokenUsageEventRow {
-  id: number
-  at: string
-  source: TokenLedgerSource | string
-  phase?: string
-  status: TokenLedgerStatus | string
-  workflowId?: string
-  workflowName?: string
-  runId?: string
-  runTitle?: string
-  nodeId?: string
-  nodeType?: string
-  threadId?: string
-  modelKey: string
-  total: number
-  inputTokens: number
-  outputTokens: number
-  cacheReadTokens: number
-  cacheWriteTokens: number
-  cost: number
-  priced: boolean
-}
-
-export interface TokenUsageEventsPage {
-  total: number
-  page: number
-  pageSize: number
-  currency: string
-  items: TokenUsageEventRow[]
 }
 
 /** Per-1M-token unit prices for one model key. */
