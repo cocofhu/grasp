@@ -5,49 +5,32 @@ package nodereg
 
 import (
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/nodereg/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// ExecKind selects the engine executor for a node type.
-type ExecKind int
+type ExecKind = api.ExecKind
 
 const (
-	ExecInput ExecKind = iota
-	ExecOutput
-	ExecSetVar
-	ExecBranch
-	ExecAgent
-	ExecHumanGate
+	ExecInput     = api.ExecInput
+	ExecOutput    = api.ExecOutput
+	ExecSetVar    = api.ExecSetVar
+	ExecBranch    = api.ExecBranch
+	ExecAgent     = api.ExecAgent
+	ExecHumanGate = api.ExecHumanGate
 )
 
-// Spec describes one workflow node type.
-type Spec struct {
-	Type models.NodeType `json:"type"`
-	Exec ExecKind        `json:"-"`
-}
-
-var specs = []Spec{
-	{Type: models.NodeTypeInput, Exec: ExecInput},
-	{Type: models.NodeTypeOutput, Exec: ExecOutput},
-	{Type: models.NodeTypeSetVar, Exec: ExecSetVar},
-	{Type: models.NodeTypeBranch, Exec: ExecBranch},
-	{Type: models.NodeTypeAgent, Exec: ExecAgent},
-	{Type: models.NodeTypeHumanGate, Exec: ExecHumanGate},
-}
+type Spec = api.Spec
 
 // Get returns the spec for a node type.
 func Get(nodeType models.NodeType) (Spec, bool) {
-	for _, s := range specs {
-		if s.Type == nodeType {
-			return s, true
-		}
-	}
-	return Spec{}, false
+	provider, ok := Lookup(nodeType)
+	return provider.Spec, ok
 }
 
 // Specs returns every node type in palette order.
 func Specs() []Spec {
-	return append([]Spec(nil), specs...)
+	return builtins.Specs()
 }
 
 // ValidateNodeTypes reports the first node whose type is not supported.
