@@ -3,21 +3,17 @@ package services
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
-// OpenTerminal attaches an interactive PTY shell to a sandbox over SSH.
-func (s *SandboxService) OpenTerminal(ctx context.Context, id uint) (*sandbox.SSHTerminal, error) {
+func (s *SandboxService) loadTerminal(id uint) (sandboxapi.TerminalTarget, error) {
 	row, err := s.Get(id)
 	if err != nil {
-		return nil, err
+		return sandboxapi.TerminalTarget{}, err
 	}
-	if err := s.resumeForAccess(ctx, row); err != nil {
-		return nil, err
-	}
-	if status := s.mgr.Status(ctx, row.Name); status != string(models.SandboxObservationRunning) {
-		return nil, errSandboxNotRunning(status)
-	}
-	return s.mgr.ExecPTYWithToken(ctx, row.Name, row.Token, nil)
+	return sandboxapi.TerminalTarget{
+		Name: row.Name, Token: row.Token,
+		Resume:     func(ctx context.Context) error { return s.resumeForAccess(ctx, row) },
+		NotRunning: func(status string) error { return errSandboxNotRunning(status) },
+	}, nil
 }
