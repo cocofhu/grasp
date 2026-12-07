@@ -45,7 +45,7 @@ type SandboxService struct {
 	max        atomic.Int64
 	capacityMu sync.Mutex
 	backups    solobackup.Store
-	changes    *workspacechanges.Service
+	changes    workspacechanges.BindCapture
 	backupKeep atomic.Int64
 	soloBusy   func(uint) bool
 	// soloOnDestroy tells the Solo service a purpose=solo sandbox is gone.

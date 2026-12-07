@@ -1047,14 +1047,14 @@ type PreviewIssue struct {
 	CreatedAt    time.Time          `json:"createdAt"`
 }
 
-// AllModels lists the legacy and ledger tables in their original migration order.
-func AllModels(ledgerTables []any) []any {
+// AllModels lists all tables in their original migration order.
+func AllModels(ledgerTables, workspaceChangeTables []any) []any {
 	return slices.Concat([]any{
 		&Workspace{},
 		&WorkflowDef{}, &WorkflowVersion{}, &Run{}, &StateRun{},
 		&RunVariable{}, &Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{}, &Gate{}, &ReactConversation{}, &RunReference{},
 		&Sandbox{}, &SandboxLog{}, &Setting{}, &Installation{}, &Account{}, &Session{}, &WorkflowAPIKey{},
-		&WorkspaceChangeBaseline{}, &WorkspaceChangeSnapshot{}, &WorkspaceChangeContent{}, &WorkspaceChangeGarbage{},
+	}, workspaceChangeTables, []any{
 		&RunPreviewPort{}, &PreviewIssue{},
 		&AuditEvent{},
 		&Credential{},

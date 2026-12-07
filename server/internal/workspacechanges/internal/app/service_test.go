@@ -1,4 +1,4 @@
-package workspacechanges
+package app
 
 import (
 	"context"
@@ -10,7 +10,11 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	runowner "github.com/cocofhu/grasp/internal/run/workspaceowner"
 	"github.com/cocofhu/grasp/internal/sandbox"
+	soloowner "github.com/cocofhu/grasp/internal/solo/workspaceowner"
+	"github.com/cocofhu/grasp/internal/workspacechanges/api"
+	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
 	"gorm.io/gorm"
 )
 
@@ -51,6 +55,14 @@ func (*reviewGitFixture) RestoreWorkspaceTree(context.Context, sandbox.Workspace
 	return errors.New("no baseline pack in fixture")
 }
 
+func testOwners(db *gorm.DB) Owners {
+	return Owners{
+		RunEnabled: func(ctx context.Context, id string) (bool, error) { return runowner.Enabled(ctx, db, id) },
+		LockRun:    runowner.Lock,
+		LockSolo:   soloowner.Lock,
+	}
+}
+
 func TestWorkspaceChangesArchiveUsesOwnerAndStableFileVersion(t *testing.T) {
 	ctx := t.Context()
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "test.db"))
@@ -58,18 +70,19 @@ func TestWorkspaceChangesArchiveUsesOwnerAndStableFileVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
-	scope := Scope{Kind: models.WorkspaceChangesRun, OwnerID: "run-review", Workspace: "workspace-a", NodeID: "build", Iteration: 1,
-		Repos: []models.SessionRepo{{Name: "Project", RepoDirName: "project"}}}
-	if err := db.Create(&models.Run{ID: scope.OwnerID, Repos: scope.Repos, WorkspaceChangesEnabled: true}).Error; err != nil {
+	repo := models.SessionRepo{Name: "Project", RepoDirName: "project"}
+	scope := api.Scope{Kind: api.RunOwner, OwnerID: "run-review", Workspace: "workspace-a", NodeID: "build", Iteration: 1,
+		Repos: []api.Repo{{Name: repo.Name, RepoDirName: repo.RepoDirName}}}
+	if err := db.Create(&models.Run{ID: scope.OwnerID, Repos: []models.SessionRepo{repo}, WorkspaceChangesEnabled: true}).Error; err != nil {
 		t.Fatal(err)
 	}
-	initial := Trees{"project": {Ref: "initial", Head: "initial", Branch: "main"}}
-	if err := db.Create(&models.WorkspaceChangeBaseline{OwnerKind: scope.Kind, OwnerID: scope.OwnerID, Trees: initial}).Error; err != nil {
+	initial := api.Trees{"project": {Ref: "initial", Head: "initial", Branch: "main"}}
+	if err := db.Create(&store.WorkspaceChangeBaseline{OwnerKind: models.WorkspaceChangeKind(scope.Kind), OwnerID: scope.OwnerID, Trees: initial}).Error; err != nil {
 		t.Fatal(err)
 	}
-	service := New(db, 0)
+	service := New(db, 0, testOwners(db))
 	git := &reviewGitFixture{after: sandbox.WorkspaceTree{Ref: "after", Head: "commit", Branch: "feature"}}
-	before := Trees{"project": {Ref: "dirty before", Head: "initial", Branch: "feature"}}
+	before := api.Trees{"project": {Ref: "dirty before", Head: "initial", Branch: "feature"}}
 	total, err := service.record(ctx, git, scope, "turn-a", before, true)
 	if err != nil || total == nil || total.Repos[0].BaseSHA != "initial" {
 		t.Fatalf("archive: %+v (%v)", total, err)
@@ -99,7 +112,9 @@ func TestWorkspaceChangesArchiveUsesOwnerAndStableFileVersion(t *testing.T) {
 	if _, err := service.File(ctx, scope.Kind, scope.OwnerID, latest.ID, fileID); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("cross-snapshot file read: %v", err)
 	}
-	if err := db.Transaction(func(tx *gorm.DB) error { return DeleteOwner(tx, scope.Kind, scope.OwnerID) }); err != nil {
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		return Deletion(tx, runowner.Lock).DeleteOwner(ctx, scope.Kind, scope.OwnerID)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.File(ctx, scope.Kind, scope.OwnerID, id, fileID); !errors.Is(err, gorm.ErrRecordNotFound) {

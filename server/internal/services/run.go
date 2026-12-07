@@ -9,7 +9,9 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/run/workspaceowner"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
+	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -326,7 +328,7 @@ func (s *RunService) Delete(id string) error {
 				return err
 			}
 		}
-		if err := workspacechanges.DeleteOwner(tx, models.WorkspaceChangesRun, id); err != nil {
+		if err := workspacechanges.Deletion(tx, workspaceowner.Lock).DeleteOwner(tx.Statement.Context, changesapi.RunOwner, id); err != nil {
 			return err
 		}
 		return tx.Delete(&models.Run{}, "id = ?", id).Error

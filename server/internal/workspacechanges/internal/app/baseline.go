@@ -1,4 +1,4 @@
-package workspacechanges
+package app
 
 import (
 	"context"
@@ -8,34 +8,35 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
+	"github.com/cocofhu/grasp/internal/workspacechanges/api"
+	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
-func baselinePin(scope Scope, directory string) string {
+func baselinePin(scope api.Scope, directory string) string {
 	key := fmt.Sprintf("%s/%s/%d/%s", scope.Kind, scope.OwnerID, scope.Generation, directory)
 	return fmt.Sprintf("refs/grasp/changes/%x", sha256.Sum256([]byte(key)))
 }
 
-func (s *Service) saveBaseline(ctx context.Context, scope Scope, row *models.WorkspaceChangeBaseline) error {
+func (s *Service) saveBaseline(ctx context.Context, scope api.Scope, row *store.WorkspaceChangeBaseline) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := lockOwner(tx, scope.Kind, scope.OwnerID); err != nil {
+		if err := s.owners.lock(tx, scope.Kind, scope.OwnerID); err != nil {
 			return err
 		}
-		res := s.scoped(tx.Model(&models.WorkspaceChangeBaseline{}), scope).Select("Trees", "ArchiveID").Updates(row)
+		res := s.scoped(tx.Model(&store.WorkspaceChangeBaseline{}), scope).Select("Trees", "ArchiveID").Updates(row)
 		if res.Error != nil || row.ArchiveID == "" {
 			return res.Error
 		}
 		if res.RowsAffected == 0 {
 			return gorm.ErrRecordNotFound
 		}
-		return tx.Delete(&models.WorkspaceChangeGarbage{ID: row.ArchiveID}).Error
+		return tx.Delete(&store.WorkspaceChangeGarbage{ID: row.ArchiveID}).Error
 	})
 }
 
-func (s *Service) archiveBaseline(ctx context.Context, sb treeReader, scope Scope, row *models.WorkspaceChangeBaseline) error {
+func (s *Service) archiveBaseline(ctx context.Context, sb treeReader, scope api.Scope, row *store.WorkspaceChangeBaseline) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	release, err := s.acquire(ctx)
@@ -91,7 +92,7 @@ func (s *Service) archiveBaseline(ctx context.Context, sb treeReader, scope Scop
 	return errors.Join(failures...)
 }
 
-func (s *Service) recoverBaseline(ctx context.Context, sb treeReader, scope Scope, before Trees, queries []sandbox.WorkspaceTreeQuery, raw []sandbox.WorkspaceTreeChanges) {
+func (s *Service) recoverBaseline(ctx context.Context, sb treeReader, scope api.Scope, before api.Trees, queries []sandbox.WorkspaceTreeQuery, raw []sandbox.WorkspaceTreeChanges) {
 	var retry []sandbox.WorkspaceTreeQuery
 	var indexes []int
 	for i, query := range queries {
@@ -118,7 +119,7 @@ func (s *Service) recoverBaseline(ctx context.Context, sb treeReader, scope Scop
 	}
 }
 
-func (s *Service) restoreBaseline(ctx context.Context, sb treeReader, scope Scope, query sandbox.WorkspaceTreeQuery, ref string) error {
+func (s *Service) restoreBaseline(ctx context.Context, sb treeReader, scope api.Scope, query sandbox.WorkspaceTreeQuery, ref string) error {
 	store, err := filestore.FromDB(s.db)
 	if err != nil {
 		return err

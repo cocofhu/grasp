@@ -439,7 +439,7 @@ func (c *acpProvider) openNodeSandbox(ctx context.Context, req NodeReq) (*sandbo
 		removeHome(home)
 		return nil, nil, "", spec, fmt.Errorf("%w: acp not ready: %v", errSandboxSetup, err)
 	}
-	c.opts.WorkspaceChanges.Initialize(ctx, sb, workspaceChangeScope(req, sb.Name))
+	c.opts.WorkspaceChanges.For(sb).Initialize(ctx, workspaceChangeScope(req, sb.Name))
 	req.workspaceTurn.capture(ctx, sb)
 	acp := c.runSession(sb, req).
 		WithBridgeModel(spec.Env["ACP_BRIDGE_MODEL"]).

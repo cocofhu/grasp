@@ -444,6 +444,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run or Solo session ID for the requested workspace. */
+                id: components["parameters"]["WorkspaceChangesOwnerID"];
+            };
+            cookie?: never;
+        };
+        /** List workspace changes for a run */
+        get: operations["listRunWorkspaceChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/changes/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run or Solo session ID for the requested workspace. */
+                id: components["parameters"]["WorkspaceChangesOwnerID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh workspace changes for a run */
+        post: operations["refreshRunWorkspaceChanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/changes/{snapshotId}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run or Solo session ID for the requested workspace. */
+                id: components["parameters"]["WorkspaceChangesOwnerID"];
+                /** @description ID of a snapshot belonging to the owner in the path. */
+                snapshotId: components["parameters"]["WorkspaceChangesSnapshotID"];
+                /** @description ID of a file in the specified snapshot. */
+                fileId: components["parameters"]["WorkspaceChangesFileID"];
+            };
+            cookie?: never;
+        };
+        /** Read a snapshot's file change for a run */
+        get: operations["getRunWorkspaceChangeFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run or Solo session ID for the requested workspace. */
+                id: components["parameters"]["WorkspaceChangesOwnerID"];
+            };
+            cookie?: never;
+        };
+        /** List workspace changes for an owned Solo session */
+        get: operations["listSoloWorkspaceChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/changes/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run or Solo session ID for the requested workspace. */
+                id: components["parameters"]["WorkspaceChangesOwnerID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh workspace changes for an owned Solo session */
+        post: operations["refreshSoloWorkspaceChanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/changes/{snapshotId}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run or Solo session ID for the requested workspace. */
+                id: components["parameters"]["WorkspaceChangesOwnerID"];
+                /** @description ID of a snapshot belonging to the owner in the path. */
+                snapshotId: components["parameters"]["WorkspaceChangesSnapshotID"];
+                /** @description ID of a file in the specified snapshot. */
+                fileId: components["parameters"]["WorkspaceChangesFileID"];
+            };
+            cookie?: never;
+        };
+        /** Read a snapshot's file change for an owned Solo session */
+        get: operations["getSoloWorkspaceChangeFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stats/token": {
         parameters: {
             query?: never;
@@ -1077,6 +1205,69 @@ export interface components {
             /** @enum {boolean} */
             retryable: true;
         };
+        WorkspaceChangesView: {
+            /** @enum {string} */
+            status: "ready" | "unavailable" | "pending" | "no_repositories";
+            canRefresh: boolean;
+            snapshot?: components["schemas"]["WorkspaceChangeSnapshot"];
+            workspaces?: components["schemas"]["WorkspaceChangesWorkspace"][];
+        };
+        WorkspaceChangesWorkspace: {
+            id: string;
+            nodeId?: string;
+            /** Format: date-time */
+            capturedAt: string;
+        };
+        WorkspaceChangeSnapshot: {
+            id: string;
+            workspace: string;
+            nodeId?: string;
+            iteration?: number;
+            turnId?: string;
+            interrupted?: boolean;
+            /** Format: date-time */
+            capturedAt: string;
+            repos: components["schemas"]["WorkspaceChangedRepository"][];
+        };
+        WorkspaceChangedRepository: {
+            name: string;
+            directory: string;
+            branch: string;
+            baseBranch: string;
+            baseSha: string;
+            headSha: string;
+            from: string;
+            to: string;
+            unavailable?: boolean;
+            added: number;
+            deleted: number;
+            fileCount: number;
+            files: components["schemas"]["WorkspaceChangedPath"][];
+        };
+        WorkspaceChangedPath: {
+            id: string;
+            path: string;
+            previousPath?: string;
+            /** @description Git change status letter. */
+            status: string;
+            added: number | null;
+            deleted: number | null;
+            hasPatch: boolean;
+            hasBefore: boolean;
+            hasAfter: boolean;
+        };
+        WorkspaceChangeFile: {
+            /** @description Recorded unified diff when present. */
+            patch?: string;
+            /** @description Recorded previous content when present. A recorded empty file is an empty string. */
+            before?: string;
+            /** @description Recorded new content when present. A recorded empty file is an empty string. */
+            after?: string;
+        };
+        WorkspaceChangesRefreshError: components["schemas"]["ArtifactError"] & {
+            status?: string;
+            grace_remaining_seconds?: number;
+        };
         ArtifactError: {
             /** @description Registered apperr.Code identifier */
             code: string;
@@ -1448,6 +1639,109 @@ export interface components {
                 "application/json": components["schemas"]["ArtifactError"];
             };
         };
+        /** @description Workspace change availability, refresh eligibility, and snapshot information when available. */
+        WorkspaceChangesViewResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["WorkspaceChangesView"];
+            };
+        };
+        /** @description Recorded text for the requested file. Files without text payloads return an empty object. */
+        WorkspaceChangesFileResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["WorkspaceChangeFile"];
+            };
+        };
+        /** @description The requested workspace cannot be refreshed (workspace_unavailable). */
+        WorkspaceChangesRefreshBlocked: {
+            headers: {
+                "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "code": "workspace_unavailable",
+                 *       "message": "workspace is unavailable",
+                 *       "error": "workspace is unavailable"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description Run unavailable (run_not_found). */
+        WorkspaceChangesOwnerRunMissing: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "code": "run_not_found",
+                 *       "message": "run not found",
+                 *       "error": "run not found"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description The session does not exist or belongs to another account (session_not_found). */
+        WorkspaceChangesOwnerSoloMissing: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "code": "session_not_found",
+                 *       "message": "solo session not found",
+                 *       "error": "solo session not found"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description Workspace changes could not be read (workspace_changes_unavailable), or the Solo service is unavailable (solo_unavailable). */
+        WorkspaceChangesServiceUnavailable: {
+            headers: {
+                "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "code": "workspace_changes_unavailable",
+                 *       "message": "workspace changes unavailable",
+                 *       "error": "workspace changes unavailable"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description Workspace changes could not be read (workspace_changes_unavailable), the Solo service is unavailable (solo_unavailable), or the server is draining (server_halting). */
+        WorkspaceChangesRefreshUnavailable: {
+            headers: {
+                "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "code": "workspace_changes_unavailable",
+                 *       "message": "workspace changes unavailable",
+                 *       "error": "workspace changes unavailable"
+                 *     }
+                 */
+                "application/json": components["schemas"]["WorkspaceChangesRefreshError"];
+            };
+        };
         /** @description Missing, invalid or out-of-scope session or run credential */
         ArtifactUnauthorized: {
             headers: {
@@ -1792,6 +2086,22 @@ export interface components {
         TokenStatsNodeTypeQuery: string;
         /** @description Filter by recorded run ID. */
         TokenStatsRunIDQuery: string;
+        /** @description Run or Solo session ID for the requested workspace. */
+        WorkspaceChangesOwnerID: string;
+        /** @description ID of a snapshot belonging to the owner in the path. */
+        WorkspaceChangesSnapshotID: string;
+        /** @description ID of a file in the specified snapshot. */
+        WorkspaceChangesFileID: string;
+        /** @description Workspace name. Omit it to let the server choose the current workspace or a recorded one. */
+        WorkspaceChangesWorkspaceQuery: string;
+        /** @description Use turn to select a turn comparison. Refresh is available for workspace comparisons. */
+        WorkspaceChangesScopeQuery: string;
+        /** @description Optional turn ID for the recorded comparison. */
+        WorkspaceChangesTurnIDQuery: string;
+        /** @description Select a run node for the default workspace or the requested turn. */
+        WorkspaceChangesNodeIDQuery: string;
+        /** @description Run iteration for a turn comparison. An omitted or invalid value uses zero. */
+        WorkspaceChangesIterationQuery: number;
         ArtifactID: string;
         ArtifactRunID: string;
         ArtifactNodeID: string;
@@ -1841,6 +2151,8 @@ export interface components {
     };
     requestBodies: never;
     headers: {
+        /** @description Set for responses after the request reaches the workspace changes service. */
+        WorkspaceChangesCacheControl: "private, no-store";
         /** @description Weak ETag returned with the JSON content or edit response */
         ArtifactContentETag: string;
         /** @description Length in bytes of the selected body or, for HEAD, the body that GET would send */
@@ -2923,6 +3235,198 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    listRunWorkspaceChanges: {
+        parameters: {
+            query?: {
+                /** @description Workspace name. Omit it to let the server choose the current workspace or a recorded one. */
+                workspace?: components["parameters"]["WorkspaceChangesWorkspaceQuery"];
+                /** @description Use turn to select a turn comparison. Refresh is available for workspace comparisons. */
+                scope?: components["parameters"]["WorkspaceChangesScopeQuery"];
+                /** @description Optional turn ID for the recorded comparison. */
+                turnId?: components["parameters"]["WorkspaceChangesTurnIDQuery"];
+                /** @description Select a run node for the default workspace or the requested turn. */
+                nodeId?: components["parameters"]["WorkspaceChangesNodeIDQuery"];
+                /** @description Run iteration for a turn comparison. An omitted or invalid value uses zero. */
+                iteration?: components["parameters"]["WorkspaceChangesIterationQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description Run or Solo session ID for the requested workspace. */
+                id: components["parameters"]["WorkspaceChangesOwnerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["WorkspaceChangesViewResponse"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["WorkspaceChangesOwnerRunMissing"];
+            503: components["responses"]["WorkspaceChangesServiceUnavailable"];
+        };
+    };
+    refreshRunWorkspaceChanges: {
+        parameters: {
+            query?: {
+                /** @description Workspace name. Omit it to let the server choose the current workspace or a recorded one. */
+                workspace?: components["parameters"]["WorkspaceChangesWorkspaceQuery"];
+                /** @description Use turn to select a turn comparison. Refresh is available for workspace comparisons. */
+                scope?: components["parameters"]["WorkspaceChangesScopeQuery"];
+                /** @description Optional turn ID for the recorded comparison. */
+                turnId?: components["parameters"]["WorkspaceChangesTurnIDQuery"];
+                /** @description Select a run node for the default workspace or the requested turn. */
+                nodeId?: components["parameters"]["WorkspaceChangesNodeIDQuery"];
+                /** @description Run iteration for a turn comparison. An omitted or invalid value uses zero. */
+                iteration?: components["parameters"]["WorkspaceChangesIterationQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description Run or Solo session ID for the requested workspace. */
+                id: components["parameters"]["WorkspaceChangesOwnerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["WorkspaceChangesViewResponse"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["WorkspaceChangesOwnerRunMissing"];
+            409: components["responses"]["WorkspaceChangesRefreshBlocked"];
+            503: components["responses"]["WorkspaceChangesRefreshUnavailable"];
+        };
+    };
+    getRunWorkspaceChangeFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run or Solo session ID for the requested workspace. */
+                id: components["parameters"]["WorkspaceChangesOwnerID"];
+                /** @description ID of a snapshot belonging to the owner in the path. */
+                snapshotId: components["parameters"]["WorkspaceChangesSnapshotID"];
+                /** @description ID of a file in the specified snapshot. */
+                fileId: components["parameters"]["WorkspaceChangesFileID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["WorkspaceChangesFileResponse"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description Missing or inaccessible owner (run_not_found), snapshot, or file (workspace_change_not_found). */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "workspace_change_not_found",
+                     *       "message": "workspace change not found",
+                     *       "error": "workspace change not found"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            503: components["responses"]["WorkspaceChangesServiceUnavailable"];
+        };
+    };
+    listSoloWorkspaceChanges: {
+        parameters: {
+            query?: {
+                /** @description Workspace name. Omit it to let the server choose the current workspace or a recorded one. */
+                workspace?: components["parameters"]["WorkspaceChangesWorkspaceQuery"];
+                /** @description Use turn to select a turn comparison. Refresh is available for workspace comparisons. */
+                scope?: components["parameters"]["WorkspaceChangesScopeQuery"];
+                /** @description Optional turn ID for the recorded comparison. */
+                turnId?: components["parameters"]["WorkspaceChangesTurnIDQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description Run or Solo session ID for the requested workspace. */
+                id: components["parameters"]["WorkspaceChangesOwnerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["WorkspaceChangesViewResponse"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["WorkspaceChangesOwnerSoloMissing"];
+            503: components["responses"]["WorkspaceChangesServiceUnavailable"];
+        };
+    };
+    refreshSoloWorkspaceChanges: {
+        parameters: {
+            query?: {
+                /** @description Workspace name. Omit it to let the server choose the current workspace or a recorded one. */
+                workspace?: components["parameters"]["WorkspaceChangesWorkspaceQuery"];
+                /** @description Use turn to select a turn comparison. Refresh is available for workspace comparisons. */
+                scope?: components["parameters"]["WorkspaceChangesScopeQuery"];
+                /** @description Optional turn ID for the recorded comparison. */
+                turnId?: components["parameters"]["WorkspaceChangesTurnIDQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description Run or Solo session ID for the requested workspace. */
+                id: components["parameters"]["WorkspaceChangesOwnerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["WorkspaceChangesViewResponse"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["WorkspaceChangesOwnerSoloMissing"];
+            409: components["responses"]["WorkspaceChangesRefreshBlocked"];
+            503: components["responses"]["WorkspaceChangesRefreshUnavailable"];
+        };
+    };
+    getSoloWorkspaceChangeFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run or Solo session ID for the requested workspace. */
+                id: components["parameters"]["WorkspaceChangesOwnerID"];
+                /** @description ID of a snapshot belonging to the owner in the path. */
+                snapshotId: components["parameters"]["WorkspaceChangesSnapshotID"];
+                /** @description ID of a file in the specified snapshot. */
+                fileId: components["parameters"]["WorkspaceChangesFileID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["WorkspaceChangesFileResponse"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description Missing or inaccessible owner (session_not_found), snapshot, or file (workspace_change_not_found). */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "workspace_change_not_found",
+                     *       "message": "workspace change not found",
+                     *       "error": "workspace change not found"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            503: components["responses"]["WorkspaceChangesServiceUnavailable"];
         };
     };
     getGlobalTokenStats: {

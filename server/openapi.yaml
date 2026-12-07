@@ -33,6 +33,9 @@ tags:
   - name: workspace
     description: Workspace settings and totals
 
+  - name: workspacechanges
+    description: Run and Solo workspace snapshots and file changes
+
 paths:
   /workflows/from-baseline:
     post:
@@ -829,6 +832,137 @@ paths:
       responses:
         '204': *artifactPublicOptions
 
+  /runs/{id}/changes:
+    parameters:
+      - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
+    get:
+      operationId: listRunWorkspaceChanges
+      tags: [workspacechanges]
+      summary: List workspace changes for a run
+      security:
+        - {WorkspaceSession: []}
+      parameters:
+        - {$ref: '#/components/parameters/WorkspaceChangesWorkspaceQuery'}
+        - {$ref: '#/components/parameters/WorkspaceChangesScopeQuery'}
+        - {$ref: '#/components/parameters/WorkspaceChangesTurnIDQuery'}
+        - {$ref: '#/components/parameters/WorkspaceChangesNodeIDQuery'}
+        - {$ref: '#/components/parameters/WorkspaceChangesIterationQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/WorkspaceChangesViewResponse'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404': {$ref: '#/components/responses/WorkspaceChangesOwnerRunMissing'}
+        '503': {$ref: '#/components/responses/WorkspaceChangesServiceUnavailable'}
+  /runs/{id}/changes/refresh:
+    parameters:
+      - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
+    post:
+      operationId: refreshRunWorkspaceChanges
+      tags: [workspacechanges]
+      summary: Refresh workspace changes for a run
+      security:
+        - {WorkspaceSession: []}
+      parameters:
+        - {$ref: '#/components/parameters/WorkspaceChangesWorkspaceQuery'}
+        - {$ref: '#/components/parameters/WorkspaceChangesScopeQuery'}
+        - {$ref: '#/components/parameters/WorkspaceChangesTurnIDQuery'}
+        - {$ref: '#/components/parameters/WorkspaceChangesNodeIDQuery'}
+        - {$ref: '#/components/parameters/WorkspaceChangesIterationQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/WorkspaceChangesViewResponse'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404': {$ref: '#/components/responses/WorkspaceChangesOwnerRunMissing'}
+        '409': {$ref: '#/components/responses/WorkspaceChangesRefreshBlocked'}
+        '503': {$ref: '#/components/responses/WorkspaceChangesRefreshUnavailable'}
+  /runs/{id}/changes/{snapshotId}/files/{fileId}:
+    parameters:
+      - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
+      - {$ref: '#/components/parameters/WorkspaceChangesSnapshotID'}
+      - {$ref: '#/components/parameters/WorkspaceChangesFileID'}
+    get:
+      operationId: getRunWorkspaceChangeFile
+      tags: [workspacechanges]
+      summary: Read a snapshot's file change for a run
+      security:
+        - {WorkspaceSession: []}
+      responses:
+        '200': {$ref: '#/components/responses/WorkspaceChangesFileResponse'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404':
+          description: Missing or inaccessible owner (run_not_found), snapshot, or file (workspace_change_not_found).
+          headers:
+            Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+              example: {code: workspace_change_not_found, message: workspace change not found, error: workspace change not found}
+        '503': {$ref: '#/components/responses/WorkspaceChangesServiceUnavailable'}
+  /solo/sessions/{id}/changes:
+    parameters:
+      - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
+    get:
+      operationId: listSoloWorkspaceChanges
+      tags: [workspacechanges]
+      summary: List workspace changes for an owned Solo session
+      security:
+        - {WorkspaceSession: []}
+      parameters:
+        - {$ref: '#/components/parameters/WorkspaceChangesWorkspaceQuery'}
+        - {$ref: '#/components/parameters/WorkspaceChangesScopeQuery'}
+        - {$ref: '#/components/parameters/WorkspaceChangesTurnIDQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/WorkspaceChangesViewResponse'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404': {$ref: '#/components/responses/WorkspaceChangesOwnerSoloMissing'}
+        '503': {$ref: '#/components/responses/WorkspaceChangesServiceUnavailable'}
+  /solo/sessions/{id}/changes/refresh:
+    parameters:
+      - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
+    post:
+      operationId: refreshSoloWorkspaceChanges
+      tags: [workspacechanges]
+      summary: Refresh workspace changes for an owned Solo session
+      security:
+        - {WorkspaceSession: []}
+      parameters:
+        - {$ref: '#/components/parameters/WorkspaceChangesWorkspaceQuery'}
+        - {$ref: '#/components/parameters/WorkspaceChangesScopeQuery'}
+        - {$ref: '#/components/parameters/WorkspaceChangesTurnIDQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/WorkspaceChangesViewResponse'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404': {$ref: '#/components/responses/WorkspaceChangesOwnerSoloMissing'}
+        '409': {$ref: '#/components/responses/WorkspaceChangesRefreshBlocked'}
+        '503': {$ref: '#/components/responses/WorkspaceChangesRefreshUnavailable'}
+  /solo/sessions/{id}/changes/{snapshotId}/files/{fileId}:
+    parameters:
+      - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
+      - {$ref: '#/components/parameters/WorkspaceChangesSnapshotID'}
+      - {$ref: '#/components/parameters/WorkspaceChangesFileID'}
+    get:
+      operationId: getSoloWorkspaceChangeFile
+      tags: [workspacechanges]
+      summary: Read a snapshot's file change for an owned Solo session
+      security:
+        - {WorkspaceSession: []}
+      responses:
+        '200': {$ref: '#/components/responses/WorkspaceChangesFileResponse'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404':
+          description: Missing or inaccessible owner (session_not_found), snapshot, or file (workspace_change_not_found).
+          headers:
+            Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+              example: {code: workspace_change_not_found, message: workspace change not found, error: workspace change not found}
+        '503': {$ref: '#/components/responses/WorkspaceChangesServiceUnavailable'}
+
   /stats/token:
     get:
       operationId: getGlobalTokenStats
@@ -1490,6 +1624,57 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ArtifactError'}
+    WorkspaceChangesViewResponse:
+      description: Workspace change availability, refresh eligibility, and snapshot information when available.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/WorkspaceChangesView'}
+    WorkspaceChangesFileResponse:
+      description: Recorded text for the requested file. Files without text payloads return an empty object.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/WorkspaceChangeFile'}
+    WorkspaceChangesRefreshBlocked:
+      description: The requested workspace cannot be refreshed (workspace_unavailable).
+      headers:
+        Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+          example: {code: workspace_unavailable, message: workspace is unavailable, error: workspace is unavailable}
+    WorkspaceChangesOwnerRunMissing:
+      description: Run unavailable (run_not_found).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+          example: {code: run_not_found, message: run not found, error: run not found}
+    WorkspaceChangesOwnerSoloMissing:
+      description: The session does not exist or belongs to another account (session_not_found).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+          example: {code: session_not_found, message: solo session not found, error: solo session not found}
+    WorkspaceChangesServiceUnavailable:
+      description: Workspace changes could not be read (workspace_changes_unavailable), or the Solo service is unavailable (solo_unavailable).
+      headers:
+        Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+          example: {code: workspace_changes_unavailable, message: workspace changes unavailable, error: workspace changes unavailable}
+    WorkspaceChangesRefreshUnavailable:
+      description: Workspace changes could not be read (workspace_changes_unavailable), the Solo service is unavailable (solo_unavailable),
+        or the server is draining (server_halting).
+      headers:
+        Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/WorkspaceChangesRefreshError'}
+          example: {code: workspace_changes_unavailable, message: workspace changes unavailable, error: workspace changes unavailable}
     ArtifactUnauthorized:
       description: Missing, invalid or out-of-scope session or run credential
       content:
@@ -1639,6 +1824,9 @@ components:
             $ref: '#/components/schemas/V1Error'
           example: { code: run_not_found, message: run not found, error: run not found }
   headers:
+    WorkspaceChangesCacheControl:
+      description: Set for responses after the request reaches the workspace changes service.
+      schema: {type: string, enum: ['private, no-store']}
     ArtifactContentETag:
       description: Weak ETag returned with the JSON content or edit response
       schema: { type: string }
@@ -1736,6 +1924,49 @@ components:
       in: query
       description: Filter by recorded run ID.
       schema: {type: string}
+    WorkspaceChangesOwnerID:
+      name: id
+      in: path
+      required: true
+      description: Run or Solo session ID for the requested workspace.
+      schema: {type: string}
+    WorkspaceChangesSnapshotID:
+      name: snapshotId
+      in: path
+      required: true
+      description: ID of a snapshot belonging to the owner in the path.
+      schema: {type: string}
+    WorkspaceChangesFileID:
+      name: fileId
+      in: path
+      required: true
+      description: ID of a file in the specified snapshot.
+      schema: {type: string}
+    WorkspaceChangesWorkspaceQuery:
+      name: workspace
+      in: query
+      description: Workspace name. Omit it to let the server choose the current workspace or a recorded one.
+      schema: {type: string}
+    WorkspaceChangesScopeQuery:
+      name: scope
+      in: query
+      description: Use turn to select a turn comparison. Refresh is available for workspace comparisons.
+      schema: {type: string}
+    WorkspaceChangesTurnIDQuery:
+      name: turnId
+      in: query
+      description: Optional turn ID for the recorded comparison.
+      schema: {type: string}
+    WorkspaceChangesNodeIDQuery:
+      name: nodeId
+      in: query
+      description: Select a run node for the default workspace or the requested turn.
+      schema: {type: string}
+    WorkspaceChangesIterationQuery:
+      name: iteration
+      in: query
+      description: Run iteration for a turn comparison. An omitted or invalid value uses zero.
+      schema: {type: integer}
     ArtifactID:
       name: id
       in: path
@@ -2201,6 +2432,82 @@ components:
           required: [retryable]
           properties:
             retryable: {type: boolean, enum: [true]}
+    WorkspaceChangesView:
+      type: object
+      required: [status, canRefresh]
+      properties:
+        status: {type: string, enum: [ready, unavailable, pending, no_repositories]}
+        canRefresh: {type: boolean}
+        snapshot: {$ref: '#/components/schemas/WorkspaceChangeSnapshot'}
+        workspaces:
+          type: array
+          items: {$ref: '#/components/schemas/WorkspaceChangesWorkspace'}
+    WorkspaceChangesWorkspace:
+      type: object
+      required: [id, capturedAt]
+      properties:
+        id: {type: string}
+        nodeId: {type: string}
+        capturedAt: {type: string, format: date-time}
+    WorkspaceChangeSnapshot:
+      type: object
+      required: [id, workspace, capturedAt, repos]
+      properties:
+        id: {type: string}
+        workspace: {type: string}
+        nodeId: {type: string}
+        iteration: {type: integer}
+        turnId: {type: string}
+        interrupted: {type: boolean}
+        capturedAt: {type: string, format: date-time}
+        repos:
+          type: array
+          items: {$ref: '#/components/schemas/WorkspaceChangedRepository'}
+    WorkspaceChangedRepository:
+      type: object
+      required: [name, directory, branch, baseBranch, baseSha, headSha, from, to, added, deleted, fileCount, files]
+      properties:
+        name: {type: string}
+        directory: {type: string}
+        branch: {type: string}
+        baseBranch: {type: string}
+        baseSha: {type: string}
+        headSha: {type: string}
+        from: {type: string}
+        to: {type: string}
+        unavailable: {type: boolean}
+        added: {type: integer}
+        deleted: {type: integer}
+        fileCount: {type: integer}
+        files:
+          type: array
+          items: {$ref: '#/components/schemas/WorkspaceChangedPath'}
+    WorkspaceChangedPath:
+      type: object
+      required: [id, path, status, added, deleted, hasPatch, hasBefore, hasAfter]
+      properties:
+        id: {type: string}
+        path: {type: string}
+        previousPath: {type: string}
+        status: {type: string, description: Git change status letter.}
+        added: {type: integer, nullable: true}
+        deleted: {type: integer, nullable: true}
+        hasPatch: {type: boolean}
+        hasBefore: {type: boolean}
+        hasAfter: {type: boolean}
+    WorkspaceChangeFile:
+      type: object
+      properties:
+        patch: {type: string, description: Recorded unified diff when present.}
+        before: {type: string, description: Recorded previous content when present. A recorded empty file is an empty string.}
+        after: {type: string, description: Recorded new content when present. A recorded empty file is an empty string.}
+    WorkspaceChangesRefreshError:
+      allOf:
+        - {$ref: '#/components/schemas/ArtifactError'}
+        - type: object
+          properties:
+            status: {type: string}
+            grace_remaining_seconds: {type: integer}
     ArtifactError:
       type: object
       required: [code, message, error]

@@ -55,11 +55,11 @@
   "inbox -> Run": "The read-only inbox projection still reads run and artifact data directly; use module APIs in #1469 and #1472.",
   "inbox -> StateRun": "The read-only inbox projection still reads run and artifact data directly; use module APIs in #1469 and #1472.",
   "internal/engine": "13805: Legacy workflow and chat orchestration are consolidated here; separate services and lifecycle in #1472.",
-  "internal/handlers": "14744: Remaining HTTP routes share one package; extract module handlers and DTOs in #1471 and #1473.",
+  "internal/handlers": "14692: Remaining HTTP routes share one package; extract module handlers and DTOs in #1471 and #1473.",
   "internal/mcp": "7028: Tool families share one host package; migrate them behind the registered seams in #1491.",
-  "internal/runtime": "9622: Agent execution adapters and routing are collected in one package; split providers in #1491 and #1496.",
+  "internal/runtime": "9619: Agent execution adapters and routing are collected in one package; split providers in #1491 and #1496.",
   "internal/sandbox": "9863: Gateway clients include several transport implementations; establish the sandboxgw boundary in #1472.",
-  "internal/services": "26801: Remaining module implementations share the services package until #1472 removes it.",
+  "internal/services": "26799: Remaining module implementations share the services package until #1472 removes it.",
   "mcp -> LiveSession": "Legacy MCP tools read workflow context and persisted products; use the owning APIs in #1469 and #1472.",
   "mcp -> Run": "Legacy MCP tools read workflow context and persisted products; use the owning APIs in #1469 and #1472.",
   "mcp -> StateRun": "Legacy MCP tools read workflow context and persisted products; use the owning APIs in #1469 and #1472.",
@@ -143,7 +143,5 @@
   "workflow -> StateRun": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
   "workflow -> nodereg": "Workflow services still call the engine node registry for graph validation; separate the boundary in #1472.",
   "workspace -> WorkflowDef": "Workspace data initialization still accesses workflow and accounting rows; separate in #1472.",
-  "workspace -> reporting": "Workspace updates currently coordinate token-report cleanup; move cross-module work in #1472.",
-  "workspacechanges -> Run": "Workspace-change bindings still load owner rows directly; formalize module queries in #1471.",
-  "workspacechanges -> SoloSession": "Workspace-change bindings still load owner rows directly; formalize module queries in #1471."
+  "workspace -> reporting": "Workspace updates currently coordinate token-report cleanup; move cross-module work in #1472."
 }
