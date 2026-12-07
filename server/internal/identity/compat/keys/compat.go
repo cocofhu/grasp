@@ -1,7 +1,7 @@
 // Package keys keeps existing key service constructors available during relocation.
 package keys
 
-import implementation "github.com/cocofhu/grasp/internal/services"
+import implementation "github.com/cocofhu/grasp/internal/identity/internal/keys"
 
 type (
 	APIKeyService = implementation.APIKeyService

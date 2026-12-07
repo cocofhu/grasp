@@ -1,7 +1,7 @@
 // Package authhttp binds the HTTP code during its relocation.
 package authhttp
 
-import transport "github.com/cocofhu/grasp/internal/identity/internal/authcore"
+import transport "github.com/cocofhu/grasp/internal/identity/httpapi"
 
 type HTTP = transport.HTTP
 type MeResponse = transport.MeResponse

@@ -1,4 +1,4 @@
-package keycompat
+package services
 
 import implementation "github.com/cocofhu/grasp/internal/identity/compat/keys"
 

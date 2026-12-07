@@ -1,4 +1,4 @@
-package services
+package keys
 
 import (
 	"path/filepath"
