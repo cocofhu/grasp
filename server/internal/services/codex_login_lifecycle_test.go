@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -151,7 +152,7 @@ func TestCodexLiveSandboxSurvivesRenewalAndRelogin(t *testing.T) {
 				t.Fatal(err)
 			}
 			file := &memCodexFile{body: out}
-			fx.hub.Register(fx.id, liveCodexKey(row.ID), file, "/root/.codex/auth.json", version)
+			fx.hub.Register(fx.id, fmt.Sprintf("sandbox:%d", row.ID), file, "/root/.codex/auth.json", version)
 			chat := func() {
 				t.Helper()
 				if _, _, err := s.ChatWithTimeout(context.Background(), row.ID, "continue", nil, 0, nil, nil); err != nil {

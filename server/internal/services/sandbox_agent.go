@@ -152,7 +152,7 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 		gitBindingsFingerprint:  gitBindingsFingerprint(gitCredentials),
 	}
 	s.mu.Unlock()
-	s.registerLiveCodex(id, sb, prepared.codexCredentialID, codexLiveAuthPath(backend, configRoot), prepared.codexVersion)
+	s.codex.RegisterApplied(id, sb, prepared.codexCredentialID, backend, configRoot, prepared.codexVersion)
 	log.Info().Str("name", sb.Name).Str("profile", profile).Str("thread", threadID).
 		Uint("id", id).Bool("resident", extra.Resident).Msg("agent sandbox opened")
 	if extra.OnReady != nil {

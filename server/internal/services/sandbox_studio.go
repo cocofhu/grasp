@@ -102,7 +102,7 @@ func (s *SandboxService) ChatWithTimeout(ctx context.Context, id uint, text stri
 		chatCtx, cancel = context.WithTimeout(ctx, timeout)
 	}
 	defer cancel()
-	result, err := s.codexLiveTurn(chatCtx, id, func() (*sandbox.ChatResult, error) {
+	result, err := s.codex.Turn(chatCtx, id, func() (*sandbox.ChatResult, error) {
 		result, err := ls.acp.WithExecution(execution).ChatStream(chatCtx, text, images, onEvent)
 		recordTurnUsage(chatCtx, s.ledger, sandboxChatUsage(row.ThreadID, row.ID), result, err)
 		return result, err
@@ -269,13 +269,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 	s.mu.Lock()
 	s.live[id] = ls
 	s.mu.Unlock()
-	if !s.codexLogins.Registered(liveCodexKey(id)) {
-		backend := runtime.NormalizeBackend(string(agent.AcpBackend))
-		credentialID := runtime.CodexLoginCredentialForBinding(backend, agent.ModelBinding, s.modelBinding)
-		s.registerLiveCodex(id, sb, credentialID, codexLiveAuthPath(backend, agent.Layout.ConfigRoot), "")
-	} else {
-		s.codexLogins.Bind(liveCodexKey(id), sb)
-	}
+	s.codex.AfterAttach(id, sb, agent.AcpBackend, agent.Layout.ConfigRoot, agent.ModelBinding, s.modelBinding)
 	return ls, &row, nil
 }
 
@@ -528,7 +522,7 @@ func (s *SandboxService) teardownLive(id uint) {
 	ls := s.live[id]
 	delete(s.live, id)
 	s.mu.Unlock()
-	s.codexLogins.Unregister(liveCodexKey(id))
+	s.codex.Forget(id)
 	if ls != nil && ls.acp != nil {
 		ls.acp.Close()
 	}

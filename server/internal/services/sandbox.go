@@ -27,6 +27,14 @@ type soloSandboxScope interface {
 	TakeSoloAsks(runID string) ([]models.ReactQuestion, []models.ReactForm)
 }
 
+type codexResidentOps interface {
+	Install(backend models.AcpBackend, home, body string, env map[string]string) (credentialID, version string, err error)
+	RegisterApplied(id uint, sb *sandbox.Sandbox, credentialID string, backend models.AcpBackend, configRoot, version string)
+	AfterAttach(id uint, sb *sandbox.Sandbox, backend models.AcpBackend, configRoot string, binding *modelrouting.Binding, resolve func(string, *modelrouting.Binding) (modelrouting.Resolved, error))
+	Turn(ctx context.Context, id uint, send func() (*sandbox.ChatResult, error)) (*sandbox.ChatResult, error)
+	Forget(id uint)
+}
+
 // SandboxService owns admission, activity, recovery and cleanup for all sandbox purposes.
 // Backend differences are hidden behind the manager; capacity and idle policy are shared.
 type SandboxService struct {
@@ -84,9 +92,8 @@ type SandboxService struct {
 	runActive           map[string]bool
 	runTasks            map[string]int
 	runRecoveryPreparer runRecoveryPreparation
-	// codexLogins pushes the platform's Codex login to interactive sandboxes
-	// (optional; SetCodexLogins). Sandboxes never write a login back.
-	codexLogins *runtime.CodexLoginHub
+	// codex keeps the resident copy aligned with the platform login.
+	codex codexResidentOps
 	// soloRouteRuntime defaults to the real manager and ACP bridge. Tests can
 	// supply the same operations without requiring Docker or SSH.
 	soloRouteRuntime soloRouteOps

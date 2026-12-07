@@ -106,7 +106,7 @@ func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedT
 	if err != nil {
 		return nil, fmt.Errorf("build cursor home: %w", err)
 	}
-	codexCredentialID, codexVersion, err := s.installCodexLogin(backend, home, codexLogin, env)
+	codexCredentialID, codexVersion, err := s.codex.Install(backend, home, codexLogin, env)
 	if err != nil {
 		_ = os.RemoveAll(home)
 		return nil, err
