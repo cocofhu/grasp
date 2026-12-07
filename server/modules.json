@@ -8,6 +8,20 @@
   ],
   "unitsOfWork": [],
   "seams": {
+    "agent-backends": {
+      "definition": "internal/runtime/api",
+      "providers": [
+        "internal/runtime/adapter/claudecode",
+        "internal/runtime/adapter/codebuddy",
+        "internal/runtime/adapter/codex",
+        "internal/runtime/adapter/cursor",
+        "internal/runtime/adapter/deepseekharness",
+        "internal/runtime/adapter/kimicode",
+        "internal/runtime/adapter/opencode",
+        "internal/runtime/adapter/trae"
+      ],
+      "config": "acpBackend"
+    },
     "code-hosting": {
       "definition": "internal/codehosting/api",
       "providers": [
@@ -983,6 +997,7 @@
         "internal/mcp/toolreg/toolregtest",
         "internal/nodereg/noderegtest",
         "internal/previewexpose/previewexposetest",
+        "internal/runtime/adaptertest",
         "internal/sandbox/sandboxtest",
         "internal/share/sharetest",
         "internal/tokenledger/ledgertest",
