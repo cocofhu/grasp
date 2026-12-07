@@ -1,6 +1,6 @@
 // Package tokenledger writes the append-only token_usage_events ledger that
 // backs every token analytics surface (global /stats, workspace board, topbar).
-package tokenledger
+package app
 
 import (
 	"crypto/sha256"

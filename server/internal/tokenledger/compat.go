@@ -1,8 +1,8 @@
-package app
+package tokenledger
 
 import (
 	"github.com/cocofhu/grasp/internal/models"
-	ledger "github.com/cocofhu/grasp/internal/tokenledger"
+	ledger "github.com/cocofhu/grasp/internal/tokenledger/internal/app"
 	ledgerrows "github.com/cocofhu/grasp/internal/tokenledger/internal/rows"
 	"gorm.io/gorm"
 )
