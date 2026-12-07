@@ -12,6 +12,11 @@ import (
 
 const fixtureSessionTTL = 2*time.Hour + 15*time.Minute
 
+var (
+	fixtureAlice = LoginAccount{Username: "alice", Password: "fixture-alice-password", Admin: true}
+	fixtureBob   = LoginAccount{Username: "bob", Password: "fixture-bob-password"}
+)
+
 // RunSessionsContract exercises login, validation and revocation against fresh
 // session stores with the same two fixture accounts and configured lifetime.
 func RunSessionsContract(t *testing.T, open func(*testing.T, []LoginAccount, time.Duration) SessionsFixture) {
@@ -25,10 +30,7 @@ func RunSessionsContract(t *testing.T, open func(*testing.T, []LoginAccount, tim
 		{"expired_sessions_are_inactive", checkExpiration},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			test.run(t, open(t, []LoginAccount{
-				{Username: "alice", Password: "fixture-alice-password", Admin: true},
-				{Username: "bob", Password: "fixture-bob-password"},
-			}, fixtureSessionTTL))
+			test.run(t, open(t, []LoginAccount{fixtureAlice, fixtureBob}, fixtureSessionTTL))
 		})
 	}
 }
@@ -36,9 +38,9 @@ func RunSessionsContract(t *testing.T, open func(*testing.T, []LoginAccount, tim
 func checkSessionRevocation(t *testing.T, fixture SessionsFixture) {
 	t.Helper()
 	ctx, sessions := t.Context(), fixture.Sessions
-	first := requireLogin(t, sessions, " \tALICE ", "fixture-alice-password", "alice")
-	second := requireLogin(t, sessions, "alice", "fixture-alice-password", "alice")
-	other := requireLogin(t, sessions, "bob", "fixture-bob-password", "bob")
+	first := requireLogin(t, sessions, " \tALICE ", fixtureAlice, "alice")
+	second := requireLogin(t, sessions, "alice", fixtureAlice, "alice")
+	other := requireLogin(t, sessions, "bob", fixtureBob, "bob")
 	if first.ID == second.ID || first.Token == second.Token || first.ID == first.Token || second.ID == second.Token {
 		t.Fatal("issued sessions did not have distinct record and bearer identities")
 	}
@@ -79,7 +81,7 @@ func checkInvalidCredentials(t *testing.T, fixture SessionsFixture) {
 func checkExpiration(t *testing.T, fixture SessionsFixture) {
 	t.Helper()
 	ctx := t.Context()
-	issued := requireLogin(t, fixture.Sessions, "alice", "fixture-alice-password", "alice")
+	issued := requireLogin(t, fixture.Sessions, "alice", fixtureAlice, "alice")
 	if err := fixture.SetExpiry(issued.ID, time.Now().Add(-time.Minute)); err != nil {
 		t.Fatal(err)
 	}
@@ -89,9 +91,9 @@ func checkExpiration(t *testing.T, fixture SessionsFixture) {
 	requireAuthCode(t, err, apperr.AuthenticationRequired)
 }
 
-func requireLogin(t *testing.T, sessions api.Sessions, username, password, canonical string) *api.IssuedSession {
+func requireLogin(t *testing.T, sessions api.Sessions, username string, account LoginAccount, canonical string) *api.IssuedSession {
 	t.Helper()
-	got, err := sessions.Login(t.Context(), username, password)
+	got, err := sessions.Login(t.Context(), username, account.Password)
 	if err != nil || got == nil || got.Session == nil {
 		t.Fatalf("Login did not issue a session: %v", err)
 	}
