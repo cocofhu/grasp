@@ -15,13 +15,14 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/artifact"
-	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/internal/identity"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -36,6 +37,7 @@ import (
 	"github.com/cocofhu/grasp/internal/share"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/internal/workflow/keyowner"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -61,7 +63,6 @@ type harness struct {
 	db            *gorm.DB
 	host          *mcp.Host
 	artifactStore mcp.Store
-	auth          *auth.Service
 	cookie        string
 	fg            *sandboxtest.FakeGateway
 	mgr           *sandbox.Manager
@@ -148,7 +149,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	})
 	authtest.SeedAccount(t, db, "admin", "fixture-password", false)
 	config.StoreConfig(&config.Config{})
-	authSvc := auth.NewService(db, config.GetConfig)
+	authSvc := auth.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports)
 	workspaceSvc := services.NewWorkspaceService(db)
 	wfSvc := services.NewWorkflowService(db)
 	sharedAgent := services.NewSharedAgentService(t.TempDir())
@@ -157,7 +158,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Workspace:         workspaceSvc,
 		Runs:              services.NewRunService(db),
 		Arts:              artifactModule.API(),
-		APIKeys:           services.NewAPIKeyService(db),
+		APIKeys:           identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		Agents:            skills,
 		SharedAgent:       sharedAgent,
 		Dash:              services.NewDashboardService(db, workspaceSvc),
@@ -178,7 +179,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	}
 	h.Onboarding.Projects = services.NewProjectService(db)
 	h.Onboarding.Projects.SetGitCredentialResolver(h.Onboarding.Credentials.ResolveGitValue)
-	hn := &harness{r: router.New(h, config.GetConfig), h: h, db: db, host: host, artifactStore: artifactStore, auth: authSvc, fg: fg, mgr: mgr}
+	hn := &harness{r: router.New(h, config.GetConfig), h: h, db: db, host: host, artifactStore: artifactStore, fg: fg, mgr: mgr}
 	hn.cookie = hn.login(t)
 	return hn
 }

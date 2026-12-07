@@ -5,15 +5,13 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
+	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
 func sessionUsername(c *gin.Context) string {
-	if sess, ok := c.Get("auth_session"); ok {
-		if s, ok := sess.(*models.Session); ok && s != nil {
-			return strings.TrimSpace(s.Username)
-		}
+	if sess, ok := authhttp.GetSession(c); ok {
+		return strings.TrimSpace(sess.Username)
 	}
 	return "studio"
 }

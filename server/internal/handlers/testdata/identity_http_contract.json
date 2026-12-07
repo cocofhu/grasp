@@ -1,0 +1,578 @@
+{
+  "account_create": {
+    "status": 201,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "created_at": "\u003ccreated_at\u003e",
+      "disabled": false,
+      "is_admin": false,
+      "updated_at": "\u003cupdated_at\u003e",
+      "username": "member"
+    }
+  },
+  "account_last_admin": {
+    "status": 409,
+    "headers": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "last_admin",
+      "error": "at least one active administrator must remain",
+      "message": "at least one active administrator must remain"
+    }
+  },
+  "account_list": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": [
+      {
+        "created_at": "\u003ccreated_at\u003e",
+        "disabled": false,
+        "is_admin": false,
+        "updated_at": "\u003cupdated_at\u003e",
+        "username": "member"
+      },
+      {
+        "created_at": "\u003ccreated_at\u003e",
+        "disabled": false,
+        "is_admin": true,
+        "updated_at": "\u003cupdated_at\u003e",
+        "username": "owner"
+      }
+    ]
+  },
+  "account_update": {
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "created_at": "\u003ccreated_at\u003e",
+      "disabled": false,
+      "is_admin": false,
+      "updated_at": "\u003cupdated_at\u003e",
+      "username": "member"
+    }
+  },
+  "accounts_regular_member": {
+    "status": 403,
+    "headers": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "access_denied",
+      "error": "forbidden",
+      "message": "forbidden"
+    }
+  },
+  "accounts_unauthorized": {
+    "status": 401,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "login_cross_site": {
+    "status": 403,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "cross_origin_session_request",
+      "error": "cross_origin_session_request",
+      "message": "cross_origin_session_request"
+    }
+  },
+  "login_invalid": {
+    "status": 401,
+    "headers": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "invalid_credentials",
+      "error": "invalid username or password",
+      "message": "invalid username or password"
+    }
+  },
+  "login_member_secure_cookie": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Set-Cookie": [
+        "cf_session=\u003csession-token\u003e; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax"
+      ]
+    },
+    "body": {
+      "expires_at": "\u003cexpires_at\u003e",
+      "is_admin": false,
+      "redirect": "/",
+      "username": "member"
+    }
+  },
+  "logout_owner": {
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Set-Cookie": [
+        "cf_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+      ]
+    },
+    "body": {
+      "status": "ok"
+    }
+  },
+  "me_after_logout": {
+    "status": 401,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "me_after_password_revocation": {
+    "status": 401,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "me_owner": {
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "expires_at": "\u003cexpires_at\u003e",
+      "is_admin": true,
+      "username": "owner"
+    }
+  },
+  "password_change": {
+    "status": 204,
+    "headers": {
+      "Set-Cookie": [
+        "cf_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+      ]
+    }
+  },
+  "password_reset": {
+    "status": 204
+  },
+  "setup_cannot_repeat": {
+    "status": 409,
+    "headers": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "setup_complete",
+      "error": "setup is already complete",
+      "message": "setup is already complete"
+    }
+  },
+  "setup_complete": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "required": false
+    }
+  },
+  "setup_invalid_code": {
+    "status": 401,
+    "headers": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "invalid_setup_code",
+      "error": "invalid or expired setup code",
+      "message": "invalid or expired setup code"
+    }
+  },
+  "setup_owner": {
+    "status": 201,
+    "headers": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Set-Cookie": [
+        "cf_session=\u003csession-token\u003e; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax"
+      ]
+    },
+    "body": {
+      "expires_at": "\u003cexpires_at\u003e",
+      "is_admin": true,
+      "redirect": "/settings/account",
+      "username": "owner"
+    }
+  },
+  "setup_rate_limited": {
+    "status": 429,
+    "headers": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Retry-After": [
+        "60"
+      ]
+    },
+    "body": {
+      "code": "rate_limited",
+      "error": "too many attempts",
+      "message": "too many attempts"
+    }
+  },
+  "setup_repeat_attempt_1": {
+    "status": 409,
+    "headers": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "setup_complete",
+      "error": "setup is already complete",
+      "message": "setup is already complete"
+    }
+  },
+  "setup_repeat_attempt_2": {
+    "status": 409,
+    "headers": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "setup_complete",
+      "error": "setup is already complete",
+      "message": "setup is already complete"
+    }
+  },
+  "setup_repeat_attempt_3": {
+    "status": 409,
+    "headers": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "setup_complete",
+      "error": "setup is already complete",
+      "message": "setup is already complete"
+    }
+  },
+  "setup_repeat_attempt_4": {
+    "status": 409,
+    "headers": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "setup_complete",
+      "error": "setup is already complete",
+      "message": "setup is already complete"
+    }
+  },
+  "setup_required": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "required": true
+    }
+  },
+  "ssh_key_create": {
+    "status": 201,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "createdAt": "\u003ccreatedAt\u003e",
+      "fingerprint": "\u003cssh-fingerprint\u003e",
+      "id": "\u003cssh-key-id\u003e",
+      "name": "fixture-laptop",
+      "publicKey": "\u003ccanonical-public-key\u003e"
+    }
+  },
+  "ssh_key_delete": {
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "status": "ok"
+    }
+  },
+  "ssh_key_delete_other_user": {
+    "status": 404,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "ssh_key_not_found",
+      "error": "the public key does not exist",
+      "message": "the public key does not exist"
+    }
+  },
+  "ssh_key_duplicate": {
+    "status": 409,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "ssh_key_exists",
+      "error": "this public key is already registered",
+      "message": "this public key is already registered"
+    }
+  },
+  "ssh_key_empty": {
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "keys": []
+    }
+  },
+  "ssh_key_invalid": {
+    "status": 400,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "ssh_key_invalid",
+      "error": "this is not a valid SSH public key; paste a whole line from ~/.ssh/*.pub",
+      "message": "this is not a valid SSH public key; paste a whole line from ~/.ssh/*.pub"
+    }
+  },
+  "ssh_key_list": {
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "keys": [
+        {
+          "createdAt": "\u003ccreatedAt\u003e",
+          "fingerprint": "\u003cssh-fingerprint\u003e",
+          "id": "\u003cssh-key-id\u003e",
+          "name": "fixture-laptop",
+          "publicKey": "\u003ccanonical-public-key\u003e"
+        }
+      ]
+    }
+  },
+  "workflow_key_authenticates": {
+    "status": 404,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "run_not_found",
+      "error": "run not found",
+      "message": "run not found"
+    }
+  },
+  "workflow_key_create": {
+    "status": 201,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "created_at": "\u003ccreated_at\u003e",
+      "id": "\u003ckey-id\u003e",
+      "key": "\u003cone-time-key\u003e",
+      "key_prefix": "\u003cmasked-key-prefix\u003e",
+      "name": "Build key"
+    }
+  },
+  "workflow_key_empty": {
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": []
+  },
+  "workflow_key_list": {
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": [
+      {
+        "created_at": "\u003ccreated_at\u003e",
+        "id": "\u003ckey-id\u003e",
+        "key_prefix": "\u003cmasked-key-prefix\u003e",
+        "name": "Build key"
+      }
+    ]
+  },
+  "workflow_key_name_required": {
+    "status": 400,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "request_invalid",
+      "error": "Bad Request",
+      "message": "Bad Request"
+    }
+  },
+  "workflow_key_revoke": {
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "status": "revoked"
+    }
+  },
+  "workflow_key_revoke_again": {
+    "status": 404,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "api_key_not_found",
+      "error": "The API key was not found",
+      "message": "The API key was not found"
+    }
+  },
+  "workflow_key_revoked_bearer": {
+    "status": 401,
+    "headers": {
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ]
+    },
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  }
+}

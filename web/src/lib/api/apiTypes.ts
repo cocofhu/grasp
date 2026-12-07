@@ -643,14 +643,7 @@ export interface SSHGatewayInfo {
   hasKey?: boolean
 }
 
-export interface UserSSHKey {
-  id: number
-  name: string
-  publicKey: string
-  fingerprint: string
-  createdAt: string
-  lastUsedAt?: string
-}
+export type UserSSHKey = components['schemas']['IdentitySSHKey']
 
 /** One repository frozen into a Solo session at launch. */
 export interface SessionRepo {

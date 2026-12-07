@@ -2,13 +2,19 @@
 package serverschema
 
 import (
+	identityschema "github.com/cocofhu/grasp/internal/identity/schema"
 	"github.com/cocofhu/grasp/internal/models"
 	shareschema "github.com/cocofhu/grasp/internal/share/schema"
 	ledgerschema "github.com/cocofhu/grasp/internal/tokenledger/schema"
 	changesschema "github.com/cocofhu/grasp/internal/workspacechanges/schema"
+	"gorm.io/gorm"
 )
 
 // Tables returns the model registrations in production migration order.
 func Tables() []any {
-	return models.AllModels(ledgerschema.Tables(), changesschema.Tables(), shareschema.Tables())
+	identityTables, sshKeyTables := identityschema.Tables()
+	return models.AllModels(ledgerschema.Tables(), changesschema.Tables(), shareschema.Tables(), identityTables, sshKeyTables)
 }
+
+// SeedInstallation supplies the identity seed for fresh database startup.
+func SeedInstallation(db *gorm.DB) error { return identityschema.SeedInstallation(db) }

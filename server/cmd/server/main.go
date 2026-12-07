@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/artifact"
-	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/config"
@@ -28,6 +27,8 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/internal/identity"
+	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/logging"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -50,6 +51,7 @@ import (
 	"github.com/cocofhu/grasp/internal/tokenledger"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/usageinput"
+	"github.com/cocofhu/grasp/internal/workflow/keyowner"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 
 	"github.com/gin-gonic/gin"
@@ -101,13 +103,14 @@ func main() {
 	if !cfg.SoloBackup.S3.Enabled() {
 		freshDirs = append(freshDirs, cfg.SoloBackup.LocalDir)
 	}
-	db, err := database.NewSchema(serverschema.Tables()).OpenWithFiles(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), freshDirs...)
+	db, err := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation).OpenWithFiles(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), freshDirs...)
 	if err != nil {
 		log.Fatal().Err(err).Msg("open database failed")
 	}
 	defer func() { _ = database.Close(db) }()
-	var installation models.Installation
-	if err := db.Take(&installation, models.InstallationRowID).Error; err != nil || installation.Identity == "" {
+	authModule := identity.NewAuth(db, config.GetConfig)
+	installationID, err := authModule.Ports.Installation.InstallationID(db.Statement.Context)
+	if err != nil || installationID == "" {
 		log.Fatal().Err(err).Msg("load Grasp installation identity")
 	}
 	sbxGateway, err := sandbox.NewConfiguredGatewayClient(cfg.Sandbox)
@@ -260,7 +263,7 @@ func main() {
 	})
 	provider := runtime.NewProvider(host, runtime.Options{
 		WorkspaceChanges: changes.Bind,
-		InstallationID:   installation.Identity,
+		InstallationID:   installationID,
 		RecordUsage: func(req runtime.NodeReq, result *sandbox.ChatResult, err error) {
 			phase := req.UsagePhase
 			if phase == models.TokenLedgerPhaseUnset {
@@ -421,7 +424,7 @@ func main() {
 	})
 	eng.SetAgents(agentSvc)
 	sbxMgr := sandbox.NewManager(sbxGateway, sandbox.ManagerOptions{
-		InstallationID:    installation.Identity,
+		InstallationID:    installationID,
 		WorkspaceDir:      "/root/workspace",
 		InstallHelpers:    true,
 		InjectStore:       injectStore,
@@ -531,7 +534,6 @@ func main() {
 	notificationSvc := services.NewNotificationService(db, runSvc)
 
 	coord := shutdown.New(shutdownHTTPTimeout)
-	authSvc := auth.NewService(db, config.GetConfig)
 
 	wfSvc := services.NewWorkflowService(db)
 	wfSvc.SetAgents(agentSvc)
@@ -564,7 +566,7 @@ func main() {
 		Workspace:           workspaceSvc,
 		Runs:                runSvc,
 		Arts:                artifactModule.API(),
-		APIKeys:             services.NewAPIKeyService(db),
+		APIKeys:             identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		Agents:              agentSvc,
 		SharedAgent:         sharedAgentSvc,
 		Dash:                services.NewDashboardService(db, workspaceSvc),
@@ -578,7 +580,7 @@ func main() {
 		Solo:                soloSvc,
 		Settings:            settingsSvc,
 		Shutdown:            coord,
-		Auth:                authSvc,
+		Auth:                authhttp.NewHTTP(authModule.Ports),
 		Browser:             browserSvc,
 		Audit:               auditSvc,
 		Credentials:         credentialSvc,
@@ -629,9 +631,12 @@ func main() {
 	}
 	h.Team.Credentials = credentialSvc
 	h.Onboarding.Projects = projectSvc
-	h.SSHKeys = services.NewSSHKeyService(db, config.GetConfig)
-	sbxSvc.SetSSHAdminLookup(authSvc.IsAdmin)
-	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, h.SSHKeys, sbxSvc)
+	sshKeys := identity.NewSSHKeys(db, config.GetConfig)
+	h.SSHKeys = sshKeys
+	sbxSvc.SetSSHAdminLookup(func(username string) bool {
+		return authModule.Ports.Sessions.IsAdmin(db.Statement.Context, username)
+	})
+	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, sbxSvc)
 	if err != nil {
 		log.Fatal().Err(err).Msg("ssh gateway")
 	}

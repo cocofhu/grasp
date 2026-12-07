@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"testing"
 
+	identityfixtures "github.com/cocofhu/grasp/internal/identity/fixtures"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"gorm.io/gorm"
@@ -10,7 +11,7 @@ import (
 
 func enableAdmin(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	if err := db.Model(&models.Account{}).Where("username = ?", "admin").Update("is_admin", true).Error; err != nil {
+	if err := identityfixtures.SetAdministrator(db, "admin"); err != nil {
 		t.Fatal(err)
 	}
 }

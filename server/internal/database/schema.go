@@ -1,7 +1,6 @@
 package database
 
 import (
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,10 +8,8 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 type schemaBaseline struct {
@@ -65,8 +62,7 @@ func (s *Schema) initializeSchema(db *gorm.DB, freshDirs []string) error {
 	if err := ensureWorkspace(db); err != nil {
 		return err
 	}
-	state := models.Installation{ID: models.InstallationRowID, Identity: strings.ToLower(rand.Text())}
-	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&state).Error; err != nil {
+	if err := s.afterWorkspace(db); err != nil {
 		return err
 	}
 	return db.Create(baseline).Error

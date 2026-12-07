@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -89,18 +90,18 @@ func (h *Handlers) ListCredentials(c *gin.Context) {
 		writeCredentialErr(c, err)
 		return
 	}
-	rows = append(rows, h.credentialAdapters()...)
+	rows = append(rows, h.credentialAdapters(c.Request.Context())...)
 	c.JSON(http.StatusOK, gin.H{"items": rows})
 }
 
 // credentialAdapters exposes credentials that already have a dedicated
 // encrypted/hash-backed service. The adapter only returns metadata and a
 // masked prefix; it never copies plaintext into Credential storage.
-func (h *Handlers) credentialAdapters() []services.CredentialView {
+func (h *Handlers) credentialAdapters(ctx context.Context) []services.CredentialView {
 	out := make([]services.CredentialView, 0)
 	if h.APIKeys != nil && h.WF != nil {
 		for _, wf := range h.WF.List() {
-			for _, key := range h.APIKeys.List(wf.ID) {
+			for _, key := range h.APIKeys.List(ctx, wf.ID) {
 				out = append(out, services.CredentialView{
 					ID: "workflow:" + key.ID, Type: string(models.CredentialTypeWorkflow),
 					Name: key.Name, Target: wf.ID, TargetType: "workflow", TargetID: wf.ID,

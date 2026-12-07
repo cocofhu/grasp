@@ -10,7 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/serverschema"
 )
 
-var testSchema = NewSchema(serverschema.Tables())
+var testSchema = NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
 
 func TestOpenFileInitializesSchema(t *testing.T) {
 	db, err := testSchema.OpenSQLite(filepath.Join(t.TempDir(), "x.db"))

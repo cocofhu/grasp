@@ -222,6 +222,8 @@
         "internal/artifact/httpapi",
         "internal/artifact/httpapi/transport",
         "internal/share/httpapi",
+        "internal/identity/httpapi",
+        "internal/identity/httpapi/apikey",
         "internal/workspacechanges/httpapi"
       ],
       "routes": [
@@ -269,10 +271,14 @@
       "context": "平台通用",
       "summary": "安装、账户、会话与认证密钥",
       "paths": [
-        "internal/auth",
-        "internal/auth/apikey",
-        "internal/services/apikey.go",
-        "internal/services/ssh_keys.go"
+        "internal/identity",
+        "internal/identity/api",
+        "internal/identity/fixtures",
+        "internal/identity/internal/accountname",
+        "internal/identity/internal/authcore",
+        "internal/identity/internal/keys",
+        "internal/identity/internal/store",
+        "internal/identity/schema"
       ],
       "routes": [
         "/api/admin/accounts",
@@ -287,10 +293,7 @@
         "UserSSHKey",
         "WorkflowAPIKey"
       ],
-      "deps": [
-        "sshgateway",
-        "workflow"
-      ]
+      "deps": []
     },
     "inbox": {
       "layer": "app",
@@ -460,6 +463,7 @@
         "internal/services/enums.go",
         "internal/shutdown",
         "internal/solobackup",
+        "internal/sshkey",
         "internal/textutil",
         "internal/version"
       ],
@@ -849,6 +853,7 @@
         "internal/artifact/artifacttest",
         "internal/authtest",
         "internal/databasetest",
+        "internal/identity/identitytest",
         "internal/mcp/mcptest",
         "internal/sandbox/sandboxtest",
         "internal/share/sharetest",
@@ -884,7 +889,8 @@
       "summary": "工作流定义、版本与图",
       "paths": [
         "internal/services/graph_*.go",
-        "internal/services/workflow*.go"
+        "internal/services/workflow*.go",
+        "internal/workflow/keyowner"
       ],
       "routes": [
         "/api/workflows"

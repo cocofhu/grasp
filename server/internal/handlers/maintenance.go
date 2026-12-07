@@ -4,14 +4,14 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/auth"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
 func (h *Handlers) WorkspaceMaintenance(c *gin.Context) {
 	if h.Auth != nil {
 		s, ok := auth.GetSession(c)
-		if !ok || !h.Auth.IsAdmin(s.Username) {
+		if !ok || !h.Auth.IsAdmin(c.Request.Context(), s.Username) {
 			writeError(c, apperr.New(http.StatusForbidden, apperr.AdminRequired, "administrator required", nil))
 			return
 		}

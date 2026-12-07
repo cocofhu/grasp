@@ -30,14 +30,15 @@ import (
 // SQLite test template is shared by callers using the same Schema.
 type Schema struct {
 	tables             []any
+	afterWorkspace     func(*gorm.DB) error
 	sqliteTemplateOnce sync.Once
 	sqliteTemplate     []byte
 	sqliteTemplateErr  error
 }
 
-// NewSchema captures tables in migration order.
-func NewSchema(tables []any) *Schema {
-	return &Schema{tables: slices.Clone(tables)}
+// NewSchema captures tables in migration order and the seed after the workspace.
+func NewSchema(tables []any, afterWorkspace func(*gorm.DB) error) *Schema {
+	return &Schema{tables: slices.Clone(tables), afterWorkspace: afterWorkspace}
 }
 
 // Open opens the configured database and file store.
