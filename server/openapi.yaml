@@ -82,6 +82,22 @@ paths:
         '401': {$ref: '#/components/responses/SandboxReadFailure'}
         '403': {$ref: '#/components/responses/SandboxReadFailure'}
         '500': {$ref: '#/components/responses/SandboxReadFailure'}
+  /sandboxes/cleanup:
+    post:
+      operationId: cleanupSandboxes
+      tags: [sandbox]
+      summary: Save and release idle sandboxes
+      description: Reports how many running records were stopped and how many were skipped. The compatibility field `destroyed` counts successful stops.
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Counts from the cleanup attempt.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxCleanupResult'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '503': {$ref: '#/components/responses/ArtifactServerHalting'}
   /sandboxes/{id}:
     get:
       operationId: getSandbox
@@ -122,6 +138,33 @@ paths:
         '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
         '409':
           description: The sandbox is missing, busy, or could not complete removal.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+  /sandboxes/{id}/stop:
+    post:
+      operationId: stopSandbox
+      tags: [sandbox]
+      summary: Save a sandbox recovery point and release the workload
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SandboxReadID'}
+      responses:
+        '200':
+          description: The sandbox is stopped, including an already stopped sandbox.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxStopResult'}
+        '400':
+          description: The sandbox record ID is invalid.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '409':
+          description: The sandbox is missing, busy, or could not complete a stop.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ArtifactError'}
@@ -5951,6 +5994,17 @@ components:
       properties:
         used: {type: integer}
         limit: {type: integer}
+    SandboxStopResult:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [stopped]}
+    SandboxCleanupResult:
+      type: object
+      required: [destroyed, skipped]
+      properties:
+        destroyed: {type: integer, minimum: 0}
+        skipped: {type: integer, minimum: 0}
     SandboxDestroyResult:
       type: object
       required: [status]
