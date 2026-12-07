@@ -160,13 +160,13 @@ func TestRunSandboxLifecycle(t *testing.T) {
 	ctx := context.Background()
 
 	// Empty name is a no-op for all three.
-	s.RegisterRunSandbox(runtimeInfo(""))
+	s.RegisterRunRegistration(runtimeInfo(""))
 	s.RetireRunSandbox("")
 	s.UnregisterRunSandbox("")
 
 	name := "grasp-sb-run1"
 	ds.setStatus(name, "running")
-	s.RegisterRunSandbox(runtimeInfo(name))
+	s.RegisterRunRegistration(runtimeInfo(name))
 
 	// Row created, active (busy) in view.
 	var row models.Sandbox
@@ -218,7 +218,7 @@ func TestRegisterRunSandboxStampsVisitReady(t *testing.T) {
 	db.Create(&old)
 	db.Create(&cur)
 
-	s.RegisterRunSandbox(info)
+	s.RegisterRunRegistration(info)
 	db.First(&cur, cur.ID)
 	db.First(&old, old.ID)
 	if cur.SandboxReadyAt == nil || old.SandboxReadyAt != nil {
@@ -230,7 +230,7 @@ func TestRegisterRunSandboxStampsVisitReady(t *testing.T) {
 	time.Sleep(5 * time.Millisecond)
 	again := info
 	again.Name = "grasp-sb-ready-2"
-	s.RegisterRunSandbox(again)
+	s.RegisterRunRegistration(again)
 	db.First(&cur, cur.ID)
 	if !cur.SandboxReadyAt.Equal(first) {
 		t.Fatalf("ready moved: %v → %v", first, cur.SandboxReadyAt)
@@ -605,7 +605,7 @@ func TestSandboxBusyGuards(t *testing.T) {
 	ctx := context.Background()
 
 	name := "grasp-sb-busy"
-	s.RegisterRunSandbox(runtimeInfo(name)) // marks runActive
+	s.RegisterRunRegistration(runtimeInfo(name)) // marks runActive
 	var row models.Sandbox
 	db.Where("name = ?", name).First(&row)
 	if e := s.Stop(ctx, row.ID); e == nil {
@@ -889,7 +889,7 @@ func TestSandboxCleanupAndSweepBusySkip(t *testing.T) {
 
 	// A busy run sandbox is skipped by CleanupIdle; an idle test row is destroyed.
 	busyName := "grasp-sb-busy2"
-	s.RegisterRunSandbox(runtimeInfo(busyName)) // marks runActive (busy)
+	s.RegisterRunRegistration(runtimeInfo(busyName)) // marks runActive (busy)
 	db.Create(&models.Sandbox{Name: "grasp-sb-idle", Purpose: models.SandboxPurposeSolo, Status: "running"})
 	ds.setStatus("grasp-sb-idle", "running")
 	destroyed, skipped := s.CleanupIdle(ctx)

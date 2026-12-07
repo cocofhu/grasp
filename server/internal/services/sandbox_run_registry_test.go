@@ -6,13 +6,14 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 func TestRunSandboxRegistryAdoptsReservedRow(t *testing.T) {
 	db := newTestDB(t)
 	svc := newSandboxService(t, db, &dockerState{})
 	svc.SetMaxSandboxes(1)
-	var registry runtime.SandboxRegistry = svc
+	var registry runtime.SandboxRegistry = sandboxops.NewRunRegistry(svc)
 	begin := registry.(runtime.RunSandboxBeginner)
 	if _, ok := registry.(runtime.RunSandboxRetirer); !ok {
 		t.Fatal("run registry no longer supports retirement")
