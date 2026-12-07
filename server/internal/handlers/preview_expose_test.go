@@ -13,7 +13,7 @@ import (
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/previewexpose/legacy"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/services"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"

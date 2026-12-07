@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/previewexpose/legacy"
 )
 
 const gatewayHealthOK = "ok"
