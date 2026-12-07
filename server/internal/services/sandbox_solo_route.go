@@ -293,7 +293,7 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 	ls.soloRouteAgent = &agent
 	ls.modelBindingFingerprint = modelFingerprint
 	s.mu.Unlock()
-	s.registerLiveCodex(id, ls.sb, prepared.codexCredentialID, codexLiveAuthPath(prepared.backend, prepared.spec.ConfigRoot), prepared.codexVersion)
+	s.codex.RegisterApplied(id, ls.sb, prepared.codexCredentialID, prepared.backend, prepared.spec.ConfigRoot, prepared.codexVersion)
 	if oldHome != "" && oldHome != ls.home {
 		_ = os.RemoveAll(oldHome)
 	}

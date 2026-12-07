@@ -37,6 +37,7 @@ import (
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/run/attribution"
+	"github.com/cocofhu/grasp/internal/run/sandboxrecovery"
 	"github.com/cocofhu/grasp/internal/run/shareview"
 	runowner "github.com/cocofhu/grasp/internal/run/workspaceowner"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -473,7 +474,7 @@ func main() {
 		rr.SetSandboxRegistry(sandboxops.NewRunRegistry(sbxSvc))
 	}
 	if preparer, ok := provider.(runtime.SandboxRecoveryPreparer); ok {
-		sbxSvc.SetRunRecoveryPreparer(preparer)
+		sbxSvc.SetRunRecoveryPreparer(sandboxops.NewRunRecovery(sandboxrecovery.New(db), sbxSvc.RunRecoveryAgent, preparer))
 	}
 	// Reconcile DB ↔ gateway on boot and start the idle-TTL sweeper. The
 	// gateway owns image lifecycle now, so there is no local image pre-pull.
