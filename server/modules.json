@@ -37,6 +37,18 @@
       ],
       "config": ""
     },
+    "node-types": {
+      "definition": "internal/nodereg/api",
+      "providers": [
+        "internal/nodereg/provider/agent",
+        "internal/nodereg/provider/branch",
+        "internal/nodereg/provider/humangate",
+        "internal/nodereg/provider/input",
+        "internal/nodereg/provider/output",
+        "internal/nodereg/provider/setvar"
+      ],
+      "config": ""
+    },
     "previewexpose": {
       "definition": "internal/previewexpose/api",
       "providers": [
@@ -434,7 +446,14 @@
       "context": "工作流与运行",
       "summary": "节点类型与能力登记",
       "paths": [
-        "internal/nodereg"
+        "internal/nodereg",
+        "internal/nodereg/api",
+        "internal/nodereg/provider/agent",
+        "internal/nodereg/provider/branch",
+        "internal/nodereg/provider/humangate",
+        "internal/nodereg/provider/input",
+        "internal/nodereg/provider/output",
+        "internal/nodereg/provider/setvar"
       ],
       "tables": [],
       "deps": [
@@ -529,6 +548,7 @@
         "internal/mcp/mermaidvalidate",
         "internal/models",
         "internal/models/nodereg",
+        "internal/nodetype",
         "internal/opencodecatalog",
         "internal/previewexpose",
         "internal/previewexpose/api",
@@ -944,6 +964,7 @@
         "internal/identity/identitytest",
         "internal/mcp/mcptest",
         "internal/mcp/toolreg/toolregtest",
+        "internal/nodereg/noderegtest",
         "internal/previewexpose/previewexposetest",
         "internal/sandbox/sandboxtest",
         "internal/share/sharetest",

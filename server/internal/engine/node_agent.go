@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"sort"
@@ -10,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp/structured"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	nodeapi "github.com/cocofhu/grasp/internal/nodereg/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/rs/zerolog/log"
@@ -21,26 +23,26 @@ const (
 	handleFail = "fail"
 )
 
-// execAgent runs an Agent node. The capability snapshot decides the shape:
-// clarify Agents open a human dialogue, auto Agents run to node_complete and
-// optionally enter post-run review.
-func (e *Engine) execAgent(c *execCtx, node *models.Node) nodeOutcome {
-	if node.Caps == nil {
-		return execFailed(c, node, prompts.NodeAgentNoCaps, prompts.Args{"Agent": agentProfile(node)})
+// agentNodeVisit binds the runtime operations to the current engine outcome.
+func (e *Engine) agentNodeVisit(c *execCtx, node *models.Node, outcome *nodeOutcome) nodeapi.AgentVisit {
+	return nodeapi.AgentVisit{
+		HasCapabilities: func(context.Context) bool { return node.Caps != nil },
+		Missing: func(context.Context) {
+			*outcome = execFailed(c, node, prompts.NodeAgentNoCaps, prompts.Args{"Agent": agentProfile(node)})
+		},
+		IsClarify:   func(context.Context) bool { return node.Caps.Clarify() },
+		OpenClarify: func(context.Context) { *outcome = e.execClarifyEnter(c, node) },
+		RunAutomatic: func(context.Context) bool {
+			*outcome = e.runAutoAgent(c, node)
+			return outcome.result != nil
+		},
+		ReviewEnabled: func(context.Context) bool { return node.Caps.ReviewEnabled() },
+		JudgeForReview: func(context.Context) bool {
+			*outcome, _ = e.stepJudge(c, node, e.takeMark(c, node, *outcome, false), false)
+			return outcome.status == models.NodeRunStatusCompleted
+		},
+		EnterReview: func(context.Context) { *outcome = e.enterReview(c, node, *outcome) },
 	}
-	if node.Caps.Clarify() {
-		return e.execClarifyEnter(c, node)
-	}
-	oc := e.runAutoAgent(c, node)
-	if oc.result != nil && node.Caps.ReviewEnabled() {
-		// Only a passing first run opens the review; anything else ends the
-		// execution through finishNode like any auto node.
-		oc, _ = e.stepJudge(c, node, e.takeMark(c, node, oc, false), false)
-		if oc.status == models.NodeRunStatusCompleted {
-			return e.enterReview(c, node, oc)
-		}
-	}
-	return oc
 }
 
 func (e *Engine) runAutoAgent(c *execCtx, node *models.Node) nodeOutcome {
