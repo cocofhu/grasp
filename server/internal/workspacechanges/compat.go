@@ -1,6 +1,6 @@
-package app
+package workspacechanges
 
-import implementation "github.com/cocofhu/grasp/internal/workspacechanges"
+import implementation "github.com/cocofhu/grasp/internal/workspacechanges/internal/app"
 
 // Service records changes and serves the retained archive.
 type Service = implementation.Service

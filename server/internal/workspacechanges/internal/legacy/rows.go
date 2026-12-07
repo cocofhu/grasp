@@ -1,6 +1,6 @@
 package legacy
 
-import rows "github.com/cocofhu/grasp/internal/models"
+import rows "github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
 
 type WorkspaceChangeBaseline = rows.WorkspaceChangeBaseline
 type WorkspaceChangeTree = rows.WorkspaceChangeTree

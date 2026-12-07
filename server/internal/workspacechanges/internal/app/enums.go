@@ -1,4 +1,4 @@
-package workspacechanges
+package app
 
 // ViewStatus reports the availability of workspace changes.
 //

@@ -1,4 +1,4 @@
-package workspacechanges
+package app
 
 import (
 	"bytes"

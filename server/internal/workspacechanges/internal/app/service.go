@@ -1,5 +1,5 @@
 // Package workspacechanges keeps a read-only view of Solo and run workspaces.
-package workspacechanges
+package app
 
 import (
 	"context"
