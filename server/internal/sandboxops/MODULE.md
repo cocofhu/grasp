@@ -118,3 +118,12 @@ desktop access.
 
 Verify with
 `go test ./internal/services ./internal/handlers -run 'Test.*(M4|Desktop|SandboxLog|SandboxViewForRunNode)'`.
+
+## Terminal access
+
+Sandbox resolves the resident row and applies the existing rules for waking a
+workspace. `OpenTerminal` checks the resulting Gateway status and opens the
+remote PTY with the same resident token. The HTTP handler keeps the original
+WebSocket handshake, PTY frames and activity updates.
+
+Verify with `go test ./internal/services ./internal/handlers -run 'Test.*(Terminal|SandboxProxy|SandboxBundle|SandboxVNC|DesktopAudio)'`.
