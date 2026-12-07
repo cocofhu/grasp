@@ -91,7 +91,7 @@ func (s *SoloService) searchReferences(ctx context.Context, row *models.SoloSess
 	case models.ReferenceSearchLaneGitHub, models.ReferenceSearchLaneDiscussion:
 		return s.searchGitHubReferences(ctx, row, q), nil
 	case models.ReferenceSearchLaneArtifact:
-		return (&ArtifactService{db: s.db}).searchArtifactReferences(ctx, q)
+		return s.searchArtifactReferences(ctx, q)
 	}
 	return ReferenceSearchResult{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceLaneInvalid, "unsupported reference search lane %q",
 		map[string]any{"lane": string(q.Lane)}, q.Lane)
@@ -106,7 +106,7 @@ func (s *SoloService) searchSoloReferences(row *models.SoloSession, q ReferenceS
 		if db.Name() == gormDialectPostgres {
 			match = `title COLLATE "C" ILIKE ? ESCAPE ?`
 		}
-		db = db.Where(match, "%"+escapeLikePattern(term)+"%", `\`)
+		db = db.Where(match, "%"+EscapeLikePattern(term)+"%", `\`)
 	}
 	var rows []models.SoloSession
 	if err := db.Order("COALESCE(last_active_at, updated_at) desc, id desc").

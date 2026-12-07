@@ -8,7 +8,7 @@ import (
 )
 
 func TestEscapeLikeAndInboxHelpers(t *testing.T) {
-	if got := escapeLikePattern(`a%b_c\d`); got == `a%b_c\d` {
+	if got := EscapeLikePattern(`a%b_c\d`); got == `a%b_c\d` {
 		t.Fatalf("escapeLikePattern unchanged: %q", got)
 	}
 	db := newTestDB(t)

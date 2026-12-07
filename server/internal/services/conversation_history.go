@@ -294,7 +294,7 @@ func findAttachedReference(db *gorm.DB, session *models.SoloSession, refID strin
 	}
 	var rows []models.SoloMessage
 	if err := soloHistoryQuery(db, session.ID, session.ContextID).Select("id", "message_references").
-		Where("role = ? AND message_references LIKE ? ESCAPE ?", "user", "%"+escapeLikePattern(refID)+"%", `\`).
+		Where("role = ? AND message_references LIKE ? ESCAPE ?", "user", "%"+EscapeLikePattern(refID)+"%", `\`).
 		Find(&rows).Error; err != nil {
 		return nil, err
 	}

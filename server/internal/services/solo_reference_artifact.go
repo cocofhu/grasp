@@ -29,9 +29,9 @@ type artifactReferenceItem struct {
 	Source   string               `json:"source,omitempty"`
 }
 
-func (s *ArtifactService) searchArtifactReferences(ctx context.Context, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
+func (s *SoloService) searchArtifactReferences(ctx context.Context, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
 	// Use the same visible products and search fields as the workspace Artifacts page.
-	base := s.allQuery(ArtifactFilter{Q: q.Query}).WithContext(ctx)
+	base := NewArtifactService(s.db).AllQuery(ArtifactFilter{Q: q.Query}).WithContext(ctx)
 	var count int64
 	if err := base.Count(&count).Error; err != nil {
 		return ReferenceSearchResult{}, err
@@ -59,15 +59,15 @@ func (s *ArtifactService) searchArtifactReferences(ctx context.Context, q Refere
 	return res, nil
 }
 
-func (s *ArtifactService) artifactReferenceRecord(ctx context.Context, id string) (models.Artifact, error) {
+func (s *SoloService) artifactReferenceRecord(ctx context.Context, id string) (models.Artifact, error) {
 	var a models.Artifact
-	err := excludeHiddenArtifacts(s.db.WithContext(ctx).Select("id", "name", "revision"), "name").Take(&a, "id = ?", id).Error
+	err := ExcludeHiddenArtifacts(s.db.WithContext(ctx).Select("id", "name", "revision"), "name").Take(&a, "id = ?", id).Error
 	return a, err
 }
 
 // prepareArtifactReference pins the requested revision, or the current one
 // when revision is 0.
-func (s *ArtifactService) prepareArtifactReference(ctx context.Context, id string, revision int) (models.MessageReference, error) {
+func (s *SoloService) prepareArtifactReference(ctx context.Context, id string, revision int) (models.MessageReference, error) {
 	if revision < 0 {
 		return models.MessageReference{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceRevisionInvalid,
 			"invalid artifact revision %d", map[string]any{"revision": revision}, revision)
@@ -120,7 +120,7 @@ func (s *ConversationHistoryService) readArtifactReference(l lang.Tag, ref model
 	if err != nil {
 		return page, err
 	}
-	file, err := (&ArtifactService{db: s.db}).OpenFile(context.Background(), ref.Target, revision)
+	file, err := NewArtifactService(s.db).OpenFile(context.Background(), ref.Target, revision)
 	if err != nil {
 		return page, errors.New(prompts.Text(l, prompts.ReferenceArtifactMissing, nil))
 	}
