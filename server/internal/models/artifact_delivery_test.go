@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/internal/filestore/local"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"

@@ -22,7 +22,7 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/internal/filestore/local"
 	"github.com/cocofhu/grasp/internal/models"
 )
 

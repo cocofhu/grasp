@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/internal/filestore/local"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/google/uuid"
