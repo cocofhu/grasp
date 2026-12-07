@@ -162,7 +162,7 @@ func (h *Handlers) StopSandbox(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": models.SandboxStatusStopped})
+	c.JSON(http.StatusOK, sandboxapi.StopResult{Status: string(models.SandboxStatusStopped)})
 }
 
 // DestroySandbox removes runtime resources and all recovery points.
@@ -182,7 +182,7 @@ func (h *Handlers) DestroySandbox(c *gin.Context) {
 // CleanupSandboxes saves and releases idle sandboxes across every purpose.
 func (h *Handlers) CleanupSandboxes(c *gin.Context) {
 	destroyed, skipped := h.Sbx.CleanupIdle(c.Request.Context())
-	c.JSON(http.StatusOK, gin.H{"destroyed": destroyed, "skipped": skipped})
+	c.JSON(http.StatusOK, sandboxapi.CleanupResult{Destroyed: destroyed, Skipped: skipped})
 }
 
 // SandboxTerminal bridges a browser xterm to an interactive shell inside the

@@ -41,6 +41,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sandboxes/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save and release idle sandboxes
+         * @description Reports how many running records were stopped and how many were skipped. The compatibility field `destroyed` counts successful stops.
+         */
+        post: operations["cleanupSandboxes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sandboxes/{id}": {
         parameters: {
             query?: never;
@@ -54,6 +74,23 @@ export interface paths {
         post?: never;
         /** Remove a sandbox and its recovery points */
         delete: operations["destroySandbox"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save a sandbox recovery point and release the workload */
+        post: operations["stopSandbox"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2251,6 +2288,14 @@ export interface components {
         SandboxCapacity: {
             used: number;
             limit: number;
+        };
+        SandboxStopResult: {
+            /** @enum {string} */
+            status: "stopped";
+        };
+        SandboxCleanupResult: {
+            destroyed: number;
+            skipped: number;
         };
         SandboxDestroyResult: {
             /** @enum {string} */
@@ -4658,6 +4703,29 @@ export interface operations {
             500: components["responses"]["SandboxReadFailure"];
         };
     };
+    cleanupSandboxes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts from the cleanup attempt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxCleanupResult"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            503: components["responses"]["ArtifactServerHalting"];
+        };
+    };
     getSandbox: {
         parameters: {
             query?: never;
@@ -4718,6 +4786,50 @@ export interface operations {
             401: components["responses"]["IdentitySessionUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
             /** @description The sandbox is missing, busy, or could not complete removal. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            503: components["responses"]["ArtifactServerHalting"];
+        };
+    };
+    stopSandbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sandbox is stopped, including an already stopped sandbox. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxStopResult"];
+                };
+            };
+            /** @description The sandbox record ID is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The sandbox is missing, busy, or could not complete a stop. */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -155,8 +155,6 @@
   "POST /api/runs/{id}/nodes/{nodeId}/reply": "Existing engine route. Document its HTTP contract as tracked by #1473.",
   "POST /api/runs/{id}/nodes/{nodeId}/takeover": "Existing engine route. Document its HTTP contract as tracked by #1473.",
   "POST /api/runs/{id}/resume": "Existing run route. Document its HTTP contract as tracked by #1473.",
-  "POST /api/sandboxes/cleanup": "Existing sandbox route. Document its HTTP contract as tracked by #1473.",
-  "POST /api/sandboxes/{id}/stop": "Existing sandbox route. Document its HTTP contract as tracked by #1473.",
   "POST /api/solo/sessions": "Existing solo route. Document its HTTP contract as tracked by #1473.",
   "POST /api/solo/sessions/{id}/close": "Existing soloflow route. Document its HTTP contract as tracked by #1473.",
   "POST /api/solo/sessions/{id}/model": "Existing soloflow route. Document its HTTP contract as tracked by #1473.",

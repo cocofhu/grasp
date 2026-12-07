@@ -46,3 +46,14 @@ type LogView struct {
 	Live    bool   `json:"live"`
 	Found   bool   `json:"found"`
 }
+
+// StopResult reports the recorded status after a request to stop a sandbox.
+type StopResult struct {
+	Status string `json:"status"`
+}
+
+// CleanupResult reports stops and skips from a bulk cleanup request.
+type CleanupResult struct {
+	Destroyed int `json:"destroyed"`
+	Skipped   int `json:"skipped"`
+}

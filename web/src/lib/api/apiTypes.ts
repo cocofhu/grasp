@@ -440,6 +440,8 @@ export type SandboxCapacity = components['schemas']['SandboxCapacity']
 export type SandboxView = components['schemas']['SandboxView']
 export type SandboxLogView = components['schemas']['SandboxLogView']
 export type SandboxDestroyResult = components['schemas']['SandboxDestroyResult']
+export type SandboxStopResult = components['schemas']['SandboxStopResult']
+export type SandboxCleanupResult = components['schemas']['SandboxCleanupResult']
 
 /** GET /stats/platform-status — StatusMetrics snapshot (shell chrome). */
 export interface PlatformStatusMetrics {
