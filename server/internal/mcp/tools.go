@@ -7,9 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/mcp/structured"
-	"github.com/cocofhu/grasp/internal/mcp/toolreg/catalog"
+	toolapi "github.com/cocofhu/grasp/internal/mcp/toolreg/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 
@@ -25,75 +23,16 @@ const (
 // records the trace). Splitting dispatch from transport keeps every tool's
 // in/out observable in one place.
 func (h *Host) runTool(runID, token, name string, args map[string]any) (string, bool) {
-	if isFileTool(name) {
-		return h.runFileTool(runID, token, name, args)
-	}
-	solo := strings.HasPrefix(runID, models.SoloArtifactRunPrefix)
-	if solo && workflowOnlyTool(name) {
+	tool, ok := h.tools.Lookup(toolapi.ToolName(name))
+	if !ok || (tool.WorkflowOnly && strings.HasPrefix(runID, models.SoloArtifactRunPrefix)) {
 		return "unknown tool: " + name, true
 	}
-	if isPageTool(name) {
-		return h.runPageTool(runID, token, name, args)
-	}
-	if name == liveUpdateTool {
-		return h.runLiveUpdate(runID, token, args)
-	}
-	if run, ok := builtinToolHandlers[name]; ok {
-		return run(h, runID, token, args)
-	}
-	return "unknown tool: " + name, true
+	return tool.Call(context.Background(), toolapi.Invocation{RunID: runID, Token: token, Arguments: args})
 }
 
 // toolHandler runs one built-in tool. Authorization and capability checks are
 // the handler's own, so each tool keeps its exact error wording.
 type toolHandler func(h *Host, runID, token string, args map[string]any) (string, bool)
-
-// builtinToolHandlers maps every tool artifactTools declares to its handler,
-// plus get_history / read_reference (declared beside their readers) and the
-// unlisted upload_image_artifact used by the sandbox artifact-upload CLI.
-// File, page and live_update tools are declared and dispatched by their own
-// files. TestBuiltinToolsDeclaredAndHandled keeps both sides in sync.
-var builtinToolHandlers = map[string]toolHandler{
-	// artifacts
-	"upload_image_artifact": (*Host).toolUploadImageArtifact,
-	"write_artifact":        (*Host).toolWriteArtifact,
-	"read_artifact":         (*Host).toolReadArtifact,
-	"list_artifacts":        (*Host).toolListArtifacts,
-	// interaction
-	"ask_question": (*Host).toolAskQuestion,
-	"ask_form":     (*Host).toolAskForm,
-	// plan
-	"set_plan":           (*Host).toolSetPlan,
-	"get_plan":           (*Host).toolGetPlan,
-	"update_plan_status": (*Host).toolUpdatePlanStatus,
-	// history and references
-	"get_history":        (*Host).getConversationHistory,
-	"read_reference":     (*Host).readReference,
-	"list_run_history":   (*Host).toolListRunHistory,
-	"get_history_detail": (*Host).toolGetHistoryDetail,
-	// structured products
-	"set_clarified_requirement": (*Host).toolSetClarifiedRequirement,
-	"get_clarified_requirement": structuredGetter("get_clarified_requirement", structured.ClarifiedRequirementArtifactName),
-	"set_research":              (*Host).toolSetResearch,
-	"get_research":              structuredGetter("get_research", structured.ResearchArtifactName),
-	"set_root_cause":            (*Host).toolSetRootCause,
-	"get_root_cause":            structuredGetter("get_root_cause", structured.RootCauseArtifactName),
-	"set_test_result":           (*Host).toolSetTestResult,
-	"get_test_result":           structuredGetter("get_test_result", structured.TestResultArtifactName),
-	"set_review":                (*Host).toolSetReview,
-	"get_review":                structuredGetter("get_review", structured.ReviewArtifactName),
-	"set_implementation_result": (*Host).toolSetImplementationResult,
-	"get_implementation_result": structuredGetter("get_implementation_result", structured.ImplementationResultArtifactName),
-	"set_merge_request":         (*Host).toolSetMergeRequest,
-	"get_merge_request":         structuredGetter("get_merge_request", structured.MergeRequestArtifactName),
-	"set_preflight":             (*Host).toolSetPreflight,
-	"get_preflight":             structuredGetter("get_preflight", structured.PreflightArtifactName),
-	// preview
-	"set_preview":          (*Host).toolSetPreview,
-	"set_artifact_preview": (*Host).toolSetArtifactPreview,
-	// outcome
-	"node_complete": (*Host).toolNodeComplete,
-}
 
 // toolNodeComplete treats node_complete as unknown during a clarify dialogue
 // before the human confirmed it.
@@ -344,10 +283,6 @@ func asInt(v any) int {
 	default:
 		return 0
 	}
-}
-
-func artifactTools(l lang.Tag) []map[string]any {
-	return catalog.ArtifactTools(l)
 }
 
 func asString(v any) string {

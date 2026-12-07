@@ -8,6 +8,22 @@
   ],
   "unitsOfWork": [],
   "seams": {
+    "mcp-tools": {
+      "definition": "internal/mcp/toolreg/api",
+      "providers": [
+        "internal/mcp/toolreg/provider/artifact",
+        "internal/mcp/toolreg/provider/file",
+        "internal/mcp/toolreg/provider/history",
+        "internal/mcp/toolreg/provider/interaction",
+        "internal/mcp/toolreg/provider/live",
+        "internal/mcp/toolreg/provider/outcome",
+        "internal/mcp/toolreg/provider/page",
+        "internal/mcp/toolreg/provider/plan",
+        "internal/mcp/toolreg/provider/preview",
+        "internal/mcp/toolreg/provider/structured"
+      ],
+      "config": ""
+    },
     "previewexpose": {
       "definition": "internal/previewexpose/api",
       "providers": [
@@ -334,8 +350,17 @@
         "internal/mcp",
         "internal/mcp/internal/previewview",
         "internal/mcp/structured",
-        "internal/mcp/toolreg/catalog",
-        "internal/mcp/toolreg/staging"
+        "internal/mcp/toolreg/api",
+        "internal/mcp/toolreg/provider/artifact",
+        "internal/mcp/toolreg/provider/file",
+        "internal/mcp/toolreg/provider/history",
+        "internal/mcp/toolreg/provider/interaction",
+        "internal/mcp/toolreg/provider/live",
+        "internal/mcp/toolreg/provider/outcome",
+        "internal/mcp/toolreg/provider/page",
+        "internal/mcp/toolreg/provider/plan",
+        "internal/mcp/toolreg/provider/preview",
+        "internal/mcp/toolreg/provider/structured"
       ],
       "routes": [
         "/mcp/runs/:runId"
@@ -874,6 +899,7 @@
         "internal/databasetest",
         "internal/identity/identitytest",
         "internal/mcp/mcptest",
+        "internal/mcp/toolreg/toolregtest",
         "internal/previewexpose/previewexposetest",
         "internal/sandbox/sandboxtest",
         "internal/share/sharetest",

@@ -106,20 +106,3 @@ func (h *Host) readReference(runID, token string, args map[string]any) (string, 
 	}
 	return string(data), false
 }
-
-func referenceTool(l lang.Tag) map[string]any {
-	return map[string]any{
-		"name":        "read_reference",
-		"description": prompts.Text(l, prompts.ToolReadReferenceDescription, nil),
-		"annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
-		"inputSchema": map[string]any{
-			"type": "object", "additionalProperties": false, "required": []string{"ref"},
-			"properties": map[string]any{
-				"ref":    map[string]any{"type": "string", "description": prompts.Text(l, prompts.ToolReadReferenceRef, nil)},
-				"view":   map[string]any{"type": "string", "enum": []string{"summary", "messages"}, "default": "summary"},
-				"cursor": map[string]any{"type": "string", "description": prompts.Text(l, prompts.ToolReadReferenceCursor, nil)},
-				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
-			},
-		},
-	}
-}
