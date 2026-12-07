@@ -14,8 +14,8 @@ import (
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 

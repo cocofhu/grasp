@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func TestLiveCodexRefused(t *testing.T) {

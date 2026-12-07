@@ -13,7 +13,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func TestAlignChatRoutePostsOnTheNextTurnAndRollsBack(t *testing.T) {

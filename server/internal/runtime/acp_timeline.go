@@ -9,7 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // acpTimelineEntry is the platform-side in-memory ACP timeline snapshot for one

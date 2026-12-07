@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // survivorBridge is a bridge that outlived the control plane: it holds the

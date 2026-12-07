@@ -848,7 +848,9 @@
       "context": "沙箱与执行",
       "summary": "沙箱网关、SSH 与 WSP 客户端",
       "paths": [
-        "internal/sandbox"
+        "internal/sandboxgw",
+        "internal/sandboxgw/acp",
+        "internal/sandboxgw/confighome"
       ],
       "tables": [],
       "deps": []
@@ -990,7 +992,7 @@
         "internal/nodereg/noderegtest",
         "internal/previewexpose/previewexposetest",
         "internal/runtime/adaptertest",
-        "internal/sandbox/sandboxtest",
+        "internal/sandboxgw/sandboxtest",
         "internal/share/sharetest",
         "internal/tokenledger/ledgertest",
         "internal/workspacechanges/workspacechangestest"

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func TestSandboxResourcesText(t *testing.T) {

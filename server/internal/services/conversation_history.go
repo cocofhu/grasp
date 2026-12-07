@@ -15,7 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/reference"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/textutil"
 
 	"github.com/rs/zerolog/log"

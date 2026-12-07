@@ -84,20 +84,20 @@ The code lives in `server/`: a Go service using Gin for HTTP and GORM for data a
 
 | Package | Responsibility |
 | --- | --- |
-| `sandbox` | Every interaction between the control plane and sandboxes; see the next table |
+| `sandboxgw` | Gateway, WSP and SSH clients for the server; see the next table |
 | `workspacechanges` | Read-only view of Solo and run workspaces behind the Changes panel's branches, line counts and per-file diffs |
 | `solobackup` | Workspace archive storage for stopped sandboxes: an S3-compatible bucket when configured, otherwise a local directory |
 
-Main parts of the `sandbox` package:
+The gateway client lives in `internal/sandboxgw`.
 
 | File | Role |
 | --- | --- |
 | `manager.go` | `Manager` creates and destroys sandboxes through sandbox-gateway and defines sandbox specs, repositories and Git credentials |
 | `gateway.go`, `gateway_connections.go` | Gateway client and named connections. Existing sandbox IDs record their connection, so changing the default gateway leaves them bound where they were |
 | `gateway_bridge.go` | Local listeners for the `gateway` transport, so existing HTTP, WebSocket and SSH callers reach sandboxes over the gateway's v2 channel |
-| `acp*.go` | WSP/1 session client: starts turns, steers messages into a running turn, reattaches to in-flight turns after a restart, and detects dropped connections and unresponsive agents |
+| `acp/` | WSP/1 session client that starts turns, steers messages into a running turn, reattaches to in-flight turns after a restart, and detects dropped connections and unresponsive agents |
 | `ssh.go`, `runtime_ensure.go` | SSH connections; checks the runtime bundle version of running sandboxes and pushes updates, restarting services as needed |
-| `confighome*.go`, `inject_bundle.go` | Builds the selected CLI's configuration home (MCP, rules, skills and more) and publishes it as a short-lived bundle injected at sandbox start |
+| `confighome/`, `inject_bundle.go` | Builds the selected CLI's configuration home (MCP, rules, skills and more) and publishes it as a short-lived bundle injected at sandbox start |
 | `workspace_archive.go` | Streams workspace archives and restores as gzip tar, excluding regenerable dependency and cache directories |
 | `idle_activity.go`, `memory_trim.go` | Tells whether a model turn is still running in the sandbox, for idle reclaim; returns idle memory on E2B |
 | `reprime.go` | Re-initializes a running shared sandbox for a new spec |

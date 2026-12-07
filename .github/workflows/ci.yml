@@ -161,7 +161,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: server-core, dir: server, key: server, pkgs: "./internal/engine/... ./internal/sandbox/... ./internal/runtime/... ./internal/services/... ./internal/chatsession/..."}
+          - {name: server-core, dir: server, key: server, pkgs: "./internal/engine/... ./internal/sandboxgw/... ./internal/runtime/... ./internal/services/... ./internal/chatsession/..."}
           - {name: server-handlers, dir: server, key: server, pkgs: "./internal/handlers/..."}
           - {name: server-rest, dir: server, key: server, pkgs: "REST"}
           - {name: gateway, dir: sandbox-gateway/gateway, key: gateway, pkgs: "./..."}
@@ -185,7 +185,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$PKGS" == "REST" ]]; then
-            PKGS="$(go list ./... | grep -vE '/internal/(engine|sandbox|runtime|services|handlers|chatsession)(/|$)' | tr '\n' ' ')"
+            PKGS="$(go list ./... | grep -vE '/internal/(engine|sandboxgw|runtime|services|handlers|chatsession)(/|$)' | tr '\n' ' ')"
           fi
           # shellcheck disable=SC2086 # PKGS is a space-separated package list
           go test -race -count=1 -timeout 25m $PKGS

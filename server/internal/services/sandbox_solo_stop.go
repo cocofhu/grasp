@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // ErrSoloSandboxGone means the stopped sandbox resource no longer exists, so

@@ -112,7 +112,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 | 包 | 职责 |
 | --- | --- |
-| `sandbox`（模块名 `sandboxgw`） | 控制面调用网关、WSP 和 SSH 的客户端 |
+| `sandboxgw` | 控制面调用网关、WSP 和 SSH 的客户端 |
 | `previewexpose` | 计算应用预览暴露策略，包括直连、通配子域名反向代理和关闭 |
 | `solobackup` | 已停止沙箱的工作区归档存储，支持使用 S3 兼容存储或本地目录 |
 | `clicatalog`、`opencodecatalog`、`codexoauth` | 编码工具的模型目录，以及 Codex 的 ChatGPT 登录与刷新客户端 |
@@ -132,9 +132,9 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | `manager.go` | `Manager` 通过 sandbox-gateway 创建和销毁沙箱，定义沙箱规格、仓库和 Git 凭据 |
 | `gateway.go`、`gateway_connections.go` | 网关客户端和命名连接。已有沙箱的 ID 记录所属连接，修改默认网关不会改变它们的绑定 |
 | `gateway_bridge.go` | `gateway` 传输模式下的本地监听器，让现有的 HTTP、WebSocket 和 SSH 调用经网关的 v2 通道到达沙箱 |
-| `acp*.go` | WSP/1 会话客户端：发起回合、在回合中插入引导消息、重启后重新接上进行中的回合，识别连接中断和 Agent 长时间无响应 |
+| `acp/` | WSP/1 会话客户端：发起回合、在回合中插入引导消息、重启后重新接上进行中的回合，识别连接中断和 Agent 长时间无响应 |
 | `ssh.go`、`runtime_ensure.go` | SSH 连接；检查运行中的沙箱的运行时包版本，不一致时推送并按需重启服务 |
-| `confighome*.go`、`inject_bundle.go` | 为所选 CLI 生成配置目录（MCP、规则、技能等），打成短时可下载的配置包供沙箱启动时注入 |
+| `confighome/`、`inject_bundle.go` | 为所选 CLI 生成配置目录（MCP、规则、技能等），打成短时可下载的配置包供沙箱启动时注入 |
 | `workspace_archive.go` | 以 gzip tar 流式归档和恢复工作区，排除可重建的依赖和缓存目录 |
 | `idle_activity.go`、`memory_trim.go` | 判断沙箱内是否仍有模型回合在执行，用于空闲回收；E2B 空闲内存归还 |
 | `reprime.go` | 在运行中的共享沙箱上按新规格重新初始化环境 |

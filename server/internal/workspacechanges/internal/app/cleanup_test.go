@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
 	runowner "github.com/cocofhu/grasp/internal/run/workspaceowner"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	changesstore "github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
 	"github.com/google/uuid"

@@ -3,7 +3,7 @@ package services
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // DesktopStatus proxies the sandbox desktop status.
