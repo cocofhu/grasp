@@ -237,7 +237,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 	c.JSON(http.StatusOK, choice)
 }
 
-func (h *Handlers) mainPreviewModel(link *models.GateShareLink, sb models.Sandbox) (services.VisitModelChoice, error) {
+func (h *Handlers) mainPreviewModel(link *gateshare.GateShareLink, sb models.Sandbox) (services.VisitModelChoice, error) {
 	if sb.Purpose == models.SandboxPurposeSolo {
 		if h.Solo == nil {
 			return services.VisitModelChoice{}, errSoloUnavailable

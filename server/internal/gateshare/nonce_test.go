@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/share/compatrows"
 
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -18,7 +18,7 @@ func openNonceTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("sqlite: %v", err)
 	}
-	if err := db.AutoMigrate(&models.GateShareNonce{}); err != nil {
+	if err := db.AutoMigrate(&compatrows.GateShareNonce{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	return db
@@ -88,7 +88,7 @@ func TestNonceStoreCapacityAndTTL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Model(&models.GateShareNonce{}).Where("nonce = ?", n).
+	if err := db.Model(&compatrows.GateShareNonce{}).Where("nonce = ?", n).
 		Update("expires_at", time.Now().Add(-time.Minute)).Error; err != nil {
 		t.Fatalf("backdate: %v", err)
 	}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/share/compatrows"
 
 	"gorm.io/gorm"
 )
@@ -116,7 +117,7 @@ func (s *Store) IssueTicket(c Claims) (string, time.Time, error) {
 	}
 	now := s.now()
 	exp := now.Add(TicketTTL)
-	row := models.EmbedTicket{
+	row := compatrows.EmbedTicket{
 		TicketHash:     hashSecret(ticket),
 		Kind:           c.Kind,
 		RunID:          strings.TrimSpace(c.RunID),
@@ -128,7 +129,7 @@ func (s *Store) IssueTicket(c Claims) (string, time.Time, error) {
 		ExpiresAt:      exp,
 	}
 	err = s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("expires_at <= ?", now).Delete(&models.EmbedTicket{}).Error; err != nil {
+		if err := tx.Where("expires_at <= ?", now).Delete(&compatrows.EmbedTicket{}).Error; err != nil {
 			return err
 		}
 		return tx.Create(&row).Error
@@ -139,7 +140,7 @@ func (s *Store) IssueTicket(c Claims) (string, time.Time, error) {
 	return ticket, exp, nil
 }
 
-func ticketClaims(row models.EmbedTicket) *Claims {
+func ticketClaims(row compatrows.EmbedTicket) *Claims {
 	return &Claims{
 		Kind:           row.Kind,
 		RunID:          row.RunID,
@@ -158,7 +159,7 @@ func (s *Store) PeekTicket(ticket string) (*Claims, bool) {
 	if s == nil || s.db == nil || !ValidTicketShape(ticket) {
 		return nil, false
 	}
-	var row models.EmbedTicket
+	var row compatrows.EmbedTicket
 	err := s.db.Where("ticket_hash = ? AND consumed_at IS NULL AND expires_at > ?", hashSecret(ticket), s.now()).
 		First(&row).Error
 	if err != nil {
@@ -169,7 +170,7 @@ func (s *Store) PeekTicket(ticket string) (*Claims, bool) {
 
 func redeemTicketTx(tx *gorm.DB, ticket string, now time.Time) (*Claims, error) {
 	h := hashSecret(ticket)
-	res := tx.Model(&models.EmbedTicket{}).
+	res := tx.Model(&compatrows.EmbedTicket{}).
 		Where("ticket_hash = ? AND consumed_at IS NULL AND expires_at > ?", h, now).
 		Update("consumed_at", now)
 	if res.Error != nil {
@@ -178,7 +179,7 @@ func redeemTicketTx(tx *gorm.DB, ticket string, now time.Time) (*Claims, error) 
 	if res.RowsAffected != 1 {
 		return nil, ErrTicketSpent
 	}
-	var row models.EmbedTicket
+	var row compatrows.EmbedTicket
 	if err := tx.Where("ticket_hash = ?", h).First(&row).Error; err != nil {
 		return nil, err
 	}
@@ -225,7 +226,7 @@ func createSessionTx(tx *gorm.DB, c Claims, now time.Time) (string, time.Time, e
 	}
 	token := SessionPrefix + secret
 	exp := now.Add(SessionTTL)
-	row := models.EmbedSession{
+	row := compatrows.EmbedSession{
 		TokenHash:      hashSecret(token),
 		Kind:           c.Kind,
 		RunID:          strings.TrimSpace(c.RunID),
@@ -235,7 +236,7 @@ func createSessionTx(tx *gorm.DB, c Claims, now time.Time) (string, time.Time, e
 		Lane:           strings.TrimSpace(c.Lane),
 		ExpiresAt:      exp,
 	}
-	if err := tx.Where("expires_at <= ?", now).Delete(&models.EmbedSession{}).Error; err != nil {
+	if err := tx.Where("expires_at <= ?", now).Delete(&compatrows.EmbedSession{}).Error; err != nil {
 		return "", time.Time{}, err
 	}
 	if err := tx.Create(&row).Error; err != nil {
@@ -249,7 +250,7 @@ func (s *Store) LookupSession(token string) (*Claims, bool) {
 	if s == nil || s.db == nil || !IsSessionToken(token) {
 		return nil, false
 	}
-	var row models.EmbedSession
+	var row compatrows.EmbedSession
 	err := s.db.Where("token_hash = ? AND expires_at > ?", hashSecret(token), s.now()).First(&row).Error
 	if err != nil {
 		return nil, false
@@ -270,6 +271,6 @@ func (s *Store) InvalidateShare(tokenHashes ...string) {
 	if s == nil || s.db == nil || len(tokenHashes) == 0 {
 		return
 	}
-	_ = s.db.Where("share_token_hash IN ?", tokenHashes).Delete(&models.EmbedTicket{}).Error
-	_ = s.db.Where("share_token_hash IN ?", tokenHashes).Delete(&models.EmbedSession{}).Error
+	_ = s.db.Where("share_token_hash IN ?", tokenHashes).Delete(&compatrows.EmbedTicket{}).Error
+	_ = s.db.Where("share_token_hash IN ?", tokenHashes).Delete(&compatrows.EmbedSession{}).Error
 }

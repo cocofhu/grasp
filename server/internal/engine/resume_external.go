@@ -14,7 +14,7 @@ type ExternalResumeResult struct {
 	Action           string
 	AlreadyProcessed bool
 	Conflict         bool
-	Link             *models.GateShareLink
+	Link             *gateshare.GateShareLink
 	Gate             models.Gate
 }
 
@@ -170,7 +170,7 @@ func (e *Engine) ResumeGateExternal(share *gateshare.Service, token, action, com
 	}, nil
 }
 
-func usedLinkAction(link *models.GateShareLink) string {
+func usedLinkAction(link *gateshare.GateShareLink) string {
 	if link == nil {
 		return ""
 	}

@@ -16,3 +16,5 @@ type GateSharePreviewTicket struct {
 	ExpiresAt time.Time            `gorm:"index" json:"-"`
 	CreatedAt time.Time            `json:"-"`
 }
+
+func (GateSharePreviewTicket) TableName() string { return "gate_share_preview_tickets" }

@@ -123,7 +123,7 @@ func (h *Handlers) appPreviewSandbox(runID, nodeID string, port int) (models.San
 	return models.Sandbox{}, false
 }
 
-func (h *Handlers) sharedAppPreviewSandbox(link *models.GateShareLink) (models.Sandbox, bool) {
+func (h *Handlers) sharedAppPreviewSandbox(link *gateshare.GateShareLink) (models.Sandbox, bool) {
 	sb, ok := h.appPreviewSandbox(link.RunID, link.NodeID, link.PreviewPort)
 	if !ok || sb.ID != link.PreviewSandboxID {
 		return models.Sandbox{}, false
@@ -134,7 +134,7 @@ func (h *Handlers) sharedAppPreviewSandbox(link *models.GateShareLink) (models.S
 	return sb, ok
 }
 
-func (h *Handlers) publicAppShare(c *gin.Context) (*models.GateShareLink, models.Sandbox) {
+func (h *Handlers) publicAppShare(c *gin.Context) (*gateshare.GateShareLink, models.Sandbox) {
 	if h.GateShare == nil {
 		writeLegacyError(c, errShareUnavailable, "unavailable", nil)
 		return nil, models.Sandbox{}
@@ -359,7 +359,7 @@ func (h *Handlers) PublicAppPreviewMainChat(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
-func (h *Handlers) activeAppPreviewTicket(claims *gateshare.PreviewTicketClaims) (*models.GateShareLink, models.Sandbox) {
+func (h *Handlers) activeAppPreviewTicket(claims *gateshare.PreviewTicketClaims) (*gateshare.GateShareLink, models.Sandbox) {
 	if claims == nil || claims.Purpose != models.PreviewPurposeAPI || h.GateShare == nil {
 		return nil, models.Sandbox{}
 	}

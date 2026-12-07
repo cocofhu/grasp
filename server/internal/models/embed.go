@@ -19,6 +19,8 @@ type EmbedTicket struct {
 	CreatedAt      time.Time  `json:"-"`
 }
 
+func (EmbedTicket) TableName() string { return "embed_tickets" }
+
 // EmbedSession is the bearer credential the chat drawer holds after redeeming
 // an EmbedTicket. Only its hash is stored.
 type EmbedSession struct {
@@ -33,3 +35,5 @@ type EmbedSession struct {
 	ExpiresAt      time.Time `gorm:"index" json:"-"`
 	CreatedAt      time.Time `json:"-"`
 }
+
+func (EmbedSession) TableName() string { return "embed_sessions" }

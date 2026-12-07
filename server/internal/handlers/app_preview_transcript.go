@@ -101,7 +101,7 @@ func previewWorkflowQueue(state engine.PublicDialogueState) []previewQueuedItem 
 
 // appPreviewMainHistory is shared by live pushes and reconnect/poll recovery.
 // Raw ACP frames and tool arguments/outputs never cross the public boundary.
-func (h *Handlers) appPreviewMainHistory(link *models.GateShareLink, sb models.Sandbox) (*previewMainHistory, error) {
+func (h *Handlers) appPreviewMainHistory(link *gateshare.GateShareLink, sb models.Sandbox) (*previewMainHistory, error) {
 	out := &previewMainHistory{Rows: []sharedPreviewRow{}, Queue: []previewQueuedItem{}, language: h.Preview.SandboxAgentLanguage(sb)}
 	if sb.Purpose == models.SandboxPurposeSolo {
 		if h.Solo == nil {

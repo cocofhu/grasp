@@ -11,7 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func (h *Handlers) appPreviewReferenceScope(link *models.GateShareLink, sb models.Sandbox) (*models.SoloSession, bool) {
+func (h *Handlers) appPreviewReferenceScope(link *gateshare.GateShareLink, sb models.Sandbox) (*models.SoloSession, bool) {
 	if h.Solo == nil {
 		return nil, false
 	}
@@ -52,7 +52,7 @@ func (h *Handlers) PublicAppPreviewReferences(c *gin.Context) {
 	c.JSON(http.StatusOK, res)
 }
 
-func (h *Handlers) prepareAppPreviewReferences(ctx context.Context, link *models.GateShareLink, sb models.Sandbox, inputs []services.ReferenceInput) ([]models.MessageReference, error) {
+func (h *Handlers) prepareAppPreviewReferences(ctx context.Context, link *gateshare.GateShareLink, sb models.Sandbox, inputs []services.ReferenceInput) ([]models.MessageReference, error) {
 	if len(inputs) == 0 {
 		return nil, nil
 	}

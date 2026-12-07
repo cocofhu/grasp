@@ -84,7 +84,7 @@ func normalizeShareContractCreate(t *testing.T, hn *harness, body map[string]any
 	if !ok || !gateshare.ValidTokenShape(token) {
 		t.Fatal("share URL has no valid fragment credential")
 	}
-	var link models.GateShareLink
+	var link gateshare.GateShareLink
 	if err := hn.db.Where("token_hash = ?", gateshare.HashToken(token)).Take(&link).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestShareManagementHTTPContracts(t *testing.T) {
 				if err != nil || len(decoded) != 16 {
 					t.Fatal("preview response did not issue a 16-byte nonce")
 				}
-				var record models.GateShareNonce
+				var record gateshare.GateShareNonce
 				check := hn.db.Where("token_hash = ? AND nonce = ?", gateshare.HashToken(token), nonce)
 				if err := check.Take(&record).Error; err != nil || record.ExpiresAt.Before(start.Add(15*time.Minute)) || record.ExpiresAt.After(time.Now().Add(15*time.Minute)) {
 					t.Fatalf("issued nonce has incorrect persistence or lifetime: %v", err)

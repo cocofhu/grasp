@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/share/compatrows"
 )
 
 func TestParsePermissionPreset(t *testing.T) {
@@ -59,7 +60,7 @@ func TestAllowAndFilterActions(t *testing.T) {
 func TestBuildPreviewDTOFiltersReactOnly(t *testing.T) {
 	gateID := uint(9)
 	lookup := &LookupResult{
-		Link: models.GateShareLink{
+		Link: compatrows.GateShareLink{
 			ID:               "gsl-1",
 			PermissionPreset: models.SharePermissionReactOnly,
 			ExpiresAt:        time.Now().Add(time.Hour),
@@ -92,7 +93,7 @@ func TestBuildPreviewDTOFiltersReactOnly(t *testing.T) {
 
 func TestBuildReviewPreviewDTOFiltersReactOnly(t *testing.T) {
 	lookup := &LookupResult{
-		Link: models.GateShareLink{
+		Link: compatrows.GateShareLink{
 			ID:               "gsl-r1",
 			PermissionPreset: models.SharePermissionReactOnly,
 			ExpiresAt:        time.Now().Add(time.Hour),
@@ -112,7 +113,7 @@ func TestBuildReviewPreviewDTOFiltersReactOnly(t *testing.T) {
 
 func TestBuildReviewPreviewDTOKeepsGraspPreviewPorts(t *testing.T) {
 	lookup := &LookupResult{
-		Link: models.GateShareLink{ID: "gsl-g1", PermissionPreset: models.SharePermissionFull, ExpiresAt: time.Now().Add(time.Hour), Kind: models.ShareLinkKindReview},
+		Link: compatrows.GateShareLink{ID: "gsl-g1", PermissionPreset: models.SharePermissionFull, ExpiresAt: time.Now().Add(time.Hour), Kind: models.ShareLinkKindReview},
 		Kind: models.ShareLinkKindReview,
 		Node: &models.Node{ID: "grasp1", Type: "agent", Caps: &models.AgentCapabilities{Interaction: models.InteractionClarify, Tools: []string{models.ToolAskQuestion}}},
 	}

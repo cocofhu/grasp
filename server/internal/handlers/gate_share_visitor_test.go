@@ -226,7 +226,7 @@ func TestPublicShareDecideRetiresVisitorChats(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	var link models.GateShareLink
+	var link gateshare.GateShareLink
 	if err := h.db.Where("run_id = ? AND node_id = ?", "run-lanes", "design").Order("created_at desc").First(&link).Error; err != nil {
 		t.Fatal(err)
 	}

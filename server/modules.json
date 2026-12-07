@@ -722,7 +722,15 @@
       "summary": "公开门禁链接和嵌入会话",
       "paths": [
         "internal/embed",
-        "internal/gateshare"
+        "internal/gateshare",
+        "internal/share/compat/embed",
+        "internal/share/compat/gateshare",
+        "internal/share/internal/embed",
+        "internal/share/internal/links",
+        "internal/share/compatrows",
+        "internal/share/internal/fixture",
+        "internal/share/internal/store",
+        "internal/share/schema"
       ],
       "routes": [
         "/api/runs/:id/nodes/:nodeId/embed-ticket",
@@ -841,6 +849,7 @@
         "internal/databasetest",
         "internal/mcp/mcptest",
         "internal/sandbox/sandboxtest",
+        "internal/share/sharetest",
         "internal/tokenledger/ledgertest",
         "internal/workspacechanges/workspacechangestest"
       ],

@@ -12,3 +12,5 @@ type GateShareNonce struct {
 	ExpiresAt time.Time `gorm:"index" json:"-"`
 	CreatedAt time.Time `json:"-"`
 }
+
+func (GateShareNonce) TableName() string { return "gate_share_nonces" }

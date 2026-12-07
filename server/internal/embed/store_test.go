@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/share/compatrows"
 
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -21,7 +22,7 @@ func newTestStore(t *testing.T) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.EmbedTicket{}, &models.EmbedSession{}); err != nil {
+	if err := db.AutoMigrate(&compatrows.EmbedTicket{}, &compatrows.EmbedSession{}); err != nil {
 		t.Fatal(err)
 	}
 	return NewStore(db)
@@ -89,13 +90,13 @@ func TestExchangeKeepsTicketWhenSessionInsertFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.db.Migrator().DropTable(&models.EmbedSession{}); err != nil {
+	if err := s.db.Migrator().DropTable(&compatrows.EmbedSession{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, _, err := s.ExchangeTicket(ticket); err == nil || errors.Is(err, ErrTicketSpent) {
 		t.Fatalf("want insert failure, got %v", err)
 	}
-	if err := s.db.AutoMigrate(&models.EmbedSession{}); err != nil {
+	if err := s.db.AutoMigrate(&compatrows.EmbedSession{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, _, err := s.ExchangeTicket(ticket); err != nil {

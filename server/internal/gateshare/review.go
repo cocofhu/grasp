@@ -6,11 +6,12 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/share/compatrows"
 
 	"gorm.io/gorm"
 )
 
-func (s *Service) statusFromReview(link *models.GateShareLink, convDone bool, run models.Run, now time.Time) InboxShareStatus {
+func (s *Service) statusFromReview(link *compatrows.GateShareLink, convDone bool, run models.Run, now time.Time) InboxShareStatus {
 	st := InboxShareStatus{
 		State:   linkState(link, now),
 		HasPass: true,
@@ -134,7 +135,7 @@ func (s *Service) CreateReview(runID, nodeID, ttlTier, permissionPreset, created
 		return nil, err
 	}
 	now := time.Now()
-	link := models.GateShareLink{
+	link := compatrows.GateShareLink{
 		ID:               newShareID(),
 		TokenHash:        HashToken(token),
 		Kind:             models.ShareLinkKindReview,
@@ -197,7 +198,7 @@ func (s *Service) RegenerateReview(runID, nodeID, createdBy, publicOrigin string
 		return nil, ErrInvalidTTL
 	}
 	now := time.Now()
-	link := models.GateShareLink{
+	link := compatrows.GateShareLink{
 		ID:               newShareID(),
 		TokenHash:        HashToken(token),
 		Kind:             models.ShareLinkKindReview,
@@ -263,7 +264,7 @@ func (s *Service) RevokeReview(runID, nodeID, actor string) error {
 		return ErrNotActive
 	}
 	now := time.Now()
-	if err := s.db.Model(&models.GateShareLink{}).Where("id = ?", latest.ID).
+	if err := s.db.Model(&compatrows.GateShareLink{}).Where("id = ?", latest.ID).
 		Update("revoked_at", now).Error; err != nil {
 		return err
 	}

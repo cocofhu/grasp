@@ -182,7 +182,7 @@ func (e *Engine) ReorderVisitorQueuedItems(runID, producerID, lane string, itemI
 // VisitorTurns is what a visitor sees: its own transcript once it has spoken,
 // otherwise the node's dialogue so far.
 func (e *Engine) VisitorTurns(linkID, lane, runID, producerID string) []models.ReactMessage {
-	var row models.GateShareVisitorConversation
+	var row gateshare.GateShareVisitorConversation
 	if err := e.db.Where("link_id = ? AND lane = ?", linkID, lane).First(&row).Error; err == nil {
 		return row.Turns()
 	}
@@ -237,7 +237,7 @@ func (e *Engine) RetireVisitorLanesForTokenHashes(tokenHashes []string) {
 		return
 	}
 	var ids []string
-	if err := e.db.Model(&models.GateShareLink{}).Where("token_hash IN ?", tokenHashes).Pluck("id", &ids).Error; err != nil {
+	if err := e.db.Model(&gateshare.GateShareLink{}).Where("token_hash IN ?", tokenHashes).Pluck("id", &ids).Error; err != nil {
 		return
 	}
 	e.RetireVisitorLanesForLink(ids...)
@@ -250,7 +250,7 @@ func (e *Engine) retireVisitorLane(st *visitorLaneState) {
 	if vp, ok := e.provider.(runtime.VisitorLaneProvider); ok {
 		vp.RetireVisitorLane(st.runID, st.producerID, st.lane)
 	}
-	logDB(e.db.Model(&models.GateShareVisitorConversation{}).
+	logDB(e.db.Model(&gateshare.GateShareVisitorConversation{}).
 		Where("link_id = ? AND lane = ?", st.linkID, st.lane).Update("chat_id", ""),
 		st.runID, "clear retired visitor chat id")
 }
@@ -287,7 +287,7 @@ func (e *Engine) sweepVisitorLanes(now time.Time) {
 	for id := range linkIDs {
 		ids = append(ids, id)
 	}
-	var links []models.GateShareLink
+	var links []gateshare.GateShareLink
 	if err := e.db.Where("id IN ?", ids).Find(&links).Error; err != nil {
 		return
 	}
@@ -318,8 +318,8 @@ func (e *Engine) sweepVisitorLanes(now time.Time) {
 	}
 }
 
-func (e *Engine) loadOrSeedVisitorConversation(s *reviewSession) (*models.GateShareVisitorConversation, error) {
-	var row models.GateShareVisitorConversation
+func (e *Engine) loadOrSeedVisitorConversation(s *reviewSession) (*gateshare.GateShareVisitorConversation, error) {
+	var row gateshare.GateShareVisitorConversation
 	err := e.db.Where("link_id = ? AND lane = ?", s.linkID, s.lane).First(&row).Error
 	if err == nil {
 		return &row, nil
@@ -328,7 +328,7 @@ func (e *Engine) loadOrSeedVisitorConversation(s *reviewSession) (*models.GateSh
 		return nil, err
 	}
 	history := e.defaultLaneTurns(s.runID, s.producerID)
-	row = models.GateShareVisitorConversation{
+	row = gateshare.GateShareVisitorConversation{
 		LinkID: s.linkID, Lane: s.lane, RunID: s.runID, NodeID: s.producerID,
 		Messages: append([]models.ReactMessage(nil), history...), HistoryLen: len(history),
 		LastActiveAt: time.Now(),

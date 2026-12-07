@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
 )
@@ -40,20 +41,19 @@ type previewMainSnapshot struct {
 }
 
 func newPreviewMainSnapshot(history *previewMainHistory) (*previewMainSnapshot, error) {
-	snapshot := &previewMainSnapshot{history: history, rows: make([]json.RawMessage, len(history.Rows))}
+	rows := make([]json.RawMessage, len(history.Rows))
 	for i, row := range history.Rows {
 		encoded, err := json.Marshal(row)
 		if err != nil {
 			return nil, err
 		}
-		snapshot.rows[i] = encoded
+		rows[i] = encoded
 	}
-	var err error
-	snapshot.queue, err = json.Marshal(history.Queue)
+	queue, err := json.Marshal(history.Queue)
 	if err != nil {
 		return nil, err
 	}
-	return snapshot, nil
+	return &previewMainSnapshot{history: history, rows: rows, queue: queue}, nil
 }
 
 func (s *previewMainSnapshot) withLive(live *models.SoloMessage, busy bool) (*previewMainSnapshot, error) {
@@ -134,7 +134,7 @@ func (s *previewMainSnapshot) frameAfter(previous *previewMainSnapshot) gin.H {
 // One source subscription and one coalescing loop serve every viewer of a
 // conversation and share link. The last viewer owns cleanup; no transcript or
 // subscription survives after it disconnects.
-func (h *Handlers) subscribePreviewMain(link *models.GateShareLink, sb models.Sandbox) (<-chan previewMainUpdate, func()) {
+func (h *Handlers) subscribePreviewMain(link *gateshare.GateShareLink, sb models.Sandbox) (<-chan previewMainUpdate, func()) {
 	key := previewMainStreamKey{link.RunID, link.NodeID, link.CreatedBy, sb.ID, link.Iteration}
 	h.previewMainMu.Lock()
 	if h.previewMainStreams == nil {
@@ -188,7 +188,7 @@ func (h *Handlers) publishPreviewMain(stream *previewMainStream, update previewM
 	}
 }
 
-func (h *Handlers) runPreviewMainStream(ctx context.Context, key previewMainStreamKey, stream *previewMainStream, link models.GateShareLink, sb models.Sandbox) {
+func (h *Handlers) runPreviewMainStream(ctx context.Context, key previewMainStreamKey, stream *previewMainStream, link gateshare.GateShareLink, sb models.Sandbox) {
 	defer func() {
 		h.previewMainMu.Lock()
 		stream.finished = true

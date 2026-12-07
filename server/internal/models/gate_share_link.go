@@ -30,6 +30,8 @@ type GateShareLink struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
+func (GateShareLink) TableName() string { return "gate_share_links" }
+
 // GateShareVisitorConversation is one share-link visitor's own dialogue. Lane
 // is a hash of (link, browser visitor id), never the raw id. Messages starts
 // as a copy of the node's dialogue at the visitor's first message.
@@ -49,6 +51,8 @@ type GateShareVisitorConversation struct {
 	CreatedAt    time.Time      `json:"-"`
 }
 
+func (GateShareVisitorConversation) TableName() string { return "gate_share_visitor_conversations" }
+
 // Turns returns the transcript as a non-nil slice so JSON clients always get [].
 func (c GateShareVisitorConversation) Turns() []ReactMessage {
 	if c.Messages == nil {
@@ -56,23 +60,3 @@ func (c GateShareVisitorConversation) Turns() []ReactMessage {
 	}
 	return c.Messages
 }
-
-// Share-link permission presets (product: default full).
-const (
-	SharePermissionFull      = "full"
-	SharePermissionReactOnly = "react_only"
-)
-
-const (
-	PreviewChatIsolated = "isolated"
-	PreviewChatMain     = "main"
-)
-
-// Share-link TTL tiers (product: default 24h).
-const (
-	ShareTTLTier1h  = "1h"
-	ShareTTLTier8h  = "8h"
-	ShareTTLTier24h = "24h"
-	ShareTTLTier72h = "72h"
-	ShareTTLTier7d  = "7d"
-)

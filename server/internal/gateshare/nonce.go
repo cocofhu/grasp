@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/share/compatrows"
 
 	"gorm.io/gorm"
 )
@@ -41,20 +41,20 @@ func (s *NonceStore) Issue(tokenHash string) (string, error) {
 	}
 	n := hex.EncodeToString(buf)
 	now := time.Now()
-	row := models.GateShareNonce{
+	row := compatrows.GateShareNonce{
 		TokenHash: tokenHash,
 		Nonce:     n,
 		ExpiresAt: now.Add(nonceTTL),
 	}
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("token_hash = ? AND expires_at <= ?", tokenHash, now).
-			Delete(&models.GateShareNonce{}).Error; err != nil {
+			Delete(&compatrows.GateShareNonce{}).Error; err != nil {
 			return err
 		}
 		if err := tx.Create(&row).Error; err != nil {
 			return err
 		}
-		var alive []models.GateShareNonce
+		var alive []compatrows.GateShareNonce
 		if err := tx.Where("token_hash = ?", tokenHash).Order("id ASC").Find(&alive).Error; err != nil {
 			return err
 		}
@@ -66,7 +66,7 @@ func (s *NonceStore) Issue(tokenHash string) (string, error) {
 		for i, r := range drop {
 			ids[i] = r.ID
 		}
-		return tx.Where("id IN ?", ids).Delete(&models.GateShareNonce{}).Error
+		return tx.Where("id IN ?", ids).Delete(&compatrows.GateShareNonce{}).Error
 	})
 	if err != nil {
 		return "", err
@@ -81,7 +81,7 @@ func (s *NonceStore) Consume(tokenHash, nonce string) bool {
 	}
 	nonce = hexNormalize(nonce)
 	now := time.Now()
-	var rows []models.GateShareNonce
+	var rows []compatrows.GateShareNonce
 	if err := s.db.Where("token_hash = ? AND expires_at > ?", tokenHash, now).Find(&rows).Error; err != nil {
 		return false
 	}
@@ -95,10 +95,10 @@ func (s *NonceStore) Consume(tokenHash, nonce string) bool {
 		}
 	}
 	if matchID == 0 {
-		_ = s.db.Where("token_hash = ? AND expires_at <= ?", tokenHash, now).Delete(&models.GateShareNonce{}).Error
+		_ = s.db.Where("token_hash = ? AND expires_at <= ?", tokenHash, now).Delete(&compatrows.GateShareNonce{}).Error
 		return false
 	}
-	res := s.db.Where("id = ?", matchID).Delete(&models.GateShareNonce{})
+	res := s.db.Where("id = ?", matchID).Delete(&compatrows.GateShareNonce{})
 	return res.Error == nil && res.RowsAffected == 1
 }
 

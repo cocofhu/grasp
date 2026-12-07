@@ -292,7 +292,7 @@ func TestVisitorLaneCapPerLink(t *testing.T) {
 
 func TestRetireVisitorLanesOnInvalidation(t *testing.T) {
 	eng, db, p := setupVisitorEngine(t)
-	if err := db.Create(&models.GateShareLink{ID: "link1", TokenHash: "th1", RunID: "r1", NodeID: "p1",
+	if err := db.Create(&gateshare.GateShareLink{ID: "link1", TokenHash: "th1", RunID: "r1", NodeID: "p1",
 		ExpiresAt: time.Now().Add(time.Hour)}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func TestRetireVisitorLanesOnInvalidation(t *testing.T) {
 
 func TestSweepRetiresIdleAndClosedLinks(t *testing.T) {
 	eng, db, p := setupVisitorEngine(t)
-	if err := db.Create(&models.GateShareLink{ID: "link1", TokenHash: "th1", RunID: "r1", NodeID: "p1",
+	if err := db.Create(&gateshare.GateShareLink{ID: "link1", TokenHash: "th1", RunID: "r1", NodeID: "p1",
 		ExpiresAt: time.Now().Add(time.Hour)}).Error; err != nil {
 		t.Fatal(err)
 	}

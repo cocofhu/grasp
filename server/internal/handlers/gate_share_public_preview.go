@@ -353,7 +353,7 @@ func (h *Handlers) publicTicketLinkActive(tokenHash string) bool {
 	return h.activePreviewLink(tokenHash) != nil
 }
 
-func (h *Handlers) activePreviewLink(tokenHash string) *models.GateShareLink {
+func (h *Handlers) activePreviewLink(tokenHash string) *gateshare.GateShareLink {
 	if h.GateShare == nil || strings.TrimSpace(tokenHash) == "" {
 		return nil
 	}

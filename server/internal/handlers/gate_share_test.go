@@ -593,7 +593,7 @@ func TestGateShareExpiredPreviewDecideAndRecreate(t *testing.T) {
 	token := strings.TrimPrefix(url[strings.Index(url, "#t="):], "#t=")
 
 	past := time.Now().Add(-time.Hour)
-	if err := h.db.Model(&models.GateShareLink{}).Where("run_id = ?", "run-share-exp").Update("expires_at", past).Error; err != nil {
+	if err := h.db.Model(&gateshare.GateShareLink{}).Where("run_id = ?", "run-share-exp").Update("expires_at", past).Error; err != nil {
 		t.Fatalf("backdate expires: %v", err)
 	}
 
@@ -954,7 +954,7 @@ func TestPublicGatePreviewOmitsUpstreamDocAndSupportsOnDemandUpstream(t *testing
 func countShareNonces(t *testing.T, h *harness) int64 {
 	t.Helper()
 	var n int64
-	if err := h.db.Model(&models.GateShareNonce{}).Count(&n).Error; err != nil {
+	if err := h.db.Model(&gateshare.GateShareNonce{}).Count(&n).Error; err != nil {
 		t.Fatalf("count nonces: %v", err)
 	}
 	return n
@@ -1047,7 +1047,7 @@ func TestGateSharePermissionPresetReactOnlyDecideDenied(t *testing.T) {
 		t.Fatalf("decide body: %s", dec.Body.String())
 	}
 
-	var link models.GateShareLink
+	var link gateshare.GateShareLink
 	if err := h.db.Where("run_id = ? AND node_id = ?", "run-share-preset", "hg-preset").
 		Order("created_at desc").First(&link).Error; err != nil {
 		t.Fatalf("load link: %v", err)
