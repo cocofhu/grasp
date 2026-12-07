@@ -1,0 +1,28 @@
+{
+  "protected_paths": [
+    ".golangci.yml",
+    ".golangci.new.yml",
+    "server/modules.json",
+    "server/internal/archguard/**",
+    "server/internal/enumguard/**",
+    "server/internal/i18nguard/**",
+    ".github/workflows/**",
+    ".github/scripts/**",
+    ".github/pr-policy.json",
+    ".github/CODEOWNERS",
+    ".github/PULL_REQUEST_TEMPLATE.md",
+    "AGENTS.md"
+  ],
+  "allowlists": [
+    "server/internal/archguard/allowlist.json",
+    "server/internal/enumguard/allowlist.json",
+    "server/internal/enumguard/field_allowlist.json",
+    "server/internal/i18nguard/allowlist.json",
+    "server/internal/router/route_allowlist.json"
+  ],
+  "schema_snapshot": "server/internal/database/testdata/schema/*.golden",
+  "labels": {
+    "architecture": "arch-exception",
+    "schema": "schema-change"
+  }
+}

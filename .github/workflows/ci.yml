@@ -50,6 +50,8 @@ jobs:
         run: python3 .github/scripts/test-publish-pages.py
       - name: Code health report regressions
         run: python3 .github/scripts/test-code-health.py
+      - name: PR policy regressions
+        run: python3 .github/scripts/test-pr-policy.py
 
   changes:
     runs-on: ubuntu-latest

@@ -73,6 +73,7 @@ python3 .github/scripts/test-ci-tool-downloads.py  # offline retries / cache / f
 ./.github/scripts/actionlint.sh          # actionlint v1.7.12, all .github/workflows
 ./.github/scripts/shellcheck-error.sh    # shellcheck v0.11.0, --severity=error
 python3 .github/scripts/test-publish-pages.py  # local Git; no deploy key or network
+python3 .github/scripts/test-pr-policy.py  # local Git fixtures for PR policy
 ```
 
 `shellcheck-error.sh` covers repo-root `*.sh`, `server/scripts`, `scripts`,

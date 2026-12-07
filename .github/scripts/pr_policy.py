@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""Check the proposed PR merge tree and audit the PR's move commits."""
+
+import argparse
+from dataclasses import dataclass
+from fnmatch import fnmatchcase
+from html import escape
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+POLICY_PATH = ".github/pr-policy.json"
+ARCHGUARD_ALLOWLIST = "server/internal/archguard/allowlist.json"
+CAP = re.compile(r"\s*([0-9]+)\s*:")
+GO_TOKEN = re.compile(
+    r"(?P<space>[ \t\r\n]+)|(?P<comment>//[^\n]*|/\*.*?\*/)|"
+    r'(?P<path>"(?:[^"\\\n]|\\[^\n])*"|`[^`]*`)|'
+    r"(?P<identifier>[^\W\d]\w*)|(?P<symbol>.)",
+    re.DOTALL,
+)
+
+
+def git(repo, *args):
+    return subprocess.check_output(["git", "-C", repo, *args])
+
+
+def commit_id(value):
+    if not re.fullmatch(r"[a-f0-9]{40}", value):
+        raise ValueError("expected a full Git commit SHA")
+    return value
+
+
+def read_blob(repo, commit, filename):
+    record = git(repo, "ls-tree", "-z", "--full-tree", commit, "--", f":(literal){filename}")
+    if not record:
+        return None
+    mode, kind, blob = record.partition(b"\t")[0].split()
+    if kind != b"blob" or mode not in (b"100644", b"100755"):
+        raise ValueError(f"{filename!r} must be a regular file")
+    return git(repo, "cat-file", "blob", blob.decode("ascii"))
+
+
+def unique_keys(pairs):
+    values = {}
+    for key, value in pairs:
+        if key in values:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        values[key] = value
+    return values
+
+
+def read_json(repo, commit, filename):
+    raw = read_blob(repo, commit, filename)
+    if raw is None:
+        return None
+    try:
+        value = json.loads(raw, object_pairs_hook=unique_keys)
+        if not isinstance(value, dict):
+            raise ValueError("expected a JSON object")
+    except ValueError as error:
+        raise ValueError(f"{filename!r}: {error}") from error
+    return value
+
+
+def read_allowlist(repo, commit, filename):
+    entries = read_json(repo, commit, filename)
+    if entries is None:
+        return {}
+    if any(not isinstance(reason, str) for reason in entries.values()):
+        raise ValueError(f"{filename!r} must map each key to a reason string")
+    return entries
+
+
+def matches(path, pattern):
+    if pattern.endswith("/**"):
+        directory = pattern.removesuffix("/**")
+        return path == directory or path.startswith(directory + "/")
+    directory, _, basename = path.rpartition("/")
+    prefix, _, glob = pattern.rpartition("/")
+    return directory == prefix and fnmatchcase(basename, glob)
+
+
+@dataclass
+class Change:
+    old_mode: str
+    new_mode: str
+    old_blob: str
+    new_blob: str
+    status: str
+    source: str
+    target: str
+
+
+def changes(repo, before, after, *, renames=False):
+    options = ["--find-renames=90%", "-l0"] if renames else ["--no-renames"]
+    fields = iter(git(
+        repo, "diff", "--raw", "-z", "--no-abbrev", "--no-ext-diff",
+        "--no-textconv", *options, before, after, "--",
+    ).rstrip(b"\0").split(b"\0"))
+    for field in fields:
+        if not field:
+            continue
+        old_mode, new_mode, old_blob, new_blob, status = field[1:].decode("ascii").split()
+        source = os.fsdecode(next(fields))
+        target = os.fsdecode(next(fields)) if status.startswith("R") else source
+        yield Change(old_mode, new_mode, old_blob, new_blob, status, source, target)
+
+
+def label_hint(label):
+    return f"add the {label!r} label if the change has the required approval"
+
+
+def check_paths(repo, base, candidate, policy, labels, violations):
+    architecture_label = policy["labels"]["architecture"]
+    schema_label = policy["labels"]["schema"]
+    for change in changes(repo, base, candidate):
+        path = change.source
+        if architecture_label not in labels and any(matches(path, glob) for glob in policy["protected_paths"]):
+            violations.append(f"{path!r}: protected path changed; {label_hint(architecture_label)}")
+        if schema_label not in labels and matches(path, policy["schema_snapshot"]):
+            violations.append(f"{path!r}: schema snapshot changed; {label_hint(schema_label)}")
+
+
+def cap_increases(old, new):
+    for key in sorted(old.keys() & new.keys()):
+        before = CAP.match(old[key])
+        after = CAP.match(new[key])
+        if after and (not before or int(after[1]) > int(before[1])):
+            yield key, before[1] if before else "none", after[1]
+
+
+def check_allowlists(repo, base, candidate, policy, labels, violations):
+    architecture_label = policy["labels"]["architecture"]
+    summary = [
+        "### PR policy allowlists",
+        "",
+        "| File | Added keys | Removed keys |",
+        "| --- | ---: | ---: |",
+    ]
+    for path in policy["allowlists"]:
+        try:
+            old = read_allowlist(repo, base, path)
+            new = read_allowlist(repo, candidate, path)
+        except ValueError as error:
+            summary.append(f"| `{path}` | — | — |")
+            violations.append(str(error))
+            continue
+        added = sorted(new.keys() - old.keys())
+        removed = old.keys() - new.keys()
+        summary.append(f"| `{path}` | {len(added)} | {len(removed)} |")
+        if architecture_label in labels:
+            continue
+        for key in added:
+            violations.append(f"{path!r}: added allowlist key {key!r}; {label_hint(architecture_label)}")
+        if path == ARCHGUARD_ALLOWLIST:
+            for key, before, after in cap_increases(old, new):
+                violations.append(
+                    f"{path!r}: raised cap for {key!r} from {before} to {after}; "
+                    f"{label_hint(architecture_label)}"
+                )
+    return summary
+
+
+class GoHeader:
+    """Scan only Go's package and import declarations. Leave the body untouched."""
+
+    def __init__(self, raw):
+        self.source = raw.decode("utf-8")
+        self.offset = int(self.source.startswith("\ufeff"))
+        self.skip_layout()
+
+    def token(self):
+        return GO_TOKEN.match(self.source, self.offset)
+
+    def take(self, value=None, kind=None):
+        token = self.token()
+        if token is None or (value is not None and token[0] != value) or (kind and token.lastgroup != kind):
+            return False
+        self.offset = token.end()
+        return True
+
+    def require(self, value=None, kind=None):
+        if not self.take(value=value, kind=kind):
+            raise ValueError("invalid Go package or import declaration")
+
+    def skip_layout(self):
+        newline = False
+        while (token := self.token()) is not None and token.lastgroup in ("space", "comment"):
+            newline |= "\n" in token[0]
+            self.offset = token.end()
+        return newline
+
+    def end_statement(self, *, in_group=False):
+        end = self.offset
+        newline = self.skip_layout()
+        if not newline and self.take(";"):
+            end = self.offset
+            self.skip_layout()
+        elif not newline and (token := self.token()) is not None and not (in_group and token[0] == ")"):
+            raise ValueError("missing separator in Go package or import declaration")
+        return end
+
+    def import_spec(self):
+        if self.take("."):
+            self.skip_layout()
+        elif self.take(kind="identifier") and self.skip_layout():
+            raise ValueError("missing Go import path after alias")
+        token = self.token()
+        self.require(kind="path")
+        return token[0]
+
+    def outside_declarations(self):
+        start = self.offset
+        self.require("package")
+        self.skip_layout()
+        self.require(kind="identifier")
+        end = self.end_statement()
+        cgo_declarations = []
+        while self.take("import"):
+            declaration_start = end
+            self.skip_layout()
+            paths = []
+            if self.take("("):
+                self.skip_layout()
+                while not self.take(")"):
+                    paths.append(self.import_spec())
+                    self.end_statement(in_group=True)
+            else:
+                paths.append(self.import_spec())
+            end = self.end_statement()
+            # A comment adjacent to import "C" supplies code to cgo.
+            cgo_paths = ('"C"', '`C`', r'"\x43"', r'"\103"', r'"\u0043"', r'"\U00000043"')
+            if any(path.replace("\r", "") in cgo_paths for path in paths):
+                cgo_declarations.append(self.source[declaration_start:end])
+        comments = [token[0] for token in GO_TOKEN.finditer(self.source, start, end) if token.lastgroup == "comment"]
+        return self.source[:start], comments, cgo_declarations, self.source[end:]
+
+
+def move_problem(repo, change):
+    if change.old_mode != change.new_mode:
+        if change.status in ("A", "D"):
+            return "additions and deletions are allowed only as renames of at least 90% similarity"
+        return "file mode changed"
+    if change.status.startswith("R") and change.old_blob == change.new_blob:
+        return None
+    go_change = (
+        change.status.startswith(("M", "R"))
+        and change.old_mode in ("100644", "100755")
+        and change.source.endswith(".go")
+        and change.target.endswith(".go")
+    )
+    if go_change:
+        old = git(repo, "cat-file", "blob", change.old_blob)
+        new = git(repo, "cat-file", "blob", change.new_blob)
+        try:
+            if GoHeader(old).outside_declarations() == GoHeader(new).outside_declarations():
+                return None
+        except ValueError:
+            return "could not verify the Go package and import declarations"
+    return "changed content outside Go package and import declarations"
+
+
+def check_move_commits(repo, base, head, violations):
+    commits = git(repo, "log", "--reverse", "-z", "--format=%H%x00%s", f"{base}..{head}", "--")
+    fields = iter(commits.split(b"\0"))
+    for commit, subject in zip(fields, fields):
+        if not subject.startswith(b"move:"):
+            continue
+        commit = commit.decode("ascii")
+        parents = git(repo, "show", "-s", "--format=%P", commit).decode("ascii").split()
+        if not parents:
+            violations.append(f"move commit {commit[:12]}: root commit has no files to rename; split this commit")
+            continue
+        for change in changes(repo, parents[0], commit, renames=True):
+            problem = move_problem(repo, change)
+            if problem:
+                path = repr(change.source)
+                if change.target != change.source:
+                    path += f" -> {change.target!r}"
+                violations.append(f"move commit {commit[:12]}, {path}: {problem}; split this commit")
+
+
+def check_candidate(repo, base, head, candidate):
+    if candidate == head:
+        if git(repo, "merge-base", base, head).decode("ascii").strip() == base:
+            return
+    elif git(repo, "show", "-s", "--format=%P", candidate).decode("ascii").split() == [base, head]:
+        return
+    raise ValueError("candidate must be the tested merge of the event's base and head commits")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--event", type=Path, required=True)
+    parser.add_argument("--policy-ref", required=True)
+    parser.add_argument("--candidate", required=True)
+    args = parser.parse_args()
+
+    try:
+        repo = Path.cwd()
+        event = json.loads(args.event.read_text(encoding="utf-8"))["pull_request"]
+        base = commit_id(event["base"]["sha"])
+        head = commit_id(event["head"]["sha"])
+        candidate = commit_id(args.candidate)
+        policy_ref = commit_id(args.policy_ref)
+        check_candidate(repo, base, head, candidate)
+
+        if policy_ref != base:
+            bootstrap = (
+                policy_ref == head
+                and event["base"]["ref"] == "release/modules"
+                and read_blob(repo, base, POLICY_PATH) is None
+            )
+            if not bootstrap:
+                raise ValueError("use the base branch policy except when first registering it on release/modules")
+        policy = read_json(repo, policy_ref, POLICY_PATH)
+        if policy is None:
+            raise ValueError(f"missing policy configuration {POLICY_PATH!r}")
+        labels = {label["name"] for label in event["labels"]}
+        violations = []
+        check_paths(repo, base, candidate, policy, labels, violations)
+        summary = check_allowlists(repo, base, candidate, policy, labels, violations)
+        check_move_commits(repo, base, head, violations)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
+        print(f"pr-policy: {error}", file=sys.stderr)
+        return 1
+
+    for violation in violations:
+        print(f"pr-policy: {violation}", file=sys.stderr)
+    if violations:
+        summary.extend(("", "### PR policy violations", ""))
+        summary.extend(f"- {escape(violation)}" for violation in violations)
+    report = "\n".join(summary) + "\n"
+    if summary_file := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(summary_file).open("a", encoding="utf-8") as output:
+            output.write(report)
+    print(report, end="")
+    return bool(violations)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
