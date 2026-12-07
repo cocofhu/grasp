@@ -453,13 +453,7 @@
         "internal/nodereg/provider/humangate",
         "internal/nodereg/provider/input",
         "internal/nodereg/provider/output",
-        "internal/nodereg/provider/setvar",
-        "internal/nodereg/staging/agent",
-        "internal/nodereg/staging/branch",
-        "internal/nodereg/staging/humangate",
-        "internal/nodereg/staging/input",
-        "internal/nodereg/staging/output",
-        "internal/nodereg/staging/setvar"
+        "internal/nodereg/provider/setvar"
       ],
       "tables": [],
       "deps": [

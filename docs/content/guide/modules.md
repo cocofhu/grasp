@@ -159,7 +159,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | 加一个 HTTP 接口 | 所属模块的 handler。#1473 落地后同时更新 `server/openapi.yaml`。 |
 | 加一个跨模块的原子操作 | 编排层的工作单元，按 #1474 登记到 `modules.json` 的 `unitsOfWork`。 |
 | 加一种编码工具 | 在 `codingtools/` 写一份描述，登记手写的 `modelrouting.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 |
-| 加一个节点类型 | 见[定义包](#seams)中的 `SEAM.md`。当前由 `nodereg` 登记规格、`engine` 执行，前端清单由 `cmd/gen-nodereg` 生成。 |
+| 加一个节点类型 | 在 `nodereg/provider` 提供规格和执行逻辑，由 `nodereg/module.go` 登记。前端清单由 `cmd/gen-nodereg` 生成。 [节点类型 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/nodereg/api/SEAM.md) |
 | 加一个内置工具 | 在 `mcp/module.go` 组装所属领域的工具。 [内置工具 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/mcp/toolreg/api/SEAM.md) |
 | 加一种 @ 引用来源 | 在 `reference/module.go` 和前端 `referenceSources.ts` 登记。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/reference/api/SEAM.md) |
 | 加一种文件存储 | 产物和其他负载的提供者按文件存储扩展点接入。附件由 `blob.Store` 保存。 [文件存储 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/filestore/api/SEAM.md) |
