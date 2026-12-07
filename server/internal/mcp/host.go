@@ -23,6 +23,7 @@ import (
 
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
+	toolapi "github.com/cocofhu/grasp/internal/mcp/toolreg/api"
 	"github.com/cocofhu/grasp/internal/models"
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -82,6 +83,7 @@ type ArtifactDeleter interface {
 
 // Host manages per-run scoped endpoints and tokens.
 type Host struct {
+	tools      *toolapi.Registry
 	mu         sync.RWMutex
 	active     map[string]string                    // runID -> currently-executing nodeID
 	activeCaps map[string]*models.AgentCapabilities // runID -> active node's Agent capabilities
@@ -208,7 +210,7 @@ type ActiveNodeSource func(runID string) (nodeID string, caps *models.AgentCapab
 
 // NewHost builds a host backed by the given store.
 func NewHost(store Store) *Host {
-	return &Host{
+	host := &Host{
 		active:         map[string]string{},
 		activeCaps:     map[string]*models.AgentCapabilities{},
 		activeLang:     map[string]lang.Tag{},
@@ -226,6 +228,8 @@ func NewHost(store Store) *Host {
 			Default: DefaultOutcomeValidator{},
 		},
 	}
+	host.tools = newToolRegistry(host)
+	return host
 }
 
 // SetHistoryProvider wires the read-only run-history source used by the

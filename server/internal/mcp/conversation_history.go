@@ -106,19 +106,3 @@ func (h *Host) getConversationHistory(runID, token string, args map[string]any) 
 	}
 	return string(data), false
 }
-
-func conversationHistoryTool(l lang.Tag) map[string]any {
-	return map[string]any{
-		"name":        "get_history",
-		"description": prompts.Text(l, prompts.ToolGetHistoryDescription, nil),
-		"annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
-		"inputSchema": map[string]any{
-			"type": "object", "additionalProperties": false,
-			"properties": map[string]any{
-				"view":   map[string]any{"type": "string", "enum": []string{"summary", "messages"}, "default": "summary"},
-				"cursor": map[string]any{"type": "string", "description": prompts.Text(l, prompts.ToolGetHistoryCursor, nil)},
-				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
-			},
-		},
-	}
-}
