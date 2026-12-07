@@ -814,7 +814,7 @@
         "internal/sandbox/api",
         "internal/services/language.go",
         "internal/services/maintenance.go",
-        "internal/services/preview_guest.go",
+        "internal/services/*guest.go",
         "internal/services/sandbox*.go",
         "internal/services/turn_*.go",
         "internal/services/workspace_changes.go"
