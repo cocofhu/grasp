@@ -31,6 +31,7 @@ const (
 	tableRule    rule = "tables"
 	lineRule     rule = "package lines"
 	apiWidthRule rule = "api width"
+	seamRule     rule = "seams"
 )
 
 const apiWidthBudget = 40
@@ -59,6 +60,9 @@ func TestArchitecture(t *testing.T) {
 	var m manifest
 	if err := readJSON(fsys, "modules.json", &m); err != nil {
 		t.Fatal(err)
+	}
+	if m.Seams == nil {
+		t.Fatal("modules.json: declare seams as an object")
 	}
 	var allowlist map[string]string
 	if err := readJSON(fsys, "internal/archguard/allowlist.json", &allowlist); err != nil {
@@ -102,12 +106,12 @@ func inspect(t *testing.T, root string, m manifest, tables []tableInfo, patterns
 		t.Fatal(err)
 	}
 	owners, findings := m.resolve(fsys, files, tables)
-	pkgs, err := packages.Load(&packages.Config{
-		Dir: root,
-		Mode: packages.NeedName | packages.NeedFiles | packages.NeedSyntax |
-			packages.NeedTypes | packages.NeedTypesInfo,
-		Tests: false,
-	}, patterns...)
+	mode := packages.NeedName | packages.NeedFiles | packages.NeedSyntax |
+		packages.NeedTypes | packages.NeedTypesInfo
+	if len(m.Seams) != 0 {
+		mode |= packages.NeedModule
+	}
+	pkgs, err := packages.Load(&packages.Config{Dir: root, Mode: mode}, patterns...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,6 +122,7 @@ func inspect(t *testing.T, root string, m manifest, tables []tableInfo, patterns
 	findings = append(findings, m.domainCycles()...)
 	findings = append(findings, packageSizes(files)...)
 	findings = append(findings, moduleAPIWidths(root, pkgs)...)
+	findings = append(findings, m.inspectSeams(root, pkgs, files, owners)...)
 	return findings
 }
 
@@ -494,7 +499,7 @@ func appendReport(filename string, counts map[rule]int) error {
 	if _, err := fmt.Fprint(f, "\n| Archguard check | Allowlist entries |\n| --- | ---: |\n"); err != nil {
 		return err
 	}
-	for _, key := range []rule{layerRule, cycleRule, tableRule, lineRule, apiWidthRule} {
+	for _, key := range []rule{layerRule, cycleRule, tableRule, lineRule, apiWidthRule, seamRule} {
 		if _, err := fmt.Fprintf(f, "| %s | %d |\n", key, counts[key]); err != nil {
 			return err
 		}

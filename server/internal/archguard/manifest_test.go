@@ -27,9 +27,16 @@ type module struct {
 	Deps    []string `json:"deps"`
 }
 
+type seam struct {
+	Definition string   `json:"definition"`
+	Providers  []string `json:"providers"`
+	Config     string   `json:"config"`
+}
+
 type manifest struct {
 	Layers      []string          `json:"layers"`
 	UnitsOfWork []string          `json:"unitsOfWork"`
+	Seams       map[string]seam   `json:"seams"`
 	Modules     map[string]module `json:"modules"`
 }
 

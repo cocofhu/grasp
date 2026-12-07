@@ -29,6 +29,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | 5 | 事务边界（#1474） | 跨模块事务由编排层的工作单元负责，登记在 `unitsOfWork`，通过同一个事务调用各模块的 API。 |
 | 6 | 包大小 | 一个 Go 包最多 6,000 行非测试代码，已有的大包按白名单保留当前上限。 |
 | 7 | 契约宽度（#1469） | 模块 `api` 包最多导出 40 个标识符。 |
+| 8 | 扩展点（#1491） | 提供者只依赖本扩展点的定义和平台层。只有组合根和所属模块可以导入提供者，登记只放在组合根或所属模块的 `module.go`。 |
 
 表归属检查识别 Go 类型及 GORM `Table(...)` 的常量表名。原生 SQL `Exec`、`Raw` 中的表名需要在审阅时核对。事务检查落地后以事务闭包中可见的表操作和跨模块调用判定参与者，同模块辅助函数的内部操作仍需审阅。
 
@@ -37,6 +38,16 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 模块可通过 `server/modules.json` 的 `routes` 声明负责的 HTTP 路径前缀，例如 `/api/artifacts` 或 `/api/runs/:id/artifacts`。路由守卫按路径段选择最长的匹配前缀，并要求每条实际注册的路由都有唯一归属。`server/openapi.yaml` 中每个 operation 的 tag 使用对应的模块名，Gin 参数（如 `:id`）在规范中写为 `{id}`。
 
 新增路由时一并补齐 OpenAPI。随模块迁移补齐既有接口时，删除 `server/internal/router/route_allowlist.json` 中对应的条目。WebSocket 帧和 SSE 事件继续由 JSON 快照固定。
+
+### 能力扩展点 {#seams}
+
+模块可用扩展点组织同一能力的多个实现。**定义**声明接口、DTO 和错误码，能力方法的第一个参数为 `context.Context`，并使用与模块 `api` 一致的传输无关类型。**提供者**各有自己的实现包，只依赖本扩展点的定义和平台层。**使用方**只依赖定义，通过接口调用能力。
+
+定义包提供按具名字符串类型登记的 `Registry`。在组合根或所属模块的 `module.go` 普通函数中显式调用 `Registry.Register`，由编译链接确定可用实现。archguard 会报告 `init()` 中的登记。使用原有配置项和默认值选择提供者，无选择配置的能力继续显式装配。守卫按定义包的 Go 类型识别源码中对 `Registry.Register` 的直接使用，并报告 `init()` 与包级初始化中的使用。
+
+在 `server/modules.json` 顶层的 `seams` 对象中，以扩展点名称为键登记 `definition`、`providers` 和原有配置项 `config`。包目录相对于 `server/`，所属模块由 `definition` 的归属确定。到定义包读取 `SEAM.md`，其中列有提供者、调用方、配置、契约测试和新增实现的步骤。
+
+每个提供者都调用 `<扩展点>test.RunContractTests(t, newProvider)`，另设测试核对所有已登记名称均有对应的契约测试。尚未迁移的能力可从下表给出的现有入口查找，定义包就位后按其 `SEAM.md` 操作。参见 [SEAM.md 模板](https://github.com/cocofhu/grasp/blob/main/docs/dev/seam-template.md)及 [formatter 最小示例](https://github.com/cocofhu/grasp/blob/main/server/internal/archguard/testdata/seam/internal/formatter/api/SEAM.md)。
 
 ## Web 前端 {#web}
 
@@ -146,12 +157,13 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | 加一张表或一个字段 | 在负责该表的模块修改，归属见 `tables`。#1488 落地后还要更新模式快照，由维护者加 `schema-change` 标签。 |
 | 加一个 HTTP 接口 | 所属模块的 handler。#1473 落地后同时更新 `server/openapi.yaml`。 |
 | 加一个跨模块的原子操作 | 编排层的工作单元，按 #1474 登记到 `modules.json` 的 `unitsOfWork`。 |
-| 加一种 Agent 后端 | `runtime.ProviderRegistry` 的提供者和沙箱 `acp-bridge` 中对应的 provider。 |
-| 加一个节点类型 | 在 `nodereg` 登记规格，在 `engine` 实现执行，通过 `cmd/gen-nodereg` 生成前端清单。 |
-| 加一个内置工具 | `mcp/tools.go` 的工具登记表。 |
-| 加一种文件存储 | 附件用 `blob.Store`。产物和负载的存储接口由 #1491 抽出。 |
-| 加一种沙箱云厂商 | 实现网关契约的适配网关，或网关的 `driver.Driver`。 |
-| 加一种预览暴露方式 | `previewexpose` 的策略。 |
+| 加一种 Agent 后端 | 见[定义包](#seams)中的 `SEAM.md`。当前入口是 `runtime.ProviderRegistry`，沙箱 `acp-bridge` 还有对应的 provider。 |
+| 加一个节点类型 | 见[定义包](#seams)中的 `SEAM.md`。当前由 `nodereg` 登记规格、`engine` 执行，前端清单由 `cmd/gen-nodereg` 生成。 |
+| 加一个内置工具 | 见[定义包](#seams)中的 `SEAM.md`。当前登记表在 `mcp/tools.go`。 |
+| 加一种文件存储 | 见[定义包](#seams)中的 `SEAM.md`。当前附件用 `blob.Store`，产物和其他负载用 `filestore`。 |
+| 加一种沙箱云厂商 | 见[扩展点约定](#seams)。按现有网关契约实现适配网关，或在独立的网关 Go 模块实现 `driver.Driver`。 |
+| 加一种预览暴露方式 | 见[定义包](#seams)中的 `SEAM.md`。当前策略在 `previewexpose`。 |
+| 加一种代码托管实现 | 见[定义包](#seams)中的 `SEAM.md` 及 [#1491 第 7 步](https://github.com/cocofhu/grasp/issues/1491)。 |
 | 加一个对话命令 | `chatcmd`。 |
 | 加一个错误码 | 在 `apperr/codes.go` 声明，经 `cmd/gen-errcodes` 生成类型，再补齐 `errors.json` 的文案。 |
 | 定义一组固定取值 | 声明带 `//grasp:enum` 的具名类型，见根目录 `AGENTS.md` 第 8 条。 |

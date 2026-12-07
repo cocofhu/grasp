@@ -394,6 +394,7 @@ not a substitute for these gates.
     module that owns its tables, and register a new package or table in
     `modules.json` in the same PR. See "Where new behavior goes" in
     `docs/content/guide/modules.md`. A module api package exports at most 40 names.
+    Swappable capabilities are seams (definition, provider, consumer) with a compile-time registry and contract tests; see SEAM.md in each definition package.
 11. **Engineering gates** — Refactors must not change behavior: JSON snapshots,
     the database schema snapshot and test assertions stay the same, and `move:`
     commits contain only renames and import changes. Never add the
