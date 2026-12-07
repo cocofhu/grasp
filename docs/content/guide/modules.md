@@ -165,7 +165,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | 加一种文件存储 | 产物和其他负载的提供者按文件存储扩展点接入。附件由 `blob.Store` 保存。 [文件存储 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/filestore/api/SEAM.md) |
 | 加一种沙箱云厂商 | 见[扩展点约定](#seams)。按现有网关契约实现适配网关，或在独立的网关 Go 模块实现 `driver.Driver`。 |
 | 加一种预览暴露方式 | 从 `previewexpose/module.go` 登记提供者。 [预览暴露 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/previewexpose/api/SEAM.md) |
-| 加一种代码托管实现 | 见[定义包](#seams)中的 `SEAM.md` 及 [#1491 第 7 步](https://github.com/cocofhu/grasp/issues/1491)。 |
+| 加一种代码托管实现 | 在 `codehosting/module.go` 登记托管商、凭据键和交付指引。 [代码托管 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/codehosting/api/SEAM.md) |
 | 加一个对话命令 | `chatcmd`。 |
 | 加一个错误码 | 在 `apperr/codes.go` 声明，经 `cmd/gen-errcodes` 生成类型，再补齐 `errors.json` 的文案。 |
 | 定义一组固定取值 | 声明带 `//grasp:enum` 的具名类型，见根目录 `AGENTS.md` 第 8 条。 |

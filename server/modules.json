@@ -509,7 +509,6 @@
         "internal/clicatalog",
         "internal/codehosting",
         "internal/codehosting/api",
-        "internal/codehosting/githubref",
         "internal/codehosting/provider/github",
         "internal/codehosting/provider/gitlab",
         "internal/codehosting/remote",

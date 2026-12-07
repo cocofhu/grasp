@@ -48,7 +48,7 @@ func TestParseGitHubTargets(t *testing.T) {
 		{RepoURL: "https://github.com/acme/web.git"}, {RepoURL: "git@github.com:ACME/web"}, {RepoURL: "ssh://git@github.com/acme/api"},
 		{RepoURL: "https://gitlab.com/acme/x"},
 	})
-	if len(repos) != 2 || repos[0] != (githubRepo{"acme", "web"}) || repos[1] != (githubRepo{"acme", "api"}) {
+	if len(repos) != 2 || repos[0] != (githubRepo{Owner: "acme", Repo: "web"}) || repos[1] != (githubRepo{Owner: "acme", Repo: "api"}) {
 		t.Fatalf("session repos: %+v", repos)
 	}
 	if _, ok := targetFromRepositoryURL("https://api.github.com/repos/a/b", 1); !ok {
@@ -136,24 +136,24 @@ func TestGitHubExactCachesAndMapsErrors(t *testing.T) {
 	c.now = func() time.Time { return now }
 	ctx := context.Background()
 
-	item, err := c.Exact(ctx, githubTarget{"acme", "web", 7}, "tok")
+	item, err := c.Exact(ctx, githubTarget{Owner: "acme", Repo: "web", Number: 7}, "tok")
 	if err != nil || item.Kind != models.ReferenceKindGitHubPR || item.State != "merged" || item.Title != "Fix login" || item.Repo != "acme/web" {
 		t.Fatalf("exact: %+v %v", item, err)
 	}
-	if _, err := c.Exact(ctx, githubTarget{"acme", "web", 7}, "tok"); err != nil || f.Count("/repos/acme/web/issues/7") != 1 {
+	if _, err := c.Exact(ctx, githubTarget{Owner: "acme", Repo: "web", Number: 7}, "tok"); err != nil || f.Count("/repos/acme/web/issues/7") != 1 {
 		t.Fatalf("fresh cache must not refetch: %d %v", f.Count("/repos/acme/web/issues/7"), err)
 	}
 	now = now.Add(2 * githubCacheTTL)
-	if item, err := c.Exact(ctx, githubTarget{"acme", "web", 7}, "tok"); err != nil || item.Title != "Fix login" || f.Count("/repos/acme/web/issues/7") != 2 {
+	if item, err := c.Exact(ctx, githubTarget{Owner: "acme", Repo: "web", Number: 7}, "tok"); err != nil || item.Title != "Fix login" || f.Count("/repos/acme/web/issues/7") != 2 {
 		t.Fatalf("revalidated with 304: %+v %v", item, err)
 	}
-	if _, err := c.Exact(ctx, githubTarget{"acme", "web", 7}, "other"); err != nil || f.Count("/repos/acme/web/issues/7") != 3 {
+	if _, err := c.Exact(ctx, githubTarget{Owner: "acme", Repo: "web", Number: 7}, "other"); err != nil || f.Count("/repos/acme/web/issues/7") != 3 {
 		t.Fatal("cache is per credential")
 	}
 	if f.Auth[0] != "Bearer tok" {
 		t.Fatalf("auth header: %q", f.Auth[0])
 	}
-	if _, err := c.Exact(ctx, githubTarget{"acme", "secret", 1}, ""); api.GitHubErrorCode(err) != githubErrNotFound || !api.GitHubAccessDenied(err) {
+	if _, err := c.Exact(ctx, githubTarget{Owner: "acme", Repo: "secret", Number: 1}, ""); api.GitHubErrorCode(err) != githubErrNotFound || !api.GitHubAccessDenied(err) {
 		t.Fatalf("404: %v", err)
 	}
 
@@ -178,7 +178,7 @@ func TestGitHubExactCachesAndMapsErrors(t *testing.T) {
 			f.Mu.Lock()
 			f.Handler = func(w http.ResponseWriter, r *http.Request) bool { tc.write(w); return true }
 			f.Mu.Unlock()
-			_, err := c.Exact(ctx, githubTarget{"x", "y", 1}, "")
+			_, err := c.Exact(ctx, githubTarget{Owner: "x", Repo: "y", Number: 1}, "")
 			if api.GitHubErrorCode(err) != tc.code || api.GitHubAccessDenied(err) != tc.denied {
 				t.Fatalf("%v", err)
 			}
@@ -189,14 +189,14 @@ func TestGitHubExactCachesAndMapsErrors(t *testing.T) {
 	f.Mu.Unlock()
 	short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
 	defer cancel()
-	if _, err := c.Exact(short, githubTarget{"x", "y", 2}, ""); api.GitHubErrorCode(err) != githubErrTimeout {
+	if _, err := c.Exact(short, githubTarget{Owner: "x", Repo: "y", Number: 2}, ""); api.GitHubErrorCode(err) != githubErrTimeout {
 		t.Fatalf("timeout: %v", err)
 	}
 	dead := NewReferenceClient("http://127.0.0.1:1", nil)
-	if _, err := dead.Exact(ctx, githubTarget{"x", "y", 2}, ""); api.GitHubErrorCode(err) != githubErrUpstream {
+	if _, err := dead.Exact(ctx, githubTarget{Owner: "x", Repo: "y", Number: 2}, ""); api.GitHubErrorCode(err) != githubErrUpstream {
 		t.Fatalf("unreachable: %v", err)
 	}
-	if _, err := NewReferenceClient("://", nil).Exact(ctx, githubTarget{"x", "y", 2}, ""); api.GitHubErrorCode(err) != githubErrUpstream {
+	if _, err := NewReferenceClient("://", nil).Exact(ctx, githubTarget{Owner: "x", Repo: "y", Number: 2}, ""); api.GitHubErrorCode(err) != githubErrUpstream {
 		t.Fatalf("bad base: %v", err)
 	}
 	if api.GitHubErrorCode(fmt.Errorf("plain")) != "" {
@@ -222,7 +222,7 @@ func TestGitHubSearchModes(t *testing.T) {
 	f, srv := codehostingtest.NewGitHub(t)
 	c := NewReferenceClient(srv.URL, srv.Client())
 	ctx := context.Background()
-	web := []githubRepo{{"acme", "web"}}
+	web := []githubRepo{{Owner: "acme", Repo: "web"}}
 
 	res, err := c.Search(ctx, githubSearchRequest{Query: "#3", Repos: web}, nil)
 	if err != nil || res.Source != "exact" || len(res.Items) != 1 || *res.Total != 1 {
@@ -238,7 +238,7 @@ func TestGitHubSearchModes(t *testing.T) {
 	if res, _ := c.Search(ctx, githubSearchRequest{Query: "bug"}, nil); res.Source != "none" || res.Hint == "" {
 		t.Fatalf("no repos: %+v", res)
 	}
-	res, err = c.Search(ctx, githubSearchRequest{Repos: []githubRepo{{"acme", "web"}, {"acme", "api"}}}, nil)
+	res, err = c.Search(ctx, githubSearchRequest{Repos: []githubRepo{{Owner: "acme", Repo: "web"}, {Owner: "acme", Repo: "api"}}}, nil)
 	if err != nil || res.Source != "recent" || len(res.Items) != 3 || res.Items[0].Title != "API" {
 		t.Fatalf("recent: %+v %v", res, err)
 	}
@@ -354,7 +354,7 @@ func TestGitHubSearchCountsAndRecentPaging(t *testing.T) {
 		mu.Unlock()
 	}
 	ctx := context.Background()
-	web := []githubRepo{{"acme", "web"}}
+	web := []githubRepo{{Owner: "acme", Repo: "web"}}
 	c := NewReferenceClient(srv.URL, srv.Client())
 	countsOf := func(res githubSearchResult) string {
 		if res.Counts == nil {
