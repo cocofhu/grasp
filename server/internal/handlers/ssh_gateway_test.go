@@ -16,7 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/identity"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
-	models "github.com/cocofhu/grasp/internal/identity/compatrows"
+	identityfixtures "github.com/cocofhu/grasp/internal/identity/fixtures"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/ssh"
@@ -41,7 +41,7 @@ func setupSSHKeyHandlers(t *testing.T, gateway *SSHGatewayInfo) (*gin.Engine, *H
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.UserSSHKey{}, &models.Account{}, &models.Session{}); err != nil {
+	if err := db.AutoMigrate(identityfixtures.SSHKeyTables()...); err != nil {
 		t.Fatal(err)
 	}
 	cfg := &config.Config{}
@@ -85,7 +85,7 @@ func TestSSHKeyHandlersCRUD(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("add = %d %s", w.Code, w.Body)
 	}
-	var created models.UserSSHKey
+	var created identityapi.SSHKey
 	_ = json.Unmarshal(w.Body.Bytes(), &created)
 	if created.Name != "me@laptop" || !strings.HasPrefix(created.Fingerprint, "SHA256:") || strings.Contains(w.Body.String(), "alice") {
 		t.Fatalf("created = %s", w.Body)
@@ -101,7 +101,7 @@ func TestSSHKeyHandlersCRUD(t *testing.T) {
 	}
 
 	w = doJSON(r, http.MethodGet, "/api/me/ssh-keys", "alice", "")
-	var list struct{ Keys []models.UserSSHKey }
+	var list struct{ Keys []identityapi.SSHKey }
 	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil || len(list.Keys) != 1 {
 		t.Fatalf("list = %s", w.Body)
 	}

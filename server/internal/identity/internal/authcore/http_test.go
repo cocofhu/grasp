@@ -14,9 +14,9 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/identity"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
-	models "github.com/cocofhu/grasp/internal/identity/compatrows"
 	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/identity/internal/authcore"
+	"github.com/cocofhu/grasp/internal/identity/internal/store"
 
 	"github.com/gin-gonic/gin"
 )
@@ -557,7 +557,7 @@ func TestDisabledUserSessionRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Model(&models.Account{}).Where("username = ?", "removed").Update("disabled", true).Error; err != nil {
+	if err := db.Model(&store.Account{}).Where("username = ?", "removed").Update("disabled", true).Error; err != nil {
 		t.Fatal(err)
 	}
 
@@ -603,7 +603,7 @@ func TestDisabledUserSessionRejected(t *testing.T) {
 	}
 }
 
-func fixtureSession(s *models.Session) *identityapi.Session {
+func fixtureSession(s *store.Session) *identityapi.Session {
 	return &identityapi.Session{
 		ID: s.ID, Username: s.Username, AccountVersion: s.AccountVersion,
 		ExpiresAt: s.ExpiresAt, CreatedAt: s.CreatedAt,

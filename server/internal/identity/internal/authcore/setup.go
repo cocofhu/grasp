@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	models "github.com/cocofhu/grasp/internal/identity/compatrows"
+	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"gorm.io/gorm"
 )
 
@@ -17,9 +17,9 @@ var (
 	errSetupComplete = errors.New("setup is already complete")
 )
 
-func (s *Service) installation() (models.Installation, error) {
-	var state models.Installation
-	err := s.db.Take(&state, models.InstallationRowID).Error
+func (s *Service) installation() (store.Installation, error) {
+	var state store.Installation
+	err := s.db.Take(&state, store.InstallationRowID).Error
 	return state, err
 }
 
@@ -29,7 +29,7 @@ func (s *Service) IssueSetupCode() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	result := s.db.Model(&models.Installation{}).Where("id = ? AND initialized_at IS NULL", models.InstallationRowID).
+	result := s.db.Model(&store.Installation{}).Where("id = ? AND initialized_at IS NULL", store.InstallationRowID).
 		Updates(map[string]any{"setup_code_hash": tokenDigest(code), "setup_expires_at": time.Now().Add(setupCodeLifetime)})
 	if result.Error != nil {
 		return "", result.Error
@@ -60,7 +60,7 @@ func (s *Service) setup(code, username, password string) (*IssuedSession, error)
 	var session *IssuedSession
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		now := time.Now()
-		result := tx.Model(&models.Installation{}).
+		result := tx.Model(&store.Installation{}).
 			Where("id = ? AND initialized_at IS NULL AND setup_code_hash = ? AND setup_expires_at > ?", state.ID, state.SetupCodeHash, now).
 			Updates(map[string]any{"initialized_at": now, "setup_code_hash": "", "setup_expires_at": nil})
 		if result.Error != nil {

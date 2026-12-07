@@ -10,7 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	identityrows "github.com/cocofhu/grasp/internal/identity/compatrows"
+	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"gorm.io/gorm"
@@ -40,7 +40,7 @@ func TestSetupCodeRotationExpiryAndConcurrentUse(t *testing.T) {
 	if _, err := s.setup(old, "owner", password); !errors.Is(err, errSetupCode) {
 		t.Fatalf("superseded code: %v", err)
 	}
-	if err := db.Model(&identityrows.Installation{}).Where("id = ?", models.InstallationRowID).
+	if err := db.Model(&store.Installation{}).Where("id = ?", store.InstallationRowID).
 		UpdateColumn("setup_expires_at", time.Now().Add(-time.Minute)).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestSetupCodeRotationExpiryAndConcurrentUse(t *testing.T) {
 	if _, err := s.IssueSetupCode(); !errors.Is(err, errSetupComplete) {
 		t.Fatalf("issued a code after setup: %v", err)
 	}
-	var account identityrows.Account
+	var account store.Account
 	if err := db.Take(&account).Error; err != nil || !account.IsAdmin || account.PasswordHash == password {
 		t.Fatalf("first administrator was not persisted: %v", err)
 	}
@@ -140,7 +140,7 @@ func TestAccountChangesPreserveLastAdminAndRevokeSessions(t *testing.T) {
 	}
 	results := make(chan error, 2)
 	var workers sync.WaitGroup
-	for _, actor := range []*identityrows.Session{admin.Session, backup.Session} {
+	for _, actor := range []*store.Session{admin.Session, backup.Session} {
 		workers.Go(func() {
 			_, err := s.updateAccount(actor, actor.Username, accountPatch{Disabled: &disabled})
 			results <- err

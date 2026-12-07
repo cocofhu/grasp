@@ -5,20 +5,19 @@ import (
 	"crypto/rand"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/identity/compatrows"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
 // Tables returns the two identity table groups in their original migration order.
 func Tables() (identityTables, sshKeyTables []any) {
-	return []any{&compatrows.Installation{}, &compatrows.Account{}, &compatrows.Session{}, &compatrows.WorkflowAPIKey{}},
-		[]any{&compatrows.UserSSHKey{}}
+	return []any{&store.Installation{}, &store.Account{}, &store.Session{}, &store.WorkflowAPIKey{}},
+		[]any{&store.UserSSHKey{}}
 }
 
 // SeedInstallation reserves the installation singleton inside schema startup.
 func SeedInstallation(db *gorm.DB) error {
-	state := compatrows.Installation{ID: models.InstallationRowID, Identity: strings.ToLower(rand.Text())}
+	state := store.Installation{ID: store.InstallationRowID, Identity: strings.ToLower(rand.Text())}
 	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&state).Error
 }

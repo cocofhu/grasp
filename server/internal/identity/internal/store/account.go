@@ -2,6 +2,9 @@ package store
 
 import "time"
 
+// InstallationRowID is the ID of the persistent installation singleton.
+const InstallationRowID = 1
+
 // Installation is the persistent identity and first-run state of a Grasp database.
 type Installation struct {
 	ID              uint   `gorm:"primaryKey;autoIncrement:false"`

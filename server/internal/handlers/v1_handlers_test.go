@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	identityrows "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -121,8 +120,7 @@ func TestV1APIAuthAndIsolation(t *testing.T) {
 	}
 
 	// Revoked key -> 401
-	var keys []identityrows.WorkflowAPIKey
-	hn.db.Where("workflow_id = ?", "wf-a").Find(&keys)
+	keys := hn.h.APIKeys.List(t.Context(), "wf-a")
 	if len(keys) == 0 {
 		t.Fatal("no keys")
 	}

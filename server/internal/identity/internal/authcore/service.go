@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
-	models "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"github.com/cocofhu/grasp/internal/identity/internal/accountname"
+	"github.com/cocofhu/grasp/internal/identity/internal/store"
 
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -31,7 +31,7 @@ type Service struct {
 
 // IssuedSession carries the bearer token only when issuing a cookie.
 type IssuedSession struct {
-	*models.Session
+	*store.Session
 	Token string `json:"-"`
 }
 
@@ -51,11 +51,11 @@ func (s *Service) Login(username, password string) (*IssuedSession, error) {
 	if len(password) > 72 || bcrypt.CompareHashAndPassword(hash, []byte(password)) != nil || err != nil || user.Disabled {
 		return nil, errInvalidCredentials
 	}
-	_ = s.db.Where("expires_at <= ?", time.Now()).Delete(&models.Session{}).Error
+	_ = s.db.Where("expires_at <= ?", time.Now()).Delete(&store.Session{}).Error
 	return s.createSession(s.db, user)
 }
 
-func (s *Service) createSession(db *gorm.DB, user models.Account) (*IssuedSession, error) {
+func (s *Service) createSession(db *gorm.DB, user store.Account) (*IssuedSession, error) {
 	token, err := newToken()
 	if err != nil {
 		return nil, err
@@ -67,7 +67,7 @@ func (s *Service) createSession(db *gorm.DB, user models.Account) (*IssuedSessio
 		}
 	}
 	now := time.Now()
-	sess := &models.Session{
+	sess := &store.Session{
 		ID: tokenDigest(token), Username: user.Username, AccountVersion: user.Version,
 		ExpiresAt: now.Add(cfg.SessionTTLDuration()), CreatedAt: now,
 	}
@@ -77,15 +77,15 @@ func (s *Service) createSession(db *gorm.DB, user models.Account) (*IssuedSessio
 	return &IssuedSession{Session: sess, Token: token}, nil
 }
 
-func (s *Service) ValidateSession(token string) (*models.Session, error) {
+func (s *Service) ValidateSession(token string) (*store.Session, error) {
 	if token == "" {
 		return nil, gorm.ErrRecordNotFound
 	}
 	return findActiveSession(s.db, tokenDigest(token))
 }
 
-func findActiveSession(db *gorm.DB, id string) (*models.Session, error) {
-	var sess models.Session
+func findActiveSession(db *gorm.DB, id string) (*store.Session, error) {
+	var sess store.Session
 	err := db.Select("sessions.*").
 		Joins("JOIN accounts ON accounts.username = sessions.username AND accounts.version = sessions.account_version").
 		Where("sessions.id = ? AND sessions.expires_at > ? AND accounts.disabled = ?", id, time.Now(), false).
@@ -97,7 +97,7 @@ func (s *Service) DeleteSession(token string) error {
 	if token == "" {
 		return nil
 	}
-	return s.db.Delete(&models.Session{}, "id = ?", tokenDigest(token)).Error
+	return s.db.Delete(&store.Session{}, "id = ?", tokenDigest(token)).Error
 }
 
 func (s *Service) IsAdmin(username string) bool {
@@ -105,8 +105,8 @@ func (s *Service) IsAdmin(username string) bool {
 	return err == nil && !user.Disabled && user.IsAdmin
 }
 
-func findAccount(db *gorm.DB, username string) (models.Account, error) {
-	var user models.Account
+func findAccount(db *gorm.DB, username string) (store.Account, error) {
+	var user store.Account
 	err := db.Take(&user, "username = ?", username).Error
 	return user, err
 }

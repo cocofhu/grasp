@@ -222,12 +222,8 @@
         "internal/artifact/httpapi",
         "internal/artifact/httpapi/transport",
         "internal/share/httpapi",
-        "internal/auth/apikey",
-        "internal/identity/compat/apikey",
-        "internal/identity/compat/authhttp",
         "internal/identity/httpapi",
         "internal/identity/httpapi/apikey",
-        "internal/identity/internal/keycompat/apikey",
         "internal/workspacechanges/httpapi"
       ],
       "routes": [
@@ -277,17 +273,12 @@
       "paths": [
         "internal/identity",
         "internal/identity/api",
-        "internal/identity/compat/keys",
-        "internal/identity/compatrows",
         "internal/identity/fixtures",
         "internal/identity/internal/accountname",
         "internal/identity/internal/authcore",
-        "internal/identity/internal/keycompat",
         "internal/identity/internal/keys",
         "internal/identity/internal/store",
-        "internal/identity/schema",
-        "internal/services/apikey*.go",
-        "internal/services/ssh_keys*.go"
+        "internal/identity/schema"
       ],
       "routes": [
         "/api/admin/accounts",
@@ -302,10 +293,7 @@
         "UserSSHKey",
         "WorkflowAPIKey"
       ],
-      "deps": [
-        "sshgateway",
-        "workflow"
-      ]
+      "deps": []
     },
     "inbox": {
       "layer": "app",

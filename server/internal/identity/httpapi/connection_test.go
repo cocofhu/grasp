@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	identityrows "github.com/cocofhu/grasp/internal/identity/compatrows"
+	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"gorm.io/gorm"
 )
 
@@ -53,7 +53,7 @@ func TestConnectionClosesWhenSessionIsRevoked(t *testing.T) {
 		t.Fatalf("a transient database error disconnected the session: %v", err)
 	}
 	unavailable.Store(false)
-	if err := db.Delete(&identityrows.Session{ID: sess.ID}).Error; err != nil {
+	if err := db.Delete(&store.Session{ID: sess.ID}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := client.SetReadDeadline(time.Now().Add(time.Second)); err != nil {

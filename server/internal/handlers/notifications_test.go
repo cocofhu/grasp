@@ -10,7 +10,7 @@ import (
 	"time"
 
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
-	identityrows "github.com/cocofhu/grasp/internal/identity/compatrows"
+	identityfixtures "github.com/cocofhu/grasp/internal/identity/fixtures"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -30,7 +30,7 @@ func setupNotificationHandler(t *testing.T) (*gin.Engine, *gorm.DB) {
 		&models.NotificationRead{},
 		&models.NotificationBaseline{},
 		&models.Run{},
-		&identityrows.Session{},
+		identityfixtures.SessionTable(),
 	); err != nil {
 		t.Fatal(err)
 	}

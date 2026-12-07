@@ -4,8 +4,8 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	models "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"github.com/cocofhu/grasp/internal/identity/internal/accountname"
+	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -26,23 +26,23 @@ func passwordHash(password string) (string, error) {
 	return string(hash), err
 }
 
-func newAccount(username, password string, admin bool) (models.Account, error) {
+func newAccount(username, password string, admin bool) (store.Account, error) {
 	username = accountname.Normalize(username)
 	if !accountname.Valid(username) {
-		return models.Account{}, errInvalidUsername
+		return store.Account{}, errInvalidUsername
 	}
 	hash, err := passwordHash(password)
-	return models.Account{Username: username, PasswordHash: hash, IsAdmin: admin, Version: 1}, err
+	return store.Account{Username: username, PasswordHash: hash, IsAdmin: admin, Version: 1}, err
 }
 
 // Serialize account changes across replicas, including concurrent changes to
 // different administrators. The first statement takes the write lock even on SQLite.
-func (s *Service) changeAccounts(actor *models.Session, admin bool, change func(*gorm.DB, models.Account) error) error {
+func (s *Service) changeAccounts(actor *store.Session, admin bool, change func(*gorm.DB, store.Account) error) error {
 	if actor == nil {
 		return errForbidden
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		lock := tx.Model(&models.Installation{}).Where("id = ?", models.InstallationRowID).
+		lock := tx.Model(&store.Installation{}).Where("id = ?", store.InstallationRowID).
 			UpdateColumn("account_revision", gorm.Expr("account_revision + 1"))
 		if lock.Error != nil {
 			return lock.Error
@@ -68,12 +68,12 @@ func (s *Service) changeAccounts(actor *models.Session, admin bool, change func(
 	})
 }
 
-func (s *Service) createAccount(actor *models.Session, username, password string, admin bool) (models.Account, error) {
+func (s *Service) createAccount(actor *store.Session, username, password string, admin bool) (store.Account, error) {
 	account, err := newAccount(username, password, admin)
 	if err != nil {
 		return account, err
 	}
-	err = s.changeAccounts(actor, true, func(tx *gorm.DB, _ models.Account) error {
+	err = s.changeAccounts(actor, true, func(tx *gorm.DB, _ store.Account) error {
 		_, err := findAccount(tx, account.Username)
 		if err == nil {
 			return errAccountExists
@@ -91,9 +91,9 @@ type accountPatch struct {
 	Disabled *bool `json:"disabled"`
 }
 
-func (s *Service) updateAccount(actor *models.Session, username string, patch accountPatch) (models.Account, error) {
-	var account models.Account
-	err := s.changeAccounts(actor, true, func(tx *gorm.DB, _ models.Account) error {
+func (s *Service) updateAccount(actor *store.Session, username string, patch accountPatch) (store.Account, error) {
+	var account store.Account
+	err := s.changeAccounts(actor, true, func(tx *gorm.DB, _ store.Account) error {
 		var err error
 		account, err = findAccount(tx, username)
 		if err != nil {
@@ -112,7 +112,7 @@ func (s *Service) updateAccount(actor *models.Session, username string, patch ac
 		}
 		if wasActiveAdmin && (account.Disabled || !account.IsAdmin) {
 			var otherAdmins int64
-			if err := tx.Model(&models.Account{}).
+			if err := tx.Model(&store.Account{}).
 				Where("is_admin = ? AND disabled = ? AND username <> ?", true, false, account.Username).
 				Count(&otherAdmins).Error; err != nil {
 				return err
@@ -126,7 +126,7 @@ func (s *Service) updateAccount(actor *models.Session, username string, patch ac
 	return account, err
 }
 
-func (s *Service) changePassword(actor *models.Session, current, next string) error {
+func (s *Service) changePassword(actor *store.Session, current, next string) error {
 	account, err := findAccount(s.db, actor.Username)
 	if err != nil {
 		return err
@@ -138,7 +138,7 @@ func (s *Service) changePassword(actor *models.Session, current, next string) er
 	if err != nil {
 		return err
 	}
-	return s.changeAccounts(actor, false, func(tx *gorm.DB, currentAccount models.Account) error {
+	return s.changeAccounts(actor, false, func(tx *gorm.DB, currentAccount store.Account) error {
 		if currentAccount.PasswordHash != account.PasswordHash {
 			return errInvalidCredentials
 		}
@@ -147,7 +147,7 @@ func (s *Service) changePassword(actor *models.Session, current, next string) er
 	})
 }
 
-func (s *Service) resetPassword(actor *models.Session, username, password string) error {
+func (s *Service) resetPassword(actor *store.Session, username, password string) error {
 	if username == actor.Username {
 		return errForbidden
 	}
@@ -155,7 +155,7 @@ func (s *Service) resetPassword(actor *models.Session, username, password string
 	if err != nil {
 		return err
 	}
-	return s.changeAccounts(actor, true, func(tx *gorm.DB, _ models.Account) error {
+	return s.changeAccounts(actor, true, func(tx *gorm.DB, _ store.Account) error {
 		account, err := findAccount(tx, username)
 		if err != nil {
 			return err
@@ -165,10 +165,10 @@ func (s *Service) resetPassword(actor *models.Session, username, password string
 	})
 }
 
-func saveAndRevoke(tx *gorm.DB, account *models.Account) error {
+func saveAndRevoke(tx *gorm.DB, account *store.Account) error {
 	account.Version++
 	if err := tx.Model(account).Select("PasswordHash", "IsAdmin", "Disabled", "Version").Updates(account).Error; err != nil {
 		return err
 	}
-	return tx.Delete(&models.Session{}, "username = ?", account.Username).Error
+	return tx.Delete(&store.Session{}, "username = ?", account.Username).Error
 }
