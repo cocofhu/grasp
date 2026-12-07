@@ -33,6 +33,7 @@ const (
 	sqlLiteral
 	invalidMarker
 	interfaceComparison
+	plainEnumField
 )
 
 type finding struct {
@@ -40,7 +41,7 @@ type finding struct {
 	path    string
 	decl    string
 	rule    rule
-	value   string
+	value   string // a literal, or the Rule 7 field key
 	message string
 }
 
@@ -57,9 +58,12 @@ func TestNoEnumLiterals(t *testing.T) {
 		t.Fatal(err)
 	}
 	used := map[string]bool{}
+	var fieldHits []finding
 	for _, pkg := range pkgs {
 		for _, hit := range guard.check(t, root, pkg) {
 			switch {
+			case hit.rule == plainEnumField:
+				fieldHits = append(fieldHits, hit)
 			case hit.canAllow() && strings.TrimSpace(allowed[hit.decl]) != "":
 				used[hit.decl] = true
 			default:
@@ -77,6 +81,9 @@ func TestNoEnumLiterals(t *testing.T) {
 		if !used[key] {
 			t.Errorf("%s: allowlist entry matches no permitted literal; remove it", key)
 		}
+	}
+	for _, message := range fieldAllowlistDiagnostics(fieldHits, readFieldAllowlist(t)) {
+		t.Error(message)
 	}
 }
 
@@ -281,6 +288,9 @@ func (g enumGuard) check(t *testing.T, root string, pkg *packages.Package) []fin
 					g.checkInterfaceComparisons(info, n, func(expr ast.Expr, message string) {
 						report(interfaceComparison, expr, "", message)
 					})
+					g.checkFieldComparisons(info, n, func(expr ast.Expr, key, message string) {
+						report(plainEnumField, expr, key, message)
+					})
 					if bindings {
 						g.checkBindings(info, n, func(expr ast.Expr, column, value string) {
 							report(plainBinding, expr, value, fmt.Sprintf("%q used for %s as a plain string; use the matching models constant, or add %q to enumguard/allowlist.json with the reason if it is another concept", value, column, key))
@@ -349,7 +359,12 @@ func (g enumGuard) checkConstantAliases(info *types.Info, spec *ast.ValueSpec, f
 			continue
 		}
 		if i < len(spec.Values) {
-			if _, _, bad := g.enumExpression(info, ast.Unparen(spec.Values[i])); bad {
+			value := ast.Unparen(spec.Values[i])
+			// Re-exports of an enum must refer to an existing constant of that type.
+			if ref := referencedConstant(info, value); obj.Pkg().Path() != definition.packagePath && ref != nil && types.Identical(ref.Type(), obj.Type()) {
+				continue
+			}
+			if _, _, bad := g.enumExpression(info, value); bad {
 				continue // the expression walk reports the literal itself
 			}
 		}
@@ -368,6 +383,13 @@ func (g enumGuard) enumExpression(info *types.Info, expr ast.Expr) (enum, value 
 	}
 	// go/types gives an untyped alias the enum type at the use site. Check the
 	// original object's type to distinguish it from an actual enum constant.
+	if c := referencedConstant(info, expr); c != nil && namedTypeID(c.Type()) == enum {
+		return "", "", false
+	}
+	return enum, constant.StringVal(tv.Value), true
+}
+
+func referencedConstant(info *types.Info, expr ast.Expr) *types.Const {
 	var obj types.Object
 	switch expr := expr.(type) {
 	case *ast.Ident:
@@ -375,10 +397,8 @@ func (g enumGuard) enumExpression(info *types.Info, expr ast.Expr) (enum, value 
 	case *ast.SelectorExpr:
 		obj = info.Uses[expr.Sel]
 	}
-	if c, ok := obj.(*types.Const); ok && namedTypeID(c.Type()) == enum {
-		return "", "", false
-	}
-	return enum, constant.StringVal(tv.Value), true
+	c, _ := obj.(*types.Const)
+	return c
 }
 
 func (g enumGuard) typeMessage(pkgPath, enum, value string) string {

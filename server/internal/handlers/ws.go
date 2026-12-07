@@ -141,7 +141,7 @@ func (h *Handlers) handleRunWSControl(readerLanguage lang.Tag, runID, owner stri
 	var m struct {
 		// ClientMessageID: optional client UUID for a chat turn (see reactReplyBody).
 		ClientMessageID string                   `json:"clientMessageId"`
-		Type            string                   `json:"type"`
+		Type            runChatClientMessage     `json:"type"`
 		NodeID          string                   `json:"nodeId"`
 		Content         string                   `json:"content"`
 		Images          []models.PromptImage     `json:"images"`
@@ -152,14 +152,14 @@ func (h *Handlers) handleRunWSControl(readerLanguage lang.Tag, runID, owner stri
 		return
 	}
 	reject := func(nodeID string, extra map[string]any) {
-		extra["requestType"] = m.Type
+		extra["requestType"] = string(m.Type)
 		if validClientMessageID(m.ClientMessageID) {
 			extra["clientMessageId"] = m.ClientMessageID
 		}
 		h.replyReviewWSRejection(reply, runID, nodeID, extra)
 	}
 	switch m.Type {
-	case string(runChatClientMessageReviewCancel):
+	case runChatClientMessageReviewCancel:
 		nodeID := strings.TrimSpace(m.NodeID)
 		if nodeID == "" {
 			return
@@ -179,7 +179,7 @@ func (h *Handlers) handleRunWSControl(readerLanguage lang.Tag, runID, owner stri
 		if err != nil {
 			reject(nodeID, errorFrame(readerLanguage, err))
 		}
-	case string(runChatClientMessageReviewChat), string(runChatClientMessageChat):
+	case runChatClientMessageReviewChat, runChatClientMessageChat:
 		nodeID := strings.TrimSpace(m.NodeID)
 		if nodeID == "" {
 			return

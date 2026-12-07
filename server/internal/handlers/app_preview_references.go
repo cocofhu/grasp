@@ -40,7 +40,7 @@ func (h *Handlers) PublicAppPreviewReferences(c *gin.Context) {
 	}
 	q := referenceQuery(c)
 	scope, ok := h.appPreviewReferenceScope(link, sb)
-	if !ok || q.Lane != string(models.ReferenceSearchLaneGitHub) {
+	if !ok || q.Lane != models.ReferenceSearchLaneGitHub {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.ReferenceScopeUnavailable, "reference scope unavailable", nil))
 		return
 	}

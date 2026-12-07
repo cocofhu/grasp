@@ -25,7 +25,7 @@ func TestPreviewModelCatalogKeysCodeBuddyListsBySite(t *testing.T) {
 		"legacy-group": {Kind: "platform", CredentialID: "k", ModelID: "deepseek-v4.1-flash"},
 	}
 	for id, binding := range groups {
-		if err := db.Create(&models.ModelConfiguration{ID: id, State: "active", Backend: string(models.AcpBackendCodeBuddy), Binding: binding}).Error; err != nil {
+		if err := db.Create(&models.ModelConfiguration{ID: id, State: "active", Backend: models.AcpBackendCodeBuddy, Binding: binding}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}

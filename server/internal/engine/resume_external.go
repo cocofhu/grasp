@@ -119,17 +119,17 @@ func (e *Engine) ResumeGateExternal(share *gateshare.Service, token, action, com
 
 	form := map[string]any{}
 	if strings.TrimSpace(comment) != "" {
-		form[string(externalGateFormFieldComment)] = comment
+		form[externalGateFormFieldComment] = comment
 		hasCommentKey := false
 		for _, f := range lookup.Gate.Form {
-			if f.Key == string(externalGateFormFieldComment) {
+			if f.Key == externalGateFormFieldComment {
 				hasCommentKey = true
 				break
 			}
 		}
 		if !hasCommentKey {
 			// Still persist comment as vars.comment for downstream; FR10 mapping.
-			form[string(externalGateFormFieldComment)] = comment
+			form[externalGateFormFieldComment] = comment
 		}
 	}
 

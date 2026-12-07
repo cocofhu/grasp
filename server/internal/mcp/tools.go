@@ -112,7 +112,7 @@ func (h *Host) nodeComplete(runID, token string, args map[string]any) (string, b
 		return "node_complete failed: " + h.message(runID, ErrUnauthorized), true
 	}
 	nodeID := h.ActiveNode(runID)
-	if nodeID == "" || nodeID == string(syntheticScopeNodeMCP) {
+	if nodeID == "" || nodeID == syntheticScopeNodeMCP {
 		return h.text(runID, prompts.McpNodeCompleteNoActiveNode, nil), true
 	}
 	o, err := ParseNodeOutcome(args)

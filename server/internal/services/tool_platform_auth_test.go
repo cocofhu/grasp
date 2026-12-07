@@ -28,7 +28,7 @@ func TestOfficialToolAuthorizationLifecycleAndIsolation(t *testing.T) {
 			if _, err := connections.Create(connectionInput(key.ID)); err == nil {
 				t.Fatal("tool account was accepted as a generic API key")
 			}
-			config, err := configurations.Create(modelrouting.Configuration{Name: "Official model", Backend: test.tool, Binding: modelrouting.Binding{Kind: "platform", CredentialID: key.ID, ModelID: test.model}})
+			config, err := configurations.Create(modelrouting.Configuration{Name: "Official model", Backend: modelrouting.Backend(test.tool), Binding: modelrouting.Binding{Kind: "platform", CredentialID: key.ID, ModelID: test.model}})
 			if err != nil {
 				t.Fatal(err)
 			}

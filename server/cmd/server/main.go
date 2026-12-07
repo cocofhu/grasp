@@ -223,8 +223,8 @@ func main() {
 		if err != nil {
 			return "", err
 		}
-		_, err = resolveModelBinding(configuration.Backend, binding)
-		return configuration.Backend, err
+		_, err = resolveModelBinding(string(configuration.Backend), binding)
+		return string(configuration.Backend), err
 	}
 	sharedAgentSvc.SetModelResolver(resolveModelConfiguration)
 	// The catalog provides model choices; saved model configurations determine execution.

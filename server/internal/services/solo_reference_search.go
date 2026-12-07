@@ -15,7 +15,7 @@ const soloReferencePageSize = 20
 // ReferenceSearchQuery is one picker lane request. Kinds narrows the GitHub
 // issue and PR lane. Discussions and artifacts have independent lanes.
 type ReferenceSearchQuery struct {
-	Lane  string
+	Lane  models.ReferenceSearchLane
 	Query string
 	Kinds []string
 	State string
@@ -86,15 +86,15 @@ func (s *SoloService) SearchLaunchReferences(ctx context.Context, user, agentNam
 
 func (s *SoloService) searchReferences(ctx context.Context, row *models.SoloSession, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
 	switch q.Lane {
-	case string(models.ReferenceSearchLaneSolo):
+	case models.ReferenceSearchLaneSolo:
 		return s.searchSoloReferences(row, q)
-	case string(models.ReferenceSearchLaneGitHub), string(models.ReferenceSearchLaneDiscussion):
+	case models.ReferenceSearchLaneGitHub, models.ReferenceSearchLaneDiscussion:
 		return s.searchGitHubReferences(ctx, row, q), nil
-	case string(models.ReferenceSearchLaneArtifact):
+	case models.ReferenceSearchLaneArtifact:
 		return (&ArtifactService{db: s.db}).searchArtifactReferences(ctx, q)
 	}
 	return ReferenceSearchResult{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceLaneInvalid, "unsupported reference search lane %q",
-		map[string]any{"lane": q.Lane}, q.Lane)
+		map[string]any{"lane": string(q.Lane)}, q.Lane)
 }
 
 func (s *SoloService) searchSoloReferences(row *models.SoloSession, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
@@ -141,7 +141,7 @@ func (s *SoloService) searchGitHubReferences(ctx context.Context, row *models.So
 	}
 	client := s.githubClient()
 	search := client.Search
-	if q.Lane == string(models.ReferenceSearchLaneDiscussion) {
+	if q.Lane == models.ReferenceSearchLaneDiscussion {
 		search = client.searchDiscussions
 	}
 	found, err := search(ctx, req)
@@ -150,8 +150,8 @@ func (s *SoloService) searchGitHubReferences(ctx context.Context, row *models.So
 		if ge, ok := err.(*githubError); ok {
 			failure.Code, failure.Params, failure.Reason, failure.RetryAfterMs = ge.TextCode, ge.Params, ge.Code, ge.RetryAfter.Milliseconds()
 		}
-		return ReferenceSearchResult{Lane: q.Lane, Items: []githubItem{}, Error: failure}
+		return ReferenceSearchResult{Lane: string(q.Lane), Items: []githubItem{}, Error: failure}
 	}
-	return ReferenceSearchResult{Lane: q.Lane, Items: found.Items, Total: found.Total, NextPage: found.NextPage, Incomplete: found.Incomplete,
+	return ReferenceSearchResult{Lane: string(q.Lane), Items: found.Items, Total: found.Total, NextPage: found.NextPage, Incomplete: found.Incomplete,
 		Source: found.Source, Hint: found.Hint, RateLimit: found.RateLimit, Counts: found.Counts}
 }

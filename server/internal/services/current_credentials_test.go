@@ -118,7 +118,7 @@ func TestCredentialCreateRequiresPurposeWithoutInferringType(t *testing.T) {
 	setCredentialKey(t)
 	s := NewCredentialService(newTestDB(t))
 	for _, kind := range []string{"", "ai", "git", "ssh", "mcp", "custom"} {
-		if _, err := s.Create(CredentialInput{Type: kind, Provider: "github", Name: "Old input", Value: "synthetic"}); !errors.Is(err, ErrCredentialPurpose) {
+		if _, err := s.Create(CredentialInput{Type: models.CredentialType(kind), Provider: "github", Name: "Old input", Value: "synthetic"}); !errors.Is(err, ErrCredentialPurpose) {
 			t.Fatalf("type-only %q input did not require purpose", kind)
 		}
 	}
@@ -136,7 +136,7 @@ func TestCurrentCredentialCreateNormalizesProviderBeforeIssuerDefault(t *testing
 		{Purpose: "git", Provider: " gitlab ", Name: "GitLab"},
 		{Purpose: "ssh", Provider: " ssh ", Name: "SSH"},
 	} {
-		t.Run(input.Purpose, func(t *testing.T) {
+		t.Run(string(input.Purpose), func(t *testing.T) {
 			service := NewCredentialService(newTestDB(t))
 			input.Value = "synthetic-current-secret"
 			created, err := service.Create(input)

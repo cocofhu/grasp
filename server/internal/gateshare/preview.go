@@ -83,7 +83,7 @@ type PublicPreview struct {
 	Port  int    `json:"port"`
 	Label string `json:"label,omitempty"`
 	// Kind is "port" or "url".
-	Kind string `json:"kind,omitempty"`
+	Kind models.PreviewPortKind `json:"kind,omitempty"`
 	// URL is the external iframe target when kind=url.
 	URL string `json:"url,omitempty"`
 	// Mode is "vnc" (remote + pick) or "api" (same-origin iframe, no pick).

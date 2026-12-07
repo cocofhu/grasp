@@ -82,15 +82,15 @@ func (h *Handlers) SandboxDesktopControl(c *gin.Context) {
 		}
 	}
 	var body struct {
-		Holder string `json:"holder"`
-		Client string `json:"client"`
+		Holder desktopHolder `json:"holder"`
+		Client string        `json:"client"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	body.Holder = strings.TrimSpace(body.Holder)
-	if body.Holder != string(desktopHolderUser) && body.Holder != string(desktopHolderAgent) {
+	body.Holder = desktopHolder(strings.TrimSpace(string(body.Holder)))
+	if body.Holder != desktopHolderUser && body.Holder != desktopHolderAgent {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.DesktopHolderInvalid, "holder must be user or agent", nil))
 		return
 	}
@@ -99,7 +99,7 @@ func (h *Handlers) SandboxDesktopControl(c *gin.Context) {
 		return
 	}
 	client := sessionUsername(c) + ":" + strings.TrimSpace(body.Client)
-	st, err := h.Sbx.SetDesktopControl(c.Request.Context(), row.ID, body.Holder, client)
+	st, err := h.Sbx.SetDesktopControl(c.Request.Context(), row.ID, string(body.Holder), client)
 	if err != nil {
 		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.DesktopControlUnavailable, "desktop control unavailable", nil))
 		return

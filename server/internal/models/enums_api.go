@@ -20,6 +20,7 @@ const (
 type ConversationHistoryView string
 
 const (
+	ConversationHistoryViewUnset    ConversationHistoryView = ""
 	ConversationHistoryViewSummary  ConversationHistoryView = "summary"
 	ConversationHistoryViewMessages ConversationHistoryView = "messages"
 )
@@ -34,14 +35,15 @@ const (
 	InboxItemTypeClarify InboxItemType = "clarify"
 )
 
-// InboxConversationKind distinguishes clarify work from a review shown in the inbox.
+// ConversationKind distinguishes a clarify session from a post-run review session.
 //
 //grasp:enum
-type InboxConversationKind string
+type ConversationKind string
 
 const (
-	InboxConversationKindClarify InboxConversationKind = "clarify"
-	InboxConversationKindReview  InboxConversationKind = "review"
+	ConversationKindUnset   ConversationKind = ""
+	ConversationKindClarify ConversationKind = "clarify"
+	ConversationKindReview  ConversationKind = "review"
 )
 
 // InboxConversationState marks an inbox conversation starting or processing a reply.

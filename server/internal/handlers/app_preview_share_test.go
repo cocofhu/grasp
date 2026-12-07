@@ -82,7 +82,7 @@ func TestAppPreviewShareModesAndProxyScope(t *testing.T) {
 				ModelID: "primary-model", AuxiliaryModelIDs: []string{"preview-model", "next-model"},
 			}
 			for _, id := range []string{"preview-model-group", "unrelated-model-group"} {
-				if err := hn.db.Create(&models.ModelConfiguration{ID: id, State: "active", Backend: string(models.AcpBackendCursor), Binding: binding}).Error; err != nil {
+				if err := hn.db.Create(&models.ModelConfiguration{ID: id, State: "active", Backend: models.AcpBackendCursor, Binding: binding}).Error; err != nil {
 					t.Fatal(err)
 				}
 			}

@@ -13,9 +13,9 @@ import (
 // ConversationHistoryRequest pages backward through one fixed history snapshot.
 // Cursor is opaque and is always checked against the token's current session.
 type ConversationHistoryRequest struct {
-	View   string `json:"view"`
-	Cursor string `json:"cursor,omitempty"`
-	Limit  int    `json:"limit,omitempty"`
+	View   models.ConversationHistoryView `json:"view"`
+	Cursor string                         `json:"cursor,omitempty"`
+	Limit  int                            `json:"limit,omitempty"`
 	// Language is the reading Agent's language, set by the host.
 	Language lang.Tag `json:"-"`
 }
@@ -82,12 +82,12 @@ func (h *Host) getConversationHistory(runID, token string, args map[string]any) 
 			return fmt.Sprintf("get_history failed: unsupported argument %q", key), true
 		}
 	}
-	req := ConversationHistoryRequest{View: asString(args["view"]), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
+	req := ConversationHistoryRequest{View: models.ConversationHistoryView(asString(args["view"])), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
 		Language: h.ActiveLanguage(runID)}
-	if req.View == "" {
-		req.View = "summary"
+	if req.View == models.ConversationHistoryViewUnset {
+		req.View = models.ConversationHistoryViewSummary
 	}
-	if req.View != string(models.ConversationHistoryViewSummary) && req.View != string(models.ConversationHistoryViewMessages) {
+	if req.View != models.ConversationHistoryViewSummary && req.View != models.ConversationHistoryViewMessages {
 		return "get_history failed: view must be summary or messages", true
 	}
 	if req.Limit == 0 {

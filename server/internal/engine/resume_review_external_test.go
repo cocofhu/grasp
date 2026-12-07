@@ -86,7 +86,7 @@ func TestResumeReviewExternalBusyDoesNotBurnLink(t *testing.T) {
 	}
 	token := extractShareToken(t, created.URL)
 
-	s := eng.getOrCreateReviewSession(run.ID, "prop", sessionKindReview)
+	s := eng.getOrCreateReviewSession(run.ID, "prop", models.ConversationKindReview)
 	s.SeedForTest([]*reviewQueueItem{{ID: "q1", Text: "排队中"}})
 
 	res, err := eng.ResumeReviewExternalOpts(share, token, "confirm", false)
@@ -287,7 +287,7 @@ func TestCancelClarifyTurnKeepsQueueForPublicShare(t *testing.T) {
 	}
 	token := extractShareToken(t, created.URL)
 
-	s := eng.getOrCreateReviewSession(run.ID, "clarify", sessionKindClarify)
+	s := eng.getOrCreateReviewSession(run.ID, "clarify", models.ConversationKindClarify)
 	s.SeedForTest([]*reviewQueueItem{{ID: "q1", Text: "已排队回复"}, {ID: "q2", Text: "第二条"}})
 
 	if err := eng.CancelClarifyTurn(run.ID, "clarify"); err != nil {

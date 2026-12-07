@@ -162,7 +162,7 @@ func initTeamModel(t *testing.T, team *TeamService, db *gorm.DB) {
 	})
 	team.Skills.SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
 		configuration, err := NewModelConfigurationService(db).Get(binding.ConfigurationID)
-		return configuration.Backend, err
+		return string(configuration.Backend), err
 	})
 }
 func TestTeamRequiresSavedModel(t *testing.T) {

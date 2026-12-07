@@ -118,10 +118,10 @@ func soloHistoryQuery(db *gorm.DB, sessionID, contextID string) *gorm.DB {
 func (s *ConversationHistoryService) readSession(scope historyScope, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
 	page := mcp.ConversationHistoryPage{Messages: []mcp.ConversationHistoryMessage{}, ConversationID: scope.SessionID, Ref: scope.RefID}
 	var err error
-	if req.View == "" {
-		req.View = "summary"
+	if req.View == models.ConversationHistoryViewUnset {
+		req.View = models.ConversationHistoryViewSummary
 	}
-	if req.View != string(models.ConversationHistoryViewSummary) && req.View != string(models.ConversationHistoryViewMessages) {
+	if req.View != models.ConversationHistoryViewSummary && req.View != models.ConversationHistoryViewMessages {
 		return page, errors.New("view must be summary or messages")
 	}
 	if req.Limit == 0 {
@@ -156,7 +156,7 @@ func (s *ConversationHistoryService) readSession(scope historyScope, req mcp.Con
 		err = base.Session(&gorm.Session{}).Order("created_at desc, id desc").First(&snapshot).Error
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) && req.Cursor == "" && scope.AnchorID == "" {
-		if req.View == string(models.ConversationHistoryViewSummary) {
+		if req.View == models.ConversationHistoryViewSummary {
 			page.Summary = prompts.Text(req.Language, prompts.HistorySummaryEmpty, prompts.Args{"Title": scope.Title})
 		}
 		return page, nil
@@ -174,7 +174,7 @@ func (s *ConversationHistoryService) readSession(scope historyScope, req mcp.Con
 		}
 		query = query.Where("created_at < ? OR (created_at = ? AND id < ?)", before.CreatedAt, before.CreatedAt, before.ID)
 	}
-	if req.View == string(models.ConversationHistoryViewSummary) {
+	if req.View == models.ConversationHistoryViewSummary {
 		var anchors []models.SoloMessage
 		if err := base.Session(&gorm.Session{}).Where("role = ? AND (created_at < ? OR (created_at = ? AND id <= ?))", "user", snapshot.CreatedAt, snapshot.CreatedAt, snapshot.ID).
 			Order("created_at asc, id asc").Find(&anchors).Error; err != nil {
@@ -343,8 +343,8 @@ func conversationTools(reply *sandbox.Reply) []mcp.ConversationHistoryToolResult
 		if tc.ID == "" || isHistoryRead(tc) {
 			continue
 		}
-		tool := mcp.ConversationHistoryToolResult{ID: tc.ID, Title: tc.Title, Status: tc.Status}
-		if tc.Status == string(models.ToolCallStatusFailed) {
+		tool := mcp.ConversationHistoryToolResult{ID: tc.ID, Title: tc.Title, Status: string(tc.Status)}
+		if tc.Status == models.ToolCallStatusFailed {
 			tool.Text = tc.Output
 			if runes := []rune(tool.Text); len(runes) > historyToolTextRunes {
 				tool.Text = string(runes[:historyToolTextRunes]) + "…"

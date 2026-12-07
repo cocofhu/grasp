@@ -42,7 +42,7 @@ func TestReviewOrphanCancelPinsSessionUntilConcurrentAdmissionIsSafe(t *testing.
 		t.Fatal("orphan cancel did not reserve a shared FIFO")
 	}
 	generation := s.Snapshot().SessionGeneration
-	if _, err := eng.enqueueReviewItem("orphan-run", "clarify", sessionKindClarify, &reviewQueueItem{ID: "new", Text: "new request"}); err != nil {
+	if _, err := eng.enqueueReviewItem("orphan-run", "clarify", models.ConversationKindClarify, &reviewQueueItem{ID: "new", Text: "new request"}); err != nil {
 		close(held.release)
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestReviewSessionQueueAndCancel(t *testing.T) {
 
 func TestReviewSessionReconnectReplayIsTargetedAndKeepsCapturedVersion(t *testing.T) {
 	eng, _, _ := setupReviewEngine(t)
-	s := eng.getOrCreateReviewSession("reconnect-run", "prop", sessionKindReview)
+	s := eng.getOrCreateReviewSession("reconnect-run", "prop", models.ConversationKindReview)
 	s.SeedForTest([]*reviewQueueItem{
 		{ID: "a", ClientMessageID: "client-a", Text: "first"},
 		{ID: "b", ClientMessageID: "client-b", Text: "second"},

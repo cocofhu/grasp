@@ -84,7 +84,7 @@ func (s *previewMainSnapshot) withLive(live *models.SoloMessage, busy bool) (*pr
 	}
 	if insert {
 		for _, next := range s.history.Rows[index:] {
-			if next.Role == string(models.SoloMessageRoleAssistant) && !next.Streaming {
+			if next.Role == models.SoloMessageRoleAssistant && !next.Streaming {
 				// The terminal control frame is about to replace the saved reply.
 				return s, nil
 			}

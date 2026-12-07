@@ -99,13 +99,9 @@ const (
 	rpcMethodToolsCall                rpcMethod = "tools/call"
 )
 
-// syntheticScopeNode identifies the synthetic MCP node used outside workflow nodes.
-//
-//grasp:enum
-type syntheticScopeNode string
-
 const (
-	syntheticScopeNodeMCP syntheticScopeNode = "mcp"
+	// syntheticScopeNode identifies the synthetic MCP node used outside workflow nodes.
+	syntheticScopeNodeMCP = "mcp"
 )
 
 // planDiagramSection identifies sections to which a plan diagram can be attached.

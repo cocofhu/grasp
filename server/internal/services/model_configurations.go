@@ -66,22 +66,23 @@ func (s *ModelConfigurationService) Update(id string, configuration modelrouting
 	if err != nil {
 		return modelrouting.Configuration{}, err
 	}
-	if configuration.Backend == "" {
+	if configuration.Backend == models.AcpBackendUnset {
 		configuration.Backend = current.Backend
 	}
-	if strings.TrimSpace(configuration.Backend) != current.Backend {
+	if models.AcpBackend(strings.TrimSpace(string(configuration.Backend))) != current.Backend {
 		return modelrouting.Configuration{}, fmt.Errorf("%w: coding tool cannot change after creation", ErrModelConfigurationInvalid)
 	}
-	if configuration.State == "" {
+	if configuration.State == models.ModelRoutingStateUnset {
 		configuration.State = current.State
 	}
 	configuration.ID, configuration.CreatedAt = current.ID, current.CreatedAt
 	configuration.Revision, configuration.UpdatedAt = current.Revision+1, s.db.NowFunc()
-	configuration.Name, configuration.Backend = strings.TrimSpace(configuration.Name), strings.TrimSpace(configuration.Backend)
+	configuration.Name = strings.TrimSpace(configuration.Name)
+	configuration.Backend = models.AcpBackend(strings.TrimSpace(string(configuration.Backend)))
 	// Turning off an unchanged configuration must remain possible after its
 	// referenced key/connection has been removed or revoked. Creation, enabling
 	// and route edits still require a currently usable concrete binding.
-	disableOnly := current.State == string(models.ModelRoutingStateActive) && configuration.State == string(models.ModelRoutingStateDisabled) && configuration.Name == current.Name && reflect.DeepEqual(configuration.Binding, current.Binding)
+	disableOnly := current.State == models.ModelRoutingStateActive && configuration.State == models.ModelRoutingStateDisabled && configuration.Name == current.Name && reflect.DeepEqual(configuration.Binding, current.Binding)
 	if !disableOnly {
 		if err := s.validate(&configuration); err != nil {
 			return modelrouting.Configuration{}, err
@@ -106,17 +107,18 @@ func (s *ModelConfigurationService) Delete(id string) error {
 }
 
 func (s *ModelConfigurationService) validate(configuration *modelrouting.Configuration) error {
-	configuration.Name, configuration.Backend = strings.TrimSpace(configuration.Name), strings.TrimSpace(configuration.Backend)
-	if configuration.Name == "" || configuration.Backend == "" {
+	configuration.Name = strings.TrimSpace(configuration.Name)
+	configuration.Backend = models.AcpBackend(strings.TrimSpace(string(configuration.Backend)))
+	if configuration.Name == "" || configuration.Backend == models.AcpBackendUnset {
 		return fmt.Errorf("%w: name and backend are required", ErrModelConfigurationInvalid)
 	}
-	if configuration.State == "" {
-		configuration.State = string(models.ModelRoutingStateActive)
+	if configuration.State == models.ModelRoutingStateUnset {
+		configuration.State = models.ModelRoutingStateActive
 	}
-	if configuration.State != string(models.ModelRoutingStateActive) && configuration.State != string(models.ModelRoutingStateDisabled) {
+	if configuration.State != models.ModelRoutingStateActive && configuration.State != models.ModelRoutingStateDisabled {
 		return fmt.Errorf("%w: state must be active or disabled", ErrModelConfigurationInvalid)
 	}
-	if configuration.Binding.Kind != string(models.ModelBindingPlatform) && configuration.Binding.Kind != string(models.ModelBindingConnection) {
+	if configuration.Binding.Kind != models.ModelBindingPlatform && configuration.Binding.Kind != models.ModelBindingConnection {
 		return fmt.Errorf("%w: a concrete platform or connection binding is required", ErrModelConfigurationInvalid)
 	}
 	if configuration.Binding.ConfigurationID != "" || len(configuration.Binding.ConfigurationIDs) != 0 || configuration.Binding.AllConfigurations {
@@ -125,7 +127,7 @@ func (s *ModelConfigurationService) validate(configuration *modelrouting.Configu
 	if err := modelrouting.NormalizeAuxiliaryModels(&configuration.Binding); err != nil {
 		return fmt.Errorf("%w: %w", ErrModelConfigurationInvalid, err)
 	}
-	resolved, err := NewModelConnectionService(s.db).Resolve(configuration.Backend, configuration.Binding)
+	resolved, err := NewModelConnectionService(s.db).Resolve(string(configuration.Backend), configuration.Binding)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrModelConfigurationInvalid, err)
 	}

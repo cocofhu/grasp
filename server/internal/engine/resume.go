@@ -443,7 +443,7 @@ func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []mod
 					if convPeek.Done {
 						return ErrReactAlreadyDone
 					}
-					_, err := e.enqueueReactTurn(runID, nodeID, humanText, images, annotations, "node", "", sessionKindReview, false, owner, false, clientMessageID, refs...)
+					_, err := e.enqueueReactTurn(runID, nodeID, humanText, images, annotations, "node", "", models.ConversationKindReview, false, owner, false, clientMessageID, refs...)
 					return err
 				}
 				// Review force (确认并流转): only when ready (no active turn, empty queue).

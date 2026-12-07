@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/rs/zerolog/log"
@@ -28,14 +29,14 @@ const (
 
 // PreviewPort is a registered preview endpoint of an Agent node (set_preview).
 type PreviewPort struct {
-	RunID       string `json:"runId"`
-	NodeID      string `json:"nodeId"`
-	Kind        string `json:"kind,omitempty"`
-	Port        int    `json:"port"`
-	URL         string `json:"url,omitempty"`
-	Label       string `json:"label,omitempty"`
-	ProxyURL    string `json:"proxyUrl"`
-	SandboxName string `json:"-"`
+	RunID       string                 `json:"runId"`
+	NodeID      string                 `json:"nodeId"`
+	Kind        models.PreviewPortKind `json:"kind,omitempty"`
+	Port        int                    `json:"port"`
+	URL         string                 `json:"url,omitempty"`
+	Label       string                 `json:"label,omitempty"`
+	ProxyURL    string                 `json:"proxyUrl"`
+	SandboxName string                 `json:"-"`
 	// Host is the resolved upstream base the proxy dials (e.g.
 	// "http://172.17.0.5:9090"), persisted so the proxy needn't re-resolve the
 	// container IP through the sandbox manager on every request.
@@ -47,7 +48,7 @@ type PreviewPort struct {
 	// ExposeKey is the persisted opaque route key for inbound exposure strategies.
 	ExposeKey string `json:"-"`
 	// Mode is "direct" for an IP-direct preview; empty/vnc otherwise.
-	Mode string `json:"mode,omitempty"`
+	Mode PreviewMode `json:"mode,omitempty"`
 	// DirectURL is the browser-facing http://IP:port/ when Mode=direct.
 	DirectURL string `json:"directUrl,omitempty"`
 	// Healthy is true when ProbeHTTPPort succeeded at registration time.
@@ -685,7 +686,7 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, runID
 
 	proxyURL := h.previewProxyURL(runID, nodeID, port)
 	rec := PreviewPort{
-		RunID: runID, NodeID: nodeID, Kind: PreviewKindPort,
+		RunID: runID, NodeID: nodeID, Kind: models.PreviewPortKindPort,
 		Port: port, Label: strings.TrimSpace(label),
 		ProxyURL: proxyURL, SandboxName: sandboxName, Host: host, InjectorPort: injectorPort,
 		ExposeStrategy: binding.Strategy, ExposeKey: binding.Key, Healthy: true,
@@ -753,7 +754,7 @@ func (h *Host) setPreviewURL(runID, nodeID, rawURL, label string) (string, error
 	store := h.previewStore
 	h.mu.RUnlock()
 	rec := PreviewPort{
-		RunID: runID, NodeID: nodeID, Kind: PreviewKindURL,
+		RunID: runID, NodeID: nodeID, Kind: models.PreviewPortKindURL,
 		SandboxName: sandboxName,
 		URL:         normalized, Label: strings.TrimSpace(label),
 		Healthy: true, RegisteredAt: time.Now(),
@@ -776,7 +777,7 @@ func (h *Host) PutPreviewPortForTest(runID, nodeID string, port int, label strin
 		return
 	}
 	rec := PreviewPort{
-		RunID: runID, NodeID: nodeID, Kind: PreviewKindPort,
+		RunID: runID, NodeID: nodeID, Kind: models.PreviewPortKindPort,
 		Port: port, Label: strings.TrimSpace(label),
 		ProxyURL: h.previewProxyURL(runID, nodeID, port), Healthy: true,
 		// Non-zero sentinel so PreviewKeepalivePID / AbortRun whitelist
@@ -832,7 +833,7 @@ func (h *Host) annotatePreviewTransport(p PreviewPort) PreviewPort {
 	if !h.previewDirect(p.RunID, p.NodeID) {
 		return p
 	}
-	p.Mode = string(PreviewModeDirect)
+	p.Mode = PreviewModeDirect
 	exp := h.previewExposer(p.SandboxName)
 	// A registration bound under another strategy waits for the next
 	// set_preview. Rows from before #1368 carry no strategy; only the

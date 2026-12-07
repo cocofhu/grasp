@@ -54,7 +54,7 @@ func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
 	}
 	inherited, _ := agents.Get("inherited-all")
 	selected, err := selectSoloConfiguration(configurations.db, agents.Effective(inherited), later.ID)
-	if err != nil || string(selected.AcpBackend) != later.Backend || selected.ModelBinding.ConfigurationID != later.ID {
+	if err != nil || string(selected.AcpBackend) != string(later.Backend) || selected.ModelBinding.ConfigurationID != later.ID {
 		t.Fatalf("later group not available through inherited defaults: %+v %v", selected, err)
 	}
 	// Editing the shared option takes effect for inheriting Agents only.
@@ -97,7 +97,7 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 	if env[runtime.EnvModelConfigurationID] != later.ID || env[runtime.EnvModelCredentialID] != key.ID || env[runtime.EnvACPBridgeModel] != "composer" {
 		t.Fatalf("execution did not use the selected group's route: %v", env)
 	}
-	if agent.ModelBinding.ConfigurationID != primary.ID || !agent.ModelBinding.AllConfigurations || string(agent.AcpBackend) != primary.Backend {
+	if agent.ModelBinding.ConfigurationID != primary.ID || !agent.ModelBinding.AllConfigurations || string(agent.AcpBackend) != string(primary.Backend) {
 		t.Fatal("execution changed the Agent's default binding")
 	}
 	if err := configurations.db.Create(&models.ReactConversation{RunID: "all-run", NodeID: "all-node", Iteration: 1}).Error; err != nil {
@@ -105,7 +105,7 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 	}
 	auxiliary, empty := "composer-fast", ""
 	choice, err := SetVisitModel(configurations.db, agent, "all-run", "all-node", 1, &later.ID, &auxiliary, &empty, nil)
-	if err != nil || choice.CurrentConfigurationID != later.ID || choice.CurrentModelID != auxiliary || string(choice.Backend) != later.Backend {
+	if err != nil || choice.CurrentConfigurationID != later.ID || choice.CurrentModelID != auxiliary || string(choice.Backend) != string(later.Backend) {
 		t.Fatalf("workflow visit cannot use a later dynamic group: %+v %v", choice, err)
 	}
 	invalid := "outside-model"

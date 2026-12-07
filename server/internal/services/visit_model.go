@@ -136,16 +136,16 @@ func acceptVisitSelection(db *gorm.DB, agent Agent, configurationID, modelID, ef
 		return "", "", "", models.AcpBackendUnset, modelNotInConfiguration()
 	}
 	configuration, err := NewModelConfigurationService(db).Get(selected.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != string(models.ModelRoutingStateActive) || configuration.Backend != strings.TrimSpace(string(selected.AcpBackend)) {
+	if err != nil || configuration.State != models.ModelRoutingStateActive || configuration.Backend != models.AcpBackend(strings.TrimSpace(string(selected.AcpBackend))) {
 		return "", "", "", models.AcpBackendUnset, configurationUnavailable()
 	}
 	modelID = strings.TrimSpace(modelID)
 	if modelID != "" && !modelrouting.AcceptsConfiguredModel(configuration.Binding, modelID) {
 		return "", "", "", models.AcpBackendUnset, modelNotInConfiguration()
 	}
-	if modelID != "" && configuration.Binding.Kind == string(models.ModelBindingConnection) {
+	if modelID != "" && configuration.Binding.Kind == models.ModelBindingConnection {
 		connection, connErr := NewModelConnectionService(db).Get(configuration.Binding.ConnectionID)
-		if connErr != nil || connection.State != string(models.ModelRoutingStateActive) || !modelrouting.ModelInCatalog(connection, modelID) {
+		if connErr != nil || connection.State != models.ModelRoutingStateActive || !modelrouting.ModelInCatalog(connection, modelID) {
 			return "", "", "", models.AcpBackendUnset, modelUnavailable()
 		}
 	}
@@ -156,7 +156,7 @@ func acceptVisitSelection(db *gorm.DB, agent Agent, configurationID, modelID, ef
 	if err := acceptVisitEffort(db, configuration, modelID, effort); err != nil {
 		return "", "", "", models.AcpBackendUnset, err
 	}
-	return configuration.ID, modelID, effort, models.AcpBackend(configuration.Backend), nil
+	return configuration.ID, modelID, effort, configuration.Backend, nil
 }
 
 func acceptVisitEffort(db *gorm.DB, configuration modelrouting.Configuration, modelID, effort string) error {
@@ -168,14 +168,14 @@ func acceptVisitEffort(db *gorm.DB, configuration modelrouting.Configuration, mo
 		id = strings.TrimSpace(configuration.Binding.ModelID)
 	}
 	var connection *modelrouting.Connection
-	if configuration.Binding.Kind == string(models.ModelBindingConnection) {
+	if configuration.Binding.Kind == models.ModelBindingConnection {
 		loaded, err := NewModelConnectionService(db).Get(configuration.Binding.ConnectionID)
-		if err != nil || loaded.State != string(models.ModelRoutingStateActive) {
+		if err != nil || loaded.State != models.ModelRoutingStateActive {
 			return reasoningEffortUnavailable()
 		}
 		connection = &loaded
 	}
-	for _, choice := range modelrouting.ReasoningEfforts(configuration.Backend, id, connection) {
+	for _, choice := range modelrouting.ReasoningEfforts(string(configuration.Backend), id, connection) {
 		if choice == effort {
 			return nil
 		}

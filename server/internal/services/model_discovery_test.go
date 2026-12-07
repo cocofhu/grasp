@@ -25,7 +25,7 @@ func discoveryFixture(t *testing.T, handler http.HandlerFunc, protocol, scheme, 
 	service := NewModelConnectionService(db)
 	connection, err := service.Create(modelrouting.Connection{
 		Name: "Discovery service", ProviderID: "custom", Protocol: protocol,
-		BaseURL: upstream.URL + prefix, CredentialID: key.ID, Auth: modelrouting.Auth{Scheme: scheme},
+		BaseURL: upstream.URL + prefix, CredentialID: key.ID, Auth: modelrouting.Auth{Scheme: modelrouting.AuthScheme(scheme)},
 		Models: []modelrouting.Model{{ID: "saved-only", Name: "Existing", Source: "manual"}},
 	})
 	if err != nil {

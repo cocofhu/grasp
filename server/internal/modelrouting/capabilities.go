@@ -14,7 +14,7 @@ type Evidence struct {
 }
 
 type Capability struct {
-	ToolID            string     `json:"toolId"`
+	ToolID            Backend    `json:"toolId"`
 	Modes             []string   `json:"modes"`
 	Protocols         []string   `json:"protocols"`
 	Transport         string     `json:"transport"`
@@ -31,14 +31,14 @@ type Capability struct {
 func Capabilities() []Capability {
 	all := []string{ProtocolChat, ProtocolResponses, ProtocolAnthropic}
 	capabilities := []Capability{
-		{ToolID: BackendCursor, Modes: []string{BindingPlatform}, Protocols: []string{}, Transport: "sdk", VersionConstraint: "@cursor/sdk 1.4.2", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "reviewed-client", URL: "https://www.npmjs.com/package/@cursor/sdk/v/1.4.2"}}},
-		{ToolID: BackendTrae, Modes: []string{BindingPlatform}, Protocols: []string{}, Transport: "acp", VersionConstraint: "1.x", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://docs.trae.cn/cli_agent-client-protocol"}}},
-		{ToolID: BackendClaudeCode, Modes: []string{BindingPlatform, BindingConnection}, Protocols: []string{ProtocolAnthropic}, Transport: "stream-json", VersionConstraint: "deployed CLI", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://code.claude.com/docs/en/llm-gateway-connect"}}},
-		{ToolID: BackendCodeBuddy, Modes: []string{BindingPlatform, BindingConnection}, Protocols: []string{ProtocolChat}, Transport: "stream-json", VersionConstraint: "deployed CLI", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://www.codebuddy.cn/docs/cli/models"}, {Kind: "tool-documentation", URL: "https://www.codebuddy.cn/docs/cli/env-vars"}, {Kind: "reviewed-client", URL: "https://www.npmjs.com/package/@tencent-ai/codebuddy-code/v/2.162.0"}}},
-		{ToolID: BackendOpenCode, Modes: []string{BindingPlatform, BindingConnection}, Protocols: all, Transport: "exec-json", VersionConstraint: "deployed CLI", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://opencode.ai/docs/providers/#opencode-zen"}, {Kind: "tool-documentation", URL: "https://opencode.ai/docs/providers/#custom-provider"}}},
-		{ToolID: BackendCodex, Modes: []string{BindingPlatform, BindingConnection}, Protocols: []string{ProtocolResponses}, Transport: "app-server", VersionConstraint: "deployed CLI", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://learn.chatgpt.com/docs/config-file/config-advanced"}}},
-		{ToolID: BackendDeepSeekHarness, Modes: []string{BindingPlatform, BindingConnection}, Protocols: all, Transport: "acp", VersionConstraint: "0.2.1-rc.2", AdapterState: "existing", Verification: "not-run", RouteProfiles: []string{"deepseek-native"}, Evidence: []Evidence{{Kind: "official-source", URL: "https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/packages/llm/llm-deepseek/src/config.ts"}, {Kind: "official-source", URL: "https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/packages/llm/llm-pi-ai/README.md"}}},
-		{ToolID: BackendKimiCode, Modes: []string{BindingPlatform}, Protocols: []string{}, Transport: "acp", VersionConstraint: "2.4.0", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://www.kimi.com/code/docs/en/kimi-code-cli/configuration/config-files"}, {Kind: "tool-documentation", URL: "https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-acp"}}},
+		{ToolID: BackendCursor, Modes: []string{string(BindingPlatform)}, Protocols: []string{}, Transport: "sdk", VersionConstraint: "@cursor/sdk 1.4.2", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "reviewed-client", URL: "https://www.npmjs.com/package/@cursor/sdk/v/1.4.2"}}},
+		{ToolID: BackendTrae, Modes: []string{string(BindingPlatform)}, Protocols: []string{}, Transport: "acp", VersionConstraint: "1.x", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://docs.trae.cn/cli_agent-client-protocol"}}},
+		{ToolID: BackendClaudeCode, Modes: []string{string(BindingPlatform), string(BindingConnection)}, Protocols: []string{ProtocolAnthropic}, Transport: "stream-json", VersionConstraint: "deployed CLI", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://code.claude.com/docs/en/llm-gateway-connect"}}},
+		{ToolID: BackendCodeBuddy, Modes: []string{string(BindingPlatform), string(BindingConnection)}, Protocols: []string{ProtocolChat}, Transport: "stream-json", VersionConstraint: "deployed CLI", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://www.codebuddy.cn/docs/cli/models"}, {Kind: "tool-documentation", URL: "https://www.codebuddy.cn/docs/cli/env-vars"}, {Kind: "reviewed-client", URL: "https://www.npmjs.com/package/@tencent-ai/codebuddy-code/v/2.162.0"}}},
+		{ToolID: BackendOpenCode, Modes: []string{string(BindingPlatform), string(BindingConnection)}, Protocols: all, Transport: "exec-json", VersionConstraint: "deployed CLI", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://opencode.ai/docs/providers/#opencode-zen"}, {Kind: "tool-documentation", URL: "https://opencode.ai/docs/providers/#custom-provider"}}},
+		{ToolID: BackendCodex, Modes: []string{string(BindingPlatform), string(BindingConnection)}, Protocols: []string{ProtocolResponses}, Transport: "app-server", VersionConstraint: "deployed CLI", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://learn.chatgpt.com/docs/config-file/config-advanced"}}},
+		{ToolID: BackendDeepSeekHarness, Modes: []string{string(BindingPlatform), string(BindingConnection)}, Protocols: all, Transport: "acp", VersionConstraint: "0.2.1-rc.2", AdapterState: "existing", Verification: "not-run", RouteProfiles: []string{"deepseek-native"}, Evidence: []Evidence{{Kind: "official-source", URL: "https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/packages/llm/llm-deepseek/src/config.ts"}, {Kind: "official-source", URL: "https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/packages/llm/llm-pi-ai/README.md"}}},
+		{ToolID: BackendKimiCode, Modes: []string{string(BindingPlatform)}, Protocols: []string{}, Transport: "acp", VersionConstraint: "2.4.0", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://www.kimi.com/code/docs/en/kimi-code-cli/configuration/config-files"}, {Kind: "tool-documentation", URL: "https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-acp"}}},
 	}
 	for i := range capabilities {
 		switch capabilities[i].ToolID {
@@ -60,7 +60,7 @@ func Capabilities() []Capability {
 // PlatformSites lists the sites a platform credential may target, in the
 // values the runtime site env keys accept. Nil means the tool has one site.
 func PlatformSites(backend string) []string {
-	switch strings.TrimSpace(backend) {
+	switch Backend(strings.TrimSpace(backend)) {
 	case BackendCodeBuddy:
 		return []string{"public", "internal", "ioa"}
 	case BackendTrae, BackendKimiCode:
@@ -70,8 +70,9 @@ func PlatformSites(backend string) []string {
 }
 
 func CapabilityFor(backend string) (Capability, bool) {
+	tool := Backend(strings.TrimSpace(backend))
 	for _, capability := range Capabilities() {
-		if capability.ToolID == strings.TrimSpace(backend) {
+		if capability.ToolID == tool {
 			return capability, true
 		}
 	}
@@ -89,9 +90,10 @@ func ValidateBinding(backend string, binding Binding, connection *Connection) er
 	if !ok {
 		return fmt.Errorf("unknown coding tool %q", backend)
 	}
+	tool := Backend(backend)
 	allowed := false
 	for _, mode := range capability.Modes {
-		if mode == binding.Kind {
+		if mode == string(binding.Kind) {
 			allowed = true
 		}
 	}
@@ -112,14 +114,14 @@ func ValidateBinding(backend string, binding Binding, connection *Connection) er
 			return fmt.Errorf("unsupported %s site %q", backend, site)
 		}
 		if len(binding.ToolSettings.ModelEfforts) != 0 {
-			if backend != BackendOpenCode {
+			if tool != BackendOpenCode {
 				return fmt.Errorf("reasoning effort is only available for OpenCode")
 			}
 			if err := validateOpenCodeEfforts(binding); err != nil {
 				return err
 			}
 		}
-		if backend == BackendOpenCode {
+		if tool == BackendOpenCode {
 			if err := validateOpenCodePlatformModels(binding); err != nil {
 				return err
 			}
@@ -143,7 +145,7 @@ func ValidateBinding(backend string, binding Binding, connection *Connection) er
 	}
 	scheme := connection.Auth.Scheme
 	if connection.Protocol == ProtocolAnthropic {
-		if scheme != AuthAPIKey && !(backend == BackendClaudeCode && scheme == AuthBearer) {
+		if scheme != AuthAPIKey && !(tool == BackendClaudeCode && scheme == AuthBearer) {
 			return fmt.Errorf("unsupported authentication for Anthropic Messages")
 		}
 	} else if scheme != AuthBearer {
@@ -154,7 +156,7 @@ func ValidateBinding(backend string, binding Binding, connection *Connection) er
 	}
 	profile := binding.ToolSettings.RouteProfile
 	if profile != "" {
-		if backend != BackendDeepSeekHarness || profile != "deepseek-native" || connection.ProviderID != deepSeekProviderID || connection.Protocol != ProtocolAnthropic || strings.TrimRight(connection.BaseURL, "/") != "https://api.deepseek.com/anthropic" || scheme != AuthAPIKey {
+		if tool != BackendDeepSeekHarness || profile != "deepseek-native" || connection.ProviderID != deepSeekProviderID || connection.Protocol != ProtocolAnthropic || strings.TrimRight(connection.BaseURL, "/") != "https://api.deepseek.com/anthropic" || scheme != AuthAPIKey {
 			return fmt.Errorf("unsupported native model route")
 		}
 	}
@@ -173,7 +175,7 @@ func ValidateBinding(backend string, binding Binding, connection *Connection) er
 		return fmt.Errorf("main role must match modelId")
 	}
 	if len(binding.ToolSettings.ModelEfforts) != 0 {
-		if backend != BackendOpenCode {
+		if tool != BackendOpenCode {
 			return fmt.Errorf("reasoning effort is only available for OpenCode")
 		}
 		if err := validateOpenCodeEfforts(binding); err != nil {

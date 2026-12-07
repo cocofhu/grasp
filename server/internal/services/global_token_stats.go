@@ -175,8 +175,8 @@ type globalTokenUsageRow struct {
 	nodeID       string
 	nodeType     string
 	threadID     string
-	source       string
-	status       string
+	source       models.TokenLedgerSource
+	status       models.TokenLedgerStatus
 	phase        string
 	// cost is filled after model rebucketing; priced=false when unpriced.
 	cost   float64
@@ -528,10 +528,10 @@ func narrowGlobalRowByModel(row *globalTokenUsageRow, modelKey string, unknownAl
 }
 
 func filterGlobalRowUsage(row globalTokenUsageRow, q GlobalTokenStatsQuery, source GlobalTokenStatsSource, modelKey, unknownAlias string) (models.TokenUsage, bool) {
-	if source != GlobalTokenStatsSourceAll && row.source != string(source) {
+	if source != GlobalTokenStatsSourceAll && row.source != models.TokenLedgerSource(source) {
 		return models.TokenUsage{}, false
 	}
-	if st := strings.TrimSpace(q.Status); st != "" && row.status != st {
+	if st := strings.TrimSpace(q.Status); st != "" && row.status != models.TokenLedgerStatus(st) {
 		return models.TokenUsage{}, false
 	}
 	if ph := strings.TrimSpace(q.Phase); ph != "" && orDefault(row.phase, string(models.TokenLedgerPhaseProduction)) != ph {
@@ -730,7 +730,7 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 			agg.unpricedTot += total
 		}
 
-		if row.source == string(models.TokenLedgerSourceSolo) {
+		if row.source == models.TokenLedgerSourceSolo {
 			agg.soloTot += total
 		} else {
 			agg.workflowTot += total
@@ -739,8 +739,8 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 			agg.threadSet[row.threadID] = struct{}{}
 		}
 
-		namedAddTo(agg.sources, orDefault(row.source, string(models.TokenLedgerSourceWorkflow)), row)
-		namedAddTo(agg.statuses, orDefault(row.status, string(models.TokenLedgerStatusOK)), row)
+		namedAddTo(agg.sources, orDefault(string(row.source), string(models.TokenLedgerSourceWorkflow)), row)
+		namedAddTo(agg.statuses, orDefault(string(row.status), string(models.TokenLedgerStatusOK)), row)
 		namedAddTo(agg.phases, orDefault(row.phase, string(models.TokenLedgerPhaseProduction)), row)
 		if row.nodeType != "" {
 			namedAddTo(agg.nodeTypes, row.nodeType, row)
@@ -748,7 +748,7 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 
 		addTreeRow(agg.tree, row)
 
-		if row.source == string(models.TokenLedgerSourceWorkflow) && row.workflowID != "" {
+		if row.source == models.TokenLedgerSourceWorkflow && row.workflowID != "" {
 			wa := agg.workflows[row.workflowID]
 			if wa == nil {
 				wa = &globalWorkflowAgg{}
@@ -790,10 +790,10 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 			if row.nodeID != "" {
 				ra.nodes[row.nodeID] = struct{}{}
 			}
-			if row.status == string(models.TokenLedgerStatusFailed) {
+			if row.status == models.TokenLedgerStatusFailed {
 				ra.failed = true
 			}
-			if row.status == string(models.TokenLedgerStatusCancelled) {
+			if row.status == models.TokenLedgerStatusCancelled {
 				ra.cancelled = true
 			}
 			if row.ts.Before(ra.firstAt) {
@@ -854,8 +854,8 @@ func orDefault(v, def string) string {
 	return v
 }
 
-func isFailedStatus(s string) bool {
-	return s == string(models.TokenLedgerStatusFailed) || s == string(models.TokenLedgerStatusCancelled)
+func isFailedStatus(s models.TokenLedgerStatus) bool {
+	return s == models.TokenLedgerStatusFailed || s == models.TokenLedgerStatusCancelled
 }
 
 func namedAddTo(m map[string]*namedAgg, key string, row globalTokenUsageRow) {
@@ -870,7 +870,7 @@ func namedAddTo(m map[string]*namedAgg, key string, row globalTokenUsageRow) {
 func addTreeRow(p *treeAgg, row globalTokenUsageRow) {
 	total := row.usage.Total()
 	var mid *treeAgg
-	if row.source == string(models.TokenLedgerSourceSolo) {
+	if row.source == models.TokenLedgerSourceSolo {
 		mid = p.child("_solo", "Solo", "solo")
 	} else {
 		wfKey := orDefault(row.workflowID, "_unknown")
@@ -878,7 +878,7 @@ func addTreeRow(p *treeAgg, row globalTokenUsageRow) {
 	}
 	mid.total += total
 	mid.cost += row.cost
-	if row.source == string(models.TokenLedgerSourceWorkflow) || row.source == "" {
+	if row.source == models.TokenLedgerSourceWorkflow || string(row.source) == "" {
 		nt := orDefault(row.nodeType, "unknown")
 		leaf := mid.child(nt, nt, "nodeType")
 		leaf.total += total
@@ -931,13 +931,13 @@ func namedBucketsFromAgg(m map[string]*namedAgg, names map[string]string) []Glob
 	return out
 }
 
-func addUsageToBucket(b *tokenBucketAgg, u models.TokenUsage, source string) {
+func addUsageToBucket(b *tokenBucketAgg, u models.TokenUsage, source models.TokenLedgerSource) {
 	b.input += u.InputTokens
 	b.output += u.OutputTokens
 	b.cacheRead += u.CacheReadTokens
 	b.cacheWrite += u.CacheWriteTokens
 	tot := u.Total()
-	if source == string(models.TokenLedgerSourceSolo) {
+	if source == models.TokenLedgerSourceSolo {
 		b.solo += tot
 	} else {
 		b.workflow += tot
