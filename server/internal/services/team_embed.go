@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,8 @@ import (
 	"path"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/codehosting"
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -90,6 +93,13 @@ func loadTeamAgentTemplate(embedName string, l lang.Tag) (Agent, error) {
 	if err != nil {
 		return Agent{}, err
 	}
+	if embedName == "DeliverAgent" {
+		for i := range files {
+			if files[i].Path == "skills/git-mr/SKILL.md" {
+				files[i].Content = deliverySkill(files[i].Content, l)
+			}
+		}
+	}
 	env := map[string]string{}
 	for k, v := range cfg.Env {
 		env[k] = v
@@ -112,6 +122,17 @@ func loadTeamAgentTemplate(embedName string, l lang.Tag) (Agent, error) {
 		Layout:       layout,
 		Capabilities: cfg.Capabilities,
 	}, nil
+}
+
+func deliverySkill(template string, l lang.Tag) string {
+	providers := codehosting.Builtins()
+	gitLab, _ := providers.Lookup(hostingapi.GitLab)
+	gitHub, _ := providers.Lookup(hostingapi.GitHub)
+	ctx := context.Background()
+	return strings.NewReplacer(
+		"{{deliver-gitlab}}", gitLab.DeliveryInstructions(ctx, l),
+		"{{deliver-github}}", gitHub.DeliveryInstructions(ctx, l),
+	).Replace(template)
 }
 
 // ApplyCreateTemplate overlays an embedded role pack onto a new Agent.

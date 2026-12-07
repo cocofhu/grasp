@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -18,9 +19,12 @@ import (
 type GitHubReferences interface {
 	Exact(ctx context.Context, target GitHubTarget, token string) (GitHubItem, error)
 	ExactDiscussion(ctx context.Context, target GitHubTarget, token string) (GitHubItem, error)
-	Search(ctx context.Context, request GitHubSearchRequest) (GitHubSearchResult, error)
-	SearchDiscussions(ctx context.Context, request GitHubSearchRequest) (GitHubSearchResult, error)
+	Search(ctx context.Context, request GitHubSearchRequest, tokenOf GitHubTokenResolver) (GitHubSearchResult, error)
+	SearchDiscussions(ctx context.Context, request GitHubSearchRequest, tokenOf GitHubTokenResolver) (GitHubSearchResult, error)
 }
+
+// GitHubTokenResolver supplies a repository credential lazily to the client.
+type GitHubTokenResolver func(GitHubRepository) string
 
 const GitHubDiscussionPath = "discussions"
 
@@ -121,12 +125,11 @@ type GitHubItem struct {
 
 // GitHubSearchRequest is one picker query against the session's repositories.
 type GitHubSearchRequest struct {
-	Query   string
-	Kinds   []string
-	State   string
-	Page    int
-	Repos   []GitHubRepository
-	TokenOf func(GitHubRepository) string
+	Query string
+	Kinds []string
+	State string
+	Page  int
+	Repos []GitHubRepository
 }
 
 type GitHubSearchResult struct {
@@ -169,4 +172,44 @@ func GitHubAccessDenied(err error) bool {
 		return true
 	} //exhaustive:ignore Only these GitHub errors classify the reference as denied.
 	return false
+}
+
+// PickGitHubToken uses the first exact repository match, then the first
+// host-wide github.com credential, for reference reads.
+func PickGitHubToken(credentials []GitCredential, owner, repo string) string {
+	hostToken := ""
+	for _, c := range credentials {
+		if c.Kind != CredentialGitHubHTTPS {
+			continue
+		}
+		host, path := githubScope(c.Scope)
+		if host != "github.com" {
+			continue
+		}
+		if path == "" {
+			if hostToken == "" {
+				hostToken = c.Secret
+			}
+			continue
+		}
+		if strings.EqualFold(path, owner+"/"+repo) {
+			return c.Secret
+		}
+	}
+	return hostToken
+}
+
+func githubScope(scope string) (host, path string) {
+	scope = strings.TrimSpace(scope)
+	if scope == "" {
+		return "github.com", ""
+	}
+	if !strings.Contains(scope, "://") {
+		return strings.ToLower(scope), ""
+	}
+	u, err := url.Parse(scope)
+	if err != nil {
+		return "", ""
+	}
+	return strings.ToLower(u.Host), strings.TrimSuffix(strings.Trim(u.Path, "/"), ".git")
 }

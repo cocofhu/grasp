@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/cocofhu/grasp/internal/codehosting"
 	"net/http"
 	"regexp"
 	"strings"
@@ -18,13 +19,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
-)
-
-const (
-	gitCredentialProviderAliasGitHub = "github"
-	gitCredentialProviderAliasGh     = "gh"
-	gitCredentialProviderAliasGitlab = "gitlab"
-	gitCredentialProviderAliasGlab   = "glab"
 )
 
 var credentialEnvKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -179,12 +173,7 @@ func defaultCredentialEnvKey(in CredentialInput) string {
 	case models.CredentialTypeAI:
 		return envauth.ToolCredentialEnvKey(p)
 	case models.CredentialTypeGit:
-		switch p {
-		case gitCredentialProviderAliasGitHub, gitCredentialProviderAliasGh:
-			return envauth.EnvGitHubToken
-		case gitCredentialProviderAliasGitlab, gitCredentialProviderAliasGlab:
-			return envauth.EnvGitLabToken
-		}
+		return codehosting.Builtins().CredentialEnv(p)
 	case models.CredentialTypeSSH:
 		return envauth.EnvGitSSHPrivateKey
 	} //exhaustive:ignore Only these credential types can supply a built-in environment key.
@@ -661,7 +650,7 @@ func (s *CredentialService) ResolveGitValue(id string) (runtime.GitCredentialVal
 	}
 	if row.Purpose == models.CredentialPurposeGit {
 		var err error
-		value.Host, err = models.NormalizeGitCredentialHost(row.Provider, row.Host)
+		value.Host, err = codehosting.CredentialOrigin(context.Background(), row.Provider, row.Host)
 		if err != nil {
 			return runtime.GitCredentialValue{}, false
 		}

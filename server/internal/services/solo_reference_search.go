@@ -61,14 +61,14 @@ func (s *SoloService) searchGitHubReferences(ctx context.Context, scope refapi.S
 		return t
 	}
 	req := hostingapi.GitHubSearchRequest{
-		Query: q.Query, Kinds: q.Kinds, State: q.State, Page: q.Page, Repos: hostingapi.GitHubRepositories(scope.Repos), TokenOf: tokenOf,
+		Query: q.Query, Kinds: q.Kinds, State: q.State, Page: q.Page, Repos: hostingapi.GitHubRepositories(scope.Repos),
 	}
 	client := s.githubClient()
 	search := client.Search
 	if discussion {
 		search = client.SearchDiscussions
 	}
-	found, err := search(ctx, req)
+	found, err := search(ctx, req, tokenOf)
 	if err != nil {
 		failure := &ReferenceSearchError{Code: apperr.GitHubFailed, Message: err.Error(), Reason: githubErrUpstream}
 		if ge, ok := err.(*hostingapi.GitHubError); ok {

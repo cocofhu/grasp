@@ -1,0 +1,1 @@
+   - GitLab（远端为 gitlab.com 或 `GITLAB_URL` 主机）：先 `glab mr list --source-branch <源> --target-branch <目标> --state opened` 查已有单，命中则复用；没有再 `glab mr create --source-branch <源> --target-branch <目标> --fill --yes`

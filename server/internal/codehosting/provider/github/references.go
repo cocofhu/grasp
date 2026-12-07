@@ -302,9 +302,8 @@ func wantKinds(kinds []string) map[models.ReferenceKind]bool {
 // Search: an exact target is one GET; an empty query for both kinds lists
 // recently updated items without search quota; otherwise one page of the
 // search API. Counts come with the first page only.
-func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest) (githubSearchResult, error) {
+func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest, tokenOf api.GitHubTokenResolver) (githubSearchResult, error) {
 	want := wantKinds(req.Kinds)
-	tokenOf := req.TokenOf
 	if tokenOf == nil {
 		tokenOf = func(githubRepo) string { return "" }
 	}

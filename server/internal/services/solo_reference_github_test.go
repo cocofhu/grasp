@@ -1,6 +1,7 @@
 package services
 
 import (
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"strings"
 	"testing"
 
@@ -18,13 +19,13 @@ func TestPickGitHubToken(t *testing.T) {
 		{Kind: sandbox.RepoCredentialGitHubHTTPS, Scope: "https://github.com/acme/web.git", Secret: "repo"},
 		{Kind: sandbox.RepoCredentialGitHubHTTPS, Scope: "://bad", Secret: "bad"},
 	}
-	if got := pickGitHubToken(creds, "ACME", "Web"); got != "repo" {
+	if got := hostingapi.PickGitHubToken(creds, "ACME", "Web"); got != "repo" {
 		t.Fatalf("repo scope: %q", got)
 	}
-	if got := pickGitHubToken(creds, "acme", "api"); got != "host" {
+	if got := hostingapi.PickGitHubToken(creds, "acme", "api"); got != "host" {
 		t.Fatalf("host scope: %q", got)
 	}
-	if got := pickGitHubToken(nil, "a", "b"); got != "" {
+	if got := hostingapi.PickGitHubToken(nil, "a", "b"); got != "" {
 		t.Fatalf("anonymous: %q", got)
 	}
 }

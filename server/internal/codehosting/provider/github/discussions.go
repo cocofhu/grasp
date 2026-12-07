@@ -92,7 +92,7 @@ func (c *githubRefClient) ExactDiscussion(ctx context.Context, target githubTarg
 	return data.Repository.Discussion.item(target), nil
 }
 
-func (c *githubRefClient) SearchDiscussions(ctx context.Context, req githubSearchRequest) (githubSearchResult, error) {
+func (c *githubRefClient) SearchDiscussions(ctx context.Context, req githubSearchRequest, tokenOf api.GitHubTokenResolver) (githubSearchResult, error) {
 	res := githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceNone)}
 	var defaultRepo *githubRepo
 	if len(req.Repos) == 1 {
@@ -103,7 +103,7 @@ func (c *githubRefClient) SearchDiscussions(ctx context.Context, req githubSearc
 		return res, nil
 	}
 	if target, ok := api.ParseGitHubTarget(req.Query, defaultRepo); ok {
-		token := req.TokenOf(githubRepo{Owner: target.Owner, Repo: target.Repo})
+		token := tokenOf(githubRepo{Owner: target.Owner, Repo: target.Repo})
 		if token == "" {
 			res.Hint = referenceHintDiscussionCredential
 			return res, nil
@@ -128,7 +128,7 @@ func (c *githubRefClient) SearchDiscussions(ctx context.Context, req githubSearc
 	}
 	groups := map[string][]githubRepo{}
 	for _, repo := range req.Repos {
-		if token := req.TokenOf(repo); token != "" {
+		if token := tokenOf(repo); token != "" {
 			groups[token] = append(groups[token], repo)
 		}
 	}

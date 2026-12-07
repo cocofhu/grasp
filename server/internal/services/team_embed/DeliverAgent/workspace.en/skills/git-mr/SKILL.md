@@ -19,8 +19,8 @@ This skill adds the delivery Agent's version control conventions for a multi-rep
 2. Confirm the working branch is on the remote: `git status` and `git log origin/<working branch>..HEAD` show no unpushed commits; if there are some, `git push -u origin HEAD`
 3. Align with the target branch: after `git fetch origin <target branch>`, merge it into the working branch (merge or rebase both work), resolve conflicts one by one, then commit and push
 4. Create or reuse the merge request:
-   - GitLab (the remote is gitlab.com or the `GITLAB_URL` host): first `glab mr list --source-branch <source> --target-branch <target> --state opened` for an existing one, and reuse it on a hit; otherwise `glab mr create --source-branch <source> --target-branch <target> --fill --yes`
-   - GitHub (the remote is github.com or the `GITHUB_URL` host): first `gh pr list --base <target> --head <source> --state open`, otherwise `gh pr create --base <target> --head <source> --fill`
+{{deliver-gitlab}}
+{{deliver-github}}
    - When create reports already exists / No commits between or a similar idempotent error, do not fail right away: query open or merged ones and report truthfully
    - When the provider does not support automatic creation, do not pretend one was created
 5. Call `set_merge_request` with one entry per changed repository: `repo`, `sourceBranch`, `targetBranch`, `provider` (github|gitlab|other), `state`, `url`, `note`

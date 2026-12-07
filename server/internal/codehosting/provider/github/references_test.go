@@ -98,20 +98,20 @@ func TestGitHubDiscussionSearchUsesGraphQLAndRepositoryCredentials(t *testing.T)
 	}
 	client := NewReferenceClient(upstream.URL, upstream.Client())
 	ctx := context.Background()
-	req := githubSearchRequest{Repos: []githubRepo{{Owner: "acme", Repo: "web"}}, Query: "release decision", State: "open",
-		TokenOf: func(githubRepo) string { return "repo-token" }}
-	found, err := client.SearchDiscussions(ctx, req)
+	req := githubSearchRequest{Repos: []githubRepo{{Owner: "acme", Repo: "web"}}, Query: "release decision", State: "open"}
+	tokenOf := func(githubRepo) string { return "repo-token" }
+	found, err := client.SearchDiscussions(ctx, req, tokenOf)
 	if err != nil || len(found.Items) != 1 || found.Items[0].Kind != models.ReferenceKindGitHubDiscussion ||
 		found.Items[0].Comments != 2 || found.Total == nil || *found.Total != 23 || found.NextPage != 2 {
 		t.Fatalf("discussion search: %+v %v", found, err)
 	}
 	req.Query = "https://github.com/acme/web/discussions/42"
-	found, err = client.SearchDiscussions(ctx, req)
+	found, err = client.SearchDiscussions(ctx, req, tokenOf)
 	if err != nil || found.Source != "exact" || len(found.Items) != 1 || found.Items[0].URL != req.Query || found.Items[0].State != "closed" {
 		t.Fatalf("discussion lookup: %+v %v", found, err)
 	}
-	req.TokenOf = func(githubRepo) string { return "" }
-	found, err = client.SearchDiscussions(ctx, req)
+	tokenOf = func(githubRepo) string { return "" }
+	found, err = client.SearchDiscussions(ctx, req, tokenOf)
 	if err != nil || len(found.Items) != 0 || found.Hint == "" || fake.Count("/graphql") != 2 {
 		t.Fatalf("unbound credential: %+v %v", found, err)
 	}
@@ -224,60 +224,60 @@ func TestGitHubSearchModes(t *testing.T) {
 	ctx := context.Background()
 	web := []githubRepo{{"acme", "web"}}
 
-	res, err := c.Search(ctx, githubSearchRequest{Query: "#3", Repos: web})
+	res, err := c.Search(ctx, githubSearchRequest{Query: "#3", Repos: web}, nil)
 	if err != nil || res.Source != "exact" || len(res.Items) != 1 || *res.Total != 1 {
 		t.Fatalf("exact #n: %+v %v", res, err)
 	}
-	res, _ = c.Search(ctx, githubSearchRequest{Query: "acme/web#3", Kinds: []string{string(models.ReferenceKindGitHubPR)}})
+	res, _ = c.Search(ctx, githubSearchRequest{Query: "acme/web#3", Kinds: []string{string(models.ReferenceKindGitHubPR)}}, nil)
 	if len(res.Items) != 0 {
 		t.Fatal("exact target filtered by kind")
 	}
-	if _, err := c.Search(ctx, githubSearchRequest{Query: "acme/secret#1"}); api.GitHubErrorCode(err) != githubErrNotFound {
+	if _, err := c.Search(ctx, githubSearchRequest{Query: "acme/secret#1"}, nil); api.GitHubErrorCode(err) != githubErrNotFound {
 		t.Fatalf("exact error: %v", err)
 	}
-	if res, _ := c.Search(ctx, githubSearchRequest{Query: "bug"}); res.Source != "none" || res.Hint == "" {
+	if res, _ := c.Search(ctx, githubSearchRequest{Query: "bug"}, nil); res.Source != "none" || res.Hint == "" {
 		t.Fatalf("no repos: %+v", res)
 	}
-	res, err = c.Search(ctx, githubSearchRequest{Repos: []githubRepo{{"acme", "web"}, {"acme", "api"}}})
+	res, err = c.Search(ctx, githubSearchRequest{Repos: []githubRepo{{"acme", "web"}, {"acme", "api"}}}, nil)
 	if err != nil || res.Source != "recent" || len(res.Items) != 3 || res.Items[0].Title != "API" {
 		t.Fatalf("recent: %+v %v", res, err)
 	}
-	if res, _ := c.Search(ctx, githubSearchRequest{Query: "x", Repos: web}); res.Hint == "" || len(res.Items) != 0 {
+	if res, _ := c.Search(ctx, githubSearchRequest{Query: "x", Repos: web}, nil); res.Hint == "" || len(res.Items) != 0 {
 		t.Fatalf("short query: %+v", res)
 	}
-	if _, err := c.Search(ctx, githubSearchRequest{Query: "repo:a/b x", Repos: web}); api.GitHubErrorCode(err) != githubErrInvalid {
+	if _, err := c.Search(ctx, githubSearchRequest{Query: "repo:a/b x", Repos: web}, nil); api.GitHubErrorCode(err) != githubErrInvalid {
 		t.Fatalf("scope qualifier: %v", err)
 	}
-	if _, err := c.Search(ctx, githubSearchRequest{Query: "bug", Repos: web, Page: 6}); api.GitHubErrorCode(err) != githubErrInvalid {
+	if _, err := c.Search(ctx, githubSearchRequest{Query: "bug", Repos: web, Page: 6}, nil); api.GitHubErrorCode(err) != githubErrInvalid {
 		t.Fatalf("depth: %v", err)
 	}
 
-	res, err = c.Search(ctx, githubSearchRequest{Query: "bug", Repos: web, Kinds: []string{string(models.ReferenceKindGitHubPR)}, TokenOf: func(githubRepo) string { return "t" }})
+	res, err = c.Search(ctx, githubSearchRequest{Query: "bug", Repos: web, Kinds: []string{string(models.ReferenceKindGitHubPR)}}, func(githubRepo) string { return "t" })
 	if err != nil || res.Source != "search" || len(res.Items) != 1 || res.Items[0].Number != 9 || res.NextPage != 2 || res.RateLimit == nil || res.RateLimit.Remaining != 29 {
 		t.Fatalf("search: %+v %v", res, err)
 	}
 	if q := f.Queries[len(f.Queries)-1]; q != "repo:acme/web is:open is:pr bug" {
 		t.Fatalf("query: %q", q)
 	}
-	res, _ = c.Search(ctx, githubSearchRequest{Query: "is:closed", Repos: web, State: "all", Kinds: []string{string(models.ReferenceKindGitHubIssue)}, Page: 3})
+	res, _ = c.Search(ctx, githubSearchRequest{Query: "is:closed", Repos: web, State: "all", Kinds: []string{string(models.ReferenceKindGitHubIssue)}, Page: 3}, nil)
 	if q := f.Queries[len(f.Queries)-1]; q != "repo:acme/web is:issue is:closed" || res.NextPage != 0 {
 		t.Fatalf("qualifier-only query: %q next=%d", q, res.NextPage)
 	}
 	f.Mu.Lock()
 	f.SearchRL = "1"
 	f.Mu.Unlock()
-	_, _ = c.Search(ctx, githubSearchRequest{Query: "again", Repos: web})
-	if _, err := c.Search(ctx, githubSearchRequest{Query: "reserve", Repos: web}); api.GitHubErrorCode(err) != githubErrRateLimited {
+	_, _ = c.Search(ctx, githubSearchRequest{Query: "again", Repos: web}, nil)
+	if _, err := c.Search(ctx, githubSearchRequest{Query: "reserve", Repos: web}, nil); api.GitHubErrorCode(err) != githubErrRateLimited {
 		t.Fatalf("reserve guard: %v", err)
 	}
 	f.Mu.Lock()
 	f.Handler = func(w http.ResponseWriter, r *http.Request) bool { w.WriteHeader(500); return true }
 	f.Mu.Unlock()
 	c2 := NewReferenceClient(srv.URL, srv.Client())
-	if _, err := c2.Search(ctx, githubSearchRequest{Repos: web}); err == nil {
+	if _, err := c2.Search(ctx, githubSearchRequest{Repos: web}, nil); err == nil {
 		t.Fatal("recent error")
 	}
-	if _, err := c2.Search(ctx, githubSearchRequest{Query: "bug", Repos: web}); err == nil {
+	if _, err := c2.Search(ctx, githubSearchRequest{Query: "bug", Repos: web}, nil); err == nil {
 		t.Fatal("search error")
 	}
 }
@@ -369,7 +369,7 @@ func TestGitHubSearchCountsAndRecentPaging(t *testing.T) {
 		return s(res.Counts.Issue) + "/" + s(res.Counts.PR)
 	}
 
-	res, err := c.Search(ctx, githubSearchRequest{Repos: web, State: "open"})
+	res, err := c.Search(ctx, githubSearchRequest{Repos: web, State: "open"}, nil)
 	if err != nil || res.Source != "recent" || countsOf(res) != "6/5" || res.NextPage != 0 || len(res.Items) != 2 {
 		t.Fatalf("recent open: %+v %v", res, err)
 	}
@@ -382,11 +382,11 @@ func TestGitHubSearchCountsAndRecentPaging(t *testing.T) {
 	}
 
 	reset()
-	if _, err := c.Search(ctx, githubSearchRequest{Repos: web, State: "open"}); err != nil || len(lists)+len(counted) != 0 {
+	if _, err := c.Search(ctx, githubSearchRequest{Repos: web, State: "open"}, nil); err != nil || len(lists)+len(counted) != 0 {
 		t.Fatalf("cached within ttl: %q %q %v", lists, counted, err)
 	}
 
-	res, _ = c.Search(ctx, githubSearchRequest{Repos: web, State: "all"})
+	res, _ = c.Search(ctx, githubSearchRequest{Repos: web, State: "all"}, nil)
 	sort.Strings(counted)
 	if countsOf(res) != "16/15" || strings.Join(counted, ",") != "repo:acme/web is:issue,repo:acme/web is:pr" || !strings.HasPrefix(lists[0], "state=all&") {
 		t.Fatalf("recent all: %s %q %q", countsOf(res), counted, lists)
@@ -397,7 +397,7 @@ func TestGitHubSearchCountsAndRecentPaging(t *testing.T) {
 	mu.Unlock()
 	reset()
 	issueTab := githubSearchRequest{Repos: web, State: "all", Kinds: []string{string(models.ReferenceKindGitHubIssue)}}
-	res, err = c.Search(ctx, issueTab)
+	res, err = c.Search(ctx, issueTab, nil)
 	if err != nil || res.Source != "search" || len(res.Items) != 1 || res.Items[0].Kind != models.ReferenceKindGitHubIssue || len(lists) != 0 {
 		t.Fatalf("single kind empty query lists that kind: %+v %q %v", res, lists, err)
 	}
@@ -409,7 +409,7 @@ func TestGitHubSearchCountsAndRecentPaging(t *testing.T) {
 	}
 	reset()
 	issueTab.Page = 2
-	if res, _ := c.Search(ctx, issueTab); res.Counts != nil || len(counted) != 0 || !strings.HasSuffix(mainRaw[0], "&page=2") {
+	if res, _ := c.Search(ctx, issueTab, nil); res.Counts != nil || len(counted) != 0 || !strings.HasSuffix(mainRaw[0], "&page=2") {
 		t.Fatalf("later pages skip counts: %+v %q %q", res, counted, mainRaw)
 	}
 	mu.Lock()
@@ -417,14 +417,14 @@ func TestGitHubSearchCountsAndRecentPaging(t *testing.T) {
 	mu.Unlock()
 
 	reset()
-	res, err = c.Search(ctx, githubSearchRequest{Query: "bug", Repos: web, Kinds: []string{string(models.ReferenceKindGitHubPR)}})
+	res, err = c.Search(ctx, githubSearchRequest{Query: "bug", Repos: web, Kinds: []string{string(models.ReferenceKindGitHubPR)}}, nil)
 	if err != nil || countsOf(res) != "1/3" || len(counted) != 1 || counted[0] != "repo:acme/web is:open is:issue bug" || main[0] != "repo:acme/web is:open is:pr bug" {
 		t.Fatalf("single kind search reuses total: %s %q %q %v", countsOf(res), counted, main, err)
 	}
-	if res, _ := c.Search(ctx, githubSearchRequest{Query: "#3", Repos: web}); res.Counts != nil {
+	if res, _ := c.Search(ctx, githubSearchRequest{Query: "#3", Repos: web}, nil); res.Counts != nil {
 		t.Fatal("exact has no counts")
 	}
-	if res, _ := c.Search(ctx, githubSearchRequest{Query: "x", Repos: web}); res.Counts != nil {
+	if res, _ := c.Search(ctx, githubSearchRequest{Query: "x", Repos: web}, nil); res.Counts != nil {
 		t.Fatal("hint has no counts")
 	}
 
@@ -433,15 +433,15 @@ func TestGitHubSearchCountsAndRecentPaging(t *testing.T) {
 	mu.Unlock()
 	reset()
 	c = NewReferenceClient(srv.URL, srv.Client())
-	res, _ = c.Search(ctx, githubSearchRequest{Repos: web})
+	res, _ = c.Search(ctx, githubSearchRequest{Repos: web}, nil)
 	if res.NextPage != 2 || len(res.Items) != githubPageSize || res.Items[0].UpdatedAt != "2026-10-20" {
 		t.Fatalf("full page: next=%d items=%d", res.NextPage, len(res.Items))
 	}
-	res, _ = c.Search(ctx, githubSearchRequest{Repos: web, Page: 2})
+	res, _ = c.Search(ctx, githubSearchRequest{Repos: web, Page: 2}, nil)
 	if lists[1] != "state=open&sort=updated&direction=desc&per_page=20&page=2" || res.NextPage != 3 || res.Counts != nil {
 		t.Fatalf("page 2: %q next=%d", lists, res.NextPage)
 	}
-	res, _ = c.Search(ctx, githubSearchRequest{Repos: web, Page: githubMaxDepth / githubPageSize})
+	res, _ = c.Search(ctx, githubSearchRequest{Repos: web, Page: githubMaxDepth / githubPageSize}, nil)
 	if res.NextPage != 0 {
 		t.Fatalf("depth cap: next=%d", res.NextPage)
 	}
@@ -450,7 +450,7 @@ func TestGitHubSearchCountsAndRecentPaging(t *testing.T) {
 	countErr = true
 	mu.Unlock()
 	c = NewReferenceClient(srv.URL, srv.Client())
-	res, err = c.Search(ctx, githubSearchRequest{Repos: web})
+	res, err = c.Search(ctx, githubSearchRequest{Repos: web}, nil)
 	if err != nil || res.Counts != nil || len(res.Items) == 0 {
 		t.Fatalf("count failure is soft: %+v %v", res, err)
 	}
@@ -459,13 +459,13 @@ func TestGitHubSearchCountsAndRecentPaging(t *testing.T) {
 	countErr, searchRL = false, "1"
 	mu.Unlock()
 	c = NewReferenceClient(srv.URL, srv.Client())
-	_, _ = c.Search(ctx, githubSearchRequest{Query: "bug", Repos: web, Kinds: []string{string(models.ReferenceKindGitHubIssue)}})
+	_, _ = c.Search(ctx, githubSearchRequest{Query: "bug", Repos: web, Kinds: []string{string(models.ReferenceKindGitHubIssue)}}, nil)
 	reset()
-	res, err = c.Search(ctx, githubSearchRequest{Repos: web})
+	res, err = c.Search(ctx, githubSearchRequest{Repos: web}, nil)
 	if err != nil || res.Counts != nil || len(counted) != 0 {
 		t.Fatalf("low quota skips counts: %+v %q %v", res, counted, err)
 	}
-	res, err = c.Search(ctx, githubSearchRequest{Repos: web, Kinds: []string{string(models.ReferenceKindGitHubIssue)}})
+	res, err = c.Search(ctx, githubSearchRequest{Repos: web, Kinds: []string{string(models.ReferenceKindGitHubIssue)}}, nil)
 	if err != nil || res.Source != "recent" || len(main) != 0 {
 		t.Fatalf("low quota lists one kind without search: %+v %q %v", res, main, err)
 	}

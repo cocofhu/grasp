@@ -8,6 +8,14 @@
   ],
   "unitsOfWork": [],
   "seams": {
+    "code-hosting": {
+      "definition": "internal/codehosting/api",
+      "providers": [
+        "internal/codehosting/provider/github",
+        "internal/codehosting/provider/gitlab"
+      ],
+      "config": ""
+    },
     "filestore": {
       "definition": "internal/filestore/api",
       "providers": ["internal/filestore/local"],
@@ -503,6 +511,8 @@
         "internal/codehosting/api",
         "internal/codehosting/githubref",
         "internal/codehosting/provider/github",
+        "internal/codehosting/provider/gitlab",
+        "internal/codehosting/remote",
         "internal/codexoauth",
         "internal/config",
         "internal/conversationwire",

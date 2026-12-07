@@ -2,8 +2,6 @@ package services
 
 import (
 	"net/http"
-	"net/url"
-	"strings"
 
 	"github.com/cocofhu/grasp/internal/codehosting"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
@@ -34,45 +32,7 @@ func (s *SoloService) githubToken(repos []models.SessionRepo, owner, repo string
 			credentials = append(credentials, resolved...)
 		}
 	}
-	return pickGitHubToken(credentials, owner, repo)
-}
-
-func pickGitHubToken(credentials []sandbox.GitCredential, owner, repo string) string {
-	hostToken := ""
-	for _, c := range credentials {
-		if c.Kind != sandbox.RepoCredentialGitHubHTTPS {
-			continue
-		}
-		host, path := githubScope(c.Scope)
-		if host != "github.com" {
-			continue
-		}
-		if path == "" {
-			if hostToken == "" {
-				hostToken = c.Secret
-			}
-			continue
-		}
-		if strings.EqualFold(path, owner+"/"+repo) {
-			return c.Secret
-		}
-	}
-	return hostToken
-}
-
-func githubScope(scope string) (host, path string) {
-	scope = strings.TrimSpace(scope)
-	if scope == "" {
-		return "github.com", ""
-	}
-	if !strings.Contains(scope, "://") {
-		return strings.ToLower(scope), ""
-	}
-	u, err := url.Parse(scope)
-	if err != nil {
-		return "", ""
-	}
-	return strings.ToLower(u.Host), strings.TrimSuffix(strings.Trim(u.Path, "/"), ".git")
+	return hostingapi.PickGitHubToken(credentials, owner, repo)
 }
 
 func (s *SoloService) githubClient() hostingapi.GitHubReferences {
