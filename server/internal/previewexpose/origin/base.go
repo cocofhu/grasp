@@ -1,7 +1,7 @@
-package previewexpose
+// Package origin provides canonical origins and hosts for preview exposure.
+package origin
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -52,7 +52,7 @@ func ParseBase(raw string) (Base, error) {
 		if convErr != nil || n < 1 || n > 65535 {
 			return Base{}, fmt.Errorf("preview subdomain base_url requires a valid HTTP port")
 		}
-		port = canonicalPort(scheme, port)
+		port = CanonicalPort(scheme, port)
 	}
 	normalized := url.URL{Scheme: scheme, Host: host}
 	if port != "" {
@@ -83,7 +83,7 @@ func (b Base) ContainsHost(authority string) bool {
 	if b.origin.Host == "" {
 		return false
 	}
-	host, _ := authorityParts(authority)
+	host, _ := AuthorityParts(authority)
 	baseHost := b.Hostname()
 	return host == baseHost || strings.HasSuffix(host, "."+baseHost)
 }
@@ -168,62 +168,6 @@ func NewKey() (string, error) {
 	return hex.EncodeToString(raw[:]), nil
 }
 
-// SubdomainExposer serves previews on per-registration random subdomains under Base.
-type SubdomainExposer struct {
-	base Base
-}
-
-var (
-	_ Exposer = (*SubdomainExposer)(nil)
-	_ Inbound = (*SubdomainExposer)(nil)
-)
-
-// NewSubdomain builds a SubdomainExposer for a validated Base.
-func NewSubdomain(base Base) *SubdomainExposer {
-	return &SubdomainExposer{base: base}
-}
-
-func (s *SubdomainExposer) Name() string { return StrategySubdomain }
-
-func (s *SubdomainExposer) Bind(ctx context.Context, _ Target) (Binding, error) {
-	if ctx != nil {
-		if err := ctx.Err(); err != nil {
-			return Binding{}, err
-		}
-	}
-	key, err := NewKey()
-	if err != nil {
-		return Binding{}, err
-	}
-	return Binding{Strategy: StrategySubdomain, Key: key}, nil
-}
-
-func (s *SubdomainExposer) URL(_ Target, b Binding) string {
-	if b.Strategy != StrategySubdomain || !ValidKey(b.Key) {
-		return ""
-	}
-	return s.base.URL(b.Key)
-}
-
-// MatchHost claims requests targeting the base host or any of its subdomains.
-// key is non-empty only when authority has a single valid 128-bit hex child label
-// and its port matches the configured base port.
-func (s *SubdomainExposer) MatchHost(authority string) (key string, claimed bool) {
-	if !s.base.ContainsHost(authority) {
-		return "", false
-	}
-	host, port := authorityParts(authority)
-	suffix := "." + s.base.Hostname()
-	if !strings.HasSuffix(host, suffix) {
-		return "", true
-	}
-	label := strings.TrimSuffix(host, suffix)
-	if !ValidKey(label) || canonicalPort(s.base.Scheme(), port) != s.base.Port() {
-		return "", true
-	}
-	return label, true
-}
-
 // asciiHost converts internationalized names to their Punycode form and then
 // lowercases, so a Unicode and an ASCII spelling of the same name compare
 // equal. IDNA mapping runs on the original spelling: lowercasing first would
@@ -251,9 +195,9 @@ func asciiHost(host string) (string, error) {
 	return strings.ToLower(host), nil
 }
 
-// platformHostOf returns the normalized hostname of the platform origin, or
+// PlatformHost returns the normalized hostname of the platform origin, or
 // "" when it cannot be parsed.
-func platformHostOf(raw string) string {
+func PlatformHost(raw string) string {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u == nil {
 		return ""
@@ -269,12 +213,13 @@ func platformHostOf(raw string) string {
 // key, the shape of every subdomain preview origin this package issues. Such a
 // host must never reach platform routes, even after its base_url is retired.
 func TicketHost(authority string) bool {
-	host, _ := authorityParts(authority)
+	host, _ := AuthorityParts(authority)
 	label, rest, ok := strings.Cut(host, ".")
 	return ok && rest != "" && ValidKey(label)
 }
 
-func authorityParts(authority string) (host, port string) {
+// AuthorityParts splits an authority into its normalized hostname and optional port.
+func AuthorityParts(authority string) (host, port string) {
 	raw := strings.TrimSpace(authority)
 	if raw == "" {
 		return "", ""
@@ -285,7 +230,8 @@ func authorityParts(authority string) (host, port string) {
 	return strings.ToLower(strings.TrimSuffix(strings.Trim(raw, "[]"), ".")), ""
 }
 
-func canonicalPort(scheme, port string) string {
+// CanonicalPort omits the default port for an HTTP or HTTPS scheme.
+func CanonicalPort(scheme, port string) string {
 	if (scheme == string(SchemeHTTP) && port == "80") || (scheme == string(SchemeHTTPS) && port == "443") {
 		return ""
 	}

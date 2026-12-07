@@ -12,8 +12,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/mcp/internal/previewview"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/previewexpose"
+	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/rs/zerolog/log"
 )
@@ -304,7 +305,7 @@ func (h *Host) PreviewProxyHardening() bool {
 }
 
 // SetPreviewExposePolicy wires the per-connection preview exposure policy.
-func (h *Host) SetPreviewExposePolicy(p *previewexpose.Policy) {
+func (h *Host) SetPreviewExposePolicy(p previewapi.Selector) {
 	h.mu.Lock()
 	h.previewExpose = p
 	h.mu.Unlock()
@@ -658,28 +659,29 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, runID
 	h.mu.RUnlock()
 
 	displaced := h.displacedPreviews(runID, nodeID, sandboxName)
-	exp := h.previewExposer(sandboxName)
-	target := previewexpose.Target{Upstream: host}
+	exp := h.previewExposer(ctx, sandboxName)
+	strategy := previewview.StrategyName(exp)
+	target := previewapi.Target{Upstream: host}
 
-	var binding previewexpose.Binding
+	binding := previewapi.Binding{Strategy: previewapi.None}
 	reused := false
 	for _, old := range displaced {
 		if old.SandboxName == sandboxName && old.Port == port &&
-			old.ExposeStrategy == exp.Name() && old.ExposeKey != "" {
-			binding = previewexpose.Binding{Strategy: old.ExposeStrategy, Key: old.ExposeKey}
+			old.ExposeStrategy == strategy && old.ExposeKey != "" {
+			binding = previewapi.Binding{Strategy: previewapi.Name(old.ExposeStrategy), Key: old.ExposeKey}
 			reused = true
 			break
 		}
 	}
 	var bindNote string
-	if !reused {
+	if exp != nil && !reused {
 		var err error
 		binding, err = exp.Bind(ctx, target)
 		if err != nil {
 			log.Warn().Err(err).Str("run_id", runID).Str("node_id", nodeID).
-				Str("sandbox", sandboxName).Str("strategy", exp.Name()).
+				Str("sandbox", sandboxName).Str("strategy", strategy).
 				Msg("preview expose bind failed; degrading to none")
-			binding = previewexpose.Binding{Strategy: previewexpose.StrategyNone}
+			binding = previewapi.Binding{Strategy: previewapi.None}
 			bindNote = h.text(runID, prompts.McpPreviewBindDegraded, nil)
 		}
 	}
@@ -689,7 +691,7 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, runID
 		RunID: runID, NodeID: nodeID, Kind: models.PreviewPortKindPort,
 		Port: port, Label: strings.TrimSpace(label),
 		ProxyURL: proxyURL, SandboxName: sandboxName, Host: host, InjectorPort: injectorPort,
-		ExposeStrategy: binding.Strategy, ExposeKey: binding.Key, Healthy: true,
+		ExposeStrategy: string(binding.Strategy), ExposeKey: binding.Key, Healthy: true,
 		KeepalivePID: keepalivePID, RegisteredAt: time.Now(),
 	}
 	if store != nil {
@@ -706,8 +708,8 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, runID
 		desk.ShowPreviewOnDesktop(sandboxName, port)
 	}
 	reg := PreviewRegistration{ProxyURL: proxyURL, Note: bindNote}
-	if h.previewDirect(runID, nodeID) {
-		reg.PublicURL = exp.URL(target, binding)
+	if h.previewDirect(runID, nodeID) && exp != nil {
+		reg.PublicURL = exp.URL(ctx, target, binding)
 	}
 	return reg, nil
 }
@@ -816,17 +818,20 @@ func (h *Host) previewDirect(runID, nodeID string) bool {
 	return ok && c.DirectPreview(runID, nodeID)
 }
 
-func (h *Host) previewExposer(sandboxName string) previewexpose.Exposer {
+func (h *Host) previewExposer(ctx context.Context, sandboxName string) previewapi.Exposer {
 	h.mu.RLock()
 	policy := h.previewExpose
 	ops := h.previewOps
 	h.mu.RUnlock()
 	res, ok := ops.(previewConnectionResolver)
 	if !ok || strings.TrimSpace(sandboxName) == "" {
-		return previewexpose.None()
+		return nil
 	}
 	connID, known := res.PreviewConnection(sandboxName)
-	return policy.For(connID, known)
+	if policy == nil {
+		return nil
+	}
+	return policy.For(ctx, connID, known)
 }
 
 func (h *Host) annotatePreviewTransport(p PreviewPort) PreviewPort {
@@ -834,14 +839,9 @@ func (h *Host) annotatePreviewTransport(p PreviewPort) PreviewPort {
 		return p
 	}
 	p.Mode = PreviewModeDirect
-	exp := h.previewExposer(p.SandboxName)
-	// A registration bound under another strategy waits for the next
-	// set_preview. Rows from before #1368 carry no strategy; only the
-	// stateless direct exposer can serve them, from Host alone.
-	if p.ExposeStrategy != "" && p.ExposeStrategy != exp.Name() {
-		return p
-	}
-	binding := previewexpose.Binding{Strategy: p.ExposeStrategy, Key: p.ExposeKey}
-	p.DirectURL = exp.URL(previewexpose.Target{Upstream: p.Host}, binding)
+	ctx := context.Background()
+	exp := h.previewExposer(ctx, p.SandboxName)
+	binding := previewapi.Binding{Strategy: previewapi.Name(p.ExposeStrategy), Key: p.ExposeKey}
+	p.DirectURL = previewview.RecordURL(ctx, exp, previewapi.Target{Upstream: p.Host}, binding, p.DirectURL)
 	return p
 }
