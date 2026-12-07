@@ -1,4 +1,4 @@
-package previewexpose
+package origin
 
 // HTTPScheme names the URL schemes allowed for HTTP endpoints.
 //
@@ -14,14 +14,3 @@ const (
 func (s HTTPScheme) Valid() bool {
 	return s == SchemeHTTP || s == SchemeHTTPS
 }
-
-// GatewayTransport identifies how a gateway connection exposes its endpoints.
-//
-//grasp:enum
-type GatewayTransport string
-
-const (
-	TransportUnset   GatewayTransport = ""
-	TransportDirect  GatewayTransport = "direct"
-	TransportGateway GatewayTransport = "gateway"
-)

@@ -13,7 +13,8 @@ import (
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/previewexpose/legacy"
+	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/previewexpose/origin"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/services"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
@@ -56,7 +57,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 		"5173":  "127.0.0.1:1",
 	})
 
-	key, err := previewexpose.NewKey()
+	key, err := origin.NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,11 +327,11 @@ func TestPublicApprovalTicketWithSubdomainDirectURL(t *testing.T) {
 // must keep serving platform routes; only other ticket-shaped hosts 404.
 func TestPlatformHostShapedLikeTicketReachesPlatform(t *testing.T) {
 	hn := newHarness(t)
-	platformKey, err := previewexpose.NewKey()
+	platformKey, err := origin.NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherKey, err := previewexpose.NewKey()
+	otherKey, err := origin.NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}

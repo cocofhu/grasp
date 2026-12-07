@@ -4,10 +4,13 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/previewexpose/api"
+	"github.com/cocofhu/grasp/internal/previewexpose/origin"
 )
 
 func TestParseBaseAndMatchHost(t *testing.T) {
-	base, err := ParseBase("https://Preview.Example.COM:443/")
+	base, err := origin.ParseBase("https://Preview.Example.COM:443/")
 	if err != nil {
 		t.Fatalf("ParseBase: %v", err)
 	}
@@ -15,7 +18,7 @@ func TestParseBaseAndMatchHost(t *testing.T) {
 		t.Fatalf("unexpected normalized base: origin=%q port=%q", base.Origin(), base.Port())
 	}
 
-	withPort, err := ParseBase("http://preview.example.com:8080")
+	withPort, err := origin.ParseBase("http://preview.example.com:8080")
 	if err != nil {
 		t.Fatalf("ParseBase with port: %v", err)
 	}
@@ -37,23 +40,23 @@ func TestParseBaseAndMatchHost(t *testing.T) {
 		"https://bad_label.example.com",
 		"https://preview.example.com:99999",
 	} {
-		if _, err := ParseBase(bad); err == nil {
+		if _, err := origin.ParseBase(bad); err == nil {
 			t.Errorf("ParseBase(%q) unexpectedly succeeded", bad)
 		}
 	}
 
-	sub := NewSubdomain(base)
-	key, err := NewKey()
+	sub := registeredExposer(t.Context(), newRegistry(), api.Subdomain, base)
+	key, err := origin.NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := sub.URL(Target{}, Binding{Strategy: StrategySubdomain, Key: key}); got != "https://"+key+".preview.example.com/" {
+	if got := sub.URL(t.Context(), api.Target{}, api.Binding{Strategy: api.Subdomain, Key: key}); got != "https://"+key+".preview.example.com/" {
 		t.Fatalf("URL = %q", got)
 	}
-	if got := sub.URL(Target{}, Binding{Strategy: StrategyNone, Key: key}); got != "" {
+	if got := sub.URL(t.Context(), api.Target{}, api.Binding{Strategy: api.None, Key: key}); got != "" {
 		t.Fatalf("mismatched strategy must return empty URL, got %q", got)
 	}
-	if got := sub.URL(Target{}, Binding{Strategy: StrategySubdomain, Key: "not-a-key"}); got != "" {
+	if got := sub.URL(t.Context(), api.Target{}, api.Binding{Strategy: api.Subdomain, Key: "not-a-key"}); got != "" {
 		t.Fatalf("invalid key must return empty URL, got %q", got)
 	}
 
@@ -73,7 +76,7 @@ func TestParseBaseAndMatchHost(t *testing.T) {
 		{"evilpreview.example.com", "", false},
 	}
 	for _, tc := range cases {
-		gotKey, claimed := sub.MatchHost(tc.host)
+		gotKey, claimed := sub.(api.Inbound).MatchHost(t.Context(), tc.host)
 		if gotKey != tc.wantKey || claimed != tc.claimed {
 			t.Errorf("MatchHost(%q) = (%q, %v), want (%q, %v)", tc.host, gotKey, claimed, tc.wantKey, tc.claimed)
 		}
@@ -88,88 +91,18 @@ func TestParseBaseAndMatchHost(t *testing.T) {
 		"a." + key + ".example.com":        false,
 		key[:31] + ".example.com":          false,
 	} {
-		if got := TicketHost(host); got != want {
+		if got := origin.TicketHost(host); got != want {
 			t.Errorf("TicketHost(%q) = %v, want %v", host, got, want)
 		}
 	}
 }
 
-func TestValidatePlatformOrigin(t *testing.T) {
-	base, _ := ParseBase("https://grasp-preview.other-site.com")
-	if warn, err := base.ValidatePlatformOrigin("https://grasp.example.com", true); err != nil || warn != "" {
-		t.Fatalf("valid prod cross-site failed: warn=%q err=%v", warn, err)
-	}
-
-	sameSite, _ := ParseBase("https://preview.example.com")
-	if _, err := sameSite.ValidatePlatformOrigin("https://grasp.example.com", true); err == nil {
-		t.Fatal("expected production same-site error")
-	}
-	if warn, err := sameSite.ValidatePlatformOrigin("https://grasp.example.com", false); err != nil || warn == "" {
-		t.Fatalf("expected non-prod same-site warning, got warn=%q err=%v", warn, err)
-	}
-
-	httpBase, _ := ParseBase("http://grasp-preview.other-site.com")
-	if _, err := httpBase.ValidatePlatformOrigin("https://grasp.example.com", true); err == nil {
-		t.Fatal("expected production non-https error")
-	}
-
-	localhostBase, _ := ParseBase("https://preview.localhost")
-	if _, err := localhostBase.ValidatePlatformOrigin("https://grasp.example.com", true); err == nil {
-		t.Fatal("expected production localhost error")
-	}
-
-	nested, _ := ParseBase("https://sub.grasp.example.com")
-	if _, err := nested.ValidatePlatformOrigin("https://grasp.example.com", false); err == nil {
-		t.Fatal("expected nested subdomain of platform to fail")
-	}
-	if _, err := base.ValidatePlatformOrigin("https://grasp-preview.other-site.com", false); err == nil {
-		t.Fatal("expected identical host to fail")
-	}
-
-	// A Unicode platform host and a Punycode preview base on the same
-	// registrable site must still be recognized as the same site.
-	idnBase, err := ParseBase("https://preview.xn--fsqu00a.com")
-	if err != nil {
-		t.Fatalf("ParseBase punycode: %v", err)
-	}
-	if _, err := idnBase.ValidatePlatformOrigin("https://grasp.例子.com", true); err == nil {
-		t.Fatal("expected production same-site error for Unicode/Punycode spellings of one site")
-	}
-	if warn, err := idnBase.ValidatePlatformOrigin("https://grasp.例子.com", false); err != nil || warn == "" {
-		t.Fatalf("expected non-prod same-site warning for IDN site, got warn=%q err=%v", warn, err)
-	}
-	idnNested, _ := ParseBase("https://preview.xn--fsqu00a.com")
-	if _, err := idnNested.ValidatePlatformOrigin("https://例子.com", false); err == nil {
-		t.Fatal("expected preview base nested under Unicode platform host to fail")
-	}
-	// IDNA mapping must run before lowercasing: Go maps U+0130 "İ" to a plain
-	// "i", while UTS #46 keeps the dot (xn--istanbul-o0e), a different site.
-	dottedBase, err := ParseBase("https://preview.xn--istanbul-o0e.com")
-	if err != nil {
-		t.Fatalf("ParseBase dotted-I punycode: %v", err)
-	}
-	if _, err := dottedBase.ValidatePlatformOrigin("https://grasp.İstanbul.com", true); err == nil {
-		t.Fatal("expected production same-site error for İstanbul.com vs xn--istanbul-o0e.com")
-	}
-	plainBase, _ := ParseBase("https://preview.istanbul.com")
-	if _, err := plainBase.ValidatePlatformOrigin("https://grasp.İstanbul.com", true); err != nil {
-		t.Fatalf("istanbul.com and İstanbul.com are different sites, got %v", err)
-	}
-	if got, err := asciiHost("GRASP.Example.COM."); err != nil || got != "grasp.example.com" {
-		t.Fatalf("asciiHost ASCII = %q, %v", got, err)
-	}
-	// Pure-ASCII hosts the IDNA profile rejects (container names) still work.
-	if _, err := base.ValidatePlatformOrigin("http://grasp_server:8080", false); err != nil {
-		t.Fatalf("underscore platform host rejected: %v", err)
-	}
-}
-
 func TestRetiredTicketHostSparesPlatformHost(t *testing.T) {
-	platformKey, err := NewKey()
+	platformKey, err := origin.NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherKey, err := NewKey()
+	otherKey, err := origin.NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,12 +122,12 @@ func TestRetiredTicketHostSparesPlatformHost(t *testing.T) {
 		platformKey + ".retired.example.net":           true,
 		"grasp.example.com":                            false,
 	} {
-		if got := p.RetiredTicketHost(host); got != want {
+		if got := p.RetiredTicketHost(t.Context(), host); got != want {
 			t.Errorf("RetiredTicketHost(%q) = %v, want %v", host, got, want)
 		}
 	}
 	var nilPolicy *Policy
-	if !nilPolicy.RetiredTicketHost(otherKey + ".example.com") {
+	if !nilPolicy.RetiredTicketHost(t.Context(), otherKey+".example.com") {
 		t.Error("nil policy should still treat ticket hosts as retired")
 	}
 }
@@ -219,26 +152,26 @@ func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
 		if err != nil || len(warnings) != 0 {
 			t.Fatalf("NewPolicy: warn=%v err=%v", warnings, err)
 		}
-		if p.For("", true).Name() != StrategyDirect {
-			t.Fatalf("legacy = %s", p.For("", true).Name())
+		if p.For(t.Context(), "", true).Name() != StrategyDirect {
+			t.Fatalf("legacy = %s", p.For(t.Context(), "", true).Name())
 		}
-		if p.For("gw-auto", true).Name() != StrategySubdomain {
-			t.Fatalf("gw-auto = %s", p.For("gw-auto", true).Name())
+		if p.For(t.Context(), "gw-auto", true).Name() != StrategySubdomain {
+			t.Fatalf("gw-auto = %s", p.For(t.Context(), "gw-auto", true).Name())
 		}
-		if p.For("gw-auto", true) != p.For("dir-sub", true) {
+		if p.For(t.Context(), "gw-auto", true) != p.For(t.Context(), "dir-sub", true) {
 			t.Fatal("connections sharing the same base_url must share one SubdomainExposer instance")
 		}
-		if p.For("gw-own", true) == p.For("gw-auto", true) {
+		if p.For(t.Context(), "gw-own", true) == p.For(t.Context(), "gw-auto", true) {
 			t.Fatal("connections with distinct base_urls must use distinct SubdomainExposer instances")
 		}
-		if p.For("gw-none", true).Name() != StrategyNone || p.For("dir-none", true).Name() != StrategyNone {
+		if p.For(t.Context(), "gw-none", true).Name() != StrategyNone || p.For(t.Context(), "dir-none", true).Name() != StrategyNone {
 			t.Fatal("explicit none failed")
 		}
-		if p.For("unknown", false).Name() != StrategyNone || p.For("unknown", true).Name() != StrategyNone {
+		if p.For(t.Context(), "unknown", false).Name() != StrategyNone || p.For(t.Context(), "unknown", true).Name() != StrategyNone {
 			t.Fatal("unknown connection must fail closed to none")
 		}
-		if len(p.Inbounds()) != 2 {
-			t.Fatalf("expected 2 deduplicated inbounds, got %d", len(p.Inbounds()))
+		if len(p.Inbounds(t.Context())) != 2 {
+			t.Fatalf("expected 2 deduplicated inbounds, got %d", len(p.Inbounds(t.Context())))
 		}
 	})
 
@@ -256,14 +189,14 @@ func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewPolicy: %v", err)
 		}
-		if p.For("", true).Name() != StrategyNone {
-			t.Fatalf("legacy = %s", p.For("", true).Name())
+		if p.For(t.Context(), "", true).Name() != StrategyNone {
+			t.Fatalf("legacy = %s", p.For(t.Context(), "", true).Name())
 		}
-		if p.For("dir-explicit", true).Name() != StrategyDirect {
-			t.Fatalf("dir-explicit = %s", p.For("dir-explicit", true).Name())
+		if p.For(t.Context(), "dir-explicit", true).Name() != StrategyDirect {
+			t.Fatalf("dir-explicit = %s", p.For(t.Context(), "dir-explicit", true).Name())
 		}
-		if p.For("dir-auto", true).Name() != StrategyNone {
-			t.Fatalf("dir-auto = %s", p.For("dir-auto", true).Name())
+		if p.For(t.Context(), "dir-auto", true).Name() != StrategyNone {
+			t.Fatalf("dir-auto = %s", p.For(t.Context(), "dir-auto", true).Name())
 		}
 	})
 
@@ -278,8 +211,8 @@ func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewPolicy: %v", err)
 		}
-		if p.For("dir-auto", true).Name() != StrategyNone {
-			t.Fatalf("dir-auto = %s, want none from global", p.For("dir-auto", true).Name())
+		if p.For(t.Context(), "dir-auto", true).Name() != StrategyNone {
+			t.Fatalf("dir-auto = %s, want none from global", p.For(t.Context(), "dir-auto", true).Name())
 		}
 	})
 
@@ -327,28 +260,28 @@ func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
 }
 
 func TestSubdomainBindAndDirectExposer(t *testing.T) {
-	base, _ := ParseBase("http://preview.other.test")
-	sub := NewSubdomain(base)
-	b, err := sub.Bind(context.Background(), Target{})
+	base, _ := origin.ParseBase("http://preview.other.test")
+	sub := registeredExposer(t.Context(), newRegistry(), api.Subdomain, base)
+	b, err := sub.Bind(context.Background(), api.Target{})
 	if err != nil {
 		t.Fatalf("Bind: %v", err)
 	}
-	if b.Strategy != StrategySubdomain || !ValidKey(b.Key) {
+	if b.Strategy != api.Subdomain || !origin.ValidKey(b.Key) {
 		t.Fatalf("unexpected binding: %+v", b)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := sub.Bind(ctx, Target{}); err == nil {
+	if _, err := sub.Bind(ctx, api.Target{}); err == nil {
 		t.Fatal("expected canceled context error")
 	}
 
-	if got := Direct().URL(Target{Upstream: "http://10.0.0.5:18080/"}, Binding{}); got != "http://10.0.0.5:18080/" {
+	if got := registeredExposer(t.Context(), newRegistry(), api.Direct, origin.Base{}).URL(t.Context(), api.Target{Upstream: "http://10.0.0.5:18080/"}, api.Binding{}); got != "http://10.0.0.5:18080/" {
 		t.Fatalf("Direct().URL = %q", got)
 	}
-	if got := Direct().URL(Target{}, Binding{}); got != "" {
+	if got := registeredExposer(t.Context(), newRegistry(), api.Direct, origin.Base{}).URL(t.Context(), api.Target{}, api.Binding{}); got != "" {
 		t.Fatalf("Direct().URL empty upstream = %q", got)
 	}
-	if got := None().URL(Target{Upstream: "http://10.0.0.5:18080"}, Binding{Strategy: StrategyDirect}); got != "" {
+	if got := registeredExposer(t.Context(), newRegistry(), api.None, origin.Base{}).URL(t.Context(), api.Target{Upstream: "http://10.0.0.5:18080"}, api.Binding{Strategy: api.Direct}); got != "" {
 		t.Fatalf("None().URL = %q", got)
 	}
 }
