@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 
@@ -15,7 +16,7 @@ import (
 
 func newTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "svc.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "svc.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

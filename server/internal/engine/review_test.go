@@ -6,11 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
@@ -35,7 +36,7 @@ func reviewGraph() models.Graph {
 
 func setupReviewEngine(t *testing.T) (*Engine, *gorm.DB, *fakeProvider) {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/review.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/review.db")
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -50,7 +51,7 @@ func setupReviewEngine(t *testing.T) (*Engine, *gorm.DB, *fakeProvider) {
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
 	provider := &fakeProvider{host: host}
-	eng := New(db, provider, host, arts, 5)
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db))
 	cleanupEngineDB(t, eng, db)
 	return eng, db, provider
 }
@@ -339,7 +340,7 @@ func gateReactGraph() models.Graph {
 
 func setupGateReactEngine(t *testing.T) (*Engine, *gorm.DB, *fakeProvider) {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/gate-react.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/gate-react.db")
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -354,7 +355,7 @@ func setupGateReactEngine(t *testing.T) (*Engine, *gorm.DB, *fakeProvider) {
 	artsSvc := services.NewArtifactService(db)
 	host := mcp.NewHost(artsSvc)
 	provider := &fakeProvider{host: host}
-	eng := New(db, provider, host, artsSvc, 5)
+	eng := New(db, provider, host, artsSvc, 5, ledgertest.Writer(db))
 	cleanupEngineDB(t, eng, db)
 	return eng, db, provider
 }
@@ -518,12 +519,12 @@ func TestReviewEnterPreservesUsage(t *testing.T) {
 // assertLedgerTotal checks the token ledger mirrors the StateRun accounting.
 func assertLedgerTotal(t *testing.T, db *gorm.DB, runID, modelKey string, want int64) {
 	t.Helper()
-	var rows []models.TokenUsageEvent
+	var rows []ledgertest.Event
 	q := db.Where("run_id = ?", runID)
 	if modelKey != "" {
 		q = q.Where("model_key = ?", modelKey)
 	}
-	if err := q.Find(&rows).Error; err != nil {
+	if err := ledgertest.FindEvents(q, &rows); err != nil {
 		t.Fatal(err)
 	}
 	var got int64

@@ -107,6 +107,6 @@ func (s *SandboxService) ChatPreviewGuestTurn(ctx context.Context, row models.Sa
 		defer client.WithBlobs(nil)
 	}
 	result, err := client.ChatStreamResult(ctx, prompt, files, onProgress)
-	recordTurnUsage(s.db, previewGuestUsage(&row, runID, nodeID), result, err)
+	recordTurnUsage(ctx, s.ledger, previewGuestUsage(&row, runID, nodeID), result, err)
 	return result, err
 }

@@ -5,14 +5,15 @@ package ledgertest
 
 import (
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/tokenledger"
+	"github.com/cocofhu/grasp/internal/tokenledger/internal/fixture"
+	"github.com/cocofhu/grasp/internal/tokenledger/usageinput"
 	"gorm.io/gorm"
 )
 
 // Sync replaces every ledger row with entries derived from the seeded
 // StateRun usage. Safe to call repeatedly.
 func Sync(db *gorm.DB) error {
-	if err := db.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&models.TokenUsageEvent{}).Error; err != nil {
+	if err := fixture.DeleteEvents(db); err != nil {
 		return err
 	}
 	var srs []models.StateRun
@@ -32,9 +33,9 @@ func Sync(db *gorm.DB) error {
 		if at.IsZero() {
 			continue
 		}
-		tokenledger.Record(db, tokenledger.Entry{
+		Record(db, Entry{
 			At: at, Source: models.TokenLedgerSourceWorkflow,
-			Phase: models.TokenLedgerPhaseProduction, Status: tokenledger.StatusFromNode(sr.Status),
+			Phase: models.TokenLedgerPhaseProduction, Status: models.TokenLedgerStatus(usageinput.StatusFromNode(sr.Status)),
 			RunID: sr.RunID, NodeID: sr.NodeID, NodeType: string(sr.NodeType),
 			Usage: sr.Usage, ByModel: sr.UsageByModel,
 		})

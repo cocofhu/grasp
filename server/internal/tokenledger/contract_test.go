@@ -1,0 +1,37 @@
+package tokenledger_test
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/tokenledger"
+	"github.com/cocofhu/grasp/internal/tokenledger/api"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+)
+
+func TestMemoryLedgerContract(t *testing.T) {
+	ledgertest.RunContractTests(t, func(*testing.T) ledgertest.Ledger {
+		return ledgertest.NewFake()
+	})
+}
+
+func TestSQLiteLedgerContract(t *testing.T) {
+	ledgertest.RunContractTests(t, func(t *testing.T) ledgertest.Ledger {
+		t.Helper()
+		db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := database.Close(db); err != nil {
+				t.Error(err)
+			}
+		})
+		return struct {
+			api.Writer
+			api.Reader
+		}{Writer: ledgertest.Writer(db), Reader: tokenledger.ReaderFor(db)}
+	})
+}

@@ -572,7 +572,8 @@
         "cmd/gen-configdoc",
         "cmd/gen-errcodes",
         "cmd/gen-nodereg",
-        "cmd/server"
+        "cmd/server",
+        "internal/serverschema"
       ],
       "routes": [
         "/_internal/doctor",
@@ -620,7 +621,8 @@
       "paths": [
         "internal/services/conversation_chain.go",
         "internal/services/effective_caps.go",
-        "internal/services/run*.go"
+        "internal/services/run*.go",
+        "internal/run/attribution"
       ],
       "routes": [
         "/api/runs",
@@ -777,6 +779,7 @@
         "runtime",
         "sandbox",
         "soloflow",
+        "tokenledger",
         "workspacechanges"
       ]
     },
@@ -845,7 +848,14 @@
       "context": "平台通用",
       "summary": "Token 用量账本与汇总",
       "paths": [
-        "internal/tokenledger"
+        "internal/tokenledger",
+        "internal/tokenledger/api",
+        "internal/tokenledger/internal/app",
+        "internal/tokenledger/internal/fixture",
+        "internal/tokenledger/internal/store",
+        "internal/tokenledger/internal/store/query",
+        "internal/tokenledger/schema",
+        "internal/tokenledger/usageinput"
       ],
       "tables": [
         "TokenUsageEvent",
@@ -892,7 +902,8 @@
         "Workspace"
       ],
       "deps": [
-        "reporting"
+        "reporting",
+        "tokenledger"
       ]
     },
     "workspacechanges": {

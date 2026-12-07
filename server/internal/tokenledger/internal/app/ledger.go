@@ -1,6 +1,6 @@
-// Package tokenledger writes the append-only token_usage_events ledger that
+// Package app writes the append-only token_usage_events ledger that
 // backs every token analytics surface (global /stats, workspace board, topbar).
-package tokenledger
+package app
 
 import (
 	"crypto/sha256"
@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/tokenledger/api"
+	"github.com/cocofhu/grasp/internal/tokenledger/internal/store"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -41,7 +43,7 @@ type Entry struct {
 // Rows explodes an entry into one ledger row per model bucket. When the
 // per-model breakdown does not cover the flattened total, the remainder is
 // attributed to the unknown bucket so totals are never lost.
-func Rows(e Entry) []models.TokenUsageEvent {
+func Rows(e Entry) []store.TokenUsageEvent {
 	if e.Usage != nil && !e.Usage.Valid() {
 		return nil
 	}
@@ -81,7 +83,7 @@ func Rows(e Entry) []models.TokenUsageEvent {
 	if status == models.TokenLedgerStatusUnset {
 		status = models.TokenLedgerStatusOK
 	}
-	out := make([]models.TokenUsageEvent, 0, len(buckets))
+	out := make([]store.TokenUsageEvent, 0, len(buckets))
 	for mk, b := range buckets {
 		if b.Total() <= 0 {
 			continue
@@ -90,7 +92,7 @@ func Rows(e Entry) []models.TokenUsageEvent {
 		if key == "" {
 			key = models.TokenUsageModelUnknown
 		}
-		out = append(out, models.TokenUsageEvent{
+		out = append(out, store.TokenUsageEvent{
 			CreatedAt:        at,
 			Source:           e.Source,
 			Phase:            e.Phase,
@@ -114,7 +116,7 @@ func Rows(e Entry) []models.TokenUsageEvent {
 	}
 	if len(out) == 0 && (e.Usage != nil || len(e.ByModel) > 0) {
 		// An explicit all-zero report still marks usage as reported (UI shows 0, not —).
-		out = append(out, models.TokenUsageEvent{
+		out = append(out, store.TokenUsageEvent{
 			CreatedAt: at, Source: e.Source, Phase: e.Phase, Status: status,
 			RunID: e.RunID, NodeID: e.NodeID, NodeType: e.NodeType, ThreadID: e.ThreadID,
 			SandboxID: e.SandboxID, ModelKey: models.TokenUsageModelUnknown,
@@ -133,7 +135,7 @@ func positive(v int64) int64 {
 
 // Record records one actual operation. The production recorder journals reports
 // before writing SQL and replays uncommitted reports after an outage/restart.
-func Record(db *gorm.DB, e Entry) {
+func Record(db *gorm.DB, e Entry, lookup api.RunLookup) {
 	if db == nil || e.Usage != nil && e.Usage.LedgerRecorded || (e.ID == "" && e.Usage == nil && len(e.ByModel) == 0) {
 		return
 	}
@@ -149,7 +151,7 @@ func Record(db *gorm.DB, e Entry) {
 		applyMeta(&rows[i], e)
 		rows[i].ReportID = id
 	}
-	report := pendingReport{Receipt: models.TokenUsageReport{
+	report := pendingReport{Receipt: store.TokenUsageReport{
 		ID: id, CreatedAt: e.At, Source: e.Source, Phase: e.Phase, Status: e.Status,
 		RunID: e.RunID, NodeID: e.NodeID, ThreadID: e.ThreadID, Reported: len(rows) > 0, Partial: e.Partial,
 		WorkflowID: e.WorkflowID, NodeType: e.NodeType,
@@ -161,19 +163,19 @@ func Record(db *gorm.DB, e Entry) {
 		recorder.record(report)
 		return
 	}
-	if err := commitReport(db, report); err != nil {
+	if err := commitReport(db, report, lookup); err != nil {
 		log.Error().Err(err).Str("report_id", id).Msg("token ledger write failed (recorder not installed)")
 	}
 }
 
 type pendingReport struct {
-	Receipt models.TokenUsageReport  `json:"receipt"`
-	Rows    []models.TokenUsageEvent `json:"rows"`
+	Receipt store.TokenUsageReport  `json:"receipt"`
+	Rows    []store.TokenUsageEvent `json:"rows"`
 }
 
 // commitReport is atomic and idempotent, including concurrent replay. An
 // earlier unavailable measurement may be upgraded when its final usage arrives.
-func commitReport(db *gorm.DB, report pendingReport) error {
+func commitReport(db *gorm.DB, report pendingReport, lookup api.RunLookup) error {
 	// Optional name enrichment happens after write-ahead journaling. A slow or
 	// unavailable SQL store must never delay making the measurement durable.
 	metadata := Entry{RunID: report.Receipt.RunID, WorkflowID: report.Receipt.WorkflowID}
@@ -181,10 +183,10 @@ func commitReport(db *gorm.DB, report pendingReport) error {
 		metadata.WorkflowName = report.Rows[0].WorkflowName
 		metadata.RunTitle = report.Rows[0].RunTitle
 	}
-	resolve(db, &metadata)
+	resolve(db, &metadata, lookup)
 	report.Receipt.WorkflowID = metadata.WorkflowID
 	if len(report.Rows) > 0 {
-		report.Rows = append([]models.TokenUsageEvent(nil), report.Rows...)
+		report.Rows = append([]store.TokenUsageEvent(nil), report.Rows...)
 		for i := range report.Rows {
 			applyMeta(&report.Rows[i], metadata)
 		}
@@ -194,7 +196,7 @@ func commitReport(db *gorm.DB, report pendingReport) error {
 		if result.Error != nil {
 			return result.Error
 		}
-		var old models.TokenUsageReport
+		var old store.TokenUsageReport
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&old, "id = ?", report.Receipt.ID).Error; err != nil {
 			return err
 		}
@@ -212,7 +214,7 @@ func commitReport(db *gorm.DB, report pendingReport) error {
 			}).Error; err != nil {
 				return err
 			}
-			if err := tx.Where("report_id = ?", old.ID).Delete(&models.TokenUsageEvent{}).Error; err != nil {
+			if err := tx.Where("report_id = ?", old.ID).Delete(&store.TokenUsageEvent{}).Error; err != nil {
 				return err
 			}
 		}
@@ -224,7 +226,7 @@ func commitReport(db *gorm.DB, report pendingReport) error {
 		}
 		// Reset database-generated ids when replaying a report after an
 		// uncertain commit; receipt uniqueness decides whether to insert.
-		rows := append([]models.TokenUsageEvent(nil), report.Rows...)
+		rows := append([]store.TokenUsageEvent(nil), report.Rows...)
 		for i := range rows {
 			rows[i].ID = 0
 			rows[i].ReportID = report.Receipt.ID
@@ -233,45 +235,31 @@ func commitReport(db *gorm.DB, report pendingReport) error {
 	})
 }
 
-func replaceReport(old, next models.TokenUsageReport) bool {
+func replaceReport(old, next store.TokenUsageReport) bool {
 	if old.Reported && !next.Reported {
 		return false
 	}
 	return !old.Reported && next.Reported || old.Partial && (!next.Partial || next.Total > old.Total)
 }
 
-func applyMeta(r *models.TokenUsageEvent, e Entry) {
+func applyMeta(r *store.TokenUsageEvent, e Entry) {
 	r.WorkflowID = e.WorkflowID
 	r.WorkflowName = e.WorkflowName
 	r.RunTitle = e.RunTitle
 }
 
-func resolve(db *gorm.DB, e *Entry) {
-	if e.RunID != "" && (e.WorkflowID == "" || e.RunTitle == "" || e.WorkflowName == "") {
-		var run models.Run
-		if err := db.Select("id", "workflow_id", "workflow_name", "title").
-			Where("id = ?", e.RunID).Limit(1).Find(&run).Error; err == nil && run.ID != "" {
-			if e.WorkflowID == "" {
-				e.WorkflowID = run.WorkflowID
-			}
-			if e.WorkflowName == "" {
-				e.WorkflowName = run.WorkflowName
-			}
-			if e.RunTitle == "" {
-				e.RunTitle = run.Title
-			}
-		}
+func resolve(db *gorm.DB, e *Entry, lookup api.RunLookup) {
+	if e.RunID == "" || lookup == nil || e.WorkflowID != "" && e.RunTitle != "" && e.WorkflowName != "" {
+		return
 	}
-}
-
-// StatusFromNode maps a StateRun / node outcome status onto a ledger status.
-func StatusFromNode(s models.NodeRunStatus) models.TokenLedgerStatus {
-	switch s {
-	case models.NodeRunStatusFailed:
-		return models.TokenLedgerStatusFailed
-	case models.NodeRunStatusCancelled:
-		return models.TokenLedgerStatusCancelled
-	default:
-		return models.TokenLedgerStatusOK
+	workflowID, workflowName, title := lookup.TokenAttribution(db.Statement.Context, e.RunID)
+	if e.WorkflowID == "" {
+		e.WorkflowID = workflowID
+	}
+	if e.WorkflowName == "" {
+		e.WorkflowName = workflowName
+	}
+	if e.RunTitle == "" {
+		e.RunTitle = title
 	}
 }

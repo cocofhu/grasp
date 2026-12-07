@@ -444,6 +444,95 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stats/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read workspace-wide token analytics */
+        get: operations["getGlobalTokenStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stats/token/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Page through metered ledger events */
+        get: operations["listTokenUsageEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stats/platform-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read workspace execution counts and token totals */
+        get: operations["getPlatformStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/task-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Read usage and linked workflow runs for an owned Solo session */
+        get: operations["getSoloTaskInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read workspace settings and token totals */
+        get: operations["getWorkspaceDetails"];
+        /** Update the supplied workspace settings */
+        put: operations["putWorkspaceDetails"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update the supplied workspace settings */
+        patch: operations["patchWorkspaceDetails"];
+        trace?: never;
+    };
     "/workspace/agents/export": {
         parameters: {
             query?: never;
@@ -623,6 +712,371 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        GlobalTokenStatsKPI: {
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            prevTotal?: number;
+            /** Format: double */
+            deltaPct?: number;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            cacheReadTokens: number;
+            /** Format: int64 */
+            cacheWriteTokens: number;
+            /** Format: int64 */
+            workflowTotal: number;
+            /** Format: int64 */
+            soloTotal: number;
+            /** Format: int64 */
+            failedTotal: number;
+            runCount: number;
+            threadCount: number;
+            modelCount: number;
+            eventCount: number;
+            /** Format: double */
+            cacheHitRate: number;
+            /** Format: double */
+            avgPerRun: number;
+            /** Format: double */
+            cost: number;
+            /** Format: double */
+            prevCost?: number;
+            /** Format: double */
+            costDeltaPct?: number;
+            /** Format: int64 */
+            unpricedTotal: number;
+        };
+        GlobalTokenStatsRunRow: {
+            runId: string;
+            title: string;
+            workflowId?: string;
+            workflowName: string;
+            modelKey: string;
+            modelName: string;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            cacheReadTokens: number;
+            /** Format: int64 */
+            cacheWriteTokens: number;
+            /** Format: double */
+            cost: number;
+            nodeCount: number;
+            status: string;
+            /** Format: date-time */
+            firstAt: string;
+        };
+        GlobalTokenStatsNamedBucket: {
+            key?: string;
+            name: string;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            inputTokens?: number;
+            /** Format: int64 */
+            outputTokens?: number;
+            /** Format: int64 */
+            cacheReadTokens?: number;
+            /** Format: int64 */
+            cacheWriteTokens?: number;
+            /** Format: double */
+            cost?: number;
+            count?: number;
+            other?: boolean;
+        };
+        GlobalTokenStatsTreeNode: {
+            key: string;
+            name: string;
+            kind: string;
+            /** Format: int64 */
+            value: number;
+            /** Format: double */
+            cost?: number;
+            children?: components["schemas"]["GlobalTokenStatsTreeNode"][];
+        };
+        GlobalTokenStatsSeries: {
+            key: string;
+            name: string;
+            trend: components["schemas"]["TokenStatsTrendBucket"][];
+        };
+        GlobalTokenStatsFilterOption: {
+            key: string;
+            name: string;
+        };
+        GlobalTokenStatsFilterOptions: {
+            models: components["schemas"]["GlobalTokenStatsFilterOption"][];
+            workflows: components["schemas"]["GlobalTokenStatsFilterOption"][];
+            nodeTypes: components["schemas"]["GlobalTokenStatsFilterOption"][];
+        };
+        GlobalTokenStatsRange: {
+            /** Format: date-time */
+            start?: string;
+            /**
+             * Format: date-time
+             * @description Inclusive end of the selected range.
+             */
+            end: string;
+        };
+        GlobalTokenStats: {
+            accounting: components["schemas"]["TokenAccountingStatus"];
+            window: string;
+            bucketWidth: string;
+            timezone: string;
+            range: components["schemas"]["GlobalTokenStatsRange"];
+            currency: string;
+            empty: boolean;
+            kpi: components["schemas"]["GlobalTokenStatsKPI"];
+            trend: components["schemas"]["TokenStatsTrendBucket"][];
+            prevTrend: components["schemas"]["TokenStatsTrendBucket"][];
+            composition: components["schemas"]["TokenStatsComposition"];
+            modelRanking: components["schemas"]["TokenStatsModel"][];
+            nodeTypes: components["schemas"]["GlobalTokenStatsNamedBucket"][];
+            sources: components["schemas"]["GlobalTokenStatsNamedBucket"][];
+            statuses: components["schemas"]["GlobalTokenStatsNamedBucket"][];
+            phases: components["schemas"]["GlobalTokenStatsNamedBucket"][];
+            workflows: components["schemas"]["TokenStatsWorkflow"][];
+            /** @description Seven weekdays, starting Monday, each containing 24 local-hour totals. */
+            weekHour: number[][];
+            tree: components["schemas"]["GlobalTokenStatsTreeNode"][];
+            topRuns: components["schemas"]["GlobalTokenStatsRunRow"][];
+            modelTrends: components["schemas"]["GlobalTokenStatsSeries"][];
+            unpricedModels: string[];
+            filterOptions: components["schemas"]["GlobalTokenStatsFilterOptions"];
+        };
+        TokenStatsTrendBucket: {
+            bucket: string;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            workflowTotal: number;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            cacheReadTokens: number;
+            /** Format: int64 */
+            cacheWriteTokens: number;
+            /** Format: int64 */
+            soloTotal?: number;
+            /** Format: int64 */
+            failedTotal?: number;
+            /** Format: double */
+            cost?: number;
+        };
+        TokenStatsComposition: {
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            cacheReadTokens: number;
+            /** Format: int64 */
+            cacheWriteTokens: number;
+            /** Format: int64 */
+            total: number;
+        };
+        TokenStatsWorkflow: {
+            workflowId?: string;
+            name: string;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            inputTokens?: number;
+            /** Format: int64 */
+            outputTokens?: number;
+            /** Format: int64 */
+            cacheReadTokens?: number;
+            /** Format: int64 */
+            cacheWriteTokens?: number;
+            other?: boolean;
+            kind?: string;
+            /** Format: double */
+            cost?: number;
+        };
+        TokenStatsModel: {
+            modelKey: string;
+            name: string;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            inputTokens?: number;
+            /** Format: int64 */
+            outputTokens?: number;
+            /** Format: int64 */
+            cacheReadTokens?: number;
+            /** Format: int64 */
+            cacheWriteTokens?: number;
+            unknown?: boolean;
+            other?: boolean;
+            filled?: boolean;
+            source?: string;
+            /** Format: double */
+            cost?: number;
+        };
+        TokenAccountingStatus: {
+            /** @description Some receipts are incomplete or reports are pending. */
+            incomplete: boolean;
+            /**
+             * Format: int64
+             * @description Receipts with unreported or partial usage.
+             */
+            incompleteTurns: number;
+            /** @description Reports waiting for the ledger writer. */
+            pendingReports: number;
+        };
+        TokenUsageEventRow: {
+            id: number;
+            /**
+             * Format: date-time
+             * @description Recorded time in the requested timezone.
+             */
+            at: string;
+            source: string;
+            phase?: string;
+            status: string;
+            workflowId?: string;
+            workflowName?: string;
+            runId?: string;
+            runTitle?: string;
+            nodeId?: string;
+            nodeType?: string;
+            threadId?: string;
+            modelKey: string;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            cacheReadTokens: number;
+            /** Format: int64 */
+            cacheWriteTokens: number;
+            /**
+             * Format: double
+             * @description Estimated cost in the response currency.
+             */
+            cost: number;
+            /** @description Whether the model has configured pricing. */
+            priced: boolean;
+        };
+        TokenUsageEventsPage: {
+            total: number;
+            page: number;
+            pageSize: number;
+            currency: string;
+            items: components["schemas"]["TokenUsageEventRow"][];
+        };
+        PlatformStatusMetrics: {
+            /**
+             * Format: int64
+             * @description Null until usage is reported. A reported total of zero remains zero.
+             */
+            cumulativeTokens: number | null;
+            /**
+             * Format: int64
+             * @description Token total for the current calendar day in the selected timezone. Null until any usage is reported.
+             */
+            todayTokens: number | null;
+            /** Format: int64 */
+            runningCount: number;
+            /** Format: int64 */
+            queuedCount: number;
+            /** Format: date-time */
+            asOf: string;
+            timezone: string;
+            accounting: components["schemas"]["TokenAccountingStatus"];
+        };
+        SoloTaskInfo: {
+            usage: components["schemas"]["SoloTaskUsage"];
+            workflowRuns: components["schemas"]["SoloTaskRun"][];
+        };
+        SoloTaskRun: {
+            id: string;
+            workflowName: string;
+        };
+        SoloTaskUsage: {
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            cacheReadTokens: number;
+            /** Format: int64 */
+            cacheWriteTokens: number;
+            /** Format: int64 */
+            total: number;
+            reported: boolean;
+            incomplete: boolean;
+            byModel?: {
+                [key: string]: components["schemas"]["ModelTokenUsage"];
+            };
+            /**
+             * Format: double
+             * @description Present for a priced share of usage or a complete reported zero.
+             */
+            cost?: number;
+            currency: string;
+            /**
+             * Format: int64
+             * @description Omitted when all tokens are priced, including reported zero.
+             */
+            unpricedTotal?: number;
+        };
+        ModelTokenUsage: {
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            cacheReadTokens: number;
+            /** Format: int64 */
+            cacheWriteTokens: number;
+            source?: string;
+            filled?: boolean;
+        };
+        WorkspaceDetails: {
+            name: string;
+            description: string;
+            /** Format: int64 */
+            workflowCount: number;
+            /**
+             * Format: int64
+             * @description Token total for all sources. Null if nothing was reported.
+             */
+            totalTokens: number | null;
+            /**
+             * Format: int64
+             * @description Token total for workflows. Null if workflows have no reported usage.
+             */
+            workflowTokens: number | null;
+            unknownModelDisplayName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        WorkspaceDetailsUpdate: {
+            /** @description Trimmed on write. Null or omitted leaves the name unchanged. */
+            name?: string | null;
+            /** @description Null or omitted leaves the description unchanged. */
+            description?: string | null;
+            /** @description Optional display alias of up to 64 characters after trimming. Empty resets to the default. */
+            unknownModelDisplayName?: string | null;
+        };
+        TokenStatsRetryableError: components["schemas"]["ArtifactError"] & {
+            /** @enum {boolean} */
+            retryable: true;
+        };
         ArtifactError: {
             /** @description Registered apperr.Code identifier */
             code: string;
@@ -943,6 +1397,57 @@ export interface components {
         };
     };
     responses: {
+        /** @description Invalid UTC offset (utc_offset_invalid), timezone (stats_timezone_invalid), window or granularity (stats_window_invalid), or date range (stats_range_invalid). */
+        TokenStatsInvalidQuery: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "code": "stats_range_invalid",
+                 *       "message": "invalid token-stats range",
+                 *       "error": "invalid token-stats range"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description The token-statistics query exceeded its deadline. Clients can retry. */
+        TokenStatsAggregationTimeout: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "code": "token_stats_timeout",
+                 *       "message": "token-stats aggregation timed out",
+                 *       "error": "token-stats aggregation timed out",
+                 *       "retryable": true
+                 *     }
+                 */
+                "application/json": components["schemas"]["TokenStatsRetryableError"];
+            };
+        };
+        /** @description The workspace has not been initialized (workspace_missing). */
+        WorkspaceDetailsMissing: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description Workspace unavailable (workspace_unavailable), or a storage error. */
+        WorkspaceDetailsUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
         /** @description Missing, invalid or out-of-scope session or run credential */
         ArtifactUnauthorized: {
             headers: {
@@ -1261,6 +1766,32 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Preset 24h, 7d, 30d, 90d or all. An explicit date range takes precedence. */
+        TokenStatsWindowQuery: string;
+        /** @description First local date in the inclusive custom range. Required when to is supplied. */
+        TokenStatsFromQuery: string;
+        /** @description Last local date in the inclusive custom range. Defaults to the current time and is capped at that time. */
+        TokenStatsToQuery: string;
+        /** @description Preferred bucket size: hour, day, or week. The range can require wider buckets. */
+        TokenStatsGranularityQuery: string;
+        /** @description IANA timezone or UTC. A valid zone takes precedence over utcOffsetMinutes. */
+        TokenStatsTimezoneQuery: string;
+        /** @description Timezone fallback in minutes east of UTC. */
+        TokenStatsOffsetQuery: number;
+        /** @description Filter by workflow, solo, or all sources. */
+        TokenStatsSourceQuery: string;
+        /** @description Filter by recorded status, such as ok, failed, or cancelled. */
+        TokenStatsStatusQuery: string;
+        /** @description Filter by production, interactive, or chat phase. */
+        TokenStatsPhaseQuery: string;
+        /** @description Filter by the effective model key. */
+        TokenStatsModelKeyQuery: string;
+        /** @description Filter by workflow ID. */
+        TokenStatsWorkflowIDQuery: string;
+        /** @description Filter by workflow node type. */
+        TokenStatsNodeTypeQuery: string;
+        /** @description Filter by recorded run ID. */
+        TokenStatsRunIDQuery: string;
         ArtifactID: string;
         ArtifactRunID: string;
         ArtifactNodeID: string;
@@ -2392,6 +2923,339 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    getGlobalTokenStats: {
+        parameters: {
+            query?: {
+                /** @description Preset 24h, 7d, 30d, 90d or all. An explicit date range takes precedence. */
+                window?: components["parameters"]["TokenStatsWindowQuery"];
+                /** @description First local date in the inclusive custom range. Required when to is supplied. */
+                from?: components["parameters"]["TokenStatsFromQuery"];
+                /** @description Last local date in the inclusive custom range. Defaults to the current time and is capped at that time. */
+                to?: components["parameters"]["TokenStatsToQuery"];
+                /** @description Preferred bucket size: hour, day, or week. The range can require wider buckets. */
+                granularity?: components["parameters"]["TokenStatsGranularityQuery"];
+                /** @description IANA timezone or UTC. A valid zone takes precedence over utcOffsetMinutes. */
+                timezone?: components["parameters"]["TokenStatsTimezoneQuery"];
+                /** @description Timezone fallback in minutes east of UTC. */
+                utcOffsetMinutes?: components["parameters"]["TokenStatsOffsetQuery"];
+                /** @description Filter by workflow, solo, or all sources. */
+                source?: components["parameters"]["TokenStatsSourceQuery"];
+                /** @description Filter by recorded status, such as ok, failed, or cancelled. */
+                status?: components["parameters"]["TokenStatsStatusQuery"];
+                /** @description Filter by production, interactive, or chat phase. */
+                phase?: components["parameters"]["TokenStatsPhaseQuery"];
+                /** @description Filter by the effective model key. */
+                modelKey?: components["parameters"]["TokenStatsModelKeyQuery"];
+                /** @description Filter by workflow ID. */
+                workflowId?: components["parameters"]["TokenStatsWorkflowIDQuery"];
+                /** @description Filter by workflow node type. */
+                nodeType?: components["parameters"]["TokenStatsNodeTypeQuery"];
+                /** @description Filter by recorded run ID. */
+                runId?: components["parameters"]["TokenStatsRunIDQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Token rollups, ranked dimensions, estimated cost, and receipt completeness for the selected window. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlobalTokenStats"];
+                };
+            };
+            400: components["responses"]["TokenStatsInvalidQuery"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            500: components["responses"]["WorkspaceDetailsUnavailable"];
+            503: components["responses"]["TokenStatsAggregationTimeout"];
+        };
+    };
+    listTokenUsageEvents: {
+        parameters: {
+            query?: {
+                /** @description Preset 24h, 7d, 30d, 90d or all. An explicit date range takes precedence. */
+                window?: components["parameters"]["TokenStatsWindowQuery"];
+                /** @description First local date in the inclusive custom range. Required when to is supplied. */
+                from?: components["parameters"]["TokenStatsFromQuery"];
+                /** @description Last local date in the inclusive custom range. Defaults to the current time and is capped at that time. */
+                to?: components["parameters"]["TokenStatsToQuery"];
+                /** @description Preferred bucket size: hour, day, or week. The range can require wider buckets. */
+                granularity?: components["parameters"]["TokenStatsGranularityQuery"];
+                /** @description IANA timezone or UTC. A valid zone takes precedence over utcOffsetMinutes. */
+                timezone?: components["parameters"]["TokenStatsTimezoneQuery"];
+                /** @description Timezone fallback in minutes east of UTC. */
+                utcOffsetMinutes?: components["parameters"]["TokenStatsOffsetQuery"];
+                /** @description Filter by workflow, solo, or all sources. */
+                source?: components["parameters"]["TokenStatsSourceQuery"];
+                /** @description Filter by recorded status, such as ok, failed, or cancelled. */
+                status?: components["parameters"]["TokenStatsStatusQuery"];
+                /** @description Filter by production, interactive, or chat phase. */
+                phase?: components["parameters"]["TokenStatsPhaseQuery"];
+                /** @description Filter by the effective model key. */
+                modelKey?: components["parameters"]["TokenStatsModelKeyQuery"];
+                /** @description Filter by workflow ID. */
+                workflowId?: components["parameters"]["TokenStatsWorkflowIDQuery"];
+                /** @description Filter by workflow node type. */
+                nodeType?: components["parameters"]["TokenStatsNodeTypeQuery"];
+                /** @description Filter by recorded run ID. */
+                runId?: components["parameters"]["TokenStatsRunIDQuery"];
+                /** @description Invalid or nonpositive pages resolve to 1. */
+                page?: number;
+                /** @description Invalid or nonpositive sizes resolve to 50. Values above 200 are capped at 200. */
+                pageSize?: number;
+                /** @description Sort by total or cost descending. Otherwise sort by recording time, then ID, both descending. */
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Positive-usage events for the selected filters. An empty page has an empty items array. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenUsageEventsPage"];
+                };
+            };
+            400: components["responses"]["TokenStatsInvalidQuery"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            500: components["responses"]["WorkspaceDetailsUnavailable"];
+            503: components["responses"]["TokenStatsAggregationTimeout"];
+        };
+    };
+    getPlatformStatus: {
+        parameters: {
+            query?: {
+                /** @description IANA timezone or UTC. A valid zone takes precedence over utcOffsetMinutes. */
+                timezone?: components["parameters"]["TokenStatsTimezoneQuery"];
+                /** @description Timezone fallback in minutes east of UTC. */
+                utcOffsetMinutes?: components["parameters"]["TokenStatsOffsetQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description As-of timestamp, timezone, execution counts, cumulative and current-day totals, and receipt completeness. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformStatusMetrics"];
+                };
+            };
+            /** @description Invalid UTC offset (utc_offset_invalid) or timezone (stats_timezone_invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "utc_offset_invalid",
+                     *       "message": "invalid utcOffsetMinutes",
+                     *       "error": "invalid utcOffsetMinutes"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The dashboard is unavailable (dashboard_unavailable), or a storage query failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    getSoloTaskInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Usage across the session's sandboxes, including completeness and known costs, and linked workflow runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloTaskInfo"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The Solo session is missing or belongs to a different user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "session_not_found",
+                     *       "message": "solo session not found",
+                     *       "error": "solo session not found"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            500: components["responses"]["ArtifactRequestFailed"];
+            /** @description Solo is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "solo_unavailable",
+                     *       "message": "solo unavailable",
+                     *       "error": "solo unavailable"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    getWorkspaceDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace details and cumulative token totals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDetails"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["WorkspaceDetailsMissing"];
+            500: components["responses"]["WorkspaceDetailsUnavailable"];
+        };
+    };
+    putWorkspaceDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceDetailsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Persisted workspace details with current token totals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDetails"];
+                };
+            };
+            /** @description Invalid body, empty name, or invalid default model display alias. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "workspace_name_required",
+                     *       "message": "enter a workspace name",
+                     *       "error": "enter a workspace name"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["WorkspaceDetailsMissing"];
+            500: components["responses"]["WorkspaceDetailsUnavailable"];
+            503: components["responses"]["ArtifactServerHalting"];
+        };
+    };
+    patchWorkspaceDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceDetailsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Persisted workspace details with current token totals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDetails"];
+                };
+            };
+            /** @description Invalid body, empty name, or invalid default model display alias. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "workspace_name_required",
+                     *       "message": "enter a workspace name",
+                     *       "error": "enter a workspace name"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["WorkspaceDetailsMissing"];
+            500: components["responses"]["WorkspaceDetailsUnavailable"];
+            503: components["responses"]["ArtifactServerHalting"];
         };
     };
     exportWorkspaceAgents: {

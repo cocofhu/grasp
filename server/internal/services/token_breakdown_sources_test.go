@@ -4,12 +4,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 func TestWorkspaceTokenBreakdownSourcesAndZero(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_tokens.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_tokens.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,9 +53,9 @@ func TestWorkspaceTokenBreakdownSourcesAndZero(t *testing.T) {
 	}
 
 	seedLedger(t, db,
-		models.TokenUsageEvent{Source: models.TokenLedgerSourceSolo,
+		ledgertest.Event{Source: models.TokenLedgerSourceSolo,
 			InputTokens: 10, OutputTokens: 20, CacheReadTokens: 30, CacheWriteTokens: 40},
-		models.TokenUsageEvent{InputTokens: 2000},
+		ledgertest.Event{InputTokens: 2000},
 	)
 	platform = s.TokenBreakdown()
 	if platform.Total == nil || *platform.Total != 2228 || platform.Workflow == nil || *platform.Workflow != 2128 {
@@ -62,7 +63,7 @@ func TestWorkspaceTokenBreakdownSourcesAndZero(t *testing.T) {
 	}
 
 	// All reported zeros → 0 (not null).
-	db2, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_zero.db"))
+	db2, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_zero.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,7 +14,7 @@ import (
 
 func TestKnownSQLiteBaselineAppliesAdditiveSchemaChanges(t *testing.T) {
 	cfg := config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "grasp.db")}
-	db, err := Open(cfg)
+	db, err := testSchema.Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,7 @@ func TestKnownSQLiteBaselineAppliesAdditiveSchemaChanges(t *testing.T) {
 	if err := Close(db); err != nil {
 		t.Fatal(err)
 	}
-	db, err = Open(cfg)
+	db, err = testSchema.Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 	var workers sync.WaitGroup
 	for range 2 {
 		workers.Go(func() {
-			db, err := OpenWithFiles(cfg, payloads)
+			db, err := testSchema.OpenWithFiles(cfg, payloads)
 			if err != nil {
 				t.Error(err)
 				return
@@ -96,7 +96,7 @@ func TestRejectsPreviousSchemaAndNonemptyData(t *testing.T) {
 	}
 	_ = Close(db)
 	root := filepath.Join(dir, "files")
-	if rejected, err := OpenWithFiles(cfg, root); err == nil || rejected != nil {
+	if rejected, err := testSchema.OpenWithFiles(cfg, root); err == nil || rejected != nil {
 		t.Fatal("opened a previous schema")
 	}
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
@@ -115,7 +115,7 @@ func TestRejectsPreviousSchemaAndNonemptyData(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Path = filepath.Join(t.TempDir(), "empty.db")
-	if rejected, err := OpenWithFiles(cfg, root, dir); err == nil || rejected != nil {
+	if rejected, err := testSchema.OpenWithFiles(cfg, root, dir); err == nil || rejected != nil {
 		t.Fatal("adopted previous application data")
 	}
 }
@@ -129,7 +129,7 @@ func TestPendingBaselineCanResume(t *testing.T) {
 	if err := db.Migrator().CreateTable(&schemaBaseline{}, &models.Installation{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := withSchemaLock(db, func(tx *gorm.DB) error { return initializeSchema(tx, nil) }); err != nil {
+	if err := withSchemaLock(db, func(tx *gorm.DB) error { return testSchema.initializeSchema(tx, nil) }); err != nil {
 		t.Fatal(err)
 	}
 	if ready, err := schemaReady(db); err != nil || !ready {

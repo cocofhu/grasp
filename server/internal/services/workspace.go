@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/tokenledger"
 	"gorm.io/gorm"
 )
 
@@ -95,14 +96,7 @@ type WorkspaceTokenBreakdown struct {
 
 // TokenBreakdown sums every ledger source, matching GlobalTokenStats.
 func (s *WorkspaceService) TokenBreakdown() WorkspaceTokenBreakdown {
-	type row struct {
-		Source models.TokenLedgerSource
-		Total  int64
-	}
-	var rows []row
-	s.db.Model(&models.TokenUsageEvent{}).
-		Select("source, SUM(" + ledgerTotalSQL + ") AS total").
-		Group("source").Scan(&rows)
+	rows, _ := tokenledger.ReaderFor(s.db).SourceTotals(s.db.Statement.Context)
 	var out WorkspaceTokenBreakdown
 	for _, r := range rows {
 		if ledgerSource(r.Source) == models.TokenLedgerSourceWorkflow {

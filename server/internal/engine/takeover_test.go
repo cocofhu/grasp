@@ -9,12 +9,13 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
@@ -64,7 +65,7 @@ type takeoverEnv struct {
 
 func setupTakeoverEngine(t *testing.T, g models.Graph) takeoverEnv {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/takeover.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/takeover.db")
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -80,7 +81,7 @@ func setupTakeoverEngine(t *testing.T, g models.Graph) takeoverEnv {
 	provider := &fakeProvider{host: host,
 		runHold:    map[string]chan struct{}{"impl": make(chan struct{})},
 		runStarted: make(chan string, 4)}
-	eng := New(db, provider, host, arts, 5)
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db))
 	cleanupEngineDB(t, eng, db)
 	t.Cleanup(func() { provider.releaseHold("impl") })
 	return takeoverEnv{eng: eng, db: db, provider: provider, host: host, arts: arts}
@@ -524,7 +525,7 @@ func TestRestartParksTakenOverVisitManual(t *testing.T) {
 	env := setupTakeoverEngine(t, takeoverPlainGraph(capsPlain))
 	run := insertRunningVisit(t, env, "manual")
 
-	eng2 := New(env.db, env.provider, env.host, env.arts, 5)
+	eng2 := New(env.db, env.provider, env.host, env.arts, 5, ledgertest.Writer(env.db))
 	t.Cleanup(eng2.Close)
 
 	sr := latestVisit(t, env.db, run.ID, "impl")

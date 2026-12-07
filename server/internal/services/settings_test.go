@@ -7,7 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
 
@@ -28,7 +28,7 @@ func (f *fakeSbxTuner) SetIdleTTL(ttl time.Duration) { f.idleTTL = ttl }
 func (f *fakeSbxTuner) SetMaxSandboxes(n int)        { f.max = n }
 
 func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
-	db, err := database.OpenSQLite(":memory:")
+	db, err := databasetest.OpenSQLite(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 }
 
 func TestSettingsServiceEnvLocked(t *testing.T) {
-	db, err := database.OpenSQLite(":memory:")
+	db, err := databasetest.OpenSQLite(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestSettingsServiceEnvLocked(t *testing.T) {
 }
 
 func TestSettingsServiceAgentIdleFromConfigKeepsSeconds(t *testing.T) {
-	db, err := database.OpenSQLite(":memory:")
+	db, err := databasetest.OpenSQLite(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestSettingsServiceAgentIdleFromConfigKeepsSeconds(t *testing.T) {
 }
 
 func TestSettingsServiceReadsLiveConfig(t *testing.T) {
-	db, err := database.OpenSQLite(":memory:")
+	db, err := databasetest.OpenSQLite(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestSettingsServiceReadsLiveConfig(t *testing.T) {
 }
 
 func TestSettingsServiceDBOverride(t *testing.T) {
-	db, err := database.OpenSQLite(":memory:")
+	db, err := databasetest.OpenSQLite(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestSettingsServiceDBOverride(t *testing.T) {
 }
 
 func TestSettingsServiceBrandUpdateFallbackAndValidation(t *testing.T) {
-	db, err := database.OpenSQLite(":memory:")
+	db, err := databasetest.OpenSQLite(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}

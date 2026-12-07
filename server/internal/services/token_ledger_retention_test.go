@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/tokenledger"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 // Deleting a run, its workflow or a Solo session removes their records, never
@@ -33,12 +33,12 @@ func TestTokenUsageOutlivesDeletedRunsWorkflowsAndSoloSessions(t *testing.T) {
 	usage := func(input int64) models.TokenUsageByModel {
 		return models.TokenUsageByModel{"m": {InputTokens: input, Source: models.TokenUsageSourceUpstream}}
 	}
-	for _, e := range []tokenledger.Entry{
+	for _, e := range []ledgertest.Entry{
 		{ID: "op-1", At: at, Source: models.TokenLedgerSourceWorkflow, RunID: "run-deleted", NodeID: "n", ByModel: usage(10)},
 		{ID: "op-2", At: at, Source: models.TokenLedgerSourceWorkflow, RunID: "run-cascaded", NodeID: "n", ByModel: usage(20)},
 		{ID: "op-3", At: at, Source: models.TokenLedgerSourceSolo, Phase: models.TokenLedgerPhaseChat, ThreadID: "solo-gone", ByModel: usage(30)},
 	} {
-		tokenledger.Record(db, e)
+		ledgertest.Record(db, e)
 	}
 	ws := NewWorkspaceService(db)
 	stats := func() GlobalTokenStatsKPI {

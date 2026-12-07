@@ -20,6 +20,7 @@ import (
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
 	"github.com/cocofhu/grasp/internal/solobackup"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"github.com/gorilla/websocket"
 	"gorm.io/gorm"
@@ -70,7 +71,7 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 		IdleTTL:      time.Minute,
 		Max:          2,
 		ModelBinding: sandboxTestModelResolver,
-	})
+	}, ledgertest.Writer(db))
 	s.soloBridgeReady = bridgeAlwaysReady
 	return s
 }
@@ -146,7 +147,7 @@ func TestSandboxServiceDefaults(t *testing.T) {
 	skills := NewAgentService(t.TempDir())
 	host := mcp.NewHost(NewArtifactService(db))
 	// Zero options -> defaults filled in.
-	s := NewSandboxService(db, mgr, skills, host, SandboxOptions{})
+	s := NewSandboxService(db, mgr, skills, host, SandboxOptions{}, ledgertest.Writer(db))
 	if s.IdleTTL() <= 0 || s.MaxSandboxes() <= 0 {
 		t.Fatalf("defaults not applied: %+v", s)
 	}

@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger"
+	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"gorm.io/gorm"
 )
 
@@ -19,29 +19,24 @@ type TokenAccountingStatus struct {
 }
 
 func loadTokenAccountingStatus(ctx context.Context, db *gorm.DB, filter GlobalTokenStatsQuery, window windowSlice) (TokenAccountingStatus, error) {
-	apply := func(q *gorm.DB) *gorm.DB {
-		if window.hasStart {
-			q = q.Where("created_at >= ?", window.start.UTC())
+	value := func(raw string) string {
+		v := strings.TrimSpace(raw)
+		if v == string(GlobalTokenStatsSourceAll) {
+			return ""
 		}
-		if !window.end.IsZero() {
-			q = q.Where("created_at <= ?", window.end.UTC())
-		}
-		for _, field := range []struct{ key, value string }{
-			{"source", string(filter.Source)}, {"run_id", filter.RunID}, {"workflow_id", filter.WorkflowID},
-			{"node_type", filter.NodeType}, {"phase", filter.Phase}, {"status", filter.Status},
-		} {
-			value := strings.TrimSpace(field.value)
-			if value != "" && value != string(GlobalTokenStatsSourceAll) {
-				q = q.Where(field.key+" = ?", value)
-			}
-		}
-		return q
+		return v
 	}
-	q := apply(db.WithContext(ctx).Model(&models.TokenUsageReport{})).Where("(reported = ? OR partial = ?)", false, true)
-	out := TokenAccountingStatus{PendingReports: tokenledger.Pending(db)}
-	if err := q.Count(&out.IncompleteTurns).Error; err != nil {
-		return out, err
+	receipts := ledgerapi.ReceiptFilter{
+		Source: ledgerapi.Source(value(string(filter.Source))),
+		RunID:  value(filter.RunID), WorkflowID: value(filter.WorkflowID), NodeType: value(filter.NodeType),
+		Phase: ledgerapi.Phase(value(filter.Phase)), Status: ledgerapi.Status(value(filter.Status)),
 	}
-	out.Incomplete = out.IncompleteTurns > 0 || out.PendingReports > 0
-	return out, nil
+	if window.hasStart {
+		receipts.Since = &window.start
+	}
+	if !window.end.IsZero() {
+		receipts.Through = &window.end
+	}
+	out, err := tokenledger.ReaderFor(db).Accounting(ctx, receipts)
+	return TokenAccountingStatus(out), err
 }

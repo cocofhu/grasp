@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
@@ -21,7 +22,7 @@ import (
 // RunHistory can be exercised too.
 func setupRecEngine(t *testing.T, g models.Graph, fp *fakeProvider) (*Engine, *gorm.DB, *mcp.Host) {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "test.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -37,7 +38,7 @@ func setupRecEngine(t *testing.T, g models.Graph, fp *fakeProvider) (*Engine, *g
 	host.SetHistoryProvider(services.NewRunService(db))
 	fp.host = host
 	fp.recordCalls = true
-	eng := New(db, fp, host, arts, 5)
+	eng := New(db, fp, host, arts, 5, ledgertest.Writer(db))
 	cleanupEngineDB(t, eng, db)
 	return eng, db, host
 }

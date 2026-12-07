@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -35,7 +36,7 @@ func TestPostgresStartupWaitsForSchemaLock(t *testing.T) {
 	query.Set("lock_timeout", "300ms")
 	uri.RawQuery = query.Encode()
 	cfg := config.DatabaseConfig{Driver: "postgres", DSN: uri.String()}
-	db, err := database.OpenWithFiles(cfg, t.TempDir())
+	db, err := databasetest.OpenWithFiles(cfg, t.TempDir())
 	if db != nil {
 		_ = database.Close(db)
 	}
@@ -54,7 +55,7 @@ func TestPostgresPersistence(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "payloads")
 	open := func() *gorm.DB {
 		t.Helper()
-		db, err := database.OpenWithFiles(cfg, root)
+		db, err := databasetest.OpenWithFiles(cfg, root)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -62,7 +63,7 @@ func TestPostgresPersistence(t *testing.T) {
 		return db
 	}
 	db := open()
-	for _, m := range models.AllModels() {
+	for _, m := range serverschema.Tables() {
 		if !db.Migrator().HasTable(m) {
 			t.Fatalf("missing PostgreSQL table for %T", m)
 		}
@@ -113,7 +114,7 @@ func TestPostgresPersistence(t *testing.T) {
 	if err := db.Exec("ALTER TABLE sandboxes ADD COLUMN workload_released boolean").Error; err != nil {
 		t.Fatal(err)
 	}
-	wrongDB, err := database.OpenWithFiles(cfg, root)
+	wrongDB, err := databasetest.OpenWithFiles(cfg, root)
 	if err == nil {
 		_ = database.Close(wrongDB)
 		t.Fatal("opened a schema containing the gateway's sandbox column")
@@ -132,7 +133,7 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 			}
 			dir := t.TempDir()
 			cfg.Path = filepath.Join(dir, "grasp.db")
-			db, err := database.OpenWithFiles(cfg, filepath.Join(dir, "payloads"))
+			db, err := databasetest.OpenWithFiles(cfg, filepath.Join(dir, "payloads"))
 			if err != nil {
 				t.Fatal(err)
 			}

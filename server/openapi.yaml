@@ -26,6 +26,13 @@ tags:
   - name: run
     description: Workflow run operations
 
+  - name: reporting
+    description: Workspace analytics and platform status
+  - name: solo
+    description: Solo sessions and usage
+  - name: workspace
+    description: Workspace settings and totals
+
 paths:
   /workflows/from-baseline:
     post:
@@ -822,6 +829,218 @@ paths:
       responses:
         '204': *artifactPublicOptions
 
+  /stats/token:
+    get:
+      operationId: getGlobalTokenStats
+      tags: [reporting]
+      summary: Read workspace-wide token analytics
+      security:
+        - {WorkspaceSession: []}
+      parameters:
+        - {$ref: '#/components/parameters/TokenStatsWindowQuery'}
+        - {$ref: '#/components/parameters/TokenStatsFromQuery'}
+        - {$ref: '#/components/parameters/TokenStatsToQuery'}
+        - {$ref: '#/components/parameters/TokenStatsGranularityQuery'}
+        - {$ref: '#/components/parameters/TokenStatsTimezoneQuery'}
+        - {$ref: '#/components/parameters/TokenStatsOffsetQuery'}
+        - {$ref: '#/components/parameters/TokenStatsSourceQuery'}
+        - {$ref: '#/components/parameters/TokenStatsStatusQuery'}
+        - {$ref: '#/components/parameters/TokenStatsPhaseQuery'}
+        - {$ref: '#/components/parameters/TokenStatsModelKeyQuery'}
+        - {$ref: '#/components/parameters/TokenStatsWorkflowIDQuery'}
+        - {$ref: '#/components/parameters/TokenStatsNodeTypeQuery'}
+        - {$ref: '#/components/parameters/TokenStatsRunIDQuery'}
+      responses:
+        '200':
+          description: Token rollups, ranked dimensions, estimated cost, and receipt completeness for the selected window.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GlobalTokenStats'}
+        '400': {$ref: '#/components/responses/TokenStatsInvalidQuery'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
+        '503': {$ref: '#/components/responses/TokenStatsAggregationTimeout'}
+  /stats/token/events:
+    get:
+      operationId: listTokenUsageEvents
+      tags: [reporting]
+      summary: Page through metered ledger events
+      security:
+        - {WorkspaceSession: []}
+      parameters:
+        - {$ref: '#/components/parameters/TokenStatsWindowQuery'}
+        - {$ref: '#/components/parameters/TokenStatsFromQuery'}
+        - {$ref: '#/components/parameters/TokenStatsToQuery'}
+        - {$ref: '#/components/parameters/TokenStatsGranularityQuery'}
+        - {$ref: '#/components/parameters/TokenStatsTimezoneQuery'}
+        - {$ref: '#/components/parameters/TokenStatsOffsetQuery'}
+        - {$ref: '#/components/parameters/TokenStatsSourceQuery'}
+        - {$ref: '#/components/parameters/TokenStatsStatusQuery'}
+        - {$ref: '#/components/parameters/TokenStatsPhaseQuery'}
+        - {$ref: '#/components/parameters/TokenStatsModelKeyQuery'}
+        - {$ref: '#/components/parameters/TokenStatsWorkflowIDQuery'}
+        - {$ref: '#/components/parameters/TokenStatsNodeTypeQuery'}
+        - {$ref: '#/components/parameters/TokenStatsRunIDQuery'}
+        - name: page
+          in: query
+          description: Invalid or nonpositive pages resolve to 1.
+          schema: {type: integer, default: 1}
+        - name: pageSize
+          in: query
+          description: Invalid or nonpositive sizes resolve to 50. Values above 200 are capped at 200.
+          schema: {type: integer, default: 50}
+        - name: sort
+          in: query
+          description: Sort by total or cost descending. Otherwise sort by recording time, then ID, both descending.
+          schema: {type: string, default: time}
+      responses:
+        '200':
+          description: Positive-usage events for the selected filters. An empty page has an empty items array.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TokenUsageEventsPage'}
+        '400': {$ref: '#/components/responses/TokenStatsInvalidQuery'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
+        '503': {$ref: '#/components/responses/TokenStatsAggregationTimeout'}
+  /stats/platform-status:
+    get:
+      operationId: getPlatformStatus
+      tags: [reporting]
+      summary: Read workspace execution counts and token totals
+      security:
+        - {WorkspaceSession: []}
+      parameters:
+        - {$ref: '#/components/parameters/TokenStatsTimezoneQuery'}
+        - {$ref: '#/components/parameters/TokenStatsOffsetQuery'}
+      responses:
+        '200':
+          description: As-of timestamp, timezone, execution counts, cumulative and current-day totals, and receipt completeness.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformStatusMetrics'}
+        '400':
+          description: Invalid UTC offset (utc_offset_invalid) or timezone (stats_timezone_invalid).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+              example: {code: utc_offset_invalid, message: invalid utcOffsetMinutes, error: invalid utcOffsetMinutes}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '500':
+          description: The dashboard is unavailable (dashboard_unavailable), or a storage query failed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+  /solo/sessions/{id}/task-info:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+    get:
+      operationId: getSoloTaskInfo
+      tags: [solo]
+      summary: Read usage and linked workflow runs for an owned Solo session
+      security:
+        - {WorkspaceSession: []}
+      responses:
+        '200':
+          description: Usage across the session's sandboxes, including completeness and known costs, and linked workflow runs.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloTaskInfo'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404':
+          description: The Solo session is missing or belongs to a different user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+              example: {code: session_not_found, message: solo session not found, error: solo session not found}
+        '500': {$ref: '#/components/responses/ArtifactRequestFailed'}
+        '503':
+          description: Solo is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+              example: {code: solo_unavailable, message: solo unavailable, error: solo unavailable}
+  /workspace:
+    get:
+      operationId: getWorkspaceDetails
+      tags: [workspace]
+      summary: Read workspace settings and token totals
+      security:
+        - {WorkspaceSession: []}
+      responses:
+        '200':
+          description: Workspace details and cumulative token totals.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkspaceDetails'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404': {$ref: '#/components/responses/WorkspaceDetailsMissing'}
+        '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
+    put:
+      operationId: putWorkspaceDetails
+      tags: [workspace]
+      summary: Update the supplied workspace settings
+      security:
+        - {WorkspaceSession: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkspaceDetailsUpdate'}
+      responses:
+        '200':
+          description: Persisted workspace details with current token totals.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkspaceDetails'}
+        '400':
+          description: Invalid body, empty name, or invalid default model display alias.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+              example: {code: workspace_name_required, message: enter a workspace name, error: enter a workspace name}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404': {$ref: '#/components/responses/WorkspaceDetailsMissing'}
+        '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
+        '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+    patch:
+      operationId: patchWorkspaceDetails
+      tags: [workspace]
+      summary: Update the supplied workspace settings
+      security:
+        - {WorkspaceSession: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkspaceDetailsUpdate'}
+      responses:
+        '200':
+          description: Persisted workspace details with current token totals.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkspaceDetails'}
+        '400':
+          description: Invalid body, empty name, or invalid default model display alias.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+              example: {code: workspace_name_required, message: enter a workspace name, error: enter a workspace name}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404': {$ref: '#/components/responses/WorkspaceDetailsMissing'}
+        '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
+        '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+
   /workspace/agents/export:
     get:
       operationId: exportWorkspaceAgents
@@ -1248,6 +1467,29 @@ components:
       scheme: bearer
       description: Workflow-scoped API key.
   responses:
+    TokenStatsInvalidQuery:
+      description: Invalid UTC offset (utc_offset_invalid), timezone (stats_timezone_invalid), window or granularity (stats_window_invalid),
+        or date range (stats_range_invalid).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+          example: {code: stats_range_invalid, message: invalid token-stats range, error: invalid token-stats range}
+    TokenStatsAggregationTimeout:
+      description: The token-statistics query exceeded its deadline. Clients can retry.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/TokenStatsRetryableError'}
+          example: {code: token_stats_timeout, message: token-stats aggregation timed out, error: token-stats aggregation timed out, retryable: true}
+    WorkspaceDetailsMissing:
+      description: The workspace has not been initialized (workspace_missing).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+    WorkspaceDetailsUnavailable:
+      description: Workspace unavailable (workspace_unavailable), or a storage error.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
     ArtifactUnauthorized:
       description: Missing, invalid or out-of-scope session or run credential
       content:
@@ -1429,6 +1671,71 @@ components:
     V1ArtifactContentTypeOptions:
       schema: { type: string, enum: [nosniff] }
   parameters:
+    TokenStatsWindowQuery:
+      name: window
+      in: query
+      description: Preset 24h, 7d, 30d, 90d or all. An explicit date range takes precedence.
+      schema: {type: string, default: all}
+    TokenStatsFromQuery:
+      name: from
+      in: query
+      description: First local date in the inclusive custom range. Required when to is supplied.
+      schema: {type: string, format: date}
+    TokenStatsToQuery:
+      name: to
+      in: query
+      description: Last local date in the inclusive custom range. Defaults to the current time and is capped at that time.
+      schema: {type: string, format: date}
+    TokenStatsGranularityQuery:
+      name: granularity
+      in: query
+      description: 'Preferred bucket size: hour, day, or week. The range can require wider buckets.'
+      schema: {type: string}
+    TokenStatsTimezoneQuery:
+      name: timezone
+      in: query
+      description: IANA timezone or UTC. A valid zone takes precedence over utcOffsetMinutes.
+      schema: {type: string}
+    TokenStatsOffsetQuery:
+      name: utcOffsetMinutes
+      in: query
+      description: Timezone fallback in minutes east of UTC.
+      schema: {type: integer, minimum: -840, maximum: 840}
+    TokenStatsSourceQuery:
+      name: source
+      in: query
+      description: Filter by workflow, solo, or all sources.
+      schema: {type: string, default: all}
+    TokenStatsStatusQuery:
+      name: status
+      in: query
+      description: Filter by recorded status, such as ok, failed, or cancelled.
+      schema: {type: string}
+    TokenStatsPhaseQuery:
+      name: phase
+      in: query
+      description: Filter by production, interactive, or chat phase.
+      schema: {type: string}
+    TokenStatsModelKeyQuery:
+      name: modelKey
+      in: query
+      description: Filter by the effective model key.
+      schema: {type: string}
+    TokenStatsWorkflowIDQuery:
+      name: workflowId
+      in: query
+      description: Filter by workflow ID.
+      schema: {type: string}
+    TokenStatsNodeTypeQuery:
+      name: nodeType
+      in: query
+      description: Filter by workflow node type.
+      schema: {type: string}
+    TokenStatsRunIDQuery:
+      name: runId
+      in: query
+      description: Filter by recorded run ID.
+      schema: {type: string}
     ArtifactID:
       name: id
       in: path
@@ -1551,6 +1858,349 @@ components:
         example: run
 
   schemas:
+    GlobalTokenStatsKPI:
+      type: object
+      required: [total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, workflowTotal, soloTotal, failedTotal, runCount,
+        threadCount, modelCount, eventCount, cacheHitRate, avgPerRun, cost, unpricedTotal]
+      properties:
+        total: {type: integer, format: int64}
+        prevTotal: {type: integer, format: int64}
+        deltaPct: {type: number, format: double}
+        inputTokens: {type: integer, format: int64}
+        outputTokens: {type: integer, format: int64}
+        cacheReadTokens: {type: integer, format: int64}
+        cacheWriteTokens: {type: integer, format: int64}
+        workflowTotal: {type: integer, format: int64}
+        soloTotal: {type: integer, format: int64}
+        failedTotal: {type: integer, format: int64}
+        runCount: {type: integer}
+        threadCount: {type: integer}
+        modelCount: {type: integer}
+        eventCount: {type: integer}
+        cacheHitRate: {type: number, format: double}
+        avgPerRun: {type: number, format: double}
+        cost: {type: number, format: double}
+        prevCost: {type: number, format: double}
+        costDeltaPct: {type: number, format: double}
+        unpricedTotal: {type: integer, format: int64}
+    GlobalTokenStatsRunRow:
+      type: object
+      required: [runId, title, workflowName, modelKey, modelName, total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens,
+        cost, nodeCount, status, firstAt]
+      properties:
+        runId: {type: string}
+        title: {type: string}
+        workflowId: {type: string}
+        workflowName: {type: string}
+        modelKey: {type: string}
+        modelName: {type: string}
+        total: {type: integer, format: int64}
+        inputTokens: {type: integer, format: int64}
+        outputTokens: {type: integer, format: int64}
+        cacheReadTokens: {type: integer, format: int64}
+        cacheWriteTokens: {type: integer, format: int64}
+        cost: {type: number, format: double}
+        nodeCount: {type: integer}
+        status: {type: string}
+        firstAt: {type: string, format: date-time}
+    GlobalTokenStatsNamedBucket:
+      type: object
+      required: [name, total]
+      properties:
+        key: {type: string}
+        name: {type: string}
+        total: {type: integer, format: int64}
+        inputTokens: {type: integer, format: int64}
+        outputTokens: {type: integer, format: int64}
+        cacheReadTokens: {type: integer, format: int64}
+        cacheWriteTokens: {type: integer, format: int64}
+        cost: {type: number, format: double}
+        count: {type: integer}
+        other: {type: boolean}
+    GlobalTokenStatsTreeNode:
+      type: object
+      required: [key, name, kind, value]
+      properties:
+        key: {type: string}
+        name: {type: string}
+        kind: {type: string}
+        value: {type: integer, format: int64}
+        cost: {type: number, format: double}
+        children: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsTreeNode'}}
+    GlobalTokenStatsSeries:
+      type: object
+      required: [key, name, trend]
+      properties:
+        key: {type: string}
+        name: {type: string}
+        trend: {type: array, items: {$ref: '#/components/schemas/TokenStatsTrendBucket'}}
+    GlobalTokenStatsFilterOption:
+      type: object
+      required: [key, name]
+      properties:
+        key: {type: string}
+        name: {type: string}
+    GlobalTokenStatsFilterOptions:
+      type: object
+      required: [models, workflows, nodeTypes]
+      properties:
+        models: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsFilterOption'}}
+        workflows: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsFilterOption'}}
+        nodeTypes: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsFilterOption'}}
+    GlobalTokenStatsRange:
+      type: object
+      required: [end]
+      properties:
+        start: {type: string, format: date-time}
+        end:
+          type: string
+          format: date-time
+          description: Inclusive end of the selected range.
+    GlobalTokenStats:
+      type: object
+      required: [accounting, window, bucketWidth, timezone, range, currency, empty, kpi, trend, prevTrend, composition, modelRanking,
+        nodeTypes, sources, statuses, phases, workflows, weekHour, tree, topRuns, modelTrends, unpricedModels, filterOptions]
+      properties:
+        accounting: {$ref: '#/components/schemas/TokenAccountingStatus'}
+        window: {type: string}
+        bucketWidth: {type: string}
+        timezone: {type: string}
+        range: {$ref: '#/components/schemas/GlobalTokenStatsRange'}
+        currency: {type: string}
+        empty: {type: boolean}
+        kpi: {$ref: '#/components/schemas/GlobalTokenStatsKPI'}
+        trend: {type: array, items: {$ref: '#/components/schemas/TokenStatsTrendBucket'}}
+        prevTrend: {type: array, items: {$ref: '#/components/schemas/TokenStatsTrendBucket'}}
+        composition: {$ref: '#/components/schemas/TokenStatsComposition'}
+        modelRanking: {type: array, items: {$ref: '#/components/schemas/TokenStatsModel'}}
+        nodeTypes: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsNamedBucket'}}
+        sources: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsNamedBucket'}}
+        statuses: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsNamedBucket'}}
+        phases: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsNamedBucket'}}
+        workflows: {type: array, items: {$ref: '#/components/schemas/TokenStatsWorkflow'}}
+        weekHour:
+          type: array
+          items: {type: array, items: {type: integer, format: int64}}
+          description: Seven weekdays, starting Monday, each containing 24 local-hour totals.
+        tree: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsTreeNode'}}
+        topRuns: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsRunRow'}}
+        modelTrends: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsSeries'}}
+        unpricedModels: {type: array, items: {type: string}}
+        filterOptions: {$ref: '#/components/schemas/GlobalTokenStatsFilterOptions'}
+    TokenStatsTrendBucket:
+      type: object
+      required: [bucket, total, workflowTotal, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens]
+      properties:
+        bucket: {type: string}
+        total: {type: integer, format: int64}
+        workflowTotal: {type: integer, format: int64}
+        inputTokens: {type: integer, format: int64}
+        outputTokens: {type: integer, format: int64}
+        cacheReadTokens: {type: integer, format: int64}
+        cacheWriteTokens: {type: integer, format: int64}
+        soloTotal: {type: integer, format: int64}
+        failedTotal: {type: integer, format: int64}
+        cost: {type: number, format: double}
+    TokenStatsComposition:
+      type: object
+      required: [inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, total]
+      properties:
+        inputTokens: {type: integer, format: int64}
+        outputTokens: {type: integer, format: int64}
+        cacheReadTokens: {type: integer, format: int64}
+        cacheWriteTokens: {type: integer, format: int64}
+        total: {type: integer, format: int64}
+    TokenStatsWorkflow:
+      type: object
+      required: [name, total]
+      properties:
+        workflowId: {type: string}
+        name: {type: string}
+        total: {type: integer, format: int64}
+        inputTokens: {type: integer, format: int64}
+        outputTokens: {type: integer, format: int64}
+        cacheReadTokens: {type: integer, format: int64}
+        cacheWriteTokens: {type: integer, format: int64}
+        other: {type: boolean}
+        kind: {type: string}
+        cost: {type: number, format: double}
+    TokenStatsModel:
+      type: object
+      required: [modelKey, name, total]
+      properties:
+        modelKey: {type: string}
+        name: {type: string}
+        total: {type: integer, format: int64}
+        inputTokens: {type: integer, format: int64}
+        outputTokens: {type: integer, format: int64}
+        cacheReadTokens: {type: integer, format: int64}
+        cacheWriteTokens: {type: integer, format: int64}
+        unknown: {type: boolean}
+        other: {type: boolean}
+        filled: {type: boolean}
+        source: {type: string}
+        cost: {type: number, format: double}
+    TokenAccountingStatus:
+      type: object
+      required: [incomplete, incompleteTurns, pendingReports]
+      properties:
+        incomplete:
+          type: boolean
+          description: Some receipts are incomplete or reports are pending.
+        incompleteTurns:
+          type: integer
+          format: int64
+          description: Receipts with unreported or partial usage.
+        pendingReports:
+          type: integer
+          description: Reports waiting for the ledger writer.
+    TokenUsageEventRow:
+      type: object
+      required: [id, at, source, status, modelKey, total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, cost, priced]
+      properties:
+        id: {type: integer}
+        at:
+          type: string
+          format: date-time
+          description: Recorded time in the requested timezone.
+        source: {type: string}
+        phase: {type: string}
+        status: {type: string}
+        workflowId: {type: string}
+        workflowName: {type: string}
+        runId: {type: string}
+        runTitle: {type: string}
+        nodeId: {type: string}
+        nodeType: {type: string}
+        threadId: {type: string}
+        modelKey: {type: string}
+        total: {type: integer, format: int64}
+        inputTokens: {type: integer, format: int64}
+        outputTokens: {type: integer, format: int64}
+        cacheReadTokens: {type: integer, format: int64}
+        cacheWriteTokens: {type: integer, format: int64}
+        cost:
+          type: number
+          format: double
+          description: Estimated cost in the response currency.
+        priced:
+          type: boolean
+          description: Whether the model has configured pricing.
+    TokenUsageEventsPage:
+      type: object
+      required: [total, page, pageSize, currency, items]
+      properties:
+        total: {type: integer}
+        page: {type: integer}
+        pageSize: {type: integer}
+        currency: {type: string}
+        items: {type: array, items: {$ref: '#/components/schemas/TokenUsageEventRow'}}
+    PlatformStatusMetrics:
+      type: object
+      required: [cumulativeTokens, todayTokens, runningCount, queuedCount, asOf, timezone, accounting]
+      properties:
+        cumulativeTokens:
+          type: integer
+          format: int64
+          nullable: true
+          description: Null until usage is reported. A reported total of zero remains zero.
+        todayTokens:
+          type: integer
+          format: int64
+          nullable: true
+          description: Token total for the current calendar day in the selected timezone. Null until any usage is reported.
+        runningCount: {type: integer, format: int64}
+        queuedCount: {type: integer, format: int64}
+        asOf: {type: string, format: date-time}
+        timezone: {type: string}
+        accounting: {$ref: '#/components/schemas/TokenAccountingStatus'}
+    SoloTaskInfo:
+      type: object
+      required: [usage, workflowRuns]
+      properties:
+        usage: {$ref: '#/components/schemas/SoloTaskUsage'}
+        workflowRuns: {type: array, items: {$ref: '#/components/schemas/SoloTaskRun'}}
+    SoloTaskRun:
+      type: object
+      required: [id, workflowName]
+      properties:
+        id: {type: string}
+        workflowName: {type: string}
+    SoloTaskUsage:
+      type: object
+      required: [inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, total, reported, incomplete, currency]
+      properties:
+        inputTokens: {type: integer, format: int64}
+        outputTokens: {type: integer, format: int64}
+        cacheReadTokens: {type: integer, format: int64}
+        cacheWriteTokens: {type: integer, format: int64}
+        total: {type: integer, format: int64}
+        reported: {type: boolean}
+        incomplete: {type: boolean}
+        byModel:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/ModelTokenUsage'}
+        cost:
+          type: number
+          format: double
+          description: Present for a priced share of usage or a complete reported zero.
+        currency: {type: string}
+        unpricedTotal:
+          type: integer
+          format: int64
+          description: Omitted when all tokens are priced, including reported zero.
+    ModelTokenUsage:
+      type: object
+      required: [inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens]
+      properties:
+        inputTokens: {type: integer, format: int64}
+        outputTokens: {type: integer, format: int64}
+        cacheReadTokens: {type: integer, format: int64}
+        cacheWriteTokens: {type: integer, format: int64}
+        source: {type: string}
+        filled: {type: boolean}
+    WorkspaceDetails:
+      type: object
+      required: [name, description, workflowCount, totalTokens, workflowTokens, unknownModelDisplayName, createdAt, updatedAt]
+      properties:
+        name: {type: string}
+        description: {type: string}
+        workflowCount: {type: integer, format: int64}
+        totalTokens:
+          type: integer
+          format: int64
+          nullable: true
+          description: Token total for all sources. Null if nothing was reported.
+        workflowTokens:
+          type: integer
+          format: int64
+          nullable: true
+          description: Token total for workflows. Null if workflows have no reported usage.
+        unknownModelDisplayName: {type: string}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    WorkspaceDetailsUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          nullable: true
+          description: Trimmed on write. Null or omitted leaves the name unchanged.
+        description:
+          type: string
+          nullable: true
+          description: Null or omitted leaves the description unchanged.
+        unknownModelDisplayName:
+          type: string
+          nullable: true
+          description: Optional display alias of up to 64 characters after trimming. Empty resets to the default.
+    TokenStatsRetryableError:
+      allOf:
+        - {$ref: '#/components/schemas/ArtifactError'}
+        - type: object
+          required: [retryable]
+          properties:
+            retryable: {type: boolean, enum: [true]}
     ArtifactError:
       type: object
       required: [code, message, error]

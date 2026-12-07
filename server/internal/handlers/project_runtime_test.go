@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
@@ -16,7 +16,7 @@ import (
 
 func TestProjectHTTPIgnoresLegacyRuntimeFields(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "projects.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "projects.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

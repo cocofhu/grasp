@@ -16,7 +16,7 @@ func TestOpenSQLiteTestBadParent(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := OpenSQLiteTest(filepath.Join(blocker, "nested.db")); err == nil {
+	if _, err := testSchema.OpenSQLiteTest(filepath.Join(blocker, "nested.db")); err == nil {
 		t.Fatal("expected mkdir failure when parent is a file")
 	}
 }
@@ -24,7 +24,7 @@ func TestOpenSQLiteTestBadParent(t *testing.T) {
 func TestOpenSQLiteBacksUpExistingDBAndKeepsThree(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "grasp.db")
-	db, err := OpenSQLite(path)
+	db, err := testSchema.OpenSQLite(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestOpenSQLiteBacksUpExistingDBAndKeepsThree(t *testing.T) {
 			t.Fatalf("backup permissions for %s: %v", path, err)
 		}
 	}
-	restored, err := OpenSQLite(matches[2])
+	restored, err := testSchema.OpenSQLite(matches[2])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestOpenSQLiteBacksUpExistingDBAndKeepsThree(t *testing.T) {
 }
 
 func TestEnsureWorkspaceSeedsSingletonIdempotently(t *testing.T) {
-	db, err := OpenSQLite(filepath.Join(t.TempDir(), "default.db"))
+	db, err := testSchema.OpenSQLite(filepath.Join(t.TempDir(), "default.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

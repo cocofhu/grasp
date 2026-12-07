@@ -19,6 +19,7 @@ import (
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/gateshare"
@@ -33,6 +34,7 @@ import (
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -79,7 +81,7 @@ func runToken(t *testing.T, hn *harness, runID string) string {
 func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/h.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/h.db")
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}
@@ -105,12 +107,12 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 			}
 			return modelrouting.Resolved{Backend: modelrouting.Backend(backend), Binding: modelrouting.Binding{Kind: "platform", CredentialID: "handler-model-key", ModelID: "auto"}, CredentialID: "handler-model-key", Secret: "test-key"}, nil
 		},
-	})
+	}, ledgertest.Writer(db))
 	var provider runtime.ExecProvider = fakeProvider{}
 	if len(providers) > 0 {
 		provider = providers[0]
 	}
-	eng := engine.New(db, provider, host, artifactStore, 5)
+	eng := engine.New(db, provider, host, artifactStore, 5, ledgertest.Writer(db))
 	auditSvc := services.NewAuditService(db)
 	eng.SetAuditRecorder(func(rec services.AuditRecord) {
 		auditSvc.Record(rec)
@@ -1821,7 +1823,7 @@ func TestNodeEventsLiveReadFailureReturnsSoftFail(t *testing.T) {
 	h.db.Create(&models.Run{ID: "run-live-fail", Status: "running", StartedAt: time.Now()})
 
 	old := h.h.Eng
-	eng := engine.New(h.db, liveReadFailProvider{}, h.host, h.artifactStore, 5)
+	eng := engine.New(h.db, liveReadFailProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db))
 	h.h.Eng = eng
 	t.Cleanup(func() {
 		eng.Close()

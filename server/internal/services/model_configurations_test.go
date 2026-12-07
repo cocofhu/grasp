@@ -42,7 +42,7 @@ func TestModelConfigurationLifecycleAndMetadata(t *testing.T) {
 
 func TestPostgresModelConfigurationLifecycleAndMetadata(t *testing.T) {
 	cfg := config.DatabaseConfig{Driver: "postgres", DSN: databasetest.PostgresDSN(t)}
-	db, err := database.OpenWithFiles(cfg, filepath.Join(t.TempDir(), "payloads"))
+	db, err := databasetest.OpenWithFiles(cfg, filepath.Join(t.TempDir(), "payloads"))
 	if err != nil {
 		t.Fatal(err)
 	}

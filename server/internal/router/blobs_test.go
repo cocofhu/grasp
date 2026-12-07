@@ -11,12 +11,12 @@ import (
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 )
 
 func TestBlobRangesRequireExistingLogin(t *testing.T) {
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/auth.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/auth.db")
 	if err != nil {
 		t.Fatal(err)
 	}

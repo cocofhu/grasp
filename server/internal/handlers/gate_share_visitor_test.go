@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 const headerShareVisitor = "X-Gate-Share-Visitor"
@@ -67,7 +68,7 @@ func newLaneShare(t *testing.T) (*harness, *laneProvider, string) {
 	runID, nodeID := "run-lanes", "design"
 	seedInboxReview(t, h, runID, nodeID, true)
 	provider := &laneProvider{}
-	eng := engine.New(h.db, provider, h.host, h.artifactStore, 5)
+	eng := engine.New(h.db, provider, h.host, h.artifactStore, 5, ledgertest.Writer(h.db))
 	eng.SetBlobStore(blob.NewMemory())
 	h.h.Eng = eng
 	t.Cleanup(eng.Close)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 func providerTurnFrames(stop, diagnostic, text string) []map[string]any {
@@ -80,8 +81,8 @@ func TestSandboxChatWithTimeoutReportsProviderFailures(t *testing.T) {
 				t.Fatalf("partial output was lost: %s", streamed.String())
 			}
 			if tc.wantError != "" && tc.wantSentinel == nil {
-				var entry models.TokenUsageEvent
-				if err := db.Where("sandbox_id = ? AND source = ?", row.ID, models.TokenLedgerSourceSolo).First(&entry).Error; err != nil || entry.Status != models.TokenLedgerStatusFailed {
+				var entry ledgertest.Event
+				if err := ledgertest.FirstEvent(db.Where("sandbox_id = ? AND source = ?", row.ID, models.TokenLedgerSourceSolo), &entry); err != nil || entry.Status != models.TokenLedgerStatusFailed {
 					t.Fatalf("failure ledger: %+v %v", entry, err)
 				}
 			}
@@ -118,9 +119,9 @@ func TestSoloPersistsProviderFailureFromACP(t *testing.T) {
 			if reply.Usage == nil || reply.Usage.InputTokens != 7 || reply.UsageByModel["fixture-model"].OutputTokens != 3 {
 				t.Fatalf("failed turn lost usage: %+v %+v", reply.Usage, reply.UsageByModel)
 			}
-			var entry models.TokenUsageEvent
+			var entry ledgertest.Event
 			waitFor(t, "failed turn usage ledger", func() bool {
-				return db.Where("thread_id = ?", v.ID).First(&entry).Error == nil
+				return ledgertest.FirstEvent(db.Where("thread_id = ?", v.ID), &entry) == nil
 			})
 			if entry.Status != models.TokenLedgerStatusFailed {
 				t.Fatalf("failed turn ledger: %+v", entry)

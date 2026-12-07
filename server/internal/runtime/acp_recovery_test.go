@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
@@ -122,7 +123,7 @@ func TestReactReplyCapturesWorkspaceBeforeRecoveryReplay(t *testing.T) {
 		t.Fatal("test requires a connected parked session")
 	}
 
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "changes.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "changes.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

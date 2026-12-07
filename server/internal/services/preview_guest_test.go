@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 func TestOpenPreviewGuestUsesSeparateBridgeChats(t *testing.T) {
@@ -112,8 +113,8 @@ func TestOpenPreviewGuestUsesSeparateBridgeChats(t *testing.T) {
 	}
 	// Visitor turns consume the owner's tokens and are ledgered like the
 	// workflow node's own visitor lanes.
-	var events []models.TokenUsageEvent
-	if err := db.Order("id").Find(&events).Error; err != nil {
+	var events []ledgertest.Event
+	if err := ledgertest.FindEvents(db.Order("id"), &events); err != nil {
 		t.Fatal(err)
 	}
 	if len(events) != 2 {
@@ -129,11 +130,11 @@ func TestOpenPreviewGuestUsesSeparateBridgeChats(t *testing.T) {
 
 func TestPreviewGuestUsageFollowsPreviewOwner(t *testing.T) {
 	solo := previewGuestUsage(&models.Sandbox{ID: 4, Purpose: models.SandboxPurposeSolo, ThreadID: "session-1"}, "solo-run", "solo-node")
-	if solo.Source != models.TokenLedgerSourceSolo || solo.Phase != models.TokenLedgerPhaseChat || solo.ThreadID != "session-1" || solo.SandboxID != 4 || solo.RunID != "" {
+	if models.TokenLedgerSource(solo.Source) != models.TokenLedgerSourceSolo || models.TokenLedgerPhase(solo.Phase) != models.TokenLedgerPhaseChat || solo.ThreadID != "session-1" || solo.SandboxID != 4 || solo.RunID != "" {
 		t.Fatalf("solo preview usage = %+v", solo)
 	}
 	run := previewGuestUsage(&models.Sandbox{ID: 5, Purpose: "run"}, "run-1", "node-1")
-	if run.Source != models.TokenLedgerSourceWorkflow || run.Phase != models.TokenLedgerPhaseInteractive || run.RunID != "run-1" || run.NodeID != "node-1" || run.SandboxID != 5 {
+	if models.TokenLedgerSource(run.Source) != models.TokenLedgerSourceWorkflow || models.TokenLedgerPhase(run.Phase) != models.TokenLedgerPhaseInteractive || run.RunID != "run-1" || run.NodeID != "node-1" || run.SandboxID != 5 {
 		t.Fatalf("workflow preview usage = %+v", run)
 	}
 }

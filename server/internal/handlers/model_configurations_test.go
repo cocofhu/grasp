@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/crypto"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/services"
@@ -18,7 +18,7 @@ import (
 
 func TestModelConfigurationHandlerLifecycle(t *testing.T) {
 	t.Setenv(crypto.SecretsKeyEnv, base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 32))))
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "configurations.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "configurations.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

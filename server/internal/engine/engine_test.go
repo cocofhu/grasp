@@ -7,9 +7,11 @@ import (
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
@@ -23,7 +25,7 @@ const waitPollTimeout = 45 * time.Second
 func setupEngine(t *testing.T) (*Engine, *gorm.DB) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	db, err := database.OpenSQLiteTest(dbPath)
+	db, err := databasetest.OpenSQLiteTest(dbPath)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -42,7 +44,7 @@ func setupEngine(t *testing.T) (*Engine, *gorm.DB) {
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
 	provider := &fakeProvider{host: host}
-	eng := New(db, provider, host, arts, 5)
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db))
 	eng.SetBlobStore(blob.NewMemory())
 	cleanupEngineDB(t, eng, db)
 	return eng, db
@@ -201,7 +203,7 @@ func TestClarifyToDesignRun(t *testing.T) {
 func setupEngineGraph(t *testing.T, g models.Graph) (*Engine, *gorm.DB) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	db, err := database.OpenSQLiteTest(dbPath)
+	db, err := databasetest.OpenSQLiteTest(dbPath)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -214,7 +216,7 @@ func setupEngineGraph(t *testing.T, g models.Graph) (*Engine, *gorm.DB) {
 	}
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
-	eng := New(db, &fakeProvider{host: host}, host, arts, 5)
+	eng := New(db, &fakeProvider{host: host}, host, arts, 5, ledgertest.Writer(db))
 	eng.SetBlobStore(blob.NewMemory())
 	cleanupEngineDB(t, eng, db)
 	return eng, db

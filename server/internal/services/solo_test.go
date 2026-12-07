@@ -20,6 +20,7 @@ import (
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
@@ -90,7 +91,7 @@ func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxS
 			}
 			return runtime.GitCredentialValue{}, false
 		},
-	})
+	}, ledgertest.Writer(db))
 	sbx.soloBridgeReady = bridgeAlwaysReady
 	return NewSoloService(db, sbx, skills, NewProjectService(db)), sbx, fg, db
 }

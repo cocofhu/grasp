@@ -18,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
+	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 
 	"gorm.io/gorm"
 )
@@ -28,6 +29,7 @@ type Engine struct {
 	provider runtime.ExecProvider
 	host     *mcp.Host
 	store    mcp.Store
+	ledger   ledgerapi.Writer
 	broker   *Broker
 	// sem bounds the number of runs actively executing (in the "running"
 	// state). Its capacity follows the effective max_sandboxes and can be
@@ -168,9 +170,9 @@ func (e *Engine) SetReferencePinner(p ReferencePinner) { e.refs = p }
 func (e *Engine) SetPageHub(h *pagebridge.Hub) { e.pageHub = h }
 
 // New builds an engine.
-func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.Store, maxRuns int) *Engine {
+func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.Store, maxRuns int, ledger ledgerapi.Writer) *Engine {
 	e := &Engine{
-		db: db, provider: provider, host: host, store: store,
+		db: db, provider: provider, host: host, store: store, ledger: ledger,
 		broker: NewBroker(), sem: newSema(maxRuns),
 		wake: make(chan struct{}, 1), stop: make(chan struct{}),
 		resumeLocks: map[string]*sync.Mutex{},
