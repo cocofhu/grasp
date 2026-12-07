@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/workflow/keyowner"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -26,7 +27,7 @@ var (
 	// ErrWorkflowNameExists is returned when another workflow already uses the name.
 	ErrWorkflowNameExists = apperr.New(http.StatusConflict, apperr.WorkflowNameExists, "a workflow with this name already exists", nil)
 	// ErrWorkflowNotFound is returned when the requested workflow does not exist.
-	ErrWorkflowNotFound = errors.New("workflow not found")
+	ErrWorkflowNotFound = keyowner.ErrNotFound
 	// ErrInvalidWorkflowLanguage is returned for unsupported workflow languages.
 	ErrInvalidWorkflowLanguage = errors.New("invalid workflow language")
 )

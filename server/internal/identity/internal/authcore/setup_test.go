@@ -2,11 +2,8 @@ package auth
 
 import (
 	"errors"
-	"net"
-	"os"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -164,60 +161,6 @@ func TestAccountChangesPreserveLastAdminAndRevokeSessions(t *testing.T) {
 	}
 	if success != 1 || lastAdmin != 1 {
 		t.Fatalf("disable results: %d succeeded and %d protected", success, lastAdmin)
-	}
-}
-
-func TestConnectionClosesWhenSessionIsRevoked(t *testing.T) {
-	s, db := freshAuth(t)
-	code, err := s.IssueSetupCode()
-	if err != nil {
-		t.Fatal(err)
-	}
-	sess, err := s.setup(code, "owner", "long setup password")
-	if err != nil {
-		t.Fatal(err)
-	}
-	server, client := net.Pipe()
-	defer func() { _ = server.Close(); _ = client.Close() }()
-	writer := sessionWriter{service: s, sessionID: sess.ID, expiresAt: sess.ExpiresAt}
-	var unavailable atomic.Bool
-	unavailable.Store(true)
-	checked := make(chan struct{}, 1)
-	if err := db.Callback().Query().Before("gorm:query").Register("test:transient-outage", func(tx *gorm.DB) {
-		if unavailable.Load() {
-			_ = tx.AddError(errors.New("temporary database outage"))
-			select {
-			case checked <- struct{}{}:
-			default:
-			}
-		}
-	}); err != nil {
-		t.Fatal(err)
-	}
-	go writer.checkSession(t.Context(), server, 15*time.Millisecond)
-	select {
-	case <-checked:
-	case <-time.After(time.Second):
-		t.Fatal("the connection did not recheck the session")
-	}
-	if err := client.SetReadDeadline(time.Now().Add(50 * time.Millisecond)); err != nil {
-		t.Fatal(err)
-	}
-	var b [1]byte
-	if _, err := client.Read(b[:]); !errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatalf("a transient database error disconnected the session: %v", err)
-	}
-	unavailable.Store(false)
-	if err := db.Delete(sess.Session).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := client.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := client.Read(b[:]); err == nil {
-		t.Fatal("connection stayed open")
-	} else if nerr, ok := err.(net.Error); ok && nerr.Timeout() {
-		t.Fatal("connection was not closed by session revalidation")
 	}
 }
 

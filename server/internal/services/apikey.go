@@ -9,7 +9,7 @@ import (
 	"time"
 
 	identityrows "github.com/cocofhu/grasp/internal/identity/compatrows"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/workflow/keyowner"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -33,9 +33,8 @@ func (s *APIKeyService) Create(workflowID, name string) (CreateAPIKeyResult, err
 	if name == "" {
 		return CreateAPIKeyResult{}, errors.New("name is required")
 	}
-	var wf models.WorkflowDef
-	if err := s.db.First(&wf, "id = ?", workflowID).Error; err != nil {
-		return CreateAPIKeyResult{}, ErrWorkflowNotFound
+	if err := keyowner.New(s.db).Check(s.db.Statement.Context, workflowID); err != nil {
+		return CreateAPIKeyResult{}, err
 	}
 	plain, err := generateAPIKeyPlaintext()
 	if err != nil {

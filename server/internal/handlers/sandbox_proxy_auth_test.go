@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/identity/compat/auth"
+	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
 
 	"github.com/gin-gonic/gin"
 )

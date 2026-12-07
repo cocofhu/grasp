@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/identity/compat/auth"
+	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/gin-gonic/gin"
 )

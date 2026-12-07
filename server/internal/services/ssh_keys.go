@@ -1,7 +1,6 @@
 package services
 
 import (
-	"crypto/rsa"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	models "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"github.com/cocofhu/grasp/internal/sshgateway"
+	"github.com/cocofhu/grasp/internal/sshkey"
 	"golang.org/x/crypto/ssh"
 	"gorm.io/gorm"
 )
@@ -21,28 +21,15 @@ import (
 const maxSSHKeysPerUser = 20
 
 var (
-	ErrSSHKeyInvalid     = apperr.New(http.StatusBadRequest, apperr.SSHKeyInvalid, "this is not a valid SSH public key; paste a whole line from ~/.ssh/*.pub", nil)
-	ErrSSHKeyLimit       = apperr.New(http.StatusBadRequest, apperr.SSHKeyLimit, fmt.Sprintf("an account can register at most %d public keys", maxSSHKeysPerUser), map[string]any{"max": maxSSHKeysPerUser})
-	ErrSSHKeyExists      = apperr.New(http.StatusConflict, apperr.SSHKeyExists, "this public key is already registered", nil)
-	ErrSSHKeyNotFound    = apperr.New(http.StatusNotFound, apperr.SSHKeyNotFound, "the public key does not exist", nil)
-	errSSHKeyRSATooShort = apperr.New(http.StatusBadRequest, apperr.SSHKeyRSATooShort, "an RSA public key needs at least 2048 bits", nil)
+	ErrSSHKeyLimit    = apperr.New(http.StatusBadRequest, apperr.SSHKeyLimit, fmt.Sprintf("an account can register at most %d public keys", maxSSHKeysPerUser), map[string]any{"max": maxSSHKeysPerUser})
+	ErrSSHKeyExists   = apperr.New(http.StatusConflict, apperr.SSHKeyExists, "this public key is already registered", nil)
+	ErrSSHKeyNotFound = apperr.New(http.StatusNotFound, apperr.SSHKeyNotFound, "the public key does not exist", nil)
 )
 
 const (
 	maxSSHKeyNameRunes = 100
 	sshKeyTouchEvery   = time.Minute
 )
-
-// allowedSSHKeyTypes excludes DSA, which OpenSSH itself has dropped.
-var allowedSSHKeyTypes = map[string]bool{
-	ssh.KeyAlgoED25519:    true,
-	ssh.KeyAlgoSKED25519:  true,
-	ssh.KeyAlgoECDSA256:   true,
-	ssh.KeyAlgoECDSA384:   true,
-	ssh.KeyAlgoECDSA521:   true,
-	ssh.KeyAlgoSKECDSA256: true,
-	ssh.KeyAlgoRSA:        true,
-}
 
 // SSHKeyService stores the public keys users register for the SSH gateway
 // and authorizes gateway logins with them.
@@ -77,31 +64,9 @@ func (s *SSHKeyService) HasKey(username string) bool {
 	return s.db.Model(&models.UserSSHKey{}).Where("username = ?", username).Count(&n).Error == nil && n > 0
 }
 
-// ParseSSHPublicKey validates one authorized_keys line and returns the key
-// and its comment.
-func ParseSSHPublicKey(line string) (ssh.PublicKey, string, error) {
-	line = strings.TrimSpace(line)
-	if line == "" || strings.ContainsAny(line, "\r\n") {
-		return nil, "", ErrSSHKeyInvalid
-	}
-	key, comment, options, rest, err := ssh.ParseAuthorizedKey([]byte(line))
-	if err != nil || len(options) > 0 || len(rest) > 0 {
-		return nil, "", ErrSSHKeyInvalid
-	}
-	if !allowedSSHKeyTypes[key.Type()] {
-		return nil, "", apperr.New(http.StatusBadRequest, apperr.SSHKeyTypeUnsupported, key.Type()+" keys are not supported; use ed25519, ECDSA or RSA", map[string]any{"type": key.Type()})
-	}
-	if crypto, ok := key.(ssh.CryptoPublicKey); ok {
-		if rsaKey, ok := crypto.CryptoPublicKey().(*rsa.PublicKey); ok && rsaKey.N.BitLen() < 2048 {
-			return nil, "", errSSHKeyRSATooShort
-		}
-	}
-	return key, strings.TrimSpace(comment), nil
-}
-
 // Add registers publicKey for username. An empty name uses the key comment.
 func (s *SSHKeyService) Add(username, name, publicKey string) (*models.UserSSHKey, error) {
-	key, comment, err := ParseSSHPublicKey(publicKey)
+	key, comment, err := sshkey.ParseSSHPublicKey(publicKey)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +83,7 @@ func (s *SSHKeyService) Add(username, name, publicKey string) (*models.UserSSHKe
 	}
 	row := &models.UserSSHKey{
 		Username: username, Name: name, Fingerprint: fingerprint,
-		PublicKey: strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))), CreatedAt: s.now(),
+		PublicKey: sshkey.Canonical(key), CreatedAt: s.now(),
 	}
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		var n int64
@@ -171,7 +136,7 @@ func (s *SSHKeyService) AuthorizeKey(key ssh.PublicKey) (sshgateway.Identity, er
 	if err := s.db.Where("fingerprint = ?", fingerprint).First(&row).Error; err != nil {
 		return sshgateway.Identity{}, errors.New("key not registered")
 	}
-	if row.PublicKey != strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))) {
+	if row.PublicKey != sshkey.Canonical(key) {
 		return sshgateway.Identity{}, errors.New("key not registered")
 	}
 	var user models.Account

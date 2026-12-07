@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/identity/compat/auth"
+	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -48,7 +48,7 @@ func (h *Handlers) canViewAudit(c *gin.Context) bool {
 	if !ok || sess == nil {
 		return false
 	}
-	if h.Auth.IsAdmin(sess.Username) {
+	if h.Auth.IsAdmin(c.Request.Context(), sess.Username) {
 		return true
 	}
 	// Equivalent to "can UpdateWorkspace": any authenticated user today.

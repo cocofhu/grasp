@@ -12,7 +12,8 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
-	"github.com/cocofhu/grasp/internal/identity/compat/auth"
+	"github.com/cocofhu/grasp/internal/identity"
+	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
 )
 
 func TestBlobRangesRequireExistingLogin(t *testing.T) {
@@ -27,7 +28,7 @@ func TestBlobRangesRequireExistingLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := New(&handlers.Handlers{Auth: auth.NewService(db, func() *config.Config { return cfg }), Blobs: store}, config.GetConfig)
+	r := New(&handlers.Handlers{Auth: auth.NewHTTP(identity.NewAuth(db, func() *config.Config { return cfg }).Ports), Blobs: store}, config.GetConfig)
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		req := httptest.NewRequest(method, "/api/blobs/"+ref.ID(), nil)
 		req.Header.Set("Range", "bytes=0-2")

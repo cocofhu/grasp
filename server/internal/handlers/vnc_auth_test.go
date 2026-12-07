@@ -9,7 +9,8 @@ import (
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/identity/compat/auth"
+	"github.com/cocofhu/grasp/internal/identity"
+	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
@@ -26,7 +27,7 @@ func TestSandboxVNCRequiresSessionWhenAuthEnabled(t *testing.T) {
 		t.Fatal(err)
 	}
 	authtest.SeedAccount(t, db, "admin", "fixture-password", false)
-	authSvc := auth.NewService(db, nil)
+	authSvc := auth.NewHTTP(identity.NewAuth(db, nil).Ports)
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := services.NewAgentService(t.TempDir())

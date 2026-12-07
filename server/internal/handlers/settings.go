@@ -6,7 +6,7 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/identity/compat/auth"
+	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
@@ -69,7 +69,7 @@ func (h *Handlers) UpdateSettings(c *gin.Context) {
 // requireAdmin writes 403 and returns false unless the session is an admin.
 func (h *Handlers) requireAdmin(c *gin.Context) bool {
 	sess, ok := auth.GetSession(c)
-	if !ok || h.Auth == nil || !h.Auth.IsAdmin(sess.Username) {
+	if !ok || h.Auth == nil || !h.Auth.IsAdmin(c.Request.Context(), sess.Username) {
 		writeError(c, apperr.New(http.StatusForbidden, apperr.AdminRequired, "admin required", nil))
 		return false
 	}

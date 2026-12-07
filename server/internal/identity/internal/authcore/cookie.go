@@ -11,6 +11,8 @@ import (
 	"github.com/cocofhu/grasp/internal/previewexpose"
 )
 
+const CookieName = "cf_session"
+
 // maxSessionCookies bounds how many cf_session values one request may make
 // the server look up.
 const maxSessionCookies = 8

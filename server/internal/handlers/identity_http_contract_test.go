@@ -20,7 +20,8 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
-	"github.com/cocofhu/grasp/internal/identity/compat/auth"
+	"github.com/cocofhu/grasp/internal/identity"
+	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
@@ -154,9 +155,9 @@ func TestIdentityHTTPContracts(t *testing.T) {
 	t.Cleanup(func() { _ = database.Close(db) })
 	cfg := &config.Config{}
 	configForRequest := func() *config.Config { return cfg }
-	authService := auth.NewService(db, configForRequest)
+	authModule := identity.NewAuth(db, configForRequest)
 	httpHandlers := &handlers.Handlers{
-		Auth:    authService,
+		Auth:    auth.NewHTTP(authModule.Ports),
 		WF:      services.NewWorkflowService(db),
 		Runs:    services.NewRunService(db),
 		APIKeys: services.NewAPIKeyService(db),
@@ -170,7 +171,7 @@ func TestIdentityHTTPContracts(t *testing.T) {
 	mePath := "/api/auth/me"
 	contract.request("setup_required", http.MethodGet, setupPath, nil, nil, 200)
 	contract.request("setup_invalid_code", http.MethodPost, setupPath, nil, map[string]string{"setup_code": "invalid"}, 401)
-	code, err := authService.IssueSetupCode()
+	code, err := authModule.Ports.Installation.IssueSetupCode(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

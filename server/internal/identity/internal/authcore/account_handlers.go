@@ -5,25 +5,25 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	models "github.com/cocofhu/grasp/internal/identity/compatrows"
+	"github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/gin-gonic/gin"
 )
 
-func (s *Service) adminSession(c *gin.Context) *models.Session {
+func (s *HTTP) adminSession(c *gin.Context) *api.Session {
 	session, ok := GetSession(c)
-	if !ok || !s.IsAdmin(session.Username) {
-		authError(c, errForbidden)
+	if !ok || !s.IsAdmin(c.Request.Context(), session.Username) {
+		authError(c, apperr.New(http.StatusForbidden, apperr.AccessDenied, "forbidden", nil))
 		return nil
 	}
 	return session
 }
 
-func (s *Service) ListAccountsHandler(c *gin.Context) {
+func (s *HTTP) ListAccountsHandler(c *gin.Context) {
 	if s.adminSession(c) == nil {
 		return
 	}
-	accounts := []models.Account{}
-	if err := s.db.Omit("password_hash", "version").Order("username").Find(&accounts).Error; err != nil {
+	accounts, err := s.ports.Accounts.ListAccounts(c.Request.Context())
+	if err != nil {
 		authError(c, err)
 		return
 	}
@@ -31,7 +31,7 @@ func (s *Service) ListAccountsHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, accounts)
 }
 
-func (s *Service) CreateAccountHandler(c *gin.Context) {
+func (s *HTTP) CreateAccountHandler(c *gin.Context) {
 	session := s.adminSession(c)
 	var body struct {
 		Username string `json:"username"`
@@ -41,7 +41,7 @@ func (s *Service) CreateAccountHandler(c *gin.Context) {
 	if session == nil || !bindAuthJSON(c, &body) {
 		return
 	}
-	account, err := s.createAccount(session, body.Username, body.Password, body.IsAdmin)
+	account, err := s.ports.Accounts.CreateAccount(c.Request.Context(), session, body.Username, body.Password, body.IsAdmin)
 	if err != nil {
 		authError(c, err)
 		return
@@ -49,13 +49,13 @@ func (s *Service) CreateAccountHandler(c *gin.Context) {
 	c.JSON(http.StatusCreated, account)
 }
 
-func (s *Service) UpdateAccountHandler(c *gin.Context) {
+func (s *HTTP) UpdateAccountHandler(c *gin.Context) {
 	session := s.adminSession(c)
-	var body accountPatch
+	var body api.AccountPatch
 	if session == nil || !bindAuthJSON(c, &body) {
 		return
 	}
-	account, err := s.updateAccount(session, normalizeUsername(c.Param("username")), body)
+	account, err := s.ports.Accounts.UpdateAccount(c.Request.Context(), session, c.Param("username"), body)
 	if err != nil {
 		authError(c, err)
 		return
@@ -66,10 +66,10 @@ func (s *Service) UpdateAccountHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, account)
 }
 
-func (s *Service) ChangePasswordHandler(c *gin.Context) {
+func (s *HTTP) ChangePasswordHandler(c *gin.Context) {
 	session, ok := GetSession(c)
 	if !ok {
-		authError(c, errForbidden)
+		authError(c, apperr.New(http.StatusForbidden, apperr.AccessDenied, "forbidden", nil))
 		return
 	}
 	var body struct {
@@ -79,9 +79,10 @@ func (s *Service) ChangePasswordHandler(c *gin.Context) {
 	if !bindAuthJSON(c, &body) || !s.allowAttempt(c, session.Username) {
 		return
 	}
-	if err := s.changePassword(session, body.Current, body.Next); err != nil {
-		if errors.Is(err, errInvalidCredentials) {
-			writeAuthError(c, apperr.New(http.StatusBadRequest, apperr.CurrentPasswordIncorrect, "current password is incorrect", nil))
+	if err := s.ports.Accounts.ChangePassword(c.Request.Context(), session, body.Current, body.Next); err != nil {
+		var failure *apperr.Error
+		if errors.As(err, &failure) && failure.Code == apperr.CurrentPasswordIncorrect {
+			writeAuthError(c, failure)
 			return
 		}
 		authError(c, err)
@@ -91,7 +92,7 @@ func (s *Service) ChangePasswordHandler(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-func (s *Service) ResetPasswordHandler(c *gin.Context) {
+func (s *HTTP) ResetPasswordHandler(c *gin.Context) {
 	session := s.adminSession(c)
 	var body struct {
 		Password string `json:"new_password"`
@@ -99,7 +100,7 @@ func (s *Service) ResetPasswordHandler(c *gin.Context) {
 	if session == nil || !bindAuthJSON(c, &body) {
 		return
 	}
-	if err := s.resetPassword(session, normalizeUsername(c.Param("username")), body.Password); err != nil {
+	if err := s.ports.Accounts.ResetPassword(c.Request.Context(), session, c.Param("username"), body.Password); err != nil {
 		authError(c, err)
 		return
 	}

@@ -14,7 +14,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/handlers"
-	"github.com/cocofhu/grasp/internal/identity/compat/auth"
+	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
@@ -22,7 +22,7 @@ import (
 
 func TestRoutesContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := &handlers.Handlers{Auth: &auth.Service{}, APIKeys: &services.APIKeyService{}}
+	h := &handlers.Handlers{Auth: &auth.HTTP{}, APIKeys: &services.APIKeyService{}}
 	routes := newPlatform(h, func() *config.Config { return nil }).Routes()
 
 	var manifest struct {

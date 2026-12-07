@@ -32,7 +32,7 @@ func (h *Handlers) GetSSHGateway(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"enabled": false})
 		return
 	}
-	allowed := !g.AdminsOnly || (h.Auth != nil && h.Auth.IsAdmin(username))
+	allowed := !g.AdminsOnly || (h.Auth != nil && h.Auth.IsAdmin(c.Request.Context(), username))
 	c.JSON(http.StatusOK, gin.H{
 		"enabled":            true,
 		"host":               g.PublicHost,

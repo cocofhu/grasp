@@ -3,17 +3,16 @@ package auth
 import (
 	"bufio"
 	"context"
-	"errors"
 	"net"
 	"time"
 
-	models "github.com/cocofhu/grasp/internal/identity/compatrows"
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"gorm.io/gorm"
 )
 
-func (s *Service) bindSession(c *gin.Context, sess *models.Session) {
+func (s *HTTP) bindSession(c *gin.Context, sess *api.Session) {
 	c.Set("auth_session", sess)
 	c.Set("auth_username", sess.Username)
 	if !websocket.IsWebSocketUpgrade(c.Request) {
@@ -22,7 +21,7 @@ func (s *Service) bindSession(c *gin.Context, sess *models.Session) {
 	if _, ok := c.Writer.(*sessionWriter); ok {
 		return
 	}
-	c.Writer = &sessionWriter{ResponseWriter: c.Writer, ctx: c.Request.Context(), service: s, sessionID: sess.ID, expiresAt: sess.ExpiresAt}
+	c.Writer = &sessionWriter{ResponseWriter: c.Writer, ctx: c.Request.Context(), sessions: s.ports.Sessions, sessionID: sess.ID, expiresAt: sess.ExpiresAt}
 }
 
 // Wrapping the hijack covers Gorilla handlers and WebSockets forwarded by
@@ -30,7 +29,7 @@ func (s *Service) bindSession(c *gin.Context, sess *models.Session) {
 type sessionWriter struct {
 	gin.ResponseWriter
 	ctx       context.Context
-	service   *Service
+	sessions  api.Sessions
 	sessionID string
 	expiresAt time.Time
 }
@@ -58,9 +57,9 @@ func (w *sessionWriter) checkSession(ctx context.Context, conn net.Conn, interva
 				return
 			}
 			check, cancel := context.WithTimeout(ctx, interval)
-			_, err := findActiveSession(w.service.db.WithContext(check), w.sessionID)
+			_, err := w.sessions.ActiveSession(check, w.sessionID)
 			cancel()
-			if errors.Is(err, gorm.ErrRecordNotFound) {
+			if hasAuthCode(err, apperr.AuthenticationRequired) {
 				_ = conn.Close()
 				return
 			}

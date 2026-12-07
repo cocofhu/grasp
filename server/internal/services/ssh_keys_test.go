@@ -5,12 +5,15 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	models "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"golang.org/x/crypto/ssh"
 )
@@ -48,7 +51,13 @@ func rsaLine(t *testing.T, bits int) string {
 func newSSHKeyFixture(t *testing.T) (*SSHKeyService, *config.Config) {
 	t.Helper()
 	cfg := &config.Config{}
-	db := newTestDB(t)
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "svc.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = database.Close(db)
+	})
 	authtest.SeedAccount(t, db, "alice", "fixture-password", false)
 	authtest.SeedAccount(t, db, "root-admin", "fixture-password", true)
 	return NewSSHKeyService(db, func() *config.Config { return cfg }), cfg

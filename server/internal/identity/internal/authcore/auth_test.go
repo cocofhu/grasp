@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/identity/compat/authhttp"
 	"github.com/cocofhu/grasp/internal/identity/internal/authcore"
 )
 
@@ -18,7 +19,7 @@ func TestValidateRedirect(t *testing.T) {
 		"/sandbox/1/": "/sandbox/1/",
 	}
 	for in, want := range cases {
-		if got := auth.ValidateRedirect(in); got != want {
+		if got := authhttp.ValidateRedirect(in); got != want {
 			t.Fatalf("%q => %q want %q", in, got, want)
 		}
 	}

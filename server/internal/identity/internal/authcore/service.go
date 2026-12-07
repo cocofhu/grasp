@@ -6,21 +6,17 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
 	models "github.com/cocofhu/grasp/internal/identity/compatrows"
+	"github.com/cocofhu/grasp/internal/identity/internal/accountname"
 
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
-const (
-	CookieName     = "cf_session"
-	ErrInvalidCred = "invalid username or password"
-)
+const ErrInvalidCred = "invalid username or password"
 
 // This hash is used only to make a missing account take the same bcrypt path.
 var dummyPasswordHash = []byte("$2a$10$uY8WbiYomXtRmC/IEZxUiuFftTkf4wnxg3qLiu42jqwIR3SvrhMjK")
@@ -29,10 +25,8 @@ var errInvalidCredentials = errors.New(ErrInvalidCred)
 
 // Service handles accounts, login and session revocation.
 type Service struct {
-	db                 *gorm.DB
-	cfg                func() *config.Config
-	attempts           attemptLimiter
-	warnedUnresolvedIP sync.Once
+	db  *gorm.DB
+	cfg func() *config.Config
 }
 
 // IssuedSession carries the bearer token only when issuing a cookie.
@@ -46,7 +40,7 @@ func NewService(db *gorm.DB, cfg func() *config.Config) *Service {
 }
 
 func (s *Service) Login(username, password string) (*IssuedSession, error) {
-	user, err := findAccount(s.db, normalizeUsername(username))
+	user, err := findAccount(s.db, accountname.Normalize(username))
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
@@ -128,13 +122,4 @@ func newToken() (string, error) {
 func tokenDigest(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
-}
-
-// ValidateRedirect returns a same-origin path.
-func ValidateRedirect(redirect string) string {
-	if !strings.HasPrefix(redirect, "/") || strings.HasPrefix(redirect, "//") ||
-		strings.ContainsRune(redirect, '\\') || strings.ContainsFunc(redirect, func(r rune) bool { return r <= 0x1f || r == 0x7f }) {
-		return "/"
-	}
-	return redirect
 }

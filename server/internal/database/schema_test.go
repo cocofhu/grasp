@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/identity"
 	identityschema "github.com/cocofhu/grasp/internal/identity/schema"
 	"github.com/cocofhu/grasp/internal/models"
 
@@ -56,7 +57,7 @@ func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 				return
 			}
 			defer func() { _ = Close(db) }()
-			identity, err := identityschema.InstallationIdentity(db)
+			identity, err := identity.NewAuth(db, nil).Ports.Installation.InstallationID(t.Context())
 			if err != nil {
 				t.Error(err)
 				return
@@ -76,7 +77,7 @@ func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = Close(db) }()
-	if identity, err := identityschema.InstallationIdentity(db); err != nil || identity != first {
+	if identity, err := identity.NewAuth(db, nil).Ports.Installation.InstallationID(t.Context()); err != nil || identity != first {
 		t.Fatalf("installation did not survive reopening: %v", err)
 	}
 }

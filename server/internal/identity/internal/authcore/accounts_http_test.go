@@ -12,7 +12,7 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-func accountRoutes(s *Service) *gin.Engine {
+func accountRoutes(s *HTTP) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(s.APIMiddleware())
@@ -44,7 +44,8 @@ func authRequest(t *testing.T, r http.Handler, method, path, body string, cookie
 }
 
 func TestAccountHTTPSetupAndManagement(t *testing.T) {
-	s, _ := freshAuth(t)
+	ports, _ := freshHTTPPorts(t)
+	s := NewHTTP(ports)
 	r := accountRoutes(s)
 	do := func(method, path, body string, cookie *http.Cookie, status int, want string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -65,7 +66,7 @@ func TestAccountHTTPSetupAndManagement(t *testing.T) {
 	doError("POST", "/auth/setup", strings.Repeat("x", 4097), nil, 413, "body_too_large", "request body too large")
 	doError("POST", "/auth/setup", "{", nil, 400, "request_invalid", "invalid body")
 	doError("POST", "/auth/setup", `{"setup_code":"invalid"}`, nil, 401, "invalid_setup_code", "invalid or expired setup code")
-	code, err := s.IssueSetupCode()
+	code, err := ports.Installation.IssueSetupCode(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,12 +110,13 @@ func TestAccountHTTPSetupAndManagement(t *testing.T) {
 }
 
 func TestWebSocketUpgradeUsesSessionConnection(t *testing.T) {
-	s, _ := freshAuth(t)
-	code, err := s.IssueSetupCode()
+	ports, _ := freshHTTPPorts(t)
+	s := NewHTTP(ports)
+	code, err := ports.Installation.IssueSetupCode(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, err := s.setup(code, "owner", "fixture-owner-password")
+	session, err := ports.Installation.Setup(t.Context(), code, "owner", "fixture-owner-password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,12 +148,13 @@ func TestWebSocketUpgradeUsesSessionConnection(t *testing.T) {
 }
 
 func TestPasswordChangeIsRateLimited(t *testing.T) {
-	s, _ := freshAuth(t)
-	code, err := s.IssueSetupCode()
+	ports, _ := freshHTTPPorts(t)
+	s := NewHTTP(ports)
+	code, err := ports.Installation.IssueSetupCode(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, err := s.setup(code, "owner", "fixture-owner-password")
+	session, err := ports.Installation.Setup(t.Context(), code, "owner", "fixture-owner-password")
 	if err != nil {
 		t.Fatal(err)
 	}

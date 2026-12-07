@@ -10,7 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	models "github.com/cocofhu/grasp/internal/identity/compatrows"
+	"github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 )
 
@@ -23,7 +23,7 @@ var apiWhitelist = map[string]struct{}{
 }
 
 // APIMiddleware validates cf_session for /api/* except whitelisted paths.
-func (s *Service) APIMiddleware() gin.HandlerFunc {
+func (s *HTTP) APIMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := c.Request.URL.Path
 		if !strings.HasPrefix(path, "/api/") || path == "/api/health" || path == "/api/live" {
@@ -49,7 +49,7 @@ func (s *Service) APIMiddleware() gin.HandlerFunc {
 }
 
 // SandboxRedirectMiddleware redirects unauthenticated browser requests to /login.
-func (s *Service) SandboxRedirectMiddleware() gin.HandlerFunc {
+func (s *HTTP) SandboxRedirectMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		topLevelNavigation := c.Request.Method == http.MethodGet && c.GetHeader("Sec-Fetch-Dest") == fetchDestDocument
 		if !topLevelNavigation && rejectCrossOrigin(c) {
@@ -68,7 +68,7 @@ func (s *Service) SandboxRedirectMiddleware() gin.HandlerFunc {
 }
 
 // RequireSession aborts with 401 when no valid session (for WebSocket upgrade paths).
-func (s *Service) RequireSession(c *gin.Context) (*models.Session, bool) {
+func (s *HTTP) RequireSession(c *gin.Context) (*api.Session, bool) {
 	if rejectCrossOrigin(c) {
 		return nil, false
 	}
@@ -87,10 +87,10 @@ var errAmbiguousSession = errors.New("ambiguous session")
 // SessionFromRequest returns the one valid session among the request's
 // cf_session cookies. Two valid sessions mean another page planted one, so
 // neither is trusted and every copy is expired.
-func (s *Service) SessionFromRequest(c *gin.Context) (*models.Session, error) {
-	var found *models.Session
+func (s *HTTP) SessionFromRequest(c *gin.Context) (*api.Session, error) {
+	var found *api.Session
 	for _, token := range SessionTokens(c) {
-		sess, err := s.ValidateSession(token)
+		sess, err := s.ports.Sessions.ValidateSession(c.Request.Context(), token)
 		if err != nil {
 			continue
 		}

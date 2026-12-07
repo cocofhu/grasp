@@ -27,8 +27,8 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/handlers"
-	"github.com/cocofhu/grasp/internal/identity/compat/auth"
-	identityschema "github.com/cocofhu/grasp/internal/identity/schema"
+	"github.com/cocofhu/grasp/internal/identity"
+	"github.com/cocofhu/grasp/internal/identity/compat/authhttp"
 	"github.com/cocofhu/grasp/internal/logging"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -107,7 +107,8 @@ func main() {
 		log.Fatal().Err(err).Msg("open database failed")
 	}
 	defer func() { _ = database.Close(db) }()
-	installationID, err := identityschema.InstallationIdentity(db)
+	authModule := identity.NewAuth(db, config.GetConfig)
+	installationID, err := authModule.Ports.Installation.InstallationID(db.Statement.Context)
 	if err != nil || installationID == "" {
 		log.Fatal().Err(err).Msg("load Grasp installation identity")
 	}
@@ -532,7 +533,6 @@ func main() {
 	notificationSvc := services.NewNotificationService(db, runSvc)
 
 	coord := shutdown.New(shutdownHTTPTimeout)
-	authSvc := auth.NewService(db, config.GetConfig)
 
 	wfSvc := services.NewWorkflowService(db)
 	wfSvc.SetAgents(agentSvc)
@@ -579,7 +579,7 @@ func main() {
 		Solo:                soloSvc,
 		Settings:            settingsSvc,
 		Shutdown:            coord,
-		Auth:                authSvc,
+		Auth:                authhttp.NewHTTP(authModule.Ports),
 		Browser:             browserSvc,
 		Audit:               auditSvc,
 		Credentials:         credentialSvc,
@@ -631,7 +631,9 @@ func main() {
 	h.Team.Credentials = credentialSvc
 	h.Onboarding.Projects = projectSvc
 	h.SSHKeys = services.NewSSHKeyService(db, config.GetConfig)
-	sbxSvc.SetSSHAdminLookup(authSvc.IsAdmin)
+	sbxSvc.SetSSHAdminLookup(func(username string) bool {
+		return authModule.Ports.Sessions.IsAdmin(db.Statement.Context, username)
+	})
 	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, h.SSHKeys, sbxSvc)
 	if err != nil {
 		log.Fatal().Err(err).Msg("ssh gateway")

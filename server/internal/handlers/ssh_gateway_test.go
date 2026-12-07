@@ -14,7 +14,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/identity/compat/auth"
+	"github.com/cocofhu/grasp/internal/identity"
+	identityapi "github.com/cocofhu/grasp/internal/identity/api"
+	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
 	models "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
@@ -47,11 +49,11 @@ func setupSSHKeyHandlers(t *testing.T, gateway *SSHGatewayInfo) (*gin.Engine, *H
 	authtest.SeedAccount(t, db, "alice", "fixture-password", false)
 	authtest.SeedAccount(t, db, "admin", "fixture-password", true)
 	getCfg := func() *config.Config { return cfg }
-	h := &Handlers{SSHKeys: services.NewSSHKeyService(db, getCfg), SSHGateway: gateway, Auth: auth.NewService(db, getCfg)}
+	h := &Handlers{SSHKeys: services.NewSSHKeyService(db, getCfg), SSHGateway: gateway, Auth: auth.NewHTTP(identity.NewAuth(db, getCfg).Ports)}
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
 		if user := c.GetHeader("X-Test-User"); user != "" {
-			c.Set("auth_session", &models.Session{Username: user})
+			c.Set("auth_session", &identityapi.Session{Username: user})
 		}
 	})
 	r.GET("/api/ssh-gateway", h.GetSSHGateway)

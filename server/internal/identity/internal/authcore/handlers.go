@@ -6,12 +6,12 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	models "github.com/cocofhu/grasp/internal/identity/compatrows"
+	"github.com/cocofhu/grasp/internal/identity/api"
+	"github.com/cocofhu/grasp/internal/identity/internal/accountname"
 	"github.com/cocofhu/grasp/internal/lang"
 
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
 )
 
 // LoginRequest is the JSON body for POST /api/auth/login.
@@ -29,33 +29,33 @@ type MeResponse struct {
 }
 
 // LoginHandler handles POST /api/auth/login.
-func (s *Service) LoginHandler(c *gin.Context) {
+func (s *HTTP) LoginHandler(c *gin.Context) {
 	var body LoginRequest
 	if !bindAuthJSON(c, &body) || !s.allowAttempt(c, body.Username) {
 		return
 	}
-	sess, err := s.Login(body.Username, body.Password)
+	sess, err := s.ports.Sessions.Login(c.Request.Context(), body.Username, body.Password)
 	if err != nil {
-		if errors.Is(err, errInvalidCredentials) {
+		if hasAuthCode(err, apperr.InvalidCredentials) {
 			log.Warn().Str("client_ip", c.ClientIP()).Msg("login failed: invalid credentials")
 		}
 		authError(c, err)
 		return
 	}
-	writeLogin(c, http.StatusOK, sess, s.IsAdmin(sess.Username), body.Redirect)
+	writeLogin(c, http.StatusOK, sess, s.IsAdmin(c.Request.Context(), sess.Username), body.Redirect)
 }
 
-func (s *Service) SetupStatusHandler(c *gin.Context) {
+func (s *HTTP) SetupStatusHandler(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	state, err := s.installation()
+	required, err := s.ports.Installation.SetupRequired(c.Request.Context())
 	if err != nil {
 		authError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"required": state.InitializedAt == nil})
+	c.JSON(http.StatusOK, gin.H{"required": required})
 }
 
-func (s *Service) SetupHandler(c *gin.Context) {
+func (s *HTTP) SetupHandler(c *gin.Context) {
 	var body struct {
 		LoginRequest
 		Code string `json:"setup_code"`
@@ -63,7 +63,7 @@ func (s *Service) SetupHandler(c *gin.Context) {
 	if !bindAuthJSON(c, &body) || !s.allowAttempt(c, "") {
 		return
 	}
-	sess, err := s.setup(body.Code, body.Username, body.Password)
+	sess, err := s.ports.Installation.Setup(c.Request.Context(), body.Code, body.Username, body.Password)
 	if err != nil {
 		authError(c, err)
 		return
@@ -71,7 +71,7 @@ func (s *Service) SetupHandler(c *gin.Context) {
 	writeLogin(c, http.StatusCreated, sess, true, body.Redirect)
 }
 
-func writeLogin(c *gin.Context, status int, sess *IssuedSession, admin bool, redirect string) {
+func writeLogin(c *gin.Context, status int, sess *api.IssuedSession, admin bool, redirect string) {
 	c.Header("Cache-Control", "no-store")
 	SetSessionCookie(c, sess.Token, sess.ExpiresAt)
 	c.JSON(status, gin.H{
@@ -99,9 +99,9 @@ func bindAuthJSON(c *gin.Context, dst any) bool {
 	return true
 }
 
-func (s *Service) allowAttempt(c *gin.Context, username string) bool {
-	username = normalizeUsername(username)
-	if !usernamePattern.MatchString(username) {
+func (s *HTTP) allowAttempt(c *gin.Context, username string) bool {
+	username = accountname.Normalize(username)
+	if !accountname.Valid(username) {
 		username = ""
 	}
 	clientIP := c.ClientIP()
@@ -126,45 +126,29 @@ func writeAuthError(c *gin.Context, failure *apperr.Error) {
 	c.JSON(failure.Status, failure.Response(lang.FromAcceptLanguage(c.GetHeader("Accept-Language"))))
 }
 
-var authErrorCodes = []struct {
-	err    error
-	status int
-	code   apperr.Code
-}{
-	{errInvalidCredentials, http.StatusUnauthorized, apperr.InvalidCredentials},
-	{errSetupCode, http.StatusUnauthorized, apperr.InvalidSetupCode},
-	{errInvalidUsername, http.StatusBadRequest, apperr.InvalidUsername},
-	{errInvalidPassword, http.StatusBadRequest, apperr.InvalidPassword},
-	{errSetupComplete, http.StatusConflict, apperr.SetupComplete},
-	{errAccountExists, http.StatusConflict, apperr.AccountExists},
-	{errLastAdmin, http.StatusConflict, apperr.LastAdmin},
-	{errForbidden, http.StatusForbidden, apperr.AccessDenied},
-	{gorm.ErrRecordNotFound, http.StatusNotFound, apperr.AccountNotFound},
+func hasAuthCode(err error, code apperr.Code) bool {
+	var failure *apperr.Error
+	return errors.As(err, &failure) && failure.Code == code
 }
 
 func authError(c *gin.Context, err error) {
 	c.Header("Cache-Control", "no-store")
-	for _, entry := range authErrorCodes {
-		if !errors.Is(err, entry.err) {
-			continue
-		}
-		message := entry.err.Error()
-		if entry.code == apperr.AccountNotFound {
-			message = "account not found"
-		}
-		writeAuthError(c, apperr.Wrap(err, entry.status, entry.code, message, nil))
+	var failure *apperr.Error
+	if errors.As(err, &failure) {
+		writeAuthError(c, failure)
 		return
 	}
+
 	// The statement may contain credential material on some drivers.
 	log.Error().Str("path", c.FullPath()).Msg("authentication storage operation failed")
 	writeAuthError(c, apperr.New(http.StatusServiceUnavailable, apperr.AuthUnavailable, "authentication unavailable", nil))
 }
 
 // LogoutHandler handles POST /api/auth/logout (idempotent).
-func (s *Service) LogoutHandler(c *gin.Context) {
+func (s *HTTP) LogoutHandler(c *gin.Context) {
 	tokens := SessionTokens(c)
 	for _, token := range tokens {
-		_ = s.DeleteSession(token)
+		_ = s.ports.Sessions.DeleteSession(c.Request.Context(), token)
 	}
 	if len(tokens) > 1 {
 		clearSessionCookieCopies(c)
@@ -174,7 +158,7 @@ func (s *Service) LogoutHandler(c *gin.Context) {
 }
 
 // MeHandler handles GET /api/auth/me (requires valid session via middleware).
-func (s *Service) MeHandler(c *gin.Context) {
+func (s *HTTP) MeHandler(c *gin.Context) {
 	sess, ok := GetSession(c)
 	if !ok {
 		writeAuthError(c, apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil))
@@ -183,18 +167,18 @@ func (s *Service) MeHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, MeResponse{
 		Username:  sess.Username,
 		ExpiresAt: sess.ExpiresAt.UTC().Format(timeRFC3339),
-		IsAdmin:   s.IsAdmin(sess.Username),
+		IsAdmin:   s.IsAdmin(c.Request.Context(), sess.Username),
 	})
 }
 
 const timeRFC3339 = "2006-01-02T15:04:05Z07:00"
 
 // GetSession returns the validated session from gin context.
-func GetSession(c *gin.Context) (*models.Session, bool) {
+func GetSession(c *gin.Context) (*api.Session, bool) {
 	v, ok := c.Get("auth_session")
 	if !ok {
 		return nil, false
 	}
-	sess, ok := v.(*models.Session)
+	sess, ok := v.(*api.Session)
 	return sess, ok && sess != nil
 }

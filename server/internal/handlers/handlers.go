@@ -11,7 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/engine"
-	"github.com/cocofhu/grasp/internal/identity/compat/auth"
+	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
 	"github.com/cocofhu/grasp/internal/pagebridge"
@@ -45,7 +45,7 @@ type Handlers struct {
 	Notifications       *services.NotificationService
 	Settings            *services.SettingsService
 	Shutdown            *shutdown.Coordinator
-	Auth                *auth.Service
+	Auth                *auth.HTTP
 	Browser             *browser.Service
 	Audit               *services.AuditService
 	Credentials         *services.CredentialService

@@ -2,11 +2,10 @@ package auth
 
 import (
 	"errors"
-	"regexp"
-	"strings"
 	"unicode/utf8"
 
 	models "github.com/cocofhu/grasp/internal/identity/compatrows"
+	"github.com/cocofhu/grasp/internal/identity/internal/accountname"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -17,12 +16,7 @@ var (
 	errAccountExists   = errors.New("username is already in use")
 	errLastAdmin       = errors.New("at least one active administrator must remain")
 	errForbidden       = errors.New("forbidden")
-	usernamePattern    = regexp.MustCompile(`^[a-z0-9._-]{3,32}$`)
 )
-
-func normalizeUsername(username string) string {
-	return strings.ToLower(strings.TrimSpace(username))
-}
 
 func passwordHash(password string) (string, error) {
 	if len(password) > 72 || utf8.RuneCountInString(password) < 12 {
@@ -33,8 +27,8 @@ func passwordHash(password string) (string, error) {
 }
 
 func newAccount(username, password string, admin bool) (models.Account, error) {
-	username = normalizeUsername(username)
-	if !usernamePattern.MatchString(username) {
+	username = accountname.Normalize(username)
+	if !accountname.Valid(username) {
 		return models.Account{}, errInvalidUsername
 	}
 	hash, err := passwordHash(password)

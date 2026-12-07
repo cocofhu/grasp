@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	identityrows "github.com/cocofhu/grasp/internal/identity/compatrows"
+	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -48,7 +48,7 @@ func newDesktopFixture(t *testing.T) *desktopFixture {
 	f.r = gin.New()
 	f.r.Use(func(c *gin.Context) {
 		if u := c.GetHeader("X-Test-User"); u != "" {
-			c.Set("auth_session", &identityrows.Session{Username: u})
+			c.Set("auth_session", &identityapi.Session{Username: u})
 		}
 	})
 	f.r.GET("/api/mcp-presets", f.h.ListMCPPresets)
