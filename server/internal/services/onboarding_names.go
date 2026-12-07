@@ -175,7 +175,7 @@ func localizeOnboardingGraph(g *models.Graph, loc onboardingLocale) {
 			n.Label = loc.InputLabel
 		case models.NodeTypeOutput:
 			n.Label = loc.OutputLabel
-		}
+		} //exhaustive:ignore This mapping supplies localized labels only for input and output nodes.
 		if prompt, ok := loc.NodePrompts[n.ID]; ok && n.Config != nil {
 			n.Config["prompt"] = prompt
 		}

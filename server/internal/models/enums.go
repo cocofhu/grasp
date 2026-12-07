@@ -23,6 +23,7 @@ func (s RunStatus) Valid() bool {
 	case RunStatusQueued, RunStatusRunning, RunStatusWaitingHuman,
 		RunStatusCompleted, RunStatusFailed, RunStatusCancelled:
 		return true
+	case RunStatusUnknown:
 	}
 	return false
 }
@@ -32,6 +33,7 @@ func (s RunStatus) IsTerminal() bool {
 	switch s {
 	case RunStatusCompleted, RunStatusFailed, RunStatusCancelled:
 		return true
+	case RunStatusUnknown, RunStatusQueued, RunStatusRunning, RunStatusWaitingHuman:
 	}
 	return false
 }
@@ -75,6 +77,7 @@ func (s NodeRunStatus) Valid() bool {
 	case NodeRunStatusPending, NodeRunStatusRunning, NodeRunStatusWaitingHuman,
 		NodeRunStatusCompleted, NodeRunStatusFailed, NodeRunStatusSkipped, NodeRunStatusCancelled:
 		return true
+	case NodeRunStatusUnknown, NodeRunStatusPaused:
 	}
 	return false
 }
@@ -84,6 +87,7 @@ func (s NodeRunStatus) IsTerminal() bool {
 	switch s {
 	case NodeRunStatusCompleted, NodeRunStatusFailed, NodeRunStatusCancelled, NodeRunStatusSkipped:
 		return true
+	case NodeRunStatusUnknown, NodeRunStatusRunning, NodeRunStatusWaitingHuman, NodeRunStatusPending, NodeRunStatusPaused:
 	}
 	return false
 }

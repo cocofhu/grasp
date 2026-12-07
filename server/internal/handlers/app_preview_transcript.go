@@ -169,6 +169,7 @@ func previewSoloRow(l lang.Tag, message models.SoloMessage) sharedPreviewRow {
 			row.ContextCommand = chatcmd.New
 		case models.SoloMessageStatusContextCompact:
 			row.ContextCommand = chatcmd.Compact
+		case models.SoloMessageStatusUnset, models.SoloMessageStatusOK, models.SoloMessageStatusFailed, models.SoloMessageStatusStopped:
 		}
 	}
 	if !message.CreatedAt.IsZero() {

@@ -868,6 +868,7 @@ func soloSourceRank(src EnvSource) int {
 		return 2
 	case EnvSourcePlatform:
 		return 3
+	case EnvSourceSystem:
 	}
 	return 4
 }

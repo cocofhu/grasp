@@ -65,13 +65,14 @@ type SandboxTuner interface {
 // resolves effective values (env > DB > config-file > default), persists UI
 // edits, and applies them to the running engine / sandbox service.
 type SettingsService struct {
-	db   *gorm.DB
-	conc ConcurrencyController
-	sbx  SandboxTuner
+	db        *gorm.DB
+	conc      ConcurrencyController
+	sbx       SandboxTuner
+	getConfig func() *config.Config
 }
 
-func NewSettingsService(db *gorm.DB, conc ConcurrencyController, sbx SandboxTuner) *SettingsService {
-	return &SettingsService{db: db, conc: conc, sbx: sbx}
+func NewSettingsService(db *gorm.DB, conc ConcurrencyController, sbx SandboxTuner, getConfig func() *config.Config) *SettingsService {
+	return &SettingsService{db: db, conc: conc, sbx: sbx, getConfig: getConfig}
 }
 
 // knob describes one tunable: its floor, its optional env lock, and how to
@@ -111,7 +112,7 @@ type SettingItem struct {
 
 // Effective returns every knob's current effective value with provenance.
 func (s *SettingsService) Effective() []SettingItem {
-	cfg := config.GetConfig()
+	cfg := s.getConfig()
 	out := make([]SettingItem, 0, len(knobs()))
 	for _, k := range knobs() {
 		val, src, locked := s.resolve(k, cfg)
@@ -256,7 +257,7 @@ func (s *SettingsService) apply() {
 	sandbox.SetDefaultMemoryMB(m[KeySandboxMemoryMB])
 	if idleFromCfg {
 		// The config value is in seconds; keep it exact.
-		sandbox.SetAgentIdleTimeout(config.GetConfig().ChatIdleTimeout())
+		sandbox.SetAgentIdleTimeout(s.getConfig().ChatIdleTimeout())
 	} else {
 		sandbox.SetAgentIdleTimeout(time.Duration(m[KeyAgentIdleMin]) * time.Minute)
 	}

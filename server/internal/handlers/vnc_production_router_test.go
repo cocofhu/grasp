@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/auth"
+	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/services"
@@ -219,7 +220,7 @@ func TestProductionPerPortPreviewVNCRouteRemoved(t *testing.T) {
 func TestProductionVNCAuthNilDoesNotRequireSession(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Auth = nil
-	r := router.New(hn.h)
+	r := router.New(hn.h, config.GetConfig)
 	for _, path := range []string{"/sandbox-vnc/1/ws"} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, wsUpgradeRequest(path))

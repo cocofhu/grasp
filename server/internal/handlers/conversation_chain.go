@@ -77,6 +77,7 @@ func segmentHasTask(s services.ChainSegment) bool {
 	switch s.Kind {
 	case services.CurrentKindAgent, services.CurrentKindClarify, services.CurrentKindReview, services.CurrentKindTakeover:
 		return true
+	case services.CurrentKindGate:
 	}
 	return false
 }

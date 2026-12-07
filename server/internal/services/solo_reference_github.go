@@ -83,7 +83,7 @@ func isGitHubDenied(err error) bool {
 	switch githubErrCode(err) {
 	case githubErrNotFound, githubErrUnauthorized, githubErrForbidden:
 		return true
-	}
+	} //exhaustive:ignore Only these GitHub errors classify the reference as denied.
 	return false
 }
 
@@ -112,7 +112,7 @@ func (t githubTarget) URL(kind models.ReferenceKind) string {
 		segment = "pull"
 	case models.ReferenceKindGitHubDiscussion:
 		segment = "discussions"
-	}
+	} //exhaustive:ignore Only PRs and discussions override the default issues path.
 	return fmt.Sprintf("https://github.com/%s/%s/%s/%d", t.Owner, t.Repo, segment, t.Number)
 }
 
@@ -562,7 +562,7 @@ func githubSearchParts(repos []githubRepo, state string, kind models.ReferenceKi
 		parts = append(parts, "is:issue")
 	case models.ReferenceKindGitHubPR:
 		parts = append(parts, "is:pr")
-	}
+	} //exhaustive:ignore Only issue and PR searches receive these qualifiers.
 	parts = append(parts, qualifiers...)
 	if terms != "" {
 		parts = append(parts, terms)
@@ -788,7 +788,7 @@ func renderGitHubReference(l lang.Tag, ref models.MessageReference) string {
 		label = "PR"
 	case models.ReferenceKindGitHubDiscussion:
 		label = "Discussion"
-	}
+	} //exhaustive:ignore Only PRs and discussions override the default issue label.
 	commands := githubReferenceCommands(l, ref)
 	if ref.Access == models.ReferenceAccessDenied {
 		warning := prompts.Text(l, prompts.ReferenceGitHubDenied, prompts.Args{"Label": label, "Target": ref.Target, "Error": githubDeniedReason(l, ref.Error)})

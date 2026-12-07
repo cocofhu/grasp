@@ -110,6 +110,7 @@ func resolveCallerKind(explicit models.CallerKind, actor AuditActor) models.Call
 	switch kind := models.CallerKind(strings.TrimSpace(string(explicit))); kind {
 	case models.CallerKindMember, models.CallerKindAPIKey, models.CallerKindSystem, models.CallerKindExternal:
 		return kind
+	case models.CallerKindUnset:
 	}
 	if actor.Unattributable || actor.Username == "" || actor.Username == auditActorNameSystem {
 		return models.CallerKindSystem

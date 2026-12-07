@@ -51,8 +51,7 @@ func (c *ACPClient) AwaitTurn(ctx context.Context, opID string) error {
 	heartbeats := false
 	idleC, idleReset, idleStop := newIdleWatch(watch)
 	defer func() { idleStop() }()
-	// prompt_done may have gone out between connect and acquireReader; the
-	// queue_state mirror is updated regardless of readers.
+	// prompt_done can precede acquireReader; the queue_state mirror updates even without readers.
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
@@ -81,6 +80,7 @@ func (c *ACPClient) AwaitTurn(ctx context.Context, opID string) error {
 				} else {
 					idleReset()
 				}
+			case bridgeOpUnset, bridgeOpConnected, bridgeOpError, bridgeOpSteerAck, bridgeOpQueueState, bridgeOpCancelAck:
 			}
 		case <-tick.C:
 			if st := c.BridgeState(); st.Known && st.RunningOpID != opID {

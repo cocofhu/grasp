@@ -22,6 +22,7 @@ func ReplyOutcomeOf(m ReactMessage) ReplyOutcome {
 	switch m.Outcome {
 	case OutcomeFailed, OutcomeDropped, OutcomeInterrupted:
 		return m.Outcome
+	case OutcomeUnset, OutcomeOK, OutcomeEmpty:
 	}
 	if m.FailureKind != ReplyFailureUnset {
 		return OutcomeFailed
@@ -55,6 +56,7 @@ func RetryableReply(m ReactMessage) bool {
 	switch ReplyOutcomeOf(m) {
 	case OutcomeEmpty, OutcomeFailed:
 		return true
+	case OutcomeUnset, OutcomeOK, OutcomeInterrupted, OutcomeDropped:
 	}
 	return false
 }

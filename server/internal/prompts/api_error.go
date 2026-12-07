@@ -31,7 +31,7 @@ func (e *Error) APIError(status int) *apperr.Error {
 		code = apperr.SkillRequired
 	case CommandSkillUnknown:
 		code = apperr.SkillNotFound
-	}
+	} //exhaustive:ignore Only these catalog keys need an explicit public error code.
 	if !apperr.Registered(code) {
 		return nil
 	}

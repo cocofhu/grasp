@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/auth"
+	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -43,7 +44,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	hn.host.SetPreviewSandboxOps(preview)
 	hn.host.SetPreviewExposePolicy(pol)
 	hn.host.SetPreviewProxyHardening(true)
-	hn.r = router.New(hn.h)
+	hn.r = router.New(hn.h, config.GetConfig)
 
 	row := models.Sandbox{Name: "e2b-sb-1", RunID: "run-sub", NodeID: "app", Purpose: "run", Status: "running"}
 	if err := hn.db.Create(&row).Error; err != nil {
@@ -342,7 +343,7 @@ func TestPlatformHostShapedLikeTicketReachesPlatform(t *testing.T) {
 		t.Fatalf("NewPolicy: %v", err)
 	}
 	hn.h.PreviewExpose = pol
-	hn.r = router.New(hn.h)
+	hn.r = router.New(hn.h, config.GetConfig)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
 	req.Host = platformHost

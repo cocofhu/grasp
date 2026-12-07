@@ -485,6 +485,7 @@ func (h *Handlers) applyVncMsg(page browser.Page, m vncClientMsg, pushJSON func(
 			return
 		}
 		_ = page.Navigate(string(m.Action))
+	case previewClientMessageClipboard, previewClientMessageClipboardWatch, previewClientMessageClipboardReset, previewClientMessageClipboardCheck:
 	}
 }
 

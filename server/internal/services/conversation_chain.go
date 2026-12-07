@@ -234,11 +234,13 @@ func (s *RunService) ConversationChain(run models.Run, until string, untilIter i
 		case CurrentKindGate:
 			seg.Turns = chainTurns(gateTurns[k])
 			seg.Decision = gateDecision(sr)
+		case CurrentKindAgent:
 		}
 		switch kind {
 		case CurrentKindAgent, CurrentKindReview, CurrentKindTakeover:
 			n := counts[sr.ID]
 			seg.EventCount = &n
+		case CurrentKindGate, CurrentKindClarify:
 		}
 		if kind == CurrentKindAgent && seg.EndedAt != nil {
 			meta := sr.ReplyMetadata()

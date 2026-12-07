@@ -128,6 +128,7 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 	switch c.run.Status {
 	case models.RunStatusCancelled, models.RunStatusFailed, models.RunStatusCompleted:
 		return errRunAlreadyEnded
+	case models.RunStatusUnknown, models.RunStatusQueued, models.RunStatusRunning, models.RunStatusWaitingHuman:
 	}
 	gate, err := e.latestPendingGate(runID, nodeID)
 	if err != nil {
@@ -885,6 +886,7 @@ func (e *Engine) Cancel(runID string) error {
 			ab.AbortRun(runID)
 		}
 		return nil
+	case models.RunStatusUnknown, models.RunStatusQueued, models.RunStatusRunning, models.RunStatusWaitingHuman:
 	}
 	e.finish(runID, models.RunStatusCancelled)
 	// Drop the in-memory driver claim immediately so ResumeFrom is not blocked

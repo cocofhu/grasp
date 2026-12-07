@@ -53,6 +53,7 @@ func (e *Engine) ResumeGateExternal(share *gateshare.Service, token, action, com
 		}, gateshare.ErrActionConflict
 	case models.ShareLinkStateNone:
 		return nil, gateshare.ErrTokenInvalid
+	case models.ShareLinkStateUnset, models.ShareLinkStateActive:
 	}
 	if lookup.Node == nil || lookup.Node.Type != models.NodeTypeHumanGate {
 		return nil, gateshare.ErrNotHumanGate

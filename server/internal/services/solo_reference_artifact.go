@@ -136,7 +136,7 @@ func (s *ConversationHistoryService) readArtifactReference(l lang.Tag, ref model
 		}
 		page.Artifact.Truncated = len(data) > excerptBytes
 		page.Artifact.Content = strings.ToValidUTF8(string(data[:min(len(data), excerptBytes)]), "�")
-	}
+	} //exhaustive:ignore Only these text formats supply an inline excerpt.
 	return page, nil
 }
 

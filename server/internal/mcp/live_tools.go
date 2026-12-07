@@ -138,7 +138,7 @@ func formatLiveReportResult(l lang.Tag, s *models.LiveSession) string {
 		b.WriteString(prompts.Text(l, prompts.McpLiveReady, nil))
 	case models.LiveStateAccepted, models.LiveStateDiscarded:
 		b.WriteString(prompts.Text(l, prompts.McpLiveEnded, nil))
-	}
+	} //exhaustive:ignore Only states with dedicated report text add a suffix.
 	return b.String()
 }
 

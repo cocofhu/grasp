@@ -154,7 +154,7 @@ func safePublicError(failure *apperr.Error) bool {
 	switch failure.Code {
 	case apperr.ServerHalting, apperr.VisitorUnsupported:
 		return failure.Unwrap() == nil && len(failure.Params) == 0
-	}
+	} //exhaustive:ignore Only these two parameterless errors may be shown directly to public viewers.
 	return false
 }
 

@@ -123,7 +123,7 @@ func LiveStateOpen(state LiveState) bool {
 	switch state {
 	case LiveStateAccepted, LiveStateDiscarded, LiveStateDone:
 		return false
-	}
+	} //exhaustive:ignore The predicate singles out states that close a live session.
 	return true
 }
 
@@ -379,7 +379,7 @@ func NextLiveState(cur LiveState, op LiveOp) (LiveState, error) {
 			return LiveStateGenerating, nil
 		}
 		return LiveStateUnset, ErrLiveDuplicate
-	}
+	} //exhaustive:ignore The initial operations are handled before checking the current session state.
 	switch cur {
 	case LiveStateUnset:
 		return LiveStateUnset, prompts.NewError(prompts.LiveSessionMissing, nil)
@@ -398,7 +398,7 @@ func NextLiveState(cur LiveState, op LiveOp) (LiveState, error) {
 			return LiveStateUnset, ErrLiveDuplicate
 		}
 		return LiveStateUnset, prompts.NewError(prompts.LiveDiscardingWait, nil)
-	}
+	} //exhaustive:ignore These states return before the remaining operation-specific transitions.
 	switch op {
 	case LiveOpDiscard:
 		return LiveStateDiscarding, nil
@@ -414,7 +414,7 @@ func NextLiveState(cur LiveState, op LiveOp) (LiveState, error) {
 			return LiveStateUnset, prompts.NewError(prompts.LiveVariantsGenerating, nil)
 		}
 		return LiveStateRefining, nil
-	}
+	} //exhaustive:ignore Initial operations have already returned above.
 	return LiveStateUnset, prompts.NewError(prompts.LiveOpUnknown, prompts.Args{"Op": op})
 }
 

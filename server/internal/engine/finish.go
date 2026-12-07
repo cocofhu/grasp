@@ -256,7 +256,7 @@ func (e *Engine) finish(runID string, status models.RunStatus) bool {
 			action = models.AuditActionRunFailed
 		case models.RunStatusCancelled:
 			action = models.AuditActionRunCancelled
-		}
+		} //exhaustive:ignore Only failures and cancellations replace the completion audit action.
 		e.recordAudit(services.AuditRecord{
 			Actor:        services.SystemActor(),
 			CallerKind:   models.CallerKindSystem,

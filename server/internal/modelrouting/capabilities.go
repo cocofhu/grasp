@@ -52,6 +52,7 @@ func Capabilities() []Capability {
 			capabilities[i].RoleNames = []string{"main", "fast"}
 		case BackendCodex, BackendDeepSeekHarness:
 			capabilities[i].RoleNames = []string{"main"}
+		case BackendUnset, BackendCursor, BackendTrae, BackendKimiCode:
 		}
 	}
 	return capabilities
@@ -65,7 +66,7 @@ func PlatformSites(backend string) []string {
 		return []string{"public", "internal", "ioa"}
 	case BackendTrae, BackendKimiCode:
 		return []string{"intl", "cn"}
-	}
+	} //exhaustive:ignore Only backends with selectable platform sites return a list.
 	return nil
 }
 

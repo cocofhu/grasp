@@ -250,6 +250,7 @@ func (h *Handlers) SandboxTerminal(c *gin.Context) {
 				_, _ = io.WriteString(term, m.Data)
 			case terminalClientMessageResize:
 				_ = term.Resize(m.Rows, m.Cols)
+			case terminalClientMessageUnset:
 			}
 			continue
 		}

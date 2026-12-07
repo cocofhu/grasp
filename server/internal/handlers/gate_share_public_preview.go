@@ -173,6 +173,7 @@ func publicVncMsgAllowed(m vncClientMsg) bool {
 	switch m.Type {
 	case previewClientMessageClipboard, previewClientMessageClipboardWatch, previewClientMessageClipboardReset, previewClientMessageClipboardCheck:
 		return false
+	case previewClientMessageNavigate, previewClientMessageInspect:
 	}
 	if m.Type != previewClientMessageNavigate || (m.Action != previewNavigateActionGoto && m.Action != previewNavigateActionOpen && m.URL == "") {
 		return true

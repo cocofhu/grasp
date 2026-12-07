@@ -138,6 +138,7 @@ func (s *Stream) Emit(ev Event, keep Keep) {
 		s.appendTurnLocked(ev)
 	case KeepEnd:
 		s.turn = nil
+	case KeepNone:
 	}
 	subs := make([]*subscriber, 0, len(s.subs))
 	for sub := range s.subs {

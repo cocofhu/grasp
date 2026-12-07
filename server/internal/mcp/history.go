@@ -226,7 +226,7 @@ func traceHistoryLines(l lang.Tag, run models.Run, g models.Graph, currentNode s
 				continue
 			}
 			out = append(out, prompts.Text(l, prompts.McpRollbackLine, prompts.Args{"From": te.NodeID, "FromLabel": nodeLabel(g, te.NodeID), "To": te.To, "ToLabel": nodeLabel(g, te.To), "Detail": trunc(l, te.Detail, 240)}))
-		}
+		} //exhaustive:ignore Only artifact edits and rollbacks contribute these history lines.
 	}
 	return out
 }

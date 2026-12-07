@@ -21,17 +21,17 @@ import (
 
 // New builds the platform gin engine with all routes registered, behind the
 // preview host split: preview hosts are a separate trust boundary.
-func New(h *handlers.Handlers) http.Handler {
-	return h.PreviewExposeRouter(newPlatform(h))
+func New(h *handlers.Handlers, getConfig func() *config.Config) http.Handler {
+	return h.PreviewExposeRouter(newPlatform(h, getConfig))
 }
 
-func newPlatform(h *handlers.Handlers) *gin.Engine {
+func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.Use(errorLogger())
 	r.Use(cors())
 	var server config.ServerConfig
-	if cfg := config.GetConfig(); cfg != nil {
+	if cfg := getConfig(); cfg != nil {
 		server = cfg.Server
 	}
 	if err := r.SetTrustedProxies(server.TrustedProxyRanges()); err != nil {

@@ -42,6 +42,7 @@ func (s *Service) statusFromReview(link *models.GateShareLink, convDone bool, ru
 	case models.ShareLinkStateUsed:
 		st.CanCreate = false
 		st.CanManage = false
+	case models.ShareLinkStateUnset:
 	}
 	return st
 }
