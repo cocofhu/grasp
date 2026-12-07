@@ -138,7 +138,7 @@ Main parts of the `sandbox` package:
 | Add file storage | Register a provider for artifacts and other payloads through the file storage seam. `blob.Store` stores attachments. [File storage SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/filestore/api/SEAM.md) |
 | Add a sandbox provider | See the [seam conventions](#seams). Implement the existing gateway contract in an adapter gateway or implement `driver.Driver` in the separate gateway Go module. |
 | Add a preview exposure strategy | Register the provider in `previewexpose/module.go`. [Preview exposure SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/previewexpose/api/SEAM.md) |
-| Add a code hosting provider | See `SEAM.md` in the [definition package](#seams) and [#1491 step 7](https://github.com/cocofhu/grasp/issues/1491). |
+| Add a code hosting provider | Register the provider, credential key and delivery instructions in `codehosting/module.go`. [Code hosting SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/codehosting/api/SEAM.md) |
 
 ## sandbox-gateway {#gateway}
 

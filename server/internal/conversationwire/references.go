@@ -11,6 +11,7 @@ import (
 type Reference = models.MessageReference
 type Repository = models.SessionRepo
 type ReferenceKind = models.ReferenceKind
+type ReferenceState = models.ReferenceState
 type SearchLane = models.ReferenceSearchLane
 
 const (
@@ -89,3 +90,15 @@ type SearchResult struct {
 	Counts     *GitHubCounts    `json:"counts,omitempty"`
 	Error      *SearchError     `json:"error,omitempty"`
 }
+
+// ReferenceSearchSource describes how the results of a reference search were obtained.
+//
+//grasp:enum
+type ReferenceSearchSource string
+
+const (
+	ReferenceSearchSourceSearch ReferenceSearchSource = "search"
+	ReferenceSearchSourceNone   ReferenceSearchSource = "none"
+	ReferenceSearchSourceExact  ReferenceSearchSource = "exact"
+	ReferenceSearchSourceRecent ReferenceSearchSource = "recent"
+)

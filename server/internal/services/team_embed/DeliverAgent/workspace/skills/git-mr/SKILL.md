@@ -19,8 +19,8 @@ description: 交付 Agent 的合入目标分支与 MR/PR 约定与检查项（�
 2. 确认工作分支已在远端：`git status` 与 `git log origin/<工作分支>..HEAD` 无未推送提交；有则 `git push -u origin HEAD`
 3. 对齐目标分支：`git fetch origin <目标分支>` 后把它合入工作分支（merge 或 rebase 均可），逐个解决冲突再提交、推送
 4. 创建或复用合并请求：
-   - GitLab（远端为 gitlab.com 或 `GITLAB_URL` 主机）：先 `glab mr list --source-branch <源> --target-branch <目标> --state opened` 查已有单，命中则复用；没有再 `glab mr create --source-branch <源> --target-branch <目标> --fill --yes`
-   - GitHub（远端为 github.com 或 `GITHUB_URL` 主机）：先 `gh pr list --base <目标> --head <源> --state open`，没有再 `gh pr create --base <目标> --head <源> --fill`
+{{deliver-gitlab}}
+{{deliver-github}}
    - create 报 already exists / No commits between 等幂等错误时不要直接判失败：查询 open 或已合并的单后据实说明
    - 托管商不支持自动建单时不要假装已建单
 5. 调用 `set_merge_request`，每个有改动的仓一条：`repo`、`sourceBranch`、`targetBranch`、`provider`（github|gitlab|other）、`state`、`url`、`note`

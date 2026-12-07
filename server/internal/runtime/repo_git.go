@@ -1,16 +1,17 @@
 package runtime
 
 import (
-	"net/url"
+	"context"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/codehosting"
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
+	"github.com/cocofhu/grasp/internal/codehosting/remote"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
-
-const gitSSHScheme = "ssh"
 
 // RepoCredential is the authorization a repository grants for its own clone
 // URL. An empty CredentialID clones without authorization.
@@ -58,68 +59,28 @@ func resolveRepoCredential(repo RepoCredential, id string, resolve GitCredential
 	if resolve != nil {
 		value, ok = resolve(id)
 	}
-	kind := gitKindForEnvKey(value.EnvKey)
-	if !ok || strings.TrimSpace(value.Secret) == "" || kind == "" {
+	ssh := strings.TrimSpace(value.EnvKey) == envauth.EnvGitSSHPrivateKey
+	provider, hosted := codehosting.Builtins().ForCredentialEnv(value.EnvKey)
+	if !ok || strings.TrimSpace(value.Secret) == "" || !ssh && !hosted {
 		return sandbox.GitCredential{}, ErrRepoCredentialMissing
 	}
-	if kind != sandbox.RepoCredentialSSH && strings.ContainsAny(value.Secret, "\r\n\x00") {
+	if !ssh && strings.ContainsAny(value.Secret, "\r\n\x00") {
 		return sandbox.GitCredential{}, ErrRepoCredentialToken
 	}
 	scope, err := models.NormalizeGitScope(repo.URL)
-	if err != nil || scope == "" {
+	if err != nil || scope == "" || ssh != remote.IsSSHScope(scope) {
 		return sandbox.GitCredential{}, ErrRepoCredentialProtocol
 	}
-	if (kind == sandbox.RepoCredentialSSH) != (parseGitScope(scope).scheme == gitSSHScheme) {
-		return sandbox.GitCredential{}, ErrRepoCredentialProtocol
+	if ssh {
+		return sandbox.GitCredential{ID: "repo:" + repo.Repo, Kind: sandbox.RepoCredentialSSH, Scope: scope, Secret: value.Secret, KnownHosts: value.KnownHosts}, nil
 	}
-	if kind != sandbox.RepoCredentialSSH {
-		if scope, err = gitScopeForHost(value.Host, scope); err != nil {
-			return sandbox.GitCredential{}, ErrRepoCredentialHost
-		}
-	}
-	credential := sandbox.GitCredential{ID: "repo:" + repo.Repo, Kind: kind, Scope: scope, Secret: value.Secret}
-	switch kind {
-	case sandbox.RepoCredentialSSH:
-		credential.KnownHosts = value.KnownHosts
-	case sandbox.RepoCredentialGitHubHTTPS:
-		credential.Login = value.Login
+	credential, err := provider.MatchRepository(context.Background(), hostingapi.RepositoryCredential{
+		Repository: repo.Repo, Origin: value.Host, Scope: scope, Secret: value.Secret, Login: value.Login,
+	})
+	if err != nil {
+		return sandbox.GitCredential{}, ErrRepoCredentialHost
 	}
 	return credential, nil
-}
-
-func gitScopeForHost(host, scope string) (string, error) {
-	if strings.TrimSpace(host) == "" {
-		return "", models.ErrGitCredentialHost
-	}
-	origin, err := models.NormalizeGitCredentialHost("", host)
-	if err != nil {
-		return "", err
-	}
-	authority := parseGitScope(origin)
-	narrow := parseGitScope(scope)
-	if scope == "" {
-		return origin, nil
-	}
-	if narrow.host != authority.host || narrow.scheme != "" && narrow.scheme != authority.scheme {
-		return "", models.ErrGitCredentialHost
-	}
-	if narrow.path == "" {
-		return origin, nil
-	}
-	return origin + "/" + narrow.path, nil
-}
-
-func gitKindForEnvKey(key string) string {
-	switch strings.TrimSpace(key) {
-	case envauth.EnvGitHubToken:
-		return sandbox.RepoCredentialGitHubHTTPS
-	case envauth.EnvGitLabToken:
-		return sandbox.RepoCredentialGitLabHTTPS
-	case envauth.EnvGitSSHPrivateKey:
-		return sandbox.RepoCredentialSSH
-	default:
-		return ""
-	}
 }
 
 // IsGitAuthorizationEnvKey identifies global Git authentication, which is
@@ -145,28 +106,4 @@ func StripGitAuthorizationEnv(env, creds map[string]string) {
 			}
 		}
 	}
-}
-
-type gitScope struct {
-	scheme string
-	host   string
-	path   string
-}
-
-func parseGitScope(scope string) gitScope {
-	if strings.Contains(scope, "://") {
-		u, err := url.Parse(scope)
-		if err != nil {
-			return gitScope{}
-		}
-		return gitScope{scheme: u.Scheme, host: strings.ToLower(u.Host), path: gitScopeRepoPath(u.Path)}
-	}
-	if at, colon := strings.Index(scope, "@"), strings.Index(scope, ":"); at > 0 && colon > at {
-		return gitScope{scheme: "ssh", host: strings.ToLower(scope[at+1 : colon]), path: gitScopeRepoPath(scope[colon+1:])}
-	}
-	return gitScope{host: strings.ToLower(scope)}
-}
-
-func gitScopeRepoPath(path string) string {
-	return strings.TrimSuffix(strings.Trim(strings.TrimSpace(path), "/"), ".git")
 }

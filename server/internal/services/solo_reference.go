@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -28,9 +29,9 @@ const (
 type ReferenceInput = refapi.ReferenceInput
 
 func (s *SoloService) prepareGitHubReference(ctx context.Context, scope refapi.Scope, kind models.ReferenceKind, target string, discussion bool) (models.MessageReference, error) {
-	t, ok := parseGitHubTarget(target, nil)
-	segment := githubURLSegment(target)
-	if !ok || (segment != "" && (segment == githubURLPartDiscussions) != discussion) {
+	t, ok := hostingapi.ParseGitHubTarget(target, nil)
+	segment := hostingapi.GitHubURLSegment(target)
+	if !ok || (segment != "" && (segment == hostingapi.GitHubDiscussionPath) != discussion) {
 		return models.MessageReference{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceGitHubInvalid,
 			"unrecognized GitHub reference %q", map[string]any{"target": target}, target)
 	}
@@ -41,14 +42,14 @@ func (s *SoloService) prepareGitHubReference(ctx context.Context, scope refapi.S
 		if token == "" {
 			return ref, nil
 		}
-		lookup = s.githubClient().exactDiscussion
+		lookup = s.githubClient().ExactDiscussion
 	}
 	item, err := lookup(ctx, t, token)
 	switch {
 	case err == nil:
 		ref.Kind, ref.Title, ref.State, ref.URL, ref.Access = item.Kind, item.Title, item.State, item.URL, models.ReferenceAccessOK
-	case isGitHubDenied(err):
-		ref.Access, ref.Error = models.ReferenceAccessDenied, string(githubErrCode(err))
+	case hostingapi.GitHubAccessDenied(err):
+		ref.Access, ref.Error = models.ReferenceAccessDenied, string(hostingapi.GitHubErrorCode(err))
 	default:
 		log.Debug().Err(err).Str("target", ref.Target).Msg("github reference access check skipped")
 	}

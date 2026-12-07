@@ -8,6 +8,14 @@
   ],
   "unitsOfWork": [],
   "seams": {
+    "code-hosting": {
+      "definition": "internal/codehosting/api",
+      "providers": [
+        "internal/codehosting/provider/github",
+        "internal/codehosting/provider/gitlab"
+      ],
+      "config": ""
+    },
     "filestore": {
       "definition": "internal/filestore/api",
       "providers": ["internal/filestore/local"],
@@ -499,6 +507,11 @@
         "internal/archguard",
         "internal/blob",
         "internal/clicatalog",
+        "internal/codehosting",
+        "internal/codehosting/api",
+        "internal/codehosting/provider/github",
+        "internal/codehosting/provider/gitlab",
+        "internal/codehosting/remote",
         "internal/codexoauth",
         "internal/config",
         "internal/conversationwire",
@@ -925,6 +938,7 @@
       "paths": [
         "internal/artifact/artifacttest",
         "internal/authtest",
+        "internal/codehosting/codehostingtest",
         "internal/databasetest",
         "internal/filestore/filestoretest",
         "internal/identity/identitytest",

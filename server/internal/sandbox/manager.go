@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"regexp"
 	"strings"
 	"time"
@@ -155,25 +156,13 @@ func (spec Spec) runtimeEnv() map[string]string {
 
 // Repo credential kinds understood by the Agent Git catalog and startup.sh.
 const (
-	RepoCredentialGitHubHTTPS = "github_https"
-	RepoCredentialGitLabHTTPS = "gitlab_https"
-	RepoCredentialSSH         = "ssh"
+	RepoCredentialGitHubHTTPS = hostingapi.CredentialGitHubHTTPS
+	RepoCredentialGitLabHTTPS = hostingapi.CredentialGitLabHTTPS
+	RepoCredentialSSH         = hostingapi.CredentialSSH
 )
 
-// GitCredential is an explicitly selected credential, delivered as root-only
-// files. Scope is a host or repository URL; empty uses the provider's default
-// host (HTTPS) or the default SSH identity. Input order breaks equal matches.
-type GitCredential struct {
-	ID         string
-	Name       string
-	Kind       string
-	Scope      string
-	Secret     string
-	KnownHosts string
-	Preferred  bool
-	// Login only labels the GitHub CLI account; it is not part of SpecFingerprint.
-	Login string
-}
+// GitCredential is delivered to the Agent as a root-only credential file.
+type GitCredential = hostingapi.GitCredential
 
 // SSHInjectStagingDir is the in-sandbox destination for the SSH file inject
 // bundle. startup.sh applies these files to ~/.ssh before configure_git_credentials.

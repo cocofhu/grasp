@@ -1,0 +1,1 @@
+   - GitHub（远端为 github.com 或 `GITHUB_URL` 主机）：先 `gh pr list --base <目标> --head <源> --state open`，没有再 `gh pr create --base <目标> --head <源> --fill`
