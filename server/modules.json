@@ -490,6 +490,8 @@
         "internal/clicatalog",
         "internal/codexoauth",
         "internal/config",
+        "internal/conversationwire",
+        "internal/conversationwire/staging",
         "internal/crypto",
         "internal/database",
         "internal/enumguard",
@@ -578,6 +580,8 @@
       "context": "Solo 与会话",
       "summary": "会话、产物与代码的引用搜索",
       "paths": [
+        "internal/reference/api",
+        "internal/reference/contract",
         "internal/services/solo_reference*.go"
       ],
       "routes": [
