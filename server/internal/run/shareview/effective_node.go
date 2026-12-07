@@ -8,20 +8,16 @@ import (
 	"gorm.io/gorm"
 )
 
-func (l Lookup) EffectiveNode(ctx context.Context, run sharefacts.Run, nodeID string) *models.Node {
-	return EffectiveNode(ctx, l.db, run, nodeID)
+func (l Lookup) EffectiveNode(_ context.Context, run sharefacts.Run, nodeID string) *models.Node {
+	return EffectiveNode(l.db, run, nodeID)
 }
 
 // EffectiveNode applies review caps for a live manual visit. It uses the
 // supplied graph and falls back to its raw node if the visit lookup fails.
-// A nil ctx keeps the database's current statement context.
-func EffectiveNode(ctx context.Context, db *gorm.DB, run sharefacts.Run, nodeID string) *models.Node {
+func EffectiveNode(db *gorm.DB, run sharefacts.Run, nodeID string) *models.Node {
 	node := run.Graph.FindNode(nodeID)
 	if node == nil || db == nil || node.Caps == nil || node.Caps.Clarify() || node.Caps.Review {
 		return node
-	}
-	if ctx != nil {
-		db = db.WithContext(ctx)
 	}
 	var sr models.StateRun
 	if db.Select("id", "iteration", "status", "mode").

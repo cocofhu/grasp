@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/share/compatrows"
+	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
 
 	"gorm.io/gorm"
 )
@@ -66,7 +66,7 @@ func (s *TicketStore) Issue(tokenHash, runID, nodeID string, port int, input mod
 	ticket := hex.EncodeToString(buf)
 	now := time.Now()
 	exp := now.Add(previewTicketTTL)
-	row := compatrows.GateSharePreviewTicket{
+	row := sharestore.GateSharePreviewTicket{
 		TokenHash: tokenHash,
 		Ticket:    ticket,
 		RunID:     runID,
@@ -77,13 +77,13 @@ func (s *TicketStore) Issue(tokenHash, runID, nodeID string, port int, input mod
 	}
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("token_hash = ? AND expires_at <= ?", tokenHash, now).
-			Delete(&compatrows.GateSharePreviewTicket{}).Error; err != nil {
+			Delete(&sharestore.GateSharePreviewTicket{}).Error; err != nil {
 			return err
 		}
 		if err := tx.Create(&row).Error; err != nil {
 			return err
 		}
-		var alive []compatrows.GateSharePreviewTicket
+		var alive []sharestore.GateSharePreviewTicket
 		if err := tx.Where("token_hash = ?", tokenHash).Order("id ASC").Find(&alive).Error; err != nil {
 			return err
 		}
@@ -95,7 +95,7 @@ func (s *TicketStore) Issue(tokenHash, runID, nodeID string, port int, input mod
 		for i, r := range drop {
 			ids[i] = r.ID
 		}
-		return tx.Where("id IN ?", ids).Delete(&compatrows.GateSharePreviewTicket{}).Error
+		return tx.Where("id IN ?", ids).Delete(&sharestore.GateSharePreviewTicket{}).Error
 	})
 	if err != nil {
 		return "", time.Time{}, err
@@ -114,9 +114,9 @@ func (s *TicketStore) Lookup(ticket string) (*PreviewTicketClaims, bool) {
 		return nil, false
 	}
 	now := time.Now()
-	var row compatrows.GateSharePreviewTicket
+	var row sharestore.GateSharePreviewTicket
 	if err := s.db.Where("ticket = ? AND expires_at > ?", ticket, now).First(&row).Error; err != nil {
-		_ = s.db.Where("expires_at <= ?", now).Delete(&compatrows.GateSharePreviewTicket{}).Error
+		_ = s.db.Where("expires_at <= ?", now).Delete(&sharestore.GateSharePreviewTicket{}).Error
 		return nil, false
 	}
 	// Defense in depth: constant-time compare even though DB equality matched.
@@ -142,7 +142,7 @@ func (s *TicketStore) Refresh(ticket, tokenHash string) bool {
 		return false
 	}
 	now := time.Now()
-	res := s.db.Model(&compatrows.GateSharePreviewTicket{}).
+	res := s.db.Model(&sharestore.GateSharePreviewTicket{}).
 		Where("ticket = ? AND token_hash = ? AND purpose = ? AND expires_at > ?", ticket, tokenHash, models.PreviewPurposeAPI, now).
 		Update("expires_at", now.Add(previewTicketTTL))
 	return res.Error == nil && res.RowsAffected == 1
@@ -153,7 +153,7 @@ func (s *TicketStore) InvalidateByTokenHash(tokenHash string) {
 	if s == nil || s.db == nil || strings.TrimSpace(tokenHash) == "" {
 		return
 	}
-	_ = s.db.Where("token_hash = ?", tokenHash).Delete(&compatrows.GateSharePreviewTicket{}).Error
+	_ = s.db.Where("token_hash = ?", tokenHash).Delete(&sharestore.GateSharePreviewTicket{}).Error
 }
 
 func normalizePreviewPurpose(p models.PreviewTicketPurpose) models.PreviewTicketPurpose {

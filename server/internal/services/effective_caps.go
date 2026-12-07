@@ -15,7 +15,7 @@ import (
 // (share links, embed, MCP active-node fallback) so a takeover session
 // behaves exactly like a review node.
 func EffectiveNode(db *gorm.DB, run models.Run, nodeID string) *models.Node {
-	return shareview.EffectiveNode(nil, db, sharefacts.Run{ID: run.ID, Status: run.Status, Graph: run.Graph}, nodeID)
+	return shareview.EffectiveNode(db, sharefacts.Run{ID: run.ID, Status: run.Status, Graph: run.Graph}, nodeID)
 }
 
 // EffectiveNode is the RunService form of services.EffectiveNode.

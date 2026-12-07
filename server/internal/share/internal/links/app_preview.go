@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/share/compatrows"
+	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
 	"gorm.io/gorm"
 )
 
@@ -17,7 +17,7 @@ func (s *Service) CreateAppPreview(runID, nodeID string, sandboxID uint, port, i
 	}
 	now := time.Now()
 	tier, ttl, _ := ParseTTLTier("")
-	link := compatrows.GateShareLink{
+	link := sharestore.GateShareLink{
 		ID: newShareID(), TokenHash: HashToken(token), Kind: models.ShareLinkKindAppPreview,
 		RunID: runID, NodeID: nodeID, PreviewSandboxID: sandboxID, PreviewPort: port,
 		PreviewChatMode: mode, Iteration: iteration,
@@ -44,7 +44,7 @@ func (s *Service) CreateAppPreview(runID, nodeID string, sandboxID uint, port, i
 }
 
 func revokeAppPreview(db *gorm.DB, runID, nodeID string, sandboxID uint, port int, mode string, now time.Time) ([]string, error) {
-	scope := db.Model(&compatrows.GateShareLink{}).
+	scope := db.Model(&sharestore.GateShareLink{}).
 		Where("kind = ? AND run_id = ? AND node_id = ? AND preview_sandbox_id = ? AND preview_port = ? AND preview_chat_mode = ? AND revoked_at IS NULL AND expires_at > ?",
 			models.ShareLinkKindAppPreview, runID, nodeID, sandboxID, port, mode, now)
 	var hashes []string
@@ -62,14 +62,14 @@ func (s *Service) RevokeAppPreview(runID, nodeID string, sandboxID uint, port in
 	return err
 }
 
-func (s *Service) LookupAppPreview(token string) (*compatrows.GateShareLink, bool) {
+func (s *Service) LookupAppPreview(token string) (*sharestore.GateShareLink, bool) {
 	if !ValidTokenShape(token) {
 		return nil, false
 	}
 	return s.LookupAppPreviewByHash(HashToken(token))
 }
 
-func (s *Service) LookupAppPreviewByHash(hash string) (*compatrows.GateShareLink, bool) {
+func (s *Service) LookupAppPreviewByHash(hash string) (*sharestore.GateShareLink, bool) {
 	link, err := s.LoadLinkByTokenHash(hash)
 	if err != nil || link == nil || link.Kind != models.ShareLinkKindAppPreview ||
 		!EqualHash(link.TokenHash, hash) || linkState(link, time.Now()) != models.ShareLinkStateActive {

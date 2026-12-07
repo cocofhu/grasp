@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/serverschema"
-	"github.com/cocofhu/grasp/internal/share/compatrows"
+	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
 )
 
 func TestAllModelsIncludesGateShare(t *testing.T) {
@@ -12,13 +12,13 @@ func TestAllModelsIncludesGateShare(t *testing.T) {
 	foundNonce := false
 	foundTicket := false
 	for _, m := range serverschema.Tables() {
-		if _, ok := m.(*compatrows.GateShareLink); ok {
+		if _, ok := m.(*sharestore.GateShareLink); ok {
 			foundShare = true
 		}
-		if _, ok := m.(*compatrows.GateShareNonce); ok {
+		if _, ok := m.(*sharestore.GateShareNonce); ok {
 			foundNonce = true
 		}
-		if _, ok := m.(*compatrows.GateSharePreviewTicket); ok {
+		if _, ok := m.(*sharestore.GateSharePreviewTicket); ok {
 			foundTicket = true
 		}
 	}

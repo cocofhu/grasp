@@ -23,7 +23,7 @@ type linkAPI struct {
 	service *links.Service
 }
 
-// newLinkAPI keeps the statement context established by the service for link operations.
+// newLinkAPI binds the share operations to their owning stores.
 func newLinkAPI(service *links.Service) *api.Links {
 	operations := linkAPI{service: service}
 	return &api.Links{
@@ -59,8 +59,8 @@ func (m managedLinks) Revoke(_ context.Context, runID, nodeID, actor string) err
 	return wrapLinkError(m.revoke(runID, nodeID, actor))
 }
 
-func (a linkAPI) LookupByToken(_ context.Context, token string) (*api.Lookup, api.LinkState, error) {
-	result, state, err := a.service.LookupByToken(token)
+func (a linkAPI) LookupByToken(ctx context.Context, token string) (*api.Lookup, api.LinkState, error) {
+	result, state, err := a.service.LookupByToken(ctx, token)
 	return lookupDTO(result), api.LinkState(state), wrapLinkError(err)
 }
 
@@ -118,7 +118,7 @@ func (a linkAPI) RevokeUnusedForNode(_ context.Context, runID, nodeID string) {
 	a.service.RevokeUnusedForNode(runID, nodeID)
 }
 
-func (a linkAPI) InboxStatuses(_ context.Context, keys []api.InboxKey, targets []api.InboxTarget) []api.Status {
+func (a linkAPI) InboxStatuses(ctx context.Context, keys []api.InboxKey, targets []api.InboxTarget) []api.Status {
 	linkKeys := make([]links.InboxKey, len(keys))
 	for i, key := range keys {
 		linkKeys[i] = links.InboxKey(key)
@@ -129,7 +129,7 @@ func (a linkAPI) InboxStatuses(_ context.Context, keys []api.InboxKey, targets [
 			Key: links.InboxKey(target.Key), Review: target.Review, Done: target.Done, Actions: target.Actions,
 		}
 	}
-	statuses := a.service.InboxStatuses(linkKeys, linkTargets)
+	statuses := a.service.InboxStatuses(ctx, linkKeys, linkTargets)
 	if statuses == nil {
 		return nil
 	}

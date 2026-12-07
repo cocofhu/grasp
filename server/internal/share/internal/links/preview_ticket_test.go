@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/share/compatrows"
+	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
 
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -19,7 +19,7 @@ func TestTicketStoreIssueLookupInvalidate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&compatrows.GateSharePreviewTicket{}); err != nil {
+	if err := db.AutoMigrate(&sharestore.GateSharePreviewTicket{}); err != nil {
 		t.Fatal(err)
 	}
 	s := NewTicketStore(db)
@@ -59,7 +59,7 @@ func TestTicketStoreVNCTicketNeedsNoPort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&compatrows.GateSharePreviewTicket{}); err != nil {
+	if err := db.AutoMigrate(&sharestore.GateSharePreviewTicket{}); err != nil {
 		t.Fatal(err)
 	}
 	s := NewTicketStore(db)

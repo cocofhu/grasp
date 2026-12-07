@@ -1,14 +1,15 @@
 package gateshare
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/run/sharefacts"
-	"github.com/cocofhu/grasp/internal/share/compatrows"
 	"github.com/cocofhu/grasp/internal/share/internal/embed"
+	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -42,7 +43,7 @@ type CreateResult struct {
 // LookupResult is a validated share link plus its bound instance (no plaintext token).
 // Gate is populated for human_gate; review rows leave Gate zero-value.
 type LookupResult struct {
-	Link compatrows.GateShareLink
+	Link sharestore.GateShareLink
 	Kind models.ShareLinkKind
 	Gate sharefacts.Gate
 	Run  sharefacts.Run
@@ -131,7 +132,7 @@ func (s *Service) pluckTokenHashes(where string, args ...any) []string {
 		return nil
 	}
 	var hashes []string
-	_ = s.db.Model(&compatrows.GateShareLink{}).Where(where, args...).Pluck("token_hash", &hashes).Error
+	_ = s.db.Model(&sharestore.GateShareLink{}).Where(where, args...).Pluck("token_hash", &hashes).Error
 	return hashes
 }
 
@@ -139,7 +140,7 @@ func newShareID() string {
 	return "gsl-" + uuid.NewString()[:12]
 }
 
-func linkState(link *compatrows.GateShareLink, now time.Time) models.ShareLinkState {
+func linkState(link *sharestore.GateShareLink, now time.Time) models.ShareLinkState {
 	if link == nil || link.ID == "" {
 		return models.ShareLinkStateNone
 	}
@@ -155,8 +156,8 @@ func linkState(link *compatrows.GateShareLink, now time.Time) models.ShareLinkSt
 	return models.ShareLinkStateActive
 }
 
-func (s *Service) latestLink(runID, nodeID string, iteration int, kind models.ShareLinkKind) (*compatrows.GateShareLink, error) {
-	var link compatrows.GateShareLink
+func (s *Service) latestLink(runID, nodeID string, iteration int, kind models.ShareLinkKind) (*sharestore.GateShareLink, error) {
+	var link sharestore.GateShareLink
 	q := s.db.Where("run_id = ? AND node_id = ? AND iteration = ?", runID, nodeID, iteration)
 	if strings.TrimSpace(string(kind)) != "" {
 		q = q.Where("kind = ?", normalizeShareKind(kind))
@@ -221,7 +222,7 @@ func (s *Service) Status(runID, nodeID string) (InboxShareStatus, error) {
 	return st, nil
 }
 
-func (s *Service) statusFrom(link *compatrows.GateShareLink, gate sharefacts.Gate, run sharefacts.Run, now time.Time) InboxShareStatus {
+func (s *Service) statusFrom(link *sharestore.GateShareLink, gate sharefacts.Gate, run sharefacts.Run, now time.Time) InboxShareStatus {
 	st := InboxShareStatus{
 		State:   linkState(link, now),
 		HasPass: ResolvePassAction(gate.Actions) != "",
@@ -291,7 +292,7 @@ func (s *Service) Create(runID, nodeID, ttlTier, permissionPreset, createdBy, pu
 		return nil, err
 	}
 	now := time.Now()
-	link := compatrows.GateShareLink{
+	link := sharestore.GateShareLink{
 		ID:               newShareID(),
 		TokenHash:        HashToken(token),
 		Kind:             models.ShareLinkKindHumanGate,
@@ -354,7 +355,7 @@ func (s *Service) Regenerate(runID, nodeID, createdBy, publicOrigin string) (*Cr
 		return nil, ErrInvalidTTL
 	}
 	now := time.Now()
-	link := compatrows.GateShareLink{
+	link := sharestore.GateShareLink{
 		ID:               newShareID(),
 		TokenHash:        HashToken(token),
 		Kind:             models.ShareLinkKindHumanGate,
@@ -419,7 +420,7 @@ func (s *Service) Revoke(runID, nodeID, actor string) error {
 		return ErrNotActive
 	}
 	now := time.Now()
-	if err := s.db.Model(&compatrows.GateShareLink{}).Where("id = ?", latest.ID).
+	if err := s.db.Model(&sharestore.GateShareLink{}).Where("id = ?", latest.ID).
 		Update("revoked_at", now).Error; err != nil {
 		return err
 	}
@@ -436,7 +437,7 @@ func (s *Service) Revoke(runID, nodeID, actor string) error {
 }
 
 func revokeActiveInTx(tx *gorm.DB, runID, nodeID string, iteration int, now time.Time, kind models.ShareLinkKind) error {
-	q := tx.Model(&compatrows.GateShareLink{}).
+	q := tx.Model(&sharestore.GateShareLink{}).
 		Where("run_id = ? AND node_id = ? AND iteration = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?",
 			runID, nodeID, iteration, now)
 	if strings.TrimSpace(string(kind)) != "" {
@@ -453,7 +454,7 @@ func (s *Service) RevokeUnusedForRun(runID string) {
 	now := time.Now()
 	where := "run_id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?"
 	hashes := s.pluckTokenHashes(where, runID, now)
-	_ = s.db.Model(&compatrows.GateShareLink{}).Where(where, runID, now).Update("revoked_at", now).Error
+	_ = s.db.Model(&sharestore.GateShareLink{}).Where(where, runID, now).Update("revoked_at", now).Error
 	s.notifyInvalidated(hashes)
 }
 
@@ -465,7 +466,7 @@ func (s *Service) RevokeUnusedForGate(runID, nodeID string, iteration int) {
 	now := time.Now()
 	where := "run_id = ? AND node_id = ? AND iteration = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?"
 	hashes := s.pluckTokenHashes(where, runID, nodeID, iteration, now)
-	_ = s.db.Model(&compatrows.GateShareLink{}).Where(where, runID, nodeID, iteration, now).Update("revoked_at", now).Error
+	_ = s.db.Model(&sharestore.GateShareLink{}).Where(where, runID, nodeID, iteration, now).Update("revoked_at", now).Error
 	s.notifyInvalidated(hashes)
 }
 
@@ -477,13 +478,13 @@ func (s *Service) RevokeUnusedForNode(runID, nodeID string) {
 	now := time.Now()
 	where := "run_id = ? AND node_id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?"
 	hashes := s.pluckTokenHashes(where, runID, nodeID, now)
-	_ = s.db.Model(&compatrows.GateShareLink{}).Where(where, runID, nodeID, now).Update("revoked_at", now).Error
+	_ = s.db.Model(&sharestore.GateShareLink{}).Where(where, runID, nodeID, now).Update("revoked_at", now).Error
 	s.notifyInvalidated(hashes)
 }
 
 // LookupByToken hashes the token, loads by unique hash, then constant-time compares.
 // A drawer bearer token resolves through SetEmbedLookup to the same link.
-func (s *Service) LookupByToken(token string) (*LookupResult, models.ShareLinkState, error) {
+func (s *Service) LookupByToken(ctx context.Context, token string) (*LookupResult, models.ShareLinkState, error) {
 	var hash string
 	switch {
 	case ValidTokenShape(token):
@@ -494,13 +495,13 @@ func (s *Service) LookupByToken(token string) (*LookupResult, models.ShareLinkSt
 			return nil, models.ShareLinkStateNone, ErrTokenInvalid
 		}
 		if ref.ShareTokenHash == "" {
-			return s.lookupRunNodeReview(ref, HashToken(token))
+			return s.lookupRunNodeReview(ctx, ref, HashToken(token))
 		}
 		hash = ref.ShareTokenHash
 	default:
 		return nil, models.ShareLinkStateNone, ErrTokenInvalid
 	}
-	var link compatrows.GateShareLink
+	var link sharestore.GateShareLink
 	if err := s.db.Where("token_hash = ?", hash).First(&link).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, models.ShareLinkStateNone, ErrTokenInvalid
@@ -512,7 +513,6 @@ func (s *Service) LookupByToken(token string) (*LookupResult, models.ShareLinkSt
 	}
 	st := linkState(&link, time.Now())
 	kind := normalizeShareKind(link.Kind)
-	ctx := s.runContext()
 	run, err := s.runs.Run(ctx, link.RunID)
 	if err != nil {
 		return nil, st, ErrTokenInvalid
@@ -563,8 +563,7 @@ func (s *Service) LookupByToken(token string) (*LookupResult, models.ShareLinkSt
 // exists only in memory: full reply permission, the latest conversation, and
 // the same demotion rules as a stored review link. It has no ID, so it can
 // never be consumed by decide.
-func (s *Service) lookupRunNodeReview(ref EmbedRef, tokenHash string) (*LookupResult, models.ShareLinkState, error) {
-	ctx := s.runContext()
+func (s *Service) lookupRunNodeReview(ctx context.Context, ref EmbedRef, tokenHash string) (*LookupResult, models.ShareLinkState, error) {
 	run, err := s.runs.Run(ctx, ref.RunID)
 	if err != nil {
 		return nil, models.ShareLinkStateNone, ErrTokenInvalid
@@ -577,7 +576,7 @@ func (s *Service) lookupRunNodeReview(ref EmbedRef, tokenHash string) (*LookupRe
 	if err != nil {
 		return nil, models.ShareLinkStateNone, ErrTokenInvalid
 	}
-	link := compatrows.GateShareLink{
+	link := sharestore.GateShareLink{
 		RunID:            ref.RunID,
 		NodeID:           ref.NodeID,
 		Iteration:        conv.Iteration,
@@ -594,15 +593,15 @@ func (s *Service) lookupRunNodeReview(ref EmbedRef, tokenHash string) (*LookupRe
 }
 
 // ConsumeCAS marks the link used iff still active. RowsAffected==0 → already consumed/revoked/expired.
-func (s *Service) ConsumeCAS(linkID, action string) (bool, *compatrows.GateShareLink, error) {
+func (s *Service) ConsumeCAS(linkID, action string) (bool, *sharestore.GateShareLink, error) {
 	now := time.Now()
-	res := s.db.Model(&compatrows.GateShareLink{}).
+	res := s.db.Model(&sharestore.GateShareLink{}).
 		Where("id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?", linkID, now).
 		Updates(map[string]any{"used_at": now, "used_action": action})
 	if res.Error != nil {
 		return false, nil, res.Error
 	}
-	var link compatrows.GateShareLink
+	var link sharestore.GateShareLink
 	if err := s.db.First(&link, "id = ?", linkID).Error; err != nil {
 		return false, nil, err
 	}
@@ -617,7 +616,7 @@ func (s *Service) RecordUsedLane(linkID, lane string) {
 	if s == nil || s.db == nil || strings.TrimSpace(linkID) == "" || lane == "" {
 		return
 	}
-	_ = s.db.Model(&compatrows.GateShareLink{}).
+	_ = s.db.Model(&sharestore.GateShareLink{}).
 		Where("id = ? AND used_at IS NOT NULL", linkID).Update("used_lane", lane).Error
 }
 
@@ -626,7 +625,7 @@ func (s *Service) RollbackConsume(linkID string) error {
 	if s == nil || s.db == nil || strings.TrimSpace(linkID) == "" {
 		return errors.New("share service unavailable")
 	}
-	res := s.db.Model(&compatrows.GateShareLink{}).
+	res := s.db.Model(&sharestore.GateShareLink{}).
 		Where("id = ? AND used_at IS NOT NULL AND revoked_at IS NULL", linkID).
 		Updates(map[string]any{
 			"used_at":     gorm.Expr("NULL"),
@@ -636,7 +635,7 @@ func (s *Service) RollbackConsume(linkID string) error {
 }
 
 // LoadLinkByTokenHash loads a share link by its stored token hash.
-func (s *Service) LoadLinkByTokenHash(tokenHash string) (*compatrows.GateShareLink, error) {
+func (s *Service) LoadLinkByTokenHash(tokenHash string) (*sharestore.GateShareLink, error) {
 	if s == nil || s.db == nil {
 		return nil, errors.New("share service unavailable")
 	}
@@ -644,7 +643,7 @@ func (s *Service) LoadLinkByTokenHash(tokenHash string) (*compatrows.GateShareLi
 	if tokenHash == "" {
 		return nil, ErrNotFound
 	}
-	var link compatrows.GateShareLink
+	var link sharestore.GateShareLink
 	if err := s.db.Where("token_hash = ?", tokenHash).First(&link).Error; err != nil {
 		return nil, err
 	}
