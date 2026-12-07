@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
@@ -38,13 +39,15 @@ type codexResidentOps interface {
 // SandboxService owns admission, activity, recovery and cleanup for all sandbox purposes.
 // Backend differences are hidden behind the manager; capacity and idle policy are shared.
 type SandboxService struct {
-	db             *gorm.DB
-	mgr            *sandbox.Manager
-	skills         *AgentService
-	soloScope      soloSandboxScope
-	launcher       agentLauncher
-	removeResident func(context.Context, uint) error
-	ledger         ledgerapi.Writer
+	db                      *gorm.DB
+	mgr                     *sandbox.Manager
+	skills                  *AgentService
+	soloScope               soloSandboxScope
+	launcher                agentLauncher
+	removeResident          func(context.Context, uint) error
+	reclaimWithGuest        func(context.Context, sandboxapi.ReclaimTarget, bool) error
+	finishSavedGuestRelease func(context.Context, sandboxapi.ReclaimRelease, func(context.Context) error) error
+	ledger                  ledgerapi.Writer
 	// shared provides workspace files, MCP servers and ordinary environment defaults.
 	shared *SharedAgentService
 

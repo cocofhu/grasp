@@ -17,6 +17,9 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, 
 		LockResident: s.lockSoloRecovery, Load: s.loadRemoval,
 		Gateway: s.Manager, WorkloadReleased: workloadReleasedStatus,
 	}).Remove
+	reclaimer := sandboxops.Reclaimer{Gateway: s.Manager, Keep: s.keepRecoveryPoints}
+	s.reclaimWithGuest = reclaimer.ReclaimLocked
+	s.finishSavedGuestRelease = reclaimer.FinishSavedReleaseLocked
 	if host != nil {
 		var agents AgentGetter
 		if skills != nil {
