@@ -6,9 +6,9 @@ import (
 	"io"
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
+	implementation "github.com/cocofhu/grasp/internal/artifact/internal/app"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	implementation "github.com/cocofhu/grasp/internal/services"
 	"gorm.io/gorm"
 )
 
