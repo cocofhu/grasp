@@ -49,6 +49,7 @@ func (e *Engine) ResumeReviewExternalOpts(share *gateshare.Service, token, actio
 		}, gateshare.ErrActionConflict
 	case models.ShareLinkStateNone:
 		return nil, gateshare.ErrTokenInvalid
+	case models.ShareLinkStateUnset, models.ShareLinkStateActive:
 	}
 	if !isReviewConfirmAction(action) {
 		return nil, gateshare.ErrNoStandardAction

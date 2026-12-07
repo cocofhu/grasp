@@ -103,6 +103,7 @@ func (c *soloChat) waitSandbox(ctx context.Context) (uint, *models.SoloSession, 
 				return 0, nil, errors.New(row.Error)
 			}
 			return 0, nil, errors.New(prompts.Text(l, prompts.SoloSandboxStartFailed, nil))
+		case models.SoloStatusStarting, models.SoloStatusRunning:
 		}
 		if row.SandboxID != 0 {
 			if row.Status == models.SoloStatusRunning && s.modelAlign == nil {

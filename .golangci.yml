@@ -11,6 +11,8 @@ linters:
     - unused
     - depguard
     - interfacebloat
+    - exhaustive
+    - forbidigo
   settings:
     staticcheck:
       checks:
@@ -18,6 +20,14 @@ linters:
         - "S1*"
     interfacebloat:
       max: 8
+    exhaustive:
+      default-signifies-exhaustive: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^config\.GetConfig$'
+          pkg: '^github\.com/cocofhu/grasp/internal/config$'
+          msg: Inject the live configuration getter from cmd/server.
     depguard:
       rules:
         foundation-stays-down:
@@ -103,6 +113,10 @@ linters:
     paths:
       - _test\.go$
     rules:
+      - path-except: ^server/
+        linters: [exhaustive, forbidigo]
+      - path: ^server/cmd/server/
+        linters: [forbidigo]
       # Existing interfaces across the server, gateway and sandbox.
       - path: server/internal/browser/types\.go$
         linters: [interfacebloat]

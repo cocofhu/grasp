@@ -73,6 +73,8 @@ python3 .github/scripts/test-ci-tool-downloads.py  # offline retries / cache / f
 ./.github/scripts/actionlint.sh          # actionlint v1.7.12, all .github/workflows
 ./.github/scripts/shellcheck-error.sh    # shellcheck v0.11.0, --severity=error
 python3 .github/scripts/test-publish-pages.py  # local Git; no deploy key or network
+python3 .github/scripts/test-pr-policy.py  # local Git fixtures for PR policy
+python3 .github/scripts/test-arch-metrics.py  # local Git fixtures for milestone metrics
 ```
 
 `shellcheck-error.sh` covers repo-root `*.sh`, `server/scripts`, `scripts`,
@@ -390,6 +392,13 @@ not a substitute for these gates.
     module that owns its tables, and register a new package or table in
     `modules.json` in the same PR. See "Where new behavior goes" in
     `docs/content/guide/modules.md`.
+11. **Engineering gates** — Refactors must not change behavior: JSON snapshots,
+    the database schema snapshot and test assertions stay the same, and `move:`
+    commits contain only renames and import changes. Never add the
+    `arch-exception` or `schema-change` label, raise an allowlist entry or a cap,
+    or weaken a guard or lint rule; a maintainer decides those. `pr-policy`
+    fails when rule files, allowlists or the schema snapshot change without the
+    maintainer's label.
 
 ---
 

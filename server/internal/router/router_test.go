@@ -25,7 +25,7 @@ func TestForwardedClientIPRequiresConfiguredPeer(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			config.StoreConfig(&config.Config{Server: config.ServerConfig{TrustedProxies: tt.trusted}})
-			r := newPlatform(&handlers.Handlers{})
+			r := newPlatform(&handlers.Handlers{}, config.GetConfig)
 			r.GET("/test-client", func(c *gin.Context) { c.String(200, "%s", c.ClientIP()) })
 			req := httptest.NewRequest("GET", "/test-client", nil)
 			req.RemoteAddr = tt.remote
@@ -43,7 +43,7 @@ func TestNewBuildsAndCORS(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	// An empty Handlers is enough to register routes; we only hit endpoints
 	// that don't dereference nil service fields (health, CORS preflight).
-	r := New(&handlers.Handlers{})
+	r := New(&handlers.Handlers{}, config.GetConfig)
 	if r == nil {
 		t.Fatal("New returned nil")
 	}

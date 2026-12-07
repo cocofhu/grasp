@@ -456,6 +456,7 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 
 			e.finish(runID, models.RunStatusCompleted)
 			log.Info().Str("run_id", runID).Msg("run completed")
+		case models.RunStatusUnknown, models.RunStatusCompleted, models.RunStatusFailed, models.RunStatusCancelled:
 		}
 	}
 }

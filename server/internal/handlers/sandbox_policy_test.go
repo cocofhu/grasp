@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 )
@@ -35,7 +36,7 @@ func TestCapacityEndpointCountsAllPurposesAndUncertainCleanup(t *testing.T) {
 
 func TestSettingsRejectsRetiredPolicyKeysAtomically(t *testing.T) {
 	h := newHarness(t)
-	h.h.Settings = services.NewSettingsService(h.db, h.h.Eng, h.h.Sbx)
+	h.h.Settings = services.NewSettingsService(h.db, h.h.Eng, h.h.Sbx, config.GetConfig)
 	for _, key := range []string{"max_test_sandboxes", "max_solo_sandboxes", "run_sandbox_ttl_minutes", "run_sandbox_max_retention_hours", "test_sandbox_ttl_minutes"} {
 		w := h.do(http.MethodPut, "/api/settings", map[string]int{key: 20, services.KeyMaxSandboxes: 30})
 		if w.Code != http.StatusBadRequest {

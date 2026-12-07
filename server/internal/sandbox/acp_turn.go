@@ -155,7 +155,7 @@ func (c *ACPClient) belongsTo(f frame, opID string) bool {
 	switch f.Op {
 	case bridgeOpError, bridgeOpQueueState:
 		return true
-	}
+	} //exhaustive:ignore Only errors and queue state can belong to a turn without an operation ID.
 	return false
 }
 
@@ -296,7 +296,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 				return result, nil
 			}
 			return result, fmt.Errorf("acp error: %s", errMsg)
-		}
+		} //exhaustive:ignore This loop consumes turn progress and errors. Control replies have their own waiters.
 	}
 }
 
@@ -404,6 +404,6 @@ func (c *ACPClient) cancelConfirmed(f frame, opID string) bool {
 			return true
 		}
 		return false
-	}
+	} //exhaustive:ignore Only an acknowledgement, an idle queue or turn completion can confirm cancellation.
 	return false
 }

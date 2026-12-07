@@ -360,6 +360,7 @@ func (g Graph) Validate() error {
 			inputs = append(inputs, n)
 		case NodeTypeOutput:
 			outputs = append(outputs, n)
+		case NodeTypeSetVar, NodeTypeBranch, NodeTypeAgent, NodeTypeHumanGate:
 		}
 	}
 	if len(inputs) == 0 {

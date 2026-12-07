@@ -286,6 +286,7 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 		sess.MountAutoReported = false
 	case models.LiveOpDiscard:
 		sess.RetryAccept = false
+	case models.LiveOpGenerate, models.LiveOpInsert:
 	}
 	if err := e.db.Save(sess).Error; err != nil {
 		return nil, err
@@ -441,7 +442,7 @@ func (e *Engine) failCancelledQueuedLive(runID, nodeID, sid string) {
 			return
 		}
 		e.publishLive(sess)
-	}
+	} //exhaustive:ignore A cancelled queue entry can fail only an in-flight phase.
 }
 
 // discardIdleLiveForReplace queues a discard for each ready or failed
@@ -464,7 +465,7 @@ func (e *Engine) discardIdleLiveForReplace(owner, runID, nodeID, sid string) err
 			return ErrLiveBusy
 		case models.LiveStateReady, models.LiveStateFailed:
 			idle = append(idle, s.ID)
-		}
+		} //exhaustive:ignore Only busy or discardable sessions affect replacement.
 	}
 	for _, id := range idle {
 		if _, err := e.ReactLiveAs(owner, runID, nodeID, models.LiveEvent{Op: models.LiveOpDiscard, SID: id}); err != nil {
@@ -629,7 +630,7 @@ func (e *Engine) settleLiveAfterTurn(runID, nodeID, sid string, interrupted bool
 		switch sess.State {
 		case models.LiveStateGenerating, models.LiveStateRefining, models.LiveStateAccepting, models.LiveStateDiscarding:
 			return sess
-		}
+		} //exhaustive:ignore Only an in-flight session participates in turn settlement.
 		return nil
 	}
 	e.liveMu.Lock()

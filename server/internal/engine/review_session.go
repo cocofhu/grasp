@@ -1177,6 +1177,7 @@ func (e *Engine) clarifyVisitLive(runID, nodeID string, iteration int) bool {
 	switch e.runStatus(runID) {
 	case models.RunStatusCancelled, models.RunStatusFailed, models.RunStatusCompleted, models.RunStatusUnknown:
 		return false
+	case models.RunStatusQueued, models.RunStatusRunning, models.RunStatusWaitingHuman:
 	}
 	var sr models.StateRun
 	if err := e.db.Select("status").Where("run_id = ? AND node_id = ? AND iteration = ?", runID, nodeID, iteration).

@@ -84,7 +84,7 @@ func (r *ChatResult) apply(f frame, usageModel string) bool {
 			r.Failed = true
 		case stopReasonTimeout, acpStopCancelled:
 			r.Interrupted = true
-		}
+		} //exhaustive:ignore Only failure and interruption reasons set these flags.
 		return true
 	case bridgeEventErrorText:
 		// oneshot provider surfaces model/CLI failures as raw error_text frames
@@ -98,6 +98,6 @@ func (r *ChatResult) apply(f frame, usageModel string) bool {
 			kind, flat := normalizeSessionUpdate(ev.Update)
 			dispatchSessionUpdate(kind, flat, r)
 		}
-	}
+	} //exhaustive:ignore Only frames carrying turn updates mutate the accumulated result.
 	return false
 }

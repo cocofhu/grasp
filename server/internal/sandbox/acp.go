@@ -630,10 +630,9 @@ func hasContent(r *ChatResult) bool {
 	return r.Narration != "" || r.Plan != nil || len(r.ToolCalls) > 0
 }
 
-// RestartAgent asks the bridge to drop the current CLI session and handshake a
-// new one in the same container ({op:restart_agent}). The workspace, cwd and
-// MCP servers stay. The new process has an empty resume id, so the next chat
-// does not --resume a session the provider can no longer continue.
+// RestartAgent asks the bridge to start a new CLI session in the same container
+// ({op:restart_agent}). The workspace, cwd and MCP servers stay.
+// The new process clears the resume ID so the next chat cannot resume the old session.
 func (c *ACPClient) RestartAgent(ctx context.Context) error {
 	return c.restartAgent(ctx, false)
 }
@@ -686,6 +685,7 @@ func (c *ACPClient) restartAgent(ctx context.Context, preserveHistory bool) erro
 				return nil
 			case bridgeOpError:
 				return fmt.Errorf("acp error: %s", parseErrorMessage(raw))
+			case bridgeOpUnset, bridgeOpEvent, bridgeOpLiveness, bridgeOpSteerAck, bridgeOpQueueState, bridgeOpCancelAck:
 			}
 		case <-timer.C:
 			return fmt.Errorf("restart_agent timeout")

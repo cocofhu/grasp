@@ -107,7 +107,7 @@ func (s *RunService) CurrentNodes(runs []models.Run) map[string]CurrentNode {
 			if _, ok := waiting[sr.RunID]; !ok {
 				waiting[sr.RunID] = sr
 			}
-		}
+		} //exhaustive:ignore Only running or waiting visits contribute to the current-node lookup.
 	}
 	out := make(map[string]CurrentNode, len(activeIDs))
 	for _, id := range activeIDs {
@@ -163,7 +163,7 @@ func (s *RunService) CurrentNodes(runs []models.Run) map[string]CurrentNode {
 			if hasWait {
 				cn = currentFromVisit(r, srWait, models.NodeStateWaitingHuman, true)
 			}
-		}
+		} //exhaustive:ignore Only running or waiting runs have a current node here.
 		if cn.ID == "" {
 			continue
 		}

@@ -295,7 +295,7 @@ func isToolKind(k ACPSessionUpdate) bool {
 	case acpUpdateToolCall, acpUpdateToolCallUpdate, acpUpdateToolCallLegacy, acpUpdateToolCallUpdateLegacy,
 		acpUpdateMCPToolCall, acpUpdateMCPToolCallUpdate:
 		return true
-	}
+	} //exhaustive:ignore Unlisted update kinds use the existing tool-name test below.
 	return strings.Contains(string(k), string(acpUpdateToolCall)) || strings.Contains(string(k), string(acpUpdateToolCallLegacy))
 }
 
@@ -543,7 +543,7 @@ func normalizeStatus(s string) acpPlanStatus {
 		return acpPlanCompleted
 	case acpPlanCanceledLegacy:
 		return acpPlanCancelled
-	}
+	} //exhaustive:ignore Only the empty status and legacy spellings need conversion.
 	return status
 }
 

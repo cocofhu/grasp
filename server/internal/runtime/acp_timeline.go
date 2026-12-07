@@ -166,7 +166,7 @@ func eventRails(events []models.AcpEvent) (message, thought string) {
 			if ev.Text != "" {
 				thought = ev.Text
 			}
-		}
+		} //exhaustive:ignore These rails carry only message and thought text.
 	}
 	return message, thought
 }

@@ -206,7 +206,7 @@ func defaultCredentialEnvKey(in CredentialInput) string {
 		}
 	case models.CredentialTypeSSH:
 		return envauth.EnvGitSSHPrivateKey
-	}
+	} //exhaustive:ignore Only these credential types can supply a built-in environment key.
 	return ""
 }
 

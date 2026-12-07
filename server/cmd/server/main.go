@@ -313,7 +313,7 @@ func main() {
 	// Platform settings: DB override layer over the read-only config file for
 	// runtime-tunable scheduling params. Persisted values must be effective
 	// before the engine dispatcher starts admitting queued runs.
-	settingsSvc := services.NewSettingsService(db, nil, nil)
+	settingsSvc := services.NewSettingsService(db, nil, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(services.KeyMaxSandboxes)
 	eng := engine.New(db, provider, host, artifactSvc, maxSandboxes)
 	if err := eng.InitDialogueEpoch(); err != nil {
@@ -622,7 +622,7 @@ func main() {
 	}
 	h.SSHGateway = sshGatewayInfo
 
-	r := router.New(h)
+	r := router.New(h, config.GetConfig)
 	port := strconv.Itoa(cfg.Server.Port)
 	addr := ":" + port
 	ln, err := net.Listen("tcp", addr)

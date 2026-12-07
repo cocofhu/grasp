@@ -39,7 +39,7 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 	config.StoreConfig(cfg)
 	conc := &fakeConc{}
 	sbx := &fakeSbxTuner{}
-	svc := NewSettingsService(db, conc, sbx)
+	svc := NewSettingsService(db, conc, sbx, config.GetConfig)
 
 	items := svc.Effective()
 	if len(items) != 5 {
@@ -68,7 +68,7 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 	if got := sandbox.AgentIdleTimeout(); got != 30*time.Minute {
 		t.Fatalf("agent idle: got %s, want 30m", got)
 	}
-	late := NewSettingsService(db, nil, nil)
+	late := NewSettingsService(db, nil, nil, config.GetConfig)
 	if got := late.Value(KeyMaxSandboxes); got != 8 {
 		t.Fatalf("value before bind: %d", got)
 	}
@@ -108,7 +108,7 @@ func TestSettingsServiceEnvLocked(t *testing.T) {
 	config.StoreConfig(&config.Config{Engine: config.EngineConfig{NodeAutoRetryMax: 5}})
 	t.Setenv("GRASP_NODE_AUTO_RETRY", "5")
 	conc := &fakeConc{}
-	svc := NewSettingsService(db, conc, nil)
+	svc := NewSettingsService(db, conc, nil, config.GetConfig)
 	items := svc.Effective()
 	var locked bool
 	for _, it := range items {
@@ -137,7 +137,7 @@ func TestSettingsServiceAgentIdleFromConfigKeepsSeconds(t *testing.T) {
 	}
 	config.StoreConfig(&config.Config{Sandbox: config.SandboxConfig{ChatIdleTimeoutSeconds: 90}})
 	t.Setenv("GRASP_CHAT_IDLE_SEC", "90")
-	svc := NewSettingsService(db, nil, nil)
+	svc := NewSettingsService(db, nil, nil, config.GetConfig)
 	for _, it := range svc.Effective() {
 		if it.Key == KeyAgentIdleMin && (it.Value != 2 || !it.Locked || it.Max != 120) {
 			t.Fatalf("idle item: %+v", it)
@@ -149,13 +149,40 @@ func TestSettingsServiceAgentIdleFromConfigKeepsSeconds(t *testing.T) {
 	}
 }
 
+func TestSettingsServiceReadsLiveConfig(t *testing.T) {
+	db, err := database.OpenSQLite(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GRASP_CHAT_IDLE_SEC", "")
+	previousIdle, previousMemory := sandbox.AgentIdleTimeout(), sandbox.DefaultMemoryMB()
+	t.Cleanup(func() {
+		sandbox.SetAgentIdleTimeout(previousIdle)
+		sandbox.SetDefaultMemoryMB(previousMemory)
+	})
+
+	current := &config.Config{Sandbox: config.SandboxConfig{ChatIdleTimeoutSeconds: 90}}
+	svc := NewSettingsService(db, nil, nil, func() *config.Config { return current })
+	if got := svc.Value(KeyAgentIdleMin); got != 2 {
+		t.Fatalf("initial agent idle: got %d minutes, want 2", got)
+	}
+	current = &config.Config{Sandbox: config.SandboxConfig{ChatIdleTimeoutSeconds: 137}}
+	if got := svc.Value(KeyAgentIdleMin); got != 3 {
+		t.Fatalf("reloaded agent idle: got %d minutes, want 3", got)
+	}
+	svc.apply()
+	if got := sandbox.AgentIdleTimeout(); got != 137*time.Second {
+		t.Fatalf("applied agent idle: got %s, want 137s", got)
+	}
+}
+
 func TestSettingsServiceDBOverride(t *testing.T) {
 	db, err := database.OpenSQLite(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	config.StoreConfig(&config.Config{Sandbox: config.SandboxConfig{MaxSandboxes: 5}})
-	svc := NewSettingsService(db, nil, nil)
+	svc := NewSettingsService(db, nil, nil, config.GetConfig)
 	if err := svc.setInt(KeyMaxSandboxes, 12); err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +207,7 @@ func TestSettingsServiceBrandUpdateFallbackAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	config.StoreConfig(&config.Config{})
-	svc := NewSettingsService(db, nil, nil)
+	svc := NewSettingsService(db, nil, nil, config.GetConfig)
 	name, subtitle := "  Acme Flow  ", "  Clarify before coding  "
 	if _, err := svc.UpdateWithBrand(nil, BrandPatch{
 		ProductName: &name, HomeSubtitle: &subtitle,

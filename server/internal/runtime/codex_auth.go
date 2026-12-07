@@ -143,7 +143,7 @@ func codexAuthModeAPIKey(trimmed string) bool {
 	switch mode {
 	case codexAuthModeAPIKeyLegacy, codexAuthModeAPIKeySnake, codexAuthModeAPIKeyHyphen:
 		return true
-	}
+	} //exhaustive:ignore Only explicit API-key modes bypass inference from the auth document.
 	key := strings.TrimSpace(jsonStringField(doc, "OPENAI_API_KEY"))
 	if strings.HasPrefix(key, "sk-") && mode != codexAuthModeChatGPT && mode != codexAuthModeChatGPTAuthTokens {
 		if _, ok := doc["tokens"]; !ok {

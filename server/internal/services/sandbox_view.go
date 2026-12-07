@@ -408,7 +408,7 @@ func (s *SandboxService) WaitReady(ctx context.Context, id uint, onStatus func(s
 				return errors.New(v.Error)
 			}
 			return errors.New("sandbox error")
-		}
+		} //exhaustive:ignore Running and error settle readiness. Other statuses continue polling.
 		wait := time.Second
 		if v.Status == models.SandboxStatusPulling {
 			wait = 2 * time.Second

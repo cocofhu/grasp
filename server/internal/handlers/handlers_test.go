@@ -172,7 +172,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	}
 	h.Onboarding.Projects = services.NewProjectService(db)
 	h.Onboarding.Projects.SetGitCredentialResolver(h.Onboarding.Credentials.ResolveGitValue)
-	hn := &harness{r: router.New(h), h: h, db: db, host: host, auth: authSvc, fg: fg, mgr: mgr}
+	hn := &harness{r: router.New(h, config.GetConfig), h: h, db: db, host: host, auth: authSvc, fg: fg, mgr: mgr}
 	hn.cookie = hn.login(t)
 	return hn
 }

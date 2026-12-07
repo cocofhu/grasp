@@ -27,7 +27,7 @@ func TestBlobRangesRequireExistingLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := New(&handlers.Handlers{Auth: auth.NewService(db, func() *config.Config { return cfg }), Blobs: store})
+	r := New(&handlers.Handlers{Auth: auth.NewService(db, func() *config.Config { return cfg }), Blobs: store}, config.GetConfig)
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		req := httptest.NewRequest(method, "/api/blobs/"+ref.ID(), nil)
 		req.Header.Set("Range", "bytes=0-2")

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/auth"
+	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/shutdown"
@@ -17,7 +18,7 @@ import (
 
 func TestSettingsAndLiveEndpoints(t *testing.T) {
 	h := newHarness(t)
-	h.h.Settings = services.NewSettingsService(h.db, h.h.Eng, h.h.Sbx)
+	h.h.Settings = services.NewSettingsService(h.db, h.h.Eng, h.h.Sbx, config.GetConfig)
 	h.h.Shutdown = shutdown.New(600 * time.Second)
 
 	if w := h.do("GET", "/api/live", nil); w.Code != 200 {

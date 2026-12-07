@@ -390,6 +390,7 @@ func varValueToTitleString(l lang.Tag, val any, typ models.VariableType) string 
 		case float64, int, int64:
 			return fmt.Sprint(val)
 		}
+	case models.VariableTypeUnset, models.VariableTypeString, models.VariableTypeParagraph, models.VariableTypeSelect:
 	}
 	if models.IsCompositeText(val) {
 		ct := models.AsCompositeText(val)
@@ -440,6 +441,7 @@ func coerceVar(v any, t models.VariableType) any {
 		if models.IsCompositeText(v) {
 			return v
 		}
+	case models.VariableTypeUnset, models.VariableTypeParagraph, models.VariableTypeSelect:
 	}
 	return v
 }

@@ -1,0 +1,45 @@
+name: PR policy
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: pr-policy-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check PR policy
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_CANDIDATE: ${{ github.sha }}
+        run: |
+          git cat-file -e "${PR_BASE}^{commit}"
+          policy_ref="$PR_BASE"
+          if ! git cat-file -e "${PR_BASE}:.github/pr-policy.json" 2>/dev/null; then
+            if [[ "$PR_BASE_REF" != release/modules ]]; then
+              echo 'PR policy activates when its configuration lands on this base branch.' | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            # The initial policy PR establishes the policy on release/modules.
+            policy_ref="$PR_HEAD"
+          fi
+          policy_file="$(mktemp)"
+          trap 'rm -f -- "$policy_file"' EXIT
+          git show "${policy_ref}:.github/scripts/pr_policy.py" > "$policy_file"
+          python3 -I "$policy_file" --event "$GITHUB_EVENT_PATH" --policy-ref "$policy_ref" --candidate "$PR_CANDIDATE"

@@ -80,6 +80,7 @@ func SanitizeToolStatus(status models.ToolCallStatus) models.ToolCallStatus {
 	switch s := models.ToolCallStatus(strings.ToLower(strings.TrimSpace(string(status)))); s {
 	case models.ToolCallStatusRunning, models.ToolCallStatusCompleted, models.ToolCallStatusFailed, models.ToolCallStatusPending, models.ToolCallStatusInProgress:
 		return s
+	case models.ToolCallStatusUnset, models.ToolCallStatusCancelled:
 	}
 	return models.ToolCallStatusUnset
 }

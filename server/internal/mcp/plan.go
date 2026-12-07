@@ -781,6 +781,7 @@ func planMarkdownLine(l lang.Tag, indent, id, title, detail string, status planS
 		line += prompts.Text(l, prompts.MarkdownPlanInProgress, nil)
 	case planStatusPending:
 		line += prompts.Text(l, prompts.MarkdownPlanTodo, nil)
+	case planStatusDone:
 	}
 	if detail != "" {
 		line += " — " + detail
