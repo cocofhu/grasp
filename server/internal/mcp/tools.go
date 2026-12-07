@@ -9,7 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp/structured"
-	"github.com/cocofhu/grasp/internal/mcp/toolreg/staging"
+	"github.com/cocofhu/grasp/internal/mcp/toolreg/catalog"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 
