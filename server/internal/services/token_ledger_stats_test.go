@@ -10,12 +10,13 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"gorm.io/gorm"
 )
 
-func seedLedger(t *testing.T, db *gorm.DB, rows ...models.TokenUsageEvent) {
+func seedLedger(t *testing.T, db *gorm.DB, rows ...ledgertest.Event) {
 	t.Helper()
-	if err := db.Create(&rows).Error; err != nil {
+	if err := ledgertest.CreateEvents(db, rows); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -31,16 +32,16 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC) // Saturday
 	at := time.Date(2026, 7, 24, 9, 30, 0, 0, time.UTC)  // Friday 09:xx UTC
 	seedLedger(t, db,
-		models.TokenUsageEvent{CreatedAt: at, Source: "workflow", Phase: "production", Status: "ok",
+		ledgertest.Event{CreatedAt: at, Source: "workflow", Phase: "production", Status: "ok",
 			WorkflowID: "wf1", WorkflowName: "main",
 			RunID: "r1", RunTitle: "Run 1", NodeID: "n1", NodeType: "agent", ModelKey: "m-priced",
 			InputTokens: 1_000_000, OutputTokens: 500_000},
-		models.TokenUsageEvent{CreatedAt: at, Source: "workflow", Phase: "interactive", Status: "failed",
+		ledgertest.Event{CreatedAt: at, Source: "workflow", Phase: "interactive", Status: "failed",
 			WorkflowID: "wf1", WorkflowName: "main",
 			RunID: "r1", NodeID: "n2", NodeType: "clarify", ModelKey: "m-free", InputTokens: 100},
-		models.TokenUsageEvent{CreatedAt: at, Source: "solo", Phase: "chat", Status: "ok",
+		ledgertest.Event{CreatedAt: at, Source: "solo", Phase: "chat", Status: "ok",
 			ThreadID: "th1", SandboxID: 3, ModelKey: "m-priced", CacheReadTokens: 1_000_000},
-		models.TokenUsageEvent{CreatedAt: at, Source: "solo", Phase: "chat", Status: "cancelled",
+		ledgertest.Event{CreatedAt: at, Source: "solo", Phase: "chat", Status: "cancelled",
 			ThreadID: "th1", ModelKey: "m-priced", OutputTokens: 10},
 	)
 	if _, err := s.SaveTokenPricing(TokenPricing{Currency: "usd", Models: map[string]TokenModelPrice{
@@ -146,7 +147,7 @@ func TestGlobalTokenStatsCacheHitRateCountsCacheWrite(t *testing.T) {
 	}
 
 	seedLedger(t, db,
-		models.TokenUsageEvent{CreatedAt: now.Add(-time.Hour), Source: "workflow", Status: "ok", ModelKey: "m",
+		ledgertest.Event{CreatedAt: now.Add(-time.Hour), Source: "workflow", Status: "ok", ModelKey: "m",
 			InputTokens: 50, CacheReadTokens: 9_690, CacheWriteTokens: 260, OutputTokens: 100},
 	)
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{Window: TokenStatsWindow7d, Timezone: "UTC", Now: now})
@@ -166,9 +167,9 @@ func TestGlobalTokenStatsCustomRangeAndGranularity(t *testing.T) {
 	s := NewWorkspaceService(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	seedLedger(t, db,
-		models.TokenUsageEvent{CreatedAt: time.Date(2026, 7, 10, 3, 0, 0, 0, time.UTC), Source: "workflow", Status: "ok", ModelKey: "m", InputTokens: 10},
-		models.TokenUsageEvent{CreatedAt: time.Date(2026, 7, 12, 3, 0, 0, 0, time.UTC), Source: "workflow", Status: "ok", ModelKey: "m", InputTokens: 20},
-		models.TokenUsageEvent{CreatedAt: time.Date(2026, 7, 8, 3, 0, 0, 0, time.UTC), Source: "workflow", Status: "ok", ModelKey: "m", InputTokens: 5},
+		ledgertest.Event{CreatedAt: time.Date(2026, 7, 10, 3, 0, 0, 0, time.UTC), Source: "workflow", Status: "ok", ModelKey: "m", InputTokens: 10},
+		ledgertest.Event{CreatedAt: time.Date(2026, 7, 12, 3, 0, 0, 0, time.UTC), Source: "workflow", Status: "ok", ModelKey: "m", InputTokens: 20},
+		ledgertest.Event{CreatedAt: time.Date(2026, 7, 8, 3, 0, 0, 0, time.UTC), Source: "workflow", Status: "ok", ModelKey: "m", InputTokens: 5},
 	)
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		From: "2026-07-10", To: "2026-07-12", Timezone: "UTC", Now: now,
@@ -223,14 +224,14 @@ func TestTokenUsageEventsPagingAndFilters(t *testing.T) {
 	}
 	s := NewWorkspaceService(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
-	var rows []models.TokenUsageEvent
+	var rows []ledgertest.Event
 	for i := 0; i < 5; i++ {
-		rows = append(rows, models.TokenUsageEvent{
+		rows = append(rows, ledgertest.Event{
 			CreatedAt: now.Add(-time.Duration(i) * time.Hour), Source: "workflow", Status: "ok",
 			RunID: "r1", ModelKey: "m", InputTokens: int64(10 * (i + 1)),
 		})
 	}
-	rows = append(rows, models.TokenUsageEvent{CreatedAt: now, Source: "chat", Status: "ok", ModelKey: "m", InputTokens: 999})
+	rows = append(rows, ledgertest.Event{CreatedAt: now, Source: "chat", Status: "ok", ModelKey: "m", InputTokens: 999})
 	seedLedger(t, db, rows...)
 
 	page, err := s.TokenUsageEvents(context.Background(), TokenUsageEventsQuery{

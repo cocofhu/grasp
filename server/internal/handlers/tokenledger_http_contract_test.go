@@ -11,6 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 const ledgerContractFilters = "?from=2025-01-02&to=2025-01-02&granularity=day&timezone=UTC"
@@ -46,7 +47,16 @@ func requireLedgerHTTPContract(t *testing.T, w *httptest.ResponseRecorder, sampl
 func seedLedgerHTTPSamples(t *testing.T, hn *harness, rows ...any) {
 	t.Helper()
 	for _, row := range rows {
-		if err := hn.db.Create(row).Error; err != nil {
+		var err error
+		switch row := row.(type) {
+		case *ledgertest.Event:
+			err = ledgertest.CreateEvent(hn.db, row)
+		case *ledgertest.Report:
+			err = ledgertest.CreateReports(hn.db, []ledgertest.Report{*row})
+		default:
+			err = hn.db.Create(row).Error
+		}
+		if err != nil {
 			t.Fatalf("seed %T: %v", row, err)
 		}
 	}
@@ -89,23 +99,23 @@ func TestLedgerReportingHTTPContracts(t *testing.T) {
 	requireLedgerHTTPContract(t, hn.do(http.MethodGet, analytics+ledgerContractFilters, nil), "analytics_empty", http.StatusOK, nil)
 	stamp := ledgerContractTime
 	seedLedgerHTTPSamples(t, hn,
-		&models.TokenUsageEvent{ID: 41, CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, Status: models.TokenLedgerStatusOK, ModelKey: "metered-model"},
+		&ledgertest.Event{ID: 41, CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, Status: models.TokenLedgerStatusOK, ModelKey: "metered-model"},
 	)
 	checkPlatform("platform_reported_zero")
 	seedLedgerHTTPSamples(t, hn,
 		&models.Run{ID: "active-ledger-run", Status: models.RunStatusRunning, StartedAt: stamp},
 		&models.Run{ID: "queued-ledger-run", Status: models.RunStatusQueued, StartedAt: stamp},
-		&models.TokenUsageEvent{
+		&ledgertest.Event{
 			ID: 42, CreatedAt: stamp, Source: models.TokenLedgerSourceWorkflow, Phase: models.TokenLedgerPhaseProduction, Status: models.TokenLedgerStatusOK,
 			WorkflowID: "ledger-workflow", WorkflowName: "Billing", RunID: "historic-ledger-run", RunTitle: "Contract run",
 			NodeID: "summarize", NodeType: string(models.NodeTypeAgent), ModelKey: "metered-model",
 			InputTokens: 100_000, OutputTokens: 50_000, CacheReadTokens: 25_000, CacheWriteTokens: 10_000,
 		},
-		&models.TokenUsageEvent{
+		&ledgertest.Event{
 			ID: 43, CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, Phase: models.TokenLedgerPhaseChat, Status: models.TokenLedgerStatusFailed,
 			ThreadID: "ledger-thread", ModelKey: "unpriced-model", InputTokens: 4_200,
 		},
-		&models.TokenUsageReport{ID: "receipt-partial", CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ThreadID: "ledger-thread", Reported: true, Partial: true},
+		&ledgertest.Report{ID: "receipt-partial", CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ThreadID: "ledger-thread", Reported: true, Partial: true},
 	)
 	checkPlatform("platform_with_usage")
 	for _, tc := range []struct {
@@ -140,11 +150,11 @@ func TestLedgerSoloTaskHTTPContracts(t *testing.T) {
 		&models.SoloSession{ID: "ledger-unreported", UserID: "admin", Status: models.SoloStatusRunning},
 		&models.SoloSession{ID: "ledger-zero", UserID: "admin", Status: models.SoloStatusRunning},
 		&models.SoloSession{ID: "ledger-hidden", UserID: "someone-else", Status: models.SoloStatusRunning},
-		&models.TokenUsageEvent{ID: 41, CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ThreadID: "ledger-task", ModelKey: "metered-model", InputTokens: 200_000},
-		&models.TokenUsageEvent{ID: 42, CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ThreadID: "ledger-task", ModelKey: "unpriced-model", CacheReadTokens: 7_000},
-		&models.TokenUsageEvent{ID: 43, CreatedAt: stamp, Source: models.TokenLedgerSourceWorkflow, ThreadID: "ledger-task", ModelKey: "metered-model", InputTokens: 900_000},
-		&models.TokenUsageReport{ID: "available", CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ThreadID: "ledger-task", Reported: true, Partial: true},
-		&models.TokenUsageReport{ID: "explicit-zero", CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ThreadID: "ledger-zero", Reported: true},
+		&ledgertest.Event{ID: 41, CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ThreadID: "ledger-task", ModelKey: "metered-model", InputTokens: 200_000},
+		&ledgertest.Event{ID: 42, CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ThreadID: "ledger-task", ModelKey: "unpriced-model", CacheReadTokens: 7_000},
+		&ledgertest.Event{ID: 43, CreatedAt: stamp, Source: models.TokenLedgerSourceWorkflow, ThreadID: "ledger-task", ModelKey: "metered-model", InputTokens: 900_000},
+		&ledgertest.Report{ID: "available", CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ThreadID: "ledger-task", Reported: true, Partial: true},
+		&ledgertest.Report{ID: "explicit-zero", CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ThreadID: "ledger-zero", Reported: true},
 		&models.Run{ID: "ledger-linked-run", WorkflowID: "ledger-workflow", WorkflowName: "Billing", StartedAt: stamp},
 		&models.RunReference{ID: "ledger-run-ref", RunID: "ledger-linked-run", UserID: "admin", Kind: models.ReferenceKindSolo, Target: "ledger-task"},
 	)
@@ -175,13 +185,13 @@ func TestLedgerWorkspaceHTTPContracts(t *testing.T) {
 	}
 	requireLedgerHTTPContract(t, hn.do(http.MethodGet, path, nil), "workspace_unreported", http.StatusOK, nil)
 	seedLedgerHTTPSamples(t, hn,
-		&models.TokenUsageEvent{ID: 41, CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ModelKey: "metered-model"},
+		&ledgertest.Event{ID: 41, CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ModelKey: "metered-model"},
 	)
 	requireLedgerHTTPContract(t, hn.do(http.MethodGet, path, nil), "workspace_reported_zero", http.StatusOK, nil)
 	seedLedgerHTTPSamples(t, hn,
 		&models.WorkflowDef{ID: "ledger-wf", Name: "Billing"},
-		&models.TokenUsageEvent{ID: 42, CreatedAt: stamp, Source: models.TokenLedgerSourceWorkflow, ModelKey: "metered-model", InputTokens: 9},
-		&models.TokenUsageEvent{ID: 43, CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ModelKey: "metered-model", OutputTokens: 12},
+		&ledgertest.Event{ID: 42, CreatedAt: stamp, Source: models.TokenLedgerSourceWorkflow, ModelKey: "metered-model", InputTokens: 9},
+		&ledgertest.Event{ID: 43, CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ModelKey: "metered-model", OutputTokens: 12},
 	)
 	requireLedgerHTTPContract(t, hn.do(http.MethodGet, path, nil), "workspace_with_usage", http.StatusOK, nil)
 	for _, tc := range []struct {

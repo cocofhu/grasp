@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 // Usage the coding tool names keeps its model. Codex reports "default"; that
@@ -31,9 +32,9 @@ func TestSoloLedgersUsageUnderTheTurnModel(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _, _ = solo.Close(ctx, v.ID, "alice") })
-			var entry models.TokenUsageEvent
+			var entry ledgertest.Event
 			waitFor(t, "solo usage ledger", func() bool {
-				return db.Where("thread_id = ?", v.ID).First(&entry).Error == nil
+				return ledgertest.FirstEvent(db.Where("thread_id = ?", v.ID), &entry) == nil
 			})
 			if entry.Source != models.TokenLedgerSourceSolo || entry.ModelKey != tc.want || entry.ModelSource != tc.source || entry.InputTokens != 7 || entry.OutputTokens != 3 {
 				t.Fatalf("ledger = %+v, want model %q", entry, tc.want)
@@ -47,7 +48,7 @@ func TestSoloLedgersUsageUnderTheTurnModel(t *testing.T) {
 				t.Fatalf("reply usage = %+v, want model %q", byModel, tc.want)
 			}
 			var n int64
-			db.Model(&models.TokenUsageEvent{}).Where("thread_id = ?", v.ID).Count(&n)
+			_ = ledgertest.CountEvents(db.Where("thread_id = ?", v.ID), &n)
 			if n != 1 {
 				t.Fatalf("turn ledgered %d times", n)
 			}

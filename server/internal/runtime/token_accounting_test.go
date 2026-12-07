@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/tokenledger"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 func TestRunAgentAccountingIncludesTransportRetryAndReprompt(t *testing.T) {
@@ -41,8 +42,8 @@ func TestRunAgentAccountingIncludesTransportRetryAndReprompt(t *testing.T) {
 	}
 	// The engine's aggregate fallback must not insert the same live usage again.
 	tokenledger.Record(db, tokenledger.Entry{Source: models.TokenLedgerSourceWorkflow, Usage: result.Usage, ByModel: result.UsageByModel})
-	var reports []models.TokenUsageReport
-	if err := db.Find(&reports).Error; err != nil {
+	var reports []ledgertest.Report
+	if err := ledgertest.FindReports(db, &reports); err != nil {
 		t.Fatal(err)
 	}
 	var total, unavailable int64

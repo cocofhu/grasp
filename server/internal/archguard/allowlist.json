@@ -138,7 +138,6 @@
   "testkit -> Account": "Test helpers create cross-module database fixtures; replace with module test helpers in #1471 and #1472.",
   "testkit -> Run": "Test helpers create cross-module database fixtures; replace with module test helpers in #1471 and #1472.",
   "testkit -> StateRun": "Test helpers create cross-module database fixtures; replace with module test helpers in #1471 and #1472.",
-  "testkit -> TokenUsageEvent": "Test helpers create cross-module database fixtures; replace with module test helpers in #1471 and #1472.",
   "tokenledger -> Run": "Token accounting derives missing attribution from run records; formalize the module boundary in #1471.",
   "workflow -> Artifact": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
   "workflow -> Gate": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",

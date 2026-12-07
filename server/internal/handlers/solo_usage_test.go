@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 func TestListSoloSessionsReportsWorkspaceWideUsage(t *testing.T) {
@@ -59,15 +60,15 @@ func TestSoloTaskInfoReportsOwnedUsageAndLinkedWorkflowRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	reports := []models.TokenUsageReport{
+	reports := []ledgertest.Report{
 		{ID: "first", Source: models.TokenLedgerSourceSolo, ThreadID: "task", Reported: true},
 		{ID: "second", Source: models.TokenLedgerSourceSolo, ThreadID: "task", Reported: true, Partial: true},
 		{ID: "zero", Source: models.TokenLedgerSourceSolo, ThreadID: "zero-task", Reported: true},
 	}
-	if err := hn.db.Create(&reports).Error; err != nil {
+	if err := ledgertest.CreateReports(hn.db, reports); err != nil {
 		t.Fatal(err)
 	}
-	events := []models.TokenUsageEvent{
+	events := []ledgertest.Event{
 		{
 			ReportID: "first", Source: models.TokenLedgerSourceSolo, ThreadID: "task",
 			SandboxID: 1, ModelKey: "first-model", InputTokens: 500_000, OutputTokens: 250_000,
@@ -82,7 +83,7 @@ func TestSoloTaskInfoReportsOwnedUsageAndLinkedWorkflowRuns(t *testing.T) {
 		{Source: models.TokenLedgerSourceSolo, ThreadID: "other-task", ModelKey: "first-model", InputTokens: 999_999},
 		{Source: models.TokenLedgerSourceWorkflow, ThreadID: "task", ModelKey: "first-model", InputTokens: 777_777},
 	}
-	if err := hn.db.Create(&events).Error; err != nil {
+	if err := ledgertest.CreateEvents(hn.db, events); err != nil {
 		t.Fatal(err)
 	}
 	runs := []models.Run{

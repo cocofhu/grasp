@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger"
+	ledgerrows "github.com/cocofhu/grasp/internal/tokenledger/internal/rows"
 	"gorm.io/gorm"
 )
 
@@ -58,7 +59,7 @@ func checkRecorderRestart(t *testing.T, dir string, open func() (*gorm.DB, error
 		t.Fatalf("pending=%d want 1", got)
 	}
 	var receipts int64
-	if err := db.Model(&models.TokenUsageReport{}).Count(&receipts).Error; err != nil || receipts != 0 {
+	if err := db.Model(&ledgerrows.Report{}).Count(&receipts).Error; err != nil || receipts != 0 {
 		t.Fatalf("failed transaction kept receipt: %d err=%v", receipts, err)
 	}
 	files, err := filepath.Glob(filepath.Join(journal, "*.json"))
@@ -104,7 +105,7 @@ func checkRecorderRestart(t *testing.T, dir string, open func() (*gorm.DB, error
 
 func assertLedgerTotal(t *testing.T, db *gorm.DB, count int, total int64) {
 	t.Helper()
-	var rows []models.TokenUsageEvent
+	var rows []ledgerrows.Event
 	if err := db.Find(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +136,7 @@ func TestRecordConcurrentReplayAndIncompleteUpgrade(t *testing.T) {
 	// A stale provisional report must never overwrite the completed one.
 	tokenledger.Record(db, tokenledger.Entry{ID: "one-op", Source: "workflow", Partial: true, Usage: &models.TokenUsage{InputTokens: 10}})
 	assertLedgerTotal(t, db, 1, 37)
-	var receipts []models.TokenUsageReport
+	var receipts []ledgerrows.Report
 	if err := db.Find(&receipts).Error; err != nil {
 		t.Fatal(err)
 	}

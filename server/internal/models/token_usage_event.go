@@ -32,6 +32,9 @@ type TokenUsageEvent struct {
 	CacheWriteTokens int64 `json:"cacheWriteTokens"`
 }
 
+// TableName fixes the persisted event table name.
+func (TokenUsageEvent) TableName() string { return "token_usage_events" }
+
 // TokenUsageReport receipts identify actual model turns independently of model
 // buckets. A receipt without reported usage tracks an unavailable measurement,
 // rather than inventing a zero-token event. Receipt and buckets commit together.
@@ -53,6 +56,9 @@ type TokenUsageReport struct {
 	Partial    bool              `json:"partial"`
 	Total      int64             `json:"total"`
 }
+
+// TableName fixes the persisted receipt table name.
+func (TokenUsageReport) TableName() string { return "token_usage_reports" }
 
 // Total returns the four-component sum.
 func (e TokenUsageEvent) Total() int64 {

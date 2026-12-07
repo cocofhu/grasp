@@ -848,7 +848,9 @@
       "paths": [
         "internal/tokenledger",
         "internal/tokenledger/api",
+        "internal/tokenledger/internal/fixture",
         "internal/tokenledger/internal/rows",
+        "internal/tokenledger/internal/store",
         "internal/tokenledger/schema"
       ],
       "tables": [

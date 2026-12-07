@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
@@ -518,12 +519,12 @@ func TestReviewEnterPreservesUsage(t *testing.T) {
 // assertLedgerTotal checks the token ledger mirrors the StateRun accounting.
 func assertLedgerTotal(t *testing.T, db *gorm.DB, runID, modelKey string, want int64) {
 	t.Helper()
-	var rows []models.TokenUsageEvent
+	var rows []ledgertest.Event
 	q := db.Where("run_id = ?", runID)
 	if modelKey != "" {
 		q = q.Where("model_key = ?", modelKey)
 	}
-	if err := q.Find(&rows).Error; err != nil {
+	if err := ledgertest.FindEvents(q, &rows); err != nil {
 		t.Fatal(err)
 	}
 	var got int64

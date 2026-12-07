@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 func TestRecorderReplaysLegacyJournal(t *testing.T) {
@@ -52,8 +53,8 @@ func TestRecorderReplaysLegacyJournal(t *testing.T) {
 	writeReport()
 	recorder.Flush()
 	assertLedgerTotal(t, db, 1, 14)
-	var row models.TokenUsageEvent
-	if err := db.First(&row).Error; err != nil {
+	var row ledgertest.Event
+	if err := ledgertest.FirstEvent(db, &row); err != nil {
 		t.Fatal(err)
 	}
 	if row.ID != 1 || row.ReportID != reportID || row.WorkflowID != "legacy-workflow" ||

@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 func TestPlatformStatus_emptyNullAndTrueZero(t *testing.T) {
@@ -155,11 +156,11 @@ func TestPlatformStatus_allLedgerSources(t *testing.T) {
 			midnight := truncateLocalDay(now)
 			for _, source := range tc.sources {
 				seedLedger(t, db,
-					models.TokenUsageEvent{
+					ledgertest.Event{
 						CreatedAt: midnight.Add(-time.Second).UTC(), Source: source,
 						Status: models.TokenLedgerStatusCancelled, InputTokens: 5 * tc.units,
 					},
-					models.TokenUsageEvent{
+					ledgertest.Event{
 						CreatedAt: now.Add(-time.Minute).UTC(), Source: source,
 						Status:      models.TokenLedgerStatusFailed,
 						InputTokens: 10 * tc.units, OutputTokens: 20 * tc.units,

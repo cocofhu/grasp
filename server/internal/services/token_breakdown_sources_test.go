@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 func TestWorkspaceTokenBreakdownSourcesAndZero(t *testing.T) {
@@ -52,9 +53,9 @@ func TestWorkspaceTokenBreakdownSourcesAndZero(t *testing.T) {
 	}
 
 	seedLedger(t, db,
-		models.TokenUsageEvent{Source: models.TokenLedgerSourceSolo,
+		ledgertest.Event{Source: models.TokenLedgerSourceSolo,
 			InputTokens: 10, OutputTokens: 20, CacheReadTokens: 30, CacheWriteTokens: 40},
-		models.TokenUsageEvent{InputTokens: 2000},
+		ledgertest.Event{InputTokens: 2000},
 	)
 	platform = s.TokenBreakdown()
 	if platform.Total == nil || *platform.Total != 2228 || platform.Workflow == nil || *platform.Workflow != 2128 {

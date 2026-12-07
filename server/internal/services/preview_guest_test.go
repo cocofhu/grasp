@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 func TestOpenPreviewGuestUsesSeparateBridgeChats(t *testing.T) {
@@ -112,8 +113,8 @@ func TestOpenPreviewGuestUsesSeparateBridgeChats(t *testing.T) {
 	}
 	// Visitor turns consume the owner's tokens and are ledgered like the
 	// workflow node's own visitor lanes.
-	var events []models.TokenUsageEvent
-	if err := db.Order("id").Find(&events).Error; err != nil {
+	var events []ledgertest.Event
+	if err := ledgertest.FindEvents(db.Order("id"), &events); err != nil {
 		t.Fatal(err)
 	}
 	if len(events) != 2 {

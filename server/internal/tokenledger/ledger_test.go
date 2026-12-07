@@ -7,9 +7,10 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger"
+	ledgerrows "github.com/cocofhu/grasp/internal/tokenledger/internal/rows"
 )
 
-func sumRows(rows []models.TokenUsageEvent) int64 {
+func sumRows(rows []ledgerrows.Event) int64 {
 	var n int64
 	for _, r := range rows {
 		n += r.Total()
@@ -74,7 +75,7 @@ func TestRecordResolvesRunWorkflowAndWorkspace(t *testing.T) {
 		Status: models.TokenLedgerStatusFailed,
 		Usage:  &models.TokenUsage{InputTokens: 10, OutputTokens: 2},
 	})
-	var rows []models.TokenUsageEvent
+	var rows []ledgerrows.Event
 	if err := db.Find(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +98,7 @@ func TestRecordThreadEvent(t *testing.T) {
 	}
 	tokenledger.Record(db, tokenledger.Entry{Source: models.TokenLedgerSourceSolo, ThreadID: "th1",
 		Status: models.TokenLedgerStatusCancelled, Usage: &models.TokenUsage{OutputTokens: 9}})
-	var r models.TokenUsageEvent
+	var r ledgerrows.Event
 	if err := db.First(&r).Error; err != nil {
 		t.Fatal(err)
 	}

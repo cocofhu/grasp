@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	ledgerrows "github.com/cocofhu/grasp/internal/tokenledger/internal/rows"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -41,7 +42,7 @@ type Entry struct {
 // Rows explodes an entry into one ledger row per model bucket. When the
 // per-model breakdown does not cover the flattened total, the remainder is
 // attributed to the unknown bucket so totals are never lost.
-func Rows(e Entry) []models.TokenUsageEvent {
+func Rows(e Entry) []ledgerrows.Event {
 	if e.Usage != nil && !e.Usage.Valid() {
 		return nil
 	}
@@ -81,7 +82,7 @@ func Rows(e Entry) []models.TokenUsageEvent {
 	if status == models.TokenLedgerStatusUnset {
 		status = models.TokenLedgerStatusOK
 	}
-	out := make([]models.TokenUsageEvent, 0, len(buckets))
+	out := make([]ledgerrows.Event, 0, len(buckets))
 	for mk, b := range buckets {
 		if b.Total() <= 0 {
 			continue
@@ -90,7 +91,7 @@ func Rows(e Entry) []models.TokenUsageEvent {
 		if key == "" {
 			key = models.TokenUsageModelUnknown
 		}
-		out = append(out, models.TokenUsageEvent{
+		out = append(out, ledgerrows.Event{
 			CreatedAt:        at,
 			Source:           e.Source,
 			Phase:            e.Phase,
@@ -114,7 +115,7 @@ func Rows(e Entry) []models.TokenUsageEvent {
 	}
 	if len(out) == 0 && (e.Usage != nil || len(e.ByModel) > 0) {
 		// An explicit all-zero report still marks usage as reported (UI shows 0, not —).
-		out = append(out, models.TokenUsageEvent{
+		out = append(out, ledgerrows.Event{
 			CreatedAt: at, Source: e.Source, Phase: e.Phase, Status: status,
 			RunID: e.RunID, NodeID: e.NodeID, NodeType: e.NodeType, ThreadID: e.ThreadID,
 			SandboxID: e.SandboxID, ModelKey: models.TokenUsageModelUnknown,
@@ -149,7 +150,7 @@ func Record(db *gorm.DB, e Entry) {
 		applyMeta(&rows[i], e)
 		rows[i].ReportID = id
 	}
-	report := pendingReport{Receipt: models.TokenUsageReport{
+	report := pendingReport{Receipt: ledgerrows.Report{
 		ID: id, CreatedAt: e.At, Source: e.Source, Phase: e.Phase, Status: e.Status,
 		RunID: e.RunID, NodeID: e.NodeID, ThreadID: e.ThreadID, Reported: len(rows) > 0, Partial: e.Partial,
 		WorkflowID: e.WorkflowID, NodeType: e.NodeType,
@@ -167,8 +168,8 @@ func Record(db *gorm.DB, e Entry) {
 }
 
 type pendingReport struct {
-	Receipt models.TokenUsageReport  `json:"receipt"`
-	Rows    []models.TokenUsageEvent `json:"rows"`
+	Receipt ledgerrows.Report  `json:"receipt"`
+	Rows    []ledgerrows.Event `json:"rows"`
 }
 
 // commitReport is atomic and idempotent, including concurrent replay. An
@@ -184,7 +185,7 @@ func commitReport(db *gorm.DB, report pendingReport) error {
 	resolve(db, &metadata)
 	report.Receipt.WorkflowID = metadata.WorkflowID
 	if len(report.Rows) > 0 {
-		report.Rows = append([]models.TokenUsageEvent(nil), report.Rows...)
+		report.Rows = append([]ledgerrows.Event(nil), report.Rows...)
 		for i := range report.Rows {
 			applyMeta(&report.Rows[i], metadata)
 		}
@@ -194,7 +195,7 @@ func commitReport(db *gorm.DB, report pendingReport) error {
 		if result.Error != nil {
 			return result.Error
 		}
-		var old models.TokenUsageReport
+		var old ledgerrows.Report
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&old, "id = ?", report.Receipt.ID).Error; err != nil {
 			return err
 		}
@@ -212,7 +213,7 @@ func commitReport(db *gorm.DB, report pendingReport) error {
 			}).Error; err != nil {
 				return err
 			}
-			if err := tx.Where("report_id = ?", old.ID).Delete(&models.TokenUsageEvent{}).Error; err != nil {
+			if err := tx.Where("report_id = ?", old.ID).Delete(&ledgerrows.Event{}).Error; err != nil {
 				return err
 			}
 		}
@@ -224,7 +225,7 @@ func commitReport(db *gorm.DB, report pendingReport) error {
 		}
 		// Reset database-generated ids when replaying a report after an
 		// uncertain commit; receipt uniqueness decides whether to insert.
-		rows := append([]models.TokenUsageEvent(nil), report.Rows...)
+		rows := append([]ledgerrows.Event(nil), report.Rows...)
 		for i := range rows {
 			rows[i].ID = 0
 			rows[i].ReportID = report.Receipt.ID
@@ -233,14 +234,14 @@ func commitReport(db *gorm.DB, report pendingReport) error {
 	})
 }
 
-func replaceReport(old, next models.TokenUsageReport) bool {
+func replaceReport(old, next ledgerrows.Report) bool {
 	if old.Reported && !next.Reported {
 		return false
 	}
 	return !old.Reported && next.Reported || old.Partial && (!next.Partial || next.Total > old.Total)
 }
 
-func applyMeta(r *models.TokenUsageEvent, e Entry) {
+func applyMeta(r *ledgerrows.Event, e Entry) {
 	r.WorkflowID = e.WorkflowID
 	r.WorkflowName = e.WorkflowName
 	r.RunTitle = e.RunTitle
