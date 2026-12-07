@@ -10,7 +10,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 	"github.com/rs/zerolog/log"
@@ -73,27 +72,15 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 	home, modelFingerprint := spec.ConfigHome, prepared.modelFingerprint
 	configRoot, gitCredentials := spec.ConfigRoot, spec.GitCredentials
 
-	sb, err := s.mgr.Create(ctx, spec)
-	if err != nil {
-		_ = os.RemoveAll(home)
-		fail(fmt.Errorf("create sandbox: %w", err))
-		return
-	}
-	if err := sandbox.WaitForACPReady(ctx, sb.Host, sb.Port, sb.Password, 120*time.Second); err != nil {
-		sb.Destroy(context.Background())
-		_ = os.RemoveAll(home)
-		fail(fmt.Errorf("acp not ready: %w", err))
-		return
-	}
+	var initialize func(context.Context, *sandbox.Sandbox)
 	if extra.Resident {
-		s.initializeSoloWorkspaceChanges(ctx, sb, threadID)
+		initialize = func(ctx context.Context, handle *sandbox.Sandbox) {
+			s.initializeSoloWorkspaceChanges(ctx, handle, threadID)
+		}
 	}
-	acp := sb.ACP(spec.Language).WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs))
-	if err := acp.Connect(ctx); err != nil {
-		acp.Close()
-		sb.Destroy(context.Background())
-		_ = os.RemoveAll(home)
-		fail(fmt.Errorf("acp connect: %w", err))
+	sb, acp, err := s.launcher.CreateResident(ctx, spec, specs, initialize)
+	if err != nil {
+		fail(err)
 		return
 	}
 

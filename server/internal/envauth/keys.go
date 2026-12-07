@@ -3,6 +3,7 @@ package envauth
 import "strings"
 
 const (
+	EnvACPBridgeModel   = "ACP_BRIDGE_MODEL"
 	EnvGitHubToken      = "GITHUB_TOKEN"
 	EnvGitLabToken      = "GITLAB_TOKEN"
 	EnvGitSSHPrivateKey = "GIT_SSH_PRIVATE_KEY"

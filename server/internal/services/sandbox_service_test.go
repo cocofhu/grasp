@@ -1202,10 +1202,10 @@ func TestSandboxHelpers(t *testing.T) {
 	if sandboxops.ResolveAgentMCP(nil, vars) != nil {
 		t.Fatal("resolveAgentMCP nil")
 	}
-	if !hasGraspToolSpec(specs) {
+	if !sandboxops.HasGraspToolSpec(specs) {
 		t.Fatal("hasGraspToolSpec")
 	}
-	if hasGraspToolSpec(nil) {
+	if sandboxops.HasGraspToolSpec(nil) {
 		t.Fatal("hasGraspToolSpec nil should be false")
 	}
 

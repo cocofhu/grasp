@@ -31,7 +31,7 @@ type sandboxConfiguredModel struct {
 }
 
 const (
-	EnvACPBridgeModel    = "ACP_BRIDGE_MODEL"
+	EnvACPBridgeModel    = envauth.EnvACPBridgeModel
 	EnvModelConnection   = "GRASP_MODEL_CONNECTION"
 	EnvModelAPIKey       = "GRASP_MODEL_API_KEY"
 	EnvModelCredentialID = "GRASP_MODEL_CREDENTIAL_ID"

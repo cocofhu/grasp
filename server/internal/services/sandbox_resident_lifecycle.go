@@ -10,10 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/rs/zerolog/log"
 )
@@ -195,64 +194,14 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 	if ls != nil && ls.acp != nil && ls.acp.IsConnected() {
 		return ls, &row, nil
 	}
-	if s.mgr.Status(ctx, row.Name) != string(models.SandboxObservationRunning) {
-		return nil, nil, errSandboxNotRunning(string(row.Status))
-	}
-	sb, err := s.mgr.Attach(ctx, row.Name)
+	sb, acp, err := s.launcher.ReconnectResident(ctx, residentReconnectTarget{
+		ID: id, Name: row.Name, Password: row.Token, Profile: row.Profile, Agent: agent,
+		NotRunning:  func() error { return errSandboxNotRunning(string(row.Status)) },
+		PlatformMCP: func() []sandbox.MCPServerSpec { return s.soloPlatformSpecs(&row) },
+		Language:    func() lang.Tag { return s.soloLanguage(&row) },
+	})
 	if err != nil {
-		return nil, nil, fmt.Errorf("attach: %w", err)
-	}
-	// Attach rebuilds the handle from the gateway record, which carries no env;
-	// restore the acp-bridge secret so ACP() can log in before dialing /ws.
-	sb.Password = row.Token
-	// The gateway retains the original workspace even if the Agent's current
-	// default layout changed while it was asleep.
-	if agent.Layout.ConfigRoot != "" {
-		sb.ConfigRoot = agent.Layout.ConfigRoot
-	}
-	mcpVars := runtime.MergeEnvIntoTemplateVars(nil, envauth.StripSecretEnvKeys(agent.Env))
-	if s.credentialReferences != nil {
-		mcpVars = runtime.MergeEnvIntoTemplateVars(s.credentialReferences(), mcpVars)
-	}
-	specs := s.launcher.ReconnectMCP(agent.MCP, mcpVars)
-	specs = append(specs, s.soloPlatformSpecs(&row)...)
-	language := s.soloLanguage(&row)
-	// Rebuild + SSH-sync ConfigHome so remote pods missing mcp.json/rules
-	// (hostPath ignored by K8s gateway) heal on reconnect.
-	if s.mgr != nil {
-		deepSeekHarness := runtime.NormalizeBackend(string(agent.AcpBackend)) == models.AcpBackendDeepSeekHarness
-		sharedWorkDir := ""
-		if deepSeekHarness && s.shared != nil {
-			sharedWorkDir = s.shared.WorkDir()
-		}
-		if home, err := sandbox.BuildConfigHome(sandbox.ConfigHomeSpec{
-			BaseWorkDirSrc:   sharedWorkDir,
-			WorkDirSrc:       s.skills.WorkDir(row.Profile),
-			Language:         language,
-			DeepSeekHarness:  deepSeekHarness,
-			IncludeGraspTool: hasGraspToolSpec(specs),
-			MCP:              specs,
-			OpenCode:         runtime.NormalizeBackend(string(agent.AcpBackend)) == models.AcpBackendOpenCode,
-			Codex:            runtime.NormalizeBackend(string(agent.AcpBackend)) == models.AcpBackendCodex,
-		}); err != nil {
-			if deepSeekHarness {
-				return nil, nil, fmt.Errorf("reconnect: rebuild DeepSeek Harness config home: %w", err)
-			}
-			log.Warn().Err(err).Uint("sandbox", id).Msg("reconnect: rebuild config home failed")
-		} else {
-			s.mgr.EnsureConfigHome(ctx, sb, home, sb.ConfigRoot)
-			_ = os.RemoveAll(home)
-		}
-		// Re-seed helpers on reconnect so SPA mcp_advertise proxies /
-		// artifact-upload land after control-plane upgrades. Idempotent.
-		s.mgr.EnsureHelpers(ctx, sb)
-	}
-	acp := sb.ACP(language).
-		WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs)).
-		WithBridgeModel(agent.Env["ACP_BRIDGE_MODEL"])
-	if err := acp.Connect(ctx); err != nil {
-		acp.Close()
-		return nil, nil, fmt.Errorf("reconnect acp: %w", err)
+		return nil, nil, err
 	}
 	var prepared *preparedAgentContainer
 	home := ""
@@ -537,13 +486,4 @@ func truncErr(err error) string {
 		s = s[:500]
 	}
 	return s
-}
-
-func hasGraspToolSpec(specs []sandbox.MCPServerSpec) bool {
-	for _, sp := range specs {
-		if sp.Name == GraspToolMCP {
-			return true
-		}
-	}
-	return false
 }

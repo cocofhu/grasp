@@ -1,6 +1,9 @@
 package services
 
 import (
+	"context"
+
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
@@ -8,7 +11,17 @@ import (
 type agentLauncher interface {
 	Prepare(profile, threadID, runID, sharedToken, name string, platform []sandbox.MCPServerSpec, agent Agent, extra agentContainerExtra) (*preparedAgentContainer, error)
 	CurrentBindings(agent Agent, repos []models.SessionRepo) (model, git string, err error)
-	ReconnectMCP(servers []MCPServer, vars map[string]string) []sandbox.MCPServerSpec
+	CreateResident(ctx context.Context, spec sandbox.Spec, mcp []sandbox.MCPServerSpec, initializeWorkspace func(context.Context, *sandbox.Sandbox)) (*sandbox.Sandbox, *sandbox.ACPClient, error)
+	ReconnectResident(ctx context.Context, target residentReconnectTarget) (*sandbox.Sandbox, *sandbox.ACPClient, error)
+}
+
+type residentReconnectTarget struct {
+	ID                      uint
+	Name, Password, Profile string
+	Agent                   Agent
+	NotRunning              func() error
+	PlatformMCP             func() []sandbox.MCPServerSpec
+	Language                func() lang.Tag
 }
 
 // preparedAgentContainer is a reusable runtime bundle. Its host config home is

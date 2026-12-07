@@ -1,6 +1,8 @@
 package services
 
 import (
+	"context"
+
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
@@ -16,17 +18,19 @@ func (a sandboxLaunchAdapter) planner() sandboxops.Launcher {
 		Env: s.env, CredentialReferences: s.credentialReferences,
 		SelectedCredential: s.selectedCredential, GitCredential: s.gitCredential,
 		Project: s.project, ModelBinding: s.modelBinding,
-		WorkDir: s.skills.WorkDir,
-		SharedWorkDir: func() string {
-			if s.shared == nil {
-				return ""
-			}
-			return s.shared.WorkDir()
-		},
+		WorkDir:       s.skills.WorkDir,
+		SharedWorkDir: a.sharedWorkDir,
 		InstallCodex: func(backend models.AcpBackend, home, body string, env map[string]string) (string, string, error) {
 			return s.codex.Install(backend, home, body, env)
 		},
 	}
+}
+
+func (a sandboxLaunchAdapter) sharedWorkDir() string {
+	if a.service.shared == nil {
+		return ""
+	}
+	return a.service.shared.WorkDir()
 }
 
 func launchMCPInput(in []MCPServer) []sandbox.MCPServerSpec {
@@ -72,6 +76,17 @@ func (a sandboxLaunchAdapter) CurrentBindings(agent Agent, repos []models.Sessio
 	}, repos)
 }
 
-func (a sandboxLaunchAdapter) ReconnectMCP(servers []MCPServer, vars map[string]string) []sandbox.MCPServerSpec {
-	return sandboxops.FilterAgentMCP(sandboxops.ResolveAgentMCP(launchMCPInput(servers), vars))
+func (a sandboxLaunchAdapter) CreateResident(ctx context.Context, spec sandbox.Spec, mcp []sandbox.MCPServerSpec, initializeWorkspace func(context.Context, *sandbox.Sandbox)) (*sandbox.Sandbox, *sandbox.ACPClient, error) {
+	return sandboxops.CreateResident(ctx, a.service.mgr, spec, mcp, initializeWorkspace)
+}
+
+func (a sandboxLaunchAdapter) ReconnectResident(ctx context.Context, target residentReconnectTarget) (*sandbox.Sandbox, *sandbox.ACPClient, error) {
+	s := a.service
+	return sandboxops.ReconnectResident(ctx, s.mgr, sandboxops.ReconnectRequest{
+		ID: target.ID, Name: target.Name, Password: target.Password, Agent: launchAgentInput(target.Agent),
+		NotRunning: target.NotRunning, PlatformMCP: target.PlatformMCP, Language: target.Language,
+		CredentialReferences: s.credentialReferences,
+		WorkDir:              func() string { return s.skills.WorkDir(target.Profile) },
+		SharedWorkDir:        a.sharedWorkDir,
+	})
 }
