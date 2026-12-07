@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/filestore/local"
+	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"

@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -61,6 +62,7 @@ type harness struct {
 	r             http.Handler
 	h             *handlers.Handlers
 	db            *gorm.DB
+	payloadRoot   string
 	host          *mcp.Host
 	artifactStore mcp.Store
 	cookie        string
@@ -83,7 +85,8 @@ func runToken(t *testing.T, hn *harness, runID string) string {
 func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/h.db")
+	dbDir := t.TempDir()
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(dbDir, "h.db"))
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}
@@ -179,7 +182,10 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	}
 	h.Onboarding.Projects = services.NewProjectService(db)
 	h.Onboarding.Projects.SetGitCredentialResolver(h.Onboarding.Credentials.ResolveGitValue)
-	hn := &harness{r: router.New(h, config.GetConfig), h: h, db: db, host: host, artifactStore: artifactStore, fg: fg, mgr: mgr}
+	hn := &harness{
+		r: router.New(h, config.GetConfig), h: h, db: db, host: host, artifactStore: artifactStore,
+		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
+	}
 	hn.cookie = hn.login(t)
 	return hn
 }

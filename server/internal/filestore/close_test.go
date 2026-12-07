@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/filestore/local"
+	"github.com/cocofhu/grasp/internal/filestore"
 )
 
 type heldSource struct {

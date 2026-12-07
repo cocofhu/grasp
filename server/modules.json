@@ -7,7 +7,13 @@
     "root"
   ],
   "unitsOfWork": [],
-  "seams": {},
+  "seams": {
+    "filestore": {
+      "definition": "internal/filestore/api",
+      "providers": ["internal/filestore/local"],
+      "config": ""
+    }
+  },
   "modules": {
     "agentcatalog": {
       "layer": "domain",
@@ -451,6 +457,8 @@
         "internal/enumguard",
         "internal/envauth",
         "internal/filestore",
+        "internal/filestore/api",
+        "internal/filestore/internal/readctx",
         "internal/filestore/local",
         "internal/i18nguard",
         "internal/lang",
@@ -854,6 +862,7 @@
         "internal/artifact/artifacttest",
         "internal/authtest",
         "internal/databasetest",
+        "internal/filestore/filestoretest",
         "internal/identity/identitytest",
         "internal/mcp/mcptest",
         "internal/sandbox/sandboxtest",

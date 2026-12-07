@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/filestore/local"
+	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"

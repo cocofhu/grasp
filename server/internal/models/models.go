@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	_ "github.com/cocofhu/grasp/internal/filestore/local" // registers file-backed payload serializers
+	_ "github.com/cocofhu/grasp/internal/filestore" // registers file-backed payload serializers
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
 )

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/cocofhu/grasp/internal/filestore/local"
+	"github.com/cocofhu/grasp/internal/filestore"
 )
 
 func TestHistoricalReferenceIsSeekableAcrossArchiveContexts(t *testing.T) {

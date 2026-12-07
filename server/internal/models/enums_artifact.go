@@ -1,6 +1,6 @@
 package models
 
-import "github.com/cocofhu/grasp/internal/filestore/local"
+import "github.com/cocofhu/grasp/internal/filestore"
 
 // ArtifactKind describes the content of an Artifact, ArtifactVersion or ArtifactAttachment.
 //

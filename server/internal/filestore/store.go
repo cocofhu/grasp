@@ -1,0 +1,144 @@
+// Package filestore keeps persistent payload bytes outside SQL. References are
+// relative, content-addressed keys. Callers authorize their owning records
+// before opening them. The package manages reference formats and delegates
+// payload bytes to the storage backend.
+package filestore
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/cocofhu/grasp/internal/filestore/api"
+	"github.com/cocofhu/grasp/internal/filestore/internal/readctx"
+)
+
+const Prefix = "fileref:v1/"
+
+// Encoding describes the in-memory representation, not the file bytes. Images
+// are stored as their original bytes; image models receive base64 on demand.
+const (
+	Text   = "text"
+	JSON   = "json"
+	Image  = "image"
+	Binary = "binary"
+	Bytes  = "bytes"
+)
+
+type Store struct {
+	backend api.Backend
+}
+
+var ErrClosed = api.ErrClosed
+
+func (s *Store) Close() {
+	s.backend.Close(context.Background())
+}
+
+func Parse(ref string) (encoding, digest string, err error) {
+	_, encoding, digest, err = parseRef(ref)
+	return
+}
+
+func parseRef(ref string) (archive, encoding, digest string, err error) {
+	rest, ok := strings.CutPrefix(ref, Prefix)
+	if !ok {
+		return "", "", "", errors.New("invalid file reference")
+	}
+	parts := strings.Split(rest, "/")
+	if len(parts) == 4 && parts[0] == workspaceArchiveNamespace && validArchiveID(parts[1]) {
+		archive, parts = parts[1], parts[2:]
+	}
+	if len(parts) != 2 {
+		return "", "", "", errors.New("invalid file reference")
+	}
+	switch parts[0] {
+	case Text, JSON, Image, Binary, Bytes:
+	default:
+		return "", "", "", errors.New("invalid file encoding")
+	}
+	b, e := hex.DecodeString(parts[1])
+	if e != nil || len(b) != sha256.Size || parts[1] != strings.ToLower(parts[1]) {
+		return "", "", "", errors.New("invalid file digest")
+	}
+	return archive, parts[0], parts[1], nil
+}
+
+func IsRef(s string) bool { _, _, err := Parse(s); return err == nil }
+
+// Put durably publishes immutable bytes before a caller commits their SQL
+// reference. A failed SQL write can leave an orphaned file.
+func (s *Store) Put(ctx context.Context, r io.Reader, encoding string) (ref string, size int64, err error) {
+	return s.put(ctx, r, encoding, 0)
+}
+
+func (s *Store) PutBounded(ctx context.Context, r io.Reader, encoding string, limit int64) (string, int64, error) {
+	if limit < 1 {
+		return "", 0, errors.New("invalid file size limit")
+	}
+	return s.put(ctx, r, encoding, limit)
+}
+
+func (s *Store) put(ctx context.Context, r io.Reader, encoding string, limit int64) (string, int64, error) {
+	if _, _, err := Parse(Prefix + encoding + "/" + strings.Repeat("0", 64)); err != nil {
+		return "", 0, err
+	}
+	archive, _ := ctx.Value(workspaceArchiveKey{}).(string)
+	digest, size, err := s.backend.Put(ctx, archive, r, limit)
+	if err != nil {
+		return "", size, err
+	}
+	prefix := Prefix
+	if archive != "" {
+		prefix += workspaceArchiveNamespace + "/" + archive + "/"
+	}
+	return prefix + encoding + "/" + digest, size, nil
+}
+
+func (s *Store) Open(ctx context.Context, ref string) (io.ReadSeekCloser, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	archive, _, digest, err := parseRef(ref)
+	if err != nil {
+		return nil, err
+	}
+	f, err := s.backend.Open(ctx, archive, digest)
+	if err != nil {
+		return nil, fmt.Errorf("file unavailable (%s): %w", digest, err)
+	}
+	return f, nil
+}
+
+func (s *Store) Read(ctx context.Context, ref string) ([]byte, error) {
+	f, err := s.Open(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(readctx.Wrap(ctx, f))
+}
+
+func (s *Store) Verify(ctx context.Context, ref string) error {
+	_, digest, err := Parse(ref)
+	if err != nil {
+		return err
+	}
+	f, err := s.Open(ctx, ref)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	if _, err = io.Copy(h, readctx.Wrap(ctx, f)); err != nil {
+		return err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != digest {
+		return errors.New("file checksum mismatch")
+	}
+	return nil
+}
