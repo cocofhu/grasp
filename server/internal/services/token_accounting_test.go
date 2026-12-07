@@ -8,7 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/tokenledger"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing.T) {
@@ -19,8 +19,8 @@ func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing
 	w := NewWorkspaceService(db)
 	d := NewDashboardService(db, w)
 	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
-	entry := tokenledger.Entry{ID: "missing", At: now, Source: models.TokenLedgerSourceSolo}
-	tokenledger.Record(db, entry)
+	entry := ledgertest.Entry{ID: "missing", At: now, Source: models.TokenLedgerSourceSolo}
+	ledgertest.Record(db, entry)
 	assertStatus := func(wantTokens *int64, incomplete bool) {
 		t.Helper()
 		status, err := d.PlatformStatus(context.Background(), PlatformStatusQuery{Timezone: "UTC", Now: now})
@@ -40,18 +40,18 @@ func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing
 	}
 	assertStatus(nil, true)
 	entry.Usage = &models.TokenUsage{}
-	tokenledger.Record(db, entry)
+	ledgertest.Record(db, entry)
 	zero := int64(0)
 	assertStatus(&zero, false)
 	entry.ID = "provisional"
 	entry.Usage = &models.TokenUsage{InputTokens: 7}
 	entry.Partial = true
-	tokenledger.Record(db, entry)
+	ledgertest.Record(db, entry)
 	seven := int64(7)
 	assertStatus(&seven, true)
 	entry.Usage = &models.TokenUsage{InputTokens: 19}
 	entry.Partial = false
-	tokenledger.Record(db, entry)
+	ledgertest.Record(db, entry)
 	nineteen := int64(19)
 	assertStatus(&nineteen, false)
 }

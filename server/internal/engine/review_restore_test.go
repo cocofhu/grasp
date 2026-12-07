@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 func storedDialogueTurns(t *testing.T, eng *Engine, runID string) []chatsession.PendingTurn {
@@ -55,7 +56,7 @@ func TestClarifyQueuedTurnsSurviveRestart(t *testing.T) {
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
 	p := &fakeProvider{host: host, reactPending: 10}
-	next := New(db, p, host, arts, 5)
+	next := New(db, p, host, arts, 5, ledgertest.Writer(db))
 	next.SetBlobStore(blob.NewMemory())
 	t.Cleanup(next.Close)
 	next.RestoreQueuedTurns()

@@ -6,7 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/tokenledger/api"
-	"github.com/cocofhu/grasp/internal/tokenledger/internal/rows"
+	"github.com/cocofhu/grasp/internal/tokenledger/internal/store"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -14,7 +14,7 @@ import (
 const totalSQL = "input_tokens + output_tokens + cache_read_tokens + cache_write_tokens"
 
 func Events(ctx context.Context, db *gorm.DB, filter api.EventFilter, cursor api.EventCursor) ([]api.Event, error) {
-	q := db.WithContext(ctx).Model(&rows.Event{})
+	q := db.WithContext(ctx).Model(&store.TokenUsageEvent{})
 	if filter.Since != nil {
 		q = q.Where("created_at >= ?", filter.Since.UTC())
 	}
@@ -25,7 +25,7 @@ func Events(ctx context.Context, db *gorm.DB, filter api.EventFilter, cursor api
 	if cursor.AfterID != 0 {
 		q = q.Where(clause.Gt{Column: id, Value: cursor.AfterID})
 	}
-	var batch []rows.Event
+	var batch []store.TokenUsageEvent
 	if err := q.Order(clause.OrderByColumn{Column: id}).Limit(api.EventPageSize).Find(&batch).Error; err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func Events(ctx context.Context, db *gorm.DB, filter api.EventFilter, cursor api
 }
 
 func CountIncomplete(ctx context.Context, db *gorm.DB, filter api.ReceiptFilter) (int64, error) {
-	q := db.WithContext(ctx).Model(&rows.Report{})
+	q := db.WithContext(ctx).Model(&store.TokenUsageReport{})
 	if filter.Since != nil {
 		q = q.Where("created_at >= ?", filter.Since.UTC())
 	}
@@ -68,7 +68,7 @@ func CountIncomplete(ctx context.Context, db *gorm.DB, filter api.ReceiptFilter)
 
 func PlatformTotals(ctx context.Context, db *gorm.DB, since, through time.Time) (api.Totals, error) {
 	var totals api.Totals
-	err := db.WithContext(ctx).Model(&rows.Event{}).Select(
+	err := db.WithContext(ctx).Model(&store.TokenUsageEvent{}).Select(
 		"COUNT(*) AS reports, COALESCE(SUM("+totalSQL+"), 0) AS cumulative, "+
 			"COALESCE(SUM(CASE WHEN created_at >= ? AND created_at <= ? THEN "+totalSQL+" ELSE 0 END), 0) AS today",
 		since.UTC(), through.UTC()).Scan(&totals).Error
@@ -77,7 +77,7 @@ func PlatformTotals(ctx context.Context, db *gorm.DB, since, through time.Time) 
 
 func SourceTotals(ctx context.Context, db *gorm.DB) ([]api.SourceTotal, error) {
 	var totals []api.SourceTotal
-	err := db.WithContext(ctx).Model(&rows.Event{}).
+	err := db.WithContext(ctx).Model(&store.TokenUsageEvent{}).
 		Select("source, SUM(" + totalSQL + ") AS total").Group("source").Scan(&totals).Error
 	return totals, err
 }
@@ -90,7 +90,7 @@ func ThreadUsage(ctx context.Context, db *gorm.DB, threadID string) (api.UsageBy
 	if db.Dialector.Name() == string(config.DatabaseDriverPostgres) {
 		modelKeyGroup = `model_key COLLATE "C"`
 	}
-	if err := scope.Session(&gorm.Session{}).Model(&rows.Event{}).
+	if err := scope.Session(&gorm.Session{}).Model(&store.TokenUsageEvent{}).
 		Select(`COALESCE(MIN(model_key), '') AS model_key,
 		        COALESCE(SUM(input_tokens), 0) AS input_tokens,
 		        COALESCE(SUM(output_tokens), 0) AS output_tokens,
@@ -105,7 +105,7 @@ func ThreadUsage(ctx context.Context, db *gorm.DB, threadID string) (api.UsageBy
 		Reported   int64
 		Incomplete int64
 	}
-	if err := scope.Session(&gorm.Session{}).Model(&rows.Report{}).
+	if err := scope.Session(&gorm.Session{}).Model(&store.TokenUsageReport{}).
 		Select(`COALESCE(SUM(CASE WHEN reported = ? THEN 1 ELSE 0 END), 0) AS reported,
 		        COALESCE(SUM(CASE WHEN reported = ? OR partial = ? THEN 1 ELSE 0 END), 0) AS incomplete`,
 			true, false, true).Scan(&reports).Error; err != nil {

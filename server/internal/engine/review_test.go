@@ -51,7 +51,7 @@ func setupReviewEngine(t *testing.T) (*Engine, *gorm.DB, *fakeProvider) {
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
 	provider := &fakeProvider{host: host}
-	eng := New(db, provider, host, arts, 5)
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db))
 	cleanupEngineDB(t, eng, db)
 	return eng, db, provider
 }
@@ -355,7 +355,7 @@ func setupGateReactEngine(t *testing.T) (*Engine, *gorm.DB, *fakeProvider) {
 	artsSvc := services.NewArtifactService(db)
 	host := mcp.NewHost(artsSvc)
 	provider := &fakeProvider{host: host}
-	eng := New(db, provider, host, artsSvc, 5)
+	eng := New(db, provider, host, artsSvc, 5, ledgertest.Writer(db))
 	cleanupEngineDB(t, eng, db)
 	return eng, db, provider
 }

@@ -1,6 +1,10 @@
 package store
 
-import "time"
+import (
+	"time"
+
+	"github.com/cocofhu/grasp/internal/models"
+)
 
 // TokenUsageEvent is one append-only token-consumption ledger row. Every LLM
 // usage report (workflow node save/flush, Solo) writes one row
@@ -8,23 +12,23 @@ import "time"
 // through mutable workflow rows. Name fields are snapshots taken at
 // write time and survive workflow deletion.
 type TokenUsageEvent struct {
-	ID           uint                  `gorm:"primaryKey" json:"id"`
-	ReportID     string                `gorm:"index;size:64" json:"-"`
-	CreatedAt    time.Time             `gorm:"index" json:"createdAt"`
-	Source       TokenLedgerSource     `gorm:"index;size:16" json:"source"`
-	Phase        TokenLedgerPhase      `gorm:"size:32" json:"phase,omitempty"`
-	Status       TokenLedgerStatus     `gorm:"index;size:16" json:"status"`
-	WorkflowID   string                `gorm:"index" json:"workflowId,omitempty"`
-	WorkflowName string                `json:"workflowName,omitempty"`
-	RunID        string                `gorm:"index" json:"runId,omitempty"`
-	RunTitle     string                `json:"runTitle,omitempty"`
-	NodeID       string                `json:"nodeId,omitempty"`
-	NodeType     string                `gorm:"size:64" json:"nodeType,omitempty"`
-	ThreadID     string                `gorm:"index" json:"threadId,omitempty"`
-	SandboxID    uint                  `json:"sandboxId,omitempty"`
-	ModelKey     string                `gorm:"index" json:"modelKey"`
-	ModelSource  ModelTokenUsageSource `gorm:"size:32" json:"modelSource,omitempty"`
-	ModelFilled  bool                  `json:"modelFilled,omitempty"`
+	ID           uint                         `gorm:"primaryKey" json:"id"`
+	ReportID     string                       `gorm:"index;size:64" json:"-"`
+	CreatedAt    time.Time                    `gorm:"index" json:"createdAt"`
+	Source       models.TokenLedgerSource     `gorm:"index;size:16" json:"source"`
+	Phase        models.TokenLedgerPhase      `gorm:"size:32" json:"phase,omitempty"`
+	Status       models.TokenLedgerStatus     `gorm:"index;size:16" json:"status"`
+	WorkflowID   string                       `gorm:"index" json:"workflowId,omitempty"`
+	WorkflowName string                       `json:"workflowName,omitempty"`
+	RunID        string                       `gorm:"index" json:"runId,omitempty"`
+	RunTitle     string                       `json:"runTitle,omitempty"`
+	NodeID       string                       `json:"nodeId,omitempty"`
+	NodeType     string                       `gorm:"size:64" json:"nodeType,omitempty"`
+	ThreadID     string                       `gorm:"index" json:"threadId,omitempty"`
+	SandboxID    uint                         `json:"sandboxId,omitempty"`
+	ModelKey     string                       `gorm:"index" json:"modelKey"`
+	ModelSource  models.ModelTokenUsageSource `gorm:"size:32" json:"modelSource,omitempty"`
+	ModelFilled  bool                         `json:"modelFilled,omitempty"`
 
 	InputTokens      int64 `json:"inputTokens"`
 	OutputTokens     int64 `json:"outputTokens"`
@@ -41,20 +45,20 @@ func (TokenUsageEvent) TableName() string { return "token_usage_events" }
 type TokenUsageReport struct {
 	// Committed distinguishes a new transactional receipt from an existing
 	// one even when a driver counts matched rows on ON CONFLICT/duplicate key.
-	Committed  bool              `gorm:"not null;default:false" json:"-"`
-	ID         string            `gorm:"primaryKey;size:64" json:"id"`
-	CreatedAt  time.Time         `gorm:"index" json:"createdAt"`
-	Source     TokenLedgerSource `gorm:"index;size:16" json:"source"`
-	Phase      TokenLedgerPhase  `gorm:"size:32" json:"phase"`
-	Status     TokenLedgerStatus `gorm:"size:16" json:"status"`
-	RunID      string            `gorm:"index" json:"runId,omitempty"`
-	WorkflowID string            `gorm:"index" json:"workflowId,omitempty"`
-	NodeID     string            `json:"nodeId,omitempty"`
-	NodeType   string            `json:"nodeType,omitempty"`
-	ThreadID   string            `gorm:"index" json:"threadId,omitempty"`
-	Reported   bool              `gorm:"index" json:"reported"`
-	Partial    bool              `json:"partial"`
-	Total      int64             `json:"total"`
+	Committed  bool                     `gorm:"not null;default:false" json:"-"`
+	ID         string                   `gorm:"primaryKey;size:64" json:"id"`
+	CreatedAt  time.Time                `gorm:"index" json:"createdAt"`
+	Source     models.TokenLedgerSource `gorm:"index;size:16" json:"source"`
+	Phase      models.TokenLedgerPhase  `gorm:"size:32" json:"phase"`
+	Status     models.TokenLedgerStatus `gorm:"size:16" json:"status"`
+	RunID      string                   `gorm:"index" json:"runId,omitempty"`
+	WorkflowID string                   `gorm:"index" json:"workflowId,omitempty"`
+	NodeID     string                   `json:"nodeId,omitempty"`
+	NodeType   string                   `json:"nodeType,omitempty"`
+	ThreadID   string                   `gorm:"index" json:"threadId,omitempty"`
+	Reported   bool                     `gorm:"index" json:"reported"`
+	Partial    bool                     `json:"partial"`
+	Total      int64                    `json:"total"`
 }
 
 // TableName fixes the persisted receipt table name.

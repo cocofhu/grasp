@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/solobackup"
+	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 
 	"github.com/google/uuid"
@@ -27,6 +28,7 @@ type SandboxService struct {
 	mgr    *sandbox.Manager
 	skills *AgentService
 	host   *mcp.Host
+	ledger ledgerapi.Writer
 	// shared provides workspace files, MCP servers and ordinary environment defaults.
 	shared *SharedAgentService
 
@@ -148,7 +150,7 @@ type SandboxView struct {
 }
 
 // NewSandboxService builds the service.
-func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, host *mcp.Host, opts SandboxOptions) *SandboxService {
+func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, host *mcp.Host, opts SandboxOptions, ledger ledgerapi.Writer) *SandboxService {
 	if opts.IdleTTL <= 0 {
 		opts.IdleTTL = 6 * time.Hour
 	}
@@ -156,7 +158,7 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, 
 		opts.Max = 15
 	}
 	s := &SandboxService{
-		db: db, mgr: mgr, skills: skills, host: host,
+		db: db, mgr: mgr, skills: skills, host: host, ledger: ledger,
 		shared:               opts.SharedAgent,
 		profilesRoot:         opts.ProfilesRoot,
 		mcpEndpoint:          opts.MCPEndpoint,

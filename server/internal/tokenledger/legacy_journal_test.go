@@ -9,7 +9,6 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/tokenledger"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
@@ -42,7 +41,7 @@ func TestRecorderReplaysLegacyJournal(t *testing.T) {
 		}
 	}
 	writeReport()
-	recorder, err := tokenledger.Start(db, journal)
+	recorder, err := ledgertest.Start(db, journal)
 	if err != nil {
 		t.Fatal(err)
 	}

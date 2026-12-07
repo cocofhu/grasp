@@ -13,7 +13,8 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/tokenledger"
+	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
+	"github.com/cocofhu/grasp/internal/tokenledger/usageinput"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
@@ -185,15 +186,14 @@ func (e *Engine) saveState(c *execCtx, node *models.Node, o nodeOutcome) {
 
 	// Ledger first: tokens were spent even when the guards below drop a late
 	// outcome for an already-terminal execution.
-	ledgerStatus := tokenledger.StatusFromNode(o.status)
+	ledgerStatus := usageinput.StatusFromNode(o.status)
 	if sr.Status == models.NodeRunStatusCancelled || sr.Status == models.NodeRunStatusFailed {
-		ledgerStatus = tokenledger.StatusFromNode(sr.Status)
+		ledgerStatus = usageinput.StatusFromNode(sr.Status)
 	}
-	e.recordTokenUsage(tokenledger.Entry{
+	usageinput.RecordWorkflow(e.ledger, ledgerapi.Entry{
 		RunID: c.run.ID, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName, RunTitle: c.run.Title,
-		NodeID: node.ID, NodeType: string(node.Type), Phase: models.TokenLedgerPhaseProduction, Status: ledgerStatus,
-		Usage: o.usage, ByModel: o.usageByModel,
-	})
+		NodeID: node.ID, NodeType: string(node.Type), Phase: ledgerapi.PhaseProduction, Status: ledgerStatus,
+	}, o.usage, o.usageByModel)
 
 	if status == models.NodeRunStatusWaitingHuman &&
 		(sr.Status == models.NodeRunStatusCompleted || sr.Status == models.NodeRunStatusFailed || sr.Status == models.NodeRunStatusCancelled) {
@@ -282,16 +282,15 @@ func (e *Engine) flushTokenUsageAt(runID, nodeID string, iteration int, delta *m
 	var sr models.StateRun
 	if err := e.stateRunAt(runID, nodeID, iteration, &sr); err != nil {
 		log.Warn().Str("run_id", runID).Str("node_id", nodeID).Err(err).Msg("flushTokenUsage: no state_run to attach usage to")
-		e.recordTokenUsage(tokenledger.Entry{
-			RunID: runID, NodeID: nodeID, Phase: models.TokenLedgerPhaseInteractive,
-			Usage: delta, ByModel: byModel,
-		})
+		usageinput.RecordWorkflow(e.ledger, ledgerapi.Entry{
+			RunID: runID, NodeID: nodeID, Phase: ledgerapi.PhaseInteractive,
+		}, delta, byModel)
 		return
 	}
-	e.recordTokenUsage(tokenledger.Entry{
-		RunID: runID, NodeID: nodeID, NodeType: string(sr.NodeType), Phase: models.TokenLedgerPhaseInteractive,
-		Status: tokenledger.StatusFromNode(sr.Status), Usage: delta, ByModel: byModel,
-	})
+	usageinput.RecordWorkflow(e.ledger, ledgerapi.Entry{
+		RunID: runID, NodeID: nodeID, NodeType: string(sr.NodeType), Phase: ledgerapi.PhaseInteractive,
+		Status: usageinput.StatusFromNode(sr.Status),
+	}, delta, byModel)
 	sr.Usage = models.AddTokenUsage(sr.Usage, delta)
 	sr.UsageByModel = models.AddTokenUsageByModel(sr.UsageByModel, byModel)
 	logDB(e.db.Omit(stateRunTakeoverCols...).Save(&sr), runID, "flush token usage")
@@ -309,15 +308,6 @@ func (e *Engine) stateRunAt(runID, nodeID string, iteration int, sr *models.Stat
 	}
 	return e.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
 		Order("iteration desc, id desc").First(sr).Error
-}
-
-// recordTokenUsage appends a workflow usage delta to the token ledger.
-func (e *Engine) recordTokenUsage(en tokenledger.Entry) {
-	en.Source = models.TokenLedgerSourceWorkflow
-	if en.At.IsZero() {
-		en.At = time.Now()
-	}
-	tokenledger.Record(e.db, en)
 }
 
 func str(v any) string {

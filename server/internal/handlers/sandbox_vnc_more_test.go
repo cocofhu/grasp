@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"github.com/gin-gonic/gin"
 )
@@ -27,7 +28,7 @@ func TestSandboxVNCEarlyNilAndNotFound(t *testing.T) {
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := services.NewAgentService(t.TempDir())
 	hostMCP := mcp.NewHost(services.NewArtifactService(db))
-	sbx := services.NewSandboxService(db, mgr, skills, hostMCP, services.SandboxOptions{Max: 2, IdleTTL: time.Minute})
+	sbx := services.NewSandboxService(db, mgr, skills, hostMCP, services.SandboxOptions{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	bsvc := browser.New(&nopSandboxExec{}, browser.Config{})
 
 	r := gin.New()

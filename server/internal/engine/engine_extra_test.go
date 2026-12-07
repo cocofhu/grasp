@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
@@ -40,7 +41,7 @@ func setupEngineGraphWithDB(t *testing.T, db *gorm.DB, g models.Graph) (*Engine,
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
 	p := &fakeProvider{host: host}
-	eng := New(db, p, host, arts, 5)
+	eng := New(db, p, host, arts, 5, ledgertest.Writer(db))
 	eng.SetBlobStore(blob.NewMemory())
 	cleanupEngineDB(t, eng, db)
 	return eng, p

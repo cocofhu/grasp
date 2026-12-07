@@ -19,6 +19,7 @@ import (
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
@@ -92,7 +93,7 @@ func setupVisitorEngine(t *testing.T) (*Engine, *gorm.DB, *visitorFake) {
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
 	p := &visitorFake{fakeProvider: &fakeProvider{host: host}}
-	eng := New(db, p, host, arts, 5)
+	eng := New(db, p, host, arts, 5, ledgertest.Writer(db))
 	eng.SetBlobStore(blob.NewMemory())
 	cleanupEngineDB(t, eng, db)
 

@@ -5,8 +5,8 @@ package ledgertest
 
 import (
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/tokenledger"
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/fixture"
+	"github.com/cocofhu/grasp/internal/tokenledger/usageinput"
 	"gorm.io/gorm"
 )
 
@@ -33,9 +33,9 @@ func Sync(db *gorm.DB) error {
 		if at.IsZero() {
 			continue
 		}
-		tokenledger.Record(db, tokenledger.Entry{
+		Record(db, Entry{
 			At: at, Source: models.TokenLedgerSourceWorkflow,
-			Phase: models.TokenLedgerPhaseProduction, Status: tokenledger.StatusFromNode(sr.Status),
+			Phase: models.TokenLedgerPhaseProduction, Status: models.TokenLedgerStatus(usageinput.StatusFromNode(sr.Status)),
 			RunID: sr.RunID, NodeID: sr.NodeID, NodeType: string(sr.NodeType),
 			Usage: sr.Usage, ByModel: sr.UsageByModel,
 		})

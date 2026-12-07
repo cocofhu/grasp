@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"gorm.io/gorm"
 )
 
@@ -39,7 +40,7 @@ func checkSharedCapacityAcrossIndependentServiceConnections(t *testing.T, open f
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = database.Close(db) })
-		services = append(services, NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 3}))
+		services = append(services, NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 3}, ledgertest.Writer(db)))
 	}
 	results := make(chan error, 20)
 	var wg sync.WaitGroup
@@ -68,7 +69,7 @@ func checkSharedCapacityAcrossIndependentServiceConnections(t *testing.T, open f
 
 func TestSharedCapacityConcurrentPurposes(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 3})
+	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 3}, ledgertest.Writer(db))
 	var wg sync.WaitGroup
 	results := make(chan error, 30)
 	for i := range 30 {
@@ -102,7 +103,7 @@ func TestSharedCapacityConcurrentPurposes(t *testing.T) {
 
 func TestSharedCapacityResumeAndUncertainRelease(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 1})
+	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
 	row := models.Sandbox{Name: "restore", Status: "stopped", Purpose: models.SandboxPurposeSolo}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -136,7 +137,7 @@ func TestSharedCapacityResumeAndUncertainRelease(t *testing.T) {
 
 func TestSharedCapacityDatabaseFailureIsNotZero(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 2})
+	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 2}, ledgertest.Writer(db))
 	if err := db.Migrator().DropTable(&models.Sandbox{}); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +151,7 @@ func TestSharedCapacityDatabaseFailureIsNotZero(t *testing.T) {
 
 func TestSharedCapacityHandoffDoesNotPublishRunning(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 1})
+	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
 	row := models.Sandbox{Name: "incomplete-restore", Status: "stopped", Purpose: models.SandboxPurposeSolo}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)

@@ -37,6 +37,7 @@ import (
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/router"
+	"github.com/cocofhu/grasp/internal/run/attribution"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/serverschema"
@@ -44,6 +45,8 @@ import (
 	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	"github.com/cocofhu/grasp/internal/tokenledger"
+	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
+	"github.com/cocofhu/grasp/internal/tokenledger/usageinput"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 
 	"github.com/gin-gonic/gin"
@@ -153,10 +156,11 @@ func main() {
 
 	gin.SetMode(gin.ReleaseMode)
 
-	ledgerRecorder, err := tokenledger.Start(db, filepath.Join(cfg.Storage.BlobsRoot, "token-ledger"))
-	if err != nil {
+	ledgerModule := tokenledger.New(db, attribution.New(db))
+	if err := ledgerModule.Start(filepath.Join(cfg.Storage.BlobsRoot, "token-ledger")); err != nil {
 		log.Fatal().Err(err).Msg("open token ledger journal failed")
 	}
+	ledgerWriter := ledgerModule.Writer()
 
 	artifactModule := artifact.New(db, cfg.Storage.MaxFileBytes)
 	artifactSvc := artifactModule.Legacy()
@@ -255,11 +259,12 @@ func main() {
 			if phase == models.TokenLedgerPhaseUnset {
 				phase = models.TokenLedgerPhaseProduction
 			}
-			tokenledger.Record(db, tokenledger.Entry{
-				ID: result.OpID, At: result.EndedAt, Source: models.TokenLedgerSourceWorkflow,
+			usage, byModel := usageinput.Measurements(result.Usage, result.UsageByModel)
+			ledgerWriter.Record(context.Background(), ledgerapi.Entry{
+				ID: result.OpID, At: result.EndedAt, Source: ledgerapi.SourceWorkflow,
 				Partial: result.StopReason == sandbox.ACPStopUnset || result.UsagePartial, WorkflowID: req.WorkflowID, WorkflowName: req.WorkflowName,
-				RunID: req.RunID, NodeID: req.NodeID, NodeType: req.NodeType, Phase: phase, Status: result.UsageStatus(err),
-				Usage: result.Usage, ByModel: result.UsageByModel,
+				RunID: req.RunID, NodeID: req.NodeID, NodeType: req.NodeType, Phase: ledgerapi.Phase(phase), Status: ledgerapi.Status(result.UsageStatus(err)),
+				Usage: usage, ByModel: byModel,
 			})
 		},
 		GatewayURL:           cfg.Sandbox.GatewayURL,
@@ -318,7 +323,7 @@ func main() {
 	// before the engine dispatcher starts admitting queued runs.
 	settingsSvc := services.NewSettingsService(db, nil, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(services.KeyMaxSandboxes)
-	eng := engine.New(db, provider, host, artifactStore, maxSandboxes)
+	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter)
 	if err := eng.InitDialogueEpoch(); err != nil {
 		log.Fatal().Err(err).Msg("init dialogue epoch")
 	}
@@ -436,7 +441,7 @@ func main() {
 		SelectedCredential:   credentialSvc.ResolveSelectedValue,
 		GitCredential:        credentialSvc.ResolveGitValue,
 		Project:              projectLookup,
-	})
+	}, ledgerWriter)
 	sbxSvc.SetCodexLogins(codexLogins)
 	sbxSvc.SetWorkspaceChanges(changes)
 	// Register resident teardown before any startup reconciliation can report a
@@ -689,7 +694,7 @@ func main() {
 	// Exit without unwinding: node goroutines must not get a chance to record
 	// failures for work the next process is about to resume.
 	log.Info().Msg("exit")
-	ledgerRecorder.Close()
+	ledgerModule.Stop()
 	os.Exit(0)
 }
 

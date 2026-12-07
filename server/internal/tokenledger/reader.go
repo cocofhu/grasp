@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/tokenledger/api"
+	"github.com/cocofhu/grasp/internal/tokenledger/internal/app"
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/store/query"
 	"gorm.io/gorm"
 )
@@ -28,7 +29,7 @@ func (r reader) Events(ctx context.Context, filter api.EventFilter, cursor api.E
 }
 
 func (r reader) Accounting(ctx context.Context, filter api.ReceiptFilter) (api.AccountingStatus, error) {
-	out := api.AccountingStatus{PendingReports: Pending(r.db)}
+	out := api.AccountingStatus{PendingReports: app.Pending(r.db)}
 	var err error
 	out.IncompleteTurns, err = query.CountIncomplete(ctx, r.db, filter)
 	if err == nil {

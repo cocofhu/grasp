@@ -8,7 +8,6 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/tokenledger"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
@@ -29,7 +28,7 @@ func TestRunAgentAccountingIncludesTransportRetryAndReprompt(t *testing.T) {
 		}
 	})
 	p.opts.RecordUsage = func(req NodeReq, result *sandbox.ChatResult, err error) {
-		tokenledger.Record(db, tokenledger.Entry{
+		ledgertest.Record(db, ledgertest.Entry{
 			ID: result.OpID, Source: models.TokenLedgerSourceWorkflow,
 			RunID: req.RunID, NodeID: req.NodeID, NodeType: req.NodeType,
 			Status: result.UsageStatus(err), Partial: result.StopReason == "",
@@ -41,7 +40,7 @@ func TestRunAgentAccountingIncludesTransportRetryAndReprompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The engine's aggregate fallback must not insert the same live usage again.
-	tokenledger.Record(db, tokenledger.Entry{Source: models.TokenLedgerSourceWorkflow, Usage: result.Usage, ByModel: result.UsageByModel})
+	ledgertest.Record(db, ledgertest.Entry{Source: models.TokenLedgerSourceWorkflow, Usage: result.Usage, ByModel: result.UsageByModel})
 	var reports []ledgertest.Report
 	if err := ledgertest.FindReports(db, &reports); err != nil {
 		t.Fatal(err)

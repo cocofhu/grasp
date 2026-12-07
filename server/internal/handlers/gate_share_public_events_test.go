@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"github.com/gorilla/websocket"
 )
 
@@ -111,7 +112,7 @@ func TestPublicGateEventsWSSkipsStaleSeedWhenIdle(t *testing.T) {
 	// Swap the engine before the server starts and never write h.h.Eng back:
 	// the hijacked WebSocket handler can still be reading it after
 	// httptest.Server.Close returns. newHarness closes its own engine.
-	eng := engine.New(h.db, lastTurnProvider{}, h.host, h.artifactStore, 5)
+	eng := engine.New(h.db, lastTurnProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db))
 	h.h.Eng = eng
 	t.Cleanup(eng.Close)
 	seedInboxReview(t, h, "run-pub-idle", "research-idle", true)
