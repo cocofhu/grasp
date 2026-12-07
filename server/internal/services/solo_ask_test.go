@@ -46,6 +46,7 @@ func TestSoloReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 	})
 	// Left over from an earlier turn that never finished; must not resurface.
 	sbx.host.SetPendingQuestions(runID, "solo", []models.ReactQuestion{{ID: "stale", Prompt: "Stale?"}})
+	sbx.host.SetPendingForms("other-run", "solo", []models.ReactForm{{Fields: []models.ReactFormField{{Name: "unrelated"}}}})
 	solo.SetChatterForTest(&askChat{host: sbx.host, runID: runID})
 	solo.SetModelAlignerForTest(&recordAligner{})
 	if _, err := solo.SendWithReferences(view.ID, "alice", "set up storage", nil, nil); err != nil {
@@ -70,5 +71,11 @@ func TestSoloReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 	}
 	if left := sbx.host.TakePendingQuestions(runID, "solo"); len(left) != 0 {
 		t.Fatalf("pending questions left after the turn: %+v", left)
+	}
+	if left := sbx.host.TakePendingForms(runID, "solo"); len(left) != 0 {
+		t.Fatalf("pending forms left after the turn: %+v", left)
+	}
+	if other := sbx.host.TakePendingForms("other-run", "solo"); len(other) != 1 || other[0].Fields[0].Name != "unrelated" {
+		t.Fatalf("another run's pending forms changed: %+v", other)
 	}
 }
