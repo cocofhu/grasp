@@ -45,7 +45,78 @@ tags:
   - name: reference
     description: Search candidates scoped to a Solo session, workflow, run or shared app
 
+  - name: sandbox
+    description: Sandbox observation and admission capacity
+
 paths:
+  /sandboxes:
+    get:
+      operationId: listSandboxes
+      tags: [sandbox]
+      summary: List sandboxes with their latest gateway status
+      description: A failed gateway status listing leaves the records visible with unknown container status.
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Sandboxes in descending creation order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/SandboxView'}
+        '401': {$ref: '#/components/responses/SandboxReadFailure'}
+        '403': {$ref: '#/components/responses/SandboxReadFailure'}
+        '500': {$ref: '#/components/responses/SandboxReadFailure'}
+  /sandboxes/capacity:
+    get:
+      operationId: getSandboxCapacity
+      tags: [sandbox]
+      summary: Read the shared sandbox admission count
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Current occupancy and the configured limit.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxCapacity'}
+        '401': {$ref: '#/components/responses/SandboxReadFailure'}
+        '403': {$ref: '#/components/responses/SandboxReadFailure'}
+        '500': {$ref: '#/components/responses/SandboxReadFailure'}
+  /sandboxes/{id}:
+    get:
+      operationId: getSandbox
+      tags: [sandbox]
+      summary: Read a sandbox with its latest gateway status
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SandboxReadID'}
+      responses:
+        '200':
+          description: Sandbox view and any available public endpoints.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxView'}
+        '400': {$ref: '#/components/responses/SandboxReadFailure'}
+        '401': {$ref: '#/components/responses/SandboxReadFailure'}
+        '403': {$ref: '#/components/responses/SandboxReadFailure'}
+        '404': {$ref: '#/components/responses/SandboxReadFailure'}
+  /sandboxes/{id}/log:
+    get:
+      operationId: getSandboxLog
+      tags: [sandbox]
+      summary: Read the live or archived sandbox log
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SandboxReadID'}
+      responses:
+        '200':
+          description: Live or archived output, a missing log, or a coded read failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxLogView'}
+        '400': {$ref: '#/components/responses/SandboxReadFailure'}
+        '401': {$ref: '#/components/responses/SandboxReadFailure'}
+        '403': {$ref: '#/components/responses/SandboxReadFailure'}
   /solo/sessions/{id}/references/search:
     get:
       operationId: searchSoloReferences
@@ -4945,6 +5016,11 @@ components:
       name: X-Gate-Share-Token
       description: Raw share credential or an associated drawer credential when supported by the operation.
   responses:
+    SandboxReadFailure:
+      description: Coded error for a sandbox read request.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
     ReferenceSearchResult:
       description: Candidates and pagination for the requested picker lane. Upstream failures can appear in the lane's error field.
       content:
@@ -5523,6 +5599,12 @@ components:
     V1ArtifactContentTypeOptions:
       schema: { type: string, enum: [nosniff] }
   parameters:
+    SandboxReadID:
+      name: id
+      in: path
+      required: true
+      description: Sandbox record ID.
+      schema: {type: integer}
     ReferenceLaneQuery:
       name: lane
       in: query
@@ -5797,6 +5879,65 @@ components:
         example: run
 
   schemas:
+    SandboxView:
+      type: object
+      required: [id, name, profile, purpose, status, createdAt, updatedAt, containerStatus, busy, connected, hasCodeServer, hasAcp]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        profile: {type: string}
+        purpose: {type: string}
+        status: {type: string}
+        repoUrl: {type: string}
+        runId: {type: string}
+        workflowId: {type: string}
+        workflowName: {type: string}
+        nodeId: {type: string}
+        threadId: {type: string}
+        shared: {type: boolean}
+        error: {type: string}
+        lastActiveAt: {type: string, format: date-time}
+        modelActiveAt: {type: string, format: date-time}
+        recoveryKind: {type: string}
+        cleanupPending: {type: boolean}
+        destroyAt:
+          type: string
+          format: date-time
+          description: Earliest idle reclamation deadline when available.
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        containerStatus: {type: string}
+        busy: {type: boolean}
+        connected: {type: boolean}
+        hasCodeServer: {type: boolean}
+        hasAcp: {type: boolean}
+        password:
+          type: string
+          description: Direct sandbox login password when configured.
+        endpoints:
+          type: object
+          description: Public session, IDE and SSH endpoints available in the detail response.
+          additionalProperties: {type: string}
+        endpointTransport: {type: string, enum: [gateway]}
+    SandboxCapacity:
+      type: object
+      required: [used, limit]
+      properties:
+        used: {type: integer}
+        limit: {type: integer}
+    SandboxLogView:
+      type: object
+      required: [content, live, found]
+      properties:
+        content: {type: string}
+        live: {type: boolean}
+        found: {type: boolean}
+        code:
+          type: string
+          enum: [sandbox_log_unavailable]
+          description: Registered apperr.Code present on a log read failure.
+        message: {type: string}
+        error: {type: string}
     ReferenceSearchLane:
       type: string
       enum: [solo, github, discussion, artifact]

@@ -1,5 +1,5 @@
 import { origin, req, wsUrl } from '../httpCore'
-import type { DesktopStatus, SandboxCapacity, SandboxView } from '../apiTypes'
+import type { DesktopStatus, SandboxCapacity, SandboxLogView, SandboxView } from '../apiTypes'
 
 export const sandboxesClient = {
   sandboxCapacity: () => req<SandboxCapacity>('/sandboxes/capacity'),
@@ -25,7 +25,7 @@ export const sandboxesClient = {
       ...(opts?.keepalive ? { keepalive: true } : {}),
     }),
   sandboxLog: (id: number, opts?: { signal?: AbortSignal }) =>
-    req<{ content: string; live: boolean; found: boolean }>(
+    req<SandboxLogView>(
       `/sandboxes/${id}/log`,
       opts?.signal ? { signal: opts.signal } : undefined,
     ),
