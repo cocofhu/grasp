@@ -9,7 +9,6 @@
   "DELETE /api/projects/{id}": "Existing project route. Document its HTTP contract as tracked by #1473.",
   "DELETE /api/runs/{id}": "Existing run route. Document its HTTP contract as tracked by #1473.",
   "DELETE /api/runs/{id}/nodes/{nodeId}/preview-issues/{issueId}": "Existing preview route. Document its HTTP contract as tracked by #1473.",
-  "DELETE /api/sandboxes/{id}": "Existing sandbox route. Document its HTTP contract as tracked by #1473.",
   "DELETE /api/solo/sessions/{id}": "Existing solo route. Document its HTTP contract as tracked by #1473.",
   "DELETE /api/solo/sessions/{id}/queue/{turnId}": "Existing soloflow route. Document its HTTP contract as tracked by #1473.",
   "DELETE /api/workflows/{id}": "Existing workflow route. Document its HTTP contract as tracked by #1473.",
