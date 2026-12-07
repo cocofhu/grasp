@@ -15,7 +15,6 @@
   "cycle: agentcatalog, artifact, credential, modelconfig, preview, project, run, sandbox, solo, workflow": "The legacy services package shares orchestration and persistence across domains; resolve through #1469, #1472 and #1474.",
   "engine -> Gate": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
   "engine -> GateShareLink": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
-  "engine -> GateShareVisitorConversation": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
   "engine -> LiveSession": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
   "engine -> ModelConfiguration": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
   "engine -> PreviewIssue": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",

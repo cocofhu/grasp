@@ -307,8 +307,14 @@ func (e *Engine) persistRunErrorArtifact(runID string) {
 // flow is intentionally unchanged — these writes are recovery-friendly (a
 // resume reloads from the DB) and aborting mid-transition would be worse.
 func logDB(res *gorm.DB, runID, op string) {
-	if res != nil && res.Error != nil {
-		log.Error().Str("run_id", runID).Str("op", op).Err(res.Error).Msg("engine db write failed")
+	if res != nil {
+		logDBError(res.Error, runID, op)
+	}
+}
+
+func logDBError(err error, runID, op string) {
+	if err != nil {
+		log.Error().Str("run_id", runID).Str("op", op).Err(err).Msg("engine db write failed")
 	}
 }
 

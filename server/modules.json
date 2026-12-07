@@ -723,6 +723,8 @@
       "paths": [
         "internal/embed",
         "internal/gateshare",
+        "internal/share",
+        "internal/share/api",
         "internal/share/compat/embed",
         "internal/share/compat/gateshare",
         "internal/share/internal/embed",
