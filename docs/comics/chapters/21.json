@@ -9,7 +9,6 @@
       "zh-CN": {
         "title": "部署模式三档安全阀",
         "summary": "上线必切 production，两道硬锁死死拦住裸奔！",
-        "sheet": {"width": 1600, "height": 1282, "panels": [[32, 110, 767, 530], [799, 110, 769, 530], [32, 640, 767, 554], [799, 640, 769, 554]]},
         "dialogue": [
           [["DeepSeek娘", "本地跑得好好的，上线不切`production`行不行？"]],
           [["Claude娘", "上线必拧`production`，漏一把硬锁直接禁飞！"]],
@@ -20,7 +19,6 @@
       "en": {
         "title": "3 Deployment Safety Modes",
         "summary": "Always switch to production—two hard locks stop naked launches cold!",
-        "sheet": {"width": 1600, "height": 1292, "panels": [[32, 110, 767, 520], [799, 110, 769, 520], [32, 630, 767, 574], [799, 630, 769, 574]]},
         "dialogue": [
           [["DeepSeek-chan", "It works fine locally—do I really need production mode to launch?"]],
           [["Claude-chan", "Always flip to production! Miss one hard lock and launch stays grounded!"]],
@@ -34,7 +32,6 @@
       "zh-CN": {
         "title": "公网开门前必查三件套",
         "summary": "公网反代必查三件套：HTTPS、WS、保原Host！",
-        "sheet": {"width": 1600, "height": 1229, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 519], [801, 622, 767, 519]]},
         "dialogue": [
           [["DeepSeek娘", "Nginx转发到8080开公网，咋一登就炸外链全挂？！"]],
           [["Grok娘", "把带端口的原`Host`弄丢了，登录和验签当然懵啦！"]],
@@ -45,7 +42,6 @@
       "en": {
         "title": "Public Proxy 3-Item Check",
         "summary": "Public reverse proxy checklist: HTTPS, WebSocket, and original Host!",
-        "sheet": {"width": 1600, "height": 1224, "panels": [[32, 110, 769, 514], [801, 110, 767, 514], [32, 624, 769, 512], [801, 624, 767, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "I proxied Nginx to 8080—why are logins and share links exploding?!"]],
           [["Grok-chan", "You dropped the original Host with port—logins and signatures are clueless!"]],
@@ -59,7 +55,6 @@
       "zh-CN": {
         "title": "安装码过期了咋办",
         "summary": "未建首位管理员，敲setup-code随时领新码！",
-        "sheet": {"width": 1600, "height": 1227, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 517], [800, 622, 768, 517]]},
         "dialogue": [
           [["DeepSeek娘", "嗦面忘了记安装码，过期只能删库重装吗？！"]],
           [["GPT娘", "首位管理员还没建，大门没封死，砸啥库呀？"]],
@@ -70,7 +65,6 @@
       "en": {
         "title": "Expired Setup Code Rescue",
         "summary": "No first admin yet? Run setup-code anytime for a fresh code!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "My setup code expired while eating noodles—must I wipe the DB?!"]],
           [["GPT-chan", "No first admin exists yet—the door is open, why smash anything?"]],
@@ -84,7 +78,6 @@
       "zh-CN": {
         "title": "管理员五特权",
         "summary": "普通成员啥都能干，管理员特权克制在五项！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["豆包娘", "我不是管理员，建工作流和看审计都得求老大吗？"]],
           [["Claude娘", "误会大啦！建流、配凭据、看审计普通成员全行！"]],
@@ -95,7 +88,6 @@
       "en": {
         "title": "Only Five Admin Powers",
         "summary": "Members do daily work freely; admin privileges stay restrained to five!",
-        "sheet": {"width": 1600, "height": 1224, "panels": [[32, 110, 769, 515], [801, 110, 767, 515], [32, 625, 769, 511], [801, 625, 767, 511]]},
         "dialogue": [
           [["Doubao-chan", "I'm not an admin—must I beg the boss for workflows and audits?"]],
           [["Claude-chan", "Huge myth! Regular members build workflows, set credentials, and read audits!"]],
@@ -109,7 +101,6 @@
       "zh-CN": {
         "title": "新同事开号先过两关",
         "summary": "开号先过两关：默认普通成员，口令12至72字节！",
-        "sheet": {"width": 1600, "height": 1244, "panels": [[32, 110, 768, 519], [800, 110, 768, 519], [32, 629, 768, 527], [800, 629, 768, 527]]},
         "dialogue": [
           [["DeepSeek娘", "图省事勾个管理员，初始密码先设`123456`吧！"]],
           [["Claude娘", "住手！进门发总钥匙心真大，弱口令更过不了门！"]],
@@ -120,7 +111,6 @@
       "en": {
         "title": "Two Gates for New Users",
         "summary": "Two onboarding gates: default to Member, password 12 chars to 72 bytes!",
-        "sheet": {"width": 1600, "height": 1255, "panels": [[32, 110, 768, 539], [800, 110, 768, 539], [32, 649, 768, 518], [800, 649, 768, 518]]},
         "dialogue": [
           [["DeepSeek-chan", "Let's check Admin for convenience and set password 123456 for now!"]],
           [["Claude-chan", "Stop! Handing out master keys already? And weak passwords get blocked!"]],
@@ -134,7 +124,6 @@
       "zh-CN": {
         "title": "系统拦着你「自宫」",
         "summary": "全库必留1位活跃管理员，先扶接班人再卸任！",
-        "sheet": {"width": 1600, "height": 1229, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 519], [800, 622, 768, 519]]},
         "dialogue": [
           [["DeepSeek娘", "我降级停用我自己，系统凭啥弹红框拦着不让？！"]],
           [["Claude娘", "这是防你反锁全公司！唯一管理员没了谁救场？"]],
@@ -145,7 +134,6 @@
       "en": {
         "title": "No Self-Lockout Allowed",
         "summary": "Keep at least 1 active admin—promote a successor before stepping down!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "I'm demoting myself—why is a red popup blocking my own button?!"]],
           [["Claude-chan", "It stops you locking out everyone! Lose the last admin, who rescues us?"]],
@@ -159,7 +147,6 @@
       "zh-CN": {
         "title": "改密立刻踢掉旧设备",
         "summary": "改密即换版本锁，隔空秒踢7天旧会话！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek娘", "惨了！公用电脑忘退登录，默认7天会被看光吗？！"]],
           [["Claude娘", "别跑回公司！手机改个密码，7天旧门票当场作废！"]],
@@ -170,7 +157,6 @@
       "en": {
         "title": "Password Change Kicks Devices",
         "summary": "Changing passwords bumps account_version, kicking old 7-day sessions remotely!",
-        "sheet": {"width": 1600, "height": 1285, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 526], [800, 623, 768, 526]]},
         "dialogue": [
           [["DeepSeek-chan", "Oh no! I left Grasp logged in on a shared PC for 7 days?!"]],
           [["Claude-chan", "Don't rush back! Change your password on mobile—old 7-day passes die instantly!"]],
@@ -184,7 +170,6 @@
       "zh-CN": {
         "title": "同事离职收尾四连击",
         "summary": "离职收尾四连击：停号、删公钥、撤外链、查Key！",
-        "sheet": {"width": 1600, "height": 1238, "panels": [[32, 110, 769, 523], [801, 110, 767, 523], [32, 633, 769, 517], [801, 633, 767, 517]]},
         "dialogue": [
           [["DeepSeek娘", "账号一点停用，离职交接肯定万无一失了吧！"]],
           [["Kimi娘", "停用1分钟踢断SSH，可外链和API Key还在上班呢！"]],
@@ -195,7 +180,6 @@
       "en": {
         "title": "4-Step Offboarding Cleanup",
         "summary": "Four-step offboarding: disable account, delete SSH keys, revoke links, audit keys!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Clicked Disable on the departing teammate—offboarding is totally done, right?"]],
           [["Kimi-chan", "Disabling cuts SSH in 1 minute, but share links and API keys still work!"]],
@@ -209,7 +193,6 @@
       "zh-CN": {
         "title": "防误封全公司",
         "summary": "配准信任代理网段，防一人输错全司罚站！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
         "dialogue": [
           [["DeepSeek娘", "1分钟单IP 10次、同账号5次，咋把全公司都封了？！"]],
           [["Grok娘", "漏配信任代理，系统全认反代那张脸！"]],
@@ -220,7 +203,6 @@
       "en": {
         "title": "Don't Ban the Whole Office",
         "summary": "Configure trusted proxy CIDRs accurately so one typo won't lock out everyone!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Limit is 10 per IP and 5 per account—why is the whole company banned?!"]],
           [["Grok-chan", "Missing trusted proxies—Grasp thinks everyone shares the proxy's single face!"]],
@@ -234,7 +216,6 @@
       "zh-CN": {
         "title": "四把机密钥匙分楼层管",
         "summary": "模型与Git进凭据库，主钥与网关钥留部署层Secret！",
-        "sheet": {"width": 1600, "height": 1259, "panels": [[32, 110, 768, 549], [800, 110, 768, 549], [32, 659, 768, 512], [800, 659, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "四把机密全塞进`.env`一锅端，记起来多省事！"]],
           [["Claude娘", "全拴一根绳上，漏一份文件等于全家抄底！"]],
@@ -245,7 +226,6 @@
       "en": {
         "title": "Two Floors for Four Secrets",
         "summary": "Keep LLM and Git keys in Web Credentials; master and gateway keys in Secrets!",
-        "sheet": {"width": 1600, "height": 1298, "panels": [[32, 110, 768, 540], [800, 110, 768, 540], [32, 650, 768, 512], [800, 650, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Stuffing all four secrets into one .env file is so easy to remember!"]],
           [["Claude-chan", "Tie them all on one string, and one leaked file wipes out everything!"]],
@@ -259,7 +239,6 @@
       "zh-CN": {
         "title": "给沙箱出网画紧箍咒",
         "summary": "沙箱出网按最小必要放行，严防裸露核心内网！",
-        "sheet": {"width": 1600, "height": 1225, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 515], [800, 622, 768, 515]]},
         "dialogue": [
           [["DeepSeek娘", "沙箱急着拉内网包，放开`10.0.0.0/8`整网一劳永逸！"]],
           [["Claude娘", "沙箱跑着AI生成的代码，全放开是请神还是请祸？！"]],
@@ -270,7 +249,6 @@
       "en": {
         "title": "Tighten Sandbox Egress Rules",
         "summary": "Apply least-privilege sandbox egress—never expose your core intranet!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Sandboxes need internal Maven packages—opening all of 10.0.0.0/8 solves it!"]],
           [["Claude-chan", "Sandboxes run AI-generated code! Opening your whole intranet invites disaster!"]],
@@ -284,7 +262,6 @@
       "zh-CN": {
         "title": "预览必异根域",
         "summary": "生产通配预览必配异根域+HTTPS，防偷家！",
-        "sheet": {"width": 1600, "height": 1243, "panels": [[32, 110, 768, 511], [800, 110, 768, 511], [32, 621, 768, 534], [800, 621, 768, 534]]},
         "dialogue": [
           [["DeepSeek娘", "复用自家同根子域名省钱，咋`production`不让起？！"]],
           [["Gemini娘", "同根域共享Cookie边界，预览代码夹带私货会偷家！"]],
@@ -295,7 +272,6 @@
       "en": {
         "title": "Separate Root for Previews",
         "summary": "Production wildcard previews require a separate root domain plus HTTPS!",
-        "sheet": {"width": 1600, "height": 1234, "panels": [[32, 110, 768, 511], [800, 110, 768, 511], [32, 621, 768, 525], [800, 621, 768, 525]]},
         "dialogue": [
           [["DeepSeek-chan", "Reusing our root domain saves money—why won't production start?!"]],
           [["Gemini-chan", "Same root domain shares cookie scope—untrusted preview JS can steal logins!"]],
@@ -309,7 +285,6 @@
       "zh-CN": {
         "title": "子域名不过期",
         "summary": "预览子域名不过期，作废得关沙箱或换域名！",
-        "sheet": {"width": 1600, "height": 1255, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 545], [800, 622, 768, 545]]},
         "dialogue": [
           [["DeepSeek娘", "24小时分享链早过期了，敲子域名咋还能打开？！"]],
           [["Claude娘", "通配子域名本身就是访问凭证，不会随分享链过期！"]],
@@ -320,7 +295,6 @@
       "en": {
         "title": "Preview Subdomains Never Expire",
         "summary": "Preview subdomains don't expire—revoke by stopping the sandbox or rotating base_url!",
-        "sheet": {"width": 1600, "height": 1294, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 536], [800, 622, 768, 536]]},
         "dialogue": [
           [["DeepSeek-chan", "The 24h share link expired—why does the subdomain still open?!"]],
           [["Claude-chan", "The wildcard subdomain itself is a live pass—it outlives the share link!"]],
@@ -334,7 +308,6 @@
       "zh-CN": {
         "title": "门户嵌入放行",
         "summary": "中台嵌入必配白名单，严防网页点击劫持！",
-        "sheet": {"width": 1600, "height": 1289, "panels": [[32, 110, 768, 516], [800, 110, 768, 516], [32, 626, 768, 575], [800, 626, 768, 575]]},
         "dialogue": [
           [["Gemini娘", "想嵌进自家中台一站式办公，浏览器咋翻脸拒载啦？"]],
           [["Claude娘", "默认禁嵌是护你！防坏网站藏框诱骗点审批！"]],
@@ -345,7 +318,6 @@
       "en": {
         "title": "Allowlist Portal Iframes",
         "summary": "Allowlist portal embedding via GRASP_FRAME_ANCESTORS to stop clickjacking!",
-        "sheet": {"width": 1600, "height": 1320, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 562], [800, 622, 768, 562]]},
         "dialogue": [
           [["Gemini-chan", "I embedded Grasp inside our internal portal—why did the browser block it?"]],
           [["Claude-chan", "Blocking embeds protects you from fake sites hijacking approval clicks!"]],
@@ -359,7 +331,6 @@
       "zh-CN": {
         "title": "主/独立会话",
         "summary": "对内协作主会话，对外体验预览必选独立会话！",
-        "sheet": {"width": 1600, "height": 1279, "panels": [[32, 110, 768, 570], [800, 110, 768, 570], [32, 680, 768, 511], [800, 680, 768, 511]]},
         "dialogue": [
           [["DeepSeek娘", "给外部客户体验预览，选『主会话』更方便看全貌吧？"]],
           [["Claude娘", "大漏特漏！选主会话等于摊光聊天史还让人切模型！"]],
@@ -370,7 +341,6 @@
       "en": {
         "title": "Main vs Isolated Session",
         "summary": "Use Main Session internally; always pick Isolated Session for external previews!",
-        "sheet": {"width": 1600, "height": 1348, "panels": [[32, 110, 768, 591], [800, 110, 768, 591], [32, 701, 768, 511], [800, 701, 768, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Sharing a preview with an external tester—pick Main Session for context?"]],
           [["Claude-chan", "Huge leak! Main Session exposes internal chat history and model switches!"]],
@@ -384,7 +354,6 @@
       "zh-CN": {
         "title": "访客预览外链的规矩",
         "summary": "访客外链24小时过期、限50MiB且禁重设上下文！",
-        "sheet": {"width": 1600, "height": 1281, "panels": [[32, 110, 768, 526], [800, 110, 768, 526], [32, 636, 768, 557], [800, 636, 768, 557]]},
         "dialogue": [
           [["DeepSeek娘", "访客外链发出去，外人一直挂着狂传大文件咋办？！"]],
           [["Claude娘", "外链24小时过期，重生成同类型还会立刻顶掉旧链！"]],
@@ -395,7 +364,6 @@
       "en": {
         "title": "Guest Preview Link Rules",
         "summary": "Guest links expire in 24h, cap uploads at 50 MiB, and block context resets!",
-        "sheet": {"width": 1600, "height": 1294, "panels": [[32, 110, 768, 546], [800, 110, 768, 546], [32, 656, 768, 550], [800, 656, 768, 550]]},
         "dialogue": [
           [["DeepSeek-chan", "What if a guest camps forever and uploads gigabytes to blow our disk?!"]],
           [["Claude-chan", "Links expire in 24 hours, and regenerating the same type invalidates the old!"]],
@@ -409,7 +377,6 @@
       "zh-CN": {
         "title": "禁裸奔调试口",
         "summary": "9222与6080无鉴权禁露公网，看画面只走平台代理！",
-        "sheet": {"width": 1600, "height": 1254, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 544], [800, 622, 768, 544]]},
         "dialogue": [
           [["DeepSeek娘", "我就把`9222`和`6080`挂公网图方便，电脑咋自己乱动？！"]],
           [["Claude娘", "`9222`和`6080`压根没应用层鉴权，挂公网等于白送！"]],
@@ -420,7 +387,6 @@
       "en": {
         "title": "Never Expose Debug Ports",
         "summary": "Never expose unauthenticated 9222 or 6080—always use Grasp's authenticated proxy!",
-        "sheet": {"width": 1600, "height": 1322, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 564], [800, 622, 768, 564]]},
         "dialogue": [
           [["DeepSeek-chan", "I just exposed 9222 and 6080 publicly—why is my screen clicking itself?!"]],
           [["Claude-chan", "9222 and 6080 have zero app auth—exposing them gives away the keys!"]],
@@ -434,7 +400,6 @@
       "zh-CN": {
         "title": "SSH 权限范围",
         "summary": "普通成员只连自家Solo，严管开管理员独占！",
-        "sheet": {"width": 1600, "height": 1248, "panels": [[32, 110, 768, 535], [800, 110, 768, 535], [32, 645, 768, 515], [800, 645, 768, 515]]},
         "dialogue": [
           [["豆包娘", "开了SSH网关`:2222`，普通成员岂不是能乱窜别人沙箱？！"]],
           [["GPT娘", "普通成员只能进自己Solo，别人和工作流屋刷不开！"]],
@@ -445,7 +410,6 @@
       "en": {
         "title": "SSH Gateway Access Scope",
         "summary": "Members only SSH into their own Solo; enable admins_only during strict lockdowns!",
-        "sheet": {"width": 1600, "height": 1312, "panels": [[32, 110, 768, 555], [800, 110, 768, 555], [32, 665, 768, 511], [800, 665, 768, 511]]},
         "dialogue": [
           [["Doubao-chan", "With SSH gateway :2222 enabled, can regular users sneak into others' sandboxes?!"]],
           [["GPT-chan", "Members only unlock their own Solo sandboxes—others and workflows stay locked!"]],
@@ -459,7 +423,6 @@
       "zh-CN": {
         "title": "SSH 安全禁令",
         "summary": "SSH 禁反向隧道与密钥转发，暴破拉黑删公钥秒踢！",
-        "sheet": {"width": 1600, "height": 1231, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 521], [801, 622, 767, 521]]},
         "dialogue": [
           [["DeepSeek娘", "允许`-L`和SFTP，凭啥`-R`、Agent和X11全拒我？"]],
           [["Grok娘", "禁`-R`防反打内网，禁Agent和X11护你私钥和桌面！"]],
@@ -470,7 +433,6 @@
       "en": {
         "title": "SSH Security Red Lines",
         "summary": "SSH blocks reverse tunnels and forwarding; bans brute force and kicks revoked keys!",
-        "sheet": {"width": 1600, "height": 1314, "panels": [[32, 110, 769, 527], [801, 110, 767, 527], [32, 637, 769, 541], [801, 637, 767, 541]]},
         "dialogue": [
           [["DeepSeek-chan", "-L and SFTP work great—why are -R, Agent, and X11 all blocked?"]],
           [["Grok-chan", "Blocking -R stops intranet pivots; blocking Agent and X11 protects your keys!"]],
@@ -484,7 +446,6 @@
       "zh-CN": {
         "title": "漏洞私密报告",
         "summary": "漏洞禁发公开Issue，走SECURITY.md私报！",
-        "sheet": {"width": 1600, "height": 1250, "panels": [[32, 110, 768, 511], [800, 110, 768, 511], [32, 621, 768, 541], [800, 621, 768, 541]]},
         "dialogue": [
           [["Grok娘", "哈哈挖到越权大洞！发公开Issue贴复现让全网瞻仰！"]],
           [["Claude娘", "快住手！公开贴复现代码，是敲锣给坏人递菜刀！"]],
@@ -495,7 +456,6 @@
       "en": {
         "title": "Private Security Disclosure",
         "summary": "Never post exploits in public Issues—disclose privately via SECURITY.md!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 511], [800, 110, 768, 511], [32, 621, 768, 561], [800, 621, 768, 561]]},
         "dialogue": [
           [["Grok-chan", "Found an auth bypass! Posting full exploit code in a public Issue!"]],
           [["Claude-chan", "Stop! Posting public PoC code hands attackers a loaded weapon!"]],

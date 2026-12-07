@@ -9,7 +9,6 @@
       "zh-CN": {
         "title": "早会 10 秒看看板",
         "summary": "早会十秒甩出看板三栏，在跑、卡脖、交货全看清！",
-        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 767, 512], [799, 110, 769, 512], [32, 622, 767, 513], [799, 622, 769, 513]]},
         "dialogue": [
           [["DeepSeek娘", "等我五分钟！我在二十个标签页里抄谁卡住了……"]],
           [["千问娘", "别翻标签页啦！甩出『看板』，十秒讲清全队战况！"]],
@@ -20,7 +19,6 @@
       "en": {
         "title": "10-Second Standup Kanban",
         "summary": "Run standups in 10 seconds with Kanban: Running, Waiting Human, Completed!",
-        "sheet": {"width": 1600, "height": 1291, "panels": [[32, 110, 767, 512], [799, 110, 769, 512], [32, 622, 767, 533], [799, 622, 769, 533]]},
         "dialogue": [
           [["DeepSeek-chan", "Give me five minutes! I'm checking twenty tabs to see who's blocked..."]],
           [["Qwen-chan", "Ditch the tabs! Open Kanban and brief the whole squad in ten seconds!"]],
@@ -34,7 +32,6 @@
       "zh-CN": {
         "title": "从看板一秒跳审批现场",
         "summary": "看板卡片就是任意门，点开直通审批批完秒回！",
-        "sheet": {"width": 1600, "height": 1225, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 515], [800, 622, 768, 515]]},
         "dialogue": [
           [["DeepSeek娘", "先抄下这32位ID，再关看板去待办列表慢慢搜……"]],
           [["Gemini娘", "啥年代了还手抄ID？看板卡片本身就是任意门呀！"]],
@@ -45,7 +42,6 @@
       "en": {
         "title": "One-Click Kanban Jump",
         "summary": "Kanban cards are warp portals—click straight to approval and bounce right back!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Let me copy this 32-char ID, close Kanban, and search the inbox..."]],
           [["Gemini-chan", "Copying IDs by hand?! Every Kanban card is a warp portal!"]],
@@ -59,7 +55,6 @@
       "zh-CN": {
         "title": "翻旧账去「全部运行」",
         "summary": "看板看当下热单，翻陈年旧账去「全部运行」三连筛！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "两周前跑挂的支付重构咋不见了？被系统吃了吗？！"]],
           [["Kimi娘", "看板只摆当下热单保清爽，翻旧账得进大账房呀！"]],
@@ -70,7 +65,6 @@
       "en": {
         "title": "Find History in All Runs",
         "summary": "Kanban shows live action; search old runs with 3 filters in All Runs!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Where's the payment run that failed two weeks ago?! Did Grasp eat it?!"]],
           [["Kimi-chan", "Kanban stays clean with fresh runs—digging old history belongs in All Runs!"]],
@@ -84,7 +78,6 @@
       "zh-CN": {
         "title": "铃铛通知只报大事",
         "summary": "顶栏铃铛不报琐碎过程，只响在终态与等你拍板！",
-        "sheet": {"width": 1600, "height": 1260, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 550], [801, 622, 767, 550]]},
         "dialogue": [
           [["豆包娘", "三个AI狂敲命令，每敲一条弹红点我不得被叮疯？！"]],
           [["Kimi娘", "放心！顶栏小铃铛极克制，琐碎过程绝不轰炸你！"]],
@@ -95,7 +88,6 @@
       "en": {
         "title": "Bell Rings for Big Events",
         "summary": "The top bell skips noisy steps—it only rings on final states and approvals!",
-        "sheet": {"width": 1600, "height": 1280, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 570], [801, 622, 767, 570]]},
         "dialogue": [
           [["Doubao-chan", "Three AIs running commands nonstop—won't notification pings drive me crazy?!"]],
           [["Kimi-chan", "Relax! The top-bar bell is super quiet—it never spams tiny steps!"]],
@@ -109,7 +101,6 @@
       "zh-CN": {
         "title": "通知已读不互相抢戏",
         "summary": "通知已读按人独立记录，各消各的红点绝不坑队友！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "我点完『已读』，会不会把测试海螺娘的红点也消掉？！"]],
           [["Kimi娘", "大胆点！每个人的已读未读都是独立记录不串台！"]],
@@ -120,7 +111,6 @@
       "en": {
         "title": "Independent Per-User Read State",
         "summary": "Notification read states are per-user—clearing yours never hides teammates' alerts!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "If I click Mark Read, will it clear MiniMax-chan's red dot too?!"]],
           [["Kimi-chan", "Click away! Read and unread flags are tracked separately for every user!"]],
@@ -134,7 +124,6 @@
       "zh-CN": {
         "title": "定制自家品牌",
         "summary": "改自家品牌名与副标题，管理员去设置常规十秒搞定！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "改左上角名字和副标题，得改前端源码重打包吗？"]],
           [["GPT娘", "改啥源码？系统早留了门面开关，十秒就能搞定！"]],
@@ -145,7 +134,6 @@
       "en": {
         "title": "Customize Your Own Brand",
         "summary": "Admins update global brand name and subtitle in Settings -> General in 10s!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "To change the top-left title and subtitle, must I rebuild the frontend?"]],
           [["GPT-chan", "Why hack code?! Grasp already has a branding switch—done in ten seconds!"]],
@@ -159,7 +147,6 @@
       "zh-CN": {
         "title": "只增不改账本",
         "summary": "底层tokenledger只增不改，删会话不丢账！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["千问娘", "哎呀！旧会话一删，用量统计里的账不会少一截吧？！"]],
           [["Kimi娘", "别慌！底层是只追加不篡改的`tokenledger`账本！"]],
@@ -170,7 +157,6 @@
       "en": {
         "title": "Append-Only Token Ledger",
         "summary": "The append-only tokenledger never loses history—even if old sessions are deleted!",
-        "sheet": {"width": 1600, "height": 1291, "panels": [[32, 110, 768, 521], [800, 110, 768, 521], [32, 631, 768, 524], [800, 631, 768, 524]]},
         "dialogue": [
           [["Qwen-chan", "Yikes! If old sessions get deleted, will our monthly token bill shrink?!"]],
           [["Kimi-chan", "Relax! Underneath sits an immutable, append-only tokenledger—never altered!"]],
@@ -184,7 +170,6 @@
       "zh-CN": {
         "title": "四类 Token 账",
         "summary": "四类Token拆着看：缓存读省钱，输出暴涨查循环！",
-        "sheet": {"width": 1600, "height": 1252, "panels": [[32, 110, 768, 530], [800, 110, 768, 530], [32, 640, 768, 524], [800, 640, 768, 524]]},
         "dialogue": [
           [["DeepSeek娘", "分四列好麻烦，全加一起报个总Token数不行吗？"]],
           [["千问娘", "门道全在四列拆分里！糊一起咋看钱省没省下来？"]],
@@ -195,7 +180,6 @@
       "en": {
         "title": "Four-Column Token Breakdown",
         "summary": "Read all four token columns: cacheRead saves money, output spikes signal loops!",
-        "sheet": {"width": 1600, "height": 1310, "panels": [[32, 110, 768, 520], [800, 110, 768, 520], [32, 630, 768, 544], [800, 630, 768, 544]]},
         "dialogue": [
           [["DeepSeek-chan", "Four columns are too tedious—can't I just report one total token number?"]],
           [["Qwen-chan", "The secret is in the four-way split! Mash them together and you fly blind!"]],
@@ -209,7 +193,6 @@
       "zh-CN": {
         "title": "按来源拆账",
         "summary": "按时间与来源拆账，Workflow和Solo一清二楚！",
-        "sheet": {"width": 1600, "height": 1240, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 530], [800, 622, 768, 530]]},
         "dialogue": [
           [["千问娘", "月底500刀账单，咋分清是Solo聊的还是工作流跑的？"]],
           [["GPT娘", "别拿算盘硬加！统计页自带来源拆账，一秒拆清楚！"]],
@@ -220,7 +203,6 @@
       "en": {
         "title": "Split Costs by Source",
         "summary": "Filter Usage Stats by date and source to split Workflow and Solo bills cleanly!",
-        "sheet": {"width": 1600, "height": 1260, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 550], [800, 622, 768, 550]]},
         "dialogue": [
           [["Qwen-chan", "How do I split this $500 bill between Solo chats and Workflows?!"]],
           [["GPT-chan", "Put the abacus down! Usage Stats splits cost by source in one click!"]],
@@ -234,7 +216,6 @@
       "zh-CN": {
         "title": "揪吞金兽回合",
         "summary": "账单飙升别瞎猜，顺统计一路下钻到回合揪吞金兽！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 511], [800, 110, 768, 511], [32, 621, 768, 513], [800, 621, 768, 513]]},
         "dialogue": [
           [["千问娘", "救命！下午曲线狂飙100万Token，哪一单藏着吞金兽？！"]],
           [["Kimi娘", "别在群里审犯人！顺着模型和运行明细逐层下钻！"]],
@@ -245,7 +226,6 @@
       "en": {
         "title": "Catch Token-Eating Turns",
         "summary": "Never guess at billing spikes—drill down from chart to turn and find the culprit!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 511], [800, 110, 768, 511], [32, 621, 768, 513], [800, 621, 768, 513]]},
         "dialogue": [
           [["Qwen-chan", "Help! Usage spiked by 1M tokens—which run hides the money-eater?!"]],
           [["Kimi-chan", "Don't grill the group chat! Drill down from model to run details!"]],
@@ -259,7 +239,6 @@
       "zh-CN": {
         "title": "缺数不装零",
         "summary": "上游漏报 Token 绝不装零，坦白标「数据不完整」！",
-        "sheet": {"width": 1600, "height": 1252, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 542], [800, 622, 768, 542]]},
         "dialogue": [
           [["DeepSeek娘", "哈哈中转接口没吐用量，系统给我记0元白嫖啦！"]],
           [["千问娘", "别做美梦！上游漏报用量时，Grasp绝不假装0元！"]],
@@ -270,7 +249,6 @@
       "en": {
         "title": "Missing Data Never Fakes Zero",
         "summary": "When upstream omits token counts, Grasp never fakes zero—it flags Incomplete Data!",
-        "sheet": {"width": 1600, "height": 1291, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 533], [800, 622, 768, 533]]},
         "dialogue": [
           [["DeepSeek-chan", "Haha, this proxy didn't report tokens—Grasp billed me $0 for free!"]],
           [["Qwen-chan", "Dream on! When upstream omits usage, Grasp never fakes a $0 bill!"]],
@@ -284,7 +262,6 @@
       "zh-CN": {
         "title": "单价按百万填",
         "summary": "模型单价按每百万Token填，少三个零缩水千倍！",
-        "sheet": {"width": 1600, "height": 1243, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 532], [800, 623, 768, 532]]},
         "dialogue": [
           [["DeepSeek娘", "神了！全队跑一个月才花两毛钱，AI降价这么狠？！"]],
           [["千问娘", "醒醒！3刀填成`0.003`，账单凭空缩水一千倍啦！"]],
@@ -295,7 +272,6 @@
       "en": {
         "title": "Price Per Million Tokens",
         "summary": "Enter model pricing per 1 million tokens—dropping three zeros shrinks bills 1,000x!",
-        "sheet": {"width": 1600, "height": 1280, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 522], [800, 622, 768, 522]]},
         "dialogue": [
           [["DeepSeek-chan", "Whoa! Our whole team spent three cents all month?! AI got so cheap!"]],
           [["Qwen-chan", "Wake up! Typing 0.003 for $3 shrank your entire bill by 1,000x!"]],
@@ -309,7 +285,6 @@
       "zh-CN": {
         "title": "调价重算历史",
         "summary": "账本只存精准 Token，调单价动态重算全部历史账单！",
-        "sheet": {"width": 1600, "height": 1240, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 528], [800, 624, 768, 528]]},
         "dialogue": [
           [["DeepSeek娘", "昨天旧单咋从2刀变1.5刀了？底层账本被篡改了吗？！"]],
           [["Kimi娘", "账本一字没动！底层只存Token数，金额查询时动态算！"]],
@@ -320,7 +295,6 @@
       "en": {
         "title": "Price Edits Recalculate History",
         "summary": "The ledger stores raw tokens—updating rates dynamically recalculates past bills!",
-        "sheet": {"width": 1600, "height": 1300, "panels": [[32, 110, 768, 532], [800, 110, 768, 532], [32, 642, 768, 522], [800, 642, 768, 522]]},
         "dialogue": [
           [["DeepSeek-chan", "Yesterday's run changed from $2 to $1.50! Was the ledger tampered with?!"]],
           [["Kimi-chan", "Ledger stayed untouched! It stores raw tokens and computes cost on query!"]],
@@ -334,7 +308,6 @@
       "zh-CN": {
         "title": "漏配单价与大小写匹配",
         "summary": "漏配单价只记Token不崩，匹配先精确后兜底！",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 520], [800, 110, 768, 520], [32, 630, 768, 552], [800, 630, 768, 552]]},
         "dialogue": [
           [["DeepSeek娘", "新模型忘配单价还打错大小写，费用页不会直接崩吧？！"]],
           [["千问娘", "稳得很！没配单价只记精准Token，绝不乱编钱！"]],
@@ -345,7 +318,6 @@
       "en": {
         "title": "Missing Rates & Case Fallback",
         "summary": "Unpriced models safely log tokens; matching tries exact name then ignores case!",
-        "sheet": {"width": 1600, "height": 1300, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 542], [800, 622, 768, 542]]},
         "dialogue": [
           [["DeepSeek-chan", "I forgot to price the new model and botched casing—will Billing crash?!"]],
           [["Qwen-chan", "Rock solid! Unpriced models log exact tokens and never make up fake costs!"]],
@@ -359,7 +331,6 @@
       "zh-CN": {
         "title": "未知模型归类",
         "summary": "配好未知模型映射名，黑户秒上户口计价！",
-        "sheet": {"width": 1600, "height": 1282, "panels": [[32, 110, 768, 551], [800, 110, 768, 551], [32, 661, 768, 533], [800, 661, 768, 533]]},
         "dialogue": [
           [["千问娘", "这堆`_unknown`黑户是谁呀？占一堆Token却算不出钱！"]],
           [["Kimi娘", "上游没带回模型名时先如实记`_unknown`，绝不乱猜！"]],
@@ -370,7 +341,6 @@
       "en": {
         "title": "Map Unknown Model Usage",
         "summary": "Configure unknownModelDisplayName so unlabelled upstream usage maps and bills cleanly!",
-        "sheet": {"width": 1600, "height": 1329, "panels": [[32, 110, 768, 571], [800, 110, 768, 571], [32, 681, 768, 512], [800, 681, 768, 512]]},
         "dialogue": [
           [["Qwen-chan", "Who are these '_unknown' rows burning tokens without any dollar amount?!"]],
           [["Kimi-chan", "When upstream omits the model name, Grasp logs _unknown honestly—no guessing!"]],
@@ -384,7 +354,6 @@
       "zh-CN": {
         "title": "算清两本账",
         "summary": "算ROI别漏两本账：Token费加云沙箱时长费！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["GLM娘", "跑一单才两块钱，拿Token账算全年ROI直接起飞！"]],
           [["千问娘", "快补上第二本账！光算油费不算租车费，ROI必翻车！"]],
@@ -395,7 +364,6 @@
       "en": {
         "title": "Count Both Cost Ledgers",
         "summary": "True ROI requires two ledgers: LLM token spend plus cloud sandbox runtime!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["GLM-chan", "Only thirty cents per task! This token bill makes annual ROI soar!"]],
           [["Qwen-chan", "Count ledger two! Pricing fuel without car rental wrecks your ROI math!"]],
@@ -409,7 +377,6 @@
       "zh-CN": {
         "title": "审计专治甩锅",
         "summary": "设置审计按秒记录发布、接管与审批，专治团队甩锅！",
-        "sheet": {"width": 1600, "height": 1232, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 522], [800, 622, 768, 522]]},
         "dialogue": [
           [["DeepSeek娘", "昨晚谁把订单流改坏发布了？"], ["Grok娘", "反正肯定不是我！"]],
           [["Kimi娘", "在Grasp里想甩锅？先问问『设置→审计』答不答应！"]],
@@ -420,7 +387,6 @@
       "en": {
         "title": "Audit Ends Blame Games",
         "summary": "Settings -> Audit logs publishes, takeovers, and approvals to the second—zero blame games!",
-        "sheet": {"width": 1600, "height": 1271, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 513], [800, 622, 768, 513]]},
         "dialogue": [
           [["DeepSeek-chan", "Who broke and published the order workflow last night?!"], ["Grok-chan", "Hey, it definitely wasn't me!"]],
           [["Kimi-chan", "Playing the blame game in Grasp? Ask Settings -> Audit first!"]],
@@ -434,7 +400,6 @@
       "zh-CN": {
         "title": "人点还是 CI",
         "summary": "审计拆清真人与API Key，秒辨手点还是CI！",
-        "sheet": {"width": 1600, "height": 1231, "panels": [[32, 110, 769, 521], [801, 110, 767, 521], [32, 631, 769, 512], [801, 631, 767, 512]]},
         "dialogue": [
           [["DeepSeek娘", "谁半夜三点还在卷……咦调用方咋写着『用户API Key』？"]],
           [["GPT娘", "别发加班费啦！那是定时CI流水线半夜准点打卡呢！"]],
@@ -445,7 +410,6 @@
       "en": {
         "title": "Human Click or CI Bot",
         "summary": "Audit clearly distinguishes Web Users from API Keys—spot human vs CI instantly!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Who's grinding at 3 AM... wait, why does caller say User API Key?"]],
           [["GPT-chan", "Save the overtime pay! That's your scheduled CI pipeline clocking in!"]],
@@ -459,7 +423,6 @@
       "zh-CN": {
         "title": "导出前防漏密",
         "summary": "自动脱敏不管聊天正文手贴密码，导出外发前人工扫一眼！",
-        "sheet": {"width": 1600, "height": 1235, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 525], [800, 622, 768, 525]]},
         "dialogue": [
           [["DeepSeek娘", "密钥环境变量都自动打码了，导出日志直接甩大群！"]],
           [["Claude娘", "慢着！系统打码密钥变量，管不住聊天正文明文贴密！"]],
@@ -470,7 +433,6 @@
       "en": {
         "title": "Scan Logs Before Exporting",
         "summary": "Auto-redaction doesn't catch pasted chat passwords—scan exports before sharing!",
-        "sheet": {"width": 1600, "height": 1288, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 530], [800, 622, 768, 530]]},
         "dialogue": [
           [["DeepSeek-chan", "Secret env vars auto-mask anyway—dropping this audit log into the group!"]],
           [["Claude-chan", "Hold it! Auto-redaction masks env secrets, not passwords you pasted in chat!"]],
@@ -484,7 +446,6 @@
       "zh-CN": {
         "title": "筛选审计证据",
         "summary": "审计按时间、类型、调用方三重筛选导出，精准递证据！",
-        "sheet": {"width": 1600, "height": 1226, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 516], [800, 622, 768, 516]]},
         "dialogue": [
           [["DeepSeek娘", "合规查上周五外链记录，把全年10GB日志全打包发去？"]],
           [["Kimi娘", "别给合规倒垃圾！三重筛选一拉只捞你要的那几行！"]],
@@ -495,7 +456,6 @@
       "en": {
         "title": "Filter Exact Audit Evidence",
         "summary": "Filter audits by time, action, and caller before exporting crisp evidence!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Compliance wants Friday's share links—dump the whole 10GB year archive?"]],
           [["Kimi-chan", "Don't bury compliance! Three filters pull just the exact lines you need!"]],

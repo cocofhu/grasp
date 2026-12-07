@@ -9,7 +9,6 @@
       "zh-CN": {
         "title": "接入 CI 场景",
         "summary": "用/v1 API接通工单、PR与巡检，躺着自动干活！",
-        "sheet": {"width": 1600, "height": 1239, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 528], [800, 623, 768, 528]]},
         "dialogue": [
           [["DeepSeek娘", "网页手动点启动挺好呀，折腾`/v1`外部API干嘛用？"]],
           [["GPT娘", "解放你那根胡萝卜手指！`/v1`让外部系统自动喊AI上班！"]],
@@ -20,7 +19,6 @@
       "en": {
         "title": "Connect /v1 API to CI",
         "summary": "Hook /v1 API to tickets, PRs, and cron patrols so AI works on autopilot!",
-        "sheet": {"width": 1600, "height": 1237, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 527], [800, 622, 768, 527]]},
         "dialogue": [
           [["DeepSeek-chan", "Clicking Start in the web UI works fine—why bother with the /v1 API?"]],
           [["GPT-chan", "Save your poor finger! /v1 lets external tools trigger AI runs automatically!"]],
@@ -34,7 +32,6 @@
       "zh-CN": {
         "title": "无全局超级Key",
         "summary": "单流专属Key不跨流且分家，杜绝超级Key风险！",
-        "sheet": {"width": 1600, "height": 1257, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 547], [800, 622, 768, 547]]},
         "dialogue": [
           [["DeepSeek娘", "我要调5条工作流，后台咋不能建一把全局超级Key？！"]],
           [["Claude娘", "故意不给！全局超级Key一旦泄露，全司工作流一穿到底！"]],
@@ -45,7 +42,6 @@
       "en": {
         "title": "No Global Super API Key",
         "summary": "Scoped per-workflow keys never cross workflows or mix with cookies—zero super-key risk!",
-        "sheet": {"width": 1600, "height": 1296, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 538], [800, 622, 768, 538]]},
         "dialogue": [
           [["DeepSeek-chan", "I need to call 5 workflows—why can't I mint one global super key?!"]],
           [["Claude-chan", "By design! Leak one global super key and every company workflow gets owned!"]],
@@ -59,7 +55,6 @@
       "zh-CN": {
         "title": "领 Key 入口",
         "summary": "领Key去已发布工作流「访问API」，示例全备齐！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek娘", "工作流早发布了，翻遍设置也没见`/v1`地址和建Key按钮！"]],
           [["GPT娘", "每条流管自己Key，入口就在已发布工作流详情页里！"]],
@@ -70,7 +65,6 @@
       "en": {
         "title": "Where to Create API Keys",
         "summary": "Open 'API Access' on a published workflow for endpoints, curl snippets, and keys!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "My workflow is published, so why aren't /v1 URLs or API keys in Settings?!"]],
           [["GPT-chan", "Each workflow owns its keys—look inside the published workflow's detail page!"]],
@@ -84,7 +78,6 @@
       "zh-CN": {
         "title": "独立 Key 保管",
         "summary": "按调用方独立建Key存Secret，丢明文即吊销重造！",
-        "sheet": {"width": 1600, "height": 1245, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 535], [800, 622, 768, 535]]},
         "dialogue": [
           [["DeepSeek娘", "俩系统共用一把Key呗！哎呀明文丢了，再去后台拷一份？"]],
           [["Claude娘", "既不该共用，后端也不存明文——它只在创建那秒露一次脸！"]],
@@ -95,7 +88,6 @@
       "en": {
         "title": "Separate Named Keys Per Caller",
         "summary": "Mint separate named keys into CI Secrets—if plaintext is lost, revoke and recreate!",
-        "sheet": {"width": 1600, "height": 1283, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 525], [800, 622, 768, 525]]},
         "dialogue": [
           [["DeepSeek-chan", "Let's share one key! Wait, I lost my clipboard—can I copy it again?"]],
           [["Claude-chan", "Never share keys, and backend only stores hashes—plaintext shows once at creation!"]],
@@ -109,7 +101,6 @@
       "zh-CN": {
         "title": "精准撤销 Key",
         "summary": "按调用方独立建 Key，旧系统退役精准撤销不误伤队友！",
-        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 513], [800, 622, 768, 513]]},
         "dialogue": [
           [["DeepSeek娘", "撤掉旧Jenkins权限，会不会把还在跑的飞书机器人误伤？！"]],
           [["GPT娘", "当初分名建Key的好处来啦！今天精准做外科手术！"]],
@@ -120,7 +111,6 @@
       "en": {
         "title": "Surgical Key Revocation",
         "summary": "Separate named keys per caller let you revoke retired tools without breaking live bots!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "If I revoke old Jenkins access, will I accidentally break our live Feishu bot?!"]],
           [["GPT-chan", "This is why we named keys per caller! Time for clean surgical removal!"]],
@@ -134,7 +124,6 @@
       "zh-CN": {
         "title": "API 传参映射",
         "summary": "API传参对ask变量，只跑已发布且缺必填必报错！",
-        "sheet": {"width": 1600, "height": 1305, "panels": [[32, 110, 769, 545], [801, 110, 767, 545], [32, 655, 769, 562], [801, 655, 767, 562]]},
         "dialogue": [
           [["DeepSeek娘", "启动接口`inputs`该填啥键名？难道全画布变量都要猜着填？！"]],
           [["GPT娘", "猜啥呀！`inputs`键名一一对应画布勾选『询问`ask`』的变量！"]],
@@ -145,7 +134,6 @@
       "en": {
         "title": "API Inputs Match Ask Vars",
         "summary": "API inputs map to 'ask' variables—runs published versions only and rejects missing fields!",
-        "sheet": {"width": 1600, "height": 1330, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 572], [801, 622, 767, 572]]},
         "dialogue": [
           [["DeepSeek-chan", "What keys go inside inputs? Do I have to guess every canvas variable?!"]],
           [["GPT-chan", "No guessing! inputs maps one-to-one with canvas variables marked 'ask'!"]],
@@ -159,7 +147,6 @@
       "zh-CN": {
         "title": "贴工单号标签",
         "summary": "调API带trigger与tags，跨系统一搜即中！",
-        "sheet": {"width": 1600, "height": 1267, "panels": [[32, 110, 768, 544], [800, 110, 768, 544], [32, 654, 768, 525], [800, 654, 768, 525]]},
         "dialogue": [
           [["DeepSeek娘", "五十条全同流名，哪条对应`ORD-1024`啊？！"]],
           [["GPT娘", "发请求别裸发！带上`trigger`和`tags`挂上专属身份证！"]],
@@ -170,7 +157,6 @@
       "en": {
         "title": "Tag Runs With Ticket IDs",
         "summary": "Always attach trigger and ticket tags in API calls for instant cross-system search!",
-        "sheet": {"width": 1600, "height": 1355, "panels": [[32, 110, 768, 564], [800, 110, 768, 564], [32, 674, 768, 545], [800, 674, 768, 545]]},
         "dialogue": [
           [["DeepSeek-chan", "Fifty identical workflow runs today—which one matches Jira ORD-1024?!"]],
           [["GPT-chan", "Never send bare requests! Attach trigger and tags as every run's ID badge!"]],
@@ -184,7 +170,6 @@
       "zh-CN": {
         "title": "API 秘密变量",
         "summary": "临时密钥标secret打码，禁覆写平台保留密钥！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "`env`传测试Token怕泄密，能顺手改平台密钥吗？"]],
           [["Claude娘", "脱敏行，篡改平台保留认证密钥——门都没有！"]],
@@ -195,7 +180,6 @@
       "en": {
         "title": "Secret Env Vars & Guardrails",
         "summary": "Flag temp API secrets with secret: true; guardrails forbid overriding platform auth keys!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Can I mask a temp token in env—and also override platform auth keys?"]],
           [["Claude-chan", "Masking your token—yes! Overriding reserved platform auth keys—absolutely not!"]],
@@ -209,7 +193,6 @@
       "zh-CN": {
         "title": "必存 run_id",
         "summary": "拿到run_id第一时间落库绑工单，全链路全靠它！",
-        "sheet": {"width": 1600, "height": 1280, "panels": [[32, 110, 768, 563], [800, 110, 768, 563], [32, 673, 768, 519], [800, 673, 768, 519]]},
         "dialogue": [
           [["DeepSeek娘", "回包给个`run_id`我就扔了，现在咋查进度、下报告和取消啊？！"]],
           [["GPT娘", "把取件码当废纸扔，回头拿啥取快递、查物流、喊退单？"]],
@@ -220,7 +203,6 @@
       "en": {
         "title": "Persist run_id Immediately",
         "summary": "Save the returned run_id mapped to your ticket immediately—every follow-up depends on it!",
-        "sheet": {"width": 1600, "height": 1316, "panels": [[32, 110, 768, 550], [800, 110, 768, 550], [32, 660, 768, 520], [800, 660, 768, 520]]},
         "dialogue": [
           [["DeepSeek-chan", "I tossed the returned run_id—how do I check progress, download, or cancel now?!"]],
           [["GPT-chan", "Throwing away your tracking number—how did you plan to claim the parcel?"]],
@@ -234,7 +216,6 @@
       "zh-CN": {
         "title": "轮询六种状态",
         "summary": "轮询认全六态，遇完成、失败、取消三大终态立收工！",
-        "sheet": {"width": 1600, "height": 1248, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 537], [801, 623, 767, 537]]},
         "dialogue": [
           [["DeepSeek娘", "只判`completed`退出，任务早失败了还刷一夜？！"]],
           [["Grok娘", "不认全6态活该当复读机！"], ["GPT娘", "来背熟六态分类！"]],
@@ -245,7 +226,6 @@
       "en": {
         "title": "Handle All 6 Poll States",
         "summary": "Handle all 6 run states—exit polling immediately on completed, failed, or cancelled!",
-        "sheet": {"width": 1600, "height": 1316, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 557], [801, 623, 767, 557]]},
         "dialogue": [
           [["DeepSeek-chan", "My loop only checks completed—it polled a failed run all night long?!"]],
           [["Grok-chan", "Ignore all six states and you deserve an infinite parrot loop!"], ["GPT-chan", "Come memorize the six-state split!"]],
@@ -259,7 +239,6 @@
       "zh-CN": {
         "title": "禁 API 代审批",
         "summary": "/v1禁API代审批，遇等人工推飞书钉钉摇真人！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "卡在`waiting_human`，咋没接口替点批准？！"]],
           [["Claude娘", "不是忘写，是安全红线！`/v1`故意禁外部接口替真人签字！"]],
@@ -270,7 +249,6 @@
       "en": {
         "title": "No API Auto-Approvals",
         "summary": "/v1 forbids API auto-approvals—on waiting_human, notify a human reviewer to sign off!",
-        "sheet": {"width": 1600, "height": 1278, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 520], [800, 622, 768, 520]]},
         "dialogue": [
           [["DeepSeek-chan", "CI hit waiting_human—why isn't there a /v1 endpoint to auto-approve it?!"]],
           [["Claude-chan", "Hard security line! /v1 deliberately forbids API bots from forging human sign-offs!"]],
@@ -284,7 +262,6 @@
       "zh-CN": {
         "title": "请求超时别盲目狂重试",
         "summary": "启动超时别无脑重试，先按工单 tags 查重再补发！",
-        "sheet": {"width": 1600, "height": 1237, "panels": [[32, 110, 768, 544], [800, 110, 768, 544], [32, 654, 768, 495], [800, 654, 768, 495]]},
         "dialogue": [
           [["DeepSeek娘", "就重试三次，咋后台起出三胞胎任务狂烧三倍Token费？！"]],
           [["千问娘", "我的钱包阵亡啦！"], ["GPT娘", "超时不等于没收到，狂重试必造多胞胎！"]],
@@ -295,7 +272,6 @@
       "en": {
         "title": "Check Tags Before Retrying",
         "summary": "Never blindly retry start timeouts—query by ticket tags first to prevent duplicates!",
-        "sheet": {"width": 1600, "height": 1275, "panels": [[32, 110, 768, 544], [800, 110, 768, 544], [32, 654, 768, 485], [800, 654, 768, 485]]},
         "dialogue": [
           [["DeepSeek-chan", "I only retried three times—why are triplet runs burning triple tokens?!"]],
           [["Qwen-chan", "Oh no, my budget died!"], ["GPT-chan", "Timeout doesn't mean unreceived—blind retries spawn triplets!"]],
@@ -309,7 +285,6 @@
       "zh-CN": {
         "title": "401 与 404 暗号",
         "summary": "跨流错Key返404防探测，见404先核对Key！",
-        "sheet": {"width": 1600, "height": 1272, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 561], [801, 623, 767, 561]]},
         "dialogue": [
           [["DeepSeek娘", "B工作流明明在呀！拿A的Key调B咋不返403，反而返`404`？！"]],
           [["Claude娘", "这是防探测暗号！绝不向越权者多吐半字存在情报！"]],
@@ -320,7 +295,6 @@
       "en": {
         "title": "401 vs 404 Secret Code",
         "summary": "Cross-workflow keys return 404 to stop probing—always double-check your key on 404!",
-        "sheet": {"width": 1600, "height": 1311, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 552], [801, 623, 767, 552]]},
         "dialogue": [
           [["DeepSeek-chan", "Workflow B exists! Why did Key A return 404 instead of 403?!"]],
           [["Claude-chan", "Anti-enumeration design! Never leak whether a secret workflow ID exists!"]],
@@ -334,7 +308,6 @@
       "zh-CN": {
         "title": "CI 拉回产物",
         "summary": "CI两步自动拉产物：先查清单再按ID下载！",
-        "sheet": {"width": 1600, "height": 1230, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 519], [801, 623, 767, 519]]},
         "dialogue": [
           [["DeepSeek娘", "任务跑完啦！总不能写爬虫去网页下报告和CSV吧？"]],
           [["GPT娘", "写啥爬虫？`/v1`原生带产物下载接口，两步直接拉回CI！"]],
@@ -345,7 +318,6 @@
       "en": {
         "title": "Pull Artifacts Into CI",
         "summary": "Pull artifacts in 2 steps: list run artifacts for IDs, then call download!",
-        "sheet": {"width": 1600, "height": 1239, "panels": [[32, 110, 769, 530], [801, 110, 767, 530], [32, 640, 769, 511], [801, 640, 767, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Run completed! Surely I don't need a scraper to grab reports and CSVs?"]],
           [["GPT-chan", "Put the scraper away! /v1 includes native artifact download in two clean steps!"]],
@@ -359,7 +331,6 @@
       "zh-CN": {
         "title": "终态再验报告",
         "summary": "completed不等于可上线，验完报告再放行！",
-        "sheet": {"width": 1600, "height": 1259, "panels": [[32, 110, 768, 549], [800, 110, 768, 549], [32, 659, 768, 512], [800, 659, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "都`completed`跑完了还不直接发生产，还要我验啥呀？！"]],
           [["Claude娘", "`completed`只代表跑完流程，不等于评审通过、验收满分！"]],
@@ -370,7 +341,6 @@
       "en": {
         "title": "Verify Reports After Completed",
         "summary": "Completed does not mean deployable—verify test_result, review approve, and files first!",
-        "sheet": {"width": 1600, "height": 1314, "panels": [[32, 110, 768, 536], [800, 110, 768, 536], [32, 646, 768, 532], [800, 646, 768, 532]]},
         "dialogue": [
           [["DeepSeek-chan", "Status is completed—why not auto-deploy straight to production right now?!"]],
           [["Claude-chan", "completed only means the workflow finished—not that review passed or shipped clean!"]],
@@ -384,7 +354,6 @@
       "zh-CN": {
         "title": "联动取消运行",
         "summary": "CI取消超时联动调/v1 cancel并回查，不白烧钱！",
-        "sheet": {"width": 1600, "height": 1235, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 525], [801, 622, 767, 525]]},
         "dialogue": [
           [["DeepSeek娘", "CI都取消半小时了，咋Grasp那边还在傻傻烧Token跑着？！"]],
           [["GPT娘", "CI踩了刹车却没通知Grasp停工，沙箱哪知道散场啦！"]],
@@ -395,7 +364,6 @@
       "en": {
         "title": "Sync CI Cancel to Grasp",
         "summary": "Hook CI cancel and timeout branches to /v1 cancel and verify cancelled status!",
-        "sheet": {"width": 1600, "height": 1303, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 545], [801, 622, 767, 545]]},
         "dialogue": [
           [["DeepSeek-chan", "CI was cancelled thirty minutes ago—why is Grasp still burning tokens?!"]],
           [["GPT-chan", "CI hit the brakes without telling Grasp—how could the sandbox know to stop?!"]],
@@ -409,7 +377,6 @@
       "zh-CN": {
         "title": "无回调咋轮询",
         "summary": "无回调走退避轮询：前1分5秒、后15–30秒并配总超时！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
         "dialogue": [
           [["DeepSeek娘", "没回调推送我每秒刷10次……哎呀自家服务器咋冒黑烟了？！"]],
           [["Grok娘", "自己给自己搞DDoS呢！"], ["GPT娘", "轮询讲究退避节奏感！"]],
@@ -420,7 +387,6 @@
       "en": {
         "title": "Smart Backoff Without Webhooks",
         "summary": "No webhooks? Poll every 5s for 1m, then 15-30s with a total timeout!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "No webhooks yet, so I polled 10 times a second—why is my server smoking?!"]],
           [["Grok-chan", "Nice job DDoSing your own server!"], ["GPT-chan", "Smart polling uses a calm backoff rhythm!"]],
@@ -434,7 +400,6 @@
       "zh-CN": {
         "title": "双边留账端到端追责",
         "summary": "CI留人、PR与run_id映射写tags，双边全追责！",
-        "sheet": {"width": 1600, "height": 1230, "panels": [[32, 110, 769, 521], [801, 110, 767, 521], [32, 631, 769, 511], [801, 631, 767, 511]]},
         "dialogue": [
           [["DeepSeek娘", "审计只记到`ci-bot`触发，咋追出十个库里哪个PR哪个人？！"]],
           [["Kimi娘", "靠『双边留账』把两半拼图严丝合缝拼起来呀！"]],
@@ -445,7 +410,6 @@
       "en": {
         "title": "Dual-Side End-to-End Audit",
         "summary": "Log actor and PR with run_id in CI plus tags for full traceability!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Audit only shows ci-bot—which PR and teammate out of ten repos triggered this?!"]],
           [["Kimi-chan", "Dual-side logging snaps both halves together into an unbroken audit trail!"]],
@@ -459,7 +423,6 @@
       "zh-CN": {
         "title": "API 与 MCP 区别",
         "summary": "记箭头不混：/v1外调Grasp，MCP沙箱调工具！",
-        "sheet": {"width": 1600, "height": 1276, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 566], [800, 622, 768, 566]]},
         "dialogue": [
           [["DeepSeek娘", "一会`/v1` API一会MCP，俩都是接口，谁调谁我彻底晕啦！"]],
           [["GPT娘", "别背概念，记死『箭头方向』一秒就不混！"]],
@@ -470,7 +433,6 @@
       "en": {
         "title": "/v1 API vs MCP Direction",
         "summary": "Remember arrow direction: /v1 drives Grasp from outside, MCP calls tools from inside!",
-        "sheet": {"width": 1600, "height": 1315, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 557], [800, 622, 768, 557]]},
         "dialogue": [
           [["DeepSeek-chan", "/v1 API here, MCP there—both are APIs, who calls whom?! I'm so lost!"]],
           [["GPT-chan", "Don't memorize jargon—just remember arrow direction and you'll never mix them!"]],
@@ -484,7 +446,6 @@
       "zh-CN": {
         "title": "上线沙盘彩排",
         "summary": "进主干前测试分支四连彩排：触发、门禁、产物、取消！",
-        "sheet": {"width": 1600, "height": 1251, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 540], [800, 623, 768, 540]]},
         "dialogue": [
           [["DeepSeek娘", "脚本编过啦！明天直接挂主干CI跑生产订单，稳稳的吧？"]],
           [["Claude娘", "胆子真肥！进主干前必须在测试分支走通四连彩排！"]],
@@ -495,7 +456,6 @@
       "en": {
         "title": "Test-Branch Dress Rehearsal",
         "summary": "Rehearse 4 acts on a test branch before main: trigger, gate, artifacts, and cancel!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "My script compiles! Merging straight into main prod CI tomorrow—easy, right?"]],
           [["Claude-chan", "Way too bold! Rehearse all four acts on a test branch before touching main!"]],

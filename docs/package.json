@@ -7,7 +7,10 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "comics:pack": "python3 scripts/comic-assets.py pack",
+    "comics:pack-source": "python3 scripts/comic-assets.py pack-source",
     "comics:fetch": "python3 scripts/comic-assets.py fetch",
+    "comics:fetch-source": "python3 scripts/comic-assets.py fetch-source",
+    "comics:render": "node comics/lettering/render.mjs",
     "server": "node scripts/build.mjs && npx --yes serve public -p 4000",
     "audit:check": "node scripts/audit-check.mjs"
   },

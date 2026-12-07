@@ -1,0 +1,11 @@
+{
+  "name": "grasp-comic-lettering",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "playwright": "1.64.1",
+    "sharp": "0.35.6"
+  }
+}

@@ -9,7 +9,6 @@
       "zh-CN": {
         "title": "账号登录方式",
         "summary": "本地账号管登平台，GitHub 授权只管拉码提 PR！",
-        "sheet": {"width": 1600, "height": 1243, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 533], [800, 622, 768, 533]]},
         "dialogue": [
           [["豆包娘", "怎么找不到『GitHub一键登录』按钮啊？"]],
           [["GLM娘", "网页登录只认本地账号密码，找管理员开号！"]],
@@ -20,7 +19,6 @@
       "en": {
         "title": "How Login Works",
         "summary": "Local accounts unlock Grasp; GitHub auth only pulls code and opens PRs!",
-        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 523], [800, 622, 768, 523]]},
         "dialogue": [
           [["Doubao-chan", "Where's the 'Sign in with GitHub' button on this login page?"]],
           [["GLM-chan", "Web login only uses local accounts—ask your admin to create one!"]],
@@ -34,7 +32,6 @@
       "zh-CN": {
         "title": "告别默认密码",
         "summary": "彻底砍掉默认弱密码，用一次性安装码筑牢第一关！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek娘", "老教程写默认密码demo1234，咋全报错？"]],
           [["Claude娘", "新版彻底砍掉默认弱密码，防你公网裸奔！"]],
@@ -45,7 +42,6 @@
       "en": {
         "title": "No More Default Passwords",
         "summary": "Default weak passwords are gone—start safely with a one-time setup code!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Old guides say default password demo1234—why am I getting errors?"]],
           [["Claude-chan", "New versions killed weak default passwords so your server stays safe!"]],
@@ -59,7 +55,6 @@
       "zh-CN": {
         "title": "一次性安装码",
         "summary": "setup-code 限时 30 分钟，超时可重领！",
-        "sheet": {"width": 1600, "height": 1275, "panels": [[32, 110, 768, 529], [800, 110, 768, 529], [32, 639, 768, 548], [800, 639, 768, 548]]},
         "dialogue": [
           [["DeepSeek娘", "这串火星文setup-code，到底干嘛用的？"]],
           [["Claude娘", "像交房临时门卡！30分钟有效，专建首位超管！"]],
@@ -70,7 +65,6 @@
       "en": {
         "title": "One-Time Setup Code",
         "summary": "Your setup-code lasts 30 minutes—expired? Just generate a fresh one!",
-        "sheet": {"width": 1600, "height": 1255, "panels": [[32, 110, 768, 519], [800, 110, 768, 519], [32, 629, 768, 538], [800, 629, 768, 538]]},
         "dialogue": [
           [["DeepSeek-chan", "What is this cryptic setup-code string even for?"]],
           [["Claude-chan", "It's a temporary move-in keycard—valid 30 minutes for the first admin!"]],
@@ -84,7 +78,6 @@
       "zh-CN": {
         "title": "用完就作废",
         "summary": "安装码建完超管即作废，加人请走管理员后台！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek娘", "抄进本子留着，忘密码或加人还能再用！"]],
           [["Claude娘", "首位超管建成瞬间永久作废，抄百遍也没用！"]],
@@ -95,7 +88,6 @@
       "en": {
         "title": "Burn After First Use",
         "summary": "Setup codes self-destruct after first admin—invite teammates in Admin!",
-        "sheet": {"width": 1600, "height": 1234, "panels": [[32, 110, 769, 525], [801, 110, 767, 525], [32, 635, 769, 511], [801, 635, 767, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "I'll save this code for adding teammates or resetting passwords later!"]],
           [["Claude-chan", "It permanently expires the second Admin #1 is created—saving it won't work!"]],
@@ -109,7 +101,6 @@
       "zh-CN": {
         "title": "首页会动的小人",
         "summary": "首页 Yume 轻反馈，闲置 45 秒打盹不挡屏！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["豆包娘", "角落会眨眼的小人是啥？能切深色和英文吗？"]],
           [["GLM娘", "右上角切语言深浅色，首页互动角色叫Yume！"]],
@@ -120,7 +111,6 @@
       "en": {
         "title": "Meet Yume on Home",
         "summary": "Yume gives gentle home-screen feedback and naps quietly after 45 seconds!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["Doubao-chan", "Who's that blinking mascot—and can I switch dark mode and English?"]],
           [["GLM-chan", "Flip language and theme up top—that friendly companion is Yume!"]],
@@ -134,7 +124,6 @@
       "zh-CN": {
         "title": "6 步开箱向导",
         "summary": "6 步向导可跳过 Git，无仓库也能几分钟先开聊！",
-        "sheet": {"width": 1600, "height": 1233, "panels": [[32, 110, 769, 555], [801, 110, 767, 555], [32, 665, 769, 480], [801, 665, 767, 480]]},
         "dialogue": [
           [["DeepSeek娘", "我连Git仓库都没准备，向导会全卡死吗？"]],
           [["GLM娘", "只是六步热身集章卡，每步都有贴心提示！"]],
@@ -145,7 +134,6 @@
       "en": {
         "title": "6-Step Starter Wizard",
         "summary": "Skip Git in the 6-step wizard and start chatting in minutes!",
-        "sheet": {"width": 1600, "height": 1224, "panels": [[32, 110, 769, 546], [801, 110, 767, 546], [32, 656, 769, 480], [801, 656, 767, 480]]},
         "dialogue": [
           [["DeepSeek-chan", "I don't even have a Git repo ready—will this wizard block me?"]],
           [["GLM-chan", "Just a quick six-step warm-up card with clear hints on every step!"]],
@@ -159,7 +147,6 @@
       "zh-CN": {
         "title": "成员能干嘛",
         "summary": "普通成员自由度拉满，仅 4 类全局管理找管理员！",
-        "sheet": {"width": 1600, "height": 1232, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 522], [800, 622, 768, 522]]},
         "dialogue": [
           [["豆包娘", "普通成员建流程改Agent，也得天天找管理员？"]],
           [["GLM娘", "想啥呢！建流程、调Agent、配凭据、看审计全行！"]],
@@ -170,7 +157,6 @@
       "en": {
         "title": "What Members Can Do",
         "summary": "Members build freely—only 4 global settings require an Admin!",
-        "sheet": {"width": 1600, "height": 1252, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 542], [800, 622, 768, 542]]},
         "dialogue": [
           [["Doubao-chan", "As a regular member, do I beg Admin just to edit workflows?"]],
           [["GLM-chan", "No way! Build workflows, tune agents, set creds, and view audits freely!"]],
@@ -184,7 +170,6 @@
       "zh-CN": {
         "title": "自备大脑粮草",
         "summary": "Grasp 是精装厨房，自备 Key 授权即刻点火！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "平台装好了，咋一发消息就躺平要凭据？"]],
           [["千问娘", "Grasp是精装厨房，不自带食材呀！"]],
@@ -195,7 +180,6 @@
       "en": {
         "title": "Bring Your Own Brain",
         "summary": "Grasp is the furnished kitchen—plug in your Key or auth to cook!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Grasp is installed—why did it stop and ask for credentials already?"]],
           [["Qwen-chan", "Grasp is a fully fitted kitchen—it doesn't pack free groceries!"]],
@@ -209,7 +193,6 @@
       "zh-CN": {
         "title": "两种授权怎么选",
         "summary": "官方会员走工具授权，第三方 Key 走通用 API！",
-        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 512], [800, 623, 768, 512]]},
         "dialogue": [
           [["豆包娘", "工具授权和通用API，小白到底点哪边？"]],
           [["GPT娘", "买Cursor、Codex、Claude会员选工具授权。"]],
@@ -220,7 +203,6 @@
       "en": {
         "title": "Picking the Right Auth",
         "summary": "Official plans use Tool Auth; third-party keys use Generic Model API!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["Doubao-chan", "Tool Auth or Generic Model API—which button do beginners pick?"]],
           [["GPT-chan", "Have Cursor, Codex, or Claude subscriptions? Pick Coding Tool Auth."]],
@@ -234,7 +216,6 @@
       "zh-CN": {
         "title": "Key 别裸奔",
         "summary": "拒绝明文贴环境变量，敏感 Key 一律锁进加密凭据库！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 510], [800, 624, 768, 510]]},
         "dialogue": [
           [["DeepSeek娘", "图省事把Key直接贴环境变量里不就完了？"]],
           [["Claude娘", "严禁裸奔！敏感Key会被拦，请进加密凭据库！"]],
@@ -245,7 +226,6 @@
       "en": {
         "title": "Never Paste Keys Plaintext",
         "summary": "Never paste keys in env vars—lock every secret inside Credentials!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 514], [800, 110, 768, 514], [32, 624, 768, 510], [800, 624, 768, 510]]},
         "dialogue": [
           [["DeepSeek-chan", "Can't I just paste my API key straight into env vars?"]],
           [["Claude-chan", "No naked keys! Sensitive keys get blocked—use the encrypted Credentials vault!"]],
@@ -259,7 +239,6 @@
       "zh-CN": {
         "title": "服务地址协议",
         "summary": "Key、地址与协议对齐，第三方模型秒通车！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "填了Key还不够，咋还要服务地址和协议？"]],
           [["Kimi娘", "Key是门卡，Base URL是门牌，协议是暗号！"]],
@@ -270,7 +249,6 @@
       "en": {
         "title": "Key, Base URL, Protocol",
         "summary": "Match API Key, Base URL, and Protocol—third-party models connect instantly!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "I pasted my key—why does it also ask for URL and protocol?"]],
           [["Kimi-chan", "Key is your badge, Base URL is the address, Protocol is the handshake!"]],
@@ -284,7 +262,6 @@
       "zh-CN": {
         "title": "产品名≠模型 ID",
         "summary": "产品名不是模型 ID，照抄官方 API 文档一字不差！",
-        "sheet": {"width": 1600, "height": 1230, "panels": [[32, 110, 769, 521], [801, 110, 767, 521], [32, 631, 769, 511], [801, 631, 767, 511]]},
         "dialogue": [
           [["DeepSeek娘", "我买的就是深度求索，填中文咋说找不到？"]],
           [["Kimi娘", "店名不是菜号！要填文档里精确英文模型ID！"]],
@@ -295,7 +272,6 @@
       "en": {
         "title": "Brand Name ≠ Model ID",
         "summary": "Brand names aren't Model IDs—copy the exact string from API docs!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "I typed the brand name—why does it say model not found?"]],
           [["Kimi-chan", "The sign isn't the dish code—use the exact Model ID from docs!"]],
@@ -309,7 +285,6 @@
       "zh-CN": {
         "title": "斜杠别乱删",
         "summary": "聚合平台模型 ID 的斜杠不可删，接口给啥照抄啥！",
-        "sheet": {"width": 1600, "height": 1248, "panels": [[32, 110, 769, 514], [801, 110, 767, 514], [32, 624, 769, 536], [801, 624, 767, 536]]},
         "dialogue": [
           [["DeepSeek娘", "带个opencode/前缀好丑，我帮它删了吧？"]],
           [["Kimi娘", "住手！聚合平台靠斜杠前分供应商、后分型号！"]],
@@ -320,7 +295,6 @@
       "en": {
         "title": "Don't Delete the Slash",
         "summary": "Keep the slash prefix in aggregator model IDs—paste exactly as given!",
-        "sheet": {"width": 1600, "height": 1238, "panels": [[32, 110, 769, 514], [801, 110, 767, 514], [32, 624, 769, 526], [801, 624, 767, 526]]},
         "dialogue": [
           [["DeepSeek-chan", "That opencode/ prefix looks messy—let me erase it cleanly?"]],
           [["Kimi-chan", "Stop! Aggregators split provider before the slash and model after it!"]],
@@ -334,7 +308,6 @@
       "zh-CN": {
         "title": "啥是「模型组」",
         "summary": "模型组把工具凭据档位打包，换模型改一卡全员生效！",
-        "sheet": {"width": 1600, "height": 1241, "panels": [[32, 110, 768, 531], [800, 110, 768, 531], [32, 641, 768, 512], [800, 641, 768, 512]]},
         "dialogue": [
           [["千问娘", "凭据模型都配了，干嘛还多打个『模型组』？"]],
           [["GLM娘", "它像配菜套餐卡，打包好让Agent一键套用！"]],
@@ -345,7 +318,6 @@
       "en": {
         "title": "What Is a Model Group?",
         "summary": "Model Groups bundle tool, key, and reasoning—update one card for all!",
-        "sheet": {"width": 1600, "height": 1231, "panels": [[32, 110, 768, 521], [800, 110, 768, 521], [32, 631, 768, 512], [800, 631, 768, 512]]},
         "dialogue": [
           [["Qwen-chan", "I already added keys and models—why make a 'Model Group' too?"]],
           [["GLM-chan", "It's a ready-to-use combo card any agent can equip in one click!"]],
@@ -359,7 +331,6 @@
       "zh-CN": {
         "title": "8 娃同台",
         "summary": "原生支持 8 大编码工具，同台混搭不被单一厂商绑死！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
         "dialogue": [
           [["DeepSeek娘", "Grasp不会只支持一两家编码工具吧？"]],
           [["Claude娘", "界面原生支持8大金刚，主流全在台！"]],
@@ -370,7 +341,6 @@
       "en": {
         "title": "Eight Tools on One Stage",
         "summary": "8 native coding tools on one stage—mix freely with zero lock-in!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Does Grasp only support one or two coding tools?"]],
           [["Claude-chan", "Eight major coding tools built right into the UI—all ready on stage!"]],
@@ -384,7 +354,6 @@
       "zh-CN": {
         "title": "Codex 自动续期",
         "summary": "Codex 自动续期，进沙箱剥离长效令牌更安全！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "没API Key只用Plus接Codex，天天重登好烦！"]],
           [["GPT娘", "设备码或贴auth.json就行，服务端自动续期！"]],
@@ -395,7 +364,6 @@
       "en": {
         "title": "Codex Auto-Refresh",
         "summary": "Codex auto-refreshes tokens and strips refresh_token before the sandbox!",
-        "sheet": {"width": 1600, "height": 1225, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 515], [800, 622, 768, 515]]},
         "dialogue": [
           [["DeepSeek-chan", "Using Plus for Codex without an API key means constant re-login?!"]],
           [["GPT-chan", "Use device login or auth.json—the server auto-refreshes it for you!"]],
@@ -409,7 +377,6 @@
       "zh-CN": {
         "title": "另 10 种适配",
         "summary": "8 大主力开箱即用，另有 10 种运行时桥接层等你接电！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["Grok娘", "宣传写另10种适配，下拉框咋找不着？"]],
           [["Gemini娘", "那10种是沙箱运行时预留的桥接适配层！"]],
@@ -420,7 +387,6 @@
       "en": {
         "title": "Ten More Bridge Adapters",
         "summary": "8 E2E-verified tools out of the box, plus 10 runtime bridge adapters!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["Grok-chan", "Your docs say ten extra adapters—why aren't they in this dropdown?"]],
           [["Gemini-chan", "Those ten live in the sandbox runtime as ready-made bridge adapters!"]],
@@ -434,7 +400,6 @@
       "zh-CN": {
         "title": "单模型也能跑",
         "summary": "一把便宜 Key 跑全链路，跳过 Git 照看预览！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek娘", "就一把便宜Key还没绑Git，只能发呆吗？"]],
           [["千问娘", "全员和Solo都能共用同一默认模型组！"]],
@@ -445,7 +410,6 @@
       "en": {
         "title": "Start With One Key",
         "summary": "One budget API key runs the whole flow—even previews without Git!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "I only have one budget key and no Git repo—am I stuck?"]],
           [["Qwen-chan", "Every agent and Solo mode can share that one default model group!"]],
@@ -459,7 +423,6 @@
       "zh-CN": {
         "title": "默认 4 人组",
         "summary": "正经流水线找默认 4 人组，临时单聊随时找 Solo！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["豆包娘", "四个英文角色加个Solo，各自都管哪一摊？"]],
           [["Claude娘", "Clarify问清、Implement写码！"], ["GLM娘", "TestReview测审、Deliver提PR！"]],
@@ -470,7 +433,6 @@
       "en": {
         "title": "Meet the Default Squad",
         "summary": "Default 4 agents run your pipeline; Solo is your anytime private tutor!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["Doubao-chan", "Four English agents plus Solo—who actually does what around here?"]],
           [["Claude-chan", "Clarify nails the spec, and Implement writes the code!"], ["GLM-chan", "TestReview checks quality, and Deliver opens your PR!"]],
@@ -484,7 +446,6 @@
       "zh-CN": {
         "title": "改配置去哪找",
         "summary": "换凭据、绑仓库、调角色，全在左下角「设置」大本营！",
-        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 513], [800, 622, 768, 513]]},
         "dialogue": [
           [["DeepSeek娘", "向导关了！换Key、绑库、改角色藏哪儿了？！"]],
           [["GLM娘", "别瞎找啦，全蹲在左下角『设置』大本营！"]],
@@ -495,7 +456,6 @@
       "en": {
         "title": "Where Settings Hide",
         "summary": "Swap keys, bind repos, or edit agents—everything lives in bottom-left Settings!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "I closed the wizard! Where did keys, repos, and agents vanish to?!"]],
           [["GLM-chan", "Stop hunting—everything lives inside bottom-left Settings HQ!"]],

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<style>
+@font-face {
+  font-family: "Grasp Comic";
+  src: url("__FONT__") format("woff2");
+  font-weight: 600;
+  font-display: block;
+}
+@font-face {
+  font-family: "Grasp Symbols";
+  src: url("__SYMBOLS__") format("woff2");
+  font-weight: 600;
+  font-display: block;
+  unicode-range: U+00F6, U+2318;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: #292237; font: 600 16px "Grasp Comic", "Grasp Symbols", sans-serif; }
+main { width: 1600px; padding: 24px 32px 22px; background: #fcf9f7; }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 36px; margin: 0 5px 17px; }
+h1 { margin: 0; font-size: 58px; line-height: 1.13; letter-spacing: .025em; }
+.series { flex-shrink: 0; color: #514561; font-size: 23px; letter-spacing: .07em; }
+figure { display: grid; align-items: start; margin: 0; }
+.panel { position: relative; overflow: hidden; isolation: isolate; }
+.extended-wall { position: absolute; top: 0; left: 0; pointer-events: none; }
+.panel:nth-child(n+3) .extended-wall { border-top: 3px solid #fcf9f7; }
+.scene { position: relative; overflow: hidden; }
+.scene img { position: absolute; display: block; max-width: none; }
+.balloon {
+  position: absolute;
+  z-index: 2;
+  isolation: isolate;
+  width: max-content;
+  margin: 0;
+  padding: 10px 21px 12px;
+  color: #2b2338;
+  font-size: 27px;
+  line-height: 1.23;
+  text-align: center;
+  text-wrap: balance;
+  line-break: strict;
+  overflow-wrap: anywhere;
+}
+html[lang="en"] .balloon { font-size: 24px; padding: 9px 20px 11px; }
+.balloon .line { display: block; white-space: nowrap; }
+.outline { position: absolute; z-index: -1; top: 0; left: 0; overflow: visible; }
+.outline path { fill: #fffefa; stroke: #31273e; stroke-width: 3; stroke-linejoin: round; }
+.portrait { position: absolute; z-index: 1; width: 70px; height: 70px; border: 3px solid #31273e; border-radius: 50%; }
+footer { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin: 18px 5px 0; }
+footer p { margin: 0; }
+.takeaway { font-size: 24px; }
+.credit { color: #5c5069; font-size: 16px; text-align: right; }
+</style>
+<main>
+  <header><h1></h1><span class="series"></span></header>
+  <figure></figure>
+  <footer><p class="takeaway"></p><p class="credit"></p></footer>
+</main>
+</html>

@@ -1,7 +1,8 @@
 name: ci-docs
 
 # Static project site (HTML) + Markdown help under docs/.
-# PR: build only. Push to main: build then publish to cocofhu/approving-pages.
+# PRs that edit comic inputs also verify their rendered editions.
+# Push to main: build then publish to cocofhu/approving-pages.
 on:
   push:
     branches: [main]
@@ -39,9 +40,10 @@ concurrency:
 jobs:
   docs:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     permissions:
       contents: read
+      pull-requests: read
     defaults:
       run:
         working-directory: docs
@@ -51,19 +53,71 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: docs/package-lock.json
+          cache-dependency-path: |
+            docs/package-lock.json
+            docs/comics/lettering/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: python3 scripts/test_comic_assets.py
-      - name: Build lightweight site
+      - run: node --test scripts/comic-editions.test.mjs
+      - uses: dorny/paths-filter@v3
+        id: scope
         if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            comics:
+              - 'docs/comics/**'
+              - 'docs/scripts/build.mjs'
+              - 'docs/scripts/comic-editions.mjs'
+              - 'docs/scripts/comic-assets.py'
+              - 'docs/scripts/comics.mjs'
+              - '.github/workflows/ci-docs.yml'
+      - name: Identify required comic editions
+        id: editions
+        if: github.event_name == 'push' || steps.scope.outputs.comics == 'true'
+        run: |
+          key="$(node scripts/comic-editions.mjs key)"
+          source="$(node -p "require('./comics/source.json').sha256")"
+          printf 'key=%s\nsource=%s\n' "$key" "$source" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v5
+        id: edition-cache
+        if: steps.editions.outputs.key != ''
+        with:
+          path: docs/.comic-assets/editions
+          key: comic-editions-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.editions.outputs.key }}
+          restore-keys: comic-editions-v2-${{ runner.os }}-${{ runner.arch }}-
+      - name: Check which comic editions need rendering
+        id: plan
+        if: steps.editions.outputs.key != ''
+        run: |
+          if [[ ! -f .comic-assets/editions/editions.json ]]; then
+            ../.github/scripts/retry-network.sh npm run comics:fetch
+          fi
+          pending="$(node scripts/comic-editions.mjs pending)"
+          echo "$pending comic editions need rendering."
+          if [[ "$pending" != 0 ]]; then
+            echo "render=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/cache/restore@v5
+        id: master-cache
+        if: steps.plan.outputs.render == 'true'
+        with:
+          path: docs/.comic-assets/grasp-comic-source-*.zip
+          key: comic-masters-v1-${{ steps.editions.outputs.source }}
+      - name: Render changed comic editions
+        if: steps.plan.outputs.render == 'true'
+        run: |
+          ../.github/scripts/retry-network.sh npm run comics:fetch-source
+          npm ci --prefix comics/lettering --no-audit --no-fund
+          npm exec --prefix comics/lettering -- playwright install --with-deps --only-shell chromium
+          npm run comics:render
+      - name: Build lightweight site
+        if: steps.editions.outputs.key == ''
         run: npm run build
         env:
           BASE_PATH: /approving-pages
-      - name: Restore comic artwork and build the complete site
-        if: github.event_name == 'push'
-        run: |
-          ../.github/scripts/retry-network.sh npm run comics:fetch
-          npm run build -- --require-comics
+      - name: Build complete site from verified comic editions
+        if: steps.editions.outputs.key != ''
+        run: npm run build -- --require-comics
         env:
           BASE_PATH: /approving-pages
       - name: Publish to approving-pages
@@ -82,3 +136,13 @@ jobs:
             exit 0
           fi
           ./.github/scripts/publish-pages.sh
+      - uses: actions/cache/save@v5
+        if: github.event_name == 'push' && steps.edition-cache.outputs.cache-hit != 'true'
+        with:
+          path: docs/.comic-assets/editions
+          key: ${{ steps.edition-cache.outputs.cache-primary-key }}
+      - uses: actions/cache/save@v5
+        if: github.event_name == 'push' && steps.plan.outputs.render == 'true' && steps.master-cache.outputs.cache-hit != 'true'
+        with:
+          path: docs/.comic-assets/grasp-comic-source-*.zip
+          key: ${{ steps.master-cache.outputs.cache-primary-key }}
