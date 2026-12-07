@@ -17,3 +17,25 @@ owns the record and archive lookup on the existing database connection.
 
 Run the registration contract with
 `go test ./internal/services -run '^TestRunSandboxRegistryAdoptsReservedRow$'`.
+
+## Isolated preview chats
+
+The preview WebSocket uses `GuestChat`. `Guest` creates, connects and closes
+the visitor's bridge chat using the existing Sandbox manager. It applies
+skills in the resident's frozen language and gives each turn temporary
+attachment storage. The Sandbox service reads the resident's home and config
+root under its existing lock and records each turn on the original owner.
+
+Run the connection, skills, attachment and attribution contracts with
+`go test ./internal/services -run 'TestOpenPreviewGuest|TestPreviewGuest'`.
+
+## Solo MCP scope
+
+`BindScope` registers the existing sandbox authorization source on the same
+MCP Host the server uses for workflow tools. Sandbox activates the Solo scope
+after creating its row and before starting the Agent. Teardown releases only
+the Solo namespace. The Solo turn reads and clears questions followed by forms
+from that same Host.
+
+Run the scope lifetime and pending ask contracts with
+`go test ./internal/services -run 'TestSandboxScopes|TestDestroyRunSandboxLeavesWorkflowMCPToEngine|TestSoloReplyKeepsQuestionsRaisedThisTurn'`.

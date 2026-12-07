@@ -166,6 +166,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		SharedAgent:       sharedAgent,
 		Dash:              services.NewDashboardService(db, workspaceSvc),
 		Sbx:               sbx,
+		SandboxGuest:      services.NewSandboxGuest(sbx),
 		Eng:               eng,
 		MCP:               host,
 		Auth:              authSvc,

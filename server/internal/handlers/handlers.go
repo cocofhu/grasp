@@ -18,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
@@ -37,6 +38,7 @@ type Handlers struct {
 	SharedAgent         *services.SharedAgentService
 	Dash                *services.DashboardService
 	Sbx                 *services.SandboxService
+	SandboxGuest        sandboxops.GuestChat
 	Changes             changesapi.Reader
 	Eng                 *engine.Engine
 	MCP                 *mcp.Host

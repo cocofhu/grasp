@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -21,14 +21,20 @@ import (
 
 func randID() string { return uuid.NewString()[:8] }
 
+type soloSandboxScope interface {
+	ActivateSolo(runID string, capabilities *models.AgentCapabilities, language lang.Tag)
+	ReleaseSolo(purpose models.SandboxPurpose, runID, reason string)
+	TakeSoloAsks(runID string) ([]models.ReactQuestion, []models.ReactForm)
+}
+
 // SandboxService owns admission, activity, recovery and cleanup for all sandbox purposes.
 // Backend differences are hidden behind the manager; capacity and idle policy are shared.
 type SandboxService struct {
-	db     *gorm.DB
-	mgr    *sandbox.Manager
-	skills *AgentService
-	host   *mcp.Host
-	ledger ledgerapi.Writer
+	db        *gorm.DB
+	mgr       *sandbox.Manager
+	skills    *AgentService
+	soloScope soloSandboxScope
+	ledger    ledgerapi.Writer
 	// shared provides workspace files, MCP servers and ordinary environment defaults.
 	shared *SharedAgentService
 
@@ -149,8 +155,7 @@ type SandboxView struct {
 	EndpointTransport string            `json:"endpointTransport,omitempty"`
 }
 
-// NewSandboxService builds the service.
-func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, host *mcp.Host, opts SandboxOptions, ledger ledgerapi.Writer) *SandboxService {
+func newSandboxState(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, opts SandboxOptions, ledger ledgerapi.Writer) *SandboxService {
 	if opts.IdleTTL <= 0 {
 		opts.IdleTTL = 6 * time.Hour
 	}
@@ -158,7 +163,7 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, 
 		opts.Max = 15
 	}
 	s := &SandboxService{
-		db: db, mgr: mgr, skills: skills, host: host, ledger: ledger,
+		db: db, mgr: mgr, skills: skills, ledger: ledger,
 		shared:               opts.SharedAgent,
 		profilesRoot:         opts.ProfilesRoot,
 		mcpEndpoint:          opts.MCPEndpoint,
@@ -179,13 +184,6 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, 
 	s.idleTTL.Store(int64(opts.IdleTTL))
 	s.max.Store(int64(opts.Max))
 	s.backupKeep.Store(1)
-	if host != nil {
-		var agents AgentGetter
-		if skills != nil {
-			agents = skills
-		}
-		host.AddScopeSource(SandboxScopes(db, agents))
-	}
 	return s
 }
 

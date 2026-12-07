@@ -127,8 +127,8 @@ func (s *SandboxService) OpenSoloSandbox(ctx context.Context, opts SoloSandboxOp
 	if err := s.createSandboxRow(row); err != nil {
 		return nil, err
 	}
-	if s.host != nil {
-		s.host.SetActiveNode(runID, "solo", agent.Capabilities.Clone(), opts.Language)
+	if s.soloScope != nil {
+		s.soloScope.ActivateSolo(runID, agent.Capabilities.Clone(), opts.Language)
 	}
 	extra := agentContainerExtra{Repos: snapshots, Language: opts.Language, Resident: true, OnEnv: opts.OnEnv, InitialChatModel: strings.TrimSpace(opts.InitialModelID), InitialChatReasoningEffort: &opts.ReasoningEffort, InitialChatServiceTier: &opts.ServiceTier}
 	id := row.ID

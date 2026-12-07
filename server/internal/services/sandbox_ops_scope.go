@@ -1,0 +1,22 @@
+package services
+
+import (
+	"github.com/cocofhu/grasp/internal/mcp"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxops"
+	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
+	"gorm.io/gorm"
+)
+
+// NewSandboxService builds the service.
+func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, host *mcp.Host, opts SandboxOptions, ledger ledgerapi.Writer) *SandboxService {
+	s := newSandboxState(db, mgr, skills, opts, ledger)
+	if host != nil {
+		var agents AgentGetter
+		if skills != nil {
+			agents = skills
+		}
+		s.soloScope = sandboxops.BindScope(host, SandboxScopes(db, agents))
+	}
+	return s
+}

@@ -572,6 +572,7 @@ func main() {
 		SharedAgent:         sharedAgentSvc,
 		Dash:                services.NewDashboardService(db, workspaceSvc),
 		Sbx:                 sbxSvc,
+		SandboxGuest:        services.NewSandboxGuest(sbxSvc),
 		Changes:             changes.Reader(),
 		Preview:             previewSvc,
 		Issues:              issueSvc,

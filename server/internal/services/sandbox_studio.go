@@ -104,7 +104,7 @@ func (s *SandboxService) ChatWithTimeout(ctx context.Context, id uint, text stri
 	defer cancel()
 	result, err := s.codexLiveTurn(chatCtx, id, func() (*sandbox.ChatResult, error) {
 		result, err := ls.acp.WithExecution(execution).ChatStream(chatCtx, text, images, onEvent)
-		recordTurnUsage(chatCtx, s.ledger, sandboxChatUsage(row), result, err)
+		recordTurnUsage(chatCtx, s.ledger, sandboxChatUsage(row.ThreadID, row.ID), result, err)
 		return result, err
 	})
 	if result == nil {
@@ -343,14 +343,11 @@ func (s *SandboxService) cleanupFailure(id uint, err error, workloadReleased boo
 	return errors.Join(err, s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(updates).Error)
 }
 
-// releaseSandboxScope frees the host's in-memory state for a namespace a Solo
-// sandbox owns once its row is gone. Workflow run namespaces belong to the
-// engine and are never released here.
+// releaseSandboxScope frees the namespace when a Solo sandbox leaves.
 func (s *SandboxService) releaseSandboxScope(purpose models.SandboxPurpose, runID, reason string) {
-	if s.host == nil || runID == "" || purpose != models.SandboxPurposeSolo {
-		return
+	if s.soloScope != nil {
+		s.soloScope.ReleaseSolo(purpose, runID, reason)
 	}
-	s.host.ReleaseRun(runID, reason)
 }
 
 // CleanupIdle saves and releases all currently idle environments.

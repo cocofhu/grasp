@@ -814,7 +814,6 @@
         "internal/sandbox/api",
         "internal/services/language.go",
         "internal/services/maintenance.go",
-        "internal/services/preview_guest.go",
         "internal/services/sandbox*.go",
         "internal/services/turn_*.go",
         "internal/services/workspace_changes.go"
@@ -833,9 +832,6 @@
       ],
       "deps": [
         "agentcatalog",
-        "artifact",
-        "chatcmd",
-        "mcp",
         "modelconfig",
         "preview",
         "runtime",
@@ -864,12 +860,21 @@
       "summary": "共用沙箱生命周期的编排与接线",
       "paths": [
         "internal/sandboxops",
-        "internal/services/sandbox_ops_log.go"
+        "internal/services/sandbox_ops_guest.go",
+        "internal/services/sandbox_ops_log.go",
+        "internal/services/sandbox_ops_scope.go"
       ],
       "tables": [],
       "deps": [
+        "agentcatalog",
+        "artifact",
+        "chatcmd",
+        "mcp",
         "runtime",
-        "sandbox"
+        "sandbox",
+        "solo",
+        "tokenledger",
+        "workflow"
       ]
     },
     "share": {
@@ -935,7 +940,6 @@
         "chatcmd",
         "chatsession",
         "history",
-        "mcp",
         "modelconfig",
         "project",
         "reference",
