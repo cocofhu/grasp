@@ -3,13 +3,10 @@ package services
 import (
 	"context"
 	"strings"
-	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
-
-	"gorm.io/gorm/clause"
 )
 
 // ReferenceScope stands in for a Solo session outside Solo: the sender, the
@@ -52,19 +49,7 @@ func (s *SoloService) PinRunReferences(runID, nodeID, userID string, refs []mode
 		return nil
 	}
 	out := s.references().Pin(context.Background(), refapi.Scope{UserID: userID}, refs)
-	rows := make([]models.RunReference, 0, len(out))
-	for i := range out {
-		out[i].UserID = userID
-		ref := out[i]
-		created := ref.CreatedAt
-		if created.IsZero() {
-			created = time.Now()
-		}
-		rows = append(rows, models.RunReference{ID: ref.ID, RunID: runID, NodeID: nodeID, UserID: userID,
-			Kind: ref.Kind, Target: ref.Target, Title: ref.Title, Anchor: ref.Anchor, CreatedAt: created})
-	}
-	// A turn restored after a restart pins again; the latest anchor wins.
-	if err := s.db.Clauses(clause.OnConflict{UpdateAll: true}).Create(&rows).Error; err != nil {
+	if err := writeRunReferenceRows(s.db, runID, nodeID, userID, out); err != nil {
 		for i := range out {
 			if (out[i].Kind == models.ReferenceKindSolo || out[i].Kind == models.ReferenceKindArtifact) && out[i].Error == "" {
 				out[i].Error = "snapshot_unavailable"

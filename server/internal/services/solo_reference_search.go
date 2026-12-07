@@ -3,29 +3,15 @@ package services
 import (
 	"context"
 	"strings"
-	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/internal/models"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
-	"github.com/cocofhu/grasp/internal/textutil"
 )
-
-const soloReferencePageSize = 20
 
 // ReferenceSearchQuery is one picker lane request. Kinds narrows the GitHub
 // issue and PR lane. Discussions and artifacts have independent lanes.
 type ReferenceSearchQuery = refapi.SearchQuery
-
-// SoloReferenceItem is a session candidate. It never carries message text.
-type SoloReferenceItem struct {
-	Kind         models.ReferenceKind `json:"kind"`
-	Target       string               `json:"target"`
-	Title        string               `json:"title"`
-	Status       models.SoloStatus    `json:"status"`
-	LastActiveAt *time.Time           `json:"lastActiveAt,omitempty"`
-}
 
 // ReferenceSearchError is a lane's failure, shown inside that lane only:
 // code, message and params read like an API error, and reason is the GitHub
@@ -61,35 +47,6 @@ func (s *SoloService) SearchLaunchReferences(ctx context.Context, user, agentNam
 		return ReferenceSearchResult{}, err
 	}
 	return s.SearchScopedReferences(ctx, refapi.Scope{UserID: user, AgentName: strings.TrimSpace(agentName), Repos: repos}, q)
-}
-
-func (s *SoloService) searchSoloReferences(scope refapi.Scope, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
-	page := max(q.Page, 1)
-	db := s.db.Model(&models.SoloSession{}).Select("id", "title", "status", "last_active_at").
-		Where("user_id = ? AND id <> ?", scope.UserID, scope.SessionID)
-	if term := strings.TrimSpace(q.Query); term != "" {
-		match := "title LIKE ? ESCAPE ?"
-		if db.Name() == gormDialectPostgres {
-			match = `title COLLATE "C" ILIKE ? ESCAPE ?`
-		}
-		db = db.Where(match, "%"+textutil.EscapeLikePattern(term)+"%", `\`)
-	}
-	var rows []models.SoloSession
-	if err := db.Order("COALESCE(last_active_at, updated_at) desc, id desc").
-		Offset((page - 1) * soloReferencePageSize).Limit(soloReferencePageSize + 1).Find(&rows).Error; err != nil {
-		return ReferenceSearchResult{}, err
-	}
-	res := ReferenceSearchResult{Lane: "solo", Source: string(referenceSearchSourceSearch)}
-	if len(rows) > soloReferencePageSize {
-		rows = rows[:soloReferencePageSize]
-		res.NextPage = page + 1
-	}
-	items := make([]SoloReferenceItem, 0, len(rows))
-	for _, r := range rows {
-		items = append(items, SoloReferenceItem{Kind: models.ReferenceKindSolo, Target: r.ID, Title: r.Title, Status: r.Status, LastActiveAt: r.LastActiveAt})
-	}
-	res.Items = items
-	return res, nil
 }
 
 func (s *SoloService) searchGitHubReferences(ctx context.Context, scope refapi.Scope, q ReferenceSearchQuery, discussion bool) ReferenceSearchResult {

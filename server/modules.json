@@ -502,7 +502,6 @@
         "internal/codexoauth",
         "internal/config",
         "internal/conversationwire",
-        "internal/conversationwire/staging",
         "internal/crypto",
         "internal/database",
         "internal/enumguard",
@@ -593,7 +592,6 @@
       "paths": [
         "internal/reference",
         "internal/reference/api",
-        "internal/reference/contract",
         "internal/reference/source/artifact",
         "internal/reference/source/githubdiscussion",
         "internal/reference/source/githubissue",
@@ -844,6 +842,7 @@
       "paths": [
         "internal/services/service_tier.go",
         "internal/services/solo*.go",
+        "internal/services/solo_reference_rows.go",
         "internal/solo/workspaceowner"
       ],
       "routes": [

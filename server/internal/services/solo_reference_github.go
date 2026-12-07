@@ -24,6 +24,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
@@ -766,28 +767,21 @@ func githubReferenceCommands(l lang.Tag, ref models.MessageReference) string {
 		return ""
 	}
 	repo := t.Owner + "/" + t.Repo
-	if ref.Kind == models.ReferenceKindGitHubDiscussion {
+	presentation := refapi.GitHubPresentationFor(ref.Kind)
+	if presentation.Discussion {
 		return githubDiscussionCommand(t)
 	}
 	target := prompts.Args{"Number": t.Number, "Repo": repo}
-	if ref.Kind == models.ReferenceKindGitHubPR {
-		return prompts.Text(l, prompts.ReferenceGitHubPRCommands, target)
-	}
-	return prompts.Text(l, prompts.ReferenceGitHubIssueCommands, target)
+	return prompts.Text(l, presentation.Commands, target)
 }
 
 func renderGitHubReference(l lang.Tag, ref models.MessageReference) string {
-	label := "issue"
-	switch ref.Kind {
-	case models.ReferenceKindGitHubPR:
-		label = "PR"
-	case models.ReferenceKindGitHubDiscussion:
-		label = "Discussion"
-	} //exhaustive:ignore Only PRs and discussions override the default issue label.
+	presentation := refapi.GitHubPresentationFor(ref.Kind)
+	label := presentation.Label
 	commands := githubReferenceCommands(l, ref)
 	if ref.Access == models.ReferenceAccessDenied {
 		warning := prompts.Text(l, prompts.ReferenceGitHubDenied, prompts.Args{"Label": label, "Target": ref.Target, "Error": githubDeniedReason(l, ref.Error)})
-		if ref.Kind == models.ReferenceKindGitHubDiscussion {
+		if presentation.Discussion {
 			return warning + prompts.Text(l, prompts.ReferenceGitHubTryPublic, prompts.Args{"Commands": commands})
 		}
 		return warning
@@ -812,8 +806,5 @@ func githubDeniedReason(l lang.Tag, reason string) string {
 
 func githubReferenceHint(l lang.Tag, ref models.MessageReference) string {
 	commands := prompts.Args{"Commands": githubReferenceCommands(l, ref)}
-	if ref.Kind == models.ReferenceKindGitHubDiscussion {
-		return prompts.Text(l, prompts.ReferenceGitHubDiscussionHint, commands)
-	}
-	return prompts.Text(l, prompts.ReferenceGitHubHint, commands)
+	return prompts.Text(l, refapi.GitHubPresentationFor(ref.Kind).Hint, commands)
 }

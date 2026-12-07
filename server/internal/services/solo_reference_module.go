@@ -11,13 +11,6 @@ import (
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
 
-func referenceScopeOf(row *models.SoloSession) refapi.Scope {
-	if row == nil {
-		return refapi.Scope{}
-	}
-	return refapi.Scope{SessionID: row.ID, UserID: row.UserID, AgentName: row.AgentName, Repos: row.Repos}
-}
-
 func (s *SoloService) references() *reference.Module {
 	if s.referenceSources != nil {
 		return s.referenceSources
@@ -47,9 +40,9 @@ func newReferenceModule(solo *SoloService, history *ConversationHistoryService) 
 			},
 			PinReference: solo.pinSoloReference,
 		},
-		Issue:      solo.githubReferenceActions(models.ReferenceKindGitHubIssue, false),
-		Pull:       solo.githubReferenceActions(models.ReferenceKindGitHubPR, false),
-		Discussion: solo.githubReferenceActions(models.ReferenceKindGitHubDiscussion, true),
+		Issue:      solo.githubReferenceActions(models.ReferenceKindGitHubIssue),
+		Pull:       solo.githubReferenceActions(models.ReferenceKindGitHubPR),
+		Discussion: solo.githubReferenceActions(models.ReferenceKindGitHubDiscussion),
 		Artifact: refapi.Actions{
 			SearchPage: func(ctx context.Context, _ refapi.Scope, q refapi.SearchQuery) (conversationwire.SearchResult, error) {
 				return solo.searchArtifactReferences(ctx, q)
@@ -65,7 +58,8 @@ func newReferenceModule(solo *SoloService, history *ConversationHistoryService) 
 	})
 }
 
-func (s *SoloService) githubReferenceActions(kind models.ReferenceKind, discussion bool) refapi.Actions {
+func (s *SoloService) githubReferenceActions(kind models.ReferenceKind) refapi.Actions {
+	discussion := refapi.GitHubPresentationFor(kind).Discussion
 	return refapi.Actions{
 		SearchPage: func(ctx context.Context, scope refapi.Scope, q refapi.SearchQuery) (conversationwire.SearchResult, error) {
 			return s.searchGitHubReferences(ctx, scope, q, discussion), nil
