@@ -19,6 +19,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
@@ -54,7 +55,7 @@ func (h *Handlers) SandboxLog(c *gin.Context) {
 		writeSandboxLogErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"content": content, "live": live, "found": true})
+	c.JSON(http.StatusOK, sandboxapi.LogView{Content: content, Live: live, Found: true})
 }
 
 // RunNodeSandbox returns the sandbox for a workflow run's node.
@@ -127,7 +128,7 @@ func (h *Handlers) GetSandbox(c *gin.Context) {
 		writeErrorStatus(c, http.StatusNotFound, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, v.PublicView())
 }
 
 // SandboxCapacity reports the same global admission count used by create and resume.

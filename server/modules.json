@@ -335,6 +335,7 @@
         "run",
         "runtime",
         "sandbox",
+        "sandboxops",
         "share",
         "solo",
         "soloflow",
@@ -862,7 +863,8 @@
       "context": "沙箱与执行",
       "summary": "共用沙箱生命周期的编排与接线",
       "paths": [
-        "internal/sandboxops"
+        "internal/sandboxops",
+        "internal/services/sandbox_ops_log.go"
       ],
       "tables": [],
       "deps": [

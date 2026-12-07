@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 	"github.com/rs/zerolog/log"
@@ -339,7 +340,7 @@ func (s *SandboxService) EnsureRunningByName(ctx context.Context, name string) e
 // Container statuses are filled from a single batch docker ps (ListStatuses)
 // instead of N serial inspects. If Docker is unavailable, every row gets
 // ContainerStatus "unknown" and the list still succeeds (HTTP 200).
-func (s *SandboxService) List(ctx context.Context) ([]SandboxView, error) {
+func (s *SandboxService) List(ctx context.Context) ([]sandboxapi.View, error) {
 	var rows []models.Sandbox
 	if err := s.db.Order("created_at desc").Find(&rows).Error; err != nil {
 		return nil, err
@@ -348,9 +349,9 @@ func (s *SandboxService) List(ctx context.Context) ([]SandboxView, error) {
 	if dockerErr != nil {
 		log.Warn().Err(dockerErr).Msg("sandbox list: batch docker ps failed; container status unknown")
 	}
-	out := make([]SandboxView, 0, len(rows))
+	out := make([]sandboxapi.View, 0, len(rows))
 	for i := range rows {
-		out = append(out, s.viewWithStatus(ctx, &rows[i], statusMap, dockerErr != nil))
+		out = append(out, s.viewWithStatus(ctx, &rows[i], statusMap, dockerErr != nil).PublicView())
 	}
 	return out, nil
 }
@@ -386,6 +387,20 @@ func (s *SandboxService) GetView(ctx context.Context, id uint) (*SandboxView, er
 		}
 	}
 	return &v, nil
+}
+
+// PublicView projects the public fields of the sandbox record and its live status.
+func (v SandboxView) PublicView() sandboxapi.View {
+	return sandboxapi.View{
+		ID: v.ID, Name: v.Name, Profile: v.Profile, Purpose: string(v.Purpose), Status: string(v.Status),
+		RepoURL: v.RepoURL, RunID: v.RunID, WorkflowID: v.WorkflowID, WorkflowName: v.WorkflowName,
+		NodeID: v.NodeID, ThreadID: v.ThreadID, Shared: v.Shared, Error: v.Error,
+		LastActiveAt: v.LastActiveAt, ModelActiveAt: v.ModelActiveAt, RecoveryKind: string(v.RecoveryKind),
+		CleanupPending: v.CleanupPending, DestroyAt: v.DestroyAt, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+		ContainerStatus: string(v.ContainerStatus), Busy: v.Busy, Connected: v.Connected,
+		HasCodeServer: v.HasCodeServer, HasACP: v.HasACP, Password: v.Password,
+		Endpoints: v.Endpoints, EndpointTransport: v.EndpointTransport,
+	}
 }
 
 // WaitReady polls a sandbox until it runs, reporting each status (pulling,
