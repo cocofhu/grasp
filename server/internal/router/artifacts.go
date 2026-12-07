@@ -2,7 +2,7 @@ package router
 
 import (
 	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
-	artifactHTTP "github.com/cocofhu/grasp/internal/handlers"
+	artifactHTTP "github.com/cocofhu/grasp/internal/artifact/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
