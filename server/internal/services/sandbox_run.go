@@ -20,7 +20,7 @@ import (
 // ErrSandboxAbsent means this run node has no sandbox row, or the container is
 // not running and the row is not still creating or pulling. Handlers answer
 // HTTP 200 with found:false so the browser does not log a failed fetch.
-var ErrSandboxAbsent = errors.New("not found")
+var ErrSandboxAbsent = sandboxapi.ErrSandboxAbsent
 
 // BeginRunRegistration records a per-run node sandbox as "creating" BEFORE the (slow)
 // gateway provisioning completes, so it shows up in the sandbox list and the

@@ -862,6 +862,7 @@
       "paths": [
         "internal/sandboxops",
         "internal/services/sandbox_ops_codex.go",
+        "internal/services/sandbox_ops_desktop.go",
         "internal/services/sandbox_ops_guest.go",
         "internal/services/sandbox_ops_launch.go",
         "internal/services/sandbox_ops_log.go",

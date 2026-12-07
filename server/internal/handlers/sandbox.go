@@ -20,7 +20,6 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -68,8 +67,8 @@ func (h *Handlers) RunNodeSandbox(c *gin.Context) {
 	nodeID := c.Param("nodeId")
 	v, err := h.Sbx.SandboxViewForRunNode(c.Request.Context(), runID, nodeID)
 	if err != nil {
-		if errors.Is(err, services.ErrSandboxAbsent) {
-			c.JSON(http.StatusOK, gin.H{"found": false})
+		if errors.Is(err, sandboxapi.ErrSandboxAbsent) {
+			c.JSON(http.StatusOK, sandboxapi.RunNodeAbsent{})
 			return
 		}
 		writeError(c, err)
@@ -90,7 +89,7 @@ func (h *Handlers) NodeSandboxLog(c *gin.Context) {
 		writeSandboxLogErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"content": content, "live": live, "found": true})
+	c.JSON(http.StatusOK, sandboxapi.LogView{Content: content, Live: live, Found: true})
 }
 
 // writeSandboxLogErr distinguishes "no log source" from control-plane read
@@ -98,7 +97,7 @@ func (h *Handlers) NodeSandboxLog(c *gin.Context) {
 // treating a logs read error as a global API outage.
 func writeSandboxLogErr(c *gin.Context, err error) {
 	if isSandboxLogNoSource(err) {
-		c.JSON(http.StatusOK, gin.H{"content": "", "live": false, "found": false})
+		c.JSON(http.StatusOK, sandboxapi.LogView{})
 		return
 	}
 	_ = c.Error(err)
