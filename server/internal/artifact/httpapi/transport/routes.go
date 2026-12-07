@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -16,7 +17,7 @@ import (
 
 // Config binds the existing HTTP writers and dependencies to the artifact routes.
 type Config struct {
-	Artifacts func() *services.ArtifactService
+	Artifacts func() api.Service
 	Run       func(string) (models.Run, bool)
 	Save      func(runID, name, content, ifMatch, actor string) (*engine.RunArtifactSaveResult, error)
 	Actor     func(*gin.Context) services.AuditActor
@@ -35,10 +36,11 @@ type Config struct {
 }
 
 // ServeOpenedArtifact writes the same file response for every artifact entry point.
-func ServeOpenedArtifact(c *gin.Context, file services.ArtifactFile, download bool) {
+func ServeOpenedArtifact(c *gin.Context, file api.File, download bool) {
 	disposition := "inline"
 	media := file.MimeType
-	if download && file.Artifact.MimeType == "" && file.Artifact.Kind != models.ArtifactKindImage {
+	kind := models.ArtifactKind(file.Artifact.Kind)
+	if download && file.Artifact.MimeType == "" && kind != models.ArtifactKindImage {
 		media = "application/octet-stream"
 	}
 	safeInline := media == "image/png" || media == "image/jpeg" || media == "image/webp" || media == "image/gif" || media == "application/pdf" || strings.HasPrefix(media, "video/") || strings.HasPrefix(media, "audio/") || media == "text/plain"

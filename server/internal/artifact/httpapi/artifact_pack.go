@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -46,7 +47,7 @@ func (h *artifactRoutes) PackRunArtifacts(c *gin.Context) {
 		return
 	}
 	defer func() { _ = archive.Close(); _ = os.Remove(archive.Name()) }()
-	arts := h.Artifacts().ByRun(runID)
+	arts := h.Artifacts().ByRun(c.Request.Context(), runID)
 	err = h.writeRunArtifactsZIP(c, archive, dirName, arts)
 	if err != nil {
 		_ = c.Error(err)
@@ -64,7 +65,7 @@ func (h *artifactRoutes) PackRunArtifacts(c *gin.Context) {
 	http.ServeContent(c.Writer, c.Request, downloadName, run.StartedAt, archive)
 }
 
-func (h *artifactRoutes) writeRunArtifactsZIP(c *gin.Context, dest io.Writer, dir string, arts []models.Artifact) error {
+func (h *artifactRoutes) writeRunArtifactsZIP(c *gin.Context, dest io.Writer, dir string, arts []api.Artifact) error {
 	zw := zip.NewWriter(dest)
 	used := map[string]int{}
 	for _, a := range arts {
@@ -72,7 +73,7 @@ func (h *artifactRoutes) writeRunArtifactsZIP(c *gin.Context, dest io.Writer, di
 			_ = zw.Close()
 			return err
 		}
-		file, err := h.Artifacts().OpenFile(c.Request.Context(), a.ID, a.Revision)
+		file, err := h.Artifacts().OpenFile(c.Request.Context(), api.FileRef{ID: a.ID, Revision: a.Revision})
 		if err != nil {
 			_ = zw.Close()
 			return err
@@ -84,7 +85,8 @@ func (h *artifactRoutes) writeRunArtifactsZIP(c *gin.Context, dest io.Writer, di
 		}
 		used[base]++
 		header := &zip.FileHeader{Name: safeZipEntry(dir, name), Method: zip.Deflate}
-		if a.Kind == models.ArtifactKindVideo || a.Kind == models.ArtifactKindAudio || a.Kind == models.ArtifactKindImage || a.Kind == models.ArtifactKindFile {
+		kind := models.ArtifactKind(a.Kind)
+		if kind == models.ArtifactKindVideo || kind == models.ArtifactKindAudio || kind == models.ArtifactKindImage || kind == models.ArtifactKindFile {
 			header.Method = zip.Store
 		}
 		member, err := zw.CreateHeader(header)

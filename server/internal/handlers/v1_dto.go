@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -30,7 +31,7 @@ func v1StartRunDTO(r models.Run) gin.H {
 }
 
 // v1ArtifactDTO shapes one artifact for external /v1 API.
-func v1ArtifactDTO(a models.Artifact) gin.H {
+func v1ArtifactDTO(a api.Artifact) gin.H {
 	return gin.H{
 		"artifact_id": a.ID,
 		"name":        a.Name,

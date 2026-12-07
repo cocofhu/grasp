@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/textutil"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -30,19 +31,12 @@ func visibleArtifactName(name string) bool {
 	return !mcp.IsFeedbackArtifactName(name)
 }
 
-func ExcludeHiddenArtifacts(db *gorm.DB, column string) *gorm.DB {
+func excludeHiddenArtifacts(db *gorm.DB, column string) *gorm.DB {
 	match := " NOT LIKE ?"
 	if db.Name() == string(config.DatabaseDriverPostgres) {
 		match = ` COLLATE "C" NOT ILIKE ?`
 	}
 	return db.Where(column+" <> ? AND "+column+match, mcp.FeedbackIndexArtifactName, mcp.FeedbackArtifactPrefix+"%")
-}
-
-func EscapeLikePattern(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `%`, `\%`)
-	s = strings.ReplaceAll(s, `_`, `\_`)
-	return s
 }
 
 // ArtifactService persists run products and implements mcp.Store so the
@@ -71,6 +65,11 @@ var (
 
 // Save persists (or replaces) an artifact within a run namespace.
 func (s *ArtifactService) Save(runID, nodeID, name, kind, content string) (string, error) {
+	return s.SaveWithContext(context.Background(), runID, nodeID, name, kind, content)
+}
+
+// SaveWithContext updates an artifact while retaining the store transaction's lifetime.
+func (s *ArtifactService) SaveWithContext(ctx context.Context, runID, nodeID, name, kind, content string) (string, error) {
 	var id string
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		if err := lockArtifactNamespace(tx, runID); err != nil {
@@ -78,13 +77,13 @@ func (s *ArtifactService) Save(runID, nodeID, name, kind, content string) (strin
 		}
 		writer := &ArtifactService{db: tx, maxFileBytes: s.maxFileBytes}
 		var err error
-		id, err = writer.save(runID, nodeID, name, models.ArtifactKind(kind), content)
+		id, err = writer.save(ctx, runID, nodeID, name, models.ArtifactKind(kind), content)
 		return err
 	})
 	return id, err
 }
 
-func (s *ArtifactService) save(runID, nodeID, name string, kind models.ArtifactKind, content string) (string, error) {
+func (s *ArtifactService) save(ctx context.Context, runID, nodeID, name string, kind models.ArtifactKind, content string) (string, error) {
 	now := time.Now()
 	// Replace an existing same-named artifact within the run (idempotent writes).
 	var existing models.Artifact
@@ -105,7 +104,7 @@ func (s *ArtifactService) save(runID, nodeID, name string, kind models.ArtifactK
 			if existing.PathRef != "" {
 				ver.Content = existing.PathRef
 			}
-			if err := s.db.WithContext(filestore.WithReferences(context.Background())).Create(&ver).Error; err != nil {
+			if err := s.db.WithContext(filestore.WithSharedReferences(ctx)).Create(&ver).Error; err != nil {
 				return "", err
 			}
 			existing.Revision++
@@ -161,7 +160,7 @@ func (s *ArtifactService) Get(runID, name string) (string, bool) {
 // Revision, which is how a later execution detects its own write.
 func (s *ArtifactService) Stamps(runID string) []mcp.ArtifactStamp {
 	var arts []models.Artifact
-	ExcludeHiddenArtifacts(s.db.Select("name", "node_id", "revision").Where("run_id = ?", runID), "name").Find(&arts)
+	excludeHiddenArtifacts(s.db.Select("name", "node_id", "revision").Where("run_id = ?", runID), "name").Find(&arts)
 	out := make([]mcp.ArtifactStamp, 0, len(arts))
 	for _, a := range arts {
 		out = append(out, mcp.ArtifactStamp{Name: a.Name, Node: a.NodeID, Revision: a.Revision})
@@ -172,7 +171,7 @@ func (s *ArtifactService) Stamps(runID string) []mcp.ArtifactStamp {
 // List returns the run's artifact metadata (scoped to the run only).
 func (s *ArtifactService) List(runID string) []mcp.ArtifactInfo {
 	var arts []models.Artifact
-	ExcludeHiddenArtifacts(s.db.Where("run_id = ?", runID), "name").Find(&arts)
+	excludeHiddenArtifacts(s.db.Where("run_id = ?", runID), "name").Find(&arts)
 	out := make([]mcp.ArtifactInfo, 0, len(arts))
 	for _, a := range arts {
 		out = append(out, mcp.ArtifactInfo{Name: a.Name, Node: a.NodeID, Size: a.SizeBytes})
@@ -204,14 +203,14 @@ var _ mcp.ArtifactDeleter = (*ArtifactService)(nil)
 // ByRun returns artifact records for a run (for the API). Content is omitted.
 func (s *ArtifactService) ByRun(runID string) []models.Artifact {
 	var arts []models.Artifact
-	ExcludeHiddenArtifacts(s.db.Where("run_id = ?", runID), "name").Omit("Content").Order("created_at").Find(&arts)
+	excludeHiddenArtifacts(s.db.Where("run_id = ?", runID), "name").Omit("Content").Order("created_at").Find(&arts)
 	return arts
 }
 
 // ByRunWithContent returns all artifacts for a run including Content (for pack/download).
 func (s *ArtifactService) ByRunWithContent(runID string) []models.Artifact {
 	var arts []models.Artifact
-	ExcludeHiddenArtifacts(s.db.Where("run_id = ?", runID), "name").Order("created_at").Find(&arts)
+	excludeHiddenArtifacts(s.db.Where("run_id = ?", runID), "name").Order("created_at").Find(&arts)
 	return arts
 }
 
@@ -231,7 +230,7 @@ func (s *ArtifactService) DeleteForRuns(runIDs ...string) error {
 // artifacts (Agent test / session runs) and is exclusive with WorkflowID.
 type ArtifactFilter = api.Filter
 
-func (s *ArtifactService) AllQuery(f ArtifactFilter) *gorm.DB {
+func (s *ArtifactService) allQuery(f ArtifactFilter) *gorm.DB {
 	query := s.db.Table("artifacts").
 		Select(`artifacts.id, artifacts.run_id, artifacts.node_id, artifacts.workflow_id, artifacts.workflow_name,
 			artifacts.name, artifacts.kind, artifacts.size_bytes, artifacts.created_at, artifacts.updated_at, artifacts.revision,
@@ -244,7 +243,7 @@ func (s *ArtifactService) AllQuery(f ArtifactFilter) *gorm.DB {
 		query = query.Where("artifacts.workflow_id = ?", f.WorkflowID)
 	}
 	if q := strings.TrimSpace(f.Q); q != "" {
-		pattern := "%" + strings.ToLower(EscapeLikePattern(q)) + "%"
+		pattern := "%" + strings.ToLower(textutil.EscapeLikePattern(q)) + "%"
 		like := " LIKE ? ESCAPE '\\'"
 		collation := ""
 		if s.db.Name() == string(config.DatabaseDriverPostgres) {
@@ -258,20 +257,20 @@ func (s *ArtifactService) AllQuery(f ArtifactFilter) *gorm.DB {
 			pattern, pattern, pattern,
 		)
 	}
-	return ExcludeHiddenArtifacts(query, "artifacts.name")
+	return excludeHiddenArtifacts(query, "artifacts.name")
 }
 
 // BySession retains imported files across sandbox generations. The caller
 // must first authorize the stable Solo session, including stopped sessions.
 func (s *ArtifactService) BySession(id string) []models.Artifact {
 	var rows []models.Artifact
-	s.AllQuery(ArtifactFilter{}).Where("artifacts.session_id = ?", id).Order("artifacts.created_at").Scan(&rows)
+	s.allQuery(ArtifactFilter{}).Where("artifacts.session_id = ?", id).Order("artifacts.created_at").Scan(&rows)
 	return rows
 }
 
 // AllPage returns a page of artifacts plus total count.
 func (s *ArtifactService) AllPage(f ArtifactFilter, page, pageSize int) ([]models.Artifact, int64) {
-	base := s.AllQuery(f)
+	base := s.allQuery(f)
 	var total int64
 	base.Count(&total)
 	var arts []models.Artifact
@@ -286,7 +285,7 @@ func (s *ArtifactService) AllPage(f ArtifactFilter, page, pageSize int) ([]model
 // a search hit returns the whole Run.
 func (s *ArtifactService) AllPageByRun(f ArtifactFilter, page, pageSize int) ([]models.Artifact, int64) {
 	var total int64
-	s.AllQuery(f).Distinct("artifacts.run_id").Count(&total)
+	s.allQuery(f).Distinct("artifacts.run_id").Count(&total)
 	if total == 0 || pageSize <= 0 {
 		return []models.Artifact{}, total
 	}
@@ -299,7 +298,7 @@ func (s *ArtifactService) AllPageByRun(f ArtifactFilter, page, pageSize int) ([]
 		RunID string `gorm:"column:run_id"`
 	}
 	var rows []runIDRow
-	s.AllQuery(f).
+	s.allQuery(f).
 		Select("artifacts.run_id as run_id, MAX(artifacts.created_at) as latest_at").
 		Group("artifacts.run_id").
 		Order("latest_at DESC").
@@ -318,7 +317,7 @@ func (s *ArtifactService) AllPageByRun(f ArtifactFilter, page, pageSize int) ([]
 	expand := f
 	expand.Q = ""
 	var arts []models.Artifact
-	s.AllQuery(expand).
+	s.allQuery(expand).
 		Where("artifacts.run_id IN ?", runIDs).
 		Order("artifacts.created_at DESC").
 		Scan(&arts)
@@ -338,7 +337,7 @@ func (s *ArtifactService) Tree() (ArtifactTree, error) {
 			COALESCE(MAX(workflow_defs.name), MAX(artifacts.workflow_name), '') AS workflow_name,
 			COUNT(*) AS count`).
 		Joins("LEFT JOIN workflow_defs ON workflow_defs.id = artifacts.workflow_id")
-	err := ExcludeHiddenArtifacts(query, "artifacts.name").
+	err := excludeHiddenArtifacts(query, "artifacts.name").
 		Group("COALESCE(artifacts.workflow_id, '')").
 		Order("workflow_name").
 		Scan(&buckets).Error

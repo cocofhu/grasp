@@ -16,10 +16,8 @@ type Reads struct {
 
 func (q Reads) RunRecord(ctx context.Context, runID, name string) (api.Artifact, bool) {
 	var row models.Artifact
-	if err := q.DB.WithContext(ctx).Where("run_id = ? AND name = ?", runID, name).First(&row).Error; err != nil {
-		return api.Artifact{}, false
-	}
-	return ToArtifact(row), true
+	err := q.DB.WithContext(ctx).Where("run_id = ? AND name = ?", runID, name).First(&row).Error
+	return ToArtifact(row), err == nil
 }
 
 func (q Reads) VisitDeliveries(ctx context.Context, runID, nodeID string, iteration int) ([]api.DeliveryRecord, error) {
@@ -66,4 +64,16 @@ func ToAttachment(row models.ArtifactAttachment) api.Attachment {
 		ArtifactID: row.ArtifactID, Revision: row.Revision, Name: row.Name, Kind: string(row.Kind),
 		MimeType: row.MimeType, SizeBytes: row.SizeBytes, Caption: row.Caption,
 	}
+}
+
+// LookupArtifact preserves the optional metadata capability of the legacy store.
+func (s *ArtifactService) LookupArtifact(runID, name string) (api.Artifact, bool) {
+	row, ok := s.GetRecord(runID, name)
+	return ToArtifact(row), ok
+}
+
+// LookupArtifactByID reads the metadata needed to authorize delivery.
+func (s *ArtifactService) LookupArtifactByID(id string) (api.Artifact, bool) {
+	row, ok := s.GetByID(id)
+	return ToArtifact(row), ok
 }

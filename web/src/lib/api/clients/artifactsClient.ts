@@ -1,5 +1,5 @@
 import { apiErrorText, readErrorBody, responseError } from '../apiErrors'
-import type { Artifact, ArtifactTree } from '../../shared/types'
+import type { Artifact } from '../../shared/types'
 import { acceptLanguage, i18n } from '../../shared/i18n'
 import {
   isDraining,
@@ -8,7 +8,7 @@ import {
   shutdownState,
 } from '../../composables/useShutdownState'
 import { apiState, BASE, blobContentUrl, origin, redirectToLogin, req } from '../httpCore'
-import type { PaginatedResponse } from '../apiTypes'
+import type { ArtifactTree, PaginatedResponse } from '../apiTypes'
 
 function filenameFromContentDisposition(header: string | null, fallback: string): string {
   if (!header) return fallback

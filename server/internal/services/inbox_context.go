@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -122,7 +123,7 @@ func GateUpstreamNodeIDs(gateNode *models.Node) []string {
 // inbox item: always the current node, plus any upstream ids parseable from the
 // node's config (nodes.*.outputs / artifact()). Research post-run review with
 // no template refs therefore degrades to the current node only.
-func ClarifySlimNodeIDs(node *models.Node, currentNodeID string, artifacts []models.Artifact) []string {
+func ClarifySlimNodeIDs(node *models.Node, currentNodeID string, artifacts []api.Artifact) []string {
 	seen := map[string]bool{}
 	var out []string
 	add := func(id string) {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/artifact/httpapi"
 	"github.com/cocofhu/grasp/internal/auth/apikey"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/handlers"
@@ -216,7 +217,7 @@ func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Eng
 		api.PATCH("/runs/:id/title", h.UpdateRunTitle)
 		api.PUT("/runs/:id/keep-alive", h.SetRunKeepAlive)
 		api.GET("/runs/:id/variables", h.RunVariables)
-		registerRunArtifacts(api, h.ArtifactRouteConfig())
+		httpapi.RegisterRunArtifacts(api, h.ArtifactRouteConfig())
 		api.GET("/runs/:id/logs/export", h.ExportRunLogs)
 		api.GET("/runs/:id/llm-transcript", h.RunLlmTranscript)
 		api.GET("/runs/:id/nodes/:nodeId/events", h.NodeEvents)
@@ -252,7 +253,7 @@ func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Eng
 		api.GET("/runs/:id/events", h.RunEvents)
 
 		api.GET("/pending-nodes", h.ListGates)
-		registerArtifactCatalog(api, h.ArtifactRouteConfig())
+		httpapi.RegisterArtifactCatalog(api, h.ArtifactRouteConfig())
 		api.GET("/blobs/:id", h.GetBlob)
 		api.HEAD("/blobs/:id", h.GetBlob)
 

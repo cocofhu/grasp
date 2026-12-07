@@ -725,7 +725,7 @@ func (h *Handlers) publicReviewArtifacts(lookup *gateshare.LookupResult) (visual
 		if name == "" {
 			continue
 		}
-		a, ok := h.Arts.GetRecord(lookup.Link.RunID, name)
+		a, ok := h.Arts.GetRecord(context.Background(), lookup.Link.RunID, name)
 		if !ok || a.PrivateFile {
 			continue
 		}
@@ -855,7 +855,7 @@ func (h *Handlers) publicUpstreamArtifact(runID, primaryName string) (name, cont
 	if strings.EqualFold(strings.TrimSpace(primaryName), upstreamName) {
 		return "", ""
 	}
-	a, ok := h.Arts.GetRecord(runID, upstreamName)
+	a, ok := h.Arts.GetRecord(context.Background(), runID, upstreamName)
 	if !ok || a.PrivateFile || strings.TrimSpace(a.Content) == "" {
 		return "", ""
 	}
@@ -874,7 +874,7 @@ func (h *Handlers) publicGateArtifacts(lookup *gateshare.LookupResult) (visualHT
 		return "", "", ""
 	}
 	for _, it := range items {
-		a, ok := h.Arts.GetRecord(lookup.Link.RunID, it.Name)
+		a, ok := h.Arts.GetRecord(context.Background(), lookup.Link.RunID, it.Name)
 		if !ok || a.PrivateFile {
 			continue
 		}

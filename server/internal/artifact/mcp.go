@@ -35,12 +35,7 @@ func (s mcpStore) List(runID string) []mcp.ArtifactInfo {
 }
 
 func (s mcpStore) Stamps(runID string) []mcp.ArtifactStamp {
-	stamps := s.service.Stamps(context.Background(), runID)
-	out := make([]mcp.ArtifactStamp, len(stamps))
-	for i, stamp := range stamps {
-		out[i] = mcp.ArtifactStamp(stamp)
-	}
-	return out
+	return s.service.Stamps(context.Background(), runID)
 }
 
 func (s mcpStore) Delete(runID, name string) error {

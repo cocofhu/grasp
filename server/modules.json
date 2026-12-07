@@ -46,8 +46,7 @@
         "internal/services/artifact*.go",
         "internal/artifact",
         "internal/artifact/api",
-        "internal/artifact/internal/app",
-        "internal/artifact/internal/compat"
+        "internal/artifact/internal/app"
       ],
       "routes": [
         "/api/artifacts",
@@ -303,6 +302,7 @@
       ],
       "tables": [],
       "deps": [
+        "artifact",
         "run",
         "workflow"
       ]
@@ -320,6 +320,7 @@
       ],
       "tables": [],
       "deps": [
+        "artifact",
         "pagebridge"
       ]
     },
@@ -828,6 +829,7 @@
       "context": "",
       "summary": "测试专用的数据库、认证及模块辅助代码",
       "paths": [
+        "internal/artifact/artifacttest",
         "internal/authtest",
         "internal/databasetest",
         "internal/mcp/mcptest",

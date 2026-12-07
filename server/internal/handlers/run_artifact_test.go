@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -57,7 +58,7 @@ func TestSaveRunArtifactHTTP(t *testing.T) {
 		StartedAt: now, CreatedAt: now,
 	})
 	h.db.Create(&models.StateRun{RunID: runID, NodeID: "research", NodeType: "agent", Iteration: 1, Status: "failed"})
-	if _, err := h.h.Arts.Save(runID, "research", "notes.md", "markdown", "v1"); err != nil {
+	if _, err := h.h.Arts.Save(context.Background(), runID, "research", "notes.md", "markdown", "v1"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -118,7 +119,7 @@ func TestSaveRunArtifactHTTP(t *testing.T) {
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("missing: %d %s", w.Code, w.Body.String())
 	}
-	if _, err := h.h.Arts.Save(runID, "research", "plan.json", "json", `{"goals":[{"id":"g1","title":"A"}]}`); err != nil {
+	if _, err := h.h.Arts.Save(context.Background(), runID, "research", "plan.json", "json", `{"goals":[{"id":"g1","title":"A"}]}`); err != nil {
 		t.Fatal(err)
 	}
 	w = h.putArtifact(runID, "plan.json", `{"goals":[]}`, "", true)

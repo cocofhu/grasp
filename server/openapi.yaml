@@ -274,6 +274,554 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /artifacts/tree:
+    get:
+      operationId: getArtifactTree
+      tags: [artifact]
+      summary: Count artifacts by workflow
+      security:
+        - WorkspaceSession: []
+      responses:
+        '200':
+          description: Workflow buckets in name order with a separate count for artifacts without a workflow
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtifactTree' }
+        '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+        '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+        '500': { $ref: '#/components/responses/ArtifactRequestFailed' }
+  /artifacts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ArtifactID'
+    delete:
+      operationId: deleteArtifact
+      tags: [artifact]
+      summary: Delete an artifact
+      description: An artifact whose owning workflow run exists can be deleted once that run has ended.
+      security:
+        - WorkspaceSession: []
+      responses:
+        '204':
+          description: Artifact deleted
+        '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+        '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+        '404': { $ref: '#/components/responses/ArtifactRecordNotFound' }
+        '409':
+          description: The artifact's run is still active (artifact_delete_run_active)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtifactError' }
+        '500': { $ref: '#/components/responses/ArtifactRequestFailed' }
+        '503': { $ref: '#/components/responses/ArtifactServerHalting' }
+  /artifacts/{id}/content:
+    parameters:
+      - $ref: '#/components/parameters/ArtifactID'
+    get:
+      operationId: getArtifactContent
+      tags: [artifact]
+      summary: Read artifact content and metadata
+      security:
+        - WorkspaceSession: []
+      responses:
+        '200':
+          description: Current artifact. The content is an empty string for audio, video, PDF and file artifacts.
+          headers:
+            ETag: { $ref: '#/components/headers/ArtifactContentETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtifactContent' }
+        '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+        '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+        '404': { $ref: '#/components/responses/ArtifactRecordNotFound' }
+  /artifacts/{id}/versions:
+    parameters:
+      - $ref: '#/components/parameters/ArtifactID'
+    get:
+      operationId: listArtifactVersions
+      tags: [artifact]
+      summary: List archived artifact versions
+      security:
+        - WorkspaceSession: []
+      responses:
+        '200':
+          description: Archived metadata in ascending revision order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ArtifactVersion' }
+        '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+        '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+        '404': { $ref: '#/components/responses/ArtifactRecordNotFound' }
+  /artifacts/{id}/versions/{rev}/content:
+    parameters:
+      - $ref: '#/components/parameters/ArtifactID'
+      - name: rev
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      operationId: getArtifactVersionContent
+      tags: [artifact]
+      summary: Read archived artifact content and metadata
+      security:
+        - WorkspaceSession: []
+      responses:
+        '200':
+          description: Archived revision. The content is an empty string for audio, video, PDF and file artifacts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtifactVersionContent' }
+        '400':
+          description: Invalid revision (artifact_revision_invalid)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtifactError' }
+        '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+        '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+        '404':
+          description: Current artifact missing (artifact_record_not_found) or archived revision missing (artifact_version_not_found)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtifactError' }
+  /artifacts/{id}/raw:
+    parameters:
+      - $ref: '#/components/parameters/ArtifactID'
+      - $ref: '#/components/parameters/ArtifactRevision'
+    get:
+      operationId: getRawArtifact
+      tags: [artifact]
+      summary: Read raw artifact bytes
+      description: Safe preview types may display inline. Other types are attachments.
+      security:
+        - WorkspaceSession: []
+      parameters: &artifactFileConditions
+        - $ref: '#/components/parameters/ArtifactRange'
+        - $ref: '#/components/parameters/ArtifactIfRange'
+        - $ref: '#/components/parameters/ArtifactIfMatch'
+        - $ref: '#/components/parameters/ArtifactIfNoneMatch'
+        - $ref: '#/components/parameters/ArtifactIfModifiedSince'
+        - $ref: '#/components/parameters/ArtifactIfUnmodifiedSince'
+      responses:
+        '200': { $ref: '#/components/responses/ArtifactRawBytes' }
+        '206': { $ref: '#/components/responses/ArtifactDownloadRange' }
+        '304': { $ref: '#/components/responses/ArtifactNotModified' }
+        '400': { $ref: '#/components/responses/ArtifactBadFileRevision' }
+        '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+        '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+        '404': { $ref: '#/components/responses/ArtifactFileNotFound' }
+        '412':
+          description: A request precondition failed
+        '416': { $ref: '#/components/responses/ArtifactInvalidRange' }
+        '503': { $ref: '#/components/responses/ArtifactFileUnavailable' }
+    head:
+      operationId: headRawArtifact
+      tags: [artifact]
+      summary: Inspect raw artifact response headers
+      description: Uses the same media type, byte range and conditions as GET, with an empty body.
+      security:
+        - WorkspaceSession: []
+      parameters: *artifactFileConditions
+      responses:
+        '200': { $ref: '#/components/responses/ArtifactHead' }
+        '206': { $ref: '#/components/responses/ArtifactHeadRange' }
+        '304': { $ref: '#/components/responses/ArtifactNotModified' }
+        '400':
+          description: Invalid revision (artifact_revision_invalid)
+        '401':
+          description: Missing or invalid workspace session (authentication_required)
+        '403':
+          description: Cross-origin workspace session request rejected (cross_origin_session_request)
+        '404':
+          description: File or requested revision missing (artifact_record_not_found)
+        '412':
+          description: A request precondition failed
+        '416':
+          description: Requested byte range is invalid or unsatisfiable
+          headers:
+            Content-Range: { $ref: '#/components/headers/ArtifactContentRange' }
+        '503':
+          description: File could not be opened (artifact_file_unavailable)
+  /artifacts/{id}/download:
+    parameters:
+      - $ref: '#/components/parameters/ArtifactID'
+      - $ref: '#/components/parameters/ArtifactRevision'
+    get:
+      operationId: downloadArtifact
+      tags: [artifact]
+      summary: Download artifact bytes
+      description: Attachment using the stored type when valid, with application/octet-stream as the usual fallback.
+      security:
+        - WorkspaceSession: []
+      parameters: *artifactFileConditions
+      responses:
+        '200': { $ref: '#/components/responses/ArtifactDownloadBytes' }
+        '206': { $ref: '#/components/responses/ArtifactDownloadRange' }
+        '304': { $ref: '#/components/responses/ArtifactNotModified' }
+        '400': { $ref: '#/components/responses/ArtifactBadFileRevision' }
+        '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+        '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+        '404': { $ref: '#/components/responses/ArtifactFileNotFound' }
+        '412':
+          description: A request precondition failed
+        '416': { $ref: '#/components/responses/ArtifactInvalidRange' }
+        '503': { $ref: '#/components/responses/ArtifactFileUnavailable' }
+    head:
+      operationId: headDownloadArtifact
+      tags: [artifact]
+      summary: Inspect download artifact response headers
+      description: Uses the same media type, byte range and conditions as GET, with an empty body.
+      security:
+        - WorkspaceSession: []
+      parameters: *artifactFileConditions
+      responses:
+        '200': { $ref: '#/components/responses/ArtifactHead' }
+        '206': { $ref: '#/components/responses/ArtifactHeadRange' }
+        '304': { $ref: '#/components/responses/ArtifactNotModified' }
+        '400':
+          description: Invalid revision (artifact_revision_invalid)
+        '401':
+          description: Missing or invalid workspace session (authentication_required)
+        '403':
+          description: Cross-origin workspace session request rejected (cross_origin_session_request)
+        '404':
+          description: File or requested revision missing (artifact_record_not_found)
+        '412':
+          description: A request precondition failed
+        '416':
+          description: Requested byte range is invalid or unsatisfiable
+          headers:
+            Content-Range: { $ref: '#/components/headers/ArtifactContentRange' }
+        '503':
+          description: File could not be opened (artifact_file_unavailable)
+  /runs/{id}/artifacts:
+    parameters:
+      - $ref: '#/components/parameters/ArtifactID'
+    get:
+      operationId: listRunArtifacts
+      tags: [artifact]
+      summary: List metadata for artifacts in a run
+      security:
+        - WorkspaceSession: []
+      responses:
+        '200':
+          description: Metadata in creation order. A run with no matching artifacts returns an empty collection.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ArtifactMetadata' }
+        '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+        '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+  /runs/{id}/artifacts/pack:
+    parameters:
+      - $ref: '#/components/parameters/ArtifactID'
+    get:
+      operationId: packRunArtifacts
+      tags: [artifact]
+      summary: Download a ZIP of artifacts in a run
+      security:
+        - WorkspaceSession: []
+      parameters: *artifactFileConditions
+      responses:
+        '200':
+          description: ZIP archive with the run title or ID in its filename
+          headers: &artifactArchiveHeaders
+            Content-Disposition: { $ref: '#/components/headers/V1ArtifactDisposition' }
+            Content-Length: { $ref: '#/components/headers/ArtifactFileLength' }
+            Last-Modified:
+              description: Run start time as an HTTP date, when available
+              schema: { type: string }
+            Accept-Ranges: { $ref: '#/components/headers/V1ArtifactAcceptRanges' }
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        '206':
+          description: Requested byte range of the archive or multipart byte ranges
+          headers:
+            <<: *artifactArchiveHeaders
+            Content-Range: { $ref: '#/components/headers/ArtifactContentRange' }
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+            multipart/byteranges:
+              schema: { type: string, format: binary }
+        '304':
+          description: Cached archive is current
+        '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+        '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+        '404':
+          description: Run not found (run_not_found)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtifactError' }
+        '412':
+          description: A request precondition failed
+        '416': { $ref: '#/components/responses/ArtifactInvalidRange' }
+        '500':
+          description: Archive could not be read after creation
+        '503':
+          description: Archive could not be prepared (artifact_pack_unavailable)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtifactError' }
+              example:
+                code: artifact_pack_unavailable
+                message: The artifact archive could not be prepared
+                error: artifact_pack_unavailable
+  /runs/{id}/artifacts/{name}:
+    parameters:
+      - $ref: '#/components/parameters/ArtifactID'
+      - $ref: '#/components/parameters/ArtifactName'
+    put:
+      operationId: saveRunArtifact
+      tags: [artifact]
+      summary: Save a human edit of a run artifact
+      description: Available for failed runs and waiting runs with an idle session.
+      security:
+        - WorkspaceSession: []
+      parameters:
+        - $ref: '#/components/parameters/ArtifactIfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string }
+      responses:
+        '200':
+          description: Stored content, its revision and whether it changed
+          headers:
+            ETag: { $ref: '#/components/headers/ArtifactContentETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunArtifactSave' }
+        '400':
+          description: Malformed body, invalid name, read-only artifact or invalid content
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunArtifactError' }
+              examples:
+                malformed:
+                  value: { code: invalid_request_body, message: 'the request body must be {content}', error: 'the request body must be {content}' }
+                invalid:
+                  value: { code: artifact_invalid, message: The content cannot be empty, error: The content cannot be empty, params: { detail: The content cannot be empty } }
+        '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+        '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+        '404':
+          description: Run missing (run_not_found) or artifact missing (artifact_not_found)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtifactError' }
+        '409':
+          description: Stale ETag (artifact_conflict) or the run cannot be edited (artifact_session_busy, artifact_run_running or artifact_run_ended)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunArtifactError' }
+              example: { code: artifact_conflict, message: the artifact was updated meanwhile, error: the artifact was updated meanwhile, revision: 2 }
+        '500': { $ref: '#/components/responses/ArtifactRequestFailed' }
+        '503': { $ref: '#/components/responses/ArtifactServerHalting' }
+  /runs/{id}/nodes/{nodeId}/annotation-artifact:
+    parameters:
+      - $ref: '#/components/parameters/ArtifactID'
+      - $ref: '#/components/parameters/ArtifactNodeID'
+    put:
+      operationId: saveAnnotationArtifact
+      tags: [artifact]
+      summary: Save or clear a pending gate's annotation artifact
+      description: Stores the preview_annotations.json package for the next node. An empty annotations list clears delivery.
+      security:
+        - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnnotationArtifactRequest' }
+      responses:
+        '200':
+          description: Stored annotation artifact, including whether it cleared delivery
+          headers:
+            ETag: { $ref: '#/components/headers/ArtifactContentETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnnotationArtifactSave' }
+        '400':
+          description: Malformed annotations or gate is absent, ended or already resolved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtifactError' }
+              examples:
+                invalidSequence:
+                  value: { code: annotation_seq_invalid, message: 'annotations[0].seq must be a positive integer', error: 'annotations[0].seq must be a positive integer', params: { index: 0 } }
+                missingSelector:
+                  value: { code: annotation_field_required, message: 'annotations[0].selector is required', error: 'annotations[0].selector is required', params: { index: 0, field: selector } }
+        '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+        '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+        '409':
+          description: Gate run is outside the waiting state (gate_run_not_waiting)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtifactError' }
+        '500': { $ref: '#/components/responses/ArtifactRequestFailed' }
+        '503': { $ref: '#/components/responses/ArtifactServerHalting' }
+  /embed-api/solo/{runId}/artifacts:
+    servers:
+      - url: /
+    parameters:
+      - $ref: '#/components/parameters/ArtifactRunID'
+    get:
+      operationId: listSoloEmbedArtifacts
+      tags: [artifact]
+      summary: List artifact metadata for the embedded Solo drawer
+      description: The drawer credential is bound to the requested run and its currently owned Solo sandbox.
+      security:
+        - SoloEmbedBearer: []
+      responses:
+        '200':
+          description: Artifacts in creation order
+          headers:
+            Cache-Control: { $ref: '#/components/headers/ArtifactNoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [artifacts]
+                properties:
+                  artifacts:
+                    type: array
+                    items: { $ref: '#/components/schemas/ArtifactMetadata' }
+        '401':
+          description: Embedded session expired, invalid or out of scope
+          headers:
+            Cache-Control: { $ref: '#/components/headers/ArtifactNoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtifactError' }
+              example:
+                code: embed_session_invalid
+                message: The embedded session has expired or is invalid. Reopen the preview
+                error: invalid_session
+  /mcp/runs/{runId}/references/{refId}:
+    servers:
+      - url: /
+    parameters:
+      - $ref: '#/components/parameters/ArtifactRunID'
+      - name: refId
+        in: path
+        required: true
+        description: Reference ID assigned in the authorized run
+        schema: { type: string }
+    get:
+      operationId: downloadMcpArtifactReference
+      tags: [artifact]
+      summary: Download an attached artifact reference
+      description: Returns the revision attached to the reference, scoped to its destination run.
+      security:
+        - McpRunBearer: []
+      parameters: *artifactFileConditions
+      responses:
+        '200': { $ref: '#/components/responses/ArtifactDownloadBytes' }
+        '206': { $ref: '#/components/responses/ArtifactDownloadRange' }
+        '304': { $ref: '#/components/responses/ArtifactNotModified' }
+        '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+        '404': { $ref: '#/components/responses/ArtifactFileNotFound' }
+        '412':
+          description: A request precondition failed
+        '416': { $ref: '#/components/responses/ArtifactInvalidRange' }
+        '503': { $ref: '#/components/responses/ArtifactFileUnavailable' }
+  /public/approvals/artifacts:
+    servers:
+      - url: /
+    get:
+      operationId: listPublicReviewArtifacts
+      tags: [artifact]
+      summary: List artifacts visible to the holder of a review link
+      description: An absent, unrecognized or inactive credential returns its status with HTTP 200.
+      security:
+        - ReviewShareToken: []
+        - {}
+      responses:
+        '200':
+          description: Active review artifacts and stage metadata, or the credential status only
+          headers: &artifactPublicHeaders
+            Cache-Control: { $ref: '#/components/headers/ArtifactNoStore' }
+            Pragma:
+              schema: { type: string, enum: [no-cache] }
+            Referrer-Policy:
+              schema: { type: string, enum: [no-referrer] }
+            X-Content-Type-Options: { $ref: '#/components/headers/V1ArtifactContentTypeOptions' }
+            X-Frame-Options:
+              schema: { type: string, enum: [DENY] }
+            Content-Security-Policy:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/PublicArtifactReviewList'
+                  - $ref: '#/components/schemas/PublicArtifactShareStatus'
+        '403': { $ref: '#/components/responses/ArtifactReviewRequired' }
+        '429': { $ref: '#/components/responses/ArtifactPublicRateLimit' }
+        '503': { $ref: '#/components/responses/ArtifactShareUnavailable' }
+    options:
+      operationId: publicReviewArtifactsOptions
+      tags: [artifact]
+      summary: Respond to OPTIONS for the review artifact list
+      responses:
+        '204': &artifactPublicOptions
+          description: Empty response without CORS allowance headers or a credential requirement
+          headers: *artifactPublicHeaders
+  /public/approvals/artifacts/{name}/content:
+    servers:
+      - url: /
+    parameters:
+      - $ref: '#/components/parameters/ArtifactName'
+    get:
+      operationId: getPublicReviewArtifactContent
+      tags: [artifact]
+      summary: Read an artifact visible to the holder of a review link
+      description: An absent, unrecognized or inactive credential returns its status with HTTP 200.
+      security:
+        - ReviewShareToken: []
+        - {}
+      responses:
+        '200':
+          description: Public artifact content or the credential status only
+          headers:
+            <<: *artifactPublicHeaders
+            ETag: { $ref: '#/components/headers/ArtifactContentETag' }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/PublicArtifactContent'
+                  - $ref: '#/components/schemas/PublicArtifactShareStatus'
+        '400':
+          description: Empty name (artifact_name_invalid, legacy error invalid_name)
+          headers: *artifactPublicHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtifactError' }
+        '403': { $ref: '#/components/responses/ArtifactReviewRequired' }
+        '404':
+          description: Artifact does not exist or is private (artifact_record_not_found, legacy error not_found)
+          headers: *artifactPublicHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtifactError' }
+              example: { code: artifact_record_not_found, message: artifact not found, error: not_found }
+        '429': { $ref: '#/components/responses/ArtifactPublicRateLimit' }
+        '503': { $ref: '#/components/responses/ArtifactShareUnavailable' }
+    options:
+      operationId: publicReviewArtifactContentOptions
+      tags: [artifact]
+      summary: Respond to OPTIONS for review artifact content
+      responses:
+        '204': *artifactPublicOptions
+
   /workspace/agents/export:
     get:
       operationId: exportWorkspaceAgents
@@ -678,11 +1226,158 @@ paths:
 
 components:
   securitySchemes:
+    WorkspaceSession:
+      type: apiKey
+      in: cookie
+      name: cf_session
+    SoloEmbedBearer:
+      type: http
+      scheme: bearer
+      description: A redeemed Solo drawer session for the requested run
+    McpRunBearer:
+      type: http
+      scheme: bearer
+      description: MCP credential scoped to the requesting run
+    ReviewShareToken:
+      type: apiKey
+      in: header
+      name: X-Gate-Share-Token
+      description: Review share or associated drawer session credential
     WorkflowBearer:
       type: http
       scheme: bearer
       description: Workflow-scoped API key.
   responses:
+    ArtifactUnauthorized:
+      description: Missing, invalid or out-of-scope session or run credential
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ArtifactError' }
+          example: { code: authentication_required, message: unauthorized, error: unauthorized }
+    ArtifactCrossOrigin:
+      description: Cross-origin workspace session request rejected (cross_origin_session_request)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ArtifactError' }
+    ArtifactRequestFailed:
+      description: Operation failed (request_failed)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ArtifactError' }
+    ArtifactServerHalting:
+      description: The server is shutting down and accepts no new writes (server_halting)
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ArtifactError'
+              - type: object
+                properties:
+                  status: { type: string }
+                  grace_remaining_seconds: { type: integer }
+    ArtifactRecordNotFound:
+      description: Artifact record not found (artifact_record_not_found)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ArtifactError' }
+          example: { code: artifact_record_not_found, message: artifact not found, error: artifact not found }
+    ArtifactFileNotFound:
+      description: File or requested revision was not found after resolving the artifact
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ArtifactError' }
+          example: { code: artifact_record_not_found, message: artifact not found, error: artifact_not_found }
+    ArtifactFileUnavailable:
+      description: The requested bytes could not be opened (artifact_file_unavailable)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ArtifactError' }
+          example: { code: artifact_file_unavailable, message: The artifact file is unavailable, error: artifact_file_unavailable }
+    ArtifactBadFileRevision:
+      description: Invalid artifact revision (artifact_revision_invalid, legacy error invalid_revision)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ArtifactError' }
+          example:
+            code: artifact_revision_invalid
+            message: The artifact revision must be a positive integer
+            error: invalid_revision
+    ArtifactNotModified:
+      description: Cached representation is current
+      headers:
+        ETag: { $ref: '#/components/headers/V1ArtifactETag' }
+        Last-Modified: { $ref: '#/components/headers/V1ArtifactLastModified' }
+        Cache-Control: { $ref: '#/components/headers/V1ArtifactCacheControl' }
+    ArtifactInvalidRange:
+      description: Requested byte range is invalid or unsatisfiable
+      headers:
+        Content-Range: { $ref: '#/components/headers/ArtifactContentRange' }
+      content:
+        text/plain:
+          schema: { type: string }
+    ArtifactReviewRequired:
+      description: The credential is for a different kind of share (review_share_required, legacy error not_review_share)
+      headers: *artifactPublicHeaders
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ArtifactError' }
+          example: { code: review_share_required, message: This action requires a review link, error: not_review_share }
+    ArtifactPublicRateLimit:
+      description: Review route request rate exceeded (rate_limited)
+      headers: *artifactPublicHeaders
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ArtifactError' }
+          example: { code: rate_limited, message: too many requests, error: rate_limited }
+    ArtifactShareUnavailable:
+      description: Review share service unavailable (share_unavailable, legacy error unavailable)
+      headers: *artifactPublicHeaders
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ArtifactError' }
+          example: { code: share_unavailable, message: The sharing service is unavailable, error: unavailable }
+    ArtifactRawBytes:
+      description: Complete artifact with the detected or stored media type
+      headers: &artifactFileHeaders
+        Content-Disposition:
+          description: Inline or attachment disposition with the artifact filename, as determined by the route and media type
+          schema: { type: string }
+        Content-Length: { $ref: '#/components/headers/ArtifactFileLength' }
+        ETag: { $ref: '#/components/headers/V1ArtifactETag' }
+        Last-Modified: { $ref: '#/components/headers/V1ArtifactLastModified' }
+        Accept-Ranges: { $ref: '#/components/headers/V1ArtifactAcceptRanges' }
+        Cache-Control: { $ref: '#/components/headers/V1ArtifactCacheControl' }
+        Content-Security-Policy:
+          description: The raw PDF viewer policy or the sandbox policy for other file responses
+          schema: { type: string }
+        X-Content-Type-Options: { $ref: '#/components/headers/V1ArtifactContentTypeOptions' }
+      content:
+        '*/*':
+          schema: { type: string, format: binary }
+    ArtifactDownloadBytes:
+      description: Complete attachment using the stored type when valid, with application/octet-stream as the usual fallback
+      headers: *artifactFileHeaders
+      content:
+        application/octet-stream:
+          schema: { type: string, format: binary }
+        '*/*':
+          schema: { type: string, format: binary }
+    ArtifactDownloadRange:
+      description: Requested byte range or multipart byte ranges
+      headers: &artifactFileRangeHeaders
+        <<: *artifactFileHeaders
+        Content-Range: { $ref: '#/components/headers/ArtifactContentRange' }
+      content:
+        '*/*':
+          schema: { type: string, format: binary }
+        multipart/byteranges:
+          schema: { type: string, format: binary }
+    ArtifactHead:
+      description: Headers that would be returned for the complete file
+      headers: *artifactFileHeaders
+    ArtifactHeadRange:
+      description: Headers that would be returned for the requested byte range
+      headers: *artifactFileRangeHeaders
     V1Unauthorized:
       description: Missing, invalid or revoked workflow Bearer credentials, or an absent workflow binding
       content:
@@ -702,6 +1397,17 @@ components:
             $ref: '#/components/schemas/V1Error'
           example: { code: run_not_found, message: run not found, error: run not found }
   headers:
+    ArtifactContentETag:
+      description: Weak ETag returned with the JSON content or edit response
+      schema: { type: string }
+    ArtifactFileLength:
+      description: Length in bytes of the selected body or, for HEAD, the body that GET would send
+      schema: { type: integer, format: int64 }
+    ArtifactContentRange:
+      description: Byte range for a single-range response or representation size for an unsatisfiable range
+      schema: { type: string }
+    ArtifactNoStore:
+      schema: { type: string, enum: [no-store] }
     V1ArtifactDisposition:
       description: Attachment disposition with the artifact filename
       schema: { type: string }
@@ -723,6 +1429,56 @@ components:
     V1ArtifactContentTypeOptions:
       schema: { type: string, enum: [nosniff] }
   parameters:
+    ArtifactID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+    ArtifactRunID:
+      name: runId
+      in: path
+      required: true
+      schema: { type: string }
+    ArtifactNodeID:
+      name: nodeId
+      in: path
+      required: true
+      schema: { type: string }
+    ArtifactName:
+      name: name
+      in: path
+      required: true
+      schema: { type: string }
+    ArtifactRevision:
+      name: revision
+      in: query
+      allowEmptyValue: true
+      description: Positive revision number. Omission or an empty value selects the current revision.
+      schema: { type: integer, minimum: 1 }
+    ArtifactRange:
+      name: Range
+      in: header
+      schema: { type: string }
+    ArtifactIfRange:
+      name: If-Range
+      in: header
+      schema: { type: string }
+    ArtifactIfMatch:
+      name: If-Match
+      in: header
+      schema: { type: string }
+    ArtifactIfNoneMatch:
+      name: If-None-Match
+      in: header
+      schema: { type: string }
+    ArtifactIfModifiedSince:
+      name: If-Modified-Since
+      in: header
+      schema: { type: string }
+    ArtifactIfUnmodifiedSince:
+      name: If-Unmodified-Since
+      in: header
+      schema: { type: string }
     V1PathID:
       name: id
       in: path
@@ -795,6 +1551,247 @@ components:
         example: run
 
   schemas:
+    ArtifactError:
+      type: object
+      required: [code, message, error]
+      properties:
+        code:
+          type: string
+          description: Registered apperr.Code identifier
+        message: { type: string }
+        error:
+          type: string
+          description: Legacy message or symbolic error alias
+        params:
+          type: object
+          additionalProperties: true
+          description: Error parameters when present
+    ArtifactTree:
+      type: object
+      required: [count, sessionCount, workflows]
+      properties:
+        count: { type: integer, format: int64 }
+        sessionCount:
+          type: integer
+          format: int64
+          description: Artifacts without an associated workflow
+        workflows:
+          type: array
+          items: { $ref: '#/components/schemas/ArtifactTreeWorkflow' }
+    ArtifactTreeWorkflow:
+      type: object
+      required: [workflowId, workflowName, count]
+      properties:
+        workflowId: { type: string }
+        workflowName: { type: string }
+        count: { type: integer, format: int64 }
+    ArtifactMetadata:
+      type: object
+      required: [id, runId, nodeId, workflowId, workflowName, name, kind, sizeBytes, createdAt, updatedAt, revision]
+      properties:
+        id: { type: string }
+        runId: { type: string }
+        nodeId: { type: string }
+        workflowId: { type: string }
+        workflowName: { type: string }
+        name: { type: string }
+        kind: { type: string }
+        sizeBytes: { type: integer }
+        mimeType: { type: string }
+        sha256: { type: string }
+        sessionId: { type: string }
+        runTitle: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        revision: { type: integer }
+    ArtifactContent:
+      type: object
+      required: [id, runId, nodeId, workflowId, workflowName, name, kind, sizeBytes, mimeType, sha256, createdAt, content, etag, revision]
+      properties:
+        id: { type: string }
+        runId: { type: string }
+        nodeId: { type: string }
+        workflowId: { type: string }
+        workflowName: { type: string }
+        name: { type: string }
+        kind: { type: string }
+        sizeBytes: { type: integer }
+        mimeType: { type: string }
+        sha256: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        content: { type: string }
+        etag: { type: string }
+        revision:
+          type: integer
+          description: Legacy unset revisions appear as 1
+    ArtifactVersion:
+      type: object
+      required: [artifactId, runId, nodeId, revision, kind, sizeBytes, createdAt]
+      properties:
+        artifactId: { type: string }
+        runId: { type: string }
+        nodeId: { type: string }
+        revision: { type: integer }
+        kind: { type: string }
+        sizeBytes: { type: integer }
+        createdAt: { type: string, format: date-time }
+        mimeType: { type: string }
+        sha256: { type: string }
+    ArtifactVersionContent:
+      type: object
+      required: [artifactId, revision, nodeId, kind, mimeType, sha256, sizeBytes, createdAt, content]
+      properties:
+        artifactId: { type: string }
+        revision: { type: integer }
+        nodeId: { type: string }
+        kind: { type: string }
+        mimeType: { type: string }
+        sha256: { type: string }
+        sizeBytes: { type: integer }
+        createdAt: { type: string, format: date-time }
+        content: { type: string }
+    ArtifactSavedContent:
+      type: object
+      required: [id, name, kind, sizeBytes, updatedAt, etag, nodeId, content]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { type: string }
+        sizeBytes: { type: integer }
+        updatedAt: { type: string, format: date-time }
+        etag: { type: string }
+        nodeId: { type: string }
+        content:
+          type: string
+          description: Normalized content actually stored
+    RunArtifactSave:
+      allOf:
+        - $ref: '#/components/schemas/ArtifactSavedContent'
+        - type: object
+          required: [revision, changed]
+          properties:
+            revision: { type: integer }
+            changed:
+              type: boolean
+              description: False means that the current revision was kept
+    RunArtifactError:
+      allOf:
+        - $ref: '#/components/schemas/ArtifactError'
+        - type: object
+          properties:
+            revision:
+              type: integer
+              description: Current revision for an ETag conflict, when known
+            field:
+              type: string
+              description: Field involved in a validation error, when known
+    AnnotationArtifactRequest:
+      type: object
+      description: Provides annotation pins. Package metadata is assigned by the server.
+      properties:
+        annotations:
+          type: array
+          items: { $ref: '#/components/schemas/AnnotationArtifactPin' }
+    AnnotationArtifactPin:
+      type: object
+      required: [seq, selector, comment]
+      properties:
+        seq: { type: integer, minimum: 1 }
+        selector: { type: string }
+        comment: { type: string }
+        currentText: { type: string }
+        screenshot:
+          type: string
+          description: Case-insensitive present or MISSING. Empty selects MISSING.
+        screenshotReason: { type: string }
+        imageDataUrl: { type: string }
+        markKind:
+          type: string
+          description: Empty defaults to click
+        bounds:
+          type: object
+          properties:
+            left: { type: number }
+            top: { type: number }
+            width: { type: number }
+            height: { type: number }
+    AnnotationArtifactSave:
+      allOf:
+        - $ref: '#/components/schemas/ArtifactSavedContent'
+        - type: object
+          required: [cleared]
+          properties:
+            cleared: { type: boolean }
+    PublicArtifactReviewList:
+      type: object
+      required: [status, artifacts]
+      properties:
+        status: { type: string, enum: [active] }
+        artifacts:
+          type: array
+          items: { $ref: '#/components/schemas/PublicArtifactMetadata' }
+        nodes:
+          type: array
+          description: Run graph node snapshots when the graph is available
+          items: { $ref: '#/components/schemas/PublicArtifactNode' }
+        nodeId: { type: string }
+        nodeRuns:
+          type: object
+          description: Latest recorded execution status keyed by node ID
+          additionalProperties:
+            type: object
+            required: [nodeId, status]
+            properties:
+              nodeId: { type: string }
+              status: { type: string }
+              iteration: { type: integer }
+    PublicArtifactNode:
+      type: object
+      required: [id, type, label, position, config, checkpoint]
+      properties:
+        id: { type: string }
+        type: { type: string }
+        label: { type: string }
+        position:
+          type: object
+          required: [x, y]
+          properties:
+            x: { type: number }
+            y: { type: number }
+        config:
+          type: object
+          additionalProperties: true
+        checkpoint: { type: boolean }
+        caps:
+          type: object
+          additionalProperties: true
+        language: { type: string }
+    PublicArtifactMetadata:
+      type: object
+      required: [id, name, kind, nodeId, sizeBytes, createdAt, revision]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { type: string }
+        nodeId: { type: string }
+        sizeBytes: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        revision: { type: integer }
+    PublicArtifactContent:
+      allOf:
+        - $ref: '#/components/schemas/PublicArtifactMetadata'
+        - type: object
+          required: [content, etag]
+          properties:
+            content: { type: string }
+            etag: { type: string }
+    PublicArtifactShareStatus:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [invalid, used, expired, revoked] }
     V1Error:
       allOf:
         - $ref: '#/components/schemas/Error'

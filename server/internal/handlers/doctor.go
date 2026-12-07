@@ -153,7 +153,7 @@ func (h *Handlers) cleanupDoctorArtifactSession(id, cleanupToken string) error {
 	}
 	h.MCP.ReleaseRun(session.runA, "doctor_cleanup")
 	h.MCP.ReleaseRun(session.runB, "doctor_cleanup")
-	return h.Arts.DeleteForRuns(session.runA, session.runB)
+	return h.Arts.DeleteForRuns(context.Background(), session.runA, session.runB)
 }
 
 // doctorScope authorizes the diagnostic run namespaces while their session

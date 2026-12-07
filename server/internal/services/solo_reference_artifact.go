@@ -12,14 +12,14 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"gorm.io/gorm"
 )
-
-const artifactReferencePageSize = 20
 
 type artifactReferenceItem struct {
 	Kind     models.ReferenceKind `json:"kind"`
@@ -30,39 +30,20 @@ type artifactReferenceItem struct {
 }
 
 func (s *SoloService) searchArtifactReferences(ctx context.Context, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
-	// Use the same visible products and search fields as the workspace Artifacts page.
-	base := NewArtifactService(s.db).AllQuery(ArtifactFilter{Q: q.Query}).WithContext(ctx)
-	var count int64
-	if err := base.Count(&count).Error; err != nil {
+	page, err := artifact.ReferenceReads(s.db).SearchArtifactReferences(ctx, q.Query, q.Page)
+	if err != nil {
 		return ReferenceSearchResult{}, err
 	}
-	items := []artifactReferenceItem{}
-	total := int(count)
-	page := max(q.Page, 1)
-	res := ReferenceSearchResult{Lane: "artifact", Items: items, Total: &total, Source: string(referenceSearchSourceSearch)}
-	if total == 0 || page > (total-1)/artifactReferencePageSize+1 {
-		return res, nil
-	}
-	offset := (page - 1) * artifactReferencePageSize
-	var rows []models.Artifact
-	if err := base.Order("artifacts.updated_at DESC, artifacts.id DESC").Offset(offset).Limit(artifactReferencePageSize).Scan(&rows).Error; err != nil {
-		return ReferenceSearchResult{}, err
-	}
-	if total-offset > artifactReferencePageSize {
-		res.NextPage = page + 1
-	}
-	for _, a := range rows {
-		items = append(items, artifactReferenceItem{Kind: models.ReferenceKindArtifact, Target: a.ID, Title: a.Name, FileKind: a.Kind,
+	items := make([]artifactReferenceItem, 0, len(page.Items))
+	for _, a := range page.Items {
+		items = append(items, artifactReferenceItem{Kind: models.ReferenceKindArtifact, Target: a.ID, Title: a.Name, FileKind: models.ArtifactKind(a.Kind),
 			Source: cmp.Or(a.RunTitle, a.WorkflowName, a.RunID)})
 	}
-	res.Items = items
-	return res, nil
+	return ReferenceSearchResult{Lane: "artifact", Items: items, Total: &page.Total, NextPage: page.NextPage, Source: string(referenceSearchSourceSearch)}, nil
 }
 
-func (s *SoloService) artifactReferenceRecord(ctx context.Context, id string) (models.Artifact, error) {
-	var a models.Artifact
-	err := ExcludeHiddenArtifacts(s.db.WithContext(ctx).Select("id", "name", "revision"), "name").Take(&a, "id = ?", id).Error
-	return a, err
+func (s *SoloService) artifactReferenceRecord(ctx context.Context, id string) (api.Artifact, error) {
+	return artifact.ReferenceReads(s.db).ArtifactReferenceRecord(ctx, id)
 }
 
 // prepareArtifactReference pins the requested revision, or the current one
@@ -81,11 +62,11 @@ func (s *SoloService) prepareArtifactReference(ctx context.Context, id string, r
 	}
 	current := max(a.Revision, 1)
 	if revision > 0 && revision != current {
-		var count int64
-		if err := s.db.WithContext(ctx).Model(&models.ArtifactVersion{}).Where("artifact_id = ? AND revision = ?", a.ID, revision).Count(&count).Error; err != nil {
+		exists, err := artifact.ReferenceReads(s.db).HasArtifactRevision(ctx, a.ID, revision)
+		if err != nil {
 			return models.MessageReference{}, err
 		}
-		if count == 0 {
+		if !exists {
 			return models.MessageReference{}, soloErrParams(http.StatusNotFound, apperr.ReferenceRevisionNotFound,
 				"referenced artifact revision v%d not found", map[string]any{"revision": revision}, revision)
 		}
@@ -120,14 +101,14 @@ func (s *ConversationHistoryService) readArtifactReference(l lang.Tag, ref model
 	if err != nil {
 		return page, err
 	}
-	file, err := NewArtifactService(s.db).OpenFile(context.Background(), ref.Target, revision)
+	file, err := artifact.APIOf(NewArtifactService(s.db)).OpenFile(context.Background(), api.FileRef{ID: ref.Target, Revision: revision})
 	if err != nil {
 		return page, errors.New(prompts.Text(l, prompts.ReferenceArtifactMissing, nil))
 	}
 	defer func() { _ = file.Reader.Close() }()
-	page.Artifact = &mcp.ReferenceArtifact{Name: file.Artifact.Name, Kind: string(file.Artifact.Kind), MIMEType: file.MimeType, Revision: revision,
+	page.Artifact = &mcp.ReferenceArtifact{Name: file.Artifact.Name, Kind: file.Artifact.Kind, MIMEType: file.MimeType, Revision: revision,
 		Download: artifactReferenceDownload(ref.ID)}
-	switch file.Artifact.Kind {
+	switch models.ArtifactKind(file.Artifact.Kind) {
 	case models.ArtifactKindText, models.ArtifactKindMarkdown, models.ArtifactKindJSON, models.ArtifactKindYAML, models.ArtifactKindHTML:
 		const excerptBytes = 8 << 10
 		data, err := io.ReadAll(io.LimitReader(file.Reader, excerptBytes+1))

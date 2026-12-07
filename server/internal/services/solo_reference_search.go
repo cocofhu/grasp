@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/textutil"
 )
 
 const soloReferencePageSize = 20
@@ -106,7 +107,7 @@ func (s *SoloService) searchSoloReferences(row *models.SoloSession, q ReferenceS
 		if db.Name() == gormDialectPostgres {
 			match = `title COLLATE "C" ILIKE ? ESCAPE ?`
 		}
-		db = db.Where(match, "%"+EscapeLikePattern(term)+"%", `\`)
+		db = db.Where(match, "%"+textutil.EscapeLikePattern(term)+"%", `\`)
 	}
 	var rows []models.SoloSession
 	if err := db.Order("COALESCE(last_active_at, updated_at) desc, id desc").

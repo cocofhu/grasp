@@ -173,7 +173,7 @@ func (h *Handlers) V1RunArtifacts(c *gin.Context) {
 		writeError(c, errRunNotFound)
 		return
 	}
-	arts := h.Arts.ByRun(runID)
+	arts := h.Arts.ByRun(c.Request.Context(), runID)
 	out := make([]gin.H, 0, len(arts))
 	for _, a := range arts {
 		out = append(out, v1ArtifactDTO(a))
@@ -187,7 +187,7 @@ func (h *Handlers) V1DownloadArtifact(c *gin.Context) {
 		writeError(c, errAPIKeyRequired)
 		return
 	}
-	a, ok := h.Arts.GetByID(c.Param("id"))
+	a, ok := h.Arts.GetByID(c.Request.Context(), c.Param("id"))
 	if !ok || a.WorkflowID != wfID {
 		writeError(c, errArtifactRecordNotFound)
 		return

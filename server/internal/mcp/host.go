@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
@@ -44,11 +45,7 @@ type ArtifactInfo struct {
 // keeps a single row per name, so a later execution tells its own write from
 // an earlier visit by comparing this revision with the baseline it recorded
 // on entry.
-type ArtifactStamp struct {
-	Name     string
-	Node     string
-	Revision int
-}
+type ArtifactStamp = artifactapi.Stamp
 
 // StampStore is an optional Store capability. When present, a node visit can
 // require a conclusion to be rewritten instead of reusing the previous
@@ -70,8 +67,7 @@ func IsFeedbackArtifactName(name string) bool {
 	return name == FeedbackIndexArtifactName || strings.HasPrefix(name, FeedbackArtifactPrefix)
 }
 
-// Store is the persistence backend the MCP writes through. Implemented by
-// the artifact service so writes land in the platform product store.
+// Store is the persistence backend for MCP artifacts.
 type Store interface {
 	Save(runID, nodeID, name, kind, content string) (id string, err error)
 	Get(runID, name string) (content string, ok bool)
@@ -653,10 +649,12 @@ func (h *Host) ReadArtifact(runID, token, name string) (string, error) {
 		return "", errors.New("mcp: artifact not found")
 	}
 	if records, ok := h.store.(interface {
-		GetRecord(string, string) (models.Artifact, bool)
+		LookupArtifact(string, string) (artifactapi.Artifact, bool)
 	}); ok {
-		if a, found := records.GetRecord(runID, name); found && (a.Kind == models.ArtifactKindImage || a.Kind == models.ArtifactKindVideo || a.Kind == models.ArtifactKindAudio || a.Kind == models.ArtifactKindPDF || a.Kind == models.ArtifactKindFile) {
-			encoded, err := json.Marshal(models.ArtifactAttachment{ArtifactID: a.ID, Revision: a.Revision, Name: a.Name, Kind: a.Kind, MimeType: a.MimeType, SizeBytes: a.SizeBytes})
+		a, found := records.LookupArtifact(runID, name)
+		kind := models.ArtifactKind(a.Kind)
+		if found && (kind == models.ArtifactKindImage || kind == models.ArtifactKindVideo || kind == models.ArtifactKindAudio || kind == models.ArtifactKindPDF || kind == models.ArtifactKindFile) {
+			encoded, err := json.Marshal(artifactapi.Attachment{ArtifactID: a.ID, Revision: a.Revision, Name: a.Name, Kind: a.Kind, MimeType: a.MimeType, SizeBytes: a.SizeBytes})
 			return string(encoded), err
 		}
 	}

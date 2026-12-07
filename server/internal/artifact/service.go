@@ -2,8 +2,11 @@ package artifact
 
 import (
 	"context"
+	"errors"
 	"io"
+	"net/http"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/artifact/internal/app"
 	"github.com/cocofhu/grasp/internal/models"
@@ -79,8 +82,9 @@ func (s serviceAdapter) Tree(_ context.Context) (api.Tree, error) {
 	return s.legacy.Tree()
 }
 
-func (s serviceAdapter) Save(_ context.Context, runID, nodeID, name, kind, content string) (string, error) {
-	return s.legacy.Save(runID, nodeID, name, kind, content)
+func (s serviceAdapter) Save(ctx context.Context, runID, nodeID, name, kind, content string) (string, error) {
+	// The original Save finishes versioning independently of request cancellation.
+	return s.legacy.SaveWithContext(context.WithoutCancel(ctx), runID, nodeID, name, kind, content)
 }
 
 func (s serviceAdapter) SaveFile(ctx context.Context, runID, nodeID, name, sessionID string, reader io.Reader) (api.Artifact, error) {
@@ -93,7 +97,15 @@ func (s serviceAdapter) Delete(_ context.Context, runID, name string) error {
 }
 
 func (s serviceAdapter) DeleteByID(_ context.Context, id string) error {
-	return s.legacy.DeleteByID(id)
+	err := s.legacy.DeleteByID(id)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return apperr.Wrap(err, http.StatusNotFound, apperr.ArtifactRecordNotFound, ErrNotFound.Error(), nil)
+	case errors.Is(err, ErrRunNotTerminal):
+		return apperr.Wrap(err, http.StatusConflict, apperr.ArtifactDeleteRunActive, ErrRunNotTerminal.Error(), nil)
+	default:
+		return err
+	}
 }
 
 func (s serviceAdapter) DeleteForRuns(_ context.Context, runIDs ...string) error {
@@ -102,16 +114,14 @@ func (s serviceAdapter) DeleteForRuns(_ context.Context, runIDs ...string) error
 
 func (s serviceAdapter) OpenFile(ctx context.Context, ref api.FileRef) (api.File, error) {
 	file, err := s.legacy.OpenFile(ctx, ref.ID, ref.Revision)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		err = apperr.Wrap(err, http.StatusNotFound, apperr.ArtifactRecordNotFound, ErrNotFound.Error(), nil)
+	}
 	return api.File{Artifact: app.ToArtifact(file.Artifact), Reader: file.Reader, MimeType: file.MimeType, SHA256: file.SHA256}, err
 }
 
 func (s serviceAdapter) Stamps(_ context.Context, runID string) []api.Stamp {
-	stamps := s.legacy.Stamps(runID)
-	out := make([]api.Stamp, len(stamps))
-	for i, stamp := range stamps {
-		out[i] = api.Stamp(stamp)
-	}
-	return out
+	return s.legacy.Stamps(runID)
 }
 
 func (s serviceAdapter) List(_ context.Context, runID string) []api.Info {
@@ -145,3 +155,5 @@ func version(row models.ArtifactVersion) api.Version {
 func RunReads(db *gorm.DB) api.RunReads { return app.Reads{DB: db} }
 
 func SoloReads(db *gorm.DB) api.SoloReads { return app.Reads{DB: db} }
+
+func ReferenceReads(db *gorm.DB) api.ReferenceReader { return NewLegacyService(db) }

@@ -8,7 +8,6 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	implementation "github.com/cocofhu/grasp/internal/artifact/internal/app"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
 )
 
@@ -32,14 +31,6 @@ func NewLegacyDelivery(db *gorm.DB, arts *LegacyService, open func(context.Conte
 	return implementation.NewFileDeliveryService(db, arts, open)
 }
 
-func LegacyVisibleQuery(db *gorm.DB, column string) *gorm.DB {
-	return implementation.ExcludeHiddenArtifacts(db, column)
-}
-
-func LegacyEscapeLikePattern(value string) string {
-	return implementation.EscapeLikePattern(value)
-}
-
 type Module struct {
 	legacy *LegacyService
 }
@@ -55,7 +46,3 @@ func (m *Module) Legacy() *LegacyService { return m.legacy }
 func (m *Module) API() api.Service { return APIOf(m.legacy) }
 
 func (m *Module) MCPStore() mcp.Store { return mcpStore{service: m.API()} }
-
-func LegacyTurnFiles(db *gorm.DB, runID, nodeID, turnID string) []models.ArtifactAttachment {
-	return implementation.ArtifactTurnFiles(db, runID, nodeID, turnID)
-}

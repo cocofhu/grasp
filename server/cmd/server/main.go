@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/browser"
@@ -156,9 +157,10 @@ func main() {
 		log.Fatal().Err(err).Msg("open token ledger journal failed")
 	}
 
-	artifactSvc := services.NewArtifactService(db)
-	artifactSvc.SetFileSizeLimit(cfg.Storage.MaxFileBytes)
-	host := mcp.NewHost(artifactSvc)
+	artifactModule := artifact.New(db, cfg.Storage.MaxFileBytes)
+	artifactSvc := artifactModule.Legacy()
+	artifactStore := artifactModule.MCPStore()
+	host := mcp.NewHost(artifactStore)
 	// Outcome validation chain is DefaultThenRPC (see mcp.ChainedOutcomeValidator).
 	// NewHost installs DefaultOutcomeValidator; wire business RPC later via
 	// host.SetRPCOutcomeValidator(...). Default checks always run first.
@@ -315,7 +317,7 @@ func main() {
 	// before the engine dispatcher starts admitting queued runs.
 	settingsSvc := services.NewSettingsService(db, nil, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(services.KeyMaxSandboxes)
-	eng := engine.New(db, provider, host, artifactSvc, maxSandboxes)
+	eng := engine.New(db, provider, host, artifactStore, maxSandboxes)
 	if err := eng.InitDialogueEpoch(); err != nil {
 		log.Fatal().Err(err).Msg("init dialogue epoch")
 	}
@@ -521,7 +523,7 @@ func main() {
 	wfSvc := services.NewWorkflowService(db)
 	wfSvc.SetAgents(agentSvc)
 
-	fileDelivery := services.NewArtifactDeliveryService(db, artifactSvc, previewSvc)
+	fileDelivery := artifact.NewLegacyDelivery(db, artifactSvc, previewSvc.OpenArtifactSource)
 	fileDelivery.CurrentTurn = func(runID, nodeID string) (services.ArtifactTurn, error) {
 		if strings.HasPrefix(runID, models.SoloArtifactRunPrefix) {
 			return soloSvc.CurrentArtifactTurn(runID, nodeID)
@@ -539,7 +541,7 @@ func main() {
 			eng.ArtifactDelivered(runID, nodeID, turn, file)
 		}
 	}
-	host.SetArtifactFiles(fileDelivery)
+	host.SetArtifactFiles(artifact.MCPFiles(artifact.DeliveryOf(fileDelivery)))
 
 	frameAncestors, _ := cfg.Server.FrameAncestorOrigins()
 	githubDevice := services.NewGitHubDeviceFlowService(credentialSvc, func() string { return config.GetConfig().GitHubOAuthClientID() })
@@ -548,7 +550,7 @@ func main() {
 		WF:                  wfSvc,
 		Workspace:           workspaceSvc,
 		Runs:                runSvc,
-		Arts:                artifactSvc,
+		Arts:                artifactModule.API(),
 		APIKeys:             services.NewAPIKeyService(db),
 		Agents:              agentSvc,
 		SharedAgent:         sharedAgentSvc,

@@ -166,15 +166,3 @@ func (s *ArtifactDeliveryService) deliver(ctx context.Context, runID, nodeID str
 	}
 	return a, nil
 }
-
-func ArtifactTurnFiles(db *gorm.DB, runID, nodeID, turnID string) []models.ArtifactAttachment {
-	var deliveries []models.ArtifactDelivery
-	if db.Where("run_id = ? AND node_id = ? AND turn_id = ?", runID, nodeID, turnID).Order("created_at,id").Find(&deliveries).Error != nil {
-		return nil
-	}
-	files := make([]models.ArtifactAttachment, 0, len(deliveries))
-	for _, d := range deliveries {
-		files = append(files, d.ArtifactAttachment)
-	}
-	return files
-}

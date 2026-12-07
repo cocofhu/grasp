@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
@@ -52,14 +53,15 @@ func (fakeProvider) ReactReply(ctx context.Context, req runtime.NodeReq, history
 }
 
 type harness struct {
-	r      http.Handler
-	h      *handlers.Handlers
-	db     *gorm.DB
-	host   *mcp.Host
-	auth   *auth.Service
-	cookie string
-	fg     *sandboxtest.FakeGateway
-	mgr    *sandbox.Manager
+	r             http.Handler
+	h             *handlers.Handlers
+	db            *gorm.DB
+	host          *mcp.Host
+	artifactStore mcp.Store
+	auth          *auth.Service
+	cookie        string
+	fg            *sandboxtest.FakeGateway
+	mgr           *sandbox.Manager
 }
 
 // runToken persists a fresh MCP token on an existing workflow run, the token
@@ -81,8 +83,9 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}
-	arts := services.NewArtifactService(db)
-	host := mcp.NewHost(arts)
+	artifactModule := artifact.New(db, 0)
+	artifactStore := artifactModule.MCPStore()
+	host := mcp.NewHost(artifactStore)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
 		Connections: []previewexpose.ConnSpec{{Transport: "direct"}},
 	})
@@ -107,7 +110,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	if len(providers) > 0 {
 		provider = providers[0]
 	}
-	eng := engine.New(db, provider, host, arts, 5)
+	eng := engine.New(db, provider, host, artifactStore, 5)
 	auditSvc := services.NewAuditService(db)
 	eng.SetAuditRecorder(func(rec services.AuditRecord) {
 		auditSvc.Record(rec)
@@ -150,7 +153,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		WF:                wfSvc,
 		Workspace:         workspaceSvc,
 		Runs:              services.NewRunService(db),
-		Arts:              arts,
+		Arts:              artifactModule.API(),
 		APIKeys:           services.NewAPIKeyService(db),
 		Agents:            skills,
 		SharedAgent:       sharedAgent,
@@ -172,7 +175,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	}
 	h.Onboarding.Projects = services.NewProjectService(db)
 	h.Onboarding.Projects.SetGitCredentialResolver(h.Onboarding.Credentials.ResolveGitValue)
-	hn := &harness{r: router.New(h, config.GetConfig), h: h, db: db, host: host, auth: authSvc, fg: fg, mgr: mgr}
+	hn := &harness{r: router.New(h, config.GetConfig), h: h, db: db, host: host, artifactStore: artifactStore, auth: authSvc, fg: fg, mgr: mgr}
 	hn.cookie = hn.login(t)
 	return hn
 }
@@ -1818,7 +1821,7 @@ func TestNodeEventsLiveReadFailureReturnsSoftFail(t *testing.T) {
 	h.db.Create(&models.Run{ID: "run-live-fail", Status: "running", StartedAt: time.Now()})
 
 	old := h.h.Eng
-	eng := engine.New(h.db, liveReadFailProvider{}, h.host, h.h.Arts, 5)
+	eng := engine.New(h.db, liveReadFailProvider{}, h.host, h.artifactStore, 5)
 	h.h.Eng = eng
 	t.Cleanup(func() {
 		eng.Close()

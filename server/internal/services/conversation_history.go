@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
+	"github.com/cocofhu/grasp/internal/textutil"
 
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -294,7 +295,7 @@ func findAttachedReference(db *gorm.DB, session *models.SoloSession, refID strin
 	}
 	var rows []models.SoloMessage
 	if err := soloHistoryQuery(db, session.ID, session.ContextID).Select("id", "message_references").
-		Where("role = ? AND message_references LIKE ? ESCAPE ?", "user", "%"+EscapeLikePattern(refID)+"%", `\`).
+		Where("role = ? AND message_references LIKE ? ESCAPE ?", "user", "%"+textutil.EscapeLikePattern(refID)+"%", `\`).
 		Find(&rows).Error; err != nil {
 		return nil, err
 	}

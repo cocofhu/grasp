@@ -1,20 +1,21 @@
-package router
+package httpapi
 
 import (
 	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
-	artifactHTTP "github.com/cocofhu/grasp/internal/artifact/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
-func registerRunArtifacts(routes gin.IRoutes, config transport.Config) {
-	h := artifactHTTP.NewArtifactRoutes(config)
+// RegisterRunArtifacts mounts the artifact routes associated with a run.
+func RegisterRunArtifacts(routes gin.IRoutes, config transport.Config) {
+	h := &artifactRoutes{config}
 	routes.GET("/runs/:id/artifacts", h.RunArtifacts)
 	routes.GET("/runs/:id/artifacts/pack", h.PackRunArtifacts)
 	routes.PUT("/runs/:id/artifacts/:name", h.SaveRunArtifact)
 }
 
-func registerArtifactCatalog(routes gin.IRoutes, config transport.Config) {
-	h := artifactHTTP.NewArtifactRoutes(config)
+// RegisterArtifactCatalog mounts the workspace artifact catalog routes.
+func RegisterArtifactCatalog(routes gin.IRoutes, config transport.Config) {
+	h := &artifactRoutes{config}
 	routes.GET("/artifacts", h.ListArtifacts)
 	routes.GET("/artifacts/tree", h.ArtifactTree)
 	routes.GET("/artifacts/:id/content", h.ArtifactContent)
