@@ -27,11 +27,11 @@ jobs:
           status=0
           ../.github/scripts/weekly-quality-tool.sh gremlins unleash \
             --output-statuses lc --output "$report_dir/gremlins.json" \
-            ./internal/filestore ./internal/blob ./internal/apperr ./internal/archguard \
+            ./internal/filestore ./internal/filestore/local ./internal/blob ./internal/apperr ./internal/archguard \
             2>&1 | tee "$report_dir/gremlins.log" || status=$?
           {
             printf '# Weekly Go mutation testing\n\n'
-            printf 'Packages: filestore, blob, apperr and archguard.\n\n'
+            printf 'Packages: filestore, filestore/local, blob, apperr and archguard.\n\n'
             if [[ -z "$(find ./internal/archguard -type d -name testdata -prune -o -type f -name '*.go' ! -name '*_test.go' -print -quit)" ]]; then
               printf 'Archguard has zero mutation-eligible Go files. Gremlins excludes Go test files and test fixtures.\n\n'
             fi

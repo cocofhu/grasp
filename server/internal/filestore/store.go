@@ -1,9 +1,7 @@
 // Package filestore keeps persistent payload bytes outside SQL. References are
-// relative, content addressed keys; callers must authorize the owning record
-// before opening one. A reference is never an authorization credential.
-//
-// Bytes live in an objectstore backend; this package owns the reference format,
-// serialization. payloadstore chooses and verifies the backend.
+// relative, content-addressed keys. Callers authorize their owning records
+// before opening them. The package manages reference formats and delegates
+// payload bytes to the storage backend.
 package filestore
 
 import (
@@ -13,10 +11,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"strings"
-	"sync"
+
+	"github.com/cocofhu/grasp/internal/filestore/api"
+	"github.com/cocofhu/grasp/internal/filestore/internal/readctx"
 )
 
 const Prefix = "fileref:v1/"
@@ -32,69 +30,13 @@ const (
 )
 
 type Store struct {
-	Root   string
-	mu     sync.Mutex
-	closed bool
+	backend api.Backend
 }
 
-var ErrClosed = errors.New("file payload store is closed")
+var ErrClosed = api.ErrClosed
 
-// Close prevents further namespace mutations, including a late import's
-// publication. It waits for any in-progress rename, not for a blocked source
-// reader. An already-open temporary file may finish copying but cannot publish.
 func (s *Store) Close() {
-	s.mu.Lock()
-	s.closed = true
-	s.mu.Unlock()
-}
-
-func (s *Store) createTemp() (*os.File, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return nil, ErrClosed
-	}
-	dir := filepath.Join(s.Root, "tmp")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
-	return os.CreateTemp(dir, "upload-*")
-}
-
-func New(root string) (*Store, error) {
-	if strings.TrimSpace(root) == "" {
-		return nil, errors.New("file storage root is required")
-	}
-	abs, err := filepath.Abs(root)
-	if err != nil {
-		return nil, err
-	}
-	if err = os.MkdirAll(abs, 0o700); err != nil {
-		return nil, err
-	}
-	if err = os.MkdirAll(filepath.Join(abs, "sha256"), 0o700); err != nil {
-		return nil, err
-	}
-	if err = syncDir(abs); err != nil {
-		return nil, err
-	}
-	if err = syncDir(filepath.Dir(abs)); err != nil {
-		return nil, err
-	}
-	return &Store{Root: abs}, nil
-}
-
-func syncDir(path string) error {
-	dir, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	err = dir.Sync()
-	closeErr := dir.Close()
-	if err != nil {
-		return err
-	}
-	return closeErr
+	s.backend.Close(context.Background())
 }
 
 func Parse(ref string) (encoding, digest string, err error) {
@@ -128,28 +70,8 @@ func parseRef(ref string) (archive, encoding, digest string, err error) {
 
 func IsRef(s string) bool { _, _, err := Parse(s); return err == nil }
 
-func (s *Store) path(archive, digest string) string {
-	root := s.Root
-	if archive != "" {
-		root = s.workspaceArchive(archive)
-	}
-	return filepath.Join(root, "sha256", digest[:2], digest)
-}
-
-type contextReader struct {
-	ctx context.Context
-	r   io.Reader
-}
-
-func (r contextReader) Read(p []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return r.r.Read(p)
-}
-
-// Put durably publishes immutable bytes before a caller can commit their SQL
-// reference. Failed SQL writes may leave an orphan, never a dangling reference.
+// Put durably publishes immutable bytes before a caller commits their SQL
+// reference. A failed SQL write can leave an orphaned file.
 func (s *Store) Put(ctx context.Context, r io.Reader, encoding string) (ref string, size int64, err error) {
 	return s.put(ctx, r, encoding, 0)
 }
@@ -158,75 +80,25 @@ func (s *Store) PutBounded(ctx context.Context, r io.Reader, encoding string, li
 	if limit < 1 {
 		return "", 0, errors.New("invalid file size limit")
 	}
-	return s.put(ctx, &io.LimitedReader{R: r, N: limit + 1}, encoding, limit)
+	return s.put(ctx, r, encoding, limit)
 }
 
-func (s *Store) put(ctx context.Context, r io.Reader, encoding string, limit int64) (ref string, size int64, err error) {
-	if _, _, err = Parse(Prefix + encoding + "/" + strings.Repeat("0", 64)); err != nil {
+func (s *Store) put(ctx context.Context, r io.Reader, encoding string, limit int64) (string, int64, error) {
+	if _, _, err := Parse(Prefix + encoding + "/" + strings.Repeat("0", 64)); err != nil {
 		return "", 0, err
 	}
-	if err = ctx.Err(); err != nil {
-		return "", 0, err
-	}
-	f, err := s.createTemp()
+	key, size, err := s.backend.Put(ctx, r, limit)
 	if err != nil {
-		return "", 0, err
-	}
-	defer func() { _ = f.Close(); _ = os.Remove(f.Name()) }()
-	h := sha256.New()
-	size, err = io.Copy(io.MultiWriter(f, h), contextReader{ctx, r})
-	if err != nil {
-		return "", 0, err
-	}
-	if limit > 0 && size > limit {
-		return "", size, fmt.Errorf("file exceeds %d byte limit", limit)
-	}
-	if err = f.Sync(); err != nil {
-		return "", 0, err
-	}
-	if err = f.Close(); err != nil {
-		return "", 0, err
-	}
-	digest := hex.EncodeToString(h.Sum(nil))
-	archive, _ := ctx.Value(workspaceArchiveKey{}).(string)
-	dest := s.path(archive, digest)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return "", 0, ErrClosed
-	}
-	if err = os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
-		return "", 0, err
-	}
-	if err = syncDir(filepath.Dir(filepath.Dir(dest))); err != nil {
-		return "", 0, err
-	}
-	if err = ctx.Err(); err != nil {
-		return "", 0, err
-	}
-	if err = os.Rename(f.Name(), dest); err != nil {
-		return "", 0, err
-	}
-	dir, err := os.Open(filepath.Dir(dest))
-	if err != nil {
-		return "", 0, err
-	}
-	err = dir.Sync()
-	closeErr := dir.Close()
-	if err != nil {
-		return "", 0, err
-	}
-	if closeErr != nil {
-		return "", 0, closeErr
+		return "", size, err
 	}
 	prefix := Prefix
-	if archive != "" {
-		prefix += workspaceArchiveNamespace + "/" + archive + "/"
+	if key.ArchiveID != "" {
+		prefix += workspaceArchiveNamespace + "/" + key.ArchiveID + "/"
 	}
-	return prefix + encoding + "/" + digest, size, nil
+	return prefix + encoding + "/" + key.Digest, size, nil
 }
 
-func (s *Store) Open(ctx context.Context, ref string) (*os.File, error) {
+func (s *Store) Open(ctx context.Context, ref string) (io.ReadSeekCloser, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -234,7 +106,7 @@ func (s *Store) Open(ctx context.Context, ref string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(s.path(archive, digest))
+	f, err := s.backend.Open(ctx, archive, digest)
 	if err != nil {
 		return nil, fmt.Errorf("file unavailable (%s): %w", digest, err)
 	}
@@ -247,7 +119,7 @@ func (s *Store) Read(ctx context.Context, ref string) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	return io.ReadAll(contextReader{ctx, f})
+	return io.ReadAll(readctx.Wrap(ctx, f))
 }
 
 func (s *Store) Verify(ctx context.Context, ref string) error {
@@ -261,7 +133,7 @@ func (s *Store) Verify(ctx context.Context, ref string) error {
 	}
 	defer func() { _ = f.Close() }()
 	h := sha256.New()
-	if _, err = io.Copy(h, contextReader{ctx, f}); err != nil {
+	if _, err = io.Copy(h, readctx.Wrap(ctx, f)); err != nil {
 		return err
 	}
 	if hex.EncodeToString(h.Sum(nil)) != digest {

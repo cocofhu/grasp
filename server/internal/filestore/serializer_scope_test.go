@@ -1,14 +1,15 @@
 package filestore
 
 import (
-	"context"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/filestore/api"
 )
 
 func TestWithSharedReferencesClearsWorkspaceArchive(t *testing.T) {
-	ctx := context.WithValue(t.Context(), workspaceArchiveKey{}, "archive")
+	ctx := api.WithArchive(t.Context(), "archive")
 	shared := WithSharedReferences(ctx)
-	if archive := shared.Value(workspaceArchiveKey{}); archive != "" {
+	if archive := api.ArchiveID(shared); archive != "" {
 		t.Fatalf("shared reference has workspace archive %v", archive)
 	}
 	if allowed := shared.Value(referenceContextKey{}); allowed != true {
