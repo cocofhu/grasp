@@ -9,7 +9,6 @@
       "zh-CN": {
         "title": "带锁工作台",
         "summary": "沙箱就是带锁独立临时工作间，AI 怎么折腾都不伤外面！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["豆包娘", "天天说『沙箱』，听着像小孩玩沙坑，到底是啥？"]],
           [["Claude娘", "是带锁独立临时工作间！读码装包跑测全在里面！"]],
@@ -20,7 +19,6 @@
       "en": {
         "title": "A Locked Private Workroom",
         "summary": "A sandbox is a locked private room—AI experiments never touch outside!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["Doubao-chan", "Everyone says 'sandbox'—sounds like a playground! What is it really?"]],
           [["Claude-chan", "A locked temporary workroom—reading code, installing, and testing all stay inside!"]],
@@ -34,7 +32,6 @@
       "zh-CN": {
         "title": "为啥非要工作间",
         "summary": "没跑过的代码都是盲盒，进沙箱自检修绿才叫靠谱交付！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["Grok娘", "大模型上知天文，直接嘴吐代码不行，干嘛配工作间？"]],
           [["Claude娘", "纸上谈兵必出Bug！进工作间真跑一遍才撞出雷！"]],
@@ -45,7 +42,6 @@
       "en": {
         "title": "Why AI Needs a Workroom",
         "summary": "Unrun code is a blind box—running and fixing inside sandboxes makes it real!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["Grok-chan", "LLMs know everything—why not just spit code straight from chat?"]],
           [["Claude-chan", "Armchair code hides bugs—running it live inside a sandbox exposes mines!"]],
@@ -59,7 +55,6 @@
       "zh-CN": {
         "title": "啥是「工作区」",
         "summary": "整间屋是沙箱，放代码的桌面才是工作区！",
-        "sheet": {"width": 1600, "height": 1358, "panels": [[32, 110, 768, 606], [800, 110, 768, 606], [32, 716, 768, 554], [800, 716, 768, 554]]},
         "dialogue": [
           [["豆包娘", "一会儿沙箱一会儿工作区，它俩不是一回事吗？"]],
           [["Kimi娘", "屋是沙箱，/root/workspace才是工作区！"]],
@@ -70,7 +65,6 @@
       "en": {
         "title": "Sandbox vs. Workspace",
         "summary": "The whole room is the sandbox; the desk holding your code is the workspace!",
-        "sheet": {"width": 1600, "height": 1369, "panels": [[32, 110, 768, 597], [800, 110, 768, 597], [32, 707, 768, 574], [800, 707, 768, 574]]},
         "dialogue": [
           [["Doubao-chan", "'Sandbox' and 'Workspace'—aren't those just two names for one thing?"]],
           [["Kimi-chan", "The whole room is the sandbox; /root/workspace is your code desk!"]],
@@ -84,7 +78,6 @@
       "zh-CN": {
         "title": "副本 ≠ 原件",
         "summary": "沙箱只改 Git 工作副本，没你批准推送远端纹丝不动！",
-        "sheet": {"width": 1600, "height": 1235, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 524], [801, 623, 767, 524]]},
         "dialogue": [
           [["DeepSeek娘", "慢着！它改的是我笔记本，还是GitHub主源码？！"]],
           [["Claude娘", "都不是！沙箱只拷了一份工作副本，原件稳锁远端！"]],
@@ -95,7 +88,6 @@
       "en": {
         "title": "Working Copy ≠ Original",
         "summary": "Sandboxes only edit a Git copy—your remote stays untouched until approved!",
-        "sheet": {"width": 1600, "height": 1255, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 544], [801, 623, 767, 544]]},
         "dialogue": [
           [["DeepSeek-chan", "Hold on! Is it rewriting my laptop or our main GitHub repo?!"]],
           [["Claude-chan", "Neither! Sandboxes only clone a working copy—the original stays locked remotely!"]],
@@ -109,7 +101,6 @@
       "zh-CN": {
         "title": "沙箱隔离",
         "summary": "Grasp 沙箱隔离：一任务一工作台，不串味、不伤本机！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["GPT娘", "代码怎么全串味了？！"], ["DeepSeek娘", "我只改了导出按钮呀！"]],
           [["Claude娘", "用Grasp！每单开独立沙箱，互不干扰！"]],
@@ -120,7 +111,6 @@
       "en": {
         "title": "Sandbox Isolation",
         "summary": "One task, one isolated sandbox—zero code mix-ups, zero local damage!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["GPT-chan", "Why is all our code tangled together?!"], ["DeepSeek-chan", "I only touched the Export button!"]],
           [["Claude-chan", "Use Grasp! Every task gets its own isolated sandbox—zero interference!"]],
@@ -134,7 +124,6 @@
       "zh-CN": {
         "title": "同流程接力棒",
         "summary": "跨运行严隔离、同工作流共沙箱，实现测试无缝传接力！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 527], [801, 110, 767, 527], [32, 637, 769, 497], [801, 637, 767, 497]]},
         "dialogue": [
           [["DeepSeek娘", "每个任务都隔离，那写码没提交，测试节点咋看得到？"]],
           [["GLM娘", "同一次工作流所有节点共用同一间沙箱，直接接力！"]],
@@ -145,7 +134,6 @@
       "en": {
         "title": "Relay Baton in One Flow",
         "summary": "Isolated across runs, shared within one workflow—dev and QA hand off seamlessly!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 527], [801, 110, 767, 527], [32, 637, 769, 497], [801, 637, 767, 497]]},
         "dialogue": [
           [["DeepSeek-chan", "If tasks are isolated, how does Test see my uncommitted code?"]],
           [["GLM-chan", "Every node in the same workflow run shares one sandbox—seamless relay!"]],
@@ -159,7 +147,6 @@
       "zh-CN": {
         "title": "跨会话咋传代码",
         "summary": "跨 Solo 默认隔离，推分支或 @ 引用安全交接！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek娘", "Solo A改完的代码，新开Solo B咋全看不见？！"]],
           [["GLM娘", "每间Solo独立，102室看不见101室草稿！"]],
@@ -170,7 +157,6 @@
       "en": {
         "title": "Passing Code Across Sessions",
         "summary": "Separate Solo sessions stay isolated—push a branch or @-reference to share!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "I edited code in Solo A—why did Solo B show old files?!"]],
           [["GLM-chan", "Every Solo session gets its own room—102 can't peek at 101's drafts!"]],
@@ -184,7 +170,6 @@
       "zh-CN": {
         "title": "三台机器别搞混",
         "summary": "笔记本看屏、服务器管家、沙箱扛活，三台角色别搞混！",
-        "sheet": {"width": 1600, "height": 1283, "panels": [[32, 110, 768, 573], [800, 110, 768, 573], [32, 683, 768, 512], [800, 683, 768, 512]]},
         "dialogue": [
           [["豆包娘", "网页、沙箱和我这笔记本，到底谁在哪儿干活呀？"]],
           [["Claude娘", "笔记本看屏，服务器当管家，真正干活的是云端沙箱！"]],
@@ -195,7 +180,6 @@
       "en": {
         "title": "Don't Mix Up 3 Machines",
         "summary": "Laptop is your remote, Server is the manager, Sandbox does the heavy lifting!",
-        "sheet": {"width": 1600, "height": 1303, "panels": [[32, 110, 768, 593], [800, 110, 768, 593], [32, 703, 768, 512], [800, 703, 768, 512]]},
         "dialogue": [
           [["Doubao-chan", "Web page, server, and my laptop—which machine actually runs the code?"]],
           [["Claude-chan", "Laptop shows the screen, Server manages traffic, Sandbox does the real work!"]],
@@ -209,7 +193,6 @@
       "zh-CN": {
         "title": "装依赖不脏本机",
         "summary": "依赖全装临时沙箱，收工清场不脏本机 C 盘！",
-        "sheet": {"width": 1600, "height": 1227, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 517], [800, 622, 768, 517]]},
         "dialogue": [
           [["DeepSeek娘", "住手！狂装npm和pip包，我C盘马上要爆啦！"]],
           [["GLM娘", "别心疼C盘！包全装在临时沙箱里，碰不着你本机！"]],
@@ -220,7 +203,6 @@
       "en": {
         "title": "Dependencies Never Dirty Your PC",
         "summary": "Every package installs in the temporary sandbox—your C: drive stays spotless!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Stop! All those npm and pip installs are gonna blow up my C: drive!"]],
           [["GLM-chan", "Your C: drive is safe! Every package installs strictly inside the temporary sandbox!"]],
@@ -234,7 +216,6 @@
       "zh-CN": {
         "title": "我电脑能跑它不行",
         "summary": "干净沙箱是环境照妖镜，这里跑通才叫真正可复现！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["Grok娘", "我电脑好好的，拉进沙箱就报缺包，沙箱坏了吧？"]],
           [["Claude娘", "是你本机作弊了！藏着全局环境和没入库.env呢！"]],
@@ -245,7 +226,6 @@
       "en": {
         "title": "Works on My Machine?!",
         "summary": "A clean sandbox is a truth mirror—passing here means truly reproducible!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["Grok-chan", "Runs fine on my laptop, fails in the sandbox—is the sandbox broken?!"]],
           [["Claude-chan", "Your laptop cheated! It's hiding ancient global packages and an uncommitted .env!"]],
@@ -259,7 +239,6 @@
       "zh-CN": {
         "title": "沙箱预览≠线上",
         "summary": "沙箱预览与线上生产彻底隔离，怎么删测都不伤真客户！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "完了！我把预览订单全删光了，要去踩缝纫机了吗？！"]],
           [["GLM娘", "别吓自己！沙箱是独立测试环境，压根碰不着真线上！"]],
@@ -270,7 +249,6 @@
       "en": {
         "title": "Preview Is Never Production",
         "summary": "Sandbox previews are isolated from production—test deletions fearlessly!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "I wiped all the orders in preview—am I going straight to jail?!"]],
           [["GLM-chan", "Breathe! Sandboxes are isolated test worlds—they can't even reach real production!"]],
@@ -284,7 +262,6 @@
       "zh-CN": {
         "title": "沙箱默认不联网内库",
         "summary": "沙箱默认碰不到内库与未授权仓库，最小权限按次注入！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["Grok娘", "沙箱AI起贼心，会不会偷连公司内库翻别的私有库？"]],
           [["Claude娘", "没门！默认两眼一抹黑，仅按次注入你登记授权的凭据！"]],
@@ -295,7 +272,6 @@
       "en": {
         "title": "Least-Privilege Repo Access",
         "summary": "Sandboxes can't see internal or ungranted repos—credentials inject per run only!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["Grok-chan", "What if a rogue sandbox sneaks over the network into other private repos?"]],
           [["Claude-chan", "Zero chance! By default it's blind—only your approved per-run credential goes in!"]],
@@ -309,7 +285,6 @@
       "zh-CN": {
         "title": "改完咋仓库没变",
         "summary": "沙箱预览只是试车，走完提交、推分支、提 PR 才入库！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
         "dialogue": [
           [["豆包娘", "预览里导出钮都好使了，GitHub咋一点没变？！"]],
           [["Claude娘", "改动还躺在临时工作台里，你还没让它寄出去呀！"]],
@@ -320,7 +295,6 @@
       "en": {
         "title": "Why Didn't GitHub Update?",
         "summary": "Preview is just a test drive—commit, push, and open a PR!",
-        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 513], [801, 622, 767, 513]]},
         "dialogue": [
           [["Doubao-chan", "Export worked great in preview—why didn't GitHub change at all?!"]],
           [["Claude-chan", "Your changes are still sitting in the sandbox—you haven't shipped the parcel yet!"]],
@@ -334,7 +308,6 @@
       "zh-CN": {
         "title": "关标签页≠拆工作台",
         "summary": "关网页不拆沙箱，主动停关取消或回收才释放！",
-        "sheet": {"width": 1600, "height": 1294, "panels": [[32, 110, 769, 514], [801, 110, 767, 514], [32, 624, 769, 582], [801, 624, 767, 582]]},
         "dialogue": [
           [["DeepSeek娘", "不敢切标签页也不敢关网页开会，怕沙箱当场自毁！"]],
           [["GPT娘", "放心去开会，关标签页绝不等于拆工作台！"]],
@@ -345,7 +318,6 @@
       "en": {
         "title": "Closing Tabs Won't Kill It",
         "summary": "Closing tabs keeps sandboxes alive—only Stop, Close, Cancel, or E2B idle releases them!",
-        "sheet": {"width": 1600, "height": 1332, "panels": [[32, 110, 769, 514], [801, 110, 767, 514], [32, 624, 769, 572], [801, 624, 767, 572]]},
         "dialogue": [
           [["DeepSeek-chan", "I daren't switch tabs or go to my meeting—won't the sandbox self-destruct?!"]],
           [["GPT-chan", "Go to your meeting—closing a browser tab never tears down the sandbox!"]],
@@ -359,7 +331,6 @@
       "zh-CN": {
         "title": "用完先打包省钱",
         "summary": "隔夜不硬扛，下班点「停止」释放算力、明早「恢复」续命！",
-        "sheet": {"width": 1600, "height": 1225, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 515], [800, 622, 768, 515]]},
         "dialogue": [
           [["千问娘", "沙箱空开一宿太烧内存，关掉明天又要重来，两难！"]],
           [["GLM娘", "点『停止』！先妥妥打包进度，再释放全部内存算力！"]],
@@ -370,7 +341,6 @@
       "en": {
         "title": "Pack Up to Save RAM",
         "summary": "Hit Stop at day's end to free RAM, then hit Resume tomorrow seamlessly!",
-        "sheet": {"width": 1600, "height": 1245, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 535], [800, 622, 768, 535]]},
         "dialogue": [
           [["Qwen-chan", "Leaving sandboxes idle overnight eats RAM—closing loses progress! What a dilemma!"]],
           [["GLM-chan", "Click 'Stop'! It safely packs your files and frees 100% of compute RAM!"]],
@@ -384,7 +354,6 @@
       "zh-CN": {
         "title": "冷停止 vs 热暂停",
         "summary": "冷停止只保文件，E2B 热暂停冻进程恢复秒跑！",
-        "sheet": {"width": 1600, "height": 1240, "panels": [[32, 110, 769, 530], [801, 110, 767, 530], [32, 640, 769, 512], [801, 640, 767, 512]]},
         "dialogue": [
           [["DeepSeek娘", "凭啥前辈恢复沙箱页面秒开，我的却要重启服务？！"]],
           [["Claude娘", "Docker/K8s冷停止只保文件！"], ["GPT娘", "E2B热暂停连进程一起冻！"]],
@@ -395,7 +364,6 @@
       "en": {
         "title": "Cold Stop vs. Warm Pause",
         "summary": "Docker/K8s cold-stops files only; E2B warm-pauses live processes for instant wake!",
-        "sheet": {"width": 1600, "height": 1278, "panels": [[32, 110, 769, 520], [801, 110, 767, 520], [32, 630, 769, 512], [801, 630, 767, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Why did your resumed page load instantly while I have to restart mine?!"]],
           [["Claude-chan", "Docker and K8s cold-stop only saves your files!"], ["GPT-chan", "E2B warm-pause freezes live processes too!"]],
@@ -409,7 +377,6 @@
       "zh-CN": {
         "title": "为啥有的不自动回收",
         "summary": "仅E2B/AGS自动回收，Docker/K8s手动关！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["Grok娘", "不是说空闲自动暂停吗？我Docker沙箱白跑了一宿！"]],
           [["Claude娘", "仅E2B和腾讯云AGS自动回收！"], ["千问娘", "Docker和K8s永不自动收！"]],
@@ -420,7 +387,6 @@
       "en": {
         "title": "Which Sandboxes Auto-Pause?",
         "summary": "Only E2B and Tencent AGS auto-reclaim idle sandboxes—stop Docker/K8s manually!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["Grok-chan", "Didn't you say idle sandboxes auto-pause?! My Docker box ran all night!"]],
           [["Claude-chan", "Only E2B and Tencent AGS auto-reclaim when idle!"], ["Qwen-chan", "Docker and K8s never auto-stop on their own!"]],
@@ -434,7 +400,6 @@
       "zh-CN": {
         "title": "沙箱里居然有桌面",
         "summary": "沙箱自带 Chromium 与 19 款云桌面软件！",
-        "sheet": {"width": 1600, "height": 1225, "panels": [[32, 110, 769, 516], [801, 110, 767, 516], [32, 626, 769, 511], [801, 626, 767, 511]]},
         "dialogue": [
           [["DeepSeek娘", "沙箱不是黑框命令行吗，居然能开桌面跑Blender？！"]],
           [["Gemini娘", "自带Chromium，云桌面镜像还预装19款GUI软件！"]],
@@ -445,7 +410,6 @@
       "en": {
         "title": "There's a Full Desktop Inside?!",
         "summary": "Sandboxes include Chromium plus 19 cloud-desktop GUI apps like Blender and GIMP!",
-        "sheet": {"width": 1600, "height": 1293, "panels": [[32, 110, 769, 536], [801, 110, 767, 536], [32, 646, 769, 511], [801, 646, 767, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Aren't sandboxes just black terminals?! How did it launch Blender?!"]],
           [["Gemini-chan", "Chromium comes built in—plus 19 preinstalled GUI apps on the cloud desktop!"]],
@@ -459,7 +423,6 @@
       "zh-CN": {
         "title": "顶栏体检表",
         "summary": "常点顶栏「沙箱信息」，算力与 Token 全透明！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["千问娘", "看环境、自动暂停倒计时和Token花销，得翻后台日志？"]],
           [["GLM娘", "翻啥日志！点顶栏『沙箱信息』，体征数据全在这儿！"]],
@@ -470,7 +433,6 @@
       "en": {
         "title": "Top-Bar Health Check",
         "summary": "Tap top-bar Sandbox Info anytime—compute, timers, and token spend stay clear!",
-        "sheet": {"width": 1600, "height": 1271, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 512], [801, 623, 767, 512]]},
         "dialogue": [
           [["Qwen-chan", "Do I dig through server logs just to check pause timers and token cost?"]],
           [["GLM-chan", "Skip the logs! Click 'Sandbox Info' up top—every live vital is right there!"]],
@@ -484,7 +446,6 @@
       "zh-CN": {
         "title": "30 秒讲懂隔离",
         "summary": "带锁临时工作台 30 秒讲透隔离，别再当 AI 的保姆！",
-        "sheet": {"width": 1600, "height": 1223, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 512], [800, 623, 768, 512]]},
         "dialogue": [
           [["GPT娘", "听说你在推Grasp，30秒讲清它『隔离』好在哪？"]],
           [["Claude娘", "背这句：给每个AI任务配一间带锁临时工作台——"]],
@@ -495,7 +456,6 @@
       "en": {
         "title": "30-Second Isolation Pitch",
         "summary": "Explain sandbox isolation in 30 seconds—stop babysitting AI and command it!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["GPT-chan", "Heard you're rolling out Grasp—pitch its isolation value in 30 seconds?"]],
           [["Claude-chan", "Lead with this: every AI task gets its own locked temporary workroom—"]],

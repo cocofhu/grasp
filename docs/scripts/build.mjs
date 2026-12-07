@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import fs from "node:fs/promises";
-import { existsSync, readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
@@ -10,7 +9,8 @@ import yaml from "js-yaml";
 import MarkdownIt from "markdown-it";
 import { escape, localized, localizedPair, renderDocumentation, strings } from "./layout.mjs";
 import { codingTools, renderHome } from "./home.mjs";
-import { comicAssets, comicChapters, comicRoute, renderComicReader } from "./comics.mjs";
+import { comicChapters, comicRoute, renderComicReader } from "./comics.mjs";
+import { comicEditionPlan, editionName, readEdition, readEditionIndex } from "./comic-editions.mjs";
 import { appendReference } from "./reference.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -330,12 +330,27 @@ async function validateOutput() {
   return pages.size;
 }
 
-async function main() {
-  const archive = path.basename(new URL(comicAssets.url).pathname);
-  const hasArtwork = existsSync(path.join(root, ".comic-assets", archive));
-  if (process.argv.includes("--require-comics") && !hasArtwork) {
-    throw new Error("The complete site needs the pinned comic artwork. Run npm run comics:fetch first.");
+async function restoreComicEditions() {
+  const plan = comicEditionPlan();
+  const index = await readEditionIndex();
+  const sheets = new Map();
+  const assets = path.join(out, "assets/comics");
+  await Promise.all(["zh", "en"].map(language => fs.mkdir(path.join(assets, language), { recursive: true })));
+  for (const task of plan) {
+    const edition = await readEdition(task, index);
+    if (!edition) continue;
+    const name = editionName(task);
+    await fs.writeFile(path.join(assets, name), edition.bytes);
+    sheets.set(name, edition.sheet);
   }
+  const complete = sheets.size === plan.length;
+  if (!complete && process.argv.includes("--require-comics")) {
+    throw new Error(`Missing or outdated comic editions (${sheets.size}/${plan.length}). Run npm run comics:fetch or comics:render as needed.`);
+  }
+  return { sheets, complete };
+}
+
+async function main() {
   const pages = await loadPages();
   const byRoute = new Map(pages.map(page => [page.route, page]));
   const byFile = new Map(pages.map(page => [page.file, page]));
@@ -348,13 +363,10 @@ async function main() {
   await fs.rm(out, { recursive: true, force: true });
   await fs.mkdir(out, { recursive: true });
   const previewMarker = path.join(out, ".comics-preview-only");
-  await fs.writeFile(previewMarker, "Publish only after a successful build with the pinned comic artwork.\n");
+  await fs.writeFile(previewMarker, "Publish only after a successful build with current comic editions.\n");
   const originalDirs = ["zh", "en"].map(lang => path.join(root, "site", "assets", "comics", lang));
   await fs.cp(path.join(root, "site"), out, { recursive: true, filter: file => !originalDirs.includes(file) });
-  if (hasArtwork) {
-    execFileSync("python3", [path.join(root, "scripts/comic-assets.py"), "extract",
-      path.join(out, "assets/comics")], { stdio: "inherit" });
-  }
+  const { sheets, complete } = await restoreComicEditions();
   const captures = [["board", "home-board"], ["board-zh", "home-board-zh"], ["solo", "home-solo"], ["visual-clarify", "home-preview"]];
   await Promise.all(captures.map(([source, target]) => fs.copyFile(
     path.join(root, "..", "media", "screenshots", source + ".webp"), path.join(out, "assets", target + ".webp"),
@@ -380,11 +392,12 @@ async function main() {
   ]);
   for (const chapter of comicChapters) {
     await Promise.all(chapter.episodes.flatMap(episode => languages.map(locale =>
-      write(comicRoute(locale, episode.id), renderComicReader(chapter, episode, locale, siteUrl, hasArtwork)))));
+      write(comicRoute(locale, episode.id), renderComicReader(chapter, episode, locale, siteUrl,
+        sheets.get(`${locale === "en" ? "en" : "zh"}/${episode.id}.webp`))))));
   }
   const count = await validateOutput();
-  if (hasArtwork) await fs.unlink(previewMarker);
-  else console.log("Lightweight preview. Run npm run comics:fetch and rebuild to read the full artwork offline.");
+  if (complete) await fs.unlink(previewMarker);
+  else console.log("Lightweight preview. Install or render the comic editions and rebuild for full artwork.");
   console.log(`Built and checked ${count} pages in public/ (BASE_PATH=${base || "/"})`);
 }
 

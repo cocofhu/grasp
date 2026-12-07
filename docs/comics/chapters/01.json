@@ -9,7 +9,6 @@
       "zh-CN": {
         "title": "一句话交 PR",
         "summary": "一句话进 Grasp，审批通过的 PR 出来！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek娘", "加个小按钮，拉会催测一周就没了！"]],
           [["Claude娘", "用Grasp自托管！一句话进，自动问清写码跑测！"]],
@@ -20,7 +19,6 @@
       "en": {
         "title": "One Sentence to PR",
         "summary": "One sentence into Grasp, one approved PR out!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Just one tiny button, and meetings already ate my whole week!"]],
           [["Claude-chan", "Self-host Grasp! Drop one sentence—it clarifies, codes, and tests automatically!"]],
@@ -34,7 +32,6 @@
       "zh-CN": {
         "title": "代码不出云",
         "summary": "代码、密钥与审计全留自家云，安全自己说了算！",
-        "sheet": {"width": 1600, "height": 1259, "panels": [[32, 110, 768, 540], [800, 110, 768, 540], [32, 650, 768, 521], [800, 650, 768, 521]]},
         "dialogue": [
           [["DeepSeek娘", "代码丢公有云AI，合规不得把我开了？！"]],
           [["Claude娘", "Grasp全跑自家机器，仅浏览器和SSH进出！"]],
@@ -45,7 +42,6 @@
       "en": {
         "title": "Code Stays Private",
         "summary": "Code, keys, and audit logs stay in your own cloud!",
-        "sheet": {"width": 1600, "height": 1241, "panels": [[32, 110, 768, 531], [800, 110, 768, 531], [32, 641, 768, 512], [800, 641, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Put our code on public cloud AI? Compliance will fire me!"]],
           [["Claude-chan", "Grasp runs on your own servers—only Browser and SSH enter!"]],
@@ -59,7 +55,6 @@
       "zh-CN": {
         "title": "不懂代码也能用",
         "summary": "不懂 Git 也能指挥 AI，点卡片圈原型直接验收！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["豆包娘", "我连Git都不会，也能用Grasp吗？"]],
           [["GLM娘", "大白话提需求、点卡片，像点外卖一样！"]],
@@ -70,7 +65,6 @@
       "en": {
         "title": "No Git Required",
         "summary": "No Git needed—click cards, circle prototypes, and sign off!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["Doubao-chan", "I don't even know Git—can I still use Grasp?"]],
           [["GLM-chan", "Speak plain language and tap cards—just like ordering takeout!"]],
@@ -84,7 +78,6 @@
       "zh-CN": {
         "title": "加个导出按钮",
         "summary": "从选列、原型、测试到交 PR，你只管定规矩和拍板！",
-        "sheet": {"width": 1600, "height": 1235, "panels": [[32, 110, 769, 547], [801, 110, 767, 547], [32, 657, 769, 490], [801, 657, 767, 490]]},
         "dialogue": [
           [["千问娘", "加个导出CSV按钮，Grasp真能一条龙？"]],
           [["Gemini娘", "选列、出原型、写码跑测、给样例和Diff！"]],
@@ -95,7 +88,6 @@
       "en": {
         "title": "Add an Export Button",
         "summary": "From columns and prototypes to tests and PRs, you just approve!",
-        "sheet": {"width": 1600, "height": 1225, "panels": [[32, 110, 769, 547], [801, 110, 767, 547], [32, 657, 769, 480], [801, 657, 767, 480]]},
         "dialogue": [
           [["Qwen-chan", "Can Grasp really handle an Export CSV button end to end?"]],
           [["Gemini-chan", "Pick columns, preview UI, pass tests, then hand you CSV and Diff!"]],
@@ -109,7 +101,6 @@
       "zh-CN": {
         "title": "比聊天强在哪",
         "summary": "聊天框只动嘴，Grasp 配齐环境自己踩坑修绿！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek娘", "直接聊天复制粘贴，不也一样写码吗？"]],
           [["GPT娘", "聊天只打嘴炮，Grasp配齐真电脑和浏览器！"]],
@@ -120,7 +111,6 @@
       "en": {
         "title": "Beyond Chat Copy-Paste",
         "summary": "Chat boxes only talk; Grasp runs real tools and fixes failures!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Copy-pasting from a chat box writes code too, doesn't it?"]],
           [["GPT-chan", "Chat only talks; Grasp gives AI a real computer and browser!"]],
@@ -134,7 +124,6 @@
       "zh-CN": {
         "title": "调度 Cursor",
         "summary": "调度 Cursor 等工具，补齐沙箱审批和账单！",
-        "sheet": {"width": 1600, "height": 1238, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 528], [800, 622, 768, 528]]},
         "dialogue": [
           [["千问娘", "买了一堆编码会员，装Grasp要全扔吗？"]],
           [["GPT娘", "不替代，Grasp当它们的项目经理直接调度！"]],
@@ -145,7 +134,6 @@
       "en": {
         "title": "Orchestrating Cursor & More",
         "summary": "Orchestrate Cursor and friends with sandboxes, gates, and billing!",
-        "sheet": {"width": 1600, "height": 1229, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 519], [800, 622, 768, 519]]},
         "dialogue": [
           [["Qwen-chan", "I paid for coding memberships—does Grasp make me toss them?"]],
           [["GPT-chan", "Never—Grasp acts as their project manager and dispatches them directly!"]],
@@ -159,7 +147,6 @@
       "zh-CN": {
         "title": "和 Dify 的区别",
         "summary": "Dify 是万金油，Grasp 是现成软件交付产线！",
-        "sheet": {"width": 1600, "height": 1249, "panels": [[32, 110, 769, 539], [801, 110, 767, 539], [32, 649, 769, 512], [801, 649, 767, 512]]},
         "dialogue": [
           [["Grok娘", "不就画布连线嘛，拿Dify搭一套不行？"]],
           [["Claude娘", "Dify是万金油，Grasp专为软件交付而生！"]],
@@ -170,7 +157,6 @@
       "en": {
         "title": "Grasp vs. Dify",
         "summary": "Dify is general-purpose; Grasp is a ready-made delivery line!",
-        "sheet": {"width": 1600, "height": 1240, "panels": [[32, 110, 769, 530], [801, 110, 767, 530], [32, 640, 769, 512], [801, 640, 767, 512]]},
         "dialogue": [
           [["Grok-chan", "Just boxes and wires—can't I build this in Dify instead?"]],
           [["Claude-chan", "Dify is a Swiss Army knife; Grasp is purpose-built for shipping software!"]],
@@ -184,7 +170,6 @@
       "zh-CN": {
         "title": "什么时候别用",
         "summary": "一行错别字别用牛刀，正经仓库交付才请 Grasp！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek娘", "查个报错改个错别字，也塞进Grasp跑？"]],
           [["Grok娘", "杀鸡别用牛刀！碎活直接本地问更快！"]],
@@ -195,7 +180,6 @@
       "en": {
         "title": "When Not to Use Grasp",
         "summary": "Skip the sledgehammer for one typo—use Grasp for real repos!",
-        "sheet": {"width": 1600, "height": 1242, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 531], [801, 623, 767, 531]]},
         "dialogue": [
           [["DeepSeek-chan", "Should I launch Grasp just to fix one tiny typo?"]],
           [["Grok-chan", "Don't use a sledgehammer on a fly—fix tiny stuff locally!"]],
@@ -209,7 +193,6 @@
       "zh-CN": {
         "title": "编程智能体",
         "summary": "Coding Agent 不止动嘴，能读能敲能自修！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["豆包娘", "满屏Coding Agent，说人话到底是啥？"]],
           [["Kimi娘", "能读文件、写码、敲终端、看报错自修的AI！"]],
@@ -220,7 +203,6 @@
       "en": {
         "title": "What Is a Coding Agent?",
         "summary": "Coding Agents don't just chat—they read, run, and self-fix!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["Doubao-chan", "Everyone yells 'Coding Agent'—what is it in plain English?"]],
           [["Kimi-chan", "An AI that reads files, codes, runs commands, and fixes errors!"]],
@@ -234,7 +216,6 @@
       "zh-CN": {
         "title": "开源免费吗",
         "summary": "MIT 完全开源零席位费，公司自托管二开都免费！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["千问娘", "这套平台一年几十万，还要按人头抽成？"]],
           [["Claude娘", "MIT协议完全开源！公司免费自托管随便二开！"]],
@@ -245,7 +226,6 @@
       "en": {
         "title": "Truly Open Source?",
         "summary": "100% MIT open source—zero seat fees, self-host and fork freely!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["Qwen-chan", "Does this platform cost a fortune plus per-seat fees?"]],
           [["Claude-chan", "100% MIT open source! Self-host and customize freely at work!"]],
@@ -259,7 +239,6 @@
       "zh-CN": {
         "title": "到底花哪几笔钱",
         "summary": "平台免费用，只付自家机器算力与模型用量！",
-        "sheet": {"width": 1600, "height": 1257, "panels": [[32, 110, 768, 543], [800, 110, 768, 543], [32, 653, 768, 516], [800, 653, 768, 516]]},
         "dialogue": [
           [["DeepSeek娘", "软件免费！跑起来岂不是一分不花？！"]],
           [["千问娘", "醒醒！锅灶免费，主机算力和模型粮票得自备！"]],
@@ -270,7 +249,6 @@
       "en": {
         "title": "What You Actually Pay For",
         "summary": "Grasp itself is free; you only pay your own compute and models!",
-        "sheet": {"width": 1600, "height": 1248, "panels": [[32, 110, 768, 543], [800, 110, 768, 543], [32, 653, 768, 507], [800, 653, 768, 507]]},
         "dialogue": [
           [["DeepSeek-chan", "Software is free! So running everything costs literally zero?!"]],
           [["Qwen-chan", "Wake up! The stove is free—you still bring power and groceries!"]],
@@ -284,7 +262,6 @@
       "zh-CN": {
         "title": "AI 会删库吗",
         "summary": "隔离沙箱、禁推 main、人工门禁，三重防删库！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek娘", "AI乱敲命令把线上和main干碎咋办？！"]],
           [["Claude娘", "三重锁死！进沙箱、禁直推main、交付必审批！"]],
@@ -295,7 +272,6 @@
       "en": {
         "title": "Can AI Wipe Production?",
         "summary": "Isolated sandbox, main lock, and manual gate stop disasters!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "What if AI runs rogue commands and wrecks production or main?!"]],
           [["Claude-chan", "Triple-locked! Isolated sandbox, no direct main push, mandatory approval!"]],
@@ -309,7 +285,6 @@
       "zh-CN": {
         "title": "密钥会泄露吗",
         "summary": "主密钥本地加密、沙箱直连自定地址，密钥不外泄！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["Grok娘", "API Key和私密代码，不会偷传官方服务器？"]],
           [["Claude娘", "跑自家机房，主密钥本地加密，官方摸不到！"]],
@@ -320,7 +295,6 @@
       "en": {
         "title": "Will My API Keys Leak?",
         "summary": "Local master-key encryption and direct Base URLs keep keys safe!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["Grok-chan", "Won't your keys and private code sneak off to vendor servers?"]],
           [["Claude-chan", "Self-hosted and encrypted with your local master key—nobody else touches it!"]],
@@ -334,7 +308,6 @@
       "zh-CN": {
         "title": "Solo 还是工作流",
         "summary": "探路小活选 Solo，多人验收交付走工作流！",
-        "sheet": {"width": 1600, "height": 1229, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 518], [801, 623, 767, 518]]},
         "dialogue": [
           [["DeepSeek娘", "首页两个模式，小白先点Solo还是工作流？"]],
           [["GLM娘", "探路查Bug选Solo；要测要签字选工作流！"]],
@@ -345,7 +318,6 @@
       "en": {
         "title": "Solo or Workflow?",
         "summary": "Pick Solo for quick exploration, Workflow for team delivery!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Two modes on the home page—should beginners click Solo or Workflow?"]],
           [["GLM-chan", "Explore or debug in Solo; ship tested, approved changes in Workflow!"]],
@@ -359,7 +331,6 @@
       "zh-CN": {
         "title": "查页面卡顿",
         "summary": "查卡顿开 Solo，10 分钟定位 Top 3 病因！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
         "dialogue": [
           [["DeepSeek娘", "订单页慢成蜗牛，先画个大工作流查吗？"]],
           [["GLM娘", "别画流程！开Solo会话进沙箱直奔现场！"]],
@@ -370,7 +341,6 @@
       "en": {
         "title": "Debugging a Slow Page",
         "summary": "Open Solo to pinpoint the Top 3 bottlenecks in 10 minutes!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "The Orders page crawls like a snail—should I draw a full workflow?"]],
           [["GLM-chan", "Skip the flowchart! Open Solo and dive straight into the code!"]],
@@ -384,7 +354,6 @@
       "zh-CN": {
         "title": "告别口头催进度",
         "summary": "把 5 步交付规矩焊进画布，缺测试报告直接拦回！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
         "dialogue": [
           [["GLM娘", "天天当复读机催流程，还是有人漏测！"]],
           [["Claude娘", "别吼了！把五步规矩直接焊进Grasp画布！"]],
@@ -395,7 +364,6 @@
       "en": {
         "title": "Stop Chasing People Verbally",
         "summary": "Lock 5 delivery steps into the canvas—missing tests get bounced!",
-        "sheet": {"width": 1600, "height": 1241, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 531], [801, 622, 767, 531]]},
         "dialogue": [
           [["GLM-chan", "I yell reminders every single day, and people still skip tests!"]],
           [["Claude-chan", "Save your voice! Weld all five rules straight into the Grasp canvas!"]],
@@ -409,7 +377,6 @@
       "zh-CN": {
         "title": "十个项目不串台",
         "summary": "侧栏看板待办一屏总控，十个项目并行不串台！",
-        "sheet": {"width": 1600, "height": 1228, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 517], [801, 623, 767, 517]]},
         "dialogue": [
           [["DeepSeek娘", "同时盯五个项目六个黑框，脑子串台啦！"]],
           [["GLM娘", "全关黑框！侧栏看板待办一屏管十个项目！"]],
@@ -420,7 +387,6 @@
       "en": {
         "title": "Ten Projects, Zero Mix-Ups",
         "summary": "One sidebar, board, and inbox manage ten projects without mix-ups!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 513], [801, 110, 767, 513], [32, 623, 769, 511], [801, 623, 767, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Five projects and six black terminals—my brain is totally cross-wired!"]],
           [["GLM-chan", "Close those black boxes! One dashboard tracks ten projects cleanly!"]],
@@ -434,7 +400,6 @@
       "zh-CN": {
         "title": "拒绝瞎写长作文",
         "summary": "看 Diff、点预览、验测试报告，拒绝 AI 写小作文！",
-        "sheet": {"width": 1600, "height": 1242, "panels": [[32, 110, 768, 554], [800, 110, 768, 554], [32, 664, 768, 490], [800, 664, 768, 490]]},
         "dialogue": [
           [["Grok娘", "动不动甩三千字小作文，谁知是不是糊弄？"]],
           [["Gemini娘", "Grasp只看三铁证：Diff、真预览、测试报告！"]],
@@ -445,7 +410,6 @@
       "en": {
         "title": "No More AI Essays",
         "summary": "Check the Diff, live preview, and test report—skip AI essays!",
-        "sheet": {"width": 1600, "height": 1232, "panels": [[32, 110, 768, 554], [800, 110, 768, 554], [32, 664, 768, 480], [800, 664, 768, 480]]},
         "dialogue": [
           [["Grok-chan", "Another 3,000-word essay—how do I know it's not bluffing?"]],
           [["Gemini-chan", "Grasp runs on three hard proofs: Diff, Live Preview, and Test Report!"]],
@@ -459,7 +423,6 @@
       "zh-CN": {
         "title": "Win/Mac 可用",
         "summary": "服务跑远端，Win/Mac 开浏览器即指挥舱！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 545], [801, 110, 767, 545], [32, 655, 769, 479], [801, 655, 767, 479]]},
         "dialogue": [
           [["豆包娘", "我就一台普通Win本，跟Grasp无缘了？"]],
           [["GLM娘", "服务端装在服务器，你开浏览器就能直用！"]],
@@ -470,7 +433,6 @@
       "en": {
         "title": "Works on Win & Mac",
         "summary": "Server runs remotely—your Win or Mac browser is the cockpit!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 769, 545], [801, 110, 767, 545], [32, 655, 769, 479], [801, 655, 767, 479]]},
         "dialogue": [
           [["Doubao-chan", "I only have a regular Windows laptop—am I locked out?"]],
           [["GLM-chan", "Grasp lives on the server—just open your browser and jump in!"]],
@@ -484,7 +446,6 @@
       "zh-CN": {
         "title": "为啥要 Linux",
         "summary": "一键启动需 Linux host 网络，云主机秒体验！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "自己搭服务端玩，为啥一键脚本偏要Linux？"]],
           [["Claude娘", "一键脚本用host网络，Linux原生才省心！"]],
@@ -495,7 +456,6 @@
       "en": {
         "title": "Why Linux for One-Click?",
         "summary": "One-click setup uses Linux host networking—spin up a cloud box fast!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "If I want to self-host, why does one-click install need Linux?"]],
           [["Claude-chan", "The quick script uses host networking—native Linux keeps it smooth!"]],

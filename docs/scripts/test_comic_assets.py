@@ -4,11 +4,13 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 from zipfile import ZipFile
+import zlib
 
 
 DOCS = Path(__file__).resolve().parents[1]
@@ -30,8 +32,9 @@ class ComicAssetsTest(unittest.TestCase):
             (self.source / lang).mkdir(parents=True)
             shutil.copyfile(DOCS / f"site/assets/comics/{name}.webp", self.source / lang / "001.webp")
         (self.source / "NOTICE.txt").write_text("Source notice\n", encoding="utf-8")
+        (self.source / "editions.json").write_text('{"zh":{},"en":{}}', encoding="utf-8")
         self.archive = self.root / "release.zip"
-        self.command("pack", self.archive)
+        self.command("pack", self.archive, "--source", self.source)
         self.pin_archive()
         self.cache = self.root / ".comic-assets/release.zip"
 
@@ -49,7 +52,7 @@ class ComicAssetsTest(unittest.TestCase):
 
     def test_reproducible_pack_and_offline_restore(self):
         second = self.root / "second.zip"
-        self.command("pack", second)
+        self.command("pack", second, "--source", self.source)
         self.assertEqual(second.read_bytes(), self.archive.read_bytes())
         self.command("fetch")
         self.archive.unlink()
@@ -58,6 +61,7 @@ class ComicAssetsTest(unittest.TestCase):
         self.command("extract", out)
         for name in ("zh/001.webp", "en/001.webp"):
             self.assertEqual((out / name).read_bytes(), (self.source / name).read_bytes())
+        self.assertEqual((out / "editions.json").read_bytes(), (self.source / "editions.json").read_bytes())
 
     def test_bad_replacement_preserves_verified_cache(self):
         self.command("fetch", self.archive)
@@ -74,10 +78,39 @@ class ComicAssetsTest(unittest.TestCase):
         with ZipFile(self.archive, "w") as bundle:
             bundle.write(self.source / "zh/001.webp", "zh/001.webp")
         self.pin_archive()
-        self.command("fetch")
+        self.assertIn("entries do not match", self.command("fetch", ok=False).stderr)
         out = self.root / "build"
         self.assertIn("entries do not match", self.command("extract", out, ok=False).stderr)
         self.assertFalse(out.exists())
+
+    def test_source_pack_and_selected_master_restore(self):
+        (self.root / "comics/chapters/01.json").write_text('{"episodes":[{"id":"001"},{"id":"002"}]}')
+        masters = self.root / "masters"
+        masters.mkdir()
+
+        def chunk(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+        png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", 1536, 1024, 8, 0, 0, 0, 0))
+        png += chunk(b"IDAT", zlib.compress(bytes(1537 * 1024))) + chunk(b"IEND", b"")
+        for episode in ("001", "002"):
+            (masters / f"{episode}.png").write_bytes(png)
+        archive = self.root / "source.zip"
+        source = self.root / "comics/source.json"
+        result = self.command("pack-source", archive, "--source", masters, "--url", archive.as_uri())
+        source.write_text(result.stdout)
+        self.command("fetch-source", archive)
+        out = self.root / "staging"
+        self.command("extract-source", out, "002")
+        self.assertEqual([p.name for p in (out / "art").iterdir()], ["002.png"])
+        self.assertEqual((out / "art/002.png").read_bytes(), png)
+
+        manifest = json.loads(result.stdout)
+        manifest["images"]["001"] = "0" * 64
+        source.write_text(json.dumps(manifest))
+        error = self.command("extract-source", out, "001", ok=False)
+        self.assertIn("Master image checksum mismatch for 001", error.stderr)
+        self.assertFalse((out / "art/001.png").exists())
 
 
 if __name__ == "__main__":

@@ -9,7 +9,6 @@
       "zh-CN": {
         "title": "轮到你拍板的信号",
         "summary": "轮到你审批三处齐亮灯：顶栏铃铛、待办计数、等待人工列！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "流程在后台跑，我总不能每十秒按一次F5刷门禁吧？"]],
           [["Claude娘", "铃铛红点、待办跳数、卡片进等待人工，三处齐亮！"]],
@@ -20,7 +19,6 @@
       "en": {
         "title": "Your Turn to Approve",
         "summary": "Three signals call you in: top bell dot, Inbox count, and Waiting Human!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "It's running in the background—must I mash F5 every ten seconds?!"]],
           [["Claude-chan", "Top bell dot, Inbox counter, and Waiting Human column all light up!"]],
@@ -34,7 +32,6 @@
       "zh-CN": {
         "title": "待办箱里的三张卡",
         "summary": "待办箱只装三类卡：需求澄清、节点复审、人工门禁审批！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 767, 512], [799, 110, 769, 512], [32, 622, 767, 512], [799, 622, 769, 512]]},
         "dialogue": [
           [["豆包娘", "待办箱里卡片长相不一样，一共就几种活呀？"]],
           [["GLM娘", "就三种：需求澄清、节点复审、人工门禁审批！"]],
@@ -45,7 +42,6 @@
       "en": {
         "title": "3 Cards in Your Inbox",
         "summary": "Your Inbox holds just three card types: Clarify, Node Review, and Human Gates!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 767, 512], [799, 110, 769, 512], [32, 622, 767, 512], [799, 622, 769, 512]]},
         "dialogue": [
           [["Doubao-chan", "These Inbox cards look slightly different—how many tasks live in here?"]],
           [["GLM-chan", "Just three! Requirement Clarify, Node Review, and Human Gate Approval!"]],
@@ -59,7 +55,6 @@
       "zh-CN": {
         "title": "待办堆满别批错单",
         "summary": "待办多单切忌连点：先核流程名、标题、门禁与产物再批准！",
-        "sheet": {"width": 1600, "height": 1227, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 517], [801, 622, 767, 517]]},
         "dialogue": [
           [["DeepSeek娘", "待办堆五个想一口气点完，差点误批删测试表啦！"]],
           [["Claude娘", "卡片顶部标清流程名、标题和门禁，看准再动手！"]],
@@ -70,7 +65,6 @@
       "en": {
         "title": "Never Blind-Click Inbox",
         "summary": "Never rapid-click a full Inbox—verify workflow, title, gate, and artifacts before approving!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 512], [801, 110, 767, 512], [32, 622, 769, 512], [801, 622, 767, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Five Inbox cards piled up—I almost blind-approved dropping a test DB!"]],
           [["Claude-chan", "Every card header shows workflow, task title, and gate—read before clicking!"]],
@@ -84,7 +78,6 @@
       "zh-CN": {
         "title": "规格门禁高效审阅顺序",
         "summary": "规格门禁两分钟三步审：规则边界→可点原型→分步计划！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["Gemini娘", "规格门禁一堆产物，先看哪最省时？Diff在哪呀？"]],
           [["GLM娘", "还没写码哪来Diff！先扫规则边界，再点原型，后看计划！"]],
@@ -95,7 +88,6 @@
       "en": {
         "title": "2-Minute Spec Gate Order",
         "summary": "Review Spec Gates in 2 minutes: rules and edge cases, clickable page.html, then plan!",
-        "sheet": {"width": 1600, "height": 1281, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 522], [800, 623, 768, 522]]},
         "dialogue": [
           [["Gemini-chan", "So many artifacts at the Spec Gate—what's first, and where's the Diff?"]],
           [["GLM-chan", "No coding yet, so no Diff! Scan rules, click page.html, then check plan!"]],
@@ -109,7 +101,6 @@
       "zh-CN": {
         "title": "交付前终审四连核",
         "summary": "交付终审四连核：点预览、验CSV、查零跳过、核Diff！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek娘", "盖章就要提PR啦，终审咋验才能滴水不漏呀？"]],
           [["GPT娘", "点预览、验样例CSV、查0失败0跳过、核无关Diff！"]],
@@ -120,7 +111,6 @@
       "en": {
         "title": "4-Point Pre-PR Gate Check",
         "summary": "Four-point pre-PR check: live preview, sample CSV, zero skipped tests, clean Diff!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "One stamp opens the PR—how do I verify it's totally airtight?"]],
           [["GPT-chan", "Click live preview, open sample CSV, verify 0 fail/skip, and audit Diff!"]],
@@ -134,7 +124,6 @@
       "zh-CN": {
         "title": "精准打回",
         "summary": "门禁打回写死保留范围与微调点，避免AI推倒重做拆好代码！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "呜哇！您写不好用重做，我把满意的99%全推倒重画啦！"]],
           [["GLM娘", "打回要写死保留啥、只改啥，AI才不会拆家呀！"]],
@@ -145,7 +134,6 @@
       "en": {
         "title": "Surgical Rejection Notes",
         "summary": "On gate rejection, state exact keep-scope and surgical tweaks—never say vague 'redo'!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "You wrote 'bad, redo'—so I tore down the 99% you actually liked!"]],
           [["GLM-chan", "State what to keep and what to tweak so AI won't bulldoze everything!"]],
@@ -159,7 +147,6 @@
       "zh-CN": {
         "title": "复审与拍板",
         "summary": "复审发消息留本站热修，点确认推进或打回才结案流转！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "复审里按要求改完啦，咋还停在这站没去交付呀？"]],
           [["Claude娘", "聊天框发消息是留本站热修，点推进或打回才算结案！"]],
@@ -170,7 +157,6 @@
       "en": {
         "title": "Tweak Live, Then Advance",
         "summary": "In Review nodes, chat tweaks live in place—click Advance or Reject to proceed!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "I made your Review edit—why hasn't the train rolled to Deliver yet?"]],
           [["Claude-chan", "Chatting hot-tweaks right here; clicking Advance or Reject moves the train!"]],
@@ -184,7 +170,6 @@
       "zh-CN": {
         "title": "是谁把单子打回的",
         "summary": "时间线与设置→审计双留痕，操作人、时间与留言一查即明！",
-        "sheet": {"width": 1600, "height": 1231, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 520], [800, 623, 768, 520]]},
         "dialogue": [
           [["DeepSeek娘", "谁干的？！昨晚单子半夜被打回，闹幽灵审批啦？"]],
           [["Kimi娘", "翻时间线和设置→审计！谁几点选啥动作留啥言全记着！"]],
@@ -195,7 +180,6 @@
       "en": {
         "title": "Who Rejected My Run?",
         "summary": "Timeline and Settings → Audit log every actor, timestamp, and rejection note cleanly!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Who rejected my ticket at midnight?! Is our studio haunted by ghosts?!"]],
           [["Kimi-chan", "Check Timeline and Settings → Audit—actor, timestamp, action, and note are logged!"]],
@@ -209,7 +193,6 @@
       "zh-CN": {
         "title": "没账号也能来验收",
         "summary": "门禁分享链接免登录验收，外部客户点开即可看原型提意见！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["海螺娘", "我就想看眼页面原型，还得先注册账号加工作区吗？"]],
           [["Gemini娘", "不用注册喵！门禁分享链接发群里，点开直接审！"]],
@@ -220,7 +203,6 @@
       "en": {
         "title": "Accountless Guest Review",
         "summary": "Gate Share Links let guests preview prototypes and leave feedback with zero login!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["MiniMax-chan", "I just want to preview a mockup—must I register and join workspaces?"]],
           [["Gemini-chan", "No account needed, meow! Send a Gate Share Link straight to chat!"]],
@@ -234,7 +216,6 @@
       "zh-CN": {
         "title": "外链权限两档五时长",
         "summary": "外链两档权配五档TTL（1h–7d），防误批到期自毁！",
-        "sheet": {"width": 1600, "height": 1256, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 546], [800, 622, 768, 546]]},
         "dialogue": [
           [["Gemini娘", "万一客户手滑乱点批准，或者链接永久有效咋办喵？"]],
           [["Claude娘", "`full`可批、`react_only`仅反馈，五档定时过期！"]],
@@ -245,7 +226,6 @@
       "en": {
         "title": "Share Link Modes & TTL",
         "summary": "Pick full or react_only plus 5 TTL tiers (1h–7d) for safe, self-expiring links!",
-        "sheet": {"width": 1600, "height": 1247, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 537], [800, 622, 768, 537]]},
         "dialogue": [
           [["Gemini-chan", "What if a guest misclicks Approve, or forwards an evergreen link, meow?"]],
           [["Claude-chan", "full can approve, react_only leaves feedback—plus five auto-expiry TTLs!"]],
@@ -259,7 +239,6 @@
       "zh-CN": {
         "title": "发给外部先查遮羞布",
         "summary": "外发先选react_only防误批，清空内部库表数据！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["Gemini娘", "给海螺娘瞅眼原型配色，生成外链直接甩过去就行喵？"]],
           [["Kimi娘", "先选`react_only`，再查产物别夹内部库表！"]],
@@ -270,7 +249,6 @@
       "en": {
         "title": "Sanitize Before Sharing",
         "summary": "For external links, pick react_only and remove any internal DB schemas first!",
-        "sheet": {"width": 1600, "height": 1230, "panels": [[32, 110, 768, 521], [800, 110, 768, 521], [32, 631, 768, 511], [800, 631, 768, 511]]},
         "dialogue": [
           [["Gemini-chan", "MiniMax-chan just wants colors—can I toss over a quick share link?"]],
           [["Kimi-chan", "Switch to react_only first, and double-check no internal schemas tag along!"]],
@@ -284,7 +262,6 @@
       "zh-CN": {
         "title": "发错群了立刻作废",
         "summary": "外链发错群秒进分享弹窗吊销或重生成，旧链瞬间作废！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 521], [800, 110, 768, 521], [32, 631, 768, 503], [800, 631, 768, 503]]},
         "dialogue": [
           [["DeepSeek娘", "救命社死啦！`full`外链发错大群撤不回，大家都能点批啦！"]],
           [["Claude娘", "回分享弹窗点吊销或重新生成，旧链一秒变废纸！"]],
@@ -295,7 +272,6 @@
       "en": {
         "title": "Revoke Mis-Sent Links Fast",
         "summary": "Mis-sent a share link? Hit Revoke or Regenerate in the modal to kill it!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 521], [800, 110, 768, 521], [32, 631, 768, 503], [800, 631, 768, 503]]},
         "dialogue": [
           [["DeepSeek-chan", "Help! I sent a full link to the 500-person group—too late to unsend!"]],
           [["Claude-chan", "Open Share modal, click Revoke or Regenerate—old link dies in a second!"]],
@@ -309,7 +285,6 @@
       "zh-CN": {
         "title": "外链谁点过全留痕",
         "summary": "审批外链创建、访问、决定与吊销全进设置→审计，全程留痕！",
-        "sheet": {"width": 1600, "height": 1236, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 526], [800, 622, 768, 526]]},
         "dialogue": [
           [["海螺娘", "咋知道对方看没看？以后扯皮说不是本人批咋办呀？"]],
           [["Kimi娘", "全进设置→审计！创建、访问、决定和吊销一笔不漏！"]],
@@ -320,7 +295,6 @@
       "en": {
         "title": "Full Share Link Audit",
         "summary": "Share link creation, visits, decisions, and revokes all record in Settings → Audit!",
-        "sheet": {"width": 1600, "height": 1275, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 517], [800, 622, 768, 517]]},
         "dialogue": [
           [["MiniMax-chan", "Did they even open it? What if someone later claims they never clicked?"]],
           [["Kimi-chan", "All in Settings → Audit! Creation, visits, decisions, and revokes logged!"]],
@@ -334,7 +308,6 @@
       "zh-CN": {
         "title": "审批人请假别卡死",
         "summary": "审批人休假别单点卡死：附核对重点转有权代理人秒接力！",
-        "sheet": {"width": 1600, "height": 1224, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 514], [800, 622, 768, 514]]},
         "dialogue": [
           [["DeepSeek娘", "前辈飞去度假啦！需求卡在门禁总不能等下周吧？"]],
           [["GLM娘", "把运行链接和关键产物转有权代理人，写明待核重点！"]],
@@ -345,7 +318,6 @@
       "en": {
         "title": "Delegate Approvals Smoothly",
         "summary": "Avoid single-approver bottlenecks: forward the run link plus exact checklist items to a backup!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "GPT-chan flew off on vacation! Can't freeze this urgent gate till Monday!"]],
           [["GLM-chan", "Send the run link and key artifacts to a delegate with exact checks!"]],
@@ -359,7 +331,6 @@
       "zh-CN": {
         "title": "批准≠合代码",
         "summary": "门禁批准仅放行创建PR，预置交付绝不自动合码或关PR！",
-        "sheet": {"width": 1600, "height": 1225, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 515], [800, 622, 768, 515]]},
         "dialogue": [
           [["DeepSeek娘", "我点批准，AI是不是马上强行合进`main`直接上线呀？！"]],
           [["Claude娘", "批准只放行开PR！预置交付绝不自动合码！"]],
@@ -370,7 +341,6 @@
       "en": {
         "title": "Approve Opens PR, Not Merge",
         "summary": "Gate Approval only opens a PR—preset Deliver never auto-merges or closes PRs!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "If I hit Approve, will AI auto-merge straight into production main?!"]],
           [["Claude-chan", "Approve only allows opening a PR! Preset Deliver never auto-merges code!"]],
@@ -384,7 +354,6 @@
       "zh-CN": {
         "title": "PR 四连核",
         "summary": "合并前做PR四连核：仓库、目标分支、变更文件与CI绿！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "门禁都验过啦，点开GitHub直接闭眼秒合就行吧！"]],
           [["GPT娘", "慢着！PR四连核：仓库、目标分支、文件列表、仓库CI！"]],
@@ -395,7 +364,6 @@
       "en": {
         "title": "4-Point Pre-Merge PR Check",
         "summary": "Always run the 4-point PR check before merging: repo, target branch, files, CI!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "We already passed the gate—can I just click Merge blindfolded?"]],
           [["GPT-chan", "Hold up! Four PR checks: repo, target branch, file list, and CI!"]],
@@ -409,7 +377,6 @@
       "zh-CN": {
         "title": "遇业务冲突交给人",
         "summary": "预置交付解机械冲突禁强推，遇业务冲突交人类裁决！",
-        "sheet": {"width": 1600, "height": 1236, "panels": [[32, 110, 769, 529], [801, 110, 767, 529], [32, 639, 769, 509], [801, 639, 767, 509]]},
         "dialogue": [
           [["DeepSeek娘", "业务冲突啦！AI会瞎删同事代码强推吗？！"]],
           [["Claude娘", "只解机械冲突禁强推！业务冲突交人裁决！"]],
@@ -420,7 +387,6 @@
       "en": {
         "title": "Humans Settle Logic Conflicts",
         "summary": "Preset Deliver resolves mechanical conflicts, bans force-push, and escalates business conflicts!",
-        "sheet": {"width": 1600, "height": 1275, "panels": [[32, 110, 769, 529], [801, 110, 767, 529], [32, 639, 769, 500], [801, 639, 767, 500]]},
         "dialogue": [
           [["DeepSeek-chan", "Business logic conflict! Will AI overwrite teammates and force-push?!"]],
           [["Claude-chan", "Mechanical conflicts only, never force-push! Business conflicts go to humans!"]],
@@ -434,7 +400,6 @@
       "zh-CN": {
         "title": "只提交没推远端咋发现",
         "summary": "交付无PR先查交付产物与日志，秒辨写权限或平台限制！",
-        "sheet": {"width": 1600, "height": 1231, "panels": [[32, 110, 769, 552], [801, 110, 767, 552], [32, 662, 769, 481], [801, 662, 767, 481]]},
         "dialogue": [
           [["DeepSeek娘", "闹鬼啦！交付跑完却刷不出新PR，我代码去哪了？！"]],
           [["Kimi娘", "看交付产物和日志！常是凭据缺写权留本地！"]],
@@ -445,7 +410,6 @@
       "en": {
         "title": "Missing PR? Check Artifacts",
         "summary": "Deliver finished with no PR? Check the merge_request artifact and logs for push rights!",
-        "sheet": {"width": 1600, "height": 1270, "panels": [[32, 110, 769, 552], [801, 110, 767, 552], [32, 662, 769, 472], [801, 662, 767, 472]]},
         "dialogue": [
           [["DeepSeek-chan", "Deliver finished, so where's my PR on GitHub?! Did my code vanish?!"]],
           [["Kimi-chan", "Check merge_request artifact and logs! Usually token lacks push permission!"]],
@@ -459,7 +423,6 @@
       "zh-CN": {
         "title": "一秒对上分支和运行",
         "summary": "分支带Run ID尾号，仓库到Grasp一秒精准对账！",
-        "sheet": {"width": 1600, "height": 1230, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 519], [800, 623, 768, 519]]},
         "dialogue": [
           [["DeepSeek娘", "十个PR长得差不多，咋一眼认出对应哪次运行呀？"]],
           [["Kimi娘", "看分支尾号！尾号直接对应Run ID精准溯源！"]],
@@ -470,7 +433,6 @@
       "en": {
         "title": "Match Branch to Run ID",
         "summary": "Branch suffixes embed the Run ID—match any PR to its Run in one second!",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 513], [800, 110, 768, 513], [32, 623, 768, 511], [800, 623, 768, 511]]},
         "dialogue": [
           [["DeepSeek-chan", "Ten AI PRs look identical—how do I match one to its exact Run?!"]],
           [["Kimi-chan", "Read the branch suffix! It embeds the exact Run ID for instant tracing!"]],
@@ -484,7 +446,6 @@
       "zh-CN": {
         "title": "每次返工都是养料",
         "summary": "验收踩坑写进AGENTS.md或技能，全队永不重踩！",
-        "sheet": {"width": 1600, "height": 1222, "panels": [[32, 110, 768, 512], [800, 110, 768, 512], [32, 622, 768, 512], [800, 622, 768, 512]]},
         "dialogue": [
           [["DeepSeek娘", "揪出CSV乱码漏BOM，下次别人不又得踩坑吗？"]],
           [["GLM娘", "把踩坑写进`AGENTS.md`或Skill，全队永记！"]],
@@ -495,7 +456,6 @@
       "en": {
         "title": "Turn Pitfalls Into Rules",
         "summary": "Save every review pitfall into AGENTS.md or a Skill so nobody hits it twice!",
-        "sheet": {"width": 1600, "height": 1242, "panels": [[32, 110, 768, 532], [800, 110, 768, 532], [32, 642, 768, 512], [800, 642, 768, 512]]},
         "dialogue": [
           [["DeepSeek-chan", "Missing UTF-8 BOM broke Excel again—won't someone else hit this too?"]],
           [["GLM-chan", "Write that lesson into AGENTS.md or a Skill—the whole team remembers forever!"]],
