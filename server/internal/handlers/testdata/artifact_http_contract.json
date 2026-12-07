@@ -1,0 +1,423 @@
+{
+  "annotations_clear": {
+    "cleared": true,
+    "content": "{\n  \"kind\": \"preview_annotations\",\n  \"consumer\": \"next_node\",\n  \"route\": \"artifact_only\",\n  \"hardScope\": \"仅改标中区域；越界先问\",\n  \"count\": 0,\n  \"annotations\": [],\n  \"writtenAt\": \"2026-01-02T03:04:05Z\",\n  \"gateNodeId\": \"gate\",\n  \"gateIteration\": 2,\n  \"status\": \"cleared\"\n}",
+    "etag": "<persisted-etag>",
+    "id": "<artifact-id>",
+    "kind": "preview_annotations",
+    "name": "preview_annotations.json",
+    "nodeId": "gate",
+    "sizeBytes": 285,
+    "updatedAt": "<persisted-updated-at>"
+  },
+  "annotations_write": {
+    "cleared": false,
+    "content": "{\n  \"kind\": \"preview_annotations\",\n  \"consumer\": \"next_node\",\n  \"route\": \"artifact_only\",\n  \"hardScope\": \"仅改标中区域；越界先问\",\n  \"count\": 1,\n  \"annotations\": [\n    {\n      \"seq\": 1,\n      \"selector\": \"h1.title\",\n      \"comment\": \"字号过大\",\n      \"screenshot\": \"MISSING\",\n      \"markKind\": \"click\"\n    }\n  ],\n  \"writtenAt\": \"2026-01-02T03:04:05Z\",\n  \"gateNodeId\": \"gate\",\n  \"gateIteration\": 2\n}",
+    "etag": "<persisted-etag>",
+    "id": "<artifact-id>",
+    "kind": "preview_annotations",
+    "name": "preview_annotations.json",
+    "nodeId": "gate",
+    "sizeBytes": 413,
+    "updatedAt": "<persisted-updated-at>"
+  },
+  "detail_file": {
+    "content": "",
+    "createdAt": "2026-01-02T03:04:05Z",
+    "etag": "W/\"1767326645000000000-e3b0c44298fc1c14\"",
+    "id": "contract-report",
+    "kind": "pdf",
+    "mimeType": "application/pdf",
+    "name": "report.pdf",
+    "nodeId": "source",
+    "revision": 2,
+    "runId": "artifact-contract-run",
+    "sha256": "",
+    "sizeBytes": 9,
+    "updatedAt": "2026-01-02T04:04:05Z",
+    "workflowId": "wf-art",
+    "workflowName": "Contract Workflow"
+  },
+  "detail_legacy_revision": {
+    "content": "notes",
+    "createdAt": "2026-01-02T03:04:06Z",
+    "etag": "W/\"1767323046000000000-ab5aa97074c454a0\"",
+    "id": "contract-notes",
+    "kind": "text",
+    "mimeType": "",
+    "name": "notes.txt",
+    "nodeId": "solo",
+    "revision": 1,
+    "runId": "solo-contract",
+    "sha256": "",
+    "sizeBytes": 5,
+    "updatedAt": "2026-01-02T03:04:06Z",
+    "workflowId": "",
+    "workflowName": ""
+  },
+  "detail_not_found": {
+    "code": "artifact_record_not_found",
+    "error": "artifact not found",
+    "message": "artifact not found"
+  },
+  "embed_empty": {
+    "artifacts": []
+  },
+  "embed_metadata": {
+    "artifacts": [
+      {
+        "createdAt": "2026-01-02T03:04:05Z",
+        "id": "embedded-note",
+        "kind": "text",
+        "name": "note.txt",
+        "nodeId": "solo",
+        "revision": 0,
+        "runId": "solo-embed-run",
+        "sessionId": "solo-embed-session",
+        "sizeBytes": 14,
+        "updatedAt": "2026-01-02T03:04:05Z",
+        "workflowId": "",
+        "workflowName": ""
+      }
+    ]
+  },
+  "embed_wrong_run": {
+    "code": "embed_session_invalid",
+    "error": "invalid_session",
+    "message": "The embedded session has expired or is invalid. Reopen the preview"
+  },
+  "file_bad_revision": {
+    "code": "artifact_revision_invalid",
+    "error": "invalid_revision",
+    "message": "The artifact revision must be a positive integer"
+  },
+  "file_missing_revision": {
+    "code": "artifact_record_not_found",
+    "error": "artifact_not_found",
+    "message": "artifact not found"
+  },
+  "gate_non_primary": {
+    "code": "gate_artifact_not_primary",
+    "error": "artifact \"secret.md\" is not this gate's primary artifact",
+    "message": "artifact \"secret.md\" is not this gate's primary artifact",
+    "params": {
+      "name": "secret.md"
+    }
+  },
+  "gate_primary": {
+    "items": [
+      {
+        "kind": "json",
+        "name": "research.json",
+        "nodeId": "research",
+        "outputKey": "research",
+        "readonly": false
+      }
+    ]
+  },
+  "gate_write": {
+    "content": "{\n  \"summary\": \"http-edited\",\n  \"findings\": [\n    {\n      \"id\": \"r1\",\n      \"title\": \"f1\",\n      \"detail\": \"d2\"\n    }\n  ]\n}",
+    "etag": "<persisted-etag>",
+    "id": "<artifact-id>",
+    "kind": "json",
+    "name": "research.json",
+    "nodeId": "gate",
+    "sizeBytes": 123,
+    "updatedAt": "<persisted-updated-at>"
+  },
+  "list_conflicting_filters": {
+    "code": "artifact_filter_conflict",
+    "error": "workflowId and session are mutually exclusive",
+    "message": "workflowId and session are mutually exclusive"
+  },
+  "list_empty_page": {
+    "hasMore": false,
+    "items": [],
+    "page": 2,
+    "pageSize": 1,
+    "total": 1
+  },
+  "list_filtered": {
+    "hasMore": false,
+    "items": [
+      {
+        "createdAt": "2026-01-02T03:04:05Z",
+        "id": "contract-report",
+        "kind": "pdf",
+        "mimeType": "application/pdf",
+        "name": "report.pdf",
+        "nodeId": "source",
+        "revision": 2,
+        "runId": "artifact-contract-run",
+        "runTitle": "Contract Run",
+        "sizeBytes": 9,
+        "updatedAt": "2026-01-02T04:04:05Z",
+        "workflowId": "wf-art",
+        "workflowName": "Contract Workflow"
+      }
+    ],
+    "page": 1,
+    "pageSize": 1,
+    "total": 1
+  },
+  "list_grouped": {
+    "hasMore": false,
+    "items": [
+      {
+        "createdAt": "2026-01-02T03:04:06Z",
+        "id": "contract-notes",
+        "kind": "text",
+        "name": "notes.txt",
+        "nodeId": "solo",
+        "revision": 0,
+        "runId": "solo-contract",
+        "sessionId": "fixture-session",
+        "sizeBytes": 5,
+        "updatedAt": "2026-01-02T03:04:06Z",
+        "workflowId": "",
+        "workflowName": ""
+      }
+    ],
+    "page": 1,
+    "pageSize": 1,
+    "total": 1
+  },
+  "mcp_missing_token": {
+    "code": "authentication_required",
+    "error": "unauthorized",
+    "message": "unauthorized"
+  },
+  "pack_missing_run": {
+    "code": "run_not_found",
+    "error": "run not found",
+    "message": "run not found"
+  },
+  "public_content": {
+    "content": "review notes",
+    "createdAt": "2026-01-02T03:04:05Z",
+    "etag": "W/\"1767323045000000000-1445d4465472d5a3\"",
+    "id": "shared-contract",
+    "kind": "text",
+    "name": "notes.txt",
+    "nodeId": "research",
+    "revision": 1,
+    "sizeBytes": 12,
+    "updatedAt": "2026-01-02T03:04:05Z"
+  },
+  "public_invalid": {
+    "status": "invalid"
+  },
+  "public_list": {
+    "artifacts": [
+      {
+        "createdAt": "2026-01-02T03:04:05Z",
+        "id": "shared-contract",
+        "kind": "text",
+        "name": "notes.txt",
+        "nodeId": "research",
+        "revision": 1,
+        "sizeBytes": 12,
+        "updatedAt": "2026-01-02T03:04:05Z"
+      }
+    ],
+    "nodeId": "research",
+    "nodeRuns": {
+      "research": {
+        "iteration": 1,
+        "nodeId": "research",
+        "status": "waiting_human"
+      }
+    },
+    "nodes": [
+      {
+        "caps": {
+          "interaction": "auto",
+          "reads": [
+            "*"
+          ],
+          "review": true,
+          "writes": [
+            {
+              "required": true,
+              "schema": "research"
+            }
+          ]
+        },
+        "checkpoint": false,
+        "config": {},
+        "id": "research",
+        "label": "调研",
+        "language": "zh-CN",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "type": "agent"
+      },
+      {
+        "caps": {
+          "interaction": "clarify",
+          "reads": [
+            "*"
+          ],
+          "tools": [
+            "ask_question",
+            "set_preview"
+          ],
+          "writes": [
+            {
+              "required": true,
+              "schema": "clarified_requirement"
+            },
+            {
+              "required": true,
+              "schema": "plan"
+            }
+          ]
+        },
+        "checkpoint": false,
+        "config": {},
+        "id": "clarify",
+        "label": "澄清",
+        "language": "zh-CN",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "type": "agent"
+      },
+      {
+        "checkpoint": false,
+        "config": {
+          "actions": [
+            {
+              "id": "approve",
+              "label": "批准"
+            },
+            {
+              "id": "revise",
+              "label": "驳回",
+              "requireForm": true
+            }
+          ],
+          "body_template": "请批准",
+          "title": "审阅"
+        },
+        "id": "hg-r",
+        "label": "审",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "type": "human_gate"
+      }
+    ],
+    "status": "active"
+  },
+  "public_not_found": {
+    "code": "artifact_record_not_found",
+    "error": "not_found",
+    "message": "artifact not found"
+  },
+  "public_review_required": {
+    "code": "review_share_required",
+    "error": "not_review_share",
+    "message": "This action requires a review link"
+  },
+  "run_metadata": [
+    {
+      "createdAt": "2026-01-02T03:04:05Z",
+      "id": "contract-report",
+      "kind": "pdf",
+      "mimeType": "application/pdf",
+      "name": "report.pdf",
+      "nodeId": "source",
+      "revision": 2,
+      "runId": "artifact-contract-run",
+      "sizeBytes": 9,
+      "updatedAt": "2026-01-02T04:04:05Z",
+      "workflowId": "wf-art",
+      "workflowName": "Contract Workflow"
+    }
+  ],
+  "run_metadata_missing_run": [],
+  "run_write": {
+    "changed": true,
+    "content": "v2",
+    "etag": "<persisted-etag>",
+    "id": "<artifact-id>",
+    "kind": "markdown",
+    "name": "notes.md",
+    "nodeId": "research",
+    "revision": 2,
+    "sizeBytes": 2,
+    "updatedAt": "<persisted-updated-at>"
+  },
+  "run_write_conflict": {
+    "code": "artifact_conflict",
+    "error": "the artifact was updated meanwhile",
+    "message": "the artifact was updated meanwhile",
+    "revision": 2
+  },
+  "run_write_unchanged": {
+    "changed": false,
+    "content": "v2",
+    "etag": "<persisted-etag>",
+    "id": "<artifact-id>",
+    "kind": "markdown",
+    "name": "notes.md",
+    "nodeId": "research",
+    "revision": 2,
+    "sizeBytes": 2,
+    "updatedAt": "<persisted-updated-at>"
+  },
+  "tree": {
+    "count": 2,
+    "sessionCount": 1,
+    "workflows": [
+      {
+        "count": 1,
+        "workflowId": "wf-art",
+        "workflowName": "Contract Workflow"
+      }
+    ]
+  },
+  "tree_empty": {
+    "count": 0,
+    "sessionCount": 0,
+    "workflows": []
+  },
+  "version_content": {
+    "artifactId": "contract-report",
+    "content": "",
+    "createdAt": "2026-01-02T03:04:05Z",
+    "kind": "pdf",
+    "mimeType": "",
+    "nodeId": "prior",
+    "revision": 1,
+    "sha256": "",
+    "sizeBytes": 9
+  },
+  "version_invalid": {
+    "code": "artifact_revision_invalid",
+    "error": "invalid revision",
+    "message": "invalid revision"
+  },
+  "version_not_found": {
+    "code": "artifact_version_not_found",
+    "error": "artifact version not found",
+    "message": "artifact version not found"
+  },
+  "versions": [
+    {
+      "artifactId": "contract-report",
+      "createdAt": "2026-01-02T03:04:05Z",
+      "kind": "pdf",
+      "nodeId": "prior",
+      "revision": 1,
+      "runId": "artifact-contract-run",
+      "sizeBytes": 9
+    }
+  ],
+  "versions_empty": []
+}

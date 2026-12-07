@@ -81,6 +81,9 @@ func TestSaveRunArtifactHTTP(t *testing.T) {
 	if w.Code != 200 || !res.Changed || res.Revision != 2 || res.NodeID != "research" || w.Header().Get("ETag") != res.ETag {
 		t.Fatalf("save: %d %s", w.Code, w.Body.String())
 	}
+	requireArtifactWriteContract(t, h, w, "run_write", runID, "notes.md")
+	unchanged := h.putArtifact(runID, "notes.md", "v2", res.ETag, true)
+	requireArtifactWriteContract(t, h, unchanged, "run_write_unchanged", runID, "notes.md")
 
 	const englishDiagnostic = "The content cannot be empty"
 	for _, tc := range []struct{ language, detail string }{
@@ -109,6 +112,7 @@ func TestSaveRunArtifactHTTP(t *testing.T) {
 	if c := decodeRunArtifact(t, w); w.Code != http.StatusConflict || c.Code != "artifact_conflict" || c.Revision != 2 {
 		t.Fatalf("conflict: %d %s", w.Code, w.Body.String())
 	}
+	requireArtifactContract(t, w, "run_write_conflict", http.StatusConflict)
 
 	w = h.putArtifact(runID, "plan.json", `{"goals":[]}`, "", true)
 	if w.Code != http.StatusNotFound {

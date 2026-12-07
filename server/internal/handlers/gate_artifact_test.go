@@ -57,6 +57,7 @@ func TestSaveGateArtifactHTTP(t *testing.T) {
 	if err := json.Unmarshal(list.Body.Bytes(), &listBody); err != nil || len(listBody.Items) != 1 {
 		t.Fatalf("list body: %s err=%v", list.Body.String(), err)
 	}
+	requireArtifactContract(t, list, "gate_primary", http.StatusOK)
 
 	updated := `{"summary":"http-edited","findings":[{"title":"f1","detail":"d2"}]}`
 	w := h.do(http.MethodPut, "/api/runs/"+runID+"/nodes/gate/artifacts/research.json", map[string]any{
@@ -83,6 +84,7 @@ func TestSaveGateArtifactHTTP(t *testing.T) {
 	if content != saved.Content {
 		t.Fatalf("response content != store: resp=%q store=%q", saved.Content, content)
 	}
+	requireArtifactWriteContract(t, h, w, "gate_write", runID, mcp.ResearchArtifactName)
 
 	// Non-primary rejected
 	bad := h.do(http.MethodPut, "/api/runs/"+runID+"/nodes/gate/artifacts/secret.md", map[string]any{
@@ -91,6 +93,7 @@ func TestSaveGateArtifactHTTP(t *testing.T) {
 	if bad.Code != 400 {
 		t.Fatalf("non-primary want 400, got %d", bad.Code)
 	}
+	requireArtifactContract(t, bad, "gate_non_primary", http.StatusBadRequest)
 }
 
 func TestSaveAnnotationArtifactHTTP(t *testing.T) {
@@ -148,6 +151,7 @@ func TestSaveAnnotationArtifactHTTP(t *testing.T) {
 	if !ok || content == "" {
 		t.Fatal("artifact missing in store")
 	}
+	requireArtifactWriteContract(t, h, w, "annotations_write", runID, "preview_annotations.json")
 
 	// Empty annotations clears delivery (f4 dirty invalidate).
 	cleared := h.do(http.MethodPut, "/api/runs/"+runID+"/nodes/gate/annotation-artifact", map[string]any{
@@ -166,4 +170,5 @@ func TestSaveAnnotationArtifactHTTP(t *testing.T) {
 	if !clearBody.Cleared || !strings.Contains(clearBody.Content, `"status": "cleared"`) {
 		t.Fatalf("clear body=%+v", clearBody)
 	}
+	requireArtifactWriteContract(t, h, cleared, "annotations_clear", runID, "preview_annotations.json")
 }
