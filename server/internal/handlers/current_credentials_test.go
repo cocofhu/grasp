@@ -49,7 +49,7 @@ func TestCredentialHTTPRequiresCurrentDomainAndPreservesServiceAdapters(t *testi
 	if err := hn.db.Create(&workflow).Error; err != nil {
 		t.Fatal(err)
 	}
-	key, err := hn.h.APIKeys.Create(workflow.ID, "Workflow key")
+	key, err := hn.h.APIKeys.Create(t.Context(), workflow.ID, "Workflow key")
 	if err != nil {
 		t.Fatal(err)
 	}

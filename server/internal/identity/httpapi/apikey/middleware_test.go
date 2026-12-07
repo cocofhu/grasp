@@ -1,16 +1,18 @@
 package apikey_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/identity/httpapi/apikey"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/identity"
+	"github.com/cocofhu/grasp/internal/identity/httpapi/apikey"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/workflow/keyowner"
 
 	"github.com/gin-gonic/gin"
 )
@@ -21,7 +23,7 @@ func TestMiddlewareUnauthorized(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := services.NewAPIKeyService(db)
+	svc := identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check)
 
 	r := gin.New()
 	r.GET("/v1/ping", apikey.Middleware(svc), func(c *gin.Context) {
@@ -61,8 +63,8 @@ func TestMiddlewareAndWorkflowID(t *testing.T) {
 	if err := db.Create(&models.WorkflowDef{ID: "wf-1", Name: "W", Version: 1, PublishedVersion: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
-	svc := services.NewAPIKeyService(db)
-	res, err := svc.Create("wf-1", "ci")
+	svc := identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check)
+	res, err := svc.Create(context.Background(), "wf-1", "ci")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}

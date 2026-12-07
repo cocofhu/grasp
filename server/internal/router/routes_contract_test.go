@@ -14,15 +14,15 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/handlers"
-	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/identity"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
 func TestRoutesContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := &handlers.Handlers{Auth: &auth.HTTP{}, APIKeys: &services.APIKeyService{}}
+	h := &handlers.Handlers{Auth: &auth.HTTP{}, APIKeys: identity.NewWorkflowAPIKeys(nil, nil)}
 	routes := newPlatform(h, func() *config.Config { return nil }).Routes()
 
 	var manifest struct {

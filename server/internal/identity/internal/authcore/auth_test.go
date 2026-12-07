@@ -6,7 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/identity/compat/authhttp"
+	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/identity/internal/authcore"
 )
 

@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
-	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 )
 
 func TestBlobRangesRequireExistingLogin(t *testing.T) {

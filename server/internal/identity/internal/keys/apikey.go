@@ -1,6 +1,7 @@
 package keys
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -8,47 +9,45 @@ import (
 	"strings"
 	"time"
 
-	identityrows "github.com/cocofhu/grasp/internal/identity/compatrows"
-	"github.com/cocofhu/grasp/internal/workflow/keyowner"
+	"github.com/cocofhu/grasp/internal/identity/api"
+	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
 // APIKeyService manages per-workflow external API keys.
-type APIKeyService struct{ db *gorm.DB }
+type APIKeyService struct {
+	db            *gorm.DB
+	checkWorkflow func(context.Context, string) error
+}
 
-// NewAPIKeyService builds the service.
-func NewAPIKeyService(db *gorm.DB) *APIKeyService { return &APIKeyService{db: db} }
-
-// CreateResult holds the one-time plaintext key returned at creation.
-type CreateAPIKeyResult struct {
-	Key       identityrows.WorkflowAPIKey
-	Plaintext string
+func NewAPIKeyService(db *gorm.DB, checkWorkflow func(context.Context, string) error) *APIKeyService {
+	return &APIKeyService{db: db, checkWorkflow: checkWorkflow}
 }
 
 // Create generates a named key for a workflow. Plaintext is returned once.
-func (s *APIKeyService) Create(workflowID, name string) (CreateAPIKeyResult, error) {
+func (s *APIKeyService) Create(ctx context.Context, workflowID, name string) (api.CreatedKey, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return CreateAPIKeyResult{}, errors.New("name is required")
+		return api.CreatedKey{}, errors.New("name is required")
 	}
-	if err := keyowner.New(s.db).Check(s.db.Statement.Context, workflowID); err != nil {
-		return CreateAPIKeyResult{}, err
+	if err := s.checkWorkflow(ctx, workflowID); err != nil {
+		return api.CreatedKey{}, err
 	}
 	plain, err := generateAPIKeyPlaintext()
 	if err != nil {
-		return CreateAPIKeyResult{}, err
+		return api.CreatedKey{}, err
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(plain), bcrypt.DefaultCost)
 	if err != nil {
-		return CreateAPIKeyResult{}, fmt.Errorf("hash key: %w", err)
+		return api.CreatedKey{}, fmt.Errorf("hash key: %w", err)
 	}
 	prefix := plain
 	if len(plain) > 4 {
 		prefix = "cf_wf_" + strings.Repeat("•", 16) + plain[len(plain)-4:]
 	}
-	key := identityrows.WorkflowAPIKey{
+	key := store.WorkflowAPIKey{
 		ID:         "key-" + uuid.NewString()[:8],
 		WorkflowID: workflowID,
 		Name:       name,
@@ -57,23 +56,34 @@ func (s *APIKeyService) Create(workflowID, name string) (CreateAPIKeyResult, err
 		CreatedAt:  time.Now(),
 	}
 	if err := s.db.Create(&key).Error; err != nil {
-		return CreateAPIKeyResult{}, err
+		return api.CreatedKey{}, err
 	}
-	return CreateAPIKeyResult{Key: key, Plaintext: plain}, nil
+	return api.CreatedKey{Key: apiKeyFromRow(key), Plaintext: plain}, nil
 }
 
 // List returns active (non-revoked) keys for a workflow, newest first.
-func (s *APIKeyService) List(workflowID string) []identityrows.WorkflowAPIKey {
-	var keys []identityrows.WorkflowAPIKey
+func (s *APIKeyService) List(_ context.Context, workflowID string) []api.Key {
+	var keys []store.WorkflowAPIKey
 	s.db.Where("workflow_id = ? AND revoked_at IS NULL", workflowID).
 		Order("created_at desc").Find(&keys)
-	return keys
+	if keys == nil {
+		return nil
+	}
+	out := make([]api.Key, len(keys))
+	for i, key := range keys {
+		out[i] = apiKeyFromRow(key)
+	}
+	return out
+}
+
+func apiKeyFromRow(key store.WorkflowAPIKey) api.Key {
+	return api.Key{ID: key.ID, Name: key.Name, KeyPrefix: key.KeyPrefix, CreatedAt: key.CreatedAt, RevokedAt: key.RevokedAt}
 }
 
 // Revoke marks a key as revoked. Returns false when not found or already revoked.
-func (s *APIKeyService) Revoke(workflowID, keyID string) bool {
+func (s *APIKeyService) Revoke(_ context.Context, workflowID, keyID string) bool {
 	now := time.Now()
-	res := s.db.Model(&identityrows.WorkflowAPIKey{}).
+	res := s.db.Model(&store.WorkflowAPIKey{}).
 		Where("id = ? AND workflow_id = ? AND revoked_at IS NULL", keyID, workflowID).
 		Update("revoked_at", now)
 	return res.RowsAffected > 0
@@ -81,12 +91,12 @@ func (s *APIKeyService) Revoke(workflowID, keyID string) bool {
 
 // ValidateBearer checks a plaintext API key and returns the bound workflow ID.
 // Invalid, revoked, or missing keys all return ok=false (caller returns 401).
-func (s *APIKeyService) ValidateBearer(plain string) (workflowID string, ok bool) {
+func (s *APIKeyService) ValidateBearer(_ context.Context, plain string) (workflowID string, ok bool) {
 	plain = strings.TrimSpace(plain)
 	if plain == "" || !strings.HasPrefix(plain, "cf_wf_") {
 		return "", false
 	}
-	var keys []identityrows.WorkflowAPIKey
+	var keys []store.WorkflowAPIKey
 	s.db.Where("revoked_at IS NULL").Find(&keys)
 	for _, k := range keys {
 		if bcrypt.CompareHashAndPassword([]byte(k.KeyHash), []byte(plain)) == nil {

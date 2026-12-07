@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"github.com/cocofhu/grasp/internal/artifact/api"
-	identityrows "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
@@ -37,15 +36,5 @@ func v1ArtifactDTO(a api.Artifact) gin.H {
 		"name":        a.Name,
 		"kind":        a.Kind,
 		"size_bytes":  a.SizeBytes,
-	}
-}
-
-// apiKeyDTO shapes a workflow API key for list responses (masked).
-func apiKeyDTO(k identityrows.WorkflowAPIKey) gin.H {
-	return gin.H{
-		"id":         k.ID,
-		"name":       k.Name,
-		"key_prefix": k.KeyPrefix,
-		"created_at": k.CreatedAt,
 	}
 }

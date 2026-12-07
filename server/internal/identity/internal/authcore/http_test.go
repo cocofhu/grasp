@@ -14,8 +14,8 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/identity"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
-	"github.com/cocofhu/grasp/internal/identity/compat/authhttp"
 	models "github.com/cocofhu/grasp/internal/identity/compatrows"
+	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/identity/internal/authcore"
 
 	"github.com/gin-gonic/gin"

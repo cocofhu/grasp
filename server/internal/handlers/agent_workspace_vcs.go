@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/identity/compat/authhttp"
+	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/gin-gonic/gin"
 )
 

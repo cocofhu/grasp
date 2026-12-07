@@ -28,7 +28,7 @@ import (
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
-	"github.com/cocofhu/grasp/internal/identity/compat/authhttp"
+	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/logging"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -51,6 +51,7 @@ import (
 	"github.com/cocofhu/grasp/internal/tokenledger"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/usageinput"
+	"github.com/cocofhu/grasp/internal/workflow/keyowner"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 
 	"github.com/gin-gonic/gin"
@@ -565,7 +566,7 @@ func main() {
 		Workspace:           workspaceSvc,
 		Runs:                runSvc,
 		Arts:                artifactModule.API(),
-		APIKeys:             services.NewAPIKeyService(db),
+		APIKeys:             identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		Agents:              agentSvc,
 		SharedAgent:         sharedAgentSvc,
 		Dash:                services.NewDashboardService(db, workspaceSvc),
@@ -630,11 +631,12 @@ func main() {
 	}
 	h.Team.Credentials = credentialSvc
 	h.Onboarding.Projects = projectSvc
-	h.SSHKeys = services.NewSSHKeyService(db, config.GetConfig)
+	sshKeys := identity.NewSSHKeys(db, config.GetConfig)
+	h.SSHKeys = sshKeys
 	sbxSvc.SetSSHAdminLookup(func(username string) bool {
 		return authModule.Ports.Sessions.IsAdmin(db.Statement.Context, username)
 	})
-	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, h.SSHKeys, sbxSvc)
+	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, sbxSvc)
 	if err != nil {
 		log.Fatal().Err(err).Msg("ssh gateway")
 	}

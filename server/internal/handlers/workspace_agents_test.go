@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 )

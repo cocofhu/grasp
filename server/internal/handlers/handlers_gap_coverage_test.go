@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/engine"
-	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/models"
 )

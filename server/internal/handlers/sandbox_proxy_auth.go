@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 
 	"github.com/gin-gonic/gin"
 )

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -8,8 +9,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/identity"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/workflow/keyowner"
 
 	"gorm.io/gorm"
 )
@@ -337,13 +340,14 @@ func TestRunDeleteCascadesAndKeepsWorkflow(t *testing.T) {
 	db := newTestDB(t)
 	wfSvc := NewWorkflowService(db)
 	runSvc := NewRunService(db)
-	keySvc := NewAPIKeyService(db)
+	ctx := context.Background()
+	keySvc := identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check)
 
 	wf := &models.WorkflowDef{ID: "wf-del-run", Name: "KeepMe", Graph: validGraph()}
 	if err := wfSvc.Save(wf); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := keySvc.Create("wf-del-run", "ops"); err != nil {
+	if _, err := keySvc.Create(ctx, "wf-del-run", "ops"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -387,7 +391,7 @@ func TestRunDeleteCascadesAndKeepsWorkflow(t *testing.T) {
 	if _, ok := wfSvc.Get("wf-del-run"); !ok {
 		t.Fatal("WorkflowDef should remain")
 	}
-	if keys := keySvc.List("wf-del-run"); len(keys) != 1 {
+	if keys := keySvc.List(ctx, "wf-del-run"); len(keys) != 1 {
 		t.Fatalf("WorkflowAPIKey should remain: %d", len(keys))
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/identity"
 	"github.com/cocofhu/grasp/internal/services"
 )
 
@@ -17,7 +18,7 @@ func TestStartSSHGateway(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer database.Close(db)
-	keys := services.NewSSHKeyService(db, config.GetConfig)
+	keys := identity.NewSSHKeys(db, config.GetConfig)
 	sbx := &services.SandboxService{}
 
 	srv, info, err := startSSHGateway(config.SSHGatewayConfig{}, keys, sbx)

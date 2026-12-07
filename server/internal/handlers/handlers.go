@@ -11,7 +11,8 @@ import (
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/engine"
-	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
+	identityapi "github.com/cocofhu/grasp/internal/identity/api"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
 	"github.com/cocofhu/grasp/internal/pagebridge"
@@ -31,7 +32,7 @@ type Handlers struct {
 	Workspace           *services.WorkspaceService
 	Runs                *services.RunService
 	Arts                api.Service
-	APIKeys             *services.APIKeyService
+	APIKeys             identityapi.WorkflowAPIKeys
 	Agents              *services.AgentService
 	SharedAgent         *services.SharedAgentService
 	Dash                *services.DashboardService
@@ -73,7 +74,7 @@ type Handlers struct {
 	// FrameAncestors are the origins allowed to embed workspace pages.
 	FrameAncestors []string
 	Team           *services.TeamService
-	SSHKeys        *services.SSHKeyService
+	SSHKeys        identityapi.SSHKeys
 	// SSHGateway is nil when the SSH gateway is disabled.
 	SSHGateway *SSHGatewayInfo
 	// CanViewAudit optionally overrides the default audit ACL

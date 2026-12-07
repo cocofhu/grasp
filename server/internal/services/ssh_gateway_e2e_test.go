@@ -13,7 +13,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/identity"
+	"github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/sshgateway"
+	"github.com/cocofhu/grasp/internal/sshkey"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -69,6 +72,15 @@ func startEchoSSHD(t *testing.T) string {
 	return ln.Addr().String()
 }
 
+type testSSHKeyAuthorizer struct {
+	keys api.SSHKeyAuthorizer
+}
+
+func (a testSSHKeyAuthorizer) AuthorizeKey(key ssh.PublicKey) (sshgateway.Identity, error) {
+	who, err := a.keys.AuthorizeSSHKey(context.Background(), ssh.FingerprintSHA256(key), sshkey.Canonical(key))
+	return sshgateway.Identity(who), err
+}
+
 func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.recovery(t)
@@ -85,15 +97,15 @@ func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 
 	cfg := &config.Config{}
 	authtest.SeedAccount(t, f.db, "alice", "fixture-password", false)
-	keys := NewSSHKeyService(f.db, func() *config.Config { return cfg })
+	keys := identity.NewSSHKeys(f.db, func() *config.Config { return cfg })
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
 	signer, _ := ssh.NewSignerFromKey(priv)
-	stored, err := keys.Add("alice", "laptop", string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
+	stored, err := keys.Add(context.Background(), "alice", "laptop", string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	srv, err := sshgateway.New(sshgateway.Options{HostKeyPath: filepath.Join(t.TempDir(), "host")}, keys, f.sbx)
+	srv, err := sshgateway.New(sshgateway.Options{HostKeyPath: filepath.Join(t.TempDir(), "host")}, testSSHKeyAuthorizer{keys: keys}, f.sbx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +140,7 @@ func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 		t.Fatalf("session view = %+v %v", view.Sandbox, err)
 	}
 
-	if err := keys.Delete("alice", stored.ID); err != nil {
+	if err := keys.Delete(context.Background(), "alice", stored.ID); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)

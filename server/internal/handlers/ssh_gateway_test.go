@@ -16,9 +16,8 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/identity"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
-	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
 	models "github.com/cocofhu/grasp/internal/identity/compatrows"
-	"github.com/cocofhu/grasp/internal/services"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/ssh"
 	"gorm.io/driver/sqlite"
@@ -49,7 +48,7 @@ func setupSSHKeyHandlers(t *testing.T, gateway *SSHGatewayInfo) (*gin.Engine, *H
 	authtest.SeedAccount(t, db, "alice", "fixture-password", false)
 	authtest.SeedAccount(t, db, "admin", "fixture-password", true)
 	getCfg := func() *config.Config { return cfg }
-	h := &Handlers{SSHKeys: services.NewSSHKeyService(db, getCfg), SSHGateway: gateway, Auth: auth.NewHTTP(identity.NewAuth(db, getCfg).Ports)}
+	h := &Handlers{SSHKeys: identity.NewSSHKeys(db, getCfg), SSHGateway: gateway, Auth: auth.NewHTTP(identity.NewAuth(db, getCfg).Ports)}
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
 		if user := c.GetHeader("X-Test-User"); user != "" {
@@ -77,7 +76,7 @@ func doJSON(r http.Handler, method, path, user, body string) *httptest.ResponseR
 func TestSSHKeyHandlersCRUD(t *testing.T) {
 	r, _ := setupSSHKeyHandlers(t, nil)
 	line := sshKeyLine(t)
-	body, _ := json.Marshal(addSSHKeyBody{PublicKey: line})
+	body, _ := json.Marshal(map[string]string{"publicKey": line})
 
 	if w := doJSON(r, http.MethodPost, "/api/me/ssh-keys", "", string(body)); w.Code != http.StatusUnauthorized {
 		t.Fatalf("anonymous add = %d", w.Code)
@@ -144,7 +143,7 @@ func TestSSHGatewayInfoHandler(t *testing.T) {
 		!got.AdminsOnly || got.Allowed || got.HasKey {
 		t.Fatalf("regular user = %s", w.Body)
 	}
-	if _, err := h.SSHKeys.Add("admin", "", sshKeyLine(t)); err != nil {
+	if _, err := h.SSHKeys.Add(t.Context(), "admin", "", sshKeyLine(t)); err != nil {
 		t.Fatal(err)
 	}
 	w = doJSON(r, http.MethodGet, "/api/ssh-gateway", "admin", "")

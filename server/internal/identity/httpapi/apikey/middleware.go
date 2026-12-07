@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
@@ -17,7 +17,7 @@ const ContextKey = "api_key_workflow_id"
 
 // Middleware validates Authorization: Bearer {key} and injects workflow_id.
 // Auth failures always return 401 without leaking whether the key exists.
-func Middleware(svc *services.APIKeyService) gin.HandlerFunc {
+func Middleware(svc api.WorkflowBearerValidator) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		raw := c.GetHeader("Authorization")
 		if !strings.HasPrefix(strings.ToLower(raw), "bearer ") {
@@ -26,7 +26,7 @@ func Middleware(svc *services.APIKeyService) gin.HandlerFunc {
 			return
 		}
 		token := strings.TrimSpace(raw[7:])
-		wfID, ok := svc.ValidateBearer(token)
+		wfID, ok := svc.ValidateBearer(c.Request.Context(), token)
 		if !ok {
 			writeAuthError(c, apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil))
 			c.Abort()

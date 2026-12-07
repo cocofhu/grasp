@@ -1,6 +1,7 @@
 package keys
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,8 +12,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
-	models "github.com/cocofhu/grasp/internal/identity/compatrows"
-	"github.com/cocofhu/grasp/internal/sshgateway"
+	"github.com/cocofhu/grasp/internal/identity/api"
+	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"github.com/cocofhu/grasp/internal/sshkey"
 	"golang.org/x/crypto/ssh"
 	"gorm.io/gorm"
@@ -53,22 +54,33 @@ func (s *SSHKeyService) SetRevokeHook(fn func(fingerprint string)) {
 	s.mu.Unlock()
 }
 
-func (s *SSHKeyService) List(username string) ([]models.UserSSHKey, error) {
-	keys := []models.UserSSHKey{}
+func (s *SSHKeyService) List(_ context.Context, username string) ([]api.SSHKey, error) {
+	keys := []store.UserSSHKey{}
 	err := s.db.Where("username = ?", username).Order("created_at asc, id asc").Find(&keys).Error
-	return keys, err
+	out := make([]api.SSHKey, len(keys))
+	for i, key := range keys {
+		out[i] = sshKeyFromRow(key)
+	}
+	return out, err
 }
 
-func (s *SSHKeyService) HasKey(username string) bool {
+func sshKeyFromRow(key store.UserSSHKey) api.SSHKey {
+	return api.SSHKey{
+		ID: key.ID, Name: key.Name, PublicKey: key.PublicKey, Fingerprint: key.Fingerprint,
+		CreatedAt: key.CreatedAt, LastUsedAt: key.LastUsedAt,
+	}
+}
+
+func (s *SSHKeyService) HasKey(_ context.Context, username string) bool {
 	var n int64
-	return s.db.Model(&models.UserSSHKey{}).Where("username = ?", username).Count(&n).Error == nil && n > 0
+	return s.db.Model(&store.UserSSHKey{}).Where("username = ?", username).Count(&n).Error == nil && n > 0
 }
 
 // Add registers publicKey for username. An empty name uses the key comment.
-func (s *SSHKeyService) Add(username, name, publicKey string) (*models.UserSSHKey, error) {
+func (s *SSHKeyService) Add(_ context.Context, username, name, publicKey string) (api.SSHKey, error) {
 	key, comment, err := sshkey.ParseSSHPublicKey(publicKey)
 	if err != nil {
-		return nil, err
+		return api.SSHKey{}, err
 	}
 	fingerprint := ssh.FingerprintSHA256(key)
 	name = strings.TrimSpace(name)
@@ -81,19 +93,19 @@ func (s *SSHKeyService) Add(username, name, publicKey string) (*models.UserSSHKe
 	if utf8.RuneCountInString(name) > maxSSHKeyNameRunes {
 		name = string([]rune(name)[:maxSSHKeyNameRunes])
 	}
-	row := &models.UserSSHKey{
+	row := &store.UserSSHKey{
 		Username: username, Name: name, Fingerprint: fingerprint,
 		PublicKey: sshkey.Canonical(key), CreatedAt: s.now(),
 	}
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		var n int64
-		if err := tx.Model(&models.UserSSHKey{}).Where("fingerprint = ?", fingerprint).Count(&n).Error; err != nil {
+		if err := tx.Model(&store.UserSSHKey{}).Where("fingerprint = ?", fingerprint).Count(&n).Error; err != nil {
 			return err
 		}
 		if n > 0 {
 			return ErrSSHKeyExists
 		}
-		if err := tx.Model(&models.UserSSHKey{}).Where("username = ?", username).Count(&n).Error; err != nil {
+		if err := tx.Model(&store.UserSSHKey{}).Where("username = ?", username).Count(&n).Error; err != nil {
 			return err
 		}
 		if n >= maxSSHKeysPerUser {
@@ -103,20 +115,20 @@ func (s *SSHKeyService) Add(username, name, publicKey string) (*models.UserSSHKe
 	})
 	if err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) || strings.Contains(strings.ToLower(err.Error()), "unique") {
-			return nil, ErrSSHKeyExists
+			return api.SSHKey{}, ErrSSHKeyExists
 		}
-		return nil, err
+		return api.SSHKey{}, err
 	}
-	return row, nil
+	return sshKeyFromRow(*row), nil
 }
 
 // Delete removes one of username's keys and disconnects sessions using it.
-func (s *SSHKeyService) Delete(username string, id uint) error {
-	var row models.UserSSHKey
+func (s *SSHKeyService) Delete(_ context.Context, username string, id uint) error {
+	var row store.UserSSHKey
 	if err := s.db.Where("id = ? AND username = ?", id, username).First(&row).Error; err != nil {
 		return ErrSSHKeyNotFound
 	}
-	if err := s.db.Delete(&models.UserSSHKey{}, row.ID).Error; err != nil {
+	if err := s.db.Delete(&store.UserSSHKey{}, row.ID).Error; err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -128,34 +140,32 @@ func (s *SSHKeyService) Delete(username string, id uint) error {
 	return nil
 }
 
-// AuthorizeKey implements sshgateway.Authorizer. The owning account must
-// be active in the database (and be an admin when admins_only is set).
-func (s *SSHKeyService) AuthorizeKey(key ssh.PublicKey) (sshgateway.Identity, error) {
-	fingerprint := ssh.FingerprintSHA256(key)
-	var row models.UserSSHKey
+// AuthorizeSSHKey requires an active account and honors the live admin setting.
+func (s *SSHKeyService) AuthorizeSSHKey(_ context.Context, fingerprint, canonicalPublicKey string) (api.SSHIdentity, error) {
+	var row store.UserSSHKey
 	if err := s.db.Where("fingerprint = ?", fingerprint).First(&row).Error; err != nil {
-		return sshgateway.Identity{}, errors.New("key not registered")
+		return api.SSHIdentity{}, errors.New("key not registered")
 	}
-	if row.PublicKey != sshkey.Canonical(key) {
-		return sshgateway.Identity{}, errors.New("key not registered")
+	if row.PublicKey != canonicalPublicKey {
+		return api.SSHIdentity{}, errors.New("key not registered")
 	}
-	var user models.Account
+	var user store.Account
 	if err := s.db.Select("is_admin").Where("username = ? AND disabled = ?", row.Username, false).Take(&user).Error; err != nil {
-		return sshgateway.Identity{}, errors.New("account is unavailable")
+		return api.SSHIdentity{}, errors.New("account is unavailable")
 	}
 	if s.cfg == nil {
-		return sshgateway.Identity{}, errors.New("SSH gateway is unconfigured")
+		return api.SSHIdentity{}, errors.New("SSH gateway is unconfigured")
 	}
 	cfg := s.cfg()
 	if cfg == nil {
-		return sshgateway.Identity{}, errors.New("SSH gateway is unconfigured")
+		return api.SSHIdentity{}, errors.New("SSH gateway is unconfigured")
 	}
 	if cfg.SSHGateway.AdminsOnly && !user.IsAdmin {
-		return sshgateway.Identity{}, errors.New("the SSH gateway is limited to admins")
+		return api.SSHIdentity{}, errors.New("the SSH gateway is limited to admins")
 	}
 	now := s.now()
 	if row.LastUsedAt == nil || now.Sub(*row.LastUsedAt) >= sshKeyTouchEvery {
-		_ = s.db.Model(&models.UserSSHKey{}).Where("id = ?", row.ID).Update("last_used_at", now).Error
+		_ = s.db.Model(&store.UserSSHKey{}).Where("id = ?", row.ID).Update("last_used_at", now).Error
 	}
-	return sshgateway.Identity{Username: row.Username, Fingerprint: fingerprint}, nil
+	return api.SSHIdentity{Username: row.Username, Fingerprint: fingerprint}, nil
 }

@@ -2,9 +2,7 @@ package handlers
 
 import (
 	"net/http"
-	"strconv"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/gin-gonic/gin"
 )
 
@@ -14,11 +12,6 @@ type SSHGatewayInfo struct {
 	PublicPort         int
 	HostKeyFingerprint string
 	AdminsOnly         bool
-}
-
-type addSSHKeyBody struct {
-	Name      string `json:"name"`
-	PublicKey string `json:"publicKey"`
 }
 
 // GetSSHGateway handles GET /api/ssh-gateway. A nil SSHGateway means disabled.
@@ -40,65 +33,18 @@ func (h *Handlers) GetSSHGateway(c *gin.Context) {
 		"hostKeyFingerprint": g.HostKeyFingerprint,
 		"adminsOnly":         g.AdminsOnly,
 		"allowed":            allowed,
-		"hasKey":             h.SSHKeys != nil && h.SSHKeys.HasKey(username),
+		"hasKey":             h.SSHKeys != nil && h.SSHKeys.HasKey(c.Request.Context(), username),
 	})
 }
 
-// ListSSHKeys handles GET /api/me/ssh-keys.
 func (h *Handlers) ListSSHKeys(c *gin.Context) {
-	username, ok := h.sshKeyUser(c)
-	if !ok {
-		return
-	}
-	keys, err := h.SSHKeys.List(username)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"keys": keys})
+	h.identityKeyHandlers().ListSSHKeys(c)
 }
 
-// AddSSHKey handles POST /api/me/ssh-keys.
 func (h *Handlers) AddSSHKey(c *gin.Context) {
-	username, ok := h.sshKeyUser(c)
-	if !ok {
-		return
-	}
-	var body addSSHKeyBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		writeError(c, errInvalidRequestBody)
-		return
-	}
-	key, err := h.SSHKeys.Add(username, body.Name, body.PublicKey)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusCreated, key)
+	h.identityKeyHandlers().AddSSHKey(c)
 }
 
-// DeleteSSHKey handles DELETE /api/me/ssh-keys/:id and closes sessions using it.
 func (h *Handlers) DeleteSSHKey(c *gin.Context) {
-	username, ok := h.sshKeyUser(c)
-	if !ok {
-		return
-	}
-	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.SSHKeyIDInvalid, "invalid id", nil))
-		return
-	}
-	if err := h.SSHKeys.Delete(username, uint(id)); err != nil {
-		writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
-}
-
-func (h *Handlers) sshKeyUser(c *gin.Context) (string, bool) {
-	if h.SSHKeys == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.SSHKeysUnavailable, "ssh keys unavailable", nil))
-		return "", false
-	}
-	return h.notificationUsername(c)
+	h.identityKeyHandlers().DeleteSSHKey(c)
 }

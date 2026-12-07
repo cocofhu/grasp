@@ -22,7 +22,7 @@ import (
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
-	auth "github.com/cocofhu/grasp/internal/identity/compat/authhttp"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -37,6 +37,7 @@ import (
 	"github.com/cocofhu/grasp/internal/share"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/internal/workflow/keyowner"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -157,7 +158,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Workspace:         workspaceSvc,
 		Runs:              services.NewRunService(db),
 		Arts:              artifactModule.API(),
-		APIKeys:           services.NewAPIKeyService(db),
+		APIKeys:           identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		Agents:            skills,
 		SharedAgent:       sharedAgent,
 		Dash:              services.NewDashboardService(db, workspaceSvc),

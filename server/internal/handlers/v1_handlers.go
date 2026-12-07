@@ -6,7 +6,8 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/auth/apikey"
+	"github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/internal/identity/httpapi/apikey"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -17,61 +18,32 @@ var errAPIKeyRequired = apperr.New(http.StatusUnauthorized, apperr.APIKeyRequire
 
 // --- API Key management (/api/*, session auth) ------------------------------
 
-type createAPIKeyBody struct {
-	Name string `json:"name"`
+func (h *Handlers) identityKeyHandlers() httpapi.KeyHandlers {
+	return httpapi.KeyHandlers{
+		WorkflowKeys: h.APIKeys,
+		SSHKeys:      h.SSHKeys,
+		WorkflowExists: func(id string) bool {
+			_, found := h.WF.Get(id)
+			return found
+		},
+		Username:           h.notificationUsername,
+		WriteError:         writeError,
+		WriteErrorStatus:   writeErrorStatus,
+		MissingWorkflow:    errWorkflowNotFound,
+		InvalidRequestBody: errInvalidRequestBody,
+	}
 }
 
 func (h *Handlers) ListAPIKeys(c *gin.Context) {
-	wfID := c.Param("id")
-	if _, ok := h.WF.Get(wfID); !ok {
-		writeError(c, errWorkflowNotFound)
-		return
-	}
-	keys := h.APIKeys.List(wfID)
-	out := make([]gin.H, 0, len(keys))
-	for _, k := range keys {
-		out = append(out, apiKeyDTO(k))
-	}
-	c.JSON(http.StatusOK, out)
+	h.identityKeyHandlers().ListAPIKeys(c)
 }
 
 func (h *Handlers) CreateAPIKey(c *gin.Context) {
-	wfID := c.Param("id")
-	if _, ok := h.WF.Get(wfID); !ok {
-		writeError(c, errWorkflowNotFound)
-		return
-	}
-	var b createAPIKeyBody
-	if err := c.ShouldBindJSON(&b); err != nil {
-		writeError(c, errInvalidRequestBody)
-		return
-	}
-	res, err := h.APIKeys.Create(wfID, b.Name)
-	if err != nil {
-		if errors.Is(err, services.ErrWorkflowNotFound) {
-			writeError(c, errWorkflowNotFound)
-			return
-		}
-		writeErrorStatus(c, http.StatusBadRequest, err)
-		return
-	}
-	c.JSON(http.StatusCreated, gin.H{
-		"id":         res.Key.ID,
-		"name":       res.Key.Name,
-		"key":        res.Plaintext,
-		"key_prefix": res.Key.KeyPrefix,
-		"created_at": res.Key.CreatedAt,
-	})
+	h.identityKeyHandlers().CreateAPIKey(c)
 }
 
 func (h *Handlers) RevokeAPIKey(c *gin.Context) {
-	wfID := c.Param("id")
-	keyID := c.Param("keyId")
-	if !h.APIKeys.Revoke(wfID, keyID) {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.APIKeyNotFound, "The API key was not found", nil))
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusRevoked})
+	h.identityKeyHandlers().RevokeAPIKey(c)
 }
 
 // --- /v1 external API (Bearer API Key auth) --------------------------------
