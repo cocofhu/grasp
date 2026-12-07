@@ -58,6 +58,7 @@ var (
 	ErrTooManyChats       = acp.ErrTooManyChats
 )
 
+// NewACPClient prepares a sandbox bridge client. Connect opens the connection.
 func NewACPClient(host string, port int) *ACPClient {
 	return acp.NewACPClient(host, port)
 }
@@ -70,6 +71,7 @@ func WithSoloChat(ctx context.Context) context.Context {
 	return acp.WithSoloChat(ctx)
 }
 
+// WaitForACPReady waits for the bridge to serve an authenticated ACP session.
 func WaitForACPReady(ctx context.Context, host string, port int, password string, maxWait time.Duration) error {
 	return acp.WaitForACPReady(ctx, host, port, password, maxWait)
 }

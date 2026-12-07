@@ -18,11 +18,14 @@ type (
 
 const GraspDesktopBin = confighome.GraspDesktopBin
 
-// BuildConfigHome assembles the Agent configuration in the gateway's work directory.
+// BuildConfigHome assembles an Agent's bind-mounted configuration directory
+// under HomeBaseDir. The caller removes the returned directory after use.
 func BuildConfigHome(spec ConfigHomeSpec) (string, error) {
 	return confighome.Build(HomeBaseDir, spec)
 }
 
+// FollowBrowserMCP wraps the Chrome DevTools stdio launcher to keep the Agent's
+// active tab visible in the sandbox browser.
 func FollowBrowserMCP(specs []MCPServerSpec) []MCPServerSpec {
 	return confighome.FollowBrowserMCP(specs)
 }
