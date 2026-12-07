@@ -1,6 +1,7 @@
 package handlers_test
 
 import (
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -16,8 +17,9 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
-	"github.com/cocofhu/grasp/internal/share/compat/embed"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
+	"github.com/cocofhu/grasp/internal/share"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
+	"github.com/cocofhu/grasp/internal/share/sharetest"
 )
 
 func shareContractJSON(t *testing.T, w *httptest.ResponseRecorder, status int) map[string]any {
@@ -84,8 +86,8 @@ func normalizeShareContractCreate(t *testing.T, hn *harness, body map[string]any
 	if !ok || !gateshare.ValidTokenShape(token) {
 		t.Fatal("share URL has no valid fragment credential")
 	}
-	var link gateshare.GateShareLink
-	if err := hn.db.Where("token_hash = ?", gateshare.HashToken(token)).Take(&link).Error; err != nil {
+	var link sharetest.Link
+	if err := sharetest.TakeLink(hn.db.Where("token_hash = ?", gateshare.HashToken(token)), &link); err != nil {
 		t.Fatal(err)
 	}
 	if matched, _ := regexp.MatchString(`^gsl-[0-9a-f]{8}-[0-9a-f]{3}$`, link.ID); !matched || body["id"] != link.ID ||
@@ -211,9 +213,9 @@ func TestShareManagementHTTPContracts(t *testing.T) {
 				if err != nil || len(decoded) != 16 {
 					t.Fatal("preview response did not issue a 16-byte nonce")
 				}
-				var record gateshare.GateShareNonce
+				var record sharetest.Nonce
 				check := hn.db.Where("token_hash = ? AND nonce = ?", gateshare.HashToken(token), nonce)
-				if err := check.Take(&record).Error; err != nil || record.ExpiresAt.Before(start.Add(15*time.Minute)) || record.ExpiresAt.After(time.Now().Add(15*time.Minute)) {
+				if err := sharetest.TakeNonce(check, &record); err != nil || record.ExpiresAt.Before(start.Add(15*time.Minute)) || record.ExpiresAt.After(time.Now().Add(15*time.Minute)) {
 					t.Fatalf("issued nonce has incorrect persistence or lifetime: %v", err)
 				}
 				normalizeShareContractStatus(t, withNonce, link.expiresAt, start)
@@ -222,7 +224,7 @@ func TestShareManagementHTTPContracts(t *testing.T) {
 				blocked := shareContractPublic(t, hn, http.MethodPost, "/public/approvals/decide",
 					map[string]string{"token": token, "nonce": nonce, "action": "approve", "name": "Reviewer", "comment": "Looks good"}, writeHeaders, http.StatusForbidden)
 				requireShareContract(t, "gate_react_only_decision_denied", blocked)
-				if err := check.Take(&record).Error; err != nil {
+				if err := sharetest.TakeNonce(check, &record); err != nil {
 					t.Fatalf("denied decision consumed the nonce: %v", err)
 				}
 			} else {
@@ -256,14 +258,14 @@ func TestShareManagementHTTPContracts(t *testing.T) {
 func normalizeShareContractEmbedTicket(t *testing.T, hn *harness, body map[string]any, runID, nodeID string, kind models.EmbedKind, linkHash string, start time.Time) string {
 	t.Helper()
 	ticket, _ := body["ticket"].(string)
-	if !embed.ValidTicketShape(ticket) || body["runId"] != runID || body["nodeId"] != nodeID {
+	if !share.ValidEmbedTicketShape(ticket) || body["runId"] != runID || body["nodeId"] != nodeID {
 		t.Fatal("ticket does not match the expected response scope")
 	}
-	claims, ok := hn.h.Embed.PeekTicket(ticket)
-	if !ok || claims.Kind != kind || claims.RunID != runID || claims.NodeID != nodeID || claims.ShareTokenHash != linkHash {
+	claims, ok := hn.h.Embed.PeekTicket(context.Background(), ticket)
+	if !ok || models.EmbedKind(claims.Kind) != kind || claims.RunID != runID || claims.NodeID != nodeID || claims.ShareTokenHash != linkHash {
 		t.Fatal("ticket does not match the persisted claims")
 	}
-	shareContractExpiry(t, body, claims.ExpiresAt, start.Add(embed.TicketTTL), time.Now().Add(embed.TicketTTL))
+	shareContractExpiry(t, body, claims.ExpiresAt, start.Add(share.EmbedTicketTTL), time.Now().Add(share.EmbedTicketTTL))
 	if kind == models.EmbedKindSolo && claims.Username != "admin" {
 		t.Fatal("Solo ticket is not bound to the session owner")
 	}
@@ -281,14 +283,14 @@ func redeemShareContractTicket(t *testing.T, hn *harness, ticket, runID, nodeID 
 	}
 	body := shareContractJSON(t, w, http.StatusOK)
 	token, _ := body["token"].(string)
-	if !embed.IsSessionToken(token) || body["kind"] != string(kind) || body["runId"] != runID || body["nodeId"] != nodeID {
+	if !share.IsEmbedSessionToken(token) || body["kind"] != string(kind) || body["runId"] != runID || body["nodeId"] != nodeID {
 		t.Fatal("redeemed session does not match expected response scope")
 	}
-	claims, ok := hn.h.Embed.LookupSession(token)
-	if !ok || claims.Kind != kind || claims.RunID != runID || claims.NodeID != nodeID || claims.ShareTokenHash != linkHash {
+	claims, ok := hn.h.Embed.LookupSession(context.Background(), token)
+	if !ok || models.EmbedKind(claims.Kind) != kind || claims.RunID != runID || claims.NodeID != nodeID || claims.ShareTokenHash != linkHash {
 		t.Fatal("redeemed session does not match the persisted claims")
 	}
-	shareContractExpiry(t, body, claims.ExpiresAt, start.Add(embed.SessionTTL), time.Now().Add(embed.SessionTTL))
+	shareContractExpiry(t, body, claims.ExpiresAt, start.Add(share.EmbedSessionTTL), time.Now().Add(share.EmbedSessionTTL))
 	if kind == models.EmbedKindSolo && claims.Username != "admin" {
 		t.Fatal("Solo embed session is not bound to the session owner")
 	}
@@ -357,8 +359,8 @@ func TestAppShareAndSoloEmbedHTTPContracts(t *testing.T) {
 	headers[headerShareToken] = embedToken
 	current := shareContractPublic(t, hn, http.MethodPost, "/public/approvals/app/session", map[string]string{}, headers, http.StatusOK)
 	previewTicket, _ := current["ticket"].(string)
-	claims, ok := hn.h.GateShareTickets.Lookup(previewTicket)
-	if !ok || claims.TokenHash != hash || claims.RunID != runID || claims.NodeID != nodeID || claims.Port != 18080 || claims.Purpose != models.PreviewPurposeAPI ||
+	claims, ok := hn.h.GateShareTickets.Lookup(context.Background(), previewTicket)
+	if !ok || claims.TokenHash != hash || claims.RunID != runID || claims.NodeID != nodeID || claims.Port != 18080 || models.PreviewTicketPurpose(claims.Purpose) != models.PreviewPurposeAPI ||
 		current["iframePath"] != "/public/approvals/preview-api/"+previewTicket+"/" {
 		t.Fatal("preview session ticket is not bound to the expected app")
 	}

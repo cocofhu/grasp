@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/share/compatrows"
+	"github.com/cocofhu/grasp/internal/share/api"
 )
 
 func mustFuture() time.Time {
@@ -203,12 +203,12 @@ func TestWantPreviewNonce(t *testing.T) {
 
 func TestBuildReviewPreviewDTOIncludesWorkbenchFields(t *testing.T) {
 	alive := true
-	lookup := &LookupResult{
-		Kind: models.ShareLinkKindReview,
-		Link: compatrows.GateShareLink{ExpiresAt: mustFuture(), PermissionPreset: models.SharePermissionFull},
+	lookup := &api.Lookup{
+		Kind: api.KindReview,
+		Link: api.Link{ExpiresAt: mustFuture(), PermissionPreset: models.SharePermissionFull},
 		Node: &models.Node{ID: "research1", Type: "agent", Label: "调研", Caps: &models.AgentCapabilities{Interaction: models.InteractionAuto, Review: true}},
 	}
-	dto := BuildReviewPreviewDTO(models.ShareLinkStateActive, lookup, "", "research.json", `{"title":"调研摘要","goals":["g1"],"runId":"hide-me"}`, "nonce-1", PreviewExtras{
+	dto := BuildReviewPreviewDTO(api.StateActive, lookup, "", "research.json", `{"title":"调研摘要","goals":["g1"],"runId":"hide-me"}`, "nonce-1", PreviewExtras{
 		Turns: []models.ReactMessage{
 			{Role: "agent", Text: "请复审 research.json", At: "2026-08-01T00:00:00Z"},
 		},
@@ -256,12 +256,12 @@ func TestBuildReviewPreviewDTOIncludesWorkbenchFields(t *testing.T) {
 }
 
 func TestBuildReviewPreviewDTOIncludesQueueState(t *testing.T) {
-	lookup := &LookupResult{
-		Kind: models.ShareLinkKindReview,
-		Link: compatrows.GateShareLink{ExpiresAt: mustFuture(), PermissionPreset: models.SharePermissionFull},
+	lookup := &api.Lookup{
+		Kind: api.KindReview,
+		Link: api.Link{ExpiresAt: mustFuture(), PermissionPreset: models.SharePermissionFull},
 		Node: &models.Node{ID: "research1", Type: "agent", Label: "调研", Caps: &models.AgentCapabilities{Interaction: models.InteractionAuto, Review: true}},
 	}
-	dto := BuildReviewPreviewDTO(models.ShareLinkStateActive, lookup, "", "research.json", `{"title":"调研摘要"}`, "nonce-q", PreviewExtras{
+	dto := BuildReviewPreviewDTO(api.StateActive, lookup, "", "research.json", `{"title":"调研摘要"}`, "nonce-q", PreviewExtras{
 		ReactSessionAlive: true,
 		SessionBusy:       true,
 		Waiting:           1,
@@ -313,12 +313,12 @@ func TestBuildReviewPreviewDTOIncludesQueueState(t *testing.T) {
 }
 
 func TestBuildReviewPreviewDTOClarifyCopyAndEmptyProduct(t *testing.T) {
-	lookup := &LookupResult{
-		Kind: models.ShareLinkKindReview,
-		Link: compatrows.GateShareLink{ExpiresAt: mustFuture(), PermissionPreset: models.SharePermissionFull},
+	lookup := &api.Lookup{
+		Kind: api.KindReview,
+		Link: api.Link{ExpiresAt: mustFuture(), PermissionPreset: models.SharePermissionFull},
 		Node: &models.Node{ID: "clarify", Type: "agent", Label: "需求澄清", Caps: &models.AgentCapabilities{Interaction: models.InteractionClarify, Tools: []string{models.ToolAskQuestion}}},
 	}
-	dto := BuildReviewPreviewDTO(models.ShareLinkStateActive, lookup, "", "", "", "nonce-c", PreviewExtras{
+	dto := BuildReviewPreviewDTO(api.StateActive, lookup, "", "", "", "nonce-c", PreviewExtras{
 		Turns: []models.ReactMessage{
 			{Role: "agent", Text: "请补充验收标准", At: "2026-08-01T00:00:00Z"},
 		},
@@ -347,12 +347,12 @@ func TestBuildReviewPreviewDTOClarifyCopyAndEmptyProduct(t *testing.T) {
 		t.Fatalf("preview leak: %s", raw)
 	}
 
-	reviewLookup := &LookupResult{
-		Kind: models.ShareLinkKindReview,
-		Link: compatrows.GateShareLink{ExpiresAt: mustFuture(), PermissionPreset: models.SharePermissionFull},
+	reviewLookup := &api.Lookup{
+		Kind: api.KindReview,
+		Link: api.Link{ExpiresAt: mustFuture(), PermissionPreset: models.SharePermissionFull},
 		Node: &models.Node{ID: "research1", Type: "agent", Label: "调研", Caps: &models.AgentCapabilities{Interaction: models.InteractionAuto, Review: true}},
 	}
-	rev := BuildReviewPreviewDTO(models.ShareLinkStateActive, reviewLookup, "", "research.json", `{"title":"调研"}`, "n2", PreviewExtras{})
+	rev := BuildReviewPreviewDTO(api.StateActive, reviewLookup, "", "research.json", `{"title":"调研"}`, "n2", PreviewExtras{})
 	if !strings.Contains(rev.Description, "待复审") {
 		t.Fatalf("review copy must stay 待复审: %q", rev.Description)
 	}

@@ -18,8 +18,8 @@ import (
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/services"
-	"github.com/cocofhu/grasp/internal/share/compat/embed"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
@@ -54,13 +54,13 @@ type Handlers struct {
 	ModelConnections    *services.ModelConnectionService
 	ModelConfigurations *services.ModelConfigurationService
 	Onboarding          *services.OnboardingService
-	GateShare           *gateshare.Service
-	GateShareNonces     *gateshare.NonceStore
-	GateShareTickets    *gateshare.TicketStore
+	GateShare           *shareapi.Links
+	GateShareNonces     shareapi.Nonces
+	GateShareTickets    shareapi.Tickets
 	GateShareSessions   *gateshare.PreviewSessionHub
 	GateShareLimiter    *gateshare.IPLimiter
 	// Embed backs the preview-page chat drawer (tickets + bearer sessions).
-	Embed *embed.Store
+	Embed shareapi.Embedding
 	// PageBridge relays page_* tool commands to drawers that allow them.
 	PageBridge *pagebridge.Hub
 	// PublicAdvertise is the browser-facing base for preview links.

@@ -2,19 +2,20 @@
 package sharestatus
 
 import (
+	"context"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
 )
 
-func Attach(shares *gateshare.Service, items []any) {
+func Attach(ctx context.Context, shares shareapi.InboxStatusReader, items []any) {
 	if shares == nil || len(items) == 0 {
 		return
 	}
-	var keys []gateshare.InboxKey
-	var targets []gateshare.InboxTarget
+	var keys []shareapi.InboxKey
+	var targets []shareapi.InboxTarget
 	var positions []int
-	seen := make(map[gateshare.InboxKey]bool)
+	seen := make(map[shareapi.InboxKey]bool)
 	for i, item := range items {
 		target, eligible, ok := targetForItem(item)
 		if !ok {
@@ -27,7 +28,7 @@ func Attach(shares *gateshare.Service, items []any) {
 		targets = append(targets, target)
 		positions = append(positions, i)
 	}
-	for i, status := range shares.InboxStatuses(keys, targets) {
+	for i, status := range shares.InboxStatuses(ctx, keys, targets) {
 		index := positions[i]
 		summary := &services.GateShareInboxStatus{
 			State:            string(status.State),
@@ -53,21 +54,21 @@ func Attach(shares *gateshare.Service, items []any) {
 	}
 }
 
-func targetForItem(item any) (target gateshare.InboxTarget, eligible, ok bool) {
+func targetForItem(item any) (target shareapi.InboxTarget, eligible, ok bool) {
 	switch entry := item.(type) {
 	case services.GateInboxItem:
-		return gateshare.InboxTarget{
-			Key:     gateshare.InboxKey{RunID: entry.RunID, NodeID: entry.NodeID, Iteration: entry.Iteration},
+		return shareapi.InboxTarget{
+			Key:     shareapi.InboxKey{RunID: entry.RunID, NodeID: entry.NodeID, Iteration: entry.Iteration},
 			Actions: entry.Actions,
 		}, entry.Type == models.InboxItemTypeGate, true
 	case services.ClarifyInboxItem:
 		if entry.State != models.InboxConversationStateStarting &&
 			(entry.Kind == models.ConversationKindReview || entry.Kind == models.ConversationKindClarify) {
-			return gateshare.InboxTarget{
-				Key:    gateshare.InboxKey{RunID: entry.RunID, NodeID: entry.NodeID, Iteration: entry.Iteration},
+			return shareapi.InboxTarget{
+				Key:    shareapi.InboxKey{RunID: entry.RunID, NodeID: entry.NodeID, Iteration: entry.Iteration},
 				Review: true, Done: entry.Done,
 			}, true, true
 		}
 	}
-	return gateshare.InboxTarget{}, false, false
+	return shareapi.InboxTarget{}, false, false
 }

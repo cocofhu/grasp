@@ -6,7 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/run/sharefacts"
-	"github.com/cocofhu/grasp/internal/share/compatrows"
+	"github.com/cocofhu/grasp/internal/share/api"
 )
 
 func TestParsePermissionPreset(t *testing.T) {
@@ -60,8 +60,8 @@ func TestAllowAndFilterActions(t *testing.T) {
 
 func TestBuildPreviewDTOFiltersReactOnly(t *testing.T) {
 	gateID := uint(9)
-	lookup := &LookupResult{
-		Link: compatrows.GateShareLink{
+	lookup := &api.Lookup{
+		Link: api.Link{
 			ID:               "gsl-1",
 			PermissionPreset: models.SharePermissionReactOnly,
 			ExpiresAt:        time.Now().Add(time.Hour),
@@ -75,7 +75,7 @@ func TestBuildPreviewDTOFiltersReactOnly(t *testing.T) {
 			},
 		},
 	}
-	hot := BuildPreviewDTO(models.ShareLinkStateActive, lookup, "", "", "", "n1", PreviewExtras{ReactSessionAlive: true})
+	hot := BuildPreviewDTO(api.StateActive, lookup, "", "", "", "n1", PreviewExtras{ReactSessionAlive: true})
 	if hot.PermissionPreset != models.SharePermissionReactOnly {
 		t.Fatalf("preset=%q", hot.PermissionPreset)
 	}
@@ -85,7 +85,7 @@ func TestBuildPreviewDTOFiltersReactOnly(t *testing.T) {
 	if hot.Actions["confirm"] != "" || hot.Actions["approve"] != "" || hot.Actions["reject"] != "" {
 		t.Fatalf("hot react_only still has decide: %+v", hot.Actions)
 	}
-	cold := BuildPreviewDTO(models.ShareLinkStateActive, lookup, "", "", "", "n2", PreviewExtras{ReactSessionAlive: false})
+	cold := BuildPreviewDTO(api.StateActive, lookup, "", "", "", "n2", PreviewExtras{ReactSessionAlive: false})
 	if len(cold.Actions) != 0 {
 		t.Fatalf("cold react_only must have no actions: %+v", cold.Actions)
 	}
@@ -93,17 +93,17 @@ func TestBuildPreviewDTOFiltersReactOnly(t *testing.T) {
 }
 
 func TestBuildReviewPreviewDTOFiltersReactOnly(t *testing.T) {
-	lookup := &LookupResult{
-		Link: compatrows.GateShareLink{
+	lookup := &api.Lookup{
+		Link: api.Link{
 			ID:               "gsl-r1",
 			PermissionPreset: models.SharePermissionReactOnly,
 			ExpiresAt:        time.Now().Add(time.Hour),
-			Kind:             models.ShareLinkKindReview,
+			Kind:             api.KindReview,
 		},
-		Kind: models.ShareLinkKindReview,
+		Kind: api.KindReview,
 		Node: &models.Node{ID: "research1", Type: "agent", Label: "调研", Caps: &models.AgentCapabilities{Interaction: models.InteractionAuto, Review: true}},
 	}
-	dto := BuildReviewPreviewDTO(models.ShareLinkStateActive, lookup, "", "", "", "n", PreviewExtras{ReactSessionAlive: true})
+	dto := BuildReviewPreviewDTO(api.StateActive, lookup, "", "", "", "n", PreviewExtras{ReactSessionAlive: true})
 	if dto.Actions["confirm"] != "" {
 		t.Fatalf("review react_only still has confirm: %+v", dto.Actions)
 	}
@@ -113,13 +113,13 @@ func TestBuildReviewPreviewDTOFiltersReactOnly(t *testing.T) {
 }
 
 func TestBuildReviewPreviewDTOKeepsGraspPreviewPorts(t *testing.T) {
-	lookup := &LookupResult{
-		Link: compatrows.GateShareLink{ID: "gsl-g1", PermissionPreset: models.SharePermissionFull, ExpiresAt: time.Now().Add(time.Hour), Kind: models.ShareLinkKindReview},
-		Kind: models.ShareLinkKindReview,
+	lookup := &api.Lookup{
+		Link: api.Link{ID: "gsl-g1", PermissionPreset: models.SharePermissionFull, ExpiresAt: time.Now().Add(time.Hour), Kind: api.KindReview},
+		Kind: api.KindReview,
 		Node: &models.Node{ID: "grasp1", Type: "agent", Caps: &models.AgentCapabilities{Interaction: models.InteractionClarify, Tools: []string{models.ToolAskQuestion}}},
 	}
 	preview := &PublicPreview{Port: 18080, Kind: "port", Mode: "direct", DirectURL: "http://10.0.0.5:18080/"}
-	dto := BuildReviewPreviewDTO(models.ShareLinkStateActive, lookup, "", "research.json", `{"title":"t"}`, "n", PreviewExtras{Preview: preview})
+	dto := BuildReviewPreviewDTO(api.StateActive, lookup, "", "research.json", `{"title":"t"}`, "n", PreviewExtras{Preview: preview})
 	if dto.ProductKind != ProductKindStructured || dto.Preview == nil || dto.Preview.DirectURL != "http://10.0.0.5:18080/" {
 		t.Fatalf("kind=%q preview=%+v", dto.ProductKind, dto.Preview)
 	}

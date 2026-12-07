@@ -13,7 +13,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
+	"github.com/cocofhu/grasp/internal/share/sharetest"
 )
 
 func seedHumanGate(t *testing.T, h *harness, runID, nodeID string, actions []models.GateAction) {
@@ -593,7 +594,7 @@ func TestGateShareExpiredPreviewDecideAndRecreate(t *testing.T) {
 	token := strings.TrimPrefix(url[strings.Index(url, "#t="):], "#t=")
 
 	past := time.Now().Add(-time.Hour)
-	if err := h.db.Model(&gateshare.GateShareLink{}).Where("run_id = ?", "run-share-exp").Update("expires_at", past).Error; err != nil {
+	if err := sharetest.Links(h.db).Where("run_id = ?", "run-share-exp").Update("expires_at", past).Error; err != nil {
 		t.Fatalf("backdate expires: %v", err)
 	}
 
@@ -954,7 +955,7 @@ func TestPublicGatePreviewOmitsUpstreamDocAndSupportsOnDemandUpstream(t *testing
 func countShareNonces(t *testing.T, h *harness) int64 {
 	t.Helper()
 	var n int64
-	if err := h.db.Model(&gateshare.GateShareNonce{}).Count(&n).Error; err != nil {
+	if err := sharetest.Nonces(h.db).Count(&n).Error; err != nil {
 		t.Fatalf("count nonces: %v", err)
 	}
 	return n
@@ -1047,9 +1048,9 @@ func TestGateSharePermissionPresetReactOnlyDecideDenied(t *testing.T) {
 		t.Fatalf("decide body: %s", dec.Body.String())
 	}
 
-	var link gateshare.GateShareLink
-	if err := h.db.Where("run_id = ? AND node_id = ?", "run-share-preset", "hg-preset").
-		Order("created_at desc").First(&link).Error; err != nil {
+	var link sharetest.Link
+	if err := sharetest.FirstLink(h.db.Where("run_id = ? AND node_id = ?", "run-share-preset", "hg-preset").
+		Order("created_at desc"), &link); err != nil {
 		t.Fatalf("load link: %v", err)
 	}
 	if link.UsedAt != nil {

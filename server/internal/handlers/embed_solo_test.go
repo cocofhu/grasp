@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
-	"github.com/cocofhu/grasp/internal/share/compat/embed"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/gorilla/websocket"
 )
 
@@ -178,13 +178,13 @@ func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 
 	server := httptest.NewServer(hn.r)
 	defer server.Close()
-	ticket, _, err := hn.h.Embed.IssueTicket(embed.Claims{
-		Kind: models.EmbedKindSolo, RunID: sb.RunID, NodeID: "solo", Username: session.UserID, GraspOrigin: server.URL,
+	ticket, _, err := hn.h.Embed.IssueTicket(context.Background(), shareapi.EmbedClaims{
+		Kind: shareapi.EmbedSolo, RunID: sb.RunID, NodeID: "solo", Username: session.UserID, GraspOrigin: server.URL,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, token, _, err := hn.h.Embed.ExchangeTicket(ticket)
+	_, token, _, err := hn.h.Embed.ExchangeTicket(context.Background(), ticket)
 	if err != nil {
 		t.Fatal(err)
 	}

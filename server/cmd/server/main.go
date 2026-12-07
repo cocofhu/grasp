@@ -36,13 +36,14 @@ import (
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/run/attribution"
+	"github.com/cocofhu/grasp/internal/run/shareview"
 	runowner "github.com/cocofhu/grasp/internal/run/workspaceowner"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/services"
-	"github.com/cocofhu/grasp/internal/share/compat/embed"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
+	"github.com/cocofhu/grasp/internal/share"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	soloowner "github.com/cocofhu/grasp/internal/solo/workspaceowner"
 	"github.com/cocofhu/grasp/internal/solobackup"
@@ -344,7 +345,10 @@ func main() {
 	eng.SetPageHub(pageHub)
 	host.SetPageBridge(&pagebridge.Router{Hub: pageHub, Turns: eng})
 	host.SetLiveUpdater(eng)
-	gateShareSvc := gateshare.NewService(db, func(entry gateshare.AuditEntry) {
+	runShareView := shareview.New(db)
+	shareModule := share.New(db, share.RunReaders{
+		Runs: runShareView, Gates: runShareView, Reviews: runShareView,
+	}, func(entry share.AuditEntry) {
 		auditSvc.Record(services.AuditRecord{
 			Actor: services.ActorFromUsername(entry.ActorUsername), CallerKind: entry.CallerKind,
 			Action: entry.Action, ResourceType: "gate_share", ResourceID: entry.NodeID,
@@ -352,29 +356,19 @@ func main() {
 			Summary: entry.Summary, Payload: entry.Payload,
 		})
 	})
-	gateShareTickets := gateshare.NewTicketStore(db)
+	gateShareLinks := shareModule.Links()
+	gateShareTickets := shareModule.Tickets()
 	gateShareSessions := gateshare.NewPreviewSessionHub()
-	embedStore := embed.NewStore(db)
-	gateShareSvc.SetEmbedLookup(func(token string) (gateshare.EmbedRef, bool) {
-		c, ok := embedStore.LookupSession(token)
-		if !ok || (c.Kind != models.EmbedKindSession && c.Kind != models.EmbedKindShare) {
-			return gateshare.EmbedRef{}, false
-		}
-		ref := gateshare.EmbedRef{RunID: c.RunID, NodeID: c.NodeID, ExpiresAt: c.ExpiresAt}
-		if c.Kind == models.EmbedKindShare {
-			ref.ShareTokenHash = c.ShareTokenHash
-		}
-		return ref, true
-	})
-	gateShareSvc.SetInvalidationHook(func(tokenHashes []string) {
+	embedStore := shareModule.Embedding()
+	shareModule.SetInvalidationHook(func(tokenHashes []string) {
 		for _, th := range tokenHashes {
-			gateShareTickets.InvalidateByTokenHash(th)
+			gateShareTickets.InvalidateByTokenHash(db.Statement.Context, th)
 		}
-		embedStore.InvalidateShare(tokenHashes...)
+		embedStore.InvalidateShare(db.Statement.Context, tokenHashes...)
 		gateShareSessions.KickMany(tokenHashes)
 		go eng.RetireVisitorLanesForTokenHashes(tokenHashes)
 	})
-	eng.SetShareRevoker(gateShareSvc)
+	eng.SetShareRevoker(gateShareLinks.Revocations)
 	host.SetAuditHook(func(runID, nodeID, tool string, args map[string]any, resultText string, isError bool) {
 		outcome := models.AuditOutcomeOK
 		if isError {
@@ -593,8 +587,8 @@ func main() {
 		OpenCodeCatalog:     openCodeCatalog,
 		ModelConnections:    modelConnectionSvc,
 		ModelConfigurations: modelConfigurationSvc,
-		GateShare:           gateShareSvc,
-		GateShareNonces:     gateshare.NewNonceStore(db),
+		GateShare:           gateShareLinks,
+		GateShareNonces:     shareModule.Nonces(),
 		GateShareTickets:    gateShareTickets,
 		Embed:               embedStore,
 		PageBridge:          pageHub,

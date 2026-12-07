@@ -13,7 +13,8 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/textutil"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -106,8 +107,8 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 		c.Status(http.StatusUnauthorized)
 		return
 	}
-	claims, _ := h.GateShareTickets.Lookup(protocols[1])
-	link, sb := h.activeAppPreviewTicket(claims)
+	claims, _ := h.GateShareTickets.Lookup(c.Request.Context(), protocols[1])
+	link, sb := h.activeAppPreviewTicket(c.Request.Context(), claims)
 	if link == nil || link.PreviewChatMode != models.PreviewChatIsolated {
 		c.Status(http.StatusUnauthorized)
 		return
@@ -153,7 +154,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 		case request := <-requests:
 			finishTurn = request.finish
 			turnCtx := request.ctx
-			if active, _ := h.activeAppPreviewTicket(claims); active == nil {
+			if active, _ := h.activeAppPreviewTicket(ctx, claims); active == nil {
 				return
 			}
 			if turnCtx.Err() != nil {
@@ -357,7 +358,7 @@ func readPreviewGuestRequests(ctx context.Context, cancel context.CancelFunc, co
 	}
 }
 
-func (h *Handlers) watchAppPreviewChat(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, claims *gateshare.PreviewTicketClaims) {
+func (h *Handlers) watchAppPreviewChat(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, claims *shareapi.PreviewTicket) {
 	defer cancel()
 	defer func() { _ = conn.Close() }()
 	ticker := time.NewTicker(10 * time.Second)
@@ -367,7 +368,7 @@ func (h *Handlers) watchAppPreviewChat(ctx context.Context, cancel context.Cance
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if link, _ := h.activeAppPreviewTicket(claims); link == nil {
+			if link, _ := h.activeAppPreviewTicket(ctx, claims); link == nil {
 				return
 			}
 			if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(chatWriteWait)); err != nil {

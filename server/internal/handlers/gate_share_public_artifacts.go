@@ -9,8 +9,8 @@ import (
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
-
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
 )
 
@@ -25,7 +25,7 @@ func (h *Handlers) PublicGateArtifacts(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if st != models.ShareLinkStateActive {
+	if st != shareapi.StateActive {
 		c.JSON(http.StatusOK, gin.H{"status": st})
 		return
 	}
@@ -89,7 +89,7 @@ func (h *Handlers) PublicGateArtifactContent(c *gin.Context) {
 		writeLegacyError(c, apperr.New(http.StatusBadRequest, apperr.ArtifactNameInvalid, "The artifact name is invalid", nil), "invalid_name", nil)
 		return
 	}
-	if st != models.ShareLinkStateActive {
+	if st != shareapi.StateActive {
 		c.JSON(http.StatusOK, gin.H{"status": st})
 		return
 	}
@@ -125,24 +125,24 @@ func (h *Handlers) PublicGateArtifactContent(c *gin.Context) {
 // artifact routes. human_gate and other kinds are rejected without leaking
 // artifact scope. Drawer tokens are read-only here (decide / ticket keep
 // ValidTokenShape).
-func (h *Handlers) publicReviewShareLookup(c *gin.Context) (*gateshare.LookupResult, models.ShareLinkState, bool) {
+func (h *Handlers) publicReviewShareLookup(c *gin.Context) (*shareapi.Lookup, shareapi.LinkState, bool) {
 	if h.GateShare == nil || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
-		return nil, models.ShareLinkStateUnset, false
+		return nil, shareapi.StateUnset, false
 	}
 	token := strings.TrimSpace(c.GetHeader(headerShareToken))
 	if token == "" || !gateshare.ValidCredentialShape(token) {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
-		return nil, models.ShareLinkStateUnset, false
+		return nil, shareapi.StateUnset, false
 	}
-	lookup, st, err := h.GateShare.LookupByToken(token)
-	if err != nil || lookup == nil || st == models.ShareLinkStateNone {
+	lookup, st, err := h.GateShare.Approval.LookupByToken(c.Request.Context(), token)
+	if err != nil || lookup == nil || st == shareapi.StateNone {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
-		return nil, models.ShareLinkStateUnset, false
+		return nil, shareapi.StateUnset, false
 	}
-	if publicShareKind(lookup) != models.ShareLinkKindReview {
+	if publicShareKind(lookup) != shareapi.KindReview {
 		writeLegacyError(c, apperr.New(http.StatusForbidden, apperr.ReviewShareRequired, "This action requires a review link", nil), "not_review_share", nil)
-		return nil, models.ShareLinkStateUnset, false
+		return nil, shareapi.StateUnset, false
 	}
 	return lookup, st, true
 }

@@ -16,7 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/services"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gorilla/websocket"
 )
 

@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/share/api"
 )
 
 const (
@@ -110,15 +111,15 @@ type PreviewExtras struct {
 }
 
 // BuildPreviewDTO builds a whitelist human_gate preview from lookup + artifacts.
-func BuildPreviewDTO(st models.ShareLinkState, lookup *LookupResult, visualHTML, structuredName, structuredContent, nonce string, extras PreviewExtras) PreviewDTO {
-	dto := PreviewDTO{Status: st, Kind: models.ShareLinkKindHumanGate}
-	if lookup == nil || (st != models.ShareLinkStateActive && st != models.ShareLinkStateUnset) {
-		if st == models.ShareLinkStateUnset {
+func BuildPreviewDTO(st api.LinkState, lookup *api.Lookup, visualHTML, structuredName, structuredContent, nonce string, extras PreviewExtras) PreviewDTO {
+	dto := PreviewDTO{Status: models.ShareLinkState(st), Kind: models.ShareLinkKindHumanGate}
+	if lookup == nil || (st != api.StateActive && st != api.StateUnset) {
+		if st == api.StateUnset {
 			dto.Status = models.ShareLinkStateNone
 		}
 		return dto
 	}
-	if st != models.ShareLinkStateActive {
+	if st != api.StateActive {
 		return dto
 	}
 	dto.Title = strings.TrimSpace(lookup.Gate.Title)
@@ -151,10 +152,10 @@ func BuildPreviewDTO(st models.ShareLinkState, lookup *LookupResult, visualHTML,
 }
 
 // BuildReviewPreviewDTO builds a leak-free review preview (confirm + optional ReAct).
-func BuildReviewPreviewDTO(st models.ShareLinkState, lookup *LookupResult, visualHTML, structuredName, structuredContent, nonce string, extras PreviewExtras) PreviewDTO {
-	dto := PreviewDTO{Status: st, Kind: models.ShareLinkKindReview}
-	if lookup == nil || st != models.ShareLinkStateActive {
-		if st == models.ShareLinkStateUnset {
+func BuildReviewPreviewDTO(st api.LinkState, lookup *api.Lookup, visualHTML, structuredName, structuredContent, nonce string, extras PreviewExtras) PreviewDTO {
+	dto := PreviewDTO{Status: models.ShareLinkState(st), Kind: models.ShareLinkKindReview}
+	if lookup == nil || st != api.StateActive {
+		if st == api.StateUnset {
 			dto.Status = models.ShareLinkStateNone
 		}
 		return dto

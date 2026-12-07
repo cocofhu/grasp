@@ -221,6 +221,7 @@
         "internal/router",
         "internal/artifact/httpapi",
         "internal/artifact/httpapi/transport",
+        "internal/share/httpapi",
         "internal/workspacechanges/httpapi"
       ],
       "routes": [
@@ -736,6 +737,7 @@
         "internal/share/compatrows",
         "internal/share/internal/fixture",
         "internal/share/internal/store",
+        "internal/share/presentation",
         "internal/share/schema"
       ],
       "routes": [

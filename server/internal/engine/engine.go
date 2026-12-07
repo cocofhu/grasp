@@ -18,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 
 	"gorm.io/gorm"
@@ -112,7 +113,7 @@ type Engine struct {
 	failures RunFailureAggregator
 
 	// shareRevoker invalidates unused GateShareLinks when a gate/run ends.
-	shareRevoker ShareLinkRevoker
+	shareRevoker shareapi.Revocations
 
 	// reviewSess holds per parked producer session FIFO + single worker for
 	// node-inline review, gate hot-revise and visitor lanes.
@@ -238,15 +239,8 @@ func (e *Engine) SetDefaultVarsLookup(fn func(workflowID string) []models.Worksp
 	e.defaultVarsLookup = fn
 }
 
-// ShareLinkRevoker invalidates unused temporary approval links.
-type ShareLinkRevoker interface {
-	RevokeUnusedForRun(runID string)
-	RevokeUnusedForGate(runID, nodeID string, iteration int)
-	RevokeUnusedForNode(runID, nodeID string)
-}
-
 // SetShareRevoker wires GateShareLink invalidation on resume/cancel/finish.
-func (e *Engine) SetShareRevoker(r ShareLinkRevoker) {
+func (e *Engine) SetShareRevoker(r shareapi.Revocations) {
 	e.shareRevoker = r
 }
 

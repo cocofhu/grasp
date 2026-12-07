@@ -32,7 +32,7 @@ func (e *Engine) execGate(c *execCtx, node *models.Node) nodeOutcome {
 			RequestedAt:       time.Now()}
 		logDB(e.db.Create(&gate), c.run.ID, "create gate")
 		if e.shareRevoker != nil {
-			e.shareRevoker.RevokeUnusedForNode(c.run.ID, node.ID)
+			e.shareRevoker.RevokeUnusedForNode(e.db.Statement.Context, c.run.ID, node.ID)
 		}
 	}
 	return nodeOutcome{status: models.NodeRunStatusPaused, outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeGateWaiting, nil)}

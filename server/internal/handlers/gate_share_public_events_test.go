@@ -11,7 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"github.com/gorilla/websocket"
 )

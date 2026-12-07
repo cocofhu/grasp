@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 )
 
 // 1x1 PNG

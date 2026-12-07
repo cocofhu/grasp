@@ -233,7 +233,7 @@ func (e *Engine) finish(runID string, status models.RunStatus) bool {
 	}
 	if status == models.RunStatusCompleted || status == models.RunStatusFailed || status == models.RunStatusCancelled {
 		if e.shareRevoker != nil {
-			e.shareRevoker.RevokeUnusedForRun(runID)
+			e.shareRevoker.RevokeUnusedForRun(e.db.Statement.Context, runID)
 		}
 
 		if ab, ok := e.provider.(runtime.RunAborter); ok {

@@ -8,7 +8,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
+	"github.com/cocofhu/grasp/internal/share/sharetest"
 )
 
 func seedInboxReview(t *testing.T, h *harness, runID, nodeID string, withArtifact bool) {
@@ -77,8 +78,8 @@ func TestReviewShareCreateLookupConfirmAndInboxStatus(t *testing.T) {
 		t.Fatal("unexpected token field")
 	}
 
-	var row gateshare.GateShareLink
-	if err := h.db.Where("run_id = ? AND node_id = ?", "run-rev-1", "research1").First(&row).Error; err != nil {
+	var row sharetest.Link
+	if err := sharetest.FirstLink(h.db.Where("run_id = ? AND node_id = ?", "run-rev-1", "research1"), &row); err != nil {
 		t.Fatalf("load link: %v", err)
 	}
 	if row.Kind != models.ShareLinkKindReview {
@@ -380,8 +381,8 @@ func TestAppPreviewShareCreateAttachPreviewAndGateAPIRejected(t *testing.T) {
 		t.Fatalf("token shape: %s", token)
 	}
 
-	var row gateshare.GateShareLink
-	if err := h.db.Where("run_id = ? AND node_id = ?", "run-ap-share", "preview1").First(&row).Error; err != nil {
+	var row sharetest.Link
+	if err := sharetest.FirstLink(h.db.Where("run_id = ? AND node_id = ?", "run-ap-share", "preview1"), &row); err != nil {
 		t.Fatalf("load link: %v", err)
 	}
 	if row.Kind != models.ShareLinkKindReview {
@@ -564,9 +565,9 @@ func TestReviewSharePermissionPresetReactOnly(t *testing.T) {
 	if dec.Code != http.StatusForbidden || !strings.Contains(dec.Body.String(), "permission_denied") {
 		t.Fatalf("decide: %d %s", dec.Code, dec.Body.String())
 	}
-	var link gateshare.GateShareLink
-	if err := h.db.Where("run_id = ? AND node_id = ?", "run-rev-preset", "research-preset").
-		Order("created_at desc").First(&link).Error; err != nil {
+	var link sharetest.Link
+	if err := sharetest.FirstLink(h.db.Where("run_id = ? AND node_id = ?", "run-rev-preset", "research-preset").
+		Order("created_at desc"), &link); err != nil {
 		t.Fatalf("link: %v", err)
 	}
 	if link.UsedAt != nil {
@@ -690,7 +691,7 @@ func TestReviewSharePublicArtifactsInactiveAndHumanGateDenied(t *testing.T) {
 		t.Fatalf("human_gate artifact content: %d %s", w.Code, w.Body.String())
 	}
 
-	h.db.Model(&gateshare.GateShareLink{}).Where("token_hash = ?", gateshare.HashToken(revTok)).
+	sharetest.Links(h.db).Where("token_hash = ?", gateshare.HashToken(revTok)).
 		Update("expires_at", time.Now().Add(-time.Hour))
 	exp := parseJSON(t, h.doPublic(http.MethodGet, "/public/approvals/artifacts", nil, map[string]string{headerShareToken: revTok}))
 	if exp["status"] != string(models.ShareLinkStateExpired) {

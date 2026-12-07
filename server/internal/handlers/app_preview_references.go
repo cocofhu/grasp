@@ -7,11 +7,12 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
 )
 
-func (h *Handlers) appPreviewReferenceScope(link *gateshare.GateShareLink, sb models.Sandbox) (*models.SoloSession, bool) {
+func (h *Handlers) appPreviewReferenceScope(link *shareapi.Link, sb models.Sandbox) (*models.SoloSession, bool) {
 	if h.Solo == nil {
 		return nil, false
 	}
@@ -52,7 +53,7 @@ func (h *Handlers) PublicAppPreviewReferences(c *gin.Context) {
 	c.JSON(http.StatusOK, res)
 }
 
-func (h *Handlers) prepareAppPreviewReferences(ctx context.Context, link *gateshare.GateShareLink, sb models.Sandbox, inputs []services.ReferenceInput) ([]models.MessageReference, error) {
+func (h *Handlers) prepareAppPreviewReferences(ctx context.Context, link *shareapi.Link, sb models.Sandbox, inputs []services.ReferenceInput) ([]models.MessageReference, error) {
 	if len(inputs) == 0 {
 		return nil, nil
 	}

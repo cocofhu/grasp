@@ -10,9 +10,10 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
-	"github.com/cocofhu/grasp/internal/share/compat/embed"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 
+	"github.com/cocofhu/grasp/internal/share"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
@@ -63,8 +64,8 @@ func (h *Handlers) PublicGateEvents(c *gin.Context) {
 		_ = conn.WriteJSON(gin.H{"type": "error", "status": "invalid"})
 		return
 	}
-	lookup, st, err := h.GateShare.LookupByToken(token)
-	if err != nil || lookup == nil || st != models.ShareLinkStateActive {
+	lookup, st, err := h.GateShare.Approval.LookupByToken(c.Request.Context(), token)
+	if err != nil || lookup == nil || st != shareapi.StateActive {
 		_ = conn.WriteJSON(gin.H{"type": "error", "status": publicShareStatus(st)})
 		return
 	}
@@ -76,7 +77,7 @@ func (h *Handlers) PublicGateEvents(c *gin.Context) {
 		_ = conn.WriteJSON(gin.H{"type": "error", "status": "invalid"})
 		return
 	}
-	lane, ok := h.publicLane(token, lookup, auth.Visitor)
+	lane, ok := h.publicLane(c.Request.Context(), token, lookup, auth.Visitor)
 	if !ok {
 		_ = conn.WriteJSON(gin.H{"type": "error", "status": "visitor_required"})
 		return
@@ -97,8 +98,8 @@ func (h *Handlers) PublicGateEvents(c *gin.Context) {
 	// Only drawer tokens may offer their page to the agent; a share-link
 	// workbench is not a preview page.
 	var pc *pagebridge.Conn
-	if h.PageBridge != nil && embed.IsSessionToken(token) && lookup.Node != nil && models.PreviewCapableNode(lookup.Node.Caps) {
-		pc = h.PageBridge.Attach(pagebridge.Key{RunID: runID, NodeID: producerID, Owner: h.publicTurnOwner(token, lane)}, w.write)
+	if h.PageBridge != nil && share.IsEmbedSessionToken(token) && lookup.Node != nil && models.PreviewCapableNode(lookup.Node.Caps) {
+		pc = h.PageBridge.Attach(pagebridge.Key{RunID: runID, NodeID: producerID, Owner: h.publicTurnOwner(c.Request.Context(), token, lane)}, w.write)
 		defer pc.Detach()
 	}
 	conn.SetReadLimit(publicEventsReadLimit)
@@ -151,7 +152,7 @@ func (h *Handlers) PublicGateEvents(c *gin.Context) {
 	}
 }
 
-func (h *Handlers) seedPublicDialogue(conn *websocket.Conn, lookup *gateshare.LookupResult, producerID, lane string) {
+func (h *Handlers) seedPublicDialogue(conn *websocket.Conn, lookup *shareapi.Lookup, producerID, lane string) {
 	if h.Eng == nil || lookup == nil || conn == nil {
 		return
 	}
@@ -247,7 +248,7 @@ func writeSeedFrame(conn *websocket.Conn, payload map[string]any, producerID str
 
 // publicDialogueImageBase returns how many opaque image indexes the persisted
 // dialogue turns already occupy, so WS queue/active frames continue the series.
-func (h *Handlers) publicDialogueImageBase(lookup *gateshare.LookupResult, producerID, lane string) int {
+func (h *Handlers) publicDialogueImageBase(lookup *shareapi.Lookup, producerID, lane string) int {
 	return len(gateshare.DialogueImageCatalog(h.publicLaneTurns(lookup, producerID, lane), nil, nil))
 }
 

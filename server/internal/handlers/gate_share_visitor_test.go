@@ -14,7 +14,8 @@ import (
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
+	"github.com/cocofhu/grasp/internal/share/sharetest"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
@@ -226,8 +227,8 @@ func TestPublicShareDecideRetiresVisitorChats(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	var link gateshare.GateShareLink
-	if err := h.db.Where("run_id = ? AND node_id = ?", "run-lanes", "design").Order("created_at desc").First(&link).Error; err != nil {
+	var link sharetest.Link
+	if err := sharetest.FirstLink(h.db.Where("run_id = ? AND node_id = ?", "run-lanes", "design").Order("created_at desc"), &link); err != nil {
 		t.Fatal(err)
 	}
 	if link.UsedAt == nil || link.UsedLane != gateshare.VisitorLane(link.ID, a) {

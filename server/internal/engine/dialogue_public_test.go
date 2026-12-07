@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 )
 
 // publicDialogueKeys is every key a share-link dialogue may carry: the public

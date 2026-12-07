@@ -20,7 +20,7 @@ import (
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/share"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
-	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"

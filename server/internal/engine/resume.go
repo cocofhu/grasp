@@ -230,7 +230,7 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 	e.recordAudit(rec)
 
 	if e.shareRevoker != nil && node.Type == models.NodeTypeHumanGate {
-		e.shareRevoker.RevokeUnusedForGate(runID, nodeID, gate.Iteration)
+		e.shareRevoker.RevokeUnusedForGate(e.db.Statement.Context, runID, nodeID, gate.Iteration)
 	}
 
 	next := e.routeSuccess(c, node, outcome)
