@@ -790,15 +790,7 @@
         "internal/runtime/adapter/kimicode",
         "internal/runtime/adapter/opencode",
         "internal/runtime/adapter/trae",
-        "internal/runtime/api",
-        "internal/runtime/staging/claudecode",
-        "internal/runtime/staging/codebuddy",
-        "internal/runtime/staging/codex",
-        "internal/runtime/staging/cursor",
-        "internal/runtime/staging/deepseekharness",
-        "internal/runtime/staging/kimicode",
-        "internal/runtime/staging/opencode",
-        "internal/runtime/staging/trae"
+        "internal/runtime/api"
       ],
       "tables": [],
       "deps": [
