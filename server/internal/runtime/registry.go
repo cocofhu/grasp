@@ -45,12 +45,11 @@ type ProviderRegistry struct {
 
 // NewProviderRegistry builds one provider per product backend and wires a shared event sink.
 func NewProviderRegistry(host *mcp.Host, opts Options) *ProviderRegistry {
-	backends := []models.AcpBackend{models.AcpBackendCursor, models.AcpBackendClaudeCode, models.AcpBackendCodeBuddy, models.AcpBackendTrae, models.AcpBackendOpenCode, models.AcpBackendCodex, models.AcpBackendDeepSeekHarness, models.AcpBackendKimiCode}
-	m := map[models.AcpBackend]ExecProvider{}
-	for _, b := range backends {
-		m[b] = newBaseACPProvider(host, opts, b)
+	return &ProviderRegistry{
+		providers:    buildAgentProviders(host, opts),
+		profilesRoot: opts.ProfilesRoot,
+		sharedAgent:  opts.SharedAgent,
 	}
-	return &ProviderRegistry{providers: m, profilesRoot: opts.ProfilesRoot, sharedAgent: opts.SharedAgent}
 }
 
 func (r *ProviderRegistry) Name() string { return "registry" }
