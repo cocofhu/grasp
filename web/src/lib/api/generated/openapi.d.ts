@@ -113,6 +113,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sandboxes/{id}/terminal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open a WebSocket for the sandbox terminal
+         * @description Sends terminal output as binary frames. Client frames carry input text or terminal size. A terminal-open error is reported on the upgraded WebSocket.
+         */
+        get: operations["connectSandboxTerminal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sandboxes/{id}/desktop": {
         parameters: {
             query?: never;
@@ -180,6 +200,125 @@ export interface paths {
         head?: never;
         patch?: never;
         trace?: never;
+    };
+    "/sandbox-inject/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Bundle identifier with an optional .tgz or .tar.gz suffix. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Download a temporary sandbox configuration archive */
+        get: operations["downloadSandboxConfigBundle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /** Read the sandbox archive download headers */
+        head: operations["inspectSandboxConfigBundle"];
+        patch?: never;
+        trace?: never;
+    };
+    "/sandbox-vnc/{sandboxId}/ws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open a WebSocket for sandbox desktop video and control
+         * @description Streams the existing RFB desktop and JSON controls. A saved sandbox may be resumed.
+         */
+        get: operations["connectSandboxVNC"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandbox-audio/{sandboxId}/ws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open a WebSocket for sandbox desktop audio
+         * @description Streams raw PCM from a running desktop.
+         */
+        get: operations["connectSandboxAudio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandbox/{id}/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        /** Forward GET to the sandbox IDE */
+        get: operations["sandboxIDEProxyGet"];
+        /** Forward PUT to the sandbox IDE */
+        put: operations["sandboxIDEProxyPut"];
+        /** Forward POST to the sandbox IDE */
+        post: operations["sandboxIDEProxyPost"];
+        /** Forward DELETE to the sandbox IDE */
+        delete: operations["sandboxIDEProxyDelete"];
+        /** Read the IDE proxy preflight response */
+        options: operations["sandboxIDEProxyOptions"];
+        /** Forward HEAD to the sandbox IDE */
+        head: operations["sandboxIDEProxyHead"];
+        /** Forward PATCH to the sandbox IDE */
+        patch: operations["sandboxIDEProxyPatch"];
+        /** Forward TRACE to the sandbox IDE */
+        trace: operations["sandboxIDEProxyTrace"];
+    };
+    "/sandbox-bridge/{id}/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        /** Forward GET to the sandbox ACP bridge */
+        get: operations["sandboxACPProxyGet"];
+        /** Forward PUT to the sandbox ACP bridge */
+        put: operations["sandboxACPProxyPut"];
+        /** Forward POST to the sandbox ACP bridge */
+        post: operations["sandboxACPProxyPost"];
+        /** Forward DELETE to the sandbox ACP bridge */
+        delete: operations["sandboxACPProxyDelete"];
+        /** Read the ACP bridge proxy preflight response */
+        options: operations["sandboxACPProxyOptions"];
+        /** Forward HEAD to the sandbox ACP bridge */
+        head: operations["sandboxACPProxyHead"];
+        /** Forward PATCH to the sandbox ACP bridge */
+        patch: operations["sandboxACPProxyPatch"];
+        /** Forward TRACE to the sandbox ACP bridge */
+        trace: operations["sandboxACPProxyTrace"];
     };
     "/solo/sessions/{id}/references/search": {
         parameters: {
@@ -3640,6 +3779,42 @@ export interface components {
         };
     };
     responses: {
+        /** @description Sandbox transport or request could not be established. */
+        SandboxTransportTextFailure: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
+            };
+        };
+        /** @description A browser without a session is directed to sign in. The upstream may also redirect. */
+        SandboxProxyLogin: {
+            headers: {
+                Location?: string;
+                [name: string]: unknown;
+            };
+            content?: never;
+        };
+        /** @description A local proxy failure returns the browser error page. */
+        SandboxProxyUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "text/html": string;
+            };
+        };
+        /** @description The platform answered the preflight without contacting the sandbox. */
+        SandboxProxyPreflight: {
+            headers: {
+                "Access-Control-Allow-Origin"?: string;
+                "Access-Control-Allow-Methods"?: string;
+                "Access-Control-Allow-Headers"?: string;
+                [name: string]: unknown;
+            };
+            content?: never;
+        };
         /** @description Coded error for a sandbox read request. */
         SandboxReadFailure: {
             headers: {
@@ -4950,6 +5125,37 @@ export interface operations {
             403: components["responses"]["SandboxReadFailure"];
         };
     };
+    connectSandboxTerminal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The terminal WebSocket was negotiated. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Empty response for an invalid sandbox identifier before upgrade. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["SandboxTransportTextFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+        };
+    };
     getSandboxDesktop: {
         parameters: {
             query?: never;
@@ -5067,6 +5273,546 @@ export interface operations {
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
+        };
+    };
+    downloadSandboxConfigBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Bundle identifier with an optional .tgz or .tar.gz suffix. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archive granted by the short-lived bearer. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    "Content-Length"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/gzip": string;
+                };
+            };
+            401: components["responses"]["SandboxTransportTextFailure"];
+            503: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    inspectSandboxConfigBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Bundle identifier with an optional .tgz or .tar.gz suffix. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The same download headers, including application/gzip, with an empty body. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    "Content-Length"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["SandboxTransportTextFailure"];
+            503: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    connectSandboxVNC: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sandboxId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The desktop WebSocket was negotiated. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["SandboxTransportTextFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            409: components["responses"]["SandboxTransportTextFailure"];
+            410: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxTransportTextFailure"];
+            503: components["responses"]["SandboxTransportTextFailure"];
+        };
+    };
+    connectSandboxAudio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sandboxId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The desktop WebSocket was negotiated. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["SandboxTransportTextFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            410: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxTransportTextFailure"];
+            503: components["responses"]["SandboxTransportTextFailure"];
+        };
+    };
+    sandboxIDEProxyGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+            /** @description The workload response with the existing proxy header and cookie handling. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sandboxIDEProxyPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+            /** @description The workload response with the existing proxy header and cookie handling. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sandboxIDEProxyPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+            /** @description The workload response with the existing proxy header and cookie handling. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sandboxIDEProxyDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+            /** @description The workload response with the existing proxy header and cookie handling. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sandboxIDEProxyOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: components["responses"]["SandboxProxyPreflight"];
+        };
+    };
+    sandboxIDEProxyHead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+            /** @description The workload response with the existing proxy header and cookie handling. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sandboxIDEProxyPatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+            /** @description The workload response with the existing proxy header and cookie handling. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sandboxIDEProxyTrace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+            /** @description The workload response with the existing proxy header and cookie handling. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sandboxACPProxyGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+            /** @description The workload response with the existing proxy header and cookie handling. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sandboxACPProxyPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+            /** @description The workload response with the existing proxy header and cookie handling. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sandboxACPProxyPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+            /** @description The workload response with the existing proxy header and cookie handling. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sandboxACPProxyDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+            /** @description The workload response with the existing proxy header and cookie handling. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sandboxACPProxyOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: components["responses"]["SandboxProxyPreflight"];
+        };
+    };
+    sandboxACPProxyHead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+            /** @description The workload response with the existing proxy header and cookie handling. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sandboxACPProxyPatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+            /** @description The workload response with the existing proxy header and cookie handling. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sandboxACPProxyTrace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+            /** @description The workload response with the existing proxy header and cookie handling. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     searchSoloReferences: {
