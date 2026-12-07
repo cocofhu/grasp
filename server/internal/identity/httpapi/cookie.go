@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/previewexpose/legacy"
+	"github.com/cocofhu/grasp/internal/previewexpose"
 )
 
 const CookieName = "cf_session"

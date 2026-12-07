@@ -101,16 +101,16 @@ func TestPreviewExposeConfigAndEnv(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parse: %v", err)
 		}
-		if cfg.Preview.Expose.Subdomain.BaseURL != "" || cfg.PreviewExposePolicy().For("", true).Name() != "none" {
-			t.Fatalf("retired alias applied: base=%q strategy=%s", cfg.Preview.Expose.Subdomain.BaseURL, cfg.PreviewExposePolicy().For("", true).Name())
+		if cfg.Preview.Expose.Subdomain.BaseURL != "" || cfg.PreviewExposePolicy().For(t.Context(), "", true).Name() != "none" {
+			t.Fatalf("retired alias applied: base=%q strategy=%s", cfg.Preview.Expose.Subdomain.BaseURL, cfg.PreviewExposePolicy().For(t.Context(), "", true).Name())
 		}
 		t.Setenv("GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL", "http://primary.other-site.com")
 		cfg, err = parse(path)
 		if err != nil {
 			t.Fatalf("parse override: %v", err)
 		}
-		if cfg.Preview.Expose.Subdomain.BaseURL != "http://primary.other-site.com" || cfg.PreviewExposePolicy().For("", true).Name() != "subdomain" {
-			t.Fatalf("env base = %q strategy=%s", cfg.Preview.Expose.Subdomain.BaseURL, cfg.PreviewExposePolicy().For("", true).Name())
+		if cfg.Preview.Expose.Subdomain.BaseURL != "http://primary.other-site.com" || cfg.PreviewExposePolicy().For(t.Context(), "", true).Name() != "subdomain" {
+			t.Fatalf("env base = %q strategy=%s", cfg.Preview.Expose.Subdomain.BaseURL, cfg.PreviewExposePolicy().For(t.Context(), "", true).Name())
 		}
 	})
 
@@ -146,11 +146,11 @@ sandbox:
 			t.Fatalf("parse valid multi-gateway: %v", err)
 		}
 		pol := cfg.PreviewExposePolicy()
-		if pol.For("", true).Name() != "direct" {
-			t.Fatalf("legacy = %s, want direct", pol.For("", true).Name())
+		if pol.For(t.Context(), "", true).Name() != "direct" {
+			t.Fatalf("legacy = %s, want direct", pol.For(t.Context(), "", true).Name())
 		}
-		if pol.For("e2b", true).Name() != "subdomain" {
-			t.Fatalf("e2b = %s, want subdomain", pol.For("e2b", true).Name())
+		if pol.For(t.Context(), "e2b", true).Name() != "subdomain" {
+			t.Fatalf("e2b = %s, want subdomain", pol.For(t.Context(), "e2b", true).Name())
 		}
 
 		// Reject gateway transport with explicit direct.

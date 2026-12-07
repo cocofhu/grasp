@@ -16,7 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
 	"github.com/cocofhu/grasp/internal/pagebridge"
-	"github.com/cocofhu/grasp/internal/previewexpose/legacy"
+	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
@@ -70,7 +70,7 @@ type Handlers struct {
 	// X-Forwarded-Host; advertise host is not used for CSRF).
 	PublicAdvertise string
 	// PreviewExpose maps gateway connections to browser preview exposure strategies.
-	PreviewExpose *previewexpose.Policy
+	PreviewExpose previewapi.Selector
 	// FrameAncestors are the origins allowed to embed workspace pages.
 	FrameAncestors []string
 	Team           *services.TeamService

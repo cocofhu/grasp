@@ -7,7 +7,17 @@
     "root"
   ],
   "unitsOfWork": [],
-  "seams": {},
+  "seams": {
+    "previewexpose": {
+      "definition": "internal/previewexpose/api",
+      "providers": [
+        "internal/previewexpose/provider/direct",
+        "internal/previewexpose/provider/none",
+        "internal/previewexpose/provider/subdomain"
+      ],
+      "config": "preview.expose.strategy"
+    }
+  },
   "modules": {
     "agentcatalog": {
       "layer": "domain",
@@ -218,6 +228,7 @@
       "summary": "HTTP 路由与 REST、WebSocket 协议适配",
       "paths": [
         "internal/handlers",
+        "internal/handlers/internal/previewrouting",
         "internal/router",
         "internal/artifact/httpapi",
         "internal/artifact/httpapi/transport",
@@ -321,6 +332,7 @@
       "summary": "内置 MCP 服务与结构化工具协议",
       "paths": [
         "internal/mcp",
+        "internal/mcp/internal/previewview",
         "internal/mcp/structured"
       ],
       "routes": [
@@ -459,7 +471,11 @@
         "internal/models/nodereg",
         "internal/opencodecatalog",
         "internal/previewexpose",
-        "internal/previewexpose/legacy",
+        "internal/previewexpose/api",
+        "internal/previewexpose/origin",
+        "internal/previewexpose/provider/direct",
+        "internal/previewexpose/provider/none",
+        "internal/previewexpose/provider/subdomain",
         "internal/prompts",
         "internal/services/enums.go",
         "internal/shutdown",
@@ -856,6 +872,7 @@
         "internal/databasetest",
         "internal/identity/identitytest",
         "internal/mcp/mcptest",
+        "internal/previewexpose/previewexposetest",
         "internal/sandbox/sandboxtest",
         "internal/share/sharetest",
         "internal/tokenledger/ledgertest",
