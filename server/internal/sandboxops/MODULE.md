@@ -17,3 +17,14 @@ owns the record and archive lookup on the existing database connection.
 
 Run the registration contract with
 `go test ./internal/services -run '^TestRunSandboxRegistryAdoptsReservedRow$'`.
+
+## Isolated preview chats
+
+The preview WebSocket uses `GuestChat`. `Guest` creates, connects and closes
+the visitor's bridge chat using the existing Sandbox manager. It applies
+skills in the resident's frozen language and gives each turn temporary
+attachment storage. The Sandbox service reads the resident's home and config
+root under its existing lock and records each turn on the original owner.
+
+Run the connection, skills, attachment and attribution contracts with
+`go test ./internal/services -run 'TestOpenPreviewGuest|TestPreviewGuest'`.
