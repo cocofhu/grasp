@@ -94,3 +94,14 @@ saved point before repeating the same Gateway Stop.
 
 Verify with
 `go test ./internal/services ./internal/handlers -run 'Test.*(Reclaim|Recovery|Stop|Cleanup)'`.
+
+## Resume and restore
+
+`Resumer` observes the workload and chooses the existing Gateway attach,
+native resume, or prepared file recovery path. Sandbox reconciles durable
+release intent first and retains the same capacity transaction and final row
+writes. The original recovery point is verified before the app may start a
+workload, and an interrupted save can reattach to the original guest.
+
+Verify with
+`go test ./internal/services -run 'Test.*(Resume|Restore|Recovery|Release|SharedCapacity)'`.
