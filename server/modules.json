@@ -850,7 +850,10 @@
       "paths": [
         "internal/sandbox",
         "internal/sandbox/acp",
-        "internal/sandbox/confighome"
+        "internal/sandbox/confighome",
+        "internal/sandboxgw",
+        "internal/sandboxgw/acp",
+        "internal/sandboxgw/confighome"
       ],
       "tables": [],
       "deps": []
@@ -993,6 +996,7 @@
         "internal/previewexpose/previewexposetest",
         "internal/runtime/adaptertest",
         "internal/sandbox/sandboxtest",
+        "internal/sandboxgw/sandboxtest",
         "internal/share/sharetest",
         "internal/tokenledger/ledgertest",
         "internal/workspacechanges/workspacechangestest"
