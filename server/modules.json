@@ -451,6 +451,7 @@
         "internal/enumguard",
         "internal/envauth",
         "internal/filestore",
+        "internal/filestore/local",
         "internal/i18nguard",
         "internal/lang",
         "internal/logging",
