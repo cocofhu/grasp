@@ -5,13 +5,13 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/run/sharefacts"
 	"github.com/cocofhu/grasp/internal/share/compatrows"
 
 	"gorm.io/gorm"
 )
 
-func (s *Service) statusFromReview(link *compatrows.GateShareLink, convDone bool, run models.Run, now time.Time) InboxShareStatus {
+func (s *Service) statusFromReview(link *compatrows.GateShareLink, convDone bool, run sharefacts.Run, now time.Time) InboxShareStatus {
 	st := InboxShareStatus{
 		State:   linkState(link, now),
 		HasPass: true,
@@ -48,29 +48,28 @@ func (s *Service) statusFromReview(link *compatrows.GateShareLink, convDone bool
 	return st
 }
 
-func (s *Service) currentPendingReview(runID, nodeID string) (models.ReactConversation, models.Run, error) {
-	var run models.Run
-	if err := s.db.First(&run, "id = ?", runID).Error; err != nil {
-		return models.ReactConversation{}, models.Run{}, ErrReviewNotPending
+func (s *Service) currentPendingReview(runID, nodeID string) (sharefacts.Conversation, sharefacts.Run, error) {
+	ctx := s.runContext()
+	run, err := s.runs.Run(ctx, runID)
+	if err != nil {
+		return sharefacts.Conversation{}, sharefacts.Run{}, ErrReviewNotPending
 	}
 	if run.Status.IsTerminal() {
-		return models.ReactConversation{}, run, ErrRunEnded
+		return sharefacts.Conversation{}, run, ErrRunEnded
 	}
-	node := services.EffectiveNode(s.db, run, nodeID)
-	if !services.IsShareableReviewSession(node) {
-		return models.ReactConversation{}, run, ErrNotReviewSession
+	node := s.runs.EffectiveNode(ctx, run, nodeID)
+	if !sharefacts.IsShareableReviewSession(node) {
+		return sharefacts.Conversation{}, run, ErrNotReviewSession
 	}
-	var conv models.ReactConversation
-	if err := s.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
-		Order("iteration desc, id desc").First(&conv).Error; err != nil {
-		return models.ReactConversation{}, run, ErrReviewNotPending
+	conv, err := s.reviews.LatestReview(ctx, runID, nodeID)
+	if err != nil {
+		return sharefacts.Conversation{}, run, ErrReviewNotPending
 	}
 	if conv.Done {
 		return conv, run, ErrUsedReadonly
 	}
-	var sr models.StateRun
-	if err := s.db.Where("run_id = ? AND node_id = ? AND iteration = ?", runID, nodeID, conv.Iteration).
-		Order("id desc").First(&sr).Error; err != nil || sr.Status != models.NodeRunStatusWaitingHuman || run.Status != models.RunStatusWaitingHuman {
+	status, err := s.reviews.LatestState(ctx, runID, nodeID, conv.Iteration)
+	if err != nil || status != models.NodeRunStatusWaitingHuman || run.Status != models.RunStatusWaitingHuman {
 		return conv, run, ErrReviewNotPending
 	}
 	return conv, run, nil
@@ -84,16 +83,16 @@ func (s *Service) StatusReview(runID, nodeID string) (InboxShareStatus, error) {
 		return st, err
 	}
 	if err != nil && conv.ID == 0 {
-		var c models.ReactConversation
-		if e := s.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
-			Order("iteration desc, id desc").First(&c).Error; e != nil {
+		ctx := s.runContext()
+		c, e := s.reviews.LatestReview(ctx, runID, nodeID)
+		if e != nil {
 			if err == ErrRunEnded {
 				return st, err
 			}
 			return st, ErrReviewNotPending
 		}
 		conv = c
-		_ = s.db.First(&run, "id = ?", runID)
+		run, _ = s.runs.RefreshRun(ctx, runID, run)
 	}
 	link, lerr := s.latestLink(runID, nodeID, conv.Iteration, models.ShareLinkKindReview)
 	if lerr != nil {
@@ -156,7 +155,7 @@ func (s *Service) CreateReview(runID, nodeID, ttlTier, permissionPreset, created
 	}); err != nil {
 		return nil, err
 	}
-	s.recordShareAudit(run, models.Gate{NodeID: nodeID, Iteration: conv.Iteration}, models.AuditActionGateShareCreate, createdBy, map[string]any{
+	s.recordShareAudit(run.ID, nodeID, conv.Iteration, models.AuditActionGateShareCreate, createdBy, map[string]any{
 		"ttlTier":          tier,
 		"permissionPreset": preset,
 		"expiresAt":        link.ExpiresAt,
@@ -220,7 +219,7 @@ func (s *Service) RegenerateReview(runID, nodeID, createdBy, publicOrigin string
 		return nil, err
 	}
 	s.notifyInvalidated([]string{latest.TokenHash})
-	s.recordShareAudit(run, models.Gate{NodeID: nodeID, Iteration: conv.Iteration}, models.AuditActionGateShareRegen, createdBy, map[string]any{
+	s.recordShareAudit(run.ID, nodeID, conv.Iteration, models.AuditActionGateShareRegen, createdBy, map[string]any{
 		"ttlTier":          tier,
 		"permissionPreset": preset,
 		"expiresAt":        link.ExpiresAt,
@@ -246,9 +245,8 @@ func (s *Service) RevokeReview(runID, nodeID, actor string) error {
 		return err
 	}
 	if conv.ID == 0 {
-		var c models.ReactConversation
-		if e := s.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
-			Order("iteration desc, id desc").First(&c).Error; e != nil {
+		c, e := s.reviews.LatestReview(s.runContext(), runID, nodeID)
+		if e != nil {
 			return ErrNotFound
 		}
 		conv = c
@@ -269,7 +267,7 @@ func (s *Service) RevokeReview(runID, nodeID, actor string) error {
 		return err
 	}
 	s.notifyInvalidated([]string{latest.TokenHash})
-	s.recordShareAudit(run, models.Gate{NodeID: nodeID, Iteration: conv.Iteration}, models.AuditActionGateShareRevoke, actor, map[string]any{
+	s.recordShareAudit(run.ID, nodeID, conv.Iteration, models.AuditActionGateShareRevoke, actor, map[string]any{
 		"revokedAt":        now,
 		"expiresAt":        latest.ExpiresAt,
 		"createdAt":        latest.CreatedAt,

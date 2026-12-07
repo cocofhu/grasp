@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/run/shareview"
 )
 
 // TestTakeoverSessionShareableLikeReview (S5): a parked takeover of a plain
@@ -22,7 +23,8 @@ func TestTakeoverSessionShareableLikeReview(t *testing.T) {
 	db.Create(&models.StateRun{RunID: "run-to", NodeID: "impl", NodeType: "agent", Iteration: 1,
 		Status: "waiting_human", Mode: models.NodeModeManual})
 	db.Create(&models.ReactConversation{RunID: "run-to", NodeID: "impl", Iteration: 1, Takeover: true})
-	s := NewService(db, nil)
+	view := shareview.New(db)
+	s := NewService(db, RunReaders{Runs: view, Gates: view, Reviews: view}, nil)
 	if _, _, err := s.currentPendingReview("run-to", "impl"); err != nil {
 		t.Fatalf("takeover session must be shareable like a review: %v", err)
 	}

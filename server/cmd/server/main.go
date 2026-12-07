@@ -344,7 +344,14 @@ func main() {
 	eng.SetPageHub(pageHub)
 	host.SetPageBridge(&pagebridge.Router{Hub: pageHub, Turns: eng})
 	host.SetLiveUpdater(eng)
-	gateShareSvc := gateshare.NewService(db, auditSvc)
+	gateShareSvc := gateshare.NewService(db, func(entry gateshare.AuditEntry) {
+		auditSvc.Record(services.AuditRecord{
+			Actor: services.ActorFromUsername(entry.ActorUsername), CallerKind: entry.CallerKind,
+			Action: entry.Action, ResourceType: "gate_share", ResourceID: entry.NodeID,
+			RunID: entry.RunID, NodeID: entry.NodeID, Outcome: models.AuditOutcomeOK,
+			Summary: entry.Summary, Payload: entry.Payload,
+		})
+	})
 	gateShareTickets := gateshare.NewTicketStore(db)
 	gateShareSessions := gateshare.NewPreviewSessionHub()
 	embedStore := embed.NewStore(db)

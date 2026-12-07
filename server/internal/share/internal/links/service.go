@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/run/sharefacts"
 	"github.com/cocofhu/grasp/internal/share/compatrows"
 	"github.com/cocofhu/grasp/internal/share/internal/embed"
 
@@ -44,8 +44,8 @@ type CreateResult struct {
 type LookupResult struct {
 	Link compatrows.GateShareLink
 	Kind models.ShareLinkKind
-	Gate models.Gate
-	Run  models.Run
+	Gate sharefacts.Gate
+	Run  sharefacts.Run
 	Node *models.Node
 }
 
@@ -71,7 +71,10 @@ type LinkInvalidationHook func(tokenHashes []string)
 // Service manages GateShareLink lifecycle.
 type Service struct {
 	db           *gorm.DB
-	audit        *services.AuditService
+	runs         RunReader
+	gates        GateReader
+	reviews      ReviewReader
+	audit        AuditSink
 	onInvalidate LinkInvalidationHook
 	embedLookup  EmbedLookup
 }
@@ -104,8 +107,8 @@ func ValidCredentialShape(s string) bool {
 }
 
 // NewService builds the share-link service.
-func NewService(db *gorm.DB, audit *services.AuditService) *Service {
-	return &Service{db: db, audit: audit}
+func NewService(db *gorm.DB, readers RunReaders, audit AuditSink) *Service {
+	return &Service{db: db, runs: readers.Runs, gates: readers.Gates, reviews: readers.Reviews, audit: audit}
 }
 
 // SetInvalidationHook registers a callback invoked after links are revoked.
@@ -168,18 +171,18 @@ func (s *Service) latestLink(runID, nodeID string, iteration int, kind models.Sh
 	return &link, nil
 }
 
-func (s *Service) currentPendingGate(runID, nodeID string) (models.Gate, models.Run, error) {
-	var run models.Run
-	if err := s.db.First(&run, "id = ?", runID).Error; err != nil {
-		return models.Gate{}, models.Run{}, ErrGateNotPending
+func (s *Service) currentPendingGate(runID, nodeID string) (sharefacts.Gate, sharefacts.Run, error) {
+	ctx := s.runContext()
+	run, err := s.runs.Run(ctx, runID)
+	if err != nil {
+		return sharefacts.Gate{}, sharefacts.Run{}, ErrGateNotPending
 	}
 	if run.Status.IsTerminal() {
-		return models.Gate{}, run, ErrRunEnded
+		return sharefacts.Gate{}, run, ErrRunEnded
 	}
-	var gate models.Gate
-	if err := s.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
-		Order("iteration desc, id desc").First(&gate).Error; err != nil {
-		return models.Gate{}, run, ErrGateNotPending
+	gate, err := s.gates.LatestGate(ctx, runID, nodeID)
+	if err != nil {
+		return sharefacts.Gate{}, run, ErrGateNotPending
 	}
 	if gate.Resolved {
 		return gate, run, ErrGateNotPending
@@ -199,13 +202,13 @@ func (s *Service) Status(runID, nodeID string) (InboxShareStatus, error) {
 		return st, err
 	}
 	if err != nil && gate.ID == 0 {
-		var g models.Gate
-		if e := s.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
-			Order("iteration desc, id desc").First(&g).Error; e != nil {
+		ctx := s.runContext()
+		g, e := s.gates.LatestGate(ctx, runID, nodeID)
+		if e != nil {
 			return st, ErrGateNotPending
 		}
 		gate = g
-		_ = s.db.First(&run, "id = ?", runID)
+		run, _ = s.runs.RefreshRun(ctx, runID, run)
 	}
 	link, lerr := s.latestLink(runID, nodeID, gate.Iteration, models.ShareLinkKindHumanGate)
 	if lerr != nil {
@@ -218,7 +221,7 @@ func (s *Service) Status(runID, nodeID string) (InboxShareStatus, error) {
 	return st, nil
 }
 
-func (s *Service) statusFrom(link *compatrows.GateShareLink, gate models.Gate, run models.Run, now time.Time) InboxShareStatus {
+func (s *Service) statusFrom(link *compatrows.GateShareLink, gate sharefacts.Gate, run sharefacts.Run, now time.Time) InboxShareStatus {
 	st := InboxShareStatus{
 		State:   linkState(link, now),
 		HasPass: ResolvePassAction(gate.Actions) != "",
@@ -310,7 +313,7 @@ func (s *Service) Create(runID, nodeID, ttlTier, permissionPreset, createdBy, pu
 	}); err != nil {
 		return nil, err
 	}
-	s.recordShareAudit(run, gate, models.AuditActionGateShareCreate, createdBy, map[string]any{
+	s.recordShareAudit(run.ID, gate.NodeID, gate.Iteration, models.AuditActionGateShareCreate, createdBy, map[string]any{
 		"ttlTier":          tier,
 		"permissionPreset": preset,
 		"expiresAt":        link.ExpiresAt,
@@ -374,7 +377,7 @@ func (s *Service) Regenerate(runID, nodeID, createdBy, publicOrigin string) (*Cr
 		return nil, err
 	}
 	s.notifyInvalidated([]string{latest.TokenHash})
-	s.recordShareAudit(run, gate, models.AuditActionGateShareRegen, createdBy, map[string]any{
+	s.recordShareAudit(run.ID, gate.NodeID, gate.Iteration, models.AuditActionGateShareRegen, createdBy, map[string]any{
 		"ttlTier":          tier,
 		"permissionPreset": preset,
 		"expiresAt":        link.ExpiresAt,
@@ -399,9 +402,8 @@ func (s *Service) Revoke(runID, nodeID, actor string) error {
 		return err
 	}
 	if gate.ID == 0 {
-		var g models.Gate
-		if e := s.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
-			Order("iteration desc, id desc").First(&g).Error; e != nil {
+		g, e := s.gates.LatestGate(s.runContext(), runID, nodeID)
+		if e != nil {
 			return ErrNotFound
 		}
 		gate = g
@@ -422,7 +424,7 @@ func (s *Service) Revoke(runID, nodeID, actor string) error {
 		return err
 	}
 	s.notifyInvalidated([]string{latest.TokenHash})
-	s.recordShareAudit(run, gate, models.AuditActionGateShareRevoke, actor, map[string]any{
+	s.recordShareAudit(run.ID, gate.NodeID, gate.Iteration, models.AuditActionGateShareRevoke, actor, map[string]any{
 		"revokedAt":        now,
 		"expiresAt":        latest.ExpiresAt,
 		"createdAt":        latest.CreatedAt,
@@ -510,24 +512,22 @@ func (s *Service) LookupByToken(token string) (*LookupResult, models.ShareLinkSt
 	}
 	st := linkState(&link, time.Now())
 	kind := normalizeShareKind(link.Kind)
-	var run models.Run
-	if err := s.db.First(&run, "id = ?", link.RunID).Error; err != nil {
+	ctx := s.runContext()
+	run, err := s.runs.Run(ctx, link.RunID)
+	if err != nil {
 		return nil, st, ErrTokenInvalid
 	}
-	res := &LookupResult{Link: link, Kind: kind, Run: run, Node: services.EffectiveNode(s.db, run, link.NodeID)}
+	res := &LookupResult{Link: link, Kind: kind, Run: run, Node: s.runs.EffectiveNode(ctx, run, link.NodeID)}
 	if kind == models.ShareLinkKindReview {
 		if st == models.ShareLinkStateActive {
 			if run.Status.IsTerminal() {
 				st = models.ShareLinkStateUsed
 			} else {
-				var conv models.ReactConversation
-				if err := s.db.Where("run_id = ? AND node_id = ? AND iteration = ?", link.RunID, link.NodeID, link.Iteration).
-					First(&conv).Error; err != nil || conv.Done || run.Status != models.RunStatusWaitingHuman {
+				conv, err := s.reviews.Review(ctx, link.RunID, link.NodeID, link.Iteration)
+				if err != nil || conv.Done || run.Status != models.RunStatusWaitingHuman {
 					st = models.ShareLinkStateUsed
 				} else {
-					var latest models.ReactConversation
-					if err := s.db.Where("run_id = ? AND node_id = ?", link.RunID, link.NodeID).
-						Order("iteration desc, id desc").First(&latest).Error; err == nil {
+					if latest, err := s.reviews.LatestReview(ctx, link.RunID, link.NodeID); err == nil {
 						if latest.Iteration != link.Iteration {
 							st = models.ShareLinkStateRevoked
 						}
@@ -540,8 +540,8 @@ func (s *Service) LookupByToken(token string) (*LookupResult, models.ShareLinkSt
 	if link.GateID == nil || *link.GateID == 0 {
 		return nil, st, ErrTokenInvalid
 	}
-	var gate models.Gate
-	if err := s.db.First(&gate, "id = ?", *link.GateID).Error; err != nil {
+	gate, err := s.gates.Gate(ctx, *link.GateID)
+	if err != nil {
 		return nil, st, ErrTokenInvalid
 	}
 	res.Gate = gate
@@ -549,9 +549,7 @@ func (s *Service) LookupByToken(token string) (*LookupResult, models.ShareLinkSt
 		if run.Status.IsTerminal() || gate.Resolved {
 			st = models.ShareLinkStateUsed
 		} else {
-			var latest models.Gate
-			if err := s.db.Where("run_id = ? AND node_id = ?", link.RunID, link.NodeID).
-				Order("iteration desc, id desc").First(&latest).Error; err == nil {
+			if latest, err := s.gates.LatestGate(ctx, link.RunID, link.NodeID); err == nil {
 				if latest.ID != gate.ID || latest.Iteration != link.Iteration {
 					st = models.ShareLinkStateRevoked
 				}
@@ -566,17 +564,17 @@ func (s *Service) LookupByToken(token string) (*LookupResult, models.ShareLinkSt
 // the same demotion rules as a stored review link. It has no ID, so it can
 // never be consumed by decide.
 func (s *Service) lookupRunNodeReview(ref EmbedRef, tokenHash string) (*LookupResult, models.ShareLinkState, error) {
-	var run models.Run
-	if err := s.db.First(&run, "id = ?", ref.RunID).Error; err != nil {
+	ctx := s.runContext()
+	run, err := s.runs.Run(ctx, ref.RunID)
+	if err != nil {
 		return nil, models.ShareLinkStateNone, ErrTokenInvalid
 	}
-	node := services.EffectiveNode(s.db, run, ref.NodeID)
-	if !services.IsShareableReviewSession(node) {
+	node := s.runs.EffectiveNode(ctx, run, ref.NodeID)
+	if !sharefacts.IsShareableReviewSession(node) {
 		return nil, models.ShareLinkStateNone, ErrTokenInvalid
 	}
-	var conv models.ReactConversation
-	if err := s.db.Where("run_id = ? AND node_id = ?", ref.RunID, ref.NodeID).
-		Order("iteration desc, id desc").First(&conv).Error; err != nil {
+	conv, err := s.reviews.LatestReview(ctx, ref.RunID, ref.NodeID)
+	if err != nil {
 		return nil, models.ShareLinkStateNone, ErrTokenInvalid
 	}
 	link := compatrows.GateShareLink{
@@ -651,185 +649,6 @@ func (s *Service) LoadLinkByTokenHash(tokenHash string) (*compatrows.GateShareLi
 		return nil, err
 	}
 	return &link, nil
-}
-
-// AttachInboxStatus fills shareLink on gate, review and clarify inbox items
-// (no plaintext token).
-func (s *Service) AttachInboxStatus(items []any) {
-	if s == nil || s.db == nil || len(items) == 0 {
-		return
-	}
-	type key struct {
-		run  string
-		node string
-		iter int
-	}
-	keys := make([]key, 0)
-	seen := map[key]struct{}{}
-	for _, it := range items {
-		switch v := it.(type) {
-		case services.GateInboxItem:
-			if v.Type != models.InboxItemTypeGate {
-				continue
-			}
-			k := key{v.RunID, v.NodeID, v.Iteration}
-			if _, ok := seen[k]; ok {
-				continue
-			}
-			seen[k] = struct{}{}
-			keys = append(keys, k)
-		case services.ClarifyInboxItem:
-			if v.Kind != models.ConversationKindReview && v.Kind != models.ConversationKindClarify {
-				continue
-			}
-			// Sandbox still booting: there is no session to share yet.
-			if v.State == models.InboxConversationStateStarting {
-				continue
-			}
-			k := key{v.RunID, v.NodeID, v.Iteration}
-			if _, ok := seen[k]; ok {
-				continue
-			}
-			seen[k] = struct{}{}
-			keys = append(keys, k)
-		}
-	}
-	if len(keys) == 0 {
-		return
-	}
-	runIDs := make([]string, 0, len(keys))
-	runSeen := map[string]struct{}{}
-	for _, k := range keys {
-		if _, ok := runSeen[k.run]; ok {
-			continue
-		}
-		runSeen[k.run] = struct{}{}
-		runIDs = append(runIDs, k.run)
-	}
-	var links []compatrows.GateShareLink
-	s.db.Where("run_id IN ?", runIDs).Order("created_at desc").Find(&links)
-	latest := map[key]*compatrows.GateShareLink{}
-	for i := range links {
-		k := key{links[i].RunID, links[i].NodeID, links[i].Iteration}
-		if _, ok := latest[k]; !ok {
-			latest[k] = &links[i]
-		}
-	}
-	var runs []models.Run
-	s.db.Where("id IN ?", runIDs).Find(&runs)
-	runByID := map[string]models.Run{}
-	for _, r := range runs {
-		runByID[r.ID] = r
-	}
-	now := time.Now()
-	for i, it := range items {
-		switch v := it.(type) {
-		case services.GateInboxItem:
-			k := key{v.RunID, v.NodeID, v.Iteration}
-			link := latest[k]
-			run := runByID[v.RunID]
-			gate := models.Gate{
-				RunID: v.RunID, NodeID: v.NodeID, Iteration: v.Iteration,
-				Actions: v.Actions, Resolved: false,
-			}
-			st := s.statusFrom(link, gate, run, now)
-			v.ShareLink = inboxStatusPtr(st)
-			items[i] = v
-		case services.ClarifyInboxItem:
-			if v.Kind != models.ConversationKindReview && v.Kind != models.ConversationKindClarify {
-				continue
-			}
-			if v.State == models.InboxConversationStateStarting {
-				continue
-			}
-			k := key{v.RunID, v.NodeID, v.Iteration}
-			link := latest[k]
-			run := runByID[v.RunID]
-			st := s.statusFromReview(link, v.Done, run, now)
-			v.ShareLink = inboxStatusPtr(st)
-			items[i] = v
-		}
-	}
-}
-
-func inboxStatusPtr(st InboxShareStatus) *services.GateShareInboxStatus {
-	return &services.GateShareInboxStatus{
-		State:            string(st.State),
-		TTLTier:          st.TTLTier,
-		PermissionPreset: st.PermissionPreset,
-		ExpiresAt:        st.ExpiresAt,
-		RemainingSec:     st.RemainingSec,
-		UsedAt:           st.UsedAt,
-		RevokedAt:        st.RevokedAt,
-		CanCreate:        st.CanCreate,
-		CanManage:        st.CanManage,
-		HasPass:          st.HasPass,
-		HasFail:          st.HasFail,
-	}
-}
-
-func (s *Service) recordShareAudit(run models.Run, gate models.Gate, action, actor string, extra map[string]any) {
-	if s == nil || s.audit == nil {
-		return
-	}
-	payload := map[string]any{
-		"runId":     run.ID,
-		"nodeId":    gate.NodeID,
-		"iteration": gate.Iteration,
-	}
-	for k, v := range extra {
-		payload[k] = v
-	}
-	s.audit.Record(services.AuditRecord{
-		Actor:        services.ActorFromUsername(actor),
-		Action:       action,
-		ResourceType: "gate_share",
-		ResourceID:   gate.NodeID,
-		RunID:        run.ID,
-		NodeID:       gate.NodeID,
-		Outcome:      models.AuditOutcomeOK,
-		Summary:      action,
-		Payload:      payload,
-	})
-}
-
-// RecordUseAudit writes gate.share.use (no plaintext token).
-func (s *Service) RecordUseAudit(runID, nodeID, action, externalName, maskedIP, uaSummary string, createdAt, expiresAt time.Time, revokedAt, usedAt *time.Time) {
-	if s == nil || s.audit == nil {
-		return
-	}
-	name := strings.TrimSpace(externalName)
-	display := name
-	if display == "" {
-		display = "anonymous"
-	}
-	payload := map[string]any{
-		"action":       action,
-		"externalName": name,
-		"external":     true,
-		"ip":           maskedIP,
-		"ua":           uaSummary,
-		"createdAt":    createdAt,
-		"expiresAt":    expiresAt,
-	}
-	if revokedAt != nil {
-		payload["revokedAt"] = *revokedAt
-	}
-	if usedAt != nil {
-		payload["usedAt"] = *usedAt
-	}
-	s.audit.Record(services.AuditRecord{
-		Actor:        services.SystemActor(),
-		CallerKind:   models.CallerKindExternal,
-		Action:       models.AuditActionGateShareUse,
-		ResourceType: "gate_share",
-		ResourceID:   nodeID,
-		RunID:        runID,
-		NodeID:       nodeID,
-		Outcome:      models.AuditOutcomeOK,
-		Summary:      "external " + action + " · " + display,
-		Payload:      payload,
-	})
 }
 
 // ShareURL builds /public/approvals#t=… (token only in fragment).

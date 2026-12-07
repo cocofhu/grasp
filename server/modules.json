@@ -296,7 +296,8 @@
       "context": "查询与引导",
       "summary": "门禁与澄清等收件箱查询",
       "paths": [
-        "internal/services/inbox*.go"
+        "internal/services/inbox*.go",
+        "internal/inbox/sharestatus"
       ],
       "routes": [
         "/api/pending-nodes",
@@ -306,6 +307,7 @@
       "deps": [
         "artifact",
         "run",
+        "share",
         "workflow"
       ]
     },
@@ -624,6 +626,8 @@
         "internal/services/effective_caps.go",
         "internal/services/run*.go",
         "internal/run/attribution",
+        "internal/run/sharefacts",
+        "internal/run/shareview",
         "internal/run/workspaceowner"
       ],
       "routes": [
@@ -756,7 +760,6 @@
       ],
       "deps": [
         "audit",
-        "inbox",
         "run"
       ]
     },

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/run/sharefacts"
 	"github.com/cocofhu/grasp/internal/share/compat/gateshare"
 )
 
@@ -15,7 +16,7 @@ type ExternalResumeResult struct {
 	AlreadyProcessed bool
 	Conflict         bool
 	Link             *gateshare.GateShareLink
-	Gate             models.Gate
+	Gate             sharefacts.Gate
 }
 
 // ResumeGateExternal consumes a share link (CAS) then resumes the bound human_gate.

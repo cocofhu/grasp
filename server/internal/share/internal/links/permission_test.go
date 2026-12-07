@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/run/sharefacts"
 	"github.com/cocofhu/grasp/internal/share/compatrows"
 )
 
@@ -66,7 +67,7 @@ func TestBuildPreviewDTOFiltersReactOnly(t *testing.T) {
 			ExpiresAt:        time.Now().Add(time.Hour),
 			GateID:           &gateID,
 		},
-		Gate: models.Gate{
+		Gate: sharefacts.Gate{
 			Title: "审",
 			Actions: []models.GateAction{
 				{ID: "approve", Label: "批准"},

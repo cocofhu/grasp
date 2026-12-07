@@ -3,10 +3,14 @@ package gateshare
 import implementation "github.com/cocofhu/grasp/internal/share/internal/links"
 
 type (
+	AuditEntry                   = implementation.AuditEntry
+	AuditSink                    = implementation.AuditSink
 	EmbedRef                     = implementation.EmbedRef
 	GateShareLink                = implementation.GateShareLink
 	GateShareNonce               = implementation.GateShareNonce
 	GateShareVisitorConversation = implementation.GateShareVisitorConversation
+	InboxKey                     = implementation.InboxKey
+	InboxTarget                  = implementation.InboxTarget
 	IPLimiter                    = implementation.IPLimiter
 	LookupResult                 = implementation.LookupResult
 	NonceStore                   = implementation.NonceStore
@@ -85,7 +89,6 @@ var (
 	NewIPLimiter                = implementation.NewIPLimiter
 	NewNonceStore               = implementation.NewNonceStore
 	NewPreviewSessionHub        = implementation.NewPreviewSessionHub
-	NewService                  = implementation.NewService
 	NewTicketStore              = implementation.NewTicketStore
 	PublicLiveSession           = implementation.PublicLiveSession
 	PublicOriginFromRequest     = implementation.PublicOriginFromRequest
