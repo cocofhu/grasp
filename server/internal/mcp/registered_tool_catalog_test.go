@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	toolapi "github.com/cocofhu/grasp/internal/mcp/toolreg/api"
+	"github.com/cocofhu/grasp/internal/mcp/toolreg/toolregtest"
 )
 
 func artifactTools(l lang.Tag) []map[string]any {
@@ -43,16 +44,20 @@ func TestProductionToolRegistry(t *testing.T) {
 	}
 	listable, callable := 0, 0
 	for _, provider := range providers {
-		for _, tool := range registry.ProviderTools(provider) {
-			bound, ok := registry.Lookup(tool.Name)
-			if !ok || bound.Call == nil || bound.Group != tool.Group {
-				t.Fatalf("provider %s: no production binding for %q", provider, tool.Name)
+		t.Run(string(provider), func(t *testing.T) {
+			entries := registry.ProviderTools(provider)
+			toolregtest.CheckDeclarations(t, entries)
+			for _, tool := range entries {
+				bound, ok := registry.Lookup(tool.Name)
+				if !ok || bound.Call == nil || bound.Group != tool.Group {
+					t.Fatalf("provider %s: no production binding for %q", provider, tool.Name)
+				}
+				if tool.Describe(lang.EN) != nil {
+					listable++
+				}
+				callable++
 			}
-			if tool.Describe(lang.EN) != nil {
-				listable++
-			}
-			callable++
-		}
+		})
 	}
 	if listable != 40 || callable != 41 {
 		t.Fatalf("registry contains %d listable and %d callable tools", listable, callable)

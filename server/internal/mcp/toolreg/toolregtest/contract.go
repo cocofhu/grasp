@@ -24,6 +24,19 @@ func Action(t *testing.T, name string) api.Handler {
 func RunContractTests(t *testing.T, newProvider func() []api.Tool) {
 	t.Helper()
 	entries := newProvider()
+	CheckDeclarations(t, entries)
+	for _, tool := range entries {
+		ctx := context.WithValue(t.Context(), callContextKey{}, string(tool.Name))
+		call := api.Invocation{RunID: "fixture-run", Token: "fixture-scope", Arguments: map[string]any{"item": "sample"}}
+		text, isError := tool.Call(ctx, call)
+		if text != string(tool.Name) || !isError {
+			t.Fatalf("%q action returned %q, %v", tool.Name, text, isError)
+		}
+	}
+}
+
+func CheckDeclarations(t *testing.T, entries []api.Tool) {
+	t.Helper()
 	if len(entries) == 0 {
 		t.Fatal("provider registered no tools")
 	}
@@ -44,12 +57,6 @@ func RunContractTests(t *testing.T, newProvider func() []api.Tool) {
 			if declaration["name"] != string(tool.Name) || declaration["description"] == "" || declaration["inputSchema"] == nil {
 				t.Fatalf("incomplete %s declaration for %q", language, tool.Name)
 			}
-		}
-		ctx := context.WithValue(t.Context(), callContextKey{}, string(tool.Name))
-		call := api.Invocation{RunID: "fixture-run", Token: "fixture-scope", Arguments: map[string]any{"item": "sample"}}
-		text, isError := tool.Call(ctx, call)
-		if text != string(tool.Name) || !isError {
-			t.Fatalf("%q action returned %q, %v", tool.Name, text, isError)
 		}
 	}
 }
