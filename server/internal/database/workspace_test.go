@@ -9,7 +9,7 @@ import (
 
 func TestOpenFreshSeedsWorkspaceAndReopens(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "grasp.db")
-	db, err := OpenSQLite(path)
+	db, err := testSchema.OpenSQLite(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -18,7 +18,7 @@ func TestOpenFreshSeedsWorkspaceAndReopens(t *testing.T) {
 		t.Fatalf("workspace not seeded: %v", err)
 	}
 	_ = closeGorm(db)
-	db, err = OpenSQLite(path)
+	db, err = testSchema.OpenSQLite(path)
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}

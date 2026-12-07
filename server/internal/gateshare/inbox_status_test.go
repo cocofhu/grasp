@@ -5,14 +5,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 )
 
 // A booting approve node has no session to share, so no chip state is attached.
 func TestAttachInboxStatusSkipsStarting(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "share.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "share.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

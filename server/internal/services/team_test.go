@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/serverschema"
 
 	"github.com/cocofhu/grasp/internal/filestore"
 	"gorm.io/driver/sqlite"
@@ -22,7 +23,7 @@ func TestTeamBootstrap_CreatesRoster(t *testing.T) {
 	if err := filestore.Attach(db, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(models.AllModels()...); err != nil {
+	if err := db.AutoMigrate(serverschema.Tables()...); err != nil {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
@@ -113,7 +114,7 @@ func TestCreateAgentFromTemplate_Conflict(t *testing.T) {
 	if err := filestore.Attach(db, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(models.AllModels()...); err != nil {
+	if err := db.AutoMigrate(serverschema.Tables()...); err != nil {
 		t.Fatal(err)
 	}
 	root := t.TempDir()

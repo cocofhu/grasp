@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestGlobalTokenStatsEmpty(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_empty.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_empty.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestGlobalTokenStatsEmpty(t *testing.T) {
 }
 
 func TestGlobalTokenStatsAggregation(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_agg.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_agg.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestGlobalTokenStatsAggregation(t *testing.T) {
 }
 
 func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_rebucket.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_rebucket.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
 }
 
 func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_rebucket_filter.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_rebucket_filter.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +254,7 @@ func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
 }
 
 func TestGlobalTokenStats24hPrevWindowDelta(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_24h.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_24h.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +327,7 @@ func TestGlobalTokenStats24hPrevWindowDelta(t *testing.T) {
 }
 
 func TestGlobalTokenStats24hEmptyWindow(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_24h_empty.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_24h_empty.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +351,7 @@ func TestGlobalTokenStats24hEmptyWindow(t *testing.T) {
 }
 
 func TestGlobalTokenStatsOmitsWindowDefaultsAll(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_omit_window.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_omit_window.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

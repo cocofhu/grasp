@@ -19,14 +19,14 @@ import (
 func TestRecorderSurvivesFailureRestartAndUncertainCommit(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "accounting.db")
-	checkRecorderRestart(t, dir, func() (*gorm.DB, error) { return database.OpenSQLite(path) })
+	checkRecorderRestart(t, dir, func() (*gorm.DB, error) { return databasetest.OpenSQLite(path) })
 }
 
 func TestPostgresRecorderSurvivesFailureRestartAndUncertainCommit(t *testing.T) {
 	cfg := config.DatabaseConfig{Driver: "postgres", DSN: databasetest.PostgresDSN(t)}
 	dir := t.TempDir()
 	checkRecorderRestart(t, dir, func() (*gorm.DB, error) {
-		return database.OpenWithFiles(cfg, filepath.Join(dir, "payloads"))
+		return databasetest.OpenWithFiles(cfg, filepath.Join(dir, "payloads"))
 	})
 }
 
@@ -114,7 +114,7 @@ func assertLedgerTotal(t *testing.T, db *gorm.DB, count int, total int64) {
 }
 
 func TestRecordConcurrentReplayAndIncompleteUpgrade(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "receipts.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "receipts.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestRecordConcurrentReplayAndIncompleteUpgrade(t *testing.T) {
 }
 
 func TestIdempotencyDoesNotDependOnDriverRowsAffected(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "matched.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "matched.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestIdempotencyDoesNotDependOnDriverRowsAffected(t *testing.T) {
 }
 
 func TestRecorderRetriesMemoryReportsWhenOnlySQLRecovers(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "memory-recovery.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "memory-recovery.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger"
 )
@@ -56,7 +56,7 @@ func TestRowsLegacyFlatUsageAndExplicitZero(t *testing.T) {
 }
 
 func TestRecordResolvesRunWorkflowAndWorkspace(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_record.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_record.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestRecordResolvesRunWorkflowAndWorkspace(t *testing.T) {
 }
 
 func TestRecordThreadEvent(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_thread.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_thread.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

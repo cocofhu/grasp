@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
 )
@@ -23,7 +23,7 @@ func seedLedger(t *testing.T, db *gorm.DB, rows ...models.TokenUsageEvent) {
 func approxEqual(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
 func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_dims.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_dims.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 }
 
 func TestGlobalTokenStatsCacheHitRateCountsCacheWrite(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_cache_hit.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_cache_hit.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestGlobalTokenStatsCacheHitRateCountsCacheWrite(t *testing.T) {
 }
 
 func TestGlobalTokenStatsCustomRangeAndGranularity(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_range.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_range.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +217,7 @@ func TestGlobalTokenStatsCustomRangeAndGranularity(t *testing.T) {
 }
 
 func TestTokenUsageEventsPagingAndFilters(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_events.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_events.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestTokenUsageEventsPagingAndFilters(t *testing.T) {
 }
 
 func TestSaveTokenPricingValidation(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "pricing.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "pricing.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

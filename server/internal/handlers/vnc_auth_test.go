@@ -9,7 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/browser"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
@@ -20,7 +20,7 @@ import (
 
 func TestSandboxVNCRequiresSessionWhenAuthEnabled(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/vnc-auth.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/vnc-auth.db")
 	if err != nil {
 		t.Fatal(err)
 	}

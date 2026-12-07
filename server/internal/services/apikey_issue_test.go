@@ -4,12 +4,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestAPIKeyServiceLifecycle(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "apikey.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "apikey.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestAPIKeyServiceLifecycle(t *testing.T) {
 }
 
 func TestIssueServiceCRUD(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "issue.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "issue.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestIssueServiceCRUD(t *testing.T) {
 }
 
 func TestIssueServiceMarkResolvedByNode(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "issue_mark.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "issue_mark.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -38,7 +38,7 @@ func TestSchemaSnapshot(t *testing.T) {
 			} else {
 				cfg.Path = filepath.Join(root, "schema.db")
 			}
-			db, err := database.OpenWithFiles(cfg, filepath.Join(root, "payloads"))
+			db, err := databasetest.OpenWithFiles(cfg, filepath.Join(root, "payloads"))
 			if err != nil {
 				t.Fatal(err)
 			}

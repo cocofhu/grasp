@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/auth/apikey"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -17,7 +17,7 @@ import (
 
 func TestMiddlewareUnauthorized(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "apikey.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "apikey.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestMiddlewareUnauthorized(t *testing.T) {
 
 func TestMiddlewareAndWorkflowID(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "apikey.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "apikey.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

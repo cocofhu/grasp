@@ -18,7 +18,7 @@ import (
 func TestSharedCapacityAcrossIndependentServiceConnections(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "shared-capacity.db")
 	checkSharedCapacityAcrossIndependentServiceConnections(t, func() (*gorm.DB, error) {
-		return database.OpenSQLiteTest(path)
+		return databasetest.OpenSQLiteTest(path)
 	})
 }
 
@@ -26,7 +26,7 @@ func TestPostgresSharedCapacityAcrossIndependentServiceConnections(t *testing.T)
 	cfg := config.DatabaseConfig{Driver: "postgres", DSN: databasetest.PostgresDSN(t)}
 	root := filepath.Join(t.TempDir(), "payloads")
 	checkSharedCapacityAcrossIndependentServiceConnections(t, func() (*gorm.DB, error) {
-		return database.OpenWithFiles(cfg, root)
+		return databasetest.OpenWithFiles(cfg, root)
 	})
 }
 

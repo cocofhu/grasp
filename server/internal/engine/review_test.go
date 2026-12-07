@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -35,7 +35,7 @@ func reviewGraph() models.Graph {
 
 func setupReviewEngine(t *testing.T) (*Engine, *gorm.DB, *fakeProvider) {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/review.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/review.db")
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -339,7 +339,7 @@ func gateReactGraph() models.Graph {
 
 func setupGateReactEngine(t *testing.T) (*Engine, *gorm.DB, *fakeProvider) {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/gate-react.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/gate-react.db")
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

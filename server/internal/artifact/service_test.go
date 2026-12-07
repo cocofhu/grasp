@@ -8,11 +8,12 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
 )
 
 func TestSaveKeepsVersionsInSharedStoreAfterCancellation(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "artifacts.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "artifacts.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger"
 )
@@ -18,7 +19,7 @@ func TestRecorderReplaysLegacyJournal(t *testing.T) {
 		"rows": [{"id":999,"createdAt":"2026-01-02T03:04:05Z","source":"workflow","phase":"production","status":"ok","runId":"legacy-run","nodeId":"node","modelKey":"model","modelSource":"upstream","inputTokens":2,"outputTokens":3,"cacheReadTokens":4,"cacheWriteTokens":5}]
 	}`
 	dir := t.TempDir()
-	db, err := database.OpenSQLite(filepath.Join(dir, "ledger.db"))
+	db, err := databasetest.OpenSQLite(filepath.Join(dir, "ledger.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

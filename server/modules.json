@@ -572,7 +572,8 @@
         "cmd/gen-configdoc",
         "cmd/gen-errcodes",
         "cmd/gen-nodereg",
-        "cmd/server"
+        "cmd/server",
+        "internal/serverschema"
       ],
       "routes": [
         "/_internal/doctor",
@@ -845,7 +846,10 @@
       "context": "平台通用",
       "summary": "Token 用量账本与汇总",
       "paths": [
-        "internal/tokenledger"
+        "internal/tokenledger",
+        "internal/tokenledger/api",
+        "internal/tokenledger/internal/rows",
+        "internal/tokenledger/schema"
       ],
       "tables": [
         "TokenUsageEvent",

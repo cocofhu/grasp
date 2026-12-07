@@ -4,12 +4,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestWorkspaceTokenBreakdownSourcesAndZero(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_tokens.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_tokens.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestWorkspaceTokenBreakdownSourcesAndZero(t *testing.T) {
 	}
 
 	// All reported zeros → 0 (not null).
-	db2, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_zero.db"))
+	db2, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_zero.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

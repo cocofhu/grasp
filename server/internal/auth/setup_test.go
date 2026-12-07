@@ -20,7 +20,7 @@ import (
 
 func freshAuth(t *testing.T) (*Service, *gorm.DB) {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "auth.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "auth.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestNetworkDatabaseSetupAndRestart(t *testing.T) {
 			}
 			cfg := config.DatabaseConfig{Driver: config.DatabaseDriver(driver), DSN: dsn}
 			root := t.TempDir()
-			db, err := database.OpenWithFiles(cfg, root)
+			db, err := databasetest.OpenWithFiles(cfg, root)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -256,7 +256,7 @@ func TestNetworkDatabaseSetupAndRestart(t *testing.T) {
 			if err := database.Close(db); err != nil {
 				t.Fatal(err)
 			}
-			reopened, err := database.OpenWithFiles(cfg, root)
+			reopened, err := databasetest.OpenWithFiles(cfg, root)
 			if err != nil {
 				t.Fatal(err)
 			}

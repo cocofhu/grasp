@@ -5,14 +5,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/tokenledger"
 )
 
 func TestRunAgentAccountingIncludesTransportRetryAndReprompt(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "accounting.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "accounting.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/blob"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -85,7 +85,7 @@ func (v *visitorFake) retiredLanes() []string {
 
 func setupVisitorEngine(t *testing.T) (*Engine, *gorm.DB, *visitorFake) {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "test.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

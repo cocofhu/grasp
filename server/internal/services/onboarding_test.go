@@ -12,7 +12,7 @@ import (
 	"unicode"
 
 	"github.com/cocofhu/grasp/internal/crypto"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -749,7 +749,7 @@ func newOnboardingHarness(t *testing.T) *services.OnboardingService {
 		t.Fatal(err)
 	}
 	t.Setenv(crypto.SecretsKeyEnv, base64.StdEncoding.EncodeToString(key))
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "onboarding.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "onboarding.db"))
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}

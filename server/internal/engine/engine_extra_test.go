@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/blob"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -20,7 +20,7 @@ import (
 func setupEngineGraphP(t *testing.T, g models.Graph) (*Engine, *gorm.DB, *fakeProvider) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	db, err := database.OpenSQLiteTest(dbPath)
+	db, err := databasetest.OpenSQLiteTest(dbPath)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

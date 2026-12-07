@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestAuditMaskAndRecord(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "audit.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "audit.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestFormatAuditText(t *testing.T) {
 }
 
 func TestListFacetsRunsAndResources(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "audit-facets.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "audit-facets.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestListFacetsRunsAndResources(t *testing.T) {
 }
 
 func TestListFilterByRunIDIncludesMCP(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "audit-run.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "audit-run.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -15,7 +15,7 @@ import (
 
 func TestPreviewModelCatalogKeysCodeBuddyListsBySite(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/site.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/site.db")
 	if err != nil {
 		t.Fatal(err)
 	}

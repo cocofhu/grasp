@@ -19,6 +19,7 @@ import (
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/gateshare"
@@ -79,7 +80,7 @@ func runToken(t *testing.T, hn *harness, runID string) string {
 func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/h.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/h.db")
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}

@@ -4,12 +4,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestFileOnlyDialogueReplyRetainsItsTurnAndOutcome(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "delivery.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "delivery.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

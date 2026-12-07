@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -23,7 +24,7 @@ const waitPollTimeout = 45 * time.Second
 func setupEngine(t *testing.T) (*Engine, *gorm.DB) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	db, err := database.OpenSQLiteTest(dbPath)
+	db, err := databasetest.OpenSQLiteTest(dbPath)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -201,7 +202,7 @@ func TestClarifyToDesignRun(t *testing.T) {
 func setupEngineGraph(t *testing.T, g models.Graph) (*Engine, *gorm.DB) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	db, err := database.OpenSQLiteTest(dbPath)
+	db, err := databasetest.OpenSQLiteTest(dbPath)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

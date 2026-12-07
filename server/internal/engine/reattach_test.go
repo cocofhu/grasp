@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -32,7 +33,7 @@ func reattachGraph() models.Graph {
 // reconciliation result can be inspected before anything re-admits runs.
 func bareEngine(t *testing.T) (*Engine, *gorm.DB) {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "t.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/blob"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -24,7 +24,7 @@ import (
 func TestDispatcherDoesNotClaimAfterHaltReturns(t *testing.T) {
 	// Register the callback before the dispatcher goroutine exists: gorm
 	// callback registration is not safe against concurrent queries.
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "test.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

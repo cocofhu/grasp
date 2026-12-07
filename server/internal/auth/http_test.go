@@ -12,7 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
@@ -21,7 +21,7 @@ import (
 func setupAuthHTTP(t *testing.T, admins ...bool) (*auth.Service, *gin.Engine) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/auth.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/auth.db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -509,7 +509,7 @@ func TestGetSession(t *testing.T) {
 }
 
 func TestValidateSessionExpired(t *testing.T) {
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/exp.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/exp.db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -529,7 +529,7 @@ func TestValidateSessionExpired(t *testing.T) {
 
 func TestDisabledUserSessionRejected(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/disabled.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/disabled.db")
 	if err != nil {
 		t.Fatal(err)
 	}

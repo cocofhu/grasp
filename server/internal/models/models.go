@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -1046,9 +1047,9 @@ type PreviewIssue struct {
 	CreatedAt    time.Time          `json:"createdAt"`
 }
 
-// AllModels lists every table for AutoMigrate.
-func AllModels() []any {
-	return []any{
+// AllModels lists the legacy and ledger tables in their original migration order.
+func AllModels(ledgerTables []any) []any {
+	return slices.Concat([]any{
 		&Workspace{},
 		&WorkflowDef{}, &WorkflowVersion{}, &Run{}, &StateRun{},
 		&RunVariable{}, &Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{}, &Gate{}, &ReactConversation{}, &RunReference{},
@@ -1068,12 +1069,11 @@ func AllModels() []any {
 		&NotificationRead{},
 		&NotificationBaseline{},
 		&LiveSession{},
-		&TokenUsageEvent{},
-		&TokenUsageReport{},
+	}, ledgerTables, []any{
 		&Project{}, &SoloSession{}, &SoloMessage{},
 		&ChatPendingTurn{},
 		&UserSSHKey{},
-	}
+	})
 }
 
 // WorkspaceID is the primary key of the singleton workspace row.

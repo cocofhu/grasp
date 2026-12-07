@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestPlatformStatus_emptyNullAndTrueZero(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_status_empty.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_status_empty.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestPlatformStatus_emptyNullAndTrueZero(t *testing.T) {
 }
 
 func TestPlatformStatus_todayTokensSum(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_status_today.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_status_today.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestPlatformStatus_allLedgerSources(t *testing.T) {
 		{name: "solo_reported_zero", sources: []models.TokenLedgerSource{models.TokenLedgerSourceSolo}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_sources.db"))
+			db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_sources.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -201,7 +201,7 @@ func TestPlatformStatus_allLedgerSources(t *testing.T) {
 }
 
 func TestPlatformStatus_activeSoloCountsStayFresh(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_solo.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_solo.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestPlatformStatus_activeSoloCountsStayFresh(t *testing.T) {
 }
 
 func TestPlatformStatus_crossDayTodayReset(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_status_day.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_status_day.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +309,7 @@ func TestPlatformStatus_crossDayTodayReset(t *testing.T) {
 }
 
 func TestPlatformStatus_readsNewUsageWithoutCache(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_status_cache.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_status_cache.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

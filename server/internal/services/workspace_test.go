@@ -5,12 +5,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestWorkspaceMissingRowReportsError(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "workspace.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "workspace.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,7 @@ func TestWorkspaceMissingRowReportsError(t *testing.T) {
 }
 
 func TestWorkflowCatalogNeverLoadsGraphOrDefaults(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "catalog.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "catalog.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestWorkflowCatalogNeverLoadsGraphOrDefaults(t *testing.T) {
 }
 
 func TestWorkflowDefaultsCannotExposeMaskedSecretWhenClearingFlag(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "workflow-secret.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "workflow-secret.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

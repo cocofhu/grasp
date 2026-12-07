@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -13,7 +13,7 @@ import (
 // auto Agent passes the same share-link gate as a review node; once the
 // visit ends it is not shareable any more.
 func TestTakeoverSessionShareableLikeReview(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "share.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "share.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

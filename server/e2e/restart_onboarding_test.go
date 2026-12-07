@@ -17,7 +17,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/crypto"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/services"
@@ -40,7 +40,7 @@ func TestRestartReattachComposeReadsOnlyStdout(t *testing.T) {
 // HTTP handlers and persistence without Docker or a real model API key.
 func TestRestartReattachOnboardingContract(t *testing.T) {
 	t.Setenv(crypto.SecretsKeyEnv, base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32)))
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "restart.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "restart.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

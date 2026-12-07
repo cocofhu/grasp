@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
@@ -33,7 +33,7 @@ type desktopFixture struct {
 func newDesktopFixture(t *testing.T) *desktopFixture {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/desktop.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/desktop.db")
 	if err != nil {
 		t.Fatal(err)
 	}

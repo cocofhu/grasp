@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -18,7 +18,7 @@ var errReviseBoom = errors.New("revise boom")
 // TestReviewReplySyncsOutputsAndBodyMd: reviewReply(!force) after writing page.html
 // must refresh StateRun.outputs.page and pending gate BodyMd to match the live store.
 func TestReviewReplySyncsOutputsAndBodyMd(t *testing.T) {
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/visual-review-sync.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/visual-review-sync.db")
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -341,7 +341,7 @@ func TestStructuredRenderForArtifactCoversKnownNames(t *testing.T) {
 // outputs when the turn skipped writing a new product. Failure is surfaced as
 // Interrupted=true + turn_done{interrupted:true} so UI never shows Done/已完成.
 func TestReviewReplyFailureDoesNotSyncOutputs(t *testing.T) {
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/review-fail.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/review-fail.db")
 	if err != nil {
 		t.Fatal(err)
 	}

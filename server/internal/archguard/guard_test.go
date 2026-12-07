@@ -18,7 +18,7 @@ import (
 	"golang.org/x/tools/go/packages"
 	"gorm.io/gorm/schema"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/serverschema"
 )
 
 type rule string
@@ -83,7 +83,7 @@ func TestArchitecture(t *testing.T) {
 func registeredTables() []tableInfo {
 	names := schema.NamingStrategy{}
 	var tables []tableInfo
-	for _, model := range models.AllModels() {
+	for _, model := range serverschema.Tables() {
 		typ := reflect.TypeOf(model).Elem()
 		name := typ.Name()
 		if typ.PkgPath() == "github.com/cocofhu/grasp/internal/modelrouting" {

@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestRunListPage(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "runs.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "runs.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestRunListPage(t *testing.T) {
 // TestRunListPageReportsDBError: an unreadable database surfaces as an error
 // (and a failing Ping) instead of an empty page.
 func TestRunListPageReportsDBError(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "runs.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "runs.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

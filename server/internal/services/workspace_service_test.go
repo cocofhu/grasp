@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestWorkspaceUpdateNameAndDescription(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "ws.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ws.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestWorkflowVarsRejectMaskOnCreate(t *testing.T) {
 }
 
 func TestWorkspaceSeededOnEmptyDB(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "bf.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "bf.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestWorkspaceSeededOnEmptyDB(t *testing.T) {
 }
 
 func TestWorkspaceVariablesForWorkflow(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "ws-vars.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ws-vars.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestWorkspaceVariablesForWorkflow(t *testing.T) {
 }
 
 func TestWorkspaceTokenBreakdown(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "ws_tokens.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ws_tokens.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestNormalizeUnknownModelDisplayName(t *testing.T) {
 }
 
 func TestWorkspaceUpdateUnknownModelDisplayName(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "proj_unk.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "proj_unk.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -64,7 +64,7 @@ type takeoverEnv struct {
 
 func setupTakeoverEngine(t *testing.T, g models.Graph) takeoverEnv {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/takeover.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/takeover.db")
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

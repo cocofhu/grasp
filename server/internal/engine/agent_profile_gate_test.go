@@ -5,13 +5,13 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestCheckAgentProfile(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "skill-gate.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "skill-gate.db"))
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}

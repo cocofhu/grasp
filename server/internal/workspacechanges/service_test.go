@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"gorm.io/gorm"
@@ -52,7 +53,7 @@ func (*reviewGitFixture) RestoreWorkspaceTree(context.Context, sandbox.Workspace
 
 func TestWorkspaceChangesArchiveUsesOwnerAndStableFileVersion(t *testing.T) {
 	ctx := t.Context()
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "test.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
