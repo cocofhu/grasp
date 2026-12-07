@@ -42,7 +42,161 @@ tags:
   - name: identity
     description: Installation, browser sessions, accounts, SSH public keys and workflow API keys
 
+  - name: reference
+    description: Search candidates scoped to a Solo session, workflow, run or shared app
+
 paths:
+  /solo/sessions/{id}/references/search:
+    get:
+      operationId: searchSoloReferences
+      tags: [reference]
+      summary: Search references from a Solo session
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, description: Solo session ID, schema: {type: string}}
+        - {$ref: '#/components/parameters/ReferenceLaneQuery'}
+        - {$ref: '#/components/parameters/ReferenceQuery'}
+        - {$ref: '#/components/parameters/ReferenceKindQuery'}
+        - {$ref: '#/components/parameters/ReferenceStateQuery'}
+        - {$ref: '#/components/parameters/ReferencePageQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/ReferenceSearchResult'}
+        '400': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '401': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
+  /solo/references/search:
+    get:
+      operationId: searchLaunchReferences
+      tags: [reference]
+      summary: Search references from the Solo launch composer
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ReferenceLaneQuery'}
+        - {$ref: '#/components/parameters/ReferenceQuery'}
+        - {$ref: '#/components/parameters/ReferenceKindQuery'}
+        - {$ref: '#/components/parameters/ReferenceStateQuery'}
+        - {$ref: '#/components/parameters/ReferencePageQuery'}
+        - {name: agent, in: query, description: Selected Agent name, schema: {type: string}}
+        - {name: projects, in: query, description: Comma-separated project IDs, schema: {type: string}}
+      responses:
+        '200': {$ref: '#/components/responses/ReferenceSearchResult'}
+        '400': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '401': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
+  /workflows/{id}/references/search:
+    get:
+      operationId: searchWorkflowReferences
+      tags: [reference]
+      summary: Search references from a workflow before launch
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, description: Workflow ID, schema: {type: string}}
+        - {$ref: '#/components/parameters/ReferenceLaneQuery'}
+        - {$ref: '#/components/parameters/ReferenceQuery'}
+        - {$ref: '#/components/parameters/ReferenceKindQuery'}
+        - {$ref: '#/components/parameters/ReferenceStateQuery'}
+        - {$ref: '#/components/parameters/ReferencePageQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/ReferenceSearchResult'}
+        '400': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '401': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
+  /runs/{id}/nodes/{nodeId}/references/search:
+    get:
+      operationId: searchRunNodeReferences
+      tags: [reference]
+      summary: Search references for the node's run conversation
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, description: Run ID, schema: {type: string}}
+        - {name: nodeId, in: path, required: true, description: Node ID, schema: {type: string}}
+        - {$ref: '#/components/parameters/ReferenceLaneQuery'}
+        - {$ref: '#/components/parameters/ReferenceQuery'}
+        - {$ref: '#/components/parameters/ReferenceKindQuery'}
+        - {$ref: '#/components/parameters/ReferenceStateQuery'}
+        - {$ref: '#/components/parameters/ReferencePageQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/ReferenceSearchResult'}
+        '400': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '401': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
+  /embed-api/solo/{runId}/references/search:
+    servers: [{url: /}]
+    get:
+      operationId: searchSoloEmbedReferences
+      tags: [reference]
+      summary: Search references through a Solo drawer session
+      security: [{SoloEmbedBearer: []}]
+      parameters:
+        - {name: runId, in: path, required: true, description: Solo session bound to the drawer, schema: {type: string}}
+        - {$ref: '#/components/parameters/ReferenceLaneQuery'}
+        - {$ref: '#/components/parameters/ReferenceQuery'}
+        - {$ref: '#/components/parameters/ReferenceKindQuery'}
+        - {$ref: '#/components/parameters/ReferenceStateQuery'}
+        - {$ref: '#/components/parameters/ReferencePageQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/ReferenceSearchResult'}
+        '400': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '401': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
+  /embed-api/runs/{id}/nodes/{nodeId}/references/search:
+    servers: [{url: /}]
+    get:
+      operationId: searchRunNodeEmbedReferences
+      tags: [reference]
+      summary: Search references through a run node drawer
+      security: [{RunEmbedBearer: []}]
+      parameters:
+        - {name: id, in: path, required: true, description: Run ID, schema: {type: string}}
+        - {name: nodeId, in: path, required: true, description: Node ID bound to the drawer, schema: {type: string}}
+        - {$ref: '#/components/parameters/ReferenceLaneQuery'}
+        - {$ref: '#/components/parameters/ReferenceQuery'}
+        - {$ref: '#/components/parameters/ReferenceKindQuery'}
+        - {$ref: '#/components/parameters/ReferenceStateQuery'}
+        - {$ref: '#/components/parameters/ReferencePageQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/ReferenceSearchResult'}
+        '400': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '401': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
+  /public/approvals/app/references/search:
+    servers: [{url: /}]
+    get:
+      operationId: searchSharedAppReferences
+      tags: [reference]
+      summary: Search public GitHub issues and pull requests for a shared app
+      security: [{PublicShareCredential: []}]
+      parameters:
+        - {name: lane, in: query, required: true, schema: {type: string, enum: [github]}}
+        - name: X-Gate-Share-Requested
+          in: header
+          required: true
+          description: First-party marker. The server also verifies Origin, Referer or same-origin Fetch Metadata.
+          schema: {type: string}
+        - {$ref: '#/components/parameters/ReferenceQuery'}
+        - {$ref: '#/components/parameters/ReferenceKindQuery'}
+        - {$ref: '#/components/parameters/ReferenceStateQuery'}
+        - {$ref: '#/components/parameters/ReferencePageQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/ReferenceSearchResult'}
+        '400': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '403': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '410': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '429': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
+        '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
   /workflows/from-baseline:
     post:
       operationId: createWorkflowFromBaseline
@@ -4768,6 +4922,10 @@ components:
       type: http
       scheme: bearer
       description: A redeemed Solo drawer session for the requested run
+    RunEmbedBearer:
+      type: http
+      scheme: bearer
+      description: A redeemed owner session bound to the requested workflow run and node.
     McpRunBearer:
       type: http
       scheme: bearer
@@ -4787,6 +4945,16 @@ components:
       name: X-Gate-Share-Token
       description: Raw share credential or an associated drawer credential when supported by the operation.
   responses:
+    ReferenceSearchResult:
+      description: Candidates and pagination for the requested picker lane. Upstream failures can appear in the lane's error field.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ReferenceSearchResult'}
+    ReferenceSearchFailure:
+      description: The request, caller or scope could not be accepted. The error code identifies the reason.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
     IdentitySessionUnauthorized:
       description: The browser session is missing, invalid or ambiguous (authentication_required). An ambiguous session can
         clear cookie copies.
@@ -5355,6 +5523,31 @@ components:
     V1ArtifactContentTypeOptions:
       schema: { type: string, enum: [nosniff] }
   parameters:
+    ReferenceLaneQuery:
+      name: lane
+      in: query
+      required: true
+      schema: {$ref: '#/components/schemas/ReferenceSearchLane'}
+    ReferenceQuery:
+      name: q
+      in: query
+      description: Search text or an exact reference accepted by the selected lane.
+      schema: {type: string}
+    ReferenceKindQuery:
+      name: kind
+      in: query
+      description: Optional candidate kind filter for the GitHub lane.
+      schema: {type: string}
+    ReferenceStateQuery:
+      name: state
+      in: query
+      description: GitHub state filter, normally open or all.
+      schema: {type: string}
+    ReferencePageQuery:
+      name: page
+      in: query
+      description: Result page; omitted or unrecognized values start at the first page.
+      schema: {type: integer, default: 1}
     IdentityFetchSite:
       name: Sec-Fetch-Site
       in: header
@@ -5604,6 +5797,79 @@ components:
         example: run
 
   schemas:
+    ReferenceSearchLane:
+      type: string
+      enum: [solo, github, discussion, artifact]
+    SoloReferenceCandidate:
+      type: object
+      required: [kind, target, title, status]
+      properties:
+        kind: {type: string, enum: [solo]}
+        target: {type: string}
+        title: {type: string}
+        status: {type: string}
+        lastActiveAt: {type: string, format: date-time}
+    GitHubReferenceCandidate:
+      type: object
+      required: [kind, target, title, state, url, comments, updatedAt, repo, number]
+      properties:
+        kind: {type: string, enum: [github_issue, github_pr, github_discussion]}
+        target: {type: string}
+        title: {type: string}
+        state: {type: string}
+        url: {type: string}
+        comments: {type: integer}
+        updatedAt: {type: string}
+        repo: {type: string}
+        number: {type: integer}
+    ArtifactReferenceCandidate:
+      type: object
+      required: [kind, target, title, fileKind]
+      properties:
+        kind: {type: string, enum: [artifact]}
+        target: {type: string}
+        title: {type: string}
+        fileKind: {type: string, enum: [markdown, json, yaml, html, image, text, video, audio, pdf, file]}
+        source: {type: string}
+    ReferenceSearchError:
+      type: object
+      required: [code, message, reason]
+      properties:
+        code: {type: string, description: Registered apperr.Code identifier}
+        message: {type: string}
+        params: {type: object, additionalProperties: true}
+        reason: {type: string}
+        retryAfterMs: {type: integer, format: int64}
+    ReferenceSearchResult:
+      type: object
+      required: [lane, items]
+      properties:
+        lane: {$ref: '#/components/schemas/ReferenceSearchLane'}
+        items:
+          type: array
+          items:
+            oneOf:
+              - {$ref: '#/components/schemas/SoloReferenceCandidate'}
+              - {$ref: '#/components/schemas/GitHubReferenceCandidate'}
+              - {$ref: '#/components/schemas/ArtifactReferenceCandidate'}
+        total: {type: integer}
+        nextPage: {type: integer}
+        incomplete: {type: boolean}
+        source: {type: string}
+        hint: {type: string}
+        rateLimit:
+          type: object
+          required: [remaining, resetAt]
+          properties:
+            remaining: {type: integer}
+            resetAt: {type: string, format: date-time}
+        counts:
+          type: object
+          description: Available GitHub issue and pull request counts for the query.
+          properties:
+            issue: {type: integer}
+            pr: {type: integer}
+        error: {$ref: '#/components/schemas/ReferenceSearchError'}
     IdentityLoginRequest:
       type: object
       required: [username, password]

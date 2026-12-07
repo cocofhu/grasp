@@ -4,6 +4,125 @@
  */
 
 export interface paths {
+    "/solo/sessions/{id}/references/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search references from a Solo session */
+        get: operations["searchSoloReferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/references/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search references from the Solo launch composer */
+        get: operations["searchLaunchReferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/references/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search references from a workflow before launch */
+        get: operations["searchWorkflowReferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/nodes/{nodeId}/references/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search references for the node's run conversation */
+        get: operations["searchRunNodeReferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/solo/{runId}/references/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search references through a Solo drawer session */
+        get: operations["searchSoloEmbedReferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/runs/{id}/nodes/{nodeId}/references/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search references through a run node drawer */
+        get: operations["searchRunNodeEmbedReferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/approvals/app/references/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search public GitHub issues and pull requests for a shared app */
+        get: operations["searchSharedAppReferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/from-baseline": {
         parameters: {
             query?: never;
@@ -2014,6 +2133,69 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        ReferenceSearchLane: "solo" | "github" | "discussion" | "artifact";
+        SoloReferenceCandidate: {
+            /** @enum {string} */
+            kind: "solo";
+            target: string;
+            title: string;
+            status: string;
+            /** Format: date-time */
+            lastActiveAt?: string;
+        };
+        GitHubReferenceCandidate: {
+            /** @enum {string} */
+            kind: "github_issue" | "github_pr" | "github_discussion";
+            target: string;
+            title: string;
+            state: string;
+            url: string;
+            comments: number;
+            updatedAt: string;
+            repo: string;
+            number: number;
+        };
+        ArtifactReferenceCandidate: {
+            /** @enum {string} */
+            kind: "artifact";
+            target: string;
+            title: string;
+            /** @enum {string} */
+            fileKind: "markdown" | "json" | "yaml" | "html" | "image" | "text" | "video" | "audio" | "pdf" | "file";
+            source?: string;
+        };
+        ReferenceSearchError: {
+            /** @description Registered apperr.Code identifier */
+            code: string;
+            message: string;
+            params?: {
+                [key: string]: unknown;
+            };
+            reason: string;
+            /** Format: int64 */
+            retryAfterMs?: number;
+        };
+        ReferenceSearchResult: {
+            lane: components["schemas"]["ReferenceSearchLane"];
+            items: (components["schemas"]["SoloReferenceCandidate"] | components["schemas"]["GitHubReferenceCandidate"] | components["schemas"]["ArtifactReferenceCandidate"])[];
+            total?: number;
+            nextPage?: number;
+            incomplete?: boolean;
+            source?: string;
+            hint?: string;
+            rateLimit?: {
+                remaining: number;
+                /** Format: date-time */
+                resetAt: string;
+            };
+            /** @description Available GitHub issue and pull request counts for the query. */
+            counts?: {
+                issue?: number;
+                pr?: number;
+            };
+            error?: components["schemas"]["ReferenceSearchError"];
+        };
         IdentityLoginRequest: {
             /** @description The server trims surrounding whitespace and lowercases the username. */
             username: string;
@@ -3195,6 +3377,24 @@ export interface components {
         };
     };
     responses: {
+        /** @description Candidates and pagination for the requested picker lane. Upstream failures can appear in the lane's error field. */
+        ReferenceSearchResult: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ReferenceSearchResult"];
+            };
+        };
+        /** @description The request, caller or scope could not be accepted. The error code identifies the reason. */
+        ReferenceSearchFailure: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
         /** @description The browser session is missing, invalid or ambiguous (authentication_required). An ambiguous session can clear cookie copies. */
         IdentitySessionUnauthorized: {
             headers: {
@@ -4100,6 +4300,15 @@ export interface components {
         };
     };
     parameters: {
+        ReferenceLaneQuery: components["schemas"]["ReferenceSearchLane"];
+        /** @description Search text or an exact reference accepted by the selected lane. */
+        ReferenceQuery: string;
+        /** @description Optional candidate kind filter for the GitHub lane. */
+        ReferenceKindQuery: string;
+        /** @description GitHub state filter, normally open or all. */
+        ReferenceStateQuery: string;
+        /** @description Result page; omitted or unrecognized values start at the first page. */
+        ReferencePageQuery: number;
         /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
         IdentityFetchSite: string;
         /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
@@ -4257,6 +4466,222 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    searchSoloReferences: {
+        parameters: {
+            query: {
+                lane: components["parameters"]["ReferenceLaneQuery"];
+                /** @description Search text or an exact reference accepted by the selected lane. */
+                q?: components["parameters"]["ReferenceQuery"];
+                /** @description Optional candidate kind filter for the GitHub lane. */
+                kind?: components["parameters"]["ReferenceKindQuery"];
+                /** @description GitHub state filter, normally open or all. */
+                state?: components["parameters"]["ReferenceStateQuery"];
+                /** @description Result page; omitted or unrecognized values start at the first page. */
+                page?: components["parameters"]["ReferencePageQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description Solo session ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceSearchResult"];
+            400: components["responses"]["ReferenceSearchFailure"];
+            401: components["responses"]["ReferenceSearchFailure"];
+            404: components["responses"]["ReferenceSearchFailure"];
+            500: components["responses"]["ReferenceSearchFailure"];
+            503: components["responses"]["ReferenceSearchFailure"];
+        };
+    };
+    searchLaunchReferences: {
+        parameters: {
+            query: {
+                lane: components["parameters"]["ReferenceLaneQuery"];
+                /** @description Search text or an exact reference accepted by the selected lane. */
+                q?: components["parameters"]["ReferenceQuery"];
+                /** @description Optional candidate kind filter for the GitHub lane. */
+                kind?: components["parameters"]["ReferenceKindQuery"];
+                /** @description GitHub state filter, normally open or all. */
+                state?: components["parameters"]["ReferenceStateQuery"];
+                /** @description Result page; omitted or unrecognized values start at the first page. */
+                page?: components["parameters"]["ReferencePageQuery"];
+                /** @description Selected Agent name */
+                agent?: string;
+                /** @description Comma-separated project IDs */
+                projects?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceSearchResult"];
+            400: components["responses"]["ReferenceSearchFailure"];
+            401: components["responses"]["ReferenceSearchFailure"];
+            404: components["responses"]["ReferenceSearchFailure"];
+            500: components["responses"]["ReferenceSearchFailure"];
+            503: components["responses"]["ReferenceSearchFailure"];
+        };
+    };
+    searchWorkflowReferences: {
+        parameters: {
+            query: {
+                lane: components["parameters"]["ReferenceLaneQuery"];
+                /** @description Search text or an exact reference accepted by the selected lane. */
+                q?: components["parameters"]["ReferenceQuery"];
+                /** @description Optional candidate kind filter for the GitHub lane. */
+                kind?: components["parameters"]["ReferenceKindQuery"];
+                /** @description GitHub state filter, normally open or all. */
+                state?: components["parameters"]["ReferenceStateQuery"];
+                /** @description Result page; omitted or unrecognized values start at the first page. */
+                page?: components["parameters"]["ReferencePageQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceSearchResult"];
+            400: components["responses"]["ReferenceSearchFailure"];
+            401: components["responses"]["ReferenceSearchFailure"];
+            404: components["responses"]["ReferenceSearchFailure"];
+            500: components["responses"]["ReferenceSearchFailure"];
+            503: components["responses"]["ReferenceSearchFailure"];
+        };
+    };
+    searchRunNodeReferences: {
+        parameters: {
+            query: {
+                lane: components["parameters"]["ReferenceLaneQuery"];
+                /** @description Search text or an exact reference accepted by the selected lane. */
+                q?: components["parameters"]["ReferenceQuery"];
+                /** @description Optional candidate kind filter for the GitHub lane. */
+                kind?: components["parameters"]["ReferenceKindQuery"];
+                /** @description GitHub state filter, normally open or all. */
+                state?: components["parameters"]["ReferenceStateQuery"];
+                /** @description Result page; omitted or unrecognized values start at the first page. */
+                page?: components["parameters"]["ReferencePageQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description Run ID */
+                id: string;
+                /** @description Node ID */
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceSearchResult"];
+            400: components["responses"]["ReferenceSearchFailure"];
+            401: components["responses"]["ReferenceSearchFailure"];
+            404: components["responses"]["ReferenceSearchFailure"];
+            500: components["responses"]["ReferenceSearchFailure"];
+            503: components["responses"]["ReferenceSearchFailure"];
+        };
+    };
+    searchSoloEmbedReferences: {
+        parameters: {
+            query: {
+                lane: components["parameters"]["ReferenceLaneQuery"];
+                /** @description Search text or an exact reference accepted by the selected lane. */
+                q?: components["parameters"]["ReferenceQuery"];
+                /** @description Optional candidate kind filter for the GitHub lane. */
+                kind?: components["parameters"]["ReferenceKindQuery"];
+                /** @description GitHub state filter, normally open or all. */
+                state?: components["parameters"]["ReferenceStateQuery"];
+                /** @description Result page; omitted or unrecognized values start at the first page. */
+                page?: components["parameters"]["ReferencePageQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description Solo session bound to the drawer */
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceSearchResult"];
+            400: components["responses"]["ReferenceSearchFailure"];
+            401: components["responses"]["ReferenceSearchFailure"];
+            404: components["responses"]["ReferenceSearchFailure"];
+            500: components["responses"]["ReferenceSearchFailure"];
+            503: components["responses"]["ReferenceSearchFailure"];
+        };
+    };
+    searchRunNodeEmbedReferences: {
+        parameters: {
+            query: {
+                lane: components["parameters"]["ReferenceLaneQuery"];
+                /** @description Search text or an exact reference accepted by the selected lane. */
+                q?: components["parameters"]["ReferenceQuery"];
+                /** @description Optional candidate kind filter for the GitHub lane. */
+                kind?: components["parameters"]["ReferenceKindQuery"];
+                /** @description GitHub state filter, normally open or all. */
+                state?: components["parameters"]["ReferenceStateQuery"];
+                /** @description Result page; omitted or unrecognized values start at the first page. */
+                page?: components["parameters"]["ReferencePageQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description Run ID */
+                id: string;
+                /** @description Node ID bound to the drawer */
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceSearchResult"];
+            400: components["responses"]["ReferenceSearchFailure"];
+            401: components["responses"]["ReferenceSearchFailure"];
+            404: components["responses"]["ReferenceSearchFailure"];
+            500: components["responses"]["ReferenceSearchFailure"];
+            503: components["responses"]["ReferenceSearchFailure"];
+        };
+    };
+    searchSharedAppReferences: {
+        parameters: {
+            query: {
+                lane: "github";
+                /** @description Search text or an exact reference accepted by the selected lane. */
+                q?: components["parameters"]["ReferenceQuery"];
+                /** @description Optional candidate kind filter for the GitHub lane. */
+                kind?: components["parameters"]["ReferenceKindQuery"];
+                /** @description GitHub state filter, normally open or all. */
+                state?: components["parameters"]["ReferenceStateQuery"];
+                /** @description Result page; omitted or unrecognized values start at the first page. */
+                page?: components["parameters"]["ReferencePageQuery"];
+            };
+            header: {
+                /** @description First-party marker. The server also verifies Origin, Referer or same-origin Fetch Metadata. */
+                "X-Gate-Share-Requested": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceSearchResult"];
+            400: components["responses"]["ReferenceSearchFailure"];
+            403: components["responses"]["ReferenceSearchFailure"];
+            410: components["responses"]["ReferenceSearchFailure"];
+            429: components["responses"]["ReferenceSearchFailure"];
+            500: components["responses"]["ReferenceSearchFailure"];
+            503: components["responses"]["ReferenceSearchFailure"];
+        };
+    };
     createWorkflowFromBaseline: {
         parameters: {
             query?: never;

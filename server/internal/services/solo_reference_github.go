@@ -20,9 +20,11 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 )
@@ -207,10 +209,7 @@ func (it githubIssue) item(t githubTarget) githubItem {
 		UpdatedAt: it.UpdatedAt, Repo: t.Owner + "/" + t.Repo, Number: t.Number}
 }
 
-type githubRateLimit struct {
-	Remaining int       `json:"remaining"`
-	ResetAt   time.Time `json:"resetAt"`
-}
+type githubRateLimit = conversationwire.GitHubRateLimit
 
 type githubCacheEntry struct {
 	key  string
@@ -403,10 +402,7 @@ type githubSearchRequest struct {
 // githubCounts is how many issues and pull requests match the repositories,
 // state and query, whatever kind the picker shows. A missing field means the
 // count could not be fetched.
-type githubCounts struct {
-	Issue *int `json:"issue,omitempty"`
-	PR    *int `json:"pr,omitempty"`
-}
+type githubCounts = conversationwire.GitHubCounts
 
 type githubSearchResult struct {
 	Items      []githubItem     `json:"items"`
@@ -697,11 +693,11 @@ func splitGitHubQuery(query string) (string, []string, error) {
 // use for owner/repo among the scope's repositories: an exact repository scope
 // beats a host scope; the first equal match wins. A credential that no longer
 // resolves is skipped. Empty means anonymous.
-func (s *SoloService) githubToken(row *models.SoloSession, owner, repo string) string {
+func (s *SoloService) githubToken(repos []models.SessionRepo, owner, repo string) string {
 	if s.sbx == nil || s.sbx.gitCredential == nil {
 		return ""
 	}
-	_, repoCreds := s.sbx.repoGit(row.Repos)
+	_, repoCreds := s.sbx.repoGit(repos)
 	var credentials []sandbox.GitCredential
 	for _, rc := range repoCreds {
 		if resolved, err := runtime.ResolveRepoCredentials([]runtime.RepoCredential{rc}, s.sbx.gitCredential); err == nil {
@@ -771,28 +767,21 @@ func githubReferenceCommands(l lang.Tag, ref models.MessageReference) string {
 		return ""
 	}
 	repo := t.Owner + "/" + t.Repo
-	if ref.Kind == models.ReferenceKindGitHubDiscussion {
+	presentation := refapi.GitHubPresentationFor(ref.Kind)
+	if presentation.Discussion {
 		return githubDiscussionCommand(t)
 	}
 	target := prompts.Args{"Number": t.Number, "Repo": repo}
-	if ref.Kind == models.ReferenceKindGitHubPR {
-		return prompts.Text(l, prompts.ReferenceGitHubPRCommands, target)
-	}
-	return prompts.Text(l, prompts.ReferenceGitHubIssueCommands, target)
+	return prompts.Text(l, presentation.Commands, target)
 }
 
 func renderGitHubReference(l lang.Tag, ref models.MessageReference) string {
-	label := "issue"
-	switch ref.Kind {
-	case models.ReferenceKindGitHubPR:
-		label = "PR"
-	case models.ReferenceKindGitHubDiscussion:
-		label = "Discussion"
-	} //exhaustive:ignore Only PRs and discussions override the default issue label.
+	presentation := refapi.GitHubPresentationFor(ref.Kind)
+	label := presentation.Label
 	commands := githubReferenceCommands(l, ref)
 	if ref.Access == models.ReferenceAccessDenied {
 		warning := prompts.Text(l, prompts.ReferenceGitHubDenied, prompts.Args{"Label": label, "Target": ref.Target, "Error": githubDeniedReason(l, ref.Error)})
-		if ref.Kind == models.ReferenceKindGitHubDiscussion {
+		if presentation.Discussion {
 			return warning + prompts.Text(l, prompts.ReferenceGitHubTryPublic, prompts.Args{"Commands": commands})
 		}
 		return warning
@@ -817,8 +806,5 @@ func githubDeniedReason(l lang.Tag, reason string) string {
 
 func githubReferenceHint(l lang.Tag, ref models.MessageReference) string {
 	commands := prompts.Args{"Commands": githubReferenceCommands(l, ref)}
-	if ref.Kind == models.ReferenceKindGitHubDiscussion {
-		return prompts.Text(l, prompts.ReferenceGitHubDiscussionHint, commands)
-	}
-	return prompts.Text(l, prompts.ReferenceGitHubHint, commands)
+	return prompts.Text(l, refapi.GitHubPresentationFor(ref.Kind).Hint, commands)
 }

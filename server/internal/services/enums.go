@@ -1,5 +1,7 @@
 package services
 
+import "github.com/cocofhu/grasp/internal/conversationwire"
+
 // GitHubDeviceStatus describes the state of a GitHub device authorization request.
 //
 //grasp:enum
@@ -195,33 +197,27 @@ const (
 	CodexLoginNetworkError CodexLoginStatus = "network_error"
 )
 
-// githubRefError classifies failures from resolving a GitHub reference.
-//
-//grasp:enum
-type githubRefError string
+type githubRefError = conversationwire.GitHubError
 
 const (
-	githubErrNotFound     githubRefError = "not_found"
-	githubErrUnauthorized githubRefError = "unauthorized"
-	githubErrForbidden    githubRefError = "forbidden"
-	githubErrRateLimited  githubRefError = "rate_limited"
-	githubErrTimeout      githubRefError = "timeout"
-	githubErrUpstream     githubRefError = "upstream"
-	githubErrInvalid      githubRefError = "invalid"
-	githubErrNone         githubRefError = ""
+	githubErrNotFound     = conversationwire.GitHubNotFound
+	githubErrUnauthorized = conversationwire.GitHubUnauthorized
+	githubErrForbidden    = conversationwire.GitHubForbidden
+	githubErrRateLimited  = conversationwire.GitHubRateLimited
+	githubErrTimeout      = conversationwire.GitHubTimeout
+	githubErrUpstream     = conversationwire.GitHubUpstream
+	githubErrInvalid      = conversationwire.GitHubInvalid
+	githubErrNone         = conversationwire.GitHubNoError
 )
 
-// referenceHint identifies guidance returned with a reference search result.
-//
-//grasp:enum
-type referenceHint string
+type referenceHint = conversationwire.ReferenceHint
 
 const (
-	referenceHintNoRepo               referenceHint = "no_repo"
-	referenceHintQueryTooShort        referenceHint = "query_too_short"
-	referenceHintDiscussionCredential referenceHint = "discussion_credential"
-	referenceHintDiscussionNoRepo     referenceHint = "discussion_no_repo"
-	referenceHintNone                 referenceHint = ""
+	referenceHintNoRepo               = conversationwire.NoRepository
+	referenceHintQueryTooShort        = conversationwire.QueryTooShort
+	referenceHintDiscussionCredential = conversationwire.DiscussionCredential
+	referenceHintDiscussionNoRepo     = conversationwire.DiscussionNoRepo
+	referenceHintNone                 = conversationwire.NoHint
 )
 
 // notificationFilter selects the unread, read, or unfiltered notifications.

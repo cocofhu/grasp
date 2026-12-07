@@ -134,6 +134,7 @@ Main parts of the `sandbox` package:
 | Add a coding tool | Add one description in `codingtools/`, a hand-written `modelrouting.Backend` constant, a logo and translations. Add an adapter for a different transport and update the sandbox image as installation requires. Cover the tool in the Agent E2E matrix. |
 | Add a node type | See `SEAM.md` in the [definition package](#seams). Today `nodereg` declares the specification, `engine` executes it, and `cmd/gen-nodereg` generates the front-end manifest. |
 | Add a built-in tool | Wire the tool in its domain provider through `mcp/module.go`. [Built-in tools SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/mcp/toolreg/api/SEAM.md) |
+| Add an @ reference source | Register the source in `reference/module.go` and the front-end `referenceSources.ts`. [Reference sources SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/reference/api/SEAM.md) |
 | Add file storage | Register a provider for artifacts and other payloads through the file storage seam. `blob.Store` stores attachments. [File storage SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/filestore/api/SEAM.md) |
 | Add a sandbox provider | See the [seam conventions](#seams). Implement the existing gateway contract in an adapter gateway or implement `driver.Driver` in the separate gateway Go module. |
 | Add a preview exposure strategy | Register the provider in `previewexpose/module.go`. [Preview exposure SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/previewexpose/api/SEAM.md) |

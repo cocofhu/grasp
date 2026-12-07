@@ -8,6 +8,8 @@ import { fileBadge, type FileBadge } from '@/lib/shared/artifactBadge'
 import type { ArtifactReferenceCandidate, GitHubReferenceCandidate, MessageReference, ReferenceSearchLane, SoloReferenceCandidate } from '@/lib/api/apiTypes'
 import { useReferenceSearch, type GitHubStateFilter, type ReferenceScope, type ReferenceTab } from '@/lib/solo/useReferenceSearch'
 import { referenceIcon, referenceTone } from '@/lib/solo/referenceDisplay'
+import { referenceSources, visibleReferenceSources } from '@/lib/solo/referenceSources'
+import type { ReferenceSource } from '@/lib/solo/referenceSources/types'
 import { referenceTargetKey } from '@/lib/solo/referenceTokens'
 
 const props = withDefaults(defineProps<{
@@ -39,7 +41,7 @@ const tabbar = ref<HTMLElement | null>(null)
 const compact = ref(false)
 const phone = ref(false)
 const search = useReferenceSearch(computed(() => props.scope), props.scopedSearch, props.allowWorkspace)
-const TABS: ReferenceTab[] = props.allowWorkspace ? ['all', 'solo', 'issue', 'pr', 'discussion', 'artifact'] : ['all', 'issue', 'pr']
+const TABS: ReferenceTab[] = ['all', ...visibleReferenceSources(props.allowWorkspace).map((source) => source.tab)]
 const ALL_LIMIT = 5
 /** Tallest the list grows before it scrolls. */
 const MAX_LIST = 270
@@ -99,15 +101,17 @@ function laneNote(lane: { loading: boolean; settled: boolean; error: string; hin
   return ''
 }
 
+const optionsFor: Record<ReferenceSearchLane, (source: ReferenceSource, taken: Set<string>) => Option[]> = {
+  solo: (_source, taken) => search.solo.items.filter((item) => !taken.has(item.target)).map(soloOption),
+  github: (source, taken) => search.github.items
+    .filter((item) => item.kind === source.kind && !taken.has(referenceTargetKey(item))).map(githubOption),
+  discussion: (_source, taken) => search.discussion.items.filter((item) => !taken.has(referenceTargetKey(item))).map(githubOption),
+  artifact: (_source, taken) => search.artifact.items.filter((item) => !taken.has(item.target)).map(artifactOption),
+}
+
 const sections = computed<Section[]>(() => {
   if (props.full) return []
   const taken = new Set(props.taken)
-  const soloItems = search.solo.items.filter((item) => !taken.has(item.target)).map(soloOption)
-  const ghItems = search.github.items.filter((item) => !taken.has(referenceTargetKey(item)))
-  const issues = ghItems.filter((item) => item.kind === 'github_issue').map(githubOption)
-  const prs = ghItems.filter((item) => item.kind === 'github_pr').map(githubOption)
-  const discussions = search.discussion.items.filter((item) => !taken.has(referenceTargetKey(item))).map(githubOption)
-  const artifacts = search.artifact.items.filter((item) => !taken.has(item.target)).map(artifactOption)
   const out: Section[] = []
   const add = (key: Exclude<ReferenceTab, 'all'>, name: ReferenceSearchLane, options: Option[], more: boolean) => {
     if (tab.value !== 'all' && tab.value !== key) return
@@ -125,11 +129,11 @@ const sections = computed<Section[]>(() => {
     if (tab.value === 'all' && !rows.length && !first && !lane.error && (!lane.hint || key === 'discussion')) return
     out.push({ key, title, options: rows, loading: lane.loading, first, note: laneNote(lane, options.length), error: !!lane.error })
   }
-  add('solo', 'solo', soloItems, !!search.solo.nextPage)
-  const ghMore = !!search.github.nextPage
-  if (tab.value !== 'all' || search.github.errorCode !== 'not_found' || !search.discussion.items.length) {
-    add('issue', 'github', issues, tab.value === 'issue' && ghMore)
-    add('pr', 'github', prs, tab.value === 'pr' && ghMore)
+  const showGitHub = tab.value !== 'all' || search.github.errorCode !== 'not_found' || !search.discussion.items.length
+  for (const source of referenceSources) {
+    if (source.lane === 'github' && !showGitHub) continue
+    const more = !!search[source.lane].nextPage && (source.lane !== 'github' || tab.value === source.tab)
+    add(source.tab, source.lane, optionsFor[source.lane](source, taken), more)
   }
   // In "all", one GitHub error or hint is enough; do not repeat it under PR.
   if (tab.value === 'all') {
@@ -137,8 +141,6 @@ const sections = computed<Section[]>(() => {
     const pr = out.find((s) => s.key === 'pr')
     if (issue && pr && !pr.options.length && pr.note === issue.note) out.splice(out.indexOf(pr), 1)
   }
-  add('discussion', 'discussion', discussions, !!search.discussion.nextPage)
-  add('artifact', 'artifact', artifacts, !!search.artifact.nextPage)
   return out
 })
 

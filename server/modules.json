@@ -37,6 +37,17 @@
         "internal/previewexpose/provider/subdomain"
       ],
       "config": "preview.expose.strategy"
+    },
+    "reference-sources": {
+      "definition": "internal/reference/api",
+      "providers": [
+        "internal/reference/source/artifact",
+        "internal/reference/source/githubdiscussion",
+        "internal/reference/source/githubissue",
+        "internal/reference/source/githubpr",
+        "internal/reference/source/solo"
+      ],
+      "config": ""
     }
   },
   "modules": {
@@ -490,6 +501,7 @@
         "internal/clicatalog",
         "internal/codexoauth",
         "internal/config",
+        "internal/conversationwire",
         "internal/crypto",
         "internal/database",
         "internal/enumguard",
@@ -578,6 +590,13 @@
       "context": "Solo 与会话",
       "summary": "会话、产物与代码的引用搜索",
       "paths": [
+        "internal/reference",
+        "internal/reference/api",
+        "internal/reference/source/artifact",
+        "internal/reference/source/githubdiscussion",
+        "internal/reference/source/githubissue",
+        "internal/reference/source/githubpr",
+        "internal/reference/source/solo",
         "internal/services/solo_reference*.go"
       ],
       "routes": [
@@ -824,6 +843,7 @@
       "paths": [
         "internal/services/service_tier.go",
         "internal/services/solo*.go",
+        "internal/services/solo_reference_rows.go",
         "internal/solo/workspaceowner"
       ],
       "routes": [

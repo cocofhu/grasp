@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -17,15 +18,7 @@ type ReferenceReader interface {
 	ReadReference(runID, refID string, req ConversationHistoryRequest) (ConversationHistoryPage, error)
 }
 
-type ReferenceArtifact struct {
-	Name      string `json:"name"`
-	Kind      string `json:"kind"`
-	MIMEType  string `json:"mimeType"`
-	Revision  int    `json:"revision"`
-	Content   string `json:"content,omitempty"`
-	Truncated bool   `json:"truncated,omitempty"`
-	Download  string `json:"download"`
-}
+type ReferenceArtifact = conversationwire.ReferenceArtifact
 
 // ResolveArtifactReference authorizes downloading the pinned artifact revision
 // through a live destination token and a reference attached to that destination.

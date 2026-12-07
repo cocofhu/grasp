@@ -5,6 +5,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
@@ -55,13 +56,13 @@ func (h *Handlers) SearchRunNodeReferences(c *gin.Context) {
 
 // workflowReferenceScope is the launch scope of a workflow: its bound
 // repositories and its first clarify Agent.
-func (h *Handlers) workflowReferenceScope(user, workflowID string) (*models.SoloSession, bool) {
+func (h *Handlers) workflowReferenceScope(user, workflowID string) (refapi.Scope, bool) {
 	if h.WF == nil {
-		return nil, false
+		return refapi.Scope{}, false
 	}
 	wf, ok := h.WF.Get(workflowID)
 	if !ok {
-		return nil, false
+		return refapi.Scope{}, false
 	}
 	var repos []models.SessionRepo
 	if wf.Defaults != nil && h.Solo != nil {
@@ -106,17 +107,17 @@ func (h *Handlers) firstClarifyAgent(g models.Graph) string {
 
 // runReferenceScope is the scope of one run chat: the run's repositories and
 // the Agent of the node that answers (a gate's upstream producer).
-func (h *Handlers) runReferenceScope(user, runID, nodeID string) (*models.SoloSession, bool) {
+func (h *Handlers) runReferenceScope(user, runID, nodeID string) (refapi.Scope, bool) {
 	if h.Runs == nil {
-		return nil, false
+		return refapi.Scope{}, false
 	}
 	run, ok := h.Runs.Get(runID)
 	if !ok {
-		return nil, false
+		return refapi.Scope{}, false
 	}
 	node := run.Graph.FindNode(nodeID)
 	if node == nil {
-		return nil, false
+		return refapi.Scope{}, false
 	}
 	if node.Type == models.NodeTypeHumanGate && h.Eng != nil {
 		if producerID, _ := h.Eng.GateReactInfo(runID, nodeID); producerID != "" {

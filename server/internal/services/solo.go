@@ -19,6 +19,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/reference"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
@@ -141,7 +142,8 @@ type SoloService struct {
 	chats  map[string]*soloChat
 	github *githubRefClient
 	// pausedSandboxes dedupes paused status pushes until the resident recovers.
-	pausedSandboxes map[uint]bool
+	pausedSandboxes  map[uint]bool
+	referenceSources *reference.Module
 }
 
 type soloChat struct {
@@ -189,6 +191,7 @@ func (q *soloTurn) joinsRunningTurn() bool {
 func NewSoloService(db *gorm.DB, sbx *SandboxService, agents *AgentService, projects *ProjectService) *SoloService {
 	s := &SoloService{db: db, sbx: sbx, agents: agents, projects: projects, chats: map[string]*soloChat{},
 		pending: chatsession.NewPendingStore(db), pausedSandboxes: map[uint]bool{}}
+	s.referenceSources = newReferenceModule(s, nil)
 	// Protect saved queues before HTTP accepts messages. They must not be
 	// overwritten by a newly opened in-memory FIFO while residents recover.
 	if _, keys, err := s.pending.Load(soloPendingSurface); err == nil {

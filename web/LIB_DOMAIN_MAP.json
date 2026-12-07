@@ -271,6 +271,7 @@
       "projectForm.ts",
       "referenceDisplay.ts",
       "referenceDrag.ts",
+      "referenceSources.ts",
       "referenceTokens.ts",
       "sessionRepos.ts",
       "soloBoot.ts",
@@ -311,7 +312,7 @@
     "run": 78,
     "sandbox": 3,
     "shared": 44,
-    "solo": 17,
+    "solo": 18,
     "workflow": 4,
     "workspace": 6
   }

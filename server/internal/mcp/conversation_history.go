@@ -3,57 +3,16 @@ package mcp
 import (
 	"encoding/json"
 	"fmt"
-	"time"
 
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// ConversationHistoryRequest pages backward through one fixed history snapshot.
-// Cursor is opaque and is always checked against the token's current session.
-type ConversationHistoryRequest struct {
-	View   models.ConversationHistoryView `json:"view"`
-	Cursor string                         `json:"cursor,omitempty"`
-	Limit  int                            `json:"limit,omitempty"`
-	// Language is the reading Agent's language, set by the host.
-	Language lang.Tag `json:"-"`
-}
-
-// ConversationHistoryMessage deliberately excludes raw ACP events and inline
-// attachment bytes. Tool and file activity remains in the original transcript.
-type ConversationHistoryMessage struct {
-	Files       []models.ArtifactAttachment     `json:"files,omitempty"`
-	ID          string                          `json:"id"`
-	Role        string                          `json:"role"`
-	Content     string                          `json:"content"`
-	Status      string                          `json:"status,omitempty"`
-	Error       string                          `json:"error,omitempty"`
-	Images      []models.PromptImage            `json:"attachments,omitempty"`
-	CreatedAt   time.Time                       `json:"createdAt"`
-	ToolResults []ConversationHistoryToolResult `json:"tool_results,omitempty"`
-	// Steers are user messages this reply's turn took mid-flight; they have no
-	// message of their own.
-	Steers []string `json:"steers,omitempty"`
-}
-
-type ConversationHistoryToolResult struct {
-	ID     string `json:"id"`
-	Title  string `json:"title,omitempty"`
-	Status string `json:"status,omitempty"`
-	Text   string `json:"text,omitempty"`
-}
-
-type ConversationHistoryPage struct {
-	ConversationID string                       `json:"conversationId"`
-	Ref            string                       `json:"ref,omitempty"`
-	HistoryVersion string                       `json:"history_version"`
-	Summary        string                       `json:"summary,omitempty"`
-	Artifact       *ReferenceArtifact           `json:"artifact,omitempty"`
-	Messages       []ConversationHistoryMessage `json:"messages"`
-	NextCursor     string                       `json:"next_cursor,omitempty"`
-	HasMore        bool                         `json:"has_more"`
-}
+type ConversationHistoryRequest = conversationwire.ConversationHistoryRequest
+type ConversationHistoryMessage = conversationwire.ConversationHistoryMessage
+type ConversationHistoryToolResult = conversationwire.ConversationHistoryToolResult
+type ConversationHistoryPage = conversationwire.ConversationHistoryPage
 
 type ConversationHistoryProvider interface {
 	ReadConversationHistory(runID string, req ConversationHistoryRequest) (ConversationHistoryPage, error)

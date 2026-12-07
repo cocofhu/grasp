@@ -781,50 +781,11 @@ export interface MessageReference extends ReferenceInput {
   error?: string
 }
 
-export interface SoloReferenceCandidate {
-  kind: 'solo'
-  target: string
-  title: string
-  status: string
-  lastActiveAt?: string
-}
-
-export interface GitHubReferenceCandidate {
-  kind: 'github_issue' | 'github_pr' | 'github_discussion'
-  target: string
-  title: string
-  state: string
-  url: string
-  comments: number
-  updatedAt: string
-  repo: string
-  number: number
-}
-
-export interface ArtifactReferenceCandidate {
-  kind: 'artifact'
-  target: string
-  title: string
-  fileKind: Artifact['kind']
-  source?: string
-}
-
-export type ReferenceSearchLane = 'solo' | 'github' | 'discussion' | 'artifact'
-
-export interface ReferenceSearchResult<T> {
-  lane: ReferenceSearchLane
-  items: T[]
-  total?: number
-  nextPage?: number
-  incomplete?: boolean
-  source?: string
-  hint?: string
-  rateLimit?: { remaining: number; resetAt: string }
-  /** GitHub only: matches per kind for the repos, state and query, whatever kind was asked. */
-  counts?: { issue?: number; pr?: number }
-  /** code, message and params read like an API error; reason is the GitHub failure. */
-  error?: { code: string; message: string; params?: Record<string, unknown>; reason: string; retryAfterMs?: number }
-}
+export type SoloReferenceCandidate = components['schemas']['SoloReferenceCandidate']
+export type GitHubReferenceCandidate = components['schemas']['GitHubReferenceCandidate']
+export type ArtifactReferenceCandidate = components['schemas']['ArtifactReferenceCandidate']
+export type ReferenceSearchLane = components['schemas']['ReferenceSearchLane']
+export type ReferenceSearchResult<T> = Omit<components['schemas']['ReferenceSearchResult'], 'items'> & { items: T[] }
 
 /**
  * How a steered queue item was handled: joined the running turn; runs next
