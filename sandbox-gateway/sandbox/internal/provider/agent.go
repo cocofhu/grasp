@@ -9,24 +9,16 @@ import (
 type Name string
 
 const (
-	Cursor          Name = "cursor"
-	ClaudeCode      Name = "claude_code"
-	CodeBuddy       Name = "codebuddy"
-	Trae            Name = "trae"
-	Kiro            Name = "kiro"
-	Qoder           Name = "qoder"
-	Grok            Name = "grok"
-	KimiCode        Name = "kimi_code"
-	Hermes          Name = "hermes"
-	Codex           Name = "codex"
-	Gemini          Name = "gemini"
-	OpenCode        Name = "opencode"
-	DevEco          Name = "deveco"
-	Copilot         Name = "copilot"
-	OpenClaw        Name = "openclaw"
-	Antigravity     Name = "antigravity"
-	Pi              Name = "pi"
-	DeepSeekHarness Name = "deepseek_harness"
+	Kiro        Name = "kiro"
+	Qoder       Name = "qoder"
+	Grok        Name = "grok"
+	Hermes      Name = "hermes"
+	Gemini      Name = "gemini"
+	DevEco      Name = "deveco"
+	Copilot     Name = "copilot"
+	OpenClaw    Name = "openclaw"
+	Antigravity Name = "antigravity"
+	Pi          Name = "pi"
 )
 
 // TransportKind distinguishes a long-lived session process from a one-shot CLI

@@ -22,9 +22,9 @@ import (
 )
 
 const (
-	bin        = "codex"
-	runtime    = "codex-app-server"
-	configRoot = "/root/.codex"
+	bin        = provider.CodexBinary
+	runtime    = provider.CodexRuntime
+	configRoot = provider.CodexConfigRoot
 	// envReasoningEffort maps to Codex's model_reasoning_effort config key
 	// (minimal / low / medium / high, depending on the model).
 	envReasoningEffort = "ACP_BRIDGE_REASONING_EFFORT"

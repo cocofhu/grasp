@@ -1,15 +1,7 @@
-export type CredentialKindId =
-  | 'cursor'
-  | 'claude_code'
-  | 'codebuddy'
-  | 'trae'
-  | 'codex'
-  | 'opencode'
-  | 'deepseek_harness'
-  | 'kimi_code'
-  | 'github'
-  | 'gitlab'
-  | 'ssh_key'
+import { credentialOrder } from '@/data/codingtools.generated.json'
+import { codingToolsById, type CodingToolId } from '@/lib/shared/codingTools'
+
+export type CredentialKindId = CodingToolId | 'github' | 'gitlab' | 'ssh_key'
 
 type CredentialSecretKind = 'apiKey' | 'loginFile' | 'multiline'
 
@@ -23,15 +15,20 @@ type CredentialKind = {
   icon?: 'key'
 }
 
+const toolCredentialKinds: CredentialKind[] = (credentialOrder as CodingToolId[]).map(id => {
+  const tool = codingToolsById[id]
+  return {
+    id,
+    type: 'ai',
+    provider: id,
+    envKey: tool.envKey,
+    secret: tool.secret === 'loginFile' ? 'loginFile' : 'apiKey',
+    logoProvider: tool.logo,
+  }
+})
+
 export const CREDENTIAL_KINDS: CredentialKind[] = [
-  { id: 'cursor', type: 'ai', provider: 'cursor', envKey: 'GRASP_CURSOR_API_KEY', secret: 'apiKey', logoProvider: 'cursor' },
-  { id: 'claude_code', type: 'ai', provider: 'claude_code', envKey: 'GRASP_CLAUDE_API_KEY', secret: 'apiKey', logoProvider: 'claude' },
-  { id: 'codebuddy', type: 'ai', provider: 'codebuddy', envKey: 'GRASP_CODEBUDDY_API_KEY', secret: 'apiKey', logoProvider: 'codebuddy' },
-  { id: 'trae', type: 'ai', provider: 'trae', envKey: 'GRASP_TRAE_API_KEY', secret: 'apiKey', logoProvider: 'trae' },
-  { id: 'codex', type: 'ai', provider: 'codex', envKey: 'GRASP_CODEX_AUTH_JSON', secret: 'loginFile', logoProvider: 'codex' },
-  { id: 'opencode', type: 'ai', provider: 'opencode', envKey: 'GRASP_OPENCODE_API_KEY', secret: 'apiKey', logoProvider: 'opencode' },
-  { id: 'deepseek_harness', type: 'ai', provider: 'deepseek_harness', envKey: 'GRASP_DEEPSEEK_API_KEY', secret: 'apiKey', logoProvider: 'deepseek' },
-  { id: 'kimi_code', type: 'ai', provider: 'kimi_code', envKey: 'GRASP_KIMI_CODE_API_KEY', secret: 'apiKey', logoProvider: 'kimi' },
+  ...toolCredentialKinds,
   { id: 'github', type: 'git', provider: 'github', envKey: 'GITHUB_TOKEN', secret: 'apiKey', logoProvider: 'github' },
   { id: 'gitlab', type: 'git', provider: 'gitlab', envKey: 'GITLAB_TOKEN', secret: 'apiKey', logoProvider: 'gitlab' },
   { id: 'ssh_key', type: 'ssh', provider: 'ssh', envKey: 'GIT_SSH_PRIVATE_KEY', secret: 'multiline', icon: 'key' },

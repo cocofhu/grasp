@@ -20,9 +20,9 @@ import (
 )
 
 const (
-	bin        = "opencode"
-	runtime    = "opencode-serve"
-	configRoot = "/root/.config/opencode"
+	bin        = provider.OpenCodeBinary
+	runtime    = provider.OpenCodeRuntime
+	configRoot = provider.OpenCodeConfigRoot
 )
 
 // Config carries what the registry decides about OpenCode credentials.

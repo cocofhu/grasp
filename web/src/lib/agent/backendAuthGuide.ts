@@ -1,15 +1,13 @@
+import { authGuideOrder } from '@/data/codingtools.generated.json'
+import { codingToolsById, type CodingToolId } from '@/lib/shared/codingTools'
 import type { BackendId } from '@/lib/shared/regionPolicy'
 
-/** The env key each coding tool authenticates with; its note is pages.agentStudio.env.authNotes.<backend>. */
-export const BACKEND_AUTH_KEYS: Record<BackendId, string> = {
-  cursor: 'GRASP_CURSOR_API_KEY',
-  claude_code: 'GRASP_CLAUDE_API_KEY',
-  codebuddy: 'GRASP_CODEBUDDY_API_KEY',
-  trae: 'GRASP_TRAE_API_KEY',
-  opencode: 'GRASP_OPENCODE_API_KEY',
-  deepseek_harness: 'GRASP_DEEPSEEK_API_KEY',
-  kimi_code: 'GRASP_KIMI_CODE_API_KEY',
-  codex: 'GRASP_CODEX_AUTH_JSON',
+export const BACKEND_AUTH_KEYS = Object.fromEntries(
+  (authGuideOrder as CodingToolId[]).map(id => [id, codingToolsById[id].envKey]),
+) as Record<BackendId, string>
+
+export function backendAuthNoteKey(backend: BackendId): string {
+  return `pages.agentStudio.env.authNotes.${codingToolsById[backend]?.authNote ?? backend}`
 }
 
 /** Relative path for backend config file written into Agent workspace/files. */

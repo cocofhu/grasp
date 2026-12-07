@@ -56,6 +56,13 @@ jobs:
         run: python3 .github/scripts/test-arch-metrics.py
       - name: OpenAPI compatibility regressions
         run: python3 .github/scripts/test-oasdiff.py
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: server/go.sum
+      - name: Coding tool projection drift
+        working-directory: server
+        run: go run ./cmd/gen-codingtools -check
 
   changes:
     runs-on: ubuntu-latest

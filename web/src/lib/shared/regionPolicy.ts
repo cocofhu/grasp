@@ -1,4 +1,6 @@
-export type BackendId = 'cursor' | 'claude_code' | 'codebuddy' | 'trae' | 'opencode' | 'codex' | 'deepseek_harness' | 'kimi_code'
+import { codingToolIds, codingToolsById, type CodingToolId } from './codingTools'
+
+export type BackendId = CodingToolId
 type RegionSite = 'domestic' | 'international'
 type RegionMode = 'strict' | 'preserve-special'
 
@@ -15,16 +17,11 @@ type RegionPolicy = {
   options: readonly RegionOption[]
 }
 
-export const ACP_BACKENDS: { id: BackendId; label: string; configRoot: string }[] = [
-  { id: 'cursor', label: 'Cursor', configRoot: '/root/.cursor' },
-  { id: 'claude_code', label: 'Claude Code', configRoot: '/root/.claude' },
-  { id: 'codebuddy', label: 'CodeBuddy', configRoot: '/root/.codebuddy' },
-  { id: 'trae', label: 'Trae', configRoot: '/root/.trae' },
-  { id: 'opencode', label: 'OpenCode', configRoot: '/root/.config/opencode' },
-  { id: 'codex', label: 'Codex', configRoot: '/root/.codex' },
-  { id: 'deepseek_harness', label: 'DeepSeek Harness', configRoot: '/root/.dsh' },
-  { id: 'kimi_code', label: 'Kimi Code', configRoot: '/root/.kimi-code' },
-]
+export const ACP_BACKENDS = codingToolIds.map(id => ({
+  id,
+  label: codingToolsById[id].name,
+  configRoot: codingToolsById[id].configRoot,
+}))
 
 const REGION_POLICIES: Partial<Record<BackendId, RegionPolicy>> = {
   codebuddy: {

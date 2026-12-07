@@ -1,5 +1,6 @@
-/** Tools that ship a model list per vendor site; must match the server's clicatalog siteCatalog. */
-const PER_SITE_CATALOGS = new Set(['codebuddy'])
+import { codingToolIds, codingToolsById } from '@/lib/shared/codingTools'
+
+const PER_SITE_CATALOGS = new Set<string>(codingToolIds.filter(id => codingToolsById[id].perSite))
 
 /** The site that selects a separate list for this tool, or '' when the tool has one list. */
 export function cliCatalogSite(backend: string, site = ''): string {

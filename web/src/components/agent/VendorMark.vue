@@ -1,18 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import bytedanceLogo from '@/assets/provider-logos/bytedance.svg'
-import claudeLogo from '@/assets/provider-logos/claude.svg'
-import codebuddyLogo from '@/assets/provider-logos/codebuddy.svg'
-import codexLogo from '@/assets/provider-logos/codex.svg'
-import cursorLogo from '@/assets/provider-logos/cursor.svg'
-import deepseekLogo from '@/assets/provider-logos/deepseek.svg'
 import geminiLogo from '@/assets/provider-logos/gemini.svg'
 import moonshotLogo from '@/assets/provider-logos/moonshot.svg'
-import kimiLogo from '@/assets/provider-logos/kimi.svg'
 import kimiDarkLogo from '@/assets/provider-logos/kimi-dark.svg'
 import openaiLogo from '@/assets/provider-logos/openai.svg'
-import opencodeLogo from '@/assets/provider-logos/opencode.svg'
-import traeLogo from '@/assets/provider-logos/trae.svg'
 import xaiLogo from '@/assets/provider-logos/xai.svg'
 import qwenLogo from '@/assets/provider-logos/qwen.svg'
 import doubaoLogo from '@/assets/provider-logos/doubao.svg'
@@ -25,6 +17,7 @@ import qianfanLogo from '@/assets/provider-logos/qianfan.svg'
 import openrouterLogo from '@/assets/provider-logos/openrouter.svg'
 import Icon from '@/components/ui/Icon.vue'
 import { monogramColor, vendorLabel, vendorLogoProvider } from '@/lib/agent/cliModelView'
+import { codingToolLogo } from '@/lib/shared/codingToolLogos'
 import { renderedTheme } from '@/lib/shared/theme'
 
 const props = withDefaults(
@@ -45,22 +38,11 @@ const props = withDefaults(
 )
 
 const ASSETS: Record<string, string> = {
-  claude: claudeLogo,
-  claude_code: claudeLogo,
   openai: openaiLogo,
-  opencode: opencodeLogo,
   google: geminiLogo,
   xai: xaiLogo,
-  deepseek: deepseekLogo,
-  deepseek_harness: deepseekLogo,
   moonshot: moonshotLogo,
-  kimi: kimiLogo,
-  kimi_code: kimiLogo,
   bytedance: bytedanceLogo,
-  cursor: cursorLogo,
-  codex: codexLogo,
-  codebuddy: codebuddyLogo,
-  trae: traeLogo,
   qwen: qwenLogo,
   doubao: doubaoLogo,
   siliconflow: siliconflowLogo,
@@ -83,7 +65,7 @@ const providerMonogram = computed(() => !props.backend && (props.vendor === 'ope
 const asset = computed(() => {
   if (props.unknown || providerMonogram.value) return ''
   if ((assetKey.value === 'kimi' || assetKey.value === 'kimi_code') && renderedTheme.value === 'dark') return kimiDarkLogo
-  return ASSETS[assetKey.value] || ''
+  return ASSETS[assetKey.value] || codingToolLogo(assetKey.value)?.asset || ''
 })
 const colorAsset = computed(() => COLOR_ASSETS.has(assetKey.value))
 const markPx = computed(() => Math.round(props.size * (PADDED.has(assetKey.value) ? props.flat ? 1.2 : 0.82 : props.flat ? 0.8 : 0.58)))

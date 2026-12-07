@@ -1,0 +1,149 @@
+{{ define "capabilities" -}}
+package modelrouting
+
+func codingToolCapabilities() []Capability {
+	return []Capability{
+	{{ range .Capabilities -}}
+		{
+			ToolID: {{ .Const }},
+			Modes: {{ strings .Capability.Modes }}, Protocols: {{ strings .Capability.Protocols }},
+			Transport: {{ printf "%q" .Capability.Transport }}, VersionConstraint: {{ printf "%q" .Capability.VersionConstraint }},
+			AdapterState: {{ printf "%q" .Capability.AdapterState }}, Verification: {{ printf "%q" .Capability.Verification }},
+			{{ if .Capability.RouteProfiles }}RouteProfiles: {{ strings .Capability.RouteProfiles }},
+			{{ end -}}
+			{{ if .Capability.RoleNames }}RoleNames: {{ strings .Capability.RoleNames }},
+			{{ end -}}
+			Evidence: []Evidence{ {{ range .Capability.Evidence }}{Kind: {{ printf "%q" .Kind }}, URL: {{ printf "%q" .URL }}}, {{ end }} },
+		},
+	{{ end -}}
+	}
+}
+
+func codingToolPlatformSites(tool Backend) []string {
+	switch tool {
+	{{ range .Tools }}{{ if .Capability.PlatformSites }}
+	case {{ .Const }}:
+		return {{ strings .Capability.PlatformSites }}
+	{{ end }}{{ end }}
+	default:
+		return nil
+	}
+}
+{{ end }}
+
+{{ define "auth" -}}
+package envauth
+
+const (
+	{{ range .Tools -}}
+	{{ .Credential.Constant }} = {{ printf "%q" .Credential.EnvironmentKey }}
+	{{ end -}}
+)
+
+var codingToolAuth = map[string]ToolAuth{
+	{{ range .Tools -}}
+	{{ printf "%q" .ID }}: {
+		EnvironmentKey: {{ .Credential.Constant }}, RuntimeKey: {{ printf "%q" .Credential.RuntimeKey }},
+		DefaultKind: {{ printf "%q" .Credential.DefaultKind }}, allowedKinds: {{ strings .Credential.AllowedKinds }},
+	},
+	{{ end -}}
+}
+
+var codingToolCredentialAliases = map[string]string{
+	{{ range .Tools }}{{ $tool := . }}{{ range .Credential.ProviderAliases -}}
+	{{ printf "%q" . }}: {{ printf "%q" $tool.ID }},
+	{{ end }}{{ end -}}
+}
+
+var workspaceToolEnvKeys = []string{
+	{{ range .Tools -}}
+	{{ .Credential.Constant }},
+	{{ end -}}
+}
+
+var cliAuthEnvKeys = {{ strings .CLIKeys }}
+{{ end }}
+
+{{ define "runtime" -}}
+package runtime
+
+import "github.com/cocofhu/grasp/internal/modelrouting"
+
+{{ range .Tools -}}
+{{ if .Credential.RuntimeConstant -}}
+const {{ .Credential.RuntimeConstant }} = {{ printf "%q" .Credential.RuntimeKey }}
+
+{{ end }}{{ end -}}
+var codingToolDefaults = map[modelrouting.Backend]codingToolDefault{
+	{{ range .Tools -}}
+	modelrouting.{{ .Const }}: { {{ printf "%q" .ConfigRoot }}, {{ printf "%q" .Sandbox.Runtime }} },
+	{{ end -}}
+}
+{{ end }}
+
+{{ define "catalog" -}}
+package clicatalog
+
+var siteCatalog = map[string]map[string][]Model{
+	{{ range .Tools }}{{ if .Catalog.SiteModels -}}
+	{{ printf "%q" .ID }}: {
+		{{ range $site, $models := .Catalog.SiteModels -}}
+		{{ printf "%q" $site }}: {
+			{{ template "models" $models }}
+		},
+		{{ end -}}
+	},
+	{{ end }}{{ end -}}
+}
+
+var catalog = map[string][]Model{
+	{{ range .Tools -}}
+	{{ if .Catalog.DefaultSite -}}
+		{{ printf "%q" .ID }}: siteCatalog[{{ printf "%q" .ID }}][{{ printf "%q" .Catalog.DefaultSite }}],
+	{{ else if .Catalog.Models -}}
+		{{ printf "%q" .ID }}: {
+			{{ template "models" .Catalog.Models }}
+		},
+	{{ end }}{{ end -}}
+}
+{{ end }}
+
+{{ define "models" -}}
+	{{ range . -}}
+		{ID: {{ printf "%q" .ID }}, Name: {{ printf "%q" .Name }}, Vendor: {{ printf "%q" .Vendor }},{{ if .Tags }} Tags: {{ strings .Tags }},{{ end }}{{ if .Aliases }} Aliases: {{ strings .Aliases }},{{ end }}{{ if .Context }} Context: {{ .Context }},{{ end }}{{ if .Recommended }} Recommended: true,{{ end }}{{ if .Efforts }} Efforts: {{ strings .Efforts }},{{ end }}{{ if .DefaultEffort }} DefaultEffort: {{ printf "%q" .DefaultEffort }},{{ end }}{{ if .ServiceTiers }} ServiceTiers: {{ strings .ServiceTiers }},{{ end }}},
+	{{ end -}}
+{{ end }}
+
+{{ define "sandbox" -}}
+package provider
+
+const (
+	{{ range .Tools }}{{ $name := suffix .Const -}}
+		{{ $name }} Name = {{ printf "%q" .AgentProvider }}
+		{{ $name }}ConfigRoot = {{ printf "%q" .ConfigRoot }}
+		{{ $name }}Runtime = {{ printf "%q" .Sandbox.Runtime }}
+		{{ if .Sandbox.Binary }}{{ $name }}Binary = {{ printf "%q" .Sandbox.Binary }}
+		{{ end -}}
+		{{ if .Credential.RuntimeKey }}{{ $name }}PlatformEnv = {{ printf "%q" .Credential.RuntimeKey }}
+		{{ end -}}
+		{{ range .Sandbox.Models }}{{ if .IsDefault }}{{ $name }}DefaultModel = {{ printf "%q" .ID }}
+		{{ end }}{{ end -}}
+	{{ end -}}
+)
+{{ range .Tools }}{{ $name := suffix .Const }}
+{{ if .Sandbox.AuthKeys }}
+func {{ $name }}AuthKeys() []string {
+	return {{ strings .Sandbox.AuthKeys }}
+}
+{{ end }}
+{{ if .Sandbox.Models }}
+func {{ $name }}Models() []Model {
+	return []Model{
+	{{ range .Sandbox.Models -}}
+		{ID: {{ printf "%q" .ID }}, Name: {{ printf "%q" .Name }}, {{ if .IsDefault }}IsDefault: true,{{ end }} },
+	{{ end -}}
+	}
+}
+{{ end }}
+{{ end }}
+{{ end }}

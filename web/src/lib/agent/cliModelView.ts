@@ -1,15 +1,8 @@
 import type { CliCatalogModel, CliModelTag } from '@/lib/api/apiTypes'
 
-/** The argv head each backend's sandbox launches (Cursor: the SDK it runs); the picker previews the model against it. */
-const LAUNCH_HEAD: Record<string, string> = {
-  cursor: '@cursor/sdk',
-  claude_code: 'claude',
-  codebuddy: 'codebuddy',
-  trae: 'traecli acp serve',
-  codex: 'codex app-server',
-  deepseek_harness: 'dsh --profile acp',
-  kimi_code: 'kimi acp',
-}
+import { codingToolIds, codingToolsById, type CodingToolId } from '@/lib/shared/codingTools'
+
+const LAUNCH_HEAD = Object.fromEntries(codingToolIds.map(id => [id, codingToolsById[id].launchHead]))
 
 const VENDOR_LABELS: Record<string, string> = {
   anthropic: 'Anthropic',
@@ -121,16 +114,14 @@ export function contextRatio(k?: number): number {
 
 /** How the backend is told the model: a `--model` flag, or Cursor's SDK selection. */
 export function modelArg(backend: string, modelId: string): string {
-  return backend === 'cursor' ? `model=${modelId}` : `--model ${modelId}`
+  return codingToolsById[backend as CodingToolId]?.modelArgument === 'sdk' ? `model=${modelId}` : `--model ${modelId}`
 }
 
 export function launchCommand(backend: string, modelId: string): string {
   const head = LAUNCH_HEAD[backend] || backend
-  // DeepSeek and Kimi Code write the model into their own config, not a CLI flag.
-  if (backend === 'deepseek_harness' || backend === 'kimi_code') return head
-  if (!modelId) return head
-  // The Codex app-server takes its model as a config override.
-  if (backend === 'codex') return `${head} -c model="${modelId}"`
+  const mode = codingToolsById[backend as CodingToolId]?.modelArgument
+  if (mode === 'configuration' || !modelId) return head
+  if (mode === 'override') return `${head} -c model="${modelId}"`
   return `${head} ${modelArg(backend, modelId)}`
 }
 
