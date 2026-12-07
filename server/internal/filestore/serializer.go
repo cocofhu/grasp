@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/filestore/api"
 	"gorm.io/gorm"
 	"gorm.io/gorm/callbacks"
 	"gorm.io/gorm/schema"
@@ -32,7 +33,7 @@ func WithReferences(ctx context.Context) context.Context {
 
 // WithSharedReferences allows platform references in the shared payload store.
 func WithSharedReferences(ctx context.Context) context.Context {
-	return WithReferences(context.WithValue(ctx, workspaceArchiveKey{}, ""))
+	return WithReferences(api.WithArchive(ctx, ""))
 }
 
 func init() {
@@ -238,7 +239,7 @@ func (p payloadSerializer) Value(ctx context.Context, field *schema.Field, dst r
 		kind := recordKind(dst)
 		allowRef, _ := ctx.Value(referenceContextKey{}).(bool)
 		if archive, _, _, refErr := parseRef(raw); refErr == nil && allowRef {
-			current, _ := ctx.Value(workspaceArchiveKey{}).(string)
+			current := api.ArchiveID(ctx)
 			if archive != "" && archive != current {
 				return nil, errors.New("file reference belongs to another workspace archive")
 			}

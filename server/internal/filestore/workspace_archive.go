@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 
+	"github.com/cocofhu/grasp/internal/filestore/api"
 	"github.com/google/uuid"
 )
 
 const workspaceArchiveNamespace = "workspace"
-
-type workspaceArchiveKey struct{}
 
 func validArchiveID(id string) bool {
 	parsed, err := uuid.Parse(id)
@@ -25,7 +24,7 @@ func (s *Store) PrepareWorkspaceArchive(ctx context.Context, id string) (context
 	if err := s.backend.PrepareArchive(ctx, id); err != nil {
 		return nil, err
 	}
-	return context.WithValue(ctx, workspaceArchiveKey{}, id), nil
+	return api.WithArchive(ctx, id), nil
 }
 
 // RemoveWorkspaceArchive is only for IDs retired in a committed SQL

@@ -88,64 +88,65 @@ func (s *store) path(archive, digest string) string {
 	return filepath.Join(root, "sha256", digest[:2], digest)
 }
 
-func (s *store) Put(ctx context.Context, archive string, reader io.Reader, limit int64) (digest string, size int64, err error) {
-	if err = ctx.Err(); err != nil {
-		return "", 0, err
+func (s *store) Put(ctx context.Context, reader io.Reader, limit int64) (api.ObjectKey, int64, error) {
+	if err := ctx.Err(); err != nil {
+		return api.ObjectKey{}, 0, err
 	}
 	if limit > 0 {
 		reader = &io.LimitedReader{R: reader, N: limit + 1}
 	}
 	f, err := s.createTemp()
 	if err != nil {
-		return "", 0, err
+		return api.ObjectKey{}, 0, err
 	}
 	defer func() { _ = f.Close(); _ = os.Remove(f.Name()) }()
 	h := sha256.New()
-	size, err = io.Copy(io.MultiWriter(f, h), readctx.Wrap(ctx, reader))
+	size, err := io.Copy(io.MultiWriter(f, h), readctx.Wrap(ctx, reader))
 	if err != nil {
-		return "", 0, err
+		return api.ObjectKey{}, 0, err
 	}
 	if limit > 0 && size > limit {
-		return "", size, fmt.Errorf("file exceeds %d byte limit", limit)
+		return api.ObjectKey{}, size, fmt.Errorf("file exceeds %d byte limit", limit)
 	}
 	if err = f.Sync(); err != nil {
-		return "", 0, err
+		return api.ObjectKey{}, 0, err
 	}
 	if err = f.Close(); err != nil {
-		return "", 0, err
+		return api.ObjectKey{}, 0, err
 	}
-	digest = hex.EncodeToString(h.Sum(nil))
+	digest := hex.EncodeToString(h.Sum(nil))
+	archive := api.ArchiveID(ctx)
 	dest := s.path(archive, digest)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return "", 0, api.ErrClosed
+		return api.ObjectKey{}, 0, api.ErrClosed
 	}
 	if err = os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
-		return "", 0, err
+		return api.ObjectKey{}, 0, err
 	}
 	if err = syncDir(filepath.Dir(filepath.Dir(dest))); err != nil {
-		return "", 0, err
+		return api.ObjectKey{}, 0, err
 	}
 	if err = ctx.Err(); err != nil {
-		return "", 0, err
+		return api.ObjectKey{}, 0, err
 	}
 	if err = os.Rename(f.Name(), dest); err != nil {
-		return "", 0, err
+		return api.ObjectKey{}, 0, err
 	}
 	dir, err := os.Open(filepath.Dir(dest))
 	if err != nil {
-		return "", 0, err
+		return api.ObjectKey{}, 0, err
 	}
 	err = dir.Sync()
 	closeErr := dir.Close()
 	if err != nil {
-		return "", 0, err
+		return api.ObjectKey{}, 0, err
 	}
 	if closeErr != nil {
-		return "", 0, closeErr
+		return api.ObjectKey{}, 0, closeErr
 	}
-	return digest, size, nil
+	return api.ObjectKey{ArchiveID: archive, Digest: digest}, size, nil
 }
 
 func (s *store) Open(_ context.Context, archive, digest string) (io.ReadSeekCloser, error) {

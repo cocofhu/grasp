@@ -22,10 +22,13 @@ uses the archive namespace for baselines and cleanup. GORM serializers retain
 their existing names and reference encoding.
 
 A provider receives canonical workspace archive IDs and lowercase hex digests
-from `filestore`. An empty archive ID means the shared namespace. `Put` returns
-the digest and byte count after publication. A zero limit leaves the input
-unbounded. `Close` fences new archive mutations and prevents in-flight writes
-from publishing afterward. Committed payloads remain readable.
+from `filestore`. An empty archive ID means the shared namespace. `Put` resolves
+the write's archive once the payload is ready to publish and returns the archive
+ID, digest, and byte count after publication. The local provider resolves it
+after syncing and closing the temporary file and computing its digest. A zero
+limit leaves the input unbounded. `Close` fences new archive mutations and
+prevents in-flight writes from publishing afterward. Committed payloads remain
+readable.
 
 ## Contract tests
 

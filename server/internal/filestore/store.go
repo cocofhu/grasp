@@ -87,16 +87,15 @@ func (s *Store) put(ctx context.Context, r io.Reader, encoding string, limit int
 	if _, _, err := Parse(Prefix + encoding + "/" + strings.Repeat("0", 64)); err != nil {
 		return "", 0, err
 	}
-	archive, _ := ctx.Value(workspaceArchiveKey{}).(string)
-	digest, size, err := s.backend.Put(ctx, archive, r, limit)
+	key, size, err := s.backend.Put(ctx, r, limit)
 	if err != nil {
 		return "", size, err
 	}
 	prefix := Prefix
-	if archive != "" {
-		prefix += workspaceArchiveNamespace + "/" + archive + "/"
+	if key.ArchiveID != "" {
+		prefix += workspaceArchiveNamespace + "/" + key.ArchiveID + "/"
 	}
-	return prefix + encoding + "/" + digest, size, nil
+	return prefix + encoding + "/" + key.Digest, size, nil
 }
 
 func (s *Store) Open(ctx context.Context, ref string) (io.ReadSeekCloser, error) {

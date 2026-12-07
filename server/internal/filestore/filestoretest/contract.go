@@ -106,18 +106,18 @@ func checkFailedWrites(t *testing.T, backend api.Backend) {
 	ctx := t.Context()
 	const data = "123456789"
 	const limit = 4
-	digest, size, err := backend.Put(ctx, "", strings.NewReader(data), limit)
-	if digest != "" || size != limit+1 || err == nil {
-		t.Fatalf("oversized write = (%q, %d, %v); want empty digest, %d bytes, and an error", digest, size, err, limit+1)
+	key, size, err := backend.Put(ctx, strings.NewReader(data), limit)
+	if key.Digest != "" || size != limit+1 || err == nil {
+		t.Fatalf("oversized write = (%q, %d, %v); want empty digest, %d bytes, and an error", key.Digest, size, err, limit+1)
 	}
 	requireMissing(t, backend, "", contentDigest(data[:limit+1]))
 	requireMissing(t, backend, "", contentDigest(data))
 
 	readErr := errors.New("test source read failed")
 	source := io.MultiReader(strings.NewReader(data), failedSource{err: readErr})
-	digest, size, err = backend.Put(ctx, "", source, 0)
-	if digest != "" || size != 0 || !errors.Is(err, readErr) {
-		t.Fatalf("failed source write = (%q, %d, %v); want empty digest, zero bytes, and the source error", digest, size, err)
+	key, size, err = backend.Put(ctx, source, 0)
+	if key.Digest != "" || size != 0 || !errors.Is(err, readErr) {
+		t.Fatalf("failed source write = (%q, %d, %v); want empty digest, zero bytes, and the source error", key.Digest, size, err)
 	}
 	requireMissing(t, backend, "", contentDigest(data))
 	requireBytes(t, backend, "", put(t, backend, "", data, 0), data)
@@ -132,8 +132,8 @@ func checkCancellation(t *testing.T, backend api.Backend) {
 	}
 	digest := put(t, backend, firstArchive, data, 0)
 
-	if id, size, err := backend.Put(ctx, "", strings.NewReader(data), 0); id != "" || size != 0 || !errors.Is(err, context.Canceled) {
-		t.Fatalf("canceled write = (%q, %d, %v)", id, size, err)
+	if key, size, err := backend.Put(ctx, strings.NewReader(data), 0); key.Digest != "" || size != 0 || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled write = (%q, %d, %v)", key.Digest, size, err)
 	}
 	requireMissing(t, backend, "", digest)
 
@@ -168,8 +168,8 @@ func checkClose(t *testing.T, backend api.Backend) {
 	}
 	written := make(chan result, 1)
 	go func() {
-		digest, size, err := backend.Put(ctx, "", source, 0)
-		written <- result{digest, size, err}
+		key, size, err := backend.Put(ctx, source, 0)
+		written <- result{key.Digest, size, err}
 	}()
 	waitFor(t, "source read to start", source.started)
 	closed := make(chan struct{})
@@ -187,8 +187,8 @@ func checkClose(t *testing.T, backend api.Backend) {
 	requireMissing(t, backend, "", contentDigest(late))
 
 	backend.Close(ctx) // Repeated calls remain safe.
-	if id, size, err := backend.Put(ctx, "", strings.NewReader(late), 0); id != "" || size != 0 || !errors.Is(err, api.ErrClosed) {
-		t.Fatalf("write after close = (%q, %d, %v)", id, size, err)
+	if key, size, err := backend.Put(ctx, strings.NewReader(late), 0); key.Digest != "" || size != 0 || !errors.Is(err, api.ErrClosed) {
+		t.Fatalf("write after close = (%q, %d, %v)", key.Digest, size, err)
 	}
 	if err := backend.PrepareArchive(ctx, firstArchive); !errors.Is(err, api.ErrClosed) {
 		t.Fatalf("archive preparation after close = %v", err)
@@ -238,9 +238,13 @@ func waitFor[T any](t *testing.T, phase string, done <-chan T) T {
 
 func put(t *testing.T, backend api.Backend, archive, data string, limit int64) string {
 	t.Helper()
-	digest, size, err := backend.Put(t.Context(), archive, strings.NewReader(data), limit)
+	key, size, err := backend.Put(api.WithArchive(t.Context(), archive), strings.NewReader(data), limit)
+	digest := key.Digest
 	if want := contentDigest(data); err != nil || digest != want || size != int64(len(data)) {
 		t.Fatalf("put = (%q, %d, %v); want digest %q and %d bytes", digest, size, err, want, len(data))
+	}
+	if key.ArchiveID != archive {
+		t.Fatalf("put archive = %q; want %q", key.ArchiveID, archive)
 	}
 	return digest
 }
