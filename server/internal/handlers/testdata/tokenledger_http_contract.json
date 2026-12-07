@@ -1,0 +1,667 @@
+{
+  "analytics": {
+    "accounting": {
+      "incomplete": true,
+      "incompleteTurns": 1,
+      "pendingReports": 0
+    },
+    "bucketWidth": "day",
+    "composition": {
+      "cacheReadTokens": 25000,
+      "cacheWriteTokens": 10000,
+      "inputTokens": 104200,
+      "outputTokens": 50000,
+      "total": 189200
+    },
+    "currency": "USD",
+    "empty": false,
+    "filterOptions": {
+      "models": [
+        {
+          "key": "metered-model",
+          "name": "metered-model"
+        },
+        {
+          "key": "unpriced-model",
+          "name": "unpriced-model"
+        }
+      ],
+      "nodeTypes": [
+        {
+          "key": "agent",
+          "name": "agent"
+        }
+      ],
+      "workflows": [
+        {
+          "key": "ledger-workflow",
+          "name": "Billing"
+        }
+      ]
+    },
+    "kpi": {
+      "avgPerRun": 185000,
+      "cacheHitRate": 0.17959770114942528,
+      "cacheReadTokens": 25000,
+      "cacheWriteTokens": 10000,
+      "cost": 0.485,
+      "eventCount": 2,
+      "failedTotal": 4200,
+      "inputTokens": 104200,
+      "modelCount": 2,
+      "outputTokens": 50000,
+      "runCount": 1,
+      "soloTotal": 4200,
+      "threadCount": 1,
+      "total": 189200,
+      "unpricedTotal": 4200,
+      "workflowTotal": 185000
+    },
+    "modelRanking": [
+      {
+        "cacheReadTokens": 25000,
+        "cacheWriteTokens": 10000,
+        "cost": 0.485,
+        "inputTokens": 100000,
+        "modelKey": "metered-model",
+        "name": "metered-model",
+        "outputTokens": 50000,
+        "total": 185000
+      },
+      {
+        "inputTokens": 4200,
+        "modelKey": "unpriced-model",
+        "name": "unpriced-model",
+        "total": 4200
+      }
+    ],
+    "modelTrends": [
+      {
+        "key": "metered-model",
+        "name": "metered-model",
+        "trend": [
+          {
+            "bucket": "2025-01-02",
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "total": 185000,
+            "workflowTotal": 185000
+          }
+        ]
+      },
+      {
+        "key": "unpriced-model",
+        "name": "unpriced-model",
+        "trend": [
+          {
+            "bucket": "2025-01-02",
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "total": 4200,
+            "workflowTotal": 4200
+          }
+        ]
+      }
+    ],
+    "nodeTypes": [
+      {
+        "cacheReadTokens": 25000,
+        "cacheWriteTokens": 10000,
+        "cost": 0.485,
+        "count": 1,
+        "inputTokens": 100000,
+        "key": "agent",
+        "name": "agent",
+        "outputTokens": 50000,
+        "total": 185000
+      }
+    ],
+    "phases": [
+      {
+        "cacheReadTokens": 25000,
+        "cacheWriteTokens": 10000,
+        "cost": 0.485,
+        "count": 1,
+        "inputTokens": 100000,
+        "key": "production",
+        "name": "production",
+        "outputTokens": 50000,
+        "total": 185000
+      },
+      {
+        "count": 1,
+        "inputTokens": 4200,
+        "key": "chat",
+        "name": "chat",
+        "total": 4200
+      }
+    ],
+    "prevTrend": [
+      {
+        "bucket": "2025-01-01",
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "total": 0,
+        "workflowTotal": 0
+      }
+    ],
+    "range": {
+      "end": "2025-01-02T23:59:59.999999999Z",
+      "start": "2025-01-02T00:00:00Z"
+    },
+    "sources": [
+      {
+        "cacheReadTokens": 25000,
+        "cacheWriteTokens": 10000,
+        "cost": 0.485,
+        "count": 1,
+        "inputTokens": 100000,
+        "key": "workflow",
+        "name": "workflow",
+        "outputTokens": 50000,
+        "total": 185000
+      },
+      {
+        "count": 1,
+        "inputTokens": 4200,
+        "key": "solo",
+        "name": "solo",
+        "total": 4200
+      }
+    ],
+    "statuses": [
+      {
+        "cacheReadTokens": 25000,
+        "cacheWriteTokens": 10000,
+        "cost": 0.485,
+        "count": 1,
+        "inputTokens": 100000,
+        "key": "ok",
+        "name": "ok",
+        "outputTokens": 50000,
+        "total": 185000
+      },
+      {
+        "count": 1,
+        "inputTokens": 4200,
+        "key": "failed",
+        "name": "failed",
+        "total": 4200
+      }
+    ],
+    "timezone": "UTC",
+    "topRuns": [
+      {
+        "cacheReadTokens": 25000,
+        "cacheWriteTokens": 10000,
+        "cost": 0.485,
+        "firstAt": "2025-01-02T11:00:00Z",
+        "inputTokens": 100000,
+        "modelKey": "metered-model",
+        "modelName": "metered-model",
+        "nodeCount": 1,
+        "outputTokens": 50000,
+        "runId": "historic-ledger-run",
+        "status": "ok",
+        "title": "Contract run",
+        "total": 185000,
+        "workflowId": "ledger-workflow",
+        "workflowName": "Billing"
+      }
+    ],
+    "tree": [
+      {
+        "children": [
+          {
+            "cost": 0.485,
+            "key": "agent",
+            "kind": "nodeType",
+            "name": "agent",
+            "value": 185000
+          }
+        ],
+        "cost": 0.485,
+        "key": "ledger-workflow",
+        "kind": "workflow",
+        "name": "Billing",
+        "value": 185000
+      },
+      {
+        "key": "_solo",
+        "kind": "solo",
+        "name": "Solo",
+        "value": 4200
+      }
+    ],
+    "trend": [
+      {
+        "bucket": "2025-01-02",
+        "cacheReadTokens": 25000,
+        "cacheWriteTokens": 10000,
+        "cost": 0.485,
+        "failedTotal": 4200,
+        "inputTokens": 104200,
+        "outputTokens": 50000,
+        "soloTotal": 4200,
+        "total": 189200,
+        "workflowTotal": 185000
+      }
+    ],
+    "unpricedModels": [
+      "unpriced-model"
+    ],
+    "weekHour": [
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 189200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    ],
+    "window": "custom",
+    "workflows": [
+      {
+        "cacheReadTokens": 25000,
+        "cacheWriteTokens": 10000,
+        "cost": 0.485,
+        "inputTokens": 100000,
+        "kind": "workflow",
+        "name": "Billing",
+        "outputTokens": 50000,
+        "total": 185000,
+        "workflowId": "ledger-workflow"
+      }
+    ]
+  },
+  "analytics_empty": {
+    "accounting": {
+      "incomplete": false,
+      "incompleteTurns": 0,
+      "pendingReports": 0
+    },
+    "bucketWidth": "day",
+    "composition": {
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "total": 0
+    },
+    "currency": "USD",
+    "empty": true,
+    "filterOptions": {
+      "models": [],
+      "nodeTypes": [],
+      "workflows": []
+    },
+    "kpi": {
+      "avgPerRun": 0,
+      "cacheHitRate": 0,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "cost": 0,
+      "eventCount": 0,
+      "failedTotal": 0,
+      "inputTokens": 0,
+      "modelCount": 0,
+      "outputTokens": 0,
+      "runCount": 0,
+      "soloTotal": 0,
+      "threadCount": 0,
+      "total": 0,
+      "unpricedTotal": 0,
+      "workflowTotal": 0
+    },
+    "modelRanking": [],
+    "modelTrends": [],
+    "nodeTypes": [],
+    "phases": [],
+    "prevTrend": [],
+    "range": {
+      "end": "2025-01-02T23:59:59.999999999Z",
+      "start": "2025-01-02T00:00:00Z"
+    },
+    "sources": [],
+    "statuses": [],
+    "timezone": "UTC",
+    "topRuns": [],
+    "tree": [],
+    "trend": [],
+    "unpricedModels": [],
+    "weekHour": [
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    ],
+    "window": "custom",
+    "workflows": []
+  },
+  "events_cost_order": {
+    "currency": "USD",
+    "items": [
+      {
+        "at": "2025-01-02T11:00:00Z",
+        "cacheReadTokens": 25000,
+        "cacheWriteTokens": 10000,
+        "cost": 0.485,
+        "id": 42,
+        "inputTokens": 100000,
+        "modelKey": "metered-model",
+        "nodeId": "summarize",
+        "nodeType": "agent",
+        "outputTokens": 50000,
+        "phase": "production",
+        "priced": true,
+        "runId": "historic-ledger-run",
+        "runTitle": "Contract run",
+        "source": "workflow",
+        "status": "ok",
+        "total": 185000,
+        "workflowId": "ledger-workflow",
+        "workflowName": "Billing"
+      }
+    ],
+    "page": 1,
+    "pageSize": 1,
+    "total": 2
+  },
+  "events_empty": {
+    "currency": "USD",
+    "items": [],
+    "page": 4,
+    "pageSize": 1,
+    "total": 2
+  },
+  "events_newest": {
+    "currency": "USD",
+    "items": [
+      {
+        "at": "2025-01-02T11:00:00Z",
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "cost": 0,
+        "id": 43,
+        "inputTokens": 4200,
+        "modelKey": "unpriced-model",
+        "outputTokens": 0,
+        "phase": "chat",
+        "priced": false,
+        "source": "solo",
+        "status": "failed",
+        "threadId": "ledger-thread",
+        "total": 4200
+      }
+    ],
+    "page": 1,
+    "pageSize": 1,
+    "total": 2
+  },
+  "events_next": {
+    "currency": "USD",
+    "items": [
+      {
+        "at": "2025-01-02T11:00:00Z",
+        "cacheReadTokens": 25000,
+        "cacheWriteTokens": 10000,
+        "cost": 0.485,
+        "id": 42,
+        "inputTokens": 100000,
+        "modelKey": "metered-model",
+        "nodeId": "summarize",
+        "nodeType": "agent",
+        "outputTokens": 50000,
+        "phase": "production",
+        "priced": true,
+        "runId": "historic-ledger-run",
+        "runTitle": "Contract run",
+        "source": "workflow",
+        "status": "ok",
+        "total": 185000,
+        "workflowId": "ledger-workflow",
+        "workflowName": "Billing"
+      }
+    ],
+    "page": 2,
+    "pageSize": 1,
+    "total": 2
+  },
+  "events_page_clamp": {
+    "currency": "USD",
+    "items": [
+      {
+        "at": "2025-01-02T11:00:00Z",
+        "cacheReadTokens": 25000,
+        "cacheWriteTokens": 10000,
+        "cost": 0.485,
+        "id": 42,
+        "inputTokens": 100000,
+        "modelKey": "metered-model",
+        "nodeId": "summarize",
+        "nodeType": "agent",
+        "outputTokens": 50000,
+        "phase": "production",
+        "priced": true,
+        "runId": "historic-ledger-run",
+        "runTitle": "Contract run",
+        "source": "workflow",
+        "status": "ok",
+        "total": 185000,
+        "workflowId": "ledger-workflow",
+        "workflowName": "Billing"
+      }
+    ],
+    "page": 1,
+    "pageSize": 200,
+    "total": 1
+  },
+  "events_page_defaults": {
+    "currency": "USD",
+    "items": [
+      {
+        "at": "2025-01-02T11:00:00Z",
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "cost": 0,
+        "id": 43,
+        "inputTokens": 4200,
+        "modelKey": "unpriced-model",
+        "outputTokens": 0,
+        "phase": "chat",
+        "priced": false,
+        "source": "solo",
+        "status": "failed",
+        "threadId": "ledger-thread",
+        "total": 4200
+      }
+    ],
+    "page": 1,
+    "pageSize": 50,
+    "total": 1
+  },
+  "platform_reported_zero": {
+    "accounting": {
+      "incomplete": false,
+      "incompleteTurns": 0,
+      "pendingReports": 0
+    },
+    "asOf": "<request-as-of>",
+    "cumulativeTokens": 0,
+    "queuedCount": 0,
+    "runningCount": 0,
+    "timezone": "UTC",
+    "todayTokens": 0
+  },
+  "platform_unreported": {
+    "accounting": {
+      "incomplete": false,
+      "incompleteTurns": 0,
+      "pendingReports": 0
+    },
+    "asOf": "<request-as-of>",
+    "cumulativeTokens": null,
+    "queuedCount": 0,
+    "runningCount": 0,
+    "timezone": "UTC",
+    "todayTokens": null
+  },
+  "platform_with_usage": {
+    "accounting": {
+      "incomplete": true,
+      "incompleteTurns": 1,
+      "pendingReports": 0
+    },
+    "asOf": "<request-as-of>",
+    "cumulativeTokens": 189200,
+    "queuedCount": 1,
+    "runningCount": 1,
+    "timezone": "UTC",
+    "todayTokens": 0
+  },
+  "session_required": {
+    "code": "authentication_required",
+    "error": "unauthorized",
+    "message": "unauthorized"
+  },
+  "solo_not_found": {
+    "code": "session_not_found",
+    "error": "solo session not found",
+    "message": "solo session not found"
+  },
+  "solo_reported_zero": {
+    "usage": {
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "cost": 0,
+      "currency": "USD",
+      "incomplete": false,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "reported": true,
+      "total": 0
+    },
+    "workflowRuns": []
+  },
+  "solo_task": {
+    "usage": {
+      "byModel": {
+        "metered-model": {
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "inputTokens": 200000,
+          "outputTokens": 0
+        },
+        "unpriced-model": {
+          "cacheReadTokens": 7000,
+          "cacheWriteTokens": 0,
+          "inputTokens": 0,
+          "outputTokens": 0
+        }
+      },
+      "cacheReadTokens": 7000,
+      "cacheWriteTokens": 0,
+      "cost": 0.4,
+      "currency": "USD",
+      "incomplete": true,
+      "inputTokens": 200000,
+      "outputTokens": 0,
+      "reported": true,
+      "total": 207000,
+      "unpricedTotal": 7000
+    },
+    "workflowRuns": [
+      {
+        "id": "ledger-linked-run",
+        "workflowName": "Billing"
+      }
+    ]
+  },
+  "solo_unreported": {
+    "usage": {
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "currency": "USD",
+      "incomplete": false,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "reported": false,
+      "total": 0
+    },
+    "workflowRuns": []
+  },
+  "stats_bad_offset": {
+    "code": "utc_offset_invalid",
+    "error": "invalid utcOffsetMinutes",
+    "message": "invalid utcOffsetMinutes"
+  },
+  "stats_bad_range": {
+    "code": "stats_range_invalid",
+    "error": "invalid token-stats range",
+    "message": "invalid token-stats range"
+  },
+  "workspace_invalid_name": {
+    "code": "workspace_name_required",
+    "error": "enter a workspace name",
+    "message": "enter a workspace name"
+  },
+  "workspace_patch": {
+    "createdAt": "2025-01-02T11:00:00Z",
+    "description": "Operations",
+    "name": "Finance",
+    "totalTokens": 21,
+    "unknownModelDisplayName": "Uncategorized",
+    "updatedAt": "<persisted-updated-at>",
+    "workflowCount": 1,
+    "workflowTokens": 9
+  },
+  "workspace_put": {
+    "createdAt": "2025-01-02T11:00:00Z",
+    "description": "Operations",
+    "name": "Ledger workspace",
+    "totalTokens": 21,
+    "unknownModelDisplayName": "",
+    "updatedAt": "<persisted-updated-at>",
+    "workflowCount": 1,
+    "workflowTokens": 9
+  },
+  "workspace_reported_zero": {
+    "createdAt": "2025-01-02T11:00:00Z",
+    "description": "",
+    "name": "Ledger workspace",
+    "totalTokens": 0,
+    "unknownModelDisplayName": "",
+    "updatedAt": "2025-01-02T11:00:00Z",
+    "workflowCount": 0,
+    "workflowTokens": null
+  },
+  "workspace_unreported": {
+    "createdAt": "2025-01-02T11:00:00Z",
+    "description": "",
+    "name": "Ledger workspace",
+    "totalTokens": null,
+    "unknownModelDisplayName": "",
+    "updatedAt": "2025-01-02T11:00:00Z",
+    "workflowCount": 0,
+    "workflowTokens": null
+  },
+  "workspace_with_usage": {
+    "createdAt": "2025-01-02T11:00:00Z",
+    "description": "",
+    "name": "Ledger workspace",
+    "totalTokens": 21,
+    "unknownModelDisplayName": "",
+    "updatedAt": "2025-01-02T11:00:00Z",
+    "workflowCount": 1,
+    "workflowTokens": 9
+  }
+}
