@@ -2,12 +2,12 @@ package nodereg
 
 import (
 	"github.com/cocofhu/grasp/internal/nodereg/api"
-	"github.com/cocofhu/grasp/internal/nodereg/staging/agent"
-	"github.com/cocofhu/grasp/internal/nodereg/staging/branch"
-	"github.com/cocofhu/grasp/internal/nodereg/staging/humangate"
-	"github.com/cocofhu/grasp/internal/nodereg/staging/input"
-	"github.com/cocofhu/grasp/internal/nodereg/staging/output"
-	"github.com/cocofhu/grasp/internal/nodereg/staging/setvar"
+	"github.com/cocofhu/grasp/internal/nodereg/provider/agent"
+	"github.com/cocofhu/grasp/internal/nodereg/provider/branch"
+	"github.com/cocofhu/grasp/internal/nodereg/provider/humangate"
+	"github.com/cocofhu/grasp/internal/nodereg/provider/input"
+	"github.com/cocofhu/grasp/internal/nodereg/provider/output"
+	"github.com/cocofhu/grasp/internal/nodereg/provider/setvar"
 )
 
 var builtins = newRegistry()
