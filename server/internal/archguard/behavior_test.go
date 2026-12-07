@@ -82,6 +82,29 @@ func TestManifestPathPriorities(t *testing.T) {
 	})
 }
 
+func TestManifestRoutePrefixes(t *testing.T) {
+	mod := func(prefixes ...string) module {
+		return module{Layer: "domain", Context: "Fixture", Summary: "Sample", Routes: prefixes}
+	}
+	m := manifest{Layers: layers, UnitsOfWork: []string{}, Modules: map[string]module{
+		"run": mod("/", "/api/runs", "/api/runs/:id/artifacts", "/api/runs/:id/artifacts",
+			"/api/search/:term/*rest", "/api/search/:term/*rest/invalid", "/file-:ext", "/./"),
+		"store": mod("/api/runs/:runID", "/api/runs/:runID/artifacts", "/api/runs/:id/?page",
+			"api/runs", "/api/*"),
+	}}
+	_, got := m.resolve(fstest.MapFS{}, nil, nil)
+	want := []string{
+		`modules.json#run: catch-all in route prefix "/api/search/:term/*rest/invalid" must be its last segment`,
+		`modules.json#run: invalid route prefix "/./", use an absolute Gin path`,
+		`modules.json#run: route prefix "/api/runs/:id/artifacts" duplicates a prefix in run`,
+		`modules.json#store: invalid route parameter in "/api/*"`,
+		`modules.json#store: invalid route prefix "/api/runs/:id/?page", use an absolute Gin path`,
+		`modules.json#store: invalid route prefix "api/runs", use an absolute Gin path`,
+		`modules.json#store: route prefix "/api/runs/:runID/artifacts" duplicates a prefix in run`,
+	}
+	assertFindings(t, got, want)
+}
+
 func TestPackageSizeRatchetAndStaleEntries(t *testing.T) {
 	sources := []sourceFile{
 		{path: "internal/large/a.go", lines: 4000},

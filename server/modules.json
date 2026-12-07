@@ -20,6 +20,13 @@
         "internal/services/workspace_agents_bundle.go",
         "internal/services/workspace_vcs*.go"
       ],
+      "routes": [
+        "/api/agents",
+        "/api/agent-teams/templates",
+        "/api/mcp-presets",
+        "/api/workspace/agents",
+        "/api/workspace/shared-agent-config"
+      ],
       "tables": [],
       "deps": [
         "credential",
@@ -37,6 +44,18 @@
       "summary": "产物记录、版本与交付",
       "paths": [
         "internal/services/artifact*.go"
+      ],
+      "routes": [
+        "/api/artifacts",
+        "/api/runs/:id/artifacts",
+        "/api/runs/:id/nodes/:nodeId/annotation-artifact",
+        "/api/runs/:id/nodes/:nodeId/artifacts",
+        "/api/runs/:id/nodes/:nodeId/primary-artifacts",
+        "/embed-api/solo/:runId/artifacts",
+        "/mcp/runs/:runId/references/:refId",
+        "/public/approvals/artifacts",
+        "/v1/artifacts/:id/download",
+        "/v1/runs/:id/artifacts"
       ],
       "tables": [
         "Artifact",
@@ -57,6 +76,9 @@
       "paths": [
         "internal/services/audit.go"
       ],
+      "routes": [
+        "/api/workspace/audit"
+      ],
       "tables": [
         "AuditEvent"
       ],
@@ -71,6 +93,10 @@
       "summary": "浏览器连接、页面控制与桌面预览",
       "paths": [
         "internal/browser"
+      ],
+      "routes": [
+        "/sandbox-audio/:sandboxId/ws",
+        "/sandbox-vnc/:sandboxId/ws"
       ],
       "tables": [],
       "deps": []
@@ -92,6 +118,9 @@
       "paths": [
         "internal/chatsession"
       ],
+      "routes": [
+        "/api/runs/:id/nodes/:nodeId/queue"
+      ],
       "tables": [
         "ChatPendingTurn"
       ],
@@ -110,6 +139,9 @@
         "internal/services/github_device_flow.go",
         "internal/services/workspace_credentials.go"
       ],
+      "routes": [
+        "/api/workspace/credentials"
+      ],
       "tables": [
         "Credential"
       ],
@@ -124,6 +156,12 @@
       "summary": "工作流状态机与人工对话编排",
       "paths": [
         "internal/engine"
+      ],
+      "routes": [
+        "/api/runs/:id/nodes/:nodeId/cancel",
+        "/api/runs/:id/nodes/:nodeId/dialogue",
+        "/api/runs/:id/nodes/:nodeId/reply",
+        "/api/runs/:id/nodes/:nodeId/takeover"
       ],
       "tables": [],
       "deps": [
@@ -178,6 +216,13 @@
         "internal/handlers",
         "internal/router"
       ],
+      "routes": [
+        "/",
+        "/api/blobs",
+        "/assets",
+        "/favicon.ico",
+        "/fonts"
+      ],
       "tables": [],
       "deps": [
         "agentcatalog",
@@ -221,6 +266,12 @@
         "internal/services/apikey.go",
         "internal/services/ssh_keys.go"
       ],
+      "routes": [
+        "/api/admin/accounts",
+        "/api/auth",
+        "/api/me/ssh-keys",
+        "/api/workflows/:id/api-keys"
+      ],
       "tables": [
         "Account",
         "Installation",
@@ -240,6 +291,10 @@
       "paths": [
         "internal/services/inbox*.go"
       ],
+      "routes": [
+        "/api/pending-nodes",
+        "/api/runs/:id/nodes/:nodeId/context"
+      ],
       "tables": [],
       "deps": [
         "run",
@@ -253,6 +308,9 @@
       "paths": [
         "internal/mcp",
         "internal/mcp/structured"
+      ],
+      "routes": [
+        "/mcp/runs/:runId"
       ],
       "tables": [],
       "deps": [
@@ -269,6 +327,18 @@
         "internal/services/model_connections.go",
         "internal/services/model_discovery.go",
         "internal/services/visit_model.go"
+      ],
+      "routes": [
+        "/api/acp-backends/:backend/models",
+        "/api/opencode/providers",
+        "/api/runs/:id/nodes/:nodeId/model",
+        "/api/workspace/model-configurations",
+        "/api/workspace/model-connections",
+        "/api/workspace/tool-capabilities",
+        "/embed-api/runs/:id/nodes/:nodeId/model",
+        "/embed-api/runs/:id/nodes/:nodeId/model-catalog",
+        "/embed-api/solo/:runId/model-catalog",
+        "/public/approvals/app/model-catalog"
       ],
       "tables": [
         "ModelConfiguration",
@@ -300,6 +370,9 @@
       "paths": [
         "internal/services/notifications.go"
       ],
+      "routes": [
+        "/api/notifications"
+      ],
       "tables": [
         "NotificationBaseline",
         "NotificationRead"
@@ -316,6 +389,10 @@
         "internal/services/onboarding.go",
         "internal/services/onboarding_names.go",
         "internal/services/team*.go"
+      ],
+      "routes": [
+        "/api/agent-teams/bootstrap",
+        "/api/workspace/bootstrap-onboarding"
       ],
       "tables": [],
       "deps": [
@@ -334,6 +411,10 @@
       "summary": "Agent 页面操作与浏览器的会话内转发",
       "paths": [
         "internal/pagebridge"
+      ],
+      "routes": [
+        "/page-control.js",
+        "/preview-pick.js"
       ],
       "tables": [],
       "deps": []
@@ -384,6 +465,15 @@
         "internal/services/preview.go",
         "internal/services/preview_listener.go"
       ],
+      "routes": [
+        "/api/runs/:id/nodes/:nodeId/live-sessions",
+        "/api/runs/:id/nodes/:nodeId/preview",
+        "/api/runs/:id/nodes/:nodeId/preview-issues",
+        "/live-overlay.js",
+        "/preview/:runId/:nodeId/:port",
+        "/public/approvals/live-discard-all",
+        "/public/approvals/live-sessions"
+      ],
       "tables": [
         "LiveSession",
         "PreviewIssue",
@@ -403,6 +493,9 @@
       "paths": [
         "internal/services/project.go"
       ],
+      "routes": [
+        "/api/projects"
+      ],
       "tables": [
         "Project"
       ],
@@ -418,6 +511,15 @@
       "summary": "会话、产物与代码的引用搜索",
       "paths": [
         "internal/services/solo_reference*.go"
+      ],
+      "routes": [
+        "/api/runs/:id/nodes/:nodeId/references/search",
+        "/api/solo/references/search",
+        "/api/solo/sessions/:id/references/search",
+        "/api/workflows/:id/references/search",
+        "/embed-api/runs/:id/nodes/:nodeId/references/search",
+        "/embed-api/solo/:runId/references/search",
+        "/public/approvals/app/references/search"
       ],
       "tables": [],
       "deps": [
@@ -442,6 +544,9 @@
         "internal/services/token_*.go",
         "internal/services/workspace_token_stats.go"
       ],
+      "routes": [
+        "/api/stats"
+      ],
       "tables": [],
       "deps": [
         "solo",
@@ -460,6 +565,12 @@
         "cmd/gen-errcodes",
         "cmd/gen-nodereg",
         "cmd/server"
+      ],
+      "routes": [
+        "/_internal/doctor",
+        "/api/health",
+        "/api/live",
+        "/api/workspace/maintenance"
       ],
       "tables": [],
       "deps": [
@@ -502,6 +613,13 @@
         "internal/services/conversation_chain.go",
         "internal/services/effective_caps.go",
         "internal/services/run*.go"
+      ],
+      "routes": [
+        "/api/runs",
+        "/api/workflows/:id/runs",
+        "/api/workspace/run-tags",
+        "/v1/runs/:id",
+        "/v1/workflows/:id/runs"
       ],
       "tables": [
         "Gate",
@@ -548,6 +666,14 @@
         "internal/services/turn_*.go",
         "internal/services/workspace_changes.go"
       ],
+      "routes": [
+        "/api/runs/:id/nodes/:nodeId/sandbox",
+        "/api/runs/:id/nodes/:nodeId/sandbox-log",
+        "/api/sandboxes",
+        "/sandbox/:id",
+        "/sandbox-bridge/:id",
+        "/sandbox-inject/:id"
+      ],
       "tables": [
         "Sandbox",
         "SandboxLog"
@@ -586,6 +712,18 @@
         "internal/embed",
         "internal/gateshare"
       ],
+      "routes": [
+        "/api/runs/:id/nodes/:nodeId/embed-ticket",
+        "/api/runs/:id/nodes/:nodeId/preview-share",
+        "/api/runs/:id/nodes/:nodeId/share-link",
+        "/api/solo/sessions/:id/embed-ticket",
+        "/api/solo/sessions/:id/preview-share",
+        "/embed/runs/:runId/nodes/:nodeId",
+        "/embed-api/origin",
+        "/embed-api/session",
+        "/mcp/runs/:runId/embed-origin",
+        "/public/approvals"
+      ],
       "tables": [
         "EmbedSession",
         "EmbedTicket",
@@ -607,6 +745,10 @@
       "paths": [
         "internal/services/service_tier.go",
         "internal/services/solo*.go"
+      ],
+      "routes": [
+        "/api/solo/sessions",
+        "/embed-api/solo/:runId"
       ],
       "tables": [
         "SoloMessage",
@@ -637,6 +779,21 @@
       "paths": [
         "internal/services/sandbox_solo*.go"
       ],
+      "routes": [
+        "/api/solo/sessions/:id/chat",
+        "/api/solo/sessions/:id/close",
+        "/api/solo/sessions/:id/model",
+        "/api/solo/sessions/:id/queue",
+        "/api/solo/sessions/:id/restart",
+        "/api/solo/sessions/:id/resume",
+        "/api/solo/sessions/:id/stop",
+        "/api/solo/sessions/:id/turns",
+        "/api/solo/sessions/:id/wake",
+        "/embed-api/solo/:runId/chat",
+        "/embed-api/solo/:runId/model",
+        "/embed-api/solo/:runId/queue",
+        "/embed-api/solo/:runId/turns"
+      ],
       "tables": [],
       "deps": [
         "agentcatalog",
@@ -653,6 +810,9 @@
       "summary": "沙箱 SSH 接入与客户端认证",
       "paths": [
         "internal/sshgateway"
+      ],
+      "routes": [
+        "/api/ssh-gateway"
       ],
       "tables": [],
       "deps": []
@@ -692,6 +852,9 @@
         "internal/services/graph_*.go",
         "internal/services/workflow*.go"
       ],
+      "routes": [
+        "/api/workflows"
+      ],
       "tables": [
         "WorkflowDef",
         "WorkflowVersion"
@@ -711,6 +874,10 @@
         "internal/services/workspace.go",
         "internal/services/workspace_vars.go"
       ],
+      "routes": [
+        "/api/settings",
+        "/api/workspace"
+      ],
       "tables": [
         "Setting",
         "Workspace"
@@ -725,6 +892,10 @@
       "summary": "工作区基线、快照与差异数据",
       "paths": [
         "internal/workspacechanges"
+      ],
+      "routes": [
+        "/api/runs/:id/changes",
+        "/api/solo/sessions/:id/changes"
       ],
       "tables": [
         "WorkspaceChangeBaseline",

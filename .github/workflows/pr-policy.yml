@@ -43,3 +43,20 @@ jobs:
           trap 'rm -f -- "$policy_file"' EXIT
           git show "${policy_ref}:.github/scripts/pr_policy.py" > "$policy_file"
           python3 -I "$policy_file" --event "$GITHUB_EVENT_PATH" --policy-ref "$policy_ref" --candidate "$PR_CANDIDATE"
+
+      - name: Check OpenAPI compatibility (oasdiff)
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_CANDIDATE: ${{ github.sha }}
+          OASDIFF_ARCH_EXCEPTION: ${{ contains(github.event.pull_request.labels.*.name, 'arch-exception') }}
+        run: |
+          oasdiff_ref="$PR_BASE"
+          if ! git cat-file -e "${oasdiff_ref}:.github/scripts/oasdiff.sh" 2>/dev/null; then
+            # Run the new checker when it is first registered on this base branch.
+            oasdiff_ref="$PR_CANDIDATE"
+          fi
+          tools_dir="$(mktemp -d)"
+          trap 'rm -r -- "$tools_dir"' EXIT
+          git show "${oasdiff_ref}:.github/scripts/oasdiff.sh" > "$tools_dir/oasdiff.sh"
+          git show "${oasdiff_ref}:.github/scripts/retry-network.sh" > "$tools_dir/retry-network.sh"
+          bash "$tools_dir/oasdiff.sh" "$PR_BASE" "$PR_CANDIDATE"

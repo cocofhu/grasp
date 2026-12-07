@@ -6,6 +6,7 @@
     "server/internal/archguard/**",
     "server/internal/enumguard/**",
     "server/internal/i18nguard/**",
+    "server/internal/router/route_allowlist.json",
     ".github/workflows/**",
     ".github/scripts/**",
     ".github/pr-policy.json",
