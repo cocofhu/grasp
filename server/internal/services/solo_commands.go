@@ -87,11 +87,7 @@ func (c *soloChat) executeContextCommand(ctx context.Context, turn *soloTurn, st
 func (s *SoloService) skillConfigRoot(prep soloTurnPrep) (string, error) {
 	var configRoot string
 	if s.sbx != nil {
-		s.sbx.mu.Lock()
-		if live := s.sbx.live[prep.sandboxID]; live != nil && live.sb != nil {
-			configRoot = live.sb.ConfigRoot
-		}
-		s.sbx.mu.Unlock()
+		configRoot = s.sbx.LiveConfigRoot(prep.sandboxID)
 	}
 	if configRoot == "" {
 		agent, err := s.sessionAgent(prep.row)

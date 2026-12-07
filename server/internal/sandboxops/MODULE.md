@@ -55,3 +55,20 @@ new resident before attaching its registration. With no Hub the auth file
 still contains the token-free sandbox copy.
 
 Verify with `go test ./internal/services ./internal/sandboxops -run 'TestWorkflowColdRecovery|TestCodex|TestInstallLiveCodex|TestLiveCodex'`.
+
+## Resident launch and transport
+
+`Launcher` assembles the Sandbox specification and derives the binding
+fingerprints from the current Agent, selected credentials and authored
+repository settings. It uses the Runtime clone loop with the same project
+inputs. The environment provenance, ConfigHome and prepared bundle stay with
+the actual launch.
+
+`CreateResident` owns Gateway creation, readiness and the first ACP
+connection. `ReconnectResident` reattaches the saved workload and syncs its
+configuration and helpers. Sandbox owns recovery decisions, the per-resident
+lock, live publication and persisted state. Solo reads the applied model and
+configuration directory through those same locked state methods.
+
+Verify the preparation, readiness and reconnect contracts with
+`go test ./internal/services -run 'TestSandboxLaunchPreparedSpec|TestSandboxOnReadySees|TestLiveBinding'`.

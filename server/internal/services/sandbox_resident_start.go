@@ -10,7 +10,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 	"github.com/rs/zerolog/log"
@@ -37,33 +36,6 @@ type agentContainerExtra struct {
 	InitialChatModel           string
 	InitialChatReasoningEffort *string
 	InitialChatServiceTier     *string
-}
-
-// envTracker labels keys that a layering stage added or changed.
-type envTracker struct {
-	sources map[string]string
-	prev    map[string]string
-}
-
-func newEnvTracker() *envTracker {
-	return &envTracker{sources: map[string]string{}, prev: map[string]string{}}
-}
-
-func (t *envTracker) mark(env map[string]string, label EnvSource) {
-	for k, v := range env {
-		if old, ok := t.prev[k]; !ok || old != v {
-			t.sources[k] = string(label)
-		}
-	}
-	for k := range t.prev {
-		if _, ok := env[k]; !ok {
-			delete(t.sources, k)
-		}
-	}
-	t.prev = make(map[string]string, len(env))
-	for k, v := range env {
-		t.prev[k] = v
-	}
 }
 
 func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, runID, sharedToken string, platformSpecs []sandbox.MCPServerSpec, agent Agent, extra agentContainerExtra) {
@@ -100,27 +72,15 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 	home, modelFingerprint := spec.ConfigHome, prepared.modelFingerprint
 	configRoot, gitCredentials := spec.ConfigRoot, spec.GitCredentials
 
-	sb, err := s.mgr.Create(ctx, spec)
-	if err != nil {
-		_ = os.RemoveAll(home)
-		fail(fmt.Errorf("create sandbox: %w", err))
-		return
-	}
-	if err := sandbox.WaitForACPReady(ctx, sb.Host, sb.Port, sb.Password, 120*time.Second); err != nil {
-		sb.Destroy(context.Background())
-		_ = os.RemoveAll(home)
-		fail(fmt.Errorf("acp not ready: %w", err))
-		return
-	}
+	var initialize func(context.Context, *sandbox.Sandbox)
 	if extra.Resident {
-		s.initializeSoloWorkspaceChanges(ctx, sb, threadID)
+		initialize = func(ctx context.Context, handle *sandbox.Sandbox) {
+			s.initializeSoloWorkspaceChanges(ctx, handle, threadID)
+		}
 	}
-	acp := sb.ACP(spec.Language).WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs))
-	if err := acp.Connect(ctx); err != nil {
-		acp.Close()
-		sb.Destroy(context.Background())
-		_ = os.RemoveAll(home)
-		fail(fmt.Errorf("acp connect: %w", err))
+	sb, acp, err := s.launcher.CreateResident(ctx, spec, specs, initialize)
+	if err != nil {
+		fail(err)
 		return
 	}
 
@@ -158,37 +118,6 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 	if extra.OnReady != nil {
 		extra.OnReady()
 	}
-}
-
-// filterAgentPlatformMCP drops grasp-tool entries so they are not
-// double-injected from Agent mcp[] when the platform appends its endpoint.
-func filterAgentPlatformMCP(in []sandbox.MCPServerSpec) []sandbox.MCPServerSpec {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]sandbox.MCPServerSpec, 0, len(in))
-	for _, sp := range in {
-		name := strings.ToLower(strings.TrimSpace(sp.Name))
-		if name == GraspToolMCP || strings.Contains(sp.URL, "/mcp/runs/") {
-			continue
-		}
-		out = append(out, sp)
-	}
-	return out
-}
-
-func dedupeMCPByName(in []sandbox.MCPServerSpec) []sandbox.MCPServerSpec {
-	seen := map[string]bool{}
-	out := make([]sandbox.MCPServerSpec, 0, len(in))
-	for _, sp := range in {
-		n := strings.ToLower(strings.TrimSpace(sp.Name))
-		if n == "" || seen[n] {
-			continue
-		}
-		seen[n] = true
-		out = append(out, sp)
-	}
-	return out
 }
 
 func sanitizeID(s string) string {

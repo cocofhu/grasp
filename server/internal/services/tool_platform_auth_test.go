@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 func TestOfficialToolAuthorizationLifecycleAndIsolation(t *testing.T) {
@@ -83,8 +84,8 @@ func TestOfficialToolCredentialRotationInvalidatesExistingSandbox(t *testing.T) 
 	for _, tool := range []string{"opencode", "deepseek_harness"} {
 		agent := Agent{AcpBackend: models.AcpBackend(tool), ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "official"}}
 		key := runtime.CredentialEnvKeyForBackend(tool)
-		previous := modelBindingFingerprint(agent, map[string]string{runtime.EnvModelCredentialID: "selected", key: "previous-test-key"})
-		current := modelBindingFingerprint(agent, map[string]string{runtime.EnvModelCredentialID: "selected", key: "rotated-test-key"})
+		previous := sandboxops.ModelBindingFingerprint(agent.AcpBackend, agent.ModelBinding, map[string]string{runtime.EnvModelCredentialID: "selected", key: "previous-test-key"})
+		current := sandboxops.ModelBindingFingerprint(agent.AcpBackend, agent.ModelBinding, map[string]string{runtime.EnvModelCredentialID: "selected", key: "rotated-test-key"})
 		if previous == current {
 			t.Fatalf("%s credential rotation did not invalidate the live sandbox", tool)
 		}

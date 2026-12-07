@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/runtime"
 )
 
 // turnExecutionSnapshot is called once after alignment. row is this turn's
@@ -14,17 +13,12 @@ func (s *SoloService) turnExecutionSnapshot(row *models.SoloSession, sandboxID u
 	result := &models.ChatExecution{AgentName: row.AgentName, ConfigurationID: chatConfigurationID(row),
 		ModelID: chatModelID(row), ReasoningEffort: strings.TrimSpace(row.CurrentReasoningEffort), ServiceTier: strings.TrimSpace(row.CurrentServiceTier), StartedAt: started.UTC()}
 	if s.sbx != nil && s.modelAlign == nil {
-		s.sbx.mu.Lock()
-		if live := s.sbx.live[sandboxID]; live != nil && live.prepared != nil {
-			result.Backend = live.prepared.backend
-			if result.ModelID == "" {
-				result.ModelID = strings.TrimSpace(live.prepared.spec.Env[runtime.EnvACPBridgeModel])
-			}
-			if live.soloRouteAgent != nil && live.soloRouteAgent.ModelBinding != nil {
-				result.ConfigurationID = live.soloRouteAgent.ModelBinding.ConfigurationID
+		if applied, ok := s.sbx.PreparedExecution(sandboxID, result.ModelID); ok {
+			result.Backend, result.ModelID = applied.Backend, applied.ModelID
+			if applied.HasConfiguration {
+				result.ConfigurationID = applied.ConfigurationID
 			}
 		}
-		s.sbx.mu.Unlock()
 		if result.Backend != models.AcpBackendUnset {
 			return result
 		}
