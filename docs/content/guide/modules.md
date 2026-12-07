@@ -160,7 +160,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | 加一种 Agent 后端 | 见[定义包](#seams)中的 `SEAM.md`。当前入口是 `runtime.ProviderRegistry`，沙箱 `acp-bridge` 还有对应的 provider。 |
 | 加一个节点类型 | 见[定义包](#seams)中的 `SEAM.md`。当前由 `nodereg` 登记规格、`engine` 执行，前端清单由 `cmd/gen-nodereg` 生成。 |
 | 加一个内置工具 | 在 `mcp/module.go` 组装所属领域的工具。 [内置工具 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/mcp/toolreg/api/SEAM.md) |
-| 加一种文件存储 | 见[定义包](#seams)中的 `SEAM.md`。当前附件用 `blob.Store`，产物和其他负载用 `filestore`。 |
+| 加一种文件存储 | 产物和其他负载的提供者按文件存储扩展点接入。附件由 `blob.Store` 保存。 [文件存储 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/filestore/api/SEAM.md) |
 | 加一种沙箱云厂商 | 见[扩展点约定](#seams)。按现有网关契约实现适配网关，或在独立的网关 Go 模块实现 `driver.Driver`。 |
 | 加一种预览暴露方式 | 从 `previewexpose/module.go` 登记提供者。 [预览暴露 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/previewexpose/api/SEAM.md) |
 | 加一种代码托管实现 | 见[定义包](#seams)中的 `SEAM.md` 及 [#1491 第 7 步](https://github.com/cocofhu/grasp/issues/1491)。 |

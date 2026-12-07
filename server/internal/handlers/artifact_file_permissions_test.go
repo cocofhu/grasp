@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -84,8 +85,12 @@ func TestFileZIPStreamsOriginalBytesAndRejectsMissingStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := f.Name()
 	_ = f.Close()
+	_, digest, err := filestore.Parse(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(h.payloadRoot, "sha256", digest[:2], digest)
 	_ = os.Remove(name)
 	if res := h.do("GET", "/api/artifacts/"+a.ID+"/raw", nil); res.Code != 503 {
 		t.Fatalf("missing object=%d %s", res.Code, res.Body)

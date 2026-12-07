@@ -8,6 +8,11 @@
   ],
   "unitsOfWork": [],
   "seams": {
+    "filestore": {
+      "definition": "internal/filestore/api",
+      "providers": ["internal/filestore/local"],
+      "config": ""
+    },
     "mcp-tools": {
       "definition": "internal/mcp/toolreg/api",
       "providers": [
@@ -490,6 +495,9 @@
         "internal/enumguard",
         "internal/envauth",
         "internal/filestore",
+        "internal/filestore/api",
+        "internal/filestore/internal/readctx",
+        "internal/filestore/local",
         "internal/i18nguard",
         "internal/lang",
         "internal/logging",
@@ -897,6 +905,7 @@
         "internal/artifact/artifacttest",
         "internal/authtest",
         "internal/databasetest",
+        "internal/filestore/filestoretest",
         "internal/identity/identitytest",
         "internal/mcp/mcptest",
         "internal/mcp/toolreg/toolregtest",

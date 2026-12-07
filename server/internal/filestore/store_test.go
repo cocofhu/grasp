@@ -31,8 +31,18 @@ func fileDB(t *testing.T) *gorm.DB {
 	return db
 }
 
+func sharedPayloadPath(t *testing.T, root, ref string) string {
+	t.Helper()
+	_, digest, err := filestore.Parse(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(root, "sha256", digest[:2], digest)
+}
+
 func TestStoreImmutableBytesAndValidation(t *testing.T) {
-	s, err := filestore.New(t.TempDir())
+	root := t.TempDir()
+	s, err := filestore.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +72,7 @@ func TestStoreImmutableBytesAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := f.Name()
+	name := sharedPayloadPath(t, root, ref)
 	_ = f.Close()
 	if err = os.WriteFile(name, []byte("corrupt"), 0o600); err != nil {
 		t.Fatal(err)
