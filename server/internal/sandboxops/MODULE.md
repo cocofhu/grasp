@@ -11,5 +11,9 @@ placeholder adoption and active-name update in their existing order. The
 registry calls that service through the operation interface in
 `run_registry.go`.
 
+The Sandbox log endpoint calls `ReadSandboxLog` to read a running workload
+or its archive. The gateway receives the original request context. Sandbox
+owns the record and archive lookup on the existing database connection.
+
 Run the registration contract with
 `go test ./internal/services -run '^TestRunSandboxRegistryAdoptsReservedRow$'`.
