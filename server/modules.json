@@ -831,7 +831,6 @@
         "agentcatalog",
         "artifact",
         "chatcmd",
-        "chatsession",
         "mcp",
         "modelconfig",
         "preview",
@@ -956,6 +955,7 @@
       "tables": [],
       "deps": [
         "agentcatalog",
+        "chatsession",
         "mcp",
         "modelconfig",
         "runtime",
