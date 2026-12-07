@@ -220,7 +220,8 @@
         "internal/handlers",
         "internal/router",
         "internal/artifact/httpapi",
-        "internal/artifact/httpapi/transport"
+        "internal/artifact/httpapi/transport",
+        "internal/workspacechanges/httpapi"
       ],
       "routes": [
         "/",
@@ -622,7 +623,8 @@
         "internal/services/conversation_chain.go",
         "internal/services/effective_caps.go",
         "internal/services/run*.go",
-        "internal/run/attribution"
+        "internal/run/attribution",
+        "internal/run/workspaceowner"
       ],
       "routes": [
         "/api/runs",
@@ -754,7 +756,8 @@
       "summary": "Solo 会话与消息",
       "paths": [
         "internal/services/service_tier.go",
-        "internal/services/solo*.go"
+        "internal/services/solo*.go",
+        "internal/solo/workspaceowner"
       ],
       "routes": [
         "/api/solo/sessions",
@@ -913,6 +916,7 @@
       "summary": "工作区基线、快照与差异数据",
       "paths": [
         "internal/workspacechanges",
+        "internal/workspacechanges/api",
         "internal/workspacechanges/internal/app",
         "internal/workspacechanges/internal/fixture",
         "internal/workspacechanges/internal/legacy",

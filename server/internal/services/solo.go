@@ -20,7 +20,9 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandbox"
+	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
+	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -663,7 +665,7 @@ func (s *SoloService) Delete(ctx context.Context, id, user string) error {
 		if err := tx.Delete(&models.SoloMessage{}, "session_id = ?", id).Error; err != nil {
 			return err
 		}
-		if err := workspacechanges.DeleteOwner(tx, models.WorkspaceChangesSolo, id); err != nil {
+		if err := workspacechanges.Deletion(tx, workspaceowner.Lock).DeleteOwner(ctx, changesapi.SoloOwner, id); err != nil {
 			return err
 		}
 		return tx.Delete(&models.SoloSession{}, "id = ?", id).Error

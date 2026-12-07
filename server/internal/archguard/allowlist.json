@@ -143,7 +143,5 @@
   "workflow -> StateRun": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
   "workflow -> nodereg": "Workflow services still call the engine node registry for graph validation; separate the boundary in #1472.",
   "workspace -> WorkflowDef": "Workspace data initialization still accesses workflow and accounting rows; separate in #1472.",
-  "workspace -> reporting": "Workspace updates currently coordinate token-report cleanup; move cross-module work in #1472.",
-  "workspacechanges -> Run": "Workspace-change bindings still load owner rows directly; formalize module queries in #1471.",
-  "workspacechanges -> SoloSession": "Workspace-change bindings still load owner rows directly; formalize module queries in #1471."
+  "workspace -> reporting": "Workspace updates currently coordinate token-report cleanup; move cross-module work in #1472."
 }

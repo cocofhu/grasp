@@ -1,6 +1,10 @@
 package store
 
-import "time"
+import (
+	"time"
+
+	"github.com/cocofhu/grasp/internal/workspacechanges/api"
+)
 
 type WorkspaceChangeBaseline struct {
 	OwnerKind  workspaceChangeOwnerKind       `gorm:"primaryKey;size:8"`
@@ -12,12 +16,7 @@ type WorkspaceChangeBaseline struct {
 
 func (WorkspaceChangeBaseline) TableName() string { return "workspace_change_baselines" }
 
-type WorkspaceChangeTree struct {
-	Ref    string
-	Head   string
-	Branch string
-	Pack   string `json:"pack,omitempty"`
-}
+type WorkspaceChangeTree = api.Tree
 
 // WorkspaceChangeSnapshot identifies an immutable comparison. Payload bytes
 // are stored separately so listing snapshots never loads file content.

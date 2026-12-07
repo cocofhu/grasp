@@ -15,7 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
+	"github.com/cocofhu/grasp/internal/workspacechanges/workspacechangestest"
 )
 
 func TestWorkflowRecoveryPreparationKeepsSelectedSettingsWithoutRecloning(t *testing.T) {
@@ -131,7 +131,8 @@ func TestReactReplyCapturesWorkspaceBeforeRecoveryReplay(t *testing.T) {
 	if err := db.Create(&models.Run{ID: req.RunID}).Error; err != nil {
 		t.Fatal(err)
 	}
-	h.p.opts.WorkspaceChanges = workspacechanges.New(db, 0)
+	changes := workspacechangestest.NewModule(db)
+	h.p.opts.WorkspaceChanges = changes.Bind
 	req.Repos = []models.SessionRepo{{RepoDirName: "project"}}
 	req.WorkspaceChangeTurnID = "reply"
 	req.WorkspaceChangeIteration = 1
@@ -167,7 +168,7 @@ func TestReactReplyCapturesWorkspaceBeforeRecoveryReplay(t *testing.T) {
 		t.Fatalf("snapshot prompt counts = %v, started at %d with recovery and reply outstanding", captured, before)
 	}
 	scope := workspaceChangeScope(req, saved.Name)
-	view, err := h.p.opts.WorkspaceChanges.List(ctx, scope, saved.Name, req.WorkspaceChangeTurnID, true)
+	view, err := changes.Reader().List(ctx, scope, saved.Name, req.WorkspaceChangeTurnID, true)
 	if err != nil || view.Snapshot == nil || view.Snapshot.Repos[0].FileCount != 1 {
 		t.Fatalf("change after recovery was not archived: %+v (%v)", view, err)
 	}

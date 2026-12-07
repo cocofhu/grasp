@@ -15,8 +15,11 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/internal/models"
+	runowner "github.com/cocofhu/grasp/internal/run/workspaceowner"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	models "github.com/cocofhu/grasp/internal/workspacechanges/internal/legacy"
+	"github.com/cocofhu/grasp/internal/workspacechanges/api"
+	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
 	"gorm.io/gorm"
 )
 
@@ -67,14 +70,14 @@ func TestRunBaselineSurvivesIndependentClone(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
-	scope := Scope{Kind: models.WorkspaceChangesRun, OwnerID: "run-baseline", Workspace: "sandbox-a", NodeID: "build",
-		Repos: []models.SessionRepo{{RepoDirName: repoName}}}
-	if err := db.Create(&models.Run{ID: scope.OwnerID, Repos: scope.Repos, WorkspaceChangesEnabled: true, StartedAt: time.Now()}).Error; err != nil {
+	scope := api.Scope{Kind: api.RunOwner, OwnerID: "run-baseline", Workspace: "sandbox-a", NodeID: "build",
+		Repos: []api.Repo{{RepoDirName: repoName}}}
+	if err := db.Create(&models.Run{ID: scope.OwnerID, Repos: []models.SessionRepo{{RepoDirName: repoName}}, WorkspaceChangesEnabled: true, StartedAt: time.Now()}).Error; err != nil {
 		t.Fatal(err)
 	}
-	service := New(db, 0)
+	service := New(db, 0, testOwners(db))
 	service.Initialize(ctx, &sandbox.Sandbox{WorkspaceDir: first}, scope)
-	var baseline models.WorkspaceChangeBaseline
+	var baseline store.WorkspaceChangeBaseline
 	if err := service.scoped(db, scope).Take(&baseline).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -122,9 +125,9 @@ func TestRunBaselineSurvivesIndependentClone(t *testing.T) {
 		t.Fatalf("turn archive: %+v (%v)", turn, err)
 	}
 	for _, check := range []struct {
-		snapshot *models.WorkspaceChangeSnapshot
+		snapshot *api.Snapshot
 		before   string
-	}{{archived, "original run checkout\n"}, {turn.Snapshot, "unrelated remote checkout\n"}} {
+	}{{snapshotView(archived), "original run checkout\n"}, {turn.Snapshot, "unrelated remote checkout\n"}} {
 		snap := check.snapshot
 		file, err := service.File(ctx, scope.Kind, scope.OwnerID, snap.ID, snap.Repos[0].Files[0].ID)
 		if err != nil || file.Before == nil || file.After == nil || *file.Before != check.before || *file.After != "new work from the second sandbox\n" {
@@ -134,7 +137,9 @@ func TestRunBaselineSurvivesIndependentClone(t *testing.T) {
 	if indexAfter, err := os.ReadFile(indexPath); err != nil || !bytes.Equal(indexBefore, indexAfter) {
 		t.Fatalf("restoring the baseline changed the real index: %v", err)
 	}
-	if err := db.Transaction(func(tx *gorm.DB) error { return DeleteOwner(tx, scope.Kind, scope.OwnerID) }); err != nil {
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		return Deletion(tx, runowner.Lock).DeleteOwner(ctx, scope.Kind, scope.OwnerID)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.collectArchives(ctx); err != nil {

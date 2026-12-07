@@ -93,9 +93,6 @@ const (
 	// soloClientMessage identifies messages handled on a Solo chat socket.
 	soloClientMessageCancel = "cancel"
 
-	// workspaceChangeQueryScope limits a workspace changes request to a single turn.
-	workspaceChangeQueryScopeTurn = "turn"
-
 	// deletionResult is the acknowledgment returned by a resource deletion endpoint.
 	deletionResultDeleted = "deleted"
 )

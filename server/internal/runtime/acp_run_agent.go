@@ -163,7 +163,7 @@ func (c *acpProvider) runAgentOnce(ctx context.Context, req NodeReq, abortSnap u
 		return NodeResult{}, ErrNodeTakenOver
 	}
 	defer func() {
-		c.opts.WorkspaceChanges.Finish(ctx, sb, workspaceChangeScope(req, sb.Name), "", nil, err != nil)
+		c.opts.WorkspaceChanges.For(sb).Finish(ctx, workspaceChangeScope(req, sb.Name), "", nil, err != nil)
 	}()
 	started := time.Now()
 	defer func() { res.Execution = stampedExecution(acp, started) }()

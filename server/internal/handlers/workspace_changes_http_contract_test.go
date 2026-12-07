@@ -17,7 +17,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/services"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
 	"github.com/cocofhu/grasp/internal/workspacechanges/workspacechangestest"
 )
 
@@ -166,8 +165,9 @@ func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 
 func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Changes = workspacechanges.New(hn.db, 0)
-	hn.h.Sbx.SetWorkspaceChanges(hn.h.Changes)
+	module := workspacechangestest.NewModule(hn.db)
+	hn.h.Changes = module.Reader()
+	hn.h.Sbx.SetWorkspaceChanges(module.Bind)
 	hn.h.Solo = services.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
 	seedWorkspaceChangesHTTPContract(t, hn)
 

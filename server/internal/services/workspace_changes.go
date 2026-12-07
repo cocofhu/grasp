@@ -7,17 +7,11 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
+	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"gorm.io/gorm"
 )
 
-func SoloWorkspaceChangeScope(row *models.SoloSession) workspacechanges.Scope {
-	return workspacechanges.Scope{
-		Kind: models.WorkspaceChangesSolo, OwnerID: row.ID, Generation: row.Restarts,
-		Repos: row.Repos,
-	}
-}
-
-func (s *SandboxService) SetWorkspaceChanges(changes *workspacechanges.Service) {
+func (s *SandboxService) SetWorkspaceChanges(changes workspacechanges.BindCapture) {
 	s.changes = changes
 }
 
@@ -27,9 +21,9 @@ func (s *SandboxService) initializeSoloWorkspaceChanges(ctx context.Context, sb 
 	}
 	var row models.SoloSession
 	if s.db.WithContext(ctx).Where("id = ?", sessionID).Take(&row).Error == nil {
-		scope := SoloWorkspaceChangeScope(&row)
+		scope := workspacechanges.SoloScope(row.ID, row.Restarts, row.Repos)
 		scope.Workspace = sb.Name
-		s.changes.Initialize(ctx, sb, scope)
+		s.changes.For(sb).Initialize(ctx, scope)
 	}
 }
 
@@ -37,7 +31,7 @@ func (s *SoloService) beginWorkspaceChanges(ctx context.Context, prep soloTurnPr
 	if s.sbx == nil || s.sbx.changes == nil {
 		return func(bool) {}
 	}
-	scope := SoloWorkspaceChangeScope(prep.row)
+	scope := workspacechanges.SoloScope(prep.row.ID, prep.row.Restarts, prep.row.Repos)
 	if len(scope.Repos) == 0 {
 		return func(bool) {}
 	}
@@ -46,28 +40,28 @@ func (s *SoloService) beginWorkspaceChanges(ctx context.Context, prep soloTurnPr
 		return func(bool) {}
 	}
 	scope.Workspace = sb.Name
-	before := s.sbx.changes.Begin(ctx, sb, scope)
+	before := s.sbx.changes.For(sb).Begin(ctx, scope)
 	return func(interrupted bool) {
-		s.sbx.changes.Finish(ctx, sb, scope, turnID, before, interrupted)
+		s.sbx.changes.For(sb).Finish(ctx, scope, turnID, before, interrupted)
 	}
 }
 
-func (s *SandboxService) changesScope(ctx context.Context, row *models.Sandbox) workspacechanges.Scope {
+func (s *SandboxService) changesScope(ctx context.Context, row *models.Sandbox) changesapi.Scope {
 	switch row.Purpose {
 	case models.SandboxPurposeSolo:
 		var session models.SoloSession
 		if s.db.WithContext(ctx).Where("id = ? AND sandbox_id = ?", row.ThreadID, row.ID).Take(&session).Error == nil {
-			scope := SoloWorkspaceChangeScope(&session)
+			scope := workspacechanges.SoloScope(session.ID, session.Restarts, session.Repos)
 			scope.Workspace = row.Name
 			return scope
 		}
 	case models.SandboxPurposeRun:
 		var run models.Run
 		if s.db.WithContext(ctx).Select("id", "repos").Where("id = ?", row.RunID).Take(&run).Error == nil {
-			return workspacechanges.Scope{Kind: models.WorkspaceChangesRun, OwnerID: row.RunID, Workspace: row.Name, NodeID: row.NodeID, Repos: run.Repos}
+			return workspacechanges.RunScope(row.RunID, row.Name, row.NodeID, 0, run.Repos)
 		}
 	}
-	return workspacechanges.Scope{}
+	return changesapi.Scope{}
 }
 
 func (s *SandboxService) archiveWorkspaceChanges(ctx context.Context, row *models.Sandbox, sb *sandbox.Sandbox) {
@@ -85,14 +79,14 @@ func (s *SandboxService) archiveWorkspaceChanges(ctx context.Context, row *model
 			return
 		}
 	}
-	s.changes.Finish(ctx, sb, scope, "", nil, false)
+	s.changes.For(sb).Finish(ctx, scope, "", nil, false)
 }
 
 // WorkspaceForChanges resolves only workspaces owned by the requested run or
 // Solo session. Looking up or refreshing a snapshot never wakes a sandbox.
-func (s *SandboxService) WorkspaceForChanges(ctx context.Context, scope workspacechanges.Scope, workspace string) (*models.Sandbox, error) {
+func (s *SandboxService) WorkspaceForChanges(ctx context.Context, scope changesapi.Scope, workspace string) (*models.Sandbox, error) {
 	query := s.db.WithContext(ctx).Model(&models.Sandbox{})
-	if scope.Kind == models.WorkspaceChangesSolo {
+	if scope.Kind == changesapi.SoloOwner {
 		query = query.Where("purpose = ? AND thread_id = ?", models.SandboxPurposeSolo, scope.OwnerID)
 		if workspace == "" {
 			var session models.SoloSession
@@ -109,29 +103,29 @@ func (s *SandboxService) WorkspaceForChanges(ctx context.Context, scope workspac
 	switch {
 	case workspace != "":
 		err = query.Where("name = ?", workspace).Take(&row).Error
-	case scope.Kind == models.WorkspaceChangesRun && scope.NodeID != "":
+	case scope.Kind == changesapi.RunOwner && scope.NodeID != "":
 		row, err = runNodeSandboxRow(s.db.WithContext(ctx), scope.OwnerID, scope.NodeID)
 	default:
 		err = query.Order("updated_at DESC").Take(&row).Error
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, workspacechanges.ErrUnavailable
+		return nil, changesapi.ErrUnavailable
 	}
 	return &row, err
 }
 
-func (s *SandboxService) RefreshWorkspaceChanges(ctx context.Context, scope workspacechanges.Scope, workspace string) error {
+func (s *SandboxService) RefreshWorkspaceChanges(ctx context.Context, scope changesapi.Scope, workspace string) error {
 	row, err := s.WorkspaceForChanges(ctx, scope, workspace)
 	if err != nil {
 		return err
 	}
 	if row.Status != models.SandboxStatusRunning || row.CleanupPending {
-		return workspacechanges.ErrUnavailable
+		return changesapi.ErrUnavailable
 	}
 	sb, err := s.soloHandle(ctx, row.ID)
 	if err != nil {
-		return workspacechanges.ErrUnavailable
+		return changesapi.ErrUnavailable
 	}
 	scope.Workspace, scope.NodeID = sb.Name, row.NodeID
-	return s.changes.Refresh(ctx, sb, scope)
+	return s.changes.For(sb).Refresh(ctx, scope)
 }

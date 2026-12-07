@@ -11,8 +11,11 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/internal/models"
+	runowner "github.com/cocofhu/grasp/internal/run/workspaceowner"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	models "github.com/cocofhu/grasp/internal/workspacechanges/internal/legacy"
+	"github.com/cocofhu/grasp/internal/workspacechanges/api"
+	changesstore "github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -28,11 +31,11 @@ func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := Scope{Kind: models.WorkspaceChangesRun, OwnerID: "cleanup-run", Workspace: "sandbox", Repos: []models.SessionRepo{{RepoDirName: "project"}}}
-	if err := db.Create(&models.Run{ID: scope.OwnerID, Repos: scope.Repos, StartedAt: time.Now()}).Error; err != nil {
+	scope := api.Scope{Kind: api.RunOwner, OwnerID: "cleanup-run", Workspace: "sandbox", Repos: []api.Repo{{RepoDirName: "project"}}}
+	if err := db.Create(&models.Run{ID: scope.OwnerID, Repos: []models.SessionRepo{{RepoDirName: "project"}}, StartedAt: time.Now()}).Error; err != nil {
 		t.Fatal(err)
 	}
-	base := models.WorkspaceChangeBaseline{OwnerKind: scope.Kind, OwnerID: scope.OwnerID, Trees: Trees{"project": {Ref: "initial"}}}
+	base := changesstore.WorkspaceChangeBaseline{OwnerKind: models.WorkspaceChangeKind(scope.Kind), OwnerID: scope.OwnerID, Trees: api.Trees{"project": {Ref: "initial"}}}
 	if err := db.Create(&base).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +43,7 @@ func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := New(db, 0)
+	service := New(db, 0, testOwners(db))
 	fixture := new(reviewGitFixture)
 	var refs [][]string
 	for _, value := range []string{"change-one", "change-two", "change-three"} {
@@ -50,10 +53,10 @@ func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
 			t.Fatal(err)
 		}
 		current := make([]string, 4)
-		if err := db.Model(&models.WorkspaceChangeSnapshot{}).Select("repos").Where("id = ?", snapshot.ID).Row().Scan(&current[0]); err != nil {
+		if err := db.Model(&changesstore.WorkspaceChangeSnapshot{}).Select("repos").Where("id = ?", snapshot.ID).Row().Scan(&current[0]); err != nil {
 			t.Fatal(err)
 		}
-		if err := db.Model(&models.WorkspaceChangeContent{}).Select([]string{"patch", "before", "after"}).
+		if err := db.Model(&changesstore.WorkspaceChangeContent{}).Select([]string{"patch", "before", "after"}).
 			Where("snapshot_id = ?", snapshot.ID).Row().Scan(&current[1], &current[2], &current[3]); err != nil {
 			t.Fatal(err)
 		}
@@ -72,7 +75,7 @@ func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
 	// Merely enqueuing a deletion must not remove files if SQL rolls back.
 	rollback := errors.New("fixture rollback")
 	if err := db.Transaction(func(tx *gorm.DB) error {
-		if err := DeleteOwner(tx, scope.Kind, scope.OwnerID); err != nil {
+		if err := Deletion(tx, runowner.Lock).DeleteOwner(ctx, scope.Kind, scope.OwnerID); err != nil {
 			return err
 		}
 		return rollback
@@ -87,7 +90,9 @@ func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
 			assertRef(ref, i > 0)
 		}
 	}
-	if err := db.Transaction(func(tx *gorm.DB) error { return DeleteOwner(tx, scope.Kind, scope.OwnerID) }); err != nil {
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		return Deletion(tx, runowner.Lock).DeleteOwner(ctx, scope.Kind, scope.OwnerID)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.collectArchives(ctx); err != nil {

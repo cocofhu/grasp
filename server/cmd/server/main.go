@@ -38,11 +38,13 @@ import (
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/run/attribution"
+	runowner "github.com/cocofhu/grasp/internal/run/workspaceowner"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	soloowner "github.com/cocofhu/grasp/internal/solo/workspaceowner"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	"github.com/cocofhu/grasp/internal/tokenledger"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
@@ -250,9 +252,13 @@ func main() {
 		}
 		return row.Token
 	}
-	changes := workspacechanges.New(db, cfg.Storage.MaxFileBytes)
+	changes := workspacechanges.New(db, cfg.Storage.MaxFileBytes, workspacechanges.Owners{
+		RunEnabled: func(ctx context.Context, id string) (bool, error) { return runowner.Enabled(ctx, db, id) },
+		LockRun:    runowner.Lock,
+		LockSolo:   soloowner.Lock,
+	})
 	provider := runtime.NewProvider(host, runtime.Options{
-		WorkspaceChanges: changes,
+		WorkspaceChanges: changes.Bind,
 		InstallationID:   installation.Identity,
 		RecordUsage: func(req runtime.NodeReq, result *sandbox.ChatResult, err error) {
 			phase := req.UsagePhase
@@ -443,7 +449,7 @@ func main() {
 		Project:              projectLookup,
 	}, ledgerWriter)
 	sbxSvc.SetCodexLogins(codexLogins)
-	sbxSvc.SetWorkspaceChanges(changes)
+	sbxSvc.SetWorkspaceChanges(changes.Bind)
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox. Older releases could leave active sessions dangling.
 	soloSvc := services.NewSoloService(db, sbxSvc, agentSvc, projectSvc)
@@ -562,7 +568,7 @@ func main() {
 		SharedAgent:         sharedAgentSvc,
 		Dash:                services.NewDashboardService(db, workspaceSvc),
 		Sbx:                 sbxSvc,
-		Changes:             changes,
+		Changes:             changes.Reader(),
 		Preview:             previewSvc,
 		Issues:              issueSvc,
 		Notifications:       notificationSvc,
