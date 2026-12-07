@@ -16,13 +16,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+const artifactDirectoryFallbackFolder = "folder"
+
 // PackRunArtifacts streams a zip of every artifact belonging to the run.
 // GET /api/runs/:id/artifacts/pack — session auth; 404 when the run is missing.
-func (h *Handlers) PackRunArtifacts(c *gin.Context) {
+func (h *artifactRoutes) PackRunArtifacts(c *gin.Context) {
 	runID := c.Param("id")
-	run, ok := h.Runs.Get(runID)
+	run, ok := h.Run(runID)
 	if !ok {
-		writeError(c, errRunNotFound)
+		h.WriteError(c, h.RunNotFound)
 		return
 	}
 
@@ -40,20 +42,20 @@ func (h *Handlers) PackRunArtifacts(c *gin.Context) {
 	// member can still return an error before sending a successful response.
 	archive, err := os.CreateTemp("", "grasp-artifacts-*.zip")
 	if err != nil {
-		writePublicError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil), nil)
+		h.WritePublicError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil), nil)
 		return
 	}
 	defer func() { _ = archive.Close(); _ = os.Remove(archive.Name()) }()
-	arts := h.Arts.ByRun(runID)
+	arts := h.Artifacts().ByRun(runID)
 	err = h.writeRunArtifactsZIP(c, archive, dirName, arts)
 	if err != nil {
 		_ = c.Error(err)
-		writePublicError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil), nil)
+		h.WritePublicError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil), nil)
 		return
 	}
 
 	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", contentDispositionAttachment(downloadName))
+	c.Header("Content-Disposition", h.Attachment(downloadName))
 	if _, err = archive.Seek(0, io.SeekStart); err != nil {
 		_ = c.Error(err)
 		c.Status(http.StatusInternalServerError)
@@ -62,7 +64,7 @@ func (h *Handlers) PackRunArtifacts(c *gin.Context) {
 	http.ServeContent(c.Writer, c.Request, downloadName, run.StartedAt, archive)
 }
 
-func (h *Handlers) writeRunArtifactsZIP(c *gin.Context, dest io.Writer, dir string, arts []models.Artifact) error {
+func (h *artifactRoutes) writeRunArtifactsZIP(c *gin.Context, dest io.Writer, dir string, arts []models.Artifact) error {
 	zw := zip.NewWriter(dest)
 	used := map[string]int{}
 	for _, a := range arts {
@@ -70,7 +72,7 @@ func (h *Handlers) writeRunArtifactsZIP(c *gin.Context, dest io.Writer, dir stri
 			_ = zw.Close()
 			return err
 		}
-		file, err := h.Arts.OpenFile(c.Request.Context(), a.ID, a.Revision)
+		file, err := h.Artifacts().OpenFile(c.Request.Context(), a.ID, a.Revision)
 		if err != nil {
 			_ = zw.Close()
 			return err

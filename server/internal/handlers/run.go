@@ -408,10 +408,6 @@ func (h *Handlers) RunVariables(c *gin.Context) {
 	c.JSON(http.StatusOK, h.Runs.Variables(c.Param("id")))
 }
 
-func (h *Handlers) RunArtifacts(c *gin.Context) {
-	c.JSON(http.StatusOK, h.Arts.ByRun(c.Param("id")))
-}
-
 // writeNodeEventsLiveReadErr returns HTTP 200 with an explicit unavailable marker
 // so browsers do not log Failed to load resource for expected transient bridge
 // failures while a live sandbox is registered. Callers distinguish this from

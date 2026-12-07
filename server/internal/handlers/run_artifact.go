@@ -16,23 +16,23 @@ type runArtifactSaveBody struct {
 
 // SaveRunArtifact stores a human edit of one run artifact (waiting_human with
 // an idle session, or failed). Optional If-Match enables conflict detection.
-func (h *Handlers) SaveRunArtifact(c *gin.Context) {
+func (h *artifactRoutes) SaveRunArtifact(c *gin.Context) {
 	var b runArtifactSaveBody
 	if err := c.ShouldBindJSON(&b); err != nil || b.Content == nil {
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "the request body must be {content}", nil))
+		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "the request body must be {content}", nil))
 		return
 	}
-	actor := h.auditActorFromContext(c)
+	actor := h.Actor(c)
 	username := ""
 	if !actor.Unattributable {
 		username = actor.Username
 	}
 	ifMatch := strings.TrimSpace(c.GetHeader("If-Match"))
-	res, err := h.Eng.SaveRunArtifact(c.Param("id"), c.Param("name"), *b.Content, ifMatch, username)
+	res, err := h.Save(c.Param("id"), c.Param("name"), *b.Content, ifMatch, username)
 	if err != nil {
 		ae, ok := engine.AsArtifactEditError(err)
 		if !ok {
-			writeError(c, err)
+			h.WriteError(c, err)
 			return
 		}
 		extra := gin.H{}
@@ -42,7 +42,7 @@ func (h *Handlers) SaveRunArtifact(c *gin.Context) {
 		if ae.Field != "" {
 			extra["field"] = ae.Field
 		}
-		writeCodedError(c, ae.Err, extra)
+		h.WriteCodedError(c, ae.Err, extra)
 		return
 	}
 	c.Header("ETag", res.ETag)

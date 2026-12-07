@@ -43,7 +43,8 @@
       "context": "产物、预览与工具",
       "summary": "产物记录、版本与交付",
       "paths": [
-        "internal/services/artifact*.go"
+        "internal/services/artifact*.go",
+        "internal/artifact/api"
       ],
       "routes": [
         "/api/artifacts",
@@ -214,7 +215,9 @@
       "summary": "HTTP 路由与 REST、WebSocket 协议适配",
       "paths": [
         "internal/handlers",
-        "internal/router"
+        "internal/router",
+        "internal/artifact/httpapi",
+        "internal/artifact/httpapi/transport"
       ],
       "routes": [
         "/",

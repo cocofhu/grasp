@@ -6,43 +6,52 @@ import (
 	"strconv"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
+const artifactGroupingRun = "run"
+
+type artifactRoutes struct{ transport.Config }
+
+func NewArtifactRoutes(config transport.Config) *artifactRoutes {
+	return &artifactRoutes{config}
+}
+
 // ListArtifacts pages artifacts across the workspace;
 // workflowId narrows to one workflow, session=1 to workflow-less artifacts.
-func (h *Handlers) ListArtifacts(c *gin.Context) {
+func (h *artifactRoutes) ListArtifacts(c *gin.Context) {
 	f := services.ArtifactFilter{
 		WorkflowID: c.Query("workflowId"),
 		Session:    c.Query("session") == "1",
 		Q:          c.Query("q"),
 	}
 	if f.Session && f.WorkflowID != "" {
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.ArtifactFilterConflict, "workflowId and session are mutually exclusive", nil))
+		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ArtifactFilterConflict, "workflowId and session are mutually exclusive", nil))
 		return
 	}
-	pg, ok := parsePagination(c)
+	page, size, ok := h.Page(c)
 	if !ok {
 		return
 	}
 	if c.Query("groupBy") == artifactGroupingRun {
-		arts, total := h.Arts.AllPageByRun(f, pg.Page, pg.PageSize)
-		c.JSON(http.StatusOK, paginatedResponse(arts, int(total), pg.Page, pg.PageSize))
+		arts, total := h.Artifacts().AllPageByRun(f, page, size)
+		c.JSON(http.StatusOK, h.Envelope(arts, int(total), page, size))
 		return
 	}
-	arts, total := h.Arts.AllPage(f, pg.Page, pg.PageSize)
-	c.JSON(http.StatusOK, paginatedResponse(arts, int(total), pg.Page, pg.PageSize))
+	arts, total := h.Artifacts().AllPage(f, page, size)
+	c.JSON(http.StatusOK, h.Envelope(arts, int(total), page, size))
 }
 
 // ArtifactTree returns per-workflow artifact counts for the
 // Artifacts page sidebar.
-func (h *Handlers) ArtifactTree(c *gin.Context) {
-	tree, err := h.Arts.Tree()
+func (h *artifactRoutes) ArtifactTree(c *gin.Context) {
+	tree, err := h.Artifacts().Tree()
 	if err != nil {
-		writeError(c, err)
+		h.WriteError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, tree)
@@ -50,10 +59,10 @@ func (h *Handlers) ArtifactTree(c *gin.Context) {
 
 // ArtifactContent returns a single artifact's full record including its
 // content (the list/run DTOs omit content to stay lightweight).
-func (h *Handlers) ArtifactContent(c *gin.Context) {
-	a, ok := h.Arts.GetByID(c.Param("id"))
+func (h *artifactRoutes) ArtifactContent(c *gin.Context) {
+	a, ok := h.Artifacts().GetByID(c.Param("id"))
 	if !ok {
-		writeError(c, errArtifactRecordNotFound)
+		h.WriteError(c, h.ArtifactNotFound)
 		return
 	}
 
@@ -81,30 +90,30 @@ func (h *Handlers) ArtifactContent(c *gin.Context) {
 }
 
 // ArtifactVersions lists archived snapshots for one artifact (metadata only).
-func (h *Handlers) ArtifactVersions(c *gin.Context) {
-	a, ok := h.Arts.GetByID(c.Param("id"))
+func (h *artifactRoutes) ArtifactVersions(c *gin.Context) {
+	a, ok := h.Artifacts().GetByID(c.Param("id"))
 	if !ok {
-		writeError(c, errArtifactRecordNotFound)
+		h.WriteError(c, h.ArtifactNotFound)
 		return
 	}
-	c.JSON(http.StatusOK, h.Arts.ListVersions(a.ID))
+	c.JSON(http.StatusOK, h.Artifacts().ListVersions(a.ID))
 }
 
 // ArtifactVersionContent returns one archived snapshot including its content.
-func (h *Handlers) ArtifactVersionContent(c *gin.Context) {
-	a, ok := h.Arts.GetByID(c.Param("id"))
+func (h *artifactRoutes) ArtifactVersionContent(c *gin.Context) {
+	a, ok := h.Artifacts().GetByID(c.Param("id"))
 	if !ok {
-		writeError(c, errArtifactRecordNotFound)
+		h.WriteError(c, h.ArtifactNotFound)
 		return
 	}
 	rev, err := strconv.Atoi(c.Param("rev"))
 	if err != nil || rev < 1 {
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.ArtifactRevisionInvalid, "invalid revision", nil))
+		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ArtifactRevisionInvalid, "invalid revision", nil))
 		return
 	}
-	ver, ok := h.Arts.GetVersion(a.ID, rev)
+	ver, ok := h.Artifacts().GetVersion(a.ID, rev)
 	if !ok {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.ArtifactVersionNotFound, "artifact version not found", nil))
+		h.WriteError(c, apperr.New(http.StatusNotFound, apperr.ArtifactVersionNotFound, "artifact version not found", nil))
 		return
 	}
 	if ver.Kind == models.ArtifactKindVideo || ver.Kind == models.ArtifactKindAudio || ver.Kind == models.ArtifactKindPDF || ver.Kind == models.ArtifactKindFile {
@@ -123,21 +132,29 @@ func (h *Handlers) ArtifactVersionContent(c *gin.Context) {
 	})
 }
 
-func (h *Handlers) DownloadArtifact(c *gin.Context) {
-	h.serveArtifactFile(c, true)
+func (h *artifactRoutes) DownloadArtifact(c *gin.Context) {
+	h.ServeFile(c, true)
+}
+
+// ArtifactRaw serves browser media with native Range/HEAD support. Only safe
+// preview types are inline; active documents use the existing isolated preview.
+func (h *artifactRoutes) ArtifactRaw(c *gin.Context) { h.ServeFile(c, false) }
+
+func (h *artifactRoutes) RunArtifacts(c *gin.Context) {
+	c.JSON(http.StatusOK, h.Artifacts().ByRun(c.Param("id")))
 }
 
 // DeleteArtifact hard-deletes one artifact by id. Success is 204 No Content
 // (no body). Missing id → 404; owning run not terminal → 409.
-func (h *Handlers) DeleteArtifact(c *gin.Context) {
-	if err := h.Arts.DeleteByID(c.Param("id")); err != nil {
+func (h *artifactRoutes) DeleteArtifact(c *gin.Context) {
+	if err := h.Artifacts().DeleteByID(c.Param("id")); err != nil {
 		switch {
 		case errors.Is(err, services.ErrArtifactNotFound):
-			writeError(c, errArtifactRecordNotFound)
+			h.WriteError(c, h.ArtifactNotFound)
 		case errors.Is(err, services.ErrArtifactRunNotTerminal):
-			writeErrorStatus(c, http.StatusConflict, err)
+			h.WriteErrorStatus(c, http.StatusConflict, err)
 		default:
-			writeError(c, err)
+			h.WriteError(c, err)
 		}
 		return
 	}
