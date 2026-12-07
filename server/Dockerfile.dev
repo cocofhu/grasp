@@ -2,7 +2,7 @@
 # 生产镜像见 Dockerfile(多阶段构建 + 打进前端产物)。
 #
 # 后端不再直连 Docker:沙箱由 sandbox-gateway 经 REST 创建、数据面走 SSH
-# (server/internal/sandbox/manager.go),因此本镜像不需要 docker CLI / docker.sock。
+# (server/internal/sandboxgw/manager.go),因此本镜像不需要 docker CLI / docker.sock。
 #
 # 运行阶段与生产 Dockerfile 一样需要 node:set_plan / set_root_cause 用
 # mermaidvalidate 调 Mermaid 11.x parse()。只拷贝官方二进制;其 ldd 依赖
