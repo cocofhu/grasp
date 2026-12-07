@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/identity/compat/auth"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/models"
 )

@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/internal/identity/compat/auth"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"

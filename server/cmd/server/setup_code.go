@@ -3,9 +3,9 @@ package main
 import (
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/identity/compat/auth"
 )
 
 func printSetupCode(cfg *config.Config) error {

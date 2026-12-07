@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/internal/identity/compat/auth"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"

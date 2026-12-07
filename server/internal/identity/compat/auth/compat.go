@@ -1,7 +1,7 @@
 // Package auth binds existing authentication callers during the relocation.
 package auth
 
-import implementation "github.com/cocofhu/grasp/internal/auth"
+import implementation "github.com/cocofhu/grasp/internal/identity/internal/authcore"
 
 type (
 	Service    = implementation.Service
