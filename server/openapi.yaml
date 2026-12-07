@@ -186,6 +186,92 @@ paths:
         '400': {$ref: '#/components/responses/SandboxReadFailure'}
         '401': {$ref: '#/components/responses/SandboxReadFailure'}
         '403': {$ref: '#/components/responses/SandboxReadFailure'}
+  /sandboxes/{id}/desktop:
+    get:
+      operationId: getSandboxDesktop
+      tags: [sandbox]
+      summary: Read the desktop state of a running sandbox
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SandboxReadID'}
+      responses:
+        '200':
+          description: Current desktop state. A bundle without desktop status reports browser mode.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxDesktopStatus'}
+        '400': {$ref: '#/components/responses/SandboxReadFailure'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404': {$ref: '#/components/responses/SandboxReadFailure'}
+        '409': {$ref: '#/components/responses/SandboxReadFailure'}
+        '502': {$ref: '#/components/responses/SandboxReadFailure'}
+        '503': {$ref: '#/components/responses/SandboxReadFailure'}
+  /sandboxes/{id}/desktop/control:
+    put:
+      operationId: setSandboxDesktopControl
+      tags: [sandbox]
+      summary: Take or return control of a sandbox desktop
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SandboxReadID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [holder]
+              properties:
+                holder: {type: string, description: Either user or agent after trimming whitespace.}
+                client: {type: string, description: Viewer key scoped to the signed-in user.}
+      responses:
+        '200':
+          description: Desktop state after the control update.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxDesktopStatus'}
+        '400': {$ref: '#/components/responses/SandboxReadFailure'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404': {$ref: '#/components/responses/SandboxReadFailure'}
+        '409': {$ref: '#/components/responses/SandboxReadFailure'}
+        '502': {$ref: '#/components/responses/SandboxReadFailure'}
+        '503': {$ref: '#/components/responses/SandboxReadFailure'}
+  /runs/{id}/nodes/{nodeId}/sandbox:
+    get:
+      operationId: getRunNodeSandbox
+      tags: [sandbox]
+      summary: Observe the sandbox assigned to a run node
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: nodeId, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: The live or provisioning sandbox view, or a confirmed absence.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RunNodeSandboxResult'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+  /runs/{id}/nodes/{nodeId}/sandbox-log:
+    get:
+      operationId: getRunNodeSandboxLog
+      tags: [sandbox]
+      summary: Read the live or archived log of a run node sandbox
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: nodeId, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Logs, a confirmed absence, or a coded log read failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxLogView'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
   /solo/sessions/{id}/references/search:
     get:
       operationId: searchSoloReferences
@@ -6010,6 +6096,26 @@ components:
       required: [status]
       properties:
         status: {type: string, enum: [deleted]}
+    RunNodeSandboxResult:
+      oneOf:
+        - {$ref: '#/components/schemas/SandboxView'}
+        - type: object
+          required: [found]
+          properties:
+            found: {type: boolean, enum: [false]}
+    SandboxDesktopStatus:
+      type: object
+      required: [mode, shellReady, agentActive, holder, apps]
+      properties:
+        mode: {type: string, description: Current bundle mode such as desktop or browser.}
+        shellReady: {type: boolean}
+        agentActive: {type: boolean}
+        holder: {type: string, description: Current desktop controller such as user or agent.}
+        expiresAt: {type: string}
+        fallbackReason: {type: string}
+        apps:
+          type: array
+          items: {type: string}
     SandboxLogView:
       type: object
       required: [content, live, found]

@@ -116,16 +116,7 @@ export interface MCPServer {
   env?: Record<string, string>
 }
 
-/** GET /api/sandboxes/:id/desktop — desktop image shell and control state. */
-export interface DesktopStatus {
-  mode: 'desktop' | 'browser'
-  shellReady: boolean
-  agentActive: boolean
-  holder: 'agent' | 'user'
-  expiresAt?: string
-  fallbackReason?: string
-  apps: string[]
-}
+export type DesktopStatus = components['schemas']['SandboxDesktopStatus']
 
 /** Built-in MCP template (GET /api/mcp-presets); the server is the only definition. */
 export interface MCPPreset {
@@ -439,6 +430,7 @@ export interface TeamBootstrapRequest {
 export type SandboxCapacity = components['schemas']['SandboxCapacity']
 export type SandboxView = components['schemas']['SandboxView']
 export type SandboxLogView = components['schemas']['SandboxLogView']
+export type RunNodeSandboxResult = components['schemas']['RunNodeSandboxResult']
 export type SandboxDestroyResult = components['schemas']['SandboxDestroyResult']
 export type SandboxStopResult = components['schemas']['SandboxStopResult']
 export type SandboxCleanupResult = components['schemas']['SandboxCleanupResult']
