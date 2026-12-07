@@ -1149,6 +1149,45 @@ func TestSoloSandboxCreateFailure(t *testing.T) {
 	}
 }
 
+func TestSandboxOnReadySeesPersistedResidentAndConnectedACP(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	db := newTestDB(t)
+	s := newSandboxService(t, db, &dockerState{acpPort: port})
+	agent, ok := s.skills.Get("agentA")
+	if !ok {
+		t.Fatal("missing resident fixture agent")
+	}
+	row := &models.Sandbox{
+		Name: "grasp-sb-ready", Profile: agent.Name, Purpose: models.SandboxPurposeSolo,
+		ThreadID: "ready-thread", Status: models.SandboxStatusCreating, Token: "test-password",
+	}
+	if err := db.Create(row).Error; err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Destroy(context.Background(), row.ID) })
+	called := false
+	s.startAgentContainer(row.ID, row.Name, row.Profile, row.ThreadID, "ready-run", row.Token, nil, agent, agentContainerExtra{
+		Resident: true,
+		OnReady: func() {
+			called = true
+			var saved models.Sandbox
+			if err := db.First(&saved, row.ID).Error; err != nil || saved.Status != models.SandboxStatusRunning || saved.LastActiveAt == nil {
+				t.Fatalf("resident record at OnReady: status=%q active=%v err=%v", saved.Status, saved.LastActiveAt, err)
+			}
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			live := s.live[row.ID]
+			if live == nil || live.acp == nil || !live.acp.IsConnected() || live.sb == nil || live.sb.Name != saved.Name {
+				t.Fatal("running Sandbox handle and ACP session were not visible at OnReady")
+			}
+		},
+	})
+	if !called {
+		t.Fatal("resident never reached OnReady")
+	}
+}
+
 func TestSandboxHelpers(t *testing.T) {
 	vars := map[string]string{"A": "1", "B": "2"}
 	specs := sandboxops.ResolveAgentMCP([]sandbox.MCPServerSpec{
