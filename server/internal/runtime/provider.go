@@ -17,6 +17,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 )
@@ -437,28 +438,8 @@ type RunAborter interface {
 	AbortRun(runID string)
 }
 
-// RunSandboxInfo describes a per-run node sandbox so it can be recorded in the
-// platform sandbox store and shown in the sandbox UI while the node runs.
-type RunSandboxInfo struct {
-	Name           string
-	Profile        string
-	RunID          string
-	WorkflowID     string
-	WorkflowName   string
-	NodeID         string
-	Host           string
-	ACPPort        int
-	CodeServerPort int
-	RepoURL        string
-	// HomeDir is the host cursor-home dir bind-mounted into the container; the
-	// store keeps it so it can be removed when the sandbox is finally destroyed.
-	HomeDir string
-	// Token is the run-scoped secret also injected as container PASSWORD for
-	// code-server; SandboxProxy uses it for IDE auto-login.
-	Token string
-	// Shared marks the run's shared sandbox.
-	Shared bool
-}
+// RunSandboxInfo carries the Sandbox domain input for a per-run registration.
+type RunSandboxInfo = sandboxapi.RunRegistration
 
 // RunResourceCanceller removes saved environments only on explicit cancellation.
 type RunResourceCanceller interface {
@@ -487,7 +468,7 @@ type RunSandboxBeginner interface {
 
 // ErrSandboxCapacity matches a BeginRunSandbox rejection caused by the shared
 // sandbox limit. The node waits for a free slot instead of failing.
-var ErrSandboxCapacity = errors.New("sandbox capacity full")
+var ErrSandboxCapacity = sandboxapi.ErrCapacity
 
 // RunSandboxRetirer is an optional registry capability: instead of destroying a
 // finished run's node sandbox immediately, keep the container alive and set an

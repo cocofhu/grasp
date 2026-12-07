@@ -86,6 +86,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | `handoff` | 原生会话丢失、续接点失效或上下文被压缩时，把已保存的对话交给新的 Agent 会话。受 Token 预算限制，放不下的部分会明确列出 |
 | `chatcmd` | 平台提供的 Agent 对话命令 |
 | `runtime` | 执行 Agent 节点：按 Agent 配置的 `acpBackend` 选择后端，所有后端共用同一套 ACP 执行链路 |
+| `sandboxops` | 将 Runtime 的工作流沙箱注册和生命周期操作接到 Sandbox 服务 |
 | `mcp` | 内置 `grasp-tool` MCP 服务。每次运行或会话有独立端点和令牌，读写都限定在该运行的命名空间内 |
 | `pagebridge` | 在 Agent 回合与用户预览之间转发页面操作，维护进程内状态。命令只发给发起这一轮的用户 |
 | `soloflow` | `services/sandbox_solo*.go` 中 Solo 专用的沙箱会话编排 |

@@ -36,3 +36,17 @@ func TestSteerSandboxTurn(t *testing.T) {
 		t.Fatalf("switching sandbox = %q", st)
 	}
 }
+
+func TestSwitchingSandboxSkipsItsACPClient(t *testing.T) {
+	const sandboxID = 23
+	svc := &SandboxService{live: map[uint]*liveSandbox{
+		sandboxID: {acp: &sandbox.ACPClient{}, switching: true},
+	}}
+	if svc.SupportsSteer(sandboxID) {
+		t.Fatal("switching sandbox reported steer capability")
+	}
+	status, err := svc.Steer(t.Context(), sandboxID, "fixture", nil)
+	if status != sandbox.SteerNoTurn || err != nil {
+		t.Fatalf("switching sandbox = %q, %v", status, err)
+	}
+}

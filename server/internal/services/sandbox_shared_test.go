@@ -13,14 +13,14 @@ func TestRunNodeSandboxRowSharedFallback(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 
 	own := runtimeInfo("grasp-sb-own")
-	s.RegisterRunSandbox(own)
+	s.RegisterRunRegistration(own)
 	if _, err := runNodeSandboxRow(db, own.RunID, "other"); err == nil {
 		t.Fatal("per-node run fell back to another node's sandbox")
 	}
 
 	shared := runtimeInfo("grasp-sb-shared")
 	shared.RunID, shared.NodeID, shared.Shared = "run-shared", "n2", true
-	s.RegisterRunSandbox(shared)
+	s.RegisterRunRegistration(shared)
 	var row models.Sandbox
 	db.Where("name = ?", shared.Name).First(&row)
 	if !row.Shared || row.NodeID != "n2" {
@@ -39,7 +39,7 @@ func TestRunNodeSandboxRowSharedFallback(t *testing.T) {
 
 	// A later node re-registering moves the row to it (one row per container).
 	shared.NodeID = "n3"
-	s.RegisterRunSandbox(shared)
+	s.RegisterRunRegistration(shared)
 	var n int64
 	db.Model(&models.Sandbox{}).Where("run_id = ?", "run-shared").Count(&n)
 	if n != 1 {

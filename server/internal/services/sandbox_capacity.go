@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/runtime"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -24,7 +24,7 @@ func (e ErrSandboxLimit) Text(l lang.Tag) string {
 	return prompts.Text(l, prompts.ErrorsSandboxLimit, prompts.Args{"Max": e.Max})
 }
 
-func (e ErrSandboxLimit) Is(target error) bool { return target == runtime.ErrSandboxCapacity }
+func (e ErrSandboxLimit) Is(target error) bool { return target == sandboxapi.ErrCapacity }
 
 type SandboxCapacity struct {
 	Used  int `json:"used"`

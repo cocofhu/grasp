@@ -9,7 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/runtime"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/textutil"
 
@@ -22,14 +22,14 @@ import (
 // HTTP 200 with found:false so the browser does not log a failed fetch.
 var ErrSandboxAbsent = errors.New("not found")
 
-// BeginRunSandbox records a per-run node sandbox as "creating" BEFORE the (slow)
+// BeginRunRegistration records a per-run node sandbox as "creating" BEFORE the (slow)
 // gateway provisioning completes, so it shows up in the sandbox list and the
 // node's live log as "starting" instead of a 404 during the cold-start window.
-// The row uses a placeholder name; RegisterRunSandbox later adopts the real
+// The row uses a placeholder name. RegisterRunRegistration later adopts the real
 // gateway id and flips it to "running", or UnregisterRunSandbox removes it on
-// failure. Implements runtime.RunSandboxBeginner. Keyed by run+node so a retry
+// failure. Keyed by run+node so a retry
 // replaces the previous placeholder row.
-func (s *SandboxService) BeginRunSandbox(info runtime.RunSandboxInfo) error {
+func (s *SandboxService) BeginRunRegistration(info sandboxapi.RunRegistration) error {
 	if info.Name == "" {
 		return nil
 	}
@@ -46,13 +46,13 @@ func (s *SandboxService) BeginRunSandbox(info runtime.RunSandboxInfo) error {
 	return nil
 }
 
-// RegisterRunSandbox records a per-run workflow node sandbox so it appears in
-// the sandbox list while the node runs. Implements runtime.SandboxRegistry.
+// RegisterRunRegistration records a per-run workflow node sandbox so it
+// appears in the sandbox list while the node runs.
 // The row is marked active so it cannot be reclaimed during execution.
 // Waiting or finished nodes use the same idle policy as every other purpose. When a "creating" placeholder row was
-// pre-registered (BeginRunSandbox), it is adopted in place: the gateway-assigned
+// pre-registered (BeginRunRegistration), it is adopted in place: the gateway-assigned
 // id replaces the placeholder name and the status flips to "running".
-func (s *SandboxService) RegisterRunSandbox(info runtime.RunSandboxInfo) {
+func (s *SandboxService) RegisterRunRegistration(info sandboxapi.RunRegistration) {
 	if info.Name == "" {
 		return
 	}

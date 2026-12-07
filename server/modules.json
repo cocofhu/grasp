@@ -731,6 +731,7 @@
         "run",
         "runtime",
         "sandbox",
+        "sandboxops",
         "share",
         "solo",
         "soloflow",
@@ -800,6 +801,7 @@
         "mcp",
         "modelconfig",
         "nodereg",
+        "sandbox",
         "workspacechanges"
       ]
     },
@@ -808,6 +810,7 @@
       "context": "沙箱与执行",
       "summary": "沙箱状态、容量、绑定与日志",
       "paths": [
+        "internal/sandbox/api",
         "internal/services/language.go",
         "internal/services/maintenance.go",
         "internal/services/preview_guest.go",
@@ -831,7 +834,6 @@
         "agentcatalog",
         "artifact",
         "chatcmd",
-        "chatsession",
         "mcp",
         "modelconfig",
         "preview",
@@ -854,6 +856,19 @@
       ],
       "tables": [],
       "deps": []
+    },
+    "sandboxops": {
+      "layer": "app",
+      "context": "沙箱与执行",
+      "summary": "共用沙箱生命周期的编排与接线",
+      "paths": [
+        "internal/sandboxops"
+      ],
+      "tables": [],
+      "deps": [
+        "runtime",
+        "sandbox"
+      ]
     },
     "share": {
       "layer": "domain",
@@ -956,6 +971,7 @@
       "tables": [],
       "deps": [
         "agentcatalog",
+        "chatsession",
         "mcp",
         "modelconfig",
         "runtime",

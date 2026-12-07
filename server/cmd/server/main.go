@@ -41,6 +41,7 @@ import (
 	runowner "github.com/cocofhu/grasp/internal/run/workspaceowner"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/share"
@@ -469,7 +470,7 @@ func main() {
 	// Let the exec provider record per-run node sandboxes in the same store so
 	// they show up in the sandbox UI alongside Solo sandboxes.
 	if rr, ok := provider.(runtime.SandboxRegistrar); ok {
-		rr.SetSandboxRegistry(sbxSvc)
+		rr.SetSandboxRegistry(sandboxops.NewRunRegistry(sbxSvc))
 	}
 	if preparer, ok := provider.(runtime.SandboxRecoveryPreparer); ok {
 		sbxSvc.SetRunRecoveryPreparer(preparer)

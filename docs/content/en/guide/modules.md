@@ -76,6 +76,7 @@ The code lives in `server/`: a Go service using Gin for HTTP and GORM for data a
 | `handoff` | Hands a saved dialogue to a new agent session after a lost native session, an invalid resume pointer or a compacted context. Bounded by a token budget; whatever does not fit is named explicitly |
 | `chatcmd` | Platform agent chat commands |
 | `runtime` | Runs agent nodes: picks the backend from the agent's `acpBackend`; all backends share one ACP execution path |
+| `sandboxops` | Connects Runtime's workflow sandbox registration and lifecycle operations to the Sandbox service |
 | `modelrouting` | Tool-independent model connections and bindings. It does not store secrets or run CLIs |
 | `clicatalog`, `opencodecatalog`, `codexoauth` | Model selection helpers: common model lists per CLI, the OpenCode catalog from models.dev, and ChatGPT sign-in and refresh for Codex |
 | `mcp` | The built-in `grasp-tool` MCP server. Each run or session gets its own endpoint and token, and every read and write stays inside that run's namespace |
