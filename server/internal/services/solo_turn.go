@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
@@ -398,12 +399,12 @@ func (c *soloChat) saveTurnResult(turnID string, started time.Time, prep soloTur
 		Execution:  prep.execution,
 		DurationMs: time.Since(started).Milliseconds(),
 	}
-	var deliveries []models.ArtifactDelivery
-	if perr := s.db.Where("session_id = ? AND turn_id = ?", c.id, turnID).Order("created_at,id").Find(&deliveries).Error; perr != nil {
-		log.Warn().Err(perr).Msg("read delivered files")
+	deliveries, deliveryErr := artifact.SoloReads(s.db).SoloDeliveries(s.db.Statement.Context, c.id, turnID)
+	if deliveryErr != nil {
+		log.Warn().Err(deliveryErr).Msg("read delivered files")
 	}
 	for _, file := range deliveries {
-		reply.Files = append(reply.Files, file.ArtifactAttachment)
+		reply.Files = append(reply.Files, artifact.LegacyAttachment(file))
 	}
 	if out.text != "" || len(out.events) > 0 || out.err != nil || len(reply.Files) > 0 || len(out.questions) > 0 || len(out.forms) > 0 {
 		// Delivery owns the placeholder's files. A tool may finish between the

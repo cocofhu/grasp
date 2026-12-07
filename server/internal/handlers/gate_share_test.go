@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -48,8 +49,8 @@ func seedHumanGate(t *testing.T, h *harness, runID, nodeID string, actions []mod
 	h.db.Create(&models.StateRun{
 		RunID: runID, NodeID: nodeID, Iteration: 1, Status: "waiting_human",
 	})
-	h.h.Arts.Save(runID, "visual", "page.html", "html", `<html><body><a href="/api/blobs/abc">x</a><p>ok</p></body></html>`)
-	h.h.Arts.Save(runID, "visual", "clarified_requirement.json", "json", `{"title":"外部一次审批","goals":["g1"],"runId":"should-hide"}`)
+	h.h.Arts.Save(context.Background(), runID, "visual", "page.html", "html", `<html><body><a href="/api/blobs/abc">x</a><p>ok</p></body></html>`)
+	h.h.Arts.Save(context.Background(), runID, "visual", "clarified_requirement.json", "json", `{"title":"外部一次审批","goals":["g1"],"runId":"should-hide"}`)
 }
 
 func parseJSON(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
@@ -694,8 +695,8 @@ func TestGateSharePreviewDoesNotLeakOtherNodeArtifacts(t *testing.T) {
 		Form:        []models.GateField{{Key: "comment", Label: "意见"}},
 		RequestedAt: now,
 	})
-	h.h.Arts.Save(runID, "research", "research.json", "json", `{"title":"LEAK-RESEARCH-TITLE","goals":["secret-goal-xyz"]}`)
-	h.h.Arts.Save(runID, "research", "page.html", "html", `<html><body>LEAK-OTHER-NODE-HTML</body></html>`)
+	h.h.Arts.Save(context.Background(), runID, "research", "research.json", "json", `{"title":"LEAK-RESEARCH-TITLE","goals":["secret-goal-xyz"]}`)
+	h.h.Arts.Save(context.Background(), runID, "research", "page.html", "html", `<html><body>LEAK-OTHER-NODE-HTML</body></html>`)
 
 	created := parseJSON(t, h.do(http.MethodPost, "/api/runs/"+runID+"/nodes/"+nodeID+"/share-link", map[string]any{"permissionPreset": "full", "ttlTier": "24h"}))
 	url, _ := created["url"].(string)

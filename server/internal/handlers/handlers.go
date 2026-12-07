@@ -7,6 +7,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/browser"
@@ -29,7 +30,7 @@ type Handlers struct {
 	WF                  *services.WorkflowService
 	Workspace           *services.WorkspaceService
 	Runs                *services.RunService
-	Arts                *services.ArtifactService
+	Arts                api.Service
 	APIKeys             *services.APIKeyService
 	Agents              *services.AgentService
 	SharedAgent         *services.SharedAgentService

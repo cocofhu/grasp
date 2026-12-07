@@ -63,7 +63,7 @@ func (s *SoloService) prepareReferences(ctx context.Context, row *models.SoloSes
 		case models.ReferenceKindGitHubIssue, models.ReferenceKindGitHubPR, models.ReferenceKindGitHubDiscussion:
 			ref, err = s.prepareGitHubReference(ctx, row, kind, target)
 		case models.ReferenceKindArtifact:
-			ref, err = (&ArtifactService{db: s.db}).prepareArtifactReference(ctx, target, in.Revision)
+			ref, err = s.prepareArtifactReference(ctx, target, in.Revision)
 		default:
 			return nil, soloErrParams(http.StatusBadRequest, apperr.ReferenceKindInvalid, "unsupported reference kind %q",
 				map[string]any{"kind": kind}, kind)
@@ -143,7 +143,7 @@ func (s *SoloService) pinReferences(row *models.SoloSession, refs []models.Messa
 	for i := range out {
 		ref := &out[i]
 		if ref.Kind == models.ReferenceKindArtifact {
-			if _, err := (&ArtifactService{db: s.db}).artifactReferenceRecord(context.Background(), ref.Target); errors.Is(err, gorm.ErrRecordNotFound) {
+			if _, err := s.artifactReferenceRecord(context.Background(), ref.Target); errors.Is(err, gorm.ErrRecordNotFound) {
 				ref.Error = models.ReferenceErrorDeleted
 			}
 			continue

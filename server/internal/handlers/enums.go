@@ -93,14 +93,8 @@ const (
 	// soloClientMessage identifies messages handled on a Solo chat socket.
 	soloClientMessageCancel = "cancel"
 
-	// artifactGrouping selects grouped artifact results from the list endpoint.
-	artifactGroupingRun = "run"
-
 	// workspaceChangeQueryScope limits a workspace changes request to a single turn.
 	workspaceChangeQueryScopeTurn = "turn"
-
-	// artifactDirectoryFallback identifies an empty artifact directory name after sanitization.
-	artifactDirectoryFallbackFolder = "folder"
 
 	// deletionResult is the acknowledgment returned by a resource deletion endpoint.
 	deletionResultDeleted = "deleted"

@@ -35,7 +35,7 @@ func (inflightProvider) RecentTurns(runID string) map[string][]models.AcpEvent {
 func TestRunLlmTranscriptOrdersByStartAndReturnsFullPrompts(t *testing.T) {
 	h := newHarness(t)
 	old := h.h.Eng
-	eng := engine.New(h.db, inflightProvider{}, h.host, h.h.Arts, 5)
+	eng := engine.New(h.db, inflightProvider{}, h.host, h.artifactStore, 5)
 	h.h.Eng = eng
 	t.Cleanup(func() {
 		eng.Close()

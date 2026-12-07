@@ -5,10 +5,11 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/textutil"
 )
 
 func TestEscapeLikeAndInboxHelpers(t *testing.T) {
-	if got := escapeLikePattern(`a%b_c\d`); got == `a%b_c\d` {
+	if got := textutil.EscapeLikePattern(`a%b_c\d`); got == `a%b_c\d` {
 		t.Fatalf("escapeLikePattern unchanged: %q", got)
 	}
 	db := newTestDB(t)

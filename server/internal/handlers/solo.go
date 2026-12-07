@@ -211,14 +211,14 @@ func (h *Handlers) GetSoloResources(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	artifacts := h.Arts.BySession(c.Param("id"))
+	artifacts := h.Arts.BySession(c.Request.Context(), c.Param("id"))
 	var preview *mcp.PreviewPort
 	if sb.RunID != "" {
 		seen := make(map[string]bool, len(artifacts))
 		for _, a := range artifacts {
 			seen[a.ID] = true
 		}
-		for _, a := range h.Arts.ByRun(sb.RunID) {
+		for _, a := range h.Arts.ByRun(c.Request.Context(), sb.RunID) {
 			if !seen[a.ID] {
 				artifacts = append(artifacts, a)
 			}

@@ -1,11 +1,13 @@
 package handlers
 
 import (
+	"context"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -131,7 +133,7 @@ func graphDTO(g models.Graph) gin.H {
 
 // artifactMetaDTO shapes one artifact's metadata for list/run/inbox responses
 // (content is loaded on demand via GET /api/artifacts/:id/content).
-func artifactMetaDTO(a models.Artifact) gin.H {
+func artifactMetaDTO(a api.Artifact) gin.H {
 	rev := a.Revision
 	if rev < 1 {
 		rev = 1
@@ -330,7 +332,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 
 	// artifacts (metadata only — content via /api/artifacts/:id/content)
 	arts := make([]gin.H, 0)
-	for _, a := range h.Arts.ByRun(r.ID) {
+	for _, a := range h.Arts.ByRun(context.Background(), r.ID) {
 		arts = append(arts, artifactMetaDTO(a))
 	}
 

@@ -1,6 +1,4 @@
-// Package services holds query/persistence helpers that sit between the
-// HTTP handlers and the database/engine.
-package services
+package app
 
 import (
 	"context"
@@ -9,9 +7,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact/api"
+	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/textutil"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -32,17 +33,10 @@ func visibleArtifactName(name string) bool {
 
 func excludeHiddenArtifacts(db *gorm.DB, column string) *gorm.DB {
 	match := " NOT LIKE ?"
-	if db.Name() == gormDialectPostgres {
+	if db.Name() == string(config.DatabaseDriverPostgres) {
 		match = ` COLLATE "C" NOT ILIKE ?`
 	}
 	return db.Where(column+" <> ? AND "+column+match, mcp.FeedbackIndexArtifactName, mcp.FeedbackArtifactPrefix+"%")
-}
-
-func escapeLikePattern(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `%`, `\%`)
-	s = strings.ReplaceAll(s, `_`, `\_`)
-	return s
 }
 
 // ArtifactService persists run products and implements mcp.Store so the
@@ -71,6 +65,11 @@ var (
 
 // Save persists (or replaces) an artifact within a run namespace.
 func (s *ArtifactService) Save(runID, nodeID, name, kind, content string) (string, error) {
+	return s.SaveWithContext(context.Background(), runID, nodeID, name, kind, content)
+}
+
+// SaveWithContext updates an artifact while retaining the store transaction's lifetime.
+func (s *ArtifactService) SaveWithContext(ctx context.Context, runID, nodeID, name, kind, content string) (string, error) {
 	var id string
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		if err := lockArtifactNamespace(tx, runID); err != nil {
@@ -78,13 +77,13 @@ func (s *ArtifactService) Save(runID, nodeID, name, kind, content string) (strin
 		}
 		writer := &ArtifactService{db: tx, maxFileBytes: s.maxFileBytes}
 		var err error
-		id, err = writer.save(runID, nodeID, name, models.ArtifactKind(kind), content)
+		id, err = writer.save(ctx, runID, nodeID, name, models.ArtifactKind(kind), content)
 		return err
 	})
 	return id, err
 }
 
-func (s *ArtifactService) save(runID, nodeID, name string, kind models.ArtifactKind, content string) (string, error) {
+func (s *ArtifactService) save(ctx context.Context, runID, nodeID, name string, kind models.ArtifactKind, content string) (string, error) {
 	now := time.Now()
 	// Replace an existing same-named artifact within the run (idempotent writes).
 	var existing models.Artifact
@@ -105,7 +104,7 @@ func (s *ArtifactService) save(runID, nodeID, name string, kind models.ArtifactK
 			if existing.PathRef != "" {
 				ver.Content = existing.PathRef
 			}
-			if err := s.db.WithContext(filestore.WithReferences(context.Background())).Create(&ver).Error; err != nil {
+			if err := s.db.WithContext(filestore.WithSharedReferences(ctx)).Create(&ver).Error; err != nil {
 				return "", err
 			}
 			existing.Revision++
@@ -229,11 +228,7 @@ func (s *ArtifactService) DeleteForRuns(runIDs ...string) error {
 
 // ArtifactFilter scopes artifact list queries. Session selects workflow-less
 // artifacts (Agent test / session runs) and is exclusive with WorkflowID.
-type ArtifactFilter struct {
-	WorkflowID string
-	Session    bool
-	Q          string
-}
+type ArtifactFilter = api.Filter
 
 func (s *ArtifactService) allQuery(f ArtifactFilter) *gorm.DB {
 	query := s.db.Table("artifacts").
@@ -248,10 +243,10 @@ func (s *ArtifactService) allQuery(f ArtifactFilter) *gorm.DB {
 		query = query.Where("artifacts.workflow_id = ?", f.WorkflowID)
 	}
 	if q := strings.TrimSpace(f.Q); q != "" {
-		pattern := "%" + strings.ToLower(escapeLikePattern(q)) + "%"
+		pattern := "%" + strings.ToLower(textutil.EscapeLikePattern(q)) + "%"
 		like := " LIKE ? ESCAPE '\\'"
 		collation := ""
-		if s.db.Name() == gormDialectPostgres {
+		if s.db.Name() == string(config.DatabaseDriverPostgres) {
 			// Keep SQLite's ASCII-only SQL case folding with any database locale.
 			collation = ` COLLATE "C"`
 		}
@@ -330,18 +325,8 @@ func (s *ArtifactService) AllPageByRun(f ArtifactFilter, page, pageSize int) ([]
 }
 
 // ArtifactTreeWorkflow is one workflow bucket of the artifact tree.
-type ArtifactTreeWorkflow struct {
-	WorkflowID   string `json:"workflowId"`
-	WorkflowName string `json:"workflowName"`
-	Count        int64  `json:"count"`
-}
-
-// ArtifactTree is the GET /artifacts/tree payload.
-type ArtifactTree struct {
-	Count        int64                  `json:"count"`
-	Workflows    []ArtifactTreeWorkflow `json:"workflows"`
-	SessionCount int64                  `json:"sessionCount"`
-}
+type ArtifactTreeWorkflow = api.TreeWorkflow
+type ArtifactTree = api.Tree
 
 // Tree aggregates artifact counts per workflow, ordered by workflow name.
 // Workflow-less artifacts are counted in SessionCount.

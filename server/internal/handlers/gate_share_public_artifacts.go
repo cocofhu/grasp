@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -30,7 +31,7 @@ func (h *Handlers) PublicGateArtifacts(c *gin.Context) {
 	}
 	arts := make([]gin.H, 0)
 	if h.Arts != nil {
-		for _, a := range h.Arts.ByRun(lookup.Link.RunID) {
+		for _, a := range h.Arts.ByRun(c.Request.Context(), lookup.Link.RunID) {
 			if a.PrivateFile || mcp.IsFeedbackArtifactName(a.Name) {
 				continue
 			}
@@ -97,7 +98,7 @@ func (h *Handlers) PublicGateArtifactContent(c *gin.Context) {
 		return
 	}
 	// The feedback ledger stays internal; answer as if it did not exist.
-	a, ok := h.Arts.GetRecord(lookup.Link.RunID, name)
+	a, ok := h.Arts.GetRecord(c.Request.Context(), lookup.Link.RunID, name)
 	if !ok || a.PrivateFile || mcp.IsFeedbackArtifactName(a.Name) {
 		writeLegacyError(c, errArtifactRecordNotFound, "not_found", nil)
 		return
@@ -148,7 +149,7 @@ func (h *Handlers) publicReviewShareLookup(c *gin.Context) (*gateshare.LookupRes
 
 // publicArtifactMetaDTO shapes artifact metadata for public review share lists.
 // Content and run-scoped identifiers are omitted (aligned with preview DTO).
-func publicArtifactMetaDTO(a models.Artifact) gin.H {
+func publicArtifactMetaDTO(a api.Artifact) gin.H {
 	rev := a.Revision
 	if rev < 1 {
 		rev = 1

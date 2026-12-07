@@ -30,6 +30,11 @@ func WithReferences(ctx context.Context) context.Context {
 	return context.WithValue(ctx, referenceContextKey{}, true)
 }
 
+// WithSharedReferences allows platform references in the shared payload store.
+func WithSharedReferences(ctx context.Context) context.Context {
+	return WithReferences(context.WithValue(ctx, workspaceArchiveKey{}, ""))
+}
+
 func init() {
 	schema.RegisterSerializer(string(serializerText), payloadSerializer{})
 	schema.RegisterSerializer(string(serializerJSON), payloadSerializer{json: true})

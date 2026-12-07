@@ -81,7 +81,7 @@ func (h *Handlers) SoloEmbedChat(c *gin.Context) {
 
 func (h *Handlers) SoloEmbedArtifacts(c *gin.Context) {
 	runID := c.Param("runId")
-	c.JSON(http.StatusOK, gin.H{"artifacts": h.Arts.ByRunWithContent(runID)})
+	c.JSON(http.StatusOK, gin.H{"artifacts": h.Arts.ByRunWithContent(c.Request.Context(), runID)})
 }
 
 func (h *Handlers) SoloEmbedAttachment(c *gin.Context) {

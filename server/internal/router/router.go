@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/artifact/httpapi"
 	"github.com/cocofhu/grasp/internal/auth/apikey"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/handlers"
@@ -216,9 +217,7 @@ func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Eng
 		api.PATCH("/runs/:id/title", h.UpdateRunTitle)
 		api.PUT("/runs/:id/keep-alive", h.SetRunKeepAlive)
 		api.GET("/runs/:id/variables", h.RunVariables)
-		api.GET("/runs/:id/artifacts", h.RunArtifacts)
-		api.GET("/runs/:id/artifacts/pack", h.PackRunArtifacts)
-		api.PUT("/runs/:id/artifacts/:name", h.SaveRunArtifact)
+		httpapi.RegisterRunArtifacts(api, h.ArtifactRouteConfig())
 		api.GET("/runs/:id/logs/export", h.ExportRunLogs)
 		api.GET("/runs/:id/llm-transcript", h.RunLlmTranscript)
 		api.GET("/runs/:id/nodes/:nodeId/events", h.NodeEvents)
@@ -254,16 +253,7 @@ func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Eng
 		api.GET("/runs/:id/events", h.RunEvents)
 
 		api.GET("/pending-nodes", h.ListGates)
-		api.GET("/artifacts", h.ListArtifacts)
-		api.GET("/artifacts/tree", h.ArtifactTree)
-		api.GET("/artifacts/:id/content", h.ArtifactContent)
-		api.GET("/artifacts/:id/versions", h.ArtifactVersions)
-		api.GET("/artifacts/:id/versions/:rev/content", h.ArtifactVersionContent)
-		api.GET("/artifacts/:id/download", h.DownloadArtifact)
-		api.HEAD("/artifacts/:id/download", h.DownloadArtifact)
-		api.GET("/artifacts/:id/raw", h.ArtifactRaw)
-		api.HEAD("/artifacts/:id/raw", h.ArtifactRaw)
-		api.DELETE("/artifacts/:id", h.DeleteArtifact)
+		httpapi.RegisterArtifactCatalog(api, h.ArtifactRouteConfig())
 		api.GET("/blobs/:id", h.GetBlob)
 		api.HEAD("/blobs/:id", h.GetBlob)
 

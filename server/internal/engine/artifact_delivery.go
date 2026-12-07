@@ -4,13 +4,13 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 // CurrentArtifactTurn supplies platform-owned delivery scope. A run-bound MCP
 // credential cannot choose a conversation, visit, or another user's turn.
-func (e *Engine) CurrentArtifactTurn(runID, nodeID string) (services.ArtifactTurn, error) {
+func (e *Engine) CurrentArtifactTurn(runID, nodeID string) (artifact.Turn, error) {
 	// Visitor chats share the node's MCP run credential. Until delivery has a
 	// per-chat credential, reject ambiguous callers rather than publishing a
 	// visitor's file to the owner's simultaneously active turn.
@@ -23,14 +23,14 @@ func (e *Engine) CurrentArtifactTurn(runID, nodeID string) (services.ArtifactTur
 	})
 	for _, visitor := range visitors {
 		if !visitor.Ready() {
-			return services.ArtifactTurn{}, errors.New("file delivery is unavailable while a shared visitor chat is active")
+			return artifact.Turn{}, errors.New("file delivery is unavailable while a shared visitor chat is active")
 		}
 	}
 	var sr models.StateRun
 	if err := e.db.Select("id", "iteration", "status").Where("run_id = ? AND node_id = ?", runID, nodeID).Order("id desc").First(&sr).Error; err != nil {
-		return services.ArtifactTurn{}, err
+		return artifact.Turn{}, err
 	}
-	turn := services.ArtifactTurn{StateRunID: sr.ID, Iteration: sr.Iteration}
+	turn := artifact.Turn{StateRunID: sr.ID, Iteration: sr.Iteration}
 	if s := e.laneSession(runID, nodeID, ""); s != nil {
 		v := s.View()
 		if v.HasActive && v.Active != nil {
@@ -48,13 +48,13 @@ func (e *Engine) CurrentArtifactTurn(runID, nodeID string) (services.ArtifactTur
 	return turn, errors.New("there is no active conversation turn")
 }
 
-func (e *Engine) ArtifactDelivered(runID, nodeID string, turn services.ArtifactTurn, _ models.ArtifactAttachment) {
+func (e *Engine) ArtifactDelivered(runID, nodeID string, turn artifact.Turn, _ models.ArtifactAttachment) {
 	e.publishDialogue(e.laneDialogueEntry(runID, nodeID, turn.Lane, ""))
 }
 
 func (e *Engine) attachDialogueFiles(st *DialogueState) {
-	var files []models.ArtifactDelivery
-	if e.db.Where("run_id = ? AND node_id = ? AND iteration = ?", st.RunID, st.NodeID, st.Iteration).Order("created_at,id").Find(&files).Error != nil {
+	files, err := artifact.RunReads(e.db).VisitDeliveries(e.db.Statement.Context, st.RunID, st.NodeID, st.Iteration)
+	if err != nil {
 		return
 	}
 	last := map[string]int{}
@@ -78,13 +78,13 @@ func (e *Engine) attachDialogueFiles(st *DialogueState) {
 		}
 		duplicate := false
 		for _, old := range st.Rows[i].Files {
-			if old.ArtifactID == f.ArtifactID && old.Revision == f.Revision {
+			if old.ArtifactID == f.File.ArtifactID && old.Revision == f.File.Revision {
 				duplicate = true
 				break
 			}
 		}
 		if !duplicate {
-			st.Rows[i].Files = append(st.Rows[i].Files, f.ArtifactAttachment)
+			st.Rows[i].Files = append(st.Rows[i].Files, artifact.LegacyAttachment(f.File))
 		}
 		st.Rows[i].Outcome = models.ReplyOutcomeOf(st.Rows[i].ReactMessage)
 		for j := range st.Turns {
@@ -93,4 +93,16 @@ func (e *Engine) attachDialogueFiles(st *DialogueState) {
 			}
 		}
 	}
+}
+
+func (e *Engine) deliveredTurnFiles(runID, nodeID, turnID string) []models.ArtifactAttachment {
+	files, err := artifact.RunReads(e.db).TurnDeliveries(e.db.Statement.Context, runID, nodeID, turnID)
+	if err != nil {
+		return nil
+	}
+	out := make([]models.ArtifactAttachment, len(files))
+	for i, file := range files {
+		out[i] = artifact.LegacyAttachment(file)
+	}
+	return out
 }

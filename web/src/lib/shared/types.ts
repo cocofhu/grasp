@@ -686,20 +686,7 @@ export interface RunArtifactSaveResult {
   changed: boolean
 }
 
-/** One workflow bucket in GET /api/artifacts/tree. */
-export interface ArtifactTreeWorkflow {
-  workflowId: string
-  workflowName: string
-  count: number
-}
-
-/** GET /api/artifacts/tree payload. */
-export interface ArtifactTree {
-  count: number
-  /** Workflow-less artifacts (Agent sessions). */
-  sessionCount: number
-  workflows: ArtifactTreeWorkflow[]
-}
+export type { ArtifactTree, ArtifactTreeWorkflow } from '../api/apiTypes'
 
 export interface ClarifyImage {
   /** Composer-only: never send while a local file is still being read. */

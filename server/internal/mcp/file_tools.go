@@ -6,13 +6,13 @@ import (
 	"errors"
 	"time"
 
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// ArtifactFiles bridges the run-scoped MCP to the platform's sandbox and
-// durable delivery service. The agent never chooses a sandbox or conversation.
+// ArtifactFiles delivers products for a server-selected sandbox and turn.
 type ArtifactFiles interface {
 	Import(context.Context, string, string, string, string) (models.ArtifactAttachment, error)
 	SendFile(context.Context, string, string, string, string, string) (models.ArtifactAttachment, error)
@@ -44,12 +44,12 @@ func (h *Host) runFileTool(runID, token, name string, args map[string]any) (stri
 			return "revision must be positive", true
 		}
 		metadata, ok := h.store.(interface {
-			GetByID(string) (models.Artifact, bool)
+			LookupArtifactByID(string) (artifactapi.Artifact, bool)
 		})
 		if !ok {
 			return "artifact metadata is unavailable", true
 		}
-		a, ok := metadata.GetByID(asString(args["artifact_id"]))
+		a, ok := metadata.LookupArtifactByID(asString(args["artifact_id"]))
 		if !ok || a.RunID != runID || !h.readAllowed(runID, token, a.Name) {
 			return "artifact not found or not readable in current scope", true
 		}

@@ -30,14 +30,17 @@ const (
 	cycleRule    rule = "cycles"
 	tableRule    rule = "tables"
 	lineRule     rule = "package lines"
+	apiWidthRule rule = "api width"
 )
+
+const apiWidthBudget = 40
 
 type finding struct {
 	rule     rule
 	key      string // non-empty only for checks with an allowlist
 	location string
 	detail   string
-	lines    int // package size for the ratcheted line check
+	count    int // observed size for a ratcheted package budget
 }
 
 func (f finding) String() string {
@@ -114,6 +117,7 @@ func inspect(t *testing.T, root string, m manifest, tables []tableInfo, patterns
 	findings = append(findings, m.inspectPackages(root, pkgs, owners, tables)...)
 	findings = append(findings, m.domainCycles()...)
 	findings = append(findings, packageSizes(files)...)
+	findings = append(findings, moduleAPIWidths(root, pkgs)...)
 	return findings
 }
 
@@ -394,9 +398,38 @@ func packageSizes(files []sourceFile) []finding {
 	var findings []finding
 	for _, name := range slices.Sorted(maps.Keys(packages)) {
 		if lines := packages[name]; lines > packageLineBudget {
-			findings = append(findings, finding{rule: lineRule, key: name, location: name, lines: lines,
+			findings = append(findings, finding{rule: lineRule, key: name, location: name, count: lines,
 				detail: fmt.Sprintf("%d non-test lines exceeds the %d-line budget; put new code in a module package",
 					lines, packageLineBudget)})
+		}
+	}
+	return findings
+}
+
+func moduleAPIWidths(root string, pkgs []*packages.Package) []finding {
+	var findings []finding
+	for _, pkg := range pkgs {
+		if len(pkg.GoFiles) == 0 {
+			continue
+		}
+		directory := path.Dir(within(root, pkg.GoFiles[0]))
+		parts := strings.Split(directory, "/")
+		if len(parts) != 3 || parts[0] != "internal" || parts[2] != "api" {
+			continue
+		}
+		count := 0
+		for _, name := range pkg.Types.Scope().Names() {
+			if ast.IsExported(name) {
+				count++
+			}
+		}
+		if count > apiWidthBudget {
+			// Keep the import-path cap distinct from the directory-keyed line cap.
+			findings = append(findings, finding{
+				rule: apiWidthRule, key: pkg.PkgPath, location: directory, count: count,
+				detail: fmt.Sprintf("exports %d package-level names, exceeding the %d-name budget; keep module APIs narrow",
+					count, apiWidthBudget),
+			})
 		}
 	}
 	return findings
@@ -417,15 +450,22 @@ func applyAllowlist(findings []finding, allowlist map[string]string) ([]finding,
 			used[f.key] = true
 		}
 		reason := entry
-		if f.rule == lineRule {
+		budget, unit := 0, ""
+		switch f.rule {
+		case lineRule:
+			budget, unit = packageLineBudget, "line count"
+		case apiWidthRule:
+			budget, unit = apiWidthBudget, "name count"
+		}
+		if budget > 0 {
 			limit, rest, ok := strings.Cut(entry, ":")
 			cap, err := strconv.Atoi(strings.TrimSpace(limit))
-			if !ok || err != nil || cap <= packageLineBudget {
-				f.detail = "write the cap as a line count above the budget, followed by a colon and a reason"
+			if !ok || err != nil || cap <= budget {
+				f.detail = fmt.Sprintf("write the cap as a %s above the budget, followed by a colon and a reason", unit)
 				violations = append(violations, f)
 				continue
 			}
-			if f.lines > cap {
+			if f.count > cap {
 				f.detail += fmt.Sprintf("; recorded cap is %d", cap)
 				violations = append(violations, f)
 			}
@@ -454,7 +494,7 @@ func appendReport(filename string, counts map[rule]int) error {
 	if _, err := fmt.Fprint(f, "\n| Archguard check | Allowlist entries |\n| --- | ---: |\n"); err != nil {
 		return err
 	}
-	for _, key := range []rule{layerRule, cycleRule, tableRule, lineRule} {
+	for _, key := range []rule{layerRule, cycleRule, tableRule, lineRule, apiWidthRule} {
 		if _, err := fmt.Fprintf(f, "| %s | %d |\n", key, counts[key]); err != nil {
 			return err
 		}

@@ -67,7 +67,7 @@ func (h *Handlers) inboxContextGate(c *gin.Context, runID, gateNodeID string, it
 		writeError(c, errRunNotFound)
 		return
 	}
-	arts := h.Arts.ByRun(runID)
+	arts := h.Arts.ByRun(c.Request.Context(), runID)
 	artsDTO := make([]gin.H, 0, len(arts))
 	for _, a := range arts {
 		artsDTO = append(artsDTO, artifactMetaDTO(a))
@@ -143,7 +143,7 @@ func (h *Handlers) inboxContextClarify(c *gin.Context, runID, nodeID string, ite
 		writeError(c, apperr.New(http.StatusNotFound, apperr.DialogueNotFound, "The conversation for this node and visit was not found", nil))
 		return
 	}
-	arts := h.Arts.ByRun(runID)
+	arts := h.Arts.ByRun(c.Request.Context(), runID)
 	artsDTO := make([]gin.H, 0, len(arts))
 	for _, a := range arts {
 		artsDTO = append(artsDTO, artifactMetaDTO(a))

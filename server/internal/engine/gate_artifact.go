@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -45,8 +47,8 @@ func (e *Engine) ListGatePrimaryProducts(runID, gateNodeID string) ([]gatenode.G
 	produces := collectUpstreamProduces(c, node)
 	items := gatenode.GatePrimaryProducts(node, produces)
 	for i := range items {
-		if a, ok := e.artifactMeta(runID, items[i].Name); ok && strings.TrimSpace(string(a.Kind)) != "" {
-			items[i].Kind = a.Kind
+		if a, ok := e.artifactMeta(runID, items[i].Name); ok && strings.TrimSpace(a.Kind) != "" {
+			items[i].Kind = models.ArtifactKind(a.Kind)
 		}
 		items[i].Readonly = gatenode.IsReadonlyArtifactKind(items[i].Kind)
 	}
@@ -79,7 +81,7 @@ func (e *Engine) SaveGateArtifact(runID, gateNodeID, name, content, ifMatch stri
 
 	storeKind := models.ArtifactKindUnset
 	if a, ok := e.artifactMeta(runID, name); ok {
-		storeKind = a.Kind
+		storeKind = models.ArtifactKind(a.Kind)
 	}
 	if gatenode.IsNonTextPrimary(name, storeKind) {
 		return nil, errArtifactReadonly(name)
@@ -244,12 +246,8 @@ func (e *Engine) syncUpstreamOutputs(c *execCtx, gate *models.Gate, gateNode *mo
 	c.nodeOutputs[upNodeID] = outs
 }
 
-func (e *Engine) artifactMeta(runID, name string) (models.Artifact, bool) {
-	var a models.Artifact
-	if err := e.db.Where("run_id = ? AND name = ?", runID, name).First(&a).Error; err != nil {
-		return a, false
-	}
-	return a, true
+func (e *Engine) artifactMeta(runID, name string) (api.Artifact, bool) {
+	return artifact.RunReads(e.db).RunRecord(e.db.Statement.Context, runID, name)
 }
 
 func artifactETag(content string, size int) string {

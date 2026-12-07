@@ -1,6 +1,7 @@
 package handlers_test
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -50,8 +51,8 @@ func seedInboxReview(t *testing.T, h *harness, runID, nodeID string, withArtifac
 		RequestedAt: now,
 	})
 	if withArtifact {
-		h.h.Arts.Save(runID, nodeID, "research.json", "json", `{"title":"调研摘要","goals":["g1"],"runId":"should-hide"}`)
-		h.h.Arts.Save(runID, "other", "page.html", "html", `<html><body>LEAK-OTHER</body></html>`)
+		h.h.Arts.Save(context.Background(), runID, nodeID, "research.json", "json", `{"title":"调研摘要","goals":["g1"],"runId":"should-hide"}`)
+		h.h.Arts.Save(context.Background(), runID, "other", "page.html", "html", `<html><body>LEAK-OTHER</body></html>`)
 	}
 }
 
@@ -247,7 +248,7 @@ func TestReviewShareValidationFailureDoesNotBurnLink(t *testing.T) {
 		t.Fatalf("link burned after validation failure: %s", prev.Body.String())
 	}
 
-	h.h.Arts.Save("run-rev-val", "research1", "research.json", "json", `{"title":"调研摘要","goals":["g1"]}`)
+	h.h.Arts.Save(context.Background(), "run-rev-val", "research1", "research.json", "json", `{"title":"调研摘要","goals":["g1"]}`)
 	nonce2 := publicPreviewNonce(t, h, token)
 	dec2 := h.doPublic(http.MethodPost, "/public/approvals/decide", map[string]any{
 		"token": token, "action": "confirm", "nonce": nonce2,
@@ -578,7 +579,7 @@ func TestReviewSharePublicArtifactsListAndContent(t *testing.T) {
 	seedInboxReview(t, h, "run-rev-arts", "research1", true)
 	feedbackNames := []string{"feedback.clarify.research1.r1.json", "feedback_index.json"}
 	for _, name := range feedbackNames {
-		h.h.Arts.Save("run-rev-arts", "research1", name, "json", `{"reviewer":"FEEDBACK-LEAK"}`)
+		h.h.Arts.Save(context.Background(), "run-rev-arts", "research1", name, "json", `{"reviewer":"FEEDBACK-LEAK"}`)
 	}
 
 	created := parseJSON(t, h.do(http.MethodPost, "/api/runs/run-rev-arts/nodes/research1/share-link", map[string]any{"permissionPreset": "full", "ttlTier": "24h"}))

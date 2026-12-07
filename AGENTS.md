@@ -127,6 +127,7 @@ Working directory: `web/` (Node 24).
 ```bash
 cd web
 npm ci --no-audit --no-fund
+npm run check:openapi
 npm run lint
 npx vue-tsc --noEmit
 npm test -- --coverage
@@ -392,7 +393,7 @@ not a substitute for these gates.
     entry must say why it stays and which issue removes it. Put new code in the
     module that owns its tables, and register a new package or table in
     `modules.json` in the same PR. See "Where new behavior goes" in
-    `docs/content/guide/modules.md`.
+    `docs/content/guide/modules.md`. A module api package exports at most 40 names.
 11. **Engineering gates** — Refactors must not change behavior: JSON snapshots,
     the database schema snapshot and test assertions stay the same, and `move:`
     commits contain only renames and import changes. Never add the

@@ -108,15 +108,29 @@ func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
 	if download.Code != http.StatusOK || download.Body.String() != "first version" {
 		t.Fatalf("download: %d %s", download.Code, download.Body)
 	}
+	byteRange := hn.doPublic(http.MethodGet, base+"/references/"+refs[0].ID, nil, map[string]string{
+		"Authorization": auth["Authorization"], "Range": "bytes=0-4",
+	})
+	if byteRange.Code != http.StatusPartialContent || byteRange.Body.String() != "first" ||
+		byteRange.Header().Get("Content-Range") != "bytes 0-4/13" ||
+		byteRange.Header().Get("Content-Disposition") != "attachment; filename=design.md" ||
+		byteRange.Header().Get("Content-Type") != "text/markdown" ||
+		byteRange.Header().Get("ETag") == "" || byteRange.Header().Get("ETag") != download.Header().Get("ETag") {
+		t.Fatalf("reference range: %d %s %v", byteRange.Code, byteRange.Body, byteRange.Header())
+	}
 	if res := hn.doPublic(http.MethodGet, base+"/references/"+file.ID, nil, auth); res.Code != http.StatusNotFound {
 		t.Fatalf("raw artifact ID accepted: %d", res.Code)
 	}
 	if res := hn.doPublic(http.MethodGet, base+"/references/"+refs[0].ID, nil, nil); res.Code != http.StatusUnauthorized {
 		t.Fatalf("missing token accepted: %d", res.Code)
+	} else {
+		requireArtifactContract(t, res, "mcp_missing_token", http.StatusUnauthorized)
 	}
 	otherAuth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "unrelated")}
 	if res := hn.doPublic(http.MethodGet, "/mcp/runs/unrelated/references/"+refs[0].ID, nil, otherAuth); res.Code != http.StatusNotFound {
 		t.Fatalf("unrelated run resolved the reference: %d", res.Code)
+	} else {
+		requireArtifactContract(t, res, "file_missing_revision", http.StatusNotFound)
 	}
 }
 

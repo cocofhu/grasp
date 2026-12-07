@@ -17,7 +17,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -911,7 +910,7 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 		agentMsg.FailureKind = models.ReplyFailureInterrupted
 	}
 	sealReplyOutcome(&agentMsg, t.Err)
-	agentMsg.Files = services.ArtifactTurnFiles(e.db, s.runID, s.producerID, item.ID)
+	agentMsg.Files = e.deliveredTurnFiles(s.runID, s.producerID, item.ID)
 	agentMsg.Outcome = models.ReplyOutcomeOf(agentMsg)
 	conv.Messages = append(conv.Messages, agentMsg)
 	e.rememberTurnRoute(&conv, &req, t)
@@ -1071,7 +1070,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 		agentMsg.FailureKind = models.ReplyFailureInterrupted
 	}
 	sealReplyOutcome(&agentMsg, t.Err)
-	agentMsg.Files = services.ArtifactTurnFiles(e.db, s.runID, s.producerID, item.ID)
+	agentMsg.Files = e.deliveredTurnFiles(s.runID, s.producerID, item.ID)
 	agentMsg.Outcome = models.ReplyOutcomeOf(agentMsg)
 	conv.Messages = append(conv.Messages, agentMsg)
 	e.rememberTurnRoute(&conv, &req, t)

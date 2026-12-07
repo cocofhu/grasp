@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -83,7 +84,7 @@ func TestClarifySlimNodeIDs(t *testing.T) {
 			"prompt": `see {{nodes.research.outputs.research}} and artifact("plan.json")`,
 		},
 	}
-	arts := []models.Artifact{{Name: "plan.json", NodeID: "plan"}}
+	arts := []api.Artifact{{Name: "plan.json", NodeID: "plan"}}
 	ids = ClarifySlimNodeIDs(react, "react", arts)
 	want := map[string]bool{"react": true, "research": true, "plan": true}
 	if len(ids) != 3 {
