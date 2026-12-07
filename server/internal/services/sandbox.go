@@ -149,46 +149,6 @@ type SandboxView struct {
 	EndpointTransport string            `json:"endpointTransport,omitempty"`
 }
 
-// NewSandboxService builds the service.
-func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, host *mcp.Host, opts SandboxOptions, ledger ledgerapi.Writer) *SandboxService {
-	if opts.IdleTTL <= 0 {
-		opts.IdleTTL = 6 * time.Hour
-	}
-	if opts.Max <= 0 {
-		opts.Max = 15
-	}
-	s := &SandboxService{
-		db: db, mgr: mgr, skills: skills, host: host, ledger: ledger,
-		shared:               opts.SharedAgent,
-		profilesRoot:         opts.ProfilesRoot,
-		mcpEndpoint:          opts.MCPEndpoint,
-		env:                  opts.Env,
-		credentialReferences: opts.CredentialReferences,
-		modelBinding:         opts.ModelBinding,
-		selectedCredential:   opts.SelectedCredential,
-		gitCredential:        opts.GitCredential,
-		project:              opts.Project,
-		live:                 map[uint]*liveSandbox{},
-		runActive:            map[string]bool{},
-		runTasks:             map[string]int{},
-		modelActive:          map[uint]time.Time{},
-		memoryTrims:          map[uint]*memoryTrimState{},
-		memoryTrim:           opts.MemoryTrim,
-		recoveryKinds:        map[uint]models.SandboxRecoveryKind{},
-	}
-	s.idleTTL.Store(int64(opts.IdleTTL))
-	s.max.Store(int64(opts.Max))
-	s.backupKeep.Store(1)
-	if host != nil {
-		var agents AgentGetter
-		if skills != nil {
-			agents = skills
-		}
-		host.AddScopeSource(SandboxScopes(db, agents))
-	}
-	return s
-}
-
 // SetSharedAgent wires the shared workspace files and ordinary defaults.
 func (s *SandboxService) SetSharedAgent(shared *SharedAgentService) {
 	if s == nil {

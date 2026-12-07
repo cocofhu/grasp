@@ -343,16 +343,6 @@ func (s *SandboxService) cleanupFailure(id uint, err error, workloadReleased boo
 	return errors.Join(err, s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(updates).Error)
 }
 
-// releaseSandboxScope frees the host's in-memory state for a namespace a Solo
-// sandbox owns once its row is gone. Workflow run namespaces belong to the
-// engine and are never released here.
-func (s *SandboxService) releaseSandboxScope(purpose models.SandboxPurpose, runID, reason string) {
-	if s.host == nil || runID == "" || purpose != models.SandboxPurposeSolo {
-		return
-	}
-	s.host.ReleaseRun(runID, reason)
-}
-
 // CleanupIdle saves and releases all currently idle environments.
 func (s *SandboxService) CleanupIdle(ctx context.Context) (destroyed, skipped int) {
 	var rows []models.Sandbox
