@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
+	models "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"github.com/gin-gonic/gin"
 )
 

@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	models "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"

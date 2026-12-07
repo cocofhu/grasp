@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/models"
+	models "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )

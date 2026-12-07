@@ -11,7 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
+	models "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"golang.org/x/crypto/ssh"
 )
 

@@ -28,6 +28,7 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/handlers"
+	identityschema "github.com/cocofhu/grasp/internal/identity/schema"
 	"github.com/cocofhu/grasp/internal/logging"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -101,13 +102,13 @@ func main() {
 	if !cfg.SoloBackup.S3.Enabled() {
 		freshDirs = append(freshDirs, cfg.SoloBackup.LocalDir)
 	}
-	db, err := database.NewSchema(serverschema.Tables()).OpenWithFiles(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), freshDirs...)
+	db, err := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation).OpenWithFiles(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), freshDirs...)
 	if err != nil {
 		log.Fatal().Err(err).Msg("open database failed")
 	}
 	defer func() { _ = database.Close(db) }()
-	var installation models.Installation
-	if err := db.Take(&installation, models.InstallationRowID).Error; err != nil || installation.Identity == "" {
+	installationID, err := identityschema.InstallationIdentity(db)
+	if err != nil || installationID == "" {
 		log.Fatal().Err(err).Msg("load Grasp installation identity")
 	}
 	sbxGateway, err := sandbox.NewConfiguredGatewayClient(cfg.Sandbox)
@@ -260,7 +261,7 @@ func main() {
 	})
 	provider := runtime.NewProvider(host, runtime.Options{
 		WorkspaceChanges: changes.Bind,
-		InstallationID:   installation.Identity,
+		InstallationID:   installationID,
 		RecordUsage: func(req runtime.NodeReq, result *sandbox.ChatResult, err error) {
 			phase := req.UsagePhase
 			if phase == models.TokenLedgerPhaseUnset {
@@ -421,7 +422,7 @@ func main() {
 	})
 	eng.SetAgents(agentSvc)
 	sbxMgr := sandbox.NewManager(sbxGateway, sandbox.ManagerOptions{
-		InstallationID:    installation.Identity,
+		InstallationID:    installationID,
 		WorkspaceDir:      "/root/workspace",
 		InstallHelpers:    true,
 		InjectStore:       injectStore,

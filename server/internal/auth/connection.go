@@ -7,7 +7,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	models "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	"gorm.io/gorm"

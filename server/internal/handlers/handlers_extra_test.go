@@ -11,6 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/config"
+	identityrows "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/shutdown"
@@ -38,7 +39,7 @@ func TestSettingsAndLiveEndpoints(t *testing.T) {
 	}); w.Code != http.StatusForbidden {
 		t.Fatalf("non-admin brand update: %d %s", w.Code, w.Body)
 	}
-	if err := h.db.Model(&models.Account{}).Where("username = ?", "admin").Update("is_admin", true).Error; err != nil {
+	if err := h.db.Model(&identityrows.Account{}).Where("username = ?", "admin").Update("is_admin", true).Error; err != nil {
 		t.Fatal(err)
 	}
 	if w := h.do("PUT", "/api/settings", map[string]any{

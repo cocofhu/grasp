@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	identityrows "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -28,7 +29,7 @@ func setupNotificationHandler(t *testing.T) (*gin.Engine, *gorm.DB) {
 		&models.NotificationRead{},
 		&models.NotificationBaseline{},
 		&models.Run{},
-		&models.Session{},
+		&identityrows.Session{},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -36,15 +37,15 @@ func setupNotificationHandler(t *testing.T) (*gin.Engine, *gorm.DB) {
 	h := &Handlers{Notifications: svc}
 	r := gin.New()
 	r.GET("/api/notifications", func(c *gin.Context) {
-		c.Set("auth_session", &models.Session{Username: c.GetHeader("X-Test-User")})
+		c.Set("auth_session", &identityrows.Session{Username: c.GetHeader("X-Test-User")})
 		h.ListNotifications(c)
 	})
 	r.POST("/api/notifications/read", func(c *gin.Context) {
-		c.Set("auth_session", &models.Session{Username: c.GetHeader("X-Test-User")})
+		c.Set("auth_session", &identityrows.Session{Username: c.GetHeader("X-Test-User")})
 		h.MarkNotificationRead(c)
 	})
 	r.POST("/api/notifications/read-all", func(c *gin.Context) {
-		c.Set("auth_session", &models.Session{Username: c.GetHeader("X-Test-User")})
+		c.Set("auth_session", &identityrows.Session{Username: c.GetHeader("X-Test-User")})
 		h.MarkAllNotificationsRead(c)
 	})
 	return r, db

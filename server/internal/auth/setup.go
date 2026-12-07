@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	models "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"gorm.io/gorm"
 )
 

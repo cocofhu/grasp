@@ -2,8 +2,6 @@ package models
 
 import "time"
 
-const InstallationRowID = 1
-
 // Installation is the persistent identity and first-run state of a Grasp database.
 type Installation struct {
 	ID              uint   `gorm:"primaryKey;autoIncrement:false"`
@@ -13,6 +11,8 @@ type Installation struct {
 	SetupExpiresAt  *time.Time
 	AccountRevision uint64 `gorm:"not null;default:0"`
 }
+
+func (Installation) TableName() string { return "installations" }
 
 // Account is a workspace identity. Username is immutable, including when disabled.
 type Account struct {
@@ -24,3 +24,5 @@ type Account struct {
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 }
+
+func (Account) TableName() string { return "accounts" }

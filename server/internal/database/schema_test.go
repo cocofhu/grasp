@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
+	identityschema "github.com/cocofhu/grasp/internal/identity/schema"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"gorm.io/gorm"
@@ -55,12 +56,12 @@ func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 				return
 			}
 			defer func() { _ = Close(db) }()
-			var installation models.Installation
-			if err := db.Take(&installation, models.InstallationRowID).Error; err != nil {
+			identity, err := identityschema.InstallationIdentity(db)
+			if err != nil {
 				t.Error(err)
 				return
 			}
-			ids <- installation.Identity
+			ids <- identity
 		})
 	}
 	workers.Wait()
@@ -75,8 +76,7 @@ func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = Close(db) }()
-	var installation models.Installation
-	if err := db.Take(&installation, models.InstallationRowID).Error; err != nil || installation.Identity != first {
+	if identity, err := identityschema.InstallationIdentity(db); err != nil || identity != first {
 		t.Fatalf("installation did not survive reopening: %v", err)
 	}
 }
@@ -126,7 +126,8 @@ func TestPendingBaselineCanResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = Close(db) }()
-	if err := db.Migrator().CreateTable(&schemaBaseline{}, &models.Installation{}); err != nil {
+	identityTables, _ := identityschema.Tables()
+	if err := db.Migrator().CreateTable(&schemaBaseline{}, identityTables[0]); err != nil {
 		t.Fatal(err)
 	}
 	if err := withSchemaLock(db, func(tx *gorm.DB) error { return testSchema.initializeSchema(tx, nil) }); err != nil {

@@ -965,28 +965,6 @@ type SandboxLog struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// Session is a server-side login session bound to an account revision.
-type Session struct {
-	ID             string    `gorm:"size:64;primaryKey" json:"-"` // Digest of the bearer token.
-	Username       string    `gorm:"size:32;not null;index" json:"username"`
-	AccountVersion uint64    `gorm:"not null" json:"-"`
-	ExpiresAt      time.Time `gorm:"not null;index" json:"expiresAt"`
-	CreatedAt      time.Time `json:"createdAt"`
-}
-
-// WorkflowAPIKey is a per-workflow external API credential. Plaintext is shown
-// only once at creation; only KeyHash is persisted (bcrypt). Revoked keys
-// (RevokedAt set) are rejected immediately.
-type WorkflowAPIKey struct {
-	ID         string     `gorm:"primaryKey" json:"id"`
-	WorkflowID string     `gorm:"index" json:"workflowId"`
-	Name       string     `json:"name"`
-	KeyPrefix  string     `json:"keyPrefix"` // masked display suffix (last 4 chars)
-	KeyHash    string     `json:"-"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	RevokedAt  *time.Time `json:"revokedAt,omitempty"`
-}
-
 // Setting is a single UI-editable platform knob (key/value), forming a DB
 // override layer above the read-only config file. Value is a JSON-encoded
 // scalar so ints/bools/strings share one table. Only a small fixed set of keys
@@ -1048,13 +1026,13 @@ type PreviewIssue struct {
 }
 
 // AllModels lists all tables in their original migration order.
-func AllModels(ledgerTables, workspaceChangeTables, shareTables []any) []any {
+func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables, sshKeyTables []any) []any {
 	return slices.Concat([]any{
 		&Workspace{},
 		&WorkflowDef{}, &WorkflowVersion{}, &Run{}, &StateRun{},
 		&RunVariable{}, &Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{}, &Gate{}, &ReactConversation{}, &RunReference{},
-		&Sandbox{}, &SandboxLog{}, &Setting{}, &Installation{}, &Account{}, &Session{}, &WorkflowAPIKey{},
-	}, workspaceChangeTables, []any{
+		&Sandbox{}, &SandboxLog{}, &Setting{},
+	}, identityTables, workspaceChangeTables, []any{
 		&RunPreviewPort{}, &PreviewIssue{},
 		&AuditEvent{},
 		&Credential{},
@@ -1067,8 +1045,7 @@ func AllModels(ledgerTables, workspaceChangeTables, shareTables []any) []any {
 	}, ledgerTables, []any{
 		&Project{}, &SoloSession{}, &SoloMessage{},
 		&ChatPendingTurn{},
-		&UserSSHKey{},
-	})
+	}, sshKeyTables)
 }
 
 // WorkspaceID is the primary key of the singleton workspace row.

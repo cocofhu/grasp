@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	identityrows "github.com/cocofhu/grasp/internal/identity/compatrows"
 	"github.com/cocofhu/grasp/internal/models"
-
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -23,7 +23,7 @@ func NewAPIKeyService(db *gorm.DB) *APIKeyService { return &APIKeyService{db: db
 
 // CreateResult holds the one-time plaintext key returned at creation.
 type CreateAPIKeyResult struct {
-	Key       models.WorkflowAPIKey
+	Key       identityrows.WorkflowAPIKey
 	Plaintext string
 }
 
@@ -49,7 +49,7 @@ func (s *APIKeyService) Create(workflowID, name string) (CreateAPIKeyResult, err
 	if len(plain) > 4 {
 		prefix = "cf_wf_" + strings.Repeat("•", 16) + plain[len(plain)-4:]
 	}
-	key := models.WorkflowAPIKey{
+	key := identityrows.WorkflowAPIKey{
 		ID:         "key-" + uuid.NewString()[:8],
 		WorkflowID: workflowID,
 		Name:       name,
@@ -64,8 +64,8 @@ func (s *APIKeyService) Create(workflowID, name string) (CreateAPIKeyResult, err
 }
 
 // List returns active (non-revoked) keys for a workflow, newest first.
-func (s *APIKeyService) List(workflowID string) []models.WorkflowAPIKey {
-	var keys []models.WorkflowAPIKey
+func (s *APIKeyService) List(workflowID string) []identityrows.WorkflowAPIKey {
+	var keys []identityrows.WorkflowAPIKey
 	s.db.Where("workflow_id = ? AND revoked_at IS NULL", workflowID).
 		Order("created_at desc").Find(&keys)
 	return keys
@@ -74,7 +74,7 @@ func (s *APIKeyService) List(workflowID string) []models.WorkflowAPIKey {
 // Revoke marks a key as revoked. Returns false when not found or already revoked.
 func (s *APIKeyService) Revoke(workflowID, keyID string) bool {
 	now := time.Now()
-	res := s.db.Model(&models.WorkflowAPIKey{}).
+	res := s.db.Model(&identityrows.WorkflowAPIKey{}).
 		Where("id = ? AND workflow_id = ? AND revoked_at IS NULL", keyID, workflowID).
 		Update("revoked_at", now)
 	return res.RowsAffected > 0
@@ -87,7 +87,7 @@ func (s *APIKeyService) ValidateBearer(plain string) (workflowID string, ok bool
 	if plain == "" || !strings.HasPrefix(plain, "cf_wf_") {
 		return "", false
 	}
-	var keys []models.WorkflowAPIKey
+	var keys []identityrows.WorkflowAPIKey
 	s.db.Where("revoked_at IS NULL").Find(&keys)
 	for _, k := range keys {
 		if bcrypt.CompareHashAndPassword([]byte(k.KeyHash), []byte(plain)) == nil {

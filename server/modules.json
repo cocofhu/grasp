@@ -271,6 +271,12 @@
       "paths": [
         "internal/auth",
         "internal/auth/apikey",
+        "internal/identity/compat/auth",
+        "internal/identity/compatrows",
+        "internal/identity/fixtures",
+        "internal/identity/internal/authcore",
+        "internal/identity/internal/store",
+        "internal/identity/schema",
         "internal/services/apikey.go",
         "internal/services/ssh_keys.go"
       ],

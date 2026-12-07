@@ -10,6 +10,7 @@ cd "$ROOT"
 COVER="$(mktemp)"; trap 'rm -f "$COVER"' EXIT
 PKGS=(
   ./internal/auth/...
+  ./internal/identity/internal/authcore
   ./internal/config
   ./internal/crypto
   ./internal/textutil
