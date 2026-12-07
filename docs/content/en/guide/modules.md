@@ -18,6 +18,12 @@ This page walks through Grasp by code module. For the overall split and connecti
 - The server owns dialogue state. The front end draws what `chatsession` pushes and rebuilds from the server after reconnecting; pages do not guess turn outcomes.
 - The sandbox backend is layered too: `handler` holds no queue, `service` does not know CLI protocols, and a new agent transport only touches `provider`.
 
+### HTTP contracts {#http-contract}
+
+Modules can declare HTTP path prefixes in the optional `routes` field of `server/modules.json`. For example, the artifact module owns `/api/artifacts` and `/api/runs/:id/artifacts`. The route guard matches whole path segments and uses the longest matching prefix to assign each registered route to one module. Use that module name as the operation's tag in `server/openapi.yaml` and write Gin parameters such as `:id` as `{id}`.
+
+Document new routes in OpenAPI when registering them. When documenting existing routes during a module migration, remove their entries from `server/internal/router/route_allowlist.json`. JSON snapshots cover WebSocket frames and SSE events.
+
 ## Web front end {#web}
 
 The code lives in `web/`, built with Vue 3, Vue Router, Pinia, vue-i18n, Vue Flow and ECharts.

@@ -17,18 +17,18 @@ servers:
     description: Platform HTTP API (session cookie or Bearer workflow API key)
 
 tags:
-  - name: artifacts
+  - name: artifact
     description: Platform-wide artifact catalog
-  - name: agents
+  - name: agentcatalog
     description: Agent Studio export/import (single agent and org-folder)
-  - name: workflows
+  - name: workflow
     description: Workflow creation and lifecycle
 
 paths:
   /workflows/from-baseline:
     post:
       operationId: createWorkflowFromBaseline
-      tags: [workflows]
+      tags: [workflow]
       summary: Create a published workflow from the embedded default baseline
       requestBody:
         required: true
@@ -58,7 +58,7 @@ paths:
   /runs/{id}/nodes/{nodeId}/primary-artifacts:
     get:
       operationId: listGatePrimaryArtifacts
-      tags: [artifacts]
+      tags: [artifact]
       summary: List primary artifacts for a pending gate
       description: |
         Returns the whitelist of primary artifacts for a `waiting_human` unresolved
@@ -97,7 +97,7 @@ paths:
   /runs/{id}/nodes/{nodeId}/artifacts/{name}:
     put:
       operationId: saveGateArtifact
-      tags: [artifacts]
+      tags: [artifact]
       summary: Save a gate-scoped primary artifact (human edit)
       description: |
         Validates content with the same Parse*/basic rules as Agent `set_*`,
@@ -160,7 +160,7 @@ paths:
   /artifacts:
     get:
       operationId: listArtifacts
-      tags: [artifacts]
+      tags: [artifact]
       summary: List platform artifacts (paginated)
       description: |
         Returns artifacts across all runs for the Artifacts view and integrations,
@@ -275,7 +275,7 @@ paths:
   /workspace/agents/export:
     get:
       operationId: exportWorkspaceAgents
-      tags: [agents]
+      tags: [agentcatalog]
       summary: Export every workspace Agent as one ZIP
       description: |
         Downloads a workspace package (`workspace.json` with
@@ -297,7 +297,7 @@ paths:
   /workspace/agents/import:
     post:
       operationId: importWorkspaceAgents
-      tags: [agents]
+      tags: [agentcatalog]
       summary: Import a workspace Agent package (atomic)
       description: |
         Multipart import of a `workspace-agents` ZIP (max 64MiB). `mode` is
@@ -342,7 +342,7 @@ paths:
   /agents/{name}/export:
     get:
       operationId: exportAgent
-      tags: [agents]
+      tags: [agentcatalog]
       summary: Export one Agent as a ZIP
       parameters:
         - name: name
@@ -365,7 +365,7 @@ paths:
   /agents/import:
     post:
       operationId: importAgent
-      tags: [agents]
+      tags: [agentcatalog]
       summary: Import a single-agent ZIP
       requestBody:
         required: true

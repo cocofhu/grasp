@@ -20,7 +20,11 @@ I18NGUARD = "server/internal/i18nguard/allowlist.json"
 ROUTES = "server/internal/router/route_allowlist.json"
 SCHEMA = "server/internal/database/testdata/schema/sqlite.golden"
 WORKFLOW_COMMAND = textwrap.dedent(
-    (GITHUB / "workflows/pr-policy.yml").read_text(encoding="utf-8").split("        run: |\n", 1)[1]
+    (GITHUB / "workflows/pr-policy.yml")
+    .read_text(encoding="utf-8")
+    .split("      - name: Check PR policy\n", 1)[1]
+    .split("        run: |\n", 1)[1]
+    .split("\n      - ", 1)[0]
 )
 BODY = "var values = []int{\n" + "".join(f"\t{index},\n" for index in range(300)) + "}\n"
 GO_FILE = "//go:build linux\n\npackage legacy\n\nimport \"context\"\n\n" + BODY
@@ -197,6 +201,10 @@ class PRPolicyTest(unittest.TestCase):
 
     def test_route_first_registration_then_removal(self):
         self.install()
+        # Exercise the allowlist rule before the route file is itself protected.
+        config = json.loads((self.repo / POLICY).read_text(encoding="utf-8"))
+        config["protected_paths"] = [path for path in config["protected_paths"] if path != ROUTES]
+        self.write_json(POLICY, config)
         base = self.commit("install policy")
         self.write_json(ROUTES, {"GET /api/legacy": "pending documentation"})
         registered = self.commit("register existing routes")
@@ -210,6 +218,17 @@ class PRPolicyTest(unittest.TestCase):
         reduced, report = self.run_policy(registered, head)
         self.assert_passes(reduced)
         self.assertIn(f"| `{ROUTES}` | 0 | 1 |", report)
+
+    def test_removing_protected_route_entries_requires_label(self):
+        self.install()
+        self.write_json(ROUTES, {"GET /api/legacy": "pending documentation"})
+        base = self.commit("existing routes under protection")
+        self.write_json(ROUTES, {})
+        head = self.commit("document the protected route")
+        blocked, report = self.run_policy(base, head)
+        self.assert_fails(blocked, ROUTES, "protected path changed", "arch-exception")
+        self.assertIn(f"| `{ROUTES}` | 0 | 1 |", report)
+        self.assert_passes(self.run_policy(base, head, "arch-exception")[0])
 
     def test_invalid_allowlist_is_not_treated_as_absent(self):
         self.install()

@@ -10,6 +10,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 const packageLineBudget = 6000
@@ -21,6 +22,7 @@ type module struct {
 	Context string   `json:"context"`
 	Summary string   `json:"summary"`
 	Paths   []string `json:"paths"`
+	Routes  []string `json:"routes,omitempty"`
 	Tables  []string `json:"tables"`
 	Deps    []string `json:"deps"`
 }
@@ -133,6 +135,7 @@ func (m manifest) resolve(fsys fs.FS, sources []sourceFile, knownTables []tableI
 		add("modules.json", "declare unitsOfWork as an array")
 	}
 	var rules []pathRule
+	routeOwners := make(map[string]string)
 	for _, name := range slices.Sorted(maps.Keys(m.Modules)) {
 		mod := m.Modules[name]
 		location := "modules.json#" + name
@@ -155,6 +158,18 @@ func (m manifest) resolve(fsys fs.FS, sources []sourceFile, knownTables []tableI
 				add(location, fmt.Sprintf("table %s already belongs to %s", table, other))
 			}
 			owners.tables[table] = name
+		}
+		for _, prefix := range mod.Routes {
+			shape, err := routePrefixShape(prefix)
+			if err != nil {
+				add(location, err.Error())
+				continue
+			}
+			if owner, exists := routeOwners[shape]; exists {
+				add(location, fmt.Sprintf("route prefix %q duplicates a prefix in %s", prefix, owner))
+				continue
+			}
+			routeOwners[shape] = name
 		}
 		for _, pattern := range mod.Paths {
 			rule, err := resolvePath(fsys, name, pattern, sources)
@@ -194,6 +209,35 @@ func (m manifest) resolve(fsys fs.FS, sources []sourceFile, knownTables []tableI
 		}
 	}
 	return owners, findings
+}
+
+// Parameter names do not distinguish patterns that match the same Gin routes.
+func routePrefixShape(prefix string) (string, error) {
+	if prefix == "/" {
+		return prefix, nil
+	}
+	relative, absolute := strings.CutPrefix(prefix, "/")
+	directory := strings.TrimSuffix(relative, "/")
+	if !absolute || directory == "." || !fs.ValidPath(directory) ||
+		strings.ContainsAny(prefix, "?#{}\\") || strings.IndexFunc(prefix, unicode.IsSpace) >= 0 {
+		return "", fmt.Errorf("invalid route prefix %q, use an absolute Gin path", prefix)
+	}
+	segments := strings.Split(relative, "/")
+	for i, segment := range segments {
+		wildcard := strings.IndexAny(segment, ":*")
+		if wildcard < 0 {
+			continue
+		}
+		name := segment[wildcard+1:]
+		if name == "" || strings.ContainsAny(name, ":*") {
+			return "", fmt.Errorf("invalid route parameter in %q", prefix)
+		}
+		if segment[wildcard] == '*' && (wildcard != 0 || i != len(segments)-1) {
+			return "", fmt.Errorf("catch-all in route prefix %q must be its last segment", prefix)
+		}
+		segments[i] = segment[:wildcard+1]
+	}
+	return "/" + strings.Join(segments, "/"), nil
 }
 
 func resolvePath(fsys fs.FS, owner, pattern string, sources []sourceFile) (pathRule, error) {

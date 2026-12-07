@@ -32,6 +32,12 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 表归属检查识别 Go 类型及 GORM `Table(...)` 的常量表名。原生 SQL `Exec`、`Raw` 中的表名需要在审阅时核对。事务检查落地后以事务闭包中可见的表操作和跨模块调用判定参与者，同模块辅助函数的内部操作仍需审阅。
 
+### HTTP 契约 {#http-contract}
+
+模块可通过 `server/modules.json` 的 `routes` 声明负责的 HTTP 路径前缀，例如 `/api/artifacts` 或 `/api/runs/:id/artifacts`。路由守卫按路径段选择最长的匹配前缀，并要求每条实际注册的路由都有唯一归属。`server/openapi.yaml` 中每个 operation 的 tag 使用对应的模块名，Gin 参数（如 `:id`）在规范中写为 `{id}`。
+
+新增路由时一并补齐 OpenAPI。随模块迁移补齐既有接口时，删除 `server/internal/router/route_allowlist.json` 中对应的条目。WebSocket 帧和 SSE 事件继续由 JSON 快照固定。
+
 ## Web 前端 {#web}
 
 代码在 `web/`，技术栈是 Vue 3、Vue Router、Pinia、vue-i18n、Vue Flow 和 ECharts。
