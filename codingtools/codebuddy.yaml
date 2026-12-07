@@ -1,0 +1,129 @@
+id: codebuddy
+name: CodeBuddy
+logo: codebuddy
+configRoot: /root/.codebuddy
+agentProvider: codebuddy
+credential:
+  constant: EnvCodeBuddyAPIKey
+  environmentKey: GRASP_CODEBUDDY_API_KEY
+  runtimeKey: CODEBUDDY_API_KEY
+  defaultKind: api_key
+  allowedKinds: [api_key, token]
+  secretFilter:
+    - {key: CODEBUDDY_API_KEY, serverOrder: 4, webOrder: 17}
+capability:
+  order: 4
+  modes: [platform, connection]
+  protocols: [openai-chat-completions]
+  transport: stream-json
+  versionConstraint: deployed CLI
+  adapterState: existing
+  verification: not-run
+  roleNames: [main, fast, reasoning, subagent]
+  evidence:
+    - kind: tool-documentation
+      url: https://www.codebuddy.cn/docs/cli/models
+    - kind: tool-documentation
+      url: https://www.codebuddy.cn/docs/cli/env-vars
+    - kind: reviewed-client
+      url: https://www.npmjs.com/package/@tencent-ai/codebuddy-code/v/2.162.0
+  platformSites: [public, internal, ioa]
+catalog:
+  source: Shipped CodeBuddy CLI site catalogs
+  defaultSite: public
+  siteModels:
+    public:
+      - {id: deepseek-v4.1-flash, name: DeepSeek V4.1 Flash, vendor: deepseek, recommended: true}
+      - {id: gpt-6-astra, name: GPT-6 Astra, vendor: openai}
+      - {id: gpt-5.6-sol, name: GPT-5.6 Sol, vendor: openai}
+      - {id: gpt-5.6-terra, name: GPT-5.6 Terra, vendor: openai}
+      - {id: gpt-5.6-luna, name: GPT-5.6 Luna, vendor: openai}
+      - {id: gpt-5.5, name: GPT-5.5, vendor: openai}
+      - {id: gpt-5.4, name: GPT-5.4, vendor: openai}
+      - {id: gemini-3.5-flash, name: Gemini 3.5 Flash, vendor: google}
+      - {id: glm-5.3, name: GLM 5.3, vendor: zhipu}
+      - {id: glm-5.3-flash, name: GLM 5.3 Flash, vendor: zhipu}
+      - {id: glm-5.2, name: GLM 5.2, vendor: zhipu}
+      - {id: kimi-k3, name: Kimi K3, vendor: kimi}
+      - {id: kimi-k2.8-preview, name: Kimi K2.8 Preview, vendor: kimi}
+      - {id: kimi-k2.6, name: Kimi K2.6, vendor: kimi}
+      - {id: hy4-preview, name: Hunyuan 4 Preview, vendor: hunyuan}
+      - {id: hy3, name: Hunyuan 3, vendor: hunyuan}
+    internal:
+      - {id: hy4std, name: Hunyuan 4, vendor: hunyuan, recommended: true}
+      - {id: hy4flash, name: Hunyuan 4 Flash, vendor: hunyuan}
+      - {id: hy4flash-free, name: Hunyuan 4 Flash Free, vendor: hunyuan}
+      - {id: deepseek-v4.1-flash, name: DeepSeek V4.1 Flash, vendor: deepseek, recommended: true}
+      - {id: deepseek-v4-pro, name: DeepSeek V4 Pro, vendor: deepseek}
+      - {id: glm-5.4, name: GLM 5.4, vendor: zhipu}
+      - {id: glm-5.3, name: GLM 5.3, vendor: zhipu}
+      - {id: glm-5.3-flash, name: GLM 5.3 Flash, vendor: zhipu}
+      - {id: glm-5.3-flashx, name: GLM 5.3 FlashX, vendor: zhipu}
+      - {id: glm-5.2, name: GLM 5.2, vendor: zhipu}
+      - {id: kimi-k3.1-pro, name: Kimi K3.1 Pro, vendor: kimi, recommended: true}
+      - {id: kimi-k3.1-pro-highspeed, name: Kimi K3.1 Pro Highspeed, vendor: kimi}
+      - {id: kimi-k3-2, name: Kimi K3, vendor: kimi}
+      - {id: kimi-k2.8-preview, name: Kimi K2.8 Preview, vendor: kimi}
+      - {id: minimax-m3.1-flash, name: MiniMax M3.1 Flash, vendor: minimax}
+      - {id: minimax-m3-pay, name: MiniMax M3, vendor: minimax}
+      - {id: minimax-m2.7, name: MiniMax M2.7, vendor: minimax}
+      - {id: mimo-v2.6-pro, name: MiMo V2.6 Pro, vendor: xiaomi}
+      - {id: step-5, name: Step 5, vendor: stepfun}
+    ioa:
+      - {id: claude-sonnet-5, name: Claude Sonnet 5, vendor: anthropic, recommended: true}
+      - {id: claude-sonnet-5-1m, name: Claude Sonnet 5 1M, vendor: anthropic, context: 1000}
+      - {id: claude-sonnet-5.5, name: Claude Sonnet 5.5, vendor: anthropic}
+      - {id: claude-sonnet-4.6, name: Claude Sonnet 4.6, vendor: anthropic}
+      - {id: claude-opus-5.5, name: Claude Opus 5.5, vendor: anthropic, recommended: true}
+      - {id: claude-opus-5, name: Claude Opus 5, vendor: anthropic}
+      - {id: claude-opus-4.8-1m, name: Claude Opus 4.8 1M, vendor: anthropic, context: 1000}
+      - {id: claude-opus-4.7-1m, name: Claude Opus 4.7 1M, vendor: anthropic, context: 1000}
+      - {id: claude-opus-4.6-1m, name: Claude Opus 4.6 1M, vendor: anthropic, context: 1000}
+      - {id: claude-haiku-5.5, name: Claude Haiku 5.5, vendor: anthropic}
+      - {id: gpt-6.2-sol, name: GPT-6.2 Sol, vendor: openai, recommended: true}
+      - {id: gpt-6.2-astra, name: GPT-6.2 Astra, vendor: openai}
+      - {id: gpt-6.1-sol, name: GPT-6.1 Sol, vendor: openai}
+      - {id: gpt-6-sol, name: GPT-6 Sol, vendor: openai}
+      - {id: gpt-6-astra, name: GPT-6 Astra, vendor: openai}
+      - {id: gpt-6-luna, name: GPT-6 Luna, vendor: openai}
+      - {id: gpt-5.6-sol, name: GPT-5.6 Sol, vendor: openai}
+      - {id: gpt-5.6-terra, name: GPT-5.6 Terra, vendor: openai}
+      - {id: gpt-5.6-luna, name: GPT-5.6 Luna, vendor: openai}
+      - {id: gemini-4-argon, name: Gemini 4 Argon, vendor: google}
+      - {id: gemini-3.1-pro, name: Gemini 3.1 Pro, vendor: google}
+      - {id: gemini-3.5-flash, name: Gemini 3.5 Flash, vendor: google}
+      - {id: hy4std, name: Hunyuan 4, vendor: hunyuan}
+      - {id: hy4flash, name: Hunyuan 4 Flash, vendor: hunyuan}
+      - {id: deepseek-v4.1-flash, name: DeepSeek V4.1 Flash, vendor: deepseek}
+      - {id: deepseek-v4-pro-ioa, name: DeepSeek V4 Pro, vendor: deepseek}
+      - {id: glm-5.4, name: GLM 5.4, vendor: zhipu}
+      - {id: glm-5.3-ioa, name: GLM 5.3, vendor: zhipu}
+      - {id: glm-5.3-flash-ioa, name: GLM 5.3 Flash, vendor: zhipu}
+      - {id: glm-5.3-flashx, name: GLM 5.3 FlashX, vendor: zhipu}
+      - {id: glm-5.2-ioa, name: GLM 5.2, vendor: zhipu}
+      - {id: glm-5.2-internal-ioa, name: GLM 5.2 Internal, vendor: zhipu}
+      - {id: kimi-k3.1-pro, name: Kimi K3.1 Pro, vendor: kimi}
+      - {id: kimi-k3.1-pro-highspeed, name: Kimi K3.1 Pro Highspeed, vendor: kimi}
+      - {id: kimi-k3-ioa, name: Kimi K3, vendor: kimi}
+      - {id: kimi-k2.8-preview, name: Kimi K2.8 Preview, vendor: kimi}
+      - {id: minimax-m3.1-flash, name: MiniMax M3.1 Flash, vendor: minimax}
+      - {id: minimax-m3-ioa, name: MiniMax M3, vendor: minimax}
+      - {id: minimax-m2.7-ioa, name: MiniMax M2.7, vendor: minimax}
+      - {id: mimo-v2.6-pro, name: MiMo V2.6 Pro, vendor: xiaomi}
+web:
+  credentialOrder: 3
+  authGuideOrder: 3
+  authNote: codebuddy
+  secret: apiKey
+  launchHead: codebuddy
+  modelArgument: flag
+sandbox:
+  runtime: codebuddy-stream-json
+  binary: codebuddy
+  protocol: stream-json
+  process: one-shot
+  authKeys: [CODEBUDDY_API_KEY, ACP_CODEBUDDY_API_KEY]
+  installation:
+    method: npm-global
+    package: '@tencent-ai/codebuddy-code'
+  imageLevel: 3

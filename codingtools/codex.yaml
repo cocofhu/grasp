@@ -1,0 +1,53 @@
+id: codex
+name: Codex
+logo: codex
+configRoot: /root/.codex
+agentProvider: codex
+credential:
+  constant: EnvCodexAuthFile
+  environmentKey: GRASP_CODEX_AUTH_JSON
+  defaultKind: login_file
+  allowedKinds: [login_file]
+  secretFilter:
+    - {key: CODEX_API_KEY, serverOrder: 6, webOrder: 13}
+capability:
+  order: 6
+  modes: [platform, connection]
+  protocols: [openai-responses]
+  transport: app-server
+  versionConstraint: deployed CLI
+  adapterState: existing
+  verification: not-run
+  roleNames: [main]
+  evidence:
+    - kind: tool-documentation
+      url: https://learn.chatgpt.com/docs/config-file/config-advanced
+catalog:
+  source: Shipped Codex models_cache.json picker entries with list visibility
+  models:
+    - {id: gpt-6.2-sol, name: GPT-6.2 Sol, vendor: openai, tags: [vision, reasoning], context: 500, recommended: true, efforts: [low, medium, high, xhigh, max, ultra], serviceTiers: [fast]}
+    - {id: gpt-6.2-astra, name: GPT-6.2 Astra, vendor: openai, tags: [vision, reasoning], context: 272, recommended: true, efforts: [low, medium, high, xhigh, max, ultra], serviceTiers: [fast]}
+    - {id: gpt-6.1-terra, name: GPT-6.1 Terra, vendor: openai, tags: [vision, reasoning], context: 500, efforts: [low, medium, high, xhigh, max, ultra], serviceTiers: [fast]}
+    - {id: gpt-6.1-sol, name: GPT-6.1 Sol, vendor: openai, tags: [vision, reasoning], context: 500, recommended: true, efforts: [low, medium, high, xhigh, max, ultra], serviceTiers: [fast]}
+    - {id: gpt-6-astra, name: GPT-6 Astra, vendor: openai, tags: [vision, reasoning], context: 272, recommended: true, efforts: [low, medium, high, xhigh, max, ultra], serviceTiers: [fast]}
+    - {id: gpt-6-sol, name: GPT-6 Sol, vendor: openai, tags: [vision, reasoning], context: 272, efforts: [low, medium, high, xhigh, max, ultra], serviceTiers: [fast]}
+    - {id: gpt-6-luna, name: GPT-6 Luna, vendor: openai, tags: [vision, reasoning], context: 272, efforts: [low, medium, high, xhigh, max], serviceTiers: [fast]}
+    - {id: gpt-5.6-sol, name: GPT-5.6 Sol, vendor: openai, tags: [vision, reasoning], context: 272, efforts: [low, medium, high, xhigh, max, ultra], serviceTiers: [fast]}
+    - {id: gpt-5.6-terra, name: GPT-5.6 Terra, vendor: openai, tags: [vision, reasoning], context: 272, efforts: [low, medium, high, xhigh, max, ultra], serviceTiers: [fast]}
+    - {id: gpt-5.6-luna, name: GPT-5.6 Luna, vendor: openai, tags: [vision, reasoning], context: 272, efforts: [low, medium, high, xhigh, max], serviceTiers: [fast]}
+web:
+  credentialOrder: 5
+  authGuideOrder: 8
+  authNote: codex
+  secret: loginFile
+  launchHead: codex app-server
+  modelArgument: override
+sandbox:
+  runtime: codex-app-server
+  binary: codex
+  protocol: app-server
+  process: long-lived
+  installation:
+    method: npm-global-with-native-check
+    package: '@openai/codex'
+  imageLevel: 3

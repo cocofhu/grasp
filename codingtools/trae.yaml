@@ -1,0 +1,51 @@
+id: trae
+name: Trae
+logo: trae
+configRoot: /root/.trae
+agentProvider: trae
+credential:
+  constant: EnvTraeAPIKey
+  environmentKey: GRASP_TRAE_API_KEY
+  runtimeKey: TRAECLI_PERSONAL_ACCESS_TOKEN
+  runtimeConstant: EnvTraeCLIToken
+  defaultKind: token
+  allowedKinds: [api_key, token]
+  secretFilter:
+    - {key: TRAECLI_PERSONAL_ACCESS_TOKEN, serverOrder: 10, webOrder: 18}
+capability:
+  order: 2
+  modes: [platform]
+  protocols: []
+  transport: acp
+  versionConstraint: 1.x
+  adapterState: existing
+  verification: not-run
+  evidence:
+    - kind: tool-documentation
+      url: https://docs.trae.cn/cli_agent-client-protocol
+  platformSites: [intl, cn]
+catalog:
+  source: Shipped Trae CLI model shortlist
+  models:
+    - {id: claude-sonnet-4, name: Claude Sonnet 4, vendor: anthropic, tags: [vision, reasoning], context: 200, recommended: true}
+    - {id: gpt-5, name: GPT-5, vendor: openai, tags: [vision, reasoning], context: 400, recommended: true}
+    - {id: gemini-2.5-pro, name: Gemini 2.5 Pro, vendor: google, tags: [vision, reasoning], context: 1000}
+    - {id: kimi-k2, name: Kimi K2, vendor: moonshot, tags: [fast], context: 128}
+    - {id: doubao-seed-code, name: Doubao Seed Code, vendor: bytedance, tags: [vision, fast], context: 256}
+web:
+  credentialOrder: 4
+  authGuideOrder: 4
+  authNote: trae
+  secret: apiKey
+  launchHead: traecli acp serve
+  modelArgument: flag
+sandbox:
+  runtime: trae-acp
+  binary: traecli
+  protocol: acp
+  process: long-lived
+  authKeys: [ACP_TRAE_API_KEY, TRAE_API_KEY, TRAECLI_PERSONAL_ACCESS_TOKEN]
+  installation:
+    method: vendor-cdn
+    package: traecli
+  imageLevel: 3

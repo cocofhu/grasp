@@ -1,0 +1,52 @@
+id: claude_code
+name: Claude Code
+logo: claude
+configRoot: /root/.claude
+agentProvider: claude_code
+credential:
+  constant: EnvClaudeAPIKey
+  environmentKey: GRASP_CLAUDE_API_KEY
+  runtimeKey: ANTHROPIC_API_KEY
+  defaultKind: api_key
+  allowedKinds: [api_key, token]
+  providerAliases: [claude, anthropic]
+  secretFilter:
+    - {key: ANTHROPIC_API_KEY, serverOrder: 2, webOrder: 10}
+    - {key: ANTHROPIC_AUTH_TOKEN, serverOrder: 3, webOrder: 11}
+capability:
+  order: 3
+  modes: [platform, connection]
+  protocols: [anthropic-messages]
+  transport: stream-json
+  versionConstraint: '>=2.1.257 (connection mode)'
+  adapterState: existing
+  verification: not-run
+  roleNames: [main, fast, subagent, opus, sonnet, haiku]
+  evidence:
+    - kind: tool-documentation
+      url: https://code.claude.com/docs/en/llm-gateway-connect
+catalog:
+  source: Shipped Claude Code model shortlist
+  models:
+    - {id: sonnet, name: Claude Sonnet (latest), vendor: anthropic, tags: [vision, reasoning], context: 200, recommended: true}
+    - {id: opus, name: Claude Opus (latest), vendor: anthropic, tags: [vision, reasoning], context: 200, recommended: true}
+    - {id: haiku, name: Claude Haiku (latest), vendor: anthropic, tags: [vision, fast], context: 200}
+    - {id: claude-sonnet-4-5, name: Claude Sonnet 4.5, vendor: anthropic, tags: [vision, reasoning], context: 200}
+    - {id: claude-opus-4-1, name: Claude Opus 4.1, vendor: anthropic, tags: [vision, reasoning], context: 200}
+web:
+  credentialOrder: 2
+  authGuideOrder: 2
+  authNote: claude_code
+  secret: apiKey
+  launchHead: claude
+  modelArgument: flag
+sandbox:
+  runtime: claude-stream-json
+  binary: claude
+  protocol: stream-json
+  process: one-shot
+  authKeys: [ACP_CLAUDE_API_KEY, ANTHROPIC_API_KEY]
+  installation:
+    method: native-installer
+    package: Claude Code
+  imageLevel: 3

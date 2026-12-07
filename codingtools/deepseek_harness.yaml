@@ -1,0 +1,56 @@
+id: deepseek_harness
+name: DeepSeek Harness
+logo: deepseek
+configRoot: /root/.dsh
+agentProvider: deepseek_harness
+credential:
+  constant: EnvDeepSeekAPIKey
+  environmentKey: GRASP_DEEPSEEK_API_KEY
+  runtimeKey: DEEPSEEK_API_KEY
+  defaultKind: api_key
+  allowedKinds: [api_key]
+  secretFilter:
+    - {key: DEEPSEEK_API_KEY, serverOrder: 12, webOrder: 20}
+    - {key: ACP_DEEPSEEK_API_KEY, serverOrder: 13, webOrder: 1}
+    - {key: ACP_DEEPSEEK_HARNESS_API_KEY, serverOrder: 14, webOrder: 2}
+capability:
+  order: 7
+  modes: [platform, connection]
+  protocols: [openai-chat-completions, openai-responses, anthropic-messages]
+  transport: acp
+  versionConstraint: 0.2.1-rc.2
+  adapterState: existing
+  verification: not-run
+  routeProfiles: [deepseek-native]
+  roleNames: [main]
+  evidence:
+    - kind: official-source
+      url: https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/packages/llm/llm-deepseek/src/config.ts
+    - kind: official-source
+      url: https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/packages/llm/llm-pi-ai/README.md
+catalog:
+  source: Shipped DeepSeek Harness model shortlist
+  models:
+    - {id: deepseek-flash, name: DeepSeek Flash, vendor: deepseek, recommended: true}
+    - {id: deepseek-v4-pro, name: DeepSeek V4 Pro, vendor: deepseek}
+web:
+  credentialOrder: 7
+  authGuideOrder: 6
+  authNote: deepseek_harness
+  secret: apiKey
+  launchHead: dsh --profile acp
+  modelArgument: configuration
+sandbox:
+  runtime: dsh-acp
+  binary: dsh
+  protocol: acp
+  process: long-lived
+  authKeys: [DEEPSEEK_API_KEY, GRASP_DEEPSEEK_API_KEY, ACP_DEEPSEEK_API_KEY, ACP_DEEPSEEK_HARNESS_API_KEY]
+  models:
+    - {id: deepseek-flash, name: DeepSeek Flash, isDefault: true}
+    - {id: deepseek-v4-pro, name: DeepSeek Pro}
+  installation:
+    method: npm-global
+    package: '@deepseek-ai/dsh'
+    version: 0.2.1-rc.2
+  imageLevel: 3

@@ -1,0 +1,100 @@
+id: cursor
+name: Cursor
+logo: cursor
+configRoot: /root/.cursor
+agentProvider: cursor
+credential:
+  constant: EnvCursorAPIKey
+  environmentKey: GRASP_CURSOR_API_KEY
+  runtimeKey: CURSOR_API_KEY
+  defaultKind: api_key
+  allowedKinds: [api_key, token]
+  secretFilter:
+    - {key: CURSOR_API_KEY, serverOrder: 1, webOrder: 9}
+capability:
+  order: 1
+  modes: [platform]
+  protocols: []
+  transport: sdk
+  versionConstraint: '@cursor/sdk 1.4.2'
+  adapterState: existing
+  verification: not-run
+  evidence:
+    - kind: reviewed-client
+      url: https://www.npmjs.com/package/@cursor/sdk/v/1.4.2
+catalog:
+  source: Cursor.models.list() from @cursor/sdk 1.4.2, excluding the auto router
+  models:
+    - {id: grok-4.7, name: Grok 4.7, vendor: xai, context: 500, efforts: [low, medium, high, xhigh], defaultEffort: high, serviceTiers: [fast]}
+    - {id: grok-4.6, name: Grok 4.6, vendor: xai, efforts: [low, medium, high, xhigh], defaultEffort: high, serviceTiers: [fast]}
+    - {id: composer-2.5, name: Composer 2.5, vendor: cursor, serviceTiers: [fast]}
+    - {id: claude-opus-5-5, name: Claude Opus 5.5, vendor: anthropic, context: 1000, recommended: true, efforts: [low, medium, high, xhigh, max], defaultEffort: medium, serviceTiers: [fast]}
+    - {id: claude-opus-5, name: Claude Opus 5, vendor: anthropic, context: 1000, efforts: [low, medium, high, xhigh, max], defaultEffort: high, serviceTiers: [fast]}
+    - {id: claude-opus-4-8, name: Claude Opus 4.8, vendor: anthropic, context: 1000, efforts: [low, medium, high, xhigh, max], defaultEffort: high, serviceTiers: [fast]}
+    - {id: gemini-4-neon, name: Gemini 4 Neon, vendor: google, context: 1000, efforts: [low, medium, high, xhigh], defaultEffort: high}
+    - {id: gpt-6.2-sol, name: GPT-6.2 Sol, vendor: openai, context: 1000, efforts: [low, medium, high, xhigh, max], defaultEffort: medium, serviceTiers: [fast]}
+    - {id: gpt-6.1-sol, name: GPT-6.1 Sol, vendor: openai, context: 1000, efforts: [low, medium, high, xhigh, max], defaultEffort: medium, serviceTiers: [fast]}
+    - {id: gpt-6-sol, name: GPT-6 Sol, vendor: openai, context: 1000, efforts: [none, low, medium, high, xhigh, max], defaultEffort: medium, serviceTiers: [fast]}
+    - {id: gemini-4-carbon, name: Gemini 4 Carbon, vendor: google, context: 1000, efforts: [low, medium, high], defaultEffort: medium}
+    - {id: gemini-4-hydrogen, name: Gemini 4 Hydrogen, vendor: google, context: 1000, efforts: [low, medium, high, xhigh], defaultEffort: high}
+    - {id: gemini-4-argon, name: Gemini 4 Argon, vendor: google, context: 1000, efforts: [low, medium, high], defaultEffort: medium}
+    - {id: gpt-5.6-sol, name: GPT-5.6 Sol, vendor: openai, context: 1000, recommended: true, efforts: [none, low, medium, high, xhigh, max], defaultEffort: medium, serviceTiers: [fast]}
+    - {id: gpt-5.5, name: GPT-5.5, vendor: openai, context: 1000, efforts: [none, low, medium, high, xhigh], defaultEffort: medium, serviceTiers: [fast]}
+    - {id: claude-fable-5-2, name: Claude Fable 5.2, vendor: anthropic, context: 1000, efforts: [low, medium, high, xhigh, max], defaultEffort: high, serviceTiers: [fast]}
+    - {id: gpt-6.2-astra, name: GPT-6.2 Astra, vendor: openai, context: 1000, efforts: [low, medium, high, xhigh, max], defaultEffort: medium, serviceTiers: [fast]}
+    - {id: gpt-6-astra, name: GPT-6 Astra, vendor: openai, context: 1000, efforts: [low, medium, high, xhigh, max], defaultEffort: medium, serviceTiers: [fast]}
+    - {id: claude-fable-5-1, name: Claude Fable 5.1, vendor: anthropic, context: 1000, efforts: [low, medium, high, xhigh, max], defaultEffort: high}
+    - {id: claude-fable-5, name: Claude Fable 5, vendor: anthropic, context: 1000, efforts: [low, medium, high, xhigh, max], defaultEffort: high}
+    - {id: grok-4.5, name: Grok 4.5, vendor: xai, efforts: [low, medium, high], defaultEffort: high, serviceTiers: [fast]}
+    - {id: gemini-3.8-flash, name: Gemini 3.8 Flash, vendor: google, efforts: [low, medium, high], defaultEffort: high}
+    - {id: muse-spark-1.3, name: Muse Spark 1.3, vendor: muse, context: 1000, efforts: [minimal, low, medium, high, xhigh, max], defaultEffort: high}
+    - {id: gpt-6.1-terra, name: GPT-6.1 Terra, vendor: openai, context: 1000, efforts: [none, low, medium, high, xhigh, max], defaultEffort: medium, serviceTiers: [fast]}
+    - {id: gpt-5.6-terra, name: GPT-5.6 Terra, vendor: openai, context: 1000, efforts: [none, low, medium, high, xhigh, max], defaultEffort: medium, serviceTiers: [fast]}
+    - {id: claude-sonnet-5-5, name: Claude Sonnet 5.5, vendor: anthropic, context: 1000, efforts: [low, medium, high, xhigh, max], defaultEffort: high}
+    - {id: muse-wonder-1.0, name: Muse Wonder, vendor: muse, context: 1000, efforts: [minimal, low, medium, high, xhigh, max], defaultEffort: xhigh}
+    - {id: claude-sonnet-5, name: Claude Sonnet 5, vendor: anthropic, context: 1000, recommended: true, efforts: [low, medium, high, xhigh, max], defaultEffort: high}
+    - {id: claude-sonnet-4-6, name: Claude Sonnet 4.6, vendor: anthropic, context: 1000, efforts: [low, medium, high, max], defaultEffort: medium}
+    - {id: composer-2, name: Composer 2, vendor: cursor, serviceTiers: [fast]}
+    - {id: gpt-5.3-codex, name: Codex 5.3, vendor: openai, efforts: [low, medium, high, xhigh], defaultEffort: high, serviceTiers: [fast]}
+    - {id: claude-opus-4-7, name: Claude Opus 4.7, vendor: anthropic, context: 1000, efforts: [low, medium, high, xhigh, max], defaultEffort: xhigh, serviceTiers: [fast]}
+    - {id: gpt-5.4, name: GPT-5.4, vendor: openai, context: 1000, efforts: [none, low, medium, high, xhigh], defaultEffort: medium, serviceTiers: [fast]}
+    - {id: claude-opus-4-6, name: Claude Opus 4.6, vendor: anthropic, context: 1000, efforts: [low, medium, high, max], defaultEffort: high}
+    - {id: claude-opus-4-5, name: Claude Opus 4.5, vendor: anthropic}
+    - {id: gpt-5.2, name: GPT-5.2, vendor: openai, efforts: [low, medium, high, xhigh], defaultEffort: high, serviceTiers: [fast]}
+    - {id: gpt-6-luna, name: GPT-6 Luna, vendor: openai, context: 1000, efforts: [none, low, medium, high, xhigh, max], defaultEffort: medium, serviceTiers: [fast]}
+    - {id: gpt-5.6-luna, name: GPT-5.6 Luna, vendor: openai, context: 1000, efforts: [none, low, medium, high, xhigh, max], defaultEffort: medium, serviceTiers: [fast]}
+    - {id: gemini-3.1-pro, name: Gemini 3.1 Pro, vendor: google}
+    - {id: gpt-5.4-mini, name: GPT-5.4 Mini, vendor: openai, efforts: [none, low, medium, high, xhigh], defaultEffort: medium}
+    - {id: gpt-5.4-nano, name: GPT-5.4 Nano, vendor: openai, efforts: [none, low, medium, high, xhigh], defaultEffort: medium}
+    - {id: claude-haiku-5-5, name: Claude Haiku 5.5, vendor: anthropic, context: 1000, efforts: [low, medium, high, xhigh, max], defaultEffort: high}
+    - {id: claude-haiku-4-5, name: Claude Haiku 4.5, vendor: anthropic}
+    - {id: claude-sonnet-4-5, name: Claude Sonnet 4.5, vendor: anthropic, context: 200}
+    - {id: gpt-5.1, name: GPT-5.1, vendor: openai, efforts: [low, medium, high], defaultEffort: medium}
+    - {id: gemini-3-flash, name: Gemini 3 Flash, vendor: google}
+    - {id: gemini-3.5-flash, name: Gemini 3.5 Flash, vendor: google}
+    - {id: claude-sonnet-4, name: Claude Sonnet 4, vendor: anthropic, context: 200}
+    - {id: gpt-5-mini, name: GPT-5 Mini, vendor: openai}
+    - {id: gemini-2.5-flash, name: Gemini 2.5 Flash, vendor: google}
+    - {id: kimi-k3, name: Kimi K3, vendor: moonshot, efforts: [low, high, max], defaultEffort: max}
+    - {id: kimi-k2.7-code, name: Kimi K2.7 Code, vendor: moonshot}
+    - {id: glm-5.2, name: GLM 5.2, vendor: zhipu, efforts: [high, max], defaultEffort: high}
+    - {id: glm-5p3, name: GLM 5.3, vendor: zhipu, efforts: [low, high, max], defaultEffort: max}
+    - {id: glm-5p3-flash, name: GLM 5.3 Flash, vendor: zhipu, efforts: [low, high, max], defaultEffort: max}
+    - {id: deepseek-v41-flash-1017, name: DeepSeek V4.1 Flash 1017, vendor: deepseek, efforts: [none, low, medium, high, max], defaultEffort: max}
+web:
+  credentialOrder: 1
+  authGuideOrder: 1
+  authNote: cursor
+  secret: apiKey
+  launchHead: '@cursor/sdk'
+  modelArgument: sdk
+sandbox:
+  runtime: cursor-sdk
+  protocol: sdk
+  process: long-lived
+  authKeys: [CURSOR_API_KEY, ACP_CURSOR_API_KEY]
+  installation:
+    method: npm-lock
+    package: '@cursor/sdk'
+    version: 1.4.2
+  imageLevel: 3
