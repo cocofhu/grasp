@@ -9,15 +9,113 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/chatcmd"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
+
+func TestPreviewGuestSkillPromptUsesResidentAndFrozenLanguage(t *testing.T) {
+	db := newTestDB(t)
+	s := newSandboxService(t, db, &dockerState{})
+	row := models.Sandbox{ID: 8, Profile: "agentA", Purpose: models.SandboxPurposeSolo, ThreadID: "guest-solo"}
+	if err := db.Create(&models.SoloSession{ID: row.ThreadID, AgentLanguage: string(lang.EN)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	const configuredRoot = "/root/guest-config"
+	const residentRoot = "/root/resident-config"
+	agent, ok := s.skills.Get(row.Profile)
+	if !ok {
+		t.Fatal("fixture agent missing")
+	}
+	agent.Layout.ConfigRoot = configuredRoot
+	agent.Files = append(agent.Files, AgentFile{Path: "skills/configured/SKILL.md", Content: "configured instructions"})
+	if err := s.skills.Save(agent); err != nil {
+		t.Fatal(err)
+	}
+	const prompt = "do the work"
+	assertPrompt := func(skill, root string) {
+		t.Helper()
+		got, err := s.PreviewGuestSkillPrompt(row, skill, prompt)
+		want := chatcmd.WithSkill(lang.EN, root, skill, prompt)
+		if err != nil || got != want {
+			t.Fatalf("skill %q: got %q, %v; want %q", skill, got, err, want)
+		}
+	}
+	assertPrompt("configured", configuredRoot)
+
+	home := t.TempDir()
+	installed := filepath.Join(home, "skills", "installed")
+	if err := os.MkdirAll(installed, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(installed, "SKILL.md"), []byte("installed instructions"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.live[row.ID] = &liveSandbox{home: home, sb: &sandbox.Sandbox{ConfigRoot: residentRoot}}
+	assertPrompt("installed", residentRoot)
+	if got, err := s.PreviewGuestSkillPrompt(row, "configured", prompt); got != "" || lang.Message(lang.EN, err) != lang.Message(lang.EN, chatcmd.UnknownSkill("configured")) {
+		t.Fatalf("uninstalled skill: %q, %v", got, err)
+	}
+
+	s.live[row.ID].sb = nil
+	assertPrompt("installed", configuredRoot)
+}
+
+func TestOpenPreviewGuestDeletesChatWhenConnectionIsCancelled(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	operations := make(chan string, 3)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/login":
+			http.SetCookie(w, &http.Cookie{Name: "agentchat_session", Value: "test-cookie", Path: "/"})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/chats":
+			operations <- "create"
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"guest-cancelled"}`))
+		case r.URL.Path == "/ws":
+			operations <- "connect"
+			cancel()
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case r.Method == http.MethodDelete && r.URL.Path == "/api/chats/guest-cancelled":
+			operations <- "delete"
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	addr := srv.Listener.Addr().(*net.TCPAddr)
+	db := newTestDB(t)
+	s := newSandboxService(t, db, &dockerState{})
+	row := models.Sandbox{Name: "guest-cancelled", Status: models.SandboxStatusRunning, Host: addr.IP.String(), ACPPort: addr.Port, Token: "bridge-fixture", Profile: "agentA"}
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	client, closeChat, err := s.OpenPreviewGuest(ctx, row)
+	if client != nil || closeChat != nil || err == nil {
+		t.Fatalf("cancelled open: client=%v cleanup=%t err=%v", client, closeChat != nil, err)
+	}
+	for _, want := range []string{"create", "connect", "delete"} {
+		select {
+		case got := <-operations:
+			if got != want {
+				t.Fatalf("operation %q, want %q", got, want)
+			}
+		default:
+			t.Fatalf("missing %q operation", want)
+		}
+	}
+}
 
 func TestOpenPreviewGuestUsesSeparateBridgeChats(t *testing.T) {
 	wireTurns := make(chan []byte, 2)
