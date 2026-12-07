@@ -33,6 +33,7 @@ import (
 // setStatus(name, …) registers/looks up sandboxes by that id.
 type dockerState struct {
 	fg      *sandboxtest.FakeGateway
+	host    *mcp.Host
 	acpPort int  // session-endpoint port for created/seeded sandboxes (0 -> 34567)
 	failRun bool // when true, gateway Create returns an error
 	failPs  bool // when true, gateway List returns an error
@@ -64,8 +65,8 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 	if err := skills.Save(Agent{Name: "agentA", AcpBackend: models.AcpBackendCursor, ModelBinding: sandboxTestModelBinding(), Files: []AgentFile{{Path: "rules/a.md", Content: "# a"}}}); err != nil {
 		t.Fatal(err)
 	}
-	host := mcp.NewHost(NewArtifactService(db))
-	s := NewSandboxService(db, mgr, skills, host, SandboxOptions{
+	ds.host = mcp.NewHost(NewArtifactService(db))
+	s := NewSandboxService(db, mgr, skills, ds.host, SandboxOptions{
 		ProfilesRoot: skillsRoot,
 		MCPEndpoint:  "http://mcp.local",
 		IdleTTL:      time.Minute,
@@ -516,7 +517,7 @@ func TestDestroyRunSandboxLeavesWorkflowMCPToEngine(t *testing.T) {
 	if err := db.Create(&models.Run{ID: "run-live", Status: "running"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	s.host.SetActiveNode("run-live", "test", &models.AgentCapabilities{Interaction: models.InteractionAuto}, "")
+	ds.host.SetActiveNode("run-live", "test", &models.AgentCapabilities{Interaction: models.InteractionAuto}, "")
 	upstream := &models.Sandbox{Name: "grasp-sb-impl", Purpose: "run", Status: "running", RunID: "run-live"}
 	current := &models.Sandbox{Name: "grasp-sb-test", Purpose: "run", Status: "running", RunID: "run-live"}
 	db.Create(upstream)
@@ -529,7 +530,7 @@ func TestDestroyRunSandboxLeavesWorkflowMCPToEngine(t *testing.T) {
 	if err := s.Destroy(ctx, current.ID); err != nil {
 		t.Fatalf("destroy current: %v", err)
 	}
-	if got := s.host.ActiveNode("run-live"); got != "test" {
+	if got := ds.host.ActiveNode("run-live"); got != "test" {
 		t.Fatalf("sandbox teardown released the workflow run's MCP state: active=%q", got)
 	}
 }
@@ -549,51 +550,51 @@ func TestSandboxScopesFollowSandboxRow(t *testing.T) {
 	session := models.SoloSession{ID: "sess", AgentName: "agentA", SandboxID: soloRow.ID, Status: models.SoloStatusStarting}
 	db.Create(&session)
 
-	if s.host.AuthorizeRun("run-a", "tok-run") {
+	if ds.host.AuthorizeRun("run-a", "tok-run") {
 		t.Fatal("a workflow sandbox row authorized its own namespace")
 	}
-	if s.host.AuthorizeRun("solo-a", "tok-run") {
+	if ds.host.AuthorizeRun("solo-a", "tok-run") {
 		t.Fatal("another namespace's token authorized")
 	}
 	for _, status := range []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning, models.SoloStatusStopping} {
 		db.Model(&session).Update("status", status)
-		if !s.host.AuthorizeRun("solo-a", "tok-solo") {
+		if !ds.host.AuthorizeRun("solo-a", "tok-solo") {
 			t.Fatalf("Solo session %s must authorize", status)
 		}
 	}
 	db.Model(&session).Update("status", models.SoloStatusClosed)
-	if s.host.AuthorizeRun("solo-a", "tok-solo") {
+	if ds.host.AuthorizeRun("solo-a", "tok-solo") {
 		t.Fatal("closed Solo session still authorized")
 	}
 	db.Model(&session).Updates(map[string]any{"status": models.SoloStatusRunning, "sandbox_id": soloRow.ID + 100})
-	if s.host.AuthorizeRun("solo-a", "tok-solo") {
+	if ds.host.AuthorizeRun("solo-a", "tok-solo") {
 		t.Fatal("replaced Solo sandbox still authorized")
 	}
 	db.Model(&session).Update("sandbox_id", soloRow.ID)
 	db.Model(soloRow).Update("profile", "missing-agent")
 	db.Model(&session).Update("agent_name", "missing-agent")
-	if s.host.AuthorizeRun("solo-a", "tok-solo") {
+	if ds.host.AuthorizeRun("solo-a", "tok-solo") {
 		t.Fatal("Solo sandbox without its Agent still authorized")
 	}
 
 	db.Model(soloRow).Update("profile", "agentA")
 	db.Model(&session).Update("agent_name", "agentA")
 	db.Model(soloRow).Update("status", "error")
-	if s.host.AuthorizeRun("solo-a", "tok-solo") {
+	if ds.host.AuthorizeRun("solo-a", "tok-solo") {
 		t.Fatal("errored Solo sandbox still authorized")
 	}
 	db.Model(soloRow).Update("status", "running")
-	if !s.host.AuthorizeRun("solo-a", "tok-solo") {
+	if !ds.host.AuthorizeRun("solo-a", "tok-solo") {
 		t.Fatal("restored Solo sandbox must authorize")
 	}
-	s.host.SetActiveNode("solo-a", "agent", nil, "")
+	ds.host.SetActiveNode("solo-a", "agent", nil, "")
 	if err := s.Destroy(ctx, soloRow.ID); err != nil {
 		t.Fatal(err)
 	}
-	if s.host.AuthorizeRun("solo-a", "tok-solo") {
+	if ds.host.AuthorizeRun("solo-a", "tok-solo") {
 		t.Fatal("destroyed Solo sandbox still authorized")
 	}
-	if got := s.host.ActiveNode("solo-a"); got != "mcp" {
+	if got := ds.host.ActiveNode("solo-a"); got != "mcp" {
 		t.Fatalf("destroying a Solo sandbox must release its MCP state: active=%q", got)
 	}
 }

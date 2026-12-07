@@ -66,6 +66,12 @@ func TestProjectValidation(t *testing.T) {
 
 func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB) {
 	t.Helper()
+	solo, sbx, fg, db, _ := newSoloFixtureWithHost(t, acpPort, maxSolo)
+	return solo, sbx, fg, db
+}
+
+func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
+	t.Helper()
 	db := newTestDB(t)
 	if err := db.Create(&models.ModelConfiguration{ID: "sandbox-fixture", Name: "Fixture", Backend: "cursor", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "fixture-model"}}).Error; err != nil {
 		t.Fatal(err)
@@ -82,7 +88,8 @@ func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxS
 	}); err != nil {
 		t.Fatal(err)
 	}
-	sbx := NewSandboxService(db, mgr, skills, mcp.NewHost(NewArtifactService(db)), SandboxOptions{
+	host := mcp.NewHost(NewArtifactService(db))
+	sbx := NewSandboxService(db, mgr, skills, host, SandboxOptions{
 		ProfilesRoot: root, MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: maxSolo,
 		ModelBinding: sandboxTestModelResolver,
 		GitCredential: func(id string) (runtime.GitCredentialValue, bool) {
@@ -93,7 +100,7 @@ func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxS
 		},
 	}, ledgertest.Writer(db))
 	sbx.soloBridgeReady = bridgeAlwaysReady
-	return NewSoloService(db, sbx, skills, NewProjectService(db)), sbx, fg, db
+	return NewSoloService(db, sbx, skills, NewProjectService(db)), sbx, fg, db, host
 }
 
 func assertSoloEnglishClient(t *testing.T, client *sandbox.ACPClient) {
@@ -107,7 +114,7 @@ func assertSoloEnglishClient(t *testing.T, client *sandbox.ACPClient) {
 func TestSoloLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
-	solo, sbx, _, db := newSoloFixture(t, port, 3)
+	solo, sbx, _, db, host := newSoloFixtureWithHost(t, port, 3)
 	agent, _ := solo.agents.Get("agentA")
 	agent.Language = "en"
 	if err := solo.agents.Save(agent); err != nil {
@@ -122,8 +129,8 @@ func TestSoloLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if view.AgentLanguage != "en" || sbx.host.ActiveLanguage(sandboxRow.RunID) != "en" {
-		t.Fatalf("session language = %q, MCP language = %q", view.AgentLanguage, sbx.host.ActiveLanguage(sandboxRow.RunID))
+	if view.AgentLanguage != "en" || host.ActiveLanguage(sandboxRow.RunID) != "en" {
+		t.Fatalf("session language = %q, MCP language = %q", view.AgentLanguage, host.ActiveLanguage(sandboxRow.RunID))
 	}
 	waitFor(t, "initial Solo client", func() bool {
 		sbx.mu.Lock()
@@ -150,8 +157,8 @@ func TestSoloLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	if err := db.First(&stored, "id = ?", view.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if stored.AgentLanguage != "en" || sbx.host.ActiveLanguage(sandboxRow.RunID) != "en" {
-		t.Fatalf("session language changed after edit: stored = %q, MCP = %q", stored.AgentLanguage, sbx.host.ActiveLanguage(sandboxRow.RunID))
+	if stored.AgentLanguage != "en" || host.ActiveLanguage(sandboxRow.RunID) != "en" {
+		t.Fatalf("session language changed after edit: stored = %q, MCP = %q", stored.AgentLanguage, host.ActiveLanguage(sandboxRow.RunID))
 	}
 }
 

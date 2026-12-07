@@ -32,7 +32,7 @@ func (s *SoloService) CurrentArtifactTurn(runID, nodeID string) (ArtifactTurn, e
 
 // soloAskRunID is the MCP run namespace of a Solo sandbox ("" when unknown).
 func (s *SoloService) soloAskRunID(sandboxID uint) string {
-	if s.sbx == nil || s.sbx.host == nil || sandboxID == 0 {
+	if s.sbx == nil || s.sbx.soloScope == nil || sandboxID == 0 {
 		return ""
 	}
 	sb, err := s.sbx.Get(sandboxID)
@@ -48,7 +48,7 @@ func (s *SoloService) takeSoloAsks(runID string) ([]models.ReactQuestion, []mode
 	if runID == "" {
 		return nil, nil
 	}
-	return s.sbx.host.TakePendingQuestions(runID, "solo"), s.sbx.host.TakePendingForms(runID, "solo")
+	return s.sbx.soloScope.TakeSoloAsks(runID)
 }
 
 func (s *SoloService) ArtifactDelivered(_, _ string, turn ArtifactTurn, file models.ArtifactAttachment) {

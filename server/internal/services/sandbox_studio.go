@@ -343,6 +343,13 @@ func (s *SandboxService) cleanupFailure(id uint, err error, workloadReleased boo
 	return errors.Join(err, s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(updates).Error)
 }
 
+// releaseSandboxScope frees the namespace when a Solo sandbox leaves.
+func (s *SandboxService) releaseSandboxScope(purpose models.SandboxPurpose, runID, reason string) {
+	if s.soloScope != nil {
+		s.soloScope.ReleaseSolo(purpose, runID, reason)
+	}
+}
+
 // CleanupIdle saves and releases all currently idle environments.
 func (s *SandboxService) CleanupIdle(ctx context.Context) (destroyed, skipped int) {
 	var rows []models.Sandbox

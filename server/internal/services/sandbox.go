@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -21,14 +21,20 @@ import (
 
 func randID() string { return uuid.NewString()[:8] }
 
+type soloSandboxScope interface {
+	ActivateSolo(runID string, capabilities *models.AgentCapabilities, language lang.Tag)
+	ReleaseSolo(purpose models.SandboxPurpose, runID, reason string)
+	TakeSoloAsks(runID string) ([]models.ReactQuestion, []models.ReactForm)
+}
+
 // SandboxService owns admission, activity, recovery and cleanup for all sandbox purposes.
 // Backend differences are hidden behind the manager; capacity and idle policy are shared.
 type SandboxService struct {
-	db     *gorm.DB
-	mgr    *sandbox.Manager
-	skills *AgentService
-	host   *mcp.Host
-	ledger ledgerapi.Writer
+	db        *gorm.DB
+	mgr       *sandbox.Manager
+	skills    *AgentService
+	soloScope soloSandboxScope
+	ledger    ledgerapi.Writer
 	// shared provides workspace files, MCP servers and ordinary environment defaults.
 	shared *SharedAgentService
 
@@ -147,6 +153,38 @@ type SandboxView struct {
 	// List leaves this nil so JSON omits the field.
 	Endpoints         map[string]string `json:"endpoints,omitempty"`
 	EndpointTransport string            `json:"endpointTransport,omitempty"`
+}
+
+func newSandboxState(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, opts SandboxOptions, ledger ledgerapi.Writer) *SandboxService {
+	if opts.IdleTTL <= 0 {
+		opts.IdleTTL = 6 * time.Hour
+	}
+	if opts.Max <= 0 {
+		opts.Max = 15
+	}
+	s := &SandboxService{
+		db: db, mgr: mgr, skills: skills, ledger: ledger,
+		shared:               opts.SharedAgent,
+		profilesRoot:         opts.ProfilesRoot,
+		mcpEndpoint:          opts.MCPEndpoint,
+		env:                  opts.Env,
+		credentialReferences: opts.CredentialReferences,
+		modelBinding:         opts.ModelBinding,
+		selectedCredential:   opts.SelectedCredential,
+		gitCredential:        opts.GitCredential,
+		project:              opts.Project,
+		live:                 map[uint]*liveSandbox{},
+		runActive:            map[string]bool{},
+		runTasks:             map[string]int{},
+		modelActive:          map[uint]time.Time{},
+		memoryTrims:          map[uint]*memoryTrimState{},
+		memoryTrim:           opts.MemoryTrim,
+		recoveryKinds:        map[uint]models.SandboxRecoveryKind{},
+	}
+	s.idleTTL.Store(int64(opts.IdleTTL))
+	s.max.Store(int64(opts.Max))
+	s.backupKeep.Store(1)
+	return s
 }
 
 // SetSharedAgent wires the shared workspace files and ordinary defaults.

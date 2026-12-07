@@ -832,8 +832,6 @@
       ],
       "deps": [
         "agentcatalog",
-        "artifact",
-        "mcp",
         "modelconfig",
         "preview",
         "runtime",
@@ -863,16 +861,20 @@
       "paths": [
         "internal/sandboxops",
         "internal/services/sandbox_ops_guest.go",
-        "internal/services/sandbox_ops_log.go"
+        "internal/services/sandbox_ops_log.go",
+        "internal/services/sandbox_ops_scope.go"
       ],
       "tables": [],
       "deps": [
         "agentcatalog",
+        "artifact",
         "chatcmd",
+        "mcp",
         "runtime",
         "sandbox",
         "solo",
-        "tokenledger"
+        "tokenledger",
+        "workflow"
       ]
     },
     "share": {
@@ -938,7 +940,6 @@
         "chatcmd",
         "chatsession",
         "history",
-        "mcp",
         "modelconfig",
         "project",
         "reference",

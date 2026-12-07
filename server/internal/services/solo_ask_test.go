@@ -29,7 +29,7 @@ func (*askChat) Cancel(uint) {}
 func TestSoloReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
-	solo, sbx, _, _ := newSoloFixture(t, port, 3)
+	solo, _, _, _, host := newSoloFixtureWithHost(t, port, 3)
 	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
@@ -45,9 +45,9 @@ func TestSoloReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 		return v.Status == models.SoloStatusRunning && runID != ""
 	})
 	// Left over from an earlier turn that never finished; must not resurface.
-	sbx.host.SetPendingQuestions(runID, "solo", []models.ReactQuestion{{ID: "stale", Prompt: "Stale?"}})
-	sbx.host.SetPendingForms("other-run", "solo", []models.ReactForm{{Fields: []models.ReactFormField{{Name: "unrelated"}}}})
-	solo.SetChatterForTest(&askChat{host: sbx.host, runID: runID})
+	host.SetPendingQuestions(runID, "solo", []models.ReactQuestion{{ID: "stale", Prompt: "Stale?"}})
+	host.SetPendingForms("other-run", "solo", []models.ReactForm{{Fields: []models.ReactFormField{{Name: "unrelated"}}}})
+	solo.SetChatterForTest(&askChat{host: host, runID: runID})
 	solo.SetModelAlignerForTest(&recordAligner{})
 	if _, err := solo.SendWithReferences(view.ID, "alice", "set up storage", nil, nil); err != nil {
 		t.Fatal(err)
@@ -69,13 +69,13 @@ func TestSoloReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 	if len(reply.Forms) != 1 || reply.Forms[0].Fields[0].Name != "url" {
 		t.Fatalf("forms = %+v", reply.Forms)
 	}
-	if left := sbx.host.TakePendingQuestions(runID, "solo"); len(left) != 0 {
+	if left := host.TakePendingQuestions(runID, "solo"); len(left) != 0 {
 		t.Fatalf("pending questions left after the turn: %+v", left)
 	}
-	if left := sbx.host.TakePendingForms(runID, "solo"); len(left) != 0 {
+	if left := host.TakePendingForms(runID, "solo"); len(left) != 0 {
 		t.Fatalf("pending forms left after the turn: %+v", left)
 	}
-	if other := sbx.host.TakePendingForms("other-run", "solo"); len(other) != 1 || other[0].Fields[0].Name != "unrelated" {
+	if other := host.TakePendingForms("other-run", "solo"); len(other) != 1 || other[0].Fields[0].Name != "unrelated" {
 		t.Fatalf("another run's pending forms changed: %+v", other)
 	}
 }
