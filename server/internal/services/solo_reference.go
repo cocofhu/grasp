@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	refcontract "github.com/cocofhu/grasp/internal/reference/contract"
+	refcontract "github.com/cocofhu/grasp/internal/reference/api"
 
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
