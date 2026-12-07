@@ -838,7 +838,8 @@
         "internal/databasetest",
         "internal/mcp/mcptest",
         "internal/sandbox/sandboxtest",
-        "internal/tokenledger/ledgertest"
+        "internal/tokenledger/ledgertest",
+        "internal/workspacechanges/workspacechangestest"
       ],
       "tables": [],
       "deps": []
@@ -911,7 +912,12 @@
       "context": "产物、预览与工具",
       "summary": "工作区基线、快照与差异数据",
       "paths": [
-        "internal/workspacechanges"
+        "internal/workspacechanges",
+        "internal/workspacechanges/internal/app",
+        "internal/workspacechanges/internal/fixture",
+        "internal/workspacechanges/internal/legacy",
+        "internal/workspacechanges/internal/store",
+        "internal/workspacechanges/schema"
       ],
       "routes": [
         "/api/runs/:id/changes",

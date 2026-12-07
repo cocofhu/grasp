@@ -18,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
+	"github.com/cocofhu/grasp/internal/workspacechanges/workspacechangestest"
 )
 
 const changesPrivateCache = "private, no-store"
@@ -48,7 +49,18 @@ func requireWorkspaceChangesContract(t *testing.T, resp *httptest.ResponseRecord
 func seedWorkspaceChangesContractRows(t *testing.T, hn *harness, rows ...any) {
 	t.Helper()
 	for _, row := range rows {
-		if err := hn.db.Create(row).Error; err != nil {
+		var err error
+		switch row := row.(type) {
+		case *workspacechangestest.Baseline:
+			err = workspacechangestest.CreateBaseline(hn.db, row)
+		case *workspacechangestest.Snapshot:
+			err = workspacechangestest.CreateSnapshot(hn.db, row)
+		case *workspacechangestest.Content:
+			err = workspacechangestest.CreateContent(hn.db, row)
+		default:
+			err = hn.db.Create(row).Error
+		}
+		if err != nil {
 			t.Fatalf("seed %T: %v", row, err)
 		}
 	}
@@ -90,7 +102,7 @@ func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 	t.Helper()
 	stamp := time.Date(2025, time.January, 2, 11, 0, 0, 0, time.UTC)
 	repos := []models.SessionRepo{{Name: "Project", RepoDirName: "project"}}
-	trees := map[string]models.WorkspaceChangeTree{"project": {Ref: "base-tree", Head: "base-head", Branch: "main"}}
+	trees := map[string]workspacechangestest.Tree{"project": {Ref: "base-tree", Head: "base-head", Branch: "main"}}
 	runSandbox := models.Sandbox{
 		Name: "run-checkout", Purpose: models.SandboxPurposeRun, RunID: "changes-run", NodeID: "review",
 		Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
@@ -105,50 +117,50 @@ func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 		&models.Run{ID: "changes-pending", Status: models.RunStatusRunning, Repos: repos, StartedAt: stamp},
 		&models.Run{ID: "changes-unavailable", Status: models.RunStatusRunning, Repos: repos, StartedAt: stamp},
 		&models.Run{ID: "changes-no-repos", Status: models.RunStatusCompleted, StartedAt: stamp},
-		&models.WorkspaceChangeBaseline{OwnerKind: models.WorkspaceChangesRun, OwnerID: "changes-run", Trees: trees},
-		&models.WorkspaceChangeBaseline{OwnerKind: models.WorkspaceChangesRun, OwnerID: "changes-pending", Trees: trees},
+		&workspacechangestest.Baseline{OwnerKind: models.WorkspaceChangesRun, OwnerID: "changes-run", Trees: trees},
+		&workspacechangestest.Baseline{OwnerKind: models.WorkspaceChangesRun, OwnerID: "changes-pending", Trees: trees},
 	)
 	seedWorkspaceChangesContractRows(t, hn,
 		&models.SoloSession{ID: "changes-solo", UserID: "admin", SandboxID: soloSandbox.ID, Restarts: 2, Repos: repos, Status: models.SoloStatusRunning},
 		&models.SoloSession{ID: "changes-hidden", UserID: "other-account", Repos: repos, Status: models.SoloStatusRunning},
-		&models.WorkspaceChangeBaseline{OwnerKind: models.WorkspaceChangesSolo, OwnerID: "changes-solo", Generation: 2, Trees: trees},
+		&workspacechangestest.Baseline{OwnerKind: models.WorkspaceChangesSolo, OwnerID: "changes-solo", Generation: 2, Trees: trees},
 	)
 	hn.fg.Seed(runSandbox.Name)
 	hn.fg.Seed(soloSandbox.Name)
 
 	linesAdded, linesDeleted := 2, 0
-	project := models.WorkspaceChangeRepository{
+	project := workspacechangestest.Repository{
 		Name: "Project", Directory: "project", Branch: "topic", BaseBranch: "main",
 		BaseSHA: "base-head", HeadSHA: "new-head", From: "base-tree", To: "new-tree",
 		Added: linesAdded, Deleted: linesDeleted, FileCount: 2,
-		Files: []models.WorkspaceChangePath{
+		Files: []workspacechangestest.Path{
 			{ID: "changed-text", Path: "docs/after.md", PreviousPath: "docs/before.md", Status: models.WorkspaceChangeStatusRenamed,
 				Added: &linesAdded, Deleted: &linesDeleted, HasPatch: true, HasBefore: true, HasAfter: true},
 			{ID: "changed-binary", Path: "assets/binary.dat", Status: models.WorkspaceChangeStatusModified},
 		},
 	}
-	run := models.WorkspaceChangeSnapshot{
+	run := workspacechangestest.Snapshot{
 		ID: "run-snapshot", OwnerKind: models.WorkspaceChangesRun, OwnerID: "changes-run",
 		Workspace: runSandbox.Name, NodeID: runSandbox.NodeID, CapturedAt: stamp,
-		Repos: []models.WorkspaceChangeRepository{project},
+		Repos: []workspacechangestest.Repository{project},
 	}
 	turn := run
 	turn.ID, turn.TurnID, turn.Iteration, turn.Interrupted = "turn-snapshot", "review-turn", 3, true
 	turn.CapturedAt = stamp.Add(time.Minute)
 	finished := run
 	finished.ID, finished.OwnerID, finished.Workspace = "finished-snapshot", "changes-finished", "retired-checkout"
-	finished.Repos = []models.WorkspaceChangeRepository{project, {Name: "Unavailable", Directory: "unavailable", Unavailable: true, Files: []models.WorkspaceChangePath{}}}
-	solo := models.WorkspaceChangeSnapshot{
+	finished.Repos = []workspacechangestest.Repository{project, {Name: "Unavailable", Directory: "unavailable", Unavailable: true, Files: []workspacechangestest.Path{}}}
+	solo := workspacechangestest.Snapshot{
 		ID: "solo-current", OwnerKind: models.WorkspaceChangesSolo, OwnerID: "changes-solo", Generation: 2,
-		Workspace: soloSandbox.Name, CapturedAt: stamp, Repos: []models.WorkspaceChangeRepository{project},
+		Workspace: soloSandbox.Name, CapturedAt: stamp, Repos: []workspacechangestest.Repository{project},
 	}
 	oldSolo := solo
 	oldSolo.ID, oldSolo.Generation, oldSolo.Workspace = "solo-history", 1, "previous-checkout"
 	oldSolo.CapturedAt = stamp.Add(time.Hour) // A later date cannot bypass the list's generation filter.
 	seedWorkspaceChangesContractRows(t, hn, &run, &turn, &finished, &solo, &oldSolo,
-		&models.WorkspaceChangeContent{SnapshotID: run.ID, FileID: "changed-text", Patch: []byte("@@ -0,0 +1 @@\n+new\n"), After: []byte("new\n")},
-		&models.WorkspaceChangeContent{SnapshotID: solo.ID, FileID: "changed-text", Patch: []byte("@@ -0,0 +1 @@\n+solo\n"), After: []byte("solo\n")},
-		&models.WorkspaceChangeContent{SnapshotID: oldSolo.ID, FileID: "changed-text", Patch: []byte("@@ -1 +1 @@\n-old\n+historic\n"), Before: []byte("old\n"), After: []byte("historic\n")},
+		&workspacechangestest.Content{SnapshotID: run.ID, FileID: "changed-text", Patch: []byte("@@ -0,0 +1 @@\n+new\n"), After: []byte("new\n")},
+		&workspacechangestest.Content{SnapshotID: solo.ID, FileID: "changed-text", Patch: []byte("@@ -0,0 +1 @@\n+solo\n"), After: []byte("solo\n")},
+		&workspacechangestest.Content{SnapshotID: oldSolo.ID, FileID: "changed-text", Patch: []byte("@@ -1 +1 @@\n-old\n+historic\n"), Before: []byte("old\n"), After: []byte("historic\n")},
 	)
 }
 

@@ -11,8 +11,8 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
+	models "github.com/cocofhu/grasp/internal/workspacechanges/internal/legacy"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )

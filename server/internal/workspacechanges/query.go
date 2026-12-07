@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	models "github.com/cocofhu/grasp/internal/workspacechanges/internal/legacy"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
