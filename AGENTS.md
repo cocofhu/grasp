@@ -75,6 +75,7 @@ python3 .github/scripts/test-ci-tool-downloads.py  # offline retries / cache / f
 python3 .github/scripts/test-publish-pages.py  # local Git; no deploy key or network
 python3 .github/scripts/test-pr-policy.py  # local Git fixtures for PR policy
 python3 .github/scripts/test-arch-metrics.py  # local Git fixtures for milestone metrics
+python3 .github/scripts/test-oasdiff.py  # local Git fixtures for OpenAPI compatibility
 ```
 
 `shellcheck-error.sh` covers repo-root `*.sh`, `server/scripts`, `scripts`,
