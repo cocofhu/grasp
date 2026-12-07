@@ -1,3 +1,4 @@
+import type { components } from '../generated/openapi'
 import { req } from '../httpCore'
 
 export type WorkspaceChangesTarget = {
@@ -8,17 +9,7 @@ export type WorkspaceChangesTarget = {
   turnId?: string
 }
 
-export type WorkspaceChangedPath = {
-  id: string
-  path: string
-  previousPath?: string
-  status: string
-  added: number | null
-  deleted: number | null
-  hasPatch: boolean
-  hasBefore: boolean
-  hasAfter: boolean
-}
+export type WorkspaceChangedPath = components['schemas']['WorkspaceChangedPath']
 
 export type WorkspaceChangedRepository = {
   name: string
@@ -51,7 +42,7 @@ export type WorkspaceChangesView = {
   workspaces?: { id: string; nodeId?: string; capturedAt: string }[]
 }
 
-export type WorkspaceChangeFile = { patch?: string; before?: string; after?: string }
+export type WorkspaceChangeFile = components['schemas']['WorkspaceChangeFile']
 
 function base({ kind, id }: WorkspaceChangesTarget) {
   return (kind === 'solo' ? '/solo/sessions/' : '/runs/') + encodeURIComponent(id) + '/changes'

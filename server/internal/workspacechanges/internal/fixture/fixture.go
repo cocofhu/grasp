@@ -1,25 +1,26 @@
 package fixture
 
 import (
-	"github.com/cocofhu/grasp/internal/workspacechanges/internal/legacy"
+	"github.com/cocofhu/grasp/internal/workspacechanges/api"
+	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
 	"gorm.io/gorm"
 )
 
-type Baseline legacy.WorkspaceChangeBaseline
-type Tree = legacy.WorkspaceChangeTree
-type Snapshot legacy.WorkspaceChangeSnapshot
-type Repository = legacy.WorkspaceChangeRepository
-type Path = legacy.WorkspaceChangePath
-type Content legacy.WorkspaceChangeContent
+type Baseline store.WorkspaceChangeBaseline
+type Tree = api.Tree
+type Snapshot store.WorkspaceChangeSnapshot
+type Repository = store.WorkspaceChangeRepository
+type Path = store.WorkspaceChangePath
+type Content store.WorkspaceChangeContent
 
 func CreateBaseline(db *gorm.DB, row *Baseline) error {
-	return db.Create((*legacy.WorkspaceChangeBaseline)(row)).Error
+	return db.Create((*store.WorkspaceChangeBaseline)(row)).Error
 }
 
 func CreateSnapshot(db *gorm.DB, row *Snapshot) error {
-	return db.Create((*legacy.WorkspaceChangeSnapshot)(row)).Error
+	return db.Create((*store.WorkspaceChangeSnapshot)(row)).Error
 }
 
 func CreateContent(db *gorm.DB, row *Content) error {
-	return db.Create((*legacy.WorkspaceChangeContent)(row)).Error
+	return db.Create((*store.WorkspaceChangeContent)(row)).Error
 }
