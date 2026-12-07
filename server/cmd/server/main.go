@@ -40,7 +40,7 @@ import (
 	"github.com/cocofhu/grasp/internal/run/shareview"
 	runowner "github.com/cocofhu/grasp/internal/run/workspaceowner"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/share"

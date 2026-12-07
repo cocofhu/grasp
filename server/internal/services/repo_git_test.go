@@ -14,8 +14,8 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 func serviceRepoLookup(projects ...models.Project) func(string) (*models.Project, bool) {

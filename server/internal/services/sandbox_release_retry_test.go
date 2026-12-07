@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func TestInterruptedReleaseRetriesPendingGatewayBeforeRestore(t *testing.T) {

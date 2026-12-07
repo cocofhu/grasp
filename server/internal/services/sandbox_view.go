@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/ssh"

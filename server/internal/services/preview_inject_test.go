@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 // PreviewService must satisfy mcp's optional injector-switch interface, or

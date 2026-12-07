@@ -1,6 +1,6 @@
 package services
 
-import "github.com/cocofhu/grasp/internal/sandbox"
+import sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 // Built-in MCP preset ids. The MCP tab offers each preset as a quick-add
 // entry; DefaultPlatformMCP and onboarding read the same definitions.
