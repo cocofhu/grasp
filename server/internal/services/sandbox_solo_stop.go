@@ -2,15 +2,15 @@ package services
 
 import (
 	"context"
-	"errors"
 
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // ErrSoloSandboxGone means the stopped sandbox resource no longer exists, so
 // its workspace must come from the backup archive.
-var ErrSoloSandboxGone = errors.New("solo sandbox no longer exists")
+var ErrSoloSandboxGone = sandboxapi.ErrSoloSandboxGone
 
 // soloHandle returns an SSH handle to a running Solo sandbox.
 func (s *SandboxService) soloHandle(ctx context.Context, id uint) (*sandbox.Sandbox, error) {

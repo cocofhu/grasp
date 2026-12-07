@@ -153,14 +153,14 @@ func (s *SandboxService) recordReclaimFailure(ctx context.Context, row *models.S
 	}).Error
 }
 
-func (s *SandboxService) restoreWorkspace(ctx context.Context, sb *sandbox.Sandbox, point models.SandboxRecoveryPoint) error {
+func (s *SandboxService) restoreWorkspace(ctx context.Context, extract func(context.Context, io.Reader) error, point models.SandboxRecoveryPoint) error {
 	rc, err := s.backups.Open(ctx, point.Key)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = rc.Close() }()
 	h := sha256.New()
-	if err := sb.RestoreWorkspace(ctx, io.TeeReader(rc, h)); err != nil {
+	if err := extract(ctx, io.TeeReader(rc, h)); err != nil {
 		return err
 	}
 	if _, err := io.Copy(h, rc); err != nil {

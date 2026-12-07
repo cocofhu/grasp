@@ -47,6 +47,7 @@ type SandboxService struct {
 	removeResident          func(context.Context, uint) error
 	reclaimWithGuest        func(context.Context, sandboxapi.ReclaimTarget, bool) error
 	finishSavedGuestRelease func(context.Context, sandboxapi.ReclaimRelease, func(context.Context) error) error
+	resumeGuest             func(context.Context, sandboxapi.ResumeTarget, func() (sandbox.Spec, error)) (*sandbox.Sandbox, bool, error)
 	ledger                  ledgerapi.Writer
 	// shared provides workspace files, MCP servers and ordinary environment defaults.
 	shared *SharedAgentService
