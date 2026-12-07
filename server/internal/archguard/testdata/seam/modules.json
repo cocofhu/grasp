@@ -1,0 +1,52 @@
+{
+  "layers": ["platform", "domain", "app", "entry", "root"],
+  "unitsOfWork": [],
+  "seams": {
+    "formatter": {
+      "definition": "internal/formatter/api",
+      "providers": ["internal/formatter/uppercase"],
+      "config": ""
+    }
+  },
+  "modules": {
+    "consumer": {
+      "layer": "app",
+      "context": "Example",
+      "summary": "Formats text through the injected interface.",
+      "paths": ["internal/consumer"],
+      "tables": [],
+      "deps": ["formatter"]
+    },
+    "formatter": {
+      "layer": "domain",
+      "context": "Example",
+      "summary": "Defines the formatting seam and registers its implementation.",
+      "paths": ["internal/formatter", "internal/formatter/api", "internal/formatter/uppercase"],
+      "tables": [],
+      "deps": []
+    },
+    "platform": {
+      "layer": "platform",
+      "context": "Example",
+      "summary": "Text operations available to providers.",
+      "paths": ["internal/platform"],
+      "tables": [],
+      "deps": []
+    },
+    "root": {
+      "layer": "root",
+      "context": "Example",
+      "summary": "Composes this example's dependencies.",
+      "paths": ["cmd/example"],
+      "tables": [],
+      "deps": ["consumer", "formatter"]
+    },
+    "testkit": {
+      "layer": "testkit",
+      "summary": "Reusable formatter contract.",
+      "paths": ["internal/formatter/formattest"],
+      "tables": [],
+      "deps": []
+    }
+  }
+}

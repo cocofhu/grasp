@@ -24,6 +24,16 @@ Modules can declare HTTP path prefixes in the optional `routes` field of `server
 
 Document new routes in OpenAPI when registering them. When documenting existing routes during a module migration, remove their entries from `server/internal/router/route_allowlist.json`. JSON snapshots cover WebSocket frames and SSE events.
 
+### Capability seams {#seams}
+
+A module can use a seam for a capability with multiple implementations. The **definition** declares interfaces, DTOs, and error codes. Capability methods take `context.Context` first and use the same transport-neutral types as a module's `api` package. Each **provider** has its own implementation package and depends only on its definition and platform packages. A **consumer** depends only on the definition and calls the capability through its interface.
+
+The definition provides a `Registry` keyed by a named string type. Call `Registry.Register` explicitly from an ordinary function in the composition root or the owning module's `module.go`. Providers are linked at build time. The guard reports registration from `init()`. Select a provider using the existing configuration and defaults, or wire it explicitly when the capability has no selection setting. The guard resolves direct references to `Registry.Register` by Go type and reports references in `init()` or package initializers.
+
+In `server/modules.json`, the top-level `seams` object maps each seam name to `definition`, `providers`, and `config`. Package directories are relative to `server/`. Use `config` for the existing selection key. The definition's ownership identifies the owning module. Archguard check 8 verifies provider dependencies, limits imports of providers to the composition root and owning module, and checks registration locations.
+
+Read `SEAM.md` in the definition package for provider and consumer locations, configuration, contract cases, and the steps to add a provider. Each provider calls `<seam>test.RunContractTests(t, newProvider)`. A separate test verifies that every registered name is covered. For capabilities still being migrated, use the current locations in the table below. See the [SEAM.md template](https://github.com/cocofhu/grasp/blob/main/docs/dev/seam-template.md) and [minimal formatter example](https://github.com/cocofhu/grasp/blob/main/server/internal/archguard/testdata/seam/internal/formatter/api/SEAM.md).
+
 ## Web front end {#web}
 
 The code lives in `web/`, built with Vue 3, Vue Router, Pinia, vue-i18n, Vue Flow and ECharts.
@@ -115,6 +125,18 @@ Main parts of the `sandbox` package:
 | `cmd/gen-configdoc` | Generates `CONFIGURATION.md` from the configuration definitions; CI checks it is in sync |
 | `cmd/gen-nodereg` | Generates the front-end node manifest from `nodereg` |
 | `cmd/acpsmoke` | Manual smoke test for the sandbox ACP client |
+
+## Where new behavior goes {#where-new-behavior-goes}
+
+| Change | Where to put it |
+| --- | --- |
+| Add an agent backend | See `SEAM.md` in the [definition package](#seams). The current entry points are `runtime.ProviderRegistry` and the corresponding provider in the sandbox ACP bridge. |
+| Add a node type | See `SEAM.md` in the [definition package](#seams). Today `nodereg` declares the specification, `engine` executes it, and `cmd/gen-nodereg` generates the front-end manifest. |
+| Add a built-in tool | See `SEAM.md` in the [definition package](#seams). The current registry is in `mcp/tools.go`. |
+| Add file storage | See `SEAM.md` in the [definition package](#seams). Attachments currently use `blob.Store`, and artifacts and other payloads use `filestore`. |
+| Add a sandbox provider | See the [seam conventions](#seams). Implement the existing gateway contract in an adapter gateway or implement `driver.Driver` in the separate gateway Go module. |
+| Add a preview exposure strategy | See `SEAM.md` in the [definition package](#seams). The current strategies are in `previewexpose`. |
+| Add a code hosting provider | See `SEAM.md` in the [definition package](#seams) and [#1491 step 7](https://github.com/cocofhu/grasp/issues/1491). |
 
 ## sandbox-gateway {#gateway}
 
