@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
@@ -59,18 +60,18 @@ func (s *SoloService) searchGitHubReferences(ctx context.Context, scope refapi.S
 		tokens[r] = t
 		return t
 	}
-	req := githubSearchRequest{
-		Query: q.Query, Kinds: q.Kinds, State: q.State, Page: q.Page, Repos: sessionGitHubRepos(scope.Repos), TokenOf: tokenOf,
+	req := hostingapi.GitHubSearchRequest{
+		Query: q.Query, Kinds: q.Kinds, State: q.State, Page: q.Page, Repos: hostingapi.GitHubRepositories(scope.Repos), TokenOf: tokenOf,
 	}
 	client := s.githubClient()
 	search := client.Search
 	if discussion {
-		search = client.searchDiscussions
+		search = client.SearchDiscussions
 	}
 	found, err := search(ctx, req)
 	if err != nil {
 		failure := &ReferenceSearchError{Code: apperr.GitHubFailed, Message: err.Error(), Reason: githubErrUpstream}
-		if ge, ok := err.(*githubError); ok {
+		if ge, ok := err.(*hostingapi.GitHubError); ok {
 			failure.Code, failure.Params, failure.Reason, failure.RetryAfterMs = ge.TextCode, ge.Params, ge.Code, ge.RetryAfter.Milliseconds()
 		}
 		return ReferenceSearchResult{Lane: string(q.Lane), Items: []githubItem{}, Error: failure}

@@ -1,4 +1,4 @@
-package services
+package githubref
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -77,7 +78,7 @@ func (c *githubRefClient) discussionGraphQL(ctx context.Context, token, query st
 	return &githubError{Code: githubErrUpstream, TextCode: apperr.GitHubDiscussionFailed, Msg: "GitHub Discussion request failed"}
 }
 
-func (c *githubRefClient) exactDiscussion(ctx context.Context, target githubTarget, token string) (githubItem, error) {
+func (c *githubRefClient) ExactDiscussion(ctx context.Context, target githubTarget, token string) (githubItem, error) {
 	var data struct {
 		Repository struct{ Discussion *githubDiscussion }
 	}
@@ -91,24 +92,24 @@ func (c *githubRefClient) exactDiscussion(ctx context.Context, target githubTarg
 	return data.Repository.Discussion.item(target), nil
 }
 
-func (c *githubRefClient) searchDiscussions(ctx context.Context, req githubSearchRequest) (githubSearchResult, error) {
+func (c *githubRefClient) SearchDiscussions(ctx context.Context, req githubSearchRequest) (githubSearchResult, error) {
 	res := githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceNone)}
 	var defaultRepo *githubRepo
 	if len(req.Repos) == 1 {
 		defaultRepo = &req.Repos[0]
 	}
-	segment := githubURLSegment(req.Query)
+	segment := api.GitHubURLSegment(req.Query)
 	if segment == githubURLPartIssues || segment == githubURLPartPull {
 		return res, nil
 	}
-	if target, ok := parseGitHubTarget(req.Query, defaultRepo); ok {
+	if target, ok := api.ParseGitHubTarget(req.Query, defaultRepo); ok {
 		token := req.TokenOf(githubRepo{Owner: target.Owner, Repo: target.Repo})
 		if token == "" {
 			res.Hint = referenceHintDiscussionCredential
 			return res, nil
 		}
-		item, err := c.exactDiscussion(ctx, target, token)
-		if githubErrCode(err) == githubErrNotFound && segment == "" {
+		item, err := c.ExactDiscussion(ctx, target, token)
+		if api.GitHubErrorCode(err) == githubErrNotFound && segment == "" {
 			return res, nil // A bare #number may be an Issue or PR.
 		}
 		if err != nil {
@@ -216,8 +217,4 @@ func (c *githubRefClient) discussionSearchBatch(ctx context.Context, token strin
 		items = append(items, d.item(githubTarget{Owner: repo.Owner, Repo: repo.Repo, Number: d.Number}))
 	}
 	return items, data.Search.DiscussionCount, nil
-}
-
-func githubDiscussionCommand(t githubTarget) string {
-	return `python3 "${GRASP_RUNTIME_ROOT:-/opt/grasp-runtime}/current/scripts/read-github-discussion.py" ` + t.URL(models.ReferenceKindGitHubDiscussion)
 }

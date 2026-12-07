@@ -499,6 +499,10 @@
         "internal/archguard",
         "internal/blob",
         "internal/clicatalog",
+        "internal/codehosting",
+        "internal/codehosting/api",
+        "internal/codehosting/githubref",
+        "internal/codehosting/provider/github",
         "internal/codexoauth",
         "internal/config",
         "internal/conversationwire",
@@ -925,6 +929,7 @@
       "paths": [
         "internal/artifact/artifacttest",
         "internal/authtest",
+        "internal/codehosting/codehostingtest",
         "internal/databasetest",
         "internal/filestore/filestoretest",
         "internal/identity/identitytest",

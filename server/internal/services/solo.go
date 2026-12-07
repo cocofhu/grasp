@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
@@ -140,7 +141,7 @@ type SoloService struct {
 	// mu guards chats, github and pausedSandboxes.
 	mu     sync.Mutex
 	chats  map[string]*soloChat
-	github *githubRefClient
+	github hostingapi.GitHubReferences
 	// pausedSandboxes dedupes paused status pushes until the resident recovers.
 	pausedSandboxes  map[uint]bool
 	referenceSources *reference.Module

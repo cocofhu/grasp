@@ -197,28 +197,16 @@ const (
 	CodexLoginNetworkError CodexLoginStatus = "network_error"
 )
 
-type githubRefError = conversationwire.GitHubError
-
 const (
 	githubErrNotFound     = conversationwire.GitHubNotFound
 	githubErrUnauthorized = conversationwire.GitHubUnauthorized
 	githubErrForbidden    = conversationwire.GitHubForbidden
 	githubErrRateLimited  = conversationwire.GitHubRateLimited
-	githubErrTimeout      = conversationwire.GitHubTimeout
 	githubErrUpstream     = conversationwire.GitHubUpstream
 	githubErrInvalid      = conversationwire.GitHubInvalid
-	githubErrNone         = conversationwire.GitHubNoError
 )
 
-type referenceHint = conversationwire.ReferenceHint
-
-const (
-	referenceHintNoRepo               = conversationwire.NoRepository
-	referenceHintQueryTooShort        = conversationwire.QueryTooShort
-	referenceHintDiscussionCredential = conversationwire.DiscussionCredential
-	referenceHintDiscussionNoRepo     = conversationwire.DiscussionNoRepo
-	referenceHintNone                 = conversationwire.NoHint
-)
+const referenceHintNoRepo = conversationwire.NoRepository
 
 // notificationFilter selects the unread, read, or unfiltered notifications.
 //
@@ -242,17 +230,7 @@ const (
 	settingSourceConfig settingSource = "config"
 )
 
-// referenceSearchSource describes how the results of a reference search were obtained.
-//
-//grasp:enum
-type referenceSearchSource string
-
-const (
-	referenceSearchSourceSearch referenceSearchSource = "search"
-	referenceSearchSourceNone   referenceSearchSource = "none"
-	referenceSearchSourceExact  referenceSearchSource = "exact"
-	referenceSearchSourceRecent referenceSearchSource = "recent"
-)
+const referenceSearchSourceSearch = conversationwire.ReferenceSearchSourceSearch
 
 // VcsPathOp records the operation represented by a workspace path change.
 //

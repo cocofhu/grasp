@@ -32,7 +32,7 @@ func TestScopedReferencesSearchAndPrepare(t *testing.T) {
 	if err != nil || res.Error != nil || res.Source != "search" {
 		t.Fatalf("github lane: %+v %v", res, err)
 	}
-	if q := gh.queries[len(gh.queries)-1]; !strings.HasPrefix(q, "repo:acme/web ") {
+	if q := gh.Queries[len(gh.Queries)-1]; !strings.HasPrefix(q, "repo:acme/web ") {
 		t.Fatalf("scoped to workflow repo: %q", q)
 	}
 	res, _ = solo.SearchScopedReferences(ctx, ReferenceScope("alice", "agentA", nil), ReferenceSearchQuery{Lane: "github", Query: "bug"})
