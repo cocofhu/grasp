@@ -333,7 +333,9 @@
       "paths": [
         "internal/mcp",
         "internal/mcp/internal/previewview",
-        "internal/mcp/structured"
+        "internal/mcp/structured",
+        "internal/mcp/toolreg/catalog",
+        "internal/mcp/toolreg/staging"
       ],
       "routes": [
         "/mcp/runs/:runId"
