@@ -2,41 +2,15 @@ package envauth
 
 import "strings"
 
-// Env keys written by the built-in workspace credential presets. Each ACP
-// backend has exactly one credential key; runtime maps it onto the CLI key.
 const (
-	EnvCursorAPIKey    = "GRASP_CURSOR_API_KEY"
-	EnvClaudeAPIKey    = "GRASP_CLAUDE_API_KEY"
-	EnvCodeBuddyAPIKey = "GRASP_CODEBUDDY_API_KEY"
-	EnvTraeAPIKey      = "GRASP_TRAE_API_KEY"
-	EnvOpenCodeAPIKey  = "GRASP_OPENCODE_API_KEY"
-	EnvDeepSeekAPIKey  = "GRASP_DEEPSEEK_API_KEY"
-	EnvKimiCodeAPIKey  = "GRASP_KIMI_CODE_API_KEY"
-	// EnvCodexAuthFile is the workspace-credential slot for a ChatGPT login file
-	// (~/.codex/auth.json). It is a secret identity key only: the file body is
-	// written to the sandbox as auth.json and must not be injected as an env var.
-	EnvCodexAuthFile    = "GRASP_CODEX_AUTH_JSON"
 	EnvGitHubToken      = "GITHUB_TOKEN"
 	EnvGitLabToken      = "GITLAB_TOKEN"
 	EnvGitSSHPrivateKey = "GIT_SSH_PRIVATE_KEY"
 	EnvGitSSHKnownHosts = "GIT_SSH_KNOWN_HOSTS"
 )
 
-// cliAuthEnvKeys are the native auth names and aliases accepted by the
-// in-container ACP providers. They may only come from workspace credentials.
-var cliAuthEnvKeys = []string{
-	"CURSOR_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CODEBUDDY_API_KEY",
-	"OPENAI_API_KEY", "CODEX_API_KEY", "GRASP_MODEL_API_KEY", "GRASP_MODEL_CONNECTION", "GRASP_MODEL_CREDENTIAL_ID",
-	"TRAECLI_PERSONAL_ACCESS_TOKEN", "OPENCODE_API_KEY", "DEEPSEEK_API_KEY",
-	"ACP_DEEPSEEK_API_KEY", "ACP_DEEPSEEK_HARNESS_API_KEY",
-	"KIMI_CODE_API_KEY", "ACP_KIMI_CODE_API_KEY",
-}
-
 // credentialEnvKeys are the secret preset keys of workspace credentials.
-var credentialEnvKeys = []string{
-	EnvCursorAPIKey, EnvClaudeAPIKey, EnvCodeBuddyAPIKey, EnvTraeAPIKey, EnvOpenCodeAPIKey, EnvCodexAuthFile, EnvDeepSeekAPIKey, EnvKimiCodeAPIKey,
-	EnvGitHubToken, EnvGitLabToken, EnvGitSSHPrivateKey, EnvGitSSHKnownHosts,
-}
+var credentialEnvKeys = append(workspaceToolEnvKeys, EnvGitHubToken, EnvGitLabToken, EnvGitSSHPrivateKey, EnvGitSSHKnownHosts)
 
 // IsPlatformAuthEnvKey reports ACP provider auth keys and accepted aliases.
 func IsPlatformAuthEnvKey(k string) bool {

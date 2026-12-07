@@ -80,21 +80,11 @@ func normalizeCredentialDomainInput(in *CredentialInput) error {
 		if in.Issuer == "" {
 			in.Issuer = in.ToolID
 		}
+		auth, _ := envauth.ToolAuthFor(in.ToolID)
 		if in.SecretKind == models.CredentialSecretKindUnset {
-			in.SecretKind = models.CredentialSecretKindAPIKey
-			if in.ToolID == string(models.AcpBackendCodex) {
-				in.SecretKind = models.CredentialSecretKindLoginFile
-			} else if in.ToolID == string(models.AcpBackendTrae) {
-				in.SecretKind = models.CredentialSecretKindToken
-			}
+			in.SecretKind = models.CredentialSecretKind(auth.DefaultKind)
 		}
-		if in.ToolID == string(models.AcpBackendCodex) && in.SecretKind != models.CredentialSecretKindLoginFile {
-			return ErrCredentialPurpose
-		}
-		if (in.ToolID == string(models.AcpBackendOpenCode) || in.ToolID == string(models.AcpBackendDeepSeekHarness) || in.ToolID == string(models.AcpBackendKimiCode)) && in.SecretKind != models.CredentialSecretKindAPIKey {
-			return ErrCredentialPurpose
-		}
-		if in.ToolID != string(models.AcpBackendCodex) && in.SecretKind != models.CredentialSecretKindAPIKey && in.SecretKind != models.CredentialSecretKindToken {
+		if !auth.AllowsSecretKind(string(in.SecretKind)) {
 			return ErrCredentialPurpose
 		}
 	case models.CredentialPurposeGit:

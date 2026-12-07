@@ -505,8 +505,8 @@ func extractText(raw json.RawMessage) string {
 // then it kills them) at SANDBOX_BG_TASK_GRACE, the oneshot background grace;
 // an explicit CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS wins.
 func ClaudeAuthEnv(env []string) []string {
-	env = envutil.SetIfEmpty(env, "ANTHROPIC_API_KEY",
-		envutil.FirstNonEmpty("ACP_CLAUDE_API_KEY", "ANTHROPIC_API_KEY"))
+	env = envutil.SetIfEmpty(env, provider.ClaudeCodePlatformEnv,
+		envutil.FirstNonEmpty(provider.ClaudeCodeAuthKeys()...))
 	return envutil.SetIfEmpty(env, "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS",
 		strconv.FormatInt(oneshot.BackgroundGrace().Milliseconds(), 10))
 }
