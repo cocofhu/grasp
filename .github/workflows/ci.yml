@@ -3,17 +3,17 @@ name: ci
 # Always-on entry point for branch protection.
 #
 # - `gate`: repo-wide cheap checks (unchanged name; may already be required).
-# - `changes`: one paths-filter decides which jobs below run on a PR. On push
-#   to main everything runs.
+# - `changes`: one paths-filter decides which jobs below run on a PR. On pushes
+#   to main and release/modules all matrices run.
 # - `go-hygiene` / `go-race` / `server-image`: cross-module checks.
 # - `ci-required`: single fan-in check. Fails when any job above failed or was
 #   cancelled, then waits for the path-filtered sibling workflows (ci-server,
 #   ci-gateway, ci-sandbox, ci-web, ci-docs, ci-agent-e2e) of the same commit and fails when
 #   any of them did not succeed. Skipped / not triggered = not affected = OK.
-#   Require only `ci-required` (plus `gate` if desired) in branch protection.
+#   Branch protection also requires the separate pr-policy check on release/modules.
 on:
   push:
-    branches: [main]
+    branches: [main, release/modules]
   pull_request:
 
 permissions:
@@ -52,6 +52,8 @@ jobs:
         run: python3 .github/scripts/test-code-health.py
       - name: PR policy regressions
         run: python3 .github/scripts/test-pr-policy.py
+      - name: Architecture metrics regressions
+        run: python3 .github/scripts/test-arch-metrics.py
 
   changes:
     runs-on: ubuntu-latest

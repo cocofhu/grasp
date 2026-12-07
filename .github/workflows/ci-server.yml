@@ -2,7 +2,7 @@ name: ci-server
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/modules"]
     paths:
       - "server/**"
       - ".github/workflows/ci-server.yml"
@@ -77,6 +77,8 @@ jobs:
           TEST_MYSQL_DSN: root:grasp-test@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/
           TEST_POSTGRES_DSN: postgres://grasp_test:grasp-test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
         run: go test ./...
+      - name: Report architecture allowlist counts
+        run: ARCHGUARD_REPORT="$GITHUB_STEP_SUMMARY" go test ./internal/archguard/ -count=1
       - name: Server Go coverage gate
         id: cover
         run: ./scripts/cover-check-server.sh 90
