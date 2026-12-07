@@ -1,0 +1,258 @@
+{
+  "delete_terminal": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "deleted"
+    }
+  },
+  "get_deleted": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "run_not_found",
+      "error": "run not found",
+      "message": "run not found"
+    }
+  },
+  "get_iterations": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "artifactEdit": {
+        "editable": false,
+        "reason": "run_ended"
+      },
+      "artifacts": [],
+      "attempt": 0,
+      "branch": "",
+      "clarifyByNode": {},
+      "dialogueByNode": {},
+      "durationSec": 32,
+      "edges": null,
+      "id": "run-a",
+      "lastActivityAt": "2025-01-02T13:00:00Z",
+      "nodeExecutions": {
+        "result": [
+          {
+            "durationSec": 0,
+            "events": null,
+            "iteration": 1,
+            "mcpCalls": null,
+            "mode": "auto",
+            "nodeId": "result",
+            "outputMd": "Earlier result",
+            "outputs": {
+              "text": "earlier"
+            },
+            "startedAt": "2025-01-02T12:00:00Z",
+            "status": "completed",
+            "varsSnapshot": null
+          },
+          {
+            "durationSec": 0,
+            "events": null,
+            "iteration": 2,
+            "mcpCalls": null,
+            "mode": "auto",
+            "nodeId": "result",
+            "outputMd": "Latest result",
+            "outputs": {
+              "text": "latest"
+            },
+            "startedAt": "2025-01-02T13:00:00Z",
+            "status": "completed",
+            "varsSnapshot": null
+          }
+        ]
+      },
+      "nodeRuns": {
+        "result": {
+          "durationSec": 0,
+          "events": null,
+          "iteration": 2,
+          "mcpCalls": null,
+          "mode": "auto",
+          "nodeId": "result",
+          "outputMd": "Latest result",
+          "outputs": {
+            "text": "latest"
+          },
+          "startedAt": "2025-01-02T13:00:00Z",
+          "status": "completed",
+          "varsSnapshot": null
+        }
+      },
+      "nodes": [
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "result",
+          "label": "Result",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "output"
+        }
+      ],
+      "priority": "high",
+      "progress": 1,
+      "reviewSessionGeneration": 0,
+      "sandboxEnv": [],
+      "startedAt": "2025-01-02T12:00:00Z",
+      "status": "completed",
+      "tags": [
+        "fixture",
+        "release"
+      ],
+      "title": "Original title",
+      "trace": null,
+      "trigger": "manual",
+      "vars": [
+        {
+          "name": "topic",
+          "type": "string",
+          "value": "example"
+        }
+      ],
+      "workflowId": "m4-workflow",
+      "workflowName": "Recorded workflow",
+      "workflowVersion": 4
+    }
+  },
+  "get_missing": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "run_not_found",
+      "error": "run not found",
+      "message": "run not found"
+    }
+  },
+  "list_filtered_empty_page": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "items": [],
+      "page": 3,
+      "pageSize": 1,
+      "total": 2
+    }
+  },
+  "list_filtered_page_one": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": true,
+      "items": [
+        {
+          "branch": "",
+          "createdAt": "2025-01-02T12:00:00Z",
+          "durationSec": 32,
+          "id": "run-a",
+          "keepAlive": false,
+          "lastActivityAt": "2025-01-02T13:00:00Z",
+          "priority": "high",
+          "progress": 1,
+          "startedAt": "2025-01-02T12:00:00Z",
+          "status": "completed",
+          "tags": [
+            "fixture",
+            "release"
+          ],
+          "title": "Original title",
+          "trigger": "manual",
+          "workflowId": "m4-workflow",
+          "workflowName": "Recorded workflow",
+          "workflowVersion": 4
+        }
+      ],
+      "page": 1,
+      "pageSize": 1,
+      "total": 2
+    }
+  },
+  "list_filtered_page_two": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "items": [
+        {
+          "branch": "",
+          "createdAt": "2025-01-02T11:00:00Z",
+          "durationSec": 0,
+          "id": "run-b",
+          "keepAlive": false,
+          "lastActivityAt": "2025-01-02T11:00:00Z",
+          "priority": "normal",
+          "progress": 0,
+          "startedAt": "2025-01-02T11:00:00Z",
+          "status": "failed",
+          "tags": [
+            "fixture"
+          ],
+          "title": "",
+          "trigger": "manual",
+          "workflowId": "m4-workflow",
+          "workflowName": "Recorded workflow",
+          "workflowVersion": 3
+        }
+      ],
+      "page": 2,
+      "pageSize": 1,
+      "total": 2
+    }
+  },
+  "priority_terminal": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "request_invalid",
+      "error": "Bad Request",
+      "message": "Bad Request"
+    }
+  },
+  "title_required": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "request_invalid",
+      "error": "Bad Request",
+      "message": "Bad Request"
+    }
+  },
+  "title_update": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "id": "run-a",
+      "title": "Revised title"
+    }
+  },
+  "variables": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": [
+      {
+        "name": "topic",
+        "runId": "run-a",
+        "type": "string",
+        "value": "example"
+      }
+    ]
+  }
+}

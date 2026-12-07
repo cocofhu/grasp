@@ -1,0 +1,327 @@
+{
+  "get_missing": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workflow_not_found",
+      "error": "workflow not found",
+      "message": "workflow not found"
+    }
+  },
+  "get_with_published_snapshot": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "defaults": null,
+      "description": "Latest edits",
+      "edges": [
+        {
+          "id": "edge",
+          "source": "in",
+          "target": "out"
+        }
+      ],
+      "id": "m4-workflow",
+      "language": "zh-CN",
+      "lastRunAt": null,
+      "name": "Draft name",
+      "needsRepo": true,
+      "nodes": [
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "in",
+          "label": "Draft input",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "input"
+        },
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "out",
+          "label": "Draft output",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "output"
+        }
+      ],
+      "publishedSnapshot": {
+        "description": "Review baseline",
+        "edges": [
+          {
+            "id": "edge",
+            "source": "in",
+            "target": "out"
+          }
+        ],
+        "language": "en",
+        "name": "Published name",
+        "nodes": [
+          {
+            "checkpoint": false,
+            "config": {},
+            "id": "in",
+            "label": "Published input",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "type": "input"
+          },
+          {
+            "checkpoint": false,
+            "config": {},
+            "id": "out",
+            "label": "Published output",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "type": "output"
+          }
+        ],
+        "version": 1
+      },
+      "publishedVersion": 1,
+      "showOnHome": true,
+      "status": "draft",
+      "updatedAt": "2025-01-02T14:00:00Z",
+      "variables": null,
+      "version": 2
+    }
+  },
+  "invalid_version": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workflow_version_invalid",
+      "error": "invalid version",
+      "message": "invalid version"
+    }
+  },
+  "list": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": [
+      {
+        "defaults": null,
+        "description": "Latest edits",
+        "edges": [
+          {
+            "id": "edge",
+            "source": "in",
+            "target": "out"
+          }
+        ],
+        "id": "m4-workflow",
+        "language": "zh-CN",
+        "lastRunAt": null,
+        "name": "Draft name",
+        "needsRepo": true,
+        "nodes": [
+          {
+            "checkpoint": false,
+            "config": {},
+            "id": "in",
+            "label": "Draft input",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "type": "input"
+          },
+          {
+            "checkpoint": false,
+            "config": {},
+            "id": "out",
+            "label": "Draft output",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "type": "output"
+          }
+        ],
+        "publishedSnapshot": {
+          "description": "Review baseline",
+          "edges": [
+            {
+              "id": "edge",
+              "source": "in",
+              "target": "out"
+            }
+          ],
+          "language": "en",
+          "name": "Published name",
+          "nodes": [
+            {
+              "checkpoint": false,
+              "config": {},
+              "id": "in",
+              "label": "Published input",
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "type": "input"
+            },
+            {
+              "checkpoint": false,
+              "config": {},
+              "id": "out",
+              "label": "Published output",
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "type": "output"
+            }
+          ],
+          "version": 1
+        },
+        "publishedVersion": 1,
+        "showOnHome": true,
+        "status": "draft",
+        "updatedAt": "2025-01-02T14:00:00Z",
+        "variables": null,
+        "version": 2
+      }
+    ]
+  },
+  "missing_version": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workflow_version_not_found",
+      "error": "version not found",
+      "message": "version not found"
+    }
+  },
+  "published_graph": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "edges": [
+        {
+          "id": "edge",
+          "source": "in",
+          "target": "out"
+        }
+      ],
+      "language": "en",
+      "nodes": [
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "in",
+          "label": "Published input",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "input"
+        },
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "out",
+          "label": "Published output",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "output"
+        }
+      ],
+      "variables": null
+    }
+  },
+  "restore": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "defaults": null,
+      "description": "Review baseline",
+      "edges": [
+        {
+          "id": "edge",
+          "source": "in",
+          "target": "out"
+        }
+      ],
+      "id": "m4-workflow",
+      "language": "en",
+      "lastRunAt": null,
+      "name": "Published name",
+      "needsRepo": true,
+      "nodes": [
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "in",
+          "label": "Published input",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "input"
+        },
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "out",
+          "label": "Published output",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "output"
+        }
+      ],
+      "publishedVersion": 1,
+      "showOnHome": true,
+      "status": "draft",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "variables": null,
+      "version": 3
+    }
+  },
+  "versions": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": [
+      {
+        "createdAt": "2025-01-02T14:00:00Z",
+        "description": "Latest edits",
+        "name": "Draft name",
+        "nodeCount": 2,
+        "source": "save",
+        "version": 2,
+        "workflowId": "m4-workflow"
+      },
+      {
+        "createdAt": "2025-01-02T13:00:00Z",
+        "description": "Review baseline",
+        "name": "Published name",
+        "nodeCount": 2,
+        "publishedAt": "2025-01-02T13:01:00Z",
+        "source": "save",
+        "version": 1,
+        "workflowId": "m4-workflow"
+      }
+    ]
+  }
+}

@@ -1,0 +1,267 @@
+{
+  "get_foreign": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_not_found",
+      "error": "solo session not found",
+      "message": "solo session not found"
+    }
+  },
+  "get_missing": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_not_found",
+      "error": "solo session not found",
+      "message": "solo session not found"
+    }
+  },
+  "get_owned": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentLanguage": "en",
+      "agentName": "fixture-agent",
+      "busy": false,
+      "createdAt": "2025-01-02T10:00:00Z",
+      "id": "solo-stopped",
+      "keepAlive": false,
+      "lastActiveAt": "2025-01-02T10:00:00Z",
+      "reasoningEffort": "",
+      "reasoningEfforts": [],
+      "restarts": 0,
+      "serviceTier": "",
+      "serviceTiers": [],
+      "status": "stopped",
+      "title": "Stopped session",
+      "updatedAt": "2025-01-02T12:00:00Z",
+      "userId": "admin",
+      "waiting": 0
+    }
+  },
+  "list_active_includes_stopped": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "maxSandboxes": 2,
+      "sessions": [
+        {
+          "agentLanguage": "en",
+          "agentName": "fixture-agent",
+          "busy": false,
+          "createdAt": "2025-01-02T10:00:00Z",
+          "id": "solo-stopped",
+          "keepAlive": false,
+          "lastActiveAt": "2025-01-02T10:00:00Z",
+          "reasoningEffort": "",
+          "reasoningEfforts": [],
+          "restarts": 0,
+          "serviceTier": "",
+          "serviceTiers": [],
+          "status": "stopped",
+          "title": "Stopped session",
+          "updatedAt": "2025-01-02T12:00:00Z",
+          "userId": "admin",
+          "waiting": 0
+        }
+      ],
+      "usedSandboxes": 0
+    }
+  },
+  "list_owned": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "maxSandboxes": 2,
+      "sessions": [
+        {
+          "agentLanguage": "en",
+          "agentName": "fixture-agent",
+          "busy": false,
+          "createdAt": "2025-01-02T10:00:00Z",
+          "id": "solo-stopped",
+          "keepAlive": false,
+          "lastActiveAt": "2025-01-02T10:00:00Z",
+          "reasoningEffort": "",
+          "reasoningEfforts": [],
+          "restarts": 0,
+          "serviceTier": "",
+          "serviceTiers": [],
+          "status": "stopped",
+          "title": "Stopped session",
+          "updatedAt": "2025-01-02T12:00:00Z",
+          "userId": "admin",
+          "waiting": 0
+        },
+        {
+          "agentLanguage": "zh-CN",
+          "agentName": "fixture-agent",
+          "busy": false,
+          "closedAt": "2025-01-02T11:00:00Z",
+          "createdAt": "2025-01-02T10:00:00Z",
+          "id": "solo-closed",
+          "keepAlive": false,
+          "reasoningEffort": "",
+          "reasoningEfforts": [],
+          "restarts": 0,
+          "serviceTier": "",
+          "serviceTiers": [],
+          "status": "closed",
+          "title": "Closed session",
+          "updatedAt": "2025-01-02T11:00:00Z",
+          "userId": "admin",
+          "waiting": 0
+        }
+      ],
+      "usedSandboxes": 0
+    }
+  },
+  "list_requires_session": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "messages_empty_page": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "messages": []
+    }
+  },
+  "messages_first_page": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "messages": [
+        {
+          "content": "Show the plan.",
+          "createdAt": "2025-01-02T10:00:00Z",
+          "id": "message-a",
+          "role": "user",
+          "sessionId": "solo-stopped",
+          "turnId": "turn-a"
+        },
+        {
+          "content": "First review the draft.",
+          "createdAt": "2025-01-02T10:01:00Z",
+          "id": "message-b",
+          "role": "assistant",
+          "sessionId": "solo-stopped",
+          "turnId": "turn-a"
+        }
+      ]
+    }
+  },
+  "messages_legacy": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": [
+      {
+        "content": "Show the plan.",
+        "createdAt": "2025-01-02T10:00:00Z",
+        "id": "message-a",
+        "role": "user",
+        "sessionId": "solo-stopped",
+        "turnId": "turn-a"
+      },
+      {
+        "content": "First review the draft.",
+        "createdAt": "2025-01-02T10:01:00Z",
+        "id": "message-b",
+        "role": "assistant",
+        "sessionId": "solo-stopped",
+        "turnId": "turn-a"
+      }
+    ]
+  },
+  "rename": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentLanguage": "en",
+      "agentName": "fixture-agent",
+      "createdAt": "2025-01-02T10:00:00Z",
+      "id": "solo-stopped",
+      "keepAlive": false,
+      "lastActiveAt": "2025-01-02T10:00:00Z",
+      "reasoningEffort": "",
+      "restarts": 0,
+      "serviceTier": "",
+      "status": "stopped",
+      "title": "Retitled session",
+      "updatedAt": "2025-01-02T12:00:00Z",
+      "userId": "admin"
+    }
+  },
+  "rename_empty": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "title_required",
+      "error": "title is required",
+      "message": "title is required"
+    }
+  },
+  "resume_closed": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_not_stopped",
+      "error": "session is not stopped",
+      "message": "session is not stopped"
+    }
+  },
+  "stop_already_stopped": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentLanguage": "en",
+      "agentName": "fixture-agent",
+      "busy": false,
+      "createdAt": "2025-01-02T10:00:00Z",
+      "id": "solo-stopped",
+      "keepAlive": false,
+      "lastActiveAt": "2025-01-02T10:00:00Z",
+      "reasoningEffort": "",
+      "reasoningEfforts": [],
+      "restarts": 0,
+      "serviceTier": "",
+      "serviceTiers": [],
+      "status": "stopped",
+      "title": "Stopped session",
+      "updatedAt": "2025-01-02T12:00:00Z",
+      "userId": "admin",
+      "waiting": 0
+    }
+  },
+  "wake_stopped": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_not_running",
+      "error": "session is not running",
+      "message": "session is not running"
+    }
+  }
+}
