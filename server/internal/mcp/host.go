@@ -24,7 +24,7 @@ import (
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/previewexpose"
+	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/rs/zerolog/log"
 )
@@ -129,7 +129,7 @@ type Host struct {
 	previewMem            map[string]PreviewPort
 	previewBase           string
 	previewProxyHardening bool
-	previewExpose         *previewexpose.Policy
+	previewExpose         previewapi.Selector
 	previewStore          PreviewStore
 	previewOps            PreviewSandboxOps
 	// previewLocks serializes preview replacement per node and sandbox. Switching
