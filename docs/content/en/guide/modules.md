@@ -124,13 +124,14 @@ Main parts of the `sandbox` package:
 | `cmd/migrate-files` | Moves legacy file payloads out of the database and verifies them; resumable |
 | `cmd/gen-configdoc` | Generates `CONFIGURATION.md` from the configuration definitions; CI checks it is in sync |
 | `cmd/gen-nodereg` | Generates the front-end node manifest from `nodereg` |
+| `cmd/gen-codingtools` | Generates server, front-end and sandbox data from `codingtools/` |
 | `cmd/acpsmoke` | Manual smoke test for the sandbox ACP client |
 
 ## Where new behavior goes {#where-new-behavior-goes}
 
 | Change | Where to put it |
 | --- | --- |
-| Add an agent backend | See `SEAM.md` in the [definition package](#seams). The current entry points are `runtime.ProviderRegistry` and the corresponding provider in the sandbox ACP bridge. |
+| Add a coding tool | Add one description in `codingtools/`, a hand-written `modelrouting.Backend` constant, a logo and translations. Add an adapter for a different transport and update the sandbox image as installation requires. Cover the tool in the Agent E2E matrix. |
 | Add a node type | See `SEAM.md` in the [definition package](#seams). Today `nodereg` declares the specification, `engine` executes it, and `cmd/gen-nodereg` generates the front-end manifest. |
 | Add a built-in tool | Wire the tool in its domain provider through `mcp/module.go`. [Built-in tools SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/mcp/toolreg/api/SEAM.md) |
 | Add file storage | Register a provider for artifacts and other payloads through the file storage seam. `blob.Store` stores attachments. [File storage SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/filestore/api/SEAM.md) |
