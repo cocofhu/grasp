@@ -1,0 +1,289 @@
+{
+  "change_not_found": {
+    "code": "workspace_change_not_found",
+    "error": "workspace change not found",
+    "message": "workspace change not found"
+  },
+  "changes_unavailable": {
+    "code": "workspace_changes_unavailable",
+    "error": "workspace changes unavailable",
+    "message": "workspace changes unavailable"
+  },
+  "empty_file": {},
+  "no_repositories": {
+    "canRefresh": false,
+    "status": "no_repositories"
+  },
+  "pending": {
+    "canRefresh": false,
+    "status": "pending"
+  },
+  "refresh_blocked": {
+    "code": "workspace_unavailable",
+    "error": "workspace is unavailable",
+    "message": "workspace is unavailable"
+  },
+  "run_archived": {
+    "canRefresh": false,
+    "snapshot": {
+      "capturedAt": "2025-01-02T11:00:00Z",
+      "id": "finished-snapshot",
+      "nodeId": "review",
+      "repos": [
+        {
+          "added": 2,
+          "baseBranch": "main",
+          "baseSha": "base-head",
+          "branch": "topic",
+          "deleted": 0,
+          "directory": "project",
+          "fileCount": 2,
+          "files": [
+            {
+              "added": 2,
+              "deleted": 0,
+              "hasAfter": true,
+              "hasBefore": true,
+              "hasPatch": true,
+              "id": "changed-text",
+              "path": "docs/after.md",
+              "previousPath": "docs/before.md",
+              "status": "R"
+            },
+            {
+              "added": null,
+              "deleted": null,
+              "hasAfter": false,
+              "hasBefore": false,
+              "hasPatch": false,
+              "id": "changed-binary",
+              "path": "assets/binary.dat",
+              "status": "M"
+            }
+          ],
+          "from": "base-tree",
+          "headSha": "new-head",
+          "name": "Project",
+          "to": "new-tree"
+        },
+        {
+          "added": 0,
+          "baseBranch": "",
+          "baseSha": "",
+          "branch": "",
+          "deleted": 0,
+          "directory": "unavailable",
+          "fileCount": 0,
+          "files": [],
+          "from": "",
+          "headSha": "",
+          "name": "Unavailable",
+          "to": "",
+          "unavailable": true
+        }
+      ],
+      "workspace": "retired-checkout"
+    },
+    "status": "ready",
+    "workspaces": [
+      {
+        "capturedAt": "2025-01-02T11:00:00Z",
+        "id": "retired-checkout",
+        "nodeId": "review"
+      }
+    ]
+  },
+  "run_file": {
+    "after": "new\n",
+    "before": "",
+    "patch": "@@ -0,0 +1 @@\n+new\n"
+  },
+  "run_not_found": {
+    "code": "run_not_found",
+    "error": "run not found",
+    "message": "run not found"
+  },
+  "run_ready": {
+    "canRefresh": true,
+    "snapshot": {
+      "capturedAt": "2025-01-02T11:00:00Z",
+      "id": "run-snapshot",
+      "nodeId": "review",
+      "repos": [
+        {
+          "added": 2,
+          "baseBranch": "main",
+          "baseSha": "base-head",
+          "branch": "topic",
+          "deleted": 0,
+          "directory": "project",
+          "fileCount": 2,
+          "files": [
+            {
+              "added": 2,
+              "deleted": 0,
+              "hasAfter": true,
+              "hasBefore": true,
+              "hasPatch": true,
+              "id": "changed-text",
+              "path": "docs/after.md",
+              "previousPath": "docs/before.md",
+              "status": "R"
+            },
+            {
+              "added": null,
+              "deleted": null,
+              "hasAfter": false,
+              "hasBefore": false,
+              "hasPatch": false,
+              "id": "changed-binary",
+              "path": "assets/binary.dat",
+              "status": "M"
+            }
+          ],
+          "from": "base-tree",
+          "headSha": "new-head",
+          "name": "Project",
+          "to": "new-tree"
+        }
+      ],
+      "workspace": "run-checkout"
+    },
+    "status": "ready",
+    "workspaces": [
+      {
+        "capturedAt": "2025-01-02T11:00:00Z",
+        "id": "run-checkout",
+        "nodeId": "review"
+      }
+    ]
+  },
+  "run_turn": {
+    "canRefresh": false,
+    "snapshot": {
+      "capturedAt": "2025-01-02T11:01:00Z",
+      "id": "turn-snapshot",
+      "interrupted": true,
+      "iteration": 3,
+      "nodeId": "review",
+      "repos": [
+        {
+          "added": 2,
+          "baseBranch": "main",
+          "baseSha": "base-head",
+          "branch": "topic",
+          "deleted": 0,
+          "directory": "project",
+          "fileCount": 2,
+          "files": [
+            {
+              "added": 2,
+              "deleted": 0,
+              "hasAfter": true,
+              "hasBefore": true,
+              "hasPatch": true,
+              "id": "changed-text",
+              "path": "docs/after.md",
+              "previousPath": "docs/before.md",
+              "status": "R"
+            },
+            {
+              "added": null,
+              "deleted": null,
+              "hasAfter": false,
+              "hasBefore": false,
+              "hasPatch": false,
+              "id": "changed-binary",
+              "path": "assets/binary.dat",
+              "status": "M"
+            }
+          ],
+          "from": "base-tree",
+          "headSha": "new-head",
+          "name": "Project",
+          "to": "new-tree"
+        }
+      ],
+      "turnId": "review-turn",
+      "workspace": "run-checkout"
+    },
+    "status": "ready"
+  },
+  "session_not_found": {
+    "code": "session_not_found",
+    "error": "solo session not found",
+    "message": "solo session not found"
+  },
+  "session_required": {
+    "code": "authentication_required",
+    "error": "unauthorized",
+    "message": "unauthorized"
+  },
+  "solo_file": {
+    "after": "solo\n",
+    "before": "",
+    "patch": "@@ -0,0 +1 @@\n+solo\n"
+  },
+  "solo_history_file": {
+    "after": "historic\n",
+    "before": "old\n",
+    "patch": "@@ -1 +1 @@\n-old\n+historic\n"
+  },
+  "solo_ready": {
+    "canRefresh": true,
+    "snapshot": {
+      "capturedAt": "2025-01-02T11:00:00Z",
+      "id": "solo-current",
+      "repos": [
+        {
+          "added": 2,
+          "baseBranch": "main",
+          "baseSha": "base-head",
+          "branch": "topic",
+          "deleted": 0,
+          "directory": "project",
+          "fileCount": 2,
+          "files": [
+            {
+              "added": 2,
+              "deleted": 0,
+              "hasAfter": true,
+              "hasBefore": true,
+              "hasPatch": true,
+              "id": "changed-text",
+              "path": "docs/after.md",
+              "previousPath": "docs/before.md",
+              "status": "R"
+            },
+            {
+              "added": null,
+              "deleted": null,
+              "hasAfter": false,
+              "hasBefore": false,
+              "hasPatch": false,
+              "id": "changed-binary",
+              "path": "assets/binary.dat",
+              "status": "M"
+            }
+          ],
+          "from": "base-tree",
+          "headSha": "new-head",
+          "name": "Project",
+          "to": "new-tree"
+        }
+      ],
+      "workspace": "solo-checkout"
+    },
+    "status": "ready",
+    "workspaces": [
+      {
+        "capturedAt": "2025-01-02T11:00:00Z",
+        "id": "solo-checkout"
+      }
+    ]
+  },
+  "unavailable": {
+    "canRefresh": false,
+    "status": "unavailable"
+  }
+}
