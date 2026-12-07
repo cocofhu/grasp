@@ -201,7 +201,13 @@ func TestWorkflowColdRecoveryReadsDurableAppliedRouteAndFrozenGraph(t *testing.T
 	if err := f.db.Create(&models.RunVariable{RunID: run.ID, Name: "repo", Value: "persisted-value"}).Error; err != nil {
 		t.Fatal(err)
 	}
+	if err := f.db.Create(&models.ReactConversation{RunID: run.ID, NodeID: row.NodeID, Iteration: 3, AppliedModelSet: true, AppliedConfigurationID: "sandbox-fixture", AppliedModelID: "earlier-visit"}).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := f.db.Create(&models.ReactConversation{RunID: run.ID, NodeID: row.NodeID, Iteration: 3, AppliedModelSet: true, AppliedConfigurationID: "sandbox-fixture", AppliedModelID: "applied-model", AppliedReasoningEffort: "high", CurrentConfigurationID: "not-applied", CurrentModelID: "queued-model"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Create(&models.ReactConversation{RunID: run.ID, NodeID: row.NodeID, Iteration: 2, AppliedModelSet: true, AppliedConfigurationID: "sandbox-fixture", AppliedModelID: "older-iteration"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	recorder := &recoverySpecRecorder{}
@@ -216,9 +222,36 @@ func TestWorkflowColdRecoveryReadsDurableAppliedRouteAndFrozenGraph(t *testing.T
 	if req.ChatRoute == nil || req.ChatRoute.ModelID != "applied-model" || req.ChatRoute.ConfigurationID != "sandbox-fixture" || req.ChatRoute.ReasoningEffort != "high" || req.Token != row.Token || req.Vars["repo"] != "persisted-value" || req.Caps == nil {
 		t.Fatalf("incomplete recovery context: %+v", req)
 	}
+	if req.AppliedRoute != req.ChatRoute {
+		t.Fatalf("recovery routes do not share the resolved choice: %+v", req)
+	}
 	f.db.Model(&models.Run{}).Where("id = ?", run.ID).Update("status", "cancelled")
 	if _, err := f.sbx.prepareRecoveryInputs(row); err == nil || recorder.calls != 1 {
 		t.Fatal("cancelled run recreated its environment")
+	}
+}
+
+func TestWorkflowColdRecoveryWithoutAppliedVisitKeepsDefaultRoute(t *testing.T) {
+	f := newStopFixture(t)
+	row := f.recovery(t)
+	row.Purpose, row.NodeID, row.RunID = models.SandboxPurposeRun, "review", "no-visit"
+	run := models.Run{
+		ID: row.RunID, Status: models.RunStatusRunning, WorkflowID: "workflow",
+		Graph: models.Graph{Nodes: []models.Node{{
+			ID: row.NodeID, Type: "agent", Config: map[string]any{"agent_profile": row.Profile},
+		}}},
+	}
+	if err := f.db.Create(&run).Error; err != nil {
+		t.Fatal(err)
+	}
+	f.sbx.skills = nil
+	recorder := &recoverySpecRecorder{}
+	f.sbx.SetRunRecoveryPreparer(recorder)
+	if _, err := f.sbx.prepareRecoveryInputs(row); err != nil {
+		t.Fatal(err)
+	}
+	if req := recorder.req; recorder.calls != 1 || req.ChatRoute != nil || req.AppliedRoute != nil || req.NodeID != row.NodeID {
+		t.Fatalf("missing visit changed the default route: calls=%d, request=%+v", recorder.calls, req)
 	}
 }
 
