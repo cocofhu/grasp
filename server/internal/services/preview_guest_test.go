@@ -20,6 +20,7 @@ import (
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
@@ -43,9 +44,11 @@ func TestPreviewGuestSkillPromptUsesResidentAndFrozenLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	const prompt = "do the work"
+	guest := NewSandboxGuest(s)
+	target := sandboxapi.GuestTarget{ID: row.ID, Profile: row.Profile, Purpose: row.Purpose, ThreadID: row.ThreadID}
 	assertPrompt := func(skill, root string) {
 		t.Helper()
-		got, err := s.PreviewGuestSkillPrompt(row, skill, prompt)
+		got, err := guest.SkillPrompt(target, skill, prompt)
 		want := chatcmd.WithSkill(lang.EN, root, skill, prompt)
 		if err != nil || got != want {
 			t.Fatalf("skill %q: got %q, %v; want %q", skill, got, err, want)
@@ -63,7 +66,7 @@ func TestPreviewGuestSkillPromptUsesResidentAndFrozenLanguage(t *testing.T) {
 	}
 	s.live[row.ID] = &liveSandbox{home: home, sb: &sandbox.Sandbox{ConfigRoot: residentRoot}}
 	assertPrompt("installed", residentRoot)
-	if got, err := s.PreviewGuestSkillPrompt(row, "configured", prompt); got != "" || lang.Message(lang.EN, err) != lang.Message(lang.EN, chatcmd.UnknownSkill("configured")) {
+	if got, err := guest.SkillPrompt(target, "configured", prompt); got != "" || lang.Message(lang.EN, err) != lang.Message(lang.EN, chatcmd.UnknownSkill("configured")) {
 		t.Fatalf("uninstalled skill: %q, %v", got, err)
 	}
 
@@ -101,7 +104,7 @@ func TestOpenPreviewGuestDeletesChatWhenConnectionIsCancelled(t *testing.T) {
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	client, closeChat, err := s.OpenPreviewGuest(ctx, row)
+	client, closeChat, err := NewSandboxGuest(s).Open(ctx, sandboxapi.GuestTarget{ID: row.ID, Profile: row.Profile})
 	if client != nil || closeChat != nil || err == nil {
 		t.Fatalf("cancelled open: client=%v cleanup=%t err=%v", client, closeChat != nil, err)
 	}
@@ -169,9 +172,11 @@ func TestOpenPreviewGuestUsesSeparateBridgeChats(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	guest := NewSandboxGuest(s)
+	guestTarget := sandboxapi.GuestTarget{ID: row.ID, Profile: row.Profile}
 	for _, expected := range []string{"guest-1", "guest-2"} {
 		selected.Store("")
-		client, closeChat, err := s.OpenPreviewGuest(ctx, row)
+		client, closeChat, err := guest.Open(ctx, guestTarget)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -184,11 +189,11 @@ func TestOpenPreviewGuestUsesSeparateBridgeChats(t *testing.T) {
 		if got := <-modelWrites; got != expected {
 			t.Fatalf("switched %q, want %q", got, expected)
 		}
-		if execution := s.PreviewGuestExecution(ctx, row, client.ChatID()); execution.ModelID != "guest-model" || execution.AgentName != "agentA" {
+		if execution := guest.Execution(ctx, guestTarget, client.ChatID()); execution.ModelID != "guest-model" || execution.AgentName != "agentA" {
 			t.Fatalf("guest execution = %+v", execution)
 		}
 		file := models.PromptImage{MimeType: "text/plain", Name: "guest.txt", Data: "Z3Vlc3Q="}
-		result, err := s.ChatPreviewGuestTurn(ctx, row, "run-shared", "preview-node", client, "guest prompt", []models.PromptImage{file}, nil)
+		result, err := guest.Chat(ctx, guestTarget, "run-shared", "preview-node", client, "guest prompt", []models.PromptImage{file}, nil)
 		closeChat()
 		if err != nil || result == nil || result.Narration != "guest reply" {
 			t.Fatalf("guest reply: %+v, %v", result, err)
@@ -227,11 +232,11 @@ func TestOpenPreviewGuestUsesSeparateBridgeChats(t *testing.T) {
 }
 
 func TestPreviewGuestUsageFollowsPreviewOwner(t *testing.T) {
-	solo := previewGuestUsage(&models.Sandbox{ID: 4, Purpose: models.SandboxPurposeSolo, ThreadID: "session-1"}, "solo-run", "solo-node")
+	solo := previewGuestUsage(sandboxapi.GuestTarget{ID: 4, Purpose: models.SandboxPurposeSolo, ThreadID: "session-1"}, "solo-run", "solo-node")
 	if models.TokenLedgerSource(solo.Source) != models.TokenLedgerSourceSolo || models.TokenLedgerPhase(solo.Phase) != models.TokenLedgerPhaseChat || solo.ThreadID != "session-1" || solo.SandboxID != 4 || solo.RunID != "" {
 		t.Fatalf("solo preview usage = %+v", solo)
 	}
-	run := previewGuestUsage(&models.Sandbox{ID: 5, Purpose: "run"}, "run-1", "node-1")
+	run := previewGuestUsage(sandboxapi.GuestTarget{ID: 5, Purpose: "run"}, "run-1", "node-1")
 	if models.TokenLedgerSource(run.Source) != models.TokenLedgerSourceWorkflow || models.TokenLedgerPhase(run.Phase) != models.TokenLedgerPhaseInteractive || run.RunID != "run-1" || run.NodeID != "node-1" || run.SandboxID != 5 {
 		t.Fatalf("workflow preview usage = %+v", run)
 	}

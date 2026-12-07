@@ -2,111 +2,58 @@ package services
 
 import (
 	"context"
-	"errors"
-	"slices"
-	"time"
 
-	"github.com/cocofhu/grasp/internal/blob"
-	"github.com/cocofhu/grasp/internal/chatcmd"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxops"
+	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 )
 
-func (s *SandboxService) PreviewGuestSkillPrompt(row models.Sandbox, name, prompt string) (string, error) {
+// NewSandboxGuest binds preview chats to the existing sandbox state and ledger.
+func NewSandboxGuest(s *SandboxService) *sandboxops.Guest {
+	return sandboxops.NewGuest(s.mgr, sandboxops.GuestPorts{
+		ACPConnection: s.acpConnection,
+		FindAgent:     s.findGuestAgent,
+		LiveConfig:    s.guestLiveConfig,
+		Language: func(target sandboxapi.GuestTarget) lang.Tag {
+			return sandboxLanguageFor(s.db, target.Purpose, target.ThreadID, target.RunID, target.NodeID)
+		},
+		ModelSettings: s.ChatModelSettings,
+		RecordTurn: func(ctx context.Context, target sandboxapi.GuestTarget, runID, nodeID string, result *sandbox.ChatResult, err error) {
+			recordTurnUsage(ctx, s.ledger, previewGuestUsage(target, runID, nodeID), result, err)
+		},
+	})
+}
+
+func (s *SandboxService) findGuestAgent(profile string) (sandboxops.GuestAgent, bool) {
 	if s.skills == nil {
-		return "", chatcmd.UnknownSkill(name)
+		return sandboxops.GuestAgent{}, false
 	}
-	agent, ok := s.skills.Get(row.Profile)
+	agent, ok := s.skills.Get(profile)
 	if !ok {
-		return "", chatcmd.UnknownSkill(name)
+		return sandboxops.GuestAgent{}, false
 	}
-	var home, root string
-	s.mu.Lock()
-	if live := s.live[row.ID]; live != nil {
-		home = live.home
-		if live.sb != nil {
-			root = live.sb.ConfigRoot
-		}
-	}
-	s.mu.Unlock()
-	if home != "" {
-		if !chatcmd.InstalledSkill(name, home) {
-			return "", chatcmd.UnknownSkill(name)
-		}
-	} else if !slices.Contains(soloSkills(s.effectiveAgent(agent).Files), name) {
-		return "", chatcmd.UnknownSkill(name)
-	}
-	if root == "" {
-		root = s.effectiveAgent(agent).Layout.ConfigRoot
-	}
-	return chatcmd.WithSkill(s.rowLanguage(&row), root, name, prompt), nil
+	return sandboxops.GuestAgent{
+		WorkspaceDir: agent.Layout.WorkspaceDir,
+		Backend:      agent.AcpBackend,
+		ConfiguredSkills: func() []string {
+			return soloSkills(s.effectiveAgent(agent).Files)
+		},
+		ConfigRoot: func() string {
+			return s.effectiveAgent(agent).Layout.ConfigRoot
+		},
+	}, true
 }
 
-// OpenPreviewGuest creates a separate Agent chat inside the preview's existing
-// sandbox. The visitor shares the workspace but never reads the default chat.
-func (s *SandboxService) OpenPreviewGuest(ctx context.Context, row models.Sandbox) (*sandbox.ACPClient, func(), error) {
-	if s.mgr == nil {
-		return nil, nil, errors.New("preview sandbox unavailable")
+// previewGuestUsage attributes the turn to the preview's Solo session or workflow node.
+func previewGuestUsage(target sandboxapi.GuestTarget, runID, nodeID string) ledgerapi.Entry {
+	if target.Purpose == models.SandboxPurposeSolo {
+		return sandboxChatUsage(target.ThreadID, target.ID)
 	}
-	host, port, password, err := s.acpConnection(ctx, row.ID)
-	if err != nil {
-		return nil, nil, err
+	return ledgerapi.Entry{
+		Source: ledgerapi.SourceWorkflow, Phase: ledgerapi.PhaseInteractive,
+		RunID: runID, NodeID: nodeID, SandboxID: target.ID,
 	}
-	chatID, err := sandbox.CreateChat(ctx, host, port, password, "Preview visitor")
-	if err != nil {
-		return nil, nil, err
-	}
-	cwd := s.mgr.WorkspaceDir
-	if s.skills != nil {
-		if agent, ok := s.skills.Get(row.Profile); ok && agent.Layout.WorkspaceDir != "" {
-			cwd = agent.Layout.WorkspaceDir
-		}
-	}
-	client := sandbox.NewACPClient(host, port).WithPassword(password).WithChat(chatID).WithLanguage(s.rowLanguage(&row)).
-		WithSession(cwd, nil).WithIdleTimeout(2 * time.Minute)
-	closeChat := func() {
-		client.Close()
-		_ = sandbox.DeleteChat(context.Background(), host, port, password, chatID)
-	}
-	if err := client.Connect(ctx); err != nil {
-		closeChat()
-		return nil, nil, err
-	}
-	return client, closeChat, nil
-}
-
-// PreviewGuestExecution is the route of the next visitor turn: the preview's
-// Agent on the model the visitor chat has selected.
-func (s *SandboxService) PreviewGuestExecution(ctx context.Context, row models.Sandbox, chatID string) *models.ChatExecution {
-	execution := &models.ChatExecution{AgentName: row.Profile}
-	if s.skills != nil {
-		if agent, ok := s.skills.Get(row.Profile); ok {
-			execution.Backend = agent.AcpBackend
-		}
-	}
-	if current, err := s.ChatModelSettings(ctx, row.ID, chatID); err == nil {
-		execution.ModelID = current.Selected
-		if execution.ModelID == "" {
-			execution.ModelID = current.Default
-		}
-	}
-	return execution
-}
-
-// ChatPreviewGuestTurn runs one visitor turn with transient attachment storage
-// and ledgers it against the preview's owner (runID/nodeID of the share link).
-func (s *SandboxService) ChatPreviewGuestTurn(ctx context.Context, row models.Sandbox, runID, nodeID string, client *sandbox.ACPClient, prompt string, files []models.PromptImage, onProgress func(*sandbox.ChatResult)) (*sandbox.ChatResult, error) {
-	if len(files) > 0 {
-		store := blob.NewMemory()
-		var err error
-		files, err = blob.IngestPromptImages(ctx, store, files)
-		if err != nil {
-			return nil, err
-		}
-		client.WithBlobs(store)
-		defer client.WithBlobs(nil)
-	}
-	result, err := client.ChatStreamResult(ctx, prompt, files, onProgress)
-	recordTurnUsage(ctx, s.ledger, previewGuestUsage(&row, runID, nodeID), result, err)
-	return result, err
 }

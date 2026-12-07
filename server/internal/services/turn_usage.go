@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/usageinput"
@@ -33,19 +32,6 @@ func recordTurnUsage(ctx context.Context, ledger ledgerapi.Writer, e ledgerapi.E
 // sandboxChatUsage is the ledger owner of a chat in a Solo sandbox. Usage is
 // keyed by thread ids and name snapshots, never by live rows, so it survives
 // deleting the Solo session.
-func sandboxChatUsage(row *models.Sandbox) ledgerapi.Entry {
-	return ledgerapi.Entry{Source: ledgerapi.SourceSolo, Phase: ledgerapi.PhaseChat, ThreadID: row.ThreadID, SandboxID: row.ID}
-}
-
-// previewGuestUsage attributes an isolated preview visitor's turn to the owner
-// of the shared preview: the Solo session, or the workflow node like the
-// node's own visitor lanes.
-func previewGuestUsage(row *models.Sandbox, runID, nodeID string) ledgerapi.Entry {
-	if row.Purpose == models.SandboxPurposeSolo {
-		return sandboxChatUsage(row)
-	}
-	return ledgerapi.Entry{
-		Source: ledgerapi.SourceWorkflow, Phase: ledgerapi.PhaseInteractive,
-		RunID: runID, NodeID: nodeID, SandboxID: row.ID,
-	}
+func sandboxChatUsage(threadID string, sandboxID uint) ledgerapi.Entry {
+	return ledgerapi.Entry{Source: ledgerapi.SourceSolo, Phase: ledgerapi.PhaseChat, ThreadID: threadID, SandboxID: sandboxID}
 }

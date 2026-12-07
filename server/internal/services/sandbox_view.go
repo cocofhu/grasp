@@ -17,6 +17,18 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
+func (s *SandboxService) guestLiveConfig(id uint) (home, root string) {
+	s.mu.Lock()
+	if live := s.live[id]; live != nil {
+		home = live.home
+		if live.sb != nil {
+			root = live.sb.ConfigRoot
+		}
+	}
+	s.mu.Unlock()
+	return home, root
+}
+
 // acpHostPort resolves the live ACP host/port for a sandbox, preferring the
 // in-memory connection and falling back to attaching to the running container.
 func (s *SandboxService) acpHostPort(ctx context.Context, id uint) (string, int, error) {

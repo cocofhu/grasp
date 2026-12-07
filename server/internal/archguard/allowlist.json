@@ -93,7 +93,6 @@
   "sandbox -> Setting": "Sandbox operations still resolve owners, recover state and derive settings directly; separate them in #1472.",
   "sandbox -> SoloSession": "Sandbox operations still resolve owners, recover state and derive settings directly; separate them in #1472.",
   "sandbox -> StateRun": "Sandbox operations still resolve owners, recover state and derive settings directly; separate them in #1472.",
-  "sandbox -> chatcmd": "Capacity and binding services still contain chat, sandbox and tool orchestration; move it in #1472.",
   "sandbox -> mcp": "Capacity and binding services still contain chat, sandbox and tool orchestration; move it in #1472.",
   "sandbox -> runtime": "Capacity and binding services still contain chat, sandbox and tool orchestration; move it in #1472.",
   "sandbox -> soloflow": "Capacity and binding services still contain chat, sandbox and tool orchestration; move it in #1472.",

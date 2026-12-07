@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
@@ -102,7 +103,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 		return
 	}
 	protocols := websocket.Subprotocols(c.Request)
-	if !sameOriginRequest(c) || h.GateShareTickets == nil || h.Sbx == nil ||
+	if !sameOriginRequest(c) || h.GateShareTickets == nil || h.Sbx == nil || h.SandboxGuest == nil ||
 		len(protocols) != 2 || protocols[0] != appPreviewGuestProtocol {
 		c.Status(http.StatusUnauthorized)
 		return
@@ -112,6 +113,10 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 	if link == nil || link.PreviewChatMode != models.PreviewChatIsolated {
 		c.Status(http.StatusUnauthorized)
 		return
+	}
+	target := sandboxapi.GuestTarget{
+		ID: sb.ID, Profile: sb.Profile, Purpose: sb.Purpose,
+		RunID: sb.RunID, NodeID: sb.NodeID, ThreadID: sb.ThreadID,
 	}
 	u := upgrader
 	u.Subprotocols = []string{appPreviewGuestProtocol}
@@ -170,7 +175,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 					closeChat()
 				}
 				restoreHistory = len(history) > 0
-				client, closeChat, err = h.Sbx.OpenPreviewGuest(turnCtx, sb)
+				client, closeChat, err = h.SandboxGuest.Open(turnCtx, target)
 				if err != nil {
 					writePreviewGuestUnavailable(conn, request)
 					continue
@@ -247,7 +252,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 			}
 			prompt := instruction
 			if command.Name == chatcmd.Skill {
-				prompt, err = h.Sbx.PreviewGuestSkillPrompt(sb, command.Skill, prompt)
+				prompt, err = h.SandboxGuest.SkillPrompt(target, command.Skill, prompt)
 				if err != nil {
 					if !writePreviewGuestCommand(conn, readerLanguage, language, "", err) {
 						return
@@ -259,9 +264,9 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 				prompt = "Earlier messages in this preview chat (context only):\n" +
 					strings.Join(history, "\n\n") + "\n\nCurrent user message:\n" + prompt
 			}
-			client.WithExecution(h.Sbx.PreviewGuestExecution(turnCtx, sb, client.ChatID()))
+			client.WithExecution(h.SandboxGuest.Execution(turnCtx, target, client.ChatID()))
 			chat := func(ctx context.Context, client *sandbox.ACPClient, prompt string, files []models.PromptImage, onProgress func(*sandbox.ChatResult)) (*sandbox.ChatResult, error) {
-				return h.Sbx.ChatPreviewGuestTurn(ctx, sb, link.RunID, link.NodeID, client, prompt, files, onProgress)
+				return h.SandboxGuest.Chat(ctx, target, link.RunID, link.NodeID, client, prompt, files, onProgress)
 			}
 			narration, completed, sent := writePreviewGuestTurn(turnCtx, cancel, conn, client, chat, prompt, request.Images)
 			if !sent {

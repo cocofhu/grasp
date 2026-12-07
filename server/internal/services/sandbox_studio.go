@@ -104,7 +104,7 @@ func (s *SandboxService) ChatWithTimeout(ctx context.Context, id uint, text stri
 	defer cancel()
 	result, err := s.codexLiveTurn(chatCtx, id, func() (*sandbox.ChatResult, error) {
 		result, err := ls.acp.WithExecution(execution).ChatStream(chatCtx, text, images, onEvent)
-		recordTurnUsage(chatCtx, s.ledger, sandboxChatUsage(row), result, err)
+		recordTurnUsage(chatCtx, s.ledger, sandboxChatUsage(row.ThreadID, row.ID), result, err)
 		return result, err
 	})
 	if result == nil {
