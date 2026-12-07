@@ -1,4 +1,4 @@
-package githubref
+package github
 
 import (
 	"bytes"

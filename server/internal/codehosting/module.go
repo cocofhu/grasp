@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/internal/codehosting/githubref"
+	githubref "github.com/cocofhu/grasp/internal/codehosting/provider/github"
 )
 
 // NewPublicGitHubReferences builds the shared client at the public endpoint.
