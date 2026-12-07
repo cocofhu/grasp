@@ -83,3 +83,14 @@ still runs at the original point in teardown.
 
 Verify with
 `go test ./internal/services ./internal/handlers -run 'TestSandboxDeleteFailure|TestM4SandboxDestroyContract'`.
+
+## Save and release
+
+`Reclaimer` checks the attached workspace, saves and verifies a recovery
+point where required, and releases the workload through Gateway. Sandbox
+holds the per-resident lock, checks admission, and records saving, releasing
+and stopped on the original database. Durable release retries verify the
+saved point before repeating the same Gateway Stop.
+
+Verify with
+`go test ./internal/services ./internal/handlers -run 'Test.*(Reclaim|Recovery|Stop|Cleanup)'`.
