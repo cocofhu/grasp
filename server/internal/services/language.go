@@ -44,11 +44,11 @@ func soloSessionLanguage(db *gorm.DB, id string) lang.Tag {
 // session's, or its run node's. A run sandbox shared by several nodes uses
 // the language they agree on.
 func sandboxLanguage(db *gorm.DB, row *models.Sandbox) lang.Tag {
-	return sandboxLanguageFor(db, row.Purpose, row.ThreadID, row.RunID, row.NodeID)
+	return sandboxLanguageFor(db, row.Purpose == models.SandboxPurposeSolo, row.ThreadID, row.RunID, row.NodeID)
 }
 
-func sandboxLanguageFor(db *gorm.DB, purpose models.SandboxPurpose, threadID, runID, nodeID string) lang.Tag {
-	if purpose == models.SandboxPurposeSolo {
+func sandboxLanguageFor(db *gorm.DB, solo bool, threadID, runID, nodeID string) lang.Tag {
+	if solo {
 		return soloSessionLanguage(db, threadID)
 	}
 	var run models.Run

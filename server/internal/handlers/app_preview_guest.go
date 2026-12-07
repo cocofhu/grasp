@@ -115,7 +115,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 		return
 	}
 	target := sandboxapi.GuestTarget{
-		ID: sb.ID, Profile: sb.Profile, Purpose: sb.Purpose,
+		ID: sb.ID, Profile: sb.Profile, Solo: sb.Purpose == models.SandboxPurposeSolo,
 		RunID: sb.RunID, NodeID: sb.NodeID, ThreadID: sb.ThreadID,
 	}
 	u := upgrader

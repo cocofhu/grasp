@@ -45,7 +45,7 @@ func TestPreviewGuestSkillPromptUsesResidentAndFrozenLanguage(t *testing.T) {
 	}
 	const prompt = "do the work"
 	guest := NewSandboxGuest(s)
-	target := sandboxapi.GuestTarget{ID: row.ID, Profile: row.Profile, Purpose: row.Purpose, ThreadID: row.ThreadID}
+	target := sandboxapi.GuestTarget{ID: row.ID, Profile: row.Profile, Solo: row.Purpose == models.SandboxPurposeSolo, ThreadID: row.ThreadID}
 	assertPrompt := func(skill, root string) {
 		t.Helper()
 		got, err := guest.SkillPrompt(target, skill, prompt)
@@ -232,11 +232,11 @@ func TestOpenPreviewGuestUsesSeparateBridgeChats(t *testing.T) {
 }
 
 func TestPreviewGuestUsageFollowsPreviewOwner(t *testing.T) {
-	solo := previewGuestUsage(sandboxapi.GuestTarget{ID: 4, Purpose: models.SandboxPurposeSolo, ThreadID: "session-1"}, "solo-run", "solo-node")
+	solo := previewGuestUsage(sandboxapi.GuestTarget{ID: 4, Solo: true, ThreadID: "session-1"}, "solo-run", "solo-node")
 	if models.TokenLedgerSource(solo.Source) != models.TokenLedgerSourceSolo || models.TokenLedgerPhase(solo.Phase) != models.TokenLedgerPhaseChat || solo.ThreadID != "session-1" || solo.SandboxID != 4 || solo.RunID != "" {
 		t.Fatalf("solo preview usage = %+v", solo)
 	}
-	run := previewGuestUsage(sandboxapi.GuestTarget{ID: 5, Purpose: "run"}, "run-1", "node-1")
+	run := previewGuestUsage(sandboxapi.GuestTarget{ID: 5}, "run-1", "node-1")
 	if models.TokenLedgerSource(run.Source) != models.TokenLedgerSourceWorkflow || models.TokenLedgerPhase(run.Phase) != models.TokenLedgerPhaseInteractive || run.RunID != "run-1" || run.NodeID != "node-1" || run.SandboxID != 5 {
 		t.Fatalf("workflow preview usage = %+v", run)
 	}

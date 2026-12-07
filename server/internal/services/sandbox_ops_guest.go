@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
@@ -18,7 +17,7 @@ func NewSandboxGuest(s *SandboxService) *sandboxops.Guest {
 		FindAgent:     s.findGuestAgent,
 		LiveConfig:    s.guestLiveConfig,
 		Language: func(target sandboxapi.GuestTarget) lang.Tag {
-			return sandboxLanguageFor(s.db, target.Purpose, target.ThreadID, target.RunID, target.NodeID)
+			return sandboxLanguageFor(s.db, target.Solo, target.ThreadID, target.RunID, target.NodeID)
 		},
 		ModelSettings: s.ChatModelSettings,
 		RecordTurn: func(ctx context.Context, target sandboxapi.GuestTarget, runID, nodeID string, result *sandbox.ChatResult, err error) {
@@ -49,7 +48,7 @@ func (s *SandboxService) findGuestAgent(profile string) (sandboxops.GuestAgent, 
 
 // previewGuestUsage attributes the turn to the preview's Solo session or workflow node.
 func previewGuestUsage(target sandboxapi.GuestTarget, runID, nodeID string) ledgerapi.Entry {
-	if target.Purpose == models.SandboxPurposeSolo {
+	if target.Solo {
 		return sandboxChatUsage(target.ThreadID, target.ID)
 	}
 	return ledgerapi.Entry{
