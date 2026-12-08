@@ -8,12 +8,11 @@ import (
 
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestPreviewProxySandboxRecycled(t *testing.T) {
 	hn := newHarness(t)
-	preview := services.NewPreviewService(hn.db, hn.h.Sbx.Manager())
+	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.fg.Seed("sb-dead")
@@ -34,7 +33,7 @@ func TestPreviewProxySandboxRecycled(t *testing.T) {
 
 func TestPreviewProxyUnhealthy(t *testing.T) {
 	hn := newHarness(t)
-	preview := services.NewPreviewService(hn.db, hn.h.Sbx.Manager())
+	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.fg.Seed("sb-uh")

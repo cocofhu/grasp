@@ -15,6 +15,9 @@ import (
 	"testing"
 	"time"
 
+	lang "github.com/cocofhu/grasp/internal/lang"
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
 	preview "github.com/cocofhu/grasp/internal/preview"
 
 	runmodule "github.com/cocofhu/grasp/internal/run"
@@ -96,6 +99,14 @@ func runToken(t *testing.T, hn *harness, runID string) string {
 		t.Fatalf("set run token for %s: %v", runID, res.Error)
 	}
 	return tok
+}
+
+func newPreviewFixture(db *gorm.DB, mgr *sandbox.Manager) *preview.Service {
+	return previewtest.New(db, mgr, preview.Options{
+		SandboxLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
+			return services.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)
+		},
+	})
 }
 
 func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {

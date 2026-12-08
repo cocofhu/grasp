@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -26,7 +28,9 @@ func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gor
 	if err := db.Create(&session).Error; err != nil {
 		t.Fatal(err)
 	}
-	svc := NewConversationHistoryService(db, func(runID string) (models.Sandbox, bool) { return sb, runID == sb.RunID })
+	svc := NewConversationHistoryService(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
+		return sandboxapi.PreviewBinding{ID: sb.ID, RunID: sb.RunID, ThreadID: sb.ThreadID, Profile: sb.Profile, Solo: sb.Purpose == models.SandboxPurposeSolo}, runID == sb.RunID
+	})
 	return svc, db, sb
 }
 

@@ -294,6 +294,7 @@
         "mcp",
         "reference",
         "run",
+        "sandbox",
         "solo"
       ]
     },
@@ -611,8 +612,7 @@
         "internal/preview/internal/fixture",
         "internal/preview/internal/store",
         "internal/preview/schema",
-        "internal/services/issue.go",
-        "internal/services/preview*.go"
+        "internal/services/issue.go"
       ],
       "routes": [
         "/api/runs/:id/nodes/:nodeId/live-sessions",
@@ -630,10 +630,8 @@
       ],
       "deps": [
         "agentcatalog",
-        "browser",
-        "mcp",
-        "sandbox",
-        "workflow"
+        "run",
+        "sandbox"
       ]
     },
     "project": {
@@ -846,6 +844,7 @@
       "context": "沙箱与执行",
       "summary": "沙箱状态、容量、绑定与日志",
       "paths": [
+        "internal/sandbox",
         "internal/sandbox/api",
         "internal/services/language.go",
         "internal/services/maintenance.go",

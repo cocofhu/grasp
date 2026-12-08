@@ -4,12 +4,13 @@ import (
 	"errors"
 	"strings"
 
+	preview "github.com/cocofhu/grasp/internal/preview"
+
 	runmodule "github.com/cocofhu/grasp/internal/run"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"gorm.io/gorm"
 )
@@ -18,7 +19,7 @@ import (
 // calls another replica or the server restarts. Solo namespaces have no Run
 // row: resolve their current resident sandbox and session instead.
 // Authorization itself is owned by each namespace's ScopeSource.
-func wireArtifactMCPPersistence(host *mcp.Host, db *gorm.DB, runs *runmodule.Service, preview *services.PreviewService) {
+func wireArtifactMCPPersistence(host *mcp.Host, db *gorm.DB, runs *runmodule.Service, preview *preview.Service) {
 	host.SetActiveNodeSource(func(runID string) (string, *models.AgentCapabilities, lang.Tag, bool) {
 		var run models.Run
 		if err := db.Select("id", "status", "graph").First(&run, "id = ?", runID).Error; err != nil {

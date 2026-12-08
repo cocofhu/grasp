@@ -1,5 +1,7 @@
 package mcp
 
+import previewapi "github.com/cocofhu/grasp/internal/preview/api"
+
 // planStatus records progress on a structured plan goal or subgoal.
 //
 //grasp:enum
@@ -11,15 +13,12 @@ const (
 	planStatusDone       planStatus = "done"
 )
 
-// PreviewMode selects direct HTTP access or the remote VNC preview.
-//
-//grasp:enum
-type PreviewMode string
+type PreviewMode = previewapi.PreviewMode
 
 const (
-	PreviewModeUnset  PreviewMode = ""
-	PreviewModeDirect PreviewMode = "direct"
-	PreviewModeVNC    PreviewMode = "vnc"
+	PreviewModeUnset  = previewapi.PreviewModeUnset
+	PreviewModeDirect = previewapi.PreviewModeDirect
+	PreviewModeVNC    = previewapi.PreviewModeVNC
 )
 
 // toolName identifies the built-in tools recognized by MCP dispatch and logging.

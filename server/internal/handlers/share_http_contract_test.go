@@ -305,10 +305,11 @@ func redeemShareContractTicket(t *testing.T, hn *harness, ticket, runID, nodeID 
 func TestAppShareAndSoloEmbedHTTPContracts(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Solo = services.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
-	hn.h.Preview = services.NewPreviewService(hn.db, hn.mgr)
-	hn.h.Preview.SetAgents(hn.h.Agents)
-	hn.host.SetPreviewStore(hn.h.Preview)
-	hn.host.SetPreviewSandboxOps(hn.h.Preview)
+	preview := newPreviewFixture(hn.db, hn.mgr)
+	preview.SetAgentsForTest(hn.h.Agents)
+	hn.h.Preview = preview
+	hn.host.SetPreviewStore(preview)
+	hn.host.SetPreviewSandboxOps(preview)
 	const runID, nodeID, sessionID = "contract-solo-run", "solo", "contract-solo-session"
 	sb := models.Sandbox{
 		Name: "contract-share-box", RunID: runID, ThreadID: sessionID, Purpose: models.SandboxPurposeSolo,
@@ -323,7 +324,7 @@ func TestAppShareAndSoloEmbedHTTPContracts(t *testing.T) {
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: sb.Profile, AcpBackend: clicatalog.BackendCursor, Capabilities: testPreviewCaps}); err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.h.Preview.ReplacePreview(mcp.PreviewPort{
+	if err := preview.ReplacePreview(mcp.PreviewPort{
 		RunID: runID, NodeID: nodeID, Port: 18080, Label: "Direct", Host: strings.TrimRight(embedDirectURL, "/"),
 		SandboxName: sb.Name, Healthy: true, Mode: mcp.PreviewModeDirect, DirectURL: embedDirectURL,
 	}); err != nil {

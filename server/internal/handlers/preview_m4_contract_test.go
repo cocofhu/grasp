@@ -11,7 +11,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestM4PreviewRegistryAndIssues(t *testing.T) {
@@ -19,7 +18,7 @@ func TestM4PreviewRegistryAndIssues(t *testing.T) {
 	stamp := time.Date(2025, time.January, 2, 12, 0, 0, 0, time.UTC)
 	const run = "m4-preview"
 	seedM4HTTPRows(t, hn, &models.Run{ID: run, WorkflowID: "wf-preview", WorkflowName: "Preview fixture", Status: models.RunStatusRunning})
-	preview := services.NewPreviewService(hn.db, hn.h.Sbx.Manager())
+	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	contract := newM4HTTPContract(t, hn)
@@ -157,8 +156,9 @@ func TestM4PreviewProxyMethods(t *testing.T) {
 		}
 	}
 	expect(http.MethodGet, path, http.StatusServiceUnavailable, "preview unavailable")
-	hn.h.Preview = services.NewPreviewService(hn.db, nil)
-	hn.host.SetPreviewStore(hn.h.Preview)
+	preview := newPreviewFixture(hn.db, nil)
+	hn.h.Preview = preview
+	hn.host.SetPreviewStore(preview)
 	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
 		http.MethodPatch, http.MethodDelete, http.MethodOptions, http.MethodTrace, http.MethodConnect} {
 		expect(method, invalid, http.StatusBadRequest, "bad port")

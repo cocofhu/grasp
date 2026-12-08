@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -135,7 +137,7 @@ func (s *previewMainSnapshot) frameAfter(previous *previewMainSnapshot) gin.H {
 // One source subscription and one coalescing loop serve every viewer of a
 // conversation and share link. The last viewer owns cleanup; no transcript or
 // subscription survives after it disconnects.
-func (h *Handlers) subscribePreviewMain(link *shareapi.Link, sb models.Sandbox) (<-chan previewMainUpdate, func()) {
+func (h *Handlers) subscribePreviewMain(link *shareapi.Link, sb sandboxapi.PreviewBinding) (<-chan previewMainUpdate, func()) {
 	key := previewMainStreamKey{link.RunID, link.NodeID, link.CreatedBy, sb.ID, link.Iteration}
 	h.previewMainMu.Lock()
 	if h.previewMainStreams == nil {
@@ -189,7 +191,7 @@ func (h *Handlers) publishPreviewMain(stream *previewMainStream, update previewM
 	}
 }
 
-func (h *Handlers) runPreviewMainStream(ctx context.Context, key previewMainStreamKey, stream *previewMainStream, link shareapi.Link, sb models.Sandbox) {
+func (h *Handlers) runPreviewMainStream(ctx context.Context, key previewMainStreamKey, stream *previewMainStream, link shareapi.Link, sb sandboxapi.PreviewBinding) {
 	defer func() {
 		h.previewMainMu.Lock()
 		stream.finished = true
@@ -205,7 +207,7 @@ func (h *Handlers) runPreviewMainStream(ctx context.Context, key previewMainStre
 	var soloEvents <-chan chatsession.Event
 	var workflowEvents <-chan []byte
 	var unsubscribe func()
-	if sb.Purpose == models.SandboxPurposeSolo {
+	if sb.Solo {
 		var err error
 		soloEvents, unsubscribe, err = h.Solo.Subscribe(sb.ThreadID, link.CreatedBy, -1)
 		if err != nil {

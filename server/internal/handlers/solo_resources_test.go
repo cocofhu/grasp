@@ -18,7 +18,7 @@ import (
 func TestSoloResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, nil)
-	preview := services.NewPreviewService(hn.db, nil)
+	preview := newPreviewFixture(hn.db, nil)
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetSoloArtifactPreviewHook(preview.PinSoloArtifact)
 

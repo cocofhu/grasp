@@ -1,4 +1,4 @@
-package services
+package preview
 
 import (
 	"context"
@@ -18,13 +18,13 @@ import (
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
-func listenerTestService(t *testing.T, name string) *PreviewService {
+func listenerTestService(t *testing.T, name string) *Service {
 	t.Helper()
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
 	fg.Seed(name)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	return NewPreviewService(db, mgr)
+	return New(db, mgr, Options{})
 }
 
 func TestParseDetached(t *testing.T) {
@@ -111,7 +111,7 @@ func TestDetachedListenerViaExec(t *testing.T) {
 		t.Fatalf("want exit status, got %v", err)
 	}
 
-	if pid, err := (&PreviewService{}).DetachedListener(context.Background(), "sb", 80); pid != 0 || err != nil {
+	if pid, err := (&Service{}).DetachedListener(context.Background(), "sb", 80); pid != 0 || err != nil {
 		t.Fatalf("nil manager is a no-op: pid=%d err=%v", pid, err)
 	}
 }
@@ -136,7 +136,7 @@ func TestListenAddrs(t *testing.T) {
 	if !strings.Contains(sawScript, "port=17990\n") || !strings.Contains(sawScript, "listeners | cut") {
 		t.Fatalf("script=%q", sawScript)
 	}
-	if _, err := (&PreviewService{}).ListenAddrs(context.Background(), "sb", 1); err == nil {
+	if _, err := (&Service{}).ListenAddrs(context.Background(), "sb", 1); err == nil {
 		t.Fatal("nil manager should error")
 	}
 }

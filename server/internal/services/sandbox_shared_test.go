@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/preview"
+	"github.com/cocofhu/grasp/internal/preview/previewtest"
+
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/workflow"
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
@@ -36,7 +39,7 @@ func TestRunNodeSandboxRowSharedFallback(t *testing.T) {
 	if err != nil || got.Name != shared.Name {
 		t.Fatalf("fallback = %+v, %v", got, err)
 	}
-	if name, ok := (&PreviewService{db: db}).SandboxForRunNode("run-shared", "n1"); !ok || name != shared.Name {
+	if name, ok := previewtest.New(db, nil, preview.Options{}).SandboxForRunNode("run-shared", "n1"); !ok || name != shared.Name {
 		t.Fatalf("preview lookup = %q %v", name, ok)
 	}
 	if _, err := runNodeSandboxRow(db, "", "n1"); err == nil {

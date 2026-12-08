@@ -11,7 +11,6 @@ import (
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestPublicPreviewAPIProxyAllowsSameOriginFraming(t *testing.T) {
@@ -30,7 +29,7 @@ func TestPublicPreviewAPIProxyAllowsSameOriginFraming(t *testing.T) {
 	}))
 	t.Cleanup(up.Close)
 
-	preview := services.NewPreviewService(hn.db, hn.mgr)
+	preview := newPreviewFixture(hn.db, hn.mgr)
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
@@ -104,7 +103,7 @@ func (nopVNCExec) Exec(context.Context, string, time.Duration, ...string) (strin
 func TestPublicPreviewVNCTicketWatchesNodeSandbox(t *testing.T) {
 	hn := newHarness(t)
 	seedAppPreviewReview(t, hn, "run-ap-vnc", "preview_vnc")
-	hn.h.Preview = services.NewPreviewService(hn.db, nil)
+	hn.h.Preview = newPreviewFixture(hn.db, nil)
 	hn.h.Browser = browser.New(nopVNCExec{}, browser.Config{})
 
 	created := parseJSON(t, hn.do(http.MethodPost, "/api/runs/run-ap-vnc/nodes/preview_vnc/share-link", map[string]any{"permissionPreset": "full", "ttlTier": "24h"}))

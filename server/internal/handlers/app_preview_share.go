@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -67,7 +69,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 		return
 	}
 	sb, ok := h.appPreviewSandbox(runID, nodeID, body.Port)
-	if !ok || (sb.Purpose == models.SandboxPurposeSolo && c.Param("nodeId") != "") {
+	if !ok || (sb.Solo && c.Param("nodeId") != "") {
 		writeError(c, apperr.New(http.StatusNotFound, apperr.PreviewNotRegistered, "preview not registered", nil))
 		return
 	}
@@ -84,7 +86,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 		return
 	}
 	iteration := 0
-	if body.ChatMode == models.PreviewChatMain && sb.Purpose != models.SandboxPurposeSolo {
+	if body.ChatMode == models.PreviewChatMain && !sb.Solo {
 		state, active := h.workflowPreviewDialogue(runID, nodeID)
 		if !active {
 			writeError(c, errMainChatUnavailable)
@@ -108,41 +110,41 @@ func (h *Handlers) directAppPreviewURL(runID, nodeID string, port int) string {
 	return ""
 }
 
-func (h *Handlers) appPreviewSandbox(runID, nodeID string, port int) (models.Sandbox, bool) {
+func (h *Handlers) appPreviewSandbox(runID, nodeID string, port int) (sandboxapi.PreviewBinding, bool) {
 	if h.Preview == nil || h.MCP == nil {
-		return models.Sandbox{}, false
+		return sandboxapi.PreviewBinding{}, false
 	}
 	sb, ok := h.Preview.PreviewSandbox(runID, nodeID)
-	if !ok || sb.Status != models.SandboxStatusRunning {
-		return models.Sandbox{}, false
+	if !ok || !sb.Running {
+		return sandboxapi.PreviewBinding{}, false
 	}
 	reg, ok := h.MCP.ActivePreview(runID, nodeID)
 	if ok && reg.Port == port && reg.Kind != models.PreviewPortKindURL && (reg.SandboxName == "" || reg.SandboxName == sb.Name) &&
 		(reg.Host != "" || reg.SandboxName != "") {
 		return sb, true
 	}
-	return models.Sandbox{}, false
+	return sandboxapi.PreviewBinding{}, false
 }
 
-func (h *Handlers) sharedAppPreviewSandbox(link *shareapi.Link) (models.Sandbox, bool) {
+func (h *Handlers) sharedAppPreviewSandbox(link *shareapi.Link) (sandboxapi.PreviewBinding, bool) {
 	sb, ok := h.appPreviewSandbox(link.RunID, link.NodeID, link.PreviewPort)
 	if !ok || sb.ID != link.PreviewSandboxID {
-		return models.Sandbox{}, false
+		return sandboxapi.PreviewBinding{}, false
 	}
-	if sb.Purpose == models.SandboxPurposeSolo {
+	if sb.Solo {
 		_, ok = h.Preview.SoloPreviewSession(link.RunID, link.CreatedBy)
 	}
 	return sb, ok
 }
 
-func (h *Handlers) publicAppShare(c *gin.Context) (*shareapi.Link, models.Sandbox) {
+func (h *Handlers) publicAppShare(c *gin.Context) (*shareapi.Link, sandboxapi.PreviewBinding) {
 	if h.GateShare == nil {
 		writeLegacyError(c, errShareUnavailable, "unavailable", nil)
-		return nil, models.Sandbox{}
+		return nil, sandboxapi.PreviewBinding{}
 	}
 	if !h.checkPublicCSRF(c) {
 		writePublicError(c, errPublicCSRF, nil)
-		return nil, models.Sandbox{}
+		return nil, sandboxapi.PreviewBinding{}
 	}
 	token := c.GetHeader(headerShareToken)
 	link, ok := h.GateShare.AppPreviews.LookupAppPreview(c.Request.Context(), token)
@@ -158,7 +160,7 @@ func (h *Handlers) publicAppShare(c *gin.Context) (*shareapi.Link, models.Sandbo
 		}
 	}
 	writeError(c, errShareLinkInactive)
-	return nil, models.Sandbox{}
+	return nil, sandboxapi.PreviewBinding{}
 }
 
 // PublicAppPreviewOpen exchanges the share link for a one-shot drawer ticket.
@@ -306,7 +308,7 @@ func (h *Handlers) PublicAppPreviewMainChat(c *gin.Context) {
 		writeError(c, errMainChatPrivate)
 		return
 	}
-	solo := sb.Purpose == models.SandboxPurposeSolo
+	solo := sb.Solo
 	var state engine.DialogueState
 	if !solo {
 		var active bool
@@ -360,18 +362,18 @@ func (h *Handlers) PublicAppPreviewMainChat(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
-func (h *Handlers) activeAppPreviewTicket(ctx context.Context, claims *shareapi.PreviewTicket) (*shareapi.Link, models.Sandbox) {
+func (h *Handlers) activeAppPreviewTicket(ctx context.Context, claims *shareapi.PreviewTicket) (*shareapi.Link, sandboxapi.PreviewBinding) {
 	if claims == nil || claims.Purpose != shareapi.PurposeAPI || h.GateShare == nil {
-		return nil, models.Sandbox{}
+		return nil, sandboxapi.PreviewBinding{}
 	}
 	link, err := h.GateShare.Approval.LoadLinkByTokenHash(ctx, claims.TokenHash)
 	if err != nil || link == nil || link.Kind != shareapi.KindAppPreview ||
 		link.RevokedAt != nil || link.UsedAt != nil || !time.Now().Before(link.ExpiresAt) ||
 		link.RunID != claims.RunID || link.NodeID != claims.NodeID || link.PreviewPort != claims.Port {
-		return nil, models.Sandbox{}
+		return nil, sandboxapi.PreviewBinding{}
 	}
 	if sb, ok := h.sharedAppPreviewSandbox(link); ok {
 		return link, sb
 	}
-	return nil, models.Sandbox{}
+	return nil, sandboxapi.PreviewBinding{}
 }

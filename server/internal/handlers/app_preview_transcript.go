@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/engine"
@@ -82,9 +84,9 @@ func previewWorkflowQueue(state engine.PublicDialogueState) []previewQueuedItem 
 
 // appPreviewMainHistory is shared by live pushes and reconnect/poll recovery.
 // Raw ACP frames and tool arguments/outputs never cross the public boundary.
-func (h *Handlers) appPreviewMainHistory(link *shareapi.Link, sb models.Sandbox) (*previewMainHistory, error) {
-	out := &previewMainHistory{Rows: []sharedPreviewRow{}, Queue: []previewQueuedItem{}, language: h.Preview.SandboxAgentLanguage(sb.Purpose == models.SandboxPurposeSolo, sb.ThreadID, sb.RunID, sb.NodeID)}
-	if sb.Purpose == models.SandboxPurposeSolo {
+func (h *Handlers) appPreviewMainHistory(link *shareapi.Link, sb sandboxapi.PreviewBinding) (*previewMainHistory, error) {
+	out := &previewMainHistory{Rows: []sharedPreviewRow{}, Queue: []previewQueuedItem{}, language: h.Preview.SandboxAgentLanguage(sb.Solo, sb.ThreadID, sb.RunID, sb.NodeID)}
+	if sb.Solo {
 		if h.Solo == nil {
 			return nil, errPreviewMainServiceUnavailable
 		}

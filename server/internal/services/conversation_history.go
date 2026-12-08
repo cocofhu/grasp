@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -24,7 +26,7 @@ import (
 
 // ConversationScopeSource resolves a current, authorized sandbox generation.
 // Production uses the same resolver as persisted grasp-tool authorization.
-type ConversationScopeSource func(runID string) (models.Sandbox, bool)
+type ConversationScopeSource func(runID string) (sandboxapi.PreviewBinding, bool)
 
 type ConversationHistoryService struct {
 	db               *gorm.DB
@@ -87,7 +89,7 @@ func (s *ConversationHistoryService) sessionForRun(l lang.Tag, runID string) (*m
 		return nil, unavailable
 	}
 	sb, ok := s.binding(runID)
-	if !ok || sb.RunID != runID || sb.Purpose != models.SandboxPurposeSolo || sb.ThreadID == "" {
+	if !ok || sb.RunID != runID || !sb.Solo || sb.ThreadID == "" {
 		return nil, unavailable
 	}
 	var session models.SoloSession

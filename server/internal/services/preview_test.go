@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	preview "github.com/cocofhu/grasp/internal/preview"
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -16,7 +19,7 @@ import (
 
 func TestPreviewServiceCRUD(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewPreviewService(db, nil)
+	svc := previewtest.New(db, nil, preview.Options{})
 
 	rec := mcp.PreviewPort{
 		RunID: "r1", NodeID: "n1", Port: 3000, Label: "web",
@@ -63,7 +66,7 @@ func TestPreviewServiceCRUD(t *testing.T) {
 
 func TestPreviewServiceKeepsOneRegistrationPerSandbox(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewPreviewService(db, nil)
+	svc := previewtest.New(db, nil, preview.Options{})
 	first := mcp.PreviewPort{
 		RunID: "r1", NodeID: "node-a", SandboxName: "sb-1", Port: 3000,
 		ProxyURL: "/preview/r1/node-a/3000/", Healthy: true, RegisteredAt: time.Now(),
@@ -98,7 +101,7 @@ func TestPreviewServiceKeepsOneRegistrationPerSandbox(t *testing.T) {
 
 func TestPreviewServiceReplacesExternalPreviewWithSandboxPreview(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewPreviewService(db, nil)
+	svc := previewtest.New(db, nil, preview.Options{})
 	if err := svc.ReplacePreview(mcp.PreviewPort{
 		RunID: "r1", NodeID: "n1", Kind: mcp.PreviewKindURL, URL: "https://example.test/app",
 		Healthy: true, RegisteredAt: time.Now(),
@@ -119,8 +122,7 @@ func TestPreviewServiceReplacesExternalPreviewWithSandboxPreview(t *testing.T) {
 
 func TestPreviewServiceNilManagerPaths(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewPreviewService(db, nil)
-	svc.SetBrowser(nil)
+	svc := previewtest.New(db, nil, preview.Options{})
 
 	svc.ShowPreviewOnDesktop("", 3000)
 	svc.ShowPreviewOnDesktop("sb", 3000) // no-op without browser
@@ -147,7 +149,9 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	fg := sandboxtest.New(t)
 	fg.Seed("sb-prev")
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	svc := NewPreviewService(db, mgr)
+	bsvc := browser.New(&previewSbxExec{}, browser.Config{})
+	bsvc.SetReadyProbe(func(context.Context, string) bool { return true })
+	svc := previewtest.New(db, mgr, preview.Options{ShowDesktopURL: bsvc.ShowURL})
 
 	ip, err := svc.ContainerIP(context.Background(), "sb-prev")
 	if err != nil {
@@ -193,9 +197,6 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 		t.Fatalf("SandboxForRunNode = %q ok=%v", name, ok)
 	}
 
-	bsvc := browser.New(&previewSbxExec{}, browser.Config{})
-	bsvc.SetReadyProbe(func(context.Context, string) bool { return true })
-	svc.SetBrowser(bsvc)
 	svc.ShowPreviewOnDesktop("sb-prev", 0) // no port: no-op
 	svc.ShowPreviewOnDesktop("sb-prev", 3000)
 	time.Sleep(50 * time.Millisecond)
@@ -203,7 +204,7 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 
 func TestPreviewServiceDirectPreview(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewPreviewService(db, nil)
+	svc := previewtest.New(db, nil, preview.Options{})
 	run := models.Run{
 		ID: "run-d", Status: "running",
 		Graph: models.Graph{Nodes: []models.Node{

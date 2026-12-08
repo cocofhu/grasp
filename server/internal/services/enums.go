@@ -150,16 +150,6 @@ const (
 	tokenUsageOrderCost  tokenUsageOrder = "cost"
 )
 
-// agentOutputMappingKey selects the product promoted into a preview workspace mapping.
-//
-//grasp:enum
-type agentOutputMappingKey string
-
-const (
-	agentOutputMappingKeyResult      agentOutputMappingKey = "result"
-	agentOutputMappingKeyPreviewPort agentOutputMappingKey = "preview_port"
-)
-
 const (
 	// SoloListFilter selects which Solo session statuses to list.
 	SoloListFilterUnset  = ""

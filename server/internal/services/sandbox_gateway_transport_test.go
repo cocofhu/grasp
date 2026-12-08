@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/preview"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -61,7 +63,7 @@ func TestGatewayTransportRefreshesPersistedPortsAndNeverFallsBackWhenUnavailable
 		w.Header().Set("X-Grasp-Upstream", "5173")
 	}))
 	t.Cleanup(stalePreview.Close)
-	preview := &PreviewService{mgr: s.mgr}
+	preview := preview.New(nil, s.mgr, preview.Options{})
 	if base, healthy := preview.ProbeRegisteredPort(context.Background(), mcp.PreviewPort{SandboxName: row.Name, Host: stalePreview.URL, Port: 5173}); healthy || base != "" || staleProbes.Load() != 0 {
 		t.Fatalf("preview probed a stale local endpoint: base=%s healthy=%t probes=%d", base, healthy, staleProbes.Load())
 	}

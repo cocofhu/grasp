@@ -12,7 +12,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gorilla/websocket"
 )
@@ -21,7 +20,7 @@ const embedDirectURL = "http://127.0.0.1:18080/"
 
 func seedDirectPreview(t *testing.T, hn *harness, runID, nodeID string) {
 	t.Helper()
-	preview := services.NewPreviewService(hn.db, hn.mgr)
+	preview := newPreviewFixture(hn.db, hn.mgr)
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)

@@ -19,6 +19,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	preview "github.com/cocofhu/grasp/internal/preview"
 
 	runmodule "github.com/cocofhu/grasp/internal/run"
@@ -511,15 +515,19 @@ func main() {
 
 	settingsSvc.Bind(eng, sbxSvc)
 
-	previewSvc := services.NewPreviewService(db, sbxMgr)
-	previewSvc.SetAgents(agentSvc)
-	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (models.Sandbox, bool) {
+	previewSvc := preview.New(db, sbxMgr, preview.Options{
+		Agents: agentSvc, Runs: runSvc, Sandboxes: sandboxrecords.NewPreviewRecords(db),
+		ShowDesktopURL: browserSvc.ShowURL,
+		SandboxLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
+			return services.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)
+		},
+	})
+	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
 		row, _, _, ok := previewSvc.SoloMCPBinding(runID)
 		return row, ok
 	}))
 	wireArtifactMCPPersistence(host, db, runSvc, previewSvc)
 	host.SetSoloArtifactPreviewHook(previewSvc.PinSoloArtifact)
-	previewSvc.SetBrowser(browserSvc)
 	previewExposePolicy := cfg.PreviewExposePolicy()
 	for _, s := range previewExposePolicy.Summaries() {
 		conn := s.ConnID

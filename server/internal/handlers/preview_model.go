@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"slices"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -170,7 +172,7 @@ func (h *Handlers) PublicAppPreviewModelCatalog(c *gin.Context) {
 	}
 	var agent agentapi.Agent
 	var found bool
-	if sb.Purpose == models.SandboxPurposeSolo {
+	if sb.Solo {
 		agent, found = h.previewModelAgent(sb.Profile)
 	} else {
 		agent, found = h.visitModelAgent(link.RunID, link.NodeID)
@@ -198,7 +200,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
-	solo := sb.Purpose == models.SandboxPurposeSolo
+	solo := sb.Solo
 	if !solo {
 		state, active := h.workflowPreviewDialogue(link.RunID, link.NodeID)
 		if !active || state.Iteration != link.Iteration {
@@ -241,8 +243,8 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 	c.JSON(http.StatusOK, choice)
 }
 
-func (h *Handlers) mainPreviewModel(link *shareapi.Link, sb models.Sandbox) (services.VisitModelChoice, error) {
-	if sb.Purpose == models.SandboxPurposeSolo {
+func (h *Handlers) mainPreviewModel(link *shareapi.Link, sb sandboxapi.PreviewBinding) (services.VisitModelChoice, error) {
+	if sb.Solo {
 		if h.Solo == nil {
 			return services.VisitModelChoice{}, errSoloUnavailable
 		}
