@@ -1,0 +1,21 @@
+# Solo
+
+Context: Solo and sessions. Solo owns the session record and saved transcript,
+including environment key provenance, selected and applied settings, turn
+history, and attachments. The Solo tables retain migration positions 42 and 43.
+
+The Solo record store applies the existing authorization and pagination queries.
+Its API values describe sessions, saved messages, reference facts, and turn
+results. HTTP projects those values into the existing workspace and drawer
+responses. The stored language is preserved and defaults as before for an old
+record. Pagination keeps a turn together and breaks a same-time tie by ID.
+
+Solo flow owns the FIFO, its single worker and publication. It provides
+artifact delivery facts to the transcript write and calls the existing workspace
+changes cleanup on the same transaction between message and session deletion.
+The model handoff sequencing and cross-table write belong to the existing
+orchestration until the transaction migration in #1474.
+
+The record store has no independent goroutines. The existing test suites replay
+Solo lifecycle, context switches, replies, references, history pagination and
+the authorized workspace and embedded HTTP surface.
